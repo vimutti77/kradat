@@ -18,9 +18,16 @@ export interface ShapedGlyph {
   y?: number;
 }
 
+/**
+ * Features of a font to turn on or off, by their four letters, such as `{ tnum: true }` for
+ * digits of the same width.
+ * https://learn.microsoft.com/typography/opentype/spec/featurelist
+ */
+export type FontFeatures = Readonly<Record<string, boolean | undefined>>;
+
 /** Turns a piece of text into glyphs, by the rules of a writing system. */
 export interface TextShaper {
-  shape(text: string): ShapedGlyph[];
+  shape(text: string, features: FontFeatures): ShapedGlyph[];
 }
 
 /** Characters that look the same as another one, which more fonts have */

@@ -197,6 +197,39 @@ describe("layoutText", () => {
 
   it("adds space between letters, but not to accents on top of them", () => {
     expect(layout("abc", { letterSpacing: 2 }).width).toBe(36);
+
+    const accents = Font.load(
+      makeTrueType([
+        { name: ".notdef", width: 0 },
+        { name: "x", chars: "x", width: 500 },
+        { name: "acute", chars: "\u0301", width: 0 },
+      ]),
+    );
+    const { glyphs } = layout("x\u0301x", { font: accents, letterSpacing: 2 }).lines[0]
+      .fragments[0];
+
+    // The space went between the letter and its accent
+    expect(glyphs.map(({ advance }) => advance)).toEqual([500, 200, 700]);
+  });
+
+  it("does not join letters that have space between them", () => {
+    const seen: unknown[] = [];
+    const plugins = new PluginSet([
+      {
+        name: "spy",
+        createShaper: () => ({
+          shape(text, features) {
+            seen.push(features.liga, features.tnum);
+
+            return [{ glyph: 1, text, advance: 0 }];
+          },
+        }),
+      },
+    ]);
+
+    layoutText("a", { font }, plugins);
+    layoutText("a", { font, letterSpacing: 1, features: { tnum: true } }, plugins);
+    expect(seen).toEqual([undefined, undefined, false, true]);
   });
 
   it("gives an empty text the height of a line", () => {

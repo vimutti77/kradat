@@ -267,3 +267,76 @@ export function makeType1(glyphs: ReadonlyArray<{ name: string; width: number }>
 
   return Uint8Array.from([...text(clear), ...encrypt(secret, 55665)]);
 }
+
+export interface LookupSource {
+  type: number;
+  flags?: number;
+  subtables: number[][];
+}
+
+/** A list of glyphs for the tables GSUB, GPOS and GDEF. They have to be in order */
+export const coverage = (...glyphs: number[]): number[] => u16(1, glyphs.length, ...glyphs);
+
+/**
+ * A subtable: numbers of 16 bits, and between them parts that go behind all numbers, with
+ * their offsets in their places.
+ */
+export function subtable(...items: Array<number | number[]>): number[] {
+  const numbers: number[] = [];
+  const parts: number[] = [];
+
+  for (const item of items) {
+    if (typeof item === "number") {
+      numbers.push(...u16(item));
+    } else {
+      numbers.push(...u16(items.length * 2 + parts.length));
+      parts.push(...item);
+    }
+  }
+
+  return [...numbers, ...parts];
+}
+
+/** GSUB or GPOS, with one writing system, and the lookups that each feature starts. */
+export function makeLayoutTable(
+  script: string,
+  features: Record<string, number[]>,
+  lookups: readonly LookupSource[],
+): number[] {
+  const names = Object.keys(features);
+  const text = (value: string) => Array.from(value, char => char.charCodeAt(0));
+  const list = (parts: number[][]) => subtable(parts.length, ...parts);
+  // Records with a name in front of the offset
+  const named = (tags: string[], parts: number[][]) => {
+    const size = 2 + tags.length * 6;
+    let at = size;
+
+    return [
+      ...u16(tags.length),
+      ...tags.flatMap((tag, i) => {
+        const record = [...text(tag), ...u16(at)];
+
+        at += parts[i].length;
+
+        return record;
+      }),
+      ...parts.flat(),
+    ];
+  };
+  const language = u16(0, 0xffff, names.length, ...names.keys());
+
+  return subtable(
+    1,
+    0,
+    named([script], [subtable(language, 0)]),
+    named(
+      names,
+      names.map(name => u16(0, features[name].length, ...features[name])),
+    ),
+    list(
+      lookups.map(({ type, flags = 0, subtables }) =>
+        subtable(type, flags, subtables.length, ...subtables),
+      ),
+    ),
+  );
+}

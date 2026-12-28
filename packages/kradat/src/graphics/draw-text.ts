@@ -55,6 +55,37 @@ export function drawLayout(
   }
 }
 
+/** Divide glyphs into words, with the spaces behind them. */
+function wordsOf(glyphs: readonly ShapedGlyph[]): ShapedGlyph[][] {
+  const words: ShapedGlyph[][] = [];
+  let wasSpace = true;
+
+  for (const glyph of glyphs) {
+    const isSpace = glyph.text === " ";
+
+    if (words.length > 0 && (isSpace || !wasSpace)) {
+      words[words.length - 1].push(glyph);
+    } else {
+      words.push([glyph]);
+    }
+
+    wasSpace = isSpace;
+  }
+
+  return words;
+}
+
+/** Programs take a larger step to the right for a space between words */
+const SPACE = 50;
+
+/**
+ * Whether programs would not find the text of a word by looking at its glyphs: if there are
+ * several glyphs for one character, or signs that are above or far from where the text goes on.
+ * Chrome sorts such signs by their position, and gives them to the next letter or word.
+ */
+const needsText = (word: readonly ShapedGlyph[]): boolean =>
+  word.some(({ text, x = 0, y = 0 }) => text === "" || y !== 0 || x < -SPACE);
+
 class TextWriter {
   private readonly out: ContentWriter;
   private readonly resources: Resources;
@@ -81,7 +112,6 @@ class TextWriter {
 
   show({ glyphs, font, style }: TextFragment, x: number, y: number): void {
     const { out } = this;
-    const spacing = (style.letterSpacing * 1000) / style.size;
     const documentFont = this.fonts.get(font);
 
     if (style.color !== this.color) {
@@ -111,26 +141,23 @@ class TextWriter {
 
       this.codes.push(code);
       this.pen += font.file.width(glyph);
-      this.place += advance + (advance === 0 ? 0 : spacing);
+      this.place += advance;
     };
 
-    for (let i = 0; i < glyphs.length;) {
-      const next = glyphs.findIndex(({ text }, index) => index > i && text !== "");
-      const end = next < 0 ? glyphs.length : next;
+    for (const word of wordsOf(glyphs)) {
+      if (needsText(word)) {
+        const text = word.map(glyph => glyph.text).join("");
 
-      if (end > i + 1) {
-        // Several glyphs for one text: say it once for all of them (14.9.4)
+        // Say it once for all of the word (14.9.4)
         this.flush();
         out.value(PdfName.of("Span"));
-        out.value(new PdfDict({ ActualText: PdfString.ofText(glyphs[i].text) })).op("BDC");
-        glyphs.slice(i, end).forEach(showGlyph);
+        out.value(new PdfDict({ ActualText: PdfString.ofText(text) })).op("BDC");
+        word.forEach(showGlyph);
         this.flush();
         out.op("EMC");
       } else {
-        showGlyph(glyphs[i]);
+        word.forEach(showGlyph);
       }
-
-      i = end;
     }
 
     this.flush();

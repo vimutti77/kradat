@@ -23,7 +23,7 @@ export {
 } from "./document/pdf";
 export { Font, type FontOptions } from "./fonts/font";
 export type { FontMetrics } from "./fonts/metrics";
-export type { ShapedGlyph, TextShaper } from "./fonts/shaping";
+export type { FontFeatures, ShapedGlyph, TextShaper } from "./fonts/shaping";
 export type { StandardFontName } from "./fonts/standard-14";
 export type {
   Canvas,

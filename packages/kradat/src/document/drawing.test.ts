@@ -266,6 +266,37 @@ describe("Text on a page", () => {
     ]);
   });
 
+  // Chrome sorted the signs by their position, and gave them to the next word when copying
+  it("says what a word is if its signs are moved", () => {
+    const plugins = [
+      {
+        name: "raised",
+        createShaper: () => ({
+          shape: (text: string) =>
+            Array.from(text, char => ({
+              glyph: 1,
+              text: char,
+              advance: 500,
+              ...(char === "b" && { y: 100 }),
+            })),
+        }),
+      },
+    ];
+    const font = Font.load(
+      makeTrueType([
+        { name: ".notdef", width: 0 },
+        { name: "a", chars: "ab ", width: 500 },
+      ]),
+    );
+    const page = PDF.create({ plugins }).addPage();
+
+    page.drawText("aa ab aa", { x: 0, y: 0, font });
+
+    expect(contentOf(page).filter(line => line.includes("Span"))).toEqual([
+      "/Span <</ActualText(ab )>> BDC",
+    ]);
+  });
+
   it("has lines below it and through it", () => {
     const lines = drawn(page =>
       page.drawText("Hi", {

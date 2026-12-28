@@ -1,8 +1,9 @@
 import { PdfError } from "../syntax/errors";
 import type { FontFile } from "./font-file";
 import type { FontMetrics } from "./metrics";
+import { OpenTypeShaper, partsOf } from "./open-type";
 import { isSfnt } from "./sfnt";
-import { glyphFor, isInvisible } from "./shaping";
+import { type FontFeatures, glyphFor, isInvisible, type ShapedGlyph, shapeSimply } from "./shaping";
 import { standardFont, type StandardFontName } from "./standard-14";
 import { TrueTypeFont } from "./truetype";
 
@@ -25,6 +26,7 @@ export interface FontOptions {
  */
 export class Font {
   private static readonly standardFonts = new Map<StandardFontName, Font>();
+  private shaper: OpenTypeShaper | undefined;
 
   private constructor(
     /** @internal */
@@ -79,8 +81,23 @@ export class Font {
 
   /** The characters that the font does not have. */
   missing(text: string): string[] {
-    return [...new Set(text)].filter(
-      char => !isInvisible(char) && glyphFor(this.file, char.codePointAt(0)!) === 0,
-    );
+    const { file } = this;
+
+    return [...new Set(text)].filter(char => {
+      const parts = file instanceof TrueTypeFont ? partsOf(file, char) : [char.codePointAt(0)!];
+
+      return !isInvisible(char) && parts.some(part => glyphFor(file, part) === 0);
+    });
+  }
+
+  /** @internal The glyphs for a text. */
+  shape(text: string, features: FontFeatures): ShapedGlyph[] {
+    const { file } = this;
+
+    if (!(file instanceof TrueTypeFont)) {
+      return shapeSimply(file, text);
+    }
+
+    return (this.shaper ??= new OpenTypeShaper(file)).shape(text, features);
   }
 }

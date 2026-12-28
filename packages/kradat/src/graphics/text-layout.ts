@@ -1,7 +1,7 @@
 /** Divides text into lines, and finds the place of every glyph. */
 
 import { Font } from "../fonts/font";
-import { isInvisible, type ShapedGlyph, shapeSimply } from "../fonts/shaping";
+import { type FontFeatures, isInvisible, type ShapedGlyph } from "../fonts/shaping";
 import type { StandardFontName } from "../fonts/standard-14";
 import type { PluginSet } from "../plugins/plugins";
 import { PdfError } from "../syntax/errors";
@@ -27,6 +27,11 @@ export interface TextStyle {
   letterSpacing?: number;
   /** How far to move the text up from its line, in points, for superscripts */
   rise?: number;
+  /**
+   * What fonts can do on demand, by its four letters, such as `{ tnum: true }` for digits of the
+   * same width, or `{ liga: false }` for no ligatures
+   */
+  features?: FontFeatures;
 }
 
 /** A part of a text with a look of its own. What it leaves out is as for the whole text. */
@@ -100,6 +105,7 @@ export interface ResolvedStyle {
   strikethrough: boolean;
   letterSpacing: number;
   rise: number;
+  features: FontFeatures;
 }
 
 interface Run {
@@ -137,6 +143,8 @@ const SOFT_HYPHEN = "\u00ad";
 /** Rounding must not break lines that are exactly as wide as they may be */
 const TOLERANCE = 1e-6;
 
+const NO_LIGATURES: FontFeatures = { liga: false, clig: false, calt: false };
+
 const toFont = (font: FontChoice): Font => (font instanceof Font ? font : Font.standard(font));
 
 function resolveStyle(style: TextStyle, base: TextStyle): ResolvedStyle {
@@ -144,6 +152,7 @@ function resolveStyle(style: TextStyle, base: TextStyle): ResolvedStyle {
   const font = get("font") ?? "Helvetica";
   const fonts = (font instanceof Font || typeof font === "string" ? [font] : font).map(toFont);
   const size = get("size") ?? 12;
+  const letterSpacing = get("letterSpacing") ?? 0;
 
   if (!(size > 0)) {
     throw new PdfError("invalid-use", `The size of text has to be more than 0, not ${size}`);
@@ -159,8 +168,10 @@ function resolveStyle(style: TextStyle, base: TextStyle): ResolvedStyle {
     color: get("color") ?? "#000",
     underline: get("underline") ?? false,
     strikethrough: get("strikethrough") ?? false,
-    letterSpacing: get("letterSpacing") ?? 0,
+    letterSpacing,
     rise: get("rise") ?? 0,
+    // Letters that are joined would stay close together
+    features: { ...(letterSpacing !== 0 && NO_LIGATURES), ...get("features") },
   };
 }
 
@@ -397,7 +408,7 @@ class Layout {
 
     if (!fragments) {
       fragments = this.divideByFont(text, style).map(([part, font]) => {
-        const glyphs = this.glyphsOf(part, font);
+        const glyphs = spread(this.glyphsOf(part, font, style), style);
 
         return {
           text: part,
@@ -443,11 +454,9 @@ class Layout {
     return parts;
   }
 
-  private glyphsOf(text: string, font: Font): ShapedGlyph[] {
+  private glyphsOf(text: string, font: Font, { features }: ResolvedStyle): ShapedGlyph[] {
     const runs = this.plugins?.shaperRuns(text, font.bytes) ?? [{ text, owner: undefined }];
-    const glyphs = runs.flatMap(run =>
-      run.owner ? run.owner.shaper.shape(run.text) : shapeSimply(font.file, run.text),
-    );
+    const glyphs = runs.flatMap(run => (run.owner?.shaper ?? font).shape(run.text, features));
 
     for (const { glyph, text } of glyphs) {
       if (glyph === 0) {
@@ -602,5 +611,16 @@ class Layout {
 
 const isSpace = (text: string): boolean => /^[ \u1680\u2000-\u200a\u205f\u3000]+$/.test(text);
 
-const widthOf = ({ advance }: ShapedGlyph, { size, letterSpacing }: ResolvedStyle): number =>
-  (advance * size) / 1000 + (advance === 0 ? 0 : letterSpacing);
+const widthOf = ({ advance }: ShapedGlyph, { size }: ResolvedStyle): number =>
+  (advance * size) / 1000;
+
+/** Add space behind each letter. The signs on top of a letter come before it. */
+function spread(glyphs: ShapedGlyph[], { size, letterSpacing }: ResolvedStyle): ShapedGlyph[] {
+  return letterSpacing === 0
+    ? glyphs
+    : glyphs.map((glyph, i) =>
+        glyphs[i + 1]?.advance === 0
+          ? glyph
+          : { ...glyph, advance: glyph.advance + (letterSpacing * 1000) / size },
+      );
+}
