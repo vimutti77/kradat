@@ -40,8 +40,9 @@ jobs:
         include:
           - { os: ubuntu-latest, node: 20, browsers: Chrome Firefox }
           - { os: windows-latest, node: 22, browsers: Edge }
-          # GitHub has too few of the others, macos-latest, and jobs wait there until they are cancelled
-          - { os: macos-26-intel, node: 24, browsers: Safari }
+          # Jobs for macos-latest wait until they are cancelled, because GitHub has too few of them. On
+          # macos-26-intel, Safari does not open: https://github.com/actions/runner-images/issues/15262
+          - { os: macos-15-intel, node: 24, browsers: Safari }
     steps:
       - uses: actions/checkout@v5
       - uses: oven-sh/setup-bun@v2
