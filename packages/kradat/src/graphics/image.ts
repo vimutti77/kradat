@@ -5,7 +5,7 @@ import { plainBytes, sameBytes } from "../syntax/bytes";
 import { PdfError } from "../syntax/errors";
 import type { ObjectStore } from "../syntax/store";
 import { PdfDict, PdfName, type PdfRef, PdfStream } from "../syntax/values";
-import { deflate } from "../syntax/zlib";
+import { compressPixels, predictorParameters } from "./compress-pixels";
 import { readJpeg } from "./jpeg";
 import { Matrix } from "./matrix";
 import { readPng } from "./png";
@@ -125,8 +125,9 @@ export function fromPixels({ width, height, rgba }: DecodedImage): ImageData {
       ColorSpace: PdfName.of("DeviceRGB"),
       BitsPerComponent: 8,
       Filter: PdfName.of("FlateDecode"),
+      DecodeParms: predictorParameters(width, 3, 8),
     }),
-    data: deflate(colors),
+    data: compressPixels(colors, width, height, 24),
     mask: isOpaque ? undefined : { bits: 8, data: alpha },
   };
 }

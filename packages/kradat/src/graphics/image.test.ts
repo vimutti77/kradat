@@ -289,6 +289,39 @@ describe("JPEG files", () => {
 });
 
 describe("PdfImage", () => {
+  // They never had predictors, so that a photo took up to twice as many bytes as in a PNG file
+  it("compresses what plugins decode as well as a PNG file", () => {
+    const [width, height] = [200, 200];
+    const pixels = Array.from({ length: width * height }, (_, i) => {
+      const [x, y] = [i % width, Math.floor(i / width)];
+
+      return [x + y, (x * y) >> 8, 255 - x, 200].map(value => value & 255);
+    });
+    const plugins = new PluginSet([
+      {
+        name: "decoder",
+        imageDecoder: {
+          canDecode: ([first]) => first === 7,
+          decode: () => ({ width, height, rgba: Uint8Array.from(pixels.flat()) }),
+        },
+      },
+    ]);
+    const fromPlugin = embed(Uint8Array.of(7), plugins);
+    const fromPng = embed(
+      png({
+        ...{ width, height, bits: 8, type: 6 },
+        rows: Array.from({ length: height }, (_, y) => [
+          0,
+          ...pixels.slice(y * width, (y + 1) * width).flat(),
+        ]),
+      }),
+    );
+
+    expect(fromPlugin.pixels).toEqual(pixels.flatMap(([r, g, b]) => [r, g, b]));
+    expect(fromPlugin.mask).toEqual(fromPng.mask);
+    expect(fromPlugin.size).toBe(fromPng.size);
+  });
+
   it("asks plugins for other formats", () => {
     const plugins = new PluginSet([
       {
