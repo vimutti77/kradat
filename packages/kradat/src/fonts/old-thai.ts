@@ -64,9 +64,11 @@ const isAbove = (codePoint: number): boolean => codePoint in LEFT;
 const USUAL = new Map(
   [LEFT, LOW, LOW_LEFT, LOWER, WITHOUT_TAIL].flatMap(forms =>
     Object.entries(forms).flatMap(([usual, others]) =>
-      others.map(other => [String.fromCodePoint(other), String.fromCodePoint(Number(usual))]),
+      others.map(
+        other => [String.fromCodePoint(other), String.fromCodePoint(Number(usual))] as const,
+      ),
     ),
-  ) as Array<[string, string]>,
+  ),
 );
 
 /** The usual character for one of the other forms. */

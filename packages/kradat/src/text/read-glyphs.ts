@@ -406,9 +406,9 @@ class GlyphReader {
     }
 
     const target = dict.get("OCGs");
-    const layers = (Array.isArray(target) ? target : [dict.raw("OCGs")]).filter(
-      layer => layer instanceof PdfRef && toDict(layer) !== undefined,
-    ) as PdfRef[];
+    const layers = (Array.isArray(target) ? target : [dict.raw("OCGs")])
+      .filter(layer => layer instanceof PdfRef)
+      .filter(layer => toDict(layer) !== undefined);
 
     if (layers.length === 0) {
       return false;
