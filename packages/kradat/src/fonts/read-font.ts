@@ -5,7 +5,7 @@
 import { decodeStream } from "../syntax/filters";
 import { deref, type PdfDict, type PdfStream, type PdfValue, toDict } from "../syntax/values";
 import { CffFont } from "./cff";
-import { predefinedCMap } from "./cjk";
+import { predefinedCMap, textsOfCollection } from "./cjk";
 import type { CMap } from "./cmap";
 import { type Encoding, namedEncoding, readEncoding } from "./encodings";
 import type { FontFile } from "./font-file";
@@ -24,7 +24,7 @@ export interface ShownGlyph {
   size: number;
   /** How far it moves the text on, in thousandths of the font size. Down for vertical text. */
   advance: number;
-  /** The text it stands for. Undefined if the file does not tell. */
+  /** The text it stands for: "" if there is no glyph, undefined if the file does not tell. */
   text: string | undefined;
   /** Vertical text: where the glyph has its middle and its top, from its left end on the baseline */
   origin?: [x: number, y: number];
@@ -154,6 +154,11 @@ class SimpleFont implements PdfFont {
 
   /** What the codes mean if `/Encoding` does not say it (9.6.6.1) */
   private builtIn(): Encoding {
+    // Its glyphs are in the PDF file, by the names that it gives here (9.6.5)
+    if (this.dict.name("Subtype") === "Type3") {
+      return [];
+    }
+
     const fromFile =
       this.file instanceof TrueTypeFont ? this.file.cff?.encoding : this.file?.encoding;
 
@@ -201,7 +206,17 @@ class SimpleFont implements PdfFont {
       }
 
       // Files with widths leave out those of the glyphs they do not use
-      return file && !widths ? file.width(this.glyphOf(code)) : 0;
+      if (widths) {
+        return 0;
+      }
+
+      if (file) {
+        return file.width(this.glyphOf(code));
+      }
+
+      const other = standardFont("Helvetica");
+
+      return descriptor?.number("AvgWidth") || other.width(other.glyphNamed(name ?? ""));
     };
   }
 
@@ -237,7 +252,7 @@ class SimpleFont implements PdfFont {
     const name = this.encoding[code];
 
     if (name === undefined || name === ".notdef") {
-      return undefined;
+      return this.symbolic && this.glyphOf(code) !== 0 ? undefined : "";
     }
 
     return (
@@ -369,6 +384,7 @@ class CompositeFont implements PdfFont {
     width: number,
   ) => { advance: number; origin: [number, number] };
   private readonly glyphNumbers: Uint8Array | undefined;
+  private readonly collection: ((cid: number) => string | undefined) | undefined;
   private readonly known = new Map<number, ShownGlyph>();
 
   constructor(readonly dict: PdfDict) {
@@ -381,6 +397,8 @@ class CompositeFont implements PdfFont {
     this.encoding = readCMap(dict.get("Encoding")) ?? predefinedCMap("Identity-H")!;
     this.toUnicode = readCMap(dict.get("ToUnicode"));
     this.vertical = this.encoding.vertical;
+
+    this.collection = textsOfCollection(descendant?.dict("CIDSystemInfo")?.text("Ordering") ?? "");
 
     const numbers = descendant?.stream("CIDToGIDMap");
 
@@ -426,10 +444,14 @@ class CompositeFont implements PdfFont {
       }
     }
 
-    const text = this.file?.textOf(this.glyphOf(cid));
+    const text = this.collection?.(cid) ?? this.file?.textOf(this.glyphOf(cid));
 
     if (!isEmptyText(text)) {
       return text;
+    }
+
+    if (cid <= 0) {
+      return "";
     }
 
     // Says that the codes are characters. Last, because it is often not true

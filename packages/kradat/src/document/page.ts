@@ -1,7 +1,10 @@
 import { Canvas, type DrawingTarget, type Placement } from "../graphics/canvas";
 import { type Box, boxFromArray, boxToArray, intersect, Matrix } from "../graphics/matrix";
 import { PdfDict, PdfName, type PdfRef, PdfStream, type PdfValue } from "../syntax/values";
+import { PageText } from "../text/page-text";
+import { readGlyphs } from "../text/read-glyphs";
 import type { DocumentContext } from "./context";
+import { PdfLayers } from "./layers";
 import { ownResources, PageContent, pageContent, pageResources } from "./page-content";
 import { sizeOf } from "./page-size";
 import type { PageEntry } from "./page-tree";
@@ -147,6 +150,33 @@ export class PdfPage extends Canvas {
         toUnit: (page.matrix.inverse ?? Matrix.identity).then(Matrix.scale(1 / width, 1 / height)),
       },
       placement,
+    );
+  }
+
+  /**
+   * Read the text that the page shows, as it is now, with the positions of all of it. Text
+   * in hidden layers, form fields and other annotations is not part of it.
+   */
+  readText(): PageText {
+    const { context, entry } = this;
+    const fonts = context.fontCache;
+    const catalog = context.objects.trailer.dict("Root");
+    const hidden = new Set(
+      catalog
+        ? [...new PdfLayers(context.objects, catalog)]
+            .filter(({ visible }) => !visible)
+            .map(({ ref }) => ref)
+        : [],
+    );
+
+    return new PageText(
+      readGlyphs(pageContent(entry.dict), {
+        resources: pageResources(entry),
+        ...this.visibleSize,
+        matrix: this.matrix.inverse ?? Matrix.identity,
+        isHidden: layer => hidden.has(layer),
+        fonts,
+      }),
     );
   }
 

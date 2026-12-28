@@ -1,6 +1,7 @@
 import { DrawingContext } from "../graphics/context";
 import { ObjectCopier } from "../syntax/copy";
 import { PdfDict } from "../syntax/values";
+import { FontCache } from "../text/read-glyphs";
 
 /** What the pages of a document share. */
 export class DocumentContext extends DrawingContext {
@@ -9,6 +10,19 @@ export class DocumentContext extends DrawingContext {
     DocumentContext,
     { copier: ObjectCopier; revision: number }
   >();
+
+  private readFonts = { cache: new FontCache(), revision: 0 };
+
+  /** The fonts of the document, for reading text. Drawing can change them. */
+  get fontCache(): FontCache {
+    this.settle();
+
+    if (this.readFonts.revision !== this.revision) {
+      this.readFonts = { cache: new FontCache(), revision: this.revision };
+    }
+
+    return this.readFonts.cache;
+  }
 
   /** What copies objects of another document to this one. */
   copierFrom(source: DocumentContext): ObjectCopier {

@@ -1,0 +1,460 @@
+/** Finds the glyphs that the content of a page shows, and where they are (ISO 32000-1, 9.4). */
+
+import { usualThai } from "../fonts/old-thai";
+import { type PdfFont, readFont } from "../fonts/read-font";
+import { Matrix } from "../graphics/matrix";
+import { readContent } from "../graphics/read-content";
+import { decodeStream } from "../syntax/filters";
+import {
+  deref,
+  isName,
+  PdfDict,
+  PdfName,
+  PdfRef,
+  PdfStream,
+  PdfString,
+  type PdfValue,
+  toDict,
+} from "../syntax/values";
+
+/** A glyph on a page. Positions count from the top left, with y going down. */
+export interface PlacedGlyph {
+  text: string;
+  /** Where it starts, on the line that letters stand on. In the middle of vertical text */
+  x: number;
+  y: number;
+  /** The step to the next glyph, without space that is added between letters */
+  dx: number;
+  dy: number;
+  /** The direction of the text, 1 long */
+  alongX: number;
+  alongY: number;
+  /** The way up, as long as the font size */
+  upX: number;
+  upY: number;
+  font: PdfFont;
+}
+
+/** The font size as shown. Letters that lean to the side are not larger because of that */
+export const sizeOf = ({ alongX, alongY, upX, upY }: PlacedGlyph): number =>
+  Math.abs(alongX * upY - alongY * upX);
+
+export interface ReadOptions {
+  resources: PdfDict;
+  /** The size of the page. What is outside of it is left out */
+  width: number;
+  height: number;
+  /** From the coordinates of the content to those of the page */
+  matrix: Matrix;
+  /** Whether a layer is hidden */
+  isHidden?: (layer: PdfRef) => boolean;
+  fonts?: FontCache;
+}
+
+/** What viewers use if a page does not have the font that its content asks for */
+const FALLBACK = new PdfDict({
+  Type: PdfName.of("Font"),
+  Subtype: PdfName.of("Type1"),
+  BaseFont: PdfName.of("Helvetica"),
+  Encoding: PdfName.of("WinAnsiEncoding"),
+});
+
+/** Reading a font takes much longer than using it. */
+export class FontCache {
+  private readonly fonts = new Map<PdfDict, PdfFont>();
+
+  get(dict = FALLBACK): PdfFont {
+    let font = this.fonts.get(dict);
+
+    if (!font) {
+      font = readFont(dict);
+      this.fonts.set(dict, font);
+    }
+
+    return font;
+  }
+}
+
+/** Where fonts from before OpenType have more forms of the Thai signs */
+const OLD_THAI = /[\uf700-\uf71a\uf884-\uf89e]/g;
+
+/** Forms can be in each other. Damaged files have forms that contain themselves */
+const MAX_DEPTH = 24;
+/** How many bytes of forms to read for a page, if a few of them use each other many times */
+const MAX_FORM_BYTES = 1 << 26;
+/** What a form counts at least */
+const MIN_FORM_BYTES = 1 << 10;
+
+export function readGlyphs(content: Uint8Array, options: ReadOptions): PlacedGlyph[] {
+  const reader = new GlyphReader(options);
+
+  reader.read(content, options.resources, options.matrix);
+
+  return reader.glyphs;
+}
+
+/** What `q` keeps, and `Q` brings back */
+interface State {
+  matrix: Matrix;
+  font: PdfFont | undefined;
+  size: number;
+  letterSpacing: number;
+  wordSpacing: number;
+  /** The width of letters, as a part of the usual one */
+  scale: number;
+  leading: number;
+  rise: number;
+}
+
+const INITIAL: State = {
+  matrix: Matrix.identity,
+  font: undefined,
+  size: 1,
+  letterSpacing: 0,
+  wordSpacing: 0,
+  scale: 1,
+  leading: 0,
+  rise: 0,
+};
+
+/** Content between `BDC` and `EMC` */
+interface Mark {
+  isHidden: boolean;
+  /** What the glyphs in it stand for, all together */
+  actualText: string | undefined;
+  /** The number of glyphs before it */
+  start: number;
+}
+
+class GlyphReader {
+  readonly glyphs: PlacedGlyph[] = [];
+  private readonly fonts: FontCache;
+  private state = INITIAL;
+  private saved: State[] = [];
+  private readonly marks: Mark[] = [];
+  /** How many of the marks are from outside of the form that is being read */
+  private outerMarks = 0;
+  /** Where the next glyph goes, and where the line started */
+  private text = Matrix.identity;
+  private line = Matrix.identity;
+  private depth = 0;
+  private formBytes = 0;
+
+  constructor(private readonly options: ReadOptions) {
+    this.fonts = options.fonts ?? new FontCache();
+  }
+
+  read(content: Uint8Array, resources: PdfDict, matrix: Matrix): void {
+    const { state, saved, outerMarks, text, line } = this;
+
+    this.state = { ...state, matrix };
+    this.saved = [];
+    this.outerMarks = this.marks.length;
+
+    readContent(content, (operator, operands) => this.run(operator, operands, resources));
+
+    while (this.marks.length > this.outerMarks) {
+      this.endMark();
+    }
+
+    Object.assign(this, { state, saved, outerMarks, text, line });
+  }
+
+  private run(operator: string, operands: PdfValue[], resources: PdfDict): void {
+    const { state } = this;
+    const number = (index: number): number => {
+      const value = operands[index];
+
+      return typeof value === "number" ? value : 0;
+    };
+
+    switch (operator) {
+      case "q":
+        this.saved.push({ ...state });
+        break;
+      case "Q":
+        this.state = this.saved.pop() ?? state;
+        break;
+      case "cm":
+        state.matrix = matrixOf(operands).then(state.matrix);
+        break;
+      case "BT":
+        this.text = Matrix.identity;
+        this.line = Matrix.identity;
+        break;
+      case "Tf":
+        this.setFont(resources.dict("Font")?.get(nameOf(operands[0])), number(1));
+        break;
+      case "gs":
+        this.useStates(resources.dict("ExtGState")?.dict(nameOf(operands[0])));
+        break;
+      case "Tc":
+        state.letterSpacing = number(0);
+        break;
+      case "Tw":
+        state.wordSpacing = number(0);
+        break;
+      case "Tz":
+        state.scale = number(0) / 100;
+        break;
+      case "TL":
+        state.leading = number(0);
+        break;
+      case "Ts":
+        state.rise = number(0);
+        break;
+      case "Td":
+        this.nextLine(number(0), number(1));
+        break;
+      case "TD":
+        state.leading = -number(1);
+        this.nextLine(number(0), number(1));
+        break;
+      case "Tm":
+        this.line = matrixOf(operands);
+        this.text = this.line;
+        break;
+      case "T*":
+        this.nextLine(0, -state.leading);
+        break;
+      case "Tj":
+        this.show(operands[0]);
+        break;
+      case "'":
+        this.nextLine(0, -state.leading);
+        this.show(operands[0]);
+        break;
+      case '"':
+        state.wordSpacing = number(0);
+        state.letterSpacing = number(1);
+        this.nextLine(0, -state.leading);
+        this.show(operands[2]);
+        break;
+      case "TJ":
+        for (const item of Array.isArray(operands[0]) ? operands[0] : []) {
+          if (typeof item === "number") {
+            this.move((-item / 1000) * state.size);
+          } else {
+            this.show(item);
+          }
+        }
+
+        break;
+      case "BMC":
+      case "BDC":
+        this.startMark(operands, resources);
+        break;
+      case "EMC":
+        this.endMark();
+        break;
+      case "Do":
+        this.drawForm(resources.dict("XObject")?.get(nameOf(operands[0])), resources);
+        break;
+      default:
+    }
+  }
+
+  private setFont(value: PdfValue | undefined, size: number): void {
+    this.state.font = this.fonts.get(toDict(value));
+    this.state.size = size;
+  }
+
+  private useStates(dict: PdfDict | undefined): void {
+    const [font, size] = dict?.array("Font") ?? [];
+
+    if (font !== undefined && typeof size === "number") {
+      this.setFont(font, size);
+    }
+  }
+
+  private nextLine(x: number, y: number): void {
+    this.line = Matrix.translate(x, y).then(this.line);
+    this.text = this.line;
+  }
+
+  /** Go on along the line, by a distance in the units of the text. */
+  private move(distance: number): void {
+    const { font, scale } = this.state;
+
+    this.text = (
+      font?.vertical ? Matrix.translate(0, distance) : Matrix.translate(distance * scale, 0)
+    ).then(this.text);
+  }
+
+  private get isHidden(): boolean {
+    return this.marks.some(mark => mark.isHidden);
+  }
+
+  private show(value: PdfValue | undefined): void {
+    const { font, size, letterSpacing, wordSpacing, scale, rise, matrix } = this.state;
+
+    if (!font || !(value instanceof PdfString)) {
+      return;
+    }
+
+    const { vertical } = font;
+
+    for (const glyph of font.glyphs(value.bytes)) {
+      const { code, size: bytes, advance } = glyph;
+      const width = (advance / 1000) * size;
+      // Something is there, but nobody can tell what
+      const text = glyph.text?.replace(OLD_THAI, usualThai) ?? (advance === 0 ? "" : "\ufffd");
+
+      if (text !== "" && !this.isHidden) {
+        // From thousandths of the font size to the page
+        const place = new Matrix((size * scale) / 1000, 0, 0, size / 1000, 0, rise)
+          .then(this.text)
+          .then(matrix);
+        const { x, y } = place.apply({ x: 0, y: 0 });
+        const end = place.apply(vertical ? { x: 0, y: advance } : { x: advance, y: 0 });
+        const along = vertical ? [-place.c, -place.d] : [place.a, place.b];
+        const length = Math.hypot(along[0], along[1]) || 1;
+
+        const placed: PlacedGlyph = {
+          text,
+          x,
+          y,
+          dx: end.x - x,
+          dy: end.y - y,
+          alongX: along[0] / length,
+          alongY: along[1] / length,
+          // Vertical text has its sides where other text has its top
+          upX: (vertical ? place.a : place.c) * 1000,
+          upY: (vertical ? place.b : place.d) * 1000,
+          font,
+        };
+
+        if (this.isOnPage(placed)) {
+          this.glyphs.push(placed);
+        }
+      }
+
+      this.move(width + letterSpacing + (code === 32 && bytes === 1 ? wordSpacing : 0));
+    }
+  }
+
+  /** Whether the middle of a glyph is on the page. */
+  private isOnPage({ x, y, dx, dy, upX, upY }: PlacedGlyph): boolean {
+    const { width, height } = this.options;
+    const [middleX, middleY] = [x + dx / 2 + upX * 0.3, y + dy / 2 + upY * 0.3];
+
+    return middleX >= 0 && middleX <= width && middleY >= 0 && middleY <= height;
+  }
+
+  private startMark(operands: PdfValue[], resources: PdfDict): void {
+    const [tag, value] = operands;
+    const properties =
+      value instanceof PdfName ? resources.dict("Properties")?.raw(value.text) : value;
+    const dict = toDict(properties);
+
+    this.marks.push({
+      isHidden: isName(tag, "OC") && this.isLayerHidden(properties),
+      actualText: dict?.text("ActualText"),
+      start: this.glyphs.length,
+    });
+  }
+
+  /** Give the glyphs the text that they stand for together (14.9.4). */
+  private endMark(): void {
+    // A form cannot end what was started outside of it
+    const mark = this.marks.length > this.outerMarks ? this.marks.pop() : undefined;
+
+    if (mark?.actualText === undefined || mark.start >= this.glyphs.length) {
+      return;
+    }
+
+    const glyphs = this.glyphs.slice(mark.start);
+    const clean = (text: string) => text.normalize("NFKC").replace(/[\u200b\ufeff]/g, "");
+
+    // Most often the glyphs say the same, and know better where each part of the text is
+    if (clean(glyphs.map(({ text }) => text).join("")) === clean(mark.actualText)) {
+      return;
+    }
+
+    const chars = Array.from(mark.actualText);
+    const [first] = glyphs;
+    const last = glyphs[glyphs.length - 1];
+    const [dx, dy] = [
+      (last.x + last.dx - first.x) / Math.max(chars.length, 1),
+      (last.y + last.dy - first.y) / Math.max(chars.length, 1),
+    ];
+
+    this.glyphs.length = mark.start;
+    this.glyphs.push(
+      ...chars.map((text, i) => ({
+        ...first,
+        text,
+        x: first.x + dx * i,
+        y: first.y + dy * i,
+        dx,
+        dy,
+      })),
+    );
+  }
+
+  /** Whether a layer, or a rule about layers, hides content (8.11.2). */
+  private isLayerHidden(value: PdfValue | undefined): boolean {
+    const { isHidden } = this.options;
+    const dict = toDict(value);
+
+    if (!isHidden || !dict) {
+      return false;
+    }
+
+    if (dict.name("Type") !== "OCMD") {
+      return value instanceof PdfRef && isHidden(value);
+    }
+
+    const target = dict.get("OCGs");
+    const layers = (Array.isArray(target) ? target : [dict.raw("OCGs")]).filter(
+      layer => layer instanceof PdfRef && toDict(layer) !== undefined,
+    ) as PdfRef[];
+
+    if (layers.length === 0) {
+      return false;
+    }
+
+    switch (dict.name("P")) {
+      case "AllOn":
+        return layers.some(isHidden);
+      case "AnyOff":
+        return !layers.some(isHidden);
+      case "AllOff":
+        return !layers.every(isHidden);
+      default:
+        return layers.every(isHidden);
+    }
+  }
+
+  private drawForm(value: PdfValue | undefined, resources: PdfDict): void {
+    const form = deref(value);
+
+    if (
+      !(form instanceof PdfStream) ||
+      form.dict.name("Subtype") !== "Form" ||
+      this.depth >= MAX_DEPTH ||
+      this.formBytes > MAX_FORM_BYTES ||
+      this.isHidden ||
+      this.isLayerHidden(form.dict.raw("OC"))
+    ) {
+      return;
+    }
+
+    const matrix = Matrix.from(form.dict.numbers("Matrix")) ?? Matrix.identity;
+    const { data } = decodeStream(form);
+
+    this.depth++;
+    this.formBytes += Math.max(data.length, MIN_FORM_BYTES);
+    // Old files have forms that use what the page has (7.8.3)
+    this.read(data, form.dict.dict("Resources") ?? resources, matrix.then(this.state.matrix));
+    this.depth--;
+  }
+}
+
+const nameOf = (value: PdfValue | undefined): string =>
+  value instanceof PdfName ? value.text : "";
+
+/** The transformation from the operands of `cm` or `Tm`. */
+const matrixOf = (operands: PdfValue[]): Matrix =>
+  Matrix.from(operands.slice(-6).map(value => (typeof value === "number" ? value : 0))) ??
+  Matrix.identity;

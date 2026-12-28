@@ -17,6 +17,7 @@ export {
   type AddPageOptions,
   type CreateOptions,
   type LoadOptions,
+  type PageMatch,
   PDF,
   type Protection,
   type SaveOptions,
@@ -67,3 +68,5 @@ export {
   PdfString,
   type PdfValue,
 } from "./syntax/values";
+export type { FindOptions } from "./text/find-text";
+export type { PageText, PageTextLine, PageTextSpan, Quad, TextMatch } from "./text/page-text";

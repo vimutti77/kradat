@@ -1,0 +1,637 @@
+/** Puts the glyphs of a page together to words and lines, in the order that people read them. */
+
+import { isRightToLeft, toReadingOrder } from "./direction";
+import { clustersOf, isBlank, isMark } from "./letters";
+import { type PlacedGlyph, sizeOf } from "./read-glyphs";
+
+/** A glyph in its line: `start` and `end` go along the line, whatever its angle is */
+export interface LineGlyph {
+  text: string;
+  start: number;
+  end: number;
+  /** The one on the page. A space that is only a gap between words has none */
+  glyph?: PlacedGlyph;
+}
+
+/** Glyphs that follow each other closely. Also one of the lines in the end */
+export interface GlyphLine {
+  glyphs: LineGlyph[];
+  start: number;
+  end: number;
+  /** Where the letters stand: the distance from the origin, across the direction of the text */
+  baseline: number;
+  size: number;
+  /** Which one it is in the content of the page */
+  order: number;
+}
+
+/** The parts of a line with more space between them are columns or cells. In font sizes */
+export const LARGE_GAP = 1;
+/** A smaller gap is no space between words. The usual one is about 0.25 */
+const SPACE = 0.17;
+
+export function linesOf(glyphs: readonly PlacedGlyph[]): GlyphLine[] {
+  // Text of different angles has nothing to do with each other
+  const angles = new Map<number, GlyphLine[]>();
+
+  for (const fragment of withoutCopies(fragmentsOf(glyphs))) {
+    const { alongX, alongY } = fragment.glyphs[0].glyph!;
+    const angle = Math.round((Math.atan2(alongY, alongX) * 90) / Math.PI);
+    const group = angles.get(angle);
+
+    if (group) {
+      group.push(fragment);
+    } else {
+      angles.set(angle, [fragment]);
+    }
+  }
+
+  const hasSpaces = glyphs.filter(({ text }) => isBlank(text)).length > glyphs.length * 0.04;
+  const isTurned = isRightToLeft(glyphs);
+  const lengthOf = (group: readonly GlyphLine[]) =>
+    group.reduce((sum, fragment) => sum + fragment.glyphs.length, 0);
+
+  return [...angles.values()]
+    .sort((a, b) => lengthOf(b) - lengthOf(a))
+    .flatMap(group => inReadingOrder(group))
+    .map(row => toReadingOrder(joinRow(row, hasSpaces), isTurned));
+}
+
+/** Text can follow a curve, with a small turn at each letter: 20 degrees at most */
+const MIN_COSINE = 0.94;
+/** Fewer letters that go backwards are just next to each other */
+const MIN_BACKWARDS = 4;
+
+/** A glyph with its place seen from another one, in the direction of that. */
+interface Step {
+  along: number;
+  up: number;
+}
+
+const stepBetween = (from: PlacedGlyph, to: PlacedGlyph): Step => {
+  const [x, y] = [to.x - from.x, to.y - from.y];
+
+  return { along: x * from.alongX + y * from.alongY, up: x * from.alongY - y * from.alongX };
+};
+
+/** Follow the order of the content as long as each glyph is next to the one before it. */
+function fragmentsOf(glyphs: readonly PlacedGlyph[]): GlyphLine[] {
+  const fragments: GlyphLine[] = [];
+  let current: GlyphLine & { isBackwards?: boolean } = {
+    glyphs: [],
+    start: 0,
+    end: 0,
+    baseline: 0,
+    size: 0,
+    order: 0,
+  };
+  /** The last letter, and where it ends together with its signs */
+  let last: { glyph: PlacedGlyph; start: number; end: number } | undefined;
+
+  const finish = () => {
+    fragments.push(...(current.isBackwards ? turnAround(current) : [current]));
+  };
+
+  for (const glyph of glyphs) {
+    const { text, x, y, dx, dy, alongX, alongY } = glyph;
+    const size = sizeOf(glyph);
+    const length = dx * alongX + dy * alongY;
+
+    if (last) {
+      const { along, up } = stepBetween(last.glyph, glyph);
+      const em = Math.max(size, current.size);
+      const start = last.start + along;
+      const end = start + length;
+      const gap = start - last.end;
+      const isAlongside =
+        alongX * last.glyph.alongX + alongY * last.glyph.alongY > MIN_COSINE &&
+        Math.abs(up) < em * (isMark(text) ? 1.2 : 0.5);
+
+      // Bold text can be made by drawing each letter twice
+      if (
+        text === last.glyph.text &&
+        Math.abs(along) < Math.min(length * 0.25, em * 0.1) &&
+        Math.abs(up) < em * 0.1 &&
+        !isBlank(text)
+      ) {
+        continue;
+      }
+
+      if (
+        isAlongside &&
+        isMark(text) &&
+        !current.isBackwards &&
+        gap > -em * 1.5 &&
+        gap < em * 0.5
+      ) {
+        // Signs can be anywhere around their letter
+        current.glyphs.push({ text, start, end, glyph });
+        last.end = Math.max(last.end, end);
+        current.end = Math.max(current.end, end);
+        continue;
+      }
+
+      // Some programs place the letters from the last one to the first, but write them in order
+      const isBackwards =
+        !(gap > -em * 0.4) &&
+        end - last.start > -em * 1.2 &&
+        end - last.start < em * 0.1 &&
+        (current.isBackwards || current.glyphs.length === 1) &&
+        !isRightToLeft([glyph]);
+
+      if (
+        isAlongside &&
+        (isBackwards || (gap > -em * 0.4 && gap < em * LARGE_GAP && !current.isBackwards))
+      ) {
+        current.glyphs.push({ text, start, end, glyph });
+        current.start = Math.min(current.start, start);
+        current.end = Math.max(current.end, end);
+        current.isBackwards = isBackwards;
+
+        if (size > current.size && !isBlank(text)) {
+          // What came before was raised or lowered
+          current.size = size;
+          current.baseline = y * alongX - x * alongY;
+        }
+
+        last = { glyph, start, end };
+        continue;
+      }
+
+      finish();
+    }
+
+    const start = x * alongX + y * alongY;
+    const end = start + length;
+
+    current = {
+      glyphs: [{ text, start, end, glyph }],
+      start,
+      end,
+      baseline: y * alongX - x * alongY,
+      size,
+      order: fragments.length,
+    };
+    last = { glyph, start, end };
+  }
+
+  if (last) {
+    finish();
+  }
+
+  return fragments.filter(fragment => fragment.glyphs.some(({ text }) => !isBlank(text)));
+}
+
+/** Text that goes backwards on the page, as if it went forwards. */
+function turnAround(fragment: GlyphLine): GlyphLine[] {
+  const { glyphs, start, end } = fragment;
+
+  return glyphs.length < MIN_BACKWARDS
+    ? glyphs.map(glyph => ({ ...fragment, start: glyph.start, end: glyph.end, glyphs: [glyph] }))
+    : [
+        {
+          ...fragment,
+          glyphs: glyphs.map(glyph => ({
+            ...glyph,
+            start: start + end - glyph.end,
+            end: start + end - glyph.start,
+          })),
+        },
+      ];
+}
+
+const textOf = ({ glyphs }: GlyphLine): string => glyphs.map(({ text }) => text).join("");
+
+/** Leave out text that is drawn again nearly at the same place, for a shadow or to make it bold. */
+function withoutCopies(fragments: GlyphLine[]): GlyphLine[] {
+  const places = new Map<string, GlyphLine[]>();
+
+  return fragments.filter(fragment => {
+    const text = textOf(fragment);
+    const others = places.get(text) ?? [];
+    const { start, baseline, size } = fragment;
+
+    if (
+      others.some(
+        other =>
+          Math.abs(other.start - start) < size * 0.15 &&
+          Math.abs(other.baseline - baseline) < size * 0.15,
+      )
+    ) {
+      return false;
+    }
+
+    others.push(fragment);
+    places.set(text, others);
+
+    return true;
+  });
+}
+
+type Row = GlyphLine[];
+
+function inReadingOrder(fragments: GlyphLine[]): Row[] {
+  const rows = rowsOf(fragments);
+  const columns = findColumns(rows);
+
+  if (!columns) {
+    return rows;
+  }
+
+  const { from, to, middle } = columns;
+  const inside = rows.slice(from, to).flat();
+
+  return [
+    ...rows.slice(0, from),
+    ...inReadingOrder(inside.filter(({ start }) => start < middle)),
+    ...inReadingOrder(inside.filter(({ start }) => start >= middle)),
+    ...inReadingOrder(rows.slice(to).flat()),
+  ];
+}
+
+/** Fragments at the same height, from left to right. */
+function rowsOf(fragments: readonly GlyphLine[]): Row[] {
+  const usual = usualSize(fragments);
+  const unlike = ({ size }: GlyphLine) => Math.max(size / usual, usual / size);
+  const rows: Row[] = [];
+
+  // The usual text makes the lines, and then the rest finds the one that it belongs to
+  for (const fragment of fragments.toSorted(
+    (a, b) => Math.round(unlike(a) * 4) - Math.round(unlike(b) * 4) || a.baseline - b.baseline,
+  )) {
+    let nearest: Row | undefined;
+    let distance = Infinity;
+
+    for (const row of rows) {
+      const away = Math.abs(row[0].baseline - fragment.baseline);
+
+      if (away < distance && isBeside(row[0], fragment)) {
+        nearest = row;
+        distance = away;
+      }
+    }
+
+    if (nearest) {
+      nearest.push(fragment);
+    } else {
+      rows.push([fragment]);
+    }
+  }
+
+  return rows
+    .sort(([x], [y]) => x.baseline - y.baseline)
+    .map(row => row.sort((x, y) => x.start - y.start));
+}
+
+/** The size that most of the text has. */
+function usualSize(fragments: readonly GlyphLine[]): number {
+  const counts = new Map<number, number>();
+
+  for (const { size, glyphs } of fragments) {
+    counts.set(size, (counts.get(size) ?? 0) + glyphs.length);
+  }
+
+  return [...counts].reduce((best, next) => (next[1] > best[1] ? next : best), [1, 0])[0];
+}
+
+/** Whether two fragments are in the same line. Raised numbers are, but not all beside a large one */
+function isBeside(a: GlyphLine, b: GlyphLine): boolean {
+  const small = Math.min(a.size, b.size);
+
+  if (Math.max(a.size, b.size) < small * 1.3) {
+    return Math.abs(a.baseline - b.baseline) < small * 0.4;
+  }
+
+  const top = Math.max(a.baseline - a.size * 0.8, b.baseline - b.size * 0.8);
+  const bottom = Math.min(a.baseline + a.size * 0.2, b.baseline + b.size * 0.2);
+
+  return bottom - top > small * 0.6;
+}
+
+/** Columns have at least so many lines next to each other */
+const MIN_COLUMN_LINES = 3;
+/** Shorter lines are the cells of a table, which belong together */
+const MIN_COLUMN_TEXT = 18;
+
+interface Columns {
+  from: number;
+  to: number;
+  middle: number;
+}
+
+interface Gap {
+  left: number;
+  right: number;
+}
+
+/** A vertical strip without text, with running text on both sides. */
+function findColumns(rows: readonly Row[]): Columns | undefined {
+  let best: Columns | undefined;
+  let open: Array<Gap & { from: number }> = [];
+
+  const finish = ({ left, right, from }: Gap & { from: number }, to: number) => {
+    const middle = (left + right) / 2;
+    const region = rows.slice(from, to);
+
+    if (region.length > (best ? best.to - best.from : 0) && areColumns(region, middle)) {
+      best = { from, to, middle };
+    }
+  };
+
+  for (const [index, row] of rows.entries()) {
+    const em = Math.min(...row.map(({ size }) => size));
+    const [first] = row;
+    const gaps: Gap[] = [
+      { left: -Infinity, right: first.start },
+      ...row.slice(1).map((fragment, i) => ({ left: row[i].end, right: fragment.start })),
+      { left: Math.max(...row.map(({ end }) => end)), right: Infinity },
+    ];
+    const next: typeof open = [];
+
+    for (const gap of open) {
+      const narrowed = gaps
+        .map(({ left, right }) => ({
+          left: Math.max(left, gap.left),
+          right: Math.min(right, gap.right),
+        }))
+        .find(({ left, right }) => right - left > em * LARGE_GAP * 0.7);
+
+      if (narrowed) {
+        next.push({ ...narrowed, from: gap.from });
+      } else {
+        finish(gap, index);
+      }
+    }
+
+    // The lines of two columns can be at different heights
+    const before = rows[index - 1];
+    const isNear = before && row[0].baseline - before[0].baseline < em * 0.9;
+    const band = isNear ? [...before, ...row].sort((a, b) => a.start - b.start) : row;
+    let end = -Infinity;
+
+    for (const fragment of band) {
+      const gap = { left: end, right: fragment.start };
+
+      if (
+        end > -Infinity &&
+        gap.right - gap.left > em * LARGE_GAP * 0.7 &&
+        !next.some(({ left, right }) => left < gap.right && right > gap.left)
+      ) {
+        next.push({ ...gap, from: isNear ? index - 1 : index });
+      }
+
+      end = Math.max(end, fragment.end);
+    }
+
+    open = next;
+  }
+
+  for (const gap of open) {
+    finish(gap, rows.length);
+  }
+
+  return best && extend(rows, best);
+}
+
+/** Add the lines above and below that belong to the text of only one of the columns. */
+function extend(rows: readonly Row[], { from, to, middle }: Columns): Columns {
+  const isNext = (index: number, step: number) => {
+    const [row, other] = [rows[index], rows[index + step]];
+
+    return (
+      row !== undefined &&
+      new Set(row.map(({ start }) => start < middle)).size === 1 &&
+      row.every(({ start, end }) => start >= middle || end <= middle) &&
+      other.some(
+        ({ start, end, size, baseline }) =>
+          start < row.at(-1)!.end &&
+          end > row[0].start &&
+          Math.abs(size - row[0].size) < size * 0.1 &&
+          Math.abs(baseline - row[0].baseline) < size * 1.8,
+      )
+    );
+  };
+  let [first, end] = [from, to];
+
+  while (isNext(first - 1, 1)) {
+    first--;
+  }
+
+  while (isNext(end, -1)) {
+    end++;
+  }
+
+  return { from: first, to: end, middle };
+}
+
+/** Whether the two sides of a gap are columns, and not the cells of a table. */
+function areColumns(rows: readonly Row[], middle: number): boolean {
+  const sides = [
+    rows.map(row => row.filter(({ start }) => start < middle)),
+    rows.map(row => row.filter(({ start }) => start >= middle)),
+  ] as const;
+  const [left, right] = sides.map(side => side.filter(row => row.length > 0));
+
+  if (Math.min(left.length, right.length) < MIN_COLUMN_LINES) {
+    return false;
+  }
+
+  // Most programs write one column after the other, but tables row by row
+  const inOrder = rows.flat().toSorted((x, y) => x.order - y.order);
+  const changes = inOrder.filter(
+    ({ start }, i) => i > 0 && start < middle !== inOrder[i - 1].start < middle,
+  );
+  const isApart = changes.length <= Math.max(2, rows.length * 0.1);
+  const isShared = rows.map((_, i) => sides[0][i].length > 0 && sides[1][i].length > 0);
+
+  if (
+    sides.every(side =>
+      isRunningText(
+        side.filter((_, i) => isShared[i]),
+        isApart,
+      ),
+    )
+  ) {
+    return true;
+  }
+
+  // The lines of columns are not always at the same height, but the cells of a table are
+  const aligned = rows.filter(
+    (row, i) =>
+      isShared[i] &&
+      Math.abs(sides[0][i][0].baseline - sides[1][i][0].baseline) < row[0].size * 0.15,
+  );
+
+  return isApart && aligned.length <= Math.min(left.length, right.length) * 0.7;
+}
+
+/**
+ * Whether lines are sentences that go on in the next one.
+ *
+ * @param isApart Whether it is known that they are written one after the other
+ */
+function isRunningText(rows: readonly Row[], isApart: boolean): boolean {
+  const all = rows.flat().map(textOf).join("");
+  const letters = all.match(/[\p{L}\p{M}]/gu)?.length ?? 0;
+
+  if (
+    rows.length < MIN_COLUMN_LINES ||
+    all.length < rows.length * MIN_COLUMN_TEXT ||
+    letters < all.length * 0.55
+  ) {
+    return false;
+  }
+
+  const withCells = rows.filter(row =>
+    row.some(({ start, size }, i) => i > 0 && start - row[i - 1].end > size * LARGE_GAP),
+  );
+
+  if (withCells.length > rows.length * 0.3) {
+    // It can have columns itself
+    const inner = findColumns(rows);
+
+    return inner !== undefined && inner.to - inner.from > rows.length * 0.7;
+  }
+
+  if (isApart) {
+    return true;
+  }
+
+  // Lines go on until there is no more space, while cells are as short as their text
+  const widths = rows.map(row => row.at(-1)!.end - row[0].start).sort((x, y) => x - y);
+  const usual = widths[Math.floor(widths.length * 0.9)];
+
+  return widths.filter(width => width > usual * 0.75).length > widths.length * 0.5;
+}
+
+/**
+ * Put fragments into the gaps of others. Some files draw a word without one of its letters, and
+ * add that later.
+ */
+function fillGaps(row: Row): Row {
+  const result: Row = [];
+
+  for (const fragment of row) {
+    const { start, end, baseline, size } = fragment;
+    const at = result.findIndex(
+      other =>
+        start >= other.start &&
+        end <= other.end &&
+        Math.abs(baseline - other.baseline) < size * 0.1 &&
+        Math.abs(size - other.size) < size * 0.1 &&
+        fragment.glyphs.every(glyph => !other.glyphs.some(next => overlaps(glyph, next))),
+    );
+
+    if (at < 0) {
+      result.push(fragment);
+      continue;
+    }
+
+    const letters = clustersOf([...result[at].glyphs, ...fragment.glyphs]);
+
+    letters.sort(([a], [b]) => a.start - b.start);
+    result[at] = { ...result[at], glyphs: letters.flat() };
+  }
+
+  return result;
+}
+
+/** Whether two glyphs are at the same place, by more than what is usual between letters. */
+function overlaps(a: LineGlyph, b: LineGlyph): boolean {
+  const width = Math.min(a.end - a.start, b.end - b.start);
+
+  return (
+    !isBlank(a.text) &&
+    !isBlank(b.text) &&
+    Math.min(a.end, b.end) - Math.max(a.start, b.start) > Math.max(width, 0) * 0.3
+  );
+}
+
+/** Make one line of all that is at the same height. */
+function joinRow(fragments: Row, hasSpaces: boolean): GlyphLine {
+  const row = fillGaps(fragments);
+  const [first] = row;
+  const largest = row.reduce((a, b) => (b.size > a.size ? b : a), first);
+  const glyphs: LineGlyph[] = [];
+
+  for (const fragment of row) {
+    const last = glyphs.at(-1);
+
+    if (last && !isBlank(last.text) && !isBlank(fragment.glyphs[0].text)) {
+      const gap = fragment.start - last.end;
+
+      if (gap > Math.min(fragment.size, largest.size) * SPACE) {
+        glyphs.push({ text: " ", start: last.end, end: fragment.start });
+      }
+    }
+
+    glyphs.push(...withSpaces(fragment, hasSpaces));
+  }
+
+  const isText = ({ text }: LineGlyph) => !isBlank(text);
+
+  return {
+    // Many programs end their lines with a space
+    glyphs: glyphs.slice(glyphs.findIndex(isText), glyphs.findLastIndex(isText) + 1),
+    start: first.start,
+    end: Math.max(...row.map(({ end }) => end)),
+    baseline: largest.baseline,
+    size: largest.size,
+    order: first.order,
+  };
+}
+
+/** Add spaces where there is a gap between two glyphs. */
+function withSpaces({ glyphs, size }: GlyphLine, hasSpaces: boolean): LineGlyph[] {
+  const result: LineGlyph[] = [];
+  const limit = size * SPACE + spacingOf(glyphs, size, hasSpaces);
+  let end = -Infinity;
+
+  for (const glyph of glyphs) {
+    const last = result.at(-1);
+
+    if (
+      last &&
+      glyph.start - end > limit &&
+      !isBlank(last.text) &&
+      !isBlank(glyph.text) &&
+      !isMark(glyph.text)
+    ) {
+      result.push({ text: " ", start: end, end: glyph.start });
+    }
+
+    result.push(glyph);
+    end = Math.max(isMark(glyph.text) ? end : -Infinity, glyph.end);
+  }
+
+  return result;
+}
+
+/**
+ * The space that is added between all letters, such as in a title. 0 for most text.
+ *
+ * @param hasSpaces Whether there are spaces on the page, so that words do not need a gap
+ */
+function spacingOf(glyphs: readonly LineGlyph[], size: number, hasSpaces: boolean): number {
+  const gaps = glyphs
+    .slice(1)
+    .map((glyph, i) => ({ gap: glyph.start - glyphs[i].end, glyph, before: glyphs[i] }))
+    .filter(({ glyph }) => !isMark(glyph.text));
+  const between = gaps
+    .filter(({ glyph, before }) => !isBlank(glyph.text) && !isBlank(before.text))
+    .map(({ gap }) => gap)
+    .sort((a, b) => a - b);
+  const middle = between[between.length >> 1] ?? 0;
+
+  if (between.length < (hasSpaces ? 2 : 3) || middle < size * SPACE * 0.5) {
+    return 0;
+  }
+
+  const isEven =
+    between.filter(gap => Math.abs(gap - middle) < size * 0.1).length > between.length * 0.6;
+  // If all gaps are the same, they are the spaces between short words
+  const hasWords =
+    hasSpaces || gaps.some(({ gap, glyph }) => isBlank(glyph.text) || gap > middle + size * SPACE);
+
+  return isEven && hasWords ? middle : 0;
+}

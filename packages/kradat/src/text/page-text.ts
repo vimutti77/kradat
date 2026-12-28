@@ -1,0 +1,175 @@
+import type { PdfFont } from "../fonts/read-font";
+import { type Box, boxAround, type Point } from "../graphics/matrix";
+import { type FindOptions, findText } from "./find-text";
+import { cleanText } from "./letters";
+import { type PlacedGlyph, sizeOf } from "./read-glyphs";
+import { type GlyphLine, LARGE_GAP, type LineGlyph, linesOf } from "./text-lines";
+
+/** The corners of text at any angle: top left, top right, bottom right and bottom left */
+export type Quad = readonly [Point, Point, Point, Point];
+
+/** A part of a line with the same look, and without large gaps, such as those of a table. */
+export interface PageTextSpan {
+  readonly text: string;
+  readonly box: Box;
+  readonly quad: Quad;
+  /** The name of the font, such as "Arial-BoldMT" */
+  readonly fontName: string;
+  /** In points, as shown */
+  readonly fontSize: number;
+}
+
+export interface PageTextLine {
+  readonly text: string;
+  readonly box: Box;
+  readonly quad: Quad;
+  readonly spans: readonly PageTextSpan[];
+}
+
+/** Text that was found. */
+export interface TextMatch {
+  readonly text: string;
+  /** The box around all of it */
+  readonly box: Box;
+  /** Where it is, with a part for each line that it is on */
+  readonly quads: readonly Quad[];
+}
+
+/** The text that a page shows, in the order that people read it. */
+export class PageText {
+  /** @internal */
+  readonly glyphLines: readonly GlyphLine[];
+  private lazyLines: readonly PageTextLine[] | undefined;
+
+  /** @internal */
+  constructor(glyphs: readonly PlacedGlyph[]) {
+    this.glyphLines = linesOf(glyphs);
+  }
+
+  /** All of the text, with a line break between the lines. */
+  get text(): string {
+    return this.lines.map(({ text }) => text).join("\n");
+  }
+
+  toString(): string {
+    return this.text;
+  }
+
+  get lines(): readonly PageTextLine[] {
+    return (this.lazyLines ??= this.glyphLines.map(({ glyphs }) => ({
+      text: textOf(glyphs),
+      ...placeOf(glyphs),
+      spans: spansOf(glyphs),
+    })));
+  }
+
+  /**
+   * Find a text, or all that a regular expression matches.
+   *
+   * A text is also found if it goes on in the next line, and with other quotation marks or
+   * dashes. Capital letters make no difference, unless `matchCase` is set. A regular
+   * expression sees the text as in `text`, with the line breaks.
+   */
+  find(query: string | RegExp, options: FindOptions = {}): TextMatch[] {
+    return findText(this.glyphLines, query, options).map(parts => ({
+      text: parts.map(textOf).join("\n"),
+      box: boxAround(parts.flatMap(part => quadOf(part))),
+      quads: parts.map(quadOf),
+    }));
+  }
+}
+
+const textOf = (glyphs: readonly LineGlyph[]): string =>
+  cleanText(glyphs.map(({ text }) => text).join("")).trim();
+
+function placeOf(glyphs: readonly LineGlyph[]): { box: Box; quad: Quad } {
+  const quad = quadOf(glyphs);
+
+  return { box: boxAround(quad), quad };
+}
+
+function spansOf(glyphs: readonly LineGlyph[]): PageTextSpan[] {
+  const spans: Array<{ font: PdfFont; size: number; glyphs: LineGlyph[] }> = [];
+  let isApart = false;
+
+  for (const item of glyphs) {
+    const last = spans.at(-1);
+    const { glyph } = item;
+
+    if (!glyph) {
+      if (item.end - item.start > (last?.size ?? 0) * LARGE_GAP) {
+        isApart = true;
+      } else {
+        last?.glyphs.push(item);
+      }
+
+      continue;
+    }
+
+    const size = sizeOf(glyph);
+
+    if (!isApart && last?.font === glyph.font && Math.abs(last.size - size) < 0.01) {
+      last.glyphs.push(item);
+    } else {
+      spans.push({ font: glyph.font, size, glyphs: [item] });
+      isApart = false;
+    }
+  }
+
+  return spans.map(({ font, size, glyphs }) => ({
+    text: cleanText(glyphs.map(({ text }) => text).join("")),
+    ...placeOf(glyphs),
+    fontName: font.name,
+    fontSize: size,
+  }));
+}
+
+/** How far letters go up and down, as parts of the font size. */
+function heightOf({ font: { metrics, vertical } }: PlacedGlyph): [up: number, down: number] {
+  if (vertical) {
+    return [0.5, -0.5];
+  }
+
+  const [up, down] = [metrics.ascent / 1000, metrics.descent / 1000];
+
+  // Fonts can have any numbers there
+  return up - down > 0.4 && up - down < 2 && up > 0 ? [up, Math.min(down, 0)] : [0.8, -0.2];
+}
+
+/** The corners around glyphs of one line. */
+function quadOf(glyphs: readonly LineGlyph[]): Quad {
+  const placed = glyphs.flatMap(({ glyph }) => (glyph ? [glyph] : []));
+  const shown = placed.filter(({ text }) => text.trim() !== "");
+  const [first] = shown.length > 0 ? shown : placed;
+
+  if (!first) {
+    const none = { x: 0, y: 0 };
+
+    return [none, none, none, none];
+  }
+
+  // Away from the first glyph: along the text, and up from the line it stands on
+  const { alongX, alongY } = first;
+  let [start, end, top, bottom] = [Infinity, -Infinity, -Infinity, Infinity];
+
+  for (const glyph of shown.length > 0 ? shown : placed) {
+    const [x, y] = [glyph.x - first.x, glyph.y - first.y];
+    const along = x * alongX + y * alongY;
+    const up = x * alongY - y * alongX;
+    const [ascent, descent] = heightOf(glyph);
+    const width = glyph.dx * alongX + glyph.dy * alongY;
+    const size = sizeOf(glyph);
+
+    start = Math.min(start, along, along + width);
+    end = Math.max(end, along, along + width);
+    top = Math.max(top, up + ascent * size);
+    bottom = Math.min(bottom, up + descent * size);
+  }
+
+  const point = (along: number, up: number): Point => ({
+    x: first.x + along * alongX + up * alongY,
+    y: first.y + along * alongY - up * alongX,
+  });
+
+  return [point(start, top), point(end, top), point(end, bottom), point(start, bottom)];
+}

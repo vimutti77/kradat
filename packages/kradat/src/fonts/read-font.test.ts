@@ -39,6 +39,20 @@ describe("CMaps", () => {
     ]);
   });
 
+  it("go on after a dictionary that is not closed", () => {
+    // All codes up to the next bracket got lost
+    const cmap = parseCMap(
+      ascii(`
+        /CIDSystemInfo <</Registry (F1+0) /Ordering (F1) /Supplement 0
+        /CMapName /F1+0 def
+        1 begincodespacerange <0002> <3a2a> endcodespacerange
+        1 beginbfchar <0002> <0041> endbfchar
+      `),
+    );
+
+    expect(cmap.textOf(2)).toBe("A");
+  });
+
   it("map ranges, single codes and lists", () => {
     const cmap = parseCMap(
       ascii(`
@@ -113,6 +127,34 @@ describe("CMaps", () => {
 });
 
 describe("simple fonts", () => {
+  it("have widths even if the file lost them together with the font", () => {
+    // Letters without a width were all at the same place, and half of double ones got lost
+    const entries = { Subtype: name("TrueType"), BaseFont: name("Lost") };
+
+    expect(advances(entries, 65, 105)).toEqual([667, 222]);
+    expect(
+      advances({ ...entries, FontDescriptor: dict({ AvgWidth: 550, FontFile2: null }) }, 65, 105),
+    ).toEqual([550, 550]);
+  });
+
+  it("know codes without a glyph from glyphs without a text", () => {
+    const entries = {
+      Subtype: name("Type1"),
+      Encoding: dict({ Differences: [1, name(".notdef"), name("blob")] }),
+    };
+
+    expect(textOf(entries, 0, 1, 2)).toEqual(["", "", undefined]);
+  });
+
+  it("have only the glyphs they name in Type 3 fonts", () => {
+    const entries = {
+      Subtype: name("Type3"),
+      Encoding: dict({ Differences: [97, name("a")] }),
+    };
+
+    expect(textOf(entries, 97, 98)).toEqual(["a", ""]);
+  });
+
   it("of the standard 14 need nothing but a name", () => {
     const font = readFont(dict({ Subtype: name("Type1"), BaseFont: name("Helvetica") }));
 
@@ -161,7 +203,7 @@ describe("simple fonts", () => {
       FontDescriptor: dict({ FontFile: stream(type1) }),
     };
 
-    expect(textOf(entries, 65, 66)).toEqual(["é", undefined]);
+    expect(textOf(entries, 65, 66)).toEqual(["é", ""]);
     expect(advances(entries, 65)).toEqual([444]);
     expect(readFont(dict(entries)).name).toBe("Test");
   });
@@ -321,6 +363,25 @@ describe("composite fonts", () => {
       { code: 1, size: 2, text: undefined, advance: -900, origin: [300, 800] },
       { code: 2, size: 2, text: undefined, advance: -500, origin: [250, 700] },
     ]);
+  });
+
+  it("know the glyphs of East Asian collections", () => {
+    const read = (ordering: string, ...cids: number[]) =>
+      textOf(
+        composite({ CIDSystemInfo: dict({ Ordering: PdfString.ofText(ordering) }) }),
+        ...cids.flatMap(cid => [cid >> 8, cid & 0xff]),
+      ).join("");
+
+    expect(read("Japan1", 34, 66, 843, 926, 1125, 3284, 264)).toBe("Aaあア亜日A");
+    expect(read("GB1", 34, 940, 4559, 847)).toBe("A啊中B");
+    expect(read("CNS1", 34, 595, 1000)).toBe("A一汗");
+    expect(read("Korea1", 34, 1086, 3435)).toBe("A가힝");
+    expect(textOf(composite({ CIDSystemInfo: dict({ Ordering: name("Japan1") }) }), 0, 0)).toEqual([
+      "",
+    ]);
+    // Behind the last glyph with a place in the old encoding, and names of something else
+    expect(textOf(composite({}), 0, 34)).toEqual([undefined]);
+    expect(read("constructor", 34)).toBe("");
   });
 
   it("read East Asian text that is not embedded", () => {

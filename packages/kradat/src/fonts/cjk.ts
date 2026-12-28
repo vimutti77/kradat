@@ -98,6 +98,115 @@ function decoderFor(encoding: string): (code: Uint8Array) => string | undefined 
   };
 }
 
+/**
+ * The glyphs of Adobe's collections, which fonts can use without saying what they mean. They
+ * are in the order of an old encoding, with gaps: the place there, the number of the glyph,
+ * and how many follow like that. Rare ones that are on their own are left out.
+ */
+interface Collection {
+  encoding: string;
+  /** How many characters a row of the encoding has */
+  row: number;
+  narrow: Narrow[];
+  runs: string;
+}
+
+const COLLECTIONS: Record<string, Collection> = {
+  // Adobe Technical Note 5078
+  Japan1: {
+    encoding: "euc-jp",
+    row: 94,
+    narrow: [...latin(1), ...JAPANESE],
+    runs:
+      "0 633 108, 119 741 8, 135 749 7, 153 756 15, 175 771 8, 203 780 10, 220 790 26, 252 816 26, " +
+      "282 842 83, 376 925 86, 470 1011 24, 502 1035 24, 564 1059 33, 612 1092 33, 1410 1125 2965, " +
+      "4418 4090 3388",
+  },
+  // 5079
+  GB1: {
+    encoding: "gbk",
+    row: 94,
+    narrow: [...latin(1), ...SIMPLIFIED],
+    runs:
+      "0 96 94, 110 190 50, 162 240 10, 174 250 12, 188 262 177, 376 439 86, 470 525 24, 502 549 53, " +
+      "564 602 33, 612 635 33, 658 668 32, 694 700 38, 755 738 76, 846 814 126, 1410 940 3755, " +
+      "5170 4695 3008",
+  },
+  // 5080
+  CNS1: {
+    encoding: "big5",
+    row: 157,
+    narrow: [...latin(1), ...TRADITIONAL],
+    runs:
+      "0 99 25, 29 128 119, 150 249 254, 405 503 3, 471 595 1412, 1884 2007 424, 2308 2432 1876, " +
+      "4184 4309 387, 4572 4696 525, 5097 5222 189, 5287 5411 84, 5371 5496 54, 5427 5552 90, " +
+      "5518 5642 354, 6280 5996 10, 6291 6006 33, 6324 6040 48, 6373 6088 46, 6419 6135 167, " +
+      "6587 6302 1840, 8428 8143 108, 8537 8251 537, 9075 8789 100, 9175 8890 399, 9575 9289 1637, " +
+      "11212 10927 146, 11358 11074 287, 11645 11362 116, 11762 11478 137, 11900 11615 104, " +
+      "12004 11720 222, 12227 11942 198, 12426 12140 82, 12509 12222 86, 12595 12309 8, " +
+      "12604 12317 153, 12758 12470 56, 12814 12527 113, 12927 12641 142, 13069 12784 45, " +
+      "13115 12829 71, 13186 12901 194, 13381 13095 490, 13871 13586 43, 13917 13630 11",
+  },
+  // 5093
+  Korea1: {
+    encoding: "euc-kr",
+    row: 94,
+    narrow: [...latin(1), ...KOREAN],
+    runs:
+      "0 101 163, 188 264 145, 334 409 52, 470 519 68, 564 587 79, 674 679 255, 940 934 86, " +
+      "1410 1086 2350, 3854 3436 141, 4019 3598 163, 4243 3819 171, 4479 4050 84, 4694 4186 169, " +
+      "4902 4389 103, 5027 4512 91, 5144 4627 344, 5551 5031 93, 5645 5124 47, 5724 5201 101, " +
+      "5847 5321 45, 5900 5372 102, 6029 5499 63, 6093 5562 195, 6307 5773 98, 6667 6063 77, " +
+      "6812 6197 42, 7012 6373 43, 7147 6479 74, 7222 6553 74, 7297 6627 345, 7643 6972 60, " +
+      "7725 7052 83, 7809 7135 70, 7880 7205 193, 8135 7455 101, 8258 7576 108, 8368 7684 67, " +
+      "8436 7751 126, 8563 7877 179",
+  },
+};
+
+const collections = new Map<string, (cid: number) => string | undefined>();
+
+/** The text for the glyphs of a collection, by the name that `/Ordering` gives it. */
+export function textsOfCollection(
+  ordering: string,
+): ((cid: number) => string | undefined) | undefined {
+  const collection = Object.hasOwn(COLLECTIONS, ordering) ? COLLECTIONS[ordering] : undefined;
+
+  if (collection && !collections.has(ordering)) {
+    const { encoding, row, narrow } = collection;
+    const decode = decoderFor(encoding);
+    const runs = collection.runs.split(", ").map(run => run.split(" ").map(Number));
+
+    collections.set(ordering, cid => {
+      const letters = narrow.find(
+        ([first, last, start]) => cid - start >= 0 && cid - start <= last - first,
+      );
+
+      if (letters) {
+        return String.fromCharCode(letters[0] + cid - letters[2]);
+      }
+
+      const run = runs.find(([, first, count]) => cid >= first && cid < first + count);
+
+      if (!run) {
+        return undefined;
+      }
+
+      const place = run[0] + cid - run[1];
+      const column = place % row;
+
+      return decode(
+        Uint8Array.of(
+          0xa1 + Math.floor(place / row),
+          // The rows of Big5 have a part below and one above
+          row === 157 && column < 63 ? 0x40 + column : 0xa1 + column - (row === 157 ? 63 : 0),
+        ),
+      );
+    });
+  }
+
+  return collections.get(ordering);
+}
+
 const known = new Map<string, CMap | undefined>();
 
 export function predefinedCMap(name: string): CMap | undefined {

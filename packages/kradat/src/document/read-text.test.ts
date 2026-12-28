@@ -1,0 +1,587 @@
+import { bytesOf, makeTrueType } from "@kradat/test-utils";
+import { describe, expect, it } from "bun:test";
+
+import { Font } from "../fonts/font";
+import type { Point } from "../graphics/matrix";
+import { type DictEntries, PdfDict, PdfName, PdfStream } from "../syntax/values";
+import type { PdfPage } from "./page";
+import { PDF } from "./pdf";
+
+const name = (text: string): PdfName => PdfName.of(text);
+const dict = (entries: DictEntries): PdfDict => new PdfDict(entries);
+const stream = (content: string, entries: DictEntries = {}): PdfStream =>
+  new PdfStream(dict(entries), bytesOf(content));
+
+/** A font whose glyphs are all half as wide as high. The codes of its characters begin at 33 */
+const fontOf = (chars: string, entries: DictEntries = {}): PdfDict =>
+  dict({
+    Subtype: name("Type1"),
+    BaseFont: name("Half"),
+    FirstChar: 33,
+    Widths: Array.from(chars, () => 500),
+    Encoding: dict({
+      Differences: [
+        33,
+        ...Array.from(chars, char =>
+          name(`uni${char.charCodeAt(0).toString(16).toUpperCase().padStart(4, "0")}`),
+        ),
+      ],
+    }),
+    ...entries,
+  });
+
+const LETTERS = "abcdefghijklmnopqrstuvwxyz ABCDEFGHIJKLMNOPQRSTUVWXYZ-.0123456789";
+
+/** An operator that shows text in the font for some characters */
+const show = (text: string, chars = LETTERS): string =>
+  `<${Array.from(text, char => (33 + chars.indexOf(char)).toString(16)).join("")}> Tj`;
+
+/** Text at a place, with letters that are 5 wide and lines that are 10 high */
+const at = (x: number, y: number, text: string, chars = LETTERS): string =>
+  `1 0 0 1 ${x} ${y} Tm ${show(text, chars)}`;
+
+interface PageOptions {
+  font?: PdfDict;
+  resources?: DictEntries;
+  size?: { width: number; height: number };
+}
+
+/** A page of 300 by 200 with some text operators. Their y goes up from the bottom */
+function pageOf(content: string, options: PageOptions = {}): PdfPage {
+  const { font = fontOf(LETTERS), resources, size = { width: 300, height: 200 } } = options;
+  const page = PDF.create().addPage({ size });
+
+  page.dict.set("Resources", dict({ Font: dict({ F: font }), ...resources }));
+  page.dict.set("Contents", stream(content));
+
+  return page;
+}
+
+const textOf = (content: string, options?: PageOptions): string =>
+  pageOf(`BT /F 10 Tf ${content} ET`, options).readText().text;
+
+const rounded = (points: readonly Point[]): number[][] =>
+  points.map(({ x, y }) => [Math.round(x * 10) / 10, Math.round(y * 10) / 10]);
+
+describe("words", () => {
+  it("are apart if there is a gap between them", () => {
+    expect(textOf(`${at(10, 100, "one")} ${at(27.5, 100, "two")}`)).toBe("one two");
+    expect(textOf(`${at(10, 100, "one")} ${at(26, 100, "two")}`)).toBe("onetwo");
+  });
+
+  it("stay whole with small steps between their letters", () => {
+    expect(textOf("1 0 0 1 10 100 Tm [<21> 60 <22> -50 <23>] TJ")).toBe("abc");
+    expect(textOf("1 0 0 1 10 100 Tm [<21> 60 <22> -250 <23>] TJ")).toBe("ab c");
+  });
+
+  it("stay whole in titles with wide letters", () => {
+    expect(textOf(`3 Tc ${at(10, 100, "notes on this")}`)).toBe("notes on this");
+    expect(textOf(`3 Tc ${at(10, 100, "notes")} 6 0 Td ${show("x")}`)).not.toBe("n o t e s");
+    // Without any space on the page, all could be words of one letter
+    expect(textOf(`3 Tc ${at(10, 100, "no")}`)).toBe("n o");
+  });
+
+  it("move on by the space for words only at a space", () => {
+    const page = pageOf("BT /F 10 Tf 20 Tw 1 0 0 1 10 100 Tm (a b) Tj ET", {
+      font: dict({ Subtype: name("Type1"), BaseFont: name("Courier") }),
+    });
+    const [{ text, spans }] = page.readText().lines;
+
+    expect(text).toBe("a b");
+    expect(rounded(spans[0].quad)[1][0]).toBe(10 + 3 * 6 + 20);
+  });
+
+  it("are read once if they are drawn twice", () => {
+    // To make them bold: each letter, or all of them
+    expect(textOf(`${at(10, 100, "a")} ${at(10.3, 100, "a")} ${at(15, 100, "b")}`)).toBe("ab");
+    expect(textOf(`${at(10, 100, "word")} ${at(10.4, 100.4, "word")}`)).toBe("word");
+    expect(textOf(at(10, 100, "aa"))).toBe("aa");
+  });
+
+  it("keep double letters that are squeezed together", () => {
+    expect(textOf(`1 Tz -0.02 Tc ${at(10, 100, "common")}`)).toBe("common");
+  });
+
+  it("are read in order if their letters are placed from the last one to the first", () => {
+    const letters = Array.from("word", (char, i) => at(100 - i * 5, 100, char)).join(" ");
+
+    expect(textOf(letters)).toBe("word");
+  });
+
+  it("get letters that are drawn later", () => {
+    const gaps = `1 0 0 1 10 100 Tm [<26> -500 <2e29> -500 <28>] TJ`;
+
+    expect(textOf(gaps)).toBe("f ni h");
+    expect(textOf(`${gaps} ${at(15, 100, "i")} ${at(30, 100, "s")}`)).toBe("finish");
+    expect(textOf(`${at(10, 100, "sh")} ${at(25, 100, "w")} ${at(20, 100, "o")}`)).toBe("show");
+  });
+
+  it("can follow a curve", () => {
+    const letters = Array.from("around", (char, i) => {
+      const [angle, radius] = [(i * 8 * Math.PI) / 180, 36];
+      const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
+
+      return `${cos} ${-sin} ${sin} ${cos} ${100 + radius * sin} ${100 + radius * cos} Tm ${show(char)}`;
+    });
+
+    expect(textOf(letters.join(" "))).toBe("around");
+  });
+});
+
+describe("lines", () => {
+  it("are read from the top, wherever they are in the content", () => {
+    expect(textOf(`${at(10, 50, "last")} ${at(10, 100, "first")} ${at(10, 75, "second")}`)).toBe(
+      "first\nsecond\nlast",
+    );
+  });
+
+  it("include raised and lowered text", () => {
+    const raised = `/F 6 Tf ${at(35, 104, "2")} /F 10 Tf ${at(38, 100, " more")}`;
+
+    expect(textOf(`${at(10, 100, "metre")} ${raised}`)).toBe("metre2 more");
+  });
+
+  it("include text above and below", () => {
+    const content = `${at(10, 100, "x")} /F 6 Tf ${at(15, 104, "2")} ${at(15, 97, "0")} /F 10 Tf ${at(20, 100, "yz")}`;
+
+    expect(textOf(content).split("\n")).toHaveLength(1);
+  });
+
+  it("are not mixed up beside a large letter", () => {
+    const lines = [100, 90, 80].map((y, i) => at(60, y, `line ${i}`)).join(" ");
+
+    expect(
+      textOf(`${lines} /F 40 Tf ${at(10, 82, "9")}`)
+        .split("\n")
+        .toSorted(),
+    ).toEqual(["9 line 2", "line 0", "line 1"]);
+  });
+
+  it("have the cells of a table side by side, with a span for each", () => {
+    const rows = [
+      ["Rice", "2", "50.00"],
+      ["Noodles", "10", "400.00"],
+      ["Water", "1", "7.00"],
+      ["Total", "13", "457.00"],
+    ];
+    const content = rows.map(([a, b, c], i) =>
+      [at(10, 100 - i * 12, a), at(120, 100 - i * 12, b), at(200, 100 - i * 12, c)].join(" "),
+    );
+    const { lines } = pageOf(`BT /F 10 Tf ${content.join(" ")} ET`).readText();
+
+    expect(lines.map(({ text }) => text)).toEqual(rows.map(row => row.join(" ")));
+    expect(lines[1].spans.map(({ text }) => text)).toEqual(rows[1]);
+  });
+
+  it("are read column by column", () => {
+    const left = ["the text on this side", "goes on and on until", "it is at the bottom"];
+    const right = ["and then it starts at", "the top of the other", "side to go on there"];
+    const lines = left.flatMap((text, i) => [
+      at(10, 100 - i * 12, text),
+      at(150, 100 - i * 12, right[i]),
+    ]);
+
+    expect(textOf(`${at(100, 130, "Title")} ${lines.join(" ")}`).split("\n")).toEqual([
+      "Title",
+      ...left,
+      ...right,
+    ]);
+  });
+
+  it("are read column by column if they are short, but not beside each other", () => {
+    const left = ["Office", "02 111", "Bangkok", "Home"].map((text, i) =>
+      at(10, 100 - i * 12, text),
+    );
+    const right = ["Shop", "02 222", "Phuket", "None"].map((text, i) => at(150, 94 - i * 12, text));
+
+    expect(textOf([...left, ...right].join(" "))).toBe(
+      "Office\n02 111\nBangkok\nHome\nShop\n02 222\nPhuket\nNone",
+    );
+  });
+
+  it("end without spaces", () => {
+    const [line] = pageOf(`BT /F 10 Tf ${at(10, 100, "  word  ")} ET`).readText().lines;
+
+    expect(line.text).toBe("word");
+    expect(rounded(line.quad)[0][0]).toBe(20);
+    expect(rounded(line.quad)[1][0]).toBe(40);
+  });
+});
+
+describe("positions", () => {
+  it("count from the top left corner, with the height of the font", () => {
+    const font = fontOf(LETTERS, { FontDescriptor: dict({ Ascent: 900, Descent: -300 }) });
+    const [line] = pageOf(`BT /F 10 Tf ${at(10, 100, "word")} ET`, { font }).readText().lines;
+
+    expect(rounded(line.quad)).toEqual([
+      [10, 91],
+      [30, 91],
+      [30, 103],
+      [10, 103],
+    ]);
+    expect(line.box).toEqual({ x: 10, y: 91, width: 20, height: 12 });
+    expect(line.spans).toHaveLength(1);
+    expect(line.spans[0].fontName).toBe("Half");
+    expect(line.spans[0].fontSize).toBe(10);
+    expect(line.spans[0].text).toBe("word");
+  });
+
+  it("follow the text at any angle", () => {
+    const page = pageOf(`BT /F 10 Tf 0 1 -1 0 50 20 Tm ${show("up")} ET`);
+    const [{ text, quad }] = page.readText().lines;
+
+    expect(text).toBe("up");
+    // The top left corner of the text is at the bottom left on the page
+    expect(rounded(quad)[0][1]).toBe(180);
+    expect(rounded(quad)[1][1]).toBe(170);
+    expect(quad[0].x).toBeLessThan(50);
+    expect(quad[3].x).toBeGreaterThan(50);
+  });
+
+  it("follow the rotation and the cropping of the page", () => {
+    const page = pageOf(`BT /F 10 Tf ${at(10, 100, "word")} ${at(10, 180, "outside")} ET`);
+
+    page.cropBox = { x: 5, y: 50, width: 200, height: 100 };
+    expect(page.readText().text).toBe("word");
+    expect(page.readText().lines[0].box.x).toBe(5);
+    page.rotation = 90;
+    expect(rounded([page.readText().lines[0].quad[0]])[0][1]).toBe(5);
+  });
+
+  it("divide a line where the font or the size changes", () => {
+    const content = `BT /F 10 Tf ${at(10, 100, "one ")} /F 12 Tf ${show("two")} ET`;
+    const [{ text, spans }] = pageOf(content).readText().lines;
+
+    expect(text).toBe("one two");
+    expect(spans.map(span => [span.text, span.fontSize])).toEqual([
+      ["one ", 10],
+      ["two", 12],
+    ]);
+  });
+
+  it("know vertical text", () => {
+    const chars = "日本語";
+    const font = dict({
+      Subtype: name("Type0"),
+      Encoding: name("UniJIS-UTF16-V"),
+      DescendantFonts: [dict({ Subtype: name("CIDFontType0"), BaseFont: name("Mincho") })],
+    });
+    const hex = Array.from(chars, char => char.charCodeAt(0).toString(16)).join("");
+    const content = `BT /F 10 Tf 1 0 0 1 100 150 Tm <${hex}> Tj 1 0 0 1 80 150 Tm <${hex}> Tj ET`;
+    const [first, second] = pageOf(content, { font }).readText().lines;
+
+    // The first column is the one on the right
+    expect([first.text, second.text]).toEqual([chars, chars]);
+    expect(first.box).toEqual({ x: 95, y: 50, width: 10, height: 30 });
+    expect(second.box.x).toBe(75);
+  });
+});
+
+describe("from right to left", () => {
+  const ARABIC = "\u0628\u064a\u062a \u0648\u0627\u062d\u062f(-)AB12%\u064b";
+
+  /** Text as it is seen on the page, from left to right */
+  const read = (...parts: Array<[x: number, text: string]>): string =>
+    textOf(parts.map(([x, text]) => at(x, 100, text, ARABIC)).join(" "), { font: fontOf(ARABIC) });
+
+  it("is turned around", () => {
+    expect(read([10, "\u062a\u064a\u0628"])).toBe("\u0628\u064a\u062a");
+    expect(read([10, "\u062f\u062d \u062a\u064a\u0628"])).toBe("\u0628\u064a\u062a \u062d\u062f");
+  });
+
+  it("keeps numbers and other text in it", () => {
+    expect(read([10, "12% \u062a\u064a\u0628"])).toBe("\u0628\u064a\u062a 12%");
+    expect(read([10, "\u062f\u062d AB \u062a\u064a\u0628"])).toBe(
+      "\u0628\u064a\u062a AB \u062d\u062f",
+    );
+    expect(read([10, "AAAA \u062a\u064a\u0628 BB"])).toBe("AAAA \u0628\u064a\u062a BB");
+  });
+
+  it("has signs behind their letter", () => {
+    expect(read([10, "\u062a\u0628\u064b"])).toBe("\u0628\u064b\u062a");
+  });
+
+  it("has brackets that open before they close", () => {
+    // By what they look like, and by what they are
+    expect(read([10, "(\u062a\u064a\u0628)"])).toBe("(\u0628\u064a\u062a)");
+    expect(read([10, ")\u062a\u064a\u0628("])).toBe("(\u0628\u064a\u062a)");
+  });
+
+  it("has its own order in each cell of a table", () => {
+    expect(read([10, "AAAA"], [100, "12 \u062a\u064a\u0628"])).toBe("AAAA \u0628\u064a\u062a 12");
+  });
+
+  it("has the letters that people type", () => {
+    // Isolated beh, and lam with alef in one glyph
+    const forms = "\ufe8f\ufefb";
+
+    expect(textOf(at(10, 100, "\ufefb\ufe8f", forms), { font: fontOf(forms) })).toBe(
+      "\u0628\u0644\u0627",
+    );
+  });
+});
+
+describe("Thai", () => {
+  const THAI = "กขปผนำาํู้่ ";
+
+  it("has the vowel am in one part, and its tone mark before it", () => {
+    for (const text of ["\u0e19\u0e4d\u0e49\u0e32", "\u0e19\u0e49\u0e4d\u0e32", "น้ำ"]) {
+      expect(textOf(at(10, 100, text, THAI), { font: fontOf(THAI) })).toBe("น้ำ");
+    }
+  });
+
+  it("has the usual characters for the signs of old fonts", () => {
+    const forms = "ป\uf70a\uf712";
+
+    expect(textOf(at(10, 100, "ป\uf70a", forms), { font: fontOf(forms) })).toBe("ป่");
+  });
+
+  it("stays whole with signs that take no space, or go back", () => {
+    const font = fontOf(THAI, {
+      Widths: Array.from(THAI, char => (/\p{M}/u.test(char) ? 0 : 500)),
+    });
+
+    expect(textOf(at(10, 100, "ผู้ ปู่ ขำ", THAI), { font })).toBe("ผู้ ปู่ ขำ");
+    // Each sign on its own, up and to the left
+    expect(
+      textOf(
+        [
+          at(10, 100, "ผ", THAI),
+          at(13, 98, "ู", THAI),
+          at(12, 103, "้", THAI),
+          at(15, 100, "ก", THAI),
+        ].join(" "),
+        { font },
+      ),
+    ).toBe("ผู้ก");
+  });
+
+  it("is read as it was drawn", () => {
+    const text = "ปั๊มน้ำมัน ผู้ซื้อ";
+    const chars = [...new Set(text)].filter(char => char !== " ");
+    const font = Font.load(
+      makeTrueType([
+        { name: ".notdef", width: 500 },
+        { name: "space", chars: " ", width: 250 },
+        ...chars.map(char => ({
+          name: `uni0${char.charCodeAt(0).toString(16).toUpperCase()}`,
+          chars: char,
+          width: /\p{M}/u.test(char) ? 0 : 600,
+        })),
+        // What the vowel am is made of
+        { name: "nikhahit", chars: "\u0e4d", width: 0 },
+        { name: "aa", chars: "\u0e32", width: 400 },
+      ]),
+    );
+    const page = PDF.create().addPage();
+
+    page.drawText(text, { x: 20, y: 20, font });
+    expect(page.readText().text).toBe(text);
+    // What is drawn later is there as well, with the letters that the font has now
+    page.drawText("ซื้อปั๊ม", { x: 20, y: 60, font });
+    expect(page.readText().text).toBe(`${text}\nซื้อปั๊ม`);
+  });
+});
+
+describe("content", () => {
+  const form = (content: string, entries: DictEntries = {}): PdfStream =>
+    stream(content, { Subtype: name("Form"), ...entries });
+
+  it("can be in forms, which can use the fonts of the page", () => {
+    const inner = form(`BT /F 10 Tf ${at(0, 0, "inner")} ET`, { Matrix: [1, 0, 0, 1, 20, 50] });
+    const page = pageOf(`q 2 0 0 2 0 0 cm /X Do Q BT /F 10 Tf ${at(10, 20, "outer")} ET`, {
+      resources: { XObject: dict({ X: inner }) },
+    });
+    const { lines } = page.readText();
+
+    expect(lines.map(({ text }) => text)).toEqual(["inner", "outer"]);
+    expect(lines[0].spans[0].fontSize).toBe(20);
+    expect(lines[0].box.x).toBe(40);
+  });
+
+  it("does not end in forms that contain themselves", () => {
+    const loop = form(`BT /F 10 Tf ${at(10, 100, "a")} ET /X Do`);
+    const XObject = dict({ X: loop });
+
+    loop.dict.set("Resources", dict({ XObject, Font: dict({ F: fontOf(LETTERS) }) }));
+    expect(pageOf("/X Do", { resources: { XObject } }).readText().text).toBe("a");
+  });
+
+  it("comes to an end if forms use each other again and again", () => {
+    let next = form(`BT /F 10 Tf ${at(10, 100, "a")} ET`);
+
+    // Each one twice, so that the last one would be drawn more than a million times
+    for (let i = 0; i < 20; i++) {
+      next = form("/X Do /X Do", { Resources: dict({ XObject: dict({ X: next }) }) });
+    }
+
+    const page = pageOf(`/X Do BT /F 10 Tf ${at(10, 50, "end")} ET`, {
+      resources: { XObject: dict({ X: next }) },
+    });
+    const start = performance.now();
+
+    expect(page.readText().text).toContain("end");
+    expect(performance.now() - start).toBeLessThan(2000);
+  });
+
+  it("goes on after a form as if there was none", () => {
+    const content = `BT /F 10 Tf ${at(10, 100, "ab")} /X Do ${show("cd")} ET`;
+    // It ends what it did not begin
+    const XObject = dict({ X: form("EMC Q Q ET BT 1 0 0 1 50 50 Tm 20 Tc /F 3 Tf") });
+
+    expect(pageOf(content, { resources: { XObject } }).readText().text).toBe("abcd");
+  });
+
+  it("is left out in hidden layers", () => {
+    const pdf = PDF.create();
+    const page = pdf.addPage();
+    const [on, off] = [pdf.layers.add("On"), pdf.layers.add("Off", { visible: false })];
+    const rule = (P: string) => dict({ Type: name("OCMD"), OCGs: [on.ref, off.ref], P: name(P) });
+    const word = (y: number, text: string) => `BT /F 10 Tf ${at(10, y, text)} ET`;
+
+    page.dict.set(
+      "Resources",
+      dict({
+        Font: dict({ F: fontOf(LETTERS) }),
+        Properties: dict({ On: on.ref, Off: off.ref, Any: rule("AnyOn"), All: rule("AllOn") }),
+        XObject: dict({ X: form(word(100, "form"), { OC: off.ref }) }),
+      }),
+    );
+    page.dict.set(
+      "Contents",
+      stream(`
+        /OC /On BDC ${word(700, "on")} EMC
+        /OC /Off BDC /Span BMC ${word(680, "off")} EMC ${word(670, "off")} EMC
+        /OC /Any BDC ${word(660, "any")} EMC
+        /OC /All BDC ${word(640, "all")} EMC
+        /X Do ${word(620, "end")}
+      `),
+    );
+
+    expect(page.readText().text).toBe("on\nany\nend");
+    off.visible = true;
+    expect(page.readText().text).toBe("on\noff\noff\nany\nall\nend\nform");
+  });
+
+  it("stands for what the file says", () => {
+    const marked = (text: string) =>
+      `BT /F 10 Tf 1 0 0 1 10 100 Tm /Span << /ActualText (${text}) >> BDC ${show("ab")} EMC ${show("c")} ET`;
+
+    expect(pageOf(marked("XYZ")).readText().text).toBe("XYZc");
+    expect(rounded(pageOf(marked("XYZ")).readText().lines[0].quad)[1][0]).toBe(25);
+    expect(pageOf(marked("")).readText().text).toBe("c");
+  });
+
+  it("can ask for a font that the page does not have", () => {
+    expect(pageOf("BT /None 10 Tf 10 100 Td (Hello) Tj ET").readText().text).toBe("Hello");
+  });
+
+  it("shows where a letter is that nobody knows", () => {
+    const font = dict({
+      Subtype: name("Type3"),
+      FontMatrix: [0.001, 0, 0, 0.001, 0, 0],
+      FirstChar: 97,
+      Widths: [500, 500],
+      Encoding: dict({ Differences: [97, name("blob"), name("a")] }),
+    });
+
+    expect(textOf("1 0 0 1 10 100 Tm (abc) Tj", { font })).toBe("\ufffda");
+  });
+});
+
+describe("find()", () => {
+  const read = (content: string, chars = LETTERS) =>
+    pageOf(`BT /F 10 Tf ${content} ET`, { font: fontOf(chars) }).readText();
+
+  it("gives the places of a text", () => {
+    const matches = read(`${at(10, 100, "One and one")} ${at(10, 80, "alone")}`).find("one");
+
+    expect(matches.map(({ text }) => text)).toEqual(["One", "one", "one"]);
+    expect(matches.map(({ box }) => [box.x, box.width])).toEqual([
+      [10, 15],
+      [50, 15],
+      [20, 15],
+    ]);
+  });
+
+  it("can tell capital letters and words apart", () => {
+    const text = read(`${at(10, 100, "One and one")} ${at(10, 80, "alone")}`);
+
+    expect(text.find("one", { matchCase: true })).toHaveLength(2);
+    expect(text.find("one", { wholeWords: true })).toHaveLength(2);
+    expect(text.find("one", { matchCase: true, wholeWords: true })).toHaveLength(1);
+  });
+
+  it("goes on in the next line", () => {
+    const text = read(
+      `${at(10, 100, "the United")} ${at(10, 88, "States of Ameri-")} ${at(10, 76, "ca")}`,
+    );
+    const [match] = text.find("united  states");
+
+    expect(match.text).toBe("United\nStates");
+    expect(match.quads).toHaveLength(2);
+    expect(match.quads.map(([corner]) => corner.x)).toEqual([30, 10]);
+    expect(text.find("America")).toHaveLength(1);
+    expect(text.find("Ameri-")).toHaveLength(0);
+  });
+
+  it("does not care about how a character is written", () => {
+    const chars = "\u201cit\u2019s\u201d \u2013\ufb01\u03a3\u03c2\u2206\u2126";
+
+    for (const query of ['"it\'s"', 's" -', "fi", "\u03c3\u03a3", "\u03c2\u03c2", "\u0394\u03a9"]) {
+      expect(read(at(10, 100, chars, chars), chars).find(query)).toHaveLength(1);
+    }
+
+    // Half of a glyph is found as all of it
+    expect(read(at(10, 100, chars, chars), chars).find("i\u03c3")[0].box.width).toBe(10);
+  });
+
+  it("takes regular expressions, which see the lines", () => {
+    const text = read(`${at(10, 100, "INV-001")} ${at(10, 80, "INV-002 paid")}`);
+    const pattern = /INV-(\d+)/y;
+
+    pattern.lastIndex = 5;
+    expect(text.find(pattern).map(match => match.text)).toEqual(["INV-001", "INV-002"]);
+    expect(pattern.lastIndex).toBe(5);
+    expect(text.find(/^INV-002/m)).toHaveLength(1);
+    expect(text.find(/001\nINV/)[0].quads).toHaveLength(2);
+    expect(text.find(/inv/)).toHaveLength(0);
+    expect(text.find(/x*/)).toHaveLength(0);
+  });
+
+  it("finds nothing for nothing", () => {
+    expect(read(at(10, 100, "a b")).find("")).toEqual([]);
+    expect(read(at(10, 100, "a b")).find(" ")).toEqual([]);
+    expect(pageOf("").readText().find("a")).toEqual([]);
+    expect(pageOf("").readText().text).toBe("");
+  });
+
+  it("goes through all pages of a document", () => {
+    const pdf = PDF.create();
+
+    for (const text of ["first page", "second", "last page"]) {
+      pdf.addPage().drawText(text, { x: 10, y: 10 });
+    }
+
+    expect(pdf.find("PAGE").map(({ page }) => pdf.pages.indexOf(page))).toEqual([0, 2]);
+  });
+});
+
+describe("text that was drawn", () => {
+  it("is read back with its lines", () => {
+    const pdf = PDF.create();
+    const page = pdf.addPage();
+    const layout = pdf.layoutText(
+      "Text with several words, “quotes” and an AVATAR – to see that it stays the same. ".repeat(3),
+      { width: 200, align: "justify" },
+    );
+
+    page.drawText(layout, { x: 30, y: 40 });
+
+    const text = PDF.load(pdf.save()).pages[0].readText();
+
+    expect(text.lines.map(line => line.text)).toEqual(layout.lines.map(line => line.text.trim()));
+    expect(text.lines[0].box.x).toBeCloseTo(30, 1);
+    expect(text.lines[0].spans[0].fontName).toBe("Helvetica");
+  });
+});

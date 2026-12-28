@@ -6,11 +6,14 @@ import {
   type TextOptions,
 } from "../graphics/text-layout";
 import type { PdfPlugin } from "../plugins/plugins";
+import { randomBytes } from "../syntax/bytes";
 import { PdfError } from "../syntax/errors";
 import { type EncryptOptions, type Permissions, Security } from "../syntax/security";
 import { ObjectStore } from "../syntax/store";
 import { deref, PdfDict, PdfName, PdfRef, PdfString } from "../syntax/values";
 import { writeFile, writeUpdate } from "../syntax/writer";
+import type { FindOptions } from "../text/find-text";
+import type { TextMatch } from "../text/page-text";
 import { append, type AppendOptions, type AppendResult } from "./append";
 import { PdfAttachments } from "./attachments";
 import { DocumentContext } from "./context";
@@ -51,6 +54,11 @@ export interface SaveOptions {
   incremental?: boolean;
   /** Pack objects together, for much smaller files. Defaults to true. PDF 1.4 needs false */
   objectStreams?: boolean;
+}
+
+/** Text that was found in a document. */
+export interface PageMatch extends TextMatch {
+  readonly page: PdfPage;
 }
 
 /** How a document is protected. */
@@ -232,6 +240,16 @@ export class PDF {
     return layoutText(content, options, this.context.plugins);
   }
 
+  /** Find text on all pages. See `find()` of `PageText`, which does it for one page. */
+  find(query: string | RegExp, options?: FindOptions): PageMatch[] {
+    return this.pageList.flatMap(page =>
+      page
+        .readText()
+        .find(query, options)
+        .map(match => ({ ...match, page })),
+    );
+  }
+
   /** Make a drawing that can be used on many pages, such as a logo or a watermark. */
   createStamp({ width, height }: { width: number; height: number }): PdfStamp {
     return new PdfStamp(this.context, width, height);
@@ -249,7 +267,7 @@ export class PDF {
     let id = deref(this.store.trailer.array("ID")?.[0]);
 
     if (!(id instanceof PdfString)) {
-      id = new PdfString(crypto.getRandomValues(new Uint8Array(16)), true);
+      id = new PdfString(randomBytes(16), true);
       this.store.trailer.set("ID", [id, id]);
     }
 

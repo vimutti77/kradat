@@ -23,8 +23,8 @@ export interface ReaderOptions {
 /** Arrays and dictionaries nested deeper than this are an attack, not a document */
 const MAX_DEPTH = 500;
 
-/** Keywords that end an object, also when a closing bracket is missing */
-const ENDS_OBJECT = new Set(["endobj", "stream", "endstream", "obj", "xref", "trailer"]);
+/** Keywords that end an object, also when a closing bracket is missing. CMaps have the last one */
+const ENDS_OBJECT = new Set(["endobj", "stream", "endstream", "obj", "xref", "trailer", "def"]);
 
 const CLOSE_ARRAY = new Keyword("]");
 const CLOSE_DICT = new Keyword(">>");
