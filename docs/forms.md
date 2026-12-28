@@ -17,8 +17,9 @@ pdf.form.fill({
 const bytes = pdf.save();
 ```
 
-A name or a value that the form does not know is an error, which says what there is. To see all fields
-of a form that you do not know yet:
+If the form does not have a name or a value, you get an error that says which ones there are.
+
+## See what a form has
 
 ```ts
 for (const field of PdfDocument.load(formFile).form) {
@@ -26,7 +27,8 @@ for (const field of PdfDocument.load(formFile).form) {
 }
 ```
 
-`form.values` has only the names and the values, as `fill()` takes them.
+`form.values` has only the names and the values, as `fill()` takes them. You can save them, and fill them
+in again later.
 
 ## Kinds of fields
 
@@ -40,8 +42,10 @@ for (const field of PdfDocument.load(formFile).form) {
 | `button`    | `form.get(name)`            | None                                                   |
 | `signature` | `form.signatureField(name)` | None, but `field.signature` says if someone has signed |
 
-For fields with options you can also give what people see, such as "Japan" for "JP". `form.get()`
-gives a field of any kind, or `undefined`. The other methods throw an error if there is no such field.
+If a field has options, you can also give the text that people see, such as "Japan" for "JP".
+
+`form.get()` gives a field of any kind, or `undefined`. The other methods throw an error if there is no such
+field.
 
 ```ts
 const { form } = PdfDocument.load(formFile);
@@ -52,10 +56,10 @@ type.value = type.options[0].value;
 type.readOnly = true;
 ```
 
-## Fonts
+## Fill in other letters than Latin ones
 
-A text is written with the font that the form has for the field. Many forms have only one for Latin
-letters, so say which fonts to use for all others, before you fill it in:
+Each field has a font in the form, and many of them have only Latin letters. Say which fonts to use for all
+others, before you fill it in. [Fonts](drawing.md#fonts) shows how to load one.
 
 ```ts
 const { form } = PdfDocument.load(formFile);
@@ -108,12 +112,14 @@ form.addRadioGroup("delivery", {
 });
 ```
 
-A dot in a name puts the field below another one: `customer.name` and `customer.address` belong
-together. Without a `size`, the text gets the largest one that fits. `addListField()` adds a field that shows
-its options as a list.
+- A dot in a name makes a group: `customer.name` and `customer.address` belong together.
+- Without a `size`, the text gets the largest one that fits.
+- `addListField()` adds a field that shows its options as a list.
 
-`form.addSignatureField()` adds a field to [sign](signatures.md) in later. `setLook()` shows a drawing there, such as a
-picture of a signature by hand:
+### A field for a signature
+
+`form.addSignatureField()` adds a field to [sign](signatures.md) later. `setLook()` shows a drawing in it, such
+as a signature by hand:
 
 ```ts
 const field = pdf.form.addSignatureField("manager", {
@@ -129,7 +135,7 @@ look.drawImage(logo, { x: 0, y: 0, height: 50 });
 field.setLook(look);
 ```
 
-## Make them a part of the page
+## Flatten: make them a part of the page
 
 ```ts
 const pdf = PdfDocument.load(formFile);
@@ -139,11 +145,16 @@ pdf.form.flatten();
 ```
 
 After that, nobody can change what is filled in. `field.flatten()` does it for one field, and
-`pdf.flatten()` for the form and the comments together. `field.remove()` takes a field away.
+`pdf.flatten()` for the form and the comments together.
 
 ## Good to know
 
 - Scripts in a document are not run. If it adds up numbers with them, fill in the total as well.
 - Some files have their form twice, the second time in an old format (XFA). That one is removed as soon
   as you change something, because it would still have the old values.
-- When you [merge documents](documents.md), fields whose name is taken get another one.
+- When you [merge documents](documents.md#merge-and-split), a field gets another name if there is one with its
+  name already.
+
+## In the API
+
+[Form](api.md#form) · [Fields](api.md#fields) · [Adding fields](api.md#adding-fields)

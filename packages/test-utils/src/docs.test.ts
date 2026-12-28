@@ -16,7 +16,9 @@ const files = [
   "README.md",
   "packages/plugin-thai-break/README.md",
   "packages/sign/README.md",
-  ...readdirSync("docs").map(file => join("docs", file)),
+  ...readdirSync("docs")
+    .filter(file => file.endsWith(".md"))
+    .map(file => join("docs", file)),
 ];
 const docs = files.map(file => ({ file, text: readFileSync(file, "utf8") }));
 
@@ -67,6 +69,14 @@ const signingSamples = {
 const signer = await signing.readP12(p12File, "secret");
 const { certificates } = signer;
 
+const logo = makePng({
+  width: 1,
+  height: 1,
+  bits: 8,
+  type: 0,
+  data: deflateSync(Uint8Array.of(0, 128)),
+});
+
 /** What the examples take for granted. */
 function samples(): Record<string, unknown> {
   const pdf = PdfDocument.create();
@@ -97,14 +107,11 @@ function samples(): Record<string, unknown> {
     fontFile,
     font: Font.load(fontFile),
     japaneseFont: Font.load(fontFile),
-    logo: makePng({
-      width: 1,
-      height: 1,
-      bits: 8,
-      type: 0,
-      data: deflateSync(Uint8Array.of(0, 128)),
-    }),
+    logo,
     longText: "ค่าน้ำ and more ".repeat(100),
+    // As if the files were there, and without writing any
+    readFileSync: () => logo,
+    writeFileSync: () => undefined,
     console: { log: () => undefined },
   };
 }
@@ -121,7 +128,7 @@ for (const { file, text } of docs) {
       it(code.trim().split("\n", 1)[0], async () => {
         const given = samples();
         // In a block of its own, an example can use the same names
-        const body = `"use strict"; return (async () => { ${code.replace(/^import .* from "(?:kradat|@kradat\/.*)";$/gm, "")} })()`;
+        const body = `"use strict"; return (async () => { ${code.replace(/^import .* from "(?:kradat|@kradat\/.*|node:fs)";$/gm, "")} })()`;
 
         // The examples are ours, and are not files that could be imported
         // eslint-disable-next-line @typescript-eslint/no-implied-eval

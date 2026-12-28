@@ -1,9 +1,9 @@
 # @kradat/plugin-thai-break
 
-Better line endings in Thai for [kradat](../../README.md), with the dictionary of
+Better line endings in Thai for [Kradat](../../README.md), with the dictionary of
 [thai-break](https://github.com/kamthorn/thai-break).
 
-kradat finds the words of Thai without this package, with the dictionary of the platform. That one
+Kradat finds the words of Thai without this package, with the dictionary of the platform. That one
 lacks many loanwords: a line can end in the middle of ครัวซองต์ or โลจิสติกส์. This package knows more of
 them, and you can add your own. It makes an app about 260 KB larger, or 145 KB when it is compressed.
 

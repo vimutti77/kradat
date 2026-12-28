@@ -1,10 +1,12 @@
 # Links and comments
 
-Annotations lie on top of a page, and are not a part of it: people can click on them, change them and
-remove them. `page.annotations` has those of a page. [Form fields](forms.md) are
-not among them.
+Links and comments lie on top of a page, and are not a part of it: people can click on them, change them
+and remove them. PDF files call them annotations, and `page.annotations` has those of a page.
+[Form fields](forms.md) are not among them.
 
-## Links
+## Add links
+
+A link leads to a web address, or to a place in the document:
 
 ```ts
 page.annotations.addLink({ x: 40, y: 40, width: 100, height: 20 }, { url: "https://example.com" });
@@ -15,7 +17,7 @@ for (const match of page.readText().find("INV-001")) {
 }
 ```
 
-## Comments
+## Highlight and comment
 
 ```ts
 const [match] = page.readText().find("Water bill");
@@ -26,10 +28,17 @@ page.annotations.addNote({ x: 300, y: 40, contents: "Call them" });
 page.annotations.addTextBox("Checked", { x: 40, y: 100, stroke: "#c00" });
 ```
 
-`style` is `highlight`, `underline`, `strikeout` or `squiggly`.
+The `style` of `addMarkup()` is `highlight`, `underline`, `strikeout` or `squiggly`. `addNote()` puts a small
+sign on the page that shows its text, and `addTextBox()` the text itself.
 
-`addStamp()` takes a stamp of `pdf.createStamp()`, so a comment can look like anything that you can
-draw.
+A comment can also look like anything that you can [draw](drawing.md):
+
+```ts
+const stamp = pdf.createStamp({ width: 120, height: 30 });
+
+stamp.drawText("APPROVED", { x: 8, y: 5, size: 18, color: "#080" });
+page.annotations.addStamp(stamp, { x: 400, y: 40, width: 120, author: "Mali" });
+```
 
 ## Read, change and remove
 
@@ -48,12 +57,19 @@ for (const annotation of page.annotations) {
 }
 ```
 
-## Make them a part of the page
+## Flatten: make them a part of the page
 
 ```ts
 const left = page.annotations.flatten();
 ```
 
-After that, nobody can move or remove them. Links stay. So do annotations whose look the file does not
-have: you get them back, to decide what to do. `pdf.flatten()` does it on all pages, and for the form
-as well.
+After that, nobody can move or remove them. Two kinds stay as they are:
+
+- Links
+- Comments of which the file does not say what they look like. You get them back, to decide what to do.
+
+`pdf.flatten()` does it on all pages, and for the form as well.
+
+## In the API
+
+[Links and comments](api.md#links-and-comments)

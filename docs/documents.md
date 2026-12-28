@@ -2,8 +2,14 @@
 
 ## Open and save
 
-kradat takes the bytes of a file and gives bytes back. Where they come from is up to you: a file,
-`fetch()`, or an `<input type="file">`. Nothing here is asynchronous.
+Kradat takes the bytes of a file and gives bytes back. It does not read or write files itself, because
+Bun, Node.js and browsers each do that in their own way:
+
+|         | Read                                 | Write                               |
+| ------- | ------------------------------------ | ----------------------------------- |
+| Bun     | `await Bun.file("in.pdf").bytes()`   | `await Bun.write("out.pdf", bytes)` |
+| Node.js | `readFileSync("in.pdf")`             | `writeFileSync("out.pdf", bytes)`   |
+| Browser | `await input.files[0].arrayBuffer()` | A `Blob`, to download or upload     |
 
 ```ts
 import { PdfDocument } from "kradat";
@@ -11,19 +17,21 @@ import { PdfDocument } from "kradat";
 const pdf = PdfDocument.load(file);
 
 pdf.info.title = "Water bill";
-pdf.language = "th";
+pdf.language = "en";
 
 const bytes = pdf.save();
 ```
 
-`save()` writes the whole document anew, and leaves out what nothing uses. Two options change that:
+There is no `await` here: only [signing](signatures.md) is asynchronous.
 
-| Option          | Default                              | What it does                                                                                                           |
-| --------------- | ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
-| `incremental`   | `true` for documents with signatures | Writes the changes behind the original file, so that signatures stay valid. `pdf.canSaveIncrementally` says if it can. |
-| `objectStreams` | `true`                               | Packs objects together, for smaller files. Very old readers need `false`.                                              |
+`save()` writes the whole document anew, and leaves out what is not used any more. It has two options:
 
-## Pages
+| Option          | Default                              | What it does                                                                                                         |
+| --------------- | ------------------------------------ | -------------------------------------------------------------------------------------------------------------------- |
+| `incremental`   | `true` for documents with signatures | Adds the changes behind the original file, so that signatures stay valid. `pdf.canSaveIncrementally` says if it can. |
+| `objectStreams` | `true`                               | Packs objects together, for smaller files. Very old readers need `false`.                                            |
+
+## Add, move and remove pages
 
 Pages are counted from 0.
 
@@ -57,12 +65,16 @@ const { pages, renamedFields } = pdf.addPagesFrom(PdfDocument.load(file), { page
 const part = pdf.extractPages([0]);
 ```
 
-Links, comments, form fields, layers and the bookmarks of the pages come along. Attachments do so if all
-pages are taken. Fields and attachments whose name is taken get a new one, and are listed in
-`renamedFields` and `renamedAttachments`. [Signatures](signatures.md) stay behind: they are only valid
-in the document that was signed.
+What comes along with the pages:
 
-## Passwords
+- Links, comments, form fields, layers, and the bookmarks that lead to the pages
+- Attachments, if you take all pages
+- Not [signatures](signatures.md): they are only valid in the document that was signed
+
+A field or an attachment gets another name if there is one with its name already. `renamedFields` and
+`renamedAttachments` list them.
+
+## Protect with a password
 
 ```ts
 pdf.protect({
@@ -76,10 +88,12 @@ const copy = PdfDocument.load(pdf.save(), { password: "to open it" });
 copy.protection; // { permissions: { copy: false, … }, isOwner: false }
 ```
 
-`pdf.unprotect()` takes the protection away. Permissions are a request to viewers, which not all of
-them respect: only the user password keeps people from reading a document.
+`pdf.unprotect()` takes the protection away.
 
-## Bookmarks and attachments
+Only the user password keeps people from reading a document. Permissions are a request to viewers, and
+not all of them respect it.
+
+## Bookmarks
 
 ```ts
 const chapter = pdf.bookmarks.add({ title: "Chapter 1", page: pdf.pages[0] });
@@ -87,6 +101,14 @@ const chapter = pdf.bookmarks.add({ title: "Chapter 1", page: pdf.pages[0] });
 chapter.add({ title: "Section 1.1", page: pdf.pages[0], y: 300 });
 chapter.add({ title: "Website", url: "https://example.com" });
 
+for (const bookmark of pdf.bookmarks) {
+  console.log(bookmark.title, bookmark.destination?.page, bookmark.children.length);
+}
+```
+
+## Attachments
+
+```ts
 pdf.attachments.add("data.xml", new TextEncoder().encode("<a/>"), {
   mimeType: "text/xml",
   relationship: "Data",
@@ -99,7 +121,7 @@ for (const { name, data } of pdf.attachments) {
 
 ## Errors
 
-What a caller can cause is a `PdfError` with a `code` to tell the cases apart.
+What a caller can cause is a `PdfError`. Its `code` tells [the cases](api.md#errors) apart:
 
 ```ts
 try {
@@ -113,5 +135,10 @@ try {
 
 ## What the classes do not cover
 
-`pdf.objects`, `pdf.catalog` and `page.dict` give the objects of the file themselves, to read and to
-change.
+`pdf.objects`, `pdf.catalog` and `page.dict` give you [the objects of the file](api.md#the-objects-of-a-file),
+to read and to change.
+
+## In the API
+
+[Open and save](api.md#open-and-save) · [Pages](api.md#pages) · [Information](api.md#information) ·
+[Bookmarks](api.md#bookmarks) · [Attachments](api.md#attachments) · [Errors](api.md#errors)

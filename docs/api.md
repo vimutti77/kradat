@@ -1,0 +1,374 @@
+# API
+
+Everything that Kradat has, on one page. The guides show how to use it. Your editor shows the types, and
+what each option does.
+
+- [Document](#document): [open and save](#open-and-save), [pages](#pages), [information](#information),
+  [bookmarks](#bookmarks), [attachments](#attachments), [layers](#layers)
+- [Page](#page): [drawing](#drawing), [reading text](#reading-text),
+  [links and comments](#links-and-comments)
+- [Form](#form): [fields](#fields), [adding fields](#adding-fields)
+- [Fonts, images and measures](#fonts-images-and-measures)
+- [Errors](#errors)
+- [Signing](#signing): `@kradat/sign`
+- [Plugins](#plugins)
+- [The objects of a file](#the-objects-of-a-file)
+- [Types](#types)
+
+Names without `()` are properties. Those marked with ✎ can be changed.
+
+```ts
+import { Font, inch, Matrix, mm, PdfDocument, PdfError, PdfImage } from "kradat";
+```
+
+## Document
+
+A `PdfDocument`. Guide: [Documents and pages](documents.md)
+
+### Open and save
+
+|                                 | What it does                                                                      |
+| ------------------------------- | --------------------------------------------------------------------------------- |
+| `PdfDocument.load(file)`        | Open a file. Options: `password`, `plugins`                                       |
+| `PdfDocument.create()`          | Start a document without pages. Options: `plugins`                                |
+| `PdfDocument.merge(files)`      | Make one document of several files or documents                                   |
+| `pdf.save()`                    | Give the bytes of the file. Options: `incremental`, `objectStreams`               |
+| `pdf.canSaveIncrementally`      | Whether changes can be added behind the original file                             |
+| `pdf.protect(options)`          | Set `userPassword`, `ownerPassword`, `permissions`, `algorithm`, `plainMetadata`  |
+| `pdf.unprotect()`               | Take the protection away                                                          |
+| `pdf.protection`                | The `permissions`, and `isOwner`. `undefined` without protection                  |
+| `pdf.isSigned`                  | Whether the document has a signature                                              |
+| `pdf.saveSigned(options, sign)` | Save with a signature that you make. [`@kradat/sign`](#signing) does that for you |
+| `pdf.version`                   | The version of PDF that the file has                                              |
+
+The `permissions` are `print`, `printHighQuality`, `modify`, `copy`, `annotate`, `fillForms`,
+`accessibility` and `assemble`. The `algorithm` is `aes-256`, `aes-128` or `rc4-128`.
+
+### Pages
+
+|                                      | What it does                                                                                    |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------- |
+| `pdf.pages`                          | All pages                                                                                       |
+| `pdf.addPage()`                      | Add an empty page. Options: `size`, `landscape`, `rotation`, `at`                               |
+| `pdf.removePage(page)`               | Remove a page, or the one with this number                                                      |
+| `pdf.movePage(page, to)`             | Move a page                                                                                     |
+| `pdf.addPagesFrom(other)`            | Copy pages of another document. Options: `pages`, `at`, `bookmarks`                             |
+| `pdf.extractPages([0, 1])`           | Make a new document from some of the pages                                                      |
+| `pdf.find(query)`                    | Find text on all pages. Each match has its `page`, and what is in [Reading text](#reading-text) |
+| `pdf.layoutText(text)`               | Measure text before you draw it. Options: those of [text](#options-for-text)                    |
+| `pdf.createStamp({ width, height })` | Make a drawing to use many times. It has the methods in [Drawing](#drawing)                     |
+| `pdf.flatten()`                      | Make form fields and comments a part of the pages                                               |
+
+`addPagesFrom()` gives the new `pages`, and what got another name: `renamedFields` and
+`renamedAttachments`, each with `from` and `to`.
+
+A `size` is `a0` to `a6`, `b4`, `b5`, `letter`, `legal`, `tabloid`, or `{ width, height }`.
+
+### Information
+
+`pdf.info` is a `PdfInfo`.
+
+|                        | What it is                                                     |
+| ---------------------- | -------------------------------------------------------------- |
+| `pdf.language` ✎       | The language of the text, such as `en-US`                      |
+| `pdf.info.title` ✎     | Also `author`, `subject`, `keywords`, `creator` and `producer` |
+| `pdf.info.created` ✎   | A `Date`. Also `modified`                                      |
+| `pdf.info.get(name)`   | Any other entry. `info.set(name, value)` changes it            |
+| `pdf.info.createXmp()` | Add metadata in the format XMP, if the document has none       |
+
+### Bookmarks
+
+`pdf.bookmarks` is a `PdfBookmarks`, and has a `PdfBookmark` for each.
+
+|                              | What it does                                                                  |
+| ---------------------------- | ----------------------------------------------------------------------------- |
+| `pdf.bookmarks`              | The bookmarks at the top. Go through them with `for … of`, or take `children` |
+| `pdf.bookmarks.add(options)` | Add one. Each bookmark has `add()` and `children` as well, for those below it |
+| `bookmark.title` ✎           | The text                                                                      |
+| `bookmark.open` ✎            | Whether those below it are shown                                              |
+| `bookmark.destination`       | The place that it leads to: `page`, `x`, `y`, `fit`, `zoom`                   |
+| `bookmark.url`               | The web address that it leads to                                              |
+| `bookmark.bold`              | Also `italic` and `color`                                                     |
+| `bookmark.set(options)`      | Change where it leads to, or how it looks                                     |
+| `bookmark.remove()`          | Remove it, with those below it                                                |
+
+Options of `add()`: `title`, `open`, `before`, `bold`, `italic`, `color`, and where it leads to: `url`, or
+`page` with `x`, `y`, `fit` and `zoom`.
+
+### Attachments
+
+`pdf.attachments` is a `PdfAttachments`, and has a `PdfAttachment` for each.
+
+|                                    | What it does                                                                             |
+| ---------------------------------- | ---------------------------------------------------------------------------------------- |
+| `pdf.attachments`                  | The attached files. Go through them with `for … of`. `size` is how many there are        |
+| `pdf.attachments.add(name, bytes)` | Attach a file. Options: `mimeType`, `description`, `relationship`, `created`, `modified` |
+| `pdf.attachments.get(name)`        | One of them, or `undefined`. `has(name)` says if there is one                            |
+| `pdf.attachments.remove(name)`     | Remove one                                                                               |
+| `attachment.data`                  | The bytes. It also has its `name`, and the options from above                            |
+
+### Layers
+
+`pdf.layers` is a `PdfLayers`, and has a `PdfLayer` for each.
+
+|                        | What it does                                                                  |
+| ---------------------- | ----------------------------------------------------------------------------- |
+| `pdf.layers`           | The layers. Go through them with `for … of`. `size` is how many there are     |
+| `pdf.layers.add(name)` | Add one, for [`drawGroup()`](#drawing). Options: `visible`, `print`, `locked` |
+| `pdf.layers.get(name)` | One of them, or `undefined`                                                   |
+| `layer.name` ✎         | Also `visible`, `print` and `locked`                                          |
+
+## Page
+
+A `PdfPage`, from `pdf.pages` or `pdf.addPage()`. Positions count from the top left corner of what people
+see, in points of 1/72 inch.
+
+|                    | What it is                                                                                             |
+| ------------------ | ------------------------------------------------------------------------------------------------------ |
+| `page.width`       | As people see it. Also `height`                                                                        |
+| `page.rotation` ✎  | `0`, `90`, `180` or `270`                                                                              |
+| `page.background`  | Draws behind what the page has                                                                         |
+| `page.annotations` | [Links and comments](#links-and-comments)                                                              |
+| `page.readText()`  | [The text](#reading-text)                                                                              |
+| `page.cropBox` ✎   | The part that viewers show. Also `mediaBox`, `bleedBox`, `trimBox` and `artBox`, all with `y` going up |
+| `page.matrix`      | Turns positions into the coordinates of the PDF file                                                   |
+
+### Drawing
+
+Pages, `page.background`, groups and stamps (`PdfStamp`) have these methods. Their type is `Canvas`. Guide: [Drawing](drawing.md)
+
+|                                 | What it draws                                                                       |
+| ------------------------------- | ----------------------------------------------------------------------------------- |
+| `drawText(text, options)`       | Text, or what `layoutText()` gave. Options: [see below](#options-for-text)          |
+| `drawRectangle(options)`        | `x`, `y`, `width`, `height`, `radius`                                               |
+| `drawEllipse(options)`          | Around `x` and `y`, with a `radius`, or with `radiusX` and `radiusY`                |
+| `drawLine(options)`             | `from` and `to`, each with `x` and `y`                                              |
+| `drawPath(path, options)`       | The path of an SVG. Options: `x`, `y`, `scale`, `fillRule`                          |
+| `drawImage(image, options)`     | The bytes of an image, or a `PdfImage`. Options: `x`, `y`, `width`, `height`, `fit` |
+| `drawStamp(stamp, options)`     | What `createStamp()` made. Options: as for images                                   |
+| `page.drawPage(other, options)` | Another page. Only pages have this method. Options: as for images                   |
+| `drawGroup(options, draw)`      | Several things together. Options: `x`, `y`, `scale`, `transform`, `clip`, `layer`   |
+
+These options work for more than one of them:
+
+| Option                                                       | For                                                            |
+| ------------------------------------------------------------ | -------------------------------------------------------------- |
+| `opacity`, `blend`                                           | Everything                                                     |
+| `rotate`                                                     | Everything but lines. In degrees, clockwise around `x` and `y` |
+| `fill`                                                       | Rectangles, ellipses and paths                                 |
+| `stroke`, `strokeWidth`, `dash`, `dashOffset`, `cap`, `join` | Rectangles, ellipses, paths and lines                          |
+
+A color is `"#f00"`, `"#ff0000"`, `{ gray }`, `{ rgb }` or `{ cmyk }`, with numbers from 0 to 1.
+
+### Options for text
+
+| Option                       | What it does                                                                          |
+| ---------------------------- | ------------------------------------------------------------------------------------- |
+| `x`, `y`                     | The top left corner of the text                                                       |
+| `baseline`                   | With `true`, `y` is where the letters of the first line stand                         |
+| `font`                       | A `Font`, the name of a standard font, or a list of them. Defaults to `"Helvetica"`   |
+| `size`                       | In points. Defaults to 12                                                             |
+| `color`                      | Defaults to black                                                                     |
+| `width`                      | Where lines have to end                                                               |
+| `height`, `maxLines`         | How much is drawn. What is left comes back as `rest`                                  |
+| `ellipsis`                   | End the text with "…" if some of it is left                                           |
+| `align`                      | `left`, `center`, `right` or `justify`                                                |
+| `lineHeight`                 | From one line to the next, as a multiple of the size                                  |
+| `letterSpacing`              | Space to add between letters, in points                                               |
+| `underline`, `strikethrough` | Lines under and through the text                                                      |
+| `rise`                       | How far to move the text up, in points                                                |
+| `features`                   | What the font can do on demand, such as `{ tnum: true }` for digits of the same width |
+| `missing`                    | For letters that no font has: `throw` an error, which is the default, or draw a `box` |
+
+A text can be a list, with `{ text, … }` for parts that look different. They take `font`, `size`, `color`,
+`underline`, `strikethrough`, `letterSpacing`, `rise` and `features`.
+
+`drawText()` and `layoutText()` give the `width`, `height`, `lines` and `rest` of the text. A line has its
+`text`, `x`, `y`, `width`, `height`, `baseline`, and `fragments` that look the same.
+
+### Reading text
+
+What `page.readText()` gives: a `PageText`. Guide: [Reading text](reading-text.md)
+
+|                     | What it is                                                                                                     |
+| ------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `text.text`         | All text of the page                                                                                           |
+| `text.lines`        | The lines. Each has `text`, `box`, `quad`, and `spans`, which also have `fontName` and `fontSize`              |
+| `text.find(query)`  | Find a text or a regular expression. Options: `matchCase`, `wholeWords`. A match has `text`, `box` and `quads` |
+| `text.textIn(area)` | The text in a box, or in a match                                                                               |
+
+A `box` has `x`, `y`, `width` and `height`. A `quad` has four corners, for text that is turned.
+
+### Links and comments
+
+`page.annotations` is a `PdfAnnotations`, and has a `PdfAnnotation` for each. Links are a `PdfLink`, and
+marked text is a `PdfTextMarkup`. Guide: [Links and comments](annotations.md)
+
+|                                              | What it does                                                                                                                             |
+| -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `page.annotations`                           | All of them. Go through them with `for … of`. `size` is how many there are                                                               |
+| `page.annotations.addLink(area, target)`     | Add a link to `{ url }`, or to `{ page }` with `x`, `y`, `fit` and `zoom`                                                                |
+| `page.annotations.addMarkup(area)`           | Highlight text. Options: `style`, `color`                                                                                                |
+| `page.annotations.addNote(options)`          | Add a small sign that shows a text: `x`, `y`, `color`                                                                                    |
+| `page.annotations.addTextBox(text, options)` | Add a text on the page: `x`, `y`, `width`, `height`, `padding`, `fill`, `stroke`, `strokeWidth`, and those for [text](#options-for-text) |
+| `page.annotations.addStamp(stamp, options)`  | Add what `createStamp()` made: `x`, `y`, `width`, `height`, `fit`                                                                        |
+| `page.annotations.flatten()`                 | Make them a part of the page. Gives those that it could not                                                                              |
+
+Comments also take `author` and `opacity`, and all but text boxes take `contents`.
+
+|                                | What it is                                                                                      |
+| ------------------------------ | ----------------------------------------------------------------------------------------------- |
+| `annotation.type`              | Such as `link`, `highlight`, `underline`, `strikeout`, `squiggly`, `note`, `textBox` or `stamp` |
+| `annotation.contents` ✎        | The text of a comment                                                                           |
+| `annotation.author` ✎          | Who wrote it                                                                                    |
+| `annotation.visible` ✎         | Whether viewers show it                                                                         |
+| `annotation.box`               | Where it is on its `page`                                                                       |
+| `annotation.created`           | Also `modified` and `color`                                                                     |
+| `annotation.quads`             | The marked parts. Only for marked text                                                          |
+| `annotation.url`               | Where it leads to, or a `destination` in the document. Only for links                           |
+| `annotation.setTarget(target)` | Let it lead to somewhere else. Only for links                                                   |
+| `annotation.remove()`          | Remove it                                                                                       |
+| `annotation.flatten()`         | Make it a part of the page. Gives `false` if it could not                                       |
+
+## Form
+
+`pdf.form` is a `PdfForm`. Guide: [Forms](forms.md)
+
+|                            | What it does                                                                                                             |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `pdf.form`                 | All fields. Go through them with `for … of`. `size` is how many there are                                                |
+| `pdf.form.fill(values)`    | Fill in several fields by their names                                                                                    |
+| `pdf.form.values`          | The values of all fields, by their names                                                                                 |
+| `pdf.form.fonts` ✎         | Fonts to use if that of a field does not have a letter                                                                   |
+| `pdf.form.get(name)`       | A field of any kind, or `undefined`. `has(name)` says if there is one                                                    |
+| `pdf.form.textField(name)` | A field of this kind, or an error. Also `checkbox()`, `radioGroup()`, `dropdown()`, `listField()` and `signatureField()` |
+| `pdf.form.flatten()`       | Make all fields a part of the pages                                                                                      |
+
+### Fields
+
+|                         | What it is                                                               |
+| ----------------------- | ------------------------------------------------------------------------ |
+| `field.value` ✎         | What is filled in. [What it can be](forms.md#kinds-of-fields)            |
+| `field.name`            | The full name, such as `address.city`                                    |
+| `field.type`            | `text`, `checkbox`, `radio`, `dropdown`, `list`, `button` or `signature` |
+| `field.label` ✎         | The name that people see                                                 |
+| `field.readOnly` ✎      | Whether viewers let nobody change it                                     |
+| `field.required` ✎      | Whether it has to be filled in                                           |
+| `field.places`          | Where it is: a list with a `page` and a `box`                            |
+| `field.setStyle(style)` | Change `font`, `size`, `color` and `align` of its text                   |
+| `field.flatten()`       | Make it a part of the page                                               |
+| `field.remove()`        | Remove it                                                                |
+
+Each kind has a class of its own, and some have more:
+
+| Class               | What else it has                                                                             |
+| ------------------- | -------------------------------------------------------------------------------------------- |
+| `PdfTextField`      | `multiline`, `maxLength`, `comb`                                                             |
+| `PdfCheckbox`       | Nothing                                                                                      |
+| `PdfRadioGroup`     | `options`: a list of values                                                                  |
+| `PdfDropdown`       | `options`: a list with a `value` and a `label`. `editable`                                   |
+| `PdfListField`      | `options`: as for dropdowns. `multiple`                                                      |
+| `PdfPushButton`     | Nothing                                                                                      |
+| `PdfSignatureField` | `signature`: `undefined` if nobody has signed. `setLook(stamp)`: show a drawing in the field |
+
+### Adding fields
+
+|                                             | Options of its own                                                 |
+| ------------------------------------------- | ------------------------------------------------------------------ |
+| `pdf.form.addTextField(name, options)`      | `multiline`, `password`, `maxLength`, `comb`                       |
+| `pdf.form.addCheckbox(name, options)`       | `mark`                                                             |
+| `pdf.form.addRadioGroup(name, options)`     | `mark`, and `options`: a list with a `value` and the place of each |
+| `pdf.form.addDropdown(name, options)`       | `options`, `editable`                                              |
+| `pdf.form.addListField(name, options)`      | `options`, `multiple`                                              |
+| `pdf.form.addSignatureField(name, options)` | None. It takes only a place and a `label`                          |
+
+- The place: `page`, `x`, `y`, `width` and `height`
+- For all but signature fields: `value`, `label`, `readOnly`, `required`, `size`, `color`, `fill`, `stroke`
+  and `strokeWidth`
+- For fields with text: `font` and `align`
+- A `mark` is `check`, `cross`, `circle`, `square`, `diamond` or `star`
+
+## Fonts, images and measures
+
+|                       | What it does                                                                                                     |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `Font.load(file)`     | [Read a font file](drawing.md#fonts): TTF, OTF, TTC or WOFF. Options: `face` in a TTC file, `subset`             |
+| `Font.standard(name)` | One of the 14 standard fonts                                                                                     |
+| `font.supports(text)` | Whether it has all letters of a text. `missing(text)` gives those that it does not have                          |
+| `font.name`           | Such as `NotoSans-Bold`                                                                                          |
+| `font.metrics`        | `ascent`, `descent`, `lineGap`, `capHeight`, `xHeight` and others, in 1/1000 of the size                         |
+| `font.bytes`          | The font file. Also `subset`                                                                                     |
+| `PdfImage.load(file)` | Read a JPEG or PNG file, to draw it often. It has a `width` and a `height` in pixels                             |
+| `mm(10)`, `inch(1)`   | Turn millimeters and inches into points                                                                          |
+| `Matrix`              | For `transform` of a group: `translate()`, `scale()`, `rotate()`, `then()`, `inverse`, `apply()`, `applyToBox()` |
+
+The [standard fonts](drawing.md#standard-fonts) are `Helvetica`, `Helvetica-Bold`, `Helvetica-Oblique`,
+`Helvetica-BoldOblique`, `Times-Roman`, `Times-Bold`, `Times-Italic`, `Times-BoldItalic`, `Courier`,
+`Courier-Bold`, `Courier-Oblique`, `Courier-BoldOblique`, `Symbol` and `ZapfDingbats`.
+
+## Errors
+
+What a caller can cause is a `PdfError`. Its `code` tells the cases apart:
+
+| `code`           | What happened                                                 |
+| ---------------- | ------------------------------------------------------------- |
+| `invalid-file`   | The bytes are not a file of this kind, or too damaged to open |
+| `password`       | The file needs a password, or that one is wrong               |
+| `unsupported`    | The file or the text needs something that Kradat cannot do    |
+| `missing-glyph`  | The fonts do not have all letters of a text                   |
+| `invalid-use`    | The call is not possible now, or not with these arguments     |
+| `foreign-object` | An object of one document was put into another                |
+| `too-large`      | Unpacked data is larger than allowed                          |
+| `network`        | A server did not answer as it should                          |
+
+## Signing
+
+The package `@kradat/sign`. Guide: [Signatures](signatures.md)
+
+|                                       | What it does                                                                                                                             |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `sign(pdf, options)`                  | Sign, and give the bytes of the file. Options: `signer`, `field`, `reason`, `location`, `contact`, `date`, `timestamp`, `allowedChanges` |
+| `readP12(file, password)`             | Make a signer from a `.p12` or `.pfx` file                                                                                               |
+| `createSigner({ key, certificates })` | Make a signer from a key of Web Crypto, or from its bytes                                                                                |
+| `readCertificates(file)`              | Read a file with certificates                                                                                                            |
+
+A `Certificate` has `name`, `issuerName`, `validFrom`, `validTo`, `serialNumber` and `bytes`. A `Signer` has `certificates`, an `algorithm` and `sign(data)`, so you can also write your own.
+
+These functions are asynchronous, but for `readCertificates()`. Nothing else in Kradat is, except for
+`pdf.saveSigned()`.
+
+## Plugins
+
+`PdfDocument.load()` and `PdfDocument.create()` take a list of `plugins`. For better line endings in Thai,
+there is [`@kradat/plugin-thai-break`](../packages/plugin-thai-break/README.md). A plugin of your own is an
+object with a `name`, and any of these:
+
+|                      | What it does                                                               |
+| -------------------- | -------------------------------------------------------------------------- |
+| `findWords(text)`    | Divide text into words, for languages without spaces between them          |
+| `createShaper(font)` | Turn text into glyphs, for writing systems that need more than Kradat does |
+| `script`             | Which letters the two are for, such as `/\p{Script=Thai}/u`                |
+| `imageDecoder`       | Read other image formats, with `canDecode(file)` and `decode(file)`        |
+
+## The objects of a file
+
+For what the classes above do not cover. You need to know how PDF files are made (ISO 32000).
+
+|               | What it is                                                                                                                                    |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pdf.catalog` | The dictionary that everything hangs on                                                                                                       |
+| `pdf.objects` | All objects: `add()`, `get()`, `set()`, `remove()`, `ref()`, `refOf()`, `numbers()`, `trailer`                                                |
+| `page.dict`   | The object of a page. Attachments, layers, bookmarks, annotations and fields have a `dict` as well                                            |
+| `page.ref`    | The reference to it. Layers, stamps and annotations have a `ref` as well                                                                      |
+| `PdfDict`     | A dictionary: `get()`, `set()`, `has()`, `delete()`, and `name()`, `text()`, `number()`, `dict()`, `array()` and others for one kind of value |
+| `PdfName`     | A name, from `PdfName.of("Page")`                                                                                                             |
+| `PdfString`   | A string, from `PdfString.ofText()` or `PdfString.ofDate()`                                                                                   |
+| `PdfStream`   | A `dict` with `data`. `decodeStream(stream)` unpacks it                                                                                       |
+| `PdfRef`      | A reference. Its `value` is the object                                                                                                        |
+
+Null, booleans, numbers and arrays are those of JavaScript.
+
+## Types
+
+Options have types too, for functions of your own. They are named after what they are for, such as
+`LoadOptions`, `SaveOptions`, `AddPageOptions`, `TextOptions`, `RectangleOptions` and `TextFieldOptions`.

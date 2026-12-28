@@ -1,8 +1,12 @@
 # Signatures
 
-A digital signature shows who has signed a document, and that nobody has changed it since. For that you
-need the package `@kradat/sign`, and a certificate with its key. Most of them come as a `.p12` or
-`.pfx` file.
+A digital signature shows who has signed a document, and what has changed since. To sign, you need:
+
+- The package `@kradat/sign`
+- A certificate with its key. Most of them come as a `.p12` or `.pfx` file. If your key is
+  [in a cloud service or on a card](#sign-with-a-key-in-a-cloud-service-or-on-a-card), that works as well.
+
+## Sign a document
 
 ```ts
 import { readP12, sign } from "@kradat/sign";
@@ -18,13 +22,13 @@ const bytes = await sign(pdf, {
 });
 ```
 
-`sign()` gives the signed file, as `pdf.save()` does. If the password is wrong, you get an error with the
-code `password`.
+`sign()` gives you the signed file, so you do not need `pdf.save()`. If the password is wrong, you get an
+error with the code `password`.
 
-## Show the signature
+## Show the signature on the page
 
-Without a `field`, nobody sees the signature on the page, but viewers list it. To show it, add a field,
-and draw into it what you like:
+The example above does not change how the page looks: viewers show the signature only in their list. To show
+it on the page too, add a field, draw what you like for it, and sign in this field:
 
 ```ts
 const signer = await readP12(p12File, "password");
@@ -45,10 +49,9 @@ field.setLook(look);
 const bytes = await sign(pdf, { signer, date, field: "manager" });
 ```
 
-If the document has a field for your signature already, give its name, and draw into
-`pdf.form.signatureField(name)`.
+If the document has a field for your signature already, take that one with `pdf.form.signatureField(name)`.
 
-## Let a server confirm the date
+## Add a timestamp
 
 The date is that of the computer that signs, which can be wrong. A timestamp server confirms it, so that
 others can see later that the certificate was still valid then:
@@ -58,8 +61,10 @@ const signer = await readP12(p12File, "password");
 const bytes = await sign(pdf, { signer, timestamp: "http://timestamp.digicert.com" });
 ```
 
-The server gets only a hash of the signature. Browsers do not let a page talk to most of these servers.
-Then, or if the server wants a password, send the request yourself:
+The server gets only a hash of the signature, not the document.
+
+In a browser, a page cannot reach most of these servers. In that case, or if the server wants a password, send
+the request yourself:
 
 ```ts
 const signer = await readP12(p12File, "password");
@@ -75,22 +80,23 @@ const bytes = await sign(pdf, {
 
 An error with the code `network` says that the server did not answer as it should.
 
-## Several signatures, and changes after them
+## Sign more than once
 
-Each signature covers the document as it was then. What you change later is added behind it, also by
-`pdf.save()`, so all signatures stay valid:
+Each signature is for the document as it was at that time. `sign()` and `pdf.save()` add later changes behind
+it, so all signatures stay valid:
 
 ```ts
+const pdf = PdfDocument.load(formFile);
 const signer = await readP12(p12File, "password");
 
 await sign(pdf, { signer, field: "seller" });
-pdf.form.fill({});
+pdf.form.fill({ agree: true });
 
 const bytes = await sign(pdf, { signer, field: "buyer" });
 ```
 
-Viewers show that there are changes, and what they think of them. The first signature can say which ones
-are fine:
+Viewers tell people that the document was changed after a signature. The first signature can say which changes
+are allowed:
 
 ```ts
 const signer = await readP12(p12File, "password");
@@ -103,13 +109,21 @@ const bytes = await sign(pdf, { signer, allowedChanges: "forms" });
 | `forms`          | Fill in the form and sign         |
 | `comments`       | The same, and comment on the text |
 
-`pdf.isSigned` says if a document has signatures. If the file is damaged, or if you call `protect()`,
-kradat has to write it anew, and signatures that it had are not valid any more.
-`pdf.canSaveIncrementally` tells you before.
+### When signatures would break
 
-## Keys that are somewhere else
+If the file is damaged, or if you call `pdf.protect()`, Kradat cannot add changes behind the file, and has to
+write it anew. That breaks the signatures that it has. `sign()` throws an error then, but `pdf.save()` does
+not, so check it before:
 
-A key from Web Crypto works as well, also one that cannot be exported:
+```ts
+if (pdf.isSigned && !pdf.canSaveIncrementally) {
+  console.log("Saving would break the signatures");
+}
+```
+
+## Sign with a key from Web Crypto
+
+The key does not have to be exportable:
 
 ```ts
 const { privateKey } = await crypto.subtle.generateKey(
@@ -121,11 +135,13 @@ const certificates = readCertificates(certificateFile);
 const signer = await createSigner({ key: privateKey, certificates });
 ```
 
-The certificate of the key has to be the first one. After it come those that vouch for it, which viewers
-need if they do not know them.
+The certificate of the key has to be the first one. After it come those of the authorities that vouch for it,
+for viewers that do not know them.
 
-If the key is in a cloud service or on a card, make your own signer. It gets the bytes to sign, which are
-not hashed yet:
+## Sign with a key in a cloud service or on a card
+
+Write a signer of your own. Its `sign()` gets the bytes to sign. They are not hashed yet, so do that first if
+the service wants a hash:
 
 ```ts
 const bytes = await sign(pdf, {
@@ -137,15 +153,19 @@ const bytes = await sign(pdf, {
 });
 ```
 
-`sign()` compares the signature with the certificate. If the service has used another key, or has signed
-something else, you get an error instead of a file that nobody accepts.
+Kradat checks that the signature fits the certificate. If the service has used another key, or has signed
+something else, you get an error, and not a file that nobody accepts.
 
 ## Good to know
 
-- Browsers have the cryptography for this only on pages with HTTPS, and on `localhost`.
-- Viewers say that they do not know who has signed if the certificate is not from an authority that they
-  trust. That is also so for certificates that you make yourself.
+- In browsers, signing works only on pages with HTTPS, and on `localhost`.
+- Viewers trust only certificates from authorities that they know. With others, such as those that you make
+  yourself, they say that they do not know who has signed.
 - Signatures follow PAdES (`ETSI.CAdES.detached`), the standard of the EU, on the level B-B, or B-T with
   a timestamp. They can use RSA, ECDSA (P-256, P-384 and P-521) and Ed25519, but few viewers know the
   last one.
-- kradat cannot check signatures yet. See the [roadmap](roadmap.md).
+- Kradat cannot check signatures yet. See the [roadmap](roadmap.md).
+
+## In the API
+
+[Signing](api.md#signing) · [Adding fields](api.md#adding-fields)

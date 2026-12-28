@@ -1,43 +1,95 @@
 # Drawing
 
-Everything is drawn on a page, or on a stamp. `x` and `y` count from the top left corner, with `y`
-going down, in points. What you draw goes in front of what the page has. `page.background` has the
-same methods, and draws behind it.
+You can draw on every page, also on those of a file that you opened. `x` and `y` count from the top left
+corner, with `y` going down, in points of 1/72 inch. What you draw goes in front of what the page has.
+`page.background` has the same methods, and draws behind it.
 
 ## Text
 
 ```ts
-import { Font, PdfDocument } from "kradat";
-
-const font = Font.load(fontFile);
-
-page.drawText("Xin chào, Привет, Γειά σου", { x: 40, y: 40, font, size: 24, color: "#0a5" });
-page.drawText("Helvetica needs no file", { x: 40, y: 80 });
+page.drawText("Water bill", { x: 40, y: 40 });
+page.drawText("Paid", { x: 40, y: 80, font: "Helvetica-Bold", size: 24, color: "#0a5" });
 ```
 
 `x` and `y` are the top left corner of the text. With `baseline: true`, `y` is where the letters of
-the first line stand.
+the first line stand. There are [more options](api.md#options-for-text), such as `underline`,
+`letterSpacing` and `lineHeight`.
 
-Fonts can be TTF, OTF, TTC or WOFF files. A `Font` belongs to no document, so load it once. Documents
-only get the letters that they use.
+### Fonts
 
-The 14 standard fonts, such as `"Helvetica"` and `"Times-Roman"`, are for Latin letters only. If a
-font lacks a letter, `drawText()` throws an error that names it. To let several fonts help each
-other out, give a list:
+#### Standard fonts
+
+These 14 fonts need no file. Give the name as `font`:
+
+| Looks like                             | Regular        | Bold             | Italic              | Bold and italic         |
+| -------------------------------------- | -------------- | ---------------- | ------------------- | ----------------------- |
+| Arial                                  | `Helvetica`    | `Helvetica-Bold` | `Helvetica-Oblique` | `Helvetica-BoldOblique` |
+| Times New Roman                        | `Times-Roman`  | `Times-Bold`     | `Times-Italic`      | `Times-BoldItalic`      |
+| A typewriter                           | `Courier`      | `Courier-Bold`   | `Courier-Oblique`   | `Courier-BoldOblique`   |
+| Greek letters and signs, such as α ≤ ∞ | `Symbol`       |                  |                     |                         |
+| Small pictures, such as ✓ ✗ ★          | `ZapfDingbats` |                  |                     |                         |
+
+![The standard fonts, in the order of the table](images/standard-fonts.png)
+
+Without a `font`, the text is in `Helvetica`. The first three are for Latin letters only. Not every viewer
+shows more of them than those of Western Europe, so use a font file for Polish or Turkish, for example.
+
+#### Font files
+
+For other letters, and to choose how the text looks, use a font file:
+
+1. Get the file of a font that has your letters. [Noto](https://fonts.google.com/noto) has free ones for almost
+   every language.
+2. Put it into your project, such as into a folder `fonts`. In a browser, it has to be where the browser can
+   load it from, which is the folder `public` in many projects.
+3. Read its bytes, and give them to `Font.load()`:
+
+|         | Load a font                                                                     |
+| ------- | ------------------------------------------------------------------------------- |
+| Bun     | `Font.load(await Bun.file("fonts/NotoSansJP-Regular.ttf").bytes())`             |
+| Node.js | `Font.load(readFileSync("fonts/NotoSansJP-Regular.ttf"))`                       |
+| Browser | `Font.load(await (await fetch("/fonts/NotoSansJP-Regular.ttf")).arrayBuffer())` |
+
+Then draw with it. If you give a list, each letter is written with the first font that has it:
 
 ```ts
-page.drawText("Total 合計", { x: 40, y: 100, font: ["Helvetica", japaneseFont] });
+import { Font } from "kradat";
+
+const japaneseFont = Font.load(fontFile);
+
+page.drawText("合計", { x: 40, y: 40, font: japaneseFont });
+page.drawText("Total 合計", { x: 40, y: 80, font: ["Helvetica", japaneseFont] });
 ```
 
+- Load a font once, and use it in as many documents as you like. Each gets only the letters that it uses.
+- TTF, OTF, TTC and WOFF files work. WOFF2 files do not: get the font in another format.
+- Bold and italic letters are in files of their own, such as `NotoSansJP-Bold.ttf`. If one file has all of them
+  (a variable font), Kradat uses only its usual look.
+- If no font has a letter, `drawText()` throws an error with the code `missing-glyph`, which names the letter.
+
+### Languages
+
+Latin, Greek and Cyrillic letters work, and so do Chinese, Japanese, Korean, Thai and Lao, if the font has
+them:
+
+```ts
+page.drawText("Xin chào, Привет, Γειά σου", { x: 40, y: 120, font });
+```
+
+![Greetings in Vietnamese, Russian, Greek, Thai, Japanese, Korean and Chinese](images/languages.png)
+
 Arabic and Hebrew run from right to left, and Khmer and the scripts of India change the form and the order
-of letters. kradat cannot do that yet: `drawText()` throws an error with the code `unsupported`.
+of letters. Kradat cannot do that yet: `drawText()` throws an error with the code `unsupported`.
 
 ### Paragraphs
 
 With a `width`, lines end where readers expect it: between words, also in Thai and Lao, which have no
 spaces between them, and in Chinese and Japanese after almost every letter. `align` puts them to the
-left, to the right, in the center, or on both sides (`justify`). What does not fit into `height` comes
-back as `rest`:
+left, to the right, in the center, or on both sides (`justify`).
+
+![The same text with each value of align](images/align.png)
+
+What does not fit into `height` comes back as `rest`, so a long text can go on with the next page:
 
 ```ts
 const options = { x: 40, y: 40, width: 200, height: 60, font };
@@ -48,11 +100,13 @@ while (rest) {
 }
 ```
 
-You can also say it in the text: a line does not end at `\u2060`, and can end at `\u200b`. The words of
+The text itself can say it as well: a line never ends at `\u2060`, and can end at `\u200b`. The words of
 Thai and Lao come from the dictionary of the platform, which lacks many loanwords and names. For Thai,
 [`@kradat/plugin-thai-break`](../packages/plugin-thai-break/README.md) knows more of them.
 
-To know how much space a text takes before it is drawn, use `layoutText()`:
+### Measure text
+
+To know how much space a text takes before you draw it, use `layoutText()`:
 
 ```ts
 const layout = pdf.layoutText("Paid", { size: 30 });
@@ -61,7 +115,9 @@ page.drawRectangle({ x: 40, y: 40, width: layout.width, height: layout.height, f
 page.drawText(layout, { x: 40, y: 40 });
 ```
 
-Parts of a text can look different:
+### Different looks in one text
+
+Give a list, with an object for each part that looks different:
 
 ```ts
 page.drawText(["Due in ", { text: "7 days", font: "Helvetica-Bold", color: "#c00" }], {
@@ -79,7 +135,10 @@ page.drawLine({ from: { x: 40, y: 120 }, to: { x: 300, y: 120 }, dash: [4, 2] })
 page.drawPath("M 0 0 L 20 0 L 10 16 Z", { x: 40, y: 140, scale: 2, fill: "#c00" });
 ```
 
-All drawings take `opacity`, `blend` and, but for lines, `rotate`. Colors are `#rgb`, `#rrggbb`,
+![A gray rectangle, a blue circle, a dashed line and a red triangle](images/shapes.png)
+
+`fill` is the color of the area, and `stroke` that of the line around it. Everything that you draw can have
+an `opacity` and a `blend` mode, and everything but lines can `rotate`. Colors are `#rgb`, `#rrggbb`,
 `{ gray }`, `{ rgb }`, or `{ cmyk }` for printing.
 
 ## Images
@@ -89,11 +148,16 @@ page.drawImage(logo, { x: 40, y: 40, width: 120 });
 page.drawImage(logo, { x: 40, y: 200, width: 100, height: 100, fit: "cover" });
 ```
 
-JPEG and PNG files work as they are. To use one often, `PdfImage.load()` reads it only once.
+The bytes can be those of a JPEG or PNG file. With only a `width` or a `height`, the image keeps its
+proportions. With both, `fit` says what to do: `contain`, which is the default, `cover` or `stretch`.
 
-## Stamps
+![The same image with each value of fit](images/fit.png)
 
-A stamp is a drawing that is in the file once, however often it is used.
+If you draw an image often, read it once with `PdfImage.load()`, and draw the result.
+
+## Watermarks, logos and other stamps
+
+A stamp is a drawing to use many times. The file has it only once.
 
 ```ts
 const stamp = pdf.createStamp({ width: 200, height: 40 });
@@ -105,8 +169,9 @@ for (const page of pdf.pages) {
 }
 ```
 
-`page.drawPage(other, { x, y, width })` does the same with a page, also with that of another
-document.
+![An invoice with DRAFT across it](images/watermark.png)
+
+`page.drawPage(other, { x, y, width })` draws a whole page in the same way, also one of another document.
 
 ## Groups and layers
 
@@ -120,3 +185,69 @@ page.drawGroup({ x: 100, y: 100, rotate: 45, layer: draft }, group => {
 ```
 
 Groups can also have an `opacity`, a `scale`, and a `clip` that cuts off what is outside of it.
+
+## Example: an invoice with a table
+
+Kradat has no tables of its own. `drawText()` gives the height of a text, and that is all you need to draw
+one. This is a whole program for Bun and Node.js, which needs only a `logo.png`:
+
+```ts
+import { PdfDocument } from "kradat";
+import { readFileSync, writeFileSync } from "node:fs";
+
+const items = [
+  { name: "Drinking water, 20 litres, with delivery to the second floor", count: 12, price: 4.5 },
+  { name: "Water dispenser, rent for one month", count: 1, price: 15 },
+  { name: "Cups", count: 200, price: 0.04 },
+];
+const money = new Intl.NumberFormat("en", { minimumFractionDigits: 2 });
+const bold = "Helvetica-Bold";
+
+const pdf = PdfDocument.create();
+let page = pdf.addPage({ size: "a4" });
+let y = 200;
+
+page.drawImage(readFileSync("logo.png"), { x: 40, y: 40, height: 50 });
+page.drawText("Invoice INV-001", { x: 555, y: 40, font: bold, size: 22, align: "right" });
+page.drawText("Mali Jaidee\n12 River Road\nBangkok", { x: 40, y: 115 });
+
+// Numbers end at the right of their column, so `x` is there
+page.drawText("Item", { x: 40, y, font: bold });
+page.drawText("Count", { x: 370, y, font: bold, align: "right" });
+page.drawText("Price", { x: 460, y, font: bold, align: "right" });
+page.drawText("Amount", { x: 555, y, font: bold, align: "right" });
+y += 28;
+
+for (const { name, count, price } of items) {
+  // Go on with another page if this one is full
+  if (y > page.height - 100) {
+    page = pdf.addPage({ size: "a4" });
+    y = 40;
+  }
+
+  page.drawLine({ from: { x: 40, y: y - 8 }, to: { x: 555, y: y - 8 }, stroke: "#ccc" });
+
+  // A long name takes several lines, and the row is as high as they are
+  const { height } = page.drawText(name, { x: 40, y, width: 240 });
+
+  page.drawText(String(count), { x: 370, y, align: "right" });
+  page.drawText(money.format(price), { x: 460, y, align: "right" });
+  page.drawText(money.format(count * price), { x: 555, y, align: "right" });
+  y += height + 16;
+}
+
+const total = items.reduce((sum, { count, price }) => sum + count * price, 0);
+
+page.drawRectangle({ x: 350, y, width: 215, height: 30, radius: 4, fill: "#e6f4f1" });
+page.drawText("Total", { x: 360, y: y + 8, font: bold });
+page.drawText(money.format(total), { x: 555, y: y + 8, font: bold, align: "right" });
+
+writeFileSync("invoice.pdf", pdf.save());
+```
+
+![The invoice that it makes](images/invoice.png)
+
+## In the API
+
+[Drawing](api.md#drawing) · [Options for text](api.md#options-for-text) ·
+[Fonts, images and measures](api.md#fonts-images-and-measures) · [Layers](api.md#layers)

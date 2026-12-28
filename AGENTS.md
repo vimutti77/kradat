@@ -1,4 +1,4 @@
-# kradat
+# Kradat
 
 A PDF library in TypeScript: read, edit, create, fill, sign. Bun, Node.js and browsers count equally.
 
@@ -37,7 +37,7 @@ packages/
   plugin-thai-break/ finds more Thai words than the platform
   sign/              digital signatures. fixtures/make.sh makes the keys for its tests
   test-utils/        helpers for tests, not published
-docs/              for the people who use kradat. roadmap.md is for us too
+docs/              for the people who use Kradat. roadmap.md is for us too
 scripts/
 ```
 
