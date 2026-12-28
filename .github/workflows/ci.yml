@@ -34,6 +34,8 @@ jobs:
   packages:
     runs-on: ${{ matrix.os }}
     strategy:
+      # What goes wrong in one browser says nothing about the others
+      fail-fast: false
       matrix:
         include:
           - { os: ubuntu-latest, node: 20 }

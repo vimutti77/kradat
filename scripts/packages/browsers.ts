@@ -2,7 +2,8 @@
 
 /** Opens a page, and gives what closes the browser. The folder is for its settings */
 export type Open = (url: string, folder: string) => Close | Promise<Close>;
-type Close = () => Promise<void>;
+/** Gives what the browser has written about errors */
+type Close = () => Promise<string>;
 
 const { ProgramFiles, "ProgramFiles(x86)": oldProgramFiles } = process.env;
 
@@ -48,7 +49,7 @@ export async function findBrowsers(): Promise<Map<string, Open>> {
   for (const { name, paths, options } of PROGRAMS) {
     for (const path of paths) {
       if (path && !browsers.has(name) && (await Bun.file(path).exists())) {
-        browsers.set(name, (url, folder) => openProgram([path, ...options(folder), url]));
+        browsers.set(name, (url, folder) => openProgram([path, ...options(folder), url], folder));
       }
     }
   }
@@ -60,19 +61,22 @@ export async function findBrowsers(): Promise<Map<string, Open>> {
   return browsers;
 }
 
-function openProgram(command: string[]): Close {
-  const program = Bun.spawn(command, { stdio: ["ignore", "ignore", "ignore"] });
+function openProgram(command: string[], folder: string): Close {
+  const errors = Bun.file(`${folder}.log`);
+  const program = Bun.spawn(command, { stdio: ["ignore", "ignore", errors] });
 
   return async () => {
     program.kill();
     await program.exited;
+
+    return errors.text();
   };
 }
 
 /** Safari has no options for this, only a server that takes orders (W3C WebDriver). */
-async function openSafari(url: string): Promise<Close> {
+async function openSafari(url: string, folder: string): Promise<Close> {
   const port = 4459;
-  const close = openProgram(["safaridriver", "-p", String(port)]);
+  const close = openProgram(["safaridriver", "-p", String(port)], folder);
 
   const order = async (method: string, path: string, body?: unknown) => {
     const response = await fetch(`http://127.0.0.1:${port}/session${path}`, {
@@ -109,6 +113,7 @@ async function openSafari(url: string): Promise<Close> {
 
   return async () => {
     await order("DELETE", `/${sessionId}`);
-    await close();
+
+    return close();
   };
 }

@@ -4,7 +4,7 @@
  */
 
 import { makePng, makeTrueType } from "@kradat/test-utils";
-import { cp, mkdtemp, rm } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { deflateSync } from "node:zlib";
@@ -15,6 +15,7 @@ import { packages, tarballOf } from "./pack";
 const root = join(import.meta.dir, "../..");
 /** For browsers that hang */
 const TIMEOUT = 60_000;
+const NO_ANSWER = "No answer";
 
 // Nothing of the repository is there, which could hide that something is missing
 const project = await mkdtemp(join(tmpdir(), "kradat-"));
@@ -185,17 +186,29 @@ async function testBrowsers(): Promise<void> {
     await Promise.all(
       [...(await findBrowsers())].map(async ([name, open]) => {
         const all = Object.keys(pages).map(async page => {
+          const key = `${name}, ${page}`;
           const { promise, resolve } = Promise.withResolvers<string>();
-          const timer = setTimeout(() => resolve("No answer"), TIMEOUT);
+          const timer = setTimeout(() => resolve(NO_ANSWER), TIMEOUT);
 
-          waiting.set(`${name}, ${page}`, resolve);
-          results.set(`${name}, ${page}`, await promise);
+          waiting.set(key, resolve);
+          results.set(key, await promise);
           clearTimeout(timer);
-        });
-        const close = await open(`${server.url.href}?${name}`, join(project, `profile-${name}`));
 
-        await Promise.all(all);
-        await close();
+          return key;
+        });
+        const folder = join(project, `profile-${name}`);
+
+        await mkdir(folder);
+
+        const close = await open(`${server.url.href}?${name}`, folder);
+        const keys = await Promise.all(all);
+        const errors = await close();
+
+        for (const key of keys) {
+          if (results.get(key) === NO_ANSWER) {
+            results.set(key, `${NO_ANSWER}\n${errors}`);
+          }
+        }
       }),
     );
   } finally {
