@@ -17,7 +17,7 @@ import {
   type PdfValue,
   toDict,
 } from "../syntax/values";
-import { clustersOf } from "./letters";
+import { clustersOf, joinText } from "./letters";
 
 /** A glyph on a page. Positions count from the top left, with y going down. */
 export interface PlacedGlyph {
@@ -297,34 +297,38 @@ class GlyphReader {
     }
 
     const { vertical } = font;
+    const { isHidden } = this;
+    // Within a string, the text only goes on along its line. All else is the same for each glyph
+    const toPage = this.text.then(matrix);
+    const [rightX, rightY] = [toPage.a * size * scale, toPage.b * size * scale];
+    const [topX, topY] = [toPage.c * size, toPage.d * size];
+    const [stepX, stepY] = vertical ? [topX, topY] : [rightX, rightY];
+    // Vertical text goes down
+    const length = (Math.hypot(stepX, stepY) || 1) * (vertical ? -1 : 1);
+    const [alongX, alongY] = [stepX / length, stepY / length];
+    let distance = 0;
 
     for (const glyph of font.glyphs(value.bytes)) {
-      const { code, size: bytes, advance } = glyph;
-      const width = (advance / 1000) * size;
+      const { code, size: bytes } = glyph;
+      const advance = glyph.advance / 1000;
       // Something is there, but nobody can tell what
       const text = glyph.text?.replace(OLD_THAI, usualThai) ?? (advance === 0 ? "" : "\ufffd");
 
-      if (text !== "" && !this.isHidden) {
-        // From thousandths of the font size to the page
-        const place = new Matrix((size * scale) / 1000, 0, 0, size / 1000, 0, rise)
-          .then(this.text)
-          .then(matrix);
-        const { x, y } = place.apply({ x: 0, y: 0 });
-        const end = place.apply(vertical ? { x: 0, y: advance } : { x: advance, y: 0 });
-        const along = vertical ? [-place.c, -place.d] : [place.a, place.b];
-        const length = Math.hypot(along[0], along[1]) || 1;
-
+      if (text !== "" && !isHidden) {
+        const { x, y } = toPage.apply(
+          vertical ? { x: 0, y: rise + distance } : { x: distance * scale, y: rise },
+        );
         const placed: PlacedGlyph = {
           text,
           x,
           y,
-          dx: end.x - x,
-          dy: end.y - y,
-          alongX: along[0] / length,
-          alongY: along[1] / length,
+          dx: stepX * advance,
+          dy: stepY * advance,
+          alongX,
+          alongY,
           // Vertical text has its sides where other text has its top
-          upX: (vertical ? place.a : place.c) * 1000,
-          upY: (vertical ? place.b : place.d) * 1000,
+          upX: vertical ? rightX : topX,
+          upY: vertical ? rightY : topY,
           font,
         };
 
@@ -333,8 +337,10 @@ class GlyphReader {
         }
       }
 
-      this.move(width + letterSpacing + (code === 32 && bytes === 1 ? wordSpacing : 0));
+      distance += advance * size + letterSpacing + (code === 32 && bytes === 1 ? wordSpacing : 0);
     }
+
+    this.move(distance);
   }
 
   /** Whether the middle of a glyph is on the page. */
@@ -371,8 +377,7 @@ class GlyphReader {
     const clean = (text: string) => text.normalize("NFKC").replace(/[\u200b\ufeff]/g, "");
     const text = clean(mark.actualText);
 
-    const isSame = (order: readonly PlacedGlyph[]) =>
-      clean(order.map(glyph => glyph.text).join("")) === text;
+    const isSame = (order: readonly PlacedGlyph[]) => clean(joinText(order)) === text;
 
     // Most often the glyphs say the same, and know better where each part of the text is
     if (isSame(glyphs)) {

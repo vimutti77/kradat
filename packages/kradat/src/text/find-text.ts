@@ -1,6 +1,6 @@
 /** Finds text on a page. */
 
-import { cleanText, clustersOf } from "./letters";
+import { cleanText, clustersOf, joinText } from "./letters";
 import type { GlyphLine, LineGlyph } from "./text-lines";
 
 export interface FindOptions {
@@ -126,7 +126,7 @@ function foldedSource(lines: readonly GlyphLine[], fold: (text: string) => strin
     }
 
     for (const letter of clustersOf(glyphs)) {
-      const original = letter.map(glyph => glyph.text).join("");
+      const original = joinText(letter);
       let text = known.get(original);
 
       if (text === undefined) {

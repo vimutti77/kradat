@@ -1,9 +1,29 @@
 /** What belongs together in text, and how people type it. */
 
-/** Signs on or below a letter. The space without width is what kradat writes for parts of a letter */
-export const isMark = (text: string): boolean => /^[\p{M}\u200b]+$/u.test(text);
+// Both are asked several times for each letter of a page, and most letters are ASCII. So they look
+// at the first character before they try a regular expression
 
-export const isBlank = (text: string): boolean => /^\s*$/.test(text);
+/** Signs on or below a letter. The space without width is what kradat writes for parts of a letter */
+export const isMark = (text: string): boolean =>
+  // The first sign of Unicode
+  text.charCodeAt(0) >= 0x300 && /^[\p{M}\u200b]+$/u.test(text);
+
+export function isBlank(text: string): boolean {
+  const first = text.charCodeAt(0);
+
+  return !(first > 0x20 && first < 0x7f) && /^\s*$/.test(text);
+}
+
+/** The text of some glyphs together. */
+export function joinText(glyphs: ReadonlyArray<{ text: string }>): string {
+  let text = "";
+
+  for (const glyph of glyphs) {
+    text += glyph.text;
+  }
+
+  return text;
+}
 
 /** Letters with their signs, which stay together. */
 export function clustersOf<T extends { text: string }>(glyphs: readonly T[]): T[][] {
@@ -11,9 +31,11 @@ export function clustersOf<T extends { text: string }>(glyphs: readonly T[]): T[
 
   for (const glyph of glyphs) {
     const last = clusters.at(-1);
+    const first = glyph.text.charCodeAt(0);
     // The second half of the vowel "am" in Thai and Lao, which is drawn in two parts
     const isRest =
-      /^[\u0e32\u0eb2]/.test(glyph.text) && last?.some(({ text }) => /[\u0e4d\u0ecd]/.test(text));
+      (first === 0x0e32 || first === 0x0eb2) &&
+      last?.some(({ text }) => /[\u0e4d\u0ecd]/.test(text));
 
     if (last && (isMark(glyph.text) || isRest)) {
       last.push(glyph);
