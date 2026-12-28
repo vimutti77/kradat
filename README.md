@@ -114,6 +114,7 @@ it, or only through its low-level objects.
 | Fill in and flatten forms         | ✓       | ✓                | ✓                  | ✓                         | –                  | –              |
 | Add form fields                   | ✓       | ✓                | ✓                  | ✓                         | ✓                  | ✓              |
 | Read text and its positions       | ✓       | ✓                | –                  | in pieces                 | –                  | –              |
+| Get images out of a document      | ✓       | –                | –                  | –                         | –                  | –              |
 | Open files with a password        | ✓       | ✓                | –                  | ✓                         | –                  | –              |
 | Protect with a password           | AES-256 | AES-256          | –                  | AES-256                   | AES-256            | RC4            |
 | Save only what changed            | ✓       | ✓                | –                  | ✓                         | –                  | –              |
@@ -149,7 +150,7 @@ Guides:
 
 - [Documents and pages](docs/documents.md): open, save, merge, split, protect, bookmarks, attachments
 - [Drawing](docs/drawing.md): text and fonts, shapes, images, stamps, layers
-- [Reading text](docs/reading-text.md): extract and find text, with its positions
+- [Reading text and images](docs/reading-text.md): extract and find text, with its positions, and get images
 - [Links and comments](docs/annotations.md): add, read, change and flatten them
 - [Forms](docs/forms.md): fill in, add, read and flatten fields
 - [Signatures](docs/signatures.md): sign with a certificate, and check who has signed

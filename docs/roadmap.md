@@ -28,7 +28,7 @@ What is done and what comes next, in this order.
 Not decided yet:
 
 - Signatures: check if a certificate can be trusted, or was revoked
-- Images: get them out of a document. JBIG2 and JPEG 2000 with plugins
+- Images: read those with JBIG2, and JPEG 2000 for all programs, with plugins
 - Drawing: links on parts of a text, gradients, tables. SVG files with a plugin
 - Documents: page labels
 - Fonts: instances of variable fonts. WOFF2 with a plugin
