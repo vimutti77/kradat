@@ -3,6 +3,11 @@
 What is new in each version, for all packages. They always have the same version. Until version 1.0, the API can
 still change, and this says what you have to change then.
 
+## Unreleased
+
+- Lines under a text no longer go on below the space where the text goes on in the next line.
+- A link or a bookmark to a page of another document is an error at once, and not when the document is saved.
+
 ## 0.1.0
 
 The first version, for Bun, Node.js 20 or later, and browsers.

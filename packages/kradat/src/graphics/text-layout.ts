@@ -240,6 +240,7 @@ class Layout {
   private readonly missing = new MissingLetters();
   private readonly plugins: PluginSet | undefined;
   private readonly cache = new Map<ResolvedStyle, Map<string, Part[]>>();
+  private readonly plainStyles = new Map<ResolvedStyle, ResolvedStyle>();
 
   constructor(
     content: TextContent,
@@ -702,7 +703,12 @@ class Layout {
       ...(align === "justify" && line.isWrapped && width !== undefined
         ? justify(words, width - line.width)
         : words),
-      ...spaces.map(part => ({ ...part, level: base })),
+      ...spaces.map(part => ({
+        ...part,
+        level: base,
+        // Lines under the text do not go on where the next word had no place
+        style: line.isWrapped ? this.withoutLines(part.style) : part.style,
+      })),
     ];
     const lineWidth = widthOfAll(parts) - widthOfAll(spaces);
     const fragments: Part[] = [];
@@ -738,6 +744,21 @@ class Layout {
       text: parts.map(({ text }) => text).join(""),
       fragments: fragments.map(({ level: _, ...fragment }) => fragment),
     };
+  }
+
+  private withoutLines(style: ResolvedStyle): ResolvedStyle {
+    if (!style.underline && !style.strikethrough) {
+      return style;
+    }
+
+    let plain = this.plainStyles.get(style);
+
+    if (!plain) {
+      plain = { ...style, underline: false, strikethrough: false };
+      this.plainStyles.set(style, plain);
+    }
+
+    return plain;
   }
 
   /** The line with dots at the end, and as much of its text as fits before them. */

@@ -120,6 +120,20 @@ const titles = (list: PdfBookmarks | PdfBookmark): string =>
     .join(" ");
 
 describe("bookmarks", () => {
+  it("cannot lead to pages of other documents", () => {
+    const pdf = PdfDocument.create();
+    const page = pdf.addPage();
+    const foreign = PdfDocument.create().addPage();
+
+    // It was an error only when the document was saved, without a word about where it comes from
+    expect(() => pdf.bookmarks.add({ title: "Page", page: foreign })).toThrow("leads to");
+    expect(() =>
+      page.annotations.addLink({ x: 0, y: 0, width: 9, height: 9 }, { page: foreign }),
+    ).toThrow("leads to");
+    expect([pdf.bookmarks.children.length, page.annotations.size]).toEqual([0, 0]);
+    pdf.save();
+  });
+
   it("lead to places and web addresses", () => {
     const pdf = withPages(2);
     const [, second] = pdf.pages;
