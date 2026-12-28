@@ -27,6 +27,11 @@ export function clustersOf<T extends { text: string }>(glyphs: readonly T[]): T[
 
 /** Bring text from a page to the form that people type. */
 export function cleanText(text: string): string {
+  // Nothing below changes ASCII. Most text is, and this is called for each letter
+  if (/^[ -~]*$/.test(text)) {
+    return text;
+  }
+
   return (
     text
       .replace(/[\u200b\ufeff\0]/g, "")
