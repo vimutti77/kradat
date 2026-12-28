@@ -1,7 +1,9 @@
 /** Checks the rules for imports that AGENTS.md lists. */
 
 import { describe, expect, it } from "bun:test";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 
 /** Folders of the core, lowest first. A folder may import from itself and from those before it. */
@@ -78,6 +80,29 @@ describe("published packages", () => {
       );
 
       expect(outside).toEqual([]);
+    });
+
+    // With the paths of tsconfig.json, @kradat/sign had all of kradat in it. Its classes were not
+    // those of the documents that people gave it
+    it(`${folder} is built from its own files only`, () => {
+      const outdir = mkdtempSync(join(tmpdir(), "kradat-build-"));
+      const [command, ...args] = manifest.scripts.build
+        .split(" ")
+        .filter((arg: string) => arg !== "--dts")
+        .map((arg: string) => (arg === "dist" ? outdir : arg));
+
+      try {
+        execFileSync(command, args, { cwd: join(root, folder), stdio: "ignore" });
+
+        // The bundler names each file above its code
+        const code = readFileSync(join(outdir, "index.js"), "utf8");
+        const files = [...code.matchAll(/^\/\/ (\S+\.ts)$/gm)].map(([, file]) => file);
+
+        expect(files.length).toBeGreaterThan(0);
+        expect(files.filter(file => !file.startsWith("src/"))).toEqual([]);
+      } finally {
+        rmSync(outdir, { recursive: true });
+      }
     });
   }
 });

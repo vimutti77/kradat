@@ -1,0 +1,5 @@
+{
+  // With the paths to the sources, packages would have the code of each other in them
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "paths": {} }
+}

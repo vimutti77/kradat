@@ -33,7 +33,7 @@
     "./package.json": "./package.json"
   },
   "scripts": {
-    "build": "bun build src/index.ts --outdir dist --target browser --packages external --sourcemap=linked --dts"
+    "build": "bun build src/index.ts --outdir dist --target browser --packages external --tsconfig-override ../../tsconfig.build.json --sourcemap=linked --dts"
   },
   "dependencies": {
     "@noble/hashes": "^2.5.1"
