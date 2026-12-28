@@ -34,13 +34,14 @@ export class PageTree {
   }
 
   /** Add a page in front of the one that is now at this index. */
-  insert(ref: PdfRef, dict: PdfDict, index: number): void {
-    const entry = { ref, dict, inherited: new PdfDict() };
+  insert(entry: PageEntry, index: number): void {
+    const { ref, dict } = entry;
     // The new page goes next to one that is there already
     const neighbor = this.entries.at(index === 0 ? 0 : index - 1);
     const parent = (this.sound && neighbor?.dict.dict("Parent")) || this.root();
     const kids = parent.array("Kids") ?? [];
-    const at = neighbor && this.sound ? kids.indexOf(neighbor.ref) + (index === 0 ? 0 : 1) : 0;
+    // Most pages are added at the end, so this looks there first
+    const at = neighbor && this.sound ? kids.lastIndexOf(neighbor.ref) + (index === 0 ? 0 : 1) : 0;
 
     this.entries.splice(index, 0, entry);
 
@@ -57,7 +58,7 @@ export class PageTree {
     this.count(parent, 1);
   }
 
-  remove(index: number): void {
+  remove(index: number): PageEntry {
     const [entry] = this.entries.splice(index, 1);
 
     this.settle(entry);
@@ -65,7 +66,7 @@ export class PageTree {
     if (!this.sound) {
       this.rebuild();
 
-      return;
+      return entry;
     }
 
     let parent = entry.dict.dict("Parent");
@@ -91,6 +92,8 @@ export class PageTree {
     }
 
     entry.dict.delete("Parent");
+
+    return entry;
   }
 
   /** Make a damaged tree anew, for files that are written anew. */

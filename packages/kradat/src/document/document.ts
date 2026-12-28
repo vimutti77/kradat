@@ -95,7 +95,8 @@ export class PdfDocument {
   /** The form fields */
   readonly form: PdfForm;
   private readonly tree: PageTree;
-  private pageList: PdfPage[];
+  /** Every change makes a new list, so that callers can change pages while they go through them */
+  private pageList: readonly PdfPage[];
   /** Differs from that of the file after `protect()` and `unprotect()` */
   private security: Security | undefined;
   /** Whether a signature is being made, which the file is waiting for */
@@ -237,7 +238,7 @@ export class PdfDocument {
     }
 
     this.tree.remove(index);
-    this.refreshPages();
+    this.pageList = this.pageList.toSpliced(index, 1);
 
     // Bookmarks and links can still refer to it, and would keep all of it in the file
     if (isLast) {
@@ -248,12 +249,10 @@ export class PdfDocument {
   /** Move a page. The index is the one that it has afterwards. */
   movePage(page: PdfPage | number, to: number): void {
     const index = this.indexOf(page);
-    const { ref, dict } = this.tree.entries[index];
 
     this.checkIndex(to, this.pageList.length - 1);
-    this.tree.remove(index);
-    this.tree.insert(ref, dict, to);
-    this.refreshPages();
+    this.tree.insert(this.tree.remove(index), to);
+    this.pageList = this.pageList.toSpliced(index, 1).toSpliced(to, 0, this.pageList[index]);
   }
 
   /**
@@ -452,19 +451,13 @@ export class PdfDocument {
 
   private insertPage(ref: PdfRef, dict: PdfDict, at = this.pageList.length): PdfPage {
     this.checkIndex(at, this.pageList.length);
-    this.tree.insert(ref, dict, at);
-    this.refreshPages();
 
-    return this.pageList[at];
-  }
+    const page = new PdfPage(this.context, { ref, dict, inherited: new PdfDict() });
 
-  /** Follow the tree, and keep the page objects that callers may have. */
-  private refreshPages(): void {
-    const known = new Map(this.pageList.map(page => [page.dict, page]));
+    this.tree.insert(page.entry, at);
+    this.pageList = this.pageList.toSpliced(at, 0, page);
 
-    this.pageList = this.tree.entries.map(
-      entry => known.get(entry.dict) ?? new PdfPage(this.context, entry),
-    );
+    return page;
   }
 
   private indexOf(page: PdfPage | number): number {

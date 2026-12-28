@@ -175,6 +175,24 @@ describe("pages", () => {
     }
   });
 
+  it("can be changed while going through them", () => {
+    const pdf = loadTree();
+    const { pages } = pdf;
+
+    for (const own of pages) {
+      pdf.removePage(own);
+    }
+
+    expect(pdf.pages).toHaveLength(0);
+    expect(pages).toHaveLength(3);
+
+    for (const own of loadTree().pages) {
+      pdf.addPage({ size: own, at: 0 });
+    }
+
+    expect(widths(reload(pdf))).toEqual([3, 2, 1]);
+  });
+
   it("keep what they take from the node above when they leave it", () => {
     const pdf = PdfDocument.load(
       makePdf({
