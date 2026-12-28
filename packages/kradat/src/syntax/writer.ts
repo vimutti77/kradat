@@ -4,7 +4,7 @@ import { ascii, ByteBuffer, plainBytes, randomBytes } from "./bytes";
 import { PdfError } from "./errors";
 import type { Security } from "./security";
 import { serialize } from "./serialize";
-import type { ObjectStore, SourceFile } from "./store";
+import { type ObjectStore, sameValue, type SourceFile } from "./store";
 import {
   deref,
   isName,
@@ -46,6 +46,9 @@ const isIndirectOnly = (value: PdfValue): boolean =>
 /** Write all objects that can be reached from the trailer. */
 export function writeFile(store: ObjectStore, options: WriteOptions = {}): WrittenFile {
   const { objectStreams = true, security } = options;
+
+  tidyTrailer(store);
+
   const objects = collect(store);
   const writer = new FileWriter(new ByteBuffer(1 << 16), store, security);
   const needed = security?.dict.number("R") === 6 ? 2 : objectStreams ? 1.5 : 1;
@@ -96,12 +99,17 @@ export function writeUpdate(store: ObjectStore): WrittenFile {
     );
   }
 
-  const changes = usedChanges(store, source);
-  const unchanged = ["Root", "Info"].every(
-    key => source.trailer.raw(key) === store.trailer.raw(key),
+  const isTrailerSame = IN_TRAILER.every(key =>
+    sameValue(source.trailer.raw(key) ?? null, store.trailer.raw(key) ?? null),
   );
 
-  if (changes.size === 0 && unchanged) {
+  if (!isTrailerSame) {
+    tidyTrailer(store);
+  }
+
+  const changes = usedChanges(store, source);
+
+  if (changes.size === 0 && isTrailerSame) {
     return { bytes: joined(source.prefix, source.bytes), source };
   }
 
@@ -136,6 +144,19 @@ export function writeUpdate(store: ObjectStore): WrittenFile {
     bytes: joined(source.prefix, written.bytes),
     source: { ...written.source, prefix: source.prefix, entries },
   };
+}
+
+const IN_TRAILER = ["Root", "Info"];
+
+/** Make objects of what the trailer has to refer to, but some files have in it (7.5.5). */
+function tidyTrailer(store: ObjectStore): void {
+  for (const key of IN_TRAILER) {
+    const value = store.trailer.raw(key);
+
+    if (value instanceof PdfDict) {
+      store.trailer.set(key, store.add(value));
+    }
+  }
 }
 
 /** What has changed, without new objects that nothing leads to, such as an image never drawn. */

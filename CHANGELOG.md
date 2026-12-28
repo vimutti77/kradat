@@ -10,6 +10,7 @@ still change, and this says what you have to change then.
   code of Kradat.
 - Much faster, above all for reading text, and for files with PNG pictures or many form fields.
 - Thai text from Office has its vowel "am": สำนักงาน, and not ส านักงาน.
+- A new title or author is no longer lost in files that have them in the trailer itself, when only the changes are saved.
 - Files that are written anew have a page tree without damage, even if that of the original was damaged.
 
 ## 0.1.0

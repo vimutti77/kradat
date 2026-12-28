@@ -224,6 +224,25 @@ describe("writeUpdate", () => {
     expect(writeUpdate(store).bytes).toEqual(store.source?.bytes as Uint8Array<ArrayBuffer>);
   });
 
+  it("sees changes of what is in the trailer itself", () => {
+    // They were lost, because the trailer of the file was changed as well
+    const file = makePdf({ objects: ONE_PAGE, trailer: "/Info<</Title(Old)>>" });
+    const store = ObjectStore.open(file);
+
+    expect(writeUpdate(store).bytes).toEqual(file);
+
+    for (const title of ["New", "Newer"]) {
+      store.trailer.dict("Info")!.set("Title", PdfString.ofText(title));
+
+      const written = writeUpdate(store);
+      const again = ObjectStore.open(written.bytes);
+
+      expect(again.trailer.dict("Info")?.text("Title")).toBe(title);
+      expect(again.trailer.raw("Info")).toBeInstanceOf(PdfRef);
+      store.rebase(written.source);
+    }
+  });
+
   it("leaves out new objects that nothing leads to", () => {
     const store = sample();
     const inner = store.add(PdfString.ofText("inner"));

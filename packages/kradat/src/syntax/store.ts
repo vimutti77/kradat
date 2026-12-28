@@ -250,7 +250,7 @@ export class ObjectStore implements RefTarget {
 
   /** Go on with another file, which has the same objects. */
   rebase(source: SourceFile): void {
-    this.source = source;
+    this.source = { ...source, trailer: copyOf(source.trailer) };
     this.found = undefined;
     this.packed.clear();
     this.reserve(source);
@@ -403,7 +403,7 @@ export class ObjectStore implements RefTarget {
     }
 
     for (const key of ["Root", "Info", "ID"]) {
-      this.trailer.set(key, trailer.raw(key));
+      this.trailer.set(key, copyOf(trailer.raw(key) ?? null));
     }
   }
 
@@ -547,6 +547,21 @@ export function sameValue(a: PdfValue, b: PdfValue): boolean {
     a.length === b.length &&
     a.every((item, i) => sameValue(item, b[i]))
   );
+}
+
+/**
+ * A copy of a value, but not of the objects that it refers to. Some files have the information in
+ * the trailer itself. If that were the same as in the source, nobody would see what has changed.
+ */
+function copyOf<T extends PdfValue>(value: T): T;
+function copyOf(value: PdfValue): PdfValue {
+  if (Array.isArray(value)) {
+    return value.map(item => copyOf(item));
+  }
+
+  return value instanceof PdfDict
+    ? new PdfDict(Object.fromEntries(value.entries().map(([key, item]) => [key, copyOf(item)])))
+    : value;
 }
 
 const isMissing = (value: PdfValue): boolean =>
