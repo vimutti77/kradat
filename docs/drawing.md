@@ -69,8 +69,8 @@ page.drawText("Total 合計", { x: 40, y: 80, font: ["Helvetica", japaneseFont] 
 
 ### Languages
 
-Latin, Greek and Cyrillic letters work, and so do Chinese, Japanese, Korean, Thai and Lao, if the font has
-them:
+Latin, Greek, Cyrillic and Hebrew letters work, and so do Chinese, Japanese, Korean, Thai and Lao, if the font
+has them:
 
 ```ts
 page.drawText("Xin chào, Привет, Γειά σου", { x: 40, y: 120, font });
@@ -78,8 +78,38 @@ page.drawText("Xin chào, Привет, Γειά σου", { x: 40, y: 120, font 
 
 <img src="images/languages.png" width="840" alt="Greetings in Vietnamese, Russian, Greek, Thai, Japanese, Korean and Chinese">
 
-Arabic and Hebrew run from right to left, and Khmer and the scripts of India change the form and the order
-of letters. Kradat cannot do that yet: `drawText()` throws an error with the code `unsupported`.
+Arabic, Khmer, Burmese and the scripts of India change the form and the order of letters. They need
+[`@kradat/plugin-harfbuzz`](../packages/plugin-harfbuzz/README.md), and a font that has the letters:
+
+```ts
+import { harfbuzz } from "@kradat/plugin-harfbuzz";
+
+const pdf = PdfDocument.create({ plugins: [await harfbuzz()] });
+
+pdf.addPage().drawText("नमस्ते, សួស្តី", { x: 40, y: 40, font });
+```
+
+<img src="images/more-languages.png" width="840" alt="Greetings in Arabic, Hebrew, Hindi, Bengali, Tamil, Khmer and Burmese">
+
+Without the plugin, `drawText()` throws an error with the code `unsupported`.
+
+#### From right to left
+
+Arabic and Hebrew go from right to left, and words of other languages and numbers in them from left to right.
+Kradat puts all of them in their places. With a `width`, such a text begins on the right:
+
+```ts
+page.drawText("חשבונית INV-001 לתשלום", { x: 40, y: 40, width: 515, font });
+
+// It begins with a Latin letter, so say that it goes from right to left
+page.drawText("PDF הוא סוג של קובץ", { x: 40, y: 80, width: 515, direction: "rtl", font });
+```
+
+Without a `direction`, the first letter of each paragraph decides. Without a `width`, `x` is on the left also here:
+with `align: "right"`, it is where the text begins.
+
+If most of the document goes from right to left, say so with `pdf.direction = "rtl"`. Viewers then show two pages side
+by side in that order, and Chrome copies the words in the right order.
 
 ### Paragraphs
 

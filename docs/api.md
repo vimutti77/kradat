@@ -68,13 +68,14 @@ A `size` is `a0` to `a6`, `b4`, `b5`, `letter`, `legal`, `tabloid`, or `{ width,
 
 `pdf.info` is a `PdfInfo`.
 
-|                        | What it is                                                     |
-| ---------------------- | -------------------------------------------------------------- |
-| `pdf.language` ✎       | The language of the text, such as `en-US`                      |
-| `pdf.info.title` ✎     | Also `author`, `subject`, `keywords`, `creator` and `producer` |
-| `pdf.info.created` ✎   | A `Date`. Also `modified`                                      |
-| `pdf.info.get(name)`   | Any other entry. `info.set(name, value)` changes it            |
-| `pdf.info.createXmp()` | Add metadata in the format XMP, if the document has none       |
+|                        | What it is                                                         |
+| ---------------------- | ------------------------------------------------------------------ |
+| `pdf.language` ✎       | The language of the text, such as `en-US`                          |
+| `pdf.direction` ✎      | `ltr`, or `rtl` for [right to left](drawing.md#from-right-to-left) |
+| `pdf.info.title` ✎     | Also `author`, `subject`, `keywords`, `creator` and `producer`     |
+| `pdf.info.created` ✎   | A `Date`. Also `modified`                                          |
+| `pdf.info.get(name)`   | Any other entry. `info.set(name, value)` changes it                |
+| `pdf.info.createXmp()` | Add metadata in the format XMP, if the document has none           |
 
 ### Bookmarks
 
@@ -162,23 +163,24 @@ A color is `"#f00"`, `"#ff0000"`, `{ gray }`, `{ rgb }` or `{ cmyk }`, with numb
 
 ### Options for text
 
-| Option                       | What it does                                                                          |
-| ---------------------------- | ------------------------------------------------------------------------------------- |
-| `x`, `y`                     | The top left corner of the text                                                       |
-| `baseline`                   | With `true`, `y` is where the letters of the first line stand                         |
-| `font`                       | A `Font`, the name of a standard font, or a list of them. Defaults to `"Helvetica"`   |
-| `size`                       | In points. Defaults to 12                                                             |
-| `color`                      | Defaults to black                                                                     |
-| `width`                      | Where lines have to end                                                               |
-| `height`, `maxLines`         | How much is drawn. What is left comes back as `rest`                                  |
-| `ellipsis`                   | End the text with "…" if some of it is left                                           |
-| `align`                      | `left`, `center`, `right` or `justify`                                                |
-| `lineHeight`                 | From one line to the next, as a multiple of the size                                  |
-| `letterSpacing`              | Space to add between letters, in points                                               |
-| `underline`, `strikethrough` | Lines under and through the text                                                      |
-| `rise`                       | How far to move the text up, in points                                                |
-| `features`                   | What the font can do on demand, such as `{ tnum: true }` for digits of the same width |
-| `missing`                    | For letters that no font has: `throw` an error, which is the default, or draw a `box` |
+| Option                       | What it does                                                                           |
+| ---------------------------- | -------------------------------------------------------------------------------------- |
+| `x`, `y`                     | The top left corner of the text                                                        |
+| `baseline`                   | With `true`, `y` is where the letters of the first line stand                          |
+| `font`                       | A `Font`, the name of a standard font, or a list of them. Defaults to `"Helvetica"`    |
+| `size`                       | In points. Defaults to 12                                                              |
+| `color`                      | Defaults to black                                                                      |
+| `width`                      | Where lines have to end                                                                |
+| `height`, `maxLines`         | How much is drawn. What is left comes back as `rest`                                   |
+| `ellipsis`                   | End the text with "…" if some of it is left                                            |
+| `align`                      | `left`, `center`, `right` or `justify`. With a `width`, `rtl` text defaults to `right` |
+| `direction`                  | `ltr` or `rtl`. By default, the first letter of each paragraph decides                 |
+| `lineHeight`                 | From one line to the next, as a multiple of the size                                   |
+| `letterSpacing`              | Space to add between letters, in points                                                |
+| `underline`, `strikethrough` | Lines under and through the text                                                       |
+| `rise`                       | How far to move the text up, in points                                                 |
+| `features`                   | What the font can do on demand, such as `{ tnum: true }` for digits of the same width  |
+| `missing`                    | For letters that no font has: `throw` an error, which is the default, or draw a `box`  |
 
 A text can be a list, with `{ text, … }` for parts that look different. They take `font`, `size`, `color`,
 `underline`, `strikethrough`, `letterSpacing`, `rise` and `features`.
@@ -361,9 +363,13 @@ the option `password`. Each signature has:
 
 ## Plugins
 
-`PdfDocument.load()` and `PdfDocument.create()` take a list of `plugins`. For better line endings in Thai,
-there is [`@kradat/plugin-thai-break`](../packages/plugin-thai-break/README.md). A plugin of your own is an
-object with a `name`, and any of these:
+`PdfDocument.load()` and `PdfDocument.create()` take a list of `plugins`:
+
+- [`@kradat/plugin-harfbuzz`](../packages/plugin-harfbuzz/README.md) writes Arabic, Khmer, Burmese, the scripts of
+  India and others
+- [`@kradat/plugin-thai-break`](../packages/plugin-thai-break/README.md) makes line endings in Thai better
+
+A plugin of your own is an object with a `name`, and any of these:
 
 |                      | What it does                                                               |
 | -------------------- | -------------------------------------------------------------------------- |

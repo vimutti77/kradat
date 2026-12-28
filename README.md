@@ -8,8 +8,8 @@ in Bun, Node.js and browsers.
 - **Positions are simple.** They count from the top left corner of what people see, also on
   cropped and rotated pages.
 - **Text in many languages.** Accents and vowel signs are where the font wants them. Lines end where
-  readers expect it, also in Chinese, Japanese and Thai, which have no spaces between words. Arabic,
-  Hebrew, Khmer and the scripts of India are [still to come](docs/roadmap.md).
+  readers expect it, also in Chinese, Japanese and Thai, which have no spaces between words. Hebrew and Arabic
+  go from right to left. Arabic, Khmer and the scripts of India take [a plugin](docs/drawing.md#languages).
 - **Two dependencies**, for encryption and hashes. They have none of their own.
 
 Kradat is being written from scratch, and is not on npm yet. See the [roadmap](docs/roadmap.md) for what
@@ -91,8 +91,6 @@ for (const page of PdfDocument.load(file).pages) {
 - **Make a PDF of a web page.** You say where each text and picture goes. For HTML, print it with a browser.
 - **Show pages, or turn them into pictures.** That takes a viewer, such as [PDF.js](https://mozilla.github.io/pdf.js/).
 - **Read scans.** Text in a picture needs text recognition.
-- **Write from right to left**, as in Arabic and Hebrew, or write Khmer and the scripts of India. That is on the
-  [roadmap](docs/roadmap.md).
 - **Say if a certificate can be trusted.** It checks if a document is as it was signed, but not if the name of the
   signer is true.
 - **Read WOFF2 fonts.** TTF, OTF, TTC and WOFF files work.
@@ -119,7 +117,7 @@ it, or only through its low-level objects.
 | Bookmarks                         | ✓       | –                | –                  | –                         | add                | add            |
 | Attachments                       | ✓       | ✓                | add                | ✓                         | add                | –              |
 | Line endings in Japanese and Thai | ✓       | –                | –                  | –                         | Japanese, not Thai | –              |
-| Arabic and Hebrew                 | –       | –                | in part            | in part                   | in part            | in part        |
+| Arabic and Hebrew                 | ✓       | –                | in part            | in part                   | in part            | in part        |
 | WOFF2 fonts                       | –       | –                | ✓                  | ✓                         | ✓                  | –              |
 | Draw SVG files                    | paths   | paths            | paths              | ✓                         | paths              | as a picture   |
 | Draw HTML                         | –       | –                | –                  | –                         | –                  | in browsers    |
@@ -127,7 +125,8 @@ it, or only through its low-level objects.
 | Tags for screen readers           | –       | –                | –                  | –                         | ✓                  | –              |
 
 Compared in December 2026, with LibPDF 0.5.4, pdf-lib 1.17.1, @cantoo/pdf-lib 2.11.1, PDFKit 0.21.0 and jsPDF 4.2.1.
-Signatures with Kradat take `@kradat/sign`, and font files take one more package with the two pdf-libs.
+Signatures with Kradat take `@kradat/sign`, and Arabic takes `@kradat/plugin-harfbuzz`. Font files take one more
+package with the two pdf-libs.
 Is something wrong or out of date? [Tell us](https://github.com/vimutti77/kradat/issues).
 
 [libpdf]: https://github.com/LibPDF-js/core
@@ -149,11 +148,12 @@ Guides:
 - [Forms](docs/forms.md): fill in, add, read and flatten fields
 - [Signatures](docs/signatures.md): sign with a certificate, and check who has signed
 
-| Package                                                             | What it is for               |
-| ------------------------------------------------------------------- | ---------------------------- |
-| `kradat`                                                            | Everything but the two below |
-| [`@kradat/sign`](packages/sign/README.md)                           | Digital signatures           |
-| [`@kradat/plugin-thai-break`](packages/plugin-thai-break/README.md) | Better line endings in Thai  |
+| Package                                                             | What it is for                 |
+| ------------------------------------------------------------------- | ------------------------------ |
+| `kradat`                                                            | Everything but the three below |
+| [`@kradat/sign`](packages/sign/README.md)                           | Digital signatures             |
+| [`@kradat/plugin-harfbuzz`](packages/plugin-harfbuzz/README.md)     | Arabic, Khmer, Hindi and more  |
+| [`@kradat/plugin-thai-break`](packages/plugin-thai-break/README.md) | Better line endings in Thai    |
 
 To work on Kradat itself, see [AGENTS.md](AGENTS.md) and the [roadmap](docs/roadmap.md).
 

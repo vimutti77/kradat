@@ -22,7 +22,7 @@ pdf.language = "en";
 const bytes = pdf.save();
 ```
 
-There is no `await` here: only [signatures](signatures.md) are asynchronous. For large files on a web page, use
+There is no `await` here: only [signatures](signatures.md) and the start of some plugins are asynchronous. For large files on a web page, use
 [a Web Worker](#in-a-web-worker).
 
 `save()` writes the whole document anew, and leaves out what is not used any more. It has two options:

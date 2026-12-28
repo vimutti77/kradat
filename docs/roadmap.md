@@ -14,15 +14,14 @@ What is done and what comes next, in this order.
 - [x] Forms: read, fill, create, flatten and merge fields
 - [x] Signatures: `@kradat/sign`, with timestamps
 - [x] Checking signatures: who signed, and if the document was changed after that
+- [x] Text from right to left, and Arabic, Khmer and the scripts of India: `@kradat/plugin-harfbuzz`
 
 ## Next
 
-1. [ ] Writing systems that need more than a font says: Arabic and Hebrew, with text from right to
-       left, Khmer, and the scripts of India. The letters come from `@kradat/plugin-harfbuzz`
-2. [ ] Release: test the built packages in Bun, Node.js and browsers, and publish them
-3. [ ] PDF/A, the standard for documents that are kept for years. Also with an invoice for computers
+1. [ ] Release: test the built packages in Bun, Node.js and browsers, and publish them
+2. [ ] PDF/A, the standard for documents that are kept for years. Also with an invoice for computers
        attached, such as Factur-X and the e-Tax invoice of Thailand
-4. [ ] Tags, so that screen readers can read what Kradat draws
+3. [ ] Tags, so that screen readers can read what Kradat draws
 
 ## Ideas
 

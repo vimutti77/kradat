@@ -15,7 +15,8 @@ for (const line of lines) {
 }
 ```
 
-Lines are in the order that people read them, column by column. A `box` has `x`, `y`, `width` and
+Lines are in the order that people read them, column by column. Arabic and Hebrew are in the order that they are
+read as well, which is from right to left on the page. A `box` has `x`, `y`, `width` and
 `height` on the page, counted from its top left corner. A `quad` has the four corners, for text that
 is turned.
 
