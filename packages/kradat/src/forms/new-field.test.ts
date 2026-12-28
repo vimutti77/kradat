@@ -8,6 +8,7 @@ import type { PdfPage } from "../document/page";
 import { Font } from "../fonts/font";
 import { decodeStream } from "../syntax/filters";
 import type { PdfField } from "./field";
+import type { TextFieldOptions } from "./new-field";
 
 const reload = (pdf: PdfDocument): PdfDocument => PdfDocument.load(pdf.save());
 
@@ -171,6 +172,47 @@ describe("new fields", () => {
     expect(() => pdf.form.addTextField("b", { page, ...place, comb: true })).toThrow(
       "A field with cells needs a maxLength",
     );
+  });
+
+  describe("with text from right to left", () => {
+    const font = Font.load(
+      makeTrueType([
+        { name: ".notdef", width: 500 },
+        ...Array.from("אבגדה12", chars => ({ chars, width: 1000 })),
+      ]),
+    );
+    /** Where each glyph starts, with the letters that they stand for */
+    const placesOf = (options: Partial<TextFieldOptions>) => {
+      const { pdf, page } = newPage();
+
+      pdf.form.addTextField("a", { page, ...place, font, size: 10, ...options });
+      pdf.flatten();
+
+      const [{ glyphs }] = reload(pdf).pages[0].readText().glyphLines;
+
+      return glyphs
+        .filter(({ glyph }) => glyph)
+        .map(({ text, start }) => [text, Math.round(start - place.x)]);
+    };
+
+    it("have the first letter in the last cell that is used", () => {
+      const cells = placesOf({ width: 80, maxLength: 4, comb: true, value: "אב1" });
+
+      // From right to left, and the number after it
+      expect(cells).toEqual([
+        ["א", 45],
+        ["ב", 25],
+        ["1", 5],
+      ]);
+    });
+
+    // The start was outside of the field, and the end was seen
+    it("show the start of what is too long", () => {
+      const [first] = placesOf({ width: 34, value: "אבגדה" });
+
+      // 3 beside the text, and the letter is 10 wide
+      expect(first).toEqual(["א", 21]);
+    });
   });
 
   it("can have a font for people who type something else", () => {

@@ -311,6 +311,217 @@ describe("from right to left", () => {
     expect(read([10, "AAAA"], [100, "12 \u062a\u064a\u0628"])).toBe("AAAA \u0628\u064a\u062a 12");
   });
 
+  // Brackets were turned around without a look at the numbers next to them, and signs in the
+  // middle of numbers divided them
+  it("keeps numbers and the words that they belong to", () => {
+    const chars = "אבגדה INV-0123456789/.,:()%";
+    const words = (seen: string) => textOf(at(10, 100, seen, chars), { font: fontOf(chars) });
+
+    expect(words("28/12/2026 בא INV-001 דג")).toBe("גד INV-001 אב 28/12/2026");
+    expect(words("בא (INV גד) 1,250.50 :הה")).toBe("הה: 1,250.50 (דג INV) אב");
+    expect(words(")12( ,3.5 בא")).toBe("אב 3.5, (12)");
+  });
+
+  it("has decimal signs and dates of Arabic where they belong", () => {
+    const chars = "\u0628\u062a \u0661\u0662\u0663\u066b-0123456789%,.";
+    const words = (seen: string) => textOf(at(10, 100, seen, chars), { font: fontOf(chars) });
+
+    expect(words("\u0661\u0662\u066b\u0663 \u062a\u0628")).toBe(
+      "\u0628\u062a \u0661\u0662\u066b\u0663",
+    );
+    // Hyphens divide the numbers, so the day comes first
+    expect(words("2017-12-25 \u062a\u0628")).toBe("\u0628\u062a 25-12-2017");
+    // By the rules, and as other programs do it
+    expect(words("%12 \u062a\u0628")).toBe("\u0628\u062a 12%");
+    expect(words("1,250.5% \u062a\u0628")).toBe("\u0628\u062a 1,250.5%");
+    expect(words("12% \u062a\u0628")).toBe("\u0628\u062a 12%");
+  });
+
+  // Lines on a page with more Hebrew were always read from the right
+  it("has the direction in which its signs make sense", () => {
+    const chars = "אבגדהוABCabc !,.";
+    const words = (seen: string) => textOf(at(10, 100, seen, chars), { font: fontOf(chars) });
+
+    expect(words("Abc דגבא, abc והדג!")).toBe("Abc אבגד, abc גדהו!");
+    expect(words("!Abc דגבא ,abc והדג")).toBe("גדהו abc, אבגד Abc!");
+  });
+
+  // Each of them was read as a text that looks different
+  it("is what looks like the line, with all brackets and numbers", () => {
+    const chars = "אבגדabcd 0123456789.,:()%";
+    const words = (seen: string) => textOf(at(10, 100, seen, chars), { font: fontOf(chars) });
+
+    // The only bracket closes something, though nothing is open. It has its own character here
+    expect(words("דג בא )2")).toBe("2) אב גד");
+    // Other files have the character that the bracket looks like
+    expect(words("דג בא (2")).toBe("2) אב גד");
+    expect(words("a(b) (גבא)")).toBe("(אבג) a(b)");
+    // The number belongs to the Hebrew before it
+    expect(words("ab 12 cd 17% :בא")).toBe("ab 12 cd אב: 17%");
+    // How deep the brackets are depends on what they are around
+    expect(words("ab (cd) )ab( :בא")).toBe("אב: (ab) ab (cd)");
+  });
+
+  it("goes the way of the page if both make sense", () => {
+    const chars = "אבגדabcd ,";
+    const read = (...lines: string[]) =>
+      textOf(lines.map((line, i) => at(10, 100 - i * 12, line, chars)).join(" "), {
+        font: fontOf(chars),
+      }).split("\n")[0];
+
+    expect(read("ab בא", "abcd abcd")).toBe("ab אב");
+    expect(read("ab בא", "דגבא דגבא")).toBe("אב ab");
+    // The comma would be in front of a word the other way
+    expect(read("ab דג, cd בא", "דגבא דגבא")).toBe("ab גד, cd אב");
+  });
+
+  it("has its first column on the right", () => {
+    const chars = "אבגד ab";
+    const row = `${at(10, 100, "דג", chars)} ${at(80, 100, "בא", chars)}`;
+    const read = (more: string) =>
+      textOf(`${row} ${at(10, 88, more, chars)}`, { font: fontOf(chars) }).replace(/\s+/g, " ");
+
+    expect(read("אב אב אב אב אב")).toBe("אב גד בא בא בא בא בא");
+    expect(read("ab ab ab ab ab ab")).toBe("גד אב ab ab ab ab ab ab");
+  });
+
+  // They went to the letter on the other side, because most programs write from left to right
+  it("has signs that are written before their letter", () => {
+    const chars = "אבגד \u05b0\u05b8";
+    const widths = Array.from(chars, char => (/\p{M}/u.test(char) ? 0 : 500));
+    const font = fontOf(chars, { Widths: widths });
+    /** Letters with their signs, from left to right. The signs begin in the middle of the letter */
+    const before = "\u05b0ב\u05b8א ד";
+    const moved = Array.from(before, char =>
+      /\p{M}/u.test(char)
+        ? `-250 ${show(char, chars).slice(0, -3)} 250`
+        : show(char, chars).slice(0, -3),
+    ).join(" ");
+
+    expect(textOf(`1 0 0 1 10 100 Tm [${moved}] TJ`, { font })).toBe("ד א\u05b8ב\u05b0");
+  });
+
+  it("finds out from all signs of a font on which side their letters are", () => {
+    const chars = "אבגד\u05b0\u05b8";
+    const widths = Array.from(chars, char => (/\p{M}/u.test(char) ? 0 : 500));
+    const font = fontOf(chars, { Widths: widths });
+
+    // They start where one letter ends and the next one begins
+    expect(textOf(at(10, 100, "ג\u05b0ב\u05b8א", chars), { font })).toBe("א\u05b8ב\u05b0ג");
+    // Behind the last one, there is none
+    expect(textOf(at(10, 100, "ג\u05b0ב\u05b8א\u05b0", chars), { font })).toBe(
+      "א\u05b0ב\u05b8ג\u05b0",
+    );
+  });
+
+  // They made spaces inside words
+  it("has signs that take space, or that end in the middle of their letter", () => {
+    const chars = "אבגד\u05b0\u05b8";
+    const wide = fontOf(chars, { Widths: Array.from(chars, c => (/\p{M}/u.test(c) ? 300 : 500)) });
+    const narrow = fontOf(chars, { Widths: Array.from(chars, c => (/\p{M}/u.test(c) ? 0 : 500)) });
+    const codeOf = (text: string) => show(text, chars).slice(0, -3);
+
+    expect(textOf(at(10, 100, "ב\u05b0א", chars), { font: wide })).toBe("א\u05b0ב");
+    // Also between parts that are drawn one by one
+    expect(
+      textOf(`${at(15, 100, "\u05b0א", chars)} ${at(10, 100, "ב", chars)}`, { font: wide }),
+    ).toBe("א\u05b0ב");
+    expect(
+      textOf(
+        `${at(15, 100, "א", chars)} 1 0 0 1 10 100 Tm [${codeOf("ב")} 250 ${codeOf("\u05b0")}] TJ`,
+        { font: narrow },
+      ),
+    ).toBe("אב\u05b0");
+  });
+
+  // They looked like a word that is written backwards
+  it("has signs between its words that are placed one by one", () => {
+    const chars = "אבגד $()";
+    const glyphs = Array.from("(דג) $ (בא)").reverse();
+
+    expect(
+      textOf(glyphs.map((char, i) => at(100 - i * 5, 100, char, chars)).join(" "), {
+        font: fontOf(chars),
+      }),
+    ).toBe("(אב) $ (גד)");
+  });
+
+  describe("with a text that the file has for it", () => {
+    const chars = "אבגד \u05b0\u05b8ab";
+    const widths = Array.from(chars, char => (/\p{M}/u.test(char) ? 0 : 500));
+    const font = fontOf(chars, { Widths: widths });
+    const marked = (text: string, content: string) => {
+      const hex = Array.from(text, char => char.charCodeAt(0).toString(16).padStart(4, "0"));
+
+      return `/Span <</ActualText <feff${hex.join("")}>>> BDC ${content} EMC`;
+    };
+
+    // It was turned around once more
+    it("has the letters in the order of that text", () => {
+      expect(textOf(`1 0 0 1 10 100 Tm ${marked("אבג", show("aba", chars))}`, { font })).toBe(
+        "אבג",
+      );
+      expect(textOf(`1 0 0 1 10 100 Tm ${marked("אבג ab", show("abaabb", chars))}`, { font })).toBe(
+        "אבג ab",
+      );
+    });
+
+    it("has the places of the letters", () => {
+      const uneven = fontOf(chars, { Widths: Array.from(chars, c => (c === "א" ? 1000 : 500)) });
+      const page = pageOf(`BT /F 10 Tf 1 0 0 1 10 100 Tm ${marked("אב", show("בא", chars))} ET`, {
+        font: uneven,
+      });
+      const [{ quads }] = page.readText().find("א");
+
+      expect(rounded(quads[0]).map(([x]) => x)).toEqual([15, 25, 25, 15]);
+    });
+
+    // Its place is not needed to find out what it belongs to
+    it("has signs on the letter that this text says", () => {
+      // At the edge between two letters, and it is the last one of the word
+      const glyphs = `1 0 0 1 15 100 Tm ${show("\u05b0", chars)} ${at(10, 100, "ב", chars)} ${at(15, 100, "א", chars)}`;
+
+      expect(textOf(marked("אב\u05b0", glyphs), { font })).toBe("אב\u05b0");
+      // Here, the glyphs say something else
+      expect(textOf(`1 0 0 1 10 100 Tm ${marked("א\u05b0ב", show("ab", chars))}`, { font })).toBe(
+        "א\u05b0ב",
+      );
+    });
+
+    // Chrome writes a letter with its signs like this, and the signs first
+    it("keeps signs with their letter, without spaces around them", () => {
+      const letter = (text: string, sign: string, x: number) =>
+        `1 0 0 1 ${x + 2} 103 Tm ${marked(text + sign, `${show(sign, chars)} 1 0 0 1 ${x} 100 Tm ${show(text, chars)}`)}`;
+
+      expect(
+        textOf(
+          [letter("ג", "\u05b8", 10), at(15, 100, "ב", chars), letter("א", "\u05b0", 20)].join(" "),
+          { font },
+        ),
+      ).toBe("א\u05b0בג\u05b8");
+      // Where the glyphs say something else
+      expect(
+        textOf(
+          [
+            `1 0 0 1 14 103 Tm ${marked("ג\u05b8", `${show("\u05b0", chars)} 1 0 0 1 10 100 Tm ${show("a", chars)}`)}`,
+            at(15, 100, "בא", chars),
+          ].join(" "),
+          { font },
+        ),
+      ).toBe("אבג\u05b8");
+    });
+  });
+
+  it("is one word if there is space between all letters, also with signs on them", () => {
+    const chars = "אבגד \u05b0";
+    const widths = Array.from(chars, char => (char === "\u05b0" ? 0 : 500));
+    const font = fontOf(chars, { Widths: widths });
+
+    expect(textOf(`3 Tc ${at(10, 100, "ד\u05b0ג\u05b0ב\u05b0א א", chars)}`, { font })).toBe(
+      "א א\u05b0ב\u05b0ג\u05b0ד",
+    );
+  });
+
   it("has the letters that people type", () => {
     // Isolated beh, and lam with alef in one glyph
     const forms = "\ufe8f\ufefb";

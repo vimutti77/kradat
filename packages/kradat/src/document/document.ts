@@ -1,3 +1,4 @@
+import type { TextDirection } from "../fonts/bidi";
 import { PdfForm } from "../forms/form";
 import { PdfStamp } from "../graphics/stamp";
 import {
@@ -176,6 +177,27 @@ export class PdfDocument {
 
   set language(value: string | undefined) {
     this.catalog.set("Lang", value === undefined ? undefined : PdfString.ofText(value));
+  }
+
+  /**
+   * Whether most of the text is read from left to right, or from right to left. Viewers show
+   * pages side by side in that order, and Chrome needs it to copy Arabic and Hebrew. Lines of
+   * text find their direction without it.
+   */
+  get direction(): TextDirection | undefined {
+    const direction = this.catalog.dict("ViewerPreferences")?.name("Direction");
+
+    return direction === "R2L" ? "rtl" : direction === "L2R" ? "ltr" : undefined;
+  }
+
+  set direction(value: TextDirection | undefined) {
+    const preferences = this.catalog.dict("ViewerPreferences") ?? new PdfDict();
+
+    preferences.set("Direction", value && PdfName.of(value === "rtl" ? "R2L" : "L2R"));
+
+    if (!this.catalog.has("ViewerPreferences") && value) {
+      this.catalog.set("ViewerPreferences", preferences);
+    }
   }
 
   /** Add an empty page. */

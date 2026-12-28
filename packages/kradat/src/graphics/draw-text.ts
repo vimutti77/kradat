@@ -1,7 +1,7 @@
 /** Writes text that is laid out (ISO 32000-1, 9.4). */
 
 import type { DocumentFonts } from "../fonts/document-font";
-import type { ShapedGlyph } from "../fonts/shaping";
+import { isInvisible, type ShapedGlyph } from "../fonts/shaping";
 import { type PdfArray, PdfDict, PdfName, type PdfRef, PdfString } from "../syntax/values";
 import type { ContentWriter, Resources } from "./content";
 import type { TextFragment, TextLayout } from "./text-layout";
@@ -110,7 +110,7 @@ class TextWriter {
     this.resources = target.resources;
   }
 
-  show({ glyphs, font, style }: TextFragment, x: number, y: number): void {
+  show({ glyphs, font, style, direction }: TextFragment, x: number, y: number): void {
     const { out } = this;
     const documentFont = this.fonts.get(font);
 
@@ -125,8 +125,11 @@ class TextWriter {
     this.pen = 0;
     this.place = 0;
 
-    const showGlyph = ({ glyph, text, advance, x: right = 0, y: up = 0 }: ShapedGlyph) => {
+    const showGlyph = ({ glyph, text, advance, x = 0, y: up = 0 }: ShapedGlyph) => {
       const { ref, code } = documentFont.encode(glyph, text);
+      const width = font.file.width(glyph);
+      // Programs that go by the places would find it behind the next letter
+      const right = advance === 0 && isInvisible(text) ? x - width / 2 : x;
 
       this.use(ref, style.size, style.rise + (up * style.size) / 1000);
 
@@ -140,15 +143,19 @@ class TextWriter {
       }
 
       this.codes.push(code);
-      this.pen += font.file.width(glyph);
+      this.pen += width;
       this.place += advance;
     };
 
     for (const word of wordsOf(glyphs)) {
-      if (needsText(word)) {
+      // From right to left, programs find the order of the letters themselves, by where they are.
+      // They would not turn around what is given to them as the text of a whole word
+      const isComplex = direction === "ltr" && needsText(word);
+
+      if (isComplex) {
+        // Say it once for all of the word (14.9.4)
         const text = word.map(glyph => glyph.text).join("");
 
-        // Say it once for all of the word (14.9.4)
         this.flush();
         out.value(PdfName.of("Span"));
         out.value(new PdfDict({ ActualText: PdfString.ofText(text) })).op("BDC");

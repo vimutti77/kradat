@@ -60,7 +60,8 @@ export type { PdfCheckbox, PdfRadioGroup } from "./forms/toggle-fields";
 export type { MarkStyle } from "./forms/marks";
 export { Font, type FontOptions } from "./fonts/font";
 export type { FontMetrics } from "./fonts/metrics";
-export type { FontFeatures, ShapedGlyph, TextShaper } from "./fonts/shaping";
+export type { TextDirection } from "./fonts/bidi";
+export type { FontFeatures, ShapedGlyph, TextAround, TextShaper } from "./fonts/shaping";
 export type { StandardFontName } from "./fonts/standard-14";
 export type {
   Canvas,

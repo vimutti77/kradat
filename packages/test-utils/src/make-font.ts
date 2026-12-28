@@ -139,6 +139,20 @@ export function trueTypeTables(
 export const makeTrueType = (glyphs: readonly GlyphSource[], cmap?: CmapSource): Uint8Array =>
   joinTables(trueTypeTables(glyphs, cmap));
 
+/** A collection (.ttc) with a font as its second one. The first is missing. */
+export function makeCollection(font: Uint8Array): Uint8Array {
+  const header = [...text("ttcf"), ...u32(0x00010000, 2, 0, 20)];
+  const moved = font.slice();
+  const view = new DataView(moved.buffer);
+
+  // The offsets of the tables count from the start of the collection
+  for (let entry = 12; entry < 12 + view.getUint16(4) * 16; entry += 16) {
+    view.setUint32(entry + 8, view.getUint32(entry + 8) + header.length);
+  }
+
+  return Uint8Array.from([...header, ...moved]);
+}
+
 /** A number in a CFF dictionary or an outline */
 const cffNumber = (value: number): number[] => [28, ...u16(value)];
 

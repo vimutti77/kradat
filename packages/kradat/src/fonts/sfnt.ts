@@ -13,16 +13,18 @@ export type Tables = Map<string, Binary>;
 /** No font has a table this large. It stops compressed tables made to fill the memory. */
 const MAX_TABLE = 256 * 1024 * 1024;
 
-const VERSIONS = new Set([0x00010000, 0x4f54544f /* OTTO */, 0x74727565 /* true */]);
+/** "OTTO", for fonts with outlines like those of PostScript */
+const OPEN_TYPE = 0x4f54544f;
+const VERSIONS = new Set([0x00010000, OPEN_TYPE, 0x74727565 /* true */]);
 
 /** Whether the bytes start like a font that `readTables()` can read */
 export function isSfnt(bytes: Uint8Array): boolean {
-  const start = new Binary(bytes).u32(0);
-
-  return (
-    VERSIONS.has(start) || start === 0x74746366 || start === 0x774f4646 || start === 0x774f4632
-  );
+  // A font, a collection, WOFF or WOFF2
+  return isPlainSfnt(bytes) || /^(?:ttcf|wOFF|wOF2)$/.test(new Binary(bytes).text(0, 4));
 }
+
+/** Whether these are the bytes of a single font that is not compressed */
+export const isPlainSfnt = (bytes: Uint8Array): boolean => VERSIONS.has(new Binary(bytes).u32(0));
 
 /**
  * @param face Which font of a collection (.ttc) to read
@@ -91,7 +93,7 @@ function readWoff(file: Binary): Tables {
   return tables;
 }
 
-/** Write a TrueType font with these tables. */
+/** Write a TrueType or OpenType font with these tables. */
 export function writeTables(tables: Iterable<[tag: string, data: Uint8Array]>): Uint8Array {
   const sorted = [...tables]
     .map(([tag, data]): [string, Uint8Array] => [tag, tag === "head" ? data.slice() : data])
@@ -105,7 +107,7 @@ export function writeTables(tables: Iterable<[tag: string, data: Uint8Array]>): 
 
   out.append(
     Uint8Array.of(
-      ...u32(0x00010000),
+      ...u32(sorted.some(([tag]) => tag === "CFF ") ? OPEN_TYPE : 0x00010000),
       ...u16(count),
       ...u16(power * 16),
       ...u16(Math.log2(power)),

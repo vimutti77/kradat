@@ -1,5 +1,6 @@
 /** What other packages can add. A document has its own plugins, so none of them is global. */
 
+import type { Font } from "../fonts/font";
 import type { TextShaper } from "../fonts/shaping";
 import { PdfError } from "../syntax/errors";
 
@@ -32,8 +33,8 @@ export interface PdfPlugin {
    */
   readonly findWords?: (text: string) => string[];
   /**
-   * Make what turns text into glyphs, for a font file. Called once for each font. Spaces, digits
-   * and signs go along with the letters before them.
+   * Make what turns text into glyphs, for a font file in the format TTF or OTF. Called once for
+   * each font. Spaces, digits and signs go along with the letters before them.
    */
   readonly createShaper?: (font: Uint8Array) => TextShaper;
   readonly imageDecoder?: ImageDecoder;
@@ -68,10 +69,10 @@ export function splitByScript<T extends { readonly script?: RegExp }>(
 
   for (const char of text) {
     const last = runs.at(-1);
-    const isLetter = /\p{L}|\p{M}/u.test(char);
     const owner = owners.find(({ script }) => !script || script.test(char));
 
-    if (last && (!isLetter || owner === last.owner)) {
+    // Marks belong to their letter. Many are for several writing systems, and match none of them
+    if (last && (!/\p{L}/u.test(char) || owner === last.owner)) {
       last.text += char;
     } else if (last && !runs.some(run => /\p{L}/u.test(run.text))) {
       // What comes before the first letter goes along with it
@@ -90,10 +91,7 @@ export class PluginSet {
   private readonly plugins: readonly PdfPlugin[];
   /** What finds the words in text, for the writing systems that plugins know */
   readonly wordFinders: readonly WordFinder[];
-  private readonly shapers = new WeakMap<
-    Uint8Array,
-    Array<{ script?: RegExp; shaper: TextShaper }>
-  >();
+  private readonly shapers = new WeakMap<Font, Array<{ script?: RegExp; shaper: TextShaper }>>();
 
   constructor(plugins: readonly PdfPlugin[] = []) {
     this.plugins = [...plugins].reverse();
@@ -121,17 +119,16 @@ export class PluginSet {
   }
 
   /** Divide text into runs with what turns them into glyphs of a font, if a plugin does. */
-  shaperRuns(text: string, font: Uint8Array | undefined): Array<ScriptRun<{ shaper: TextShaper }>> {
-    if (!font) {
-      return splitByScript(text, []);
-    }
-
+  shaperRuns(text: string, font: Font): Array<ScriptRun<{ shaper: TextShaper }>> {
     let owners = this.shapers.get(font);
 
     if (!owners) {
-      owners = this.plugins.flatMap(({ script, createShaper }) =>
-        createShaper ? [{ script, shaper: createShaper(font) }] : [],
-      );
+      const makers = this.plugins.filter(({ createShaper }) => createShaper);
+      const file = makers.length > 0 ? font.plainFile : undefined;
+
+      owners = file
+        ? makers.map(({ script, createShaper }) => ({ script, shaper: createShaper!(file) }))
+        : [];
       this.shapers.set(font, owners);
     }
 

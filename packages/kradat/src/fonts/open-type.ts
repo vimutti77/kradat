@@ -1,11 +1,12 @@
 /** Turns text into the glyphs of an OpenType font, by the rules that are in the font. */
 
 import { PdfError } from "../syntax/errors";
+import type { TextDirection } from "./bidi";
 import type { Binary } from "./binary";
 import { GlyphKind, GlyphKinds, type Slot } from "./layout-table";
 import { hasOldForms, useOldForms } from "./old-thai";
 import { Positioning } from "./positioning";
-import { type FontFeatures, glyphFor, isInvisible, type ShapedGlyph } from "./shaping";
+import { type FontFeatures, glyphFor, isInvisible, needsPlugin, type ShapedGlyph } from "./shaping";
 import { Substitution } from "./substitution";
 import type { TrueTypeFont } from "./truetype";
 
@@ -22,6 +23,7 @@ const SCRIPTS: ReadonlyArray<readonly [tag: string, letters: RegExp]> = [
   ["lao ", /\p{Script=Lao}/u],
   ["cyrl", /\p{Script=Cyrillic}/u],
   ["grek", /\p{Script=Greek}/u],
+  ["hebr", /\p{Script=Hebrew}/u],
   ["hani", /\p{Script=Han}/u],
   ["kana", /\p{Script=Hiragana}|\p{Script=Katakana}/u],
   ["hang", /\p{Script=Hangul}/u],
@@ -30,10 +32,6 @@ const SCRIPTS: ReadonlyArray<readonly [tag: string, letters: RegExp]> = [
   ["ethi", /\p{Script=Ethiopic}/u],
   ["cher", /\p{Script=Cherokee}/u],
 ];
-
-/** Writing systems with rules that no font can tell, or that go from right to left */
-const NEEDS_PLUGIN =
-  /[\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}\p{Script=Devanagari}\p{Script=Bengali}\p{Script=Gurmukhi}\p{Script=Gujarati}\p{Script=Oriya}\p{Script=Tamil}\p{Script=Telugu}\p{Script=Kannada}\p{Script=Malayalam}\p{Script=Sinhala}\p{Script=Khmer}\p{Script=Myanmar}\p{Script=Tibetan}\p{Script=Mongolian}\p{Script=Javanese}\p{Script=Balinese}]/u;
 
 const ZERO_WIDTH_NON_JOINER = 0x200c;
 const ZERO_WIDTH_JOINER = 0x200d;
@@ -49,6 +47,12 @@ const VOWEL_AM: Readonly<Record<string, readonly [ring: number, aa: number] | un
 
 /** Signs of Thai and Lao above a letter, which go above the ring */
 const ABOVE_LETTER = /[\u0e31\u0e34-\u0e37\u0e47-\u0e4e\u0eb1\u0eb4-\u0eb7\u0ebb\u0ec8-\u0ece]/;
+
+/**
+ * The points of Hebrew that belong to the letter itself. Fonts expect them right behind it, before
+ * the vowels, which is not the order of Unicode (SBL Hebrew Font User Manual, appendix B)
+ */
+const POINTS_OF_LETTER = [0x05c1, 0x05c2, 0x05bc, 0x05bf, 0x05b9, 0x05ba];
 
 /** A character, and the part of the text it stands for */
 interface Letter {
@@ -75,31 +79,41 @@ export class OpenTypeShaper {
     this.usesOldForms = !this.substitution?.knows("thai") && hasOldForms(font);
   }
 
-  shape(text: string, features: FontFeatures = {}): ShapedGlyph[] {
+  shape(
+    text: string,
+    features: FontFeatures = {},
+    direction: TextDirection = "ltr",
+  ): ShapedGlyph[] {
     const names = [
       ...DEFAULT_FEATURES.filter(name => features[name] !== false),
       ...Object.keys(features).filter(name => features[name] && !DEFAULT_FEATURES.includes(name)),
     ];
 
-    return runsOf(text).flatMap(({ start, end, script }) =>
-      this.shapeRun(text, start, end, script, names),
+    const runs = runsOf(text);
+
+    return (direction === "rtl" ? runs.reverse() : runs).flatMap(run =>
+      this.shapeRun(text, run, names, direction),
     );
   }
 
   private shapeRun(
     text: string,
-    start: number,
-    end: number,
-    script: string,
+    { start, end, script }: Run,
     features: readonly string[],
+    direction: TextDirection,
   ): ShapedGlyph[] {
+    const isTurned = direction === "rtl";
     const letters = this.lettersOf(text, start, end);
 
     if (script === "thai" && this.usesOldForms) {
       useOldForms(this.font, letters);
     }
 
-    const slots = letters.map(letter => this.slotOf(letter));
+    if (script === "hebr") {
+      orderPoints(letters);
+    }
+
+    const slots = letters.map(letter => this.slotOf(letter, direction));
 
     this.substitution?.apply(slots, script, features);
 
@@ -114,14 +128,15 @@ export class OpenTypeShaper {
     this.positioning?.apply(shown, script, features);
 
     if (features.includes("kern") && !this.positioning?.has(script, "kern")) {
-      this.kern(shown);
+      this.kern(isTurned ? shown.toReversed() : shown);
     }
 
-    this.placeMarks(shown);
+    this.placeMarks(shown, isTurned);
 
     const scale = 1000 / this.font.unitsPerEm;
 
-    return shown.map(slot => ({
+    // The rules of fonts are for the order in which people read
+    return (isTurned ? shown.reverse() : shown).map(slot => ({
       glyph: slot.glyph,
       text: text.slice(slot.start, slot.end),
       advance: slot.advance * scale,
@@ -130,8 +145,8 @@ export class OpenTypeShaper {
     }));
   }
 
-  private slotOf({ codePoint, start, end }: Letter): Slot {
-    const glyph = glyphFor(this.font, codePoint);
+  private slotOf({ codePoint, start, end }: Letter, direction: TextDirection): Slot {
+    const glyph = glyphFor(this.font, codePoint, direction);
     const isMark = /[\p{Mn}\p{Me}]/u.test(String.fromCodePoint(codePoint));
 
     return {
@@ -179,7 +194,7 @@ export class OpenTypeShaper {
     return letters;
   }
 
-  /** Move letters closer together, as old fonts tell it. */
+  /** Move letters closer together, as old fonts tell it for glyphs from left to right. */
   private kern(slots: readonly Slot[]): void {
     const kerning = (this.lazyKerning ??= readKerning(this.font.table("kern")));
 
@@ -200,11 +215,12 @@ export class OpenTypeShaper {
     }
   }
 
-  private placeMarks(slots: readonly Slot[]): void {
+  private placeMarks(slots: readonly Slot[], isTurned: boolean): void {
     for (const [index, slot] of slots.entries()) {
       if (slot.kind === GlyphKind.Mark) {
-        // Without a table to place it, a mark that takes space goes back over the letter
-        slot.x -= this.positioning ? 0 : slot.advance;
+        // Without a table to place it, a mark that takes space goes back over the letter. From
+        // right to left, the letter comes after it
+        slot.x -= this.positioning || isTurned ? 0 : slot.advance;
         slot.advance = 0;
       }
 
@@ -215,8 +231,14 @@ export class OpenTypeShaper {
         slot.x += slots[target].x;
         slot.y += slots[target].y;
 
-        for (let i = target; i < index; i++) {
-          slot.x -= slots[i].advance;
+        if (isTurned) {
+          for (let i = target + 1; i <= index; i++) {
+            slot.x += slots[i].advance;
+          }
+        } else {
+          for (let i = target; i < index; i++) {
+            slot.x -= slots[i].advance;
+          }
         }
       }
     }
@@ -244,6 +266,40 @@ function addVowelAm(
     ...signs.map(({ codePoint }) => ({ codePoint, start: end, end })),
     { codePoint: aa, start: end, end },
   );
+}
+
+/** Bring the points on each letter in the order that fonts of Hebrew expect. */
+function orderPoints(letters: Letter[]): void {
+  const rank = ({ codePoint }: Letter) => {
+    const place = POINTS_OF_LETTER.indexOf(codePoint);
+
+    return place < 0 ? POINTS_OF_LETTER.length : place;
+  };
+
+  for (let i = 0; i < letters.length; i++) {
+    let end = i + 1;
+
+    while (end < letters.length && /\p{M}/u.test(String.fromCodePoint(letters[end].codePoint))) {
+      end++;
+    }
+
+    const points = letters.slice(i + 1, end);
+    const ordered = points.toSorted((a, b) => rank(a) - rank(b));
+
+    if (ordered.some((point, place) => point !== points[place])) {
+      const all = letters[end - 1].end;
+
+      // The letter stands for all of the text that is in another order now
+      letters[i] = { ...letters[i], end: all };
+      letters.splice(
+        i + 1,
+        points.length,
+        ...ordered.map(({ codePoint }) => ({ codePoint, start: all, end: all })),
+      );
+    }
+
+    i = end - 1;
+  }
 }
 
 /** A character, or the letter and the accents it is made of if the font has only those. */
@@ -274,10 +330,10 @@ function scriptOf(codePoint: number): string | undefined {
   if (!knownScripts.has(codePoint)) {
     const char = String.fromCodePoint(codePoint);
 
-    if (NEEDS_PLUGIN.test(char)) {
+    if (needsPlugin(char)) {
       throw new PdfError(
         "unsupported",
-        `The writing system of ${char} needs a plugin that shapes text, such as HarfBuzz`,
+        `The writing system of ${char} needs a plugin that shapes text: @kradat/plugin-harfbuzz`,
       );
     }
 

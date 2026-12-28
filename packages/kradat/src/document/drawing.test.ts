@@ -297,6 +297,60 @@ describe("Text on a page", () => {
     ]);
   });
 
+  // Other programs turned a text around that was already in the right order
+  it("leaves it to other programs to find the order of text from right to left", () => {
+    const plugins = [
+      {
+        name: "raised",
+        createShaper: () => ({
+          shape: (text: string) =>
+            Array.from(text, char => ({ glyph: 1, text: char, advance: 500, y: 100 })).reverse(),
+        }),
+      },
+    ];
+    const font = Font.load(
+      makeTrueType([
+        { name: ".notdef", width: 0 },
+        { name: "a", chars: "אב", width: 500 },
+      ]),
+    );
+    const page = PdfDocument.create({ plugins }).addPage();
+
+    page.drawText("אב", { x: 0, y: 0, font });
+    expect(contentOf(page).filter(line => line.includes("Span"))).toEqual([]);
+    expect(textIn(page)).toBe("בא");
+  });
+
+  // Behind the next letter, some programs read it in the wrong place, and others a space there
+  it("puts characters without a look over both letters next to them", () => {
+    const plugins = [
+      {
+        name: "hidden",
+        createShaper: () => ({
+          shape: (text: string) =>
+            Array.from(text, char =>
+              char === "\u200c"
+                ? { glyph: 2, text: char, advance: 0 }
+                : { glyph: 1, text: char, advance: 500 },
+            ).reverse(),
+        }),
+      },
+    ];
+    const font = Font.load(
+      makeTrueType([
+        { name: ".notdef", width: 0 },
+        { name: "a", chars: "אב", width: 500 },
+        { name: "space", chars: " ", width: 200 },
+      ]),
+    );
+    const page = PdfDocument.create({ plugins }).addPage();
+
+    page.drawText("א\u200cב", { x: 0, y: 0, font });
+    expect(contentOf(page).filter(line => line.endsWith("TJ"))).toEqual([
+      "[<0001>100<0002>100<0003>] TJ",
+    ]);
+  });
+
   it("has lines below it and through it", () => {
     const lines = drawn(page =>
       page.drawText("Hi", {

@@ -1,4 +1,10 @@
-import { type GlyphSource, joinTables, makeTrueType, trueTypeTables } from "@kradat/test-utils";
+import {
+  type GlyphSource,
+  joinTables,
+  makeCollection,
+  makeTrueType,
+  trueTypeTables,
+} from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 
 import { deflate } from "../syntax/flate";
@@ -138,19 +144,17 @@ describe("TrueType fonts", () => {
   });
 
   it("can be in a collection", () => {
-    const file = makeTrueType(GLYPHS);
-    const header = [...u32(0x74746366), ...u32(0x00010000), ...u32(2), ...u32(0), ...u32(20)];
-    // The offsets of the tables count from the start of the collection
-    const moved = file.slice();
-
-    for (let entry = 12; entry < 12 + new Binary(file).u16(4) * 16; entry += 16) {
-      moved.set(u32(new Binary(file).u32(entry + 8) + 20), entry + 8);
-    }
-
-    const collection = Uint8Array.from([...header, ...moved]);
+    const collection = makeCollection(makeTrueType(GLYPHS));
 
     expect(TrueTypeFont.read(collection, 1).glyphOf(0x41)).toBe(2);
     expect(() => TrueTypeFont.read(collection, 2)).toThrow("The font collection has 2 fonts");
+  });
+
+  it("are written as what their outlines are", () => {
+    const start = (tag: string) => new Binary(writeTables([[tag, new Uint8Array(4)]])).u32(0);
+
+    expect(start("glyf")).toBe(0x00010000);
+    expect(start("CFF ")).toBe(0x4f54544f);
   });
 
   it("can be compressed as WOFF", () => {

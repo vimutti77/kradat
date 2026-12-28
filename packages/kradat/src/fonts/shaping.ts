@@ -1,5 +1,6 @@
 /** Turns text into the glyphs of a font. */
 
+import { mirrorOf, type TextDirection } from "./bidi";
 import type { FontFile } from "./font-file";
 
 /** A glyph with its place. All measures are in thousandths of the font size. */
@@ -8,7 +9,8 @@ export interface ShapedGlyph {
   glyph: number;
   /**
    * The part of the text it stands for. The texts of all glyphs together are the text that was
-   * shaped. Empty for a glyph that only adds to the one before it
+   * shaped, from the last glyph to the first if it goes from right to left. Empty for a glyph
+   * that only adds to another one
    */
   text: string;
   /** How far it moves the text on */
@@ -25,9 +27,27 @@ export interface ShapedGlyph {
  */
 export type FontFeatures = Readonly<Record<string, boolean | undefined>>;
 
+/** What is next to a text, and joined to it. Empty for what is not */
+export interface TextAround {
+  before: string;
+  after: string;
+}
+
 /** Turns a piece of text into glyphs, by the rules of a writing system. */
 export interface TextShaper {
-  shape(text: string, features: FontFeatures): ShapedGlyph[];
+  /**
+   * Shape text that goes in one direction. The glyphs come in the order that they are drawn,
+   * which is always from left to right. Brackets have to be mirrored if the text is `rtl`.
+   *
+   * @param around Letters of the same word that look different or go to the next line. They
+   * change the look of those that are joined to them, but get no glyphs here
+   */
+  shape(
+    text: string,
+    features: FontFeatures,
+    direction: TextDirection,
+    around: TextAround,
+  ): ShapedGlyph[];
 }
 
 /** Characters that look the same as another one, which more fonts have */
@@ -60,9 +80,14 @@ const others = new Map(
   SAME_LOOK.flatMap(([codePoints, others]) => codePoints.map(codePoint => [codePoint, others])),
 );
 
-/** The glyph for a character, or for one that looks the same. 0 if the font has none. */
-export function glyphFor(file: FontFile, codePoint: number): number {
-  const glyph = file.glyphOf(codePoint);
+/**
+ * The glyph for a character, or for one that looks the same. 0 if the font has none.
+ *
+ * @param direction Brackets open to the other side in text from right to left
+ */
+export function glyphFor(file: FontFile, codePoint: number, direction?: TextDirection): number {
+  const mirrored = direction === "rtl" ? mirrorOf(codePoint) : undefined;
+  const glyph = (mirrored === undefined ? 0 : file.glyphOf(mirrored)) || file.glyphOf(codePoint);
 
   if (glyph) {
     return glyph;
@@ -83,18 +108,43 @@ export function glyphFor(file: FontFile, codePoint: number): number {
 export const isInvisible = (char: string): boolean =>
   /^[\p{Default_Ignorable_Code_Point}\p{Cc}]$/u.test(char);
 
+/**
+ * Writing systems with rules that no font can tell: letters are joined, or are written in another
+ * order than they are spoken
+ */
+const NEEDS_PLUGIN = new RegExp(
+  `[${[
+    ...["Arabic", "Syriac", "Thaana", "Nko", "Mandaic", "Adlam", "Hanifi_Rohingya", "Mongolian"],
+    ...["Phags_Pa", "Devanagari", "Bengali", "Gurmukhi", "Gujarati", "Oriya", "Tamil", "Telugu"],
+    ...["Kannada", "Malayalam", "Sinhala", "Meetei_Mayek", "Chakma", "Lepcha", "Limbu", "Tibetan"],
+    ...["Saurashtra", "Syloti_Nagri", "Khmer", "Myanmar", "Tai_Tham", "Tai_Viet", "Cham"],
+    ...["Javanese", "Balinese", "Sundanese", "Buginese", "Batak", "Rejang", "Kayah_Li"],
+    ...["Tagalog", "Hanunoo", "Buhid", "Tagbanwa"],
+  ]
+    .map(name => `\\p{Script=${name}}`)
+    .join("")}]`,
+  "u",
+);
+
+/** Whether a letter would be wrong if only the glyph for it was drawn */
+export const needsPlugin = (char: string): boolean => NEEDS_PLUGIN.test(char);
+
 /** One glyph for each character. This is all that most writing systems need. */
-export function shapeSimply(file: FontFile, text: string): ShapedGlyph[] {
+export function shapeSimply(
+  file: FontFile,
+  text: string,
+  direction: TextDirection = "ltr",
+): ShapedGlyph[] {
   const glyphs: ShapedGlyph[] = [];
 
   for (const char of text) {
     // Fonts can have a glyph for them, such as a hyphen for U+00AD
     if (!isInvisible(char)) {
-      const glyph = glyphFor(file, char.codePointAt(0)!);
+      const glyph = glyphFor(file, char.codePointAt(0)!, direction);
 
       glyphs.push({ glyph, text: char, advance: file.width(glyph) });
     }
   }
 
-  return glyphs;
+  return direction === "rtl" ? glyphs.reverse() : glyphs;
 }

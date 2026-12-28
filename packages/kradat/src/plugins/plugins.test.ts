@@ -1,5 +1,9 @@
+import { makeCollection, makeTrueType } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 
+import { Font } from "../fonts/font";
+import { isPlainSfnt } from "../fonts/sfnt";
+import { TrueTypeFont } from "../fonts/truetype";
 import { PluginSet, splitByScript } from "./plugins";
 
 const THAI = { script: /\p{Script=Thai}/u };
@@ -16,6 +20,16 @@ describe("splitByScript", () => {
 
   it("gives what comes before the first letter to that letter", () => {
     expect(splitByScript("(12) ก", [THAI])).toEqual([{ text: "(12) ก", owner: THAI }]);
+  });
+
+  it("leaves marks with their letters", () => {
+    const DEVANAGARI = { script: /\p{Script=Devanagari}/u };
+
+    // The accent is for all writing systems of India, and was cut off from its letter
+    expect(splitByScript("क\u0951 a\u0301", [DEVANAGARI])).toEqual([
+      { text: "क\u0951 ", owner: DEVANAGARI },
+      { text: "a\u0301", owner: undefined },
+    ]);
   });
 
   it("asks the owners in their order", () => {
@@ -61,9 +75,29 @@ describe("PluginSet", () => {
         createShaper: () => ({ shape: () => [{ glyph: count++, text: "", advance: 0 }] }),
       },
     ]);
-    const font = new Uint8Array(1);
+    const font = Font.load(makeTrueType([{ name: ".notdef", width: 0 }]));
 
     expect(plugins.shaperRuns("a", font)[0].owner).toBe(plugins.shaperRuns("b", font)[0].owner);
-    expect(plugins.shaperRuns("a", undefined)[0].owner).toBeUndefined();
+    // It has no file
+    expect(plugins.shaperRuns("a", Font.standard("Helvetica"))[0].owner).toBeUndefined();
+  });
+
+  it("gives shapers the font alone, not the collection that it comes from", () => {
+    const files: Uint8Array[] = [];
+    const plugins = new PluginSet([
+      { name: "shaper", createShaper: file => (files.push(file), { shape: () => [] }) },
+    ]);
+    const file = makeTrueType([
+      { name: ".notdef", width: 0 },
+      { name: "A", chars: "A", width: 600 },
+    ]);
+    const collection = Font.load(makeCollection(file), { face: 1 });
+
+    plugins.shaperRuns("A", Font.load(file));
+    plugins.shaperRuns("A", collection);
+
+    expect(files[0]).toBe(file);
+    expect(isPlainSfnt(files[1])).toBe(true);
+    expect(TrueTypeFont.read(files[1]).glyphOf(0x41)).toBe(1);
   });
 });

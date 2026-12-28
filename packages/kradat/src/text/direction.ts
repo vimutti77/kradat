@@ -1,45 +1,117 @@
 /**
  * Text that goes from right to left. On the page, everything is in the order that it is seen,
- * and has to be turned around where it is read the other way. That is the reverse of what
- * Unicode Standard Annex #9 describes.
+ * and has to be turned around where it is read the other way.
  */
 
-import { clustersOf } from "./letters";
+import { directionOf, levelsOf, mirrorOf, type TextDirection, visualOrder } from "../fonts/bidi";
+import { clustersOf, isBlank, isMark } from "./letters";
+import { type PlacedGlyph, sizeOf } from "./read-glyphs";
 import { type GlyphLine, LARGE_GAP, type LineGlyph } from "./text-lines";
 
-const RIGHT_TO_LEFT = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/;
-const LEFT_TO_RIGHT = /\p{L}/u;
-/** Numbers go from left to right in all writing systems, with the signs between their digits */
-const NUMBER = /\p{Nd}/u;
-const UNIT = /[%‰#°$€£¥฿₪]/;
+/** Where the writing systems from right to left are. This finds out quickly that there are none */
+const RIGHT_TO_LEFT =
+  /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc\u{10800}-\u{10fff}\u{1e800}-\u{1efff}]/u;
 
-type Direction = "left" | "right" | "number" | "none";
+/** Whether a glyph is of a writing system that goes from right to left */
+export const isTurned = (text: string): boolean =>
+  RIGHT_TO_LEFT.test(text) && directionOf(text) === "rtl";
 
-function directionOf(text: string): Direction {
-  return NUMBER.test(text)
-    ? "number"
-    : RIGHT_TO_LEFT.test(text)
-      ? "right"
-      : LEFT_TO_RIGHT.test(text)
-        ? "left"
-        : "none";
-}
-
-/** Whether most of the letters are of a writing system that goes from right to left. */
-export function isRightToLeft(glyphs: ReadonlyArray<{ text: string }>): boolean {
-  let balance = 0;
+/** The direction that most letters of a page have: from -1, all to the right, to 1, all to the left */
+export function balanceOf(glyphs: ReadonlyArray<{ text: string }>): number {
+  let [turned, all] = [0, 0];
 
   for (const { text } of glyphs) {
-    const direction = directionOf(text);
-
-    balance += direction === "right" ? 1 : direction === "left" ? -1 : 0;
+    if (isTurned(text)) {
+      turned++;
+      all++;
+    } else if (/\p{L}/u.test(text)) {
+      all++;
+    }
   }
 
-  return balance > 0;
+  return all === 0 ? 0 : (2 * turned) / all - 1;
 }
 
-/** Put the glyphs of a line in the order that they are read. */
-export function toReadingOrder(line: GlyphLine, isPageTurned: boolean): GlyphLine {
+/**
+ * Put the signs of letters behind them. In text from right to left, most programs write them
+ * before their letter, because they write from left to right.
+ */
+export function signsBehindLetters(glyphs: readonly PlacedGlyph[]): readonly PlacedGlyph[] {
+  if (!glyphs.some(({ text }) => isMark(text) && RIGHT_TO_LEFT.test(text))) {
+    return glyphs;
+  }
+
+  /** Signs that follow each other, and the letters around them */
+  const groups: Array<{ start: number; end: number }> = [];
+
+  for (let start = 0; start < glyphs.length; start++) {
+    let end = start;
+
+    while (end < glyphs.length && isMark(glyphs[end].text)) {
+      end++;
+    }
+
+    if (
+      end > start &&
+      !glyphs[start].isInOrder &&
+      [glyphs[start - 1], glyphs[end]].some(next => next && isTurned(next.text))
+    ) {
+      groups.push({ start, end });
+    }
+
+    start = end;
+  }
+
+  // By how far away they are. All signs of a font together tell more than one alone
+  const differences = new Map<PlacedGlyph["font"], number[]>();
+
+  for (const { start, end } of groups) {
+    for (const sign of glyphs.slice(start, end)) {
+      const list = differences.get(sign.font) ?? [];
+
+      list.push(distanceTo(sign, glyphs[start - 1]) - distanceTo(sign, glyphs[end]));
+      differences.set(sign.font, list);
+    }
+  }
+
+  const result = [...glyphs];
+
+  for (const { start, end } of groups) {
+    const list = differences.get(glyphs[start].font)!;
+    const usual = list.reduce((sum, difference) => sum + difference, 0) / list.length;
+
+    // Where a sign starts can be the place between two letters
+    if (usual > -0.05 && end < glyphs.length) {
+      result.splice(start, end - start + 1, ...glyphs.slice(start, end + 1).reverse());
+    }
+  }
+
+  return result;
+}
+
+/** From the middle of a sign to a letter, in font sizes. At most 1, also if there is no letter */
+function distanceTo(sign: PlacedGlyph, letter: PlacedGlyph | undefined): number {
+  if (!letter || !isTurned(letter.text)) {
+    return 1;
+  }
+
+  const { alongX, alongY } = letter;
+  const [x, y] = [sign.x + sign.dx / 2 - letter.x, sign.y + sign.dy / 2 - letter.y];
+  const along = x * alongX + y * alongY;
+  const size = sizeOf(letter) || 1;
+  const width = letter.dx * alongX + letter.dy * alongY;
+
+  return Math.abs(x * alongY - y * alongX) > size
+    ? 1
+    : Math.min(1, Math.max(0, -along, along - width) / size);
+}
+
+/**
+ * Put the glyphs of a line in the order that they are read.
+ *
+ * @param balance That of the page
+ */
+export function toReadingOrder(line: GlyphLine, balance: number): GlyphLine {
   if (!line.glyphs.some(({ text }) => RIGHT_TO_LEFT.test(text))) {
     return line;
   }
@@ -55,110 +127,223 @@ export function toReadingOrder(line: GlyphLine, isPageTurned: boolean): GlyphLin
     }
   }
 
-  const ordered = cells.map(cell => cellInOrder(cell, isPageTurned));
+  const ordered = cells.map(cell => cellInOrder(cell, balance));
 
-  return { ...line, glyphs: (isPageTurned ? ordered.reverse() : ordered).flat() };
+  return { ...line, glyphs: (balance > 0 ? ordered.reverse() : ordered).flat() };
 }
 
-function cellInOrder(glyphs: readonly LineGlyph[], isPageTurned: boolean): LineGlyph[] {
-  const items = clustersOf(glyphs).map(cluster => ({
-    cluster,
-    direction: directionOf(cluster.map(({ text }) => text).join("")),
-  }));
-  const has = (direction: Direction) => items.some(item => item.direction === direction);
+/** How a text can be read */
+interface Reading {
+  /** For each place in the text, which cluster of the page is there */
+  order: number[];
+  texts: string[];
+  /** How many things are not as people write them */
+  doubts: number;
+}
 
-  if (!has("right")) {
+function cellInOrder(glyphs: readonly LineGlyph[], balance: number): LineGlyph[] {
+  const clusters = clustersOf(glyphs);
+  const texts = clusters.map(cluster => cluster.map(({ text }) => text).join(""));
+
+  if (!texts.some(isTurned)) {
     return [...glyphs];
   }
 
-  const base = isPageTurned || !has("left") ? "right" : "left";
-  const runs: Array<{ isTurned: boolean; items: LineGlyph[][] }> = [];
+  const { order, texts: read } = findReading(texts, balance);
 
-  for (const [i, direction] of resolve(
-    items.map(item => item.direction),
-    items.map(({ cluster }) => UNIT.test(cluster[0].text)),
-    base,
-  ).entries()) {
-    const isTurned = direction === "right";
-    const last = runs.at(-1);
+  return percentBehind(
+    order.map((at, i) => {
+      const cluster = clusters[at];
 
-    if (last?.isTurned === isTurned) {
-      last.items.push(items[i].cluster);
-    } else {
-      runs.push({ isTurned, items: [items[i].cluster] });
+      // Only the character is another one, and it is alone
+      return read[i] === texts[at] ? cluster : [{ ...cluster[0], text: read[i] }];
+    }),
+  ).flat();
+}
+
+const isMirrored = (text: string): boolean =>
+  text.length === 1 && mirrorOf(text.charCodeAt(0)) !== undefined;
+
+/** The levels can change what they are made from, but settle down soon. More rounds find no more */
+const MAX_ROUNDS = 2;
+/** For so many numbers in a line, both is tried: that they belong to the word before, or not */
+const MAX_NUMBERS = 3;
+const RIGHT_TO_LEFT_MARK = "\u200f";
+/** A line that goes against the page counts as half a doubt: one sign at a strange place is worse */
+const UNUSUAL = 0.5;
+
+/**
+ * Find the text that looks like what is on the page. The rules of Unicode only tell how to get
+ * from the text to its look, so this tries what it could be until both are the same.
+ *
+ * @param texts From left to right
+ */
+function findReading(texts: readonly string[], balance: number): Reading {
+  const isUsual = balance > 0 || !texts.some(text => /\p{L}/u.test(text) && !isTurned(text));
+  const directions: TextDirection[] = isUsual ? ["rtl", "ltr"] : ["ltr", "rtl"];
+  // Some files name the character of a bracket, and others what it looks like
+  const looks = texts.some(isMirrored) ? [true, false] : [false];
+  const numbers = texts.flatMap((_, i) => (startsNumber(texts, i) ? [i] : [])).slice(-MAX_NUMBERS);
+  let best: Reading | undefined;
+
+  for (let choice = 0; choice < 1 << numbers.length; choice++) {
+    const apart = new Set(numbers.filter((_, i) => choice & (1 << i)));
+
+    for (const direction of directions) {
+      const extra = direction === directions[0] ? 0 : UNUSUAL;
+
+      for (const isLook of looks) {
+        // Nothing is better than no doubts, and this comes first for most lines
+        if (!best || best.doubts > extra) {
+          const start = levelsIn(texts, direction, apart);
+          const { doubts, ...reading } = settle(texts, direction, isLook, start);
+
+          if (!best || doubts + extra < best.doubts) {
+            best = { ...reading, doubts: doubts + extra };
+          }
+        }
+      }
     }
   }
 
-  const turned = runs.flatMap(run => (run.isTurned ? [run.items.reverse().flat()] : []));
-
-  mirrorBrackets(turned.flat());
-
-  return (base === "right" ? runs.reverse() : runs).flatMap(run => run.items.flat());
+  return best!;
 }
 
-/** Find out the direction of what has none of its own, by what is around it. */
-function resolve(
-  directions: readonly Direction[],
-  isUnit: readonly boolean[],
-  base: "left" | "right",
-): Direction[] {
-  const isStrong = (direction: Direction) => direction === "left" || direction === "right";
+/** Whether a number starts there that is not a part of a word */
+const startsNumber = (texts: readonly string[], i: number): boolean =>
+  i > 0 &&
+  isDigit(texts[i]) &&
+  !/[\p{L}\p{Nd}]/u.test(texts[i - 1]) &&
+  !(/^[.,:/]$/.test(texts[i - 1]) && isDigit(texts[i - 2]));
 
-  return directions.map((direction, i) => {
-    if (isStrong(direction)) {
-      return direction;
-    }
+/** @param apart Numbers that do not belong to what is before them */
+function levelsIn(
+  texts: readonly string[],
+  direction: TextDirection,
+  apart?: ReadonlySet<number>,
+): number[] {
+  const parts = texts.map((text, i) => (apart?.has(i) ? RIGHT_TO_LEFT_MARK : "") + text);
+  const levels = levelsOf(parts.join(""), direction);
+  let at = 0;
 
-    const before = directions.slice(0, i).findLast(isStrong) ?? base;
-    const after = directions.slice(i + 1).find(isStrong) ?? base;
-    const [previous, next] = [directions[i - 1], directions[i + 1]];
+  return parts.map(part => {
+    at += part.length;
 
-    if (direction === "number") {
-      return before === "left" && after === "left" ? "left" : "number";
-    }
-
-    if (
-      (previous === "number" && next === "number") ||
-      (isUnit[i] && (previous === "number" || next === "number"))
-    ) {
-      return "number";
-    }
-
-    return before === after ? before : base;
+    return levels?.[at - 1] ?? (direction === "rtl" ? 1 : 0);
   });
 }
 
-const PAIRS = ["()", "[]", "{}", "«»", "‹›", "<>"];
-const MIRRORED = new Map(PAIRS.flatMap(([a, b]) => [[a, b] as const, [b, a] as const]));
-const OPENING = new Set(PAIRS.map(([a]) => a));
+function settle(
+  texts: readonly string[],
+  direction: TextDirection,
+  isLook: boolean,
+  start: readonly number[],
+): Reading {
+  let levels = [...start];
+  let result: Reading | undefined;
 
-/**
- * Brackets look mirrored where text goes from right to left. Some files name the character,
- * and others what it looks like, which is seen by what opens and what closes.
- */
-function mirrorBrackets(glyphs: LineGlyph[]): void {
-  const brackets = glyphs.filter(({ text }) => MIRRORED.has(text));
-  const pairs = (texts: readonly string[]) => {
-    const open: string[] = [];
-    let count = 0;
+  for (let round = 0; round < MAX_ROUNDS; round++) {
+    // Turning around is its own reverse
+    const order = visualOrder(levels);
+    const read = order.map(at =>
+      isLook && levels[at] % 2 && isMirrored(texts[at])
+        ? String.fromCharCode(mirrorOf(texts[at].charCodeAt(0))!)
+        : texts[at],
+    );
+    const found = levelsIn(read, direction);
+    const isSame = visualOrder(found).every((place, i) => order[place] === i);
 
-    for (const text of texts) {
-      if (OPENING.has(text)) {
-        open.push(text);
-      } else if (open.at(-1) === MIRRORED.get(text)) {
-        open.pop();
-        count++;
-      }
+    if (isSame || !result) {
+      // Most often, the first letter decides about the direction
+      const isUsual = directionOf(read.join("")) === direction;
+
+      result = {
+        order,
+        texts: read,
+        doubts: doubtsAbout(read) + (isUsual ? 0 : 1) + (isSame ? 0 : 2),
+      };
     }
 
-    return count;
-  };
-  const texts = brackets.map(({ text }) => text);
-  const mirrored = texts.map(text => MIRRORED.get(text)!);
+    if (isSame) {
+      break;
+    }
 
-  if (pairs(mirrored) > pairs(texts)) {
-    for (const [i, glyph] of brackets.entries()) {
-      glyph.text = mirrored[i];
+    levels = [...levels];
+
+    for (const [i, at] of order.entries()) {
+      levels[at] = found[i];
     }
   }
+
+  return result!;
+}
+
+const OPENING = "([{«‹";
+const CLOSING = ")]}»›";
+
+/** Count the signs that stand where nobody writes them. */
+function doubtsAbout(texts: readonly string[]): number {
+  const open: string[] = [];
+  let doubts = 0;
+
+  for (const [i, text] of texts.entries()) {
+    const isAfterSpace = i === 0 || isBlank(texts[i - 1]);
+    const isBeforeSpace = i === texts.length - 1 || isBlank(texts[i + 1]);
+
+    if (text.length !== 1) {
+      continue;
+    }
+
+    if (OPENING.includes(text)) {
+      open.push(CLOSING[OPENING.indexOf(text)]);
+      doubts += isBeforeSpace && !isAfterSpace ? 1 : 0;
+    } else if (CLOSING.includes(text)) {
+      if (open.at(-1) === text) {
+        open.pop();
+      } else {
+        doubts++;
+      }
+
+      doubts += isAfterSpace && !isBeforeSpace ? 1 : 0;
+    } else if (/[.,:;!?…\u060c\u061b\u061f\u06d4]/.test(text)) {
+      doubts += isAfterSpace && !isBeforeSpace && /\p{L}/u.test(texts[i + 1]) ? 1 : 0;
+      doubts += i === 0 && isBeforeSpace && texts.length > 1 ? 1 : 0;
+    }
+  }
+
+  return doubts + open.length;
+}
+
+const isDigit = (text: string | undefined): boolean => /^\p{Nd}/u.test(text ?? "");
+
+/**
+ * The rules put a percent sign on the other side of Arabic numbers, and many programs do not. It
+ * is read behind the number either way.
+ */
+function percentBehind(clusters: LineGlyph[][]): LineGlyph[][] {
+  const textAt = (i: number): string | undefined => clusters[i]?.[0].text;
+
+  for (let i = 0; i < clusters.length; i++) {
+    const before = textAt(i - 1);
+
+    if (
+      /^[%‰٪]$/.test(textAt(i)!) &&
+      isDigit(textAt(i + 1)) &&
+      (before === undefined || isBlank(before) || isTurned(before))
+    ) {
+      let end = i + 1;
+
+      while (
+        isDigit(textAt(end)) ||
+        (/^[.,\u066b\u066c]$/.test(textAt(end) ?? "") && isDigit(textAt(end + 1)))
+      ) {
+        end++;
+      }
+
+      clusters.splice(end - 1, 0, ...clusters.splice(i, 1));
+      i = end - 1;
+    }
+  }
+
+  return clusters;
 }

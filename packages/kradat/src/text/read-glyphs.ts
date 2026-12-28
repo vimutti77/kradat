@@ -1,5 +1,6 @@
 /** Finds the glyphs that the content of a page shows, and where they are (ISO 32000-1, 9.4). */
 
+import { directionOf, levelsOf, visualOrder } from "../fonts/bidi";
 import { usualThai } from "../fonts/old-thai";
 import { type PdfFont, readFont } from "../fonts/read-font";
 import { Matrix } from "../graphics/matrix";
@@ -16,6 +17,7 @@ import {
   type PdfValue,
   toDict,
 } from "../syntax/values";
+import { clustersOf } from "./letters";
 
 /** A glyph on a page. Positions count from the top left, with y going down. */
 export interface PlacedGlyph {
@@ -33,6 +35,8 @@ export interface PlacedGlyph {
   upX: number;
   upY: number;
   font: PdfFont;
+  /** Whether signs are known to be behind their letter, because the file has the text for it */
+  isInOrder?: boolean;
 }
 
 /** The font size as shown. Letters that lean to the side are not larger because of that */
@@ -365,30 +369,24 @@ class GlyphReader {
 
     const glyphs = this.glyphs.slice(mark.start);
     const clean = (text: string) => text.normalize("NFKC").replace(/[\u200b\ufeff]/g, "");
+    const text = clean(mark.actualText);
+
+    const isSame = (order: readonly PlacedGlyph[]) =>
+      clean(order.map(glyph => glyph.text).join("")) === text;
 
     // Most often the glyphs say the same, and know better where each part of the text is
-    if (clean(glyphs.map(({ text }) => text).join("")) === clean(mark.actualText)) {
+    if (isSame(glyphs)) {
       return;
     }
 
-    const chars = Array.from(mark.actualText);
-    const [first] = glyphs;
-    const last = glyphs[glyphs.length - 1];
-    const [dx, dy] = [
-      (last.x + last.dx - first.x) / Math.max(chars.length, 1),
-      (last.y + last.dy - first.y) / Math.max(chars.length, 1),
-    ];
+    const turned = glyphs.toReversed();
 
     this.glyphs.length = mark.start;
     this.glyphs.push(
-      ...chars.map((text, i) => ({
-        ...first,
-        text,
-        x: first.x + dx * i,
-        y: first.y + dy * i,
-        dx,
-        dy,
-      })),
+      ...(directionOf(text) === "rtl" && isSame(turned)
+        ? clustersOf(turned).reverse().flat()
+        : spreadText(mark.actualText, glyphs)
+      ).map(glyph => ({ ...glyph, isInOrder: true })),
     );
   }
 
@@ -449,6 +447,51 @@ class GlyphReader {
     this.read(data, form.dict.dict("Resources") ?? resources, matrix.then(this.state.matrix));
     this.depth--;
   }
+}
+
+/** Divide the place of some glyphs among the letters of another text, as it would be seen. */
+function spreadText(text: string, glyphs: readonly PlacedGlyph[]): PlacedGlyph[] {
+  const { alongX, alongY } = glyphs[0];
+  const places = glyphs.map(({ x, y, dx, dy }) => {
+    const [start, end] = [x * alongX + y * alongY, (x + dx) * alongX + (y + dy) * alongY];
+
+    return [Math.min(start, end), Math.max(start, end)];
+  });
+  // Signs can be drawn before their letter, and above it
+  const letter = glyphs.reduce((a, b) => (Math.hypot(b.dx, b.dy) > Math.hypot(a.dx, a.dy) ? b : a));
+  const start = Math.min(...places.map(([start]) => start));
+  const end = Math.max(...places.map(([, end]) => end));
+  const from = start - (letter.x * alongX + letter.y * alongY);
+
+  const letters = clustersOf(Array.from(text, char => ({ text: char })));
+  const levels = levelsOf(text, directionOf(text) ?? "ltr");
+  let at = 0;
+  const order = visualOrder(
+    letters.map(signs => {
+      const level = levels?.[at] ?? 0;
+
+      at += signs.reduce((sum, { text }) => sum + text.length, 0);
+
+      return level;
+    }),
+  );
+  const width = (end - start) / Math.max(letters.length, 1);
+
+  return order.flatMap((index, place) =>
+    letters[index].map(({ text }, i) => {
+      const along = from + width * place;
+      const length = i === 0 ? width : 0;
+
+      return {
+        ...letter,
+        text,
+        x: letter.x + along * alongX,
+        y: letter.y + along * alongY,
+        dx: length * alongX,
+        dy: length * alongY,
+      };
+    }),
+  );
 }
 
 const nameOf = (value: PdfValue | undefined): string =>

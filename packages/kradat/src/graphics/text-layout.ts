@@ -1,7 +1,13 @@
 /** Divides text into lines, and finds the place of every glyph. */
 
+import { directionOf, levelsOf, type TextDirection, visualOrder } from "../fonts/bidi";
 import { Font } from "../fonts/font";
-import { type FontFeatures, isInvisible, type ShapedGlyph } from "../fonts/shaping";
+import {
+  type FontFeatures,
+  isInvisible,
+  type ShapedGlyph,
+  type TextAround,
+} from "../fonts/shaping";
 import type { StandardFontName } from "../fonts/standard-14";
 import type { PluginSet } from "../plugins/plugins";
 import { PdfError } from "../syntax/errors";
@@ -49,10 +55,16 @@ export interface TextOptions extends TextStyle {
   /** What comes after so many lines is left out, and given back as `rest` */
   maxLines?: number;
   /**
-   * Defaults to `left`. Without a `width`, the position of the text is what its lines are
-   * aligned to: they end there for `right`, and have their middle there for `center`.
+   * Defaults to `left`, or to `right` for text from right to left that has a `width`. Without
+   * a `width`, the position of the text is what its lines are aligned to: they end there for
+   * `right`, and have their middle there for `center`.
    */
   align?: "left" | "center" | "right" | "justify";
+  /**
+   * Whether the text goes from left to right or from right to left. By default, the first letter
+   * of each paragraph decides. Words of other languages keep their own direction.
+   */
+  direction?: TextDirection;
   /** From one line to the next, as a multiple of the size. Defaults to what the font asks for */
   lineHeight?: number;
   /** End the text with "…" if some of it is left out */
@@ -69,6 +81,8 @@ export interface TextFragment {
   readonly text: string;
   readonly font: Font;
   readonly style: ResolvedStyle;
+  readonly direction: TextDirection;
+  /** In the order that they are drawn, which is always from left to right */
   glyphs: readonly ShapedGlyph[];
   /** From the left end of the line */
   x: number;
@@ -85,6 +99,7 @@ export interface TextLine {
   readonly height: number;
   /** Where the letters stand, from the top of the text */
   readonly baseline: number;
+  /** From left to right */
   readonly fragments: readonly TextFragment[];
 }
 
@@ -117,11 +132,25 @@ interface Run {
   source: TextStyle;
 }
 
+interface Paragraph {
+  start: number;
+  end: number;
+  direction: TextDirection;
+  /** How deep each character is in text of the other direction. Undefined if all is `ltr` */
+  levels: Uint8Array | undefined;
+}
+
+/** A fragment in the order of the text */
+interface Part extends TextFragment {
+  /** Odd for text from right to left */
+  level: number;
+}
+
 /** What stays on one line */
 interface Piece {
   start: number;
   end: number;
-  fragments: TextFragment[];
+  fragments: Part[];
   /** Without the spaces at the end */
   width: number;
   /** Width of the spaces at the end */
@@ -131,7 +160,8 @@ interface Piece {
 interface Line {
   start: number;
   end: number;
-  fragments: TextFragment[];
+  paragraph: Paragraph;
+  fragments: Part[];
   width: number;
   /** Whether the text goes on in the next line without a line break in between */
   isWrapped: boolean;
@@ -145,6 +175,13 @@ const TOLERANCE = 1e-6;
 
 const NO_LIGATURES: FontFeatures = { liga: false, clig: false, calt: false };
 
+/** Writing systems whose letters are joined. No space can go between them */
+const JOINED =
+  /[\p{Script=Arabic}\p{Script=Syriac}\p{Script=Nko}\p{Script=Mandaic}\p{Script=Mongolian}\p{Script=Phags_Pa}\p{Script=Adlam}\p{Script=Hanifi_Rohingya}]/u;
+
+/** They have no look, but the direction of a letter. For text whose first letter was cut off */
+const DIRECTION_MARKS: Record<TextDirection, string> = { ltr: "\u200e", rtl: "\u200f" };
+
 const toFont = (font: FontChoice): Font => (font instanceof Font ? font : Font.standard(font));
 
 function resolveStyle(style: TextStyle, base: TextStyle): ResolvedStyle {
@@ -152,7 +189,6 @@ function resolveStyle(style: TextStyle, base: TextStyle): ResolvedStyle {
   const font = get("font") ?? "Helvetica";
   const fonts = (font instanceof Font || typeof font === "string" ? [font] : font).map(toFont);
   const size = get("size") ?? 12;
-  const letterSpacing = get("letterSpacing") ?? 0;
 
   if (!(size > 0)) {
     throw new PdfError("invalid-use", `The size of text has to be more than 0, not ${size}`);
@@ -168,10 +204,9 @@ function resolveStyle(style: TextStyle, base: TextStyle): ResolvedStyle {
     color: get("color") ?? "#000",
     underline: get("underline") ?? false,
     strikethrough: get("strikethrough") ?? false,
-    letterSpacing,
+    letterSpacing: get("letterSpacing") ?? 0,
     rise: get("rise") ?? 0,
-    // Letters that are joined would stay close together
-    features: { ...(letterSpacing !== 0 && NO_LIGATURES), ...get("features") },
+    features: get("features") ?? {},
   };
 }
 
@@ -188,7 +223,7 @@ class Layout {
   private readonly runs: Run[] = [];
   private readonly text: string;
   private readonly missing = new Set<string>();
-  private readonly cache = new Map<ResolvedStyle, Map<string, TextFragment[]>>();
+  private readonly cache = new Map<ResolvedStyle, Map<string, Part[]>>();
 
   constructor(
     content: TextContent,
@@ -258,7 +293,7 @@ class Layout {
 
     this.reportMissing();
 
-    const rest = lines.length < all.length ? this.contentFrom(end ?? all[0].start) : undefined;
+    const rest = lines.length < all.length ? this.contentFrom(end, all) : undefined;
 
     return {
       width: width ?? Math.max(0, ...lines.map(line => line.width)),
@@ -272,31 +307,49 @@ class Layout {
     const lines: Line[] = [];
     let start = 0;
 
-    for (const paragraph of this.text.split("\n")) {
-      lines.push(...this.breakParagraph(start, start + paragraph.length));
-      start += paragraph.length + 1;
+    for (const text of this.text.split("\n")) {
+      const direction = this.options.direction ?? directionOf(text) ?? "ltr";
+
+      lines.push(
+        ...this.breakParagraph({
+          start,
+          end: start + text.length,
+          direction,
+          levels: levelsOf(text, direction),
+        }),
+      );
+      start += text.length + 1;
     }
 
     return lines;
   }
 
-  private breakParagraph(start: number, end: number): Line[] {
+  private breakParagraph(paragraph: Paragraph): Line[] {
     const { width = Infinity } = this.options;
+    const { start, end } = paragraph;
 
     if (width === Infinity) {
-      const { fragments, width } = this.piece(start, end);
+      const { fragments, width } = this.piece(paragraph, start, end);
 
-      return [{ start, end, fragments, width, isWrapped: false }];
+      return [{ start, end, paragraph, fragments, width, isWrapped: false }];
     }
 
     const lines: Line[] = [];
-    let line: Line = { start, end: start, fragments: [], width: 0, isWrapped: true };
+    const lineAt = (at: number): Line => ({
+      start: at,
+      end: at,
+      paragraph,
+      fragments: [],
+      width: 0,
+      isWrapped: true,
+    });
+    let line = lineAt(start);
     /** Spaces at the end of the line so far. They count only if something follows */
     let space = 0;
 
     const finish = (at: number) => {
       lines.push(line);
-      line = { start: at, end: at, fragments: [], width: 0, isWrapped: true };
+      line = lineAt(at);
       space = 0;
     };
 
@@ -312,7 +365,7 @@ class Layout {
     let at = start;
 
     for (const text of breakLines(this.text.slice(start, end), this.plugins)) {
-      const piece = this.piece(at, at + text.length);
+      const piece = this.piece(paragraph, at, at + text.length);
 
       if (line.fragments.length > 0 && !fits(piece)) {
         this.addHyphen(line);
@@ -323,15 +376,17 @@ class Layout {
         add(piece);
       } else {
         // Too long for any line: it has to be broken somewhere
-        for (const char of charactersOf(text)) {
-          const part = this.piece(at, at + char.length);
+        for (let chars = charactersOf(text); chars.length > 0;) {
+          const count = this.countFitting(paragraph, at, chars, width);
+          const { length } = chars.slice(0, count).join("");
 
-          if (line.fragments.length > 0 && !fits(part)) {
+          if (line.fragments.length > 0) {
             finish(at);
           }
 
-          add(part);
-          at += char.length;
+          add(this.piece(paragraph, at, at + length));
+          at += length;
+          chars = chars.slice(count);
         }
 
         continue;
@@ -347,10 +402,37 @@ class Layout {
     return lines;
   }
 
+  /**
+   * How many characters of a long word fit into a line, but at least one. They are measured
+   * together, because letters can be joined.
+   */
+  private countFitting(
+    paragraph: Paragraph,
+    at: number,
+    chars: readonly string[],
+    width: number,
+  ): number {
+    let [low, high] = [1, chars.length];
+
+    while (low < high) {
+      const middle = Math.ceil((low + high) / 2);
+      const { length } = chars.slice(0, middle).join("");
+
+      if (this.piece(paragraph, at, at + length).width <= width + TOLERANCE) {
+        low = middle;
+      } else {
+        high = middle - 1;
+      }
+    }
+
+    return low;
+  }
+
   /** The text of a line that ends in the middle of a word shows a hyphen there. */
   private addHyphen(line: Line): void {
     if (this.text[line.end - 1] === SOFT_HYPHEN) {
-      const [hyphen] = this.shape("-", this.runAt(line.end - 1).style);
+      const level = this.levelAt(line.paragraph, line.end - 1);
+      const [hyphen] = this.shape("-", this.runAt(line.end - 1).style, level);
 
       // The text has the character already
       hyphen.glyphs = hyphen.glyphs.map(glyph => ({ ...glyph, text: SOFT_HYPHEN }));
@@ -371,32 +453,62 @@ class Layout {
     );
   }
 
+  private levelAt({ start, levels, direction }: Paragraph, at: number): number {
+    return levels?.[at - start] ?? (direction === "rtl" ? 1 : 0);
+  }
+
   /** The glyphs for a part of the text. */
-  private piece(start: number, end: number): Piece {
-    const fragments = this.runs
-      .filter(run => run.start < end && run.start + run.text.length > start)
-      .flatMap(run =>
-        this.shape(run.text.slice(Math.max(start - run.start, 0), end - run.start), run.style),
-      );
-    const total = fragments.reduce((sum, fragment) => sum + fragment.width, 0);
-    let space = 0;
+  private piece(paragraph: Paragraph, start: number, end: number): Piece {
+    const fragments: Part[] = [];
 
-    for (const { glyphs, style } of fragments.toReversed()) {
-      const last = glyphs.findLastIndex(({ text }) => !isSpace(text));
+    for (const run of this.runs) {
+      const runEnd = Math.min(end, run.start + run.text.length);
 
-      for (const glyph of glyphs.slice(last + 1)) {
-        space += widthOf(glyph, style);
-      }
+      for (let at = Math.max(start, run.start); at < runEnd;) {
+        const level = this.levelAt(paragraph, at);
+        let next = at + 1;
 
-      if (last >= 0) {
-        break;
+        while (next < runEnd && this.levelAt(paragraph, next) === level) {
+          next++;
+        }
+
+        fragments.push(
+          ...this.shape(this.text.slice(at, next), run.style, level, this.joinedTo(at, next)),
+        );
+        at = next;
       }
     }
+
+    const { spaces } = splitSpaces(fragments);
+    const total = widthOfAll(fragments);
+    const space = widthOfAll(spaces);
 
     return { start, end, fragments, width: total - space, space };
   }
 
-  private shape(text: string, style: ResolvedStyle): TextFragment[] {
+  /** The letters around a part of the text, if they are joined to it. They change its look */
+  private joinedTo(start: number, end: number): TextAround {
+    const { text } = this;
+    const isJoined = (at: number) =>
+      at > 0 &&
+      at < text.length &&
+      JOINED.test(text.slice(at - 1, at + 1)) &&
+      !/\s/.test(text.slice(at - 1, at + 1));
+
+    return {
+      before: isJoined(start) ? text.slice(Math.max(0, start - MAX_AROUND), start) : "",
+      after: isJoined(end) ? text.slice(end, end + MAX_AROUND) : "",
+    };
+  }
+
+  private shape(
+    text: string,
+    style: ResolvedStyle,
+    level: number,
+    around: TextAround = NOTHING_AROUND,
+  ): Part[] {
+    const direction = level % 2 ? "rtl" : "ltr";
+    const key = [level, around.before, text, around.after].join("\n");
     let known = this.cache.get(style);
 
     if (!known) {
@@ -404,22 +516,32 @@ class Layout {
       this.cache.set(style, known);
     }
 
-    let fragments = known.get(text);
+    let fragments = known.get(key);
 
     if (!fragments) {
-      fragments = this.divideByFont(text, style).map(([part, font]) => {
-        const glyphs = spread(this.glyphsOf(part, font, style), style);
+      fragments = this.divideByFont(text, style).map(([part, font], i, parts) => {
+        const glyphs = spread(
+          this.glyphsOf(part, font, style, direction, {
+            before: i === 0 ? around.before : "",
+            after: i === parts.length - 1 ? around.after : "",
+          }),
+          JOINED.test(part) ? 0 : style.letterSpacing,
+          style.size,
+          direction,
+        );
 
         return {
           text: part,
           font,
           style,
+          direction,
+          level,
           glyphs,
           x: 0,
-          width: glyphs.reduce((sum, glyph) => sum + widthOf(glyph, style), 0),
+          width: widthOf(glyphs, style),
         };
       });
-      known.set(text, fragments);
+      known.set(key, fragments);
     }
 
     // Every line has places of its own for them
@@ -454,9 +576,26 @@ class Layout {
     return parts;
   }
 
-  private glyphsOf(text: string, font: Font, { features }: ResolvedStyle): ShapedGlyph[] {
-    const runs = this.plugins?.shaperRuns(text, font.bytes) ?? [{ text, owner: undefined }];
-    const glyphs = runs.flatMap(run => (run.owner?.shaper ?? font).shape(run.text, features));
+  private glyphsOf(
+    text: string,
+    font: Font,
+    { features, letterSpacing }: ResolvedStyle,
+    direction: TextDirection,
+    { before, after }: TextAround,
+  ): ShapedGlyph[] {
+    const runs = this.plugins?.shaperRuns(text, font) ?? [{ text, owner: undefined }];
+    // Letters that are joined would stay close together
+    const used =
+      letterSpacing !== 0 && !JOINED.test(text) ? { ...NO_LIGATURES, ...features } : features;
+    const shaped = runs.map((run, i) =>
+      run.owner
+        ? run.owner.shaper.shape(run.text, used, direction, {
+            before: i === 0 ? before : "",
+            after: i === runs.length - 1 ? after : "",
+          })
+        : font.shape(run.text, used, direction),
+    );
+    const glyphs = (direction === "rtl" ? shaped.reverse() : shaped).flat();
 
     for (const { glyph, text } of glyphs) {
       if (glyph === 0) {
@@ -519,77 +658,69 @@ class Layout {
 
   /** Put the parts of a line next to each other. */
   private place(line: Line): Pick<TextLine, "x" | "width" | "text" | "fragments"> {
-    const { width, align = "left" } = this.options;
-    const spaces =
-      align === "justify" && line.isWrapped && width !== undefined ? this.countSpaces(line) : 0;
-    const stretch = spaces ? (width! - line.width) / spaces : 0;
-    const lineWidth = spaces ? width! : line.width;
-    const fragments: TextFragment[] = [];
-    let x = 0;
-    let left = spaces;
+    const { width } = this.options;
+    const isTurned = line.paragraph.direction === "rtl";
+    const { align = isTurned && width !== undefined ? "right" : "left" } = this.options;
+    // The spaces at the end are outside of the line, and always go the way of the paragraph (L1)
+    const { words, spaces } = splitSpaces(line.fragments);
+    const base = isTurned ? 1 : 0;
+    const parts = [
+      ...(align === "justify" && line.isWrapped && width !== undefined
+        ? justify(words, width - line.width)
+        : words),
+      ...spaces.map(part => ({ ...part, level: base })),
+    ];
+    const lineWidth = widthOfAll(parts) - widthOfAll(spaces);
+    const fragments: Part[] = [];
+    let x = isTurned ? 0 - widthOfAll(spaces) : 0;
 
-    for (const fragment of line.fragments) {
-      const glyphs = stretch
-        ? fragment.glyphs.map(glyph =>
-            isSpace(glyph.text) && left-- > 0
-              ? { ...glyph, advance: glyph.advance + (stretch * 1000) / fragment.style.size }
-              : glyph,
-          )
-        : fragment.glyphs;
-      const fragmentWidth = stretch
-        ? glyphs.reduce((sum, glyph) => sum + widthOf(glyph, fragment.style), 0)
-        : fragment.width;
-
+    for (const place of visualOrder(parts.map(({ level }) => level))) {
+      const part = parts[place];
       const last = fragments.at(-1);
 
       // The words of a line with the same look belong together
-      if (last?.font === fragment.font && last.style === fragment.style) {
+      if (last?.font === part.font && last.style === part.style && last.level === part.level) {
+        const [first, second] = part.level % 2 ? [part, last] : [last, part];
+
         fragments[fragments.length - 1] = {
           ...last,
-          text: last.text + fragment.text,
-          glyphs: [...last.glyphs, ...glyphs],
-          width: last.width + fragmentWidth,
+          text: first.text + second.text,
+          glyphs: [...last.glyphs, ...part.glyphs],
+          width: last.width + part.width,
         };
       } else {
-        fragments.push({ ...fragment, glyphs, x, width: fragmentWidth });
+        fragments.push({ ...part, x });
       }
 
-      x += fragmentWidth;
+      x += part.width;
     }
 
     const free = (width ?? 0) - lineWidth;
+    const isRight = align === "right" || (align === "justify" && isTurned && width !== undefined);
 
     return {
-      x: align === "right" ? free : align === "center" ? free / 2 : 0,
+      x: isRight ? free : align === "center" ? free / 2 : 0,
       width: lineWidth,
-      text: fragments.map(({ text }) => text).join(""),
-      fragments,
+      text: parts.map(({ text }) => text).join(""),
+      fragments: fragments.map(({ level: _, ...fragment }) => fragment),
     };
-  }
-
-  /** How many spaces are in the line, without those at its end. */
-  private countSpaces(line: Line): number {
-    const glyphs = line.fragments.flatMap(fragment => fragment.glyphs);
-    const last = glyphs.findLastIndex(({ text }) => !isSpace(text));
-
-    return glyphs.slice(0, last).filter(({ text }) => isSpace(text)).length;
   }
 
   /** The line with dots at the end, and as much of its text as fits before them. */
   private addEllipsis(line: Line): Line {
     const { width = Infinity } = this.options;
     const { style } = this.runAt(Math.max(line.end - 1, line.start));
-    const dots = this.shape("…", style);
+    const dots = this.shape("…", style, line.paragraph.direction === "rtl" ? 1 : 0);
     const dotsWidth = dots.reduce((sum, dot) => sum + dot.width, 0);
     const chars = charactersOf(this.text.slice(line.start, line.end).trimEnd());
 
     for (;;) {
       const end = line.start + chars.join("").trimEnd().length;
-      const piece = this.piece(line.start, end);
+      const piece = this.piece(line.paragraph, line.start, end);
 
       if (chars.length === 0 || piece.width + dotsWidth <= width + TOLERANCE) {
         return {
-          start: line.start,
+          ...line,
           end,
           fragments: [...piece.fragments, ...dots],
           width: piece.width + dotsWidth,
@@ -602,25 +733,123 @@ class Layout {
   }
 
   /** The text from a place on, with its looks. */
-  private contentFrom(start: number): TextRun[] {
-    return this.runs
+  private contentFrom(start = 0, lines: readonly Line[] = []): TextRun[] {
+    const rest = this.runs
       .filter(run => run.start + run.text.length > start)
       .map(run => ({ ...run.source, text: run.text.slice(Math.max(start - run.start, 0)) }));
+    const paragraph = lines.find(line => line.end >= start)?.paragraph;
+
+    if (paragraph && this.options.direction === undefined && rest.length > 0) {
+      const { direction, end } = paragraph;
+
+      // The letter that has decided about the direction may be gone
+      if ((directionOf(this.text.slice(start, end)) ?? "ltr") !== direction) {
+        rest[0].text = DIRECTION_MARKS[direction] + rest[0].text;
+      }
+    }
+
+    return rest;
   }
 }
 
+const NOTHING_AROUND: TextAround = { before: "", after: "" };
+/** A letter with all its signs */
+const MAX_AROUND = 5;
+
 const isSpace = (text: string): boolean => /^[ \u1680\u2000-\u200a\u205f\u3000]+$/.test(text);
 
-const widthOf = ({ advance }: ShapedGlyph, { size }: ResolvedStyle): number =>
-  (advance * size) / 1000;
+const widthOf = (glyphs: readonly ShapedGlyph[], { size }: ResolvedStyle): number =>
+  (glyphs.reduce((sum, { advance }) => sum + advance, 0) * size) / 1000;
 
-/** Add space behind each letter. The signs on top of a letter come before it. */
-function spread(glyphs: ShapedGlyph[], { size, letterSpacing }: ResolvedStyle): ShapedGlyph[] {
-  return letterSpacing === 0
-    ? glyphs
-    : glyphs.map((glyph, i) =>
-        glyphs[i + 1]?.advance === 0
-          ? glyph
-          : { ...glyph, advance: glyph.advance + (letterSpacing * 1000) / size },
-      );
+const widthOfAll = (fragments: readonly TextFragment[]): number =>
+  fragments.reduce((sum, { width }) => sum + width, 0);
+
+/** Divide the parts of a line into those that are seen, and the spaces at the end of the text. */
+function splitSpaces(parts: readonly Part[]): { words: Part[]; spaces: Part[] } {
+  const words = [...parts];
+  const spaces: Part[] = [];
+
+  for (let part = words.pop(); part; part = words.pop()) {
+    const { text, glyphs, style, direction } = part;
+    const inOrder = direction === "rtl" ? glyphs.toReversed() : glyphs;
+    const count = inOrder.length - 1 - inOrder.findLastIndex(({ text }) => !isSpace(text));
+    const length = inOrder
+      .slice(inOrder.length - count)
+      .reduce((sum, { text }) => sum + text.length, 0);
+
+    if (count === 0) {
+      words.push(part);
+      break;
+    }
+
+    if (count === glyphs.length) {
+      spaces.unshift(part);
+      continue;
+    }
+
+    const at = direction === "rtl" ? count : glyphs.length - count;
+    const [left, right] = [glyphs.slice(0, at), glyphs.slice(at)];
+    const [seen, blank] = direction === "rtl" ? [right, left] : [left, right];
+
+    words.push({
+      ...part,
+      text: text.slice(0, text.length - length),
+      glyphs: seen,
+      width: widthOf(seen, style),
+    });
+    spaces.unshift({
+      ...part,
+      text: text.slice(text.length - length),
+      glyphs: blank,
+      width: widthOf(blank, style),
+    });
+    break;
+  }
+
+  return { words, spaces };
+}
+
+/** Make the spaces between words wider. */
+function justify(parts: readonly Part[], free: number): readonly Part[] {
+  const count = parts.reduce(
+    (sum, { glyphs }) => sum + glyphs.filter(({ text }) => isSpace(text)).length,
+    0,
+  );
+
+  return count === 0
+    ? parts
+    : parts.map(part => {
+        const more = (free * 1000) / count / part.style.size;
+        const glyphs = part.glyphs.map(glyph =>
+          isSpace(glyph.text) ? { ...glyph, advance: glyph.advance + more } : glyph,
+        );
+
+        return { ...part, glyphs, width: widthOf(glyphs, part.style) };
+      });
+}
+
+/** Add space behind each letter. */
+function spread(
+  glyphs: ShapedGlyph[],
+  spacing: number,
+  size: number,
+  direction: TextDirection,
+): ShapedGlyph[] {
+  const more = (spacing * 1000) / size;
+
+  if (more === 0) {
+    return glyphs;
+  }
+
+  return direction === "ltr"
+    ? glyphs.map((glyph, i) =>
+        // The signs on top of a letter come before the space
+        glyphs[i + 1]?.advance === 0 ? glyph : { ...glyph, advance: glyph.advance + more },
+      )
+    : // The space is on the left, and so are the signs, which are drawn before their letter
+      glyphs.map(glyph => ({
+        ...glyph,
+        x: (glyph.x ?? 0) + more,
+        advance: glyph.advance && glyph.advance + more,
+      }));
 }

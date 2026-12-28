@@ -1,8 +1,10 @@
 /** Puts text into form fields, so that it looks as in the programs that people fill them with. */
 
+import { directionOf, levelsOf, type TextDirection, visualOrder } from "../fonts/bidi";
 import type { Font } from "../fonts/font";
 import type { Canvas } from "../graphics/canvas";
 import type { Color } from "../graphics/color";
+import { charactersOf } from "../graphics/line-break";
 import { layoutText, type TextLayout } from "../graphics/text-layout";
 import type { PluginSet } from "../plugins/plugins";
 import { edgeOf, type Frame, innerBox, visibleBox } from "./frame";
@@ -53,9 +55,7 @@ export function fitLine(
   }
 
   const layout = lay(size);
-  // What does not fit is cut at its end, and not at its start
-  const room = Math.max(0, width - layout.width);
-  const x = side + { left: 0, center: room / 2, right: room }[align];
+  const x = side + startOf(text, width - layout.width, align);
 
   return canvas => {
     canvas.drawText(layout, {
@@ -102,14 +102,12 @@ export function fitCells(
   plugins: PluginSet,
 ): Drawing {
   const { fonts, color, align } = look;
-  // A letter with its vowels and tone marks
-  const letters = Array.from(
-    new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(text),
-    ({ segment }) => segment,
-  );
+  const letters = inDrawnOrder(text);
   const cell = frame.width / cells;
   const lay = (size: number) =>
-    letters.map(letter => layoutText(letter, { font: fonts, size, color }, plugins));
+    letters.map(({ letter, direction }) =>
+      layoutText(letter, { font: fonts, size, color, direction }, plugins),
+    );
   let { size } = look;
 
   if (size === 0) {
@@ -148,6 +146,24 @@ export function fitCells(
   };
 }
 
+/** Letters with their vowels and tone marks, from left to right. */
+function inDrawnOrder(text: string): Array<{ letter: string; direction: TextDirection }> {
+  const levels = levelsOf(text, directionOf(text) ?? "ltr");
+  let at = 0;
+  const letters = charactersOf(text).map(letter => {
+    const level = levels?.[at] ?? 0;
+
+    at += letter.length;
+
+    return { letter, level };
+  });
+
+  return visualOrder(letters.map(({ level }) => level)).map(place => ({
+    letter: letters[place].letter,
+    direction: letters[place].level % 2 ? "rtl" : "ltr",
+  }));
+}
+
 /** The lines of a list, from one of them on, with the chosen ones on a colored background. */
 export function fitList(
   options: ReadonlyArray<{ label: string; isChosen: boolean }>,
@@ -159,7 +175,7 @@ export function fitList(
   const { fonts, color, align } = look;
   const { x, width, ...inner } = innerBox(frame);
   const size = look.size || USUAL;
-  const lines: Array<{ layout: TextLayout; y: number; isChosen: boolean }> = [];
+  const lines: Array<{ layout: TextLayout; x: number; y: number; isChosen: boolean }> = [];
   let { y } = inner;
 
   for (const { label, isChosen } of options.slice(top)) {
@@ -169,24 +185,34 @@ export function fitList(
 
     const layout = layoutText(label || " ", { font: fonts, size, color }, plugins);
 
-    lines.push({ layout, y, isChosen });
+    const start = startOf(label, width - 2 * PADDING - layout.width, align);
+
+    lines.push({ layout, x: x + PADDING + start, y, isChosen });
     y += layout.height;
   }
 
   return canvas => {
-    for (const { layout, y: at, isChosen } of lines) {
-      const room = Math.max(0, width - 2 * PADDING - layout.width);
-
+    for (const { layout, x: start, y: at, isChosen } of lines) {
       if (isChosen) {
         canvas.drawRectangle({ x, y: at, width, height: layout.height, fill: CHOSEN });
       }
 
-      canvas.drawText(layout, {
-        x: x + PADDING + { left: 0, center: room / 2, right: room }[align],
-        y: at,
-      });
+      canvas.drawText(layout, { x: start, y: at });
     }
   };
+}
+
+/**
+ * Where a line starts on the left. What does not fit is cut at its end, and not at its start.
+ *
+ * @param room How much is free beside the text. Less than 0 if it is too long
+ */
+function startOf(text: string, room: number, align: FieldAlign): number {
+  if (room < 0) {
+    return directionOf(text) === "rtl" ? room : 0;
+  }
+
+  return { left: 0, center: room / 2, right: room }[align];
 }
 
 /** The largest size that all of the limits allow. */

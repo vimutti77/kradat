@@ -1,12 +1,13 @@
 import { plainBytes } from "../syntax/bytes";
 import { PdfError } from "../syntax/errors";
 import { PdfDict, type PdfRef } from "../syntax/values";
+import type { TextDirection } from "./bidi";
 import { ExistingFont } from "./existing-font";
 import type { FontFile } from "./font-file";
 import type { FontMetrics } from "./metrics";
 import { OpenTypeShaper, partsOf } from "./open-type";
 import { readFont } from "./read-font";
-import { isSfnt } from "./sfnt";
+import { isPlainSfnt, isSfnt, writeTables } from "./sfnt";
 import { type FontFeatures, glyphFor, isInvisible, type ShapedGlyph, shapeSimply } from "./shaping";
 import { standardFont, type StandardFontName, standardFontName } from "./standard-14";
 import { TrueTypeFont } from "./truetype";
@@ -99,6 +100,18 @@ export class Font {
     return this.file.metrics;
   }
 
+  /**
+   * @internal The font as TTF or OTF, also if its file is compressed or has several fonts.
+   * Undefined if there is no file.
+   */
+  get plainFile(): Uint8Array | undefined {
+    const { bytes, file } = this;
+
+    return bytes && file instanceof TrueTypeFont && !isPlainSfnt(bytes)
+      ? writeTables(Array.from(file.tables, ([tag, { bytes }]) => [tag, bytes]))
+      : bytes;
+  }
+
   /** Whether the font can show all of the text. */
   supports(text: string): boolean {
     return this.missing(text).length === 0;
@@ -116,13 +129,13 @@ export class Font {
   }
 
   /** @internal The glyphs for a text. */
-  shape(text: string, features: FontFeatures): ShapedGlyph[] {
+  shape(text: string, features: FontFeatures, direction: TextDirection = "ltr"): ShapedGlyph[] {
     const { file } = this;
 
     if (!(file instanceof TrueTypeFont)) {
-      return shapeSimply(file, text);
+      return shapeSimply(file, text, direction);
     }
 
-    return (this.shaper ??= new OpenTypeShaper(file)).shape(text, features);
+    return (this.shaper ??= new OpenTypeShaper(file)).shape(text, features, direction);
   }
 }

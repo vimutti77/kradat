@@ -188,13 +188,34 @@ export function breakLines(text: string, plugins?: PluginSet): string[] {
 
 let graphemes: Intl.Segmenter | undefined;
 
+/**
+ * Signs that bring the next letter below the one before, or make one picture of both. Runtimes
+ * know this only for some of the writing systems, and older ones for none
+ */
+const JOINS_LETTERS =
+  /[\u094d\u09cd\u0a4d\u0acd\u0b4d\u0c4d\u0ccd\u0d4d\u1039\u17d2\u1a60\u1b44\u1bab\ua9c0]\u200d?$|\u0dca\u200d$/;
+
 /** Divide text into what readers see as one character. */
 export function charactersOf(text: string): string[] {
-  if (typeof Intl.Segmenter !== "function") {
-    return text.match(/\P{M}\p{M}*|^\p{M}+/gu) ?? [];
+  let segments: string[] = text.match(/\P{M}[\p{M}\u200c\u200d]*|^\p{M}+/gu) ?? [];
+
+  if (typeof Intl.Segmenter === "function") {
+    graphemes ??= new Intl.Segmenter(undefined, { granularity: "grapheme" });
+    segments = Array.from(graphemes.segment(text), ({ segment }) => segment);
   }
 
-  graphemes ??= new Intl.Segmenter(undefined, { granularity: "grapheme" });
+  const characters: string[] = [];
 
-  return Array.from(graphemes.segment(text), ({ segment }) => segment);
+  for (const segment of segments) {
+    const last = characters.at(-1);
+
+    // Some signs behind letters count as characters of their own, such as U+1038 of Burmese
+    if (last && (/^\p{M}/u.test(segment) || (isLetter(segment) && JOINS_LETTERS.test(last)))) {
+      characters[characters.length - 1] += segment;
+    } else {
+      characters.push(segment);
+    }
+  }
+
+  return characters;
 }

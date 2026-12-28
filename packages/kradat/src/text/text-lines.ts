@@ -1,6 +1,6 @@
 /** Puts the glyphs of a page together to words and lines, in the order that people read them. */
 
-import { isRightToLeft, toReadingOrder } from "./direction";
+import { balanceOf, isTurned, signsBehindLetters, toReadingOrder } from "./direction";
 import { clustersOf, isBlank, isMark } from "./letters";
 import { type PlacedGlyph, sizeOf } from "./read-glyphs";
 
@@ -34,7 +34,7 @@ export function linesOf(glyphs: readonly PlacedGlyph[]): GlyphLine[] {
   // Text of different angles has nothing to do with each other
   const angles = new Map<number, GlyphLine[]>();
 
-  for (const fragment of withoutCopies(fragmentsOf(glyphs))) {
+  for (const fragment of withoutCopies(fragmentsOf(signsBehindLetters(glyphs)))) {
     const { alongX, alongY } = fragment.glyphs[0].glyph!;
     const angle = Math.round((Math.atan2(alongY, alongX) * 90) / Math.PI);
     const group = angles.get(angle);
@@ -47,14 +47,14 @@ export function linesOf(glyphs: readonly PlacedGlyph[]): GlyphLine[] {
   }
 
   const hasSpaces = glyphs.filter(({ text }) => isBlank(text)).length > glyphs.length * 0.04;
-  const isTurned = isRightToLeft(glyphs);
+  const balance = balanceOf(glyphs);
   const lengthOf = (group: readonly GlyphLine[]) =>
     group.reduce((sum, fragment) => sum + fragment.glyphs.length, 0);
 
   return [...angles.values()]
     .sort((a, b) => lengthOf(b) - lengthOf(a))
     .flatMap(group => inReadingOrder(group))
-    .map(row => toReadingOrder(joinRow(row, hasSpaces), isTurned));
+    .map(row => toReadingOrder(joinRow(row, hasSpaces), balance));
 }
 
 /** Text can follow a curve, with a small turn at each letter: 20 degrees at most */
@@ -127,6 +127,7 @@ function fragmentsOf(glyphs: readonly PlacedGlyph[]): GlyphLine[] {
         // Signs can be anywhere around their letter
         current.glyphs.push({ text, start, end, glyph });
         last.end = Math.max(last.end, end);
+        current.start = Math.min(current.start, start);
         current.end = Math.max(current.end, end);
         continue;
       }
@@ -137,7 +138,8 @@ function fragmentsOf(glyphs: readonly PlacedGlyph[]): GlyphLine[] {
         end - last.start > -em * 1.2 &&
         end - last.start < em * 0.1 &&
         (current.isBackwards || current.glyphs.length === 1) &&
-        !isRightToLeft([glyph]);
+        !isTurned(text) &&
+        !isTurned(last.glyph.text);
 
       if (
         isAlongside &&
@@ -185,8 +187,10 @@ function fragmentsOf(glyphs: readonly PlacedGlyph[]): GlyphLine[] {
 /** Text that goes backwards on the page, as if it went forwards. */
 function turnAround(fragment: GlyphLine): GlyphLine[] {
   const { glyphs, start, end } = fragment;
+  // Spaces and signs are written that way in Arabic and Hebrew, and have no direction themselves
+  const isText = glyphs.some(({ text }) => /[\p{L}\p{N}]/u.test(text));
 
-  return glyphs.length < MIN_BACKWARDS
+  return glyphs.length < MIN_BACKWARDS || !isText
     ? glyphs.map(glyph => ({ ...fragment, start: glyph.start, end: glyph.end, glyphs: [glyph] }))
     : [
         {
@@ -554,14 +558,15 @@ function joinRow(fragments: Row, hasSpaces: boolean): GlyphLine {
   const largest = row.reduce((a, b) => (b.size > a.size ? b : a), first);
   const glyphs: LineGlyph[] = [];
 
-  for (const fragment of row) {
+  for (const [i, fragment] of row.entries()) {
     const last = glyphs.at(-1);
 
     if (last && !isBlank(last.text) && !isBlank(fragment.glyphs[0].text)) {
-      const gap = fragment.start - last.end;
+      // The last glyph can be a sign in the middle of its letter
+      const end = Math.max(last.end, row[i - 1].end);
 
-      if (gap > Math.min(fragment.size, largest.size) * SPACE) {
-        glyphs.push({ text: " ", start: last.end, end: fragment.start });
+      if (fragment.start - end > Math.min(fragment.size, largest.size) * SPACE) {
+        glyphs.push({ text: " ", start: end, end: fragment.start });
       }
     }
 
@@ -587,17 +592,23 @@ function withSpaces({ glyphs, size }: GlyphLine, hasSpaces: boolean): LineGlyph[
   const limit = size * SPACE + spacingOf(glyphs, size, hasSpaces);
   let end = -Infinity;
 
-  for (const glyph of glyphs) {
+  for (const [i, glyph] of glyphs.entries()) {
     const last = result.at(-1);
+    let { start } = glyph;
+
+    // Signs can take space in front of their letter, in text from right to left
+    for (let next = i + 1; next < glyphs.length && isMark(glyphs[next].text); next++) {
+      start = Math.min(start, glyphs[next].start);
+    }
 
     if (
       last &&
-      glyph.start - end > limit &&
+      start - end > limit &&
       !isBlank(last.text) &&
       !isBlank(glyph.text) &&
       !isMark(glyph.text)
     ) {
-      result.push({ text: " ", start: end, end: glyph.start });
+      result.push({ text: " ", start: end, end: start });
     }
 
     result.push(glyph);
@@ -613,10 +624,13 @@ function withSpaces({ glyphs, size }: GlyphLine, hasSpaces: boolean): LineGlyph[
  * @param hasSpaces Whether there are spaces on the page, so that words do not need a gap
  */
 function spacingOf(glyphs: readonly LineGlyph[], size: number, hasSpaces: boolean): number {
-  const gaps = glyphs
-    .slice(1)
-    .map((glyph, i) => ({ gap: glyph.start - glyphs[i].end, glyph, before: glyphs[i] }))
-    .filter(({ glyph }) => !isMark(glyph.text));
+  const letters = clustersOf(glyphs);
+  const gaps = letters.slice(1).map((letter, i) => ({
+    // Signs can be anywhere around their letter
+    gap: letter[0].start - Math.max(...letters[i].map(({ end }) => end)),
+    glyph: letter[0],
+    before: letters[i][0],
+  }));
   const between = gaps
     .filter(({ glyph, before }) => !isBlank(glyph.text) && !isBlank(before.text))
     .map(({ gap }) => gap)

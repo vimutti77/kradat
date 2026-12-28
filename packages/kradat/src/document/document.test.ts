@@ -43,6 +43,25 @@ describe("PdfDocument", () => {
     expect(PdfDocument.load(buffer).pages).toHaveLength(1);
   });
 
+  it("has a direction", () => {
+    const pdf = PdfDocument.create();
+
+    expect(pdf.direction).toBeUndefined();
+    pdf.direction = undefined;
+    expect(pdf.catalog.has("ViewerPreferences")).toBe(false);
+
+    pdf.direction = "rtl";
+    expect(reload(pdf).direction).toBe("rtl");
+    // As viewers expect it (12.2)
+    expect(reload(pdf).catalog.dict("ViewerPreferences")?.name("Direction")).toBe("R2L");
+
+    pdf.direction = "ltr";
+    expect(reload(pdf).direction).toBe("ltr");
+
+    pdf.direction = undefined;
+    expect(reload(pdf).direction).toBeUndefined();
+  });
+
   it("has a language", () => {
     const pdf = PdfDocument.create();
 

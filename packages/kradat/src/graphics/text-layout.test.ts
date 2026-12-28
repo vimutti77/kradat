@@ -2,6 +2,7 @@ import { makeTrueType } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 
 import { Font } from "../fonts/font";
+import type { FontFeatures } from "../fonts/shaping";
 import { PluginSet } from "../plugins/plugins";
 import { breakLines, charactersOf } from "./line-break";
 import { layoutText, type TextContent, type TextOptions } from "./text-layout";
@@ -107,6 +108,21 @@ describe("breakLines", () => {
 describe("charactersOf", () => {
   it("keeps accents with their letter", () => {
     expect(charactersOf("ก้aé👨‍👩‍👧")).toEqual(["ก้", "a", "é", "👨‍👩‍👧"]);
+  });
+});
+
+describe("charactersOf letters that are written as one", () => {
+  // Runtimes divide them, and then a line could begin with the lower half
+  it("keeps them together", () => {
+    expect(charactersOf("ក្មេង")).toEqual(["ក្មេ", "ង"]);
+    expect(charactersOf("क्षत्रिय")).toEqual(["क्ष", "त्रि", "य"]);
+    expect(charactersOf("မန္တလေး")).toEqual(["မ", "န္တ", "လေး"]);
+    expect(charactersOf("ශ්\u200dරී")).toEqual(["ශ්\u200dරී"]);
+  });
+
+  it("divides them where a sign says so", () => {
+    expect(charactersOf("क्\u200cष")).toEqual(["क्\u200c", "ष"]);
+    expect(charactersOf("ක්ෂ")).toEqual(["ක්", "ෂ"]);
   });
 });
 
@@ -292,5 +308,190 @@ describe("layoutText", () => {
 
     expect(width).toBe(7);
     expect(lines[0].fragments[0].glyphs).toEqual([{ glyph: 2, text: "ffi", advance: 700 }]);
+  });
+});
+
+describe("Text from right to left", () => {
+  const CHARS = "אבגדהוabcdef()12.-… \u05b0";
+  const twoWays = Font.load(
+    makeTrueType([
+      { name: ".notdef", width: 1000 },
+      ...Array.from(CHARS, char => ({
+        name: "glyph",
+        chars: char,
+        width: char === " " ? 500 : char === "\u05b0" ? 0 : 1000,
+      })),
+    ]),
+  );
+  const lay = (content: TextContent, options: TextOptions = {}) =>
+    layoutText(content, { font: twoWays, size: 10, ...options });
+  /** The glyphs of each line, from left to right */
+  const seen = (content: TextContent, options: TextOptions = {}): string[] =>
+    lay(content, options).lines.map(({ fragments }) =>
+      fragments
+        .flatMap(({ glyphs }) => glyphs)
+        .map(({ glyph }) => CHARS[glyph - 1])
+        .join(""),
+    );
+
+  it("is drawn from the last letter to the first", () => {
+    expect(seen("אב גד")).toEqual(["דג בא"]);
+    expect(lay("אב גד").lines[0].text).toBe("אב גד");
+    // Words of other languages and numbers keep their direction
+    expect(seen("אב cd 12 גד")).toEqual(["דג cd 12 בא"]);
+    expect(seen("ab גד הו cd")).toEqual(["ab וה דג cd"]);
+  });
+
+  it("has brackets that open to the other side", () => {
+    expect(seen("א (ב)")).toEqual(["(ב) א"]);
+    expect(lay("א (ב)").lines[0].fragments[0].glyphs.map(({ text }) => text)).toEqual([
+      ...[")", "ב", "(", " ", "א"],
+    ]);
+  });
+
+  it("gets its direction from the first letter of each paragraph, or from the caller", () => {
+    expect(seen("א.\na.\n1.")).toEqual([".א", "a.", "1."]);
+    expect(seen("א.\na.\n1.", { direction: "rtl" })).toEqual([".א", ".a", ".1"]);
+    expect(seen("א.\na.\n1.", { direction: "ltr" })).toEqual(["א.", "a.", "1."]);
+  });
+
+  it("begins on the right if it has a width", () => {
+    const placesOf = (options: TextOptions) => lay("אב\nab", options).lines.map(({ x }) => x);
+
+    expect(placesOf({ width: 100 })).toEqual([80, 0]);
+    expect(placesOf({ width: 100, align: "left" })).toEqual([0, 0]);
+    expect(placesOf({ width: 100, align: "center" })).toEqual([40, 40]);
+    // Without a width, there is no right side
+    expect(placesOf({})).toEqual([0, 0]);
+  });
+
+  it("wraps in the order that it is read", () => {
+    const { lines } = lay("אב גד הו", { width: 50 });
+
+    expect(lines.map(({ text }) => text.trim())).toEqual(["אב גד", "הו"]);
+    expect(lines[0].fragments.map(({ text }) => text)).toEqual(["אב גד "]);
+    expect(lines.map(({ x, width }) => [x, width])).toEqual([
+      [5, 45],
+      [30, 20],
+    ]);
+    // The space at the end is outside of the line, on the left
+    expect(lines[0].fragments[0].x).toBe(-5);
+    // In a text from left to right, it stays on the right
+    expect(seen("ab אב גד", { width: 45 })).toEqual(["ab בא ", "דג"]);
+  });
+
+  it("has the hyphen of a divided word on the left", () => {
+    expect(seen("אבג\u00adדהו", { width: 45 })).toEqual(["-גבא", "והד"]);
+  });
+
+  it("is justified", () => {
+    const [line, last] = lay("אב גד הו", { width: 50, align: "justify" }).lines;
+
+    expect([line.x, line.width]).toEqual([0, 50]);
+    expect([last.x, last.width]).toEqual([30, 20]);
+  });
+
+  it("puts parts with their own look where they belong", () => {
+    const [{ fragments }] = lay([
+      "אב ",
+      { text: "גד", color: "#f00" },
+      " ",
+      { text: "ab", underline: true },
+    ]).lines;
+
+    expect(fragments.map(({ text, x, direction }) => [text, x, direction])).toEqual([
+      ["ab", 0, "ltr"],
+      [" ", 20, "rtl"],
+      ["גד", 25, "rtl"],
+      ["אב ", 45, "rtl"],
+    ]);
+  });
+
+  it("ends with dots on the left", () => {
+    expect(seen("אב גד הו", { width: 50, maxLines: 1, ellipsis: true })).toEqual(["…ג בא"]);
+    expect(seen("אב cd ef", { width: 50, maxLines: 1, ellipsis: true })).toEqual(["…c בא"]);
+  });
+
+  it("keeps its direction in what did not fit", () => {
+    // Without the first word, it would go to the right
+    const { rest } = lay("אב cd.", { width: 30, maxLines: 1 });
+
+    expect(rest).toEqual([{ text: "\u200fcd." }]);
+    expect(seen(rest!, { width: 30 })).toEqual([".cd"]);
+    expect(lay("אב cd.", { width: 30, maxLines: 1, direction: "rtl" }).rest).toEqual([
+      { text: "cd." },
+    ]);
+    expect(lay("ab גד.", { width: 30, maxLines: 1 }).rest).toEqual([{ text: "\u200eגד." }]);
+    expect(lay("אב גד.", { width: 30, maxLines: 1 }).rest).toEqual([{ text: "גד." }]);
+  });
+
+  it("has the space between letters on their left, also with marks on them", () => {
+    const [{ fragments, width }] = lay("א\u05b0ב", { letterSpacing: 2 }).lines;
+
+    expect(width).toBe(24);
+    expect(fragments[0].glyphs.map(({ text, x = 0, advance }) => [text, x, advance])).toEqual([
+      ["ב", 200, 1200],
+      ["\u05b0", 200, 0],
+      ["א", 200, 1200],
+    ]);
+  });
+
+  describe("with letters that are joined", () => {
+    /** Tells what it was asked for, and has one glyph for each letter */
+    const asked: string[] = [];
+    let used: FontFeatures = {};
+    const plugins = new PluginSet([
+      {
+        name: "test",
+        script: /\p{Script=Arabic}/u,
+        createShaper: () => ({
+          shape(text, features, direction, { before, after }) {
+            asked.push([before, text, after].join("|"));
+            used = features;
+
+            // A letter is narrow in the middle of a word
+            const glyphs = Array.from(text, (char, i) => ({
+              glyph: 1,
+              text: char,
+              advance: (i > 0 || before) && char !== " " ? 500 : 1000,
+            }));
+
+            return direction === "rtl" ? glyphs.reverse() : glyphs;
+          },
+        }),
+      },
+    ]);
+    const join = (content: TextContent, options: TextOptions = {}) => {
+      asked.length = 0;
+
+      return layoutText(content, { font: twoWays, size: 10, ...options }, plugins).lines;
+    };
+
+    it("tells the plugin what is around a part of a word", () => {
+      join([{ text: "سل", color: "#f00" }, "ام"]);
+      expect(asked).toEqual(["|سل|ام", "سل|ام|"]);
+
+      // Spaces keep words apart
+      join(["سل ", "ام"]);
+      expect(asked).toEqual(["|سل |", "|ام|"]);
+    });
+
+    it("measures a long word as it is seen", () => {
+      // The first letter is 10 wide, and the others are 5
+      expect(join("سلامسلام", { width: 25 }).map(({ text }) => text)).toEqual(["سلام", "سلام"]);
+      expect(asked).toContain("سلام|سلام|");
+    });
+
+    it("does not put space between them", () => {
+      expect(join("سلام", { letterSpacing: 3 })[0].width).toBe(25);
+      // Pictures of several letters are only bad if there is space between the others
+      expect(used).toEqual({});
+    });
+
+    it("can stand next to letters that need no plugin", () => {
+      const [{ glyphs }] = join("سאב")[0].fragments;
+
+      expect(glyphs.map(({ text }) => text)).toEqual(["ב", "א", "س"]);
+    });
   });
 });

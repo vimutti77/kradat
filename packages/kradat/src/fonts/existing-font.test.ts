@@ -62,12 +62,33 @@ describe("a font of a document", () => {
     expect(glyph.advance).toBe(650);
   });
 
+  // They were written next to each other, in their form for a letter that stands alone
+  it("does not write letters that need more than their glyph", () => {
+    const font = fontFrom({
+      10: "<</Type/Font/Subtype/Type0/BaseFont/Arab/Encoding/Identity-H/DescendantFonts[11 0 R]/ToUnicode 13 0 R>>",
+      11: "<</Type/Font/Subtype/CIDFontType2/BaseFont/Arab/DW 500/CIDSystemInfo<</Registry(Adobe)/Ordering(Identity)/Supplement 0>>>>",
+      13: streamSource(
+        "1 begincodespacerange <0000> <FFFF> endcodespacerange " +
+          "2 beginbfchar <0003> <0633> <0004> <05D0> endbfchar",
+      ),
+    });
+
+    expect(font?.missing("سא")).toEqual(["س"]);
+  });
+
   it("is written anew if every viewer has it, with all of its letters", () => {
     const font = fontFrom({
       10: "<</Type/Font/Subtype/Type1/BaseFont/Helvetica/Encoding<</Differences[65/B]>>>>",
     });
 
     expect(font).toBe(Font.standard("Helvetica"));
+  });
+
+  it("writes from right to left", () => {
+    const glyphs = Font.standard("Helvetica").shape("a(b", {}, "rtl");
+
+    expect(glyphs.map(({ text }) => text)).toEqual(["b", "(", "a"]);
+    expect(glyphs[1].glyph).toBe(Font.standard("Helvetica").shape(")", {})[0].glyph);
   });
 
   it("is not one whose letters are drawings", () => {

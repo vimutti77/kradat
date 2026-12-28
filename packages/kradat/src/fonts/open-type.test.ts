@@ -27,20 +27,29 @@ const GLYPHS: GlyphSource[] = [
   { name: "aa", chars: "า", width: 400 },
   { name: "ring", chars: "\u0e4d", width: 0 },
   { name: "tho", chars: "\u0e49", width: 0 },
+  { name: "bet", chars: "ב", width: 500 },
+  { name: "dagesh", chars: "\u05bc", width: 0 },
+  { name: "sheva", chars: "\u05b0", width: 80 },
+  { name: "betdagesh", width: 520 },
+  { name: "open", chars: "(", width: 300 },
+  { name: "close", chars: ")", width: 300 },
+  { name: "alef", chars: "א", width: 500 },
 ];
 const [F, I, FI, A, ACUTE, DOT, ALT] = [1, 2, 3, 4, 5, 6, 7];
 const [KO, AA, RING, THO] = [9, 10, 11, 12];
+const [BET, DAGESH, SHEVA, BET_DAGESH, OPEN, CLOSE, ALEF] = [13, 14, 15, 16, 17, 18, 19];
 
 /** Letters are 1, ligatures 2 and marks 3 */
 const GDEF = subtable(
   1,
   0,
   [
-    ...[2, 4].flatMap(u16),
+    ...[2, 5].flatMap(u16),
     ...[F, I, 1].flatMap(u16),
     ...[FI, FI, 2].flatMap(u16),
     ...[A, A, 1].flatMap(u16),
     ...[ACUTE, DOT, 3].flatMap(u16),
+    ...[DAGESH, SHEVA, 3].flatMap(u16),
   ],
   0,
   0,
@@ -48,6 +57,8 @@ const GDEF = subtable(
 );
 
 const IGNORE_MARKS = 0x08;
+
+const anchor = (x: number, y: number): number[] => [1, x, y & 0xffff].flatMap(u16);
 
 interface FontSource {
   script?: string;
@@ -275,7 +286,6 @@ describe("Placing glyphs", () => {
     shaperOf(source)
       .shape(text, features)
       .map(({ advance }) => advance);
-  const anchor = (x: number, y: number): number[] => [1, x, y & 0xffff].flatMap(u16);
   const ACUTE_ON = (type: number, target: number, place: number[]): LookupSource => ({
     type,
     subtables: [
@@ -407,12 +417,97 @@ describe("Characters", () => {
     expect(() => shaperOf({}).shape("aب")).toThrow("needs a plugin");
   });
 
+  it("name the plugin that knows the rules", () => {
+    for (const letter of "سܐހក្हবதတབᠠᨠꨀꯀ𞤀") {
+      expect(() => shaperOf({}).shape(letter)).toThrow("@kradat/plugin-harfbuzz");
+    }
+  });
+
   it("follow the rules of their own writing system", () => {
     // Only for Thai
     const source = { gsub: [SINGLE], script: "thai" };
 
     expect(shape(source, "a")).toEqual([A]);
     expect(shape({ ...source, script: "DFLT" }, "a")).toEqual([ALT]);
+  });
+});
+
+describe("Text from right to left", () => {
+  const turned = (source: FontSource, text: string) =>
+    shaperOf(source)
+      .shape(text, {}, "rtl")
+      .map(({ glyph, text, x, y, advance }) => ({ glyph, text, at: [x ?? 0, y ?? 0, advance] }));
+
+  it("has the last letter first, and brackets that open to the other side", () => {
+    expect(turned({}, "ב(ב)").map(({ glyph, text }) => [glyph, text])).toEqual([
+      [OPEN, ")"],
+      [BET, "ב"],
+      [CLOSE, "("],
+      [BET, "ב"],
+    ]);
+    // Also if the writing system changes inside of it
+    expect(turned({}, "בa").map(({ glyph }) => glyph)).toEqual([A, BET]);
+  });
+
+  // The dot is behind the vowel in Unicode, and fonts did not find it there
+  it("has the points of Hebrew in the order that fonts expect", () => {
+    const joined: LookupSource = {
+      type: 4,
+      subtables: [subtable(1, coverage(BET), 1, subtable(1, [BET_DAGESH, 2, DAGESH].flatMap(u16)))],
+    };
+    const glyphs = turned({ script: "hebr", feature: "ccmp", gsub: [joined] }, "ב\u05b0\u05bcב");
+
+    expect(glyphs.map(({ glyph, text }) => [glyph, text])).toEqual([
+      [BET, "ב"],
+      [SHEVA, ""],
+      [BET_DAGESH, "ב\u05b0\u05bc"],
+    ]);
+    // The text stays in its order, with or without a glyph for both
+    expect(turned({}, "ב\u05b0\u05bc").map(({ glyph, text }) => [glyph, text])).toEqual([
+      [SHEVA, ""],
+      [DAGESH, ""],
+      [BET, "ב\u05b0\u05bc"],
+    ]);
+  });
+
+  it("puts marks on letters that are drawn after them", () => {
+    const lookup: LookupSource = {
+      type: 4,
+      subtables: [
+        subtable(
+          1,
+          coverage(SHEVA),
+          coverage(BET),
+          1,
+          subtable(1, 0, anchor(40, 0)),
+          subtable(1, anchor(250, -50)),
+        ),
+      ],
+    };
+    const source = { script: "hebr", feature: "mark", gpos: [lookup] };
+
+    expect(turned(source, "ב\u05b0ב").map(({ glyph, at }) => [glyph, ...at])).toEqual([
+      [BET, 0, 0, 500],
+      [SHEVA, 210, -50, 0],
+      [BET, 0, 0, 500],
+    ]);
+  });
+
+  it("leaves marks where the font draws them if it does not place them", () => {
+    expect(turned({}, "ב\u05b0").map(({ glyph, at }) => [glyph, ...at])).toEqual([
+      [SHEVA, 0, 0, 0],
+      [BET, 0, 0, 500],
+    ]);
+  });
+
+  it("has the kerning of old fonts by what is seen", () => {
+    // Pairs are from left to right
+    const table = [0, 1, 0, 20, 1, 1, 0, 0, 0, ALEF, BET, -80 & 0xffff].flatMap(u16);
+    const advances = (text: string) =>
+      turned({ tables: { kern: table } }, text).map(({ at }) => at[2]);
+
+    expect(advances("בא")).toEqual([420, 500]);
+    expect(advances("אב")).toEqual([500, 500]);
   });
 });
 
