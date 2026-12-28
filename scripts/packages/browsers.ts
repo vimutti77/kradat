@@ -87,27 +87,28 @@ async function openSafari(url: string, folder: string): Promise<Close> {
     return ((await response.json()) as { value: { sessionId?: string; message?: string } }).value;
   };
 
-  /** It takes a moment to start */
-  const start = async (tries = 50) => {
-    try {
-      return await order("POST", "", { capabilities: {} });
-    } catch (error) {
-      if (tries === 0) {
-        throw error;
-      }
+  /** The server takes a moment, and does not wait long enough when Safari opens for the first time. */
+  const start = async (until = Date.now() + 120_000): Promise<string> => {
+    const { sessionId, message } = await order("POST", "", { capabilities: {} }).catch(error => ({
+      sessionId: undefined,
+      message: String(error),
+    }));
 
-      await Bun.sleep(200);
-
-      return start(tries - 1);
+    if (sessionId) {
+      return sessionId;
     }
+
+    if (Date.now() > until) {
+      await close();
+      throw new Error(`Safari does not open: ${message}`);
+    }
+
+    await Bun.sleep(200);
+
+    return start(until);
   };
 
-  const { sessionId, message } = await start();
-
-  if (!sessionId) {
-    await close();
-    throw new Error(`Safari does not open: ${message}`);
-  }
+  const sessionId = await start();
 
   await order("POST", `/${sessionId}/url`, { url });
 

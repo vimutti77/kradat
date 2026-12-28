@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { deflateSync } from "node:zlib";
 
-import { findBrowsers } from "./browsers";
+import { findBrowsers, type Open } from "./browsers";
 import { packages, tarballOf } from "./pack";
 
 const root = join(import.meta.dir, "../..");
@@ -156,6 +156,40 @@ async function testBrowsers(): Promise<void> {
   };
   const waiting = new Map<string, (result: string) => void>();
 
+  const testBrowser = async (name: string, open?: Open) => {
+    if (!open) {
+      throw new Error("It is not on this computer");
+    }
+
+    const folder = join(project, `profile-${name}`);
+    const keys = Object.keys(pages).map(page => `${name}, ${page}`);
+    const answers = keys.map(key => {
+      const { promise, resolve } = Promise.withResolvers<string>();
+
+      waiting.set(key, resolve);
+
+      return promise;
+    });
+
+    await mkdir(folder);
+
+    const close = await open(`${server.url.href}?${name}`, folder);
+    const timer = setTimeout(() => {
+      for (const key of keys) {
+        waiting.get(key)?.(NO_ANSWER);
+      }
+    }, TIMEOUT);
+    const texts = await Promise.all(answers);
+
+    clearTimeout(timer);
+
+    const errors = await close();
+
+    for (const [index, key] of keys.entries()) {
+      results.set(key, texts[index] === NO_ANSWER ? `${NO_ANSWER}\n${errors}` : texts[index]);
+    }
+  };
+
   const server = Bun.serve({
     port: 0,
     hostname: "127.0.0.1",
@@ -188,40 +222,9 @@ async function testBrowsers(): Promise<void> {
 
   try {
     await Promise.all(
-      names.map(async name => {
-        const open = installed.get(name);
-
-        if (!open) {
-          results.set(name, "It is not on this computer");
-
-          return;
-        }
-
-        const all = Object.keys(pages).map(async page => {
-          const key = `${name}, ${page}`;
-          const { promise, resolve } = Promise.withResolvers<string>();
-          const timer = setTimeout(() => resolve(NO_ANSWER), TIMEOUT);
-
-          waiting.set(key, resolve);
-          results.set(key, await promise);
-          clearTimeout(timer);
-
-          return key;
-        });
-        const folder = join(project, `profile-${name}`);
-
-        await mkdir(folder);
-
-        const close = await open(`${server.url.href}?${name}`, folder);
-        const keys = await Promise.all(all);
-        const errors = await close();
-
-        for (const key of keys) {
-          if (results.get(key) === NO_ANSWER) {
-            results.set(key, `${NO_ANSWER}\n${errors}`);
-          }
-        }
-      }),
+      names.map(name =>
+        testBrowser(name, installed.get(name)).catch(error => results.set(name, String(error))),
+      ),
     );
   } finally {
     await server.stop(true);
