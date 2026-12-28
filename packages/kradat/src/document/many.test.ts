@@ -64,6 +64,41 @@ describe("many", () => {
     expect(pdf.form.size).toBe(0);
   });
 
+  it("comments on a page", () => {
+    const pdf = withPages(1);
+    const { annotations, dict } = pdf.pages[0];
+
+    dict.set(
+      "Annots",
+      numbers(30_000).map(i =>
+        pdf.objects.add(
+          new PdfDict({
+            Subtype: PdfName.of("Highlight"),
+            Rect: [0, i, 9, i + 9],
+            QuadPoints: [0, i + 9, 9, i + 9, 0, i, 9, i],
+          }),
+        ),
+      ),
+    );
+    expect(annotations.size).toBe(30_000);
+    expect(annotations.flatten()).toEqual([]);
+    expect(annotations.size).toBe(0);
+  });
+
+  it("transparent groups on a page", () => {
+    const pdf = withPages(1);
+    const [page] = pdf.pages;
+
+    for (const x of numbers(30_000)) {
+      page.drawGroup({ opacity: 0.5 }, group => {
+        group.drawRectangle({ x, y: 0, width: 1, height: 1 });
+        group.drawRectangle({ x, y: 1, width: 1, height: 1 });
+      });
+    }
+
+    expect(page.dict.dict("Resources")?.dict("XObject")?.size).toBe(30_000);
+  });
+
   it("pages of a long text", () => {
     const pdf = PdfDocument.create();
     const paragraph = "Some words that go on, and on. ".repeat(40);

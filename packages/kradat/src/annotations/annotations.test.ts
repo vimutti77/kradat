@@ -380,6 +380,24 @@ describe("flattening annotations", () => {
     expect((drawing as PdfStream).dict.get("Subtype")).toBe(PdfName.of("Form"));
   });
 
+  it("takes the answers to a comment and its window away with it", () => {
+    const pdf = withAnnotations(
+      [
+        "/Subtype/Stamp/Rect[0 0 9 9]/AP<</N 20 0 R>>/Popup 11 0 R",
+        "/Subtype/Popup/Rect[0 0 9 9]",
+        "/Subtype/Text/Rect[0 0 9 9]/IRT 10 0 R",
+        "/Subtype/Popup/Rect[0 0 9 9]/Parent 10 0 R",
+        "/Subtype/Text/Rect[0 0 9 9]",
+      ],
+      { objects: { 20: SQUARE } },
+    );
+    const { annotations, dict } = pdf.pages[0];
+
+    // Neither says how it looks
+    expect(annotations.flatten()).toHaveLength(2);
+    expect(dict.array("Annots")?.map(String)).toEqual(["14 0 R"]);
+  });
+
   it("keeps links, and gives back what it cannot draw", () => {
     const pdf = withAnnotations([
       "/Subtype/Link/Rect[0 0 9 9]/A<</S/URI/URI(x)>>",

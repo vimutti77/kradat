@@ -4,7 +4,7 @@ import { ascii, ByteBuffer } from "../syntax/bytes";
 import { PdfError } from "../syntax/errors";
 import { serialize } from "../syntax/serialize";
 import type { ObjectStore } from "../syntax/store";
-import { PdfDict, PdfName, type PdfRef, type PdfValue } from "../syntax/values";
+import { PdfDict, PdfName, PdfRef, type PdfValue } from "../syntax/values";
 import { type Color, componentsOf } from "./color";
 import type { Matrix } from "./matrix";
 
@@ -32,7 +32,8 @@ const PREFIXES: Record<ResourceKind, string> = {
 
 /** Gives names to what content uses, in the dictionary that the content belongs to. */
 export class Resources {
-  private readonly names = new Map<PdfRef, string>();
+  /** For each kind, the names of all objects that are in the dictionary */
+  private readonly names = new Map<ResourceKind, Map<PdfRef, string>>();
 
   /**
    * @param dict Its own dictionary, that nothing else uses
@@ -45,20 +46,37 @@ export class Resources {
 
   /** The name of an object. It is added if it is not there yet. */
   nameOf(kind: ResourceKind, ref: PdfRef): string {
-    let name = this.names.get(ref);
+    const names = this.namesOf(kind);
+    let name = names.get(ref);
 
     if (name === undefined) {
       const entries = this.dict.dict(kind) ?? new PdfDict();
 
       this.dict.set(kind, entries);
-      name =
-        entries.keys().find(key => entries.raw(key) === ref) ??
-        this.unusedName(entries, PREFIXES[kind]);
+      name = this.unusedName(entries, PREFIXES[kind]);
       entries.set(name, ref);
-      this.names.set(ref, name);
+      names.set(ref, name);
     }
 
     return name;
+  }
+
+  private namesOf(kind: ResourceKind): Map<PdfRef, string> {
+    let names = this.names.get(kind);
+
+    if (!names) {
+      names = new Map();
+
+      for (const [name, value] of this.dict.dict(kind)?.entries() ?? []) {
+        if (value instanceof PdfRef && !names.has(value)) {
+          names.set(value, name);
+        }
+      }
+
+      this.names.set(kind, names);
+    }
+
+    return names;
   }
 
   private unusedName(entries: PdfDict, prefix: string): string {

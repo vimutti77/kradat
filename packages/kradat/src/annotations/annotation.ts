@@ -106,25 +106,7 @@ export class PdfAnnotation {
 
   /** Remove it from the page, with the answers to it. */
   remove(): void {
-    const { dict, page, ref } = this;
-    const isGone = (value: PdfValue): boolean => {
-      const other = deref(value);
-
-      return (
-        other === dict ||
-        (other instanceof PdfDict &&
-          // The window that shows the text of a comment is an annotation too (12.5.6.14)
-          (dict.dict("Popup") === other ||
-            (ref !== undefined && (other.raw("Parent") === ref || other.raw("IRT") === ref))))
-      );
-    };
-    const all = page.dict.array("Annots") ?? [];
-
-    page.dict.set("Annots", orNothing(all.filter(item => !isGone(item))));
-
-    if (ref) {
-      page.context.objects.remove(ref);
-    }
+    removeAll(this.page, [this]);
   }
 
   /**
@@ -132,13 +114,18 @@ export class PdfAnnotation {
    * changes nothing, if the file does not say how it looks.
    */
   flatten(): boolean {
-    const isDrawn = drawAppearance(this.page, this.dict);
+    const isDrawn = this.draw();
 
     if (isDrawn) {
       this.remove();
     }
 
     return isDrawn;
+  }
+
+  /** @internal Draw what it looks like on the page. Gives false if the file does not say it. */
+  draw(): boolean {
+    return drawAppearance(this.page, this.dict);
   }
 
   private get flags(): number {
@@ -189,7 +176,8 @@ export class PdfTextMarkup extends PdfAnnotation {
     return quads;
   }
 
-  override flatten(): boolean {
+  /** @internal */
+  override draw(): boolean {
     // Some programs leave it to the viewer how it looks
     if (!this.dict.dict("AP")) {
       const { page, color, quads } = this;
@@ -199,12 +187,10 @@ export class PdfTextMarkup extends PdfAnnotation {
         drawMarkup(page, quads, { style, color, opacity: this.dict.number("CA") });
       }
 
-      this.remove();
-
       return true;
     }
 
-    return super.flatten();
+    return super.draw();
   }
 }
 
@@ -224,6 +210,37 @@ function toQuad([a, b, c, d]: readonly [Point, Point, Point, Point]): Quad {
   return isUpright
     ? [topLeft, topRight, bottomRight, bottomLeft]
     : [bottomLeft, bottomRight, topRight, topLeft];
+}
+
+/**
+ * Take annotations off a page, with the answers to them. All at once, because each time takes a
+ * look at everything that is there.
+ */
+export function removeAll(page: PdfPage, annotations: readonly PdfAnnotation[]): void {
+  const { objects } = page.context;
+  const refs = new Set<PdfValue>(annotations.flatMap(({ ref }) => ref ?? []));
+  // The window that shows the text of a comment is an annotation too (12.5.6.14)
+  const dicts = new Set<PdfValue>(
+    annotations.flatMap(({ dict }) => [dict, dict.dict("Popup") ?? dict]),
+  );
+  const isGone = (item: PdfValue): boolean => {
+    const other = deref(item);
+
+    return (
+      dicts.has(other) ||
+      (other instanceof PdfDict &&
+        (refs.has(other.raw("Parent") ?? null) || refs.has(other.raw("IRT") ?? null)))
+    );
+  };
+  const all = page.dict.array("Annots") ?? [];
+
+  page.dict.set("Annots", orNothing(all.filter(item => !isGone(item))));
+
+  for (const { ref } of annotations) {
+    if (ref) {
+      objects.remove(ref);
+    }
+  }
 }
 
 const orNothing = <T>(items: T[]): T[] | undefined => (items.length > 0 ? items : undefined);

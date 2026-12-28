@@ -6,7 +6,14 @@ import type { PdfStamp } from "../graphics/stamp";
 import { layoutText, type TextContent, type TextOptions } from "../graphics/text-layout";
 import { deref, PdfDict, PdfName, PdfString } from "../syntax/values";
 import { type Area, type Quad, quadsOf } from "../text/page-text";
-import { type PdfAnnotation, PdfLink, PdfTextMarkup, toAnnotation, typeOf } from "./annotation";
+import {
+  type PdfAnnotation,
+  PdfLink,
+  PdfTextMarkup,
+  removeAll,
+  toAnnotation,
+  typeOf,
+} from "./annotation";
 import { newAppearance, PRINT } from "./appearance";
 import { writeDefaultAppearance } from "./default-appearance";
 import { drawMarkup, markupColor, type MarkupStyle } from "./markup";
@@ -233,7 +240,12 @@ export class PdfAnnotations implements Iterable<PdfAnnotation> {
    * stay, and so does what the file does not say the look of: the result has those.
    */
   flatten(): PdfAnnotation[] {
-    return this.all.filter(annotation => annotation.type !== "link" && !annotation.flatten());
+    const annotations = this.all.filter(({ type }) => type !== "link");
+    const drawn = new Set(annotations.filter(annotation => annotation.draw()));
+
+    removeAll(this.page, [...drawn]);
+
+    return annotations.filter(annotation => !drawn.has(annotation));
   }
 
   private get all(): PdfAnnotation[] {
