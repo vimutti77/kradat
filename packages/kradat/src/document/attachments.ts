@@ -126,7 +126,7 @@ export class PdfAttachments implements Iterable<PdfAttachment> {
     const { objects, catalog } = this;
     const ref = objects.refOf(dict) ?? objects.add(dict);
 
-    this.delete(name);
+    this.remove(name);
     this.write(this.entries().set(name, ref));
 
     if (dict.has("AFRelationship")) {
@@ -137,7 +137,7 @@ export class PdfAttachments implements Iterable<PdfAttachment> {
   }
 
   /** Remove a file. Gives whether there was one. */
-  delete(name: string): boolean {
+  remove(name: string): boolean {
     const entries = this.entries();
     const value = entries.get(name);
 

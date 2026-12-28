@@ -1,19 +1,26 @@
 import { makePdf, ONE_PAGE } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 
-import { PDF } from "../document/pdf";
+import { PdfDocument } from "../document/document";
 
-const load = (): PDF => PDF.load(makePdf({ objects: ONE_PAGE }));
+const load = (): PdfDocument => PdfDocument.load(makePdf({ objects: ONE_PAGE }));
 
 describe("PdfSignatureField", () => {
   it("is added for a later signature", () => {
     const pdf = load();
     const [page] = pdf.pages;
 
-    pdf.form.addSignature("ceo", { page, x: 10, y: 20, width: 90, height: 30, label: "The CEO" });
+    pdf.form.addSignatureField("ceo", {
+      page,
+      x: 10,
+      y: 20,
+      width: 90,
+      height: 30,
+      label: "The CEO",
+    });
 
-    const again = PDF.load(pdf.save());
-    const field = again.form.signature("ceo");
+    const again = PdfDocument.load(pdf.save());
+    const field = again.form.signatureField("ceo");
 
     expect(field.label).toBe("The CEO");
     expect(field.places[0].page).toBe(again.pages[0]);
@@ -27,13 +34,13 @@ describe("PdfSignatureField", () => {
   it("shows a drawing", () => {
     const pdf = load();
     const [page] = pdf.pages;
-    const field = pdf.form.addSignature("s", { page, x: 10, y: 20, width: 90, height: 30 });
+    const field = pdf.form.addSignatureField("s", { page, x: 10, y: 20, width: 90, height: 30 });
     const stamp = pdf.createStamp({ width: 180, height: 60 });
 
     stamp.drawText("Signed", { x: 20, y: 20, size: 20 });
     field.setLook(stamp);
 
-    const again = PDF.load(pdf.save());
+    const again = PdfDocument.load(pdf.save());
 
     again.form.flatten();
 
@@ -47,7 +54,7 @@ describe("PdfSignatureField", () => {
 
   it("cannot be filled", () => {
     const pdf = load();
-    const field = pdf.form.addSignature("s", { page: pdf.pages[0] });
+    const field = pdf.form.addSignatureField("s", { page: pdf.pages[0] });
 
     expect(() => pdf.form.fill({ s: "x" })).toThrow('"s" can only be signed');
     expect(field.places[0].box.width).toBe(0);
@@ -57,6 +64,8 @@ describe("PdfSignatureField", () => {
     const pdf = load();
     const [page] = pdf.pages;
 
-    expect(() => pdf.form.addSignature("s", { page, x: 0, y: 0, width: 10 })).toThrow("10 × 0");
+    expect(() => pdf.form.addSignatureField("s", { page, x: 0, y: 0, width: 10 })).toThrow(
+      "10 × 0",
+    );
   });
 });

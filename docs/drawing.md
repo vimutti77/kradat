@@ -7,7 +7,7 @@ same methods, and draws behind it.
 ## Text
 
 ```ts
-import { Font, PDF } from "kradat";
+import { Font, PdfDocument } from "kradat";
 
 const font = Font.load(fontFile);
 

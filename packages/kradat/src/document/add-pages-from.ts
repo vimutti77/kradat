@@ -3,12 +3,12 @@
 import type { ObjectCopier } from "../syntax/copy";
 import { readNameTree } from "../syntax/name-tree";
 import { deref, PdfDict, PdfName, PdfRef, PdfString, type PdfValue } from "../syntax/values";
-import { copyAnnotations, type Renamed } from "./append-annotations";
-import type { BookmarkOptions, PdfBookmark } from "./outline";
+import type { BookmarkOptions, PdfBookmark } from "./bookmarks";
+import { copyAnnotations, type Renamed } from "./copy-annotations";
+import type { PdfDocument } from "./document";
 import type { PdfPage } from "./page";
-import type { PDF } from "./pdf";
 
-export interface AppendOptions {
+export interface AddPagesFromOptions {
   /** Numbers of the pages to take, counted from 0, in this order. Defaults to all */
   pages?: readonly number[];
   /** Where to put them. Defaults to the end */
@@ -17,7 +17,7 @@ export interface AppendOptions {
   bookmarks?: boolean;
 }
 
-export interface AppendResult {
+export interface AddedPages {
   /** The copies, which are pages of this document now */
   pages: PdfPage[];
   /** Attachments that had to get another name, because there was one with theirs */
@@ -26,13 +26,13 @@ export interface AppendResult {
   renamedFields: Renamed[];
 }
 
-export function append(
-  source: PDF,
-  target: PDF,
+export function addPagesFrom(
+  source: PdfDocument,
+  target: PdfDocument,
   copier: ObjectCopier,
-  options: AppendOptions,
+  options: AddPagesFromOptions,
   insert: (ref: PdfRef, dict: PdfDict) => PdfPage,
-): AppendResult {
+): AddedPages {
   const numbers = options.pages ?? [...source.pages.keys()];
   const copies = numbers.map(number => {
     const dict = new PdfDict();
@@ -71,8 +71,8 @@ export function append(
   if (options.bookmarks ?? true) {
     const isComplete = options.pages === undefined;
 
-    for (const bookmark of source.outline) {
-      copyBookmark(bookmark, target.outline, copiedPages, isComplete);
+    for (const bookmark of source.bookmarks) {
+      copyBookmark(bookmark, target.bookmarks, copiedPages, isComplete);
     }
   }
 
@@ -95,7 +95,7 @@ function copyPage(page: PdfPage, dict: PdfDict, copier: ObjectCopier): void {
 }
 
 /** Let links lead to places instead of names, which mean something else in another document. */
-function resolveNames(page: PdfDict, source: PDF, copier: ObjectCopier): void {
+function resolveNames(page: PdfDict, source: PdfDocument, copier: ObjectCopier): void {
   let names: Map<string, PdfValue> | undefined;
 
   const resolve = (value: PdfValue | undefined): PdfValue | undefined => {
@@ -140,7 +140,7 @@ function resolveNames(page: PdfDict, source: PDF, copier: ObjectCopier): void {
 }
 
 /** List the layers that came with the pages. */
-function copyLayers(source: PDF, target: PDF, copier: ObjectCopier): void {
+function copyLayers(source: PdfDocument, target: PdfDocument, copier: ObjectCopier): void {
   const known = new Set([...target.layers].map(({ ref }) => ref));
 
   for (const layer of source.layers) {
@@ -191,11 +191,11 @@ const leadsTo = (bookmark: PdfBookmark, pages: ReadonlyMap<PdfPage, PdfPage>, de
   );
 
 function copyAttachments(
-  source: PDF,
-  target: PDF,
+  source: PdfDocument,
+  target: PdfDocument,
   copier: ObjectCopier,
-): AppendResult["renamedAttachments"] {
-  const renamed: AppendResult["renamedAttachments"] = [];
+): AddedPages["renamedAttachments"] {
+  const renamed: AddedPages["renamedAttachments"] = [];
 
   for (const { name, dict } of source.attachments) {
     let to = name;

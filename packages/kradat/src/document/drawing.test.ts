@@ -7,13 +7,13 @@ import type { Canvas } from "../graphics/canvas";
 import { Matrix } from "../graphics/matrix";
 import { readContent } from "../graphics/read-content";
 import { PdfDict, PdfName, PdfStream, PdfString, type PdfValue } from "../syntax/values";
+import { PdfDocument } from "./document";
 import type { PdfPage } from "./page";
 import { pageContent } from "./page-content";
-import { PDF } from "./pdf";
 
 const IMAGE = makeJpeg({ width: 30, height: 20, components: 3 });
 
-const newPage = (): PdfPage => PDF.create().addPage({ size: { width: 200, height: 100 } });
+const newPage = (): PdfPage => PdfDocument.create().addPage({ size: { width: 200, height: 100 } });
 
 /** The operators that a page has, one in each line */
 function contentOf(page: PdfPage): string[] {
@@ -221,7 +221,7 @@ describe("Text on a page", () => {
         { name: "a", chars: "a", width: 500 },
       ]),
     );
-    const page = PDF.create({ plugins }).addPage();
+    const page = PdfDocument.create({ plugins }).addPage();
 
     page.drawText("a".repeat(10), { x: 0, y: 0, font });
 
@@ -250,7 +250,7 @@ describe("Text on a page", () => {
         { name: "a", chars: "a", width: 500 },
       ]),
     );
-    const page = PDF.create({ plugins }).addPage();
+    const page = PdfDocument.create({ plugins }).addPage();
 
     page.drawText("aa", { x: 0, y: 0, font, size: 10 });
 
@@ -288,7 +288,7 @@ describe("Text on a page", () => {
         { name: "a", chars: "ab ", width: 500 },
       ]),
     );
-    const page = PDF.create({ plugins }).addPage();
+    const page = PdfDocument.create({ plugins }).addPage();
 
     page.drawText("aa ab aa", { x: 0, y: 0, font });
 
@@ -316,7 +316,7 @@ describe("Text on a page", () => {
   });
 
   it("can be measured before it is drawn", () => {
-    const pdf = PDF.create();
+    const pdf = PdfDocument.create();
     const page = pdf.addPage();
     const layout = pdf.layoutText("some text", { width: 30 });
 
@@ -403,7 +403,7 @@ describe("Groups", () => {
   });
 
   it("belong to a layer", () => {
-    const pdf = PDF.create();
+    const pdf = PdfDocument.create();
     const page = pdf.addPage();
     const layer = pdf.layers.add("Notes");
 
@@ -413,9 +413,9 @@ describe("Groups", () => {
 
     expect(lines[2]).toBe("/OC /L1 BDC");
     expect(lines.at(-2)).toBe("EMC");
-    expect(() => page.drawGroup({ layer: PDF.create().layers.add("Other") }, () => {})).toThrow(
-      "another document",
-    );
+    expect(() =>
+      page.drawGroup({ layer: PdfDocument.create().layers.add("Other") }, () => {}),
+    ).toThrow("another document");
   });
 
   it("end properly after an error", () => {
@@ -434,7 +434,7 @@ describe("Groups", () => {
 
 describe("Stamps", () => {
   it("are in the file only once", () => {
-    const pdf = PDF.create();
+    const pdf = PdfDocument.create();
     const stamp = pdf.createStamp({ width: 100, height: 50 });
 
     stamp.drawText("Paid", { x: 0, y: 0 });
@@ -443,7 +443,7 @@ describe("Stamps", () => {
       pdf.addPage({ size: "a4" }).drawStamp(stamp, { x: 10, y: 20, width: 200 });
     }
 
-    const saved = PDF.load(pdf.save());
+    const saved = PdfDocument.load(pdf.save());
     const refs = saved.pages.map(page => page.dict.dict("Resources")?.dict("XObject")?.raw("X1"));
 
     expect(new Set(refs).size).toBe(1);
@@ -452,7 +452,7 @@ describe("Stamps", () => {
   });
 
   it("can be drawn on after they were used", () => {
-    const pdf = PDF.create();
+    const pdf = PdfDocument.create();
     const stamp = pdf.createStamp({ width: 100, height: 50 });
 
     pdf.addPage().drawStamp(stamp, { x: 0, y: 0 });
@@ -465,7 +465,7 @@ describe("Stamps", () => {
   });
 
   it("stay in their document", () => {
-    const stamp = PDF.create().createStamp({ width: 1, height: 1 });
+    const stamp = PdfDocument.create().createStamp({ width: 1, height: 1 });
 
     expect(() => newPage().drawStamp(stamp, { x: 0, y: 0 })).toThrow("another document");
   });
@@ -473,7 +473,7 @@ describe("Stamps", () => {
 
 describe("Pages that have content", () => {
   const load = (content: string, more = ""): PdfPage =>
-    PDF.load(
+    PdfDocument.load(
       makePdf({
         objects: {
           1: "<</Type/Catalog/Pages 2 0 R>>",
@@ -551,8 +551,8 @@ describe("Pages that have content", () => {
 
   it("can be drawn on again after saving", () => {
     const page = newPage();
-    const pdf = PDF.create();
-    const [copy] = pdf.append(PDF.create()).pages;
+    const pdf = PdfDocument.create();
+    const [copy] = pdf.addPagesFrom(PdfDocument.create()).pages;
 
     expect(copy).toBeUndefined();
     page.drawText("one", { x: 0, y: 0 });
@@ -564,8 +564,8 @@ describe("Pages that have content", () => {
 
 describe("Drawing pages", () => {
   it("puts a page of another document on a page", () => {
-    const source = PDF.create();
-    const target = PDF.create();
+    const source = PdfDocument.create();
+    const target = PdfDocument.create();
     const page = source.addPage({ size: { width: 100, height: 200 }, rotation: 90 });
 
     page.drawText("source", { x: 0, y: 0 });
@@ -581,7 +581,7 @@ describe("Drawing pages", () => {
     });
     sheet.drawPage(page, { x: 0, y: 50, width: 100 });
 
-    const saved = PDF.load(target.save()).pages[0];
+    const saved = PdfDocument.load(target.save()).pages[0];
     const objects = saved.dict.dict("Resources")?.dict("XObject");
 
     expect(objects?.size).toBe(1);
@@ -591,7 +591,7 @@ describe("Drawing pages", () => {
   });
 
   it("shows a page as it is at that time", () => {
-    const pdf = PDF.create();
+    const pdf = PdfDocument.create();
     const [first, second] = [pdf.addPage(), pdf.addPage()];
     const draw = () => second.drawPage(first, { x: 0, y: 0 });
 
@@ -618,16 +618,16 @@ describe("Documents with drawings", () => {
         { name: "b", chars: "b", width: 500 },
       ]),
     );
-    const source = PDF.create();
-    const target = PDF.create();
+    const source = PdfDocument.create();
+    const target = PdfDocument.create();
 
     source.addPage().drawText("a", { x: 0, y: 0, font });
-    target.append(source);
+    target.addPagesFrom(source);
     // The copy of the font had only the letters of the first page
     source.addPage().drawText("b", { x: 0, y: 0, font });
-    target.append(source, { pages: [1] });
+    target.addPagesFrom(source, { pages: [1] });
 
-    expect(PDF.load(target.save()).pages.map(textIn)).toEqual(["a", "b"]);
+    expect(PdfDocument.load(target.save()).pages.map(textIn)).toEqual(["a", "b"]);
   });
 
   it("can be saved as an update", () => {
@@ -638,13 +638,13 @@ describe("Documents with drawings", () => {
         3: "<</Type/Page/Parent 2 0 R/MediaBox[0 0 9 9]>>",
       },
     });
-    const pdf = PDF.load(original);
+    const pdf = PdfDocument.load(original);
 
     pdf.pages[0].drawText("new", { x: 0, y: 0 });
 
     const saved = pdf.save({ incremental: true });
 
     expect(saved.subarray(0, original.length)).toEqual(original);
-    expect(textIn(PDF.load(saved).pages[0])).toBe("new");
+    expect(textIn(PdfDocument.load(saved).pages[0])).toBe("new");
   });
 });

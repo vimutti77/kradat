@@ -6,9 +6,9 @@ kradat takes the bytes of a file and gives bytes back. Where they come from is u
 `fetch()`, or an `<input type="file">`. Nothing here is asynchronous.
 
 ```ts
-import { PDF } from "kradat";
+import { PdfDocument } from "kradat";
 
-const pdf = PDF.load(file);
+const pdf = PdfDocument.load(file);
 
 pdf.info.title = "Water bill";
 pdf.language = "th";
@@ -28,7 +28,7 @@ const bytes = pdf.save();
 Pages are counted from 0.
 
 ```ts
-const pdf = PDF.create();
+const pdf = PdfDocument.create();
 
 pdf.addPage(); // A4
 pdf.addPage({ size: "letter", landscape: true });
@@ -48,13 +48,13 @@ goes up.
 ## Merge and split
 
 ```ts
-const all = PDF.merge([file, otherFile]);
+const all = PdfDocument.merge([file, otherFile]);
 
 // Pages 2 and 3 of one document in front of another
-const { pages, renamedFields } = pdf.append(PDF.load(file), { pages: [1, 2], at: 0 });
+const { pages, renamedFields } = pdf.addPagesFrom(PdfDocument.load(file), { pages: [1, 2], at: 0 });
 
 // A new document from some of the pages
-const part = pdf.extract([0]);
+const part = pdf.extractPages([0]);
 ```
 
 Links, comments, form fields, layers and the bookmarks of the pages come along. Attachments do so if all
@@ -71,7 +71,7 @@ pdf.protect({
   permissions: { copy: false, print: false },
 });
 
-const copy = PDF.load(pdf.save(), { password: "to open it" });
+const copy = PdfDocument.load(pdf.save(), { password: "to open it" });
 
 copy.protection; // { permissions: { copy: false, … }, isOwner: false }
 ```
@@ -82,7 +82,7 @@ them respect: only the user password keeps people from reading a document.
 ## Bookmarks and attachments
 
 ```ts
-const chapter = pdf.outline.add({ title: "Chapter 1", page: pdf.pages[0] });
+const chapter = pdf.bookmarks.add({ title: "Chapter 1", page: pdf.pages[0] });
 
 chapter.add({ title: "Section 1.1", page: pdf.pages[0], y: 300 });
 chapter.add({ title: "Website", url: "https://example.com" });
@@ -103,7 +103,7 @@ What a caller can cause is a `PdfError` with a `code` to tell the cases apart.
 
 ```ts
 try {
-  PDF.load(protectedFile);
+  PdfDocument.load(protectedFile);
 } catch (error) {
   if (error instanceof PdfError && error.code === "password") {
     console.log("Ask for the password");

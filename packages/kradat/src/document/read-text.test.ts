@@ -4,8 +4,8 @@ import { describe, expect, it } from "bun:test";
 import { Font } from "../fonts/font";
 import type { Point } from "../graphics/matrix";
 import { type DictEntries, PdfDict, PdfName, PdfStream } from "../syntax/values";
+import { PdfDocument } from "./document";
 import type { PdfPage } from "./page";
-import { PDF } from "./pdf";
 
 const name = (text: string): PdfName => PdfName.of(text);
 const dict = (entries: DictEntries): PdfDict => new PdfDict(entries);
@@ -49,7 +49,7 @@ interface PageOptions {
 /** A page of 300 by 200 with some text operators. Their y goes up from the bottom */
 function pageOf(content: string, options: PageOptions = {}): PdfPage {
   const { font = fontOf(LETTERS), resources, size = { width: 300, height: 200 } } = options;
-  const page = PDF.create().addPage({ size });
+  const page = PdfDocument.create().addPage({ size });
 
   page.dict.set("Resources", dict({ Font: dict({ F: font }), ...resources }));
   page.dict.set("Contents", stream(content));
@@ -373,7 +373,7 @@ describe("Thai", () => {
         { name: "aa", chars: "\u0e32", width: 400 },
       ]),
     );
-    const page = PDF.create().addPage();
+    const page = PdfDocument.create().addPage();
 
     page.drawText(text, { x: 20, y: 20, font });
     expect(page.readText().text).toBe(text);
@@ -443,7 +443,7 @@ describe("content", () => {
   });
 
   it("is left out in hidden layers", () => {
-    const pdf = PDF.create();
+    const pdf = PdfDocument.create();
     const page = pdf.addPage();
     const [on, off] = [pdf.layers.add("On"), pdf.layers.add("Off", { visible: false })];
     const rule = (P: string) => dict({ Type: name("OCMD"), OCGs: [on.ref, off.ref], P: name(P) });
@@ -567,7 +567,7 @@ describe("find()", () => {
   });
 
   it("goes through all pages of a document", () => {
-    const pdf = PDF.create();
+    const pdf = PdfDocument.create();
 
     for (const text of ["first page", "second", "last page"]) {
       pdf.addPage().drawText(text, { x: 10, y: 10 });
@@ -579,7 +579,7 @@ describe("find()", () => {
 
 describe("text that was drawn", () => {
   it("is read back with its lines", () => {
-    const pdf = PDF.create();
+    const pdf = PdfDocument.create();
     const page = pdf.addPage();
     const layout = pdf.layoutText(
       "Text with several words, “quotes” and an AVATAR – to see that it stays the same. ".repeat(3),
@@ -588,7 +588,7 @@ describe("text that was drawn", () => {
 
     page.drawText(layout, { x: 30, y: 40 });
 
-    const text = PDF.load(pdf.save()).pages[0].readText();
+    const text = PdfDocument.load(pdf.save()).pages[0].readText();
 
     expect(text.lines.map(line => line.text)).toEqual(layout.lines.map(line => line.text.trim()));
     expect(text.lines[0].box.x).toBeCloseTo(30, 1);

@@ -95,7 +95,7 @@ abstract class BookmarkList implements Iterable<PdfBookmark> {
 }
 
 /** The bookmarks of a document. */
-export class PdfOutline extends BookmarkList {
+export class PdfBookmarks extends BookmarkList {
   /** @internal */
   constructor(context: Context) {
     super(context, undefined);
@@ -210,7 +210,7 @@ export class PdfBookmark extends BookmarkList {
   }
 
   /** Remove the bookmark, with those below it. */
-  delete(): void {
+  remove(): void {
     const { dict, parent, context } = this;
     const previous = dict.dict("Prev");
     const next = dict.dict("Next");

@@ -62,7 +62,7 @@ const ALLOWED_CHANGES = ["nothing", "forms", "comments"] as const;
 const SIGNATURES_EXIST = 1;
 const APPEND_ONLY = 2;
 
-export async function addSignature(
+export async function saveSigned(
   document: SignedDocument,
   options: SignatureOptions,
   sign: SignBytes,
@@ -264,7 +264,7 @@ function fieldFor(
     name = `Signature${i}`;
   }
 
-  const field = form.addSignature(name, { page: pages[0] });
+  const field = form.addSignatureField(name, { page: pages[0] });
 
   undo.push(() => field.remove());
 

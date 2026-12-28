@@ -70,7 +70,7 @@ export class PdfForm implements Iterable<AnyField> {
   }
 
   /** The text field with a name. Like the methods for other kinds, it throws if there is none. */
-  text(name: string): PdfTextField {
+  textField(name: string): PdfTextField {
     return this.need(name, "text", PdfTextField);
   }
 
@@ -78,7 +78,7 @@ export class PdfForm implements Iterable<AnyField> {
     return this.need(name, "checkbox", PdfCheckbox);
   }
 
-  radio(name: string): PdfRadioGroup {
+  radioGroup(name: string): PdfRadioGroup {
     return this.need(name, "radio", PdfRadioGroup);
   }
 
@@ -86,11 +86,11 @@ export class PdfForm implements Iterable<AnyField> {
     return this.need(name, "dropdown", PdfDropdown);
   }
 
-  list(name: string): PdfListField {
+  listField(name: string): PdfListField {
     return this.need(name, "list", PdfListField);
   }
 
-  signature(name: string): PdfSignatureField {
+  signatureField(name: string): PdfSignatureField {
     return this.need(name, "signature", PdfSignatureField);
   }
 
@@ -137,7 +137,7 @@ export class PdfForm implements Iterable<AnyField> {
   }
 
   /** Add a field for text. A dot in the name puts it below another one, as in `address.city`. */
-  addText(name: string, options: TextFieldOptions): PdfTextField {
+  addTextField(name: string, options: TextFieldOptions): PdfTextField {
     const { value = "", multiline, password, maxLength, comb } = options;
 
     if (comb && maxLength === undefined) {
@@ -150,7 +150,7 @@ export class PdfForm implements Iterable<AnyField> {
       entries: { FT: PdfName.of("Tx"), MaxLen: maxLength },
     });
 
-    return this.text(name);
+    return this.textField(name);
   }
 
   addCheckbox(name: string, options: CheckboxOptions): PdfCheckbox {
@@ -186,7 +186,7 @@ export class PdfForm implements Iterable<AnyField> {
       },
     });
 
-    return this.radio(name);
+    return this.radioGroup(name);
   }
 
   /** Add a field that opens a list to choose one option from. */
@@ -206,7 +206,7 @@ export class PdfForm implements Iterable<AnyField> {
   }
 
   /** Add a field that shows its options as a list. */
-  addList(name: string, options: ListFieldOptions): PdfListField {
+  addListField(name: string, options: ListFieldOptions): PdfListField {
     const { value, multiple } = options;
 
     this.add(name, options, value, {
@@ -218,11 +218,11 @@ export class PdfForm implements Iterable<AnyField> {
       },
     });
 
-    return this.list(name);
+    return this.listField(name);
   }
 
   /** Add a field to sign the document in, now or later. */
-  addSignature(name: string, options: SignatureFieldOptions): PdfSignatureField {
+  addSignatureField(name: string, options: SignatureFieldOptions): PdfSignatureField {
     const { x = 0, y = 0, width = 0, height = 0, page, label } = options;
 
     this.add(name, { label }, undefined, {
@@ -231,7 +231,7 @@ export class PdfForm implements Iterable<AnyField> {
       entries: { FT: PdfName.of("Sig") },
     });
 
-    return this.signature(name);
+    return this.signatureField(name);
   }
 
   /** @internal */

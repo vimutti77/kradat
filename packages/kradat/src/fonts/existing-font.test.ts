@@ -3,7 +3,7 @@
 import { makePdf, makeTrueType, ONE_PAGE, streamSource, textOf } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 
-import { PDF } from "../document/pdf";
+import { PdfDocument } from "../document/document";
 import { PdfRef } from "../syntax/values";
 import { Font } from "./font";
 
@@ -12,7 +12,7 @@ const letter = (chars: string) =>
 
 /** The font of object 10 in a document */
 function fontFrom(objects: Record<number, string>): Font | undefined {
-  const pdf = PDF.load(
+  const pdf = PdfDocument.load(
     makePdf({
       objects: {
         ...ONE_PAGE,

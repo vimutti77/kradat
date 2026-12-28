@@ -1,4 +1,4 @@
-import { type AllowedChanges, type PDF, PdfError, PdfName, PdfString } from "kradat";
+import { type AllowedChanges, type PdfDocument, PdfError, PdfName, PdfString } from "kradat";
 
 import { Asn1, integer, sequence } from "./asn1";
 import { signedAttributes, signedData } from "./cms";
@@ -35,7 +35,7 @@ export interface SignOptions {
  * Sign a document. Gives the signed file, as `pdf.save()` does. The document goes on from there, so
  * more signatures and later changes keep this one valid.
  */
-export async function sign(pdf: PDF, options: SignOptions): Promise<Uint8Array> {
+export async function sign(pdf: PdfDocument, options: SignOptions): Promise<Uint8Array> {
   const { signer, field, allowedChanges, timestamp, date = new Date() } = options;
   const [certificate] = signer.certificates;
   const text = (value: string | undefined) =>
@@ -60,7 +60,7 @@ export async function sign(pdf: PDF, options: SignOptions): Promise<Uint8Array> 
     signature: new Uint8Array(certificate.publicKey.bytes.length + 64),
   });
 
-  return pdf.addSignature(
+  return pdf.saveSigned(
     {
       field,
       allowedChanges,

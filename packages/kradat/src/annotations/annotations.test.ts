@@ -1,8 +1,8 @@
 import { makePdf, ONE_PAGE, streamSource, textOf } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 
+import { PdfDocument } from "../document/document";
 import { pageContent } from "../document/page-content";
-import { PDF } from "../document/pdf";
 import type { Box } from "../graphics/matrix";
 import { decodeStream } from "../syntax/filters";
 import { PdfDict, PdfName, PdfStream } from "../syntax/values";
@@ -12,10 +12,10 @@ import type { PdfLink, PdfTextMarkup } from "./annotation";
 function withAnnotations(
   sources: string[],
   { page = "", objects = {} }: { page?: string; objects?: Record<number, string> } = {},
-): PDF {
+): PdfDocument {
   const annotations = sources.map((source, i) => [10 + i, `<</Type/Annot${source}>>`] as const);
 
-  return PDF.load(
+  return PdfDocument.load(
     makePdf({
       objects: {
         ...ONE_PAGE,
@@ -29,7 +29,7 @@ function withAnnotations(
   );
 }
 
-const only = (pdf: PDF) => [...pdf.pages[0].annotations][0];
+const only = (pdf: PdfDocument) => [...pdf.pages[0].annotations][0];
 
 /** The numbers do not have to be the same to the last digit */
 const rounded = ({ x, y, width, height }: Box): number[] =>
@@ -38,7 +38,7 @@ const rounded = ({ x, y, width, height }: Box): number[] =>
 const SQUARE = streamSource("0 0 10 10 re f", "/BBox[0 0 10 10]");
 
 /** What flattening adds to an empty page */
-function flattened(pdf: PDF): string[] {
+function flattened(pdf: PdfDocument): string[] {
   const [page] = pdf.pages;
 
   page.annotations.flatten();
@@ -145,7 +145,7 @@ describe("reading annotations", () => {
 
 describe("adding annotations", () => {
   const newPage = (rotation?: 90) =>
-    PDF.create().addPage({ size: { width: 200, height: 100 }, rotation });
+    PdfDocument.create().addPage({ size: { width: 200, height: 100 }, rotation });
 
   it("adds links to web addresses and places", () => {
     const page = newPage();
@@ -240,7 +240,7 @@ describe("adding annotations", () => {
 
   it("gives text boxes the size that the text needs", () => {
     const page = newPage();
-    const { width, height } = PDF.create().layoutText("Hello\nyou");
+    const { width, height } = PdfDocument.create().layoutText("Hello\nyou");
     const left = page.annotations.addTextBox("Hello\nyou", { x: 10, y: 10 });
     const right = page.annotations.addTextBox("Hello\nyou", { x: 10, y: 10, align: "right" });
 
@@ -253,14 +253,14 @@ describe("adding annotations", () => {
   });
 
   it("adds notes and stamps", () => {
-    const pdf = PDF.create();
+    const pdf = PdfDocument.create();
     const page = pdf.addPage();
     const stamp = pdf.createStamp({ width: 100, height: 50 });
 
     page.annotations.addNote({ x: 10, y: 10, contents: "Check this", author: "Mali" });
     page.annotations.addStamp(stamp, { x: 50, y: 50, width: 40, contents: "Paid" });
 
-    const [note, paid] = PDF.load(pdf.save()).pages[0].annotations;
+    const [note, paid] = PdfDocument.load(pdf.save()).pages[0].annotations;
 
     expect([note.type, note.contents, note.author]).toEqual(["note", "Check this", "Mali"]);
     expect(note.created).toBeInstanceOf(Date);
@@ -333,7 +333,7 @@ describe("flattening annotations", () => {
   it("draws the state that they are in", () => {
     const states = "/AP<</N<</On 20 0 R/Off 21 0 R>>>>";
     const objects = { 20: SQUARE, 21: SQUARE };
-    const refOf = (pdf: PDF): string | undefined => {
+    const refOf = (pdf: PdfDocument): string | undefined => {
       flattened(pdf);
 
       return pdf.pages[0].dict.dict("Resources")?.dict("XObject")?.ref("X1")?.toString();
@@ -400,7 +400,7 @@ describe("flattening annotations", () => {
 
 describe("text in an area", () => {
   it("has what is mostly in there", () => {
-    const page = PDF.create().addPage();
+    const page = PdfDocument.create().addPage();
 
     page.drawText("Name: Somchai\nCity: Trang", { x: 40, y: 40 });
 
@@ -415,8 +415,8 @@ describe("text in an area", () => {
 
 it("writes the addresses of bookmarks in ASCII", () => {
   // They were written as UTF-16, which viewers do not expect in an address
-  const pdf = PDF.create();
-  const { dict, url } = pdf.outline.add({ title: "Map", url: "https://example.com/แผนที่" });
+  const pdf = PdfDocument.create();
+  const { dict, url } = pdf.bookmarks.add({ title: "Map", url: "https://example.com/แผนที่" });
 
   expect(url).toBe("https://example.com/%E0%B9%81%E0%B8%9C%E0%B8%99%E0%B8%97%E0%B8%B5%E0%B9%88");
   expect(dict.dict("A")).toBeInstanceOf(PdfDict);

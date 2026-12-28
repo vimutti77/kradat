@@ -3,7 +3,7 @@
 import { makePdf, makeTrueType, ONE_PAGE, streamSource, textOf } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 
-import { PDF } from "../document/pdf";
+import { PdfDocument } from "../document/document";
 import { Font } from "../fonts/font";
 import { decodeStream } from "../syntax/filters";
 import { PdfStream } from "../syntax/values";
@@ -33,12 +33,12 @@ interface FormSource {
 }
 
 /** A page of 200 × 100 with a form. Its fields are the objects from 10 on */
-function withFields(fields: string[], options: FormSource = {}): PDF {
+function withFields(fields: string[], options: FormSource = {}): PdfDocument {
   const { form = "", page = "", objects = {} } = options;
   const numbers = fields.map((_, i) => 10 + i);
   const refs = (nums: number[]) => nums.map(num => `${num} 0 R`).join(" ");
 
-  return PDF.load(
+  return PdfDocument.load(
     makePdf({
       objects: {
         ...ONE_PAGE,
@@ -52,10 +52,10 @@ function withFields(fields: string[], options: FormSource = {}): PDF {
   );
 }
 
-const reload = (pdf: PDF): PDF => PDF.load(pdf.save());
+const reload = (pdf: PdfDocument): PdfDocument => PdfDocument.load(pdf.save());
 
 /** The drawing of a field in its first place */
-function lookOf(pdf: PDF, name: string, place = 0): PdfStream | undefined {
+function lookOf(pdf: PdfDocument, name: string, place = 0): PdfStream | undefined {
   // Fonts are complete only then
   pdf.save();
 
@@ -64,14 +64,14 @@ function lookOf(pdf: PDF, name: string, place = 0): PdfStream | undefined {
   return look instanceof PdfStream ? look : undefined;
 }
 
-function contentOf(pdf: PDF, name: string, place = 0): string {
+function contentOf(pdf: PdfDocument, name: string, place = 0): string {
   const look = lookOf(pdf, name, place);
 
   return look ? textOf(decodeStream(look).data) : "";
 }
 
 /** The text that somebody sees on the first page, with that of the fields */
-function shownIn(pdf: PDF): string {
+function shownIn(pdf: PdfDocument): string {
   const copy = reload(pdf);
 
   copy.flatten();
@@ -80,7 +80,7 @@ function shownIn(pdf: PDF): string {
 }
 
 /** The names of the fonts that the drawing of a field uses */
-function fontsOf(pdf: PDF, name: string): Array<string | undefined> {
+function fontsOf(pdf: PdfDocument, name: string): Array<string | undefined> {
   const fonts = lookOf(pdf, name)?.dict.dict("Resources")?.dict("Font");
 
   return (fonts?.keys() ?? []).map(key => fonts?.dict(key)?.name("BaseFont"));
@@ -102,7 +102,7 @@ describe("reading a form", () => {
     expect([...form].map(({ name }) => name)).toEqual(["address.city", "address.country"]);
     expect(form.values).toEqual({ "address.city": "Trang", "address.country": "" });
     // From the field above
-    expect(form.text("address.city").required).toBe(true);
+    expect(form.textField("address.city").required).toBe(true);
     expect(form.get("address")).toBeUndefined();
     expect(form.get("address.country")?.places).toHaveLength(1);
   });
@@ -137,9 +137,11 @@ describe("reading a form", () => {
   it("says what is wrong with a name", () => {
     const { form } = withFields([`/T(a)/FT/Tx${WIDGET}`]);
 
-    expect(() => form.text("b")).toThrow('There is no field "b", only "a"');
+    expect(() => form.textField("b")).toThrow('There is no field "b", only "a"');
     expect(() => form.checkbox("a")).toThrow('The field "a" is a text, not a checkbox');
-    expect(() => PDF.create().form.text("a")).toThrow("The document has no form fields");
+    expect(() => PdfDocument.create().form.textField("a")).toThrow(
+      "The document has no form fields",
+    );
   });
 
   it("knows where a field is, and that it can be in several places", () => {
@@ -151,7 +153,7 @@ describe("reading a form", () => {
         21: `<</Parent 10 0 R/Subtype/Widget/Rect[0 0 10 20]>>`,
       },
     });
-    const { places } = pdf.form.text("a");
+    const { places } = pdf.form.textField("a");
 
     expect(places.map(({ box }) => box)).toEqual([
       { x: 60, y: 10, width: 20, height: 100 },
@@ -200,7 +202,7 @@ describe("reading a form", () => {
     expect(pdf.form.values).toEqual({
       ...{ stream: "Long text", name: "Hello", number: "12", unicode: "ก", choice: ["1", "3"] },
     });
-    expect(pdf.form.list("choice").options).toEqual([
+    expect(pdf.form.listField("choice").options).toEqual([
       { value: "1", label: "One" },
       { value: "2", label: "Two" },
       { value: "3", label: "3" },
@@ -212,13 +214,13 @@ describe("filling in text", () => {
   it("changes the value and what people see", () => {
     const pdf = withFields([`/T(a)/FT/Tx/V(before)/RV(<b>before</b>)${WIDGET}`]);
 
-    pdf.form.text("a").value = "after";
+    pdf.form.textField("a").value = "after";
 
     const again = reload(pdf);
 
-    expect(again.form.text("a").value).toBe("after");
+    expect(again.form.textField("a").value).toBe("after");
     // Viewers would go on to show the text with its formatting
-    expect(again.form.text("a").dict.has("RV")).toBe(false);
+    expect(again.form.textField("a").dict.has("RV")).toBe(false);
     expect(shownIn(again)).toBe("after");
   });
 
@@ -232,7 +234,7 @@ describe("filling in text", () => {
     const { form } = pdf;
 
     expect(() => form.fill({ a: "1", e: "2" })).toThrow('There is no field "e"');
-    expect(form.text("a").value).toBe("");
+    expect(form.textField("a").value).toBe("");
 
     form.fill({ a: "1", b: true, c: ["y"] });
     expect(form.values).toEqual({ a: "1", b: true, c: ["y"] });
@@ -254,7 +256,7 @@ describe("filling in text", () => {
       },
     });
 
-    pdf.form.text("a").value = "Hi";
+    pdf.form.textField("a").value = "Hi";
 
     expect(contentOf(pdf, "a", 0)).toContain("/F1 9 Tf");
     expect(contentOf(pdf, "a", 0)).toContain("1 0 0 rg");
@@ -266,7 +268,7 @@ describe("filling in text", () => {
     const sizes = (["x", "A text that is far too long for its field"] as const).map(text => {
       const pdf = withFields([`/T(a)/FT/Tx${WIDGET}`]);
 
-      pdf.form.text("a").value = text;
+      pdf.form.textField("a").value = text;
 
       return Number(/([\d.]+) Tf/.exec(contentOf(pdf, "a"))?.[1]);
     });
@@ -281,7 +283,7 @@ describe("filling in text", () => {
       "/T(a)/FT/Tx/DA(/Helv 10 Tf)/Type/Annot/Subtype/Widget/Rect[0 0 100 11]",
     ]);
 
-    pdf.form.text("a").value = "gypsy";
+    pdf.form.textField("a").value = "gypsy";
 
     const [, baseline] = /1 0 0 -1 [\d.]+ ([\d.]+) Tm/.exec(contentOf(pdf, "a")) ?? [];
 
@@ -312,7 +314,7 @@ describe("filling in text", () => {
     // A letter with its tone mark is in one cell
     expect(starts("cells")).toHaveLength(3);
     expect(contentOf(pdf, "password")).toContain("(******)");
-    expect(form.text("password").value).toBe("secret");
+    expect(form.textField("password").value).toBe("secret");
   });
 });
 
@@ -327,7 +329,7 @@ describe("the look of a filled field", () => {
   it("keeps what the file draws around the text", () => {
     const pdf = withFields([...drawn("")[0]], drawn("")[1]);
 
-    pdf.form.text("a").value = "new";
+    pdf.form.textField("a").value = "new";
 
     const look = lookOf(pdf, "a");
     const parts = look?.dict.dict("Resources")?.dict("XObject");
@@ -340,7 +342,7 @@ describe("the look of a filled field", () => {
     expect(shownIn(pdf)).toBe("new");
 
     // It stays the same however often the field is filled in
-    pdf.form.text("a").value = "newer";
+    pdf.form.textField("a").value = "newer";
     expect(shownIn(pdf)).toBe("newer");
     expect(lookOf(pdf, "a")?.dict.dict("Resources")?.dict("XObject")?.keys()).toHaveLength(1);
   });
@@ -349,8 +351,8 @@ describe("the look of a filled field", () => {
     // The first change was not written yet, so that the second one saw an empty field
     const pdf = withFields([...drawn("")[0]], drawn("")[1]);
 
-    pdf.form.text("a").value = "new";
-    pdf.form.text("a").value = "newer";
+    pdf.form.textField("a").value = "new";
+    pdf.form.textField("a").value = "newer";
     expect(contentOf(pdf, "a")).toContain(" Do");
   });
 
@@ -366,7 +368,7 @@ describe("the look of a filled field", () => {
     ]) {
       const pdf = withFields([...fields], options);
 
-      pdf.form.text("a").value = "new";
+      pdf.form.textField("a").value = "new";
 
       const content = contentOf(pdf, "a");
 
@@ -383,7 +385,7 @@ describe("the look of a filled field", () => {
       { form: "/NeedAppearances true" },
     );
 
-    pdf.form.text("b").value = "second";
+    pdf.form.textField("b").value = "second";
 
     const form = reload(pdf).catalog.dict("AcroForm");
 
@@ -397,8 +399,8 @@ describe("the look of a filled field", () => {
       form: "/NeedAppearances true",
     });
 
-    pdf.form.text("b").value = "second";
-    expect(pdf.form.text("b").value).toBe("second");
+    pdf.form.textField("b").value = "second";
+    expect(pdf.form.textField("b").value).toBe("second");
     expect(pdf.catalog.dict("AcroForm")?.bool("NeedAppearances")).toBe(true);
   });
 
@@ -406,7 +408,7 @@ describe("the look of a filled field", () => {
     const edge = (style: string) => {
       const pdf = withFields([`/T(a)/FT/Tx/MK<</BC[1 0 0]>>/BS<</W 1${style}>>${WIDGET}`]);
 
-      pdf.form.text("a").value = "x";
+      pdf.form.textField("a").value = "x";
 
       return contentOf(pdf, "a").split("/Tx BMC")[0];
     };
@@ -424,7 +426,7 @@ describe("the look of a filled field", () => {
       { page: "/Rotate 90" },
     );
 
-    pdf.form.text("a").value = "Upright";
+    pdf.form.textField("a").value = "Upright";
 
     const look = lookOf(pdf, "a");
 
@@ -442,8 +444,8 @@ describe("the look of a filled field", () => {
   it("is missing for a field without a size, which only keeps a value", () => {
     const pdf = withFields(["/T(a)/FT/Tx/Type/Annot/Subtype/Widget/Rect[0 0 0 0]"]);
 
-    pdf.form.text("a").value = "kept";
-    expect(reload(pdf).form.text("a").value).toBe("kept");
+    pdf.form.textField("a").value = "kept";
+    expect(reload(pdf).form.textField("a").value).toBe("kept");
     expect(lookOf(pdf, "a")).toBeUndefined();
     pdf.flatten();
     expect(pdf.form.size).toBe(0);
@@ -464,7 +466,7 @@ describe("the font of a field", () => {
     // It has other codes for A to C as well, but does not say how wide their letters are
     const pdf = withOwn(own());
 
-    pdf.form.text("a").value = "CAB";
+    pdf.form.textField("a").value = "CAB";
     expect(fontsOf(pdf, "a")).toEqual(["Own"]);
     expect(contentOf(pdf, "a")).toContain("(\u0003\u0001\u0002) Tj");
     expect(shownIn(pdf)).toBe("CAB");
@@ -474,7 +476,7 @@ describe("the font of a field", () => {
     const pdf = withOwn(own());
 
     // "CAB" would stand out between the others
-    pdf.form.text("a").value = "CABLE";
+    pdf.form.textField("a").value = "CABLE";
     expect(fontsOf(pdf, "a")).toEqual(["Helvetica"]);
     expect(shownIn(pdf)).toBe("CABLE");
   });
@@ -483,14 +485,14 @@ describe("the font of a field", () => {
     const pdf = withFields([`/T(a)/FT/Tx${WIDGET}`]);
 
     expect(() => {
-      pdf.form.text("a").value = "ก 1";
+      pdf.form.textField("a").value = "ก 1";
     }).toThrow("ก (U+0E01)");
     // Nothing of it was done
-    expect(pdf.form.text("a").value).toBe("");
-    expect(pdf.form.text("a").dict.has("AP")).toBe(false);
+    expect(pdf.form.textField("a").value).toBe("");
+    expect(pdf.form.textField("a").dict.has("AP")).toBe(false);
 
     pdf.form.fonts = [thai];
-    pdf.form.text("a").value = "ก 1";
+    pdf.form.textField("a").value = "ก 1";
     expect(shownIn(pdf)).toBe("ก 1");
     expect(fontsOf(pdf, "a")).toHaveLength(2);
   });
@@ -516,7 +518,9 @@ describe("the font of a field", () => {
   it("can be changed, with the size, the color and the side", () => {
     const pdf = withFields([`/T(a)/FT/Tx/V(1)${WIDGET}`]);
 
-    pdf.form.text("a").setStyle({ font: "Courier", size: 8, color: "#ff0000", align: "right" });
+    pdf.form
+      .textField("a")
+      .setStyle({ font: "Courier", size: 8, color: "#ff0000", align: "right" });
 
     const again = reload(pdf);
 
@@ -524,13 +528,13 @@ describe("the font of a field", () => {
     expect(fontsOf(again, "a")).toEqual(["Courier"]);
 
     // Also for what comes later, and in other programs
-    again.form.text("a").value = "2";
-    expect(again.form.text("a").dict.text("DA")).toBe("/Cour 8 Tf 1 0 0 rg");
-    expect(again.form.text("a").dict.number("Q")).toBe(2);
+    again.form.textField("a").value = "2";
+    expect(again.form.textField("a").dict.text("DA")).toBe("/Cour 8 Tf 1 0 0 rg");
+    expect(again.form.textField("a").dict.number("Q")).toBe(2);
     expect(fontsOf(again, "a")).toEqual(["Courier"]);
 
-    again.form.text("a").setStyle({ size: "auto" });
-    expect(again.form.text("a").dict.text("DA")).toBe("/Cour 0 Tf 1 0 0 rg");
+    again.form.textField("a").setStyle({ size: "auto" });
+    expect(again.form.textField("a").dict.text("DA")).toBe("/Cour 0 Tf 1 0 0 rg");
   });
 });
 
@@ -580,7 +584,7 @@ describe("filling in choices", () => {
 
   it("switches on one of the buttons, and the others off", () => {
     const pdf = radio();
-    const field = pdf.form.radio("a");
+    const field = pdf.form.radioGroup("a");
 
     expect(field.options).toEqual(["0", "1"]);
     expect(field.value).toBeUndefined();
@@ -588,7 +592,7 @@ describe("filling in choices", () => {
     expect(statesOf(field)).toEqual(["Off", "1"]);
     field.value = "0";
     expect(statesOf(field)).toEqual(["0", "Off"]);
-    expect(reload(pdf).form.radio("a").value).toBe("0");
+    expect(reload(pdf).form.radioGroup("a").value).toBe("0");
     expect(() => {
       field.value = "2";
     }).toThrow('The field "a" has no option "2", only "0", "1"');
@@ -598,7 +602,7 @@ describe("filling in choices", () => {
 
   it("knows the values of buttons whose states are only numbers", () => {
     const pdf = radio("/Opt[(Small)(Large)]/V/1");
-    const field = pdf.form.radio("a");
+    const field = pdf.form.radioGroup("a");
 
     expect(field.options).toEqual(["Small", "Large"]);
     expect(field.value).toBe("Large");
@@ -613,7 +617,7 @@ describe("filling in choices", () => {
       onPage: [20, 21],
       objects: { 20: `<</Parent 10 0 R${WIDGET}>>`, 21: `<</Parent 10 0 R${WIDGET}>>` },
     });
-    const field = pdf.form.radio("a");
+    const field = pdf.form.radioGroup("a");
 
     field.value = "1";
     expect(statesOf(field)).toEqual(["Off", "1"]);
@@ -622,7 +626,7 @@ describe("filling in choices", () => {
   it("trusts what can be seen if there is no value", () => {
     const pdf = radio("", "/AS/1");
 
-    expect(pdf.form.radio("a").value).toBe("1");
+    expect(pdf.form.radioGroup("a").value).toBe("1");
   });
 
   it("chooses options by their value or by what people see", () => {
@@ -659,14 +663,14 @@ describe("limits and flags", () => {
     const pdf = withFields([`/T(a)/FT/Tx/MaxLen 3/V(old)${WIDGET}`]);
 
     expect(() => {
-      pdf.form.text("a").value = "1234";
+      pdf.form.textField("a").value = "1234";
     }).toThrow('The field "a" has room for 3 characters, not 4');
-    expect(pdf.form.text("a").value).toBe("old");
+    expect(pdf.form.textField("a").value).toBe("old");
   });
 
   it("can be changed", () => {
     const pdf = withFields([`/T(a)/FT/Tx/Ff 4097/TU(Label)/F 68${WIDGET}`]);
-    const field = pdf.form.text("a");
+    const field = pdf.form.textField("a");
 
     expect([field.readOnly, field.required, field.multiline]).toEqual([true, false, true]);
     expect(field.label).toBe("Label");
@@ -674,7 +678,7 @@ describe("limits and flags", () => {
     field.required = true;
     field.label = "ชื่อ";
 
-    const again = reload(pdf).form.text("a");
+    const again = reload(pdf).form.textField("a");
 
     expect([again.readOnly, again.required, again.multiline]).toEqual([false, true, true]);
     expect(again.label).toBe("ชื่อ");
@@ -695,21 +699,21 @@ describe("files with more than a form", () => {
 
     expect(pdf.form.values).toEqual({ a: "" });
     expect(reload(pdf).catalog.dict("AcroForm")?.has("XFA")).toBe(true);
-    pdf.form.text("a").value = "1";
+    pdf.form.textField("a").value = "1";
     expect(reload(pdf).catalog.dict("AcroForm")?.has("XFA")).toBe(false);
   });
 
   it("can be saved with only the changes at the end", () => {
     const pdf = withFields([`/T(a)/FT/Tx${WIDGET}`, `/T(b)/FT/Tx/V(same)${WIDGET}`]);
     const before = pdf.save();
-    const again = PDF.load(before);
+    const again = PdfDocument.load(before);
 
-    again.form.text("a").value = "new";
+    again.form.textField("a").value = "new";
 
     const after = again.save({ incremental: true });
 
     expect(textOf(after.subarray(0, before.length))).toBe(textOf(before));
-    expect(PDF.load(after).form.values).toEqual({ a: "new", b: "same" });
+    expect(PdfDocument.load(after).form.values).toEqual({ a: "new", b: "same" });
   });
 });
 
@@ -721,7 +725,7 @@ describe("removing and flattening", () => {
       objects: { 20: `<</T(c)/Parent 10 0 R/FT/Tx${WIDGET}>>` },
     });
 
-    pdf.form.text("a.c").remove();
+    pdf.form.textField("a.c").remove();
     expect(pdf.form.values).toEqual({ b: "" });
 
     const form = reload(pdf).catalog.dict("AcroForm");
@@ -779,7 +783,7 @@ describe("removing and flattening", () => {
       `/T(b)/FT/Tx/V(free)${WIDGET.replace("60 110 80", "20 110 40")}`,
     ]);
 
-    pdf.form.text("a").flatten();
+    pdf.form.textField("a").flatten();
     expect(pdf.form.values).toEqual({ b: "free" });
     expect(reload(pdf).pages[0].readText().text).toBe("fixed");
   });
@@ -794,13 +798,13 @@ describe("removing and flattening", () => {
         21: `<</Parent 10 0 R${WIDGET}>>`,
       },
     });
-    const field = pdf.form.text("a");
+    const field = pdf.form.textField("a");
 
     expect(field.places).toHaveLength(2);
     pdf.removePage(0);
     expect(pdf.form.values).toEqual({ a: "both" });
     expect(field.places).toHaveLength(1);
-    expect(reload(pdf).form.text("a").dict.array("Kids")).toHaveLength(1);
+    expect(reload(pdf).form.textField("a").dict.array("Kids")).toHaveLength(1);
     pdf.removePage(0);
     expect(pdf.form.size).toBe(0);
   });

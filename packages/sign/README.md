@@ -4,10 +4,10 @@ Digital signatures for PDF files with [kradat](../../README.md), in Bun, Node.js
 
 ```ts
 import { readP12, sign } from "@kradat/sign";
-import { PDF } from "kradat";
+import { PdfDocument } from "kradat";
 
 const signer = await readP12(p12File, "password");
-const bytes = await sign(PDF.load(file), { signer, reason: "Approved" });
+const bytes = await sign(PdfDocument.load(file), { signer, reason: "Approved" });
 ```
 
 It reads `.p12` and `.pfx` files, also old ones from Windows, and works with keys from Web Crypto, from

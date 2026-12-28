@@ -1,9 +1,9 @@
 # Reading text
 
 ```ts
-import { PDF } from "kradat";
+import { PdfDocument } from "kradat";
 
-const pdf = PDF.load(file);
+const pdf = PdfDocument.load(file);
 const { text, lines } = pdf.pages[0].readText();
 
 console.log(text);

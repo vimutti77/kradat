@@ -11,7 +11,7 @@ import { deflateSync } from "node:zlib";
 import { makeTrueType } from "./make-font";
 import { makePng } from "./make-image";
 
-const { Font, PDF } = kradat;
+const { Font, PdfDocument } = kradat;
 const files = [
   "README.md",
   "packages/plugin-thai-break/README.md",
@@ -31,10 +31,10 @@ const fontFile = makeTrueType([
 
 /** A document with a form that is not filled in. */
 function makeForm(): Uint8Array {
-  const pdf = PDF.create();
+  const pdf = PdfDocument.create();
   const place = { page: pdf.addPage(), x: 40, y: 40, width: 200, height: 20 };
 
-  pdf.form.addText("customer.name", place);
+  pdf.form.addTextField("customer.name", place);
   pdf.form.addDropdown("customer.type", { ...place, options: ["Person", "Company"] });
   pdf.form.addCheckbox("agree", place);
   pdf.form.addRadioGroup("delivery", {
@@ -53,7 +53,7 @@ const p12File = readFileSync("packages/sign/fixtures/rsa.p12");
 const signingSamples = {
   ...signing,
   // Examples have servers on the internet, which tests should not need
-  sign: (pdf: kradat.PDF, options: signing.SignOptions) =>
+  sign: (pdf: kradat.PdfDocument, options: signing.SignOptions) =>
     signing.sign(pdf, { ...options, timestamp: undefined }),
   readP12: (file: Uint8Array) => signing.readP12(file, "secret"),
   // As if the certificates were for the keys of the examples
@@ -69,12 +69,12 @@ const { certificates } = signer;
 
 /** What the examples take for granted. */
 function samples(): Record<string, unknown> {
-  const pdf = PDF.create();
+  const pdf = PdfDocument.create();
   const page = pdf.addPage();
 
   page.drawText("Water bill INV-001", { x: 40, y: 40 });
 
-  const other = PDF.create();
+  const other = PdfDocument.create();
 
   other.addPage().drawText("Water bill INV-001", { x: 40, y: 40 });
   other.addPage();

@@ -3,9 +3,9 @@ import { describe, expect, it } from "bun:test";
 
 import { formatDate, parseDate } from "../syntax/date";
 import { decodeStream } from "../syntax/filters";
-import { PDF } from "./pdf";
+import { PdfDocument } from "./document";
 
-const reload = (pdf: PDF): PDF => PDF.load(pdf.save());
+const reload = (pdf: PdfDocument): PdfDocument => PdfDocument.load(pdf.save());
 
 const XMP = `<?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?>
 <x:xmpmeta xmlns:x="adobe:ns:meta/"><!-- a comment -->
@@ -20,8 +20,8 @@ const XMP = `<?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?>
 </x:xmpmeta>
 <?xpacket end="w"?>`;
 
-const withXmp = (info = ""): PDF =>
-  PDF.load(
+const withXmp = (info = ""): PdfDocument =>
+  PdfDocument.load(
     makePdf({
       objects: {
         ...ONE_PAGE,
@@ -33,7 +33,7 @@ const withXmp = (info = ""): PDF =>
     }),
   );
 
-const xmpOf = (pdf: PDF): string => {
+const xmpOf = (pdf: PdfDocument): string => {
   const stream = pdf.catalog.stream("Metadata");
 
   return stream ? textOf(decodeStream(stream).data) : "";
@@ -41,7 +41,7 @@ const xmpOf = (pdf: PDF): string => {
 
 describe("info", () => {
   it("is written and read", () => {
-    const pdf = PDF.create();
+    const pdf = PdfDocument.create();
     const date = new Date("2026-12-28T10:30:00Z");
 
     pdf.info.title = "ใบกำกับภาษี";
@@ -65,7 +65,7 @@ describe("info", () => {
   });
 
   it("is removed by undefined", () => {
-    const pdf = PDF.create();
+    const pdf = PdfDocument.create();
 
     pdf.info.title = "x";
     pdf.info.title = undefined;
@@ -116,7 +116,7 @@ describe("info", () => {
   });
 
   it("can make XMP metadata of what is there", () => {
-    const pdf = PDF.create();
+    const pdf = PdfDocument.create();
 
     pdf.info.title = "ก";
     pdf.info.created = new Date("2026-01-02T03:04:05Z");
@@ -132,7 +132,7 @@ describe("info", () => {
   });
 
   it("survives metadata that is not XML", () => {
-    const pdf = PDF.load(
+    const pdf = PdfDocument.load(
       makePdf({
         objects: {
           ...ONE_PAGE,

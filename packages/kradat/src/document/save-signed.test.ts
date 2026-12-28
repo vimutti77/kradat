@@ -3,8 +3,8 @@ import { describe, expect, it } from "bun:test";
 
 import type { PdfError } from "../syntax/errors";
 import { PdfDict, PdfName, PdfString } from "../syntax/values";
-import type { SignatureOptions } from "./add-signature";
-import { PDF } from "./pdf";
+import { PdfDocument } from "./document";
+import type { SignatureOptions } from "./save-signed";
 
 const ENTRIES = {
   Filter: PdfName.of("Adobe.PPKLite"),
@@ -13,11 +13,11 @@ const ENTRIES = {
 
 /** Sign with something that shows which bytes were signed. */
 async function sign(
-  pdf: PDF,
+  pdf: PdfDocument,
   options: Partial<SignatureOptions> = {},
 ): Promise<{ file: Uint8Array; data: Uint8Array }> {
   let data: Uint8Array = new Uint8Array(0);
-  const file = await pdf.addSignature({ entries: ENTRIES, size: 100, ...options }, async bytes => {
+  const file = await pdf.saveSigned({ entries: ENTRIES, size: 100, ...options }, async bytes => {
     data = bytes;
 
     return bytesOf("signature");
@@ -26,12 +26,14 @@ async function sign(
   return { file, data };
 }
 
-const load = (more: Record<string, string> = {}): PDF =>
-  PDF.load(makePdf({ objects: { ...ONE_PAGE, ...more } }));
+const load = (more: Record<string, string> = {}): PdfDocument =>
+  PdfDocument.load(makePdf({ objects: { ...ONE_PAGE, ...more } }));
 
 /** What `/ByteRange` of a signature covers, and what is in between */
 function covered(file: Uint8Array, name = "Signature1"): { data: Uint8Array; gap: string } {
-  const range = PDF.load(file).form.signature(name).signature?.array("ByteRange") as number[];
+  const range = PdfDocument.load(file)
+    .form.signatureField(name)
+    .signature?.array("ByteRange") as number[];
   const [, end, start, length] = range;
 
   return {
@@ -48,9 +50,9 @@ const failure = (promise: Promise<unknown>): Promise<PdfError> =>
     error => error as PdfError,
   );
 
-describe("addSignature", () => {
+describe("saveSigned", () => {
   it("signs all bytes but those of the signature", async () => {
-    const pdf = PDF.create();
+    const pdf = PdfDocument.create();
 
     pdf.addPage();
 
@@ -62,15 +64,15 @@ describe("addSignature", () => {
     expect(gap).toBe(`<${hex.padEnd(200, "0")}>`);
     expect(data.length + gap.length).toBe(file.length);
 
-    const [field] = PDF.load(file).form;
+    const [field] = PdfDocument.load(file).form;
 
     expect(field.type).toBe("signature");
-    expect(PDF.load(file).isSigned).toBe(true);
+    expect(PdfDocument.load(file).isSigned).toBe(true);
   });
 
   it("leaves the file that it signs as it was", async () => {
     const original = makePdf({ objects: ONE_PAGE });
-    const { file } = await sign(PDF.load(original));
+    const { file } = await sign(PdfDocument.load(original));
 
     expect(file.subarray(0, original.length)).toEqual(original);
   });
@@ -86,21 +88,21 @@ describe("addSignature", () => {
     const later = pdf.save();
 
     expect(later.subarray(0, first.length)).toEqual(first);
-    expect(PDF.load(later).info.title).toBe("Later");
+    expect(PdfDocument.load(later).info.title).toBe("Later");
 
     const { file: second } = await sign(pdf);
 
     expect(second.subarray(0, first.length)).toEqual(first);
     expect(covered(second, "Signature1").data).toEqual(data);
-    expect(PDF.load(second).form.signature("Signature2").signature?.name("SubFilter")).toBe(
-      "adbe.pkcs7.detached",
-    );
+    expect(
+      PdfDocument.load(second).form.signatureField("Signature2").signature?.name("SubFilter"),
+    ).toBe("adbe.pkcs7.detached");
   });
 
   it("keeps the ID of a new document", async () => {
     const idOf = (file: Uint8Array): string =>
-      (PDF.load(file).context.objects.trailer.array("ID")?.[0] as PdfString).text;
-    const pdf = PDF.create();
+      (PdfDocument.load(file).context.objects.trailer.array("ID")?.[0] as PdfString).text;
+    const pdf = PdfDocument.create();
 
     pdf.addPage();
 
@@ -114,7 +116,7 @@ describe("addSignature", () => {
   // Images and drawings are objects before anything shows them. They became changes behind the
   // signature
   it("adds nothing behind the signature that is not used", async () => {
-    const pdf = PDF.create();
+    const pdf = PdfDocument.create();
 
     pdf.addPage();
     pdf.createStamp({ width: 10, height: 10 }).drawText("Not used", { x: 0, y: 5 });
@@ -129,15 +131,15 @@ describe("addSignature", () => {
 
     original.protect({ userPassword: "secret" });
 
-    for (const pdf of [original, PDF.load(original.save(), { password: "secret" })]) {
+    for (const pdf of [original, PdfDocument.load(original.save(), { password: "secret" })]) {
       const { file, data } = await sign(pdf, {
         entries: { ...ENTRIES, Reason: PdfString.ofText("Agreed") },
       });
 
       pdf.info.title = "Later";
 
-      const later = PDF.load(pdf.save(), { password: "secret" });
-      const signature = later.form.signature("Signature1").signature;
+      const later = PdfDocument.load(pdf.save(), { password: "secret" });
+      const signature = later.form.signatureField("Signature1").signature;
       const [, end, start] = signature?.array("ByteRange") as number[];
 
       expect(pdf.save().subarray(0, file.length)).toEqual(file);
@@ -154,37 +156,37 @@ describe("addSignature", () => {
 
   it("signs a field that is there, or adds one with a name", async () => {
     const pdf = load();
-    const field = pdf.form.addSignature("buyer", {
+    const field = pdf.form.addSignatureField("buyer", {
       ...{ page: pdf.pages[0], x: 10, y: 20, width: 80, height: 30 },
     });
 
     await sign(pdf, { field: "buyer" });
 
     const { file } = await sign(pdf, { field: "seller" });
-    const { form } = PDF.load(file);
+    const { form } = PdfDocument.load(file);
 
     expect(field.signature).toBeInstanceOf(PdfDict);
     expect([...form].map(({ name }) => name)).toEqual(["buyer", "seller"]);
-    expect(form.signature("buyer").places[0].box.width).toBe(80);
-    expect(form.signature("seller").places[0].box.width).toBe(0);
-    expect(form.signature("seller").signature).toBeInstanceOf(PdfDict);
+    expect(form.signatureField("buyer").places[0].box.width).toBe(80);
+    expect(form.signatureField("seller").places[0].box.width).toBe(0);
+    expect(form.signatureField("seller").signature).toBeInstanceOf(PdfDict);
   });
 
   it("does not sign a field twice, nor other fields", async () => {
     const pdf = load();
 
-    pdf.form.addText("text", { page: pdf.pages[0], x: 0, y: 0, width: 80, height: 30 });
+    pdf.form.addTextField("text", { page: pdf.pages[0], x: 0, y: 0, width: 80, height: 30 });
     await sign(pdf, { field: "once" });
 
     expect((await failure(sign(pdf, { field: "once" }))).message).toContain("signed already");
     expect((await failure(sign(pdf, { field: "text" }))).message).toContain("is a text");
-    expect((await failure(sign(PDF.create()))).message).toContain("without pages");
+    expect((await failure(sign(PdfDocument.create()))).message).toContain("without pages");
   });
 
   it("changes nothing if there is no signature in the end", async () => {
     const original = makePdf({ objects: ONE_PAGE });
-    const pdf = PDF.load(original);
-    const refused = pdf.addSignature({ entries: ENTRIES, size: 10 }, () =>
+    const pdf = PdfDocument.load(original);
+    const refused = pdf.saveSigned({ entries: ENTRIES, size: 10 }, () =>
       Promise.reject(new Error("No card in the reader")),
     );
 
@@ -202,20 +204,20 @@ describe("addSignature", () => {
 
   it("keeps what is changed while it waits, for the next version", async () => {
     // New objects got numbers that the signed file has for its object streams
-    for (const pdf of [load(), PDF.create()]) {
+    for (const pdf of [load(), PdfDocument.create()]) {
       pdf.addPage({ size: { width: 50, height: 50 } });
 
-      const file = await pdf.addSignature({ entries: ENTRIES, size: 10 }, async () => {
+      const file = await pdf.saveSigned({ entries: ENTRIES, size: 10 }, async () => {
         pdf.addPage({ size: { width: 70, height: 70 } }).drawText("Later", { x: 0, y: 9 });
 
         return bytesOf("signature");
       });
-      const { length } = PDF.load(file).pages;
+      const { length } = PdfDocument.load(file).pages;
       const later = pdf.save();
 
       expect(later.subarray(0, file.length)).toEqual(file);
-      expect(PDF.load(later).pages).toHaveLength(length + 1);
-      expect(PDF.load(later).pages[length].readText().text).toBe("Later");
+      expect(PdfDocument.load(later).pages).toHaveLength(length + 1);
+      expect(PdfDocument.load(later).pages[length].readText().text).toBe("Later");
     }
   });
 
@@ -225,20 +227,20 @@ describe("addSignature", () => {
     const waiting = new Promise<Uint8Array>(resolve => {
       finish = resolve;
     });
-    const first = pdf.addSignature({ entries: ENTRIES, size: 10 }, () => waiting);
+    const first = pdf.saveSigned({ entries: ENTRIES, size: 10 }, () => waiting);
 
     expect((await failure(sign(pdf))).message).toContain("is being signed");
     expect(() => pdf.save()).toThrow("is being signed");
     finish(bytesOf("signature"));
     await first;
-    expect([...PDF.load(pdf.save()).form]).toHaveLength(1);
+    expect([...PdfDocument.load(pdf.save()).form]).toHaveLength(1);
   });
 
   it("certifies documents", async () => {
     const pdf = load();
     const { file } = await sign(pdf, { allowedChanges: "forms" });
-    const [reference] = PDF.load(file)
-      .form.signature("Signature1")
+    const [reference] = PdfDocument.load(file)
+      .form.signatureField("Signature1")
       .signature?.array("Reference") as PdfDict[];
 
     expect(reference.name("TransformMethod")).toBe("DocMDP");
@@ -254,7 +256,7 @@ describe("addSignature", () => {
   });
 
   it("does not break a certification that allows no changes", async () => {
-    const pdf = PDF.load((await sign(load(), { allowedChanges: "nothing" })).file);
+    const pdf = PdfDocument.load((await sign(load(), { allowedChanges: "nothing" })).file);
 
     expect((await failure(sign(pdf))).message).toContain("does not allow changes");
     await sign(pdf, { entries: { ...ENTRIES, Type: PdfName.of("DocTimeStamp") } });
@@ -267,8 +269,8 @@ describe("addSignature", () => {
       8: "<</FT/Sig/T(s)/Lock<</Type/SigFieldLock/Action/Include/Fields[(price)]>>>>",
     });
     const { file } = await sign(pdf, { field: "s" });
-    const [reference] = PDF.load(file)
-      .form.signature("s")
+    const [reference] = PdfDocument.load(file)
+      .form.signatureField("s")
       .signature?.array("Reference") as PdfDict[];
     const params = reference.dict("TransformParams");
 
@@ -280,7 +282,7 @@ describe("addSignature", () => {
 
   it("does not sign what would break other signatures", async () => {
     const { file } = await sign(load());
-    const changed = PDF.load(file);
+    const changed = PdfDocument.load(file);
 
     changed.protect({ userPassword: "secret" });
     expect((await failure(sign(changed))).message).toContain("would break the signatures");
@@ -289,7 +291,7 @@ describe("addSignature", () => {
   // Positions are counted from the header, and by some viewers from the start
   it("writes a file anew that has something in front of it", async () => {
     const junk = makePdf({ objects: ONE_PAGE, junk: "junk\n" });
-    const { file, data } = await sign(PDF.load(junk));
+    const { file, data } = await sign(PdfDocument.load(junk));
 
     expect(textOf(file.subarray(0, 5))).toBe("%PDF-");
     expect(covered(file).data).toEqual(data);
@@ -297,7 +299,7 @@ describe("addSignature", () => {
     // Not possible if it is signed already. The room for the first signature was filled again
     const signed = await sign(load(), { size: 10 });
     const mail = new Uint8Array([...bytesOf("junk\n".repeat(200)), ...signed.file]);
-    const second = await sign(PDF.load(mail));
+    const second = await sign(PdfDocument.load(mail));
 
     expect(second.file.subarray(0, mail.length)).toEqual(mail);
     expect(covered(second.file, "Signature2").data).toEqual(second.data);

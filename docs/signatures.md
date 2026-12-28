@@ -6,10 +6,10 @@ need the package `@kradat/sign`, and a certificate with its key. Most of them co
 
 ```ts
 import { readP12, sign } from "@kradat/sign";
-import { PDF } from "kradat";
+import { PdfDocument } from "kradat";
 
 const signer = await readP12(p12File, "password");
-const pdf = PDF.load(file);
+const pdf = PdfDocument.load(file);
 
 const bytes = await sign(pdf, {
   signer,
@@ -30,7 +30,7 @@ and draw into it what you like:
 const signer = await readP12(p12File, "password");
 const date = new Date();
 const size = { width: 200, height: 50 };
-const field = pdf.form.addSignature("manager", { page, x: 40, y: 700, ...size });
+const field = pdf.form.addSignatureField("manager", { page, x: 40, y: 700, ...size });
 const look = pdf.createStamp(size);
 
 look.drawText(`${signer.certificates[0].name}\n${date.toLocaleDateString("th")}`, {
@@ -46,7 +46,7 @@ const bytes = await sign(pdf, { signer, date, field: "manager" });
 ```
 
 If the document has a field for your signature already, give its name, and draw into
-`pdf.form.signature(name)`.
+`pdf.form.signatureField(name)`.
 
 ## Let a server confirm the date
 

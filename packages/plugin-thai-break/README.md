@@ -9,9 +9,9 @@ them, and you can add your own. It makes an app about 260 KB larger, or 145 KB w
 
 ```ts
 import { thaiBreak } from "@kradat/plugin-thai-break";
-import { Font, PDF } from "kradat";
+import { Font, PdfDocument } from "kradat";
 
-const pdf = PDF.create({
+const pdf = PdfDocument.create({
   // Names that should stay on one line are in no dictionary
   plugins: [thaiBreak({ words: ["บางน้ำเปรี้ยว", "รัตนกาญจนาพร"] })],
 });
@@ -24,7 +24,7 @@ pdf.addPage().drawText("สั่งครัวซองต์ไปส่ง�
 });
 ```
 
-`PDF.load()` takes `plugins` as well, for text that you add to a file or fill into its form.
+`PdfDocument.load()` takes `plugins` as well, for text that you add to a file or fill into its form.
 
 ## License
 

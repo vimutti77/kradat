@@ -15,16 +15,16 @@ import { deref, PdfDict, PdfName, PdfRef, PdfString } from "../syntax/values";
 import { writeFile, writeUpdate, type WrittenFile } from "../syntax/writer";
 import type { FindOptions } from "../text/find-text";
 import type { TextMatch } from "../text/page-text";
-import { addSignature, type SignatureOptions, type SignBytes } from "./add-signature";
-import { append, type AppendOptions, type AppendResult } from "./append";
+import { type AddedPages, addPagesFrom, type AddPagesFromOptions } from "./add-pages-from";
 import { PdfAttachments } from "./attachments";
+import { PdfBookmarks } from "./bookmarks";
 import { DocumentContext } from "./context";
 import { PdfInfo } from "./info";
 import { PdfLayers } from "./layers";
-import { PdfOutline } from "./outline";
 import { PdfPage, type Rotation } from "./page";
 import { type PageSize, sizeOf } from "./page-size";
 import { PageTree } from "./page-tree";
+import { saveSigned, type SignatureOptions, type SignBytes } from "./save-signed";
 
 export interface CreateOptions {
   /** What other packages add, such as writing systems and image formats */
@@ -72,12 +72,12 @@ export interface Protection {
 }
 
 /** A PDF document. */
-export class PDF {
+export class PdfDocument {
   readonly info: PdfInfo;
   /** The files in the document */
   readonly attachments: PdfAttachments;
   /** The bookmarks */
-  readonly outline: PdfOutline;
+  readonly bookmarks: PdfBookmarks;
   /** Content that can be shown and hidden */
   readonly layers: PdfLayers;
   /** The form fields */
@@ -98,7 +98,7 @@ export class PDF {
 
     this.info = new PdfInfo(objects, catalog);
     this.attachments = new PdfAttachments(objects, catalog);
-    this.outline = new PdfOutline({ objects, catalog, pages: () => this.pages });
+    this.bookmarks = new PdfBookmarks({ objects, catalog, pages: () => this.pages });
     this.layers = new PdfLayers(objects, catalog);
     this.form = new PdfForm(context);
     this.security = objects.security;
@@ -113,30 +113,30 @@ export class PDF {
    * Throws a `PdfError` with the code `password` if it needs one, or another one than
    * was given, and with `invalid-file` if the file is not a PDF.
    */
-  static load(file: Uint8Array | ArrayBuffer, options: LoadOptions = {}): PDF {
+  static load(file: Uint8Array | ArrayBuffer, options: LoadOptions = {}): PdfDocument {
     const bytes = file instanceof Uint8Array ? file : new Uint8Array(file);
 
-    return new PDF(new DocumentContext(ObjectStore.open(bytes, options), options.plugins));
+    return new PdfDocument(new DocumentContext(ObjectStore.open(bytes, options), options.plugins));
   }
 
   /** Make one document of several. */
-  static merge(sources: ReadonlyArray<PDF | Uint8Array | ArrayBuffer>): PDF {
-    const pdf = PDF.create();
+  static merge(sources: ReadonlyArray<PdfDocument | Uint8Array | ArrayBuffer>): PdfDocument {
+    const pdf = PdfDocument.create();
 
     for (const source of sources) {
-      pdf.append(source instanceof PDF ? source : PDF.load(source));
+      pdf.addPagesFrom(source instanceof PdfDocument ? source : PdfDocument.load(source));
     }
 
     return pdf;
   }
 
   /** Start a new document, without any page. */
-  static create(options: CreateOptions = {}): PDF {
+  static create(options: CreateOptions = {}): PdfDocument {
     const objects = ObjectStore.create();
 
     objects.trailer.set("Root", objects.add(new PdfDict({ Type: PdfName.of("Catalog") })));
 
-    const pdf = new PDF(new DocumentContext(objects, options.plugins));
+    const pdf = new PdfDocument(new DocumentContext(objects, options.plugins));
 
     pdf.info.producer = "kradat";
     pdf.info.created = new Date();
@@ -228,22 +228,26 @@ export class PDF {
    * layers and bookmarks. The attachments come along if all pages do. Signatures do not, because
    * they are only valid in the document that was signed.
    */
-  append(source: PDF, options: AppendOptions = {}): AppendResult {
+  addPagesFrom(source: PdfDocument, options: AddPagesFromOptions = {}): AddedPages {
     let at = options.at ?? this.pageList.length;
 
     this.checkIndex(at, this.pageList.length);
     options.pages?.forEach(number => source.checkIndex(number, source.pages.length - 1));
 
-    return append(source, this, this.context.copierFrom(source.context), options, (ref, dict) =>
-      this.insertPage(ref, dict, at++),
+    return addPagesFrom(
+      source,
+      this,
+      this.context.copierFrom(source.context),
+      options,
+      (ref, dict) => this.insertPage(ref, dict, at++),
     );
   }
 
   /** Make a new document from some of the pages. */
-  extract(pages: readonly number[]): PDF {
-    const pdf = PDF.create();
+  extractPages(pages: readonly number[]): PdfDocument {
+    const pdf = PdfDocument.create();
 
-    pdf.append(this, { pages });
+    pdf.addPagesFrom(this, { pages });
 
     return pdf;
   }
@@ -334,7 +338,7 @@ export class PDF {
    * they make the signature from the bytes that they get. The document goes on from the signed
    * file, so later changes and more signatures are added behind it.
    */
-  async addSignature(options: SignatureOptions, sign: SignBytes): Promise<Uint8Array> {
+  async saveSigned(options: SignatureOptions, sign: SignBytes): Promise<Uint8Array> {
     this.checkSigning();
 
     const { store, form, pages, isSigned } = this;
@@ -352,7 +356,7 @@ export class PDF {
     this.isSigning = true;
 
     try {
-      return await addSignature(
+      return await saveSigned(
         {
           ...{ objects: store, form, pages, isSigned },
           write: () => this.write(incremental),

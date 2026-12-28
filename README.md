@@ -16,12 +16,12 @@ comes next.
 ## Example
 
 ```ts
-import { Font, PDF } from "kradat";
+import { Font, PdfDocument } from "kradat";
 
 // The bytes of a font file, from a file, fetch() or anywhere else
 const font = Font.load(fontFile);
 
-const pdf = PDF.create();
+const pdf = PdfDocument.create();
 const page = pdf.addPage({ size: "a4" });
 
 page.drawText("ใบแจ้งหนี้ค่าน้ำ INV-001", { x: 40, y: 40, font, size: 24 });
@@ -29,7 +29,7 @@ page.drawRectangle({ x: 40, y: 80, width: 200, height: 2, fill: "#00aa77" });
 
 const bytes = pdf.save();
 
-for (const match of PDF.load(bytes).find("ค่าน้ำ")) {
+for (const match of PdfDocument.load(bytes).find("ค่าน้ำ")) {
   console.log(match.text, match.box);
 }
 ```

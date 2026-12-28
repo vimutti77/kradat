@@ -4,35 +4,35 @@ import { makePdf, ONE_PAGE } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 
 import { deref, PdfDict } from "../syntax/values";
+import { PdfDocument } from "./document";
 import type { PdfPage } from "./page";
-import { PDF } from "./pdf";
 
-const reload = (pdf: PDF): PDF => PDF.load(pdf.save());
+const reload = (pdf: PdfDocument): PdfDocument => PdfDocument.load(pdf.save());
 
 const place = { x: 10, y: 20, width: 100, height: 20 };
 
 /** A document with a field on each of its pages, which have the value of their number */
-function withFields(...names: string[]): PDF {
-  const pdf = PDF.create();
+function withFields(...names: string[]): PdfDocument {
+  const pdf = PdfDocument.create();
 
   for (const [i, name] of names.entries()) {
     const page = pdf.addPage({ size: { width: 200, height: 100 } });
 
-    pdf.form.addText(name, { page, ...place, value: String(i) });
+    pdf.form.addTextField(name, { page, ...place, value: String(i) });
   }
 
   return pdf;
 }
 
 /** The names of the fields on a page */
-const namesOn = (pdf: PDF, page: PdfPage) =>
+const namesOn = (pdf: PdfDocument, page: PdfPage) =>
   [...pdf.form].filter(({ places }) => places.some(item => item.page === page)).map(f => f.name);
 
-describe("appending a document with a form", () => {
+describe("adding the pages of a document with a form", () => {
   it("takes its fields along, and names those that are there already anew", () => {
     const pdf = withFields("name", "address.city");
     const other = withFields("address.street", "address.city", "phone");
-    const { renamedFields } = pdf.append(other);
+    const { renamedFields } = pdf.addPagesFrom(other);
 
     // All fields below one name stay together
     expect(renamedFields).toEqual([
@@ -40,7 +40,7 @@ describe("appending a document with a form", () => {
       { from: "address.city", to: "address (2).city" },
     ]);
 
-    pdf.form.text("address (2).city").value = "new";
+    pdf.form.textField("address (2).city").value = "new";
 
     const again = reload(pdf);
 
@@ -57,9 +57,9 @@ describe("appending a document with a form", () => {
 
   it("takes only the fields of the pages that it takes", () => {
     const other = withFields("a.x", "a.y", "b");
-    const pdf = PDF.create();
+    const pdf = PdfDocument.create();
 
-    pdf.append(other, { pages: [2, 1] });
+    pdf.addPagesFrom(other, { pages: [2, 1] });
 
     const again = reload(pdf);
 
@@ -74,18 +74,18 @@ describe("appending a document with a form", () => {
 
   it("gives two copies of a page fields of their own", () => {
     // They shared their annotations, so that a change on one page was on the other as well
-    const pdf = PDF.create();
-    const { renamedFields } = pdf.append(withFields("a"), { pages: [0, 0] });
+    const pdf = PdfDocument.create();
+    const { renamedFields } = pdf.addPagesFrom(withFields("a"), { pages: [0, 0] });
 
     expect(renamedFields).toEqual([{ from: "a", to: "a (2)" }]);
-    pdf.form.text("a").value = "first";
+    pdf.form.textField("a").value = "first";
     expect(reload(pdf).form.values).toEqual({ a: "first", "a (2)": "0" });
     pdf.removePage(0);
     expect(reload(pdf).form.values).toEqual({ "a (2)": "0" });
   });
 
   it("keeps fields that are on no page if it takes all pages", () => {
-    const source = PDF.load(
+    const source = PdfDocument.load(
       makePdf({
         objects: {
           ...ONE_PAGE,
@@ -94,10 +94,10 @@ describe("appending a document with a form", () => {
         },
       }),
     );
-    const [all, some] = [PDF.create(), PDF.create()];
+    const [all, some] = [PdfDocument.create(), PdfDocument.create()];
 
-    all.append(source);
-    some.append(source, { pages: [0] });
+    all.addPagesFrom(source);
+    some.addPagesFrom(source, { pages: [0] });
     expect(reload(all).form.values).toEqual({ total: "12" });
     expect(some.form.size).toBe(0);
   });
@@ -105,7 +105,7 @@ describe("appending a document with a form", () => {
   it("keeps what the form says for all of its fields", () => {
     const font = (name: string) => `<</Font<</F1<</Type/Font/Subtype/Type1/BaseFont/${name}>>>>>>`;
     const form = (name: string, more: string) =>
-      PDF.load(
+      PdfDocument.load(
         makePdf({
           objects: {
             ...ONE_PAGE,
@@ -117,9 +117,9 @@ describe("appending a document with a form", () => {
       );
     const pdf = form("Courier", "/DA(/F1 10 Tf 1 0 0 rg)");
 
-    pdf.append(form("Times-Roman", "/DA(0 0 1 rg /F1 8 Tf)/Q 2/NeedAppearances true"));
+    pdf.addPagesFrom(form("Times-Roman", "/DA(0 0 1 rg /F1 8 Tf)/Q 2/NeedAppearances true"));
 
-    const field = pdf.form.text("Times-Roman");
+    const field = pdf.form.textField("Times-Roman");
 
     // The name of the font means another one in this document
     expect(field.dict.text("DA")).toBe("0 0 1 rg /F12 8 Tf");
@@ -133,7 +133,7 @@ describe("appending a document with a form", () => {
   });
 
   it("takes a signature field, but not the signature, which is broken in another document", () => {
-    const source = PDF.load(
+    const source = PdfDocument.load(
       makePdf({
         objects: {
           ...ONE_PAGE,
@@ -144,9 +144,9 @@ describe("appending a document with a form", () => {
         },
       }),
     );
-    const pdf = PDF.create();
+    const pdf = PdfDocument.create();
 
-    pdf.append(source);
+    pdf.addPagesFrom(source);
 
     const field = reload(pdf).form.get("s");
 
@@ -156,9 +156,9 @@ describe("appending a document with a form", () => {
   });
 });
 
-describe("appending a document with comments", () => {
+describe("adding the pages of a document with comments", () => {
   it("lets annotations refer to each other, and to their new page", () => {
-    const source = PDF.load(
+    const source = PdfDocument.load(
       makePdf({
         objects: {
           ...ONE_PAGE,
@@ -168,9 +168,9 @@ describe("appending a document with comments", () => {
         },
       }),
     );
-    const pdf = PDF.create();
+    const pdf = PdfDocument.create();
 
-    pdf.append(source, { pages: [0, 0] });
+    pdf.addPagesFrom(source, { pages: [0, 0] });
 
     for (const page of reload(pdf).pages) {
       const [note, popup] = (page.dict.array("Annots") ?? []).map(deref);

@@ -4,15 +4,15 @@ import { bytesOf, makePdf, ONE_PAGE, streamSource, textOf } from "@kradat/test-u
 import { describe, expect, it } from "bun:test";
 
 import { deref, PdfDict, PdfRef, PdfString } from "../syntax/values";
-import type { PdfBookmark, PdfOutline } from "./outline";
-import { PDF } from "./pdf";
+import type { PdfBookmark, PdfBookmarks } from "./bookmarks";
+import { PdfDocument } from "./document";
 
-const reload = (pdf: PDF): PDF => PDF.load(pdf.save());
+const reload = (pdf: PdfDocument): PdfDocument => PdfDocument.load(pdf.save());
 
 const pageSize = { width: 200, height: 100 };
 
-function withPages(count: number): PDF {
-  const pdf = PDF.create();
+function withPages(count: number): PdfDocument {
+  const pdf = PdfDocument.create();
 
   for (let i = 0; i < count; i++) {
     pdf.addPage({ size: pageSize });
@@ -58,8 +58,8 @@ describe("attachments", () => {
     expect(textOf(pdf.attachments.get("a")?.data ?? new Uint8Array(0))).toBe("2");
     expect(pdf.catalog.array("AF")).toHaveLength(1);
 
-    expect(pdf.attachments.delete("a")).toBe(true);
-    expect(pdf.attachments.delete("a")).toBe(false);
+    expect(pdf.attachments.remove("a")).toBe(true);
+    expect(pdf.attachments.remove("a")).toBe(false);
     expect(pdf.catalog.has("Names")).toBe(false);
     expect(pdf.catalog.has("AF")).toBe(false);
   });
@@ -92,7 +92,7 @@ describe("attachments", () => {
   });
 
   it("have the name that the file says, not that of the tree", () => {
-    const pdf = PDF.load(
+    const pdf = PdfDocument.load(
       makePdf({
         objects: {
           ...ONE_PAGE,
@@ -110,7 +110,7 @@ describe("attachments", () => {
 });
 
 /** Titles with those below them, closed ones in brackets */
-const titles = (list: PdfOutline | PdfBookmark): string =>
+const titles = (list: PdfBookmarks | PdfBookmark): string =>
   [...list]
     .map(item => {
       const below = titles(item);
@@ -125,16 +125,16 @@ describe("bookmarks", () => {
     const [, second] = pdf.pages;
 
     second.rotation = 90;
-    pdf.outline.add({ title: "Page", page: second });
-    pdf.outline.add({ title: "Place", page: second, x: 10, y: 20, zoom: 2 });
-    pdf.outline.add({ title: "Width", page: pdf.pages[0], y: 30, fit: "width" });
-    pdf.outline.add({ title: "Whole", page: pdf.pages[0], fit: "page" });
-    pdf.outline.add({ title: "Web", url: "https://example.com/" });
-    pdf.outline.add({ title: "Nothing" });
+    pdf.bookmarks.add({ title: "Page", page: second });
+    pdf.bookmarks.add({ title: "Place", page: second, x: 10, y: 20, zoom: 2 });
+    pdf.bookmarks.add({ title: "Width", page: pdf.pages[0], y: 30, fit: "width" });
+    pdf.bookmarks.add({ title: "Whole", page: pdf.pages[0], fit: "page" });
+    pdf.bookmarks.add({ title: "Web", url: "https://example.com/" });
+    pdf.bookmarks.add({ title: "Nothing" });
 
     const saved = reload(pdf);
     const [first, last] = saved.pages;
-    const [page, place, width, whole, web, nothing] = saved.outline;
+    const [page, place, width, whole, web, nothing] = saved.bookmarks;
 
     expect(page.destination).toEqual({ page: last, y: 0 });
     expect(place.destination).toEqual({ page: last, x: 10, y: 20, zoom: 2 });
@@ -147,12 +147,12 @@ describe("bookmarks", () => {
 
   it("have a look", () => {
     const pdf = withPages(1);
-    const bookmark = pdf.outline.add({ title: "x", bold: true, italic: true, color: "#f00" });
+    const bookmark = pdf.bookmarks.add({ title: "x", bold: true, italic: true, color: "#f00" });
 
     bookmark.set({ italic: false });
     bookmark.title = "หัวข้อ";
 
-    const [saved] = reload(pdf).outline;
+    const [saved] = reload(pdf).bookmarks;
 
     expect([saved.title, saved.bold, saved.italic]).toEqual(["หัวข้อ", true, false]);
     expect(saved.color).toEqual({ rgb: [1, 0, 0] });
@@ -167,18 +167,18 @@ describe("bookmarks", () => {
 
   it("form a tree, with the count of those that can be seen", () => {
     const pdf = withPages(1);
-    const { outline } = pdf;
-    const a = outline.add({ title: "a" });
-    const b = outline.add({ title: "b", open: false });
+    const { bookmarks } = pdf;
+    const a = bookmarks.add({ title: "a" });
+    const b = bookmarks.add({ title: "b", open: false });
 
     a.add({ title: "a2" });
     a.add({ title: "a1", before: a.children[0] });
     b.add({ title: "b1" }).add({ title: "b11" });
-    outline.add({ title: "0", before: a });
+    bookmarks.add({ title: "0", before: a });
 
-    const count = (): number | undefined => outline.dict.number("Count");
+    const count = (): number | undefined => bookmarks.dict.number("Count");
 
-    expect(titles(reload(pdf).outline)).toBe("0 a(a1 a2) b[b1(b11)]");
+    expect(titles(reload(pdf).bookmarks)).toBe("0 a(a1 a2) b[b1(b11)]");
     expect(count()).toBe(5);
     expect(b.dict.number("Count")).toBe(-2);
 
@@ -188,26 +188,26 @@ describe("bookmarks", () => {
     a.open = false;
     expect(count()).toBe(5);
 
-    a.delete();
-    expect(titles(reload(pdf).outline)).toBe("0 b(b1(b11))");
+    a.remove();
+    expect(titles(reload(pdf).bookmarks)).toBe("0 b(b1(b11))");
     expect(count()).toBe(4);
 
-    b.children[0].delete();
-    b.delete();
-    outline.children[0].delete();
-    expect(titles(reload(pdf).outline)).toBe("");
+    b.children[0].remove();
+    b.remove();
+    bookmarks.children[0].remove();
+    expect(titles(reload(pdf).bookmarks)).toBe("");
     expect(count()).toBeUndefined();
   });
 
   it("add nothing to a document that is only read", () => {
-    const pdf = PDF.load(makePdf({ objects: ONE_PAGE }));
+    const pdf = PdfDocument.load(makePdf({ objects: ONE_PAGE }));
 
-    expect(pdf.outline.children).toEqual([]);
+    expect(pdf.bookmarks.children).toEqual([]);
     expect(pdf.objects.changes().size).toBe(0);
   });
 
   it("are read in all their forms", () => {
-    const pdf = PDF.load(
+    const pdf = PdfDocument.load(
       makePdf({
         objects: {
           ...ONE_PAGE,
@@ -224,7 +224,7 @@ describe("bookmarks", () => {
     );
     const [page] = pdf.pages;
 
-    expect([...pdf.outline].map(({ title, destination }) => [title, destination])).toEqual([
+    expect([...pdf.bookmarks].map(({ title, destination }) => [title, destination])).toEqual([
       ["action", { page, y: 10 }],
       ["string", { page, x: 0, y: 0 }],
       ["name", { page, fit: "page" }],
@@ -266,7 +266,7 @@ describe("layers", () => {
   });
 
   it("can be hidden unless the document says otherwise", () => {
-    const pdf = PDF.load(
+    const pdf = PdfDocument.load(
       makePdf({
         objects: {
           ...ONE_PAGE,
@@ -288,8 +288,8 @@ describe("layers", () => {
   });
 });
 
-describe("append", () => {
-  function source(): PDF {
+describe("addPagesFrom", () => {
+  function source(): PdfDocument {
     const pdf = withPages(3);
     const [first, second, third] = pdf.pages;
     const layer = pdf.layers.add("layer", { visible: false });
@@ -298,11 +298,11 @@ describe("append", () => {
     first.dict.dict("Resources")?.set("Properties", new PdfDict({ L: layer.ref }));
     pdf.attachments.add("data.xml", bytesOf("data"));
 
-    const chapter = pdf.outline.add({ title: "1", page: first, bold: true });
+    const chapter = pdf.bookmarks.add({ title: "1", page: first, bold: true });
 
     chapter.add({ title: "1.1", page: second, y: 50 });
-    pdf.outline.add({ title: "2", open: false }).add({ title: "2.1", page: third });
-    pdf.outline.add({ title: "web", url: "https://example.com/" });
+    pdf.bookmarks.add({ title: "2", open: false }).add({ title: "2.1", page: third });
+    pdf.bookmarks.add({ title: "web", url: "https://example.com/" });
 
     // A link by name
     pdf.catalog.set(
@@ -321,16 +321,16 @@ describe("append", () => {
     const pdf = withPages(1);
 
     pdf.attachments.add("data.xml", bytesOf("mine"));
-    pdf.outline.add({ title: "0", page: pdf.pages[0] });
+    pdf.bookmarks.add({ title: "0", page: pdf.pages[0] });
 
-    const { pages, renamedAttachments } = pdf.append(source());
+    const { pages, renamedAttachments } = pdf.addPagesFrom(source());
     const saved = reload(pdf);
     const [, first, second] = saved.pages;
 
     expect(pages).toHaveLength(3);
-    expect(titles(saved.outline)).toBe("0 1(1.1) 2[2.1] web");
-    expect(saved.outline.children[1].children[0].destination).toEqual({ page: second, y: 50 });
-    expect(saved.outline.children[1].bold).toBe(true);
+    expect(titles(saved.bookmarks)).toBe("0 1(1.1) 2[2.1] web");
+    expect(saved.bookmarks.children[1].children[0].destination).toEqual({ page: second, y: 50 });
+    expect(saved.bookmarks.children[1].bold).toBe(true);
     expect(saved.layers.get("layer")?.visible).toBe(false);
     expect(saved.layers.get("layer")?.ref).toBe(
       first.dict.dict("Resources")?.dict("Properties")?.raw("L") as PdfRef,
@@ -340,28 +340,28 @@ describe("append", () => {
   });
 
   it("brings only what belongs to the pages", () => {
-    const pdf = PDF.create();
+    const pdf = PdfDocument.create();
 
-    pdf.append(source(), { pages: [2] });
+    pdf.addPagesFrom(source(), { pages: [2] });
 
     const saved = reload(pdf);
 
-    expect(titles(saved.outline)).toBe("2[2.1]");
+    expect(titles(saved.bookmarks)).toBe("2[2.1]");
     expect(saved.layers.size).toBe(0);
     expect(saved.attachments.size).toBe(0);
   });
 
   it("can leave out the bookmarks", () => {
-    const pdf = PDF.create();
+    const pdf = PdfDocument.create();
 
-    pdf.append(source(), { bookmarks: false });
-    expect(titles(pdf.outline)).toBe("");
+    pdf.addPagesFrom(source(), { bookmarks: false });
+    expect(titles(pdf.bookmarks)).toBe("");
   });
 
   it("lets links by name lead to the copy", () => {
     const pdf = withPages(1);
 
-    pdf.append(source(), { pages: [1, 0] });
+    pdf.addPagesFrom(source(), { pages: [1, 0] });
 
     const link = deref(pdf.pages[2].dict.array("Annots")?.[0]) as PdfDict;
 
@@ -371,7 +371,7 @@ describe("append", () => {
 
 describe("merge", () => {
   it("makes one document of several, open or not", () => {
-    const pdf = PDF.merge([withPages(2), withPages(1).save()]);
+    const pdf = PdfDocument.merge([withPages(2), withPages(1).save()]);
 
     expect(reload(pdf).pages).toHaveLength(3);
   });

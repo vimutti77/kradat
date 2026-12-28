@@ -17,8 +17,8 @@ export type {
 export type { Destination } from "./annotations/destination";
 export type { MarkupStyle } from "./annotations/markup";
 export type { LinkTarget } from "./annotations/target";
-export type { AllowedChanges, SignatureOptions, SignBytes } from "./document/add-signature";
-export type { AppendOptions, AppendResult } from "./document/append";
+export type { AllowedChanges, SignatureOptions, SignBytes } from "./document/save-signed";
+export type { AddPagesFromOptions, AddedPages } from "./document/add-pages-from";
 export type {
   AttachOptions,
   PdfAttachment,
@@ -27,7 +27,7 @@ export type {
 } from "./document/attachments";
 export type { PdfInfo } from "./document/info";
 export type { LayerOptions, PdfLayer, PdfLayers } from "./document/layers";
-export type { BookmarkOptions, PdfBookmark, PdfOutline } from "./document/outline";
+export type { BookmarkOptions, PdfBookmark, PdfBookmarks } from "./document/bookmarks";
 export type { PdfPage, Rotation } from "./document/page";
 export { inch, mm, type PageSize, type PageSizeName } from "./document/page-size";
 export {
@@ -35,10 +35,10 @@ export {
   type CreateOptions,
   type LoadOptions,
   type PageMatch,
-  PDF,
+  PdfDocument,
   type Protection,
   type SaveOptions,
-} from "./document/pdf";
+} from "./document/document";
 export type { FieldAlign } from "./forms/field-text";
 export type { FieldOption, PdfDropdown, PdfListField } from "./forms/choice-fields";
 export type { FieldPlace, FieldStyle, FieldValue, PdfField } from "./forms/field";
