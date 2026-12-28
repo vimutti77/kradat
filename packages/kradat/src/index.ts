@@ -29,6 +29,7 @@ export type { PdfInfo } from "./document/info";
 export type { LayerOptions, PdfLayer, PdfLayers } from "./document/layers";
 export type { BookmarkOptions, PdfBookmark, PdfBookmarks } from "./document/bookmarks";
 export type { PdfPage, Rotation } from "./document/page";
+export type { PageLabels, PageLabelStyle } from "./document/page-labels";
 export { inch, mm, type PageSize, type PageSizeName } from "./document/page-size";
 export {
   type AddPageOptions,

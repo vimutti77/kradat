@@ -3,6 +3,11 @@
 What is new in each version, for all packages. They always have the same version. Until version 1.0, the API can
 still change, and this says what you have to change then.
 
+## Unreleased
+
+- New: [numbers of pages](docs/documents.md#number-the-pages) such as "iv" or "A-3", for viewers. Merged pages keep those
+  that they had.
+
 ## 0.1.0
 
 The first version, for Bun, Node.js 20 or later, and browsers.

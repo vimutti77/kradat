@@ -24,6 +24,7 @@ import { DocumentContext } from "./context";
 import { PdfInfo } from "./info";
 import { PdfLayers } from "./layers";
 import { PdfPage, type Rotation } from "./page";
+import { changeLabels, mergeLabels, type PageLabels, readLabels, writeLabels } from "./page-labels";
 import { type PageSize, sizeOf } from "./page-size";
 import { PageTree } from "./page-tree";
 import { saveSigned, type SignatureOptions, type SignBytes } from "./save-signed";
@@ -211,8 +212,23 @@ export class PdfDocument {
     }
   }
 
+  /**
+   * How viewers number the pages, such as with "i, ii, iii" in front of the first chapter. Empty
+   * if they count from 1. A page has its number as `label`.
+   *
+   * They stay right when pages are added, moved or removed.
+   */
+  get pageLabels(): ReadonlyArray<Required<PageLabels>> {
+    return readLabels(this);
+  }
+
+  set pageLabels(labels: readonly PageLabels[]) {
+    writeLabels(this, labels);
+  }
+
   /** Add an empty page. */
   addPage(options: AddPageOptions = {}): PdfPage {
+    const { at = this.pageList.length } = options;
     const { width, height } = sizeOf(options.size ?? "a4", options.landscape);
     const dict = new PdfDict({
       Type: PdfName.of("Page"),
@@ -221,7 +237,10 @@ export class PdfDocument {
       Rotate: options.rotation || undefined,
     });
 
-    return this.insertPage(this.store.add(dict), dict, options.at);
+    this.checkIndex(at, this.pageList.length);
+    changeLabels(this, labels => labels.splice(at, 0, labels[at] ?? labels[at - 1]));
+
+    return this.insertPage(this.store.add(dict), dict, at);
   }
 
   /** Remove a page. What only this page used is left out when the document is saved. */
@@ -236,6 +255,7 @@ export class PdfDocument {
       this.form.leavePage(removed);
     }
 
+    changeLabels(this, labels => labels.splice(index, 1));
     this.tree.remove(index);
     this.refreshPages();
 
@@ -251,6 +271,12 @@ export class PdfDocument {
     const { ref, dict } = this.tree.entries[index];
 
     this.checkIndex(to, this.pageList.length - 1);
+    changeLabels(this, labels => {
+      const label = labels[to];
+
+      labels.splice(index, 1);
+      labels.splice(to, 0, label);
+    });
     this.tree.remove(index);
     this.tree.insert(ref, dict, to);
     this.refreshPages();
@@ -258,14 +284,16 @@ export class PdfDocument {
 
   /**
    * Copy the pages of another document to this one, with their links, comments, form fields,
-   * layers and bookmarks. The attachments come along if all pages do. Signatures do not, because
-   * they are only valid in the document that was signed.
+   * layers, bookmarks and numbers. The attachments come along if all pages do. Signatures do not,
+   * because they are only valid in the document that was signed.
    */
   addPagesFrom(source: PdfDocument, options: AddPagesFromOptions = {}): AddedPages {
+    const { pages = [...source.pages.keys()] } = options;
     let at = options.at ?? this.pageList.length;
 
     this.checkIndex(at, this.pageList.length);
-    options.pages?.forEach(number => source.checkIndex(number, source.pages.length - 1));
+    pages.forEach(number => source.checkIndex(number, source.pages.length - 1));
+    mergeLabels(source, this, pages, at);
 
     return addPagesFrom(
       source,
@@ -448,8 +476,7 @@ export class PdfDocument {
     return this.context.objects;
   }
 
-  private insertPage(ref: PdfRef, dict: PdfDict, at = this.pageList.length): PdfPage {
-    this.checkIndex(at, this.pageList.length);
+  private insertPage(ref: PdfRef, dict: PdfDict, at: number): PdfPage {
     this.tree.insert(ref, dict, at);
     this.refreshPages();
 

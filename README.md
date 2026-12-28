@@ -147,7 +147,7 @@ Is something wrong or out of date? [Tell us](https://github.com/vimutti77/kradat
 
 Guides:
 
-- [Documents and pages](docs/documents.md): open, save, merge, split, protect, bookmarks, attachments
+- [Documents and pages](docs/documents.md): open, save, merge, split, number, protect, bookmarks, attachments
 - [Drawing](docs/drawing.md): text and fonts, shapes, images, stamps, layers
 - [Reading text](docs/reading-text.md): extract and find text, with its positions
 - [Links and comments](docs/annotations.md): add, read, change and flatten them

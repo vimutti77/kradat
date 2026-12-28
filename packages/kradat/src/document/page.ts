@@ -7,6 +7,7 @@ import { readGlyphs } from "../text/read-glyphs";
 import type { DocumentContext } from "./context";
 import { PdfLayers } from "./layers";
 import { ownResources, PageContent, pageContent, pageResources } from "./page-content";
+import { labelAt } from "./page-labels";
 import { sizeOf } from "./page-size";
 import type { PageEntry } from "./page-tree";
 
@@ -49,6 +50,13 @@ export class PdfPage extends Canvas {
 
   get ref(): PdfRef {
     return this.entry.ref;
+  }
+
+  /** The number that viewers show for the page, such as "iv". See `pageLabels` of the document. */
+  get label(): string {
+    const { objects, pages } = this.context;
+
+    return labelAt({ catalog: objects.trailer.dict("Root"), pages: pages() }, this);
   }
 
   /** Width as shown, after cropping and rotation. */

@@ -54,6 +54,35 @@ All measures are in points of 1/72 inch. `mm()` and `inch()` turn others into th
 boxes that define a page, such as `page.cropBox`, are in the coordinates of PDF files, where `y`
 goes up.
 
+## Number the pages
+
+Viewers can show other numbers than 1, 2, 3, such as those that are printed on the pages of a book. People
+can go to a page by them.
+
+```ts
+const pdf = PdfDocument.create();
+
+for (let i = 0; i < 8; i++) {
+  pdf.addPage();
+}
+
+pdf.pageLabels = [
+  { from: 0, style: "lower-roman" }, // i, ii, iii
+  { from: 3 }, // 1, 2, 3
+  { from: 6, prefix: "A-" }, // A-1, A-2
+];
+
+pdf.pages.map(page => page.label); // ["i", "ii", "iii", "1", "2", "3", "A-1", "A-2"]
+```
+
+`from` is the first page of each part, counted from 0 like everywhere else. A part can also `start` at another
+number than 1. This changes only what viewers say about the pages:
+[draw the numbers](../README.md#change-a-file-such-as-to-add-page-numbers) on them yourself.
+
+When you add, move or remove pages, the part that they are in gets longer or shorter, and all numbers stay in
+order. Pages of another document keep the numbers that they had there, if one of the two documents has others
+than 1, 2, 3.
+
 ## Merge and split
 
 ```ts
