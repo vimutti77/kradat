@@ -1,0 +1,529 @@
+import { bytesOf, makePdf, makePdfText, ONE_PAGE, streamSource, textOf } from "@kradat/test-utils";
+import { describe, expect, it } from "bun:test";
+
+import type { PdfError } from "../syntax/errors";
+import { PdfDict, PdfRef, PdfStream } from "../syntax/values";
+import type { PdfPage } from "./page";
+import { inch, mm } from "./page-size";
+import { PDF } from "./pdf";
+
+const reload = (pdf: PDF): PDF => PDF.load(pdf.save());
+
+/** The widths of the pages, which the tests use to tell them apart */
+const widths = (pdf: PDF): number[] => pdf.pages.map(page => page.width);
+
+const page = (width: number, parent: number, more = ""): string =>
+  `<</Type/Page/Parent ${parent} 0 R/MediaBox[0 0 ${width} 100]${more}>>`;
+
+/** Pages 1 and 2 in a node of their own, page 3 next to it */
+const TREE = {
+  1: "<</Type/Catalog/Pages 2 0 R>>",
+  2: "<</Type/Pages/Kids[3 0 R 6 0 R]/Count 3>>",
+  3: "<</Type/Pages/Parent 2 0 R/Kids[4 0 R 5 0 R]/Count 2/Rotate 90/Resources<</Font<</F 7 0 R>>>>>>",
+  4: page(1, 3, "/Rotate 0"),
+  5: page(2, 3, "/Rotate 0"),
+  6: page(3, 2),
+  7: "(font)",
+};
+
+const loadTree = (): PDF => PDF.load(makePdf({ objects: TREE }));
+
+describe("PDF", () => {
+  it("starts empty, and says what made it", () => {
+    const pdf = PDF.create();
+
+    expect(pdf.pages).toHaveLength(0);
+    expect(pdf.info.producer).toBe("kradat");
+    expect(reload(pdf).pages).toHaveLength(0);
+  });
+
+  it("loads an ArrayBuffer, too", () => {
+    const { buffer } = Uint8Array.from(makePdf({ objects: ONE_PAGE }));
+
+    expect(PDF.load(buffer).pages).toHaveLength(1);
+  });
+
+  it("has a language", () => {
+    const pdf = PDF.create();
+
+    pdf.language = "th";
+    expect(reload(pdf).language).toBe("th");
+
+    pdf.language = undefined;
+    expect(reload(pdf).language).toBeUndefined();
+  });
+
+  it("knows its version", () => {
+    const text = makePdfText({ objects: { ...ONE_PAGE, 1: "<</Pages 2 0 R/Version/1.7>>" } });
+
+    expect(PDF.load(bytesOf(text)).version).toBe("1.7");
+    expect(PDF.load(bytesOf(text.replace("%PDF-1.7", "%PDF-2.0"))).version).toBe("2.0");
+    expect(PDF.load(bytesOf(text.replace("%PDF-1.7", "%PDF-1.3"))).version).toBe("1.7");
+    expect(PDF.load(bytesOf(text.replace("%PDF-1.7", "%PDF--33"))).version).toBe("1.7");
+  });
+});
+
+describe("pages", () => {
+  it("are found at all levels of the tree", () => {
+    expect(widths(loadTree())).toEqual([1, 2, 3]);
+  });
+
+  it("are added with a size, in front of others or at the end", () => {
+    const pdf = PDF.create();
+
+    pdf.addPage({ size: { width: 10, height: 20 } });
+    pdf.addPage({ size: { width: 30, height: 20 }, landscape: true, at: 0 });
+    pdf.addPage({ size: "letter", rotation: 90 });
+
+    const saved = reload(pdf);
+
+    expect(saved.pages.map(({ width, height }) => [width, height])).toEqual([
+      [30, 20],
+      [10, 20],
+      [792, 612],
+    ]);
+    expect(saved.catalog.dict("Pages")?.number("Count")).toBe(3);
+  });
+
+  it("are A4 if nothing else is said", () => {
+    const { width, height } = PDF.create().addPage();
+
+    expect(width).toBeCloseTo(mm(210), 1);
+    expect(height).toBeCloseTo(mm(297), 1);
+    expect(inch(8.5)).toBe(612);
+  });
+
+  it("can be removed, and leave empty nodes behind neither", () => {
+    const pdf = loadTree();
+
+    pdf.removePage(0);
+    expect(widths(reload(pdf))).toEqual([2, 3]);
+
+    pdf.removePage(pdf.pages[0]);
+
+    const saved = reload(pdf);
+
+    expect(widths(saved)).toEqual([3]);
+    expect(saved.catalog.dict("Pages")?.array("Kids")).toHaveLength(1);
+    expect(saved.catalog.dict("Pages")?.number("Count")).toBe(1);
+
+    pdf.removePage(0);
+    expect(widths(reload(pdf))).toEqual([]);
+
+    pdf.addPage({ size: { width: 9, height: 9 } });
+    expect(widths(reload(pdf))).toEqual([9]);
+  });
+
+  it("can be moved", () => {
+    for (const [from, to, expected] of [
+      [0, 2, [2, 3, 1]],
+      [2, 0, [3, 1, 2]],
+      [0, 1, [2, 1, 3]],
+      [1, 1, [1, 2, 3]],
+    ] as const) {
+      const pdf = loadTree();
+      const moved = pdf.pages[from];
+
+      pdf.movePage(from, to);
+
+      expect(pdf.pages[to]).toBe(moved);
+      expect(widths(reload(pdf))).toEqual([...expected]);
+    }
+  });
+
+  it("keep what they take from the node above when they leave it", () => {
+    const pdf = PDF.load(
+      makePdf({
+        objects: {
+          ...TREE,
+          4: page(1, 3),
+          3: TREE[3].replace("/Rotate 90", "/Rotate 90/CropBox[0 0 50 50]"),
+        },
+      }),
+    );
+
+    pdf.movePage(0, 2);
+
+    const moved = reload(pdf).pages[2];
+
+    expect(moved.rotation).toBe(90);
+    expect(moved.dict.dict("Resources")?.dict("Font")?.has("F")).toBe(true);
+  });
+
+  it("do not take entries from a node they were not made for", () => {
+    const pdf = loadTree();
+
+    pdf.addPage({ size: { width: 5, height: 6 }, at: 1 });
+
+    const added = reload(pdf).pages[1];
+
+    expect([added.width, added.height, added.rotation]).toEqual([5, 6, 0]);
+    expect(added.dict.dict("Resources")?.size).toBe(0);
+  });
+
+  it("have indexes that exist", () => {
+    const pdf = loadTree();
+    const calls: Array<() => void> = [
+      () => pdf.removePage(3),
+      () => pdf.removePage(-1),
+      () => pdf.removePage(0.5),
+      () => pdf.movePage(0, 3),
+      () => pdf.removePage(PDF.create().addPage()),
+      () => void pdf.addPage({ at: 4 }),
+    ];
+
+    for (const call of calls) {
+      let code: string | undefined;
+
+      try {
+        call();
+      } catch (error) {
+        ({ code } = error as PdfError);
+      }
+
+      expect(code).toBe("invalid-use");
+    }
+
+    expect(widths(pdf)).toEqual([1, 2, 3]);
+  });
+
+  describe("in damaged trees", () => {
+    const cases: Record<string, [objects: Record<number, string>, widths: number[]]> = {
+      "null and other things in Kids": [
+        { ...TREE, 2: "<</Kids[null 3 0 R 99 0 R 7 0 R 5 6 0 R]/Count 3>>" },
+        [1, 2, 3],
+      ],
+      "a node inside of itself": [
+        { ...TREE, 3: "<</Kids[4 0 R 2 0 R 5 0 R]/Parent 2 0 R>>" },
+        [1, 2, 3],
+      ],
+      "a wrong Count": [{ ...TREE, 2: "<</Kids[3 0 R 6 0 R]/Count 77>>" }, [1, 2, 3]],
+      "no types": [
+        {
+          1: "<</Pages 2 0 R>>",
+          2: "<</Kids[4 0 R]>>",
+          4: "<</MediaBox[0 0 4 100]/Parent 2 0 R>>",
+        },
+        [4],
+      ],
+      "a page instead of the tree": [{ ...TREE, 1: "<</Pages 6 0 R>>" }, [3]],
+      "a page that is there twice": [{ ...TREE, 2: "<</Kids[6 0 R 6 0 R]/Count 2>>" }, [3, 3]],
+      "pages that are not objects": [{ ...TREE, 2: `<</Kids[${page(8, 2)}]/Count 1>>` }, [8]],
+      "wrong parents": [
+        { ...TREE, 4: page(1, 6, "/Rotate 0"), 5: page(2, 4, "/Rotate 0") },
+        [1, 2, 3],
+      ],
+    };
+
+    for (const [name, [objects, expected]] of Object.entries(cases)) {
+      it(`are found and can be changed: ${name}`, () => {
+        const pdf = PDF.load(makePdf({ objects }));
+
+        expect(widths(pdf)).toEqual(expected);
+
+        pdf.addPage({ size: { width: 50, height: 60 }, at: 1 });
+
+        const saved = reload(pdf);
+
+        expect(widths(saved)).toEqual(expected.toSpliced(1, 0, 50));
+
+        saved.removePage(1);
+        expect(widths(reload(saved))).toEqual(expected);
+      });
+    }
+  });
+
+  it("that were removed leave the file, also if a bookmark refers to them", () => {
+    const pdf = PDF.load(
+      makePdf({
+        objects: {
+          ...TREE,
+          1: "<</Pages 2 0 R/OpenAction[6 0 R/Fit]>>",
+          6: page(3, 2, "/Contents 8 0 R"),
+          8: streamSource("secret"),
+        },
+      }),
+    );
+
+    pdf.removePage(2);
+
+    expect(textOf(pdf.save({ objectStreams: false }))).not.toContain("secret");
+  });
+});
+
+describe("a page", () => {
+  const load = (entries: string): PdfPage =>
+    PDF.load(makePdf({ objects: { ...ONE_PAGE, 3: `<</Type/Page/Parent 2 0 R${entries}>>` } }))
+      .pages[0];
+
+  it("has the size that viewers show", () => {
+    const { width, height } = load("/MediaBox[0 0 200 100]/CropBox[10 20 110 80]/Rotate 90");
+
+    expect([width, height]).toEqual([60, 100]);
+  });
+
+  it("has boxes that make sense, whatever the file says", () => {
+    expect(load("/MediaBox[200 100 0 0]").mediaBox).toEqual({
+      x: 0,
+      y: 0,
+      width: 200,
+      height: 100,
+    });
+    expect(load("").width).toBe(612);
+    expect(load("/MediaBox[0 0 0 0]").height).toBe(792);
+    expect(load("/MediaBox[0 0 200 100]/CropBox[-50 -50 100 500]").cropBox).toEqual({
+      x: 0,
+      y: 0,
+      width: 100,
+      height: 100,
+    });
+    expect(load("/MediaBox[0 0 200 100]/CropBox[500 500 600 600]").width).toBe(200);
+    expect(load("/MediaBox[0 0 9 9]/TrimBox[1 1 8 8]").trimBox.width).toBe(7);
+    expect(load("/MediaBox[0 0 9 9]").bleedBox.width).toBe(9);
+  });
+
+  it("has a rotation of 0, 90, 180 or 270", () => {
+    const rotations = ["0", "90", "-90", "450", "89.9", "/None"].map(
+      value => load(`/Rotate ${value}`).rotation,
+    );
+
+    expect(rotations).toEqual([0, 90, 270, 90, 90, 0]);
+  });
+
+  it("can change its boxes and rotation", () => {
+    const pdf = PDF.create();
+    const added = pdf.addPage();
+
+    added.mediaBox = { x: 0, y: 0, width: 300, height: 200 };
+    added.cropBox = { x: 10, y: 10, width: 100, height: 50 };
+    added.rotation = 270;
+
+    const [saved] = reload(pdf).pages;
+
+    expect([saved.width, saved.height, saved.rotation]).toEqual([50, 100, 270]);
+    expect(saved.mediaBox.width).toBe(300);
+  });
+
+  it("counts from the top left corner that viewers show", () => {
+    // Corners of the crop box in the file: left 10, bottom 20, right 110, top 80
+    const box = "/MediaBox[0 0 200 100]/CropBox[10 20 110 80]";
+    const corners = [
+      [0, { x: 10, y: 80 }, { x: 110, y: 20 }],
+      [90, { x: 10, y: 20 }, { x: 110, y: 80 }],
+      [180, { x: 110, y: 20 }, { x: 10, y: 80 }],
+      [270, { x: 110, y: 80 }, { x: 10, y: 20 }],
+    ] as const;
+
+    for (const [rotation, topLeft, bottomRight] of corners) {
+      const { matrix, width, height } = load(`${box}/Rotate ${rotation}`);
+
+      expect(matrix.apply({ x: 0, y: 0 })).toEqual(topLeft);
+      expect(matrix.apply({ x: width, y: height })).toEqual(bottomRight);
+    }
+  });
+});
+
+describe("append", () => {
+  const source = (): PDF =>
+    PDF.load(
+      makePdf({
+        objects: {
+          ...TREE,
+          4: page(1, 3, "/Annots[8 0 R 9 0 R]/Contents 10 0 R"),
+          8: "<</Subtype/Link/P 4 0 R/Dest[5 0 R/Fit]>>",
+          9: "<</Subtype/Link/Dest[6 0 R/Fit]>>",
+          10: streamSource("content"),
+        },
+      }),
+    );
+
+  it("copies pages with everything they need", () => {
+    const pdf = PDF.create();
+
+    pdf.addPage({ size: { width: 50, height: 50 } });
+
+    const [copy] = pdf.append(source(), { pages: [0], at: 0 });
+
+    expect(pdf.pages[0]).toBe(copy);
+    expect(widths(pdf)).toEqual([100, 50]);
+
+    const [saved] = reload(pdf).pages;
+
+    expect(saved.rotation).toBe(90);
+    expect(saved.dict.dict("Resources")?.dict("Font")?.text("F")).toBe("font");
+    expect(textOf(saved.dict.stream("Contents")?.data ?? new Uint8Array(0))).toBe("content");
+  });
+
+  it("copies all pages, in any order, or several times", () => {
+    const pdf = PDF.create();
+
+    pdf.append(loadTree());
+    pdf.append(loadTree(), { pages: [2, 0, 0], at: 1 });
+
+    expect(widths(reload(pdf))).toEqual([1, 3, 1, 1, 2, 3]);
+  });
+
+  it("makes links lead to the copies, or nowhere", () => {
+    const pdf = PDF.create();
+
+    pdf.append(source(), { pages: [0, 1] });
+
+    const [first, second] = pdf.pages;
+    const [toCopy, toMissing] = (first.dict.array("Annots") ?? []).map(
+      item => (item as PdfRef).value as PdfDict,
+    );
+
+    expect(toCopy.raw("P")).toBe(first.ref);
+    expect(toCopy.array("Dest")?.[0]).toBe(second.ref);
+    expect(toMissing.array("Dest")?.[0]).toBeNull();
+  });
+
+  it("does not bring the other pages along", () => {
+    const pdf = PDF.create();
+
+    pdf.append(source(), { pages: [0] });
+
+    const saved = reload(pdf);
+    const pages = saved.objects.numbers().filter(num => {
+      const value = saved.objects.get(num);
+
+      return value instanceof PdfDict && value.name("Type") === "Page";
+    });
+
+    expect(pages).toHaveLength(1);
+  });
+
+  // Copying page by page used to copy shared fonts and images again for each one
+  it("shares what pages share, also between calls", () => {
+    const pdf = PDF.create();
+    const from = loadTree();
+
+    pdf.append(from, { pages: [0] });
+    pdf.append(from, { pages: [1] });
+
+    const fonts = pdf.pages.map(({ dict }) => dict.dict("Resources")?.dict("Font")?.raw("F"));
+
+    expect(fonts[0]).toBeInstanceOf(PdfRef);
+    expect(fonts[0]).toBe(fonts[1]);
+  });
+
+  it("leaves the source as it was", () => {
+    const from = source();
+
+    PDF.create().append(from);
+
+    expect(from.objects.changes().size).toBe(0);
+  });
+
+  it("copes with very long chains of objects", () => {
+    const objects: Record<number, string> = { ...ONE_PAGE, 3: page(3, 2, "/First 10 0 R") };
+
+    for (let num = 10; num < 20_000; num++) {
+      objects[num] = `<</Next ${num + 1} 0 R>>`;
+    }
+
+    const pdf = PDF.create();
+
+    pdf.append(PDF.load(makePdf({ objects })));
+    expect(pdf.objects.numbers().length).toBeGreaterThan(19_990);
+  });
+});
+
+describe("extract", () => {
+  it("makes a new document", () => {
+    const pdf = loadTree();
+    const extracted = reload(pdf.extract([2, 1]));
+
+    expect(widths(extracted)).toEqual([3, 2]);
+    expect(widths(pdf)).toEqual([1, 2, 3]);
+  });
+});
+
+describe("protection", () => {
+  it("is set and removed", () => {
+    const pdf = loadTree();
+
+    expect(pdf.protection).toBeUndefined();
+    pdf.protect({ userPassword: "open", ownerPassword: "all", permissions: { print: false } });
+
+    const file = pdf.save();
+
+    expect(() => PDF.load(file)).toThrow("needs a password");
+
+    const opened = PDF.load(file, { password: "open" });
+
+    expect(opened.protection?.isOwner).toBe(false);
+    expect(opened.protection?.permissions.print).toBe(false);
+    expect(opened.protection?.permissions.copy).toBe(true);
+    expect(widths(opened)).toEqual([1, 2, 3]);
+
+    // Stays unless it is removed
+    expect(() => PDF.load(opened.save())).toThrow("needs a password");
+
+    opened.unprotect();
+    expect(PDF.load(opened.save()).protection).toBeUndefined();
+  });
+
+  it("cannot change in an update", () => {
+    const pdf = loadTree();
+
+    expect(pdf.canSaveIncrementally).toBe(true);
+    pdf.protect({});
+    expect(pdf.canSaveIncrementally).toBe(false);
+    expect(() => pdf.save({ incremental: true })).toThrow("protection has changed");
+  });
+});
+
+describe("save", () => {
+  it("leaves the original bytes alone if asked to", () => {
+    const file = makePdf({ objects: TREE });
+    const pdf = PDF.load(file);
+
+    pdf.pages[0].rotation = 180;
+
+    const saved = pdf.save({ incremental: true });
+
+    expect(saved.subarray(0, file.length)).toEqual(file);
+    expect(PDF.load(saved).pages[0].rotation).toBe(180);
+    expect(PDF.create().canSaveIncrementally).toBe(false);
+  });
+
+  it("only touches the nodes on the way to a page that was added", () => {
+    const file = makePdf({ objects: TREE });
+    const pdf = PDF.load(file);
+
+    pdf.addPage({ at: 1 });
+
+    expect([...pdf.objects.changes().keys()].toSorted((a, b) => a - b)).toEqual([2, 3, 8]);
+  });
+
+  it("does not break signatures, unless told to", () => {
+    const signed = makePdf({
+      objects: {
+        ...TREE,
+        1: "<</Pages 2 0 R/AcroForm<</SigFlags 3/Fields[8 0 R]>>>>",
+        8: "<</T(group)/Kids[9 0 R]>>",
+        9: "<</FT/Sig/T(name)/V 10 0 R>>",
+        10: "<</Type/Sig/ByteRange[0 1 2 3]/Contents<00>>>",
+      },
+    });
+    const pdf = PDF.load(signed);
+
+    pdf.pages[0].rotation = 90;
+
+    expect(pdf.isSigned).toBe(true);
+    expect(pdf.save().subarray(0, signed.length)).toEqual(signed);
+    expect(pdf.save({ incremental: false }).length).toBeLessThan(signed.length);
+    expect(loadTree().isSigned).toBe(false);
+  });
+});
+
+describe("objects", () => {
+  it("are there for everything else", () => {
+    const pdf = PDF.create();
+
+    pdf.catalog.set("Data", new PdfStream(new PdfDict({ A: 1 }), bytesOf("data")));
+
+    expect(reload(pdf).catalog.stream("Data")?.dict.number("A")).toBe(1);
+  });
+});

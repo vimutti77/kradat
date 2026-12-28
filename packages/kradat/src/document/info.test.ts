@@ -1,0 +1,173 @@
+import { makePdf, ONE_PAGE, streamSource, textOf } from "@kradat/test-utils";
+import { describe, expect, it } from "bun:test";
+
+import { decodeStream } from "../syntax/filters";
+import { formatDate, parseDate } from "./date";
+import { PDF } from "./pdf";
+
+const reload = (pdf: PDF): PDF => PDF.load(pdf.save());
+
+const XMP = `<?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?>
+<x:xmpmeta xmlns:x="adobe:ns:meta/"><!-- a comment -->
+ <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  <rdf:Description rdf:about="" xmlns:dublin="http://purl.org/dc/elements/1.1/" xmlns:pdf="http://ns.adobe.com/pdf/1.3/"
+    xmlns:xmp="http://ns.adobe.com/xap/1.0/" pdf:Producer="A &amp; B" xmp:CreateDate='2020-01-02T03:04:05+07:00'>
+   <dublin:title><rdf:Alt><rdf:li xml:lang="de">Titel</rdf:li><rdf:li xml:lang="x-default">Title &lt;1&gt;</rdf:li></rdf:Alt></dublin:title>
+   <dublin:creator><rdf:Seq><rdf:li>One</rdf:li><rdf:li>Two</rdf:li></rdf:Seq></dublin:creator>
+  </rdf:Description>
+  <rdf:Description rdf:about="" xmlns:own="https://example.com/own/"><own:Thing own:a="1">kept</own:Thing></rdf:Description>
+ </rdf:RDF>
+</x:xmpmeta>
+<?xpacket end="w"?>`;
+
+const withXmp = (info = ""): PDF =>
+  PDF.load(
+    makePdf({
+      objects: {
+        ...ONE_PAGE,
+        1: "<</Pages 2 0 R/Metadata 4 0 R>>",
+        4: streamSource(XMP, "/Type/Metadata/Subtype/XML"),
+        5: `<<${info}>>`,
+      },
+      trailer: "/Info 5 0 R",
+    }),
+  );
+
+const xmpOf = (pdf: PDF): string => {
+  const stream = pdf.catalog.stream("Metadata");
+
+  return stream ? textOf(decodeStream(stream).data) : "";
+};
+
+describe("info", () => {
+  it("is written and read", () => {
+    const pdf = PDF.create();
+    const date = new Date("2026-12-28T10:30:00Z");
+
+    pdf.info.title = "ใบกำกับภาษี";
+    pdf.info.author = "Someone";
+    pdf.info.subject = "About";
+    pdf.info.keywords = ["one", "two words"];
+    pdf.info.creator = "Test";
+    pdf.info.modified = date;
+    pdf.info.set("Own", "value");
+
+    const { info } = reload(pdf);
+
+    expect(info.title).toBe("ใบกำกับภาษี");
+    expect(info.author).toBe("Someone");
+    expect(info.subject).toBe("About");
+    expect(info.keywords).toEqual(["one", "two words"]);
+    expect(info.creator).toBe("Test");
+    expect(info.modified).toEqual(date);
+    expect(info.created).toBeInstanceOf(Date);
+    expect(info.get("Own")).toBe("value");
+  });
+
+  it("is removed by undefined", () => {
+    const pdf = PDF.create();
+
+    pdf.info.title = "x";
+    pdf.info.title = undefined;
+    pdf.info.keywords = [];
+    pdf.info.created = undefined;
+
+    const { info } = reload(pdf);
+
+    expect(info.title).toBeUndefined();
+    expect(info.keywords).toEqual([]);
+    expect(info.created).toBeUndefined();
+  });
+
+  it("comes from the XMP metadata if the dictionary does not have it", () => {
+    const { info } = withXmp("/Producer(from the dictionary)");
+
+    expect(info.title).toBe("Title <1>");
+    expect(info.author).toBe("One, Two");
+    expect(info.producer).toBe("from the dictionary");
+    expect(info.created).toEqual(new Date("2020-01-01T20:04:05Z"));
+    expect(info.subject).toBeUndefined();
+  });
+
+  it("changes the XMP metadata as well, and keeps the rest of it", () => {
+    const pdf = withXmp();
+
+    pdf.info.title = "New & <better>";
+    pdf.info.producer = "Me";
+    pdf.info.author = undefined;
+    pdf.info.modified = new Date("2026-01-02T03:04:05.678Z");
+
+    const saved = reload(pdf);
+    const xmp = xmpOf(saved);
+
+    expect(saved.info.title).toBe("New & <better>");
+    expect(xmp).toContain("New &amp; &lt;better&gt;");
+    expect(xmp).not.toContain("Titel");
+    expect(xmp).not.toContain("A &amp; B");
+    expect(xmp).not.toContain("One");
+    expect(xmp).toContain(">2026-01-02T03:04:05Z<");
+    expect(xmp).toContain('<own:Thing own:a="1">kept</own:Thing>');
+
+    // The XMP alone says the same
+    saved.objects.trailer.delete("Info");
+    expect(saved.info.title).toBe("New & <better>");
+    expect(saved.info.producer).toBe("Me");
+    expect(saved.info.author).toBeUndefined();
+  });
+
+  it("can make XMP metadata of what is there", () => {
+    const pdf = PDF.create();
+
+    pdf.info.title = "ก";
+    pdf.info.created = new Date("2026-01-02T03:04:05Z");
+    pdf.info.createXmp();
+    pdf.info.author = "Later";
+
+    const saved = reload(pdf);
+
+    saved.objects.trailer.delete("Info");
+    expect(saved.info.title).toBe("ก");
+    expect(saved.info.author).toBe("Later");
+    expect(saved.info.created).toEqual(new Date("2026-01-02T03:04:05Z"));
+  });
+
+  it("survives metadata that is not XML", () => {
+    const pdf = PDF.load(
+      makePdf({
+        objects: {
+          ...ONE_PAGE,
+          1: "<</Pages 2 0 R/Metadata 4 0 R>>",
+          4: streamSource("</a><b c='d>< <&#x110000;&nope;", "/Type/Metadata"),
+        },
+      }),
+    );
+
+    expect(pdf.info.title).toBeUndefined();
+    pdf.info.title = "New";
+    expect(reload(pdf).info.title).toBe("New");
+  });
+});
+
+describe("dates", () => {
+  it("are read in all their forms", () => {
+    const dates: Record<string, string | undefined> = {
+      "D:20261231235959+07'00'": "2026-12-31T16:59:59.000Z",
+      "D:20261231235959-05'30'": "2027-01-01T05:29:59.000Z",
+      "D:20261231235959Z": "2026-12-31T23:59:59.000Z",
+      "D:20261231235959+07": "2026-12-31T16:59:59.000Z",
+      "D:20261231235959": "2026-12-31T23:59:59.000Z",
+      "20261231": "2026-12-31T00:00:00.000Z",
+      "D:2026": "2026-01-01T00:00:00.000Z",
+      yesterday: undefined,
+      "": undefined,
+    };
+
+    for (const [text, expected] of Object.entries(dates)) {
+      expect(parseDate(text)?.toISOString()).toBe(expected as string);
+    }
+  });
+
+  it("are written in UTC", () => {
+    expect(formatDate(new Date("2026-12-31T23:59:59.999+07:00"))).toBe("D:20261231165959Z");
+  });
+});

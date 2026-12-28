@@ -1,0 +1,194 @@
+import { decodeStream } from "../syntax/filters";
+import type { ObjectStore } from "../syntax/store";
+import { PdfDict, PdfName, PdfStream, PdfString } from "../syntax/values";
+import { formatDate, formatXmpDate, parseDate } from "./date";
+import { Xmp, type XmpProperty } from "./xmp";
+
+const XMP_PROPERTIES: Record<string, XmpProperty> = {
+  Title: { name: "dc:title", kind: "Alt" },
+  Author: { name: "dc:creator", kind: "Seq" },
+  Subject: { name: "dc:description", kind: "Alt" },
+  Keywords: { name: "pdf:Keywords", kind: "text" },
+  Creator: { name: "xmp:CreatorTool", kind: "text" },
+  Producer: { name: "pdf:Producer", kind: "text" },
+  CreationDate: { name: "xmp:CreateDate", kind: "text" },
+  ModDate: { name: "xmp:ModifyDate", kind: "text" },
+};
+
+/**
+ * What a document says about itself. Set a property to undefined to remove it.
+ *
+ * PDF files have this in two places, the information dictionary and XMP metadata.
+ * Changes go to both, if the document has both.
+ */
+export class PdfInfo {
+  /** @internal */
+  constructor(
+    private readonly objects: ObjectStore,
+    private readonly catalog: PdfDict,
+  ) {}
+
+  get title(): string | undefined {
+    return this.get("Title");
+  }
+
+  set title(value: string | undefined) {
+    this.set("Title", value);
+  }
+
+  get author(): string | undefined {
+    return this.get("Author");
+  }
+
+  set author(value: string | undefined) {
+    this.set("Author", value);
+  }
+
+  get subject(): string | undefined {
+    return this.get("Subject");
+  }
+
+  set subject(value: string | undefined) {
+    this.set("Subject", value);
+  }
+
+  get keywords(): string[] {
+    const text = this.get("Keywords") ?? "";
+
+    return text
+      .split(/[,;]/)
+      .map(keyword => keyword.trim())
+      .filter(keyword => keyword !== "");
+  }
+
+  set keywords(value: readonly string[] | undefined) {
+    this.set("Keywords", value?.length ? value.join(", ") : undefined);
+  }
+
+  /** The program that the content was made with. */
+  get creator(): string | undefined {
+    return this.get("Creator");
+  }
+
+  set creator(value: string | undefined) {
+    this.set("Creator", value);
+  }
+
+  /** The program that made the PDF out of it. */
+  get producer(): string | undefined {
+    return this.get("Producer");
+  }
+
+  set producer(value: string | undefined) {
+    this.set("Producer", value);
+  }
+
+  get created(): Date | undefined {
+    return this.date("CreationDate");
+  }
+
+  set created(value: Date | undefined) {
+    this.setDate("CreationDate", value);
+  }
+
+  get modified(): Date | undefined {
+    return this.date("ModDate");
+  }
+
+  set modified(value: Date | undefined) {
+    this.setDate("ModDate", value);
+  }
+
+  /** Read any entry of the information dictionary, also one that a program made up. */
+  get(name: string): string | undefined {
+    const dict = this.objects.trailer.dict("Info");
+    const property = XMP_PROPERTIES[name] as XmpProperty | undefined;
+
+    return (
+      dict?.text(name) ?? dict?.name(name) ?? (property && this.xmp?.get(property)?.join(", "))
+    );
+  }
+
+  /** Set any entry of the information dictionary. */
+  set(name: string, value: string | undefined): void {
+    this.write(name, value, value);
+  }
+
+  private date(name: string): Date | undefined {
+    const text = this.get(name);
+
+    if (text === undefined || !text.includes("-", 4) || text.startsWith("D:")) {
+      return parseDate(text);
+    }
+
+    // From the XMP metadata
+    const date = new Date(text);
+
+    return Number.isNaN(date.getTime()) ? undefined : date;
+  }
+
+  private setDate(name: string, value: Date | undefined): void {
+    this.write(name, value && formatDate(value), value && formatXmpDate(value));
+  }
+
+  private write(name: string, value: string | undefined, xmpValue: string | undefined): void {
+    let dict = this.objects.trailer.dict("Info");
+
+    if (!dict) {
+      dict = new PdfDict();
+      this.objects.trailer.set("Info", this.objects.add(dict));
+    }
+
+    dict.set(name, value === undefined ? undefined : PdfString.ofText(value));
+
+    const { xmp } = this;
+    const property = XMP_PROPERTIES[name] as XmpProperty | undefined;
+
+    if (xmp && property) {
+      xmp.set(property, xmpValue === undefined ? undefined : [xmpValue]);
+      this.catalog.stream("Metadata")?.setData(new TextEncoder().encode(xmp.toString()));
+    }
+  }
+
+  private get xmp(): Xmp | undefined {
+    const stream = this.catalog.stream("Metadata");
+
+    return stream && Xmp.parse(decodeXml(decodeStream(stream).data));
+  }
+
+  /** Give the document XMP metadata if it has none. Standards such as PDF/A ask for it. */
+  createXmp(): void {
+    if (this.catalog.stream("Metadata")) {
+      return;
+    }
+
+    const stream = new PdfStream(
+      new PdfDict({ Type: PdfName.of("Metadata"), Subtype: PdfName.of("XML") }),
+      new TextEncoder().encode(Xmp.parse("").toString()),
+    );
+    const values = Object.keys(XMP_PROPERTIES).map(name => [name, this.get(name)] as const);
+
+    this.catalog.set("Metadata", this.objects.add(stream));
+
+    for (const [name, value] of values) {
+      const date = name.endsWith("Date") ? parseDate(value) : undefined;
+
+      if (value !== undefined) {
+        this.write(name, value, date ? formatXmpDate(date) : value);
+      }
+    }
+  }
+}
+
+/** XMP is UTF-8 nearly always, but can be UTF-16. */
+function decodeXml(bytes: Uint8Array): string {
+  const [first, second] = bytes;
+  const encoding =
+    (first === 0xfe && second === 0xff) || (first === 0 && second === 0x3c)
+      ? "utf-16be"
+      : (first === 0xff && second === 0xfe) || (first === 0x3c && second === 0)
+        ? "utf-16le"
+        : "utf-8";
+
+  return new TextDecoder(encoding).decode(bytes);
+}
