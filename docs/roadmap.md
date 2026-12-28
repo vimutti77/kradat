@@ -15,13 +15,13 @@ What is done and what comes next, in this order.
 - [x] Signatures: `@kradat/sign`, with timestamps
 - [x] Checking signatures: who signed, and if the document was changed after that
 - [x] Text from right to left, and Arabic, Khmer and the scripts of India: `@kradat/plugin-harfbuzz`
+- [x] Release: the packages are on npm, and tested in Bun, Node.js and browsers
 
 ## Next
 
-1. [ ] Release: test the built packages in Bun, Node.js and browsers, and publish them
-2. [ ] PDF/A, the standard for documents that are kept for years. Also with an invoice for computers
+1. [ ] PDF/A, the standard for documents that are kept for years. Also with an invoice for computers
        attached, such as Factur-X and the e-Tax invoice of Thailand
-3. [ ] Tags, so that screen readers can read what Kradat draws
+2. [ ] Tags, so that screen readers can read what Kradat draws
 
 ## Ideas
 
