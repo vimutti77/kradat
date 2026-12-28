@@ -1,9 +1,49 @@
 # kradat
 
-A PDF library for TypeScript that works the same in Bun, Node.js and browsers.
+A PDF library for TypeScript: read, edit, create and protect documents. It works the same in Bun,
+Node.js and browsers.
 
-It is being written from scratch, and is not ready for use yet.
+- **Thai works without setup.** Vowels and tone marks are where the font wants them, and lines end
+  between words.
+- **Damaged files open**, as they do in other viewers.
+- **Positions are simple.** They count from the top left corner of what people see, also on
+  cropped and rotated pages.
+- **Two dependencies**, for encryption and hashes. They have none of their own.
+
+kradat is being written from scratch. It is not on npm yet, and forms and signatures are still to
+come: see the [roadmap](docs/roadmap.md).
+
+## Example
+
+```ts
+import { Font, PDF } from "kradat";
+
+// The bytes of a font file, from a file, fetch() or anywhere else
+const font = Font.load(fontFile);
+
+const pdf = PDF.create();
+const page = pdf.addPage({ size: "a4" });
+
+page.drawText("ใบแจ้งหนี้ค่าน้ำ INV-001", { x: 40, y: 40, font, size: 24 });
+page.drawRectangle({ x: 40, y: 80, width: 200, height: 2, fill: "#00aa77" });
+
+const bytes = pdf.save();
+
+for (const match of PDF.load(bytes).find("ค่าน้ำ")) {
+  console.log(match.text, match.box);
+}
+```
+
+## Documentation
+
+- [Documents and pages](docs/documents.md): open, save, merge, protect, bookmarks, attachments
+- [Drawing](docs/drawing.md): text and fonts, shapes, images, stamps, layers
+- [Reading text](docs/reading-text.md): extract and find text, with its positions
+- [Roadmap](docs/roadmap.md): what is done, and what comes next
+
+To work on kradat itself, see [AGENTS.md](AGENTS.md).
 
 ## License
 
-[MIT](LICENSE.md)
+[Apache-2.0](LICENSE.md). The data of others in it is listed in
+[NOTICE](packages/kradat/NOTICE).

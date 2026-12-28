@@ -35,6 +35,7 @@ packages/
       document/    PDF, pages, metadata, bookmarks, attachments, layers
       index.ts     the public API, and nothing else
   test-utils/      helpers for tests, not published
+docs/              for the people who use kradat. roadmap.md is for us too
 scripts/
 ```
 
@@ -43,6 +44,10 @@ A folder of `kradat/src` imports only from itself and from the folders above it 
 
 - Published code imports nothing from `node:` and nothing that its `package.json` does not list.
 - Relative imports stay in their package. Other packages are imported by name.
+
+## Before you start
+
+- [docs/roadmap.md](docs/roadmap.md) says what comes next. Tick off what is done.
 
 ## Rules
 
@@ -54,4 +59,5 @@ A folder of `kradat/src` imports only from itself and from the folders above it 
 - Reading is lenient: damaged files are normal, and other viewers open them. Writing is strict.
 - Errors that a caller can cause are a `PdfError` with a code.
 - Comments say why, or name the part of ISO 32000-1 that asks for something.
+- What changes in the API changes in `docs/` too. `docs.test.ts` runs every example there.
 - Do not copy code from other libraries. Write from the specifications.
