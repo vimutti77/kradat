@@ -17,9 +17,12 @@ What is done and what comes next, in this order.
 
 ## Next
 
-1. [ ] Writing systems that need more than a font says, such as Arabic and those of India:
-       `@kradat/plugin-harfbuzz`
+1. [ ] Writing systems that need more than a font says: Arabic and Hebrew, with text from right to
+       left, Khmer, and the scripts of India. The letters come from `@kradat/plugin-harfbuzz`
 2. [ ] Release: test the built packages in Bun, Node.js and browsers, and publish them
+3. [ ] PDF/A, the standard for documents that are kept for years. Also with an invoice for computers
+       attached, such as Factur-X and the e-Tax invoice of Thailand
+4. [ ] Tags, so that screen readers can read what Kradat draws
 
 ## Ideas
 
@@ -27,9 +30,9 @@ Not decided yet:
 
 - Signatures: check if a certificate can be trusted, or was revoked
 - Images: get them out of a document. JBIG2 and JPEG 2000 with plugins
-- Drawing: links on parts of a text, gradients, tables, right-to-left text
-- Standards: PDF/A-3 for e-Tax invoices, tagged PDFs, page labels
-- Fonts: instances of variable fonts
+- Drawing: links on parts of a text, gradients, tables. SVG files with a plugin
+- Documents: page labels
+- Fonts: instances of variable fonts. WOFF2 with a plugin
 - Annotations: add drawn lines, shapes and attached files. Read the answers to comments
 - Forms: buttons that do something
 - Layers: remove the hidden ones for good
