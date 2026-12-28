@@ -30,7 +30,7 @@ packages/
       plugins/     what other packages can add
       graphics/    page content, colors, images
       text/        extraction and search
-      annotations/
+      annotations/ links, comments, and where they lead to
       forms/
       document/    PDF, pages, metadata, bookmarks, attachments, layers
       index.ts     the public API, and nothing else
@@ -39,7 +39,8 @@ docs/              for the people who use kradat. roadmap.md is for us too
 scripts/
 ```
 
-A folder of `kradat/src` imports only from itself and from the folders above it in this list.
+A folder of `kradat/src` imports only from itself and from the folders above it in this list. Only
+types can come from anywhere (`import type`).
 `packages/test-utils/src/structure.test.ts` checks this and the other rules for imports:
 
 - Published code imports nothing from `node:` and nothing that its `package.json` does not list.

@@ -39,6 +39,7 @@ for (const match of PDF.load(bytes).find("ค่าน้ำ")) {
 - [Documents and pages](docs/documents.md): open, save, merge, protect, bookmarks, attachments
 - [Drawing](docs/drawing.md): text and fonts, shapes, images, stamps, layers
 - [Reading text](docs/reading-text.md): extract and find text, with its positions
+- [Links and comments](docs/annotations.md): add, read, change and flatten them
 - [Roadmap](docs/roadmap.md): what is done, and what comes next
 
 To work on kradat itself, see [AGENTS.md](AGENTS.md).

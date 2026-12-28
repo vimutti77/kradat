@@ -97,6 +97,7 @@ export class PDF {
     this.security = objects.security;
     this.tree = new PageTree(objects, catalog);
     this.pageList = this.tree.entries.map(entry => new PdfPage(this.context, entry));
+    context.pages = () => this.pageList;
   }
 
   /**

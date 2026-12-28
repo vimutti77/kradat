@@ -1,8 +1,8 @@
 /** Copies pages from one document to another, with what belongs to them. */
 
 import type { ObjectCopier } from "../syntax/copy";
+import { readNameTree } from "../syntax/name-tree";
 import { deref, PdfDict, PdfName, PdfRef, PdfString, type PdfValue } from "../syntax/values";
-import { readNameTree } from "./name-tree";
 import type { BookmarkOptions, PdfBookmark } from "./outline";
 import type { PdfPage } from "./page";
 import type { PDF } from "./pdf";

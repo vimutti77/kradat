@@ -269,8 +269,7 @@ export abstract class Canvas {
   protected drawObject(object: Drawable, placement: Placement): Box {
     const { x, y, fit = "contain" } = placement;
     const ratio = object.width / object.height;
-    const width = placement.width ?? (placement.height ?? object.height) * ratio;
-    const height = placement.height ?? width / ratio;
+    const { width, height } = sizeFor(object, placement);
     const isWider = ratio > width / height;
     const box =
       fit === "stretch" || width / height === ratio
@@ -350,6 +349,17 @@ export abstract class Canvas {
       throw new PdfError("foreign-object", "This belongs to another document");
     }
   }
+}
+
+/** The size that a placement gives to something. */
+export function sizeFor(
+  object: { width: number; height: number },
+  placement: { width?: number; height?: number },
+): { width: number; height: number } {
+  const ratio = object.width / object.height;
+  const width = placement.width ?? (placement.height ?? object.height) * ratio;
+
+  return { width, height: placement.height ?? width / ratio };
 }
 
 const isLayout = (content: TextContent | TextLayout): content is TextLayout =>

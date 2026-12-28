@@ -1,8 +1,8 @@
 import { makePdf, ONE_PAGE, streamSource, textOf } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 
+import { formatDate, parseDate } from "../syntax/date";
 import { decodeStream } from "../syntax/filters";
-import { formatDate, parseDate } from "./date";
 import { PDF } from "./pdf";
 
 const reload = (pdf: PDF): PDF => PDF.load(pdf.save());

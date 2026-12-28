@@ -1,7 +1,7 @@
+import { formatDate, formatXmpDate, parseDate } from "../syntax/date";
 import { decodeStream } from "../syntax/filters";
 import type { ObjectStore } from "../syntax/store";
 import { PdfDict, PdfName, PdfStream, PdfString } from "../syntax/values";
-import { formatDate, formatXmpDate, parseDate } from "./date";
 import { Xmp, type XmpProperty } from "./xmp";
 
 const XMP_PROPERTIES: Record<string, XmpProperty> = {

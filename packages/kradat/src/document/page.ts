@@ -1,3 +1,4 @@
+import { PdfAnnotations } from "../annotations/annotations";
 import { Canvas, type DrawingTarget, type Placement } from "../graphics/canvas";
 import { type Box, boxFromArray, boxToArray, intersect, Matrix } from "../graphics/matrix";
 import { PdfDict, PdfName, type PdfRef, PdfStream, type PdfValue } from "../syntax/values";
@@ -19,6 +20,8 @@ export type Rotation = 0 | 90 | 180 | 270;
  * what defines the page, and use the coordinates of PDF files, with y going up.
  */
 export class PdfPage extends Canvas {
+  /** Links and comments */
+  readonly annotations: PdfAnnotations;
   private content: PageContent | undefined;
   private back: Canvas | undefined;
   /** This page as an object in documents that it was drawn in */
@@ -31,6 +34,7 @@ export class PdfPage extends Canvas {
     readonly entry: PageEntry,
   ) {
     super(context);
+    this.annotations = new PdfAnnotations(this);
   }
 
   /** To draw behind what the page has. */

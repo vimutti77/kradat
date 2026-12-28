@@ -1,12 +1,32 @@
 import type { PdfFont } from "../fonts/read-font";
 import { type Box, boxAround, type Point } from "../graphics/matrix";
 import { type FindOptions, findText } from "./find-text";
-import { cleanText } from "./letters";
+import { cleanText, clustersOf } from "./letters";
 import { type PlacedGlyph, sizeOf } from "./read-glyphs";
 import { type GlyphLine, LARGE_GAP, type LineGlyph, linesOf } from "./text-lines";
 
 /** The corners of text at any angle: top left, top right, bottom right and bottom left */
 export type Quad = readonly [Point, Point, Point, Point];
+
+/** A part of a page: a box, or what `find()` gives */
+export type Area = Box | { readonly quads: readonly Quad[] };
+
+export const quadsOf = (area: Area): readonly Quad[] => {
+  if ("quads" in area) {
+    return area.quads;
+  }
+
+  const { x, y, width, height } = area;
+
+  return [
+    [
+      { x, y },
+      { x: x + width, y },
+      { x: x + width, y: y + height },
+      { x, y: y + height },
+    ],
+  ];
+};
 
 /** A part of a line with the same look, and without large gaps, such as those of a table. */
 export interface PageTextSpan {
@@ -64,6 +84,26 @@ export class PageText {
   }
 
   /**
+   * The text in a part of the page: in a box, or under a highlight. What has its middle in there
+   * belongs to it.
+   */
+  textIn(area: Area): string {
+    const quads = quadsOf(area);
+
+    return this.glyphLines
+      .map(({ glyphs }) =>
+        textOf(
+          // Signs on a letter can stand out of it, and belong to it anyway
+          clustersOf(glyphs)
+            .filter(([letter]) => quads.some(quad => isIn(quad, letter)))
+            .flat(),
+        ),
+      )
+      .filter(Boolean)
+      .join("\n");
+  }
+
+  /**
    * Find a text, or all that a regular expression matches.
    *
    * A text is also found if it goes on in the next line, and with other quotation marks or
@@ -81,6 +121,24 @@ export class PageText {
 
 const textOf = (glyphs: readonly LineGlyph[]): string =>
   cleanText(glyphs.map(({ text }) => text).join("")).trim();
+
+/** Whether the middle of a letter is in an area. Spaces without a glyph go along with others */
+function isIn(quad: Quad, item: LineGlyph): boolean {
+  if (!item.glyph) {
+    return true;
+  }
+
+  const [a, , c] = quadOf([item]);
+  const [x, y] = [(a.x + c.x) / 2, (a.y + c.y) / 2];
+  // It is on the same side of all edges
+  const sides = quad.map((from, i) => {
+    const to = quad[(i + 1) % 4];
+
+    return (to.x - from.x) * (y - from.y) - (to.y - from.y) * (x - from.x);
+  });
+
+  return sides.every(side => side >= 0) || sides.every(side => side <= 0);
+}
 
 function placeOf(glyphs: readonly LineGlyph[]): { box: Box; quad: Quad } {
   const quad = quadOf(glyphs);

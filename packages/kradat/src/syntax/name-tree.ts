@@ -1,7 +1,7 @@
 /** Name trees: sorted maps from strings to objects (ISO 32000-1, 7.9.6). */
 
-import type { ObjectStore } from "../syntax/store";
-import { deref, PdfDict, PdfString, type PdfValue } from "../syntax/values";
+import type { ObjectStore } from "./store";
+import { deref, PdfDict, PdfString, type PdfValue } from "./values";
 
 /** Entries in one node */
 const NODE_SIZE = 64;

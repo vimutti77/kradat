@@ -38,6 +38,11 @@ export class PdfStamp extends Canvas implements Drawable {
   }
 
   /** @internal */
+  get dict(): PdfDict {
+    return this.stream.dict;
+  }
+
+  /** @internal */
   get toUnit(): Matrix {
     return new Matrix(1 / this.width, 0, 0, -1 / this.height, 0, 1);
   }

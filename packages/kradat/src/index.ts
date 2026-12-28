@@ -1,5 +1,22 @@
 /** The public API of kradat. */
 
+export type {
+  AnnotationType,
+  PdfAnnotation,
+  PdfLink,
+  PdfTextMarkup,
+} from "./annotations/annotation";
+export type {
+  CommentOptions,
+  MarkupOptions,
+  NoteOptions,
+  PdfAnnotations,
+  StampOptions,
+  TextBoxOptions,
+} from "./annotations/annotations";
+export type { Destination } from "./annotations/destination";
+export type { MarkupStyle } from "./annotations/markup";
+export type { LinkTarget } from "./annotations/target";
 export type { AppendOptions, AppendResult } from "./document/append";
 export type {
   AttachOptions,
@@ -7,7 +24,6 @@ export type {
   PdfAttachments,
   Relationship,
 } from "./document/attachments";
-export type { Destination } from "./document/destination";
 export type { PdfInfo } from "./document/info";
 export type { LayerOptions, PdfLayer, PdfLayers } from "./document/layers";
 export type { BookmarkOptions, PdfBookmark, PdfOutline } from "./document/outline";
@@ -69,4 +85,4 @@ export {
   type PdfValue,
 } from "./syntax/values";
 export type { FindOptions } from "./text/find-text";
-export type { PageText, PageTextLine, PageTextSpan, Quad, TextMatch } from "./text/page-text";
+export type { Area, PageText, PageTextLine, PageTextSpan, Quad, TextMatch } from "./text/page-text";

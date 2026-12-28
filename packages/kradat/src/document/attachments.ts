@@ -1,6 +1,8 @@
 import { md5 } from "@noble/hashes/legacy.js";
 
+import { formatDate, parseDate } from "../syntax/date";
 import { decodeStream } from "../syntax/filters";
+import { readNameTree, writeNameTree } from "../syntax/name-tree";
 import type { ObjectStore } from "../syntax/store";
 import {
   deref,
@@ -11,8 +13,6 @@ import {
   PdfString,
   type PdfValue,
 } from "../syntax/values";
-import { formatDate, parseDate } from "./date";
-import { readNameTree, writeNameTree } from "./name-tree";
 
 /** What the file is to the document (ISO 32000-2, 7.11.3). PDF/A-3 asks for it. */
 export type Relationship = "Source" | "Data" | "Alternative" | "Supplement" | "Unspecified";

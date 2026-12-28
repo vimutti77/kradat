@@ -1,7 +1,8 @@
+import type { Destination } from "../annotations/destination";
+import { destinationOf, setTarget, urlOf } from "../annotations/target";
 import { type Color, colorFrom, componentsOf } from "../graphics/color";
 import type { ObjectStore } from "../syntax/store";
 import { PdfDict, PdfName, PdfString } from "../syntax/values";
-import { type Destination, readDestination, writeDestination } from "./destination";
 import type { PdfPage } from "./page";
 
 /** A bookmark leads to a place in the document, or to a web address. */
@@ -144,19 +145,12 @@ export class PdfBookmark extends BookmarkList {
 
   /** Where it leads to in this document. */
   get destination(): Destination | undefined {
-    const { catalog, pages } = this.context;
-    const action = this.dict.dict("A");
-    const value =
-      this.dict.raw("Dest") ?? (action?.name("S") === "GoTo" ? action.raw("D") : undefined);
-
-    return readDestination(value, catalog, pages());
+    return destinationOf(this.dict, this.context.catalog, this.context.pages());
   }
 
   /** The web address that it leads to. */
   get url(): string | undefined {
-    const action = this.dict.dict("A");
-
-    return action?.name("S") === "URI" ? action.text("URI") : undefined;
+    return urlOf(this.dict);
   }
 
   get bold(): boolean {
@@ -196,11 +190,9 @@ export class PdfBookmark extends BookmarkList {
     const { dict } = this;
 
     if (page) {
-      dict.set("Dest", writeDestination({ page, x, y, fit, zoom }));
-      dict.delete("A");
+      setTarget(dict, { page, x, y, fit, zoom });
     } else if (url !== undefined) {
-      dict.set("A", new PdfDict({ S: PdfName.of("URI"), URI: PdfString.ofText(url) }));
-      dict.delete("Dest");
+      setTarget(dict, { url });
     }
 
     if (bold !== undefined || italic !== undefined) {

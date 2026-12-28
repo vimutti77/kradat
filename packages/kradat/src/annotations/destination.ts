@@ -1,8 +1,8 @@
 /** Places in a document that bookmarks and links lead to (ISO 32000-1, 12.3.2). */
 
+import type { PdfPage } from "../document/page";
+import { readNameTree } from "../syntax/name-tree";
 import { deref, PdfDict, PdfName, PdfString, type PdfValue } from "../syntax/values";
-import { readNameTree } from "./name-tree";
-import type { PdfPage } from "./page";
 
 export interface Destination {
   page: PdfPage;

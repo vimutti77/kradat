@@ -22,6 +22,8 @@ const root = join(process.cwd(), "packages");
 interface Import {
   file: string;
   from: string;
+  /** Whether it is only for TypeScript */
+  isType: boolean;
 }
 
 const slashes = (path: string): string => path.replaceAll("\\", "/");
@@ -42,7 +44,11 @@ function importsOf(folder: string): Import[] {
         ...readFileSync(join(source, file), "utf8").matchAll(
           /^(?:import|export)\b[^;"]*?from "([^"]+)"|^import "([^"]+)"|\bimport\("([^"]+)"\)/gm,
         ),
-      ].map(([, a, b, c]) => ({ file, from: a ?? b ?? c })),
+      ].map(([all, a, b, c]) => ({
+        file,
+        from: a ?? b ?? c,
+        isType: /^(?:import|export) type\b/.test(all),
+      })),
     );
 }
 
@@ -81,7 +87,9 @@ describe("the core", () => {
     const layerOf = (path: string): number => LAYERS.indexOf(path.split("/")[0]);
     const imports = importsOf("kradat");
     const wrong = imports.filter(
-      ({ file, from }) =>
+      ({ file, from, isType }) =>
+        // A link can say to which page it leads, which needs nothing at run time
+        !isType &&
         from.startsWith(".") &&
         layerOf(slashes(relative(".", join(dirname(file), from)))) > layerOf(file),
     );

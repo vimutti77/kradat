@@ -34,6 +34,14 @@ breaks between the lines.
 A match can go over several lines. `quads` has one part for each of them, and `box` is around all of
 it.
 
+## The text in an area
+
+```ts
+const total = page.readText().textIn({ x: 400, y: 0, width: 200, height: 100 });
+```
+
+This also takes what `find()` gives, and highlights.
+
 ## What is not in the text
 
 - Hidden layers, and what is outside of the visible page

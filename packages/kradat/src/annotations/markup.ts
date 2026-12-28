@@ -1,0 +1,58 @@
+/** Draws lines and areas that mark text (ISO 32000-1, 12.5.6.10). */
+
+import type { Canvas } from "../graphics/canvas";
+import type { Color } from "../graphics/color";
+import type { Point } from "../graphics/matrix";
+import type { Quad } from "../text/page-text";
+
+export type MarkupStyle = "highlight" | "underline" | "strikeout" | "squiggly";
+
+export interface MarkupLook {
+  style: string;
+  color?: Color;
+  opacity?: number;
+}
+
+export const markupColor = (style: string): Color =>
+  style === "highlight" ? "#ffe100" : "#e00000";
+
+/** Where lines go: 0 is the top of the text, and 1 the bottom */
+const LINE_AT: Record<string, number> = { underline: 0.93, squiggly: 0.93, strikeout: 0.6 };
+
+export function drawMarkup(canvas: Canvas, quads: readonly Quad[], look: MarkupLook): void {
+  const { style, color = markupColor(style), opacity } = look;
+
+  for (const quad of quads) {
+    const [topLeft, topRight, , bottomLeft] = quad;
+    const width = Math.hypot(topRight.x - topLeft.x, topRight.y - topLeft.y);
+    const height = Math.hypot(bottomLeft.x - topLeft.x, bottomLeft.y - topLeft.y);
+    /** A point of the text: 0 to 1 from left to right, and from top to bottom */
+    const at = (along: number, down: number): Point => ({
+      x: topLeft.x + along * (topRight.x - topLeft.x) + down * (bottomLeft.x - topLeft.x),
+      y: topLeft.y + along * (topRight.y - topLeft.y) + down * (bottomLeft.y - topLeft.y),
+    });
+
+    if (style === "highlight") {
+      // The letters stay as dark as they are
+      canvas.drawPath(`${pathOf(quad)} Z`, { fill: color, opacity, blend: "multiply" });
+      continue;
+    }
+
+    const line = LINE_AT[style] ?? 1;
+    const stroke = { stroke: color, strokeWidth: height * 0.06, opacity };
+
+    if (style === "squiggly") {
+      const steps = Math.max(2, Math.round(width / (height * 0.12)));
+      const points = Array.from({ length: steps + 1 }, (_, i) =>
+        at(i / steps, line + (i % 2 === 0 ? 0.04 : -0.04)),
+      );
+
+      canvas.drawPath(pathOf(points), stroke);
+    } else {
+      canvas.drawLine({ from: at(0, line), to: at(1, line), ...stroke });
+    }
+  }
+}
+
+const pathOf = (points: readonly Point[]): string =>
+  points.map(({ x, y }, i) => `${i === 0 ? "M" : "L"} ${x} ${y}`).join(" ");
