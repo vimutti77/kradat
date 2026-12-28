@@ -420,6 +420,42 @@ describe("a page", () => {
       expect(matrix.apply({ x: width, y: height })).toEqual(bottomRight);
     }
   });
+
+  it("is measured in points, also if the units of the file are larger", () => {
+    // 2 x 3 inches, with 36 points for each unit
+    const plan = load("/MediaBox[1 1 5 7]/UserUnit 36/Rotate 90");
+
+    expect([plan.width, plan.height]).toEqual([216, 144]);
+    expect(plan.matrix.apply({ x: 216, y: 144 })).toEqual({ x: 5, y: 7 });
+
+    const usual = PdfDocument.create().addPage({ size: { width: 216, height: 144 } });
+    const copy = PdfDocument.create().addPage();
+    const markup = { x: 72, y: 36, width: 36, height: 18 };
+    const at = { x: 72, y: 36 };
+
+    plan.drawText("Door", at);
+    usual.drawText("Door", at);
+
+    expect(copy.drawPage(plan, { x: 0, y: 0 })).toEqual({ x: 0, y: 0, width: 216, height: 144 });
+
+    for (const page of [plan, usual, copy]) {
+      const [{ box, spans }] = page.readText().lines;
+      const [door] = usual.readText().lines;
+
+      expect(spans[0].fontSize).toBeCloseTo(12);
+      expect(box.x).toBeCloseTo(72);
+      expect(box.y).toBeCloseTo(door.box.y);
+      expect(box.width).toBeCloseTo(door.box.width);
+    }
+
+    expect(plan.annotations.addMarkup(markup).box).toEqual(markup);
+  });
+
+  it("has the usual units if the file gives some that make no sense", () => {
+    for (const unit of ["0", "-1", "/Two", "(3)"]) {
+      expect(load(`/MediaBox[0 0 9 9]/UserUnit ${unit}`).width).toBe(9);
+    }
+  });
 });
 
 describe("addPagesFrom", () => {

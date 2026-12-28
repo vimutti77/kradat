@@ -459,6 +459,17 @@ describe("shapes that do not say how they look", () => {
     expect(drawn("/Subtype/Square/Rect[10 20 11 21]/BS<</W 9>>")).toEqual([]);
   });
 
+  it("are as large as the units of their page say", () => {
+    const pdf = withAnnotations(["/Subtype/Square/Rect[10 20 60 40]/BS<</W 2/S/D/D[4]>>"]);
+
+    pdf.pages[0].dict.set("UserUnit", 3);
+
+    // The page is 300 points high
+    expect(flattened(pdf).join(" ")).toContain(
+      "6 w [12] 0 d 33 183 m 177 183 l 177 237 l 33 237 l h S",
+    );
+  });
+
   it("are lines through points", () => {
     const points = "10 10 60 10 60 60";
     const path = ["10 90 m", "60 90 l", "60 40 l"];

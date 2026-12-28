@@ -127,16 +127,17 @@ export class PdfPage extends Canvas {
   /** Turns positions on the page into the coordinates of the PDF file. */
   get matrix(): Matrix {
     const { x, y, width, height } = this.cropBox;
+    const point = 1 / this.unit;
 
     switch (this.rotation) {
       case 90:
-        return new Matrix(0, 1, 1, 0, x, y);
+        return new Matrix(0, point, point, 0, x, y);
       case 180:
-        return new Matrix(-1, 0, 0, 1, x + width, y);
+        return new Matrix(-point, 0, 0, point, x + width, y);
       case 270:
-        return new Matrix(0, -1, -1, 0, x + width, y + height);
+        return new Matrix(0, -point, -point, 0, x + width, y + height);
       default:
-        return new Matrix(1, 0, 0, -1, x, y + height);
+        return new Matrix(point, 0, 0, -point, x, y + height);
     }
   }
 
@@ -230,8 +231,16 @@ export class PdfPage extends Canvas {
     return (this.content ??= new PageContent(this.entry, this.context)).target(side, this.matrix);
   }
 
+  /** How many points a unit of the page is. Plans have large ones, because a page can only have 14400 (8.3.2.3) */
+  private get unit(): number {
+    const unit = this.dict.number("UserUnit") ?? 1;
+
+    return unit > 0 && Number.isFinite(unit) ? unit : 1;
+  }
+
   private get visibleSize(): { width: number; height: number } {
-    const { width, height } = this.cropBox;
+    const { cropBox, unit } = this;
+    const [width, height] = [cropBox.width * unit, cropBox.height * unit];
 
     return this.rotation % 180 === 0 ? { width, height } : { width: height, height: width };
   }
