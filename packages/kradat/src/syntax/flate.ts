@@ -427,7 +427,8 @@ export function inflate(data: Uint8Array, limit = Infinity): Uint8Array {
 
 // ─── Compression ─────────────────────────────────────────────────────────────
 
-const WINDOW = 1 << 15;
+const WINDOW_BITS = 15;
+const WINDOW = 1 << WINDOW_BITS;
 const MIN_MATCH = 3;
 const MAX_MATCH = 258;
 const HASH_BITS = 15;
@@ -435,6 +436,11 @@ const HASH_BITS = 15;
 const MAX_CHAIN = 64;
 /** A match this long is good enough to stop looking */
 const GOOD_MATCH = 64;
+/** After a match this long, a better one at the next byte is hardly worth the time (RFC 1951, 4) */
+const LONG_MATCH = 32;
+/** How many places to look at for a better one, after a match of at least `FAIR_MATCH` */
+const SHORT_CHAIN = 16;
+const FAIR_MATCH = 8;
 /** Literals and matches in a block */
 const BLOCK_SIZE = 1 << 15;
 
@@ -455,8 +461,15 @@ const DISTANCE_CODE = codeTable(DISTANCES, WINDOW + 1);
 class BitWriter {
   private bits = 0;
   private bitCount = 0;
+  /** That of the output, which has room for what comes next */
+  private buffer: Uint8Array = new Uint8Array(0);
 
   constructor(readonly output: ByteBuffer) {}
+
+  /** Has to be called before writing this many bits. Looking for room at each byte takes long */
+  reserve(bits: number): void {
+    this.buffer = this.output.reserve(Math.ceil((this.bitCount + bits) / 8));
+  }
 
   /** Write up to 16 bits. */
   put(value: number, count: number): void {
@@ -464,7 +477,7 @@ class BitWriter {
     this.bitCount += count;
 
     while (this.bitCount >= 8) {
-      this.output.push(this.bits & 0xff);
+      this.buffer[this.output.length++] = this.bits & 0xff;
       this.bits >>>= 8;
       this.bitCount -= 8;
     }
@@ -481,36 +494,47 @@ class BitWriter {
 /** Lengths of the best codes for symbols that occur this often, none above `maxLength`. */
 function codeLengths(counts: Uint32Array, maxLength: number): Uint8Array {
   const lengths = new Uint8Array(counts.length);
-  const symbols = [...counts.keys()].filter(symbol => counts[symbol] > 0);
+  const all = new Uint32Array(counts.length);
+  let used = 0;
+
+  for (let symbol = 0; symbol < counts.length; symbol++) {
+    if (counts[symbol] > 0) {
+      // Both in one number, because sorting with a function that compares takes much longer.
+      // A block has at most 2^15 tokens, so they fit
+      all[used++] = counts[symbol] * 512 + symbol;
+    }
+  }
+
+  const symbols = all.subarray(0, used).sort();
 
   if (symbols.length < 2) {
     // A decoder wants at least one code
-    lengths[symbols[0] ?? 0] = 1;
+    lengths[(symbols[0] ?? 0) % 512] = 1;
 
     return lengths;
   }
 
-  symbols.sort((a, b) => counts[a] - counts[b] || a - b);
-
   // Join the two rarest nodes until one is left. New nodes come in ascending order,
   // so the rarest is always the next leaf or the next joined node
-  const weights = symbols.map(symbol => counts[symbol]);
-  const parents: number[] = [];
+  const weights = new Uint32Array(symbols.length * 2 - 1);
+  const parents = new Uint16Array(weights.length);
   let leaf = 0;
   let joined = symbols.length;
 
-  const takeRarest = (): number =>
-    joined >= weights.length || (leaf < symbols.length && weights[leaf] <= weights[joined])
-      ? leaf++
-      : joined++;
+  for (let i = 0; i < symbols.length; i++) {
+    weights[i] = symbols[i] >>> 9;
+  }
 
-  while (weights.length < symbols.length * 2 - 1) {
-    const a = takeRarest();
-    const b = takeRarest();
+  for (let node = symbols.length; node < weights.length; node++) {
+    for (let child = 0; child < 2; child++) {
+      const rarest =
+        joined >= node || (leaf < symbols.length && weights[leaf] <= weights[joined])
+          ? leaf++
+          : joined++;
 
-    parents[a] = weights.length;
-    parents[b] = weights.length;
-    weights.push(weights[a] + weights[b]);
+      parents[rarest] = node;
+      weights[node] += weights[rarest];
+    }
   }
 
   // Count the leaves at each depth
@@ -527,13 +551,13 @@ function codeLengths(counts: Uint32Array, maxLength: number): Uint8Array {
 
   // Codes that were cut to maxLength take more room than there is. Move a leaf
   // down to make room for them, until all fit
-  let used = 0;
+  let room = 2 ** maxLength;
 
   for (let length = 1; length <= maxLength; length++) {
-    used += leavesAt[length] * 2 ** (maxLength - length);
+    room -= leavesAt[length] * 2 ** (maxLength - length);
   }
 
-  for (; used > 2 ** maxLength; used--) {
+  for (; room < 0; room++) {
     let length = maxLength - 1;
 
     while (leavesAt[length] === 0) {
@@ -548,7 +572,7 @@ function codeLengths(counts: Uint32Array, maxLength: number): Uint8Array {
   // The rarest symbols get the longest codes
   for (let length = maxLength, i = 0; length > 0; length--) {
     for (let n = leavesAt[length]; n > 0; n--) {
-      lengths[symbols[i++]] = length;
+      lengths[symbols[i++] % 512] = length;
     }
   }
 
@@ -591,7 +615,7 @@ const lastUsed = (lengths: Uint8Array, atLeast: number): number =>
 class Deflater {
   private readonly writer: BitWriter;
   /** A literal, or length × 65536 + distance */
-  private readonly tokens = new Uint32Array(BLOCK_SIZE);
+  private readonly tokens: Uint32Array;
   private tokenCount = 0;
   private literalCounts = new Uint32Array(286);
   private distanceCounts = new Uint32Array(30);
@@ -603,22 +627,27 @@ class Deflater {
     output: ByteBuffer,
   ) {
     this.writer = new BitWriter(output);
+    this.tokens = new Uint32Array(Math.min(data.length, BLOCK_SIZE));
   }
 
   run(): void {
     const { data } = this;
     const last = data.length - MIN_MATCH;
     // The latest place of each hash, and the one before each place. Both plus one
-    const head = new Int32Array(1 << HASH_BITS);
-    const previous = new Int32Array(WINDOW);
+    // Most streams are small, and clearing large tables would take longer than compressing them
+    const sizeBits = Math.min(32 - Math.clz32(data.length), WINDOW_BITS);
+    const hashBits = Math.min(sizeBits + 2, HASH_BITS);
+    const head = new Int32Array(1 << hashBits);
+    const previous = new Int32Array(1 << sizeBits);
+    const mask = previous.length - 1;
 
     const remember = (at: number): number => {
       const hash =
         Math.imul((data[at] << 16) | (data[at + 1] << 8) | data[at + 2], 0x9e3779b1) >>>
-        (32 - HASH_BITS);
+        (32 - hashBits);
       const candidate = head[hash];
 
-      previous[at & (WINDOW - 1)] = candidate;
+      previous[at & mask] = candidate;
       head[hash] = at + 1;
 
       return candidate - 1;
@@ -626,15 +655,20 @@ class Deflater {
 
     const findMatch = (at: number, candidate: number, atLeast: number): number => {
       const longest = Math.min(MAX_MATCH, data.length - at);
+      const chain = atLeast < FAIR_MATCH ? MAX_CHAIN : SHORT_CHAIN;
       let bestLength = atLeast;
       let bestDistance = 0;
 
-      for (let i = 0, place = candidate; i < MAX_CHAIN; i++) {
+      for (let i = 0, place = candidate; i < chain; i++) {
         if (place < 0 || at - place > WINDOW || bestLength >= longest) {
           break;
         }
 
-        if (data[place + bestLength] === data[at + bestLength]) {
+        // Most places are no better, and nearly all of those differ here
+        if (
+          data[place + bestLength] === data[at + bestLength] &&
+          data[place + bestLength - 1] === data[at + bestLength - 1]
+        ) {
           let length = 0;
 
           while (length < longest && data[place + length] === data[at + length]) {
@@ -651,7 +685,7 @@ class Deflater {
           }
         }
 
-        const next = previous[place & (WINDOW - 1)] - 1;
+        const next = previous[place & mask] - 1;
 
         // Overwritten by a later place
         if (next >= place) {
@@ -682,7 +716,7 @@ class Deflater {
       const length = match >>> 16;
 
       // If a longer match starts at the next byte, that one is better
-      if (length < GOOD_MATCH && at + 1 <= last) {
+      if (length < LONG_MATCH && at + 1 <= last) {
         const better = findMatch(at + 1, remember(at + 1), length);
 
         if (better !== 0) {
@@ -695,13 +729,9 @@ class Deflater {
 
       this.add(match, at + length);
 
-      for (let i = at + 2; i < at + length && i <= last; i++) {
+      // The next byte was looked at already, but not if the match is long
+      for (let i = at + (length < LONG_MATCH ? 2 : 1); i < at + length && i <= last; i++) {
         remember(i);
-      }
-
-      // The byte behind was not looked at if the match is long
-      if (length >= GOOD_MATCH && at + 1 <= last) {
-        remember(at + 1);
       }
 
       at += length;
@@ -781,6 +811,7 @@ class Deflater {
     if (stored < Math.min(fixed, dynamic)) {
       this.store(this.data.subarray(this.blockStart, end), last);
     } else {
+      writer.reserve(3 + Math.min(fixed, dynamic));
       writer.put(last ? 1 : 0, 1);
 
       if (fixed <= dynamic) {
@@ -819,6 +850,7 @@ class Deflater {
     for (let start = 0; start === 0 || start < data.length; start += 0xffff) {
       const part = data.subarray(start, start + 0xffff);
 
+      writer.reserve(48);
       writer.put(last && start + 0xffff >= data.length ? 1 : 0, 3);
       writer.align();
       writer.put(part.length, 16);
