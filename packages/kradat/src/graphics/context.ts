@@ -1,9 +1,11 @@
 import { DocumentFonts } from "../fonts/document-font";
 import { type PdfPlugin, PluginSet } from "../plugins/plugins";
 import type { ObjectStore } from "../syntax/store";
+import type { PdfDict } from "../syntax/values";
 import { DrawingStates } from "./content";
 import { DocumentImages } from "./image";
 import type { MissingChoice, MissingText } from "./missing-text";
+import { TagTree } from "./tags";
 
 /** Something that still has to be put into the objects of the document */
 export interface Pending {
@@ -29,6 +31,7 @@ export class DrawingContext {
   /** Letters that the console was told about */
   private readonly told = new Set<string>();
   private readonly pending = new Set<Pending>();
+  private tagTree: { of: PdfDict; tree: TagTree } | undefined;
   /** Goes up whenever objects are changed that could be in use already */
   revision = 0;
 
@@ -42,6 +45,26 @@ export class DrawingContext {
     this.plugins = new PluginSet(plugins);
     this.missing = missing;
     this.onMissing = onMissing;
+  }
+
+  /** The tags of the document. Undefined if it has none. */
+  get tags(): TagTree | undefined {
+    const catalog = this.objects.trailer.dict("Root");
+    const dict = catalog?.dict("StructTreeRoot");
+
+    // Without the mark, there can be parts that no tag says anything about (14.8.1)
+    if (!dict || !catalog?.dict("MarkInfo")?.bool("Marked")) {
+      return undefined;
+    }
+
+    if (this.tagTree?.of !== dict) {
+      this.tagTree = {
+        of: dict,
+        tree: new TagTree(this.objects, dict, item => this.changed(item)),
+      };
+    }
+
+    return this.tagTree.tree;
   }
 
   /** Tell about letters that are not as they should be. The console hears of each only once. */

@@ -319,6 +319,7 @@ export class FormObjects {
       }
     }
 
+    this.context.tags?.removed();
     this.moved();
   }
 

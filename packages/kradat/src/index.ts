@@ -8,6 +8,7 @@ export type {
 } from "./annotations/annotation";
 export type {
   CommentOptions,
+  LinkOptions,
   MarkupOptions,
   NoteOptions,
   PdfAnnotations,
@@ -82,6 +83,7 @@ export { PdfImage } from "./graphics/image";
 export { type Box, Matrix, type Point } from "./graphics/matrix";
 export type { MissingChoice, MissingText } from "./graphics/missing-text";
 export type { PdfStamp } from "./graphics/stamp";
+export type { PdfTag, Tag, TaggedOptions, TagName, TagOptions } from "./graphics/tags";
 export type {
   FontChoice,
   TextContent,

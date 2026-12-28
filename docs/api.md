@@ -4,7 +4,8 @@ Everything that Kradat has, on one page. The guides show how to use it. Your edi
 what each option does.
 
 - [Document](#document): [open and save](#open-and-save), [pages](#pages), [information](#information),
-  [bookmarks](#bookmarks), [attachments](#attachments), [layers](#layers)
+  [bookmarks](#bookmarks), [attachments](#attachments), [layers](#layers),
+  [tags](#tags)
 - [Page](#page): [drawing](#drawing), [reading text](#reading-text),
   [links and comments](#links-and-comments)
 - [Form](#form): [fields](#fields), [adding fields](#adding-fields)
@@ -27,19 +28,19 @@ A `PdfDocument`. Guide: [Documents and pages](documents.md)
 
 ### Open and save
 
-|                                 | What it does                                                                      |
-| ------------------------------- | --------------------------------------------------------------------------------- |
-| `PdfDocument.load(file)`        | Open a file. Options: `password`, `plugins`, `missing`, `onMissing`               |
-| `PdfDocument.create()`          | Start a document without pages. Options: `plugins`, `missing`, `onMissing`        |
-| `PdfDocument.merge(files)`      | Make one document of several files or documents                                   |
-| `pdf.save()`                    | Give the bytes of the file. Options: `incremental`, `objectStreams`               |
-| `pdf.canSaveIncrementally`      | Whether changes can be added behind the original file                             |
-| `pdf.protect(options)`          | Set `userPassword`, `ownerPassword`, `permissions`, `algorithm`, `plainMetadata`  |
-| `pdf.unprotect()`               | Take the protection away                                                          |
-| `pdf.protection`                | The `permissions`, and `isOwner`. `undefined` without protection                  |
-| `pdf.isSigned`                  | Whether the document has a signature                                              |
-| `pdf.saveSigned(options, sign)` | Save with a signature that you make. [`@kradat/sign`](#signing) does that for you |
-| `pdf.version`                   | The version of PDF that the file has                                              |
+|                                 | What it does                                                                         |
+| ------------------------------- | ------------------------------------------------------------------------------------ |
+| `PdfDocument.load(file)`        | Open a file. Options: `password`, `plugins`, `missing`, `onMissing`                  |
+| `PdfDocument.create()`          | Start a document without pages. Options: `tagged`, `plugins`, `missing`, `onMissing` |
+| `PdfDocument.merge(files)`      | Make one document of several files or documents                                      |
+| `pdf.save()`                    | Give the bytes of the file. Options: `incremental`, `objectStreams`                  |
+| `pdf.canSaveIncrementally`      | Whether changes can be added behind the original file                                |
+| `pdf.protect(options)`          | Set `userPassword`, `ownerPassword`, `permissions`, `algorithm`, `plainMetadata`     |
+| `pdf.unprotect()`               | Take the protection away                                                             |
+| `pdf.protection`                | The `permissions`, and `isOwner`. `undefined` without protection                     |
+| `pdf.isSigned`                  | Whether the document has a signature                                                 |
+| `pdf.saveSigned(options, sign)` | Save with a signature that you make. [`@kradat/sign`](#signing) does that for you    |
+| `pdf.version`                   | The version of PDF that the file has                                                 |
 
 The `permissions` are `print`, `printHighQuality`, `modify`, `copy`, `annotate`, `fillForms`,
 `accessibility` and `assemble`. The `algorithm` is `aes-256`, `aes-128` or `rc4-128`.
@@ -119,6 +120,19 @@ Options of `add()`: `title`, `open`, `before`, `bold`, `italic`, `color`, and wh
 | `pdf.layers.get(name)` | One of them, or `undefined`                                                   |
 | `layer.name` ✎         | Also `visible`, `print` and `locked`                                          |
 
+### Tags
+
+What the parts of the pages are, for screen readers. Each is a `PdfTag`. Guide: [Tags for screen readers](accessibility.md)
+
+|                 | What it does                                                                                        |
+| --------------- | --------------------------------------------------------------------------------------------------- |
+| `pdf.tagged`    | Whether the document has tags                                                                       |
+| `pdf.tags`      | What all tags are in                                                                                |
+| `tag.add(name)` | Add a tag inside of this one, for the option `tag`. It can be `{ name, … }`, with the options below |
+| `tag.name`      | The name, such as `p`                                                                               |
+
+Options of a tag: `language`, `scope` for `th`, and `colSpan` and `rowSpan` for `th` and `td`.
+
 ## Page
 
 A `PdfPage`, from `pdf.pages` or `pdf.addPage()`. Positions count from the top left corner of what people
@@ -155,6 +169,7 @@ These options work for more than one of them:
 | Option                                                       | For                                                            |
 | ------------------------------------------------------------ | -------------------------------------------------------------- |
 | `opacity`, `blend`                                           | Everything                                                     |
+| `tag`, `alt`                                                 | Everything, in documents with [tags](accessibility.md)         |
 | `rotate`                                                     | Everything but lines. In degrees, clockwise around `x` and `y` |
 | `fill`                                                       | Rectangles, ellipses and paths                                 |
 | `stroke`, `strokeWidth`, `dash`, `dashOffset`, `cap`, `join` | Rectangles, ellipses, paths and lines                          |
@@ -209,14 +224,15 @@ marked text is a `PdfTextMarkup`. Guide: [Links and comments](annotations.md)
 |                                              | What it does                                                                                                                             |
 | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
 | `page.annotations`                           | All of them. Go through them with `for … of`. `size` is how many there are                                                               |
-| `page.annotations.addLink(area, target)`     | Add a link to `{ url }`, or to `{ page }` with `x`, `y`, `fit` and `zoom`                                                                |
+| `page.annotations.addLink(area, target)`     | Add a link to `{ url }`, or to `{ page }` with `x`, `y`, `fit` and `zoom`. Options: `contents`, `tag`                                    |
 | `page.annotations.addMarkup(area)`           | Highlight text. Options: `style`, `color`                                                                                                |
 | `page.annotations.addNote(options)`          | Add a small sign that shows a text: `x`, `y`, `color`                                                                                    |
 | `page.annotations.addTextBox(text, options)` | Add a text on the page: `x`, `y`, `width`, `height`, `padding`, `fill`, `stroke`, `strokeWidth`, and those for [text](#options-for-text) |
 | `page.annotations.addStamp(stamp, options)`  | Add what `createStamp()` made: `x`, `y`, `width`, `height`, `fit`                                                                        |
 | `page.annotations.flatten()`                 | Make them a part of the page. Gives those that it could not                                                                              |
 
-Comments also take `author` and `opacity`, and all but text boxes take `contents`.
+Comments also take `author` and `opacity`, and all but text boxes take `contents`. In documents with
+[tags](accessibility.md), the `tag` is the one to put them in.
 
 |                                | What it is                                                                                      |
 | ------------------------------ | ----------------------------------------------------------------------------------------------- |
@@ -284,7 +300,8 @@ Each kind has a class of its own, and some have more:
 | `pdf.form.addListField(name, options)`      | `options`, `multiple`                                              |
 | `pdf.form.addSignatureField(name, options)` | None. It takes only a place and a `label`                          |
 
-- The place: `page`, `x`, `y`, `width` and `height`
+- The place: `page`, `x`, `y`, `width` and `height`. In documents with [tags](accessibility.md) also the `tag` to put
+  it in
 - For all but signature fields: `value`, `label`, `readOnly`, `required`, `size`, `color`, `fill`, `stroke`
   and `strokeWidth`
 - For fields with text: `font` and `align`

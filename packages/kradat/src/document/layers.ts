@@ -156,7 +156,8 @@ export class PdfLayers implements Iterable<PdfLayer> {
     }
 
     if (!properties.dict("D")) {
-      properties.set("D", new PdfDict());
+      // It needs a name for PDF/UA and PDF/A
+      properties.set("D", new PdfDict({ Name: PdfString.ofText("Default") }));
     }
 
     return properties;

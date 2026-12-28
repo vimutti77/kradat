@@ -1,8 +1,9 @@
 import type { PdfPage } from "../document/page";
 import { type Color, colorFrom } from "../graphics/color";
 import { type Box, boxFromArray, type Point } from "../graphics/matrix";
+import type { Tag } from "../graphics/tags";
 import { parseDate } from "../syntax/date";
-import { deref, PdfDict, type PdfRef, PdfString, type PdfValue } from "../syntax/values";
+import { deref, PdfDict, PdfName, type PdfRef, PdfString, type PdfValue } from "../syntax/values";
 import type { Quad } from "../text/page-text";
 import { drawAppearance, HIDDEN, NO_VIEW } from "./appearance";
 import type { Destination } from "./destination";
@@ -124,6 +125,7 @@ export class PdfAnnotation {
 
     if (ref) {
       page.context.objects.remove(ref);
+      page.context.tags?.removed();
     }
   }
 
@@ -132,13 +134,34 @@ export class PdfAnnotation {
    * changes nothing, if the file does not say how it looks.
    */
   flatten(): boolean {
-    const isDrawn = drawAppearance(this.page, this.dict);
+    const isDrawn = drawAppearance(this.page, this.dict, () => this.flatTag);
 
     if (isDrawn) {
       this.remove();
     }
 
     return isDrawn;
+  }
+
+  /** What it is for screen readers when it is a part of the page */
+  private get flatTag(): Tag {
+    const { type, contents, dict } = this;
+    const { tags } = this.page.context;
+    const isText = type === "textBox";
+
+    if (!tags || !(isText || contents)) {
+      return "artifact";
+    }
+
+    const tag = tags.tagOf(dict);
+
+    if (tag.dict.name("S") === "Annot") {
+      tag.dict
+        .set("S", PdfName.of(isText ? "P" : "Figure"))
+        .set("Alt", isText ? undefined : dict.raw("Contents"));
+    }
+
+    return tag;
   }
 
   private get flags(): number {

@@ -223,11 +223,11 @@ export class PdfForm implements Iterable<AnyField> {
 
   /** Add a field to sign the document in, now or later. */
   addSignatureField(name: string, options: SignatureFieldOptions): PdfSignatureField {
-    const { x = 0, y = 0, width = 0, height = 0, page, label } = options;
+    const { x = 0, y = 0, width = 0, height = 0, page, label, tag } = options;
 
     this.add(name, { label }, undefined, {
       isEmpty: true,
-      positions: [{ page, x, y, width, height }],
+      positions: [{ page, x, y, width, height, tag }],
       entries: { FT: PdfName.of("Sig") },
     });
 
@@ -409,7 +409,7 @@ export class PdfForm implements Iterable<AnyField> {
     }
 
     for (const [i, widget] of widgets.entries()) {
-      const { page } = positions[i];
+      const { page, tag, width, height } = positions[i];
 
       if (widget !== field) {
         widget.set("Parent", ref);
@@ -417,6 +417,11 @@ export class PdfForm implements Iterable<AnyField> {
       }
 
       addTo(page.dict, "Annots", context.objects.refOf(widget));
+
+      // Signatures that nobody can see are not a part of the page
+      if (width > 0 && height > 0) {
+        context.tags?.addAnnotation(widget, page, tag);
+      }
     }
 
     addTo(above ?? objects.require(), above ? "Kids" : "Fields", ref);
@@ -451,13 +456,17 @@ export class PdfForm implements Iterable<AnyField> {
     }
   }
 
-  private checkPosition({ page, width, height }: FieldPosition, canBeEmpty = false): void {
+  private checkPosition({ page, width, height, tag }: FieldPosition, canBeEmpty = false): void {
     if (!this.objects.context.pages().includes(page)) {
       throw new PdfError("foreign-object", "The page is not in this document");
     }
 
     if (!(width > 0 && height > 0) && !(canBeEmpty && width === 0 && height === 0)) {
       throw new PdfError("invalid-use", `A field cannot be ${width} × ${height}`);
+    }
+
+    if (tag) {
+      this.objects.context.tags?.own(tag);
     }
   }
 }

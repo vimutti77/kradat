@@ -21,7 +21,7 @@ What is done and what comes next, in this order.
 
 1. [ ] PDF/A, the standard for documents that are kept for years. Also with an invoice for computers
        attached, such as Factur-X and the e-Tax invoice of Thailand
-2. [ ] Tags, so that screen readers can read what Kradat draws
+2. [x] Tags, so that screen readers can read what Kradat draws
 
 ## Ideas
 
@@ -31,6 +31,8 @@ Not decided yet:
 - Images: get them out of a document. JBIG2 and JPEG 2000 with plugins
 - Drawing: links on parts of a text, gradients, tables. SVG files with a plugin
 - Documents: page labels
+- Tags: take them along when pages are copied and merged. Say in the file that it follows PDF/UA. Footnotes and
+  tables of contents
 - Fonts: instances of variable fonts. WOFF2 with a plugin
 - Annotations: add drawn lines, shapes and attached files. Read the answers to comments
 - Forms: buttons that do something

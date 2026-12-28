@@ -128,7 +128,7 @@ it, or only through its low-level objects.
 | Draw SVG files                    | paths   | paths            | paths              | ✓                         | paths              | as a picture   |
 | Draw HTML                         | –       | –                | –                  | –                         | –                  | in browsers    |
 | PDF/A                             | –       | –                | –                  | ✓                         | ✓                  | –              |
-| Tags for screen readers           | –       | –                | –                  | –                         | ✓                  | –              |
+| Tags for screen readers           | ✓       | –                | –                  | –                         | ✓                  | –              |
 
 Compared in December 2026, with LibPDF 0.5.4, pdf-lib 1.17.1, @cantoo/pdf-lib 2.11.1, PDFKit 0.21.0 and jsPDF 4.2.1.
 Signatures with Kradat take `@kradat/sign`, and Arabic takes `@kradat/plugin-harfbuzz`. Font files take one more
@@ -152,6 +152,7 @@ Guides:
 - [Reading text](docs/reading-text.md): extract and find text, with its positions
 - [Links and comments](docs/annotations.md): add, read, change and flatten them
 - [Forms](docs/forms.md): fill in, add, read and flatten fields
+- [Tags for screen readers](docs/accessibility.md): say what is a title, a list or a table
 - [Signatures](docs/signatures.md): sign with a certificate, and check who has signed
 
 | Package                                                             | What it is for                 |

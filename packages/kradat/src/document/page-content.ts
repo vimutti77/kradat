@@ -5,9 +5,10 @@ import { ContentWriter, Resources } from "../graphics/content";
 import type { DrawingContext } from "../graphics/context";
 import type { Matrix } from "../graphics/matrix";
 import { readContent } from "../graphics/read-content";
+import { TaggedContent } from "../graphics/tags";
 import { ByteBuffer } from "../syntax/bytes";
 import { decodeStream } from "../syntax/filters";
-import { deref, PdfDict, PdfName, PdfStream, type PdfValue } from "../syntax/values";
+import { deref, PdfDict, PdfName, PdfStream, type PdfValue, toDict } from "../syntax/values";
 import type { PageEntry } from "./page-tree";
 
 /** The streams of a page together, without their filters. A line break separates them. */
@@ -46,6 +47,41 @@ export function ownResources(entry: PageEntry): PdfDict {
   return resources;
 }
 
+/** The number of a part that has a tag, from the operands of `BDC` (14.6.2). */
+function markOf([, entries]: readonly PdfValue[], resources: PdfDict): number | undefined {
+  const dict =
+    entries instanceof PdfName ? resources.dict("Properties")?.dict(entries.text) : toDict(entries);
+
+  return dict?.number("MCID");
+}
+
+/**
+ * Content without the numbers of its parts. In another place, they would lead to the tags of
+ * something else.
+ */
+export function withoutMarks(content: Uint8Array, resources: PdfDict): Uint8Array {
+  const out = new ByteBuffer();
+  /** Whether each mark that is open is left out */
+  const open: boolean[] = [];
+
+  readContent(content, (operator, operands, start, end) => {
+    let isLeftOut = false;
+
+    if (operator === "BMC" || operator === "BDC") {
+      isLeftOut = operator === "BDC" && markOf(operands, resources) !== undefined;
+      open.push(isLeftOut);
+    } else if (operator === "EMC") {
+      isLeftOut = open.pop() ?? false;
+    }
+
+    if (!isLeftOut) {
+      out.append(content.subarray(start, end));
+    }
+  });
+
+  return out.finish();
+}
+
 /** Drawings that go in front of the content of a page, and behind it. */
 export class PageContent {
   private readonly front: Side;
@@ -54,6 +90,7 @@ export class PageContent {
   revision = 0;
   /** What makes the content that was there leave no traces */
   private readonly guard: Guard;
+  private readonly marks: TaggedContent | undefined;
 
   constructor(
     entry: PageEntry,
@@ -65,12 +102,14 @@ export class PageContent {
       (item: PdfValue) => deref(item) instanceof PdfStream,
     );
 
+    const resources = ownResources(entry);
+
     this.guard =
       streams.length > 0
-        ? guardFor(pageContent(dict))
-        : { before: "", after: "", names: new Set() };
-
-    const resources = ownResources(entry);
+        ? guardFor(pageContent(dict), resources)
+        : { before: "", after: "", names: new Set(), marks: 0 };
+    this.marks =
+      context.tags && new TaggedContent(context.tags, { ...entry, next: this.guard.marks });
 
     dict.set("Resources", resources);
 
@@ -90,7 +129,11 @@ export class PageContent {
     this.context.changed(this);
     this.revision++;
 
-    return this[side].target(matrix);
+    if (this.marks) {
+      this.marks.matrix = matrix;
+    }
+
+    return { ...this[side].target(matrix), marks: this.marks };
   }
 
   write(): void {
@@ -141,6 +184,8 @@ interface Guard {
   after: string;
   /** What the content refers to. A damaged file does not always have all of it */
   names: Set<string>;
+  /** One more than the highest number of a part that has a tag */
+  marks: number;
 }
 
 /** Operators that begin something, and what ends it */
@@ -150,10 +195,11 @@ const PAIRS: Record<string, string> = { q: "Q", BT: "ET", BMC: "EMC", BDC: "EMC"
  * What to put around content so that it changes nothing for what comes after it. Much content
  * leaves its own coordinates, and some does not close what it opens, or closes too much.
  */
-function guardFor(content: Uint8Array): Guard {
+function guardFor(content: Uint8Array, resources: PdfDict): Guard {
   const open: string[] = [];
   const names = new Set<string>();
   let missing = 0;
+  let marks = 0;
 
   readContent(content, (operator, operands) => {
     const end = PAIRS[operator];
@@ -162,6 +208,10 @@ function guardFor(content: Uint8Array): Guard {
       if (operand instanceof PdfName) {
         names.add(operand.text);
       }
+    }
+
+    if (operator === "BDC") {
+      marks = Math.max(marks, (markOf(operands, resources) ?? -1) + 1);
     }
 
     if (end) {
@@ -181,5 +231,6 @@ function guardFor(content: Uint8Array): Guard {
     before: "q\n".repeat(missing + 1),
     after: `${[...open.reverse(), "Q"].join("\n")}\n`,
     names,
+    marks,
   };
 }

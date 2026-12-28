@@ -6,7 +6,13 @@ import { PageText } from "../text/page-text";
 import { readGlyphs } from "../text/read-glyphs";
 import type { DocumentContext } from "./context";
 import { PdfLayers } from "./layers";
-import { ownResources, PageContent, pageContent, pageResources } from "./page-content";
+import {
+  ownResources,
+  PageContent,
+  pageContent,
+  pageResources,
+  withoutMarks,
+} from "./page-content";
 import { sizeOf } from "./page-size";
 import type { PageEntry } from "./page-tree";
 
@@ -210,7 +216,10 @@ export class PdfPage extends Canvas {
       Resources: copy(target === context ? ownResources(entry) : pageResources(entry)),
       Group: copy(entry.dict.get("Group") ?? null),
     });
-    const ref = target.objects.add(new PdfStream(dict, pageContent(entry.dict)));
+    const content = pageContent(entry.dict);
+    const ref = target.objects.add(
+      new PdfStream(dict, target.tags ? withoutMarks(content, pageResources(entry)) : content),
+    );
 
     this.forms.set(target, { ref, revision });
 
