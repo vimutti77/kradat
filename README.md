@@ -96,6 +96,46 @@ for (const page of PdfDocument.load(file).pages) {
 - **Check signatures.** It can sign, and checking comes next.
 - **Read WOFF2 fonts.** TTF, OTF, TTC and WOFF files work.
 
+## Other libraries
+
+All of these are free, and run in Node.js and browsers. "–" means that a library cannot do
+it, or only through its low-level objects.
+
+|                                   | Kradat  | [LibPDF][libpdf] | [pdf-lib][pdf-lib] | [@cantoo/pdf-lib][cantoo] | [PDFKit][pdfkit]   | [jsPDF][jspdf] |
+| --------------------------------- | ------- | ---------------- | ------------------ | ------------------------- | ------------------ | -------------- |
+| Create documents                  | ✓       | ✓                | ✓                  | ✓                         | ✓                  | ✓              |
+| Open and change files             | ✓       | ✓                | ✓                  | ✓                         | –                  | –              |
+| Merge and split                   | ✓       | ✓                | ✓                  | ✓                         | –                  | –              |
+| Fill in and flatten forms         | ✓       | ✓                | ✓                  | ✓                         | –                  | –              |
+| Add form fields                   | ✓       | ✓                | ✓                  | ✓                         | ✓                  | ✓              |
+| Read text and its positions       | ✓       | ✓                | –                  | in pieces                 | –                  | –              |
+| Open files with a password        | ✓       | ✓                | –                  | ✓                         | –                  | –              |
+| Protect with a password           | AES-256 | AES-256          | –                  | AES-256                   | AES-256            | RC4            |
+| Save only what changed            | ✓       | ✓                | –                  | ✓                         | –                  | –              |
+| Sign                              | ✓       | ✓                | –                  | –                         | –                  | –              |
+| Links and comments                | ✓       | ✓                | –                  | –                         | add                | add            |
+| Bookmarks                         | ✓       | –                | –                  | –                         | add                | add            |
+| Attachments                       | ✓       | ✓                | add                | ✓                         | add                | –              |
+| Line endings in Japanese and Thai | ✓       | –                | –                  | –                         | Japanese, not Thai | –              |
+| Arabic and Hebrew                 | –       | –                | in part            | in part                   | in part            | in part        |
+| WOFF2 fonts                       | –       | –                | ✓                  | ✓                         | ✓                  | –              |
+| Draw SVG files                    | paths   | paths            | paths              | ✓                         | paths              | as a picture   |
+| Draw HTML                         | –       | –                | –                  | –                         | –                  | in browsers    |
+| PDF/A                             | –       | –                | –                  | ✓                         | ✓                  | –              |
+| Tags for screen readers           | –       | –                | –                  | –                         | ✓                  | –              |
+| Dependencies                      | 2       | 7                | 4                  | 4                         | 6                  | 3              |
+| Release                           | not yet | beta             | last in 2021       | ✓                         | ✓                  | ✓              |
+
+Tried in December 2026 with LibPDF 0.5.4, pdf-lib 1.17.1, @cantoo/pdf-lib 2.11.1, PDFKit 0.21.0 and jsPDF 4.2.1.
+Signing with Kradat takes `@kradat/sign`, and font files take one more package with the two pdf-libs.
+Is something wrong or out of date? [Tell us](https://github.com/vimutti77/kradat/issues).
+
+[libpdf]: https://github.com/LibPDF-js/core
+[pdf-lib]: https://github.com/Hopding/pdf-lib
+[cantoo]: https://github.com/cantoo-scribe/pdf-lib
+[pdfkit]: https://github.com/foliojs/pdfkit
+[jspdf]: https://github.com/parallax/jsPDF
+
 ## Documentation
 
 **[API](docs/api.md)**: everything that there is, on one page
