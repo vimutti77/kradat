@@ -18,7 +18,7 @@ in Bun, Node.js and browsers.
 npm install kradat
 ```
 
-It needs Bun, Node.js 20 or a browser from the middle of 2023, or later ones. The types are for TypeScript 5.7
+It needs Bun, Node.js 22 or a browser from the middle of 2023, or later ones. The types are for TypeScript 5.7
 or later. Until version 1.0, the API can still change. The [roadmap](docs/roadmap.md) says what comes next.
 
 ## Examples
