@@ -48,6 +48,8 @@ const MIN_FORM_BYTES = 1 << 10;
 export abstract class ContentWalker<State extends { matrix: Matrix }> {
   private saved: State[] = [];
   private readonly marks: Mark[] = [];
+  /** How many of them are hidden. Damaged files can have very many marks, so nothing goes through them */
+  private hiddenMarks = 0;
   /** How many of the marks are from outside of the form that is being read */
   private outerMarks = 0;
   private depth = 0;
@@ -82,7 +84,7 @@ export abstract class ContentWalker<State extends { matrix: Matrix }> {
   protected onImage(_image: PdfStream, _ref: PdfRef | undefined, _resources: PdfDict): void {}
 
   protected get isHidden(): boolean {
-    return this.marks.some(mark => mark.isHidden);
+    return this.hiddenMarks > 0;
   }
 
   protected run(operator: string, operands: PdfValue[], resources: PdfDict): void {
@@ -121,11 +123,10 @@ export abstract class ContentWalker<State extends { matrix: Matrix }> {
     const properties =
       value instanceof PdfName ? resources.dict("Properties")?.raw(value.text) : value;
 
-    this.marks.push({
-      isHidden: isName(tag, "OC") && this.isLayerHidden(properties),
-      properties: toDict(properties),
-      start: this.count,
-    });
+    const isHidden = isName(tag, "OC") && this.isLayerHidden(properties);
+
+    this.marks.push({ isHidden, properties: toDict(properties), start: this.count });
+    this.hiddenMarks += Number(isHidden);
   }
 
   private endMark(): void {
@@ -133,6 +134,7 @@ export abstract class ContentWalker<State extends { matrix: Matrix }> {
     const mark = this.marks.length > this.outerMarks ? this.marks.pop() : undefined;
 
     if (mark) {
+      this.hiddenMarks -= Number(mark.isHidden);
       this.onMarkEnd(mark);
     }
   }
@@ -148,6 +150,13 @@ export abstract class ContentWalker<State extends { matrix: Matrix }> {
 
     if (dict.name("Type") !== "OCMD") {
       return value instanceof PdfRef && isHidden(value);
+    }
+
+    // It comes before the older kind of rule (table 99)
+    const rule = dict.array("VE");
+
+    if (rule) {
+      return !isMet(rule, isHidden);
     }
 
     const target = dict.get("OCGs");
@@ -206,6 +215,39 @@ export abstract class ContentWalker<State extends { matrix: Matrix }> {
     // Old files have forms that use what the page has (7.8.3)
     this.read(data, form.dict.dict("Resources") ?? resources, matrix.then(this.state.matrix));
     this.depth--;
+  }
+}
+
+/** How deep a rule about layers can go. PDF files can have arrays that contain themselves */
+const MAX_RULE_DEPTH = 10;
+
+/** Whether a rule such as "A and not B" lets people see something (8.11.2.2). */
+function isMet(
+  [operator, ...items]: readonly PdfValue[],
+  isHidden: (layer: PdfRef) => boolean,
+  depth = 0,
+): boolean {
+  const isTrue = (item: PdfValue): boolean => {
+    const rule = deref(item);
+
+    return Array.isArray(rule)
+      ? isMet(rule, isHidden, depth + 1)
+      : !(item instanceof PdfRef && isHidden(item));
+  };
+
+  if (depth >= MAX_RULE_DEPTH) {
+    return true;
+  }
+
+  switch (nameOf(deref(operator))) {
+    case "And":
+      return items.every(isTrue);
+    case "Or":
+      return items.some(isTrue);
+    case "Not":
+      return items.length === 0 || !isTrue(items[0]);
+    default:
+      return true;
   }
 }
 

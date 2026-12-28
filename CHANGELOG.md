@@ -10,6 +10,7 @@ still change, and this says what you have to change then.
 - What is drawn on a document that has tags gets one too, so that screen readers find it. Tags go together with the page
   or the comment that they are for.
 - New: `page.readImages()` gets the images out of a document, as JPEG and PNG files.
+- Text is not read anymore where a rule such as "layer A, and not layer B" hides it.
 
 ## 0.1.0
 

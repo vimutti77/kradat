@@ -3,7 +3,7 @@ import { describe, expect, it } from "bun:test";
 
 import { Font } from "../fonts/font";
 import type { Point } from "../graphics/matrix";
-import { type DictEntries, PdfDict, PdfName, PdfStream } from "../syntax/values";
+import { type DictEntries, PdfDict, PdfName, PdfStream, type PdfValue } from "../syntax/values";
 import { PdfDocument } from "./document";
 import type { PdfPage } from "./page";
 
@@ -692,6 +692,45 @@ describe("content", () => {
     expect(page.readText().text).toBe("on\nany\nend");
     off.visible = true;
     expect(page.readText().text).toBe("on\noff\noff\nany\nall\nend\nform");
+  });
+
+  it("is left out where a rule about layers hides it", () => {
+    const pdf = PdfDocument.create();
+    const page = pdf.addPage();
+    const [on, off] = [pdf.layers.add("On"), pdf.layers.add("Off", { visible: false })];
+    const [and, or, not] = ["And", "Or", "Not"].map(name);
+    const endless: PdfValue[] = [not];
+    const rules: Record<string, PdfValue[]> = {
+      both: [and, on.ref, off.ref],
+      one: [or, on.ref, off.ref],
+      none: [not, [or, on.ref, off.ref]],
+      only: [and, on.ref, [not, off.ref]],
+      unknown: [name("Xor"), off.ref],
+      endless,
+    };
+    const words = Object.keys(rules).map(
+      (word, i) => `/OC /${word} BDC BT /F 10 Tf ${at(10, 700 - i * 20, word)} ET EMC`,
+    );
+
+    endless.push(endless);
+    page.dict.set(
+      "Resources",
+      dict({
+        Font: dict({ F: fontOf(LETTERS) }),
+        Properties: dict(
+          Object.fromEntries(
+            Object.entries(rules).map(([word, VE]) => [
+              word,
+              // The older kind of rule for the same is for programs that do not know the new one
+              dict({ Type: name("OCMD"), OCGs: off.ref, VE }),
+            ]),
+          ),
+        ),
+      }),
+    );
+    page.dict.set("Contents", stream(words.join(" ")));
+
+    expect(page.readText().text).toBe("one\nonly\nunknown\nendless");
   });
 
   it("stands for what the file says", () => {
