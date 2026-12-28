@@ -234,6 +234,18 @@ describe("writeUpdate", () => {
     expect((updated.get(inner.num) as PdfString).text).toBe("inner");
   });
 
+  // An unchanged object refers to it, so nothing that was changed leads to it
+  it("keeps new objects that were missing in the file", () => {
+    const objects = { ...ONE_PAGE, 1: "<</Pages 2 0 R/Missing 5 0 R>>", 6: "(last)" };
+    const store = ObjectStore.open(makePdf({ objects }));
+
+    store.set(store.ref(5), PdfString.ofText("found"));
+
+    const updated = ObjectStore.open(writeUpdate(store).bytes);
+
+    expect(updated.trailer.dict("Root")?.text("Missing")).toBe("found");
+  });
+
   it("frees removed objects", () => {
     const store = sample();
 

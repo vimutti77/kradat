@@ -153,7 +153,8 @@ function usedChanges(store: ObjectStore, source: SourceFile): Map<number, PdfVal
   };
 
   for (const num of changes.keys()) {
-    if ((source.entries.get(num)?.type ?? "free") !== "free") {
+    // The file can also refer to objects that it does not have
+    if (!store.isNew(num) || (source.entries.get(num)?.type ?? "free") !== "free") {
       use(num);
     }
   }

@@ -1,7 +1,7 @@
 /** Dates in PDF files: `D:20261231235959+07'00'` (ISO 32000-1, 7.9.4). */
 
 const PATTERN =
-  /^\s*(?:D:)?(\d{4})(\d\d)?(\d\d)?(\d\d)?(\d\d)?(\d\d)?\s*(?:([+-Z])(?:(\d\d)'?(\d\d)?)?)?/;
+  /^\s*(?:D:)?(\d{4})(\d\d)?(\d\d)?(\d\d)?(\d\d)?(\d\d)?\s*(?:([+Z-])(?:(\d\d)'?(\d\d)?)?)?/;
 
 /** Read a date. Without a time zone, it counts as UTC. */
 export function parseDate(text: string | undefined): Date | undefined {

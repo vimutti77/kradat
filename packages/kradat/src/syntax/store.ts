@@ -60,6 +60,8 @@ export class ObjectStore implements RefTarget {
   /** Object streams that are unpacked, by number */
   private readonly packed = new Map<number, PackedObjects>();
   private nextNum = 1;
+  /** Numbers that did not come from the file */
+  private readonly added = new Set<number>();
   /** References in the file to numbers from here on lead nowhere */
   private fileSize = Infinity;
   /** All objects in the file, looked for when a position is wrong */
@@ -133,6 +135,7 @@ export class ObjectStore implements RefTarget {
   add(value: PdfValue): PdfRef {
     const ref = this.ref(this.nextNum++);
 
+    this.added.add(ref.num);
     this.set(ref, value);
 
     return ref;
@@ -149,6 +152,11 @@ export class ObjectStore implements RefTarget {
     if (isContainer(value)) {
       this.refOfValue.set(value, ref);
     }
+  }
+
+  /** Whether an object was added, so that nothing in the file can refer to it. */
+  isNew(num: number): boolean {
+    return this.added.has(num);
   }
 
   remove(ref: PdfRef): void {
