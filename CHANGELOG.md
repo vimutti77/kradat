@@ -8,7 +8,7 @@ still change, and this says what you have to change then.
 - All packages need Node.js 22 or later. Node.js 20 has not had any security fixes since April 2026.
 - `kradat` and `@kradat/sign` have no dependencies anymore. Encryption comes from Node.js and Bun, and browsers use
   code of Kradat.
-- Much faster, above all for reading text, and for files with PNG pictures.
+- Much faster, above all for reading and writing text, and for files with PNG pictures.
 - Documents with thousands of pages, form fields, attachments or links do not take minutes anymore, and texts that go on
   over many pages neither. Merging 300 invoices that have an XML file each took 17 seconds, and takes 0.1 now.
 - Thai text from Office has its vowel "am": สำนักงาน, and not ส านักงาน.

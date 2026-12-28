@@ -158,15 +158,20 @@ interface Part extends TextFragment {
   level: number;
 }
 
+/** Parts of a text next to each other */
+interface Shaped {
+  /** Texts have the same words again and again, so several lines can have these. Do not change them */
+  readonly fragments: readonly Part[];
+  /** Without the spaces at the end */
+  readonly width: number;
+  /** Width of the spaces at the end */
+  readonly space: number;
+}
+
 /** What stays on one line */
-interface Piece {
+interface Piece extends Shaped {
   start: number;
   end: number;
-  fragments: Part[];
-  /** Without the spaces at the end */
-  width: number;
-  /** Width of the spaces at the end */
-  space: number;
 }
 
 interface Line {
@@ -237,9 +242,10 @@ export function layoutText(
 class Layout {
   private readonly runs: Run[] = [];
   private readonly text: string;
+  private readonly hasJoined: boolean;
   private readonly missing = new MissingLetters();
   private readonly plugins: PluginSet | undefined;
-  private readonly cache = new Map<ResolvedStyle, Map<string, Part[]>>();
+  private readonly cache = new Map<ResolvedStyle, Map<string, Shaped>>();
   private readonly plainStyles = new Map<ResolvedStyle, ResolvedStyle>();
 
   constructor(
@@ -269,6 +275,7 @@ class Layout {
     }
 
     this.text = text;
+    this.hasJoined = JOINED.test(text);
   }
 
   result(): TextLayout {
@@ -353,7 +360,7 @@ class Layout {
     if (width === Infinity) {
       const { fragments, width } = this.piece(paragraph, start, end);
 
-      yield { start, end, paragraph, fragments, width, isWrapped: false };
+      yield { start, end, paragraph, fragments: [...fragments], width, isWrapped: false };
 
       return;
     }
@@ -463,12 +470,15 @@ class Layout {
   private addHyphen(line: Line): void {
     if (this.text[line.end - 1] === SOFT_HYPHEN) {
       const level = this.levelAt(line.paragraph, line.end - 1);
-      const [hyphen] = this.shape("-", this.runAt(line.end - 1).style, level);
+      const { fragments, width } = this.shape("-", this.runAt(line.end - 1).style, level);
 
       // The text has the character already
-      hyphen.glyphs = hyphen.glyphs.map(glyph => ({ ...glyph, text: SOFT_HYPHEN }));
-      line.fragments.push({ ...hyphen, text: "" });
-      line.width += hyphen.width;
+      line.fragments.push({
+        ...fragments[0],
+        text: "",
+        glyphs: fragments[0].glyphs.map(glyph => ({ ...glyph, text: SOFT_HYPHEN })),
+      });
+      line.width += width;
     }
   }
 
@@ -490,7 +500,7 @@ class Layout {
 
   /** The glyphs for a part of the text. */
   private piece(paragraph: Paragraph, start: number, end: number): Piece {
-    const fragments: Part[] = [];
+    const shaped: Shaped[] = [];
 
     for (const run of this.runs) {
       const runEnd = Math.min(end, run.start + run.text.length);
@@ -503,23 +513,30 @@ class Layout {
           next++;
         }
 
-        fragments.push(
-          ...this.shape(this.text.slice(at, next), run.style, level, this.joinedTo(at, next)),
+        shaped.push(
+          this.shape(this.text.slice(at, next), run.style, level, this.joinedTo(at, next)),
         );
         at = next;
       }
     }
 
-    const { spaces } = splitSpaces(fragments);
-    const total = widthOfAll(fragments);
-    const space = widthOfAll(spaces);
-
-    return { start, end, fragments, width: total - space, space };
+    return {
+      start,
+      end,
+      ...(shaped.length === 1
+        ? shaped[0]
+        : withWidths(shaped.flatMap(({ fragments }) => fragments))),
+    };
   }
 
   /** The letters around a part of the text, if they are joined to it. They change its look */
   private joinedTo(start: number, end: number): TextAround {
     const { text } = this;
+
+    if (!this.hasJoined) {
+      return NOTHING_AROUND;
+    }
+
     const isJoined = (at: number) =>
       at > 0 &&
       at < text.length &&
@@ -537,9 +554,9 @@ class Layout {
     style: ResolvedStyle,
     level: number,
     around: TextAround = NOTHING_AROUND,
-  ): Part[] {
+  ): Shaped {
     const direction = level % 2 ? "rtl" : "ltr";
-    const key = [level, around.before, text, around.after].join("\n");
+    const key = `${level}\n${around.before}\n${text}\n${around.after}`;
     let known = this.cache.get(style);
 
     if (!known) {
@@ -547,10 +564,10 @@ class Layout {
       this.cache.set(style, known);
     }
 
-    let fragments = known.get(key);
+    let shaped = known.get(key);
 
-    if (!fragments) {
-      fragments = this.divideByFont(text, style).map(([part, font], i, parts) => {
+    if (!shaped) {
+      const fragments = this.divideByFont(text, style).map(([part, font], i, parts): Part => {
         const glyphs = spread(
           this.glyphsOf(part, font, style, direction, {
             before: i === 0 ? around.before : "",
@@ -572,11 +589,11 @@ class Layout {
           width: widthOf(glyphs, style),
         };
       });
-      known.set(key, fragments);
+      shaped = withWidths(fragments);
+      known.set(key, shaped);
     }
 
-    // Every line has places of its own for them
-    return fragments.map(fragment => ({ ...fragment }));
+    return shaped;
   }
 
   /** The parts of the text with the font for each: the first one that has all of a character. */
@@ -779,7 +796,7 @@ class Layout {
     const { width = Infinity } = this.options;
     const { style } = this.runAt(Math.max(line.end - 1, line.start));
     const dots = this.shape("…", style, line.paragraph.direction === "rtl" ? 1 : 0);
-    const dotsWidth = dots.reduce((sum, dot) => sum + dot.width, 0);
+    const dotsWidth = dots.width + dots.space;
     const chars = charactersOf(this.text.slice(line.start, line.end).trimEnd());
 
     for (;;) {
@@ -790,7 +807,7 @@ class Layout {
         return {
           ...line,
           end,
-          fragments: [...piece.fragments, ...dots],
+          fragments: [...piece.fragments, ...dots.fragments],
           width: piece.width + dotsWidth,
           isWrapped: false,
         };
@@ -830,6 +847,12 @@ const widthOf = (glyphs: readonly ShapedGlyph[], { size }: ResolvedStyle): numbe
 
 const widthOfAll = (fragments: readonly TextFragment[]): number =>
   fragments.reduce((sum, { width }) => sum + width, 0);
+
+function withWidths(fragments: readonly Part[]): Shaped {
+  const space = widthOfAll(splitSpaces(fragments).spaces);
+
+  return { fragments, width: widthOfAll(fragments) - space, space };
+}
 
 /** Make one part of several with the same look, which are in the order that people see. */
 function joinParts(parts: readonly Part[]): Part {
