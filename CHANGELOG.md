@@ -9,6 +9,7 @@ still change, and this says what you have to change then.
 - `kradat` and `@kradat/sign` have no dependencies anymore. Encryption comes from Node.js and Bun, and browsers use
   code of Kradat.
 - Much faster, above all for reading text, and for files with PNG pictures or many form fields.
+- Thai text from Office has its vowel "am": สำนักงาน, and not ส านักงาน.
 - Files that are written anew have a page tree without damage, even if that of the original was damaged.
 
 ## 0.1.0

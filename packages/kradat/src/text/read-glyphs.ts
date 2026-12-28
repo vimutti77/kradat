@@ -39,6 +39,28 @@ export interface PlacedGlyph {
   isInOrder?: boolean;
 }
 
+/**
+ * Find the rings of the vowel "am" in Thai and Lao, which is a ring and "aa". The glyph of the ring
+ * often has no character in the font, and then Office says that it is a space. But spaces have a width.
+ */
+function findRings(glyphs: PlacedGlyph[]): void {
+  for (const [i, { text }] of glyphs.entries()) {
+    const isLao = text === "\u0eb2";
+
+    if (text !== "\u0e32" && !isLao) {
+      continue;
+    }
+
+    // The tone mark can be in between
+    const at = i - (/^[\u0e48-\u0e4b\u0ec8-\u0ecb]$/.test(glyphs[i - 1]?.text) ? 2 : 1);
+    const ring = glyphs[at];
+
+    if (ring?.text === " " && ring.dx === 0 && ring.dy === 0) {
+      ring.text = isLao ? "\u0ecd" : "\u0e4d";
+    }
+  }
+}
+
 /** The font size as shown. Letters that lean to the side are not larger because of that */
 export const sizeOf = ({ alongX, alongY, upX, upY }: PlacedGlyph): number =>
   Math.abs(alongX * upY - alongY * upX);
@@ -93,6 +115,8 @@ export function readGlyphs(content: Uint8Array, options: ReadOptions): PlacedGly
   const reader = new GlyphReader(options);
 
   reader.read(content, options.resources, options.matrix);
+
+  findRings(reader.glyphs);
 
   return reader.glyphs;
 }

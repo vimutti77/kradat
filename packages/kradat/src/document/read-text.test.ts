@@ -541,6 +541,18 @@ describe("Thai", () => {
     }
   });
 
+  // Office says that the ring is a space, because its glyph has no character. "สำ" was read as "ส า"
+  it("has the vowel am if its ring is said to be a space", () => {
+    const chars = "นสา้ ";
+    const read = (space: number) =>
+      textOf(at(10, 100, "น ้าส าสา", chars), {
+        font: fontOf(chars, { Widths: [500, 500, 400, 0, space] }),
+      });
+
+    expect(read(0)).toBe("น้ำสำสา");
+    expect(read(250)).toBe("น ้าส าสา");
+  });
+
   it("has the usual characters for the signs of old fonts", () => {
     const forms = "ป\uf70a\uf712";
 
