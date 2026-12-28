@@ -17,6 +17,8 @@ still change, and this says what you have to change then.
 - Damaged fonts and PNG files no longer take minutes or all memory, and damaged keys and pictures give a `PdfError`.
 - Files with names that have no letters can be read again after they were saved.
 - Pages are found also if the page tree is damaged or lost, and form fields if the fields above them do not list them.
+- Much more text can be read: papers made with TeX, also with accents ("naïve", and not "na¨ıve") and old bitmap fonts,
+  small capitals, old figures, bills from the printers of data centers, and fonts of Windows that are not in the file.
 - Some protected files could not be opened anymore after they were saved.
 
 ## 0.1.0

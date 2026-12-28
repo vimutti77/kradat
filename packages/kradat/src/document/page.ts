@@ -2,6 +2,7 @@ import { PdfAnnotations } from "../annotations/annotations";
 import { Canvas, type DrawingTarget, type Placement } from "../graphics/canvas";
 import { type Box, boxFromArray, boxToArray, intersect, Matrix } from "../graphics/matrix";
 import { PdfDict, PdfName, type PdfRef, PdfStream, type PdfValue } from "../syntax/values";
+import { joinAccents } from "../text/accents";
 import { PageText } from "../text/page-text";
 import { readGlyphs } from "../text/read-glyphs";
 import type { DocumentContext } from "./context";
@@ -174,13 +175,15 @@ export class PdfPage extends Canvas {
     );
 
     return new PageText(
-      readGlyphs(pageContent(entry.dict), {
-        resources: pageResources(entry),
-        ...this.visibleSize,
-        matrix: this.matrix.inverse ?? Matrix.identity,
-        isHidden: layer => hidden.has(layer),
-        fonts,
-      }),
+      joinAccents(
+        readGlyphs(pageContent(entry.dict), {
+          resources: pageResources(entry),
+          ...this.visibleSize,
+          matrix: this.matrix.inverse ?? Matrix.identity,
+          isHidden: layer => hidden.has(layer),
+          fonts,
+        }),
+      ),
     );
   }
 

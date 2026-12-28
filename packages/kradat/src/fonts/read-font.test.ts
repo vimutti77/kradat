@@ -303,6 +303,90 @@ describe("simple fonts", () => {
     expect(textOf(entries("G1", "G65"), 1, 2)).toEqual([undefined, undefined]);
   });
 
+  // "C41" was a parenthesis, and "C4C" nothing
+  it("can have names with hexadecimal numbers", () => {
+    const entries = (first: number, ...names: string[]) => ({
+      Subtype: name("Type3"),
+      Encoding: dict({ Differences: [first, ...names.map(name)] }),
+    });
+
+    expect(textOf(entries(1, "C41", "C4C", "C20"), 1, 2, 3)).toEqual(["A", "L", " "]);
+    // Without letters, the codes tell it
+    expect(textOf(entries(0x41, "C41", "C42"), 0x41, 0x42)).toEqual(["A", "B"]);
+    expect(textOf(entries(41, "C41", "C42"), 41, 42)).toEqual([")", "*"]);
+  });
+
+  // They were taken for dingbats, or for numbers of glyphs
+  it("are fonts of TeX if the names have the codes in them", () => {
+    const entries = (...codes: number[]) => ({
+      Subtype: name("Type3"),
+      Encoding: dict({ Differences: codes.flatMap(code => [code, name(`a${code}`)]) }),
+    });
+    const text = [44, 97, 98, 99];
+
+    expect(textOf(entries(12, 92, 123, ...text), 12, 92, 123, 97)).toEqual(["fi", "“", "–", "a"]);
+    // The encoding for Europe has the ligatures and quotes elsewhere
+    expect(textOf(entries(16, 28, ...text), 16, 28, 97)).toEqual(["“", "fi", "a"]);
+    expect(textOf(entries(28, 176, 233), 28, 176, 233)).toEqual(["fi", "ř", "é"]);
+    // This can be a formula, where only the letters are sure
+    expect(textOf(entries(12, 97, 98), 12, 97, 98)).toEqual([undefined, "a", "b"]);
+  });
+
+  it("know the names of TeX", () => {
+    const names = [
+      "circlecopyrt",
+      "parenleftbigg",
+      "summationdisplay",
+      "unionsqtext",
+      "epsilon1",
+      "tildewide",
+      "notsubseteql",
+      "somethingbig",
+    ];
+    const entries = {
+      Subtype: name("Type1"),
+      BaseFont: name("Test"),
+      Encoding: dict({ Differences: [0, ...names.map(name)] }),
+    };
+
+    expect(textOf(entries, ...names.keys())).toEqual([
+      "©",
+      "(",
+      "∑",
+      "⊔",
+      "ϵ",
+      "˜",
+      "⊈",
+      undefined,
+    ]);
+  });
+
+  it("know the names of IBM", () => {
+    const names = [
+      "LA010000",
+      "LA020000",
+      "LE110000",
+      "LO180000",
+      "LS610000",
+      "ND100000",
+      "ND021000",
+      "SP010000",
+      "SP110000",
+      "SC200000",
+      "SP990000",
+      "XX010000",
+    ];
+    const entries = {
+      Subtype: name("Type3"),
+      Encoding: dict({ Differences: [0, ...names.map(name)] }),
+    };
+
+    expect(textOf(entries, ...names.keys())).toEqual([
+      ...["a", "A", "é", "Ö", "ß", "0", "²", " ", ".", "€"],
+      ...[undefined, undefined],
+    ]);
+  });
+
   it("go on without a font file that is damaged", () => {
     const entries = {
       Subtype: name("TrueType"),
@@ -348,6 +432,22 @@ describe("composite fonts", () => {
     const CIDToGIDMap = stream(Uint8Array.of(0, 0, 0, 2));
 
     expect(textOf(composite({ FontDescriptor, CIDToGIDMap }), 0, 1)).toEqual(["ข"]);
+  });
+
+  it("know the glyphs of fonts of Windows that are not in the file", () => {
+    const text = (font: string, ...glyphs: number[]) =>
+      textOf(
+        composite({ Subtype: name("CIDFontType2"), BaseFont: name(font) }),
+        ...glyphs.flatMap(glyph => [glyph >> 8, glyph & 0xff]),
+      );
+
+    expect(text("ArialMT", 3, 36, 179, 570, 602, 672)).toEqual([" ", "A", "“", "А", "а", "א"]);
+    expect(text("TimesNewRomanPS-BoldItalicMT", 36, 570)).toEqual(["A", "А"]);
+    expect(text("Verdana,Bold", 36, 179, 570)).toEqual(["A", "“", undefined]);
+    // This one is older
+    expect(text("Impact", 36, 179, 189)).toEqual(["A", "—", "€"]);
+    expect(text("Calibri-Bold", 3, 17, 258, 415, 1005)).toEqual([" ", "B", "a", "ti", "1"]);
+    expect(text("Test", 36)).toEqual([undefined]);
   });
 
   it("find the glyphs of CFF fonts by their numbers", () => {

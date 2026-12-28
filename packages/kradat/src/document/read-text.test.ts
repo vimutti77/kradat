@@ -532,6 +532,51 @@ describe("from right to left", () => {
   });
 });
 
+describe("signs that are drawn over others", () => {
+  const CHARS = "abcReEijnxı©´¨ˆ¸ `\u0338=∈↦↪↩→←";
+  const read = (...parts: Array<[x: number, text: string, y?: number]>) =>
+    textOf(parts.map(([x, text, y = 100]) => at(x, y, text, CHARS)).join(" "), {
+      font: fontOf(CHARS, {
+        Widths: Array.from(CHARS, char => (char === "\u0338" || char === "↦" ? 0 : 500)),
+      }),
+    });
+
+  // TeX does this. "Naïve" was read as "na¨ıve"
+  it("are accents of letters", () => {
+    expect(read([10, "na"], [20.3, "¨"], [20, "ıce"])).toBe("naïce");
+    // Higher on a capital letter
+    expect(read([10, "E"], [10.5, "´", 102], [15, "xce"])).toBe("Éxce");
+    // The letter can come first
+    expect(read([10, "c"], [10, "¸"], [15, "a"])).toBe("ça");
+    // Not every letter has a character with its accent
+    expect(read([10, "ˆ"], [10, "x"], [15, "a"])).toBe("x\u0302a");
+    expect(read([10, "ˆ"], [10, "j"], [15, "a"])).toBe("ĵa");
+  });
+
+  it("are circles around a letter", () => {
+    // "Copyright c© 2009" is at the beginning of many papers
+    expect(read([10, "a "], [20, "c"], [19.5, "©"], [25, " b"])).toBe("a © b");
+    expect(read([10, "R"], [10, "©"])).toBe("®");
+    expect(read([10, "c©"])).toBe("c©");
+  });
+
+  it("are signs of their own beside a letter", () => {
+    expect(read([10, "`ab`c"])).toBe("`ab`c");
+    expect(read([10, "a¨b"])).toBe("a¨b");
+    expect(read([10, "´"], [10, "a", 90])).toBe("´\na");
+    expect(read([10, "´"], [10, "="])).toBe("´=");
+  });
+
+  it("are strokes and parts of arrows", () => {
+    expect(read([10, "a"], [20, "\u0338"], [20, "="], [30, "b"])).toBe("a ≠ b");
+    expect(read([10, "a"], [20, "\u0338"], [20, "∈"], [30, "b"])).toBe("a ∉ b");
+    expect(read([10, "a"], [20, "↦"], [20, "→"], [30, "b"])).toBe("a ↦ b");
+    expect(read([10, "a"], [20, "↪→"], [35, "b"])).toBe("a ↪ b");
+    expect(read([10, "a"], [20, "←↩"], [35, "b"])).toBe("a ↩ b");
+    expect(read([10, "a"], [20, "←→"], [35, "b"])).toBe("a ←→ b");
+  });
+});
+
 describe("Thai", () => {
   const THAI = "กขปผนำาํู้่ ";
 
@@ -707,6 +752,39 @@ describe("content", () => {
 
   it("can ask for a font that the page does not have", () => {
     expect(pageOf("BT /None 10 Tf 10 100 Td (Hello) Tj ET").readText().text).toBe("Hello");
+  });
+
+  // Programs that convert from printers have fonts of 60 units at a size of 0.24, and each small
+  // gap was a space
+  it("can have fonts whose size is in their glyphs", () => {
+    const font = dict({
+      Subtype: name("Type3"),
+      FontMatrix: [1, 0, 0, 1, 0, 0],
+      FirstChar: 97,
+      Widths: [30, 30, 30],
+      Encoding: dict({ Differences: [97, name("a"), name("b"), name("c")] }),
+    });
+    const content = "BT /F 0.2 Tf 1 0 0 1 10 100 Tm (a) Tj 1 0 0 1 16.8 100 Tm (bc) Tj ET";
+    const page = PdfDocument.create().addPage({ size: { width: 300, height: 200 } });
+
+    page.dict.set("Resources", dict({ Font: dict({ F: font }) }));
+    page.dict.set("Contents", stream(content));
+
+    const [line] = page.readText().lines;
+
+    expect(line.text).toBe("abc");
+    expect(line.spans[0].fontSize).toBeGreaterThan(9);
+    expect(line.spans[0].fontSize).toBeLessThan(13);
+  });
+
+  it("has the usual characters for small capitals and old figures", () => {
+    const forms = "H\uf765\uf76c\uf76f \uf731\uf739\uf8eb";
+
+    expect(
+      textOf(at(10, 100, "H\uf765\uf76c\uf76c\uf76f \uf731\uf739\uf8eb", forms), {
+        font: fontOf(forms),
+      }),
+    ).toBe("Hello 19⎛");
   });
 
   it("shows where a letter is that nobody knows", () => {

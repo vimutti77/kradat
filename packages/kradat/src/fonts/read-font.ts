@@ -10,10 +10,14 @@ import type { CMap } from "./cmap";
 import { type Encoding, namedEncoding, readEncoding } from "./encodings";
 import type { FontFile } from "./font-file";
 import { textOfName } from "./glyph-names";
+import { textOfIbmName } from "./ibm-names";
 import type { FontMetrics } from "./metrics";
+import { textsOfNumbers } from "./numbered-names";
 import { readCMap } from "./read-cmap";
 import { isSfnt } from "./sfnt";
 import { type StandardFont, standardFont, standardFontName } from "./standard-14";
+import { textsOfSystemFont } from "./system-fonts";
+import { textOfTexName } from "./tex-names";
 import { TrueTypeFont } from "./truetype";
 import { Type1Font } from "./type1";
 
@@ -37,6 +41,8 @@ export interface PdfFont {
   readonly name: string;
   readonly vertical: boolean;
   readonly metrics: FontMetrics;
+  /** How large the font really is at a size of 1. Fonts that the file draws can have any size */
+  readonly scale: number;
   /** The font file, if it is in the PDF and can be read */
   readonly file: FontFile | undefined;
   /** The glyphs a string shows */
@@ -112,6 +118,7 @@ class SimpleFont implements PdfFont {
   readonly name: string;
   readonly vertical = false;
   readonly metrics: FontMetrics;
+  readonly scale: number;
   readonly file: FontFile | undefined;
 
   private readonly encoding: Encoding;
@@ -121,8 +128,8 @@ class SimpleFont implements PdfFont {
   private readonly widthOf: (code: number) => number;
   /** Whether the codes of a TrueType font mean glyphs, and not names of glyphs */
   private readonly symbolic: boolean;
-  /** Whether glyphs without a known name have one with the code of their character */
-  private readonly numbered: boolean;
+  /** For glyphs that have a number and not a name */
+  private readonly textOfNumber: (code: number) => string | undefined;
 
   constructor(readonly dict: PdfDict) {
     const descriptor = dict.dict("FontDescriptor");
@@ -144,14 +151,14 @@ class SimpleFont implements PdfFont {
     const { encoding, named, differences } = readEncoding(dict.raw("Encoding"), this.builtIn());
 
     this.encoding = encoding;
-    // Names with small numbers count the glyphs of the font instead
-    this.numbered = encoding.every(name => numberOf(name) === undefined || numberOf(name)! >= 32);
+    this.textOfNumber = textsOfNumbers(encoding, dict.name("Subtype") === "Type3");
     this.symbolic =
       this.file instanceof TrueTypeFont &&
       !this.file.cff &&
       differences.size === 0 &&
       (named === undefined || (flags & SYMBOLIC) !== 0);
     this.widthOf = this.readWidths(descriptor);
+    this.scale = this.readScale();
   }
 
   /** What the codes mean if `/Encoding` does not say it (9.6.6.1) */
@@ -222,6 +229,22 @@ class SimpleFont implements PdfFont {
     };
   }
 
+  private readScale(): number {
+    const { dict } = this;
+    const widths = dict.numbers("Widths")?.filter(width => width > 0) ?? [];
+
+    if (dict.name("Subtype") !== "Type3" || widths.length === 0) {
+      return 1;
+    }
+
+    const usual = 0.55;
+    const [unit = 0.001] = dict.numbers("FontMatrix") ?? [];
+    const width = Math.abs(unit) * (widths.reduce((sum, value) => sum + value, 0) / widths.length);
+
+    // The box around the glyphs would tell more, but it is often wrong
+    return width > 2 ? width / usual : 1;
+  }
+
   /** The glyph in the font file, or 0. */
   private glyphOf(code: number): number {
     const { file } = this;
@@ -259,7 +282,9 @@ class SimpleFont implements PdfFont {
 
     return (
       textOfName(name, /Dingbats/i.test(this.name)) ??
-      (this.numbered ? textOfNumber(name) : undefined) ??
+      textOfTexName(name) ??
+      textOfIbmName(name) ??
+      this.textOfNumber(code) ??
       file?.textOf(this.glyphOf(code))
     );
   }
@@ -299,20 +324,6 @@ function hasGlyph(file: FontFile, glyph: number, text: string | undefined): bool
       text.trim() === "" ||
       file.glyphData(glyph).length > 0)
   );
-}
-
-/** Some programs name glyphs after their character, such as "g65" or "C0065" for an A */
-function numberOf(name: string | undefined): number | undefined {
-  const digits = /^[A-Za-z]{1,3}(\d{1,5})$/.exec(name ?? "")?.[1];
-
-  // "a1" and the like are the names of dingbats
-  return digits && textOfName(name!, true) === undefined ? Number(digits) : undefined;
-}
-
-function textOfNumber(name: string): string | undefined {
-  const real = namedEncoding("WinAnsiEncoding")[numberOf(name) ?? 0];
-
-  return real === undefined ? undefined : textOfName(real);
 }
 
 /** 9.6.6.4, for fonts whose codes are not characters */
@@ -399,6 +410,7 @@ class CompositeFont implements PdfFont {
   readonly name: string;
   readonly vertical: boolean;
   readonly metrics: FontMetrics;
+  readonly scale = 1;
   readonly file: FontFile | undefined;
 
   private readonly encoding: CMap;
@@ -410,6 +422,8 @@ class CompositeFont implements PdfFont {
   ) => { advance: number; origin: [number, number] };
   private readonly glyphNumbers: Uint8Array | undefined;
   private readonly collection: ((cid: number) => string | undefined) | undefined;
+  /** The texts of the glyphs in a font that the file only names */
+  private readonly system: ReadonlyMap<number, string> | undefined;
   private readonly known = new Map<number, ShownGlyph>();
 
   constructor(readonly dict: PdfDict) {
@@ -424,6 +438,11 @@ class CompositeFont implements PdfFont {
     this.vertical = this.encoding.vertical;
 
     this.collection = textsOfCollection(descendant?.dict("CIDSystemInfo")?.text("Ordering") ?? "");
+
+    this.system =
+      !this.file && descendant?.name("Subtype") === "CIDFontType2"
+        ? textsOfSystemFont(this.name)
+        : undefined;
 
     const numbers = descendant?.stream("CIDToGIDMap");
 
@@ -469,7 +488,10 @@ class CompositeFont implements PdfFont {
       }
     }
 
-    const text = this.collection?.(cid) ?? this.file?.textOf(this.glyphOf(cid));
+    const text =
+      this.collection?.(cid) ??
+      this.file?.textOf(this.glyphOf(cid)) ??
+      this.system?.get(this.glyphOf(cid));
 
     if (!isEmptyText(text)) {
       return text;

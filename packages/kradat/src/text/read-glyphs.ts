@@ -1,7 +1,7 @@
 /** Finds the glyphs that the content of a page shows, and where they are (ISO 32000-1, 9.4). */
 
 import { directionOf, levelsOf, visualOrder } from "../fonts/bidi";
-import { usualThai } from "../fonts/old-thai";
+import { usualText } from "../fonts/private-use";
 import { type PdfFont, readFont } from "../fonts/read-font";
 import { Matrix } from "../graphics/matrix";
 import { readContent } from "../graphics/read-content";
@@ -100,9 +100,6 @@ export class FontCache {
     return font;
   }
 }
-
-/** Where fonts from before OpenType have more forms of the Thai signs */
-const OLD_THAI = /[\uf700-\uf71a\uf884-\uf89e]/g;
 
 /** Forms can be in each other. Damaged files have forms that contain themselves */
 const MAX_DEPTH = 24;
@@ -325,7 +322,8 @@ class GlyphReader {
     // Within a string, the text only goes on along its line. All else is the same for each glyph
     const toPage = this.text.then(matrix);
     const [rightX, rightY] = [toPage.a * size * scale, toPage.b * size * scale];
-    const [topX, topY] = [toPage.c * size, toPage.d * size];
+    const height = size * font.scale;
+    const [topX, topY] = [toPage.c * height, toPage.d * height];
     const [stepX, stepY] = vertical ? [topX, topY] : [rightX, rightY];
     // Vertical text goes down
     const length = (Math.hypot(stepX, stepY) || 1) * (vertical ? -1 : 1);
@@ -336,7 +334,8 @@ class GlyphReader {
       const { code, size: bytes } = glyph;
       const advance = glyph.advance / 1000;
       // Something is there, but nobody can tell what
-      const text = glyph.text?.replace(OLD_THAI, usualThai) ?? (advance === 0 ? "" : "\ufffd");
+      const text =
+        glyph.text === undefined ? (advance === 0 ? "" : "\ufffd") : usualText(glyph.text);
 
       if (text !== "" && !isHidden) {
         const { x, y } = toPage.apply(
