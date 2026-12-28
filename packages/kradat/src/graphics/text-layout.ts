@@ -1,5 +1,6 @@
 /** Divides text into lines, and finds the place of every glyph. */
 
+import type { LinkTarget } from "../annotations/target";
 import { directionOf, levelsOf, type TextDirection, visualOrder } from "../fonts/bidi";
 import { Font } from "../fonts/font";
 import {
@@ -42,6 +43,11 @@ export interface TextStyle {
    * same width, or `{ liga: false }` for no ligatures
    */
   features?: FontFeatures;
+  /**
+   * Where a click on it leads to: `{ url }`, or a place in the document, such as `{ page }`. It
+   * does not change how the text looks. Only pages can have links, and not stamps
+   */
+  link?: LinkTarget;
 }
 
 /** A part of a text with a look of its own. What it leaves out is as for the whole text. */
@@ -133,6 +139,7 @@ export interface ResolvedStyle {
   letterSpacing: number;
   rise: number;
   features: FontFeatures;
+  link?: LinkTarget;
 }
 
 interface Run {
@@ -222,6 +229,7 @@ function resolveStyle(style: TextStyle, base: TextStyle): ResolvedStyle {
     letterSpacing: get("letterSpacing") ?? 0,
     rise: get("rise") ?? 0,
     features: get("features") ?? {},
+    link: get("link"),
   };
 }
 
@@ -706,8 +714,8 @@ class Layout {
       ...spaces.map(part => ({
         ...part,
         level: base,
-        // Lines under the text do not go on where the next word had no place
-        style: line.isWrapped ? this.withoutLines(part.style) : part.style,
+        // Lines under the text and links do not go on where the next word had no place
+        style: line.isWrapped ? this.plainStyle(part.style) : part.style,
       })),
     ];
     const lineWidth = widthOfAll(parts) - widthOfAll(spaces);
@@ -746,15 +754,15 @@ class Layout {
     };
   }
 
-  private withoutLines(style: ResolvedStyle): ResolvedStyle {
-    if (!style.underline && !style.strikethrough) {
+  private plainStyle(style: ResolvedStyle): ResolvedStyle {
+    if (!style.underline && !style.strikethrough && !style.link) {
       return style;
     }
 
     let plain = this.plainStyles.get(style);
 
     if (!plain) {
-      plain = { ...style, underline: false, strikethrough: false };
+      plain = { ...style, underline: false, strikethrough: false, link: undefined };
       this.plainStyles.set(style, plain);
     }
 

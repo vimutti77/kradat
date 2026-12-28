@@ -1,8 +1,9 @@
 import { PdfAnnotations } from "../annotations/annotations";
+import type { LinkTarget } from "../annotations/target";
 import { Canvas, type DrawingTarget, type Placement } from "../graphics/canvas";
 import { type Box, boxFromArray, boxToArray, intersect, Matrix } from "../graphics/matrix";
 import { PdfDict, PdfName, type PdfRef, PdfStream, type PdfValue } from "../syntax/values";
-import { PageText } from "../text/page-text";
+import { PageText, quadsOf } from "../text/page-text";
 import { readGlyphs } from "../text/read-glyphs";
 import type { DocumentContext } from "./context";
 import { PdfLayers } from "./layers";
@@ -222,6 +223,18 @@ export class PdfPage extends Canvas {
   }
 
   /** @internal */
+  override addLink(box: Box, matrix: Matrix, target: LinkTarget): void {
+    const isUpright = matrix.b === 0 && matrix.c === 0;
+    const [corners] = quadsOf(box);
+    const [a, b, c, d] = corners.map(corner => matrix.apply(corner));
+
+    this.annotations.addLink(
+      isUpright ? matrix.applyToBox(box) : { quads: [[a, b, c, d]] },
+      target,
+    );
+  }
+
+  /** @internal */
   targetOn(side: "front" | "back"): DrawingTarget {
     return (this.content ??= new PageContent(this.entry, this.context)).target(side, this.matrix);
   }
@@ -253,5 +266,9 @@ class Background extends Canvas {
 
   protected target(): DrawingTarget {
     return this.page.targetOn("back");
+  }
+
+  protected override addLink(box: Box, matrix: Matrix, target: LinkTarget): void {
+    this.page.addLink(box, matrix, target);
   }
 }

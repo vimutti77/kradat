@@ -1,9 +1,10 @@
+import type { LinkTarget } from "../annotations/target";
 import { PdfError } from "../syntax/errors";
 import { PdfDict, PdfName, type PdfRef, PdfStream } from "../syntax/values";
 import type { Color } from "./color";
 import { type BlendMode, ContentWriter, type DrawingState, Resources } from "./content";
 import type { DrawingContext } from "./context";
-import { drawLayout } from "./draw-text";
+import { drawLayout, linksOf } from "./draw-text";
 import { PdfImage } from "./image";
 import { type Box, Matrix, type Point } from "./matrix";
 import { PathWriter } from "./path";
@@ -128,6 +129,11 @@ export abstract class Canvas {
   /** @internal Where drawings go that are in no group. */
   protected abstract target(): DrawingTarget;
 
+  /** @internal Let a box lead somewhere, whose units a matrix turns into those of this canvas. */
+  protected addLink(_box: Box, _matrix: Matrix, _target: LinkTarget): void {
+    throw new PdfError("invalid-use", "Only text on a page can have a link");
+  }
+
   /**
    * Draw text. Lines end at line breaks, and where they are wider than `width`, if that is
    * given. What does not fit into `height` is in `rest` of the result.
@@ -142,7 +148,13 @@ export abstract class Canvas {
 
     this.context.tell(layout.missing);
     this.context.changed(this.context.fonts);
-    this.paint(options, target => drawLayout(target, this.context.fonts, layout, x, top));
+    this.paint(options, (target, matrix) => {
+      drawLayout(target, this.context.fonts, layout, x, top);
+
+      for (const { box, link } of linksOf(layout, x, top)) {
+        this.addLink(box, matrix, link);
+      }
+    });
 
     return layout;
   }
@@ -299,9 +311,10 @@ export abstract class Canvas {
   /** Draw something that leaves the state as it was. */
   private paint(
     { x = 0, y = 0, rotate = 0, ...state }: DrawOptions & Partial<Point>,
-    draw: (target: DrawingTarget) => void,
+    draw: (target: DrawingTarget, matrix: Matrix) => void,
   ): void {
     const { current } = this;
+    const turn = Matrix.translate(-x, -y).then(Matrix.rotate(rotate)).then(Matrix.translate(x, y));
     // Written apart, so that nothing is left of it if there is an error in the middle
     const out = new ContentWriter();
     const target = { out, resources: current.resources };
@@ -309,12 +322,10 @@ export abstract class Canvas {
     this.setState(target, state);
 
     if (rotate !== 0) {
-      out.transform(
-        Matrix.translate(-x, -y).then(Matrix.rotate(rotate)).then(Matrix.translate(x, y)),
-      );
+      out.transform(turn);
     }
 
-    draw(target);
+    draw(target, turn.then(this.group?.matrix ?? Matrix.identity));
     current.out.op("q").raw(out.bytes).op("Q");
   }
 

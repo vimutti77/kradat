@@ -180,10 +180,11 @@ A color is `"#f00"`, `"#ff0000"`, `{ gray }`, `{ rgb }` or `{ cmyk }`, with numb
 | `underline`, `strikethrough` | Lines under and through the text                                                       |
 | `rise`                       | How far to move the text up, in points                                                 |
 | `features`                   | What the font can do on demand, such as `{ tnum: true }` for digits of the same width  |
+| `link`                       | Where a click on it leads to: `{ url }`, or `{ page }` with `x`, `y`, `fit` or `zoom`  |
 | `missing`                    | For [letters that are missing](drawing.md#letters-that-are-missing): `box` or `throw`  |
 
 A text can be a list, with `{ text, … }` for parts that look different. They take `font`, `size`, `color`,
-`underline`, `strikethrough`, `letterSpacing`, `rise` and `features`.
+`underline`, `strikethrough`, `letterSpacing`, `rise`, `features` and `link`.
 
 `drawText()` and `layoutText()` give the `width`, `height`, `lines` and `rest` of the text. A line has its
 `text`, `x`, `y`, `width`, `height`, `baseline`, and `fragments` that look the same.

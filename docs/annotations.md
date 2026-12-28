@@ -6,7 +6,21 @@ and remove them. PDF files call them annotations, and `page.annotations` has tho
 
 ## Add links
 
-A link leads to a web address, or to a place in the document:
+A link leads to a web address, or to a place in the document. A text can have one, or a part of it:
+
+```ts
+const link = { url: "https://example.com" };
+
+page.drawText(["Read more on ", { text: "our site", link, color: "#06c", underline: true }, "."], {
+  x: 40,
+  y: 700,
+});
+```
+
+The link does not change how the text looks. It goes with the text to the next line, and into groups. Stamps
+cannot have links, because a link belongs to one page.
+
+Anything else on a page can have a link too:
 
 ```ts
 page.annotations.addLink({ x: 40, y: 40, width: 100, height: 20 }, { url: "https://example.com" });

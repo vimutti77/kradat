@@ -7,6 +7,7 @@ still change, and this says what you have to change then.
 
 - Lines under a text no longer go on below the space where the text goes on in the next line.
 - A link or a bookmark to a page of another document is an error at once, and not when the document is saved.
+- New: parts of a text can have a `link`.
 
 ## 0.1.0
 

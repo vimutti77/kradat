@@ -1,10 +1,12 @@
 /** Writes text that is laid out (ISO 32000-1, 9.4). */
 
+import type { LinkTarget } from "../annotations/target";
 import type { DocumentFonts } from "../fonts/document-font";
 import { isInvisible, type ShapedGlyph } from "../fonts/shaping";
 import { type PdfArray, PdfDict, PdfName, type PdfRef, PdfString } from "../syntax/values";
 import type { ContentWriter, Resources } from "./content";
-import type { TextFragment, TextLayout } from "./text-layout";
+import type { Box } from "./matrix";
+import type { ResolvedStyle, TextFragment, TextLayout } from "./text-layout";
 
 /** Below the letters and thick enough for all fonts, as parts of the size */
 const UNDERLINE = { y: 0.1, height: 0.06 };
@@ -53,6 +55,38 @@ export function drawLayout(
       }
     }
   }
+}
+
+/**
+ * The parts of a text that lead somewhere, with a box for each line. One area for several lines would
+ * be easier, but some viewers take all of the box around it.
+ */
+export function linksOf(
+  layout: TextLayout,
+  x: number,
+  y: number,
+): Array<{ box: Box; link: LinkTarget }> {
+  const links: Array<{ box: Box; link: LinkTarget }> = [];
+
+  for (const line of layout.lines) {
+    let last: { style: ResolvedStyle; box: Box } | undefined;
+
+    for (const { style, x: left, width } of line.fragments) {
+      if (!style.link || width <= 0) {
+        last = undefined;
+      } else if (last?.style === style) {
+        // It has several fonts
+        last.box.width = x + line.x + left + width - last.box.x;
+      } else {
+        const box = { x: x + line.x + left, y: y + line.y, width, height: line.height };
+
+        last = { style, box };
+        links.push({ box, link: style.link });
+      }
+    }
+  }
+
+  return links;
 }
 
 /** Divide glyphs into words, with the spaces behind them. */
