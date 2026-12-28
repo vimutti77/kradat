@@ -13,6 +13,8 @@ export type PdfErrorCode =
   | "missing-glyph"
   /** A server did not answer, or not as it should */
   | "network"
+  /** The document has something that the standard it follows does not allow */
+  | "standard"
   /** The call is not possible in this state, or with these arguments */
   | "invalid-use";
 

@@ -26,6 +26,7 @@ import { PdfLayers } from "./layers";
 import { PdfPage, type Rotation } from "./page";
 import { type PageSize, sizeOf } from "./page-size";
 import { PageTree } from "./page-tree";
+import { claimedStandard, claimStandard, followStandard, type PdfStandard } from "./pdf-a";
 import { saveSigned, type SignatureOptions, type SignBytes } from "./save-signed";
 
 export interface CreateOptions {
@@ -98,6 +99,8 @@ export class PdfDocument {
   private pageList: PdfPage[];
   /** Differs from that of the file after `protect()` and `unprotect()` */
   private security: Security | undefined;
+  /** What `save()` has to check, because the caller asked for it */
+  private followed: PdfStandard | undefined;
   /** Whether a signature is being made, which the file is waiting for */
   private isSigning = false;
 
@@ -209,6 +212,22 @@ export class PdfDocument {
     if (!this.catalog.has("ViewerPreferences") && value) {
       this.catalog.set("ViewerPreferences", preferences);
     }
+  }
+
+  /**
+   * The standard that the document says it follows, such as `PDF/A-3u`.
+   *
+   * Set it for a document that is to be kept for years. `save()` then adds what the standard asks
+   * for, and throws a `PdfError` with the code `standard` if there is something in the document
+   * that it does not allow. For a file that you have opened, nothing is checked until you set it.
+   */
+  get standard(): string | undefined {
+    return claimedStandard(this.info);
+  }
+
+  set standard(value: PdfStandard | undefined) {
+    claimStandard(this.info, value);
+    this.followed = value;
   }
 
   /** Add an empty page. */
@@ -429,9 +448,13 @@ export class PdfDocument {
     const { store, security } = this;
 
     this.context.settle();
+    this.followStandard(incremental);
 
     if (!incremental) {
-      return writeFile(store, { objectStreams, security, version: this.version });
+      // PDF/A-2 and 3 are based on this version. Files that say 2.0 seldom use anything of it
+      const version = this.followed ? "1.7" : this.version;
+
+      return writeFile(store, { objectStreams, security, version });
     }
 
     if (security !== store.security) {
@@ -442,6 +465,38 @@ export class PdfDocument {
     }
 
     return writeUpdate(store);
+  }
+
+  private followStandard(incremental: boolean): void {
+    const { store, catalog, followed } = this;
+
+    if (!followed) {
+      return;
+    }
+
+    const problems: string[] = [];
+
+    if (this.security) {
+      problems.push("The document: it is protected. Remove that with unprotect()");
+    }
+
+    if (!incremental) {
+      if (this.isSigned && !this.isSigning) {
+        problems.push("The document: it is signed, and that ends when the file is written anew");
+      }
+
+      catalog.delete("Version");
+    } else if (Number(this.version) > 1.7 || store.source?.prefix.length) {
+      problems.push(
+        "The document: the file has to be written anew, with save({ incremental: false })",
+      );
+    }
+
+    followStandard(
+      { objects: store, catalog, info: this.info, pages: this.tree.entries, isArchive },
+      followed,
+      problems,
+    );
   }
 
   private get store(): ObjectStore {
@@ -488,6 +543,15 @@ export class PdfDocument {
         last < 0 ? "The document has no pages" : `There is no page ${index}, only 0 to ${last}`,
       );
     }
+  }
+}
+
+/** Whether a file says that it is PDF/A of the parts that PDF/A-2 allows as attachments. */
+function isArchive(file: Uint8Array): boolean {
+  try {
+    return /^PDF\/A-[12]/.test(PdfDocument.load(file).standard ?? "");
+  } catch {
+    return false;
   }
 }
 

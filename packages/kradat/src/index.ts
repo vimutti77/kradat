@@ -26,6 +26,8 @@ export type {
   Relationship,
 } from "./document/attachments";
 export type { PdfInfo } from "./document/info";
+export type { PdfStandard } from "./document/pdf-a";
+export type { PropertySet } from "./document/xmp";
 export type { LayerOptions, PdfLayer, PdfLayers } from "./document/layers";
 export type { BookmarkOptions, PdfBookmark, PdfBookmarks } from "./document/bookmarks";
 export type { PdfPage, Rotation } from "./document/page";

@@ -43,6 +43,10 @@ export interface PdfFont {
   glyphs(bytes: Uint8Array): ShownGlyph[];
   /** Whether there is something to see for a code. Many files have only a part of a font */
   shows(code: number, size: number): boolean;
+  /** How far the font file moves the text on for a code, which should be the same as `advance` */
+  widthInFile(code: number): number | undefined;
+  /** Whether the text of a code is known without the font file, where not every program looks */
+  tellsText(code: number, size: number): boolean;
 }
 
 export function readFont(dict: PdfDict): PdfFont {
@@ -106,6 +110,10 @@ function readFile(descriptor: PdfDict | undefined): FontFile | undefined {
 /** A text that says nothing. Some programs write it for glyphs that they do not know. */
 const isEmptyText = (text: string | undefined): boolean =>
   text === undefined || /^[\0\uFFFD\uFFFF]*$/.test(text);
+
+/** Whether every program finds the text of a code in a CMap. */
+const isTold = (cmap: CMap | undefined, code: number, size: number): boolean =>
+  cmap !== undefined && !cmap.hasLongRanges && !isEmptyText(cmap.textOf(code, size));
 
 /** Fonts with codes of one byte (9.6) */
 class SimpleFont implements PdfFont {
@@ -272,6 +280,19 @@ class SimpleFont implements PdfFont {
     }
 
     return !file || hasGlyph(file, this.glyphOf(code), this.textOf(code));
+  }
+
+  widthInFile(code: number): number | undefined {
+    return this.file?.width(this.glyphOf(code));
+  }
+
+  tellsText(code: number): boolean {
+    const name = this.symbolic ? undefined : this.encoding[code];
+
+    return (
+      isTold(this.toUnicode, code, 1) ||
+      (name !== undefined && textOfName(name, /Dingbats/i.test(this.name)) !== undefined)
+    );
   }
 
   glyphs(bytes: Uint8Array): ShownGlyph[] {
@@ -491,6 +512,18 @@ class CompositeFont implements PdfFont {
     return (
       cid !== undefined &&
       (!this.file || hasGlyph(this.file, this.glyphOf(cid), this.textOf(code, size, cid)))
+    );
+  }
+
+  widthInFile(code: number): number | undefined {
+    return this.file?.width(this.glyphOf(this.encoding.cidOf(code) ?? 0));
+  }
+
+  tellsText(code: number, size: number): boolean {
+    return (
+      isTold(this.toUnicode, code, size) ||
+      isTold(this.encoding, code, size) ||
+      !isEmptyText(this.collection?.(this.encoding.cidOf(code) ?? 0))
     );
   }
 
