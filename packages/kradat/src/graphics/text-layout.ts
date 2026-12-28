@@ -15,7 +15,7 @@ import type { StandardFontName } from "../fonts/standard-14";
 import { type PluginSet, splitByScript } from "../plugins/plugins";
 import { PdfError } from "../syntax/errors";
 import type { Color } from "./color";
-import { breakLines, charactersOf } from "./line-break";
+import { breakLinesInParts, charactersOf } from "./line-break";
 import { type MissingChoice, MissingLetters, type MissingText, usualChoice } from "./missing-text";
 
 /** A font, or the name of one of the 14 standard fonts */
@@ -278,27 +278,35 @@ class Layout {
       throw new PdfError("invalid-use", `The width of text has to be more than 0, not ${width}`);
     }
 
-    const all = this.breakIntoLines();
     const lines: TextLine[] = [];
+    // Long texts are drawn page by page. What comes on the next ones is not divided here
+    const source = this.breakIntoLines();
+    let line = source.next().value;
     let y = 0;
-    let end: number | undefined;
+    let rest: TextRun[] | undefined;
 
-    for (const [index, line] of all.entries()) {
+    while (line) {
       const measures = this.measure(line);
       const isLast = lines.length + 1 >= maxLines;
 
       if (lines.length >= maxLines || y + measures.height > height + TOLERANCE) {
+        rest ??= this.contentFrom(0, line.paragraph);
         break;
       }
 
       // Whether the next line has a place, decides where the dots go
-      const next = all.at(index + 1);
+      const next = source.next().value;
       const isCut =
         next !== undefined &&
         (isLast || y + measures.height + this.measure(next).height > height + TOLERANCE);
       const shown = isCut && options.ellipsis ? this.addEllipsis(line) : line;
 
-      end = isCut ? (shown === line ? next.start : shown.end) : undefined;
+      if (isCut) {
+        rest =
+          shown === line
+            ? this.contentFrom(next.start, next.paragraph)
+            : this.contentFrom(shown.end, line.paragraph);
+      }
 
       lines.push({
         ...this.place(shown),
@@ -307,10 +315,10 @@ class Layout {
         baseline: y + measures.ascent,
       });
       y += measures.height;
+      line = next;
     }
 
     const missing = this.findMissing();
-    const rest = lines.length < all.length ? this.contentFrom(end, all) : undefined;
 
     return {
       width: width ?? Math.max(0, ...lines.map(line => line.width)),
@@ -321,38 +329,34 @@ class Layout {
     };
   }
 
-  private breakIntoLines(): Line[] {
-    const lines: Line[] = [];
+  private *breakIntoLines(): Generator<Line, undefined> {
     let start = 0;
 
     for (const text of this.text.split("\n")) {
       const direction = this.options.direction ?? directionOf(text) ?? "ltr";
 
-      lines.push(
-        ...this.breakParagraph({
-          start,
-          end: start + text.length,
-          direction,
-          levels: levelsOf(text, direction),
-        }),
-      );
+      yield* this.breakParagraph({
+        start,
+        end: start + text.length,
+        direction,
+        levels: levelsOf(text, direction),
+      });
       start += text.length + 1;
     }
-
-    return lines;
   }
 
-  private breakParagraph(paragraph: Paragraph): Line[] {
+  private *breakParagraph(paragraph: Paragraph): Generator<Line> {
     const { width = Infinity } = this.options;
     const { start, end } = paragraph;
 
     if (width === Infinity) {
       const { fragments, width } = this.piece(paragraph, start, end);
 
-      return [{ start, end, paragraph, fragments, width, isWrapped: false }];
+      yield { start, end, paragraph, fragments, width, isWrapped: false };
+
+      return;
     }
 
-    const lines: Line[] = [];
     const lineAt = (at: number): Line => ({
       start: at,
       end: at,
@@ -365,12 +369,6 @@ class Layout {
     /** Spaces at the end of the line so far. They count only if something follows */
     let space = 0;
 
-    const finish = (at: number) => {
-      lines.push(line);
-      line = lineAt(at);
-      space = 0;
-    };
-
     const add = (piece: Piece) => {
       line.fragments.push(...piece.fragments);
       line.width += space + piece.width;
@@ -382,12 +380,14 @@ class Layout {
 
     let at = start;
 
-    for (const text of breakLines(this.text.slice(start, end), this.plugins)) {
+    for (const text of breakLinesInParts(this.text.slice(start, end), this.plugins)) {
       const piece = this.piece(paragraph, at, at + text.length);
 
       if (line.fragments.length > 0 && !fits(piece)) {
         this.addHyphen(line);
-        finish(at);
+        yield line;
+        line = lineAt(at);
+        space = 0;
       }
 
       if (fits(piece)) {
@@ -399,7 +399,9 @@ class Layout {
           const { length } = chars.slice(0, count).join("");
 
           if (line.fragments.length > 0) {
-            finish(at);
+            yield line;
+            line = lineAt(at);
+            space = 0;
           }
 
           add(this.piece(paragraph, at, at + length));
@@ -415,9 +417,7 @@ class Layout {
 
     line.end = end;
     line.isWrapped = false;
-    lines.push(line);
-
-    return lines;
+    yield line;
   }
 
   /**
@@ -779,14 +779,13 @@ class Layout {
     }
   }
 
-  /** The text from a place on, with its looks. */
-  private contentFrom(start = 0, lines: readonly Line[] = []): TextRun[] {
+  /** The text from a place in a paragraph on, with its looks. */
+  private contentFrom(start: number, paragraph: Paragraph): TextRun[] {
     const rest = this.runs
       .filter(run => run.start + run.text.length > start)
       .map(run => ({ ...run.source, text: run.text.slice(Math.max(start - run.start, 0)) }));
-    const paragraph = lines.find(line => line.end >= start)?.paragraph;
 
-    if (paragraph && this.options.direction === undefined && rest.length > 0) {
+    if (this.options.direction === undefined && rest.length > 0) {
       const { direction, end } = paragraph;
 
       // The letter that has decided about the direction may be gone

@@ -64,6 +64,24 @@ describe("many", () => {
     expect(pdf.form.size).toBe(0);
   });
 
+  it("pages of a long text", () => {
+    const pdf = PdfDocument.create();
+    const paragraph = "Some words that go on, and on. ".repeat(40);
+    const text = Array.from({ length: 400 }, (_, i) => `${i} ${paragraph}`).join("\n");
+    const options = { width: 500, size: 10 };
+    const lines: string[] = [];
+    let { rest, lines: first } = pdf.layoutText(text, { ...options, height: 700 });
+
+    lines.push(...first.map(line => line.text));
+
+    while (rest) {
+      ({ rest, lines: first } = pdf.layoutText(rest, { ...options, height: 700 }));
+      lines.push(...first.map(line => line.text));
+    }
+
+    expect(lines).toEqual(pdf.layoutText(text, options).lines.map(line => line.text));
+  });
+
   it("links to places with a name", () => {
     const pdf = withPages(10);
     const name = (i: number) => PdfString.ofText(`section.${10_000 + i}`);

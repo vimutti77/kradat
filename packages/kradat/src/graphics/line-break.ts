@@ -186,6 +186,24 @@ export function breakLines(text: string, plugins?: PluginSet): string[] {
   );
 }
 
+/** So much of a paragraph is divided at a time */
+const PART_SIZE = 2000;
+
+/** The same as `breakLines`, for long paragraphs of which only the start may be needed. */
+export function* breakLinesInParts(text: string, plugins?: PluginSet): Generator<string> {
+  // A line can always end here, and what comes before does not change what comes after
+  const between = / (?=[\p{L}\p{N}])(?!ๆ)/gu;
+
+  for (let start = 0; start < text.length;) {
+    between.lastIndex = start + PART_SIZE;
+
+    const end = between.test(text) ? between.lastIndex : text.length;
+
+    yield* breakLines(text.slice(start, end), plugins);
+    start = end;
+  }
+}
+
 let graphemes: Intl.Segmenter | undefined;
 
 /**
