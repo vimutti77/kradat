@@ -430,13 +430,25 @@ class Layout {
     chars: readonly string[],
     width: number,
   ): number {
-    let [low, high] = [1, chars.length];
+    const fits = (count: number): boolean => {
+      const { length } = chars.slice(0, count).join("");
+
+      return this.piece(paragraph, at, at + length).width <= width + TOLERANCE;
+    };
+    let [low, high] = [1, 2];
+
+    // A line can be a small part of the word, so this does not begin in the middle of it
+    while (high < chars.length && fits(high)) {
+      low = high;
+      high *= 2;
+    }
+
+    high = Math.min(high, chars.length);
 
     while (low < high) {
       const middle = Math.ceil((low + high) / 2);
-      const { length } = chars.slice(0, middle).join("");
 
-      if (this.piece(paragraph, at, at + length).width <= width + TOLERANCE) {
+      if (fits(middle)) {
         low = middle;
       } else {
         high = middle - 1;
@@ -705,29 +717,30 @@ class Layout {
       ...spaces.map(part => ({ ...part, level: base })),
     ];
     const lineWidth = widthOfAll(parts) - widthOfAll(spaces);
-    const fragments: Part[] = [];
-    let x = isTurned ? 0 - widthOfAll(spaces) : 0;
+    const groups: Part[][] = [];
 
     for (const place of visualOrder(parts.map(({ level }) => level))) {
       const part = parts[place];
-      const last = fragments.at(-1);
+      const group = groups.at(-1);
+      const last = group?.[0];
 
       // The words of a line with the same look belong together
       if (last?.font === part.font && last.style === part.style && last.level === part.level) {
-        const [first, second] = part.level % 2 ? [part, last] : [last, part];
-
-        fragments[fragments.length - 1] = {
-          ...last,
-          text: first.text + second.text,
-          glyphs: [...last.glyphs, ...part.glyphs],
-          width: last.width + part.width,
-        };
+        group?.push(part);
       } else {
-        fragments.push({ ...part, x });
+        groups.push([part]);
       }
-
-      x += part.width;
     }
+
+    let x = isTurned ? 0 - widthOfAll(spaces) : 0;
+    const fragments = groups.map(group => {
+      const { level, ...fragment } = group.length === 1 ? group[0] : joinParts(group);
+
+      fragment.x = x;
+      x += fragment.width;
+
+      return fragment;
+    });
 
     const free = (width ?? 0) - lineWidth;
     const isRight = align === "right" || (align === "justify" && isTurned && width !== undefined);
@@ -736,7 +749,7 @@ class Layout {
       x: isRight ? free : align === "center" ? free / 2 : 0,
       width: lineWidth,
       text: parts.map(({ text }) => text).join(""),
-      fragments: fragments.map(({ level: _, ...fragment }) => fragment),
+      fragments,
     };
   }
 
@@ -797,6 +810,23 @@ const widthOf = (glyphs: readonly ShapedGlyph[], { size }: ResolvedStyle): numbe
 
 const widthOfAll = (fragments: readonly TextFragment[]): number =>
   fragments.reduce((sum, { width }) => sum + width, 0);
+
+/** Make one part of several with the same look, which are in the order that people see. */
+function joinParts(parts: readonly Part[]): Part {
+  const [first] = parts;
+  const glyphs: ShapedGlyph[] = [];
+  let text = "";
+
+  for (const part of parts) {
+    text = first.level % 2 ? part.text + text : text + part.text;
+
+    for (const glyph of part.glyphs) {
+      glyphs.push(glyph);
+    }
+  }
+
+  return { ...first, text, glyphs, width: widthOfAll(parts) };
+}
 
 /** Divide the parts of a line into those that are seen, and the spaces at the end of the text. */
 function splitSpaces(parts: readonly Part[]): { words: Part[]; spaces: Part[] } {
