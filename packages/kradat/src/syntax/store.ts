@@ -257,6 +257,9 @@ export class ObjectStore implements RefTarget {
     const bytes = file.subarray(start);
     const xref = readXref(bytes, this.fileRef);
 
+    // What the tables themselves needed was not found yet, and must not count as missing
+    this.loaded.clear();
+
     if (!xref) {
       return false;
     }
@@ -507,6 +510,11 @@ export function sameValue(a: PdfValue, b: PdfValue): boolean {
     return true;
   }
 
+  if (a instanceof PdfRef || b instanceof PdfRef) {
+    // A reference that leads nowhere means null, and can have been written as that
+    return isMissing(a) && isMissing(b);
+  }
+
   if (a instanceof PdfString) {
     return b instanceof PdfString && sameBytes(a.bytes, b.bytes);
   }
@@ -527,5 +535,9 @@ export function sameValue(a: PdfValue, b: PdfValue): boolean {
   );
 }
 
+const isMissing = (value: PdfValue): boolean =>
+  value === null || (value instanceof PdfRef && value.value === null);
+
 const sameDict = (a: PdfDict, b: PdfDict): boolean =>
-  a.size === b.size && a.entries().every(([key, value]) => sameValue(value, b.raw(key) ?? null));
+  a.entries().every(([key, value]) => sameValue(value, b.raw(key) ?? null)) &&
+  b.entries().every(([key, value]) => a.has(key) || isMissing(value));

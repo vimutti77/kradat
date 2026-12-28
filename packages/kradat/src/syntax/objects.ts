@@ -1,7 +1,7 @@
 /** Reads the numbered objects of a file: `12 0 obj … endobj` (ISO 32000-1, 7.3.10). */
 
 import { ascii, find } from "./bytes";
-import { CHAR_CLASS, SPACE } from "./chars";
+import { CHAR_CLASS, isDigit, SPACE } from "./chars";
 import { Reader } from "./reader";
 import { PdfDict, type PdfRef, PdfStream, type PdfValue } from "./values";
 
@@ -23,6 +23,11 @@ export function readObject(
   ref: (num: number) => PdfRef,
 ): FileObject | undefined {
   const reader = new Reader(bytes, pos, { ref });
+
+  if (isDigit(bytes[pos]) && isDigit(bytes[pos - 1])) {
+    // Inside of a number
+    return undefined;
+  }
 
   reader.skipSpace();
 
@@ -106,9 +111,12 @@ function findStreamData(
   let end = Math.min(...ends, bytes.length);
 
   if (ends.length > 0) {
-    // The line end in front of the keyword is not part of the data
+    // The line end in front of the keyword is not part of the data. If the one behind
+    // `stream` is only a line feed, a carriage return here is data
+    const usesReturns = bytes[start - 1] === 0x0d || bytes[start - 2] === 0x0d;
+
     end -= end > start && bytes[end - 1] === 0x0a ? 1 : 0;
-    end -= end > start && bytes[end - 1] === 0x0d ? 1 : 0;
+    end -= end > start && bytes[end - 1] === 0x0d && usesReturns ? 1 : 0;
   }
 
   return { start, end };

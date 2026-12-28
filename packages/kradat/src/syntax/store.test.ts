@@ -228,6 +228,91 @@ describe("damaged files", () => {
   });
 });
 
+// Found by comparing with what other readers had to learn
+describe("traps", () => {
+  const recovered = (objects: Record<number, string>, rest = ""): ObjectStore =>
+    open(
+      `%PDF-1.7\n${Object.entries(objects)
+        .map(([num, source]) => `${num} 0 obj\n${source}\nendobj\n`)
+        .join("")}${rest}`,
+    );
+
+  it("a position inside of a number is not that of an object", () => {
+    const text = makePdfText({ objects: { ...ONE_PAGE, 14: "(fourteen)", 4: "(four)" } });
+    // Object 4 is said to be where the 4 of 14 is
+    const wrong = text.indexOf("14 0 obj") + 1;
+    const store = open(text.replace(/(\n4 1\n)\d+/, `$1${String(wrong).padStart(10, "0")}`));
+
+    expect(String(store.get(4))).toBe("four");
+  });
+
+  it("the word trailer in a stream is not a trailer", () => {
+    const store = recovered(
+      { ...ONE_PAGE, 4: "<</Pages 2 0 R/Wrong true>>", 5: streamSource("trailer <</Root 4 0 R>>") },
+      "trailer\n<</Root 1 0 R>>",
+    );
+    const last = recovered({
+      ...ONE_PAGE,
+      4: "<</Pages 2 0 R/Wrong true>>",
+      5: streamSource("trailer <</Root 4 0 R>>"),
+    });
+
+    expect(store.trailer.ref("Root")?.num).toBe(1);
+    expect(last.trailer.ref("Root")?.num).toBe(1);
+  });
+
+  it("the length of a cross-reference stream can be an object that it lists itself", () => {
+    const objects = { ...ONE_PAGE, 4: "12" };
+    let text = "%PDF-1.5\n";
+    const rows = [String.fromCharCode(0, 0)];
+
+    for (const [num, source] of Object.entries(objects)) {
+      rows.push(String.fromCharCode(1, text.length));
+      text += `${num} 0 obj ${source} endobj\n`;
+    }
+
+    rows.push(String.fromCharCode(1, text.length));
+
+    const start = text.length;
+
+    text += `5 0 obj\n<</Type/XRef/W[1 1 0]/Size 6/Root 1 0 R/Length 4 0 R>>\nstream\n${rows.join("")}\nendstream endobj\nstartxref\n${start}\n%%EOF`;
+
+    const store = open(text);
+
+    expect(store.source?.xrefIsStream).toBe(true);
+    expect(store.get(4)).toBe(12);
+  });
+
+  it("one line end belongs to endstream, not all of them", () => {
+    const read = (source: string): string | undefined =>
+      streamText(recovered({ ...ONE_PAGE, 4: source }).get(4));
+
+    expect(read("<<>>\nstream\ndata\r\nendstream")).toBe("data\r");
+    expect(read("<<>>\nstream\r\ndata\r\r\nendstream")).toBe("data\r");
+    expect(read("<<>>\nstream\r\ndata\nendstream")).toBe("data");
+    expect(read("<<>>\nstream\ndata\n\nendstream")).toBe("data\n");
+  });
+
+  it("object 0 never exists, whatever the file says", () => {
+    const store = recovered({ ...ONE_PAGE, 0: "(zero)", 4: "<</Missing 77 0 R>>" });
+
+    expect(store.get(0)).toBeNull();
+    expect((store.get(4) as PdfDict).get("Missing")).toBeUndefined();
+  });
+
+  it("a table that starts with object 1 is only wrong if its objects say so", () => {
+    // Object 1 was deleted here, and has the entry that belongs to object 0
+    const original = makePdfText({ objects: { ...ONE_PAGE, 4: "(four)", 5: "<</Pages 2 0 R>>" } });
+    const position = original.length;
+    const updated = `${original}2 0 obj\n${ONE_PAGE[2]}\nendobj\nxref\n1 2\n0000000000 65535 f \n${String(position).padStart(10, "0")} 00000 n \ntrailer\n<</Root 5 0 R/Size 6/Prev ${lastXref(original)}>>\nstartxref\n${position + ONE_PAGE[2].length + 16}\n%%EOF`;
+    const store = open(updated);
+
+    expect(store.source?.xrefStart).toBeDefined();
+    expect(store.get(1)).toBeNull();
+    expect(hasPage(store)).toBe(true);
+  });
+});
+
 describe("streams", () => {
   const read = (source: string, more: Record<number, string> = {}): string | undefined =>
     streamText(ObjectStore.open(makePdf({ objects: { ...ONE_PAGE, 4: source, ...more } })).get(4));

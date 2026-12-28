@@ -22,6 +22,9 @@ export class PdfName {
     }
   });
 
+  /** Only for TypeScript, which takes classes with the same members for the same */
+  declare private readonly kind: "name";
+
   private constructor(readonly text: string) {}
 
   static of(text: string): PdfName {
@@ -43,6 +46,8 @@ export class PdfName {
 
 /** A string of bytes: text, or binary data such as a signature. */
 export class PdfString {
+  declare private readonly kind: "string";
+
   constructor(
     readonly bytes: Uint8Array,
     /** Whether to write it as `<48656C6C6F>` instead of `(Hello)` */

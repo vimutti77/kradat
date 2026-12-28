@@ -391,7 +391,10 @@ class FileWriter {
       );
     }
 
-    return `${ref.num} ${this.generation(ref.num)} R`;
+    // Without the original file behind it, nothing can say what the number means
+    return ref.num < this.store.size && this.store.get(ref.num) === null
+      ? "null"
+      : `${ref.num} ${this.generation(ref.num)} R`;
   };
 }
 

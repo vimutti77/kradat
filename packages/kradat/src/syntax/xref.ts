@@ -130,7 +130,7 @@ function readTable(reader: Reader): Section | undefined {
       return trailer instanceof PdfDict ? { entries, trailer, isStream: false } : undefined;
     }
 
-    let first = reader.integer();
+    const first = reader.integer();
 
     reader.skipSpace();
 
@@ -139,6 +139,9 @@ function readTable(reader: Reader): Section | undefined {
     if (first === undefined || count === undefined) {
       return undefined;
     }
+
+    let shift = 0;
+    let checked = false;
 
     for (let i = 0; i < count; i++) {
       reader.skipSpace();
@@ -162,14 +165,25 @@ function readTable(reader: Reader): Section | undefined {
 
       reader.pos++;
 
-      if (i === 0 && first === 1 && kind === 0x66 && gen === 65535) {
-        // This is the entry of object 0, so the writer started to count at the wrong number
-        first = 0;
+      if (first === 1 && !checked && kind === 0x6e) {
+        checked = true;
+
+        // Some writers start to count at 1 when the first entry is that of object 0
+        if (new Reader(bytes, pos).integer() === i) {
+          entries.delete(1);
+          shift = 1;
+
+          for (let num = 1; num < i; num++) {
+            entries.set(num, { type: "free" });
+          }
+
+          entries.delete(i);
+        }
       }
 
-      const num = first + i;
+      const num = first + i - shift;
 
-      if (num <= MAX_OBJECT_NUMBER) {
+      if (num > 0 && num <= MAX_OBJECT_NUMBER) {
         entries.set(num, kind === 0x6e && pos > 0 ? { type: "plain", pos, gen } : { type: "free" });
       }
     }
@@ -215,7 +229,7 @@ function readStream(stream: PdfStream): Section | undefined {
 
       at = next;
 
-      if (num >= 0 && num <= MAX_OBJECT_NUMBER) {
+      if (num > 0 && num <= MAX_OBJECT_NUMBER) {
         entries.set(
           num,
           type === 1 && second > 0

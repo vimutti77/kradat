@@ -35,6 +35,21 @@ export function findObjects(bytes: Uint8Array, ref: (num: number) => PdfRef): Fo
     catalogs: [],
   };
 
+  // The end of the last object, behind which a trailer can be
+  let end = 0;
+
+  const addTrailers = (from: number, to: number): void => {
+    for (let at = find(bytes, TRAILER, from, to); at >= 0;) {
+      const trailer = toDict(new Reader(bytes, at + TRAILER.length, { ref }).value());
+
+      if (trailer) {
+        found.trailers.unshift(trailer);
+      }
+
+      at = find(bytes, TRAILER, at + 1, to);
+    }
+  };
+
   for (let at = find(bytes, OBJ); at >= 0;) {
     const start = headerStart(bytes, at);
     const object = start === undefined ? undefined : readObject(bytes, start, ref);
@@ -44,11 +59,17 @@ export function findObjects(bytes: Uint8Array, ref: (num: number) => PdfRef): Fo
     if (start !== undefined && object && object.num <= MAX_OBJECT_NUMBER) {
       const { num, gen, value } = object;
 
-      found.objects.set(num, { type: "plain", pos: start, gen });
+      addTrailers(end, start);
+      end = start;
+
+      if (num > 0) {
+        found.objects.set(num, { type: "plain", pos: start, gen });
+      }
 
       if (value instanceof PdfStream) {
         // Do not look into the data, which can be a whole PDF file
         next = object.end;
+        end = next;
 
         if (isName(value.dict.raw("Type"), "ObjStm")) {
           found.objectStreams.push(num);
@@ -63,13 +84,7 @@ export function findObjects(bytes: Uint8Array, ref: (num: number) => PdfRef): Fo
     at = find(bytes, OBJ, next);
   }
 
-  for (let at = find(bytes, TRAILER); at >= 0; at = find(bytes, TRAILER, at + 1)) {
-    const trailer = toDict(new Reader(bytes, at + TRAILER.length, { ref }).value());
-
-    if (trailer) {
-      found.trailers.unshift(trailer);
-    }
-  }
+  addTrailers(end, bytes.length);
 
   return found;
 }

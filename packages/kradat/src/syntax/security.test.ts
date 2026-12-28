@@ -197,6 +197,24 @@ describe("Security", () => {
     expect(decrypt(new Uint8Array(0))).toBe("");
   });
 
+  it("uses the method for attachments, if there is one", () => {
+    const { dict } = Security.create({}, ID);
+
+    // Like "encrypt only file attachments" in Acrobat
+    dict.set("StmF", PdfName.of("Identity")).set("StrF", PdfName.of("Identity"));
+    dict.set("EFF", PdfName.of("StdCF"));
+
+    const security = Security.open(dict, ID);
+    const encrypt = (type: string): string => {
+      const stream = new PdfStream(new PdfDict({ Type: PdfName.of(type) }), bytesOf("data"));
+
+      return textOf((security.encrypt(stream, 1, 0) as PdfStream).data);
+    };
+
+    expect(encrypt("XObject")).toBe("data");
+    expect(encrypt("EmbeddedFile")).not.toBe("data");
+  });
+
   it("does not know other kinds of protection", () => {
     const code = errorCode(() =>
       Security.open(new PdfDict({ Filter: PdfName.of("Adobe.PubSec"), V: 4 }), ID),

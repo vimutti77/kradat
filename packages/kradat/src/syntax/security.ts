@@ -458,6 +458,10 @@ export class Security {
       return "none";
     }
 
+    if (isName(dict.raw("Type"), "EmbeddedFile") && this.dict.has("EFF")) {
+      return methodOf(this.dict, this.dict.name("EFF") ?? "Identity");
+    }
+
     const filter = dict.get("Filter");
     const params = dict.get("DecodeParms");
     const [first, firstParams] = [filter, params].map(item =>
@@ -479,14 +483,17 @@ export class Security {
       return this.key;
     }
 
+    // With crypt filters, writers fill up a shorter key, which the specification does not say
+    const key = this.dict.number("V") === 4 ? concat(this.key, NO_IV).subarray(0, 16) : this.key;
+
     return md5(
       concat(
-        this.key,
+        key,
         int32(num).subarray(0, 3),
         int32(gen).subarray(0, 2),
         ascii(method === "aes-128" ? "sAlT" : ""),
       ),
-    ).subarray(0, Math.min(16, this.key.length + 5));
+    ).subarray(0, Math.min(16, key.length + 5));
   }
 }
 
@@ -523,11 +530,17 @@ function keyLengthOf(dict: PdfDict, version: number): number {
     return 5;
   }
 
-  if (version >= 4) {
-    return version === 5 ? 32 : 16;
+  if (version === 5) {
+    return 32;
   }
 
-  const length = dict.number("Length") ?? 40;
+  const filter = version === 4 ? dict.dict("CF")?.dict(dict.name("StmF") ?? "") : undefined;
+
+  if (version === 4 && filter?.name("CFM") !== "V2") {
+    return 16;
+  }
+
+  const length = version === 4 ? (filter?.number("Length") ?? 128) : (dict.number("Length") ?? 40);
 
   return Math.min(16, Math.max(5, length >= 40 ? length >> 3 : length));
 }
