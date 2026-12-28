@@ -16,11 +16,26 @@
         "@noble/hashes": "^2.5.1",
       },
     },
+    "packages/plugin-thai-break": {
+      "name": "@kradat/plugin-thai-break",
+      "version": "0.1.0",
+      "dependencies": {
+        "thai-break": "~1.5.0",
+      },
+      "devDependencies": {
+        "kradat": "workspace:^",
+      },
+      "peerDependencies": {
+        "kradat": "workspace:^",
+      },
+    },
     "packages/test-utils": {
       "name": "@kradat/test-utils",
     },
   },
   "packages": {
+    "@kradat/plugin-thai-break": ["@kradat/plugin-thai-break@workspace:packages/plugin-thai-break"],
+
     "@kradat/test-utils": ["@kradat/test-utils@workspace:packages/test-utils"],
 
     "@noble/ciphers": ["@noble/ciphers@2.5.0", "", {}, "sha512-8GB6VZwFrAex77/Mu3UBHhoTKxod8lc0yXxoGyhhyp9uXDLBVE4LoIQCJyOcQInmU7s7GcT0jqa3Vm7aTu7Xww=="],
@@ -34,6 +49,8 @@
     "bun-types": ["bun-types@1.5.0", "", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-HRxf3tNMrtEtkN0nxmBQYyMGxXufB67mFDxuDqxjvBsPsl7w1sdegPZbB7m8I57YhK+wMCNQt3yaKI4NFATr6w=="],
 
     "kradat": ["kradat@workspace:packages/kradat"],
+
+    "thai-break": ["thai-break@1.5.0", "", {}, "sha512-U3cBUuKXzLzwWv7EJraWj3v8xDCPOWOBlhw7kQdb/+sMI41YDl2fQszEVm4YixB0QNkpQnCTFk4mPx6R9yx5/w=="],
 
     "undici-types": ["undici-types@8.9.0", "", {}, "sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg=="],
   }

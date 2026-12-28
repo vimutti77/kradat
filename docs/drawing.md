@@ -44,6 +44,10 @@ while (rest) {
 }
 ```
 
+The words of Thai come from the dictionary of the platform, which lacks many loanwords and names. To keep
+more of them on one line, add [`@kradat/plugin-thai-break`](../packages/plugin-thai-break/README.md), or say it in the
+text: a line does not end at `\u2060`, and can end at `\u200b`.
+
 To know how much space a text takes before it is drawn, use `layoutText()`:
 
 ```ts

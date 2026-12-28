@@ -1,5 +1,6 @@
 /** Runs every example of the documentation, so that none of them can go out of date. */
 
+import { thaiBreak } from "@kradat/plugin-thai-break";
 import { describe, it } from "bun:test";
 import * as kradat from "kradat";
 import { readdirSync, readFileSync } from "node:fs";
@@ -10,7 +11,11 @@ import { makeTrueType } from "./make-font";
 import { makePng } from "./make-image";
 
 const { Font, PDF } = kradat;
-const files = ["README.md", ...readdirSync("docs").map(file => join("docs", file))];
+const files = [
+  "README.md",
+  "packages/plugin-thai-break/README.md",
+  ...readdirSync("docs").map(file => join("docs", file)),
+];
 const docs = files.map(file => ({ file, text: readFileSync(file, "utf8") }));
 
 const chars = [...new Set(docs.map(({ text }) => text).join("") + "…")].filter(char => char > " ");
@@ -57,6 +62,7 @@ function samples(): Record<string, unknown> {
 
   return {
     ...kradat,
+    thaiBreak,
     pdf,
     page,
     file,
@@ -89,7 +95,7 @@ for (const { file, text } of docs) {
       it(code.trim().split("\n", 1)[0], () => {
         const given = samples();
         // In a block of its own, an example can use the same names
-        const body = `"use strict"; { ${code.replace(/^import .* from "kradat";$/m, "")} }`;
+        const body = `"use strict"; { ${code.replace(/^import .* from "(?:kradat|@kradat\/.*)";$/gm, "")} }`;
 
         // The examples are ours, and are not files that could be imported
         // eslint-disable-next-line @typescript-eslint/no-implied-eval

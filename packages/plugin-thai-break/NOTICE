@@ -1,0 +1,7 @@
+kradat
+Copyright 2026 Vimutti Roatkanjanaporn
+
+src/words.generated.ts is the word list of thai-break
+(https://github.com/kamthorn/thai-break), Copyright 2026 Kamthorn Krairaksa and
+ThaiBreak Contributors. thai-break is licensed under the Apache License 2.0. Its
+NOTICE says that the word list itself is in the public domain.

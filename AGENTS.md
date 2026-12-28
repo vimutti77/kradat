@@ -23,7 +23,7 @@ bun run build
 
 ```
 packages/
-  kradat/          the library
+  kradat/            the library
     src/
       syntax/      bytes ↔ objects: reader, filters, cross-references, encryption, writer
       fonts/       font files, encodings, embedding
@@ -34,7 +34,8 @@ packages/
       forms/       fields: reading, filling, adding, flattening
       document/    PDF, pages, metadata, bookmarks, attachments, layers
       index.ts     the public API, and nothing else
-  test-utils/      helpers for tests, not published
+  plugin-thai-break/ finds more Thai words than the platform
+  test-utils/        helpers for tests, not published
 docs/              for the people who use kradat. roadmap.md is for us too
 scripts/
 ```
