@@ -40,7 +40,8 @@ jobs:
         include:
           - { os: ubuntu-latest, node: 20, browsers: Chrome Firefox }
           - { os: windows-latest, node: 22, browsers: Edge }
-          - { os: macos-latest, node: 24, browsers: Safari }
+          # GitHub has too few of the others, macos-latest, and jobs wait there until they are cancelled
+          - { os: macos-26-intel, node: 24, browsers: Safari }
     steps:
       - uses: actions/checkout@v5
       - uses: oven-sh/setup-bun@v2
