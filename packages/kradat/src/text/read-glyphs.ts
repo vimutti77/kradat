@@ -431,6 +431,13 @@ class GlyphReader {
       return value instanceof PdfRef && isHidden(value);
     }
 
+    // It comes before the older kind of rule (table 99)
+    const rule = dict.array("VE");
+
+    if (rule) {
+      return !isMet(rule, isHidden);
+    }
+
     const target = dict.get("OCGs");
     const layers = (Array.isArray(target) ? target : [dict.raw("OCGs")])
       .filter(layer => layer instanceof PdfRef)
@@ -474,6 +481,39 @@ class GlyphReader {
     // Old files have forms that use what the page has (7.8.3)
     this.read(data, form.dict.dict("Resources") ?? resources, matrix.then(this.state.matrix));
     this.depth--;
+  }
+}
+
+/** How deep a rule about layers can go. PDF files can have arrays that contain themselves */
+const MAX_RULE_DEPTH = 10;
+
+/** Whether a rule such as "A and not B" lets people see something (8.11.2.2). */
+function isMet(
+  [operator, ...items]: readonly PdfValue[],
+  isHidden: (layer: PdfRef) => boolean,
+  depth = 0,
+): boolean {
+  const isTrue = (item: PdfValue): boolean => {
+    const rule = deref(item);
+
+    return Array.isArray(rule)
+      ? isMet(rule, isHidden, depth + 1)
+      : !(item instanceof PdfRef && isHidden(item));
+  };
+
+  if (depth >= MAX_RULE_DEPTH) {
+    return true;
+  }
+
+  switch (nameOf(deref(operator))) {
+    case "And":
+      return items.every(isTrue);
+    case "Or":
+      return items.some(isTrue);
+    case "Not":
+      return items.length === 0 || !isTrue(items[0]);
+    default:
+      return true;
   }
 }
 

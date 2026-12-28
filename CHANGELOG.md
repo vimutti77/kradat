@@ -27,6 +27,7 @@ still change, and this says what you have to change then.
 - Flattening also draws lines, shapes, arrows and handwriting of files that do not say how they look. Highlights like
   that are no longer drawn if they are hidden, and a color that does not exist is not an error anymore.
 - `page.drawPage()` with a page of another document leaves hidden layers hidden.
+- Text is not read anymore where a rule such as "layer A, and not layer B" hides it.
 - Pages with a `UserUnit`, such as large plans, have the size that viewers show, and what you draw on them does too.
 
 ## 0.1.0
