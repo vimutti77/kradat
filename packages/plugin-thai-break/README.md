@@ -7,6 +7,10 @@ Kradat finds the words of Thai without this package, with the dictionary of the 
 lacks many loanwords: a line can end in the middle of ครัวซองต์ or โลจิสติกส์. This package knows more of
 them, and you can add your own. It makes an app about 260 KB larger, or 145 KB when it is compressed.
 
+```sh
+npm install kradat @kradat/plugin-thai-break
+```
+
 ```ts
 import { thaiBreak } from "@kradat/plugin-thai-break";
 import { Font, PdfDocument } from "kradat";

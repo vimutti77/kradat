@@ -2,6 +2,10 @@
 
 Digital signatures for PDF files with [Kradat](../../README.md), in Bun, Node.js and browsers.
 
+```sh
+npm install kradat @kradat/sign
+```
+
 ```ts
 import { readP12, sign } from "@kradat/sign";
 import { PdfDocument } from "kradat";

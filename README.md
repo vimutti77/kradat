@@ -12,8 +12,14 @@ in Bun, Node.js and browsers.
   go from right to left. Arabic, Khmer and the scripts of India take [a plugin](docs/drawing.md#languages).
 - **Two dependencies**, for encryption and hashes. They have none of their own.
 
-Kradat is being written from scratch, and is not on npm yet. See the [roadmap](docs/roadmap.md) for what
-comes next.
+## Install
+
+```sh
+npm install kradat
+```
+
+It needs Bun, Node.js 20 or a browser from the middle of 2023, or later ones. The types are for TypeScript 5.7
+or later. Until version 1.0, the API can still change. The [roadmap](docs/roadmap.md) says what comes next.
 
 ## Examples
 

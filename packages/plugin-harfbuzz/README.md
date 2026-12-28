@@ -6,6 +6,10 @@ of [HarfBuzz](https://harfbuzz.github.io).
 In these writing systems, letters are joined, stand on top of each other, or are drawn in another order than they
 are spoken. Kradat writes others without this package, such as Latin, Hebrew, Chinese, Japanese, Korean and Thai.
 
+```sh
+npm install kradat @kradat/plugin-harfbuzz
+```
+
 ```ts
 import { harfbuzz } from "@kradat/plugin-harfbuzz";
 import { Font, PdfDocument } from "kradat";
