@@ -1,5 +1,6 @@
 /** Runs every example of the documentation, so that none of them can go out of date. */
 
+import { harfbuzz } from "@kradat/plugin-harfbuzz";
 import { thaiBreak } from "@kradat/plugin-thai-break";
 import * as signing from "@kradat/sign";
 import { describe, it } from "bun:test";
@@ -14,6 +15,7 @@ import { makePng } from "./make-image";
 const { Font, PdfDocument } = kradat;
 const files = [
   "README.md",
+  "packages/plugin-harfbuzz/README.md",
   "packages/plugin-thai-break/README.md",
   "packages/sign/README.md",
   ...readdirSync("docs")
@@ -124,6 +126,7 @@ function samples(): Record<string, unknown> {
 
   return {
     ...kradat,
+    harfbuzz,
     thaiBreak,
     ...signingSamples,
     pdf,

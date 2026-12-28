@@ -34,6 +34,7 @@ packages/
       forms/       fields: reading, filling, adding, flattening
       document/    PDF, pages, metadata, bookmarks, attachments, layers
       index.ts     the public API, and nothing else
+  plugin-harfbuzz/   writes Arabic, Khmer, the scripts of India and others
   plugin-thai-break/ finds more Thai words than the platform
   sign/              digital signatures. fixtures/make.sh makes the keys for its tests, and
                      make-signed.ts the signed files
