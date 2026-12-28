@@ -14,6 +14,8 @@ const wanted = process.argv.slice(2);
 
 const files = [...new Glob("packages/*/src/**/*.test.ts").scanSync(root)]
   .map(file => file.replaceAll("\\", "/"))
+  // It tests other libraries, and PDF.js does not work on Node.js 20
+  .filter(file => !file.startsWith("packages/benchmark/"))
   .filter(file => wanted.length === 0 || wanted.some(part => file.includes(part)));
 
 if (files.length === 0) {
