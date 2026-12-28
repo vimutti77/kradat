@@ -85,7 +85,7 @@ export class PdfAnnotations implements Iterable<PdfAnnotation> {
       QuadPoints: "quads" in area ? this.quadPoints(quads) : undefined,
     });
 
-    setTarget(dict, target);
+    setTarget(dict, target, this.page.context.objects);
 
     return this.add(new PdfLink(this.page, dict));
   }

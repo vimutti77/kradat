@@ -167,7 +167,7 @@ export class PdfLink extends PdfAnnotation {
 
   /** Let it lead to somewhere else. */
   setTarget(target: LinkTarget): void {
-    setTarget(this.dict, target);
+    setTarget(this.dict, target, this.page.context.objects);
   }
 }
 

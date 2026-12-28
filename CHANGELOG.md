@@ -20,6 +20,8 @@ still change, and this says what you have to change then.
 - Much more text can be read: papers made with TeX, also with accents ("naïve", and not "na¨ıve") and old bitmap fonts,
   small capitals, old figures, bills from the printers of data centers, and fonts of Windows that are not in the file.
 - Some protected files could not be opened anymore after they were saved.
+- Lines under a text no longer go on below the space where the text goes on in the next line.
+- A link or a bookmark to a page of another document is an error at once, and not when the document is saved.
 
 ## 0.1.0
 
