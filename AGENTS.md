@@ -1,0 +1,57 @@
+# kradat
+
+A PDF library in TypeScript: read, edit, create, fill, sign. Bun, Node.js and browsers count equally.
+
+## Commands
+
+Bun is the only tool to install.
+
+```sh
+bun install
+bun run typecheck       # bun check
+bun run lint            # bun lint && bun fmt --check
+bun run lint:fix
+bun run test            # on Bun; add a part of a file name to run only those
+bun run test:node       # the same tests on Node.js
+bun run build
+```
+
+`bun lint` runs the script of that name. For the linter itself with other flags, use
+`bun lint --no-script`.
+
+## Structure
+
+```
+packages/
+  kradat/          the library
+    src/
+      syntax/      bytes ↔ objects: reader, filters, cross-references, encryption, writer
+      fonts/       font files, encodings, embedding
+      graphics/    page content, colors, images
+      plugins/     what other packages can add
+      text/        extraction and search
+      annotations/
+      forms/
+      document/    PDF, pages, metadata, bookmarks, attachments, layers
+      index.ts     the public API, and nothing else
+  test-utils/      helpers for tests, not published
+scripts/
+```
+
+A folder of `kradat/src` imports only from itself and from the folders above it in this list.
+`packages/test-utils/src/structure.test.ts` checks this and the other rules for imports:
+
+- Published code imports nothing from `node:` and nothing that its `package.json` does not list.
+- Relative imports stay in their package. Other packages are imported by name.
+
+## Rules
+
+- As few dependencies as possible. Ask before adding one.
+- Every bug gets a test that fails without the fix. Say in a comment what went wrong, if the
+  test does not show it.
+- Tests import from `bun:test`. On Node.js, `scripts/test-expect.ts` stands in for it, so a
+  matcher has to exist there too.
+- Reading is lenient: damaged files are normal, and other viewers open them. Writing is strict.
+- Errors that a caller can cause are a `PdfError` with a code.
+- Comments say why, or name the part of ISO 32000-1 that asks for something.
+- Do not copy code from other libraries. Write from the specifications.

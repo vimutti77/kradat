@@ -1,0 +1,77 @@
+[test]
+root = "packages"
+timeout = 15000
+coverageSkipTestFiles = true
+
+[fmt]
+printWidth = 100
+arrowParens = "avoid"
+sortPackageJson = true
+ignorePatterns = ["fixtures/"]
+
+[fmt.sortImports]
+groups = [["builtin", "external", "subpath"], ["internal", "parent", "sibling", "index"]]
+internalPattern = []
+
+[lint]
+typeAware = true
+ignorePatterns = ["fixtures/"]
+
+[lint.categories]
+correctness = "error"
+suspicious = "warn"
+
+[lint.rules]
+curly = "error"
+"prefer-const" = "error"
+"@typescript-eslint/await-thenable" = "error"
+"@typescript-eslint/no-floating-promises" = "error"
+"@typescript-eslint/require-await" = "error"
+
+# The categories turn on every plugin. Only ESLint, typescript-eslint and Vitest are used here
+"@next/next/*" = "off"
+"import/*" = "off"
+"jsx-a11y/*" = "off"
+"oxc/*" = "off"
+"react/*" = "off"
+"unicorn/*" = "off"
+
+"no-shadow" = "off"
+"no-underscore-dangle" = "off"
+"no-unmodified-loop-condition" = "off"
+"no-unused-vars" = "off"
+"no-useless-assignment" = "off"
+"no-useless-concat" = "off"
+"@typescript-eslint/consistent-return" = "off"
+"@typescript-eslint/no-empty-object-type" = "off"
+"@typescript-eslint/no-explicit-any" = "off"
+"@typescript-eslint/no-extraneous-class" = "off"
+"@typescript-eslint/no-unnecessary-type-parameters" = "off"
+"@typescript-eslint/no-unsafe-argument" = "off"
+"@typescript-eslint/no-unsafe-assignment" = "off"
+"@typescript-eslint/no-unsafe-call" = "off"
+"@typescript-eslint/no-unsafe-member-access" = "off"
+"@typescript-eslint/no-unsafe-return" = "off"
+# Reports members that only a static method of the class uses
+"@typescript-eslint/no-unused-private-class-members" = "off"
+"vitest/expect-expect" = "off"
+"vitest/no-conditional-expect" = "off"
+"vitest/require-mock-type-parameters" = "off"
+"vitest/require-to-throw-message" = "off"
+
+[[lint.overrides]]
+files = ["*.test.ts"]
+
+[lint.overrides.rules]
+"no-unsafe-optional-chaining" = "off"
+"@typescript-eslint/no-base-to-string" = "off"
+"@typescript-eslint/no-unsafe-type-assertion" = "off"
+"@typescript-eslint/require-await" = "off"
+
+[[lint.overrides]]
+files = ["docs/**"]
+rules = { "@typescript-eslint/require-await" = "off" }
+
+[[lint.overrides]]
+files = ["scripts/**"]
+rules = { "@typescript-eslint/no-unsafe-type-assertion" = "off", "@typescript-eslint/no-unnecessary-type-assertion" = "off" }

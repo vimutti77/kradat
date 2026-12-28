@@ -1,0 +1,55 @@
+/**
+ * Runs the tests on Node.js: `bun run test:node [part of a file name...]`
+ *
+ * Bun turns the tests into JavaScript, with a stand-in for `bun:test`.
+ */
+
+import { Glob } from "bun";
+import { rm } from "node:fs/promises";
+import { join } from "node:path";
+
+const root = join(import.meta.dir, "..");
+const outdir = join(root, "node_modules/.cache/test-node");
+const wanted = process.argv.slice(2);
+
+const files = [...new Glob("packages/*/src/**/*.test.ts").scanSync(root)]
+  .map(file => file.replaceAll("\\", "/"))
+  .filter(file => wanted.length === 0 || wanted.some(part => file.includes(part)));
+
+if (files.length === 0) {
+  throw new Error("No test files found");
+}
+
+await rm(outdir, { recursive: true, force: true });
+
+await Bun.build({
+  entrypoints: files.map(file => join(root, file)),
+  outdir,
+  root,
+  target: "node",
+  splitting: true,
+  sourcemap: "linked",
+  plugins: [
+    {
+      name: "bun:test on Node.js",
+      setup(build) {
+        build.onResolve({ filter: /^bun:test$/ }, () => ({
+          path: join(import.meta.dir, "test-expect.ts"),
+        }));
+      },
+    },
+  ],
+});
+
+const { exited } = Bun.spawn(
+  [
+    "node",
+    "--enable-source-maps",
+    "--test",
+    "--test-reporter=dot",
+    ...files.map(file => join(outdir, file.replace(/\.ts$/, ".js"))),
+  ],
+  { cwd: root, stdio: ["ignore", "inherit", "inherit"] },
+);
+
+process.exitCode = await exited;

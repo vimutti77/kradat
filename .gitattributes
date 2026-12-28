@@ -1,0 +1,5 @@
+# Bun formats with LF on every system
+* text=auto eol=lf
+
+# Test files must keep their exact bytes
+fixtures/** -text

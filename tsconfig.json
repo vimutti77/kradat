@@ -1,0 +1,26 @@
+{
+  "exclude": ["**/node_modules", "**/dist", "docs"],
+  "compilerOptions": {
+    "target": "ES2023",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "types": ["bun"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "moduleDetection": "force",
+    "verbatimModuleSyntax": true,
+    "allowImportingTsExtensions": true,
+    "noEmit": true,
+
+    "strict": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "skipLibCheck": true,
+
+    // Packages use each other's source, so nothing has to be built first.
+    // Must match "alias" in vitest.config.ts
+    "paths": {
+      "kradat": ["./packages/kradat/src/index.ts"],
+      "@kradat/*": ["./packages/*/src/index.ts"]
+    }
+  }
+}

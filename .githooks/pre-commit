@@ -1,0 +1,3 @@
+#!/bin/sh
+# "bun lint" alone would run the "lint" script of package.json
+bun lint --no-script --staged --fix && bun fmt --staged

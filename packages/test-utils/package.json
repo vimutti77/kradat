@@ -1,0 +1,7 @@
+{
+  "name": "@kradat/test-utils",
+  "private": true,
+  "description": "Helpers for the tests of the other packages. Not published.",
+  "type": "module",
+  "exports": "./src/index.ts"
+}
