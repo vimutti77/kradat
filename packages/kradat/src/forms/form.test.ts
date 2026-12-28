@@ -600,10 +600,14 @@ describe("filling in choices", () => {
 
     pdf.form.checkbox("a").value = true;
     expect(pdf.form.checkbox("a").dict.name("AS")).toBe("Yes");
-    // A cross, as the file asks for
-    expect(shownIn(pdf)).toBe("\u2718");
-    pdf.form.checkbox("a").value = false;
-    expect(shownIn(pdf)).toBe("");
+
+    // A cross, as the file asks for. It has 12 corners, and needs no font
+    const looks = pdf.form.checkbox("a").dict.dict("AP")!.dict("N")!;
+    const [on, off] = ["Yes", "Off"].map(state => textOf(decodeStream(looks.stream(state)!).data));
+
+    expect(on.match(/ l$/gm)).toHaveLength(11);
+    expect(on).not.toContain("Tf");
+    expect(off).not.toContain(" l");
   });
 
   it("switches on one of the buttons, and the others off", () => {
