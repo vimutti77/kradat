@@ -40,7 +40,7 @@ for (const field of PdfDocument.load(formFile).form) {
 | `button`    | `form.get(name)`            | None                                                   |
 | `signature` | `form.signatureField(name)` | None, but `field.signature` says if someone has signed |
 
-For fields with options you can also give what people see, such as "Thailand" for "TH". `form.get()`
+For fields with options you can also give what people see, such as "Japan" for "JP". `form.get()`
 gives a field of any kind, or `undefined`. The other methods throw an error if there is no such field.
 
 ```ts
@@ -60,8 +60,8 @@ letters, so say which fonts to use for all others, before you fill it in:
 ```ts
 const { form } = PdfDocument.load(formFile);
 
-form.fonts = [thaiFont];
-form.textField("customer.name").value = "บริษัท น้ำดื่ม จำกัด";
+form.fonts = [font];
+form.textField("customer.name").value = "Νίκος Παπαδόπουλος";
 form.textField("customer.name").setStyle({ size: 10, color: "#003366", align: "right" });
 ```
 
@@ -75,7 +75,12 @@ const { form } = pdf;
 const font = Font.load(fontFile, { subset: false });
 const field = { page, x: 40, width: 200, height: 22, font };
 
-form.addTextField("customer.name", { ...field, y: 40, stroke: "#888", label: "ชื่อลูกค้า" });
+form.addTextField("customer.name", {
+  ...field,
+  y: 40,
+  stroke: "#888",
+  label: "Name of the customer",
+});
 form.addTextField("customer.address", {
   ...field,
   y: 70,
@@ -88,10 +93,10 @@ form.addDropdown("country", {
   ...field,
   y: 170,
   options: [
-    { value: "TH", label: "ไทย" },
-    { value: "LA", label: "ลาว" },
+    { value: "JP", label: "日本" },
+    { value: "DE", label: "Deutschland" },
   ],
-  value: "TH",
+  value: "JP",
 });
 form.addCheckbox("agree", { page, x: 40, y: 200, width: 14, height: 14, stroke: "#888" });
 form.addRadioGroup("delivery", {

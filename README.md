@@ -3,8 +3,9 @@
 A PDF library for TypeScript: read, edit, create, fill in, sign and protect documents. It works the same in Bun,
 Node.js and browsers.
 
-- **Thai works without setup.** Vowels and tone marks are where the font wants them, and lines end
-  between words.
+- **Text in many languages.** Accents and vowel signs are where the font wants them. Lines end where
+  readers expect it, also in Chinese, Japanese and Thai, which have no spaces between words. Arabic,
+  Hebrew, Khmer and the scripts of India are [still to come](docs/roadmap.md).
 - **Damaged files open**, as they do in other viewers.
 - **Positions are simple.** They count from the top left corner of what people see, also on
   cropped and rotated pages.
@@ -24,12 +25,12 @@ const font = Font.load(fontFile);
 const pdf = PdfDocument.create();
 const page = pdf.addPage({ size: "a4" });
 
-page.drawText("ใบแจ้งหนี้ค่าน้ำ INV-001", { x: 40, y: 40, font, size: 24 });
+page.drawText("Invoice INV-001", { x: 40, y: 40, font, size: 24 });
 page.drawRectangle({ x: 40, y: 80, width: 200, height: 2, fill: "#00aa77" });
 
 const bytes = pdf.save();
 
-for (const match of PdfDocument.load(bytes).find("ค่าน้ำ")) {
+for (const match of PdfDocument.load(bytes).find("INV-001")) {
   console.log(match.text, match.box);
 }
 ```

@@ -23,7 +23,7 @@ const [match] = page.readText().find("Water bill");
 page.annotations.addMarkup(match, { contents: "Is this right?", author: "Mali" });
 page.annotations.addMarkup(match, { style: "underline", color: "#00f" });
 page.annotations.addNote({ x: 300, y: 40, contents: "Call them" });
-page.annotations.addTextBox("ตรวจแล้ว", { x: 40, y: 100, font: thaiFont, stroke: "#c00" });
+page.annotations.addTextBox("Checked", { x: 40, y: 100, stroke: "#c00" });
 ```
 
 `style` is `highlight`, `underline`, `strikeout` or `squiggly`.

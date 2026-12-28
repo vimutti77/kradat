@@ -33,10 +33,10 @@ const size = { width: 200, height: 50 };
 const field = pdf.form.addSignatureField("manager", { page, x: 40, y: 700, ...size });
 const look = pdf.createStamp(size);
 
-look.drawText(`${signer.certificates[0].name}\n${date.toLocaleDateString("th")}`, {
+look.drawText(`${signer.certificates[0].name}\n${date.toLocaleDateString()}`, {
   x: 60,
   y: 8,
-  font: thaiFont,
+  font,
   size: 12,
 });
 look.drawImage(logo, { x: 0, y: 0, height: 50 });

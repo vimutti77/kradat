@@ -95,7 +95,8 @@ function samples(): Record<string, unknown> {
     protectedFile: other.save(),
     formFile: makeForm(),
     fontFile,
-    thaiFont: Font.load(fontFile),
+    font: Font.load(fontFile),
+    japaneseFont: Font.load(fontFile),
     logo: makePng({
       width: 1,
       height: 1,

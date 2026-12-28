@@ -40,11 +40,14 @@ describe("breakLines", () => {
       "(well-",
       "known).",
     ]);
+    expect(breakLines("Счёт за воду")).toEqual(["Счёт ", "за ", "воду"]);
     expect(breakLines("1,234.50 -5 a\u00a0b")).toEqual(["1,234.50 ", "-5 ", "a\u00a0b"]);
   });
 
-  it("breaks Chinese and Japanese anywhere, but not in front of signs that close", () => {
+  it("breaks Chinese, Japanese and Korean anywhere, but not in front of signs that close", () => {
     expect(breakLines("日本語、です。")).toEqual(["日", "本", "語、", "で", "す。"]);
+    expect(breakLines("支付，请（电话）。")).toEqual(["支", "付，", "请", "（电", "话）。"]);
+    expect(breakLines("수도 요금.")).toEqual(["수", "도 ", "요", "금."]);
   });
 
   it("finds the words of Thai", () => {

@@ -11,7 +11,7 @@ import { Font, PdfDocument } from "kradat";
 
 const font = Font.load(fontFile);
 
-page.drawText("สวัสดีครับ", { x: 40, y: 40, font, size: 24, color: "#0a5" });
+page.drawText("Xin chào, Привет, Γειά σου", { x: 40, y: 40, font, size: 24, color: "#0a5" });
 page.drawText("Helvetica needs no file", { x: 40, y: 80 });
 ```
 
@@ -26,17 +26,21 @@ font lacks a letter, `drawText()` throws an error that names it. To let several 
 other out, give a list:
 
 ```ts
-page.drawText("Total ยอดรวม", { x: 40, y: 100, font: ["Helvetica", thaiFont] });
+page.drawText("Total 合計", { x: 40, y: 100, font: ["Helvetica", japaneseFont] });
 ```
+
+Arabic and Hebrew run from right to left, and Khmer and the scripts of India change the form and the order
+of letters. kradat cannot do that yet: `drawText()` throws an error with the code `unsupported`.
 
 ### Paragraphs
 
-With a `width`, lines end between words, also in Thai, which has no spaces between them. `align`
-puts them to the left, to the right, in the center, or on both sides (`justify`). What does not fit
-into `height` comes back as `rest`:
+With a `width`, lines end where readers expect it: between words, also in Thai and Lao, which have no
+spaces between them, and in Chinese and Japanese after almost every letter. `align` puts them to the
+left, to the right, in the center, or on both sides (`justify`). What does not fit into `height` comes
+back as `rest`:
 
 ```ts
-const options = { x: 40, y: 40, width: 200, height: 60, font: thaiFont };
+const options = { x: 40, y: 40, width: 200, height: 60, font };
 let { rest } = page.drawText(longText, options);
 
 while (rest) {
@@ -44,9 +48,9 @@ while (rest) {
 }
 ```
 
-The words of Thai come from the dictionary of the platform, which lacks many loanwords and names. To keep
-more of them on one line, add [`@kradat/plugin-thai-break`](../packages/plugin-thai-break/README.md), or say it in the
-text: a line does not end at `\u2060`, and can end at `\u200b`.
+You can also say it in the text: a line does not end at `\u2060`, and can end at `\u200b`. The words of
+Thai and Lao come from the dictionary of the platform, which lacks many loanwords and names. For Thai,
+[`@kradat/plugin-thai-break`](../packages/plugin-thai-break/README.md) knows more of them.
 
 To know how much space a text takes before it is drawn, use `layoutText()`:
 
