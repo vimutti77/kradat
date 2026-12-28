@@ -126,7 +126,7 @@ it, or only through its low-level objects.
 | Dependencies                      | 2       | 7                | 4                  | 4                         | 6                  | 3              |
 | Release                           | not yet | beta             | last in 2021       | ✓                         | ✓                  | ✓              |
 
-Tried in December 2026 with LibPDF 0.5.4, pdf-lib 1.17.1, @cantoo/pdf-lib 2.11.1, PDFKit 0.21.0 and jsPDF 4.2.1.
+Compared in December 2026, with LibPDF 0.5.4, pdf-lib 1.17.1, @cantoo/pdf-lib 2.11.1, PDFKit 0.21.0 and jsPDF 4.2.1.
 Signing with Kradat takes `@kradat/sign`, and font files take one more package with the two pdf-libs.
 Is something wrong or out of date? [Tell us](https://github.com/vimutti77/kradat/issues).
 
