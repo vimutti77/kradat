@@ -22,7 +22,8 @@ pdf.language = "en";
 const bytes = pdf.save();
 ```
 
-There is no `await` here: only [signing](signatures.md) is asynchronous.
+There is no `await` here: only [signatures](signatures.md) are asynchronous. For large files on a web page, use
+[a Web Worker](#in-a-web-worker).
 
 `save()` writes the whole document anew, and leaves out what is not used any more. It has two options:
 
@@ -132,6 +133,40 @@ try {
   }
 }
 ```
+
+## In a Web Worker
+
+Kradat works on the thread that calls it. With a large file, a web page does not react until the work is done.
+A [Web Worker](https://developer.mozilla.org/docs/Web/API/Web_Workers_API) is a thread of its own, so the page
+goes on.
+
+The worker gets bytes, and sends bytes back. This is a file `pdf-worker.ts`:
+
+```ts
+import { PdfDocument } from "kradat";
+
+self.onmessage = ({ data: files }) => {
+  const bytes = PdfDocument.merge(files).save();
+
+  self.postMessage(bytes);
+};
+```
+
+The page starts it, sends the files, and gets the answer later:
+
+```ts
+const worker = new Worker(new URL("./pdf-worker.ts", import.meta.url), { type: "module" });
+
+worker.onmessage = ({ data }) => console.log(`The new file has ${data.length} bytes`);
+worker.onerror = ({ message }) => console.log(`That did not work: ${message}`);
+
+worker.postMessage([file, otherFile]);
+```
+
+- Send the bytes of a file, not a `PdfDocument`. Only plain data can go from one thread to the other.
+- This works in Bun as well. In Node.js, `Worker` and `parentPort` come from
+  [`node:worker_threads`](https://nodejs.org/api/worker_threads.html), and get their messages with
+  `on("message", data => …)`.
 
 ## What the classes do not cover
 

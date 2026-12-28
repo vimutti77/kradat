@@ -36,3 +36,4 @@ Not decided yet:
 - Annotations: add drawn lines, shapes and attached files. Read the answers to comments
 - Forms: buttons that do something
 - Layers: remove the hidden ones for good
+- Web pages: common work in a Web Worker, such as merging files and filling in forms: `@kradat/worker`

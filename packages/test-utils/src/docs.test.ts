@@ -87,6 +87,24 @@ const logo = makePng({
   data: deflateSync(Uint8Array.of(0, 128)),
 });
 
+/** What a worker sees of its own thread. Its answer has to be a document. */
+class WorkerSelf {
+  onmessage: ((event: { data: unknown }) => void) | undefined;
+
+  postMessage(bytes: Uint8Array): void {
+    PdfDocument.load(bytes);
+  }
+}
+
+/** Not a thread, because Node.js has no `Worker` like that of browsers. Sends the first file back. */
+class SampleWorker {
+  onmessage: ((event: { data: unknown }) => void) | undefined;
+
+  postMessage([file]: Uint8Array[]): void {
+    this.onmessage?.({ data: file });
+  }
+}
+
 /** What the examples take for granted. */
 function samples(): Record<string, unknown> {
   const pdf = PdfDocument.create();
@@ -124,6 +142,8 @@ function samples(): Record<string, unknown> {
     readFileSync: () => logo,
     writeFileSync: () => undefined,
     console: { log: () => undefined },
+    self: new WorkerSelf(),
+    Worker: SampleWorker,
   };
 }
 
@@ -139,11 +159,17 @@ for (const { file, text } of docs) {
       it(code.trim().split("\n", 1)[0], async () => {
         const given = samples();
         // In a block of its own, an example can use the same names
-        const body = `"use strict"; return (async () => { ${code.replace(/^import .* from "(?:kradat|@kradat\/.*|node:fs)";$/gm, "")} })()`;
+        const runnable = code
+          .replace(/^import .* from "(?:kradat|@kradat\/.*|node:fs)";$/gm, "")
+          .replaceAll("import.meta.url", '"file:///app.ts"');
+        const body = `"use strict"; return (async () => { ${runnable} })()`;
 
         // The examples are ours, and are not files that could be imported
         // eslint-disable-next-line @typescript-eslint/no-implied-eval
         await new Function(...Object.keys(given), body)(...Object.values(given));
+
+        // As if a page had sent files to the example of a worker
+        (given.self as WorkerSelf).onmessage?.({ data: [given.file, given.otherFile] });
       });
     }
   });
