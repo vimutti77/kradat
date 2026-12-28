@@ -61,6 +61,12 @@ describe("values", () => {
 
   it("escape what has a meaning", () => {
     expect(write(PdfName.of("A B#(ก"))).toBe("/A#20B#23#28#e0#b8#81");
+    expect(write(PdfName.of("A\n"))).toBe("/A#0a");
+    expect(write(PdfName.of("AB+C-D_1.2,Bold"))).toBe("/AB+C-D_1.2,Bold");
+    expect(write(PdfName.of(""))).toBe("/");
+    // Its second half is U+DC80, which on its own is a byte that is not UTF-8
+    expect(write(PdfName.of("💀"))).toBe("/#f0#9f#92#80");
+    expect(write(PdfName.of("💀\udce9"))).toBe("/#f0#9f#92#80#e9");
     expect(write(PdfString.ofText("(a\\b)\r\n"))).toBe("(\\(a\\\\b\\)\\r\n)");
     expect(write(new PdfString(Uint8Array.of(0, 0xab), true))).toBe("<00ab>");
   });

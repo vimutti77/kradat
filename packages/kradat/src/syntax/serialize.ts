@@ -46,8 +46,7 @@ export function serialize(
   }
 
   if (value instanceof PdfName) {
-    out.push(0x2f);
-    writeNameBytes(out, encodeName(value.text));
+    writeName(out, value.text);
   } else if (value instanceof PdfString) {
     (value.hex ? writeHex : writeLiteral)(out, value.bytes);
   } else if (Array.isArray(value)) {
@@ -62,8 +61,7 @@ export function serialize(
     out.text("<<");
 
     for (const [key, item] of value.entries()) {
-      out.push(0x2f);
-      writeNameBytes(out, encodeName(key));
+      writeName(out, key);
       serialize(out, item, refText, depth + 1);
     }
 
@@ -93,8 +91,17 @@ function writeWord(out: ByteBuffer, word: string): void {
 
 const HEX_DIGITS = "0123456789abcdef";
 
-function writeNameBytes(out: ByteBuffer, bytes: Uint8Array): void {
-  for (const byte of bytes) {
+function writeName(out: ByteBuffer, name: string): void {
+  out.push(0x2f);
+
+  // Nearly all names, in which every character stands for itself
+  if (/^[\w+.-]*$/.test(name)) {
+    out.text(name);
+
+    return;
+  }
+
+  for (const byte of encodeName(name)) {
     if (byte > 0x20 && byte < 0x7f && byte !== 0x23 && CHAR_CLASS[byte] === REGULAR) {
       out.push(byte);
     } else {
