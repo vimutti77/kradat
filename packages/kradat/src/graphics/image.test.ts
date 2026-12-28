@@ -3,9 +3,9 @@ import { describe, expect, it } from "bun:test";
 
 import { PluginSet } from "../plugins/plugins";
 import { decodeStream } from "../syntax/filters";
-import { deflate } from "../syntax/flate";
 import { ObjectStore } from "../syntax/store";
 import { deref, PdfDict, PdfStream, type PdfValue } from "../syntax/values";
+import { deflate } from "../syntax/zlib";
 import { DocumentImages, PdfImage } from "./image";
 
 const png = (source: Omit<PngSource, "data"> & { rows: number[][] }): Uint8Array =>

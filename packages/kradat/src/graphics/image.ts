@@ -3,9 +3,9 @@
 import type { DecodedImage, PluginSet } from "../plugins/plugins";
 import { plainBytes, sameBytes } from "../syntax/bytes";
 import { PdfError } from "../syntax/errors";
-import { deflate } from "../syntax/flate";
 import type { ObjectStore } from "../syntax/store";
 import { PdfDict, PdfName, type PdfRef, PdfStream } from "../syntax/values";
+import { deflate } from "../syntax/zlib";
 import { readJpeg } from "./jpeg";
 import { Matrix } from "./matrix";
 import { readPng } from "./png";

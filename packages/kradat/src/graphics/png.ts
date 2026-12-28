@@ -3,8 +3,8 @@
 import { ByteBuffer } from "../syntax/bytes";
 import { PdfError } from "../syntax/errors";
 import { undoPngPredictor } from "../syntax/filters";
-import { deflate, inflate } from "../syntax/flate";
 import { PdfDict, PdfName, PdfString } from "../syntax/values";
+import { deflate, inflate } from "../syntax/zlib";
 import type { ImageData } from "./image";
 
 const ColorType = {

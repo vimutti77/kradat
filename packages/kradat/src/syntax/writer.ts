@@ -2,7 +2,6 @@
 
 import { ascii, ByteBuffer, plainBytes, randomBytes } from "./bytes";
 import { PdfError } from "./errors";
-import { deflate } from "./flate";
 import type { Security } from "./security";
 import { serialize } from "./serialize";
 import type { ObjectStore, SourceFile } from "./store";
@@ -17,6 +16,7 @@ import {
   type PdfValue,
 } from "./values";
 import type { XrefEntry } from "./xref";
+import { deflate } from "./zlib";
 
 export interface WriteOptions {
   /** Such as `1.7`. Raised if something in the file needs a later one */

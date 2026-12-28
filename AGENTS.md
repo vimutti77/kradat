@@ -53,6 +53,8 @@ types can come from anywhere (`import type`).
 `packages/test-utils/src/structure.test.ts` checks this and the other rules for imports:
 
 - Published code imports nothing from `node:` and nothing that its `package.json` does not list.
+  What Node.js and Bun do better comes from `process.getBuiltinModule`, with our own code for browsers:
+  `syntax/zlib.ts`.
 - Relative imports stay in their package. Other packages are imported by name.
 
 ## Before you start

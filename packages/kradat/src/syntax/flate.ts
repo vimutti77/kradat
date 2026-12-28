@@ -1,9 +1,9 @@
 /**
  * Deflate compression (RFC 1951) in its zlib wrapping (RFC 1950).
  *
- * The compression that JavaScript runtimes have built in is either not the same
- * everywhere, or gives nothing at all for damaged data. PDF files need what can
- * still be read of it.
+ * For browsers, and for damaged data: PDF files need what can still be read of it, and
+ * what JavaScript runtimes have built in gives nothing at all. `zlib.ts` uses that for
+ * everything else.
  */
 
 import { ByteBuffer } from "./bytes";
