@@ -5,6 +5,7 @@
  */
 
 import { Glob } from "bun";
+import { existsSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -44,14 +45,9 @@ await Bun.build({
   ],
 });
 
+const built = files.map(file => join(outdir, file.replace(/\.ts$/, ".js")));
 const { exited } = Bun.spawn(
-  [
-    "node",
-    "--enable-source-maps",
-    "--test",
-    "--test-reporter=dot",
-    ...files.map(file => join(outdir, file.replace(/\.ts$/, ".js"))),
-  ],
+  ["node", "--enable-source-maps", "--test", "--test-reporter=dot", ...built],
   {
     cwd: root,
     // As `bun test` does it
@@ -61,3 +57,13 @@ const { exited } = Bun.spawn(
 );
 
 process.exitCode = await exited;
+
+// Windows Defender takes the one with damaged PDF files for an attack now and then
+const gone = built.filter(file => !existsSync(file));
+
+if (gone.length > 0) {
+  console.error(
+    `Another program removed these tests, such as one that looks for viruses. Try again:\n${gone.join("\n")}`,
+  );
+  process.exitCode ||= 1;
+}
