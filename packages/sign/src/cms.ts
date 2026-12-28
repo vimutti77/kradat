@@ -1,65 +1,26 @@
 /** Writes signatures as PDF files have them: CMS (RFC 5652) with the additions of CAdES. */
 
-import { Asn1, encode, integer, NULL, octetString, oid, sequence, setOf, tagged } from "./asn1";
-import { HASH_SIZES, type SignatureAlgorithm, type Signer } from "./signer";
-import { digest, type HashName } from "./web-crypto";
+import { hashFor, hashId, writeAlgorithm } from "./algorithms";
+import { Asn1, encode, integer, octetString, oid, sequence, setOf, tagged } from "./asn1";
+import type { Signer } from "./signer";
+import { digest } from "./web-crypto";
 
-const SIGNED_DATA = oid("1.2.840.113549.1.7.2");
-const DATA = oid("1.2.840.113549.1.7.1");
+/** What contents and attributes are called */
+export const Id = {
+  data: "1.2.840.113549.1.7.1",
+  signedData: "1.2.840.113549.1.7.2",
+  contentType: "1.2.840.113549.1.9.3",
+  messageDigest: "1.2.840.113549.1.9.4",
+  signingTime: "1.2.840.113549.1.9.5",
+  timestampInfo: "1.2.840.113549.1.9.16.1.4",
+  /** Which certificate belongs to the signature. The old one is always with SHA-1 */
+  oldSigningCertificate: "1.2.840.113549.1.9.16.2.12",
+  signingCertificate: "1.2.840.113549.1.9.16.2.47",
+  timestamp: "1.2.840.113549.1.9.16.2.14",
+} as const;
 
-const CONTENT_TYPE = oid("1.2.840.113549.1.9.3");
-const MESSAGE_DIGEST = oid("1.2.840.113549.1.9.4");
-const SIGNING_CERTIFICATE = oid("1.2.840.113549.1.9.16.2.47");
-const TIMESTAMP = oid("1.2.840.113549.1.9.16.2.14");
-
-const RSA = oid("1.2.840.113549.1.1.1");
-const RSA_PSS = oid("1.2.840.113549.1.1.10");
-const MASK_GENERATION = oid("1.2.840.113549.1.1.8");
-const ED25519 = oid("1.3.101.112");
-
-const HASHES: Record<HashName, Uint8Array> = {
-  "SHA-256": oid("2.16.840.1.101.3.4.2.1"),
-  "SHA-384": oid("2.16.840.1.101.3.4.2.2"),
-  "SHA-512": oid("2.16.840.1.101.3.4.2.3"),
-};
-
-const ECDSA: Record<HashName, Uint8Array> = {
-  "SHA-256": oid("1.2.840.10045.4.3.2"),
-  "SHA-384": oid("1.2.840.10045.4.3.3"),
-  "SHA-512": oid("1.2.840.10045.4.3.4"),
-};
-
-/** The hash of the document that goes with a signature. For Ed25519, RFC 8419 says which one. */
-export const hashFor = (algorithm: SignatureAlgorithm): HashName =>
-  algorithm.name === "Ed25519" ? "SHA-512" : algorithm.hash;
-
-/** The name of a hash. What comes after it is left out, as RFC 5754 asks for */
-export const hashId = (hash: HashName): Uint8Array => sequence(HASHES[hash]);
-
-function algorithmId(algorithm: SignatureAlgorithm): Uint8Array {
-  switch (algorithm.name) {
-    case "RSASSA-PKCS1-v1_5":
-      return sequence(RSA, NULL);
-    case "ECDSA":
-      return sequence(ECDSA[algorithm.hash]);
-    case "Ed25519":
-      return sequence(ED25519);
-    case "RSA-PSS": {
-      const hash = sequence(HASHES[algorithm.hash], NULL);
-
-      return sequence(
-        RSA_PSS,
-        sequence(
-          tagged(0, hash),
-          tagged(1, sequence(MASK_GENERATION, hash)),
-          tagged(2, integer(HASH_SIZES[algorithm.hash])),
-        ),
-      );
-    }
-  }
-}
-
-const attribute = (type: Uint8Array, value: Uint8Array): Uint8Array => sequence(type, setOf(value));
+const attribute = (type: string, value: Uint8Array): Uint8Array =>
+  sequence(oid(type), setOf(value));
 
 /** Say in another way what a value is, without changing it */
 const retagged = (tag: number, value: Uint8Array): Uint8Array =>
@@ -78,9 +39,9 @@ export async function signedAttributes(data: Uint8Array, signer: Signer): Promis
   const id = hash === "SHA-256" ? [octetString(own)] : [hashId(hash), octetString(own)];
 
   return setOf(
-    attribute(CONTENT_TYPE, DATA),
-    attribute(MESSAGE_DIGEST, octetString(document)),
-    attribute(SIGNING_CERTIFICATE, sequence(sequence(sequence(...id)))),
+    attribute(Id.contentType, oid(Id.data)),
+    attribute(Id.messageDigest, octetString(document)),
+    attribute(Id.signingCertificate, sequence(sequence(sequence(...id)))),
   );
 }
 
@@ -102,14 +63,14 @@ export function signedData({
   const hash = hashId(hashFor(algorithm));
 
   return sequence(
-    SIGNED_DATA,
+    oid(Id.signedData),
     tagged(
       0,
       sequence(
         integer(1),
         setOf(hash),
         // Of the document there is only the hash
-        sequence(DATA),
+        sequence(oid(Id.data)),
         retagged(0xa0, setOf(...certificates.map(({ bytes }) => bytes))),
         setOf(
           sequence(
@@ -117,9 +78,9 @@ export function signedData({
             sequence(own.issuer, own.serial),
             hash,
             retagged(0xa0, attributes),
-            algorithmId(algorithm),
+            writeAlgorithm(algorithm),
             octetString(signature),
-            ...(timestamp ? [tagged(1, attribute(TIMESTAMP, timestamp))] : []),
+            ...(timestamp ? [tagged(1, attribute(Id.timestamp, timestamp))] : []),
           ),
         ),
       ),

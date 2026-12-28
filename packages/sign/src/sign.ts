@@ -1,10 +1,10 @@
 import { type AllowedChanges, type PdfDocument, PdfError, PdfName, PdfString } from "kradat";
 
-import { Asn1, integer, sequence } from "./asn1";
+import { curveIn, fitsKey, KEY_TYPES, toFileFormat } from "./algorithms";
 import { signedAttributes, signedData } from "./cms";
-import { curveIn, KEY_TYPES, paramsOf, type Signer } from "./signer";
+import type { Signer } from "./signer";
 import { requestTimestamp, TIMESTAMP_SIZE, type TimestampSource } from "./timestamp";
-import { source, subtle } from "./web-crypto";
+import { source } from "./web-crypto";
 
 export interface SignOptions {
   /** Who signs, such as what `readP12()` gives */
@@ -93,41 +93,12 @@ export async function sign(pdf: PdfDocument, options: SignOptions): Promise<Uint
 /** Sign, and see if the signature is good. Others would only find out when they open the file. */
 async function makeSignature(data: Uint8Array, signer: Signer): Promise<Uint8Array> {
   const { publicKey, name } = signer.certificates[0];
-  const { algorithm } = signer;
   const made = await signer.sign(source(data));
-  const id = publicKey.at(0);
-  const curve = curveIn(id);
-  let signature = made;
-  let numbers = made;
+  const curve = curveIn(publicKey.at(0));
+  const signature = curve ? toFileFormat(made, curve) : made;
 
-  if (algorithm.name === "ECDSA") {
-    // Web Crypto has the two numbers one after the other, and signatures have them in ASN.1
-    if (curve && made.length === curve.size * 2) {
-      signature = sequence(
-        integer(made.subarray(0, curve.size)),
-        integer(made.subarray(curve.size)),
-      );
-    } else if (curve) {
-      numbers = joinNumbers(made, curve.size);
-    }
-  }
-
-  let key: CryptoKey;
-
-  try {
-    key = await subtle().importKey(
-      "spki",
-      source(publicKey.bytes),
-      algorithm.name === "ECDSA" ? { ...algorithm, namedCurve: curve?.name } : algorithm,
-      false,
-      ["verify"],
-    );
-  } catch {
-    // The key is of a kind that a service or a device knows, but not the platform
-    return signature;
-  }
-
-  if (!(await subtle().verify(paramsOf(algorithm), key, source(numbers), source(data)))) {
+  // A service or a device can know a kind of key that the platform does not. Then nobody can tell
+  if ((await fitsKey(publicKey, signer.algorithm, signature, data)) === false) {
     throw new PdfError(
       "invalid-use",
       `The signature does not fit the certificate of "${name}". It is that of another key, or ` +
@@ -136,19 +107,4 @@ async function makeSignature(data: Uint8Array, signer: Signer): Promise<Uint8Arr
   }
 
   return signature;
-}
-
-/** The two numbers of an ECDSA signature, each with as many bytes as the curve needs */
-function joinNumbers(signature: Uint8Array, size: number): Uint8Array {
-  const joined = new Uint8Array(size * 2);
-
-  for (const i of [0, 1]) {
-    const number = Asn1.read(signature).at(i).content;
-    const start = number.findIndex(byte => byte !== 0);
-    const bytes = number.subarray(Math.max(start, 0));
-
-    joined.set(bytes, size * (i + 1) - bytes.length);
-  }
-
-  return joined;
 }

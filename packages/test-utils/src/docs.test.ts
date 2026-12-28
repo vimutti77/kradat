@@ -69,6 +69,16 @@ const signingSamples = {
 const signer = await signing.readP12(p12File, "secret");
 const { certificates } = signer;
 
+/** Signed by two people, with changes in between. */
+const contractFile = await (async () => {
+  const pdf = PdfDocument.load(makeForm());
+
+  await signing.sign(pdf, { signer });
+  pdf.form.fill({ agree: true });
+
+  return signing.sign(pdf, { signer });
+})();
+
 const logo = makePng({
   width: 1,
   height: 1,
@@ -104,6 +114,7 @@ function samples(): Record<string, unknown> {
     otherFile: file,
     protectedFile: other.save(),
     formFile: makeForm(),
+    contractFile,
     fontFile,
     font: Font.load(fontFile),
     japaneseFont: Font.load(fontFile),

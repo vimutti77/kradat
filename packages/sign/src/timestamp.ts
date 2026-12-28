@@ -2,8 +2,8 @@
 
 import { PdfError } from "kradat";
 
+import { hashId } from "./algorithms";
 import { Asn1, encode, integer, octetString, sameBytes, sequence, Tag } from "./asn1";
-import { hashId } from "./cms";
 import { digest, source } from "./web-crypto";
 
 /**

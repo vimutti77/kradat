@@ -1,0 +1,448 @@
+import { bytesOf, makePdf, streamSource, textOf } from "@kradat/test-utils";
+import { describe, expect, it } from "bun:test";
+import {
+  type AllowedChanges,
+  PdfDict,
+  PdfDocument,
+  PdfName,
+  type PdfRef,
+  type PdfStream,
+  PdfString,
+} from "kradat";
+import { readFileSync } from "node:fs";
+
+import { checkSignatures, type SignatureCheck } from "./check-signatures";
+import { readP12 } from "./p12";
+import { sign } from "./sign";
+
+const signer = await readP12(readFileSync("packages/sign/fixtures/p256-3des.p12"), "secret");
+
+/** Two pages with a font in common, and an object 9 that is missing although a page names it */
+const OBJECTS: Record<number, string> = {
+  1: "<</Type/Catalog/Pages 2 0 R/StructTreeRoot 10 0 R/OpenAction[3 0 R/Fit]>>",
+  2: "<</Type/Pages/Kids[3 0 R 4 0 R]/Count 2/MediaBox[0 0 200 200]/Resources<</Font<</F 6 0 R>>>>>>",
+  3: "<</Type/Page/Parent 2 0 R/Contents 5 0 R/StructParents 0>>",
+  4: "<</Type/Page/Parent 2 0 R/Contents[5 0 R 9 0 R]>>",
+  5: streamSource("BT /F 12 Tf 20 100 Td (Pay 100) Tj ET"),
+  6: "<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>",
+  10: "<</Type/StructTreeRoot/K[11 0 R]/ParentTree<</Nums[0[12 0 R]]>>/ParentTreeNextKey 1>>",
+  11: "<</Type/StructElem/S/Document/P 10 0 R/K[12 0 R]>>",
+  12: "<</Type/StructElem/S/P/P 11 0 R/Pg 3 0 R/K 0>>",
+};
+
+const place = { x: 10, y: 10, width: 80, height: 20 };
+
+/** A form that one person has to fill in, and two have to sign */
+function makeForm(objects = OBJECTS): PdfDocument {
+  const pdf = PdfDocument.load(makePdf({ objects }));
+  const [page] = pdf.pages;
+
+  pdf.form.addTextField("name", { page, ...place });
+  pdf.form.addTextField("address.city", { page, ...place, y: 40 });
+  pdf.form.addSignatureField("seller", { page, ...place, y: 70 });
+  pdf.form.addSignatureField("buyer", { page, ...place, y: 100 });
+  page.annotations.addNote({ x: 150, y: 10, contents: "Please sign" });
+
+  return pdf;
+}
+
+interface Scenario {
+  document?: PdfDocument;
+  allowedChanges?: AllowedChanges;
+}
+
+/** Sign, change something in the signed file, and see what the first signature says to that. */
+async function changed(
+  change: (pdf: PdfDocument) => unknown,
+  { document = makeForm(), allowedChanges }: Scenario = {},
+): Promise<SignatureCheck & { list: string[] }> {
+  const pdf = PdfDocument.load(await sign(document, { signer, field: "seller", allowedChanges }));
+
+  await change(pdf);
+
+  const [first] = await checkSignatures(pdf.save());
+
+  return { ...first, list: first.laterChanges.map(item => Object.values(item).join(" ")).sort() };
+}
+
+const stampOf = (pdf: PdfDocument, text: string) => {
+  const stamp = pdf.createStamp({ width: 80, height: 20 });
+
+  stamp.drawText(text, { x: 0, y: 0 });
+
+  return stamp;
+};
+
+const objectOf = (pdf: PdfDocument, ref: PdfRef | undefined): PdfDict => ref?.value as PdfDict;
+
+const signAs = (pdf: PdfDocument, field: string): Promise<Uint8Array> =>
+  sign(pdf, { signer, field });
+
+describe("later changes", () => {
+  it("are found wherever they are", async () => {
+    const cases: [string[], (pdf: PdfDocument) => unknown][] = [
+      [[], () => undefined],
+      [["info"], pdf => (pdf.info.title = "Another title")],
+      [["field name"], pdf => pdf.form.fill({ name: "Mali" })],
+      [["field address.city"], pdf => pdf.form.fill({ "address.city": "Chiang Mai" })],
+      [["comment 1"], pdf => pdf.pages[1].annotations.addNote({ x: 0, y: 0, contents: "New" })],
+      [["comment 0"], pdf => [...pdf.pages[0].annotations][0].dict.set("Contents", undefined)],
+      [["comment 0"], pdf => [...pdf.pages[0].annotations][0].remove()],
+      [["page 1"], pdf => pdf.pages[1].drawText("not", { x: 60, y: 80 })],
+      [["other Pages", "page 2"], pdf => pdf.addPage()],
+      [["other Pages", "page 1"], pdf => pdf.removePage(1)],
+      [["other Outlines"], pdf => pdf.bookmarks.add({ title: "New", page: pdf.pages[0] })],
+      [["other Names"], pdf => pdf.attachments.add("new.txt", new Uint8Array(1))],
+      [["other Lang"], pdf => (pdf.language = "th")],
+      // To another page, which itself is the same
+      [
+        ["other OpenAction"],
+        pdf => pdf.catalog.set("OpenAction", [pdf.pages[1].ref, PdfName.of("Fit")]),
+      ],
+      // What comes last is on top
+      [["page 0"], pdf => pdf.pages[0].dict.array("Annots")?.reverse()],
+    ];
+
+    for (const [expected, change] of cases) {
+      const { list, isIntact } = await changed(change);
+
+      expect(list).toEqual(expected);
+      expect(isIntact).toBe(expected.join() === "" || expected.join() === "info");
+    }
+  });
+
+  it("are found in what pages refer to", async () => {
+    const font = (pdf: PdfDocument) => objectOf(pdf, pdf.objects.ref(6));
+    const tree = (pdf: PdfDocument) => objectOf(pdf, pdf.objects.ref(2));
+    const cases: [string[], (pdf: PdfDocument) => unknown][] = [
+      [["page 0", "page 1"], pdf => font(pdf).set("BaseFont", PdfName.of("Symbol"))],
+      [["page 0", "page 1"], pdf => tree(pdf).set("MediaBox", [0, 0, 200, 90])],
+      [["other Pages"], pdf => tree(pdf).set("Count", 1)],
+      // Object 9 did not exist when the document was signed, but the page shows it
+      [["page 1"], pdf => pdf.objects.set(pdf.objects.ref(9), pdf.objects.ref(5).value)],
+      [
+        ["page 0", "page 1"],
+        pdf => (pdf.objects.ref(5).value as PdfStream).setData(new Uint8Array(1)),
+      ],
+    ];
+
+    for (const [expected, change] of cases) {
+      const { list, problems } = await changed(change);
+
+      expect(list).toEqual(expected);
+      expect(problems).toEqual(["later-changes"]);
+    }
+  });
+
+  it("can be more signatures", async () => {
+    const existing = await changed(pdf => signAs(pdf, "buyer"));
+    const added = await changed(pdf => signAs(pdf, "witness"));
+    const below = await changed(pdf => signAs(pdf, "witnesses.first"));
+    const looks = await changed(pdf => {
+      pdf.form.signatureField("buyer").setLook(stampOf(pdf, "Signed"));
+
+      return signAs(pdf, "buyer");
+    });
+
+    expect(existing.list).toEqual(["signature buyer"]);
+    expect(added.list).toEqual(["signature witness"]);
+    expect(below.list).toEqual(["signature witnesses.first"]);
+    expect(looks.list).toEqual(["signature buyer"]);
+
+    for (const { isIntact } of [existing, added, below, looks]) {
+      expect(isIntact).toBe(true);
+    }
+  });
+
+  it("can be timestamps for the whole document", async () => {
+    const { list, isIntact } = await changed(
+      pdf =>
+        pdf.saveSigned(
+          {
+            size: 10,
+            entries: {
+              Type: PdfName.of("DocTimeStamp"),
+              SubFilter: PdfName.of("ETSI.RFC3161"),
+            },
+          },
+          () => Promise.resolve(new Uint8Array(1)),
+        ),
+      { allowedChanges: "nothing" },
+    );
+
+    expect(list).toEqual(["timestamp Signature1"]);
+    expect(isIntact).toBe(true);
+  });
+
+  it("are never fine in the form itself", async () => {
+    const field = (pdf: PdfDocument, name: string): PdfDict => pdf.form.get(name)?.dict as PdfDict;
+    const addField = (pdf: PdfDocument, entries: ConstructorParameters<typeof PdfDict>[0]) =>
+      pdf.catalog
+        .dict("AcroForm")
+        ?.array("Fields")
+        ?.push(pdf.objects.add(new PdfDict(entries)));
+    const widget = (pdf: PdfDocument) => ({
+      ...{ Type: PdfName.of("Annot"), Subtype: PdfName.of("Widget"), Rect: [0, 0, 200, 200] },
+      AP: new PdfDict({ N: stampOf(pdf, "Pay 900").ref }),
+    });
+    const cases: [string[], (pdf: PdfDocument) => unknown][] = [
+      // They have to be signed
+      [
+        ["other AcroForm", "page 0"],
+        pdf => pdf.form.addSignatureField("new", { page: pdf.pages[0] }),
+      ],
+      [
+        ["other AcroForm", "page 0"],
+        pdf => pdf.form.addTextField("new", { page: pdf.pages[0], ...place }),
+      ],
+      [["other AcroForm", "page 0"], pdf => pdf.form.textField("name").remove()],
+      [["other AcroForm"], pdf => field(pdf, "name").set("Rect", [0, 0, 200, 200])],
+      [
+        ["other AcroForm"],
+        pdf => pdf.catalog.dict("AcroForm")?.set("XFA", new PdfString(new Uint8Array(1))),
+      ],
+      // What it says can be changed as well as what it looks like
+      [
+        ["other AcroForm", "other Perms"],
+        pdf => field(pdf, "seller").dict("V")?.set("Reason", PdfString.ofText("No")),
+      ],
+      [
+        ["other AcroForm"],
+        pdf => field(pdf, "seller").set("AP", new PdfDict(widget(pdf)).raw("AP")),
+      ],
+      // Only look as if they were signatures
+      [
+        ["other AcroForm"],
+        pdf =>
+          addField(pdf, {
+            ...{ T: PdfString.ofText("new"), FT: PdfName.of("Tx") },
+            V: new PdfDict({ Contents: PdfString.ofText("Pay 900") }),
+          }),
+      ],
+      [
+        ["other AcroForm"],
+        pdf =>
+          addField(pdf, {
+            T: PdfString.ofText("new"),
+            Kids: [
+              new PdfDict({
+                ...{ T: PdfString.ofText("signature"), FT: PdfName.of("Sig") },
+                V: new PdfDict({ Contents: PdfString.ofText("") }),
+              }),
+              new PdfDict(widget(pdf)),
+            ],
+          }),
+      ],
+      // Looks like a field, but is none
+      [
+        ["page 0"],
+        pdf => pdf.pages[0].dict.array("Annots")?.push(pdf.objects.add(new PdfDict(widget(pdf)))),
+      ],
+    ];
+
+    for (const [expected, change] of cases) {
+      const { list, isIntact } = await changed(change, { allowedChanges: "comments" });
+
+      expect(list).toEqual(expected);
+      expect(isIntact).toBe(false);
+    }
+  });
+
+  it("are fine if the signature allows them", async () => {
+    const changes: [AllowedChanges[], (pdf: PdfDocument) => unknown][] = [
+      [["nothing", "forms", "comments"], pdf => (pdf.info.title = "Another title")],
+      [["forms", "comments"], pdf => pdf.form.fill({ name: "Mali" })],
+      [["comments"], pdf => pdf.pages[0].annotations.addNote({ x: 0, y: 0, contents: "New" })],
+      [[], pdf => pdf.pages[0].drawText("not", { x: 60, y: 80 })],
+    ];
+
+    for (const [allowed, change] of changes) {
+      for (const allowedChanges of ["nothing", "forms", "comments"] as const) {
+        const check = await changed(change, { allowedChanges });
+
+        expect(check.allowedChanges).toBe(allowedChanges);
+        expect(check.isIntact).toBe(allowed.includes(allowedChanges));
+      }
+    }
+
+    // Kradat itself refuses to sign what allows nothing, but only if the catalog says so as well
+    const document = makeForm();
+    const params = new PdfDict({ P: 1 });
+    const reference = new PdfDict({
+      TransformMethod: PdfName.of("DocMDP"),
+      TransformParams: params,
+    });
+
+    await document.saveSigned(
+      { field: "seller", size: 10, entries: { Reference: [reference] } },
+      () => Promise.resolve(new Uint8Array(1)),
+    );
+    await signAs(document, "buyer");
+
+    const [first] = await checkSignatures(document.save());
+
+    expect(first.laterChanges).toEqual([{ type: "signature", field: "buyer" }]);
+    expect(first.problems).toContain("later-changes");
+    // Another signature needs a document that others may sign
+    expect((await changed(pdf => signAs(pdf, "buyer"), { allowedChanges: "forms" })).isIntact).toBe(
+      true,
+    );
+  });
+
+  it("are not fine in fields that a signature locks", async () => {
+    const locked =
+      (action: string, ...names: string[]) =>
+      (): Scenario => {
+        const document = makeForm();
+
+        document.form.signatureField("seller").dict.set(
+          "Lock",
+          new PdfDict({
+            Action: PdfName.of(action),
+            Fields: names.map(name => PdfString.ofText(name)),
+          }),
+        );
+
+        return { document, allowedChanges: "forms" };
+      };
+    const fill = async (scenario: () => Scenario): Promise<boolean[]> => {
+      const city = await changed(pdf => pdf.form.fill({ "address.city": "Bangkok" }), scenario());
+      const name = await changed(pdf => pdf.form.fill({ name: "Mali" }), scenario());
+
+      return [city.isIntact, name.isIntact];
+    };
+
+    expect(await fill(locked("Include", "address"))).toEqual([false, true]);
+    expect(await fill(locked("Exclude", "address"))).toEqual([true, false]);
+    expect(await fill(locked("All"))).toEqual([false, false]);
+    expect(
+      (await changed(pdf => signAs(pdf, "buyer"), locked("Include", "buyer")())).isIntact,
+    ).toBe(false);
+  });
+
+  it("are not what other programs do while they sign", async () => {
+    // Acrobat: fields that are locked can no longer be filled in, and new ones can have fonts
+    const acrobat = await changed(async pdf => {
+      const form = pdf.catalog.dict("AcroForm");
+      const fonts = form?.dict("DR")?.dict("Font");
+
+      pdf.form.textField("name").readOnly = true;
+      fonts?.set("New", fonts.raw(fonts.keys()[0]));
+      form?.set("NeedAppearances", true);
+      await signAs(pdf, "buyer");
+    });
+    // iText: a mark in the page tree, and a drawing whose name it takes again
+    const document = makeForm();
+    const draw = (pdf: PdfDocument, text: string) =>
+      pdf.catalog
+        .dict("AcroForm")
+        ?.dict("DR")
+        ?.set("XObject", new PdfDict({ FRM: stampOf(pdf, text).ref }));
+
+    draw(document, "First");
+
+    const itext = await changed(
+      async pdf => {
+        objectOf(pdf, pdf.objects.ref(2)).set("ITXT", PdfString.ofText("5.0.0"));
+        draw(pdf, "Second");
+        await signAs(pdf, "buyer");
+      },
+      { document },
+    );
+
+    // A field could show that drawing, if it does not have its own
+    const without = makeForm();
+
+    without.form.textField("name").dict.dict("AP")?.stream("N")?.dict.delete("Resources");
+    draw(without, "First");
+
+    const { list } = await changed(pdf => draw(pdf, "Second"), { document: without });
+
+    expect(list).toEqual(["other AcroForm"]);
+    expect(acrobat.list).toEqual(["signature buyer"]);
+    expect(itext.list).toEqual(["signature buyer"]);
+  });
+
+  it("are not new tags for a signature, but other tags are", async () => {
+    const element = (pdf: PdfDocument, num: number): PdfDict => objectOf(pdf, pdf.objects.ref(num));
+    /** As Acrobat does it, with a new tree for the numbers */
+    const tag = (
+      pdf: PdfDocument,
+      entries: ConstructorParameters<typeof PdfDict>[0] = {},
+    ): void => {
+      const document = element(pdf, 11);
+      const reference = new PdfDict({
+        Type: PdfName.of("OBJR"),
+        Obj: pdf.objects.refOf(pdf.form.signatureField("buyer").dict),
+      });
+      const form = pdf.objects.add(
+        new PdfDict({ S: PdfName.of("Form"), P: pdf.objects.ref(11), K: reference, ...entries }),
+      );
+
+      document.set("K", [...(document.array("K") ?? []), form]);
+      element(pdf, 10)
+        .set("ParentTreeNextKey", 2)
+        .set(
+          "ParentTree",
+          pdf.objects.add(new PdfDict({ Nums: [0, [pdf.objects.ref(12)], 1, form] })),
+        );
+    };
+    const cases: [string[], (pdf: PdfDocument) => void][] = [
+      [[], pdf => tag(pdf)],
+      [["other StructTreeRoot"], pdf => tag(pdf, { ActualText: PdfString.ofText("Pay 900") })],
+      // Content of the page
+      [["other StructTreeRoot"], pdf => tag(pdf, { K: 0 })],
+      [["other StructTreeRoot"], pdf => element(pdf, 12).set("Alt", PdfString.ofText("Pay 900"))],
+      [["other StructTreeRoot"], pdf => element(pdf, 11).set("K", [])],
+      [
+        ["other StructTreeRoot"],
+        pdf => element(pdf, 10).set("ParentTree", new PdfDict({ Nums: [] })),
+      ],
+      [["other StructTreeRoot"], pdf => pdf.catalog.set("StructTreeRoot", undefined)],
+    ];
+
+    for (const [expected, change] of cases) {
+      const { list } = await changed(async pdf => {
+        change(pdf);
+        await signAs(pdf, "buyer");
+      });
+
+      expect(list).toEqual([...expected, "signature buyer"]);
+    }
+  });
+
+  it("are found in fields that the form does not list", async () => {
+    const unlisted = (): PdfDocument => {
+      const pdf = makeForm();
+      const form = pdf.catalog.dict("AcroForm");
+
+      // Only `seller` stays
+      form?.set("Fields", (form.array("Fields") ?? []).slice(2, 3));
+
+      return PdfDocument.load(pdf.save());
+    };
+    const filled = await changed(pdf => pdf.form.fill({ name: "Mali" }), { document: unlisted() });
+    const signed = await changed(pdf => signAs(pdf, "buyer"), { document: unlisted() });
+
+    expect(filled.list).toEqual(["field name"]);
+    expect(signed.list).toEqual(["signature buyer"]);
+  });
+
+  it("can be anything if the file is damaged", async () => {
+    const file = await sign(makeForm(), { signer, field: "seller" });
+    const pdf = PdfDocument.load(file);
+
+    pdf.info.title = "Another title";
+
+    const text = textOf(pdf.save());
+    // Every program has its own way to find the objects now
+    const damaged = bytesOf(
+      text.slice(0, file.length) +
+        text.slice(file.length).replace(/startxref\s+\d+/, "startxref 7"),
+    );
+    const [{ laterChanges, problems }] = await checkSignatures(damaged);
+
+    expect(laterChanges).toEqual([{ type: "other" }, { type: "info" }]);
+    expect(problems).toEqual(["later-changes"]);
+  });
+});

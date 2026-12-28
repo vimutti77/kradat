@@ -13,13 +13,13 @@ What is done and what comes next, in this order.
 - [x] Annotations: links, highlights, notes, text boxes and stamps
 - [x] Forms: read, fill, create, flatten and merge fields
 - [x] Signatures: `@kradat/sign`, with timestamps
+- [x] Checking signatures: who signed, and if the document was changed after that
 
 ## Next
 
-1. [ ] Checking signatures: who signed, and if the document was changed after that
-2. [ ] Writing systems that need more than a font says, such as Arabic and those of India:
+1. [ ] Writing systems that need more than a font says, such as Arabic and those of India:
        `@kradat/plugin-harfbuzz`
-3. [ ] Release: test the built packages in Bun, Node.js and browsers, and publish them
+2. [ ] Release: test the built packages in Bun, Node.js and browsers, and publish them
 
 ## Ideas
 

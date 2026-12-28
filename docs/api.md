@@ -10,7 +10,7 @@ what each option does.
 - [Form](#form): [fields](#fields), [adding fields](#adding-fields)
 - [Fonts, images and measures](#fonts-images-and-measures)
 - [Errors](#errors)
-- [Signing](#signing): `@kradat/sign`
+- [Signing](#signing) and [checking signatures](#checking-signatures): `@kradat/sign`
 - [Plugins](#plugins)
 - [The objects of a file](#the-objects-of-a-file)
 - [Types](#types)
@@ -332,10 +332,32 @@ The package `@kradat/sign`. Guide: [Signatures](signatures.md)
 | `createSigner({ key, certificates })` | Make a signer from a key of Web Crypto, or from its bytes                                                                                |
 | `readCertificates(file)`              | Read a file with certificates                                                                                                            |
 
-A `Certificate` has `name`, `issuerName`, `validFrom`, `validTo`, `serialNumber` and `bytes`. A `Signer` has `certificates`, an `algorithm` and `sign(data)`, so you can also write your own.
+A `Certificate` has `name`, `issuerName`, `validFrom`, `validTo`, `serialNumber` and `bytes`, and `equals(other)`
+compares it with another one. A `Signer` has `certificates`, an `algorithm` and `sign(data)`, so you can also
+write your own.
 
-These functions are asynchronous, but for `readCertificates()`. Nothing else in Kradat is, except for
-`pdf.saveSigned()`.
+The functions of this package are asynchronous, but for `readCertificates()`. Nothing else in Kradat is,
+except for `pdf.saveSigned()`.
+
+### Checking signatures
+
+`checkSignatures(file)` gives a list of all signatures, the oldest one first. If the file has a password, use
+the option `password`. Each signature has:
+
+|                                 | What it is                                                                                                                                                  |
+| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `isIntact`                      | Whether nothing is wrong. That does not say [if the name is true](signatures.md#find-out-who-it-was)                                                        |
+| `problems`                      | [What is wrong](signatures.md#what-can-be-wrong): `changed`, `later-changes`, `damaged`, `wrong-certificate`, `weak`, `unsupported`                         |
+| `certificate`                   | Whose key it was made with                                                                                                                                  |
+| `certificates`                  | All certificates that came with it                                                                                                                          |
+| `date`                          | When it was made, as the signer says                                                                                                                        |
+| `timestamp`                     | The date that a server has confirmed. It has the five above as well                                                                                         |
+| `type`                          | `signature`, or `timestamp` if a server has confirmed the date of the whole document                                                                        |
+| `field`                         | The name of the field that it is in                                                                                                                         |
+| `reason`, `location`, `contact` | What the signer says                                                                                                                                        |
+| `allowedChanges`                | `nothing`, `forms` or `comments`, if it says so                                                                                                             |
+| `laterChanges`                  | [What was changed after it](signatures.md#what-was-changed-after-it). The `type` is `signature`, `timestamp`, `field`, `comment`, `page`, `info` or `other` |
+| `signedFile`                    | The file as it was signed                                                                                                                                   |
 
 ## Plugins
 
@@ -362,7 +384,7 @@ For what the classes above do not cover. You need to know how PDF files are made
 | `page.ref`    | The reference to it. Layers, stamps and annotations have a `ref` as well                                                                      |
 | `PdfDict`     | A dictionary: `get()`, `set()`, `has()`, `delete()`, and `name()`, `text()`, `number()`, `dict()`, `array()` and others for one kind of value |
 | `PdfName`     | A name, from `PdfName.of("Page")`                                                                                                             |
-| `PdfString`   | A string, from `PdfString.ofText()` or `PdfString.ofDate()`                                                                                   |
+| `PdfString`   | A string, from `PdfString.ofText()` or `PdfString.ofDate()`. Read it with `text` or `date`                                                    |
 | `PdfStream`   | A `dict` with `data`. `decodeStream(stream)` unpacks it                                                                                       |
 | `PdfRef`      | A reference. Its `value` is the object                                                                                                        |
 

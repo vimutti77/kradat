@@ -3,6 +3,8 @@
 import { PdfError } from "kradat";
 
 export type HashName = "SHA-256" | "SHA-384" | "SHA-512";
+/** Old signatures have SHA-1, which nobody should use for new ones */
+export type AnyHash = HashName | "SHA-1";
 
 /** `crypto.subtle` of the platform. */
 export function subtle(): SubtleCrypto {
@@ -24,5 +26,5 @@ export const source = ({ buffer, byteOffset, length }: Uint8Array): Uint8Array<A
     ? new Uint8Array(buffer, byteOffset, length)
     : new Uint8Array(buffer, byteOffset, length).slice();
 
-export const digest = async (hash: HashName, data: Uint8Array): Promise<Uint8Array> =>
+export const digest = async (hash: AnyHash, data: Uint8Array): Promise<Uint8Array> =>
   new Uint8Array(await subtle().digest(hash, source(data)));

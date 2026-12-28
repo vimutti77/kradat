@@ -5,10 +5,11 @@ import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 
+import type { SignatureAlgorithm } from "./algorithms";
 import { Asn1, concat, encode, integer, octetString, sequence } from "./asn1";
 import { readP12 } from "./p12";
 import { sign, type SignOptions } from "./sign";
-import { createSigner, type SignatureAlgorithm, type Signer } from "./signer";
+import { createSigner, type Signer } from "./signer";
 import { source } from "./web-crypto";
 
 const { subtle } = crypto;

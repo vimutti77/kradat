@@ -5,7 +5,7 @@
  * are the classes below.
  */
 
-import { formatDate } from "./date";
+import { formatDate, parseDate } from "./date";
 import { decodeText, encodeText } from "./text-string";
 
 export type PdfValue =
@@ -66,6 +66,11 @@ export class PdfString {
   /** The bytes as a text string: UTF-16, UTF-8 or PDFDocEncoding. */
   get text(): string {
     return decodeText(this.bytes);
+  }
+
+  /** The bytes as a date, such as `D:20261231235959Z`, or undefined if it is none. */
+  get date(): Date | undefined {
+    return parseDate(this.text);
   }
 
   toString(): string {

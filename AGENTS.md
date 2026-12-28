@@ -35,7 +35,8 @@ packages/
       document/    PDF, pages, metadata, bookmarks, attachments, layers
       index.ts     the public API, and nothing else
   plugin-thai-break/ finds more Thai words than the platform
-  sign/              digital signatures. fixtures/make.sh makes the keys for its tests
+  sign/              digital signatures. fixtures/make.sh makes the keys for its tests, and
+                     make-signed.ts the signed files
   test-utils/        helpers for tests, not published
 docs/              for the people who use Kradat. roadmap.md is for us too
 scripts/

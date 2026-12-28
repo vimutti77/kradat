@@ -1,9 +1,11 @@
 import { PdfError } from "kradat";
 
-import { Asn1 } from "./asn1";
+import { Asn1, sameBytes } from "./asn1";
 
 /** Names in certificates (RFC 5280, 4.1.2.4), the best one for people first */
 const NAMES = ["2.5.4.3", "2.5.4.10", "2.5.4.11"];
+/** A hash of the key, which signatures can have instead of a name (4.2.1.2) */
+const KEY_ID = "2.5.29.14";
 
 /** A certificate says whose key it is, and who vouches for that (RFC 5280). */
 export class Certificate {
@@ -21,6 +23,8 @@ export class Certificate {
   readonly issuer: Uint8Array;
   /** @internal The key that checks signatures */
   readonly publicKey: Asn1;
+  /** @internal What signatures can call it by, if it has that */
+  readonly keyId: Uint8Array | undefined;
 
   constructor(
     /** The certificate in the format DER */
@@ -28,7 +32,7 @@ export class Certificate {
   ) {
     const { items } = Asn1.read(bytes).at(0);
     // The version comes first, but can be left out
-    const [serial, , issuer, validity, subject, publicKey] =
+    const [serial, , issuer, validity, subject, publicKey, ...others] =
       items[0]?.tag === 0xa0 ? items.slice(1) : items;
 
     if (!publicKey) {
@@ -45,6 +49,20 @@ export class Certificate {
     this.validFrom = validity.at(0).date;
     this.validTo = validity.at(1).date;
     this.publicKey = publicKey;
+
+    const extensions = others.find(({ tag }) => tag === 0xa3)?.at(0).items ?? [];
+    const keyId = extensions.find(extension => extension.at(0).oid === KEY_ID);
+
+    // The value comes last, and is ASN.1 once more
+    this.keyId = keyId && Asn1.read(keyId.at(keyId.items.length - 1).octets).octets;
+  }
+
+  /**
+   * Whether this is the same certificate, to find out if someone you know has signed. Names and
+   * serial numbers do not tell: anyone can make a certificate that has the same ones.
+   */
+  equals(other: Certificate | undefined): boolean {
+    return other !== undefined && sameBytes(this.bytes, other.bytes);
   }
 }
 

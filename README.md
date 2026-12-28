@@ -93,7 +93,8 @@ for (const page of PdfDocument.load(file).pages) {
 - **Read scans.** Text in a picture needs text recognition.
 - **Write from right to left**, as in Arabic and Hebrew, or write Khmer and the scripts of India. That is on the
   [roadmap](docs/roadmap.md).
-- **Check signatures.** It can sign, and checking comes next.
+- **Say if a certificate can be trusted.** It checks if a document is as it was signed, but not if the name of the
+  signer is true.
 - **Read WOFF2 fonts.** TTF, OTF, TTC and WOFF files work.
 
 ## Other libraries
@@ -113,6 +114,7 @@ it, or only through its low-level objects.
 | Protect with a password           | AES-256 | AES-256          | –                  | AES-256                   | AES-256            | RC4            |
 | Save only what changed            | ✓       | ✓                | –                  | ✓                         | –                  | –              |
 | Sign                              | ✓       | ✓                | –                  | –                         | –                  | –              |
+| Check signatures                  | ✓       | –                | –                  | –                         | –                  | –              |
 | Links and comments                | ✓       | ✓                | –                  | –                         | add                | add            |
 | Bookmarks                         | ✓       | –                | –                  | –                         | add                | add            |
 | Attachments                       | ✓       | ✓                | add                | ✓                         | add                | –              |
@@ -125,7 +127,7 @@ it, or only through its low-level objects.
 | Tags for screen readers           | –       | –                | –                  | –                         | ✓                  | –              |
 
 Compared in December 2026, with LibPDF 0.5.4, pdf-lib 1.17.1, @cantoo/pdf-lib 2.11.1, PDFKit 0.21.0 and jsPDF 4.2.1.
-Signing with Kradat takes `@kradat/sign`, and font files take one more package with the two pdf-libs.
+Signatures with Kradat take `@kradat/sign`, and font files take one more package with the two pdf-libs.
 Is something wrong or out of date? [Tell us](https://github.com/vimutti77/kradat/issues).
 
 [libpdf]: https://github.com/LibPDF-js/core
@@ -145,7 +147,7 @@ Guides:
 - [Reading text](docs/reading-text.md): extract and find text, with its positions
 - [Links and comments](docs/annotations.md): add, read, change and flatten them
 - [Forms](docs/forms.md): fill in, add, read and flatten fields
-- [Signatures](docs/signatures.md): sign with a certificate, and with a timestamp
+- [Signatures](docs/signatures.md): sign with a certificate, and check who has signed
 
 | Package                                                             | What it is for               |
 | ------------------------------------------------------------------- | ---------------------------- |
