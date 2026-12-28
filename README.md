@@ -10,7 +10,7 @@ in Bun, Node.js and browsers.
 - **Text in many languages.** Accents and vowel signs are where the font wants them. Lines end where
   readers expect it, also in Chinese, Japanese and Thai, which have no spaces between words. Hebrew and Arabic
   go from right to left. Arabic, Khmer and the scripts of India take [a plugin](docs/drawing.md#languages).
-- **Two dependencies**, for encryption and hashes. They have none of their own.
+- **No dependencies.** `npm install` gets one package.
 
 ## Install
 

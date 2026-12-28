@@ -27,10 +27,6 @@
     "packages/kradat": {
       "name": "kradat",
       "version": "0.1.0",
-      "dependencies": {
-        "@noble/ciphers": "^2.5.0",
-        "@noble/hashes": "^2.5.1",
-      },
     },
     "packages/plugin-harfbuzz": {
       "name": "@kradat/plugin-harfbuzz",
@@ -59,9 +55,6 @@
     "packages/sign": {
       "name": "@kradat/sign",
       "version": "0.1.0",
-      "dependencies": {
-        "@noble/hashes": "^2.5.1",
-      },
       "devDependencies": {
         "kradat": "workspace:^",
       },

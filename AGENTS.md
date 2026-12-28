@@ -54,7 +54,7 @@ types can come from anywhere (`import type`).
 
 - Published code imports nothing from `node:` and nothing that its `package.json` does not list.
   What Node.js and Bun do better comes from `process.getBuiltinModule`, with our own code for browsers:
-  `syntax/zlib.ts`.
+  `syntax/zlib.ts` and `syntax/crypto.ts`.
 - Relative imports stay in their package. Other packages are imported by name.
 
 ## Before you start

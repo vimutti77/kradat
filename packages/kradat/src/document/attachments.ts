@@ -1,6 +1,5 @@
-import { md5 } from "@noble/hashes/legacy.js";
-
 import { plainBytes } from "../syntax/bytes";
+import { md5 } from "../syntax/crypto";
 import { parseDate } from "../syntax/date";
 import { decodeStream } from "../syntax/filters";
 import { readNameTree, writeNameTree } from "../syntax/name-tree";
