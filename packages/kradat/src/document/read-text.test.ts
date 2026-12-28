@@ -409,8 +409,18 @@ describe("content", () => {
 
   it("comes to an end if forms use each other again and again", () => {
     let next = form(`BT /F 10 Tf ${at(10, 100, "a")} ET`);
+    let count = 0;
+    const { dict: inner } = next;
+    const numbers = inner.numbers.bind(inner);
 
-    // Each one twice, so that the last one would be drawn more than a million times
+    // Counted, and not timed, because a busy computer can take any time
+    inner.numbers = key => {
+      count++;
+
+      return numbers(key);
+    };
+
+    // Each one twice, so that the first one would be drawn more than a million times
     for (let i = 0; i < 20; i++) {
       next = form("/X Do /X Do", { Resources: dict({ XObject: dict({ X: next }) }) });
     }
@@ -418,10 +428,10 @@ describe("content", () => {
     const page = pageOf(`/X Do BT /F 10 Tf ${at(10, 50, "end")} ET`, {
       resources: { XObject: dict({ X: next }) },
     });
-    const start = performance.now();
 
     expect(page.readText().text).toContain("end");
-    expect(performance.now() - start).toBeLessThan(2000);
+    expect(count).toBeGreaterThan(0);
+    expect(count).toBeLessThan(100_000);
   });
 
   it("goes on after a form as if there was none", () => {
