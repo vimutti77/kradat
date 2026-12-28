@@ -4,6 +4,7 @@ import type { Color } from "./color";
 import { type BlendMode, ContentWriter, type DrawingState, Resources } from "./content";
 import type { DrawingContext } from "./context";
 import { drawLayout } from "./draw-text";
+import { type Gradient, gradientMatrix, isGradient } from "./gradient";
 import { PdfImage } from "./image";
 import { type Box, Matrix, type Point } from "./matrix";
 import { PathWriter } from "./path";
@@ -36,8 +37,8 @@ export interface StrokeOptions {
 
 /** Without a color for the area or for the line, the area is black, as in SVG. */
 export interface ShapeOptions extends DrawOptions, StrokeOptions {
-  /** The color of the area */
-  fill?: Color;
+  /** The color of the area, or colors that go over into others */
+  fill?: Color | Gradient;
 }
 
 export interface RectangleOptions extends Box, ShapeOptions {
@@ -148,8 +149,8 @@ export abstract class Canvas {
   }
 
   drawRectangle({ x, y, width, height, radius, ...options }: RectangleOptions): void {
-    this.paint({ x, y, ...options }, ({ out }) => {
-      drawShape(out, options, path => path.rectangle(x, y, width, height, radius));
+    this.paint({ x, y, ...options }, target => {
+      drawShape(target, this.context, options, path => path.rectangle(x, y, width, height, radius));
     });
   }
 
@@ -161,8 +162,8 @@ export abstract class Canvas {
       throw new PdfError("invalid-use", "An ellipse needs a radius, or both radiusX and radiusY");
     }
 
-    this.paint({ x, y, ...options }, ({ out }) => {
-      drawShape(out, options, path => path.ellipse(x, y, rx, ry));
+    this.paint({ x, y, ...options }, target => {
+      drawShape(target, this.context, options, path => path.ellipse(x, y, rx, ry));
     });
   }
 
@@ -178,12 +179,12 @@ export abstract class Canvas {
   drawPath(path: string, options: PathOptions = {}): void {
     const { x = 0, y = 0, scale = 1 } = options;
 
-    this.paint({ ...options, x, y }, ({ out }) => {
+    this.paint({ ...options, x, y }, target => {
       if (x !== 0 || y !== 0 || scale !== 1) {
-        out.transform(Matrix.scale(scale).then(Matrix.translate(x, y)));
+        target.out.transform(Matrix.scale(scale).then(Matrix.translate(x, y)));
       }
 
-      drawShape(out, options, writer => writer.svg(path));
+      drawShape(target, this.context, options, writer => writer.svg(path));
     });
   }
 
@@ -409,12 +410,31 @@ function setStroke(out: ContentWriter, options: StrokeOptions): void {
 
 /** Draw the area and the line of an outline (8.5.3). */
 function drawShape(
-  out: ContentWriter,
+  { out, resources }: DrawingTarget,
+  { gradients }: DrawingContext,
   options: ShapeOptions & { fillRule?: "nonzero" | "evenodd" },
   outline: (path: PathWriter) => void,
 ): void {
-  const { stroke, fill = stroke ? undefined : "#000", fillRule } = options;
+  const { stroke, fillRule } = options;
   const evenOdd = fillRule === "evenodd" ? "*" : "";
+  let { fill = stroke ? undefined : "#000" } = options;
+
+  if (fill && isGradient(fill)) {
+    const path = new PathWriter(out);
+    const name = resources.nameOf("Shading", gradients.get(fill));
+
+    // Gradients fill everything, so they need a frame (8.7.4.2)
+    out.op("q");
+    outline(path);
+    out.op(`W${evenOdd}`).op("n");
+    out.transform(gradientMatrix(fill, path.box)).op("sh", `/${name}`).op("Q");
+
+    if (!stroke) {
+      return;
+    }
+
+    fill = undefined;
+  }
 
   if (fill) {
     out.color(fill, "fill");

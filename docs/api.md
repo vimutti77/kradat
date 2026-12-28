@@ -156,10 +156,13 @@ These options work for more than one of them:
 | ------------------------------------------------------------ | -------------------------------------------------------------- |
 | `opacity`, `blend`                                           | Everything                                                     |
 | `rotate`                                                     | Everything but lines. In degrees, clockwise around `x` and `y` |
-| `fill`                                                       | Rectangles, ellipses and paths                                 |
+| `fill`                                                       | Rectangles, ellipses and paths. A color or a gradient          |
 | `stroke`, `strokeWidth`, `dash`, `dashOffset`, `cap`, `join` | Rectangles, ellipses, paths and lines                          |
 
 A color is `"#f00"`, `"#ff0000"`, `{ gray }`, `{ rgb }` or `{ cmyk }`, with numbers from 0 to 1.
+
+A gradient is `{ linear, angle }` or `{ radial }`. Both have a list of colors, or of `{ color, at }`, where `at` is a
+place from 0 to 1. The `angle` is in degrees, clockwise from up. Defaults to 180, which is down.
 
 ### Options for text
 

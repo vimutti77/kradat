@@ -29,7 +29,7 @@ Not decided yet:
 
 - Signatures: check if a certificate can be trusted, or was revoked
 - Images: get them out of a document. JBIG2 and JPEG 2000 with plugins
-- Drawing: links on parts of a text, gradients, tables. SVG files with a plugin
+- Drawing: links on parts of a text, tables. SVG files with a plugin
 - Documents: page labels
 - Fonts: instances of variable fonts. WOFF2 with a plugin
 - Annotations: add drawn lines, shapes and attached files. Read the answers to comments
