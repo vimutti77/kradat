@@ -5,6 +5,7 @@
  * are the classes below.
  */
 
+import { formatDate } from "./date";
 import { decodeText, encodeText } from "./text-string";
 
 export type PdfValue =
@@ -56,6 +57,10 @@ export class PdfString {
 
   static ofText(text: string): PdfString {
     return new PdfString(encodeText(text));
+  }
+
+  static ofDate(date: Date): PdfString {
+    return PdfString.ofText(formatDate(date));
   }
 
   /** The bytes as a text string: UTF-16, UTF-8 or PDFDocEncoding. */

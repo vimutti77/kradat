@@ -221,12 +221,15 @@ describe("addSignature", () => {
 
   it("makes one signature at a time", async () => {
     const pdf = load();
-    const waiting = Promise.withResolvers<Uint8Array>();
-    const first = pdf.addSignature({ entries: ENTRIES, size: 10 }, () => waiting.promise);
+    let finish: (signature: Uint8Array) => void = () => undefined;
+    const waiting = new Promise<Uint8Array>(resolve => {
+      finish = resolve;
+    });
+    const first = pdf.addSignature({ entries: ENTRIES, size: 10 }, () => waiting);
 
     expect((await failure(sign(pdf))).message).toContain("is being signed");
     expect(() => pdf.save()).toThrow("is being signed");
-    waiting.resolve(bytesOf("signature"));
+    finish(bytesOf("signature"));
     await first;
     expect([...PDF.load(pdf.save()).form]).toHaveLength(1);
   });

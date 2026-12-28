@@ -101,7 +101,7 @@ A dot in a name puts the field below another one: `customer.name` and `customer.
 together. Without a `size`, the text gets the largest one that fits. `addList()` adds a field that shows
 its options as a list.
 
-`form.addSignature()` adds a field to sign in later. `setLook()` shows a drawing there, such as a
+`form.addSignature()` adds a field to [sign](signatures.md) in later. `setLook()` shows a drawing there, such as a
 picture of a signature by hand:
 
 ```ts

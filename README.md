@@ -1,6 +1,6 @@
 # kradat
 
-A PDF library for TypeScript: read, edit, create, fill in and protect documents. It works the same in Bun,
+A PDF library for TypeScript: read, edit, create, fill in, sign and protect documents. It works the same in Bun,
 Node.js and browsers.
 
 - **Thai works without setup.** Vowels and tone marks are where the font wants them, and lines end
@@ -10,8 +10,8 @@ Node.js and browsers.
   cropped and rotated pages.
 - **Two dependencies**, for encryption and hashes. They have none of their own.
 
-kradat is being written from scratch. It is not on npm yet, and signatures are still to come: see the
-[roadmap](docs/roadmap.md).
+kradat is being written from scratch, and is not on npm yet. See the [roadmap](docs/roadmap.md) for what
+comes next.
 
 ## Example
 
@@ -41,6 +41,7 @@ for (const match of PDF.load(bytes).find("ค่าน้ำ")) {
 - [Reading text](docs/reading-text.md): extract and find text, with its positions
 - [Links and comments](docs/annotations.md): add, read, change and flatten them
 - [Forms](docs/forms.md): fill in, add, read and flatten fields
+- [Signatures](docs/signatures.md): sign with a certificate, and with a timestamp
 - [Better line endings in Thai](packages/plugin-thai-break/README.md): a plugin with a larger dictionary
 - [Roadmap](docs/roadmap.md): what is done, and what comes next
 

@@ -1,7 +1,7 @@
 import type { PdfPage } from "../document/page";
 import { type Color, colorFrom } from "../graphics/color";
 import { type Box, boxFromArray, type Point } from "../graphics/matrix";
-import { formatDate, parseDate } from "../syntax/date";
+import { parseDate } from "../syntax/date";
 import { deref, PdfDict, type PdfRef, PdfString, type PdfValue } from "../syntax/values";
 import type { Quad } from "../text/page-text";
 import { drawAppearance, HIDDEN, NO_VIEW } from "./appearance";
@@ -146,7 +146,7 @@ export class PdfAnnotation {
   }
 
   private touch(): void {
-    this.dict.set("M", PdfString.ofText(formatDate(new Date())));
+    this.dict.set("M", PdfString.ofDate(new Date()));
   }
 }
 

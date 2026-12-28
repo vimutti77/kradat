@@ -57,10 +57,10 @@ const { pages, renamedFields } = pdf.append(PDF.load(file), { pages: [1, 2], at:
 const part = pdf.extract([0]);
 ```
 
-Links, comments, form fields, layers and the bookmarks of the pages come along. Attachments do so if
-all pages are taken. Fields and attachments whose name is taken get a new one, and are listed in
-`renamedFields` and `renamedAttachments`. Signatures stay behind: they are only valid in the document
-that was signed.
+Links, comments, form fields, layers and the bookmarks of the pages come along. Attachments do so if all
+pages are taken. Fields and attachments whose name is taken get a new one, and are listed in
+`renamedFields` and `renamedAttachments`. [Signatures](signatures.md) stay behind: they are only valid
+in the document that was signed.
 
 ## Passwords
 

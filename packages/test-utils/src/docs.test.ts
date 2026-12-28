@@ -1,6 +1,7 @@
 /** Runs every example of the documentation, so that none of them can go out of date. */
 
 import { thaiBreak } from "@kradat/plugin-thai-break";
+import * as signing from "@kradat/sign";
 import { describe, it } from "bun:test";
 import * as kradat from "kradat";
 import { readdirSync, readFileSync } from "node:fs";
@@ -14,11 +15,14 @@ const { Font, PDF } = kradat;
 const files = [
   "README.md",
   "packages/plugin-thai-break/README.md",
+  "packages/sign/README.md",
   ...readdirSync("docs").map(file => join("docs", file)),
 ];
 const docs = files.map(file => ({ file, text: readFileSync(file, "utf8") }));
 
-const chars = [...new Set(docs.map(({ text }) => text).join("") + "…")].filter(char => char > " ");
+const chars = [...new Set(docs.map(({ text }) => text).join("") + "… มะลิ ใจดี")].filter(
+  char => char > " ",
+);
 const fontFile = makeTrueType([
   { width: 500 },
   { chars: " ", width: 300 },
@@ -43,6 +47,26 @@ function makeForm(): Uint8Array {
   return pdf.save();
 }
 
+const p12File = readFileSync("packages/sign/fixtures/rsa.p12");
+
+/** What the examples of signing take for granted. */
+const signingSamples = {
+  ...signing,
+  // Examples have servers on the internet, which tests should not need
+  sign: (pdf: kradat.PDF, options: signing.SignOptions) =>
+    signing.sign(pdf, { ...options, timestamp: undefined }),
+  readP12: (file: Uint8Array) => signing.readP12(file, "secret"),
+  // As if the certificates were for the keys of the examples
+  createSigner: () => signing.readP12(p12File, "secret"),
+  readCertificates: () => certificates,
+  cloud: { sign: (data: Uint8Array<ArrayBuffer>) => signer.sign(data) },
+  p12File,
+  certificateFile: readFileSync("packages/sign/fixtures/ca.pem"),
+};
+
+const signer = await signing.readP12(p12File, "secret");
+const { certificates } = signer;
+
 /** What the examples take for granted. */
 function samples(): Record<string, unknown> {
   const pdf = PDF.create();
@@ -63,6 +87,7 @@ function samples(): Record<string, unknown> {
   return {
     ...kradat,
     thaiBreak,
+    ...signingSamples,
     pdf,
     page,
     file,
@@ -92,14 +117,14 @@ for (const { file, text } of docs) {
 
   describe(file.replaceAll("\\", "/"), () => {
     for (const [, code] of examples) {
-      it(code.trim().split("\n", 1)[0], () => {
+      it(code.trim().split("\n", 1)[0], async () => {
         const given = samples();
         // In a block of its own, an example can use the same names
-        const body = `"use strict"; { ${code.replace(/^import .* from "(?:kradat|@kradat\/.*)";$/gm, "")} }`;
+        const body = `"use strict"; return (async () => { ${code.replace(/^import .* from "(?:kradat|@kradat\/.*)";$/gm, "")} })()`;
 
         // The examples are ours, and are not files that could be imported
         // eslint-disable-next-line @typescript-eslint/no-implied-eval
-        new Function(...Object.keys(given), body)(...Object.values(given));
+        await new Function(...Object.keys(given), body)(...Object.values(given));
       });
     }
   });

@@ -37,7 +37,7 @@ export interface SignatureOptions {
 }
 
 /** Makes a signature from all bytes of a file but those of the signature itself. */
-export type SignBytes = (data: Uint8Array) => Promise<Uint8Array>;
+export type SignBytes = (data: Uint8Array<ArrayBuffer>) => Promise<Uint8Array>;
 
 /** What this needs to know of the document */
 export interface SignedDocument {

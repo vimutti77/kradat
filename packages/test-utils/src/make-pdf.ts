@@ -1,6 +1,6 @@
 /** Makes small PDF files from their source text, so that a test shows exactly what it reads. */
 
-export const bytesOf = (text: string): Uint8Array =>
+export const bytesOf = (text: string): Uint8Array<ArrayBuffer> =>
   Uint8Array.from(text, char => char.charCodeAt(0));
 
 export const textOf = (bytes: Uint8Array): string => {

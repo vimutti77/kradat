@@ -1,0 +1,47 @@
+{
+  "name": "@kradat/sign",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Digital signatures for PDF files with kradat, on Node.js, Bun and in browsers.",
+  "keywords": [
+    "certificate",
+    "digital-signature",
+    "kradat",
+    "pades",
+    "pdf",
+    "timestamp"
+  ],
+  "license": "Apache-2.0",
+  "author": "Vimutti Roatkanjanaporn",
+  "files": [
+    "dist",
+    "!dist/**/*.aot.ts",
+    "LICENSE.md",
+    "NOTICE",
+    "README.md"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "build": "bun build src/index.ts --outdir dist --target browser --packages external --sourcemap=linked --dts"
+  },
+  "dependencies": {
+    "@noble/hashes": "^2.5.1"
+  },
+  "devDependencies": {
+    "kradat": "workspace:^"
+  },
+  "peerDependencies": {
+    "kradat": "workspace:^"
+  }
+}

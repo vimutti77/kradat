@@ -4,7 +4,6 @@ import { type Color, componentsOf } from "../graphics/color";
 import { type Box, boxAround, boxToArray, type Point } from "../graphics/matrix";
 import type { PdfStamp } from "../graphics/stamp";
 import { layoutText, type TextContent, type TextOptions } from "../graphics/text-layout";
-import { formatDate } from "../syntax/date";
 import { deref, PdfDict, PdfName, PdfString } from "../syntax/values";
 import { type Area, type Quad, quadsOf } from "../text/page-text";
 import { type PdfAnnotation, PdfLink, PdfTextMarkup, toAnnotation, typeOf } from "./annotation";
@@ -301,7 +300,7 @@ const capitalize = (text: string): string => text.charAt(0).toUpperCase() + text
 
 /** The entries of comments (Table 170) */
 function comment({ contents, author, opacity }: CommentOptions) {
-  const now = PdfString.ofText(formatDate(new Date()));
+  const now = PdfString.ofDate(new Date());
 
   return {
     Contents: contents === undefined ? undefined : PdfString.ofText(contents),

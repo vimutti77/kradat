@@ -1,6 +1,6 @@
 import { md5 } from "@noble/hashes/legacy.js";
 
-import { formatDate, parseDate } from "../syntax/date";
+import { parseDate } from "../syntax/date";
 import { decodeStream } from "../syntax/filters";
 import { readNameTree, writeNameTree } from "../syntax/name-tree";
 import type { ObjectStore } from "../syntax/store";
@@ -101,8 +101,8 @@ export class PdfAttachments implements Iterable<PdfAttachment> {
         Params: new PdfDict({
           Size: data.length,
           CheckSum: new PdfString(md5(data), true),
-          CreationDate: created && PdfString.ofText(formatDate(created)),
-          ModDate: modified && PdfString.ofText(formatDate(modified)),
+          CreationDate: created && PdfString.ofDate(created),
+          ModDate: modified && PdfString.ofDate(modified),
         }),
       }),
       // A copy, because the caller may use the array for something else before saving
