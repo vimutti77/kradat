@@ -2,7 +2,7 @@
   "name": "@kradat/sign",
   "version": "0.1.0",
   "private": true,
-  "description": "Digital signatures for PDF files with kradat, on Node.js, Bun and in browsers.",
+  "description": "Digital signatures for PDF documents with Kradat: sign them, and check who has signed.",
   "keywords": [
     "certificate",
     "digital-signature",
@@ -11,8 +11,15 @@
     "pdf",
     "timestamp"
   ],
+  "homepage": "https://github.com/vimutti77/kradat/tree/main/packages/sign#readme",
+  "bugs": "https://github.com/vimutti77/kradat/issues",
   "license": "Apache-2.0",
   "author": "Vimutti Roatkanjanaporn",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vimutti77/kradat.git",
+    "directory": "packages/sign"
+  },
   "files": [
     "dist",
     "!dist/**/*.aot.ts",
@@ -32,6 +39,9 @@
     },
     "./package.json": "./package.json"
   },
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "build": "bun build src/index.ts --outdir dist --target browser --packages external --tsconfig-override ../../tsconfig.build.json --sourcemap=linked --dts"
   },
@@ -43,5 +53,8 @@
   },
   "peerDependencies": {
     "kradat": "workspace:^"
+  },
+  "engines": {
+    "node": ">=20"
   }
 }

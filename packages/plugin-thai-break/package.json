@@ -2,7 +2,7 @@
   "name": "@kradat/plugin-thai-break",
   "version": "0.1.0",
   "private": true,
-  "description": "Finds the words of Thai for kradat with the dictionary of thai-break, so that lines end in better places.",
+  "description": "Better line endings in Thai for Kradat, with the dictionary of thai-break.",
   "keywords": [
     "kradat",
     "line-break",
@@ -10,8 +10,15 @@
     "thai",
     "word-break"
   ],
+  "homepage": "https://github.com/vimutti77/kradat/tree/main/packages/plugin-thai-break#readme",
+  "bugs": "https://github.com/vimutti77/kradat/issues",
   "license": "Apache-2.0",
   "author": "Vimutti Roatkanjanaporn",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vimutti77/kradat.git",
+    "directory": "packages/plugin-thai-break"
+  },
   "files": [
     "dist",
     "!dist/**/*.aot.ts",
@@ -31,8 +38,11 @@
     },
     "./package.json": "./package.json"
   },
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
-    "build": "bun build src/index.ts --outdir dist --target browser --packages external --tsconfig-override ../../tsconfig.build.json --sourcemap=linked --dts",
+    "build": "bun build src/index.ts --outdir dist --target browser --packages external --tsconfig-override ../../tsconfig.build.json --dts",
     "build:words": "bun scripts/build-words.ts"
   },
   "dependencies": {
@@ -43,5 +53,8 @@
   },
   "peerDependencies": {
     "kradat": "workspace:^"
+  },
+  "engines": {
+    "node": ">=20"
   }
 }

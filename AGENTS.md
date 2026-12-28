@@ -14,6 +14,7 @@ bun run lint:fix
 bun run test            # on Bun; add a part of a file name to run only those
 bun run test:node       # the same tests on Node.js
 bun run build
+bun run test:packages   # the packages as they are published, also in the browsers of this computer
 ```
 
 `bun lint` runs the script of that name. For the linter itself with other flags, use
@@ -41,6 +42,7 @@ packages/
   test-utils/        helpers for tests, not published
 docs/              for the people who use Kradat. roadmap.md is for us too
 scripts/
+  packages/        makes the packages that are published, and tries them
 ```
 
 A folder of `kradat/src` imports only from itself and from the folders above it in this list. Only
@@ -53,6 +55,17 @@ types can come from anywhere (`import type`).
 ## Before you start
 
 - [docs/roadmap.md](docs/roadmap.md) says what comes next. Tick off what is done.
+
+## Release
+
+All packages have the same version. Only a person can publish, because npm asks for a second factor.
+
+1. Set the `version` in the `package.json` of each package, and commit it.
+2. `bun run test:packages` puts the packages into `output/packages`.
+3. `npm publish ./output/packages/kradat-0.1.0.tgz`, and then the others, which need it.
+4. Tag the commit as `v0.1.0` and push both. The links in the published readmes lead to that tag.
+
+In the repository, all packages are `private`, so that none of them is published without its readme and license.
 
 ## Rules
 

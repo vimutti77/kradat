@@ -2,7 +2,7 @@
   "name": "@kradat/plugin-harfbuzz",
   "version": "0.1.0",
   "private": true,
-  "description": "Writes Arabic, Khmer, the scripts of India and many others with kradat, by the rules of HarfBuzz.",
+  "description": "Writes Arabic, Khmer, Burmese, the scripts of India and others with Kradat, by the rules of HarfBuzz.",
   "keywords": [
     "arabic",
     "devanagari",
@@ -12,8 +12,15 @@
     "pdf",
     "text-shaping"
   ],
+  "homepage": "https://github.com/vimutti77/kradat/tree/main/packages/plugin-harfbuzz#readme",
+  "bugs": "https://github.com/vimutti77/kradat/issues",
   "license": "Apache-2.0",
   "author": "Vimutti Roatkanjanaporn",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vimutti77/kradat.git",
+    "directory": "packages/plugin-harfbuzz"
+  },
   "files": [
     "dist",
     "!dist/**/*.aot.ts",
@@ -33,8 +40,11 @@
     },
     "./package.json": "./package.json"
   },
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
-    "build": "bun build src/index.ts --outdir dist --target browser --packages external --tsconfig-override ../../tsconfig.build.json --sourcemap=linked --dts",
+    "build": "bun build src/index.ts --outdir dist --target browser --packages external --tsconfig-override ../../tsconfig.build.json --dts",
     "build:wasm": "bun scripts/build-wasm.ts"
   },
   "devDependencies": {
@@ -43,5 +53,8 @@
   },
   "peerDependencies": {
     "kradat": "workspace:^"
+  },
+  "engines": {
+    "node": ">=20"
   }
 }

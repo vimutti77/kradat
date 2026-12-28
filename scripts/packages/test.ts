@@ -1,0 +1,204 @@
+/**
+ * Makes the packages as they are published, installs them into an empty project, and uses them there
+ * with Bun, Node.js and all browsers of this computer: `bun run test:packages`
+ */
+
+import { makePng, makeTrueType } from "@kradat/test-utils";
+import { cp, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { deflateSync } from "node:zlib";
+
+import { findBrowsers } from "./browsers";
+import { packages, tarballOf } from "./pack";
+
+const root = join(import.meta.dir, "../..");
+/** For browsers that hang */
+const TIMEOUT = 60_000;
+
+// Nothing of the repository is there, which could hide that something is missing
+const project = await mkdtemp(join(tmpdir(), "kradat-"));
+/** What the app gave in each place, or what went wrong */
+const results = new Map<string, string>();
+
+try {
+  await makeProject();
+  await run(["bun", "install"]);
+
+  const [types, ...texts] = await Promise.all([
+    run(["bun", "check"]).then(() => "", String),
+    run(["bun", "main.js"]).catch(String),
+    run(["node", "main.js"]).catch(String),
+  ]);
+
+  results.set("Bun", texts[0]).set("Node.js", texts[1]);
+  await testBrowsers();
+  report("Types", types);
+
+  for (const [name, result] of results) {
+    report(name, result === results.get("Bun") && result.startsWith("{") ? "" : result);
+  }
+} finally {
+  await removeProject();
+}
+
+/** Windows keeps the files of a browser for some seconds after it has stopped. */
+async function removeProject(tries = 20): Promise<void> {
+  try {
+    await rm(project, { recursive: true, force: true });
+  } catch (error) {
+    if (tries === 0) {
+      console.warn(`${project} is still there: ${String(error)}`);
+    } else {
+      await Bun.sleep(500);
+      await removeProject(tries - 1);
+    }
+  }
+}
+
+function report(name: string, problem: string): void {
+  console.log(problem ? `✗ ${name}\n${problem}\n` : `✓ ${name}`);
+  process.exitCode = problem ? 1 : process.exitCode;
+}
+
+async function makeProject(): Promise<void> {
+  const app = join(import.meta.dir, "app.js");
+  const chars = new Set(await Bun.file(app).text());
+  const font = makeTrueType([
+    { width: 500 },
+    ...Array.from(chars, char => ({ chars: char, width: /\p{M}/u.test(char) ? 0 : 500 })),
+  ]);
+  const image = { width: 1, height: 1, bits: 8, type: 0 };
+  const files: Record<string, string | Uint8Array> = {
+    "font.ttf": font,
+    "logo.png": makePng({ ...image, data: deflateSync(Uint8Array.of(0, 128)) }),
+    "package.json": JSON.stringify({
+      type: "module",
+      dependencies: Object.fromEntries(
+        packages.map(item => [item.name, `file:${tarballOf(item).replaceAll("\\", "/")}`]),
+      ),
+    }),
+    "tsconfig.json": JSON.stringify({
+      include: ["app.js"],
+      compilerOptions: {
+        ...{ strict: true, checkJs: true, noEmit: true, skipLibCheck: false },
+        ...{ target: "ES2023", lib: ["ES2023", "DOM"], module: "NodeNext", types: [] },
+      },
+    }),
+    "main.js": `
+      import { readFileSync } from "node:fs";
+      import { run } from "./app.js";
+      console.log(JSON.stringify(await run(async name => readFileSync(name))));`,
+    "page.js": `
+      let result;
+      try {
+        const { run } = await import("./app.js");
+        result = JSON.stringify(await run(async name => (await fetch("/" + name)).arrayBuffer()));
+      } catch (error) {
+        result = error + "\\n" + error.stack;
+      }
+      await fetch("/done" + location.search, { method: "POST", body: result });`,
+  };
+
+  await Promise.all([
+    cp(app, join(project, "app.js")),
+    cp(join(root, "packages/sign/fixtures/rsa.p12"), join(project, "rsa.p12")),
+    ...Object.entries(files).map(([name, content]) => Bun.write(join(project, name), content)),
+  ]);
+}
+
+/** Run a command in the project, and give what it says. */
+async function run(command: string[]): Promise<string> {
+  const { exited, stdout, stderr } = Bun.spawn(command, {
+    cwd: project,
+    // The cache of the computer can have an older package with the same version
+    env: { ...process.env, BUN_INSTALL_CACHE_DIR: join(project, "cache") },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  const [code, text, error] = await Promise.all([
+    exited,
+    new Response(stdout).text(),
+    new Response(stderr).text(),
+  ]);
+
+  if (code !== 0) {
+    throw new Error(`${command.join(" ")}\n${text}${error}`);
+  }
+
+  return text.trim();
+}
+
+/** With a bundler, and with the files as they are. */
+async function testBrowsers(): Promise<void> {
+  const { outputs } = await Bun.build({
+    entrypoints: [join(project, "page.js")],
+    target: "browser",
+    minify: true,
+  });
+  const bundle = await outputs[0].text();
+  const imports = {
+    ...Object.fromEntries(
+      packages.map(({ name }) => [name, `/node_modules/${name}/dist/index.js`]),
+    ),
+    "@noble/": "/node_modules/@noble/",
+    "thai-break/": "/node_modules/thai-break/",
+  };
+  const pages: Record<string, string> = {
+    bundle: `<script type="module">${bundle.replaceAll("</script", "<\\/script")}</script>`,
+    modules: `
+      <script type="importmap">${JSON.stringify({ imports })}</script>
+      <script type="module" src="/page.js"></script>`,
+  };
+  const waiting = new Map<string, (result: string) => void>();
+
+  const server = Bun.serve({
+    port: 0,
+    hostname: "127.0.0.1",
+    async fetch(request) {
+      const { pathname, search } = new URL(request.url);
+      const name = decodeURIComponent(search.slice(1));
+      const page = pages[pathname.slice(1)];
+
+      if (pathname === "/done") {
+        waiting.get(name)?.(await request.text());
+
+        return new Response();
+      }
+
+      if (page || pathname === "/") {
+        const frames = Object.keys(pages).map(
+          page => `<iframe src="/${page}?${name}, ${page}"></iframe>`,
+        );
+
+        return new Response(`<!doctype html><meta charset="utf-8">${page ?? frames.join("")}`, {
+          headers: { "content-type": "text/html" },
+        });
+      }
+
+      const file = Bun.file(join(project, pathname));
+
+      return (await file.exists()) ? new Response(file) : new Response("", { status: 404 });
+    },
+  });
+
+  try {
+    await Promise.all(
+      [...(await findBrowsers())].map(async ([name, open]) => {
+        const all = Object.keys(pages).map(async page => {
+          const { promise, resolve } = Promise.withResolvers<string>();
+          const timer = setTimeout(() => resolve("No answer"), TIMEOUT);
+
+          waiting.set(`${name}, ${page}`, resolve);
+          results.set(`${name}, ${page}`, await promise);
+          clearTimeout(timer);
+        });
+        const close = await open(`${server.url.href}?${name}`, join(project, `profile-${name}`));
+
+        await Promise.all(all);
+        await close();
+      }),
+    );
+  } finally {
+    await server.stop(true);
+  }
+}
