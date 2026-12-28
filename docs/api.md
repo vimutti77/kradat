@@ -141,6 +141,7 @@ Pages, `page.background`, groups and stamps (`PdfStamp`) have these methods. The
 |                                 | What it draws                                                                       |
 | ------------------------------- | ----------------------------------------------------------------------------------- |
 | `drawText(text, options)`       | Text, or what `layoutText()` gave. Options: [see below](#options-for-text)          |
+| `drawTable(rows, options)`      | Rows of texts. Options: [see below](#options-for-tables)                            |
 | `drawRectangle(options)`        | `x`, `y`, `width`, `height`, `radius`                                               |
 | `drawEllipse(options)`          | Around `x` and `y`, with a `radius`, or with `radiusX` and `radiusY`                |
 | `drawLine(options)`             | `from` and `to`, each with `x` and `y`                                              |
@@ -187,6 +188,28 @@ A text can be a list, with `{ text, … }` for parts that look different. They t
 
 `drawText()` and `layoutText()` give the `width`, `height`, `lines` and `rest` of the text. A line has its
 `text`, `x`, `y`, `width`, `height`, `baseline`, and `fragments` that look the same.
+
+### Options for tables
+
+| Option                    | What it does                                                                                          |
+| ------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `x`, `y`                  | The top left corner of the table                                                                      |
+| `width`                   | Defaults to what the texts need                                                                       |
+| `height`                  | Rows that do not fit into it come back as `rest`                                                      |
+| `columns`                 | For each column a `width`, `align`, `fill`, and the look of its texts                                 |
+| `head`                    | The row above the others, on each page                                                                |
+| `headStyle`               | `align`, `fill`, and the look of its texts. It is bold if there is no `font` for it and for the table |
+| `padding`                 | The space around the texts, as a number or as `{ x, y }`. Defaults to `{ x: 6, y: 4 }`                |
+| `stripe`                  | The color of every other row                                                                          |
+| `lines`                   | `rows`, `grid` or `none`. Defaults to `rows`                                                          |
+| `stroke`, `strokeWidth`   | The color of the lines, and how wide they are. Defaults to `#ccc` and 0.5                             |
+| `font`, `size`, `color` … | The look of all texts, with `lineHeight`, `direction` and `missing`, [as for text](#options-for-text) |
+
+A cell is a text, or `{ text, … }` with `align`, `fill`, `span` and the look of its text. `span` is how many columns it
+goes over.
+
+`drawTable()` gives the `width` and `height` of the table, its `columns` with `x` and `width`, its `rows` with `y` and
+`height`, and the `rest`.
 
 ### Reading text
 

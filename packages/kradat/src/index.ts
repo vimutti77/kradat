@@ -83,6 +83,15 @@ export { type Box, Matrix, type Point } from "./graphics/matrix";
 export type { MissingChoice, MissingText } from "./graphics/missing-text";
 export type { PdfStamp } from "./graphics/stamp";
 export type {
+  CellStyle,
+  TableCell,
+  TableColumn,
+  TableLayout,
+  TableOptions,
+  TableRest,
+  TableRow,
+} from "./graphics/table";
+export type {
   FontChoice,
   TextContent,
   TextFragment,

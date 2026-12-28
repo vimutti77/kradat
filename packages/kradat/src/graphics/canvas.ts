@@ -7,6 +7,13 @@ import { drawLayout } from "./draw-text";
 import { PdfImage } from "./image";
 import { type Box, Matrix, type Point } from "./matrix";
 import { PathWriter } from "./path";
+import {
+  drawTable,
+  type TableLayout,
+  type TableOptions,
+  type TableRest,
+  type TableRow,
+} from "./table";
 import { layoutText, type TextContent, type TextLayout, type TextOptions } from "./text-layout";
 
 /** What all drawings have in common. */
@@ -145,6 +152,14 @@ export abstract class Canvas {
     this.paint(options, target => drawLayout(target, this.context.fonts, layout, x, top));
 
     return layout;
+  }
+
+  /**
+   * Draw a table: rows of texts, or of cells with a look of their own. Gives where its rows and
+   * columns are, and the `rest` that did not fit into `height`.
+   */
+  drawTable(rows: readonly TableRow[] | TableRest, options: TableOptions): TableLayout {
+    return drawTable(this, this.context, rows, options);
   }
 
   drawRectangle({ x, y, width, height, radius, ...options }: RectangleOptions): void {

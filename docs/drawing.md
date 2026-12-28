@@ -238,10 +238,60 @@ page.drawGroup({ x: 100, y: 100, rotate: 45, layer: draft }, group => {
 
 Groups can also have an `opacity`, a `scale`, and a `clip` that cuts off what is outside of it.
 
+## Tables
+
+`drawTable()` takes rows of texts. Its columns are as wide as they need to be, and share the `width` that you give:
+
+```ts
+const rows = [
+  ["Drinking water", "12", "54.00"],
+  ["Cups", "200", "8.00"],
+  [
+    { text: "Total", span: 2 },
+    { text: "62.00", font: "Helvetica-Bold", fill: "#fe9" },
+  ],
+];
+
+page.drawTable(rows, {
+  x: 40,
+  y: 40,
+  width: 300,
+  head: ["Item", "Count", "Amount"],
+  headStyle: { fill: "#06c", color: "#fff" },
+  columns: [{}, { align: "right" }, { width: 80, align: "right" }],
+});
+```
+
+<img src="images/table.png" width="420" alt="A table with a blue head, and a yellow cell with the total">
+
+A cell is a text as for `drawText()`, or an object with a `text` and what is different about it: `align`, `fill`, the
+options for the look of text, and `span`, the number of columns that it goes over. `columns` and `headStyle` take the
+same for all cells of a column, and of the head.
+
+`lines` are drawn between the `rows`, as a `grid` around all cells, or not at all with `none`. They take `stroke` and
+`strokeWidth`. `stripe` is a color for every other row, and `padding` the space around the texts.
+
+### Tables over several pages
+
+Rows that do not fit into `height` come back as `rest`, as with long texts. The columns stay as wide as they are, and
+each page has the head again:
+
+```ts
+const options = { x: 40, y: 40, width: 515, height: 700, head: ["Item", "Count", "Amount"] };
+let { rest } = page.drawTable(manyRows, options);
+
+while (rest) {
+  ({ rest } = pdf.addPage().drawTable(rest, options));
+}
+```
+
+`drawTable()` also gives the `height` of what it drew, and the places of its `rows` and `columns`, for pictures and
+whatever else you want to put there. In TypeScript, options that have a name need their type, as in
+`const options: TableOptions = { … }`.
+
 ## Example: an invoice with a table
 
-Kradat has no tables of its own. `drawText()` gives the height of a text, and that is all you need to draw
-one. This is a whole program for Bun and Node.js, which needs only a `logo.png`:
+This is a whole program for Bun and Node.js, which needs only a `logo.png`:
 
 ```ts
 import { PdfDocument } from "kradat";
@@ -256,38 +306,36 @@ const money = new Intl.NumberFormat("en", { minimumFractionDigits: 2 });
 const bold = "Helvetica-Bold";
 
 const pdf = PdfDocument.create();
-let page = pdf.addPage({ size: "a4" });
-let y = 200;
+const page = pdf.addPage({ size: "a4" });
 
 page.drawImage(readFileSync("logo.png"), { x: 40, y: 40, height: 50 });
 page.drawText("Invoice INV-001", { x: 555, y: 40, font: bold, size: 22, align: "right" });
 page.drawText("Mali Jaidee\n12 River Road\nBangkok", { x: 40, y: 115 });
 
-// Numbers end at the right of their column, so `x` is there
-page.drawText("Item", { x: 40, y, font: bold });
-page.drawText("Count", { x: 370, y, font: bold, align: "right" });
-page.drawText("Price", { x: 460, y, font: bold, align: "right" });
-page.drawText("Amount", { x: 555, y, font: bold, align: "right" });
-y += 28;
+const rows = items.map(({ name, count, price }) => [
+  name,
+  String(count),
+  money.format(price),
+  money.format(count * price),
+]);
 
-for (const { name, count, price } of items) {
-  // Go on with another page if this one is full
-  if (y > page.height - 100) {
-    page = pdf.addPage({ size: "a4" });
-    y = 40;
-  }
+// For more items than one page can have, go on with `table.rest` as above
+const table = page.drawTable(rows, {
+  x: 40,
+  y: 192,
+  width: 515,
+  head: ["Item", "Count", "Price", "Amount"],
+  columns: [
+    {},
+    { width: 90, align: "right" },
+    { width: 90, align: "right" },
+    { width: 95, align: "right" },
+  ],
+  // The texts begin and end where those above do
+  padding: { x: 0, y: 8 },
+});
 
-  page.drawLine({ from: { x: 40, y: y - 8 }, to: { x: 555, y: y - 8 }, stroke: "#ccc" });
-
-  // A long name takes several lines, and the row is as high as they are
-  const { height } = page.drawText(name, { x: 40, y, width: 240 });
-
-  page.drawText(String(count), { x: 370, y, align: "right" });
-  page.drawText(money.format(price), { x: 460, y, align: "right" });
-  page.drawText(money.format(count * price), { x: 555, y, align: "right" });
-  y += height + 16;
-}
-
+const y = 200 + table.height;
 const total = items.reduce((sum, { count, price }) => sum + count * price, 0);
 
 page.drawRectangle({ x: 350, y, width: 215, height: 30, radius: 4, fill: "#e6f4f1" });
