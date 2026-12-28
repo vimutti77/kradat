@@ -1,0 +1,126 @@
+/** Helpers for arrays of bytes. */
+
+import { PdfError } from "./errors";
+
+/** Collects bytes in a buffer that grows. */
+export class ByteBuffer {
+  private buffer: Uint8Array;
+  length = 0;
+
+  constructor(
+    capacity = 1024,
+    /** Growing beyond this throws `too-large` */
+    private readonly limit = Infinity,
+  ) {
+    this.buffer = new Uint8Array(Math.min(capacity, limit));
+  }
+
+  /** The buffer, with room for more bytes behind `length`. Valid until the next call. */
+  reserve(count: number): Uint8Array {
+    const needed = this.length + count;
+
+    if (needed > this.limit) {
+      throw new PdfError("too-large", `A stream decodes to more than ${this.limit} bytes`);
+    }
+
+    if (needed > this.buffer.length) {
+      const larger = new Uint8Array(
+        Math.min(Math.max(needed, this.buffer.length * 2, 64), this.limit),
+      );
+
+      larger.set(this.buffer.subarray(0, this.length));
+      this.buffer = larger;
+    }
+
+    return this.buffer;
+  }
+
+  push(byte: number): void {
+    this.reserve(1)[this.length++] = byte;
+  }
+
+  append(bytes: Uint8Array): void {
+    this.reserve(bytes.length).set(bytes, this.length);
+    this.length += bytes.length;
+  }
+
+  /** Append text that has only characters up to U+00FF. */
+  text(text: string): void {
+    const buffer = this.reserve(text.length);
+
+    for (let i = 0; i < text.length; i++) {
+      buffer[this.length++] = text.charCodeAt(i);
+    }
+  }
+
+  /** The bytes so far. A copy, unless the buffer is nearly full. */
+  finish(): Uint8Array {
+    return this.length * 1.1 >= this.buffer.length
+      ? this.buffer.subarray(0, this.length)
+      : this.buffer.slice(0, this.length);
+  }
+}
+
+/** Bytes of ASCII text. */
+export const ascii = (text: string): Uint8Array =>
+  Uint8Array.from(text, char => char.charCodeAt(0));
+
+export function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) {
+    return false;
+  }
+
+  if (a.buffer === b.buffer && a.byteOffset === b.byteOffset) {
+    return true;
+  }
+
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i]) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+/** Where the pattern first occurs in `bytes[from..to]`, or -1. */
+export function find(bytes: Uint8Array, pattern: Uint8Array, from = 0, to = bytes.length): number {
+  const last = to - pattern.length;
+
+  for (let at = bytes.indexOf(pattern[0], from); at >= 0 && at <= last;) {
+    if (matches(bytes, pattern, at)) {
+      return at;
+    }
+
+    at = bytes.indexOf(pattern[0], at + 1);
+  }
+
+  return -1;
+}
+
+/** Where the pattern last occurs before `end`, or -1. */
+export function findLast(bytes: Uint8Array, pattern: Uint8Array, end = bytes.length): number {
+  let at = end - pattern.length;
+
+  while (at >= 0) {
+    at = bytes.lastIndexOf(pattern[0], at);
+
+    if (at < 0 || matches(bytes, pattern, at)) {
+      return at;
+    }
+
+    at--;
+  }
+
+  return -1;
+}
+
+function matches(bytes: Uint8Array, pattern: Uint8Array, at: number): boolean {
+  for (let i = 1; i < pattern.length; i++) {
+    if (bytes[at + i] !== pattern[i]) {
+      return false;
+    }
+  }
+
+  return true;
+}

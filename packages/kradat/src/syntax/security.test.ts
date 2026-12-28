@@ -1,0 +1,207 @@
+import { bytesOf, makePdf, ONE_PAGE, streamSource, textOf } from "@kradat/test-utils";
+import { describe, expect, it } from "bun:test";
+
+import type { PdfError } from "./errors";
+import { type EncryptionAlgorithm, type EncryptOptions, rc4, Security } from "./security";
+import { ObjectStore } from "./store";
+import { PdfDict, PdfName, PdfStream, PdfString } from "./values";
+import { writeFile, writeUpdate } from "./writer";
+
+const ID = Uint8Array.of(1, 2, 3, 4);
+
+function encrypt(options: EncryptOptions, objectStreams = false): Uint8Array {
+  const store = ObjectStore.open(
+    makePdf({
+      objects: {
+        ...ONE_PAGE,
+        1: "<</Type/Catalog/Pages 2 0 R/Secret(in a string)/Data 4 0 R/Metadata 5 0 R/Sig 6 0 R>>",
+        4: streamSource("in a stream"),
+        5: streamSource("in the metadata", "/Type/Metadata"),
+        6: "<</Type/Sig/ByteRange[0 1 2 3]/Contents<abcd>/Name(signer)>>",
+      },
+      trailer: "/ID[<01020304><01020304>]",
+    }),
+  );
+
+  return writeFile(store, { objectStreams, security: Security.create(options, ID) }).bytes;
+}
+
+const errorCode = (call: () => unknown): string | undefined => {
+  try {
+    call();
+  } catch (error) {
+    return (error as PdfError).code;
+  }
+
+  return undefined;
+};
+
+const secrets = (store: ObjectStore): string[] => {
+  const root = store.trailer.dict("Root");
+
+  return [
+    root?.text("Secret") ?? "",
+    textOf(root?.stream("Data")?.data ?? new Uint8Array(0)),
+    textOf(root?.stream("Metadata")?.data ?? new Uint8Array(0)),
+    root?.dict("Sig")?.text("Name") ?? "",
+  ];
+};
+
+const PLAIN = ["in a string", "in a stream", "in the metadata", "signer"];
+
+describe("rc4", () => {
+  it("gives the published result", () => {
+    // From the Wikipedia article on RC4
+    expect([...rc4(bytesOf("Key"), bytesOf("Plaintext"))]).toEqual([
+      0xbb, 0xf3, 0x16, 0xe8, 0xd9, 0x40, 0xaf, 0x0a, 0xd3,
+    ]);
+  });
+});
+
+for (const algorithm of ["aes-256", "aes-128", "rc4-128"] satisfies EncryptionAlgorithm[]) {
+  describe(algorithm, () => {
+    const file = encrypt({ algorithm, userPassword: "user", ownerPassword: "owner" });
+
+    it("hides everything but the signature", () => {
+      const text = textOf(file);
+
+      for (const secret of PLAIN) {
+        expect(text).not.toContain(secret);
+      }
+
+      expect(text).toContain("/Contents<abcd>");
+    });
+
+    it("opens with either password", () => {
+      const asUser = ObjectStore.open(file, { password: "user" });
+      const asOwner = ObjectStore.open(file, { password: "owner" });
+
+      expect(secrets(asUser)).toEqual(PLAIN);
+      expect(secrets(asOwner)).toEqual(PLAIN);
+      expect(asUser.security?.isOwner).toBe(false);
+      expect(asOwner.security?.isOwner).toBe(true);
+    });
+
+    it("does not open without one, or with a wrong one", () => {
+      expect(errorCode(() => ObjectStore.open(file))).toBe("password");
+      expect(errorCode(() => ObjectStore.open(file, { password: "User" }))).toBe("password");
+    });
+
+    it("opens without a password if only the owner has one", () => {
+      const open = encrypt({ algorithm, permissions: { copy: false, print: false } }, true);
+      const { security } = ObjectStore.open(open);
+
+      expect(secrets(ObjectStore.open(open))).toEqual(PLAIN);
+      expect(security?.isOwner).toBe(false);
+      expect(security?.permissions).toEqual({
+        print: false,
+        modify: true,
+        copy: false,
+        annotate: true,
+        fillForms: true,
+        accessibility: true,
+        assemble: true,
+        printHighQuality: true,
+      });
+    });
+
+    it("stays encrypted when the file is written again", () => {
+      const store = ObjectStore.open(file, { password: "user" });
+
+      store.trailer.dict("Root")?.set("Secret", PdfString.ofText("in an update"));
+
+      for (const { bytes } of [
+        writeUpdate(store),
+        writeFile(store, { security: store.security }),
+      ]) {
+        expect(textOf(bytes)).not.toContain("in an update");
+        expect(secrets(ObjectStore.open(bytes, { password: "owner" }))).toEqual([
+          "in an update",
+          ...PLAIN.slice(1),
+        ]);
+      }
+    });
+
+    it("sees no changes where there are none", () => {
+      const store = ObjectStore.open(file, { password: "user" });
+
+      store.numbers().forEach(num => store.get(num));
+
+      expect(store.changes().size).toBe(0);
+    });
+
+    it("can be removed", () => {
+      const store = ObjectStore.open(file, { password: "user" });
+
+      expect(secrets(ObjectStore.open(writeFile(store).bytes))).toEqual(PLAIN);
+    });
+
+    it("takes passwords in any language", () => {
+      for (const password of ["รหัสผ่าน", "pässwörd", "x".repeat(200)]) {
+        const bytes = encrypt({ algorithm, userPassword: password });
+
+        expect(secrets(ObjectStore.open(bytes, { password }))).toEqual(PLAIN);
+      }
+    });
+
+    it("works when the table is gone", () => {
+      const damaged = bytesOf(
+        textOf(encrypt({ algorithm }, true)).replace("startxref", "startxxxx"),
+      );
+
+      expect(secrets(ObjectStore.open(damaged))).toEqual(PLAIN);
+    });
+  });
+}
+
+describe("Security", () => {
+  it("can leave the metadata readable", () => {
+    for (const algorithm of ["aes-256", "aes-128"] satisfies EncryptionAlgorithm[]) {
+      const file = encrypt({ algorithm, plainMetadata: true, userPassword: "x" });
+
+      expect(textOf(file)).toContain("in the metadata");
+      expect(secrets(ObjectStore.open(file, { password: "x" }))).toEqual(PLAIN);
+    }
+  });
+
+  it("treats passwords that look the same as the same", () => {
+    // é as one character and as two, and a no-break space
+    const file = encrypt({ userPassword: "caf\u00e9 1" });
+
+    expect(secrets(ObjectStore.open(file, { password: "cafe\u0301\u00a01" }))).toEqual(PLAIN);
+  });
+
+  it("leaves streams alone that say so", () => {
+    const security = Security.create({}, ID);
+    const stream = new PdfStream(
+      new PdfDict({ Filter: [PdfName.of("Crypt")] }),
+      bytesOf("not a secret"),
+    );
+
+    expect((security.encrypt(stream, 1, 0) as PdfStream).data).toEqual(stream.data);
+  });
+
+  it("survives data that is not a multiple of 16 bytes, or empty", () => {
+    const security = Security.create({}, ID);
+    const { data } = security.encrypt(
+      new PdfStream(new PdfDict(), bytesOf("a".repeat(40))),
+      1,
+      0,
+    ) as PdfStream;
+    const decrypt = (bytes: Uint8Array): string =>
+      textOf((security.decrypt(new PdfStream(new PdfDict(), bytes), 1, 0) as PdfStream).data);
+
+    expect(decrypt(data)).toBe("a".repeat(40));
+    expect(decrypt(data.subarray(0, 45))).toBe("a".repeat(16));
+    expect(decrypt(data.subarray(0, 10))).toBe("");
+    expect(decrypt(new Uint8Array(0))).toBe("");
+  });
+
+  it("does not know other kinds of protection", () => {
+    const code = errorCode(() =>
+      Security.open(new PdfDict({ Filter: PdfName.of("Adobe.PubSec"), V: 4 }), ID),
+    );
+
+    expect(code).toBe("unsupported");
+  });
+});

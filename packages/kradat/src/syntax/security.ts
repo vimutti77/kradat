@@ -1,0 +1,633 @@
+/** Password protection (ISO 32000-1, 7.6, and ISO 32000-2, 7.6 for AES-256). */
+
+import { cbc, ecb } from "@noble/ciphers/aes.js";
+import { randomBytes } from "@noble/ciphers/utils.js";
+import { md5 } from "@noble/hashes/legacy.js";
+import { sha256, sha384, sha512 } from "@noble/hashes/sha2.js";
+
+import { ascii, sameBytes } from "./bytes";
+import { PdfError } from "./errors";
+import { encodeText } from "./text-string";
+import { isName, PdfDict, PdfName, PdfStream, PdfString, type PdfValue } from "./values";
+
+type Method = "none" | "rc4" | "aes-128" | "aes-256";
+
+export type EncryptionAlgorithm = "aes-256" | "aes-128" | "rc4-128";
+
+/** What people who open the document with the user password may do. All default to true. */
+export interface Permissions {
+  /** Print, at least in low quality */
+  print?: boolean;
+  /** Print in full quality */
+  printHighQuality?: boolean;
+  /** Change the document in ways the other permissions do not cover */
+  modify?: boolean;
+  /** Copy text and pictures */
+  copy?: boolean;
+  /** Add and change comments */
+  annotate?: boolean;
+  /** Fill in form fields and sign */
+  fillForms?: boolean;
+  /** Extract text for people with disabilities */
+  accessibility?: boolean;
+  /** Insert, delete and rotate pages */
+  assemble?: boolean;
+}
+
+/** What a bit has to be set for (Table 22) */
+const PERMISSION_BITS: ReadonlyArray<readonly [keyof Permissions, bit: number]> = [
+  ["print", 1 << 2],
+  ["modify", 1 << 3],
+  ["copy", 1 << 4],
+  ["annotate", 1 << 5],
+  ["fillForms", 1 << 8],
+  ["accessibility", 1 << 9],
+  ["assemble", 1 << 10],
+  ["printHighQuality", 1 << 11],
+];
+
+export interface EncryptOptions {
+  /** Needed to open the document. Without it, everyone can, with the permissions below */
+  userPassword?: string;
+  /** Gives all permissions. Random if left out */
+  ownerPassword?: string;
+  permissions?: Permissions;
+  /** Defaults to `aes-256`. The others are only for readers from before 2008 */
+  algorithm?: EncryptionAlgorithm;
+  /** Leave the metadata readable for search engines */
+  plainMetadata?: boolean;
+}
+
+/** Fills passwords up to 32 bytes (Algorithm 2) */
+const PADDING = Uint8Array.of(
+  ...[
+    0x28, 0xbf, 0x4e, 0x5e, 0x4e, 0x75, 0x8a, 0x41, 0x64, 0x00, 0x4e, 0x56, 0xff, 0xfa, 0x01, 0x08,
+  ],
+  ...[
+    0x2e, 0x2e, 0x00, 0xb6, 0xd0, 0x68, 0x3e, 0x80, 0x2f, 0x0c, 0xa9, 0xfe, 0x64, 0x53, 0x69, 0x7a,
+  ],
+);
+
+const NO_IV = new Uint8Array(16);
+
+function concat(...parts: Uint8Array[]): Uint8Array {
+  const all = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
+  let at = 0;
+
+  for (const part of parts) {
+    all.set(part, at);
+    at += part.length;
+  }
+
+  return all;
+}
+
+const int32 = (value: number): Uint8Array =>
+  Uint8Array.of(value, value >> 8, value >> 16, value >> 24);
+
+export function rc4(key: Uint8Array, data: Uint8Array): Uint8Array {
+  const state = Uint8Array.from({ length: 256 }, (_, i) => i);
+  const out = new Uint8Array(data.length);
+
+  for (let i = 0, j = 0; i < 256; i++) {
+    j = (j + state[i] + key[i % key.length]) & 0xff;
+    [state[i], state[j]] = [state[j], state[i]];
+  }
+
+  for (let n = 0, i = 0, j = 0; n < data.length; n++) {
+    i = (i + 1) & 0xff;
+
+    const a = state[i];
+
+    j = (j + a) & 0xff;
+
+    const b = state[j];
+
+    state[i] = b;
+    state[j] = a;
+    out[n] = data[n] ^ state[(a + b) & 0xff];
+  }
+
+  return out;
+}
+
+/** The first 16 bytes are the initialization vector (7.6.2) */
+function decryptAes(key: Uint8Array, data: Uint8Array): Uint8Array {
+  // Some writers leave empty strings empty, and damaged data has odd lengths
+  const length = data.length - (data.length % 16);
+
+  if (length < 32) {
+    return new Uint8Array(0);
+  }
+
+  const plain = cbc(key, data.subarray(0, 16), { disablePadding: true }).decrypt(
+    data.subarray(16, length),
+  );
+  const padding = plain[plain.length - 1];
+
+  // With wrong padding, better too much data than none
+  return padding >= 1 && padding <= 16 ? plain.subarray(0, plain.length - padding) : plain;
+}
+
+function encryptAes(key: Uint8Array, data: Uint8Array): Uint8Array {
+  const iv = randomBytes(16);
+
+  return concat(iv, cbc(key, iv).encrypt(data));
+}
+
+/** What the encryption dictionary says, by revision */
+interface Settings {
+  revision: number;
+  keyLength: number;
+  owner: Uint8Array;
+  user: Uint8Array;
+  permissions: number;
+  id: Uint8Array;
+  encryptMetadata: boolean;
+}
+
+const pad = (password: Uint8Array): Uint8Array => concat(password, PADDING).subarray(0, 32);
+
+/** Algorithm 2: the file key from the user password, for revisions 2 to 4. */
+function fileKey(password: Uint8Array, settings: Settings): Uint8Array {
+  const { revision, keyLength } = settings;
+
+  let hash = md5(
+    concat(
+      pad(password),
+      settings.owner.subarray(0, 32),
+      int32(settings.permissions),
+      settings.id,
+      revision >= 4 && !settings.encryptMetadata ? int32(-1) : new Uint8Array(0),
+    ),
+  );
+
+  for (let i = 0; i < 50 && revision >= 3; i++) {
+    hash = md5(hash.subarray(0, keyLength));
+  }
+
+  return hash.subarray(0, keyLength);
+}
+
+/** Encrypt 20 times, each time with another change to the key (Algorithms 3, 5 and 7). */
+const rc4Rounds = (key: Uint8Array, data: Uint8Array, rounds: number[]): Uint8Array =>
+  rounds.reduce(
+    (result, round) =>
+      rc4(
+        key.map(byte => byte ^ round),
+        result,
+      ),
+    data,
+  );
+
+const ROUNDS = Array.from({ length: 20 }, (_, round) => round);
+
+/** Algorithms 4 and 5: the entry U, which shows whether a key is right. */
+function userEntry(key: Uint8Array, { revision, id }: Settings): Uint8Array {
+  return revision === 2
+    ? rc4(key, PADDING)
+    : concat(rc4Rounds(key, md5(concat(PADDING, id)), ROUNDS), new Uint8Array(16));
+}
+
+/** Algorithm 3: the key that protects the user password in the entry O. */
+function ownerKey(password: Uint8Array, { revision, keyLength }: Settings): Uint8Array {
+  let hash = md5(pad(password));
+
+  for (let i = 0; i < 50 && revision >= 3; i++) {
+    hash = md5(hash);
+  }
+
+  return hash.subarray(0, keyLength);
+}
+
+/** ISO 32000-2, Algorithm 2.B: the slow hash of revision 6. Revision 5 is SHA-256 alone. */
+function hashPassword(
+  revision: number,
+  password: Uint8Array,
+  salt: Uint8Array,
+  userEntry: Uint8Array,
+): Uint8Array {
+  let hash = sha256(concat(password, salt, userEntry));
+
+  if (revision < 6) {
+    return hash;
+  }
+
+  for (let round = 0, lastByte = 0; round < 64 || lastByte > round - 32; round++) {
+    const block = concat(password, hash, userEntry);
+    const repeated = new Uint8Array(block.length * 64);
+
+    for (let i = 0; i < 64; i++) {
+      repeated.set(block, i * block.length);
+    }
+
+    const encrypted = cbc(hash.subarray(0, 16), hash.subarray(16, 32), {
+      disablePadding: true,
+    }).encrypt(repeated);
+    // The first 16 bytes as a number, modulo 3. 256 is 1 modulo 3, so the sum will do
+    const remainder = encrypted.subarray(0, 16).reduce((sum, byte) => sum + byte, 0) % 3;
+
+    hash = [sha256, sha384, sha512][remainder](encrypted);
+    lastByte = encrypted[encrypted.length - 1];
+  }
+
+  return hash.subarray(0, 32);
+}
+
+/** A password as bytes. There is more than one way, and writers do not agree. */
+function passwordBytes(password: string, revision: number): Uint8Array[] {
+  const encoder = new TextEncoder();
+
+  if (revision >= 5) {
+    // SASLprep, as far as it matters: compatible forms, plain spaces, no invisible characters
+    const prepared = password
+      .replace(/\p{Default_Ignorable_Code_Point}/gu, "")
+      .replace(/\p{Zs}/gu, " ")
+      .normalize("NFKC");
+
+    return [prepared, password].map(text => encoder.encode(text).subarray(0, 127));
+  }
+
+  return [encodeText(password), encoder.encode(password)];
+}
+
+/** Encrypts and decrypts the objects of a file. */
+export class Security {
+  private constructor(
+    /** The dictionary for the trailer */
+    readonly dict: PdfDict,
+    private readonly key: Uint8Array,
+    private readonly stringMethod: Method,
+    private readonly streamMethod: Method,
+    private readonly encryptMetadata: boolean,
+    /** Whether the owner password was given, which allows everything */
+    readonly isOwner: boolean,
+  ) {}
+
+  /** What the document allows without the owner password. */
+  get permissions(): Permissions {
+    const bits = this.dict.number("P") ?? -1;
+    const permissions: Permissions = {};
+
+    for (const [name, bit] of PERMISSION_BITS) {
+      permissions[name] = (bits & bit) !== 0;
+    }
+
+    return permissions;
+  }
+
+  /** Read an encryption dictionary. Throws `password` if the password is not right. */
+  static open(dict: PdfDict, id: Uint8Array, password = ""): Security {
+    const version = dict.number("V") ?? 0;
+    const revision = dict.number("R") ?? 0;
+
+    if (dict.name("Filter") !== "Standard" || version < 1 || version > 5 || revision > 6) {
+      throw new PdfError(
+        "unsupported",
+        `The document is protected in a way that kradat does not know: ${dict.name("Filter")}, version ${version}`,
+      );
+    }
+
+    const [stringMethod, streamMethod] = ["StrF", "StmF"].map(entry =>
+      version < 4 ? "rc4" : methodOf(dict, dict.name(entry) ?? "Identity"),
+    );
+
+    const settings: Settings = {
+      revision,
+      keyLength: keyLengthOf(dict, version),
+      owner: dict.string("O")?.bytes ?? new Uint8Array(0),
+      user: dict.string("U")?.bytes ?? new Uint8Array(0),
+      // Sometimes written as an unsigned number
+      permissions: (dict.number("P") ?? 0) | 0,
+      id,
+      encryptMetadata: dict.bool("EncryptMetadata") ?? true,
+    };
+
+    for (const bytes of passwordBytes(password, revision)) {
+      const match =
+        revision >= 5 ? unlockAes256(dict, settings, bytes) : unlockWithMd5(settings, bytes);
+
+      if (match) {
+        return new Security(
+          dict,
+          match.key,
+          stringMethod,
+          streamMethod,
+          settings.encryptMetadata,
+          match.isOwner,
+        );
+      }
+    }
+
+    throw new PdfError(
+      "password",
+      password === "" ? "The document needs a password" : "The password is wrong",
+    );
+  }
+
+  /** Protect a document. */
+  static create(options: EncryptOptions, id: Uint8Array): Security {
+    const { algorithm = "aes-256", plainMetadata = false } = options;
+    const revision = { "aes-256": 6, "aes-128": 4, "rc4-128": 3 }[algorithm];
+    const [user] = passwordBytes(options.userPassword ?? "", revision);
+    const [owner] =
+      options.ownerPassword === undefined
+        ? [randomBytes(32)]
+        : passwordBytes(options.ownerPassword, revision);
+
+    // Bits that have no meaning have to be 1, except for the first two
+    let permissions = -4;
+
+    for (const [name, bit] of PERMISSION_BITS) {
+      if (options.permissions?.[name] === false) {
+        permissions &= ~bit;
+      }
+    }
+
+    const dict = new PdfDict({
+      Filter: PdfName.of("Standard"),
+      V: { "aes-256": 5, "aes-128": 4, "rc4-128": 2 }[algorithm],
+      R: revision,
+      Length: algorithm === "aes-256" ? 256 : 128,
+      P: permissions,
+      EncryptMetadata: plainMetadata && revision >= 4 ? false : undefined,
+    });
+
+    if (revision >= 4) {
+      dict.set("StmF", PdfName.of("StdCF"));
+      dict.set("StrF", PdfName.of("StdCF"));
+      dict.set(
+        "CF",
+        new PdfDict({
+          StdCF: new PdfDict({
+            CFM: PdfName.of(revision === 6 ? "AESV3" : "AESV2"),
+            AuthEvent: PdfName.of("DocOpen"),
+            Length: revision === 6 ? 32 : 16,
+          }),
+        }),
+      );
+    }
+
+    const settings: Settings = {
+      revision,
+      keyLength: 16,
+      owner: new Uint8Array(0),
+      user: new Uint8Array(0),
+      permissions,
+      id,
+      encryptMetadata: !(plainMetadata && revision >= 4),
+    };
+    let key: Uint8Array;
+
+    if (revision === 6) {
+      key = randomBytes(32);
+      lockAes256(dict, settings, key, user, owner);
+    } else {
+      settings.owner = rc4Rounds(ownerKey(owner, settings), pad(user), ROUNDS);
+      key = fileKey(user, settings);
+      dict.set("O", new PdfString(settings.owner, true));
+      dict.set("U", new PdfString(userEntry(key, settings), true));
+    }
+
+    const method = algorithm === "rc4-128" ? "rc4" : algorithm;
+
+    return new Security(dict, key, method, method, settings.encryptMetadata, true);
+  }
+
+  /** Decrypt the strings and data of an object that was just read. */
+  decrypt(value: PdfValue, num: number, gen: number): PdfValue {
+    return this.apply(value, num, gen, decryptBytes);
+  }
+
+  /** An encrypted copy of an object. */
+  encrypt(value: PdfValue, num: number, gen: number): PdfValue {
+    return this.apply(value, num, gen, encryptBytes);
+  }
+
+  private apply(
+    value: PdfValue,
+    num: number,
+    gen: number,
+    change: (method: Method, key: Uint8Array, data: Uint8Array) => Uint8Array,
+  ): PdfValue {
+    const stringKey = this.objectKey(this.stringMethod, num, gen);
+
+    const visit = (item: PdfValue): PdfValue => {
+      if (item instanceof PdfString) {
+        return new PdfString(change(this.stringMethod, stringKey, item.bytes), item.hex);
+      }
+
+      if (Array.isArray(item)) {
+        return item.map(visit);
+      }
+
+      return item instanceof PdfDict ? visitDict(item) : item;
+    };
+
+    const visitDict = (dict: PdfDict): PdfDict => {
+      const copy = new PdfDict();
+      // The bytes of a signature are never encrypted
+      const isSignature = dict.has("ByteRange");
+
+      for (const [key, entry] of dict.entries()) {
+        copy.set(key, isSignature && key === "Contents" ? entry : visit(entry));
+      }
+
+      return copy;
+    };
+
+    if (!(value instanceof PdfStream)) {
+      return visit(value);
+    }
+
+    // Cross-reference streams have to be readable before the key is known
+    if (isName(value.dict.raw("Type"), "XRef")) {
+      return value;
+    }
+
+    const method = this.methodFor(value.dict);
+
+    return new PdfStream(
+      visitDict(value.dict),
+      change(method, this.objectKey(method, num, gen), value.data),
+    );
+  }
+
+  private methodFor(dict: PdfDict): Method {
+    if (!this.encryptMetadata && isName(dict.raw("Type"), "Metadata")) {
+      return "none";
+    }
+
+    const filter = dict.get("Filter");
+    const params = dict.get("DecodeParms");
+    const [first, firstParams] = [filter, params].map(item =>
+      Array.isArray(item) ? item[0] : item,
+    );
+
+    // The stream can choose a method of its own
+    return isName(first, "Crypt")
+      ? methodOf(
+          this.dict,
+          (firstParams instanceof PdfDict ? firstParams.name("Name") : undefined) ?? "Identity",
+        )
+      : this.streamMethod;
+  }
+
+  /** Algorithm 1: every object has a key of its own, except with AES-256. */
+  private objectKey(method: Method, num: number, gen: number): Uint8Array {
+    if (method === "aes-256" || method === "none") {
+      return this.key;
+    }
+
+    return md5(
+      concat(
+        this.key,
+        int32(num).subarray(0, 3),
+        int32(gen).subarray(0, 2),
+        ascii(method === "aes-128" ? "sAlT" : ""),
+      ),
+    ).subarray(0, Math.min(16, this.key.length + 5));
+  }
+}
+
+const decryptBytes = (method: Method, key: Uint8Array, data: Uint8Array): Uint8Array =>
+  method === "none" ? data : method === "rc4" ? rc4(key, data) : decryptAes(key, data);
+
+const encryptBytes = (method: Method, key: Uint8Array, data: Uint8Array): Uint8Array =>
+  method === "none" ? data : method === "rc4" ? rc4(key, data) : encryptAes(key, data);
+
+/** The method of a crypt filter (7.6.5). */
+function methodOf(dict: PdfDict, name: string): Method {
+  if (name === "Identity") {
+    return "none";
+  }
+
+  const method = dict.dict("CF")?.dict(name)?.name("CFM") ?? "None";
+  const known: Record<string, Method> = {
+    None: "none",
+    V2: "rc4",
+    AESV2: "aes-128",
+    AESV3: "aes-256",
+  };
+
+  if (!(method in known)) {
+    throw new PdfError("unsupported", `Unknown encryption method: ${method}`);
+  }
+
+  return known[method];
+}
+
+/** In bytes. The file has it in bits, but some writers use bytes. */
+function keyLengthOf(dict: PdfDict, version: number): number {
+  if (version === 1) {
+    return 5;
+  }
+
+  if (version >= 4) {
+    return version === 5 ? 32 : 16;
+  }
+
+  const length = dict.number("Length") ?? 40;
+
+  return Math.min(16, Math.max(5, length >= 40 ? length >> 3 : length));
+}
+
+interface Unlocked {
+  key: Uint8Array;
+  isOwner: boolean;
+}
+
+function unlockWithMd5(settings: Settings, password: Uint8Array): Unlocked | undefined {
+  const tryUser = (user: Uint8Array): Uint8Array | undefined => {
+    const key = fileKey(user, settings);
+    // Only the first 16 bytes have a meaning since revision 3
+    const checked = settings.revision === 2 ? 32 : 16;
+
+    return sameBytes(
+      userEntry(key, settings).subarray(0, checked),
+      settings.user.subarray(0, checked),
+    )
+      ? key
+      : undefined;
+  };
+
+  // The entry O has the user password in it, protected with the owner password
+  const protectedUser = settings.owner.subarray(0, 32);
+  const key = ownerKey(password, settings);
+  const user =
+    settings.revision === 2
+      ? rc4(key, protectedUser)
+      : rc4Rounds(key, protectedUser, ROUNDS.toReversed());
+  const ownerMatch = tryUser(user);
+
+  if (ownerMatch) {
+    return { key: ownerMatch, isOwner: true };
+  }
+
+  const userMatch = tryUser(password);
+
+  return userMatch && { key: userMatch, isOwner: false };
+}
+
+/** ISO 32000-2, Algorithm 2.A. Entries have a hash, a salt to check and a salt for the key. */
+function unlockAes256(
+  dict: PdfDict,
+  { revision, owner, user }: Settings,
+  password: Uint8Array,
+): Unlocked | undefined {
+  const userData = user.subarray(0, 48);
+
+  for (const [entry, encryptedKey, extra] of [
+    [owner, "OE", userData],
+    [user, "UE", new Uint8Array(0)],
+  ] as const) {
+    const hash = hashPassword(revision, password, entry.subarray(32, 40), extra);
+    const wrapped = dict.string(encryptedKey)?.bytes.subarray(0, 32);
+
+    if (sameBytes(hash, entry.subarray(0, 32)) && wrapped?.length === 32) {
+      const wrapKey = hashPassword(revision, password, entry.subarray(40, 48), extra);
+
+      return {
+        key: cbc(wrapKey, NO_IV, { disablePadding: true }).decrypt(wrapped),
+        isOwner: encryptedKey === "OE",
+      };
+    }
+  }
+
+  return undefined;
+}
+
+/** ISO 32000-2, Algorithms 8 to 10. */
+function lockAes256(
+  dict: PdfDict,
+  { revision, permissions, encryptMetadata }: Settings,
+  key: Uint8Array,
+  user: Uint8Array,
+  owner: Uint8Array,
+): void {
+  const lock = (password: Uint8Array, extra: Uint8Array): [Uint8Array, Uint8Array] => {
+    const [checkSalt, keySalt] = [randomBytes(8), randomBytes(8)];
+
+    return [
+      concat(hashPassword(revision, password, checkSalt, extra), checkSalt, keySalt),
+      cbc(hashPassword(revision, password, keySalt, extra), NO_IV, {
+        disablePadding: true,
+      }).encrypt(key),
+    ];
+  };
+
+  const [userEntry, userKey] = lock(user, new Uint8Array(0));
+  const [ownerEntry, ownerKey] = lock(owner, userEntry);
+  const check = concat(
+    int32(permissions),
+    int32(-1),
+    ascii(encryptMetadata ? "Tadb" : "Fadb"),
+    randomBytes(4),
+  );
+
+  dict.set("U", new PdfString(userEntry, true));
+  dict.set("UE", new PdfString(userKey, true));
+  dict.set("O", new PdfString(ownerEntry, true));
+  dict.set("OE", new PdfString(ownerKey, true));
+  dict.set("Perms", new PdfString(ecb(key, { disablePadding: true }).encrypt(check), true));
+}

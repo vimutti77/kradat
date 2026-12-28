@@ -1,0 +1,531 @@
+/** The objects of a document: read from a file when needed, changed, and added. */
+
+import { ascii, find, sameBytes } from "./bytes";
+import { PdfError } from "./errors";
+import { decodeStream } from "./filters";
+import { type FileObject, readObject, readPackedIndex } from "./objects";
+import { Reader } from "./reader";
+import { findObjects, type FoundObjects } from "./recover";
+import { Security } from "./security";
+import {
+  deref,
+  isName,
+  type PdfArray,
+  PdfDict,
+  PdfRef,
+  PdfStream,
+  PdfString,
+  type PdfValue,
+  type RefTarget,
+} from "./values";
+import { readXref, type XrefEntry } from "./xref";
+
+/** The file that the objects come from. */
+export interface SourceFile {
+  /** From `%PDF-` on: positions in the file count from there */
+  bytes: Uint8Array;
+  /** What comes before it. Not part of the document, but signatures cover it */
+  prefix: Uint8Array;
+  entries: Map<number, XrefEntry>;
+  /** The newest trailer */
+  trailer: PdfDict;
+  /** Where the newest cross-reference section is, or undefined if none was usable */
+  xrefStart?: number;
+  xrefIsStream: boolean;
+}
+
+/** Values nested deeper than this contain themselves */
+const MAX_DEPTH = 1000;
+
+interface PackedObjects {
+  data: Uint8Array;
+  index: Array<[num: number, pos: number]>;
+}
+
+interface OpenOptions {
+  password?: string;
+}
+
+export class ObjectStore implements RefTarget {
+  /** `Root`, `Info` and `ID`. The rest of the trailer is made when the file is written */
+  readonly trailer = new PdfDict();
+  source?: SourceFile;
+  security?: Security;
+
+  /** Objects that were read, changed or added. A removed one is null */
+  private readonly loaded = new Map<number, PdfValue>();
+  private readonly refs = new Map<number, PdfRef>();
+  private readonly refOfValue = new WeakMap<object, PdfRef>();
+  private readonly loading = new Set<number>();
+  /** Object streams that are unpacked, by number */
+  private readonly packed = new Map<number, PackedObjects>();
+  private nextNum = 1;
+  /** References in the file to numbers from here on lead nowhere */
+  private fileSize = Infinity;
+  /** All objects in the file, looked for when a position is wrong */
+  private found?: FoundObjects;
+
+  static create(): ObjectStore {
+    return new ObjectStore();
+  }
+
+  /** Open a file. Throws `invalid-file` or `password` if that is not possible. */
+  static open(file: Uint8Array, { password }: OpenOptions = {}): ObjectStore {
+    const store = new ObjectStore();
+    const header = Math.max(0, find(file, ascii("%PDF-"), 0, 1024 + 5));
+
+    // Positions should count from the header, but in some files they count from the start
+    for (const start of new Set([header, 0])) {
+      if (store.openWithXref(file, start, password)) {
+        return store;
+      }
+    }
+
+    store.openWithoutXref(file, header, password);
+
+    return store;
+  }
+
+  /** The reference to an object. There is only one for each number. */
+  ref = (num: number): PdfRef => {
+    let ref = this.refs.get(num);
+
+    if (!ref) {
+      ref = new PdfRef(this, num);
+      this.refs.set(num, ref);
+    }
+
+    return ref;
+  };
+
+  /**
+   * A reference as it is in the file. If no object has the number, a new one could get
+   * it later, so the reference is to object 0 instead, which never exists.
+   */
+  private readonly fileRef = (num: number): PdfRef => this.ref(num < this.fileSize ? num : 0);
+
+  get(num: number): PdfValue {
+    const value = this.loaded.get(num);
+
+    if (value !== undefined) {
+      return value;
+    }
+
+    // An object that needs itself to be read, such as a stream whose length is inside of it
+    if (this.loading.has(num)) {
+      return null;
+    }
+
+    this.loading.add(num);
+
+    try {
+      const object = this.read(num);
+
+      this.set(this.ref(num), object);
+
+      return object;
+    } finally {
+      this.loading.delete(num);
+    }
+  }
+
+  /** Add an object, and give the reference to it. */
+  add(value: PdfValue): PdfRef {
+    const ref = this.ref(this.nextNum++);
+
+    this.set(ref, value);
+
+    return ref;
+  }
+
+  /** Put another value in the place of an object. */
+  set(ref: PdfRef, value: PdfValue): void {
+    if (ref.document !== this) {
+      throw new PdfError("foreign-object", `${ref.toString()} belongs to another document`);
+    }
+
+    this.loaded.set(ref.num, value);
+
+    if (isContainer(value)) {
+      this.refOfValue.set(value, ref);
+    }
+  }
+
+  remove(ref: PdfRef): void {
+    this.set(ref, null);
+  }
+
+  /** The reference to a value that is an object of its own, or undefined. */
+  refOf(value: PdfValue): PdfRef | undefined {
+    const ref = isContainer(value) ? this.refOfValue.get(value) : undefined;
+
+    // It can have been replaced since
+    return ref && this.loaded.get(ref.num) === value ? ref : undefined;
+  }
+
+  /** One more than the highest number in use. */
+  get size(): number {
+    return this.nextNum;
+  }
+
+  /** The numbers of all objects, whether they are used or not. */
+  numbers(): number[] {
+    const numbers = new Set(this.loaded.keys());
+
+    for (const [num, entry] of this.source?.entries ?? []) {
+      if (entry.type !== "free") {
+        numbers.add(num);
+      }
+    }
+
+    return [...numbers].filter(num => this.loaded.get(num) !== null).sort((a, b) => a - b);
+  }
+
+  /** The objects that differ from the file, by number. A removed one is null. */
+  changes(): Map<number, PdfValue> {
+    const changes = new Map<number, PdfValue>();
+
+    this.tidy(this.trailer);
+
+    for (const [num, value] of this.loaded) {
+      this.tidy(value);
+
+      // Reading the original again needs no copies, and finds changes at any depth
+      if (!sameValue(value, this.read(num))) {
+        changes.set(num, value);
+      }
+    }
+
+    return changes;
+  }
+
+  /**
+   * Make references of what is inside of a value but is an object of its own, and
+   * objects of streams, which cannot be inside of anything.
+   */
+  tidy(value: PdfValue, depth = 0): void {
+    if (depth > MAX_DEPTH) {
+      throw new PdfError("invalid-use", "A dictionary or array contains itself");
+    }
+
+    const tidied = (item: PdfValue): PdfValue => {
+      const ref = this.refOf(item);
+
+      if (ref || item instanceof PdfStream) {
+        return ref ?? this.add(item);
+      }
+
+      this.tidy(item, depth + 1);
+
+      return item;
+    };
+
+    if (Array.isArray(value)) {
+      for (const [i, item] of value.entries()) {
+        value[i] = tidied(item);
+      }
+    } else if (value instanceof PdfDict) {
+      for (const [key, item] of value.entries()) {
+        value.set(key, tidied(item));
+      }
+    } else if (value instanceof PdfStream) {
+      this.tidy(value.dict, depth);
+    }
+  }
+
+  /** The generation of an object in the file. New objects have 0. */
+  generation(num: number): number {
+    const entry = this.source?.entries.get(num);
+
+    return entry?.type === "plain" ? entry.gen : 0;
+  }
+
+  /** Go on with another file, which has the same objects. */
+  rebase(source: SourceFile): void {
+    this.source = source;
+    this.found = undefined;
+    this.packed.clear();
+    this.useSize(Math.max(this.nextNum, highestKey(source.entries) + 1));
+  }
+
+  private useSize(size: number): void {
+    this.nextNum = size;
+    this.fileSize = size;
+  }
+
+  private openWithXref(file: Uint8Array, start: number, password?: string): boolean {
+    const bytes = file.subarray(start);
+    const xref = readXref(bytes, this.fileRef);
+
+    if (!xref) {
+      return false;
+    }
+
+    this.source = {
+      bytes,
+      prefix: file.subarray(0, start),
+      entries: xref.entries,
+      trailer: xref.trailer,
+      xrefStart: xref.start,
+      xrefIsStream: xref.isStream,
+    };
+    this.useTrailer(xref.trailer, password);
+
+    if (this.trailer.dict("Root")?.dict("Pages")) {
+      this.useSize(highestKey(xref.entries) + 1);
+
+      return true;
+    }
+
+    this.reset();
+
+    return false;
+  }
+
+  private openWithoutXref(file: Uint8Array, start: number, password?: string): void {
+    const bytes = file.subarray(start);
+    const found = findObjects(bytes, this.fileRef);
+    const entries = new Map<number, XrefEntry>(found.objects);
+
+    this.source = {
+      bytes,
+      prefix: file.subarray(0, start),
+      entries,
+      trailer: new PdfDict(),
+      xrefIsStream: false,
+    };
+    this.found = found;
+
+    // The key comes first, because objects in streams can only be found with it
+    const encrypted = found.trailers.find(trailer => trailer.dict("Encrypt"));
+
+    if (encrypted) {
+      this.useTrailer(encrypted, password);
+    }
+
+    this.addPackedEntries(found, entries);
+
+    const isCatalog = (value: PdfValue | undefined): boolean => {
+      const target = deref(value);
+
+      return target instanceof PdfDict && target.dict("Pages") !== undefined;
+    };
+    const trailer = found.trailers.find(candidate => isCatalog(candidate.raw("Root")));
+    const root = trailer?.raw("Root") ?? this.findCatalog(found, isCatalog);
+
+    if (!root) {
+      throw new PdfError("invalid-file", "This is not a PDF, or it is too damaged to read");
+    }
+
+    this.source.trailer = trailer ?? encrypted ?? new PdfDict();
+    this.trailer.set("Root", root);
+
+    for (const key of ["Info", "ID"]) {
+      this.trailer.set(key, found.trailers.find(candidate => candidate.has(key))?.raw(key));
+    }
+
+    this.useSize(highestKey(entries) + 1);
+  }
+
+  private findCatalog(
+    found: FoundObjects,
+    isCatalog: (value: PdfValue) => boolean,
+  ): PdfRef | undefined {
+    const plain = found.catalogs.find(isCatalog);
+
+    if (plain) {
+      return plain;
+    }
+
+    for (const [num, entry] of this.source?.entries ?? []) {
+      const ref = this.ref(num);
+
+      if (entry.type === "packed" && isCatalog(ref)) {
+        const { value } = ref;
+
+        if (value instanceof PdfDict && isName(value.raw("Type"), "Catalog")) {
+          return ref;
+        }
+      }
+    }
+
+    return undefined;
+  }
+
+  /** Objects in object streams, unless there is a newer one with the number. */
+  private addPackedEntries(found: FoundObjects, entries: Map<number, XrefEntry>): void {
+    for (const stream of found.objectStreams) {
+      const streamPos = found.objects.get(stream)?.pos ?? 0;
+
+      for (const [index, [num]] of this.unpack(stream).index.entries()) {
+        const existing = entries.get(num);
+
+        if (existing?.type !== "plain" || existing.pos < streamPos) {
+          entries.set(num, { type: "packed", stream, index });
+        }
+      }
+    }
+
+    // Read before all entries were known
+    this.loaded.clear();
+  }
+
+  private useTrailer(trailer: PdfDict, password?: string): void {
+    const encrypt = trailer.dict("Encrypt");
+
+    if (encrypt) {
+      const id = deref(trailer.array("ID")?.[0]);
+
+      this.security = Security.open(
+        encrypt,
+        id instanceof PdfString ? id.bytes : new Uint8Array(0),
+        password,
+      );
+      // Read without the key
+      this.loaded.clear();
+    }
+
+    for (const key of ["Root", "Info", "ID"]) {
+      this.trailer.set(key, trailer.raw(key));
+    }
+  }
+
+  private reset(): void {
+    this.source = undefined;
+    this.security = undefined;
+    this.loaded.clear();
+    this.packed.clear();
+
+    for (const key of this.trailer.keys()) {
+      this.trailer.delete(key);
+    }
+  }
+
+  /** Read an object from the file, as it was before any change. */
+  private read(num: number): PdfValue {
+    const entry = this.source?.entries.get(num);
+
+    if (!entry || entry.type === "free") {
+      return null;
+    }
+
+    if (entry.type === "packed") {
+      return this.readPacked(num, entry);
+    }
+
+    const object = this.readPlain(num, entry.pos);
+
+    if (!object) {
+      return null;
+    }
+
+    // The encryption dictionary itself is not encrypted
+    return this.security && object.value !== null && !this.isEncryptDict(num)
+      ? this.security.decrypt(object.value, num, object.gen)
+      : object.value;
+  }
+
+  private isEncryptDict(num: number): boolean {
+    return this.source?.trailer.ref("Encrypt")?.num === num;
+  }
+
+  private readPlain(num: number, pos: number): FileObject | undefined {
+    if (!this.source) {
+      return undefined;
+    }
+
+    const { bytes } = this.source;
+    const object = readObject(bytes, pos, this.fileRef);
+
+    if (object?.num === num) {
+      return object;
+    }
+
+    // The position is wrong. Look where the object really is
+    this.found ??= findObjects(bytes, this.fileRef);
+
+    const actual = this.found.objects.get(num);
+
+    if (!actual || actual.pos === pos) {
+      return undefined;
+    }
+
+    this.source.entries.set(num, actual);
+
+    return readObject(bytes, actual.pos, this.fileRef);
+  }
+
+  private readPacked(num: number, entry: XrefEntry & { type: "packed" }): PdfValue {
+    const { data, index } = this.unpack(entry.stream);
+    const [, pos] =
+      index[entry.index]?.[0] === num
+        ? index[entry.index]
+        : (index.find(([packed]) => packed === num) ?? []);
+
+    return pos === undefined ? null : new Reader(data, pos, { ref: this.fileRef }).value();
+  }
+
+  private unpack(num: number): PackedObjects {
+    let objects = this.packed.get(num);
+
+    if (!objects) {
+      const stream = this.source?.entries.get(num)?.type === "plain" ? this.read(num) : null;
+
+      if (stream instanceof PdfStream) {
+        const { data } = decodeStream(stream);
+
+        objects = { data, index: readPackedIndex(data, stream.dict) };
+      } else {
+        objects = { data: new Uint8Array(0), index: [] };
+      }
+
+      this.packed.set(num, objects);
+    }
+
+    return objects;
+  }
+}
+
+/** Whether two places can share the value. A name is the same everywhere, but means nothing. */
+const isContainer = (value: PdfValue): value is PdfArray | PdfDict | PdfStream =>
+  Array.isArray(value) || value instanceof PdfDict || value instanceof PdfStream;
+
+/** Not Math.max(), which cannot take thousands of arguments. */
+function highestKey(entries: Map<number, unknown>): number {
+  let highest = 0;
+
+  for (const num of entries.keys()) {
+    highest = Math.max(highest, num);
+  }
+
+  return highest;
+}
+
+/** Whether two values would be written the same way. */
+export function sameValue(a: PdfValue, b: PdfValue): boolean {
+  if (a === b) {
+    return true;
+  }
+
+  if (a instanceof PdfString) {
+    return b instanceof PdfString && sameBytes(a.bytes, b.bytes);
+  }
+
+  if (a instanceof PdfDict) {
+    return b instanceof PdfDict && sameDict(a, b);
+  }
+
+  if (a instanceof PdfStream) {
+    return b instanceof PdfStream && sameDict(a.dict, b.dict) && sameBytes(a.data, b.data);
+  }
+
+  return (
+    Array.isArray(a) &&
+    Array.isArray(b) &&
+    a.length === b.length &&
+    a.every((item, i) => sameValue(item, b[i]))
+  );
+}
+
+const sameDict = (a: PdfDict, b: PdfDict): boolean =>
+  a.size === b.size && a.entries().every(([key, value]) => sameValue(value, b.raw(key) ?? null));
