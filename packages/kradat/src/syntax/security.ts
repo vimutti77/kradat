@@ -1,11 +1,10 @@
 /** Password protection (ISO 32000-1, 7.6, and ISO 32000-2, 7.6 for AES-256). */
 
 import { cbc, ecb } from "@noble/ciphers/aes.js";
-import { randomBytes } from "@noble/ciphers/utils.js";
 import { md5 } from "@noble/hashes/legacy.js";
 import { sha256, sha384, sha512 } from "@noble/hashes/sha2.js";
 
-import { ascii, sameBytes } from "./bytes";
+import { ascii, randomBytes, sameBytes } from "./bytes";
 import { PdfError } from "./errors";
 import { encodeText } from "./text-string";
 import { isName, PdfDict, PdfName, PdfStream, PdfString, type PdfValue } from "./values";

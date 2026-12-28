@@ -1,8 +1,6 @@
 /** Writes files (ISO 32000-1, 7.5): all objects anew, or an update behind the original. */
 
-import { randomBytes } from "@noble/ciphers/utils.js";
-
-import { ascii, ByteBuffer } from "./bytes";
+import { ascii, ByteBuffer, randomBytes } from "./bytes";
 import { PdfError } from "./errors";
 import { deflate } from "./flate";
 import type { Security } from "./security";

@@ -35,7 +35,7 @@
     "build": "bun build src/index.ts --outdir dist --target browser --packages external --sourcemap=linked --dts"
   },
   "dependencies": {
-    "@noble/ciphers": "^2.2.0",
-    "@noble/hashes": "^2.2.0"
+    "@noble/ciphers": "^2.5.0",
+    "@noble/hashes": "^2.5.1"
   }
 }

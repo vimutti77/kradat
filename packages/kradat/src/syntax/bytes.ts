@@ -65,6 +65,9 @@ export class ByteBuffer {
 export const ascii = (text: string): Uint8Array =>
   Uint8Array.from(text, char => char.charCodeAt(0));
 
+export const randomBytes = (length: number): Uint8Array =>
+  crypto.getRandomValues(new Uint8Array(length));
+
 export function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
   if (a.length !== b.length) {
     return false;
