@@ -3,16 +3,15 @@
  * the rules that make a difference in practice.
  */
 
-import type { PluginSet } from "../plugins/plugins";
+import type { PluginSet, ScriptRun, WordFinder } from "../plugins/plugins";
 
 /** Writing systems without spaces between words: a dictionary is needed to find them */
 const NEEDS_DICTIONARY = /[\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;
-const DICTIONARY_RUNS =
-  /[\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]+|[^\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]+/gu;
-
-/** Writing systems where a line can end behind nearly every character, and emoji */
 const BREAKS_ANYWHERE =
   /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Yi}\p{Extended_Pictographic}\u3000-\u303f\uff01-\uff60]/u;
+
+/** One consonant is no syllable in Thai, but these two are words */
+const LONE_LETTER = /^(?![ณธ])[ก-ฮ]$/;
 
 /** A line does not start with these */
 const NOT_FIRST =
@@ -73,8 +72,8 @@ function byRules(text: string): string[] {
 
 let words: Intl.Segmenter | undefined;
 
-/** Pieces that are words, as the runtime finds them */
-function byDictionary(text: string): string[] {
+/** Words as the runtime finds them */
+function findWords(text: string): string[] {
   // Missing in runtimes without the data of all languages
   if (typeof Intl.Segmenter !== "function") {
     return [text];
@@ -85,23 +84,44 @@ function byDictionary(text: string): string[] {
   return Array.from(words.segment(text), ({ segment }) => segment);
 }
 
-const byDefault = (text: string): string[] =>
-  NEEDS_DICTIONARY.test(text)
-    ? (text.match(DICTIONARY_RUNS) ?? []).flatMap(run =>
-        NEEDS_DICTIONARY.test(run) ? byDictionary(run) : byRules(run),
-      )
-    : byRules(text);
+const BUILT_IN: WordFinder = { script: NEEDS_DICTIONARY, findWords };
+
+/** Runs of letters with what divides them into words, and between them what the rules are for */
+function runsOf(text: string, plugins: PluginSet | undefined): Array<ScriptRun<WordFinder>> {
+  const finders = [...(plugins?.wordFinders ?? []), BUILT_IN];
+  const runs: Array<ScriptRun<WordFinder>> = [];
+
+  for (const char of text) {
+    const last = runs.at(-1);
+    // Marks belong to the letter before them
+    const owner =
+      last?.owner && /\p{M}/u.test(char)
+        ? last.owner
+        : isLetter(char) || NEEDS_DICTIONARY.test(char)
+          ? finders.find(({ script }) => script.test(char))
+          : undefined;
+
+    if (last && last.owner === owner) {
+      last.text += char;
+    } else {
+      runs.push({ text: char, owner });
+    }
+  }
+
+  return runs;
+}
 
 /**
  * Put pieces together where the rules allow no break.
  *
- * @param runs The pieces of a plugin come together. It knows where words can be divided
+ * @param runs Pieces that are words come together. A line can end between them
  */
-function joinPieces(runs: ReadonlyArray<{ pieces: string[]; isPlugin: boolean }>): string[] {
+function joinPieces(runs: ReadonlyArray<{ pieces: string[]; areWords: boolean }>): string[] {
   const joined: string[] = [];
-  const all = runs.flatMap(({ pieces, isPlugin }) =>
-    pieces.map((piece, index) => ({ piece, isDivided: isPlugin && index > 0 })),
+  const all = runs.flatMap(({ pieces, areWords }) =>
+    pieces.map((piece, index) => ({ piece, isDivided: areWords && index > 0 })),
   );
+  let previous = "";
 
   for (const { piece, isDivided } of all) {
     const before = joined.at(-1);
@@ -116,21 +136,36 @@ function joinPieces(runs: ReadonlyArray<{ pieces: string[]; isPlugin: boolean }>
         next === "ๆ" ||
         (!isSpace(last) &&
           (bothWords
-            ? NOT_FIRST.test(next)
+            ? NOT_FIRST.test(next) || isPartOfSyllable(previous, piece)
             : NOT_FIRST.test(next) ||
               NOT_LAST.test(last) ||
               !canChange(beforeLast ?? "", last, next)))
       ) {
         joined[joined.length - 1] = before + piece;
+        previous = piece;
         continue;
       }
     }
 
     joined.push(piece);
+    previous = piece;
   }
 
   return joined;
 }
+
+/**
+ * Whether a word begins or ends in the middle of a syllable. Dictionaries cannot know all words,
+ * and leave parts of the others that nobody could read at the end of a line.
+ */
+const isPartOfSyllable = (before: string, next: string): boolean =>
+  // Thai and Lao write some vowels before their consonant, and others behind it
+  /\p{Logical_Order_Exception}$/u.test(before) ||
+  /^[\u0e30\u0e32\u0e33\u0e45\u0eb0\u0eb2\u0eb3]/.test(next) ||
+  // Letters that are not spoken end a syllable, as in ครัวซองต์
+  /^[ก-ฮ]{1,2}[\u0e34\u0e38]?\u0e4c/.test(next) ||
+  LONE_LETTER.test(before) ||
+  LONE_LETTER.test(next);
 
 /** Whether a line can end between a word of these languages and something else */
 const canChange = (beforeLast: string, last: string, next: string): boolean =>
@@ -143,12 +178,10 @@ const canChange = (beforeLast: string, last: string, next: string): boolean =>
  * piece before it.
  */
 export function breakLines(text: string, plugins?: PluginSet): string[] {
-  const runs = plugins?.lineBreakers(text) ?? [{ text, owner: undefined }];
-
   return joinPieces(
-    runs.map(({ text, owner }) => ({
-      pieces: owner ? owner.breakLines(text) : byDefault(text),
-      isPlugin: owner !== undefined,
+    runsOf(text, plugins).map(({ text, owner }) => ({
+      pieces: owner ? owner.findWords(text) : byRules(text),
+      areWords: owner !== undefined,
     })),
   );
 }

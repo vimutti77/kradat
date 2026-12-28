@@ -46,10 +46,10 @@ describe("PluginSet", () => {
 
   it("says which plugin made a mistake", () => {
     const plugins = new PluginSet([
-      { name: "bad one", breakLines: text => [text.toUpperCase()], imageDecoder: image },
+      { name: "bad one", findWords: text => [text.toUpperCase()], imageDecoder: image },
     ]);
 
-    expect(() => plugins.lineBreakers("abc")[0].owner?.breakLines("abc")).toThrow("bad one");
+    expect(() => plugins.wordFinders[0].findWords("abc")).toThrow("bad one");
     expect(() => plugins.decodeImage(new Uint8Array(1))).toThrow("bad one gave 4 bytes");
   });
 

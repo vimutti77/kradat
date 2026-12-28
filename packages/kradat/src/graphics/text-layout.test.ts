@@ -51,6 +51,37 @@ describe("breakLines", () => {
     expect(breakLines("ภาษาไทยง่ายมาก")).toEqual(["ภาษา", "ไทย", "ง่าย", "มาก"]);
   });
 
+  // The dictionary of the runtime does not know these words, and began lines with "ต์" and "กส์"
+  it("keeps the syllables of Thai words whole that no dictionary knows", () => {
+    const joined = (...pieces: string[]) => {
+      const finder = { name: "test", script: /\p{Script=Thai}/u, findWords: () => pieces };
+
+      return breakLines(pieces.join(""), new PluginSet([finder]));
+    };
+
+    // Letters that are not spoken
+    expect(joined("ครัว", "ซอง", "ต์")).toEqual(["ครัว", "ซองต์"]);
+    expect(joined("โล", "จิ", "สติ", "กส์")).toEqual(["โล", "จิ", "สติกส์"]);
+    // A vowel behind its letter, and one in front of it
+    expect(joined("ลา", "ซาด้", "า")).toEqual(["ลา", "ซาด้า"]);
+    expect(joined("ไป", "เ", "ที่ยว")).toEqual(["ไป", "เที่ยว"]);
+    // One letter alone, unless it is a word
+    expect(joined("แพ็ก", "เก", "จ")).toEqual(["แพ็ก", "เกจ"]);
+    expect(joined("ส", "เต๊ก")).toEqual(["สเต๊ก"]);
+    expect(joined("ณ", "ตรัง")).toEqual(["ณ", "ตรัง"]);
+    // These are words that begin in a similar way
+    expect(joined("ของ", "องค์", "กร", "สตรี")).toEqual(["ของ", "องค์", "กร", "สตรี"]);
+  });
+
+  it("ends lines where the author says", () => {
+    // A space without a width, and a sign that keeps two words together
+    expect(breakLines("แบรนด์\u200bไทย รัตน\u2060กาญจนา")).toEqual([
+      "แบรนด์\u200b",
+      "ไทย ",
+      "รัตน\u2060กาญจนา",
+    ]);
+  });
+
   // The dictionary of the runtime took Latin letters in the middle of Thai along with it
   it("divides Thai next to other letters", () => {
     expect(breakLines("ภาษาPDFไทย")).toEqual(["ภาษา", "PDF", "ไทย"]);
@@ -62,10 +93,11 @@ describe("breakLines", () => {
 
   it("asks a plugin for its writing system", () => {
     const plugins = new PluginSet([
-      { name: "syllables", script: /[a-z]/, breakLines: text => text.match(/.{1,2}/g) ?? [] },
+      { name: "syllables", script: /[a-z]/, findWords: text => text.match(/.{1,2}/g) ?? [] },
     ]);
 
-    expect(breakLines("abcd ไทย", plugins)).toEqual(["ab", "cd ", "ไทย"]);
+    // It gets only letters. What belongs to signs and spaces is the same for all
+    expect(breakLines("(abcd) ไทย x-1", plugins)).toEqual(["(ab", "cd) ", "ไทย ", "x-1"]);
   });
 });
 

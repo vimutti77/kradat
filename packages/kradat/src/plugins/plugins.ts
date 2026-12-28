@@ -22,19 +22,27 @@ export interface PdfPlugin {
   /** For error messages */
   readonly name: string;
   /**
-   * Matches one letter of the writing system that `breakLines` and `createShaper` are for,
-   * such as `/\p{Script=Thai}/u`. Spaces, digits and signs go along with the letters before
-   * them. Without it, the plugin is for all text.
+   * Matches one letter of the writing system that `findWords` and `createShaper` are for,
+   * such as `/\p{Script=Thai}/u`. Without it, the plugin is for all letters.
    */
   readonly script?: RegExp;
   /**
-   * Divide text into the pieces that have to stay on one line. Together they have to be the
-   * text again. A space belongs to the piece before it.
+   * Divide letters into words, for writing systems without spaces between them. A line can end
+   * after each. The text has no spaces and signs. Together the words have to be the text again.
    */
-  readonly breakLines?: (text: string) => string[];
-  /** Make what turns text into glyphs, for a font file. Called once for each font */
+  readonly findWords?: (text: string) => string[];
+  /**
+   * Make what turns text into glyphs, for a font file. Called once for each font. Spaces, digits
+   * and signs go along with the letters before them.
+   */
   readonly createShaper?: (font: Uint8Array) => TextShaper;
   readonly imageDecoder?: ImageDecoder;
+}
+
+/** Finds the words in text of a writing system */
+export interface WordFinder {
+  readonly script: RegExp;
+  findWords(text: string): string[];
 }
 
 /** A part of a text, and what is for it */
@@ -80,6 +88,8 @@ export function splitByScript<T extends { readonly script?: RegExp }>(
 export class PluginSet {
   /** The one that is asked first comes first */
   private readonly plugins: readonly PdfPlugin[];
+  /** What finds the words in text, for the writing systems that plugins know */
+  readonly wordFinders: readonly WordFinder[];
   private readonly shapers = new WeakMap<
     Uint8Array,
     Array<{ script?: RegExp; shaper: TextShaper }>
@@ -87,33 +97,27 @@ export class PluginSet {
 
   constructor(plugins: readonly PdfPlugin[] = []) {
     this.plugins = [...plugins].reverse();
-  }
-
-  /** Divide text into runs with the plugin that breaks their lines, if there is one. */
-  lineBreakers(text: string): Array<ScriptRun<{ breakLines(text: string): string[] }>> {
-    const owners = this.plugins.flatMap(({ name, script, breakLines }) =>
-      breakLines
+    this.wordFinders = this.plugins.flatMap(({ name, script = /./su, findWords }) =>
+      findWords
         ? [
             {
               script,
-              breakLines: (text: string) => {
-                const pieces = breakLines(text);
+              findWords: (text: string) => {
+                const words = findWords(text);
 
-                if (pieces.join("") !== text) {
+                if (words.join("") !== text) {
                   throw new PdfError(
                     "invalid-use",
-                    `The plugin ${name} changed the text while breaking lines`,
+                    `The plugin ${name} changed the text while finding its words`,
                   );
                 }
 
-                return pieces;
+                return words;
               },
             },
           ]
         : [],
     );
-
-    return splitByScript(text, owners);
   }
 
   /** Divide text into runs with what turns them into glyphs of a font, if a plugin does. */
