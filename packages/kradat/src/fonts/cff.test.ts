@@ -219,7 +219,8 @@ describe("Type 1 fonts", () => {
     const font = new Type1Font(Uint8Array.from(text, char => char.charCodeAt(0)));
 
     expect(font.encoding[0x27]).toBe("quoteright");
-    expect(font.glyphCount).toBe(0);
+    // Only the one for missing glyphs
+    expect(font.glyphCount).toBe(1);
     expect(font.width(1)).toBe(0);
   });
 });

@@ -208,6 +208,26 @@ describe("simple fonts", () => {
     expect(readFont(dict(entries)).name).toBe("Test");
   });
 
+  // It had the number 0, which stands for none, so nobody could write with it
+  it("have the first glyph of a Type 1 font", () => {
+    const type1 = makeType1([
+      { name: "H", width: 722 },
+      { name: ".notdef", width: 250 },
+      { name: "e", width: 444 },
+    ]);
+    const font = readFont(
+      dict({
+        Subtype: name("Type1"),
+        BaseFont: name("ABCDEF+Test"),
+        Encoding: name("WinAnsiEncoding"),
+        FontDescriptor: dict({ FontFile: stream(type1) }),
+      }),
+    );
+
+    expect([...ascii("Hey")].map(code => font.shows(code, 1))).toEqual([true, true, false]);
+    expect(font.glyphs(ascii("He")).map(({ advance }) => advance)).toEqual([722, 444]);
+  });
+
   it("find the glyphs of symbol fonts by their codes", () => {
     const glyphs = [
       { name: ".notdef", width: 0 },
