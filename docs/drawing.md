@@ -135,7 +135,7 @@ page.drawLine({ from: { x: 40, y: 120 }, to: { x: 300, y: 120 }, dash: [4, 2] })
 page.drawPath("M 0 0 L 20 0 L 10 16 Z", { x: 40, y: 140, scale: 2, fill: "#c00" });
 ```
 
-![A gray rectangle, a blue circle, a dashed line and a red triangle](images/shapes.png)
+<img src="images/shapes.png" width="510" alt="A gray rectangle, a blue circle, a dashed line and a red triangle">
 
 `fill` is the color of the area, and `stroke` that of the line around it. Everything that you draw can have
 an `opacity` and a `blend` mode, and everything but lines can `rotate`. Colors are `#rgb`, `#rrggbb`,
@@ -151,7 +151,7 @@ page.drawImage(logo, { x: 40, y: 200, width: 100, height: 100, fit: "cover" });
 The bytes can be those of a JPEG or PNG file. With only a `width` or a `height`, the image keeps its
 proportions. With both, `fit` says what to do: `contain`, which is the default, `cover` or `stretch`.
 
-![The same image with each value of fit](images/fit.png)
+<img src="images/fit.png" width="630" alt="The same image with each value of fit">
 
 If you draw an image often, read it once with `PdfImage.load()`, and draw the result.
 
@@ -169,7 +169,7 @@ for (const page of pdf.pages) {
 }
 ```
 
-![An invoice with DRAFT across it](images/watermark.png)
+<img src="images/watermark.png" width="595" alt="An invoice with DRAFT across it">
 
 `page.drawPage(other, { x, y, width })` draws a whole page in the same way, also one of another document.
 
