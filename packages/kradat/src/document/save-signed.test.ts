@@ -15,8 +15,8 @@ const ENTRIES = {
 async function sign(
   pdf: PdfDocument,
   options: Partial<SignatureOptions> = {},
-): Promise<{ file: Uint8Array; data: Uint8Array }> {
-  let data: Uint8Array = new Uint8Array(0);
+): Promise<Record<"file" | "data", Uint8Array<ArrayBuffer>>> {
+  let data = new Uint8Array(0);
   const file = await pdf.saveSigned({ entries: ENTRIES, size: 100, ...options }, async bytes => {
     data = bytes;
 

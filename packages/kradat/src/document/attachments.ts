@@ -1,5 +1,6 @@
 import { md5 } from "@noble/hashes/legacy.js";
 
+import { plainBytes } from "../syntax/bytes";
 import { parseDate } from "../syntax/date";
 import { decodeStream } from "../syntax/filters";
 import { readNameTree, writeNameTree } from "../syntax/name-tree";
@@ -35,10 +36,10 @@ export class PdfAttachment {
     readonly dict: PdfDict,
   ) {}
 
-  get data(): Uint8Array {
+  get data(): Uint8Array<ArrayBuffer> {
     const { stream } = this;
 
-    return stream ? decodeStream(stream).data : new Uint8Array(0);
+    return plainBytes(stream ? decodeStream(stream).data : new Uint8Array(0));
   }
 
   get description(): string | undefined {

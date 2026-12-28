@@ -358,7 +358,7 @@ export class PdfDocument {
   }
 
   /** The document as a file. */
-  save(options: SaveOptions = {}): Uint8Array {
+  save(options: SaveOptions = {}): Uint8Array<ArrayBuffer> {
     const { incremental = this.isSigned && this.canSaveIncrementally, objectStreams } = options;
 
     this.checkSigning();
@@ -371,7 +371,7 @@ export class PdfDocument {
    * they make the signature from the bytes that they get. The document goes on from the signed
    * file, so later changes and more signatures are added behind it.
    */
-  async saveSigned(options: SignatureOptions, sign: SignBytes): Promise<Uint8Array> {
+  async saveSigned(options: SignatureOptions, sign: SignBytes): Promise<Uint8Array<ArrayBuffer>> {
     this.checkSigning();
 
     const { store, form, pages, isSigned } = this;

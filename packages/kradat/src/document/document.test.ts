@@ -43,6 +43,20 @@ describe("PdfDocument", () => {
     expect(PdfDocument.load(buffer).pages).toHaveLength(1);
   });
 
+  // Browsers do not make a Blob of shared memory
+  it("gives back memory of its own", () => {
+    const file = makePdf({ objects: ONE_PAGE });
+    const shared = new Uint8Array(new SharedArrayBuffer(file.length));
+
+    shared.set(file);
+
+    // Nothing has changed, so this is the file itself
+    const saved = PdfDocument.load(shared).save({ incremental: true });
+
+    expect(saved.buffer).toBeInstanceOf(ArrayBuffer);
+    expect(saved).toEqual(file);
+  });
+
   it("has a direction", () => {
     const pdf = PdfDocument.create();
 

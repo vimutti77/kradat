@@ -35,7 +35,10 @@ export interface SignOptions {
  * Sign a document. Gives the signed file, as `pdf.save()` does. The document goes on from there, so
  * more signatures and later changes keep this one valid.
  */
-export async function sign(pdf: PdfDocument, options: SignOptions): Promise<Uint8Array> {
+export async function sign(
+  pdf: PdfDocument,
+  options: SignOptions,
+): Promise<Uint8Array<ArrayBuffer>> {
   const { signer, field, allowedChanges, timestamp, date = new Date() } = options;
   const [certificate] = signer.certificates;
   const text = (value: string | undefined) =>

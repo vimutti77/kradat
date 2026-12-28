@@ -55,7 +55,7 @@ export function makePdfText({ objects, trailer = "", junk = "" }: PdfSource): st
   return junk + text;
 }
 
-export const makePdf = (source: PdfSource): Uint8Array => bytesOf(makePdfText(source));
+export const makePdf = (source: PdfSource): Uint8Array<ArrayBuffer> => bytesOf(makePdfText(source));
 
 /** Source of a stream object. */
 export const streamSource = (data: string, entries = ""): string =>

@@ -5,9 +5,11 @@ import { PdfError } from "./errors";
 /**
  * A file from a caller as a plain array of bytes. Node.js reads files as `Buffer`, which is a
  * `Uint8Array` as well, but its `slice()` gives no copy: changes went into the file of the caller.
+ *
+ * Browsers do not take shared memory for a `Blob`, and TypeScript knows that. So this is copied.
  */
-export function plainBytes(file: Uint8Array | ArrayBuffer): Uint8Array {
-  if (!(file instanceof Uint8Array)) {
+export function plainBytes(file: Uint8Array | ArrayBuffer): Uint8Array<ArrayBuffer> {
+  if (!(file instanceof Uint8Array) || !isOwn(file)) {
     return new Uint8Array(file);
   }
 
@@ -16,9 +18,12 @@ export function plainBytes(file: Uint8Array | ArrayBuffer): Uint8Array {
     : new Uint8Array(file.buffer, file.byteOffset, file.length);
 }
 
+const isOwn = (bytes: Uint8Array): bytes is Uint8Array<ArrayBuffer> =>
+  bytes.buffer instanceof ArrayBuffer;
+
 /** Collects bytes in a buffer that grows. */
 export class ByteBuffer {
-  private buffer: Uint8Array;
+  private buffer: Uint8Array<ArrayBuffer>;
   length = 0;
 
   constructor(
@@ -68,7 +73,7 @@ export class ByteBuffer {
   }
 
   /** The bytes so far. A copy, unless the buffer is nearly full. */
-  finish(): Uint8Array {
+  finish(): Uint8Array<ArrayBuffer> {
     return this.length * 1.1 >= this.buffer.length
       ? this.buffer.subarray(0, this.length)
       : this.buffer.slice(0, this.length);

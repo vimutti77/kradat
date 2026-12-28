@@ -201,7 +201,7 @@ describe("writeUpdate", () => {
     const { bytes } = writeUpdate(store);
     const added = textOf(bytes.subarray(original.length));
 
-    expect(bytes.subarray(0, original.length)).toEqual(original);
+    expect([...bytes.subarray(0, original.length)]).toEqual([...original]);
     expect([...added.matchAll(/(\d+) 0 obj/g)].map(([, num]) => num)).toEqual(["4", "8"]);
 
     const updated = ObjectStore.open(bytes);
@@ -215,7 +215,7 @@ describe("writeUpdate", () => {
 
     store.get(4);
 
-    expect(writeUpdate(store).bytes).toEqual(store.source?.bytes as Uint8Array);
+    expect(writeUpdate(store).bytes).toEqual(store.source?.bytes as Uint8Array<ArrayBuffer>);
   });
 
   it("leaves out new objects that nothing leads to", () => {
@@ -223,12 +223,12 @@ describe("writeUpdate", () => {
     const inner = store.add(PdfString.ofText("inner"));
     const outer = store.add([inner]);
 
-    expect(writeUpdate(store).bytes).toEqual(store.source?.bytes as Uint8Array);
+    expect(writeUpdate(store).bytes).toEqual(store.source?.bytes as Uint8Array<ArrayBuffer>);
 
     store.trailer.dict("Root")?.set("New", outer);
     store.rebase(writeUpdate(store).source);
 
-    const updated = ObjectStore.open(store.source?.bytes as Uint8Array);
+    const updated = ObjectStore.open(store.source?.bytes as Uint8Array<ArrayBuffer>);
 
     expect(updated.trailer.dict("Root")?.array("New")).toHaveLength(1);
     expect((updated.get(inner.num) as PdfString).text).toBe("inner");

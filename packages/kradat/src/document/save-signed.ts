@@ -66,7 +66,7 @@ export async function saveSigned(
   document: SignedDocument,
   options: SignatureOptions,
   sign: SignBytes,
-): Promise<Uint8Array> {
+): Promise<Uint8Array<ArrayBuffer>> {
   const { objects } = document;
   const undo: Array<() => void> = [];
 

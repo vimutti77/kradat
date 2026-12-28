@@ -1,6 +1,6 @@
 /** Writes files (ISO 32000-1, 7.5): all objects anew, or an update behind the original. */
 
-import { ascii, ByteBuffer, randomBytes } from "./bytes";
+import { ascii, ByteBuffer, plainBytes, randomBytes } from "./bytes";
 import { PdfError } from "./errors";
 import { deflate } from "./flate";
 import type { Security } from "./security";
@@ -27,7 +27,7 @@ export interface WriteOptions {
 }
 
 export interface WrittenFile {
-  bytes: Uint8Array;
+  bytes: Uint8Array<ArrayBuffer>;
   /** For `ObjectStore.rebase()`, to go on from this file */
   source: SourceFile;
 }
@@ -166,9 +166,9 @@ function usedChanges(store: ObjectStore, source: SourceFile): Map<number, PdfVal
   return used;
 }
 
-const joined = (prefix: Uint8Array, bytes: Uint8Array): Uint8Array => {
+const joined = (prefix: Uint8Array, bytes: Uint8Array): Uint8Array<ArrayBuffer> => {
   if (prefix.length === 0) {
-    return bytes;
+    return plainBytes(bytes);
   }
 
   const all = new Uint8Array(prefix.length + bytes.length);

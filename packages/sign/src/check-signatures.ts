@@ -57,7 +57,7 @@ export interface SignatureCheck extends TimestampCheck {
   /** What was changed after it. Other signatures are changes as well */
   laterChanges: readonly LaterChange[];
   /** The file as it was signed, without what was added to it later */
-  signedFile: Uint8Array;
+  signedFile: Uint8Array<ArrayBuffer>;
 }
 
 /** `/P` in who certifies a document (Table 254) */
@@ -93,7 +93,8 @@ export async function checkSignatures(
   file: Uint8Array | ArrayBuffer,
   options: Pick<LoadOptions, "password"> = {},
 ): Promise<SignatureCheck[]> {
-  const bytes = file instanceof Uint8Array ? file : new Uint8Array(file);
+  // A copy, because the caller could change the array while this is waiting
+  const bytes = new Uint8Array(file);
   const pdf = PdfDocument.load(bytes, options);
   const checks: SignatureCheck[] = [];
 
@@ -108,7 +109,7 @@ export async function checkSignatures(
 }
 
 async function checkOne(
-  file: Uint8Array,
+  file: Uint8Array<ArrayBuffer>,
   options: Pick<LoadOptions, "password">,
   now: Signed,
 ): Promise<SignatureCheck> {
@@ -143,7 +144,7 @@ function result(
   { field, dict }: Signed,
   checked: CheckedData,
   more: {
-    signed: Uint8Array;
+    signed: Uint8Array<ArrayBuffer>;
     changes?: readonly LaterChange[];
     timestamp?: TimestampCheck;
     rules?: Rules;
