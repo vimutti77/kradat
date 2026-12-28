@@ -1,10 +1,14 @@
-import { ObjectCopier } from "../syntax/copy";
+import type { ObjectCopier } from "../syntax/copy";
 import { PdfError } from "../syntax/errors";
 import { type EncryptOptions, type Permissions, Security } from "../syntax/security";
 import { ObjectStore } from "../syntax/store";
 import { deref, PdfDict, PdfName, PdfRef, PdfString } from "../syntax/values";
 import { writeFile, writeUpdate } from "../syntax/writer";
+import { append, type AppendOptions, type AppendResult, makeCopier } from "./append";
+import { PdfAttachments } from "./attachments";
 import { PdfInfo } from "./info";
+import { PdfLayers } from "./layers";
+import { PdfOutline } from "./outline";
 import { PdfPage, type Rotation } from "./page";
 import { type PageSize, sizeOf } from "./page-size";
 import { PageTree } from "./page-tree";
@@ -20,13 +24,6 @@ export interface AddPageOptions {
   landscape?: boolean;
   rotation?: Rotation;
   /** Where to put the page: 0 makes it the first one. Defaults to the end */
-  at?: number;
-}
-
-export interface AppendOptions {
-  /** Numbers of the pages to take, counted from 0, in this order. Defaults to all */
-  pages?: readonly number[];
-  /** Where to put them. Defaults to the end */
   at?: number;
 }
 
@@ -54,6 +51,12 @@ export interface Protection {
 /** A PDF document. */
 export class PDF {
   readonly info: PdfInfo;
+  /** The files in the document */
+  readonly attachments: PdfAttachments;
+  /** The bookmarks */
+  readonly outline: PdfOutline;
+  /** Content that can be shown and hidden */
+  readonly layers: PdfLayers;
   private readonly tree: PageTree;
   private pageList: PdfPage[];
   /** Differs from that of the file after `protect()` and `unprotect()` */
@@ -65,9 +68,14 @@ export class PDF {
     /** All objects of the document, for what the other classes do not cover */
     readonly objects: ObjectStore,
   ) {
-    this.info = new PdfInfo(objects, this.catalog);
+    const { catalog } = this;
+
+    this.info = new PdfInfo(objects, catalog);
+    this.attachments = new PdfAttachments(objects, catalog);
+    this.outline = new PdfOutline({ objects, catalog, pages: () => this.pages });
+    this.layers = new PdfLayers(objects, catalog);
     this.security = objects.security;
-    this.tree = new PageTree(objects, this.catalog);
+    this.tree = new PageTree(objects, catalog);
     this.pageList = this.tree.entries.map(entry => new PdfPage(entry));
   }
 
@@ -81,6 +89,17 @@ export class PDF {
     const bytes = file instanceof Uint8Array ? file : new Uint8Array(file);
 
     return new PDF(ObjectStore.open(bytes, options));
+  }
+
+  /** Make one document of several. */
+  static merge(sources: ReadonlyArray<PDF | Uint8Array | ArrayBuffer>): PDF {
+    const pdf = PDF.create();
+
+    for (const source of sources) {
+      pdf.append(source instanceof PDF ? source : PDF.load(source));
+    }
+
+    return pdf;
   }
 
   /** Start a new document, without any page. */
@@ -159,44 +178,24 @@ export class PDF {
     this.refreshPages();
   }
 
-  /** Copy pages of another document to this one. */
-  append(source: PDF, options: AppendOptions = {}): PdfPage[] {
-    const sources = (options.pages ?? [...source.pages.keys()]).map(
-      index => source.pages[source.indexOf(index)],
-    );
+  /**
+   * Copy the pages of another document to this one, with their links, layers and
+   * bookmarks. The attachments come along if all pages do.
+   */
+  append(source: PDF, options: AppendOptions = {}): AppendResult {
     let at = options.at ?? this.pageList.length;
 
     this.checkIndex(at, this.pageList.length);
+    options.pages?.forEach(number => source.checkIndex(number, source.pages.length - 1));
 
-    const copier = this.copierFor(source);
-    const copies = sources.map(page => {
-      const dict = new PdfDict();
+    let copier = this.copiers.get(source);
 
-      return { page, dict, ref: this.objects.add(dict) };
-    });
-
-    // Links between the pages lead to the copies, also those to pages that come later
-    for (const { page, ref } of copies) {
-      copier.assign(page.ref, ref);
+    if (!copier) {
+      copier = makeCopier(source, this);
+      this.copiers.set(source, copier);
     }
 
-    return copies.map(({ page, dict, ref }) => {
-      const complete = page.dict.clone();
-
-      for (const [key, value] of page.entry.inherited.entries()) {
-        if (!complete.has(key)) {
-          complete.set(key, value);
-        }
-      }
-
-      complete.delete("Parent");
-
-      for (const [key, value] of copier.copy(complete).entries()) {
-        dict.set(key, value);
-      }
-
-      return this.insertPage(ref, dict, at++);
-    });
+    return append(source, this, copier, options, (ref, dict) => this.insertPage(ref, dict, at++));
   }
 
   /** Make a new document from some of the pages. */
@@ -318,24 +317,7 @@ export class PDF {
       );
     }
   }
-
-  private copierFor(source: PDF): ObjectCopier {
-    let copier = this.copiers.get(source);
-
-    if (!copier) {
-      // A link to a page that is not copied would bring all pages with it
-      copier = new ObjectCopier(source.objects, this.objects, ref =>
-        ["Page", "Pages"].includes(typeOf(ref) ?? "") ? null : undefined,
-      );
-      this.copiers.set(source, copier);
-    }
-
-    return copier;
-  }
 }
-
-const typeOf = ({ value }: PdfRef): string | undefined =>
-  value instanceof PdfDict ? value.name("Type") : undefined;
 
 /** Whether one of the fields, or one below them, has a signature as its value. */
 function hasSignature(fields: readonly unknown[], depth = 0): boolean {

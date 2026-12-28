@@ -1,16 +1,26 @@
 /** The public API of kradat. */
 
+export type { AppendOptions, AppendResult } from "./document/append";
+export type {
+  AttachOptions,
+  PdfAttachment,
+  PdfAttachments,
+  Relationship,
+} from "./document/attachments";
+export type { Destination } from "./document/destination";
 export type { PdfInfo } from "./document/info";
+export type { LayerOptions, PdfLayer, PdfLayers } from "./document/layers";
+export type { BookmarkOptions, PdfBookmark, PdfOutline } from "./document/outline";
 export type { PdfPage, Rotation } from "./document/page";
 export { inch, mm, type PageSize, type PageSizeName } from "./document/page-size";
 export {
   type AddPageOptions,
-  type AppendOptions,
   type LoadOptions,
   PDF,
   type Protection,
   type SaveOptions,
 } from "./document/pdf";
+export type { Color } from "./graphics/color";
 export { type Box, Matrix, type Point } from "./graphics/matrix";
 export { PdfError, type PdfErrorCode } from "./syntax/errors";
 export { type DecodedStream, decodeStream } from "./syntax/filters";

@@ -1,0 +1,378 @@
+/** Attachments, bookmarks and layers, and how they get from one document to another. */
+
+import { bytesOf, makePdf, ONE_PAGE, streamSource, textOf } from "@kradat/test-utils";
+import { describe, expect, it } from "bun:test";
+
+import { PdfDict, PdfRef, PdfString } from "../syntax/values";
+import type { PdfBookmark, PdfOutline } from "./outline";
+import { PDF } from "./pdf";
+
+const reload = (pdf: PDF): PDF => PDF.load(pdf.save());
+
+const pageSize = { width: 200, height: 100 };
+
+function withPages(count: number): PDF {
+  const pdf = PDF.create();
+
+  for (let i = 0; i < count; i++) {
+    pdf.addPage({ size: pageSize });
+  }
+
+  return pdf;
+}
+
+describe("attachments", () => {
+  it("come back as they were", () => {
+    const pdf = withPages(1);
+    const date = new Date("2026-01-02T03:04:05Z");
+
+    pdf.attachments.add("ข้อมูล.xml", bytesOf("<xml/>"), {
+      description: "Data",
+      mimeType: "text/xml",
+      created: date,
+      modified: date,
+      relationship: "Data",
+    });
+    pdf.attachments.add("empty", new Uint8Array(0));
+
+    const { attachments, catalog } = reload(pdf);
+    const file = attachments.get("ข้อมูล.xml");
+
+    expect(attachments.size).toBe(2);
+    expect([...attachments].map(({ name }) => name)).toEqual(["empty", "ข้อมูล.xml"]);
+    expect(file && textOf(file.data)).toBe("<xml/>");
+    expect(file?.description).toBe("Data");
+    expect(file?.mimeType).toBe("text/xml");
+    expect(file?.created).toEqual(date);
+    expect(file?.modified).toEqual(date);
+    expect(file?.relationship).toBe("Data");
+    expect(catalog.array("AF")).toHaveLength(1);
+    expect(attachments.get("other")).toBeUndefined();
+  });
+
+  it("replace one with the same name, and can be removed", () => {
+    const pdf = withPages(1);
+
+    pdf.attachments.add("a", bytesOf("1"), { relationship: "Data" });
+    pdf.attachments.add("a", bytesOf("2"), { relationship: "Data" });
+    expect(textOf(pdf.attachments.get("a")?.data ?? new Uint8Array(0))).toBe("2");
+    expect(pdf.catalog.array("AF")).toHaveLength(1);
+
+    expect(pdf.attachments.delete("a")).toBe(true);
+    expect(pdf.attachments.delete("a")).toBe(false);
+    expect(pdf.catalog.has("Names")).toBe(false);
+    expect(pdf.catalog.has("AF")).toBe(false);
+  });
+
+  it("do not change when the caller uses the array again", () => {
+    const pdf = withPages(1);
+    const data = bytesOf("before");
+
+    pdf.attachments.add("a", data);
+    data.fill(0);
+
+    expect(textOf(reload(pdf).attachments.get("a")?.data ?? data)).toBe("before");
+  });
+
+  it("can be many", () => {
+    const pdf = withPages(1);
+    const names = Array.from({ length: 200 }, (_, i) => `file ${i}`);
+
+    for (const name of names) {
+      pdf.attachments.add(name, bytesOf(name));
+    }
+
+    const saved = reload(pdf);
+    const tree = saved.catalog.dict("Names")?.dict("EmbeddedFiles");
+
+    expect(tree?.array("Kids")).toHaveLength(4);
+    expect(saved.attachments.size).toBe(200);
+    expect(textOf(saved.attachments.get("file 77")?.data ?? new Uint8Array(0))).toBe("file 77");
+    expect([...saved.attachments].map(({ name }) => name)).toEqual(names.toSorted());
+  });
+
+  it("have the name that the file says, not that of the tree", () => {
+    const pdf = PDF.load(
+      makePdf({
+        objects: {
+          ...ONE_PAGE,
+          1: "<</Pages 2 0 R/Names<</EmbeddedFiles<</Names[(1)4 0 R(2)null]>>>>>>",
+          4: "<</F(old.txt)/UF(new.txt)/EF<</F 5 0 R>>>>",
+          5: streamSource("data"),
+        },
+      }),
+    );
+
+    expect([...pdf.attachments].map(({ name, data }) => [name, textOf(data)])).toEqual([
+      ["new.txt", "data"],
+    ]);
+  });
+});
+
+/** Titles with those below them, closed ones in brackets */
+const titles = (list: PdfOutline | PdfBookmark): string =>
+  [...list]
+    .map(item => {
+      const below = titles(item);
+
+      return item.title + (below === "" ? "" : item.open ? `(${below})` : `[${below}]`);
+    })
+    .join(" ");
+
+describe("bookmarks", () => {
+  it("lead to places and web addresses", () => {
+    const pdf = withPages(2);
+    const [, second] = pdf.pages;
+
+    second.rotation = 90;
+    pdf.outline.add({ title: "Page", page: second });
+    pdf.outline.add({ title: "Place", page: second, x: 10, y: 20, zoom: 2 });
+    pdf.outline.add({ title: "Width", page: pdf.pages[0], y: 30, fit: "width" });
+    pdf.outline.add({ title: "Whole", page: pdf.pages[0], fit: "page" });
+    pdf.outline.add({ title: "Web", url: "https://example.com/" });
+    pdf.outline.add({ title: "Nothing" });
+
+    const saved = reload(pdf);
+    const [first, last] = saved.pages;
+    const [page, place, width, whole, web, nothing] = saved.outline;
+
+    expect(page.destination).toEqual({ page: last, y: 0 });
+    expect(place.destination).toEqual({ page: last, x: 10, y: 20, zoom: 2 });
+    expect(width.destination).toEqual({ page: first, y: 30, fit: "width" });
+    expect(whole.destination).toEqual({ page: first, fit: "page" });
+    expect(web.url).toBe("https://example.com/");
+    expect(web.destination).toBeUndefined();
+    expect(nothing.destination).toBeUndefined();
+  });
+
+  it("have a look", () => {
+    const pdf = withPages(1);
+    const bookmark = pdf.outline.add({ title: "x", bold: true, italic: true, color: "#f00" });
+
+    bookmark.set({ italic: false });
+    bookmark.title = "หัวข้อ";
+
+    const [saved] = reload(pdf).outline;
+
+    expect([saved.title, saved.bold, saved.italic]).toEqual(["หัวข้อ", true, false]);
+    expect(saved.color).toEqual({ rgb: [1, 0, 0] });
+
+    bookmark.set({ color: { gray: 0.5 } });
+    expect(bookmark.color).toEqual({ rgb: [0.5, 0.5, 0.5] });
+    bookmark.set({ color: { cmyk: [1, 0, 0, 0] } });
+    expect(bookmark.color).toEqual({ rgb: [0, 1, 1] });
+    expect(() => bookmark.set({ color: "#12" })).toThrow("Not a color");
+    expect(() => bookmark.set({ color: { gray: 2 } })).toThrow("from 0 to 1");
+  });
+
+  it("form a tree, with the count of those that can be seen", () => {
+    const pdf = withPages(1);
+    const { outline } = pdf;
+    const a = outline.add({ title: "a" });
+    const b = outline.add({ title: "b", open: false });
+
+    a.add({ title: "a2" });
+    a.add({ title: "a1", before: a.children[0] });
+    b.add({ title: "b1" }).add({ title: "b11" });
+    outline.add({ title: "0", before: a });
+
+    const count = (): number | undefined => outline.dict.number("Count");
+
+    expect(titles(reload(pdf).outline)).toBe("0 a(a1 a2) b[b1(b11)]");
+    expect(count()).toBe(5);
+    expect(b.dict.number("Count")).toBe(-2);
+
+    b.open = true;
+    expect(count()).toBe(7);
+
+    a.open = false;
+    expect(count()).toBe(5);
+
+    a.delete();
+    expect(titles(reload(pdf).outline)).toBe("0 b(b1(b11))");
+    expect(count()).toBe(4);
+
+    b.children[0].delete();
+    b.delete();
+    outline.children[0].delete();
+    expect(titles(reload(pdf).outline)).toBe("");
+    expect(count()).toBeUndefined();
+  });
+
+  it("add nothing to a document that is only read", () => {
+    const pdf = PDF.load(makePdf({ objects: ONE_PAGE }));
+
+    expect(pdf.outline.children).toEqual([]);
+    expect(pdf.objects.changes().size).toBe(0);
+  });
+
+  it("are read in all their forms", () => {
+    const pdf = PDF.load(
+      makePdf({
+        objects: {
+          ...ONE_PAGE,
+          1: `<</Pages 2 0 R/Outlines 4 0 R/Dests<</Old[3 0 R/Fit]>>
+            /Names<</Dests<</Kids[<</Names[(new)<</D[3 0 R/XYZ 0 100 0]>>]>>]>>>>>>`,
+          4: "<</First 5 0 R/Last 9 0 R>>",
+          5: "<</Title(action)/A<</S/GoTo/D[3 0 R/XYZ null 90 null]>>/Next 6 0 R>>",
+          6: "<</Title(string)/Dest(new)/Next 7 0 R>>",
+          7: "<</Title(name)/Dest/Old/Next 8 0 R>>",
+          8: "<</Title(number)/Dest[0/FitH 80]/Next 9 0 R>>",
+          9: "<</Title(circle)/Dest[99 0 R/Fit]/Next 5 0 R>>",
+        },
+      }),
+    );
+    const [page] = pdf.pages;
+
+    expect([...pdf.outline].map(({ title, destination }) => [title, destination])).toEqual([
+      ["action", { page, y: 10 }],
+      ["string", { page, x: 0, y: 0 }],
+      ["name", { page, fit: "page" }],
+      ["number", { page, y: 20, fit: "width" }],
+      ["circle", undefined],
+    ]);
+  });
+});
+
+describe("layers", () => {
+  it("are shown, hidden, locked and printed", () => {
+    const pdf = withPages(1);
+
+    pdf.layers.add("shown");
+    pdf.layers.add("hidden", { visible: false, print: true, locked: true });
+
+    const { layers, catalog } = reload(pdf);
+    const hidden = layers.get("hidden");
+
+    expect(
+      [...layers].map(({ name, visible, print, locked }) => [name, visible, print, locked]),
+    ).toEqual([
+      ["shown", true, undefined, false],
+      ["hidden", false, true, true],
+    ]);
+    expect(catalog.dict("OCProperties")?.dict("D")?.array("Order")).toHaveLength(2);
+
+    if (hidden) {
+      hidden.visible = true;
+      hidden.locked = false;
+      hidden.print = undefined;
+      hidden.name = "renamed";
+    }
+
+    expect(layers.size).toBe(2);
+    expect(layers.get("renamed")?.visible).toBe(true);
+    expect(layers.get("renamed")?.locked).toBe(false);
+    expect(layers.get("renamed")?.print).toBeUndefined();
+  });
+
+  it("can be hidden unless the document says otherwise", () => {
+    const pdf = PDF.load(
+      makePdf({
+        objects: {
+          ...ONE_PAGE,
+          1: "<</Pages 2 0 R/OCProperties<</OCGs[4 0 R 5 0 R]/D<</BaseState/OFF/ON[5 0 R]>>>>>>",
+          4: "<</Type/OCG/Name(off)>>",
+          5: "<</Type/OCG/Name(on)>>",
+        },
+      }),
+    );
+    const visible = (): boolean[] => [...pdf.layers].map(layer => layer.visible);
+
+    expect(visible()).toEqual([false, true]);
+
+    for (const layer of pdf.layers) {
+      layer.visible = !layer.visible;
+    }
+
+    expect(visible()).toEqual([true, false]);
+  });
+});
+
+describe("append", () => {
+  function source(): PDF {
+    const pdf = withPages(3);
+    const [first, second, third] = pdf.pages;
+    const layer = pdf.layers.add("layer", { visible: false });
+
+    pdf.layers.add("not used");
+    first.dict.dict("Resources")?.set("Properties", new PdfDict({ L: layer.ref }));
+    pdf.attachments.add("data.xml", bytesOf("data"));
+
+    const chapter = pdf.outline.add({ title: "1", page: first, bold: true });
+
+    chapter.add({ title: "1.1", page: second, y: 50 });
+    pdf.outline.add({ title: "2", open: false }).add({ title: "2.1", page: third });
+    pdf.outline.add({ title: "web", url: "https://example.com/" });
+
+    // A link by name
+    pdf.catalog.set(
+      "Names",
+      (pdf.catalog.dict("Names") ?? new PdfDict()).set(
+        "Dests",
+        new PdfDict({ Names: [PdfString.ofText("place"), [second.ref, null]] }),
+      ),
+    );
+    first.dict.set("Annots", [new PdfDict({ Dest: PdfString.ofText("place") })]);
+
+    return pdf;
+  }
+
+  it("brings everything of a whole document", () => {
+    const pdf = withPages(1);
+
+    pdf.attachments.add("data.xml", bytesOf("mine"));
+    pdf.outline.add({ title: "0", page: pdf.pages[0] });
+
+    const { pages, renamedAttachments } = pdf.append(source());
+    const saved = reload(pdf);
+    const [, first, second] = saved.pages;
+
+    expect(pages).toHaveLength(3);
+    expect(titles(saved.outline)).toBe("0 1(1.1) 2[2.1] web");
+    expect(saved.outline.children[1].children[0].destination).toEqual({ page: second, y: 50 });
+    expect(saved.outline.children[1].bold).toBe(true);
+    expect(saved.layers.get("layer")?.visible).toBe(false);
+    expect(saved.layers.get("layer")?.ref).toBe(
+      first.dict.dict("Resources")?.dict("Properties")?.raw("L") as PdfRef,
+    );
+    expect(renamedAttachments).toEqual([{ from: "data.xml", to: "data (2).xml" }]);
+    expect(textOf(saved.attachments.get("data (2).xml")?.data ?? new Uint8Array(0))).toBe("data");
+  });
+
+  it("brings only what belongs to the pages", () => {
+    const pdf = PDF.create();
+
+    pdf.append(source(), { pages: [2] });
+
+    const saved = reload(pdf);
+
+    expect(titles(saved.outline)).toBe("2[2.1]");
+    expect(saved.layers.size).toBe(0);
+    expect(saved.attachments.size).toBe(0);
+  });
+
+  it("can leave out the bookmarks", () => {
+    const pdf = PDF.create();
+
+    pdf.append(source(), { bookmarks: false });
+    expect(titles(pdf.outline)).toBe("");
+  });
+
+  it("lets links by name lead to the copy", () => {
+    const pdf = withPages(1);
+
+    pdf.append(source(), { pages: [1, 0] });
+
+    const link = pdf.pages[2].dict.array("Annots")?.[0] as PdfDict;
+
+    expect(link.array("Dest")?.[0]).toBe(pdf.pages[1].ref);
+  });
+});
+
+describe("merge", () => {
+  it("makes one document of several, open or not", () => {
+    const pdf = PDF.merge([withPages(2), withPages(1).save()]);
+
+    expect(reload(pdf).pages).toHaveLength(3);
+  });
+});

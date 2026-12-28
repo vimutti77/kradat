@@ -35,6 +35,11 @@ export class ObjectCopier {
     return copy;
   }
 
+  /** What stands for an object in the other document, if it was copied. */
+  copyOf(ref: PdfRef): PdfValue | undefined {
+    return this.copies.get(ref.num);
+  }
+
   /** Use this value wherever the object is referred to. */
   assign(ref: PdfRef, value: PdfValue): void {
     this.copies.set(ref.num, value);

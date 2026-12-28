@@ -342,7 +342,7 @@ describe("append", () => {
 
     pdf.addPage({ size: { width: 50, height: 50 } });
 
-    const [copy] = pdf.append(source(), { pages: [0], at: 0 });
+    const [copy] = pdf.append(source(), { pages: [0], at: 0 }).pages;
 
     expect(pdf.pages[0]).toBe(copy);
     expect(widths(pdf)).toEqual([100, 50]);
