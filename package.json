@@ -9,7 +9,7 @@
     "build": "bun run --filter \"*\" build",
     "format": "bun fmt",
     "lint": "bun lint && bun fmt --check",
-    "lint:fix": "bun lint --fix && bun fmt",
+    "lint:fix": "bun lint --no-script --fix && bun fmt",
     "prepare": "git config core.hooksPath .githooks",
     "test": "bun test --parallel",
     "test:node": "bun scripts/test-node.ts",
