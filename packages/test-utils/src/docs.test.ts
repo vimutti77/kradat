@@ -20,6 +20,24 @@ const fontFile = makeTrueType([
   ...chars.map(char => ({ chars: char, width: /\p{M}/u.test(char) ? 0 : 500 })),
 ]);
 
+/** A document with a form that is not filled in. */
+function makeForm(): Uint8Array {
+  const pdf = PDF.create();
+  const place = { page: pdf.addPage(), x: 40, y: 40, width: 200, height: 20 };
+
+  pdf.form.addText("customer.name", place);
+  pdf.form.addDropdown("customer.type", { ...place, options: ["Person", "Company"] });
+  pdf.form.addCheckbox("agree", place);
+  pdf.form.addRadioGroup("delivery", {
+    options: [
+      { ...place, value: "post" },
+      { ...place, value: "pickup" },
+    ],
+  });
+
+  return pdf.save();
+}
+
 /** What the examples take for granted. */
 function samples(): Record<string, unknown> {
   const pdf = PDF.create();
@@ -44,6 +62,7 @@ function samples(): Record<string, unknown> {
     file,
     otherFile: file,
     protectedFile: other.save(),
+    formFile: makeForm(),
     fontFile,
     thaiFont: Font.load(fontFile),
     logo: makePng({

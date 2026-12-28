@@ -1,0 +1,171 @@
+import { PdfError } from "../syntax/errors";
+import { deref, type PdfDict, PdfString } from "../syntax/values";
+import { Flag, PdfField, textOf } from "./field";
+import { type Drawing, fitLine, fitList } from "./field-text";
+import type { Frame } from "./frame";
+
+export interface FieldOption {
+  /** What the field has as its value if this is chosen */
+  value: string;
+  /** What people see */
+  label: string;
+}
+
+/** A field with options to choose from. */
+abstract class ChoiceField extends PdfField {
+  get options(): FieldOption[] {
+    const options = this.entry("Opt");
+
+    return (Array.isArray(options) ? options : []).map(item => {
+      const option = deref(item);
+
+      if (Array.isArray(option)) {
+        const [value = "", label = value] = option.map(part => textOf(part) ?? "");
+
+        return { value, label };
+      }
+
+      const value = textOf(option) ?? "";
+
+      return { value, label: value };
+    });
+  }
+
+  /** The option for a text, which is its value or what people see. */
+  protected find(text: string): FieldOption | undefined {
+    const { options } = this;
+
+    return (
+      options.find(({ value }) => value === text) ?? options.find(({ label }) => label === text)
+    );
+  }
+
+  protected unknown(text: string): PdfError {
+    const names = this.options.map(({ value }) => `"${value}"`);
+
+    return new PdfError(
+      "invalid-use",
+      `The field "${this.name}" has no option "${text}", only ${names.join(", ") || "none at all"}`,
+    );
+  }
+
+  /** The values that are chosen, in the order of the file. */
+  protected get chosen(): string[] {
+    const value = this.entry("V");
+
+    return (Array.isArray(value) ? value : [value ?? null])
+      .map(textOf)
+      .filter(text => text !== undefined);
+  }
+
+  /** Viewers find options with the same value apart by their numbers (Table 231) */
+  protected setNumbers(chosen: readonly string[]): void {
+    const numbers = this.options.flatMap(({ value }, i) => (chosen.includes(value) ? [i] : []));
+
+    this.dict.set("I", numbers.length > 0 ? numbers : undefined);
+  }
+}
+
+/** A field that opens a list to choose one option from. */
+export class PdfDropdown extends ChoiceField {
+  readonly type = "dropdown";
+
+  /** The value of the option, or the text that somebody typed if the field is `editable`. */
+  get value(): string | undefined {
+    return this.chosen[0];
+  }
+
+  set value(text: string | undefined) {
+    const option = text === undefined ? undefined : this.find(text);
+
+    if (text !== undefined && !option && !this.editable) {
+      throw this.unknown(text);
+    }
+
+    const value = option?.value ?? text;
+
+    this.write(value === undefined ? undefined : PdfString.ofText(value), this.contentFor(value));
+    this.setNumbers(value === undefined ? [] : [value]);
+  }
+
+  /** Whether people can type something else than the options. */
+  get editable(): boolean {
+    return this.has(Flag.editable);
+  }
+
+  redraw(): void {
+    const value = this.entry("V");
+
+    this.write(value, this.contentFor(this.value));
+  }
+
+  private contentFor(value: string | undefined) {
+    const { plugins } = this.form.objects.context;
+    const text = value === undefined ? "" : (this.find(value)?.label ?? value);
+
+    return (frame: Frame, widget: PdfDict): Drawing =>
+      fitLine(text, frame, this.lookFor(text, widget), plugins);
+  }
+}
+
+/** A field that shows its options as a list, to choose one or several. */
+export class PdfListField extends ChoiceField {
+  readonly type = "list";
+
+  /** The values of the options that are chosen. */
+  get value(): readonly string[] {
+    return this.chosen;
+  }
+
+  set value(value: string | readonly string[] | undefined) {
+    const texts = value === undefined ? [] : typeof value === "string" ? [value] : value;
+
+    if (texts.length > 1 && !this.multiple) {
+      throw new PdfError("invalid-use", `The field "${this.name}" can have only one option`);
+    }
+
+    const chosen = texts.map(text => {
+      const option = this.find(text);
+
+      if (!option) {
+        throw this.unknown(text);
+      }
+
+      return option.value;
+    });
+    const values = chosen.map(text => PdfString.ofText(text));
+
+    this.write(values.length > 1 ? values : values[0], this.contentFor(chosen));
+    this.setNumbers(chosen);
+  }
+
+  /** Whether several options can be chosen. */
+  get multiple(): boolean {
+    return this.has(Flag.multiple);
+  }
+
+  redraw(): void {
+    const value = this.entry("V");
+
+    this.write(value, this.contentFor(this.chosen));
+  }
+
+  private contentFor(chosen: readonly string[]) {
+    const { plugins } = this.form.objects.context;
+    const options = this.options.map(({ value, label }) => ({
+      label,
+      isChosen: chosen.includes(value),
+    }));
+    const text = options.map(({ label }) => label).join("");
+    const top = this.entry("TI");
+
+    return (frame: Frame, widget: PdfDict): Drawing =>
+      fitList(
+        options,
+        typeof top === "number" ? Math.max(0, top) : 0,
+        frame,
+        this.lookFor(text, widget),
+        plugins,
+      );
+  }
+}

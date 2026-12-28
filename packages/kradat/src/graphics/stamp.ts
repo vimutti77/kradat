@@ -47,6 +47,13 @@ export class PdfStamp extends Canvas implements Drawable {
     return new Matrix(1 / this.width, 0, 0, -1 / this.height, 0, 1);
   }
 
+  /** @internal Draw something with a mark around it, so that programs can find and replace it. */
+  drawMarked(tag: string, draw: () => void): void {
+    this.target().out.value(PdfName.of(tag)).op("BMC");
+    draw();
+    this.target().out.op("EMC");
+  }
+
   /** @internal */
   write(): void {
     this.stream.setData(this.drawing.out.bytes);

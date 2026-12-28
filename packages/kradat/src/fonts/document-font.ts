@@ -4,6 +4,7 @@
  */
 
 import { ascii } from "../syntax/bytes";
+import { PdfError } from "../syntax/errors";
 import type { ObjectStore } from "../syntax/store";
 import {
   type PdfArray,
@@ -16,6 +17,7 @@ import {
 } from "../syntax/values";
 import { subsetCff } from "./cff-subset";
 import { namedEncoding } from "./encodings";
+import { ExistingFont } from "./existing-font";
 import type { Font } from "./font";
 import { nameOfChar } from "./glyph-names";
 import { StandardFont } from "./standard-14";
@@ -30,6 +32,8 @@ export interface GlyphCode {
 }
 
 export interface DocumentFont {
+  /** The font. If one is not enough for all glyphs, the first of several */
+  readonly ref: PdfRef;
   /** How many bytes the codes have */
   readonly codeSize: 1 | 2;
   /** The code that shows a glyph and stands for a text. */
@@ -49,9 +53,11 @@ export class DocumentFonts {
 
     if (!entry) {
       entry =
-        font.file instanceof StandardFont
-          ? new StandardDocumentFont(this.objects, font.file)
-          : new EmbeddedFont(this.objects, font);
+        font.file instanceof ExistingFont
+          ? new OldFont(this.objects, font.file)
+          : font.file instanceof StandardFont
+            ? new StandardDocumentFont(this.objects, font.file)
+            : new EmbeddedFont(this.objects, font);
       this.fonts.set(font, entry);
     }
 
@@ -68,6 +74,29 @@ export class DocumentFonts {
 
 const name = (text: string): PdfName => PdfName.of(text);
 
+/** A font that the document had before. Nothing about it changes */
+class OldFont implements DocumentFont {
+  readonly ref: PdfRef;
+  readonly codeSize: 1 | 2;
+
+  constructor(objects: ObjectStore, { ref, codeSize }: ExistingFont) {
+    if (ref.document !== objects) {
+      throw new PdfError("foreign-object", "The font belongs to another document");
+    }
+
+    this.ref = ref;
+    this.codeSize = codeSize;
+  }
+
+  encode(glyph: number): GlyphCode {
+    return { ref: this.ref, code: Math.max(0, glyph - 1) };
+  }
+
+  write(): void {
+    // It is complete
+  }
+}
+
 /** A standard font: one byte for each glyph, and no font file (9.6.2.2) */
 class StandardDocumentFont implements DocumentFont {
   readonly codeSize = 1;
@@ -80,6 +109,10 @@ class StandardDocumentFont implements DocumentFont {
     private readonly objects: ObjectStore,
     private readonly font: StandardFont,
   ) {}
+
+  get ref(): PdfRef {
+    return this.part(0).ref;
+  }
 
   encode(glyph: number, text: string): GlyphCode {
     // This code looks like a hyphen too, and tells that the word goes on
@@ -200,7 +233,7 @@ class StandardFontPart {
 
 /** A font with its file: two bytes for each glyph (9.7) */
 class EmbeddedFont implements DocumentFont {
-  private readonly ref: PdfRef;
+  readonly ref: PdfRef;
   readonly codeSize = 2;
 
   private readonly file: TrueTypeFont;

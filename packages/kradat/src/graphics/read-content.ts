@@ -4,15 +4,16 @@ import { END, Keyword, Reader } from "../syntax/reader";
 import { deref, PdfDict, PdfName, PdfStream, type PdfValue } from "../syntax/values";
 
 /**
- * Give each operator with its operands. An image inside of the content comes as the operator
- * `BI` with a stream.
+ * Give each operator with its operands, and with its place: where the one before it ends, and
+ * where it ends itself. An image inside of the content comes as the operator `BI` with a stream.
  */
 export function readContent(
   bytes: Uint8Array,
-  each: (operator: string, operands: PdfValue[]) => void,
+  each: (operator: string, operands: PdfValue[], start: number, end: number) => void,
 ): void {
   const reader = new Reader(bytes);
   let operands: PdfValue[] = [];
+  let start = 0;
 
   for (;;) {
     const token = reader.next();
@@ -27,12 +28,13 @@ export function readContent(
     }
 
     if (token.text === "BI") {
-      each("BI", [readInlineImage(reader)]);
+      each("BI", [readInlineImage(reader)], start, reader.pos);
     } else {
-      each(token.text, operands);
+      each(token.text, operands, start, reader.pos);
     }
 
     operands = [];
+    start = reader.pos;
   }
 }
 

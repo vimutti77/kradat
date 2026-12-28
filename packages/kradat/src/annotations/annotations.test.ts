@@ -249,7 +249,7 @@ describe("adding annotations", () => {
     );
     expect(rounded(right.box)).toEqual(rounded(left.box));
     expect(left.contents).toBe("Hello\nyou");
-    expect(textOf(left.dict.string("DA")!.bytes)).toBe("/Helv 12 Tf 0 0 0 rg ");
+    expect(textOf(left.dict.string("DA")!.bytes)).toBe("/Helv 12 Tf 0 0 0 rg");
   });
 
   it("adds notes and stamps", () => {

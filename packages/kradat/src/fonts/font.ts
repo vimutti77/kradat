@@ -1,10 +1,13 @@
 import { PdfError } from "../syntax/errors";
+import { PdfDict, type PdfRef } from "../syntax/values";
+import { ExistingFont } from "./existing-font";
 import type { FontFile } from "./font-file";
 import type { FontMetrics } from "./metrics";
 import { OpenTypeShaper, partsOf } from "./open-type";
+import { readFont } from "./read-font";
 import { isSfnt } from "./sfnt";
 import { type FontFeatures, glyphFor, isInvisible, type ShapedGlyph, shapeSimply } from "./shaping";
-import { standardFont, type StandardFontName } from "./standard-14";
+import { standardFont, type StandardFontName, standardFontName } from "./standard-14";
 import { TrueTypeFont } from "./truetype";
 
 export interface FontOptions {
@@ -62,6 +65,27 @@ export class Font {
     }
 
     return font;
+  }
+
+  /** @internal A font of a document, to write more with it. Undefined if that is not possible. */
+  static existing(ref: PdfRef): Font | undefined {
+    const { value } = ref;
+
+    if (!(value instanceof PdfDict)) {
+      return undefined;
+    }
+
+    const font = readFont(value);
+    // It is better to write a standard font anew, with an encoding that has all its letters
+    const standard = font.file ? undefined : standardFontName(font.name);
+
+    if (standard) {
+      return Font.standard(standard);
+    }
+
+    return font.vertical || value.name("Subtype") === "Type3"
+      ? undefined
+      : new Font(new ExistingFont(ref, font), undefined, true);
   }
 
   /** The name of the font, such as "NotoSans-Bold". */

@@ -3,6 +3,7 @@
 import type { ObjectCopier } from "../syntax/copy";
 import { readNameTree } from "../syntax/name-tree";
 import { deref, PdfDict, PdfName, PdfRef, PdfString, type PdfValue } from "../syntax/values";
+import { copyAnnotations, type Renamed } from "./append-annotations";
 import type { BookmarkOptions, PdfBookmark } from "./outline";
 import type { PdfPage } from "./page";
 import type { PDF } from "./pdf";
@@ -20,7 +21,9 @@ export interface AppendResult {
   /** The copies, which are pages of this document now */
   pages: PdfPage[];
   /** Attachments that had to get another name, because there was one with theirs */
-  renamedAttachments: Array<{ from: string; to: string }>;
+  renamedAttachments: Renamed[];
+  /** Form fields that had to get another name, because there was one with theirs */
+  renamedFields: Renamed[];
 }
 
 export function append(
@@ -42,9 +45,17 @@ export function append(
     copier.assign(page.ref, ref);
   }
 
+  for (const { page, dict } of copies) {
+    copyPage(page, dict, copier);
+  }
+
+  const renamedFields = copyAnnotations(
+    copies.map(({ page, dict, ref }) => ({ from: page.dict, dict, ref })),
+    { source: source.form.objects, target: target.form.objects, copier },
+    options.pages === undefined,
+  );
   const copiedPages = new Map<PdfPage, PdfPage>();
   const pages = copies.map(({ page, dict, ref }) => {
-    copyPage(page, dict, copier);
     resolveNames(dict, source, copier);
 
     const copy = insert(ref, dict);
@@ -54,6 +65,7 @@ export function append(
     return copy;
   });
 
+  target.form.removed();
   copyLayers(source, target, copier);
 
   if (options.bookmarks ?? true) {
@@ -68,7 +80,7 @@ export function append(
   const renamedAttachments =
     options.pages === undefined ? copyAttachments(source, target, copier) : [];
 
-  return { pages, renamedAttachments };
+  return { pages, renamedAttachments, renamedFields };
 }
 
 function copyPage(page: PdfPage, dict: PdfDict, copier: ObjectCopier): void {
@@ -76,7 +88,7 @@ function copyPage(page: PdfPage, dict: PdfDict, copier: ObjectCopier): void {
 
   for (const [key, value] of [...page.dict.entries(), ...inherited]) {
     // The structure of the text stays behind, so nothing may refer to it
-    if (key !== "Parent" && key !== "StructParents") {
+    if (key !== "Parent" && key !== "StructParents" && key !== "Annots") {
       dict.set(key, copier.copy(value));
     }
   }
@@ -108,8 +120,6 @@ function resolveNames(page: PdfDict, source: PDF, copier: ObjectCopier): void {
     if (!(annotation instanceof PdfDict)) {
       continue;
     }
-
-    annotation.delete("StructParent");
 
     const action = annotation.dict("A");
 

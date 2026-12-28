@@ -51,14 +51,16 @@ goes up.
 const all = PDF.merge([file, otherFile]);
 
 // Pages 2 and 3 of one document in front of another
-const { pages, renamedAttachments } = pdf.append(PDF.load(file), { pages: [1, 2], at: 0 });
+const { pages, renamedFields } = pdf.append(PDF.load(file), { pages: [1, 2], at: 0 });
 
 // A new document from some of the pages
 const part = pdf.extract([0]);
 ```
 
-Links, layers and the bookmarks of the pages come along. Attachments do so if all pages are taken.
-One whose name is taken gets a new name, and is listed in `renamedAttachments`.
+Links, comments, form fields, layers and the bookmarks of the pages come along. Attachments do so if
+all pages are taken. Fields and attachments whose name is taken get a new one, and are listed in
+`renamedFields` and `renamedAttachments`. Signatures stay behind: they are only valid in the document
+that was signed.
 
 ## Passwords
 

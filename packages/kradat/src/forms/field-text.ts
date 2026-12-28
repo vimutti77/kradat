@@ -1,0 +1,219 @@
+/** Puts text into form fields, so that it looks as in the programs that people fill them with. */
+
+import type { Font } from "../fonts/font";
+import type { Canvas } from "../graphics/canvas";
+import type { Color } from "../graphics/color";
+import { layoutText, type TextLayout } from "../graphics/text-layout";
+import type { PluginSet } from "../plugins/plugins";
+import { edgeOf, type Frame, innerBox, visibleBox } from "./frame";
+
+export type FieldAlign = "left" | "center" | "right";
+
+export interface FieldTextLook {
+  /** The first one that has a letter writes it */
+  fonts: readonly Font[];
+  /** 0 to choose the size so that the text fits */
+  size: number;
+  color: Color;
+  align: FieldAlign;
+}
+
+/** Space at the sides, beyond the edge */
+const PADDING = 2;
+const SMALLEST = 4;
+/** The largest size for several lines that is chosen */
+const USUAL = 12;
+/** What viewers show behind the chosen lines of a list */
+const CHOSEN: Color = { rgb: [0.6, 0.757, 0.855] };
+
+/** Something that is ready to be drawn. Whatever can go wrong did so before */
+export type Drawing = (canvas: Canvas) => void;
+
+/** One line of text, in the middle between the top and the bottom. */
+export function fitLine(
+  text: string,
+  frame: Frame,
+  look: FieldTextLook,
+  plugins: PluginSet,
+): Drawing {
+  const { fonts, color, align } = look;
+  const side = edgeOf(frame) + PADDING;
+  const width = frame.width - 2 * side;
+  const lay = (size: number) =>
+    layoutText(text.replace(/\s*[\r\n]+\s*/g, " "), { font: fonts, size, color }, plugins);
+  let { size } = look;
+
+  if (size === 0) {
+    const sample = lay(USUAL);
+
+    size = largest(
+      (USUAL * innerBox(frame).height) / sample.height,
+      sample.width > 0 ? (USUAL * width) / sample.width : Infinity,
+    );
+  }
+
+  const layout = lay(size);
+  // What does not fit is cut at its end, and not at its start
+  const room = Math.max(0, width - layout.width);
+  const x = side + { left: 0, center: room / 2, right: room }[align];
+
+  return canvas => {
+    canvas.drawText(layout, {
+      x,
+      y: baselineOf(layout, frame, fonts[0], size),
+      baseline: true,
+    });
+  };
+}
+
+/** Several lines of text, from the top on. */
+export function fitLines(
+  text: string,
+  frame: Frame,
+  look: FieldTextLook,
+  plugins: PluginSet,
+): Drawing {
+  const { fonts, color, align } = look;
+  const side = edgeOf(frame) + PADDING;
+  const lay = (size: number) =>
+    layoutText(
+      text,
+      { font: fonts, size, color, align, width: Math.max(1, frame.width - 2 * side) },
+      plugins,
+    );
+  let layout = lay(look.size || USUAL);
+
+  if (look.size === 0) {
+    for (let size = USUAL; size > SMALLEST && layout.height > frame.height - 2 * side;) {
+      size -= 0.5;
+      layout = lay(size);
+    }
+  }
+
+  return canvas => canvas.drawText(layout, { x: side, y: side });
+}
+
+/** Every letter in a cell of its own, for forms with a box for each. */
+export function fitCells(
+  text: string,
+  cells: number,
+  frame: Frame,
+  look: FieldTextLook,
+  plugins: PluginSet,
+): Drawing {
+  const { fonts, color, align } = look;
+  // A letter with its vowels and tone marks
+  const letters = Array.from(
+    new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(text),
+    ({ segment }) => segment,
+  );
+  const cell = frame.width / cells;
+  const lay = (size: number) =>
+    letters.map(letter => layoutText(letter, { font: fonts, size, color }, plugins));
+  let { size } = look;
+
+  if (size === 0) {
+    const samples = lay(USUAL);
+
+    size = largest(
+      ...samples.map(({ height }) => (USUAL * innerBox(frame).height) / height),
+      ...samples.map(({ width }) => (width > 0 ? (USUAL * cell) / width : Infinity)),
+    );
+  }
+
+  const layouts = lay(size);
+  const empty = Math.max(0, cells - letters.length);
+  const first = { left: 0, center: Math.floor(empty / 2), right: empty }[align];
+
+  return canvas => {
+    if (frame.stroke && frame.strokeWidth > 0) {
+      for (let i = 1; i < cells; i++) {
+        canvas.drawLine({
+          from: { x: i * cell, y: 0 },
+          to: { x: i * cell, y: frame.height },
+          stroke: frame.stroke,
+          strokeWidth: frame.strokeWidth,
+          dash: frame.dash,
+        });
+      }
+    }
+
+    for (const [i, layout] of layouts.entries()) {
+      canvas.drawText(layout, {
+        x: (first + i + 0.5) * cell - layout.width / 2,
+        y: baselineOf(layout, frame, fonts[0], size),
+        baseline: true,
+      });
+    }
+  };
+}
+
+/** The lines of a list, from one of them on, with the chosen ones on a colored background. */
+export function fitList(
+  options: ReadonlyArray<{ label: string; isChosen: boolean }>,
+  top: number,
+  frame: Frame,
+  look: FieldTextLook,
+  plugins: PluginSet,
+): Drawing {
+  const { fonts, color, align } = look;
+  const { x, width, ...inner } = innerBox(frame);
+  const size = look.size || USUAL;
+  const lines: Array<{ layout: TextLayout; y: number; isChosen: boolean }> = [];
+  let { y } = inner;
+
+  for (const { label, isChosen } of options.slice(top)) {
+    if (y >= inner.y + inner.height) {
+      break;
+    }
+
+    const layout = layoutText(label || " ", { font: fonts, size, color }, plugins);
+
+    lines.push({ layout, y, isChosen });
+    y += layout.height;
+  }
+
+  return canvas => {
+    for (const { layout, y: at, isChosen } of lines) {
+      const room = Math.max(0, width - 2 * PADDING - layout.width);
+
+      if (isChosen) {
+        canvas.drawRectangle({ x, y: at, width, height: layout.height, fill: CHOSEN });
+      }
+
+      canvas.drawText(layout, {
+        x: x + PADDING + { left: 0, center: room / 2, right: room }[align],
+        y: at,
+      });
+    }
+  };
+}
+
+/** The largest size that all of the limits allow. */
+const largest = (...limits: number[]): number =>
+  // Rounded down, so that it is certain to fit
+  Math.max(SMALLEST, Math.floor(Math.min(144, ...limits) * 10) / 10);
+
+/**
+ * Where letters stand: capital letters are in the middle between the top and the bottom, unless
+ * there is only enough room for all of the text at another height.
+ */
+function baselineOf(layout: TextLayout, frame: Frame, font: Font, size: number): number {
+  const { y: top, height } = visibleBox(frame);
+  const bottom = top + height;
+  const capitals = (font.metrics.capHeight * size) / 1000;
+  const middle = (frame.height + capitals) / 2;
+  let [above, below] = [0, 0];
+
+  for (const { font: used, style } of layout.lines[0]?.fragments ?? []) {
+    above = Math.max(above, (used.metrics.ascent * style.size) / 1000);
+    below = Math.max(below, (-used.metrics.descent * style.size) / 1000);
+  }
+
+  if (above + below > height) {
+    // Then rather vowels and tone marks are cut than letters
+    above = Math.min(middle - top, capitals);
+  }
+
+  return Math.max(Math.min(middle, bottom - below), top + above);
+}

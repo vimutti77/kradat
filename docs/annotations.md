@@ -1,7 +1,8 @@
 # Links and comments
 
 Annotations lie on top of a page, and are not a part of it: people can click on them, change them and
-remove them. `page.annotations` has those of a page. Form fields are not among them.
+remove them. `page.annotations` has those of a page. [Form fields](forms.md) are
+not among them.
 
 ## Links
 
@@ -54,4 +55,5 @@ const left = page.annotations.flatten();
 ```
 
 After that, nobody can move or remove them. Links stay. So do annotations whose look the file does not
-have: you get them back, to decide what to do.
+have: you get them back, to decide what to do. `pdf.flatten()` does it on all pages, and for the form
+as well.

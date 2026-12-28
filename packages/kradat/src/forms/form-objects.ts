@@ -1,0 +1,371 @@
+/** The objects behind the form fields of a document (ISO 32000-1, 12.7). */
+
+import { readDefaultAppearance } from "../annotations/default-appearance";
+import type { DocumentContext } from "../document/context";
+import type { PdfPage } from "../document/page";
+import { Font } from "../fonts/font";
+import { type StandardFontName, standardFontName } from "../fonts/standard-14";
+import { deref, PdfDict, type PdfRef, PdfStream, PdfString, type PdfValue } from "../syntax/values";
+
+/** A field that has a value, and is not only a name for others below it. */
+export interface FieldNode {
+  /** With the names of the fields above it, separated by dots */
+  name: string;
+  /** The field, and those above it that it takes entries from. The nearest one comes first */
+  chain: PdfDict[];
+  /** Where it is on pages. This can be the field itself */
+  widgets: PdfDict[];
+}
+
+/** Damaged files can have fields that contain themselves */
+const MAX_DEPTH = 32;
+
+/** Names that all programs know, also if the file does not list them */
+const USUAL_NAMES: Record<string, StandardFontName> = {
+  Helv: "Helvetica",
+  HeBo: "Helvetica-Bold",
+  HeOb: "Helvetica-Oblique",
+  HeBO: "Helvetica-BoldOblique",
+  TiRo: "Times-Roman",
+  TiBo: "Times-Bold",
+  TiIt: "Times-Italic",
+  TiBI: "Times-BoldItalic",
+  Cour: "Courier",
+  CoBo: "Courier-Bold",
+  CoOb: "Courier-Oblique",
+  CoBO: "Courier-BoldOblique",
+  Symb: "Symbol",
+  ZaDb: "ZapfDingbats",
+};
+
+const dictsIn = (values: readonly PdfValue[] | undefined): PdfDict[] =>
+  (values ?? []).map(deref).filter(value => value instanceof PdfDict);
+
+export class FormObjects {
+  private readonly fonts = new WeakMap<PdfDict, { font: Font | undefined }>();
+  private places: Map<PdfDict, PdfPage> | undefined;
+
+  constructor(readonly context: DocumentContext) {}
+
+  /** The dictionary of the form, if the document has one. */
+  get dict(): PdfDict | undefined {
+    return this.catalog?.dict("AcroForm");
+  }
+
+  get catalog(): PdfDict | undefined {
+    return this.context.objects.trailer.dict("Root");
+  }
+
+  /** The dictionary of the form. It is made if there is none. */
+  require(): PdfDict {
+    let { dict } = this;
+
+    if (!dict) {
+      dict = new PdfDict({ Fields: [] });
+      this.catalog?.set("AcroForm", this.context.objects.add(dict));
+    }
+
+    return dict;
+  }
+
+  /** All fields with a value, in the order of the file. */
+  nodes(): FieldNode[] {
+    const nodes: FieldNode[] = [];
+    const seen = new Set<PdfDict>();
+
+    const visit = (dict: PdfDict, above: PdfDict[], prefix: string): void => {
+      if (seen.has(dict) || above.length > MAX_DEPTH) {
+        return;
+      }
+
+      seen.add(dict);
+
+      const part = dict.text("T");
+      const name = [prefix, part].filter(text => text !== undefined && text !== "").join(".");
+      const chain = [dict, ...above];
+      const kids = dictsIn(dict.array("Kids")).filter(kid => !seen.has(kid));
+      const fields = kids.filter(kid => kid.has("T"));
+      const widgets = kids.filter(kid => !kid.has("T"));
+
+      for (const widget of widgets) {
+        seen.add(widget);
+      }
+
+      if (fields.length === 0 || widgets.length > 0) {
+        const isWidget =
+          kids.length === 0 && (dict.name("Subtype") === "Widget" || dict.has("Rect"));
+
+        nodes.push({ name, chain, widgets: isWidget ? [dict] : widgets });
+      }
+
+      for (const field of fields) {
+        visit(field, chain, name);
+      }
+    };
+
+    for (const field of dictsIn(this.dict?.array("Fields"))) {
+      visit(field, [], "");
+    }
+
+    // Some programs forget to list the fields that they put on a page
+    for (const widget of this.widgetPages().keys()) {
+      if (!seen.has(widget)) {
+        const top = topOf(widget);
+
+        if (top.has("T")) {
+          visit(top, [], "");
+        }
+      }
+    }
+
+    return nodes.filter(({ chain, widgets }) => valueIn(chain, "FT") || widgets.length > 0);
+  }
+
+  pageOf(widget: PdfDict): PdfPage | undefined {
+    const known = this.places?.get(widget);
+
+    // Pages can be removed, and annotations as well
+    if (known && this.isOn(known, widget)) {
+      return known;
+    }
+
+    this.places = undefined;
+
+    return this.widgetPages().get(widget);
+  }
+
+  /** Forget where the fields are, because that has changed. */
+  moved(): void {
+    this.places = undefined;
+  }
+
+  private isOn(page: PdfPage, widget: PdfDict): boolean {
+    return (
+      this.context.pages().includes(page) &&
+      (page.dict.array("Annots") ?? []).some(item => deref(item) === widget)
+    );
+  }
+
+  /** On which page every widget is. Files do not always say it in the widget, or say it wrong */
+  private widgetPages(): Map<PdfDict, PdfPage> {
+    if (!this.places) {
+      this.places = new Map();
+
+      for (const page of this.context.pages()) {
+        for (const dict of dictsIn(page.dict.array("Annots"))) {
+          if (dict.name("Subtype") === "Widget") {
+            this.places.set(dict, page);
+          }
+        }
+      }
+    }
+
+    return this.places;
+  }
+
+  /** The font that a name in `/DA` stands for. */
+  fontNamed(name: string | undefined, widget: PdfDict): Font | undefined {
+    if (name === undefined) {
+      return undefined;
+    }
+
+    const look = widget.dict("AP")?.get("N");
+
+    // The form should list it. If it does not, what the field looks like now can know it
+    for (const holder of [
+      this.dict?.dict("DR"),
+      look instanceof PdfStream ? look.dict : undefined,
+    ]) {
+      const fonts = (holder?.dict("Font") ? holder : holder?.dict("Resources"))?.dict("Font");
+      const ref = fonts?.ref(name);
+      const dict = fonts?.dict(name);
+
+      if (dict) {
+        const font = this.fontOf(dict, ref);
+
+        if (font) {
+          return font;
+        }
+      }
+    }
+
+    const usual = Object.hasOwn(USUAL_NAMES, name) ? USUAL_NAMES[name] : standardFontName(name);
+
+    return usual && Font.standard(usual);
+  }
+
+  /** The name of a font for `/DA`. The form gets the font if it does not have it. */
+  nameOfFont(font: Font): string {
+    const { ref } = this.context.fonts.get(font);
+    const usual = Object.keys(USUAL_NAMES).find(key => USUAL_NAMES[key] === font.name);
+
+    this.context.changed(this.context.fonts);
+
+    if (ref.value instanceof PdfDict) {
+      // It cannot be read before it is complete
+      this.fonts.set(ref.value, { font });
+    }
+
+    return this.addFont(usual ?? (font.name.replace(/[^\w-]/g, "") || "F"), ref);
+  }
+
+  /** Put a font into the form, with a certain name if that is possible. Gives the name. */
+  addFont(wanted: string, font: PdfValue): string {
+    const form = this.require();
+    const resources = form.dict("DR") ?? new PdfDict();
+    const fonts = resources.dict("Font") ?? new PdfDict();
+    const known = fonts.keys().find(key => fonts.raw(key) === font);
+
+    if (known !== undefined) {
+      return known;
+    }
+
+    let name = wanted;
+
+    for (let i = 2; fonts.has(name); i++) {
+      name = `${wanted}${i}`;
+    }
+
+    form.set("DR", resources.set("Font", fonts.set(name, font)));
+
+    return name;
+  }
+
+  private fontOf(dict: PdfDict, ref: PdfRef | undefined): Font | undefined {
+    let known = this.fonts.get(dict);
+
+    if (!known) {
+      const { objects } = this.context;
+
+      known = { font: Font.existing(ref ?? objects.refOf(dict) ?? objects.add(dict)) };
+      this.fonts.set(dict, known);
+    }
+
+    return known.font;
+  }
+
+  /** The field that others are below, by the parts of its name. It is made if there is none. */
+  parentFor(parts: readonly string[]): PdfDict | undefined {
+    const { objects } = this.context;
+    let parent: PdfDict | undefined;
+
+    for (const part of parts) {
+      const holder: PdfDict = parent ?? this.require();
+      const key = parent ? "Kids" : "Fields";
+      let field = dictsIn(holder.array(key)).find(dict => dict.text("T") === part);
+
+      if (!field) {
+        field = new PdfDict({
+          T: PdfString.ofText(part),
+          Parent: parent && objects.refOf(parent),
+          Kids: [],
+        });
+        holder.set(key, [...(holder.array(key) ?? []), objects.add(field)]);
+      }
+
+      parent = field;
+    }
+
+    return parent;
+  }
+
+  /** Take a field out of the form, with those above it that have nothing else below them. */
+  remove(node: FieldNode): void {
+    const { objects } = this.context;
+    const gone = new Set<PdfDict>([node.chain[0], ...node.widgets]);
+    const isGone = (value: PdfValue): boolean => {
+      const dict = deref(value);
+
+      return dict instanceof PdfDict && gone.has(dict);
+    };
+    const without = (items: readonly PdfValue[] | undefined): PdfValue[] =>
+      (items ?? []).filter(item => !isGone(item));
+
+    for (const widget of node.widgets) {
+      const page = this.pageOf(widget);
+
+      if (page) {
+        const left = without(page.dict.array("Annots"));
+
+        page.dict.set("Annots", left.length > 0 ? left : undefined);
+      }
+    }
+
+    for (const parent of node.chain.slice(1)) {
+      const kids = without(parent.array("Kids"));
+
+      parent.set("Kids", kids);
+
+      if (kids.length > 0) {
+        break;
+      }
+
+      gone.add(parent);
+    }
+
+    const form = this.dict;
+
+    form?.set("Fields", without(form.array("Fields")));
+
+    if (form?.has("CO")) {
+      form.set("CO", without(form.array("CO")));
+    }
+
+    for (const dict of gone) {
+      const ref = objects.refOf(dict);
+
+      if (ref) {
+        objects.remove(ref);
+      }
+    }
+
+    this.moved();
+  }
+
+  /**
+   * Take away what lets viewers show something else than the fields: the form in the old format
+   * XFA, which some of them prefer.
+   */
+  dropXfa(): void {
+    this.dict?.delete("XFA");
+    // Viewers would only show it to users of the old format
+    this.catalog?.delete("NeedsRendering");
+  }
+
+  /** What `/DA` says for a field. */
+  textStyleOf(chain: readonly PdfDict[]) {
+    const source = [...chain, ...(this.dict ? [this.dict] : [])].find(dict => dict.string("DA"));
+
+    return readDefaultAppearance(source?.string("DA"));
+  }
+}
+
+/** The entry of a field, which can be in a field above it (12.7.3.1) */
+export function valueIn(chain: readonly PdfDict[], key: string) {
+  for (const dict of chain) {
+    const value = dict.get(key);
+
+    if (value !== undefined) {
+      return value;
+    }
+  }
+
+  return undefined;
+}
+
+/** The field at the top, for a widget that is on a page. */
+export function topOf(widget: PdfDict): PdfDict {
+  let top = widget;
+
+  for (let i = 0; i < MAX_DEPTH; i++) {
+    const parent = top.dict("Parent");
+
+    if (!parent) {
+      break;
+    }
+
+    top = parent;
+  }
+
+  return top;
+}

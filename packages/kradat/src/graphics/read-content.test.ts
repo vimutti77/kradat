@@ -31,6 +31,19 @@ describe("readContent", () => {
     ]);
   });
 
+  it("tells where each operation is", () => {
+    const bytes = bytesOf("q  1 g % comment\n(a) Tj");
+    const parts: string[] = [];
+
+    readContent(bytes, (_operator, _operands, start, end) => {
+      parts.push(textOf(bytes.subarray(start, end)));
+    });
+
+    // Together they are all of the content, so that parts of it can be left out
+    expect(parts.join("")).toBe(textOf(bytes));
+    expect(parts.map(part => part.trim())).toEqual(["q", "1 g", "% comment\n(a) Tj"]);
+  });
+
   it("reads images inside of the content", () => {
     // The size is known, so letters in the data do not matter
     expect(read("BI /W 4 /H 2 /BPC 8 /CS /G ID a EI bEI \nEI Q")).toEqual([

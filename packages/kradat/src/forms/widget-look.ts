@@ -1,0 +1,141 @@
+/** Writes what form fields look like (ISO 32000-1, 12.7.3.3). */
+
+import type { Drawable } from "../graphics/canvas";
+import type { DrawingContext } from "../graphics/context";
+import { boxFromArray, Matrix } from "../graphics/matrix";
+import { readContent } from "../graphics/read-content";
+import { PdfStamp } from "../graphics/stamp";
+import { ByteBuffer } from "../syntax/bytes";
+import { decodeStream } from "../syntax/filters";
+import { PdfDict, PdfName, type PdfRef, PdfStream } from "../syntax/values";
+import type { Drawing } from "./field-text";
+import { drawFrame, type Frame, visibleBox } from "./frame";
+
+/** Make a drawing for a field. */
+export function drawWidget(
+  context: DrawingContext,
+  frame: Frame,
+  draw: (stamp: PdfStamp) => void,
+): PdfRef {
+  const stamp = new PdfStamp(context, frame.width, frame.height);
+
+  if (frame.turn.a !== 1) {
+    stamp.dict.set("Matrix", frame.turn.toArray());
+  }
+
+  draw(stamp);
+  // Not only when the document is saved: the next change reads it, to keep the background
+  stamp.write();
+
+  return stamp.ref;
+}
+
+/**
+ * Show other content in a field.
+ *
+ * @param keepsBackground Whether to leave everything else as it is. Otherwise it is drawn anew
+ */
+export function setContent(
+  context: DrawingContext,
+  widget: PdfDict,
+  frame: Frame,
+  content: Drawing,
+  keepsBackground: boolean,
+): void {
+  if (frame.width <= 0 || frame.height <= 0) {
+    // Some fields are only there to keep a value
+    widget.delete("AP");
+
+    return;
+  }
+
+  const background = keepsBackground ? backgroundOf(context, widget, frame) : undefined;
+  const look = drawWidget(context, frame, stamp => {
+    if (background) {
+      stamp.drawStamp(background, { x: 0, y: 0 });
+    } else {
+      drawFrame(stamp, frame);
+    }
+
+    stamp.drawMarked("Tx", () => {
+      stamp.drawGroup({ clip: visibleBox(frame) }, content);
+    });
+  });
+
+  widget.set("AP", new PdfDict({ N: look }));
+}
+
+const TEXT = new Set(["Tj", "TJ", "'", '"']);
+const PAINT = new Set(["f", "F", "f*", "B", "B*", "b", "b*", "S", "s", "sh", "Do", "BI"]);
+
+/**
+ * What a field shows apart from its content, which has a mark around it. Files can have more
+ * there than the colors that they name for the field.
+ */
+function backgroundOf(
+  context: DrawingContext,
+  widget: PdfDict,
+  frame: Frame,
+): Drawable | undefined {
+  const old = widget.dict("AP")?.get("N");
+  const box = old instanceof PdfStream ? boxFromArray(old.dict.numbers("BBox")) : undefined;
+
+  if (!(old instanceof PdfStream) || !box) {
+    return undefined;
+  }
+
+  const turn = Matrix.from(old.dict.numbers("Matrix")) ?? Matrix.identity;
+  const isSame =
+    Math.abs(box.width - frame.width) < 0.5 &&
+    Math.abs(box.height - frame.height) < 0.5 &&
+    turn.a === frame.turn.a &&
+    turn.b === frame.turn.b;
+
+  if (!isSame) {
+    return undefined;
+  }
+
+  const bytes = decodeStream(old).data;
+  const rest = new ByteBuffer();
+  let [depth, hasMark, hasPaint, hasText] = [0, false, false, false];
+
+  readContent(bytes, (operator, operands, start, end) => {
+    if (operator === "BMC" || operator === "BDC") {
+      const [tag] = operands;
+
+      if (depth > 0) {
+        depth++;
+      } else if (!hasMark && tag instanceof PdfName && tag.text === "Tx") {
+        [hasMark, depth] = [true, 1];
+      }
+    }
+
+    if (depth === 0) {
+      hasPaint ||= PAINT.has(operator);
+      hasText ||= TEXT.has(operator);
+      rest.append(bytes.subarray(start, end));
+    } else if (operator === "EMC") {
+      depth--;
+    }
+  });
+
+  if (!hasMark || !hasPaint || hasText) {
+    return undefined;
+  }
+
+  const dict = new PdfDict({
+    Type: PdfName.of("XObject"),
+    Subtype: PdfName.of("Form"),
+    BBox: [box.x, box.y, box.x + box.width, box.y + box.height],
+    Resources: old.dict.raw("Resources"),
+  });
+
+  return {
+    ref: context.objects.add(new PdfStream(dict, rest.finish())),
+    width: frame.width,
+    height: frame.height,
+    toUnit: Matrix.translate(-box.x, -box.y)
+      .then(Matrix.scale(1 / box.width, -1 / box.height))
+      .then(Matrix.translate(0, 1)),
+  };
+}

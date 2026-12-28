@@ -38,6 +38,23 @@ export {
   type Protection,
   type SaveOptions,
 } from "./document/pdf";
+export type { FieldAlign } from "./forms/field-text";
+export type { FieldOption, PdfDropdown, PdfListField } from "./forms/choice-fields";
+export type { FieldPlace, FieldStyle, FieldValue, PdfField } from "./forms/field";
+export type { AnyField, PdfOtherField } from "./forms/fields";
+export type { PdfForm } from "./forms/form";
+export type {
+  CheckboxOptions,
+  DropdownOptions,
+  FieldOptions,
+  FieldPosition,
+  ListFieldOptions,
+  RadioGroupOptions,
+  TextFieldOptions,
+} from "./forms/new-field";
+export type { PdfTextField } from "./forms/text-field";
+export type { PdfCheckbox, PdfRadioGroup } from "./forms/toggle-fields";
+export type { MarkStyle } from "./forms/marks";
 export { Font, type FontOptions } from "./fonts/font";
 export type { FontMetrics } from "./fonts/metrics";
 export type { FontFeatures, ShapedGlyph, TextShaper } from "./fonts/shaping";

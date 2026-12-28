@@ -41,6 +41,8 @@ export interface PdfFont {
   readonly file: FontFile | undefined;
   /** The glyphs a string shows */
   glyphs(bytes: Uint8Array): ShownGlyph[];
+  /** Whether there is something to see for a code. Many files have only a part of a font */
+  shows(code: number, size: number): boolean;
 }
 
 export function readFont(dict: PdfDict): PdfFont {
@@ -262,6 +264,16 @@ class SimpleFont implements PdfFont {
     );
   }
 
+  shows(code: number): boolean {
+    const { file, dict } = this;
+
+    if (dict.name("Subtype") === "Type3") {
+      return dict.dict("CharProcs")?.has(this.encoding[code] ?? "") ?? false;
+    }
+
+    return !file || hasGlyph(file, this.glyphOf(code), this.textOf(code));
+  }
+
   glyphs(bytes: Uint8Array): ShownGlyph[] {
     return Array.from(
       bytes,
@@ -274,6 +286,19 @@ class SimpleFont implements PdfFont {
         }),
     );
   }
+}
+
+/** Whether a font file has the glyph. Files with a part of a font leave the others empty. */
+function hasGlyph(file: FontFile, glyph: number, text: string | undefined): boolean {
+  return (
+    glyph !== 0 &&
+    glyph < file.glyphCount &&
+    (!(file instanceof TrueTypeFont) ||
+      file.cff !== undefined ||
+      text === undefined ||
+      text.trim() === "" ||
+      file.glyphData(glyph).length > 0)
+  );
 }
 
 /** Some programs name glyphs after their character, such as "g65" or "C0065" for an A */
@@ -458,6 +483,15 @@ class CompositeFont implements PdfFont {
     return this.dict.name("ToUnicode")?.startsWith("Identity") && code >= 32
       ? String.fromCharCode(code)
       : undefined;
+  }
+
+  shows(code: number, size: number): boolean {
+    const cid = this.encoding.cidOf(code);
+
+    return (
+      cid !== undefined &&
+      (!this.file || hasGlyph(this.file, this.glyphOf(cid), this.textOf(code, size, cid)))
+    );
   }
 
   glyphs(bytes: Uint8Array): ShownGlyph[] {

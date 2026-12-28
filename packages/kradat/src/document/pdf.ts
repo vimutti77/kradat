@@ -1,3 +1,4 @@
+import { PdfForm } from "../forms/form";
 import { PdfStamp } from "../graphics/stamp";
 import {
   layoutText,
@@ -78,6 +79,8 @@ export class PDF {
   readonly outline: PdfOutline;
   /** Content that can be shown and hidden */
   readonly layers: PdfLayers;
+  /** The form fields */
+  readonly form: PdfForm;
   private readonly tree: PageTree;
   private pageList: PdfPage[];
   /** Differs from that of the file after `protect()` and `unprotect()` */
@@ -94,6 +97,7 @@ export class PDF {
     this.attachments = new PdfAttachments(objects, catalog);
     this.outline = new PdfOutline({ objects, catalog, pages: () => this.pages });
     this.layers = new PdfLayers(objects, catalog);
+    this.form = new PdfForm(context);
     this.security = objects.security;
     this.tree = new PageTree(objects, catalog);
     this.pageList = this.tree.entries.map(entry => new PdfPage(this.context, entry));
@@ -187,13 +191,20 @@ export class PDF {
   /** Remove a page. What only this page used is left out when the document is saved. */
   removePage(page: PdfPage | number): void {
     const index = this.indexOf(page);
-    const { ref } = this.pageList[index];
+    const removed = this.pageList[index];
+    const { ref } = removed;
+    // Damaged files can have a page twice
+    const isLast = !this.pageList.some((other, i) => i !== index && other.ref === ref);
+
+    if (isLast && removed.dict.has("Annots")) {
+      this.form.leavePage(removed);
+    }
 
     this.tree.remove(index);
     this.refreshPages();
 
     // Bookmarks and links can still refer to it, and would keep all of it in the file
-    if (!this.pageList.some(other => other.ref === ref)) {
+    if (isLast) {
       this.store.remove(ref);
     }
   }
@@ -210,8 +221,9 @@ export class PDF {
   }
 
   /**
-   * Copy the pages of another document to this one, with their links, layers and
-   * bookmarks. The attachments come along if all pages do.
+   * Copy the pages of another document to this one, with their links, comments, form fields,
+   * layers and bookmarks. The attachments come along if all pages do. Signatures do not, because
+   * they are only valid in the document that was signed.
    */
   append(source: PDF, options: AppendOptions = {}): AppendResult {
     let at = options.at ?? this.pageList.length;
@@ -254,6 +266,18 @@ export class PDF {
   /** Make a drawing that can be used on many pages, such as a logo or a watermark. */
   createStamp({ width, height }: { width: number; height: number }): PdfStamp {
     return new PdfStamp(this.context, width, height);
+  }
+
+  /**
+   * Make form fields and comments a part of the pages, so that nobody can change them. Links stay,
+   * and so do annotations whose look the file does not have.
+   */
+  flatten(): void {
+    this.form.flatten();
+
+    for (const page of this.pageList) {
+      page.annotations.flatten();
+    }
   }
 
   /** Whether and how the document is protected with passwords. */

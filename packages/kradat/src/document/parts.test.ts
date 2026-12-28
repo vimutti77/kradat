@@ -3,7 +3,7 @@
 import { bytesOf, makePdf, ONE_PAGE, streamSource, textOf } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 
-import { PdfDict, PdfRef, PdfString } from "../syntax/values";
+import { deref, PdfDict, PdfRef, PdfString } from "../syntax/values";
 import type { PdfBookmark, PdfOutline } from "./outline";
 import { PDF } from "./pdf";
 
@@ -363,7 +363,7 @@ describe("append", () => {
 
     pdf.append(source(), { pages: [1, 0] });
 
-    const link = pdf.pages[2].dict.array("Annots")?.[0] as PdfDict;
+    const link = deref(pdf.pages[2].dict.array("Annots")?.[0]) as PdfDict;
 
     expect(link.array("Dest")?.[0]).toBe(pdf.pages[1].ref);
   });

@@ -32,12 +32,9 @@ export function readDefaultAppearance(source: PdfString | undefined): DefaultApp
   return look;
 }
 
-export const writeDefaultAppearance = ({ font = "Helv", size, color }: DefaultAppearance) =>
-  new PdfString(
-    // Viewers look for the operators, and some do so only within one line
-    new ContentWriter()
-      .value(PdfName.of(font))
-      .op("Tf", size)
-      .color(color, "fill")
-      .bytes.map(byte => (byte === 0x0a ? 0x20 : byte)),
-  );
+export function writeDefaultAppearance({ font = "Helv", size, color }: DefaultAppearance) {
+  const { bytes } = new ContentWriter().value(PdfName.of(font)).op("Tf", size).color(color, "fill");
+
+  // Viewers look for the operators, and some do so only within one line
+  return new PdfString(bytes.subarray(0, -1).map(byte => (byte === 0x0a ? 0x20 : byte)));
+}

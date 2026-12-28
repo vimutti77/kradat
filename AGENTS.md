@@ -31,7 +31,7 @@ packages/
       graphics/    page content, colors, images
       text/        extraction and search
       annotations/ links, comments, and where they lead to
-      forms/
+      forms/       fields: reading, filling, adding, flattening
       document/    PDF, pages, metadata, bookmarks, attachments, layers
       index.ts     the public API, and nothing else
   test-utils/      helpers for tests, not published
