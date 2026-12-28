@@ -1,7 +1,7 @@
 /** Images: JPEG and PNG files, and what plugins decode. */
 
 import type { DecodedImage, PluginSet } from "../plugins/plugins";
-import { sameBytes } from "../syntax/bytes";
+import { plainBytes, sameBytes } from "../syntax/bytes";
 import { PdfError } from "../syntax/errors";
 import { deflate } from "../syntax/flate";
 import type { ObjectStore } from "../syntax/store";
@@ -30,7 +30,7 @@ export interface ImageData {
  */
 export class PdfImage {
   /** Known images, so that drawing the same file again does not add it again */
-  private static readonly known = new WeakMap<Uint8Array, PdfImage>();
+  private static readonly known = new WeakMap<Uint8Array | ArrayBuffer, PdfImage>();
 
   private constructor(
     /** @internal */
@@ -39,12 +39,11 @@ export class PdfImage {
 
   /** Read a JPEG or PNG file, or another one that a plugin can decode. */
   static load(file: Uint8Array | ArrayBuffer, plugins?: PluginSet): PdfImage {
-    const bytes = file instanceof Uint8Array ? file : new Uint8Array(file);
-    let image = PdfImage.known.get(bytes);
+    let image = PdfImage.known.get(file);
 
     if (!image) {
-      image = new PdfImage(readImage(bytes, plugins));
-      PdfImage.known.set(bytes, image);
+      image = new PdfImage(readImage(plainBytes(file), plugins));
+      PdfImage.known.set(file, image);
     }
 
     return image;

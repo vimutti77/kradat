@@ -109,6 +109,22 @@ describe("Fonts in documents", () => {
     expect(nameOf("A") === nameOf("AB")).toBe(false);
   });
 
+  // Its slice() does not copy, so the numbers of the parts were changed in the font itself
+  it("do not change a font that is a Buffer", () => {
+    const bytes = makeTrueType([
+      { name: ".notdef", width: 0 },
+      { name: "a", chars: "a", width: 500, box: [0, 0, 100, 100] },
+      { name: "acute", width: 0, box: [0, 0, 50, 50] },
+      { name: "aacute", chars: "á", width: 500, parts: [1, 2] },
+    ]);
+    const file = Buffer.from(bytes);
+    const fonts = new DocumentFonts(ObjectStore.create());
+
+    fonts.get(Font.load(file)).encode(3, "á");
+    fonts.write();
+    expect([...file]).toEqual([...bytes]);
+  });
+
   it("get more glyphs after they were written", () => {
     const fonts = new DocumentFonts(ObjectStore.create());
     const target = fonts.get(Font.load(file));

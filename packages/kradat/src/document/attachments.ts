@@ -106,7 +106,7 @@ export class PdfAttachments implements Iterable<PdfAttachment> {
         }),
       }),
       // A copy, because the caller may use the array for something else before saving
-      data.slice(),
+      new Uint8Array(data),
     );
     const file = this.objects.add(stream);
     const dict = new PdfDict({

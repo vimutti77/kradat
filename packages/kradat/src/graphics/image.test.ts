@@ -271,6 +271,11 @@ describe("PdfImage", () => {
     const images = new DocumentImages(ObjectStore.create());
 
     expect(PdfImage.load(file)).toBe(PdfImage.load(file));
+
+    // This one was put into the document again each time
+    const buffer = new Uint8Array(file).buffer;
+
+    expect(PdfImage.load(buffer)).toBe(PdfImage.load(buffer));
     expect(images.get(PdfImage.load(file))).toBe(images.get(PdfImage.load(file)));
   });
 });

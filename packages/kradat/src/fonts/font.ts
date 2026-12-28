@@ -1,3 +1,4 @@
+import { plainBytes } from "../syntax/bytes";
 import { PdfError } from "../syntax/errors";
 import { PdfDict, type PdfRef } from "../syntax/values";
 import { ExistingFont } from "./existing-font";
@@ -42,7 +43,7 @@ export class Font {
 
   /** Read a font file: TTF, OTF, TTC or WOFF. */
   static load(file: Uint8Array | ArrayBuffer, options: FontOptions = {}): Font {
-    const bytes = file instanceof Uint8Array ? file : new Uint8Array(file);
+    const bytes = plainBytes(file);
 
     if (!isSfnt(bytes)) {
       throw new PdfError("invalid-file", "Not a font file in the format TTF, OTF, TTC or WOFF");

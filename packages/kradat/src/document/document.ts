@@ -7,7 +7,7 @@ import {
   type TextOptions,
 } from "../graphics/text-layout";
 import type { PdfPlugin } from "../plugins/plugins";
-import { randomBytes } from "../syntax/bytes";
+import { plainBytes, randomBytes } from "../syntax/bytes";
 import { PdfError } from "../syntax/errors";
 import { type EncryptOptions, type Permissions, Security } from "../syntax/security";
 import { ObjectStore } from "../syntax/store";
@@ -114,7 +114,7 @@ export class PdfDocument {
    * was given, and with `invalid-file` if the file is not a PDF.
    */
   static load(file: Uint8Array | ArrayBuffer, options: LoadOptions = {}): PdfDocument {
-    const bytes = file instanceof Uint8Array ? file : new Uint8Array(file);
+    const bytes = plainBytes(file);
 
     return new PdfDocument(new DocumentContext(ObjectStore.open(bytes, options), options.plugins));
   }

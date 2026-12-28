@@ -2,6 +2,20 @@
 
 import { PdfError } from "./errors";
 
+/**
+ * A file from a caller as a plain array of bytes. Node.js reads files as `Buffer`, which is a
+ * `Uint8Array` as well, but its `slice()` gives no copy: changes went into the file of the caller.
+ */
+export function plainBytes(file: Uint8Array | ArrayBuffer): Uint8Array {
+  if (!(file instanceof Uint8Array)) {
+    return new Uint8Array(file);
+  }
+
+  return file.constructor === Uint8Array
+    ? file
+    : new Uint8Array(file.buffer, file.byteOffset, file.length);
+}
+
 /** Collects bytes in a buffer that grows. */
 export class ByteBuffer {
   private buffer: Uint8Array;
