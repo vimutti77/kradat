@@ -3,6 +3,8 @@
  *
  * They go into the folder "output/packages". What is the same for all of them is only once in the repository,
  * so this adds the license, the links and the versions of the other packages.
+ *
+ * "notes.md" is what the changelog says about the version, for the release on GitHub.
  */
 
 import { Glob } from "bun";
@@ -86,6 +88,22 @@ async function pack(manifest: Manifest): Promise<void> {
   await run(["bun", "pm", "pack", "--quiet", "--filename", tarballOf(manifest)], target);
 }
 
+async function writeNotes(): Promise<void> {
+  const changelog = await Bun.file(join(root, "CHANGELOG.md")).text();
+  const section = changelog.split(/^## /m).find(text => text.startsWith(`${version}\n`));
+
+  if (!section) {
+    throw new Error(`CHANGELOG.md says nothing about version ${version}`);
+  }
+
+  const notes = section.slice(version.length).trim();
+
+  await Bun.write(
+    join(output, "notes.md"),
+    `${withFullLinks(notes, packages[0].repository, ".")}\n`,
+  );
+}
+
 async function run(command: string[], cwd: string): Promise<void> {
   const { exited, stdout, stderr } = Bun.spawn(command, {
     cwd,
@@ -103,6 +121,7 @@ async function run(command: string[], cwd: string): Promise<void> {
 }
 
 await rm(output, { recursive: true, force: true });
+await writeNotes();
 // Files of an older build would be published as well
 await Promise.all(
   packages.map(({ repository }) =>

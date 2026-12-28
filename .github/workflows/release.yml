@@ -1,0 +1,70 @@
+# Publishes the version that a tag names. AGENTS.md says how to make a release
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    uses: ./.github/workflows/ci.yml
+
+  # Apart from publishing, so that no code of other packages runs where that is allowed
+  pack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: The tag has to name the version
+        run: test "$GITHUB_REF_NAME" = "v$(jq -r .version packages/kradat/package.json)"
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: bun run pack
+      - uses: actions/upload-artifact@v7
+        with:
+          name: packages
+          path: |
+            output/packages/*.tgz
+            output/packages/notes.md
+
+  publish:
+    needs: [check, pack]
+    runs-on: ubuntu-latest
+    permissions:
+      # npm trusts this workflow, so there is no password: https://docs.npmjs.com/trusted-publishers
+      id-token: write
+    steps:
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v8
+        with:
+          name: packages
+      # Kradat goes first, because the others need it. If this runs again after an error, it leaves out
+      # what is on npm already
+      - run: |
+          for file in kradat-[0-9]*.tgz kradat-[a-z]*.tgz; do
+            package=$(tar -xzOf "$file" package/package.json | jq -r '.name + "@" + .version')
+
+            if npm view "$package" version > /dev/null 2>&1; then
+              echo "$package is on npm already"
+            else
+              npm publish "./$file"
+            fi
+          done
+
+  release:
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: packages
+      - run: gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" --notes-file notes.md
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
