@@ -203,6 +203,15 @@ export abstract class PdfField {
 
   /** Make what the field looks like a part of the page, and remove the field. */
   flatten(): void {
+    for (const { page, dict } of this.finish()) {
+      drawAppearance(page, dict);
+    }
+
+    this.remove();
+  }
+
+  /** @internal Make sure that the file says how it looks, also without a form. Gives where it is. */
+  finish(): FieldPlace[] {
     this.form.change();
 
     // Some files leave it to the viewer how they look
@@ -212,18 +221,18 @@ export abstract class PdfField {
 
     const resources = this.form.objects.dict?.raw("DR");
 
-    for (const { page, dict } of this.places) {
+    const { places } = this;
+
+    for (const { dict } of places) {
       const look = dict.dict("AP")?.get("N");
 
       if (look instanceof PdfStream && resources && !look.dict.has("Resources")) {
         // The form has them for all of its fields, but will be gone
         look.dict.set("Resources", resources);
       }
-
-      drawAppearance(page, dict);
     }
 
-    this.remove();
+    return places;
   }
 
   /** @internal Draw it with the value that it has. */

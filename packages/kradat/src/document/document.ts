@@ -312,11 +312,12 @@ export class PdfDocument {
    * and so do annotations whose look the file does not have.
    */
   flatten(): void {
-    this.form.flatten();
-
     for (const page of this.pageList) {
       page.annotations.flatten();
     }
+
+    // Viewers draw fields after all comments, wherever the page has them in its list
+    this.form.flatten();
   }
 
   /** Whether and how the document is protected with passwords. */

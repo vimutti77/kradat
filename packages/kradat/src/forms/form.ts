@@ -1,3 +1,4 @@
+import { drawAppearance } from "../annotations/appearance";
 import { writeDefaultAppearance } from "../annotations/default-appearance";
 import type { DocumentContext } from "../document/context";
 import type { PdfPage } from "../document/page";
@@ -138,8 +139,31 @@ export class PdfForm implements Iterable<AnyField> {
    * the document has no form.
    */
   flatten(): void {
-    for (const field of this.fields) {
-      field.flatten();
+    const { fields } = this;
+    const pages = new Map<PdfPage, Set<PdfDict>>();
+
+    for (const { page, dict } of fields.flatMap(field => field.finish())) {
+      pages.set(page, (pages.get(page) ?? new Set()).add(dict));
+    }
+
+    for (const [page, widgets] of pages) {
+      // Those that come later on the page cover the others, whatever the order in the form is
+      for (const item of page.dict.array("Annots") ?? []) {
+        const dict = deref(item);
+
+        if (dict instanceof PdfDict && widgets.delete(dict)) {
+          drawAppearance(page, dict);
+        }
+      }
+
+      // Some files name a page for a field that the page does not know
+      for (const dict of widgets) {
+        drawAppearance(page, dict);
+      }
+    }
+
+    for (const field of fields) {
+      field.remove();
     }
 
     this.objects.catalog?.delete("AcroForm");

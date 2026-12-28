@@ -22,6 +22,8 @@ still change, and this says what you have to change then.
 - Some protected files could not be opened anymore after they were saved.
 - Lines under a text no longer go on below the space where the text goes on in the next line.
 - A link or a bookmark to a page of another document is an error at once, and not when the document is saved.
+- `pdf.flatten()` leaves form fields above the comments, as viewers show them, and draws the boxes around the check marks
+  of files made with TCPDF.
 
 ## 0.1.0
 
