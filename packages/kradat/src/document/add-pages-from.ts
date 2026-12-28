@@ -65,7 +65,7 @@ export function addPagesFrom(
     return copy;
   });
 
-  target.form.removed();
+  target.form.changedAll();
   copyLayers(source, target, copier);
 
   if (options.bookmarks ?? true) {

@@ -47,7 +47,7 @@ export interface FieldContext {
   /** Called before something changes */
   change(): void;
   /** Called after a field was removed */
-  removed(): void;
+  removed(node: FieldNode): void;
 }
 
 /** Bits of `/Ff` (12.7.3.1, 12.7.4) */
@@ -198,7 +198,7 @@ export abstract class PdfField {
   remove(): void {
     this.form.change();
     this.form.objects.remove(this.node);
-    this.form.removed();
+    this.form.removed(this.node);
   }
 
   /** Make what the field looks like a part of the page, and remove the field. */

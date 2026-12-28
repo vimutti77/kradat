@@ -110,7 +110,7 @@ export class PdfDocument {
     const { objects } = context;
 
     this.info = new PdfInfo(objects, catalog);
-    this.attachments = new PdfAttachments(objects, catalog);
+    this.attachments = new PdfAttachments(context, catalog);
     this.bookmarks = new PdfBookmarks({ objects, catalog, pages: () => this.pages });
     this.layers = new PdfLayers(objects, catalog);
     this.form = new PdfForm(context);

@@ -58,8 +58,14 @@ describe("attachments", () => {
     expect(textOf(pdf.attachments.get("a")?.data ?? new Uint8Array(0))).toBe("2");
     expect(pdf.catalog.array("AF")).toHaveLength(1);
 
+    expect(pdf.attachments.has("a")).toBe(true);
+    expect(pdf.attachments.size).toBe(1);
+    // This brings the objects up to date
+    expect(pdf.objects).toBeDefined();
+    expect(pdf.catalog.dict("Names")?.has("EmbeddedFiles")).toBe(true);
     expect(pdf.attachments.remove("a")).toBe(true);
     expect(pdf.attachments.remove("a")).toBe(false);
+    expect(pdf.objects).toBeDefined();
     expect(pdf.catalog.has("Names")).toBe(false);
     expect(pdf.catalog.has("AF")).toBe(false);
   });

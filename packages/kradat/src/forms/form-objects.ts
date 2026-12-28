@@ -5,7 +5,7 @@ import type { DocumentContext } from "../document/context";
 import type { PdfPage } from "../document/page";
 import { Font } from "../fonts/font";
 import { type StandardFontName, standardFontName } from "../fonts/standard-14";
-import { deref, PdfDict, type PdfRef, PdfStream, PdfString, type PdfValue } from "../syntax/values";
+import { deref, PdfDict, PdfRef, PdfStream, PdfString, type PdfValue } from "../syntax/values";
 
 /** A field that has a value, and is not only a name for others below it. */
 export interface FieldNode {
@@ -44,6 +44,8 @@ const dictsIn = (values: readonly PdfValue[] | undefined): PdfDict[] =>
 export class FormObjects {
   private readonly fonts = new WeakMap<PdfDict, { font: Font | undefined }>();
   private places: Map<PdfDict, PdfPage> | undefined;
+  /** The fields that others are below, by their names */
+  private readonly parents = new Map<string, PdfDict>();
 
   constructor(readonly context: DocumentContext) {}
 
@@ -137,6 +139,12 @@ export class FormObjects {
   /** Forget where the fields are, because that has changed. */
   moved(): void {
     this.places = undefined;
+    this.parents.clear();
+  }
+
+  /** Remember where a new one is. */
+  placed(widget: PdfDict, page: PdfPage): void {
+    this.places?.set(widget, page);
   }
 
   private isOn(page: PdfPage, widget: PdfDict): boolean {
@@ -249,10 +257,12 @@ export class FormObjects {
     const { objects } = this.context;
     let parent: PdfDict | undefined;
 
-    for (const part of parts) {
+    for (const [i, part] of parts.entries()) {
       const holder: PdfDict = parent ?? this.require();
       const key = parent ? "Kids" : "Fields";
-      let field = dictsIn(holder.array(key)).find(dict => dict.text("T") === part);
+      const name = parts.slice(0, i + 1).join(".");
+      let field =
+        this.parents.get(name) ?? dictsIn(holder.array(key)).find(dict => dict.text("T") === part);
 
       if (!field) {
         field = new PdfDict({
@@ -263,6 +273,7 @@ export class FormObjects {
         holder.set(key, [...(holder.array(key) ?? []), objects.add(field)]);
       }
 
+      this.parents.set(name, field);
       parent = field;
     }
 
@@ -272,14 +283,13 @@ export class FormObjects {
   /** Take a field out of the form, with those above it that have nothing else below them. */
   remove(node: FieldNode): void {
     const { objects } = this.context;
-    const gone = new Set<PdfDict>([node.chain[0], ...node.widgets]);
-    const isGone = (value: PdfValue): boolean => {
-      const dict = deref(value);
-
-      return dict instanceof PdfDict && gone.has(dict);
-    };
+    // References as well, because it takes long to look up every item of a large form
+    const gone = new Set<PdfValue>();
+    const add = (dict: PdfDict) => gone.add(dict).add(objects.refOf(dict) ?? dict);
     const without = (items: readonly PdfValue[] | undefined): PdfValue[] =>
-      (items ?? []).filter(item => !isGone(item));
+      (items ?? []).filter(item => !gone.has(item));
+
+    [node.chain[0], ...node.widgets].forEach(add);
 
     for (const widget of node.widgets) {
       const page = this.pageOf(widget);
@@ -300,7 +310,7 @@ export class FormObjects {
         break;
       }
 
-      gone.add(parent);
+      add(parent);
     }
 
     const form = this.dict;
@@ -311,15 +321,15 @@ export class FormObjects {
       form.set("CO", without(form.array("CO")));
     }
 
-    for (const dict of gone) {
-      const ref = objects.refOf(dict);
-
-      if (ref) {
-        objects.remove(ref);
+    for (const item of gone) {
+      if (item instanceof PdfRef) {
+        objects.remove(item);
+      } else if (item instanceof PdfDict) {
+        this.places?.delete(item);
       }
     }
 
-    this.moved();
+    this.parents.clear();
   }
 
   /**
@@ -353,19 +363,17 @@ export function valueIn(chain: readonly PdfDict[], key: string) {
   return undefined;
 }
 
-/** The field at the top, for a widget that is on a page. */
-export function topOf(widget: PdfDict): PdfDict {
-  let top = widget;
+/** A field, and all those above it. */
+export function chainOf(field: PdfDict): PdfDict[] {
+  const chain = [field];
 
-  for (let i = 0; i < MAX_DEPTH; i++) {
-    const parent = top.dict("Parent");
-
-    if (!parent) {
-      break;
-    }
-
-    top = parent;
+  for (let above = field.dict("Parent"); above && chain.length <= MAX_DEPTH;) {
+    chain.push(above);
+    above = above.dict("Parent");
   }
 
-  return top;
+  return chain;
 }
+
+/** The field at the top, for a widget that is on a page. */
+const topOf = (widget: PdfDict): PdfDict => chainOf(widget).at(-1) ?? widget;

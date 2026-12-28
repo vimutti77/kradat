@@ -1,0 +1,92 @@
+/**
+ * Documents with thousands of things of a kind. These tests take a fraction of a second. If each
+ * change went through all the others again, they would run into the time limit.
+ */
+
+import { describe, expect, it } from "bun:test";
+
+import type { PdfLink } from "../annotations/annotation";
+import { PdfDict, PdfName, PdfString } from "../syntax/values";
+import { PdfDocument } from "./document";
+
+const place = { x: 10, y: 10, width: 50, height: 12 };
+
+const numbers = (count: number): number[] => Array.from({ length: count }, (_, i) => i);
+
+function withPages(count: number): PdfDocument {
+  const pdf = PdfDocument.create();
+
+  for (let i = 0; i < count; i++) {
+    pdf.addPage();
+  }
+
+  return pdf;
+}
+
+describe("many", () => {
+  it("pages", () => {
+    const pdf = withPages(20_000);
+
+    expect(pdf.pages).toHaveLength(20_000);
+    expect(pdf.catalog.dict("Pages")?.number("Count")).toBe(20_000);
+  });
+
+  it("files that have an attachment with the same name", () => {
+    const invoice = withPages(1);
+
+    invoice.attachments.add("invoice.xml", new Uint8Array(10));
+
+    const file = invoice.save();
+    const pdf = PdfDocument.merge(numbers(300).map(() => file));
+    const { attachments } = PdfDocument.load(pdf.save());
+
+    expect(attachments.size).toBe(300);
+    expect(attachments.has("invoice (300).xml")).toBe(true);
+  });
+
+  it("form fields", () => {
+    const pdf = withPages(40);
+    const names = numbers(3000).map(i => `row${i % 1000}.${i}`);
+
+    for (const [i, name] of names.entries()) {
+      pdf.form.addTextField(name, { page: pdf.pages[i % 40], ...place });
+    }
+
+    expect(pdf.form.size).toBe(3000);
+
+    for (const name of names.slice(0, 1500)) {
+      pdf.form.get(name)?.remove();
+    }
+
+    pdf.removePage(0);
+    expect(pdf.form.size).toBe(1500 - 37);
+    pdf.flatten();
+    expect(pdf.form.size).toBe(0);
+  });
+
+  it("links to places with a name", () => {
+    const pdf = withPages(10);
+    const name = (i: number) => PdfString.ofText(`section.${10_000 + i}`);
+
+    pdf.catalog.set(
+      "Names",
+      new PdfDict({
+        Dests: new PdfDict({
+          Names: numbers(5000).flatMap(i => [name(i), [pdf.pages[i % 10].ref, PdfName.of("Fit")]]),
+        }),
+      }),
+    );
+
+    const [page] = pdf.pages;
+
+    for (const i of numbers(5000)) {
+      page.annotations.addLink(place, { page }).dict.set("Dest", name(i));
+    }
+
+    const again = PdfDocument.load(pdf.save());
+    const links = [...again.pages[0].annotations] as PdfLink[];
+
+    expect(links).toHaveLength(5000);
+    expect(links.every((link, i) => link.destination?.page === again.pages[i % 10])).toBe(true);
+  });
+});
