@@ -13,7 +13,8 @@ const words = await Bun.file(join(dirname(manifest), "dist/data/words.dawg")).by
 await Bun.write(
   join(import.meta.dir, "../src/words.generated.ts"),
   `// Written by scripts/build-words.ts from thai-break ${version}. The word list is in the public domain.
-export const WORDS =
+// With its type, so that the declarations do not have all of it again
+export const WORDS: string =
   "${words.toBase64()}";
 `,
 );
