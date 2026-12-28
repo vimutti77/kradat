@@ -36,15 +36,16 @@ function parseHex(color: string): number[] {
     throw new PdfError("invalid-use", `Not a color: ${color}. Write #rgb or #rrggbb`);
   }
 
-  const size = digits.length / 3;
+  const value = parseInt(digits, 16);
 
-  return [0, 1, 2].map(i => {
-    const part = digits.slice(i * size, (i + 1) * size);
-
-    // Rounded, because more digits only make files larger
-    return Number((parseInt(part.padEnd(2, part), 16) / 255).toFixed(4));
-  });
+  return digits.length === 3
+    ? // Each digit stands for two
+      [part((value >> 8) * 17), part(((value >> 4) & 15) * 17), part((value & 15) * 17)]
+    : [part(value >> 16), part((value >> 8) & 255), part(value & 255)];
 }
+
+/** From 0 to 1. Rounded, because more digits only make files larger */
+const part = (byte: number): number => Math.round((byte / 255) * 1e4) / 1e4;
 
 /** The color of an array as annotations have it. Undefined for none. */
 export function colorFrom(components: readonly number[] | undefined): Color | undefined {

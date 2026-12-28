@@ -15,7 +15,7 @@ export function formatCoordinate(value: number): string {
     throw new PdfError("invalid-use", `Not a position or size: ${value}`);
   }
 
-  return String(Math.round(value * 1e4) / 1e4 || 0);
+  return String(Number.isInteger(value) ? value : Math.round(value * 1e4) / 1e4 || 0);
 }
 
 /** Kinds of things that content refers to by name (7.8.3) */
@@ -82,6 +82,11 @@ export class ContentWriter {
 
   get bytes(): Uint8Array {
     return this.buffer.finish();
+  }
+
+  /** Forget what came after this length. */
+  cut(length: number): void {
+    this.buffer.length = length;
   }
 
   /** Add an operator with its operands in front. */
