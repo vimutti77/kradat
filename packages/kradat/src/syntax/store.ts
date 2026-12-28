@@ -245,7 +245,13 @@ export class ObjectStore implements RefTarget {
     this.source = source;
     this.found = undefined;
     this.packed.clear();
-    this.useSize(Math.max(this.nextNum, highestKey(source.entries) + 1));
+    this.reserve(source);
+    this.useSize(this.nextNum);
+  }
+
+  /** Give new objects no numbers that a file has for what is not in the document. */
+  reserve({ entries }: SourceFile): void {
+    this.nextNum = Math.max(this.nextNum, highestKey(entries) + 1);
   }
 
   private useSize(size: number): void {

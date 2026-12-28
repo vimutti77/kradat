@@ -67,12 +67,21 @@ export interface ListFieldOptions extends FieldOptions, FieldPosition {
   multiple?: boolean;
 }
 
+export interface SignatureFieldOptions extends Partial<Box> {
+  /** Without a size, nobody can see the field on the page */
+  page: PdfPage;
+  /** The name that people see, and hear from a screen reader */
+  label?: string;
+}
+
 /** What makes the kinds of new fields different */
 export interface NewField {
   /** Where its places are */
   positions: readonly FieldPosition[];
   /** Whether the places are buttons that belong together */
   isGroup?: boolean;
+  /** Whether there is no text in it */
+  isEmpty?: boolean;
   mark?: MarkStyle;
   flags?: Partial<Record<keyof typeof Flag, boolean>>;
   entries: DictEntries;

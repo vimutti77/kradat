@@ -30,14 +30,15 @@ for (const field of PDF.load(formFile).form) {
 
 ## Kinds of fields
 
-| `type`                | Get it with           | `value`                                         |
-| --------------------- | --------------------- | ----------------------------------------------- |
-| `text`                | `form.text(name)`     | A text, empty if nobody filled it in            |
-| `checkbox`            | `form.checkbox(name)` | `true` or `false`                               |
-| `radio`               | `form.radio(name)`    | One of the texts in `options`, or `undefined`   |
-| `dropdown`            | `form.dropdown(name)` | The `value` of one of `options`, or `undefined` |
-| `list`                | `form.list(name)`     | A list with the `value` of each chosen option   |
-| `button`, `signature` | `form.get(name)`      | None                                            |
+| `type`      | Get it with            | `value`                                                |
+| ----------- | ---------------------- | ------------------------------------------------------ |
+| `text`      | `form.text(name)`      | A text, empty if nobody filled it in                   |
+| `checkbox`  | `form.checkbox(name)`  | `true` or `false`                                      |
+| `radio`     | `form.radio(name)`     | One of the texts in `options`, or `undefined`          |
+| `dropdown`  | `form.dropdown(name)`  | The `value` of one of `options`, or `undefined`        |
+| `list`      | `form.list(name)`      | A list with the `value` of each chosen option          |
+| `button`    | `form.get(name)`       | None                                                   |
+| `signature` | `form.signature(name)` | None, but `field.signature` says if someone has signed |
 
 For fields with options you can also give what people see, such as "Thailand" for "TH". `form.get()`
 gives a field of any kind, or `undefined`. The other methods throw an error if there is no such field.
@@ -99,6 +100,17 @@ form.addRadioGroup("delivery", {
 A dot in a name puts the field below another one: `customer.name` and `customer.address` belong
 together. Without a `size`, the text gets the largest one that fits. `addList()` adds a field that shows
 its options as a list.
+
+`form.addSignature()` adds a field to sign in later. `setLook()` shows a drawing there, such as a
+picture of a signature by hand:
+
+```ts
+const field = pdf.form.addSignature("manager", { page, x: 40, y: 280, width: 160, height: 50 });
+const look = pdf.createStamp({ width: 160, height: 50 });
+
+look.drawImage(logo, { x: 0, y: 0, height: 50 });
+field.setLook(look);
+```
 
 ## Make them a part of the page
 

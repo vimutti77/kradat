@@ -218,6 +218,22 @@ describe("writeUpdate", () => {
     expect(writeUpdate(store).bytes).toEqual(store.source?.bytes as Uint8Array);
   });
 
+  it("leaves out new objects that nothing leads to", () => {
+    const store = sample();
+    const inner = store.add(PdfString.ofText("inner"));
+    const outer = store.add([inner]);
+
+    expect(writeUpdate(store).bytes).toEqual(store.source?.bytes as Uint8Array);
+
+    store.trailer.dict("Root")?.set("New", outer);
+    store.rebase(writeUpdate(store).source);
+
+    const updated = ObjectStore.open(store.source?.bytes as Uint8Array);
+
+    expect(updated.trailer.dict("Root")?.array("New")).toHaveLength(1);
+    expect((updated.get(inner.num) as PdfString).text).toBe("inner");
+  });
+
   it("frees removed objects", () => {
     const store = sample();
 

@@ -17,6 +17,7 @@ export type {
 export type { Destination } from "./annotations/destination";
 export type { MarkupStyle } from "./annotations/markup";
 export type { LinkTarget } from "./annotations/target";
+export type { AllowedChanges, SignatureOptions, SignBytes } from "./document/add-signature";
 export type { AppendOptions, AppendResult } from "./document/append";
 export type {
   AttachOptions,
@@ -41,7 +42,7 @@ export {
 export type { FieldAlign } from "./forms/field-text";
 export type { FieldOption, PdfDropdown, PdfListField } from "./forms/choice-fields";
 export type { FieldPlace, FieldStyle, FieldValue, PdfField } from "./forms/field";
-export type { AnyField, PdfOtherField } from "./forms/fields";
+export type { AnyField, PdfPushButton } from "./forms/fields";
 export type { PdfForm } from "./forms/form";
 export type {
   CheckboxOptions,
@@ -50,8 +51,10 @@ export type {
   FieldPosition,
   ListFieldOptions,
   RadioGroupOptions,
+  SignatureFieldOptions,
   TextFieldOptions,
 } from "./forms/new-field";
+export type { PdfSignatureField } from "./forms/signature-field";
 export type { PdfTextField } from "./forms/text-field";
 export type { PdfCheckbox, PdfRadioGroup } from "./forms/toggle-fields";
 export type { MarkStyle } from "./forms/marks";

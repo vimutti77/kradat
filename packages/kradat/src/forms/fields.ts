@@ -3,19 +3,13 @@ import { PdfName } from "../syntax/values";
 import { PdfDropdown, PdfListField } from "./choice-fields";
 import { type FieldContext, type FieldValue, Flag, PdfField } from "./field";
 import { type FieldNode, valueIn } from "./form-objects";
+import { PdfSignatureField } from "./signature-field";
 import { PdfTextField } from "./text-field";
 import { PdfCheckbox, PdfRadioGroup } from "./toggle-fields";
 
-/** A field without a value: a button that does something, or a signature. */
-export class PdfOtherField extends PdfField {
-  /** @internal */
-  constructor(
-    form: FieldContext,
-    node: FieldNode,
-    readonly type: "button" | "signature",
-  ) {
-    super(form, node);
-  }
+/** A button that does something, such as sending the form. It has no value. */
+export class PdfPushButton extends PdfField {
+  readonly type = "button";
 
   get value(): undefined {
     return undefined;
@@ -31,7 +25,13 @@ export class PdfOtherField extends PdfField {
 }
 
 export type AnyField =
-  PdfTextField | PdfCheckbox | PdfRadioGroup | PdfDropdown | PdfListField | PdfOtherField;
+  | PdfTextField
+  | PdfCheckbox
+  | PdfRadioGroup
+  | PdfDropdown
+  | PdfListField
+  | PdfPushButton
+  | PdfSignatureField;
 
 export function toField(form: FieldContext, node: FieldNode): AnyField {
   const { chain, widgets } = node;
@@ -42,7 +42,7 @@ export function toField(form: FieldContext, node: FieldNode): AnyField {
   switch (type instanceof PdfName ? type.text : "") {
     case "Btn": {
       if (has(Flag.pushButton)) {
-        return new PdfOtherField(form, node, "button");
+        return new PdfPushButton(form, node);
       }
 
       const states = new Set(widgets.flatMap(widget => widget.dict("AP")?.dict("N")?.keys() ?? []));
@@ -57,7 +57,7 @@ export function toField(form: FieldContext, node: FieldNode): AnyField {
     case "Ch":
       return has(Flag.dropdown) ? new PdfDropdown(form, node) : new PdfListField(form, node);
     case "Sig":
-      return new PdfOtherField(form, node, "signature");
+      return new PdfSignatureField(form, node);
     default:
       return new PdfTextField(form, node);
   }
@@ -101,6 +101,7 @@ export function setValue(field: AnyField, value: FieldValue): void {
 
       break;
     default:
-      throw new PdfError("invalid-use", `The field "${field.name}" cannot have a value`);
+      // Says why it cannot have one
+      field.value = undefined;
   }
 }

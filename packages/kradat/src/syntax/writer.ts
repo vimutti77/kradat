@@ -96,7 +96,7 @@ export function writeUpdate(store: ObjectStore): WrittenFile {
     );
   }
 
-  const changes = store.changes();
+  const changes = usedChanges(store, source);
   const unchanged = ["Root", "Info"].every(
     key => source.trailer.raw(key) === store.trailer.raw(key),
   );
@@ -138,6 +138,33 @@ export function writeUpdate(store: ObjectStore): WrittenFile {
   };
 }
 
+/** What has changed, without new objects that nothing leads to, such as an image never drawn. */
+function usedChanges(store: ObjectStore, source: SourceFile): Map<number, PdfValue> {
+  const changes = store.changes();
+  const used = new Map<number, PdfValue>();
+  const queue: PdfValue[] = [store.trailer];
+  const use = (num: number): void => {
+    const value = changes.get(num);
+
+    if (value !== undefined && !used.has(num)) {
+      used.set(num, value);
+      queue.push(value);
+    }
+  };
+
+  for (const num of changes.keys()) {
+    if ((source.entries.get(num)?.type ?? "free") !== "free") {
+      use(num);
+    }
+  }
+
+  for (let value = queue.pop(); value !== undefined; value = queue.pop()) {
+    eachReference(value, store, use);
+  }
+
+  return used;
+}
+
 const joined = (prefix: Uint8Array, bytes: Uint8Array): Uint8Array => {
   if (prefix.length === 0) {
     return bytes;
@@ -171,29 +198,34 @@ function collect(store: ObjectStore): Array<[number, PdfValue]> {
 
   store.tidy(store.trailer);
 
-  const visit = (value: PdfValue): void => {
-    if (value instanceof PdfRef) {
-      if (value.document === store && !found.has(value.num)) {
-        const target = store.get(value.num);
+  for (let value = queue.pop(); value !== undefined; value = queue.pop()) {
+    eachReference(value, store, num => {
+      if (!found.has(num)) {
+        const target = store.get(num);
 
         store.tidy(target);
-        found.set(value.num, target);
+        found.set(num, target);
         queue.push(target);
       }
-    } else if (Array.isArray(value)) {
-      value.forEach(visit);
-    } else if (value instanceof PdfDict) {
-      value.entries().forEach(([, item]) => visit(item));
-    } else if (value instanceof PdfStream) {
-      visit(value.dict);
-    }
-  };
-
-  for (let value = queue.pop(); value !== undefined; value = queue.pop()) {
-    visit(value);
+    });
   }
 
   return [...found].filter(([, value]) => value !== null).toSorted(([a], [b]) => a - b);
+}
+
+/** Go through the numbers of the objects that a value refers to. */
+function eachReference(value: PdfValue, store: ObjectStore, visit: (num: number) => void): void {
+  if (value instanceof PdfRef) {
+    if (value.document === store) {
+      visit(value.num);
+    }
+  } else if (Array.isArray(value)) {
+    value.forEach(item => eachReference(item, store, visit));
+  } else if (value instanceof PdfDict) {
+    value.entries().forEach(([, item]) => eachReference(item, store, visit));
+  } else if (value instanceof PdfStream) {
+    eachReference(value.dict, store, visit);
+  }
 }
 
 class FileWriter {

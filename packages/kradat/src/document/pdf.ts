@@ -12,9 +12,10 @@ import { PdfError } from "../syntax/errors";
 import { type EncryptOptions, type Permissions, Security } from "../syntax/security";
 import { ObjectStore } from "../syntax/store";
 import { deref, PdfDict, PdfName, PdfRef, PdfString } from "../syntax/values";
-import { writeFile, writeUpdate } from "../syntax/writer";
+import { writeFile, writeUpdate, type WrittenFile } from "../syntax/writer";
 import type { FindOptions } from "../text/find-text";
 import type { TextMatch } from "../text/page-text";
+import { addSignature, type SignatureOptions, type SignBytes } from "./add-signature";
 import { append, type AppendOptions, type AppendResult } from "./append";
 import { PdfAttachments } from "./attachments";
 import { DocumentContext } from "./context";
@@ -85,6 +86,8 @@ export class PDF {
   private pageList: PdfPage[];
   /** Differs from that of the file after `protect()` and `unprotect()` */
   private security: Security | undefined;
+  /** Whether a signature is being made, which the file is waiting for */
+  private isSigning = false;
 
   private constructor(
     /** @internal */
@@ -321,24 +324,50 @@ export class PDF {
   save(options: SaveOptions = {}): Uint8Array {
     const { incremental = this.isSigned && this.canSaveIncrementally, objectStreams } = options;
 
-    this.context.settle();
+    this.checkSigning();
 
-    if (!incremental) {
-      return writeFile(this.store, {
-        objectStreams,
-        security: this.security,
-        version: this.version,
-      }).bytes;
-    }
+    return this.write(incremental, objectStreams).bytes;
+  }
 
-    if (this.security !== this.store.security) {
+  /**
+   * Save the document with a signature. This is what packages such as `@kradat/sign` build on:
+   * they make the signature from the bytes that they get. The document goes on from the signed
+   * file, so later changes and more signatures are added behind it.
+   */
+  async addSignature(options: SignatureOptions, sign: SignBytes): Promise<Uint8Array> {
+    this.checkSigning();
+
+    const { store, form, pages, isSigned } = this;
+    // Something in front of the file would be signed as well, and some viewers count without it
+    const incremental =
+      this.canSaveIncrementally && (isSigned || store.source?.prefix.length === 0);
+
+    if (isSigned && !incremental) {
       throw new PdfError(
         "invalid-use",
-        "The protection has changed, so the whole document has to be written anew",
+        "The document has to be written anew, which would break the signatures that it has",
       );
     }
 
-    return writeUpdate(this.store).bytes;
+    this.isSigning = true;
+
+    try {
+      return await addSignature(
+        {
+          ...{ objects: store, form, pages, isSigned },
+          write: () => this.write(incremental),
+          rebase: ({ source }) => {
+            store.security = this.security;
+            store.trailer.set("ID", source.trailer.raw("ID"));
+            store.rebase(source);
+          },
+        },
+        options,
+        sign,
+      );
+    } finally {
+      this.isSigning = false;
+    }
   }
 
   /** The version of PDF that the file says it has. */
@@ -351,6 +380,31 @@ export class PDF {
 
     // The catalog can raise it, for updates that cannot change the header
     return [header ?? "1.7", /^\d\.\d$/.test(version) ? version : "1.0"].toSorted()[1];
+  }
+
+  private checkSigning(): void {
+    if (this.isSigning) {
+      throw new PdfError("invalid-use", "The document is being signed. Wait until that is done");
+    }
+  }
+
+  private write(incremental: boolean, objectStreams?: boolean): WrittenFile {
+    const { store, security } = this;
+
+    this.context.settle();
+
+    if (!incremental) {
+      return writeFile(store, { objectStreams, security, version: this.version });
+    }
+
+    if (security !== store.security) {
+      throw new PdfError(
+        "invalid-use",
+        "The protection has changed, so the whole document has to be written anew",
+      );
+    }
+
+    return writeUpdate(store);
   }
 
   private get store(): ObjectStore {

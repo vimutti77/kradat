@@ -20,9 +20,11 @@ import {
   type NewField,
   newWidget,
   type RadioGroupOptions,
+  type SignatureFieldOptions,
   type TextFieldOptions,
   writeOptions,
 } from "./new-field";
+import { PdfSignatureField } from "./signature-field";
 import { PdfTextField } from "./text-field";
 import { PdfCheckbox, PdfRadioGroup } from "./toggle-fields";
 
@@ -63,6 +65,10 @@ export class PdfForm implements Iterable<AnyField> {
     return this.index.byName.get(name);
   }
 
+  has(name: string): boolean {
+    return this.index.byName.has(name);
+  }
+
   /** The text field with a name. Like the methods for other kinds, it throws if there is none. */
   text(name: string): PdfTextField {
     return this.need(name, "text", PdfTextField);
@@ -82,6 +88,10 @@ export class PdfForm implements Iterable<AnyField> {
 
   list(name: string): PdfListField {
     return this.need(name, "list", PdfListField);
+  }
+
+  signature(name: string): PdfSignatureField {
+    return this.need(name, "signature", PdfSignatureField);
   }
 
   /** The values of all fields that can have one, by their names. */
@@ -209,6 +219,19 @@ export class PdfForm implements Iterable<AnyField> {
     });
 
     return this.list(name);
+  }
+
+  /** Add a field to sign the document in, now or later. */
+  addSignature(name: string, options: SignatureFieldOptions): PdfSignatureField {
+    const { x = 0, y = 0, width = 0, height = 0, page, label } = options;
+
+    this.add(name, { label }, undefined, {
+      isEmpty: true,
+      positions: [{ page, x, y, width, height }],
+      entries: { FT: PdfName.of("Sig") },
+    });
+
+    return this.signature(name);
   }
 
   /** @internal */
@@ -353,14 +376,14 @@ export class PdfForm implements Iterable<AnyField> {
     name: string,
     options: FieldOptions,
     value: FieldValue,
-    { positions, isGroup, mark, flags = {}, entries }: NewField,
+    { positions, isGroup, isEmpty, mark, flags = {}, entries }: NewField,
   ): void {
     const { objects } = this;
     const { context } = objects;
     const parts = name.split(".");
 
     this.checkName(name);
-    positions.forEach(place => this.checkPosition(place));
+    positions.forEach(place => this.checkPosition(place, isEmpty));
 
     const widgets = positions.map(place => newWidget(place, options, mark));
     // Buttons that belong together are below their field. Others are the field themselves
@@ -371,7 +394,7 @@ export class PdfForm implements Iterable<AnyField> {
     for (const [key, value] of Object.entries({
       ...entries,
       // The sign of a button is a letter of this font
-      ...this.textEntries(mark ? { ...options, font: "ZapfDingbats" } : options),
+      ...(!isEmpty && this.textEntries(mark ? { ...options, font: "ZapfDingbats" } : options)),
       T: PdfString.ofText(parts[parts.length - 1]),
       TU: options.label === undefined ? undefined : PdfString.ofText(options.label),
       Ff: flagsOf({ readOnly: options.readOnly, required: options.required, ...flags }),
@@ -397,7 +420,7 @@ export class PdfForm implements Iterable<AnyField> {
 
     const added = this.get(name);
 
-    if (!added) {
+    if (!added || isEmpty) {
       return;
     }
 
@@ -423,12 +446,12 @@ export class PdfForm implements Iterable<AnyField> {
     }
   }
 
-  private checkPosition({ page, width, height }: FieldPosition): void {
+  private checkPosition({ page, width, height }: FieldPosition, canBeEmpty = false): void {
     if (!this.objects.context.pages().includes(page)) {
       throw new PdfError("foreign-object", "The page is not in this document");
     }
 
-    if (!(width > 0 && height > 0)) {
+    if (!(width > 0 && height > 0) && !(canBeEmpty && width === 0 && height === 0)) {
       throw new PdfError("invalid-use", `A field cannot be ${width} × ${height}`);
     }
   }
