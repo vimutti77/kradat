@@ -3,6 +3,11 @@
 What is new in each version, for all packages. They always have the same version. Until version 1.0, the API can
 still change, and this says what you have to change then.
 
+## Unreleased
+
+- Flattening also draws lines, shapes, arrows and handwriting of files that do not say how they look. Highlights like
+  that are no longer drawn if they are hidden, and a color that does not exist is not an error anymore.
+
 ## 0.1.0
 
 The first version, for Bun, Node.js 20 or later, and browsers.

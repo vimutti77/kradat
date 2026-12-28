@@ -1,4 +1,5 @@
 import type { PdfPage } from "../document/page";
+import type { Canvas } from "../graphics/canvas";
 import { type Color, colorFrom } from "../graphics/color";
 import { type Box, boxFromArray, type Point } from "../graphics/matrix";
 import { parseDate } from "../syntax/date";
@@ -7,6 +8,7 @@ import type { Quad } from "../text/page-text";
 import { drawAppearance, HIDDEN, NO_VIEW } from "./appearance";
 import type { Destination } from "./destination";
 import { drawMarkup, type MarkupStyle } from "./markup";
+import { shapeOf } from "./shapes";
 import { destinationOf, type LinkTarget, setTarget, urlOf } from "./target";
 
 /** The names that PDF files have for kinds of annotations, where they are not the ones used here */
@@ -129,16 +131,48 @@ export class PdfAnnotation {
 
   /**
    * Make what it looks like a part of the page, and remove the annotation. Gives false, and
-   * changes nothing, if the file does not say how it looks.
+   * changes nothing, if nobody can say how it looks.
    */
   flatten(): boolean {
-    const isDrawn = drawAppearance(this.page, this.dict);
+    const isDrawn = this.draw();
 
     if (isDrawn) {
       this.remove();
     }
 
     return isDrawn;
+  }
+
+  /** @internal Draw what it looks like on the page. Gives false if nobody can say it. */
+  draw(): boolean {
+    const { page, dict } = this;
+
+    if (drawAppearance(page, dict)) {
+      return true;
+    }
+
+    // Some programs leave it to the viewer how it looks
+    const draw = this.usualLook();
+
+    if (draw && this.visible) {
+      const layer = dict.ref("OC");
+
+      page.drawGroup(layer ? { layer: { ref: layer } } : {}, draw);
+    }
+
+    return draw !== undefined;
+  }
+
+  /** How viewers draw it if the file does not say how it looks. */
+  protected usualLook(): ((canvas: Canvas) => void) | undefined {
+    const { page, dict, opacity } = this;
+    const draw = page.matrix.inverse && shapeOf(dict, page.matrix.inverse);
+
+    return draw && (canvas => canvas.drawGroup({ opacity }, draw));
+  }
+
+  protected get opacity(): number {
+    return Math.min(1, Math.max(0, this.dict.number("CA") ?? 1));
   }
 
   private get flags(): number {
@@ -189,22 +223,12 @@ export class PdfTextMarkup extends PdfAnnotation {
     return quads;
   }
 
-  override flatten(): boolean {
-    // Some programs leave it to the viewer how it looks
-    if (!this.dict.dict("AP")) {
-      const { page, color, quads } = this;
-      const style = this.type;
+  protected override usualLook(): (canvas: Canvas) => void {
+    const { type: style, color, quads, opacity } = this;
 
-      if (quads.length > 0) {
-        drawMarkup(page, quads, { style, color, opacity: this.dict.number("CA") });
-      }
-
-      this.remove();
-
-      return true;
-    }
-
-    return super.flatten();
+    return canvas => {
+      drawMarkup(canvas, quads, { style, color, opacity });
+    };
   }
 }
 

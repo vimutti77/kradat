@@ -37,6 +37,10 @@ const rounded = ({ x, y, width, height }: Box): number[] =>
 
 const SQUARE = streamSource("0 0 10 10 re f", "/BBox[0 0 10 10]");
 
+// They do not say how they look
+const LINE = "/Subtype/Line/Rect[0 0 200 100]/L[10 50 110 50]";
+const HIGHLIGHT = "/Subtype/Highlight/Rect[10 40 90 50]/QuadPoints[10 50 90 50 10 40 90 40]";
+
 /** What flattening adds to an empty page */
 function flattened(pdf: PdfDocument): string[] {
   const [page] = pdf.pages;
@@ -364,6 +368,16 @@ describe("flattening annotations", () => {
     });
 
     expect(flattened(pdf)).toContain("/OC /L1 BDC");
+
+    // Those without a look were always seen
+    const line = withAnnotations([`${LINE}/OC 21 0 R`, `${LINE}/F 2`, `${HIGHLIGHT}/F 2`], {
+      objects: { 21: "<</Type/OCG/Name(Draft)>>" },
+    });
+    const content = flattened(line);
+
+    expect(content[2]).toBe("/OC /L1 BDC");
+    expect(content.filter(item => item === "S" || item === "f")).toEqual(["S"]);
+    expect(line.pages[0].annotations.size).toBe(0);
   });
 
   it("makes an object of a drawing that does not say that it is one", () => {
@@ -383,18 +397,87 @@ describe("flattening annotations", () => {
   it("keeps links, and gives back what it cannot draw", () => {
     const pdf = withAnnotations([
       "/Subtype/Link/Rect[0 0 9 9]/A<</S/URI/URI(x)>>",
-      "/Subtype/Ink/Rect[0 0 9 9]",
-      "/Subtype/Highlight/Rect[10 40 90 50]/QuadPoints[10 50 90 50 10 40 90 40]/C[0 1 0]",
+      "/Subtype/Text/Rect[0 0 9 9]",
+      // The measures of a drawing, with lines and a text that the file does not have
+      `${LINE}/LL 10`,
+      `${LINE}/Cap true/Contents(5 m)`,
+      `${HIGHLIGHT}/C[0 1 0]`,
     ]);
     const [page] = pdf.pages;
+    const left = ["note", "line", "line"];
 
-    expect(page.annotations.flatten().map(({ type }) => type)).toEqual(["ink"]);
-    expect([...page.annotations].map(({ type }) => type)).toEqual(["link", "ink"]);
+    expect(page.annotations.flatten().map(({ type }) => type)).toEqual(left);
+    expect([...page.annotations].map(({ type }) => type)).toEqual(["link", ...left]);
 
     pdf.save();
 
     // The program that made the highlight left it to viewers how it looks
     expect(textOf(pageContent(page.dict))).toContain("0 1 0 rg\n10 50 m\n90 50 l\n90 60 l");
+  });
+});
+
+describe("shapes that do not say how they look", () => {
+  /** What is drawn for one, without what is around it */
+  const drawn = (source: string): string[] =>
+    flattened(withAnnotations([source])).filter(line => !/^[qQ]$|^1 0 0 -1 0 100 cm$/.test(line));
+
+  it("are areas with an edge that stays inside", () => {
+    const box = "/Rect[10 20 60 40]/RD[1 2 3 4]/C[1 0 0]/IC[0 1 0]/BS<</W 2/S/D/D[4 2]>>";
+    const look = ["0 1 0 rg", "1 0 0 RG", "2 w", "[4 2] 0 d"];
+
+    expect(drawn(`/Subtype/Square${box}`)).toEqual([
+      ...look,
+      // From 11 to 57, and from 24 to 38, less half of the edge on all sides
+      ...["12 63 m", "56 63 l", "56 75 l", "12 75 l", "h", "B"],
+    ]);
+
+    const circle = drawn(`/Subtype/Circle${box}`);
+
+    expect(circle.slice(0, 5)).toEqual([...look, "12 69 m"]);
+    expect(circle.filter(line => line.endsWith(" c")).map(line => line.slice(-7))).toEqual([
+      ...["34 63 c", "56 69 c", "34 75 c", "12 69 c"],
+    ]);
+    expect(drawn("/Subtype/Square/Rect[10 20 60 40]/C[]")).toEqual([]);
+    expect(drawn("/Subtype/Square/Rect[10 20 11 21]/BS<</W 9>>")).toEqual([]);
+  });
+
+  it("are lines through points", () => {
+    const points = "10 10 60 10 60 60";
+    const path = ["10 90 m", "60 90 l", "60 40 l"];
+
+    expect(drawn(`/Subtype/Polygon/Vertices[${points}]/IC[1]`)).toEqual([
+      ...["1 g", "0 0 0 RG", ...path, "h", "B"],
+    ]);
+    expect(drawn(`/Subtype/PolyLine/Vertices[${points}]/Border[0 0 3[2]]`)).toEqual([
+      ...["0 0 0 RG", "3 w", "[2] 0 d", ...path, "S"],
+    ]);
+    // Several lines, of which one is a dot, and one is damaged
+    expect(drawn(`/Subtype/Ink/InkList[[${points}][5 5]null]/C[0]/IC[1]`)).toEqual([
+      ...["0 G", "1 J", "1 j", ...path, "S"],
+      ...["0 G", "1 J", "1 j", "5 95 m", "5 95 l", "S"],
+    ]);
+  });
+
+  it("have arrows and other signs at the ends of lines", () => {
+    expect(drawn(`${LINE}/LE[/OpenArrow/ClosedArrow]/BS<</W 2>>/IC[1 0 0]`)).toEqual([
+      // An arrow that is closed covers the end of the line
+      ...["0 0 0 RG", "2 w", "10 50 m", "94 50 l", "S"],
+      ...["-2 0 0 -2 10 50 cm", "0 0 0 RG", "-8 -4.6 m", "0 0 l", "-8 4.6 l", "S"],
+      ...["2 0 0 2 110 50 cm", "1 0 0 rg", "0 0 0 RG", "-8 -4.6 m", "0 0 l", "-8 4.6 l", "h", "B"],
+    ]);
+    // It points to where the line comes from, on a page that has its top at 100
+    expect(drawn("/Subtype/PolyLine/Vertices[10 10 60 10 60 60]/LE[/None/Slash]")).toContain(
+      "0 -1 1 0 60 40 cm",
+    );
+    expect(drawn(`${LINE}/LE[/Circle/Unknown]`)).toContain("13 50 m");
+  });
+
+  it("may have more color than there is", () => {
+    // Flattening them was an error, and that of the whole document with them
+    expect(drawn(`${LINE}/C[255 0 -1]/CA 2/Border[0 0 1[0 0]]`)).toEqual([
+      ...["1 0 0 RG", "10 50 m", "110 50 l", "S"],
+    ]);
+    expect(drawn(`${HIGHLIGHT}/C[255 255 0]/CA 2`)).toContain("1 1 0 rg");
   });
 });
 

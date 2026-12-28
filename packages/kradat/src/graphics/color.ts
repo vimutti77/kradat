@@ -47,7 +47,10 @@ function parseHex(color: string): number[] {
 }
 
 /** The color of an array as annotations have it. Undefined for none. */
-export function colorFrom(components: readonly number[] | undefined): Color | undefined {
+export function colorFrom(numbers: readonly number[] | undefined): Color | undefined {
+  // Some files have more than there can be, and viewers take that for all of it
+  const components = numbers?.map(value => Math.min(1, Math.max(0, value)));
+
   switch (components?.length) {
     case 1:
       return { gray: components[0] };
