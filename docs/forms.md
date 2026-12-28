@@ -69,7 +69,8 @@ form.textField("customer.name").value = "Νίκος Παπαδόπουλος";
 form.textField("customer.name").setStyle({ size: 10, color: "#003366", align: "right" });
 ```
 
-If no font has a letter, you get an error with the code `missing-glyph`, and the field stays as it was.
+If no font has a letter, [the same happens as in drawings](drawing.md#letters-that-are-missing): an error during
+development, which leaves the field as it was, and a box with a warning in production.
 
 Arabic, Khmer and the scripts of India need [a plugin](drawing.md#languages) as well, which `PdfDocument.load()` takes.
 Fields begin on the left, so give those for Arabic and Hebrew the style `align: "right"`.

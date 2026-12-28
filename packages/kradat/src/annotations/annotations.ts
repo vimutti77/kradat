@@ -154,7 +154,7 @@ export class PdfAnnotations implements Iterable<PdfAnnotation> {
     const layout = layoutText(
       content,
       { ...style, width: inner(options.width), height: inner(options.height) },
-      context.plugins,
+      context,
     );
     const width = options.width ?? layout.width + 2 * padding;
     const height = options.height ?? layout.height + 2 * padding;

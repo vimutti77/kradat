@@ -4,6 +4,7 @@ import { makePdf, makeTrueType, ONE_PAGE, streamSource, textOf } from "@kradat/t
 import { describe, expect, it } from "bun:test";
 
 import { PdfDocument } from "../document/document";
+import { layoutText } from "../graphics/text-layout";
 import { PdfRef } from "../syntax/values";
 import { Font } from "./font";
 
@@ -74,6 +75,22 @@ describe("a font of a document", () => {
     });
 
     expect(font?.missing("سא")).toEqual(["س"]);
+  });
+
+  it("leaves letters that need a plugin to other fonts, but still has them", () => {
+    const font = fontFrom({
+      10: "<</Type/Font/Subtype/Type0/BaseFont/Arabic/Encoding/Identity-H/DescendantFonts[11 0 R]/ToUnicode 13 0 R>>",
+      11: "<</Type/Font/Subtype/CIDFontType2/BaseFont/Arabic/DW 500/CIDSystemInfo<</Registry(Adobe)/Ordering(Identity)/Supplement 0>>>>",
+      13: streamSource(
+        "1 begincodespacerange <0000> <FFFF> endcodespacerange 1 beginbfchar <0003> <0633> endbfchar",
+      ),
+    })!;
+    const lay = (missing: "box" | "throw") => layoutText("س", { font, missing });
+
+    // A plugin can only use a font with a file
+    expect(font.missing("س")).toEqual(["س"]);
+    expect(lay("box").lines[0].fragments[0].glyphs[0].glyph).not.toBe(0);
+    expect(() => lay("throw")).toThrow("It cannot use Arabic, so add a font from a file");
   });
 
   it("is written anew if every viewer has it, with all of its letters", () => {

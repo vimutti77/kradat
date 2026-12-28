@@ -80,6 +80,7 @@ export type { Color } from "./graphics/color";
 export type { BlendMode } from "./graphics/content";
 export { PdfImage } from "./graphics/image";
 export { type Box, Matrix, type Point } from "./graphics/matrix";
+export type { MissingChoice, MissingText } from "./graphics/missing-text";
 export type { PdfStamp } from "./graphics/stamp";
 export type {
   FontChoice,

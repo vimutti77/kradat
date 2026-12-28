@@ -112,8 +112,9 @@ export const isInvisible = (char: string): boolean =>
  * Writing systems with rules that no font can tell: letters are joined, or are written in another
  * order than they are spoken
  */
-const NEEDS_PLUGIN = new RegExp(
-  `[${[
+export const NEEDS_PLUGIN = new RegExp(
+  // Their digits have no rules, and people write them next to other letters
+  `(?=[\\p{L}\\p{M}])[${[
     ...["Arabic", "Syriac", "Thaana", "Nko", "Mandaic", "Adlam", "Hanifi_Rohingya", "Mongolian"],
     ...["Phags_Pa", "Devanagari", "Bengali", "Gurmukhi", "Gujarati", "Oriya", "Tamil", "Telugu"],
     ...["Kannada", "Malayalam", "Sinhala", "Meetei_Mayek", "Chakma", "Lepcha", "Limbu", "Tibetan"],

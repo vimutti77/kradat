@@ -65,7 +65,6 @@ page.drawText("Total 合計", { x: 40, y: 80, font: ["Helvetica", japaneseFont] 
 - TTF, OTF, TTC and WOFF files work. WOFF2 files do not: get the font in another format.
 - Bold and italic letters are in files of their own, such as `NotoSansJP-Bold.ttf`. If one file has all of them
   (a variable font), Kradat uses only its usual look.
-- If no font has a letter, `drawText()` throws an error with the code `missing-glyph`, which names the letter.
 
 ### Languages
 
@@ -91,7 +90,7 @@ pdf.addPage().drawText("नमस्ते, សួស្តី", { x: 40, y: 40,
 
 <img src="images/more-languages.png" width="840" alt="Greetings in Arabic, Hebrew, Hindi, Bengali, Tamil, Khmer and Burmese">
 
-Without the plugin, `drawText()` throws an error with the code `unsupported`.
+Without the plugin, [the letters are not as they should be](#letters-that-are-missing).
 
 #### From right to left
 
@@ -110,6 +109,29 @@ with `align: "right"`, it is where the text begins.
 
 If most of the document goes from right to left, say so with `pdf.direction = "rtl"`. Viewers then show two pages side
 by side in that order, and Chrome copies the words in the right order.
+
+### Letters that are missing
+
+Mistakes should show up while you develop, and not stop your program later. So it depends on `NODE_ENV` what
+happens to letters that cannot be written as they should be:
+
+|                                   | `development` and `test`  | `production`, or not set                  |
+| --------------------------------- | ------------------------- | ----------------------------------------- |
+| No font has the letter            | The error `missing-glyph` | A box, and a warning in the console       |
+| Its writing system needs a plugin | The error `unsupported`   | Letters one by one, and a warning as well |
+
+Letters one by one are not joined, and some are in the wrong place. People can guess the words, but it does not
+look right. To decide yourself, and to send the warnings to your log:
+
+```ts
+const pdf = PdfDocument.create({
+  missing: "box", // or "throw"
+  onMissing: ({ reason, text }) => console.warn(`${reason}: ${text}`),
+});
+```
+
+`PdfDocument.load()` has the same options, and they count for forms too. In a browser without a bundler, there
+is no `NODE_ENV`, so it is as in production.
 
 ### Paragraphs
 

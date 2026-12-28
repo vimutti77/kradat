@@ -238,13 +238,18 @@ export class PdfForm implements Iterable<AnyField> {
   change(): void {
     this.objects.dropXfa();
 
-    const { dict } = this.objects;
+    const { context, dict } = this.objects;
 
     // Viewers would draw all fields again, with fonts of their own
     if (!this.isChanging && dict?.bool("NeedAppearances")) {
       this.isChanging = true;
       this.isOutdated = true;
       dict.delete("NeedAppearances");
+
+      const { missing } = context;
+
+      // The viewer may know the letters that the fonts do not have
+      context.missing = "throw";
 
       try {
         for (const field of this.fields) {
@@ -255,9 +260,9 @@ export class PdfForm implements Iterable<AnyField> {
           throw error;
         }
 
-        // A letter that no font has. The viewer may know one
         dict.set("NeedAppearances", true);
       } finally {
+        context.missing = missing;
         this.isChanging = false;
       }
     }

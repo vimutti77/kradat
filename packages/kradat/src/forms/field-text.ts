@@ -5,8 +5,7 @@ import type { Font } from "../fonts/font";
 import type { Canvas } from "../graphics/canvas";
 import type { Color } from "../graphics/color";
 import { charactersOf } from "../graphics/line-break";
-import { layoutText, type TextLayout } from "../graphics/text-layout";
-import type { PluginSet } from "../plugins/plugins";
+import { layoutText, type TextContext, type TextLayout } from "../graphics/text-layout";
 import { edgeOf, type Frame, innerBox, visibleBox } from "./frame";
 
 export type FieldAlign = "left" | "center" | "right";
@@ -36,13 +35,13 @@ export function fitLine(
   text: string,
   frame: Frame,
   look: FieldTextLook,
-  plugins: PluginSet,
+  context: TextContext,
 ): Drawing {
   const { fonts, color, align } = look;
   const side = edgeOf(frame) + PADDING;
   const width = frame.width - 2 * side;
   const lay = (size: number) =>
-    layoutText(text.replace(/\s*[\r\n]+\s*/g, " "), { font: fonts, size, color }, plugins);
+    layoutText(text.replace(/\s*[\r\n]+\s*/g, " "), { font: fonts, size, color }, context);
   let { size } = look;
 
   if (size === 0) {
@@ -71,7 +70,7 @@ export function fitLines(
   text: string,
   frame: Frame,
   look: FieldTextLook,
-  plugins: PluginSet,
+  context: TextContext,
 ): Drawing {
   const { fonts, color, align } = look;
   const side = edgeOf(frame) + PADDING;
@@ -79,7 +78,7 @@ export function fitLines(
     layoutText(
       text,
       { font: fonts, size, color, align, width: Math.max(1, frame.width - 2 * side) },
-      plugins,
+      context,
     );
   let layout = lay(look.size || USUAL);
 
@@ -99,14 +98,14 @@ export function fitCells(
   cells: number,
   frame: Frame,
   look: FieldTextLook,
-  plugins: PluginSet,
+  context: TextContext,
 ): Drawing {
   const { fonts, color, align } = look;
   const letters = inDrawnOrder(text);
   const cell = frame.width / cells;
   const lay = (size: number) =>
     letters.map(({ letter, direction }) =>
-      layoutText(letter, { font: fonts, size, color, direction }, plugins),
+      layoutText(letter, { font: fonts, size, color, direction }, context),
     );
   let { size } = look;
 
@@ -170,7 +169,7 @@ export function fitList(
   top: number,
   frame: Frame,
   look: FieldTextLook,
-  plugins: PluginSet,
+  context: TextContext,
 ): Drawing {
   const { fonts, color, align } = look;
   const { x, width, ...inner } = innerBox(frame);
@@ -183,7 +182,7 @@ export function fitList(
       break;
     }
 
-    const layout = layoutText(label || " ", { font: fonts, size, color }, plugins);
+    const layout = layoutText(label || " ", { font: fonts, size, color }, context);
 
     const start = startOf(label, width - 2 * PADDING - layout.width, align);
 

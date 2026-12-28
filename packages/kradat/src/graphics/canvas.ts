@@ -136,10 +136,11 @@ export abstract class Canvas {
   /** Draw text that is laid out already. */
   drawText(layout: TextLayout, options: TextPlacement): TextLayout;
   drawText(content: TextContent | TextLayout, options: TextPlacement & TextOptions): TextLayout {
-    const layout = isLayout(content) ? content : layoutText(content, options, this.context.plugins);
+    const layout = isLayout(content) ? content : layoutText(content, options, this.context);
     const { x, y, baseline } = options;
     const top = baseline ? y - (layout.lines[0]?.baseline ?? 0) : y;
 
+    this.context.tell(layout.missing);
     this.context.changed(this.context.fonts);
     this.paint(options, target => drawLayout(target, this.context.fonts, layout, x, top));
 

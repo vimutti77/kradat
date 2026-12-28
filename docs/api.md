@@ -29,8 +29,8 @@ A `PdfDocument`. Guide: [Documents and pages](documents.md)
 
 |                                 | What it does                                                                      |
 | ------------------------------- | --------------------------------------------------------------------------------- |
-| `PdfDocument.load(file)`        | Open a file. Options: `password`, `plugins`                                       |
-| `PdfDocument.create()`          | Start a document without pages. Options: `plugins`                                |
+| `PdfDocument.load(file)`        | Open a file. Options: `password`, `plugins`, `missing`, `onMissing`               |
+| `PdfDocument.create()`          | Start a document without pages. Options: `plugins`, `missing`, `onMissing`        |
 | `PdfDocument.merge(files)`      | Make one document of several files or documents                                   |
 | `pdf.save()`                    | Give the bytes of the file. Options: `incremental`, `objectStreams`               |
 | `pdf.canSaveIncrementally`      | Whether changes can be added behind the original file                             |
@@ -180,7 +180,7 @@ A color is `"#f00"`, `"#ff0000"`, `{ gray }`, `{ rgb }` or `{ cmyk }`, with numb
 | `underline`, `strikethrough` | Lines under and through the text                                                       |
 | `rise`                       | How far to move the text up, in points                                                 |
 | `features`                   | What the font can do on demand, such as `{ tnum: true }` for digits of the same width  |
-| `missing`                    | For letters that no font has: `throw` an error, which is the default, or draw a `box`  |
+| `missing`                    | For [letters that are missing](drawing.md#letters-that-are-missing): `box` or `throw`  |
 
 A text can be a list, with `{ text, … }` for parts that look different. They take `font`, `size`, `color`,
 `underline`, `strikethrough`, `letterSpacing`, `rise` and `features`.

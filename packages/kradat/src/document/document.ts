@@ -1,5 +1,6 @@
 import type { TextDirection } from "../fonts/bidi";
 import { PdfForm } from "../forms/form";
+import type { MissingChoice, MissingText } from "../graphics/missing-text";
 import { PdfStamp } from "../graphics/stamp";
 import {
   layoutText,
@@ -30,6 +31,16 @@ import { saveSigned, type SignatureOptions, type SignBytes } from "./save-signed
 export interface CreateOptions {
   /** What other packages add, such as writing systems and image formats */
   plugins?: readonly PdfPlugin[];
+  /**
+   * What to do with letters that no font has, or whose writing system needs a plugin. Defaults to
+   * `throw` if `NODE_ENV` is `development` or `test`, and to `box` otherwise.
+   */
+  missing?: MissingChoice;
+  /**
+   * Called for text that is drawn with such letters. Without it, there is a warning in the
+   * console, once for each letter.
+   */
+  onMissing?: (missing: MissingText) => void;
 }
 
 export interface LoadOptions extends CreateOptions {
@@ -117,7 +128,7 @@ export class PdfDocument {
   static load(file: Uint8Array | ArrayBuffer, options: LoadOptions = {}): PdfDocument {
     const bytes = plainBytes(file);
 
-    return new PdfDocument(new DocumentContext(ObjectStore.open(bytes, options), options.plugins));
+    return new PdfDocument(new DocumentContext(ObjectStore.open(bytes, options), options));
   }
 
   /** Make one document of several. */
@@ -137,7 +148,7 @@ export class PdfDocument {
 
     objects.trailer.set("Root", objects.add(new PdfDict({ Type: PdfName.of("Catalog") })));
 
-    const pdf = new PdfDocument(new DocumentContext(objects, options.plugins));
+    const pdf = new PdfDocument(new DocumentContext(objects, options));
 
     pdf.info.producer = "kradat";
     pdf.info.created = new Date();
@@ -279,7 +290,7 @@ export class PdfDocument {
    * to `drawText()` of a page.
    */
   layoutText(content: TextContent, options?: TextOptions): TextLayout {
-    return layoutText(content, options, this.context.plugins);
+    return layoutText(content, options, this.context);
   }
 
   /** Find text on all pages. See `find()` of `PageText`, which does it for one page. */

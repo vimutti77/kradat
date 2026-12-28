@@ -57,17 +57,17 @@ export class PdfTextField extends PdfField {
   }
 
   private contentFor(text: string) {
-    const { plugins } = this.form.objects.context;
+    const { context } = this.form.objects;
     const shown = this.has(Flag.password) ? "*".repeat(Array.from(text).length) : text;
 
     return (frame: Frame, widget: PdfDict): Drawing => {
       const look = this.lookFor(shown, widget);
 
       return this.comb
-        ? fitCells(shown, this.maxLength ?? 1, frame, look, plugins)
+        ? fitCells(shown, this.maxLength ?? 1, frame, look, context)
         : this.multiline
-          ? fitLines(shown, frame, look, plugins)
-          : fitLine(shown, frame, look, plugins);
+          ? fitLines(shown, frame, look, context)
+          : fitLine(shown, frame, look, context);
     };
   }
 }

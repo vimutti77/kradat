@@ -100,6 +100,13 @@ describe("published packages", () => {
 
         expect(files.length).toBeGreaterThan(0);
         expect(files.filter(file => !file.startsWith("src/"))).toEqual([]);
+
+        // The bundler puts "production" there by itself, and nobody would see errors in development
+        const readsMode = (source: string) => source.includes("process.env.NODE_ENV");
+
+        expect(readsMode(code)).toBe(
+          files.some(file => readsMode(readFileSync(join(root, folder, file), "utf8"))),
+        );
       } finally {
         rmSync(outdir, { recursive: true });
       }

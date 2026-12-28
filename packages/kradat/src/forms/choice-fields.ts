@@ -100,11 +100,11 @@ export class PdfDropdown extends ChoiceField {
   }
 
   private contentFor(value: string | undefined) {
-    const { plugins } = this.form.objects.context;
+    const { context } = this.form.objects;
     const text = value === undefined ? "" : (this.find(value)?.label ?? value);
 
     return (frame: Frame, widget: PdfDict): Drawing =>
-      fitLine(text, frame, this.lookFor(text, widget), plugins);
+      fitLine(text, frame, this.lookFor(text, widget), context);
   }
 }
 
@@ -151,7 +151,7 @@ export class PdfListField extends ChoiceField {
   }
 
   private contentFor(chosen: readonly string[]) {
-    const { plugins } = this.form.objects.context;
+    const { context } = this.form.objects;
     const options = this.options.map(({ value, label }) => ({
       label,
       isChosen: chosen.includes(value),
@@ -165,7 +165,7 @@ export class PdfListField extends ChoiceField {
         typeof top === "number" ? Math.max(0, top) : 0,
         frame,
         this.lookFor(text, widget),
-        plugins,
+        context,
       );
   }
 }

@@ -32,7 +32,7 @@
     "./package.json": "./package.json"
   },
   "scripts": {
-    "build": "bun build src/index.ts --outdir dist --target browser --packages external --tsconfig-override ../../tsconfig.build.json --sourcemap=linked --dts"
+    "build": "bun build src/index.ts --outdir dist --target browser --packages external --define process.env.NODE_ENV=process.env.NODE_ENV --tsconfig-override ../../tsconfig.build.json --sourcemap=linked --dts"
   },
   "dependencies": {
     "@noble/ciphers": "^2.5.0",

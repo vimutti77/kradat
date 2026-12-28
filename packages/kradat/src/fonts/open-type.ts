@@ -1,12 +1,11 @@
 /** Turns text into the glyphs of an OpenType font, by the rules that are in the font. */
 
-import { PdfError } from "../syntax/errors";
 import type { TextDirection } from "./bidi";
 import type { Binary } from "./binary";
 import { GlyphKind, GlyphKinds, type Slot } from "./layout-table";
 import { hasOldForms, useOldForms } from "./old-thai";
 import { Positioning } from "./positioning";
-import { type FontFeatures, glyphFor, isInvisible, needsPlugin, type ShapedGlyph } from "./shaping";
+import { type FontFeatures, glyphFor, isInvisible, type ShapedGlyph } from "./shaping";
 import { Substitution } from "./substitution";
 import type { TrueTypeFont } from "./truetype";
 
@@ -329,13 +328,6 @@ const knownScripts = new Map<number, string | undefined>();
 function scriptOf(codePoint: number): string | undefined {
   if (!knownScripts.has(codePoint)) {
     const char = String.fromCodePoint(codePoint);
-
-    if (needsPlugin(char)) {
-      throw new PdfError(
-        "unsupported",
-        `The writing system of ${char} needs a plugin that shapes text: @kradat/plugin-harfbuzz`,
-      );
-    }
 
     knownScripts.set(
       codePoint,

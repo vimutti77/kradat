@@ -5,14 +5,18 @@ import { Font } from "../fonts/font";
 import {
   type FontFeatures,
   isInvisible,
+  NEEDS_PLUGIN,
   type ShapedGlyph,
+  shapeSimply,
   type TextAround,
+  type TextShaper,
 } from "../fonts/shaping";
 import type { StandardFontName } from "../fonts/standard-14";
-import type { PluginSet } from "../plugins/plugins";
+import { type PluginSet, splitByScript } from "../plugins/plugins";
 import { PdfError } from "../syntax/errors";
 import type { Color } from "./color";
 import { breakLines, charactersOf } from "./line-break";
+import { type MissingChoice, MissingLetters, type MissingText, usualChoice } from "./missing-text";
 
 /** A font, or the name of one of the 14 standard fonts */
 export type FontChoice = Font | StandardFontName;
@@ -70,10 +74,16 @@ export interface TextOptions extends TextStyle {
   /** End the text with "…" if some of it is left out */
   ellipsis?: boolean;
   /**
-   * What to do with characters that no font has: throw an error that lists them, or show the
-   * box that fonts have for it. Defaults to `throw`.
+   * What to do with letters that no font has, or whose writing system needs a plugin. Defaults to
+   * that of the document.
    */
-  missing?: "throw" | "box";
+  missing?: MissingChoice;
+}
+
+/** What is the same for all texts of a document */
+export interface TextContext {
+  readonly plugins?: PluginSet;
+  readonly missing?: MissingChoice;
 }
 
 /** Glyphs next to each other with the same look. */
@@ -110,6 +120,8 @@ export interface TextLayout {
   readonly lines: readonly TextLine[];
   /** What did not fit. Lay it out again for the next column or page */
   readonly rest: readonly TextRun[] | undefined;
+  /** @internal To tell about it when the text is drawn */
+  readonly missing: readonly MissingText[];
 }
 
 export interface ResolvedStyle {
@@ -173,6 +185,9 @@ const SOFT_HYPHEN = "\u00ad";
 /** Rounding must not break lines that are exactly as wide as they may be */
 const TOLERANCE = 1e-6;
 
+/** For letters that would be wrong without a plugin, if there is none */
+const WITHOUT_RULES = [{ script: NEEDS_PLUGIN }];
+
 const NO_LIGATURES: FontFeatures = { liga: false, clig: false, calt: false };
 
 /** Writing systems whose letters are joined. No space can go between them */
@@ -210,26 +225,29 @@ function resolveStyle(style: TextStyle, base: TextStyle): ResolvedStyle {
   };
 }
 
-/** Lay out text. Throws `missing-glyph` if the fonts do not have all characters. */
+/** Lay out text. */
 export function layoutText(
   content: TextContent,
   options: TextOptions = {},
-  plugins?: PluginSet,
+  context: TextContext = {},
 ): TextLayout {
-  return new Layout(content, options, plugins).result();
+  return new Layout(content, options, context).result();
 }
 
 class Layout {
   private readonly runs: Run[] = [];
   private readonly text: string;
-  private readonly missing = new Set<string>();
+  private readonly missing = new MissingLetters();
+  private readonly plugins: PluginSet | undefined;
   private readonly cache = new Map<ResolvedStyle, Map<string, Part[]>>();
 
   constructor(
     content: TextContent,
     private readonly options: TextOptions,
-    private readonly plugins: PluginSet | undefined,
+    private readonly context: TextContext,
   ) {
+    this.plugins = context.plugins;
+
     const base = resolveStyle({}, options);
     let text = "";
 
@@ -291,8 +309,7 @@ class Layout {
       y += measures.height;
     }
 
-    this.reportMissing();
-
+    const missing = this.findMissing();
     const rest = lines.length < all.length ? this.contentFrom(end, all) : undefined;
 
     return {
@@ -300,6 +317,7 @@ class Layout {
       height: y,
       lines,
       rest,
+      missing,
     };
   }
 
@@ -576,6 +594,19 @@ class Layout {
     return parts;
   }
 
+  /** Puts letters next to each other whose rules only a plugin would know. */
+  private shaperWithoutRules(font: Font): TextShaper {
+    return {
+      shape: (text, _features, direction) => {
+        const glyphs = shapeSimply(font.file, text, direction);
+
+        this.missing.addWithoutRules(glyphs, font);
+
+        return glyphs;
+      },
+    };
+  }
+
   private glyphsOf(
     text: string,
     font: Font,
@@ -583,13 +614,21 @@ class Layout {
     direction: TextDirection,
     { before, after }: TextAround,
   ): ShapedGlyph[] {
-    const runs = this.plugins?.shaperRuns(text, font) ?? [{ text, owner: undefined }];
+    const runs = (this.plugins?.shaperRuns(text, font) ?? [{ text, owner: undefined }]).flatMap(
+      ({ text, owner }) =>
+        owner
+          ? [{ text, shaper: owner.shaper }]
+          : splitByScript(text, NEEDS_PLUGIN.test(text) ? WITHOUT_RULES : []).map(run => ({
+              text: run.text,
+              shaper: run.owner && this.shaperWithoutRules(font),
+            })),
+    );
     // Letters that are joined would stay close together
     const used =
       letterSpacing !== 0 && !JOINED.test(text) ? { ...NO_LIGATURES, ...features } : features;
     const shaped = runs.map((run, i) =>
-      run.owner
-        ? run.owner.shaper.shape(run.text, used, direction, {
+      run.shaper
+        ? run.shaper.shape(run.text, used, direction, {
             before: i === 0 ? before : "",
             after: i === runs.length - 1 ? after : "",
           })
@@ -601,7 +640,7 @@ class Layout {
       if (glyph === 0) {
         for (const char of text) {
           if (!isInvisible(char)) {
-            this.missing.add(char);
+            this.missing.addWithoutGlyph(char);
           }
         }
       }
@@ -610,24 +649,19 @@ class Layout {
     return glyphs;
   }
 
-  private reportMissing(): void {
-    if (this.missing.size === 0 || this.options.missing === "box") {
-      return;
+  /** What is not as it should be. Throws an error for it if that is what the caller wants. */
+  private findMissing(): MissingText[] {
+    const names = this.runs.flatMap(({ style }) => style.fonts.map(({ name }) => name));
+    const missing = this.missing.list(new Set(names));
+
+    if (
+      missing.length > 0 &&
+      (this.options.missing ?? this.context.missing ?? usualChoice()) === "throw"
+    ) {
+      throw new PdfError(missing[0].reason, missing[0].message);
     }
 
-    const names = [
-      ...new Set(this.runs.flatMap(({ style }) => style.fonts.map(({ name }) => name))),
-    ];
-    const chars = Array.from(
-      this.missing,
-      char => `${char} (U+${char.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")})`,
-    );
-
-    throw new PdfError(
-      "missing-glyph",
-      `${names.join(", ")} ${names.length > 1 ? "have" : "has"} no glyph for ${chars.join(", ")}. ` +
-        "Add a font with them, as in font: [first, second]",
-    );
+    return missing;
   }
 
   /** How high a line is, and how much of that is above the baseline. */

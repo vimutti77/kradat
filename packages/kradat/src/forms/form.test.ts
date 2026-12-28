@@ -3,7 +3,7 @@
 import { makePdf, makeTrueType, ONE_PAGE, streamSource, textOf } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 
-import { PdfDocument } from "../document/document";
+import { type LoadOptions, PdfDocument } from "../document/document";
 import { Font } from "../fonts/font";
 import { decodeStream } from "../syntax/filters";
 import { PdfStream } from "../syntax/values";
@@ -30,6 +30,7 @@ interface FormSource {
   /** More entries for the page */
   page?: string;
   objects?: Record<number, string>;
+  load?: LoadOptions;
 }
 
 /** A page of 200 × 100 with a form. Its fields are the objects from 10 on */
@@ -49,6 +50,7 @@ function withFields(fields: string[], options: FormSource = {}): PdfDocument {
         ...objects,
       },
     }),
+    options.load,
   );
 }
 
@@ -495,6 +497,28 @@ describe("the font of a field", () => {
     pdf.form.textField("a").value = "ก 1";
     expect(shownIn(pdf)).toBe("ก 1");
     expect(fontsOf(pdf, "a")).toHaveLength(2);
+  });
+
+  it("does not have to have all letters, if the document goes on without them", () => {
+    const seen: string[] = [];
+    const pdf = withFields([`/T(a)/FT/Tx${WIDGET}`], {
+      load: { missing: "box", onMissing: ({ text }) => seen.push(text) },
+    });
+
+    pdf.form.textField("a").value = "ก 1";
+    expect(pdf.form.textField("a").value).toBe("ก 1");
+    expect(seen).toEqual(["ก"]);
+  });
+
+  it("leaves letters that it lacks to a viewer that draws all fields itself", () => {
+    // Boxes would take the place of letters that the viewer may know
+    const pdf = withFields([`/T(a)/FT/Tx/V<FEFF0E01>${WIDGET}`, `/T(b)/FT/Tx${WIDGET}`], {
+      form: "/NeedAppearances true",
+      load: { missing: "box", onMissing: () => undefined },
+    });
+
+    pdf.form.textField("b").value = "x";
+    expect(pdf.catalog.dict("AcroForm")?.bool("NeedAppearances")).toBe(true);
   });
 
   it("can be known by its usual name, or only to the look that the field has", () => {

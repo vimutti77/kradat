@@ -11,6 +11,7 @@ import { describe, expect, it } from "bun:test";
 
 import { u16 } from "./binary";
 import { OpenTypeShaper } from "./open-type";
+import { needsPlugin } from "./shaping";
 import { TrueTypeFont } from "./truetype";
 
 const GLYPHS: GlyphSource[] = [
@@ -414,12 +415,12 @@ describe("Characters", () => {
   });
 
   it("need a plugin where a font cannot tell the rules", () => {
-    expect(() => shaperOf({}).shape("aب")).toThrow("needs a plugin");
+    expect(needsPlugin("ب")).toBe(true);
   });
 
-  it("name the plugin that knows the rules", () => {
+  it("need a plugin where a font cannot tell the rules", () => {
     for (const letter of "سܐހក្हবதတབᠠᨠꨀꯀ𞤀") {
-      expect(() => shaperOf({}).shape(letter)).toThrow("@kradat/plugin-harfbuzz");
+      expect(needsPlugin(letter)).toBe(true);
     }
   });
 

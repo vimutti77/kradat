@@ -234,7 +234,7 @@ describe("layoutText", () => {
   });
 
   it("does not let missing letters pass", () => {
-    expect(() => layout("abc ก ข ก")).toThrow(
+    expect(() => layout("abc ก ข ก", { missing: "throw" })).toThrow(
       "TestFont has no glyph for ก (U+0E01), ข (U+0E02). Add a font with them",
     );
     expect(layout("ก", { missing: "box" }).lines[0].fragments[0].glyphs[0].glyph).toBe(0);
@@ -278,8 +278,8 @@ describe("layoutText", () => {
       },
     ]);
 
-    layoutText("a", { font }, plugins);
-    layoutText("a", { font, letterSpacing: 1, features: { tnum: true } }, plugins);
+    layoutText("a", { font }, { plugins });
+    layoutText("a", { font, letterSpacing: 1, features: { tnum: true } }, { plugins });
     expect(seen).toEqual([undefined, undefined, false, true]);
   });
 
@@ -304,7 +304,7 @@ describe("layoutText", () => {
         createShaper: () => ({ shape: text => [{ glyph: 2, text, advance: 700 }] }),
       },
     ]);
-    const { width, lines } = layoutText("ffi", { font, size: 10 }, plugins);
+    const { width, lines } = layoutText("ffi", { font, size: 10 }, { plugins });
 
     expect(width).toBe(7);
     expect(lines[0].fragments[0].glyphs).toEqual([{ glyph: 2, text: "ffi", advance: 700 }]);
@@ -464,7 +464,7 @@ describe("Text from right to left", () => {
     const join = (content: TextContent, options: TextOptions = {}) => {
       asked.length = 0;
 
-      return layoutText(content, { font: twoWays, size: 10, ...options }, plugins).lines;
+      return layoutText(content, { font: twoWays, size: 10, ...options }, { plugins }).lines;
     };
 
     it("tells the plugin what is around a part of a word", () => {

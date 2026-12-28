@@ -2,7 +2,6 @@ import type { PdfRef } from "../syntax/values";
 import type { FontFile } from "./font-file";
 import type { FontMetrics } from "./metrics";
 import type { PdfFont } from "./read-font";
-import { needsPlugin } from "./shaping";
 
 /**
  * A font that a document has already, to write with it. The numbers of its glyphs are the codes
@@ -44,8 +43,6 @@ export class ExistingFont implements FontFile {
         char !== undefined &&
         text.length === String.fromCodePoint(char).length &&
         !this.glyphs.has(char) &&
-        // It has the letters, but not the rules for how they go together
-        !needsPlugin(text) &&
         // The font does not know the width of others, and they would be on top of each other
         (advance > 0 || /^\p{M}/u.test(text)) &&
         font.shows(code, size)

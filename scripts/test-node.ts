@@ -28,6 +28,7 @@ await Bun.build({
   root,
   target: "node",
   splitting: true,
+  define: { "process.env.NODE_ENV": "process.env.NODE_ENV" },
   sourcemap: "linked",
   plugins: [
     {
@@ -49,7 +50,12 @@ const { exited } = Bun.spawn(
     "--test-reporter=dot",
     ...files.map(file => join(outdir, file.replace(/\.ts$/, ".js"))),
   ],
-  { cwd: root, stdio: ["ignore", "inherit", "inherit"] },
+  {
+    cwd: root,
+    // As `bun test` does it
+    env: { ...process.env, NODE_ENV: "test" },
+    stdio: ["ignore", "inherit", "inherit"],
+  },
 );
 
 process.exitCode = await exited;

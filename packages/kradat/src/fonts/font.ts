@@ -8,7 +8,14 @@ import type { FontMetrics } from "./metrics";
 import { OpenTypeShaper, partsOf } from "./open-type";
 import { readFont } from "./read-font";
 import { isPlainSfnt, isSfnt, writeTables } from "./sfnt";
-import { type FontFeatures, glyphFor, isInvisible, type ShapedGlyph, shapeSimply } from "./shaping";
+import {
+  type FontFeatures,
+  glyphFor,
+  isInvisible,
+  needsPlugin,
+  type ShapedGlyph,
+  shapeSimply,
+} from "./shaping";
 import { standardFont, type StandardFontName, standardFontName } from "./standard-14";
 import { TrueTypeFont } from "./truetype";
 
@@ -119,9 +126,14 @@ export class Font {
 
   /** The characters that the font does not have. */
   missing(text: string): string[] {
-    const { file } = this;
+    const { bytes, file } = this;
 
     return [...new Set(text)].filter(char => {
+      // Plugins need the file of a font, so another font can write them better
+      if (!bytes && needsPlugin(char)) {
+        return true;
+      }
+
       const parts = file instanceof TrueTypeFont ? partsOf(file, char) : [char.codePointAt(0)!];
 
       return !isInvisible(char) && parts.some(part => glyphFor(file, part) === 0);

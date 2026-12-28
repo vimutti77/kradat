@@ -6,7 +6,15 @@
 
 import { isDeepStrictEqual } from "node:util";
 
-export { after as afterAll, before as beforeAll, describe, it, test } from "node:test";
+export {
+  after as afterAll,
+  afterEach,
+  before as beforeAll,
+  beforeEach,
+  describe,
+  it,
+  test,
+} from "node:test";
 
 type Check = (...args: any[]) => boolean;
 
