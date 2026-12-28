@@ -209,6 +209,12 @@ describe("PNG files", () => {
     expect(() => embed(png({ ...source, bits: 3 }))).toThrow("color type 0 with 3 bits");
     expect(() => embed(png({ ...source, type: 3 }))).toThrow("palette");
     expect(() => embed(makePng({ ...source, data: new Uint8Array(0) }))).toThrow("no pixels");
+    // The file ends in the middle of its size
+    expect(() => embed(png(source).subarray(0, 21))).toThrow("size");
+    // It took all memory. Pictures without opacity go in as they are
+    expect(() => embed(png({ ...source, type: 4, width: 90_000, height: 90_000 }))).toThrow(
+      "fewer pixels",
+    );
   });
 });
 

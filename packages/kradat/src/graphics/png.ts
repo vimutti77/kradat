@@ -132,7 +132,7 @@ function readChunks(file: Uint8Array): Chunks {
     const type = String.fromCharCode(...file.subarray(at + 4, at + 8));
     const chunk = file.subarray(at + 8, at + 8 + size);
 
-    if (type === "IHDR" && size >= 13) {
+    if (type === "IHDR" && chunk.length >= 13) {
       header = {
         width: view.getUint32(at + 8),
         height: view.getUint32(at + 12),
@@ -178,6 +178,9 @@ function readChunks(file: Uint8Array): Chunks {
   return { header, data: data.finish(), palette, transparency, profile };
 }
 
+/** Deflate cannot make data smaller than by this factor */
+const MAX_COMPRESSION = 1032;
+
 /** All pixels, row by row, without predictors and interlacing */
 function readPixels(
   data: Uint8Array,
@@ -186,6 +189,12 @@ function readPixels(
   const bitsPerPixel = SAMPLES[type] * bits;
   const pixelSize = Math.max(1, bitsPerPixel >> 3);
   const size = rowSize(width, bitsPerPixel);
+
+  // A small file must not take all memory because it says that it is a large picture
+  if (size * height > data.length * MAX_COMPRESSION) {
+    throw damaged("it has fewer pixels than it says");
+  }
+
   const pixels = new Uint8Array(size * height);
   const passes = interlaced ? PASSES : [[0, 0, 1, 1]];
   // One more byte for each row says which predictor it has

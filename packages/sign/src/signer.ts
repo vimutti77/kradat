@@ -64,7 +64,12 @@ async function importKey(bytes: Uint8Array): Promise<CryptoKey> {
     throw new PdfError("unsupported", `This kind of key cannot sign here (${type})`);
   }
 
-  return subtle().importKey("pkcs8", source(bytes), algorithm, false, ["sign"]);
+  try {
+    return await subtle().importKey("pkcs8", source(bytes), algorithm, false, ["sign"]);
+  } catch (cause) {
+    // Each platform has errors of its own for this
+    throw new PdfError("invalid-file", "The key is damaged", { cause });
+  }
 }
 
 function algorithmOf({ algorithm }: CryptoKey): SignatureAlgorithm {

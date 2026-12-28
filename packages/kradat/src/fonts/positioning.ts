@@ -140,7 +140,10 @@ export class Positioning extends LayoutTable {
   ): number | undefined {
     const { table } = subtable;
     // The flags say which marks can be between them, but not which letters
-    const before = this.previous(slots, index, { ...lookup, flags: lookup.flags & ~0x0e });
+    const before = this.previous(slots, index, {
+      flags: lookup.flags & ~0x0e,
+      markSet: lookup.markSet,
+    });
     const [mark, target] = [slots[index], slots[before]];
 
     if (
