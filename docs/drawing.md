@@ -193,6 +193,27 @@ page.drawPath("M 0 0 L 20 0 L 10 16 Z", { x: 40, y: 140, scale: 2, fill: "#c00" 
 an `opacity` and a `blend` mode, and everything but lines can `rotate`. Colors are `#rgb`, `#rrggbb`,
 `{ gray }`, `{ rgb }`, or `{ cmyk }` for printing.
 
+The area can also have a gradient, with two colors or more:
+
+```ts
+const box = { y: 220, width: 80, height: 60 };
+
+page.drawRectangle({ ...box, x: 40, fill: { linear: ["#06c", "#0cf"] } });
+page.drawRectangle({ ...box, x: 140, fill: { linear: ["#c00", "#fc0"], angle: 90 } });
+page.drawEllipse({ x: 270, y: 250, radius: 30, fill: { radial: ["#fff", "#c00"] } });
+page.drawRectangle({
+  ...box,
+  x: 320,
+  fill: { linear: ["#060", { color: "#6c6", at: 0.8 }, "#fff"], angle: 45 },
+});
+```
+
+<img src="images/gradients.png" width="660" alt="A rectangle that goes from blue at the top to light blue, one from red on the left to yellow, a circle that is white in the middle and red outside, and a rectangle from green in the bottom left corner to white">
+
+`linear` goes down, or to where the `angle` says, as in CSS: 0 is up, and 90 to the right. `radial` goes from the
+middle to the sides. The colors are spread evenly, but with `{ color, at }` they can be anywhere from 0 to 1. Those
+for printing cannot be mixed with others.
+
 ## Images
 
 ```ts

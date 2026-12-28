@@ -2,6 +2,7 @@ import { DocumentFonts } from "../fonts/document-font";
 import { type PdfPlugin, PluginSet } from "../plugins/plugins";
 import type { ObjectStore } from "../syntax/store";
 import { DrawingStates } from "./content";
+import { DocumentGradients } from "./gradient";
 import { DocumentImages } from "./image";
 import type { MissingChoice, MissingText } from "./missing-text";
 
@@ -22,6 +23,7 @@ export class DrawingContext {
   readonly fonts: DocumentFonts;
   readonly images: DocumentImages;
   readonly states: DrawingStates;
+  readonly gradients: DocumentGradients;
   readonly plugins: PluginSet;
   /** What to do with letters that cannot be written as they should be, if the caller said it */
   missing: MissingChoice | undefined;
@@ -39,6 +41,7 @@ export class DrawingContext {
     this.fonts = new DocumentFonts(objects);
     this.images = new DocumentImages(objects);
     this.states = new DrawingStates(objects);
+    this.gradients = new DocumentGradients(objects);
     this.plugins = new PluginSet(plugins);
     this.missing = missing;
     this.onMissing = onMissing;

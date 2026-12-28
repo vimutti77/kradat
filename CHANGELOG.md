@@ -3,6 +3,10 @@
 What is new in each version, for all packages. They always have the same version. Until version 1.0, the API can
 still change, and this says what you have to change then.
 
+## Unreleased
+
+- New: shapes can have gradients: `fill: { linear: ["#06c", "#0cf"] }`, or `radial`.
+
 ## 0.1.0
 
 The first version, for Bun, Node.js 20 or later, and browsers.

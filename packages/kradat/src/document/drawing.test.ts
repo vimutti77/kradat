@@ -3,7 +3,8 @@ import { describe, expect, it } from "bun:test";
 
 import { Font } from "../fonts/font";
 import { readFont } from "../fonts/read-font";
-import type { Canvas } from "../graphics/canvas";
+import type { Canvas, RectangleOptions } from "../graphics/canvas";
+import type { Color } from "../graphics/color";
 import { Matrix } from "../graphics/matrix";
 import { readContent } from "../graphics/read-content";
 import { PdfDict, PdfName, PdfStream, PdfString, type PdfValue } from "../syntax/values";
@@ -118,6 +119,68 @@ describe("Shapes", () => {
     ).toEqual(["2 0 0 2 5 6 cm", "0 0 0 rg", "0 0 m", "1 0 l", "1 1 l", "h", "f*"]);
   });
 
+  it("have gradients, in the frame of their outline", () => {
+    const linear: Color[] = ["#f00", "#00f"];
+    const page = newPage();
+
+    page.drawRectangle({ x: 10, y: 20, width: 30, height: 40, fill: { linear } });
+
+    expect(contentOf(page).slice(3, -2)).toEqual([
+      "q",
+      "10 20 30 40 re",
+      "W",
+      "n",
+      "0 40 -40 0 25 20 cm",
+      "/Sh1 sh",
+      "Q",
+    ]);
+    expect(resource(page, "Shading", "Sh1")?.number("ShadingType")).toBe(2);
+    expect(
+      drawn(canvas =>
+        canvas.drawPath("M0 0H10V10Z", { fill: { radial: linear }, fillRule: "evenodd" }),
+      ).slice(4),
+    ).toEqual(["h", "W*", "n", "5 0 0 5 5 5 cm", "/Sh1 sh", "Q"]);
+  });
+
+  it("have their line over the gradient, and all of it", () => {
+    expect(
+      drawn(page =>
+        page.drawRectangle({
+          x: 0,
+          y: 0,
+          width: 10,
+          height: 10,
+          fill: { linear: ["#f00", "#00f"], angle: 90 },
+          stroke: "#000",
+          strokeWidth: 4,
+        }),
+      ).slice(5),
+    ).toEqual(["/Sh1 sh", "Q", "0 0 0 RG", "4 w", "0 0 10 10 re", "S"]);
+  });
+
+  it("have gradients in groups and stamps too, which are in the file once", () => {
+    const pdf = PdfDocument.create();
+    const page = pdf.addPage();
+    const stamp = pdf.createStamp({ width: 10, height: 10 });
+    const fill = { linear: ["#f00", "#00f"] } as const;
+    const box: RectangleOptions = { x: 0, y: 0, width: 10, height: 10, fill };
+
+    stamp.drawRectangle(box);
+    page.drawStamp(stamp, { x: 0, y: 0 });
+    page.drawGroup({ x: 50, y: 50, opacity: 0.5 }, group => group.drawRectangle(box));
+    page.drawRectangle({ ...box, fill: { ...fill, angle: 45 } });
+    pdf.save();
+
+    const forms = page.dict.dict("Resources")?.dict("XObject");
+    const inForms = ["X1", "X2"].map(name => forms?.stream(name)?.dict.dict("Resources"));
+    const shadings = [page.dict.dict("Resources"), ...inForms].map(
+      resources => resources?.dict("Shading")?.ref("Sh1")?.num,
+    );
+
+    expect(shadings[0]).toBeDefined();
+    expect(shadings).toEqual([shadings[0], shadings[0], shadings[0]]);
+  });
+
   it("turn around their position", () => {
     const [turn] = drawn(page =>
       page.drawRectangle({ x: 10, y: 20, width: 5, height: 5, rotate: 90 }),
@@ -150,6 +213,15 @@ describe("Shapes", () => {
       "opacity",
     );
     expect(() => page.drawEllipse({ x: 0, y: 0, radiusX: 1 })).toThrow("radius");
+    expect(() => page.drawEllipse({ x: 0, y: 0, radius: 1, fill: { radial: ["#f00"] } })).toThrow(
+      "two colors",
+    );
+    expect(() =>
+      page.drawPath("M0 0 L5", { fill: { linear: ["#f00", "#00f"], angle: 90 } }),
+    ).toThrow("Not a path");
+    expect(() =>
+      page.drawPath("M0 0 H5 V5", { fill: { linear: ["#f00", "#00f"], angle: Number.NaN } }),
+    ).toThrow("Not a position");
     expect(() => page.drawLine({ from: { x: 0, y: 0 }, to: { x: 1, y: 1 }, dash: [0, 0] })).toThrow(
       "dashes",
     );
