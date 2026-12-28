@@ -1,3 +1,4 @@
+import type { ObjectCopier } from "../syntax/copy";
 import type { ObjectStore } from "../syntax/store";
 import { deref, PdfDict, PdfName, PdfRef, PdfString } from "../syntax/values";
 
@@ -160,6 +161,20 @@ export class PdfLayers implements Iterable<PdfLayer> {
     }
 
     return properties;
+  }
+}
+
+/** List the layers that came with the content of another document. */
+export function copyLayers(source: PdfLayers, target: PdfLayers, copier: ObjectCopier): void {
+  const known = new Set([...target].map(({ ref }) => ref));
+
+  for (const layer of source) {
+    const copy = copier.copyOf(layer.ref);
+    const dict = deref(copy);
+
+    if (copy instanceof PdfRef && dict instanceof PdfDict && !known.has(copy)) {
+      target.register(copy, dict, layer);
+    }
   }
 }
 

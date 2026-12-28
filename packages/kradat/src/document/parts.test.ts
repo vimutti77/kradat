@@ -306,6 +306,32 @@ describe("layers", () => {
 
     expect(visible()).toEqual([true, false]);
   });
+
+  it("come along with a page that is drawn on another one", () => {
+    // What was hidden in the other document could be seen here
+    const source = withPages(2);
+    const [first, second] = source.pages;
+    const layer = source.layers.add("draft", { visible: false, print: true });
+
+    source.layers.add("not used");
+    first.drawGroup({ layer }, group => group.drawText("draft", { x: 0, y: 20 }));
+    second.drawPage(first, { x: 0, y: 0 });
+
+    const pdf = PdfDocument.create();
+    const page = pdf.addPage();
+
+    page.drawPage(first, { x: 0, y: 0 });
+    page.drawPage(first, { x: 0, y: 200 });
+    page.drawPage(second, { x: 0, y: 400 });
+
+    const { layers } = reload(pdf);
+
+    expect([...layers].map(({ name, visible, print }) => [name, visible, print])).toEqual([
+      ["draft", false, true],
+    ]);
+    // The page that is already in the document has them there
+    expect(source.layers.size).toBe(2);
+  });
 });
 
 describe("addPagesFrom", () => {

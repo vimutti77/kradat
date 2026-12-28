@@ -6,7 +6,7 @@ import { joinAccents } from "../text/accents";
 import { PageText } from "../text/page-text";
 import { readGlyphs } from "../text/read-glyphs";
 import type { DocumentContext } from "./context";
-import { PdfLayers } from "./layers";
+import { copyLayers, PdfLayers } from "./layers";
 import { ownResources, PageContent, pageContent, pageResources } from "./page-content";
 import { sizeOf } from "./page-size";
 import type { PageEntry } from "./page-tree";
@@ -165,13 +165,8 @@ export class PdfPage extends Canvas {
   readText(): PageText {
     const { context, entry } = this;
     const fonts = context.fontCache;
-    const catalog = context.objects.trailer.dict("Root");
     const hidden = new Set(
-      catalog
-        ? [...new PdfLayers(context.objects, catalog)]
-            .filter(({ visible }) => !visible)
-            .map(({ ref }) => ref)
-        : [],
+      [...(layersOf(context) ?? [])].filter(({ visible }) => !visible).map(({ ref }) => ref),
     );
 
     return new PageText(
@@ -214,6 +209,12 @@ export class PdfPage extends Canvas {
       Group: copy(entry.dict.get("Group") ?? null),
     });
     const ref = target.objects.add(new PdfStream(dict, pageContent(entry.dict)));
+    const [from, to] = [layersOf(context), layersOf(target)];
+
+    // The document says which ones are hidden, and not the content
+    if (from && to && target !== context) {
+      copyLayers(from, to, target.copierFrom(context));
+    }
 
     this.forms.set(target, { ref, revision });
 
@@ -257,4 +258,10 @@ class Background extends Canvas {
   protected target(): DrawingTarget {
     return this.page.targetOn("back");
   }
+}
+
+function layersOf({ objects }: DocumentContext): PdfLayers | undefined {
+  const catalog = objects.trailer.dict("Root");
+
+  return catalog && new PdfLayers(objects, catalog);
 }

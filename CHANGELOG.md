@@ -26,6 +26,7 @@ still change, and this says what you have to change then.
   of files made with TCPDF.
 - Flattening also draws lines, shapes, arrows and handwriting of files that do not say how they look. Highlights like
   that are no longer drawn if they are hidden, and a color that does not exist is not an error anymore.
+- `page.drawPage()` with a page of another document leaves hidden layers hidden.
 
 ## 0.1.0
 
