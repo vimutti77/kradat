@@ -26,6 +26,17 @@ const TREE = {
   7: "(font)",
 };
 
+/** The pages below a node, which all have to be there and lead back to it */
+function leaves(node: PdfDict): PdfDict[] {
+  return node.array("Kids")!.flatMap(kid => {
+    const dict = (kid as PdfRef).value as PdfDict;
+
+    expect(dict.dict("Parent")).toBe(node);
+
+    return dict.has("Kids") ? leaves(dict) : [dict];
+  });
+}
+
 const loadTree = (): PdfDocument => PdfDocument.load(makePdf({ objects: TREE }));
 
 describe("PdfDocument", () => {
@@ -262,6 +273,17 @@ describe("pages", () => {
 
         saved.removePage(1);
         expect(widths(reload(saved))).toEqual(expected);
+      });
+
+      // The pages were found, but the new file had the same damage
+      it(`are in order in a new file: ${name}`, () => {
+        const pdf = PdfDocument.load(makePdf({ objects }));
+        const { catalog } = PdfDocument.load(pdf.save());
+        const pages = catalog.dict("Pages")!;
+
+        expect(pages.name("Type")).toBe("Pages");
+        expect(pages.number("Count")).toBe(expected.length);
+        expect(leaves(pages).map(leaf => leaf.numbers("MediaBox")?.[2])).toEqual(expected);
       });
     }
   });

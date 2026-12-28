@@ -8,6 +8,8 @@ still change, and this says what you have to change then.
 - All packages need Node.js 22 or later. Node.js 20 has not had any security fixes since April 2026.
 - `kradat` and `@kradat/sign` have no dependencies anymore. Encryption comes from Node.js and Bun, and browsers use
   code of Kradat.
+- Much faster, above all for reading text, and for files with PNG pictures or many form fields.
+- Files that are written anew have a page tree without damage, even if that of the original was damaged.
 
 ## 0.1.0
 

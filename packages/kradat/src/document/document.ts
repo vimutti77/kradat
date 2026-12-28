@@ -431,6 +431,8 @@ export class PdfDocument {
     this.context.settle();
 
     if (!incremental) {
+      this.tree.repair();
+
       return writeFile(store, { objectStreams, security, version: this.version });
     }
 

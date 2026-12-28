@@ -93,6 +93,13 @@ export class PageTree {
     entry.dict.delete("Parent");
   }
 
+  /** Make a damaged tree anew, for files that are written anew. */
+  repair(): void {
+    if (!this.sound) {
+      this.rebuild();
+    }
+  }
+
   /** Put what a page takes from above into the page itself. */
   settle(entry: PageEntry): void {
     for (const [key, value] of entry.inherited.entries()) {
