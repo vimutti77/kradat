@@ -291,9 +291,15 @@ function paletteAlpha(
   return mask;
 }
 
+/** Rows that are compressed in both ways to find out which one is better: so many, in so many places */
+const SAMPLE_ROWS = 16;
+const SAMPLE_PLACES = 8;
+
 /**
- * Compress pixels with the predictor for each row that leaves the smallest numbers. Photos
- * get much smaller this way.
+ * Compress pixels, with predictors or without them.
+ *
+ * With them, photos get about half as large. But screenshots get up to half as large again: the
+ * same letter is no longer the same bytes everywhere, so it is not found again.
  */
 function compress(
   pixels: Uint8Array,
@@ -302,18 +308,75 @@ function compress(
   bitsPerPixel: number,
 ): Uint8Array {
   const size = rowSize(width, bitsPerPixel);
-  const pixelSize = Math.max(1, bitsPerPixel >> 3);
-  const out = new Uint8Array((size + 1) * height);
+  const pixelSize = bitsPerPixel >> 3;
+  const every = height / SAMPLE_PLACES;
+  // Small images are tried as a whole
+  const places =
+    every <= SAMPLE_ROWS
+      ? [[0, height]]
+      : Array.from({ length: SAMPLE_PLACES }, (_, i) => {
+          const start = Math.floor(i * every);
+
+          return [start, start + SAMPLE_ROWS];
+        });
+  const compressRows = (rows: number[][], predict: boolean): Uint8Array => {
+    const out = new ByteBuffer(rows.reduce((sum, [from, to]) => sum + (to - from) * (size + 1), 0));
+
+    for (const [from, to] of rows) {
+      (predict ? predictRows : copyRows)(out, pixels, size, pixelSize, from, to);
+    }
+
+    return deflate(out.finish());
+  };
+  const plain = compressRows(places, false);
+  // Less than a byte for a pixel are colors of a palette or a few grays, where differences say nothing
+  const predicted = pixelSize > 0 ? compressRows(places, true) : plain;
+  const isBetter = predicted.length < plain.length;
+
+  if (places.length === 1) {
+    return isBetter ? predicted : plain;
+  }
+
+  return compressRows([[0, height]], isBetter);
+}
+
+/** Append rows as they are, each behind the number that says so. */
+function copyRows(
+  out: ByteBuffer,
+  pixels: Uint8Array,
+  size: number,
+  _pixelSize: number,
+  from: number,
+  to: number,
+): void {
+  for (let y = from; y < to; y++) {
+    out.push(0);
+    out.append(pixels.subarray(y * size, (y + 1) * size));
+  }
+}
+
+/**
+ * Append rows with the predictor for each that leaves the smallest numbers. The first one does not
+ * look at the row above it. In a sample, only the way with predictors would know that row.
+ */
+function predictRows(
+  out: ByteBuffer,
+  pixels: Uint8Array,
+  size: number,
+  pixelSize: number,
+  from: number,
+  to: number,
+): void {
   const tries = [0, 1, 2].map(() => new Uint8Array(size));
 
-  for (let y = 0; y < height; y++) {
+  for (let y = from; y < to; y++) {
     const row = y * size;
     const sums = [0, 0, 0];
 
     for (let i = 0; i < size; i++) {
       const value = pixels[row + i];
       const left = i >= pixelSize ? pixels[row + i - pixelSize] : 0;
-      const above = y > 0 ? pixels[row + i - size] : 0;
+      const above = y > from ? pixels[row + i - size] : 0;
 
       tries[0][i] = value;
       tries[1][i] = value - left;
@@ -327,12 +390,9 @@ function compress(
       }
     }
 
-    // Colors of a palette are no amounts, so differences between them say nothing
-    const best = bitsPerPixel < 8 ? 0 : sums.indexOf(Math.min(...sums));
+    const best = sums.indexOf(Math.min(...sums));
 
-    out[y * (size + 1)] = best;
-    out.set(tries[best], y * (size + 1) + 1);
+    out.push(best);
+    out.append(tries[best]);
   }
-
-  return deflate(out);
 }

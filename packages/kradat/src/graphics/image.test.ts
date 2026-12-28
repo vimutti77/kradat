@@ -25,6 +25,7 @@ function embed(file: Uint8Array, plugins?: PluginSet) {
 
   return {
     dict: stream.dict,
+    size: stream.data.length,
     pixels: [...decodeStream(stream).data],
     mask: mask && [...mask.data],
   };
@@ -77,6 +78,45 @@ describe("PNG files", () => {
 
     expect(pixels).toEqual([1, 2, 3, 4]);
     expect(mask).toBeUndefined();
+  });
+
+  // Each row had the predictor that made its numbers small. Screenshots got a third larger by that,
+  // because the same letter was no longer the same bytes everywhere
+  it("are compressed with predictors only if that makes them smaller", () => {
+    const width = 320;
+    let state = 1;
+    const random = () => (state = (state * 48271) % 0x7fffffff) / 0x7fffffff;
+    // On a light gray, because white is as good as 0 for finding the smallest numbers
+    const letters = Array.from({ length: 26 }, () =>
+      Array.from({ length: 96 }, () => (random() < 0.6 ? 230 : Math.floor(random() * 230))),
+    );
+    const text = Array.from({ length: 800 }, () => letters[Math.floor(random() * 26)]);
+    const screenshot = (x: number, y: number) =>
+      text[Math.floor(y / 12) * 40 + (x >> 3)][(y % 12) * 8 + (x & 7)];
+    const photo = (x: number, y: number) =>
+      Math.floor(128 + 90 * Math.sin(x / 40) * Math.cos(y / 30) + 4 * random());
+
+    // The first ones are tried as a whole, and of the others only some rows
+    for (const height of [48, 240]) {
+      const compare = (gray: (x: number, y: number) => number): number => {
+        const colors = Array.from({ length: height }, (_, y) =>
+          Array.from({ length: width }, (_, x) => gray(x, y)),
+        );
+        const { size, pixels } = embed(
+          png({
+            ...{ width, height, bits: 8, type: 4 },
+            rows: colors.map(row => [0, ...row.flatMap(value => [value, 255])]),
+          }),
+        );
+
+        expect(pixels).toEqual(colors.flat());
+
+        return size / deflate(Uint8Array.from(colors.flat())).length;
+      };
+
+      expect(compare(screenshot)).toBeLessThan(1.02);
+      expect(compare(photo)).toBeLessThan(0.75);
+    }
   });
 
   it("have palettes, with an opacity for each color", () => {
