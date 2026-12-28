@@ -188,9 +188,11 @@ export class PageTree {
   }
 
   private addEntry(raw: PdfValue, dict: PdfDict, inherited: PdfDict): void {
-    const ref = raw instanceof PdfRef ? raw : (this.store.refOf(dict) ?? this.store.add(dict));
+    const known = this.store.refOf(dict);
+    // Not that of a stream whose dictionary looks like a page
+    const ref = known ?? (deref(raw) === dict && raw instanceof PdfRef ? raw : undefined);
 
-    this.entries.push({ ref: this.store.refOf(dict) ?? ref, dict, inherited });
+    this.entries.push({ ref: ref ?? this.store.add(dict), dict, inherited });
   }
 
   /** Keep a new page from taking entries that were not meant for it. */

@@ -82,7 +82,10 @@ export function serialize(
 
 /** Write something that must not touch a word before it. */
 function writeWord(out: ByteBuffer, word: string): void {
-  if (out.length > 0 && CHAR_CLASS[out.reserve(0)[out.length - 1]] === REGULAR) {
+  const before = out.length > 0 ? out.reserve(0)[out.length - 1] : 0x20;
+
+  // Damaged files can have names without any letter, and only the slash of them is there
+  if (CHAR_CLASS[before] === REGULAR || before === 0x2f) {
     out.push(0x20);
   }
 

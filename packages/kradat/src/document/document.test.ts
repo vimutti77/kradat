@@ -269,6 +269,10 @@ describe("pages", () => {
         [4],
       ],
       "a page instead of the tree": [{ ...TREE, 1: "<</Pages 6 0 R>>" }, [3]],
+      "a page that is a stream": [
+        { 1: "<</Pages 6 0 R>>", 6: streamSource("", "/Type/Page/MediaBox[0 0 3 100]") },
+        [3],
+      ],
       "a page that is there twice": [{ ...TREE, 2: "<</Kids[6 0 R 6 0 R]/Count 2>>" }, [3, 3]],
       "pages that are not objects": [{ ...TREE, 2: `<</Kids[${page(8, 2)}]/Count 1>>` }, [8]],
       "wrong parents": [

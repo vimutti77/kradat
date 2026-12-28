@@ -64,6 +64,9 @@ describe("values", () => {
     expect(write(PdfName.of("A\n"))).toBe("/A#0a");
     expect(write(PdfName.of("AB+C-D_1.2,Bold"))).toBe("/AB+C-D_1.2,Bold");
     expect(write(PdfName.of(""))).toBe("/");
+    // It would become the start of what follows
+    expect(write([PdfName.of(""), 1, PdfName.of(""), PdfName.of("A")])).toBe("[/ 1//A]");
+    expect(write(new PdfDict({ "": true, A: PdfName.of("") }))).toBe("<</ true/A/>>");
     // Its second half is U+DC80, which on its own is a byte that is not UTF-8
     expect(write(PdfName.of("💀"))).toBe("/#f0#9f#92#80");
     expect(write(PdfName.of("💀\udce9"))).toBe("/#f0#9f#92#80#e9");
