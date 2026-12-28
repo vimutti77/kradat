@@ -7,6 +7,8 @@ still change, and this says what you have to change then.
 
 - Flattening also draws lines, shapes, arrows and handwriting of files that do not say how they look. Highlights like
   that are no longer drawn if they are hidden, and a color that does not exist is not an error anymore.
+- New: comments can be lines, arrows, rectangles, ellipses, polygons and handwriting: `page.annotations.addLine()` and
+  others. `annotation.replies` has the answers to a comment.
 
 ## 0.1.0
 

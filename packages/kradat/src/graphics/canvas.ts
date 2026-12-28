@@ -369,6 +369,17 @@ const isLayout = (content: TextContent | TextLayout): content is TextLayout =>
 const CAPS = { butt: 0, round: 1, square: 2 };
 const JOINS = { miter: 0, round: 1, bevel: 2 };
 
+/** Throws an error for a line that nobody can draw. */
+export function checkStroke({ strokeWidth = 1, dash = [] }: StrokeOptions): void {
+  if (!(strokeWidth >= 0)) {
+    throw new PdfError("invalid-use", `A line cannot be ${strokeWidth} wide`);
+  }
+
+  if (dash.length > 0 && (dash.some(item => !(item >= 0)) || dash.every(item => item === 0))) {
+    throw new PdfError("invalid-use", `Not lengths of dashes: ${dash.join(", ")}`);
+  }
+}
+
 function setStroke(out: ContentWriter, options: StrokeOptions): void {
   const { stroke, strokeWidth = 1, dash, dashOffset = 0, cap = "butt", join = "miter" } = options;
 
@@ -376,9 +387,7 @@ function setStroke(out: ContentWriter, options: StrokeOptions): void {
     out.color(stroke, "stroke");
   }
 
-  if (!(strokeWidth >= 0)) {
-    throw new PdfError("invalid-use", `A line cannot be ${strokeWidth} wide`);
-  }
+  checkStroke(options);
 
   if (strokeWidth !== 1) {
     out.op("w", strokeWidth);
@@ -393,10 +402,6 @@ function setStroke(out: ContentWriter, options: StrokeOptions): void {
   }
 
   if (dash?.length) {
-    if (dash.some(length => !(length >= 0)) || dash.every(length => length === 0)) {
-      throw new PdfError("invalid-use", `Not lengths of dashes: ${dash.join(", ")}`);
-    }
-
     out.value([...dash]).op("d", dashOffset);
   }
 }

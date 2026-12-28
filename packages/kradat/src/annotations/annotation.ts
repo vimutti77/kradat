@@ -106,6 +106,18 @@ export class PdfAnnotation {
     this.dict.set("F", value ? this.flags & ~(HIDDEN | NO_VIEW) : this.flags | HIDDEN);
   }
 
+  /** The comment that this one is an answer to. */
+  get replyTo(): PdfAnnotation | undefined {
+    const dict = answeredBy(this.dict);
+
+    return dict && [...this.page.annotations].find(other => other.dict === dict);
+  }
+
+  /** The answers to this comment, but not the answers to those. */
+  get replies(): PdfAnnotation[] {
+    return [...this.page.annotations].filter(({ dict }) => answeredBy(dict) === this.dict);
+  }
+
   /** Remove it from the page, with the answers to it. */
   remove(): void {
     const { dict, page, ref } = this;
@@ -251,6 +263,10 @@ function toQuad([a, b, c, d]: readonly [Point, Point, Point, Point]): Quad {
 }
 
 const orNothing = <T>(items: T[]): T[] | undefined => (items.length > 0 ? items : undefined);
+
+/** What a comment answers. Some only belong together, such as a line through a text and a new one */
+const answeredBy = (dict: PdfDict): PdfDict | undefined =>
+  dict.name("RT") === "Group" ? undefined : dict.dict("IRT");
 
 export function typeOf(dict: PdfDict): AnnotationType {
   const name = dict.name("Subtype") ?? "";

@@ -56,8 +56,9 @@ export function shapeOf(dict: PdfDict, toPage: Matrix): ((canvas: Canvas) => voi
       return canvas => {
         for (const line of dict.array("InkList") ?? []) {
           const [first, ...others] = points(toNumbers(deref(line)));
-          // A dot is a line to where it is
-          const path = first ? pathOf([first, ...(others.length > 0 ? others : [first])]) : "";
+          // A dot is a line that is too short to see. Some viewers leave out one without a length
+          const dot = first && { ...first, x: first.x + 0.01 };
+          const path = dot ? pathOf([first, ...(others.length > 0 ? others : [dot])]) : "";
 
           draw(canvas, path, { ...look, fill: undefined }, { cap: "round", join: "round" });
         }

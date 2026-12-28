@@ -1,15 +1,23 @@
 import type { PdfPage } from "../document/page";
-import { type Drawable, type Placement, sizeFor } from "../graphics/canvas";
+import {
+  checkStroke,
+  type Drawable,
+  type EllipseOptions,
+  type Placement,
+  sizeFor,
+} from "../graphics/canvas";
 import { type Color, componentsOf } from "../graphics/color";
-import { type Box, boxAround, boxToArray, type Point } from "../graphics/matrix";
+import { type Box, boxAround, boxToArray, Matrix, type Point } from "../graphics/matrix";
 import type { PdfStamp } from "../graphics/stamp";
 import { layoutText, type TextContent, type TextOptions } from "../graphics/text-layout";
-import { deref, PdfDict, PdfName, PdfString } from "../syntax/values";
+import { PdfError } from "../syntax/errors";
+import { deref, PdfDict, PdfName, PdfString, type PdfValue } from "../syntax/values";
 import { type Area, type Quad, quadsOf } from "../text/page-text";
 import { type PdfAnnotation, PdfLink, PdfTextMarkup, toAnnotation, typeOf } from "./annotation";
 import { newAppearance, PRINT } from "./appearance";
 import { writeDefaultAppearance } from "./default-appearance";
 import { drawMarkup, markupColor, type MarkupStyle } from "./markup";
+import { shapeOf } from "./shapes";
 import { type LinkTarget, setTarget } from "./target";
 
 /** What all comments have in common. */
@@ -52,8 +60,37 @@ export interface TextBoxOptions extends Omit<CommentOptions, "contents">, TextOp
 export interface StampOptions
   extends CommentOptions, Omit<Placement, "blend" | "rotate" | "opacity"> {}
 
+/** What can be at the end of a line. The names are those of PDF files, with a small first letter. */
+export type LineEnd =
+  "openArrow" | "closedArrow" | "circle" | "square" | "diamond" | "butt" | "slash";
+
+export interface OutlineOptions extends CommentOptions {
+  /** The color of the line. Defaults to red if there is no `fill` */
+  stroke?: Color;
+  /** Defaults to 1 */
+  strokeWidth?: number;
+  /** Lengths of dashes and gaps */
+  dash?: readonly number[];
+}
+
+export interface LineCommentOptions extends OutlineOptions {
+  from: Point;
+  to: Point;
+  /** What is at `from` */
+  start?: LineEnd;
+  /** What is at `to` */
+  end?: LineEnd;
+}
+
+export interface ShapeCommentOptions extends OutlineOptions {
+  /** The color of the area */
+  fill?: Color;
+}
+
 /** Notes have the same size in all viewers */
 const NOTE_SIZE = 20;
+
+const LINE_COLOR = markupColor("line");
 
 /**
  * Links and comments on a page. Form fields are not among them, but in `pdf.form`, although they
@@ -208,6 +245,77 @@ export class PdfAnnotations implements Iterable<PdfAnnotation> {
     );
   }
 
+  /** Draw a line that people can move and remove, unlike that of `drawLine()`. */
+  addLine({ from, to, start, end, ...options }: LineCommentOptions): PdfAnnotation {
+    const { stroke = LINE_COLOR, strokeWidth = 1 } = options;
+    const hasEnds = start !== undefined || end !== undefined;
+
+    return this.addShape(
+      "Line",
+      // Arrows are as large as the line is wide
+      around([from, to], strokeWidth * (hasEnds ? 9 : 0.5)),
+      { ...options, fill: hasEnds ? stroke : undefined, stroke },
+      {
+        L: this.numbersOf([from, to]),
+        LE: hasEnds ? [start, end].map(name => PdfName.of(capitalize(name ?? "none"))) : undefined,
+      },
+    );
+  }
+
+  /** Draw a rectangle that people can move and remove, unlike that of `drawRectangle()`. */
+  addRectangle({ x, y, width, height, ...options }: Box & ShapeCommentOptions): PdfAnnotation {
+    const corners = [
+      { x, y },
+      { x: x + width, y: y + height },
+    ];
+
+    return this.addShape("Square", around(corners, edgeOf(options) / 2), options);
+  }
+
+  /** Draw a circle or an ellipse around `x` and `y` that people can move and remove. */
+  addEllipse(
+    options: Pick<EllipseOptions, "x" | "y" | "radius" | "radiusX" | "radiusY"> &
+      ShapeCommentOptions,
+  ): PdfAnnotation {
+    const { x, y, radius, radiusX = radius, radiusY = radius, ...others } = options;
+
+    if (radiusX === undefined || radiusY === undefined) {
+      throw new PdfError("invalid-use", "An ellipse needs a radius, or both radiusX and radiusY");
+    }
+
+    const corners = [
+      { x: x - radiusX, y: y - radiusY },
+      { x: x + radiusX, y: y + radiusY },
+    ];
+
+    return this.addShape("Circle", around(corners, edgeOf(others) / 2), others);
+  }
+
+  /** Draw an area with these corners that people can move and remove. */
+  addPolygon(points: readonly Point[], options: ShapeCommentOptions = {}): PdfAnnotation {
+    if (points.length < 3) {
+      throw new PdfError("invalid-use", "An area needs three corners or more");
+    }
+
+    // Sharp corners are longer than the line is wide, up to 10 times (8.4.3.5)
+    return this.addShape("Polygon", around(points, edgeOf(options) * 5), options, {
+      Vertices: this.numbersOf(points),
+    });
+  }
+
+  /** Draw what somebody wrote or drew by hand: lines through points. */
+  addInk(lines: ReadonlyArray<readonly Point[]>, options: OutlineOptions = {}): PdfAnnotation {
+    const { strokeWidth = 1 } = options;
+
+    if (lines.length === 0 || lines.some(points => points.length === 0)) {
+      throw new PdfError("invalid-use", "A line needs one point or more");
+    }
+
+    return this.addShape("Ink", around(lines.flat(), strokeWidth / 2), options, {
+      InkList: lines.map(points => this.numbersOf(points)),
+    });
+  }
+
   /** Put a stamp on the page that people can move and remove, unlike with `drawStamp()`. */
   addStamp(stamp: Drawable, options: StampOptions): PdfAnnotation {
     const { x, y, fit, opacity } = options;
@@ -267,6 +375,49 @@ export class PdfAnnotations implements Iterable<PdfAnnotation> {
     return annotation;
   }
 
+  /** Add a shape that viewers know how to draw. Here it is drawn for those that do not. */
+  private addShape(
+    type: string,
+    box: Box,
+    options: ShapeCommentOptions,
+    entries: Record<string, PdfValue | undefined> = {},
+  ): PdfAnnotation {
+    const { fill, stroke = fill ? undefined : LINE_COLOR, strokeWidth = 1, dash } = options;
+    const { inverse } = this.page.matrix;
+
+    checkStroke(options);
+
+    const dict = this.newDict(type, box, {
+      ...comment(options),
+      // Without a line, viewers would draw a black one
+      C: stroke ? [...componentsOf(stroke)] : [],
+      IC: fill && [...componentsOf(fill)],
+      BS: new PdfDict({
+        W: stroke ? strokeWidth : 0,
+        S: PdfName.of(dash?.length ? "D" : "S"),
+        D: dash?.length ? [...dash] : undefined,
+      }),
+      ...entries,
+    });
+    const stamp = this.newStamp(box);
+    const draw = inverse && shapeOf(dict, inverse.then(Matrix.translate(-box.x, -box.y)));
+
+    if (draw) {
+      stamp.drawGroup({ opacity: options.opacity }, draw);
+    }
+
+    return this.add(toAnnotation(this.page, dict.set("AP", new PdfDict({ N: stamp.ref }))));
+  }
+
+  /** Points as PDF files have them */
+  private numbersOf(points: readonly Point[]): number[] {
+    return points.flatMap(point => {
+      const { x, y } = this.page.matrix.apply(point);
+
+      return [x, y];
+    });
+  }
+
   private newDict(type: string, box: Box, entries: ConstructorParameters<typeof PdfDict>[0]) {
     return new PdfDict({
       Type: PdfName.of("Annot"),
@@ -292,6 +443,17 @@ export class PdfAnnotations implements Iterable<PdfAnnotation> {
       }),
     );
   }
+}
+
+/** How wide the line around an area is. */
+const edgeOf = ({ fill, stroke, strokeWidth = 1 }: ShapeCommentOptions): number =>
+  stroke || !fill ? strokeWidth : 0;
+
+/** The box around points, with some space on all sides. */
+function around(points: readonly Point[], space: number): Box {
+  const { x, y, width, height } = boxAround(points);
+
+  return { x: x - space, y: y - space, width: width + 2 * space, height: height + 2 * space };
 }
 
 const within = (box: Box, { x, y }: Point): Point => ({ x: x - box.x, y: y - box.y });

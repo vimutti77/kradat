@@ -31,6 +31,27 @@ page.annotations.addTextBox("Checked", { x: 40, y: 100, stroke: "#c00" });
 The `style` of `addMarkup()` is `highlight`, `underline`, `strikeout` or `squiggly`. `addNote()` puts a small
 sign on the page that shows its text, and `addTextBox()` the text itself.
 
+Lines and shapes point to something, or go around it:
+
+```ts
+const comments = page.annotations;
+
+comments.addLine({ from: { x: 200, y: 90 }, to: { x: 260, y: 60 }, end: "closedArrow" });
+comments.addRectangle({
+  x: 260,
+  y: 40,
+  width: 80,
+  height: 24,
+  strokeWidth: 2,
+  contents: "Too much?",
+});
+comments.addEllipse({ x: 100, y: 200, radius: 20, stroke: "#06c", fill: "#cdf", opacity: 0.5 });
+```
+
+They have a red line if you do not give a color. `addPolygon()` takes the corners of an area, and `addInk()` the
+points of lines that somebody drew. A line can start and end with `openArrow`, `closedArrow`, `circle`, `square`,
+`diamond`, `butt` or `slash`.
+
 A comment can also look like anything that you can [draw](drawing.md):
 
 ```ts
@@ -56,6 +77,9 @@ for (const annotation of page.annotations) {
   }
 }
 ```
+
+Comments can be answers to others. `annotation.replies` has the answers to one, and `annotation.replyTo` is the
+comment that one answers.
 
 ## Flatten: make them a part of the page
 
