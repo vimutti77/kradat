@@ -6,8 +6,11 @@
 import { describe, expect, it } from "bun:test";
 
 import type { PdfLink } from "../annotations/annotation";
+import type { TextContent, TextLayout } from "../graphics/text-layout";
 import { PdfDict, PdfName, PdfString } from "../syntax/values";
 import { PdfDocument } from "./document";
+
+const COLORS = ["#000", "#c00"] as const;
 
 const place = { x: 10, y: 10, width: 50, height: 12 };
 
@@ -115,6 +118,23 @@ describe("many", () => {
     }
 
     expect(lines).toEqual(pdf.layoutText(text, options).lines.map(line => line.text));
+  });
+
+  // Such as a program whose words have colors
+  it("parts of a text that look different", () => {
+    const pdf = PdfDocument.create();
+    const parts = numbers(50_000).map(i => ({ text: "word ", color: COLORS[i % 2] }));
+    let rest: TextContent | undefined = parts;
+    let count = 0;
+
+    while (rest) {
+      const layout: TextLayout = pdf.layoutText(rest, { width: 500, height: 700 });
+
+      count += layout.lines.map(line => line.text).join("").length;
+      ({ rest } = layout);
+    }
+
+    expect(count).toBe(50_000 * 5);
   });
 
   it("links to places with a name", () => {

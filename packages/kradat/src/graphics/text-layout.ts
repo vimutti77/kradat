@@ -482,10 +482,27 @@ class Layout {
     }
   }
 
+  /** Which run a character belongs to. */
+  private indexOfRun(at: number): number {
+    let [low, high] = [0, this.runs.length - 1];
+
+    while (low < high) {
+      const middle = Math.ceil((low + high) / 2);
+
+      if (this.runs[middle].start <= at) {
+        low = middle;
+      } else {
+        high = middle - 1;
+      }
+    }
+
+    return low;
+  }
+
   private runAt(index: number): Run {
     // An empty text has no runs, but still the height of a line
     return (
-      this.runs.findLast(run => run.start <= index) ?? {
+      this.runs[this.indexOfRun(index)] ?? {
         text: "",
         start: 0,
         style: resolveStyle({}, this.options),
@@ -502,7 +519,8 @@ class Layout {
   private piece(paragraph: Paragraph, start: number, end: number): Piece {
     const shaped: Shaped[] = [];
 
-    for (const run of this.runs) {
+    for (let i = this.indexOfRun(start); this.runs[i]?.start < end; i++) {
+      const run = this.runs[i];
       const runEnd = Math.min(end, run.start + run.text.length);
 
       for (let at = Math.max(start, run.start); at < runEnd;) {
@@ -820,6 +838,7 @@ class Layout {
   /** The text from a place in a paragraph on, with its looks. */
   private contentFrom(start: number, paragraph: Paragraph): TextRun[] {
     const rest = this.runs
+      .slice(this.indexOfRun(start))
       .filter(run => run.start + run.text.length > start)
       .map(run => ({ ...run.source, text: run.text.slice(Math.max(start - run.start, 0)) }));
 
