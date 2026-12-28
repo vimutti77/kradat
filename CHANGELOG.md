@@ -16,6 +16,8 @@ still change, and this says what you have to change then.
 - Files that are written anew have a page tree without damage, even if that of the original was damaged.
 - Damaged fonts and PNG files no longer take minutes or all memory, and damaged keys and pictures give a `PdfError`.
 - Files with names that have no letters can be read again after they were saved.
+- Pages are found also if the page tree is damaged or lost, and form fields if the fields above them do not list them.
+- Some protected files could not be opened anymore after they were saved.
 
 ## 0.1.0
 

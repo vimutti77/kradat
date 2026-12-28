@@ -126,6 +126,8 @@ export class PageTree {
   }
 
   private read(): void {
+    // Documents can have no pages. But if the tree is damaged, they can be there anyway
+    const isEmpty = this.catalog.dict("Pages")?.array("Kids")?.length === 0;
     const root = this.root();
 
     if (!root.has("Kids") && isPage(root)) {
@@ -172,7 +174,37 @@ export class PageTree {
       }
     }
 
+    if (this.entries.length === 0 && !isEmpty) {
+      this.findLost();
+    }
+
     this.sound &&= root.number("Count") === this.entries.length;
+  }
+
+  /** Find the pages that the tree does not lead to. */
+  private findLost(): void {
+    for (const num of this.store.numbers()) {
+      const dict = this.store.get(num);
+
+      if (dict instanceof PdfDict && isName(dict.raw("Type"), "Page")) {
+        const above: PdfDict[] = [];
+
+        for (let node = dict.dict("Parent"); node && !above.includes(node);) {
+          above.push(node);
+          node = node.dict("Parent");
+        }
+
+        this.addEntry(
+          this.store.ref(num),
+          dict,
+          above.reduceRight(
+            (inherited, node) => this.level(node, inherited).inherited,
+            new PdfDict(),
+          ),
+        );
+        this.sound = false;
+      }
+    }
   }
 
   private level(dict: PdfDict, above: PdfDict): Level {

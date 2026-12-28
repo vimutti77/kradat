@@ -12,6 +12,7 @@ import {
   isName,
   type PdfArray,
   PdfDict,
+  PdfName,
   PdfRef,
   PdfStream,
   PdfString,
@@ -321,6 +322,7 @@ export class ObjectStore implements RefTarget {
     }
 
     this.addPackedEntries(found, entries);
+    this.useSize(highestKey(entries) + 1);
 
     const isCatalog = (value: PdfValue | undefined): boolean => {
       const target = deref(value);
@@ -328,7 +330,8 @@ export class ObjectStore implements RefTarget {
       return target instanceof PdfDict && target.dict("Pages") !== undefined;
     };
     const trailer = found.trailers.find(candidate => isCatalog(candidate.raw("Root")));
-    const root = trailer?.raw("Root") ?? this.findCatalog(found, isCatalog);
+    const root =
+      trailer?.raw("Root") ?? this.findCatalog(found, isCatalog) ?? this.catalogWithoutPages(found);
 
     if (!root) {
       throw new PdfError("invalid-file", "This is not a PDF, or it is too damaged to read");
@@ -340,8 +343,6 @@ export class ObjectStore implements RefTarget {
     for (const key of ["Info", "ID"]) {
       this.trailer.set(key, found.trailers.find(candidate => candidate.has(key))?.raw(key));
     }
-
-    this.useSize(highestKey(entries) + 1);
   }
 
   private findCatalog(
@@ -367,6 +368,19 @@ export class ObjectStore implements RefTarget {
     }
 
     return undefined;
+  }
+
+  /** A catalog that does not lead to the pages, or a new one, if the file has any pages. */
+  private catalogWithoutPages({ catalogs }: FoundObjects): PdfRef | undefined {
+    const hasPages = this.numbers().some(num => {
+      const value = this.get(num);
+
+      return value instanceof PdfDict && isName(value.raw("Type"), "Page");
+    });
+
+    return hasPages
+      ? (catalogs[0] ?? this.add(new PdfDict({ Type: PdfName.of("Catalog") })))
+      : undefined;
   }
 
   /** Objects in object streams, unless there is a newer one with the number. */

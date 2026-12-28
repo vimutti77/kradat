@@ -4,7 +4,7 @@ import { ascii, randomBytes, sameBytes } from "./bytes";
 import { decryptCbc, encryptCbc, md5, sha256, sha384, sha512 } from "./crypto";
 import { PdfError } from "./errors";
 import { encodeText } from "./text-string";
-import { isName, PdfDict, PdfName, PdfStream, PdfString, type PdfValue } from "./values";
+import { deref, isName, PdfDict, PdfName, PdfStream, PdfString, type PdfValue } from "./values";
 
 type Method = "none" | "rc4" | "aes-128" | "aes-256";
 
@@ -245,6 +245,37 @@ function passwordBytes(password: string, revision: number): Uint8Array[] {
   return [encodeText(password), encoder.encode(password)];
 }
 
+/** How deep values in the encryption dictionary can be in each other. It takes 3 */
+const MAX_DEPTH = 8;
+
+/**
+ * The encryption dictionary with everything that it refers to in it. Other objects can be encrypted
+ * themselves, and then nobody could find out how to read them.
+ */
+function inOne(value: PdfValue, depth = 0): PdfValue {
+  const target = deref(value);
+
+  if (depth > MAX_DEPTH) {
+    return null;
+  }
+
+  if (Array.isArray(target)) {
+    return target.map(item => inOne(item, depth + 1));
+  }
+
+  return target instanceof PdfDict ? dictInOne(target, depth) : target;
+}
+
+function dictInOne(dict: PdfDict, depth = 0): PdfDict {
+  const copy = new PdfDict();
+
+  for (const [key, item] of dict.entries()) {
+    copy.set(key, inOne(item, depth + 1));
+  }
+
+  return copy;
+}
+
 /** Encrypts and decrypts the objects of a file. */
 export class Security {
   private constructor(
@@ -271,7 +302,8 @@ export class Security {
   }
 
   /** Read an encryption dictionary. Throws `password` if the password is not right. */
-  static open(dict: PdfDict, id: Uint8Array, password = ""): Security {
+  static open(inFile: PdfDict, id: Uint8Array, password = ""): Security {
+    const dict = dictInOne(inFile);
     const version = dict.number("V") ?? 0;
     const revision = dict.number("R") ?? 0;
 

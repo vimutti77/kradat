@@ -275,6 +275,16 @@ describe("pages", () => {
       ],
       "a page that is there twice": [{ ...TREE, 2: "<</Kids[6 0 R 6 0 R]/Count 2>>" }, [3, 3]],
       "pages that are not objects": [{ ...TREE, 2: `<</Kids[${page(8, 2)}]/Count 1>>` }, [8]],
+      "nothing usable in Kids": [
+        {
+          ...TREE,
+          2: "<</Kids[0 0 R(3 0 R)]/Count 3/MediaBox[0 0 7 100]>>",
+          6: "<</Type/Page/Parent 2 0 R>>",
+        },
+        [1, 2, 7],
+      ],
+      "no tree": [{ 1: "<</Type/Catalog/Pages 9 0 R>>", 4: page(4, 2), 5: page(5, 2) }, [4, 5]],
+      "no catalog": [{ 4: page(4, 2), 5: page(5, 2) }, [4, 5]],
       "wrong parents": [
         { ...TREE, 4: page(1, 6, "/Rotate 0"), 5: page(2, 4, "/Rotate 0") },
         [1, 2, 3],
@@ -308,6 +318,17 @@ describe("pages", () => {
         expect(leaves(pages).map(leaf => leaf.numbers("MediaBox")?.[2])).toEqual(expected);
       });
     }
+  });
+
+  // The pages are still in the file, and are looked for in damaged ones
+  it("that were all removed do not come back", () => {
+    const pdf = PdfDocument.load(makePdf({ objects: TREE }));
+
+    for (let i = 0; i < 3; i++) {
+      pdf.removePage(0);
+    }
+
+    expect(PdfDocument.load(pdf.save({ incremental: true })).pages).toHaveLength(0);
   });
 
   it("that were removed leave the file, also if a bookmark refers to them", () => {

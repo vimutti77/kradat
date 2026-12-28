@@ -72,8 +72,10 @@ export class FormObjects {
 
   /** All fields with a value, in the order of the file. */
   nodes(): FieldNode[] {
-    const nodes: FieldNode[] = [];
+    // By their fields
+    const nodes = new Map<PdfDict, FieldNode>();
     const seen = new Set<PdfDict>();
+    const onPages = this.widgetPages();
 
     const visit = (dict: PdfDict, above: PdfDict[], prefix: string): void => {
       if (seen.has(dict) || above.length > MAX_DEPTH) {
@@ -82,8 +84,7 @@ export class FormObjects {
 
       seen.add(dict);
 
-      const part = dict.text("T");
-      const name = [prefix, part].filter(text => text !== undefined && text !== "").join(".");
+      const name = joinNames([prefix, dict.text("T")]);
       const chain = [dict, ...above];
       const kids = dictsIn(dict.array("Kids")).filter(kid => !seen.has(kid));
       const fields = kids.filter(kid => kid.has("T"));
@@ -93,11 +94,14 @@ export class FormObjects {
         seen.add(widget);
       }
 
-      if (fields.length === 0 || widgets.length > 0) {
-        const isWidget =
-          kids.length === 0 && (dict.name("Subtype") === "Widget" || dict.has("Rect"));
+      // Some have fields below them, and are on a page as well
+      const isWidget =
+        kids.length === 0
+          ? dict.name("Subtype") === "Widget" || dict.has("Rect")
+          : widgets.length === 0 && onPages.has(dict);
 
-        nodes.push({ name, chain, widgets: isWidget ? [dict] : widgets });
+      if (fields.length === 0 || widgets.length > 0 || isWidget) {
+        nodes.set(dict, { name, chain, widgets: isWidget ? [dict] : widgets });
       }
 
       for (const field of fields) {
@@ -110,17 +114,36 @@ export class FormObjects {
     }
 
     // Some programs forget to list the fields that they put on a page
-    for (const widget of this.widgetPages().keys()) {
-      if (!seen.has(widget)) {
-        const top = topOf(widget);
+    for (const widget of onPages.keys()) {
+      if (seen.has(widget)) {
+        continue;
+      }
 
-        if (top.has("T")) {
-          visit(top, [], "");
+      const above = chainOf(widget).slice(1);
+      const top = above.at(-1) ?? widget;
+
+      if (top.has("T")) {
+        visit(top, [], "");
+      }
+
+      // It knows the field above it, but that one does not know it
+      if (!seen.has(widget) && above.length > 0) {
+        const name = joinNames(above.map(dict => dict.text("T")).reverse());
+        const field = nodes.get(above[0]);
+
+        if (widget.has("T")) {
+          visit(widget, above, name);
+        } else if (field) {
+          field.widgets.push(widget);
+        } else if (name) {
+          nodes.set(above[0], { name, chain: above, widgets: [widget] });
         }
       }
     }
 
-    return nodes.filter(({ chain, widgets }) => valueIn(chain, "FT") || widgets.length > 0);
+    return [...nodes.values()].filter(
+      ({ chain, widgets }) => valueIn(chain, "FT") || widgets.length > 0,
+    );
   }
 
   pageOf(widget: PdfDict): PdfPage | undefined {
@@ -302,7 +325,13 @@ export class FormObjects {
     }
 
     for (const parent of node.chain.slice(1)) {
-      const kids = without(parent.array("Kids"));
+      const before = parent.array("Kids") ?? [];
+      const kids = without(before);
+
+      if (kids.length === before.length) {
+        // It does not know of this field, and can be one itself
+        break;
+      }
 
       parent.set("Kids", kids);
 
@@ -367,7 +396,8 @@ export function valueIn(chain: readonly PdfDict[], key: string) {
 export function chainOf(field: PdfDict): PdfDict[] {
   const chain = [field];
 
-  for (let above = field.dict("Parent"); above && chain.length <= MAX_DEPTH;) {
+  // Damaged files have fields that are above themselves
+  for (let above = field.dict("Parent"); above && !chain.includes(above);) {
     chain.push(above);
     above = above.dict("Parent");
   }
@@ -375,5 +405,6 @@ export function chainOf(field: PdfDict): PdfDict[] {
   return chain;
 }
 
-/** The field at the top, for a widget that is on a page. */
-const topOf = (widget: PdfDict): PdfDict => chainOf(widget).at(-1) ?? widget;
+/** The full name of a field, from its own and those above it. The one at the top comes first */
+const joinNames = (names: ReadonlyArray<string | undefined>): string =>
+  names.filter(name => name !== undefined && name !== "").join(".");

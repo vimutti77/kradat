@@ -180,6 +180,37 @@ describe("reading a form", () => {
     expect(pdf.form.get("b")?.places).toHaveLength(2);
   });
 
+  // They were lost, and flattening the form left them on the page
+  it("finds fields that those above them do not know", () => {
+    const load = () =>
+      withFields(["/T(a)/FT/Tx/V(1)/Parent 10 0 R" + WIDGET, "/T(b)/FT/Tx/V(2)/Kids[20 0 R]"], {
+        onPage: [10, 20, 21, 22],
+        objects: {
+          20: `<</Parent 11 0 R${WIDGET}>>`,
+          21: `<</Parent 11 0 R${WIDGET}>>`,
+          22: `<</T(c)/FT/Tx/V(3)/Parent 10 0 R${WIDGET}>>`,
+        },
+      });
+    const pdf = load();
+    const expected = { a: "1", "a.c": "3", b: "2" };
+
+    expect(pdf.form.values).toEqual(expected);
+    expect(pdf.form.get("b")?.places).toHaveLength(2);
+
+    const copy = PdfDocument.create();
+
+    copy.addPagesFrom(pdf);
+    expect(reload(copy).form.values).toEqual(expected);
+
+    pdf.form.get("a.c")?.remove();
+    expect(reload(pdf).form.values).toEqual({ a: "1", b: "2" });
+
+    const flat = load();
+
+    flat.flatten();
+    expect(reload(flat).form.size).toBe(0);
+  });
+
   it("reads each field once, also if fields contain themselves", () => {
     const pdf = withFields(["/T(a)/FT/Tx/Kids[10 0 R 20 0 R]", "/T(a)/FT/Tx/V(second)"], {
       onPage: [20],
