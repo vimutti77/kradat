@@ -15,13 +15,45 @@ export type { PdfPage, Rotation } from "./document/page";
 export { inch, mm, type PageSize, type PageSizeName } from "./document/page-size";
 export {
   type AddPageOptions,
+  type CreateOptions,
   type LoadOptions,
   PDF,
   type Protection,
   type SaveOptions,
 } from "./document/pdf";
+export { Font, type FontOptions } from "./fonts/font";
+export type { FontMetrics } from "./fonts/metrics";
+export type { ShapedGlyph, TextShaper } from "./fonts/shaping";
+export type { StandardFontName } from "./fonts/standard-14";
+export type {
+  Canvas,
+  DrawOptions,
+  EllipseOptions,
+  GroupOptions,
+  LineOptions,
+  PathOptions,
+  Placement,
+  RectangleOptions,
+  ShapeOptions,
+  StrokeOptions,
+  TextPlacement,
+} from "./graphics/canvas";
 export type { Color } from "./graphics/color";
+export type { BlendMode } from "./graphics/content";
+export { PdfImage } from "./graphics/image";
 export { type Box, Matrix, type Point } from "./graphics/matrix";
+export type { PdfStamp } from "./graphics/stamp";
+export type {
+  FontChoice,
+  TextContent,
+  TextFragment,
+  TextLayout,
+  TextLine,
+  TextOptions,
+  TextRun,
+  TextStyle,
+} from "./graphics/text-layout";
+export type { DecodedImage, ImageDecoder, PdfPlugin } from "./plugins/plugins";
 export { PdfError, type PdfErrorCode } from "./syntax/errors";
 export { type DecodedStream, decodeStream } from "./syntax/filters";
 export type { EncryptionAlgorithm, EncryptOptions, Permissions } from "./syntax/security";

@@ -162,7 +162,7 @@ class SimpleFont implements PdfFont {
     }
 
     if (this.standard) {
-      return namedEncoding(this.standard.encoding);
+      return this.standard.encoding;
     }
 
     if (this.file instanceof TrueTypeFont && !this.file.cmap.unicode && this.file.cmap.get(1, 0)) {
@@ -197,10 +197,7 @@ class SimpleFont implements PdfFont {
       const name = this.encoding[code];
 
       if (standard) {
-        return (
-          (name === undefined ? undefined : standard.width(name)) ??
-          (standard.metrics.fixedPitch ? 600 : 0)
-        );
+        return standard.width(name === undefined ? 0 : standard.glyphNamed(name));
       }
 
       // Files with widths leave out those of the glyphs they do not use

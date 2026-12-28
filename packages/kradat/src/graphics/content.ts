@@ -1,0 +1,184 @@
+/** Writes the operators that draw a page (ISO 32000-1, 7.8.2 and Annex A). */
+
+import { ascii, ByteBuffer } from "../syntax/bytes";
+import { PdfError } from "../syntax/errors";
+import { serialize } from "../syntax/serialize";
+import type { ObjectStore } from "../syntax/store";
+import { PdfDict, PdfName, type PdfRef, type PdfValue } from "../syntax/values";
+import { type Color, componentsOf } from "./color";
+import type { Matrix } from "./matrix";
+
+/** A number with as many digits as make a difference, and never with an exponent. */
+export function formatCoordinate(value: number): string {
+  // Usually the result of a calculation with something undefined
+  if (!(Math.abs(value) < 1e15)) {
+    throw new PdfError("invalid-use", `Not a position or size: ${value}`);
+  }
+
+  return String(Math.round(value * 1e4) / 1e4 || 0);
+}
+
+/** Kinds of things that content refers to by name (7.8.3) */
+export type ResourceKind = "ExtGState" | "Font" | "Pattern" | "Properties" | "Shading" | "XObject";
+
+const PREFIXES: Record<ResourceKind, string> = {
+  ExtGState: "GS",
+  Font: "F",
+  Pattern: "P",
+  Properties: "L",
+  Shading: "Sh",
+  XObject: "X",
+};
+
+/** Gives names to what content uses, in the dictionary that the content belongs to. */
+export class Resources {
+  private readonly names = new Map<PdfRef, string>();
+
+  /**
+   * @param dict Its own dictionary, that nothing else uses
+   * @param taken Names that content uses already, even if the dictionary does not have them
+   */
+  constructor(
+    readonly dict: PdfDict,
+    private readonly taken: ReadonlySet<string> = new Set(),
+  ) {}
+
+  /** The name of an object. It is added if it is not there yet. */
+  nameOf(kind: ResourceKind, ref: PdfRef): string {
+    let name = this.names.get(ref);
+
+    if (name === undefined) {
+      const entries = this.dict.dict(kind) ?? new PdfDict();
+
+      this.dict.set(kind, entries);
+      name =
+        entries.keys().find(key => entries.raw(key) === ref) ??
+        this.unusedName(entries, PREFIXES[kind]);
+      entries.set(name, ref);
+      this.names.set(ref, name);
+    }
+
+    return name;
+  }
+
+  private unusedName(entries: PdfDict, prefix: string): string {
+    let number = entries.size + 1;
+
+    while (entries.has(`${prefix}${number}`) || this.taken.has(`${prefix}${number}`)) {
+      number++;
+    }
+
+    return `${prefix}${number}`;
+  }
+}
+
+/** Collects operators. */
+export class ContentWriter {
+  private readonly buffer = new ByteBuffer();
+
+  get length(): number {
+    return this.buffer.length;
+  }
+
+  get bytes(): Uint8Array {
+    return this.buffer.finish();
+  }
+
+  /** Add an operator with its operands in front. */
+  op(operator: string, ...operands: Array<number | string>): this {
+    for (const operand of operands) {
+      this.buffer.text(typeof operand === "number" ? formatCoordinate(operand) : operand);
+      this.buffer.push(0x20);
+    }
+
+    this.buffer.text(operator);
+    this.buffer.push(0x0a);
+
+    return this;
+  }
+
+  /** Add a value, as an operand of the operator that comes next. */
+  value(value: PdfValue): this {
+    serialize(this.buffer, value, () => {
+      throw new TypeError("Content cannot refer to objects");
+    });
+    this.buffer.push(0x20);
+
+    return this;
+  }
+
+  raw(bytes: Uint8Array | string): this {
+    this.buffer.append(typeof bytes === "string" ? ascii(bytes) : bytes);
+
+    return this;
+  }
+
+  transform({ a, b, c, d, e, f }: Matrix): this {
+    // The factors need more digits than positions, because they are multiplied by them
+    const factor = (value: number) => String(Math.round(value * 1e8) / 1e8 || 0);
+
+    return this.op("cm", ...[a, b, c, d].map(value => plain(factor(value))), e, f);
+  }
+
+  /** Set the color for areas or for lines. */
+  color(color: Color, use: "fill" | "stroke"): this {
+    const components = componentsOf(color);
+    const operator = { 1: "g", 3: "rg", 4: "k" }[components.length] ?? "g";
+
+    return this.op(use === "fill" ? operator : operator.toUpperCase(), ...components);
+  }
+}
+
+/** Numbers below 0.000001 have an exponent, which PDF does not know */
+const plain = (text: string): string => (text.includes("e") ? "0" : text);
+
+/** Parameters that only a dictionary can set (8.4.5). */
+export interface DrawingState {
+  /** 0 for invisible to 1 */
+  opacity?: number;
+  blend?: BlendMode;
+}
+
+/** How colors mix with what is behind them, as in CSS */
+export type BlendMode =
+  | "normal"
+  | "multiply"
+  | "screen"
+  | "overlay"
+  | "darken"
+  | "lighten"
+  | "color-dodge"
+  | "color-burn"
+  | "hard-light"
+  | "soft-light"
+  | "difference"
+  | "exclusion"
+  | "hue"
+  | "saturation"
+  | "color"
+  | "luminosity";
+
+/** The dictionaries for drawing states. A document has only one for each. */
+export class DrawingStates {
+  private readonly refs = new Map<string, PdfRef>();
+
+  constructor(private readonly objects: ObjectStore) {}
+
+  get({ opacity = 1, blend = "normal" }: DrawingState): PdfRef {
+    const key = `${opacity} ${blend}`;
+    let ref = this.refs.get(key);
+
+    if (!ref) {
+      ref = this.objects.add(
+        new PdfDict({ CA: opacity, ca: opacity, BM: PdfName.of(blendName(blend)) }),
+      );
+      this.refs.set(key, ref);
+    }
+
+    return ref;
+  }
+}
+
+/** `color-dodge` is `ColorDodge` in PDF files */
+const blendName = (blend: BlendMode): string =>
+  blend.replace(/(?:^|-)([a-z])/g, (_, letter: string) => letter.toUpperCase());

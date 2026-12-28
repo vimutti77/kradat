@@ -1,5 +1,7 @@
 /** Sizes of paper, in points: 1/72 of an inch. */
 
+import { PdfError } from "../syntax/errors";
+
 const PAGE_SIZES = {
   a0: [2383.94, 3370.39],
   a1: [1683.78, 2383.94],
@@ -21,6 +23,10 @@ export type PageSize = PageSizeName | { width: number; height: number };
 
 export function sizeOf(size: PageSize, landscape = false): { width: number; height: number } {
   const [width, height] = typeof size === "string" ? PAGE_SIZES[size] : [size.width, size.height];
+
+  if (!(width > 0 && height > 0)) {
+    throw new PdfError("invalid-use", `A page cannot be ${width} × ${height}`);
+  }
 
   return landscape
     ? { width: Math.max(width, height), height: Math.min(width, height) }

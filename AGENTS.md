@@ -27,8 +27,8 @@ packages/
     src/
       syntax/      bytes ↔ objects: reader, filters, cross-references, encryption, writer
       fonts/       font files, encodings, embedding
-      graphics/    page content, colors, images
       plugins/     what other packages can add
+      graphics/    page content, colors, images
       text/        extraction and search
       annotations/
       forms/

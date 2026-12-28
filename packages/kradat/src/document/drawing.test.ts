@@ -1,0 +1,619 @@
+import { bytesOf, makeJpeg, makePdf, makeTrueType, streamSource, textOf } from "@kradat/test-utils";
+import { describe, expect, it } from "bun:test";
+
+import { Font } from "../fonts/font";
+import { readFont } from "../fonts/read-font";
+import type { Canvas } from "../graphics/canvas";
+import { Matrix } from "../graphics/matrix";
+import { readContent } from "../graphics/read-content";
+import { PdfDict, PdfName, PdfStream, PdfString, type PdfValue } from "../syntax/values";
+import type { PdfPage } from "./page";
+import { pageContent } from "./page-content";
+import { PDF } from "./pdf";
+
+const IMAGE = makeJpeg({ width: 30, height: 20, components: 3 });
+
+const newPage = (): PdfPage => PDF.create().addPage({ size: { width: 200, height: 100 } });
+
+/** The operators that a page has, one in each line */
+function contentOf(page: PdfPage): string[] {
+  page.context.settle();
+
+  return textOf(pageContent(page.dict)).split("\n").filter(Boolean);
+}
+
+/** What one drawing writes, without what puts the first corner to the top */
+function drawn(draw: (canvas: Canvas) => void): string[] {
+  const page = newPage();
+
+  draw(page);
+
+  const lines = contentOf(page);
+
+  expect(lines.slice(0, 3)).toEqual(["q", "1 0 0 -1 0 100 cm", "q"]);
+  expect(lines.slice(-2)).toEqual(["Q", "Q"]);
+
+  return lines.slice(3, -2);
+}
+
+const resource = (page: PdfPage, kind: string, name: string): PdfDict | undefined =>
+  page.dict.dict("Resources")?.dict(kind)?.dict(name);
+
+/** The text of a page, by the fonts in it */
+function textIn(page: PdfPage): string {
+  let text = "";
+  let font: PdfDict | undefined;
+
+  page.context.settle();
+  readContent(pageContent(page.dict), (operator, operands) => {
+    if (operator === "Tf" && operands[0] instanceof PdfName) {
+      font = resource(page, "Font", operands[0].text);
+    }
+
+    for (const item of operands.flat<PdfValue[]>()) {
+      if (operator.startsWith("T") && item instanceof PdfString && font) {
+        text += readFont(font)
+          .glyphs(item.bytes)
+          .map(glyph => glyph.text)
+          .join("");
+      }
+    }
+  });
+
+  return text;
+}
+
+describe("Shapes", () => {
+  it("are black without a color", () => {
+    expect(drawn(page => page.drawRectangle({ x: 10, y: 20, width: 30, height: 40 }))).toEqual([
+      "0 0 0 rg",
+      "10 20 30 40 re",
+      "f",
+    ]);
+  });
+
+  it("have an area and a line", () => {
+    const lines = drawn(page =>
+      page.drawEllipse({
+        x: 50,
+        y: 50,
+        radius: 10,
+        fill: "#f00",
+        stroke: { gray: 0.5 },
+        strokeWidth: 2,
+        dash: [3, 1],
+        dashOffset: 1,
+        cap: "round",
+        join: "bevel",
+      }),
+    );
+
+    expect(lines.slice(0, 7)).toEqual([
+      "1 0 0 rg",
+      "0.5 G",
+      "2 w",
+      "1 J",
+      "2 j",
+      "[3 1] 1 d",
+      "60 50 m",
+    ]);
+    expect(lines.at(-1)).toBe("B");
+    expect(
+      drawn(page => page.drawRectangle({ x: 0, y: 0, width: 1, height: 1, stroke: "#000" })).at(-1),
+    ).toBe("S");
+  });
+
+  it("are lines", () => {
+    expect(drawn(page => page.drawLine({ from: { x: 1, y: 2 }, to: { x: 3, y: 4 } }))).toEqual([
+      "0 0 0 RG",
+      "1 2 m",
+      "3 4 l",
+      "S",
+    ]);
+  });
+
+  it("are paths at any place and size", () => {
+    expect(
+      drawn(page => page.drawPath("M0 0H1V1Z", { x: 5, y: 6, scale: 2, fillRule: "evenodd" })),
+    ).toEqual(["2 0 0 2 5 6 cm", "0 0 0 rg", "0 0 m", "1 0 l", "1 1 l", "h", "f*"]);
+  });
+
+  it("turn around their position", () => {
+    const [turn] = drawn(page =>
+      page.drawRectangle({ x: 10, y: 20, width: 5, height: 5, rotate: 90 }),
+    );
+
+    // (10, 20) stays where it is, and what is to the right of it gets below it
+    expect(turn).toBe("0 1 -1 0 30 10 cm");
+  });
+
+  it("can be seen through, and share the state for it", () => {
+    const page = newPage();
+    const box = { x: 0, y: 0, width: 1, height: 1 };
+
+    page.drawRectangle({ ...box, opacity: 0.5 });
+    page.drawRectangle({ ...box, opacity: 0.5 });
+    page.drawRectangle({ ...box, blend: "color-dodge" });
+
+    const states = contentOf(page).filter(line => line.endsWith("gs"));
+
+    expect(states).toEqual(["/GS1 gs", "/GS1 gs", "/GS2 gs"]);
+    expect(resource(page, "ExtGState", "GS1")?.number("ca")).toBe(0.5);
+    expect(resource(page, "ExtGState", "GS2")?.name("BM")).toBe("ColorDodge");
+  });
+
+  it("leave nothing behind if there is an error", () => {
+    const page = newPage();
+
+    expect(() => page.drawPath("M0 0 L5", {})).toThrow("Not a path");
+    expect(() => page.drawRectangle({ x: 0, y: 0, width: 1, height: 1, opacity: 2 })).toThrow(
+      "opacity",
+    );
+    expect(() => page.drawEllipse({ x: 0, y: 0, radiusX: 1 })).toThrow("radius");
+    expect(() => page.drawLine({ from: { x: 0, y: 0 }, to: { x: 1, y: 1 }, dash: [0, 0] })).toThrow(
+      "dashes",
+    );
+    expect(contentOf(page)).toEqual(["q", "1 0 0 -1 0 100 cm", "Q"]);
+  });
+});
+
+describe("Text on a page", () => {
+  it("starts at the top, or stands on a line", () => {
+    const place = (baseline: boolean) =>
+      drawn(page => page.drawText("Hi", { x: 10, y: 20, size: 10, baseline })).find(line =>
+        line.endsWith("Tm"),
+      );
+
+    expect(place(true)).toBe("1 0 0 -1 10 20 Tm");
+    expect(Number(place(false)?.split(" ")[5])).toBeGreaterThan(25);
+  });
+
+  it("changes only what differs", () => {
+    const lines = drawn(page =>
+      page.drawText(["one ", { text: "two", color: "#f00" }, { text: "three", size: 6, rise: 2 }], {
+        x: 0,
+        y: 0,
+        size: 10,
+        baseline: true,
+      }),
+    );
+
+    expect(lines).toEqual([
+      "BT",
+      "0 0 0 rg",
+      "1 0 0 -1 0 0 Tm",
+      "/F1 10 Tf",
+      "(one ) Tj",
+      "1 0 0 rg",
+      "1 0 0 -1 19.46 0 Tm",
+      "(two) Tj",
+      "0 0 0 rg",
+      "1 0 0 -1 35.02 0 Tm",
+      "/F1 6 Tf",
+      "2 Ts",
+      "(three) Tj",
+      "ET",
+    ]);
+  });
+
+  it("moves glyphs that are not where the font has them", () => {
+    const lines = drawn(page =>
+      page.drawText("a b c", { x: 0, y: 0, size: 10, width: 40, letterSpacing: 1 }),
+    );
+
+    // 1 point is a tenth of the size. Numbers move to the left
+    expect(lines.find(line => line.endsWith("TJ"))).toBe("[(a)-100( )-100(b)-100( )-100(c)] TJ");
+  });
+
+  it("does not let errors of rounding add up", () => {
+    const plugins = [
+      {
+        name: "wide",
+        createShaper: () => ({
+          shape: (text: string) =>
+            Array.from(text, char => ({ glyph: 1, text: char, advance: 500.4 })),
+        }),
+      },
+    ];
+    const font = Font.load(
+      makeTrueType([
+        { name: ".notdef", width: 500 },
+        { name: "a", chars: "a", width: 500 },
+      ]),
+    );
+    const page = PDF.create({ plugins }).addPage();
+
+    page.drawText("a".repeat(10), { x: 0, y: 0, font });
+
+    // Each glyph is moved by 0.4, which makes 4 in the end
+    const shown = contentOf(page).find(line => line.endsWith("TJ")) ?? "";
+    const moved = [...shown.matchAll(/>(-?\d+)/g)].map(match => Number(match[1]));
+
+    expect(moved).toEqual([-1, -1, -1, -1]);
+  });
+
+  it("says once what several glyphs stand for", () => {
+    const plugins = [
+      {
+        name: "parts",
+        createShaper: () => ({
+          shape: (text: string) => [
+            { glyph: 1, text, advance: 500 },
+            { glyph: 1, text: "", advance: 0, x: -100, y: 200 },
+          ],
+        }),
+      },
+    ];
+    const font = Font.load(
+      makeTrueType([
+        { name: ".notdef", width: 0 },
+        { name: "a", chars: "a", width: 500 },
+      ]),
+    );
+    const page = PDF.create({ plugins }).addPage();
+
+    page.drawText("aa", { x: 0, y: 0, font, size: 10 });
+
+    const lines = contentOf(page);
+
+    expect(lines.slice(lines.findIndex(line => line.endsWith("Tm")) + 1, -3)).toEqual([
+      "/Span <</ActualText(aa)>> BDC",
+      "/F1 10 Tf",
+      "<0001> Tj",
+      "2 Ts",
+      "[100<0002>] TJ",
+      "EMC",
+    ]);
+  });
+
+  it("has lines below it and through it", () => {
+    const lines = drawn(page =>
+      page.drawText("Hi", {
+        x: 0,
+        y: 0,
+        size: 10,
+        baseline: true,
+        underline: true,
+        strikethrough: true,
+      }),
+    );
+
+    expect(lines.filter(line => line.endsWith("re"))).toEqual([
+      "0 1 9.44 0.6 re",
+      "0 -2.8 9.44 0.6 re",
+    ]);
+  });
+
+  it("can be measured before it is drawn", () => {
+    const pdf = PDF.create();
+    const page = pdf.addPage();
+    const layout = pdf.layoutText("some text", { width: 30 });
+
+    expect(layout.lines).toHaveLength(2);
+    expect(page.drawText(layout, { x: 0, y: 0 })).toBe(layout);
+    expect(textIn(page)).toBe("some text");
+  });
+});
+
+describe("Images on a page", () => {
+  const place = (options: object): string[] =>
+    drawn(page => page.drawImage(IMAGE, { x: 10, y: 20, ...options }));
+
+  it("have a point for each pixel without a size", () => {
+    expect(place({})).toEqual(["30 0 0 -20 10 40 cm", "/X1 Do"]);
+  });
+
+  it("keep their proportions", () => {
+    expect(place({ width: 60 })[0]).toBe("60 0 0 -40 10 60 cm");
+    expect(place({ height: 10 })[0]).toBe("15 0 0 -10 10 30 cm");
+    // In the middle of the space
+    expect(place({ width: 30, height: 40 })[0]).toBe("30 0 0 -20 10 50 cm");
+    expect(place({ width: 60, height: 20 })[0]).toBe("30 0 0 -20 25 40 cm");
+  });
+
+  it("can fill all the space", () => {
+    expect(place({ width: 30, height: 40, fit: "stretch" })[0]).toBe("30 0 0 -40 10 60 cm");
+    expect(place({ width: 30, height: 40, fit: "cover" })).toEqual([
+      "10 20 30 40 re",
+      "W",
+      "n",
+      "60 0 0 -40 -5 60 cm",
+      "/X1 Do",
+    ]);
+  });
+
+  it("tell where they are", () => {
+    const page = newPage();
+
+    expect(page.drawImage(IMAGE, { x: 0, y: 0, width: 60, height: 20 })).toEqual({
+      x: 15,
+      y: 0,
+      width: 30,
+      height: 20,
+    });
+  });
+});
+
+describe("Groups", () => {
+  it("move, turn and scale what is in them", () => {
+    const lines = drawn(page =>
+      page.drawGroup(
+        { x: 100, y: 50, scale: 2, rotate: 90, transform: Matrix.translate(1, 0) },
+        () => page.drawRectangle({ x: 0, y: 0, width: 1, height: 1 }),
+      ),
+    );
+
+    expect(lines[0]).toBe("0 2 -2 0 100 52 cm");
+    expect(lines[1]).toBe("q");
+  });
+
+  it("cut off what is outside", () => {
+    expect(
+      drawn(page => page.drawGroup({ clip: { x: 1, y: 2, width: 3, height: 4 } }, () => {})),
+    ).toEqual(["1 2 3 4 re", "W", "n"]);
+    expect(drawn(page => page.drawGroup({ clip: "M0 0H5V5Z" }, () => {})).at(-3)).toBe("h");
+  });
+
+  it("are mixed as a whole", () => {
+    const page = newPage();
+
+    page.drawGroup({ opacity: 0.5, x: 10 }, group => {
+      group.drawRectangle({ x: 0, y: 0, width: 1, height: 1 });
+      group.drawText("in here", { x: 0, y: 0 });
+    });
+
+    const form = page.dict.dict("Resources")?.dict("XObject")?.stream("X1");
+
+    expect(contentOf(page).slice(3, 6)).toEqual(["1 0 0 1 10 0 cm", "/GS1 gs", "/X1 Do"]);
+    expect(form?.dict.dict("Group")?.name("S")).toBe("Transparency");
+    // All of the page, seen from the group
+    expect(form?.dict.numbers("BBox")).toEqual([-10, 0, 190, 100]);
+    expect(form?.dict.dict("Resources")?.dict("Font")?.size).toBe(1);
+  });
+
+  it("belong to a layer", () => {
+    const pdf = PDF.create();
+    const page = pdf.addPage();
+    const layer = pdf.layers.add("Notes");
+
+    page.drawGroup({ layer }, () => page.drawText("note", { x: 0, y: 0 }));
+
+    const lines = contentOf(page);
+
+    expect(lines[2]).toBe("/OC /L1 BDC");
+    expect(lines.at(-2)).toBe("EMC");
+    expect(() => page.drawGroup({ layer: PDF.create().layers.add("Other") }, () => {})).toThrow(
+      "another document",
+    );
+  });
+
+  it("end properly after an error", () => {
+    const page = newPage();
+
+    expect(() =>
+      page.drawGroup({ x: 1 }, () => {
+        throw new Error("mine");
+      }),
+    ).toThrow("mine");
+    page.drawText("after", { x: 5, y: 5, baseline: true });
+
+    expect(contentOf(page).slice(2, 6)).toEqual(["q", "1 0 0 1 1 0 cm", "Q", "q"]);
+  });
+});
+
+describe("Stamps", () => {
+  it("are in the file only once", () => {
+    const pdf = PDF.create();
+    const stamp = pdf.createStamp({ width: 100, height: 50 });
+
+    stamp.drawText("Paid", { x: 0, y: 0 });
+
+    for (let i = 0; i < 3; i++) {
+      pdf.addPage({ size: "a4" }).drawStamp(stamp, { x: 10, y: 20, width: 200 });
+    }
+
+    const saved = PDF.load(pdf.save());
+    const refs = saved.pages.map(page => page.dict.dict("Resources")?.dict("XObject")?.raw("X1"));
+
+    expect(new Set(refs).size).toBe(1);
+    // Twice as large, and with y going up inside
+    expect(contentOf(saved.pages[0])[3]).toBe("2 0 0 -2 10 120 cm");
+  });
+
+  it("can be drawn on after they were used", () => {
+    const pdf = PDF.create();
+    const stamp = pdf.createStamp({ width: 100, height: 50 });
+
+    pdf.addPage().drawStamp(stamp, { x: 0, y: 0 });
+    stamp.drawRectangle({ x: 0, y: 0, width: 9, height: 9 });
+    pdf.objects.numbers();
+
+    expect(
+      textOf(stamp.ref.value instanceof PdfStream ? stamp.ref.value.data : bytesOf("")),
+    ).toContain("0 0 9 9 re");
+  });
+
+  it("stay in their document", () => {
+    const stamp = PDF.create().createStamp({ width: 1, height: 1 });
+
+    expect(() => newPage().drawStamp(stamp, { x: 0, y: 0 })).toThrow("another document");
+  });
+});
+
+describe("Pages that have content", () => {
+  const load = (content: string, more = ""): PdfPage =>
+    PDF.load(
+      makePdf({
+        objects: {
+          1: "<</Type/Catalog/Pages 2 0 R>>",
+          2: "<</Type/Pages/Kids[3 0 R 5 0 R]/Count 2/Resources 6 0 R/MediaBox[0 0 200 100]>>",
+          3: `<</Type/Page/Parent 2 0 R/Contents 4 0 R${more}>>`,
+          4: streamSource(content),
+          5: "<</Type/Page/Parent 2 0 R/Contents 4 0 R>>",
+          6: "<</Font 7 0 R>>",
+          7: "<</F1<</Type/Font/Subtype/Type1/BaseFont/Courier>>>>",
+        },
+      }),
+    ).pages[0];
+  const mark = (canvas: Canvas) => canvas.drawRectangle({ x: 1, y: 2, width: 3, height: 4 });
+  const MARK = ["q", "1 0 0 -1 0 100 cm", "q", "0 0 0 rg", "1 2 3 4 re", "f", "Q", "Q"];
+
+  // Content often leaves other coordinates behind
+  it("keep it to themselves", () => {
+    const page = load("2 0 0 2 0 0 cm");
+
+    mark(page);
+    expect(contentOf(page)).toEqual(["q", "2 0 0 2 0 0 cm", "Q", ...MARK]);
+  });
+
+  it("can be drawn on from behind", () => {
+    const page = load("(old) Tj");
+
+    mark(page.background);
+    expect(contentOf(page)).toEqual([...MARK, "q", "(old) Tj", "Q"]);
+  });
+
+  it("do not have to close what they open", () => {
+    const page = load("/OC /X BDC q BT 1 0 0 1 0 0 cm");
+
+    mark(page);
+    expect(contentOf(page).slice(2)).toEqual(["ET", "Q", "EMC", "Q", ...MARK]);
+  });
+
+  it("can close more than they open", () => {
+    const page = load("Q Q 0 g");
+
+    mark(page);
+    expect(contentOf(page).slice(0, 5)).toEqual(["q", "q", "q", "Q Q 0 g", "Q"]);
+  });
+
+  it("do not change what other pages share", () => {
+    const page = load("BT /F1 9 Tf (x) Tj ET");
+    const shared = page.entry.inherited.dict("Resources");
+
+    page.drawText("new", { x: 0, y: 0 });
+
+    expect(page.dict.dict("Resources")?.dict("Font")?.keys()).toEqual(["F1", "F2"]);
+    expect(shared?.dict("Font")?.keys()).toEqual(["F1"]);
+  });
+
+  // The new font took the name, and the old text was shown with it
+  it("can use names that they do not explain", () => {
+    const page = load("BT /F2 9 Tf (x) Tj ET");
+
+    page.drawText("new", { x: 0, y: 0 });
+    expect(page.dict.dict("Resources")?.dict("Font")?.keys()).toEqual(["F1", "F3"]);
+  });
+
+  it("can be turned and cropped", () => {
+    const page = load("", "/Rotate 90/CropBox[10 20 110 80]");
+
+    expect([page.width, page.height]).toEqual([60, 100]);
+    mark(page);
+    page.rotation = 0;
+    mark(page);
+
+    const places = contentOf(page).filter(line => line.endsWith("cm"));
+
+    expect(places).toEqual(["0 1 1 0 10 20 cm", "1 0 0 -1 10 80 cm"]);
+  });
+
+  it("can be drawn on again after saving", () => {
+    const page = newPage();
+    const pdf = PDF.create();
+    const [copy] = pdf.append(PDF.create()).pages;
+
+    expect(copy).toBeUndefined();
+    page.drawText("one", { x: 0, y: 0 });
+    page.context.settle();
+    page.drawText("two", { x: 0, y: 0 });
+    expect(textIn(page)).toBe("onetwo");
+  });
+});
+
+describe("Drawing pages", () => {
+  it("puts a page of another document on a page", () => {
+    const source = PDF.create();
+    const target = PDF.create();
+    const page = source.addPage({ size: { width: 100, height: 200 }, rotation: 90 });
+
+    page.drawText("source", { x: 0, y: 0 });
+
+    const sheet = target.addPage({ size: { width: 100, height: 100 } });
+
+    // It is 200 wide as shown
+    expect(sheet.drawPage(page, { x: 0, y: 0, width: 100 })).toEqual({
+      x: 0,
+      y: 0,
+      width: 100,
+      height: 50,
+    });
+    sheet.drawPage(page, { x: 0, y: 50, width: 100 });
+
+    const saved = PDF.load(target.save()).pages[0];
+    const objects = saved.dict.dict("Resources")?.dict("XObject");
+
+    expect(objects?.size).toBe(1);
+    expect(objects?.stream("X1")?.dict.numbers("BBox")).toEqual([0, 0, 100, 200]);
+    expect(objects?.stream("X1")?.dict.dict("Resources")?.dict("Font")?.size).toBe(1);
+    expect(contentOf(saved)[3]).toBe("0 0.5 0.5 0 0 0 cm");
+  });
+
+  it("shows a page as it is at that time", () => {
+    const pdf = PDF.create();
+    const [first, second] = [pdf.addPage(), pdf.addPage()];
+    const draw = () => second.drawPage(first, { x: 0, y: 0 });
+
+    first.drawText("one", { x: 0, y: 0 });
+    draw();
+    draw();
+    first.drawText("two", { x: 0, y: 0 });
+    draw();
+
+    expect(contentOf(second).filter(line => line.endsWith("Do"))).toEqual([
+      "/X1 Do",
+      "/X1 Do",
+      "/X2 Do",
+    ]);
+  });
+});
+
+describe("Documents with drawings", () => {
+  it("can be copied", () => {
+    const font = Font.load(
+      makeTrueType([
+        { name: ".notdef", width: 0 },
+        { name: "a", chars: "a", width: 500 },
+        { name: "b", chars: "b", width: 500 },
+      ]),
+    );
+    const source = PDF.create();
+    const target = PDF.create();
+
+    source.addPage().drawText("a", { x: 0, y: 0, font });
+    target.append(source);
+    // The copy of the font had only the letters of the first page
+    source.addPage().drawText("b", { x: 0, y: 0, font });
+    target.append(source, { pages: [1] });
+
+    expect(PDF.load(target.save()).pages.map(textIn)).toEqual(["a", "b"]);
+  });
+
+  it("can be saved as an update", () => {
+    const original = makePdf({
+      objects: {
+        1: "<</Type/Catalog/Pages 2 0 R>>",
+        2: "<</Type/Pages/Kids[3 0 R]/Count 1>>",
+        3: "<</Type/Page/Parent 2 0 R/MediaBox[0 0 9 9]>>",
+      },
+    });
+    const pdf = PDF.load(original);
+
+    pdf.pages[0].drawText("new", { x: 0, y: 0 });
+
+    const saved = pdf.save({ incremental: true });
+
+    expect(saved.subarray(0, original.length)).toEqual(original);
+    expect(textIn(PDF.load(saved).pages[0])).toBe("new");
+  });
+});

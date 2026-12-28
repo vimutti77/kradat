@@ -1,0 +1,367 @@
+/**
+ * The fonts that are written into a document. They collect the glyphs that are used, and the
+ * document gets them when it is saved.
+ */
+
+import { ascii } from "../syntax/bytes";
+import type { ObjectStore } from "../syntax/store";
+import {
+  type PdfArray,
+  PdfDict,
+  PdfName,
+  type PdfRef,
+  PdfStream,
+  PdfString,
+  type PdfValue,
+} from "../syntax/values";
+import { subsetCff } from "./cff-subset";
+import { namedEncoding } from "./encodings";
+import type { Font } from "./font";
+import { nameOfChar } from "./glyph-names";
+import { StandardFont } from "./standard-14";
+import { writeToUnicode } from "./to-unicode";
+import { TrueTypeFont } from "./truetype";
+import { subsetTrueType } from "./truetype-subset";
+
+/** A code in the content of a page, and the font that it is for */
+export interface GlyphCode {
+  ref: PdfRef;
+  code: number;
+}
+
+export interface DocumentFont {
+  /** How many bytes the codes have */
+  readonly codeSize: 1 | 2;
+  /** The code that shows a glyph and stands for a text. */
+  encode(glyph: number, text: string): GlyphCode;
+  /** Bring the objects of the document up to date. */
+  write(): void;
+}
+
+/** The fonts of a document that kradat writes. */
+export class DocumentFonts {
+  private readonly fonts = new Map<Font, DocumentFont>();
+
+  constructor(private readonly objects: ObjectStore) {}
+
+  get(font: Font): DocumentFont {
+    let entry = this.fonts.get(font);
+
+    if (!entry) {
+      entry =
+        font.file instanceof StandardFont
+          ? new StandardDocumentFont(this.objects, font.file)
+          : new EmbeddedFont(this.objects, font);
+      this.fonts.set(font, entry);
+    }
+
+    return entry;
+  }
+
+  /** Bring the objects of all fonts up to date. */
+  write(): void {
+    for (const font of this.fonts.values()) {
+      font.write();
+    }
+  }
+}
+
+const name = (text: string): PdfName => PdfName.of(text);
+
+/** A standard font: one byte for each glyph, and no font file (9.6.2.2) */
+class StandardDocumentFont implements DocumentFont {
+  readonly codeSize = 1;
+
+  private readonly codes = new Map<number, GlyphCode>();
+  /** With more glyphs than there are codes, it is in the document several times */
+  private readonly parts: StandardFontPart[] = [];
+
+  constructor(
+    private readonly objects: ObjectStore,
+    private readonly font: StandardFont,
+  ) {}
+
+  encode(glyph: number, text: string): GlyphCode {
+    // This code looks like a hyphen too, and tells that the word goes on
+    const key = text === "\u00ad" ? -1 : glyph;
+    let found = this.codes.get(key);
+
+    if (!found) {
+      found = key < 0 ? { ref: this.part(0).ref, code: 0xad } : this.findCode(glyph, text);
+      this.codes.set(key, found);
+    }
+
+    return found;
+  }
+
+  write(): void {
+    for (const part of this.parts) {
+      part.write();
+    }
+  }
+
+  private findCode(glyph: number, text: string): GlyphCode {
+    const glyphName = this.font.glyphs.names[glyph] ?? nameOfChar(text.codePointAt(0) ?? 0x20);
+
+    for (let i = 0; ; i++) {
+      const part = this.part(i);
+      const code = part.codeOf(glyphName);
+
+      if (code !== undefined) {
+        return { ref: part.ref, code };
+      }
+    }
+  }
+
+  private part(index: number): StandardFontPart {
+    return (this.parts[index] ??= new StandardFontPart(this.objects, this.font));
+  }
+}
+
+/** A standard font with an encoding of its own. */
+class StandardFontPart {
+  readonly ref: PdfRef;
+
+  private readonly dict: PdfDict;
+  /** Codes by glyph name */
+  private readonly codes = new Map<string, number>();
+  /** Codes without a use of their own, for glyphs that the encoding does not have */
+  private readonly spare: number[] = [];
+  private readonly differences = new Map<number, string>();
+
+  constructor(objects: ObjectStore, font: StandardFont) {
+    const isPicture = font.name === "Symbol" || font.name === "ZapfDingbats";
+    const encoding = isPicture ? font.encoding : namedEncoding("WinAnsiEncoding");
+
+    this.dict = new PdfDict({
+      Type: name("Font"),
+      Subtype: name("Type1"),
+      BaseFont: name(font.name),
+      Encoding: isPicture ? undefined : name("WinAnsiEncoding"),
+    });
+    this.ref = objects.add(this.dict);
+
+    // From the end, so that a code that is in use is not taken for its second meaning
+    for (let code = 255; code > 0; code--) {
+      const glyph = encoding[code];
+
+      if (glyph === undefined || (glyph === "bullet" && code !== 0x95)) {
+        this.spare.push(code);
+      } else {
+        this.codes.set(glyph, code);
+      }
+    }
+  }
+
+  /** The code for a glyph. It gets one if there is one left. */
+  codeOf(glyphName: string): number | undefined {
+    let code = this.codes.get(glyphName);
+
+    if (code === undefined) {
+      code = this.spare.shift();
+
+      if (code !== undefined) {
+        this.codes.set(glyphName, code);
+        this.differences.set(code, glyphName);
+      }
+    }
+
+    return code;
+  }
+
+  write(): void {
+    if (this.differences.size === 0) {
+      return;
+    }
+
+    const list: PdfArray = [];
+    let next = -1;
+
+    for (const [code, glyphName] of [...this.differences].sort(([a], [b]) => a - b)) {
+      if (code !== next) {
+        list.push(code);
+      }
+
+      list.push(name(glyphName));
+      next = code + 1;
+    }
+
+    const base = this.dict.name("Encoding");
+
+    this.dict.set(
+      "Encoding",
+      (
+        this.dict.dict("Encoding") ??
+        new PdfDict({ Type: name("Encoding"), BaseEncoding: base ? name(base) : undefined })
+      ).set("Differences", list),
+    );
+  }
+}
+
+/** A font with its file: two bytes for each glyph (9.7) */
+class EmbeddedFont implements DocumentFont {
+  private readonly ref: PdfRef;
+  readonly codeSize = 2;
+
+  private readonly file: TrueTypeFont;
+  private readonly dict: PdfDict;
+  private readonly descendant: PdfDict;
+  private readonly descriptor: PdfDict;
+  private readonly fontFile: PdfStream;
+  private readonly toUnicode: PdfStream;
+
+  /** The glyph of each code */
+  private readonly glyphs: number[] = [0];
+  private readonly texts = new Map<number, string>();
+  /** Codes by glyph and text */
+  private readonly codes = new Map<string, number>();
+  private isWritten = false;
+
+  constructor(
+    objects: ObjectStore,
+    private readonly font: Font,
+  ) {
+    const { file } = font;
+
+    if (!(file instanceof TrueTypeFont)) {
+      throw new TypeError("Only TrueType and OpenType fonts can be embedded");
+    }
+
+    const { metrics } = file;
+    const round = (value: number) => Math.round(value);
+
+    this.file = file;
+    this.fontFile = new PdfStream(new PdfDict(), new Uint8Array(0));
+    this.toUnicode = new PdfStream(new PdfDict(), new Uint8Array(0));
+    this.descriptor = new PdfDict({
+      Type: name("FontDescriptor"),
+      // "Symbolic" is right for every font without an encoding for Latin
+      Flags: 4 | (metrics.fixedPitch ? 1 : 0) | (metrics.italicAngle ? 64 : 0),
+      FontBBox: metrics.bbox.map(round),
+      ItalicAngle: metrics.italicAngle,
+      Ascent: round(metrics.ascent),
+      Descent: round(metrics.descent),
+      CapHeight: round(metrics.capHeight),
+      XHeight: round(metrics.xHeight),
+      StemV: metrics.stemV,
+      [file.cff ? "FontFile3" : "FontFile2"]: objects.add(this.fontFile),
+    });
+    this.descendant = new PdfDict({
+      Type: name("Font"),
+      Subtype: name(file.cff ? "CIDFontType0" : "CIDFontType2"),
+      CIDSystemInfo: new PdfDict({
+        Registry: PdfString.ofText("Adobe"),
+        Ordering: PdfString.ofText("Identity"),
+        Supplement: 0,
+      }),
+      FontDescriptor: objects.add(this.descriptor),
+      CIDToGIDMap: file.cff ? undefined : name("Identity"),
+    });
+    this.dict = new PdfDict({
+      Type: name("Font"),
+      Subtype: name("Type0"),
+      Encoding: name("Identity-H"),
+      DescendantFonts: [objects.add(this.descendant)],
+      ToUnicode: objects.add(this.toUnicode),
+    });
+    this.ref = objects.add(this.dict);
+
+    if (!font.subset) {
+      this.useAllGlyphs();
+    }
+  }
+
+  /** The codes are the numbers of the glyphs in the font file. */
+  private useAllGlyphs(): void {
+    for (let glyph = 0; glyph < this.file.glyphCount; glyph++) {
+      const text = this.file.textOf(glyph);
+
+      this.glyphs[glyph] = glyph;
+
+      if (text !== undefined) {
+        this.texts.set(glyph, text);
+      }
+    }
+  }
+
+  encode(glyph: number, text: string): GlyphCode {
+    return { ref: this.ref, code: this.codeOf(glyph, text) };
+  }
+
+  private codeOf(glyph: number, text: string): number {
+    if (!this.font.subset) {
+      if (!this.texts.has(glyph)) {
+        this.texts.set(glyph, text);
+        this.isWritten = false;
+      }
+
+      return glyph;
+    }
+
+    // A glyph that stands for two texts gets two codes, so that copied text is right
+    const key = `${glyph} ${text}`;
+    let code = this.codes.get(key);
+
+    if (code === undefined) {
+      code = glyph === 0 ? 0 : this.glyphs.push(glyph) - 1;
+      this.codes.set(key, code);
+      this.isWritten = false;
+
+      if (glyph !== 0) {
+        this.texts.set(code, text);
+      }
+    }
+
+    return code;
+  }
+
+  write(): void {
+    if (this.isWritten) {
+      return;
+    }
+
+    const { file, glyphs, font } = this;
+    const tag = font.subset ? `${subsetTag(glyphs)}+` : "";
+    const baseFont = name(tag + font.name);
+    const data = file.cff ? subsetCff(file.cff, glyphs) : subsetTrueType(file, glyphs);
+
+    this.fontFile.setData(data);
+    this.fontFile.dict.set(
+      ...((file.cff ? ["Subtype", name("CIDFontType0C")] : ["Length1", data.length]) as [
+        string,
+        PdfValue,
+      ]),
+    );
+    this.toUnicode.setData(
+      ascii(writeToUnicode([...this.texts].map(([code, text]) => [code, text || NO_TEXT]))),
+    );
+    this.descriptor.set("FontName", baseFont);
+    this.descendant.set("BaseFont", baseFont);
+    this.descendant.set("W", [0, glyphs.map(glyph => file.width(glyph))]);
+    this.dict.set("BaseFont", baseFont);
+    this.isWritten = true;
+  }
+}
+
+/**
+ * Stands for the text of glyphs that only add to another one. Viewers show the code of a glyph
+ * without any text as if it were a character
+ */
+const NO_TEXT = "\u200b";
+
+/** Six letters that tell different subsets of a font apart (9.6.4) */
+function subsetTag(glyphs: readonly number[]): string {
+  let hash = glyphs.length;
+
+  for (const glyph of glyphs) {
+    hash = (Math.imul(hash, 31) + glyph) >>> 0;
+  }
+
+  return Array.from({ length: 6 }, () => {
+    const letter = String.fromCharCode(65 + (hash % 26));
+
+    hash = Math.floor(hash / 26);
+
+    return letter;
+  }).join("");
+}

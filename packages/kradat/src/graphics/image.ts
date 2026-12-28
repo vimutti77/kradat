@@ -1,0 +1,215 @@
+/** Images: JPEG and PNG files, and what plugins decode. */
+
+import type { DecodedImage, PluginSet } from "../plugins/plugins";
+import { sameBytes } from "../syntax/bytes";
+import { PdfError } from "../syntax/errors";
+import { deflate } from "../syntax/flate";
+import type { ObjectStore } from "../syntax/store";
+import { PdfDict, PdfName, type PdfRef, PdfStream } from "../syntax/values";
+import { readJpeg } from "./jpeg";
+import { Matrix } from "./matrix";
+import { readPng } from "./png";
+
+/** An image as a PDF file has it. */
+export interface ImageData {
+  width: number;
+  height: number;
+  /** Entries of its dictionary, and the data behind its filter */
+  dict: PdfDict;
+  data: Uint8Array;
+  /** The opacity of each pixel, in one byte, or in a bit for the ones that are all or nothing */
+  mask?: { bits: 1 | 8; data: Uint8Array };
+  /** What its colors mean exactly: an ICC profile */
+  profile?: Uint8Array;
+  /** How to turn it, as the camera stored it: 1 to 8, as in Exif */
+  orientation?: number;
+}
+
+/**
+ * An image to draw. It belongs to no document: use it in as many as you like.
+ */
+export class PdfImage {
+  /** Known images, so that drawing the same file again does not add it again */
+  private static readonly known = new WeakMap<Uint8Array, PdfImage>();
+
+  private constructor(
+    /** @internal */
+    readonly image: ImageData,
+  ) {}
+
+  /** Read a JPEG or PNG file, or another one that a plugin can decode. */
+  static load(file: Uint8Array | ArrayBuffer, plugins?: PluginSet): PdfImage {
+    const bytes = file instanceof Uint8Array ? file : new Uint8Array(file);
+    let image = PdfImage.known.get(bytes);
+
+    if (!image) {
+      image = new PdfImage(readImage(bytes, plugins));
+      PdfImage.known.set(bytes, image);
+    }
+
+    return image;
+  }
+
+  /** Width in pixels, as shown. */
+  get width(): number {
+    return this.isTurned ? this.image.height : this.image.width;
+  }
+
+  /** Height in pixels, as shown. */
+  get height(): number {
+    return this.isTurned ? this.image.width : this.image.height;
+  }
+
+  /** @internal From the square that PDF draws images into to the one that is shown */
+  get toUnit(): Matrix {
+    // Images have their first row at the top, where y is 1
+    return new Matrix(1, 0, 0, -1, 0, 1).then(TURNS[(this.image.orientation ?? 1) - 1]);
+  }
+
+  private get isTurned(): boolean {
+    return (this.image.orientation ?? 1) > 4;
+  }
+}
+
+/** Where the corners of an image go, for each orientation in Exif */
+const TURNS = [
+  new Matrix(1, 0, 0, 1, 0, 0),
+  new Matrix(-1, 0, 0, 1, 1, 0),
+  new Matrix(-1, 0, 0, -1, 1, 1),
+  new Matrix(1, 0, 0, -1, 0, 1),
+  new Matrix(0, 1, 1, 0, 0, 0),
+  new Matrix(0, 1, -1, 0, 1, 0),
+  new Matrix(0, -1, -1, 0, 1, 1),
+  new Matrix(0, -1, 1, 0, 0, 1),
+];
+
+function readImage(bytes: Uint8Array, plugins: PluginSet | undefined): ImageData {
+  if (bytes[0] === 0xff && bytes[1] === 0xd8) {
+    return readJpeg(bytes);
+  }
+
+  if (bytes[0] === 0x89 && bytes[1] === 0x50) {
+    return readPng(bytes);
+  }
+
+  const decoded = plugins?.decodeImage(bytes);
+
+  if (!decoded) {
+    throw new PdfError(
+      "unsupported",
+      "Not an image in the format JPEG or PNG, and no plugin knows it",
+    );
+  }
+
+  return fromPixels(decoded);
+}
+
+/** An image from its pixels, with the opacity apart if it matters. */
+export function fromPixels({ width, height, rgba }: DecodedImage): ImageData {
+  const count = width * height;
+  const colors = new Uint8Array(count * 3);
+  const alpha = new Uint8Array(count);
+  let isOpaque = true;
+
+  for (let i = 0; i < count; i++) {
+    colors[i * 3] = rgba[i * 4];
+    colors[i * 3 + 1] = rgba[i * 4 + 1];
+    colors[i * 3 + 2] = rgba[i * 4 + 2];
+    alpha[i] = rgba[i * 4 + 3];
+    isOpaque &&= alpha[i] === 255;
+  }
+
+  return {
+    width,
+    height,
+    dict: new PdfDict({
+      ColorSpace: PdfName.of("DeviceRGB"),
+      BitsPerComponent: 8,
+      Filter: PdfName.of("FlateDecode"),
+    }),
+    data: deflate(colors),
+    mask: isOpaque ? undefined : { bits: 8, data: alpha },
+  };
+}
+
+/** The images of a document. Each one is in it only once. */
+export class DocumentImages {
+  private readonly refs = new Map<PdfImage, PdfRef>();
+  /** Most images of a document have the same profile */
+  private readonly profiles: Array<{ data: Uint8Array; ref: PdfRef }> = [];
+
+  constructor(private readonly objects: ObjectStore) {}
+
+  get(image: PdfImage): PdfRef {
+    let ref = this.refs.get(image);
+
+    if (!ref) {
+      ref = this.add(image.image);
+      this.refs.set(image, ref);
+    }
+
+    return ref;
+  }
+
+  private add({ width, height, dict, data, mask, profile }: ImageData): PdfRef {
+    const entries = dict
+      .clone()
+      .set("Type", PdfName.of("XObject"))
+      .set("Subtype", PdfName.of("Image"))
+      .set("Width", width)
+      .set("Height", height);
+
+    if (profile) {
+      this.useProfile(entries, profile);
+    }
+
+    if (mask) {
+      const maskDict = new PdfDict({
+        Type: PdfName.of("XObject"),
+        Subtype: PdfName.of("Image"),
+        Width: width,
+        Height: height,
+        ColorSpace: PdfName.of("DeviceGray"),
+        BitsPerComponent: mask.bits,
+      });
+
+      entries.set("SMask", this.objects.add(new PdfStream(maskDict, mask.data)));
+    }
+
+    return this.objects.add(new PdfStream(entries, data));
+  }
+
+  /** Name the profile in the place of a color space that depends on the device (8.6.5.5). */
+  private useProfile(image: PdfDict, data: Uint8Array): void {
+    const space = image.array("ColorSpace");
+    const device = image.name("ColorSpace") ?? "DeviceRGB";
+    const components = componentsOfProfile(data);
+
+    if (components !== { DeviceGray: 1, DeviceRGB: 3, DeviceCMYK: 4 }[device]) {
+      return;
+    }
+
+    let known = this.profiles.find(profile => sameBytes(profile.data, data));
+
+    if (!known) {
+      const dict = new PdfDict({ N: components, Alternate: PdfName.of(device) });
+
+      known = { data, ref: this.objects.add(new PdfStream(dict, data)) };
+      this.profiles.push(known);
+    }
+
+    const profile = [PdfName.of("ICCBased"), known.ref];
+
+    // The colors of a palette have it as their base
+    image.set("ColorSpace", space ? [space[0], profile, ...space.slice(2)] : profile);
+  }
+}
+
+/** How many components the colors of a profile have. Undefined if PDF files cannot have it. */
+function componentsOfProfile(data: Uint8Array): number | undefined {
+  const text = (at: number) => String.fromCharCode(...data.subarray(at, at + 4));
+
+  return text(36) === "acsp" && data[8] <= 4
+    ? { GRAY: 1, "RGB ": 3, CMYK: 4 }[text(16)]
+    : undefined;
+}

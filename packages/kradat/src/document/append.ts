@@ -1,6 +1,6 @@
 /** Copies pages from one document to another, with what belongs to them. */
 
-import { ObjectCopier } from "../syntax/copy";
+import type { ObjectCopier } from "../syntax/copy";
 import { deref, PdfDict, PdfName, PdfRef, PdfString, type PdfValue } from "../syntax/values";
 import { readNameTree } from "./name-tree";
 import type { BookmarkOptions, PdfBookmark } from "./outline";
@@ -23,16 +23,6 @@ export interface AppendResult {
   renamedAttachments: Array<{ from: string; to: string }>;
 }
 
-/** Makes the copies of objects between two documents. */
-export function makeCopier(source: PDF, target: PDF): ObjectCopier {
-  return new ObjectCopier(source.objects, target.objects, ({ value }) =>
-    // A link to a page that is not copied would bring all pages with it
-    value instanceof PdfDict && ["Page", "Pages"].includes(value.name("Type") ?? "")
-      ? null
-      : undefined,
-  );
-}
-
 export function append(
   source: PDF,
   target: PDF,
@@ -44,7 +34,7 @@ export function append(
   const copies = numbers.map(number => {
     const dict = new PdfDict();
 
-    return { page: source.pages[number], dict, ref: target.objects.add(dict) };
+    return { page: source.pages[number], dict, ref: copier.to.add(dict) };
   });
 
   // Links between the pages lead to the copies, also those to pages that come later

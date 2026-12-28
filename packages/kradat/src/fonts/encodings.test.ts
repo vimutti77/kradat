@@ -3,7 +3,7 @@ import { describe, expect, it } from "bun:test";
 import { PdfDict, PdfName } from "../syntax/values";
 import { macGlyphOrder, namedEncoding, readEncoding } from "./encodings";
 import { nameOfChar, textOfName } from "./glyph-names";
-import { standardFont, standardFontName } from "./standard-14";
+import { standardFont, type StandardFontName, standardFontName } from "./standard-14";
 
 const name = (text: string): PdfName => PdfName.of(text);
 
@@ -129,8 +129,11 @@ describe("encodings", () => {
 
 describe("standard fonts", () => {
   it("have the widths of Adobe's metrics files", () => {
-    const width = (font: Parameters<typeof standardFont>[0], glyph: string) =>
-      standardFont(font).width(glyph);
+    const width = (name: StandardFontName, glyph: string) => {
+      const font = standardFont(name);
+
+      return font.width(font.glyphNamed(glyph));
+    };
 
     expect(width("Helvetica", "A")).toBe(667);
     expect(width("Helvetica-BoldOblique", "A")).toBe(722);
@@ -139,7 +142,7 @@ describe("standard fonts", () => {
     expect(width("Symbol", "alpha")).toBe(631);
     expect(width("Symbol", "apple")).toBe(790);
     expect(width("ZapfDingbats", "a20")).toBe(846);
-    expect(width("Helvetica", "alpha")).toBeUndefined();
+    expect(width("Helvetica", "alpha")).toBe(0);
   });
 
   it("are found by the names of other programs", () => {

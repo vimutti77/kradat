@@ -1,0 +1,276 @@
+import { exifOf, makeJpeg, makePng, makeProfile, type PngSource } from "@kradat/test-utils";
+import { describe, expect, it } from "bun:test";
+
+import { PluginSet } from "../plugins/plugins";
+import { decodeStream } from "../syntax/filters";
+import { deflate } from "../syntax/flate";
+import { ObjectStore } from "../syntax/store";
+import { deref, PdfDict, PdfStream, type PdfValue } from "../syntax/values";
+import { DocumentImages, PdfImage } from "./image";
+
+const png = (source: Omit<PngSource, "data"> & { rows: number[][] }): Uint8Array =>
+  makePng({ ...source, data: deflate(Uint8Array.from(source.rows.flat())) });
+
+function streamOf(value: PdfValue | undefined): PdfStream {
+  const stream = deref(value);
+
+  return stream instanceof PdfStream ? stream : new PdfStream(new PdfDict(), new Uint8Array(0));
+}
+
+/** What a document gets for an image */
+function embed(file: Uint8Array, plugins?: PluginSet) {
+  const images = new DocumentImages(ObjectStore.create());
+  const stream = streamOf(images.get(PdfImage.load(file, plugins)));
+  const mask = stream.dict.has("SMask") ? streamOf(stream.dict.raw("SMask")) : undefined;
+
+  return {
+    dict: stream.dict,
+    pixels: [...decodeStream(stream).data],
+    mask: mask && [...mask.data],
+  };
+}
+
+describe("PNG files", () => {
+  it("go in without a change where that is possible", () => {
+    const file = png({
+      width: 2,
+      height: 2,
+      bits: 8,
+      type: 2,
+      // The second row is written as the difference to the first one
+      rows: [
+        [0, 1, 2, 3, 4, 5, 6],
+        [2, 1, 1, 1, 1, 1, 1],
+      ],
+    });
+    const { dict, pixels, mask } = embed(file);
+
+    expect(pixels).toEqual([1, 2, 3, 4, 5, 6, 2, 3, 4, 5, 6, 7]);
+    expect(dict.name("ColorSpace")).toBe("DeviceRGB");
+    expect(dict.number("Width")).toBe(2);
+    expect(dict.dict("DecodeParms")?.number("Predictor")).toBe(15);
+    expect(mask).toBeUndefined();
+  });
+
+  it("have their opacity in an image of its own", () => {
+    const { pixels, mask } = embed(
+      png({ width: 2, height: 1, bits: 8, type: 6, rows: [[0, 10, 20, 30, 128, 40, 50, 60, 255]] }),
+    );
+
+    expect(pixels).toEqual([10, 20, 30, 40, 50, 60]);
+    expect(mask).toEqual([128, 255]);
+  });
+
+  it("have no mask if everything is opaque", () => {
+    const { pixels, mask } = embed(
+      png({
+        width: 1,
+        height: 2,
+        bits: 16,
+        type: 4,
+        rows: [
+          [0, 1, 2, 255, 255],
+          [0, 3, 4, 255, 255],
+        ],
+      }),
+    );
+
+    expect(pixels).toEqual([1, 2, 3, 4]);
+    expect(mask).toBeUndefined();
+  });
+
+  it("have palettes, with an opacity for each color", () => {
+    const { dict, pixels, mask } = embed(
+      png({
+        width: 3,
+        height: 1,
+        bits: 4,
+        type: 3,
+        chunks: { PLTE: [255, 0, 0, 0, 255, 0, 0, 0, 255], tRNS: [0, 100] },
+        rows: [[0, 0x01, 0x20]],
+      }),
+    );
+
+    expect(dict.array("ColorSpace")?.[2]).toBe(2);
+    expect(pixels).toEqual([0x01, 0x20]);
+    // The last color is not in the list, so it is opaque
+    expect(mask).toEqual([0, 100, 255]);
+  });
+
+  it("can have one color that is invisible", () => {
+    const { dict } = embed(
+      png({
+        width: 1,
+        height: 1,
+        bits: 8,
+        type: 2,
+        chunks: { tRNS: [0, 1, 0, 2, 0, 3] },
+        rows: [[0, 9, 9, 9]],
+      }),
+    );
+
+    expect(dict.numbers("Mask")).toEqual([1, 1, 2, 2, 3, 3]);
+  });
+
+  it("can be interlaced", () => {
+    // 3 × 3 pixels: the first one, then the corner, the last row, and what is left
+    const { pixels } = embed(
+      png({
+        width: 3,
+        height: 3,
+        bits: 8,
+        type: 0,
+        interlaced: true,
+        rows: [
+          // Pass 1: (0,0). Passes 2, 3: none
+          [0, 1],
+          // Pass 4: (2,0)
+          [0, 3],
+          // Pass 5: row 2, every other column
+          [0, 7, 9],
+          // Pass 6: rows 0 and 2, column 1
+          [0, 2],
+          [0, 8],
+          // Pass 7: row 1
+          [0, 4, 5, 6],
+        ],
+      }),
+    );
+
+    expect(pixels).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  });
+
+  it("keep their color profile, once for all images", () => {
+    const profile = Uint8Array.from(makeProfile("RGB "));
+    const file = (value: number, space = profile) =>
+      png({
+        width: 1,
+        height: 1,
+        bits: 8,
+        type: 2,
+        chunks: { iCCP: [0x41, 0, 0, ...deflate(space)] },
+        rows: [[0, value, 0, 0]],
+      });
+    const images = new DocumentImages(ObjectStore.create());
+    const spaceOf = (image: Uint8Array) =>
+      streamOf(images.get(PdfImage.load(image))).dict.get("ColorSpace");
+    const space = spaceOf(file(1)) as PdfValue[];
+
+    expect(streamOf(space[1]).dict.number("N")).toBe(3);
+    expect((spaceOf(file(2)) as PdfValue[])[1]).toBe(space[1]);
+    // It is for other colors than the image has
+    expect(String(spaceOf(file(3, Uint8Array.from(makeProfile("CMYK")))))).toBe("/DeviceRGB");
+  });
+
+  it("say what is wrong with them", () => {
+    const source = { width: 1, height: 1, bits: 8, type: 0, rows: [[0, 0]] };
+
+    expect(() => embed(png({ ...source, width: 0 }))).toThrow("size");
+    expect(() => embed(png({ ...source, bits: 3 }))).toThrow("color type 0 with 3 bits");
+    expect(() => embed(png({ ...source, type: 3 }))).toThrow("palette");
+    expect(() => embed(makePng({ ...source, data: new Uint8Array(0) }))).toThrow("no pixels");
+  });
+});
+
+describe("JPEG files", () => {
+  it("go in as they are", () => {
+    const file = makeJpeg({ width: 30, height: 20, components: 3 });
+    const image = PdfImage.load(file);
+    const stream = streamOf(new DocumentImages(ObjectStore.create()).get(image));
+
+    expect([image.width, image.height]).toEqual([30, 20]);
+    expect(stream.data).toBe(file);
+    expect(stream.dict.name("Filter")).toBe("DCTDecode");
+    expect(stream.dict.name("ColorSpace")).toBe("DeviceRGB");
+  });
+
+  it("have ink the other way round if they come from Adobe", () => {
+    const cmyk = { width: 1, height: 1, components: 4 };
+    const adobe = [...Array.from("Adobe", char => char.charCodeAt(0)), 0, 100, 0, 0, 0, 0, 2];
+
+    expect(embed(makeJpeg(cmyk)).dict.has("Decode")).toBe(false);
+    expect(embed(makeJpeg({ ...cmyk, segments: [[0xee, adobe]] })).dict.numbers("Decode")).toEqual([
+      1, 0, 1, 0, 1, 0, 1, 0,
+    ]);
+  });
+
+  it("know how the camera was held", () => {
+    const load = (orientation: number) =>
+      PdfImage.load(
+        makeJpeg({ width: 30, height: 20, components: 3, segments: [[0xe1, exifOf(orientation)]] }),
+      );
+    /** Where the first pixel is shown, from the top left of the image */
+    const corner = (orientation: number) => {
+      const { x, y } = load(orientation).toUnit.apply({ x: 0, y: 1 });
+
+      return [x, y];
+    };
+
+    expect([1, 2, 3, 4, 5, 6, 7, 8].map(corner)).toEqual([
+      [0, 0],
+      [1, 0],
+      [1, 1],
+      [0, 1],
+      [0, 0],
+      [1, 0],
+      [1, 1],
+      [0, 1],
+    ]);
+    expect([load(3).width, load(3).height]).toEqual([30, 20]);
+    expect([load(6).width, load(6).height]).toEqual([20, 30]);
+    // Not one of the eight
+    expect(corner(9)).toEqual([0, 0]);
+  });
+
+  it("have a color profile in several parts", () => {
+    const profile = makeProfile("GRAY");
+    const part = (number: number, data: number[]): [number, number[]] => [
+      0xe2,
+      [...Array.from("ICC_PROFILE\0", char => char.charCodeAt(0)), number, 2, ...data],
+    ];
+    const { dict } = embed(
+      makeJpeg({
+        width: 1,
+        height: 1,
+        components: 1,
+        segments: [part(2, profile.slice(50)), part(1, profile.slice(0, 50))],
+      }),
+    );
+
+    expect([...streamOf(dict.array("ColorSpace")?.[1]).data]).toEqual(profile);
+  });
+
+  it("say what is wrong with them", () => {
+    expect(() => PdfImage.load(Uint8Array.of(0xff, 0xd8, 0xff, 0xd9))).toThrow("damaged");
+    expect(() => PdfImage.load(makeJpeg({ width: 1, height: 1, components: 3, bits: 12 }))).toThrow(
+      "12 bits",
+    );
+  });
+});
+
+describe("PdfImage", () => {
+  it("asks plugins for other formats", () => {
+    const plugins = new PluginSet([
+      {
+        name: "test",
+        imageDecoder: {
+          canDecode: file => file[0] === 7,
+          decode: () => ({ width: 1, height: 2, rgba: Uint8Array.of(1, 2, 3, 0, 4, 5, 6, 255) }),
+        },
+      },
+    ]);
+    const { pixels, mask } = embed(Uint8Array.of(7), plugins);
+
+    expect(pixels).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(mask).toEqual([0, 255]);
+    expect(() => PdfImage.load(Uint8Array.of(8), plugins)).toThrow("no plugin knows it");
+  });
+
+  it("is the same one for the same bytes", () => {
+    const file = makeJpeg({ width: 1, height: 1, components: 1 });
+    const images = new DocumentImages(ObjectStore.create());
+
+    expect(PdfImage.load(file)).toBe(PdfImage.load(file));
+    expect(images.get(PdfImage.load(file))).toBe(images.get(PdfImage.load(file)));
+  });
+});

@@ -1,22 +1,39 @@
+import { Canvas, type DrawingTarget, type Placement } from "../graphics/canvas";
 import { type Box, boxFromArray, boxToArray, intersect, Matrix } from "../graphics/matrix";
-import type { PdfDict, PdfRef } from "../syntax/values";
+import { PdfDict, PdfName, type PdfRef, PdfStream, type PdfValue } from "../syntax/values";
+import type { DocumentContext } from "./context";
+import { ownResources, PageContent, pageContent, pageResources } from "./page-content";
 import { sizeOf } from "./page-size";
 import type { PageEntry } from "./page-tree";
 
 export type Rotation = 0 | 90 | 180 | 270;
 
 /**
- * A page.
+ * A page. What you draw on it goes in front of what it has, and in `background` behind it.
  *
  * Positions on it count from the top left corner of what a viewer shows, with y going
  * down. Cropping and rotation are taken care of. Only the boxes are different: they are
  * what defines the page, and use the coordinates of PDF files, with y going up.
  */
-export class PdfPage {
+export class PdfPage extends Canvas {
+  private content: PageContent | undefined;
+  private back: Canvas | undefined;
+  /** This page as an object in documents that it was drawn in */
+  private readonly forms = new WeakMap<DocumentContext, { ref: PdfRef; revision: number }>();
+
   constructor(
     /** @internal */
+    override readonly context: DocumentContext,
+    /** @internal */
     readonly entry: PageEntry,
-  ) {}
+  ) {
+    super(context);
+  }
+
+  /** To draw behind what the page has. */
+  get background(): Canvas {
+    return (this.back ??= new Background(this));
+  }
 
   /** The object of the page, for what this class does not cover. */
   get dict(): PdfDict {
@@ -115,6 +132,66 @@ export class PdfPage {
     }
   }
 
+  /**
+   * Draw a page of this document or of another one, as it looks now. Links, form fields and
+   * other annotations do not come along. Gives the box that it takes.
+   */
+  drawPage(page: PdfPage, placement: Placement): Box {
+    const { width, height } = page;
+
+    return this.drawObject(
+      {
+        ref: page.formIn(this.context),
+        width,
+        height,
+        toUnit: (page.matrix.inverse ?? Matrix.identity).then(Matrix.scale(1 / width, 1 / height)),
+      },
+      placement,
+    );
+  }
+
+  /** The page as a form XObject of a document (8.10). */
+  private formIn(target: DocumentContext): PdfRef {
+    const { context, entry } = this;
+
+    context.settle();
+
+    const known = this.forms.get(target);
+    // In the same document, changes of fonts and images need no new copy of the page
+    const revision = target === context ? (this.content?.revision ?? 0) : context.revision;
+
+    if (known?.revision === revision) {
+      return known.ref;
+    }
+
+    const copy =
+      target === context
+        ? <T extends PdfValue>(value: T) => value
+        : <T extends PdfValue>(value: T) => target.copierFrom(context).copy(value);
+    const dict = new PdfDict({
+      Type: PdfName.of("XObject"),
+      Subtype: PdfName.of("Form"),
+      BBox: boxToArray(this.cropBox),
+      // The page can get this object among its own resources
+      Resources: copy(target === context ? ownResources(entry) : pageResources(entry)),
+      Group: copy(entry.dict.get("Group") ?? null),
+    });
+    const ref = target.objects.add(new PdfStream(dict, pageContent(entry.dict)));
+
+    this.forms.set(target, { ref, revision });
+
+    return ref;
+  }
+
+  protected target(): DrawingTarget {
+    return this.targetOn("front");
+  }
+
+  /** @internal */
+  targetOn(side: "front" | "back"): DrawingTarget {
+    return (this.content ??= new PageContent(this.entry, this.context)).target(side, this.matrix);
+  }
+
   private get visibleSize(): { width: number; height: number } {
     const { width, height } = this.cropBox;
 
@@ -124,5 +201,23 @@ export class PdfPage {
   /** The dictionary that has an entry: that of the page, or what it takes from above. */
   private attribute(key: string): PdfDict {
     return this.dict.get(key) === undefined ? this.entry.inherited : this.dict;
+  }
+}
+
+class Background extends Canvas {
+  constructor(private readonly page: PdfPage) {
+    super(page.context);
+  }
+
+  get width(): number {
+    return this.page.width;
+  }
+
+  get height(): number {
+    return this.page.height;
+  }
+
+  protected target(): DrawingTarget {
+    return this.page.targetOn("back");
   }
 }

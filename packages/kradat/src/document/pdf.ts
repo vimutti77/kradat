@@ -1,11 +1,19 @@
-import type { ObjectCopier } from "../syntax/copy";
+import { PdfStamp } from "../graphics/stamp";
+import {
+  layoutText,
+  type TextContent,
+  type TextLayout,
+  type TextOptions,
+} from "../graphics/text-layout";
+import type { PdfPlugin } from "../plugins/plugins";
 import { PdfError } from "../syntax/errors";
 import { type EncryptOptions, type Permissions, Security } from "../syntax/security";
 import { ObjectStore } from "../syntax/store";
 import { deref, PdfDict, PdfName, PdfRef, PdfString } from "../syntax/values";
 import { writeFile, writeUpdate } from "../syntax/writer";
-import { append, type AppendOptions, type AppendResult, makeCopier } from "./append";
+import { append, type AppendOptions, type AppendResult } from "./append";
 import { PdfAttachments } from "./attachments";
+import { DocumentContext } from "./context";
 import { PdfInfo } from "./info";
 import { PdfLayers } from "./layers";
 import { PdfOutline } from "./outline";
@@ -13,7 +21,12 @@ import { PdfPage, type Rotation } from "./page";
 import { type PageSize, sizeOf } from "./page-size";
 import { PageTree } from "./page-tree";
 
-export interface LoadOptions {
+export interface CreateOptions {
+  /** What other packages add, such as writing systems and image formats */
+  plugins?: readonly PdfPlugin[];
+}
+
+export interface LoadOptions extends CreateOptions {
   /** The user or the owner password */
   password?: string;
 }
@@ -61,14 +74,13 @@ export class PDF {
   private pageList: PdfPage[];
   /** Differs from that of the file after `protect()` and `unprotect()` */
   private security: Security | undefined;
-  /** Remember what was copied from other documents */
-  private readonly copiers = new WeakMap<PDF, ObjectCopier>();
 
   private constructor(
-    /** All objects of the document, for what the other classes do not cover */
-    readonly objects: ObjectStore,
+    /** @internal */
+    readonly context: DocumentContext,
   ) {
     const { catalog } = this;
+    const { objects } = context;
 
     this.info = new PdfInfo(objects, catalog);
     this.attachments = new PdfAttachments(objects, catalog);
@@ -76,7 +88,7 @@ export class PDF {
     this.layers = new PdfLayers(objects, catalog);
     this.security = objects.security;
     this.tree = new PageTree(objects, catalog);
-    this.pageList = this.tree.entries.map(entry => new PdfPage(entry));
+    this.pageList = this.tree.entries.map(entry => new PdfPage(this.context, entry));
   }
 
   /**
@@ -88,7 +100,7 @@ export class PDF {
   static load(file: Uint8Array | ArrayBuffer, options: LoadOptions = {}): PDF {
     const bytes = file instanceof Uint8Array ? file : new Uint8Array(file);
 
-    return new PDF(ObjectStore.open(bytes, options));
+    return new PDF(new DocumentContext(ObjectStore.open(bytes, options), options.plugins));
   }
 
   /** Make one document of several. */
@@ -103,12 +115,12 @@ export class PDF {
   }
 
   /** Start a new document, without any page. */
-  static create(): PDF {
+  static create(options: CreateOptions = {}): PDF {
     const objects = ObjectStore.create();
 
     objects.trailer.set("Root", objects.add(new PdfDict({ Type: PdfName.of("Catalog") })));
 
-    const pdf = new PDF(objects);
+    const pdf = new PDF(new DocumentContext(objects, options.plugins));
 
     pdf.info.producer = "kradat";
     pdf.info.created = new Date();
@@ -116,9 +128,19 @@ export class PDF {
     return pdf;
   }
 
+  /**
+   * All objects of the document, for what the other classes do not cover. After you have drawn
+   * something, get it again: that brings the objects up to date.
+   */
+  get objects(): ObjectStore {
+    this.context.settle();
+
+    return this.store;
+  }
+
   /** The dictionary that everything else in the document hangs on. */
   get catalog(): PdfDict {
-    const catalog = this.objects.trailer.dict("Root");
+    const catalog = this.store.trailer.dict("Root");
 
     if (!catalog) {
       throw new PdfError("invalid-file", "The document has no catalog");
@@ -150,7 +172,7 @@ export class PDF {
       Rotate: options.rotation || undefined,
     });
 
-    return this.insertPage(this.objects.add(dict), dict, options.at);
+    return this.insertPage(this.store.add(dict), dict, options.at);
   }
 
   /** Remove a page. What only this page used is left out when the document is saved. */
@@ -163,7 +185,7 @@ export class PDF {
 
     // Bookmarks and links can still refer to it, and would keep all of it in the file
     if (!this.pageList.some(other => other.ref === ref)) {
-      this.objects.remove(ref);
+      this.store.remove(ref);
     }
   }
 
@@ -188,14 +210,9 @@ export class PDF {
     this.checkIndex(at, this.pageList.length);
     options.pages?.forEach(number => source.checkIndex(number, source.pages.length - 1));
 
-    let copier = this.copiers.get(source);
-
-    if (!copier) {
-      copier = makeCopier(source, this);
-      this.copiers.set(source, copier);
-    }
-
-    return append(source, this, copier, options, (ref, dict) => this.insertPage(ref, dict, at++));
+    return append(source, this, this.context.copierFrom(source.context), options, (ref, dict) =>
+      this.insertPage(ref, dict, at++),
+    );
   }
 
   /** Make a new document from some of the pages. */
@@ -207,6 +224,19 @@ export class PDF {
     return pdf;
   }
 
+  /**
+   * Divide text into lines without drawing it, to know how much space it needs. Give the result
+   * to `drawText()` of a page.
+   */
+  layoutText(content: TextContent, options?: TextOptions): TextLayout {
+    return layoutText(content, options, this.context.plugins);
+  }
+
+  /** Make a drawing that can be used on many pages, such as a logo or a watermark. */
+  createStamp({ width, height }: { width: number; height: number }): PdfStamp {
+    return new PdfStamp(this.context, width, height);
+  }
+
   /** Whether and how the document is protected with passwords. */
   get protection(): Protection | undefined {
     return (
@@ -216,11 +246,11 @@ export class PDF {
 
   /** Protect the document with passwords, from the next time it is saved. */
   protect(options: EncryptOptions): void {
-    let id = deref(this.objects.trailer.array("ID")?.[0]);
+    let id = deref(this.store.trailer.array("ID")?.[0]);
 
     if (!(id instanceof PdfString)) {
       id = new PdfString(crypto.getRandomValues(new Uint8Array(16)), true);
-      this.objects.trailer.set("ID", [id, id]);
+      this.store.trailer.set("ID", [id, id]);
     }
 
     this.security = Security.create(options, id.bytes);
@@ -241,29 +271,31 @@ export class PDF {
 
   /** Whether `save({ incremental: true })` is possible. */
   get canSaveIncrementally(): boolean {
-    return this.objects.source?.xrefStart !== undefined && this.security === this.objects.security;
+    return this.store.source?.xrefStart !== undefined && this.security === this.store.security;
   }
 
   /** The document as a file. */
   save(options: SaveOptions = {}): Uint8Array {
     const { incremental = this.isSigned && this.canSaveIncrementally, objectStreams } = options;
 
+    this.context.settle();
+
     if (!incremental) {
-      return writeFile(this.objects, {
+      return writeFile(this.store, {
         objectStreams,
         security: this.security,
         version: this.version,
       }).bytes;
     }
 
-    if (this.security !== this.objects.security) {
+    if (this.security !== this.store.security) {
       throw new PdfError(
         "invalid-use",
         "The protection has changed, so the whole document has to be written anew",
       );
     }
 
-    return writeUpdate(this.objects).bytes;
+    return writeUpdate(this.store).bytes;
   }
 
   /** The version of PDF that the file says it has. */
@@ -278,6 +310,10 @@ export class PDF {
     return [header ?? "1.7", /^\d\.\d$/.test(version) ? version : "1.0"].toSorted()[1];
   }
 
+  private get store(): ObjectStore {
+    return this.context.objects;
+  }
+
   private insertPage(ref: PdfRef, dict: PdfDict, at = this.pageList.length): PdfPage {
     this.checkIndex(at, this.pageList.length);
     this.tree.insert(ref, dict, at);
@@ -290,7 +326,9 @@ export class PDF {
   private refreshPages(): void {
     const known = new Map(this.pageList.map(page => [page.dict, page]));
 
-    this.pageList = this.tree.entries.map(entry => known.get(entry.dict) ?? new PdfPage(entry));
+    this.pageList = this.tree.entries.map(
+      entry => known.get(entry.dict) ?? new PdfPage(this.context, entry),
+    );
   }
 
   private indexOf(page: PdfPage | number): number {

@@ -9,6 +9,8 @@ export type PdfErrorCode =
   | "too-large"
   /** An object of one document was put into another */
   | "foreign-object"
+  /** The fonts do not have all characters of a text */
+  | "missing-glyph"
   /** The call is not possible in this state, or with these arguments */
   | "invalid-use";
 

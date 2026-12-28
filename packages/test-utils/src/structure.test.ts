@@ -8,8 +8,8 @@ import { dirname, join, relative } from "node:path";
 const LAYERS = [
   "syntax",
   "fonts",
-  "graphics",
   "plugins",
+  "graphics",
   "text",
   "annotations",
   "forms",

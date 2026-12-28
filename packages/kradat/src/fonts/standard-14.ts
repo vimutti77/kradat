@@ -4,7 +4,9 @@
  */
 
 import { DINGBATS_ENCODING, LATIN_GLYPHS, SYMBOL_ENCODING, WIDTHS } from "./adobe-data.generated";
-import { type EncodingName } from "./encodings";
+import { type Encoding, namedEncoding } from "./encodings";
+import type { FontFile } from "./font-file";
+import { GlyphIndex } from "./glyph-index";
 import { readNames } from "./glyph-names";
 import type { FontMetrics } from "./metrics";
 
@@ -17,6 +19,9 @@ type Values = [
   italicAngle: number,
   bbox: FontMetrics["bbox"],
 ];
+
+/** From one line to the next. The files do not say it, but fonts with the same letters do */
+const LINE_HEIGHT = 1150;
 
 /** From Adobe's metrics files. Symbol and ZapfDingbats have only the box and the stem there. */
 const FONTS = {
@@ -37,15 +42,6 @@ const FONTS = {
 } satisfies Record<string, Values>;
 
 export type StandardFontName = keyof typeof FONTS;
-
-export interface StandardFont {
-  name: StandardFontName;
-  metrics: FontMetrics;
-  /** The encoding the font has when a file names none */
-  encoding: EncodingName;
-  /** Width of a glyph, or undefined if the font does not have it */
-  width(glyphName: string): number | undefined;
-}
 
 /** Names that other programs use for the same fonts */
 const FAMILIES: Record<string, "Courier" | "Helvetica" | "Times"> = {
@@ -104,56 +100,81 @@ export function standardFontName(baseFont: string): StandardFontName | undefined
   return isStandardName(full) ? full : undefined;
 }
 
+const isPictures = (name: StandardFontName): name is "Symbol" | "ZapfDingbats" =>
+  name === "Symbol" || name === "ZapfDingbats";
+
 const fonts = new Map<StandardFontName, StandardFont>();
 
 export function standardFont(name: StandardFontName): StandardFont {
   let font = fonts.get(name);
 
   if (!font) {
-    font = makeFont(name);
+    font = new StandardFont(name);
     fonts.set(name, font);
   }
 
   return font;
 }
 
-function makeFont(name: StandardFontName): StandardFont {
-  const [ascent, descent, capHeight, xHeight, stemV, italicAngle, bbox] = FONTS[name];
-  const widths = readWidths(name);
+/** A standard font. Its glyphs are numbered in the order of Adobe's metrics files, from 1 on. */
+export class StandardFont implements FontFile {
+  readonly metrics: FontMetrics;
+  readonly encoding: Encoding;
+  readonly glyphs: GlyphIndex;
+  /** By glyph */
+  private readonly widths: number[];
 
-  return {
-    name,
-    metrics: {
+  constructor(readonly name: StandardFontName) {
+    const [ascent, descent, capHeight, xHeight, stemV, italicAngle, bbox] = FONTS[name];
+    const fixedPitch = name.startsWith("Courier");
+    const names = isPictures(name)
+      ? Array.from(
+          readNames(name === "Symbol" ? SYMBOL_ENCODING : DINGBATS_ENCODING),
+          item => item[1][0],
+        )
+      : LATIN_GLYPHS.split(" ");
+
+    this.metrics = {
       ascent,
       descent,
-      lineGap: 0,
+      lineGap: Math.max(0, LINE_HEIGHT - ascent + descent),
       capHeight,
       xHeight,
       bbox,
       italicAngle,
       stemV,
-      fixedPitch: name.startsWith("Courier"),
-    },
-    encoding: name === "Symbol" || name === "ZapfDingbats" ? name : "StandardEncoding",
-    width: glyphName => widths.get(glyphName),
-  };
-}
-
-function readWidths(name: StandardFontName): Map<string, number> {
-  if (name.startsWith("Courier")) {
-    return new Map(LATIN_GLYPHS.split(" ").map(glyph => [glyph, 600]));
+      fixedPitch,
+    };
+    this.encoding = namedEncoding(isPictures(name) ? name : "StandardEncoding");
+    this.glyphs = new GlyphIndex([undefined, ...names], name === "ZapfDingbats");
+    this.widths = fixedPitch ? [600, ...names.map(() => 600)] : [0, ...readWidths(name)];
   }
 
+  get glyphCount(): number {
+    return this.widths.length;
+  }
+
+  glyphOf(codePoint: number): number {
+    return this.glyphs.of(codePoint);
+  }
+
+  glyphNamed(name: string): number {
+    return this.glyphs.named(name);
+  }
+
+  textOf(glyph: number): string | undefined {
+    return this.glyphs.textOf(glyph);
+  }
+
+  width(glyph: number): number {
+    return this.widths[glyph] ?? 0;
+  }
+}
+
+function readWidths(name: StandardFontName): number[] {
+  // Slanting a font does not change its widths. Only the italic Times is a font of its own
   const upright = name.replace("-BoldOblique", "-Bold").replace("-Oblique", "");
   const widths = new Map(Object.entries(WIDTHS)).get(upright) ?? "";
-  const glyphs =
-    name === "Symbol" || name === "ZapfDingbats"
-      ? [...readNames(name === "Symbol" ? SYMBOL_ENCODING : DINGBATS_ENCODING)].map(
-          ([, [first]]) => first,
-        )
-      : LATIN_GLYPHS.split(" ");
 
-  return new Map(
-    glyphs.map((glyph, i) => [glyph, Number.parseInt(widths.slice(i * 2, i * 2 + 2), 36)]),
-  );
+  return (widths.match(/../g) ?? []).map(digits => Number.parseInt(digits, 36));
 }

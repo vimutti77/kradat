@@ -5,7 +5,11 @@ export class GlyphIndex {
   private byName?: Map<string, number>;
   private byText?: Map<string, number>;
 
-  constructor(readonly names: ReadonlyArray<string | undefined>) {}
+  constructor(
+    readonly names: ReadonlyArray<string | undefined>,
+    /** Whether they are names of the font ZapfDingbats */
+    private readonly dingbats = false,
+  ) {}
 
   /** The first glyph with a name, or 0. */
   named(name: string): number {
@@ -28,7 +32,7 @@ export class GlyphIndex {
       this.byText = new Map();
 
       for (const [glyph, name] of this.names.entries()) {
-        const text = name === undefined ? undefined : textOfName(name);
+        const text = this.textOf(glyph);
 
         // "a.alt" stands for the same character as "a", which can come later
         if (text !== undefined && (!this.byText.has(text) || !name?.includes("."))) {
@@ -43,6 +47,6 @@ export class GlyphIndex {
   textOf(glyph: number): string | undefined {
     const name = this.names[glyph];
 
-    return name === undefined ? undefined : textOfName(name);
+    return name === undefined ? undefined : textOfName(name, this.dingbats);
   }
 }

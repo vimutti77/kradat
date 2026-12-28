@@ -1,0 +1,86 @@
+import { PdfError } from "../syntax/errors";
+import type { FontFile } from "./font-file";
+import type { FontMetrics } from "./metrics";
+import { isSfnt } from "./sfnt";
+import { glyphFor, isInvisible } from "./shaping";
+import { standardFont, type StandardFontName } from "./standard-14";
+import { TrueTypeFont } from "./truetype";
+
+export interface FontOptions {
+  /** Which font of a collection (.ttc) to use. Defaults to 0, the first one */
+  face?: number;
+  /**
+   * Put only the glyphs into documents that they use, which makes files much smaller.
+   * Defaults to true. A form that people fill in with a viewer needs false for its fonts.
+   */
+  subset?: boolean;
+}
+
+/**
+ * A font to write with. It belongs to no document: use it in as many as you like.
+ *
+ * The 14 standard fonts, such as `Helvetica`, need no file. But they look a bit different in each
+ * viewer, and are for Latin letters only. Not every viewer shows more of them than those of
+ * Western Europe, so load a font for the others.
+ */
+export class Font {
+  private static readonly standardFonts = new Map<StandardFontName, Font>();
+
+  private constructor(
+    /** @internal */
+    readonly file: FontFile,
+    /** The font file, or undefined for a standard font */
+    readonly bytes: Uint8Array | undefined,
+    /** Whether documents get only the glyphs that they use */
+    readonly subset: boolean,
+  ) {}
+
+  /** Read a font file: TTF, OTF, TTC or WOFF. */
+  static load(file: Uint8Array | ArrayBuffer, options: FontOptions = {}): Font {
+    const bytes = file instanceof Uint8Array ? file : new Uint8Array(file);
+
+    if (!isSfnt(bytes)) {
+      throw new PdfError("invalid-file", "Not a font file in the format TTF, OTF, TTC or WOFF");
+    }
+
+    const font = TrueTypeFont.read(bytes, options.face);
+
+    font.check();
+
+    return new Font(font, bytes, options.subset ?? true);
+  }
+
+  /** One of the fonts that every PDF viewer has. */
+  static standard(name: StandardFontName): Font {
+    let font = Font.standardFonts.get(name);
+
+    if (!font) {
+      font = new Font(standardFont(name), undefined, true);
+      Font.standardFonts.set(name, font);
+    }
+
+    return font;
+  }
+
+  /** The name of the font, such as "NotoSans-Bold". */
+  get name(): string {
+    return this.file.name;
+  }
+
+  /** Measures of the font, in thousandths of the font size. */
+  get metrics(): FontMetrics {
+    return this.file.metrics;
+  }
+
+  /** Whether the font can show all of the text. */
+  supports(text: string): boolean {
+    return this.missing(text).length === 0;
+  }
+
+  /** The characters that the font does not have. */
+  missing(text: string): string[] {
+    return [...new Set(text)].filter(
+      char => !isInvisible(char) && glyphFor(this.file, char.codePointAt(0)!) === 0,
+    );
+  }
+}

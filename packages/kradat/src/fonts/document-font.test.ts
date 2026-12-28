@@ -1,0 +1,146 @@
+import { makeTrueType } from "@kradat/test-utils";
+import { describe, expect, it } from "bun:test";
+
+import { ObjectStore } from "../syntax/store";
+import { PdfDict, type PdfRef } from "../syntax/values";
+import { DocumentFonts } from "./document-font";
+import { Font } from "./font";
+import { readFont } from "./read-font";
+import { shapeSimply } from "./shaping";
+
+const file = makeTrueType([
+  { name: ".notdef", width: 500 },
+  { name: "space", chars: " \u00a0", width: 250 },
+  { name: "A", chars: "AΑ", width: 600, box: [10, 0, 590, 700] },
+  { name: "B", chars: "B", width: 700, box: [10, 0, 690, 700] },
+  { name: "ho", chars: "ห", width: 650, box: [10, 0, 600, 500] },
+  { name: "tone", chars: "\u0e49", width: 0, box: [-200, 600, -100, 700] },
+]);
+
+/** Write text with a font, and read it as another program would. */
+function roundTrip(font: Font, text: string) {
+  const fonts = new DocumentFonts(ObjectStore.create());
+  const target = fonts.get(font);
+  const codes = shapeSimply(font.file, text).map(({ glyph, text }) => target.encode(glyph, text));
+
+  fonts.write();
+
+  const shown = codes.map(({ ref, code }) => {
+    const bytes = target.codeSize === 1 ? [code] : [code >> 8, code & 0xff];
+    const [glyph] = readFont(dictOf(ref)).glyphs(Uint8Array.from(bytes));
+
+    return glyph;
+  });
+
+  return {
+    codes: codes.map(({ code }) => code),
+    refs: new Set(codes.map(({ ref }) => ref)),
+    text: shown.map(glyph => glyph.text).join(""),
+    widths: shown.map(glyph => glyph.advance),
+  };
+}
+
+const dictOf = (ref: PdfRef): PdfDict => (ref.value instanceof PdfDict ? ref.value : new PdfDict());
+
+describe("Font", () => {
+  const font = Font.load(file);
+
+  it("knows its characters", () => {
+    expect(font.name).toBe("TestFont");
+    expect(font.supports("AB ห้")).toBe(true);
+    expect(font.missing("ABCCD")).toEqual(["C", "D"]);
+    // They have no look, so nothing is missing without them
+    expect(font.supports("A\u200bB\u00ad\n")).toBe(true);
+  });
+
+  it("uses characters that look the same", () => {
+    // U+2009 is a thin space
+    expect(font.supports("A\u2009B")).toBe(true);
+    expect(Font.standard("Helvetica").supports("Ș")).toBe(true);
+  });
+
+  it("refuses what is not a font", () => {
+    expect(() => Font.load(new Uint8Array(10))).toThrow("Not a font file");
+  });
+
+  it("is the same one for each standard name", () => {
+    expect(Font.standard("Courier")).toBe(Font.standard("Courier"));
+  });
+});
+
+describe("Fonts in documents", () => {
+  it("can be read again", () => {
+    const { text, codes, widths } = roundTrip(Font.load(file), "BA ห้A");
+
+    expect(text).toBe("BA ห้A");
+    // In the order of use, so that the numbers stay small
+    expect(codes).toEqual([1, 2, 3, 4, 5, 2]);
+    expect(widths).toEqual([700, 600, 250, 650, 0, 600]);
+  });
+
+  it("keep texts apart that look the same", () => {
+    // Latin and Greek
+    expect(roundTrip(Font.load(file), "AΑ").text).toBe("AΑ");
+  });
+
+  it("can have all glyphs", () => {
+    const { text, codes } = roundTrip(Font.load(file, { subset: false }), "BA");
+
+    expect(text).toBe("BA");
+    expect(codes).toEqual([3, 2]);
+  });
+
+  it("have a name that tells subsets apart", () => {
+    const nameOf = (text: string): string | undefined => {
+      const fonts = new DocumentFonts(ObjectStore.create());
+      const font = Font.load(file);
+
+      for (const { glyph, text: part } of shapeSimply(font.file, text)) {
+        fonts.get(font).encode(glyph, part);
+      }
+
+      fonts.write();
+
+      return dictOf(fonts.get(font).encode(2, "A").ref).name("BaseFont");
+    };
+
+    expect(nameOf("A")).toMatch(/^[A-Z]{6}\+TestFont$/);
+    expect(nameOf("A")).toBe(nameOf("A"));
+    expect(nameOf("A") === nameOf("AB")).toBe(false);
+  });
+
+  it("get more glyphs after they were written", () => {
+    const fonts = new DocumentFonts(ObjectStore.create());
+    const target = fonts.get(Font.load(file));
+    const { ref } = target.encode(2, "A");
+
+    fonts.write();
+
+    const { code } = target.encode(3, "B");
+
+    fonts.write();
+    expect(readFont(dictOf(ref)).glyphs(Uint8Array.of(0, code))[0].text).toBe("B");
+  });
+
+  it("write standard fonts with the codes of Windows", () => {
+    const { text, codes } = roundTrip(Font.standard("Helvetica"), "Aé€ •");
+
+    expect(text).toBe("Aé€ •");
+    expect(codes).toEqual([0x41, 0xe9, 0x80, 0x20, 0x95]);
+  });
+
+  it("give codes to other glyphs of standard fonts", () => {
+    expect(roundTrip(Font.standard("Times-Roman"), "Łódź ≤ ąčę").text).toBe("Łódź ≤ ąčę");
+    expect(roundTrip(Font.standard("Symbol"), "αβ∑").text).toBe("αβ∑");
+    expect(roundTrip(Font.standard("ZapfDingbats"), "✓✈").text).toBe("✓✈");
+  });
+
+  // Letters without a code became bullets
+  it("write a standard font twice if it has more glyphs than codes", () => {
+    const text = "ĀĂĄĆČĎĐĒĖĘĚĞĢĪĮİĶĹĻĽŃŅŇŌŐŔŖŘŚŞŢŤŪŮŰŲŹŻāăąćčďđēėęěğģīįķĺļľńņňōőŕŗřśşţťūůűųźż";
+    const result = roundTrip(Font.standard("Helvetica"), text);
+
+    expect(result.text).toBe(text);
+    expect(result.refs.size).toBeGreaterThan(1);
+  });
+});
