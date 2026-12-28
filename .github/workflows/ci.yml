@@ -30,7 +30,7 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run test:node
 
-  # As they are published, with Chrome, Edge, Firefox and Safari
+  # As they are published. Edge does not work on the Linux computers of GitHub
   packages:
     runs-on: ${{ matrix.os }}
     strategy:
@@ -38,8 +38,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-latest, node: 20 }
-          - { os: macos-latest, node: 24 }
+          - { os: ubuntu-latest, node: 20, browsers: Chrome Firefox }
+          - { os: windows-latest, node: 22, browsers: Edge }
+          - { os: macos-latest, node: 24, browsers: Safari }
     steps:
       - uses: actions/checkout@v5
       - uses: oven-sh/setup-bun@v2
@@ -49,7 +50,4 @@ jobs:
       - run: bun install --frozen-lockfile
       - if: runner.os == 'macOS'
         run: sudo safaridriver --enable
-      # It has other rights on these computers, and Edge does not start
-      - if: runner.os == 'Linux'
-        run: sudo chmod 4755 /opt/microsoft/msedge/msedge-sandbox
-      - run: bun run test:packages
+      - run: bun run test:packages ${{ matrix.browsers }}

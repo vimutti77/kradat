@@ -1,6 +1,8 @@
 /**
  * Makes the packages as they are published, installs them into an empty project, and uses them there
  * with Bun, Node.js and all browsers of this computer: `bun run test:packages`
+ *
+ * With names, such as `bun run test:packages Chrome Firefox`, only these browsers, and they have to be there.
  */
 
 import { makePng, makeTrueType } from "@kradat/test-utils";
@@ -131,6 +133,8 @@ async function run(command: string[]): Promise<string> {
 
 /** With a bundler, and with the files as they are. */
 async function testBrowsers(): Promise<void> {
+  const installed = await findBrowsers();
+  const names = process.argv.length > 2 ? process.argv.slice(2) : [...installed.keys()];
   const { outputs } = await Bun.build({
     entrypoints: [join(project, "page.js")],
     target: "browser",
@@ -184,7 +188,15 @@ async function testBrowsers(): Promise<void> {
 
   try {
     await Promise.all(
-      [...(await findBrowsers())].map(async ([name, open]) => {
+      names.map(async name => {
+        const open = installed.get(name);
+
+        if (!open) {
+          results.set(name, "It is not on this computer");
+
+          return;
+        }
+
         const all = Object.keys(pages).map(async page => {
           const key = `${name}, ${page}`;
           const { promise, resolve } = Promise.withResolvers<string>();
