@@ -44,7 +44,7 @@ const bytes = pdf.save();
 For other letters than Latin ones, [load a font](docs/drawing.md#font-files). A longer example is
 [an invoice with a table](docs/drawing.md#example-an-invoice-with-a-table):
 
-![An invoice with a logo, a table and a total](docs/images/invoice.png)
+<img src="docs/images/invoice.png" width="833" alt="An invoice with a logo, a table and a total">
 
 ### Change a file, such as to add page numbers
 

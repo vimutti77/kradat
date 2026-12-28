@@ -29,7 +29,7 @@ These 14 fonts need no file. Give the name as `font`:
 | Greek letters and signs, such as α ≤ ∞ | `Symbol`       |                  |                     |                         |
 | Small pictures, such as ✓ ✗ ★          | `ZapfDingbats` |                  |                     |                         |
 
-![The standard fonts, in the order of the table](images/standard-fonts.png)
+<img src="images/standard-fonts.png" width="840" alt="The standard fonts, in the order of the table">
 
 Without a `font`, the text is in `Helvetica`. The first three are for Latin letters only. Not every viewer
 shows more of them than those of Western Europe, so use a font file for Polish or Turkish, for example.
@@ -76,7 +76,7 @@ them:
 page.drawText("Xin chào, Привет, Γειά σου", { x: 40, y: 120, font });
 ```
 
-![Greetings in Vietnamese, Russian, Greek, Thai, Japanese, Korean and Chinese](images/languages.png)
+<img src="images/languages.png" width="840" alt="Greetings in Vietnamese, Russian, Greek, Thai, Japanese, Korean and Chinese">
 
 Arabic and Hebrew run from right to left, and Khmer and the scripts of India change the form and the order
 of letters. Kradat cannot do that yet: `drawText()` throws an error with the code `unsupported`.
@@ -87,7 +87,7 @@ With a `width`, lines end where readers expect it: between words, also in Thai a
 spaces between them, and in Chinese and Japanese after almost every letter. `align` puts them to the
 left, to the right, in the center, or on both sides (`justify`).
 
-![The same text with each value of align](images/align.png)
+<img src="images/align.png" width="840" alt="The same text with each value of align">
 
 What does not fit into `height` comes back as `rest`, so a long text can go on with the next page:
 
@@ -245,7 +245,7 @@ page.drawText(money.format(total), { x: 555, y: y + 8, font: bold, align: "right
 writeFileSync("invoice.pdf", pdf.save());
 ```
 
-![The invoice that it makes](images/invoice.png)
+<img src="images/invoice.png" width="833" alt="The invoice that it makes">
 
 ## In the API
 
