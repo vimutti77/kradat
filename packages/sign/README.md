@@ -30,8 +30,9 @@ for (const signature of await checkSignatures(contractFile, { trusted })) {
 see [Find out who it was](../../docs/signatures.md#find-out-who-it-was).
 
 It reads `.p12` and `.pfx` files, also old ones from Windows, and works with keys from Web Crypto, from
-cloud services and on cards. A timestamp server can confirm the date. See
-[Signatures](../../docs/signatures.md) for all of it.
+cloud services and on cards. A timestamp server can confirm the date, and signatures can be
+[checked for years](../../docs/signatures.md#keep-signatures-checkable-for-years), also after the certificates have
+expired. See [Signatures](../../docs/signatures.md) for all of it.
 
 ## License
 

@@ -6,7 +6,11 @@ still change, and this says what you have to change then.
 ## Unreleased
 
 - New: `checkSignatures()` finds out if [somebody that you trust](docs/signatures.md#find-out-who-it-was) vouches for who has
-  signed, with the option `trusted`.
+  signed, with the option `trusted`. With `online`, it asks if they have
+  [revoked the certificate](docs/signatures.md#revoked-certificates).
+- New: signatures that can be [checked for years](docs/signatures.md#keep-signatures-checkable-for-years), also after the
+  certificates have expired: `longTerm` for `sign()`, and `extendSignatures()` for files that are signed already.
+  `addTimestamp()` confirms when a document was there.
 
 ## 0.1.0
 

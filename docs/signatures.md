@@ -80,6 +80,44 @@ const bytes = await sign(pdf, {
 
 An error with the code `network` says that the server did not answer as it should.
 
+To confirm only that a document was there at this time, without a signature of yours, use `addTimestamp()`. It gives
+you the file, as `sign()` does:
+
+```ts
+const bytes = await addTimestamp(pdf, "http://timestamp.digicert.com");
+```
+
+## Keep signatures checkable for years
+
+Certificates expire, and authorities forget about them then. With `longTerm`, the file has everything that others need
+to check the signature after that: all certificates, and what the authorities say about them today.
+
+```ts
+const signer = await readP12(p12File, "password");
+const bytes = await sign(pdf, {
+  signer,
+  timestamp: "http://timestamp.digicert.com",
+  longTerm: true,
+});
+```
+
+This asks each authority if it has [revoked a certificate](#revoked-certificates), so it takes some requests more. If
+one does not answer, you get an error with the code `network`, and the document is not signed. It needs a timestamp,
+and does not work with certificates that you have made yourself, because there is nobody to ask about them.
+
+For files that are signed already, and for contracts that have to last even longer, there is `extendSignatures()`:
+
+```ts
+const bytes = await extendSignatures(contractFile, {
+  trusted: readCertificates(authoritiesFile),
+  timestamp: "http://timestamp.digicert.com",
+});
+```
+
+It adds what is missing, and a timestamp for the whole document. The signatures can be checked for as long as
+the certificate of that timestamp is valid, which is often ten years. Do the same again before it expires, and you get
+the next ten. All signatures have to be from somebody that `trusted` vouches for, or you get an error.
+
 ## Sign more than once
 
 Each signature is for the document as it was at that time. `sign()` and `pdf.save()` add later changes behind
@@ -177,11 +215,53 @@ way around:
 | -------------- | ---------------------------------------------------------------------------------------------------------------------- |
 | `unknown`      | Nobody that you trust vouches for it. Also if you do not say whom you trust, or if a certificate in between is missing |
 | `expired`      | It, or one that vouches for it, [was not valid](#when-it-was-signed) at that time                                      |
+| `revoked`      | It, or one that vouches for it, [was revoked](#revoked-certificates) before that time                                  |
 | `wrong-use`    | It, or one that vouches for it, is only for something else, such as a web server                                       |
 | `weak`         | It was signed with SHA-1 or a short RSA key, so others could have made it up                                           |
 | `unsupported`  | It has rules that Kradat does not know, or the platform does not know how it was signed                                |
 
-**Kradat does not ask if a certificate was revoked**, such as after somebody has stolen the key.
+### Revoked certificates
+
+If somebody has stolen a key, the authority revokes its certificate. With `online`, Kradat asks if that has happened:
+
+```ts
+const signatures = await checkSignatures(contractFile, {
+  trusted: readCertificates(authoritiesFile),
+  online: true,
+});
+
+for (const { certificate, isTrusted, revocation } of signatures) {
+  if (isTrusted && revocation === "good") {
+    console.log(`${certificate?.name} has signed, and the certificate was not revoked`);
+  }
+}
+```
+
+| `revocation` | What it means                                                                                 |
+| ------------ | --------------------------------------------------------------------------------------------- |
+| `good`       | Neither the certificate nor one that vouches for it was revoked when the document was signed  |
+| `revoked`    | One of them was. `isTrusted` is `false` then                                                  |
+| `unknown`    | Nobody says it for that time. **`isTrusted` can be `true` then**, so decide if that is enough |
+
+Without `online`, Kradat makes no requests, and looks only at what is in the file. That is enough for signatures
+[for years](#keep-signatures-checkable-for-years), and gives `unknown` for most others.
+
+A page in a browser cannot reach most authorities. Send the requests over a server of yours then. Let it forward them
+only to authorities that you know, so that nobody can use it for something else:
+
+```ts
+const signatures = await checkSignatures(contractFile, {
+  trusted: readCertificates(authoritiesFile),
+  online: async request =>
+    fetch(`/api/authorities?url=${encodeURIComponent(request.url)}`, {
+      method: request.method,
+      headers: request.headers,
+      body: request.method === "POST" ? await request.arrayBuffer() : undefined,
+    }),
+});
+```
+
+`longTerm` and the option `online` of `extendSignatures()` take such a function too.
 
 ### When it was signed
 
@@ -293,8 +373,12 @@ something else, you get an error, and not a file that nobody accepts.
 - Viewers trust only certificates from authorities that they know. With others, such as those that you make
   yourself, they say that they do not know who has signed.
 - Signatures follow PAdES (`ETSI.CAdES.detached`), the standard of the EU, on the level B-B, or B-T with
-  a timestamp. They can use RSA, ECDSA (P-256, P-384 and P-521) and Ed25519, but few viewers know the
-  last one.
+  a timestamp. With `longTerm` it is B-LT, and after `extendSignatures()` with a timestamp B-LTA. They can use RSA,
+  ECDSA (P-256, P-384 and P-521) and Ed25519, but few viewers know the last one.
+- Not every timestamp server works with `longTerm`. In December 2026, those of DigiCert, Sectigo, GlobalSign, SSL.com,
+  Entrust and Certum did. That of Apple did not: what its authority says is signed with SHA-1, and proves nothing.
+- Only authorities that `trusted` has or vouches for are asked if a certificate was revoked. So nobody can make your
+  server send requests with a file of theirs.
 - Checking knows the older formats as well, and timestamps for whole documents. DSA, SHA-3, Ed448 and the
   Brainpool curves are `unsupported`, since most platforms do not have them in Web Crypto.
 

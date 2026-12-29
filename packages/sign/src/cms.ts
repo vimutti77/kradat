@@ -17,6 +17,8 @@ export const Id = {
   oldSigningCertificate: "1.2.840.113549.1.9.16.2.12",
   signingCertificate: "1.2.840.113549.1.9.16.2.47",
   timestamp: "1.2.840.113549.1.9.16.2.14",
+  /** What authorities have said about the certificates */
+  revocations: "1.2.840.113583.1.1.8",
 } as const;
 
 const attribute = (type: string, value: Uint8Array): Uint8Array =>

@@ -9,6 +9,7 @@ export const Tag = {
   octetString: 0x04,
   null: 0x05,
   oid: 0x06,
+  enumerated: 0x0a,
   utf8String: 0x0c,
   bmpString: 0x1e,
   utcTime: 0x17,
