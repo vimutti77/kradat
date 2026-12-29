@@ -12,6 +12,9 @@ still change, and this says what you have to change then.
 - **To change:** `annotation.type` and the `style` of `addMarkup()` have the names of PDF files, as tags and
   attachments do: `Highlight`, `Underline`, `StrikeOut`, `Squiggly`, `Link` and `Stamp` instead of the same with a small
   first letter, `Text` instead of `note`, and `FreeText` instead of `textBox`.
+- **To change:** links and bookmarks lead to a `URI` instead of a `url`, as in PDF files:
+  `addLink(area, { URI: "https://example.com" })`, `link.URI`, and `bookmarks.add({ title, URI })`. Buttons in forms do
+  the same.
 - **To change:** wrong values for drawings and comments, such as the color `#red`, an `opacity` of 2, or an image that is
   damaged, are no longer an error in production, but [a warning](docs/documents.md#what-is-no-reason-to-stop), and
   something else takes their place. Throw them in `onError` if they have to stop your program.

@@ -1,7 +1,7 @@
 /** What buttons do when somebody presses them (ISO 32000-1, 12.6.4 and 12.7.5). */
 
 import type { Destination } from "../annotations/destination";
-import { actionTo, checkTarget, plainUrl } from "../annotations/target";
+import { actionTo, checkTarget, plainUrl, type UriAction } from "../annotations/target";
 import type { ObjectStore } from "../syntax/store";
 import { PdfDict, PdfName, PdfString, type PdfValue } from "../syntax/values";
 
@@ -27,12 +27,6 @@ export interface SubmitFormAction {
 export interface ResetFormAction {
   /** The names of the fields */
   ResetForm: readonly string[];
-}
-
-/** Open a web page. */
-export interface UriAction {
-  /** The web address */
-  URI: string;
 }
 
 /** Go to a place in the document. */
@@ -93,7 +87,7 @@ export function writeAction(action: ButtonAction, objects: ObjectStore): PdfDict
     });
   }
 
-  const target = "URI" in action ? { url: action.URI } : action.GoTo;
+  const target = "URI" in action ? action : action.GoTo;
 
   checkTarget(target, objects);
 

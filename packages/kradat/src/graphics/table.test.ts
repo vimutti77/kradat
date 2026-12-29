@@ -298,7 +298,7 @@ describe("the cells of a table", () => {
 
   it("can be links that look like others, in spite of the color of the table", () => {
     const page = newPage();
-    const link = { url: "https://example.com" };
+    const link = { URI: "https://example.com" };
 
     page.drawTable(
       [
@@ -392,7 +392,7 @@ describe("drawings in the cells of a table", () => {
         [
           {
             draw: cell => {
-              cell.drawText("Here", { x: 0, y: 0, link: { url: "https://example.com" } });
+              cell.drawText("Here", { x: 0, y: 0, link: { URI: "https://example.com" } });
               cell.drawGroup({ opacity: 0.5 }, group => group.drawImage(png, { x: 0, y: 20 }));
               cell.drawStamp(stamp, { x: 0, y: 30 });
             },
@@ -402,7 +402,7 @@ describe("drawings in the cells of a table", () => {
       AT,
     );
     // It is on the page once, and so has one link
-    stamp.drawText("Later", { x: 0, y: 0, link: { url: "https://example.org" } });
+    stamp.drawText("Later", { x: 0, y: 0, link: { URI: "https://example.org" } });
 
     expect(wordsOf(page)).toBe("Here Later");
     expect(page.annotations.size).toBe(2);

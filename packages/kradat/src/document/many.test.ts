@@ -268,7 +268,7 @@ describe("many", () => {
 
   it("links in a text", () => {
     const page = PdfDocument.create({ tagged: true }).addPage();
-    const content = numbers(8000).map(i => ({ text: `w${i} `, link: { url: `#${i}` } }));
+    const content = numbers(8000).map(i => ({ text: `w${i} `, link: { URI: `#${i}` } }));
 
     page.drawText(content, { x: 0, y: 0, width: 500 });
 

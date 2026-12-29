@@ -99,12 +99,12 @@ A `size` is `a0` to `a6`, `b4`, `b5`, `letter`, `legal`, `tabloid`, or `{ width,
 | `bookmark.title` ✎           | The text                                                                      |
 | `bookmark.open` ✎            | Whether those below it are shown                                              |
 | `bookmark.destination`       | The place that it leads to: `page`, `x`, `y`, `fit`, `zoom`                   |
-| `bookmark.url`               | The web address that it leads to                                              |
+| `bookmark.URI`               | The web address that it leads to                                              |
 | `bookmark.bold`              | Also `italic` and `color`                                                     |
 | `bookmark.set(options)`      | Change where it leads to, or how it looks                                     |
 | `bookmark.remove()`          | Remove it, with those below it                                                |
 
-Options of `add()`: `title`, `open`, `before`, `bold`, `italic`, `color`, and where it leads to: `url`, or
+Options of `add()`: `title`, `open`, `before`, `bold`, `italic`, `color`, and where it leads to: `URI`, or
 `page` with `x`, `y`, `fit` and `zoom`.
 
 ### Attachments
@@ -213,7 +213,7 @@ degrees, clockwise from up, and defaults to 180, which is down. `to` is `"sides"
 | `underline`, `strikethrough` | Lines under and through the text                                                        |
 | `rise`                       | How far to move the text up, in points                                                  |
 | `features`                   | What the font can do on demand, such as `{ tnum: true }` for digits of the same width   |
-| `link`                       | Where a click on it leads to: `{ url }`, or `{ page }` with `x`, `y`, `fit` or `zoom`   |
+| `link`                       | Where a click on it leads to: `{ URI }`, or `{ page }` with `x`, `y`, `fit` or `zoom`   |
 | `linkStyle`                  | How links look: `"auto"` for blue and underlined, `false`, or `{ color, underline, … }` |
 
 A text can be a list, with `{ text, … }` for parts that look different. They take `font`, `size`, `color`,
@@ -305,7 +305,7 @@ marked text is a `PdfTextMarkup`. Guide: [Links and comments](annotations.md)
 |                                              | What it does                                                                                                                             |
 | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
 | `page.annotations`                           | All of them. Go through them with `for … of`. `size` is how many there are                                                               |
-| `page.annotations.addLink(area, target)`     | Add a link to `{ url }`, or to `{ page }` with `x`, `y`, `fit` and `zoom`. Options: `contents`, `tag`                                    |
+| `page.annotations.addLink(area, target)`     | Add a link to `{ URI }`, or to `{ page }` with `x`, `y`, `fit` and `zoom`. Options: `contents`, `tag`                                    |
 | `page.annotations.addMarkup(area)`           | Highlight text. Options: `style`, `color`                                                                                                |
 | `page.annotations.addNote(options)`          | Add a small sign that shows a text: `x`, `y`, `color`                                                                                    |
 | `page.annotations.addTextBox(text, options)` | Add a text on the page: `x`, `y`, `width`, `height`, `padding`, `fill`, `stroke`, `strokeWidth`, and those for [text](#options-for-text) |
@@ -331,7 +331,7 @@ Comments also take `author` and `opacity`, and all but text boxes take `contents
 | `annotation.created`           | Also `modified` and `color`                                                                           |
 | `annotation.replies`           | The answers to it. `replyTo` is the comment that it answers                                           |
 | `annotation.quads`             | The marked parts. Only for marked text                                                                |
-| `annotation.url`               | Where it leads to, or a `destination` in the document. Only for links                                 |
+| `annotation.URI`               | Where it leads to, or a `destination` in the document. Only for links                                 |
 | `annotation.setTarget(target)` | Let it lead to somewhere else. Only for links                                                         |
 | `annotation.remove()`          | Remove it                                                                                             |
 | `annotation.flatten()`         | Make it a part of the page. Gives `false` if it could not                                             |

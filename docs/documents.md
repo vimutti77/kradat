@@ -163,7 +163,7 @@ not all of them respect it.
 const chapter = pdf.bookmarks.add({ title: "Chapter 1", page: pdf.pages[0] });
 
 chapter.add({ title: "Section 1.1", page: pdf.pages[0], y: 300 });
-chapter.add({ title: "Website", url: "https://example.com" });
+chapter.add({ title: "Website", URI: "https://example.com" });
 
 for (const bookmark of pdf.bookmarks) {
   console.log(bookmark.title, bookmark.destination?.page, bookmark.children.length);

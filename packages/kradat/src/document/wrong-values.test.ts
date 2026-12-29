@@ -346,7 +346,7 @@ const LEFT_OUT: Case[] = [
   },
   {
     name: "the place of a text",
-    draw: page => page.drawText("a", { x: Number.NaN, y: 0, link: { url: "https://example.com" } }),
+    draw: page => page.drawText("a", { x: Number.NaN, y: 0, link: { URI: "https://example.com" } }),
     about: "Not a position or size: NaN",
     outcome: "left out",
   },
@@ -370,7 +370,7 @@ const LEFT_OUT: Case[] = [
     name: "the place of a group",
     draw: page =>
       page.drawGroup({ x: Number.NaN }, () => {
-        page.drawText("a", { x: 0, y: 0, link: { url: "https://example.com" } });
+        page.drawText("a", { x: 0, y: 0, link: { URI: "https://example.com" } });
         page.drawGroup({ opacity: 0.5 }, () => page.drawRectangle(BOX));
       }),
     about: "Not a position or size: NaN",
@@ -427,7 +427,7 @@ const COMMENTS: Case[] = [
   {
     name: "the place of a link",
     draw: page =>
-      page.annotations.addLink({ ...BOX, height: Number.NaN }, { url: "https://example.com" }),
+      page.annotations.addLink({ ...BOX, height: Number.NaN }, { URI: "https://example.com" }),
     about: "Not a position or size: NaN",
     outcome: "not added",
   },

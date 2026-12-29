@@ -149,7 +149,7 @@ describe("bookmarks", () => {
     pdf.bookmarks.add({ title: "Place", page: second, x: 10, y: 20, zoom: 2 });
     pdf.bookmarks.add({ title: "Width", page: pdf.pages[0], y: 30, fit: "width" });
     pdf.bookmarks.add({ title: "Whole", page: pdf.pages[0], fit: "page" });
-    pdf.bookmarks.add({ title: "Web", url: "https://example.com/" });
+    pdf.bookmarks.add({ title: "Web", URI: "https://example.com/" });
     pdf.bookmarks.add({ title: "Nothing" });
 
     const saved = reload(pdf);
@@ -160,7 +160,7 @@ describe("bookmarks", () => {
     expect(place.destination).toEqual({ page: last, x: 10, y: 20, zoom: 2 });
     expect(width.destination).toEqual({ page: first, y: 30, fit: "width" });
     expect(whole.destination).toEqual({ page: first, fit: "page" });
-    expect(web.url).toBe("https://example.com/");
+    expect(web.URI).toBe("https://example.com/");
     expect(web.destination).toBeUndefined();
     expect(nothing.destination).toBeUndefined();
   });
@@ -421,7 +421,7 @@ describe("addPagesFrom", () => {
 
     chapter.add({ title: "1.1", page: second, y: 50 });
     pdf.bookmarks.add({ title: "2", open: false }).add({ title: "2.1", page: third });
-    pdf.bookmarks.add({ title: "web", url: "https://example.com/" });
+    pdf.bookmarks.add({ title: "web", URI: "https://example.com/" });
 
     // A link by name
     pdf.catalog.set(

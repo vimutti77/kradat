@@ -6,8 +6,14 @@ import type { ObjectStore } from "../syntax/store";
 import { PdfDict, PdfName, PdfString } from "../syntax/values";
 import { type Destination, readDestination, writeDestination } from "./destination";
 
+/** Open a web page. */
+export interface UriAction {
+  /** The web address */
+  URI: string;
+}
+
 /** A place in the same document, or a web address. */
-export type LinkTarget = Destination | { url: string };
+export type LinkTarget = Destination | UriAction;
 
 const actionOf = (dict: PdfDict, type: string): PdfDict | undefined => {
   const action = dict.dict("A");
@@ -27,8 +33,8 @@ export const destinationOf = (
 /** What leads to a target when somebody clicks on something. */
 export const actionTo = (target: LinkTarget): PdfDict =>
   new PdfDict(
-    "url" in target
-      ? { S: PdfName.of("URI"), URI: PdfString.ofText(plainUrl(target.url)) }
+    "URI" in target
+      ? { S: PdfName.of("URI"), URI: PdfString.ofText(plainUrl(target.URI)) }
       : { S: PdfName.of("GoTo"), D: writeDestination(target) },
   );
 
@@ -41,7 +47,7 @@ export function checkTarget(target: LinkTarget, objects: ObjectStore): void {
 export function setTarget(dict: PdfDict, target: LinkTarget, objects: ObjectStore): void {
   checkTarget(target, objects);
 
-  if ("url" in target) {
+  if ("URI" in target) {
     dict.set("A", actionTo(target));
     dict.delete("Dest");
   } else {

@@ -164,7 +164,7 @@ export class PdfAnnotations implements Iterable<PdfAnnotation> {
    * Let an area lead to a web address, or to a place in the document.
    *
    * @param area A box, or what `find()` gives, to make a link of text
-   * @param target A web address as `{ url }`, or a place in the document, such as `{ page }`
+   * @param target A web address as `{ URI }`, or a place in the document, such as `{ page }`
    */
   addLink(area: Area, target: LinkTarget, { contents, tag }: LinkOptions = {}): PdfLink {
     const { context } = this.page;

@@ -179,7 +179,7 @@ function copyBookmark(
   isComplete: boolean,
   depth = 0,
 ): void {
-  const { title, destination, url, bold, italic, color } = bookmark;
+  const { title, destination, URI, bold, italic, color } = bookmark;
   const page = destination && pages.get(destination.page);
 
   if (depth > 100 || !(page || isComplete || leadsTo(bookmark, pages))) {
@@ -189,7 +189,7 @@ function copyBookmark(
   const copy = parent.add({
     title,
     ...(page && { ...destination, page }),
-    url,
+    URI,
     bold,
     italic,
     color,

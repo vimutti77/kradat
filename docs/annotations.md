@@ -9,7 +9,7 @@ and remove them. PDF files call them annotations, and `page.annotations` has tho
 A link leads to a web address, or to a place in the document. A text can have one, or a part of it:
 
 ```ts
-const link = { url: "https://example.com" };
+const link = { URI: "https://example.com" };
 
 page.drawText(["Read more on ", { text: "our site", link }, "."], { x: 40, y: 700 });
 ```
@@ -36,7 +36,7 @@ With `false`, links look like the other text, and with `"auto"` as they do by de
 Anything else on a page can have a link too:
 
 ```ts
-page.annotations.addLink({ x: 40, y: 40, width: 100, height: 20 }, { url: "https://example.com" });
+page.annotations.addLink({ x: 40, y: 40, width: 100, height: 20 }, { URI: "https://example.com" });
 
 // All text that was found leads to a place in the document
 for (const match of page.readText().find("INV-001")) {

@@ -21,7 +21,7 @@ export type {
 } from "./annotations/annotations";
 export type { Destination } from "./annotations/destination";
 export type { MarkupStyle } from "./annotations/markup";
-export type { LinkTarget } from "./annotations/target";
+export type { LinkTarget, UriAction } from "./annotations/target";
 export type { AllowedChanges, SignatureOptions, SignBytes } from "./document/save-signed";
 export type { AddPagesFromOptions, AddedPages } from "./document/add-pages-from";
 export type {
@@ -59,7 +59,6 @@ export type {
   ResetFormAction,
   SubmitFormAction,
   SubmitFormat,
-  UriAction,
 } from "./forms/button-action";
 export { readFdf } from "./forms/fdf";
 export type { FieldAlign } from "./forms/field-text";
