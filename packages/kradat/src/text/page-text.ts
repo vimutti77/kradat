@@ -1,6 +1,6 @@
 import type { PdfFont } from "../fonts/read-font";
 import { type Box, boxAround, type Point } from "../graphics/matrix";
-import { type FindOptions, findText } from "./find-text";
+import { findInLines, type FindOptions } from "./find-text";
 import { cleanText, clustersOf, isBlank, joinText } from "./letters";
 import { type PlacedGlyph, sizeOf } from "./read-glyphs";
 import { type GlyphLine, LARGE_GAP, type LineGlyph, linesOf } from "./text-lines";
@@ -64,19 +64,6 @@ export interface TextMatch {
   readonly quads: readonly Quad[];
 }
 
-/** Options of `page.readText()`. */
-export interface ReadTextOptions {
-  /**
-   * Whether to look for columns of text, and to read one after the other. With `false`, all text at
-   * the same height is one line, which is right for tables and takes the least time.
-   *
-   * What takes too much effort to find out is read as a table. `searchEffortLimit` says how much that
-   * is, in pieces of text to look at. A higher one finds columns on more pages with very large tables,
-   * but can take seconds. Defaults to 50,000, which is enough for nearly all pages
-   */
-  columns?: boolean | { searchEffortLimit?: number };
-}
-
 /** The text that a page shows, in the order that people read it. */
 export class PageText {
   /** @internal */
@@ -138,7 +125,7 @@ export class PageText {
    * @param query The text, or a regular expression
    */
   find(query: string | RegExp, options: FindOptions = {}): TextMatch[] {
-    return findText(this.glyphLines, query, options).map(parts => ({
+    return findInLines(this.glyphLines, query, options).map(parts => ({
       text: parts.map(textOf).join("\n"),
       box: boxAround(parts.flatMap(part => quadOf(part))),
       quads: parts.map(quadOf),

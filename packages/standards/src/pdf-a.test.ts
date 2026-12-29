@@ -13,6 +13,7 @@ import {
   type PdfPage,
   type PdfRef,
   PdfStream,
+  readText,
 } from "kradat";
 
 import { standards } from ".";
@@ -117,7 +118,7 @@ describe("PDF/A", () => {
     const [page] = pdf.pages;
 
     page.drawText("Hello", { x: 10, y: 10, font });
-    expect(reload(pdf).pages[0].readText().text).toBe("Hello");
+    expect(readText(reload(pdf).pages[0]).text).toBe("Hello");
 
     page.drawText("Hello", { x: 10, y: 50 });
     expect(problemsOf(pdf)).toEqual([
@@ -301,7 +302,7 @@ describe("PDF/A", () => {
       const saved = reload(pdf);
 
       expect(saved.standards).toEqual([]);
-      expect(saved.pages[0].readText().text).toBe("Hello");
+      expect(readText(saved.pages[0]).text).toBe("Hello");
       pdf.save();
       expect(warnings).toHaveLength(1);
       expect(warnings[0]).toContain(problem);

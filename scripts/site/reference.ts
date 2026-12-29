@@ -84,9 +84,9 @@ export const referencePages: ReferencePage[] = [
     files: ["kradat/text/", "kradat/graphics/page-image", "kradat/graphics/image-file"],
     title: "PageText and PageImage: extract text and images from PDF pages",
     description:
-      "What page.readText() and page.readImages() give, with all types and options: lines, positions, fonts, search, and images as files.",
+      "Every function and option for reading PDF pages, with types and defaults: text, lines, positions, fonts, search, and images as files.",
     intro:
-      "What `page.readText()` and `page.readImages()` give. Guide: [Reading text](../docs/reading-text.md)",
+      "Text and images that pages have already. Guide: [Reading text](../docs/reading-text.md)",
   },
   {
     id: "annotations",

@@ -3,6 +3,7 @@ import { describe, expect, it } from "bun:test";
 
 import type { PdfError } from "../syntax/errors";
 import { PdfDict, PdfName, PdfString } from "../syntax/values";
+import { readText } from "../text/read-text";
 import { PdfDocument } from "./document";
 import type { SignatureOptions } from "./save-signed";
 
@@ -217,7 +218,7 @@ describe("saveSigned", () => {
 
       expect(later.subarray(0, file.length)).toEqual(file);
       expect(PdfDocument.load(later).pages).toHaveLength(length + 1);
-      expect(PdfDocument.load(later).pages[length].readText().text).toBe("Later");
+      expect(readText(PdfDocument.load(later).pages[length]).text).toBe("Later");
     }
   });
 

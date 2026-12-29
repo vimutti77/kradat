@@ -3,6 +3,7 @@ import { describe, expect, it } from "bun:test";
 
 import type { PdfError } from "../syntax/errors";
 import { PdfDict, PdfRef, PdfStream } from "../syntax/values";
+import { readText } from "../text/read-text";
 import { PdfDocument } from "./document";
 import type { PdfPage } from "./page";
 import { inch, mm } from "./page-size";
@@ -439,8 +440,8 @@ describe("a page", () => {
     expect(copy.drawPage(plan, { x: 0, y: 0 })).toEqual({ x: 0, y: 0, width: 216, height: 144 });
 
     for (const page of [plan, usual, copy]) {
-      const [{ box, spans }] = page.readText().lines;
-      const [door] = usual.readText().lines;
+      const [{ box, spans }] = readText(page).lines;
+      const [door] = readText(usual).lines;
 
       expect(spans[0].fontSize).toBeCloseTo(12);
       expect(box.x).toBeCloseTo(72);

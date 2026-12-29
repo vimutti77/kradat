@@ -7,7 +7,7 @@ import { harfbuzz } from "@kradat/plugin-harfbuzz";
 import { thaiBreak } from "@kradat/plugin-thai-break";
 import { checkSignatures, readP12, sign } from "@kradat/sign";
 import { standards } from "@kradat/standards";
-import { Font, PdfDocument, PdfError } from "kradat";
+import { findText, Font, PdfDocument, PdfError, readText } from "kradat";
 
 /** @param {(name: string) => Promise<Uint8Array | ArrayBuffer>} load Gives the bytes of a file */
 export async function run(load) {
@@ -78,8 +78,8 @@ export async function run(load) {
   return {
     error,
     title: copy.info.title,
-    text: merged.pages[0].readText().text,
-    found: merged.find("INV-001").map(({ box }) => [box.x, box.y].map(Math.round)),
+    text: readText(merged.pages[0]).text,
+    found: findText(merged, "INV-001").map(({ box }) => [box.x, box.y].map(Math.round)),
     lines: lines.map(({ text }) => text),
     name: merged.form.textField("name").value,
     attachment: new TextDecoder().decode(attachment),

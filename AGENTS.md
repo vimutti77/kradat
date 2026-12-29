@@ -104,4 +104,6 @@ In the repository, all packages are `private`, so that none of them is published
 - What changes in the API changes in `docs/` too. `docs.test.ts` runs every example there.
 - Everything public has a comment, which the web site shows: `bun run site` says what has none. `@param` is for
   what the comment does not explain. Options say what happens without them, as "Defaults to …" if they have a value.
+- What only reads, and many apps do not need, is a function such as `readText(page)`, and not a method of `PdfDocument` or
+  `PdfPage`. Bundlers can leave out functions, but not methods. `structure.test.ts` checks that they do.
 - Do not copy code from other libraries. Write from the specifications.

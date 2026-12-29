@@ -7,6 +7,7 @@ import { type Box, Matrix } from "../graphics/matrix";
 import { PdfError } from "../syntax/errors";
 import { decodeStream } from "../syntax/filters";
 import { PdfDict, PdfName, PdfStream } from "../syntax/values";
+import { readText } from "../text/read-text";
 import type { PdfAnnotation, PdfLink, PdfTextMarkup } from "./annotation";
 
 /** A page of 200 × 100 with annotations, which are the objects from 10 on */
@@ -194,7 +195,7 @@ describe("adding annotations", () => {
 
     page.drawText("Read this\nand that", { x: 10, y: 10 });
 
-    const [match] = page.readText().find("this and");
+    const [match] = readText(page).find("this and");
     const { quads, contents, box, type } = page.annotations.addMarkup(match, {
       contents: "Really",
     });
@@ -203,7 +204,7 @@ describe("adding annotations", () => {
     expect(contents).toBe("Really");
     expect(quads).toHaveLength(2);
     expect(rounded(box)).toEqual(rounded(match.box));
-    expect(page.readText().textIn({ quads })).toBe("this\nand");
+    expect(readText(page).textIn({ quads })).toBe("this\nand");
   });
 
   it("writes the corners in the order that programs expect", () => {
@@ -820,7 +821,7 @@ describe("text in an area", () => {
 
     page.drawText("Name: Somchai\nCity: Trang", { x: 40, y: 40 });
 
-    const text = page.readText();
+    const text = readText(page);
     const [{ box }] = text.find("Trang");
 
     expect(text.textIn(box)).toBe("Trang");

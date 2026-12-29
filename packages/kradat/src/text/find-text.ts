@@ -22,7 +22,7 @@ interface Source {
 }
 
 /** For each place where the text is: the glyphs, by lines. */
-export function findText(
+export function findInLines(
   lines: readonly GlyphLine[],
   query: string | RegExp,
   { matchCase = false, wholeWords = false }: FindOptions,

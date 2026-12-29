@@ -10,7 +10,7 @@ import type { PdfLink } from "../annotations/annotation";
 import { Font } from "../fonts/font";
 import type { TextContent, TextLayout } from "../graphics/text-layout";
 import { PdfDict, PdfName, PdfString } from "../syntax/values";
-import type { ReadTextOptions } from "../text/page-text";
+import { readText, type ReadTextOptions } from "../text/read-text";
 import { PdfDocument } from "./document";
 
 const COLORS = ["#000", "#c00"] as const;
@@ -35,7 +35,7 @@ function readPage(content: string, options?: ReadTextOptions): string {
     }),
   );
 
-  return pdf.pages[0].readText(options).text;
+  return readText(pdf.pages[0], options).text;
 }
 
 function withPages(count: number): PdfDocument {
@@ -261,9 +261,7 @@ describe("many", () => {
     );
 
     pdf.pages[0].drawText(`a${signs}`, { x: 10, y: 10, font });
-    expect(PdfDocument.load(pdf.save()).pages[0].readText().text.normalize("NFD")).toBe(
-      `a${signs}`,
-    );
+    expect(readText(PdfDocument.load(pdf.save()).pages[0]).text.normalize("NFD")).toBe(`a${signs}`);
   });
 
   it("links in a text", () => {

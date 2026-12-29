@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from "bun:test";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 
@@ -117,7 +117,43 @@ describe("published packages", () => {
   }
 });
 
+/** What a bundler makes of the published code for an app, with the names that it has there */
+function bundleFor(imports: string): string {
+  const folder = mkdtempSync(join(tmpdir(), "kradat-app-"));
+  const build = (from: string, to: string) =>
+    execFileSync("bun", ["build", from, "--outdir", to, "--target", "browser"], {
+      cwd: join(root, "kradat"),
+      stdio: "ignore",
+    });
+
+  try {
+    // As it is published, all code is in one file. Bundlers know less about that than about the sources
+    build("src/index.ts", join(folder, "kradat"));
+    writeFileSync(join(folder, "app.js"), `export { ${imports} } from "./kradat/index.js";`);
+    build(join(folder, "app.js"), join(folder, "out"));
+
+    return readFileSync(join(folder, "out/app.js"), "utf8");
+  } finally {
+    rmSync(folder, { recursive: true });
+  }
+}
+
 describe("the core", () => {
+  // As methods of the page, these were in all apps, also in those that only write
+  it("leaves the code for reading pages out of apps that do not need it", () => {
+    const [text, images] = ["class PageText", "class ImageReader"];
+    const writing = bundleFor("Font, PdfDocument");
+
+    expect(writing).toContain("class PdfDocument");
+    expect(writing).not.toContain(text);
+    expect(writing).not.toContain(images);
+
+    const reading = bundleFor("PdfDocument, readImages, readText");
+
+    expect(reading).toContain(text);
+    expect(reading).toContain(images);
+  });
+
   it("imports only from lower layers", () => {
     const layerOf = (path: string): number => LAYERS.indexOf(path.split("/")[0]);
     const imports = importsOf("kradat");

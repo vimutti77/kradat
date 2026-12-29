@@ -42,7 +42,6 @@ export {
   type AddPageOptions,
   type CreateOptions,
   type LoadOptions,
-  type PageMatch,
   PdfDocument,
   type Protection,
   type SaveOptions,
@@ -89,7 +88,7 @@ export type { BlendMode } from "./graphics/content";
 export type { Gradient, GradientStop, LinearGradient, RadialGradient } from "./graphics/gradient";
 export { PdfImage } from "./graphics/image";
 export type { ImageFile } from "./graphics/image-file";
-export type { PageImage } from "./graphics/page-image";
+export { type PageImage, readImages } from "./graphics/page-image";
 export { type Box, Matrix, type Point } from "./graphics/matrix";
 export type { PdfStamp } from "./graphics/stamp";
 export type {
@@ -146,12 +145,5 @@ export {
   type PdfValue,
 } from "./syntax/values";
 export type { FindOptions } from "./text/find-text";
-export type {
-  Area,
-  PageText,
-  PageTextLine,
-  PageTextSpan,
-  Quad,
-  ReadTextOptions,
-  TextMatch,
-} from "./text/page-text";
+export type { Area, PageText, PageTextLine, PageTextSpan, Quad, TextMatch } from "./text/page-text";
+export { findText, type PageMatch, readText, type ReadTextOptions } from "./text/read-text";

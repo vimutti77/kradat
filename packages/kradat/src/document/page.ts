@@ -1,13 +1,9 @@
 import { PdfAnnotations } from "../annotations/annotations";
 import { Canvas, type DrawingTarget, type PlacedLink, type Placement } from "../graphics/canvas";
 import { type Box, boxFromArray, boxToArray, intersect, Matrix } from "../graphics/matrix";
-import { type PageImage, readImages } from "../graphics/page-image";
 import type { WalkOptions } from "../graphics/walk-content";
-import { reportValue } from "../syntax/errors";
 import { PdfDict, PdfName, type PdfRef, PdfStream, type PdfValue } from "../syntax/values";
-import { joinAccents } from "../text/accents";
-import { PageText, quadsOf, type ReadTextOptions } from "../text/page-text";
-import { readGlyphs } from "../text/read-glyphs";
+import { quadsOf } from "../text/page-text";
 import type { DocumentContext } from "./context";
 import { copyLayers, PdfLayers } from "./layers";
 import {
@@ -181,46 +177,15 @@ export class PdfPage extends Canvas {
     );
   }
 
-  /**
-   * Read the text that the page shows, as it is now, with the positions of all of it. Text
-   * in hidden layers, form fields and other annotations is not part of it.
-   */
-  readText({ columns = true }: ReadTextOptions = {}): PageText {
-    const { fontCache: fonts } = this.context;
-    let effortLimit = typeof columns === "object" ? columns.searchEffortLimit : undefined;
-
-    if (effortLimit !== undefined && !(effortLimit >= 0)) {
-      reportValue(
-        this.context,
-        `The searchEffortLimit for columns cannot be ${effortLimit}`,
-        ". It is the usual one",
-      );
-      effortLimit = undefined;
-    }
-
-    return new PageText(
-      joinAccents(readGlyphs(this.shownContent, { ...this.walkOptions, fonts })),
-      columns === false ? 0 : effortLimit,
-    );
-  }
-
-  /**
-   * Read the images that the page shows, as it is now, in the order that it draws them. Images in
-   * hidden layers and in annotations are not part of them.
-   */
-  readImages(): PageImage[] {
-    return readImages(this.context, this.shownContent, this.walkOptions);
-  }
-
-  /** The content, also with what was drawn a moment ago */
-  private get shownContent(): Uint8Array {
+  /** @internal The content, also with what was drawn a moment ago */
+  get shownContent(): Uint8Array {
     this.context.settle();
 
     return pageContent(this.entry.dict);
   }
 
-  /** What it takes to go through the content */
-  private get walkOptions(): WalkOptions {
+  /** @internal What it takes to go through the content */
+  get walkOptions(): WalkOptions {
     const { context, entry } = this;
     const hidden = new Set(
       [...(layersOf(context) ?? [])].filter(({ visible }) => !visible).map(({ ref }) => ref),

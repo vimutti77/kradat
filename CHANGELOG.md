@@ -15,6 +15,9 @@ still change, and this says what you have to change then.
 - **To change:** wrong values for drawings and comments, such as the color `#red`, an `opacity` of 2, or an image that is
   damaged, are no longer an error in production, but [a warning](docs/documents.md#what-is-no-reason-to-stop), and
   something else takes their place. Throw them in `onError` if they have to stop your program.
+- **To change:** `readText(page)` takes the place of `page.readText()`, and `findText(pdf, query)` that of `pdf.find(query)`.
+  Import them from `kradat`. They are functions now, so that bundlers leave them out of apps that do not read: these load
+  18 KB less, with gzip.
 - New: [PDF/A](docs/pdf-a.md), for documents that are kept for years, and for invoices with XML such as Factur-X. The
   new package `@kradat/standards` makes them with `pdf.standards = ["PDF/A-3u"]`, and says what is not allowed.
 - New: [tags for screen readers](docs/accessibility.md). `PdfDocument.create({ tagged: true })` makes documents that
@@ -25,7 +28,7 @@ still change, and this says what you have to change then.
 - Pages and pictures from a file with tags no longer lead to the tags of something else in another document.
 - New: [numbers of pages](docs/documents.md#number-the-pages) such as "iv" or "A-3", for viewers. Merged pages keep those
   that they had, or go on with the others with `continuePageLabels: true`.
-- New: [`page.readImages()`](docs/reading-text.md#images) gets the images out of a document, as JPEG and PNG files.
+- New: [`readImages(page)`](docs/reading-text.md#images) gets the images out of a document, as JPEG and PNG files.
 - New: a text, or a part of it, can have a [`link`](docs/annotations.md#add-links), also on a stamp. `linkStyle` says how
   links look.
 - New: shapes, lines and text can have [gradients](docs/drawing.md#gradients), such as
@@ -44,7 +47,7 @@ still change, and this says what you have to change then.
   that go on over many pages neither. Merging 300 invoices that have an XML file each took 17 seconds, and takes 0.1 now.
 - What documents have in common, such as a logo or a font, is in the file only once after merging them: 300 invoices
   with the same logo were 43 MB, and are 0.3 MB now.
-- New: `page.readText({ columns: false })` reads [row by row](docs/reading-text.md#columns-and-tables), for tables.
+- New: `readText(page, { columns: false })` reads [row by row](docs/reading-text.md#columns-and-tables), for tables.
   `columns: { searchEffortLimit }` says how much to do to find columns.
 - Reading the text of a page with a wide table no longer takes minutes. It took 19 seconds for 20 columns, and almost
   twice as long for each column more, and takes 0.02 now. Neither do pages with the same letter at thousands of places,

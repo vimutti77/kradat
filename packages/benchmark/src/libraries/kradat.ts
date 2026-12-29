@@ -1,7 +1,7 @@
 /** With --against, the code of an older commit runs this as well. So it uses only the public API. */
 
 import { harfbuzz } from "@kradat/plugin-harfbuzz";
-import { Font, PdfDocument } from "kradat";
+import * as library from "kradat";
 
 import {
   ARABIC,
@@ -19,6 +19,12 @@ import {
   WORD,
 } from "./tasks";
 
+const { Font, PdfDocument } = library;
+/** Commits from before 0.2.0 have methods instead */
+const {
+  readText = (page: any) => page.readText(),
+  findText = (pdf: any, word: string) => pdf.find(word),
+} = library as Partial<typeof library>;
 const { lineHeight, ...PLACE } = TEXT;
 const plugins = [await harfbuzz()];
 
@@ -95,8 +101,8 @@ export const kradat: Library = {
     },
     "Read the text of 20 pages": () =>
       PdfDocument.load(article())
-        .pages.map(page => page.readText().text)
+        .pages.map(page => readText(page).text)
         .join("\n"),
-    "Find a word on 20 pages": () => PdfDocument.load(article()).find(WORD).length,
+    "Find a word on 20 pages": () => findText(PdfDocument.load(article()), WORD).length,
   }),
 };

@@ -25,8 +25,6 @@ import {
   toDict,
 } from "../syntax/values";
 import { writeFile, writeUpdate, type WrittenFile } from "../syntax/writer";
-import type { FindOptions } from "../text/find-text";
-import type { TextMatch } from "../text/page-text";
 import { type AddedPages, addPagesFrom, type AddPagesFromOptions } from "./add-pages-from";
 import { PdfAttachments } from "./attachments";
 import { PdfBookmarks } from "./bookmarks";
@@ -112,12 +110,6 @@ export interface SaveOptions {
   incremental?: boolean;
   /** Pack objects together, for much smaller files. Defaults to true. PDF 1.4 needs false */
   objectStreams?: boolean;
-}
-
-/** Text that was found in a document. */
-export interface PageMatch extends TextMatch {
-  /** The page that it is on */
-  readonly page: PdfPage;
 }
 
 /** How a document is protected. */
@@ -477,20 +469,6 @@ export class PdfDocument {
    */
   layoutText(content: TextContent, options?: TextOptions): TextLayout {
     return layoutText(content, options, this.context);
-  }
-
-  /**
-   * Find text on all pages. See `find()` of `PageText`, which does it for one page.
-   *
-   * @param query The text, or a regular expression
-   */
-  find(query: string | RegExp, options?: FindOptions): PageMatch[] {
-    return this.pageList.flatMap(page =>
-      page
-        .readText()
-        .find(query, options)
-        .map(match => ({ ...match, page })),
-    );
   }
 
   /** Make a drawing that can be used on many pages, such as a logo or a watermark. */

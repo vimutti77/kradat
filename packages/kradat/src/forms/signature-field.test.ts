@@ -2,6 +2,7 @@ import { makePdf, ONE_PAGE } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 
 import { PdfDocument } from "../document/document";
+import { readText } from "../text/read-text";
 
 const load = (): PdfDocument => PdfDocument.load(makePdf({ objects: ONE_PAGE }));
 
@@ -44,7 +45,7 @@ describe("PdfSignatureField", () => {
 
     again.form.flatten();
 
-    const [line] = again.pages[0].readText().lines;
+    const [line] = readText(again.pages[0]).lines;
 
     expect(line.text).toBe("Signed");
     // Half as large as the drawing
