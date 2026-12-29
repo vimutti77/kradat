@@ -18,6 +18,7 @@ bun run test:packages   # the packages as they are published, also in the browse
 bun run bench           # how long Kradat and other libraries take. Add --lib kradat for only Kradat,
                         # and --against HEAD to see what a change does
 bun run site            # the documentation as web pages, in output/site
+bun run sponsors        # puts the names and logos of sponsors into README.md. Takes the GitHub CLI
 ```
 
 `bun lint` runs the script of that name. For the linter itself with other flags, use
@@ -49,6 +50,7 @@ docs/              for the people who use Kradat. roadmap.md is for us too
 scripts/
   packages/        makes the packages that are published, and tries them
   site/            makes the web pages of README.md and docs/, with the title of each for search engines
+  sponsors/        writes the part of README.md about sponsors, as their tiers on GitHub promise
 ```
 
 A folder of `kradat/src` imports only from itself and from the folders above it in this list. Only
@@ -70,6 +72,7 @@ All packages have the same version. A tag publishes them: `.github/workflows/rel
 the packages on npm, and makes the release on GitHub.
 
 1. Set the `version` in the `package.json` of each package, and say in `CHANGELOG.md` what is new.
+   `bun run sponsors` brings the sponsors in the readme up to date.
 2. Try it with `bun run test:packages`, commit it, and push it.
 3. Tag the commit, such as `git tag v0.2.0`, and push the tag. If a job fails for reasons of its own, run it again.
 
