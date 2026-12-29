@@ -61,6 +61,8 @@ still change, and this says what you have to change then.
 - Letters with several accents, such as "Ṝ" and "ậ", are not missing anymore if the font has them with only one of the
   accents. "Ș" and "Ț" have a comma, and not a cedilla, if the font has one.
 - Accents are on the letter also where a font divides it into several glyphs.
+- Letters that a standard font such as Helvetica does not have were all written as the first of them in production, and over
+  each other: "ССССССС" instead of "СУВОРОВ". Now each is written as itself, and many viewers can show it.
 - Some protected files could not be opened anymore after they were saved.
 - Lines under a text no longer go on below the space where the text goes on in the next line.
 - A link or a bookmark to a page of another document is an error at once, and not when the document is saved.
