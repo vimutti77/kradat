@@ -24,6 +24,7 @@ import { DocumentContext } from "./context";
 import { PdfInfo } from "./info";
 import { PdfLayers } from "./layers";
 import { PdfPage, type Rotation } from "./page";
+import { type PageLabels, PageNumbers } from "./page-labels";
 import { type PageSize, sizeOf } from "./page-size";
 import { PageTree } from "./page-tree";
 import { saveSigned, type SignatureOptions, type SignBytes } from "./save-signed";
@@ -74,6 +75,11 @@ export interface AddPageOptions {
   rotation?: Rotation;
   /** Where to put the page: 0 makes it the first one. Defaults to the end */
   at?: number;
+  /**
+   * Whether viewers number it like the page in front of it, such as "iv" after "iii". Defaults to
+   * false: it takes the number of the page whose place it takes, such as "1"
+   */
+  continuePageLabels?: boolean;
 }
 
 export interface SaveOptions {
@@ -114,6 +120,7 @@ export class PdfDocument {
   /** The form fields */
   readonly form: PdfForm;
   private readonly tree: PageTree;
+  private readonly numbers: PageNumbers;
   private pageList: PdfPage[];
   /** Whether a caller has the list. It has to stay as it is for them, who can be going through it */
   private isListShared = false;
@@ -139,6 +146,7 @@ export class PdfDocument {
     this.security = objects.security;
     this.tree = new PageTree(objects, catalog);
     this.pageList = this.tree.entries.map(entry => new PdfPage(this.context, entry));
+    this.numbers = new PageNumbers(catalog, () => this.pageList.length);
     context.pages = () => this.pageList;
   }
 
@@ -154,12 +162,21 @@ export class PdfDocument {
     return new PdfDocument(new DocumentContext(ObjectStore.open(bytes, options), options));
   }
 
-  /** Make one document of several. */
-  static merge(sources: ReadonlyArray<PdfDocument | Uint8Array | ArrayBuffer>): PdfDocument {
+  /**
+   * Make one document of several. Each keeps the numbers that viewers show for its pages, if one of
+   * them has others than 1, 2, 3. With `continuePageLabels`, the others go on with those of the
+   * first.
+   */
+  static merge(
+    sources: ReadonlyArray<PdfDocument | Uint8Array | ArrayBuffer>,
+    { continuePageLabels = false }: Pick<AddPagesFromOptions, "continuePageLabels"> = {},
+  ): PdfDocument {
     const pdf = PdfDocument.create();
 
-    for (const source of sources) {
-      pdf.addPagesFrom(source instanceof PdfDocument ? source : PdfDocument.load(source));
+    for (const [i, source] of sources.entries()) {
+      pdf.addPagesFrom(source instanceof PdfDocument ? source : PdfDocument.load(source), {
+        continuePageLabels: continuePageLabels && i > 0,
+      });
     }
 
     return pdf;
@@ -246,6 +263,20 @@ export class PdfDocument {
   }
 
   /**
+   * How viewers number the pages, such as with "i, ii, iii" in front of the first chapter. Empty
+   * if they count from 1. A page has its number as `label`.
+   *
+   * They stay right when pages are added, moved or removed.
+   */
+  get pageLabels(): ReadonlyArray<Readonly<Required<PageLabels>>> {
+    return this.numbers.all;
+  }
+
+  set pageLabels(labels: readonly PageLabels[]) {
+    this.numbers.all = labels;
+  }
+
+  /**
    * Whether the document has tags. Then what is drawn on its pages gets one too, also if the
    * document was loaded.
    */
@@ -300,6 +331,7 @@ export class PdfDocument {
 
   /** Add an empty page. */
   addPage(options: AddPageOptions = {}): PdfPage {
+    const { at = this.pageList.length } = options;
     const { width, height } = sizeOf(options.size ?? "a4", options.landscape);
     const dict = new PdfDict({
       Type: PdfName.of("Page"),
@@ -308,7 +340,10 @@ export class PdfDocument {
       Rotate: options.rotation || undefined,
     });
 
-    return this.insertPage(this.store.add(dict), dict, options.at);
+    this.checkIndex(at, this.pageList.length);
+    this.numbers.add(at, options.continuePageLabels);
+
+    return this.insertPage(this.store.add(dict), dict, at);
   }
 
   /** Remove a page. What only this page used is left out when the document is saved. */
@@ -323,6 +358,7 @@ export class PdfDocument {
       this.form.leavePage(removed);
     }
 
+    this.numbers.remove(index);
     this.tree.remove(index);
     this.ownList().splice(index, 1);
 
@@ -338,6 +374,7 @@ export class PdfDocument {
     const index = this.indexOf(page);
 
     this.checkIndex(to, this.pageList.length - 1);
+    this.numbers.move(index, to);
     this.tree.insert(this.tree.remove(index), to);
 
     const list = this.ownList();
@@ -347,29 +384,43 @@ export class PdfDocument {
 
   /**
    * Copy the pages of another document to this one, with their links, comments, form fields,
-   * layers and bookmarks. The attachments come along if all pages do. Signatures do not, because
-   * they are only valid in the document that was signed.
+   * layers, bookmarks and numbers. The attachments come along if all pages do. Signatures do not,
+   * because they are only valid in the document that was signed.
    */
   addPagesFrom(source: PdfDocument, options: AddPagesFromOptions = {}): AddedPages {
+    const { pages = [...source.pages.keys()] } = options;
     let at = options.at ?? this.pageList.length;
 
     this.checkIndex(at, this.pageList.length);
-    options.pages?.forEach(number => source.checkIndex(number, source.pages.length - 1));
+    pages.forEach(number => source.checkIndex(number, source.pages.length - 1));
 
-    return addPagesFrom(
+    // From before, because a document can also get its own pages once more
+    const labels = this.numbers.with(source.numbers, pages, at, options.continuePageLabels);
+    const added = addPagesFrom(
       source,
       this,
       this.context.copierFrom(source.context),
       options,
       (ref, dict) => this.insertPage(ref, dict, at++),
     );
+
+    this.numbers.all = labels;
+
+    return added;
   }
 
-  /** Make a new document from some of the pages. */
-  extractPages(pages: readonly number[]): PdfDocument {
+  /**
+   * Make a new document from some of the pages. Page 5 of a book with numbers of its own stays
+   * page 5 for viewers. With `keepPageLabels: false`, it is page 1.
+   */
+  extractPages(
+    pages: readonly number[],
+    { keepPageLabels = true }: { keepPageLabels?: boolean } = {},
+  ): PdfDocument {
     const pdf = PdfDocument.create();
 
-    pdf.addPagesFrom(this, { pages });
+    // Nothing is in front of them, so that going on means to begin with 1
+    pdf.addPagesFrom(this, { pages, continuePageLabels: !keepPageLabels });
 
     return pdf;
   }
@@ -598,9 +649,7 @@ export class PdfDocument {
     return this.context.objects;
   }
 
-  private insertPage(ref: PdfRef, dict: PdfDict, at = this.pageList.length): PdfPage {
-    this.checkIndex(at, this.pageList.length);
-
+  private insertPage(ref: PdfRef, dict: PdfDict, at: number): PdfPage {
     const page = new PdfPage(this.context, { ref, dict, inherited: new PdfDict() });
 
     this.tree.insert(page.entry, at);

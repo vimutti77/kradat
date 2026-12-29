@@ -6,7 +6,7 @@ What is done and what comes next, in this order.
 
 - [x] Objects and files: reading, repair, encryption, writing, incremental updates
 - [x] Fonts: TrueType, OpenType, the 14 standard fonts, subsets, marks and joined letters
-- [x] Documents: pages, merging, information, bookmarks, attachments, layers
+- [x] Documents: pages and their numbers, merging, information, bookmarks, attachments, layers
 - [x] Drawing: text, shapes, images, stamps, pages
 - [x] Reading and finding text
 - [x] Better line endings in Thai: `@kradat/plugin-thai-break`
@@ -31,7 +31,6 @@ Not decided yet:
 - Signatures: check if a certificate can be trusted, or was revoked
 - Images: get them out of a document. JBIG2 and JPEG 2000 with plugins
 - Drawing: links on parts of a text, gradients, tables. SVG files with a plugin
-- Documents: page labels
 - Tags: take them along when pages are copied and merged. Say in the file that it follows PDF/UA. Footnotes and
   tables of contents
 - PDF/A: colors in CMYK, with a profile of the printer. Level "a", after the tags
