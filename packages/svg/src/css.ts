@@ -17,22 +17,30 @@ interface Selector {
   parts: Array<{ test: Test; combinator: string }>;
   /** How exactly it says what it is for. The rule with the higher number wins */
   weight: number;
+  /** An ID, a class or a type that elements need for it, such as `.red`. Empty if they need none */
+  key: string;
 }
 
 interface Rule {
-  selectors: Selector[];
+  /** Which one it is, counted from the first */
+  place: number;
   declarations: Declaration[];
 }
 
-/** How often to compare an element with a part of a selector. Large maps need a few millions of them */
-const MAX_TESTS = 50_000_000;
+/** How often to compare an element with a part of a selector. Large maps need a million of them */
+const MAX_TESTS = 20_000_000;
 
 /** Of blocks in blocks. Each is read once more for every one around it */
 const MAX_DEPTH = 10;
 
 /** The rules of all `<style>` elements. */
 export class StyleSheet {
-  private readonly rules: Rule[] = [];
+  /**
+   * By the keys of their selectors. Drawing programs write a class for each look, so that comparing
+   * every element with every rule takes seconds
+   */
+  private readonly rules = new Map<string, Array<{ selector: Selector; rule: Rule }>>();
+  private count = 0;
   private tests = 0;
 
   add(text: string): void {
@@ -59,34 +67,45 @@ export class StyleSheet {
       pos = end + 1;
 
       if (!head.startsWith("@")) {
-        this.rules.push({
-          selectors: splitAt(head, ",").flatMap(selector => parseSelector(selector) ?? []),
-          declarations: parseDeclarations(block),
-        });
+        this.addRule(head, { place: this.count++, declarations: parseDeclarations(block) });
       } else if (depth < MAX_DEPTH && /^@media\s+(?:only\s+)?(?:all|print|screen)$/i.test(head)) {
         this.read(block, depth + 1);
       }
     }
   }
 
+  private addRule(head: string, rule: Rule): void {
+    for (const text of splitAt(head, ",")) {
+      const selector = parseSelector(text);
+
+      if (selector) {
+        const others = this.rules.get(selector.key);
+
+        if (others) {
+          others.push({ selector, rule });
+        } else {
+          this.rules.set(selector.key, [{ selector, rule }]);
+        }
+      }
+    }
+  }
+
   /** What the rules say about an element. What counts more comes later. */
   declarationsFor(element: XmlElement): Declaration[] {
-    const found: Array<{ weight: number; declarations: Declaration[] }> = [];
+    // With the highest weight of the selectors that are for this element
+    const found = new Map<Rule, number>();
 
-    for (const { selectors, declarations } of this.rules) {
-      const weight = Math.max(
-        ...selectors.map(selector =>
-          this.matches(selector.parts, element) ? selector.weight : -1,
-        ),
-      );
-
-      if (weight >= 0) {
-        found.push({ weight, declarations });
+    for (const key of keysOf(element)) {
+      for (const { selector, rule } of this.rules.get(key) ?? []) {
+        if (selector.weight > (found.get(rule) ?? -1) && this.matches(selector.parts, element)) {
+          found.set(rule, selector.weight);
+        }
       }
     }
 
-    // Those with the same weight stay in their order
-    return found.sort((a, b) => a.weight - b.weight).flatMap(({ declarations }) => declarations);
+    return [...found]
+      .sort(([a, weight], [b, other]) => weight - other || a.place - b.place)
+      .flatMap(([{ declarations }]) => declarations);
   }
 
   private matches(parts: Selector["parts"], element: XmlElement, index = 0): boolean {
@@ -207,7 +226,16 @@ export function parseDeclarations(text: string): Declaration[] {
 }
 
 const classesOf = (element: XmlElement): string[] =>
-  (element.attributes.get("class") ?? "").split(/\s+/);
+  (element.attributes.get("class") ?? "").split(/\s+/).filter(Boolean);
+
+/** The keys of all selectors that can be for an element. */
+const keysOf = (element: XmlElement): Set<string> =>
+  new Set([
+    "",
+    element.name,
+    ...classesOf(element).map(name => `.${name}`),
+    `#${element.attributes.get("id") ?? ""}`,
+  ]);
 
 const children = new WeakMap<XmlElement, XmlElement[]>();
 const places = new WeakMap<XmlElement, number>();
@@ -246,6 +274,7 @@ function parseSelector(text: string): Selector | undefined {
   const parts: Selector["parts"] = [];
   let weight = 0;
   let tests: Test[] = [];
+  let key = "";
   let pos = 0;
   const finish = (combinator: string): void => {
     const all = tests;
@@ -264,6 +293,7 @@ function parseSelector(text: string): Selector | undefined {
 
     if (gap && tests.length > 0) {
       finish(before);
+      key = "";
       before = gap[1] ?? " ";
       pos = combinator.lastIndex;
       continue;
@@ -288,6 +318,11 @@ function parseSelector(text: string): Selector | undefined {
 
     weight += part.weight;
     tests.push(part.test);
+
+    // Fewer elements have the same ID than the same class, and fewer the same class than the type
+    if (part.key && (!key || part.key.startsWith("#") || !/^[#.]/.test(key))) {
+      ({ key } = part);
+    }
   }
 
   if (tests.length === 0) {
@@ -296,27 +331,33 @@ function parseSelector(text: string): Selector | undefined {
 
   finish(before);
 
-  return { parts: parts.reverse(), weight };
+  return { parts: parts.reverse(), weight, key };
 }
 
 const [TYPE, CLASS, ID] = [1, 1000, 1_000_000];
 
-function parsePart(match: RegExpExecArray): { test: Test; weight: number } | undefined {
+function parsePart(
+  match: RegExpExecArray,
+): { test: Test; weight: number; key?: string } | undefined {
   const [, type, id, className, attribute, operator, double, single, plain, kind, inner, state] =
     match.map(text => text?.replaceAll("\\", ""));
 
   if (type !== undefined) {
     return type === "*"
       ? { test: () => true, weight: 0 }
-      : { test: ({ name }) => name === type, weight: TYPE };
+      : { test: ({ name }) => name === type, weight: TYPE, key: type };
   }
 
   if (id !== undefined) {
-    return { test: ({ attributes }) => attributes.get("id") === id, weight: ID };
+    return { test: ({ attributes }) => attributes.get("id") === id, weight: ID, key: `#${id}` };
   }
 
   if (className !== undefined) {
-    return { test: element => classesOf(element).includes(className), weight: CLASS };
+    return {
+      test: element => classesOf(element).includes(className),
+      weight: CLASS,
+      key: `.${className}`,
+    };
   }
 
   if (attribute !== undefined) {

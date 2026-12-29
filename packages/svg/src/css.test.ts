@@ -82,6 +82,22 @@ describe("Style sheets", () => {
     expect(valueOf("#last { fill: a } g g path { fill: b }")).toBe("a");
     expect(valueOf("path:not(.red) { fill: a } g path { fill: b } * { fill: c }")).toBe("a");
     expect(valueOf("path, #last { fill: a } path:only-child { fill: b }")).toBe("a");
+    // Those for a type are kept apart from those for all types, but the last one still counts
+    expect(valueOf("g :only-child { fill: a } path:only-child { fill: b }")).toBe("b");
+    expect(valueOf("path:only-child { fill: a } g :only-child { fill: b }")).toBe("b");
+  });
+
+  it("are only compared with the elements that they can be for", () => {
+    const sheet = new StyleSheet();
+    const classes = Array.from({ length: 2000 }, (_, i) => `cls-${i}`);
+    const paths = classes.map(name => `<path class="${name}"/>`).join("");
+
+    // Programs write one for each look. With 10 000 elements, that took seconds
+    sheet.add(classes.map(name => `.${name} { fill: red }`).join(" "));
+
+    const all = [...allElements(parseXml(`<svg>${paths.repeat(15)}</svg>`)!)];
+
+    expect(all.flatMap(element => sheet.declarationsFor(element))).toHaveLength(30_000);
   });
 
   it("are read without what is not for us", () => {
