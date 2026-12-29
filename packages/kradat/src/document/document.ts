@@ -95,8 +95,9 @@ export class PdfDocument {
   /** The form fields */
   readonly form: PdfForm;
   private readonly tree: PageTree;
-  /** Every change makes a new list, so that callers can change pages while they go through them */
-  private pageList: readonly PdfPage[];
+  private pageList: PdfPage[];
+  /** Whether a caller has the list. It has to stay as it is for them, who can be going through it */
+  private isListShared = false;
   /** Differs from that of the file after `protect()` and `unprotect()` */
   private security: Security | undefined;
   /** Whether a signature is being made, which the file is waiting for */
@@ -179,6 +180,8 @@ export class PdfDocument {
   }
 
   get pages(): readonly PdfPage[] {
+    this.isListShared = true;
+
     return this.pageList;
   }
 
@@ -238,7 +241,7 @@ export class PdfDocument {
     }
 
     this.tree.remove(index);
-    this.pageList = this.pageList.toSpliced(index, 1);
+    this.ownList().splice(index, 1);
 
     // Bookmarks and links can still refer to it, and would keep all of it in the file
     if (isLast) {
@@ -252,7 +255,10 @@ export class PdfDocument {
 
     this.checkIndex(to, this.pageList.length - 1);
     this.tree.insert(this.tree.remove(index), to);
-    this.pageList = this.pageList.toSpliced(index, 1).toSpliced(to, 0, this.pageList[index]);
+
+    const list = this.ownList();
+
+    list.splice(to, 0, ...list.splice(index, 1));
   }
 
   /**
@@ -456,9 +462,19 @@ export class PdfDocument {
     const page = new PdfPage(this.context, { ref, dict, inherited: new PdfDict() });
 
     this.tree.insert(page.entry, at);
-    this.pageList = this.pageList.toSpliced(at, 0, page);
+    this.ownList().splice(at, 0, page);
 
     return page;
+  }
+
+  /** The list of pages, to change it. It is only copied if a caller has it. */
+  private ownList(): PdfPage[] {
+    if (this.isListShared) {
+      this.pageList = [...this.pageList];
+      this.isListShared = false;
+    }
+
+    return this.pageList;
   }
 
   private indexOf(page: PdfPage | number): number {
