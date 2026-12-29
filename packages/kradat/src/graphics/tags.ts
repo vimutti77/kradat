@@ -294,7 +294,7 @@ export class PdfTag {
   /** Whether something is decoration if nobody says what it is */
   private leavesOut(kind: DrawingKind): boolean {
     return kind === "text"
-      ? !this.tree.context.tagsAll && this === this.tree.root
+      ? !this.tree.context.autoTag && this === this.tree.root
       : // Pictures and lines say nothing without words
         kind !== "group" && this.name !== "Figure";
   }
@@ -498,7 +498,7 @@ const corners = ({ x, y, width, height }: Box) => [
 export interface TagContext {
   readonly objects: ObjectStore;
   /** Whether what is drawn gets a tag also if nobody says which */
-  readonly tagsAll: boolean;
+  readonly autoTag: boolean;
   changed(item: Pending): void;
   report(error: PdfError, about: readonly string[], outcome?: string): void;
 }
@@ -606,7 +606,7 @@ export class TagTree implements Pending {
     page: { ref: PdfRef; dict: PdfDict },
     above: PdfTag | undefined,
   ): void {
-    if (!above && !this.context.tagsAll) {
+    if (!above && !this.context.autoTag) {
       return;
     }
 

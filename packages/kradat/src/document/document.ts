@@ -54,15 +54,15 @@ export interface CreateOptions {
    * screen readers can read it. See `tags`.
    */
   tagged?: boolean;
+  /**
+   * Whether what you draw on a document that has tags gets some too, also if you do not say which:
+   * text is a paragraph then. Defaults to `true`. With `false`, screen readers leave out what you
+   * draw without a `tag`. A document without tags stays without them.
+   */
+  autoTag?: boolean;
 }
 
 export interface LoadOptions extends Omit<CreateOptions, "tagged"> {
-  /**
-   * With `auto`, which is the default, what you draw on a document that has tags gets some too, also
-   * if you do not say which: text is a paragraph then. With `false`, screen readers leave out what you
-   * draw without a `tag`. A document without tags stays without them.
-   */
-  tagged?: "auto" | false;
   /** The user or the owner password */
   password?: string;
 }

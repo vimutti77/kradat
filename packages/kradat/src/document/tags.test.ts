@@ -463,6 +463,17 @@ describe("Tags of drawings", () => {
     expect(element(pdf, "Figure").has("A")).toBe(false);
   });
 
+  it("are only what someone asks for with autoTag: false", () => {
+    const pdf = PdfDocument.create({ tagged: true, autoTag: false });
+    const page = pdf.addPage({ size: SIZE });
+
+    page.drawText("Title", { ...AT, tag: "H1" });
+    page.drawText("Draft", AT);
+
+    expect(tagsOf(pdf)).toEqual(["H1 Title"]);
+    expect(artifactsOf(pdf)).toEqual(["Draft"]);
+  });
+
   it("are only in documents that have them", () => {
     const pdf = PdfDocument.create();
 
@@ -733,8 +744,8 @@ describe("Documents that were loaded", () => {
     expect(partsOf(saved(pdf).pages[0]).get(5)).toBe("New");
   });
 
-  it("only get tags that someone asks for with tagged: false", () => {
-    const pdf = load("", 4, { tagged: false });
+  it("only get tags that someone asks for with autoTag: false", () => {
+    const pdf = load("", 4, { autoTag: false });
     const [page] = pdf.pages;
 
     page.drawText("Paid", AT);

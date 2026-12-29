@@ -177,11 +177,11 @@ When you [flatten](forms.md#flatten-make-them-a-part-of-the-page) a form or comm
 ## Files that you open
 
 `pdf.tagged` says if a document has tags. If it has, what you draw on it gets tags in the same way: a text is a paragraph
-if you do not say what it is. Otherwise, nobody would hear it. With `tagged: false`, only what you give a `tag` or an
+if you do not say what it is. Otherwise, nobody would hear it. With `autoTag: false`, only what you give a `tag` or an
 `alt` gets one, and all others are an `Artifact`:
 
 ```ts
-const pdf = PdfDocument.load(file, { tagged: false });
+const pdf = PdfDocument.load(file, { autoTag: false });
 
 pdf.pages[0].drawText("Copy", { x: 40, y: 40, size: 60, opacity: 0.2, font });
 ```

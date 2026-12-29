@@ -30,8 +30,8 @@ A `PdfDocument`. Guide: [Documents and pages](documents.md)
 
 |                                 | What it does                                                                                              |
 | ------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `PdfDocument.load(file)`        | Open a file. Options: `password`, `tagged`, `plugins`, [`onError`](#errors)                               |
-| `PdfDocument.create()`          | Start a document without pages. Options: `tagged`, `plugins`, [`onError`](#errors)                        |
+| `PdfDocument.load(file)`        | Open a file. Options: `password`, `autoTag`, `plugins`, [`onError`](#errors)                              |
+| `PdfDocument.create()`          | Start a document without pages. Options: `tagged`, `autoTag`, `plugins`, [`onError`](#errors)             |
 | `PdfDocument.merge(files)`      | Make one document of several files or documents                                                           |
 | `pdf.save()`                    | Give the bytes of the file. Options: `incremental`, `objectStreams`                                       |
 | `pdf.canSaveIncrementally`      | Whether changes can be added behind the original file                                                     |

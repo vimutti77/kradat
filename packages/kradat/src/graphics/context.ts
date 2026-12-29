@@ -17,7 +17,7 @@ export interface Pending {
 export interface ContextOptions {
   plugins?: readonly PdfPlugin[];
   onError?: (error: PdfError) => void;
-  tagged?: "auto" | false;
+  autoTag?: boolean;
 }
 
 /** What all drawings in a document share. */
@@ -26,7 +26,7 @@ export class DrawingContext implements TextContext, TagContext {
   readonly images: DocumentImages;
   readonly states: DrawingStates;
   readonly plugins: PluginSet;
-  readonly tagsAll: boolean;
+  readonly autoTag: boolean;
   /** Whether nobody is asked about letters that are missing, because there is a better way */
   isStrict = false;
   private readonly onError: ((error: PdfError) => void) | undefined;
@@ -41,14 +41,14 @@ export class DrawingContext implements TextContext, TagContext {
 
   constructor(
     readonly objects: ObjectStore,
-    { plugins, onError, tagged = "auto" }: ContextOptions = {},
+    { plugins, onError, autoTag = true }: ContextOptions = {},
   ) {
     this.fonts = new DocumentFonts(objects);
     this.images = new DocumentImages(objects);
     this.states = new DrawingStates(objects);
     this.plugins = new PluginSet(plugins);
     this.onError = onError;
-    this.tagsAll = tagged !== false;
+    this.autoTag = autoTag;
   }
 
   /** The tags of the document. Undefined if it has none. */
