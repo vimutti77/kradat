@@ -1,7 +1,10 @@
 import { bytesOf, makePdf, makeTrueType, ONE_PAGE, streamSource, textOf } from "@kradat/test-utils";
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import {
+  addCheckbox,
   addPage,
+  addSignatureField,
+  addTextField,
   type Canvas,
   type Color,
   contentStreams,
@@ -15,6 +18,7 @@ import {
   drawStamp,
   drawText,
   Font,
+  getSignatureField,
   joinContent,
   loadPdf,
   PdfDict,
@@ -275,13 +279,13 @@ describe("PDF/A", () => {
     const [page] = pdf.pages;
     const place = { page, x: 10, width: 20, height: 20 };
 
-    pdf.form.addCheckbox("a", { ...place, y: 10, value: true });
-    pdf.form.addTextField("b", { ...place, y: 40, font, value: "Hello" });
-    pdf.form.addSignatureField("c", { ...place, y: 70 });
+    addCheckbox(pdf, "a", { ...place, y: 10, value: true });
+    addTextField(pdf, "b", { ...place, y: 40, font, value: "Hello" });
+    addSignatureField(pdf, "c", { ...place, y: 70 });
     expect(problemsOf(pdf)).toEqual([]);
 
     // Before someone signs, there is nothing to see, which the file has to say
-    const look = pdf.form.signatureField("c").places[0].dict.dict("AP")!.stream("N")!;
+    const look = getSignatureField(pdf, "c").places[0].dict.dict("AP")!.stream("N")!;
 
     expect(look.dict.numbers("BBox")).toEqual([0, 0, 20, 20]);
   });

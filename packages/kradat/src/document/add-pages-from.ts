@@ -1,9 +1,10 @@
 /** Copies pages from one document to another, with what belongs to them. */
 
+import { formOf } from "../forms/form";
 import type { ObjectCopier } from "../syntax/copy";
 import { PdfError } from "../syntax/errors";
 import { readNameTree } from "../syntax/name-tree";
-import { deref, PdfDict, PdfName, type PdfRef, PdfString, type PdfValue } from "../syntax/values";
+import { deref, PdfDict, PdfName, PdfString, type PdfValue } from "../syntax/values";
 import type { BookmarkOptions, PdfBookmark } from "./bookmarks";
 import { copyAnnotations, type Renamed } from "./copy-annotations";
 import { copyTags } from "./copy-tags";
@@ -138,6 +139,7 @@ function copyAll(
 ): AddedPages {
   const { places: numbers, at } = options;
   const { context, list } = target;
+  const form = formOf(context);
   const originals = source.list.pages;
   const copies = numbers.map(number => {
     const dict = new PdfDict();
@@ -160,7 +162,7 @@ function copyAll(
   }));
   const renamedFields = copyAnnotations(
     pageCopies,
-    { source: source.form.objects, target: target.form, copier },
+    { source: formOf(source.context).objects, target: form, copier },
     options.pages === undefined,
   );
   const copiedPages = new Map<PdfPage, PdfPage>();
@@ -195,7 +197,7 @@ function copyAll(
     }
   }
 
-  target.form.changedAll();
+  form.changedAll();
   copyLayers(source.layers, target.layers, copier);
 
   if (options.bookmarks ?? true) {

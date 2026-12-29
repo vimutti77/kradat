@@ -2,10 +2,16 @@ import { bytesOf, makePdf, streamSource, textOf } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 import {
   addPage,
+  addSignatureField,
+  addTextField,
   type AllowedChanges,
   createPdf,
   createStamp,
   drawText,
+  fillForm,
+  getField,
+  getSignatureField,
+  getTextField,
   loadPdf,
   PdfDict,
   type PdfDocument,
@@ -14,9 +20,11 @@ import {
   type PdfStream,
   PdfString,
   type PdfValue,
+  removeField,
   removePage,
   savePdf,
   saveSignedPdf,
+  setFieldLook,
 } from "kradat";
 import { readFileSync } from "node:fs";
 
@@ -46,10 +54,10 @@ function makeForm(objects = OBJECTS): PdfDocument {
   const pdf = loadPdf(makePdf({ objects }));
   const [page] = pdf.pages;
 
-  pdf.form.addTextField("name", { page, ...place });
-  pdf.form.addTextField("address.city", { page, ...place, y: 40 });
-  pdf.form.addSignatureField("seller", { page, ...place, y: 70 });
-  pdf.form.addSignatureField("buyer", { page, ...place, y: 100 });
+  addTextField(pdf, "name", { page, ...place });
+  addTextField(pdf, "address.city", { page, ...place, y: 40 });
+  addSignatureField(pdf, "seller", { page, ...place, y: 70 });
+  addSignatureField(pdf, "buyer", { page, ...place, y: 100 });
   page.annotations.addNote({ x: 150, y: 10, contents: "Please sign" });
 
   return pdf;
@@ -92,8 +100,8 @@ describe("later changes", () => {
     const cases: [string[], (pdf: PdfDocument) => unknown][] = [
       [[], () => undefined],
       [["info"], pdf => (pdf.info.title = "Another title")],
-      [["field name"], pdf => pdf.form.fill({ name: "Mali" })],
-      [["field address.city"], pdf => pdf.form.fill({ "address.city": "Chiang Mai" })],
+      [["field name"], pdf => fillForm(pdf, { name: "Mali" })],
+      [["field address.city"], pdf => fillForm(pdf, { "address.city": "Chiang Mai" })],
       [["comment 1"], pdf => pdf.pages[1].annotations.addNote({ x: 0, y: 0, contents: "New" })],
       [["comment 0"], pdf => [...pdf.pages[0].annotations][0].dict.set("Contents", undefined)],
       [["comment 0"], pdf => [...pdf.pages[0].annotations][0].remove()],
@@ -148,7 +156,7 @@ describe("later changes", () => {
     const added = await changed(pdf => signAs(pdf, "witness"));
     const below = await changed(pdf => signAs(pdf, "witnesses.first"));
     const looks = await changed(pdf => {
-      pdf.form.signatureField("buyer").setLook(stampOf(pdf, "Signed"));
+      setFieldLook(getSignatureField(pdf, "buyer"), stampOf(pdf, "Signed"));
 
       return signAs(pdf, "buyer");
     });
@@ -185,7 +193,7 @@ describe("later changes", () => {
   });
 
   it("are never fine in the form itself", async () => {
-    const field = (pdf: PdfDocument, name: string): PdfDict => pdf.form.get(name)?.dict as PdfDict;
+    const field = (pdf: PdfDocument, name: string): PdfDict => getField(pdf, name)?.dict as PdfDict;
     const addField = (pdf: PdfDocument, entries: ConstructorParameters<typeof PdfDict>[0]) =>
       pdf.catalog
         .dict("AcroForm")
@@ -197,15 +205,12 @@ describe("later changes", () => {
     });
     const cases: [string[], (pdf: PdfDocument) => unknown][] = [
       // They have to be signed
+      [["other AcroForm", "page 0"], pdf => addSignatureField(pdf, "new", { page: pdf.pages[0] })],
       [
         ["other AcroForm", "page 0"],
-        pdf => pdf.form.addSignatureField("new", { page: pdf.pages[0] }),
+        pdf => addTextField(pdf, "new", { page: pdf.pages[0], ...place }),
       ],
-      [
-        ["other AcroForm", "page 0"],
-        pdf => pdf.form.addTextField("new", { page: pdf.pages[0], ...place }),
-      ],
-      [["other AcroForm", "page 0"], pdf => pdf.form.textField("name").remove()],
+      [["other AcroForm", "page 0"], pdf => removeField(getTextField(pdf, "name"))],
       [["other AcroForm"], pdf => field(pdf, "name").set("Rect", [0, 0, 200, 200])],
       [
         ["other AcroForm"],
@@ -261,7 +266,7 @@ describe("later changes", () => {
   it("are fine if the signature allows them", async () => {
     const changes: [AllowedChanges[], (pdf: PdfDocument) => unknown][] = [
       [["nothing", "forms", "comments"], pdf => (pdf.info.title = "Another title")],
-      [["forms", "comments"], pdf => pdf.form.fill({ name: "Mali" })],
+      [["forms", "comments"], pdf => fillForm(pdf, { name: "Mali" })],
       [["comments"], pdf => pdf.pages[0].annotations.addNote({ x: 0, y: 0, contents: "New" })],
       [[], pdf => drawText(pdf.pages[0], "not", { x: 60, y: 80 })],
     ];
@@ -306,7 +311,7 @@ describe("later changes", () => {
       (): Scenario => {
         const document = makeForm();
 
-        document.form.signatureField("seller").dict.set(
+        getSignatureField(document, "seller").dict.set(
           "Lock",
           new PdfDict({
             Action: PdfName.of(action),
@@ -317,8 +322,8 @@ describe("later changes", () => {
         return { document, allowedChanges: "forms" };
       };
     const fill = async (scenario: () => Scenario): Promise<boolean[]> => {
-      const city = await changed(pdf => pdf.form.fill({ "address.city": "Bangkok" }), scenario());
-      const name = await changed(pdf => pdf.form.fill({ name: "Mali" }), scenario());
+      const city = await changed(pdf => fillForm(pdf, { "address.city": "Bangkok" }), scenario());
+      const name = await changed(pdf => fillForm(pdf, { name: "Mali" }), scenario());
 
       return [city.isIntact, name.isIntact];
     };
@@ -337,7 +342,7 @@ describe("later changes", () => {
       const form = pdf.catalog.dict("AcroForm");
       const fonts = form?.dict("DR")?.dict("Font");
 
-      pdf.form.textField("name").readOnly = true;
+      getTextField(pdf, "name").readOnly = true;
       fonts?.set("New", fonts.raw(fonts.keys()[0]));
       form?.set("NeedAppearances", true);
       await signAs(pdf, "buyer");
@@ -364,7 +369,7 @@ describe("later changes", () => {
     // A field could show that drawing, if it does not have its own
     const without = makeForm();
 
-    without.form.textField("name").dict.dict("AP")?.stream("N")?.dict.delete("Resources");
+    getTextField(without, "name").dict.dict("AP")?.stream("N")?.dict.delete("Resources");
     draw(without, "First");
 
     const { list } = await changed(pdf => draw(pdf, "Second"), { document: without });
@@ -380,13 +385,13 @@ describe("later changes", () => {
       const page = addPage(pdf);
 
       drawText(page, "Pay 100", { x: 20, y: 20 });
-      pdf.form.addTextField("name", { page, ...place });
-      pdf.form.addSignatureField("seller", { page, ...place });
+      addTextField(pdf, "name", { page, ...place });
+      addSignatureField(pdf, "seller", { page, ...place });
 
       return pdf;
     };
     const cases: [string[], (pdf: PdfDocument) => unknown][] = [
-      [["field name"], pdf => pdf.form.fill({ name: "Mali" })],
+      [["field name"], pdf => fillForm(pdf, { name: "Mali" })],
       [["comment 0"], pdf => pdf.pages[0].annotations.addNote({ x: 9, y: 9, contents: "Hi" })],
       [["signature buyer"], pdf => signAs(pdf, "buyer")],
       [["other StructTreeRoot", "page 0"], pdf => drawText(pdf.pages[0], "0", { x: 60, y: 20 })],
@@ -409,7 +414,7 @@ describe("later changes", () => {
       const document = element(pdf, 11);
       const reference = new PdfDict({
         Type: PdfName.of("OBJR"),
-        Obj: pdf.objects.refOf(pdf.form.signatureField("buyer").dict),
+        Obj: pdf.objects.refOf(getSignatureField(pdf, "buyer").dict),
       });
       const form = pdf.objects.add(
         new PdfDict({ S: PdfName.of("Form"), P: pdf.objects.ref(11), K: reference, ...entries }),
@@ -457,7 +462,7 @@ describe("later changes", () => {
 
       return loadPdf(savePdf(pdf));
     };
-    const filled = await changed(pdf => pdf.form.fill({ name: "Mali" }), { document: unlisted() });
+    const filled = await changed(pdf => fillForm(pdf, { name: "Mali" }), { document: unlisted() });
     const signed = await changed(pdf => signAs(pdf, "buyer"), { document: unlisted() });
 
     expect(filled.list).toEqual(["field name"]);

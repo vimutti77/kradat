@@ -1,7 +1,8 @@
 import { PdfError } from "../syntax/errors";
 import { PdfName } from "../syntax/values";
 import { PdfDropdown, PdfListField } from "./choice-fields";
-import { type FieldContext, type FieldValue, Flag } from "./field";
+import { type FieldValue, Flag } from "./field";
+import type { Form } from "./form";
 import { type FieldNode, valueIn } from "./form-objects";
 import { PdfPushButton } from "./push-button";
 import { PdfSignatureField } from "./signature-field";
@@ -18,7 +19,72 @@ export type AnyField =
   | PdfPushButton
   | PdfSignatureField;
 
-export function toField(form: FieldContext, node: FieldNode): AnyField {
+/** The field for a node, which is always the same. */
+export function toField(form: Form, node: FieldNode): AnyField {
+  let field = form.fields.get(node);
+
+  if (!field) {
+    field = newField(form, node);
+    form.fields.set(node, field);
+    letRedraw(form);
+  }
+
+  return field;
+}
+
+/** Called before something changes that is not a field. */
+export function changeForm(form: Form): void {
+  letRedraw(form);
+  form.change();
+}
+
+function letRedraw(form: Form): void {
+  form.redraw = () => {
+    form.isOutdated = true;
+    form.objects.isLeftToViewer = false;
+    drawForViewer(form, form.nodes);
+  };
+}
+
+/**
+ * Draw fields that come from a document that leaves this to the viewer. If this one said so as well,
+ * the viewer would draw all of its other fields again.
+ */
+export function drawCopied(form: Form, nodes: readonly FieldNode[]): void {
+  const { isOutdated } = form;
+
+  // Only these are. The others keep what the file draws, also if they are changed later
+  form.isOutdated = true;
+  drawForViewer(form, nodes);
+  form.isOutdated = isOutdated;
+}
+
+/** Draw fields for the viewer, or leave all to it if that is not possible. */
+function drawForViewer(form: Form, nodes: readonly FieldNode[]): void {
+  const { objects } = form;
+  const { context } = objects;
+
+  form.isRedrawing = true;
+  // The viewer may know the letters that the fonts do not have
+  context.isStrict = true;
+
+  try {
+    for (const node of nodes) {
+      toField(form, node).redraw();
+    }
+  } catch (error) {
+    if (!(error instanceof PdfError)) {
+      throw error;
+    }
+
+    objects.isLeftToViewer = true;
+  } finally {
+    context.isStrict = false;
+    form.isRedrawing = false;
+  }
+}
+
+function newField(form: Form, node: FieldNode): AnyField {
   const { chain, widgets } = node;
   const type = valueIn(chain, "FT");
   const flags = valueIn(chain, "Ff");

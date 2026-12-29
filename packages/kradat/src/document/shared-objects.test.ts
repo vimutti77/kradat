@@ -3,6 +3,9 @@
 import { bytesOf, makePdf, ONE_PAGE, streamSource, textOf } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 
+import { addTextField } from "../forms/add-field";
+import { flattenForm } from "../forms/flatten-form";
+import { getTextField } from "../forms/get-fields";
 import { deref, type PdfDict, PdfStream } from "../syntax/values";
 import { readText } from "../text/read-text";
 import { addPagesFrom } from "./add-pages-from";
@@ -169,7 +172,7 @@ describe("What documents have in common", () => {
     const form = createPdf();
     const place = { x: 10, y: 10, width: 100, height: 20 };
 
-    form.form.addTextField("name", { page: addPage(form), ...place, value: "Anna" });
+    addTextField(form, "name", { page: addPage(form), ...place, value: "Anna" });
 
     const pdf = mergePdfs([form, savePdf(form), savePdf(form)]);
     const looks = () =>
@@ -181,8 +184,8 @@ describe("What documents have in common", () => {
 
     // That of an open document is not compressed yet
     expect(new Set(looks().slice(1)).size).toBe(1);
-    pdf.form.textField("name").value = "Ben";
-    pdf.form.flatten();
+    getTextField(pdf, "name").value = "Ben";
+    flattenForm(pdf);
     expect(pdf.pages.map(page => readText(page).text)).toEqual(["Ben", "Anna", "Anna"]);
   });
 

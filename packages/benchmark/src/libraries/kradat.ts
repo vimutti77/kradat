@@ -8,6 +8,7 @@ import {
   drawImage,
   drawRectangle,
   drawText,
+  fillForm,
   flattenPdf,
   loadPdf,
   mergePdfs,
@@ -105,7 +106,7 @@ export const kradat: Library = {
     "Fill in and flatten 100 fields": () => {
       const pdf = loadPdf(form());
 
-      pdf.form.fill(Object.fromEntries(FIELDS.map(({ name, value }) => [name, value])));
+      fillForm(pdf, Object.fromEntries(FIELDS.map(({ name, value }) => [name, value])));
       flattenPdf(pdf);
 
       return savePdf(pdf);

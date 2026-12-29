@@ -1,6 +1,7 @@
 /** Makes what layers show a part of the pages, and removes what they hide (ISO 32000-1, 8.11). */
 
 import { removeAll } from "../annotations/annotation";
+import { formOf } from "../forms/form";
 import { ContentWriter } from "../graphics/content";
 import { hasLayer, LayerRules, type LayerState } from "../graphics/layer-rules";
 import { Matrix } from "../graphics/matrix";
@@ -76,7 +77,7 @@ export function flattenLayers(
   const isHidden = (item: PdfDict): boolean => rules.hide(item.raw("OC"));
   const flattener = new LayerFlattener(objects, rules);
 
-  pdf.form.leave(isHidden);
+  formOf(context).leave(isHidden);
 
   for (const page of pages) {
     // With the answers to them

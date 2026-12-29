@@ -1,6 +1,14 @@
 import { makePdf, ONE_PAGE } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
-import { loadPdf, type PdfDocument, type PdfError, protectPdf, savePdf } from "kradat";
+import {
+  addSignatureField,
+  getSignatureField,
+  loadPdf,
+  type PdfDocument,
+  type PdfError,
+  protectPdf,
+  savePdf,
+} from "kradat";
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -28,7 +36,7 @@ const failure = (promise: Promise<unknown>): Promise<PdfError> =>
 
 /** The parts of a signature that tests look at, and the bytes that it is for */
 function read(file: Uint8Array, name = "Signature1") {
-  const dict = loadPdf(file).form.signatureField(name).signature;
+  const dict = getSignatureField(loadPdf(file), name).signature;
   const [, end, start, length] = dict?.array("ByteRange") as number[];
   const content = Asn1.read(dict?.string("Contents")?.bytes as Uint8Array);
   const data = content.at(1).at(0);
@@ -123,7 +131,7 @@ describe("sign", () => {
   it("lets several people sign", async () => {
     const pdf = load();
 
-    pdf.form.addSignatureField("buyer", {
+    addSignatureField(pdf, "buyer", {
       ...{ page: pdf.pages[0], x: 10, y: 10, width: 80, height: 30 },
     });
 
@@ -142,7 +150,7 @@ describe("sign", () => {
 
     const file = await sign(pdf, { signer: await signerFrom("rsa"), reason: "Agreed" });
     const again = loadPdf(file, { password: "secret" });
-    const { signature } = again.form.signatureField("Signature1");
+    const { signature } = getSignatureField(again, "Signature1");
 
     expect(signature?.text("Reason")).toBe("Agreed");
     expect(Asn1.read(signature?.string("Contents")?.bytes as Uint8Array).at(0).oid).toBe(

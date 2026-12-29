@@ -13,6 +13,8 @@ import { describe, expect, it } from "bun:test";
 import { readFileSync } from "node:fs";
 
 import { sampleAt, WIDTH } from "../../fixtures/jpeg2000/picture";
+import { addTextField } from "../forms/add-field";
+import { readFormValues } from "../forms/fill-form";
 import { drawGroup } from "../graphics/draw-group";
 import { drawStamp } from "../graphics/draw-image";
 import { drawText } from "../graphics/draw-text";
@@ -27,8 +29,7 @@ import { findText, readText } from "../text/read-text";
 import { addPagesFrom } from "./add-pages-from";
 import { createPdf } from "./create";
 import type { PdfDocument } from "./document";
-import type { LoadOptions } from "./load";
-import { loadPdf } from "./load";
+import { type LoadOptions, loadPdf } from "./load";
 import { pageContent } from "./page-content";
 import { addPage } from "./pages";
 import { redact } from "./redact";
@@ -1055,8 +1056,8 @@ describe("What belongs to the text of a page", () => {
       { x: 15, y: 25, width: 20, height: 10 },
       { url: "mailto:secret@example.com" },
     );
-    pdf.form.addTextField("secret", { page, ...PLACE, value: "Secret" });
-    pdf.form.addTextField("shown", { page, ...PLACE, y: 60, value: "Shown" });
+    addTextField(pdf, "secret", { page, ...PLACE, value: "Secret" });
+    addTextField(pdf, "shown", { page, ...PLACE, y: 60, value: "Shown" });
     drawText(other, "Shown", { x: 10, y: 10 });
 
     redact(page, PLACE);
@@ -1065,7 +1066,7 @@ describe("What belongs to the text of a page", () => {
 
     expect(everythingIn(pdf)).not.toMatch(/secret/i);
     expect([...saved.pages[0].annotations].map(({ contents }) => contents)).toEqual(["Shown"]);
-    expect(saved.form.values).toEqual({ shown: "Shown" });
+    expect(readFormValues(saved)).toEqual({ shown: "Shown" });
   });
 
   it("goes with it: tags that say it in other words", () => {

@@ -1,5 +1,4 @@
 import type { TextDirection } from "../fonts/bidi";
-import { PdfForm } from "../forms/form";
 import type { PdfTag } from "../graphics/tags";
 import { PdfError } from "../syntax/errors";
 import type { Permissions, Security } from "../syntax/security";
@@ -33,8 +32,6 @@ export class PdfDocument {
   readonly bookmarks: PdfBookmarks;
   /** Content that can be shown and hidden */
   readonly layers: PdfLayers;
-  /** The form fields */
-  readonly form: PdfForm;
   /** @internal */
   readonly list: PageList;
   /** @internal Differs from that of the file after `protectPdf()` and `unprotectPdf()` */
@@ -62,11 +59,9 @@ export class PdfDocument {
       report: (...about) => context.report(...about),
     });
     this.layers = new PdfLayers(context, catalog);
-    this.form = new PdfForm(context);
     this.security = objects.security;
     this.list = new PageList(context, catalog);
     context.list = this.list;
-    context.form = this.form;
     context.info = this.info;
   }
 

@@ -1,6 +1,8 @@
 import { makeJpeg, makePdf, ONE_PAGE, streamSource, textOf } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 
+import { addTextField } from "../forms/add-field";
+import { readFormValues } from "../forms/fill-form";
 import { drawGroup } from "../graphics/draw-group";
 import { drawImage, drawStamp } from "../graphics/draw-image";
 import { drawText } from "../graphics/draw-text";
@@ -315,8 +317,8 @@ describe("Flattening layers", () => {
 
     page.annotations.addNote({ ...AT, contents: "Secret" }).dict.set("OC", hidden.ref);
     page.annotations.addNote({ ...AT, contents: "Shown" }).dict.set("OC", shown.ref);
-    pdf.form.addTextField("secret", { ...place, label: "Secret", value: "Secret" });
-    pdf.form.addTextField("shown", { ...place, label: "Shown", value: "Shown" });
+    addTextField(pdf, "secret", { ...place, label: "Secret", value: "Secret" });
+    addTextField(pdf, "shown", { ...place, label: "Shown", value: "Shown" });
 
     for (const annotation of page.dict.array("Annots") ?? []) {
       const dict = (annotation as { value?: unknown }).value;
@@ -333,7 +335,7 @@ describe("Flattening layers", () => {
 
     expect(everythingIn(pdf)).not.toMatch(/secret|\/OC/i);
     expect([...annotations].map(({ contents }) => contents)).toEqual(["Shown"]);
-    expect(saved.form.values).toEqual({ shown: "Shown" });
+    expect(readFormValues(saved)).toEqual({ shown: "Shown" });
     expect(dict.array("Annots")).toHaveLength(2);
   });
 

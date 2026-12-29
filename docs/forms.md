@@ -1,13 +1,13 @@
 # Forms
 
-`pdf.form` has the fields of a document, on all of its pages.
+`getFields(pdf)` gives the fields of a document, on all of its pages.
 
 ## Fill in a form
 
 ```ts
 const pdf = loadPdf(formFile);
 
-pdf.form.fill({
+fillForm(pdf, {
   "customer.name": "Mali",
   "customer.type": "Company",
   delivery: "post",
@@ -22,34 +22,34 @@ If the form does not have a name or a value, you get an error that says which on
 ## See what a form has
 
 ```ts
-for (const field of loadPdf(formFile).form) {
+for (const field of getFields(loadPdf(formFile))) {
   console.log(field.name, field.type, field.label, field.value, field.places);
 }
 ```
 
-`form.values` has only the names and the values, as `fill()` takes them. You can save them, and fill them
-in again later.
+`readFormValues(pdf)` gives only the names and the values, as `fillForm()` takes them. You can save them, and fill
+them in again later.
 
 ## Kinds of fields
 
-| `type`      | Get it with                 | `value`                                                |
-| ----------- | --------------------------- | ------------------------------------------------------ |
-| `text`      | `form.textField(name)`      | A text, empty if nobody filled it in                   |
-| `checkbox`  | `form.checkbox(name)`       | `true` or `false`                                      |
-| `radio`     | `form.radioGroup(name)`     | One of the texts in `options`, or `undefined`          |
-| `dropdown`  | `form.dropdown(name)`       | The `value` of one of `options`, or `undefined`        |
-| `list`      | `form.listField(name)`      | A list with the `value` of each chosen option          |
-| `button`    | `form.button(name)`         | None. `button.text` is what is written on it           |
-| `signature` | `form.signatureField(name)` | None, but `field.signature` says if someone has signed |
+| `type`      | Get it with                    | `value`                                                |
+| ----------- | ------------------------------ | ------------------------------------------------------ |
+| `text`      | `getTextField(pdf, name)`      | A text, empty if nobody filled it in                   |
+| `checkbox`  | `getCheckbox(pdf, name)`       | `true` or `false`                                      |
+| `radio`     | `getRadioGroup(pdf, name)`     | One of the texts in `options`, or `undefined`          |
+| `dropdown`  | `getDropdown(pdf, name)`       | The `value` of one of `options`, or `undefined`        |
+| `list`      | `getListField(pdf, name)`      | A list with the `value` of each chosen option          |
+| `button`    | `getButton(pdf, name)`         | None. `button.text` is what is written on it           |
+| `signature` | `getSignatureField(pdf, name)` | None, but `field.signature` says if someone has signed |
 
 If a field has options, you can also give the text that people see, such as "Japan" for "JP".
 
-`form.get()` gives a field of any kind, or `undefined`. The other methods throw an error if there is no such
-field.
+`getField(pdf, name)` gives a field of any kind, or `undefined`. The other functions throw an error if there is no
+such field.
 
 ```ts
-const { form } = loadPdf(formFile);
-const type = form.dropdown("customer.type");
+const pdf = loadPdf(formFile);
+const type = getDropdown(pdf, "customer.type");
 
 console.log(type.options.map(({ label }) => label));
 type.value = type.options[0].value;
@@ -62,42 +62,42 @@ Each field has a font in the form, and many of them have only Latin letters. Say
 others, before you fill it in. [Fonts](drawing.md#fonts) shows how to load one.
 
 ```ts
-const { form } = loadPdf(formFile);
+const pdf = loadPdf(formFile);
+const name = getTextField(pdf, "customer.name");
 
-form.fonts = [font];
-form.textField("customer.name").value = "Νίκος Παπαδόπουλος";
-form.textField("customer.name").setStyle({ size: 10, color: "#003366", align: "right" });
+setFormFonts(pdf, [font]);
+name.value = "Νίκος Παπαδόπουλος";
+setFieldStyle(name, { size: 10, color: "#003366", align: "right" });
 ```
 
 If no font has a letter, [the same happens as in drawings](drawing.md#letters-that-are-missing): an error during
 development, which leaves the field as it was, and a box with a warning in production. Or `onError` decides.
 
-Arabic, Khmer and the scripts of India need [a plugin](drawing.md#languages) as well, which `PdfDocument.load()` takes.
+Arabic, Khmer and the scripts of India need [a plugin](drawing.md#languages) as well, which `loadPdf()` takes.
 Fields begin on the left, so give those for Arabic and Hebrew the style `align: "right"`.
 
 ## Add fields
 
 ```ts
-const { form } = pdf;
 // People can type every letter of the font, so the document needs all of it
 const font = Font.load(fontFile, { subset: false });
 const field = { page, x: 40, width: 200, height: 22, font };
 
-form.addTextField("customer.name", {
+addTextField(pdf, "customer.name", {
   ...field,
   y: 40,
   stroke: "#888",
   label: "Name of the customer",
 });
-form.addTextField("customer.address", {
+addTextField(pdf, "customer.address", {
   ...field,
   y: 70,
   height: 60,
   fill: "#eef",
   multiline: true,
 });
-form.addTextField("taxId", { ...field, y: 140, maxLength: 13, comb: true, value: "0105536000001" });
-form.addDropdown("country", {
+addTextField(pdf, "taxId", { ...field, y: 140, maxLength: 13, comb: true, value: "0105536000001" });
+addDropdown(pdf, "country", {
   ...field,
   y: 170,
   options: [
@@ -106,8 +106,8 @@ form.addDropdown("country", {
   ],
   value: "JP",
 });
-form.addCheckbox("agree", { page, x: 40, y: 200, width: 14, height: 14, stroke: "#888" });
-form.addRadioGroup("delivery", {
+addCheckbox(pdf, "agree", { page, x: 40, y: 200, width: 14, height: 14, stroke: "#888" });
+addRadioGroup(pdf, "delivery", {
   stroke: "#888",
   options: [
     { page, x: 40, y: 230, width: 14, height: 14, value: "post" },
@@ -122,11 +122,11 @@ form.addRadioGroup("delivery", {
 
 ### A field for a signature
 
-`form.addSignatureField()` adds a field to [sign](signatures.md) later. `setLook()` shows a drawing in it, such
-as a signature by hand:
+`addSignatureField()` adds a field to [sign](signatures.md) later. `setFieldLook()` shows a drawing in it, such as a
+signature by hand:
 
 ```ts
-const field = pdf.form.addSignatureField("manager", {
+const field = addSignatureField(pdf, "manager", {
   page,
   x: 40,
   y: 280,
@@ -136,7 +136,7 @@ const field = pdf.form.addSignatureField("manager", {
 const look = createStamp(pdf, { width: 160, height: 50 });
 
 drawImage(look, logo, { x: 0, y: 0, height: 50 });
-field.setLook(look);
+setFieldLook(field, look);
 ```
 
 ### A button
@@ -144,19 +144,19 @@ field.setLook(look);
 ```ts
 const button = { page, y: 350, width: 90, height: 24, fill: "#1a5fb4", color: "#fff" };
 
-pdf.form.addButton("send", {
+addButton(pdf, "send", {
   ...button,
   x: 40,
   text: "Send",
   action: { type: "SubmitForm", url: "https://example.com/form" },
 });
-pdf.form.addButton("reset", {
+addButton(pdf, "reset", {
   ...button,
   x: 140,
   text: "Start over",
   action: { type: "ResetForm" },
 });
-pdf.form.addButton("print", {
+addButton(pdf, "print", {
   ...button,
   x: 240,
   text: "Print",
@@ -175,20 +175,20 @@ pdf.form.addButton("print", {
 - With `print: false`, the button is not on paper, where nobody can press it.
 - Without a `size`, the text has 12 points, or less if it does not fit.
 - Screen readers say the text, unless there is a `label`. A button with only a sign on it needs one.
-- `setLook()` shows a drawing on it instead of the text, as for signatures.
-- `form.button("send")` gets a button of a file. You can change its `text`, and what it does with `setAction()`.
+- `setFieldLook()` shows a drawing on it instead of the text, as for signatures.
+- `getButton(pdf, "send")` gets a button of a file. You can change its `text`, and what it does with `setButtonAction()`.
 - Kradat adds no scripts, and [PDF/A](pdf-a.md) allows no actions at all.
 
 ## Get what people send
 
 The button sends a POST request with the names and values in the format FDF. `readFdf()` reads them on the server, and
-`fill()` takes them:
+`fillForm()` takes them:
 
 ```ts
 const values = readFdf(await request.arrayBuffer());
 const pdf = loadPdf(formFile);
 
-pdf.form.fill(values);
+fillForm(pdf, values);
 ```
 
 As with all forms on the web, anybody can send anything. So check the values before you use them, also those of fields
@@ -207,13 +207,13 @@ that are `readOnly`.
 ```ts
 const pdf = loadPdf(formFile);
 
-pdf.form.fill({ "customer.name": "Mali" });
-pdf.form.flatten();
+fillForm(pdf, { "customer.name": "Mali" });
+flattenForm(pdf);
 ```
 
-After that, nobody can change what is filled in. `field.flatten()` does it for one field, and
-`pdf.flatten()` for the form and the comments together. Buttons stay as pictures of themselves. If you do not
-want that, `remove()` them before.
+After that, nobody can change what is filled in. `flattenField(field)` does it for one field, and
+`flattenPdf(pdf)` for the form and the comments together. Buttons stay as pictures of themselves. If you do not
+want that, take them out with `removeField(field)` before.
 
 ## Good to know
 

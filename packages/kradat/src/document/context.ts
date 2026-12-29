@@ -1,4 +1,4 @@
-import type { PdfForm } from "../forms/form";
+import type { Form } from "../forms/form";
 import { DrawingContext } from "../graphics/context";
 import { ObjectCopier, SharedObjects } from "../syntax/copy";
 import { PdfDict } from "../syntax/values";
@@ -11,7 +11,8 @@ import { TagPlaces } from "./tag-places";
 /** What the pages of a document share. */
 export class DocumentContext extends DrawingContext {
   list!: PageList;
-  form!: PdfForm;
+  /** Only there if something needs it, see `formOf()` */
+  form: Form | undefined;
   info!: PdfInfo;
   /** Whether something was removed that nobody should find in the file anymore */
   isCleaned = false;

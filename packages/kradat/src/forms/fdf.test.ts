@@ -7,7 +7,17 @@ import { createPdf } from "../document/create";
 import { addPage } from "../document/pages";
 import { savePdf } from "../document/save";
 import { PdfString } from "../syntax/values";
+import {
+  addButton,
+  addCheckbox,
+  addDropdown,
+  addListField,
+  addRadioGroup,
+  addSignatureField,
+  addTextField,
+} from "./add-field";
 import { readFdf } from "./fdf";
+import { fillForm, readFormValues } from "./fill-form";
 
 /** FDF with fields, and more objects from 2 on */
 const fdf = (fields: string, ...objects: string[]): string =>
@@ -91,22 +101,22 @@ describe("reading FDF", () => {
     const pdf = createPdf();
     const page = addPage(pdf);
     const field = { page, x: 10, y: 10, width: 100, height: 20 };
-    const { form } = pdf;
     const options = ["a", "b"];
     const radio = options.map(value => ({ ...field, value }));
 
-    form.addTextField("text", field);
-    form.addCheckbox("on", field);
-    form.addCheckbox("off", { ...field, value: true });
-    form.addDropdown("dropdown", { ...field, options });
-    form.addDropdown("none", { ...field, options, value: "a" });
-    form.addListField("list", { ...field, options, multiple: true });
-    form.addRadioGroup("radio", { options: radio });
-    form.addRadioGroup("open", { options: radio, value: "a" });
-    form.addButton("send", { ...field, text: "Send" });
-    form.addSignatureField("signature", { page });
+    addTextField(pdf, "text", field);
+    addCheckbox(pdf, "on", field);
+    addCheckbox(pdf, "off", { ...field, value: true });
+    addDropdown(pdf, "dropdown", { ...field, options });
+    addDropdown(pdf, "none", { ...field, options, value: "a" });
+    addListField(pdf, "list", { ...field, options, multiple: true });
+    addRadioGroup(pdf, "radio", { options: radio });
+    addRadioGroup(pdf, "open", { options: radio, value: "a" });
+    addButton(pdf, "send", { ...field, text: "Send" });
+    addSignatureField(pdf, "signature", { page });
 
-    form.fill(
+    fillForm(
+      pdf,
       valuesIn(
         fdf(
           "<</T(text)/V(Mali)>><</T(on)/V/Yes>><</T(off)/V/Off>><</T(dropdown)/V(b)>><</T(none)>>" +
@@ -114,14 +124,14 @@ describe("reading FDF", () => {
         ),
       ),
     );
-    expect(form.values).toEqual({
+    expect(readFormValues(pdf)).toEqual({
       ...{ text: "Mali", on: true, off: false, dropdown: "b", none: undefined },
       ...{ list: ["a", "b"], radio: "b", open: undefined },
     });
 
     // Radio buttons also by their state, and nothing as web pages send it
-    form.fill({ on: "", radio: "0", open: "", dropdown: "", none: "", list: "", send: "" });
-    expect(form.values).toEqual({
+    fillForm(pdf, { on: "", radio: "0", open: "", dropdown: "", none: "", list: "", send: "" });
+    expect(readFormValues(pdf)).toEqual({
       ...{ text: "Mali", on: false, off: false, dropdown: undefined, none: undefined },
       ...{ list: [], radio: "a", open: undefined },
     });
@@ -131,30 +141,29 @@ describe("reading FDF", () => {
     const pdf = createPdf();
     const page = addPage(pdf);
     const field = { page, x: 10, y: 10, width: 100, height: 20 };
-    const { form } = pdf;
     const options = [
       { value: "", label: "Choose one" },
       { value: "a", label: "A" },
     ];
 
-    form.addDropdown("dropdown", { ...field, options, value: "a" });
-    form.addListField("list", { ...field, options, value: "a" });
-    form.addDropdown("switch", { ...field, options: ["On", "Off"] });
-    form.addDropdown("typed", { ...field, options: ["On"], editable: true });
-    form.addRadioGroup("radio", {
+    addDropdown(pdf, "dropdown", { ...field, options, value: "a" });
+    addListField(pdf, "list", { ...field, options, value: "a" });
+    addDropdown(pdf, "switch", { ...field, options: ["On", "Off"] });
+    addDropdown(pdf, "typed", { ...field, options: ["On"], editable: true });
+    addRadioGroup(pdf, "radio", {
       options: ["On", "Off"].map(value => ({ ...field, value })),
     });
 
     const values = { dropdown: "", list: "", switch: "Off", typed: "Off", radio: "Off" };
 
-    form.fill(values);
-    expect(form.values).toEqual({ ...values, list: [""] });
+    fillForm(pdf, values);
+    expect(readFormValues(pdf)).toEqual({ ...values, list: [""] });
   });
 
   it("knows a check box by its state, and by the value that the file has for it", () => {
     const pdf = createPdf();
     const page = addPage(pdf);
-    const box = pdf.form.addCheckbox("a", { page, x: 10, y: 10, width: 10, height: 10 });
+    const box = addCheckbox(pdf, "a", { page, x: 10, y: 10, width: 10, height: 10 });
 
     // Names of states are not always readable
     box.dict.set("Opt", [PdfString.ofText("ตกลง")]);
@@ -164,10 +173,10 @@ describe("reading FDF", () => {
       ["Off", false],
       ["ตกลง", true],
     ] as const) {
-      pdf.form.fill({ a: text });
+      fillForm(pdf, { a: text });
       expect(box.value).toBe(isOn);
     }
 
-    expect(() => pdf.form.fill({ a: "1" })).toThrow("give it true or false");
+    expect(() => fillForm(pdf, { a: "1" })).toThrow("give it true or false");
   });
 });

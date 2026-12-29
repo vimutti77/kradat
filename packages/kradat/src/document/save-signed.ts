@@ -1,5 +1,9 @@
 /** Leaves room for a signature in a file, and puts it there (ISO 32000-1, 12.8.1). */
 
+import { addSignatureField } from "../forms/add-field";
+import { formOf } from "../forms/form";
+import { getField } from "../forms/get-fields";
+import { removeField } from "../forms/remove-field";
 import type { PdfSignatureField } from "../forms/signature-field";
 import { ascii, find } from "../syntax/bytes";
 import { PdfError } from "../syntax/errors";
@@ -156,8 +160,9 @@ function goOnFrom({ context, security }: PdfDocument, { source }: WrittenFile): 
 
 /** Put a signature into the document whose bytes are not known yet. */
 function prepare(pdf: PdfDocument, options: SignatureOptions, undo: Array<() => void>): PdfDict {
-  const { context, form, catalog } = pdf;
+  const { context, catalog } = pdf;
   const { objects } = context;
+  const form = formOf(context).objects;
   const { allowedChanges } = options;
 
   checkPermission(pdf, options);
@@ -169,7 +174,7 @@ function prepare(pdf: PdfDocument, options: SignatureOptions, undo: Array<() => 
     dict?.set(key, value);
   };
 
-  if (!form.objects.dict) {
+  if (!form.dict) {
     undo.push(() => catalog.delete("AcroForm"));
   }
 
@@ -182,7 +187,7 @@ function prepare(pdf: PdfDocument, options: SignatureOptions, undo: Array<() => 
     ...options.entries,
   });
   const ref = objects.add(signature);
-  const dict = form.objects.require();
+  const dict = form.require();
   const references: PdfDict[] = [];
   const lock = field.dict.dict("Lock");
 
@@ -257,11 +262,11 @@ export function certificationOf(catalog: PdfDict | undefined): AllowedChanges | 
 }
 
 function fieldFor(
-  { form, list: { pages } }: PdfDocument,
+  pdf: PdfDocument,
   wanted: string | undefined,
   undo: Array<() => void>,
 ): PdfSignatureField {
-  const known = wanted === undefined ? undefined : form.get(wanted);
+  const known = wanted === undefined ? undefined : getField(pdf, wanted);
 
   if (known) {
     if (known.type !== "signature") {
@@ -278,19 +283,21 @@ function fieldFor(
     return known;
   }
 
+  const { pages } = pdf.list;
+
   if (pages.length === 0) {
     throw new PdfError("invalid-use", "A document without pages cannot be signed");
   }
 
   let name = wanted ?? "Signature1";
 
-  for (let i = 2; wanted === undefined && form.has(name); i++) {
+  for (let i = 2; wanted === undefined && getField(pdf, name); i++) {
     name = `Signature${i}`;
   }
 
-  const field = form.addSignatureField(name, { page: pages[0] });
+  const field = addSignatureField(pdf, name, { page: pages[0] });
 
-  undo.push(() => field.remove());
+  undo.push(() => removeField(field));
 
   return field;
 }

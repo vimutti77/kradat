@@ -1,6 +1,8 @@
 /** Takes parts of pages out of the document for good. */
 
 import { removeAll } from "../annotations/annotation";
+import { formOf } from "../forms/form";
+import { removeFieldsAt } from "../forms/remove-field";
 import type { Color } from "../graphics/color";
 import { drawPath } from "../graphics/draw-shapes";
 import { boxFromArray, Matrix, type Point } from "../graphics/matrix";
@@ -191,7 +193,7 @@ function removeAnnotations(page: PdfPage, region: Region): void {
   );
 
   // All places of a field show the same value, so they all go
-  context.form.removeAt(widgets);
+  removeFieldsAt(formOf(context), widgets);
 
   if (widgets.size > 0) {
     // Damaged files can have some that do not belong to a field

@@ -11,6 +11,9 @@ import { describe, expect, it } from "bun:test";
 
 import { Font } from "../fonts/font";
 import { readFont } from "../fonts/read-font";
+import { addCheckbox, addRadioGroup, addSignatureField, addTextField } from "../forms/add-field";
+import { getFields, getTextField } from "../forms/get-fields";
+import { removeField } from "../forms/remove-field";
 import { drawGroup } from "../graphics/draw-group";
 import { drawImage, drawStamp } from "../graphics/draw-image";
 import { drawEllipse, drawLine, drawPath, drawRectangle } from "../graphics/draw-shapes";
@@ -36,8 +39,7 @@ import { createPdf } from "./create";
 import type { PdfDocument } from "./document";
 import { drawPage } from "./draw-page";
 import { flattenPdf } from "./flatten";
-import type { LoadOptions } from "./load";
-import { loadPdf } from "./load";
+import { type LoadOptions, loadPdf } from "./load";
 import { extractPages, mergePdfs } from "./merge";
 import type { PdfPage } from "./page";
 import { pageContent } from "./page-content";
@@ -477,7 +479,7 @@ describe("Tags of drawings", () => {
 
     // Only text got one, and all others were an error
     drawImage(page, IMAGE, { ...AT, alt: "A cat", tag: row.add("Figure") });
-    pdf.form.addTextField("name", { ...place, tag: row });
+    addTextField(pdf, "name", { ...place, tag: row });
     drawGroup(page, { tag: list }, group => {
       drawImage(group, IMAGE, { ...AT, alt: "A dog" });
       drawText(group, "Text", { ...AT, tag: "P" });
@@ -1023,10 +1025,10 @@ describe("Tags of annotations", () => {
     const place = { page, ...AT, width: 50, height: 10 };
     const cell = pdf.tags.add("Table").add("TR").add("TD");
 
-    pdf.form.addTextField("text", { ...place, tag: cell });
-    pdf.form.addSignatureField("hidden", { page });
-    pdf.form.addSignatureField("shown", { ...place, tag: pdf.tags.add("L").add("LI") });
-    pdf.form.addRadioGroup("radio", {
+    addTextField(pdf, "text", { ...place, tag: cell });
+    addSignatureField(pdf, "hidden", { page });
+    addSignatureField(pdf, "shown", { ...place, tag: pdf.tags.add("L").add("LI") });
+    addRadioGroup(pdf, "radio", {
       options: [
         { ...place, value: "a" },
         { ...place, value: "b" },
@@ -1045,7 +1047,7 @@ describe("Tags of annotations", () => {
       "Form (Widget)",
       "Form (Widget)",
     ]);
-    expect(() => pdf.form.addTextField("no", { ...place, tag: newDocument().pdf.tags })).toThrow(
+    expect(() => addTextField(pdf, "no", { ...place, tag: newDocument().pdf.tags })).toThrow(
       "another document",
     );
   });
@@ -1054,9 +1056,9 @@ describe("Tags of annotations", () => {
     const { pdf, page } = newDocument();
     const options = { page, ...AT, width: 50, height: 10, tag: pdf.tags.add("Table") };
 
-    expect(() => pdf.form.addTextField("name", options)).toThrow("and not links, fields or");
+    expect(() => addTextField(pdf, "name", options)).toThrow("and not links, fields or");
     expect(() => page.annotations.addNote({ ...options, contents: "Hi" })).toThrow('in "Table"');
-    expect([...pdf.form]).toHaveLength(0);
+    expect(getFields(pdf)).toHaveLength(0);
     expect(page.dict.has("Annots")).toBe(false);
   });
 
@@ -1137,14 +1139,14 @@ describe("Tags of annotations", () => {
     const text = pdf.tags.add("P");
 
     drawText(page, "Text", { ...AT, tag: text });
-    pdf.form.addTextField("text", { ...place, tag: row.add("TD") });
+    addTextField(pdf, "text", { ...place, tag: row.add("TD") });
 
     const note = page.annotations.addNote({ ...AT, contents: "Hi", tag: text });
 
     // It has to work for what is written already, too
     expect(tagsOf(pdf)).toHaveLength(6);
     note.remove();
-    pdf.form.textField("text").remove();
+    removeField(getTextField(pdf, "text"));
 
     expect(tagsOf(pdf)).toEqual(["Table", "  TR", "    TD", "P Text"]);
     expect(
@@ -1156,13 +1158,13 @@ describe("Tags of annotations", () => {
     const { pdf, page } = newDocument();
     const place = { page, ...AT, width: 50, height: 10 };
 
-    pdf.form.addTextField("name", {
+    addTextField(pdf, "name", {
       ...place,
       value: "Ann",
       label: "Name",
       tag: pdf.tags.add("P"),
     });
-    pdf.form.addCheckbox("yes", { ...place, value: true });
+    addCheckbox(pdf, "yes", { ...place, value: true });
     page.annotations.addTextBox("Box", AT);
     page.annotations.addNote({ ...AT, contents: "Hi" });
     page.annotations.addMarkup({ ...AT, ...SIZE });
@@ -1281,7 +1283,7 @@ describe("Tags of pages that are copied", () => {
     drawGroup(second.page, { ...AT, opacity: 0.5, tag: "Sect" }, group => {
       drawText(group, "Clear", { ...AT, tag: "H1" });
     });
-    second.pdf.form.addTextField("name", { page: second.page, ...AT, ...SIZE, label: "Name" });
+    addTextField(second.pdf, "name", { page: second.page, ...AT, ...SIZE, label: "Name" });
 
     const pdf = mergePdfs([first.pdf, savePdf(second.pdf), first.pdf]);
     const firstTags = [
@@ -1365,7 +1367,7 @@ describe("Tags of pages that are copied", () => {
     });
     const fields = createPdf();
 
-    fields.form.addTextField("name", { page: addPage(fields, { size: SIZE }), ...AT, ...SIZE });
+    addTextField(fields, "name", { page: addPage(fields, { size: SIZE }), ...AT, ...SIZE });
     drawText(addPage(pdf, { size: SIZE }), "Text", AT);
     addPagesFrom(pdf, plain(1), { at: 0 });
     addPagesFrom(pdf, fields);
@@ -1741,9 +1743,8 @@ describe("Tags of pages that are copied", () => {
 
   it("go with a page that is moved", () => {
     const pdf = chapters("A", 3);
-    const { form } = pdf;
 
-    form.addTextField("name", { page: pdf.pages[2], ...AT, ...SIZE, label: "Name" });
+    addTextField(pdf, "name", { page: pdf.pages[2], ...AT, ...SIZE, label: "Name" });
     movePage(pdf.pages[2], 0);
 
     const third = ["H1 A3", "P Text", "Form (Widget)"];

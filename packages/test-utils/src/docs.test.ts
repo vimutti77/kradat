@@ -9,7 +9,19 @@ import * as variableFonts from "@kradat/variable-fonts";
 import { readWoff2 } from "@kradat/woff2";
 import { describe, it } from "bun:test";
 import * as kradat from "kradat";
-import { addPage, createPdf, drawText, loadPdf, protectPdf, savePdf } from "kradat";
+import {
+  addCheckbox,
+  addDropdown,
+  addPage,
+  addRadioGroup,
+  addTextField,
+  createPdf,
+  drawText,
+  fillForm,
+  loadPdf,
+  protectPdf,
+  savePdf,
+} from "kradat";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { deflateSync } from "node:zlib";
@@ -62,10 +74,10 @@ function makeForm(): Uint8Array {
   const pdf = createPdf();
   const place = { page: addPage(pdf), x: 40, y: 40, width: 200, height: 20 };
 
-  pdf.form.addTextField("customer.name", place);
-  pdf.form.addDropdown("customer.type", { ...place, options: ["Person", "Company"] });
-  pdf.form.addCheckbox("agree", place);
-  pdf.form.addRadioGroup("delivery", {
+  addTextField(pdf, "customer.name", place);
+  addDropdown(pdf, "customer.type", { ...place, options: ["Person", "Company"] });
+  addCheckbox(pdf, "agree", place);
+  addRadioGroup(pdf, "delivery", {
     options: [
       { ...place, value: "post" },
       { ...place, value: "pickup" },
@@ -108,7 +120,7 @@ const contractFile = await (async () => {
   const pdf = loadPdf(makeForm());
 
   await signing.sign(pdf, { signer });
-  pdf.form.fill({ agree: true });
+  fillForm(pdf, { agree: true });
 
   return signing.sign(pdf, { signer });
 })();

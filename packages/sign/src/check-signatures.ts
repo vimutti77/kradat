@@ -2,6 +2,8 @@
 
 import {
   type AllowedChanges,
+  getField,
+  getFields,
   type LoadOptions,
   loadPdf,
   PdfDict,
@@ -170,7 +172,7 @@ export async function examine(
   const checks: SignatureCheck[] = [];
   const store = readStore(pdf);
 
-  for (const field of pdf.form) {
+  for (const field of getFields(pdf)) {
     if (field.type === "signature" && field.signature) {
       checks.push(
         await checkOne(
@@ -490,7 +492,7 @@ function findSigned(
     throw error;
   }
 
-  const found = document.form.get(field.name);
+  const found = getField(document, field.name);
 
   return found?.type === "signature" &&
     found.signature &&

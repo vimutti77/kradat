@@ -1,8 +1,6 @@
-import type { PdfStamp } from "../graphics/stamp";
 import { PdfError } from "../syntax/errors";
 import { PdfDict } from "../syntax/values";
 import { PdfField } from "./field";
-import { setLook } from "./widget-look";
 
 /** A field for a signature. To sign it, use `@kradat/sign`. */
 export class PdfSignatureField extends PdfField {
@@ -22,21 +20,6 @@ export class PdfSignatureField extends PdfField {
     const value = this.entry("V");
 
     return value instanceof PdfDict && value.has("Contents") ? value : undefined;
-  }
-
-  /**
-   * Show a drawing in the field, as large as the field is. Do it before the field is signed.
-   *
-   * @param stamp What `createStamp()` has made
-   */
-  setLook(stamp: PdfStamp): void {
-    if (this.signature) {
-      throw new PdfError("invalid-use", `The field "${this.name}" is signed already`);
-    }
-
-    for (const widget of this.node.widgets) {
-      setLook(this.form.objects.context, widget, stamp);
-    }
   }
 
   /** @internal */

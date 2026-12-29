@@ -34,7 +34,7 @@ it on the page too, add a field, draw what you like for it, and sign in this fie
 const signer = await readP12(p12File, "password");
 const date = new Date();
 const size = { width: 200, height: 50 };
-const field = pdf.form.addSignatureField("manager", { page, x: 40, y: 700, ...size });
+const field = addSignatureField(pdf, "manager", { page, x: 40, y: 700, ...size });
 const look = createStamp(pdf, size);
 
 drawText(look, `${signer.certificates[0].name}\n${date.toLocaleDateString()}`, {
@@ -44,12 +44,12 @@ drawText(look, `${signer.certificates[0].name}\n${date.toLocaleDateString()}`, {
   size: 12,
 });
 drawImage(look, logo, { x: 0, y: 0, height: 50 });
-field.setLook(look);
+setFieldLook(field, look);
 
 const bytes = await sign(pdf, { signer, date, field: "manager" });
 ```
 
-If the document has a field for your signature already, take that one with `pdf.form.signatureField(name)`.
+If the document has a field for your signature already, take that one with `getSignatureField(pdf, name)`.
 
 ## Add a timestamp
 
@@ -143,7 +143,7 @@ const pdf = loadPdf(formFile);
 const signer = await readP12(p12File, "password");
 
 await sign(pdf, { signer, field: "seller", allowedChanges: "forms" });
-pdf.form.fill({ agree: true });
+fillForm(pdf, { agree: true });
 
 const bytes = await sign(pdf, { signer, field: "buyer" });
 ```

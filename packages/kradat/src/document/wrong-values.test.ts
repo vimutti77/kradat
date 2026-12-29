@@ -4,6 +4,9 @@ import { makePng, textOf } from "@kradat/test-utils";
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 
 import type { PdfLink } from "../annotations/annotation";
+import { addButton, addTextField } from "../forms/add-field";
+import { setFieldStyle } from "../forms/field-look";
+import { getButton, getTextField } from "../forms/get-fields";
 import type { Canvas } from "../graphics/canvas";
 import { drawGroup } from "../graphics/draw-group";
 import { drawImage, drawStamp } from "../graphics/draw-image";
@@ -723,10 +726,10 @@ describe("wrong values elsewhere", () => {
     const { pdf, page } = newPage();
     const field = { ...{ page, ...BOX, value: "a", size: -4, strokeWidth: Number.NaN } };
 
-    pdf.form.addTextField("a", { ...field, fill: "#zz", stroke: "#yy", color: "#xx" });
-    pdf.form.textField("a").setStyle({ size: Infinity, color: { gray: -1 } });
+    addTextField(pdf, "a", { ...field, fill: "#zz", stroke: "#yy", color: "#xx" });
+    setFieldStyle(getTextField(pdf, "a"), { size: Infinity, color: { gray: -1 } });
 
-    const { dict } = loadPdf(savePdf(pdf)).form.textField("a");
+    const { dict } = getTextField(loadPdf(savePdf(pdf)), "a");
 
     expect(dict.dict("MK")?.numbers("BG")).toEqual([0, 0, 0]);
     expect(dict.dict("BS")?.number("W")).toBe(1);
@@ -741,12 +744,12 @@ describe("wrong values elsewhere", () => {
 
     page.annotations.addLink(BOX, { page, x: wrong, y: 40, zoom: Infinity });
     pdf.bookmarks.add({ title: "One", page, ...BOX, height: wrong, fit: "FitR" });
-    pdf.form.addButton("b", { page, ...BOX, action: { page, y: wrong } });
+    addButton(pdf, "b", { page, ...BOX, action: { page, y: wrong } });
 
     const file = loadPdf(savePdf(pdf));
     const [link] = file.pages[0].annotations;
     const [bookmark] = file.bookmarks;
-    const place = file.form.button("b").dict.dict("A")?.array("D");
+    const place = getButton(file, "b").dict.dict("A")?.array("D");
 
     expect((link as PdfLink).destination).toEqual({ page: file.pages[0], y: 40 });
     expect(bookmark.destination?.y).toBeCloseTo(20);

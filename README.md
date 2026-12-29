@@ -85,7 +85,7 @@ const bytes = savePdf(mergePdfs([file, otherFile]));
 ```ts
 const pdf = loadPdf(formFile);
 
-pdf.form.fill({ "customer.name": "Mali", delivery: "post", agree: true });
+fillForm(pdf, { "customer.name": "Mali", delivery: "post", agree: true });
 
 const bytes = savePdf(pdf);
 ```

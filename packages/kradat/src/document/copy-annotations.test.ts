@@ -3,6 +3,9 @@
 import { makePdf, ONE_PAGE, streamSource, textOf } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 
+import { addButton, addTextField } from "../forms/add-field";
+import { readFormValues } from "../forms/fill-form";
+import { getButton, getField, getFields, getTextField } from "../forms/get-fields";
 import { decodeStream } from "../syntax/filters";
 import { deref, PdfDict, PdfStream, PdfString } from "../syntax/values";
 import { addPagesFrom } from "./add-pages-from";
@@ -25,7 +28,7 @@ function withFields(...names: string[]): PdfDocument {
   for (const [i, name] of names.entries()) {
     const page = addPage(pdf, { size: { width: 200, height: 100 } });
 
-    pdf.form.addTextField(name, { page, ...place, value: String(i) });
+    addTextField(pdf, name, { page, ...place, value: String(i) });
   }
 
   return pdf;
@@ -54,7 +57,7 @@ const outdated = (name: string, form = "", value = `(${name})`) =>
 /** What the fields show, and "viewer" if that is left to the viewer */
 function shownIn(pdf: PdfDocument): string[] {
   const again = reload(pdf);
-  const fields = [...again.form].map(({ places: [{ dict }] }) => {
+  const fields = getFields(again).map(({ places: [{ dict }] }) => {
     const look = dict.dict("AP")?.get("N");
     const content = look instanceof PdfStream ? textOf(decodeStream(look).data) : "";
 
@@ -67,7 +70,9 @@ function shownIn(pdf: PdfDocument): string[] {
 
 /** The names of the fields on a page */
 const namesOn = (pdf: PdfDocument, page: PdfPage) =>
-  [...pdf.form].filter(({ places }) => places.some(item => item.page === page)).map(f => f.name);
+  getFields(pdf)
+    .filter(({ places }) => places.some(item => item.page === page))
+    .map(f => f.name);
 
 describe("adding the pages of a document with a form", () => {
   it("takes its fields along, and names those that are there already anew", () => {
@@ -81,17 +86,17 @@ describe("adding the pages of a document with a form", () => {
       { from: "address.city", to: "address (2).city" },
     ]);
 
-    pdf.form.textField("address (2).city").value = "new";
+    getTextField(pdf, "address (2).city").value = "new";
 
     const again = reload(pdf);
 
-    expect(again.form.values).toEqual({
+    expect(readFormValues(again)).toEqual({
       ...{ name: "0", "address.city": "1" },
       ...{ "address (2).street": "0", "address (2).city": "new", phone: "2" },
     });
     expect(namesOn(again, again.pages[3])).toEqual(["address (2).city"]);
     // The other document stays as it was
-    expect(other.form.values).toEqual({
+    expect(readFormValues(other)).toEqual({
       ...{ "address.street": "0", "address.city": "1", phone: "2" },
     });
   });
@@ -104,7 +109,7 @@ describe("adding the pages of a document with a form", () => {
 
     const again = reload(pdf);
 
-    expect(again.form.values).toEqual({ "a.y": "1", b: "2" });
+    expect(readFormValues(again)).toEqual({ "a.y": "1", b: "2" });
     expect(namesOn(again, again.pages[0])).toEqual(["b"]);
 
     const [top] = again.catalog.dict("AcroForm")?.array("Fields") ?? [];
@@ -118,16 +123,16 @@ describe("adding the pages of a document with a form", () => {
     const place = { page: other.pages[0], x: 10, y: 50, width: 50, height: 20 };
     const names = ["name", "address.city", "address", "phone", "addressee"];
     const submit = { type: "SubmitForm", url: "https://example.com" } as const;
-    const first = other.form.addButton("send", { ...place, action: { ...submit, fields: names } });
-    const second = other.form.addButton("reset", {
+    const first = addButton(other, "send", { ...place, action: { ...submit, fields: names } });
+    const second = addButton(other, "reset", {
       ...place,
       action: { type: "ResetForm", fields: ["name"] },
     });
     const action = first.dict.dict("A")!;
 
-    other.form.addButton("all", { ...place, action: { type: "ResetForm" } });
+    addButton(other, "all", { ...place, action: { type: "ResetForm" } });
     // Several buttons can do the same, and more than one thing
-    other.form.addButton("same", place).dict.set("A", other.objects.add(action));
+    addButton(other, "same", place).dict.set("A", other.objects.add(action));
     first.dict.set("A", other.objects.refOf(action));
     action.set("Next", second.dict.raw("A"));
     // Some go in circles
@@ -137,17 +142,17 @@ describe("adding the pages of a document with a form", () => {
 
     addPagesFrom(pdf, other);
 
-    const { form } = reload(pdf);
+    const again = reload(pdf);
     const fieldsOf = (dict: PdfDict | undefined) =>
       dict?.array("Fields")?.map(item => (item instanceof PdfString ? item.text : ""));
     const changed = ["name (2)", "address (2).city", "address (2)", "phone", "addressee"];
-    const sending = form.button("send").dict.dict("A");
+    const sending = getButton(again, "send").dict.dict("A");
 
     expect(fieldsOf(sending)).toEqual(changed);
     expect(fieldsOf(sending?.dict("Next"))).toEqual(["name (2)"]);
-    expect(fieldsOf(form.button("same").dict.dict("A"))).toEqual(changed);
-    expect(fieldsOf(form.button("reset").dict.dict("A"))).toEqual(["name (2)"]);
-    expect(form.button("all").dict.dict("A")?.has("Fields")).toBe(false);
+    expect(fieldsOf(getButton(again, "same").dict.dict("A"))).toEqual(changed);
+    expect(fieldsOf(getButton(again, "reset").dict.dict("A"))).toEqual(["name (2)"]);
+    expect(getButton(again, "all").dict.dict("A")?.has("Fields")).toBe(false);
     expect(fieldsOf(action)).toEqual(names);
   });
 
@@ -157,10 +162,10 @@ describe("adding the pages of a document with a form", () => {
     const { renamedFields } = addPagesFrom(pdf, withFields("a"), { pages: [0, 0] });
 
     expect(renamedFields).toEqual([{ from: "a", to: "a (2)" }]);
-    pdf.form.textField("a").value = "first";
-    expect(reload(pdf).form.values).toEqual({ a: "first", "a (2)": "0" });
+    getTextField(pdf, "a").value = "first";
+    expect(readFormValues(reload(pdf))).toEqual({ a: "first", "a (2)": "0" });
     removePage(pdf.pages[0]);
-    expect(reload(pdf).form.values).toEqual({ "a (2)": "0" });
+    expect(readFormValues(reload(pdf))).toEqual({ "a (2)": "0" });
   });
 
   it("keeps fields that are on no page if it takes all pages", () => {
@@ -177,8 +182,8 @@ describe("adding the pages of a document with a form", () => {
 
     addPagesFrom(all, source);
     addPagesFrom(some, source, { pages: [0] });
-    expect(reload(all).form.values).toEqual({ total: "12" });
-    expect(some.form.size).toBe(0);
+    expect(readFormValues(reload(all))).toEqual({ total: "12" });
+    expect(getFields(some).length).toBe(0);
   });
 
   it("keeps what the form says for all of its fields", () => {
@@ -198,7 +203,7 @@ describe("adding the pages of a document with a form", () => {
 
     addPagesFrom(pdf, form("Times-Roman", "/DA(0 0 1 rg /F1 8 Tf)/Q 2/NeedAppearances true"));
 
-    const field = pdf.form.textField("Times-Roman");
+    const field = getTextField(pdf, "Times-Roman");
 
     // The name of the font means another one in this document
     expect(field.dict.text("DA")).toBe("0 0 1 rg /F12 8 Tf");
@@ -218,7 +223,7 @@ describe("adding the pages of a document with a form", () => {
     expect(shownIn(pdf)).toEqual(["red old", "b", "red old"]);
 
     // It still counts what the file draws around the text
-    pdf.form.textField("a").value = "new";
+    getTextField(pdf, "a").value = "new";
     expect(shownIn(pdf)).toEqual(["red new", "b", "red old"]);
 
     const merged = mergePdfs([outdated("a", LEFT), outdated("b", LEFT), outdated("c")]);
@@ -267,11 +272,11 @@ describe("adding the pages of a document with a form", () => {
 
     addPagesFrom(pdf, source);
 
-    const field = reload(pdf).form.get("s");
+    const field = getField(reload(pdf), "s");
 
     expect(field?.type).toBe("signature");
     expect(field?.dict.has("V")).toBe(false);
-    expect(source.form.get("s")?.dict.has("V")).toBe(true);
+    expect(getField(source, "s")?.dict.has("V")).toBe(true);
   });
 });
 

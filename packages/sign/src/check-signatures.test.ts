@@ -1,7 +1,9 @@
 import { bytesOf, makePdf, makePdfText, ONE_PAGE, textOf, xrefLines } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 import {
+  addSignatureField,
   drawText,
+  getSignatureField,
   loadPdf,
   type PdfDocument,
   type PdfError,
@@ -198,9 +200,10 @@ describe("checkSignatures", () => {
     expect((timestamp?.date?.getTime() ?? 0) > (date?.getTime() ?? 0)).toBe(true);
 
     // That of another signature, which says nothing about this one
-    const contents = loadPdf(fixture("document-timestamp.pdf"))
-      .form.signatureField("Signature1")
-      .signature?.string("Contents")?.bytes;
+    const contents = getSignatureField(
+      loadPdf(fixture("document-timestamp.pdf")),
+      "Signature1",
+    ).signature?.string("Contents")?.bytes;
     const other = await checkOne(await forge({ timestamp: contents && Asn1.read(contents).bytes }));
 
     expect(other.isIntact).toBe(true);
@@ -286,9 +289,9 @@ describe("checkSignatures", () => {
 
   it("notices signatures that were copied", async () => {
     const pdf = loadPdf(await sign(load(), { signer: rsa, field: "seller" }));
-    const copy = pdf.form.addSignatureField("boss", { page: pdf.pages[0] });
+    const copy = addSignatureField(pdf, "boss", { page: pdf.pages[0] });
 
-    copy.dict.set("V", pdf.form.signatureField("seller").signature?.clone());
+    copy.dict.set("V", getSignatureField(pdf, "seller").signature?.clone());
 
     const checks = await checkSignatures(savePdf(pdf));
 
@@ -299,14 +302,14 @@ describe("checkSignatures", () => {
     const pdf = load();
     const [page] = pdf.pages;
 
-    pdf.form.addSignatureField("seller", { page });
-    pdf.form.addSignatureField("buyer", { page });
+    addSignatureField(pdf, "seller", { page });
+    addSignatureField(pdf, "buyer", { page });
     // In the opposite order of the fields
     await sign(pdf, { signer: rsa, field: "buyer" });
     await sign(pdf, { signer: await signerFrom("p256-3des"), field: "seller" });
 
     const checks = await checkSignatures(savePdf(pdf));
-    const [buyer, seller] = [pdf.form.signatureField("buyer"), pdf.form.signatureField("seller")];
+    const [buyer, seller] = [getSignatureField(pdf, "buyer"), getSignatureField(pdf, "seller")];
 
     expect(checks.map(({ field, isIntact }) => `${field} ${isIntact}`)).toEqual([
       "buyer true",
@@ -469,7 +472,7 @@ describe("checkSignatures", () => {
   it("gives an empty list for documents without a signature", async () => {
     const pdf = load();
 
-    pdf.form.addSignatureField("seller", { page: pdf.pages[0] });
+    addSignatureField(pdf, "seller", { page: pdf.pages[0] });
 
     expect(await checkSignatures(savePdf(pdf))).toEqual([]);
     expect(await checkSignatures(source(makePdf({ objects: ONE_PAGE })).buffer)).toEqual([]);

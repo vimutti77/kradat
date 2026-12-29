@@ -75,7 +75,31 @@ export type { FieldAlign } from "./forms/field-text";
 export type { FieldOption, PdfDropdown, PdfListField } from "./forms/choice-fields";
 export type { FieldPlace, FieldStyle, FieldValue, PdfField } from "./forms/field";
 export type { AnyField } from "./forms/fields";
-export type { PdfForm } from "./forms/form";
+export {
+  addButton,
+  addCheckbox,
+  addDropdown,
+  addListField,
+  addRadioGroup,
+  addSignatureField,
+  addTextField,
+} from "./forms/add-field";
+export { setButtonAction, setFieldLook, setFieldStyle } from "./forms/field-look";
+export { fillForm, readFormValues } from "./forms/fill-form";
+export { flattenField, flattenForm } from "./forms/flatten-form";
+export { setFormFonts } from "./forms/form";
+export {
+  getButton,
+  getCheckbox,
+  getDropdown,
+  getField,
+  getFields,
+  getListField,
+  getRadioGroup,
+  getSignatureField,
+  getTextField,
+} from "./forms/get-fields";
+export { removeField } from "./forms/remove-field";
 export type {
   ButtonOptions,
   CheckboxOptions,

@@ -173,7 +173,7 @@ const page = addPage(pdf);
 const link = { url: "https://example.com/pay" };
 
 drawText(page, ["Pay on ", { text: "our page", link }], { x: 40, y: 40, font });
-pdf.form.addTextField("name", {
+addTextField(pdf, "name", {
   ...{ page, x: 40, y: 80, width: 200, height: 20 },
   label: "Your name",
   tag: pdf.tags.add("P"),
@@ -248,7 +248,7 @@ missing:
 
 ```ts
 import { verifyStandards } from "@kradat/standards";
-import { addPage, createPdf, drawText } from "kradat";
+import { addPage, addTextField, createPdf, drawText } from "kradat";
 
 const pdf = createPdf({
   tagged: true,
@@ -258,7 +258,7 @@ const pdf = createPdf({
 const page = addPage(pdf);
 
 drawText(page, "Water bill", { x: 40, y: 40, font, tag: "H1" });
-pdf.form.addTextField("name", { page, x: 40, y: 80, width: 200, height: 20, font });
+addTextField(pdf, "name", { page, x: 40, y: 80, width: 200, height: 20, font });
 
 const passed = verifyStandards(pdf, ["PDF/UA-1"], { title: "Water bill", language: "en" });
 ```

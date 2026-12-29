@@ -1,3 +1,4 @@
+import { flattenForm } from "../forms/flatten-form";
 import type { PdfDocument } from "./document";
 
 /**
@@ -10,5 +11,5 @@ export function flattenPdf(pdf: PdfDocument): void {
   }
 
   // Viewers draw fields after all comments, wherever the page has them in its list
-  pdf.form.flatten();
+  flattenForm(pdf);
 }

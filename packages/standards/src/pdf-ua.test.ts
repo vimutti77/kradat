@@ -2,6 +2,7 @@ import { bytesOf, makePdf, makePng, makeTrueType, streamSource, textOf } from "@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import {
   addPage,
+  addTextField,
   type Canvas,
   contentStreams,
   createPdf,
@@ -128,7 +129,7 @@ describe("PDF/UA", () => {
     ];
 
     drawText(page, "Hello", { ...AT, font, tag: "H1" });
-    pdf.form.addTextField("name", { page, ...BOX, y: 50, font, label: "Hello" });
+    addTextField(pdf, "name", { page, ...BOX, y: 50, font, label: "Hello" });
     drawText(page, "Hello", { ...AT, y: 80, font, tag: pdf.tags.add("P").add("Note") });
 
     while (rest) {
@@ -320,7 +321,7 @@ describe("PDF/UA", () => {
     drawRectangle(page, { ...BOX, tag: "Figure" });
     page.annotations.addNote({ ...AT, contents: "" });
     page.annotations.addLink(BOX, { page });
-    pdf.form.addTextField("name", { ...place, font });
+    addTextField(pdf, "name", { ...place, font });
 
     expect(problemsOf(pdf)).toEqual([
       'Page 1: it has a picture without words for it. Give it an "alt"',

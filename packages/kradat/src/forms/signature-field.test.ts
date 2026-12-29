@@ -7,6 +7,11 @@ import { savePdf } from "../document/save";
 import { drawText } from "../graphics/draw-text";
 import { createStamp } from "../graphics/stamp";
 import { readText } from "../text/read-text";
+import { addSignatureField } from "./add-field";
+import { setFieldLook } from "./field-look";
+import { fillForm, readFormValues } from "./fill-form";
+import { flattenForm } from "./flatten-form";
+import { getSignatureField } from "./get-fields";
 
 const load = (): PdfDocument => loadPdf(makePdf({ objects: ONE_PAGE }));
 
@@ -15,7 +20,7 @@ describe("PdfSignatureField", () => {
     const pdf = load();
     const [page] = pdf.pages;
 
-    pdf.form.addSignatureField("ceo", {
+    addSignatureField(pdf, "ceo", {
       page,
       x: 10,
       y: 20,
@@ -25,7 +30,7 @@ describe("PdfSignatureField", () => {
     });
 
     const again = loadPdf(savePdf(pdf));
-    const field = again.form.signatureField("ceo");
+    const field = getSignatureField(again, "ceo");
 
     expect(field.label).toBe("The CEO");
     expect(field.places[0].page).toBe(again.pages[0]);
@@ -33,21 +38,21 @@ describe("PdfSignatureField", () => {
     expect(field.signature).toBeUndefined();
     expect(field.value).toBeUndefined();
     expect(again.isSigned).toBe(false);
-    expect(again.form.values).toEqual({});
+    expect(readFormValues(again)).toEqual({});
   });
 
   it("shows a drawing", () => {
     const pdf = load();
     const [page] = pdf.pages;
-    const field = pdf.form.addSignatureField("s", { page, x: 10, y: 20, width: 90, height: 30 });
+    const field = addSignatureField(pdf, "s", { page, x: 10, y: 20, width: 90, height: 30 });
     const stamp = createStamp(pdf, { width: 180, height: 60 });
 
     drawText(stamp, "Signed", { x: 20, y: 20, size: 20 });
-    field.setLook(stamp);
+    setFieldLook(field, stamp);
 
     const again = loadPdf(savePdf(pdf));
 
-    again.form.flatten();
+    flattenForm(again);
 
     const [line] = readText(again.pages[0]).lines;
 
@@ -57,17 +62,17 @@ describe("PdfSignatureField", () => {
     expect(line.box.height).toBeLessThan(15);
 
     // Nobody can see this one, whatever it shows
-    const hidden = pdf.form.addSignatureField("hidden", { page: pdf.pages[0] });
+    const hidden = addSignatureField(pdf, "hidden", { page: pdf.pages[0] });
 
-    hidden.setLook(stamp);
+    setFieldLook(hidden, stamp);
     expect(hidden.dict.has("AP")).toBe(false);
   });
 
   it("cannot be filled", () => {
     const pdf = load();
-    const field = pdf.form.addSignatureField("s", { page: pdf.pages[0] });
+    const field = addSignatureField(pdf, "s", { page: pdf.pages[0] });
 
-    expect(() => pdf.form.fill({ s: "x" })).toThrow('"s" can only be signed');
+    expect(() => fillForm(pdf, { s: "x" })).toThrow('"s" can only be signed');
     expect(field.places[0].box.width).toBe(0);
   });
 
@@ -75,8 +80,6 @@ describe("PdfSignatureField", () => {
     const pdf = load();
     const [page] = pdf.pages;
 
-    expect(() => pdf.form.addSignatureField("s", { page, x: 0, y: 0, width: 10 })).toThrow(
-      "10 × 0",
-    );
+    expect(() => addSignatureField(pdf, "s", { page, x: 0, y: 0, width: 10 })).toThrow("10 × 0");
   });
 });

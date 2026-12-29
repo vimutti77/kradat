@@ -8,6 +8,9 @@ import { describe, expect, it } from "bun:test";
 
 import type { PdfLink } from "../annotations/annotation";
 import { Font } from "../fonts/font";
+import { addTextField } from "../forms/add-field";
+import { getField, getFields } from "../forms/get-fields";
+import { removeField } from "../forms/remove-field";
 import { drawGroup } from "../graphics/draw-group";
 import { drawRectangle } from "../graphics/draw-shapes";
 import { drawText, layoutText } from "../graphics/draw-text";
@@ -103,19 +106,19 @@ describe("many", () => {
     const names = numbers(3000).map(i => `row${i % 1000}.${i}`);
 
     for (const [i, name] of names.entries()) {
-      pdf.form.addTextField(name, { page: pdf.pages[i % 40], ...place });
+      addTextField(pdf, name, { page: pdf.pages[i % 40], ...place });
     }
 
-    expect(pdf.form.size).toBe(3000);
+    expect(getFields(pdf).length).toBe(3000);
 
     for (const name of names.slice(0, 1500)) {
-      pdf.form.get(name)?.remove();
+      removeField(getField(pdf, name)!);
     }
 
     removePage(pdf.pages[0]);
-    expect(pdf.form.size).toBe(1500 - 37);
+    expect(getFields(pdf).length).toBe(1500 - 37);
     flattenPdf(pdf);
-    expect(pdf.form.size).toBe(0);
+    expect(getFields(pdf).length).toBe(0);
   });
 
   it("comments on a page", () => {
@@ -199,7 +202,7 @@ describe("many", () => {
     const pdf = withPages(1);
     const value = `a${" ".repeat(200_000)}b`;
 
-    expect(pdf.form.addTextField("a", { page: pdf.pages[0], ...place, value }).value).toBe(value);
+    expect(addTextField(pdf, "a", { page: pdf.pages[0], ...place, value }).value).toBe(value);
   });
 
   it("columns of a table", () => {
