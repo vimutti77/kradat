@@ -390,10 +390,14 @@ export class PdfForm implements Iterable<AnyField> {
   /** @internal Take a page out of the form, because it is removed from the document. */
   leavePage(page: PdfPage): void {
     const onPage = new Set((page.dict.array("Annots") ?? []).map(deref));
-    const isThere = (widget: PdfDict) => onPage.has(widget) && this.objects.pageOf(widget) === page;
 
+    this.leave(widget => onPage.has(widget) && this.objects.pageOf(widget) === page);
+  }
+
+  /** @internal Take places of fields out of the form. A field goes with the last one. */
+  leave(isGone: (widget: PdfDict) => boolean): void {
     for (const { node } of [...this.index.fields]) {
-      const left = node.widgets.filter(widget => !isThere(widget));
+      const left = node.widgets.filter(widget => !isGone(widget));
 
       if (left.length === node.widgets.length) {
         continue;

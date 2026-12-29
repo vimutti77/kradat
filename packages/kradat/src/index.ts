@@ -38,6 +38,7 @@ export type {
   StandardCheck,
 } from "./document/standards";
 export type { PropertySet } from "./document/xmp";
+export { flattenLayers, type FlattenLayersOptions } from "./document/flatten-layers";
 export type { LayerOptions, PdfLayer, PdfLayers } from "./document/layers";
 export type { BookmarkOptions, PdfBookmark, PdfBookmarks } from "./document/bookmarks";
 export type { PdfPage, Rotation } from "./document/page";
@@ -103,6 +104,7 @@ export type {
 export type { Color } from "./graphics/color";
 export type { BlendMode } from "./graphics/content";
 export type { Gradient, GradientStop, LinearGradient, RadialGradient } from "./graphics/gradient";
+export type { Pattern } from "./graphics/pattern";
 export { PdfImage } from "./graphics/image";
 export type { ImageFile, ImageFileOptions } from "./graphics/image-file";
 export type { PageImage } from "./graphics/page-image";
@@ -140,16 +142,32 @@ export type {
 export type { DecodedImage, ImageDecoder, PdfPlugin } from "./plugins/plugins";
 export { PdfError, type PdfErrorCode, type PdfErrorOptions } from "./syntax/errors";
 export { type DecodedStream, decodeStream } from "./syntax/filters";
-// Only for @kradat/sign and @kradat/standards, so not in the documentation. They cannot be marked as internal,
-// because these packages are built with the published types
+// Only for @kradat/svg, for the same reasons as below
+export { type PathOutput, readPath } from "./graphics/path";
+// Only for the other packages of Kradat, so not in the documentation. They cannot be marked as internal, because
+// these packages are built with the published types
 export { contentStreams, joinContent, pageResources } from "./document/page-content";
 export type { PageEntry } from "./document/page-tree";
+export { Binary, u16, u32 } from "./fonts/binary";
+export {
+  type CffDict,
+  type CffOutlines,
+  DictOp,
+  type GlyphGroup,
+  readDict,
+  readIndex,
+} from "./fonts/cff";
+export { subsetCff } from "./fonts/cff-subset";
 export { textOfName } from "./fonts/glyph-names";
 export { type PdfFont, readFont, type ShownGlyph } from "./fonts/read-font";
+export { writeTables } from "./fonts/sfnt";
 export { writeToUnicode } from "./fonts/to-unicode";
+export { TrueTypeFont } from "./fonts/truetype";
 export { boxFromArray, intersect } from "./graphics/matrix";
 export { clearInterpolate, readContent } from "./graphics/read-content";
 export { isStandardType, standardType } from "./graphics/tags";
+export { ByteBuffer } from "./syntax/bytes";
+export { isDevelopment } from "./syntax/errors";
 export { sha1, sha256, sha384, sha512 } from "./syntax/hashes";
 export { visitNumberTree } from "./syntax/number-tree";
 export { deref, isName, toDict } from "./syntax/values";

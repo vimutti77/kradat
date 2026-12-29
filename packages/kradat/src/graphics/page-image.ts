@@ -117,7 +117,13 @@ class ImageReader extends ContentWalker<State> {
     return this.images.length;
   }
 
-  protected override run(operator: string, operands: PdfValue[], resources: PdfDict): void {
+  protected override run(
+    operator: string,
+    operands: PdfValue[],
+    resources: PdfDict,
+    start: number,
+    end: number,
+  ): void {
     switch (operator) {
       case "g":
       case "rg":
@@ -163,7 +169,7 @@ class ImageReader extends ContentWalker<State> {
         this.endShape(resources, false);
         break;
       default:
-        super.run(operator, operands, resources);
+        super.run(operator, operands, resources, start, end);
     }
   }
 

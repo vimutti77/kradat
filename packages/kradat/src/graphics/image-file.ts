@@ -10,6 +10,7 @@ import { rowSize } from "./compress-pixels";
 import { decodeFax } from "./fax";
 import type { Ink } from "./fill";
 import { componentsOfProfile, type ImageData } from "./image";
+import { decodeJbig2 } from "./jbig2";
 import { readJpeg, withProfile } from "./jpeg";
 import { type DecodedImage, decodeJpeg2000 } from "./jpeg2000/jpeg2000";
 import { type PngPixels, writePng } from "./write-png";
@@ -527,7 +528,7 @@ function readPicture(dict: PdfDict, decoded: Source, space: ColorSpace): Picture
 
 /** The samples of an image, which can be compressed for black and white. */
 function readSamples(dict: PdfDict, source: Source, components: number): Samples {
-  const { data, imageFilter: filter, limits } = source;
+  const { data, imageFilter: filter, limits, problems } = source;
   const { bytes: maxBytes } = limits;
 
   if (filter?.name === "JPXDecode") {
@@ -538,8 +539,8 @@ function readSamples(dict: PdfDict, source: Source, components: number): Samples
   const width = dict.number("Width") ?? 0;
   const height = dict.number("Height") ?? 0;
   const isStencil = dict.bool("ImageMask") === true;
-  const bits =
-    isStencil || filter?.name === "CCITTFaxDecode" ? 1 : (dict.number("BitsPerComponent") ?? 8);
+  const isBlackAndWhite = filter?.name === "CCITTFaxDecode" || filter?.name === "JBIG2Decode";
+  const bits = isStencil || isBlackAndWhite ? 1 : (dict.number("BitsPerComponent") ?? 8);
 
   if (
     !(width >= 1 && height >= 1) ||
@@ -565,10 +566,25 @@ function readSamples(dict: PdfDict, source: Source, components: number): Samples
     const columns = Math.max(1, filter.params?.number("Columns") ?? 1728);
 
     samples = placeFor(rowSize(columns, 1) * height, maxBytes).fill(0xff);
-    decodeFax(data, filter.params, columns, samples);
+
+    if (!decodeFax(data, filter.params, columns, samples).isWhole) {
+      problems.push(new PdfError("invalid-file", "Rows of a fax picture are damaged or missing"));
+    }
 
     if (rowSize(columns, 1) !== rowSize(width, 1)) {
       samples = cropRows(samples, rowSize(columns, 1), rowSize(width, 1), height, maxBytes);
+    }
+  } else if (filter?.name === "JBIG2Decode") {
+    const shared = filter.params?.stream("JBIG2Globals");
+    const streams = shared ? [decodeStream(shared).data, data] : [data];
+    // More pixels than `maxPixels` are an error already
+    const isAllowed = limits.pixels !== undefined;
+    const { pixels, problem } = decodeJbig2(streams, width, height, isAllowed);
+
+    samples = pixels;
+
+    if (problem) {
+      problems.push(problem);
     }
   } else if (filter) {
     throw new PdfError("unsupported", `Pictures with ${filter.name} cannot be read`);
@@ -580,7 +596,7 @@ function readSamples(dict: PdfDict, source: Source, components: number): Samples
 
   if (samples.length < size) {
     // The end of it is lost
-    source.problems.push(new PdfError("invalid-file", "A picture of the PDF file ends too early"));
+    problems.push(new PdfError("invalid-file", "A picture of the PDF file ends too early"));
 
     const all = placeFor(size, maxBytes);
 

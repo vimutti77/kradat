@@ -5,7 +5,14 @@
  * With names, such as `bun run test:packages Chrome Firefox`, only these browsers, and they have to be there.
  */
 
-import { makePng, makeTrueType } from "@kradat/test-utils";
+import {
+  joinTables,
+  makeFvar,
+  makeGvar,
+  makePng,
+  makeTrueType,
+  trueTypeTables,
+} from "@kradat/test-utils";
 import { cp, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -74,6 +81,12 @@ async function makeProject(): Promise<void> {
   const image = { width: 1, height: 1, bits: 8, type: 0 };
   const files: Record<string, string | Uint8Array> = {
     "font.ttf": font,
+    // An "A" that gets 100 wider up to the boldest look, without anything to see
+    "variable.ttf": joinTables({
+      ...trueTypeTables([{ width: 500 }, { chars: "A", width: 500 }]),
+      fvar: makeFvar([{ tag: "wght", min: 400, usual: 400, max: 900 }]),
+      gvar: makeGvar(1, [[], [{ peak: [1], x: [0, 100, 0, 0], y: [0, 0, 0, 0] }]]),
+    }),
     "logo.png": makePng({ ...image, data: deflateSync(Uint8Array.of(0, 128)) }),
     "package.json": JSON.stringify({
       type: "module",
@@ -106,6 +119,7 @@ async function makeProject(): Promise<void> {
   await Promise.all([
     cp(app, join(project, "app.js")),
     cp(join(root, "packages/sign/fixtures/rsa.p12"), join(project, "rsa.p12")),
+    cp(join(root, "packages/woff2/fixtures/outlines.woff2"), join(project, "font.woff2")),
     ...Object.entries(files).map(([name, content]) => Bun.write(join(project, name), content)),
   ]);
 }

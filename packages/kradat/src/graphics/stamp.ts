@@ -1,4 +1,5 @@
 import { reportValue } from "../syntax/errors";
+import { decodeStream } from "../syntax/filters";
 import { PdfDict, PdfName, type PdfRef, PdfStream } from "../syntax/values";
 import { Canvas, type Drawable, type DrawingTarget, type PlacedLink } from "./canvas";
 import { ContentWriter, Resources } from "./content";
@@ -13,7 +14,9 @@ export class PdfStamp extends Canvas implements Drawable {
   /** The reference to its object */
   readonly ref: PdfRef;
   private readonly stream: PdfStream;
-  private readonly drawing: DrawingTarget;
+  private drawing: DrawingTarget;
+  /** What the object had when it was written for the last time */
+  private written: Uint8Array = new Uint8Array(0);
   /** The links of its text, and what adds them to each place where it is drawn */
   private readonly links: PlacedLink[] = [];
   private readonly places: Array<(link: PlacedLink) => void> = [];
@@ -43,7 +46,7 @@ export class PdfStamp extends Canvas implements Drawable {
         BBox: [0, 0, width, height],
         Resources: resources,
       }),
-      new Uint8Array(0),
+      this.written,
     );
     this.ref = context.objects.add(this.stream);
     this.drawing.out.transform(matrix);
@@ -91,10 +94,23 @@ export class PdfStamp extends Canvas implements Drawable {
 
   /** @internal */
   write(): void {
-    this.stream.setData(this.drawing.out.bytes);
+    this.written = this.drawing.out.bytes;
+    this.stream.setData(this.written);
   }
 
   protected target(): DrawingTarget {
+    const { dict, data } = this.stream;
+    const resources = dict.dict("Resources") ?? new PdfDict();
+
+    // Something was taken out of it, and must not come back. Or the file was saved, which packs the data
+    if (data !== this.written || resources !== this.drawing.resources.dict) {
+      this.drawing = {
+        ...this.drawing,
+        out: new ContentWriter().raw(decodeStream(this.stream).data),
+        resources: new Resources(resources),
+      };
+    }
+
     this.context.changed(this);
 
     return this.drawing;

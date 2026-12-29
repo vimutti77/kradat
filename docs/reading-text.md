@@ -90,7 +90,8 @@ for (const [index, image] of page.readImages().entries()) {
 }
 ```
 
-- Most photos are JPEG files, which come out as they were put in, without losing quality. Others become PNG files.
+- Most photos are JPEG files, which come out as they were put in, without losing quality. Others become PNG files, also
+  black and white scans with JBIG2 or from fax machines.
 - JPEG 2000 files also become PNG files, because few programs open them. This can take a while: about half a second for
   a scan of a page, A4 in color with 200 dots per inch. With `toFile({ keepJpeg2000: true })`, you get the `.jp2` file
   that is in the document. It is smaller, but other programs can show wrong colors if only the document says what
@@ -109,11 +110,10 @@ for (const [index, image] of page.readImages().entries()) {
   tile over the middle of the shape.
 - In PNG files, colors for printing become those of screens. This is close, but not exact.
 
-Kradat cannot read images with JBIG2, which some scanners make, and damaged ones. That is
-[no reason to stop](documents.md#what-is-no-reason-to-stop): an error during development, and a warning in production,
-where `toFile()` gives `undefined`. A JPEG 2000 file that it cannot read comes out as it is in the document, as a
-`.jp2` file. If only the opacity cannot be read, you get the file without it. If only a part of an image is missing,
-you get the rest of it, with a warning during development as well.
+Some images are too damaged to read. That is [no reason to stop](documents.md#what-is-no-reason-to-stop): an error
+during development, and a warning in production, where `toFile()` gives `undefined`. A JPEG 2000 file that it cannot
+read comes out as it is in the document, as a `.jp2` file. If only the opacity cannot be read, you get the file without
+it. If only a part of an image is missing, you get the rest of it, with a warning during development as well.
 
 Large images take much memory: up to 20 bytes for each pixel. That is why there is a limit, which is 67 million pixels
 or more, depending on the colors and the format. An image above it counts as one that cannot be read. For maps and

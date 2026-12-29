@@ -11,6 +11,7 @@ import {
   type PdfValue,
   toDict,
 } from "../syntax/values";
+import { LayerRules } from "./layer-rules";
 import { Matrix } from "./matrix";
 import { readContent } from "./read-content";
 
@@ -54,13 +55,14 @@ export abstract class ContentWalker<State extends { matrix: Matrix }> {
   private outerMarks = 0;
   private depth = 0;
   private formBytes = 0;
-  /** Which rules about layers hide content. Pages can use the same one thousands of times */
-  private readonly rules = new Map<PdfDict, boolean>();
+  protected layers: LayerRules;
 
   constructor(
     protected readonly options: WalkOptions,
     protected state: State,
-  ) {}
+  ) {
+    this.layers = new LayerRules(layer => !options.isHidden?.(layer));
+  }
 
   read(content: Uint8Array, resources: PdfDict, matrix: Matrix): void {
     const { state, saved, outerMarks } = this;
@@ -69,7 +71,9 @@ export abstract class ContentWalker<State extends { matrix: Matrix }> {
     this.saved = [];
     this.outerMarks = this.marks.length;
 
-    readContent(content, (operator, operands) => this.run(operator, operands, resources));
+    readContent(content, (operator, operands, start, end) =>
+      this.run(operator, operands, resources, start, end),
+    );
 
     while (this.marks.length > this.outerMarks) {
       this.endMark();
@@ -89,7 +93,14 @@ export abstract class ContentWalker<State extends { matrix: Matrix }> {
     return this.hiddenMarks > 0;
   }
 
-  protected run(operator: string, operands: PdfValue[], resources: PdfDict): void {
+  /** Do what an operator does. Its place in the content is for those that change it. */
+  protected run(
+    operator: string,
+    operands: PdfValue[],
+    resources: PdfDict,
+    _start: number,
+    _end: number,
+  ): void {
     switch (operator) {
       case "q":
         this.saved.push({ ...this.state });
@@ -124,7 +135,7 @@ export abstract class ContentWalker<State extends { matrix: Matrix }> {
     const [tag, value] = operands;
     const properties =
       value instanceof PdfName ? resources.dict("Properties")?.raw(value.text) : value;
-    const isHidden = isName(tag, "OC") && this.isLayerHidden(properties);
+    const isHidden = isName(tag, "OC") && this.layers.hide(properties);
 
     this.marks.push({ isHidden, properties: toDict(properties), start: this.count });
     this.hiddenMarks += Number(isHidden);
@@ -140,33 +151,13 @@ export abstract class ContentWalker<State extends { matrix: Matrix }> {
     }
   }
 
-  /** Whether a layer, or a rule about layers, hides content (8.11.2). */
-  private isLayerHidden(value: PdfValue | undefined): boolean {
-    const { isHidden } = this.options;
-    const dict = toDict(value);
-
-    if (!isHidden || !dict) {
-      return false;
-    }
-
-    if (dict.name("Type") !== "OCMD") {
-      return value instanceof PdfRef && isHidden(value);
-    }
-
-    const known = this.rules.get(dict) ?? isHiddenByRule(dict, isHidden);
-
-    this.rules.set(dict, known);
-
-    return known;
-  }
-
   private drawObject(value: PdfValue | undefined, resources: PdfDict): void {
     const object = deref(value);
 
     if (
       !(object instanceof PdfStream) ||
       this.isHidden ||
-      this.isLayerHidden(object.dict.raw("OC"))
+      this.layers.hide(object.dict.raw("OC"))
     ) {
       return;
     }
@@ -198,77 +189,9 @@ export abstract class ContentWalker<State extends { matrix: Matrix }> {
   }
 }
 
-/** Whether a rule about layers hides content (8.11.2.2). */
-function isHiddenByRule(dict: PdfDict, isHidden: (layer: PdfRef) => boolean): boolean {
-  // It comes before the older kind of rule (table 99)
-  const rule = dict.array("VE");
-
-  if (rule) {
-    return !isMet(rule, isHidden);
-  }
-
-  const target = dict.get("OCGs");
-  const layers = (Array.isArray(target) ? target : [dict.raw("OCGs")])
-    .filter(layer => layer instanceof PdfRef)
-    .filter(layer => toDict(layer) !== undefined);
-
-  if (layers.length === 0) {
-    return false;
-  }
-
-  switch (dict.name("P")) {
-    case "AllOn":
-      return layers.some(isHidden);
-    case "AnyOff":
-      return !layers.some(isHidden);
-    case "AllOff":
-      return !layers.every(isHidden);
-    default:
-      return layers.every(isHidden);
-  }
-}
-
 /** From the coordinates of a form or a pattern to those around it. */
 export const ownMatrix = ({ dict }: PdfStream): Matrix =>
   Matrix.from(dict.numbers("Matrix")) ?? Matrix.identity;
-
-/** How deep a rule about layers can go. PDF files can have arrays that contain themselves */
-const MAX_RULE_DEPTH = 10;
-/** How many layers and rules to look at for one rule, where some of them use each other many times */
-const MAX_RULE_STEPS = 10_000;
-
-/** Whether a rule such as "A and not B" lets people see something (8.11.2.2). */
-function isMet(
-  [operator, ...items]: readonly PdfValue[],
-  isHidden: (layer: PdfRef) => boolean,
-  depth = 0,
-  steps = { left: MAX_RULE_STEPS },
-): boolean {
-  const isTrue = (item: PdfValue): boolean => {
-    const rule = deref(item);
-
-    return Array.isArray(rule)
-      ? isMet(rule, isHidden, depth + 1, steps)
-      : !(item instanceof PdfRef && isHidden(item));
-  };
-
-  if (depth >= MAX_RULE_DEPTH || steps.left <= 0) {
-    return true;
-  }
-
-  steps.left -= items.length;
-
-  switch (nameOf(deref(operator))) {
-    case "And":
-      return items.every(isTrue);
-    case "Or":
-      return items.some(isTrue);
-    case "Not":
-      return items.length === 0 || !isTrue(items[0]);
-    default:
-      return true;
-  }
-}
 
 export const nameOf = (value: PdfValue | undefined): string =>
   value instanceof PdfName ? value.text : "";

@@ -41,6 +41,8 @@ page.drawGroup({ x: 40, y: 100, alt: "You used 12 m³ in May, and 18 m³ in June
 });
 ```
 
+For [SVG files](drawing.md#svg-files) it is the same, and without `alt` nobody hears the texts in them either.
+
 ## Tables
 
 [`drawTable()`](drawing.md#tables) says by itself what the rows and cells are, and where a table goes on on the next

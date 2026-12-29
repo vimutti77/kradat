@@ -1,5 +1,5 @@
+import { hasLayer, type LayerContext } from "../graphics/layer-rules";
 import type { ObjectCopier } from "../syntax/copy";
-import type { ObjectStore } from "../syntax/store";
 import { deref, PdfDict, PdfName, PdfRef, PdfString } from "../syntax/values";
 
 export interface LayerOptions {
@@ -54,7 +54,11 @@ export class PdfLayer {
   }
 
   set visible(value: boolean) {
-    const config = this.layers.config(true);
+    const { config } = this;
+
+    if (!config) {
+      return;
+    }
 
     toggle(config, "OFF", this.ref, !value);
     toggle(config, "ON", this.ref, value && config.name("BaseState") === "OFF");
@@ -70,7 +74,11 @@ export class PdfLayer {
   }
 
   set locked(value: boolean) {
-    toggle(this.layers.config(true), "Locked", this.ref, value);
+    const { config } = this;
+
+    if (config) {
+      toggle(config, "Locked", this.ref, value);
+    }
   }
 
   /** Whether it is printed. Undefined if that is the same as whether it is visible. */
@@ -81,7 +89,11 @@ export class PdfLayer {
   }
 
   set print(value: boolean | undefined) {
-    const config = this.layers.config(true);
+    const { config } = this;
+
+    if (!config) {
+      return;
+    }
 
     this.setUsage("Print", value);
 
@@ -98,6 +110,11 @@ export class PdfLayer {
     }
 
     toggle(printing, "OCGs", this.ref, value !== undefined);
+  }
+
+  /** What says how it is shown, to change that. Undefined if the layer is gone */
+  private get config(): PdfDict | undefined {
+    return this.layers.configFor(this);
   }
 
   /** What it says itself about when to show it (8.11.4.4) */
@@ -123,7 +140,7 @@ export class PdfLayer {
 export class PdfLayers implements Iterable<PdfLayer> {
   /** @internal */
   constructor(
-    private readonly objects: ObjectStore,
+    private readonly context: LayerContext,
     private readonly catalog: PdfDict,
   ) {}
 
@@ -145,7 +162,7 @@ export class PdfLayers implements Iterable<PdfLayer> {
   add(name: string, options: LayerOptions = {}): PdfLayer {
     const dict = new PdfDict({ Type: PdfName.of("OCG"), Name: PdfString.ofText(name) });
 
-    return this.register(this.objects.add(dict), dict, options);
+    return this.register(this.context.objects.add(dict), dict, options);
   }
 
   /** @internal Make a layer of an object that is in the document. */
@@ -183,6 +200,11 @@ export class PdfLayers implements Iterable<PdfLayer> {
     const properties = create ? this.properties() : this.catalog.dict("OCProperties");
 
     return properties?.dict("D");
+  }
+
+  /** @internal The same, to change how one of the layers is shown. Undefined if that is gone. */
+  configFor(layer: PdfLayer): PdfDict | undefined {
+    return hasLayer(layer, this.context, ". Nothing is changed") ? this.config(true) : undefined;
   }
 
   private properties(): PdfDict {

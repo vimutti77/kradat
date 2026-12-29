@@ -36,7 +36,8 @@ export function readTables(bytes: Uint8Array, face = 0): Tables {
   if (kind === "wOF2") {
     throw new PdfError(
       "unsupported",
-      "WOFF2 fonts are not supported. Use the font as TTF, OTF or WOFF.",
+      "WOFF2 fonts need the package @kradat/woff2, as in Font.load(readWoff2(file)). " +
+        "TTF, OTF and WOFF files do not",
     );
   }
 
@@ -94,7 +95,9 @@ function readWoff(file: Binary): Tables {
 }
 
 /** Write a TrueType or OpenType font with these tables. */
-export function writeTables(tables: Iterable<[tag: string, data: Uint8Array]>): Uint8Array {
+export function writeTables(
+  tables: Iterable<[tag: string, data: Uint8Array]>,
+): Uint8Array<ArrayBuffer> {
   const sorted = [...tables]
     .map(([tag, data]): [string, Uint8Array] => [tag, tag === "head" ? data.slice() : data])
     .sort(([a], [b]) => (a < b ? -1 : 1));
