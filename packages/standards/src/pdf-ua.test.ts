@@ -1,14 +1,18 @@
-import { makePdf, makePng, makeTrueType, streamSource } from "@kradat/test-utils";
+import { bytesOf, makePdf, makePng, makeTrueType, streamSource, textOf } from "@kradat/test-utils";
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import {
   type Canvas,
+  contentStreams,
+  decodeStream,
   Font,
   type PdfDict,
   PdfDocument,
   type PdfError,
+  PdfName,
   type PdfPage,
   type PdfRef,
   type PdfStandard,
+  type PdfStream,
   PdfString,
 } from "kradat";
 import { deflateSync } from "node:zlib";
@@ -25,6 +29,7 @@ const font = Font.load(
 const AT = { x: 10, y: 10 };
 const BOX = { ...AT, width: 50, height: 20 };
 const WORDS = { title: "Hello", language: "en" };
+const DC = "http://purl.org/dc/elements/1.1/";
 
 function create(): { pdf: PdfDocument; page: PdfPage } {
   const pdf = PdfDocument.create({ tagged: true });
@@ -93,6 +98,7 @@ describe("PDF/UA", () => {
     verifyStandards(saved, ["PDF/A-2u"]);
     expect(PdfDocument.load(saved.save()).standards).toEqual(["PDF/A-2u"]);
     expect(saved.info.getProperties("http://www.aiim.org/pdfua/ns/id/")).toEqual({});
+    expect(textOf(decodeStream(saved.catalog.stream("Metadata")!).data)).not.toContain("pdfua");
   });
 
   it("does not ask for what only archives need", () => {
@@ -104,6 +110,60 @@ describe("PDF/UA", () => {
     expect(problemsOf(pdf)).toEqual([]);
     expect(PdfDocument.load(pdf.save()).catalog.has("OutputIntents")).toBe(false);
     expect(problemsOf(pdf, "PDF/A-2a")).toHaveLength(2);
+
+    const other = (): PdfDocument =>
+      withTags(
+        "7 0 R",
+        {
+          8: "<</Length 0/Subtype/Image/Interpolate true/F(a.jpg)>>stream\n\nendstream",
+          10: "<</Type/Filespec/UF(a.txt)/EF<</F 11 0 R>>>>",
+          11: streamSource("a"),
+        },
+        {
+          content: "/Artifact BMC /X Do EMC",
+          page: "/Resources<</XObject<</X 8 0 R>>>>",
+          catalog: "/Names<</JavaScript<<>>>>/Files[10 0 R]",
+        },
+      );
+    const access = other();
+
+    expect(problemsOf(access)).toEqual([]);
+    expect(problemsOf(other(), "PDF/A-3a")).toEqual([
+      "The document: it has JavaScript",
+      "The document: some of it is in another file",
+    ]);
+
+    // Nothing is changed that is right, and each file has its name in both ways (7.11)
+    const [image, attachment] = [8, 10].map(number => access.objects.ref(number).value);
+
+    expect((image as PdfStream).dict.has("Interpolate")).toBe(true);
+    expect((attachment as PdfDict).text("F")).toBe("a.txt");
+    expect((attachment as PdfDict).has("AFRelationship")).toBe(false);
+  });
+
+  it("has nothing in other files, and languages that there are", () => {
+    const show = (content: string, more = "") =>
+      problemsOf(
+        withTags(
+          "7 0 R",
+          { 8: streamSource("", `/Subtype/Form/BBox[0 0 9 9]${more}`) },
+          {
+            content,
+            page: "/Resources<</XObject<</X 8 0 R>>>>",
+          },
+        ),
+      );
+    const wrong = 'Page 1: "ไทย" is not the code of a language, such as "en" or "pt-BR"';
+
+    expect(show("/X Do")).toEqual([]);
+    expect(show("/X Do", "/Ref<<>>")).toEqual(["Page 1: a part of it is in another file"]);
+    expect(show("/Span<</Lang(??)>>BDC EMC")).toEqual([wrong.replace("ไทย", "??")]);
+    expect(problemsOf(withTags(element("P", "", "/Lang(??)")))).toEqual([
+      wrong.replace("ไทย", "??"),
+    ]);
+    expect(problemsOf(withTags("7 0 R", {}, { catalog: "/MarkInfo<</Suspects true>>" }))).toEqual([
+      "The document: the program that made it was not sure about its tags",
+    ]);
   });
 
   it("needs tags, a title and a language", () => {
@@ -134,6 +194,38 @@ describe("PDF/UA", () => {
     // What the document has already is enough where types do not help
     // @ts-expect-error The types ask for more
     expect(verifyStandards(pdf, ["PDF/UA-1"])).toEqual(["PDF/UA-1"]);
+  });
+
+  it("keeps titles in several languages", () => {
+    const pdf = withTags("7 0 R");
+
+    pdf.info.createXmp();
+
+    const stream = pdf.catalog.stream("Metadata")!;
+    const xml = (): string => new TextDecoder().decode(decodeStream(stream).data);
+    const describe = (more: string): void =>
+      stream.setData(
+        new TextEncoder().encode(
+          `<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:dc="${DC}">` +
+            `${more}</rdf:Description></rdf:RDF>`,
+        ),
+      );
+
+    // Only the older place has it
+    describe("");
+    verifyStandards(pdf, ["PDF/UA-1"], WORDS);
+    expect(pdf.info.getProperties(DC).title).toBe("Hello");
+
+    describe(
+      '<dc:title><rdf:Alt><rdf:li xml:lang="x-default">Hello</rdf:li><rdf:li xml:lang="th">สวัสดี</rdf:li></rdf:Alt></dc:title>',
+    );
+    verifyStandards(pdf, ["PDF/UA-1"], WORDS);
+    expect(xml()).toContain("สวัสดี");
+    verifyStandards(pdf, ["PDF/UA-1"], { ...WORDS, title: "Bye" });
+    expect(xml()).not.toContain("สวัสดี");
+    expect(problemsOf(withTags("7 0 R", { 9: "<</Title( )>>" }))).toEqual([
+      'The document: it has no title. Give it a "title"',
+    ]);
   });
 
   it("can have a password, if screen readers can read it", () => {
@@ -179,6 +271,77 @@ describe("PDF/UA", () => {
     ]);
   });
 
+  it("takes words from the tags, too", () => {
+    const show = (page: string, tag: string) =>
+      problemsOf(
+        withTags(
+          "7 0 R",
+          { 7: tag },
+          { page: `/Annots[<</StructParent 1/Rect[1 1 9 9]${page}>>]` },
+        ),
+      );
+    const field = "/Subtype/Widget/FT/Tx/T(a)";
+
+    expect(show(field, "<</S/Form/P 6 0 R/K<</Type/OBJR>>/Alt(Name)>>")).toEqual([]);
+    expect(show(field, "<</S/Form/P 6 0 R/K<</Type/OBJR>>>>")).toEqual([
+      'Page 1: the form field "a" has no "label"',
+    ]);
+    expect(show("/Subtype/Square", "<</S/Annot/P 6 0 R/Alt(A box)>>")).toEqual([]);
+    expect(show("/Subtype/Square", "<</S/Annot/P 6 0 R>>")).toHaveLength(1);
+    // A field can have its name and its label above it
+    expect(
+      show("/Subtype/Widget/Parent<</FT/Tx/T(a)/TU(Name)>>", "<</S/Form/P 6 0 R/K<</Type/OBJR>>>>"),
+    ).toEqual([]);
+    expect(problemsOf(withTags(element("Figure", "", "/ActualText(1/2)")))).toEqual([]);
+    expect(problemsOf(withTags(element("Formula")))).toEqual([
+      'Page 1: it has a formula without words for it. Give it an "alt"',
+    ]);
+  });
+
+  it("has comments, links and fields with tags of their kind", () => {
+    const show = (page: string, tag = "P") =>
+      problemsOf(
+        withTags(
+          "7 0 R",
+          { 7: `<</S/${tag}/P 6 0 R/K 0>>` },
+          {
+            page: `/Annots[<</StructParent 1/Contents(Hi)/TU(Name)/T(a)/Rect[1 1 9 9]${page}>>]`,
+          },
+        ),
+      );
+
+    expect(show("/Subtype/Link", "Link")).toEqual([]);
+    expect(show("/Subtype/Link")).toEqual(["Page 1: it has a link without a tag"]);
+    expect(show("/Subtype/Widget")).toEqual(["Page 1: it has a form field without a tag"]);
+    expect(show("/Subtype/Circle")).toEqual(["Page 1: it has a comment without a tag"]);
+    expect(show("/Subtype/TrapNet")).toEqual(["Page 1: it has a layer for a printer, a TrapNet"]);
+    expect(show("/Subtype/PrinterMark")).toEqual([
+      "Page 1: it has a mark for a printer with a tag",
+    ]);
+    expect(show("/Subtype/PrinterMark/StructParent 9")).toEqual([]);
+  });
+
+  it("does not have a form in the format XFA, which only few programs show", () => {
+    const form = (more: string) =>
+      problemsOf(
+        withTags(
+          "7 0 R",
+          {
+            8: streamSource("<config><dynamicRender>required</dynamicRender></config>"),
+            10: streamSource("<config/>"),
+          },
+          { catalog: more },
+        ),
+      );
+    const wrong = ["The document: its form is in the format XFA"];
+
+    expect(form("/AcroForm<</XFA[(config)8 0 R]>>")).toEqual(wrong);
+    expect(form("/AcroForm<</XFA 8 0 R>>")).toEqual(wrong);
+    expect(form("/NeedsRendering true")).toEqual(wrong);
+    // This one has all of its fields, also for programs that do not know XFA
+    expect(form("/AcroForm<</XFA 10 0 R>>")).toEqual([]);
+  });
+
   it("has titles without gaps between their levels", () => {
     const { pdf, page } = create();
 
@@ -210,10 +373,86 @@ describe("PDF/UA", () => {
     // The last one goes on below the table, and the next one through another cell
     expect(table(cell() + cell("/RowSpan 2"))).toEqual([wrong]);
     expect(table(cell() + cell("/RowSpan 2") + cell(), cell("/ColSpan 2"))).toEqual([wrong]);
+    // Two cells are in the same place
+    expect(table(cell() + cell("/RowSpan 2"), cell("/ColSpan 2"))).toEqual([wrong]);
     expect(table(cell("/ColSpan 2000000000"))).toEqual([]);
     expect(table(element("TH") + cell())).toEqual([
       "Page 1: the titles in a table do not say if they are for a row or for a column",
     ]);
+  });
+
+  it("has titles, notes and groups of rows at their places", () => {
+    const show = (type: string, ...kids: string[]) =>
+      problemsOf(withTags(element(type, kids.map(kid => element(kid)).join(""))));
+
+    expect(show("Table", "Caption", "THead", "TBody", "TFoot")).toEqual([]);
+    expect(show("Table", "TBody", "Caption")).toEqual([]);
+    expect(show("Table", "THead", "Caption", "TBody")).toEqual([
+      "Page 1: the title of a table is in the middle of it",
+    ]);
+    expect(show("Table", "THead", "THead", "TBody")).toEqual([
+      "Page 1: a table has two heads, two feet or two titles",
+    ]);
+    expect(show("Table", "THead")).toEqual([
+      'Page 1: a table has the tag "THead" or "TFoot", but no "TBody"',
+    ]);
+    expect(show("L", "Caption", "LI")).toEqual([]);
+    expect(show("L", "LI", "Caption")).toEqual([
+      "Page 1: the title of a list is not the first thing in it",
+    ]);
+    expect(show("Sect", "H", "H")).toEqual([
+      "Page 1: a part of it has more than one title without a level",
+    ]);
+
+    const note = "Page 1: it has a note without an ID of its own";
+    const withId = (id: string) => element("Note", "", `/ID(${id})`);
+
+    expect(problemsOf(withTags(withId("a") + withId("b")))).toEqual([]);
+    expect(problemsOf(withTags(withId("a") + withId("a")))).toEqual([note]);
+    expect(show("P", "Note")).toEqual([note]);
+  });
+
+  it("has form fields that share their tag with nothing", () => {
+    const wrong = "Page 1: it has a form field that shares its tag with something else";
+    const show = (kids: string, more = "") => problemsOf(withTags(element("Form", kids, more)));
+    const field = "<</Type/OBJR/Obj 9 0 R>>";
+
+    expect(show(field)).toEqual([]);
+    expect(show(field + field)).toEqual([wrong]);
+    expect(show(`${field}0`)).toEqual([wrong]);
+    // It says which kind of field it is, for a form that people fill in on paper
+    expect(show(`${field}0`, "/A<</O/PrintField/Role/tv>>")).toEqual([]);
+  });
+
+  it("knows what cells say about others", () => {
+    const table = (head: string, cell: string, root = "") =>
+      problemsOf(
+        withTags(
+          element("Table", element("TR", element("TH", "", head) + element("TD", "", cell))),
+          {},
+          { root },
+        ),
+      );
+
+    expect(table("", "")).toHaveLength(1);
+    expect(table("/A<</O/Table/Scope/Row>>", "")).toEqual([]);
+    expect(table("/A[<</O/Layout>><</O/Table/Scope/Row>>]", "")).toEqual([]);
+    expect(table("", "/A<</O/Table/Headers[(a)]>>")).toEqual([]);
+    expect(table("/C/Title", "", "/ClassMap<</Title<</O/Table/Scope/Column>>>>")).toEqual([]);
+  });
+
+  it("finds the page of a tag that does not say it", () => {
+    const item = `<</S/LI/P 6 0 R/K[${element("LBody")}]>>`;
+
+    expect(problemsOf(withTags(item))).toEqual([
+      'Page 1: the tag "LI" is in "Document", and not in "L"',
+    ]);
+  });
+
+  it("does not go on forever in damaged files", () => {
+    const pdf = withTags("7 0 R 7 0 R", { 7: "<</S/Sect/P 6 0 R/Pg 3 0 R/K[7 0 R 7 0 R 6 0 R]>>" });
+
+    expect(problemsOf(pdf)).toEqual([]);
   });
 
   it("has tags where they can be, with names that programs know", () => {
@@ -245,6 +484,11 @@ describe("PDF/UA", () => {
     expect(show("/P<</MCID 0>>BDC 0 0 9 9 re f EMC /Artifact BMC 0 0 9 9 re f EMC")).toEqual([]);
     expect(show("0 0 9 9 re W n BT ET () Tj")).toEqual([]);
     expect(show("0 0 9 9 re f")).toEqual([none]);
+    expect(show("BT (a) Tj ET")).toContain(none);
+    expect(show("BT [(a) 9] TJ ET")).toContain(none);
+    expect(
+      show("/P/M BDC 0 0 9 9 re f EMC", {}, "/Resources<</Properties<</M<</MCID 0>>>>>>"),
+    ).toEqual([]);
     // No element has this number
     expect(show("/P<</MCID 1>>BDC 0 0 9 9 re f EMC")).toEqual([none]);
     expect(show("/P<</MCID 0>>BDC /Artifact BMC 0 0 9 9 re f EMC EMC")).toEqual([
@@ -252,6 +496,23 @@ describe("PDF/UA", () => {
     ]);
     expect(show("/X Do", { 8: form() }, object)).toEqual([none]);
     expect(show("/P<</MCID 0>>BDC /X Do /X Do EMC", { 8: form() }, object)).toEqual([]);
+    expect(show("/X Do", { 8: "<</Length 0/Subtype/Image>>stream\n\nendstream" }, object)).toEqual([
+      none,
+    ]);
+
+    // Old forms use what the page has, and others have their own
+    const inner = (more: string) => ({
+      8: streamSource(
+        "/P/M BDC 0 0 9 9 re f EMC",
+        `/Subtype/Form/BBox[0 0 9 9]/StructParents 0${more}`,
+      ),
+    });
+    const outer = "/Resources<</XObject<</X 8 0 R>>/Properties<</M<</MCID 0>>>>>>";
+
+    expect(show("/X Do", inner(""), outer)).toEqual([]);
+    expect(show("/X Do", inner("/Resources<</Properties<</M<</MCID 5>>>>>>"), outer)).toEqual([
+      none,
+    ]);
 
     const marked = streamSource(
       "/P<</MCID 0>>BDC 0 0 9 9 re f EMC",
@@ -275,6 +536,10 @@ describe("PDF/UA", () => {
     expect(clip("/Alt[(en)(How to pay)]")).toEqual([
       "The document: it has a video or a sound, and does not say of which type the file is",
     ]);
+    // PDF/A allows no such actions, and says nothing about the words
+    expect(
+      problemsOf(withTags("7 0 R", { 8: "<</S/MCD>>" }, { catalog: "/Clip 8 0 R" }), "PDF/A-3a"),
+    ).toEqual([]);
   });
 
   it("removes roles that say nothing", () => {
@@ -298,7 +563,9 @@ describe("PDF/UA", () => {
 
     expect(catalog.dict("MarkInfo")?.bool("Marked")).toBe(true);
     expect(catalog.dict("ViewerPreferences")?.bool("DisplayDocTitle")).toBe(true);
-    expect(info.getProperties("http://purl.org/dc/elements/1.1/").title).toBe("Hello");
+    expect(info.getProperties(DC).title).toBe("Hello");
+    // The one that the element is in
+    expect((pdf.objects.ref(7).value as PdfDict).dict("P")?.name("S")).toBe("Document");
     expect(pages[0].dict.name("Tabs")).toBe("S");
   });
 
@@ -309,6 +576,17 @@ describe("PDF/UA", () => {
     expect(comments("/Rect[1 1 9 9]")).toHaveLength(2);
     expect(comments("/Rect[1 1 9 9]/F 2")).toEqual([]);
     expect(comments("/Rect[1 -99 9 -9]")).toEqual([]);
+
+    // The part of the page that people see can be smaller, and can stand above the page
+    const cropped = withTags(
+      "7 0 R",
+      { 2: "<</Type/Pages/Kids[3 0 R]/Count 1/CropBox[50 0 99 99]>>" },
+      {
+        page: "/Annots[<</Subtype/Square/Rect[1 1 9 9]>>]",
+      },
+    );
+
+    expect(problemsOf(cropped)).toEqual([]);
   });
 });
 
@@ -364,6 +642,22 @@ describe("a document that follows only some of the standards", () => {
     expect(standardsOf(pdf)).toEqual(["PDF/UA-1"]);
     expect(warnings).toHaveLength(1);
     expect(warnings[0]).toContain("The file was saved, but does not say that it is");
+  });
+
+  it("depends on how a signed file is saved", async () => {
+    const { pdf } = create();
+    const options = { entries: { Filter: PdfName.of("Adobe.PPKLite") }, size: 9 };
+    const signed = await pdf.saveSigned(options, async () => new Uint8Array(9));
+    const again = PdfDocument.load(signed);
+
+    expect(verifyStandards(again, ["PDF/A-3a", "PDF/UA-1"], WORDS)).toHaveLength(2);
+    // Only an archive needs signatures that are still right
+    expect(PdfDocument.load(again.save({ incremental: false })).standards).toEqual(["PDF/UA-1"]);
+
+    // Changes come behind a signed file, which keeps its version then
+    const newer = PdfDocument.load(bytesOf(textOf(signed).replace("%PDF-1.7", "%PDF-2.0")));
+
+    expect(verifyStandards(newer, ["PDF/UA-1"], WORDS)).toEqual([]);
   });
 
   it("goes on with wrong names", () => {
@@ -424,6 +718,21 @@ describe("a picture without words", () => {
     expect(warnings).toHaveLength(2);
     expect(warnings[1]).toContain("2 pictures have");
     expect(warnings[1]).toContain("page 1, 2.");
+  });
+
+  it("is told with its page, but not with all of them", () => {
+    const { pdf, page } = create();
+
+    page.drawImage(image, AT);
+    page.drawImage(image, AT);
+
+    for (let i = 0; i < 11; i++) {
+      pdf.addPage().drawImage(image, AT);
+    }
+
+    expect(problemsOf(pdf)).toEqual([]);
+    expect(warnings[0]).toContain("13 pictures have");
+    expect(warnings[0]).toContain("page 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 and 2 more.");
   });
 
   it("is right in a group that has them, and where somebody says so", () => {
@@ -493,6 +802,25 @@ describe('PDF/A with the level "a"', () => {
     expect(show("")).toHaveLength(1);
     expect(show("inside")).toEqual([]);
     expect(show("around")).toEqual([]);
+  });
+
+  it("finds the text for such signs in the content", () => {
+    const { pdf, page } = create();
+
+    page.drawText("\ue001", { ...AT, font });
+    pdf.save();
+
+    const read = (stream: PdfStream): string => textOf(decodeStream(stream).data);
+    const stream = contentStreams(page.dict).find(part => /T[jJ]/.test(read(part)))!;
+    const content = read(stream);
+    const show = (text: string) => {
+      stream.setData(bytesOf(text));
+
+      return problemsOf(pdf, "PDF/A-3a");
+    };
+
+    expect(show(`/Span<</ActualText(Phone)>>BDC ${content} EMC`)).toEqual([]);
+    expect(show(`/Span<</ActualText(Phone)>>BDC EMC ${content}`)).toHaveLength(1);
   });
 
   it("does not ask for a title, as PDF/UA does", () => {

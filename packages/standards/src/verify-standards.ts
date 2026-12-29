@@ -52,7 +52,8 @@ export function verifyStandards<const List extends StandardList>(
   const { title, language } = options ?? {};
   const [archive] = standards.filter(name => rulesOf(name)?.archive);
 
-  if (title) {
+  // It can have a title for each of several languages, which stay if it is one of them
+  if (title && title !== pdf.info.title) {
     pdf.info.title = title;
   }
 

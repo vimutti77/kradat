@@ -123,16 +123,15 @@ export class TagChecker {
       return [...this.problems];
     }
 
-    const marks = catalog.dict("MarkInfo") ?? new PdfDict();
+    const marks = dictIn(catalog, "MarkInfo");
 
-    catalog.set("MarkInfo", catalog.raw("MarkInfo") ?? marks);
     marks.set("Marked", true);
 
     const roles = root.dict("RoleMap");
 
     // Programs say that a tag is itself, which means nothing, but is not allowed (7.1)
     for (const [name, type] of roles?.entries() ?? []) {
-      if (TYPES.has(name) && isName(type, name)) {
+      if (isName(type, name)) {
         roles?.delete(name);
       }
     }
@@ -169,12 +168,10 @@ export class TagChecker {
   private checkDocument(): void {
     const { catalog, document } = this;
     const { info } = document;
-    const preferences = catalog.dict("ViewerPreferences") ?? new PdfDict();
     const title = info.title?.trim();
 
     // Screen readers say it first, and not the name of the file (7.1)
-    catalog.set("ViewerPreferences", catalog.raw("ViewerPreferences") ?? preferences);
-    preferences.set("DisplayDocTitle", true);
+    dictIn(catalog, "ViewerPreferences").set("DisplayDocTitle", true);
 
     if (!title) {
       this.report("The document", 'it has no title. Give it a "title"');
@@ -639,6 +636,17 @@ export class TagChecker {
       this.scan(decodeStream(form).data, dict.dict("Resources") ?? outer, dict, place);
     }
   }
+}
+
+/** A dictionary in another one, which gets it if it has none. */
+function dictIn(owner: PdfDict, key: string): PdfDict {
+  const dict = owner.dict(key) ?? new PdfDict();
+
+  if (!owner.dict(key)) {
+    owner.set(key, dict);
+  }
+
+  return dict;
 }
 
 export function checkLanguage(dict: PdfDict, report: (problem: string) => void): void {
