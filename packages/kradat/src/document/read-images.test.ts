@@ -1,4 +1,4 @@
-import { bytesOf, makeJpeg, readPngFile } from "@kradat/test-utils";
+import { bytesOf, makeJpeg, makeProfile, readPngFile } from "@kradat/test-utils";
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 
 import type { Box } from "../graphics/matrix";
@@ -197,6 +197,283 @@ describe("Images of a page", () => {
 
     expect(broken.map(image => image.width)).toEqual([0, 1]);
     expect(() => broken[0].toFile()).toThrow("does not tell");
+  });
+
+  describe("that are stencils", () => {
+    const stencil = (): PdfStream =>
+      new PdfStream(
+        dict({ Subtype: name("Image"), Width: 8, Height: 1, ImageMask: true }),
+        Uint8Array.of(0b00001111),
+      );
+    /** Red, green and blue of what each stencil draws */
+    const colorsOf = (page: PdfPage): number[][] =>
+      page.readImages().map(image => readPngFile(image.toFile()!.data).chunks.PLTE.slice(0, 3));
+    const tint = [
+      name("Separation"),
+      name("Spot"),
+      name("DeviceRGB"),
+      dict({ FunctionType: 2, Domain: [0, 1], C0: [1, 1, 1], C1: [0, 0.2, 1], N: 1 }),
+    ];
+    const resources = { ColorSpace: dict({ Spot: tint }) };
+
+    it("have the color that the page draws them with", () => {
+      const colors: [string, number[]][] = [
+        ["", [0, 0, 0]],
+        ["0.2 g", [51, 51, 51]],
+        ["1 0 0.2 rg", [255, 0, 51]],
+        ["0 1 0 0 k", [236, 0, 140]],
+        ["/DeviceRGB cs 0 1 0 sc", [0, 255, 0]],
+        ["/Spot cs 1 scn", [0, 51, 255]],
+        ["/Spot cs 0 scn", [255, 255, 255]],
+        // The first color of a space (8.6.8)
+        ["1 0 0 rg /DeviceGray cs", [0, 0, 0]],
+        ["/Spot cs", [0, 51, 255]],
+        ["/DeviceCMYK cs", [33, 33, 33]],
+        ["1 0 0 RG", [0, 0, 0]],
+        ["0 0 1 rg q 1 0 0 rg Q", [0, 0, 255]],
+      ];
+
+      for (const [content, color] of colors) {
+        expect([
+          content,
+          colorsOf(pageOf(`${content} /S Do`, { S: stencil() }, resources)),
+        ]).toEqual([content, [color]]);
+      }
+    });
+
+    it("have the color from outside of a form, and inside of the content", () => {
+      const form = new PdfStream(dict({ Subtype: name("Form") }), bytesOf("/S Do 0 1 0 rg /S Do"));
+      const page = pageOf("1 0 0 rg /F Do /S Do BI /W 8 /H 1 /IM true ID \x0f EI", {
+        F: form,
+        S: stencil(),
+      });
+
+      expect(colorsOf(page)).toEqual([
+        [255, 0, 0],
+        [0, 255, 0],
+        [255, 0, 0],
+        [255, 0, 0],
+      ]);
+    });
+
+    it("have the profile that says what the color means", () => {
+      const profile = new PdfStream(dict({ N: 3 }), Uint8Array.from(makeProfile("RGB ")));
+      const page = pageOf(
+        "/Exact cs 1 0 0 sc /S Do",
+        { S: stencil() },
+        { ColorSpace: dict({ Exact: [name("ICCBased"), profile] }) },
+      );
+      const { chunks } = readPngFile(page.readImages()[0].toFile()!.data);
+
+      expect(chunks.PLTE.slice(0, 3)).toEqual([255, 0, 0]);
+      expect(chunks.iCCP).toBeDefined();
+    });
+
+    it("are black if nobody knows the color", () => {
+      const errors: string[] = [];
+      const page = pageOf("/Lost cs 1 scn /S Do", { S: stencil() }, resources, {
+        onError: error => errors.push(error.message),
+      });
+
+      expect(colorsOf(page)).toEqual([[0, 0, 0]]);
+      expect(errors).toHaveLength(1);
+      expect(errors[0]).toContain("does not tell the colors of a picture: Lost");
+    });
+  });
+
+  describe("in patterns", () => {
+    /** A pattern with a tile of 10 by 10 that has the image `A` in its bottom left quarter */
+    const tile = (entries: DictEntries = {}, content = "5 0 0 5 0 0 cm /A Do"): PdfStream =>
+      new PdfStream(
+        dict({
+          PatternType: 1,
+          PaintType: 1,
+          BBox: [0, 0, 10, 10],
+          XStep: 10,
+          YStep: 10,
+          Resources: dict({ XObject: dict({ A: pixel(1) }) }),
+          ...entries,
+        }),
+        bytesOf(content),
+      );
+    const pageWith = (content: string, pattern = tile(), objects: DictEntries = {}): PdfPage =>
+      pageOf(content, objects, { Pattern: dict({ P: pattern }) });
+    const boxesOf = (page: PdfPage): number[][] =>
+      page.readImages().map(image => rounded(image.box));
+
+    it("are found once for each shape, in the middle of it", () => {
+      const page = pageWith(
+        "/Pattern cs /P scn 20 20 50 50 re f 100 0 m 130 0 l 130 30 l 100 30 l b* 0 g 0 0 9 9 re f",
+      );
+      const images = page.readImages();
+
+      expect(boxesOf(page)).toEqual([
+        [40, 55, 5, 5],
+        [110, 85, 5, 5],
+      ]);
+      expect(images[1].toFile()).toEqual(images[0].toFile());
+    });
+
+    it("are where the pattern puts them, and not the shape", () => {
+      const pattern = tile({
+        BBox: [30, 20, 80, 60],
+        XStep: 50,
+        YStep: -40,
+        Matrix: [1, 0, 0, 1, 5, 0],
+      });
+      // As programs write a shape that a picture fills, which can be a little larger than the tile
+      const page = pageWith("2 0 0 2 0 0 cm /Pattern cs /P scn 17 9.5 26 21 re f", pattern);
+
+      expect(boxesOf(page)).toEqual([[5, 95, 5, 5]]);
+      expect(boxesOf(pageWith("/Pattern cs /P scn 90 20 40 40 re f", pattern))).toEqual([
+        [55, 95, 5, 5],
+      ]);
+    });
+
+    // The pattern belongs to the form then (8.7.3.1)
+    it("move together with the form that they are in", () => {
+      const form = new PdfStream(
+        dict({ Subtype: name("Form"), Matrix: [1, 0, 0, 1, 3, 0] }),
+        bytesOf("1 0 0 1 9 9 cm /Pattern cs /P scn 0 0 5 5 re f"),
+      );
+
+      const content = "q 1 0 0 1 100 50 cm /F Do Q /Pattern cs /P scn 0 0 5 5 re f";
+
+      expect(boxesOf(pageWith(content, tile(), { F: form }))).toEqual([
+        [113, 35, 5, 5],
+        [0, 95, 5, 5],
+      ]);
+    });
+
+    it("are in the part of the shape that can be seen", () => {
+      const content = "/Pattern cs /P scn 21 21 7 7 re W n 0 0 200 100 re f";
+
+      expect(boxesOf(pageWith(content))).toEqual([[20, 75, 5, 5]]);
+      expect(boxesOf(pageWith(`q ${content} Q 0 0 200 100 re f`))).toEqual([[20, 75, 5, 5]]);
+      // Only the first shape is an edge
+      expect(
+        boxesOf(pageWith(`0 0 60 60 re W n 0 0 1 1 re f /Pattern cs /P scn 41 41 5 5 re f`)),
+      ).toEqual([[40, 55, 5, 5]]);
+      // Nothing is in both areas
+      expect(boxesOf(pageWith(`90 90 5 5 re W n ${content}`))).toEqual([]);
+    });
+
+    it("are in patterns that other patterns have", () => {
+      const inner = tile();
+      const outer = tile(
+        {
+          BBox: [0, 0, 100, 100],
+          XStep: 100,
+          YStep: 100,
+          Resources: dict({ Pattern: dict({ Q: inner }) }),
+        },
+        "/Pattern cs /Q scn 0 0 100 100 re f",
+      );
+
+      expect(boxesOf(pageWith("/Pattern cs /P scn 21 21 7 7 re f", outer))).toEqual([
+        [20, 75, 5, 5],
+      ]);
+    });
+
+    it("are left out if nobody can see them", () => {
+      for (const content of [
+        "0 0 50 50 re S",
+        "0 0 50 50 re n",
+        "300 0 50 50 re f",
+        "0 0 50 50 re 0 g f",
+        "f",
+      ]) {
+        expect([content, boxesOf(pageWith(`/Pattern cs /P scn ${content}`))]).toEqual([
+          content,
+          [],
+        ]);
+      }
+
+      const pdf = PdfDocument.create();
+      const page = pdf.addPage({ size: { width: 200, height: 100 } });
+      const hidden = pdf.layers.add("Hidden", { visible: false });
+
+      page.dict.set(
+        "Resources",
+        dict({ Pattern: dict({ P: tile() }), Properties: dict({ L: hidden.ref }) }),
+      );
+      page.dict.set(
+        "Contents",
+        new PdfStream(
+          dict({}),
+          bytesOf("/Pattern cs /P scn /OC /L BDC 0 0 50 50 re f EMC 100 0 50 50 re f"),
+        ),
+      );
+
+      expect(boxesOf(page)).toEqual([[120, 75, 5, 5]]);
+    });
+
+    it("have the color of the pattern if they are stencils", () => {
+      const draw = "BI /W 8 /H 1 /IM true ID \x0f EI";
+      const colorOf = (content: string, entries: DictEntries, inner = draw) => {
+        const page = pageOf(
+          content,
+          {},
+          {
+            ColorSpace: dict({ Any: [name("Pattern"), name("DeviceRGB")] }),
+            Pattern: dict({ P: tile(entries, inner) }),
+          },
+        );
+
+        return page
+          .readImages()
+          .map(image => readPngFile(image.toFile()!.data).chunks.PLTE.slice(0, 3));
+      };
+
+      expect(colorOf("/Any cs 1 0 0 /P scn 0 0 9 9 re f", { PaintType: 2 })).toEqual([[255, 0, 0]]);
+      expect(colorOf("/Any cs 1 0 0 /P scn 0 0 9 9 re f", {})).toEqual([[0, 0, 0]]);
+      expect(colorOf("/Pattern cs /P scn 0 0 9 9 re f", {}, `0 0 1 rg ${draw}`)).toEqual([
+        [0, 0, 255],
+      ]);
+    });
+
+    // Ghostscript does this with letters that have more than one color
+    it("are found behind stencils too, which are black then", () => {
+      const page = pageWith(
+        "/Pattern cs /P scn q 10 0 0 10 50 50 cm BI /W 8 /H 1 /IM true ID \x0f EI Q",
+      );
+      const [stencil, image] = page.readImages();
+
+      expect([rounded(stencil.box), rounded(image.box)]).toEqual([
+        [50, 40, 10, 10],
+        [50, 45, 5, 5],
+      ]);
+      expect(readPngFile(stencil.toFile()!.data).chunks.PLTE).toEqual([0, 0, 0, 0, 0, 0]);
+      // Other images have their own colors
+      expect(graysOf(pageWith("/Pattern cs /P scn 9 0 0 9 0 0 cm /B Do"))).toEqual([2]);
+    });
+
+    it("do not stop anything if the pattern is damaged", () => {
+      const fill = "/Pattern cs /P scn 0 0 50 50 re f";
+
+      expect(boxesOf(pageWith(fill, tile({ BBox: null, XStep: 0, YStep: null })))).toEqual([
+        [0, 95, 5, 5],
+      ]);
+      expect(boxesOf(pageWith(fill, tile({ XStep: null, YStep: 0 })))).toEqual([[20, 75, 5, 5]]);
+      expect(boxesOf(pageWith(fill, tile({ Matrix: [0, 0, 0, 0, 0, 0] })))).toEqual([]);
+
+      const own = tile({}, `/A Do ${fill}`);
+
+      own.dict.dict("Resources")?.set("Pattern", dict({ P: own }));
+      expect(pageWith(fill, own).readImages().length).toBeLessThan(100);
+    });
+
+    // A page reads only so much of them. Each shape counted again, and what came later was lost
+    it("do not hide what comes after many shapes with a long pattern", () => {
+      const form = new PdfStream(dict({ Subtype: name("Form") }), bytesOf("/B Do"));
+      const page = pageWith(
+        `/Pattern cs /P scn ${"0 0 50 50 re f ".repeat(100)} /F Do`,
+        tile({}, " ".repeat(1 << 20)),
+        { F: form },
+      );
+
+      expect(graysOf(page)).toEqual([2]);
+    });
   });
 
   describe("that cannot be read", () => {

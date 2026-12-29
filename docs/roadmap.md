@@ -30,11 +30,9 @@ Not decided yet:
 
 - Signatures: check if a certificate can be trusted, or was revoked
 - Images: read those with JBIG2, which scanners make
-- Images: the exact colors when those for printing become those of screens, with their color profile. The color of
-  stencils, which are black now. Images in patterns
+- Images: the exact colors when those for printing become those of screens, with their color profile
 - Drawing: tables. SVG files with a plugin. Gradients with colors that can be seen through more and more
-- Tags: take them along when pages are copied and merged. Say in the file that it follows PDF/UA. Footnotes and
-  tables of contents
+- Tags: take them along when pages are copied and merged. Say in the file that it follows PDF/UA
 - PDF/A: colors in CMYK, with a profile of the printer. Level "a", after the tags
 - Fonts: instances of variable fonts. WOFF2 with a plugin
 - Annotations: add attached files, and answers to comments

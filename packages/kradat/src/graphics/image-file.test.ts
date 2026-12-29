@@ -193,6 +193,11 @@ describe("Files of images", () => {
     expect(
       pngOf([1, 2, 3, 4], { ColorSpace: [name("ICCBased"), profile] }).chunks.iCCP,
     ).toBeDefined();
+    // The colors become a palette, which cannot have a profile for gray
+    expect(
+      pngOf([1, 2, 3, 4], { ColorSpace: [name("ICCBased"), profile], Decode: [0.5, 1] }).chunks
+        .iCCP,
+    ).toBeUndefined();
   });
 
   it("have an opacity", () => {
