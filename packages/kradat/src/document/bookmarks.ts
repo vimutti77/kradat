@@ -35,26 +35,38 @@ const BOLD = 2;
 
 /** A list of bookmarks: those of a document, or those below another one (12.3.3). */
 abstract class BookmarkList implements Iterable<PdfBookmark> {
+  /**
+   * Which list each bookmark is in, as far as they were read. Lists of damaged files can have the
+   * same bookmarks, or even themselves. To go through all of them would then never end
+   */
+  protected owners: WeakMap<PdfDict, PdfDict>;
+
   /** @internal */
   constructor(
     protected readonly context: Context,
     protected readonly parent: BookmarkList | undefined,
-  ) {}
+  ) {
+    this.owners = parent?.owners ?? new WeakMap();
+  }
 
   /** The dictionary that the bookmarks hang on. */
   abstract get dict(): PdfDict;
 
   /** The bookmarks at this level. */
   get children(): PdfBookmark[] {
-    const children: PdfBookmark[] = [];
-    const seen = new Set<PdfDict>();
+    const { dict, owners } = this;
+    const found = new Set<PdfDict>();
 
-    for (let item = this.dict.dict("First"); item && !seen.has(item); item = item.dict("Next")) {
-      seen.add(item);
-      children.push(new PdfBookmark(this.context, this, item));
+    for (let item = dict.dict("First"); item && !found.has(item); item = item.dict("Next")) {
+      if ((owners.get(item) ?? dict) !== dict) {
+        break;
+      }
+
+      owners.set(item, dict);
+      found.add(item);
     }
 
-    return children;
+    return [...found].map(item => new PdfBookmark(this.context, this, item));
   }
 
   [Symbol.iterator](): Iterator<PdfBookmark> {
@@ -126,7 +138,14 @@ export class PdfBookmarks extends BookmarkList {
 
   override get children(): PdfBookmark[] {
     // Reading should not add anything to the document
-    return this.context.catalog.dict("Outlines") ? super.children : [];
+    if (!this.context.catalog.dict("Outlines")) {
+      return [];
+    }
+
+    // Whoever starts from here sees everything as it is now
+    this.owners = new WeakMap([[this.dict, this.dict]]);
+
+    return super.children;
   }
 }
 
