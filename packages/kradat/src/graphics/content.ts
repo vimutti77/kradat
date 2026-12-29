@@ -84,6 +84,11 @@ export class ContentWriter {
     return this.buffer.finish();
   }
 
+  /** Forget what came after this length. */
+  cut(length: number): void {
+    this.buffer.length = length;
+  }
+
   /** Add an operator with its operands in front. */
   op(operator: string, ...operands: Array<number | string>): this {
     for (const operand of operands) {

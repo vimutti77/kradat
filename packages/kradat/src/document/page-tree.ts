@@ -104,6 +104,21 @@ export class PageTree {
     entry.inherited = new PdfDict();
   }
 
+  /** Give each page the resources that it takes from above, so that they can differ. */
+  divideResources(): void {
+    const seen = new Set<PdfDict>();
+
+    for (const entry of this.entries) {
+      this.settle(entry);
+
+      for (let node = entry.dict.dict("Parent"); node && !seen.has(node);) {
+        seen.add(node);
+        node.delete("Resources");
+        node = node.dict("Parent");
+      }
+    }
+  }
+
   private root(): PdfDict {
     let root = this.catalog.dict("Pages");
 

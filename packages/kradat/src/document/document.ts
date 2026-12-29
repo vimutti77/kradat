@@ -22,6 +22,7 @@ import { type AddedPages, addPagesFrom, type AddPagesFromOptions } from "./add-p
 import { PdfAttachments } from "./attachments";
 import { PdfBookmarks } from "./bookmarks";
 import { DocumentContext } from "./context";
+import { flattenLayers } from "./flatten-layers";
 import { PdfInfo } from "./info";
 import { PdfLayers } from "./layers";
 import { PdfPage, type Rotation } from "./page";
@@ -117,7 +118,7 @@ export class PdfDocument {
     this.info = new PdfInfo(objects, catalog);
     this.attachments = new PdfAttachments(objects, catalog);
     this.bookmarks = new PdfBookmarks({ objects, catalog, pages: () => this.pages });
-    this.layers = new PdfLayers(objects, catalog);
+    this.layers = new PdfLayers(objects, catalog, () => flattenLayers(this, this.tree));
     this.form = new PdfForm(context);
     this.security = objects.security;
     this.tree = new PageTree(objects, catalog);
@@ -395,7 +396,11 @@ export class PdfDocument {
 
   /** Whether `save({ incremental: true })` is possible. */
   get canSaveIncrementally(): boolean {
-    return this.store.source?.xrefStart !== undefined && this.security === this.store.security;
+    return (
+      this.store.source?.xrefStart !== undefined &&
+      this.security === this.store.security &&
+      !this.context.isCleaned
+    );
   }
 
   /** The document as a file. */
@@ -438,6 +443,7 @@ export class PdfDocument {
             store.security = this.security;
             store.trailer.set("ID", source.trailer.raw("ID"));
             store.rebase(source);
+            this.context.isCleaned = false;
           },
         },
         options,
@@ -473,6 +479,13 @@ export class PdfDocument {
 
     if (!incremental) {
       return writeFile(store, { objectStreams, security, version: this.version });
+    }
+
+    if (this.context.isCleaned) {
+      throw new PdfError(
+        "invalid-use",
+        "What was removed is still in the original file, so the whole document has to be written anew",
+      );
     }
 
     if (security !== store.security) {

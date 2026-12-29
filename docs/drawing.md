@@ -238,6 +238,25 @@ page.drawGroup({ x: 100, y: 100, rotate: 45, layer: draft }, group => {
 
 Groups can also have an `opacity`, a `scale`, and a `clip` that cuts off what is outside of it.
 
+### Remove hidden layers
+
+A hidden layer is still in the file, and everyone can show it again. `flatten()` removes what is hidden, and makes the
+rest a part of the pages, without layers:
+
+```ts
+const prices = pdf.layers.get("Prices");
+
+if (prices) {
+  prices.visible = false;
+}
+
+pdf.layers.flatten();
+```
+
+Text, pictures, comments and form fields in hidden layers are gone for good, and so are their tags. What counts is
+whether a layer is `visible`, and not whether it is printed. The file has to be written anew after that, because what was
+removed would still be in the original: `pdf.canSaveIncrementally` is `false`, and earlier signatures end.
+
 ## Example: an invoice with a table
 
 Kradat has no tables of its own. `drawText()` gives the height of a text, and that is all you need to draw

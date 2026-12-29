@@ -118,6 +118,7 @@ Options of `add()`: `title`, `open`, `before`, `bold`, `italic`, `color`, and wh
 | `pdf.layers`           | The layers. Go through them with `for … of`. `size` is how many there are     |
 | `pdf.layers.add(name)` | Add one, for [`drawGroup()`](#drawing). Options: `visible`, `print`, `locked` |
 | `pdf.layers.get(name)` | One of them, or `undefined`                                                   |
+| `pdf.layers.flatten()` | [Remove what is hidden](drawing.md#remove-hidden-layers), and all layers      |
 | `layer.name` ✎         | Also `visible`, `print` and `locked`                                          |
 
 ### Tags

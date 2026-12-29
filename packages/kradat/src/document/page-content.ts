@@ -48,7 +48,7 @@ export function ownResources(entry: PageEntry): PdfDict {
 }
 
 /** The number of a part that has a tag, from the operands of `BDC` (14.6.2). */
-function markOf([, entries]: readonly PdfValue[], resources: PdfDict): number | undefined {
+export function markOf([, entries]: readonly PdfValue[], resources: PdfDict): number | undefined {
   const dict =
     entries instanceof PdfName ? resources.dict("Properties")?.dict(entries.text) : toDict(entries);
 

@@ -434,6 +434,8 @@ export class TagTree implements Pending {
   private isOutdated = false;
   /** Elements that are no longer in the tree, because nothing was left of them */
   private readonly gone = new Set<PdfDict>();
+  /** Parts that were taken out of pages and objects, by their numbers, and objects that are gone */
+  private readonly lost = new Map<PdfDict, Set<number> | "all">();
 
   constructor(
     readonly objects: ObjectStore,
@@ -532,6 +534,17 @@ export class TagTree implements Pending {
       : this.root.forAnnotation(annotation.name("Subtype") ?? "");
   }
 
+  /** Forget parts of a page or of an object that are gone, or the whole object. */
+  lose(owner: PdfDict, numbers: ReadonlySet<number> | "all"): void {
+    const known = this.lost.get(owner);
+
+    this.lost.set(
+      owner,
+      numbers === "all" || known === "all" ? "all" : new Set([...(known ?? []), ...numbers]),
+    );
+    this.removed();
+  }
+
   /** Remember that a page or an annotation is gone. */
   removed(): void {
     this.isOutdated = true;
@@ -609,7 +622,7 @@ export class TagTree implements Pending {
 
       const place = dict?.raw("Pg") ?? page;
 
-      if (place !== undefined && !toDict(place)) {
+      if ((place !== undefined && !toDict(place)) || this.isLost(kid, toDict(place))) {
         isPageGone = true;
 
         return false;
@@ -633,6 +646,16 @@ export class TagTree implements Pending {
         : FOR_ANNOTATIONS.has(element.name("S") ?? "")
           ? "annotation"
           : undefined;
+  }
+
+  /** Whether a part was taken out of its page, or out of the object that it is in. */
+  private isLost(part: PdfValue, page: PdfDict | undefined): boolean {
+    const dict = toDict(part);
+    const owner = toDict(dict?.get("Obj") ?? dict?.get("Stm")) ?? page;
+    const lost = owner && this.lost.get(owner);
+    const number = dict ? dict.number("MCID") : deref(part);
+
+    return lost === "all" || (typeof number === "number" && lost?.has(number) === true);
   }
 
   /** Let no number lead to elements that are gone. */

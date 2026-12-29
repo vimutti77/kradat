@@ -67,7 +67,9 @@ export abstract class ContentWalker<State extends { matrix: Matrix }> {
     this.saved = [];
     this.outerMarks = this.marks.length;
 
-    readContent(content, (operator, operands) => this.run(operator, operands, resources));
+    readContent(content, (operator, operands, start, end) =>
+      this.run(operator, operands, resources, start, end),
+    );
 
     while (this.marks.length > this.outerMarks) {
       this.endMark();
@@ -87,7 +89,14 @@ export abstract class ContentWalker<State extends { matrix: Matrix }> {
     return this.hiddenMarks > 0;
   }
 
-  protected run(operator: string, operands: PdfValue[], resources: PdfDict): void {
+  /** Do what an operator does. Its place in the content is for those that change it. */
+  protected run(
+    operator: string,
+    operands: PdfValue[],
+    resources: PdfDict,
+    _start: number,
+    _end: number,
+  ): void {
     switch (operator) {
       case "q":
         this.saved.push({ ...this.state });
@@ -123,7 +132,7 @@ export abstract class ContentWalker<State extends { matrix: Matrix }> {
     const properties =
       value instanceof PdfName ? resources.dict("Properties")?.raw(value.text) : value;
 
-    const isHidden = isName(tag, "OC") && this.isLayerHidden(properties);
+    const isHidden = isName(tag, "OC") && isLayerHidden(properties, this.options.isHidden);
 
     this.marks.push({ isHidden, properties: toDict(properties), start: this.count });
     this.hiddenMarks += Number(isHidden);
@@ -139,54 +148,13 @@ export abstract class ContentWalker<State extends { matrix: Matrix }> {
     }
   }
 
-  /** Whether a layer, or a rule about layers, hides content (8.11.2). */
-  private isLayerHidden(value: PdfValue | undefined): boolean {
-    const { isHidden } = this.options;
-    const dict = toDict(value);
-
-    if (!isHidden || !dict) {
-      return false;
-    }
-
-    if (dict.name("Type") !== "OCMD") {
-      return value instanceof PdfRef && isHidden(value);
-    }
-
-    // It comes before the older kind of rule (table 99)
-    const rule = dict.array("VE");
-
-    if (rule) {
-      return !isMet(rule, isHidden);
-    }
-
-    const target = dict.get("OCGs");
-    const layers = (Array.isArray(target) ? target : [dict.raw("OCGs")])
-      .filter(layer => layer instanceof PdfRef)
-      .filter(layer => toDict(layer) !== undefined);
-
-    if (layers.length === 0) {
-      return false;
-    }
-
-    switch (dict.name("P")) {
-      case "AllOn":
-        return layers.some(isHidden);
-      case "AnyOff":
-        return !layers.some(isHidden);
-      case "AllOff":
-        return !layers.every(isHidden);
-      default:
-        return layers.every(isHidden);
-    }
-  }
-
   private drawObject(value: PdfValue | undefined, resources: PdfDict): void {
     const object = deref(value);
 
     if (
       !(object instanceof PdfStream) ||
       this.isHidden ||
-      this.isLayerHidden(object.dict.raw("OC"))
+      isLayerHidden(object.dict.raw("OC"), this.options.isHidden)
     ) {
       return;
     }
@@ -215,6 +183,49 @@ export abstract class ContentWalker<State extends { matrix: Matrix }> {
     // Old files have forms that use what the page has (7.8.3)
     this.read(data, form.dict.dict("Resources") ?? resources, matrix.then(this.state.matrix));
     this.depth--;
+  }
+}
+
+/** Whether a layer, or a rule about layers, hides content (8.11.2). */
+export function isLayerHidden(
+  value: PdfValue | undefined,
+  isHidden: WalkOptions["isHidden"],
+): boolean {
+  const dict = toDict(value);
+
+  if (!isHidden || !dict) {
+    return false;
+  }
+
+  if (dict.name("Type") !== "OCMD") {
+    return value instanceof PdfRef && isHidden(value);
+  }
+
+  // It comes before the older kind of rule (table 99)
+  const rule = dict.array("VE");
+
+  if (rule) {
+    return !isMet(rule, isHidden);
+  }
+
+  const target = dict.get("OCGs");
+  const layers = (Array.isArray(target) ? target : [dict.raw("OCGs")])
+    .filter(layer => layer instanceof PdfRef)
+    .filter(layer => toDict(layer) !== undefined);
+
+  if (layers.length === 0) {
+    return false;
+  }
+
+  switch (dict.name("P")) {
+    case "AllOn":
+      return layers.some(isHidden);
+    case "AnyOff":
+      return !layers.some(isHidden);
+    case "AllOff":
+      return !layers.every(isHidden);
+    default:
+      return layers.every(isHidden);
   }
 }
 

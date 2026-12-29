@@ -33,7 +33,7 @@ export class PdfPage extends Canvas {
   private content: PageContent | undefined;
   private back: Canvas | undefined;
   /** This page as an object in documents that it was drawn in */
-  private readonly forms = new WeakMap<DocumentContext, { ref: PdfRef; revision: number }>();
+  private forms = new WeakMap<DocumentContext, { ref: PdfRef; revision: number }>();
 
   constructor(
     /** @internal */
@@ -253,6 +253,18 @@ export class PdfPage extends Canvas {
   /** @internal */
   targetOn(side: "front" | "back"): DrawingTarget {
     return (this.content ??= new PageContent(this.entry, this.context)).target(side, this.matrix);
+  }
+
+  /** @internal Put something else in the place of what the page draws. */
+  replaceContent(content: Uint8Array, resources: PdfDict): void {
+    const { context, dict } = this;
+
+    dict
+      .set("Contents", context.objects.add(new PdfStream(new PdfDict(), content)))
+      .set("Resources", resources);
+    // What is drawn from now on comes after it
+    this.content = undefined;
+    this.forms = new WeakMap();
   }
 
   private get visibleSize(): { width: number; height: number } {

@@ -120,6 +120,7 @@ export class PdfLayers implements Iterable<PdfLayer> {
   constructor(
     private readonly objects: ObjectStore,
     private readonly catalog: PdfDict,
+    private readonly flattenAll: () => void = () => {},
   ) {}
 
   get size(): number {
@@ -135,6 +136,14 @@ export class PdfLayers implements Iterable<PdfLayer> {
     const dict = new PdfDict({ Type: PdfName.of("OCG"), Name: PdfString.ofText(name) });
 
     return this.register(this.objects.add(dict), dict, options);
+  }
+
+  /**
+   * Make what the visible layers show a part of the pages, and remove the hidden ones with all that is
+   * in them. Nobody can show that again, or find it in the file.
+   */
+  flatten(): void {
+    this.flattenAll();
   }
 
   /** @internal Make a layer of an object that is in the document. */

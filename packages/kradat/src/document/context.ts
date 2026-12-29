@@ -6,6 +6,8 @@ import type { PdfPage } from "./page";
 
 /** What the pages of a document share. */
 export class DocumentContext extends DrawingContext {
+  /** Whether something was removed that nobody should find in the file anymore */
+  isCleaned = false;
   /** The document knows them */
   pages: () => readonly PdfPage[] = () => [];
 

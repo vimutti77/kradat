@@ -8,6 +8,7 @@ What is done and what comes next, in this order.
 - [x] Fonts: TrueType, OpenType, the 14 standard fonts, subsets, marks and joined letters
 - [x] Documents: pages, merging, information, bookmarks, attachments, layers
 - [x] Drawing: text, shapes, images, stamps, pages
+- [x] Layers, also to remove the hidden ones for good
 - [x] Reading and finding text
 - [x] Better line endings in Thai: `@kradat/plugin-thai-break`
 - [x] Annotations: links, highlights, notes, text boxes and stamps
