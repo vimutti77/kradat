@@ -49,7 +49,7 @@ export class Font {
     readonly subset: boolean,
   ) {}
 
-  /** Read a font file: TTF, OTF, TTC or WOFF. */
+  /** Read a font file: TTF, OTF, TTC or WOFF. For WOFF2, there is `@kradat/woff2`. */
   static load(file: Uint8Array | ArrayBuffer, options: FontOptions = {}): Font {
     const bytes = plainBytes(file);
 

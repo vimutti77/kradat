@@ -31,7 +31,7 @@ Not decided yet:
 - Images: get them out of a document. JBIG2 and JPEG 2000 with plugins
 - Drawing: links on parts of a text, gradients, tables. SVG files with a plugin
 - Documents: page labels
-- Fonts: instances of variable fonts. WOFF2 with a plugin
+- Fonts: instances of variable fonts
 - Annotations: add drawn lines, shapes and attached files. Read the answers to comments
 - Forms: buttons that do something
 - Layers: remove the hidden ones for good

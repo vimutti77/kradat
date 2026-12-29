@@ -6,11 +6,14 @@
 import { harfbuzz } from "@kradat/plugin-harfbuzz";
 import { thaiBreak } from "@kradat/plugin-thai-break";
 import { checkSignatures, readP12, sign } from "@kradat/sign";
+import { readWoff2 } from "@kradat/woff2";
 import { Font, PdfDocument, PdfError } from "kradat";
 
 /** @param {(name: string) => Promise<Uint8Array | ArrayBuffer>} load Gives the bytes of a file */
 export async function run(load) {
-  const [fontFile, logo, p12] = await Promise.all(["font.ttf", "logo.png", "rsa.p12"].map(load));
+  const [fontFile, logo, p12, woff2File] = await Promise.all(
+    ["font.ttf", "logo.png", "rsa.p12", "font.woff2"].map(load),
+  );
   const plugins = [await harfbuzz(), thaiBreak({ words: ["บางน้ำเปรี้ยว"] })];
   const font = Font.load(fontFile);
   const pdf = PdfDocument.create({ plugins });
@@ -53,6 +56,8 @@ export async function run(load) {
   const [check] = await checkSignatures(signed);
   const merged = PdfDocument.merge([signed, PdfDocument.create()]);
   const attachment = merged.attachments.get("bill.xml")?.data ?? new Uint8Array(0);
+  // Browsers unpack it with code of Kradat, and the others with their own
+  const webFont = readWoff2(woff2File);
   // The types say that this is possible, which is not so for all arrays of bytes
   const blob = new Blob([file, signed, attachment, check.signedFile]);
 
@@ -65,6 +70,7 @@ export async function run(load) {
     name: merged.form.textField("name").value,
     attachment: new TextDecoder().decode(attachment),
     isComplete: blob.size === file.length + 2 * signed.length + attachment.length,
+    webFont: [Font.load(webFont).supports("A"), webFont.join()],
     signature: [check.isIntact, check.reason, check.certificate?.name],
   };
 }

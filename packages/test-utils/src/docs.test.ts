@@ -3,6 +3,7 @@
 import { harfbuzz } from "@kradat/plugin-harfbuzz";
 import { thaiBreak } from "@kradat/plugin-thai-break";
 import * as signing from "@kradat/sign";
+import { readWoff2 } from "@kradat/woff2";
 import { describe, it } from "bun:test";
 import * as kradat from "kradat";
 import { readdirSync, readFileSync } from "node:fs";
@@ -18,6 +19,7 @@ const files = [
   "packages/plugin-harfbuzz/README.md",
   "packages/plugin-thai-break/README.md",
   "packages/sign/README.md",
+  "packages/woff2/README.md",
   ...readdirSync("docs")
     .filter(file => file.endsWith(".md"))
     .map(file => join("docs", file)),
@@ -129,6 +131,9 @@ function samples(): Record<string, unknown> {
     harfbuzz,
     thaiBreak,
     ...signingSamples,
+    // The file is read, but it has only a few letters, and the examples need more
+    readWoff2: (file: Uint8Array) => readWoff2(file) && fontFile,
+    woff2File: readFileSync("packages/woff2/fixtures/outlines.woff2"),
     pdf,
     page,
     file,

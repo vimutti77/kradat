@@ -11,6 +11,7 @@ still change, and this says what you have to change then.
 - Much faster, above all for reading and writing text, and for files with PNG pictures.
 - Documents with thousands of pages, form fields, attachments, links or comments do not take minutes anymore, and texts
   that go on over many pages neither. Merging 300 invoices that have an XML file each took 17 seconds, and takes 0.1 now.
+- WOFF2 fonts, with the new package `@kradat/woff2`: `Font.load(readWoff2(file))`.
 - Thai text from Office has its vowel "am": สำนักงาน, and not ส านักงาน.
 - A new title or author is no longer lost in files that have them in the trailer itself, when only the changes are saved.
 - Files that are written anew have a page tree without damage, even if that of the original was damaged.
