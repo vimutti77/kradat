@@ -315,14 +315,8 @@ export class PdfPage extends Canvas {
     return (this.content ??= new PageContent(this.entry, this.context)).target(side, this.matrix);
   }
 
-  /** @internal Put something else in the place of what the page draws. */
-  replaceContent(content: Uint8Array, resources: PdfDict): void {
-    const { context, dict } = this;
-
-    dict
-      .set("Contents", context.objects.add(new PdfStream(new PdfDict(), content)))
-      .set("Resources", resources);
-    // What is drawn from now on comes after it
+  /** @internal Look at the page anew, because something was taken out of what it draws. */
+  restart(): void {
     this.content = undefined;
     this.forms = new WeakMap();
   }

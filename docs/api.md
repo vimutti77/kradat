@@ -21,7 +21,7 @@ types and defaults. Your editor shows the same.
 Names without `()` are properties. Those marked with ✎ can be changed.
 
 ```ts
-import { Font, inch, Matrix, mm, PdfDocument, PdfError, PdfImage } from "kradat";
+import { flattenLayers, Font, inch, Matrix, mm, PdfDocument, PdfError, PdfImage } from "kradat";
 ```
 
 ## Document
@@ -123,13 +123,13 @@ Options of `add()`: `title`, `open`, `before`, `bold`, `italic`, `color`, and wh
 
 `pdf.layers` is a `PdfLayers`, and has a `PdfLayer` for each.
 
-|                        | What it does                                                                  |
-| ---------------------- | ----------------------------------------------------------------------------- |
-| `pdf.layers`           | The layers. Go through them with `for … of`. `size` is how many there are     |
-| `pdf.layers.add(name)` | Add one, for [`drawGroup()`](#drawing). Options: `visible`, `print`, `locked` |
-| `pdf.layers.get(name)` | One of them, or `undefined`                                                   |
-| `pdf.layers.flatten()` | [Remove what is hidden](drawing.md#remove-hidden-layers), and all layers      |
-| `layer.name` ✎         | Also `visible`, `print` and `locked`                                          |
+|                        | What it does                                                                                                             |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `pdf.layers`           | The layers. Go through them with `for … of`. `size` is how many there are                                                |
+| `pdf.layers.add(name)` | Add one, for [`drawGroup()`](#drawing). Options: `visible`, `print`, `locked`                                            |
+| `pdf.layers.get(name)` | One of them, or `undefined`                                                                                              |
+| `layer.name` ✎         | Also `visible`, `print` and `locked`                                                                                     |
+| `flattenLayers(pdf)`   | [Remove what is hidden](drawing.md#remove-hidden-layers), and make the rest a part of the pages. Options: `layers`, `as` |
 
 ### Tags
 

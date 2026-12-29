@@ -125,7 +125,7 @@ const entriesOf = (dict: PdfDict, key: string): Array<[string, PdfValue]> =>
   dict.dict(key)?.entries() ?? [];
 
 /** Go through a value and everything that is written inside of it, but not where it refers to. */
-function eachDict(
+export function eachDict(
   value: PdfValue,
   visit: (dict: PdfDict, stream: PdfStream | undefined) => void,
   stream?: PdfStream,

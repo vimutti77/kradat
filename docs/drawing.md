@@ -296,22 +296,29 @@ Groups can also have an `opacity`, a `scale`, and a `clip` that cuts off what is
 
 ### Remove hidden layers
 
-A hidden layer is still in the file, and everyone can show it again. `flatten()` removes what is hidden, and makes the
-rest a part of the pages, without layers:
+A hidden layer is still in the file, and everyone can show it again. `flattenLayers()` removes what is hidden, and makes
+the rest a part of the pages, without layers:
 
 ```ts
+import { flattenLayers } from "kradat";
+
 const prices = pdf.layers.get("Prices");
 
 if (prices) {
   prices.visible = false;
 }
 
-pdf.layers.flatten();
+flattenLayers(pdf);
 ```
 
-Text, pictures, comments and form fields in hidden layers are gone for good, and so are their tags. What counts is
-whether a layer is `visible`, and not whether it is printed. The file has to be written anew after that, because what was
-removed would still be in the original: `pdf.canSaveIncrementally` is `false`, and earlier signatures end.
+Text, pictures, comments and form fields in hidden layers are gone for good, and so are their tags.
+
+- **Only some layers:** with `flattenLayers(pdf, { layers: [prices] })`, people can still show and hide the others.
+- **For printing:** what counts is which layers are `visible`. With `{ as: "print" }`, it is which ones are printed.
+
+Nothing of what was hidden stays in the file. That is why the file has to be written anew: `pdf.canSaveIncrementally` is
+`false` after that, and earlier signatures end. Programs such as Illustrator can also keep a copy of their original in the
+file, with all layers. That is gone too, so they open the file as any other PDF.
 
 ## Tables
 

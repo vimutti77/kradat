@@ -31,7 +31,6 @@ import { type AddedPages, addPagesFrom, type AddPagesFromOptions } from "./add-p
 import { PdfAttachments } from "./attachments";
 import { PdfBookmarks } from "./bookmarks";
 import { DocumentContext } from "./context";
-import { flattenLayers } from "./flatten-layers";
 import { PdfInfo } from "./info";
 import { PdfLayers } from "./layers";
 import { moveTags } from "./order-tags";
@@ -182,14 +181,14 @@ export class PdfDocument {
       ...{ objects, catalog, pages: () => this.pages },
       report: (...about) => context.report(...about),
     });
-    this.layers = new PdfLayers(objects, catalog, () => flattenLayers(this, this.tree));
+    this.layers = new PdfLayers(objects, catalog);
     this.form = new PdfForm(context);
     this.security = objects.security;
     this.tree = new PageTree(objects, catalog);
     this.pageList = this.tree.entries.map(entry => new PdfPage(this.context, entry));
     this.numbers = new PageNumbers(catalog, () => this.pageList.length);
     context.pages = () => this.pageList;
-    context.parts = () => ({ form: this.form, tree: this.tree });
+    context.tree = this.tree;
   }
 
   /**
@@ -270,7 +269,7 @@ export class PdfDocument {
    * something, get it again: that brings the objects up to date.
    */
   get objects(): ObjectStore {
-    this.context.finish();
+    this.context.settle();
 
     return this.store;
   }
@@ -381,6 +380,8 @@ export class PdfDocument {
    */
   claimStandards(standards: readonly PdfStandard[], check: StandardCheck): PdfStandard[] {
     this.context.settle();
+    // Otherwise nobody would look at pages that a damaged file has, but does not list
+    this.tree.repair();
     this.followed = [];
 
     const passed = this.checkStandards(
@@ -744,7 +745,7 @@ export class PdfDocument {
   private write(incremental: boolean, objectStreams?: boolean): WrittenFile {
     const { store, security } = this;
 
-    this.context.finish();
+    this.context.settle();
 
     if (!incremental) {
       this.tree.repair();
