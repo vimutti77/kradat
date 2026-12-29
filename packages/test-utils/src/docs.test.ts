@@ -3,7 +3,7 @@
 import { harfbuzz } from "@kradat/plugin-harfbuzz";
 import { thaiBreak } from "@kradat/plugin-thai-break";
 import * as signing from "@kradat/sign";
-import { standards } from "@kradat/standards";
+import { verifyStandards } from "@kradat/standards";
 import { readWoff2 } from "@kradat/woff2";
 import { describe, it } from "bun:test";
 import * as kradat from "kradat";
@@ -156,7 +156,7 @@ function samples(): Record<string, unknown> {
     ...kradat,
     harfbuzz,
     thaiBreak,
-    standards,
+    verifyStandards,
     ...signingSamples,
     // The file is read, but it has only a few letters, and the examples need more
     readWoff2: (file: Uint8Array) => readWoff2(file) && fontFile,

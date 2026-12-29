@@ -136,7 +136,7 @@ it, or only through its low-level objects.
 | Draw HTML                         | –       | –                | –                  | –                         | –                  | in browsers    |
 | PDF/A                             | ✓       | –                | –                  | ✓                         | ✓                  | –              |
 | Tags for screen readers           | ✓       | –                | –                  | –                         | ✓                  | –              |
-| Size in browsers, with fonts      | 159 KB  | 259 KB           | 502 KB             | 399 KB                    | 229 KB             | 131 KB         |
+| Size in browsers, with fonts      | 160 KB  | 259 KB           | 502 KB             | 399 KB                    | 229 KB             | 131 KB         |
 
 Compared in December 2026, with LibPDF 0.5.4, pdf-lib 1.17.1, @cantoo/pdf-lib 2.11.1, PDFKit 0.21.0 and jsPDF 4.2.1.
 The size is that of the code for writing with a font file, minified and compressed with gzip.
@@ -163,7 +163,7 @@ Guides:
 - [Reading text and images](https://vimutti77.github.io/kradat/guides/reading-text.html): extract and find text, with its positions, and get images
 - [Links and comments](https://vimutti77.github.io/kradat/guides/annotations.html): add, read, change and flatten them
 - [Forms](https://vimutti77.github.io/kradat/guides/forms.html): fill in, add, read and flatten fields
-- [Tags for screen readers](https://vimutti77.github.io/kradat/guides/accessibility.html): say what is a title, a list or a table
+- [Tags for screen readers](https://vimutti77.github.io/kradat/guides/accessibility.html): say what is a title, a list or a table, and check it with PDF/UA
 - [Signatures](https://vimutti77.github.io/kradat/guides/signatures.html): sign with a certificate, and check who has signed
 - [PDF/A](https://vimutti77.github.io/kradat/guides/pdf-a.html): documents to keep, and invoices for people and computers
 
@@ -171,7 +171,7 @@ Guides:
 | ------------------------------------------------------------------- | ----------------------------- |
 | `kradat`                                                            | Everything but the five below |
 | [`@kradat/sign`](packages/sign/README.md)                           | Digital signatures            |
-| [`@kradat/standards`](packages/standards/README.md)                 | PDF/A: documents to keep      |
+| [`@kradat/standards`](packages/standards/README.md)                 | PDF/A and PDF/UA              |
 | [`@kradat/woff2`](packages/woff2/README.md)                         | Fonts in the format WOFF2     |
 | [`@kradat/plugin-harfbuzz`](packages/plugin-harfbuzz/README.md)     | Arabic, Khmer, Hindi and more |
 | [`@kradat/plugin-thai-break`](packages/plugin-thai-break/README.md) | Better line endings in Thai   |
