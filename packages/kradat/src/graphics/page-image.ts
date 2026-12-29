@@ -50,7 +50,8 @@ export class PageImage {
 
   /**
    * The image as a file: a JPEG file as it was put into the document, and a PNG file of all others.
-   * Stencils have the color that the page draws them with.
+   * JPEG files get the color profile that the document has for them. Stencils have the color that the
+   * page draws them with.
    *
    * Images that Kradat cannot read are an error during development. In production, that is a warning
    * and the result is undefined, or `onError` of the document decides. Only JPEG 2000 files stay as

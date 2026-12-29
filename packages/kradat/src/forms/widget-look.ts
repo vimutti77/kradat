@@ -1,6 +1,6 @@
 /** Writes what form fields look like (ISO 32000-1, 12.7.3.3). */
 
-import type { Drawable } from "../graphics/canvas";
+import type { Canvas, Drawable } from "../graphics/canvas";
 import type { DrawingContext } from "../graphics/context";
 import { boxFromArray, Matrix } from "../graphics/matrix";
 import { readContent } from "../graphics/read-content";
@@ -9,7 +9,7 @@ import { ByteBuffer } from "../syntax/bytes";
 import { decodeStream } from "../syntax/filters";
 import { PdfDict, PdfName, type PdfRef, PdfStream } from "../syntax/values";
 import type { Drawing } from "./field-text";
-import { drawFrame, type Frame, visibleBox } from "./frame";
+import { drawFrame, type Frame, readFrame, visibleBox } from "./frame";
 
 /** Make a drawing for a field. */
 export function drawWidget(
@@ -28,6 +28,30 @@ export function drawWidget(
   stamp.write();
 
   return stamp.ref;
+}
+
+/** Show a drawing in a field, as large as the field is. Gives how it looks then. */
+export function setLook(
+  context: DrawingContext,
+  widget: PdfDict,
+  drawing: PdfStamp,
+  background?: (canvas: Canvas, frame: Frame) => void,
+): PdfRef | undefined {
+  const frame = readFrame(widget);
+  const { width, height } = frame;
+
+  if (width <= 0 || height <= 0) {
+    return undefined;
+  }
+
+  const look = drawWidget(context, frame, stamp => {
+    background?.(stamp, frame);
+    stamp.drawStamp(drawing, { x: 0, y: 0, width, height });
+  });
+
+  widget.set("AP", new PdfDict({ N: look }));
+
+  return look;
 }
 
 /**

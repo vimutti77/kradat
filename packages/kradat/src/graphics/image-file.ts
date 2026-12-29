@@ -1,23 +1,38 @@
 /** Makes files of the images in PDF files (ISO 32000-1, 8.9). */
 
+import { sameBytes } from "../syntax/bytes";
 import { PdfError } from "../syntax/errors";
 import { type DecodedStream, decodeStream, DEFAULT_MAX_DECODED_SIZE } from "../syntax/filters";
 import type { PdfDict, PdfStream } from "../syntax/values";
+import { compactProfile } from "./color-profile";
 import { CMYK, type ColorSpace, GRAY, readColorSpace, RGB } from "./color-space";
 import { rowSize } from "./compress-pixels";
 import { decodeFax } from "./fax";
 import type { Ink } from "./fill";
-import { readJpeg } from "./jpeg";
+import { componentsOfProfile, type ImageData } from "./image";
+import { readJpeg, withProfile } from "./jpeg";
 import { type DecodedImage, decodeJpeg2000 } from "./jpeg2000/jpeg2000";
 import { type PngPixels, writePng } from "./write-png";
 
 /** How to make a file of an image. */
 export interface ImageFileOptions {
   /**
+   * How much of its color profile is in the file. The profile says exactly what the colors are, and
+   * those for printing are often longer than the picture: 500 KB and more.
+   *
+   * - `full`: all of it
+   * - `compact`: only what programs need to show the picture, in the same colors. Of those for
+   *   printing, 15 to 40 % are left. What is not there is how to make the inks of other colors
+   * - `false`: nothing. The colors are different then, in each program in its own way
+   *
+   * Defaults to `"full"`.
+   */
+  attachColorProfile?: "full" | "compact" | false;
+  /**
    * Give JPEG 2000 images as they are in the document, and not as PNG files. That is faster, the
    * files are smaller, and nothing is lost. But few programs open them, and the colors can be wrong
-   * there, because sometimes only the document says what they are. Stencils become PNG files in any
-   * case. Defaults to false.
+   * there, because sometimes only the document says what they are. `attachColorProfile` does not
+   * change them. Stencils become PNG files in any case. Defaults to false.
    */
   keepJpeg2000?: boolean;
 }
@@ -92,6 +107,9 @@ const png = (pixels: PngPixels): ImageFile => ({
   extension: "png",
 });
 
+/** What a file gets of a profile */
+type Shorten = (profile: Uint8Array) => Uint8Array | undefined;
+
 /** Do something that damaged files can make impossible. */
 export function attempt<T>(read: () => T, report?: (error: PdfError) => void): T | undefined {
   try {
@@ -117,9 +135,15 @@ export function imageFile(
   resources: PdfDict | undefined,
   report: ReportImage,
   ink: Ink = { color: [0, 0, 0] },
-  { keepJpeg2000 = false }: ImageFileOptions = {},
+  { attachColorProfile, keepJpeg2000 = false }: ImageFileOptions = {},
 ): ImageFile | undefined {
   const { dict } = image;
+  const shorten: Shorten = profile =>
+    attachColorProfile === "compact"
+      ? compactProfile(profile)
+      : attachColorProfile === false
+        ? undefined
+        : profile;
   // Not inside of each other: what `report` throws would be reported again
   const tryTo = <T>(read: () => T, outcome: string): T | undefined =>
     attempt(read, error => report(error, outcome));
@@ -142,7 +166,7 @@ export function imageFile(
   };
   // Without the document, nobody knows that a file is a stencil
   const colors = load(image, NO_FILE, keepJpeg2000 && !dict.bool("ImageMask"), decoded =>
-    readColors(dict, decoded, resources, ink),
+    readColors(dict, decoded, resources, ink, shorten),
   );
   const mask = colors && tryTo(() => maskOf(dict), NO_OPACITY);
   // A PNG file has the opacity in itself
@@ -150,7 +174,7 @@ export function imageFile(
   const visible =
     mask &&
     load(mask.image, NO_OPACITY, isMaskKept && mask.isSoft, decoded =>
-      readMask(mask.image.dict, decoded, mask.isSoft),
+      readMask(mask.image.dict, decoded, mask.isSoft, shorten),
     );
 
   return colors && tryTo(() => joinedFile(dict, colors, visible), NO_FILE);
@@ -165,15 +189,52 @@ function maskOf(dict: PdfDict): { image: PdfStream; isSoft: boolean } | undefine
   return image && !dict.bool("ImageMask") ? { image, isSoft: soft !== undefined } : undefined;
 }
 
-/** A JPEG file as it is in the PDF file */
-function jpegFile(data: Uint8Array, dict: PdfDict, space: ColorSpace | undefined): ImageFile {
-  const file = { data, type: "image/jpeg", extension: "jpg" } as const;
+/** A JPEG file that other programs show in the same colors */
+function jpegFile(
+  data: Uint8Array,
+  dict: PdfDict,
+  space: ColorSpace | undefined,
+  shorten: Shorten,
+): ImageFile {
+  const own = attempt(() => readJpeg(data));
+  const file = {
+    data: withSameColors(data, own, space, shorten),
+    type: "image/jpeg",
+    extension: "jpg",
+  } as const;
 
-  return isNegative(data, dict, space) ? { ...file, isInverted: true } : file;
+  return isNegative(own, dict, space) ? { ...file, isInverted: true } : file;
+}
+
+/**
+ * A JPEG file with the color profile of the image, if it has another one, or none. Many programs move
+ * it to the PDF file, which other programs do not see: they would show different colors.
+ */
+function withSameColors(
+  file: Uint8Array,
+  own: ImageData | undefined,
+  space: ColorSpace | undefined,
+  shorten: Shorten,
+): Uint8Array {
+  if (!own) {
+    return file;
+  }
+
+  const right = attempt(() => (space?.plain ? space.profile : space?.readInkProfile?.()));
+  const isRight = right && componentsOfProfile(right, own.dict.name("ColorSpace"));
+  const all = isRight ? right : own.profile;
+  const profile = all && shorten(all);
+  const isSame = profile && own.profile ? sameBytes(profile, own.profile) : profile === own.profile;
+
+  return isSame ? file : withProfile(file, profile);
 }
 
 /** Whether programs show a JPEG file the other way round than the PDF file asks for. */
-function isNegative(file: Uint8Array, dict: PdfDict, space: ColorSpace | undefined): boolean {
+function isNegative(
+  own: ImageData | undefined,
+  dict: PdfDict,
+  space: ColorSpace | undefined,
+): boolean {
   if (space?.components === 1) {
     // Programs show it in gray, from black to white. A single ink goes from white to dark
     const [first, last] = readDecode(dict, space, 8).map(value =>
@@ -185,9 +246,7 @@ function isNegative(file: Uint8Array, dict: PdfDict, space: ColorSpace | undefin
 
   // Adobe's programs store four inks the other way round. Other programs know that, but PDF files
   // have to say it
-  const own = attempt(() => readJpeg(file).dict);
-
-  return isReversed(dict) !== (own !== undefined && isReversed(own));
+  return isReversed(dict) !== (own !== undefined && isReversed(own.dict));
 }
 
 /** The image without its opacity. */
@@ -196,11 +255,12 @@ function readColors(
   decoded: DecodedStream,
   resources: PdfDict | undefined,
   ink: Ink,
+  shorten: Shorten,
 ): Picture | ImageFile {
   const readSpace = (): ColorSpace => readColorSpace(dict.raw("ColorSpace"), resources);
 
   if (decoded.imageFilter?.name === "DCTDecode") {
-    return jpegFile(decoded.data, dict, attempt(readSpace));
+    return jpegFile(decoded.data, dict, attempt(readSpace), shorten);
   }
 
   if (dict.bool("ImageMask")) {
@@ -212,15 +272,21 @@ function readColors(
       ...readSamples(dict, decoded, 1),
       kind: "palette",
       palette: Uint8Array.from([...color, ...color]),
-      profile: ink.profile,
+      profile: ink.profile && shorten(ink.profile),
       opacity: isReversed(dict) ? Uint8Array.of(0, 255) : Uint8Array.of(255, 0),
     });
   }
 
+  const readShorter = (): ColorSpace => {
+    const space = readSpace();
+
+    return { ...space, profile: space.profile && shorten(space.profile) };
+  };
+
   // JPEG 2000 files can say themselves what their colors are
   return decoded.imageFilter?.name === "JPXDecode"
-    ? readJpeg2000(dict, decoded.data, attempt(readSpace))
-    : readPicture(dict, decoded, readSpace());
+    ? readJpeg2000(dict, decoded.data, attempt(readShorter))
+    : readPicture(dict, decoded, readShorter());
 }
 
 /** The image together with its opacity, in one file if that is possible. */
@@ -281,9 +347,14 @@ const isTooLarge = (first: Samples, second: Samples): boolean =>
   Math.max(first.width, second.width) * Math.max(first.height, second.height) > MAX_JOINED_PIXELS;
 
 /** What can be seen of another image, in gray, or as the file that it is. */
-function readMask(dict: PdfDict, decoded: DecodedStream, isSoft: boolean): Picture | ImageFile {
+function readMask(
+  dict: PdfDict,
+  decoded: DecodedStream,
+  isSoft: boolean,
+  shorten: Shorten,
+): Picture | ImageFile {
   if (decoded.imageFilter?.name === "DCTDecode") {
-    return jpegFile(decoded.data, dict, GRAY);
+    return jpegFile(decoded.data, dict, GRAY, shorten);
   }
 
   if (isSoft) {

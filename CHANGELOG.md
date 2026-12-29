@@ -12,6 +12,9 @@ still change, and this says what you have to change then.
 - **To change:** `annotation.type` and the `style` of `addMarkup()` have the names of PDF files, as tags and
   attachments do: `Highlight`, `Underline`, `StrikeOut`, `Squiggly`, `Link` and `Stamp` instead of the same with a small
   first letter, `Text` instead of `note`, and `FreeText` instead of `textBox`.
+- **To change:** `blend` and the `fit` of links and bookmarks have the names of PDF files as well: `Multiply` instead of
+  `multiply`, `ColorDodge` instead of `color-dodge`, `Fit` instead of `page`, and `FitH` instead of `width`. The `fit` of
+  images stays as it is.
 - **To change:** wrong values for drawings and comments, such as the color `#red`, an `opacity` of 2, or an image that is
   damaged, are no longer an error in production, but [a warning](docs/documents.md#what-is-no-reason-to-stop), and
   something else takes their place. Throw them in `onError` if they have to stop your program.
@@ -39,6 +42,12 @@ still change, and this says what you have to change then.
   links look.
 - New: shapes, lines and text can have [gradients](docs/drawing.md#gradients), such as
   `fill: { linear: ["#06c", "#0cf"] }`, or `radial`.
+- New: [buttons in forms](docs/forms.md#a-button) that send, empty or print a form, or open a page. `readFdf()` reads on
+  the server what they send.
+- Fields that are added with a value get it back when somebody empties the form.
+- New: links and bookmarks can fit [all kinds of parts](docs/documents.md#bookmarks) of a page into the window, such as an area with
+  `FitR`. Bookmarks of other programs that do so no longer show the whole page after documents were merged.
+- Links and bookmarks to a place with a number like `NaN` no longer make it impossible to save the document in production.
 - New: [`page.drawTable()`](docs/drawing.md#tables) draws tables, also over several pages, with cells over several
   columns and rows, and pictures in them. Screen readers know what the cells are.
 - New: comments can be [lines, arrows, rectangles, ellipses, polygons and handwriting](docs/annotations.md#highlight-and-comment):
@@ -81,10 +90,14 @@ still change, and this says what you have to change then.
 - A link or a bookmark to a page of another document is an error at once, and not when the document is saved.
 - `pdf.flatten()` leaves form fields above the comments, as viewers show them, and draws the boxes around the check marks
   of files made with TCPDF.
+- Fields for numbers show them as the form asks for it, such as "1,234.50" for the value "1234.5", or in red if they are
+  less than zero.
 - The text of form fields is where Acrobat puts it, and as large. Before, there was less room for it, so that some texts of
   several lines went on in the next line earlier.
 - Flattening also draws lines, shapes, arrows and handwriting of files that do not say how they look. Highlights like
   that are no longer drawn if they are hidden, and a color that does not exist is not an error anymore.
+- Merging with a document that leaves it to the viewer how its form fields look no longer changes the look of all other
+  fields. Kradat draws the fields of that document now.
 - `page.drawPage()` with a page of another document leaves hidden layers hidden.
 - Text is not read anymore where a rule such as "layer A, and not layer B" hides it, or in a layer that is only for
   printing. `layer.visible` is right for such layers too.
