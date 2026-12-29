@@ -20,6 +20,13 @@ abstract class ToggleField extends PdfField {
     );
   }
 
+  /** States are often only numbers, and the real values are in a list of their own (12.7.4.2.3) */
+  protected optionOf(widget: PdfDict, index: number): string {
+    const options = this.entry("Opt");
+
+    return (Array.isArray(options) ? textOf(options[index]) : undefined) ?? this.stateOf(widget);
+  }
+
   /** The name to use if the file has none. */
   protected usualState(_widget: PdfDict): string {
     return "Yes";
@@ -120,6 +127,13 @@ export class PdfCheckbox extends ToggleField {
 
     this.setState(isOn ? this.stateOf(widget) : undefined);
   }
+
+  /** @internal Whether a text is what viewers send if it is checked. */
+  isOn(text: string): boolean {
+    return this.node.widgets.some((widget, i) =>
+      [this.stateOf(widget), this.optionOf(widget, i)].includes(text),
+    );
+  }
 }
 
 /**
@@ -172,12 +186,5 @@ export class PdfRadioGroup extends ToggleField {
     }
 
     this.setState(this.stateOf(widget));
-  }
-
-  /** States are often only numbers, and the real values are in a list of their own (12.7.4.2.3) */
-  private optionOf(widget: PdfDict, index: number): string {
-    const options = this.entry("Opt");
-
-    return (Array.isArray(options) ? textOf(options[index]) : undefined) ?? this.stateOf(widget);
   }
 }
