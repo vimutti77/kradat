@@ -35,9 +35,9 @@ export interface Mark {
 
 /** Forms can be in each other. Damaged files have forms that contain themselves */
 const MAX_DEPTH = 24;
-/** How many bytes of forms to read for a page, if a few of them use each other many times */
+/** How many bytes of forms and patterns to read for a page. A few can use each other many times */
 const MAX_FORM_BYTES = 1 << 26;
-/** What a form counts at least */
+/** What each of them counts at least */
 const MIN_FORM_BYTES = 1 << 10;
 
 /**
@@ -54,6 +54,8 @@ export abstract class ContentWalker<State extends { matrix: Matrix }> {
   private outerMarks = 0;
   private depth = 0;
   private formBytes = 0;
+  /** Which rules about layers hide content. Pages can use the same one thousands of times */
+  private readonly rules = new Map<PdfDict, boolean>();
 
   constructor(
     protected readonly options: WalkOptions,
@@ -151,32 +153,11 @@ export abstract class ContentWalker<State extends { matrix: Matrix }> {
       return value instanceof PdfRef && isHidden(value);
     }
 
-    // It comes before the older kind of rule (table 99)
-    const rule = dict.array("VE");
+    const known = this.rules.get(dict) ?? isHiddenByRule(dict, isHidden);
 
-    if (rule) {
-      return !isMet(rule, isHidden);
-    }
+    this.rules.set(dict, known);
 
-    const target = dict.get("OCGs");
-    const layers = (Array.isArray(target) ? target : [dict.raw("OCGs")])
-      .filter(layer => layer instanceof PdfRef)
-      .filter(layer => toDict(layer) !== undefined);
-
-    if (layers.length === 0) {
-      return false;
-    }
-
-    switch (dict.name("P")) {
-      case "AllOn":
-        return layers.some(isHidden);
-      case "AnyOff":
-        return !layers.some(isHidden);
-      case "AllOff":
-        return !layers.every(isHidden);
-      default:
-        return layers.every(isHidden);
-    }
+    return known;
   }
 
   private drawObject(value: PdfValue | undefined, resources: PdfDict): void {
@@ -192,7 +173,7 @@ export abstract class ContentWalker<State extends { matrix: Matrix }> {
 
     switch (object.dict.name("Subtype")) {
       case "Form":
-        this.drawForm(object, resources);
+        this.readPart(object, resources, ownMatrix(object).then(this.state.matrix));
         break;
       case "Image":
         this.onImage(object, value instanceof PdfRef ? value : undefined, resources);
@@ -201,42 +182,81 @@ export abstract class ContentWalker<State extends { matrix: Matrix }> {
     }
   }
 
-  private drawForm(form: PdfStream, resources: PdfDict): void {
+  /** Go through a form or a pattern, which have resources of their own. */
+  protected readPart(stream: PdfStream, resources: PdfDict, matrix: Matrix): void {
     if (this.depth >= MAX_DEPTH || this.formBytes > MAX_FORM_BYTES) {
       return;
     }
 
-    const matrix = Matrix.from(form.dict.numbers("Matrix")) ?? Matrix.identity;
-    const { data } = decodeStream(form);
+    const { data } = decodeStream(stream);
 
     this.depth++;
     this.formBytes += Math.max(data.length, MIN_FORM_BYTES);
     // Old files have forms that use what the page has (7.8.3)
-    this.read(data, form.dict.dict("Resources") ?? resources, matrix.then(this.state.matrix));
+    this.read(data, stream.dict.dict("Resources") ?? resources, matrix);
     this.depth--;
   }
 }
 
+/** Whether a rule about layers hides content (8.11.2.2). */
+function isHiddenByRule(dict: PdfDict, isHidden: (layer: PdfRef) => boolean): boolean {
+  // It comes before the older kind of rule (table 99)
+  const rule = dict.array("VE");
+
+  if (rule) {
+    return !isMet(rule, isHidden);
+  }
+
+  const target = dict.get("OCGs");
+  const layers = (Array.isArray(target) ? target : [dict.raw("OCGs")])
+    .filter(layer => layer instanceof PdfRef)
+    .filter(layer => toDict(layer) !== undefined);
+
+  if (layers.length === 0) {
+    return false;
+  }
+
+  switch (dict.name("P")) {
+    case "AllOn":
+      return layers.some(isHidden);
+    case "AnyOff":
+      return !layers.some(isHidden);
+    case "AllOff":
+      return !layers.every(isHidden);
+    default:
+      return layers.every(isHidden);
+  }
+}
+
+/** From the coordinates of a form or a pattern to those around it. */
+export const ownMatrix = ({ dict }: PdfStream): Matrix =>
+  Matrix.from(dict.numbers("Matrix")) ?? Matrix.identity;
+
 /** How deep a rule about layers can go. PDF files can have arrays that contain themselves */
 const MAX_RULE_DEPTH = 10;
+/** How many layers and rules to look at for one rule, where some of them use each other many times */
+const MAX_RULE_STEPS = 10_000;
 
 /** Whether a rule such as "A and not B" lets people see something (8.11.2.2). */
 function isMet(
   [operator, ...items]: readonly PdfValue[],
   isHidden: (layer: PdfRef) => boolean,
   depth = 0,
+  steps = { left: MAX_RULE_STEPS },
 ): boolean {
   const isTrue = (item: PdfValue): boolean => {
     const rule = deref(item);
 
     return Array.isArray(rule)
-      ? isMet(rule, isHidden, depth + 1)
+      ? isMet(rule, isHidden, depth + 1, steps)
       : !(item instanceof PdfRef && isHidden(item));
   };
 
-  if (depth >= MAX_RULE_DEPTH) {
+  if (depth >= MAX_RULE_DEPTH || steps.left <= 0) {
     return true;
   }
+
+  steps.left -= items.length;
 
   switch (nameOf(deref(operator))) {
     case "And":

@@ -137,7 +137,7 @@ it, or only through its low-level objects.
 | Draw HTML                         | –       | –                | –                  | –                         | –                  | in browsers    |
 | PDF/A                             | ✓       | –                | –                  | ✓                         | ✓                  | –              |
 | Tags for screen readers           | ✓       | –                | –                  | –                         | ✓                  | –              |
-| Size in browsers, with fonts      | 159 KB  | 259 KB           | 502 KB             | 399 KB                    | 229 KB             | 131 KB         |
+| Size in browsers, with fonts      | 168 KB  | 259 KB           | 502 KB             | 399 KB                    | 229 KB             | 131 KB         |
 
 Compared in December 2026, with LibPDF 0.5.4, pdf-lib 1.17.1, @cantoo/pdf-lib 2.11.1, PDFKit 0.21.0 and jsPDF 4.2.1.
 The size is that of the code for writing with a font file, minified and compressed with gzip.

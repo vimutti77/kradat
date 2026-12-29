@@ -132,6 +132,8 @@ What comes along with the pages:
 - Attachments, if you take all pages
 - Not [signatures](signatures.md): they are only valid in the document that was signed
 
+Pictures and fonts that are the same in several of the documents, such as a logo, are in the file only once.
+
 A field or an attachment gets another name if there is one with its name already. `renamedFields` and
 `renamedAttachments` list them.
 
@@ -231,16 +233,19 @@ const pdf = PdfDocument.load(formFile, {
 Many values come from data, such as the color of a customer, or a photo that someone uploaded. This is what takes the place
 of one that cannot be:
 
-| Wrong                                                          | Instead                                 |
-| -------------------------------------------------------------- | --------------------------------------- |
-| A color that is none, such as `#red`                           | Black                                   |
-| Parts of a color, or an `opacity`, that do not go from 0 to 1  | The nearest number                      |
-| The width of a line, or its dashes                             | A line that is 1 wide, or without gaps  |
-| The size of a text, its fonts, or a `width` below 0            | 12, Helvetica, or lines that do not end |
-| The path of an SVG                                             | As much of it as can be read            |
-| A `clip`                                                       | Nothing is cut off                      |
-| An image that is damaged                                       | An empty space                          |
-| A position that is no number, or a shape without enough points | It is left out                          |
+| Wrong                                                               | Instead                                 |
+| ------------------------------------------------------------------- | --------------------------------------- |
+| A color that is none, such as `#red`                                | Black                                   |
+| Parts of a color, or an `opacity`, that do not go from 0 to 1       | The nearest number                      |
+| The width of a line, or its dashes                                  | A line that is 1 wide, or without gaps  |
+| The size of a text, its fonts, or a `width` below 0                 | 12, Helvetica, or lines that do not end |
+| The `width` of a table or a column that is no number, or too small  | As wide as the cells need               |
+| A `height` without space for a line or a row, also on the next page | One is drawn, and goes further down     |
+| The path of an SVG                                                  | As much of it as can be read            |
+| A `clip`                                                            | Nothing is cut off                      |
+| An image that is damaged                                            | An empty space                          |
+| A position that is no number, or a shape without enough points      | It is left out                          |
+| The `searchEffortLimit` for columns                                 | 50,000                                  |
 
 ## Show it on a web page
 

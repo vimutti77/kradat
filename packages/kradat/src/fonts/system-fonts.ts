@@ -109,8 +109,9 @@ const FAMILIES: ReadonlyArray<readonly [order: () => Runs, last: number, familie
 
 /** The texts of glyphs in a font of Windows, by the name that PDF files have for it. */
 export function textsOfSystemFont(name: string): ReadonlyMap<number, string> | undefined {
-  // Such as "TimesNewRomanPS-BoldMT" and "Arial,Bold"
+  // Such as "TimesNewRomanPS-BoldMT" and "Arial,Bold". Damaged files can have very long ones
   const family = name
+    .slice(0, 100)
     .toLowerCase()
     .replace(/[^a-z]/g, "")
     .replace(/(?:ps|mt|bold|italic)+$/, "");

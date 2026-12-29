@@ -94,6 +94,16 @@ export type { PageImage } from "./graphics/page-image";
 export { type Box, Matrix, type Point } from "./graphics/matrix";
 export type { PdfStamp } from "./graphics/stamp";
 export type {
+  CellStyle,
+  TableCell,
+  TableColumn,
+  TableLayout,
+  TableOptions,
+  TableRest,
+  TableRow,
+  TableText,
+} from "./graphics/table";
+export type {
   ListNumbering,
   PdfTag,
   Tag,
@@ -137,4 +147,12 @@ export {
   type PdfValue,
 } from "./syntax/values";
 export type { FindOptions } from "./text/find-text";
-export type { Area, PageText, PageTextLine, PageTextSpan, Quad, TextMatch } from "./text/page-text";
+export type {
+  Area,
+  PageText,
+  PageTextLine,
+  PageTextSpan,
+  Quad,
+  ReadTextOptions,
+  TextMatch,
+} from "./text/page-text";
