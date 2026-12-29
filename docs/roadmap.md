@@ -32,7 +32,7 @@ Nothing is decided. The ideas are below.
 Not decided yet:
 
 - Signatures: check if a certificate can be trusted, or was revoked
-- Images: read those with JBIG2, which scanners make. JPEG 2000 as files that all programs open. Maybe with plugins
+- Images: JPEG 2000 as files that all programs open. Maybe with a plugin
 - Images: the exact colors when those for printing become those of screens, with their color profile
 - Drawing: gradients with colors that can be seen through more and more
 - PDF/A: colors in CMYK, with a profile of the printer

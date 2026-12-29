@@ -10,6 +10,7 @@ import { rowSize } from "./compress-pixels";
 import { decodeFax } from "./fax";
 import type { Ink } from "./fill";
 import { componentsOfProfile, type ImageData } from "./image";
+import { decodeJbig2 } from "./jbig2";
 import { readJpeg, withProfile } from "./jpeg";
 import { type PngPixels, writePng } from "./write-png";
 
@@ -52,11 +53,14 @@ export interface ImageFile {
 /**
  * Hears of an image that cannot be read, or a part of it, and how it goes on. It throws if that is
  * a reason to stop.
+ *
+ * @param isWarning Whether that is no reason, because the rest of the image is there
  */
-export type ReportImage = (error: PdfError, outcome: string) => void;
+export type ReportImage = (error: PdfError, outcome: string, isWarning?: boolean) => void;
 
 const NO_FILE = "\nThere is no file of it: toFile() gives undefined";
 const NO_OPACITY = "\nThe file of the picture does not have what is transparent";
+const NOT_WHOLE = "\nThe file has the rest of the picture";
 
 /** Data can end too early, but then most often the size is wrong if more than this is not there */
 const MAX_LOST_BYTES = 1 << 26;
@@ -64,6 +68,12 @@ const MAX_LOST_BYTES = 1 << 26;
 const MAX_KEY_COMPONENTS = 6;
 /** Colors and opacity that would have more pixels than this together become two files */
 const MAX_JOINED_PIXELS = 1 << 26;
+
+/** The data of a picture, and what comes out while it is read */
+interface Source extends DecodedStream {
+  /** What is wrong with parts of it that are not there */
+  problems: PdfError[];
+}
 
 /** Samples as they are in the PDF file, in rows of whole bytes */
 interface Samples {
@@ -134,24 +144,23 @@ export function imageFile(
         ? undefined
         : profile;
   // Not inside of each other: what `report` throws would be reported again
-  const colors = attempt(
-    () => readColors(image, resources, ink, shorten),
-    error => report(error, NO_FILE),
-  );
-  const mask =
-    colors &&
-    attempt(
-      () => readMask(dict, shorten),
-      error => report(error, NO_OPACITY),
+  const tryTo = <T>(read: (problems: PdfError[]) => T, outcome: string): T | undefined => {
+    const problems: PdfError[] = [];
+    const result = attempt(
+      () => read(problems),
+      error => report(error, outcome),
     );
 
-  return (
-    colors &&
-    attempt(
-      () => joinedFile(dict, colors, mask),
-      error => report(error, NO_FILE),
-    )
-  );
+    for (const problem of result === undefined ? [] : problems) {
+      report(problem, NOT_WHOLE, true);
+    }
+
+    return result;
+  };
+  const colors = tryTo(problems => readColors(image, resources, ink, shorten, problems), NO_FILE);
+  const mask = colors && tryTo(problems => readMask(dict, shorten, problems), NO_OPACITY);
+
+  return colors && tryTo(() => joinedFile(dict, colors, mask), NO_FILE);
 }
 
 /** What is in the PDF file as other programs read it */
@@ -229,9 +238,10 @@ function readColors(
   resources: PdfDict | undefined,
   ink: Ink,
   shorten: Shorten,
+  problems: PdfError[],
 ): Picture | ImageFile {
   const { dict } = image;
-  const decoded = decodeStream(image);
+  const decoded: Source = { ...decodeStream(image), problems };
   const readSpace = (): ColorSpace => readColorSpace(dict.raw("ColorSpace"), resources);
   const stored = storedFile(decoded, dict, readSpace, shorten);
 
@@ -319,7 +329,11 @@ const isTooLarge = (first: Samples, second: Samples): boolean =>
   Math.max(first.width, second.width) * Math.max(first.height, second.height) > MAX_JOINED_PIXELS;
 
 /** The image that says what can be seen of another one, in gray, or as the file that it is. */
-function readMask(dict: PdfDict, shorten: Shorten): Picture | ImageFile | undefined {
+function readMask(
+  dict: PdfDict,
+  shorten: Shorten,
+  problems: PdfError[],
+): Picture | ImageFile | undefined {
   const soft = dict.stream("SMask");
   const hard = dict.stream("Mask");
   const mask = soft ?? hard;
@@ -329,7 +343,7 @@ function readMask(dict: PdfDict, shorten: Shorten): Picture | ImageFile | undefi
     return undefined;
   }
 
-  const decoded = decodeStream(mask);
+  const decoded: Source = { ...decodeStream(mask), problems };
   const picture =
     storedFile(decoded, mask.dict, () => GRAY, shorten) ?? readPicture(mask.dict, decoded, GRAY);
 
@@ -339,7 +353,7 @@ function readMask(dict: PdfDict, shorten: Shorten): Picture | ImageFile | undefi
     : { ...picture, decode: isReversed(mask.dict) ? [0, 1] : [1, 0] };
 }
 
-function readPicture(dict: PdfDict, decoded: DecodedStream, space: ColorSpace): Picture {
+function readPicture(dict: PdfDict, decoded: Source, space: ColorSpace): Picture {
   const samples = readSamples(dict, decoded, space.components);
 
   return { samples, space, decode: readDecode(dict, space, samples.bits) };
@@ -348,14 +362,14 @@ function readPicture(dict: PdfDict, decoded: DecodedStream, space: ColorSpace): 
 /** The samples of an image, which can be compressed for black and white. */
 function readSamples(
   dict: PdfDict,
-  { data, imageFilter: filter }: DecodedStream,
+  { data, imageFilter: filter, problems }: Source,
   components: number,
 ): Samples {
   const width = dict.number("Width") ?? 0;
   const height = dict.number("Height") ?? 0;
   const isStencil = dict.bool("ImageMask") === true;
-  const bits =
-    isStencil || filter?.name === "CCITTFaxDecode" ? 1 : (dict.number("BitsPerComponent") ?? 8);
+  const isBlackAndWhite = filter?.name === "CCITTFaxDecode" || filter?.name === "JBIG2Decode";
+  const bits = isStencil || isBlackAndWhite ? 1 : (dict.number("BitsPerComponent") ?? 8);
 
   if (
     !(width >= 1 && height >= 1) ||
@@ -374,10 +388,24 @@ function readSamples(
     const columns = Math.max(1, filter.params?.number("Columns") ?? 1728);
 
     samples = placeFor(rowSize(columns, 1) * height).fill(0xff);
-    decodeFax(data, filter.params, columns, samples);
+
+    if (!decodeFax(data, filter.params, columns, samples).isWhole) {
+      problems.push(new PdfError("invalid-file", "Rows of a fax picture are damaged or missing"));
+    }
 
     if (rowSize(columns, 1) !== rowSize(width, 1)) {
       samples = cropRows(samples, rowSize(columns, 1), rowSize(width, 1), height);
+    }
+  } else if (filter?.name === "JBIG2Decode") {
+    const shared = filter.params?.stream("JBIG2Globals");
+
+    const streams = shared ? [decodeStream(shared).data, data] : [data];
+    const { pixels, problem } = decodeJbig2(streams, width, height);
+
+    samples = pixels;
+
+    if (problem) {
+      problems.push(problem);
     }
   } else if (filter) {
     throw new PdfError("unsupported", `Pictures with ${filter.name} cannot be read`);
@@ -389,6 +417,8 @@ function readSamples(
 
   if (samples.length < size) {
     // The end of it is lost
+    problems.push(new PdfError("invalid-file", "A picture of the PDF file ends too early"));
+
     const all = placeFor(size);
 
     all.set(samples);

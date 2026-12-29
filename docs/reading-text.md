@@ -90,7 +90,8 @@ for (const [index, image] of page.readImages().entries()) {
 }
 ```
 
-- Most photos are JPEG files, which come out as they were put in, without losing quality. Others become PNG files.
+- Most photos are JPEG files, which come out as they were put in, without losing quality. Others become PNG files, also
+  black and white scans with JBIG2 or from fax machines.
 - Files have the color profile of the image. If only the document has it, a JPEG file gets it, so that it shows the same
   colors in other programs. You can [choose how much of it](#color-profiles).
 - An image that is on the page more than once is there as often, and all of them have the same `ref`.
@@ -106,9 +107,10 @@ for (const [index, image] of page.readImages().entries()) {
 - In PNG files, colors for printing become those of screens. This is close, but not exact.
 - JPEG 2000 files also come out as they are, but few programs open them.
 
-Kradat cannot read images with JBIG2, which some scanners make, and damaged ones. That is
-[no reason to stop](documents.md#what-is-no-reason-to-stop): an error during development, and a warning in production,
-where `toFile()` gives `undefined`. If only the opacity cannot be read, you get the file without it.
+Some images are too damaged to read. That is [no reason to stop](documents.md#what-is-no-reason-to-stop): an error
+during development, and a warning in production, where `toFile()` gives `undefined`. If only the opacity cannot be read,
+you get the file without it. If only a part of an image is missing, you get the rest of it, with a warning during
+development as well.
 
 What looks like an image can also be drawn with lines and text, such as many logos and charts. That is not one of the
 images.
