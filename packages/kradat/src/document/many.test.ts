@@ -3,6 +3,7 @@
  * change went through all the others again, they would run into the time limit.
  */
 
+import { makePdf, ONE_PAGE, streamSource } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 
 import type { PdfLink } from "../annotations/annotation";
@@ -11,6 +12,8 @@ import { PdfDict, PdfName, PdfString } from "../syntax/values";
 import { PdfDocument } from "./document";
 
 const COLORS = ["#000", "#c00"] as const;
+
+const FONT = "<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>";
 
 const place = { x: 10, y: 10, width: 50, height: 12 };
 
@@ -32,6 +35,21 @@ describe("many", () => {
 
     expect(pdf.pages).toHaveLength(20_000);
     expect(pdf.catalog.dict("Pages")?.number("Count")).toBe(20_000);
+  });
+
+  it("marks in each other", () => {
+    const count = 60_000;
+    const pdf = PdfDocument.load(
+      makePdf({
+        objects: {
+          ...ONE_PAGE,
+          3: `<</Type/Page/Parent 2 0 R/MediaBox[0 0 999999 100]/Contents 4 0 R/Resources<</Font<</F ${FONT}>>>>>>`,
+          4: streamSource(`BT /F 10 Tf ${"/P BMC ".repeat(count)}${"(a) Tj ".repeat(count)}ET`),
+        },
+      }),
+    );
+
+    expect(pdf.pages[0].readText().text).toHaveLength(count);
   });
 
   it("files that have an attachment with the same name", () => {

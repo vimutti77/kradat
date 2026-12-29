@@ -157,6 +157,8 @@ class GlyphReader {
   private state = INITIAL;
   private saved: State[] = [];
   private readonly marks: Mark[] = [];
+  /** How many of them are hidden. Damaged files can have very many marks, so nothing goes through them */
+  private hiddenMarks = 0;
   /** How many of the marks are from outside of the form that is being read */
   private outerMarks = 0;
   /** Where the next glyph goes, and where the line started */
@@ -307,7 +309,7 @@ class GlyphReader {
   }
 
   private get isHidden(): boolean {
-    return this.marks.some(mark => mark.isHidden);
+    return this.hiddenMarks > 0;
   }
 
   private show(value: PdfValue | undefined): void {
@@ -378,19 +380,19 @@ class GlyphReader {
     const [tag, value] = operands;
     const properties =
       value instanceof PdfName ? resources.dict("Properties")?.raw(value.text) : value;
-    const dict = toDict(properties);
+    const isHidden = isName(tag, "OC") && this.isLayerHidden(properties);
+    const actualText = toDict(properties)?.text("ActualText");
 
-    this.marks.push({
-      isHidden: isName(tag, "OC") && this.isLayerHidden(properties),
-      actualText: dict?.text("ActualText"),
-      start: this.glyphs.length,
-    });
+    this.marks.push({ isHidden, actualText, start: this.glyphs.length });
+    this.hiddenMarks += Number(isHidden);
   }
 
   /** Give the glyphs the text that they stand for together (14.9.4). */
   private endMark(): void {
     // A form cannot end what was started outside of it
     const mark = this.marks.length > this.outerMarks ? this.marks.pop() : undefined;
+
+    this.hiddenMarks -= Number(mark?.isHidden ?? false);
 
     if (mark?.actualText === undefined || mark.start >= this.glyphs.length) {
       return;
