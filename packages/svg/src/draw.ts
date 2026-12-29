@@ -1,6 +1,7 @@
 /** Draws the elements of an SVG file. */
 
 import {
+  type BlendMode,
   type Box,
   type Canvas,
   type Color,
@@ -71,11 +72,24 @@ const CONTAINERS = new Set(["svg", "g", "a", "switch", "use", "symbol"]);
 
 const WHITE: Color = "#fff";
 
-const BLENDS = [
-  ...["multiply", "screen", "overlay", "darken", "lighten", "color-dodge", "color-burn"],
-  ...["hard-light", "soft-light", "difference", "exclusion", "hue", "saturation", "color"],
-  "luminosity",
-] as const;
+/** What CSS calls the ways to mix colors, and what PDF files do */
+const BLENDS: ReadonlyMap<string | undefined, BlendMode> = new Map([
+  ["multiply", "Multiply"],
+  ["screen", "Screen"],
+  ["overlay", "Overlay"],
+  ["darken", "Darken"],
+  ["lighten", "Lighten"],
+  ["color-dodge", "ColorDodge"],
+  ["color-burn", "ColorBurn"],
+  ["hard-light", "HardLight"],
+  ["soft-light", "SoftLight"],
+  ["difference", "Difference"],
+  ["exclusion", "Exclusion"],
+  ["hue", "Hue"],
+  ["saturation", "Saturation"],
+  ["color", "Color"],
+  ["luminosity", "Luminosity"],
+]);
 
 export class Painter {
   /** Those that are being drawn, so that none of them is drawn in itself */
@@ -269,7 +283,7 @@ export class Painter {
     const cuts = this.cutsOf(element, style, viewport);
 
     if (cuts && opacity > 0) {
-      const blend = style.choice("mix-blend-mode", ...BLENDS);
+      const blend = BLENDS.get(style.get("mix-blend-mode")?.toLowerCase());
       const masks = this.maskOf(element, style, viewport);
       const isolate =
         this.svg.hasBlending &&

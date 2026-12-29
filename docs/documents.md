@@ -170,6 +170,24 @@ for (const bookmark of pdf.bookmarks) {
 }
 ```
 
+Bookmarks and [links](annotations.md#add-links) can also say how much of the page to show. `zoom: 1.5` is 150%, and with `fit`,
+the viewer zooms until something fits into its window:
+
+```ts
+const [page] = pdf.pages;
+
+pdf.bookmarks.add({ title: "Overview", page, fit: "Fit" });
+pdf.bookmarks.add({ title: "Map", page, fit: "FitR", x: 40, y: 200, width: 300, height: 200 });
+```
+
+| `fit`                          | What fits into the window                                     |
+| ------------------------------ | ------------------------------------------------------------- |
+| `"Fit"`                        | The whole page                                                |
+| `"FitH"`                       | Its width, with `y` at the top                                |
+| `"FitV"`                       | Its height, with `x` at the left edge                         |
+| `"FitR"`                       | The area of `x`, `y`, `width` and `height`                    |
+| `"FitB"`, `"FitBH"`, `"FitBV"` | As the first three, but without the empty margins of the page |
+
 ## Attachments
 
 ```ts

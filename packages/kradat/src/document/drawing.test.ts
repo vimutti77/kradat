@@ -458,7 +458,7 @@ describe("Shapes", () => {
 
     page.drawRectangle({ ...box, opacity: 0.5 });
     page.drawRectangle({ ...box, opacity: 0.5 });
-    page.drawRectangle({ ...box, blend: "color-dodge" });
+    page.drawRectangle({ ...box, blend: "ColorDodge" });
 
     const states = contentOf(page).filter(line => line.endsWith("gs"));
 
@@ -977,7 +977,7 @@ describe("Groups", () => {
     const page = newPage();
 
     page.drawGroup({ isolate: true }, group => {
-      group.drawRectangle({ ...AT, width: 1, height: 1, blend: "multiply" });
+      group.drawRectangle({ ...AT, width: 1, height: 1, blend: "Multiply" });
     });
 
     const form = page.dict.dict("Resources")?.dict("XObject")?.stream("X1");

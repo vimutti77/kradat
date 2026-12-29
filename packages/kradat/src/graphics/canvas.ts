@@ -567,7 +567,7 @@ export abstract class Canvas {
     // It is mixed as a whole, not each part of it with the ones below
     const isMixed =
       !extent &&
-      (isolate || (opacity ?? 1) !== 1 || (blend ?? "normal") !== "normal" || mask !== undefined);
+      (isolate || (opacity ?? 1) !== 1 || (blend ?? "Normal") !== "Normal" || mask !== undefined);
 
     if (layer) {
       this.checkObject(layer.ref);
@@ -855,7 +855,7 @@ export abstract class Canvas {
   ): void {
     const opacity = opacityOf(state.opacity, this.context);
 
-    if ((opacity ?? 1) !== 1 || (blend ?? "normal") !== "normal" || mask) {
+    if ((opacity ?? 1) !== 1 || (blend ?? "Normal") !== "Normal" || mask) {
       const ref = this.context.states.get({ opacity, blend, mask });
 
       out.op("gs", `/${resources.nameOf("ExtGState", ref)}`);

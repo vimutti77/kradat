@@ -103,6 +103,10 @@ In the repository, all packages are `private`, so that none of them is published
   What is no mistake, but can look a little different, goes to `warn()`: that is a warning in development too.
 - Comments say why, or name the part of ISO 32000-1 that asks for something.
 - What changes in the API changes in `docs/` too. `docs.test.ts` runs every example there.
+- Names in the API: options and properties are written as in JavaScript and on the web, such as `url` and `fillRule`. Values
+  that are written into the file as they are have the name of the PDF standard, such as `tag: "H1"`,
+  `type: "SubmitForm"` and `blend: "Multiply"`. Values that Kradat translates are words of CSS or plain ones, such as
+  `color: "#fff"` and `align: "left"`. Page labels are `LowerRoman`, although the file only has `r` for that.
 - Everything public has a comment, which the web site shows: `bun run site` says what has none. `@param` is for
   what the comment does not explain. Options say what happens without them, as "Defaults to …" if they have a value.
 - Do not copy code from other libraries. Write from the specifications.

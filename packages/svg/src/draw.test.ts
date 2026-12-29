@@ -144,6 +144,25 @@ describe("Groups", () => {
     ]);
   });
 
+  it("know all ways to mix colors by their names in CSS", () => {
+    const names = [
+      ...["multiply", "screen", "overlay", "darken", "lighten", "color-dodge", "color-burn"],
+      ...["hard-light", "soft-light", "difference", "exclusion", "hue", "saturation", "color"],
+      ...["luminosity", "Color-Dodge", "normal", "other"],
+    ];
+    const blends = names.map(name =>
+      drawn(`<rect width="5" height="5" style="mix-blend-mode: ${name}"/>`)
+        .find(line => line.startsWith("blend "))
+        ?.slice(6),
+    );
+
+    expect(blends).toEqual([
+      ...["Multiply", "Screen", "Overlay", "Darken", "Lighten", "ColorDodge", "ColorBurn"],
+      ...["HardLight", "SoftLight", "Difference", "Exclusion", "Hue", "Saturation", "Color"],
+      ...["Luminosity", "ColorDodge", undefined, undefined],
+    ]);
+  });
+
   it("have one element for each language", () => {
     expect(
       drawn(`<switch><foreignObject/><rect width="1" height="1" systemLanguage="th"/>

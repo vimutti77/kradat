@@ -92,7 +92,7 @@ describe("drawSvg", () => {
   });
 
   it("can turn it, and let what is behind it through", () => {
-    expect(placed({ x: 5, y: 6, rotate: 90, opacity: 0.5, blend: "multiply" }).slice(0, 5)).toEqual(
+    expect(placed({ x: 5, y: 6, rotate: 90, opacity: 0.5, blend: "Multiply" }).slice(0, 5)).toEqual(
       [...["0 1 -1 0 5 6 cm", "opacity 0.5", "blend Multiply", "group (", "0.75 0 0 0.75 0 0 cm"]],
     );
   });

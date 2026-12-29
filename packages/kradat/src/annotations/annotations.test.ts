@@ -123,7 +123,7 @@ describe("reading annotations", () => {
       undefined,
     ]);
     expect(links[1].destination).toEqual({ page, x: 0, y: 30 });
-    expect(links[2].destination).toEqual({ page, fit: "page" });
+    expect(links[2].destination).toEqual({ page, fit: "Fit" });
     expect(links[3].destination).toBeUndefined();
   });
 

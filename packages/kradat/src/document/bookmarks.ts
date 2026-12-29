@@ -219,13 +219,13 @@ export class PdfBookmark extends BookmarkList {
 
   /** Change where it leads to, or how it looks. What you leave out stays as it is. */
   set(options: Omit<BookmarkOptions, "title" | "before" | "open">): void {
-    const { page, x, y, fit, zoom, url, bold, italic, color } = options;
+    const { page, x, y, width, height, fit, zoom, url, bold, italic, color } = options;
     const { dict } = this;
 
     if (page) {
-      setTarget(dict, { page, x, y, fit, zoom }, this.context.objects);
+      setTarget(dict, { page, x, y, width, height, fit, zoom }, this.context);
     } else if (url !== undefined) {
-      setTarget(dict, { url }, this.context.objects);
+      setTarget(dict, { url }, this.context);
     }
 
     if (bold !== undefined || italic !== undefined) {
