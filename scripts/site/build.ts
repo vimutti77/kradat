@@ -22,18 +22,25 @@ interface Page {
   path: string;
   /** In the list of pages */
   name: string;
-  /** The heading above it in the list of pages */
+  /** The part of the list of pages that it is in. People can close these parts */
   group?: string;
   /** For search engines, in the words that people search for. The heading of the page is shorter */
   title: string;
   description: string;
 }
 
-const guide = (id: string, name: string, title: string, description: string): Page => ({
+/** The part of the list is a folder in the address as well. */
+const doc = (
+  group: string | undefined,
+  id: string,
+  name: string,
+  title: string,
+  description: string,
+): Page => ({
   source: `docs/${id}.md`,
-  path: `${id}.html`,
+  path: `${group ? `${group.toLowerCase()}/` : ""}${id}.html`,
   name,
-  group: "Guides",
+  group,
   title: `${title} – Kradat`,
   description,
 });
@@ -47,67 +54,76 @@ const pages: Page[] = [
     description:
       "Read, edit, create, fill in, sign and protect PDF documents with TypeScript. The same code runs in Bun, Node.js and browsers, without dependencies.",
   },
-  guide(
+  doc(
+    undefined,
     "get-started",
     "Get started",
     "Make your first PDF file with Bun, Node.js or a browser",
     "Install Kradat, make a PDF file with a few lines of code, and change it, step by step.",
   ),
-  guide(
+  doc(
+    "Guides",
     "documents",
     "Documents and pages",
     "Open, merge, split and protect PDF files in TypeScript",
     "How to open, save, merge and split PDF files, protect them with a password, and add bookmarks and attachments, in Bun, Node.js and browsers.",
   ),
-  guide(
+  doc(
+    "Guides",
     "drawing",
     "Drawing",
     "Create PDF files in TypeScript, with text, fonts and images",
     "How to create a PDF file, or draw on one: text in many languages, fonts, images, shapes, watermarks, and an invoice with a table.",
   ),
-  guide(
+  doc(
+    "Guides",
     "reading-text",
     "Reading text",
     "Extract and find text in PDF files with TypeScript",
     "How to extract the text of a PDF file, and find words with their positions on the page, in Bun, Node.js and browsers.",
   ),
-  guide(
+  doc(
+    "Guides",
     "annotations",
     "Links and comments",
     "Add links, highlights and comments to PDF files in TypeScript",
     "How to add links, highlights, notes and stamps to a PDF file, and how to read, change, remove and flatten them.",
   ),
-  guide(
+  doc(
+    "Guides",
     "forms",
     "Forms",
     "Fill in, create and flatten PDF forms in TypeScript",
     "How to fill in a PDF form with code, read its fields, add new ones and flatten them, in Bun, Node.js and browsers.",
   ),
-  guide(
+  doc(
+    "Guides",
     "signatures",
     "Signatures",
     "Sign PDF files and check their signatures in TypeScript",
     "How to sign a PDF file with a certificate from a P12 file, a cloud service or a card, add a timestamp, and check who has signed.",
   ),
-  guide(
+  doc(
+    "Guides",
     "pdf-a",
     "PDF/A",
     "Make PDF/A documents and Factur-X invoices in TypeScript",
     "How to make a PDF/A file for archives with code, attach the XML of an invoice such as Factur-X, ZUGFeRD or the e-Tax invoice of Thailand, and find out what is not allowed.",
   ),
-  {
-    ...guide(
-      "api",
-      "API",
-      "API",
-      "Everything that Kradat has, on one page: documents, pages, drawing, text, forms, fonts, images, signatures and plugins.",
-    ),
-    group: "Reference",
-  },
-  {
-    ...guide("roadmap", "Roadmap", "Roadmap", "What Kradat can do already, and what comes next."),
-    group: "Reference",
-  },
+  doc(
+    "Reference",
+    "api",
+    "API",
+    "API",
+    "Everything that Kradat has, on one page: documents, pages, drawing, text, forms, fonts, images, signatures and plugins.",
+  ),
+  doc(
+    "Reference",
+    "roadmap",
+    "Roadmap",
+    "Roadmap",
+    "What Kradat can do already, and what comes next.",
+  ),
 ];
 
 const pageOf = new Map(pages.map(page => [page.source, page]));
@@ -132,8 +148,14 @@ const contents = new Map(
   ),
 );
 
+/** The address of a file of the site, as seen from a page. That way, the site works in every folder. */
+const linkTo = (path: string, { path: from }: Page): string =>
+  (from.includes("/") ? "../" : "") + path || "./";
+
 /** Where a link of the repository leads to on the site. */
-async function resolveLink(link: string, { source }: Page): Promise<string> {
+async function resolveLink(link: string, from: Page): Promise<string> {
+  const { source } = from;
+
   if (/^https?:/.test(link)) {
     return link;
   }
@@ -149,7 +171,7 @@ async function resolveLink(link: string, { source }: Page): Promise<string> {
   }
 
   if (target.startsWith("docs/images/")) {
-    return target.slice("docs/".length);
+    return linkTo(target.slice("docs/".length), from);
   }
 
   const hash = id ? `#${id}` : "";
@@ -158,7 +180,7 @@ async function resolveLink(link: string, { source }: Page): Promise<string> {
     return `${repository}/blob/main/${target}${hash}`;
   }
 
-  return path ? `${page.path || "./"}${hash}` : hash;
+  return path ? `${linkTo(page.path, from)}${hash}` : hash;
 }
 
 const unescape = (html: string): string =>
@@ -216,7 +238,7 @@ async function contentOf(page: Page): Promise<string> {
 /** The list of pages, with the parts of the one that is open. */
 function navigationOf(page: Page): string {
   const itemOf = (other: Page): string => {
-    const link = `<a href="${other.path || "./"}"${other === page ? ' aria-current="page"' : ""}>${other.name}</a>`;
+    const link = `<a href="${linkTo(other.path, page)}"${other === page ? ' aria-current="page"' : ""}>${other.name}</a>`;
 
     if (other !== page || !page.path) {
       return `<li>${link}</li>`;
@@ -232,11 +254,26 @@ function navigationOf(page: Page): string {
   return [...new Set(pages.map(({ group }) => group))]
     .map(group => {
       const items = pages.filter(other => other.group === group).map(itemOf);
+      const list = `<ul>\n${items.join("\n")}\n</ul>`;
 
-      return `${group ? `<p>${group}</p>\n` : ""}<ul>\n${items.join("\n")}\n</ul>`;
+      return group ? `<details open>\n<summary>${group}</summary>\n${list}\n</details>` : list;
     })
     .join("\n");
 }
+
+/** Keeps the parts of the list closed that somebody has closed, also on the next page. */
+const rememberClosed = `<script>
+for (const group of document.querySelectorAll("nav details")) {
+  const summary = group.querySelector("summary");
+  const key = "kradat closed " + summary.textContent;
+
+  group.open = !localStorage.getItem(key);
+  // This comes before the change
+  summary.addEventListener("click", () =>
+    group.open ? localStorage.setItem(key, "yes") : localStorage.removeItem(key),
+  );
+}
+</script>`;
 
 async function render(page: Page): Promise<string> {
   const title = Bun.escapeHTML(page.title);
@@ -257,18 +294,19 @@ async function render(page: Page): Promise<string> {
 <meta property="og:url" content="${address}${page.path}">
 <meta name="color-scheme" content="light dark">
 <meta name="google-site-verification" content="${googleVerification}">
-<link rel="icon" href="icon.svg">
-<link rel="stylesheet" href="style.css">
+<link rel="icon" href="${linkTo("icon.svg", page)}">
+<link rel="stylesheet" href="${linkTo("style.css", page)}">
 </head>
 <body>
 <header>
-<a class="home" href="./">Kradat</a>
+<a class="home" href="${linkTo("", page)}">Kradat</a>
 <a href="https://www.npmjs.com/package/kradat">npm</a>
 <a href="${repository}">GitHub</a>
 </header>
 <nav aria-label="Pages">
 ${navigationOf(page)}
 </nav>
+${rememberClosed}
 <main>
 ${await contentOf(page)}
 </main>
