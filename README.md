@@ -146,10 +146,13 @@ Is something wrong or out of date? [Tell us](https://github.com/vimutti77/kradat
 
 ## Documentation
 
+As web pages: [vimutti77.github.io/kradat](https://vimutti77.github.io/kradat/)
+
 **[API](docs/api.md)**: everything that there is, on one page
 
 Guides:
 
+- [Get started](docs/get-started.md): make your first document, step by step
 - [Documents and pages](docs/documents.md): open, save, merge, split, protect, bookmarks, attachments
 - [Drawing](docs/drawing.md): text and fonts, shapes, images, stamps, layers
 - [Reading text](docs/reading-text.md): extract and find text, with its positions

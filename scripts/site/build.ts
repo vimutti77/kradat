@@ -22,6 +22,8 @@ interface Page {
   path: string;
   /** In the list of pages */
   name: string;
+  /** The heading above it in the list of pages */
+  group?: string;
   /** For search engines, in the words that people search for. The heading of the page is shorter */
   title: string;
   description: string;
@@ -31,6 +33,7 @@ const guide = (id: string, name: string, title: string, description: string): Pa
   source: `docs/${id}.md`,
   path: `${id}.html`,
   name,
+  group: "Guides",
   title: `${title} – Kradat`,
   description,
 });
@@ -44,6 +47,12 @@ const pages: Page[] = [
     description:
       "Read, edit, create, fill in, sign and protect PDF documents with TypeScript. The same code runs in Bun, Node.js and browsers, without dependencies.",
   },
+  guide(
+    "get-started",
+    "Get started",
+    "Make your first PDF file with Bun, Node.js or a browser",
+    "Install Kradat, make a PDF file with a few lines of code, and change it, step by step.",
+  ),
   guide(
     "documents",
     "Documents and pages",
@@ -86,13 +95,19 @@ const pages: Page[] = [
     "Make PDF/A documents and Factur-X invoices in TypeScript",
     "How to make a PDF/A file for archives with code, attach the XML of an invoice such as Factur-X, ZUGFeRD or the e-Tax invoice of Thailand, and find out what is not allowed.",
   ),
-  guide(
-    "api",
-    "API",
-    "API",
-    "Everything that Kradat has, on one page: documents, pages, drawing, text, forms, fonts, images, signatures and plugins.",
-  ),
-  guide("roadmap", "Roadmap", "Roadmap", "What Kradat can do already, and what comes next."),
+  {
+    ...guide(
+      "api",
+      "API",
+      "API",
+      "Everything that Kradat has, on one page: documents, pages, drawing, text, forms, fonts, images, signatures and plugins.",
+    ),
+    group: "Reference",
+  },
+  {
+    ...guide("roadmap", "Roadmap", "Roadmap", "What Kradat can do already, and what comes next."),
+    group: "Reference",
+  },
 ];
 
 const pageOf = new Map(pages.map(page => [page.source, page]));
@@ -200,7 +215,7 @@ async function contentOf(page: Page): Promise<string> {
 
 /** The list of pages, with the parts of the one that is open. */
 function navigationOf(page: Page): string {
-  const items = pages.map(other => {
+  const itemOf = (other: Page): string => {
     const link = `<a href="${other.path || "./"}"${other === page ? ' aria-current="page"' : ""}>${other.name}</a>`;
 
     if (other !== page || !page.path) {
@@ -212,9 +227,15 @@ function navigationOf(page: Page): string {
       .html.matchAll(/<h2 id="[^"]+">(<a href="#[^"]+">.*?<\/a>)<\/h2>/g);
 
     return `<li>${link}<ul>${[...parts].map(([, part]) => `<li>${part}</li>`).join("")}</ul></li>`;
-  });
+  };
 
-  return `<ul>${items.join("\n")}</ul>`;
+  return [...new Set(pages.map(({ group }) => group))]
+    .map(group => {
+      const items = pages.filter(other => other.group === group).map(itemOf);
+
+      return `${group ? `<p>${group}</p>\n` : ""}<ul>\n${items.join("\n")}\n</ul>`;
+    })
+    .join("\n");
 }
 
 async function render(page: Page): Promise<string> {
