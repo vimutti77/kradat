@@ -65,7 +65,7 @@ export function drawMarkup(canvas: Canvas, quads: readonly Quad[], look: MarkupL
 
     if (style === "Highlight") {
       // The letters stay as dark as they are
-      canvas.drawPath(`${pathOf(quad)} Z`, { fill: color, opacity, blend: "multiply" });
+      canvas.drawPath(`${pathOf(quad)} Z`, { fill: color, opacity, blend: "Multiply" });
       continue;
     }
 

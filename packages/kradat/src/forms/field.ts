@@ -299,17 +299,29 @@ export abstract class PdfField {
     value: PdfValue | undefined,
     content: (frame: Frame, widget: PdfDict) => Drawing,
   ) {
+    this.draw(content, {
+      change: () => {
+        this.dict.set("V", value);
+        // The same text with its formatting, which viewers would go on to show
+        this.dict.delete("RV");
+      },
+    });
+  }
+
+  /** Change something and draw the field, or do nothing of that if it cannot be drawn. */
+  protected draw(
+    content: (frame: Frame, widget: PdfDict) => Drawing,
+    { change, widgets = this.node.widgets }: { change: () => void; widgets?: readonly PdfDict[] },
+  ) {
     const { context } = this.form.objects;
-    const drawings = this.node.widgets.map(widget => {
+    const drawings = widgets.map(widget => {
       const frame = readFrame(widget);
 
       return { widget, frame, content: content(frame, widget) };
     });
 
     this.form.change();
-    this.dict.set("V", value);
-    // The same text with its formatting, which viewers would go on to show
-    this.dict.delete("RV");
+    change();
 
     for (const { widget, frame, content } of drawings) {
       setContent(context, widget, frame, content, !this.form.isOutdated);

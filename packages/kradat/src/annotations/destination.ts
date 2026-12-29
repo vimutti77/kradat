@@ -1,8 +1,20 @@
 /** Places in a document that bookmarks and links lead to (ISO 32000-1, 12.3.2). */
 
 import type { PdfPage } from "../document/page";
+import { boxFromArray } from "../graphics/matrix";
 import { findInNameTree } from "../syntax/name-tree";
 import { deref, PdfDict, PdfName, PdfString, type PdfValue } from "../syntax/values";
+
+/**
+ * What of a page fits into the window (Table 151):
+ *
+ * - `Fit`: the whole page
+ * - `FitH`: its width, with `y` at the top
+ * - `FitV`: its height, with `x` at the left edge
+ * - `FitR`: the area of `x`, `y`, `width` and `height`
+ * - `FitB`, `FitBH`, `FitBV`: as the first three, but without the empty margins of the page
+ */
+export type DestinationFit = "Fit" | "FitH" | "FitV" | "FitR" | "FitB" | "FitBH" | "FitBV";
 
 /** A place in the document. */
 export interface Destination {
@@ -15,27 +27,46 @@ export interface Destination {
   x?: number;
   /** What to show at the top. Defaults to the top of the page */
   y?: number;
-  /** Show the whole page, or its whole width. Without it, `zoom` decides */
-  fit?: "page" | "width";
+  /** Only for `FitR`. Defaults to what is to the right of `x` */
+  width?: number;
+  /** Only for `FitR`. Defaults to what is below of `y` */
+  height?: number;
+  /** Zoom so that the page fits into the window, or a part of it. Without it, `zoom` decides */
+  fit?: DestinationFit;
   /** Such as 1.5 for 150%. Without it, viewers keep the zoom that they have */
   zoom?: number;
 }
 
 /** Destinations are arrays: the page, and how to show it (Table 151). */
-export function writeDestination({ page, x, y, fit, zoom }: Destination): PdfValue[] {
-  if (fit === "page") {
-    return [page.ref, PdfName.of("Fit")];
-  }
-
+export function writeDestination(destination: Destination): PdfValue[] {
+  const { page, x, y, fit, zoom } = destination;
+  const write = (name: string, ...values: PdfValue[]) => [page.ref, PdfName.of(name), ...values];
   const position = page.matrix.apply({ x: x ?? 0, y: y ?? 0 });
   // On a page that lies on its side, across is up in the file
   const upright = page.rotation % 180 === 0;
   const left = upright && x === undefined ? null : position.x;
   const top = !upright && x === undefined ? null : position.y;
 
-  return fit === "width"
-    ? [page.ref, PdfName.of("FitH"), top]
-    : [page.ref, PdfName.of("XYZ"), left, top, zoom ?? null];
+  switch (fit) {
+    case "Fit":
+    case "FitB":
+      return write(fit);
+    case "FitH":
+    case "FitBH":
+      return write(fit, top);
+    case "FitV":
+    case "FitBV":
+      return write(fit, left);
+    case "FitR": {
+      const [across, down] = [x ?? 0, y ?? 0];
+      const { width = page.width - across, height = page.height - down } = destination;
+      const area = page.matrix.applyToBox({ x: across, y: down, width, height });
+
+      return write(fit, area.x, area.y, area.x + area.width, area.y + area.height);
+    }
+    default:
+      return write("XYZ", left, top, zoom ?? null);
+  }
 }
 
 /** Read a destination: an array, a dictionary with one, or the name of one. */
@@ -75,8 +106,9 @@ export function readDestination(
     return typeof number === "number" ? number : undefined;
   });
   const type = deref(kind);
+  const fit = type instanceof PdfName ? type.text : "";
 
-  switch (type instanceof PdfName ? type.text : "") {
+  switch (fit) {
     case "XYZ":
       return {
         page,
@@ -85,9 +117,21 @@ export function readDestination(
       };
     case "FitH":
     case "FitBH":
-      return { page, ...positionOn(page, undefined, numbers[0]), fit: "width" };
+      return { page, ...positionOn(page, undefined, numbers[0]), fit };
+    case "FitV":
+    case "FitBV":
+      return { page, ...positionOn(page, numbers[0], undefined), fit };
+    case "FitR": {
+      const corners = numbers.filter(number => number !== undefined);
+      const area = boxFromArray(corners);
+      const box = area && page.matrix.inverse?.applyToBox(area);
+
+      return box ? { page, ...box, fit } : { page, fit: "Fit" };
+    }
+    case "FitB":
+      return { page, fit };
     default:
-      return { page, fit: "page" };
+      return { page, fit: "Fit" };
   }
 }
 
