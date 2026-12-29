@@ -18,7 +18,8 @@ What is done and what comes next, in this order.
 - [x] Text from right to left, and Arabic, Khmer and the scripts of India: `@kradat/plugin-harfbuzz`
 - [x] [PDF/A](pdf-a.md), the standard for documents that are kept for years. Also with an invoice for computers
       attached, such as Factur-X and the e-Tax invoice of Thailand: `@kradat/standards`
-- [x] [Tags](accessibility.md), so that screen readers can read what Kradat draws, and PDF/UA, the standard for that
+- [x] [Tags](accessibility.md), so that screen readers can read what Kradat draws, and PDF/UA, the standard for that.
+      Pages take them along when they are copied and merged
 - [x] Release: the packages are on npm, and tested in Bun, Node.js and browsers
 
 ## Next
@@ -33,7 +34,6 @@ Not decided yet:
 - Images: read those with JBIG2, which scanners make. JPEG 2000 as files that all programs open. Maybe with plugins
 - Images: the exact colors when those for printing become those of screens, with their color profile
 - Drawing: gradients with colors that can be seen through more and more
-- Tags: take them along when pages are copied and merged
 - PDF/A: colors in CMYK, with a profile of the printer
 - Fonts: instances of variable fonts. WOFF2 with a plugin
 - Annotations: add attached files, and answers to comments

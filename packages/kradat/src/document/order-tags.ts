@@ -1,0 +1,171 @@
+/** Keeps the tags in the order of the pages, because that is how they are read (ISO 32000-1, 14.8.2.3). */
+
+import { kidsOf, type TagTree } from "../graphics/tags";
+import { type PdfArray, PdfDict, type PdfValue, toDict } from "../syntax/values";
+import { MAX_DEPTH } from "./tag-places";
+
+/** What only puts others together, so that something else can come between them */
+const GROUPS = new Set<string | undefined>(["Document", "Part", "Art", "Sect", "Div"]);
+
+type Pages = ReadonlyArray<{ readonly dict: PdfDict }>;
+
+/**
+ * Put elements that are nowhere yet in front of those that the next page begins with.
+ *
+ * @param pages All pages, with those of these elements from `from` to `to`
+ */
+export function placeTags(
+  tree: TagTree,
+  pages: Pages,
+  added: PdfArray,
+  from: number,
+  to: number,
+): void {
+  const next = firstWithTags(tree, pages.slice(to));
+  const before = new Set<PdfDict | undefined>(pages.slice(0, from).map(({ dict }) => dict));
+  let parent = tree.root.dict;
+  let kids = kidsOf(parent);
+  let index = kids.length;
+
+  for (let depth = 0; next && depth < MAX_DEPTH; depth++) {
+    const above = parent;
+    const found = kids.findIndex(kid => {
+      const dict = toDict(kid);
+
+      return dict?.has("S") ? next.elements.has(dict) : pageOf(kid, above) === next.page;
+    });
+    const element = toDict(kids[found]);
+
+    index = found < 0 ? kids.length : found;
+
+    if (!element?.has("S") || !before.has(firstPage(element))) {
+      break;
+    }
+
+    // It begins before the new pages, and ends behind them
+    if (!isGroup(tree, element)) {
+      index++;
+      break;
+    }
+
+    parent = element;
+    kids = kidsOf(element);
+  }
+
+  parent.set("K", [...kids.slice(0, index), ...added, ...kids.slice(index)]);
+
+  for (const element of added.map(toDict)) {
+    if (element?.has("S")) {
+      element.set("P", tree.objects.refOf(parent) ?? tree.objects.add(parent));
+    }
+  }
+}
+
+/**
+ * Let the tags of a page go with it. What goes on from one page to another, such as a table, stays
+ * where it is.
+ *
+ * @param to The place that the page has now
+ */
+export function moveTags(tree: TagTree, pages: Pages, to: number): void {
+  const page = pages[to].dict;
+  const onPage = firstWithTags(tree, [pages[to]])?.elements;
+  const known = new Map<PdfDict, boolean>();
+  const moved: PdfArray = [];
+
+  /** Whether all that is in an element is on this page */
+  const isOnlyHere = (element: PdfDict, depth: number): boolean => {
+    let result = known.get(element);
+
+    if (result === undefined) {
+      result =
+        depth < MAX_DEPTH &&
+        kidsOf(element).every(kid => {
+          const dict = toDict(kid);
+
+          return dict?.has("S") ? isOnlyHere(dict, depth + 1) : pageOf(kid, element) === page;
+        });
+      known.set(element, result);
+    }
+
+    return result;
+  };
+
+  const take = (from: PdfDict, depth: number): void => {
+    const kids = kidsOf(from);
+    const left = kids.filter(kid => {
+      const dict = toDict(kid);
+
+      if (!dict || !onPage?.has(dict)) {
+        return true;
+      }
+
+      if (isOnlyHere(dict, depth)) {
+        moved.push(kid);
+
+        return false;
+      }
+
+      if (depth < MAX_DEPTH && isGroup(tree, dict)) {
+        take(dict, depth + 1);
+      }
+
+      return true;
+    });
+
+    if (left.length < kids.length) {
+      from.set("K", left);
+    }
+  };
+
+  take(tree.root.dict, 0);
+
+  if (moved.length > 0) {
+    placeTags(tree, pages, moved, to, to + 1);
+  }
+}
+
+const isGroup = (tree: TagTree, element: PdfDict): boolean => GROUPS.has(tree.typeOf(element));
+
+/** The page that a part of an element is on. */
+const pageOf = (part: PdfValue, element: PdfDict): PdfDict | undefined =>
+  toDict(part)?.dict("Pg") ?? element.dict("Pg");
+
+/** The first page that has elements, and these with all that they are in. */
+function firstWithTags(
+  tree: TagTree,
+  pages: Pages,
+): { page: PdfDict; elements: Set<PdfDict> } | undefined {
+  for (const { dict: page } of pages) {
+    const found = new Set<PdfDict>();
+
+    for (const element of tree.elementsOn(page)) {
+      let dict: PdfDict | undefined = element;
+
+      while (dict && !found.has(dict)) {
+        found.add(dict);
+        dict = dict.dict("P");
+      }
+    }
+
+    if (found.size > 0) {
+      return { page, elements: found };
+    }
+  }
+
+  return undefined;
+}
+
+/** The page that an element begins on. */
+function firstPage(element: PdfDict, depth = 0): PdfDict | undefined {
+  for (const kid of depth < MAX_DEPTH ? kidsOf(element) : []) {
+    const dict = toDict(kid);
+    const page = dict?.has("S") ? firstPage(dict, depth + 1) : pageOf(kid, element);
+
+    if (page) {
+      return page;
+    }
+  }
+
+  return undefined;
+}

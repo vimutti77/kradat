@@ -129,6 +129,7 @@ const part = pdf.extractPages([0]);
 What comes along with the pages:
 
 - Links, comments, form fields, layers, and the bookmarks that lead to the pages
+- [Tags](accessibility.md#merge-and-split) for screen readers, except with `keepTags: false`
 - Attachments, if you take all pages
 - Not [signatures](signatures.md): they are only valid in the document that was signed
 
@@ -229,7 +230,7 @@ const pdf = PdfDocument.load(formFile, {
 });
 ```
 
-`PdfDocument.create()` has the same option.
+`PdfDocument.create()` and `PdfDocument.merge()` have the same option.
 
 Many values come from data, such as the color of a customer, or a photo that someone uploaded. This is what takes the place
 of one that cannot be:

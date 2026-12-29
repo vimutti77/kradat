@@ -156,7 +156,7 @@ class AnnotationCopier {
     const isField = from.name("Subtype") === "Widget" || this.fields.has(from);
 
     for (const [key, value] of from.entries()) {
-      // The structure of the text stays behind, and the fields get their order anew
+      // The tags get other numbers, and the fields their order anew
       if (key !== "StructParent" && !(isField && (key === "Parent" || key === "Kids"))) {
         dict.set(key, this.copier.copy(value));
       }
