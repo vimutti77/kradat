@@ -15,6 +15,9 @@ const Type = {
   Context: 7,
 } as const;
 
+/** Texts can have thousands of marks on one letter, which nobody can read */
+const MAX_MARKS = 100;
+
 export class Positioning extends LayoutTable {
   protected readonly contextType = Type.Context;
   protected readonly extensionType = 9;
@@ -107,12 +110,13 @@ export class Positioning extends LayoutTable {
     let letter = index - 1;
 
     while (
-      slots[letter]?.kind === GlyphKind.Mark ||
-      // Marks are for the whole of a glyph that was divided, and so for its first part. Another part
-      // gets them only if the font has a place for them there
-      (lookup.type === Type.MarkToBase &&
-        isLaterPart(slots, letter) &&
-        !rows.has(slots[letter].glyph))
+      index - letter < MAX_MARKS &&
+      (slots[letter]?.kind === GlyphKind.Mark ||
+        // Marks are for the whole of a glyph that was divided, and so for its first part. Another part
+        // gets them only if the font has a place for them there
+        (lookup.type === Type.MarkToBase &&
+          isLaterPart(slots, letter) &&
+          !rows.has(slots[letter].glyph)))
     ) {
       letter--;
     }
