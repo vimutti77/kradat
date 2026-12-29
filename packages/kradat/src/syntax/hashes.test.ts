@@ -54,4 +54,5 @@ it("counts more than 512 MB", () => {
   const data = new Uint8Array(2 ** 29 + 1);
 
   expect(hex(hashes.md5(data))).toBe(createHash("md5").update(data).digest("hex"));
-});
+  // Two seconds, but much more while something else keeps the computer busy
+}, 60_000);
