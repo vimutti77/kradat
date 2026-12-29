@@ -192,6 +192,7 @@ describe("labels in files", () => {
     // the numbers were different after that
     const [first] = withTree(2, "<</Nums[1<</S/r>>]>>").pageLabels;
 
+    // @ts-expect-error -- It changes nothing, so TypeScript says that one has to set all of them
     first.prefix = "X";
     expect(labelsOf(withPages(3, [{ from: 1, style: "LowerAlpha" }]))).toBe("1 a b");
   });

@@ -268,7 +268,7 @@ export class PdfDocument {
    *
    * They stay right when pages are added, moved or removed.
    */
-  get pageLabels(): ReadonlyArray<Required<PageLabels>> {
+  get pageLabels(): ReadonlyArray<Readonly<Required<PageLabels>>> {
     return this.numbers.all;
   }
 
