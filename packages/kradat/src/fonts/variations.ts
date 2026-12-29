@@ -14,7 +14,9 @@ export interface FontAxis {
   tag: string;
   /** What people call it, such as "Weight" */
   name: string;
+  /** The smallest value that it can have */
   min: number;
+  /** The largest value that it can have */
   max: number;
   /** The value of the usual look */
   default: number;

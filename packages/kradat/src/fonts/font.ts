@@ -58,7 +58,11 @@ export class Font {
     readonly axes: readonly FontAxis[] = [],
   ) {}
 
-  /** Read a font file: TTF, OTF, TTC or WOFF. */
+  /**
+   * Read a font file: TTF, OTF, TTC or WOFF.
+   *
+   * @param file The bytes of the file
+   */
   static load(file: Uint8Array | ArrayBuffer, options: FontOptions = {}): Font {
     const bytes = plainBytes(file);
 
@@ -135,7 +139,11 @@ export class Font {
       : bytes;
   }
 
-  /** Whether the font can show all of the text. */
+  /**
+   * Whether the font can show all of the text.
+   *
+   * @param text What you want to write
+   */
   supports(text: string): boolean {
     return this.missing(text).length === 0;
   }

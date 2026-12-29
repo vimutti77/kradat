@@ -6,7 +6,9 @@ export interface FontMetrics {
   descent: number;
   /** Extra space between two lines */
   lineGap: number;
+  /** How high capital letters such as "H" are */
   capHeight: number;
+  /** How high small letters such as "x" are */
   xHeight: number;
   /** Left, bottom, right and top of all glyphs together */
   bbox: [number, number, number, number];
@@ -14,5 +16,6 @@ export interface FontMetrics {
   italicAngle: number;
   /** Width of the vertical strokes */
   stemV: number;
+  /** Whether all letters have the same width */
   fixedPitch: boolean;
 }

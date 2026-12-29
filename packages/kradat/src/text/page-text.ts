@@ -30,8 +30,11 @@ export const quadsOf = (area: Area): readonly Quad[] => {
 
 /** A part of a line with the same look, and without large gaps, such as those of a table. */
 export interface PageTextSpan {
+  /** The words in it */
   readonly text: string;
+  /** Where it is on the page */
   readonly box: Box;
+  /** Its corners, for text that is turned */
   readonly quad: Quad;
   /** The name of the font, such as "Arial-BoldMT" */
   readonly fontName: string;
@@ -39,15 +42,21 @@ export interface PageTextSpan {
   readonly fontSize: number;
 }
 
+/** A line of the text of a page. */
 export interface PageTextLine {
+  /** The words in it */
   readonly text: string;
+  /** Where it is on the page */
   readonly box: Box;
+  /** Its corners, for text that is turned */
   readonly quad: Quad;
+  /** Its parts, each with one look, from left to right */
   readonly spans: readonly PageTextSpan[];
 }
 
 /** Text that was found. */
 export interface TextMatch {
+  /** What was found, as it is on the page */
   readonly text: string;
   /** The box around all of it */
   readonly box: Box;
@@ -76,6 +85,7 @@ export class PageText {
     return this.text;
   }
 
+  /** The lines, in the order that people read them. */
   get lines(): readonly PageTextLine[] {
     return (this.lazyLines ??= this.glyphLines.map(({ glyphs }) => ({
       text: textOf(glyphs),
@@ -85,8 +95,9 @@ export class PageText {
   }
 
   /**
-   * The text in a part of the page: in a box, or under a highlight. What has its middle in there
-   * belongs to it.
+   * The text in a part of the page. What has its middle in there belongs to it.
+   *
+   * @param area A box, or what `find()` and `quads` of a highlight give
    */
   textIn(area: Area): string {
     const quads = quadsOf(area);
@@ -107,9 +118,11 @@ export class PageText {
   /**
    * Find a text, or all that a regular expression matches.
    *
-   * A text is also found if it goes on in the next line, and with other quotation marks or
-   * dashes. Capital letters make no difference, unless `matchCase` is set. A regular
-   * expression sees the text as in `text`, with the line breaks.
+   * A text is also found if it goes on in the next line, and with other quotation marks or dashes.
+   * Capital letters make no difference, unless `matchCase` is set. A regular expression sees the
+   * text as in `text`, with the line breaks.
+   *
+   * @param query The text, or a regular expression
    */
   find(query: string | RegExp, options: FindOptions = {}): TextMatch[] {
     return findText(this.glyphLines, query, options).map(parts => ({

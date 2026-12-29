@@ -10,6 +10,7 @@ import { Matrix } from "./matrix";
  * only once.
  */
 export class PdfStamp extends Canvas implements Drawable {
+  /** The reference to its object */
   readonly ref: PdfRef;
   private readonly stream: PdfStream;
   private readonly drawing: DrawingTarget;

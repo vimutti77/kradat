@@ -24,7 +24,7 @@ npm install kradat
 
 It needs Bun, Node.js 22 or a browser from the middle of 2023, or later ones. The types are for TypeScript 5.7
 or later. Until version 1.0, the API can still change. The
-[roadmap](https://vimutti77.github.io/kradat/reference/roadmap.html) says what comes next.
+[roadmap](https://vimutti77.github.io/kradat/roadmap.html) says what comes next.
 
 ## Examples
 
@@ -156,7 +156,7 @@ Is something wrong or out of date? [Tell us](https://github.com/vimutti77/kradat
 
 **[Get started](https://vimutti77.github.io/kradat/get-started.html)**: make your first document, step by step
 
-**[API](https://vimutti77.github.io/kradat/reference/api.html)**: everything that there is, on one page
+**[API](https://vimutti77.github.io/kradat/api/)**: everything that there is, on one page
 
 Guides:
 
