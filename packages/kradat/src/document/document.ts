@@ -175,7 +175,7 @@ export class PdfDocument {
     const { catalog } = this;
     const { objects } = context;
 
-    this.info = new PdfInfo(objects, catalog);
+    this.info = new PdfInfo(objects, catalog, context);
     this.attachments = new PdfAttachments(context, catalog);
     this.bookmarks = new PdfBookmarks({
       ...{ objects, catalog, pages: () => this.pages },
@@ -614,8 +614,8 @@ export class PdfDocument {
   }
 
   /**
-   * Make form fields and comments a part of the pages, so that nobody can change them. Links stay,
-   * and so do annotations whose look the file does not have.
+   * Make form fields and comments a part of the pages, so that nobody can change them. Links and
+   * files stay, and so do annotations whose look the file does not have.
    */
   flatten(): void {
     for (const page of this.pageList) {

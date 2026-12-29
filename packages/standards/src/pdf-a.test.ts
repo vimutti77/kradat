@@ -282,6 +282,21 @@ describe("PDF/A", () => {
     expect(problemsOf(pdf)).toEqual(["- Page 1: it has a hidden comment"]);
   });
 
+  it("can have answers to comments, and files on a page as it can have attachments", () => {
+    const pdf = create();
+    const { annotations } = pdf.pages[0];
+
+    annotations.addNote({ x: 50, y: 50, contents: "Is this right?" }).reply("Yes");
+    expect(verifyStandards(pdf, ["PDF/A-2u"])).toEqual(["PDF/A-2u"]);
+
+    const { file } = annotations.addFile("a.csv", Uint8Array.of(1), { x: 80, y: 50 });
+
+    expect(verifyStandards(pdf, ["PDF/A-3u"])).toEqual(["PDF/A-3u"]);
+    expect(file?.relationship).toBe("Unspecified");
+    expect(file?.mimeType).toBe("application/octet-stream");
+    expect(() => verifyStandards(pdf, ["PDF/A-2u"])).toThrow("a.csv");
+  });
+
   it("can be signed", async () => {
     const pdf = create();
 

@@ -802,18 +802,24 @@ export class TagTree implements Pending {
   /**
    * Give an annotation of a page its place among the tags (14.7.4.3), in a tag for which
    * `checkAnnotation()` was called.
+   *
+   * @param after The annotation that it is an answer to, to be read right after it
    */
   addAnnotation(
     annotation: PdfDict,
     page: { ref: PdfRef; dict: PdfDict },
     above: PdfTag | undefined,
+    after?: PdfDict,
   ): void {
-    if (!above && !this.context.autoTag) {
+    const { objects } = this;
+    const sibling = after && toDict(this.parentOf(after));
+    const known = sibling && this.addNextTo(sibling, "Annot");
+
+    if (!known && !above && !this.context.autoTag) {
       return;
     }
 
-    const { objects } = this;
-    const tag = (above ?? this.root).forAnnotation(annotation.name("Subtype") ?? "");
+    const tag = known ?? (above ?? this.root).forAnnotation(annotation.name("Subtype") ?? "");
 
     tag.push(
       new PdfDict({
@@ -828,6 +834,24 @@ export class TagTree implements Pending {
     if (!page.dict.has("Tabs")) {
       page.dict.set("Tabs", PdfName.of("S"));
     }
+  }
+
+  /** Add an element behind another one. Undefined if nothing says where that is. */
+  private addNextTo(sibling: PdfDict, type: string): PdfTag | undefined {
+    const parent = sibling.dict("P");
+    const at = [parent?.get("K") ?? []].flat().findIndex(kid => toDict(kid) === sibling);
+
+    if (!parent || at < 0) {
+      return undefined;
+    }
+
+    const above = new PdfTag(this, parent, sibling.ref("P") ?? this.objects.add(parent));
+    const tag = above.addElement(type);
+    const kids = parent.array("K")!;
+
+    kids.splice(at + 1, 0, ...kids.splice(-1));
+
+    return tag;
   }
 
   /** The tag of an annotation. If it has none, it gets one. */

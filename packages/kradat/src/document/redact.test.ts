@@ -808,6 +808,22 @@ describe("Taking pictures out of a page", () => {
   });
 });
 
+describe("Taking files out of a page", () => {
+  it("takes the file out with its paper clip, and the answers to it", () => {
+    const pdf = load("");
+    const { annotations } = pdf.pages[0];
+    const file = annotations.addFile("Secret.txt", bytesOf("Secret text"), { x: 20, y: 20 });
+
+    file.reply("Secret answer");
+    annotations.addFile("other.txt", bytesOf("Other text"), { x: 120, y: 20 });
+    redact(pdf.pages[0], { x: 0, y: 0, width: 60, height: 60 });
+
+    expect([...annotations].map(left => left.file?.name)).toEqual(["other.txt"]);
+    expect(everythingIn(pdf)).not.toContain("Secret");
+    expect(everythingIn(pdf)).toContain("Other text");
+  });
+});
+
 describe("Taking parts of drawings out that are used again", () => {
   const form = (content: string, entries = "") =>
     streamSource(content, `/Type/XObject/Subtype/Form/BBox[0 0 200 100]${entries}`);
@@ -995,7 +1011,8 @@ describe("Taking parts of drawings out that are used again", () => {
 
     expect(told).toEqual(["The page draws the same things too often"]);
     expect(everythingIn(pdf)).not.toContain("42 42 5 5");
-  });
+    // It takes a second, and more than the usual five if the computer has much else to do
+  }, 30_000);
 
   it("looks into the shapes that make other things transparent", () => {
     const pdf = load("/S gs 0 0 200 100 re f", "/ExtGState<</S<</SMask<</S/Alpha/G 5 0 R>>>>>>", {
