@@ -124,6 +124,19 @@ export function splitByScript<T extends { readonly script?: RegExp }>(
   return runs;
 }
 
+/** Decoders have errors of their own for files that are damaged. */
+function decodeWith<T>(name: string, decode: () => T): T {
+  try {
+    return decode();
+  } catch (cause) {
+    const why = cause instanceof Error ? cause.message : String(cause);
+
+    throw new PdfError("invalid-file", `The plugin ${name} cannot read an image: ${why}`, {
+      cause,
+    });
+  }
+}
+
 export class PluginSet {
   /** What knows the rules of standards, if a plugin does */
   readonly followStandards: PdfPlugin["followStandards"];
@@ -179,10 +192,10 @@ export class PluginSet {
   /** Decode an image, or give undefined if no plugin can. */
   decodeImage(file: Uint8Array): DecodedImage | undefined {
     const plugin = this.decoderOf(file);
-    const image = plugin?.imageDecoder?.decode(file);
+    const image = plugin && decodeWith(plugin.name, () => plugin.imageDecoder?.decode(file));
 
     if (image) {
-      checkCount(plugin!, image, image.rgba, 4);
+      checkCount(plugin, image, image.rgba, 4);
     }
 
     return image;
@@ -191,11 +204,13 @@ export class PluginSet {
   /** The numbers of an image, or undefined if no plugin can give so many for each pixel. */
   decodeSamples(file: Uint8Array, components: number): DecodedSamples | undefined {
     const plugin = this.decoderOf(file);
-    const image = plugin?.imageDecoder?.decodeSamples?.(file, components);
+    const image =
+      plugin &&
+      decodeWith(plugin.name, () => plugin.imageDecoder?.decodeSamples?.(file, components));
 
     if (image) {
-      checkCount(plugin!, image, image.samples, components);
-      checkCount(plugin!, image, image.opacity, 1);
+      checkCount(plugin, image, image.samples, components);
+      checkCount(plugin, image, image.opacity, 1);
     }
 
     return image;
