@@ -197,8 +197,8 @@ A color is `"#f00"`, `"#ff0000"`, `{ gray }`, `{ rgb }` or `{ cmyk }`, with numb
 degrees, clockwise from up, and defaults to 180, which is down. `to` is `"sides"` or `"corners"`, and defaults to
 `"sides"`. The `focus` of a `radial` gradient is where its first color is: `{ x, y }`, from -1 for the left or the top to 1.
 
-A [pattern](drawing.md#patterns) is `{ pattern, width, height, x, y }`: a drawing that is repeated. `pattern` is a function that
-gets something to draw on, like `drawGroup()`.
+A [pattern](drawing.md#patterns) is `{ pattern, width, height, x, y }`: a drawing that is repeated. `pattern` is a
+function that gets something to draw on, like `drawGroup()`.
 
 ### Options for text
 
@@ -529,6 +529,14 @@ The package [`@kradat/svg`](../packages/svg/README.md). Guide: [SVG files](drawi
 
 The options are those of images, also `alt` and `tag`, and besides these `font`, `fonts` by the names that the file has
 for them, and `color` for icons that have none.
+
+## WOFF2 fonts
+
+[`@kradat/woff2`](../packages/woff2/README.md) has a function for fonts of web pages:
+
+|                   | What it does                                                                     |
+| ----------------- | -------------------------------------------------------------------------------- |
+| `readWoff2(file)` | Turn a WOFF2 file into one for `Font.load()`, as in `Font.load(readWoff2(file))` |
 
 ## The objects of a file
 

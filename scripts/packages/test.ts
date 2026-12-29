@@ -106,6 +106,7 @@ async function makeProject(): Promise<void> {
   await Promise.all([
     cp(app, join(project, "app.js")),
     cp(join(root, "packages/sign/fixtures/rsa.p12"), join(project, "rsa.p12")),
+    cp(join(root, "packages/woff2/fixtures/outlines.woff2"), join(project, "font.woff2")),
     ...Object.entries(files).map(([name, content]) => Bun.write(join(project, name), content)),
   ]);
 }

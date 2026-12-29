@@ -64,6 +64,7 @@ still change, and this says what you have to change then.
 - Much faster, above all for reading and writing text, and for files with PNG pictures.
 - Documents with thousands of pages, form fields, attachments, links or comments do not take minutes anymore, and texts
   that go on over many pages neither. Merging 300 invoices that have an XML file each took 17 seconds, and takes 0.1 now.
+- WOFF2 fonts, with the new package `@kradat/woff2`: `Font.load(readWoff2(file))`.
 - What documents have in common, such as a logo or a font, is in the file only once after merging them: 300 invoices
   with the same logo were 43 MB, and are 0.3 MB now.
 - New: `page.readText({ columns: false })` reads [row by row](docs/reading-text.md#columns-and-tables), for tables.

@@ -36,7 +36,7 @@ Not decided yet:
 - Images: the exact colors when those for printing become those of screens, with their color profile
 - Drawing: gradients with colors that can be seen through more and more
 - PDF/A: colors in CMYK, with a profile of the printer
-- Fonts: instances of variable fonts. WOFF2 with a plugin
+- Fonts: instances of variable fonts
 - Annotations: add attached files, and answers to comments
 - Speed: hashes and encryption in browsers, which run our own code. In Chrome, noble needs 6.4 ms to decrypt 1 MB, and
   we need 7.7. MD5 takes 2.1 ms instead of 1.2, and SHA-256 of a few bytes four times as long

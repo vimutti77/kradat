@@ -62,7 +62,8 @@ page.drawText("Total 合計", { x: 40, y: 80, font: ["Helvetica", japaneseFont] 
 ```
 
 - Load a font once, and use it in as many documents as you like. Each gets only the letters that it uses.
-- TTF, OTF, TTC and WOFF files work. WOFF2 files do not: get the font in another format.
+- TTF, OTF, TTC and WOFF files work. WOFF2 files need [`@kradat/woff2`](../packages/woff2/README.md):
+  `Font.load(readWoff2(file))`.
 - Bold and italic letters are in files of their own, such as `NotoSansJP-Bold.ttf`. If one file has all of them
   (a variable font), Kradat uses only its usual look.
 

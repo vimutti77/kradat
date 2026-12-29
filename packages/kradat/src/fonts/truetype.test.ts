@@ -183,7 +183,7 @@ describe("TrueType fonts", () => {
   });
 
   it("say what is wrong with a file", () => {
-    expect(() => TrueTypeFont.read(Uint8Array.from(u32(0x774f4632)))).toThrow("WOFF2");
+    expect(() => TrueTypeFont.read(Uint8Array.from(u32(0x774f4632)))).toThrow("@kradat/woff2");
 
     const { glyf: _, ...tables } = trueTypeTables(GLYPHS);
     const checkWith = (changed: object) => (): void =>
