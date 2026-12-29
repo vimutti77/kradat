@@ -1,5 +1,8 @@
 # Kradat
 
+[![npm](https://img.shields.io/npm/v/kradat)](https://www.npmjs.com/package/kradat)
+[![CI](https://github.com/vimutti77/kradat/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/vimutti77/kradat/actions/workflows/ci.yml)
+
 A PDF library for TypeScript: read, edit, create, fill in, sign and protect documents. The same code runs
 in Bun, Node.js and browsers.
 
@@ -9,7 +12,8 @@ in Bun, Node.js and browsers.
   cropped and rotated pages.
 - **Text in many languages.** Accents and vowel signs are where the font wants them. Lines end where
   readers expect it, also in Chinese, Japanese and Thai, which have no spaces between words. Hebrew and Arabic
-  go from right to left. Arabic, Khmer and the scripts of India take [a plugin](docs/drawing.md#languages).
+  go from right to left. Arabic, Khmer and the scripts of India take
+  [a plugin](https://vimutti77.github.io/kradat/guides/drawing.html#languages).
 - **No dependencies.** `npm install` gets one package.
 
 ## Install
@@ -19,12 +23,13 @@ npm install kradat
 ```
 
 It needs Bun, Node.js 22 or a browser from the middle of 2023, or later ones. The types are for TypeScript 5.7
-or later. Until version 1.0, the API can still change. The [roadmap](docs/roadmap.md) says what comes next.
+or later. Until version 1.0, the API can still change. The
+[roadmap](https://vimutti77.github.io/kradat/reference/roadmap.html) says what comes next.
 
 ## Examples
 
-Kradat takes the bytes of a file and gives bytes back. [Where they come from](docs/documents.md#open-and-save)
-is up to you.
+Kradat takes the bytes of a file and gives bytes back.
+[Where they come from](https://vimutti77.github.io/kradat/guides/documents.html#open-and-save) is up to you.
 
 ### Create a document
 
@@ -47,8 +52,9 @@ page.drawText("Thank you for your order. Please pay within 30 days.", {
 const bytes = pdf.save();
 ```
 
-For other letters than Latin ones, [load a font](docs/drawing.md#font-files). A longer example is
-[an invoice with a table](docs/drawing.md#example-an-invoice-with-a-table):
+For other letters than Latin ones,
+[load a font](https://vimutti77.github.io/kradat/guides/drawing.html#font-files). A longer example is
+[an invoice with a table](https://vimutti77.github.io/kradat/guides/drawing.html#example-an-invoice-with-a-table):
 
 <img src="docs/images/invoice.png" width="833" alt="An invoice with a logo, a table and a total">
 
@@ -145,20 +151,18 @@ Is something wrong or out of date? [Tell us](https://github.com/vimutti77/kradat
 
 ## Documentation
 
-As web pages: [vimutti77.github.io/kradat](https://vimutti77.github.io/kradat/)
+**[Get started](https://vimutti77.github.io/kradat/get-started.html)**: make your first document, step by step
 
-**[Get started](docs/get-started.md)**: make your first document, step by step
-
-**[API](docs/api.md)**: everything that there is, on one page
+**[API](https://vimutti77.github.io/kradat/reference/api.html)**: everything that there is, on one page
 
 Guides:
 
-- [Documents and pages](docs/documents.md): open, save, merge, split, protect, bookmarks, attachments
-- [Drawing](docs/drawing.md): text and fonts, shapes, images, stamps, layers
-- [Reading text](docs/reading-text.md): extract and find text, with its positions
-- [Links and comments](docs/annotations.md): add, read, change and flatten them
-- [Forms](docs/forms.md): fill in, add, read and flatten fields
-- [Signatures](docs/signatures.md): sign with a certificate, and check who has signed
+- [Documents and pages](https://vimutti77.github.io/kradat/guides/documents.html): open, save, merge, split, protect, bookmarks, attachments
+- [Drawing](https://vimutti77.github.io/kradat/guides/drawing.html): text and fonts, shapes, images, stamps, layers
+- [Reading text](https://vimutti77.github.io/kradat/guides/reading-text.html): extract and find text, with its positions
+- [Links and comments](https://vimutti77.github.io/kradat/guides/annotations.html): add, read, change and flatten them
+- [Forms](https://vimutti77.github.io/kradat/guides/forms.html): fill in, add, read and flatten fields
+- [Signatures](https://vimutti77.github.io/kradat/guides/signatures.html): sign with a certificate, and check who has signed
 
 | Package                                                             | What it is for                 |
 | ------------------------------------------------------------------- | ------------------------------ |

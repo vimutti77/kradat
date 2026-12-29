@@ -142,12 +142,29 @@ const contents = new Map(
 );
 
 /** The address of a file of the site, as seen from a page. That way, the site works in every folder. */
-const linkTo = (path: string, { path: from }: Page): string =>
+const linkTo = (path: string, { path: from }: Pick<Page, "path">): string =>
   (from.includes("/") ? "../" : "") + path || "./";
 
+/** The file behind an address of the site, as a link in the repository. The readmes lead to the site. */
+function withoutAddress(link: string, source: string): string {
+  const [path, id] = link.slice(address.length).split("#", 2);
+  const page = pages.find(page => page.path === path);
+
+  if (!page) {
+    problems.push(`${source} has a link to ${link}, but the site has no such page`);
+    return link;
+  }
+
+  return posix.relative(posix.dirname(source), page.source) + (id ? `#${id}` : "");
+}
+
 /** Where a link of the repository leads to on the site. */
-async function resolveLink(link: string, from: Page): Promise<string> {
+async function resolveLink(link: string, from: Pick<Page, "source" | "path">): Promise<string> {
   const { source } = from;
+
+  if (link.startsWith(address)) {
+    link = withoutAddress(link, source);
+  }
 
   if (/^https?:/.test(link)) {
     return link;
@@ -209,6 +226,8 @@ async function contentOf(page: Page): Promise<string> {
       /(<code class="language-ts">)([^]*?)(<\/code>)/g,
       (_, start: string, code: string, end: string) => start + highlight(unescape(code)) + end,
     )
+    // The badges of the readme. The top of each page has these links already, and nothing comes from other sites
+    .replace(/<p>(?:<a [^>]*><img [^>]*><\/a>\s*)+<\/p>\n/, "")
     // Wide tables scroll on their own, and not the whole page
     .replaceAll("<table>", '<div class="table"><table>')
     .replaceAll("</table>", "</table></div>");
@@ -311,6 +330,15 @@ ${await contentOf(page)}
 const files = await Promise.all(
   pages.map(async page => ({ name: page.path || "index.html", html: await render(page) })),
 );
+
+// These are not on the site, but on npm, and lead to the site
+for (const file of new Bun.Glob("packages/*/README.md").scanSync(root)) {
+  const html = Bun.markdown.html(await Bun.file(join(root, file)).text());
+
+  for (const [, link] of html.matchAll(/(?:href|src)="([^"]+)"/g)) {
+    await resolveLink(link, { source: file.replaceAll("\\", "/"), path: "" });
+  }
+}
 
 if (problems.length > 0) {
   throw new Error(problems.join("\n"));
