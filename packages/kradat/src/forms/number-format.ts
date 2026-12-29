@@ -12,7 +12,7 @@ const SIGNS: ReadonlyArray<readonly [thousands: string, decimals: string]> = [
   ["'", "."],
 ];
 
-/** Longer ones are no numbers that people work with */
+/** Longer texts are no numbers that people work with */
 const LONGEST = 100;
 
 export interface ShownNumber {
@@ -85,9 +85,10 @@ interface ReadNumber {
 
 /** Read what people type, and what programs write: `1234.5`, `1,234.50`, `1.234,50` or `-1 234`. */
 function readNumber(text: string, thousands: string): ReadNumber | undefined {
-  const [, sign, digits] = /^([-+]?)([\d.,]*\d[\d.,]*)$/.exec(text.replace(/[\s']/g, "")) ?? [];
+  const [, sign, digits] =
+    (text.length <= LONGEST && /^([-+]?)([\d.,]+)$/.exec(text.replace(/[\s']/g, ""))) || [];
 
-  if (!digits || digits.length > LONGEST) {
+  if (!digits || !/\d/.test(digits)) {
     return undefined;
   }
 

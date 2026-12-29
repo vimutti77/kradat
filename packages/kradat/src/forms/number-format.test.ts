@@ -85,6 +85,14 @@ describe("The format of numbers", () => {
     expect(shown("5", "AFNumber_Format(-1, 9, x)")).toBe("5");
   });
 
+  it("does not take long to see that a long text is no number", () => {
+    // It took 9 seconds, and four times as long for a text twice as long
+    const start = performance.now();
+
+    expect(formatNumber(`9${"0".repeat(80_000)}x`, "AFNumber_Format(2)")).toBeUndefined();
+    expect(performance.now() - start).toBeLessThan(1000);
+  });
+
   it("is what a field shows, and not its value", () => {
     const widget = "/Type/Annot/Subtype/Widget/Rect[0 0 100 20]";
     const script = "/AA<</F<</S/JavaScript/JS(AFNumber_Format\\(2,0,1,0,'',true\\))>>>>";
