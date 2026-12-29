@@ -140,25 +140,29 @@ export class PdfForm implements Iterable<AnyField> {
    */
   flatten(): void {
     const { fields } = this;
-    const pages = new Map<PdfPage, Set<PdfDict>>();
+    const pages = new Map<PdfPage, Map<PdfDict, AnyField>>();
 
-    for (const { page, dict } of fields.flatMap(field => field.finish())) {
-      pages.set(page, (pages.get(page) ?? new Set()).add(dict));
+    for (const field of fields) {
+      for (const { page, dict } of field.finish()) {
+        pages.set(page, (pages.get(page) ?? new Map()).set(dict, field));
+      }
     }
 
     for (const [page, widgets] of pages) {
       // Those that come later on the page cover the others, whatever the order in the form is
       for (const item of page.dict.array("Annots") ?? []) {
         const dict = deref(item);
+        const field = dict instanceof PdfDict && widgets.get(dict);
 
-        if (dict instanceof PdfDict && widgets.delete(dict)) {
-          drawAppearance(page, dict);
+        if (field) {
+          drawAppearance(page, dict, () => field.flatTag(dict));
+          widgets.delete(dict);
         }
       }
 
       // Some files name a page for a field that the page does not know
-      for (const dict of widgets) {
-        drawAppearance(page, dict);
+      for (const [dict, field] of widgets) {
+        drawAppearance(page, dict, () => field.flatTag(dict));
       }
     }
 
@@ -257,11 +261,11 @@ export class PdfForm implements Iterable<AnyField> {
 
   /** Add a field to sign the document in, now or later. */
   addSignatureField(name: string, options: SignatureFieldOptions): PdfSignatureField {
-    const { x = 0, y = 0, width = 0, height = 0, page, label } = options;
+    const { x = 0, y = 0, width = 0, height = 0, page, label, tag } = options;
 
     this.add(name, { label }, undefined, {
       isEmpty: true,
-      positions: [{ page, x, y, width, height }],
+      positions: [{ page, x, y, width, height, tag }],
       entries: { FT: PdfName.of("Sig") },
     });
 
@@ -471,7 +475,7 @@ export class PdfForm implements Iterable<AnyField> {
     }
 
     for (const [i, widget] of widgets.entries()) {
-      const { page } = positions[i];
+      const { page, tag, width, height } = positions[i];
 
       if (widget !== field) {
         widget.set("Parent", ref);
@@ -480,6 +484,11 @@ export class PdfForm implements Iterable<AnyField> {
 
       addTo(page.dict, "Annots", context.objects.refOf(widget));
       objects.placed(widget, page);
+
+      // Signatures that nobody can see are not a part of the page
+      if (width > 0 && height > 0) {
+        context.tags?.addAnnotation(widget, page, tag);
+      }
     }
 
     addTo(above ?? objects.require(), above ? "Kids" : "Fields", ref);
@@ -523,13 +532,17 @@ export class PdfForm implements Iterable<AnyField> {
     }
   }
 
-  private checkPosition({ page, width, height }: FieldPosition, canBeEmpty = false): void {
+  private checkPosition({ page, width, height, tag }: FieldPosition, canBeEmpty = false): void {
     if (!this.objects.context.pages().includes(page)) {
       throw new PdfError("foreign-object", "The page is not in this document");
     }
 
     if (!(width > 0 && height > 0) && !(canBeEmpty && width === 0 && height === 0)) {
       throw new PdfError("invalid-use", `A field cannot be ${width} × ${height}`);
+    }
+
+    if (tag) {
+      this.objects.context.tags?.checkAnnotation(tag);
     }
   }
 }

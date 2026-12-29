@@ -141,8 +141,8 @@ try {
 
 ### What is no reason to stop
 
-Kradat can go on without some things: [letters that no font has](drawing.md#letters-that-are-missing), and what
-[PDF/A](pdf-a.md#what-does-not-work) does not allow. Such mistakes should show up while you develop, and not stop your
+Kradat can go on without some things: [letters that no font has](drawing.md#letters-that-are-missing), what
+[PDF/A](pdf-a.md#what-does-not-work) does not allow, and [tags](accessibility.md#the-tags) in the wrong place. Such mistakes should show up while you develop, and not stop your
 program later. So it depends on `NODE_ENV` what happens:
 
 - With `development` or `test`, they are an error.

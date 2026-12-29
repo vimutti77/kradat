@@ -5,6 +5,7 @@ import { Font } from "../fonts/font";
 import { standardFontName } from "../fonts/standard-14";
 import type { Color } from "../graphics/color";
 import { type Box, boxFromArray } from "../graphics/matrix";
+import type { Tag } from "../graphics/tags";
 import type { FontChoice } from "../graphics/text-layout";
 import { PdfError } from "../syntax/errors";
 import { decodeStream } from "../syntax/filters";
@@ -66,6 +67,9 @@ export const Flag = {
 } as const;
 
 const ALIGNS = ["left", "center", "right"] as const;
+
+/** What fields are that nobody can fill in any more. All others show a text (Table 348) */
+const ROLES: Record<string, string> = { button: "pb", checkbox: "cb", radio: "rb" };
 
 const toFont = (font: FontChoice): Font => (typeof font === "string" ? Font.standard(font) : font);
 
@@ -204,7 +208,7 @@ export abstract class PdfField {
   /** Make what the field looks like a part of the page, and remove the field. */
   flatten(): void {
     for (const { page, dict } of this.finish()) {
-      drawAppearance(page, dict);
+      drawAppearance(page, dict, () => this.flatTag(dict));
     }
 
     this.remove();
@@ -233,6 +237,33 @@ export abstract class PdfField {
     }
 
     return places;
+  }
+
+  /** @internal What a place is for screen readers when it is a part of the page (14.8.5.6) */
+  flatTag(widget: PdfDict): Tag {
+    const { tags } = this.form.objects.context;
+
+    if (!tags) {
+      return "Artifact";
+    }
+
+    const tag = tags.tagOf(widget);
+    const role = ROLES[this.type] ?? "tv";
+    const isOn = widget.name("AS") !== "Off";
+
+    if (tag.dict.name("S") === "Form") {
+      tag.dict.set(
+        "A",
+        new PdfDict({
+          O: PdfName.of("PrintField"),
+          Role: PdfName.of(role),
+          checked: role === "tv" || role === "pb" ? undefined : PdfName.of(isOn ? "on" : "off"),
+          Desc: this.label === undefined ? undefined : PdfString.ofText(this.label),
+        }),
+      );
+    }
+
+    return tag;
   }
 
   /** @internal Draw it with the value that it has. */

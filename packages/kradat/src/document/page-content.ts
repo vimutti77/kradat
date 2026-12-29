@@ -5,9 +5,21 @@ import { ContentWriter, Resources } from "../graphics/content";
 import type { DrawingContext } from "../graphics/context";
 import type { Matrix } from "../graphics/matrix";
 import { readContent } from "../graphics/read-content";
-import { ByteBuffer } from "../syntax/bytes";
+import { MAX_MARK, TaggedContent } from "../graphics/tags";
+import { ascii, ByteBuffer, find } from "../syntax/bytes";
 import { decodeStream } from "../syntax/filters";
-import { deref, PdfDict, PdfName, PdfStream, type PdfValue } from "../syntax/values";
+import type { ObjectStore } from "../syntax/store";
+import {
+  deref,
+  isName,
+  PdfDict,
+  PdfName,
+  type PdfRef,
+  PdfStream,
+  PdfString,
+  type PdfValue,
+  toDict,
+} from "../syntax/values";
 import type { PageEntry } from "./page-tree";
 
 /** The streams of a page together, without their filters. */
@@ -53,6 +65,140 @@ export function ownResources(entry: PageEntry): PdfDict {
   return resources;
 }
 
+/** What the operands of `BDC` say about a part (14.6.2). */
+const propertiesOf = ([, entries]: readonly PdfValue[], resources: PdfDict): PdfDict | undefined =>
+  entries instanceof PdfName ? resources.dict("Properties")?.dict(entries.text) : toDict(entries);
+
+/** Words about a part, which mean the same in every place (14.9) */
+const WORDS = ["ActualText", "Alt", "E", "Lang"];
+
+/**
+ * Content without what it says about its parts. In another place, their numbers would lead to the
+ * tags of something else, and nothing in a picture can be an artifact.
+ */
+export function withoutMarks(content: Uint8Array, resources: PdfDict): Uint8Array {
+  const out = new ByteBuffer();
+  /** Whether each mark that is open is left out */
+  const open: boolean[] = [];
+
+  readContent(content, (operator, operands, start, end) => {
+    const isEnd = operator === "EMC";
+    let isLeftOut = isEnd && (open.pop() ?? false);
+
+    if (operator === "BMC" || operator === "BDC") {
+      const properties = operator === "BDC" ? propertiesOf(operands, resources) : undefined;
+
+      if (isName(operands[0], "Artifact")) {
+        isLeftOut = true;
+      } else if (properties?.has("MCID")) {
+        const words = WORDS.map(key => [key, properties.get(key)] as const).filter(
+          ([, value]) => value instanceof PdfString,
+        );
+
+        isLeftOut = words.length === 0;
+
+        if (!isLeftOut) {
+          const mark = new ContentWriter();
+
+          mark
+            .value(operands[0])
+            .value(new PdfDict(Object.fromEntries(words)))
+            .op("BDC");
+          out.append(mark.bytes);
+          open.push(false);
+
+          return;
+        }
+      }
+
+      open.push(isLeftOut);
+    }
+
+    if (!isLeftOut) {
+      out.append(content.subarray(start, end));
+    }
+  });
+
+  return out.finish();
+}
+
+/** How many objects can be in each other. In damaged files, that can be any number */
+const MAX_DEPTH = 24;
+
+/**
+ * Resources whose objects do not say it either. Groups with an opacity are such objects.
+ *
+ * @param from The same resources in the document that they come from: copies do not say anymore that
+ *   there are numbers in them
+ */
+export function withoutMarksInside(
+  resources: PdfDict,
+  from: PdfDict,
+  objects: ObjectStore,
+  known = new Map<PdfStream, PdfRef | undefined>(),
+  depth = 0,
+): PdfDict {
+  const [names, fromNames] = [resources.dict("XObject"), from.dict("XObject")];
+  const changed = new Map<string, PdfRef>();
+
+  for (const name of (depth < MAX_DEPTH && fromNames?.keys()) || []) {
+    const [object, source] = [names?.stream(name), fromNames?.stream(name)];
+
+    if (object && source?.dict.name("Subtype") === "Form") {
+      if (!known.has(source)) {
+        // It can contain itself
+        known.set(source, undefined);
+        known.set(source, withoutMarksIn(object, source, objects, known, depth + 1));
+      }
+
+      const ref = known.get(source);
+
+      if (ref) {
+        changed.set(name, ref);
+      }
+    }
+  }
+
+  if (!names || changed.size === 0) {
+    return resources;
+  }
+
+  const XObject = names.clone();
+
+  changed.forEach((ref, name) => XObject.set(name, ref));
+
+  return resources.clone().set("XObject", XObject);
+}
+
+/** The same for one object. Undefined if there is nothing to change. */
+function withoutMarksIn(
+  object: PdfStream,
+  source: PdfStream,
+  objects: ObjectStore,
+  known: Map<PdfStream, PdfRef | undefined>,
+  depth: number,
+): PdfRef | undefined {
+  const [own, from] = [object, source].map(({ dict }) => dict.dict("Resources") ?? new PdfDict());
+  const resources = withoutMarksInside(own, from, objects, known, depth);
+  const { data, imageFilter } = decodeStream(source);
+  const isMarked =
+    !imageFilter && (source.dict.has("StructParents") || find(data, ascii("/Artifact")) >= 0);
+
+  if (!isMarked && resources === own) {
+    return undefined;
+  }
+
+  const dict = object.dict.clone().set("Resources", resources);
+
+  if (!isMarked) {
+    return objects.add(new PdfStream(dict, object.data));
+  }
+
+  ["StructParents", "Filter", "DecodeParms", "Length"].forEach(key => dict.delete(key));
+
+  return objects.add(new PdfStream(dict, withoutMarks(data, from)));
+}
+
 /** Drawings that go in front of the content of a page, and behind it. */
 export class PageContent {
   private readonly front: Side;
@@ -61,6 +207,7 @@ export class PageContent {
   revision = 0;
   /** What makes the content that was there leave no traces */
   private readonly guard: Guard;
+  private readonly marks: TaggedContent | undefined;
 
   constructor(
     entry: PageEntry,
@@ -72,12 +219,14 @@ export class PageContent {
       (item: PdfValue) => deref(item) instanceof PdfStream,
     );
 
+    const resources = ownResources(entry);
+
     this.guard =
       streams.length > 0
-        ? guardFor(pageContent(dict))
-        : { before: "", after: "", names: new Set() };
-
-    const resources = ownResources(entry);
+        ? guardFor(pageContent(dict), resources)
+        : { before: "", after: "", names: new Set(), marks: 0 };
+    this.marks =
+      context.tags && new TaggedContent(context.tags, { ...entry, next: this.guard.marks });
 
     dict.set("Resources", resources);
 
@@ -97,7 +246,11 @@ export class PageContent {
     this.context.changed(this);
     this.revision++;
 
-    return this[side].target(matrix);
+    if (this.marks) {
+      this.marks.matrix = matrix;
+    }
+
+    return { ...this[side].target(matrix), marks: this.marks };
   }
 
   write(): void {
@@ -148,6 +301,8 @@ interface Guard {
   after: string;
   /** What the content refers to. A damaged file does not always have all of it */
   names: Set<string>;
+  /** One more than the highest number of a part that has a tag */
+  marks: number;
 }
 
 /** Operators that begin something, and what ends it */
@@ -157,10 +312,11 @@ const PAIRS: Record<string, string> = { q: "Q", BT: "ET", BMC: "EMC", BDC: "EMC"
  * What to put around content so that it changes nothing for what comes after it. Much content
  * leaves its own coordinates, and some does not close what it opens, or closes too much.
  */
-function guardFor(content: Uint8Array): Guard {
+function guardFor(content: Uint8Array, resources: PdfDict): Guard {
   const open: string[] = [];
   const names = new Set<string>();
   let missing = 0;
+  let marks = 0;
 
   readContent(content, (operator, operands) => {
     const end = PAIRS[operator];
@@ -169,6 +325,12 @@ function guardFor(content: Uint8Array): Guard {
       if (operand instanceof PdfName) {
         names.add(operand.text);
       }
+    }
+
+    if (operator === "BDC") {
+      const mark = propertiesOf(operands, resources)?.number("MCID") ?? -1;
+
+      marks = mark < MAX_MARK ? Math.max(marks, mark + 1) : marks;
     }
 
     if (end) {
@@ -188,5 +350,6 @@ function guardFor(content: Uint8Array): Guard {
     before: "q\n".repeat(missing + 1),
     after: `${[...open.reverse(), "Q"].join("\n")}\n`,
     names,
+    marks,
   };
 }

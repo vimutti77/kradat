@@ -48,7 +48,7 @@ There are two that you can choose:
 | `PDF/A-3u` | Files of any kind                 |
 
 The "u" means that all text can be copied and searched. Such a file also fulfils the level "b", which many
-offices ask for. Level "a" also needs tags for screen readers, which [Kradat cannot make yet](roadmap.md).
+offices ask for. Level "a" also asks for [tags](accessibility.md), and Kradat [does not check that yet](roadmap.md).
 
 ## What does not work
 

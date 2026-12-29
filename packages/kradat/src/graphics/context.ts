@@ -2,8 +2,10 @@ import { DocumentFonts } from "../fonts/document-font";
 import { type PdfPlugin, PluginSet } from "../plugins/plugins";
 import { isDevelopment, type PdfError } from "../syntax/errors";
 import type { ObjectStore } from "../syntax/store";
+import type { PdfDict } from "../syntax/values";
 import { DrawingStates } from "./content";
 import { DocumentImages } from "./image";
+import { type TagContext, TagTree } from "./tags";
 import type { TextContext, TextLayout } from "./text-layout";
 
 /** Something that still has to be put into the objects of the document */
@@ -15,14 +17,16 @@ export interface Pending {
 export interface ContextOptions {
   plugins?: readonly PdfPlugin[];
   onError?: (error: PdfError) => void;
+  autoTag?: boolean;
 }
 
 /** What all drawings in a document share. */
-export class DrawingContext implements TextContext {
+export class DrawingContext implements TextContext, TagContext {
   readonly fonts: DocumentFonts;
   readonly images: DocumentImages;
   readonly states: DrawingStates;
   readonly plugins: PluginSet;
+  readonly autoTag: boolean;
   /** Whether nobody is asked about letters that are missing, because there is a better way */
   isStrict = false;
   private readonly onError: ((error: PdfError) => void) | undefined;
@@ -31,18 +35,37 @@ export class DrawingContext implements TextContext {
   /** Texts whose missing letters the caller knows, and goes on without them */
   private readonly accepted = new WeakSet<TextLayout>();
   private readonly pending = new Set<Pending>();
+  private tagTree: { of: PdfDict; tree: TagTree } | undefined;
   /** Goes up whenever objects are changed that could be in use already */
   revision = 0;
 
   constructor(
     readonly objects: ObjectStore,
-    { plugins, onError }: ContextOptions = {},
+    { plugins, onError, autoTag = true }: ContextOptions = {},
   ) {
     this.fonts = new DocumentFonts(objects);
     this.images = new DocumentImages(objects);
     this.states = new DrawingStates(objects);
     this.plugins = new PluginSet(plugins);
     this.onError = onError;
+    this.autoTag = autoTag;
+  }
+
+  /** The tags of the document. Undefined if it has none. */
+  get tags(): TagTree | undefined {
+    const catalog = this.objects.trailer.dict("Root");
+    const dict = catalog?.dict("StructTreeRoot");
+
+    // Without the mark, there can be parts that no tag says anything about (14.8.1)
+    if (!dict || !catalog?.dict("MarkInfo")?.bool("Marked")) {
+      return undefined;
+    }
+
+    if (this.tagTree?.of !== dict) {
+      this.tagTree = { of: dict, tree: new TagTree(this, dict) };
+    }
+
+    return this.tagTree.tree;
   }
 
   /** Whoever has `onError` only hears of text that is drawn, and not of what is only measured */

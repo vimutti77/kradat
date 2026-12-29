@@ -2,29 +2,40 @@
 
 import { PdfError } from "../syntax/errors";
 import type { ContentWriter } from "./content";
-import type { Point } from "./matrix";
+import { type Box, boxAround, type Point } from "./matrix";
 
 /** How far the handles of a curve are from its ends to look like a quarter of a circle */
 const CIRCLE = 0.5522847498;
 
 /** Draws outlines with the operators of 8.5.2, which has no arcs. */
 export class PathWriter {
+  /** The ends of lines, and the handles of curves */
+  private readonly points: Point[] = [];
+
   constructor(private readonly out: ContentWriter) {}
+
+  /** A box that all of it is in. That of a curve can be larger than the curve. */
+  get box(): Box {
+    return boxAround(this.points);
+  }
 
   move(x: number, y: number): this {
     this.out.op("m", x, y);
+    this.points.push({ x, y });
 
     return this;
   }
 
   line(x: number, y: number): this {
     this.out.op("l", x, y);
+    this.points.push({ x, y });
 
     return this;
   }
 
   curve(x1: number, y1: number, x2: number, y2: number, x: number, y: number): this {
     this.out.op("c", x1, y1, x2, y2, x, y);
+    this.points.push({ x: x1, y: y1 }, { x: x2, y: y2 }, { x, y });
 
     return this;
   }
@@ -40,6 +51,7 @@ export class PathWriter {
 
     if (!(r > 0)) {
       this.out.op("re", x, y, width, height);
+      this.points.push({ x, y }, { x: x + width, y: y + height });
 
       return this;
     }

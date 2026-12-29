@@ -1,6 +1,7 @@
 import type { TextDirection } from "../fonts/bidi";
 import { PdfForm } from "../forms/form";
 import { PdfStamp } from "../graphics/stamp";
+import type { PdfTag } from "../graphics/tags";
 import {
   layoutText,
   type TextContent,
@@ -39,17 +40,29 @@ export interface CreateOptions {
   plugins?: readonly PdfPlugin[];
   /**
    * Decides about what is not as you want it, but is no reason to stop for Kradat: letters that no
-   * font has, or whose writing system needs a plugin, and what a standard such as PDF/A does not
-   * allow. Throw the error to stop. Otherwise, the letters are boxes, or without the rules of their
-   * writing system, and the file does not say that it follows the standard.
+   * font has, or whose writing system needs a plugin, what a standard such as PDF/A does not allow,
+   * and tags in the wrong place. Throw the error to stop. Otherwise, the letters are boxes, or
+   * without the rules of their writing system, the file does not say that it follows the standard,
+   * and the tags stay where they are.
    *
    * Without it, that is an error if `NODE_ENV` is `development` or `test`, and otherwise a warning
    * in the console.
    */
   onError?: (error: PdfError) => void;
+  /**
+   * Whether the document says what each part of a page is, such as a title or a paragraph, so that
+   * screen readers can read it. See `tags`.
+   */
+  tagged?: boolean;
+  /**
+   * Whether what you draw on a document that has tags gets some too, also if you do not say which:
+   * text is a paragraph then. Defaults to `true`. With `false`, screen readers leave out what you
+   * draw without a `tag`. A document without tags stays without them.
+   */
+  autoTag?: boolean;
 }
 
-export interface LoadOptions extends CreateOptions {
+export interface LoadOptions extends Omit<CreateOptions, "tagged"> {
   /** The user or the owner password */
   password?: string;
 }
@@ -153,10 +166,19 @@ export class PdfDocument {
   }
 
   /** Start a new document, without any page. */
-  static create(options: CreateOptions = {}): PdfDocument {
+  static create({ tagged, ...options }: CreateOptions = {}): PdfDocument {
     const objects = ObjectStore.create();
+    const catalog = new PdfDict({ Type: PdfName.of("Catalog") });
 
-    objects.trailer.set("Root", objects.add(new PdfDict({ Type: PdfName.of("Catalog") })));
+    objects.trailer.set("Root", objects.add(catalog));
+
+    if (tagged) {
+      catalog
+        .set("MarkInfo", new PdfDict({ Marked: true }))
+        .set("StructTreeRoot", objects.add(new PdfDict({ Type: PdfName.of("StructTreeRoot") })))
+        // Screen readers say the title of the window first
+        .set("ViewerPreferences", new PdfDict({ DisplayDocTitle: true }));
+    }
 
     const pdf = new PdfDocument(new DocumentContext(objects, options));
 
@@ -224,6 +246,31 @@ export class PdfDocument {
   }
 
   /**
+   * Whether the document has tags. Then what is drawn on its pages gets one too, also if the
+   * document was loaded.
+   */
+  get tagged(): boolean {
+    return this.context.tags !== undefined;
+  }
+
+  /**
+   * What all tags are in. Add some yourself for what is drawn in several parts, and if it should be
+   * read in another order than it is drawn in.
+   */
+  get tags(): PdfTag {
+    const { tags } = this.context;
+
+    if (!tags) {
+      throw new PdfError(
+        "invalid-use",
+        "The document has no tags. Make it with PdfDocument.create({ tagged: true })",
+      );
+    }
+
+    return tags.root;
+  }
+
+  /**
    * The standards that the document says it follows, such as `PDF/A-3u`. To set them, the document
    * needs the plugin of `@kradat/standards`.
    *
@@ -282,6 +329,7 @@ export class PdfDocument {
     // Bookmarks and links can still refer to it, and would keep all of it in the file
     if (isLast) {
       this.store.remove(ref);
+      this.context.tags?.removed();
     }
   }
 

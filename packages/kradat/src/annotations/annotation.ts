@@ -2,8 +2,9 @@ import type { PdfPage } from "../document/page";
 import type { Canvas } from "../graphics/canvas";
 import { type Color, colorFrom } from "../graphics/color";
 import { type Box, boxFromArray, type Point } from "../graphics/matrix";
+import type { Tag } from "../graphics/tags";
 import { parseDate } from "../syntax/date";
-import { deref, PdfDict, PdfRef, PdfString, type PdfValue } from "../syntax/values";
+import { deref, PdfDict, PdfName, PdfRef, PdfString, type PdfValue } from "../syntax/values";
 import type { Quad } from "../text/page-text";
 import { drawAppearance, HIDDEN, NO_VIEW } from "./appearance";
 import type { Destination } from "./destination";
@@ -129,7 +130,7 @@ export class PdfAnnotation {
   draw(): boolean {
     const { page, dict } = this;
 
-    if (drawAppearance(page, dict)) {
+    if (drawAppearance(page, dict, () => this.flatTag)) {
       return true;
     }
 
@@ -139,10 +140,31 @@ export class PdfAnnotation {
     if (draw && this.visible) {
       const layer = dict.ref("OC");
 
-      page.drawGroup(layer ? { layer: { ref: layer } } : {}, draw);
+      page.drawGroup({ layer: layer && { ref: layer }, tag: this.flatTag }, draw);
     }
 
     return draw !== undefined;
+  }
+
+  /** What it is for screen readers when it is a part of the page */
+  private get flatTag(): Tag {
+    const { type, contents, dict } = this;
+    const { tags } = this.page.context;
+    const isText = type === "textBox";
+
+    if (!tags || !(isText || contents)) {
+      return "Artifact";
+    }
+
+    const tag = tags.tagOf(dict);
+
+    if (tag.dict.name("S") === "Annot") {
+      tag.dict
+        .set("S", PdfName.of(isText ? "P" : "Figure"))
+        .set("Alt", isText ? undefined : dict.raw("Contents"));
+    }
+
+    return tag;
   }
 
   /** How viewers draw it if the file does not say how it looks. */
@@ -237,7 +259,7 @@ function toQuad([a, b, c, d]: readonly [Point, Point, Point, Point]): Quad {
  * look at everything that is there.
  */
 export function removeAll(page: PdfPage, annotations: readonly PdfAnnotation[]): void {
-  const { objects } = page.context;
+  const { objects, tags } = page.context;
   const refs = new Set<PdfValue | undefined>(annotations.flatMap(({ ref }) => ref ?? []));
   // The window that shows the text of a comment is an annotation too (12.5.6.14)
   const dicts = new Set<PdfValue>(
@@ -264,6 +286,7 @@ export function removeAll(page: PdfPage, annotations: readonly PdfAnnotation[]):
   for (const ref of refs) {
     if (ref instanceof PdfRef) {
       objects.remove(ref);
+      tags?.removed();
     }
   }
 }

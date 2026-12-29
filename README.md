@@ -134,8 +134,8 @@ it, or only through its low-level objects.
 | Draw SVG files                    | paths   | paths            | paths              | ✓                         | paths              | as a picture   |
 | Draw HTML                         | –       | –                | –                  | –                         | –                  | in browsers    |
 | PDF/A                             | ✓       | –                | –                  | ✓                         | ✓                  | –              |
-| Tags for screen readers           | –       | –                | –                  | –                         | ✓                  | –              |
-| Size in browsers, with fonts      | 131 KB  | 259 KB           | 502 KB             | 399 KB                    | 229 KB             | 131 KB         |
+| Tags for screen readers           | ✓       | –                | –                  | –                         | ✓                  | –              |
+| Size in browsers, with fonts      | 136 KB  | 259 KB           | 502 KB             | 399 KB                    | 229 KB             | 131 KB         |
 
 Compared in December 2026, with LibPDF 0.5.4, pdf-lib 1.17.1, @cantoo/pdf-lib 2.11.1, PDFKit 0.21.0 and jsPDF 4.2.1.
 The size is that of the code for writing with a font file, minified and compressed with gzip.
@@ -163,6 +163,7 @@ Guides:
 - [Reading text](https://vimutti77.github.io/kradat/guides/reading-text.html): extract and find text, with its positions
 - [Links and comments](https://vimutti77.github.io/kradat/guides/annotations.html): add, read, change and flatten them
 - [Forms](https://vimutti77.github.io/kradat/guides/forms.html): fill in, add, read and flatten fields
+- [Tags for screen readers](https://vimutti77.github.io/kradat/guides/accessibility.html): say what is a title, a list or a table
 - [Signatures](https://vimutti77.github.io/kradat/guides/signatures.html): sign with a certificate, and check who has signed
 - [PDF/A](https://vimutti77.github.io/kradat/guides/pdf-a.html): documents to keep, and invoices for people and computers
 

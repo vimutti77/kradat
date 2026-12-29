@@ -8,6 +8,7 @@ export type {
 } from "./annotations/annotation";
 export type {
   CommentOptions,
+  LinkOptions,
   MarkupOptions,
   NoteOptions,
   PdfAnnotations,
@@ -83,6 +84,14 @@ export type { BlendMode } from "./graphics/content";
 export { PdfImage } from "./graphics/image";
 export { type Box, Matrix, type Point } from "./graphics/matrix";
 export type { PdfStamp } from "./graphics/stamp";
+export type {
+  ListNumbering,
+  PdfTag,
+  Tag,
+  TaggedOptions,
+  TagName,
+  TagOptions,
+} from "./graphics/tags";
 export type {
   FontChoice,
   TextContent,

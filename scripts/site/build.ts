@@ -98,6 +98,13 @@ const pages: Page[] = [
   ),
   doc(
     "Guides",
+    "accessibility",
+    "Tags for screen readers",
+    "Make accessible PDF files with tags in TypeScript",
+    "How to make a PDF file that screen readers can read: tags for titles, lists, tables and links, texts for pictures, and the order of reading.",
+  ),
+  doc(
+    "Guides",
     "signatures",
     "Signatures",
     "Sign PDF files and check their signatures in TypeScript",
