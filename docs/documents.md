@@ -54,6 +54,66 @@ All measures are in points of 1/72 inch. `mm()` and `inch()` turn others into th
 boxes that define a page, such as `page.cropBox`, are in the coordinates of PDF files, where `y`
 goes up.
 
+## Number the pages
+
+Viewers can show other numbers than 1, 2, 3, such as those that are printed on the pages of a book. People
+can go to a page by them.
+
+```ts
+const pdf = PdfDocument.create();
+
+for (let i = 0; i < 8; i++) {
+  pdf.addPage();
+}
+
+pdf.pageLabels = [
+  { from: 0, style: "LowerRoman" }, // i, ii, iii
+  { from: 3 }, // 1, 2, 3
+  { from: 6, prefix: "A-" }, // A-1, A-2
+];
+
+pdf.pages.map(page => page.label); // ["i", "ii", "iii", "1", "2", "3", "A-1", "A-2"]
+```
+
+`from` is the first page of each part, counted from 0 like everywhere else. A part can also `start` at another
+number than 1. This changes only what viewers say about the pages:
+[draw the numbers](../README.md#change-a-file-such-as-to-add-page-numbers) on them yourself.
+
+The pages have to exist. If you do not know how many there will be, start each part when you add its first page:
+
+```ts
+const pdf = PdfDocument.load(file);
+const first = pdf.addPage();
+
+pdf.pageLabels = [...pdf.pageLabels, { from: pdf.pages.indexOf(first), prefix: "B-" }]; // …, B-1
+```
+
+When you add, move or remove pages, the part that they are in gets longer or shorter, and all numbers stay in
+order. Where a part begins, a new page becomes the first one of it. It can also go on with the part in front:
+
+```ts
+const pdf = PdfDocument.load(file);
+
+pdf.pageLabels = [{ from: 0, style: "LowerRoman" }, { from: 1 }]; // i, 1, 2
+
+pdf.addPage({ at: 1, continuePageLabels: true }); // i, ii, 1, 2, and not i, 1, 2, 3
+```
+
+Pages of another document keep the numbers that they had there, if one of the two documents has others than
+1, 2, 3. They can also go on with the numbers that are there:
+
+```ts
+const book = PdfDocument.load(file);
+
+book.pageLabels = [{ from: 0, style: "LowerRoman" }, { from: 1 }]; // i, 1, 2
+
+PdfDocument.merge([book, otherFile]); // i, 1, 2, 1, 2, …
+PdfDocument.merge([book, otherFile], { continuePageLabels: true }); // i, 1, 2, 3, 4, …
+
+book.extractPages([2]); // 2
+book.extractPages([2], { keepPageLabels: false }); // 1
+```
+
 ## Merge and split
 
 ```ts
@@ -142,8 +202,9 @@ try {
 ### What is no reason to stop
 
 Kradat can go on without some things: [letters that no font has](drawing.md#letters-that-are-missing), what
-[PDF/A](pdf-a.md#what-does-not-work) does not allow, and [tags](accessibility.md#the-tags) in the wrong place. Such mistakes should show up while you develop, and not stop your
-program later. So it depends on `NODE_ENV` what happens:
+[PDF/A](pdf-a.md#what-does-not-work) does not allow, [tags](accessibility.md#the-tags) in the wrong place, and
+[images](reading-text.md#images) that it cannot read. That should show up while you develop, and not stop your program
+later. So it depends on `NODE_ENV` what happens:
 
 - With `development` or `test`, they are an error.
 - With `production`, or if it is not set, there is a warning in the console. In a browser without a bundler, there is

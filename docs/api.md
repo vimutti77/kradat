@@ -32,7 +32,7 @@ A `PdfDocument`. Guide: [Documents and pages](documents.md)
 | ------------------------------- | --------------------------------------------------------------------------------------------------------- |
 | `PdfDocument.load(file)`        | Open a file. Options: `password`, `autoTag`, `plugins`, [`onError`](#errors)                              |
 | `PdfDocument.create()`          | Start a document without pages. Options: `tagged`, `autoTag`, `plugins`, [`onError`](#errors)             |
-| `PdfDocument.merge(files)`      | Make one document of several files or documents                                                           |
+| `PdfDocument.merge(files)`      | Make one document of several files or documents. Option: `continuePageLabels`                             |
 | `pdf.save()`                    | Give the bytes of the file. Options: `incremental`, `objectStreams`                                       |
 | `pdf.canSaveIncrementally`      | Whether changes can be added behind the original file                                                     |
 | `pdf.protect(options)`          | Set `userPassword`, `ownerPassword`, `permissions`, `algorithm`, `plainMetadata`                          |
@@ -51,11 +51,12 @@ The `permissions` are `print`, `printHighQuality`, `modify`, `copy`, `annotate`,
 |                                      | What it does                                                                                    |
 | ------------------------------------ | ----------------------------------------------------------------------------------------------- |
 | `pdf.pages`                          | All pages                                                                                       |
-| `pdf.addPage()`                      | Add an empty page. Options: `size`, `landscape`, `rotation`, `at`                               |
+| `pdf.addPage()`                      | Add an empty page. Options: `size`, `landscape`, `rotation`, `at`, `continuePageLabels`         |
 | `pdf.removePage(page)`               | Remove a page, or the one with this number                                                      |
 | `pdf.movePage(page, to)`             | Move a page                                                                                     |
-| `pdf.addPagesFrom(other)`            | Copy pages of another document. Options: `pages`, `at`, `bookmarks`                             |
-| `pdf.extractPages([0, 1])`           | Make a new document from some of the pages                                                      |
+| `pdf.addPagesFrom(other)`            | Copy pages of another document. Options: `pages`, `at`, `bookmarks`, `continuePageLabels`       |
+| `pdf.extractPages([0, 1])`           | Make a new document from some of the pages. Option: `keepPageLabels`                            |
+| `pdf.pageLabels` ✎                   | [How viewers number pages](documents.md#number-the-pages): `from`, `style`, `prefix`, `start`   |
 | `pdf.find(query)`                    | Find text on all pages. Each match has its `page`, and what is in [Reading text](#reading-text) |
 | `pdf.layoutText(text)`               | Measure text before you draw it. Options: those of [text](#options-for-text)                    |
 | `pdf.createStamp({ width, height })` | Make a drawing to use many times. It has the methods in [Drawing](#drawing)                     |
@@ -63,6 +64,10 @@ The `permissions` are `print`, `printHighQuality`, `modify`, `copy`, `annotate`,
 
 `addPagesFrom()` gives the new `pages`, and what got another name: `renamedFields` and
 `renamedAttachments`, each with `from` and `to`.
+
+The `style` of numbers is `Decimal`, `LowerRoman`, `UpperRoman`, `LowerAlpha`, `UpperAlpha` or `None`. With
+`continuePageLabels: true`, new pages go on with the number of the page in front of them, also those of another
+document. With `keepPageLabels: false`, extracted pages are counted from 1.
 
 A `size` is `a0` to `a6`, `b4`, `b5`, `letter`, `legal`, `tabloid`, or `{ width, height }`.
 
@@ -141,15 +146,17 @@ Options of a tag: `language`, `numbering` for `L`, `scope` for `TH`, and `colSpa
 A `PdfPage`, from `pdf.pages` or `pdf.addPage()`. Positions count from the top left corner of what people
 see, in points of 1/72 inch.
 
-|                    | What it is                                                                                             |
-| ------------------ | ------------------------------------------------------------------------------------------------------ |
-| `page.width`       | As people see it. Also `height`                                                                        |
-| `page.rotation` ✎  | `0`, `90`, `180` or `270`                                                                              |
-| `page.background`  | Draws behind what the page has                                                                         |
-| `page.annotations` | [Links and comments](#links-and-comments)                                                              |
-| `page.readText()`  | [The text](#reading-text)                                                                              |
-| `page.cropBox` ✎   | The part that viewers show. Also `mediaBox`, `bleedBox`, `trimBox` and `artBox`, all with `y` going up |
-| `page.matrix`      | Turns positions into the coordinates of the PDF file                                                   |
+|                     | What it is                                                                                             |
+| ------------------- | ------------------------------------------------------------------------------------------------------ |
+| `page.width`        | As people see it. Also `height`                                                                        |
+| `page.label`        | The number that viewers show for it, such as `iv`. Set it with `pdf.pageLabels`                        |
+| `page.rotation` ✎   | `0`, `90`, `180` or `270`                                                                              |
+| `page.background`   | Draws behind what the page has                                                                         |
+| `page.annotations`  | [Links and comments](#links-and-comments)                                                              |
+| `page.readText()`   | [The text](#reading-text)                                                                              |
+| `page.readImages()` | [The images](#reading-images)                                                                          |
+| `page.cropBox` ✎    | The part that viewers show. Also `mediaBox`, `bleedBox`, `trimBox` and `artBox`, all with `y` going up |
+| `page.matrix`       | Turns positions into the coordinates of the PDF file                                                   |
 
 ### Drawing
 
@@ -217,6 +224,24 @@ What `page.readText()` gives: a `PageText`. Guide: [Reading text](reading-text.m
 | `text.textIn(area)` | The text in a box, or in a match                                                                               |
 
 A `box` has `x`, `y`, `width` and `height`. A `quad` has four corners, for text that is turned.
+
+### Reading images
+
+`page.readImages()` gives a list of `PageImage`. Guide: [Images](reading-text.md#images)
+
+|                  | What it is                                                                         |
+| ---------------- | ---------------------------------------------------------------------------------- |
+| `image.toFile()` | A file with `data`, a `type` such as `image/png`, and an `extension` such as `png` |
+| `image.width`    | In pixels. Also `height`                                                           |
+| `image.box`      | Where it is on the page. Also `quad`, with the corners                             |
+| `image.ref`      | The same for each place that shows the same image                                  |
+
+The file is a JPEG, a PNG, or rarely a JPEG 2000 file. If it cannot have the opacity of the image, that is a
+second file: `opacity`. With `isInverted`, it looks like a negative. An image that Kradat cannot read is
+[no reason to stop](documents.md#what-is-no-reason-to-stop) in production: its file is `undefined`.
+
+The first corner of the `quad` is the top left one of the image itself, also if it is turned, and the others follow
+clockwise.
 
 ### Links and comments
 
@@ -346,8 +371,9 @@ What a caller can cause is a `PdfError`. Its `code` tells the cases apart:
 | `network`        | A server did not answer as it should                          |
 
 A `missing-glyph` has the letters as its `text`, and so has an `unsupported` for letters that need a plugin. These two,
-`standard` and `tags` are [no reason to stop](documents.md#what-is-no-reason-to-stop) in production. The option
-`onError(error)` of `PdfDocument.load()` and `PdfDocument.create()` decides about them: throw the error, or go on.
+`standard`, `tags`, and all errors of `image.toFile()` are
+[no reason to stop](documents.md#what-is-no-reason-to-stop) in production. The option `onError(error)` of
+`PdfDocument.load()` and `PdfDocument.create()` decides about them: throw the error, or go on.
 
 ## Signing
 

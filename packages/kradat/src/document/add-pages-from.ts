@@ -16,6 +16,11 @@ export interface AddPagesFromOptions {
   at?: number;
   /** Whether to take the bookmarks that lead to these pages. Defaults to true */
   bookmarks?: boolean;
+  /**
+   * Whether viewers go on counting from the page in front of them. Defaults to false: the pages
+   * keep their numbers, if one of the documents has others than 1, 2, 3
+   */
+  continuePageLabels?: boolean;
 }
 
 export interface AddedPages {

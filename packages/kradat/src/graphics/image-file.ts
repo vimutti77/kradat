@@ -1,0 +1,573 @@
+/** Makes files of the images in PDF files (ISO 32000-1, 8.9). */
+
+import { PdfError } from "../syntax/errors";
+import { type DecodedStream, decodeStream, DEFAULT_MAX_DECODED_SIZE } from "../syntax/filters";
+import type { PdfDict, PdfStream } from "../syntax/values";
+import { type ColorSpace, GRAY, readColorSpace } from "./color-space";
+import { rowSize } from "./compress-pixels";
+import { decodeFax } from "./fax";
+import { readJpeg } from "./jpeg";
+import { type PngPixels, writePng } from "./write-png";
+
+/** An image as a file of its own. */
+export interface ImageFile {
+  readonly data: Uint8Array;
+  readonly type: "image/jpeg" | "image/png" | "image/jp2";
+  /** The usual ending of its name */
+  readonly extension: "jpg" | "png" | "jp2";
+  /**
+   * The opacity of the picture in gray, from black for nothing to white, if it is not in `data`.
+   * JPEG files cannot have it. It can have another number of pixels.
+   */
+  readonly opacity?: ImageFile;
+  /**
+   * Whether programs show the file as the negative of what the page shows. Some JPEG files are the
+   * other way round, and the document says so, but not the file.
+   */
+  readonly isInverted?: boolean;
+}
+
+/**
+ * Hears of an image that cannot be read, or a part of it, and how it goes on. It throws if that is
+ * a reason to stop.
+ */
+export type ReportImage = (error: PdfError, outcome: string) => void;
+
+const NO_FILE = "\nThere is no file of it: toFile() gives undefined";
+const NO_OPACITY = "\nThe file of the picture does not have what is transparent";
+
+/** Data can end too early, but then most often the size is wrong if more than this is not there */
+const MAX_LOST_BYTES = 1 << 26;
+/** Numbers are exact up to 53 bits, which is enough for so many bytes */
+const MAX_KEY_COMPONENTS = 6;
+/** Colors and opacity that would have more pixels than this together become two files */
+const MAX_JOINED_PIXELS = 1 << 26;
+
+/** Samples as they are in the PDF file, in rows of whole bytes */
+interface Samples {
+  width: number;
+  height: number;
+  bits: number;
+  components: number;
+  data: Uint8Array;
+}
+
+/** Samples, and what they mean */
+interface Picture {
+  samples: Samples;
+  space: ColorSpace;
+  decode: readonly number[];
+}
+
+/** The opacity of each pixel in a byte */
+interface Opacity {
+  width: number;
+  height: number;
+  data: Uint8Array;
+  /** The color that is already mixed into the picture, where one can see through it */
+  matte?: number[];
+}
+
+const png = (pixels: PngPixels): ImageFile => ({
+  data: writePng(pixels),
+  type: "image/png",
+  extension: "png",
+});
+
+/** Do something that damaged files can make impossible. */
+function attempt<T>(read: () => T, report?: (error: PdfError) => void): T | undefined {
+  try {
+    return read();
+  } catch (error) {
+    if (!(error instanceof PdfError)) {
+      throw error;
+    }
+
+    report?.(error);
+
+    return undefined;
+  }
+}
+
+/** An image as a file. Undefined if it cannot be read, and that is no reason to stop. */
+export function imageFile(
+  image: PdfStream,
+  resources: PdfDict | undefined,
+  report: ReportImage,
+): ImageFile | undefined {
+  const { dict } = image;
+  // Not inside of each other: what `report` throws would be reported again
+  const colors = attempt(
+    () => readColors(image, resources),
+    error => report(error, NO_FILE),
+  );
+  const mask =
+    colors &&
+    attempt(
+      () => readMask(dict),
+      error => report(error, NO_OPACITY),
+    );
+
+  return (
+    colors &&
+    attempt(
+      () => joinedFile(dict, colors, mask),
+      error => report(error, NO_FILE),
+    )
+  );
+}
+
+/** What is in the PDF file as other programs read it */
+function storedFile(
+  { data, imageFilter }: DecodedStream,
+  dict: PdfDict,
+  readSpace: () => ColorSpace,
+): ImageFile | undefined {
+  switch (imageFilter?.name) {
+    case "DCTDecode": {
+      const file = { data, type: "image/jpeg", extension: "jpg" } as const;
+
+      return isNegative(data, dict, attempt(readSpace)) ? { ...file, isInverted: true } : file;
+    }
+    case "JPXDecode":
+      return { data, type: "image/jp2", extension: "jp2" };
+    default:
+      return undefined;
+  }
+}
+
+/** Whether programs show a JPEG file the other way round than the PDF file asks for. */
+function isNegative(file: Uint8Array, dict: PdfDict, space: ColorSpace | undefined): boolean {
+  if (space?.components === 1) {
+    // Programs show it in gray, from black to white. A single ink goes from white to dark
+    const [first, last] = readDecode(dict, space, 8).map(value =>
+      space.toRgb([value]).reduce((sum, part) => sum + part),
+    );
+
+    return first > last;
+  }
+
+  // Adobe's programs store four inks the other way round. Other programs know that, but PDF files
+  // have to say it
+  const own = attempt(() => readJpeg(file).dict);
+
+  return isReversed(dict) !== (own !== undefined && isReversed(own));
+}
+
+/** The image without its opacity. */
+function readColors(image: PdfStream, resources: PdfDict | undefined): Picture | ImageFile {
+  const { dict } = image;
+  const decoded = decodeStream(image);
+  const readSpace = (): ColorSpace => readColorSpace(dict.raw("ColorSpace"), resources);
+  const stored = storedFile(decoded, dict, readSpace);
+
+  if (!stored && dict.bool("ImageMask")) {
+    // What it draws is as black as ink. Where its samples are 1, there is nothing
+    return png({
+      ...readSamples(dict, decoded, 1),
+      kind: "palette",
+      palette: new Uint8Array(6),
+      opacity: isReversed(dict) ? Uint8Array.of(0, 255) : Uint8Array.of(255, 0),
+    });
+  }
+
+  return stored ?? readPicture(dict, decoded, readSpace());
+}
+
+/** The image together with its opacity, in one file if that is possible. */
+function joinedFile(
+  dict: PdfDict,
+  picture: Picture | ImageFile,
+  mask: Picture | ImageFile | undefined,
+): ImageFile {
+  if ("type" in picture) {
+    return mask ? { ...picture, opacity: "type" in mask ? mask : opaqueFile(mask) } : picture;
+  }
+
+  const { samples, space } = picture;
+
+  if (mask && ("type" in mask || isTooLarge(samples, mask.samples))) {
+    return { ...opaqueFile(picture), opacity: "type" in mask ? mask : opaqueFile(mask) };
+  }
+
+  if (mask) {
+    const matte = dict.stream("SMask")?.dict.numbers("Matte");
+
+    return transparentFile(picture, {
+      ...mask.samples,
+      data: toBytes(mask),
+      matte:
+        matte?.length === space.components
+          ? (space.plain ? matte : space.toRgb(matte)).map(toByte)
+          : undefined,
+    });
+  }
+
+  const opacity = opacityOfColors(dict, samples);
+
+  if (opacity && isTooLarge(samples, samples)) {
+    return { ...opaqueFile(picture), opacity: png({ ...opacity, bits: 8, kind: "gray" }) };
+  }
+
+  return opacity ? transparentFile(picture, opacity) : opaqueFile(picture);
+}
+
+/** Pictures cannot have more than what any other stream can have. */
+function checkSize(size: number): void {
+  if (size > DEFAULT_MAX_DECODED_SIZE) {
+    throw new PdfError("too-large", `A picture has ${size} bytes`);
+  }
+}
+
+/** Make place for the bytes of a picture. */
+function placeFor(size: number): Uint8Array {
+  checkSize(size);
+
+  return new Uint8Array(size);
+}
+
+const isReversed = (dict: PdfDict): boolean => dict.numbers("Decode")?.[0] === 1;
+
+const isTooLarge = (first: Samples, second: Samples): boolean =>
+  Math.max(first.width, second.width) * Math.max(first.height, second.height) > MAX_JOINED_PIXELS;
+
+/** The image that says what can be seen of another one, in gray, or as the file that it is. */
+function readMask(dict: PdfDict): Picture | ImageFile | undefined {
+  const soft = dict.stream("SMask");
+  const hard = dict.stream("Mask");
+  const mask = soft ?? hard;
+
+  // Stencils cannot have one (table 89)
+  if (!mask || dict.bool("ImageMask")) {
+    return undefined;
+  }
+
+  const decoded = decodeStream(mask);
+  const picture =
+    storedFile(decoded, mask.dict, () => GRAY) ?? readPicture(mask.dict, decoded, GRAY);
+
+  // In a stencil, 1 is what cannot be seen (8.9.6.3)
+  return soft || "type" in picture
+    ? picture
+    : { ...picture, decode: isReversed(mask.dict) ? [0, 1] : [1, 0] };
+}
+
+function readPicture(dict: PdfDict, decoded: DecodedStream, space: ColorSpace): Picture {
+  const samples = readSamples(dict, decoded, space.components);
+
+  return { samples, space, decode: readDecode(dict, space, samples.bits) };
+}
+
+/** The samples of an image, which can be compressed for black and white. */
+function readSamples(
+  dict: PdfDict,
+  { data, imageFilter: filter }: DecodedStream,
+  components: number,
+): Samples {
+  const width = dict.number("Width") ?? 0;
+  const height = dict.number("Height") ?? 0;
+  const isStencil = dict.bool("ImageMask") === true;
+  const bits =
+    isStencil || filter?.name === "CCITTFaxDecode" ? 1 : (dict.number("BitsPerComponent") ?? 8);
+
+  if (
+    !(width >= 1 && height >= 1) ||
+    !(Number.isInteger(width) && Number.isInteger(height)) ||
+    ![1, 2, 4, 8, 16].includes(bits)
+  ) {
+    throw new PdfError("invalid-file", "A picture of the PDF file does not tell its size");
+  }
+
+  const size = rowSize(width, bits * components) * height;
+  let samples = data;
+
+  checkSize(size);
+
+  if (filter?.name === "CCITTFaxDecode") {
+    const columns = Math.max(1, filter.params?.number("Columns") ?? 1728);
+
+    samples = placeFor(rowSize(columns, 1) * height).fill(0xff);
+    decodeFax(data, filter.params, columns, samples);
+
+    if (rowSize(columns, 1) !== rowSize(width, 1)) {
+      samples = cropRows(samples, rowSize(columns, 1), rowSize(width, 1), height);
+    }
+  } else if (filter) {
+    throw new PdfError("unsupported", `Pictures with ${filter.name} cannot be read`);
+  }
+
+  if (samples.length === 0 || size - samples.length > MAX_LOST_BYTES) {
+    throw new PdfError("invalid-file", "A picture of the PDF file has no pixels");
+  }
+
+  if (samples.length < size) {
+    // The end of it is lost
+    const all = placeFor(size);
+
+    all.set(samples);
+    samples = all;
+  }
+
+  return { width, height, bits, components, data: samples.subarray(0, size) };
+}
+
+function cropRows(data: Uint8Array, from: number, to: number, height: number): Uint8Array {
+  const out = placeFor(to * height).fill(0xff);
+
+  for (let y = 0; y < height; y++) {
+    out.set(data.subarray(y * from, y * from + Math.min(from, to)), y * to);
+  }
+
+  return out;
+}
+
+/** What the smallest and the largest sample stand for, for each component (8.9.5.2). */
+function readDecode(dict: PdfDict, space: ColorSpace, bits: number): number[] {
+  const usual = space.ranges(bits);
+  const decode = dict.numbers("Decode");
+
+  return decode && decode.length >= usual.length ? decode.slice(0, usual.length) : usual;
+}
+
+/** Whether the samples are what files for pictures have, or the same the other way round */
+function orderOf(
+  decode: readonly number[],
+  usual: readonly number[],
+): "same" | "inverted" | "other" {
+  if (decode.every((value, i) => value === usual[i])) {
+    return "same";
+  }
+
+  return decode.every((value, i) => value === usual[i ^ 1]) ? "inverted" : "other";
+}
+
+const toByte = (value: number): number => Math.round(Math.min(Math.max(value, 0), 1) * 255);
+
+function opaqueFile(picture: Picture): ImageFile {
+  const { samples, space, decode } = picture;
+  const { width, height, bits, components, data } = samples;
+  const { plain, profile } = space;
+  const order = orderOf(decode, space.ranges(bits));
+
+  if (plain && order !== "other" && (plain === "gray" || bits >= 8)) {
+    return png({
+      width,
+      height,
+      bits,
+      kind: plain,
+      data: order === "same" ? data : data.map(byte => ~byte),
+      profile,
+    });
+  }
+
+  if (components === 1 && bits <= 8) {
+    // The samples are the numbers of the colors
+    return png({
+      width,
+      height,
+      bits,
+      kind: "palette",
+      data,
+      palette: colorsOf(space, decode, bits),
+      profile,
+    });
+  }
+
+  return png({
+    width,
+    height,
+    bits: 8,
+    kind: plain ?? "rgb",
+    data: toBytes(picture),
+    profile,
+  });
+}
+
+/** Red, green and blue for each value that a sample can have */
+function colorsOf(space: ColorSpace, decode: readonly number[], bits: number): Uint8Array {
+  const last = 2 ** bits - 1;
+
+  return Uint8Array.from(
+    Array.from({ length: last + 1 }, (_, i) =>
+      space.toRgb([decode[0] + (i / last) * (decode[1] - decode[0])]).map(toByte),
+    ).flat(),
+  );
+}
+
+/** Gray, or red, green and blue, in a byte for each */
+function toBytes(picture: Picture): Uint8Array {
+  const { space, decode } = picture;
+  const { plain } = space;
+  const samples = picture.samples.bits === 16 ? halve(picture.samples) : picture.samples;
+  const { width, height, bits, components, data } = samples;
+  const isUsual = bits === 8 && orderOf(decode, space.ranges(bits)) === "same";
+
+  if (plain && isUsual) {
+    return data;
+  }
+
+  const out = placeFor(width * height * (plain === "gray" ? 1 : 3));
+
+  if (space.convert && isUsual) {
+    space.convert(data, out);
+
+    return out;
+  }
+
+  if (components === 1 && bits <= 8) {
+    const colors = colorsOf(space, decode, bits);
+    let at = 0;
+
+    forEachSample(samples, ([value]) => {
+      out[at++] = colors[value * 3];
+
+      if (plain !== "gray") {
+        out[at++] = colors[value * 3 + 1];
+        out[at++] = colors[value * 3 + 2];
+      }
+    });
+
+    return out;
+  }
+
+  const last = 2 ** bits - 1;
+  const known = new Map<number, number[]>();
+  let at = 0;
+
+  forEachSample(samples, values => {
+    // Pictures have most colors more than once, and some take long to calculate
+    const key = values.reduce((sum, value) => sum * (last + 1) + value, 0);
+    let color = components <= MAX_KEY_COMPONENTS ? known.get(key) : undefined;
+
+    if (!color) {
+      const parts = values.map(
+        (value, i) => decode[i * 2] + (value / last) * (decode[i * 2 + 1] - decode[i * 2]),
+      );
+
+      color = (plain === "gray" ? parts : space.toRgb(parts)).map(toByte);
+
+      if (known.size < 1 << 16) {
+        known.set(key, color);
+      }
+    }
+
+    for (const value of color) {
+      out[at++] = value;
+    }
+  });
+
+  return out;
+}
+
+/** Samples of 8 bits from those of 16, for files that have no more. */
+function halve(samples: Samples): Samples {
+  const { data } = samples;
+  const out = new Uint8Array(data.length >> 1);
+
+  for (let i = 0; i < out.length; i++) {
+    out[i] = Math.round(((data[i * 2] << 8) | data[i * 2 + 1]) / 257);
+  }
+
+  return { ...samples, bits: 8, data: out };
+}
+
+/** Give the samples of each pixel. The list is the same one each time. */
+function forEachSample(
+  { width, height, bits, components, data }: Samples,
+  each: (values: number[]) => void,
+): void {
+  const size = rowSize(width, bits * components);
+  const values = Array.from({ length: components }, () => 0);
+  const mask = (1 << bits) - 1;
+
+  for (let y = 0; y < height; y++) {
+    const row = y * size;
+
+    for (let x = 0; x < width; x++) {
+      for (let i = 0; i < components; i++) {
+        const sample = x * components + i;
+
+        if (bits === 8) {
+          values[i] = data[row + sample];
+        } else if (bits === 16) {
+          values[i] = (data[row + sample * 2] << 8) | data[row + sample * 2 + 1];
+        } else {
+          const bit = sample * bits;
+
+          values[i] = (data[row + (bit >> 3)] >> (8 - bits - (bit & 7))) & mask;
+        }
+      }
+
+      each(values);
+    }
+  }
+}
+
+/** Some images say which of their colors nobody can see (8.9.6.4). */
+function opacityOfColors(dict: PdfDict, samples: Samples): Opacity | undefined {
+  const { width, height, components } = samples;
+  const hidden = Array.isArray(dict.get("Mask")) ? dict.numbers("Mask") : undefined;
+
+  if (!hidden || hidden.length < components * 2) {
+    return undefined;
+  }
+
+  const data = new Uint8Array(width * height);
+  let at = 0;
+
+  forEachSample(samples, values => {
+    const isHidden = values.every(
+      (value, i) => value >= hidden[i * 2] && value <= hidden[i * 2 + 1],
+    );
+
+    data[at++] = isHidden ? 0 : 255;
+  });
+
+  return { width, height, data };
+}
+
+/**
+ * A file with colors and opacity. Scans have sharp letters as the opacity of a picture with fewer
+ * pixels, so the file has as many as the larger one of both.
+ */
+function transparentFile(picture: Picture, opacity: Opacity): ImageFile {
+  const { samples, space } = picture;
+  const width = Math.max(samples.width, opacity.width);
+  const height = Math.max(samples.height, opacity.height);
+  const isGray = space.plain === "gray";
+  const parts = isGray ? 1 : 3;
+  const colors = toBytes(picture);
+  const data = new Uint8Array(width * height * (parts + 1));
+  let at = 0;
+
+  for (let y = 0; y < height; y++) {
+    const colorRow = Math.floor((y * samples.height) / height) * samples.width;
+    const opacityRow = Math.floor((y * opacity.height) / height) * opacity.width;
+
+    for (let x = 0; x < width; x++) {
+      const color = (colorRow + Math.floor((x * samples.width) / width)) * parts;
+      const alpha = opacity.data[opacityRow + Math.floor((x * opacity.width) / width)];
+
+      for (let i = 0; i < parts; i++) {
+        data[at++] = withoutMatte(colors[color + i], alpha, opacity.matte?.[i]);
+      }
+
+      data[at++] = alpha;
+    }
+  }
+
+  return png({
+    width,
+    height,
+    bits: 8,
+    kind: isGray ? "gray-opacity" : "rgb-opacity",
+    data,
+    profile: space.profile,
+  });
+}
+
+/** The color before it was mixed with the one behind the picture (11.6.5.3) */
+const withoutMatte = (value: number, alpha: number, matte: number | undefined): number =>
+  matte === undefined || alpha === 0
+    ? value
+    : Math.min(Math.max(Math.round(matte + ((value - matte) * 255) / alpha), 0), 255);

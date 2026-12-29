@@ -226,6 +226,16 @@ describe("positions", () => {
     expect(line.spans[0].text).toBe("word");
   });
 
+  it("have what was drawn a moment ago", () => {
+    const pdf = PdfDocument.create();
+    const page = pdf.addPage();
+
+    page.drawText("one", { x: 10, y: 10 });
+    expect(page.readText().text).toBe("one");
+    page.drawText("two", { x: 10, y: 40 });
+    expect(page.readText().text).toBe("one\ntwo");
+  });
+
   it("follow the text at any angle", () => {
     const page = pageOf(`BT /F 10 Tf 0 1 -1 0 50 20 Tm ${show("up")} ET`);
     const [{ text, quad }] = page.readText().lines;
