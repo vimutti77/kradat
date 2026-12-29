@@ -165,7 +165,7 @@ Guides:
 - [Reading text and images](https://vimutti77.github.io/kradat/guides/reading-text.html): extract and find text, with its positions, and get images
 - [Links and comments](https://vimutti77.github.io/kradat/guides/annotations.html): add, read, change and flatten them
 - [Forms](https://vimutti77.github.io/kradat/guides/forms.html): fill in, add, read and flatten fields
-- [Tags for screen readers](https://vimutti77.github.io/kradat/guides/accessibility.html): say what is a title, a list or a table
+- [Tags for screen readers](https://vimutti77.github.io/kradat/guides/accessibility.html): say what is a title, a list or a table, and check it with PDF/UA
 - [Signatures](https://vimutti77.github.io/kradat/guides/signatures.html): sign with a certificate, and check who has signed
 - [PDF/A](https://vimutti77.github.io/kradat/guides/pdf-a.html): documents to keep, and invoices for people and computers
 
@@ -173,7 +173,7 @@ Guides:
 | ------------------------------------------------------------------- | ----------------------------- |
 | `kradat`                                                            | Everything but the four below |
 | [`@kradat/sign`](packages/sign/README.md)                           | Digital signatures            |
-| [`@kradat/standards`](packages/standards/README.md)                 | PDF/A: documents to keep      |
+| [`@kradat/standards`](packages/standards/README.md)                 | PDF/A and PDF/UA              |
 | [`@kradat/plugin-harfbuzz`](packages/plugin-harfbuzz/README.md)     | Arabic, Khmer, Hindi and more |
 | [`@kradat/plugin-thai-break`](packages/plugin-thai-break/README.md) | Better line endings in Thai   |
 

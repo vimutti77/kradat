@@ -2,14 +2,16 @@
   "name": "@kradat/standards",
   "version": "0.1.0",
   "private": true,
-  "description": "PDF/A documents with Kradat: files to keep for years, and invoices with XML such as Factur-X.",
+  "description": "PDF/A and PDF/UA documents with Kradat: files to keep for years, that everyone can read, and invoices such as Factur-X.",
   "keywords": [
+    "accessibility",
     "archive",
     "e-invoice",
     "factur-x",
     "kradat",
     "pdf",
     "pdfa",
+    "pdfua",
     "zugferd"
   ],
   "homepage": "https://github.com/vimutti77/kradat/blob/main/packages/standards/README.md",

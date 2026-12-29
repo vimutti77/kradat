@@ -416,6 +416,11 @@ export class TaggedContent {
     return inside;
   }
 
+  /** Remember a picture on the page that nobody said anything about. */
+  addUndescribed(): void {
+    this.tree.addUndescribed(this.page.dict);
+  }
+
   /** Begin a part, which ends with `EMC`. Without a tag, screen readers leave it out. */
   begin(out: ContentWriter, tag: PdfTag | undefined, box: Box): void {
     if (!tag) {
@@ -542,6 +547,8 @@ export class TagTree implements Pending {
   readonly objects: ObjectStore;
   /** Pictures with parts on several pages */
   readonly onManyPages = new WeakSet<PdfDict>();
+  /** How many pictures were drawn without a word about what they show, for each page */
+  private undescribed = new Map<PdfDict, number>();
   private lazyRoot: PdfTag | undefined;
   /** What the numbers of pages, objects and annotations lead to (14.7.4.4) */
   private lazyNumbers: Map<number, PdfValue> | undefined;
@@ -586,6 +593,20 @@ export class TagTree implements Pending {
     }
 
     return tag;
+  }
+
+  /** Remember a picture that is decoration, or for which somebody forgot the `alt`. */
+  addUndescribed(page: PdfDict): void {
+    this.undescribed.set(page, (this.undescribed.get(page) ?? 0) + 1);
+  }
+
+  /** The pictures without words for them, for each page. After that, only new ones count. */
+  takeUndescribed(): ReadonlyMap<PdfDict, number> {
+    const { undescribed } = this;
+
+    this.undescribed = new Map();
+
+    return undescribed;
   }
 
   /** Tell about a tag that is in the wrong place. It stays there if that is no reason to stop. */
