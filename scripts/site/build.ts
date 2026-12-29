@@ -12,6 +12,8 @@ const root = join(import.meta.dir, "../..");
 const output = join(root, "output/site");
 const repository = "https://github.com/vimutti77/kradat";
 const address = "https://vimutti77.github.io/kradat/";
+/** Shows Google Search Console whose site this is. It asks again from time to time, so this has to stay */
+const googleVerification = "rC9L2yR_fUfjYTUsq5chgiNgrnkox_0vEJX313D1TLY";
 
 interface Page {
   /** The file in the repository */
@@ -227,6 +229,7 @@ async function render(page: Page): Promise<string> {
 <meta property="og:description" content="${description}">
 <meta property="og:url" content="${address}${page.path}">
 <meta name="color-scheme" content="light dark">
+<meta name="google-site-verification" content="${googleVerification}">
 <link rel="icon" href="icon.svg">
 <link rel="stylesheet" href="style.css">
 </head>
