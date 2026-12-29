@@ -64,7 +64,7 @@ export class PdfPage extends Canvas {
   get label(): string {
     const { objects, pages } = this.context;
 
-    return labelAt({ catalog: objects.trailer.dict("Root"), pages: pages() }, this);
+    return labelAt(objects.trailer.dict("Root"), pages().indexOf(this));
   }
 
   /** Width as shown, after cropping and rotation. */

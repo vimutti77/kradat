@@ -4,6 +4,7 @@
  */
 
 import { PdfError } from "../syntax/errors";
+import { visitNumberTree } from "../syntax/number-tree";
 import type { ObjectStore } from "../syntax/store";
 import {
   deref,
@@ -672,12 +673,14 @@ export class TagTree implements Pending {
 
   private get numbers(): Map<number, PdfValue> {
     if (!this.lazyNumbers) {
-      this.lazyNumbers = new Map(numbersIn(this.dict.dict("ParentTree")));
-      this.nextNumber = this.dict.number("ParentTreeNextKey") ?? 0;
+      const numbers = new Map<number, PdfValue>();
 
-      for (const number of this.lazyNumbers.keys()) {
+      this.nextNumber = this.dict.number("ParentTreeNextKey") ?? 0;
+      visitNumberTree(this.dict.dict("ParentTree"), (number, value) => {
+        numbers.set(number, value);
         this.nextNumber = Math.max(this.nextNumber, number + 1);
-      }
+      });
+      this.lazyNumbers = numbers;
     }
 
     return this.lazyNumbers;
@@ -807,32 +810,4 @@ function kidsOf(element: PdfDict): PdfArray {
   const kids = element.get("K");
 
   return Array.isArray(kids) ? kids : kids === undefined ? [] : [element.raw("K") ?? null];
-}
-
-/** The entries of a number tree (7.9.7). */
-function numbersIn(tree: PdfDict | undefined): Array<[number, PdfValue]> {
-  const entries: Array<[number, PdfValue]> = [];
-  const nodes = new Set(tree ? [tree] : []);
-
-  for (const node of nodes) {
-    const numbers = node.array("Nums") ?? [];
-
-    for (let i = 0; i + 1 < numbers.length; i += 2) {
-      const number = deref(numbers[i]);
-
-      if (typeof number === "number") {
-        entries.push([number, numbers[i + 1]]);
-      }
-    }
-
-    for (const kid of node.array("Kids") ?? []) {
-      const dict = toDict(kid);
-
-      if (dict) {
-        nodes.add(dict);
-      }
-    }
-  }
-
-  return entries;
 }

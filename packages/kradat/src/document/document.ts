@@ -24,7 +24,14 @@ import { DocumentContext } from "./context";
 import { PdfInfo } from "./info";
 import { PdfLayers } from "./layers";
 import { PdfPage, type Rotation } from "./page";
-import { changeLabels, mergeLabels, type PageLabels, readLabels, writeLabels } from "./page-labels";
+import {
+  changeLabels,
+  mergeLabels,
+  type Numbered,
+  type PageLabels,
+  readLabels,
+  writeLabels,
+} from "./page-labels";
 import { type PageSize, sizeOf } from "./page-size";
 import { PageTree } from "./page-tree";
 import { saveSigned, type SignatureOptions, type SignBytes } from "./save-signed";
@@ -253,11 +260,11 @@ export class PdfDocument {
    * They stay right when pages are added, moved or removed.
    */
   get pageLabels(): ReadonlyArray<Required<PageLabels>> {
-    return readLabels(this);
+    return readLabels(this.numbered);
   }
 
   set pageLabels(labels: readonly PageLabels[]) {
-    writeLabels(this, labels);
+    writeLabels(this.numbered, labels);
   }
 
   /**
@@ -325,7 +332,7 @@ export class PdfDocument {
     });
 
     this.checkIndex(at, this.pageList.length);
-    changeLabels(this, labels => labels.splice(at, 0, labels[at] ?? labels[at - 1]));
+    changeLabels(this.numbered, { added: at });
 
     return this.insertPage(this.store.add(dict), dict, at);
   }
@@ -342,7 +349,7 @@ export class PdfDocument {
       this.form.leavePage(removed);
     }
 
-    changeLabels(this, labels => labels.splice(index, 1));
+    changeLabels(this.numbered, { removed: index });
     this.tree.remove(index);
     this.ownList().splice(index, 1);
 
@@ -358,12 +365,7 @@ export class PdfDocument {
     const index = this.indexOf(page);
 
     this.checkIndex(to, this.pageList.length - 1);
-    changeLabels(this, labels => {
-      const label = labels[to];
-
-      labels.splice(index, 1);
-      labels.splice(to, 0, label);
-    });
+    changeLabels(this.numbered, { removed: index, added: to });
     this.tree.insert(this.tree.remove(index), to);
 
     const list = this.ownList();
@@ -382,15 +384,20 @@ export class PdfDocument {
 
     this.checkIndex(at, this.pageList.length);
     pages.forEach(number => source.checkIndex(number, source.pages.length - 1));
-    mergeLabels(source, this, pages, at);
 
-    return addPagesFrom(
+    // From before, because a document can also get its own pages once more
+    const labels = mergeLabels(source.numbered, this.numbered, pages, at);
+    const added = addPagesFrom(
       source,
       this,
       this.context.copierFrom(source.context),
       options,
       (ref, dict) => this.insertPage(ref, dict, at++),
     );
+
+    this.pageLabels = labels;
+
+    return added;
   }
 
   /** Make a new document from some of the pages. */
@@ -624,6 +631,10 @@ export class PdfDocument {
 
   private get store(): ObjectStore {
     return this.context.objects;
+  }
+
+  private get numbered(): Numbered {
+    return { catalog: this.catalog, count: this.pageList.length };
   }
 
   private insertPage(ref: PdfRef, dict: PdfDict, at: number): PdfPage {

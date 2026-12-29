@@ -2,7 +2,7 @@
 
 import { PdfError } from "../syntax/errors";
 import { visitNumberTree, writeNumberTree } from "../syntax/number-tree";
-import { PdfDict, PdfName, PdfString, type PdfValue, toDict } from "../syntax/values";
+import { PdfDict, PdfName, PdfString, toDict } from "../syntax/values";
 
 /** The names are those of `list-style-type` in CSS. After "z" comes "aa" here, and then "bb". */
 export type PageLabelStyle =
@@ -28,9 +28,10 @@ interface PageNumber {
 }
 
 /** A document, for what is done here */
-interface Numbered {
-  catalog: PdfDict | undefined;
-  pages: readonly unknown[];
+export interface Numbered {
+  catalog: PdfDict;
+  /** How many pages it has */
+  count: number;
 }
 
 const NAMES = new Map<PageLabelStyle, string | undefined>([
@@ -46,21 +47,20 @@ const ROMAN = Object.entries({
   ...{ m: 1000, cm: 900, d: 500, cd: 400, c: 100, xc: 90 },
   ...{ l: 50, xl: 40, x: 10, ix: 9, v: 5, iv: 4, i: 1 },
 });
-/** What viewers do on their own */
-const PLAIN: Required<PageLabels> = { from: 0, style: "decimal", prefix: "", start: 1 };
+/** What viewers do on their own. A new one each time, because callers can change what they get */
+const plain = (): Required<PageLabels> => ({ from: 0, style: "decimal", prefix: "", start: 1 });
 /** Letters get longer with the number. Only damaged files have larger ones */
 const MAX_LETTERS = 100_000;
 
 /** What viewers show for a page. */
-export function labelAt({ catalog, pages }: Numbered, page: unknown): string {
-  const index = pages.indexOf(page);
+export function labelAt(catalog: PdfDict | undefined, index: number): string {
   let from = -1;
-  let found: PdfValue | undefined;
+  let found: PdfDict | undefined;
 
-  visitNumberTree(catalog?.dict("PageLabels"), (number, value) => {
+  visitLabels(catalog, (number, dict) => {
     if (number <= index && number > from) {
       from = number;
-      found = value;
+      found = dict;
     }
   });
 
@@ -68,7 +68,7 @@ export function labelAt({ catalog, pages }: Numbered, page: unknown): string {
     return "";
   }
 
-  if (from < 0) {
+  if (!found) {
     return String(index + 1);
   }
 
@@ -78,27 +78,27 @@ export function labelAt({ catalog, pages }: Numbered, page: unknown): string {
 }
 
 /** All of them, in order. Empty if the document does not say anything about it. */
-export function readLabels({ catalog, pages }: Numbered): Array<Required<PageLabels>> {
-  const values = new Map<number, PdfValue>();
+export function readLabels({ catalog, count }: Numbered): Array<Required<PageLabels>> {
+  const dicts = new Map<number, PdfDict>();
 
-  visitNumberTree(catalog?.dict("PageLabels"), (from, value) => {
-    if (from >= 0 && from < pages.length && !values.has(from)) {
-      values.set(from, value);
+  visitLabels(catalog, (from, dict) => {
+    if (from < count && !dicts.has(from)) {
+      dicts.set(from, dict);
     }
   });
 
-  const labels = [...values]
-    .map(([from, value]) => labelsFrom(from, value))
+  const labels = [...dicts]
+    .map(([from, dict]) => labelsFrom(from, dict))
     .toSorted((a, b) => a.from - b.from);
 
   return withFirst(labels);
 }
 
-export function writeLabels({ catalog, pages }: Numbered, labels: readonly PageLabels[]): void {
+export function writeLabels({ catalog, count }: Numbered, labels: readonly PageLabels[]): void {
   const known = new Set<number>();
 
   for (const { from, style = "decimal", start = 1 } of labels) {
-    if (!Number.isInteger(from) || from < 0 || from >= pages.length) {
+    if (!Number.isInteger(from) || from < 0 || from >= count) {
       throw new PdfError(
         "invalid-use",
         `There is no page ${from} to number from. Add the pages before you number them`,
@@ -133,44 +133,66 @@ export function writeLabels({ catalog, pages }: Numbered, labels: readonly PageL
     },
   );
 
-  catalog?.set("PageLabels", entries.length > 0 ? writeNumberTree(entries) : undefined);
+  catalog.set("PageLabels", entries.length > 0 ? writeNumberTree(entries) : undefined);
 }
 
 /**
- * Keep the numbers right when pages are added, moved or removed. `change` does the same to a
- * list with what each page is numbered by. A page that comes to a place is numbered like the one
- * that was there.
+ * Keep the numbers right when a page is removed, added, or both to move it. A page that comes to a
+ * place is numbered like the one that was there. The pages are counted before the change.
  */
-export function changeLabels(document: Numbered, change: (pages: PageLabels[]) => void): void {
-  if (readLabels(document).length === 0) {
+export function changeLabels(
+  { catalog, count }: Numbered,
+  { removed = Infinity, added = Infinity }: { removed?: number; added?: number },
+): void {
+  if (removed === added) {
     return;
   }
 
-  const pages: PageLabels[] = labelsOfPages(document);
+  // Behind the place that it leaves, the page that was there comes in front of the new one
+  const last = added > removed ? added - 1 : added;
+  const placeOf = (from: number): number => {
+    const place = from > removed ? from - 1 : from;
 
-  change(pages);
+    return place > last ? place + 1 : place;
+  };
+  const pages = count - (removed < count ? 1 : 0) + (added <= count ? 1 : 0);
+  const end = Math.min(count, pages);
+  let isChanged = false;
 
-  const first = new Map<PageLabels, number>();
+  // Damaged files also number pages that they do not have, and a new page would be one of these
+  visitLabels(catalog, from => (isChanged ||= from >= end || placeOf(from) !== from));
 
-  pages.forEach((own, i) => first.has(own) || first.set(own, i));
-  writeLabels(
-    { catalog: document.catalog, pages },
-    [...first].map(([own, from]) => ({ ...own, from })),
-  );
+  if (!isChanged) {
+    return;
+  }
+
+  const labels = new Map<number, PageLabels>();
+
+  for (const own of readLabels({ catalog, count })) {
+    const from = placeOf(own.from);
+
+    // If nothing is left of what one is for, the next one takes its place
+    if (from < pages) {
+      labels.set(from, { ...own, from });
+    }
+  }
+
+  writeLabels({ catalog, count: pages }, [...labels.values()]);
 }
 
 /**
- * Let pages of another document keep their numbers, and those of this one theirs. If both only
- * count from 1, they go on doing that together.
+ * How pages are numbered after some of another document came to a place. They keep their numbers,
+ * and so do those of this document. If both only count from 1, they go on doing that together, and
+ * the file does not have to say anything.
  */
 export function mergeLabels(
   source: Numbered,
   target: Numbered,
   numbers: readonly number[],
   at: number,
-): void {
+): PageLabels[] {
   if (isPlain(source) && isPlain(target)) {
-    return;
+    return [];
   }
 
   const from = pageNumbers(source);
@@ -194,23 +216,33 @@ export function mergeLabels(
     last = page;
   }
 
-  writeLabels({ catalog: target.catalog, pages }, labels);
+  return labels;
 }
 
-function labelsFrom(from: number, value: PdfValue | undefined): Required<PageLabels> {
-  const dict = toDict(value);
+/** Go through what the file says. What is not a dictionary does not say anything. */
+function visitLabels(
+  catalog: PdfDict | undefined,
+  visit: (from: number, dict: PdfDict) => void,
+): void {
+  visitNumberTree(catalog?.dict("PageLabels"), (from, value) => {
+    const dict = toDict(value);
 
-  return {
-    from,
-    style: STYLES.get(dict?.name("S")) ?? "none",
-    prefix: dict?.text("P") ?? "",
-    start: Math.max(1, Math.floor(dict?.number("St") ?? 1)),
-  };
+    if (dict && from >= 0) {
+      visit(from, dict);
+    }
+  });
 }
+
+const labelsFrom = (from: number, dict: PdfDict): Required<PageLabels> => ({
+  from,
+  style: STYLES.get(dict.name("S")) ?? "none",
+  prefix: dict.text("P") ?? "",
+  start: Math.max(1, Math.floor(dict.number("St") ?? 1)),
+});
 
 /** The first page needs an entry as well. */
 const withFirst = <T extends PageLabels>(labels: T[]): Array<T | Required<PageLabels>> =>
-  labels.length > 0 && labels[0].from > 0 ? [PLAIN, ...labels] : labels;
+  labels.length > 0 && labels[0].from > 0 ? [plain(), ...labels] : labels;
 
 /** Many files say what viewers do anyway */
 const isPlain = (document: Numbered): boolean =>
@@ -219,27 +251,22 @@ const isPlain = (document: Numbered): boolean =>
       from === 0 && style === "decimal" && prefix === "" && start === 1,
   );
 
-/** What each of the pages is numbered by. */
-function labelsOfPages(document: Numbered): Array<Required<PageLabels>> {
+/** The number of each page. */
+function pageNumbers(document: Numbered): PageNumber[] {
   const labels = readLabels(document);
-  let current = PLAIN;
+  let current = plain();
   let next = 0;
 
-  return document.pages.map((_, i) => {
+  return Array.from({ length: document.count }, (_, i) => {
     if (i === labels[next]?.from) {
       current = labels[next++];
     }
 
-    return current;
+    const { from, style, prefix, start } = current;
+
+    return { style, prefix, number: start + i - from };
   });
 }
-
-const pageNumbers = (document: Numbered): PageNumber[] =>
-  labelsOfPages(document).map(({ from, style, prefix, start }, i) => ({
-    style,
-    prefix,
-    number: start + i - from,
-  }));
 
 function format(style: PageLabelStyle, number: number): string {
   if (style === "none") {

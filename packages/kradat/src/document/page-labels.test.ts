@@ -158,7 +158,42 @@ describe("labels in files", () => {
     pdf.pageLabels = [...pdf.pageLabels];
     expect(labelsOf(reload(pdf))).toBe("1 5 i ii");
     expect(labelsOf(withTree(2, "[1 2]"))).toBe("1 2");
-    expect(labelsOf(withTree(2, "<</Nums[0 null]>>"))).toBe(" ");
+  });
+
+  it("are left out if they do not say anything", () => {
+    // The pages from there on had no number at all
+    for (const nothing of ["null", "99 0 R", "(x)"]) {
+      const pdf = withTree(4, `<</Nums[0<</S/r>>2 ${nothing}]>>`);
+
+      expect(labelsOf(pdf)).toBe("i ii iii iv");
+      expect(pdf.pageLabels).toHaveLength(1);
+    }
+
+    expect(labelsOf(withTree(2, "<</Nums[0 null]>>"))).toBe("1 2");
+  });
+
+  it("are not for pages that are added", () => {
+    // Nothing is numbered from the third page on, because there is none. A new one was "i"
+    const tree = "<</Nums[2<</S/r>>]>>";
+    const added = withTree(2, tree);
+    const merged = withTree(2, tree);
+    const numbered = withTree(2, "<</Nums[0<</S/A>>2<</S/r>>]>>");
+
+    added.addPage();
+    expect(labelsOf(added)).toBe("1 2 3");
+    merged.addPagesFrom(withPages(1));
+    expect(labelsOf(merged)).toBe("1 2 3");
+    numbered.addPage();
+    expect(labelsOf(numbered)).toBe("A B C");
+  });
+
+  it("belong to one document", () => {
+    // This one is not in the file. It was the same object for all documents, and in all of them
+    // the numbers were different after that
+    const [first] = withTree(2, "<</Nums[1<</S/r>>]>>").pageLabels;
+
+    first.prefix = "X";
+    expect(labelsOf(withPages(3, [{ from: 1, style: "lower-alpha" }]))).toBe("1 a b");
   });
 });
 
@@ -213,6 +248,32 @@ describe("labels of pages that change", () => {
     expect(moved(5, 3)).toBe("ai bii ciii F1 D2 E3");
     expect(moved(0, 3)).toBe("bi cii D1 a2 E3 F4");
     expect(moved(2, 5)).toBe("ai bii D1 E2 F3 c4");
+    expect(moved(3, 3)).toBe("ai bii ciii D1 E2 F3");
+  });
+
+  it("end with the only page that has them", () => {
+    const parts: PageLabels[] = [
+      { from: 0, style: "none", prefix: "Cover" },
+      { from: 1, style: "lower-roman" },
+      { from: 3, style: "none", prefix: "Map" },
+      { from: 4 },
+      { from: 5, style: "none", prefix: "Back" },
+    ];
+    const changed = (change: (pdf: PdfDocument) => void): string => {
+      const pdf = withPages(6, parts);
+
+      change(pdf);
+
+      return labelsOf(reload(pdf));
+    };
+
+    expect(changed(pdf => pdf.movePage(3, 3))).toBe("Cover i ii Map 1 Back");
+    expect(changed(pdf => pdf.removePage(3))).toBe("Cover i ii 1 Back");
+    expect(changed(pdf => pdf.removePage(5))).toBe("Cover i ii Map 1");
+    expect(changed(pdf => pdf.movePage(3, 1))).toBe("Cover i ii iii 1 Back");
+    expect(changed(pdf => pdf.movePage(3, 4))).toBe("Cover i ii 1 2 Back");
+    expect(changed(pdf => pdf.movePage(5, 2))).toBe("Cover i ii iii Map 1");
+    expect(changed(pdf => pdf.movePage(0, 5))).toBe("i ii Map 1 Back Back");
   });
 
   it("stay as they were in another document", () => {
@@ -234,5 +295,12 @@ describe("labels of pages that change", () => {
     expect(labelsOf(pdf)).toBe("1 2 3 4");
     expect(pdf.catalog.has("PageLabels")).toBe(false);
     expect(labelsOf(withPages(4, [{ from: 0 }]).extractPages([2, 3]))).toBe("1 2");
+  });
+
+  it("come along when a document gets its own pages again", () => {
+    const pdf = book();
+
+    pdf.addPagesFrom(pdf, { at: 1 });
+    expect(labelsOf(pdf)).toBe("i i ii iii 1 2 3 ii iii 1 2 3");
   });
 });

@@ -31,10 +31,23 @@ function withPages(count: number): PdfDocument {
 
 describe("many", () => {
   it("pages", () => {
-    const pdf = withPages(20_000);
+    const pdf = withPages(100_000);
 
-    expect(pdf.pages).toHaveLength(20_000);
-    expect(pdf.catalog.dict("Pages")?.number("Count")).toBe(20_000);
+    expect(pdf.pages).toHaveLength(100_000);
+    expect(pdf.catalog.dict("Pages")?.number("Count")).toBe(100_000);
+  });
+
+  it("pages with numbers of their own", () => {
+    const pdf = withPages(5000);
+
+    pdf.pageLabels = numbers(5000).map(from => ({ from, prefix: `${from}-` }));
+
+    for (let i = 0; i < 3000; i++) {
+      pdf.addPage();
+    }
+
+    expect(pdf.pages[7999].label).toBe("4999-3001");
+    expect(pdf.pages.map(page => page.label)).toHaveLength(8000);
   });
 
   it("marks in each other", () => {

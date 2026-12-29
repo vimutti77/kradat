@@ -741,6 +741,17 @@ describe("Documents that were loaded", () => {
     }
   });
 
+  it("keep the numbers of pages if they do not say which one is free", () => {
+    const pdf = load();
+
+    // The page has the number 3 in the tree, which the fourth one would get by counting
+    for (let i = 0; i < 4; i++) {
+      pdf.pages[0].annotations.addNote({ ...AT, contents: "Hi" });
+    }
+
+    expect(tagsOf(pdf)).toEqual(["P Old", ...Array.from({ length: 4 }, () => "Annot (Text)")]);
+  });
+
   it("do not make a list for numbers that are much too high", () => {
     const pdf = load("", 20_000_000);
 
