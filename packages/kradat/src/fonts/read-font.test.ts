@@ -443,6 +443,8 @@ describe("composite fonts", () => {
 
     expect(text("ArialMT", 3, 36, 179, 570, 602, 672)).toEqual([" ", "A", "“", "А", "а", "א"]);
     expect(text("TimesNewRomanPS-BoldItalicMT", 36, 570)).toEqual(["A", "А"]);
+    // A name in a damaged file took minutes
+    expect(text(`${"Bold".repeat(100_000)}X`, 36, 570)).toEqual([undefined, undefined]);
     expect(text("Verdana,Bold", 36, 179, 570)).toEqual(["A", "“", undefined]);
     // This one is older
     expect(text("Impact", 36, 179, 189)).toEqual(["A", "—", "€"]);
