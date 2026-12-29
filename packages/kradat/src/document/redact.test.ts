@@ -44,7 +44,8 @@ function everythingIn(pdf: PdfDocument): string {
   const { objects } = loadPdf(savePdf(pdf));
 
   return [
-    textOf(savePdf(pdf, { objectStreams: false })),
+    // The numbers of a file are random, and about one of 1000 has "1234" or "abcd" in them
+    textOf(savePdf(pdf, { objectStreams: false })).replace(/\/ID\[.*?\]/, ""),
     ...[...objects.numbers()].map(number => {
       const value = objects.get(number);
 

@@ -77,42 +77,64 @@ const published = readdirSync(root).filter(
 const manifestOf = (folder: string) =>
   JSON.parse(readFileSync(join(root, folder, "package.json"), "utf8"));
 
-/**
- * Build a package as it is published, and give what `use` makes of the result.
- *
- * @param without Flags to leave out, such as `--dts` for only the code, which takes a tenth of the time
- */
-function withBuild<T>(folder: string, use: (outdir: string) => T, without: string[] = []): T {
-  const outdir = mkdtempSync(join(tmpdir(), "kradat-build-"));
-  const [command, ...args] = manifestOf(folder)
-    .scripts.build.split(" ")
-    .filter((arg: string) => !without.includes(arg))
-    .map((arg: string) => (arg === "dist" ? outdir : arg));
+/** Give what `use` makes of a folder that is only there for that. */
+function withFolder<T>(use: (folder: string) => T): T {
+  const folder = mkdtempSync(join(tmpdir(), "kradat-build-"));
 
   try {
+    return use(folder);
+  } finally {
+    rmSync(folder, { recursive: true });
+  }
+}
+
+/** Build the code of a package as it is published, and give what `use` makes of the result. */
+const withBuild = <T>(folder: string, use: (outdir: string) => T): T =>
+  withFolder(outdir => {
+    const [command, ...args] = manifestOf(folder)
+      .scripts.build.split(" ")
+      // The types of other packages would have to be built first
+      .filter((arg: string) => arg !== "--dts")
+      .map((arg: string) => (arg === "dist" ? outdir : arg));
+
     execFileSync(command, args, { cwd: join(root, folder), stdio: "ignore" });
 
     return use(outdir);
-  } finally {
-    rmSync(outdir, { recursive: true });
-  }
+  });
+
+/** What callers see of the types of each package. */
+function publicClasses(): Map<string, PublicClasses> {
+  return withFolder(outdir => {
+    const config = join(outdir, "tsconfig.json");
+    const compilerOptions = {
+      // As in tsconfig.build.json, but with the paths to the sources, so that nothing has to be built first
+      stripInternal: true,
+      typeRoots: [join(root, "../node_modules/@types")],
+    };
+
+    writeFileSync(
+      config,
+      JSON.stringify({ extends: join(root, "../tsconfig.json"), compilerOptions }),
+    );
+    execFileSync(
+      "bun",
+      [
+        "build",
+        ...published.map(folder => `${folder}/src/index.ts`),
+        ...["--outdir", outdir, "--dts", "--target", "browser", "--packages", "external"],
+        ...["--tsconfig-override", config],
+      ],
+      { cwd: root, stdio: "ignore" },
+    );
+
+    return new Map(published.map(folder => [folder, classesIn(join(outdir, folder, "src"))]));
+  });
 }
 
 describe("published packages", () => {
   for (const folder of published) {
     const imports = importsOf(folder);
     const manifest = manifestOf(folder);
-    let built: { code: string; classes: PublicClass[]; values: string[] } | undefined;
-    // Only once, because it takes seconds
-    const build = () =>
-      (built ??= withBuild(folder, outdir => ({
-        // All of it can be in several files
-        code: readdirSync(outdir)
-          .filter(file => file.endsWith(".js"))
-          .map(file => readFileSync(join(outdir, file), "utf8"))
-          .join("\n"),
-        ...classesIn(outdir),
-      })));
     const declared = Object.keys({ ...manifest.dependencies, ...manifest.peerDependencies });
 
     it(`${folder} declares what it imports`, () => {
@@ -148,7 +170,13 @@ describe("published packages", () => {
     // With the paths of tsconfig.json, @kradat/sign had all of kradat in it. Its classes were not
     // those of the documents that people gave it
     it(`${folder} is built from its own files only`, () => {
-      const { code } = build();
+      const code = withBuild(folder, outdir =>
+        // All of it can be in several files
+        readdirSync(outdir)
+          .filter(file => file.endsWith(".js"))
+          .map(file => readFileSync(join(outdir, file), "utf8"))
+          .join("\n"),
+      );
       // The bundler names each file above its code
       const files = [...code.matchAll(/^\/\/ (\S+\.ts)$/gm)].map(([, file]) => file);
 
@@ -162,24 +190,28 @@ describe("published packages", () => {
         files.some(file => readsMode(readFileSync(join(root, folder, file), "utf8"))),
       );
     });
+  }
 
-    // Bundlers leave out functions that an app does not use, but not methods
-    it(`${folder} has functions, and no classes with methods`, () => {
-      const { classes, values } = build();
+  // Bundlers leave out functions that an app does not use, but not methods
+  it("have functions, and no classes with methods", () => {
+    const found = publicClasses();
+    const { classes } = found.get("kradat")!;
+
+    // It would not see anything if the bundler wrote types in another way
+    expect(classes.find(({ name }) => name === "Matrix")?.methods).toContain("Matrix.apply");
+    expect(classes.map(({ name }) => name)).toContain("PdfField");
+    expect(found.get("svg")?.classes.map(({ name }) => name)).toContain("Svg");
+
+    for (const [folder, { classes, values }] of found) {
       const isBasic = (name: string) => folder === "kradat" && BASIC_VALUES.includes(name);
-
-      if (folder === "kradat") {
-        // It would not see anything if the bundler wrote types in another way
-        expect(classes.find(({ name }) => name === "Matrix")?.methods).toContain("Matrix.apply");
-        expect(classes.map(({ name }) => name)).toContain("PdfField");
-      }
 
       expect(values.filter(name => !isBasic(name))).toEqual([]);
       expect(
         classes.filter(({ name }) => !isBasic(name)).flatMap(({ methods }) => methods),
       ).toEqual([]);
-    });
-  }
+    }
+    // It checks the types of all packages
+  }, 60_000);
 });
 
 interface PublicClass {
@@ -188,8 +220,13 @@ interface PublicClass {
   methods: string[];
 }
 
-/** The classes that callers see, and the names of those that they can call `new` on. */
-function classesIn(outdir: string): { classes: PublicClass[]; values: string[] } {
+/** The classes that callers see, and the names of those that they can call `new` on */
+interface PublicClasses {
+  classes: PublicClass[];
+  values: string[];
+}
+
+function classesIn(outdir: string): PublicClasses {
   const files = readdirSync(outdir, { recursive: true, encoding: "utf8" }).filter(file =>
     file.endsWith(".d.ts"),
   );
@@ -244,7 +281,7 @@ function classesIn(outdir: string): { classes: PublicClass[]; values: string[] }
 /** What a bundler makes of the published code for an app, with the names that it has there */
 function bundleFor(imports: string): string {
   // As it is published, the code is in few files. Bundlers know less about that than about the sources
-  const bundle = (folder: string) => {
+  return withBuild("kradat", folder => {
     writeFileSync(join(folder, "app.js"), `export { ${imports} } from "./index.js";`);
     execFileSync("bun", ["build", "app.js", "--outdir", "out", "--target", "browser"], {
       cwd: folder,
@@ -252,9 +289,7 @@ function bundleFor(imports: string): string {
     });
 
     return readFileSync(join(folder, "out/app.js"), "utf8");
-  };
-
-  return withBuild("kradat", bundle, ["--dts"]);
+  });
 }
 
 describe("the core", () => {
