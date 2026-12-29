@@ -4,10 +4,10 @@ import { bytesOf } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 
 import { PdfDict, PdfName, PdfStream } from "../syntax/values";
-import { PdfDocument } from "./document";
+import { type LoadOptions, PdfDocument } from "./document";
 
 /** A file that says it is PDF/A */
-const archive = (): PdfDocument => {
+const archive = (options: LoadOptions = {}): PdfDocument => {
   const pdf = PdfDocument.create();
   const xml =
     '<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" ' +
@@ -24,38 +24,43 @@ const archive = (): PdfDocument => {
     ),
   );
 
-  return PdfDocument.load(pdf.save());
+  return PdfDocument.load(pdf.save(), options);
 };
 
 describe("standards", () => {
-  it("are what the file says, also without a plugin", () => {
+  it("are what the file says", () => {
     expect(PdfDocument.create().standards).toEqual([]);
     expect(archive().standards).toEqual(["PDF/A-1b"]);
   });
 
-  it("can be removed without a plugin", () => {
-    const pdf = archive();
+  it("are those that the rules have nothing against", () => {
+    const strict = archive();
+    const pdf = archive({ onError: () => undefined });
+    const seen: string[] = [];
+    const claimFor = (document: PdfDocument): string[] =>
+      document.claimStandards(["PDF/A-3u", "PDF/UA-1", "PDF/UA-1"], (_, standard) => {
+        seen.push(standard);
 
-    pdf.standards = [];
-    expect(pdf.standards).toEqual([]);
-    expect(PdfDocument.load(pdf.save()).standards).toEqual([]);
-  });
+        return standard === "PDF/UA-1" ? ["Page 1: it is wrong"] : [];
+      });
 
-  it("need a plugin that knows their rules", () => {
-    const pdf = archive();
-
-    expect(() => {
-      pdf.standards = ["PDF/A-3u"];
-    }).toThrow("PDF/A-3u needs @kradat/standards");
+    expect(() => claimFor(strict)).toThrow(
+      "The document cannot be PDF/UA-1:\n- Page 1: it is wrong",
+    );
     // Nothing of it was done
-    expect(pdf.standards).toEqual(["PDF/A-1b"]);
+    expect(strict.standards).toEqual(["PDF/A-1b"]);
+    seen.length = 0;
+    expect(claimFor(pdf)).toEqual(["PDF/A-3u"]);
+    expect(PdfDocument.load(pdf.save()).standards).toEqual(["PDF/A-3u"]);
+    // When it is saved, only those count that the file says
+    expect(seen).toEqual(["PDF/A-3u", "PDF/UA-1", "PDF/A-3u"]);
   });
 
   it("add nothing to documents that follow none", () => {
     const pdf = PdfDocument.create();
 
     pdf.addPage();
-    pdf.standards = [];
+    pdf.claimStandards([], () => []);
 
     const { catalog } = PdfDocument.load(pdf.save());
 
