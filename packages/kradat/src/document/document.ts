@@ -137,12 +137,23 @@ export class PdfDocument {
     return new PdfDocument(new DocumentContext(ObjectStore.open(bytes, options), options));
   }
 
-  /** Make one document of several. */
+  /** Make one document of several. It has tags for screen readers if all of them do. */
   static merge(sources: ReadonlyArray<PdfDocument | Uint8Array | ArrayBuffer>): PdfDocument {
-    const pdf = PdfDocument.create();
+    const documents = sources.map(source =>
+      source instanceof PdfDocument ? source : PdfDocument.load(source),
+    );
+    // With tags for some pages only, screen readers would leave the others out
+    const tagged = documents.length > 0 && documents.every(document => document.tagged);
+    const languages = new Set(documents.map(({ language }) => language));
+    const pdf = PdfDocument.create({ tagged });
 
-    for (const source of sources) {
-      pdf.addPagesFrom(source instanceof PdfDocument ? source : PdfDocument.load(source));
+    // Tags can say that a part is in another language
+    if (tagged || languages.size === 1) {
+      pdf.language = documents[0]?.language;
+    }
+
+    for (const document of documents) {
+      pdf.addPagesFrom(document);
     }
 
     return pdf;
@@ -299,8 +310,8 @@ export class PdfDocument {
 
   /**
    * Copy the pages of another document to this one, with their links, comments, form fields,
-   * layers and bookmarks. The attachments come along if all pages do. Signatures do not, because
-   * they are only valid in the document that was signed.
+   * layers and bookmarks. Their tags come along if this document has tags, and the attachments if all
+   * pages do. Signatures do not, because they are only valid in the document that was signed.
    */
   addPagesFrom(source: PdfDocument, options: AddPagesFromOptions = {}): AddedPages {
     let at = options.at ?? this.pageList.length;
@@ -319,8 +330,9 @@ export class PdfDocument {
 
   /** Make a new document from some of the pages. */
   extractPages(pages: readonly number[]): PdfDocument {
-    const pdf = PdfDocument.create();
+    const pdf = PdfDocument.create({ tagged: this.tagged });
 
+    pdf.language = this.language;
     pdf.addPagesFrom(this, { pages });
 
     return pdf;

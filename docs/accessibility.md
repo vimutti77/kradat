@@ -171,8 +171,18 @@ When you [flatten](forms.md#flatten-make-them-a-part-of-the-page) a form or comm
 `pdf.tagged` says if a document has tags. If it has, what you draw on it gets tags in the same way. Kradat cannot give
 tags to a document that has none, because only people know what is what.
 
-Pages that come from another document lose their tags, also with `PdfDocument.merge()`. To put a whole page into another
-one, use `drawPage()` with an `alt`.
+## Merge and split
+
+The tags of pages go with them:
+
+- `PdfDocument.merge()` makes a document with tags if all files have them. With tags for some pages only, screen readers
+  would leave out the others.
+- `pdf.extractPages()` does if the document has tags, and `pdf.addPagesFrom()` if both have them.
+
+They are read in the order of the pages. If a file is in another language than the first one, its part says so. What goes on
+from one page to the next, such as a paragraph or a table, is divided where you divide the pages.
+
+`drawPage()` puts a whole page into another one, as a picture. Give it an `alt`, because its tags stay behind.
 
 ## Check it
 

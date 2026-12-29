@@ -7,6 +7,8 @@ still change, and this says what you have to change then.
 
 - New: [tags for screen readers](docs/accessibility.md). `PdfDocument.create({ tagged: true })` makes documents that
   have them, and `tag` and `alt` say what a drawing is.
+- Pages take their tags along when they are copied and merged, if both documents have them. Documents from `extractPages()`
+  keep the language, and those from `merge()` do if all are in the same one, or if they have tags.
 - What is drawn on a document that has tags gets one too, so that screen readers find it. Tags go together with the page
   or the comment that they are for.
 

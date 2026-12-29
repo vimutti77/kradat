@@ -532,6 +532,308 @@ describe("Tags of pages", () => {
   });
 });
 
+describe("Tags of pages that are copied", () => {
+  /** A document with a title and a text on each page */
+  function chapters(name: string, count: number, language?: string): PdfDocument {
+    const pdf = PdfDocument.create({ tagged: true });
+
+    pdf.language = language;
+
+    for (let i = 1; i <= count; i++) {
+      const page = pdf.addPage({ size: SIZE });
+
+      page.drawText(`${name}${i}`, { ...AT, tag: "h1" });
+      page.drawText("Text", AT);
+    }
+
+    return pdf;
+  }
+
+  it("come along when documents are merged", () => {
+    const [first, second] = [newDocument(), newDocument()];
+    const list = first.pdf.tags.add("ul");
+    const item = list.add("li");
+
+    first.page.drawText("*", { ...AT, tag: item.add("label") });
+    first.page.drawText("Item", { ...AT, tag: item });
+    first.page.drawText("page 1", { ...AT, tag: "artifact" });
+    first.page.drawImage(IMAGE, { ...AT, alt: "A logo" });
+    first.page.annotations.addLink({ ...AT, ...SIZE }, { url: "https://example.com" });
+    second.page.drawGroup({ ...AT, opacity: 0.5, tag: "section" }, group => {
+      group.drawText("Clear", { ...AT, tag: "h1" });
+    });
+    second.pdf.form.addTextField("name", { page: second.page, ...AT, ...SIZE, label: "Name" });
+
+    const pdf = PdfDocument.merge([first.pdf, second.pdf.save(), first.pdf]);
+    const firstTags = [
+      "L",
+      "  LI",
+      "    Lbl *",
+      "    LBody Item",
+      "Figure (picture)",
+      "Link (Link)",
+    ];
+
+    expect(tagsOf(pdf)).toEqual([
+      ...firstTags,
+      "Sect",
+      "  H1 Clear",
+      "Form (Widget)",
+      ...firstTags,
+    ]);
+    expect(artifactsOf(pdf)).toEqual(["page 1", "", "page 1"]);
+    expect(element(pdf, "Figure").text("Alt")).toBe("A logo");
+    expect(element(pdf, "Figure").dict("A")?.numbers("BBox")).toEqual([10, 60, 40, 80]);
+    expect(element(pdf, "L").dict("A")?.name("ListNumbering")).toBe("Disc");
+  });
+
+  it("stay behind if some pages have none", () => {
+    const plain = PdfDocument.create();
+
+    plain.addPage({ size: SIZE }).drawText("Plain", AT);
+
+    const pdf = PdfDocument.merge([chapters("A", 1), plain]);
+    const target = PdfDocument.create();
+
+    target.addPagesFrom(chapters("A", 1));
+
+    for (const { tagged, catalog, pages } of [saved(pdf), saved(target)]) {
+      expect(tagged).toBe(false);
+      expect(catalog.has("StructTreeRoot")).toBe(false);
+      expect(pages[0].dict.has("StructParents")).toBe(false);
+    }
+  });
+
+  it("say so if they are in another language", () => {
+    const pdf = PdfDocument.merge([
+      chapters("A", 1, "en"),
+      chapters("B", 1, "th"),
+      chapters("C", 1, "th"),
+      chapters("D", 1),
+    ]);
+
+    expect(pdf.language).toBe("en");
+    expect(tagsOf(pdf)).toEqual([
+      ...["H1 A1", "P Text"],
+      ...["Part", "  H1 B1", "  P Text"],
+      ...["Part", "  H1 C1", "  P Text"],
+      ...["H1 D1", "P Text"],
+    ]);
+    expect(element(pdf, "Part").text("Lang")).toBe("th");
+  });
+
+  it("are in the order of the pages", () => {
+    const source = chapters("A", 3, "en");
+    const pdf = source.extractPages([2, 0, 1, 1]);
+
+    expect(pdf.language).toBe("en");
+    expect(tagsOf(pdf).filter(line => line.startsWith("H1"))).toEqual([
+      "H1 A3",
+      "H1 A1",
+      "H1 A2",
+      "H1 A2",
+    ]);
+  });
+
+  it("are not shared by copies of the same page", () => {
+    const { pdf, page } = newDocument();
+
+    page.drawGroup({ ...AT, opacity: 0.5, tag: "section" }, group => {
+      group.drawGroup({ ...AT, opacity: 0.5, tag: "section" }, inner => inner.drawText("In", AT));
+      group.drawText("Out", AT);
+    });
+    page.drawImage(IMAGE, { ...AT, alt: "A logo" });
+
+    const copy = pdf.extractPages([0, 0]);
+
+    copy.addPagesFrom(pdf);
+
+    const tags = ["Sect", "  Sect", "    P In", "  P Out", "Figure (picture)"];
+    const objects = saved(copy).pages.map(({ dict }) =>
+      dict.dict("Resources")!.dict("XObject")!.entries(),
+    );
+    const refs = objects.map(entries => entries.map(([, ref]) => ref));
+
+    expect(tagsOf(copy)).toEqual([...tags, ...tags, ...tags]);
+    // Three groups, and one picture for all pages
+    expect(new Set(refs.flat()).size).toBe(4);
+  });
+
+  it("are divided where the pages are", () => {
+    const { pdf, page } = newDocument();
+    const other = pdf.addPage({ size: SIZE });
+    const text = pdf.tags.add("p");
+    const table = pdf.tags.add("table");
+
+    for (const [i, on] of [page, other].entries()) {
+      on.drawText(`Text ${i}`, { ...AT, tag: text });
+
+      const row = table.add("tr");
+
+      on.drawText(`Cell ${i}`, { ...AT, tag: row.add({ name: "td", colSpan: 2 }) });
+      row.add("td");
+    }
+
+    // A row that goes on on the next page, and one with nothing in it
+    const row = table.add("tr");
+
+    page.drawText("Left", { ...AT, tag: row.add("td") });
+    other.drawText("Right", { ...AT, tag: row.add("td") });
+    table.add("tr").add("td");
+
+    const last = pdf.extractPages([1]);
+
+    expect(tagsOf(last)).toEqual([
+      "P Text 1",
+      "Table",
+      ...["  TR", "    TD Cell 1", "    TD"],
+      ...["  TR", "    TD", "    TD Right"],
+      ...["  TR", "    TD"],
+    ]);
+    expect(element(last, "TD").dict("A")?.number("ColSpan")).toBe(2);
+    expect(tagsOf(pdf.extractPages([1, 0]))[0]).toBe("P Text 1");
+  });
+
+  it("go to where their pages are", () => {
+    const pdf = PdfDocument.create({ tagged: true });
+    const section = pdf.tags.add("section");
+    const text = section.add("p");
+
+    for (const i of [0, 1, 2]) {
+      const page = pdf.addPage({ size: SIZE });
+
+      page.drawText(`Text ${i}`, { ...AT, tag: text });
+      page.drawText(`End ${i}`, { ...AT, tag: section.add("h2") });
+    }
+
+    pdf.addPagesFrom(chapters("A", 1), { at: 0 });
+    pdf.addPagesFrom(chapters("B", 1), { at: 2 });
+    pdf.addPagesFrom(chapters("C", 1), { at: 5 });
+
+    expect(tagsOf(pdf)).toEqual([
+      ...["H1 A1", "P Text"],
+      ...["Sect", "  P Text 0 Text 1 Text 2"],
+      ...["  H1 B1", "  P Text"],
+      ...["  H2 End 0", "  H2 End 1", "  H2 End 2"],
+      ...["H1 C1", "P Text"],
+    ]);
+  });
+
+  it("get tags of new drawings, and go with their page again", () => {
+    const pdf = PdfDocument.merge([chapters("A", 1), chapters("B", 1)]);
+
+    pdf.pages[0].drawText("New", AT);
+    pdf.removePage(1);
+
+    expect(tagsOf(pdf)).toEqual(["H1 A1", "P Text", "P New"]);
+  });
+
+  /** A page with tags as other programs make them */
+  const load = (tags: Record<number, string>, content = "/A <</MCID 0>> BDC 0 0 9 9 re f EMC") =>
+    PdfDocument.load(
+      makePdf({
+        objects: {
+          ...ONE_PAGE,
+          1: "<</Type/Catalog/Pages 2 0 R/MarkInfo<</Marked true>>/StructTreeRoot 5 0 R>>",
+          3: "<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 100]/Contents 4 0 R/StructParents 0/Resources<<>>>>",
+          4: streamSource(content),
+          ...tags,
+        },
+      }),
+    );
+
+  it("have the types and attributes that other programs give them with names of their own", () => {
+    const source = load({
+      5: "<</Type/StructTreeRoot/K 6 0 R/RoleMap<</Big/Title/Title/H1>>/ClassMap<</Wide<</O/Layout/Width 9/Height 8>>>>>>",
+      6: "<</S/Big/P 5 0 R/Pg 3 0 R/K 0/C/Wide/A[<</O/Layout/Width 5>> 0 <</O/CSS-2.00/color(red)>>]>>",
+    });
+    const pdf = PdfDocument.merge([source]);
+    const [layout, style] = element(pdf, "H1").array("A")!.map(deref) as PdfDict[];
+
+    expect(tagsOf(pdf)).toEqual(["H1 (shape)"]);
+    expect([layout.number("Width"), layout.number("Height")]).toEqual([5, 8]);
+    expect(style.text("color")).toBe("red");
+  });
+
+  it("keep their names, which are only there once", () => {
+    const source = load(
+      {
+        5: "<</Type/StructTreeRoot/K 6 0 R/IDTree<</Names[(a)9 0 R]>>>>",
+        6: "<</S/Table/P 5 0 R/K 7 0 R>>",
+        7: "<</S/TR/P 6 0 R/K[8 0 R 9 0 R]>>",
+        8: "<</S/TD/P 7 0 R/Pg 3 0 R/K 0/A<</O/Table/Headers[(a)(lost)]>>>>",
+        9: "<</S/TH/P 7 0 R/Pg 3 0 R/K 1/ID(a)>>",
+      },
+      "/A <</MCID 0>> BDC 0 0 9 9 re f EMC /A <</MCID 1>> BDC 0 0 9 9 re f EMC",
+    );
+    const { catalog } = saved(PdfDocument.merge([source, source]));
+    const root = catalog.dict("StructTreeRoot")!;
+    const names = root.dict("IDTree")!.array("Names")!;
+    const rows = root
+      .array("K")!
+      .flatMap(item => (deref(item) as PdfDict).array("K")!)
+      .map(table => (deref((deref(table) as PdfDict).array("K")![0]) as PdfDict).array("K")!);
+
+    expect(names.filter((_, i) => i % 2 === 0).map(name => (name as PdfString).text)).toEqual([
+      "a",
+      "a-2",
+    ]);
+
+    for (const [i, name] of ["a", "a-2"].entries()) {
+      const [cell, head] = rows[i].map(deref) as PdfDict[];
+      const headers = cell.dict("A")!.array("Headers")!;
+
+      expect(head.text("ID")).toBe(name);
+      expect(deref(names[2 * i + 1])).toBe(head);
+      expect(headers.map(item => (item as PdfString).text)).toEqual([name]);
+    }
+  });
+
+  it("can come from the same document", () => {
+    const pdf = chapters("A", 2);
+
+    pdf.addPagesFrom(pdf);
+    pdf.addPagesFrom(pdf, { pages: [3], at: 1 });
+
+    expect(tagsOf(pdf).filter(line => line.startsWith("H1"))).toEqual([
+      ...["H1 A1", "H1 A2", "H1 A2", "H1 A1", "H1 A2"],
+    ]);
+  });
+
+  it("come from damaged files, too", () => {
+    const source = load({
+      5: "<</Type/StructTreeRoot/K[6 0 R 7 0 R null 9]>>",
+      6: "<</S/Sect/K[6 0 R 7 0 R 7 0 R 8 0 R]>>",
+      7: "<</S/P/Pg 3 0 R/K[0 -1 1.5 20000000000 (x) 6 0 R]>>",
+      8: "<</S/Link/K<</Type/OBJR/Pg 3 0 R/Obj 3 0 R>>>>",
+    });
+
+    expect(tagsOf(PdfDocument.merge([source]))).toEqual(["Sect", "  P (shape)", "  Link"]);
+  });
+
+  it("are not those of another object with the same number", () => {
+    const pdf = PdfDocument.create();
+    const page = pdf.addPage({ size: SIZE });
+    const target = newDocument();
+
+    page.drawGroup({ ...AT, opacity: 0.5 }, group => group.drawText("Untagged", AT));
+    page.dict.set("StructParents", 0);
+
+    for (const [, object] of page.dict.dict("Resources")!.dict("XObject")!.entries()) {
+      (deref(object) as PdfStream).dict.set("StructParents", 0);
+    }
+
+    target.page.drawText("Tagged", AT);
+    target.pdf.addPagesFrom(pdf);
+
+    const { dict } = saved(target.pdf).pages[1];
+    const [[, object]] = dict.dict("Resources")!.dict("XObject")!.entries();
+
+    expect(dict.has("StructParents")).toBe(false);
+    expect((deref(object) as PdfStream).dict.has("StructParents")).toBe(false);
+  });
+});
+
 describe("Documents that were loaded", () => {
   const FONT = "/Resources<</Font<</F0<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>>>";
 

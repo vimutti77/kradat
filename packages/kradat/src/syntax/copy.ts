@@ -3,6 +3,9 @@
 import type { ObjectStore } from "./store";
 import { PdfDict, PdfRef, PdfStream, type PdfValue } from "./values";
 
+/** Numbers for the tags of a document, which are those of something else in another (14.7.4.4) */
+const TAG_NUMBERS = new Set(["StructParent", "StructParents"]);
+
 /**
  * Keep one for each pair of documents: it remembers what it has copied, so that pages
  * copied one after the other still share their fonts and images.
@@ -67,7 +70,9 @@ export class ObjectCopier {
     const copy = new PdfDict();
 
     for (const [key, value] of dict.entries()) {
-      copy.set(key, this.copyValue(value));
+      if (!TAG_NUMBERS.has(key)) {
+        copy.set(key, this.copyValue(value));
+      }
     }
 
     return copy;

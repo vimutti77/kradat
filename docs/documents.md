@@ -69,6 +69,7 @@ const part = pdf.extractPages([0]);
 What comes along with the pages:
 
 - Links, comments, form fields, layers, and the bookmarks that lead to the pages
+- [Tags](accessibility.md#merge-and-split) for screen readers, if all documents have them
 - Attachments, if you take all pages
 - Not [signatures](signatures.md): they are only valid in the document that was signed
 

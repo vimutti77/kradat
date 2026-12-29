@@ -4,6 +4,7 @@
  */
 
 import { PdfError } from "../syntax/errors";
+import { readNameTree, writeNameTree } from "../syntax/name-tree";
 import type { ObjectStore } from "../syntax/store";
 import {
   deref,
@@ -118,6 +119,15 @@ const KINDS: Record<TagName, Kind> = {
   a: { type: "Link" },
   code: { type: "Code" },
 };
+
+/** The types of elements that programs know (14.8.4) */
+const TYPES = new Set(
+  (
+    "Document Part Art Sect Div BlockQuote Caption TOC TOCI Index NonStruct Private P H H1 H2 H3 H4 H5 H6 " +
+    "L LI Lbl LBody Table TR TH TD THead TBody TFoot Span Quote Note Reference BibEntry Code Link Annot " +
+    "Ruby RB RT RP Warichu WT WP Figure Formula Form"
+  ).split(" "),
+);
 
 /** What has only the tags that name it in `inside` */
 const STRICT: ReadonlySet<TagName | undefined> = new Set<TagName>([...LISTS, ...ROWS, "tr"]);
@@ -434,10 +444,13 @@ export class TagTree implements Pending {
   private isOutdated = false;
   /** Elements that are no longer in the tree, because nothing was left of them */
   private readonly gone = new Set<PdfDict>();
+  /** The elements that have a name, for others that refer to them (14.7.2) */
+  private lazyNames: Map<string, PdfValue> | undefined;
+  private hasNewNames = false;
 
   constructor(
     readonly objects: ObjectStore,
-    private readonly dict: PdfDict,
+    readonly dict: PdfDict,
     private readonly changed: (item: Pending) => void,
   ) {}
 
@@ -499,6 +512,40 @@ export class TagTree implements Pending {
     return number;
   }
 
+  /** The elements for the parts of a page or of an object, in the order of their numbers. */
+  knownParentsOf(owner: PdfDict): PdfArray | undefined {
+    const parents = deref(this.numbers.get(owner.number("StructParents") ?? -1));
+
+    return Array.isArray(parents) ? parents : undefined;
+  }
+
+  /** Give a name to an element. It gets another one if there is an element with that name. */
+  addName(wanted: string, element: PdfRef): string {
+    const { names } = this;
+    let name = wanted;
+
+    for (let i = 2; names.has(name); i++) {
+      name = `${wanted}-${i}`;
+    }
+
+    names.set(name, element);
+    this.hasNewNames = true;
+    this.changed(this);
+
+    return name;
+  }
+
+  /** List a namespace of PDF 2.0, which says what the names of some elements mean. */
+  addNamespace(namespace: PdfValue): PdfValue {
+    const known = this.dict.array("Namespaces") ?? [];
+
+    if (!known.includes(namespace)) {
+      this.dict.set("Namespaces", [...known, namespace]);
+    }
+
+    return namespace;
+  }
+
   /** Give an annotation of a page its place among the tags (14.7.4.3). */
   addAnnotation(
     annotation: PdfDict,
@@ -557,6 +604,13 @@ export class TagTree implements Pending {
       this.forgetGone();
     }
 
+    if (this.hasNewNames) {
+      const names = writeNameTree(objects, this.names);
+
+      this.hasNewNames = false;
+      dict.set("IDTree", names && objects.add(names));
+    }
+
     if (dict.dict("ParentTree") !== this.parentTree) {
       dict.set("ParentTree", objects.add(this.parentTree));
     }
@@ -576,6 +630,10 @@ export class TagTree implements Pending {
     }
 
     return this.lazyNumbers;
+  }
+
+  private get names(): Map<string, PdfValue> {
+    return (this.lazyNames ??= readNameTree(this.dict.dict("IDTree")));
   }
 
   /**
@@ -635,13 +693,20 @@ export class TagTree implements Pending {
           : undefined;
   }
 
-  /** Let no number lead to elements that are gone. */
+  /** Let no number and no name lead to elements that are gone. */
   private forgetGone(): void {
     const isGone = (value: PdfValue): boolean => {
       const dict = toDict(value);
 
       return !dict || this.gone.has(dict);
     };
+
+    for (const [name, value] of this.names) {
+      if (isGone(value)) {
+        this.names.delete(name);
+        this.hasNewNames = true;
+      }
+    }
 
     for (const [number, value] of this.numbers) {
       const target = deref(value);
@@ -659,8 +724,24 @@ export class TagTree implements Pending {
   }
 }
 
+/** What an element is, by its name in the standard. Undefined if the file does not say it (14.7.3). */
+export function standardType(element: PdfDict, roles: PdfDict | undefined): string | undefined {
+  const known = new Set<string>();
+  let type = element.name("S");
+
+  while (type !== undefined && !TYPES.has(type) && !known.has(type)) {
+    known.add(type);
+    type = roles?.name(type);
+  }
+
+  return isStandardType(type) ? type : undefined;
+}
+
+export const isStandardType = (type: string | undefined): boolean =>
+  type !== undefined && TYPES.has(type);
+
 /** What is in an element. A single thing needs no list. */
-function kidsOf(element: PdfDict): PdfArray {
+export function kidsOf(element: PdfDict): PdfArray {
   const kids = element.get("K");
 
   return Array.isArray(kids) ? kids : kids === undefined ? [] : [element.raw("K") ?? null];

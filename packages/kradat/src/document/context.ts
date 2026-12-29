@@ -3,6 +3,7 @@ import { ObjectCopier } from "../syntax/copy";
 import { PdfDict } from "../syntax/values";
 import { FontCache } from "../text/read-glyphs";
 import type { PdfPage } from "./page";
+import { TagPlaces } from "./tag-places";
 
 /** What the pages of a document share. */
 export class DocumentContext extends DrawingContext {
@@ -16,6 +17,7 @@ export class DocumentContext extends DrawingContext {
   >();
 
   private readFonts = { cache: new FontCache(), revision: 0 };
+  private readTags: { places: TagPlaces; revision: number } | undefined;
 
   /** The fonts of the document, for reading text. Drawing can change them. */
   get fontCache(): FontCache {
@@ -26,6 +28,19 @@ export class DocumentContext extends DrawingContext {
     }
 
     return this.readFonts.cache;
+  }
+
+  /** Where the tags of the document have their content. Undefined if it has none. */
+  get tagPlaces(): TagPlaces | undefined {
+    const { tags } = this;
+
+    this.settle();
+
+    if (tags && (this.readTags?.places.tree !== tags || this.readTags.revision !== this.revision)) {
+      this.readTags = { places: new TagPlaces(tags), revision: this.revision };
+    }
+
+    return tags && this.readTags?.places;
   }
 
   /** What copies objects of another document to this one. */
