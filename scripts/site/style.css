@@ -258,6 +258,14 @@ img {
   margin: 1rem 0;
 }
 
+/* The logos of sponsors, side by side */
+a > img {
+  display: inline-block;
+  height: 4rem;
+  margin: 0 0.75rem 0 0;
+  object-fit: contain;
+}
+
 li {
   margin: 0.25rem 0;
 }

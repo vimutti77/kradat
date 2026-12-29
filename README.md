@@ -178,6 +178,9 @@ Guides:
 
 To work on Kradat itself, see [AGENTS.md](AGENTS.md) and the [roadmap](docs/roadmap.md).
 
+<!-- sponsors, written by `bun run sponsors` -->
+<!-- end of sponsors -->
+
 ## License
 
 [Apache-2.0](LICENSE.md). Kradat contains data of others, which is listed in
