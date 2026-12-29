@@ -31,7 +31,12 @@ export type {
   Relationship,
 } from "./document/attachments";
 export type { PdfInfo } from "./document/info";
-export type { CheckedDocument, PdfStandard } from "./document/standards";
+export type {
+  ArchiveStandard,
+  CheckedDocument,
+  PdfStandard,
+  StandardCheck,
+} from "./document/standards";
 export type { PropertySet } from "./document/xmp";
 export type { LayerOptions, PdfLayer, PdfLayers } from "./document/layers";
 export type { BookmarkOptions, PdfBookmark, PdfBookmarks } from "./document/bookmarks";
@@ -134,8 +139,10 @@ export type { PageEntry } from "./document/page-tree";
 export { textOfName } from "./fonts/glyph-names";
 export { type PdfFont, readFont, type ShownGlyph } from "./fonts/read-font";
 export { writeToUnicode } from "./fonts/to-unicode";
+export { boxFromArray, intersect } from "./graphics/matrix";
 export { clearInterpolate, readContent } from "./graphics/read-content";
 export { sha1, sha256, sha384, sha512 } from "./syntax/hashes";
+export { visitNumberTree } from "./syntax/number-tree";
 export { deref, isName, toDict } from "./syntax/values";
 export type { EncryptionAlgorithm, EncryptOptions, Permissions } from "./syntax/security";
 export type { ObjectStore } from "./syntax/store";

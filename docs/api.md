@@ -44,7 +44,7 @@ A `PdfDocument`. Guide: [Documents and pages](documents.md)
 | `pdf.isSigned`                  | Whether the document has a signature                                                                       |
 | `pdf.saveSigned(options, sign)` | Save with a signature that you make. [`@kradat/sign`](#signing) does that for you                          |
 | `pdf.version`                   | The version of PDF that the file has                                                                       |
-| `pdf.standards` ✎               | What it follows, such as [PDF/A](pdf-a.md). [`@kradat/standards`](#plugins) sets `PDF/A-2u` or `PDF/A-3u`  |
+| `pdf.standards`                 | What the file says that it follows, such as `PDF/A-3u`. [`@kradat/standards`](#standards) checks that      |
 
 The `permissions` are `print`, `printHighQuality`, `modify`, `copy`, `annotate`, `fillForms`,
 `accessibility` and `assemble`. The `algorithm` is `aes-256`, `aes-128` or `rc4-128`.
@@ -430,7 +430,7 @@ What a caller can cause is a `PdfError`. Its `code` tells the cases apart:
 | `unsupported`    | The file or the text needs something that Kradat cannot do    |
 | `missing-glyph`  | The fonts do not have all letters of a text                   |
 | `invalid-use`    | The call is not possible now, or not with these arguments     |
-| `standard`       | Something in the document is not allowed in [PDF/A](pdf-a.md) |
+| `standard`       | The document does not follow a [standard](#standards)         |
 | `tags`           | A [tag](accessibility.md) is where it cannot be               |
 | `foreign-object` | An object of one document was put into another                |
 | `too-large`      | Unpacked data is larger than allowed                          |
@@ -479,6 +479,17 @@ the option `password`. Each signature has:
 | `laterChanges`                  | [What was changed after it](signatures.md#what-was-changed-after-it). The `type` is `signature`, `timestamp`, `field`, `comment`, `page`, `info` or `other` |
 | `signedFile`                    | The file as it was signed                                                                                                                                   |
 
+## Standards
+
+The package `@kradat/standards`. Guides: [PDF/A](pdf-a.md) and [PDF/UA](accessibility.md#pdfua-check-it)
+
+|                                            | What it does                                                                                     |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------ |
+| `verifyStandards(pdf, standards, options)` | Add what they ask for, look for what they do not allow, and give those that the document follows |
+
+The `standards` are a list of one kind of PDF/A, which is `PDF/A-2a`, `PDF/A-2u`, `PDF/A-3a` or `PDF/A-3u`, and `PDF/UA-1`, or
+one of the two. The options are `title` and `language`, which `PDF/UA-1` needs.
+
 ## Plugins
 
 `PdfDocument.load()` and `PdfDocument.create()` take a list of `plugins`:
@@ -486,7 +497,6 @@ the option `password`. Each signature has:
 - [`@kradat/plugin-harfbuzz`](../packages/plugin-harfbuzz/README.md) writes Arabic, Khmer, Burmese, the scripts of
   India and others
 - [`@kradat/plugin-thai-break`](../packages/plugin-thai-break/README.md) makes line endings in Thai better
-- [`@kradat/standards`](../packages/standards/README.md) makes [PDF/A](pdf-a.md) documents
 
 A plugin of your own is an object with a `name`, and any of these:
 
