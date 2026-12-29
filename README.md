@@ -101,7 +101,8 @@ for (const page of PdfDocument.load(file).pages) {
 ## What it cannot do
 
 - **Make a PDF of a web page.** You say where each text and picture goes. For HTML, print it with a browser.
-- **Show pages, or turn them into pictures.** That takes a viewer, such as [PDF.js](https://mozilla.github.io/pdf.js/).
+- **Show pages, or turn them into pictures.** That takes a viewer.
+  [This is how with PDF.js](https://vimutti77.github.io/kradat/guides/documents.html#show-it-on-a-web-page).
 - **Read scans.** Text in a picture needs text recognition.
 - **Say if a certificate can be trusted.** It checks if a document is as it was signed, but not if the name of the
   signer is true.

@@ -54,8 +54,9 @@ describe("Font", () => {
   });
 
   it("uses characters that look the same", () => {
-    // U+2009 is a thin space
-    expect(font.supports("A\u2009B")).toBe(true);
+    // Spaces of all kinds, such as a thin one
+    expect(font.missing("\u00a0\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007")).toEqual([]);
+    expect(font.missing("\u2008\u2009\u200a\u202f\u205f\u3000")).toEqual([]);
     expect(Font.standard("Helvetica").supports("Ș")).toBe(true);
   });
 

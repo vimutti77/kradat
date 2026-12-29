@@ -228,6 +228,60 @@ const pdf = PdfDocument.load(formFile, {
 
 `PdfDocument.create()` has the same option.
 
+## Show it on a web page
+
+Kradat makes documents, but does not show them. Browsers can do that, in a frame of your page:
+
+```ts
+const frame = document.createElement("iframe");
+
+frame.src = URL.createObjectURL(new Blob([pdf.save()], { type: "application/pdf" }));
+document.body.append(frame);
+```
+
+Each browser has buttons of its own around the document, and those of phones often show nothing or only the first page.
+[PDF.js](https://mozilla.github.io/pdf.js/) draws a page as a picture, which looks the same everywhere, and you can put
+your own buttons around it. Install `pdfjs-dist`, and give it the bytes:
+
+```ts
+import { getDocument, GlobalWorkerOptions } from "pdfjs-dist";
+
+// Here is how tools such as Vite find the other half of it, which runs in a thread of its own
+GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.mjs", import.meta.url).href;
+
+const canvas = document.createElement("canvas");
+/** How many pixels a point has */
+const scale = 1.5;
+
+async function show() {
+  const shown = await getDocument({ data: pdf.save() }).promise;
+  // It counts pages from 1
+  const page = await shown.getPage(1);
+  const viewport = page.getViewport({ scale });
+
+  canvas.width = viewport.width;
+  canvas.height = viewport.height;
+  await page.render({ canvas, viewport }).promise;
+}
+
+document.body.append(canvas);
+await show();
+```
+
+Both count from the top left corner of the page as people see it. So this puts a text where somebody clicks, and shows
+the page again:
+
+```ts
+canvas.onclick = async ({ offsetX, offsetY }) => {
+  pdf.pages[0].drawText("Approved", { x: offsetX / scale, y: offsetY / scale });
+  await show();
+};
+```
+
+- PDF.js keeps the bytes that it gets, and they are gone for you. If you still need them, give it `bytes.slice()`.
+- On sharp screens, multiply the size of the canvas and the `scale` for PDF.js by `devicePixelRatio`, and set the width
+  of the canvas on the page with CSS.
+
 ## In a Web Worker
 
 Kradat works on the thread that calls it. With a large file, a web page does not react until the work is done.
