@@ -1,0 +1,175 @@
+/** An SVG file with what its elements refer to. */
+
+import { type Box, Matrix, PdfError } from "kradat";
+
+import { StyleSheet } from "./css";
+import { Styles } from "./style";
+import { type LengthContext, lengthOf, numbersOf } from "./values";
+import { allElements, parseXml, textOf, type XmlElement } from "./xml";
+
+/** Pixels, as SVG files count them, to points */
+const POINTS = 72 / 96;
+
+/** What browsers take if a file does not say how large it is */
+const DEFAULT_SIZE = { width: 300, height: 150 };
+
+/** A drawing from an SVG file, to use as often as you like. */
+export class Svg {
+  /** How wide it is, in points. The file says that, or how wide the area is that it draws on */
+  readonly width: number;
+  /** How high it is, in points. The file says that, or how high the area is that it draws on */
+  readonly height: number;
+  /** @internal */
+  readonly root: XmlElement;
+  /** @internal */
+  readonly styles: Styles;
+  /** @internal Whether something in it is mixed with what is behind it */
+  readonly hasBlending: boolean;
+  private readonly ids = new Map<string, XmlElement>();
+
+  private constructor(root: XmlElement) {
+    const sheet = new StyleSheet();
+
+    this.root = root;
+    this.styles = new Styles(sheet);
+
+    let hasBlending = false;
+
+    for (const element of allElements(root)) {
+      const id = element.attributes.get("id");
+
+      if (id !== undefined && !this.ids.has(id)) {
+        this.ids.set(id, element);
+      }
+
+      const type = element.attributes.get("type")?.trim() ?? "";
+      const css = element.name === "style" ? textOf(element) : element.attributes.get("style");
+
+      hasBlending ||= /mix-blend-mode/i.test(css ?? "");
+
+      if (element.name === "style" && css && /^(?:text\/css)?$/i.test(type)) {
+        sheet.add(css);
+      }
+    }
+
+    this.hasBlending = hasBlending;
+
+    const { width, height } = this.size;
+
+    this.width = width * POINTS;
+    this.height = height * POINTS;
+  }
+
+  /**
+   * Read an SVG file.
+   *
+   * @param file The bytes of the file, or the text in it
+   *
+   * @example
+   * const logo = Svg.load(file);
+   */
+  static load(file: string | Uint8Array | ArrayBuffer): Svg {
+    const root = parseXml(typeof file === "string" ? file : decode(file));
+
+    if (root?.name !== "svg") {
+      throw new PdfError("invalid-file", "Not an SVG file");
+    }
+
+    return new Svg(root);
+  }
+
+  /** @internal The element that an attribute such as `href="#logo"` or `fill="url(#logo)"` names. */
+  find(link: string | undefined): XmlElement | undefined {
+    const id = /^\s*(?:url\(\s*["']?)?#([^"')]+)/.exec(link ?? "")?.[1];
+
+    return id === undefined ? undefined : this.ids.get(id.trim());
+  }
+
+  /** @internal In pixels. Without a height, it follows from the width, and the other way round. */
+  get size(): { width: number; height: number } {
+    const { attributes } = this.root;
+    const box = viewBoxOf(this.root);
+    const style = this.styles.of(this.root);
+    const [width, height] = (["width", "height"] as const).map(side => {
+      const text = style.get(side) ?? attributes.get(side);
+      const length = text?.includes("%")
+        ? undefined
+        : lengthOf(text, style.context({ width: 0, height: 0 }));
+
+      return length !== undefined && length > 0 ? length : undefined;
+    });
+
+    return box
+      ? {
+          width: width ?? (height === undefined ? box.width : (height * box.width) / box.height),
+          height: height ?? (width === undefined ? box.height : (width * box.height) / box.width),
+        }
+      : { width: width ?? DEFAULT_SIZE.width, height: height ?? DEFAULT_SIZE.height };
+  }
+}
+
+function decode(file: Uint8Array | ArrayBuffer): string {
+  const bytes = new Uint8Array(file instanceof Uint8Array ? file : new Uint8Array(file));
+
+  if (bytes[0] === 0x1f && bytes[1] === 0x8b) {
+    throw new PdfError("invalid-file", "The SVG file is compressed (.svgz). Unpack it first");
+  }
+
+  const start = String.fromCharCode(...bytes.subarray(0, 200));
+  const encoding = /^(?:\xff\xfe|<\0)/.test(start)
+    ? "utf-16le"
+    : /^(?:\xfe\xff|\0<)/.test(start)
+      ? "utf-16be"
+      : /^(?:\xef\xbb\xbf)?\s*<\?xml[^>]*?encoding\s*=\s*["']([-\w]+)["']/.exec(start)?.[1];
+
+  try {
+    return new TextDecoder(encoding ?? "utf-8").decode(bytes);
+  } catch {
+    // An encoding that does not exist
+    return new TextDecoder().decode(bytes);
+  }
+}
+
+/** The area that an element shows, in the units of what is in it. */
+export function viewBoxOf(element: XmlElement): Box | undefined {
+  const [x, y, width, height] = numbersOf(element.attributes.get("viewBox"));
+
+  return width > 0 && height > 0 ? { x, y, width, height } : undefined;
+}
+
+/** From the units of a `viewBox` to the area that it is shown in (https://www.w3.org/TR/SVG2/coords.html). */
+export function fitInto(viewBox: Box, area: Box, align = "xMidYMid"): Matrix {
+  const [, x = "Mid", y = "Mid"] = /x(Min|Mid|Max)Y(Min|Mid|Max)/.exec(align) ?? [];
+  const [scaleX, scaleY] = [area.width / viewBox.width, area.height / viewBox.height];
+  const isStretched = /^\s*(?:defer\s+)?none/.test(align);
+  const scale = /\bslice\b/.test(align) ? Math.max(scaleX, scaleY) : Math.min(scaleX, scaleY);
+  const shares: Record<string, number> = { Min: 0, Mid: 0.5, Max: 1 };
+  const [width, height] = isStretched ? [scaleX, scaleY] : [scale, scale];
+
+  return Matrix.translate(-viewBox.x, -viewBox.y)
+    .then(Matrix.scale(width, height))
+    .then(
+      Matrix.translate(
+        area.x + (area.width - viewBox.width * width) * shares[x],
+        area.y + (area.height - viewBox.height * height) * shares[y],
+      ),
+    );
+}
+
+/** The area of an element with `x`, `y`, `width` and `height`. */
+export function areaOf(
+  { attributes }: XmlElement,
+  context: LengthContext,
+  otherwise: Partial<Box> = {},
+): Box {
+  const length = (name: "x" | "y" | "width" | "height"): number =>
+    lengthOf(
+      attributes.get(name),
+      context,
+      name === "x" || name === "width" ? "width" : "height",
+    ) ??
+    otherwise[name] ??
+    0;
+
+  return { x: length("x"), y: length("y"), width: length("width"), height: length("height") };
+}

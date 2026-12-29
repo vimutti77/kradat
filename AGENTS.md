@@ -44,6 +44,7 @@ packages/
   sign/              digital signatures. fixtures/make.sh makes the keys for its tests, and
                      make-signed.ts the signed files
   standards/         the rules of standards that documents can follow: PDF/A and PDF/UA
+  svg/               draws SVG files
   woff2/             reads WOFF2 fonts, with our own Brotli for browsers
   test-utils/        helpers for tests, not published
   benchmark/         measures Kradat and other libraries, not published. Its readme has the results

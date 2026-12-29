@@ -1,6 +1,8 @@
 import { bytesOf, makePdf, makeTrueType, ONE_PAGE, streamSource, textOf } from "@kradat/test-utils";
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import {
+  type Canvas,
+  type Color,
   contentStreams,
   type CreateOptions,
   decodeStream,
@@ -132,6 +134,28 @@ describe("PDF/A", () => {
     expect(problemsOf(pdf)).toEqual([
       "- Page 2: it has colors in CMYK, but the colors of the document are RGB",
     ]);
+  });
+
+  it("looks at what masks and patterns draw", () => {
+    const area = { x: 0, y: 0, width: 50, height: 50 };
+    const problemsWith = (inMask: Color, inTile: Color) => {
+      const pdf = create();
+      const pattern = (canvas: Canvas) =>
+        canvas.drawEllipse({ x: 0, y: 0, radius: 2, fill: inTile });
+
+      pdf.pages[0].drawGroup(
+        { mask: mask => mask.drawRectangle({ ...area, fill: inMask }) },
+        group => group.drawRectangle({ ...area, fill: { width: 5, height: 5, pattern } }),
+      );
+
+      return problemsOf(pdf);
+    };
+    const cmyk = { cmyk: [0, 1, 0, 0] } as const;
+    const problem = "- Page 1: it has colors in CMYK, but the colors of the document are RGB";
+
+    expect(problemsWith("#fff", "#f00")).toEqual([]);
+    expect(problemsWith(cmyk, "#f00")).toEqual([problem]);
+    expect(problemsWith("#fff", cmyk)).toEqual([problem]);
   });
 
   it("looks at the colors of gradients", () => {

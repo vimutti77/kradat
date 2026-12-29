@@ -15,6 +15,7 @@ types and defaults. Your editor shows the same.
 - [Errors](#errors)
 - [Signing](#signing) and [checking signatures](#checking-signatures): `@kradat/sign`
 - [Plugins](#plugins)
+- [SVG files](#svg-files): `@kradat/svg`
 - [The objects of a file](#the-objects-of-a-file)
 - [Types](#types)
 
@@ -165,35 +166,39 @@ see, in points of 1/72 inch.
 
 Pages, `page.background`, groups and stamps (`PdfStamp`) have these methods. Their type is `Canvas`. Guide: [Drawing](drawing.md)
 
-|                                 | What it draws                                                                       |
-| ------------------------------- | ----------------------------------------------------------------------------------- |
-| `drawText(text, options)`       | Text, or what `layoutText()` gave. Options: [see below](#options-for-text)          |
-| `drawTable(rows, options)`      | Rows of texts. Options: [see below](#options-for-tables)                            |
-| `drawRectangle(options)`        | `x`, `y`, `width`, `height`, `radius`                                               |
-| `drawEllipse(options)`          | Around `x` and `y`, with a `radius`, or with `radiusX` and `radiusY`                |
-| `drawLine(options)`             | `from` and `to`, each with `x` and `y`                                              |
-| `drawPath(path, options)`       | The path of an SVG. Options: `x`, `y`, `scale`, `fillRule`                          |
-| `drawImage(image, options)`     | The bytes of an image, or a `PdfImage`. Options: `x`, `y`, `width`, `height`, `fit` |
-| `drawStamp(stamp, options)`     | What `createStamp()` made. Options: as for images                                   |
-| `page.drawPage(other, options)` | Another page. Only pages have this method. Options: as for images                   |
-| `drawGroup(options, draw)`      | Several things together. Options: `x`, `y`, `scale`, `transform`, `clip`, `layer`   |
+|                                 | What it draws                                                                                                    |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `drawText(text, options)`       | Text, or what `layoutText()` gave. Options: [see below](#options-for-text)                                       |
+| `drawTable(rows, options)`      | Rows of texts. Options: [see below](#options-for-tables)                                                         |
+| `drawRectangle(options)`        | `x`, `y`, `width`, `height`, `radius`                                                                            |
+| `drawEllipse(options)`          | Around `x` and `y`, with a `radius`, or with `radiusX` and `radiusY`                                             |
+| `drawLine(options)`             | `from` and `to`, each with `x` and `y`                                                                           |
+| `drawPath(path, options)`       | The path of an SVG. Options: `x`, `y`, `scale`, `fillRule`                                                       |
+| `drawImage(image, options)`     | The bytes of an image, or a `PdfImage`. Options: `x`, `y`, `width`, `height`, `fit`                              |
+| `drawStamp(stamp, options)`     | What `createStamp()` made. Options: as for images                                                                |
+| `page.drawPage(other, options)` | Another page. Only pages have this method. Options: as for images                                                |
+| `drawGroup(options, draw)`      | Several things together. Options: `x`, `y`, `scale`, `transform`, `clip`, `clipRule`, `mask`, `isolate`, `layer` |
+| `layoutText(text, options)`     | Nothing. It tells how large a text gets, as `pdf.layoutText()` does                                              |
 
 These options work for more than one of them:
 
-| Option                                                       | For                                                            |
-| ------------------------------------------------------------ | -------------------------------------------------------------- |
-| `opacity`, `blend`                                           | Everything                                                     |
-| `tag`, `alt`                                                 | Everything, in documents with [tags](accessibility.md)         |
-| `rotate`                                                     | Everything but lines. In degrees, clockwise around `x` and `y` |
-| `fill`                                                       | Rectangles, ellipses and paths                                 |
-| `stroke`, `strokeWidth`, `dash`, `dashOffset`, `cap`, `join` | Rectangles, ellipses, paths and lines                          |
+| Option                                                                     | For                                                            |
+| -------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| `opacity`, `blend`                                                         | Everything                                                     |
+| `tag`, `alt`                                                               | Everything, in documents with [tags](accessibility.md)         |
+| `rotate`                                                                   | Everything but lines. In degrees, clockwise around `x` and `y` |
+| `fill`                                                                     | Rectangles, ellipses and paths. A color, gradient or pattern   |
+| `stroke`, `strokeWidth`, `dash`, `dashOffset`, `cap`, `join`, `miterLimit` | Rectangles, ellipses, paths and lines                          |
 
 A color is `"#f00"`, `"#ff0000"`, `{ gray }`, `{ rgb }` or `{ cmyk }`, with numbers from 0 to 1.
 
 `fill`, `stroke` and the `color` of text can also be a [gradient](drawing.md#gradients): `{ linear, angle }` or
 `{ radial, to }`. Both have a list of colors, or of `{ color, at }`, where `at` is a place from 0 to 1. The `angle` is in
 degrees, clockwise from up, and defaults to 180, which is down. `to` is `"sides"` or `"corners"`, and defaults to
-`"sides"`.
+`"sides"`. The `focus` of a `radial` gradient is where its first color is: `{ x, y }`, from -1 for the left or the top to 1.
+
+A [pattern](drawing.md#patterns) is `{ pattern, width, height, x, y }`: a drawing that is repeated. `pattern` is a
+function that gets something to draw on, like `drawGroup()`.
 
 ### Options for text
 
@@ -212,13 +217,14 @@ degrees, clockwise from up, and defaults to 180, which is down. `to` is `"sides"
 | `lineHeight`                 | From one line to the next, as a multiple of the size                                    |
 | `letterSpacing`              | Space to add between letters, in points                                                 |
 | `underline`, `strikethrough` | Lines under and through the text                                                        |
+| `outline`                    | A line around the letters, with the options for lines. With `hollow`, only the line     |
 | `rise`                       | How far to move the text up, in points                                                  |
 | `features`                   | What the font can do on demand, such as `{ tnum: true }` for digits of the same width   |
 | `link`                       | Where a click on it leads to: `{ url }`, or `{ page }` with `x`, `y`, `fit` or `zoom`   |
 | `linkStyle`                  | How links look: `"auto"` for blue and underlined, `false`, or `{ color, underline, … }` |
 
 A text can be a list, with `{ text, … }` for parts that look different. They take `font`, `size`, `color`,
-`underline`, `strikethrough`, `letterSpacing`, `rise`, `features` and `link`.
+`underline`, `strikethrough`, `letterSpacing`, `outline`, `rise`, `features` and `link`.
 
 `drawText()` and `layoutText()` give the `width`, `height`, `lines` and `rest` of the text. A line has its
 `text`, `x`, `y`, `width`, `height`, `baseline`, and `fragments` that look the same.
@@ -508,6 +514,21 @@ A plugin of your own is an object with a `name`, and any of these:
 | `createShaper(font)` | Turn text into glyphs, for writing systems that need more than Kradat does |
 | `script`             | Which letters the two are for, such as `/\p{Script=Thai}/u`                |
 | `imageDecoder`       | Read other image formats, with `canDecode(file)` and `decode(file)`        |
+
+Packages that draw tell about wrong values with `canvas.report(error)`: an error during development, and a warning in
+production. What is no mistake, but can look a little different, goes to `canvas.warn(error)`, which is always a warning.
+
+## SVG files
+
+The package [`@kradat/svg`](../packages/svg/README.md). Guide: [SVG files](drawing.md#svg-files)
+
+|                                  | What it does                                                                         |
+| -------------------------------- | ------------------------------------------------------------------------------------ |
+| `drawSvg(canvas, file, options)` | Draw a file on a page, a group or a stamp, and give the box that it takes            |
+| `Svg.load(file)`                 | Read a file once, to draw it often. An `Svg` has a `width` and a `height`, in points |
+
+The options are those of images, also `alt` and `tag`, and besides these `font`, `fonts` by the names that the file has
+for them, and `color` for icons that have none.
 
 ## WOFF2 fonts
 

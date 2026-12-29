@@ -12,7 +12,7 @@ import {
   gradientMatrix,
   type GradientStop,
 } from "./gradient";
-import { Matrix } from "./matrix";
+import { Matrix, type Point } from "./matrix";
 
 const BOX = { x: 0, y: 0, width: 10, height: 10 };
 
@@ -106,6 +106,29 @@ describe("Gradients", () => {
     expect(spaceOf({ cmyk: [1, 0, 0, 0] }, { cmyk: [0, 1, 0, 0] })).toBe("DeviceCMYK");
     // Gray is a color for screens too
     expect(partsOf({ gray: 0.5 }, "#f00")[0].colors).toEqual([[0.5, 0.5, 0.5], RED]);
+  });
+
+  it("can start at another place than the middle", () => {
+    const radial = ["#f00", "#00f"] as const;
+    const startOf = (focus?: Point, onError?: (error: PdfError) => void) =>
+      shadingOf({ radial, focus }, onError).numbers("Coords");
+
+    expect(startOf()).toEqual([0, 0, 0, 0, 0, 1]);
+    expect(startOf({ x: 0.5, y: -0.25 })).toEqual([0.5, -0.25, 0, 0, 0, 1]);
+
+    // On the circle, there would be nothing on one side of it
+    for (const [focus, start] of [
+      [{ x: 1, y: 0 }, [0.99, 0]],
+      [{ x: 0, y: -5 }, [0, -0.99]],
+      [{ x: Number.NaN, y: 0 }, [0, 0]],
+      [{ x: Number.POSITIVE_INFINITY, y: 0 }, [0, 0]],
+    ] as const) {
+      const errors: PdfError[] = [];
+
+      expect(startOf(focus, error => errors.push(error))).toEqual([...start, 0, 0, 0, 1]);
+      expect(errors.map(({ code }) => code)).toEqual(["invalid-use"]);
+      expect(() => startOf(focus)).toThrow("focus");
+    }
   });
 
   it("are in the file once for the same colors", () => {

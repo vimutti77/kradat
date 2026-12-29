@@ -69,13 +69,14 @@ export const referencePages: ReferencePage[] = [
   },
   {
     id: "drawing",
-    order: ["Canvas", "PdfStamp", "PdfImage", "Matrix"],
+    order: ["Canvas", "PdfStamp", "PdfImage", "drawSvg", "Svg", "Matrix"],
     name: "Drawing",
-    files: ["kradat/graphics/"],
+    files: ["kradat/graphics/", "svg/"],
     title: "Canvas: draw text, images and shapes on PDF pages",
     description:
       "Every method and option for drawing on PDF pages, with types and defaults: text, images, rectangles, lines, SVG paths, stamps and groups.",
-    intro: "Text, images and shapes. Guide: [Drawing](../docs/drawing.md)",
+    intro:
+      "Text, images and shapes. `drawSvg()` is in the package `@kradat/svg`. Guide: [Drawing](../docs/drawing.md)",
   },
   {
     id: "reading",
@@ -212,6 +213,7 @@ const notDocumented = new Set([
   ],
   ...["contentStreams", "joinContent", "pageResources", "textOfName", "readFont", "writeToUnicode"],
   ...["clearInterpolate", "readContent", "deref", "isName", "toDict"],
+  ...["readPath", "PathOutput"],
   ...["sha1", "sha256", "sha384", "sha512"],
   ...["PdfDocument.claimStandards", "PdfAttachments.refOf", "PdfLayers.config"],
   // The parts of it that keep the file and its objects together

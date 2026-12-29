@@ -41,6 +41,11 @@ still change, and this says what you have to change then.
   links look.
 - New: shapes, lines and text can have [gradients](docs/drawing.md#gradients), such as
   `fill: { linear: ["#06c", "#0cf"] }`, or `radial`.
+- New: SVG files, with the new package `@kradat/svg`: `drawSvg(page, file, { x: 40, y: 40, width: 200 })`.
+- New: shapes can be full of [a drawing that is repeated](docs/drawing.md#patterns): `fill: { pattern, width, height }`.
+- New: letters can have a line around them, with `outline`.
+- New: groups have a `mask`, which shows some parts of them more than others. With `isolate`, what is in them does not
+  mix with what is behind them.
 - New: [buttons in forms](docs/forms.md#a-button) that send, empty or print a form, or open a page. `readFdf()` reads on
   the server what they send.
 - Fields that are added with a value get it back when somebody empties the form.

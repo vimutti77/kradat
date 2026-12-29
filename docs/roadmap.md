@@ -8,6 +8,7 @@ What is done and what comes next, in this order.
 - [x] Fonts: TrueType, OpenType, the 14 standard fonts, subsets, marks and joined letters
 - [x] Documents: pages and their numbers, merging, information, bookmarks, attachments, layers
 - [x] Drawing: text, tables, shapes, images, stamps, pages
+- [x] SVG files: `@kradat/svg`
 - [x] Layers, also to remove the hidden ones for good
 - [x] Reading and finding text
 - [x] Better line endings in Thai: `@kradat/plugin-thai-break`
@@ -33,7 +34,7 @@ Not decided yet:
 - Signatures: check if a certificate can be trusted, or was revoked
 - Images: read those with JBIG2, which scanners make. JPEG 2000 as files that all programs open. Maybe with plugins
 - Images: the exact colors when those for printing become those of screens, with their color profile
-- Drawing: SVG files with a plugin. Gradients with colors that can be seen through more and more
+- Drawing: gradients with colors that can be seen through more and more
 - PDF/A: colors in CMYK, with a profile of the printer
 - Fonts: instances of variable fonts
 - Annotations: add attached files, and answers to comments

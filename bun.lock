@@ -72,6 +72,16 @@
         "kradat": "workspace:^",
       },
     },
+    "packages/svg": {
+      "name": "@kradat/svg",
+      "version": "0.1.0",
+      "devDependencies": {
+        "kradat": "workspace:^",
+      },
+      "peerDependencies": {
+        "kradat": "workspace:^",
+      },
+    },
     "packages/test-utils": {
       "name": "@kradat/test-utils",
     },
@@ -102,6 +112,8 @@
     "@kradat/sign": ["@kradat/sign@workspace:packages/sign"],
 
     "@kradat/standards": ["@kradat/standards@workspace:packages/standards"],
+
+    "@kradat/svg": ["@kradat/svg@workspace:packages/svg"],
 
     "@kradat/test-utils": ["@kradat/test-utils@workspace:packages/test-utils"],
 
