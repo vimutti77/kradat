@@ -7,18 +7,9 @@ import type { PdfPage } from "../document/page";
 import { type PdfDict, type PdfRef, PdfStream, type PdfValue } from "../syntax/values";
 import type { Quad } from "../text/page-text";
 import type { DrawingContext } from "./context";
-import { BLACK, chooseFill, type Fill, fillOfPattern, inkOf } from "./fill";
-import {
-  attempt,
-  type ImageFile,
-  imageFile,
-  type ImageFileOptions,
-  type ReportImage,
-} from "./image-file";
+import { BLACK, chooseFill, type Fill, fillOfPattern } from "./fill";
 import { type Box, boxAround, boxFromArray, intersect, Matrix, type Point } from "./matrix";
 import { ContentWalker, ownMatrix, type WalkOptions } from "./walk-content";
-
-const NO_COLOR = "\nThe file of the picture is black";
 
 /** An image on a page. */
 export class PageImage {
@@ -38,11 +29,15 @@ export class PageImage {
 
   /** @internal */
   constructor(
-    private readonly context: DrawingContext,
-    private readonly image: PdfStream,
+    /** @internal */
+    readonly context: DrawingContext,
+    /** @internal */
+    readonly image: PdfStream,
     ref: PdfRef | undefined,
-    private readonly resources: PdfDict,
-    private readonly fill: Fill,
+    /** @internal */
+    readonly resources: PdfDict,
+    /** @internal What it is drawn with, if it is a stencil */
+    readonly fill: Fill,
     quad: Quad,
   ) {
     this.quad = quad;
@@ -50,28 +45,6 @@ export class PageImage {
     this.ref = ref;
     this.width = image.dict.number("Width") ?? 0;
     this.height = image.dict.number("Height") ?? 0;
-  }
-
-  /**
-   * The image as a file: a JPEG file as it was put into the document, and a PNG file of all others.
-   * JPEG files get the color profile that the document has for them. Stencils have the color that the
-   * page draws them with.
-   *
-   * Images that Kradat cannot read are an error during development. In production, that is a warning
-   * and the result is undefined, or `onError` of the document decides. Only JPEG 2000 files stay as
-   * they are then. If a part of an image is damaged, there is a warning, and a file with the rest.
-   */
-  toFile(options: ImageFileOptions = {}): ImageFile | undefined {
-    const report: ReportImage = (error, outcome, isWarning) =>
-      this.context[isWarning ? "warn" : "report"](error, [error.message + outcome], outcome);
-    const ink = this.image.dict.bool("ImageMask")
-      ? attempt(
-          () => inkOf(this.fill),
-          error => report(error, NO_COLOR),
-        )
-      : undefined;
-
-    return imageFile(this.image, this.resources, report, ink, options);
   }
 }
 

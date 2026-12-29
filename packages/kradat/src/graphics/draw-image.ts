@@ -1,6 +1,6 @@
 import { PdfError } from "../syntax/errors";
 import type { Canvas, Drawable, Placement } from "./canvas";
-import { PdfImage } from "./image";
+import { imageFrom, PdfImage } from "./image";
 import { type Box, Matrix } from "./matrix";
 import { checkObject, paint, placeLink } from "./paint";
 import type { PdfStamp } from "./stamp";
@@ -9,7 +9,7 @@ import type { PdfStamp } from "./stamp";
  * Draw an image. Without a size, each pixel is a point wide. Gives the box that the image takes.
  *
  * @param image The bytes of a JPEG or PNG file, or of another one that a plugin can decode, or
- * what `PdfImage.load()` gives
+ * what `loadImage()` gives
  */
 export function drawImage(
   canvas: Canvas,
@@ -46,7 +46,7 @@ export function drawStamp(canvas: Canvas, stamp: PdfStamp, placement: Placement)
 /** Read an image. Many come from users, so one that is damaged is no reason to stop. */
 function tryToLoad({ context }: Canvas, file: Uint8Array | ArrayBuffer): PdfImage | undefined {
   try {
-    return PdfImage.load(file, context.plugins);
+    return imageFrom(file, context.plugins);
   } catch (error) {
     if (!(error instanceof PdfError)) {
       throw error;

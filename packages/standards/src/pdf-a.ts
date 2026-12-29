@@ -843,7 +843,7 @@ export class ContentChecker {
 
     if (isVisible && !isDrawing && !hasFile(dict)) {
       this.report(
-        `${nameOf(font)} is not in the file. Draw the text with one that Font.load() gives`,
+        `${nameOf(font)} is not in the file. Draw the text with one that loadFont() gives`,
       );
     } else if (isVisible && !isDrawing && !font.file) {
       this.report(`${nameOf(font)} is damaged`);

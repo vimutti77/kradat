@@ -7,6 +7,7 @@ import {
   addPage,
   addTag,
   addTextField,
+  addXmp,
   type Canvas,
   contentStreams,
   createPdf,
@@ -19,7 +20,7 @@ import {
   drawTable,
   drawText,
   extractPages,
-  Font,
+  loadFont,
   loadPdf,
   mergePdfs,
   movePage,
@@ -33,6 +34,7 @@ import {
   type PdfStream,
   PdfString,
   protectPdf,
+  readXmpProperties,
   removePage,
   savePdf,
   saveSignedPdf,
@@ -41,7 +43,7 @@ import { deflateSync } from "node:zlib";
 
 import { verifyStandards } from ".";
 
-const font = Font.load(
+const font = loadFont(
   makeTrueType([
     { name: ".notdef", width: 500 },
     { chars: "Helo", width: 600, box: [50, 0, 550, 500] },
@@ -116,10 +118,10 @@ describe("PDF/UA", () => {
     const saved = loadPdf(savePdf(pdf));
 
     expect(saved.standards).toEqual(["PDF/A-3a", "PDF/UA-1"]);
-    expect(saved.info.getProperties("http://www.aiim.org/pdfua/ns/id/")).toEqual({ part: "1" });
+    expect(readXmpProperties(saved, "http://www.aiim.org/pdfua/ns/id/")).toEqual({ part: "1" });
     verifyStandards(saved, ["PDF/A-2u"]);
     expect(loadPdf(savePdf(saved)).standards).toEqual(["PDF/A-2u"]);
-    expect(saved.info.getProperties("http://www.aiim.org/pdfua/ns/id/")).toEqual({});
+    expect(readXmpProperties(saved, "http://www.aiim.org/pdfua/ns/id/")).toEqual({});
     expect(textOf(decodeStream(saved.catalog.stream("Metadata")!).data)).not.toContain("pdfua");
   });
 
@@ -263,7 +265,7 @@ describe("PDF/UA", () => {
   it("keeps titles in several languages", () => {
     const pdf = withTags("7 0 R");
 
-    pdf.info.createXmp();
+    addXmp(pdf);
 
     const stream = pdf.catalog.stream("Metadata")!;
     const xml = (): string => new TextDecoder().decode(decodeStream(stream).data);
@@ -278,7 +280,7 @@ describe("PDF/UA", () => {
     // Only the older place has it
     describe("");
     verifyStandards(pdf, ["PDF/UA-1"], WORDS);
-    expect(pdf.info.getProperties(DC).title).toBe("Hello");
+    expect(readXmpProperties(pdf, DC).title).toBe("Hello");
 
     describe(
       '<dc:title><rdf:Alt><rdf:li xml:lang="x-default">Hello</rdf:li><rdf:li xml:lang="th">สวัสดี</rdf:li></rdf:Alt></dc:title>',
@@ -314,7 +316,7 @@ describe("PDF/UA", () => {
 
     drawText(page, "Hello", AT);
     expect(problemsOf(pdf)).toEqual([
-      "Page 1: the font Helvetica is not in the file. Draw the text with one that Font.load() gives",
+      "Page 1: the font Helvetica is not in the file. Draw the text with one that loadFont() gives",
     ]);
   });
 
@@ -623,11 +625,12 @@ describe("PDF/UA", () => {
 
     expect(problemsOf(pdf)).toEqual([]);
 
-    const { catalog, info, pages } = loadPdf(savePdf(pdf));
+    const again = loadPdf(savePdf(pdf));
+    const { catalog, pages } = again;
 
     expect(catalog.dict("MarkInfo")?.bool("Marked")).toBe(true);
     expect(catalog.dict("ViewerPreferences")?.bool("DisplayDocTitle")).toBe(true);
-    expect(info.getProperties(DC).title).toBe("Hello");
+    expect(readXmpProperties(again, DC).title).toBe("Hello");
     // The one that the element is in
     expect((pdf.objects.ref(7).value as PdfDict).dict("P")?.name("S")).toBe("Document");
     expect(pages[0].dict.name("Tabs")).toBe("S");

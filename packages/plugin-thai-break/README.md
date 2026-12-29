@@ -13,7 +13,7 @@ npm install kradat @kradat/plugin-thai-break
 
 ```ts
 import { thaiBreak } from "@kradat/plugin-thai-break";
-import { addPage, createPdf, drawText, Font } from "kradat";
+import { addPage, createPdf, drawText, loadFont } from "kradat";
 
 const pdf = createPdf({
   // Names that should stay on one line are in no dictionary
@@ -24,7 +24,7 @@ drawText(addPage(pdf), "สั่งครัวซองต์ไปส่ง�
   x: 40,
   y: 40,
   width: 120,
-  font: Font.load(fontFile),
+  font: loadFont(fontFile),
 });
 ```
 

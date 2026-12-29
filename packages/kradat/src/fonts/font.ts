@@ -37,10 +37,10 @@ export interface FontOptions {
  * Western Europe, so load a font for the others.
  */
 export class Font {
-  private static readonly standardFonts = new Map<StandardFontName, Font>();
   private shaper: OpenTypeShaper | undefined;
 
-  private constructor(
+  /** @internal */
+  constructor(
     /** @internal */
     readonly file: FontFile,
     /** The font file, or undefined for a standard font */
@@ -48,59 +48,6 @@ export class Font {
     /** Whether documents get only the glyphs that they use */
     readonly subset: boolean,
   ) {}
-
-  /**
-   * Read a font file: TTF, OTF, TTC or WOFF. For WOFF2, there is `@kradat/woff2`, and for the looks of
-   * variable fonts `@kradat/variable-fonts`.
-   *
-   * @param file The bytes of the file
-   */
-  static load(file: Uint8Array | ArrayBuffer, options: FontOptions = {}): Font {
-    const bytes = plainBytes(file);
-
-    if (!isSfnt(bytes)) {
-      throw new PdfError("invalid-file", "Not a font file in the format TTF, OTF, TTC or WOFF");
-    }
-
-    const font = TrueTypeFont.read(bytes, options.face);
-
-    font.check();
-
-    return new Font(font, bytes, options.subset ?? true);
-  }
-
-  /** One of the fonts that every PDF viewer has. */
-  static standard(name: StandardFontName): Font {
-    let font = Font.standardFonts.get(name);
-
-    if (!font) {
-      font = new Font(standardFont(name), undefined, true);
-      Font.standardFonts.set(name, font);
-    }
-
-    return font;
-  }
-
-  /** @internal A font of a document, to write more with it. Undefined if that is not possible. */
-  static existing(ref: PdfRef): Font | undefined {
-    const { value } = ref;
-
-    if (!(value instanceof PdfDict)) {
-      return undefined;
-    }
-
-    const font = readFont(value);
-    // It is better to write a standard font anew, with an encoding that has all its letters
-    const standard = font.file ? undefined : standardFontName(font.name);
-
-    if (standard) {
-      return Font.standard(standard);
-    }
-
-    return font.vertical || value.name("Subtype") === "Type3"
-      ? undefined
-      : new Font(new ExistingFont(ref, font), undefined, true);
-  }
 
   /** The name of the font, such as "NotoSans-Bold". */
   get name(): string {
@@ -124,31 +71,6 @@ export class Font {
       : bytes;
   }
 
-  /**
-   * Whether the font can show all of the text.
-   *
-   * @param text What you want to write
-   */
-  supports(text: string): boolean {
-    return this.missing(text).length === 0;
-  }
-
-  /** The characters that the font does not have. */
-  missing(text: string): string[] {
-    const { bytes, file } = this;
-
-    return [...new Set(text)].filter(char => {
-      // Plugins need the file of a font, so another font can write them better
-      if (!bytes && needsPlugin(char)) {
-        return true;
-      }
-
-      const parts = file instanceof TrueTypeFont ? partsOf(file, char) : [char.codePointAt(0)!];
-
-      return !isInvisible(char) && parts.some(part => glyphFor(file, part) === 0);
-    });
-  }
-
   /** @internal The glyphs for a text. */
   shape(text: string, features: FontFeatures, direction: TextDirection = "ltr"): ShapedGlyph[] {
     const { file } = this;
@@ -159,4 +81,78 @@ export class Font {
 
     return (this.shaper ??= new OpenTypeShaper(file)).shape(text, features, direction);
   }
+}
+
+/** Every document can have the same ones */
+const standardFonts = new Map<StandardFontName, Font>();
+
+/**
+ * Read a font file: TTF, OTF, TTC or WOFF. For WOFF2, there is `@kradat/woff2`, and for the looks of
+ * variable fonts `@kradat/variable-fonts`.
+ *
+ * @param file The bytes of the file
+ */
+export function loadFont(file: Uint8Array | ArrayBuffer, options: FontOptions = {}): Font {
+  const bytes = plainBytes(file);
+
+  if (!isSfnt(bytes)) {
+    throw new PdfError("invalid-file", "Not a font file in the format TTF, OTF, TTC or WOFF");
+  }
+
+  const font = TrueTypeFont.read(bytes, options.face);
+
+  font.check();
+
+  return new Font(font, bytes, options.subset ?? true);
+}
+
+/** Get one of the fonts that every PDF viewer has. */
+export function getStandardFont(name: StandardFontName): Font {
+  let font = standardFonts.get(name);
+
+  if (!font) {
+    font = new Font(standardFont(name), undefined, true);
+    standardFonts.set(name, font);
+  }
+
+  return font;
+}
+
+/** A font of a document, to write more with it. Undefined if that is not possible. */
+export function existingFont(ref: PdfRef): Font | undefined {
+  const { value } = ref;
+
+  if (!(value instanceof PdfDict)) {
+    return undefined;
+  }
+
+  const font = readFont(value);
+  // It is better to write a standard font anew, with an encoding that has all its letters
+  const standard = font.file ? undefined : standardFontName(font.name);
+
+  if (standard) {
+    return getStandardFont(standard);
+  }
+
+  return font.vertical || value.name("Subtype") === "Type3"
+    ? undefined
+    : new Font(new ExistingFont(ref, font), undefined, true);
+}
+
+/**
+ * Find the letters of a text that a font does not have. If there are none, it can show all of it.
+ *
+ * @param text What you want to write
+ */
+export function findMissingLetters({ bytes, file }: Font, text: string): string[] {
+  return [...new Set(text)].filter(char => {
+    // Plugins need the file of a font, so another font can write them better
+    if (!bytes && needsPlugin(char)) {
+      return true;
+    }
+
+    const parts = file instanceof TrueTypeFont ? partsOf(file, char) : [char.codePointAt(0)!];
+
+    return !isInvisible(char) && parts.some(part => glyphFor(file, part) === 0);
+  });
 }

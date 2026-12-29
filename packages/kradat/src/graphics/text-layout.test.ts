@@ -1,14 +1,14 @@
 import { makeTrueType } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 
-import { Font } from "../fonts/font";
+import { getStandardFont, loadFont } from "../fonts/font";
 import type { FontFeatures } from "../fonts/shaping";
 import { PluginSet } from "../plugins/plugins";
 import { breakLines, breakLinesInParts, charactersOf } from "./line-break";
 import { layOut, type TextContent, type TextContext, type TextOptions } from "./text-layout";
 
 /** Every letter is as wide as the size, and a space is half of it */
-const font = Font.load(
+const font = loadFont(
   makeTrueType([
     { name: ".notdef", width: 1000 },
     { name: "space", chars: " ", width: 500 },
@@ -16,7 +16,7 @@ const font = Font.load(
   ]),
 );
 /** Has only capital letters */
-const capitals = Font.load(
+const capitals = loadFont(
   makeTrueType([
     { name: ".notdef", width: 1000 },
     { name: "letter", chars: "ABCDEF", width: 2000 },
@@ -304,7 +304,7 @@ describe("layOut", () => {
   });
 
   it("takes letters and accents that are apart together, as fonts have them", () => {
-    const accents = Font.standard("Helvetica");
+    const accents = getStandardFont("Helvetica");
 
     expect(layout("e\u0301", { font: accents }).lines[0].text).toBe("é");
   });
@@ -312,7 +312,7 @@ describe("layOut", () => {
   it("adds space between letters, but not to accents on top of them", () => {
     expect(layout("abc", { letterSpacing: 2 }).width).toBe(36);
 
-    const accents = Font.load(
+    const accents = loadFont(
       makeTrueType([
         { name: ".notdef", width: 0 },
         { name: "x", chars: "x", width: 500 },
@@ -376,7 +376,7 @@ describe("layOut", () => {
 
 describe("Text from right to left", () => {
   const CHARS = "אבגדהוabcdef()12.-… \u05b0";
-  const twoWays = Font.load(
+  const twoWays = loadFont(
     makeTrueType([
       { name: ".notdef", width: 1000 },
       ...Array.from(CHARS, char => ({

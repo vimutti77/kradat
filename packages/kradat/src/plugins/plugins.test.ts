@@ -1,7 +1,7 @@
 import { makeCollection, makeTrueType } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 
-import { Font } from "../fonts/font";
+import { getStandardFont, loadFont } from "../fonts/font";
 import { isPlainSfnt } from "../fonts/sfnt";
 import { TrueTypeFont } from "../fonts/truetype";
 import { PluginSet, splitByScript } from "./plugins";
@@ -75,11 +75,11 @@ describe("PluginSet", () => {
         createShaper: () => ({ shape: () => [{ glyph: count++, text: "", advance: 0 }] }),
       },
     ]);
-    const font = Font.load(makeTrueType([{ name: ".notdef", width: 0 }]));
+    const font = loadFont(makeTrueType([{ name: ".notdef", width: 0 }]));
 
     expect(plugins.shaperRuns("a", font)[0].owner).toBe(plugins.shaperRuns("b", font)[0].owner);
     // It has no file
-    expect(plugins.shaperRuns("a", Font.standard("Helvetica"))[0].owner).toBeUndefined();
+    expect(plugins.shaperRuns("a", getStandardFont("Helvetica"))[0].owner).toBeUndefined();
   });
 
   it("gives shapers the font alone, not the collection that it comes from", () => {
@@ -91,9 +91,9 @@ describe("PluginSet", () => {
       { name: ".notdef", width: 0 },
       { name: "A", chars: "A", width: 600 },
     ]);
-    const collection = Font.load(makeCollection(file), { face: 1 });
+    const collection = loadFont(makeCollection(file), { face: 1 });
 
-    plugins.shaperRuns("A", Font.load(file));
+    plugins.shaperRuns("A", loadFont(file));
     plugins.shaperRuns("A", collection);
 
     expect(files[0]).toBe(file);

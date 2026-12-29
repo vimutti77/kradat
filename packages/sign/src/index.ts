@@ -1,6 +1,6 @@
 /** Digital signatures for PDF files with kradat. */
 
-export { Certificate, readCertificates } from "./certificate";
+export { type Certificate, isSameCertificate, readCertificates } from "./certificate";
 export {
   type CheckOptions,
   checkSignatures,

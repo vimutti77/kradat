@@ -10,7 +10,7 @@ import { loadPdf } from "../document/load";
 import type { PdfPage } from "../document/page";
 import { addPage } from "../document/pages";
 import { savePdf } from "../document/save";
-import { Font } from "../fonts/font";
+import { loadFont } from "../fonts/font";
 import { decodeStream } from "../syntax/filters";
 import { readText } from "../text/read-text";
 import { addCheckbox, addDropdown, addListField, addRadioGroup, addTextField } from "./add-field";
@@ -221,7 +221,7 @@ describe("new fields", () => {
   });
 
   describe("with text from right to left", () => {
-    const font = Font.load(
+    const font = loadFont(
       makeTrueType([
         { name: ".notdef", width: 500 },
         ...Array.from("אבגדה12", chars => ({ chars, width: 1000 })),
@@ -263,7 +263,7 @@ describe("new fields", () => {
 
   it("can have a font for people who type something else", () => {
     const { pdf, page } = newPage();
-    const font = Font.load(
+    const font = loadFont(
       makeTrueType([
         { name: ".notdef", width: 500 },
         { chars: "ก", width: 600, box: [50, 0, 550, 500] },

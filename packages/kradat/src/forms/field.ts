@@ -1,15 +1,22 @@
 import { READ_ONLY } from "../annotations/appearance";
 import type { PdfPage } from "../document/page";
-import { Font } from "../fonts/font";
+import { findMissingLetters, Font, getStandardFont } from "../fonts/font";
 import { standardFontName } from "../fonts/standard-14";
 import type { Color } from "../graphics/color";
 import { type Box, boxFromArray } from "../graphics/matrix";
 import type { FontChoice } from "../graphics/text-layout";
 import { textSizeOf } from "../graphics/values";
-import { type Reporter } from "../syntax/errors";
+import type { Reporter } from "../syntax/errors";
 import { decodeStream } from "../syntax/filters";
 import { decodeText } from "../syntax/text-string";
-import { deref, PdfDict, PdfName, PdfStream, PdfString, type PdfValue } from "../syntax/values";
+import {
+  deref,
+  type PdfDict,
+  PdfName,
+  PdfStream,
+  PdfString,
+  type PdfValue,
+} from "../syntax/values";
 import type { Drawing, FieldAlign, FieldTextLook } from "./field-text";
 import type { Form } from "./form";
 import { type FieldNode, valueIn } from "./form-objects";
@@ -61,7 +68,8 @@ export const Flag = {
 
 export const ALIGNS = ["left", "center", "right"] as const;
 
-const toFont = (font: FontChoice): Font => (typeof font === "string" ? Font.standard(font) : font);
+const toFont = (font: FontChoice): Font =>
+  typeof font === "string" ? getStandardFont(font) : font;
 
 /** The fonts of a style, of which there can be one or several. */
 export const fontsOf = ({ font = [] }: FieldStyle): readonly Font[] =>
@@ -246,15 +254,18 @@ export const fieldSizeOf = (size: number | "auto", reporter: Reporter): number =
 
 /** The fonts for a text: those of the field, then others for what these do not have. */
 function chooseFonts(text: string, own: readonly Font[], others: readonly Font[]): readonly Font[] {
-  if (own.length > 0 && Array.from(text).every(char => own.some(font => font.supports(char)))) {
+  if (
+    own.length > 0 &&
+    Array.from(text).every(char => own.some(font => findMissingLetters(font, char).length === 0))
+  ) {
     return own;
   }
 
   const [first] = own;
-  const similar = Font.standard((first && standardFontName(first.name)) ?? "Helvetica");
+  const similar = getStandardFont((first && standardFontName(first.name)) ?? "Helvetica");
   // A font with only some of its letters would stand out in the middle of a word
   const complete = own.filter(
-    font => font.bytes !== undefined || font.missing("AEaeno09").length === 0,
+    font => font.bytes !== undefined || findMissingLetters(font, "AEaeno09").length === 0,
   );
 
   return [...complete, ...others, similar];

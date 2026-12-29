@@ -73,7 +73,7 @@ export interface ImageFile {
  */
 export type ReportImage = (error: PdfError, outcome: string, isWarning?: boolean) => void;
 
-const NO_FILE = "\nThere is no file of it: toFile() gives undefined";
+const NO_FILE = "\nThere is no file of it: saveImage() gives undefined";
 const NO_OPACITY = "\nThe file of the picture does not have what is transparent";
 const AS_STORED = "\nThe picture stays as it is in the document: a JPEG 2000 file";
 const NOT_WHOLE = "\nThe file has the rest of the picture";

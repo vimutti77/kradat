@@ -11,8 +11,10 @@ import {
   addPage,
   createPdf,
   drawText,
-  Font,
+  findText,
+  type Font,
   layoutText,
+  loadFont,
   loadPdf,
   readText,
   savePdf,
@@ -32,7 +34,7 @@ const coverage = (...glyphs: number[]): number[] => [1, glyphs.length, ...glyphs
 
 /** A font with a glyph for each letter, and forms of them that GSUB asks for by their names */
 function makeFont(glyphs: readonly GlyphSource[], tables: Record<string, number[]> = {}): Font {
-  return Font.load(
+  return loadFont(
     joinTables({ ...trueTypeTables([{ name: ".notdef", width: 500 }, ...glyphs]), ...tables }),
   );
 }
@@ -135,7 +137,7 @@ describe("Arabic", () => {
     const page = readText(loadPdf(savePdf(pdf)).pages[0]);
 
     expect(page.text).toBe(text);
-    expect(page.find("الا")).toHaveLength(1);
+    expect(findText(page, "الا")).toHaveLength(1);
   });
 
   it("has the text of a letter at the first of its glyphs that is read", () => {

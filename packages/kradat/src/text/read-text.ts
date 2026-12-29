@@ -8,7 +8,7 @@ import type { PdfPage } from "../document/page";
 import { reportValue } from "../syntax/errors";
 import { joinAccents } from "./accents";
 import type { FindOptions } from "./find-text";
-import { PageText, type TextMatch } from "./page-text";
+import { matchesIn, PageText, type TextMatch } from "./page-text";
 import { readGlyphs } from "./read-glyphs";
 
 /** Options of `readText()`. */
@@ -56,20 +56,41 @@ export function readText(page: PdfPage, { columns = true }: ReadTextOptions = {}
 }
 
 /**
- * Find text on all pages of a document. For one page, or to read it with options, there is
- * `readText(page).find()`, which finds the same.
+ * Find a text, or all that a regular expression matches: on all pages of a document, or on one page.
  *
- * @param pdf The document
+ * A text is also found if it goes on in the next line, and with other quotation marks or dashes.
+ * Capital letters make no difference, unless `matchCase` is set. A regular expression sees the
+ * text as in the `text` of `readText()`, with the line breaks.
+ *
+ * @param from The document, or a page of it
  * @param query The text, or a regular expression
  */
 export function findText(
-  pdf: PdfDocument,
+  from: PdfDocument | PdfPage,
   query: string | RegExp,
   options?: FindOptions,
-): PageMatch[] {
-  return pdf.pages.flatMap(page =>
-    readText(page)
-      .find(query, options)
-      .map(match => ({ ...match, page })),
+): PageMatch[];
+/**
+ * Find something in a text that was read already, such as to look for several things, or to read it
+ * with options.
+ *
+ * @param from What `readText()` has given
+ */
+export function findText(
+  from: PageText,
+  query: string | RegExp,
+  options?: FindOptions,
+): TextMatch[];
+export function findText(
+  from: PdfDocument | PdfPage | PageText,
+  query: string | RegExp,
+  options?: FindOptions,
+): TextMatch[] {
+  if (from instanceof PageText) {
+    return matchesIn(from, query, options);
+  }
+
+  return ("pages" in from ? from.pages : [from]).flatMap(page =>
+    matchesIn(readText(page), query, options).map(match => ({ ...match, page })),
   );
 }

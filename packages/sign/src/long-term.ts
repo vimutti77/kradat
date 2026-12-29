@@ -11,6 +11,7 @@ import {
   type SignBytes,
 } from "kradat";
 
+import { isSameCertificate } from "./certificate";
 import type { Certificate } from "./certificate";
 import {
   type CheckOptions,
@@ -251,7 +252,7 @@ export async function evidenceForTimestamp(
     throw new PdfError("network", "The timestamp server has not sent its certificate");
   }
 
-  return trustedCertificates.some(known => known.equals(certificate))
+  return trustedCertificates.some(known => isSameCertificate(known, certificate))
     ? { certificates: [], proofs: [] }
     : collectEvidence(certificate, [...certificates, ...trustedCertificates], send);
 }

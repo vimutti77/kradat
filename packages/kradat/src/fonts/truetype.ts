@@ -66,7 +66,7 @@ export class TrueTypeFont implements FontFile {
       throw new PdfError(
         "unsupported",
         "This font has many looks, in the format CFF2. It needs the package @kradat/variable-fonts, " +
-          "as in Font.load(variableFont(file, { wght: 700 }))",
+          "as in loadFont(createStaticFont(file, { wght: 700 }))",
       );
     }
 

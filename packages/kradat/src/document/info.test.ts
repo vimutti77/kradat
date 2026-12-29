@@ -5,6 +5,13 @@ import { formatDate, parseDate } from "../syntax/date";
 import { decodeStream } from "../syntax/filters";
 import { createPdf } from "./create";
 import type { PdfDocument } from "./document";
+import {
+  addXmp,
+  getInfoEntry,
+  readXmpProperties,
+  setInfoEntry,
+  setXmpProperties,
+} from "./info-entries";
 import { loadPdf } from "./load";
 import { savePdf } from "./save";
 
@@ -53,9 +60,10 @@ describe("info", () => {
     pdf.info.keywords = ["one", "two words"];
     pdf.info.creator = "Test";
     pdf.info.modified = date;
-    pdf.info.set("Own", "value");
+    setInfoEntry(pdf, "Own", "value");
 
-    const { info } = reload(pdf);
+    const again = reload(pdf);
+    const { info } = again;
 
     expect(info.title).toBe("ใบกำกับภาษี");
     expect(info.author).toBe("Someone");
@@ -64,7 +72,7 @@ describe("info", () => {
     expect(info.creator).toBe("Test");
     expect(info.modified).toEqual(date);
     expect(info.created).toBeInstanceOf(Date);
-    expect(info.get("Own")).toBe("value");
+    expect(getInfoEntry(again, "Own")).toBe("value");
   });
 
   it("is removed by undefined", () => {
@@ -75,7 +83,8 @@ describe("info", () => {
     pdf.info.keywords = [];
     pdf.info.created = undefined;
 
-    const { info } = reload(pdf);
+    const again = reload(pdf);
+    const { info } = again;
 
     expect(info.title).toBeUndefined();
     expect(info.keywords).toEqual([]);
@@ -83,7 +92,8 @@ describe("info", () => {
   });
 
   it("comes from the XMP metadata if the dictionary does not have it", () => {
-    const { info } = withXmp("/Producer(from the dictionary)");
+    const pdf = withXmp("/Producer(from the dictionary)");
+    const { info } = pdf;
 
     expect(info.title).toBe("Title <1>");
     expect(info.author).toBe("One, Two");
@@ -123,7 +133,7 @@ describe("info", () => {
 
     pdf.info.title = "ก";
     pdf.info.created = new Date("2026-01-02T03:04:05Z");
-    pdf.info.createXmp();
+    addXmp(pdf);
     pdf.info.author = "Later";
 
     const saved = reload(pdf);
@@ -138,16 +148,16 @@ describe("info", () => {
     const pdf = createPdf();
     const namespace = "urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#";
     const set = (values: Record<string, string>) =>
-      pdf.info.setProperties({ namespace, prefix: "fx", description: "Factur-X <1>", values });
+      setXmpProperties(pdf, { namespace, prefix: "fx", description: "Factur-X <1>", values });
 
-    expect(pdf.info.getProperties(namespace)).toEqual({});
+    expect(readXmpProperties(pdf, namespace)).toEqual({});
     set({ DocumentType: "INVOICE", Version: "1.0" });
     set({ Version: "2.0 & more" });
 
     const saved = reload(pdf);
     const xmp = xmpOf(saved);
 
-    expect(saved.info.getProperties(namespace)).toEqual({
+    expect(readXmpProperties(saved, namespace)).toEqual({
       DocumentType: "INVOICE",
       Version: "2.0 & more",
     });
@@ -163,22 +173,22 @@ describe("info", () => {
   });
 
   it("finds the properties of a standard whatever their prefix is", () => {
-    const { info } = withXmp();
+    const pdf = withXmp();
 
-    expect(info.getProperties("https://example.com/own/")).toEqual({ Thing: "kept" });
-    expect(info.getProperties("http://ns.adobe.com/xap/1.0/")).toEqual({
+    expect(readXmpProperties(pdf, "https://example.com/own/")).toEqual({ Thing: "kept" });
+    expect(readXmpProperties(pdf, "http://ns.adobe.com/xap/1.0/")).toEqual({
       CreateDate: "2020-01-02T03:04:05+07:00",
     });
   });
 
   it("does not take properties that XML cannot have", () => {
-    const { info } = createPdf();
+    const pdf = createPdf();
     const properties = { namespace: "a:b", prefix: "p", description: "", values: {} };
 
-    expect(() => info.setProperties({ ...properties, prefix: "a b" })).toThrow("a b");
-    expect(() => info.setProperties({ ...properties, values: { "<a>": "" } })).toThrow("<a>");
-    expect(() => info.setProperties({ ...properties, prefix: "dc" })).toThrow("dc belongs to");
-    expect(() => info.setProperties({ ...properties, namespace: "" })).toThrow("a namespace");
+    expect(() => setXmpProperties(pdf, { ...properties, prefix: "a b" })).toThrow("a b");
+    expect(() => setXmpProperties(pdf, { ...properties, values: { "<a>": "" } })).toThrow("<a>");
+    expect(() => setXmpProperties(pdf, { ...properties, prefix: "dc" })).toThrow("dc belongs to");
+    expect(() => setXmpProperties(pdf, { ...properties, namespace: "" })).toThrow("a namespace");
   });
 
   it("survives metadata that is not XML", () => {

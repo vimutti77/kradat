@@ -4,7 +4,6 @@ import {
   type Box,
   type Canvas,
   drawText,
-  Font,
   type FontChoice,
   layoutText,
   Matrix,
@@ -703,7 +702,7 @@ function fontsOf(style: Style, { usual, named }: FontMap): FontChoice[] {
     fonts.push(
       ...(font === undefined
         ? []
-        : typeof font === "string" || font instanceof Font
+        : typeof font === "string" || !("length" in font)
           ? [font]
           : font),
     );

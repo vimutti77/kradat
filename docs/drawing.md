@@ -42,20 +42,20 @@ For other letters, and to choose how the text looks, use a font file:
    every language.
 2. Put it into your project, such as into a folder `fonts`. In a browser, it has to be where the browser can
    load it from, which is the folder `public` in many projects.
-3. Read its bytes, and give them to `Font.load()`:
+3. Read its bytes, and give them to `loadFont()`:
 
-|         | Load a font                                                                     |
-| ------- | ------------------------------------------------------------------------------- |
-| Bun     | `Font.load(await Bun.file("fonts/NotoSansJP-Regular.ttf").bytes())`             |
-| Node.js | `Font.load(readFileSync("fonts/NotoSansJP-Regular.ttf"))`                       |
-| Browser | `Font.load(await (await fetch("/fonts/NotoSansJP-Regular.ttf")).arrayBuffer())` |
+|         | Load a font                                                                    |
+| ------- | ------------------------------------------------------------------------------ |
+| Bun     | `loadFont(await Bun.file("fonts/NotoSansJP-Regular.ttf").bytes())`             |
+| Node.js | `loadFont(readFileSync("fonts/NotoSansJP-Regular.ttf"))`                       |
+| Browser | `loadFont(await (await fetch("/fonts/NotoSansJP-Regular.ttf")).arrayBuffer())` |
 
 Then draw with it. If you give a list, each letter is written with the first font that has it:
 
 ```ts
-import { drawText, Font } from "kradat";
+import { drawText, loadFont } from "kradat";
 
-const japaneseFont = Font.load(fontFile);
+const japaneseFont = loadFont(fontFile);
 
 drawText(page, "合計", { x: 40, y: 40, font: japaneseFont });
 drawText(page, "Total 合計", { x: 40, y: 80, font: ["Helvetica", japaneseFont] });
@@ -63,7 +63,7 @@ drawText(page, "Total 合計", { x: 40, y: 80, font: ["Helvetica", japaneseFont]
 
 - Load a font once, and use it in as many documents as you like. Each gets only the letters that it uses.
 - TTF, OTF, TTC and WOFF files work. WOFF2 files need [`@kradat/woff2`](../packages/woff2/README.md):
-  `Font.load(readWoff2(file))`.
+  `loadFont(readWoff2(file))`.
 - Bold and italic letters are in files of their own, such as `NotoSansJP-Bold.ttf`, or
   [all in one file](#one-file-for-many-looks).
 
@@ -74,11 +74,11 @@ fonts, and have names such as `Inter[opsz,wght].ttf`. Kradat alone uses only the
 [`@kradat/variable-fonts`](../packages/variable-fonts/README.md):
 
 ```ts
-import { variableFont } from "@kradat/variable-fonts";
-import { drawText } from "kradat";
+import { createStaticFont } from "@kradat/variable-fonts";
+import { drawText, loadFont } from "kradat";
 
-const regular = Font.load(variableFont(variableFontFile, { wght: 400 }));
-const bold = Font.load(variableFont(variableFontFile, { wght: 700 }));
+const regular = loadFont(createStaticFont(variableFontFile, { wght: 400 }));
+const bold = loadFont(createStaticFont(variableFontFile, { wght: 700 }));
 
 drawText(page, "Total", { x: 40, y: 40, font: bold });
 ```
@@ -311,7 +311,7 @@ proportions. With both, `fit` says what to do: `contain`, which is the default, 
 
 <img src="images/fit.png" width="630" alt="The same image with each value of fit">
 
-If you draw an image often, read it once with `PdfImage.load()`, and draw the result.
+If you draw an image often, read it once with `loadImage()`, and draw the result.
 
 ## SVG files
 

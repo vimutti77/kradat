@@ -8,6 +8,7 @@ import type { ObjectStore } from "../syntax/store";
 import type { PdfDict } from "../syntax/values";
 import type { PdfDocument } from "./document";
 import type { PdfInfo } from "./info";
+import { readXmpProperties } from "./info-entries";
 import type { PageEntry } from "./page-tree";
 import { isUpdated } from "./save";
 import type { PropertySet, XmpProperty } from "./xmp";
@@ -37,6 +38,8 @@ export interface CheckedDocument {
   catalog: PdfDict;
   info: PdfInfo;
   pages: readonly PageEntry[];
+  /** Read the properties that the metadata has for a namespace */
+  readProperties: (namespace: string) => Record<string, string>;
   /**
    * Say in the metadata what the properties are that programs have added. Gives those where that
    * cannot be said.
@@ -54,7 +57,7 @@ export type StandardCheck = (document: CheckedDocument, standard: PdfStandard) =
 /** What a file says that it follows, such as `PDF/A-1b`. */
 export function claimedStandards(info: PdfInfo): string[] {
   const archive = info.getXmp(PART);
-  const access = info.getProperties(ACCESS.namespace).part;
+  const access = info.xmp?.getAll(ACCESS.namespace).part;
 
   return [
     ...(archive ? [`PDF/A-${archive}${(info.getXmp(LEVEL) ?? "").toLowerCase()}`] : []),
@@ -118,6 +121,7 @@ function checkStandards(
     ...{ catalog, info },
     objects: context.objects,
     pages: list.tree.entries,
+    readProperties: namespace => readXmpProperties(pdf, namespace),
     describeProperties: () => info.describeProperties(),
     takeUndescribed: () => context.tags?.takeUndescribed() ?? new Map(),
     warn: message => context.warn(new PdfError("standard", message), [message]),

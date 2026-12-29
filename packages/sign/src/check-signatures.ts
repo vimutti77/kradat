@@ -16,7 +16,7 @@ import {
 
 import { fitsKey } from "./algorithms";
 import { Asn1, concat, sameBytes } from "./asn1";
-import { Certificate } from "./certificate";
+import { Certificate, isSameCertificate } from "./certificate";
 import { readStore } from "./document-store";
 import { isTimestamp, type LaterChange, laterChanges } from "./later-changes";
 import { ask, type SendRequest } from "./online";
@@ -329,7 +329,8 @@ function once<T>(
 
   return (certificate, issuer) => {
     const known = results.find(
-      ({ of: [own, other] }) => own.equals(certificate) && other.equals(issuer),
+      ({ of: [own, other] }) =>
+        isSameCertificate(own, certificate) && isSameCertificate(other, issuer),
     );
 
     if (known) {

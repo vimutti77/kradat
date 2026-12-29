@@ -40,12 +40,12 @@ const { text } = readText(page, { columns: { searchEffortLimit: 500_000 } });
 ```
 
 The limit counts the pieces of text that Kradat looks at, and not the time, so that slow and fast computers read the
-same. `findText()` always reads pages in the usual way. To find something with other options, use
-`readText(page, options).find()`.
+same. `findText()` reads pages in the usual way. To find something with other options, give it the text that you have read, as in
+`findText(readText(page, { columns: false }), "Total")`.
 
 ## Find text
 
-`findText()` looks on all pages, and `readText(page).find()` on one:
+`findText()` looks on all pages of a document, or on one page:
 
 ```ts
 import { drawRectangle, findText } from "kradat";
@@ -70,21 +70,21 @@ To highlight what you found so that people can remove it again, or to make a lin
 ## The text in an area
 
 ```ts
-const total = readText(page).textIn({ x: 400, y: 0, width: 200, height: 100 });
+const total = getTextIn(readText(page), { x: 400, y: 0, width: 200, height: 100 });
 ```
 
 Instead of a box, you can give what `find()` found, or a highlight that is on the page.
 
 ## Images
 
-`readImages()` gives the images that a page shows, and `toFile()` makes a file of one:
+`readImages()` gives the images that a page shows, and `saveImage()` makes a file of one:
 
 ```ts
-import { readImages } from "kradat";
+import { readImages, saveImage } from "kradat";
 import { writeFileSync } from "node:fs";
 
 for (const [index, image] of readImages(page).entries()) {
-  const file = image.toFile();
+  const file = saveImage(image);
 
   console.log(image.width, image.height, image.box);
 
@@ -97,7 +97,7 @@ for (const [index, image] of readImages(page).entries()) {
 - Most photos are JPEG files, which come out as they were put in, without losing quality. Others become PNG files, also
   black and white scans with JBIG2 or from fax machines.
 - JPEG 2000 files also become PNG files, because few programs open them. This can take a while: about half a second for
-  a scan of a page, A4 in color with 200 dots per inch. With `toFile({ keepJpeg2000: true })`, you get the `.jp2` file
+  a scan of a page, A4 in color with 200 dots per inch. With `saveImage(image, { keepJpeg2000: true })`, you get the `.jp2` file
   that is in the document. It is smaller, but other programs can show wrong colors if only the document says what
   they are.
 - Files have the color profile of the image. If only the document has it, a JPEG file gets it, so that it shows the same
@@ -115,13 +115,13 @@ for (const [index, image] of readImages(page).entries()) {
 - In PNG files, colors for printing become those of screens. This is close, but not exact.
 
 Some images are too damaged to read. That is [no reason to stop](documents.md#what-is-no-reason-to-stop): an error
-during development, and a warning in production, where `toFile()` gives `undefined`. A JPEG 2000 file that it cannot
+during development, and a warning in production, where `saveImage()` gives `undefined`. A JPEG 2000 file that it cannot
 read comes out as it is in the document, as a `.jp2` file. If only the opacity cannot be read, you get the file without
 it. If only a part of an image is missing, you get the rest of it, with a warning during development as well.
 
 Large images take much memory: up to 20 bytes for each pixel. That is why there is a limit, which is 67 million pixels
 or more, depending on the colors and the format. An image above it counts as one that cannot be read. For maps and
-plans, allow more with `toFile({ maxPixels: 300_000_000 })`, or fewer if many people send you files at the same time.
+plans, allow more with `saveImage(image, { maxPixels: 300_000_000 })`, or fewer if many people send you files at the same time.
 
 What looks like an image can also be drawn with lines and text, such as many logos and charts. That is not one of the
 images.
@@ -132,7 +132,7 @@ A color profile says exactly what the colors of an image are. Those of cameras a
 printing often have more than 500 KB, and are in each file. `attachColorProfile` says how much of it you want:
 
 ```ts
-const files = readImages(page).map(image => image.toFile({ attachColorProfile: "compact" }));
+const files = readImages(page).map(image => saveImage(image, { attachColorProfile: "compact" }));
 ```
 
 - `"full"`, the default, is all of it.

@@ -2,18 +2,6 @@
 
 import { harfbuzz } from "@kradat/plugin-harfbuzz";
 import * as library from "kradat";
-import {
-  addPage,
-  createPdf,
-  drawImage,
-  drawRectangle,
-  drawText,
-  fillForm,
-  flattenPdf,
-  loadPdf,
-  mergePdfs,
-  savePdf,
-} from "kradat";
 
 import {
   ARABIC,
@@ -31,12 +19,39 @@ import {
   WORD,
 } from "./tasks";
 
-const { Font } = library;
+// An older commit does not have all of what the types say
+const { ...known } = library as any;
 /** Commits from before 0.2.0 have methods instead */
 const {
-  readText = (page: any) => page.readText(),
-  findText = (pdf: any, word: string) => pdf.find(word),
-} = library as Partial<typeof library>;
+  addPage,
+  createPdf,
+  drawImage,
+  drawRectangle,
+  drawText,
+  fillForm,
+  findText,
+  flattenPdf,
+  loadFont,
+  loadPdf,
+  mergePdfs,
+  readText,
+  savePdf,
+} = {
+  addPage: (pdf: any) => pdf.addPage(),
+  createPdf: (options: any) => known.PdfDocument.create(options),
+  drawImage: (page: any, image: any, options: any) => page.drawImage(image, options),
+  drawRectangle: (page: any, options: any) => page.drawRectangle(options),
+  drawText: (page: any, text: any, options: any) => page.drawText(text, options),
+  fillForm: (pdf: any, values: any) => pdf.form.fill(values),
+  findText: (pdf: any, word: any) => pdf.find(word),
+  flattenPdf: (pdf: any) => pdf.flatten(),
+  loadFont: (file: any) => known.Font.load(file),
+  loadPdf: (file: any, options: any) => known.PdfDocument.load(file, options),
+  mergePdfs: (files: any) => known.PdfDocument.merge(files),
+  readText: (page: any) => page.readText(),
+  savePdf: (pdf: any) => pdf.save(),
+  ...known,
+} as typeof library;
 const { lineHeight, ...PLACE } = TEXT;
 const plugins = [await harfbuzz()];
 
@@ -49,7 +64,7 @@ function write(pages: readonly string[], fontFile: Uint8Array): Uint8Array {
       throw error;
     },
   });
-  const options = { ...PLACE, lineHeight: lineHeight / TEXT.size, font: Font.load(fontFile) };
+  const options = { ...PLACE, lineHeight: lineHeight / TEXT.size, font: loadFont(fontFile) };
 
   for (const text of pages) {
     drawText(addPage(pdf), text, options);

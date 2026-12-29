@@ -27,7 +27,8 @@ export class Svg {
   readonly hasBlending: boolean;
   private readonly ids = new Map<string, XmlElement>();
 
-  private constructor(root: XmlElement) {
+  /** @internal */
+  constructor(root: XmlElement) {
     const sheet = new StyleSheet();
 
     this.root = root;
@@ -60,24 +61,6 @@ export class Svg {
     this.height = height * POINTS;
   }
 
-  /**
-   * Read an SVG file.
-   *
-   * @param file The bytes of the file, or the text in it
-   *
-   * @example
-   * const logo = Svg.load(file);
-   */
-  static load(file: string | Uint8Array | ArrayBuffer): Svg {
-    const root = parseXml(typeof file === "string" ? file : decode(file));
-
-    if (root?.name !== "svg") {
-      throw new PdfError("invalid-file", "Not an SVG file");
-    }
-
-    return new Svg(root);
-  }
-
   /** @internal The element that an attribute such as `href="#logo"` or `fill="url(#logo)"` names. */
   find(link: string | undefined): XmlElement | undefined {
     const id = /^\s*(?:url\(\s*["']?)?#([^"')]+)/.exec(link ?? "")?.[1];
@@ -106,6 +89,24 @@ export class Svg {
         }
       : { width: width ?? DEFAULT_SIZE.width, height: height ?? DEFAULT_SIZE.height };
   }
+}
+
+/**
+ * Read an SVG file, to draw it several times with `drawSvg()`.
+ *
+ * @param file The bytes of the file, or the text in it
+ *
+ * @example
+ * const logo = loadSvg(file);
+ */
+export function loadSvg(file: string | Uint8Array | ArrayBuffer): Svg {
+  const root = parseXml(typeof file === "string" ? file : decode(file));
+
+  if (root?.name !== "svg") {
+    throw new PdfError("invalid-file", "Not an SVG file");
+  }
+
+  return new Svg(root);
 }
 
 function decode(file: Uint8Array | ArrayBuffer): string {

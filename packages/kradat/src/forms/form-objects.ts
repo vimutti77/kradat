@@ -3,7 +3,7 @@
 import { readDefaultAppearance } from "../annotations/default-appearance";
 import type { DocumentContext } from "../document/context";
 import type { PdfPage } from "../document/page";
-import { Font } from "../fonts/font";
+import { existingFont, type Font, getStandardFont } from "../fonts/font";
 import { type StandardFontName, standardFontName } from "../fonts/standard-14";
 import { deref, PdfDict, PdfRef, PdfStream, PdfString, type PdfValue } from "../syntax/values";
 
@@ -231,7 +231,7 @@ export class FormObjects {
 
     const usual = Object.hasOwn(USUAL_NAMES, name) ? USUAL_NAMES[name] : standardFontName(name);
 
-    return usual && Font.standard(usual);
+    return usual && getStandardFont(usual);
   }
 
   /** The name of a font for `/DA`. The form gets the font if it does not have it. */
@@ -277,7 +277,7 @@ export class FormObjects {
     if (!known) {
       const { objects } = this.context;
 
-      known = { font: Font.existing(ref ?? objects.refOf(dict) ?? objects.add(dict)) };
+      known = { font: existingFont(ref ?? objects.refOf(dict) ?? objects.add(dict)) };
       this.fonts.set(dict, known);
     }
 

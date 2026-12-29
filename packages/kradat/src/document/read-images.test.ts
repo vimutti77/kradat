@@ -5,6 +5,7 @@ import { drawGroup } from "../graphics/draw-group";
 import { drawImage } from "../graphics/draw-image";
 import type { Box } from "../graphics/matrix";
 import { type PageImage, readImages } from "../graphics/page-image";
+import { saveImage } from "../graphics/save-image";
 import { writePng } from "../graphics/write-png";
 import type { PdfError } from "../syntax/errors";
 import { type DictEntries, PdfDict, PdfName, PdfStream, type PdfValue } from "../syntax/values";
@@ -62,7 +63,7 @@ function pageOf(
 
 /** The only gray pixel of each image */
 const graysOf = (page: PdfPage): number[] =>
-  readImages(page).map(image => readPngFile(image.toFile()!.data).rows[0][0]);
+  readImages(page).map(image => readPngFile(saveImage(image)!.data).rows[0][0]);
 
 const rounded = ({ x, y, width, height }: Box): number[] =>
   [x, y, width, height].map(value => Number(value.toFixed(3)));
@@ -83,9 +84,9 @@ describe("Images of a page", () => {
 
     expect(images).toHaveLength(2);
     expect([first.width, first.height, rounded(first.box)]).toEqual([2, 1, [10, 20, 40, 20]]);
-    expect(readPngFile(first.toFile()!.data).rows).toEqual([[1, 2, 3, 255, 4, 5, 6, 128]]);
+    expect(readPngFile(saveImage(first)!.data).rows).toEqual([[1, 2, 3, 255, 4, 5, 6, 128]]);
     expect([second.width, second.height, rounded(second.box)]).toEqual([30, 20, [100, 50, 60, 40]]);
-    expect(second.toFile()).toEqual({ data: JPEG, type: "image/jpeg", extension: "jpg" });
+    expect(saveImage(second)).toEqual({ data: JPEG, type: "image/jpeg", extension: "jpg" });
   });
 
   it("can be the JPEG 2000 files of the document", () => {
@@ -95,7 +96,7 @@ describe("Images of a page", () => {
     );
     const [found] = readImages(pageOf("/C Do", { C: image }));
 
-    expect(found.toFile({ keepJpeg2000: true })).toEqual({
+    expect(saveImage(found, { keepJpeg2000: true })).toEqual({
       data: Uint8Array.of(9),
       type: "image/jp2",
       extension: "jp2",
@@ -218,7 +219,7 @@ describe("Images of a page", () => {
     );
 
     expect(broken.map(image => image.width)).toEqual([0, 1]);
-    expect(() => broken[0].toFile()).toThrow("does not tell");
+    expect(() => saveImage(broken[0])).toThrow("does not tell");
   });
 
   describe("that are stencils", () => {
@@ -229,7 +230,7 @@ describe("Images of a page", () => {
       );
     /** Red, green and blue of what each stencil draws */
     const colorsOf = (page: PdfPage): number[][] =>
-      readImages(page).map(image => readPngFile(image.toFile()!.data).chunks.PLTE.slice(0, 3));
+      readImages(page).map(image => readPngFile(saveImage(image)!.data).chunks.PLTE.slice(0, 3));
     const tint = [
       name("Separation"),
       name("Spot"),
@@ -285,12 +286,13 @@ describe("Images of a page", () => {
         { S: stencil() },
         { ColorSpace: dict({ Exact: [name("ICCBased"), profile] }) },
       );
-      const { chunks } = readPngFile(readImages(page)[0].toFile()!.data);
+      const { chunks } = readPngFile(saveImage(readImages(page)[0])!.data);
 
       expect(chunks.PLTE.slice(0, 3)).toEqual([255, 0, 0]);
       expect(chunks.iCCP).toBeDefined();
       expect(
-        readPngFile(readImages(page)[0].toFile({ attachColorProfile: false })!.data).chunks.iCCP,
+        readPngFile(saveImage(readImages(page)[0], { attachColorProfile: false })!.data).chunks
+          .iCCP,
       ).toBeUndefined();
     });
 
@@ -336,7 +338,7 @@ describe("Images of a page", () => {
         [40, 55, 5, 5],
         [110, 85, 5, 5],
       ]);
-      expect(images[1].toFile()).toEqual(images[0].toFile());
+      expect(saveImage(images[1])).toEqual(saveImage(images[0]));
     });
 
     it("are where the pattern puts them, and not the shape", () => {
@@ -446,7 +448,7 @@ describe("Images of a page", () => {
         );
 
         return readImages(page).map(image =>
-          readPngFile(image.toFile()!.data).chunks.PLTE.slice(0, 3),
+          readPngFile(saveImage(image)!.data).chunks.PLTE.slice(0, 3),
         );
       };
 
@@ -468,7 +470,7 @@ describe("Images of a page", () => {
         [50, 40, 10, 10],
         [50, 45, 5, 5],
       ]);
-      expect(readPngFile(stencil.toFile()!.data).chunks.PLTE).toEqual([0, 0, 0, 0, 0, 0]);
+      expect(readPngFile(saveImage(stencil)!.data).chunks.PLTE).toEqual([0, 0, 0, 0, 0, 0]);
       // Other images have their own colors
       expect(graysOf(pageWith("/Pattern cs /P scn 9 0 0 9 0 0 cm /B Do"))).toEqual([2]);
     });
@@ -527,7 +529,7 @@ describe("Images of a page", () => {
     };
     const read = (page: PdfPage) =>
       readImages(page).map(image => {
-        const file = image.toFile();
+        const file = saveImage(image);
 
         return file && readPngFile(file.data).rows[0];
       });

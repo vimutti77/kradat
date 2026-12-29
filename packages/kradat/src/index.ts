@@ -57,6 +57,13 @@ export {
 } from "./document/attachments";
 export type { PdfInfo } from "./document/info";
 export {
+  addXmp,
+  getInfoEntry,
+  readXmpProperties,
+  setInfoEntry,
+  setXmpProperties,
+} from "./document/info-entries";
+export {
   type ArchiveStandard,
   type CheckedDocument,
   claimStandards,
@@ -145,7 +152,13 @@ export type { PdfSignatureField } from "./forms/signature-field";
 export type { PdfTextField } from "./forms/text-field";
 export type { PdfCheckbox, PdfRadioGroup } from "./forms/toggle-fields";
 export type { MarkStyle } from "./forms/marks";
-export { Font, type FontOptions } from "./fonts/font";
+export {
+  findMissingLetters,
+  type Font,
+  type FontOptions,
+  getStandardFont,
+  loadFont,
+} from "./fonts/font";
 export type { FontMetrics } from "./fonts/metrics";
 export type { TextDirection } from "./fonts/bidi";
 export type { FontFeatures, ShapedGlyph, TextAround, TextShaper } from "./fonts/shaping";
@@ -167,9 +180,10 @@ export type { Color } from "./graphics/color";
 export type { BlendMode } from "./graphics/content";
 export type { Gradient, GradientStop, LinearGradient, RadialGradient } from "./graphics/gradient";
 export type { Pattern } from "./graphics/pattern";
-export { PdfImage } from "./graphics/image";
+export { loadImage, type PdfImage } from "./graphics/image";
 export type { ImageFile, ImageFileOptions } from "./graphics/image-file";
 export { type PageImage, readImages } from "./graphics/page-image";
+export { saveImage } from "./graphics/save-image";
 export { type Box, Matrix, type Point } from "./graphics/matrix";
 export { createStamp, type PdfStamp } from "./graphics/stamp";
 export { drawGroup } from "./graphics/draw-group";
@@ -251,5 +265,13 @@ export {
   type PdfValue,
 } from "./syntax/values";
 export type { FindOptions } from "./text/find-text";
-export type { Area, PageText, PageTextLine, PageTextSpan, Quad, TextMatch } from "./text/page-text";
+export {
+  type Area,
+  getTextIn,
+  type PageText,
+  type PageTextLine,
+  type PageTextSpan,
+  type Quad,
+  type TextMatch,
+} from "./text/page-text";
 export { findText, type PageMatch, readText, type ReadTextOptions } from "./text/read-text";

@@ -16,7 +16,7 @@ import { readFileSync } from "node:fs";
 
 import { curveIn, toFileFormat } from "./algorithms";
 import { Asn1, encode, NULL, oid, sequence, setOf } from "./asn1";
-import { Certificate } from "./certificate";
+import { Certificate, isSameCertificate } from "./certificate";
 import { checkSignatures, type SignatureCheck } from "./check-signatures";
 import { signedAttributes, signedData } from "./cms";
 import { readP12 } from "./p12";
@@ -256,11 +256,11 @@ describe("checkSignatures", () => {
       }),
     );
 
-    expect(known.equals(certificate)).toBe(true);
-    expect(known.equals(undefined)).toBe(false);
+    expect(isSameCertificate(known, certificate)).toBe(true);
+    expect(isSameCertificate(known, undefined)).toBe(false);
     // Anyone can make one with the name and the number of someone else
     expect([other.name, other.serialNumber]).toEqual([one.name, one.serialNumber]);
-    expect(one.equals(other)).toBe(false);
+    expect(isSameCertificate(one, other)).toBe(false);
   });
 
   it("notices when a signature is not for the whole file", async () => {

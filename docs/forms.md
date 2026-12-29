@@ -80,7 +80,7 @@ Fields begin on the left, so give those for Arabic and Hebrew the style `align: 
 
 ```ts
 // People can type every letter of the font, so the document needs all of it
-const font = Font.load(fontFile, { subset: false });
+const font = loadFont(fontFile, { subset: false });
 const field = { page, x: 40, width: 200, height: 22, font };
 
 addTextField(pdf, "customer.name", {

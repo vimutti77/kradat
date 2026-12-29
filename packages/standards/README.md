@@ -12,11 +12,11 @@ npm install kradat @kradat/standards
 
 ```ts
 import { verifyStandards } from "@kradat/standards";
-import { addPage, createPdf, drawText, Font, savePdf } from "kradat";
+import { addPage, createPdf, drawText, loadFont, savePdf } from "kradat";
 
 const pdf = createPdf({ tagged: true });
 
-drawText(addPage(pdf), "Invoice 42", { x: 40, y: 40, font: Font.load(fontFile), tag: "H1" });
+drawText(addPage(pdf), "Invoice 42", { x: 40, y: 40, font: loadFont(fontFile), tag: "H1" });
 
 const options = { title: "Invoice 42", language: "en" };
 const passed = verifyStandards(pdf, ["PDF/A-3a", "PDF/UA-1"], options);

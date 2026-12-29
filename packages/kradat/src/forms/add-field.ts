@@ -1,6 +1,6 @@
 import { writeDefaultAppearance } from "../annotations/default-appearance";
 import type { PdfDocument } from "../document/document";
-import { Font } from "../fonts/font";
+import { getStandardFont } from "../fonts/font";
 import { PdfError } from "../syntax/errors";
 import { type DictEntries, PdfDict, PdfName, PdfString } from "../syntax/values";
 import { writeAction } from "./button-action";
@@ -256,7 +256,7 @@ function add(
 function textEntries({ objects }: Form, style: FieldStyle): DictEntries {
   const { size = "auto", color = "#000", align } = style;
   const { context } = objects;
-  const [first = Font.standard("Helvetica")] = fontsOf(style);
+  const [first = getStandardFont("Helvetica")] = fontsOf(style);
 
   return {
     DA: writeDefaultAppearance(

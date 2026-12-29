@@ -7,7 +7,7 @@ import type { PdfPage } from "../document/page";
 import { pageContent } from "../document/page-content";
 import { addPage } from "../document/pages";
 import { PdfStream } from "../syntax/values";
-import { readText } from "../text/read-text";
+import { findText, readText } from "../text/read-text";
 import type { Canvas } from "./canvas";
 import { drawGroup } from "./draw-group";
 import { drawImage, drawStamp } from "./draw-image";
@@ -38,7 +38,7 @@ const wordsOf = (page: PdfPage): string => linesOf(page).join(" ").replace(/\s+/
 const widthsOf = ({ columns }: TableLayout): number[] =>
   columns.map(({ width }) => Math.round(width));
 const heightsOf = ({ rows }: TableLayout): number[] => rows.map(({ height }) => Math.round(height));
-const boxOf = (page: PdfPage, text: string) => readText(page).find(text)[0].box;
+const boxOf = (page: PdfPage, text: string) => findText(page, text)[0].box;
 const widthOf = (text: string): number => layoutText(createPdf(), text).width;
 const count = (length: number): string[] => Array.from({ length }, (_, i) => `w${i}`);
 

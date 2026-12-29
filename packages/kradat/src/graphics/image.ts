@@ -29,29 +29,11 @@ export interface ImageData {
  * An image to draw. It belongs to no document: use it in as many as you like.
  */
 export class PdfImage {
-  /** Known images, so that drawing the same file again does not add it again */
-  private static readonly known = new WeakMap<Uint8Array | ArrayBuffer, PdfImage>();
-
-  private constructor(
+  /** @internal */
+  constructor(
     /** @internal */
     readonly image: ImageData,
   ) {}
-
-  /**
-   * Read a JPEG or PNG file, or another one that a plugin can decode.
-   *
-   * @param file The bytes of the file
-   */
-  static load(file: Uint8Array | ArrayBuffer, plugins?: PluginSet): PdfImage {
-    let image = PdfImage.known.get(file);
-
-    if (!image) {
-      image = new PdfImage(readImage(plainBytes(file), plugins));
-      PdfImage.known.set(file, image);
-    }
-
-    return image;
-  }
 
   /** Width in pixels, as shown. */
   get width(): number {
@@ -72,6 +54,29 @@ export class PdfImage {
   private get isTurned(): boolean {
     return (this.image.orientation ?? 1) > 4;
   }
+}
+
+/** Known images, so that drawing the same file again does not add it again */
+const known = new WeakMap<Uint8Array | ArrayBuffer, PdfImage>();
+
+/**
+ * Read a JPEG or PNG file, to draw it with `drawImage()`. For files in another format,
+ * `drawImage()` asks the plugins of the document.
+ *
+ * @param file The bytes of the file
+ */
+export const loadImage = (file: Uint8Array | ArrayBuffer): PdfImage => imageFrom(file);
+
+/** Read an image, also one that only a plugin can decode. */
+export function imageFrom(file: Uint8Array | ArrayBuffer, plugins?: PluginSet): PdfImage {
+  let image = known.get(file);
+
+  if (!image) {
+    image = new PdfImage(readImage(plainBytes(file), plugins));
+    known.set(file, image);
+  }
+
+  return image;
 }
 
 /** Where the corners of an image go, for each orientation in Exif */

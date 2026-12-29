@@ -6,7 +6,7 @@ import { decodeStream } from "../syntax/filters";
 import { ObjectStore } from "../syntax/store";
 import { deref, PdfDict, PdfStream, type PdfValue } from "../syntax/values";
 import { deflate } from "../syntax/zlib";
-import { DocumentImages, PdfImage } from "./image";
+import { DocumentImages, imageFrom, loadImage } from "./image";
 
 const png = (source: Omit<PngSource, "data"> & { rows: number[][] }): Uint8Array =>
   makePng({ ...source, data: deflate(Uint8Array.from(source.rows.flat())) });
@@ -20,7 +20,7 @@ function streamOf(value: PdfValue | undefined): PdfStream {
 /** What a document gets for an image */
 function embed(file: Uint8Array, plugins?: PluginSet) {
   const images = new DocumentImages(ObjectStore.create());
-  const stream = streamOf(images.get(PdfImage.load(file, plugins)));
+  const stream = streamOf(images.get(imageFrom(file, plugins)));
   const mask = stream.dict.has("SMask") ? streamOf(stream.dict.raw("SMask")) : undefined;
 
   return {
@@ -193,7 +193,7 @@ describe("PNG files", () => {
       });
     const images = new DocumentImages(ObjectStore.create());
     const spaceOf = (image: Uint8Array) =>
-      streamOf(images.get(PdfImage.load(image))).dict.get("ColorSpace");
+      streamOf(images.get(loadImage(image))).dict.get("ColorSpace");
     const space = spaceOf(file(1)) as PdfValue[];
 
     expect(streamOf(space[1]).dict.number("N")).toBe(3);
@@ -221,7 +221,7 @@ describe("PNG files", () => {
 describe("JPEG files", () => {
   it("go in as they are", () => {
     const file = makeJpeg({ width: 30, height: 20, components: 3 });
-    const image = PdfImage.load(file);
+    const image = loadImage(file);
     const stream = streamOf(new DocumentImages(ObjectStore.create()).get(image));
 
     expect([image.width, image.height]).toEqual([30, 20]);
@@ -242,7 +242,7 @@ describe("JPEG files", () => {
 
   it("know how the camera was held", () => {
     const load = (orientation: number) =>
-      PdfImage.load(
+      loadImage(
         makeJpeg({ width: 30, height: 20, components: 3, segments: [[0xe1, exifOf(orientation)]] }),
       );
     /** Where the first pixel is shown, from the top left of the image */
@@ -287,8 +287,8 @@ describe("JPEG files", () => {
   });
 
   it("say what is wrong with them", () => {
-    expect(() => PdfImage.load(Uint8Array.of(0xff, 0xd8, 0xff, 0xd9))).toThrow("damaged");
-    expect(() => PdfImage.load(makeJpeg({ width: 1, height: 1, components: 3, bits: 12 }))).toThrow(
+    expect(() => loadImage(Uint8Array.of(0xff, 0xd8, 0xff, 0xd9))).toThrow("damaged");
+    expect(() => loadImage(makeJpeg({ width: 1, height: 1, components: 3, bits: 12 }))).toThrow(
       "12 bits",
     );
   });
@@ -342,19 +342,19 @@ describe("PdfImage", () => {
 
     expect(pixels).toEqual([1, 2, 3, 4, 5, 6]);
     expect(mask).toEqual([0, 255]);
-    expect(() => PdfImage.load(Uint8Array.of(8), plugins)).toThrow("no plugin knows it");
+    expect(() => imageFrom(Uint8Array.of(8), plugins)).toThrow("no plugin knows it");
   });
 
   it("is the same one for the same bytes", () => {
     const file = makeJpeg({ width: 1, height: 1, components: 1 });
     const images = new DocumentImages(ObjectStore.create());
 
-    expect(PdfImage.load(file)).toBe(PdfImage.load(file));
+    expect(loadImage(file)).toBe(loadImage(file));
 
     // This one was put into the document again each time
     const buffer = new Uint8Array(file).buffer;
 
-    expect(PdfImage.load(buffer)).toBe(PdfImage.load(buffer));
-    expect(images.get(PdfImage.load(file))).toBe(images.get(PdfImage.load(file)));
+    expect(loadImage(buffer)).toBe(loadImage(buffer));
+    expect(images.get(loadImage(file))).toBe(images.get(loadImage(file)));
   });
 });

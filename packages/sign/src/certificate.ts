@@ -45,6 +45,7 @@ export class Certificate {
   /** @internal By their kind. Only version 3 has them */
   readonly extensions: ReadonlyMap<string, Extension>;
 
+  /** @internal */
   constructor(
     /** The certificate in the format DER */
     readonly bytes: Uint8Array,
@@ -95,17 +96,19 @@ export class Certificate {
 
     return { data: all.at(0).bytes, algorithm: all.at(1), signature: all.at(2).bits };
   }
-
-  /**
-   * Whether this is the same certificate, to find out if someone you know has signed. Names and
-   * serial numbers do not tell: anyone can make a certificate that has the same ones.
-   *
-   * @param other The certificate that you know
-   */
-  equals(other: Certificate | undefined): boolean {
-    return other !== undefined && sameBytes(this.bytes, other.bytes);
-  }
 }
+
+/**
+ * Whether two certificates are the same, to find out if someone you know has signed. Names and
+ * serial numbers do not tell: anyone can make a certificate that has the same ones.
+ *
+ * @param one Such as that of a signature. Without one, they are not the same
+ * @param other The certificate that you know
+ */
+export const isSameCertificate = (
+  one: Certificate | undefined,
+  other: Certificate | undefined,
+): boolean => one !== undefined && other !== undefined && sameBytes(one.bytes, other.bytes);
 
 /** The certificate in some bytes, or none if they are damaged. */
 export function certificatesIn(bytes: Uint8Array): Certificate[] {

@@ -1,7 +1,7 @@
 import { bytesOf, makeJpeg, makePdf, makeTrueType, streamSource, textOf } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 
-import { Font } from "../fonts/font";
+import { getStandardFont, loadFont } from "../fonts/font";
 import { readFont } from "../fonts/read-font";
 import type { Canvas, RectangleOptions } from "../graphics/canvas";
 import type { Color } from "../graphics/color";
@@ -569,7 +569,7 @@ describe("Text on a page", () => {
         }),
       },
     ];
-    const font = Font.load(
+    const font = loadFont(
       makeTrueType([
         { name: ".notdef", width: 500 },
         { name: "a", chars: "a", width: 500 },
@@ -598,7 +598,7 @@ describe("Text on a page", () => {
         }),
       },
     ];
-    const font = Font.load(
+    const font = loadFont(
       makeTrueType([
         { name: ".notdef", width: 0 },
         { name: "a", chars: "a", width: 500 },
@@ -636,7 +636,7 @@ describe("Text on a page", () => {
         }),
       },
     ];
-    const font = Font.load(
+    const font = loadFont(
       makeTrueType([
         { name: ".notdef", width: 0 },
         { name: "a", chars: "ab ", width: 500 },
@@ -662,7 +662,7 @@ describe("Text on a page", () => {
         }),
       },
     ];
-    const font = Font.load(
+    const font = loadFont(
       makeTrueType([
         { name: ".notdef", width: 0 },
         { name: "a", chars: "אב", width: 500 },
@@ -690,7 +690,7 @@ describe("Text on a page", () => {
         }),
       },
     ];
-    const font = Font.load(
+    const font = loadFont(
       makeTrueType([
         { name: ".notdef", width: 0 },
         { name: "a", chars: "אב", width: 500 },
@@ -838,7 +838,7 @@ describe("Text on a page", () => {
 
     it("has it from the top of its letters to their bottom", () => {
       const page = newPage();
-      const { ascent, descent } = Font.standard("Courier").metrics;
+      const { ascent, descent } = getStandardFont("Courier").metrics;
       const layout = drawText(
         page,
         [
@@ -1236,7 +1236,7 @@ describe("Drawing pages", () => {
 
 describe("Documents with drawings", () => {
   it("can be copied", () => {
-    const font = Font.load(
+    const font = loadFont(
       makeTrueType([
         { name: ".notdef", width: 0 },
         { name: "a", chars: "a", width: 500 },

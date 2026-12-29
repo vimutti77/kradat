@@ -1,11 +1,11 @@
 import { makeTrueType } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
-import { createPdf, Font, layoutText } from "kradat";
+import { createPdf, layoutText, loadFont } from "kradat";
 
 import { thaiBreak, type ThaiBreakOptions } from "./index";
 
 /** Every letter is as wide as the size, but signs above and below them have no width */
-const font = Font.load(
+const font = loadFont(
   makeTrueType([
     { name: ".notdef", width: 1000 },
     ...Array.from("กขคงจชดตทนบปผฝพฟมยรลวศสหอะาเแโใไๆ์ิีึืุู่้็ั ()1234", chars => ({

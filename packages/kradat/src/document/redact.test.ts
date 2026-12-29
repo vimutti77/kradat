@@ -22,6 +22,7 @@ import { drawGroup } from "../graphics/draw-group";
 import { drawStamp } from "../graphics/draw-image";
 import { drawText } from "../graphics/draw-text";
 import { readImages } from "../graphics/page-image";
+import { saveImage } from "../graphics/save-image";
 import { createStamp } from "../graphics/stamp";
 import { drawTable } from "../graphics/table";
 import { PdfError } from "../syntax/errors";
@@ -161,7 +162,7 @@ describe("Taking text out of a page", () => {
     const pdf = load(text);
     const [page] = pdf.pages;
 
-    redact(page, readText(page).find("Gone"));
+    redact(page, findText(page, "Gone"));
 
     expect(readText(page).text).toBe("Above\nBelow");
   });
@@ -170,7 +171,7 @@ describe("Taking text out of a page", () => {
     const pdf = load("BT /F 10 Tf 12 TL 20 70 Td (The number is) Tj T* (1234 and 5678) Tj ET");
     const [page] = pdf.pages;
 
-    redact(page, [...readText(page).find("is 1234"), ...readText(page).find("5678")]);
+    redact(page, [...findText(page, "is 1234"), ...findText(page, "5678")]);
 
     expect(readText(page).text).toBe("The number\nand");
     expect(everythingIn(pdf)).not.toMatch(/1234|5678/);
@@ -282,7 +283,7 @@ describe("Taking text out of a page", () => {
     );
     const [page] = pdf.pages;
 
-    redact(page, readText(page).find("two"));
+    redact(page, findText(page, "two"));
 
     expect(contentOf(pdf)).toBe("BT /F 10 Tf 120 150 Td [(One )-1800( three)] TJ ET");
   });
@@ -557,7 +558,7 @@ describe("Taking pictures out of a page", () => {
   const image = (data: string, entries = GRAY, [width, height] = [4, 2]) =>
     streamSource(data, `/Type/XObject/Subtype/Image/Width ${width}/Height ${height}${entries}`);
   const pixelsOf = (pdf: PdfDocument): number[][] =>
-    readPngFile(readImages(pdf.pages[0])[0].toFile()!.data).rows.map(row => [...row]);
+    readPngFile(saveImage(readImages(pdf.pages[0])[0])!.data).rows.map(row => [...row]);
   // Its right half
   const half = at(30, 5, 30, 30);
 
@@ -683,7 +684,7 @@ describe("Taking pictures out of a page", () => {
 
       redact(pdf.pages[0], at(5, 5, 25, 30));
 
-      const png = readPngFile(readImages(loadPdf(savePdf(pdf)).pages[0])[0].toFile()!.data);
+      const png = readPngFile(saveImage(readImages(loadPdf(savePdf(pdf)).pages[0])[0])!.data);
       const count = png.rows[0].length / png.width;
       const pixel = (x: number, y: number) => [...png.rows[y].slice(x * count, (x + 1) * count)];
 
@@ -1105,7 +1106,7 @@ describe("What belongs to the text of a page", () => {
         });
       }
 
-      redact(page, readText(page).find("Secret"));
+      redact(page, findText(page, "Secret"));
 
       expect(tagsOf(pdf)).toBe("Document(Figure)");
       expect(everythingIn(pdf)).not.toMatch(/Secret/);
@@ -1221,15 +1222,15 @@ describe("What belongs to the text of a page", () => {
     const head = [["Name", "Price"]];
 
     drawTable(page, [["Secret", "7"]], { x: 10, y: 10, width: 180, size: 10, head });
-    redact(page, readText(page).find("Secret"));
+    redact(page, findText(page, "Secret"));
 
     const table = "Table(TR(TH TH) TR(TD TD))";
 
     expect(tagsOf(pdf)).toBe(`Document(${table})`);
-    redact(page, readText(page).find(/Name|7/));
+    redact(page, findText(page, /Name|7/));
     expect(tagsOf(pdf)).toBe(`Document(${table})`);
     // Nothing is left
-    redact(page, readText(page).find("Price"));
+    redact(page, findText(page, "Price"));
     expect(tagsOf(pdf)).toBe("Document");
     expect(everythingIn(pdf)).not.toMatch(/\/(Table|TR|TD|TH)\b/);
   });

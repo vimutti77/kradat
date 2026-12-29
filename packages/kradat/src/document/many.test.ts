@@ -9,7 +9,7 @@ import { describe, expect, it } from "bun:test";
 import { addLink } from "../annotations/add-link";
 import { getAnnotations, type PdfLink } from "../annotations/annotation";
 import { flattenAnnotations } from "../annotations/flatten-annotations";
-import { Font } from "../fonts/font";
+import { loadFont } from "../fonts/font";
 import { addTextField } from "../forms/add-field";
 import { getField, getFields } from "../forms/get-fields";
 import { removeField } from "../forms/remove-field";
@@ -272,7 +272,7 @@ describe("many", () => {
   it("signs on a letter", () => {
     const signs = "\u0301".repeat(50_000);
     const pdf = withPages(1);
-    const font = Font.load(
+    const font = loadFont(
       makeTrueType([{ width: 500 }, { chars: "a", width: 500 }, { chars: "\u0301", width: 0 }]),
     );
 

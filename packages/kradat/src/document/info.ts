@@ -1,10 +1,10 @@
 import { dateOf } from "../graphics/values";
 import { formatDate, formatXmpDate, parseDate } from "../syntax/date";
-import { PdfError, type Reporter } from "../syntax/errors";
+import { type Reporter } from "../syntax/errors";
 import { decodeStream } from "../syntax/filters";
 import type { ObjectStore } from "../syntax/store";
 import { PdfDict, PdfName, PdfStream, PdfString } from "../syntax/values";
-import { isKnownPrefix, type PropertySet, Xmp, type XmpProperty } from "./xmp";
+import { Xmp, type XmpProperty } from "./xmp";
 
 const XMP_PROPERTIES: Record<string, XmpProperty> = {
   Title: { name: "dc:title", kind: "Alt" },
@@ -17,14 +17,12 @@ const XMP_PROPERTIES: Record<string, XmpProperty> = {
   ModDate: { name: "xmp:ModifyDate", kind: "text" },
 };
 
-/** What the names of elements can be (https://www.w3.org/TR/xml-names/), without rare characters */
-const XML_NAME = /^[\p{L}_][\p{L}\p{N}._-]*$/u;
-
 /**
  * What a document says about itself. Set a property to undefined to remove it.
  *
  * PDF files have this in two places, the information dictionary and XMP metadata.
- * Changes go to both, if the document has both.
+ * Changes go to both, if the document has both. For other entries, there are `getInfoEntry()` and
+ * `setInfoEntry()`.
  */
 export class PdfInfo {
   /** @internal */
@@ -111,11 +109,7 @@ export class PdfInfo {
     this.setDate("ModDate", value);
   }
 
-  /**
-   * Read any entry of the information dictionary, also one that a program made up.
-   *
-   * @param name The name of the entry, such as `Department`
-   */
+  /** @internal See `getInfoEntry()`. */
   get(name: string): string | undefined {
     const dict = this.objects.trailer.dict("Info");
     const property = XMP_PROPERTIES[name] as XmpProperty | undefined;
@@ -125,11 +119,7 @@ export class PdfInfo {
     );
   }
 
-  /**
-   * Set any entry of the information dictionary.
-   *
-   * @param value The text, or undefined to remove the entry
-   */
+  /** @internal See `setInfoEntry()`. */
   set(name: string, value: string | undefined): void {
     this.write(name, value, value);
   }
@@ -174,37 +164,6 @@ export class PdfInfo {
     }
   }
 
-  /**
-   * The properties that a standard has for its files, by its namespace. For example, those of
-   * Factur-X say what kind of invoice is attached.
-   *
-   * @param namespace Such as `urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#`
-   */
-  getProperties(namespace: string): Record<string, string> {
-    return this.xmp?.getAll(namespace) ?? {};
-  }
-
-  /** Set some of the properties of a standard. Others that it has stay as they are. */
-  setProperties(properties: PropertySet): void {
-    const { namespace, prefix, values } = properties;
-    const wrong = [prefix, ...Object.keys(values)].find(name => !XML_NAME.test(name));
-
-    if (wrong !== undefined) {
-      throw new PdfError("invalid-use", `XML does not allow this name: ${wrong}`);
-    }
-
-    if (namespace === "" || isKnownPrefix(prefix)) {
-      throw new PdfError(
-        "invalid-use",
-        namespace === ""
-          ? "The properties need a namespace"
-          : `The prefix ${prefix} belongs to the properties that every file can have`,
-      );
-    }
-
-    this.changeXmp(xmp => xmp.setAll(properties));
-  }
-
   /** @internal */
   changeXmp(change: (xmp: Xmp) => void): void {
     this.createXmp();
@@ -240,13 +199,14 @@ export class PdfInfo {
     this.catalog.stream("Metadata")?.setData(new TextEncoder().encode(xmp.toString()));
   }
 
-  private get xmp(): Xmp | undefined {
+  /** @internal */
+  get xmp(): Xmp | undefined {
     const stream = this.catalog.stream("Metadata");
 
     return stream && Xmp.parse(decodeXml(decodeStream(stream).data));
   }
 
-  /** Give the document XMP metadata if it has none. Standards such as PDF/A ask for it. */
+  /** @internal See `addXmp()`. */
   createXmp(): void {
     if (this.catalog.stream("Metadata")) {
       return;

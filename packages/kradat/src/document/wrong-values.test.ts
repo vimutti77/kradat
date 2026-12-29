@@ -671,7 +671,8 @@ describe("dates that are none", () => {
   }
 
   it("leave the date of the document as it was", () => {
-    const { info } = createPdf();
+    const again = createPdf();
+    const { info } = again;
     const date = new Date(Date.UTC(2026, 0, 2));
 
     info.modified = date;

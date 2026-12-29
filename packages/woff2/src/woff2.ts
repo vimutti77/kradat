@@ -46,13 +46,13 @@ interface PackedFont extends FontTables {
 }
 
 /**
- * Turn a font in the format WOFF2 into one that `Font.load()` reads: TTF or OTF, or TTC if there
+ * Turn a font in the format WOFF2 into one that `loadFont()` reads: TTF or OTF, or TTC if there
  * are several fonts in it.
  *
  * @param file The bytes of the file
  *
  * @example
- * const font = Font.load(readWoff2(file));
+ * const font = loadFont(readWoff2(file));
  */
 export function readWoff2(file: Uint8Array | ArrayBuffer): Uint8Array<ArrayBuffer> {
   const bytes = file instanceof Uint8Array ? file : new Uint8Array(file);

@@ -12,7 +12,7 @@ import { readImages } from "../graphics/page-image";
 import { createStamp } from "../graphics/stamp";
 import { decodeStream } from "../syntax/filters";
 import { deref, PdfDict, PdfRef, PdfStream, PdfString, type PdfValue } from "../syntax/values";
-import { readText } from "../text/read-text";
+import { findText, readText } from "../text/read-text";
 import { createPdf } from "./create";
 import type { PdfDocument } from "./document";
 import { drawPage } from "./draw-page";
@@ -177,7 +177,7 @@ describe("Flattening layers", () => {
         "/OC/Off BDC 12 TL (a) ' 3 0.5 (b c) \" EMC (Three) Tj ET",
     );
     const words = ["One", "Two", "Three"];
-    const placesOf = () => words.map(word => readText(pdf.pages[0]).find(word)[0].box);
+    const placesOf = () => words.map(word => findText(pdf.pages[0], word)[0].box);
     const before = placesOf();
 
     flattenLayers(pdf);

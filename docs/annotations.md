@@ -36,12 +36,12 @@ With `false`, links look like the other text, and with `"auto"` as they do by de
 Anything else on a page can have a link too:
 
 ```ts
-import { addLink, readText } from "kradat";
+import { addLink, findText } from "kradat";
 
 addLink(page, { x: 40, y: 40, width: 100, height: 20 }, { url: "https://example.com" });
 
 // All text that was found leads to a place in the document
-for (const match of readText(page).find("INV-001")) {
+for (const match of findText(page, "INV-001")) {
   addLink(page, match, { page: pdf.pages[0], y: 300 });
 }
 ```
@@ -49,7 +49,7 @@ for (const match of readText(page).find("INV-001")) {
 ## Highlight and comment
 
 ```ts
-const [match] = readText(page).find("Water bill");
+const [match] = findText(page, "Water bill");
 
 addMarkup(page, match, { contents: "Is this right?", author: "Mali" });
 addMarkup(page, match, { style: "Underline", color: "#00f" });
@@ -131,7 +131,7 @@ for (const annotation of getAnnotations(page)) {
   console.log(annotation.type, annotation.author, annotation.contents, annotation.box);
 
   if (annotation.type === "Highlight") {
-    console.log(text.textIn(annotation.box));
+    console.log(getTextIn(text, annotation.box));
     annotation.contents = "Done";
   } else {
     removeAnnotation(annotation);

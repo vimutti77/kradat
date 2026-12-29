@@ -18,7 +18,7 @@ import {
 } from "../annotations/add-comments";
 import { addLink } from "../annotations/add-link";
 import { getAnnotations, removeAnnotation } from "../annotations/annotation";
-import { Font } from "../fonts/font";
+import { loadFont } from "../fonts/font";
 import { readFont } from "../fonts/read-font";
 import { addCheckbox, addRadioGroup, addSignatureField, addTextField } from "../forms/add-field";
 import { getFields, getTextField } from "../forms/get-fields";
@@ -979,7 +979,7 @@ describe("Tags of annotations", () => {
 
   it("are in the order for reading if the text goes from right to left", () => {
     const { pdf, page } = newDocument();
-    const font = Font.load(makeTrueType([{ width: 500 }, { chars: " אבגד", width: 500 }]));
+    const font = loadFont(makeTrueType([{ width: 500 }, { chars: " אבגד", width: 500 }]));
     const link = { url: "https://example.com" };
 
     drawText(page, ["אב ", { text: "גד", link }], { ...AT, font });
@@ -1008,7 +1008,7 @@ describe("Tags of annotations", () => {
   it("have their words in the order for reading if a link goes from right to left", () => {
     const { page } = newDocument();
     const [font, other] = ["אב ", "גד"].map(chars =>
-      Font.load(makeTrueType([{ width: 500 }, { chars, width: 500 }])),
+      loadFont(makeTrueType([{ width: 500 }, { chars, width: 500 }])),
     );
 
     drawText(page, "אב גד", { ...AT, font: [font, other], link: { page } });

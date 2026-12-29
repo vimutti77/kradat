@@ -16,7 +16,8 @@ import {
 } from "kradat";
 
 import { contentOf, newPage, svgOf } from "./drawn";
-import { drawSvg, Svg, type SvgOptions } from "./index";
+import { drawSvg, type SvgOptions } from "./index";
+import { loadSvg } from "./svg-file";
 
 const NS = 'xmlns="http://www.w3.org/2000/svg"';
 /** Twice as wide as high: 80 × 40 pixels, or 60 × 30 points */
@@ -218,7 +219,7 @@ describe("drawSvg", () => {
   });
 
   it("takes bytes, texts, or what was read before", () => {
-    const svg = Svg.load(LOGO);
+    const svg = loadSvg(LOGO);
     const all = [LOGO, bytesOf(LOGO), new TextEncoder().encode(LOGO).buffer, svg, svg];
     const drawings = all.map(file => {
       const page = newPage();

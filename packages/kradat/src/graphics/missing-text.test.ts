@@ -10,13 +10,13 @@ import type { PdfDocument } from "../document/document";
 import { loadPdf } from "../document/load";
 import { addPage } from "../document/pages";
 import { savePdf } from "../document/save";
-import { Font } from "../fonts/font";
+import { getStandardFont, loadFont } from "../fonts/font";
 import { isDevelopment, type PdfError } from "../syntax/errors";
 import { readText } from "../text/read-text";
 import { drawText, layoutText } from "./draw-text";
 import { layOut } from "./text-layout";
 
-const font = Font.load(
+const font = loadFont(
   makeTrueType([
     { name: ".notdef", width: 500 },
     ...Array.from("abกน้ํา", chars => ({ chars, width: /\p{M}/u.test(chars) ? 0 : 500 })),
@@ -101,10 +101,10 @@ describe("what a document does with missing letters", () => {
 
     const pdf = createPdf();
     const page = addPage(pdf);
-    const style = { size: 10, font: Font.standard("Helvetica") };
+    const style = { size: 10, font: getStandardFont("Helvetica") };
     const { width } = drawText(page, "СУд 漢ที่x", { x: 20, y: 20, ...style });
 
-    drawText(page, "only Latin", { x: 20, y: 50, font: Font.standard("Courier") });
+    drawText(page, "only Latin", { x: 20, y: 50, font: getStandardFont("Courier") });
 
     // Capital letters, a small one, a space, one as wide as high, one with two marks above it, and x
     expect(width).toBeCloseTo(7.5 + 7.5 + 6 + 2.78 + 10 + 6 + 0 + 0 + 5);

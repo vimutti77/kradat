@@ -12,9 +12,9 @@ import {
 } from "kradat";
 
 import { Painter } from "./draw";
-import { Svg } from "./svg-file";
+import { loadSvg, Svg } from "./svg-file";
 
-export { Svg } from "./svg-file";
+export { loadSvg, type Svg } from "./svg-file";
 
 export interface SvgOptions extends Placement {
   /**
@@ -34,7 +34,7 @@ export interface SvgOptions extends Placement {
  * `drawImage()`. For parts that cannot be drawn, such as shadows, there is a warning.
  *
  * @param canvas A page, a stamp, or what `drawGroup()` gives
- * @param file The bytes of the file, the text in it, or what `Svg.load()` has given
+ * @param file The bytes of the file, the text in it, or what `loadSvg()` has given
  *
  * @example
  * drawSvg(page, logo, { x: 40, y: 40, width: 120 });
@@ -122,7 +122,7 @@ export function drawSvg(
 /** Read a file. Many come from users, so one that is damaged is no reason to stop. */
 function load(canvas: Canvas, file: string | Uint8Array | ArrayBuffer): Svg | undefined {
   try {
-    return Svg.load(file);
+    return loadSvg(file);
   } catch (error) {
     if (!(error instanceof PdfError)) {
       throw error;

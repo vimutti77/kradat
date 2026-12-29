@@ -23,10 +23,10 @@ import {
   drawRectangle,
   drawStamp,
   drawText,
-  Font,
   getAttachments,
   getSignatureField,
   joinContent,
+  loadFont,
   loadPdf,
   PdfDict,
   type PdfDocument,
@@ -45,7 +45,7 @@ import {
 
 import { verifyStandards } from ".";
 
-const font = Font.load(
+const font = loadFont(
   makeTrueType([
     { name: ".notdef", width: 500 },
     { chars: "Helo", width: 600, box: [50, 0, 550, 500] },
@@ -147,7 +147,7 @@ describe("PDF/A", () => {
 
     drawText(page, "Hello", { x: 10, y: 50 });
     expect(problemsOf(pdf)).toEqual([
-      "- Page 1: the font Helvetica is not in the file. Draw the text with one that Font.load() gives",
+      "- Page 1: the font Helvetica is not in the file. Draw the text with one that loadFont() gives",
     ]);
   });
 

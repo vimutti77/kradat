@@ -11,7 +11,7 @@ import { type LoadOptions, loadPdf } from "../document/load";
 import { pageContent } from "../document/page-content";
 import { removePage } from "../document/pages";
 import { savePdf } from "../document/save";
-import { Font } from "../fonts/font";
+import { loadFont } from "../fonts/font";
 import { decodeStream } from "../syntax/filters";
 import { PdfStream } from "../syntax/values";
 import { readText } from "../text/read-text";
@@ -35,7 +35,7 @@ const WIDGET = "/Type/Annot/Subtype/Widget/Rect[10 60 110 80]";
 const HELVETICA = "<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>";
 
 /** A font with Thai letters, and none of the others */
-const thai = Font.load(
+const thai = loadFont(
   makeTrueType([
     { name: ".notdef", width: 500 },
     { chars: "กขน", width: 600, box: [50, 0, 550, 500] },

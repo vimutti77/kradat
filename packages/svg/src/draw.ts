@@ -10,16 +10,17 @@ import {
   drawPath,
   drawRectangle,
   type GroupOptions,
+  loadImage,
   Matrix,
   PdfError,
-  PdfImage,
+  type PdfImage,
   type StrokeOptions,
 } from "kradat";
 
 import { Gradient, hrefOf, Template } from "./gradient";
 import { cornersOf, type Outline, outlineOf } from "./outline";
 import type { Style } from "./style";
-import { areaOf, fitInto, Svg, viewBoxOf } from "./svg-file";
+import { areaOf, fitInto, loadSvg, Svg, viewBoxOf } from "./svg-file";
 import { boxOfText, drawTextElement, type FontMap } from "./text";
 import {
   angleOf,
@@ -1090,10 +1091,10 @@ export class Painter {
 
     this.count(1);
     this.group({ transform: matrix, clip: matrix.inverse?.applyToBox(area) }, () => {
-      if (image instanceof PdfImage) {
-        drawImage(this.canvas, image, { x: 0, y: 0 });
-      } else {
+      if (image instanceof Svg) {
         new Painter(this.canvas, image, this.settings, this.leftOut).drawRoot(whole);
+      } else {
+        drawImage(this.canvas, image, { x: 0, y: 0 });
       }
     });
   }
@@ -1136,9 +1137,7 @@ export class Painter {
           : new TextEncoder().encode(text);
 
         image =
-          type.includes("svg") || bytes[0] === 0x3c /* < */
-            ? Svg.load(bytes)
-            : PdfImage.load(bytes);
+          type.includes("svg") || bytes[0] === 0x3c /* < */ ? loadSvg(bytes) : loadImage(bytes);
       } catch {
         // Browsers leave out pictures that they cannot read as well
       }

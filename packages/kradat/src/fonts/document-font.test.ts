@@ -4,7 +4,7 @@ import { describe, expect, it } from "bun:test";
 import { ObjectStore } from "../syntax/store";
 import { PdfDict, type PdfRef } from "../syntax/values";
 import { DocumentFonts } from "./document-font";
-import { Font } from "./font";
+import { findMissingLetters, type Font, getStandardFont, loadFont } from "./font";
 import { readFont } from "./read-font";
 import { shapeSimply } from "./shaping";
 
@@ -43,35 +43,37 @@ function roundTrip(font: Font, text: string) {
 const dictOf = (ref: PdfRef): PdfDict => (ref.value instanceof PdfDict ? ref.value : new PdfDict());
 
 describe("Font", () => {
-  const font = Font.load(file);
+  const font = loadFont(file);
 
   it("knows its characters", () => {
     expect(font.name).toBe("TestFont");
-    expect(font.supports("AB ห้")).toBe(true);
-    expect(font.missing("ABCCD")).toEqual(["C", "D"]);
+    expect(findMissingLetters(font, "AB ห้").length === 0).toBe(true);
+    expect(findMissingLetters(font, "ABCCD")).toEqual(["C", "D"]);
     // They have no look, so nothing is missing without them
-    expect(font.supports("A\u200bB\u00ad\n")).toBe(true);
+    expect(findMissingLetters(font, "A\u200bB\u00ad\n").length === 0).toBe(true);
   });
 
   it("uses characters that look the same", () => {
     // Spaces of all kinds, such as a thin one
-    expect(font.missing("\u00a0\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007")).toEqual([]);
-    expect(font.missing("\u2008\u2009\u200a\u202f\u205f\u3000")).toEqual([]);
-    expect(Font.standard("Helvetica").supports("Ș")).toBe(true);
+    expect(
+      findMissingLetters(font, "\u00a0\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007"),
+    ).toEqual([]);
+    expect(findMissingLetters(font, "\u2008\u2009\u200a\u202f\u205f\u3000")).toEqual([]);
+    expect(findMissingLetters(getStandardFont("Helvetica"), "Ș").length === 0).toBe(true);
   });
 
   it("refuses what is not a font", () => {
-    expect(() => Font.load(new Uint8Array(10))).toThrow("Not a font file");
+    expect(() => loadFont(new Uint8Array(10))).toThrow("Not a font file");
   });
 
   it("is the same one for each standard name", () => {
-    expect(Font.standard("Courier")).toBe(Font.standard("Courier"));
+    expect(getStandardFont("Courier")).toBe(getStandardFont("Courier"));
   });
 });
 
 describe("Fonts in documents", () => {
   it("can be read again", () => {
-    const { text, codes, widths } = roundTrip(Font.load(file), "BA ห้A");
+    const { text, codes, widths } = roundTrip(loadFont(file), "BA ห้A");
 
     expect(text).toBe("BA ห้A");
     // In the order of use, so that the numbers stay small
@@ -81,11 +83,11 @@ describe("Fonts in documents", () => {
 
   it("keep texts apart that look the same", () => {
     // Latin and Greek
-    expect(roundTrip(Font.load(file), "AΑ").text).toBe("AΑ");
+    expect(roundTrip(loadFont(file), "AΑ").text).toBe("AΑ");
   });
 
   it("can have all glyphs", () => {
-    const { text, codes } = roundTrip(Font.load(file, { subset: false }), "BA");
+    const { text, codes } = roundTrip(loadFont(file, { subset: false }), "BA");
 
     expect(text).toBe("BA");
     expect(codes).toEqual([3, 2]);
@@ -94,7 +96,7 @@ describe("Fonts in documents", () => {
   it("have a name that tells subsets apart", () => {
     const nameOf = (text: string): string | undefined => {
       const fonts = new DocumentFonts(ObjectStore.create());
-      const font = Font.load(file);
+      const font = loadFont(file);
 
       for (const { glyph, text: part } of shapeSimply(font.file, text)) {
         fonts.get(font).encode(glyph, part);
@@ -121,14 +123,14 @@ describe("Fonts in documents", () => {
     const file = Buffer.from(bytes);
     const fonts = new DocumentFonts(ObjectStore.create());
 
-    fonts.get(Font.load(file)).encode(3, "á");
+    fonts.get(loadFont(file)).encode(3, "á");
     fonts.write();
     expect([...file]).toEqual([...bytes]);
   });
 
   it("get more glyphs after they were written", () => {
     const fonts = new DocumentFonts(ObjectStore.create());
-    const target = fonts.get(Font.load(file));
+    const target = fonts.get(loadFont(file));
     const { ref } = target.encode(2, "A");
 
     fonts.write();
@@ -140,22 +142,22 @@ describe("Fonts in documents", () => {
   });
 
   it("write standard fonts with the codes of Windows", () => {
-    const { text, codes } = roundTrip(Font.standard("Helvetica"), "Aé€ •");
+    const { text, codes } = roundTrip(getStandardFont("Helvetica"), "Aé€ •");
 
     expect(text).toBe("Aé€ •");
     expect(codes).toEqual([0x41, 0xe9, 0x80, 0x20, 0x95]);
   });
 
   it("give codes to other glyphs of standard fonts", () => {
-    expect(roundTrip(Font.standard("Times-Roman"), "Łódź ≤ ąčę").text).toBe("Łódź ≤ ąčę");
-    expect(roundTrip(Font.standard("Symbol"), "αβ∑").text).toBe("αβ∑");
-    expect(roundTrip(Font.standard("ZapfDingbats"), "✓✈").text).toBe("✓✈");
+    expect(roundTrip(getStandardFont("Times-Roman"), "Łódź ≤ ąčę").text).toBe("Łódź ≤ ąčę");
+    expect(roundTrip(getStandardFont("Symbol"), "αβ∑").text).toBe("αβ∑");
+    expect(roundTrip(getStandardFont("ZapfDingbats"), "✓✈").text).toBe("✓✈");
   });
 
   // Letters without a code became bullets
   it("write a standard font twice if it has more glyphs than codes", () => {
     const text = "ĀĂĄĆČĎĐĒĖĘĚĞĢĪĮİĶĹĻĽŃŅŇŌŐŔŖŘŚŞŢŤŪŮŰŲŹŻāăąćčďđēėęěğģīįķĺļľńņňōőŕŗřśşţťūůűųźż";
-    const result = roundTrip(Font.standard("Helvetica"), text);
+    const result = roundTrip(getStandardFont("Helvetica"), text);
 
     expect(result.text).toBe(text);
     expect(result.refs.size).toBeGreaterThan(1);

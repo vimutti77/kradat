@@ -12,10 +12,10 @@ npm install kradat @kradat/plugin-harfbuzz
 
 ```ts
 import { harfbuzz } from "@kradat/plugin-harfbuzz";
-import { addPage, createPdf, drawText, Font } from "kradat";
+import { addPage, createPdf, drawText, loadFont } from "kradat";
 
 const pdf = createPdf({ plugins: [await harfbuzz()] });
-const font = Font.load(fontFile);
+const font = loadFont(fontFile);
 
 drawText(addPage(pdf), "مرحبا بالعالم", { x: 40, y: 40, width: 515, font });
 ```

@@ -2,7 +2,7 @@
 
 import type { LinkTarget } from "../annotations/target";
 import { directionOf, levelsOf, type TextDirection, visualOrder } from "../fonts/bidi";
-import { Font } from "../fonts/font";
+import { findMissingLetters, Font, getStandardFont } from "../fonts/font";
 import {
   type FontFeatures,
   isInvisible,
@@ -14,7 +14,7 @@ import {
 } from "../fonts/shaping";
 import type { StandardFontName } from "../fonts/standard-14";
 import { type PluginSet, splitByScript } from "../plugins/plugins";
-import { isDevelopment, PdfError, type Reporter, reportValue } from "../syntax/errors";
+import { isDevelopment, type PdfError, type Reporter, reportValue } from "../syntax/errors";
 import type { StrokeOptions } from "./canvas";
 import type { Color } from "./color";
 import { type Gradient, isGradient } from "./gradient";
@@ -248,7 +248,7 @@ const DIRECTION_MARKS: Record<TextDirection, string> = { ltr: "\u200e", rtl: "\u
 /** Dark enough to read it on white, and not only the color says that it is a link */
 const LINK_STYLE: TextStyle = { color: "#06c", underline: true };
 
-const toFont = (font: FontChoice): Font => (font instanceof Font ? font : Font.standard(font));
+const toFont = (font: FontChoice): Font => (font instanceof Font ? font : getStandardFont(font));
 
 /**
  * What a part of a text looks like.
@@ -813,7 +813,7 @@ class Layout {
   private divideByFont(text: string, { fonts }: ResolvedStyle): Array<[text: string, font: Font]> {
     const [first] = fonts;
 
-    if (fonts.length === 1 || first.supports(text)) {
+    if (fonts.length === 1 || findMissingLetters(first, text).length === 0) {
       return [[text, first]];
     }
 
@@ -823,8 +823,10 @@ class Layout {
       const last = parts.at(-1);
       const font =
         // Spaces do not change the font
-        (last && isSpace(char) && last[1].supports(char) ? last[1] : undefined) ??
-        fonts.find(font => font.supports(char)) ??
+        (last && isSpace(char) && findMissingLetters(last[1], char).length === 0
+          ? last[1]
+          : undefined) ??
+        fonts.find(font => findMissingLetters(font, char).length === 0) ??
         first;
 
       if (last?.[1] === font) {

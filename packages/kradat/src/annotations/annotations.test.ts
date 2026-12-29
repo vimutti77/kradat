@@ -16,7 +16,8 @@ import { createStamp } from "../graphics/stamp";
 import { PdfError } from "../syntax/errors";
 import { decodeStream } from "../syntax/filters";
 import { PdfDict, PdfName, PdfStream } from "../syntax/values";
-import { readText } from "../text/read-text";
+import { getTextIn } from "../text/page-text";
+import { findText, readText } from "../text/read-text";
 import {
   addFileAnnotation,
   addMarkup,
@@ -230,7 +231,7 @@ describe("adding annotations", () => {
 
     drawText(page, "Read this\nand that", { x: 10, y: 10 });
 
-    const [match] = readText(page).find("this and");
+    const [match] = findText(page, "this and");
     const { quads, contents, box, type } = addMarkup(page, match, {
       contents: "Really",
     });
@@ -239,7 +240,7 @@ describe("adding annotations", () => {
     expect(contents).toBe("Really");
     expect(quads).toHaveLength(2);
     expect(rounded(box)).toEqual(rounded(match.box));
-    expect(readText(page).textIn({ quads })).toBe("this\nand");
+    expect(getTextIn(readText(page), { quads })).toBe("this\nand");
   });
 
   it("writes the corners in the order that programs expect", () => {
@@ -1037,11 +1038,11 @@ describe("text in an area", () => {
     drawText(page, "Name: Somchai\nCity: Trang", { x: 40, y: 40 });
 
     const text = readText(page);
-    const [{ box }] = text.find("Trang");
+    const [{ box }] = findText(text, "Trang");
 
-    expect(text.textIn(box)).toBe("Trang");
-    expect(text.textIn({ ...box, y: 40, height: 40 })).toBe("e: Som\nTrang");
-    expect(text.textIn({ x: 0, y: 0, width: 10, height: 10 })).toBe("");
+    expect(getTextIn(text, box)).toBe("Trang");
+    expect(getTextIn(text, { ...box, y: 40, height: 40 })).toBe("e: Som\nTrang");
+    expect(getTextIn(text, { x: 0, y: 0, width: 10, height: 10 })).toBe("");
   });
 });
 

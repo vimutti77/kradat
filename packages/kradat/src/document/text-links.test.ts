@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 
 import { addStampAnnotation, addTextBoxAnnotation } from "../annotations/add-comments";
 import { getAnnotations, type PdfLink } from "../annotations/annotation";
-import { Font } from "../fonts/font";
+import { type Font, loadFont } from "../fonts/font";
 import { drawGroup } from "../graphics/draw-group";
 import { drawStamp } from "../graphics/draw-image";
 import { drawText, layoutText } from "../graphics/draw-text";
@@ -11,6 +11,7 @@ import type { Box } from "../graphics/matrix";
 import { createStamp } from "../graphics/stamp";
 import type { TextContent, TextOptions, TextRun } from "../graphics/text-layout";
 import { decodeStream } from "../syntax/filters";
+import { getTextIn } from "../text/page-text";
 import { readText } from "../text/read-text";
 import { addPagesFrom } from "./add-pages-from";
 import { type CreateOptions, createPdf } from "./create";
@@ -22,7 +23,7 @@ import { savePdf } from "./save";
 
 /** All letters are half as wide as high */
 const fontOf = (chars: string): Font =>
-  Font.load(makeTrueType([{ width: 500 }, { chars, width: 500 }]));
+  loadFont(makeTrueType([{ width: 500 }, { chars, width: 500 }]));
 
 const link = { url: "https://example.com/" };
 const style = { font: fontOf("abcdefghijklmnopqrstuvwxyz "), size: 10, lineHeight: 1 };
@@ -46,7 +47,7 @@ describe("Links in text", () => {
 
     expect(boxesOn(page)).toEqual([[30, 20, 15, 10]]);
     expect((first as PdfLink).url).toBe(link.url);
-    expect(readText(page).textIn(first.box)).toBe("abc");
+    expect(getTextIn(readText(page), first.box)).toBe("abc");
   });
 
   it("can be on all of a text, and lead to a page", () => {
@@ -254,7 +255,7 @@ describe("Links on stamps", () => {
       ],
     ]);
     // Where the text is
-    expect(readText(pages[1]).textIn({ x: 160, y: 240, width: 20, height: 20 })).toBe("ab");
+    expect(getTextIn(readText(pages[1]), { x: 160, y: 240, width: 20, height: 20 })).toBe("ab");
   });
 
   it("are there also if they were drawn after the stamp, as its other text is", () => {

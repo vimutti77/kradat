@@ -17,6 +17,7 @@ import {
   type Owner,
 } from "../fixtures/authority";
 import { octetString, oid, sequence, setOf, tagged } from "./asn1";
+import { isSameCertificate } from "./certificate";
 import { type CheckOptions, checkSignatures, type SignatureCheck } from "./check-signatures";
 import { Id } from "./cms";
 import { readStore } from "./document-store";
@@ -343,7 +344,9 @@ describe("signing for a long term", () => {
       const certificates = [mali, other, office].map(({ certificate }) => certificate);
       const file = await signFor("B-LT", send, { signer: { ...mali, certificates } });
 
-      expect(readStore(loadPdf(file)).certificates[1].equals(office.certificate)).toBe(true);
+      expect(isSameCertificate(readStore(loadPdf(file)).certificates[1], office.certificate)).toBe(
+        true,
+      );
     }
   });
 

@@ -21,7 +21,6 @@ import {
   pageResources,
   PdfDict,
   PdfName,
-  PdfRef,
   PdfStream,
   PdfString,
   type PdfValue,
@@ -165,7 +164,7 @@ export class TagChecker {
 
     if (!title) {
       this.report("The document", 'it has no title. Give it a "title"');
-    } else if (!info.getProperties(DUBLIN_CORE).title) {
+    } else if (!document.readProperties(DUBLIN_CORE).title) {
       info.title = title;
     }
 

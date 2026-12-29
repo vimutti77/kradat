@@ -4,7 +4,7 @@ import { gzipSync } from "node:zlib";
 
 /** What an app needs to write with a font file. PDF.js does not write, but shows and reads files */
 const ENTRIES: Record<string, string> = {
-  Kradat: `export { Font, PdfDocument } from "kradat";`,
+  Kradat: `export { addPage, createPdf, drawText, loadFont, savePdf } from "kradat";`,
   LibPDF: `export { PDF } from "@libpdf/core";`,
   "pdf-lib": `
     export { PDFDocument } from "pdf-lib";

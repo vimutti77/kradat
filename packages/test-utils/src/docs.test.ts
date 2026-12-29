@@ -4,7 +4,7 @@ import { harfbuzz } from "@kradat/plugin-harfbuzz";
 import { thaiBreak } from "@kradat/plugin-thai-break";
 import * as signing from "@kradat/sign";
 import { verifyStandards } from "@kradat/standards";
-import { drawSvg, Svg } from "@kradat/svg";
+import { drawSvg, loadSvg } from "@kradat/svg";
 import * as variableFonts from "@kradat/variable-fonts";
 import { readWoff2 } from "@kradat/woff2";
 import { describe, it } from "bun:test";
@@ -18,6 +18,7 @@ import {
   createPdf,
   drawText,
   fillForm,
+  loadFont,
   loadPdf,
   protectPdf,
   savePdf,
@@ -31,7 +32,6 @@ import { makePng } from "./make-image";
 import { bytesOf } from "./make-pdf";
 import { makeFvar } from "./make-variable-font";
 
-const { Font } = kradat;
 const files = [
   "README.md",
   "packages/plugin-harfbuzz/README.md",
@@ -193,7 +193,7 @@ function samples(): Record<string, unknown> {
     verifyStandards,
     ...signingSamples,
     drawSvg,
-    Svg,
+    loadSvg,
     svgFile: "<svg><text>Total</text></svg>",
     // The file is read, but it has only a few letters, and the examples need more
     readWoff2: (file: Uint8Array) => readWoff2(file) && fontFile,
@@ -208,8 +208,8 @@ function samples(): Record<string, unknown> {
     contractFile,
     fontFile,
     variableFontFile,
-    font: Font.load(fontFile),
-    japaneseFont: Font.load(fontFile),
+    font: loadFont(fontFile),
+    japaneseFont: loadFont(fontFile),
     logo,
     // What a server gets from a button in a form
     request: { arrayBuffer: async () => sentForm.buffer },

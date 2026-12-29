@@ -36,7 +36,7 @@ export function readTables(bytes: Uint8Array, face = 0): Tables {
   if (kind === "wOF2") {
     throw new PdfError(
       "unsupported",
-      "WOFF2 fonts need the package @kradat/woff2, as in Font.load(readWoff2(file)). " +
+      "WOFF2 fonts need the package @kradat/woff2, as in loadFont(readWoff2(file)). " +
         "TTF, OTF and WOFF files do not",
     );
   }

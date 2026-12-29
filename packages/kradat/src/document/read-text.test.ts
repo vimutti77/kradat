@@ -1,7 +1,7 @@
 import { bytesOf, makeTrueType } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 
-import { Font } from "../fonts/font";
+import { loadFont } from "../fonts/font";
 import { drawText, layoutText } from "../graphics/draw-text";
 import type { Point } from "../graphics/matrix";
 import { type DictEntries, PdfDict, PdfName, PdfStream, type PdfValue } from "../syntax/values";
@@ -536,7 +536,7 @@ describe("from right to left", () => {
       const page = pageOf(`BT /F 10 Tf 1 0 0 1 10 100 Tm ${marked("אב", show("בא", chars))} ET`, {
         font: uneven,
       });
-      const [{ quads }] = readText(page).find("א");
+      const [{ quads }] = findText(page, "א");
 
       expect(rounded(quads[0]).map(([x]) => x)).toEqual([15, 25, 25, 15]);
     });
@@ -692,7 +692,7 @@ describe("Thai", () => {
   it("is read as it was drawn", () => {
     const text = "ปั๊มน้ำมัน ผู้ซื้อ";
     const chars = [...new Set(text)].filter(char => char !== " ");
-    const font = Font.load(
+    const font = loadFont(
       makeTrueType([
         { name: ".notdef", width: 500 },
         { name: "space", chars: " ", width: 250 },
@@ -916,7 +916,7 @@ describe("find()", () => {
     readText(pageOf(`BT /F 10 Tf ${content} ET`, { font: fontOf(chars) }));
 
   it("gives the places of a text", () => {
-    const matches = read(`${at(10, 100, "One and one")} ${at(10, 80, "alone")}`).find("one");
+    const matches = findText(read(`${at(10, 100, "One and one")} ${at(10, 80, "alone")}`), "one");
 
     expect(matches.map(({ text }) => text)).toEqual(["One", "one", "one"]);
     expect(matches.map(({ box }) => [box.x, box.width])).toEqual([
@@ -929,33 +929,33 @@ describe("find()", () => {
   it("can tell capital letters and words apart", () => {
     const text = read(`${at(10, 100, "One and one")} ${at(10, 80, "alone")}`);
 
-    expect(text.find("one", { matchCase: true })).toHaveLength(2);
-    expect(text.find("one", { wholeWords: true })).toHaveLength(2);
-    expect(text.find("one", { matchCase: true, wholeWords: true })).toHaveLength(1);
+    expect(findText(text, "one", { matchCase: true })).toHaveLength(2);
+    expect(findText(text, "one", { wholeWords: true })).toHaveLength(2);
+    expect(findText(text, "one", { matchCase: true, wholeWords: true })).toHaveLength(1);
   });
 
   it("goes on in the next line", () => {
     const text = read(
       `${at(10, 100, "the United")} ${at(10, 88, "States of Ameri-")} ${at(10, 76, "ca")}`,
     );
-    const [match] = text.find("united  states");
+    const [match] = findText(text, "united  states");
 
     expect(match.text).toBe("United\nStates");
     expect(match.quads).toHaveLength(2);
     expect(match.quads.map(([corner]) => corner.x)).toEqual([30, 10]);
-    expect(text.find("America")).toHaveLength(1);
-    expect(text.find("Ameri-")).toHaveLength(0);
+    expect(findText(text, "America")).toHaveLength(1);
+    expect(findText(text, "Ameri-")).toHaveLength(0);
   });
 
   it("does not care about how a character is written", () => {
     const chars = "\u201cit\u2019s\u201d \u2013\ufb01\u03a3\u03c2\u2206\u2126";
 
     for (const query of ['"it\'s"', 's" -', "fi", "\u03c3\u03a3", "\u03c2\u03c2", "\u0394\u03a9"]) {
-      expect(read(at(10, 100, chars, chars), chars).find(query)).toHaveLength(1);
+      expect(findText(read(at(10, 100, chars, chars), chars), query)).toHaveLength(1);
     }
 
     // Half of a glyph is found as all of it
-    expect(read(at(10, 100, chars, chars), chars).find("i\u03c3")[0].box.width).toBe(10);
+    expect(findText(read(at(10, 100, chars, chars), chars), "i\u03c3")[0].box.width).toBe(10);
   });
 
   it("takes regular expressions, which see the lines", () => {
@@ -963,18 +963,18 @@ describe("find()", () => {
     const pattern = /INV-(\d+)/y;
 
     pattern.lastIndex = 5;
-    expect(text.find(pattern).map(match => match.text)).toEqual(["INV-001", "INV-002"]);
+    expect(findText(text, pattern).map(match => match.text)).toEqual(["INV-001", "INV-002"]);
     expect(pattern.lastIndex).toBe(5);
-    expect(text.find(/^INV-002/m)).toHaveLength(1);
-    expect(text.find(/001\nINV/)[0].quads).toHaveLength(2);
-    expect(text.find(/inv/)).toHaveLength(0);
-    expect(text.find(/x*/)).toHaveLength(0);
+    expect(findText(text, /^INV-002/m)).toHaveLength(1);
+    expect(findText(text, /001\nINV/)[0].quads).toHaveLength(2);
+    expect(findText(text, /inv/)).toHaveLength(0);
+    expect(findText(text, /x*/)).toHaveLength(0);
   });
 
   it("finds nothing for nothing", () => {
-    expect(read(at(10, 100, "a b")).find("")).toEqual([]);
-    expect(read(at(10, 100, "a b")).find(" ")).toEqual([]);
-    expect(readText(pageOf("")).find("a")).toEqual([]);
+    expect(findText(read(at(10, 100, "a b")), "")).toEqual([]);
+    expect(findText(read(at(10, 100, "a b")), " ")).toEqual([]);
+    expect(findText(readText(pageOf("")), "a")).toEqual([]);
     expect(readText(pageOf("")).text).toBe("");
   });
 
