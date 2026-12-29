@@ -1,6 +1,18 @@
-import { bytesOf, makePdf, ONE_PAGE, readPngFile, streamSource, textOf } from "@kradat/test-utils";
+import {
+  ArithmeticEncoder,
+  bytesOf,
+  encodeGeneric,
+  jbig2,
+  makePdf,
+  ONE_PAGE,
+  readPngFile,
+  streamSource,
+  textOf,
+} from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
+import { readFileSync } from "node:fs";
 
+import { sampleAt, WIDTH } from "../../fixtures/jpeg2000/picture";
 import { PdfError } from "../syntax/errors";
 import { decodeStream } from "../syntax/filters";
 import { deref, type PdfDict, PdfStream, toDict } from "../syntax/values";
@@ -613,6 +625,133 @@ describe("Taking pictures out of a page", () => {
     expect(pixelsOf(inline)[0]).toEqual([0x61, 0x62, 0, 0]);
   });
 
+  it("reads scans with JBIG2, also what they share with others", () => {
+    const pixels = new ArithmeticEncoder();
+
+    encodeGeneric(pixels, new Map(), ["#.#.#..#", ".#######"], {
+      template: 1,
+      neighbors: [[3, -1]],
+    });
+
+    const text = (bytes: number[]) => String.fromCharCode(...bytes);
+    const shared = [
+      ...jbig2.page(8, 2),
+      ...jbig2.segment(1, 38, [], jbig2.region(8, 2), 2, [3, 0xff], pixels.finish()),
+    ];
+    const pdf = load(DRAWN, NAMES, {
+      5: image(
+        text(jbig2.segment(2, 50, [], jbig2.u32(1))),
+        "/ColorSpace/DeviceGray/BitsPerComponent 1/Filter/JBIG2Decode/DecodeParms<</JBIG2Globals 6 0 R>>",
+        [8, 2],
+      ),
+      6: streamSource(text(shared)),
+    });
+
+    expect(pixelsOf(pdf)).toEqual([[0b01010110], [0b10000000]]);
+    redact(pdf.pages[0], half);
+    expect(pixelsOf(pdf)).toEqual([[0b01010000], [0b10000000]]);
+    redact(pdf.pages[0], at(5, 21, 13, 5));
+    expect(pixelsOf(pdf)).toEqual([[0b00010000], [0b10000000]]);
+    expect(everythingIn(pdf)).not.toContain("JBIG2");
+  });
+
+  describe("with JPEG 2000", () => {
+    const [X, Y] = [30, 20];
+    const parts = [0, 1, 2, 3].map(part => sampleAt(X, Y, part));
+    const read = (file: string): string =>
+      String.fromCharCode(...readFileSync(`packages/kradat/fixtures/jpeg2000/${file}`));
+    /** Without its left half */
+    const cut = (data: string, entries = "", options?: LoadOptions) => {
+      const pdf = load(DRAWN, NAMES, { 5: image(data, `/Filter/JPXDecode${entries}`) }, options);
+
+      redact(pdf.pages[0], at(5, 5, 25, 30));
+
+      const png = readPngFile(PdfDocument.load(pdf.save()).pages[0].readImages()[0].toFile()!.data);
+      const count = png.rows[0].length / png.width;
+      const pixel = (x: number, y: number) => [...png.rows[y].slice(x * count, (x + 1) * count)];
+
+      expect(everythingIn(pdf)).not.toContain("JPXDecode");
+
+      return { ...png, pixel };
+    };
+
+    it("knows their size, and which colors they have", () => {
+      // The document says that it has 4 × 2 pixels, and that black is white
+      const gray = cut(read("bypass.j2k"), "/Decode[1 0]");
+      const color = cut(read("styles.jp2"));
+      const deep = cut(read("deep.j2k"));
+
+      expect(gray.width).toBe(WIDTH);
+      expect([gray.pixel(X, Y), gray.pixel(3, Y)]).toEqual([[parts[0]], [0]]);
+      expect(gray.pixel(22, Y)).toEqual([0]);
+      expect(gray.pixel(23, Y)).toEqual([sampleAt(23, Y, 0)]);
+      expect([color.pixel(X, Y), color.pixel(3, Y)]).toEqual([parts.slice(0, 3), [0, 0, 0]]);
+      expect([deep.pixel(X, Y), deep.pixel(3, Y)]).toEqual([
+        [parts[0], parts[0] ^ 0x5a],
+        [0, 0],
+      ]);
+    });
+
+    it("leaves colors that the document has", () => {
+      const colors = Array.from({ length: 256 }, (_, i) => `${255 - i} 0 ${i}`).flatMap(color =>
+        color.split(" ").map(part => Number(part).toString(16).padStart(2, "0")),
+      );
+      const png = cut(
+        read("bypass.j2k"),
+        `/ColorSpace[/Indexed/DeviceRGB 255<${colors.join("")}>]`,
+      );
+
+      expect([...png.chunks.PLTE.slice(png.pixel(X, Y)[0] * 3).slice(0, 3)]).toEqual([
+        255 - parts[0],
+        0,
+        parts[0],
+      ]);
+      expect(png.pixel(3, Y)).toEqual([0]);
+    });
+
+    it("leaves them as bright with fewer bits", () => {
+      // The same file, but it says that its numbers have 4 bits. Most become the largest one
+      const data = read("bypass.j2k");
+      const png = cut(data.slice(0, 42) + "\x03" + data.slice(43));
+
+      expect(png.chunks.PLTE.slice(png.pixel(23, 8)[0] * 3)[0]).toBe(255);
+    });
+
+    it("keeps their opacity, but not in the area", () => {
+      const data = read("inks.j2k");
+      const mixed = data.indexOf("\xff\x52") + 8;
+      const file = `${data.slice(0, mixed)}\x01${data.slice(mixed + 1)}`;
+      const colors = cut(file).pixel(X, Y);
+
+      expect(cut(file, "/SMaskInData 1").pixel(X, Y)).toEqual([...colors, parts[3]]);
+      expect(cut(file, "/SMaskInData 1").pixel(3, Y)).toEqual([0, 0, 0, 0]);
+      expect(cut(file, "/SMaskInData 2").pixel(X, Y)).toEqual([
+        ...colors.map(part => Math.min(Math.round((part * 255) / parts[3]), 255)),
+        parts[3],
+      ]);
+    });
+
+    it("knows stencils", () => {
+      const png = cut(read("bypass.j2k"), "/ImageMask true");
+      const isSet = (x: number) => (png.rows[Y][x >> 3] >> (7 - (x & 7))) & 1;
+
+      expect([png.width, png.bits]).toEqual([WIDTH, 1]);
+      expect(isSet(X)).toBe(parts[0] >> 7);
+      expect(isSet(3)).toBe(1);
+    });
+
+    it("keeps what can be read of a damaged one, and tells it", () => {
+      const told: string[] = [];
+      const png = cut(read("orders.j2k").slice(0, 1250), "", {
+        onError: error => told.push(error.code),
+      });
+
+      expect(told).toEqual(["invalid-file"]);
+      expect(png.width).toBe(WIDTH);
+      expect(png.pixel(3, Y)).toEqual([0, 0, 0]);
+    });
+  });
+
   it("knows where they are if they are turned", () => {
     // Its first row goes up along the left side
     const pdf = load("q 0 40 -20 0 30 10 cm /X Do Q", NAMES, { 5: image("abcdefgh") });
@@ -634,7 +773,7 @@ describe("Taking pictures out of a page", () => {
     const before = contentOf(pdf);
 
     page.annotations.addNote({ x: 40, y: 80, contents: "Note" });
-    expect(code(() => redact(page, half))).toBe("unsupported");
+    expect(code(() => redact(page, half))).toBe("invalid-file");
     expect(contentOf(pdf)).toBe(before);
     expect([...page.annotations]).toHaveLength(1);
     expect(pdf.canSaveIncrementally).toBe(true);
@@ -654,7 +793,7 @@ describe("Taking pictures out of a page", () => {
     );
 
     redact(pdf.pages[0], half);
-    expect(codes).toEqual(["unsupported"]);
+    expect(codes).toEqual(["invalid-file"]);
     expect(contentOf(pdf)).toBe("q 40 0 0 20 10 10 cm Q q 40 0 0 20 100 10 cm /X Do Q");
     redact(pdf.pages[0], at(120, 5, 90, 30));
     expect(everythingIn(pdf)).not.toContain("Secret");

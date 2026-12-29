@@ -192,8 +192,9 @@ Look at the result before you send it to somebody, and think of these:
 - Only these parts of these pages are taken out. The same name can be in `pdf.info`, in bookmarks, in attachments, in the
   words for a picture elsewhere, and in the name of the file. `pdf.find()` finds no text that is part of a picture.
 - The space that is left tells how long the text was.
-- Pictures with JPEG 2000 or JBIG2, and damaged ones, can only go as a whole. If a part of one is in the area, that is a
-  `PdfError` during development, and nothing changes. In production, all of the picture goes, with a warning.
+- Pictures with JPEG 2000 or JBIG2 have other data after that, which often takes more space. They look the same.
+- Pictures that Kradat cannot read, such as damaged ones, can only go as a whole. If a part of one is in the area, that is
+  a `PdfError` during development, and nothing changes. In production, all of the picture goes, with a warning.
 - An area that cannot be, such as with `NaN` as its `x`, is an error during development, too. In production, nothing is
   removed there, with a warning. With [`onError`](#what-is-no-reason-to-stop), you decide yourself, such as to stop.
 - In documents with [tags](accessibility.md), the words for a picture are gone if a part of it is, because they can tell

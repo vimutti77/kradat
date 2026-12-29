@@ -841,7 +841,13 @@ export class AreaEditor extends ContentEditor<AreaMark> {
     let cut: PdfStream;
 
     try {
-      cut = blankImage(image, resources, region.rowsOf(matrix), mask => context.objects.add(mask));
+      cut = blankImage(image, {
+        resources,
+        rows: region.rowsOf(matrix),
+        add: mask => context.objects.add(mask),
+        warn: problem =>
+          context.warn(problem, [problem.message], ". What is left has the rest of it"),
+      });
     } catch (error) {
       if (!(error instanceof PdfError)) {
         throw error;

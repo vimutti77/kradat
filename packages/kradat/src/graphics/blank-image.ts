@@ -4,21 +4,41 @@ import { PdfError } from "../syntax/errors";
 import { decodeStream, DEFAULT_MAX_DECODED_SIZE } from "../syntax/filters";
 import { PdfDict, PdfName, type PdfRef, PdfStream } from "../syntax/values";
 import { blankJpeg } from "./blank-jpeg";
-import { readColorSpace } from "./color-space";
+import { CMYK, type ColorSpace, GRAY, readColorSpace, RGB } from "./color-space";
 import { compressPixels, predictorParameters, rowSize } from "./compress-pixels";
-import { isReversed, readSamples } from "./image-file";
+import {
+  attempt,
+  isReversed,
+  readJpeg2000,
+  readSamples,
+  type Samples,
+  type Source,
+} from "./image-file";
 import type { Rows } from "./region";
 
 /** Entries that can have the picture once more, or tell about it */
 export const COPIES = ["AF", "Alternates", "Metadata", "OPI", "PieceInfo"];
 
-/** An image without the pixels in some parts of it. `add` puts its masks into the document. */
-export function blankImage(
-  image: PdfStream,
-  resources: PdfDict | undefined,
-  rows: Rows,
-  add: (mask: PdfStream) => PdfRef,
-): PdfStream {
+/** What documents call the colors that JPEG 2000 files can say themselves */
+const NAMES = new Map([
+  [GRAY, "DeviceGray"],
+  [RGB, "DeviceRGB"],
+  [CMYK, "DeviceCMYK"],
+]);
+
+/** What to take out of an image, and what it needs for that */
+interface Blanking {
+  resources: PdfDict | undefined;
+  rows: Rows;
+  /** Put a mask into the document */
+  add: (mask: PdfStream) => PdfRef;
+  /** Tell that the image is damaged, and only the rest of it can stay */
+  warn: (problem: PdfError) => void;
+}
+
+/** An image without the pixels in some parts of it. */
+export function blankImage(image: PdfStream, blanking: Blanking): PdfStream {
+  const { resources, rows, add, warn } = blanking;
   const dict = image.dict.clone();
   const decoded = decodeStream(image);
   const { imageFilter: filter } = decoded;
@@ -27,39 +47,29 @@ export function blankImage(
     dict.delete(key);
   }
 
-  // The shape of a picture can say what is on it
-  for (const key of ["SMask", "Mask"]) {
-    const mask = dict.stream(key);
-
-    if (mask) {
-      dict.set(key, add(blankImage(mask, resources, rows, add)));
-    }
-  }
-
   if (filter?.name === "DCTDecode") {
+    blankMasks(dict, blanking);
     dict.set("Filter", PdfName.of("DCTDecode")).set("DecodeParms", filter.params);
 
     return new PdfStream(dict, blankJpeg(decoded.data, rows));
   }
 
-  if (filter && filter.name !== "CCITTFaxDecode") {
-    throw new PdfError(
-      "unsupported",
-      `A part of a picture with ${filter.name} cannot be removed, only all of it`,
-    );
-  }
-
   const isStencil = dict.bool("ImageMask") === true;
-  const { components } = isStencil
-    ? { components: 1 }
-    : readColorSpace(dict.raw("ColorSpace"), resources);
   const limits = { pixels: undefined, bytes: DEFAULT_MAX_DECODED_SIZE };
-  const samples = readSamples(dict, { ...decoded, limits, problems: [] }, components);
-  const { width, height, bits } = samples;
+  const source: Source = { ...decoded, limits, problems: [] };
+  const space = () => readColorSpace(dict.raw("ColorSpace"), resources);
+  const samples =
+    filter?.name === "JPXDecode" && !isStencil
+      ? withoutJpeg2000(dict, source, attempt(space))
+      : readSamples(dict, source, isStencil ? 1 : space().components);
+  const { width, height, bits, components } = samples;
   const size = rowSize(width, bits * components);
   const data = samples.data.slice();
   // What cannot be seen in a mask. The others get their first color, which is black most often
   const blank = isStencil !== isReversed(dict);
+
+  source.problems.forEach(warn);
+  blankMasks(dict, blanking);
 
   for (let y = 0; y < height; y++) {
     for (const [from, to] of rows(y / height, (y + 1) / height)) {
@@ -75,7 +85,10 @@ export function blankImage(
     }
   }
 
+  // JPEG 2000 files have a size of their own (7.4.9)
   dict
+    .set("Width", width)
+    .set("Height", height)
     .set("Filter", PdfName.of("FlateDecode"))
     .set("DecodeParms", predictorParameters(width, components, bits));
 
@@ -84,6 +97,48 @@ export function blankImage(
   }
 
   return new PdfStream(dict, compressPixels(data, width, height, bits * components));
+}
+
+/** The shape of a picture can say what is on it */
+function blankMasks(dict: PdfDict, blanking: Blanking): void {
+  for (const key of ["SMask", "Mask"]) {
+    const mask = dict.stream(key);
+
+    if (mask) {
+      dict.set(key, blanking.add(blankImage(mask, blanking)));
+    }
+  }
+}
+
+/** The samples of a JPEG 2000 file. The document has to say then what only the file has said (7.4.9). */
+function withoutJpeg2000(dict: PdfDict, source: Source, space: ColorSpace | undefined): Samples {
+  const picture = readJpeg2000(dict, source, space);
+  const { samples, decode, opacity } = picture;
+  const name = picture.space === space ? undefined : NAMES.get(picture.space);
+  const isUsual = picture.space.ranges(samples.bits).every((value, i) => value === decode[i]);
+
+  if (name) {
+    dict.set("ColorSpace", PdfName.of(name));
+  }
+
+  dict.set("Decode", isUsual ? undefined : [...decode]).delete("SMaskInData");
+
+  if (opacity && !dict.stream("SMask") && !dict.stream("Mask")) {
+    const { width, height, data, matte } = opacity;
+    const mask = new PdfDict({
+      Type: PdfName.of("XObject"),
+      Subtype: PdfName.of("Image"),
+      Width: width,
+      Height: height,
+      ColorSpace: PdfName.of("DeviceGray"),
+      BitsPerComponent: 8,
+      Matte: matte && Array.from({ length: samples.components }, () => 0),
+    });
+
+    dict.set("SMask", new PdfStream(mask, data));
+  }
+
+  return samples;
 }
 
 function setBits(data: Uint8Array, start: number, count: number, value: boolean): void {
