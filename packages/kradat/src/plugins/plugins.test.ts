@@ -64,31 +64,7 @@ describe("PluginSet", () => {
     ]);
 
     expect(() => plugins.wordFinders[0].findWords("abc")).toThrow("bad one");
-    expect(() => plugins.decodeImage(new Uint8Array(1))).toThrow("bad one gave 4 numbers");
-  });
-
-  it("checks the samples of images", () => {
-    const decode = (samples: number, opacity: number) =>
-      new PluginSet([
-        {
-          name: "bad one",
-          imageDecoder: {
-            ...image,
-            decodeSamples: () => ({
-              ...{ width: 2, height: 2, bits: 8 },
-              samples: new Uint8Array(samples),
-              opacity: new Uint8Array(opacity),
-            }),
-          },
-        },
-      ]).decodeSamples(new Uint8Array(1), 3);
-
-    expect(decode(12, 4)?.width).toBe(2);
-    expect(() => decode(4, 4)).toThrow("bad one gave 4 numbers");
-    expect(() => decode(12, 12)).toThrow("bad one gave 12 numbers");
-    expect(
-      new PluginSet([{ name: "old", imageDecoder: image }]).decodeSamples(new Uint8Array(1), 3),
-    ).toBeUndefined();
+    expect(() => plugins.decodeImage(new Uint8Array(1))).toThrow("bad one gave 4 bytes");
   });
 
   it("makes one shaper for each font", () => {

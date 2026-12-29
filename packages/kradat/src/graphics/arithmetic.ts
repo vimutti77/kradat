@@ -1,4 +1,4 @@
-/** The arithmetic decoder (ITU-T T.800, annex C). JBIG2 has the same one. */
+/** The arithmetic decoder of JBIG2 (ITU-T T.88, annexes A and E). JPEG 2000 has the same one. */
 
 /** For each state: how likely the rarer bit is, and which state is next after the usual and the rare one */
 const STATES = [
@@ -28,24 +28,39 @@ for (let entry = 0; entry < 94; entry++) {
   AFTER_RARE[entry] = STATES[state * 3 + 2] * 2 + (SWITCHES.has(state) ? 1 - usual : usual);
 }
 
+/** How numbers begin: how many bits follow, and what to add to them */
+const NUMBERS = [
+  [2, 0],
+  [4, 4],
+  [6, 20],
+  [8, 84],
+  [12, 340],
+  [32, 4436],
+] as const;
+
 export class ArithmeticDecoder {
   /** The part of the data that is looked at. The upper 16 bits are compared with `size` */
   private code: number;
   private size = 0x8000;
   /** How many bits of `code` are left until it needs the next byte */
   private left = 0;
-  private at = 0;
+  private at: number;
 
   /** Behind the end, there is only what an encoder leaves out there */
-  constructor(private readonly data: Uint8Array) {
-    this.code = this.byte(0) << 16;
+  constructor(
+    private readonly data: Uint8Array,
+    start = 0,
+    private readonly end = data.length,
+  ) {
+    this.at = start;
+    this.code = this.byte(start) << 16;
     this.nextByte();
     this.code <<= 7;
     this.left -= 7;
   }
 
   private byte(at: number): number {
-    return at < this.data.length ? this.data[at] : 0xff;
+    return at < this.end ? this.data[at] : 0xff;
   }
 
   private nextByte(): void {
@@ -66,7 +81,7 @@ export class ArithmeticDecoder {
     }
   }
 
-  /** @param contexts What is known about each context: its state, and the usual bit as the lowest one */
+  /** @param contexts What is known about each context. They begin with 0 */
   bit(contexts: Uint8Array, context: number): number {
     const state = contexts[context];
     const share = SHARES[state];
@@ -110,5 +125,49 @@ export class ArithmeticDecoder {
     } while (!(this.size & 0x8000));
 
     return bit;
+  }
+
+  /**
+   * A whole number, or undefined for the mark that ends a list.
+   *
+   * @param contexts 512 of them for each kind of number
+   */
+  number(contexts: Uint8Array): number | undefined {
+    let before = 1;
+    const next = (): number => {
+      const bit = this.bit(contexts, before);
+
+      before = before < 256 ? (before << 1) | bit : (((before << 1) | bit) & 511) | 256;
+
+      return bit;
+    };
+    const isNegative = next();
+    let kind = 0;
+
+    while (kind < 5 && next()) {
+      kind++;
+    }
+
+    const [size, first] = NUMBERS[kind];
+    let value = 0;
+
+    for (let i = 0; i < size; i++) {
+      value = value * 2 + next();
+    }
+
+    value += first;
+
+    return isNegative ? (value === 0 ? undefined : -value) : value;
+  }
+
+  /** A number with a fixed count of bits. @param contexts Two to the power of `size` */
+  fixed(contexts: Uint8Array, size: number): number {
+    let value = 1;
+
+    for (let i = 0; i < size; i++) {
+      value = (value << 1) | this.bit(contexts, value);
+    }
+
+    return value - (1 << size);
   }
 }

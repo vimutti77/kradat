@@ -1,7 +1,6 @@
 /** Reads JPEG 2000 files: what the numbers of the image mean (annex I). */
 
-import { PdfError } from "kradat";
-
+import { PdfError } from "../../syntax/errors";
 import { ByteReader, isCodestream, readCodestream } from "./codestream";
 import { damaged } from "./errors";
 import { Budget } from "./packets";
@@ -52,15 +51,8 @@ export interface Channels {
   /** In their order. There can be more than the space has */
   colors: Plane[];
   opacity: Plane | undefined;
-  /** Whether the colors are already mixed with black by their opacity */
-  isMultiplied: boolean;
   space: Space;
 }
-
-const SIGNATURE = [0, 0, 0, 12, 0x6a, 0x50, 0x20, 0x20, 0x0d, 0x0a, 0x87, 0x0a];
-
-export const isJpeg2000 = (file: Uint8Array): boolean =>
-  isCodestream(file) || SIGNATURE.every((byte, i) => file[i] === byte);
 
 export function readPicture(file: Uint8Array): Picture {
   const header: Header = { definitions: [] };
@@ -244,7 +236,6 @@ export function readChannels(picture: Picture): Channels {
   return {
     colors,
     opacity: opacity ? all[opacity.channel] : last,
-    isMultiplied: opacity?.kind === 2,
     space,
   };
 }

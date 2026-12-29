@@ -1,6 +1,6 @@
 /** Decodes the numbers of small parts of an image, one bit of all of them after the other (annex D). */
 
-import { ArithmeticDecoder } from "./arithmetic";
+import { ArithmeticDecoder } from "../arithmetic";
 
 /** How parts can be coded (table A.19) */
 export const STYLE = {

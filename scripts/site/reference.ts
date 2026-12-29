@@ -168,20 +168,14 @@ export const referencePages: ReferencePage[] = [
   },
   {
     id: "plugins",
-    order: ["harfbuzz", "thaiBreak", "jpeg2000"],
+    order: ["harfbuzz", "thaiBreak"],
     name: "Plugins",
-    files: [
-      "kradat/plugins/",
-      "kradat/fonts/shaping",
-      "plugin-harfbuzz/",
-      "plugin-jpeg2000/",
-      "plugin-thai-break/",
-    ],
+    files: ["kradat/plugins/", "kradat/fonts/shaping", "plugin-harfbuzz/", "plugin-thai-break/"],
     title: "PdfPlugin: writing systems and image formats",
     description:
       "The plugins of Kradat and their options, and what a plugin of your own can add: words, glyphs and image formats.",
     intro:
-      "For the option `plugins` of `PdfDocument.load()` and `PdfDocument.create()`. `harfbuzz()` is in the package `@kradat/plugin-harfbuzz`, `thaiBreak()` in `@kradat/plugin-thai-break`, and `jpeg2000()` in `@kradat/plugin-jpeg2000`. A plugin of your own is a [PdfPlugin](plugins.md#PdfPlugin).",
+      "For the option `plugins` of `PdfDocument.load()` and `PdfDocument.create()`. `harfbuzz()` is in the package `@kradat/plugin-harfbuzz`, and `thaiBreak()` in `@kradat/plugin-thai-break`. A plugin of your own is a [PdfPlugin](plugins.md#PdfPlugin).",
   },
   {
     id: "objects",

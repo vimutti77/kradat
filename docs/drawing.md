@@ -256,10 +256,8 @@ page.drawImage(logo, { x: 40, y: 40, width: 120 });
 page.drawImage(logo, { x: 40, y: 200, width: 100, height: 100, fit: "cover" });
 ```
 
-The bytes can be those of a JPEG or PNG file, and with
-[`@kradat/plugin-jpeg2000`](../packages/plugin-jpeg2000/README.md) those of a JPEG 2000 file. With only a `width` or
-a `height`, the image keeps its proportions. With both, `fit` says what to do: `contain`, which is the default,
-`cover` or `stretch`.
+The bytes can be those of a JPEG or PNG file. With only a `width` or a `height`, the image keeps its
+proportions. With both, `fit` says what to do: `contain`, which is the default, `cover` or `stretch`.
 
 <img src="images/fit.png" width="630" alt="The same image with each value of fit">
 

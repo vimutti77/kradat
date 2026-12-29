@@ -1,7 +1,8 @@
 import { bytesOf, makeJpeg, makeProfile, readPngFile } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
+import { readFileSync } from "node:fs";
 
-import { type DecodedSamples, PluginSet } from "../plugins/plugins";
+import { HEIGHT, sampleAt, WIDTH } from "../../fixtures/jpeg2000/picture";
 import { PdfError } from "../syntax/errors";
 import { type DictEntries, PdfDict, PdfName, PdfStream, PdfString } from "../syntax/values";
 import { type ImageFile, imageFile } from "./image-file";
@@ -23,7 +24,7 @@ const imageOf = (data: number[], entries: DictEntries = {}): PdfStream =>
 
 /** The file of an image that has nothing to complain about */
 const fileOf = (data: Iterable<number>, entries?: DictEntries): ImageFile =>
-  imageFile(imageOf([...data], entries), undefined, new PluginSet(), error => {
+  imageFile(imageOf([...data], entries), undefined, error => {
     throw error;
   })!;
 
@@ -52,7 +53,6 @@ describe("Files of images", () => {
       type: "image/jpeg",
       extension: "jpg",
     });
-    expect(fileOf([1, 2], { Filter: name("JPXDecode") }).type).toBe("image/jp2");
   });
 
   // They were negatives in all programs, and nobody could know
@@ -337,11 +337,8 @@ describe("Files of images", () => {
     const scan = { Filter: name("JBIG2Decode") };
     const read = (entries: DictEntries) => {
       const told: string[] = [];
-      const file = imageFile(
-        imageOf([1, 2, 3, 4], entries),
-        undefined,
-        new PluginSet(),
-        ({ message }, outcome) => told.push(message + outcome),
+      const file = imageFile(imageOf([1, 2, 3, 4], entries), undefined, ({ message }, outcome) =>
+        told.push(message + outcome),
       );
 
       return { told, file };
@@ -366,7 +363,7 @@ describe("Files of images", () => {
     const image = imageOf([1, 2, 3, 4], { SMask: imageOf([1], { Filter: name("JBIG2Decode") }) });
 
     expect(() =>
-      imageFile(image, undefined, new PluginSet(), error => {
+      imageFile(image, undefined, error => {
         count++;
         throw error;
       }),
@@ -376,123 +373,155 @@ describe("Files of images", () => {
 });
 
 describe("Files of JPEG 2000 images", () => {
-  const JPX = { Filter: name("JPXDecode"), BitsPerComponent: undefined };
-  const SIZE = { width: 2, height: 1 };
+  const X = 17;
+  const Y = 20;
+  const parts = [0, 1, 2, 3].map(part => sampleAt(X, Y, part));
+  // Nothing in the document says how large they are
+  const JPX = {
+    Filter: name("JPXDecode"),
+    BitsPerComponent: undefined,
+    ColorSpace: undefined,
+    Width: undefined,
+    Height: undefined,
+  };
+  const load = (file: string): number[] => [
+    ...readFileSync(`packages/kradat/fixtures/jpeg2000/${file}`),
+  ];
+  const pngFrom = (file: string, entries: DictEntries = {}) =>
+    pngOf(load(file), { ...JPX, ...entries });
+  /** The numbers of one pixel in a row */
+  const pixel = ({ rows }: ReturnType<typeof readPngFile>, count: number, x = X, y = Y) =>
+    rows[y].slice(x * count, (x + 1) * count);
 
-  /** A plugin for images that begin with 9. It gives samples only if they are as many as needed */
-  const decoderOf = (samples: number[], more: Partial<DecodedSamples> = {}) =>
-    new PluginSet([
-      {
-        name: "decoder",
-        imageDecoder: {
-          canDecode: file => file[0] === 9,
-          decode: () => ({ ...SIZE, rgba: Uint8Array.of(1, 2, 3, 4, 5, 6, 7, 8) }),
-          decodeSamples: (_, components) =>
-            samples.length === components * 2
-              ? { ...SIZE, bits: 8, samples: Uint8Array.from(samples), ...more }
-              : undefined,
-        },
-      },
-    ]);
-  const read = (plugins: PluginSet, entries: DictEntries = {}, data = [9]): ImageFile =>
-    imageFile(imageOf(data, { ...JPX, ...entries }), undefined, plugins, error => {
-      throw error;
-    })!;
-  const pngFrom = (...args: Parameters<typeof read>) => readPngFile(read(...args).data);
+  it("are PNG files", () => {
+    const png = pngFrom("styles.jp2");
+    const gray = pngFrom("bypass.j2k", { ColorSpace: name("DeviceGray") });
 
-  it("are PNG files if a plugin reads them", () => {
-    const png = pngFrom(decoderOf([10, 20]));
-
-    expect([png.width, png.height, png.bits, png.type]).toEqual([2, 1, 8, 0]);
-    expect(png.rows).toEqual([[10, 20]]);
-    expect(read(decoderOf([10, 20]), {}, [8]).type).toBe("image/jp2");
-    expect(read(new PluginSet()).type).toBe("image/jp2");
+    expect([png.width, png.height, png.bits, png.type]).toEqual([WIDTH, HEIGHT, 8, 2]);
+    expect(pixel(png, 3)).toEqual(parts.slice(0, 3));
+    expect([gray.width, gray.height, gray.bits, gray.type]).toEqual([WIDTH, HEIGHT, 8, 0]);
+    expect(pixel(gray, 1)).toEqual([parts[0]]);
   });
 
   it("have the colors that the document says", () => {
-    const table = new PdfString(Uint8Array.of(1, 2, 3, 40, 50, 60));
-    const ColorSpace = [name("Indexed"), name("DeviceRGB"), 1, table];
-    const { rows, chunks } = pngFrom(decoderOf([1, 0], { bits: 4 }), { ColorSpace });
+    const table = new PdfString(Uint8Array.from({ length: 768 }, (_, i) => (i * 7) & 255));
+    const ColorSpace = [name("Indexed"), name("DeviceRGB"), 255, table];
+    const { rows, chunks } = pngFrom("bypass.j2k", { ColorSpace });
 
-    expect(rows[0].map(index => chunks.PLTE.slice(index * 3, index * 3 + 3))).toEqual([
-      [40, 50, 60],
-      [1, 2, 3],
-    ]);
-    // No ink is white
-    expect(
-      pngFrom(decoderOf([0, 0, 0, 0, 0, 255, 0, 0]), { ColorSpace: name("DeviceCMYK") }).rows,
-    ).toEqual([[255, 255, 255, 236, 0, 140]]);
+    expect(rows[Y][X]).toBe(parts[0]);
+    expect(chunks.PLTE.slice(3, 6)).toEqual([21, 28, 35]);
   });
 
   it("have the colors of the file if the document says nothing, or something else", () => {
-    const rows = [[1, 2, 3, 5, 6, 7]];
+    // The same ones in a document without JPEG 2000
+    const inks = pngOf(parts, { Width: 1, Height: 1, ColorSpace: name("DeviceCMYK") });
 
-    expect(pngFrom(decoderOf([10, 20]), { ColorSpace: undefined }).rows).toEqual(rows);
-    expect(pngFrom(decoderOf([10, 20]), { ColorSpace: name("DeviceCMYK") }).rows).toEqual(rows);
-    expect(pngFrom(decoderOf([10, 20]), { ColorSpace: undefined, SMaskInData: 1 }).rows).toEqual([
-      [1, 2, 3, 4, 5, 6, 7, 8],
-    ]);
+    expect(pixel(pngFrom("inks.j2k"), 3)).toEqual(pixel(inks, 3, 0, 0));
+    expect(pixel(pngFrom("styles.jp2", { ColorSpace: name("DeviceCMYK") }), 3)).toEqual(
+      parts.slice(0, 3),
+    );
+    expect(pixel(pngFrom("styles.jp2", { ColorSpace: name("Unknown") }), 3)).toEqual(
+      parts.slice(0, 3),
+    );
   });
 
-  it("can have any number of bits", () => {
-    const few = pngFrom(decoderOf([1, 3], { bits: 2 }));
-    const samples = Uint16Array.of(4095, 2048);
-    const many = pngFrom(decoderOf([0, 0], { bits: 12, samples }));
+  it("can have 16 bits", () => {
+    const png = pngFrom("deep.j2k");
 
-    // The numbers of two grays
-    expect(few.rows).toEqual([[1, 3]]);
-    expect([few.chunks.PLTE.slice(3, 6), few.chunks.PLTE.slice(9, 12)]).toEqual([
-      [85, 85, 85],
-      [255, 255, 255],
-    ]);
+    expect(png.bits).toBe(16);
+    expect(pixel(png, 2)).toEqual([parts[0], parts[0] ^ 0x5a]);
+  });
+
+  it("are as bright with any number of bits", () => {
+    /** The same file, but it says that the numbers have fewer bits. Most become the largest one */
+    const read = (file: string, bits: number) => {
+      const data = load(file);
+
+      data[42] = bits - 1;
+
+      return pngOf(data, JPX);
+    };
+    const [few, many] = [read("bypass.j2k", 4), read("deep.j2k", 12)];
+
+    expect(pixel(few, 1, 16, 8)).toEqual([15]);
+    expect(few.chunks.PLTE.slice(45)[0]).toBe(255);
+    expect(few.chunks.PLTE.slice(3, 6)).toEqual([17, 17, 17]);
     expect(many.bits).toBe(16);
-    expect(many.rows).toEqual([[255, 255, 0x80, 0x08]]);
+    expect(pixel(many, 2, 16, 8)).toEqual([255, 255]);
+  });
+
+  it("can have a color that nobody sees", () => {
+    const [gray] = parts;
+    const png = pngFrom("bypass.j2k", { ColorSpace: name("DeviceGray"), Mask: [gray, gray] });
+
+    expect(pixel(png, 2)).toEqual([gray, 0]);
+    expect(pixel(png, 2, 16, 8)).toEqual([255, 255]);
   });
 
   it("are not changed by `Decode`", () => {
-    expect(pngFrom(decoderOf([10, 20]), { Decode: [1, 0] }).rows).toEqual([[10, 20]]);
+    expect(pixel(pngFrom("bypass.j2k", { Decode: [1, 0] }), 1)).toEqual([parts[0]]);
   });
 
   it("can have their opacity in themselves", () => {
-    const image = decoderOf([10, 20], { opacity: Uint8Array.of(51, 255) });
+    // Three colors, and a fourth number that nothing is said about
+    const file = load("inks.j2k");
+    const mixed = file.findIndex((byte, i) => byte === 0xff && file[i + 1] === 0x52) + 8;
 
-    expect(pngFrom(image).rows).toEqual([[10, 20]]);
-    expect(pngFrom(image, { SMaskInData: 1 }).rows).toEqual([[10, 51, 20, 255]]);
-    // The first color is already darker by its opacity, which is a fifth
-    expect(pngFrom(image, { SMaskInData: 2 }).rows).toEqual([[50, 51, 20, 255]]);
+    file[mixed] = 1;
+
+    const read = (entries?: DictEntries) => pngOf(file, { ...JPX, ...entries });
+    const opaque = pixel(read(), 3);
+
+    expect(read().type).toBe(2);
+    expect(read({ SMaskInData: 1 }).type).toBe(6);
+    expect(pixel(read({ SMaskInData: 1 }), 4)).toEqual([...opaque, parts[3]]);
+    // The colors are already darker by it
+    expect(pixel(read({ SMaskInData: 2 }), 4)).toEqual([
+      ...opaque.map(part => Math.min(Math.round((part * 255) / parts[3]), 255)),
+      parts[3],
+    ]);
   });
 
   it("can be the opacity of others", () => {
-    const SMask = imageOf([9], JPX);
-    const plain = { Width: 2, Height: 1 };
-    const png = readPngFile(
-      imageFile(imageOf([1, 2], { ...plain, SMask }), undefined, decoderOf([10, 20]), error => {
-        throw error;
-      })!.data,
-    );
+    const SMask = imageOf(load("bypass.j2k"), JPX);
+    const Mask = imageOf(load("bypass.j2k"), { ...JPX, ImageMask: true });
+    const soft = pngOf([7], { Width: 1, Height: 1, SMask });
+    const hard = pngOf([7], { Width: 1, Height: 1, Mask });
 
-    expect(png.rows).toEqual([[1, 10, 2, 20]]);
+    expect(pixel(soft, 2)).toEqual([7, parts[0]]);
+    // In a stencil, 1 is what cannot be seen
+    expect(pixel(hard, 2)).toEqual([7, parts[0] >= 128 ? 0 : 255]);
+    expect(pixel(hard, 2, 2, 2)).toEqual([7, sampleAt(2, 2, 0) >= 128 ? 0 : 255]);
   });
 
-  it("stay as they are if the plugin cannot read them", () => {
-    const told: string[] = [];
-    const plugins = new PluginSet([
-      {
-        name: "decoder",
-        imageDecoder: {
-          canDecode: () => true,
-          decode: () => {
-            throw new PdfError("invalid-file", "It is damaged");
-          },
-        },
-      },
-    ]);
-    const file = imageFile(imageOf([9], JPX), undefined, plugins, ({ message }, outcome) =>
-      told.push(message + outcome),
-    );
+  it("can be stencils", () => {
+    const png = pngFrom("bypass.j2k", { ImageMask: true });
+    const isSet = (x: number, y: number) => (png.rows[y][x >> 3] >> (7 - (x & 7))) & 1;
 
-    expect(file).toEqual({ data: Uint8Array.of(9), type: "image/jp2", extension: "jp2" });
-    expect(told).toHaveLength(1);
-    expect(told[0]).toMatch(/damaged\n.*JPEG 2000/);
+    expect([png.width, png.height, png.bits]).toEqual([WIDTH, HEIGHT, 1]);
+    expect(png.chunks.tRNS).toEqual([255, 0]);
+    // They have no opacity besides, whatever the document says
+    expect(
+      fileOf(load("bypass.j2k"), { ...JPX, ImageMask: true, SMask: imageOf([1]) }).opacity,
+    ).toBeUndefined();
+
+    for (let x = 0; x < WIDTH; x++) {
+      expect(isSet(x, 5)).toBe(sampleAt(x, 5, 0) >> 7);
+    }
+  });
+
+  it("stay as they are if they cannot be read", () => {
+    const told: string[] = [];
+    const read = (entries: DictEntries) =>
+      imageFile(imageOf([9], entries), undefined, ({ message }, outcome) => {
+        told.push(message + outcome);
+      })!;
+    const file: ImageFile = { data: Uint8Array.of(9), type: "image/jp2", extension: "jp2" };
+
+    expect(read(JPX)).toEqual(file);
+    expect(read({ Width: 1, Height: 1, SMask: imageOf([9], JPX) }).opacity).toEqual(file);
+    expect(told).toHaveLength(2);
+    expect(told[0]).toMatch(/damaged.*\n.*JPEG 2000 file/);
+    expect(told[1]).toBe(told[0]);
   });
 });

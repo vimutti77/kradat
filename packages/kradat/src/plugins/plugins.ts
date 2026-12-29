@@ -14,20 +14,6 @@ export interface DecodedImage {
   rgba: Uint8Array;
 }
 
-/** The numbers of an image, for documents that say themselves which colors they are. */
-export interface DecodedSamples {
-  /** In pixels */
-  width: number;
-  /** In pixels */
-  height: number;
-  /** How many bits each number has: 1 to 16 */
-  bits: number;
-  /** The numbers of each pixel, row by row from the top. Up to 8 bits, they are bytes */
-  samples: Uint8Array | Uint16Array;
-  /** What can be seen of each pixel, from 0 to 255, if the file says so */
-  opacity?: Uint8Array;
-}
-
 /** Reads images in a format that kradat does not know. */
 export interface ImageDecoder {
   /**
@@ -37,13 +23,6 @@ export interface ImageDecoder {
   canDecode(file: Uint8Array): boolean;
   /** Read the pixels of a file. */
   decode(file: Uint8Array): DecodedImage;
-  /**
-   * The same before its numbers become colors, for images in PDF files. Undefined if there are
-   * fewer numbers than the document needs. Without this function, the colors of `decode()` count.
-   *
-   * @param components How many numbers each pixel should have
-   */
-  decodeSamples?(file: Uint8Array, components: number): DecodedSamples | undefined;
 }
 
 /** Fills any number of these places. Of plugins that do the same, the last one is asked. */
@@ -116,7 +95,7 @@ export function splitByScript<T extends { readonly script?: RegExp }>(
 }
 
 /** Decoders have errors of their own for files that are damaged. */
-function decodeWith<T>(name: string, decode: () => T): T {
+function decodeWith(name: string, decode: () => DecodedImage): DecodedImage {
   try {
     return decode();
   } catch (cause) {
@@ -179,48 +158,22 @@ export class PluginSet {
 
   /** Decode an image, or give undefined if no plugin can. */
   decodeImage(file: Uint8Array): DecodedImage | undefined {
-    const plugin = this.decoderOf(file);
-    const image = plugin && decodeWith(plugin.name, () => plugin.imageDecoder?.decode(file));
+    for (const { name, imageDecoder } of this.plugins) {
+      if (imageDecoder?.canDecode(file)) {
+        const image = decodeWith(name, () => imageDecoder.decode(file));
 
-    if (image) {
-      checkCount(plugin, image, image.rgba, 4);
+        if (image.rgba.length !== image.width * image.height * 4) {
+          throw new PdfError(
+            "invalid-use",
+            `The plugin ${name} gave ${image.rgba.length} bytes for an image of ` +
+              `${image.width} × ${image.height} pixels`,
+          );
+        }
+
+        return image;
+      }
     }
 
-    return image;
-  }
-
-  /** The numbers of an image, or undefined if no plugin can give so many for each pixel. */
-  decodeSamples(file: Uint8Array, components: number): DecodedSamples | undefined {
-    const plugin = this.decoderOf(file);
-    const image =
-      plugin &&
-      decodeWith(plugin.name, () => plugin.imageDecoder?.decodeSamples?.(file, components));
-
-    if (image) {
-      checkCount(plugin, image, image.samples, components);
-      checkCount(plugin, image, image.opacity, 1);
-    }
-
-    return image;
-  }
-
-  private decoderOf(file: Uint8Array): PdfPlugin | undefined {
-    return this.plugins.find(({ imageDecoder }) => imageDecoder?.canDecode(file));
-  }
-}
-
-/** Check that a plugin gave as many numbers as the image needs. */
-function checkCount(
-  { name }: PdfPlugin,
-  { width, height }: { width: number; height: number },
-  numbers: Uint8Array | Uint16Array | undefined,
-  each: number,
-): void {
-  if (numbers && numbers.length !== width * height * each) {
-    throw new PdfError(
-      "invalid-use",
-      `The plugin ${name} gave ${numbers.length} numbers for an image of ` +
-        `${width} × ${height} pixels`,
-    );
+    return undefined;
   }
 }

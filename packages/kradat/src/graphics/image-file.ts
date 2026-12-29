@@ -1,19 +1,14 @@
 /** Makes files of the images in PDF files (ISO 32000-1, 8.9). */
 
-import type { DecodedSamples, PluginSet } from "../plugins/plugins";
 import { PdfError } from "../syntax/errors";
-import {
-  type DecodedStream,
-  decodeStream,
-  DEFAULT_MAX_DECODED_SIZE,
-  filtersOf,
-} from "../syntax/filters";
+import { type DecodedStream, decodeStream, DEFAULT_MAX_DECODED_SIZE } from "../syntax/filters";
 import type { PdfDict, PdfStream } from "../syntax/values";
-import { type ColorSpace, GRAY, readColorSpace, RGB } from "./color-space";
+import { CMYK, type ColorSpace, GRAY, readColorSpace, RGB } from "./color-space";
 import { rowSize } from "./compress-pixels";
 import { decodeFax } from "./fax";
 import type { Ink } from "./fill";
 import { readJpeg } from "./jpeg";
+import { type DecodedImage, decodeJpeg2000 } from "./jpeg2000/jpeg2000";
 import { type PngPixels, writePng } from "./write-png";
 
 /** An image as a file of its own. */
@@ -44,7 +39,7 @@ export type ReportImage = (error: PdfError, outcome: string) => void;
 
 const NO_FILE = "\nThere is no file of it: toFile() gives undefined";
 const NO_OPACITY = "\nThe file of the picture does not have what is transparent";
-const AS_STORED = "\nThe picture stays as it is in the document, in the format JPEG 2000";
+const AS_STORED = "\nThe picture stays as it is in the document: a JPEG 2000 file";
 
 /** Data can end too early, but then most often the size is wrong if more than this is not there */
 const MAX_LOST_BYTES = 1 << 26;
@@ -109,139 +104,52 @@ export function attempt<T>(read: () => T, report?: (error: PdfError) => void): T
 export function imageFile(
   image: PdfStream,
   resources: PdfDict | undefined,
-  plugins: PluginSet,
   report: ReportImage,
   ink: Ink = { color: [0, 0, 0] },
 ): ImageFile | undefined {
   const { dict } = image;
   // Not inside of each other: what `report` throws would be reported again
-  const read = <T>(work: () => T, outcome: string): T | undefined =>
-    attempt(work, error => report(error, outcome));
-  const colors =
-    read(() => {
-      const readSpace = () => readColorSpace(dict.raw("ColorSpace"), resources);
+  const tryTo = <T>(read: () => T, outcome: string): T | undefined =>
+    attempt(read, error => report(error, outcome));
+  const load = (
+    stream: PdfStream,
+    outcome: string,
+    read: (decoded: DecodedStream) => Picture | ImageFile,
+  ): Picture | ImageFile | undefined => {
+    const decoded = tryTo(() => decodeStream(stream), outcome);
 
-      // Images in this format can say themselves what their colors are
-      return decodeWithPlugin(image, () => attempt(readSpace), plugins);
-    }, AS_STORED) ?? read(() => readColors(image, resources, ink), NO_FILE);
-  // Stencils cannot have one (table 89)
-  const visible =
-    colors && !dict.bool("ImageMask") ? (dict.stream("SMask") ?? dict.stream("Mask")) : undefined;
-  const mask =
-    visible &&
-    (read(() => decodeWithPlugin(visible, () => GRAY, plugins), AS_STORED) ??
-      read(() => readMask(visible, visible === dict.stream("SMask")), NO_OPACITY));
-
-  return colors && read(() => joinedFile(dict, colors, mask), NO_FILE);
-}
-
-/** What a plugin makes of a JPEG 2000 image. Undefined for all others, and if there is no plugin. */
-function decodeWithPlugin(
-  image: PdfStream,
-  readSpace: () => ColorSpace | undefined,
-  plugins: PluginSet,
-): Picture | undefined {
-  if (!filtersOf(image.dict).some(({ name }) => name === "JPXDecode")) {
-    return undefined;
-  }
-
-  const { data } = decodeStream(image);
-  const space = readSpace();
-  const decoded = space && plugins.decodeSamples(data, space.components);
-  // 1 for what can be seen, and 2 if the colors are already mixed with black by it (table 89)
-  const kind = image.dict.number("SMaskInData") ?? 0;
-
-  if (space && decoded) {
-    const { width, height, opacity } = decoded;
-
-    return {
-      ...pictureOf(decoded, space),
-      opacity:
-        opacity && kind > 0
-          ? { width, height, data: opacity, matte: kind === 2 ? [0, 0, 0] : undefined }
-          : undefined,
-    };
-  }
-
-  const own = plugins.decodeImage(data);
-
-  if (!own) {
-    return undefined;
-  }
-
-  const { width, height, rgba } = own;
-  const [colors, opacity] = [new Uint8Array(width * height * 3), new Uint8Array(width * height)];
-
-  for (let i = 0; i < opacity.length; i++) {
-    colors[i * 3] = rgba[i * 4];
-    colors[i * 3 + 1] = rgba[i * 4 + 1];
-    colors[i * 3 + 2] = rgba[i * 4 + 2];
-    opacity[i] = rgba[i * 4 + 3];
-  }
-
-  return {
-    ...pictureOf({ width, height, bits: 8, samples: colors }, RGB),
-    opacity: kind > 0 ? { width, height, data: opacity } : undefined,
-  };
-}
-
-/** Samples from a plugin as those of other images. Its `Decode` does not count (7.4.9). */
-function pictureOf({ width, height, bits, samples }: DecodedSamples, space: ColorSpace): Picture {
-  const { components } = space;
-  const last = 2 ** bits - 1;
-
-  if (bits <= 8) {
-    return {
-      samples: {
-        width,
-        height,
-        bits: 8,
-        components,
-        data: samples instanceof Uint8Array ? samples : Uint8Array.from(samples),
-      },
-      space,
-      // As if they went on up to the last byte
-      decode: space.ranges(bits).map((value, i, all) => {
-        const first = all[i & ~1];
-
-        return first + ((value - first) * 255) / last;
-      }),
-    };
-  }
-
-  const data = placeFor(samples.length * 2);
-
-  for (const [i, sample] of samples.entries()) {
-    const value = Math.round((sample * 0xffff) / last);
-
-    data[i * 2] = value >> 8;
-    data[i * 2 + 1] = value;
-  }
-
-  return {
-    samples: { width, height, bits: 16, components, data },
-    space,
-    decode: space.ranges(bits),
-  };
-}
-
-/** What is in the PDF file as other programs read it */
-function storedFile(
-  { data, imageFilter }: DecodedStream,
-  dict: PdfDict,
-  readSpace: () => ColorSpace,
-): ImageFile | undefined {
-  switch (imageFilter?.name) {
-    case "DCTDecode": {
-      const file = { data, type: "image/jpeg", extension: "jpg" } as const;
-
-      return isNegative(data, dict, attempt(readSpace)) ? { ...file, isInverted: true } : file;
+    if (decoded?.imageFilter?.name !== "JPXDecode") {
+      return decoded && tryTo(() => read(decoded), outcome);
     }
-    case "JPXDecode":
-      return { data, type: "image/jp2", extension: "jp2" };
-    default:
-      return undefined;
-  }
+
+    return (
+      tryTo(() => read(decoded), AS_STORED) ??
+      ({ data: decoded.data, type: "image/jp2", extension: "jp2" } as const)
+    );
+  };
+  const colors = load(image, NO_FILE, decoded => readColors(dict, decoded, resources, ink));
+  const mask = colors && tryTo(() => maskOf(dict), NO_OPACITY);
+  const visible =
+    mask &&
+    load(mask.image, NO_OPACITY, decoded => readMask(mask.image.dict, decoded, mask.isSoft));
+
+  return colors && tryTo(() => joinedFile(dict, colors, visible), NO_FILE);
+}
+
+/** The image that says what can be seen of another one. Soft ones have the opacity of each pixel. */
+function maskOf(dict: PdfDict): { image: PdfStream; isSoft: boolean } | undefined {
+  const soft = dict.stream("SMask");
+  const image = soft ?? dict.stream("Mask");
+
+  // Stencils cannot have one (table 89)
+  return image && !dict.bool("ImageMask") ? { image, isSoft: soft !== undefined } : undefined;
+}
+
+/** A JPEG file as it is in the PDF file */
+function jpegFile(data: Uint8Array, dict: PdfDict, space: ColorSpace | undefined): ImageFile {
+  const file = { data, type: "image/jpeg", extension: "jpg" } as const;
+
+  return isNegative(data, dict, space) ? { ...file, isInverted: true } : file;
 }
 
 /** Whether programs show a JPEG file the other way round than the PDF file asks for. */
@@ -264,16 +172,18 @@ function isNegative(file: Uint8Array, dict: PdfDict, space: ColorSpace | undefin
 
 /** The image without its opacity. */
 function readColors(
-  image: PdfStream,
+  dict: PdfDict,
+  decoded: DecodedStream,
   resources: PdfDict | undefined,
   ink: Ink,
 ): Picture | ImageFile {
-  const { dict } = image;
-  const decoded = decodeStream(image);
   const readSpace = (): ColorSpace => readColorSpace(dict.raw("ColorSpace"), resources);
-  const stored = storedFile(decoded, dict, readSpace);
 
-  if (!stored && dict.bool("ImageMask")) {
+  if (decoded.imageFilter?.name === "DCTDecode") {
+    return jpegFile(decoded.data, dict, attempt(readSpace));
+  }
+
+  if (dict.bool("ImageMask")) {
     const color = ink.color.map(toByte);
 
     // Where its samples are 1, there is nothing. Both have the same color, for programs that mix
@@ -287,7 +197,10 @@ function readColors(
     });
   }
 
-  return stored ?? readPicture(dict, decoded, readSpace());
+  // JPEG 2000 files can say themselves what their colors are
+  return decoded.imageFilter?.name === "JPXDecode"
+    ? readJpeg2000(dict, decoded.data, attempt(readSpace))
+    : readPicture(dict, decoded, readSpace());
 }
 
 /** The image together with its opacity, in one file if that is possible. */
@@ -347,20 +260,89 @@ const isReversed = (dict: PdfDict): boolean => dict.numbers("Decode")?.[0] === 1
 const isTooLarge = (first: Samples, second: Samples): boolean =>
   Math.max(first.width, second.width) * Math.max(first.height, second.height) > MAX_JOINED_PIXELS;
 
-/**
- * The image that says what can be seen of another one, in gray, or as the file that it is.
- *
- * @param isSoft Whether it has the opacity of each pixel, and is not a stencil
- */
-function readMask(mask: PdfStream, isSoft: boolean): Picture | ImageFile {
-  const decoded = decodeStream(mask);
-  const picture =
-    storedFile(decoded, mask.dict, () => GRAY) ?? readPicture(mask.dict, decoded, GRAY);
+/** What can be seen of another image, in gray, or as the file that it is. */
+function readMask(dict: PdfDict, decoded: DecodedStream, isSoft: boolean): Picture | ImageFile {
+  if (decoded.imageFilter?.name === "DCTDecode") {
+    return jpegFile(decoded.data, dict, GRAY);
+  }
+
+  if (isSoft) {
+    return decoded.imageFilter?.name === "JPXDecode"
+      ? readJpeg2000(dict, decoded.data, GRAY)
+      : readPicture(dict, decoded, GRAY);
+  }
 
   // In a stencil, 1 is what cannot be seen (8.9.6.3)
-  return isSoft || "type" in picture
-    ? picture
-    : { ...picture, decode: isReversed(mask.dict) ? [0, 1] : [1, 0] };
+  return { ...readPicture(dict, decoded, GRAY), decode: isReversed(dict) ? [0, 1] : [1, 0] };
+}
+
+const OWN_SPACES = { gray: GRAY, rgb: RGB, cmyk: CMYK };
+
+/** A picture in a JPEG 2000 file. Its size counts, and not that of the document (7.4.9). */
+function readJpeg2000(dict: PdfDict, file: Uint8Array, space: ColorSpace | undefined): Picture {
+  const image = decodeJpeg2000(file, space?.components);
+  const { width, height, opacity } = image;
+  // 1 for what can be seen, and 2 if the colors are already mixed with black by it (table 89)
+  const kind = dict.number("SMaskInData") ?? 0;
+
+  return {
+    ...pictureOf(image, space && !image.colors ? space : OWN_SPACES[image.colors ?? "gray"]),
+    opacity:
+      opacity && kind > 0
+        ? { width, height, data: opacity, matte: kind === 2 ? [0, 0, 0] : undefined }
+        : undefined,
+  };
+}
+
+/** Samples of a JPEG 2000 file as those of other images. The `Decode` of these does not count (7.4.9). */
+function pictureOf({ width, height, bits, samples }: DecodedImage, space: ColorSpace): Picture {
+  const { components } = space;
+  const last = 2 ** bits - 1;
+
+  if (samples instanceof Uint8Array) {
+    return {
+      samples: { width, height, bits: 8, components, data: samples },
+      space,
+      // As if they went on up to the last byte
+      decode: space.ranges(bits).map((value, i, all) => {
+        const first = all[i & ~1];
+
+        return first + ((value - first) * 255) / last;
+      }),
+    };
+  }
+
+  const data = placeFor(samples.length * 2);
+
+  for (const [i, sample] of samples.entries()) {
+    const value = Math.round((sample * 0xffff) / last);
+
+    data[i * 2] = value >> 8;
+    data[i * 2 + 1] = value;
+  }
+
+  return {
+    samples: { width, height, bits: 16, components, data },
+    space,
+    decode: space.ranges(bits),
+  };
+}
+
+/** A stencil in a JPEG 2000 file, with a bit for each pixel as in others. */
+function stencilOf({ width, height, bits, samples }: DecodedImage): Samples {
+  const size = rowSize(width, 1);
+  const data = placeFor(size * height);
+  const half = 2 ** (bits - 1);
+
+  for (const [i, sample] of samples.entries()) {
+    const x = i % width;
+
+    if (sample >= half) {
+      data[Math.floor(i / width) * size + (x >> 3)] |= 0x80 >> (x & 7);
+    }
+  }
+
+  return { width, height, bits: 1, components: 1, data };
 }
 
 function readPicture(dict: PdfDict, decoded: DecodedStream, space: ColorSpace): Picture {
@@ -375,6 +357,11 @@ function readSamples(
   { data, imageFilter: filter }: DecodedStream,
   components: number,
 ): Samples {
+  if (filter?.name === "JPXDecode") {
+    // Only stencils: all others have more than samples
+    return stencilOf(decodeJpeg2000(data, 1));
+  }
+
   const width = dict.number("Width") ?? 0;
   const height = dict.number("Height") ?? 0;
   const isStencil = dict.bool("ImageMask") === true;

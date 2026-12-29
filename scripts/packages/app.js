@@ -4,7 +4,6 @@
  */
 
 import { harfbuzz } from "@kradat/plugin-harfbuzz";
-import { jpeg2000 } from "@kradat/plugin-jpeg2000";
 import { thaiBreak } from "@kradat/plugin-thai-break";
 import { checkSignatures, readP12, sign } from "@kradat/sign";
 import { verifyStandards } from "@kradat/standards";
@@ -12,10 +11,8 @@ import { Font, PdfDocument, PdfError } from "kradat";
 
 /** @param {(name: string) => Promise<Uint8Array | ArrayBuffer>} load Gives the bytes of a file */
 export async function run(load) {
-  const [fontFile, logo, scan, p12] = await Promise.all(
-    ["font.ttf", "logo.png", "scan.jp2", "rsa.p12"].map(load),
-  );
-  const plugins = [await harfbuzz(), thaiBreak({ words: ["บางน้ำเปรี้ยว"] }), jpeg2000()];
+  const [fontFile, logo, p12] = await Promise.all(["font.ttf", "logo.png", "rsa.p12"].map(load));
+  const plugins = [await harfbuzz(), thaiBreak({ words: ["บางน้ำเปรี้ยว"] })];
   const font = Font.load(fontFile);
   const pdf = PdfDocument.create({ plugins });
   const page = pdf.addPage();
@@ -23,7 +20,6 @@ export async function run(load) {
 
   pdf.info.title = "Water bill";
   page.drawImage(logo, { x: 40, y: 20, width: 20 });
-  page.drawImage(scan, { x: 80, y: 20, width: 20 });
   page.drawText("Invoice INV-001", { x: 40, y: 60, font: "Helvetica-Bold" });
 
   const { lines } = page.drawText("สั่งครัวซองต์ไปส่งที่อำเภอบางน้ำเปรี้ยว", {
@@ -75,7 +71,6 @@ export async function run(load) {
   verifyStandards(wrong, ["PDF/A-3u"]);
 
   const notKept = PdfDocument.load(wrong.save()).standards;
-  const picture = jpeg2000().imageDecoder?.decode(new Uint8Array(scan));
   // The types say that this is possible, which is not so for all arrays of bytes
   const blob = new Blob([file, signed, attachment, check.signedFile]);
 
@@ -89,8 +84,6 @@ export async function run(load) {
     attachment: new TextDecoder().decode(attachment),
     isComplete: blob.size === file.length + 2 * signed.length + attachment.length,
     standards: [kept, refused, notKept],
-    images: merged.pages[0].readImages().map(image => [image.width, image.toFile()?.type]),
-    pixels: picture?.rgba.reduce((sum, part) => sum + part, 0),
     signature: [check.isIntact, check.reason, check.certificate?.name],
   };
 }

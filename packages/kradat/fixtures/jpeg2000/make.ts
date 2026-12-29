@@ -1,6 +1,6 @@
 /**
  * Makes the images of the tests with OpenJPEG 2.5, one for each way to code them. Run it with the
- * folder of its programs: `bun packages/plugin-jpeg2000/fixtures/make.ts <folder>`.
+ * folder of its programs: `bun packages/kradat/fixtures/jpeg2000/make.ts <folder>`.
  */
 
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";

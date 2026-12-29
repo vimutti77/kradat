@@ -28,7 +28,7 @@ bun run sponsors        # puts the names and logos of sponsors into README.md. T
 
 ```
 packages/
-  kradat/            the library
+  kradat/            the library. fixtures/jpeg2000/make.ts makes images for its tests, with OpenJPEG
     src/
       syntax/      bytes ↔ objects: reader, filters, cross-references, encryption, writer
       fonts/       font files, encodings, embedding
@@ -41,7 +41,6 @@ packages/
       index.ts     the public API, and nothing else
   plugin-harfbuzz/   writes Arabic, Khmer, the scripts of India and others
   plugin-thai-break/ finds more Thai words than the platform
-  plugin-jpeg2000/   reads JPEG 2000 images. fixtures/make.ts makes those of its tests, with OpenJPEG
   sign/              digital signatures. fixtures/make.sh makes the keys for its tests, and
                      make-signed.ts the signed files
   standards/         the rules of standards that documents can follow: PDF/A and PDF/UA

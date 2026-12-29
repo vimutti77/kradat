@@ -1,4 +1,4 @@
-import { PdfError } from "kradat";
+import { PdfError } from "../../syntax/errors";
 
 export const damaged = (what: string): PdfError =>
   new PdfError("invalid-file", `A JPEG 2000 image is damaged: ${what}`);

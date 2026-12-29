@@ -1,7 +1,6 @@
 /** Reads how an image is coded, and finds the data of its tiles (annex A). */
 
-import { PdfError } from "kradat";
-
+import { PdfError } from "../../syntax/errors";
 import { damaged, unsupported } from "./errors";
 
 /** What every number of one color is */

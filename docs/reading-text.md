@@ -91,6 +91,8 @@ for (const [index, image] of page.readImages().entries()) {
 ```
 
 - Most photos are JPEG files, which come out as they were put in. Others become PNG files.
+- JPEG 2000 files also become PNG files, because few programs open them. This can take a while: about half a second for
+  a scan of a page, A4 in color with 200 dots per inch.
 - An image that is on the page more than once is there as often, and all of them have the same `ref`.
 - Images have their own size in pixels, and `box` and `quad` say where they are on the page.
 - PNG files are as transparent as the image. JPEG files cannot be, and have a background instead, which is often black
@@ -102,12 +104,11 @@ for (const [index, image] of page.readImages().entries()) {
 - An image in a pattern is there once for each shape that the pattern fills, and not for each tile. Its `box` is in the
   tile over the middle of the shape.
 - Colors for printing become those of screens. This is close, but not exact.
-- JPEG 2000 files also come out as they are, but few programs open them. With
-  [`@kradat/plugin-jpeg2000`](../packages/plugin-jpeg2000/README.md), they become PNG files.
 
 Kradat cannot read images with JBIG2, which some scanners make, and damaged ones. That is
 [no reason to stop](documents.md#what-is-no-reason-to-stop): an error during development, and a warning in production,
-where `toFile()` gives `undefined`. If only the opacity cannot be read, you get the file without it.
+where `toFile()` gives `undefined`. A JPEG 2000 file that it cannot read comes out as it is in the document, as a
+`.jp2` file. If only the opacity cannot be read, you get the file without it.
 
 What looks like an image can also be drawn with lines and text, such as many logos and charts. That is not one of the
 images.

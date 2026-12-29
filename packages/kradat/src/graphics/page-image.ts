@@ -43,17 +43,16 @@ export class PageImage {
   }
 
   /**
-   * The image as a file: a JPEG or JPEG 2000 file as it was put into the document, and a PNG file of
-   * all others. With a plugin that reads JPEG 2000, a PNG file of those as well. Stencils have the
-   * color that the page draws them with.
+   * The image as a file: a JPEG file as it was put into the document, and a PNG file of all others.
+   * Stencils have the color that the page draws them with.
    *
    * Images that Kradat cannot read are an error during development. In production, that is a warning
-   * and the result is undefined, or `onError` of the document decides.
+   * and the result is undefined, or `onError` of the document decides. Only JPEG 2000 files stay as
+   * they are then.
    */
   toFile(): ImageFile | undefined {
-    const { context } = this;
     const report: ReportImage = (error, outcome) =>
-      context.report(error, [error.message + outcome], outcome);
+      this.context.report(error, [error.message + outcome], outcome);
     const ink = this.image.dict.bool("ImageMask")
       ? attempt(
           () => inkOf(this.fill),
@@ -61,7 +60,7 @@ export class PageImage {
         )
       : undefined;
 
-    return imageFile(this.image, this.resources, context.plugins, report, ink);
+    return imageFile(this.image, this.resources, report, ink);
   }
 }
 

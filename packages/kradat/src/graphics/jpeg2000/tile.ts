@@ -1,7 +1,6 @@
 /** Makes the numbers of a tile from its packets (annexes B, E and G). */
 
-import { PdfError } from "kradat";
-
+import { PdfError } from "../../syntax/errors";
 import { type BandKind, decodeBlock } from "./code-block";
 import type { Component, ComponentStyle, ImageSize, TileData } from "./codestream";
 import { countTiles } from "./codestream";

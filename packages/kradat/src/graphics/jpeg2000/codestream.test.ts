@@ -1,13 +1,13 @@
 import { describe, expect, it } from "bun:test";
-import { PdfError } from "kradat";
 import { readFileSync } from "node:fs";
 
-import { sampleAt } from "../fixtures/picture";
+import { sampleAt } from "../../../fixtures/jpeg2000/picture";
+import { PdfError } from "../../syntax/errors";
 import { joinBytes } from "./codestream";
 import { readPicture } from "./jp2";
 
 const load = (name: string): Uint8Array =>
-  Uint8Array.from(readFileSync(`packages/plugin-jpeg2000/fixtures/${name}`));
+  Uint8Array.from(readFileSync(`packages/kradat/fixtures/jpeg2000/${name}`));
 
 const u16 = (value: number): number[] => [value >> 8, value & 255];
 const u32 = (value: number): number[] => [...u16(value >>> 16), ...u16(value & 0xffff)];

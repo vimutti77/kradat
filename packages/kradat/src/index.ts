@@ -126,7 +126,7 @@ export type {
   TextRun,
   TextStyle,
 } from "./graphics/text-layout";
-export type { DecodedImage, DecodedSamples, ImageDecoder, PdfPlugin } from "./plugins/plugins";
+export type { DecodedImage, ImageDecoder, PdfPlugin } from "./plugins/plugins";
 export { PdfError, type PdfErrorCode, type PdfErrorOptions } from "./syntax/errors";
 export { type DecodedStream, decodeStream } from "./syntax/filters";
 // Only for @kradat/sign and @kradat/standards, so not in the documentation. They cannot be marked as internal,
