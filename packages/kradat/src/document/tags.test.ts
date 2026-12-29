@@ -536,13 +536,13 @@ describe("Documents that were loaded", () => {
   const FONT = "/Resources<</Font<</F0<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>>>";
 
   /** A page with tags in two other ways: numbers in the resources, and elements without lists */
-  const load = (page = "") =>
+  const load = (page = "", mark = 4) =>
     PdfDocument.load(
       makePdf({
         objects: {
           ...ONE_PAGE,
           1: "<</Type/Catalog/Pages 2 0 R/MarkInfo<</Marked true>>/StructTreeRoot 5 0 R>>",
-          3: `<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 100]/Contents 4 0 R/StructParents 3${FONT}/Properties<</M<</MCID 4>>>>>>${page}>>`,
+          3: `<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 100]/Contents 4 0 R/StructParents 3${FONT}/Properties<</M<</MCID ${mark}>>>>>>${page}>>`,
           4: streamSource("/P/M BDC BT /F0 9 Tf (Old) Tj ET EMC"),
           5: "<</Type/StructTreeRoot/K 6 0 R/ParentTree<</Kids[7 0 R 7 0 R]>>>>",
           6: "<</S/Document/P 5 0 R/K 8 0 R>>",
@@ -570,6 +570,15 @@ describe("Documents that were loaded", () => {
       expect(parents).toHaveLength(2);
       expect((deref(parents[1]) as PdfValue[]).slice(4).map(deref)).toEqual(kids);
     }
+  });
+
+  it("do not make a list for numbers that are much too high", () => {
+    const pdf = load("", 20_000_000);
+
+    pdf.pages[0].drawText("New", { ...AT, tag: "h1" });
+
+    // With a hundred times as many, this took all memory
+    expect(partsOf(saved(pdf).pages[0]).get(5)).toBe("New");
   });
 
   it("change nothing in the file if nothing is drawn", () => {

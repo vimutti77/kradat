@@ -122,6 +122,12 @@ const KINDS: Record<TagName, Kind> = {
 /** What has only the tags that name it in `inside` */
 const STRICT: ReadonlySet<TagName | undefined> = new Set<TagName>([...LISTS, ...ROWS, "tr"]);
 
+/**
+ * More parts than any page has. The numbers of damaged files can be much higher, and each of those
+ * below takes space in a list.
+ */
+export const MAX_MARK = 1_000_000;
+
 /** Elements that are nothing without their annotation */
 const FOR_ANNOTATIONS = new Set(["Annot", "Form", "Link"]);
 

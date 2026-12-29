@@ -5,7 +5,7 @@ import { ContentWriter, Resources } from "../graphics/content";
 import type { DrawingContext } from "../graphics/context";
 import type { Matrix } from "../graphics/matrix";
 import { readContent } from "../graphics/read-content";
-import { TaggedContent } from "../graphics/tags";
+import { MAX_MARK, TaggedContent } from "../graphics/tags";
 import { ByteBuffer } from "../syntax/bytes";
 import { decodeStream } from "../syntax/filters";
 import { deref, PdfDict, PdfName, PdfStream, type PdfValue, toDict } from "../syntax/values";
@@ -211,7 +211,9 @@ function guardFor(content: Uint8Array, resources: PdfDict): Guard {
     }
 
     if (operator === "BDC") {
-      marks = Math.max(marks, (markOf(operands, resources) ?? -1) + 1);
+      const mark = markOf(operands, resources) ?? -1;
+
+      marks = mark < MAX_MARK ? Math.max(marks, mark + 1) : marks;
     }
 
     if (end) {
