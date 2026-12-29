@@ -21,6 +21,10 @@ describe("workflows", () => {
       it(`${file} runs only after a push, which forks cannot do`, () => {
         expect(source).toContain("github.event.workflow_run.event == 'push'");
       });
+
+      it(`${file} does not take the code that the other workflow ran for`, () => {
+        expect(source).not.toContain("github.event.workflow_run.head_");
+      });
     }
   }
 });
