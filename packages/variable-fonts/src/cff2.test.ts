@@ -10,7 +10,7 @@ import {
   trueTypeTables,
 } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
-import { DictOp, Font, PdfDocument, type PdfError, type TrueTypeFont } from "kradat";
+import { DictOp, Font, PdfDocument, type PdfError, type TrueTypeFont, u16, u32 } from "kradat";
 
 import { Op } from "./cff2-outline";
 import { variableFont } from "./variable-font";
@@ -284,15 +284,16 @@ describe("CFF2 fonts", () => {
       // -10 and 10 (as steps), and what changes in both regions
       ...[...[0, 10, 3, 0, 4, 0, 2].flatMap(number), DictOp.Blend, BlueValues],
       ...[...number(80), StdHW],
-      // 0.0375
-      ...[30, 0xa0, 0x37, 0x5f, Escape, BlueScale],
+      // 0.0375, and 0.01 less for the boldest
+      ...[...[30, 0xa0, 0x37, 0x5f], ...[30, 0xe0, 0xa0, 0x1f], ...[0, 1].flatMap(number)],
+      ...[DictOp.Blend, Escape, BlueScale],
     ];
     const [group] = load(makeFont({ glyphs: [[], program(1, "HMoveTo")], hints }), 50).cff!.groups;
 
     // 1.5 and 13.5, where the second one is a step from the first
     expect(group.hints.get(BlueValues)?.values).toEqual([2, 12]);
     expect(group.hints.get(StdHW)?.values).toEqual([80]);
-    expect(group.hints.get(0x0c00 + BlueScale)?.values[0]).toBeCloseTo(0.0375, 6);
+    expect(group.hints.get(0x0c00 + BlueScale)?.values[0]).toBeCloseTo(0.0325, 6);
   });
 
   it("get their widths from another table", () => {
@@ -325,26 +326,39 @@ describe("CFF2 fonts", () => {
     const StdHW = 10;
     const outline = program(-107, "CallSubr", "HMoveTo");
     const hints = (value: number) => [139 + value, StdHW];
-    const file = makeFont({
-      glyphs: [[], outline, outline, outline],
-      ...{ subrs: [program(5)], hints: hints(50) },
-      others: [
-        { subrs: [program(6)], hints: hints(60) },
-        { subrs: [program(7)], hints: hints(70) },
+    // The last group is not there, so its glyph gets the one before
+    const selects = [
+      // The number for each glyph, or ranges: where they start, their group, and at last the end
+      [0, 0, 2, 1, 9],
+      [3, ...u16(4), ...[0, 2, 1, 9].flatMap((group, glyph) => [...u16(glyph), group]), ...u16(4)],
+      [
+        ...[4, ...u32(4)],
+        ...[0, 2, 1, 9].flatMap((group, glyph) => [...u32(glyph), ...u16(group)]),
+        ...u32(4),
       ],
-      // The last group is not there, so it gets the one before
-      groups: [0, 2, 1, 9],
-    });
-    const cff = load(file).cff!;
+    ];
 
-    expect([1, 2, 3].map(glyph => linesOf(cff.outline(glyph).data)[0])).toEqual([
-      "501 7 HMoveTo",
-      "502 6 HMoveTo",
-      "503 7 HMoveTo",
-    ]);
-    expect(
-      [0, 1, 2, 3].map(glyph => cff.groups[cff.groupOf(glyph)].hints.get(StdHW)?.values),
-    ).toEqual([[50], [70], [60], [70]]);
+    for (const select of selects) {
+      const file = makeFont({
+        glyphs: [[], outline, outline, outline],
+        ...{ subrs: [program(5)], hints: hints(50) },
+        others: [
+          { subrs: [program(6)], hints: hints(60) },
+          { subrs: [program(7)], hints: hints(70) },
+        ],
+        select,
+      });
+      const cff = load(file).cff!;
+
+      expect([1, 2, 3].map(glyph => linesOf(cff.outline(glyph).data)[0])).toEqual([
+        "501 7 HMoveTo",
+        "502 6 HMoveTo",
+        "503 7 HMoveTo",
+      ]);
+      expect(
+        [0, 1, 2, 3].map(glyph => cff.groups[cff.groupOf(glyph)].hints.get(StdHW)?.values),
+      ).toEqual([[50], [70], [60], [70]]);
+    }
   });
 
   it("can be in documents", () => {

@@ -279,15 +279,15 @@ export interface Cff2Source extends Cff2Group {
   glyphs: number[][];
   /** Subroutines for all groups */
   globalSubrs?: number[][];
-  /** Groups besides the first one, and which of them each glyph belongs to */
+  /** Groups besides the first one, and the table that says which of them each glyph belongs to */
   others?: Cff2Group[];
-  groups?: number[];
+  select?: number[];
   store?: number[];
 }
 
 /** The table CFF2 */
 export function makeCff2(source: Cff2Source): number[] {
-  const { glyphs, globalSubrs = [], others = [], groups, store } = source;
+  const { glyphs, globalSubrs = [], others = [], select = [], store } = source;
   const number = (value: number) => [29, ...u32(value)];
   const index = (items: readonly number[][]) => {
     const offsets = [1];
@@ -311,7 +311,6 @@ export function makeCff2(source: Cff2Source): number[] {
   const outlinesAt = 5 + topSize + globals.length;
   const storeAt = outlinesAt + outlines.length;
   const selectAt = storeAt + variations.length;
-  const select = groups ? [0, ...groups] : [];
   const fontsAt = selectAt + select.length;
   const fonts = (start: number) => {
     let at = start;

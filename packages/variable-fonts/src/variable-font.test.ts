@@ -22,7 +22,7 @@ import {
   withOtherFeatures,
 } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
-import { Binary, Font, PdfDocument, type PdfError, TrueTypeFont, u16 } from "kradat";
+import { Binary, Font, PdfDocument, type PdfError, TrueTypeFont, u16, u32 } from "kradat";
 
 import { componentsOf } from "./components";
 import { readOutlines } from "./glyph-variations";
@@ -205,6 +205,35 @@ describe("Variable fonts", () => {
     expect(left(both, { wght: 650, wdth: 87.5 })).toBe(60 + 5 + 50 + 250);
   });
 
+  // Offsets of 16 bits lead to half of 128 KB
+  it("can have long outlines", () => {
+    const hints = Array.from({ length: 50_000 }, (_, i) => i & 0xff);
+    // One point, which moves
+    const glyph = (x: number) => [
+      ...[1, x, 0, x, 0, 0, hints.length].flatMap(u16),
+      ...[...hints, 1, ...u16(x), ...u16(0), 0],
+    ];
+    const outlines = [100, 200, 300].map(glyph);
+    const file = joinTables({
+      ...trueTypeTables(GLYPHS.slice(0, 3)),
+      glyf: outlines.flat(),
+      loca: [0, 1, 2, 3].flatMap(count => u32(count * outlines[0].length)),
+      head: trueTypeTables(GLYPHS).head.with(51, 1),
+      fvar: makeFvar([WEIGHT]),
+      gvar: makeGvar(
+        1,
+        outlines.map(() => [{ peak: [1], x: [7, 0, 0, 0, 0], y: [0, 0, 0, 0, 0] }]),
+      ),
+    });
+    const font = load(file, { wght: 900 });
+
+    expect([0, 1, 2].map(glyph => outlineOf(font, glyph).points)).toEqual([
+      "107,0",
+      "207,0",
+      "307,0",
+    ]);
+  });
+
   it("move the parts of glyphs that are made of others", () => {
     const file = makeVariable({
       changes: [
@@ -359,6 +388,10 @@ describe("Variable fonts", () => {
     expect(load(others({}), { wght: 700 }).name).toBe("TestFamily-Bold");
     expect(load(others({ 25: "TestVF" }), { wght: 700 }).name).toBe("TestVF-Bold");
     expect(load(others({ 260: "Own-Heavy" }), { wght: 700 }).name).toBe("Own-Heavy");
+
+    const nameless = makeVariable({ tables: { fvar: makeFvar([WEIGHT], [[258, 700]]) } });
+
+    expect(load(nameless, { wght: 700 }).name).toBe("TestFont_700wght");
   });
 
   it("have measures of their own", () => {
