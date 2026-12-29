@@ -1,26 +1,73 @@
 /** Writes text that is laid out (ISO 32000-1, 9.4). */
 
+import type { LinkTarget } from "../annotations/target";
+import { directionOf } from "../fonts/bidi";
 import type { DocumentFonts } from "../fonts/document-font";
 import { isInvisible, type ShapedGlyph } from "../fonts/shaping";
 import { type PdfArray, PdfDict, PdfName, type PdfRef, PdfString } from "../syntax/values";
+import type { Color } from "./color";
 import type { ContentWriter, Resources } from "./content";
-import type { TextFragment, TextLayout } from "./text-layout";
+import { type Gradient, isGradient } from "./gradient";
+import { type Box, boxAround, type Point } from "./matrix";
+import type { TextFragment, TextLayout, TextLine } from "./text-layout";
 
 /** Below the letters and thick enough for all fonts, as parts of the size */
 const UNDERLINE = { y: 0.1, height: 0.06 };
 /** Through the middle of small letters */
 const STRIKETHROUGH = { y: -0.28, height: 0.06 };
 
-/** Draws text with its top left corner at a position, with y going down. */
+/**
+ * What each gradient of a text goes over: all parts that have it together. Their height is that of
+ * the letters, and not of the line, because others in it can be much larger. Undefined for none.
+ */
+export function gradientBoxes(
+  layout: TextLayout,
+  x: number,
+  y: number,
+): Map<Gradient, Box> | undefined {
+  let corners: Map<Gradient, Point[]> | undefined;
+
+  for (const line of layout.lines) {
+    for (const { style, font, x: left, width } of line.fragments) {
+      const { color, size, rise } = style;
+
+      // Most texts have none, so this has to be quick
+      if (isGradient(color)) {
+        corners ??= new Map();
+
+        const known = corners.get(color) ?? [];
+        const { ascent, descent } = font.metrics;
+        const [start, bottom] = [x + line.x + left, y + line.baseline - rise];
+
+        corners.set(color, known);
+        known.push(
+          { x: start, y: bottom - (ascent * size) / 1000 },
+          { x: start + width, y: bottom - (descent * size) / 1000 },
+        );
+      }
+    }
+  }
+
+  return (
+    corners && new Map(Array.from(corners, ([gradient, points]) => [gradient, boxAround(points)]))
+  );
+}
+
+/**
+ * Draws text with its top left corner at a position, with y going down.
+ *
+ * @param setColor Writes what makes the next letters have a color
+ */
 export function drawLayout(
   target: { out: ContentWriter; resources: Resources },
   fonts: DocumentFonts,
   layout: TextLayout,
   x: number,
   y: number,
+  setColor: (color: Color | Gradient) => void,
 ): void {
   const { out } = target;
-  const writer = new TextWriter(target, fonts);
+  const writer = new TextWriter(target, fonts, setColor);
 
   if (layout.lines.some(line => line.fragments.length > 0)) {
     out.op("BT");
@@ -40,8 +87,8 @@ export function drawLayout(
         ...(style.underline ? [UNDERLINE] : []),
         ...(style.strikethrough ? [STRIKETHROUGH] : []),
       ]) {
+        setColor(style.color);
         out
-          .color(style.color, "fill")
           .op(
             "re",
             x + line.x + left,
@@ -53,6 +100,108 @@ export function drawLayout(
       }
     }
   }
+}
+
+/** A part of a line that leads somewhere */
+export interface TextLink {
+  box: Box;
+  text: string;
+  link: LinkTarget;
+}
+
+/** Whether two parts of a text lead to the same place, or both to none. */
+function isSameLink(a: LinkTarget | undefined, b: LinkTarget | undefined): boolean {
+  if (a === b || !a || !b) {
+    return a === b;
+  }
+
+  const [first, second] = [new Map(Object.entries(a)), new Map(Object.entries(b))];
+
+  return [...first.keys(), ...second.keys()].every(key => first.get(key) === second.get(key));
+}
+
+/** The fragments of a line in the order for reading */
+const inOrder = ({ text, fragments }: TextLine): readonly TextFragment[] =>
+  directionOf(text) === "rtl" ? fragments.toReversed() : fragments;
+
+/** The parts of a text with the same link, or with none, in the order for reading. */
+export function partsOf(layout: TextLayout): Array<{ link?: LinkTarget; layout: TextLayout }> {
+  const parts: Array<{ link?: LinkTarget; lines: Map<TextLine, TextFragment[]> }> = [];
+
+  for (const line of layout.lines) {
+    for (const fragment of inOrder(line)) {
+      const { link } = fragment.style;
+      let part = parts.at(-1);
+
+      // The space at the end of a line has no link, but the link can go on after it
+      if (!part || !(isSameLink(part.link, link) || fragment.text.trim() === "")) {
+        part = { link, lines: new Map() };
+        parts.push(part);
+      }
+
+      const fragments = part.lines.get(line);
+
+      if (fragments) {
+        fragments.push(fragment);
+      } else {
+        part.lines.set(line, [fragment]);
+      }
+    }
+  }
+
+  return parts.map(({ link, lines }) => ({
+    link,
+    layout: {
+      ...layout,
+      lines: Array.from(lines, ([line, fragments]) => ({
+        ...line,
+        fragments: fragments.sort((a, b) => a.x - b.x),
+      })),
+    },
+  }));
+}
+
+/**
+ * The parts of a text that lead somewhere, with a box for each line. One area for several lines would
+ * be easier, but some viewers take all of the box around it.
+ */
+export function linksOf(layout: TextLayout, x: number, y: number): TextLink[] {
+  const links: TextLink[] = [];
+
+  for (const line of layout.lines) {
+    // Most texts have none, so this has to be quick
+    if (!line.fragments.some(({ style }) => style.link)) {
+      continue;
+    }
+
+    let last: TextLink | undefined;
+
+    for (const { style, text, x: left, width } of inOrder(line)) {
+      if (!style.link || width <= 0) {
+        last = undefined;
+        continue;
+      }
+
+      const start = x + line.x + left;
+
+      if (last && isSameLink(last.link, style.link)) {
+        // A part of it has another font or color
+        const { box } = last;
+        const end = Math.max(box.x + box.width, start + width);
+
+        box.x = Math.min(box.x, start);
+        box.width = end - box.x;
+        last.text += text;
+      } else {
+        const box = { x: start, y: y + line.y, width, height: line.height };
+
+        last = { box, text, link: style.link };
+        links.push(last);
+      }
+    }
+  }
+
+  return links;
 }
 
 /** Divide glyphs into words, with the spaces behind them. */
@@ -105,6 +254,7 @@ class TextWriter {
   constructor(
     target: { out: ContentWriter; resources: Resources },
     private readonly fonts: DocumentFonts,
+    private readonly setColor: (color: Color | Gradient) => void,
   ) {
     this.out = target.out;
     this.resources = target.resources;
@@ -115,7 +265,7 @@ class TextWriter {
     const documentFont = this.fonts.get(font);
 
     if (style.color !== this.color) {
-      out.color(style.color, "fill");
+      this.setColor(style.color);
       this.color = style.color;
     }
 
@@ -189,12 +339,18 @@ class TextWriter {
     const { codes, codeSize } = this;
 
     if (codes.length > 0) {
-      this.parts.push(
-        new PdfString(
-          Uint8Array.from(codeSize === 1 ? codes : codes.flatMap(code => [code >> 8, code & 0xff])),
-          codeSize === 2,
-        ),
-      );
+      const bytes = new Uint8Array(codes.length * codeSize);
+      let at = 0;
+
+      for (const code of codes) {
+        if (codeSize === 2) {
+          bytes[at++] = code >> 8;
+        }
+
+        bytes[at++] = code;
+      }
+
+      this.parts.push(new PdfString(bytes, codeSize === 2));
       this.codes = [];
     }
   }

@@ -1,17 +1,27 @@
 /** Reads files with a key and its certificates: PKCS #12 (RFC 7292), as `.p12` or `.pfx`. */
 
-import { hmac } from "@noble/hashes/hmac.js";
-import { sha1 } from "@noble/hashes/legacy.js";
-import { sha256, sha384, sha512 } from "@noble/hashes/sha2.js";
-import { PdfError } from "kradat";
+import { PdfError, sha1, sha256, sha384, sha512 } from "kradat";
 
 import { Asn1, concat, sameBytes } from "./asn1";
 import { Certificate } from "./certificate";
 import { decryptCbc, rc2, tripleDes } from "./old-ciphers";
 import { createSigner, type Signer } from "./signer";
-import { type HashName, source, subtle } from "./web-crypto";
+import { type AnyHash, source, subtle } from "./web-crypto";
 
-type Hash = typeof sha1 | typeof sha256 | typeof sha512;
+/**
+ * A hash for the old way to make keys. Web Crypto does not have that way, and to wait for each of its many
+ * thousand rounds would take long.
+ */
+interface Hash {
+  name: AnyHash;
+  of: (data: Uint8Array) => Uint8Array;
+  /** How many bytes it gives */
+  size: number;
+  /** How many bytes it takes at a time */
+  block: number;
+}
+
+const SHA_1: Hash = { name: "SHA-1", of: sha1, size: 20, block: 64 };
 
 const DATA = "1.2.840.113549.1.7.1";
 const ENCRYPTED_DATA = "1.2.840.113549.1.7.6";
@@ -27,10 +37,10 @@ const NESTED = `${BAGS}6`;
 
 /** Hashes that check whether the password is right */
 const MAC_HASHES: Record<string, Hash> = {
-  "1.3.14.3.2.26": sha1,
-  "2.16.840.1.101.3.4.2.1": sha256,
-  "2.16.840.1.101.3.4.2.2": sha384,
-  "2.16.840.1.101.3.4.2.3": sha512,
+  "1.3.14.3.2.26": SHA_1,
+  "2.16.840.1.101.3.4.2.1": { name: "SHA-256", of: sha256, size: 32, block: 64 },
+  "2.16.840.1.101.3.4.2.2": { name: "SHA-384", of: sha384, size: 48, block: 128 },
+  "2.16.840.1.101.3.4.2.3": { name: "SHA-512", of: sha512, size: 64, block: 128 },
 };
 
 /** Encryption from before AES (RFC 7292, appendix C) */
@@ -51,7 +61,7 @@ const KEY_SIZES: Record<string, number> = {
   "2.16.840.1.101.3.4.1.22": 24,
   "2.16.840.1.101.3.4.1.42": 32,
 };
-const PBKDF2_HASHES: Record<string, HashName | "SHA-1"> = {
+const PBKDF2_HASHES: Record<string, AnyHash> = {
   "1.2.840.113549.2.7": "SHA-1",
   "1.2.840.113549.2.9": "SHA-256",
   "1.2.840.113549.2.10": "SHA-384",
@@ -86,7 +96,7 @@ export async function readP12(file: Uint8Array | ArrayBuffer, password: string):
   }
 
   const content = safe.at(1).at(0).octets;
-  const old = passwordFor(password, content, root.items[2]);
+  const old = await passwordFor(password, content, root.items[2]);
   const { keys, certificates } = await readContents(content, { password, old });
   const [key] = keys;
 
@@ -122,7 +132,11 @@ const iterationsIn = (value: Asn1 | undefined): number => {
 };
 
 /** The password as the old schemes take it, after a check whether it is right (RFC 7292, 5.1). */
-function passwordFor(password: string, content: Uint8Array, mac: Asn1 | undefined): Uint8Array {
+async function passwordFor(
+  password: string,
+  content: Uint8Array,
+  mac: Asn1 | undefined,
+): Promise<Uint8Array> {
   // UTF-16 with a zero at the end
   const full = new Uint8Array(password.length * 2 + 2);
 
@@ -144,14 +158,21 @@ function passwordFor(password: string, content: Uint8Array, mac: Asn1 | undefine
 
   // Programs do not agree about what an empty password is
   for (const candidate of password === "" ? [full, new Uint8Array(0)] : [full]) {
-    const key = deriveKey(hash, 3, { password: candidate, salt, iterations }, hash.outputLen);
+    const key = deriveKey(hash, 3, { password: candidate, salt, iterations }, hash.size);
 
-    if (sameBytes(hmac(hash, key, content), expected)) {
+    if (sameBytes(await hmac(hash.name, key, content), expected)) {
       return candidate;
     }
   }
 
   throw wrongPassword();
+}
+
+async function hmac(hash: AnyHash, key: Uint8Array, data: Uint8Array): Promise<Uint8Array> {
+  const algorithm = { name: "HMAC", hash };
+  const secret = await subtle().importKey("raw", source(key), algorithm, false, ["sign"]);
+
+  return new Uint8Array(await subtle().sign("HMAC", secret, source(data)));
 }
 
 /** Make a key, or something else from a password: `purpose` 1 is a key, 2 an IV, and 3 a MAC. */
@@ -161,7 +182,7 @@ function deriveKey(
   { password, salt, iterations }: { password: Uint8Array; salt: Uint8Array; iterations: number },
   length: number,
 ): Uint8Array {
-  const { blockLen: block } = hash;
+  const { block } = hash;
   const repeat = (bytes: Uint8Array): Uint8Array =>
     Uint8Array.from(
       { length: Math.ceil(bytes.length / block) * block },
@@ -170,11 +191,11 @@ function deriveKey(
   const input = concat([repeat(salt), repeat(password)]);
   const parts: Uint8Array[] = [];
 
-  for (let size = 0; size < length; size += hash.outputLen) {
-    let part = hash(concat([new Uint8Array(block).fill(purpose), input]));
+  for (let size = 0; size < length; size += hash.size) {
+    let part = hash.of(concat([new Uint8Array(block).fill(purpose), input]));
 
     for (let i = 1; i < iterations; i++) {
-      part = hash(part);
+      part = hash.of(part);
     }
 
     parts.push(part);
@@ -265,9 +286,9 @@ async function decrypt(
       salt: params.at(0).octets,
       iterations: iterationsIn(params.at(1)),
     };
-    const key = deriveKey(sha1, 1, input, known.keySize);
+    const key = deriveKey(SHA_1, 1, input, known.keySize);
 
-    result = decryptCbc(known.cipher(key), deriveKey(sha1, 2, input, 8), data);
+    result = decryptCbc(known.cipher(key), deriveKey(SHA_1, 2, input, 8), data);
   }
 
   if (!result) {

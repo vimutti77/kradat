@@ -26,6 +26,17 @@ const TREE = {
   7: "(font)",
 };
 
+/** The pages below a node, which all have to be there and lead back to it */
+function leaves(node: PdfDict): PdfDict[] {
+  return node.array("Kids")!.flatMap(kid => {
+    const dict = (kid as PdfRef).value as PdfDict;
+
+    expect(dict.dict("Parent")).toBe(node);
+
+    return dict.has("Kids") ? leaves(dict) : [dict];
+  });
+}
+
 const loadTree = (): PdfDocument => PdfDocument.load(makePdf({ objects: TREE }));
 
 describe("PdfDocument", () => {
@@ -164,6 +175,24 @@ describe("pages", () => {
     }
   });
 
+  it("can be changed while going through them", () => {
+    const pdf = loadTree();
+    const { pages } = pdf;
+
+    for (const own of pages) {
+      pdf.removePage(own);
+    }
+
+    expect(pdf.pages).toHaveLength(0);
+    expect(pages).toHaveLength(3);
+
+    for (const own of loadTree().pages) {
+      pdf.addPage({ size: own, at: 0 });
+    }
+
+    expect(widths(reload(pdf))).toEqual([3, 2, 1]);
+  });
+
   it("keep what they take from the node above when they leave it", () => {
     const pdf = PdfDocument.load(
       makePdf({
@@ -240,8 +269,22 @@ describe("pages", () => {
         [4],
       ],
       "a page instead of the tree": [{ ...TREE, 1: "<</Pages 6 0 R>>" }, [3]],
+      "a page that is a stream": [
+        { 1: "<</Pages 6 0 R>>", 6: streamSource("", "/Type/Page/MediaBox[0 0 3 100]") },
+        [3],
+      ],
       "a page that is there twice": [{ ...TREE, 2: "<</Kids[6 0 R 6 0 R]/Count 2>>" }, [3, 3]],
       "pages that are not objects": [{ ...TREE, 2: `<</Kids[${page(8, 2)}]/Count 1>>` }, [8]],
+      "nothing usable in Kids": [
+        {
+          ...TREE,
+          2: "<</Kids[0 0 R(3 0 R)]/Count 3/MediaBox[0 0 7 100]>>",
+          6: "<</Type/Page/Parent 2 0 R>>",
+        },
+        [1, 2, 7],
+      ],
+      "no tree": [{ 1: "<</Type/Catalog/Pages 9 0 R>>", 4: page(4, 2), 5: page(5, 2) }, [4, 5]],
+      "no catalog": [{ 4: page(4, 2), 5: page(5, 2) }, [4, 5]],
       "wrong parents": [
         { ...TREE, 4: page(1, 6, "/Rotate 0"), 5: page(2, 4, "/Rotate 0") },
         [1, 2, 3],
@@ -263,7 +306,29 @@ describe("pages", () => {
         saved.removePage(1);
         expect(widths(reload(saved))).toEqual(expected);
       });
+
+      // The pages were found, but the new file had the same damage
+      it(`are in order in a new file: ${name}`, () => {
+        const pdf = PdfDocument.load(makePdf({ objects }));
+        const { catalog } = PdfDocument.load(pdf.save());
+        const pages = catalog.dict("Pages")!;
+
+        expect(pages.name("Type")).toBe("Pages");
+        expect(pages.number("Count")).toBe(expected.length);
+        expect(leaves(pages).map(leaf => leaf.numbers("MediaBox")?.[2])).toEqual(expected);
+      });
     }
+  });
+
+  // The pages are still in the file, and are looked for in damaged ones
+  it("that were all removed do not come back", () => {
+    const pdf = PdfDocument.load(makePdf({ objects: TREE }));
+
+    for (let i = 0; i < 3; i++) {
+      pdf.removePage(0);
+    }
+
+    expect(PdfDocument.load(pdf.save({ incremental: true })).pages).toHaveLength(0);
   });
 
   it("that were removed leave the file, also if a bookmark refers to them", () => {
@@ -353,6 +418,42 @@ describe("a page", () => {
 
       expect(matrix.apply({ x: 0, y: 0 })).toEqual(topLeft);
       expect(matrix.apply({ x: width, y: height })).toEqual(bottomRight);
+    }
+  });
+
+  it("is measured in points, also if the units of the file are larger", () => {
+    // 2 x 3 inches, with 36 points for each unit
+    const plan = load("/MediaBox[1 1 5 7]/UserUnit 36/Rotate 90");
+
+    expect([plan.width, plan.height]).toEqual([216, 144]);
+    expect(plan.matrix.apply({ x: 216, y: 144 })).toEqual({ x: 5, y: 7 });
+
+    const usual = PdfDocument.create().addPage({ size: { width: 216, height: 144 } });
+    const copy = PdfDocument.create().addPage();
+    const markup = { x: 72, y: 36, width: 36, height: 18 };
+    const at = { x: 72, y: 36 };
+
+    plan.drawText("Door", at);
+    usual.drawText("Door", at);
+
+    expect(copy.drawPage(plan, { x: 0, y: 0 })).toEqual({ x: 0, y: 0, width: 216, height: 144 });
+
+    for (const page of [plan, usual, copy]) {
+      const [{ box, spans }] = page.readText().lines;
+      const [door] = usual.readText().lines;
+
+      expect(spans[0].fontSize).toBeCloseTo(12);
+      expect(box.x).toBeCloseTo(72);
+      expect(box.y).toBeCloseTo(door.box.y);
+      expect(box.width).toBeCloseTo(door.box.width);
+    }
+
+    expect(plan.annotations.addMarkup(markup).box).toEqual(markup);
+  });
+
+  it("has the usual units if the file gives some that make no sense", () => {
+    for (const unit of ["0", "-1", "/Two", "(3)"]) {
+      expect(load(`/MediaBox[0 0 9 9]/UserUnit ${unit}`).width).toBe(9);
     }
   });
 });

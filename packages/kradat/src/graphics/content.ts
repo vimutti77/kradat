@@ -4,7 +4,7 @@ import { ascii, ByteBuffer } from "../syntax/bytes";
 import { PdfError } from "../syntax/errors";
 import { serialize } from "../syntax/serialize";
 import type { ObjectStore } from "../syntax/store";
-import { PdfDict, PdfName, type PdfRef, type PdfValue } from "../syntax/values";
+import { PdfDict, PdfName, PdfRef, type PdfValue } from "../syntax/values";
 import { type Color, componentsOf } from "./color";
 import type { Matrix } from "./matrix";
 
@@ -15,7 +15,7 @@ export function formatCoordinate(value: number): string {
     throw new PdfError("invalid-use", `Not a position or size: ${value}`);
   }
 
-  return String(Math.round(value * 1e4) / 1e4 || 0);
+  return String(Number.isInteger(value) ? value : Math.round(value * 1e4) / 1e4 || 0);
 }
 
 /** Kinds of things that content refers to by name (7.8.3) */
@@ -32,7 +32,8 @@ const PREFIXES: Record<ResourceKind, string> = {
 
 /** Gives names to what content uses, in the dictionary that the content belongs to. */
 export class Resources {
-  private readonly names = new Map<PdfRef, string>();
+  /** For each kind, the names of all objects that are in the dictionary */
+  private readonly names = new Map<ResourceKind, Map<PdfRef, string>>();
 
   /**
    * @param dict Its own dictionary, that nothing else uses
@@ -45,20 +46,37 @@ export class Resources {
 
   /** The name of an object. It is added if it is not there yet. */
   nameOf(kind: ResourceKind, ref: PdfRef): string {
-    let name = this.names.get(ref);
+    const names = this.namesOf(kind);
+    let name = names.get(ref);
 
     if (name === undefined) {
       const entries = this.dict.dict(kind) ?? new PdfDict();
 
       this.dict.set(kind, entries);
-      name =
-        entries.keys().find(key => entries.raw(key) === ref) ??
-        this.unusedName(entries, PREFIXES[kind]);
+      name = this.unusedName(entries, PREFIXES[kind]);
       entries.set(name, ref);
-      this.names.set(ref, name);
+      names.set(ref, name);
     }
 
     return name;
+  }
+
+  private namesOf(kind: ResourceKind): Map<PdfRef, string> {
+    let names = this.names.get(kind);
+
+    if (!names) {
+      names = new Map();
+
+      for (const [name, value] of this.dict.dict(kind)?.entries() ?? []) {
+        if (value instanceof PdfRef && !names.has(value)) {
+          names.set(value, name);
+        }
+      }
+
+      this.names.set(kind, names);
+    }
+
+    return names;
   }
 
   private unusedName(entries: PdfDict, prefix: string): string {
@@ -82,6 +100,11 @@ export class ContentWriter {
 
   get bytes(): Uint8Array {
     return this.buffer.finish();
+  }
+
+  /** Forget what came after this length. */
+  cut(length: number): void {
+    this.buffer.length = length;
   }
 
   /** Add an operator with its operands in front. */
@@ -114,10 +137,14 @@ export class ContentWriter {
   }
 
   transform({ a, b, c, d, e, f }: Matrix): this {
-    // The factors need more digits than positions, because they are multiplied by them
-    const factor = (value: number) => String(Math.round(value * 1e8) / 1e8 || 0);
+    return this.op("cm", ...[a, b, c, d].map(value => plain(String(roundFactor(value)))), e, f);
+  }
 
-    return this.op("cm", ...[a, b, c, d].map(value => plain(factor(value))), e, f);
+  /** Set a pattern as the color for areas or for lines (8.7.3.1). */
+  pattern(name: string, use: "fill" | "stroke"): this {
+    const [space, color] = use === "fill" ? ["cs", "scn"] : ["CS", "SCN"];
+
+    return this.op(space, "/Pattern").op(color, `/${name}`);
   }
 
   /** Set the color for areas or for lines. */
@@ -128,6 +155,15 @@ export class ContentWriter {
     return this.op(use === "fill" ? operator : operator.toUpperCase(), ...components);
   }
 }
+
+/** The factors of a matrix need more digits than positions, because they are multiplied by them */
+const roundFactor = (value: number): number => Math.round(value * 1e8) / 1e8 || 0;
+
+/** A matrix for a dictionary, with as many digits as make a difference. */
+export const roundMatrix = ({ a, b, c, d, e, f }: Matrix): number[] => [
+  ...[a, b, c, d].map(roundFactor),
+  ...[e, f].map(value => Number(formatCoordinate(value))),
+];
 
 /** Numbers below 0.000001 have an exponent, which PDF does not know */
 const plain = (text: string): string => (text.includes("e") ? "0" : text);

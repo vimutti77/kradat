@@ -4,7 +4,8 @@ Everything that Kradat has, on one page. The guides show how to use it. Your edi
 what each option does.
 
 - [Document](#document): [open and save](#open-and-save), [pages](#pages), [information](#information),
-  [bookmarks](#bookmarks), [attachments](#attachments), [layers](#layers)
+  [bookmarks](#bookmarks), [attachments](#attachments), [layers](#layers),
+  [tags](#tags)
 - [Page](#page): [drawing](#drawing), [reading text](#reading-text),
   [links and comments](#links-and-comments)
 - [Form](#form): [fields](#fields), [adding fields](#adding-fields)
@@ -27,19 +28,20 @@ A `PdfDocument`. Guide: [Documents and pages](documents.md)
 
 ### Open and save
 
-|                                 | What it does                                                                      |
-| ------------------------------- | --------------------------------------------------------------------------------- |
-| `PdfDocument.load(file)`        | Open a file. Options: `password`, `plugins`, `missing`, `onMissing`               |
-| `PdfDocument.create()`          | Start a document without pages. Options: `plugins`, `missing`, `onMissing`        |
-| `PdfDocument.merge(files)`      | Make one document of several files or documents                                   |
-| `pdf.save()`                    | Give the bytes of the file. Options: `incremental`, `objectStreams`               |
-| `pdf.canSaveIncrementally`      | Whether changes can be added behind the original file                             |
-| `pdf.protect(options)`          | Set `userPassword`, `ownerPassword`, `permissions`, `algorithm`, `plainMetadata`  |
-| `pdf.unprotect()`               | Take the protection away                                                          |
-| `pdf.protection`                | The `permissions`, and `isOwner`. `undefined` without protection                  |
-| `pdf.isSigned`                  | Whether the document has a signature                                              |
-| `pdf.saveSigned(options, sign)` | Save with a signature that you make. [`@kradat/sign`](#signing) does that for you |
-| `pdf.version`                   | The version of PDF that the file has                                              |
+|                                 | What it does                                                                                               |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `PdfDocument.load(file)`        | Open a file. Options: `password`, `autoTag`, `linkStyle`, `plugins`, [`onError`](#errors)                  |
+| `PdfDocument.create()`          | Start a document without pages. Options: `tagged`, `autoTag`, `linkStyle`, `plugins`, [`onError`](#errors) |
+| `PdfDocument.merge(files)`      | Make one document of several files or documents. Option: `continuePageLabels`                              |
+| `pdf.save()`                    | Give the bytes of the file. Options: `incremental`, `objectStreams`                                        |
+| `pdf.canSaveIncrementally`      | Whether changes can be added behind the original file                                                      |
+| `pdf.protect(options)`          | Set `userPassword`, `ownerPassword`, `permissions`, `algorithm`, `plainMetadata`                           |
+| `pdf.unprotect()`               | Take the protection away                                                                                   |
+| `pdf.protection`                | The `permissions`, and `isOwner`. `undefined` without protection                                           |
+| `pdf.isSigned`                  | Whether the document has a signature                                                                       |
+| `pdf.saveSigned(options, sign)` | Save with a signature that you make. [`@kradat/sign`](#signing) does that for you                          |
+| `pdf.version`                   | The version of PDF that the file has                                                                       |
+| `pdf.standards` ✎               | What it follows, such as [PDF/A](pdf-a.md). [`@kradat/standards`](#plugins) sets `PDF/A-2u` or `PDF/A-3u`  |
 
 The `permissions` are `print`, `printHighQuality`, `modify`, `copy`, `annotate`, `fillForms`,
 `accessibility` and `assemble`. The `algorithm` is `aes-256`, `aes-128` or `rc4-128`.
@@ -49,11 +51,12 @@ The `permissions` are `print`, `printHighQuality`, `modify`, `copy`, `annotate`,
 |                                      | What it does                                                                                    |
 | ------------------------------------ | ----------------------------------------------------------------------------------------------- |
 | `pdf.pages`                          | All pages                                                                                       |
-| `pdf.addPage()`                      | Add an empty page. Options: `size`, `landscape`, `rotation`, `at`                               |
+| `pdf.addPage()`                      | Add an empty page. Options: `size`, `landscape`, `rotation`, `at`, `continuePageLabels`         |
 | `pdf.removePage(page)`               | Remove a page, or the one with this number                                                      |
 | `pdf.movePage(page, to)`             | Move a page                                                                                     |
-| `pdf.addPagesFrom(other)`            | Copy pages of another document. Options: `pages`, `at`, `bookmarks`                             |
-| `pdf.extractPages([0, 1])`           | Make a new document from some of the pages                                                      |
+| `pdf.addPagesFrom(other)`            | Copy pages of another document. Options: `pages`, `at`, `bookmarks`, `continuePageLabels`       |
+| `pdf.extractPages([0, 1])`           | Make a new document from some of the pages. Option: `keepPageLabels`                            |
+| `pdf.pageLabels` ✎                   | [How viewers number pages](documents.md#number-the-pages): `from`, `style`, `prefix`, `start`   |
 | `pdf.find(query)`                    | Find text on all pages. Each match has its `page`, and what is in [Reading text](#reading-text) |
 | `pdf.layoutText(text)`               | Measure text before you draw it. Options: those of [text](#options-for-text)                    |
 | `pdf.createStamp({ width, height })` | Make a drawing to use many times. It has the methods in [Drawing](#drawing)                     |
@@ -62,20 +65,26 @@ The `permissions` are `print`, `printHighQuality`, `modify`, `copy`, `annotate`,
 `addPagesFrom()` gives the new `pages`, and what got another name: `renamedFields` and
 `renamedAttachments`, each with `from` and `to`.
 
+The `style` of numbers is `Decimal`, `LowerRoman`, `UpperRoman`, `LowerAlpha`, `UpperAlpha` or `None`. With
+`continuePageLabels: true`, new pages go on with the number of the page in front of them, also those of another
+document. With `keepPageLabels: false`, extracted pages are counted from 1.
+
 A `size` is `a0` to `a6`, `b4`, `b5`, `letter`, `legal`, `tabloid`, or `{ width, height }`.
 
 ### Information
 
 `pdf.info` is a `PdfInfo`.
 
-|                        | What it is                                                         |
-| ---------------------- | ------------------------------------------------------------------ |
-| `pdf.language` ✎       | The language of the text, such as `en-US`                          |
-| `pdf.direction` ✎      | `ltr`, or `rtl` for [right to left](drawing.md#from-right-to-left) |
-| `pdf.info.title` ✎     | Also `author`, `subject`, `keywords`, `creator` and `producer`     |
-| `pdf.info.created` ✎   | A `Date`. Also `modified`                                          |
-| `pdf.info.get(name)`   | Any other entry. `info.set(name, value)` changes it                |
-| `pdf.info.createXmp()` | Add metadata in the format XMP, if the document has none           |
+|                                     | What it is                                                                                  |
+| ----------------------------------- | ------------------------------------------------------------------------------------------- |
+| `pdf.language` ✎                    | The language of the text, such as `en-US`                                                   |
+| `pdf.direction` ✎                   | `ltr`, or `rtl` for [right to left](drawing.md#from-right-to-left)                          |
+| `pdf.info.title` ✎                  | Also `author`, `subject`, `keywords`, `creator` and `producer`                              |
+| `pdf.info.created` ✎                | A `Date`. Also `modified`                                                                   |
+| `pdf.info.get(name)`                | Any other entry. `info.set(name, value)` changes it                                         |
+| `pdf.info.createXmp()`              | Add metadata in the format XMP, if the document has none                                    |
+| `pdf.info.getProperties(namespace)` | The properties of a standard such as [Factur-X](pdf-a.md#invoices-for-people-and-computers) |
+| `pdf.info.setProperties(options)`   | Set them: `namespace`, `prefix`, `description`, `values`                                    |
 
 ### Bookmarks
 
@@ -119,20 +128,35 @@ Options of `add()`: `title`, `open`, `before`, `bold`, `italic`, `color`, and wh
 | `pdf.layers.get(name)` | One of them, or `undefined`                                                   |
 | `layer.name` ✎         | Also `visible`, `print` and `locked`                                          |
 
+### Tags
+
+What the parts of the pages are, for screen readers. Each is a `PdfTag`. Guide: [Tags for screen readers](accessibility.md)
+
+|                 | What it does                                                                                        |
+| --------------- | --------------------------------------------------------------------------------------------------- |
+| `pdf.tagged`    | Whether the document has tags                                                                       |
+| `pdf.tags`      | What all tags are in                                                                                |
+| `tag.add(name)` | Add a tag inside of this one, for the option `tag`. It can be `{ name, … }`, with the options below |
+| `tag.name`      | The name, such as `P`                                                                               |
+
+Options of a tag: `language`, `numbering` for `L`, `scope` for `TH`, and `colSpan` and `rowSpan` for `TH` and `TD`.
+
 ## Page
 
 A `PdfPage`, from `pdf.pages` or `pdf.addPage()`. Positions count from the top left corner of what people
 see, in points of 1/72 inch.
 
-|                    | What it is                                                                                             |
-| ------------------ | ------------------------------------------------------------------------------------------------------ |
-| `page.width`       | As people see it. Also `height`                                                                        |
-| `page.rotation` ✎  | `0`, `90`, `180` or `270`                                                                              |
-| `page.background`  | Draws behind what the page has                                                                         |
-| `page.annotations` | [Links and comments](#links-and-comments)                                                              |
-| `page.readText()`  | [The text](#reading-text)                                                                              |
-| `page.cropBox` ✎   | The part that viewers show. Also `mediaBox`, `bleedBox`, `trimBox` and `artBox`, all with `y` going up |
-| `page.matrix`      | Turns positions into the coordinates of the PDF file                                                   |
+|                     | What it is                                                                                             |
+| ------------------- | ------------------------------------------------------------------------------------------------------ |
+| `page.width`        | As people see it. Also `height`                                                                        |
+| `page.label`        | The number that viewers show for it, such as `iv`. Set it with `pdf.pageLabels`                        |
+| `page.rotation` ✎   | `0`, `90`, `180` or `270`                                                                              |
+| `page.background`   | Draws behind what the page has                                                                         |
+| `page.annotations`  | [Links and comments](#links-and-comments)                                                              |
+| `page.readText()`   | [The text](#reading-text)                                                                              |
+| `page.readImages()` | [The images](#reading-images)                                                                          |
+| `page.cropBox` ✎    | The part that viewers show. Also `mediaBox`, `bleedBox`, `trimBox` and `artBox`, all with `y` going up |
+| `page.matrix`       | Turns positions into the coordinates of the PDF file                                                   |
 
 ### Drawing
 
@@ -155,35 +179,42 @@ These options work for more than one of them:
 | Option                                                       | For                                                            |
 | ------------------------------------------------------------ | -------------------------------------------------------------- |
 | `opacity`, `blend`                                           | Everything                                                     |
+| `tag`, `alt`                                                 | Everything, in documents with [tags](accessibility.md)         |
 | `rotate`                                                     | Everything but lines. In degrees, clockwise around `x` and `y` |
 | `fill`                                                       | Rectangles, ellipses and paths                                 |
 | `stroke`, `strokeWidth`, `dash`, `dashOffset`, `cap`, `join` | Rectangles, ellipses, paths and lines                          |
 
 A color is `"#f00"`, `"#ff0000"`, `{ gray }`, `{ rgb }` or `{ cmyk }`, with numbers from 0 to 1.
 
+`fill`, `stroke` and the `color` of text can also be a [gradient](drawing.md#gradients): `{ linear, angle }` or
+`{ radial, to }`. Both have a list of colors, or of `{ color, at }`, where `at` is a place from 0 to 1. The `angle` is in
+degrees, clockwise from up, and defaults to 180, which is down. `to` is `"sides"` or `"corners"`, and defaults to
+`"sides"`.
+
 ### Options for text
 
-| Option                       | What it does                                                                           |
-| ---------------------------- | -------------------------------------------------------------------------------------- |
-| `x`, `y`                     | The top left corner of the text                                                        |
-| `baseline`                   | With `true`, `y` is where the letters of the first line stand                          |
-| `font`                       | A `Font`, the name of a standard font, or a list of them. Defaults to `"Helvetica"`    |
-| `size`                       | In points. Defaults to 12                                                              |
-| `color`                      | Defaults to black                                                                      |
-| `width`                      | Where lines have to end                                                                |
-| `height`, `maxLines`         | How much is drawn. What is left comes back as `rest`                                   |
-| `ellipsis`                   | End the text with "…" if some of it is left                                            |
-| `align`                      | `left`, `center`, `right` or `justify`. With a `width`, `rtl` text defaults to `right` |
-| `direction`                  | `ltr` or `rtl`. By default, the first letter of each paragraph decides                 |
-| `lineHeight`                 | From one line to the next, as a multiple of the size                                   |
-| `letterSpacing`              | Space to add between letters, in points                                                |
-| `underline`, `strikethrough` | Lines under and through the text                                                       |
-| `rise`                       | How far to move the text up, in points                                                 |
-| `features`                   | What the font can do on demand, such as `{ tnum: true }` for digits of the same width  |
-| `missing`                    | For [letters that are missing](drawing.md#letters-that-are-missing): `box` or `throw`  |
+| Option                       | What it does                                                                            |
+| ---------------------------- | --------------------------------------------------------------------------------------- |
+| `x`, `y`                     | The top left corner of the text                                                         |
+| `baseline`                   | With `true`, `y` is where the letters of the first line stand                           |
+| `font`                       | A `Font`, the name of a standard font, or a list of them. Defaults to `"Helvetica"`     |
+| `size`                       | In points. Defaults to 12                                                               |
+| `color`                      | A color or a gradient. Defaults to black                                                |
+| `width`                      | Where lines have to end                                                                 |
+| `height`, `maxLines`         | How much is drawn. What is left comes back as `rest`                                    |
+| `ellipsis`                   | End the text with "…" if some of it is left                                             |
+| `align`                      | `left`, `center`, `right` or `justify`. With a `width`, `rtl` text defaults to `right`  |
+| `direction`                  | `ltr` or `rtl`. By default, the first letter of each paragraph decides                  |
+| `lineHeight`                 | From one line to the next, as a multiple of the size                                    |
+| `letterSpacing`              | Space to add between letters, in points                                                 |
+| `underline`, `strikethrough` | Lines under and through the text                                                        |
+| `rise`                       | How far to move the text up, in points                                                  |
+| `features`                   | What the font can do on demand, such as `{ tnum: true }` for digits of the same width   |
+| `link`                       | Where a click on it leads to: `{ url }`, or `{ page }` with `x`, `y`, `fit` or `zoom`   |
+| `linkStyle`                  | How links look: `"auto"` for blue and underlined, `false`, or `{ color, underline, … }` |
 
 A text can be a list, with `{ text, … }` for parts that look different. They take `font`, `size`, `color`,
-`underline`, `strikethrough`, `letterSpacing`, `rise` and `features`.
+`underline`, `strikethrough`, `letterSpacing`, `rise`, `features` and `link`.
 
 `drawText()` and `layoutText()` give the `width`, `height`, `lines` and `rest` of the text. A line has its
 `text`, `x`, `y`, `width`, `height`, `baseline`, and `fragments` that look the same.
@@ -201,6 +232,24 @@ What `page.readText()` gives: a `PageText`. Guide: [Reading text](reading-text.m
 
 A `box` has `x`, `y`, `width` and `height`. A `quad` has four corners, for text that is turned.
 
+### Reading images
+
+`page.readImages()` gives a list of `PageImage`. Guide: [Images](reading-text.md#images)
+
+|                  | What it is                                                                         |
+| ---------------- | ---------------------------------------------------------------------------------- |
+| `image.toFile()` | A file with `data`, a `type` such as `image/png`, and an `extension` such as `png` |
+| `image.width`    | In pixels. Also `height`                                                           |
+| `image.box`      | Where it is on the page. Also `quad`, with the corners                             |
+| `image.ref`      | The same for each place that shows the same image                                  |
+
+The file is a JPEG, a PNG, or rarely a JPEG 2000 file. If it cannot have the opacity of the image, that is a
+second file: `opacity`. With `isInverted`, it looks like a negative. An image that Kradat cannot read is
+[no reason to stop](documents.md#what-is-no-reason-to-stop) in production: its file is `undefined`.
+
+The first corner of the `quad` is the top left one of the image itself, also if it is turned, and the others follow
+clockwise.
+
 ### Links and comments
 
 `page.annotations` is a `PdfAnnotations`, and has a `PdfAnnotation` for each. Links are a `PdfLink`, and
@@ -209,7 +258,7 @@ marked text is a `PdfTextMarkup`. Guide: [Links and comments](annotations.md)
 |                                              | What it does                                                                                                                             |
 | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
 | `page.annotations`                           | All of them. Go through them with `for … of`. `size` is how many there are                                                               |
-| `page.annotations.addLink(area, target)`     | Add a link to `{ url }`, or to `{ page }` with `x`, `y`, `fit` and `zoom`                                                                |
+| `page.annotations.addLink(area, target)`     | Add a link to `{ url }`, or to `{ page }` with `x`, `y`, `fit` and `zoom`. Options: `contents`, `tag`                                    |
 | `page.annotations.addMarkup(area)`           | Highlight text. Options: `style`, `color`                                                                                                |
 | `page.annotations.addNote(options)`          | Add a small sign that shows a text: `x`, `y`, `color`                                                                                    |
 | `page.annotations.addTextBox(text, options)` | Add a text on the page: `x`, `y`, `width`, `height`, `padding`, `fill`, `stroke`, `strokeWidth`, and those for [text](#options-for-text) |
@@ -221,7 +270,8 @@ marked text is a `PdfTextMarkup`. Guide: [Links and comments](annotations.md)
 | `page.annotations.addStamp(stamp, options)`  | Add what `createStamp()` made: `x`, `y`, `width`, `height`, `fit`                                                                        |
 | `page.annotations.flatten()`                 | Make them a part of the page. Gives those that it could not                                                                              |
 
-Comments also take `author` and `opacity`, and all but text boxes take `contents`.
+Comments also take `author` and `opacity`, and all but text boxes take `contents`. In documents with
+[tags](accessibility.md), the `tag` is the one to put them in.
 
 |                                | What it is                                                                                      |
 | ------------------------------ | ----------------------------------------------------------------------------------------------- |
@@ -290,7 +340,8 @@ Each kind has a class of its own, and some have more:
 | `pdf.form.addListField(name, options)`      | `options`, `multiple`                                              |
 | `pdf.form.addSignatureField(name, options)` | None. It takes only a place and a `label`                          |
 
-- The place: `page`, `x`, `y`, `width` and `height`
+- The place: `page`, `x`, `y`, `width` and `height`. In documents with [tags](accessibility.md) also the `tag` to put
+  it in
 - For all but signature fields: `value`, `label`, `readOnly`, `required`, `size`, `color`, `fill`, `stroke`
   and `strokeWidth`
 - For fields with text: `font` and `align`
@@ -325,9 +376,16 @@ What a caller can cause is a `PdfError`. Its `code` tells the cases apart:
 | `unsupported`    | The file or the text needs something that Kradat cannot do    |
 | `missing-glyph`  | The fonts do not have all letters of a text                   |
 | `invalid-use`    | The call is not possible now, or not with these arguments     |
+| `standard`       | Something in the document is not allowed in [PDF/A](pdf-a.md) |
+| `tags`           | A [tag](accessibility.md) is where it cannot be               |
 | `foreign-object` | An object of one document was put into another                |
 | `too-large`      | Unpacked data is larger than allowed                          |
 | `network`        | A server did not answer as it should                          |
+
+A `missing-glyph` has the letters as its `text`, and so has an `unsupported` for letters that need a plugin. These two,
+`standard`, `tags`, links in comments, and all errors of `image.toFile()` are
+[no reason to stop](documents.md#what-is-no-reason-to-stop) in production. The option `onError(error)` of
+`PdfDocument.load()` and `PdfDocument.create()` decides about them: throw the error, or go on.
 
 ## Signing
 
@@ -374,6 +432,7 @@ the option `password`. Each signature has:
 - [`@kradat/plugin-harfbuzz`](../packages/plugin-harfbuzz/README.md) writes Arabic, Khmer, Burmese, the scripts of
   India and others
 - [`@kradat/plugin-thai-break`](../packages/plugin-thai-break/README.md) makes line endings in Thai better
+- [`@kradat/standards`](../packages/standards/README.md) makes [PDF/A](pdf-a.md) documents
 
 A plugin of your own is an object with a `name`, and any of these:
 

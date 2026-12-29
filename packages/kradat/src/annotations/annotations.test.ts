@@ -255,6 +255,15 @@ describe("adding annotations", () => {
     expect(rounded(right.box)).toEqual(rounded(left.box));
     expect(left.contents).toBe("Hello\nyou");
     expect(textOf(left.dict.string("DA")!.bytes)).toBe("/Helv 12 Tf 0 0 0 rg");
+
+    // What others write into it can have only one color
+    const { dict } = page.annotations.addTextBox("Hello", {
+      x: 10,
+      y: 10,
+      color: { linear: ["#f00", "#00f"] },
+    });
+
+    expect(textOf(dict.string("DA")!.bytes)).toBe("/Helv 12 Tf 1 0 0 rg");
   });
 
   it("adds notes and stamps", () => {
@@ -449,6 +458,23 @@ describe("changing annotations", () => {
 
     expect(page.dict.has("Annots")).toBe(false);
   });
+
+  // These stayed on the page, without what they answer
+  it("removes the answers to answers, in any order", () => {
+    const pdf = withAnnotations([
+      "/Subtype/Text/Rect[0 0 9 9]/IRT 11 0 R/Contents(Thanks)/Popup 14 0 R",
+      "/Subtype/Text/Rect[0 0 9 9]/IRT 12 0 R/Contents(Yes)",
+      "/Subtype/Text/Rect[0 0 9 9]/Contents(Is this right?)",
+      "/Subtype/Text/Rect[0 0 9 9]/Contents(Another)",
+      "/Subtype/Popup/Rect[0 0 9 9]/Parent 10 0 R",
+    ]);
+    const [page] = pdf.pages;
+
+    [...page.annotations][2].remove();
+
+    expect(only(pdf).contents).toBe("Another");
+    expect(page.dict.array("Annots")).toHaveLength(1);
+  });
 });
 
 describe("flattening annotations", () => {
@@ -527,6 +553,24 @@ describe("flattening annotations", () => {
     expect((drawing as PdfStream).dict.get("Subtype")).toBe(PdfName.of("Form"));
   });
 
+  it("takes the answers to a comment and its window away with it", () => {
+    const pdf = withAnnotations(
+      [
+        "/Subtype/Stamp/Rect[0 0 9 9]/AP<</N 20 0 R>>/Popup 11 0 R",
+        "/Subtype/Popup/Rect[0 0 9 9]",
+        "/Subtype/Text/Rect[0 0 9 9]/IRT 10 0 R",
+        "/Subtype/Popup/Rect[0 0 9 9]/Parent 10 0 R",
+        "/Subtype/Text/Rect[0 0 9 9]",
+      ],
+      { objects: { 20: SQUARE } },
+    );
+    const { annotations, dict } = pdf.pages[0];
+
+    // Neither says how it looks
+    expect(annotations.flatten()).toHaveLength(2);
+    expect(dict.array("Annots")?.map(String)).toEqual(["14 0 R"]);
+  });
+
   it("keeps links, and gives back what it cannot draw", () => {
     const pdf = withAnnotations([
       "/Subtype/Link/Rect[0 0 9 9]/A<</S/URI/URI(x)>>",
@@ -572,6 +616,17 @@ describe("shapes that do not say how they look", () => {
     ]);
     expect(drawn("/Subtype/Square/Rect[10 20 60 40]/C[]")).toEqual([]);
     expect(drawn("/Subtype/Square/Rect[10 20 11 21]/BS<</W 9>>")).toEqual([]);
+  });
+
+  it("are as large as the units of their page say", () => {
+    const pdf = withAnnotations(["/Subtype/Square/Rect[10 20 60 40]/BS<</W 2/S/D/D[4]>>"]);
+
+    pdf.pages[0].dict.set("UserUnit", 3);
+
+    // The page is 300 points high
+    expect(flattened(pdf).join(" ")).toContain(
+      "6 w [12] 0 d 33 183 m 177 183 l 177 237 l 33 237 l h S",
+    );
   });
 
   it("are lines through points", () => {

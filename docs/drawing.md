@@ -112,8 +112,8 @@ by side in that order, and Chrome copies the words in the right order.
 
 ### Letters that are missing
 
-Mistakes should show up while you develop, and not stop your program later. So it depends on `NODE_ENV` what
-happens to letters that cannot be written as they should be:
+What happens to letters that cannot be written as they should be
+[depends on `NODE_ENV`](documents.md#what-is-no-reason-to-stop):
 
 |                                   | `development` and `test`  | `production`, or not set                  |
 | --------------------------------- | ------------------------- | ----------------------------------------- |
@@ -121,17 +121,21 @@ happens to letters that cannot be written as they should be:
 | Its writing system needs a plugin | The error `unsupported`   | Letters one by one, and a warning as well |
 
 Letters one by one are not joined, and some are in the wrong place. People can guess the words, but it does not
-look right. To decide yourself, and to send the warnings to your log:
+look right. To decide yourself, use `onError`. It hears of text that is drawn, and before anything of it is on the page.
+The `text` of the error has the letters:
 
 ```ts
 const pdf = PdfDocument.create({
-  missing: "box", // or "throw"
-  onMissing: ({ reason, text }) => console.warn(`${reason}: ${text}`),
+  onError: error => {
+    // An address with a box in it is of no use
+    if (error.code === "missing-glyph") {
+      throw error;
+    }
+
+    console.warn(error.message, error.text);
+  },
 });
 ```
-
-`PdfDocument.load()` has the same options, and they count for forms too. In a browser without a bundler, there
-is no `NODE_ENV`, so it is as in production.
 
 ### Paragraphs
 
@@ -178,6 +182,8 @@ page.drawText(["Due in ", { text: "7 days", font: "Helvetica-Bold", color: "#c00
 });
 ```
 
+A part can also have a [`link`](annotations.md#add-links), and is blue and underlined then.
+
 ## Shapes
 
 ```ts
@@ -192,6 +198,49 @@ page.drawPath("M 0 0 L 20 0 L 10 16 Z", { x: 40, y: 140, scale: 2, fill: "#c00" 
 `fill` is the color of the area, and `stroke` that of the line around it. Everything that you draw can have
 an `opacity` and a `blend` mode, and everything but lines can `rotate`. Colors are `#rgb`, `#rrggbb`,
 `{ gray }`, `{ rgb }`, or `{ cmyk }` for printing.
+
+### Gradients
+
+Areas, lines and text can have colors that go over into others, two or more of them:
+
+```ts
+const box = { y: 220, width: 80, height: 60 };
+
+page.drawRectangle({ ...box, x: 40, fill: { linear: ["#06c", "#0cf"] } });
+page.drawRectangle({ ...box, x: 140, fill: { linear: ["#c00", "#fc0"], angle: 90 } });
+page.drawEllipse({ x: 270, y: 250, radius: 30, fill: { radial: ["#fff", "#c00"] } });
+page.drawRectangle({
+  ...box,
+  x: 320,
+  fill: { linear: ["#060", { color: "#6c6", at: 0.8 }, "#fff"], angle: 45 },
+});
+page.drawText("Summer Sale", {
+  x: 40,
+  y: 300,
+  size: 40,
+  color: { linear: ["#c00", "#fa0", "#06c"], angle: 90 },
+});
+page.drawRectangle({
+  x: 320,
+  y: 305,
+  width: 80,
+  height: 40,
+  radius: 8,
+  stroke: { linear: ["#06c", "#0cf"] },
+  strokeWidth: 6,
+});
+```
+
+<img src="images/gradients.png" width="660" alt="A rectangle that goes from blue at the top to light blue, one from red on the left to yellow, a circle that is white in the middle and red outside, and a rectangle from green in the bottom left corner to white. Below them, a text that goes from red to orange and blue, and a frame that goes from blue to light blue">
+
+- `linear` goes down, or to where the `angle` says, as in CSS: 0 is up, and 90 to the right.
+- `radial` goes from the middle to the sides, or to the corners with `to: "corners"`.
+- The colors are spread evenly, but with `{ color, at }` they can be anywhere from 0 to 1.
+
+In a text, a gradient goes over all of its lines together. If only a part of the text has it, it goes over that part.
+
+White, gray and black can be in a gradient with colors for printing. Others are made with ink there, and can look
+different from the same color elsewhere. That is why there is a warning then, but no error.
 
 ## Images
 

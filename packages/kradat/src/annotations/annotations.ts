@@ -7,18 +7,27 @@ import {
   sizeFor,
 } from "../graphics/canvas";
 import { type Color, componentsOf } from "../graphics/color";
+import { firstColor } from "../graphics/gradient";
 import { type Box, boxAround, boxToArray, Matrix, type Point } from "../graphics/matrix";
 import type { PdfStamp } from "../graphics/stamp";
+import type { PdfTag } from "../graphics/tags";
 import { layoutText, type TextContent, type TextOptions } from "../graphics/text-layout";
 import { PdfError } from "../syntax/errors";
 import { deref, PdfDict, PdfName, PdfString, type PdfValue } from "../syntax/values";
 import { type Area, type Quad, quadsOf } from "../text/page-text";
-import { type PdfAnnotation, PdfLink, PdfTextMarkup, toAnnotation, typeOf } from "./annotation";
+import {
+  type PdfAnnotation,
+  PdfLink,
+  PdfTextMarkup,
+  removeAll,
+  toAnnotation,
+  typeOf,
+} from "./annotation";
 import { newAppearance, PRINT } from "./appearance";
 import { writeDefaultAppearance } from "./default-appearance";
 import { drawMarkup, markupColor, type MarkupStyle } from "./markup";
 import { shapeOf } from "./shapes";
-import { type LinkTarget, setTarget } from "./target";
+import { type LinkTarget, setTarget, urlOf } from "./target";
 
 /** What all comments have in common. */
 export interface CommentOptions {
@@ -28,6 +37,15 @@ export interface CommentOptions {
   author?: string;
   /** From 0 for invisible to 1 */
   opacity?: number;
+  /** The tag to put it in, for screen readers. Only documents with tags have that */
+  tag?: PdfTag;
+}
+
+export interface LinkOptions {
+  /** Where it leads to, in words. In documents with tags, it is the web address by default */
+  contents?: string;
+  /** The tag of the text of the link, or the one to put the link in */
+  tag?: PdfTag;
 }
 
 export interface MarkupOptions extends CommentOptions {
@@ -58,7 +76,7 @@ export interface TextBoxOptions extends Omit<CommentOptions, "contents">, TextOp
 }
 
 export interface StampOptions
-  extends CommentOptions, Omit<Placement, "blend" | "rotate" | "opacity"> {}
+  extends CommentOptions, Omit<Placement, "blend" | "rotate" | "opacity" | "tag" | "alt"> {}
 
 /** What can be at the end of a line. The names are those of PDF files, with a small first letter. */
 export type LineEnd =
@@ -114,7 +132,7 @@ export class PdfAnnotations implements Iterable<PdfAnnotation> {
    * Let an area lead to a web address, or to a place in the document. To make links of text, use
    * what `find()` gives as the area.
    */
-  addLink(area: Area, target: LinkTarget): PdfLink {
+  addLink(area: Area, target: LinkTarget, { contents, tag }: LinkOptions = {}): PdfLink {
     const quads = quadsOf(area);
     const dict = this.newDict("Link", boxAround(quads.flat()), {
       // Without it, viewers draw a frame
@@ -122,9 +140,15 @@ export class PdfAnnotations implements Iterable<PdfAnnotation> {
       QuadPoints: "quads" in area ? this.quadPoints(quads) : undefined,
     });
 
-    setTarget(dict, target);
+    setTarget(dict, target, this.page.context.objects);
 
-    return this.add(new PdfLink(this.page, dict));
+    const words = contents ?? (this.page.context.tags && urlOf(dict));
+
+    if (words !== undefined) {
+      dict.set("Contents", PdfString.ofText(words));
+    }
+
+    return this.add(new PdfLink(this.page, dict), tag);
   }
 
   /** Highlight, underline or cross out an area, such as what `find()` gives. */
@@ -152,6 +176,7 @@ export class PdfAnnotations implements Iterable<PdfAnnotation> {
           AP: new PdfDict({ N: stamp.ref }),
         }),
       ),
+      options.tag,
     );
   }
 
@@ -180,17 +205,30 @@ export class PdfAnnotations implements Iterable<PdfAnnotation> {
           AP: new PdfDict({ N: stamp.ref }),
         }),
       ),
+      options.tag,
     );
   }
 
   /** Put text on the page that people can move and change, unlike that of `drawText()`. */
   addTextBox(content: TextContent, options: TextBoxOptions): PdfAnnotation {
-    const { x, y, padding = 4, fill, stroke, strokeWidth, author, opacity, ...style } = options;
+    const {
+      x,
+      y,
+      padding = 4,
+      fill,
+      stroke,
+      strokeWidth,
+      author,
+      opacity,
+      tag,
+      ...style
+    } = options;
     const { context } = this.page;
     const inner = (size: number | undefined) => size && Math.max(0, size - 2 * padding);
     const layout = layoutText(
       content,
-      { ...style, width: inner(options.width), height: inner(options.height) },
+      // Nothing in it can have a link, so nothing should look like one
+      { ...style, width: inner(options.width), height: inner(options.height), linkStyle: false },
       context,
     );
     const width = options.width ?? layout.width + 2 * padding;
@@ -233,7 +271,8 @@ export class PdfAnnotations implements Iterable<PdfAnnotation> {
             DA: writeDefaultAppearance({
               font: undefined,
               size: style.size ?? 12,
-              color: style.color ?? "#000",
+              // That cannot be a gradient
+              color: firstColor(style.color) ?? "#000",
             }),
             Q: ["left", "center", "right"].indexOf(style.align ?? "left") || undefined,
             C: fill && [...componentsOf(fill)],
@@ -242,6 +281,7 @@ export class PdfAnnotations implements Iterable<PdfAnnotation> {
           },
         ),
       ),
+      tag,
     );
   }
 
@@ -333,6 +373,7 @@ export class PdfAnnotations implements Iterable<PdfAnnotation> {
           { ...comment(options), AP: new PdfDict({ N: look.ref }) },
         ),
       ),
+      options.tag,
     );
   }
 
@@ -341,7 +382,12 @@ export class PdfAnnotations implements Iterable<PdfAnnotation> {
    * stay, and so does what the file does not say the look of: the result has those.
    */
   flatten(): PdfAnnotation[] {
-    return this.all.filter(annotation => annotation.type !== "link" && !annotation.flatten());
+    const annotations = this.all.filter(({ type }) => type !== "link");
+    const drawn = new Set(annotations.filter(annotation => annotation.draw()));
+
+    removeAll(this.page, [...drawn]);
+
+    return annotations.filter(annotation => !drawn.has(annotation));
   }
 
   private get all(): PdfAnnotation[] {
@@ -366,10 +412,18 @@ export class PdfAnnotations implements Iterable<PdfAnnotation> {
     return annotations;
   }
 
-  private add<T extends PdfAnnotation>(annotation: T): T {
+  private add<T extends PdfAnnotation>(annotation: T, tag: PdfTag | undefined): T {
     const { dict, context } = this.page;
 
-    dict.set("Annots", [...(dict.array("Annots") ?? []), context.objects.add(annotation.dict)]);
+    if (tag) {
+      context.tags?.checkAnnotation(tag);
+    }
+
+    context.tags?.addAnnotation(annotation.dict, this.page, tag);
+    dict.set("Annots", [
+      ...(dict.array("Annots") ?? []),
+      context.objects.refOf(annotation.dict) ?? context.objects.add(annotation.dict),
+    ]);
     this.known.set(annotation.dict, annotation);
 
     return annotation;
@@ -406,7 +460,10 @@ export class PdfAnnotations implements Iterable<PdfAnnotation> {
       stamp.drawGroup({ opacity: options.opacity }, draw);
     }
 
-    return this.add(toAnnotation(this.page, dict.set("AP", new PdfDict({ N: stamp.ref }))));
+    return this.add(
+      toAnnotation(this.page, dict.set("AP", new PdfDict({ N: stamp.ref }))),
+      options.tag,
+    );
   }
 
   /** Points as PDF files have them */

@@ -29,6 +29,13 @@ export function componentsOf(color: Color): readonly number[] {
   return components;
 }
 
+/** The components of gray or RGB as those of CMYK, with as much black ink as possible (10.3.3 and 10.3.4). */
+export function toInk([red, green = red, blue = red]: readonly number[]): number[] {
+  const white = Math.max(red, green, blue);
+
+  return [white - red, white - green, white - blue, 1 - white].map(round);
+}
+
 function parseHex(color: string): number[] {
   const digits = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(color)?.[1];
 
@@ -36,15 +43,19 @@ function parseHex(color: string): number[] {
     throw new PdfError("invalid-use", `Not a color: ${color}. Write #rgb or #rrggbb`);
   }
 
-  const size = digits.length / 3;
+  const value = parseInt(digits, 16);
 
-  return [0, 1, 2].map(i => {
-    const part = digits.slice(i * size, (i + 1) * size);
-
-    // Rounded, because more digits only make files larger
-    return Number((parseInt(part.padEnd(2, part), 16) / 255).toFixed(4));
-  });
+  return digits.length === 3
+    ? // Each digit stands for two
+      [part((value >> 8) * 17), part(((value >> 4) & 15) * 17), part((value & 15) * 17)]
+    : [part(value >> 16), part((value >> 8) & 255), part(value & 255)];
 }
+
+/** More digits only make files larger */
+const round = (value: number): number => Math.round(value * 1e4) / 1e4;
+
+/** From 0 to 1 */
+const part = (byte: number): number => round(byte / 255);
 
 /** The color of an array as annotations have it. Undefined for none. */
 export function colorFrom(numbers: readonly number[] | undefined): Color | undefined {

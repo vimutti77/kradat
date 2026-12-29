@@ -14,6 +14,8 @@ import type { FontMetrics } from "./metrics";
 import { readTables, type Tables } from "./sfnt";
 
 const EMPTY = new Binary(new Uint8Array(0));
+/** How long tables are at least whose numbers change in a font with fewer glyphs */
+const MIN_SIZES: Record<string, number | undefined> = { head: 54, hhea: 36, maxp: 6 };
 
 export class TrueTypeFont implements FontFile {
   readonly glyphCount: number;
@@ -56,7 +58,9 @@ export class TrueTypeFont implements FontFile {
   /** Throw if something is missing that drawing with the font needs. */
   check(): void {
     const needed = ["head", "hhea", "hmtx", "maxp", "cmap", ...(this.cff ? [] : ["glyf", "loca"])];
-    const missing = needed.filter(tag => !this.tables.has(tag));
+    const missing = needed.filter(
+      tag => (this.tables.get(tag)?.length ?? -1) < (MIN_SIZES[tag] ?? 0),
+    );
 
     if (this.tables.has("CFF2")) {
       throw new PdfError("unsupported", "Fonts with outlines in the CFF2 format are not supported");
@@ -65,7 +69,7 @@ export class TrueTypeFont implements FontFile {
     if (missing.length) {
       throw new PdfError(
         "invalid-file",
-        `The font file is damaged or incomplete: it has no table ${missing.join(", ")}`,
+        `The font file is damaged or incomplete: it has no complete table ${missing.join(", ")}`,
       );
     }
   }

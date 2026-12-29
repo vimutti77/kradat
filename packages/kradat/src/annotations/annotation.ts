@@ -2,8 +2,9 @@ import type { PdfPage } from "../document/page";
 import type { Canvas } from "../graphics/canvas";
 import { type Color, colorFrom } from "../graphics/color";
 import { type Box, boxFromArray, type Point } from "../graphics/matrix";
+import type { Tag } from "../graphics/tags";
 import { parseDate } from "../syntax/date";
-import { deref, PdfDict, type PdfRef, PdfString, type PdfValue } from "../syntax/values";
+import { deref, PdfDict, PdfName, PdfRef, PdfString, type PdfValue } from "../syntax/values";
 import type { Quad } from "../text/page-text";
 import { drawAppearance, HIDDEN, NO_VIEW } from "./appearance";
 import type { Destination } from "./destination";
@@ -120,25 +121,7 @@ export class PdfAnnotation {
 
   /** Remove it from the page, with the answers to it. */
   remove(): void {
-    const { dict, page, ref } = this;
-    const isGone = (value: PdfValue): boolean => {
-      const other = deref(value);
-
-      return (
-        other === dict ||
-        (other instanceof PdfDict &&
-          // The window that shows the text of a comment is an annotation too (12.5.6.14)
-          (dict.dict("Popup") === other ||
-            (ref !== undefined && (other.raw("Parent") === ref || other.raw("IRT") === ref))))
-      );
-    };
-    const all = page.dict.array("Annots") ?? [];
-
-    page.dict.set("Annots", orNothing(all.filter(item => !isGone(item))));
-
-    if (ref) {
-      page.context.objects.remove(ref);
-    }
+    removeAll(this.page, [this]);
   }
 
   /**
@@ -159,7 +142,7 @@ export class PdfAnnotation {
   draw(): boolean {
     const { page, dict } = this;
 
-    if (drawAppearance(page, dict)) {
+    if (drawAppearance(page, dict, () => this.flatTag)) {
       return true;
     }
 
@@ -169,10 +152,31 @@ export class PdfAnnotation {
     if (draw && this.visible) {
       const layer = dict.ref("OC");
 
-      page.drawGroup(layer ? { layer: { ref: layer } } : {}, draw);
+      page.drawGroup({ layer: layer && { ref: layer }, tag: this.flatTag }, draw);
     }
 
     return draw !== undefined;
+  }
+
+  /** What it is for screen readers when it is a part of the page */
+  private get flatTag(): Tag {
+    const { type, contents, dict } = this;
+    const { tags } = this.page.context;
+    const isText = type === "textBox";
+
+    if (!tags || !(isText || contents)) {
+      return "Artifact";
+    }
+
+    const tag = tags.tagOf(dict);
+
+    if (tag.dict.name("S") === "Annot") {
+      tag.dict
+        .set("S", PdfName.of(isText ? "P" : "Figure"))
+        .set("Alt", isText ? undefined : dict.raw("Contents"));
+    }
+
+    return tag;
   }
 
   /** How viewers draw it if the file does not say how it looks. */
@@ -213,7 +217,7 @@ export class PdfLink extends PdfAnnotation {
 
   /** Let it lead to somewhere else. */
   setTarget(target: LinkTarget): void {
-    setTarget(this.dict, target);
+    setTarget(this.dict, target, this.page.context.objects);
   }
 }
 
@@ -260,6 +264,43 @@ function toQuad([a, b, c, d]: readonly [Point, Point, Point, Point]): Quad {
   return isUpright
     ? [topLeft, topRight, bottomRight, bottomLeft]
     : [bottomLeft, bottomRight, topRight, topLeft];
+}
+
+/**
+ * Take annotations off a page, with the answers to them. All at once, because each time takes a
+ * look at everything that is there.
+ */
+export function removeAll(page: PdfPage, annotations: readonly PdfAnnotation[]): void {
+  const { objects, tags } = page.context;
+  const refs = new Set<PdfValue | undefined>(annotations.flatMap(({ ref }) => ref ?? []));
+  // The window that shows the text of a comment is an annotation too (12.5.6.14)
+  const dicts = new Set<PdfValue>(
+    annotations.flatMap(({ dict }) => [dict, dict.dict("Popup") ?? dict]),
+  );
+  const isGone = (item: PdfValue): boolean => {
+    const other = deref(item);
+
+    return (
+      dicts.has(other) ||
+      (other instanceof PdfDict && (refs.has(other.raw("Parent")) || refs.has(other.raw("IRT"))))
+    );
+  };
+  const all = page.dict.array("Annots") ?? [];
+
+  // Answers can have answers, which go with them
+  for (let known = -1; known < refs.size;) {
+    known = refs.size;
+    all.filter(item => item instanceof PdfRef && isGone(item)).forEach(ref => refs.add(ref));
+  }
+
+  page.dict.set("Annots", orNothing(all.filter(item => !isGone(item))));
+
+  for (const ref of refs) {
+    if (ref instanceof PdfRef) {
+      objects.remove(ref);
+      tags?.removed();
+    }
+  }
 }
 
 const orNothing = <T>(items: T[]): T[] | undefined => (items.length > 0 ? items : undefined);

@@ -1,5 +1,6 @@
 /** What other packages can add. A document has its own plugins, so none of them is global. */
 
+import type { CheckedDocument, PdfStandard } from "../document/standards";
 import type { Font } from "../fonts/font";
 import type { TextShaper } from "../fonts/shaping";
 import { PdfError } from "../syntax/errors";
@@ -38,6 +39,14 @@ export interface PdfPlugin {
    */
   readonly createShaper?: (font: Uint8Array) => TextShaper;
   readonly imageDecoder?: ImageDecoder;
+  /**
+   * Add what standards such as PDF/A ask for when a document is saved, and list what they do not
+   * allow. Only for `@kradat/standards`, so not in the documentation.
+   */
+  readonly followStandards?: (
+    document: CheckedDocument,
+    standards: readonly PdfStandard[],
+  ) => string[];
 }
 
 /** Finds the words in text of a writing system */
@@ -87,6 +96,8 @@ export function splitByScript<T extends { readonly script?: RegExp }>(
 }
 
 export class PluginSet {
+  /** What knows the rules of standards, if a plugin does */
+  readonly followStandards: PdfPlugin["followStandards"];
   /** The one that is asked first comes first */
   private readonly plugins: readonly PdfPlugin[];
   /** What finds the words in text, for the writing systems that plugins know */
@@ -95,6 +106,7 @@ export class PluginSet {
 
   constructor(plugins: readonly PdfPlugin[] = []) {
     this.plugins = [...plugins].reverse();
+    this.followStandards = this.plugins.find(plugin => plugin.followStandards)?.followStandards;
     this.wordFinders = this.plugins.flatMap(({ name, script = /./su, findWords }) =>
       findWords
         ? [

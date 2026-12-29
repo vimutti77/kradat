@@ -1,43 +1,12 @@
-/** What happens to letters that cannot be written as they should be. */
+/**
+ * Letters that cannot be written as they should be. If that is no reason to stop, there is a box for
+ * each letter that no font has. Letters whose writing system needs a plugin stand next to each
+ * other, without its rules.
+ */
 
 import type { Font } from "../fonts/font";
 import { needsPlugin, type ShapedGlyph } from "../fonts/shaping";
-
-/**
- * What to do with letters that cannot be written as they should be:
- *
- * - `box` goes on, and tells about it. There is a box for each letter that no font has. Letters
- *   whose writing system needs a plugin stand next to each other, without its rules.
- * - `throw` stops with an error.
- */
-export type MissingChoice = "box" | "throw";
-
-/** Letters that were not written as they should be. */
-export interface MissingText {
-  /**
-   * `missing-glyph` if no font has the letters, so that there are boxes. `unsupported` if they
-   * are there, but without the rules of their writing system
-   */
-  readonly reason: "missing-glyph" | "unsupported";
-  /** The letters, each of them once */
-  readonly text: string;
-  /** What is wrong, and what to do about it */
-  readonly message: string;
-}
-
-/**
- * Mistakes are to be found during development, and must not stop what people use. Many servers do
- * not say what they are, so only those count as development that say so.
- */
-export function usualChoice(): MissingChoice {
-  try {
-    // Bundlers for browsers look for exactly this, and put the value there
-    return ["development", "test"].includes(process.env.NODE_ENV ?? "") ? "throw" : "box";
-  } catch {
-    // Browsers have no `process`
-    return "box";
-  }
-}
+import { PdfError } from "../syntax/errors";
 
 /** Letters with their numbers. Many of them have no look of their own */
 const listOf = (chars: Iterable<string>): string =>
@@ -70,31 +39,33 @@ export class MissingLetters {
     }
   }
 
-  list(fontNames: ReadonlySet<string>): MissingText[] {
+  list(fontNames: ReadonlySet<string>): PdfError[] {
     const { withoutGlyph, withoutRules, withoutFile } = this;
-    const found: MissingText[] = [];
+    const found: PdfError[] = [];
 
     if (withoutRules.size > 0) {
-      found.push({
-        reason: "unsupported",
-        text: [...withoutRules].join(""),
-        message:
+      found.push(
+        new PdfError(
+          "unsupported",
           `The writing system of ${listOf(withoutRules)} needs a plugin that shapes text: ` +
-          "@kradat/plugin-harfbuzz" +
-          (withoutFile.size > 0
-            ? `. It cannot use ${[...withoutFile].join(", ")}, so add a font from a file as well`
-            : ""),
-      });
+            "@kradat/plugin-harfbuzz" +
+            (withoutFile.size > 0
+              ? `. It cannot use ${[...withoutFile].join(", ")}, so add a font from a file as well`
+              : ""),
+          { text: [...withoutRules].join("") },
+        ),
+      );
     }
 
     if (withoutGlyph.size > 0) {
-      found.push({
-        reason: "missing-glyph",
-        text: [...withoutGlyph].join(""),
-        message:
+      found.push(
+        new PdfError(
+          "missing-glyph",
           `${[...fontNames].join(", ")} ${fontNames.size > 1 ? "have" : "has"} no glyph for ` +
-          `${listOf(withoutGlyph)}. Add a font with them, as in font: [first, second]`,
-      });
+            `${listOf(withoutGlyph)}. Add a font with them, as in font: [first, second]`,
+          { text: [...withoutGlyph].join("") },
+        ),
+      );
     }
 
     return found;
