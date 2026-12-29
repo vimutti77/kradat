@@ -18,7 +18,7 @@ const create = (): PdfDocument => {
   const pdf = PdfDocument.create();
 
   pdf.addPage({ size: { width: 200, height: 100 } });
-  pdf.standard = "PDF/A-3u";
+  pdf.standards = ["PDF/A-3u"];
 
   return pdf;
 };
@@ -40,7 +40,7 @@ const reload = (pdf: PdfDocument): PdfDocument => PdfDocument.load(pdf.save());
 
 /** What `save()` says about a document that cannot be PDF/A */
 function problemsOf(pdf: PdfDocument, standard: "PDF/A-2u" | "PDF/A-3u" = "PDF/A-3u"): string[] {
-  pdf.standard = standard;
+  pdf.standards = [standard];
 
   try {
     pdf.save({ incremental: false });
@@ -59,31 +59,31 @@ describe("PDF/A", () => {
     const pdf = PdfDocument.create();
 
     pdf.addPage();
-    expect(pdf.standard).toBeUndefined();
-    pdf.standard = "PDF/A-2u";
-    expect(pdf.standard).toBe("PDF/A-2u");
+    expect(pdf.standards).toEqual([]);
+    pdf.standards = ["PDF/A-2u"];
+    expect(pdf.standards).toEqual(["PDF/A-2u"]);
 
     const saved = reload(pdf);
 
-    expect(saved.standard).toBe("PDF/A-2u");
-    saved.standard = "PDF/A-3u";
-    expect(reload(saved).standard).toBe("PDF/A-3u");
-    saved.standard = undefined;
-    expect(saved.standard).toBeUndefined();
-    expect(reload(saved).standard).toBeUndefined();
+    expect(saved.standards).toEqual(["PDF/A-2u"]);
+    saved.standards = ["PDF/A-3u"];
+    expect(reload(saved).standards).toEqual(["PDF/A-3u"]);
+    saved.standards = [];
+    expect(saved.standards).toEqual([]);
+    expect(reload(saved).standards).toEqual([]);
   });
 
   it("can be only what Kradat knows", () => {
     expect(() => {
-      create().standard = "PDF/A-1b" as "PDF/A-2u";
-    }).toThrow("Kradat can make PDF/A-2u and PDF/A-3u, not PDF/A-1b");
+      create().standards = ["PDF/A-1b" as "PDF/A-2u"];
+    }).toThrow("Kradat can make PDF/A-2a, PDF/A-2u, PDF/A-3a, PDF/A-3u and PDF/UA-1, not PDF/A-1b");
   });
 
   it("does not add anything to other documents", () => {
     const pdf = PdfDocument.create();
 
     pdf.addPage();
-    pdf.standard = undefined;
+    pdf.standards = [];
 
     const { catalog } = reload(pdf);
 
@@ -104,7 +104,7 @@ describe("PDF/A", () => {
   it("adds these colors only once", () => {
     const pdf = reload(create());
 
-    pdf.standard = "PDF/A-3u";
+    pdf.standards = ["PDF/A-3u"];
     expect(reload(pdf).catalog.array("OutputIntents")).toHaveLength(1);
   });
 
@@ -165,7 +165,7 @@ describe("PDF/A", () => {
     const inner = create();
 
     other.addPage();
-    inner.standard = "PDF/A-2u";
+    inner.standards = ["PDF/A-2u"];
     other.attachments.add("inner.pdf", inner.save());
     expect(problemsOf(other, "PDF/A-2u")).toEqual([]);
   });
@@ -218,7 +218,7 @@ describe("PDF/A", () => {
     const file = first.save();
     const pdf = PdfDocument.load(file);
 
-    pdf.standard = "PDF/A-3u";
+    pdf.standards = ["PDF/A-3u"];
     expect(pdf.save({ incremental: true })).toEqual(file);
   });
 
@@ -344,7 +344,7 @@ describe("PDF/A", () => {
       const source = textOf(withPage("").save()).replace("%PDF-1.7", "%PDF-2.0");
       const pdf = PdfDocument.load(bytesOf(source));
 
-      pdf.standard = "PDF/A-2u";
+      pdf.standards = ["PDF/A-2u"];
       expect(() => pdf.save({ incremental: true })).toThrow("save({ incremental: false })");
       expect(reload(pdf).version).toBe("1.7");
     });

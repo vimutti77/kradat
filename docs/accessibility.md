@@ -174,11 +174,39 @@ tags to a document that has none, because only people know what is what.
 Pages that come from another document lose their tags, also with `PdfDocument.merge()`. To put a whole page into another
 one, use `drawPage()` with an `alt`.
 
-## Check it
+## PDF/UA: check it
 
-The standard for such documents is PDF/UA. Besides tags, it asks for a title, a language, and fonts that are in the file,
-so take a [font file](drawing.md#font-files) and not a standard font. Kradat does not yet write into the file that it follows the
-standard. Free programs check it: [veraPDF](https://verapdf.org) and [PAC](https://pac.pdf-accessibility.org).
+The standard for such documents is PDF/UA (ISO 14289-1). Set it, and `save()` tells you what is missing:
 
-They cannot check if the tags are right. Listen to your document with a screen reader, such as
-[NVDA](https://www.nvaccess.org).
+```ts
+const pdf = PdfDocument.create({ tagged: true });
+
+pdf.standards = ["PDF/UA-1"];
+pdf.info.title = "Water bill";
+pdf.language = "en";
+pdf.addPage().drawImage(logo, { x: 40, y: 40, tag: "figure" });
+
+try {
+  pdf.save();
+} catch (error) {
+  if (error instanceof PdfError && error.code === "standard") {
+    // Page 1: it has a picture without words for it. Give it an "alt"
+    console.log(error.message);
+  }
+}
+```
+
+Kradat looks for:
+
+- **The document**: a title, a language, and tags for everything that is not decoration.
+- **Tags**: titles without gaps between their levels, tables with the same number of cells in all rows, and lists and
+  tables with only what belongs in them.
+- **Words**: for pictures, links, comments and form fields.
+- **Fonts** that are in the file. Take a [font file](drawing.md#font-files), and not a standard font.
+- **Passwords**, which such a document cannot have. Those of Kradat are newer than the standard.
+
+No program can check if the tags are right, or if the `alt` says what is in the picture. Listen to your document with a
+screen reader, such as [NVDA](https://www.nvaccess.org). For files from other programs, [veraPDF](https://verapdf.org) and
+[PAC](https://pac.pdf-accessibility.org) check more rules, and are free.
+
+For archives and offices, a document can follow [PDF/A](pdf-a.md) as well: `pdf.standards = ["PDF/A-3a", "PDF/UA-1"]`.

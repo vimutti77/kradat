@@ -27,8 +27,8 @@ import { PdfLayers } from "./layers";
 import { PdfPage, type Rotation } from "./page";
 import { type PageSize, sizeOf } from "./page-size";
 import { PageTree } from "./page-tree";
-import { claimedStandard, claimStandard, followStandard, type PdfStandard } from "./pdf-a";
 import { saveSigned, type SignatureOptions, type SignBytes } from "./save-signed";
+import { claimedStandards, claimStandards, followStandards, type PdfStandard } from "./standards";
 
 export interface CreateOptions {
   /** What other packages add, such as writing systems and image formats */
@@ -106,7 +106,7 @@ export class PdfDocument {
   /** Differs from that of the file after `protect()` and `unprotect()` */
   private security: Security | undefined;
   /** What `save()` has to check, because the caller asked for it */
-  private followed: PdfStandard | undefined;
+  private followed: readonly PdfStandard[] = [];
   /** Whether a signature is being made, which the file is waiting for */
   private isSigning = false;
 
@@ -255,19 +255,20 @@ export class PdfDocument {
   }
 
   /**
-   * The standard that the document says it follows, such as `PDF/A-3u`.
+   * The standards that the document says it follows, such as `PDF/A-3u`.
    *
-   * Set it for a document that is to be kept for years. `save()` then adds what the standard asks
-   * for, and throws a `PdfError` with the code `standard` if there is something in the document
-   * that it does not allow. For a file that you have opened, nothing is checked until you set it.
+   * Set `PDF/A-3u` or `PDF/A-2u` for a document that is to be kept for years, `PDF/UA-1` for one that
+   * everyone can read, or both. `save()` then adds what they ask for, and throws a `PdfError` with
+   * the code `standard` if there is something in the document that they do not allow. For a file
+   * that you have opened, nothing is checked until you set them.
    */
-  get standard(): string | undefined {
-    return claimedStandard(this.info);
+  get standards(): readonly string[] {
+    return claimedStandards(this.info);
   }
 
-  set standard(value: PdfStandard | undefined) {
-    claimStandard(this.info, value);
-    this.followed = value;
+  set standards(value: readonly PdfStandard[]) {
+    claimStandards(this.info, value);
+    this.followed = [...value];
   }
 
   /** Add an empty page. */
@@ -489,11 +490,11 @@ export class PdfDocument {
     const { store, security } = this;
 
     this.context.settle();
-    this.followStandard(incremental);
+    this.followStandards(incremental);
 
     if (!incremental) {
       // PDF/A-2 and 3 are based on this version. Files that say 2.0 seldom use anything of it
-      const version = this.followed ? "1.7" : this.version;
+      const version = this.followed.length > 0 ? "1.7" : this.version;
 
       return writeFile(store, { objectStreams, security, version });
     }
@@ -508,15 +509,16 @@ export class PdfDocument {
     return writeUpdate(store);
   }
 
-  private followStandard(incremental: boolean): void {
+  private followStandards(incremental: boolean): void {
     const { store, catalog, followed } = this;
 
-    if (!followed) {
+    if (followed.length === 0) {
       return;
     }
 
     const problems: string[] = [];
 
+    // PDF/A does not allow it, and that of Kradat is newer than PDF/UA-1
     if (this.security) {
       problems.push("The document: it is protected. Remove that with unprotect()");
     }
@@ -533,7 +535,7 @@ export class PdfDocument {
       );
     }
 
-    followStandard(
+    followStandards(
       { objects: store, catalog, info: this.info, pages: this.tree.entries, isArchive },
       followed,
       problems,
@@ -590,7 +592,7 @@ export class PdfDocument {
 /** Whether a file says that it is PDF/A of the parts that PDF/A-2 allows as attachments. */
 function isArchive(file: Uint8Array): boolean {
   try {
-    return /^PDF\/A-[12]/.test(PdfDocument.load(file).standard ?? "");
+    return PdfDocument.load(file).standards.some(name => /^PDF\/A-[12]/.test(name));
   } catch {
     return false;
   }

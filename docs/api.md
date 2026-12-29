@@ -28,20 +28,20 @@ A `PdfDocument`. Guide: [Documents and pages](documents.md)
 
 ### Open and save
 
-|                                 | What it does                                                                         |
-| ------------------------------- | ------------------------------------------------------------------------------------ |
-| `PdfDocument.load(file)`        | Open a file. Options: `password`, `plugins`, `missing`, `onMissing`                  |
-| `PdfDocument.create()`          | Start a document without pages. Options: `tagged`, `plugins`, `missing`, `onMissing` |
-| `PdfDocument.merge(files)`      | Make one document of several files or documents                                      |
-| `pdf.save()`                    | Give the bytes of the file. Options: `incremental`, `objectStreams`                  |
-| `pdf.canSaveIncrementally`      | Whether changes can be added behind the original file                                |
-| `pdf.protect(options)`          | Set `userPassword`, `ownerPassword`, `permissions`, `algorithm`, `plainMetadata`     |
-| `pdf.unprotect()`               | Take the protection away                                                             |
-| `pdf.protection`                | The `permissions`, and `isOwner`. `undefined` without protection                     |
-| `pdf.isSigned`                  | Whether the document has a signature                                                 |
-| `pdf.saveSigned(options, sign)` | Save with a signature that you make. [`@kradat/sign`](#signing) does that for you    |
-| `pdf.version`                   | The version of PDF that the file has                                                 |
-| `pdf.standard` ✎                | The [PDF/A](pdf-a.md) standard that it follows. Set `PDF/A-2u` or `PDF/A-3u`         |
+|                                 | What it does                                                                                                                 |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `PdfDocument.load(file)`        | Open a file. Options: `password`, `plugins`, `missing`, `onMissing`                                                          |
+| `PdfDocument.create()`          | Start a document without pages. Options: `tagged`, `plugins`, `missing`, `onMissing`                                         |
+| `PdfDocument.merge(files)`      | Make one document of several files or documents                                                                              |
+| `pdf.save()`                    | Give the bytes of the file. Options: `incremental`, `objectStreams`                                                          |
+| `pdf.canSaveIncrementally`      | Whether changes can be added behind the original file                                                                        |
+| `pdf.protect(options)`          | Set `userPassword`, `ownerPassword`, `permissions`, `algorithm`, `plainMetadata`                                             |
+| `pdf.unprotect()`               | Take the protection away                                                                                                     |
+| `pdf.protection`                | The `permissions`, and `isOwner`. `undefined` without protection                                                             |
+| `pdf.isSigned`                  | Whether the document has a signature                                                                                         |
+| `pdf.saveSigned(options, sign)` | Save with a signature that you make. [`@kradat/sign`](#signing) does that for you                                            |
+| `pdf.version`                   | The version of PDF that the file has                                                                                         |
+| `pdf.standards` ✎               | What it follows, in a list: [`PDF/A-2a`, `-2u`, `-3a` or `-3u`](pdf-a.md), and [`PDF/UA-1`](accessibility.md#pdfua-check-it) |
 
 The `permissions` are `print`, `printHighQuality`, `modify`, `copy`, `annotate`, `fillForms`,
 `accessibility` and `assemble`. The `algorithm` is `aes-256`, `aes-128` or `rc4-128`.
@@ -332,17 +332,17 @@ The [standard fonts](drawing.md#standard-fonts) are `Helvetica`, `Helvetica-Bold
 
 What a caller can cause is a `PdfError`. Its `code` tells the cases apart:
 
-| `code`           | What happened                                                 |
-| ---------------- | ------------------------------------------------------------- |
-| `invalid-file`   | The bytes are not a file of this kind, or too damaged to open |
-| `password`       | The file needs a password, or that one is wrong               |
-| `unsupported`    | The file or the text needs something that Kradat cannot do    |
-| `missing-glyph`  | The fonts do not have all letters of a text                   |
-| `invalid-use`    | The call is not possible now, or not with these arguments     |
-| `standard`       | Something in the document is not allowed in [PDF/A](pdf-a.md) |
-| `foreign-object` | An object of one document was put into another                |
-| `too-large`      | Unpacked data is larger than allowed                          |
-| `network`        | A server did not answer as it should                          |
+| `code`           | What happened                                                  |
+| ---------------- | -------------------------------------------------------------- |
+| `invalid-file`   | The bytes are not a file of this kind, or too damaged to open  |
+| `password`       | The file needs a password, or that one is wrong                |
+| `unsupported`    | The file or the text needs something that Kradat cannot do     |
+| `missing-glyph`  | The fonts do not have all letters of a text                    |
+| `invalid-use`    | The call is not possible now, or not with these arguments      |
+| `standard`       | The document does not follow its [`standards`](#open-and-save) |
+| `foreign-object` | An object of one document was put into another                 |
+| `too-large`      | Unpacked data is larger than allowed                           |
+| `network`        | A server did not answer as it should                           |
 
 ## Signing
 

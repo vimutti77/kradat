@@ -122,7 +122,8 @@ for (const { name, data } of pdf.attachments) {
 
 ## Documents to keep
 
-`pdf.standard = "PDF/A-3u"` makes documents for archives. [PDF/A](pdf-a.md) says what they need.
+`pdf.standards = ["PDF/A-3u"]` makes documents for archives, and `["PDF/UA-1"]` those that everyone can read. The guides for
+[PDF/A](pdf-a.md) and [screen readers](accessibility.md#pdfua-check-it) say what they need.
 
 ## Errors
 

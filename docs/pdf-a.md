@@ -8,7 +8,7 @@ to show them is in the file: the fonts, and what the colors look like. Archives,
 ```ts
 const pdf = PdfDocument.create();
 
-pdf.standard = "PDF/A-3u";
+pdf.standards = ["PDF/A-3u"];
 pdf.info.title = "Invoice 42";
 pdf.addPage().drawText("Invoice 42", { x: 40, y: 40, font: Font.load(fontFile) });
 
@@ -18,15 +18,16 @@ const bytes = pdf.save();
 `save()` adds what the standard asks for. If there is something in the document that it does not allow, you get a
 `PdfError` with the code `standard`. Its message lists what that is, and on which page.
 
-There are two that you can choose:
+There are four that you can choose:
 
-|            | Attachments                       |
-| ---------- | --------------------------------- |
-| `PDF/A-2u` | Only files that are PDF/A as well |
-| `PDF/A-3u` | Files of any kind                 |
+|                        | Attachments                       |
+| ---------------------- | --------------------------------- |
+| `PDF/A-2u`, `PDF/A-2a` | Only files that are PDF/A as well |
+| `PDF/A-3u`, `PDF/A-3a` | Files of any kind                 |
 
 The "u" means that all text can be copied and searched. Such a file also fulfils the level "b", which many
-offices ask for. Level "a" also needs tags for screen readers, which [Kradat cannot make yet](roadmap.md).
+offices ask for. Level "a" also needs [tags for screen readers](accessibility.md). For documents that people have to be
+able to read with one, add `PDF/UA-1`, which asks for more: `pdf.standards = ["PDF/A-3a", "PDF/UA-1"]`.
 
 ## What does not work
 
@@ -76,7 +77,7 @@ pdf.info.setProperties({
 });
 ```
 
-Kradat does not make the XML, and does not check it. Set `pdf.standard = "PDF/A-3u"` for these documents, too.
+Kradat does not make the XML, and does not check it. Set `pdf.standards = ["PDF/A-3u"]` for these documents, too.
 
 ## Sign one
 
@@ -84,19 +85,19 @@ Set the standard first, and then [sign](signatures.md). The signed file is PDF/A
 
 ## Files that you have
 
-`pdf.standard` is what a file says about itself. That can be any of them, such as `PDF/A-1b`, and does not mean
+`pdf.standards` are what a file says about itself. That can be any of them, such as `PDF/A-1b`, and does not mean
 that it is true.
 
-You can set it for a file that you have opened. Kradat then puts right what nobody sees, and lists the rest. If a
+You can set them for a file that you have opened. Kradat then puts right what nobody sees, and lists the rest. If a
 font is missing in the file, the program that the file comes from has to make it anew.
 
 ```ts
 const pdf = PdfDocument.load(contractFile);
 
-console.log(pdf.standard);
+console.log(pdf.standards);
 
 try {
-  pdf.standard = "PDF/A-2u";
+  pdf.standards = ["PDF/A-2u"];
   pdf.save({ incremental: false });
 } catch (error) {
   if (error instanceof PdfError && error.code === "standard") {
