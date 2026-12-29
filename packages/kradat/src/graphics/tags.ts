@@ -13,7 +13,7 @@ import {
   type PdfArray,
   PdfDict,
   PdfName,
-  type PdfRef,
+  PdfRef,
   PdfString,
   type PdfValue,
   toDict,
@@ -176,6 +176,12 @@ export const WORDS = ["AF", "ActualText", "Alt", "E", "Phoneme"];
 
 /** Elements that are nothing without their annotation */
 const FOR_ANNOTATIONS = new Set(["Annot", "Form", "Link"]);
+
+/** Tags that others have to be beside. Without one of them, those behind it are in the wrong column */
+const TABLE_PARTS = new Set(["TD", "TH", "TR", "THead", "TBody", "TFoot"]);
+
+/** Why an element goes: its page is gone, or what it had there, or only its annotation */
+type Reason = "page" | "part" | "annotation";
 
 /** A part of the structure of a document. */
 export class PdfTag {
@@ -576,6 +582,8 @@ export class TagTree implements Pending {
   private readonly gone = new Set<PdfDict>();
   /** Parts that were taken out of pages and objects, by their numbers, and objects that are gone */
   private readonly lost = new Map<PdfDict, Set<number> | "all">();
+  /** Objects that are not on some pages anymore */
+  private readonly away = new Map<PdfDict, Set<PdfDict>>();
   /** How many places without an element there can still be in the lists for pages */
   private space = MAX_MARK;
   private readonly expected = new WeakSet<PdfArray>();
@@ -694,6 +702,11 @@ export class TagTree implements Pending {
     const parents = deref(this.numbers.get(owner.number("StructParents") ?? -1));
 
     return Array.isArray(parents) ? parents : undefined;
+  }
+
+  /** The element of an annotation, or of an object that is drawn as a part of only one. */
+  parentOf(object: PdfDict): PdfValue | undefined {
+    return this.numbers.get(object.number("StructParent") ?? -1);
   }
 
   /** The elements that something on a page belongs to. */
@@ -819,7 +832,7 @@ export class TagTree implements Pending {
 
   /** The tag of an annotation. If it has none, it gets one. */
   tagOf(annotation: PdfDict): PdfTag {
-    const dict = toDict(this.numbers.get(annotation.number("StructParent") ?? -1));
+    const dict = toDict(this.parentOf(annotation));
 
     return dict
       ? new PdfTag(this, dict, this.objects.refOf(dict) ?? this.objects.add(dict))
@@ -834,6 +847,12 @@ export class TagTree implements Pending {
       owner,
       numbers === "all" || known === "all" ? "all" : new Set([...(known ?? []), ...numbers]),
     );
+    this.removed();
+  }
+
+  /** Remember that an object is not on a page anymore. It can still be on others. */
+  leave(object: PdfDict, page: PdfDict): void {
+    this.away.set(object, (this.away.get(object) ?? new Set()).add(page));
     this.removed();
   }
 
@@ -939,34 +958,45 @@ export class TagTree implements Pending {
 
   /** Take away what was on pages that are gone, and annotations that are gone. */
   private tidy(): void {
-    /** Why elements have to go */
-    const reasons = new Map<PdfDict, "page" | "annotation">();
+    const reasons = new Map<PdfDict, Reason>();
     const empty = new Set<PdfDict>();
+    /** Those that are empty now, but stay for the others beside them */
+    const kept = new Set<PdfDict>();
 
     // What is in an element comes behind it
     for (const element of [...this.elements()].reverse()) {
-      const reason = this.tidyElement(element, reasons, empty);
+      const reason = this.tidyElement(element, reasons, empty, kept);
 
       // Everything that is added later goes into the root
       if (reason && element !== this.lazyRoot?.dict) {
         reasons.set(element, reason);
-        this.gone.add(element);
+
+        // What is still in it, such as the cells of a table, has nothing either
+        const parts = new Set([element]);
+
+        for (const part of parts) {
+          elementsIn(part).forEach(kid => parts.add(kid));
+          part.set("K", undefined);
+          this.gone.add(part);
+        }
       }
     }
   }
 
   /**
    * Do that for one element, after those in it. Says why it has to go itself, if nothing is left of
-   * it. A cell stays if only the field in it is gone.
+   * it. A cell stays if only the field in it is gone, or if there is something in other cells.
    */
   private tidyElement(
     element: PdfDict,
-    reasons: ReadonlyMap<PdfDict, "page" | "annotation">,
+    reasons: ReadonlyMap<PdfDict, Reason>,
     empty: Set<PdfDict>,
-  ): "page" | "annotation" | undefined {
+    kept: Set<PdfDict>,
+  ): Reason | undefined {
     const page = element.raw("Pg");
     const kids = kidsOf(element);
     let isPageGone = false;
+    let isPartGone = false;
 
     const left = kids.filter(kid => {
       const dict = toDict(kid);
@@ -975,14 +1005,21 @@ export class TagTree implements Pending {
         const reason = reasons.get(dict);
 
         isPageGone ||= reason === "page";
+        isPartGone ||= reason === "part";
 
         return !reason;
       }
 
       const place = dict?.raw("Pg") ?? page;
 
-      if ((place !== undefined && !toDict(place)) || this.isLost(kid, toDict(place))) {
+      if (place !== undefined && !toDict(place)) {
         isPageGone = true;
+
+        return false;
+      }
+
+      if (this.isLost(kid, toDict(place))) {
+        isPartGone = true;
 
         return false;
       }
@@ -1010,13 +1047,23 @@ export class TagTree implements Pending {
 
     empty.add(element);
 
-    return left.length === kids.length
-      ? undefined
-      : isPageGone
-        ? "page"
-        : FOR_ANNOTATIONS.has(element.name("S") ?? "")
-          ? "annotation"
-          : undefined;
+    if (isPageGone) {
+      return "page";
+    }
+
+    const type = element.name("S") ?? "";
+
+    if (isPartGone || left.some(kid => kept.has(toDict(kid)!))) {
+      if (!TABLE_PARTS.has(type)) {
+        return "part";
+      }
+
+      kept.add(element);
+
+      return undefined;
+    }
+
+    return left.length < kids.length && FOR_ANNOTATIONS.has(type) ? "annotation" : undefined;
   }
 
   /** Whether a part was taken out of its page, or out of the object that it is in. */
@@ -1026,7 +1073,11 @@ export class TagTree implements Pending {
     const lost = owner && this.lost.get(owner);
     const number = dict ? dict.number("MCID") : deref(part);
 
-    return lost === "all" || (typeof number === "number" && lost?.has(number) === true);
+    return (
+      lost === "all" ||
+      (typeof number === "number" && lost?.has(number) === true) ||
+      (owner !== undefined && page !== undefined && this.away.get(owner)?.has(page) === true)
+    );
   }
 
   /** Let no number and no name lead to elements that are gone. */

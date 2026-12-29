@@ -119,6 +119,8 @@ interface State {
   scale: number;
   leading: number;
   rise: number;
+  /** Whether letters are filled, are lines, or cut other things off (table 106) */
+  mode: number;
 }
 
 const INITIAL: State = {
@@ -130,16 +132,19 @@ const INITIAL: State = {
   scale: 1,
   leading: 0,
   rise: 0,
+  mode: 0,
 };
 
 export class GlyphReader extends ContentWalker<State> {
   readonly glyphs: PlacedGlyph[] = [];
+  /** Whether to give all glyphs, also signs that nobody knows the text of */
+  protected readonly isExact: boolean = false;
   /** How far text has gone along its lines, in its own units */
   protected distance = 0;
   private readonly fonts: FontCache;
   /** Where the next glyph goes, and where the line started */
-  private text = Matrix.identity;
-  private line = Matrix.identity;
+  protected text = Matrix.identity;
+  protected line = Matrix.identity;
 
   constructor(options: ReadOptions) {
     super(options, INITIAL);
@@ -196,6 +201,9 @@ export class GlyphReader extends ContentWalker<State> {
         break;
       case "Ts":
         state.rise = number(0);
+        break;
+      case "Tr":
+        state.mode = number(0);
         break;
       case "Td":
         this.nextLine(number(0), number(1));
@@ -294,7 +302,7 @@ export class GlyphReader extends ContentWalker<State> {
       const text =
         glyph.text === undefined ? (advance === 0 ? "" : "\ufffd") : usualText(glyph.text);
 
-      if (text !== "" && !isHidden) {
+      if ((text !== "" || this.isExact) && !isHidden) {
         const { x, y } = toPage.apply(
           vertical ? { x: 0, y: rise + distance } : { x: distance * scale, y: rise },
         );
@@ -312,7 +320,7 @@ export class GlyphReader extends ContentWalker<State> {
           font,
         };
 
-        if (this.isOnPage(placed)) {
+        if (this.isExact || this.isOnPage(placed)) {
           this.glyphs.push(placed);
         }
       }

@@ -22,7 +22,17 @@ types and defaults. Your editor shows the same.
 Names without `()` are properties. Those marked with ✎ can be changed.
 
 ```ts
-import { flattenLayers, Font, inch, Matrix, mm, PdfDocument, PdfError, PdfImage } from "kradat";
+import {
+  flattenLayers,
+  Font,
+  inch,
+  Matrix,
+  mm,
+  PdfDocument,
+  PdfError,
+  PdfImage,
+  redact,
+} from "kradat";
 ```
 
 ## Document
@@ -61,6 +71,7 @@ The `permissions` are `print`, `printHighQuality`, `modify`, `copy`, `annotate`,
 | `pdf.extractPages([0, 1])`           | Make a new document from some of the pages. Options: `keepPageLabels`, `keepTags`               |
 | `pdf.pageLabels` ✎                   | [How viewers number pages](documents.md#number-the-pages): `from`, `style`, `prefix`, `start`   |
 | `pdf.find(query)`                    | Find text on all pages. Each match has its `page`, and what is in [Reading text](#reading-text) |
+| `redact(pdf.find(query))`            | [Take it out](documents.md#black-out-names-and-numbers) of the file for good. Options: `fill`   |
 | `pdf.layoutText(text)`               | Measure text before you draw it. Options: those of [text](#options-for-text)                    |
 | `pdf.createStamp({ width, height })` | Make a drawing to use many times. It has the methods in [Drawing](#drawing)                     |
 | `pdf.flatten()`                      | Make form fields and comments a part of the pages                                               |
@@ -150,17 +161,18 @@ Options of a tag: `language`, `numbering` for `L`, `scope` for `TH`, and `colSpa
 A `PdfPage`, from `pdf.pages` or `pdf.addPage()`. Positions count from the top left corner of what people
 see, in points of 1/72 inch.
 
-|                     | What it is                                                                                             |
-| ------------------- | ------------------------------------------------------------------------------------------------------ |
-| `page.width`        | As people see it. Also `height`                                                                        |
-| `page.label`        | The number that viewers show for it, such as `iv`. Set it with `pdf.pageLabels`                        |
-| `page.rotation` ✎   | `0`, `90`, `180` or `270`                                                                              |
-| `page.background`   | Draws behind what the page has                                                                         |
-| `page.annotations`  | [Links and comments](#links-and-comments)                                                              |
-| `page.readText()`   | [The text](#reading-text)                                                                              |
-| `page.readImages()` | [The images](#reading-images)                                                                          |
-| `page.cropBox` ✎    | The part that viewers show. Also `mediaBox`, `bleedBox`, `trimBox` and `artBox`, all with `y` going up |
-| `page.matrix`       | Turns positions into the coordinates of the PDF file                                                   |
+|                      | What it is                                                                                             |
+| -------------------- | ------------------------------------------------------------------------------------------------------ |
+| `page.width`         | As people see it. Also `height`                                                                        |
+| `page.label`         | The number that viewers show for it, such as `iv`. Set it with `pdf.pageLabels`                        |
+| `page.rotation` ✎    | `0`, `90`, `180` or `270`                                                                              |
+| `page.background`    | Draws behind what the page has                                                                         |
+| `page.annotations`   | [Links and comments](#links-and-comments)                                                              |
+| `page.readText()`    | [The text](#reading-text)                                                                              |
+| `page.readImages()`  | [The images](#reading-images)                                                                          |
+| `redact(page, area)` | [Take everything out](documents.md#black-out-names-and-numbers) of an area for good. Options: `fill`   |
+| `page.cropBox` ✎     | The part that viewers show. Also `mediaBox`, `bleedBox`, `trimBox` and `artBox`, all with `y` going up |
+| `page.matrix`        | Turns positions into the coordinates of the PDF file                                                   |
 
 ### Drawing
 

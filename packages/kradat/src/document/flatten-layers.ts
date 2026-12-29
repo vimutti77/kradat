@@ -23,7 +23,7 @@ import {
 import { ContentEditor, spacingOf } from "../text/edit-content";
 import { FontCache, type ReadOptions } from "../text/read-glyphs";
 import type { PdfDocument } from "./document";
-import { eachDict, forgetObjects } from "./forget-objects";
+import { eachDict, forgetCopies, forgetObjects } from "./forget-objects";
 import type { PdfLayer } from "./layers";
 import { joinContent, markOf, pageContent, pageResources } from "./page-content";
 import { drawnBy, maskOf, usedResources } from "./used-resources";
@@ -34,9 +34,6 @@ export interface FlattenLayersOptions {
   /** Whether what counts is how the layers are on a screen, or in print. Defaults to `"screen"` */
   as?: "screen" | "print";
 }
-
-/** Small pictures of pages, which can show what is hidden now */
-const THUMBNAILS = { name: "xmp:Thumbnails", kind: "Alt" } as const;
 
 /**
  * Make what the visible layers show a part of the pages, and remove the hidden ones with everything
@@ -53,7 +50,7 @@ export function flattenLayers(
   pdf: PdfDocument,
   { layers, as = "screen" }: FlattenLayersOptions = {},
 ): void {
-  const { catalog, context, info, pages } = pdf;
+  const { catalog, context, pages } = pdf;
   const { objects, tags, tree } = context;
   const all = [...pdf.layers];
   const states = new Map<PdfRef, boolean>();
@@ -101,12 +98,7 @@ export function flattenLayers(
 
   forgetObjects({ gone: flattener.lostObjects, objects, tree });
 
-  // Programs keep the original in it, with all layers, and open that instead (14.5)
-  catalog.delete("PieceInfo");
-
-  if (info.getXmp(THUMBNAILS) !== undefined) {
-    info.changeXmp(xmp => xmp.set(THUMBNAILS, undefined));
-  }
+  forgetCopies(context);
 
   if (others.size === 0) {
     catalog.delete("OCProperties");
@@ -492,23 +484,10 @@ interface Setting {
 const FILLS = new Set(["scn", "sc", "cs", "g", "rg", "k"]);
 const STROKES = new Set(["SCN", "SC", "CS", "G", "RG", "K"]);
 
-/** A mark that is open */
-interface OpenMark {
-  isKept: boolean;
-  /** The number of a part that has a tag */
-  number: number | undefined;
-  /** Whether there is something in it, and whether something was taken out of it */
-  isEmpty: boolean;
-  isCut: boolean;
-}
-
 /** Takes hidden layers out of content, and the marks of the others. */
 class LayerEditor extends ContentEditor {
-  /** Numbers of parts with tags of which nothing is left */
-  readonly lostMarks = new Set<number>();
   /** Objects that are not drawn anymore, and properties with words about them */
   readonly lostObjects = new Set<PdfDict>();
-  private readonly openMarks: OpenMark[] = [];
   private section: Section | undefined;
   /**
    * Fonts, patterns and masks that hidden content has set, by the operator, and nothing visible has needed
@@ -538,6 +517,10 @@ class LayerEditor extends ContentEditor {
     } else if (operator === "EMC") {
       super.run(operator, operands, ...place);
       this.closeMark(start, end);
+
+      if (!this.isHidden) {
+        this.section = undefined;
+      }
     } else {
       this.follow(operator, operands, resources);
 
@@ -651,35 +634,6 @@ class LayerEditor extends ContentEditor {
       isEmpty: true,
       isCut: this.isHidden,
     });
-  }
-
-  private closeMark(start: number, end: number): void {
-    const mark = this.openMarks.pop();
-
-    if (mark?.isKept ?? true) {
-      this.keep("EMC", start, end);
-    }
-
-    if (mark?.number !== undefined && mark.isEmpty && mark.isCut) {
-      this.lostMarks.add(mark.number);
-    }
-
-    // What is in it is in those around it as well
-    this.tellMark(mark?.isEmpty === false, mark?.isCut === true);
-
-    if (!this.isHidden) {
-      this.section = undefined;
-    }
-  }
-
-  /** Keep in mind that something stays in the innermost mark, or that something was taken out of it. */
-  private tellMark(stays: boolean, isCut: boolean): void {
-    const mark = this.openMarks.at(-1);
-
-    if (mark) {
-      mark.isEmpty &&= !stays;
-      mark.isCut ||= isCut;
-    }
   }
 
   private keepVisible(

@@ -11,6 +11,27 @@ permissions:
   contents: read
 
 jobs:
+  # If only the docs are different, `check` is enough: it runs their examples and tries their links
+  changed:
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.files.outputs.code }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: files
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        # Everything runs for a release, and if there is no commit to compare with. Without --no-renames,
+        # code that is moved to docs/ would count as docs
+        run: |
+          code=true
+          if [ "$GITHUB_REF_TYPE" != tag ] && git fetch --quiet --depth=1 origin "$BASE"; then
+            files=$(git diff --name-only --no-renames "$BASE" HEAD)
+            if [ -n "$files" ] && ! grep -qvE '^docs/|\.md$' <<< "$files"; then code=false; fi
+          fi
+          echo "$files"
+          echo "code=$code" | tee -a "$GITHUB_OUTPUT"
+
   check:
     runs-on: ubuntu-latest
     steps:
@@ -24,6 +45,8 @@ jobs:
       - run: bun run site
 
   node:
+    needs: changed
+    if: needs.changed.outputs.code == 'true'
     runs-on: ubuntu-latest
     strategy:
       matrix:
@@ -39,6 +62,8 @@ jobs:
 
   # As they are published. Edge does not work on the Linux computers of GitHub
   packages:
+    needs: changed
+    if: needs.changed.outputs.code == 'true'
     runs-on: ${{ matrix.os }}
     strategy:
       # What goes wrong in one browser says nothing about the others
