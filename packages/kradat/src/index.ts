@@ -8,10 +8,14 @@ export type {
 } from "./annotations/annotation";
 export type {
   CommentOptions,
+  LineCommentOptions,
+  LineEnd,
   LinkOptions,
   MarkupOptions,
   NoteOptions,
+  OutlineOptions,
   PdfAnnotations,
+  ShapeCommentOptions,
   StampOptions,
   TextBoxOptions,
 } from "./annotations/annotations";

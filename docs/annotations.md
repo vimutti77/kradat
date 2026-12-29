@@ -50,13 +50,47 @@ for (const match of page.readText().find("INV-001")) {
 const [match] = page.readText().find("Water bill");
 
 page.annotations.addMarkup(match, { contents: "Is this right?", author: "Mali" });
-page.annotations.addMarkup(match, { style: "underline", color: "#00f" });
+page.annotations.addMarkup(match, { style: "Underline", color: "#00f" });
 page.annotations.addNote({ x: 300, y: 40, contents: "Call them" });
 page.annotations.addTextBox("Checked", { x: 40, y: 100, stroke: "#c00" });
 ```
 
-The `style` of `addMarkup()` is `highlight`, `underline`, `strikeout` or `squiggly`. `addNote()` puts a small
+The `style` of `addMarkup()` is `Highlight`, `Underline`, `StrikeOut` or `Squiggly`. `addNote()` puts a small
 sign on the page that shows its text, and `addTextBox()` the text itself.
+
+Lines and shapes point to something, or go around it:
+
+```ts
+const comments = page.annotations;
+
+comments.addLine({ from: { x: 200, y: 90 }, to: { x: 260, y: 60 }, end: "ClosedArrow" });
+comments.addRectangle({
+  x: 260,
+  y: 40,
+  width: 80,
+  height: 24,
+  strokeWidth: 2,
+  contents: "Too much?",
+});
+comments.addEllipse({ x: 100, y: 200, radius: 20, stroke: "#06c", fill: "#cdf", opacity: 0.5 });
+```
+
+They have a red line if you do not give a color. `addPolygon()` takes the corners of an area, `addPolyLine()` those of a
+line, and `addInk()` the points of lines that somebody drew by hand:
+
+```ts
+const corners = [
+  { x: 100, y: 90 },
+  { x: 140, y: 90 },
+  { x: 140, y: 120 },
+];
+
+page.annotations.addPolyLine(corners, { start: "Circle", end: "OpenArrow", fill: "#fff" });
+page.annotations.addInk([corners], { stroke: "#00f", strokeWidth: 2 });
+```
+
+A line can start and end with `OpenArrow`, `ClosedArrow`, `ROpenArrow` and `RClosedArrow` for the same the other way
+round, `Circle`, `Square`, `Diamond`, `Butt` or `Slash`. Closed ones have the color of the line inside, or that of `fill`.
 
 A comment can also look like anything that you can [draw](drawing.md):
 
@@ -75,7 +109,7 @@ const text = page.readText();
 for (const annotation of page.annotations) {
   console.log(annotation.type, annotation.author, annotation.contents, annotation.box);
 
-  if (annotation.type === "highlight") {
+  if (annotation.type === "Highlight") {
     console.log(text.textIn(annotation.box));
     annotation.contents = "Done";
   } else {
@@ -83,6 +117,19 @@ for (const annotation of page.annotations) {
   }
 }
 ```
+
+The `type` has the name that it has in PDF files. Most say what they are, but some differ from the methods that add them:
+
+| Added with       | `type`                                              |
+| ---------------- | --------------------------------------------------- |
+| `addNote()`      | `Text`                                              |
+| `addTextBox()`   | `FreeText`                                          |
+| `addRectangle()` | `Square`                                            |
+| `addEllipse()`   | `Circle`                                            |
+| `addMarkup()`    | Its `style`: `Highlight`, or `StrikeOut`, and so on |
+
+Comments can be answers to others. `annotation.replies` has the answers to one, and `annotation.replyTo` is the
+comment that one answers.
 
 ## Flatten: make them a part of the page
 
