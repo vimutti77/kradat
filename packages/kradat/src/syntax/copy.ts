@@ -22,24 +22,30 @@ const MAX_COMPARED = 4;
  * That way, it is in the document only once.
  */
 export class SharedObjects {
-  private readonly known = new Map<string, PdfRef[]>();
+  private readonly known = new Map<string, Array<{ ref: PdfRef; owner: PdfValue }>>();
 
   constructor(private readonly store: ObjectStore) {}
 
-  /** Add an object, or give the one that is the same. */
-  add(value: PdfValue): PdfRef {
-    const key = outlineOf(value);
+  /**
+   * Add an object, or give the one that is the same.
+   *
+   * @param owner What it is a part of, if that has to be the same as well
+   */
+  add(value: PdfValue, owner: PdfValue = null): PdfRef {
+    const key = `${outlineOf(value)} ${outlineOf(owner)}`;
     const similar = this.known.get(key) ?? [];
-    const same = similar.find(ref => sameValue(ref.value, value));
+    const same = similar.find(
+      known => sameValue(known.ref.value, value) && sameValue(known.owner, owner),
+    );
 
     if (same) {
-      return same;
+      return same.ref;
     }
 
     const ref = this.store.add(value);
 
     if (similar.length < MAX_COMPARED) {
-      this.known.set(key, [...similar, ref]);
+      this.known.set(key, [...similar, { ref, owner }]);
     }
 
     return ref;
@@ -207,7 +213,7 @@ export class ObjectCopier {
   }
 
   /** The copy of something that pages are drawn with, unless it belongs to its document. */
-  private share(ref: PdfRef, depth = 0): PdfValue | undefined {
+  private share(ref: PdfRef, depth = 0, owner?: PdfValue): PdfValue | undefined {
     const { num, value } = ref;
     const known = this.copies.get(num);
 
@@ -222,7 +228,7 @@ export class ObjectCopier {
       return undefined;
     }
 
-    const copy = this.shared.add(this.copyValue(value));
+    const copy = this.shared.add(this.copyValue(value), owner);
 
     this.copies.set(num, copy);
 
@@ -230,9 +236,21 @@ export class ObjectCopier {
   }
 
   /** Whether everything that a value refers to can be shared, which it is then. */
-  private shareAll(value: PdfValue, depth: number): boolean {
+  private shareAll(value: PdfValue, depth: number, owner?: PdfValue): boolean {
     if (value instanceof PdfRef) {
-      return value.document === this.from && this.share(value, depth) !== undefined;
+      return value.document === this.from && this.share(value, depth, owner) !== undefined;
+    }
+
+    if (value instanceof PdfDict && value.has("FontDescriptor")) {
+      const rest = value.clone();
+
+      rest.delete("FontDescriptor");
+
+      // PDF.js takes fonts with the same descriptor for one, also if letters are not as wide in both
+      return (
+        this.shareAll(rest, depth) &&
+        this.shareAll(value.raw("FontDescriptor") ?? null, depth, this.copyValue(rest))
+      );
     }
 
     const parts =

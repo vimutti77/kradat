@@ -99,6 +99,22 @@ describe("What documents have in common", () => {
     }
   });
 
+  it("is not the descriptor of fonts that differ, because PDF.js takes them for one then", () => {
+    const font = (width: number) => ({
+      5: `<</Type/Font/Subtype/TrueType/BaseFont/Sans/FirstChar 65/Widths[${width}]/FontDescriptor 6 0 R>>`,
+    });
+    const pdf = PdfDocument.merge([500, 600, 500].map(width => invoice(1, font(width))));
+    const fonts = pdf.pages.map(({ dict }) => dict.dict("Resources")?.dict("Font")?.dict("F"));
+    const [one, two, three] = fonts.map(dict => dict?.raw("FontDescriptor"));
+    const files = fonts.map(dict => dict?.dict("FontDescriptor")?.raw("FontFile2"));
+
+    expect(one).toBeDefined();
+    expect(one === two).toBe(false);
+    expect(three).toBe(one);
+    // That is large
+    expect(new Set(files).size).toBe(1);
+  });
+
   it("is not what belongs to a document, or to a place in it", () => {
     const layer = "<</Type/OCG/Name(Logo)>>";
     const cases: Record<number, string>[] = [
