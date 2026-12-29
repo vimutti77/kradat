@@ -20,6 +20,13 @@ abstract class ToggleField extends PdfField {
     );
   }
 
+  /** States are often only numbers, and the real values are in a list of their own (12.7.4.2.3) */
+  protected optionOf(widget: PdfDict, index: number): string {
+    const options = this.entry("Opt");
+
+    return (Array.isArray(options) ? textOf(options[index]) : undefined) ?? this.stateOf(widget);
+  }
+
   /** The name to use if the file has none. */
   protected usualState(_widget: PdfDict): string {
     return "Yes";
@@ -56,6 +63,7 @@ abstract class ToggleField extends PdfField {
     }
   }
 
+  /** @internal */
   redraw(): void {
     this.setState(this.state);
   }
@@ -63,8 +71,14 @@ abstract class ToggleField extends PdfField {
   /** Draw both states, if the file does not have them. */
   private drawStates(widget: PdfDict, state: string): void {
     const looks = widget.dict("AP")?.dict("N");
+    const colors = widget.dict("MK");
+    // Files of TCPDF have only the mark there, and leave the box around it to the viewer
+    const lacksFrame =
+      this.form.isOutdated &&
+      !looks?.stream("Off") &&
+      (colors?.has("BC") === true || colors?.has("BG") === true);
 
-    if (looks?.stream(state)) {
+    if (looks?.stream(state) && !lacksFrame) {
       return;
     }
 
@@ -77,7 +91,7 @@ abstract class ToggleField extends PdfField {
 
     const chain = widget === this.dict ? this.node.chain : [widget, ...this.node.chain];
     const { color, size } = objects.textStyleOf(chain);
-    const code = widget.dict("MK")?.text("CA");
+    const code = colors?.text("CA");
     const look: MarkLook = {
       style: markOfCode(code) ?? (this.isRound ? "circle" : "check"),
       color,
@@ -92,7 +106,7 @@ abstract class ToggleField extends PdfField {
     widget.set(
       "AP",
       new PdfDict({
-        N: new PdfDict({ [state]: draw(true), Off: looks?.raw("Off") ?? draw(false) }),
+        N: new PdfDict({ [state]: draw(true), Off: looks?.stream("Off") ?? draw(false) }),
       }),
     );
   }
@@ -112,6 +126,13 @@ export class PdfCheckbox extends ToggleField {
     const [widget = this.dict] = this.node.widgets;
 
     this.setState(isOn ? this.stateOf(widget) : undefined);
+  }
+
+  /** @internal Whether a text is what viewers send if it is checked. */
+  isOn(text: string): boolean {
+    return this.node.widgets.some((widget, i) =>
+      [this.stateOf(widget), this.optionOf(widget, i)].includes(text),
+    );
   }
 }
 
@@ -165,12 +186,5 @@ export class PdfRadioGroup extends ToggleField {
     }
 
     this.setState(this.stateOf(widget));
-  }
-
-  /** States are often only numbers, and the real values are in a list of their own (12.7.4.2.3) */
-  private optionOf(widget: PdfDict, index: number): string {
-    const options = this.entry("Opt");
-
-    return (Array.isArray(options) ? textOf(options[index]) : undefined) ?? this.stateOf(widget);
   }
 }

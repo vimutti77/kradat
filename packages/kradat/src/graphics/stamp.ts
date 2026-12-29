@@ -1,5 +1,7 @@
+import { reportValue } from "../syntax/errors";
+import { decodeStream } from "../syntax/filters";
 import { PdfDict, PdfName, type PdfRef, PdfStream } from "../syntax/values";
-import { Canvas, type Drawable, type DrawingTarget } from "./canvas";
+import { Canvas, type Drawable, type DrawingTarget, type PlacedLink } from "./canvas";
 import { ContentWriter, Resources } from "./content";
 import type { DrawingContext } from "./context";
 import { Matrix } from "./matrix";
@@ -9,21 +11,34 @@ import { Matrix } from "./matrix";
  * only once.
  */
 export class PdfStamp extends Canvas implements Drawable {
+  /** The reference to its object */
   readonly ref: PdfRef;
   private readonly stream: PdfStream;
-  private readonly drawing: DrawingTarget;
+  private drawing: DrawingTarget;
+  /** What the object had when it was written for the last time */
+  private written: Uint8Array = new Uint8Array(0);
+  /** The links of its text, and what adds them to each place where it is drawn */
+  private readonly links: PlacedLink[] = [];
+  private readonly places: Array<(link: PlacedLink) => void> = [];
 
-  /** @internal */
+  /**
+   * @internal
+   * @param isLook Whether it is what a comment or a field looks like, and is on no page itself
+   */
   constructor(
     context: DrawingContext,
     readonly width: number,
     readonly height: number,
+    private readonly isLook = false,
   ) {
     super(context);
 
     const resources = new PdfDict();
 
-    this.drawing = { out: new ContentWriter(), resources: new Resources(resources) };
+    // Forms have y going up too
+    const matrix = new Matrix(1, 0, 0, -1, 0, height);
+
+    this.drawing = { out: new ContentWriter(), resources: new Resources(resources), matrix };
     this.stream = new PdfStream(
       new PdfDict({
         Type: PdfName.of("XObject"),
@@ -31,10 +46,10 @@ export class PdfStamp extends Canvas implements Drawable {
         BBox: [0, 0, width, height],
         Resources: resources,
       }),
-      new Uint8Array(0),
+      this.written,
     );
     this.ref = context.objects.add(this.stream);
-    this.drawing.out.transform(new Matrix(1, 0, 0, -1, 0, height));
+    this.drawing.out.transform(matrix);
   }
 
   /** @internal */
@@ -55,11 +70,47 @@ export class PdfStamp extends Canvas implements Drawable {
   }
 
   /** @internal */
+  addTextLink(link: PlacedLink): void {
+    if (this.isLook) {
+      reportValue(
+        this.context,
+        "Text in comments and form fields cannot have links",
+        ". It is there without them",
+      );
+
+      return;
+    }
+
+    this.links.push(link);
+    this.places.forEach(place => place(link));
+  }
+
+  /** @internal */
+  forEachLink(place: (link: PlacedLink) => void): void {
+    this.links.forEach(place);
+    // What is drawn on it from now on is there as well
+    this.places.push(place);
+  }
+
+  /** @internal */
   write(): void {
-    this.stream.setData(this.drawing.out.bytes);
+    this.written = this.drawing.out.bytes;
+    this.stream.setData(this.written);
   }
 
   protected target(): DrawingTarget {
+    const { dict, data } = this.stream;
+    const resources = dict.dict("Resources") ?? new PdfDict();
+
+    // Something was taken out of it, and must not come back. Or the file was saved, which packs the data
+    if (data !== this.written || resources !== this.drawing.resources.dict) {
+      this.drawing = {
+        ...this.drawing,
+        out: new ContentWriter().raw(decodeStream(this.stream).data),
+        resources: new Resources(resources),
+      };
+    }
+
     this.context.changed(this);
 
     return this.drawing;

@@ -1,5 +1,6 @@
 /** Divides text into lines, and finds the place of every glyph. */
 
+import type { LinkTarget } from "../annotations/target";
 import { directionOf, levelsOf, type TextDirection, visualOrder } from "../fonts/bidi";
 import { Font } from "../fonts/font";
 import {
@@ -13,10 +14,13 @@ import {
 } from "../fonts/shaping";
 import type { StandardFontName } from "../fonts/standard-14";
 import { type PluginSet, splitByScript } from "../plugins/plugins";
-import { PdfError } from "../syntax/errors";
+import { isDevelopment, PdfError, type Reporter, reportValue } from "../syntax/errors";
+import type { StrokeOptions } from "./canvas";
 import type { Color } from "./color";
-import { breakLines, charactersOf } from "./line-break";
-import { type MissingChoice, MissingLetters, type MissingText, usualChoice } from "./missing-text";
+import { type Gradient, isGradient } from "./gradient";
+import { breakLinesInParts, charactersOf } from "./line-break";
+import { MissingLetters } from "./missing-text";
+import { strokeOf, textNumberOf, textSizeOf } from "./values";
 
 /** A font, or the name of one of the 14 standard fonts */
 export type FontChoice = Font | StandardFontName;
@@ -29,34 +33,60 @@ export interface TextStyle {
   font?: FontChoice | readonly FontChoice[];
   /** In points. Defaults to 12 */
   size?: number;
-  /** Defaults to black */
-  color?: Color;
+  /** Defaults to black. A gradient goes over all of the text, or over the part that has it */
+  color?: Color | Gradient;
+  /** Draw a line under the text. Defaults to false, and to true for links */
   underline?: boolean;
+  /** Draw a line through the text. Defaults to false */
   strikethrough?: boolean;
-  /** Space to add between letters, in points */
+  /**
+   * A line around the letters, with the same options as for shapes. Half of its width is in them.
+   * With `hollow`, only this line is drawn. Without `outline`, there is none
+   */
+  outline?: StrokeOptions & { hollow?: boolean };
+  /** Space to add between letters, in points. Defaults to 0 */
   letterSpacing?: number;
-  /** How far to move the text up from its line, in points, for superscripts */
+  /** How far to move the text up from its line, in points, for superscripts. Defaults to 0 */
   rise?: number;
   /**
    * What fonts can do on demand, by its four letters, such as `{ tnum: true }` for digits of the
    * same width, or `{ liga: false }` for no ligatures
    */
   features?: FontFeatures;
+  /**
+   * Where a click on it leads to: `{ url }`, or a place in the document, such as `{ page }`. The
+   * text is blue and underlined then, if nothing else is said here or in `linkStyle`
+   */
+  link?: LinkTarget;
 }
+
+/**
+ * How text with a link looks: blue and underlined for `auto`, like any other text for `false`, or
+ * as you say. What a text or a part of it says for itself comes first.
+ */
+export type TextLinkStyle = "auto" | false | Omit<TextStyle, "link">;
 
 /** A part of a text with a look of its own. What it leaves out is as for the whole text. */
 export interface TextRun extends TextStyle {
+  /** The words of this part */
   text: string;
 }
 
+/** A text, or a list with parts that look different. */
 export type TextContent = string | ReadonlyArray<string | TextRun>;
 
 export interface TextOptions extends TextStyle {
   /** Where lines have to end. Without it, only line breaks in the text end them */
   width?: number;
-  /** What does not fit into it is left out, and given back as `rest` */
+  /**
+   * What does not fit into it is left out, and given back as `rest`. Without it, nothing is left
+   * out
+   */
   height?: number;
-  /** What comes after so many lines is left out, and given back as `rest` */
+  /**
+   * What comes after so many lines is left out, and given back as `rest`. Without it, nothing is
+   * left out
+   */
   maxLines?: number;
   /**
    * Defaults to `left`, or to `right` for text from right to left that has a `width`. Without
@@ -71,41 +101,48 @@ export interface TextOptions extends TextStyle {
   direction?: TextDirection;
   /** From one line to the next, as a multiple of the size. Defaults to what the font asks for */
   lineHeight?: number;
-  /** End the text with "…" if some of it is left out */
+  /** End the text with "…" if some of it is left out. Defaults to false */
   ellipsis?: boolean;
-  /**
-   * What to do with letters that no font has, or whose writing system needs a plugin. Defaults to
-   * that of the document.
-   */
-  missing?: MissingChoice;
+  /** How the parts with a `link` look. Defaults to the `linkStyle` of the document */
+  linkStyle?: TextLinkStyle;
 }
 
 /** What is the same for all texts of a document */
-export interface TextContext {
+export interface TextContext extends Partial<Reporter> {
   readonly plugins?: PluginSet;
-  readonly missing?: MissingChoice;
+  /** Whether letters that cannot be written as they should be are an error here, or when drawn */
+  readonly stopsAtMissing?: boolean;
+  readonly linkStyle?: TextLinkStyle;
 }
 
 /** Glyphs next to each other with the same look. */
 export interface TextFragment {
+  /** The words */
   readonly text: string;
+  /** The font that has these letters */
   readonly font: Font;
+  /** How it looks, with the defaults for all that the options leave out */
   readonly style: ResolvedStyle;
   readonly direction: TextDirection;
   /** In the order that they are drawn, which is always from left to right */
   glyphs: readonly ShapedGlyph[];
   /** From the left end of the line */
   x: number;
+  /** In points */
   width: number;
 }
 
+/** A line of a text. */
 export interface TextLine {
+  /** The words in it */
   readonly text: string;
   /** The left end, from that of the text */
   readonly x: number;
   /** The top, from that of the text */
   readonly y: number;
+  /** In points */
   readonly width: number;
+  /** In points, with the space between the lines */
   readonly height: number;
   /** Where the letters stand, from the top of the text */
   readonly baseline: number;
@@ -115,24 +152,30 @@ export interface TextLine {
 
 /** Text that is divided into lines, and ready to be drawn. */
 export interface TextLayout {
+  /** In points: the `width` of the options, or that of the widest line */
   readonly width: number;
+  /** Of all lines together, in points */
   readonly height: number;
+  /** The lines, from the top to the bottom */
   readonly lines: readonly TextLine[];
   /** What did not fit. Lay it out again for the next column or page */
   readonly rest: readonly TextRun[] | undefined;
   /** @internal To tell about it when the text is drawn */
-  readonly missing: readonly MissingText[];
+  readonly missing: readonly PdfError[];
 }
 
 export interface ResolvedStyle {
   fonts: readonly Font[];
   size: number;
-  color: Color;
+  /** A gradient is the same object for everything that it goes over together */
+  color: Color | Gradient;
   underline: boolean;
   strikethrough: boolean;
+  outline: TextStyle["outline"];
   letterSpacing: number;
   rise: number;
   features: FontFeatures;
+  link?: LinkTarget;
 }
 
 interface Run {
@@ -158,15 +201,20 @@ interface Part extends TextFragment {
   level: number;
 }
 
+/** Parts of a text next to each other */
+interface Shaped {
+  /** Texts have the same words again and again, so several lines can have these. Do not change them */
+  readonly fragments: readonly Part[];
+  /** Without the spaces at the end */
+  readonly width: number;
+  /** Width of the spaces at the end */
+  readonly space: number;
+}
+
 /** What stays on one line */
-interface Piece {
+interface Piece extends Shaped {
   start: number;
   end: number;
-  fragments: Part[];
-  /** Without the spaces at the end */
-  width: number;
-  /** Width of the spaces at the end */
-  space: number;
 }
 
 interface Line {
@@ -197,49 +245,115 @@ const JOINED =
 /** They have no look, but the direction of a letter. For text whose first letter was cut off */
 const DIRECTION_MARKS: Record<TextDirection, string> = { ltr: "\u200e", rtl: "\u200f" };
 
+/** Dark enough to read it on white, and not only the color says that it is a link */
+const LINK_STYLE: TextStyle = { color: "#06c", underline: true };
+
 const toFont = (font: FontChoice): Font => (font instanceof Font ? font : Font.standard(font));
 
-function resolveStyle(style: TextStyle, base: TextStyle): ResolvedStyle {
-  const get = <K extends keyof TextStyle>(key: K): TextStyle[K] => style[key] ?? base[key];
+/**
+ * What a part of a text looks like.
+ *
+ * @param links How links look. That comes before what is said for the whole text, but not if all of it
+ *   is one link
+ */
+function resolveStyle(
+  style: TextStyle,
+  base: TextStyle,
+  links: TextStyle,
+  reporter: Reporter,
+): ResolvedStyle {
+  const get = <K extends keyof TextStyle>(key: K): TextStyle[K] =>
+    style[key] ??
+    (style.link ? links[key] : undefined) ??
+    base[key] ??
+    (base.link ? links[key] : undefined);
   const font = get("font") ?? "Helvetica";
   const fonts = (font instanceof Font || typeof font === "string" ? [font] : font).map(toFont);
-  const size = get("size") ?? 12;
-
-  if (!(size > 0)) {
-    throw new PdfError("invalid-use", `The size of text has to be more than 0, not ${size}`);
-  }
+  const own = style.color ?? (style.link ? links.color : undefined);
+  const line = get("outline");
+  const outline = line && strokeOf(line, reporter);
 
   if (fonts.length === 0) {
-    throw new PdfError("invalid-use", "The list of fonts is empty");
+    reportValue(reporter, "The list of fonts is empty", ". The text is in Helvetica");
+    fonts.push(toFont("Helvetica"));
   }
 
   return {
     fonts,
-    size,
-    color: get("color") ?? "#000",
+    size: textSizeOf(get("size") ?? 12, reporter),
+    // A copy, because a gradient goes over all that has the same one
+    color: own && isGradient(own) ? { ...own } : (get("color") ?? "#000"),
     underline: get("underline") ?? false,
     strikethrough: get("strikethrough") ?? false,
-    letterSpacing: get("letterSpacing") ?? 0,
-    rise: get("rise") ?? 0,
+    outline:
+      style.outline && outline?.stroke && isGradient(outline.stroke)
+        ? { ...outline, stroke: { ...outline.stroke } }
+        : outline,
+    letterSpacing: textNumberOf(get("letterSpacing"), "letterSpacing", reporter) ?? 0,
+    rise: textNumberOf(get("rise"), "rise", reporter) ?? 0,
     features: get("features") ?? {},
+    link: get("link"),
   };
 }
 
-/** Lay out text. */
+/**
+ * What is left of texts whose next line is higher than all of the space that there was. The value says
+ * whether anybody was told about it.
+ */
+const hadNoSpace = new WeakMap<object, boolean>();
+
+/**
+ * Lay out text. The `rest` of a text gets a line at least if there was no space for it before.
+ * Otherwise, going on with it would take new pages forever.
+ */
 export function layoutText(
   content: TextContent,
   options: TextOptions = {},
   context: TextContext = {},
 ): TextLayout {
+  const text = new Layout(content, options, context);
+  const layout = text.result();
+  const isTold = typeof content === "string" ? undefined : hadNoSpace.get(content);
+
+  return isTold === undefined || layout.lines.length > 0 ? layout : text.forced(isTold);
+}
+
+/** Lay out as much of a text as there is space for, which can be nothing. */
+export function fitText(
+  content: TextContent,
+  options: TextOptions,
+  context: TextContext,
+): TextLayout {
   return new Layout(content, options, context).result();
+}
+
+/**
+ * How wide a text is if only its own line breaks end its lines, or its longest word. That is less work
+ * than to lay it out.
+ */
+export function widthOfText(
+  content: TextContent,
+  by: "lines" | "words",
+  options: TextOptions,
+  context: TextContext,
+): number {
+  return new Layout(content, { ...options, width: undefined }, context).widest(by);
 }
 
 class Layout {
   private readonly runs: Run[] = [];
   private readonly text: string;
+  private readonly hasJoined: boolean;
+  /** That of the parts that have none of their own */
+  private readonly style: ResolvedStyle;
   private readonly missing = new MissingLetters();
   private readonly plugins: PluginSet | undefined;
-  private readonly cache = new Map<ResolvedStyle, Map<string, Part[]>>();
+  private readonly cache = new Map<ResolvedStyle, Map<string, Shaped>>();
+  private readonly plainStyles = new Map<ResolvedStyle, ResolvedStyle>();
+  private readonly reporter: Reporter;
+  /** Where lines have to end */
+  private readonly width: number | undefined;
+  private readonly lineHeight: number | undefined;
 
   constructor(
     content: TextContent,
@@ -247,8 +361,28 @@ class Layout {
     private readonly context: TextContext,
   ) {
     this.plugins = context.plugins;
+    this.reporter = {
+      report: (error, ...about) => {
+        if (!context.report) {
+          throw error;
+        }
 
-    const base = resolveStyle({}, options);
+        context.report(error, ...about);
+      },
+    };
+
+    const linkStyle = options.linkStyle ?? context.linkStyle ?? "auto";
+    const links = linkStyle === "auto" ? LINK_STYLE : linkStyle || {};
+
+    this.style = resolveStyle({}, options, links, this.reporter);
+
+    this.width = this.widthOf(options);
+    this.lineHeight = textNumberOf(options.lineHeight, "lineHeight", this.reporter, 0);
+
+    // Whoever heard that they are wrong does not have to hear it again for each part
+    const { fonts: font, size, outline, letterSpacing, rise } = this.style;
+    const base = { ...options, font, size, outline, letterSpacing, rise };
+
     let text = "";
 
     for (const item of typeof content === "string" ? [content] : content) {
@@ -260,7 +394,8 @@ class Layout {
         this.runs.push({
           text: run,
           start: text.length,
-          style: typeof item === "string" ? base : resolveStyle(style, options),
+          style:
+            typeof item === "string" ? this.style : resolveStyle(style, base, links, this.reporter),
           source: style,
         });
         text += run;
@@ -268,37 +403,89 @@ class Layout {
     }
 
     this.text = text;
+    this.hasJoined = JOINED.test(text);
   }
 
-  result(): TextLayout {
-    const { options } = this;
-    const { width, height = Infinity, maxLines = Infinity } = options;
-
-    if (width !== undefined && !(width > 0)) {
-      throw new PdfError("invalid-use", `The width of text has to be more than 0, not ${width}`);
+  private widthOf({ width }: TextOptions): number | undefined {
+    if (width === undefined || width > 0) {
+      return width;
     }
 
-    const all = this.breakIntoLines();
-    const lines: TextLine[] = [];
-    let y = 0;
-    let end: number | undefined;
+    reportValue(
+      this.reporter,
+      `The width of text has to be more than 0, not ${width}`,
+      ". Its lines are as long as they need",
+    );
 
-    for (const [index, line] of all.entries()) {
+    return undefined;
+  }
+
+  /** A line, although it has no space. */
+  forced(isTold: boolean): TextLayout {
+    const { height, maxLines = Infinity } = this.options;
+
+    if (!isTold) {
+      reportValue(
+        this.reporter,
+        maxLines < 1
+          ? `A text cannot go on with ${maxLines} lines`
+          : `A height of ${height} has no space for a line of the text`,
+        ". One is drawn, and goes further down",
+      );
+    }
+
+    const layout = this.result(Infinity, 1);
+
+    if (layout.rest) {
+      hadNoSpace.set(layout.rest, true);
+    }
+
+    return layout;
+  }
+
+  result(
+    height = this.options.height ?? Infinity,
+    maxLines = this.options.maxLines ?? Infinity,
+  ): TextLayout {
+    const { options, width } = this;
+
+    const lines: TextLine[] = [];
+    // Long texts are drawn page by page. What comes on the next ones is not divided here
+    const source = this.breakIntoLines();
+    let line = source.next().value;
+    let y = 0;
+    let rest: TextRun[] | undefined;
+
+    while (line) {
       const measures = this.measure(line);
       const isLast = lines.length + 1 >= maxLines;
 
       if (lines.length >= maxLines || y + measures.height > height + TOLERANCE) {
+        if (!rest) {
+          rest = this.contentFrom(0, line.paragraph);
+          hadNoSpace.set(rest, false);
+        }
+
         break;
       }
 
       // Whether the next line has a place, decides where the dots go
-      const next = all.at(index + 1);
+      const next = source.next().value;
       const isCut =
         next !== undefined &&
         (isLast || y + measures.height + this.measure(next).height > height + TOLERANCE);
       const shown = isCut && options.ellipsis ? this.addEllipsis(line) : line;
 
-      end = isCut ? (shown === line ? next.start : shown.end) : undefined;
+      if (isCut) {
+        rest =
+          shown === line
+            ? this.contentFrom(next.start, next.paragraph)
+            : this.contentFrom(shown.end, line.paragraph);
+
+        if (this.measure(next).height > height + TOLERANCE) {
+          hadNoSpace.set(rest, false);
+        }
+      }
 
       lines.push({
         ...this.place(shown),
@@ -307,10 +494,10 @@ class Layout {
         baseline: y + measures.ascent,
       });
       y += measures.height;
+      line = next;
     }
 
     const missing = this.findMissing();
-    const rest = lines.length < all.length ? this.contentFrom(end, all) : undefined;
 
     return {
       width: width ?? Math.max(0, ...lines.map(line => line.width)),
@@ -321,38 +508,55 @@ class Layout {
     };
   }
 
-  private breakIntoLines(): Line[] {
-    const lines: Line[] = [];
+  /** The width of the widest line or word. Only without a width for the lines. */
+  widest(by: "lines" | "words"): number {
+    let widest = 0;
+
+    for (const { start, end, paragraph, width } of this.breakIntoLines()) {
+      if (by === "lines") {
+        widest = Math.max(widest, width);
+        continue;
+      }
+
+      let at = start;
+
+      for (const { length } of breakLinesInParts(this.text.slice(start, end), this.plugins)) {
+        widest = Math.max(widest, this.piece(paragraph, at, at + length).width);
+        at += length;
+      }
+    }
+
+    return widest;
+  }
+
+  private *breakIntoLines(): Generator<Line, undefined> {
     let start = 0;
 
     for (const text of this.text.split("\n")) {
       const direction = this.options.direction ?? directionOf(text) ?? "ltr";
 
-      lines.push(
-        ...this.breakParagraph({
-          start,
-          end: start + text.length,
-          direction,
-          levels: levelsOf(text, direction),
-        }),
-      );
+      yield* this.breakParagraph({
+        start,
+        end: start + text.length,
+        direction,
+        levels: levelsOf(text, direction),
+      });
       start += text.length + 1;
     }
-
-    return lines;
   }
 
-  private breakParagraph(paragraph: Paragraph): Line[] {
-    const { width = Infinity } = this.options;
+  private *breakParagraph(paragraph: Paragraph): Generator<Line> {
+    const { width = Infinity } = this;
     const { start, end } = paragraph;
 
     if (width === Infinity) {
       const { fragments, width } = this.piece(paragraph, start, end);
 
-      return [{ start, end, paragraph, fragments, width, isWrapped: false }];
+      yield { start, end, paragraph, fragments: [...fragments], width, isWrapped: false };
+
+      return;
     }
 
-    const lines: Line[] = [];
     const lineAt = (at: number): Line => ({
       start: at,
       end: at,
@@ -365,12 +569,6 @@ class Layout {
     /** Spaces at the end of the line so far. They count only if something follows */
     let space = 0;
 
-    const finish = (at: number) => {
-      lines.push(line);
-      line = lineAt(at);
-      space = 0;
-    };
-
     const add = (piece: Piece) => {
       line.fragments.push(...piece.fragments);
       line.width += space + piece.width;
@@ -382,29 +580,35 @@ class Layout {
 
     let at = start;
 
-    for (const text of breakLines(this.text.slice(start, end), this.plugins)) {
+    for (const text of breakLinesInParts(this.text.slice(start, end), this.plugins)) {
       const piece = this.piece(paragraph, at, at + text.length);
 
       if (line.fragments.length > 0 && !fits(piece)) {
         this.addHyphen(line);
-        finish(at);
+        yield line;
+        line = lineAt(at);
+        space = 0;
       }
 
       if (fits(piece)) {
         add(piece);
       } else {
         // Too long for any line: it has to be broken somewhere
-        for (let chars = charactersOf(text); chars.length > 0;) {
-          const count = this.countFitting(paragraph, at, chars, width);
-          const { length } = chars.slice(0, count).join("");
+        const chars = charactersOf(text);
+
+        for (let first = 0; first < chars.length;) {
+          const count = this.countFitting(paragraph, at, chars, first, width);
+          const { length } = chars.slice(first, first + count).join("");
 
           if (line.fragments.length > 0) {
-            finish(at);
+            yield line;
+            line = lineAt(at);
+            space = 0;
           }
 
           add(this.piece(paragraph, at, at + length));
           at += length;
-          chars = chars.slice(count);
+          first += count;
         }
 
         continue;
@@ -415,28 +619,39 @@ class Layout {
 
     line.end = end;
     line.isWrapped = false;
-    lines.push(line);
-
-    return lines;
+    yield line;
   }
 
   /**
-   * How many characters of a long word fit into a line, but at least one. They are measured
-   * together, because letters can be joined.
+   * How many characters of a long word fit into a line, from one of them on, but at least one. They
+   * are measured together, because letters can be joined.
    */
   private countFitting(
     paragraph: Paragraph,
     at: number,
     chars: readonly string[],
+    first: number,
     width: number,
   ): number {
-    let [low, high] = [1, chars.length];
+    const fits = (count: number): boolean => {
+      const { length } = chars.slice(first, first + count).join("");
+
+      return this.piece(paragraph, at, at + length).width <= width + TOLERANCE;
+    };
+    let [low, high] = [1, 2];
+
+    // A line can be a small part of the word, so this does not begin in the middle of it
+    while (first + high < chars.length && fits(high)) {
+      low = high;
+      high *= 2;
+    }
+
+    high = Math.min(high, chars.length - first);
 
     while (low < high) {
       const middle = Math.ceil((low + high) / 2);
-      const { length } = chars.slice(0, middle).join("");
 
-      if (this.piece(paragraph, at, at + length).width <= width + TOLERANCE) {
+      if (fits(middle)) {
         low = middle;
       } else {
         high = middle - 1;
@@ -450,22 +665,42 @@ class Layout {
   private addHyphen(line: Line): void {
     if (this.text[line.end - 1] === SOFT_HYPHEN) {
       const level = this.levelAt(line.paragraph, line.end - 1);
-      const [hyphen] = this.shape("-", this.runAt(line.end - 1).style, level);
+      const { fragments, width } = this.shape("-", this.runAt(line.end - 1).style, level);
 
       // The text has the character already
-      hyphen.glyphs = hyphen.glyphs.map(glyph => ({ ...glyph, text: SOFT_HYPHEN }));
-      line.fragments.push({ ...hyphen, text: "" });
-      line.width += hyphen.width;
+      line.fragments.push({
+        ...fragments[0],
+        text: "",
+        glyphs: fragments[0].glyphs.map(glyph => ({ ...glyph, text: SOFT_HYPHEN })),
+      });
+      line.width += width;
     }
+  }
+
+  /** Which run a character belongs to. */
+  private indexOfRun(at: number): number {
+    let [low, high] = [0, this.runs.length - 1];
+
+    while (low < high) {
+      const middle = Math.ceil((low + high) / 2);
+
+      if (this.runs[middle].start <= at) {
+        low = middle;
+      } else {
+        high = middle - 1;
+      }
+    }
+
+    return low;
   }
 
   private runAt(index: number): Run {
     // An empty text has no runs, but still the height of a line
     return (
-      this.runs.findLast(run => run.start <= index) ?? {
+      this.runs[this.indexOfRun(index)] ?? {
         text: "",
         start: 0,
-        style: resolveStyle({}, this.options),
+        style: this.style,
         source: {},
       }
     );
@@ -477,9 +712,10 @@ class Layout {
 
   /** The glyphs for a part of the text. */
   private piece(paragraph: Paragraph, start: number, end: number): Piece {
-    const fragments: Part[] = [];
+    const shaped: Shaped[] = [];
 
-    for (const run of this.runs) {
+    for (let i = this.indexOfRun(start); this.runs[i]?.start < end; i++) {
+      const run = this.runs[i];
       const runEnd = Math.min(end, run.start + run.text.length);
 
       for (let at = Math.max(start, run.start); at < runEnd;) {
@@ -490,23 +726,30 @@ class Layout {
           next++;
         }
 
-        fragments.push(
-          ...this.shape(this.text.slice(at, next), run.style, level, this.joinedTo(at, next)),
+        shaped.push(
+          this.shape(this.text.slice(at, next), run.style, level, this.joinedTo(at, next)),
         );
         at = next;
       }
     }
 
-    const { spaces } = splitSpaces(fragments);
-    const total = widthOfAll(fragments);
-    const space = widthOfAll(spaces);
-
-    return { start, end, fragments, width: total - space, space };
+    return {
+      start,
+      end,
+      ...(shaped.length === 1
+        ? shaped[0]
+        : withWidths(shaped.flatMap(({ fragments }) => fragments))),
+    };
   }
 
   /** The letters around a part of the text, if they are joined to it. They change its look */
   private joinedTo(start: number, end: number): TextAround {
     const { text } = this;
+
+    if (!this.hasJoined) {
+      return NOTHING_AROUND;
+    }
+
     const isJoined = (at: number) =>
       at > 0 &&
       at < text.length &&
@@ -524,9 +767,9 @@ class Layout {
     style: ResolvedStyle,
     level: number,
     around: TextAround = NOTHING_AROUND,
-  ): Part[] {
+  ): Shaped {
     const direction = level % 2 ? "rtl" : "ltr";
-    const key = [level, around.before, text, around.after].join("\n");
+    const key = `${level}\n${around.before}\n${text}\n${around.after}`;
     let known = this.cache.get(style);
 
     if (!known) {
@@ -534,10 +777,10 @@ class Layout {
       this.cache.set(style, known);
     }
 
-    let fragments = known.get(key);
+    let shaped = known.get(key);
 
-    if (!fragments) {
-      fragments = this.divideByFont(text, style).map(([part, font], i, parts) => {
+    if (!shaped) {
+      const fragments = this.divideByFont(text, style).map(([part, font], i, parts): Part => {
         const glyphs = spread(
           this.glyphsOf(part, font, style, direction, {
             before: i === 0 ? around.before : "",
@@ -559,11 +802,11 @@ class Layout {
           width: widthOf(glyphs, style),
         };
       });
-      known.set(key, fragments);
+      shaped = withWidths(fragments);
+      known.set(key, shaped);
     }
 
-    // Every line has places of its own for them
-    return fragments.map(fragment => ({ ...fragment }));
+    return shaped;
   }
 
   /** The parts of the text with the font for each: the first one that has all of a character. */
@@ -650,15 +893,12 @@ class Layout {
   }
 
   /** What is not as it should be. Throws an error for it if that is what the caller wants. */
-  private findMissing(): MissingText[] {
+  private findMissing(): PdfError[] {
     const names = this.runs.flatMap(({ style }) => style.fonts.map(({ name }) => name));
     const missing = this.missing.list(new Set(names));
 
-    if (
-      missing.length > 0 &&
-      (this.options.missing ?? this.context.missing ?? usualChoice()) === "throw"
-    ) {
-      throw new PdfError(missing[0].reason, missing[0].message);
+    if (missing.length > 0 && (this.context.stopsAtMissing ?? isDevelopment())) {
+      throw missing[0];
     }
 
     return missing;
@@ -666,7 +906,7 @@ class Layout {
 
   /** How high a line is, and how much of that is above the baseline. */
   private measure({ start, fragments }: Line): { ascent: number; height: number } {
-    const { lineHeight } = this.options;
+    const { lineHeight } = this;
     const fallback = this.runAt(start);
     const items = fragments.length
       ? fragments
@@ -692,7 +932,7 @@ class Layout {
 
   /** Put the parts of a line next to each other. */
   private place(line: Line): Pick<TextLine, "x" | "width" | "text" | "fragments"> {
-    const { width } = this.options;
+    const { width } = this;
     const isTurned = line.paragraph.direction === "rtl";
     const { align = isTurned && width !== undefined ? "right" : "left" } = this.options;
     // The spaces at the end are outside of the line, and always go the way of the paragraph (L1)
@@ -702,32 +942,38 @@ class Layout {
       ...(align === "justify" && line.isWrapped && width !== undefined
         ? justify(words, width - line.width)
         : words),
-      ...spaces.map(part => ({ ...part, level: base })),
+      ...spaces.map(part => ({
+        ...part,
+        level: base,
+        // Lines under the text and links do not go on where the next word had no place
+        style: line.isWrapped ? this.plainStyle(part.style) : part.style,
+      })),
     ];
     const lineWidth = widthOfAll(parts) - widthOfAll(spaces);
-    const fragments: Part[] = [];
-    let x = isTurned ? 0 - widthOfAll(spaces) : 0;
+    const groups: Part[][] = [];
 
     for (const place of visualOrder(parts.map(({ level }) => level))) {
       const part = parts[place];
-      const last = fragments.at(-1);
+      const group = groups.at(-1);
+      const last = group?.[0];
 
       // The words of a line with the same look belong together
       if (last?.font === part.font && last.style === part.style && last.level === part.level) {
-        const [first, second] = part.level % 2 ? [part, last] : [last, part];
-
-        fragments[fragments.length - 1] = {
-          ...last,
-          text: first.text + second.text,
-          glyphs: [...last.glyphs, ...part.glyphs],
-          width: last.width + part.width,
-        };
+        group?.push(part);
       } else {
-        fragments.push({ ...part, x });
+        groups.push([part]);
       }
-
-      x += part.width;
     }
+
+    let x = isTurned ? 0 - widthOfAll(spaces) : 0;
+    const fragments = groups.map(group => {
+      const { level, ...fragment } = group.length === 1 ? group[0] : joinParts(group);
+
+      fragment.x = x;
+      x += fragment.width;
+
+      return fragment;
+    });
 
     const free = (width ?? 0) - lineWidth;
     const isRight = align === "right" || (align === "justify" && isTurned && width !== undefined);
@@ -736,16 +982,31 @@ class Layout {
       x: isRight ? free : align === "center" ? free / 2 : 0,
       width: lineWidth,
       text: parts.map(({ text }) => text).join(""),
-      fragments: fragments.map(({ level: _, ...fragment }) => fragment),
+      fragments,
     };
+  }
+
+  private plainStyle(style: ResolvedStyle): ResolvedStyle {
+    if (!style.underline && !style.strikethrough && !style.link) {
+      return style;
+    }
+
+    let plain = this.plainStyles.get(style);
+
+    if (!plain) {
+      plain = { ...style, underline: false, strikethrough: false, link: undefined };
+      this.plainStyles.set(style, plain);
+    }
+
+    return plain;
   }
 
   /** The line with dots at the end, and as much of its text as fits before them. */
   private addEllipsis(line: Line): Line {
-    const { width = Infinity } = this.options;
+    const { width = Infinity } = this;
     const { style } = this.runAt(Math.max(line.end - 1, line.start));
     const dots = this.shape("…", style, line.paragraph.direction === "rtl" ? 1 : 0);
-    const dotsWidth = dots.reduce((sum, dot) => sum + dot.width, 0);
+    const dotsWidth = dots.width + dots.space;
     const chars = charactersOf(this.text.slice(line.start, line.end).trimEnd());
 
     for (;;) {
@@ -756,7 +1017,7 @@ class Layout {
         return {
           ...line,
           end,
-          fragments: [...piece.fragments, ...dots],
+          fragments: [...piece.fragments, ...dots.fragments],
           width: piece.width + dotsWidth,
           isWrapped: false,
         };
@@ -766,14 +1027,14 @@ class Layout {
     }
   }
 
-  /** The text from a place on, with its looks. */
-  private contentFrom(start = 0, lines: readonly Line[] = []): TextRun[] {
+  /** The text from a place in a paragraph on, with its looks. */
+  private contentFrom(start: number, paragraph: Paragraph): TextRun[] {
     const rest = this.runs
+      .slice(this.indexOfRun(start))
       .filter(run => run.start + run.text.length > start)
       .map(run => ({ ...run.source, text: run.text.slice(Math.max(start - run.start, 0)) }));
-    const paragraph = lines.find(line => line.end >= start)?.paragraph;
 
-    if (paragraph && this.options.direction === undefined && rest.length > 0) {
+    if (this.options.direction === undefined && rest.length > 0) {
       const { direction, end } = paragraph;
 
       // The letter that has decided about the direction may be gone
@@ -797,6 +1058,29 @@ const widthOf = (glyphs: readonly ShapedGlyph[], { size }: ResolvedStyle): numbe
 
 const widthOfAll = (fragments: readonly TextFragment[]): number =>
   fragments.reduce((sum, { width }) => sum + width, 0);
+
+function withWidths(fragments: readonly Part[]): Shaped {
+  const space = widthOfAll(splitSpaces(fragments).spaces);
+
+  return { fragments, width: widthOfAll(fragments) - space, space };
+}
+
+/** Make one part of several with the same look, which are in the order that people see. */
+function joinParts(parts: readonly Part[]): Part {
+  const [first] = parts;
+  const glyphs: ShapedGlyph[] = [];
+  let text = "";
+
+  for (const part of parts) {
+    text = first.level % 2 ? part.text + text : text + part.text;
+
+    for (const glyph of part.glyphs) {
+      glyphs.push(glyph);
+    }
+  }
+
+  return { ...first, text, glyphs, width: widthOfAll(parts) };
+}
 
 /** Divide the parts of a line into those that are seen, and the spaces at the end of the text. */
 function splitSpaces(parts: readonly Part[]): { words: Part[]; spaces: Part[] } {

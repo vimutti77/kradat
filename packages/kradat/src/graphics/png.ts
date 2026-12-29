@@ -3,8 +3,9 @@
 import { ByteBuffer } from "../syntax/bytes";
 import { PdfError } from "../syntax/errors";
 import { undoPngPredictor } from "../syntax/filters";
-import { deflate, inflate } from "../syntax/flate";
 import { PdfDict, PdfName, PdfString } from "../syntax/values";
+import { inflate } from "../syntax/zlib";
+import { compressPixels, predictorParameters, rowSize } from "./compress-pixels";
 import type { ImageData } from "./image";
 
 const ColorType = {
@@ -64,12 +65,7 @@ export function readPng(file: Uint8Array): ImageData {
       : PdfName.of(isGray ? "DeviceGray" : "DeviceRGB"),
     BitsPerComponent: bits,
     Filter: PdfName.of("FlateDecode"),
-    DecodeParms: new PdfDict({
-      Predictor: 15,
-      Colors: colors,
-      BitsPerComponent: bits,
-      Columns: width,
-    }),
+    DecodeParms: predictorParameters(width, colors, bits),
     // One color that is invisible: the same range of one value for each component
     Mask:
       transparency && !palette
@@ -95,7 +91,7 @@ export function readPng(file: Uint8Array): ImageData {
       width,
       height,
       dict,
-      data: compress(parts.colors, width, height, colors * bits),
+      data: compressPixels(parts.colors, width, height, colors * bits),
       mask: parts.mask && { bits: 8, data: parts.mask },
       profile,
     };
@@ -105,7 +101,7 @@ export function readPng(file: Uint8Array): ImageData {
     width,
     height,
     dict,
-    data: compress(pixels, width, height, colors * bits),
+    data: compressPixels(pixels, width, height, colors * bits),
     mask:
       palette && transparency
         ? { bits: 8, data: paletteAlpha(pixels, header, transparency) }
@@ -136,7 +132,7 @@ function readChunks(file: Uint8Array): Chunks {
     const type = String.fromCharCode(...file.subarray(at + 4, at + 8));
     const chunk = file.subarray(at + 8, at + 8 + size);
 
-    if (type === "IHDR" && size >= 13) {
+    if (type === "IHDR" && chunk.length >= 13) {
       header = {
         width: view.getUint32(at + 8),
         height: view.getUint32(at + 12),
@@ -182,8 +178,8 @@ function readChunks(file: Uint8Array): Chunks {
   return { header, data: data.finish(), palette, transparency, profile };
 }
 
-const rowSize = (width: number, bitsPerPixel: number): number =>
-  Math.ceil((width * bitsPerPixel) / 8);
+/** Deflate cannot make data smaller than by this factor */
+const MAX_COMPRESSION = 1032;
 
 /** All pixels, row by row, without predictors and interlacing */
 function readPixels(
@@ -193,6 +189,12 @@ function readPixels(
   const bitsPerPixel = SAMPLES[type] * bits;
   const pixelSize = Math.max(1, bitsPerPixel >> 3);
   const size = rowSize(width, bitsPerPixel);
+
+  // A small file must not take all memory because it says that it is a large picture
+  if (size * height > data.length * MAX_COMPRESSION) {
+    throw damaged("it has fewer pixels than it says");
+  }
+
   const pixels = new Uint8Array(size * height);
   const passes = interlaced ? PASSES : [[0, 0, 1, 1]];
   // One more byte for each row says which predictor it has
@@ -289,50 +291,4 @@ function paletteAlpha(
   }
 
   return mask;
-}
-
-/**
- * Compress pixels with the predictor for each row that leaves the smallest numbers. Photos
- * get much smaller this way.
- */
-function compress(
-  pixels: Uint8Array,
-  width: number,
-  height: number,
-  bitsPerPixel: number,
-): Uint8Array {
-  const size = rowSize(width, bitsPerPixel);
-  const pixelSize = Math.max(1, bitsPerPixel >> 3);
-  const out = new Uint8Array((size + 1) * height);
-  const tries = [0, 1, 2].map(() => new Uint8Array(size));
-
-  for (let y = 0; y < height; y++) {
-    const row = y * size;
-    const sums = [0, 0, 0];
-
-    for (let i = 0; i < size; i++) {
-      const value = pixels[row + i];
-      const left = i >= pixelSize ? pixels[row + i - pixelSize] : 0;
-      const above = y > 0 ? pixels[row + i - size] : 0;
-
-      tries[0][i] = value;
-      tries[1][i] = value - left;
-      tries[2][i] = value - above;
-
-      // Numbers near 0 and near 256 are both small, because they wrap around
-      for (let type = 0; type < 3; type++) {
-        const difference = tries[type][i];
-
-        sums[type] += difference < 128 ? difference : 256 - difference;
-      }
-    }
-
-    // Colors of a palette are no amounts, so differences between them say nothing
-    const best = bitsPerPixel < 8 ? 0 : sums.indexOf(Math.min(...sums));
-
-    out[y * (size + 1)] = best;
-    out.set(tries[best], y * (size + 1) + 1);
-  }
-
-  return deflate(out);
 }

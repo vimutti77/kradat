@@ -20,54 +20,103 @@ const NOT_FIRST =
 /** A line does not end with these */
 const NOT_LAST = /\u200d|[\p{Ps}\p{Pi}\u2060\u00a0\u202f\u2011¿¡$£¥฿€]/u;
 
-const isSpace = (char: string): boolean =>
-  /[\t \u1680\u2000-\u2006\u2008-\u200a\u200b\u205f]/.test(char);
+const SPACE = /[\t \u1680\u2000-\u2006\u2008-\u200a\u200b\u205f]/;
+const HYPHEN = /[-\u2010\u2013/]/;
 
-const isLetter = (char: string): boolean => /\p{L}/u.test(char);
+/** What the rules have to know about a character */
+interface Kind {
+  isSpace: boolean;
+  isLetter: boolean;
+  isMark: boolean;
+  isHyphen: boolean;
+  /** Belongs to the sign or the word before it, also behind a space */
+  staysWithSpace: boolean;
+  notFirst: boolean;
+  notLast: boolean;
+  breaksAfter: boolean;
+  breaksAnywhere: boolean;
+  needsDictionary: boolean;
+}
 
-function canBreak(beforeLast: string, last: string, next: string): boolean {
-  // The sign for repetition in Thai has a space before it, but stays with its word
-  if (isSpace(next) || next === "ๆ") {
+/** Texts have few different characters, and asking all of these questions again and again is slow */
+const kinds = new Map<string, Kind>();
+
+function kindOf(char: string): Kind {
+  let kind = kinds.get(char);
+
+  if (!kind) {
+    const isSpace = SPACE.test(char);
+
+    kind = {
+      isSpace,
+      isLetter: /\p{L}/u.test(char),
+      isMark: /\p{M}/u.test(char),
+      isHyphen: HYPHEN.test(char),
+      // The sign for repetition in Thai has a space before it, but stays with its word
+      staysWithSpace: isSpace || char === "ๆ",
+      notFirst: NOT_FIRST.test(char),
+      notLast: NOT_LAST.test(char),
+      breaksAfter: char === "\u00ad" || char === "\u2014",
+      breaksAnywhere: BREAKS_ANYWHERE.test(char),
+      needsDictionary: NEEDS_DICTIONARY.test(char),
+    };
+    kinds.set(char, kind);
+  }
+
+  return kind;
+}
+
+/** What comes before the first character */
+const NOTHING = kindOf("");
+
+function canBreak(beforeLast: Kind, last: Kind, next: Kind): boolean {
+  if (next.staysWithSpace) {
     return false;
   }
 
-  if (isSpace(last)) {
+  if (last.isSpace) {
     return true;
   }
 
-  if (NOT_FIRST.test(next) || NOT_LAST.test(last)) {
+  if (next.notFirst || last.notLast) {
     return false;
   }
 
-  if (last === "\u00ad" || last === "\u2014") {
+  if (last.breaksAfter) {
     return true;
   }
 
   // "well-known" and "and/or", but not "-5", "2-3" or "1/2"
-  if (/[-\u2010\u2013/]/.test(last)) {
-    return isLetter(beforeLast) && isLetter(next);
+  if (last.isHyphen) {
+    return beforeLast.isLetter && next.isLetter;
   }
 
-  return BREAKS_ANYWHERE.test(last) || BREAKS_ANYWHERE.test(next);
+  return last.breaksAnywhere || next.breaksAnywhere;
 }
 
 /** Pieces by the rules above, for text that needs no dictionary */
 function byRules(text: string): string[] {
   const pieces: string[] = [];
-  let piece = "";
-  let [beforeLast, last] = ["", ""];
+  let [beforeLast, last] = [NOTHING, NOTHING];
+  let [start, at] = [0, 0];
 
   for (const char of text) {
-    if (last && canBreak(beforeLast, last, char)) {
-      pieces.push(piece);
-      piece = "";
+    const next = kindOf(char);
+
+    if (at > 0 && canBreak(beforeLast, last, next)) {
+      pieces.push(text.slice(start, at));
+      start = at;
     }
 
-    piece += char;
-    [beforeLast, last] = [last, char];
+    at += char.length;
+    [beforeLast, last] = [last, next];
   }
 
-  return piece ? [...pieces, piece] : pieces;
+  if (start < at) {
+    pieces.push(text.slice(start));
+  }
+
+  return pieces;
 }
 
 let words: Intl.Segmenter | undefined;
@@ -87,17 +136,17 @@ function findWords(text: string): string[] {
 const BUILT_IN: WordFinder = { script: NEEDS_DICTIONARY, findWords };
 
 /** Runs of letters with what divides them into words, and between them what the rules are for */
-function runsOf(text: string, plugins: PluginSet | undefined): Array<ScriptRun<WordFinder>> {
-  const finders = [...(plugins?.wordFinders ?? []), BUILT_IN];
+function runsOf(text: string, finders: readonly WordFinder[]): Array<ScriptRun<WordFinder>> {
   const runs: Array<ScriptRun<WordFinder>> = [];
 
   for (const char of text) {
     const last = runs.at(-1);
+    const { isMark, isLetter, needsDictionary } = kindOf(char);
     // Marks belong to the letter before them
     const owner =
-      last?.owner && /\p{M}/u.test(char)
+      last?.owner && isMark
         ? last.owner
-        : isLetter(char) || NEEDS_DICTIONARY.test(char)
+        : isLetter || needsDictionary
           ? finders.find(({ script }) => script.test(char))
           : undefined;
 
@@ -127,19 +176,17 @@ function joinPieces(runs: ReadonlyArray<{ pieces: string[]; areWords: boolean }>
     const before = joined.at(-1);
 
     if (before !== undefined) {
-      const [last, beforeLast] = Array.from(before.slice(-4)).reverse();
-      const [next] = piece;
-      const bothWords = isDivided || (NEEDS_DICTIONARY.test(last) && NEEDS_DICTIONARY.test(next));
+      const [last, beforeLast = NOTHING] = Array.from(before.slice(-4), kindOf).reverse();
+      const next = kindOf(String.fromCodePoint(piece.codePointAt(0) ?? 0));
+      const bothWords = isDivided || (last.needsDictionary && next.needsDictionary);
 
       if (
-        isSpace(next) ||
-        next === "ๆ" ||
-        (!isSpace(last) &&
-          (bothWords
-            ? NOT_FIRST.test(next) || isPartOfSyllable(previous, piece)
-            : NOT_FIRST.test(next) ||
-              NOT_LAST.test(last) ||
-              !canChange(beforeLast ?? "", last, next)))
+        next.staysWithSpace ||
+        (!last.isSpace &&
+          (next.notFirst ||
+            (bothWords
+              ? isPartOfSyllable(previous, piece)
+              : last.notLast || !canChange(beforeLast, last, next))))
       ) {
         joined[joined.length - 1] = before + piece;
         previous = piece;
@@ -168,22 +215,48 @@ const isPartOfSyllable = (before: string, next: string): boolean =>
   LONE_LETTER.test(next);
 
 /** Whether a line can end between a word of these languages and something else */
-const canChange = (beforeLast: string, last: string, next: string): boolean =>
+const canChange = (beforeLast: Kind, last: Kind, next: Kind): boolean =>
   canBreak(beforeLast, last, next) ||
-  (isLetter(last) && NEEDS_DICTIONARY.test(next)) ||
-  (NEEDS_DICTIONARY.test(last) && isLetter(next));
+  (last.isLetter && next.needsDictionary) ||
+  (last.needsDictionary && next.isLetter);
 
 /**
  * Divide a paragraph into the pieces that have to stay on one line. A space belongs to the
  * piece before it.
  */
 export function breakLines(text: string, plugins?: PluginSet): string[] {
+  const finders = [...(plugins?.wordFinders ?? []), BUILT_IN];
+
+  // Most languages have spaces between words. Pieces without letters can still belong to others,
+  // such as a hyphen between two languages
+  if (!BREAKS_ANYWHERE.test(text) && !finders.some(({ script }) => script.test(text))) {
+    return byRules(text);
+  }
+
   return joinPieces(
-    runsOf(text, plugins).map(({ text, owner }) => ({
+    runsOf(text, finders).map(({ text, owner }) => ({
       pieces: owner ? owner.findWords(text) : byRules(text),
       areWords: owner !== undefined,
     })),
   );
+}
+
+/** So much of a paragraph is divided at a time */
+const PART_SIZE = 2000;
+
+/** The same as `breakLines`, for long paragraphs of which only the start may be needed. */
+export function* breakLinesInParts(text: string, plugins?: PluginSet): Generator<string> {
+  // A line can always end here, and what comes before does not change what comes after
+  const between = / (?=[\p{L}\p{N}])(?!ๆ)/gu;
+
+  for (let start = 0; start < text.length;) {
+    between.lastIndex = start + PART_SIZE;
+
+    const end = between.test(text) ? between.lastIndex : text.length;
+
+    yield* breakLines(text.slice(start, end), plugins);
+    start = end;
+  }
 }
 
 let graphemes: Intl.Segmenter | undefined;
@@ -210,7 +283,7 @@ export function charactersOf(text: string): string[] {
     const last = characters.at(-1);
 
     // Some signs behind letters count as characters of their own, such as U+1038 of Burmese
-    if (last && (/^\p{M}/u.test(segment) || (isLetter(segment) && JOINS_LETTERS.test(last)))) {
+    if (last && (/^\p{M}/u.test(segment) || (/\p{L}/u.test(segment) && JOINS_LETTERS.test(last)))) {
       characters[characters.length - 1] += segment;
     } else {
       characters.push(segment);

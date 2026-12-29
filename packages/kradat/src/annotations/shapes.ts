@@ -34,7 +34,7 @@ interface Look {
  * lines with more to them, such as the measure of a drawing.
  */
 export function shapeOf(dict: PdfDict, toPage: Matrix): ((canvas: Canvas) => void) | undefined {
-  const look = lookOf(dict);
+  const look = lookOf(dict, scaleOf(toPage));
   const points = (numbers: readonly number[] | undefined): Point[] =>
     Array.from({ length: Math.floor((numbers?.length ?? 0) / 2) }, (_, i) =>
       toPage.apply({ x: numbers?.[i * 2] ?? 0, y: numbers?.[i * 2 + 1] ?? 0 }),
@@ -68,7 +68,10 @@ export function shapeOf(dict: PdfDict, toPage: Matrix): ((canvas: Canvas) => voi
   }
 }
 
-function lookOf(dict: PdfDict): Look {
+/** By how much a matrix makes lengths longer, if it does the same in all directions */
+export const scaleOf = ({ a, b }: Matrix): number => Math.hypot(a, b);
+
+function lookOf(dict: PdfDict, scale: number): Look {
   const color = dict.numbers("C");
   const style = dict.dict("BS");
   const border = dict.array("Border")?.map(deref);
@@ -82,9 +85,12 @@ function lookOf(dict: PdfDict): Look {
   return {
     // An empty list says that there is no line
     stroke: color ? colorFrom(color) : "#000",
-    strokeWidth: typeof width === "number" ? width : 1,
+    strokeWidth: (typeof width === "number" ? width : 1) * scale,
     // Others mean nothing, and viewers draw a line without gaps
-    dash: dash?.some(length => length > 0) && dash.every(length => length >= 0) ? dash : undefined,
+    dash:
+      dash?.some(length => length > 0) && dash.every(length => length >= 0)
+        ? dash.map(length => length * scale)
+        : undefined,
     fill: colorFrom(dict.numbers("IC")),
   };
 }
@@ -105,7 +111,7 @@ function drawBox(canvas: Canvas, dict: PdfDict, toPage: Matrix, look: Look): voi
     return;
   }
 
-  const half = Math.max(0, look.strokeWidth) / 2;
+  const half = Math.max(0, look.strokeWidth) / scaleOf(toPage) / 2;
   const [left = 0, top = 0, right = 0, bottom = 0] = dict.numbers("RD") ?? [];
   const width = rect.width - left - right - 2 * half;
   const height = rect.height - bottom - top - 2 * half;

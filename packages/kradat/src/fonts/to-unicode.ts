@@ -3,13 +3,23 @@
 /** Lists can have no more entries than this */
 const MAX_ENTRIES = 100;
 
-const hex = (code: number): string => code.toString(16).toUpperCase().padStart(4, "0");
+const hex = (code: number, size = 2): string =>
+  code
+    .toString(16)
+    .toUpperCase()
+    .padStart(size * 2, "0");
 
 const utf16 = (text: string): string =>
   Array.from({ length: text.length }, (_, i) => hex(text.charCodeAt(i))).join("");
 
-/** @param texts The texts by code. Codes have two bytes */
-export function writeToUnicode(texts: Iterable<[code: number, text: string]>): string {
+/**
+ * @param texts The texts by code
+ * @param size How many bytes a code has
+ */
+export function writeToUnicode(
+  texts: Iterable<[code: number, text: string]>,
+  size: 1 | 2 = 2,
+): string {
   const ranges: Array<{ first: number; last: number; text: string }> = [];
 
   for (const [code, text] of [...texts].sort(([a], [b]) => a - b)) {
@@ -40,7 +50,7 @@ export function writeToUnicode(texts: Iterable<[code: number, text: string]>): s
     "/CMapName /Adobe-Identity-UCS def",
     "/CMapType 2 def",
     "1 begincodespacerange",
-    "<0000> <FFFF>",
+    `<${hex(0, size)}> <${"FF".repeat(size)}>`,
     "endcodespacerange",
   ];
 
@@ -51,7 +61,7 @@ export function writeToUnicode(texts: Iterable<[code: number, text: string]>): s
     const part = single.slice(i, i + MAX_ENTRIES);
 
     lines.push(`${part.length} beginbfchar`);
-    lines.push(...part.map(({ first, text }) => `<${hex(first)}> <${utf16(text)}>`));
+    lines.push(...part.map(({ first, text }) => `<${hex(first, size)}> <${utf16(text)}>`));
     lines.push("endbfchar");
   }
 
@@ -60,7 +70,9 @@ export function writeToUnicode(texts: Iterable<[code: number, text: string]>): s
 
     lines.push(`${part.length} beginbfrange`);
     lines.push(
-      ...part.map(({ first, last, text }) => `<${hex(first)}> <${hex(last)}> <${utf16(text)}>`),
+      ...part.map(
+        ({ first, last, text }) => `<${hex(first, size)}> <${hex(last, size)}> <${utf16(text)}>`,
+      ),
     );
     lines.push("endbfrange");
   }

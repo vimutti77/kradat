@@ -94,6 +94,8 @@ export class CMap {
   });
   /** What this one adds to */
   base?: CMap;
+  /** Whether some of its ranges are longer than the format allows. Not every program reads them */
+  hasLongRanges = false;
 
   cidOf(code: number): number | undefined {
     return this.cids.get(code) ?? this.base?.cidOf(code);
@@ -114,9 +116,14 @@ export class CMap {
 
     for (let at = 0; at < bytes.length;) {
       const size = spaces.length ? sizeOfCode(spaces, bytes, at) : 2;
+      const end = Math.min(at + size, bytes.length);
+      let value = 0;
 
-      codes.push({ value: toNumber(bytes.subarray(at, at + size)), size });
-      at += size;
+      while (at < end) {
+        value = value * 256 + bytes[at++];
+      }
+
+      codes.push({ value, size });
     }
 
     return codes;

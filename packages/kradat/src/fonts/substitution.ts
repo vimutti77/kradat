@@ -20,8 +20,14 @@ export class Substitution extends LayoutTable {
     }
 
     for (let i = slots.length - 1; i >= 0; i--) {
-      if (!this.kinds.isIgnored(slots[i], lookup)) {
-        lookup.subtables.some(subtable => this.replaceBackwards(slots, i, lookup, subtable));
+      if (this.kinds.isIgnored(slots[i], lookup)) {
+        continue;
+      }
+
+      for (let part = 0; part < lookup.count && this.step(); part++) {
+        if (this.replaceBackwards(slots, i, lookup, lookup.subtable(part))) {
+          break;
+        }
       }
     }
   }
@@ -45,16 +51,26 @@ export class Substitution extends LayoutTable {
         this.replace(slot, format === 1 ? slot.glyph + table.i16(4) : table.u16(6 + place * 2));
 
         return index + 1;
-      case Type.Multiple:
-        return this.divide(slots, index, listAt(subtable, place));
-      case Type.Alternate: {
-        const [first] = listAt(subtable, place);
+      case Type.Multiple: {
+        const list = table.u16(6 + place * 2);
+        const count = table.u16(list);
 
-        if (first === undefined) {
+        return this.hasRoom(slots, count)
+          ? this.divide(
+              slots,
+              index,
+              Array.from({ length: count }, (_, i) => table.u16(list + 2 + i * 2)),
+            )
+          : undefined;
+      }
+      case Type.Alternate: {
+        const list = table.u16(6 + place * 2);
+
+        if (table.u16(list) === 0) {
           return undefined;
         }
 
-        this.replace(slot, first);
+        this.replace(slot, table.u16(list + 2));
 
         return index + 1;
       }
@@ -75,6 +91,9 @@ export class Substitution extends LayoutTable {
     const parts = glyphs.map((glyph, i) => {
       // The first one stands for the text
       const part = i === 0 ? { ...slot } : { ...slot, start: slot.end };
+
+      // A ligature is divided into the letters that it was made of, and each can have marks
+      part.part = glyphs.length > 1 && !slot.ligature ? i : slot.part;
 
       this.replace(part, glyph);
 
@@ -101,7 +120,7 @@ export class Substitution extends LayoutTable {
     const { table } = subtable;
     const set = table.part(table.u16(6 + place * 2));
 
-    for (let i = 0; i < set.u16(0); i++) {
+    for (let i = 0; i < set.u16(0) && this.step(); i++) {
       const ligature = set.u16(2 + i * 2);
       const count = set.u16(ligature + 2);
       const positions = [index];
@@ -163,6 +182,7 @@ export class Substitution extends LayoutTable {
       }
     }
 
+    slot.part = 0;
     this.replace(slot, glyph);
 
     for (const position of positions.slice(1).reverse()) {
@@ -210,11 +230,4 @@ export class Substitution extends LayoutTable {
 
     return true;
   }
-}
-
-/** Glyphs that a glyph can be replaced by */
-function listAt({ table }: Subtable, place: number): number[] {
-  const list = table.u16(6 + place * 2);
-
-  return Array.from({ length: table.u16(list) }, (_, i) => table.u16(list + 2 + i * 2));
 }

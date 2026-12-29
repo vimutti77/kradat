@@ -21,6 +21,10 @@ export const DictOp = {
   Subrs: 19,
   DefaultWidth: 20,
   NominalWidth: 21,
+  /** Only in CFF2, as the next two */
+  VariationIndex: 22,
+  Blend: 23,
+  VariationStore: 24,
   IsFixedPitch: 0x0c01,
   ItalicAngle: 0x0c02,
   FontMatrix: 0x0c07,
@@ -49,6 +53,9 @@ export interface GlyphGroup {
   defaultWidth: number;
   nominalWidth: number;
 }
+
+/** What is needed to write some of the glyphs into another font */
+export type CffOutlines = Pick<CffFont, "name" | "top" | "groups" | "groupOf" | "outline">;
 
 export class CffFont implements FontFile {
   readonly name: string;
@@ -314,17 +321,23 @@ export class CffFont implements FontFile {
 
 const latin1 = (bytes: Uint8Array | undefined): string => String.fromCharCode(...(bytes ?? []));
 
-function readIndex(file: Binary, at: number): { items: Uint8Array[]; end: number } {
-  const count = file.u16(at);
+/** @param countSize How many bytes the number of items has. CFF2 has 4 */
+export function readIndex(
+  file: Binary,
+  at: number,
+  countSize = 2,
+): { items: Uint8Array[]; end: number } {
+  const count = file.uint(at, countSize);
 
-  if (count === 0) {
-    return { items: [], end: at + 2 };
+  // A damaged font can say that there are billions
+  if (count === 0 || count > file.length) {
+    return { items: [], end: at + countSize };
   }
 
-  const size = file.u8(at + 2);
+  const size = file.u8(at + countSize);
   // Offsets count from 1
-  const data = at + 2 + (count + 1) * size;
-  const offset = (i: number) => data + file.uint(at + 3 + i * size, size);
+  const data = at + countSize + (count + 1) * size;
+  const offset = (i: number) => data + file.uint(at + countSize + 1 + i * size, size);
   const items: Uint8Array[] = [];
 
   for (let i = 0; i < count; i++) {
@@ -334,7 +347,14 @@ function readIndex(file: Binary, at: number): { items: Uint8Array[]; end: number
   return { items, end: offset(count) };
 }
 
-export function readDict(bytes: Uint8Array = new Uint8Array(0)): CffDict {
+/**
+ * @param vary Gets the operators and the numbers before them, for the dictionaries of CFF2. It can
+ * change the numbers
+ */
+export function readDict(
+  bytes: Uint8Array = new Uint8Array(0),
+  vary?: (op: number, values: number[]) => void,
+): CffDict {
   const file = new Binary(bytes);
   const dict: CffDict = new Map();
   let values: number[] = [];
@@ -344,8 +364,15 @@ export function readDict(bytes: Uint8Array = new Uint8Array(0)): CffDict {
   while (at < bytes.length) {
     const byte = bytes[at++];
 
-    if (byte <= 21) {
+    if (byte <= (vary ? DictOp.VariationStore : DictOp.NominalWidth)) {
       const op = byte === 12 ? 0x0c00 + file.u8(at++) : byte;
+
+      vary?.(op, values);
+
+      if (op === DictOp.Blend) {
+        // The numbers are for the operator after it
+        continue;
+      }
 
       dict.set(op, { values, raw: bytes.subarray(start, at) });
       values = [];

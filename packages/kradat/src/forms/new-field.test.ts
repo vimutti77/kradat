@@ -32,6 +32,35 @@ function contentOf(pdf: PdfDocument, field: PdfField, state?: string): string {
 }
 
 describe("new fields", () => {
+  it("have the same order as in the file, also after others were removed", () => {
+    const { pdf, page } = newPage();
+    const { form } = pdf;
+    const names = () => [...form].map(({ name }) => name);
+    const add = (name: string) => form.addTextField(name, { page, ...place });
+
+    add("a.x");
+    add("b");
+    // In the file, this comes before "b"
+    add("a.y");
+    expect(form.size).toBe(3);
+    expect(names()).toEqual(["a.x", "a.y", "b"]);
+
+    const removed = form.get("a.x");
+
+    removed?.remove();
+    form.get("a.y")?.remove();
+    // Now that nothing is below it, the name is free
+    add("a");
+    // Another field has not become this one
+    removed?.remove();
+    add("c.x");
+    expect(names()).toEqual(["b", "a", "c.x"]);
+    expect([...reload(pdf).form].map(({ name }) => name)).toEqual(names());
+    expect(() => add("a.x")).toThrow('has a field "a" already');
+    expect(() => add("c")).toThrow('has a field "c.x" already');
+    expect(names()).toHaveLength(3);
+  });
+
   it("come back with their values, places and flags", () => {
     const { pdf, page } = newPage();
     const { form } = pdf;
@@ -210,8 +239,8 @@ describe("new fields", () => {
     it("show the start of what is too long", () => {
       const [first] = placesOf({ width: 34, value: "אבגדה" });
 
-      // 3 beside the text, and the letter is 10 wide
-      expect(first).toEqual(["א", 21]);
+      // 2 beside the text, and the letter is 10 wide
+      expect(first).toEqual(["א", 22]);
     });
   });
 
