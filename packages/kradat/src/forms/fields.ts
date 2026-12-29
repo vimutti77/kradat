@@ -11,6 +11,7 @@ import { PdfCheckbox, PdfRadioGroup } from "./toggle-fields";
 export class PdfPushButton extends PdfField {
   readonly type = "button";
 
+  /** Always undefined, because buttons have no value. */
   get value(): undefined {
     return undefined;
   }
@@ -19,11 +20,13 @@ export class PdfPushButton extends PdfField {
     throw new PdfError("invalid-use", `The field "${this.name}" cannot have a value`);
   }
 
+  /** @internal */
   redraw(): void {
     // Its look is all that there is
   }
 }
 
+/** A field of any kind. Its `type` tells which one it is. */
 export type AnyField =
   | PdfTextField
   | PdfCheckbox

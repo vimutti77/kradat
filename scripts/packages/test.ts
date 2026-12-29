@@ -145,7 +145,6 @@ async function testBrowsers(): Promise<void> {
     ...Object.fromEntries(
       packages.map(({ name }) => [name, `/node_modules/${name}/dist/index.js`]),
     ),
-    "@noble/": "/node_modules/@noble/",
     "thai-break/": "/node_modules/thai-break/",
   };
   const pages: Record<string, string> = {

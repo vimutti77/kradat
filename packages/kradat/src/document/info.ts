@@ -1,8 +1,9 @@
 import { formatDate, formatXmpDate, parseDate } from "../syntax/date";
+import { PdfError } from "../syntax/errors";
 import { decodeStream } from "../syntax/filters";
 import type { ObjectStore } from "../syntax/store";
 import { PdfDict, PdfName, PdfStream, PdfString } from "../syntax/values";
-import { Xmp, type XmpProperty } from "./xmp";
+import { isKnownPrefix, type PropertySet, Xmp, type XmpProperty } from "./xmp";
 
 const XMP_PROPERTIES: Record<string, XmpProperty> = {
   Title: { name: "dc:title", kind: "Alt" },
@@ -14,6 +15,9 @@ const XMP_PROPERTIES: Record<string, XmpProperty> = {
   CreationDate: { name: "xmp:CreateDate", kind: "text" },
   ModDate: { name: "xmp:ModifyDate", kind: "text" },
 };
+
+/** What the names of elements can be (https://www.w3.org/TR/xml-names/), without rare characters */
+const XML_NAME = /^[\p{L}_][\p{L}\p{N}._-]*$/u;
 
 /**
  * What a document says about itself. Set a property to undefined to remove it.
@@ -28,6 +32,7 @@ export class PdfInfo {
     private readonly catalog: PdfDict,
   ) {}
 
+  /** The title of the document, which viewers can show instead of the name of the file. */
   get title(): string | undefined {
     return this.get("Title");
   }
@@ -36,6 +41,7 @@ export class PdfInfo {
     this.set("Title", value);
   }
 
+  /** Who wrote it. */
   get author(): string | undefined {
     return this.get("Author");
   }
@@ -44,6 +50,7 @@ export class PdfInfo {
     this.set("Author", value);
   }
 
+  /** What it is about. */
   get subject(): string | undefined {
     return this.get("Subject");
   }
@@ -52,6 +59,7 @@ export class PdfInfo {
     this.set("Subject", value);
   }
 
+  /** Words to find it by. */
   get keywords(): string[] {
     const text = this.get("Keywords") ?? "";
 
@@ -83,6 +91,7 @@ export class PdfInfo {
     this.set("Producer", value);
   }
 
+  /** When the document was made. */
   get created(): Date | undefined {
     return this.date("CreationDate");
   }
@@ -91,6 +100,7 @@ export class PdfInfo {
     this.setDate("CreationDate", value);
   }
 
+  /** When the document was changed for the last time. Saving it does not change that. */
   get modified(): Date | undefined {
     return this.date("ModDate");
   }
@@ -99,7 +109,11 @@ export class PdfInfo {
     this.setDate("ModDate", value);
   }
 
-  /** Read any entry of the information dictionary, also one that a program made up. */
+  /**
+   * Read any entry of the information dictionary, also one that a program made up.
+   *
+   * @param name The name of the entry, such as `Department`
+   */
   get(name: string): string | undefined {
     const dict = this.objects.trailer.dict("Info");
     const property = XMP_PROPERTIES[name] as XmpProperty | undefined;
@@ -109,7 +123,11 @@ export class PdfInfo {
     );
   }
 
-  /** Set any entry of the information dictionary. */
+  /**
+   * Set any entry of the information dictionary.
+   *
+   * @param value The text, or undefined to remove the entry
+   */
   set(name: string, value: string | undefined): void {
     this.write(name, value, value);
   }
@@ -146,8 +164,74 @@ export class PdfInfo {
 
     if (xmp && property) {
       xmp.set(property, xmpValue === undefined ? undefined : [xmpValue]);
-      this.catalog.stream("Metadata")?.setData(new TextEncoder().encode(xmp.toString()));
+      this.writeXmp(xmp);
     }
+  }
+
+  /**
+   * The properties that a standard has for its files, by its namespace. For example, those of
+   * Factur-X say what kind of invoice is attached.
+   *
+   * @param namespace Such as `urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#`
+   */
+  getProperties(namespace: string): Record<string, string> {
+    return this.xmp?.getAll(namespace) ?? {};
+  }
+
+  /** Set some of the properties of a standard. Others that it has stay as they are. */
+  setProperties(properties: PropertySet): void {
+    const { namespace, prefix, values } = properties;
+    const wrong = [prefix, ...Object.keys(values)].find(name => !XML_NAME.test(name));
+
+    if (wrong !== undefined) {
+      throw new PdfError("invalid-use", `XML does not allow this name: ${wrong}`);
+    }
+
+    if (namespace === "" || isKnownPrefix(prefix)) {
+      throw new PdfError(
+        "invalid-use",
+        namespace === ""
+          ? "The properties need a namespace"
+          : `The prefix ${prefix} belongs to the properties that every file can have`,
+      );
+    }
+
+    this.changeXmp(xmp => xmp.setAll(properties));
+  }
+
+  /** @internal */
+  changeXmp(change: (xmp: Xmp) => void): void {
+    this.createXmp();
+
+    const { xmp } = this;
+
+    if (xmp) {
+      change(xmp);
+      this.writeXmp(xmp);
+    }
+  }
+
+  /**
+   * @internal Say what the properties are that programs have added, which PDF/A asks for. Gives
+   * the names of those where that cannot be said.
+   */
+  describeProperties(): string[] {
+    let others: string[] = [];
+
+    this.changeXmp(xmp => {
+      others = xmp.describeOthers();
+    });
+
+    return others;
+  }
+
+  /** @internal */
+  getXmp(property: XmpProperty): string | undefined {
+    return this.xmp?.get(property)?.[0];
+  }
+
+  private writeXmp(xmp: Xmp): void {
+    this.catalog.stream("Metadata")?.setData(new TextEncoder().encode(xmp.toString()));
   }
 
   private get xmp(): Xmp | undefined {

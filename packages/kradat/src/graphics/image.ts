@@ -3,9 +3,9 @@
 import type { DecodedImage, PluginSet } from "../plugins/plugins";
 import { plainBytes, sameBytes } from "../syntax/bytes";
 import { PdfError } from "../syntax/errors";
-import { deflate } from "../syntax/flate";
 import type { ObjectStore } from "../syntax/store";
 import { PdfDict, PdfName, type PdfRef, PdfStream } from "../syntax/values";
+import { compressPixels, predictorParameters } from "./compress-pixels";
 import { readJpeg } from "./jpeg";
 import { Matrix } from "./matrix";
 import { readPng } from "./png";
@@ -37,7 +37,11 @@ export class PdfImage {
     readonly image: ImageData,
   ) {}
 
-  /** Read a JPEG or PNG file, or another one that a plugin can decode. */
+  /**
+   * Read a JPEG or PNG file, or another one that a plugin can decode.
+   *
+   * @param file The bytes of the file
+   */
   static load(file: Uint8Array | ArrayBuffer, plugins?: PluginSet): PdfImage {
     let image = PdfImage.known.get(file);
 
@@ -125,8 +129,9 @@ export function fromPixels({ width, height, rgba }: DecodedImage): ImageData {
       ColorSpace: PdfName.of("DeviceRGB"),
       BitsPerComponent: 8,
       Filter: PdfName.of("FlateDecode"),
+      DecodeParms: predictorParameters(width, 3, 8),
     }),
-    data: deflate(colors),
+    data: compressPixels(colors, width, height, 24),
     mask: isOpaque ? undefined : { bits: 8, data: alpha },
   };
 }

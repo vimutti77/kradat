@@ -1,5 +1,5 @@
 import { DrawingContext } from "../graphics/context";
-import { ObjectCopier } from "../syntax/copy";
+import { ObjectCopier, SharedObjects } from "../syntax/copy";
 import { PdfDict } from "../syntax/values";
 import { FontCache } from "../text/read-glyphs";
 import type { PdfPage } from "./page";
@@ -15,6 +15,9 @@ export class DocumentContext extends DrawingContext {
     DocumentContext,
     { copier: ObjectCopier; revision: number }
   >();
+
+  /** What came from other documents, for all of them together */
+  private readonly shared = new SharedObjects(this.objects);
 
   private readFonts = { cache: new FontCache(), revision: 0 };
   private readTags: { places: TagPlaces; revision: number } | undefined;
@@ -54,11 +57,15 @@ export class DocumentContext extends DrawingContext {
       return known.copier;
     }
 
-    const copier = new ObjectCopier(source.objects, this.objects, ({ value }) =>
-      // A link to a page that is not copied would bring all pages with it
-      value instanceof PdfDict && ["Page", "Pages"].includes(value.name("Type") ?? "")
-        ? null
-        : undefined,
+    const copier = new ObjectCopier(
+      source.objects,
+      this.objects,
+      ({ value }) =>
+        // A link to a page that is not copied would bring all pages with it
+        value instanceof PdfDict && ["Page", "Pages"].includes(value.name("Type") ?? "")
+          ? null
+          : undefined,
+      this.shared,
     );
 
     this.copiers.set(source, { copier, revision: source.revision });

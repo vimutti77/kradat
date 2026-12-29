@@ -15,6 +15,9 @@ const Type = {
   Context: 7,
 } as const;
 
+/** Texts can have thousands of marks on one letter, which nobody can read */
+const MAX_MARKS = 100;
+
 export class Positioning extends LayoutTable {
   protected readonly contextType = Type.Context;
   protected readonly extensionType = 9;
@@ -103,14 +106,23 @@ export class Positioning extends LayoutTable {
     place: number,
   ): number | undefined {
     const { table } = subtable;
+    const rows = subtable.coverageAt(table.u16(4));
     let letter = index - 1;
 
-    while (slots[letter]?.kind === GlyphKind.Mark) {
+    while (
+      index - letter < MAX_MARKS &&
+      (slots[letter]?.kind === GlyphKind.Mark ||
+        // Marks are for the whole of a glyph that was divided, and so for its first part. Another part
+        // gets them only if the font has a place for them there
+        (lookup.type === Type.MarkToBase &&
+          isLaterPart(slots, letter) &&
+          !rows.has(slots[letter].glyph)))
+    ) {
       letter--;
     }
 
     const target = slots[letter];
-    const row = target && subtable.coverageAt(table.u16(4)).get(target.glyph);
+    const row = target && rows.get(target.glyph);
 
     if (row === undefined) {
       return undefined;
@@ -140,7 +152,10 @@ export class Positioning extends LayoutTable {
   ): number | undefined {
     const { table } = subtable;
     // The flags say which marks can be between them, but not which letters
-    const before = this.previous(slots, index, { ...lookup, flags: lookup.flags & ~0x0e });
+    const before = this.previous(slots, index, {
+      flags: lookup.flags & ~0x0e,
+      markSet: lookup.markSet,
+    });
     const [mark, target] = [slots[index], slots[before]];
 
     if (
@@ -158,6 +173,16 @@ export class Positioning extends LayoutTable {
       ? undefined
       : attach(slots, index, before, subtable, place, table.u16(10), row);
   }
+}
+
+/** Whether a glyph comes right behind another part of the one that both were before. */
+function isLaterPart(slots: readonly Slot[], index: number): boolean {
+  const [before, slot] = [slots[index - 1], slots[index]];
+
+  // The first part can be gone again
+  return Boolean(
+    before && slot?.part && before.kind !== GlyphKind.Mark && before.part === slot.part - 1,
+  );
 }
 
 const sizeOfValue = (format: number): number => {

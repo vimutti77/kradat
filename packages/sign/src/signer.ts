@@ -12,6 +12,7 @@ import { source, subtle } from "./web-crypto";
 export interface Signer {
   /** The certificate of the key comes first, and after it those that vouch for it */
   readonly certificates: readonly Certificate[];
+  /** How it signs, with the names of Web Crypto */
   readonly algorithm: SignatureAlgorithm;
   /**
    * Sign bytes. They are not a hash yet, so take one first if the service or the device wants that.
@@ -64,7 +65,12 @@ async function importKey(bytes: Uint8Array): Promise<CryptoKey> {
     throw new PdfError("unsupported", `This kind of key cannot sign here (${type})`);
   }
 
-  return subtle().importKey("pkcs8", source(bytes), algorithm, false, ["sign"]);
+  try {
+    return await subtle().importKey("pkcs8", source(bytes), algorithm, false, ["sign"]);
+  } catch (cause) {
+    // Each platform has errors of its own for this
+    throw new PdfError("invalid-file", "The key is damaged", { cause });
+  }
 }
 
 function algorithmOf({ algorithm }: CryptoKey): SignatureAlgorithm {

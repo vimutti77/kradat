@@ -22,8 +22,9 @@ export class Type1Font implements FontFile {
   readonly encoding: Encoding;
   readonly metrics: FontMetrics;
 
-  /** The outlines by the names of their glyphs. The number of a glyph is its place here. */
+  /** The outlines by the names of their glyphs */
   private readonly outlines: Map<string, Uint8Array>;
+  /** The number of a glyph is its place here */
   private readonly glyphs: GlyphIndex;
   private readonly scale: number;
 
@@ -43,7 +44,8 @@ export class Type1Font implements FontFile {
     this.scale = (numbers("FontMatrix")[0] || 0.001) * 1000;
     this.encoding = readEncoding(clear);
     this.outlines = readOutlines(secret);
-    this.glyphs = new GlyphIndex([...this.outlines.keys()]);
+    // Files can have them in any order, but the number 0 stands for a glyph that is missing
+    this.glyphs = new GlyphIndex([...new Set([".notdef", ...this.outlines.keys()])]);
     this.metrics = {
       ascent: top * this.scale,
       descent: bottom * this.scale,
@@ -58,7 +60,7 @@ export class Type1Font implements FontFile {
   }
 
   get glyphCount(): number {
-    return this.outlines.size;
+    return this.glyphs.names.length;
   }
 
   glyphNamed(name: string): number {

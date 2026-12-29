@@ -476,12 +476,19 @@ export function decodeName(bytes: Uint8Array): string {
   }
 }
 
+const encoder = new TextEncoder();
+/** With the flag, it does not find the second half of a character such as an emoji */
+const LONE_SURROGATE = /[\udc80-\udcff]/u;
+
 export function encodeName(text: string): Uint8Array {
-  const encoder = new TextEncoder();
+  // Files have thousands of names, and nearly all of them are UTF-8
+  if (!LONE_SURROGATE.test(text)) {
+    return encoder.encode(text);
+  }
 
   return Uint8Array.from(
     Array.from(text).flatMap(char =>
-      /^[\udc80-\udcff]$/.test(char) ? char.charCodeAt(0) & 0xff : [...encoder.encode(char)],
+      LONE_SURROGATE.test(char) ? char.charCodeAt(0) & 0xff : [...encoder.encode(char)],
     ),
   );
 }
