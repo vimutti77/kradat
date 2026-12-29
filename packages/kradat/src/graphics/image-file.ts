@@ -1,12 +1,14 @@
 /** Makes files of the images in PDF files (ISO 32000-1, 8.9). */
 
+import { sameBytes } from "../syntax/bytes";
 import { PdfError } from "../syntax/errors";
 import { type DecodedStream, decodeStream, DEFAULT_MAX_DECODED_SIZE } from "../syntax/filters";
 import type { PdfDict, PdfStream } from "../syntax/values";
 import { type ColorSpace, GRAY, readColorSpace } from "./color-space";
 import { rowSize } from "./compress-pixels";
 import { decodeFax } from "./fax";
-import { readJpeg } from "./jpeg";
+import { componentsOfProfile, type ImageData } from "./image";
+import { readJpeg, withProfile } from "./jpeg";
 import { type PngPixels, writePng } from "./write-png";
 
 /** An image as a file of its own. */
@@ -127,9 +129,15 @@ function storedFile(
 ): ImageFile | undefined {
   switch (imageFilter?.name) {
     case "DCTDecode": {
-      const file = { data, type: "image/jpeg", extension: "jpg" } as const;
+      const space = attempt(readSpace);
+      const own = attempt(() => readJpeg(data));
+      const file = {
+        data: withSameColors(data, own, space),
+        type: "image/jpeg",
+        extension: "jpg",
+      } as const;
 
-      return isNegative(data, dict, attempt(readSpace)) ? { ...file, isInverted: true } : file;
+      return isNegative(own, dict, space) ? { ...file, isInverted: true } : file;
     }
     case "JPXDecode":
       return { data, type: "image/jp2", extension: "jp2" };
@@ -138,8 +146,31 @@ function storedFile(
   }
 }
 
+/**
+ * A JPEG file with the color profile of the image, if it has another one, or none. Many programs move
+ * it to the PDF file, which other programs do not see: they would show different colors.
+ */
+function withSameColors(
+  file: Uint8Array,
+  own: ImageData | undefined,
+  space: ColorSpace | undefined,
+): Uint8Array {
+  const profile = attempt(() => (space?.plain ? space.profile : space?.readInkProfile?.()));
+
+  return own &&
+    profile &&
+    componentsOfProfile(profile, own.dict.name("ColorSpace")) &&
+    !(own.profile && sameBytes(own.profile, profile))
+    ? withProfile(file, profile)
+    : file;
+}
+
 /** Whether programs show a JPEG file the other way round than the PDF file asks for. */
-function isNegative(file: Uint8Array, dict: PdfDict, space: ColorSpace | undefined): boolean {
+function isNegative(
+  own: ImageData | undefined,
+  dict: PdfDict,
+  space: ColorSpace | undefined,
+): boolean {
   if (space?.components === 1) {
     // Programs show it in gray, from black to white. A single ink goes from white to dark
     const [first, last] = readDecode(dict, space, 8).map(value =>
@@ -151,9 +182,7 @@ function isNegative(file: Uint8Array, dict: PdfDict, space: ColorSpace | undefin
 
   // Adobe's programs store four inks the other way round. Other programs know that, but PDF files
   // have to say it
-  const own = attempt(() => readJpeg(file).dict);
-
-  return isReversed(dict) !== (own !== undefined && isReversed(own));
+  return isReversed(dict) !== (own !== undefined && isReversed(own.dict));
 }
 
 /** The image without its opacity. */

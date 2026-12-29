@@ -22,6 +22,8 @@ export interface ColorSpace {
   readonly plain?: "gray" | "rgb";
   /** What the numbers mean exactly, or what `toRgb` gives: an ICC profile */
   readonly profile?: Uint8Array;
+  /** What the numbers of inks mean exactly. Not what `toRgb` gives, and long, so it is read later */
+  readonly readInkProfile?: () => Uint8Array;
   /** The numbers of the smallest and the largest sample, for each component */
   ranges(bits: number): number[];
   /** Red, green and blue from 0 to 1 */
@@ -208,7 +210,7 @@ function iccSpace(
   }
 
   if (!space.plain) {
-    return space;
+    return { ...space, readInkProfile: () => decodeStream(value).data };
   }
 
   const profile = decodeStream(value).data;

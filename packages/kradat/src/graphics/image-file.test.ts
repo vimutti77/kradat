@@ -1,9 +1,11 @@
 import { bytesOf, makeJpeg, makeProfile, readPngFile } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 
+import { ascii } from "../syntax/bytes";
 import { PdfError } from "../syntax/errors";
 import { type DictEntries, PdfDict, PdfName, PdfStream, PdfString } from "../syntax/values";
 import { type ImageFile, imageFile } from "./image-file";
+import { readJpeg } from "./jpeg";
 
 const name = (text: string): PdfName => PdfName.of(text);
 
@@ -52,6 +54,43 @@ describe("Files of images", () => {
       extension: "jpg",
     });
     expect(fileOf([1, 2], { Filter: name("JPXDecode") }).type).toBe("image/jp2");
+  });
+
+  // Programs like InDesign move the profile to the PDF file. Without it, the colors were others
+  it("have the color profile that the document has for a JPEG file", () => {
+    const icc = (data: number[], N: number) => [
+      name("ICCBased"),
+      new PdfStream(new PdfDict({ N }), Uint8Array.from(data)),
+    ];
+    const profileOf = (file: ImageFile) => [...(readJpeg(file.data).profile ?? [])];
+    const segment = (data: number[]): [number, number[]] => [
+      0xe2,
+      [...ascii("ICC_PROFILE\0"), 1, 1, ...data],
+    ];
+    const [rgb, inks] = [makeProfile("RGB "), makeProfile("CMYK")];
+    // It takes two parts of a file
+    const long = [...inks, ...Array.from({ length: 70_000 }, (_, i) => i % 251)];
+    const adobe: [number, number[]] = [0xee, [...ascii("Adobe"), 0, 100, 0, 0, 0, 0, 2]];
+    const photo = fileOf(JPEG, { ...DCT, ColorSpace: icc(rgb, 3) });
+    const printed = fileOf(
+      makeJpeg({ width: 2, height: 2, components: 4, segments: [adobe, segment(inks)] }),
+      { ...DCT, ColorSpace: icc(long, 4), Decode: [1, 0, 1, 0, 1, 0, 1, 0] },
+    );
+    const same = makeJpeg({ width: 2, height: 2, components: 3, segments: [segment(rgb)] });
+
+    expect(profileOf(photo)).toEqual(rgb);
+    // The rest of the file is the same
+    expect(photo.data.length).toBe(JPEG.length + rgb.length + 18);
+    expect(photo.data.slice(-JPEG.length + 2)).toEqual(JPEG.slice(2));
+
+    expect(profileOf(printed)).toEqual(long);
+    expect(printed.isInverted).toBeUndefined();
+    // What says how to read the inks stays in front
+    expect([...printed.data.slice(2, 4)]).toEqual([0xff, 0xee]);
+
+    expect(fileOf(same, { ...DCT, ColorSpace: icc(rgb, 3) }).data).toEqual(same);
+    // This one is for other colors, which is an error of the document
+    expect(fileOf(JPEG, { ...DCT, ColorSpace: icc(inks, 4) }).data).toEqual(JPEG);
   });
 
   // They were negatives in all programs, and nobody could know

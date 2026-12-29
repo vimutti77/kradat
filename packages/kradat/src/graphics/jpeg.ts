@@ -1,6 +1,6 @@
-/** Reads what a PDF has to say about a JPEG file. The file itself goes in as it is. */
+/** Reads what a PDF has to say about a JPEG file. The file itself goes in as it is, and comes out so. */
 
-import { ByteBuffer } from "../syntax/bytes";
+import { ascii, ByteBuffer } from "../syntax/bytes";
 import { PdfError } from "../syntax/errors";
 import { PdfDict, PdfName } from "../syntax/values";
 import type { ImageData } from "./image";
@@ -13,12 +13,24 @@ const APP14 = 0xee;
 const isFrameHeader = (marker: number): boolean =>
   marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc;
 
-export function readJpeg(file: Uint8Array): ImageData {
+const PROFILE = "ICC_PROFILE\0";
+/** A segment has 65,535 bytes: its size, the name, two numbers, and this much of a profile */
+const PROFILE_PART = 65_519;
+
+/** A part of the header */
+interface Segment {
+  marker: number;
+  /** From its marker to the next one */
+  start: number;
+  end: number;
+  data: Uint8Array;
+}
+
+const isProfile = ({ marker, data }: Segment): boolean =>
+  marker === APP2 && startsWith(data, PROFILE);
+
+function* segmentsOf(file: Uint8Array): Generator<Segment> {
   const view = new DataView(file.buffer, file.byteOffset, file.byteLength);
-  let orientation = 1;
-  let isAdobe = false;
-  /** An ICC profile can be too long for one part */
-  const profile: Uint8Array[] = [];
 
   for (let at = 2; at + 4 <= file.length;) {
     // Any number of these bytes can be in front of a marker
@@ -35,11 +47,24 @@ export function readJpeg(file: Uint8Array): ImageData {
       continue;
     }
 
-    const size = view.getUint16(at + 2);
-    const data = file.subarray(at + 4, at + 2 + size);
+    const end = at + 2 + view.getUint16(at + 2);
+
+    yield { marker, start: at, end, data: file.subarray(at + 4, end) };
+    at = end;
+  }
+}
+
+export function readJpeg(file: Uint8Array): ImageData {
+  let orientation = 1;
+  let isAdobe = false;
+  /** An ICC profile can be too long for one part */
+  const profile: Uint8Array[] = [];
+
+  for (const segment of segmentsOf(file)) {
+    const { marker, data } = segment;
 
     if (isFrameHeader(marker) && data.length >= 6) {
-      const [bits, , , , , components] = data;
+      const [bits, high, low, wide, narrow, components] = data;
       const colorSpace = { 1: "DeviceGray", 3: "DeviceRGB", 4: "DeviceCMYK" }[components];
 
       if (!colorSpace || bits !== 8) {
@@ -50,8 +75,8 @@ export function readJpeg(file: Uint8Array): ImageData {
       }
 
       return {
-        width: view.getUint16(at + 7),
-        height: view.getUint16(at + 5),
+        width: (wide << 8) | narrow,
+        height: (high << 8) | low,
         dict: new PdfDict({
           ColorSpace: PdfName.of(colorSpace),
           BitsPerComponent: 8,
@@ -68,17 +93,61 @@ export function readJpeg(file: Uint8Array): ImageData {
 
     if (marker === APP1) {
       orientation = readOrientation(data) ?? orientation;
-    } else if (marker === APP2 && startsWith(data, "ICC_PROFILE\0")) {
+    } else if (isProfile(segment)) {
       // Numbered from 1
       profile[data[12]] = data.subarray(14);
     } else if (marker === APP14) {
       isAdobe ||= startsWith(data, "Adobe");
     }
-
-    at += 2 + size;
   }
 
   throw new PdfError("invalid-file", "The JPEG file is damaged: it does not tell its size");
+}
+
+/** The file with this color profile, and without the one that it has (ICC.1, B.4). */
+export function withProfile(file: Uint8Array, profile: Uint8Array): Uint8Array {
+  const count = Math.ceil(profile.length / PROFILE_PART);
+
+  if (count > 255) {
+    // Longer than 16 MB, and there is only a byte for the number of parts
+    return file;
+  }
+
+  const out = new ByteBuffer(file.length + profile.length + count * 18);
+  let isAdded = false;
+  let done = 0;
+
+  for (const segment of segmentsOf(file)) {
+    const { marker, start, end } = segment;
+
+    if (isProfile(segment)) {
+      out.append(file.subarray(done, start));
+      done = end;
+    } else if (!isAdded && (marker & 0xf0) !== 0xe0) {
+      // Behind the parts for programs, because some of those have to be the first ones
+      out.append(file.subarray(done, start));
+      done = start;
+      isAdded = true;
+
+      for (let i = 0; i < count; i++) {
+        const part = profile.subarray(i * PROFILE_PART, (i + 1) * PROFILE_PART);
+        const size = part.length + 16;
+
+        out.append(Uint8Array.of(0xff, APP2, size >> 8, size));
+        out.append(ascii(PROFILE));
+        out.append(Uint8Array.of(i + 1, count));
+        out.append(part);
+      }
+    }
+
+    if (isFrameHeader(marker)) {
+      break;
+    }
+  }
+
+  out.append(file.subarray(done));
+
+  return out.finish();
 }
 
 const startsWith = (data: Uint8Array, text: string): boolean =>

@@ -90,7 +90,9 @@ for (const [index, image] of page.readImages().entries()) {
 }
 ```
 
-- Most photos are JPEG files, which come out as they were put in. Others become PNG files.
+- Most photos are JPEG files, which come out as they were put in, without losing quality. Others become PNG files.
+- Files have the color profile of the image. If only the document has it, a JPEG file gets it, so that it shows the same
+  colors in other programs.
 - An image that is on the page more than once is there as often, and all of them have the same `ref`.
 - Images have their own size in pixels, and `box` and `quad` say where they are on the page.
 - PNG files are as transparent as the image. JPEG files cannot be, and have a background instead, which is often black
@@ -98,7 +100,7 @@ for (const [index, image] of page.readImages().entries()) {
 - A few JPEG files look like a negative, because only the document says that their colors are the other way round.
   `isInverted` tells you, so that you can turn them around with an image program.
 - Stencils, which only say where ink goes, are black on a transparent ground.
-- Colors for printing become those of screens. This is close, but not exact.
+- In PNG files, colors for printing become those of screens. This is close, but not exact.
 - JPEG 2000 files also come out as they are, but few programs open them.
 
 Kradat cannot read images with JBIG2, which some scanners make, and damaged ones. That is
