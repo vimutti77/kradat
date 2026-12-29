@@ -92,7 +92,9 @@ for (const [index, image] of page.readImages().entries()) {
 
 - Most photos are JPEG files, which come out as they were put in. Others become PNG files.
 - JPEG 2000 files also become PNG files, because few programs open them. This can take a while: about half a second for
-  a scan of a page, A4 in color with 200 dots per inch.
+  a scan of a page, A4 in color with 200 dots per inch. With `toFile({ keepJpeg2000: true })`, you get the `.jp2` file
+  that is in the document. It is smaller, but other programs can show wrong colors if only the document says what
+  they are.
 - An image that is on the page more than once is there as often, and all of them have the same `ref`.
 - Images have their own size in pixels, and `box` and `quad` say where they are on the page.
 - PNG files are as transparent as the image. JPEG files cannot be, and have a background instead, which is often black

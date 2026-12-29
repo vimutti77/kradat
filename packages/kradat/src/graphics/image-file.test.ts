@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { HEIGHT, sampleAt, WIDTH } from "../../fixtures/jpeg2000/picture";
 import { PdfError } from "../syntax/errors";
 import { type DictEntries, PdfDict, PdfName, PdfStream, PdfString } from "../syntax/values";
-import { type ImageFile, imageFile } from "./image-file";
+import { type ImageFile, imageFile, type ImageFileOptions } from "./image-file";
 
 const name = (text: string): PdfName => PdfName.of(text);
 
@@ -508,6 +508,63 @@ describe("Files of JPEG 2000 images", () => {
     for (let x = 0; x < WIDTH; x++) {
       expect(isSet(x, 5)).toBe(sampleAt(x, 5, 0) >> 7);
     }
+  });
+
+  describe("with `keepJpeg2000`", () => {
+    const stored = (data: number[]): ImageFile => ({
+      data: Uint8Array.from(data),
+      type: "image/jp2",
+      extension: "jp2",
+    });
+    const kept = (data: Iterable<number>, entries: DictEntries, options?: ImageFileOptions) =>
+      imageFile(
+        imageOf([...data], entries),
+        undefined,
+        error => {
+          throw error;
+        },
+        undefined,
+        options ?? { keepJpeg2000: true },
+      )!;
+    const file = load("bypass.j2k");
+    const SMask = imageOf(file, JPX);
+
+    it("are as they are in the document, also if Kradat cannot read them", () => {
+      expect(kept(file, JPX)).toEqual(stored(file));
+      expect(kept([9], JPX)).toEqual(stored([9]));
+      expect(kept(file, JPX, { keepJpeg2000: false }).type).toBe("image/png");
+      expect(kept(file, JPX, {}).type).toBe("image/png");
+    });
+
+    it("have their opacity in a second file", () => {
+      const { opacity, ...rest } = kept(file, { ...JPX, SMask: imageOf([1, 2, 3, 4]) });
+
+      expect(rest).toEqual(stored(file));
+      expect(readPngFile(opacity!.data).rows).toEqual([
+        [1, 2],
+        [3, 4],
+      ]);
+      expect(kept(file, { ...JPX, SMask }).opacity).toEqual(stored(file));
+      expect(kept(JPEG, { ...RGB, ...DCT, SMask }).opacity).toEqual(stored(file));
+      expect(kept(JPEG, { ...RGB, ...DCT, SMask }, {}).opacity?.type).toBe("image/png");
+    });
+
+    it("are still a part of PNG files", () => {
+      const png = kept([7], { Width: 1, Height: 1, SMask });
+
+      expect(png.opacity).toBeUndefined();
+      expect(png).toEqual(fileOf([7], { Width: 1, Height: 1, SMask }));
+    });
+
+    // As a file of their own, they would be the other way round, and without the color of the page
+    it("are PNG files if they are stencils", () => {
+      const Mask = imageOf(file, { ...JPX, ImageMask: true });
+
+      expect(kept(file, { ...JPX, ImageMask: true })).toEqual(
+        fileOf(file, { ...JPX, ImageMask: true }),
+      );
+      expect(kept(file, { ...JPX, Mask }).opacity?.type).toBe("image/png");
+    });
   });
 
   it("stay as they are if they cannot be read", () => {

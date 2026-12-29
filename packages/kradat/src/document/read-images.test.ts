@@ -82,6 +82,20 @@ describe("Images of a page", () => {
     expect(second.toFile()).toEqual({ data: JPEG, type: "image/jpeg", extension: "jpg" });
   });
 
+  it("can be the JPEG 2000 files of the document", () => {
+    const image = new PdfStream(
+      dict({ Subtype: name("Image"), Filter: name("JPXDecode") }),
+      Uint8Array.of(9),
+    );
+    const [found] = pageOf("/C Do", { C: image }).readImages();
+
+    expect(found.toFile({ keepJpeg2000: true })).toEqual({
+      data: Uint8Array.of(9),
+      type: "image/jp2",
+      extension: "jp2",
+    });
+  });
+
   it("tell how they are turned", () => {
     const page = newPage();
 

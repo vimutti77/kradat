@@ -11,6 +11,17 @@ import { readJpeg } from "./jpeg";
 import { type DecodedImage, decodeJpeg2000 } from "./jpeg2000/jpeg2000";
 import { type PngPixels, writePng } from "./write-png";
 
+/** How to make a file of an image. */
+export interface ImageFileOptions {
+  /**
+   * Give JPEG 2000 images as they are in the document, and not as PNG files. That is faster, the
+   * files are smaller, and nothing is lost. But few programs open them, and the colors can be wrong
+   * there, because sometimes only the document says what they are. Stencils become PNG files in any
+   * case. Defaults to false.
+   */
+  keepJpeg2000?: boolean;
+}
+
 /** An image as a file of its own. */
 export interface ImageFile {
   /** The bytes of the file */
@@ -106,6 +117,7 @@ export function imageFile(
   resources: PdfDict | undefined,
   report: ReportImage,
   ink: Ink = { color: [0, 0, 0] },
+  { keepJpeg2000 = false }: ImageFileOptions = {},
 ): ImageFile | undefined {
   const { dict } = image;
   // Not inside of each other: what `report` throws would be reported again
@@ -114,6 +126,7 @@ export function imageFile(
   const load = (
     stream: PdfStream,
     outcome: string,
+    isKept: boolean,
     read: (decoded: DecodedStream) => Picture | ImageFile,
   ): Picture | ImageFile | undefined => {
     const decoded = tryTo(() => decodeStream(stream), outcome);
@@ -123,15 +136,22 @@ export function imageFile(
     }
 
     return (
-      tryTo(() => read(decoded), AS_STORED) ??
+      (isKept ? undefined : tryTo(() => read(decoded), AS_STORED)) ??
       ({ data: decoded.data, type: "image/jp2", extension: "jp2" } as const)
     );
   };
-  const colors = load(image, NO_FILE, decoded => readColors(dict, decoded, resources, ink));
+  // Without the document, nobody knows that a file is a stencil
+  const colors = load(image, NO_FILE, keepJpeg2000 && !dict.bool("ImageMask"), decoded =>
+    readColors(dict, decoded, resources, ink),
+  );
   const mask = colors && tryTo(() => maskOf(dict), NO_OPACITY);
+  // A PNG file has the opacity in itself
+  const isMaskKept = keepJpeg2000 && colors !== undefined && "type" in colors;
   const visible =
     mask &&
-    load(mask.image, NO_OPACITY, decoded => readMask(mask.image.dict, decoded, mask.isSoft));
+    load(mask.image, NO_OPACITY, isMaskKept && mask.isSoft, decoded =>
+      readMask(mask.image.dict, decoded, mask.isSoft),
+    );
 
   return colors && tryTo(() => joinedFile(dict, colors, visible), NO_FILE);
 }

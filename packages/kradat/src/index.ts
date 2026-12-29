@@ -50,6 +50,7 @@ export {
   type PageMatch,
   PdfDocument,
   type Protection,
+  type MergeOptions,
   type SaveOptions,
 } from "./document/document";
 export type { FieldAlign } from "./forms/field-text";
@@ -93,7 +94,7 @@ export type { Color } from "./graphics/color";
 export type { BlendMode } from "./graphics/content";
 export type { Gradient, GradientStop, LinearGradient, RadialGradient } from "./graphics/gradient";
 export { PdfImage } from "./graphics/image";
-export type { ImageFile } from "./graphics/image-file";
+export type { ImageFile, ImageFileOptions } from "./graphics/image-file";
 export type { PageImage } from "./graphics/page-image";
 export { type Box, Matrix, type Point } from "./graphics/matrix";
 export type { PdfStamp } from "./graphics/stamp";
@@ -138,6 +139,7 @@ export { type PdfFont, readFont, type ShownGlyph } from "./fonts/read-font";
 export { writeToUnicode } from "./fonts/to-unicode";
 export { boxFromArray, intersect } from "./graphics/matrix";
 export { clearInterpolate, readContent } from "./graphics/read-content";
+export { isStandardType, standardType } from "./graphics/tags";
 export { sha1, sha256, sha384, sha512 } from "./syntax/hashes";
 export { visitNumberTree } from "./syntax/number-tree";
 export { deref, isName, toDict } from "./syntax/values";

@@ -73,7 +73,7 @@ function search(root: PdfDict | undefined, name: Uint8Array): PdfValue | undefin
 }
 
 /** The first number for which something is true, if it is so for all numbers after it, too. */
-function firstIndex(count: number, isTrue: (index: number) => boolean): number {
+export function firstIndex(count: number, isTrue: (index: number) => boolean): number {
   let low = 0;
   let high = count;
 

@@ -101,6 +101,43 @@ describe("PDF/UA", () => {
     expect(textOf(decodeStream(saved.catalog.stream("Metadata")!).data)).not.toContain("pdfua");
   });
 
+  it("is still right after documents were merged and divided, and pages moved", () => {
+    const { pdf, page } = create();
+    const size = { width: 200, height: 100 };
+    let rest: Parameters<PdfPage["drawTable"]>[0] | undefined = [
+      ["Hello", { text: "Helo".repeat(12), rowSpan: 2 }],
+      ["Hello"],
+      ["Helo".repeat(9), "Hello"],
+    ];
+
+    page.drawText("Hello", { ...AT, font, tag: "H1" });
+    pdf.form.addTextField("name", { page, ...BOX, y: 50, font, label: "Hello" });
+    page.drawText("Hello", { ...AT, y: 80, font, tag: pdf.tags.add("P").add("Note") });
+
+    while (rest) {
+      ({ rest } = pdf
+        .addPage({ size })
+        .drawTable(rest, { ...AT, width: 90, height: 70, font, size: 12, splitRows: true }));
+    }
+
+    expect(pdf.pages.length).toBeGreaterThan(3);
+    expect(problemsOf(pdf)).toEqual([]);
+
+    for (const i of pdf.pages.keys()) {
+      expect(problemsOf(pdf.extractPages([i]))).toEqual([
+        'The document: it has no title. Give it a "title"',
+      ]);
+    }
+
+    const merged = PdfDocument.merge([pdf, pdf.save(), pdf.extractPages([2, 0, 0])]);
+
+    merged.movePage(merged.pages.length - 1, 0);
+    expect(verifyStandards(merged, ["PDF/A-3a", "PDF/UA-1"], WORDS)).toEqual([
+      "PDF/A-3a",
+      "PDF/UA-1",
+    ]);
+  });
+
   it("does not ask for what only archives need", () => {
     const { pdf, page } = create();
 
