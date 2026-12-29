@@ -456,6 +456,107 @@ describe("Tags of drawings", () => {
     expect(element(pdf, "LBody").text("Lang")).toBe("en");
   });
 
+  it("lead to the pages from a table of contents", () => {
+    const { pdf, page } = newDocument();
+
+    page.drawGroup({ tag: "TOC" }, contents => {
+      contents.drawText("Contents", { ...AT, tag: "Caption" });
+      contents.drawGroup({ tag: "TOCI" }, item => {
+        item.drawText("1", { ...AT, tag: "Lbl" });
+        item.drawText([{ text: "Prices", link: { page } }], AT);
+        item.drawLine({ from: AT, to: { x: 90, y: 20 }, dash: [1, 2] });
+        item.drawText("7", AT);
+        item.drawGroup({ tag: "TOC" }, below => below.drawText("Taxes 8", AT));
+      });
+      contents.drawText("Rules 9", AT);
+      contents.drawImage(IMAGE, { ...AT, alt: "A cat" });
+    });
+    pdf.tags.add("TOC").add("TOC").add("TOCI").add("P");
+
+    expect(tagsOf(pdf)).toEqual([
+      "TOC",
+      "  Caption Contents",
+      "  TOCI",
+      "    Lbl 1",
+      "    Reference",
+      "      Link Prices(shape) (Link)",
+      '      "7"',
+      "    TOC",
+      "      TOCI",
+      "        Reference Taxes 8",
+      "  TOCI",
+      "    Reference Rules 9",
+      "  TOCI",
+      "    Reference",
+      "      Figure (picture)",
+      "TOC",
+      "  TOC",
+      "    TOCI",
+      "      P",
+    ]);
+    expect(() => pdf.tags.add("TOCI")).toThrow('The tag "TOCI" has to be in "TOC"');
+  });
+
+  it("have a name if they are notes, for what leads to them", () => {
+    const { pdf, page } = newDocument();
+    const other = pdf.addPage({ size: SIZE });
+    const text = pdf.tags.add("P");
+    const namesOf = (document: PdfDocument) =>
+      document.catalog
+        .dict("StructTreeRoot")
+        ?.dict("IDTree")
+        ?.array("Names")
+        ?.map(item =>
+          item instanceof PdfString ? item.text : (deref(item) as PdfDict).text("ID"),
+        );
+
+    page.drawText("120 baht", { ...AT, tag: text });
+    page.drawText("1", { ...AT, tag: text.add("Reference") });
+    page.drawGroup({ tag: text.add("Note") }, note => {
+      note.drawText("1", { ...AT, tag: "Lbl" });
+      note.drawText("With tax", AT);
+    });
+
+    const last = pdf.tags.add("Note");
+
+    other.drawText("2 Without tax", { ...AT, tag: last });
+
+    expect(tagsOf(pdf)).toEqual([
+      "P 120 baht",
+      "  Reference 1",
+      "  Note",
+      "    Lbl 1",
+      '    "With tax"',
+      "Note 2 Without tax",
+    ]);
+
+    const names = namesOf(saved(pdf))!;
+
+    expect(names).toHaveLength(4);
+    // Each name leads to the note that has it
+    expect([names[1], names[3]]).toEqual([names[0], names[2]]);
+    expect(names[0] === names[2]).toBe(false);
+
+    pdf.removePage(other);
+    expect(namesOf(saved(pdf))).toEqual(names.slice(0, 2));
+    page.drawText("2 Without tax", { ...AT, tag: last });
+    expect(namesOf(saved(pdf))).toEqual(names);
+  });
+
+  it("have a name that no other tag of the file has", () => {
+    const { pdf } = newDocument();
+    const { dict, ref } = pdf.tags.add("P");
+    const taken = Array.from({ length: 60 }, (_, i) => `Note-${i}`);
+    const Names = taken.flatMap(name => [PdfString.ofText(name), ref]);
+
+    dict.dict("P")!.dict("P")!.set("IDTree", new PdfDict({ Names }));
+
+    const { tags } = saved(pdf);
+    const names = Array.from({ length: 9 }, () => tags.add("Note").dict.text("ID"));
+
+    expect(new Set([...taken, ...names]).size).toBe(69);
+  });
+
   it("are not there for pictures with an empty text, as in HTML", () => {
     const { pdf, page } = newDocument();
 

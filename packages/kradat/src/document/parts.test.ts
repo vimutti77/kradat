@@ -219,6 +219,46 @@ describe("bookmarks", () => {
     expect(count()).toBeUndefined();
   });
 
+  it("are only in the first list that has them", () => {
+    const outline = (objects: Record<number, string>) =>
+      makePdf({ objects: { ...ONE_PAGE, 1: "<</Pages 2 0 R/Outlines 4 0 R>>", ...objects } });
+    const endless = outline({
+      4: "<</First 5 0 R>>",
+      5: "<</Title(a)/First 4 0 R/Next 6 0 R>>",
+      6: "<</Title(b)/First 6 0 R/Next 7 0 R>>",
+      7: "<</Title(c)/First 8 0 R/Next 5 0 R>>",
+      8: "<</Title(d)/First 5 0 R/Next 9 0 R>>",
+      9: "<</Title(e)>>",
+    });
+
+    expect(titles(PdfDocument.load(endless).bookmarks)).toBe("a b c(d e)");
+
+    // Each is below the one before it, and also next to that. So each doubled the work
+    const nodes = Array.from({ length: 23 }, (_, i) => i + 5);
+    const shared = outline({
+      4: "<</First 5 0 R>>",
+      ...Object.fromEntries(
+        nodes.map(i => [i, `<</Title(${i})/First ${i + 1} 0 R/Next ${i + 1} 0 R>>`]),
+      ),
+    });
+    const merged = PdfDocument.merge([shared]);
+
+    expect(titles(merged.bookmarks).split(/\D+/)).toHaveLength(nodes.length);
+  });
+
+  it("are where they are now when they are read again", () => {
+    const pdf = withPages(1);
+    const [a, b] = ["a", "b"].map(title => pdf.bookmarks.add({ title }));
+
+    a.add({ title: "x" });
+    expect(titles(pdf.bookmarks)).toBe("a(x) b");
+
+    // By hand, because there is no function for it
+    b.dict.set("First", a.dict.raw("First"));
+    a.dict.set("First", undefined);
+    expect(titles(pdf.bookmarks)).toBe("a b(x)");
+  });
+
   it("add nothing to a document that is only read", () => {
     const pdf = PdfDocument.load(makePdf({ objects: ONE_PAGE }));
 
