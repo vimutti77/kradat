@@ -106,7 +106,6 @@ for (const page of PdfDocument.load(file).pages) {
 - **Read scans.** Text in a picture needs text recognition.
 - **Say if a certificate can be trusted.** It checks if a document is as it was signed, but not if the name of the
   signer is true.
-- **Read WOFF2 fonts.** TTF, OTF, TTC and WOFF files work.
 
 ## Other libraries
 
@@ -132,8 +131,8 @@ it, or only through its low-level objects.
 | Attachments                       | ✓       | ✓                | add                | ✓                         | add                | –              |
 | Line endings in Japanese and Thai | ✓       | –                | –                  | –                         | Japanese, not Thai | –              |
 | Arabic and Hebrew                 | ✓       | –                | in part            | in part                   | in part            | in part        |
-| WOFF2 fonts                       | –       | –                | ✓                  | ✓                         | ✓                  | –              |
-| Draw SVG files                    | paths   | paths            | paths              | ✓                         | paths              | as a picture   |
+| WOFF2 fonts                       | ✓       | –                | ✓                  | ✓                         | ✓                  | –              |
+| Draw SVG files                    | ✓       | paths            | paths              | ✓                         | paths              | as a picture   |
 | Draw HTML                         | –       | –                | –                  | –                         | –                  | in browsers    |
 | PDF/A                             | ✓       | –                | –                  | ✓                         | ✓                  | –              |
 | Tags for screen readers           | ✓       | –                | –                  | –                         | ✓                  | –              |
@@ -141,9 +140,8 @@ it, or only through its low-level objects.
 
 Compared in December 2026, with LibPDF 0.5.4, pdf-lib 1.17.1, @cantoo/pdf-lib 2.11.1, PDFKit 0.21.0 and jsPDF 4.2.1.
 The size is that of the code for writing with a font file, minified and compressed with gzip.
-With Kradat, signatures take `@kradat/sign`, PDF/A takes `@kradat/standards`, and Arabic takes
-`@kradat/plugin-harfbuzz`. Font files take one more
-package with the two pdf-libs.
+With Kradat, signatures take `@kradat/sign`, PDF/A takes `@kradat/standards`, SVG files take `@kradat/svg`, WOFF2 fonts
+take `@kradat/woff2`, and Arabic takes `@kradat/plugin-harfbuzz`. Font files take one more package with the two pdf-libs.
 Is something wrong or out of date? [Tell us](https://github.com/vimutti77/kradat/issues).
 
 [libpdf]: https://github.com/LibPDF-js/core
@@ -169,13 +167,16 @@ Guides:
 - [Signatures](https://vimutti77.github.io/kradat/guides/signatures.html): sign with a certificate, and check who has signed
 - [PDF/A](https://vimutti77.github.io/kradat/guides/pdf-a.html): documents to keep, and invoices for people and computers
 
-| Package                                                             | What it is for                |
-| ------------------------------------------------------------------- | ----------------------------- |
-| `kradat`                                                            | Everything but the four below |
-| [`@kradat/sign`](packages/sign/README.md)                           | Digital signatures            |
-| [`@kradat/standards`](packages/standards/README.md)                 | PDF/A and PDF/UA              |
-| [`@kradat/plugin-harfbuzz`](packages/plugin-harfbuzz/README.md)     | Arabic, Khmer, Hindi and more |
-| [`@kradat/plugin-thai-break`](packages/plugin-thai-break/README.md) | Better line endings in Thai   |
+| Package                                                             | What it is for                 |
+| ------------------------------------------------------------------- | ------------------------------ |
+| `kradat`                                                            | Everything but the seven below |
+| [`@kradat/sign`](packages/sign/README.md)                           | Digital signatures             |
+| [`@kradat/standards`](packages/standards/README.md)                 | PDF/A and PDF/UA               |
+| [`@kradat/svg`](packages/svg/README.md)                             | SVG files, such as logos       |
+| [`@kradat/variable-fonts`](packages/variable-fonts/README.md)       | One font file for many looks   |
+| [`@kradat/woff2`](packages/woff2/README.md)                         | Fonts in the format WOFF2      |
+| [`@kradat/plugin-harfbuzz`](packages/plugin-harfbuzz/README.md)     | Arabic, Khmer, Hindi and more  |
+| [`@kradat/plugin-thai-break`](packages/plugin-thai-break/README.md) | Better line endings in Thai    |
 
 To work on Kradat itself, see [AGENTS.md](AGENTS.md) and the [roadmap](docs/roadmap.md).
 

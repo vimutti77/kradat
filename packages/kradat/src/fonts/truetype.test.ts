@@ -183,11 +183,13 @@ describe("TrueType fonts", () => {
   });
 
   it("say what is wrong with a file", () => {
-    expect(() => TrueTypeFont.read(Uint8Array.from(u32(0x774f4632)))).toThrow("WOFF2");
+    expect(() => TrueTypeFont.read(Uint8Array.from(u32(0x774f4632)))).toThrow("@kradat/woff2");
 
     const { glyf: _, ...tables } = trueTypeTables(GLYPHS);
     const checkWith = (changed: object) => (): void =>
       TrueTypeFont.read(joinTables({ ...tables, ...changed })).check();
+
+    expect(checkWith({ CFF2: [2, 0] })).toThrow("needs the package @kradat/variable-fonts");
 
     expect(checkWith({})).toThrow("has no complete table glyf");
     // Writing the document failed only at the end, because the numbers to change were not there

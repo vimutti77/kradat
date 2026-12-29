@@ -91,7 +91,12 @@ for (const [index, image] of page.readImages().entries()) {
 }
 ```
 
-- Most photos are JPEG files, which come out as they were put in, without losing quality. Others become PNG files.
+- Most photos are JPEG files, which come out as they were put in, without losing quality. Others become PNG files, also
+  black and white scans with JBIG2 or from fax machines.
+- JPEG 2000 files also become PNG files, because few programs open them. This can take a while: about half a second for
+  a scan of a page, A4 in color with 200 dots per inch. With `toFile({ keepJpeg2000: true })`, you get the `.jp2` file
+  that is in the document. It is smaller, but other programs can show wrong colors if only the document says what
+  they are.
 - Files have the color profile of the image. If only the document has it, a JPEG file gets it, so that it shows the same
   colors in other programs. You can [choose how much of it](#color-profiles).
 - An image that is on the page more than once is there as often, and all of them have the same `ref`.
@@ -105,11 +110,15 @@ for (const [index, image] of page.readImages().entries()) {
 - An image in a pattern is there once for each shape that the pattern fills, and not for each tile. Its `box` is in the
   tile over the middle of the shape.
 - In PNG files, colors for printing become those of screens. This is close, but not exact.
-- JPEG 2000 files also come out as they are, but few programs open them.
 
-Kradat cannot read images with JBIG2, which some scanners make, and damaged ones. That is
-[no reason to stop](documents.md#what-is-no-reason-to-stop): an error during development, and a warning in production,
-where `toFile()` gives `undefined`. If only the opacity cannot be read, you get the file without it.
+Some images are too damaged to read. That is [no reason to stop](documents.md#what-is-no-reason-to-stop): an error
+during development, and a warning in production, where `toFile()` gives `undefined`. A JPEG 2000 file that it cannot
+read comes out as it is in the document, as a `.jp2` file. If only the opacity cannot be read, you get the file without
+it. If only a part of an image is missing, you get the rest of it, with a warning during development as well.
+
+Large images take much memory: up to 20 bytes for each pixel. That is why there is a limit, which is 67 million pixels
+or more, depending on the colors and the format. An image above it counts as one that cannot be read. For maps and
+plans, allow more with `toFile({ maxPixels: 300_000_000 })`, or fewer if many people send you files at the same time.
 
 What looks like an image can also be drawn with lines and text, such as many logos and charts. That is not one of the
 images.

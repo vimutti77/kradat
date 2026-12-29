@@ -28,7 +28,7 @@ bun run sponsors        # puts the names and logos of sponsors into README.md. T
 
 ```
 packages/
-  kradat/            the library
+  kradat/            the library. fixtures/jpeg2000/make.ts makes images for its tests, with OpenJPEG
     src/
       syntax/      bytes ↔ objects: reader, filters, cross-references, encryption, writer
       fonts/       font files, encodings, embedding
@@ -44,6 +44,9 @@ packages/
   sign/              digital signatures. fixtures/make.sh makes the keys for its tests, and
                      make-signed.ts the signed files
   standards/         the rules of standards that documents can follow: PDF/A and PDF/UA
+  svg/               draws SVG files
+  variable-fonts/    makes a font file with one look of a variable font
+  woff2/             reads WOFF2 fonts, with our own Brotli for browsers
   test-utils/        helpers for tests, not published
   benchmark/         measures Kradat and other libraries, not published. Its readme has the results
 docs/              for the people who use Kradat. roadmap.md is for us too
@@ -60,7 +63,7 @@ types can come from anywhere (`import type`).
 
 - Published code imports nothing from `node:` and nothing that its `package.json` does not list.
   What Node.js and Bun do better comes from `process.getBuiltinModule`, with our own code for browsers:
-  `syntax/zlib.ts` and `syntax/crypto.ts`.
+  `syntax/zlib.ts`, `syntax/crypto.ts`, and `brotli.ts` of `woff2`.
 - Relative imports stay in their package. Other packages are imported by name.
 
 ## Before you start

@@ -2,7 +2,7 @@ import { textOf } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 
 import { ContentWriter } from "./content";
-import { PathWriter } from "./path";
+import { PathWriter, readPath } from "./path";
 
 function draw(use: (path: PathWriter) => void): string[] {
   const out = new ContentWriter();
@@ -74,6 +74,18 @@ describe("Paths", () => {
     expect(() => svg("L5 5")).toThrow("Not a path");
     expect(() => svg("M0 0 X1")).toThrow("Not a path");
     expect(svg("")).toEqual([""]);
+  });
+
+  it("are there up to a mistake", () => {
+    const steps: string[] = [];
+    const add =
+      (name: string) =>
+      (...numbers: number[]) =>
+        steps.push([name, ...numbers].join(" "));
+    const out = { move: add("m"), line: add("l"), curve: add("c"), close: add("h") };
+
+    expect(() => readPath("M1 2 l3 4 Z L5", out)).toThrow("Not a path");
+    expect(steps).toEqual(["m 1 2", "l 4 6", "h"]);
   });
 
   it("have round corners that are not larger than the rectangle", () => {

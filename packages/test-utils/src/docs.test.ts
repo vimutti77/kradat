@@ -4,15 +4,19 @@ import { harfbuzz } from "@kradat/plugin-harfbuzz";
 import { thaiBreak } from "@kradat/plugin-thai-break";
 import * as signing from "@kradat/sign";
 import { verifyStandards } from "@kradat/standards";
+import { drawSvg, Svg } from "@kradat/svg";
+import * as variableFonts from "@kradat/variable-fonts";
+import { readWoff2 } from "@kradat/woff2";
 import { describe, it } from "bun:test";
 import * as kradat from "kradat";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { deflateSync } from "node:zlib";
 
-import { makeTrueType } from "./make-font";
+import { type GlyphSource, joinTables, makeTrueType, trueTypeTables } from "./make-font";
 import { makePng } from "./make-image";
 import { bytesOf } from "./make-pdf";
+import { makeFvar } from "./make-variable-font";
 
 const { Font, PdfDocument } = kradat;
 const files = [
@@ -21,6 +25,9 @@ const files = [
   "packages/plugin-thai-break/README.md",
   "packages/sign/README.md",
   "packages/standards/README.md",
+  "packages/svg/README.md",
+  "packages/variable-fonts/README.md",
+  "packages/woff2/README.md",
   ...readdirSync("docs")
     .filter(file => file.endsWith(".md"))
     .map(file => join("docs", file)),
@@ -31,7 +38,7 @@ const chars = [...new Set(docs.map(({ text }) => text).join("") + "… มะล
   char => char > " ",
 );
 const box: [number, number, number, number] = [0, 0, 400, 500];
-const fontFile = makeTrueType([
+const glyphs: GlyphSource[] = [
   { width: 500 },
   { chars: " ", width: 300 },
   // PDF/A wants to see something for each letter
@@ -40,7 +47,14 @@ const fontFile = makeTrueType([
     width: /\p{M}/u.test(char) ? 0 : 500,
     box,
   })),
-]);
+];
+const fontFile = makeTrueType(glyphs);
+
+/** A font with a weight from 100 to 900 */
+const variableFontFile = joinTables({
+  ...trueTypeTables(glyphs),
+  fvar: makeFvar([{ tag: "wght", min: 100, usual: 400, max: 900 }]),
+});
 
 /** A document with a form that is not filled in. */
 function makeForm(): Uint8Array {
@@ -162,6 +176,13 @@ function samples(): Record<string, unknown> {
     thaiBreak,
     verifyStandards,
     ...signingSamples,
+    drawSvg,
+    Svg,
+    svgFile: "<svg><text>Total</text></svg>",
+    // The file is read, but it has only a few letters, and the examples need more
+    readWoff2: (file: Uint8Array) => readWoff2(file) && fontFile,
+    woff2File: readFileSync("packages/woff2/fixtures/outlines.woff2"),
+    ...variableFonts,
     pdf,
     page,
     file,
@@ -170,6 +191,7 @@ function samples(): Record<string, unknown> {
     formFile: makeForm(),
     contractFile,
     fontFile,
+    variableFontFile,
     font: Font.load(fontFile),
     japaneseFont: Font.load(fontFile),
     logo,

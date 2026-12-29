@@ -45,7 +45,7 @@ export const GRAY: ColorSpace = {
   toRgb: ([gray]) => [gray, gray, gray],
 };
 
-const RGB: ColorSpace = {
+export const RGB: ColorSpace = {
   components: 3,
   plain: "rgb",
   ranges: unitRanges(3),
@@ -94,7 +94,7 @@ function mixInks(part: number, cyan: number, magenta: number, yellow: number, bl
   return (both + all * yellow) * (1 - black * BLACK_INK);
 }
 
-const CMYK: ColorSpace = {
+export const CMYK: ColorSpace = {
   components: 4,
   initial: [0, 0, 0, 1],
   ranges: unitRanges(4),

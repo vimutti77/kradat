@@ -1,0 +1,57 @@
+{
+  "name": "@kradat/variable-fonts",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Bold, narrow and other looks of variable fonts for Kradat, in Bun, Node.js and browsers.",
+  "keywords": [
+    "font",
+    "font-variations",
+    "kradat",
+    "opentype",
+    "pdf",
+    "variable-fonts"
+  ],
+  "homepage": "https://github.com/vimutti77/kradat/blob/main/packages/variable-fonts/README.md",
+  "bugs": "https://github.com/vimutti77/kradat/issues",
+  "license": "Apache-2.0",
+  "author": "Vimutti Roatkanjanaporn",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vimutti77/kradat.git",
+    "directory": "packages/variable-fonts"
+  },
+  "funding": "https://github.com/sponsors/vimutti77",
+  "files": [
+    "dist",
+    "!dist/**/*.aot.ts",
+    "LICENSE.md",
+    "README.md"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "bun build src/index.ts --outdir dist --target browser --packages external --tsconfig-override ../../tsconfig.build.json --sourcemap=linked --dts"
+  },
+  "devDependencies": {
+    "kradat": "workspace:^"
+  },
+  "peerDependencies": {
+    "kradat": "workspace:^"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

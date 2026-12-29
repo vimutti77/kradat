@@ -1,7 +1,7 @@
 /** Takes parts out of the images in PDF files (ISO 32000-1, 8.9). */
 
 import { PdfError } from "../syntax/errors";
-import { decodeStream } from "../syntax/filters";
+import { decodeStream, DEFAULT_MAX_DECODED_SIZE } from "../syntax/filters";
 import { PdfDict, PdfName, type PdfRef, PdfStream } from "../syntax/values";
 import { blankJpeg } from "./blank-jpeg";
 import { readColorSpace } from "./color-space";
@@ -53,7 +53,8 @@ export function blankImage(
   const { components } = isStencil
     ? { components: 1 }
     : readColorSpace(dict.raw("ColorSpace"), resources);
-  const samples = readSamples(dict, decoded, components);
+  const limits = { pixels: undefined, bytes: DEFAULT_MAX_DECODED_SIZE };
+  const samples = readSamples(dict, { ...decoded, limits, problems: [] }, components);
   const { width, height, bits } = samples;
   const size = rowSize(width, bits * components);
   const data = samples.data.slice();

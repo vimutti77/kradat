@@ -127,6 +127,12 @@ describe("Replacing glyphs", () => {
     expect(shape({ gsub: [LIGATURE] }, "f\u200ci")).toEqual([F, I]);
   });
 
+  // Files with one look of a variable font have it, for letters that have another form when they are bold
+  it("begins with what the look of a variable font needs", () => {
+    expect(shape({ gsub: [SINGLE], feature: "rvrn" }, "a")).toEqual([ALT]);
+    expect(shape({ gsub: [SINGLE], feature: "rvrn" }, "a", { rvrn: false })).toEqual([ALT]);
+  });
+
   it("joins letters with marks between them, and keeps the text in its order", () => {
     const glyphs = shaperOf({ gsub: [LIGATURE] }).shape("f\u0301ia");
 

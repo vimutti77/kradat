@@ -5,12 +5,14 @@ import { PdfError } from "../syntax/errors";
 import { type DecodedStream, decodeStream, DEFAULT_MAX_DECODED_SIZE } from "../syntax/filters";
 import type { PdfDict, PdfStream } from "../syntax/values";
 import { compactProfile } from "./color-profile";
-import { type ColorSpace, GRAY, readColorSpace } from "./color-space";
+import { CMYK, type ColorSpace, GRAY, readColorSpace, RGB } from "./color-space";
 import { rowSize } from "./compress-pixels";
 import { decodeFax } from "./fax";
 import type { Ink } from "./fill";
 import { componentsOfProfile, type ImageData } from "./image";
+import { decodeJbig2 } from "./jbig2";
 import { readJpeg, withProfile } from "./jpeg";
+import { type DecodedImage, decodeJpeg2000 } from "./jpeg2000/jpeg2000";
 import { type PngPixels, writePng } from "./write-png";
 
 /** How to make a file of an image. */
@@ -27,6 +29,20 @@ export interface ImageFileOptions {
    * Defaults to `"full"`.
    */
   attachColorProfile?: "full" | "compact" | false;
+  /**
+   * Give JPEG 2000 images as they are in the document, and not as PNG files. That is faster, the
+   * files are smaller, and nothing is lost. But few programs open them, and the colors can be wrong
+   * there, because sometimes only the document says what they are. `attachColorProfile` does not
+   * change them. Stencils become PNG files in any case. Defaults to false.
+   */
+  keepJpeg2000?: boolean;
+  /**
+   * How many pixels an image can have. Each takes up to 20 bytes of memory while the file is made. Images
+   * with more pixels are reported, as those that cannot be read. JPEG files have no limit, because
+   * they stay as they are. Without it, that is 67 million pixels or more, depending on the colors and
+   * the format, which take 1 to 2 GB.
+   */
+  maxPixels?: number;
 }
 
 /** An image as a file of its own. */
@@ -52,11 +68,16 @@ export interface ImageFile {
 /**
  * Hears of an image that cannot be read, or a part of it, and how it goes on. It throws if that is
  * a reason to stop.
+ *
+ * @param isWarning Whether that is no reason, because the rest of the image is there
  */
-export type ReportImage = (error: PdfError, outcome: string) => void;
+export type ReportImage = (error: PdfError, outcome: string, isWarning?: boolean) => void;
 
 const NO_FILE = "\nThere is no file of it: toFile() gives undefined";
 const NO_OPACITY = "\nThe file of the picture does not have what is transparent";
+const AS_STORED = "\nThe picture stays as it is in the document: a JPEG 2000 file";
+const NOT_WHOLE = "\nThe file has the rest of the picture";
+const USUAL_LIMIT = "\nPictures can be as large as usual";
 
 /** Data can end too early, but then most often the size is wrong if more than this is not there */
 const MAX_LOST_BYTES = 1 << 26;
@@ -64,14 +85,32 @@ const MAX_LOST_BYTES = 1 << 26;
 const MAX_KEY_COMPONENTS = 6;
 /** Colors and opacity that would have more pixels than this together become two files */
 const MAX_JOINED_PIXELS = 1 << 26;
+/** The parts of PNG files cannot be longer than 2 GB */
+const MAX_BYTES = 2_000_000_000;
+
+/** What pictures can take */
+interface Limits {
+  /** Undefined for as many as the bytes allow */
+  pixels: number | undefined;
+  bytes: number;
+}
+
+/** The data of a picture, and what comes out while it is read */
+export interface Source extends DecodedStream {
+  limits: Limits;
+  /** What is wrong with parts of it that are not there */
+  problems: PdfError[];
+}
 
 /** Samples as they are in the PDF file, in rows of whole bytes */
-interface Samples {
+export interface Samples {
   width: number;
   height: number;
   bits: number;
   components: number;
   data: Uint8Array;
+  /** How many bytes others can have that are made of them */
+  maxBytes: number;
 }
 
 /** Samples, and what they mean */
@@ -79,6 +118,8 @@ interface Picture {
   samples: Samples;
   space: ColorSpace;
   decode: readonly number[];
+  /** What can be seen of it, if the data of the picture says so */
+  opacity?: Opacity;
 }
 
 /** The opacity of each pixel in a byte */
@@ -104,11 +145,19 @@ export function attempt<T>(read: () => T, report?: (error: PdfError) => void): T
   try {
     return read();
   } catch (error) {
-    if (!(error instanceof PdfError)) {
-      throw error;
+    // That is how lists tell that they do not fit into the memory
+    const problem =
+      error instanceof RangeError
+        ? new PdfError("too-large", `A picture takes too much memory: ${error.message}`, {
+            cause: error,
+          })
+        : error;
+
+    if (!(problem instanceof PdfError)) {
+      throw problem;
     }
 
-    report?.(error);
+    report?.(problem);
 
     return undefined;
   }
@@ -124,9 +173,10 @@ export function imageFile(
   resources: PdfDict | undefined,
   report: ReportImage,
   ink: Ink = { color: [0, 0, 0] },
-  { attachColorProfile }: ImageFileOptions = {},
+  { attachColorProfile, keepJpeg2000 = false, maxPixels }: ImageFileOptions = {},
 ): ImageFile | undefined {
   const { dict } = image;
+  const limits = limitsFor(maxPixels, report);
   const shorten: Shorten = profile =>
     attachColorProfile === "compact"
       ? compactProfile(profile)
@@ -134,50 +184,88 @@ export function imageFile(
         ? undefined
         : profile;
   // Not inside of each other: what `report` throws would be reported again
-  const colors = attempt(
-    () => readColors(image, resources, ink, shorten),
-    error => report(error, NO_FILE),
+  const tryTo = <T>(read: () => T, outcome: string): T | undefined =>
+    attempt(read, error => report(error, outcome));
+  const load = (
+    stream: PdfStream,
+    outcome: string,
+    isKept: boolean,
+    read: (source: Source) => Picture | ImageFile,
+  ): Picture | ImageFile | undefined => {
+    const decoded = tryTo(() => decodeStream(stream, limits.bytes), outcome);
+
+    if (!decoded) {
+      return undefined;
+    }
+
+    const isJpeg2000 = decoded.imageFilter?.name === "JPXDecode";
+    const source = { ...decoded, limits, problems: [] as PdfError[] };
+    const picture =
+      isJpeg2000 && isKept
+        ? undefined
+        : tryTo(() => read(source), isJpeg2000 ? AS_STORED : outcome);
+
+    for (const problem of picture ? source.problems : []) {
+      report(problem, NOT_WHOLE, true);
+    }
+
+    return (
+      picture ??
+      (isJpeg2000 ? { data: decoded.data, type: "image/jp2", extension: "jp2" } : undefined)
+    );
+  };
+  // Without the document, nobody knows that a file is a stencil
+  const colors = load(image, NO_FILE, keepJpeg2000 && !dict.bool("ImageMask"), decoded =>
+    readColors(dict, decoded, resources, ink, shorten),
   );
-  const mask =
-    colors &&
-    attempt(
-      () => readMask(dict, shorten),
-      error => report(error, NO_OPACITY),
+  const mask = colors && tryTo(() => maskOf(dict), NO_OPACITY);
+  // A PNG file has the opacity in itself
+  const isMaskKept = keepJpeg2000 && colors !== undefined && "type" in colors;
+  const visible =
+    mask &&
+    load(mask.image, NO_OPACITY, isMaskKept && mask.isSoft, decoded =>
+      readMask(mask.image.dict, decoded, mask.isSoft, shorten),
     );
 
-  return (
-    colors &&
-    attempt(
-      () => joinedFile(dict, colors, mask),
-      error => report(error, NO_FILE),
-    )
-  );
+  return colors && tryTo(() => joinedFile(dict, colors, visible), NO_FILE);
 }
 
-/** What is in the PDF file as other programs read it */
-function storedFile(
-  { data, imageFilter }: DecodedStream,
-  dict: PdfDict,
-  readSpace: () => ColorSpace,
-  shorten: Shorten,
-): ImageFile | undefined {
-  switch (imageFilter?.name) {
-    case "DCTDecode": {
-      const space = attempt(readSpace);
-      const own = attempt(() => readJpeg(data));
-      const file = {
-        data: withSameColors(data, own, space, shorten),
-        type: "image/jpeg",
-        extension: "jpg",
-      } as const;
-
-      return isNegative(own, dict, space) ? { ...file, isInverted: true } : file;
-    }
-    case "JPXDecode":
-      return { data, type: "image/jp2", extension: "jp2" };
-    default:
-      return undefined;
+function limitsFor(maxPixels: number | undefined, report: ReportImage): Limits {
+  if (maxPixels !== undefined && !(maxPixels > 0)) {
+    report(new PdfError("invalid-use", `\`maxPixels\` cannot be ${maxPixels}`), USUAL_LIMIT);
+    maxPixels = undefined;
   }
+
+  // Four colors with two bytes each
+  const bytes = Math.max((maxPixels ?? 0) * 8, DEFAULT_MAX_DECODED_SIZE);
+
+  return { pixels: maxPixels, bytes: Math.min(bytes, MAX_BYTES) };
+}
+
+/** The image that says what can be seen of another one. Soft ones have the opacity of each pixel. */
+function maskOf(dict: PdfDict): { image: PdfStream; isSoft: boolean } | undefined {
+  const soft = dict.stream("SMask");
+  const image = soft ?? dict.stream("Mask");
+
+  // Stencils cannot have one (table 89)
+  return image && !dict.bool("ImageMask") ? { image, isSoft: soft !== undefined } : undefined;
+}
+
+/** A JPEG file that other programs show in the same colors */
+function jpegFile(
+  data: Uint8Array,
+  dict: PdfDict,
+  space: ColorSpace | undefined,
+  shorten: Shorten,
+): ImageFile {
+  const own = attempt(() => readJpeg(data));
+  const file = {
+    data: withSameColors(data, own, space, shorten),
+    type: "image/jpeg",
+    extension: "jpg",
+  } as const;
+
+  return isNegative(own, dict, space) ? { ...file, isInverted: true } : file;
 }
 
 /**
@@ -225,17 +313,19 @@ function isNegative(
 
 /** The image without its opacity. */
 function readColors(
-  image: PdfStream,
+  dict: PdfDict,
+  decoded: Source,
   resources: PdfDict | undefined,
   ink: Ink,
   shorten: Shorten,
 ): Picture | ImageFile {
-  const { dict } = image;
-  const decoded = decodeStream(image);
   const readSpace = (): ColorSpace => readColorSpace(dict.raw("ColorSpace"), resources);
-  const stored = storedFile(decoded, dict, readSpace, shorten);
 
-  if (!stored && dict.bool("ImageMask")) {
+  if (decoded.imageFilter?.name === "DCTDecode") {
+    return jpegFile(decoded.data, dict, attempt(readSpace), shorten);
+  }
+
+  if (dict.bool("ImageMask")) {
     const color = ink.color.map(toByte);
 
     // Where its samples are 1, there is nothing. Both have the same color, for programs that mix
@@ -249,16 +339,16 @@ function readColors(
     });
   }
 
-  if (stored) {
-    return stored;
-  }
+  const readShorter = (): ColorSpace => {
+    const space = readSpace();
 
-  const space = readSpace();
+    return { ...space, profile: space.profile && shorten(space.profile) };
+  };
 
-  return readPicture(dict, decoded, {
-    ...space,
-    profile: space.profile && shorten(space.profile),
-  });
+  // JPEG 2000 files can say themselves what their colors are
+  return decoded.imageFilter?.name === "JPXDecode"
+    ? readJpeg2000(dict, decoded, attempt(readShorter))
+    : readPicture(dict, decoded, readShorter());
 }
 
 /** The image together with its opacity, in one file if that is possible. */
@@ -290,7 +380,7 @@ function joinedFile(
     });
   }
 
-  const opacity = opacityOfColors(dict, samples);
+  const opacity = picture.opacity ?? opacityOfColors(dict, samples);
 
   if (opacity && isTooLarge(samples, samples)) {
     return { ...opaqueFile(picture), opacity: png({ ...opacity, bits: 8, kind: "gray" }) };
@@ -299,16 +389,18 @@ function joinedFile(
   return opacity ? transparentFile(picture, opacity) : opaqueFile(picture);
 }
 
-/** Pictures cannot have more than what any other stream can have. */
-function checkSize(size: number): void {
-  if (size > DEFAULT_MAX_DECODED_SIZE) {
-    throw new PdfError("too-large", `A picture has ${size} bytes`);
+function checkSize(size: number, maxBytes: number): void {
+  if (size > maxBytes) {
+    throw new PdfError(
+      "too-large",
+      `A picture has ${size} bytes. A larger \`maxPixels\` allows more`,
+    );
   }
 }
 
 /** Make place for the bytes of a picture. */
-function placeFor(size: number): Uint8Array {
-  checkSize(size);
+function placeFor(size: number, maxBytes: number): Uint8Array {
+  checkSize(size, maxBytes);
 
   return new Uint8Array(size);
 }
@@ -318,44 +410,141 @@ export const isReversed = (dict: PdfDict): boolean => dict.numbers("Decode")?.[0
 const isTooLarge = (first: Samples, second: Samples): boolean =>
   Math.max(first.width, second.width) * Math.max(first.height, second.height) > MAX_JOINED_PIXELS;
 
-/** The image that says what can be seen of another one, in gray, or as the file that it is. */
-function readMask(dict: PdfDict, shorten: Shorten): Picture | ImageFile | undefined {
-  const soft = dict.stream("SMask");
-  const hard = dict.stream("Mask");
-  const mask = soft ?? hard;
-
-  // Stencils cannot have one (table 89)
-  if (!mask || dict.bool("ImageMask")) {
-    return undefined;
+/** What can be seen of another image, in gray, or as the file that it is. */
+function readMask(
+  dict: PdfDict,
+  decoded: Source,
+  isSoft: boolean,
+  shorten: Shorten,
+): Picture | ImageFile {
+  if (decoded.imageFilter?.name === "DCTDecode") {
+    return jpegFile(decoded.data, dict, GRAY, shorten);
   }
 
-  const decoded = decodeStream(mask);
-  const picture =
-    storedFile(decoded, mask.dict, () => GRAY, shorten) ?? readPicture(mask.dict, decoded, GRAY);
+  if (isSoft) {
+    return decoded.imageFilter?.name === "JPXDecode"
+      ? readJpeg2000(dict, decoded, GRAY)
+      : readPicture(dict, decoded, GRAY);
+  }
 
   // In a stencil, 1 is what cannot be seen (8.9.6.3)
-  return soft || "type" in picture
-    ? picture
-    : { ...picture, decode: isReversed(mask.dict) ? [0, 1] : [1, 0] };
+  return { ...readPicture(dict, decoded, GRAY), decode: isReversed(dict) ? [0, 1] : [1, 0] };
 }
 
-function readPicture(dict: PdfDict, decoded: DecodedStream, space: ColorSpace): Picture {
+const OWN_SPACES = { gray: GRAY, rgb: RGB, cmyk: CMYK };
+
+/** A picture in a JPEG 2000 file. Its size counts, and not that of the document (7.4.9). */
+export function readJpeg2000(
+  dict: PdfDict,
+  source: Source,
+  space: ColorSpace | undefined,
+): Picture {
+  const image = decodeFrom(source, space?.components);
+  const { width, height, opacity } = image;
+  // 1 for what can be seen, and 2 if the colors are already mixed with black by it (table 89)
+  const kind = dict.number("SMaskInData") ?? 0;
+
+  return {
+    ...pictureOf(
+      image,
+      space && !image.colors ? space : OWN_SPACES[image.colors ?? "gray"],
+      source,
+    ),
+    opacity:
+      opacity && kind > 0
+        ? { width, height, data: opacity, matte: kind === 2 ? [0, 0, 0] : undefined }
+        : undefined,
+  };
+}
+
+function decodeFrom({ data, limits, problems }: Source, components?: number): DecodedImage {
+  const image = decodeJpeg2000(data, components, limits.pixels);
+
+  if (image.problem) {
+    problems.push(image.problem);
+  }
+
+  return image;
+}
+
+/** Samples of a JPEG 2000 file as those of other images. The `Decode` of these does not count (7.4.9). */
+function pictureOf(
+  { width, height, bits, samples }: DecodedImage,
+  space: ColorSpace,
+  { limits: { bytes: maxBytes } }: Source,
+): Picture {
+  const { components } = space;
+  const last = 2 ** bits - 1;
+
+  if (samples instanceof Uint8Array) {
+    return {
+      samples: { width, height, bits: 8, components, data: samples, maxBytes },
+      space,
+      // As if they went on up to the last byte
+      decode: space.ranges(bits).map((value, i, all) => {
+        const first = all[i & ~1];
+
+        return first + ((value - first) * 255) / last;
+      }),
+    };
+  }
+
+  const data = placeFor(samples.length * 2, maxBytes);
+
+  for (const [i, sample] of samples.entries()) {
+    const value = Math.round((sample * 0xffff) / last);
+
+    data[i * 2] = value >> 8;
+    data[i * 2 + 1] = value;
+  }
+
+  return {
+    samples: { width, height, bits: 16, components, data, maxBytes },
+    space,
+    decode: space.ranges(bits),
+  };
+}
+
+/** A stencil in a JPEG 2000 file, with a bit for each pixel as in others. */
+function stencilOf(source: Source): Samples {
+  const { width, height, bits, samples } = decodeFrom(source, 1);
+  const { bytes: maxBytes } = source.limits;
+  const size = rowSize(width, 1);
+  const data = placeFor(size * height, maxBytes);
+  const half = 2 ** (bits - 1);
+
+  for (const [i, sample] of samples.entries()) {
+    const x = i % width;
+
+    if (sample >= half) {
+      data[Math.floor(i / width) * size + (x >> 3)] |= 0x80 >> (x & 7);
+    }
+  }
+
+  return { width, height, bits: 1, components: 1, data, maxBytes };
+}
+
+function readPicture(dict: PdfDict, decoded: Source, space: ColorSpace): Picture {
   const samples = readSamples(dict, decoded, space.components);
 
   return { samples, space, decode: readDecode(dict, space, samples.bits) };
 }
 
 /** The samples of an image, which can be compressed for black and white. */
-export function readSamples(
-  dict: PdfDict,
-  { data, imageFilter: filter }: DecodedStream,
-  components: number,
-): Samples {
+export function readSamples(dict: PdfDict, source: Source, components: number): Samples {
+  const { data, imageFilter: filter, limits, problems } = source;
+  const { bytes: maxBytes } = limits;
+
+  if (filter?.name === "JPXDecode") {
+    // Only stencils: all others have more than samples
+    return stencilOf(source);
+  }
+
   const width = dict.number("Width") ?? 0;
   const height = dict.number("Height") ?? 0;
   const isStencil = dict.bool("ImageMask") === true;
-  const bits =
-    isStencil || filter?.name === "CCITTFaxDecode" ? 1 : (dict.number("BitsPerComponent") ?? 8);
+  const isBlackAndWhite = filter?.name === "CCITTFaxDecode" || filter?.name === "JBIG2Decode";
+  const bits = isStencil || isBlackAndWhite ? 1 : (dict.number("BitsPerComponent") ?? 8);
 
   if (
     !(width >= 1 && height >= 1) ||
@@ -365,19 +554,41 @@ export function readSamples(
     throw new PdfError("invalid-file", "A picture of the PDF file does not tell its size");
   }
 
+  if (limits.pixels !== undefined && width * height > limits.pixels) {
+    throw new PdfError(
+      "too-large",
+      `A picture has ${width} × ${height} pixels. A larger \`maxPixels\` allows it`,
+    );
+  }
+
   const size = rowSize(width, bits * components) * height;
   let samples = data;
 
-  checkSize(size);
+  checkSize(size, maxBytes);
 
   if (filter?.name === "CCITTFaxDecode") {
     const columns = Math.max(1, filter.params?.number("Columns") ?? 1728);
 
-    samples = placeFor(rowSize(columns, 1) * height).fill(0xff);
-    decodeFax(data, filter.params, columns, samples);
+    samples = placeFor(rowSize(columns, 1) * height, maxBytes).fill(0xff);
+
+    if (!decodeFax(data, filter.params, columns, samples).isWhole) {
+      problems.push(new PdfError("invalid-file", "Rows of a fax picture are damaged or missing"));
+    }
 
     if (rowSize(columns, 1) !== rowSize(width, 1)) {
-      samples = cropRows(samples, rowSize(columns, 1), rowSize(width, 1), height);
+      samples = cropRows(samples, rowSize(columns, 1), rowSize(width, 1), height, maxBytes);
+    }
+  } else if (filter?.name === "JBIG2Decode") {
+    const shared = filter.params?.stream("JBIG2Globals");
+    const streams = shared ? [decodeStream(shared).data, data] : [data];
+    // More pixels than `maxPixels` are an error already
+    const isAllowed = limits.pixels !== undefined;
+    const { pixels, problem } = decodeJbig2(streams, width, height, isAllowed);
+
+    samples = pixels;
+
+    if (problem) {
+      problems.push(problem);
     }
   } else if (filter) {
     throw new PdfError("unsupported", `Pictures with ${filter.name} cannot be read`);
@@ -389,17 +600,25 @@ export function readSamples(
 
   if (samples.length < size) {
     // The end of it is lost
-    const all = placeFor(size);
+    problems.push(new PdfError("invalid-file", "A picture of the PDF file ends too early"));
+
+    const all = placeFor(size, maxBytes);
 
     all.set(samples);
     samples = all;
   }
 
-  return { width, height, bits, components, data: samples.subarray(0, size) };
+  return { width, height, bits, components, data: samples.subarray(0, size), maxBytes };
 }
 
-function cropRows(data: Uint8Array, from: number, to: number, height: number): Uint8Array {
-  const out = placeFor(to * height).fill(0xff);
+function cropRows(
+  data: Uint8Array,
+  from: number,
+  to: number,
+  height: number,
+  maxBytes: number,
+): Uint8Array {
+  const out = placeFor(to * height, maxBytes).fill(0xff);
 
   for (let y = 0; y < height; y++) {
     out.set(data.subarray(y * from, y * from + Math.min(from, to)), y * to);
@@ -487,14 +706,14 @@ function toBytes(picture: Picture): Uint8Array {
   const { space, decode } = picture;
   const { plain } = space;
   const samples = picture.samples.bits === 16 ? halve(picture.samples) : picture.samples;
-  const { width, height, bits, components, data } = samples;
+  const { width, height, bits, components, data, maxBytes } = samples;
   const isUsual = bits === 8 && orderOf(decode, space.ranges(bits)) === "same";
 
   if (plain && isUsual) {
     return data;
   }
 
-  const out = placeFor(width * height * (plain === "gray" ? 1 : 3));
+  const out = placeFor(width * height * (plain === "gray" ? 1 : 3), maxBytes);
 
   if (space.convert && isUsual) {
     space.convert(data, out);
