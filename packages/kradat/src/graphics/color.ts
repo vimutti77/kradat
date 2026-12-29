@@ -1,6 +1,6 @@
 /** Colors, with components from 0 to 1. */
 
-import { PdfError } from "../syntax/errors";
+import { type Reporter, reportValue } from "../syntax/errors";
 
 export type Color =
   /** As in CSS: `#f00` or `#ff0000` */
@@ -11,43 +11,90 @@ export type Color =
   /** For printing: cyan, magenta, yellow and black ink */
   | { cmyk: readonly [cyan: number, magenta: number, yellow: number, black: number] };
 
-/** The components of a color: one for gray, three for RGB, four for CMYK. */
-export function componentsOf(color: Color): readonly number[] {
+/**
+ * The components of a color: one for gray, three for RGB, four for CMYK. Colors often come from data, so
+ * one that cannot be is no reason to stop.
+ */
+export function componentsOf(color: Color, reporter: Reporter): readonly number[] {
   if (typeof color === "string") {
-    return parseHex(color);
+    const components = parseHex(color);
+
+    if (!components) {
+      reportValue(
+        reporter,
+        `Not a color: ${color}. Write #rgb or #rrggbb`,
+        ". It is black instead",
+      );
+    }
+
+    return components ?? [0, 0, 0];
   }
 
   const components = "gray" in color ? [color.gray] : "rgb" in color ? color.rgb : color.cmyk;
 
-  if (components.some(value => !(value >= 0 && value <= 1))) {
-    throw new PdfError(
-      "invalid-use",
-      `The components of a color go from 0 to 1, not ${components.join(", ")}`,
-    );
+  if (components.every(value => value >= 0 && value <= 1)) {
+    return components;
   }
 
-  return components;
+  reportValue(
+    reporter,
+    `The components of a color go from 0 to 1, not ${components.join(", ")}`,
+    ". It has the nearest ones instead",
+  );
+
+  return components.map(nearest);
 }
 
-function parseHex(color: string): number[] {
+/** The same color, or what takes its place if there is no such color. */
+export function colorOf(color: Color, reporter: Reporter): Color {
+  let isWrong = false;
+
+  const components = componentsOf(color, {
+    report: (...report) => {
+      isWrong = true;
+      reporter.report(...report);
+    },
+  });
+
+  return isWrong ? (colorFrom(components) ?? "#000") : color;
+}
+
+/** The components of gray or RGB as those of CMYK, with as much black ink as possible (10.3.3 and 10.3.4). */
+export function toInk([red, green = red, blue = red]: readonly number[]): number[] {
+  const white = Math.max(red, green, blue);
+
+  return [white - red, white - green, white - blue, 1 - white].map(round);
+}
+
+function parseHex(color: string): number[] | undefined {
   const digits = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(color)?.[1];
 
   if (digits === undefined) {
-    throw new PdfError("invalid-use", `Not a color: ${color}. Write #rgb or #rrggbb`);
+    return undefined;
   }
 
-  const size = digits.length / 3;
+  const value = parseInt(digits, 16);
 
-  return [0, 1, 2].map(i => {
-    const part = digits.slice(i * size, (i + 1) * size);
-
-    // Rounded, because more digits only make files larger
-    return Number((parseInt(part.padEnd(2, part), 16) / 255).toFixed(4));
-  });
+  return digits.length === 3
+    ? // Each digit stands for two
+      [part((value >> 8) * 17), part(((value >> 4) & 15) * 17), part((value & 15) * 17)]
+    : [part(value >> 16), part((value >> 8) & 255), part(value & 255)];
 }
 
+/** A number from 0 to 1 */
+const nearest = (value: number): number => Math.min(1, Math.max(0, value || 0));
+
+/** More digits only make files larger */
+const round = (value: number): number => Math.round(value * 1e4) / 1e4;
+
+/** From 0 to 1 */
+const part = (byte: number): number => round(byte / 255);
+
 /** The color of an array as annotations have it. Undefined for none. */
-export function colorFrom(components: readonly number[] | undefined): Color | undefined {
+export function colorFrom(numbers: readonly number[] | undefined): Color | undefined {
+  // Some files have more than there can be, and viewers take that for all of it
+  const components = numbers?.map(nearest);
+
   switch (components?.length) {
     case 1:
       return { gray: components[0] };

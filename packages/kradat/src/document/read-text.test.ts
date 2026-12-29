@@ -98,6 +98,24 @@ describe("words", () => {
     expect(textOf(at(10, 100, "aa"))).toBe("aa");
   });
 
+  it("are read once wherever they are, and however large", () => {
+    const twice = (scale: number, y: number, up: number, right = 0) =>
+      textOf(
+        `${scale} 0 0 ${scale} 20 ${y} Tm ${show("ab")}
+        ${scale} 0 0 ${scale} ${20 + right} ${y + up} Tm ${show("ab")}`,
+      );
+
+    for (let y = 100; y < 112; y += 0.5) {
+      expect(twice(1, y, 1.4)).toBe("ab");
+      expect(twice(1, y, -1.4, -1.4)).toBe("ab");
+      expect(twice(8, y, 11, -11)).toBe("ab");
+    }
+
+    expect(twice(1, 100, 20)).toBe("ab\nab");
+    // Here, the squares that the page is divided into have numbers that cannot be counted up
+    expect(twice(1, 1e30, 0)).toBe("ab");
+  });
+
   it("keep double letters that are squeezed together", () => {
     expect(textOf(`1 Tz -0.02 Tc ${at(10, 100, "common")}`)).toBe("common");
   });
@@ -197,6 +215,37 @@ describe("lines", () => {
     expect(textOf([...left, ...right].join(" "))).toBe(
       "Office\n02 111\nBangkok\nHome\nShop\n02 222\nPhuket\nNone",
     );
+  });
+
+  describe("in three columns", () => {
+    const columns = [
+      ["the text on this side", "goes on and on until", "it is at the bottom"],
+      ["and then it starts at", "the top of the other", "side to go on there"],
+      ["until this one is full", "and there is no more", "of it on this page"],
+    ];
+    const rows = [0, 1, 2].map(i => columns.map(lines => lines[i]));
+    const content = rows.flatMap((row, i) =>
+      row.map((text, column) => at(10 + column * 140, 100 - i * 12, text)),
+    );
+    const page = pageOf(`BT /F 10 Tf ${content.join(" ")} ET`, {
+      size: { width: 450, height: 200 },
+    });
+    const byColumn = columns.flat().join("\n");
+    const byRow = rows.map(row => row.join(" ")).join("\n");
+
+    it("are read row by row if nobody wants columns", () => {
+      expect(page.readText().text).toBe(byColumn);
+      expect(page.readText({ columns: true }).text).toBe(byColumn);
+      expect(page.readText({ columns: false }).text).toBe(byRow);
+    });
+
+    it("are read row by row if it takes too much effort to find the columns", () => {
+      expect(page.readText({ columns: { searchEffortLimit: 1 } }).text).toBe(byRow);
+      expect(page.readText({ columns: { searchEffortLimit: 0 } }).text).toBe(byRow);
+      expect(page.readText({ columns: { searchEffortLimit: 1000 } }).text).toBe(byColumn);
+      expect(page.readText({ columns: { searchEffortLimit: Infinity } }).text).toBe(byColumn);
+      expect(page.readText({ columns: {} }).text).toBe(byColumn);
+    });
   });
 
   it("end without spaces", () => {
@@ -542,6 +591,51 @@ describe("from right to left", () => {
   });
 });
 
+describe("signs that are drawn over others", () => {
+  const CHARS = "abcReEijnxı©´¨ˆ¸ `\u0338=∈↦↪↩→←";
+  const read = (...parts: Array<[x: number, text: string, y?: number]>) =>
+    textOf(parts.map(([x, text, y = 100]) => at(x, y, text, CHARS)).join(" "), {
+      font: fontOf(CHARS, {
+        Widths: Array.from(CHARS, char => (char === "\u0338" || char === "↦" ? 0 : 500)),
+      }),
+    });
+
+  // TeX does this. "Naïve" was read as "na¨ıve"
+  it("are accents of letters", () => {
+    expect(read([10, "na"], [20.3, "¨"], [20, "ıce"])).toBe("naïce");
+    // Higher on a capital letter
+    expect(read([10, "E"], [10.5, "´", 102], [15, "xce"])).toBe("Éxce");
+    // The letter can come first
+    expect(read([10, "c"], [10, "¸"], [15, "a"])).toBe("ça");
+    // Not every letter has a character with its accent
+    expect(read([10, "ˆ"], [10, "x"], [15, "a"])).toBe("x\u0302a");
+    expect(read([10, "ˆ"], [10, "j"], [15, "a"])).toBe("ĵa");
+  });
+
+  it("are circles around a letter", () => {
+    // "Copyright c© 2009" is at the beginning of many papers
+    expect(read([10, "a "], [20, "c"], [19.5, "©"], [25, " b"])).toBe("a © b");
+    expect(read([10, "R"], [10, "©"])).toBe("®");
+    expect(read([10, "c©"])).toBe("c©");
+  });
+
+  it("are signs of their own beside a letter", () => {
+    expect(read([10, "`ab`c"])).toBe("`ab`c");
+    expect(read([10, "a¨b"])).toBe("a¨b");
+    expect(read([10, "´"], [10, "a", 90])).toBe("´\na");
+    expect(read([10, "´"], [10, "="])).toBe("´=");
+  });
+
+  it("are strokes and parts of arrows", () => {
+    expect(read([10, "a"], [20, "\u0338"], [20, "="], [30, "b"])).toBe("a ≠ b");
+    expect(read([10, "a"], [20, "\u0338"], [20, "∈"], [30, "b"])).toBe("a ∉ b");
+    expect(read([10, "a"], [20, "↦"], [20, "→"], [30, "b"])).toBe("a ↦ b");
+    expect(read([10, "a"], [20, "↪→"], [35, "b"])).toBe("a ↪ b");
+    expect(read([10, "a"], [20, "←↩"], [35, "b"])).toBe("a ↩ b");
+    expect(read([10, "a"], [20, "←→"], [35, "b"])).toBe("a ←→ b");
+  });
+});
+
 describe("Thai", () => {
   const THAI = "กขปผนำาํู้่ ";
 
@@ -549,6 +643,18 @@ describe("Thai", () => {
     for (const text of ["\u0e19\u0e4d\u0e49\u0e32", "\u0e19\u0e49\u0e4d\u0e32", "น้ำ"]) {
       expect(textOf(at(10, 100, text, THAI), { font: fontOf(THAI) })).toBe("น้ำ");
     }
+  });
+
+  // Office says that the ring is a space, because its glyph has no character. "สำ" was read as "ส า"
+  it("has the vowel am if its ring is said to be a space", () => {
+    const chars = "นสา้ ";
+    const read = (space: number) =>
+      textOf(at(10, 100, "น ้าส าสา", chars), {
+        font: fontOf(chars, { Widths: [500, 500, 400, 0, space] }),
+      });
+
+    expect(read(0)).toBe("น้ำสำสา");
+    expect(read(250)).toBe("น ้าส าสา");
   });
 
   it("has the usual characters for the signs of old fonts", () => {
@@ -700,6 +806,11 @@ describe("content", () => {
     const [on, off] = [pdf.layers.add("On"), pdf.layers.add("Off", { visible: false })];
     const [and, or, not] = ["And", "Or", "Not"].map(name);
     const endless: PdfValue[] = [not];
+    // Rules that have the same ones ten times. Each level took ten times as long
+    const large = Array.from({ length: 9 }).reduce<PdfValue[]>(
+      rule => [and, ...Array.from({ length: 10 }, () => rule)],
+      [and, on.ref],
+    );
     const rules: Record<string, PdfValue[]> = {
       both: [and, on.ref, off.ref],
       one: [or, on.ref, off.ref],
@@ -707,6 +818,8 @@ describe("content", () => {
       only: [and, on.ref, [not, off.ref]],
       unknown: [name("Xor"), off.ref],
       endless,
+      large,
+      hidden: [and, off.ref, large],
     };
     const words = Object.keys(rules).map(
       (word, i) => `/OC /${word} BDC BT /F 10 Tf ${at(10, 700 - i * 20, word)} ET EMC`,
@@ -730,7 +843,7 @@ describe("content", () => {
     );
     page.dict.set("Contents", stream(words.join(" ")));
 
-    expect(page.readText().text).toBe("one\nonly\nunknown\nendless");
+    expect(page.readText().text).toBe("one\nonly\nunknown\nendless\nlarge");
   });
 
   it("stands for what the file says", () => {
@@ -744,6 +857,39 @@ describe("content", () => {
 
   it("can ask for a font that the page does not have", () => {
     expect(pageOf("BT /None 10 Tf 10 100 Td (Hello) Tj ET").readText().text).toBe("Hello");
+  });
+
+  // Programs that convert from printers have fonts of 60 units at a size of 0.24, and each small
+  // gap was a space
+  it("can have fonts whose size is in their glyphs", () => {
+    const font = dict({
+      Subtype: name("Type3"),
+      FontMatrix: [1, 0, 0, 1, 0, 0],
+      FirstChar: 97,
+      Widths: [30, 30, 30],
+      Encoding: dict({ Differences: [97, name("a"), name("b"), name("c")] }),
+    });
+    const content = "BT /F 0.2 Tf 1 0 0 1 10 100 Tm (a) Tj 1 0 0 1 16.8 100 Tm (bc) Tj ET";
+    const page = PdfDocument.create().addPage({ size: { width: 300, height: 200 } });
+
+    page.dict.set("Resources", dict({ Font: dict({ F: font }) }));
+    page.dict.set("Contents", stream(content));
+
+    const [line] = page.readText().lines;
+
+    expect(line.text).toBe("abc");
+    expect(line.spans[0].fontSize).toBeGreaterThan(9);
+    expect(line.spans[0].fontSize).toBeLessThan(13);
+  });
+
+  it("has the usual characters for small capitals and old figures", () => {
+    const forms = "H\uf765\uf76c\uf76f \uf731\uf739\uf8eb";
+
+    expect(
+      textOf(at(10, 100, "H\uf765\uf76c\uf76c\uf76f \uf731\uf739\uf8eb", forms), {
+        font: fontOf(forms),
+      }),
+    ).toBe("Hello 19⎛");
   });
 
   it("shows where a letter is that nobody knows", () => {

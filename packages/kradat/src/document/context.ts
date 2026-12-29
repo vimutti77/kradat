@@ -1,11 +1,12 @@
 import type { PdfForm } from "../forms/form";
 import { DrawingContext } from "../graphics/context";
-import { ObjectCopier } from "../syntax/copy";
+import { ObjectCopier, SharedObjects } from "../syntax/copy";
 import { PdfDict } from "../syntax/values";
 import { FontCache } from "../text/read-glyphs";
 import { forgetObjects } from "./forget-objects";
 import type { PdfPage } from "./page";
 import type { PageTree } from "./page-tree";
+import { TagPlaces } from "./tag-places";
 
 /** What the pages of a document share. */
 export class DocumentContext extends DrawingContext {
@@ -23,7 +24,11 @@ export class DocumentContext extends DrawingContext {
     { copier: ObjectCopier; revision: number }
   >();
 
+  /** What came from other documents, for all of them together */
+  private readonly shared = new SharedObjects(this.objects);
+
   private readFonts = { cache: new FontCache(), revision: 0 };
+  private readTags: { places: TagPlaces; revision: number } | undefined;
 
   /** The fonts of the document, for reading text. Drawing can change them. */
   get fontCache(): FontCache {
@@ -36,16 +41,25 @@ export class DocumentContext extends DrawingContext {
     return this.readFonts.cache;
   }
 
+  /** Where the tags of the document have their content. Undefined if it has none. */
+  get tagPlaces(): TagPlaces | undefined {
+    const { tags } = this;
+
+    this.settle();
+
+    if (tags && (this.readTags?.places.tree !== tags || this.readTags.revision !== this.revision)) {
+      this.readTags = { places: new TagPlaces(tags), revision: this.revision };
+    }
+
+    return tags && this.readTags?.places;
+  }
+
   /** Bring everything up to date before others get the objects, also with what goes through all pages. */
   finish(): void {
     this.settle();
 
     if (this.gone.size > 0) {
-      forgetObjects({
-        gone: this.gone,
-        objects: this.objects,
-        tree: this.parts().tree,
-      });
+      forgetObjects({ gone: this.gone, objects: this.objects, tree: this.parts().tree });
       this.gone.clear();
     }
   }
@@ -61,11 +75,15 @@ export class DocumentContext extends DrawingContext {
       return known.copier;
     }
 
-    const copier = new ObjectCopier(source.objects, this.objects, ({ value }) =>
-      // A link to a page that is not copied would bring all pages with it
-      value instanceof PdfDict && ["Page", "Pages"].includes(value.name("Type") ?? "")
-        ? null
-        : undefined,
+    const copier = new ObjectCopier(
+      source.objects,
+      this.objects,
+      ({ value }) =>
+        // A link to a page that is not copied would bring all pages with it
+        value instanceof PdfDict && ["Page", "Pages"].includes(value.name("Type") ?? "")
+          ? null
+          : undefined,
+      this.shared,
     );
 
     this.copiers.set(source, { copier, revision: source.revision });

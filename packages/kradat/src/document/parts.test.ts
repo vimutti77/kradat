@@ -58,8 +58,14 @@ describe("attachments", () => {
     expect(textOf(pdf.attachments.get("a")?.data ?? new Uint8Array(0))).toBe("2");
     expect(pdf.catalog.array("AF")).toHaveLength(1);
 
+    expect(pdf.attachments.has("a")).toBe(true);
+    expect(pdf.attachments.size).toBe(1);
+    // This brings the objects up to date
+    expect(pdf.objects).toBeDefined();
+    expect(pdf.catalog.dict("Names")?.has("EmbeddedFiles")).toBe(true);
     expect(pdf.attachments.remove("a")).toBe(true);
     expect(pdf.attachments.remove("a")).toBe(false);
+    expect(pdf.objects).toBeDefined();
     expect(pdf.catalog.has("Names")).toBe(false);
     expect(pdf.catalog.has("AF")).toBe(false);
   });
@@ -120,6 +126,20 @@ const titles = (list: PdfBookmarks | PdfBookmark): string =>
     .join(" ");
 
 describe("bookmarks", () => {
+  it("cannot lead to pages of other documents", () => {
+    const pdf = PdfDocument.create();
+    const page = pdf.addPage();
+    const foreign = PdfDocument.create().addPage();
+
+    // It was an error only when the document was saved, without a word about where it comes from
+    expect(() => pdf.bookmarks.add({ title: "Page", page: foreign })).toThrow("leads to");
+    expect(() =>
+      page.annotations.addLink({ x: 0, y: 0, width: 9, height: 9 }, { page: foreign }),
+    ).toThrow("leads to");
+    expect([pdf.bookmarks.children.length, page.annotations.size]).toEqual([0, 0]);
+    pdf.save();
+  });
+
   it("lead to places and web addresses", () => {
     const pdf = withPages(2);
     const [, second] = pdf.pages;
@@ -197,6 +217,46 @@ describe("bookmarks", () => {
     bookmarks.children[0].remove();
     expect(titles(reload(pdf).bookmarks)).toBe("");
     expect(count()).toBeUndefined();
+  });
+
+  it("are only in the first list that has them", () => {
+    const outline = (objects: Record<number, string>) =>
+      makePdf({ objects: { ...ONE_PAGE, 1: "<</Pages 2 0 R/Outlines 4 0 R>>", ...objects } });
+    const endless = outline({
+      4: "<</First 5 0 R>>",
+      5: "<</Title(a)/First 4 0 R/Next 6 0 R>>",
+      6: "<</Title(b)/First 6 0 R/Next 7 0 R>>",
+      7: "<</Title(c)/First 8 0 R/Next 5 0 R>>",
+      8: "<</Title(d)/First 5 0 R/Next 9 0 R>>",
+      9: "<</Title(e)>>",
+    });
+
+    expect(titles(PdfDocument.load(endless).bookmarks)).toBe("a b c(d e)");
+
+    // Each is below the one before it, and also next to that. So each doubled the work
+    const nodes = Array.from({ length: 23 }, (_, i) => i + 5);
+    const shared = outline({
+      4: "<</First 5 0 R>>",
+      ...Object.fromEntries(
+        nodes.map(i => [i, `<</Title(${i})/First ${i + 1} 0 R/Next ${i + 1} 0 R>>`]),
+      ),
+    });
+    const merged = PdfDocument.merge([shared]);
+
+    expect(titles(merged.bookmarks).split(/\D+/)).toHaveLength(nodes.length);
+  });
+
+  it("are where they are now when they are read again", () => {
+    const pdf = withPages(1);
+    const [a, b] = ["a", "b"].map(title => pdf.bookmarks.add({ title }));
+
+    a.add({ title: "x" });
+    expect(titles(pdf.bookmarks)).toBe("a(x) b");
+
+    // By hand, because there is no function for it
+    b.dict.set("First", a.dict.raw("First"));
+    a.dict.set("First", undefined);
+    expect(titles(pdf.bookmarks)).toBe("a b(x)");
   });
 
   it("add nothing to a document that is only read", () => {
@@ -318,6 +378,32 @@ describe("layers", () => {
     }
 
     expect(visible()).toEqual([true, false]);
+  });
+
+  it("come along with a page that is drawn on another one", () => {
+    // What was hidden in the other document could be seen here
+    const source = withPages(2);
+    const [first, second] = source.pages;
+    const layer = source.layers.add("draft", { visible: false, print: true });
+
+    source.layers.add("not used");
+    first.drawGroup({ layer }, group => group.drawText("draft", { x: 0, y: 20 }));
+    second.drawPage(first, { x: 0, y: 0 });
+
+    const pdf = PdfDocument.create();
+    const page = pdf.addPage();
+
+    page.drawPage(first, { x: 0, y: 0 });
+    page.drawPage(first, { x: 0, y: 200 });
+    page.drawPage(second, { x: 0, y: 400 });
+
+    const { layers } = reload(pdf);
+
+    expect([...layers].map(({ name, visible, print }) => [name, visible, print])).toEqual([
+      ["draft", false, true],
+    ]);
+    // The page that is already in the document has them there
+    expect(source.layers.size).toBe(2);
   });
 });
 

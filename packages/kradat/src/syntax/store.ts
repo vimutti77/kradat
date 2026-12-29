@@ -12,6 +12,7 @@ import {
   isName,
   type PdfArray,
   PdfDict,
+  PdfName,
   PdfRef,
   PdfStream,
   PdfString,
@@ -46,6 +47,7 @@ interface OpenOptions {
   password?: string;
 }
 
+/** All objects of a document, by their numbers. */
 export class ObjectStore implements RefTarget {
   /** `Root`, `Info` and `ID`. The rest of the trailer is made when the file is written */
   readonly trailer = new PdfDict();
@@ -88,7 +90,7 @@ export class ObjectStore implements RefTarget {
     return store;
   }
 
-  /** The reference to an object. There is only one for each number. */
+  /** The reference to an object. There is only one for each number */
   ref = (num: number): PdfRef => {
     let ref = this.refs.get(num);
 
@@ -106,6 +108,11 @@ export class ObjectStore implements RefTarget {
    */
   private readonly fileRef = (num: number): PdfRef => this.ref(num < this.fileSize ? num : 0);
 
+  /**
+   * The object with this number, or null if there is none.
+   *
+   * @param num The number of the object, as in `12 0 R`
+   */
   get(num: number): PdfValue {
     const value = this.loaded.get(num);
 
@@ -141,7 +148,11 @@ export class ObjectStore implements RefTarget {
     return ref;
   }
 
-  /** Put another value in the place of an object. */
+  /**
+   * Put another value in the place of an object.
+   *
+   * @param ref The reference to the object, from `ref()`, `refOf()` or `add()`
+   */
   set(ref: PdfRef, value: PdfValue): void {
     if (ref.document !== this) {
       throw new PdfError("foreign-object", `${ref.toString()} belongs to another document`);
@@ -159,6 +170,7 @@ export class ObjectStore implements RefTarget {
     return this.added.has(num);
   }
 
+  /** Remove an object. References to it lead to null after that. */
   remove(ref: PdfRef): void {
     this.set(ref, null);
   }
@@ -250,7 +262,7 @@ export class ObjectStore implements RefTarget {
 
   /** Go on with another file, which has the same objects. */
   rebase(source: SourceFile): void {
-    this.source = source;
+    this.source = { ...source, trailer: copyOf(source.trailer) };
     this.found = undefined;
     this.packed.clear();
     this.reserve(source);
@@ -321,6 +333,7 @@ export class ObjectStore implements RefTarget {
     }
 
     this.addPackedEntries(found, entries);
+    this.useSize(highestKey(entries) + 1);
 
     const isCatalog = (value: PdfValue | undefined): boolean => {
       const target = deref(value);
@@ -328,7 +341,8 @@ export class ObjectStore implements RefTarget {
       return target instanceof PdfDict && target.dict("Pages") !== undefined;
     };
     const trailer = found.trailers.find(candidate => isCatalog(candidate.raw("Root")));
-    const root = trailer?.raw("Root") ?? this.findCatalog(found, isCatalog);
+    const root =
+      trailer?.raw("Root") ?? this.findCatalog(found, isCatalog) ?? this.catalogWithoutPages(found);
 
     if (!root) {
       throw new PdfError("invalid-file", "This is not a PDF, or it is too damaged to read");
@@ -340,8 +354,6 @@ export class ObjectStore implements RefTarget {
     for (const key of ["Info", "ID"]) {
       this.trailer.set(key, found.trailers.find(candidate => candidate.has(key))?.raw(key));
     }
-
-    this.useSize(highestKey(entries) + 1);
   }
 
   private findCatalog(
@@ -367,6 +379,19 @@ export class ObjectStore implements RefTarget {
     }
 
     return undefined;
+  }
+
+  /** A catalog that does not lead to the pages, or a new one, if the file has any pages. */
+  private catalogWithoutPages({ catalogs }: FoundObjects): PdfRef | undefined {
+    const hasPages = this.numbers().some(num => {
+      const value = this.get(num);
+
+      return value instanceof PdfDict && isName(value.raw("Type"), "Page");
+    });
+
+    return hasPages
+      ? (catalogs[0] ?? this.add(new PdfDict({ Type: PdfName.of("Catalog") })))
+      : undefined;
   }
 
   /** Objects in object streams, unless there is a newer one with the number. */
@@ -403,7 +428,7 @@ export class ObjectStore implements RefTarget {
     }
 
     for (const key of ["Root", "Info", "ID"]) {
-      this.trailer.set(key, trailer.raw(key));
+      this.trailer.set(key, copyOf(trailer.raw(key) ?? null));
     }
   }
 
@@ -547,6 +572,21 @@ export function sameValue(a: PdfValue, b: PdfValue): boolean {
     a.length === b.length &&
     a.every((item, i) => sameValue(item, b[i]))
   );
+}
+
+/**
+ * A copy of a value, but not of the objects that it refers to. Some files have the information in
+ * the trailer itself. If that were the same as in the source, nobody would see what has changed.
+ */
+function copyOf<T extends PdfValue>(value: T): T;
+function copyOf(value: PdfValue): PdfValue {
+  if (Array.isArray(value)) {
+    return value.map(item => copyOf(item));
+  }
+
+  return value instanceof PdfDict
+    ? new PdfDict(Object.fromEntries(value.entries().map(([key, item]) => [key, copyOf(item)])))
+    : value;
 }
 
 const isMissing = (value: PdfValue): boolean =>

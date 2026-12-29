@@ -5,7 +5,9 @@ import { readNameTree } from "../syntax/name-tree";
 import { deref, PdfDict, PdfName, PdfRef, PdfString, type PdfValue } from "../syntax/values";
 import type { BookmarkOptions, PdfBookmark } from "./bookmarks";
 import { copyAnnotations, type Renamed } from "./copy-annotations";
+import { copyTags } from "./copy-tags";
 import type { PdfDocument } from "./document";
+import { copyLayers } from "./layers";
 import type { PdfPage } from "./page";
 
 export interface AddPagesFromOptions {
@@ -15,6 +17,11 @@ export interface AddPagesFromOptions {
   at?: number;
   /** Whether to take the bookmarks that lead to these pages. Defaults to true */
   bookmarks?: boolean;
+  /**
+   * Whether viewers go on counting from the page in front of them. Defaults to false: the pages
+   * keep their numbers, if one of the documents has others than 1, 2, 3
+   */
+  continuePageLabels?: boolean;
 }
 
 export interface AddedPages {
@@ -49,11 +56,16 @@ export function addPagesFrom(
     copyPage(page, dict, copier);
   }
 
+  const pageCopies = copies.map(({ page, dict, ref }, i) => ({
+    ...{ from: page.dict, dict, ref },
+    number: numbers[i],
+  }));
   const renamedFields = copyAnnotations(
-    copies.map(({ page, dict, ref }) => ({ from: page.dict, dict, ref })),
+    pageCopies,
     { source: source.form.objects, target: target.form.objects, copier },
     options.pages === undefined,
   );
+  const at = options.at ?? target.context.pages().length;
   const copiedPages = new Map<PdfPage, PdfPage>();
   const pages = copies.map(({ page, dict, ref }) => {
     resolveNames(dict, source, copier);
@@ -65,8 +77,28 @@ export function addPagesFrom(
     return copy;
   });
 
-  target.form.removed();
-  copyLayers(source, target, copier);
+  const { pages: allPages, tags } = target.context;
+  const places = tags && source.context.tagPlaces;
+
+  if (places) {
+    const language = tags.root.dict.text("Lang") ?? target.language;
+
+    copyTags(
+      pageCopies,
+      { places, language: source.language },
+      { tree: tags, language, pages: allPages() },
+      copier,
+      at,
+    );
+
+    // The program that made them was not sure about them (14.7.1)
+    if (source.catalog.dict("MarkInfo")?.bool("Suspects")) {
+      target.catalog.dict("MarkInfo")?.set("Suspects", true);
+    }
+  }
+
+  target.form.changedAll();
+  copyLayers(source.layers, target.layers, copier);
 
   if (options.bookmarks ?? true) {
     const isComplete = options.pages === undefined;
@@ -87,7 +119,7 @@ function copyPage(page: PdfPage, dict: PdfDict, copier: ObjectCopier): void {
   const inherited = page.entry.inherited.entries().filter(([key]) => !page.dict.has(key));
 
   for (const [key, value] of [...page.dict.entries(), ...inherited]) {
-    // The structure of the text stays behind, so nothing may refer to it
+    // The tags get other numbers
     if (key !== "Parent" && key !== "StructParents" && key !== "Annots") {
       dict.set(key, copier.copy(value));
     }
@@ -135,20 +167,6 @@ function resolveNames(page: PdfDict, source: PdfDocument, copier: ObjectCopier):
         // Named ones can be in a dictionary
         dict.set(key, copier.copy(target instanceof PdfDict ? (target.get("D") ?? null) : target));
       }
-    }
-  }
-}
-
-/** List the layers that came with the pages. */
-function copyLayers(source: PdfDocument, target: PdfDocument, copier: ObjectCopier): void {
-  const known = new Set([...target.layers].map(({ ref }) => ref));
-
-  for (const layer of source.layers) {
-    const copy = copier.copyOf(layer.ref);
-    const dict = deref(copy);
-
-    if (copy instanceof PdfRef && dict instanceof PdfDict && !known.has(copy)) {
-      target.layers.register(copy, dict, layer);
     }
   }
 }

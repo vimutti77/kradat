@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 
 import { PdfDocument } from "../document/document";
 import { Font } from "../fonts/font";
-import { type MissingText, usualChoice } from "./missing-text";
+import { isDevelopment, type PdfError } from "../syntax/errors";
 import { layoutText } from "./text-layout";
 
 const font = Font.load(
@@ -18,8 +18,8 @@ const font = Font.load(
 );
 
 const textsOf = (text: string, direction?: "ltr" | "rtl") =>
-  layoutText(text, { font, missing: "box", direction }).lines[0].fragments.flatMap(({ glyphs }) =>
-    glyphs.map(glyph => [glyph.text, glyph.glyph !== 0]),
+  layoutText(text, { font, direction }, { stopsAtMissing: false }).lines[0].fragments.flatMap(
+    ({ glyphs }) => glyphs.map(glyph => [glyph.text, glyph.glyph !== 0]),
   );
 
 describe("letters that need a plugin", () => {
@@ -40,12 +40,12 @@ describe("letters that need a plugin", () => {
   it("are not digits, which have no rules", () => {
     // They were an error next to other letters, even with a plugin
     for (const text of ["ab១២", "១២"]) {
-      expect(layoutText(text, { font, missing: "throw" }).missing).toEqual([]);
+      expect(layoutText(text, { font }, { stopsAtMissing: true }).missing).toEqual([]);
     }
   });
 
   it("are an error if that is what the caller wants", () => {
-    const lay = (text: string) => () => layoutText(text, { font, missing: "throw" });
+    const lay = (text: string) => () => layoutText(text, { font }, { stopsAtMissing: true });
 
     expect(lay("aس")).toThrow("The writing system of س (U+0633) needs a plugin");
     // The font does not have it, so a plugin alone would not help
@@ -71,24 +71,54 @@ describe("what a document does with missing letters", () => {
 
   const draw = (pdf: PdfDocument, text: string) =>
     pdf.addPage().drawText(text, { x: 0, y: 0, font });
+  const contentOf = (pdf: PdfDocument) => pdf.pages[0].readText().text;
 
   it("depends on where it runs, and goes on if nobody says", () => {
     process.env.NODE_ENV = "development";
-    expect(usualChoice()).toBe("throw");
+    expect(isDevelopment()).toBe(true);
     expect(() => draw(PdfDocument.create(), "ข")).toThrow("no glyph for ข");
 
     process.env.NODE_ENV = "production";
-    expect(usualChoice()).toBe("box");
+    expect(isDevelopment()).toBe(false);
     draw(PdfDocument.create(), "ข");
 
     delete process.env.NODE_ENV;
-    expect(usualChoice()).toBe("box");
+    expect(isDevelopment()).toBe(false);
     draw(PdfDocument.create(), "ข");
     expect(warnings).toHaveLength(2);
   });
 
+  it("writes each letter as itself with a standard font, which many viewers can show then", () => {
+    process.env.NODE_ENV = "production";
+
+    const pdf = PdfDocument.create();
+    const page = pdf.addPage();
+    const style = { size: 10, font: Font.standard("Helvetica") };
+    const { width } = page.drawText("СУд 漢ที่x", { x: 20, y: 20, ...style });
+
+    page.drawText("only Latin", { x: 20, y: 50, font: Font.standard("Courier") });
+
+    // Capital letters, a small one, a space, one as wide as high, one with two marks above it, and x
+    expect(width).toBeCloseTo(7.5 + 7.5 + 6 + 2.78 + 10 + 6 + 0 + 0 + 5);
+
+    const again = PdfDocument.load(pdf.save()).pages[0];
+    const [line] = again.readText().lines;
+    const fonts = again.dict.dict("Resources")?.dict("Font");
+    const [foreign, latin] = fonts?.keys().map(key => fonts.dict(key)) ?? [];
+
+    // All that are missing had the code of the first one, and were over each other
+    expect(line.text).toBe("СУд 漢ที่x");
+    expect(line.box.width).toBeCloseTo(width, 1);
+    expect(foreign?.array("Widths")).toHaveLength(256);
+    expect(foreign?.dict("FontDescriptor")?.has("FontFile2")).toBe(false);
+    expect(latin?.has("Widths")).toBe(false);
+    expect(latin?.has("FontDescriptor")).toBe(false);
+  });
+
   it("tells the console about each letter once", () => {
-    const pdf = PdfDocument.create({ missing: "box" });
+    process.env.NODE_ENV = "production";
+
+    const pdf = PdfDocument.create();
 
     draw(pdf, "aข");
     draw(pdf, "ขbข");
@@ -99,30 +129,58 @@ describe("what a document does with missing letters", () => {
     expect(warnings).toHaveLength(2);
   });
 
-  it("tells the caller each time instead", () => {
-    const seen: MissingText[] = [];
-    const pdf = PdfDocument.create({ missing: "box", onMissing: item => seen.push(item) });
+  it("tells the caller each time instead, wherever it runs", () => {
+    for (const mode of ["development", "production"]) {
+      process.env.NODE_ENV = mode;
 
-    draw(pdf, "ab");
-    expect(seen).toEqual([]);
+      const seen: PdfError[] = [];
+      const pdf = PdfDocument.create({ onError: error => seen.push(error) });
 
-    // Only what is drawn counts
-    pdf.layoutText("ข", { font });
-    draw(pdf, "ขسข");
-    draw(pdf, "ข");
-    expect(seen.map(({ reason, text }) => [reason, text])).toEqual([
-      ["unsupported", "س"],
-      ["missing-glyph", "ข"],
-      ["missing-glyph", "ข"],
-    ]);
-    expect(warnings).toEqual([]);
+      draw(pdf, "ab");
+      expect(seen).toEqual([]);
+
+      // Only what is drawn counts
+      pdf.layoutText("ข", { font });
+      draw(pdf, "ขسข");
+      draw(pdf, "ข");
+      expect(seen.map(({ code, text }) => [code, text])).toEqual([
+        ["unsupported", "س"],
+        ["missing-glyph", "ข"],
+        ["missing-glyph", "ข"],
+      ]);
+      expect(warnings).toEqual([]);
+    }
   });
 
-  it("can be another thing for a single text", () => {
-    const pdf = PdfDocument.create({ missing: "box" });
+  it("stops before anything is drawn if the caller throws", () => {
+    process.env.NODE_ENV = "production";
 
-    expect(() => pdf.addPage().drawText("ข", { x: 0, y: 0, font, missing: "throw" })).toThrow(
-      "no glyph",
-    );
+    const pdf = PdfDocument.create({
+      onError: error => {
+        if (error.code === "missing-glyph") {
+          throw error;
+        }
+      },
+    });
+
+    draw(pdf, "سa");
+    expect(() => pdf.pages[0].drawText("bข", { x: 0, y: 50, font })).toThrow("no glyph for ข");
+    expect(contentOf(pdf)).not.toContain("b");
+
+    const { annotations } = pdf.pages[0];
+
+    expect(() => annotations.addTextBox("ข", { x: 0, y: 0, font })).toThrow("no glyph for ข");
+    expect([...annotations]).toHaveLength(0);
+  });
+
+  it("tells about a text that is laid out before when it is drawn, and only once", () => {
+    const seen: string[] = [];
+    const pdf = PdfDocument.create({ onError: ({ text }) => seen.push(text!) });
+    const layout = pdf.layoutText("ข", { font });
+
+    expect(seen).toEqual([]);
+    pdf.addPage().drawText(layout, { x: 0, y: 0 });
+    pdf.addPage().drawText(layout, { x: 0, y: 0 });
+    expect(seen).toEqual(["ข"]);
   });
 });

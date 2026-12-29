@@ -1,10 +1,9 @@
-import { md5 } from "@noble/hashes/legacy.js";
-
+import type { DrawingContext } from "../graphics/context";
 import { plainBytes } from "../syntax/bytes";
+import { md5 } from "../syntax/crypto";
 import { parseDate } from "../syntax/date";
 import { decodeStream } from "../syntax/filters";
 import { readNameTree, writeNameTree } from "../syntax/name-tree";
-import type { ObjectStore } from "../syntax/store";
 import {
   deref,
   PdfDict,
@@ -19,11 +18,17 @@ import {
 export type Relationship = "Source" | "Data" | "Alternative" | "Supplement" | "Unspecified";
 
 export interface AttachOptions {
+  /** What the file is, for people */
   description?: string;
-  /** Such as `text/xml` */
+  /** What kind of file it is, such as `text/xml` */
   mimeType?: string;
+  /** When the file was made */
   created?: Date;
+  /** When the file was changed for the last time */
   modified?: Date;
+  /**
+   * What the file is to the document. PDF/A-3 asks for it. An invoice as XML is an `Alternative`
+   */
   relationship?: Relationship;
 }
 
@@ -31,33 +36,40 @@ export interface AttachOptions {
 export class PdfAttachment {
   /** @internal */
   constructor(
+    /** The name of the file, such as `invoice.xml` */
     readonly name: string,
     /** The file specification (7.11.3) */
     readonly dict: PdfDict,
   ) {}
 
+  /** The bytes of the file. */
   get data(): Uint8Array<ArrayBuffer> {
     const { stream } = this;
 
     return plainBytes(stream ? decodeStream(stream).data : new Uint8Array(0));
   }
 
+  /** What the file is, for people. */
   get description(): string | undefined {
     return this.dict.text("Desc");
   }
 
+  /** What kind of file it is, such as `text/xml`. */
   get mimeType(): string | undefined {
     return this.stream?.dict.name("Subtype");
   }
 
+  /** When the file was made. */
   get created(): Date | undefined {
     return parseDate(this.stream?.dict.dict("Params")?.text("CreationDate"));
   }
 
+  /** When the file was changed for the last time. */
   get modified(): Date | undefined {
     return parseDate(this.stream?.dict.dict("Params")?.text("ModDate"));
   }
 
+  /** What the file is to the document, such as `Alternative`. */
   get relationship(): string | undefined {
     return this.dict.name("AFRelationship");
   }
@@ -71,27 +83,45 @@ export class PdfAttachment {
 
 /** The files that are attached to a document, by name. */
 export class PdfAttachments implements Iterable<PdfAttachment> {
+  /**
+   * All files after a change, until they are written. To write them after each one takes long if
+   * there are many, such as when a hundred invoices with their data are merged.
+   */
+  private changed: Map<string, PdfValue> | undefined;
+  private readonly pending = { write: () => this.write() };
+
   /** @internal */
   constructor(
-    private readonly objects: ObjectStore,
+    private readonly context: DrawingContext,
     private readonly catalog: PdfDict,
   ) {}
 
+  /** How many there are. */
   get size(): number {
     return this.entries().size;
   }
 
+  /**
+   * The file with this name, or undefined.
+   *
+   * @param name The name of the file, such as `invoice.xml`
+   */
   get(name: string): PdfAttachment | undefined {
     const dict = deref(this.entries().get(name));
 
     return dict instanceof PdfDict ? new PdfAttachment(fileName(name, dict), dict) : undefined;
   }
 
+  /** Whether there is a file with this name. */
   has(name: string): boolean {
     return this.entries().has(name);
   }
 
-  /** Attach a file. It replaces one with the same name. */
+  /**
+   * Attach a file. It replaces one with the same name.
+   *
+   * @param data The bytes of the file
+   */
   add(name: string, data: Uint8Array, options: AttachOptions = {}): PdfAttachment {
     const { created, modified, relationship } = options;
 
@@ -109,7 +139,7 @@ export class PdfAttachments implements Iterable<PdfAttachment> {
       // A copy, because the caller may use the array for something else before saving
       new Uint8Array(data),
     );
-    const file = this.objects.add(stream);
+    const file = this.context.objects.add(stream);
     const dict = new PdfDict({
       Type: PdfName.of("Filespec"),
       F: PdfString.ofText(name),
@@ -124,11 +154,12 @@ export class PdfAttachments implements Iterable<PdfAttachment> {
 
   /** @internal Attach a file by its specification. */
   register(name: string, dict: PdfDict): PdfAttachment {
-    const { objects, catalog } = this;
+    const { catalog } = this;
+    const { objects } = this.context;
     const ref = objects.refOf(dict) ?? objects.add(dict);
 
     this.remove(name);
-    this.write(this.entries().set(name, ref));
+    this.change().set(name, ref);
 
     if (dict.has("AFRelationship")) {
       catalog.set("AF", [...(catalog.array("AF") ?? []), ref]);
@@ -139,15 +170,13 @@ export class PdfAttachments implements Iterable<PdfAttachment> {
 
   /** Remove a file. Gives whether there was one. */
   remove(name: string): boolean {
-    const entries = this.entries();
-    const value = entries.get(name);
+    const value = this.entries().get(name);
 
     if (value === undefined) {
       return false;
     }
 
-    entries.delete(name);
-    this.write(entries);
+    this.change().delete(name);
 
     const associated = this.catalog.array("AF");
 
@@ -161,6 +190,9 @@ export class PdfAttachments implements Iterable<PdfAttachment> {
   }
 
   *[Symbol.iterator](): Iterator<PdfAttachment> {
+    // That sorts them
+    this.write();
+
     for (const [name, value] of this.entries()) {
       const dict = deref(value);
 
@@ -178,10 +210,26 @@ export class PdfAttachments implements Iterable<PdfAttachment> {
   }
 
   private entries(): Map<string, PdfValue> {
-    return readNameTree(this.catalog.dict("Names")?.dict("EmbeddedFiles"));
+    return this.changed ?? readNameTree(this.catalog.dict("Names")?.dict("EmbeddedFiles"));
   }
 
-  private write(entries: ReadonlyMap<string, PdfValue>): void {
+  /** The files, to change them. */
+  private change(): Map<string, PdfValue> {
+    this.changed ??= this.entries();
+    this.context.changed(this.pending);
+
+    return this.changed;
+  }
+
+  private write(): void {
+    const { changed } = this;
+
+    if (!changed) {
+      return;
+    }
+
+    this.changed = undefined;
+
     let names = this.catalog.dict("Names");
 
     if (!names) {
@@ -189,7 +237,7 @@ export class PdfAttachments implements Iterable<PdfAttachment> {
       this.catalog.set("Names", names);
     }
 
-    names.set("EmbeddedFiles", writeNameTree(this.objects, entries));
+    names.set("EmbeddedFiles", writeNameTree(this.context.objects, changed));
 
     if (names.size === 0) {
       this.catalog.delete("Names");

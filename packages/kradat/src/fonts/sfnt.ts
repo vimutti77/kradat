@@ -5,7 +5,7 @@
 
 import { ByteBuffer } from "../syntax/bytes";
 import { PdfError } from "../syntax/errors";
-import { inflate } from "../syntax/flate";
+import { inflate } from "../syntax/zlib";
 import { Binary, u16, u32 } from "./binary";
 
 export type Tables = Map<string, Binary>;

@@ -7,9 +7,6 @@ import { type PdfArray, PdfDict, PdfRef, type PdfValue } from "kradat";
 
 import { type Raw, valueOf, type Versions } from "./versions";
 
-/** Damaged files can have elements that contain themselves */
-const MAX_DEPTH = 100;
-
 /** The root and then all elements that are in both versions */
 type Pairs = [before: PdfDict, after: PdfDict][];
 
@@ -81,19 +78,25 @@ function hasOnlyNewKids(versions: Versions, before: PdfDict, after: PdfDict): bo
 }
 
 /** Whether an element has only annotations in it, and no text that would be read aloud instead */
-function isForAnnotation(value: Raw, depth = 0): boolean {
-  const dict = valueOf(value);
+function isForAnnotation(element: Raw): boolean {
+  // Each only once: in damaged files, several can have the same ones in them, or themselves
+  const all = new Set([valueOf(element)]);
 
-  if (!(dict instanceof PdfDict) || depth > MAX_DEPTH) {
-    return false;
+  for (const item of all) {
+    if (!(item instanceof PdfDict)) {
+      return false;
+    }
+
+    if (item.name("Type") !== "OBJR") {
+      if (!item.has("S") || item.has("ActualText")) {
+        return false;
+      }
+
+      kidsOf(item).forEach(kid => all.add(valueOf(kid)));
+    }
   }
 
-  return (
-    dict.name("Type") === "OBJR" ||
-    (dict.has("S") &&
-      !dict.has("ActualText") &&
-      kidsOf(dict).every(kid => isForAnnotation(kid, depth + 1)))
-  );
+  return true;
 }
 
 /** What is in an element, which does not need a list for a single thing */

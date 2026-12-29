@@ -56,6 +56,7 @@ abstract class ToggleField extends PdfField {
     }
   }
 
+  /** @internal */
   redraw(): void {
     this.setState(this.state);
   }
@@ -63,8 +64,14 @@ abstract class ToggleField extends PdfField {
   /** Draw both states, if the file does not have them. */
   private drawStates(widget: PdfDict, state: string): void {
     const looks = widget.dict("AP")?.dict("N");
+    const colors = widget.dict("MK");
+    // Files of TCPDF have only the mark there, and leave the box around it to the viewer
+    const lacksFrame =
+      this.form.isOutdated &&
+      !looks?.stream("Off") &&
+      (colors?.has("BC") === true || colors?.has("BG") === true);
 
-    if (looks?.stream(state)) {
+    if (looks?.stream(state) && !lacksFrame) {
       return;
     }
 
@@ -77,7 +84,7 @@ abstract class ToggleField extends PdfField {
 
     const chain = widget === this.dict ? this.node.chain : [widget, ...this.node.chain];
     const { color, size } = objects.textStyleOf(chain);
-    const code = widget.dict("MK")?.text("CA");
+    const code = colors?.text("CA");
     const look: MarkLook = {
       style: markOfCode(code) ?? (this.isRound ? "circle" : "check"),
       color,
@@ -92,7 +99,7 @@ abstract class ToggleField extends PdfField {
     widget.set(
       "AP",
       new PdfDict({
-        N: new PdfDict({ [state]: draw(true), Off: looks?.raw("Off") ?? draw(false) }),
+        N: new PdfDict({ [state]: draw(true), Off: looks?.stream("Off") ?? draw(false) }),
       }),
     );
   }

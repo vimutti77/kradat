@@ -1,7 +1,7 @@
 /** Finds the glyphs that the content of a page shows, and where they are (ISO 32000-1, 9.4). */
 
 import { directionOf, levelsOf, visualOrder } from "../fonts/bidi";
-import { usualThai } from "../fonts/old-thai";
+import { usualText } from "../fonts/private-use";
 import { type PdfFont, readFont } from "../fonts/read-font";
 import { Matrix } from "../graphics/matrix";
 import {
@@ -22,7 +22,7 @@ import {
   type PdfValue,
   toDict,
 } from "../syntax/values";
-import { clustersOf } from "./letters";
+import { clustersOf, joinText } from "./letters";
 
 /** A glyph on a page. Positions count from the top left, with y going down. */
 export interface PlacedGlyph {
@@ -42,6 +42,28 @@ export interface PlacedGlyph {
   font: PdfFont;
   /** Whether signs are known to be behind their letter, because the file has the text for it */
   isInOrder?: boolean;
+}
+
+/**
+ * Find the rings of the vowel "am" in Thai and Lao, which is a ring and "aa". The glyph of the ring
+ * often has no character in the font, and then Office says that it is a space. But spaces have a width.
+ */
+function findRings(glyphs: PlacedGlyph[]): void {
+  for (const [i, { text }] of glyphs.entries()) {
+    const isLao = text === "\u0eb2";
+
+    if (text !== "\u0e32" && !isLao) {
+      continue;
+    }
+
+    // The tone mark can be in between
+    const at = i - (/^[\u0e48-\u0e4b\u0ec8-\u0ecb]$/.test(glyphs[i - 1]?.text) ? 2 : 1);
+    const ring = glyphs[at];
+
+    if (ring?.text === " " && ring.dx === 0 && ring.dy === 0) {
+      ring.text = isLao ? "\u0ecd" : "\u0e4d";
+    }
+  }
 }
 
 /** The font size as shown. Letters that lean to the side are not larger because of that */
@@ -76,13 +98,12 @@ export class FontCache {
   }
 }
 
-/** Where fonts from before OpenType have more forms of the Thai signs */
-const OLD_THAI = /[\uf700-\uf71a\uf884-\uf89e]/g;
-
 export function readGlyphs(content: Uint8Array, options: ReadOptions): PlacedGlyph[] {
   const reader = new GlyphReader(options);
 
   reader.read(content, options.resources, options.matrix);
+
+  findRings(reader.glyphs);
 
   return reader.glyphs;
 }
@@ -254,34 +275,40 @@ export class GlyphReader extends ContentWalker<State> {
     }
 
     const { vertical } = font;
+    const { isHidden } = this;
+    // Within a string, the text only goes on along its line. All else is the same for each glyph
+    const toPage = this.text.then(matrix);
+    const [rightX, rightY] = [toPage.a * size * scale, toPage.b * size * scale];
+    const height = size * font.scale;
+    const [topX, topY] = [toPage.c * height, toPage.d * height];
+    const [stepX, stepY] = vertical ? [topX, topY] : [rightX, rightY];
+    // Vertical text goes down
+    const length = (Math.hypot(stepX, stepY) || 1) * (vertical ? -1 : 1);
+    const [alongX, alongY] = [stepX / length, stepY / length];
+    let distance = 0;
 
     for (const glyph of font.glyphs(value.bytes)) {
-      const { code, size: bytes, advance } = glyph;
-      const width = (advance / 1000) * size;
+      const { code, size: bytes } = glyph;
+      const advance = glyph.advance / 1000;
       // Something is there, but nobody can tell what
-      const text = glyph.text?.replace(OLD_THAI, usualThai) ?? (advance === 0 ? "" : "\ufffd");
+      const text =
+        glyph.text === undefined ? (advance === 0 ? "" : "\ufffd") : usualText(glyph.text);
 
-      if (text !== "" && !this.isHidden) {
-        // From thousandths of the font size to the page
-        const place = new Matrix((size * scale) / 1000, 0, 0, size / 1000, 0, rise)
-          .then(this.text)
-          .then(matrix);
-        const { x, y } = place.apply({ x: 0, y: 0 });
-        const end = place.apply(vertical ? { x: 0, y: advance } : { x: advance, y: 0 });
-        const along = vertical ? [-place.c, -place.d] : [place.a, place.b];
-        const length = Math.hypot(along[0], along[1]) || 1;
-
+      if (text !== "" && !isHidden) {
+        const { x, y } = toPage.apply(
+          vertical ? { x: 0, y: rise + distance } : { x: distance * scale, y: rise },
+        );
         const placed: PlacedGlyph = {
           text,
           x,
           y,
-          dx: end.x - x,
-          dy: end.y - y,
-          alongX: along[0] / length,
-          alongY: along[1] / length,
+          dx: stepX * advance,
+          dy: stepY * advance,
+          alongX,
+          alongY,
           // Vertical text has its sides where other text has its top
-          upX: (vertical ? place.a : place.c) * 1000,
-          upY: (vertical ? place.b : place.d) * 1000,
+          upX: vertical ? rightX : topX,
+          upY: vertical ? rightY : topY,
           font,
         };
 
@@ -290,8 +317,10 @@ export class GlyphReader extends ContentWalker<State> {
         }
       }
 
-      this.move(width + letterSpacing + (code === 32 && bytes === 1 ? wordSpacing : 0));
+      distance += advance * size + letterSpacing + (code === 32 && bytes === 1 ? wordSpacing : 0);
     }
+
+    this.move(distance);
   }
 
   /** Whether the middle of a glyph is on the page. */
@@ -318,8 +347,7 @@ export class GlyphReader extends ContentWalker<State> {
     const clean = (text: string) => text.normalize("NFKC").replace(/[\u200b\ufeff]/g, "");
     const text = clean(actualText);
 
-    const isSame = (order: readonly PlacedGlyph[]) =>
-      clean(order.map(glyph => glyph.text).join("")) === text;
+    const isSame = (order: readonly PlacedGlyph[]) => clean(joinText(order)) === text;
 
     // Most often the glyphs say the same, and know better where each part of the text is
     if (isSame(glyphs)) {

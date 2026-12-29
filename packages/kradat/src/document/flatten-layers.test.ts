@@ -126,7 +126,7 @@ describe("Flattening layers", () => {
 
     page.drawText("Before", AT);
     page.drawGroup({ layer: hidden }, group => {
-      group.drawText("Secret", { ...AT, tag: "h1" });
+      group.drawText("Secret", { ...AT, tag: "H1" });
       group.drawImage(IMAGE, { ...AT, alt: "Secret picture" });
       group.drawGroup({ opacity: 0.5 }, inner => inner.drawText("Secret inside", AT));
     });

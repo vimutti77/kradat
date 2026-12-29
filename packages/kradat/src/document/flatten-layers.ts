@@ -3,7 +3,7 @@
 import { ContentWriter } from "../graphics/content";
 import { Matrix } from "../graphics/matrix";
 import { WORDS } from "../graphics/tags";
-import { isLayerHidden, nameOf } from "../graphics/walk-content";
+import { LayerRules, nameOf } from "../graphics/walk-content";
 import { decodeStream } from "../syntax/filters";
 import {
   deref,
@@ -38,7 +38,8 @@ export function flattenLayers(pdf: PdfDocument, tree: PageTree): void {
   const hidden = new Set(all.filter(({ visible }) => !visible).map(({ ref }) => ref));
   const isHidden: IsHidden = layer => hidden.has(layer);
   const flattener = new LayerFlattener(isHidden);
-  const isGone = (item: PdfDict): boolean => isLayerHidden(item.raw("OC"), isHidden);
+  const rules = new LayerRules(isHidden);
+  const isGone = (item: PdfDict): boolean => rules.hide(item.raw("OC"));
 
   tree.divideResources();
   form.leave(isGone);
@@ -347,7 +348,7 @@ class LayerEditor extends ContentEditor {
     if (operator === "Do") {
       const object = objectOf(operator, operands, resources);
 
-      if (object && isLayerHidden(object.raw("OC"), this.options.isHidden)) {
+      if (object && this.layers.hide(object.raw("OC"))) {
         this.lostObjects.add(object);
         this.tellMark(false, true);
 

@@ -1,12 +1,13 @@
+import type { ObjectCopier } from "../syntax/copy";
 import type { ObjectStore } from "../syntax/store";
 import { deref, PdfDict, PdfName, PdfRef, PdfString } from "../syntax/values";
 
 export interface LayerOptions {
-  /** Defaults to true */
+  /** Whether it is shown when the document is opened. Defaults to true */
   visible?: boolean;
   /** Whether to print it. Defaults to what is visible at that time */
   print?: boolean;
-  /** Keep people from showing or hiding it in the viewer */
+  /** Keep people from showing or hiding it in the viewer. Defaults to false */
   locked?: boolean;
 }
 
@@ -17,10 +18,13 @@ export class PdfLayer {
   /** @internal */
   constructor(
     private readonly layers: PdfLayers,
+    /** The reference to its object */
     readonly ref: PdfRef,
+    /** The object of the layer, for what this class does not cover */
     readonly dict: PdfDict,
   ) {}
 
+  /** The name that viewers show. */
   get name(): string {
     return this.dict.text("Name") ?? "";
   }
@@ -60,6 +64,7 @@ export class PdfLayer {
     }
   }
 
+  /** Whether people cannot show or hide it in the viewer. */
   get locked(): boolean {
     return contains(this.layers.config(), "Locked", this.ref);
   }
@@ -123,15 +128,21 @@ export class PdfLayers implements Iterable<PdfLayer> {
     private readonly flattenAll: () => void = () => {},
   ) {}
 
+  /** How many there are. */
   get size(): number {
     return [...this].length;
   }
 
-  /** The first layer with this name. */
+  /**
+   * The first layer with this name, or undefined.
+   *
+   * @param name The name that viewers show
+   */
   get(name: string): PdfLayer | undefined {
     return [...this].find(layer => layer.name === name);
   }
 
+  /** Add a layer. Draw on it with the option `layer` of `drawGroup()`. */
   add(name: string, options: LayerOptions = {}): PdfLayer {
     const dict = new PdfDict({ Type: PdfName.of("OCG"), Name: PdfString.ofText(name) });
 
@@ -197,6 +208,20 @@ export class PdfLayers implements Iterable<PdfLayer> {
     }
 
     return properties;
+  }
+}
+
+/** List the layers that came with the content of another document. */
+export function copyLayers(source: PdfLayers, target: PdfLayers, copier: ObjectCopier): void {
+  const known = new Set([...target].map(({ ref }) => ref));
+
+  for (const layer of source) {
+    const copy = copier.copyOf(layer.ref);
+    const dict = deref(copy);
+
+    if (copy instanceof PdfRef && dict instanceof PdfDict && !known.has(copy)) {
+      target.register(copy, dict, layer);
+    }
   }
 }
 

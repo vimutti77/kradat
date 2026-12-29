@@ -3,6 +3,7 @@
 import { harfbuzz } from "@kradat/plugin-harfbuzz";
 import { thaiBreak } from "@kradat/plugin-thai-break";
 import * as signing from "@kradat/sign";
+import { verifyStandards } from "@kradat/standards";
 import { describe, it } from "bun:test";
 import * as kradat from "kradat";
 import { readdirSync, readFileSync } from "node:fs";
@@ -18,6 +19,7 @@ const files = [
   "packages/plugin-harfbuzz/README.md",
   "packages/plugin-thai-break/README.md",
   "packages/sign/README.md",
+  "packages/standards/README.md",
   ...readdirSync("docs")
     .filter(file => file.endsWith(".md"))
     .map(file => join("docs", file)),
@@ -27,10 +29,16 @@ const docs = files.map(file => ({ file, text: readFileSync(file, "utf8") }));
 const chars = [...new Set(docs.map(({ text }) => text).join("") + "… มะลิ ใจดี")].filter(
   char => char > " ",
 );
+const box: [number, number, number, number] = [0, 0, 400, 500];
 const fontFile = makeTrueType([
   { width: 500 },
   { chars: " ", width: 300 },
-  ...chars.map(char => ({ chars: char, width: /\p{M}/u.test(char) ? 0 : 500 })),
+  // PDF/A wants to see something for each letter
+  ...chars.map(char => ({
+    chars: char,
+    width: /\p{M}/u.test(char) ? 0 : 500,
+    box,
+  })),
 ]);
 
 /** A document with a form that is not filled in. */
@@ -107,6 +115,24 @@ class SampleWorker {
   }
 }
 
+interface SampleCanvas {
+  onclick?: (event: { offsetX: number; offsetY: number }) => Promise<void>;
+}
+
+/** What the examples use of PDF.js. It gets a document that can be read, and never draws */
+const pdfjs = {
+  GlobalWorkerOptions: {},
+  getDocument: ({ data }: { data: Uint8Array }) => {
+    const { pages } = PdfDocument.load(data);
+    const getPage = async (number: number) => ({
+      getViewport: () => pages[number - 1],
+      render: () => ({ promise: Promise.resolve() }),
+    });
+
+    return { promise: Promise.resolve({ getPage }) };
+  },
+};
+
 /** What the examples take for granted. */
 function samples(): Record<string, unknown> {
   const pdf = PdfDocument.create();
@@ -128,6 +154,7 @@ function samples(): Record<string, unknown> {
     ...kradat,
     harfbuzz,
     thaiBreak,
+    verifyStandards,
     ...signingSamples,
     pdf,
     page,
@@ -141,10 +168,19 @@ function samples(): Record<string, unknown> {
     japaneseFont: Font.load(fontFile),
     logo,
     longText: "ค่าน้ำ and more ".repeat(100),
+    manyRows: Array.from({ length: 100 }, (_, i) => [`Item ${i}`, "1", "9.00"]),
     // As if the files were there, and without writing any
-    readFileSync: () => logo,
+    readFileSync: (name: string) => (name.endsWith(".pdf") ? file : logo),
     writeFileSync: () => undefined,
-    console: { log: () => undefined },
+    console: { log: () => undefined, warn: () => undefined },
+    document: {
+      createElement: () => ({ click: () => undefined }),
+      body: { append: () => undefined },
+    },
+    canvas: {},
+    scale: 1.5,
+    show: async () => undefined,
+    ...pdfjs,
     self: new WorkerSelf(),
     Worker: SampleWorker,
   };
@@ -163,7 +199,7 @@ for (const { file, text } of docs) {
         const given = samples();
         // In a block of its own, an example can use the same names
         const runnable = code
-          .replace(/^import .* from "(?:kradat|@kradat\/.*|node:fs)";$/gm, "")
+          .replace(/^import .* from "(?:kradat|@kradat\/.*|node:fs|pdfjs-dist)";$/gm, "")
           .replaceAll("import.meta.url", '"file:///app.ts"');
         const body = `"use strict"; return (async () => { ${runnable} })()`;
 
@@ -171,8 +207,9 @@ for (const { file, text } of docs) {
         // eslint-disable-next-line @typescript-eslint/no-implied-eval
         await new Function(...Object.keys(given), body)(...Object.values(given));
 
-        // As if a page had sent files to the example of a worker
+        // As if a page had sent files to the example of a worker, and somebody had clicked
         (given.self as WorkerSelf).onmessage?.({ data: [given.file, given.otherFile] });
+        await (given.canvas as SampleCanvas).onclick?.({ offsetX: 60, offsetY: 60 });
       });
     }
   });

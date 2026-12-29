@@ -20,6 +20,8 @@ import { namedEncoding } from "./encodings";
 import { ExistingFont } from "./existing-font";
 import type { Font } from "./font";
 import { nameOfChar } from "./glyph-names";
+import type { FontMetrics } from "./metrics";
+import { widthWithoutGlyph } from "./shaping";
 import { StandardFont } from "./standard-14";
 import { writeToUnicode } from "./to-unicode";
 import { TrueTypeFont } from "./truetype";
@@ -29,6 +31,8 @@ import { subsetTrueType } from "./truetype-subset";
 export interface GlyphCode {
   ref: PdfRef;
   code: number;
+  /** How far the text goes on after it, if that is not the width of the glyph in the font */
+  width?: number;
 }
 
 export interface DocumentFont {
@@ -74,6 +78,24 @@ export class DocumentFonts {
 
 const name = (text: string): PdfName => PdfName.of(text);
 
+/** What a font looks like, for viewers that have to show another one (9.8) */
+function describe(fontName: string, metrics: FontMetrics, flags: number): PdfDict {
+  const round = (value: number) => Math.round(value);
+
+  return new PdfDict({
+    Type: name("FontDescriptor"),
+    FontName: name(fontName),
+    Flags: flags | (metrics.fixedPitch ? 1 : 0) | (metrics.italicAngle ? 64 : 0),
+    FontBBox: metrics.bbox.map(round),
+    ItalicAngle: metrics.italicAngle,
+    Ascent: round(metrics.ascent),
+    Descent: round(metrics.descent),
+    CapHeight: round(metrics.capHeight),
+    XHeight: round(metrics.xHeight),
+    StemV: metrics.stemV,
+  });
+}
+
 /** A font that the document had before. Nothing about it changes */
 class OldFont implements DocumentFont {
   readonly ref: PdfRef;
@@ -101,7 +123,8 @@ class OldFont implements DocumentFont {
 class StandardDocumentFont implements DocumentFont {
   readonly codeSize = 1;
 
-  private readonly codes = new Map<number, GlyphCode>();
+  /** By the number of the glyph, or by its text if the font does not have it */
+  private readonly codes = new Map<number | string, GlyphCode>();
   /** With more glyphs than there are codes, it is in the document several times */
   private readonly parts: StandardFontPart[] = [];
 
@@ -115,12 +138,17 @@ class StandardDocumentFont implements DocumentFont {
   }
 
   encode(glyph: number, text: string): GlyphCode {
-    // This code looks like a hyphen too, and tells that the word goes on
-    const key = text === "\u00ad" ? -1 : glyph;
+    const isSoftHyphen = text === "\u00ad";
+    // Each letter that is missing has a name of its own. With one for all, viewers that know the
+    // first one would show it for all others too
+    const key = isSoftHyphen || glyph === 0 ? text : glyph;
     let found = this.codes.get(key);
 
     if (!found) {
-      found = key < 0 ? { ref: this.part(0).ref, code: 0xad } : this.findCode(glyph, text);
+      found = isSoftHyphen
+        ? // This code looks like a hyphen too, and tells that the word goes on
+          { ref: this.part(0).ref, code: 0xad }
+        : this.findCode(glyph, text);
       this.codes.set(key, found);
     }
 
@@ -134,14 +162,16 @@ class StandardDocumentFont implements DocumentFont {
   }
 
   private findCode(glyph: number, text: string): GlyphCode {
-    const glyphName = this.font.glyphs.names[glyph] ?? nameOfChar(text.codePointAt(0) ?? 0x20);
+    const known = this.font.glyphs.names[glyph];
+    const glyphName = known ?? nameOfChar(text.codePointAt(0) ?? 0x20);
+    const width = known === undefined ? widthWithoutGlyph(text) : undefined;
 
     for (let i = 0; ; i++) {
       const part = this.part(i);
-      const code = part.codeOf(glyphName);
+      const code = part.codeOf(glyphName, width);
 
       if (code !== undefined) {
-        return { ref: part.ref, code };
+        return { ref: part.ref, code, width };
       }
     }
   }
@@ -161,8 +191,13 @@ class StandardFontPart {
   /** Codes without a use of their own, for glyphs that the encoding does not have */
   private readonly spare: number[] = [];
   private readonly differences = new Map<number, string>();
+  /** The widths of letters that the font does not have, by their codes */
+  private readonly foreign = new Map<number, number>();
 
-  constructor(objects: ObjectStore, font: StandardFont) {
+  constructor(
+    private readonly objects: ObjectStore,
+    private readonly font: StandardFont,
+  ) {
     const isPicture = font.name === "Symbol" || font.name === "ZapfDingbats";
     const encoding = isPicture ? font.encoding : namedEncoding("WinAnsiEncoding");
 
@@ -186,8 +221,12 @@ class StandardFontPart {
     }
   }
 
-  /** The code for a glyph. It gets one if there is one left. */
-  codeOf(glyphName: string): number | undefined {
+  /**
+   * The code for a glyph. It gets one if there is one left.
+   *
+   * @param width For a letter that the font does not have
+   */
+  codeOf(glyphName: string, width?: number): number | undefined {
     let code = this.codes.get(glyphName);
 
     if (code === undefined) {
@@ -196,6 +235,10 @@ class StandardFontPart {
       if (code !== undefined) {
         this.codes.set(glyphName, code);
         this.differences.set(code, glyphName);
+
+        if (width !== undefined) {
+          this.foreign.set(code, width);
+        }
       }
     }
 
@@ -219,6 +262,10 @@ class StandardFontPart {
       next = code + 1;
     }
 
+    if (this.foreign.size > 0) {
+      this.writeWidths();
+    }
+
     const base = this.dict.name("Encoding");
 
     this.dict.set(
@@ -228,6 +275,25 @@ class StandardFontPart {
         new PdfDict({ Type: name("Encoding"), BaseEncoding: base ? name(base) : undefined })
       ).set("Differences", list),
     );
+  }
+
+  /** Viewers know the widths of the font, but not of other letters, which would cover each other. */
+  private writeWidths(): void {
+    const { dict, font, foreign } = this;
+    const widths = Array.from({ length: 256 }, (_, code) => foreign.get(code) ?? 0);
+
+    for (const [glyphName, code] of this.codes) {
+      widths[code] ||= font.width(font.glyphNamed(glyphName));
+    }
+
+    dict.set("FirstChar", 0).set("LastChar", 255).set("Widths", widths);
+
+    // A standard font has either both or none of them (9.6.2.1)
+    if (!dict.has("FontDescriptor")) {
+      const flags = font.name.startsWith("Times") ? 0x22 : 0x20;
+
+      dict.set("FontDescriptor", this.objects.add(describe(font.name, font.metrics, flags)));
+    }
   }
 }
 
@@ -246,8 +312,8 @@ class EmbeddedFont implements DocumentFont {
   /** The glyph of each code */
   private readonly glyphs: number[] = [0];
   private readonly texts = new Map<number, string>();
-  /** Codes by glyph and text */
-  private readonly codes = new Map<string, number>();
+  /** The codes of each glyph, by its text */
+  private readonly codes = new Map<number, Map<string, number>>();
   private isWritten = false;
 
   constructor(
@@ -260,25 +326,14 @@ class EmbeddedFont implements DocumentFont {
       throw new TypeError("Only TrueType and OpenType fonts can be embedded");
     }
 
-    const { metrics } = file;
-    const round = (value: number) => Math.round(value);
-
     this.file = file;
     this.fontFile = new PdfStream(new PdfDict(), new Uint8Array(0));
     this.toUnicode = new PdfStream(new PdfDict(), new Uint8Array(0));
-    this.descriptor = new PdfDict({
-      Type: name("FontDescriptor"),
-      // "Symbolic" is right for every font without an encoding for Latin
-      Flags: 4 | (metrics.fixedPitch ? 1 : 0) | (metrics.italicAngle ? 64 : 0),
-      FontBBox: metrics.bbox.map(round),
-      ItalicAngle: metrics.italicAngle,
-      Ascent: round(metrics.ascent),
-      Descent: round(metrics.descent),
-      CapHeight: round(metrics.capHeight),
-      XHeight: round(metrics.xHeight),
-      StemV: metrics.stemV,
-      [file.cff ? "FontFile3" : "FontFile2"]: objects.add(this.fontFile),
-    });
+    // "Symbolic" is right for every font without an encoding for Latin
+    this.descriptor = describe(font.name, file.metrics, 4).set(
+      file.cff ? "FontFile3" : "FontFile2",
+      objects.add(this.fontFile),
+    );
     this.descendant = new PdfDict({
       Type: name("Font"),
       Subtype: name(file.cff ? "CIDFontType0" : "CIDFontType2"),
@@ -332,12 +387,18 @@ class EmbeddedFont implements DocumentFont {
     }
 
     // A glyph that stands for two texts gets two codes, so that copied text is right
-    const key = `${glyph} ${text}`;
-    let code = this.codes.get(key);
+    let codes = this.codes.get(glyph);
+
+    if (!codes) {
+      codes = new Map();
+      this.codes.set(glyph, codes);
+    }
+
+    let code = codes.get(text);
 
     if (code === undefined) {
       code = glyph === 0 ? 0 : this.glyphs.push(glyph) - 1;
-      this.codes.set(key, code);
+      codes.set(text, code);
       this.isWritten = false;
 
       if (glyph !== 0) {

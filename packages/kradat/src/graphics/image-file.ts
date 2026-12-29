@@ -6,11 +6,15 @@ import type { PdfDict, PdfStream } from "../syntax/values";
 import { type ColorSpace, GRAY, readColorSpace } from "./color-space";
 import { rowSize } from "./compress-pixels";
 import { decodeFax } from "./fax";
+import type { Ink } from "./fill";
+import { readJpeg } from "./jpeg";
 import { type PngPixels, writePng } from "./write-png";
 
 /** An image as a file of its own. */
 export interface ImageFile {
+  /** The bytes of the file */
   readonly data: Uint8Array;
+  /** What kind of file it is */
   readonly type: "image/jpeg" | "image/png" | "image/jp2";
   /** The usual ending of its name */
   readonly extension: "jpg" | "png" | "jp2";
@@ -19,7 +23,21 @@ export interface ImageFile {
    * JPEG files cannot have it. It can have another number of pixels.
    */
   readonly opacity?: ImageFile;
+  /**
+   * Whether programs show the file as the negative of what the page shows. Some JPEG files are the
+   * other way round, and the document says so, but not the file.
+   */
+  readonly isInverted?: boolean;
 }
+
+/**
+ * Hears of an image that cannot be read, or a part of it, and how it goes on. It throws if that is
+ * a reason to stop.
+ */
+export type ReportImage = (error: PdfError, outcome: string) => void;
+
+const NO_FILE = "\nThere is no file of it: toFile() gives undefined";
+const NO_OPACITY = "\nThe file of the picture does not have what is transparent";
 
 /** Data can end too early, but then most often the size is wrong if more than this is not there */
 const MAX_LOST_BYTES = 1 << 26;
@@ -59,11 +77,66 @@ const png = (pixels: PngPixels): ImageFile => ({
   extension: "png",
 });
 
+/** Do something that damaged files can make impossible. */
+export function attempt<T>(read: () => T, report?: (error: PdfError) => void): T | undefined {
+  try {
+    return read();
+  } catch (error) {
+    if (!(error instanceof PdfError)) {
+      throw error;
+    }
+
+    report?.(error);
+
+    return undefined;
+  }
+}
+
+/**
+ * An image as a file. Undefined if it cannot be read, and that is no reason to stop.
+ *
+ * @param ink What stencils are drawn with
+ */
+export function imageFile(
+  image: PdfStream,
+  resources: PdfDict | undefined,
+  report: ReportImage,
+  ink: Ink = { color: [0, 0, 0] },
+): ImageFile | undefined {
+  const { dict } = image;
+  // Not inside of each other: what `report` throws would be reported again
+  const colors = attempt(
+    () => readColors(image, resources, ink),
+    error => report(error, NO_FILE),
+  );
+  const mask =
+    colors &&
+    attempt(
+      () => readMask(dict),
+      error => report(error, NO_OPACITY),
+    );
+
+  return (
+    colors &&
+    attempt(
+      () => joinedFile(dict, colors, mask),
+      error => report(error, NO_FILE),
+    )
+  );
+}
+
 /** What is in the PDF file as other programs read it */
-function storedFile({ data, imageFilter }: DecodedStream): ImageFile | undefined {
+function storedFile(
+  { data, imageFilter }: DecodedStream,
+  dict: PdfDict,
+  readSpace: () => ColorSpace,
+): ImageFile | undefined {
   switch (imageFilter?.name) {
-    case "DCTDecode":
-      return { data, type: "image/jpeg", extension: "jpg" };
+    case "DCTDecode": {
+      const file = { data, type: "image/jpeg", extension: "jpg" } as const;
+
+      return isNegative(data, dict, attempt(readSpace)) ? { ...file, isInverted: true } : file;
+    }
     case "JPXDecode":
       return { data, type: "image/jp2", extension: "jp2" };
     default:
@@ -71,30 +144,63 @@ function storedFile({ data, imageFilter }: DecodedStream): ImageFile | undefined
   }
 }
 
-export function imageFile(image: PdfStream, resources: PdfDict | undefined): ImageFile {
+/** Whether programs show a JPEG file the other way round than the PDF file asks for. */
+function isNegative(file: Uint8Array, dict: PdfDict, space: ColorSpace | undefined): boolean {
+  if (space?.components === 1) {
+    // Programs show it in gray, from black to white. A single ink goes from white to dark
+    const [first, last] = readDecode(dict, space, 8).map(value =>
+      space.toRgb([value]).reduce((sum, part) => sum + part),
+    );
+
+    return first > last;
+  }
+
+  // Adobe's programs store four inks the other way round. Other programs know that, but PDF files
+  // have to say it
+  const own = attempt(() => readJpeg(file).dict);
+
+  return isReversed(dict) !== (own !== undefined && isReversed(own));
+}
+
+/** The image without its opacity. */
+function readColors(
+  image: PdfStream,
+  resources: PdfDict | undefined,
+  ink: Ink,
+): Picture | ImageFile {
   const { dict } = image;
   const decoded = decodeStream(image);
-  const stored = storedFile(decoded);
+  const readSpace = (): ColorSpace => readColorSpace(dict.raw("ColorSpace"), resources);
+  const stored = storedFile(decoded, dict, readSpace);
 
   if (!stored && dict.bool("ImageMask")) {
-    // What it draws is as black as ink. Where its samples are 1, there is nothing
+    const color = ink.color.map(toByte);
+
+    // Where its samples are 1, there is nothing. Both have the same color, for programs that mix
+    // pixels with those next to them
     return png({
       ...readSamples(dict, decoded, 1),
       kind: "palette",
-      palette: new Uint8Array(6),
-      opacity: isInverted(dict) ? Uint8Array.of(0, 255) : Uint8Array.of(255, 0),
+      palette: Uint8Array.from([...color, ...color]),
+      profile: ink.profile,
+      opacity: isReversed(dict) ? Uint8Array.of(0, 255) : Uint8Array.of(255, 0),
     });
   }
 
-  const mask = readMask(dict);
+  return stored ?? readPicture(dict, decoded, readSpace());
+}
 
-  if (stored) {
-    return mask ? { ...stored, opacity: "type" in mask ? mask : opaqueFile(mask) } : stored;
+/** The image together with its opacity, in one file if that is possible. */
+function joinedFile(
+  dict: PdfDict,
+  picture: Picture | ImageFile,
+  mask: Picture | ImageFile | undefined,
+): ImageFile {
+  if ("type" in picture) {
+    return mask ? { ...picture, opacity: "type" in mask ? mask : opaqueFile(mask) } : picture;
   }
 
-  const space = readColorSpace(dict.raw("ColorSpace"), resources);
-  const picture = readPicture(dict, decoded, space);
-  const { samples } = picture;
+  const { samples, space } = picture;
 
   if (mask && ("type" in mask || isTooLarge(samples, mask.samples))) {
     return { ...opaqueFile(picture), opacity: "type" in mask ? mask : opaqueFile(mask) };
@@ -136,7 +242,7 @@ function placeFor(size: number): Uint8Array {
   return new Uint8Array(size);
 }
 
-const isInverted = (dict: PdfDict): boolean => dict.numbers("Decode")?.[0] === 1;
+const isReversed = (dict: PdfDict): boolean => dict.numbers("Decode")?.[0] === 1;
 
 const isTooLarge = (first: Samples, second: Samples): boolean =>
   Math.max(first.width, second.width) * Math.max(first.height, second.height) > MAX_JOINED_PIXELS;
@@ -147,17 +253,19 @@ function readMask(dict: PdfDict): Picture | ImageFile | undefined {
   const hard = dict.stream("Mask");
   const mask = soft ?? hard;
 
-  if (!mask) {
+  // Stencils cannot have one (table 89)
+  if (!mask || dict.bool("ImageMask")) {
     return undefined;
   }
 
   const decoded = decodeStream(mask);
-  const picture = storedFile(decoded) ?? readPicture(mask.dict, decoded, GRAY);
+  const picture =
+    storedFile(decoded, mask.dict, () => GRAY) ?? readPicture(mask.dict, decoded, GRAY);
 
   // In a stencil, 1 is what cannot be seen (8.9.6.3)
   return soft || "type" in picture
     ? picture
-    : { ...picture, decode: isInverted(mask.dict) ? [0, 1] : [1, 0] };
+    : { ...picture, decode: isReversed(mask.dict) ? [0, 1] : [1, 0] };
 }
 
 function readPicture(dict: PdfDict, decoded: DecodedStream, space: ColorSpace): Picture {
@@ -277,7 +385,8 @@ function opaqueFile(picture: Picture): ImageFile {
       kind: "palette",
       data,
       palette: colorsOf(space, decode, bits),
-      profile,
+      // Palettes are always red, green and blue
+      profile: plain === "gray" ? undefined : profile,
     });
   }
 
