@@ -120,9 +120,9 @@ describe("Files of images", () => {
     const printed = image(jpeg, { ...DCT, ColorSpace: icc(profile, 4) });
 
     expect(lengthOf(printed())).toBe(profile.length);
-    expect(lengthOf(printed({ profile: "full" }))).toBe(profile.length);
-    expect(lengthOf(printed({ profile: "compact" }))).toBe(128 + 4 + 12 + 40);
-    expect(printed({ profile: "none" }).data).toEqual(jpeg);
+    expect(lengthOf(printed({ attachColorProfile: "full" }))).toBe(profile.length);
+    expect(lengthOf(printed({ attachColorProfile: "compact" }))).toBe(128 + 4 + 12 + 40);
+    expect(printed({ attachColorProfile: false }).data).toEqual(jpeg);
 
     // One that is in the file itself
     const own = makeJpeg({
@@ -132,8 +132,8 @@ describe("Files of images", () => {
     const photo = image(own, { ...DCT, ColorSpace: name("DeviceCMYK") });
 
     expect(photo().data).toEqual(own);
-    expect(lengthOf(photo({ profile: "compact" }))).toBe(128 + 4 + 12 + 40);
-    expect(photo({ profile: "none" }).data).toEqual(jpeg);
+    expect(lengthOf(photo({ attachColorProfile: "compact" }))).toBe(128 + 4 + 12 + 40);
+    expect(photo({ attachColorProfile: false }).data).toEqual(jpeg);
 
     // The same for PNG files
     const curves = { rTRC: table, gTRC: table, bTRC: table, dmdd: table };
@@ -141,8 +141,8 @@ describe("Files of images", () => {
       ...{ Width: 2, Height: 1 },
       ColorSpace: icc(makeProfile("RGB ", curves), 3),
     });
-    const sizes = (["full", "compact", "none"] as const).map(
-      kind => readPng(screen({ profile: kind }).data).profile?.length,
+    const sizes = (["full", "compact", false] as const).map(
+      kind => readPng(screen({ attachColorProfile: kind }).data).profile?.length,
     );
 
     expect(sizes).toEqual([128 + 4 + 4 * 12 + 4 * 40, 128 + 4 + 3 * 12 + 40, undefined]);
@@ -157,7 +157,7 @@ describe("Files of images", () => {
       )!;
 
     expect(readPng(stencil().data).profile).toHaveLength(340);
-    expect(readPng(stencil({ profile: "compact" }).data).profile).toHaveLength(208);
+    expect(readPng(stencil({ attachColorProfile: "compact" }).data).profile).toHaveLength(208);
   });
 
   // They were negatives in all programs, and nobody could know

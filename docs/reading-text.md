@@ -116,16 +116,16 @@ images.
 ### Color profiles
 
 A color profile says exactly what the colors of an image are. Those of cameras and screens are short, but those for
-printing often have more than 500 KB, and are in each file. `profile` says how much of it you want:
+printing often have more than 500 KB, and are in each file. `attachColorProfile` says how much of it you want:
 
 ```ts
-const files = page.readImages().map(image => image.toFile({ profile: "compact" }));
+const files = page.readImages().map(image => image.toFile({ attachColorProfile: "compact" }));
 ```
 
-- `full`, the default, is all of it.
-- `compact` is what programs need to show the image, in the same colors. Of 557 KB, 83 are left, for example. What is
-  not there is how to make other colors with the same inks. Take `full` for images that people change and print again.
-- `none` makes the smallest files, but then each program has to guess the colors. For photos of phones and cameras, that
+- `"full"`, the default, is all of it.
+- `"compact"` is what programs need to show the image, in the same colors. Of 557 KB, 83 are left, for example. What is
+  not there is how to make other colors with the same inks. Take `"full"` for images that people change and print again.
+- `false` makes the smallest files, but then each program has to guess the colors. For photos of phones and cameras, that
   is often close. For those for printing, everybody can see it.
 
 ## What is not in the text

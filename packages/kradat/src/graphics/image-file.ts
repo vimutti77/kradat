@@ -16,17 +16,17 @@ import { type PngPixels, writePng } from "./write-png";
 /** How to make a file of an image. */
 export interface ImageFileOptions {
   /**
-   * How much of its color profile the file has. The profile says exactly what the colors are, and
+   * How much of its color profile is in the file. The profile says exactly what the colors are, and
    * those for printing are often longer than the picture: 500 KB and more.
    *
    * - `full`: all of it
    * - `compact`: only what programs need to show the picture, in the same colors. Of those for
    *   printing, 15 to 40 % are left. What is not there is how to make the inks of other colors
-   * - `none`: nothing. The colors are different then, in each program in its own way
+   * - `false`: nothing. The colors are different then, in each program in its own way
    *
    * Defaults to `"full"`.
    */
-  profile?: "full" | "compact" | "none";
+  attachColorProfile?: "full" | "compact" | false;
 }
 
 /** An image as a file of its own. */
@@ -99,12 +99,6 @@ const png = (pixels: PngPixels): ImageFile => ({
 /** What a file gets of a profile */
 type Shorten = (profile: Uint8Array) => Uint8Array | undefined;
 
-const PROFILES: Record<NonNullable<ImageFileOptions["profile"]>, Shorten> = {
-  full: profile => profile,
-  compact: compactProfile,
-  none: () => undefined,
-};
-
 /** Do something that damaged files can make impossible. */
 export function attempt<T>(read: () => T, report?: (error: PdfError) => void): T | undefined {
   try {
@@ -130,10 +124,15 @@ export function imageFile(
   resources: PdfDict | undefined,
   report: ReportImage,
   ink: Ink = { color: [0, 0, 0] },
-  { profile = "full" }: ImageFileOptions = {},
+  { attachColorProfile }: ImageFileOptions = {},
 ): ImageFile | undefined {
   const { dict } = image;
-  const shorten = PROFILES[profile];
+  const shorten: Shorten = profile =>
+    attachColorProfile === "compact"
+      ? compactProfile(profile)
+      : attachColorProfile === false
+        ? undefined
+        : profile;
   // Not inside of each other: what `report` throws would be reported again
   const colors = attempt(
     () => readColors(image, resources, ink, shorten),
