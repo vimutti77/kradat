@@ -33,7 +33,7 @@ export type SignatureLevel =
 export interface ExtendOptions
   extends Omit<CheckOptions, "checkRevocation">, Pick<LoadOptions, "onError"> {
   /** Those that you trust. Only signatures that they vouch for are extended */
-  trusted: readonly Certificate[];
+  trustedCertificates: readonly Certificate[];
   /** Where the timestamp for the whole document comes from, which `B-LTA` needs */
   timestamp?: TimestampSource;
   /**
@@ -90,14 +90,14 @@ export async function addProtectedTimestamp(
   pdf: PdfDocument,
   timestamp: TimestampSource,
   send: SendRequest,
-  trusted: readonly Certificate[] = [],
+  trustedCertificates: readonly Certificate[] = [],
 ): Promise<Uint8Array<ArrayBuffer>> {
   const evidence: Evidence[] = [];
 
   await saveTimestamp(pdf, async data => {
     const token = await requestTimestamp(data, timestamp, send);
 
-    evidence.push(await evidenceForTimestamp(token, data, send, trusted));
+    evidence.push(await evidenceForTimestamp(token, data, send, trustedCertificates));
 
     return token;
   });
@@ -175,7 +175,7 @@ export async function extendSignatures(
 
   return timestamp === undefined
     ? pdf.save({ incremental: true })
-    : addProtectedTimestamp(pdf, timestamp, send, options.trusted);
+    : addProtectedTimestamp(pdf, timestamp, send, options.trustedCertificates);
 }
 
 /**
@@ -233,7 +233,7 @@ export async function evidenceForTimestamp(
   token: Uint8Array,
   data: Uint8Array,
   send: SendRequest,
-  trusted: readonly Certificate[] = [],
+  trustedCertificates: readonly Certificate[] = [],
 ): Promise<Evidence> {
   const { certificate, certificates } = await checkTimestamp(token, data);
 
@@ -241,9 +241,9 @@ export async function evidenceForTimestamp(
     throw new PdfError("network", "The timestamp server has not sent its certificate");
   }
 
-  return trusted.some(known => known.equals(certificate))
+  return trustedCertificates.some(known => known.equals(certificate))
     ? { certificates: [], proofs: [] }
-    : collectEvidence(certificate, [...certificates, ...trusted], send);
+    : collectEvidence(certificate, [...certificates, ...trustedCertificates], send);
 }
 
 /**

@@ -63,7 +63,7 @@ export async function run(load) {
   const signed = await sign(copy, { signer, reason: "Approved" });
   // Its authority is not on the internet
   const [check] = await checkSignatures(signed, {
-    trusted: signer.certificates.slice(1),
+    trustedCertificates: signer.certificates.slice(1),
     checkRevocation: "none",
   });
   const merged = PdfDocument.merge([signed, PdfDocument.create()]);

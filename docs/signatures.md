@@ -118,7 +118,7 @@ For files that are signed already, and for contracts that have to last even long
 
 ```ts
 const bytes = await extendSignatures(contractFile, {
-  trusted: readCertificates(authoritiesFile),
+  trustedCertificates: readCertificates(authoritiesFile),
   timestamp: "http://timestamp.digicert.com",
   level: "B-LTA",
 });
@@ -199,7 +199,7 @@ trust, and `isTrusted` tells if one of them knows who has signed, and has not [r
 
 ```ts
 const signatures = await checkSignatures(contractFile, {
-  trusted: readCertificates(authoritiesFile),
+  trustedCertificates: readCertificates(authoritiesFile),
   checkRevocation: "online",
 });
 
@@ -221,7 +221,7 @@ You can also trust a single person. This is only true if the signature is from t
 
 ```ts
 const [seller] = readCertificates(certificateFile);
-const signatures = await checkSignatures(contractFile, { trusted: [seller] });
+const signatures = await checkSignatures(contractFile, { trustedCertificates: [seller] });
 const hasSellerSigned = signatures.some(({ isTrusted }) => isTrusted);
 ```
 
@@ -255,7 +255,7 @@ If somebody has stolen a key, the authority revokes its certificate. **What nobo
 
 ```ts
 const signatures = await checkSignatures(contractFile, {
-  trusted: readCertificates(authoritiesFile),
+  trustedCertificates: readCertificates(authoritiesFile),
   checkRevocation: "none",
 });
 ```
@@ -279,7 +279,7 @@ only to authorities that you know, so that nobody can use it for something else:
 
 ```ts
 const signatures = await checkSignatures(contractFile, {
-  trusted: readCertificates(authoritiesFile),
+  trustedCertificates: readCertificates(authoritiesFile),
   checkRevocation: "online",
   fetch: async request =>
     fetch(`/api/authorities?url=${encodeURIComponent(request.url)}`, {
@@ -296,7 +296,7 @@ const signatures = await checkSignatures(contractFile, {
 
 `signature.date` is only what the computer of the signer said. If a server has confirmed it, there is
 a `signature.timestamp`, with a `date`, an `isIntact` and an `isTrusted` of its own. For the last one, the authority of the
-server has to be in `trusted` too.
+server has to be in `trustedCertificates` too.
 
 This matters because certificates expire, after three years for example. A certificate has to be valid on the date
 that a trusted server has confirmed. If there is none, it has to be valid now. If you know by yourself when a document was
@@ -304,7 +304,7 @@ signed, for example because you have got it then, say so:
 
 ```ts
 const [signature] = await checkSignatures(contractFile, {
-  trusted: readCertificates(authoritiesFile),
+  trustedCertificates: readCertificates(authoritiesFile),
   date: new Date("2026-03-01"),
 });
 ```
@@ -407,7 +407,7 @@ something else, you get an error, and not a file that nobody accepts.
   the document stays signed. `extendSignatures()` can add the timestamp later.
 - Not every timestamp server works with `B-LT` and `B-LTA`. In December 2026, those of DigiCert, Sectigo, GlobalSign,
   SSL.com, Entrust and Certum did. That of Apple did not: what its authority says is signed with SHA-1, and proves nothing.
-- Only authorities that `trusted` has or vouches for are asked if a certificate was revoked. So nobody can make your
+- Only authorities that `trustedCertificates` has or vouches for are asked if a certificate was revoked. So nobody can make your
   server send requests with a file of theirs.
 - Checking knows the older formats as well, and timestamps for whole documents. DSA, SHA-3, Ed448 and the
   Brainpool curves are `unsupported`, since most platforms do not have them in Web Crypto.

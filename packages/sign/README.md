@@ -20,7 +20,7 @@ And it says who has signed a file, and if it was changed after that:
 import { checkSignatures, readCertificates } from "@kradat/sign";
 
 const signatures = await checkSignatures(contractFile, {
-  trusted: readCertificates(authoritiesFile),
+  trustedCertificates: readCertificates(authoritiesFile),
   checkRevocation: "online",
 });
 

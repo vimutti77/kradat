@@ -64,7 +64,7 @@ async function check(
   pdf.catalog.set("DSS", new PdfDict({ OCSPs: add(answers), CRLs: add(lists) }));
 
   const [found] = await checkSignatures(pdf.save(), {
-    ...{ trusted: [root.certificate], date: NOW },
+    ...{ trustedCertificates: [root.certificate], date: NOW },
     ...rest,
   });
 
@@ -72,7 +72,7 @@ async function check(
   expect(found.isTrusted).toBe(found.trustProblem === undefined);
   expect(found.trustProblem === "revoked").toBe(found.revocation === "revoked");
   expect(found.isTrusted && found.revocation === "unknown").toBe(
-    rest.checkRevocation === "none" || rest.trusted?.[0] === owner.certificate,
+    rest.checkRevocation === "none" || rest.trustedCertificates?.[0] === owner.certificate,
   );
 
   return found;
@@ -175,10 +175,10 @@ describe("revoked certificates", () => {
     });
     const person = await certify("Mali", { issuer });
     const found = async (...revoked: [Certificate, Date][]) => {
-      const trusted = [issuer.certificate];
+      const trustedCertificates = [issuer.certificate];
       const list = await listOf(issuer, revoked);
 
-      return (await check(person, { lists: [list] }, { trusted })).revocation;
+      return (await check(person, { lists: [list] }, { trustedCertificates })).revocation;
     };
 
     expect(await found()).toBe("unknown");
@@ -276,7 +276,7 @@ describe("revoked certificates", () => {
     ).toBe("good");
 
     // Nobody can say it about this one, but the caller knows it
-    const known = await check(mali, {}, { trusted: [mali.certificate] });
+    const known = await check(mali, {}, { trustedCertificates: [mali.certificate] });
 
     expect(known.isTrusted).toBe(true);
     expect(known.revocation).toBe("unknown");
@@ -308,7 +308,7 @@ describe("revoked certificates", () => {
 
       const file = await sign(pdf, { signer: person, timestamp: clock(server, NOW) });
       const [found] = await checkSignatures(file, {
-        ...{ trusted: [root.certificate], date: new Date("2027-06-01") },
+        ...{ trustedCertificates: [root.certificate], date: new Date("2027-06-01") },
       });
 
       return [found.trustProblem, found.timestamp?.trustProblem, found.timestamp?.revocation];
@@ -334,7 +334,10 @@ describe("revoked certificates", () => {
     pdf.catalog.set("DSS", new PdfDict({ OCSPs: answers }));
 
     const file = await sign(pdf, { signer: mali, date: BEFORE });
-    const [found] = await checkSignatures(file, { trusted: [root.certificate], date: NOW });
+    const [found] = await checkSignatures(file, {
+      trustedCertificates: [root.certificate],
+      date: NOW,
+    });
 
     expect(found.date).toEqual(BEFORE);
     expect(found.trustProblem).toBe("revocation-unknown");
@@ -348,7 +351,7 @@ describe("revoked certificates", () => {
     const file = await sign(load(), { signer: mali, timestamp });
     const revoked = await answerAbout(server.certificate, root, { revoked: LATER, from: LATER });
     const problemWith = async (checkRevocation: CheckOptions["checkRevocation"]) => {
-      const options = { trusted: [root.certificate], date: LATER, checkRevocation };
+      const options = { trustedCertificates: [root.certificate], date: LATER, checkRevocation };
       const fetch = async () => new Response(source(revoked));
 
       return (await checkSignatures(file, { ...options, fetch }))[0].timestamp?.trustProblem;
@@ -375,10 +378,16 @@ describe("revoked certificates", () => {
       data => confirmDocument(server, NOW, data, { attributes: attributes.slice(0, 1) }),
     );
 
-    const [own] = await checkSignatures(pdf.save(), { trusted: [root.certificate], date: NOW });
+    const [own] = await checkSignatures(pdf.save(), {
+      trustedCertificates: [root.certificate],
+      date: NOW,
+    });
     const timestamp = clock(server, NOW, { attributes: attributes.slice(1) });
     const file = await sign(load(), { signer: mali, timestamp });
-    const [found] = await checkSignatures(file, { trusted: [root.certificate], date: NOW });
+    const [found] = await checkSignatures(file, {
+      trustedCertificates: [root.certificate],
+      date: NOW,
+    });
 
     expect(own.revocation).toBe("good");
     // The list in the timestamp is for all of the authority
@@ -412,7 +421,7 @@ describe("revoked certificates", () => {
         timestamp: timestamp && clock(server, timestamp),
       });
       const [found] = await checkSignatures(file, {
-        ...{ trusted: [root.certificate], date: LATER },
+        ...{ trustedCertificates: [root.certificate], date: LATER },
         ...online(async () => new Response(source(revoked))),
       });
 
@@ -547,7 +556,7 @@ describe("asking authorities", () => {
 
     const file = await sign(pdf, { signer: owner });
     const found = await checkSignatures(file, {
-      ...{ trusted: [root.certificate], date: NOW },
+      ...{ trustedCertificates: [root.certificate], date: NOW },
       ...online(send),
     });
 

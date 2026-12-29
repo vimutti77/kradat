@@ -42,7 +42,7 @@ export interface CheckOptions extends Pick<LoadOptions, "password"> {
    * Certificates of those that you trust: authorities that find out who somebody is before they
    * issue a certificate, or people that you know
    */
-  trusted?: readonly Certificate[];
+  trustedCertificates?: readonly Certificate[];
   /**
    * When certificates have to be valid, if no server has confirmed the date. Defaults to now,
    * because signers can say any date
@@ -53,7 +53,7 @@ export interface CheckOptions extends Pick<LoadOptions, "password"> {
    * nobody knows, it cannot be trusted:
    *
    * - `online` asks the authorities about what the file does not say. Only those are asked that
-   *   `trusted` has, or vouches for
+   *   `trustedCertificates` has, or vouches for
    * - `offline` only looks into the file
    * - `none` does not look for it at all. That is for certificates of a company that nobody can be
    *   asked about
@@ -77,11 +77,11 @@ export interface TimestampCheck {
    * revoked it. With `checkRevocation` you say how to find out the last one
    */
   isTrusted: boolean;
-  /** Why the certificate cannot be trusted. Without the option `trusted`, it is always `unknown` */
+  /** Why the certificate cannot be trusted. Without the option `trustedCertificates`, it is always `unknown` */
   trustProblem?: TrustProblem;
   /**
    * What the authorities say about the certificate, and about those that vouch for it. It is
-   * `unknown` if they were not asked, or did not answer, and for certificates that are in `trusted`
+   * `unknown` if they were not asked, or did not answer, and for certificates that are in `trustedCertificates`
    * themselves
    */
   revocation: Revocation;
@@ -195,7 +195,7 @@ async function addTrust(
   options: CheckOptions,
   found: Map<Certificate, Evidence> | undefined,
 ): Promise<SignatureCheck[]> {
-  const { trusted = [], date: now = new Date(), checkRevocation = "offline" } = options;
+  const { trustedCertificates = [], date: now = new Date(), checkRevocation = "offline" } = options;
   const send = checkRevocation === "online" ? (options.fetch ?? fetch) : undefined;
   const find = checkRevocation === "none" ? undefined : findRevocations(proofs, send);
   const others = [
@@ -218,7 +218,7 @@ async function addTrust(
     const revocationOf: TrustOptions["revocationOf"] =
       find && ((own, issuer) => find(own, issuer, { made, date, kept }));
     const { problem: trustProblem, revocation } = certificate
-      ? await judge(certificate, { trusted, others, date, use, revocationOf })
+      ? await judge(certificate, { trustedCertificates, others, date, use, revocationOf })
       : ({ problem: "unknown", revocation: "unknown" } as const);
 
     if (certificate) {
