@@ -1,3 +1,4 @@
+/** What went wrong. */
 export type PdfErrorCode =
   /** The bytes are not a PDF, or too damaged to open */
   | "invalid-file"
@@ -21,6 +22,7 @@ export type PdfErrorCode =
   | "invalid-use";
 
 export interface PdfErrorOptions extends ErrorOptions {
+  /** The letters that the error is about */
   text?: string;
 }
 
@@ -30,6 +32,7 @@ export class PdfError extends Error {
   /** The letters that `missing-glyph` and `unsupported` are about, each of them once */
   readonly text: string | undefined;
 
+  /** @param message What is wrong, for developers */
   constructor(
     readonly code: PdfErrorCode,
     message: string,

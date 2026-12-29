@@ -14,23 +14,33 @@ import { destinationOf, type LinkTarget, setTarget, urlOf } from "./target";
 
 /** What an annotation is. The names are those of PDF files (ISO 32000-1, table 169) */
 export type AnnotationType =
+  /** A link */
   | "Link"
-  /** A note, as `addNote()` makes it */
+  /** A note: a small sign that shows a text */
   | "Text"
   /** A text box */
   | "FreeText"
+  /** Text that is marked */
   | MarkupStyle
+  /** A stamp */
   | "Stamp"
+  /** A line or an arrow */
   | "Line"
-  /** Any rectangle */
+  /** A rectangle, also one that is not square */
   | "Square"
-  /** Any ellipse */
+  /** An ellipse, also one that is not round */
   | "Circle"
+  /** An area with any number of corners */
   | "Polygon"
+  /** A line with corners */
   | "PolyLine"
+  /** What somebody wrote or drew by hand */
   | "Ink"
+  /** A sign for where text is to be added */
   | "Caret"
+  /** A file that belongs to a place on the page */
   | "FileAttachment"
+  /** Any other name that a file has */
   | (string & Record<never, never>);
 
 /**
@@ -40,15 +50,18 @@ export type AnnotationType =
 export class PdfAnnotation {
   /** @internal */
   constructor(
+    /** The page that it is on */
     readonly page: PdfPage,
     /** The object of the annotation, for what this class does not cover */
     readonly dict: PdfDict,
   ) {}
 
+  /** The reference to its object, if it has one of its own. */
   get ref(): PdfRef | undefined {
     return this.page.context.objects.refOf(this.dict);
   }
 
+  /** What it is, such as `Link` or `Highlight`. */
   get type(): AnnotationType {
     return this.dict.name("Subtype") ?? "";
   }
@@ -84,14 +97,17 @@ export class PdfAnnotation {
     this.touch();
   }
 
+  /** When it was made, if the file says so. */
   get created(): Date | undefined {
     return parseDate(this.dict.text("CreationDate"));
   }
 
+  /** When it was changed for the last time, if the file says so. */
   get modified(): Date | undefined {
     return parseDate(this.dict.text("M"));
   }
 
+  /** Its color, if the file says one. */
   get color(): Color | undefined {
     return colorFrom(this.dict.numbers("C"));
   }
@@ -213,7 +229,11 @@ export class PdfLink extends PdfAnnotation {
     return catalog && destinationOf(this.dict, catalog, pages());
   }
 
-  /** Let it lead to somewhere else. */
+  /**
+   * Let it lead to somewhere else.
+   *
+   * @param target A web address as `{ url }`, or a place in the document, such as `{ page }`
+   */
   setTarget(target: LinkTarget): void {
     setTarget(this.dict, target, this.page.context.objects);
   }

@@ -1,7 +1,9 @@
 # API
 
-Everything that Kradat has, on one page. The guides show how to use it. Your editor shows the types, and
-what each option does.
+Everything that Kradat has, on one page. The guides show how to use it.
+
+On [the web site](https://vimutti77.github.io/kradat/api/), each name leads to what it takes: all options, with their
+types and defaults. Your editor shows the same.
 
 - [Document](#document): [open and save](#open-and-save), [pages](#pages), [information](#information),
   [bookmarks](#bookmarks), [attachments](#attachments), [layers](#layers),

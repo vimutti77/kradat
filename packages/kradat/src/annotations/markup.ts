@@ -6,8 +6,16 @@ import type { Point } from "../graphics/matrix";
 import { type Reporter, reportValue } from "../syntax/errors";
 import type { Quad } from "../text/page-text";
 
-/** The names are those of PDF files */
-export type MarkupStyle = "Highlight" | "Underline" | "StrikeOut" | "Squiggly";
+/** How text is marked. The names are those of PDF files (ISO 32000-1, 12.5.6.10). */
+export type MarkupStyle =
+  /** With a color behind the letters */
+  | "Highlight"
+  /** With a line below */
+  | "Underline"
+  /** With a line through the letters */
+  | "StrikeOut"
+  /** With a line below that goes up and down, as for spelling mistakes */
+  | "Squiggly";
 
 const STYLES: readonly string[] = [
   "Highlight",

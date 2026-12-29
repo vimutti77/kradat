@@ -30,7 +30,7 @@ export interface CommentOptions {
   contents?: string;
   /** Who wrote it */
   author?: string;
-  /** From 0 for invisible to 1 */
+  /** From 0 for invisible to 1. Defaults to 1 */
   opacity?: number;
   /** The tag to put it in, for screen readers. Only documents with tags have that */
   tag?: PdfTag;
@@ -44,73 +44,88 @@ export interface LinkOptions {
 }
 
 export interface MarkupOptions extends CommentOptions {
-  /** Defaults to `Highlight` */
+  /** How to mark the text. Defaults to `Highlight` */
   style?: MarkupStyle;
-  /** Defaults to yellow for highlights, and to red for lines */
+  /** The color of the mark. Defaults to yellow for highlights, and to red for lines */
   color?: Color;
 }
 
 export interface NoteOptions extends CommentOptions, Point {
+  /** The text that viewers show for it */
   contents: string;
-  /** Defaults to yellow */
+  /** The color of the sign. Defaults to yellow */
   color?: Color;
 }
 
 export interface TextBoxOptions extends Omit<CommentOptions, "contents">, TextOptions, Point {
-  /** Defaults to what the text needs */
+  /** In points. Defaults to what the text needs */
   width?: number;
+  /** In points. Defaults to what the text needs */
   height?: number;
-  /** Space between the text and the edge. Defaults to 4 */
+  /** Space between the text and the edge, in points. Defaults to 4 */
   padding?: number;
-  /** The color of the area */
+  /** The color of the area. Without it, people see the page behind the text */
   fill?: Color;
   /** The color of the edge. Without it, there is none */
   stroke?: Color;
-  /** Defaults to 1 */
+  /** How wide the edge is, in points. Defaults to 1 */
   strokeWidth?: number;
 }
 
 export interface StampOptions
   extends CommentOptions, Omit<Placement, "blend" | "rotate" | "opacity" | "tag" | "alt"> {}
 
-/** What can be at the end of a line. The names are those of PDF files (ISO 32000-1, table 176). */
+/** What is at an end of a line. The names are those of PDF files (ISO 32000-1, table 176). */
 export type LineEnd =
+  /** Two lines that meet at the end */
   | "OpenArrow"
+  /** A triangle with its tip at the end */
   | "ClosedArrow"
-  /** The other way round: its tip is towards the line */
+  /** An open arrow the other way round, whose tip is towards the line */
   | "ROpenArrow"
+  /** A closed arrow the other way round, whose tip is towards the line */
   | "RClosedArrow"
+  /** A circle around the end */
   | "Circle"
+  /** A square around the end */
   | "Square"
+  /** A square that stands on a corner, around the end */
   | "Diamond"
+  /** A short line across the end */
   | "Butt"
+  /** A short line across the end that leans to one side */
   | "Slash";
 
 export interface OutlineOptions extends CommentOptions {
-  /** The color of the line. Defaults to red if there is no `fill` */
+  /** The color of the line. Defaults to red, or to no line for an area with a `fill` */
   stroke?: Color;
-  /** Defaults to 1 */
+  /** How wide the line is, in points. Defaults to 1 */
   strokeWidth?: number;
-  /** Lengths of dashes and gaps */
+  /**
+   * Lengths of dashes and of the gaps between them, in turns, such as `[4, 2]`. Without it, the
+   * line has no gaps
+   */
   dash?: readonly number[];
 }
 
 export interface PolyLineCommentOptions extends OutlineOptions {
-  /** What is where the line starts */
+  /** What is where the line starts, such as `Circle`. Without it, there is nothing */
   start?: LineEnd;
-  /** What is where the line ends */
+  /** What is where the line ends, such as `ClosedArrow`. Without it, there is nothing */
   end?: LineEnd;
-  /** The color inside of closed ends, such as `ClosedArrow`. Defaults to that of the line */
+  /** The color inside of a closed `start` or `end`. Defaults to that of the line */
   fill?: Color;
 }
 
 export interface LineCommentOptions extends PolyLineCommentOptions {
+  /** Where the line starts */
   from: Point;
+  /** Where the line ends */
   to: Point;
 }
 
 export interface ShapeCommentOptions extends OutlineOptions {
-  /** The color of the area */
+  /** The color of the area. Without it, people see the page inside of the line */
   fill?: Color;
 }
 
@@ -136,6 +151,7 @@ export class PdfAnnotations implements Iterable<PdfAnnotation> {
   /** @internal */
   constructor(private readonly page: PdfPage) {}
 
+  /** How many there are. */
   get size(): number {
     return this.all.length;
   }
@@ -145,8 +161,10 @@ export class PdfAnnotations implements Iterable<PdfAnnotation> {
   }
 
   /**
-   * Let an area lead to a web address, or to a place in the document. To make links of text, use
-   * what `find()` gives as the area.
+   * Let an area lead to a web address, or to a place in the document.
+   *
+   * @param area A box, or what `find()` gives, to make a link of text
+   * @param target A web address as `{ url }`, or a place in the document, such as `{ page }`
    */
   addLink(area: Area, target: LinkTarget, { contents, tag }: LinkOptions = {}): PdfLink {
     const { context } = this.page;
@@ -166,7 +184,11 @@ export class PdfAnnotations implements Iterable<PdfAnnotation> {
     });
   }
 
-  /** Highlight, underline or cross out an area, such as what `find()` gives. */
+  /**
+   * Highlight, underline or cross out text.
+   *
+   * @param area What `find()` gives, or a box
+   */
   addMarkup(area: Area, options: MarkupOptions = {}): PdfTextMarkup {
     const { context } = this.page;
     const style = markupStyleOf(options.style, context);
@@ -283,7 +305,11 @@ export class PdfAnnotations implements Iterable<PdfAnnotation> {
     return this.addOpenLine("Line", [from, to], options);
   }
 
-  /** The same with corners in between, such as an arrow that goes around something. */
+  /**
+   * Draw a line with corners that people can move and remove, such as an arrow around something.
+   *
+   * @param points Where the line starts, its corners, and where it ends
+   */
   addPolyLine(points: readonly Point[], options: PolyLineCommentOptions = {}): PdfAnnotation {
     return this.addOpenLine(
       "PolyLine",
@@ -319,7 +345,11 @@ export class PdfAnnotations implements Iterable<PdfAnnotation> {
     return this.addShape("Circle", corners, others, EDGE);
   }
 
-  /** Draw an area with these corners that people can move and remove. */
+  /**
+   * Draw an area with any number of corners that people can move and remove.
+   *
+   * @param points Its corners, three or more
+   */
   addPolygon(points: readonly Point[], options: ShapeCommentOptions = {}): PdfAnnotation {
     return this.addShape(
       "Polygon",
@@ -332,7 +362,11 @@ export class PdfAnnotations implements Iterable<PdfAnnotation> {
     );
   }
 
-  /** Draw what somebody wrote or drew by hand: lines through points. */
+  /**
+   * Draw what somebody wrote or drew by hand, which people can move and remove.
+   *
+   * @param lines The points of each line. One with a single point is a dot, and one without is left out
+   */
   addInk(lines: ReadonlyArray<readonly Point[]>, options: OutlineOptions = {}): PdfAnnotation {
     // People can touch a screen without drawing anything
     const drawn = lines.filter(points => points.length > 0);
@@ -348,7 +382,11 @@ export class PdfAnnotations implements Iterable<PdfAnnotation> {
     );
   }
 
-  /** Put a stamp on the page that people can move and remove, unlike with `drawStamp()`. */
+  /**
+   * Put a stamp on the page that people can move and remove, unlike with `drawStamp()`.
+   *
+   * @param stamp What `pdf.createStamp()` has made
+   */
   addStamp(stamp: Drawable, options: StampOptions): PdfAnnotation {
     const { x, y, fit } = options;
     const size = sizeFor(stamp, options);

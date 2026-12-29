@@ -8,25 +8,26 @@ import { deref, isName, PdfDict, PdfName, PdfStream, PdfString, type PdfValue } 
 
 type Method = "none" | "rc4" | "aes-128" | "aes-256";
 
+/** How a document is encrypted. */
 export type EncryptionAlgorithm = "aes-256" | "aes-128" | "rc4-128";
 
 /** What people who open the document with the user password may do. All default to true. */
 export interface Permissions {
-  /** Print, at least in low quality */
+  /** Print, at least in low quality. Defaults to true */
   print?: boolean;
-  /** Print in full quality */
+  /** Print in full quality. Defaults to true */
   printHighQuality?: boolean;
-  /** Change the document in ways the other permissions do not cover */
+  /** Change the document in ways the other permissions do not cover. Defaults to true */
   modify?: boolean;
-  /** Copy text and pictures */
+  /** Copy text and pictures. Defaults to true */
   copy?: boolean;
-  /** Add and change comments */
+  /** Add and change comments. Defaults to true */
   annotate?: boolean;
-  /** Fill in form fields and sign */
+  /** Fill in form fields and sign. Defaults to true */
   fillForms?: boolean;
-  /** Extract text for people with disabilities */
+  /** Extract text for people with disabilities. Defaults to true */
   accessibility?: boolean;
-  /** Insert, delete and rotate pages */
+  /** Insert, delete and rotate pages. Defaults to true */
   assemble?: boolean;
 }
 
@@ -45,12 +46,15 @@ const PERMISSION_BITS: ReadonlyArray<readonly [keyof Permissions, bit: number]> 
 export interface EncryptOptions {
   /** Needed to open the document. Without it, everyone can, with the permissions below */
   userPassword?: string;
-  /** Gives all permissions. Random if left out */
+  /** Gives all permissions. Without it, nobody can have them, because it is a random one */
   ownerPassword?: string;
+  /** What people may do who open it with the user password. Without it, they may do everything */
   permissions?: Permissions;
-  /** Defaults to `aes-256`. The others are only for readers from before 2008 */
+  /** How to encrypt it. The others are only for readers from before 2008. Defaults to `aes-256` */
   algorithm?: EncryptionAlgorithm;
-  /** Leave the metadata readable for search engines */
+  /**
+   * Leave the metadata readable for search engines, which `rc4-128` cannot do. Defaults to false
+   */
   plainMetadata?: boolean;
 }
 

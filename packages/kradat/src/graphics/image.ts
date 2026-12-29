@@ -37,7 +37,11 @@ export class PdfImage {
     readonly image: ImageData,
   ) {}
 
-  /** Read a JPEG or PNG file, or another one that a plugin can decode. */
+  /**
+   * Read a JPEG or PNG file, or another one that a plugin can decode.
+   *
+   * @param file The bytes of the file
+   */
   static load(file: Uint8Array | ArrayBuffer, plugins?: PluginSet): PdfImage {
     let image = PdfImage.known.get(file);
 

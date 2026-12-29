@@ -32,6 +32,8 @@ still change, and this says what you have to change then.
   `fill: { linear: ["#06c", "#0cf"] }`, or `radial`.
 - New: comments can be [lines, arrows, rectangles, ellipses, polygons and handwriting](docs/annotations.md#highlight-and-comment):
   `page.annotations.addLine()` and others. `annotation.replies` has the answers to a comment.
+- New: a [reference](https://vimutti77.github.io/kradat/api/) of all methods and options, with their types
+  and defaults. Editors show the same.
 - All packages need Node.js 22 or later. Node.js 20 has not had any security fixes since April 2026.
 - `kradat` and `@kradat/sign` have no dependencies anymore. Encryption comes from Node.js and Bun, and browsers use
   code of Kradat.
