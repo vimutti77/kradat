@@ -42,8 +42,9 @@ export interface GoToAction {
 }
 
 /**
- * What a button does, with the names of the PDF standard. `"ResetForm"` alone is for all fields.
- * With `"Print"`, the viewer asks how to print the document.
+ * What a button does, with the names of the PDF standard (ISO 32000-1, table 198). `"ResetForm"`
+ * alone is for all fields. With `"Print"`, the viewer asks how to print the document. That name is
+ * not in the standard, but common viewers know it.
  */
 export type ButtonAction =
   SubmitFormAction | ResetFormAction | UriAction | GoToAction | "ResetForm" | "Print";
@@ -68,7 +69,7 @@ const newAction = (type: string, entries: Record<string, PdfValue | undefined>):
 
 export function writeAction(action: ButtonAction, objects: ObjectStore): PdfDict {
   if (action === "Print") {
-    // The standard lists other names, but all common viewers know this one
+    // Table 211 has other names, and allows viewers to know more. The common ones know this
     return newAction("Named", { N: PdfName.of("Print") });
   }
 
