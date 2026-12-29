@@ -1048,6 +1048,21 @@ describe("Stamps", () => {
     ).toContain("0 0 9 9 re");
   });
 
+  it("can be drawn on after the document was saved, which packs them", () => {
+    const pdf = PdfDocument.create();
+    const page = pdf.addPage();
+    const stamp = pdf.createStamp({ width: 100, height: 50 });
+
+    page.drawStamp(stamp, { x: 0, y: 0 });
+    stamp.drawText("The same words, the same words, the same words", { x: 0, y: 0, size: 4 });
+    pdf.save();
+    stamp.drawText("and more", { x: 0, y: 20, size: 4 });
+
+    expect(PdfDocument.load(pdf.save()).pages[0].readText().text).toBe(
+      "The same words, the same words, the same words\nand more",
+    );
+  });
+
   it("stay in their document", () => {
     const stamp = PdfDocument.create().createStamp({ width: 1, height: 1 });
 

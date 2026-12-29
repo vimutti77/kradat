@@ -540,6 +540,10 @@ describe("answers to comments", () => {
     expect(annotations.of(other.dict)).toBe(other);
     answer.dict.set("IRT", other.dict);
     expect([answer.replyTo, other.replies]).toEqual([other, [answer]]);
+
+    // Only answers that name the object with its number went with it
+    other.remove();
+    expect([...annotations]).toEqual([]);
   });
 
   // Each of them made a list of all comments, which took 1.5 seconds here, and 2 milliseconds now

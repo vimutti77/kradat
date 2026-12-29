@@ -183,6 +183,27 @@ describe("PDF/A", () => {
     ).toEqual([problem]);
   });
 
+  // It said that everything is fine, and `save()` then found what is wrong
+  it("looks also at pages that a damaged file does not list", () => {
+    const errors: PdfError[] = [];
+    const pdf = PdfDocument.load(
+      makePdf({
+        objects: {
+          ...ONE_PAGE,
+          1: "<</Type/Catalog/Pages 5 0 R>>",
+          3: "<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 100]/Large 99999999999>>",
+          5: "<</Type/Pages/Kids[9 0 R]/Count 1>>",
+        },
+      }),
+      { onError: error => errors.push(error) },
+    );
+
+    expect(pdf.pages).toHaveLength(1);
+    expect(verifyStandards(pdf, ["PDF/A-3u"])).toEqual([]);
+    expect(errors[0].message).toContain("a number that is too large");
+    expect(reload(pdf).standards).toEqual([]);
+  });
+
   it("does not list hundreds of problems", () => {
     const pdf = create();
 

@@ -22,7 +22,7 @@ types and defaults. Your editor shows the same.
 Names without `()` are properties. Those marked with ✎ can be changed.
 
 ```ts
-import { Font, inch, Matrix, mm, PdfDocument, PdfError, PdfImage } from "kradat";
+import { flattenLayers, Font, inch, Matrix, mm, PdfDocument, PdfError, PdfImage } from "kradat";
 ```
 
 ## Document
@@ -124,12 +124,13 @@ Options of `add()`: `title`, `open`, `before`, `bold`, `italic`, `color`, and wh
 
 `pdf.layers` is a `PdfLayers`, and has a `PdfLayer` for each.
 
-|                        | What it does                                                                  |
-| ---------------------- | ----------------------------------------------------------------------------- |
-| `pdf.layers`           | The layers. Go through them with `for … of`. `size` is how many there are     |
-| `pdf.layers.add(name)` | Add one, for [`drawGroup()`](#drawing). Options: `visible`, `print`, `locked` |
-| `pdf.layers.get(name)` | One of them, or `undefined`                                                   |
-| `layer.name` ✎         | Also `visible`, `print` and `locked`                                          |
+|                        | What it does                                                                                                             |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `pdf.layers`           | The layers. Go through them with `for … of`. `size` is how many there are                                                |
+| `pdf.layers.add(name)` | Add one, for [`drawGroup()`](#drawing). Options: `visible`, `print`, `locked`                                            |
+| `pdf.layers.get(name)` | One of them, or `undefined`                                                                                              |
+| `layer.name` ✎         | Also `visible`, `print` and `locked`                                                                                     |
+| `flattenLayers(pdf)`   | [Remove what is hidden](drawing.md#remove-hidden-layers), and make the rest a part of the pages. Options: `layers`, `as` |
 
 ### Tags
 
@@ -299,6 +300,9 @@ A `box` has `x`, `y`, `width` and `height`. A `quad` has four corners, for text 
 The file is a JPEG, a PNG, or rarely a JPEG 2000 file. If it cannot have the opacity of the image, that is a
 second file: `opacity`. With `isInverted`, it looks like a negative. An image that Kradat cannot read is
 [no reason to stop](documents.md#what-is-no-reason-to-stop) in production: its file is `undefined`.
+
+`toFile({ attachColorProfile })` says how much the file has of the [color profile](reading-text.md#color-profiles):
+`"full"`, the default, `"compact"` or `false`.
 
 The first corner of the `quad` is the top left one of the image itself, also if it is turned, and the others follow
 clockwise.

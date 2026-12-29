@@ -364,6 +364,33 @@ page.drawGroup(
 );
 ```
 
+### Remove hidden layers
+
+A hidden layer is still in the file, and everyone can show it again. `flattenLayers()` removes what is hidden, and makes
+the rest a part of the pages, without layers:
+
+```ts
+import { flattenLayers } from "kradat";
+
+const prices = pdf.layers.get("Prices");
+
+if (prices) {
+  prices.visible = false;
+}
+
+flattenLayers(pdf);
+```
+
+Text, pictures, comments and form fields in hidden layers are gone for good, and so are their tags.
+
+- **Only some layers:** with `flattenLayers(pdf, { layers: [prices] })`, people can still show and hide the others.
+- **For printing:** what counts is which layers are `visible`. With `{ as: "print" }`, it is which ones are printed.
+
+Nothing of what was hidden stays in the file, except that a font can still have letters which nothing shows anymore. The
+file has to be written anew for that: `pdf.canSaveIncrementally` is `false` after that, and earlier signatures end.
+Programs such as Illustrator can also keep a copy of their original in the file, with all layers. That is gone too, so
+they open the file as any other PDF.
+
 ## Tables
 
 `drawTable()` takes rows of texts and numbers. Its columns are as wide as they need to be, and share the `width` that

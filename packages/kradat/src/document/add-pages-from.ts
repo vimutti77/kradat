@@ -62,7 +62,7 @@ export function addPagesFrom(
   }));
   const renamedFields = copyAnnotations(
     pageCopies,
-    { source: source.form.objects, target: target.form.objects, copier },
+    { source: source.form.objects, target: target.form, copier },
     options.pages === undefined,
   );
   const at = options.at ?? target.context.pages().length;
