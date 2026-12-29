@@ -3,8 +3,8 @@
 import { ByteBuffer } from "./bytes";
 import { CHAR_CLASS, HEX_VALUE, SPACE } from "./chars";
 import { PdfError } from "./errors";
-import { inflate } from "./flate";
 import { deref, type PdfDict, PdfName, type PdfStream, toDict } from "./values";
+import { inflate } from "./zlib";
 
 /** Decoded streams larger than this are refused, unless the caller sets another limit */
 export const DEFAULT_MAX_DECODED_SIZE = 1 << 29;
@@ -54,13 +54,21 @@ export function filtersOf(dict: PdfDict): Filter[] {
   );
 }
 
+/** The data of a stream, without its filters. */
 export interface DecodedStream {
+  /** The bytes */
   data: Uint8Array;
   /** The filter of an image format that is still on the data, such as `DCTDecode` */
   imageFilter?: Filter;
 }
 
-/** Undo the filters of a stream, up to one that only an image decoder can undo. */
+/**
+ * Undo the filters of a stream, up to one that only an image decoder can undo.
+ *
+ * @param stream Such as the content of a page
+ * @param maxSize How many bytes it can have at most, because a small file can unpack to a very
+ * large one. Defaults to 512 MB
+ */
 export function decodeStream(stream: PdfStream, maxSize = DEFAULT_MAX_DECODED_SIZE): DecodedStream {
   let { data } = stream;
 

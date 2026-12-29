@@ -114,11 +114,15 @@ export class OpenTypeShaper {
 
     const slots = letters.map(letter => this.slotOf(letter, direction));
 
+    // What a look of a variable font needs comes before everything else. Files with only that look keep it
+    this.substitution?.apply(slots, script, ["rvrn"]);
     this.substitution?.apply(slots, script, features);
 
-    // It has done its work, and must not be seen
+    // It has done its work, and must not be seen. Fonts can have the same glyph for a letter or a space
     const joiner = this.font.glyphOf(ZERO_WIDTH_JOINER);
-    const shown = joiner ? slots.filter(({ glyph }) => glyph !== joiner) : slots;
+    const shown = joiner
+      ? slots.filter(({ glyph, start, end }) => glyph !== joiner || start !== end)
+      : slots;
 
     for (const slot of shown) {
       slot.advance = this.font.advance(slot.glyph);
@@ -158,6 +162,7 @@ export class OpenTypeShaper {
       y: 0,
       ligature: 0,
       component: 0,
+      part: 0,
       attached: 0,
     };
   }
@@ -304,16 +309,39 @@ function orderPoints(letters: Letter[]): void {
 /** A character, or the letter and the accents it is made of if the font has only those. */
 export function partsOf(font: TrueTypeFont, char: string): number[] {
   const codePoint = char.codePointAt(0)!;
+  const isKnown = font.glyphOf(codePoint) || /\p{Script=Hangul}/u.test(char);
 
-  if (!glyphFor(font, codePoint) && !/\p{Script=Hangul}/u.test(char)) {
-    const parts = Array.from(char.normalize("NFD"), part => part.codePointAt(0)!);
+  return (isKnown ? undefined : takeApart(font, char)) ?? [codePoint];
+}
 
-    if (parts.length > 1 && parts.every(part => glyphFor(font, part))) {
-      return parts;
+/**
+ * Take the accents off a letter one by one, until the font has what is left: "Ǻ" can be "Å" with an
+ * acute. Undefined if it does not have all parts.
+ */
+function takeApart(font: TrueTypeFont, letter: string): number[] | undefined {
+  const whole = letter.normalize("NFC");
+  const [codePoint, ...others] = Array.from(whole, char => char.codePointAt(0)!);
+
+  if (others.length === 0 && font.glyphOf(codePoint)) {
+    return [codePoint];
+  }
+
+  const parts = Array.from(letter.normalize("NFD"));
+
+  for (let i = parts.length - 1; i > 0; i--) {
+    const accent = parts[i];
+    const rest = parts.toSpliced(i, 1).join("");
+    // Accents on the same side of the letter have to stay in their order
+    const accentGlyph =
+      (rest + accent).normalize("NFC") === whole && font.glyphOf(accent.codePointAt(0)!);
+    const restParts = accentGlyph ? takeApart(font, rest) : undefined;
+
+    if (restParts) {
+      return [...restParts, accent.codePointAt(0)!];
     }
   }
 
-  return [codePoint];
+  return undefined;
 }
 
 interface Run {

@@ -3,9 +3,9 @@
 import type { DecodedImage, PluginSet } from "../plugins/plugins";
 import { plainBytes, sameBytes } from "../syntax/bytes";
 import { PdfError } from "../syntax/errors";
-import { deflate } from "../syntax/flate";
 import type { ObjectStore } from "../syntax/store";
 import { PdfDict, PdfName, type PdfRef, PdfStream } from "../syntax/values";
+import { compressPixels, predictorParameters } from "./compress-pixels";
 import { readJpeg } from "./jpeg";
 import { Matrix } from "./matrix";
 import { readPng } from "./png";
@@ -37,7 +37,11 @@ export class PdfImage {
     readonly image: ImageData,
   ) {}
 
-  /** Read a JPEG or PNG file, or another one that a plugin can decode. */
+  /**
+   * Read a JPEG or PNG file, or another one that a plugin can decode.
+   *
+   * @param file The bytes of the file
+   */
   static load(file: Uint8Array | ArrayBuffer, plugins?: PluginSet): PdfImage {
     let image = PdfImage.known.get(file);
 
@@ -125,8 +129,9 @@ export function fromPixels({ width, height, rgba }: DecodedImage): ImageData {
       ColorSpace: PdfName.of("DeviceRGB"),
       BitsPerComponent: 8,
       Filter: PdfName.of("FlateDecode"),
+      DecodeParms: predictorParameters(width, 3, 8),
     }),
-    data: deflate(colors),
+    data: compressPixels(colors, width, height, 24),
     mask: isOpaque ? undefined : { bits: 8, data: alpha },
   };
 }
@@ -182,9 +187,9 @@ export class DocumentImages {
   private useProfile(image: PdfDict, data: Uint8Array): void {
     const space = image.array("ColorSpace");
     const device = image.name("ColorSpace") ?? "DeviceRGB";
-    const components = componentsOfProfile(data);
+    const components = componentsOfProfile(data, device);
 
-    if (components !== { DeviceGray: 1, DeviceRGB: 3, DeviceCMYK: 4 }[device]) {
+    if (!components) {
       return;
     }
 
@@ -204,11 +209,20 @@ export class DocumentImages {
   }
 }
 
-/** How many components the colors of a profile have. Undefined if PDF files cannot have it. */
-function componentsOfProfile(data: Uint8Array): number | undefined {
-  const text = (at: number) => String.fromCharCode(...data.subarray(at, at + 4));
+/** What profiles call the colors of devices, and how many components they have */
+const DEVICES: Record<string, readonly [kind: string, components: number]> = {
+  DeviceGray: ["GRAY", 1],
+  DeviceRGB: ["RGB ", 3],
+  DeviceCMYK: ["CMYK", 4],
+};
 
-  return text(36) === "acsp" && data[8] <= 4
-    ? { GRAY: 1, "RGB ": 3, CMYK: 4 }[text(16)]
-    : undefined;
+/**
+ * How many components the colors of a profile have. Undefined if they are not those of the device, or
+ * PDF files cannot have it.
+ */
+export function componentsOfProfile(data: Uint8Array, device = ""): number | undefined {
+  const text = (at: number) => String.fromCharCode(...data.subarray(at, at + 4));
+  const [kind, components] = DEVICES[device] ?? [];
+
+  return text(36) === "acsp" && data[8] <= 4 && text(16) === kind ? components : undefined;
 }

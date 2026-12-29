@@ -247,6 +247,15 @@ describe("createSigner", () => {
       "invalid-use",
     );
   });
+
+  // It was the error of the platform, which is another one everywhere
+  it("says that a key is damaged", async () => {
+    const { certificates } = await signerFrom("rsa");
+    const kind = certificates[0].publicKey.at(0).bytes;
+    const key = sequence(integer(0), kind, octetString(new Uint8Array(8)));
+
+    expect((await failure(createSigner({ key, certificates }))).message).toBe("The key is damaged");
+  });
 });
 
 describe("timestamps", () => {

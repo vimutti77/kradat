@@ -27,7 +27,10 @@ export interface SignOptions {
   contact?: string;
   /** When it is signed, as the computer knows it. Defaults to now */
   date?: Date;
-  /** Let a server confirm the date, which nobody can change then */
+  /**
+   * Let a server confirm the date, which nobody can change then: its address, or a function that
+   * asks it. Without it, only `date` says when it was signed
+   */
   timestamp?: TimestampSource;
   /**
    * Put everything into the file that is needed to check the signature years later: ask authorities
@@ -38,6 +41,7 @@ export interface SignOptions {
   /**
    * Certify the document: say for all later versions of it which changes are allowed. Only the
    * first signature can do that. `forms` is filling in and signing, `comments` is that as well.
+   * Without it, the signature does not say anything about changes
    */
   allowedChanges?: AllowedChanges;
 }
@@ -45,6 +49,8 @@ export interface SignOptions {
 /**
  * Sign a document. Gives the signed file, as `pdf.save()` does. The document goes on from there, so
  * more signatures and later changes keep this one valid.
+ *
+ * @param pdf The document, with all changes that belong to it
  */
 export async function sign(
   pdf: PdfDocument,

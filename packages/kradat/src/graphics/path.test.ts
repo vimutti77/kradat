@@ -2,7 +2,7 @@ import { textOf } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 
 import { ContentWriter } from "./content";
-import { PathWriter } from "./path";
+import { PathWriter, readPath } from "./path";
 
 function draw(use: (path: PathWriter) => void): string[] {
   const out = new ContentWriter();
@@ -76,9 +76,44 @@ describe("Paths", () => {
     expect(svg("")).toEqual([""]);
   });
 
+  it("are there up to a mistake", () => {
+    const steps: string[] = [];
+    const add =
+      (name: string) =>
+      (...numbers: number[]) =>
+        steps.push([name, ...numbers].join(" "));
+    const out = { move: add("m"), line: add("l"), curve: add("c"), close: add("h") };
+
+    expect(() => readPath("M1 2 l3 4 Z L5", out)).toThrow("Not a path");
+    expect(steps).toEqual(["m 1 2", "l 4 6", "h"]);
+  });
+
   it("have round corners that are not larger than the rectangle", () => {
     expect(draw(path => path.rectangle(0, 0, 10, 20, 99))[0]).toBe("5 0 m");
     expect(draw(path => path.rectangle(1, 2, 3, 4))).toEqual(["1 2 3 4 re"]);
+  });
+
+  it("know the box around them", () => {
+    const boxOf = (use: (path: PathWriter) => void): number[] => {
+      const path = new PathWriter(new ContentWriter());
+
+      use(path);
+
+      const { x, y, width, height } = path.box;
+
+      return [x, y, width, height].map(value => Math.round(value * 100) / 100);
+    };
+
+    expect(boxOf(path => path.rectangle(1, 2, 30, 40))).toEqual([1, 2, 30, 40]);
+    expect(boxOf(path => path.rectangle(1, 2, 30, 40, 5))).toEqual([1, 2, 30, 40]);
+    expect(boxOf(path => path.ellipse(50, 60, 20, 10))).toEqual([30, 50, 40, 20]);
+    expect(boxOf(path => path.svg("M5 5 L10 0 V20 Z"))).toEqual([5, 0, 5, 20]);
+    // Curves do not go as far as their handles
+    expect(boxOf(path => path.svg("M0 0 C0 40 20 40 20 0"))).toEqual([0, 0, 20, 30]);
+    expect(boxOf(path => path.svg("M0 0 C-30 0 50 10 20 10"))).toEqual([-6.85, 0, 33.71, 10]);
+    expect(boxOf(path => path.svg("M10 0 A10 10 0 1 1 0 -10"))).toEqual([-10, -10, 20, 20]);
+    // After closing, a curve starts where the outline did
+    expect(boxOf(path => path.svg("M0 0 H50 V50 Z c0 -40 20 -40 20 0"))).toEqual([0, -30, 50, 80]);
   });
 
   it("do not take numbers that are none", () => {

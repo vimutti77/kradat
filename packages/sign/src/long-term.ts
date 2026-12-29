@@ -29,6 +29,9 @@ const MAX_ISSUERS = 10;
 /**
  * Let a server confirm that the document was there at this time, as it is now. Gives the file, as
  * `sign()` does.
+ *
+ * @param pdf The document, with all changes that belong to it
+ * @param timestamp The address of the server, or a function that asks it
  */
 export const addTimestamp = (
   pdf: PdfDocument,
@@ -49,6 +52,8 @@ export const addTimestamp = (
 /**
  * Keep the signatures of a file checkable for years: ask the authorities if the certificates were
  * revoked, and put their answers into the file. Gives the new file.
+ *
+ * @param file The bytes of the file
  */
 export async function extendSignatures(
   file: Uint8Array | ArrayBuffer,

@@ -90,9 +90,11 @@ export interface SignatureCheck extends TimestampCheck {
   field: string;
   /** The date that a server has confirmed for the signature */
   timestamp?: TimestampCheck;
-  /** Why, where and how to reach the signer, as the signer says */
+  /** Why it was signed, as the signer says */
   reason?: string;
+  /** Where it was signed, as the signer says */
   location?: string;
+  /** How to reach the signer, as the signer says */
   contact?: string;
   /** Which later changes the signature allows, if it says so */
   allowedChanges?: AllowedChanges;
@@ -128,6 +130,8 @@ interface Signed {
 /**
  * Check all signatures of a file, the oldest one first. That needs the file as it is: a document
  * that was opened has to be saved first, incrementally.
+ *
+ * @param file The bytes of the file
  */
 export const checkSignatures = (
   file: Uint8Array | ArrayBuffer,

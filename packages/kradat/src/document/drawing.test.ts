@@ -3,7 +3,9 @@ import { describe, expect, it } from "bun:test";
 
 import { Font } from "../fonts/font";
 import { readFont } from "../fonts/read-font";
-import type { Canvas } from "../graphics/canvas";
+import type { Canvas, RectangleOptions } from "../graphics/canvas";
+import type { Color } from "../graphics/color";
+import type { Gradient } from "../graphics/gradient";
 import { Matrix } from "../graphics/matrix";
 import { readContent } from "../graphics/read-content";
 import { PdfDict, PdfName, PdfStream, PdfString, type PdfValue } from "../syntax/values";
@@ -63,6 +65,32 @@ function textIn(page: PdfPage): string {
   return text;
 }
 
+const AT = { x: 0, y: 0 };
+const RED_TO_BLUE: Gradient = { linear: ["#f00", "#00f"] };
+
+/**
+ * From where to where a gradient goes, by its pattern in the file: x and y of both ends.
+ *
+ * @param start What turns the units of the canvas into those that its content starts with
+ */
+function endsIn(resources: PdfDict | undefined, start: Matrix): number[] {
+  const pattern = resources?.dict("Pattern")?.dict("P1");
+  const matrix = Matrix.from(pattern?.numbers("Matrix"))?.then(start.inverse!);
+
+  return [0, 1]
+    .map(x => matrix!.apply({ x, y: 0 }))
+    .flatMap(({ x, y }) => [x, y])
+    .map(value => Math.round(value * 1000) / 1000);
+}
+
+function endsOf(draw: (canvas: Canvas) => void): number[] {
+  const page = newPage();
+
+  draw(page);
+
+  return endsIn(page.dict.dict("Resources"), new Matrix(1, 0, 0, -1, 0, 100));
+}
+
 describe("Shapes", () => {
   it("are black without a color", () => {
     expect(drawn(page => page.drawRectangle({ x: 10, y: 20, width: 30, height: 40 }))).toEqual([
@@ -83,17 +111,19 @@ describe("Shapes", () => {
         strokeWidth: 2,
         dash: [3, 1],
         dashOffset: 1,
+        miterLimit: 4,
         cap: "round",
         join: "bevel",
       }),
     );
 
-    expect(lines.slice(0, 7)).toEqual([
+    expect(lines.slice(0, 8)).toEqual([
       "1 0 0 rg",
       "0.5 G",
       "2 w",
       "1 J",
       "2 j",
+      "4 M",
       "[3 1] 1 d",
       "60 50 m",
     ]);
@@ -118,6 +148,302 @@ describe("Shapes", () => {
     ).toEqual(["2 0 0 2 5 6 cm", "0 0 0 rg", "0 0 m", "1 0 l", "1 1 l", "h", "f*"]);
   });
 
+  it("have gradients, in the frame of their outline", () => {
+    const linear: Color[] = ["#f00", "#00f"];
+    const page = newPage();
+
+    page.drawRectangle({ x: 10, y: 20, width: 30, height: 40, fill: { linear } });
+
+    expect(contentOf(page).slice(3, -2)).toEqual([
+      "q",
+      "10 20 30 40 re",
+      "W",
+      "n",
+      "0 40 -40 0 25 20 cm",
+      "/Sh1 sh",
+      "Q",
+    ]);
+    expect(resource(page, "Shading", "Sh1")?.number("ShadingType")).toBe(2);
+    expect(
+      drawn(canvas =>
+        canvas.drawPath("M0 0H10V10Z", { fill: { radial: linear }, fillRule: "evenodd" }),
+      ).slice(4),
+    ).toEqual(["h", "W*", "n", "5 0 0 5 5 5 cm", "/Sh1 sh", "Q"]);
+  });
+
+  it("have their line over the gradient, and all of it", () => {
+    expect(
+      drawn(page =>
+        page.drawRectangle({
+          x: 0,
+          y: 0,
+          width: 10,
+          height: 10,
+          fill: { linear: ["#f00", "#00f"], angle: 90 },
+          stroke: "#000",
+          strokeWidth: 4,
+        }),
+      ).slice(5),
+    ).toEqual(["/Sh1 sh", "Q", "0 0 0 RG", "4 w", "0 0 10 10 re", "S"]);
+  });
+
+  it("have gradients in groups and stamps too, which are in the file once", () => {
+    const pdf = PdfDocument.create();
+    const page = pdf.addPage();
+    const stamp = pdf.createStamp({ width: 10, height: 10 });
+    const fill = { linear: ["#f00", "#00f"] } as const;
+    const box: RectangleOptions = { x: 0, y: 0, width: 10, height: 10, fill };
+
+    stamp.drawRectangle(box);
+    page.drawStamp(stamp, { x: 0, y: 0 });
+    page.drawGroup({ x: 50, y: 50, opacity: 0.5 }, group => group.drawRectangle(box));
+    page.drawRectangle({ ...box, fill: { ...fill, angle: 45 } });
+    pdf.save();
+
+    const forms = page.dict.dict("Resources")?.dict("XObject");
+    const inForms = ["X1", "X2"].map(name => forms?.stream(name)?.dict.dict("Resources"));
+    const shadings = [page.dict.dict("Resources"), ...inForms].map(
+      resources => resources?.dict("Shading")?.ref("Sh1")?.num,
+    );
+
+    expect(shadings[0]).toBeDefined();
+    expect(shadings).toEqual([shadings[0], shadings[0], shadings[0]]);
+  });
+
+  it("can have a gradient as their line, which goes over all of it", () => {
+    const box = { x: 10, y: 20, width: 30, height: 40 };
+    const page = newPage();
+
+    page.drawRectangle({ ...box, stroke: RED_TO_BLUE, strokeWidth: 4, fill: "#fff" });
+    expect(contentOf(page).slice(3, -2)).toEqual([
+      "1 1 1 rg",
+      "/Pattern CS",
+      "/P1 SCN",
+      "4 w",
+      "10 20 30 40 re",
+      "B",
+    ]);
+    expect(resource(page, "Pattern", "P1")?.number("PatternType")).toBe(2);
+    expect(
+      endsOf(canvas => canvas.drawRectangle({ ...box, stroke: RED_TO_BLUE, strokeWidth: 4 })),
+    ).toEqual([25, 18, 25, 62]);
+
+    // A line is flat, but not its width
+    expect(
+      endsOf(canvas =>
+        canvas.drawLine({
+          from: { x: 5, y: 9 },
+          to: { x: 25, y: 9 },
+          stroke: RED_TO_BLUE,
+          strokeWidth: 4,
+        }),
+      ),
+    ).toEqual([15, 7, 15, 11]);
+  });
+
+  it("have the gradient of their line where they are", () => {
+    const box = { x: 9, y: 9, width: 2, height: 2 };
+    const draw = (canvas: Canvas, more?: Partial<RectangleOptions>) =>
+      canvas.drawRectangle({ ...box, stroke: RED_TO_BLUE, strokeWidth: 2, ...more });
+
+    expect(endsOf(draw)).toEqual([10, 8, 10, 12]);
+    // Patterns stay where the page has them, whatever moves the drawing (8.7.3.1)
+    expect(endsOf(canvas => draw(canvas, { x: 10, y: 10, rotate: 180 }))).toEqual([9, 11, 9, 7]);
+    expect(
+      endsOf(canvas => canvas.drawGroup({ x: 20, y: 30, scale: 2 }, group => draw(group))),
+    ).toEqual([40, 46, 40, 54]);
+    expect(
+      endsOf(canvas =>
+        canvas.drawGroup({ x: 20 }, outer => outer.drawGroup({ y: 30 }, group => draw(group))),
+      ),
+    ).toEqual([30, 38, 30, 42]);
+    expect(
+      endsOf(canvas =>
+        canvas.drawPath("M9 9 h2 v2 h-2 Z", {
+          x: 5,
+          scale: 3,
+          stroke: RED_TO_BLUE,
+          strokeWidth: 2,
+        }),
+      ),
+    ).toEqual([35, 24, 35, 36]);
+
+    // Those that are mixed as a whole start with units of their own, and so do stamps
+    const page = newPage();
+
+    page.drawGroup({ x: 20, y: 30, opacity: 0.5 }, group =>
+      group.drawGroup({ x: 1 }, inner => draw(inner)),
+    );
+
+    const form = page.dict.dict("Resources")?.dict("XObject")?.stream("X1");
+
+    expect(endsIn(form?.dict.dict("Resources"), Matrix.identity)).toEqual([11, 8, 11, 12]);
+
+    const pdf = PdfDocument.create();
+    const stamp = pdf.createStamp({ width: 50, height: 70 });
+
+    draw(stamp);
+    pdf.addPage().drawStamp(stamp, { x: 90, y: 0 });
+    expect(endsIn(stamp.dict.dict("Resources"), new Matrix(1, 0, 0, -1, 0, 70))).toEqual([
+      10, 8, 10, 12,
+    ]);
+  });
+
+  it("leave out what has a gradient without colors", () => {
+    const errors: string[] = [];
+    const pdf = PdfDocument.create({ onError: error => errors.push(error.message) });
+    const page = pdf.addPage({ size: { width: 200, height: 100 } });
+    const box = { x: 0, y: 0, width: 10, height: 10 };
+    const none = { linear: [] };
+
+    page.drawRectangle({ ...box, fill: none });
+    page.drawRectangle({ ...box, fill: none, stroke: "#f00" });
+    page.drawRectangle({ ...box, fill: "#f00", stroke: none });
+    // These would not make sense without a color
+    page.drawLine({ from: { x: 0, y: 0 }, to: { x: 9, y: 9 }, stroke: none });
+    page.drawText("a", { x: 0, y: 0, color: none });
+
+    const lines = contentOf(page);
+
+    expect(errors).toHaveLength(5);
+    expect(lines.slice(2, 4)).toEqual(["q", "Q"]);
+    expect(lines.filter(line => /^([Sf]|.*(rg|RG))$/.test(line))).toEqual([
+      "1 0 0 RG",
+      "S",
+      "1 0 0 rg",
+      "f",
+      "0 0 0 RG",
+      "S",
+      "0 0 0 rg",
+    ]);
+  });
+
+  // The object of the pattern stayed in the document, and it could not be saved anymore
+  it("leave no gradient behind if there is an error", () => {
+    const pdf = PdfDocument.create();
+    const page = pdf.addPage();
+    const from = { x: Number.NaN, y: 0 };
+
+    expect(() => page.drawLine({ from, to: { x: 9, y: 9 }, stroke: RED_TO_BLUE })).toThrow(
+      "Not a position",
+    );
+    expect(() => pdf.save()).not.toThrow();
+  });
+
+  it("can be full of a drawing that is repeated", () => {
+    const page = newPage();
+    const fill = {
+      ...{ width: 4, height: 5, x: 1 },
+      pattern: (dot: Canvas) => dot.drawEllipse({ x: 2, y: 2, radius: 1, fill: "#f00" }),
+    };
+
+    page.drawRectangle({ x: 10, y: 20, width: 30, height: 40, fill, stroke: "#00f" });
+    expect(contentOf(page).slice(3, -2)).toEqual([
+      ...["/Pattern cs", "/P1 scn", "0 0 1 RG", "10 20 30 40 re", "B"],
+    ]);
+
+    const pattern = page.dict.dict("Resources")?.dict("Pattern")?.stream("P1");
+
+    expect(pattern?.dict.number("PatternType")).toBe(1);
+    expect(pattern?.dict.numbers("BBox")).toEqual([0, 0, 4, 5]);
+    expect([pattern?.dict.number("XStep"), pattern?.dict.number("YStep")]).toEqual([4, 5]);
+    // From the corner of the rectangle, with y going down as on the page
+    expect(pattern?.dict.numbers("Matrix")).toEqual([1, 0, 0, -1, 11, 80]);
+    expect(textOf(pattern?.data ?? new Uint8Array(0))).toContain("1 0 0 rg\n3 2 m");
+  });
+
+  // A pattern goes by where the content starts that it is in, and not by what has moved it since (8.7.3.1)
+  it("have such a drawing in the right place, wherever they are", () => {
+    const fill = { width: 4, height: 5, pattern: () => {} };
+    const box = { x: 1, y: 2, width: 30, height: 40, fill };
+    const matrixOf = (dict: PdfDict | undefined): readonly number[] | undefined =>
+      dict?.dict("Resources")?.dict("Pattern")?.stream("P1")?.dict.numbers("Matrix");
+    const page = newPage();
+
+    page.drawGroup({ x: 10, scale: 2 }, group => group.drawRectangle({ ...box, rotate: 90 }));
+    expect(matrixOf(page.dict)).toEqual([0, -2, -2, 0, 12, 96]);
+
+    const moved = newPage();
+
+    moved.drawPath("M0 0H1V1Z", { x: 10, y: 20, scale: 3, fill });
+    expect(matrixOf(moved.dict)).toEqual([3, 0, 0, -3, 10, 80]);
+
+    const mixed = newPage();
+
+    mixed.drawGroup({ x: 10, opacity: 0.5 }, group => group.drawRectangle(box));
+    expect(matrixOf(resource(mixed, "XObject", "X1"))).toEqual([1, 0, 0, 1, 1, 2]);
+
+    const stamp = PdfDocument.create().createStamp({ width: 50, height: 50 });
+
+    stamp.drawRectangle(box);
+    expect(matrixOf(stamp.dict)).toEqual([1, 0, 0, -1, 1, 48]);
+  });
+
+  it("show all of such a drawing, also if the first one is not on the page", () => {
+    const page = newPage();
+
+    page.drawRectangle({
+      ...{ x: -500, y: 0, width: 600, height: 10 },
+      fill: {
+        ...{ width: 4, height: 5 },
+        pattern: canvas => {
+          canvas.drawGroup({ opacity: 0.5 }, () => canvas.drawText("a", { x: 0, y: 0 }));
+        },
+      },
+    });
+
+    const pattern = page.dict.dict("Resources")?.dict("Pattern")?.stream("P1");
+    const group = pattern?.dict.dict("Resources")?.dict("XObject")?.stream("X1");
+
+    expect(group?.dict.numbers("BBox")).toEqual([0, 0, 4, 5]);
+  });
+
+  it("have gradients in such a drawing that stay in it", () => {
+    const page = newPage();
+
+    page.drawRectangle({
+      ...{ x: 50, y: 50, width: 60, height: 10 },
+      fill: {
+        ...{ width: 4, height: 6 },
+        pattern: canvas =>
+          canvas.drawRectangle({ ...AT, width: 4, height: 6, stroke: RED_TO_BLUE }),
+      },
+    });
+
+    const pattern = page.dict.dict("Resources")?.dict("Pattern")?.stream("P1");
+
+    expect(endsIn(pattern?.dict.dict("Resources"), Matrix.identity)).toEqual([2, -0.5, 2, 6.5]);
+  });
+
+  it("leave out a drawing that has no size, and go on", () => {
+    const errors: string[] = [];
+    const pdf = PdfDocument.create({ onError: error => errors.push(error.message) });
+    const page = pdf.addPage();
+    const box = { ...AT, width: 5, height: 5 };
+    const fill = { width: 0, height: 5, pattern: () => errors.push("drawn") };
+
+    page.drawRectangle({ ...box, fill });
+    page.drawRectangle({ ...box, fill, stroke: "#f00" });
+
+    const lines = contentOf(page);
+
+    expect(errors).toEqual(["A pattern cannot be 0 × 5 large", "A pattern cannot be 0 × 5 large"]);
+    expect(lines.filter(line => /^([BSf]|.*(scn|RG))$/.test(line))).toEqual(["1 0 0 RG", "S"]);
+    expect(() => newPage().drawRectangle({ ...box, fill })).toThrow("A pattern cannot be");
+  });
+
+  it("do not take links along that are in such a drawing", () => {
+    const page = newPage();
+    const link = { url: "https://example.com" };
+
+    page.drawRectangle({
+      ...{ ...AT, width: 50, height: 50 },
+      fill: { width: 20, height: 20, pattern: canvas => canvas.drawText("a", { ...AT, link }) },
+    });
+    page.drawGroup({ mask: mask => mask.drawText("a", { ...AT, link }) }, () => {});
+    expect(page.dict.has("Annots")).toBe(false);
+  });
+
   it("turn around their position", () => {
     const [turn] = drawn(page =>
       page.drawRectangle({ x: 10, y: 20, width: 5, height: 5, rotate: 90 }),
@@ -133,7 +459,7 @@ describe("Shapes", () => {
 
     page.drawRectangle({ ...box, opacity: 0.5 });
     page.drawRectangle({ ...box, opacity: 0.5 });
-    page.drawRectangle({ ...box, blend: "color-dodge" });
+    page.drawRectangle({ ...box, blend: "ColorDodge" });
 
     const states = contentOf(page).filter(line => line.endsWith("gs"));
 
@@ -150,6 +476,16 @@ describe("Shapes", () => {
       "opacity",
     );
     expect(() => page.drawEllipse({ x: 0, y: 0, radiusX: 1 })).toThrow("radius");
+    expect(() => page.drawEllipse({ x: 0, y: 0, radius: 1, fill: { radial: ["#f00"] } })).toThrow(
+      "two colors",
+    );
+    expect(() =>
+      page.drawPath("M0 0 L5", { fill: { linear: ["#f00", "#00f"], angle: 90 } }),
+    ).toThrow("Not a path");
+    expect(() =>
+      page.drawPath("M0 0 H5 V5", { fill: { linear: ["#f00", "#00f"], angle: Number.NaN } }),
+    ).toThrow("Not a position");
+    expect(() => page.drawPath("M0 0H1V1", { stroke: "#000", miterLimit: 0 })).toThrow("miter");
     expect(() => page.drawLine({ from: { x: 0, y: 0 }, to: { x: 1, y: 1 }, dash: [0, 0] })).toThrow(
       "dashes",
     );
@@ -369,6 +705,151 @@ describe("Text on a page", () => {
     ]);
   });
 
+  it("can have a line around its letters, alone or with their color", () => {
+    const outline = { stroke: "#00f", strokeWidth: 2, join: "round" } as const;
+    const lines = drawn(page =>
+      page.drawText(["a", { text: "b", outline }, { text: "c", outline: { hollow: true } }], {
+        ...{ ...AT, size: 10, color: "#f00" },
+      }),
+    ).filter(line => !/(?:Tf|Tm)$/.test(line));
+
+    expect(lines).toEqual([
+      ...["BT", "1 0 0 rg", "(a) Tj", "ET"],
+      ...["q", "0 0 1 RG", "2 w", "1 j", "2 Tr", "BT", "1 0 0 rg", "(b) Tj", "ET", "Q"],
+      ...["q", "0 0 0 RG", "1 Tr", "BT", "1 0 0 rg", "(c) Tj", "ET", "Q"],
+    ]);
+    expect(() => newPage().drawText("a", { ...AT, outline: { strokeWidth: -1 } })).toThrow("wide");
+  });
+
+  it("can have a gradient as the line around its letters", () => {
+    const place = { x: 10, y: 20, size: 10 };
+    const outline = { stroke: RED_TO_BLUE, strokeWidth: 4, hollow: true };
+    const [x, top, , bottom] = endsOf(canvas => canvas.drawText("a", { ...place, outline }));
+    const [, first, , last] = endsOf(canvas =>
+      canvas.drawText("a", { ...place, color: RED_TO_BLUE }),
+    );
+
+    // Half of the line is around the letters
+    expect(x).toBeGreaterThan(10);
+    expect([first - top, bottom - last]).toEqual([2, 2]);
+
+    // Parts that have it for themselves do not share it, as with colors
+    const page = newPage();
+
+    page.drawText([{ text: "a", outline }, "b", { text: "c", outline }], place);
+    expect(page.dict.dict("Resources")?.dict("Pattern")?.size).toBe(2);
+  });
+
+  it("has no line below the space where it goes on in the next line", () => {
+    const boxes = (options: object) =>
+      drawn(page => page.drawText("aa bb  ", { x: 0, y: 0, size: 10, underline: true, ...options }))
+        .filter(line => line.endsWith("re"))
+        .map(line => Number(line.split(" ")[2]));
+
+    // Each "a" and "b" is 5.56 wide, and a space 2.78. It was below the space, and stood out
+    expect(boxes({ width: 15 })).toEqual([11.12, 16.68]);
+    // Spaces that somebody wants to have a line, such as in a form to print, still have one
+    expect(boxes({})).toEqual([30.58]);
+  });
+
+  describe("with a gradient", () => {
+    // All letters of Courier are 0.6 wide
+    const at = { x: 10, y: 20, font: "Courier", size: 10 } as const;
+    const color: Gradient = { linear: ["#f00", "#00f"], angle: 90 };
+
+    /** From where to where each gradient of a page goes, from left to right */
+    function widthsOf(draw: (page: PdfPage) => void, page = newPage()): number[][] {
+      draw(page);
+
+      const patterns = page.dict.dict("Resources")?.dict("Pattern");
+
+      return Array.from(patterns?.keys() ?? [], name => {
+        const matrix = Matrix.from(patterns?.dict(name)?.numbers("Matrix"));
+
+        return [0, 1].map(x => Math.round((matrix?.apply({ x, y: 0 }).x ?? 0) * 1000) / 1000);
+      });
+    }
+
+    it("has it over all of its lines", () => {
+      expect(widthsOf(page => page.drawText("ab\nabcd", { ...at, color }))).toEqual([[10, 34]]);
+      expect(widthsOf(page => page.drawText("ab\nabcd", { ...at, color, align: "right" }))).toEqual(
+        [[-14, 10]],
+      );
+      // Also over parts that only look different otherwise
+      expect(
+        widthsOf(page =>
+          page.drawText(["ab", { text: "cd", font: "Courier-Bold", underline: true }], {
+            ...at,
+            color,
+          }),
+        ),
+      ).toEqual([[10, 34]]);
+    });
+
+    it("has all of it in each part that asks for it", () => {
+      const part = { text: "bb", color };
+
+      expect(widthsOf(page => page.drawText(["a ", part, " ", part], at))).toEqual([
+        [22, 34],
+        [40, 52],
+      ]);
+
+      const link = { url: "https://example.com" };
+      const links = [{ text: "ab", link }, " ", { text: "cd", link }];
+
+      expect(widthsOf(page => page.drawText(links, { ...at, linkStyle: { color } }))).toEqual([
+        [10, 22],
+        [28, 40],
+      ]);
+    });
+
+    it("has it over all of the text also if parts have tags of their own", () => {
+      const page = PdfDocument.create({ tagged: true }).addPage();
+      const link = { url: "https://example.com" };
+
+      expect(
+        widthsOf(
+          () =>
+            page.drawText(["ab", { text: "cd", link }, "ef"], { ...at, color, linkStyle: false }),
+          page,
+        ),
+      ).toEqual([[10, 46]]);
+    });
+
+    it("has it from the top of its letters to their bottom", () => {
+      const page = newPage();
+      const { ascent, descent } = Font.standard("Courier").metrics;
+      const layout = page.drawText(
+        [
+          { text: "a", size: 40 },
+          { text: "b", color: RED_TO_BLUE, rise: 3 },
+        ],
+        at,
+      );
+      // And not from where the line starts, which is much higher
+      const bottom = 20 + layout.lines[0].baseline - 3;
+      const ends = endsIn(page.dict.dict("Resources"), new Matrix(1, 0, 0, -1, 0, 100));
+
+      expect(ends[1]).toBeCloseTo(bottom - ascent / 100);
+      expect(ends[3]).toBeCloseTo(bottom - descent / 100);
+    });
+
+    it("has it in its lines too, and other colors after it", () => {
+      const lines = drawn(page => page.drawText([{ text: "ab", color, underline: true }, "c"], at));
+
+      expect(lines.filter(line => /(cs|scn|rg|Tj|^f)$/.test(line))).toEqual([
+        "/Pattern cs",
+        "/P1 scn",
+        "(ab) Tj",
+        "0 0 0 rg",
+        "(c) Tj",
+        "/Pattern cs",
+        "/P1 scn",
+        "f",
+      ]);
+    });
+  });
+
   it("can be measured before it is drawn", () => {
     const pdf = PdfDocument.create();
     const page = pdf.addPage();
@@ -377,6 +858,8 @@ describe("Text on a page", () => {
     expect(layout.lines).toHaveLength(2);
     expect(page.drawText(layout, { x: 0, y: 0 })).toBe(layout);
     expect(textIn(page)).toBe("some text");
+    // For those who only have something to draw on
+    expect(page.layoutText("some text", { width: 30 })).toEqual(layout);
   });
 });
 
@@ -437,6 +920,40 @@ describe("Groups", () => {
       drawn(page => page.drawGroup({ clip: { x: 1, y: 2, width: 3, height: 4 } }, () => {})),
     ).toEqual(["1 2 3 4 re", "W", "n"]);
     expect(drawn(page => page.drawGroup({ clip: "M0 0H5V5Z" }, () => {})).at(-3)).toBe("h");
+    expect(
+      drawn(page => page.drawGroup({ clip: "M0 0H5V5Z", clipRule: "evenodd" }, () => {})).at(-2),
+    ).toBe("W*");
+  });
+
+  it("show what their mask shows", () => {
+    const page = newPage();
+    const box = { ...AT, width: 20, height: 20 };
+
+    page.drawGroup(
+      {
+        ...{ x: 10, opacity: 0.5 },
+        mask: mask => {
+          mask.drawRectangle({ ...box, fill: "#fff" });
+          mask.drawText("M", AT);
+        },
+      },
+      group => group.drawRectangle(box),
+    );
+    page.drawRectangle({ ...box, opacity: 0.5 });
+
+    const resources = page.dict.dict("Resources");
+    const state = resources?.dict("ExtGState")?.dict("GS1");
+    const mask = state?.dict("SMask")?.stream("G");
+
+    expect(contentOf(page).slice(3, 6)).toEqual(["1 0 0 1 10 0 cm", "/GS1 gs", "/X1 Do"]);
+    expect(state?.number("ca")).toBe(0.5);
+    expect(state?.dict("SMask")?.name("S")).toBe("Luminosity");
+    expect(textOf(mask?.data ?? new Uint8Array(0))).toContain("1 1 1 rg\n0 0 20 20 re\nf");
+    expect(mask?.dict.dict("Group")?.name("CS")).toBe("DeviceRGB");
+    expect(mask?.dict.numbers("BBox")).toEqual([-10, 0, 190, 100]);
+    expect(mask?.dict.dict("Resources")?.dict("Font")?.size).toBe(1);
+    // The next one has the same opacity, but not the mask
+    expect(resources?.dict("ExtGState")?.dict("GS2")?.has("SMask")).toBe(false);
   });
 
   it("are mixed as a whole", () => {
@@ -454,6 +971,20 @@ describe("Groups", () => {
     // All of the page, seen from the group
     expect(form?.dict.numbers("BBox")).toEqual([-10, 0, 190, 100]);
     expect(form?.dict.dict("Resources")?.dict("Font")?.size).toBe(1);
+    expect(form?.dict.dict("Group")?.has("I")).toBe(false);
+  });
+
+  it("can be mixed without what is behind them", () => {
+    const page = newPage();
+
+    page.drawGroup({ isolate: true }, group => {
+      group.drawRectangle({ ...AT, width: 1, height: 1, blend: "Multiply" });
+    });
+
+    const form = page.dict.dict("Resources")?.dict("XObject")?.stream("X1");
+
+    expect(contentOf(page).slice(3, 4)).toEqual(["/X1 Do"]);
+    expect(form?.dict.dict("Group")?.get("I")).toBe(true);
   });
 
   it("belong to a layer", () => {
@@ -516,6 +1047,21 @@ describe("Stamps", () => {
     expect(
       textOf(stamp.ref.value instanceof PdfStream ? stamp.ref.value.data : bytesOf("")),
     ).toContain("0 0 9 9 re");
+  });
+
+  it("can be drawn on after the document was saved, which packs them", () => {
+    const pdf = PdfDocument.create();
+    const page = pdf.addPage();
+    const stamp = pdf.createStamp({ width: 100, height: 50 });
+
+    page.drawStamp(stamp, { x: 0, y: 0 });
+    stamp.drawText("The same words, the same words, the same words", { x: 0, y: 0, size: 4 });
+    pdf.save();
+    stamp.drawText("and more", { x: 0, y: 20, size: 4 });
+
+    expect(PdfDocument.load(pdf.save()).pages[0].readText().text).toBe(
+      "The same words, the same words, the same words\nand more",
+    );
   });
 
   it("stay in their document", () => {

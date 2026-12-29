@@ -27,12 +27,12 @@ for (const signature of await checkSignatures(contractFile, { trusted })) {
 ```
 
 **Anyone can make a certificate with any name.** `isTrusted` is only true if somebody whom you trust vouches for it:
-see [Find out who it was](../../docs/signatures.md#find-out-who-it-was).
+see [Find out who it was](https://vimutti77.github.io/kradat/guides/signatures.html#find-out-who-it-was).
 
 It reads `.p12` and `.pfx` files, also old ones from Windows, and works with keys from Web Crypto, from
 cloud services and on cards. A timestamp server can confirm the date, and signatures can be
-[checked for years](../../docs/signatures.md#keep-signatures-checkable-for-years), also after the certificates have
-expired. See [Signatures](../../docs/signatures.md) for all of it.
+[checked for years](https://vimutti77.github.io/kradat/guides/signatures.html#keep-signatures-checkable-for-years),
+also after the certificates have expired. See [Signatures](https://vimutti77.github.io/kradat/guides/signatures.html) for all of it.
 
 ## License
 

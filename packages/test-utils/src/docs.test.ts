@@ -3,14 +3,20 @@
 import { harfbuzz } from "@kradat/plugin-harfbuzz";
 import { thaiBreak } from "@kradat/plugin-thai-break";
 import * as signing from "@kradat/sign";
+import { verifyStandards } from "@kradat/standards";
+import { drawSvg, Svg } from "@kradat/svg";
+import * as variableFonts from "@kradat/variable-fonts";
+import { readWoff2 } from "@kradat/woff2";
 import { describe, it } from "bun:test";
 import * as kradat from "kradat";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { deflateSync } from "node:zlib";
 
-import { makeTrueType } from "./make-font";
+import { type GlyphSource, joinTables, makeTrueType, trueTypeTables } from "./make-font";
 import { makePng } from "./make-image";
+import { bytesOf } from "./make-pdf";
+import { makeFvar } from "./make-variable-font";
 
 const { Font, PdfDocument } = kradat;
 const files = [
@@ -18,6 +24,10 @@ const files = [
   "packages/plugin-harfbuzz/README.md",
   "packages/plugin-thai-break/README.md",
   "packages/sign/README.md",
+  "packages/standards/README.md",
+  "packages/svg/README.md",
+  "packages/variable-fonts/README.md",
+  "packages/woff2/README.md",
   ...readdirSync("docs")
     .filter(file => file.endsWith(".md"))
     .map(file => join("docs", file)),
@@ -27,11 +37,24 @@ const docs = files.map(file => ({ file, text: readFileSync(file, "utf8") }));
 const chars = [...new Set(docs.map(({ text }) => text).join("") + "… มะลิ ใจดี")].filter(
   char => char > " ",
 );
-const fontFile = makeTrueType([
+const box: [number, number, number, number] = [0, 0, 400, 500];
+const glyphs: GlyphSource[] = [
   { width: 500 },
   { chars: " ", width: 300 },
-  ...chars.map(char => ({ chars: char, width: /\p{M}/u.test(char) ? 0 : 500 })),
-]);
+  // PDF/A wants to see something for each letter
+  ...chars.map(char => ({
+    chars: char,
+    width: /\p{M}/u.test(char) ? 0 : 500,
+    box,
+  })),
+];
+const fontFile = makeTrueType(glyphs);
+
+/** A font with a weight from 100 to 900 */
+const variableFontFile = joinTables({
+  ...trueTypeTables(glyphs),
+  fvar: makeFvar([{ tag: "wght", min: 100, usual: 400, max: 900 }]),
+});
 
 /** A document with a form that is not filled in. */
 function makeForm(): Uint8Array {
@@ -50,6 +73,11 @@ function makeForm(): Uint8Array {
 
   return pdf.save();
 }
+
+const sentForm = bytesOf(
+  "%FDF-1.2\n1 0 obj<</FDF<</Fields[<</T(customer.name)/V(Mali)>><</T(agree)/V/Yes>>]>>>>endobj\n" +
+    "trailer<</Root 1 0 R>>",
+);
 
 const p12File = readFileSync("packages/sign/fixtures/rsa.p12");
 
@@ -111,6 +139,24 @@ class SampleWorker {
   }
 }
 
+interface SampleCanvas {
+  onclick?: (event: { offsetX: number; offsetY: number }) => Promise<void>;
+}
+
+/** What the examples use of PDF.js. It gets a document that can be read, and never draws */
+const pdfjs = {
+  GlobalWorkerOptions: {},
+  getDocument: ({ data }: { data: Uint8Array }) => {
+    const { pages } = PdfDocument.load(data);
+    const getPage = async (number: number) => ({
+      getViewport: () => pages[number - 1],
+      render: () => ({ promise: Promise.resolve() }),
+    });
+
+    return { promise: Promise.resolve({ getPage }) };
+  },
+};
+
 /** What the examples take for granted. */
 function samples(): Record<string, unknown> {
   const pdf = PdfDocument.create();
@@ -132,7 +178,15 @@ function samples(): Record<string, unknown> {
     ...kradat,
     harfbuzz,
     thaiBreak,
+    verifyStandards,
     ...signingSamples,
+    drawSvg,
+    Svg,
+    svgFile: "<svg><text>Total</text></svg>",
+    // The file is read, but it has only a few letters, and the examples need more
+    readWoff2: (file: Uint8Array) => readWoff2(file) && fontFile,
+    woff2File: readFileSync("packages/woff2/fixtures/outlines.woff2"),
+    ...variableFonts,
     pdf,
     page,
     file,
@@ -141,14 +195,26 @@ function samples(): Record<string, unknown> {
     formFile: makeForm(),
     contractFile,
     fontFile,
+    variableFontFile,
     font: Font.load(fontFile),
     japaneseFont: Font.load(fontFile),
     logo,
+    // What a server gets from a button in a form
+    request: { arrayBuffer: async () => sentForm.buffer },
     longText: "ค่าน้ำ and more ".repeat(100),
+    manyRows: Array.from({ length: 100 }, (_, i) => [`Item ${i}`, "1", "9.00"]),
     // As if the files were there, and without writing any
-    readFileSync: () => logo,
+    readFileSync: (name: string) => (name.endsWith(".pdf") ? file : logo),
     writeFileSync: () => undefined,
-    console: { log: () => undefined },
+    console: { log: () => undefined, warn: () => undefined },
+    document: {
+      createElement: () => ({ click: () => undefined }),
+      body: { append: () => undefined },
+    },
+    canvas: {},
+    scale: 1.5,
+    show: async () => undefined,
+    ...pdfjs,
     self: new WorkerSelf(),
     Worker: SampleWorker,
   };
@@ -167,7 +233,7 @@ for (const { file, text } of docs) {
         const given = samples();
         // In a block of its own, an example can use the same names
         const runnable = code
-          .replace(/^import .* from "(?:kradat|@kradat\/.*|node:fs)";$/gm, "")
+          .replace(/^import .* from "(?:kradat|@kradat\/.*|node:fs|pdfjs-dist)";$/gm, "")
           .replaceAll("import.meta.url", '"file:///app.ts"');
         const body = `"use strict"; return (async () => { ${runnable} })()`;
 
@@ -175,8 +241,9 @@ for (const { file, text } of docs) {
         // eslint-disable-next-line @typescript-eslint/no-implied-eval
         await new Function(...Object.keys(given), body)(...Object.values(given));
 
-        // As if a page had sent files to the example of a worker
+        // As if a page had sent files to the example of a worker, and somebody had clicked
         (given.self as WorkerSelf).onmessage?.({ data: [given.file, given.otherFile] });
+        await (given.canvas as SampleCanvas).onclick?.({ offsetX: 60, offsetY: 60 });
       });
     }
   });
