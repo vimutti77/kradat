@@ -39,10 +39,12 @@ import { type PageSize, sizeOf } from "./page-size";
 import { PageTree } from "./page-tree";
 import { saveSigned, type SignatureOptions, type SignBytes } from "./save-signed";
 import {
-  checkNames,
+  type CheckedDocument,
   claimedStandards,
   claimStandards,
+  isArchive,
   type PdfStandard,
+  type StandardCheck,
   standardError,
 } from "./standards";
 
@@ -147,8 +149,9 @@ export class PdfDocument {
   private isListShared = false;
   /** Differs from that of the file after `protect()` and `unprotect()` */
   private security: Security | undefined;
-  /** What `save()` has to check, because the caller asked for it */
+  /** What `save()` has to check again, because the file says it */
   private followed: readonly PdfStandard[] = [];
+  private standardCheck: StandardCheck | undefined;
   /** Whether a signature is being made, which the file is waiting for */
   private isSigning = false;
 
@@ -331,31 +334,37 @@ export class PdfDocument {
   }
 
   /**
-   * The standards that the document says it follows, such as `PDF/A-3u`. To set them, the document
-   * needs the plugin of `@kradat/standards`.
+   * The standards that the document says it follows, such as `PDF/A-3u`. For a file that you have
+   * opened, that does not mean that it is true.
    *
-   * Set `PDF/A-3u` for a document that is to be kept for years. `save()` then adds what the standard
-   * asks for. If there is something in the document that it does not allow, that is a `PdfError` with
-   * the code `standard`, or `onError` decides. For a file that you have opened, nothing is checked
-   * until you set them.
+   * `verifyStandards()` of `@kradat/standards` makes documents that follow them.
    */
   get standards(): string[] {
-    return this.followed.length > 0 ? [...this.followed] : claimedStandards(this.info);
+    return claimedStandards(this.info);
   }
 
-  set standards(value: readonly PdfStandard[]) {
-    checkNames(value);
+  /**
+   * Say in the file which standards it follows: those that `check` finds nothing against. `save()`
+   * asks it again, because the document can change until then. This is for `verifyStandards()` of
+   * `@kradat/standards`, which knows the rules.
+   *
+   * @returns Those that it says now
+   */
+  claimStandards(standards: readonly PdfStandard[], check: StandardCheck): PdfStandard[] {
+    this.context.settle();
+    this.followed = [];
 
-    if (value.length === 0) {
-      claimStandards(this.info, []);
-    } else if (!this.context.plugins.followStandards) {
-      throw new PdfError(
-        "invalid-use",
-        `${value.join(" and ")} needs @kradat/standards: PdfDocument.create({ plugins: [standards()] })`,
-      );
-    }
+    const passed = this.checkStandards(
+      standards,
+      check,
+      this.isUpdated,
+      "\nIt does not say that it is",
+    );
 
-    this.followed = [...value];
+    this.followed = passed;
+    this.standardCheck = check;
+
+    return [...passed];
   }
 
   /** Add an empty page. */
@@ -564,9 +573,14 @@ export class PdfDocument {
     return this.store.source?.xrefStart !== undefined && this.security === this.store.security;
   }
 
+  /** Whether `save()` adds changes behind the file if nobody says it */
+  private get isUpdated(): boolean {
+    return this.isSigned && this.canSaveIncrementally;
+  }
+
   /** The document as a file. */
   save(options: SaveOptions = {}): Uint8Array<ArrayBuffer> {
-    const { incremental = this.isSigned && this.canSaveIncrementally, objectStreams } = options;
+    const { incremental = this.isUpdated, objectStreams } = options;
 
     this.checkSigning();
 
@@ -644,7 +658,13 @@ export class PdfDocument {
       this.tree.repair();
     }
 
-    const isFollowed = this.followStandards(incremental);
+    const isFollowed =
+      this.standardCheck !== undefined &&
+      this.followed.length > 0 &&
+      this.checkStandards(
+        ...([this.followed, this.standardCheck, incremental] as const),
+        "\nThe file was saved, but does not say that it is",
+      ).length > 0;
 
     if (!incremental) {
       if (isFollowed) {
@@ -667,22 +687,71 @@ export class PdfDocument {
     return writeUpdate(store);
   }
 
-  /** @returns Whether there are standards to follow, and the document does it */
-  private followStandards(incremental: boolean): boolean {
-    const { store, context, info, followed } = this;
+  /**
+   * Look which standards the document follows, and say that in its metadata.
+   *
+   * @param outcome What it means for the file if there are others
+   */
+  private checkStandards(
+    standards: readonly PdfStandard[],
+    check: StandardCheck,
+    incremental: boolean,
+    outcome: string,
+  ): PdfStandard[] {
+    const { store, context, info } = this;
+    const document: CheckedDocument = {
+      objects: store,
+      catalog: this.catalog,
+      info,
+      pages: this.tree.entries,
+      describeProperties: () => info.describeProperties(),
+      takeUndescribed: () => context.tags?.takeUndescribed() ?? new Map(),
+      warn: message => context.warn(new PdfError("standard", message), [message]),
+    };
+    const broken: Array<{ standard: PdfStandard; problems: string[] }> = [];
+    const passed: PdfStandard[] = [];
 
-    if (followed.length === 0) {
-      return false;
+    for (const standard of new Set(standards)) {
+      const problems = [
+        ...this.problemsOfFile(standard, incremental),
+        ...check(document, standard),
+      ];
+
+      if (problems.length > 0) {
+        broken.push({ standard, problems });
+      } else {
+        passed.push(standard);
+      }
     }
 
-    const problems: string[] = [];
+    if (broken.length > 0) {
+      const error = standardError(broken);
 
-    if (this.security) {
+      context.report(error, [error.message], outcome);
+    }
+
+    // Others would trust a file that says it, although it is not true
+    claimStandards(info, passed);
+
+    return passed;
+  }
+
+  /** What a standard does not allow in how the file is written, and not in what it has */
+  private problemsOfFile(standard: PdfStandard, incremental: boolean): string[] {
+    const { security, store } = this;
+    const problems: string[] = [];
+    const isForArchives = isArchive(standard);
+
+    if (security && isForArchives) {
       problems.push("The document: it is protected. Remove that with unprotect()");
+    } else if (security?.dict.number("R") === 6) {
+      problems.push('The document: its protection is newer than PDF/UA-1. Use "aes-128"');
+    } else if (security?.permissions.accessibility === false) {
+      problems.push("The document: its protection does not allow screen readers");
     }
 
     if (!incremental) {
-      if (this.isSigned && !this.isSigning) {
+      if (isForArchives && this.isSigned && !this.isSigning) {
         problems.push("The document: it is signed, and that ends when the file is written anew");
       }
     } else if (Number(this.version) > 1.7 || store.source?.prefix.length) {
@@ -691,27 +760,7 @@ export class PdfDocument {
       );
     }
 
-    const document = {
-      objects: store,
-      catalog: this.catalog,
-      pages: this.tree.entries,
-      describeProperties: () => info.describeProperties(),
-    };
-
-    problems.push(...(context.plugins.followStandards?.(document, followed) ?? []));
-
-    const isFollowed = problems.length === 0;
-
-    if (!isFollowed) {
-      const error = standardError(followed, problems);
-
-      context.report(error, [error.message], "\nThe file was saved, but does not say that it is");
-    }
-
-    // Others would trust a file that says it, although it is not true
-    claimStandards(info, isFollowed ? followed : []);
-
-    return isFollowed;
+    return problems;
   }
 
   private get store(): ObjectStore {

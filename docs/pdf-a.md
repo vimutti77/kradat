@@ -12,43 +12,46 @@ npm install kradat @kradat/standards
 ```
 
 ```ts
-import { standards } from "@kradat/standards";
+import { verifyStandards } from "@kradat/standards";
 import { Font, PdfDocument } from "kradat";
 
-const pdf = PdfDocument.create({ plugins: [standards()] });
+const pdf = PdfDocument.create();
 
-pdf.standards = ["PDF/A-3u"];
-pdf.info.title = "Invoice 42";
 pdf.addPage().drawText("Invoice 42", { x: 40, y: 40, font: Font.load(fontFile) });
+verifyStandards(pdf, ["PDF/A-3u"], { title: "Invoice 42" });
 
 const bytes = pdf.save();
 ```
 
-`save()` adds what the standard asks for. If there is something in the document that it does not allow, that is a
-`PdfError` with the code `standard`. Its message lists what that is, and on which page.
+Call `verifyStandards()` when everything is drawn. It adds what the standard asks for. If there is something in the
+document that it does not allow, that is a `PdfError` with the code `standard`. Its message lists what that is, and on
+which page.
 
 In production, that [is no reason to stop](documents.md#what-is-no-reason-to-stop): there is a warning in the console, and
-you get a file that everyone can open, but that **does not say that it is PDF/A**. Otherwise, an archive or a tax office
-would be the first to notice. If you have no use for such a file, stop:
+you can save a file that everyone can open, but that **does not say that it is PDF/A**. Otherwise, an archive or a tax
+office would be the first to notice. The result tells you:
 
 ```ts
-const pdf = PdfDocument.create({
-  plugins: [standards()],
-  onError: error => {
-    throw error;
-  },
-});
+const pdf = PdfDocument.load(file, { onError: error => console.log(error.message) });
+const passed = verifyStandards(pdf, ["PDF/A-3u"]);
+
+if (!passed.includes("PDF/A-3u")) {
+  console.log("This invoice is not for the archive");
+}
 ```
 
-There are two that you can choose:
+What you draw after that can break a rule, too. So `save()` looks again, and the file never says too much.
 
-|            | Attachments                       |
-| ---------- | --------------------------------- |
-| `PDF/A-2u` | Only files that are PDF/A as well |
-| `PDF/A-3u` | Files of any kind                 |
+There are four that you can choose:
+
+|                        | Attachments                       |
+| ---------------------- | --------------------------------- |
+| `PDF/A-2u`, `PDF/A-2a` | Only files that are PDF/A as well |
+| `PDF/A-3u`, `PDF/A-3a` | Files of any kind                 |
 
 The "u" means that all text can be copied and searched. Such a file also fulfils the level "b", which many
-offices ask for. Level "a" also asks for [tags](accessibility.md), and Kradat [does not check that yet](roadmap.md).
+offices ask for. The "a" also asks for [tags](accessibility.md). For a document that people can read with a screen reader,
+add [PDF/UA](accessibility.md#pdfua-check-it), which asks for more: `["PDF/A-3a", "PDF/UA-1"]`.
 
 ## What does not work
 
@@ -98,31 +101,32 @@ pdf.info.setProperties({
 });
 ```
 
-Kradat does not make the XML, and does not check it. Set `pdf.standards = ["PDF/A-3u"]` for these documents, too.
+Kradat does not make the XML, and does not check it. Call `verifyStandards(pdf, ["PDF/A-3u"])` for these documents, too.
 
 ## Sign one
 
-Set the standard first, and then [sign](signatures.md). The signed file is PDF/A as well.
+Call `verifyStandards()` first, and then [sign](signatures.md). The signed file is PDF/A as well.
 
 ## Files that you have
 
-`pdf.standards` is what a file says about itself, and needs no plugin to read it. That can be any of them, such as
-`PDF/A-1b`, and does not mean that it is true.
+`pdf.standards` is what a file says about itself. That can be any of them, such as `PDF/A-1b`, and does not mean that it is
+true.
 
-You can set it for a file that you have opened. Kradat then puts right what nobody sees, and lists the rest. If a
-font is missing in the file, the program that the file comes from has to make it anew.
+`verifyStandards()` puts right what nobody sees in the file, and lists the rest. If a font is missing in the file, the
+program that the file comes from has to make it anew.
 
 ```ts
 const pdf = PdfDocument.load(contractFile, {
-  plugins: [standards()],
   onError: error => console.log(error.message),
 });
 
 console.log(pdf.standards);
 
-pdf.standards = ["PDF/A-2u"];
+verifyStandards(pdf, ["PDF/A-2u"]);
 pdf.save({ incremental: false });
 ```
+
+If a file should no longer say anything, use an empty list: `verifyStandards(pdf, [])`.
 
 Kradat knows what its own documents can have, and what is usual in other files. It does not know every rule of the
 standard, for example about JPEG 2000 and inks for printing. To be sure about files from other programs, check them
