@@ -6,7 +6,9 @@ import type { Tag } from "../graphics/tags";
 import { parseDate } from "../syntax/date";
 import { PdfDict, PdfName, PdfRef, PdfString, type PdfValue, toDict } from "../syntax/values";
 import type { Quad } from "../text/page-text";
+import type { ReplyOptions } from "./annotations";
 import { drawAppearance, HIDDEN, NO_VIEW } from "./appearance";
+import { fileName, PdfAttachment } from "./attached-file";
 import type { Destination } from "./destination";
 import { drawMarkup, type MarkupStyle } from "./markup";
 import { shapeOf } from "./shapes";
@@ -133,14 +135,32 @@ export class PdfAnnotation {
     return this.page.annotations.where(dict => answeredBy(dict) === this.dict);
   }
 
+  /**
+   * Answer it. Viewers list the answers with the comment, and show nothing of them on the page. If the
+   * comment belongs together with another one, such as a line through a text with the text that takes
+   * its place, the answer can be for the other one, which viewers look at.
+   *
+   * @param contents The text of the answer
+   */
+  reply(contents: string, options: ReplyOptions = {}): PdfAnnotation {
+    return this.page.annotations.addReply(this, contents, options);
+  }
+
+  /** The file of a comment that has one, as `addFile()` makes them. It is not in `pdf.attachments`. */
+  get file(): PdfAttachment | undefined {
+    const file = this.type === "FileAttachment" ? this.dict.dict("FS") : undefined;
+
+    return file?.has("EF") ? new PdfAttachment(fileName("", file), file) : undefined;
+  }
+
   /** Remove it from the page, with the answers to it. */
   remove(): void {
     removeAll(this.page, [this]);
   }
 
   /**
-   * Make what it looks like a part of the page, and remove the annotation. Gives false, and
-   * changes nothing, if nobody can say how it looks.
+   * Make what it looks like a part of the page, and remove the annotation with its answers, and its
+   * file if it has one. Gives false, and changes nothing, if nobody can say how it looks.
    */
   flatten(): boolean {
     const isDrawn = this.draw();
@@ -155,6 +175,11 @@ export class PdfAnnotation {
   /** @internal Draw what it looks like on the page. Gives false if nobody can say it. */
   draw(): boolean {
     const { page, dict } = this;
+
+    // Viewers only list most answers. If they were gone, nothing on the page would have their text
+    if (this.replyTo && !(this.visible && this.box.width > 0 && this.box.height > 0)) {
+      return false;
+    }
 
     if (drawAppearance(page, dict, () => this.flatTag)) {
       return true;

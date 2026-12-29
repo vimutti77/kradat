@@ -65,6 +65,21 @@ export function textNumberOf(
   return undefined;
 }
 
+/** A date that can be written. `new Date("")` is none. */
+export function dateOf(
+  date: Date | undefined,
+  reporter: Reporter,
+  outcome = ". It is as without it",
+): Date | undefined {
+  if (date === undefined || !Number.isNaN(date.getTime())) {
+    return date;
+  }
+
+  reportValue(reporter, "Not a date: it does not say when that is", outcome);
+
+  return undefined;
+}
+
 /** The size of a text */
 export function textSizeOf(size: number, reporter: Reporter): number {
   if (size > 0 && size < Infinity) {

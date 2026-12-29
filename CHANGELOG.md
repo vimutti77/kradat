@@ -125,8 +125,12 @@ still change, and this says what you have to change then.
   [revoked the certificate](docs/signatures.md#revoked-certificates), and what nobody knows is not trusted.
 - New: signatures that can be [checked for years](docs/signatures.md#keep-signatures-checkable-for-years), also after the
   certificates have expired: the `level` `B-LT` or `B-LTA` for `sign()`, and `extendSignatures()` for files that are
-  signed already.
-  `addTimestamp()` confirms when a document was there.
+  signed already. `addTimestamp()` confirms when a document was there.
+- New: comments can have [answers](docs/annotations.md#read-change-and-remove) with `annotation.reply()`, and `addFile()` puts
+  a file on a page. `annotation.file` reads one.
+- Flattening comments leaves files on a page as they are, like links. Only their paper clip was left, and nobody could open
+  the file anymore. It also no longer gives back answers that are gone with their comment.
+- A date that is none, such as `new Date("")`, no longer stops production. It is left out with a warning.
 
 ## 0.1.0
 
