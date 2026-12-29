@@ -806,6 +806,11 @@ describe("content", () => {
     const [on, off] = [pdf.layers.add("On"), pdf.layers.add("Off", { visible: false })];
     const [and, or, not] = ["And", "Or", "Not"].map(name);
     const endless: PdfValue[] = [not];
+    // Rules that have the same ones ten times. Each level took ten times as long
+    const large = Array.from({ length: 9 }).reduce<PdfValue[]>(
+      rule => [and, ...Array.from({ length: 10 }, () => rule)],
+      [and, on.ref],
+    );
     const rules: Record<string, PdfValue[]> = {
       both: [and, on.ref, off.ref],
       one: [or, on.ref, off.ref],
@@ -813,6 +818,8 @@ describe("content", () => {
       only: [and, on.ref, [not, off.ref]],
       unknown: [name("Xor"), off.ref],
       endless,
+      large,
+      hidden: [and, off.ref, large],
     };
     const words = Object.keys(rules).map(
       (word, i) => `/OC /${word} BDC BT /F 10 Tf ${at(10, 700 - i * 20, word)} ET EMC`,
@@ -836,7 +843,7 @@ describe("content", () => {
     );
     page.dict.set("Contents", stream(words.join(" ")));
 
-    expect(page.readText().text).toBe("one\nonly\nunknown\nendless");
+    expect(page.readText().text).toBe("one\nonly\nunknown\nendless\nlarge");
   });
 
   it("stands for what the file says", () => {

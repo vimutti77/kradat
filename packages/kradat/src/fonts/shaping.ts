@@ -136,6 +136,17 @@ export const NEEDS_PLUGIN = new RegExp(
 /** Whether a letter would be wrong if only the glyph for it was drawn */
 export const needsPlugin = (char: string): boolean => NEEDS_PLUGIN.test(char);
 
+/**
+ * How far a letter goes that a font without a glyph for this has no width for. Many viewers show it
+ * all the same, with a font of their own.
+ */
+export const widthWithoutGlyph = (char: string): number =>
+  // Vowels and tone marks go above or below the letter in front of them
+  /^\p{Mn}/u.test(char) ? 0 : FULL_WIDTH.test(char) ? 1000 : /^\p{Lu}/u.test(char) ? 750 : 600;
+
+const FULL_WIDTH =
+  /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Extended_Pictographic}]/u;
+
 /** One glyph for each character. This is all that most writing systems need. */
 export function shapeSimply(
   file: FontFile,
@@ -149,7 +160,9 @@ export function shapeSimply(
     if (!isInvisible(char)) {
       const glyph = glyphFor(file, char.codePointAt(0)!, direction);
 
-      glyphs.push({ glyph, text: char, advance: file.width(glyph) });
+      const advance = file.width(glyph) || (glyph === 0 ? widthWithoutGlyph(char) : 0);
+
+      glyphs.push({ glyph, text: char, advance });
     }
   }
 

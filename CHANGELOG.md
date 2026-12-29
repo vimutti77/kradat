@@ -18,7 +18,7 @@ still change, and this says what you have to change then.
 - New: [PDF/A](docs/pdf-a.md), for documents that are kept for years, and for invoices with XML such as Factur-X. The
   new package `@kradat/standards` makes them with `pdf.standards = ["PDF/A-3u"]`, and says what is not allowed.
 - New: [tags for screen readers](docs/accessibility.md). `PdfDocument.create({ tagged: true })` makes documents that
-  have them, and `tag` and `alt` say what a drawing is.
+  have them, and `tag` and `alt` say what a drawing is. There are also tags for tables of contents and footnotes.
 - What is drawn on a file that has tags gets one too, so that screen readers find it.
   `PdfDocument.load(file, { autoTag: false })` leaves that to you. Tags go together with the page or the comment that they
   are for.
@@ -30,6 +30,8 @@ still change, and this says what you have to change then.
   links look.
 - New: shapes, lines and text can have [gradients](docs/drawing.md#gradients), such as
   `fill: { linear: ["#06c", "#0cf"] }`, or `radial`.
+- New: [`page.drawTable()`](docs/drawing.md#tables) draws tables, also over several pages, with cells over several
+  columns and rows, and pictures in them. Screen readers know what the cells are.
 - New: comments can be [lines, arrows, rectangles, ellipses, polygons and handwriting](docs/annotations.md#highlight-and-comment):
   `page.annotations.addLine()` and others. `annotation.replies` has the answers to a comment.
 - New: a [reference](https://vimutti77.github.io/kradat/api/) of all methods and options, with their types
@@ -41,6 +43,8 @@ still change, and this says what you have to change then.
 - Documents with thousands of pages, form fields, attachments, links or comments do not take minutes anymore, and texts
   that go on over many pages neither. Merging 300 invoices that have an XML file each took 17 seconds, and takes 0.1 now.
 - WOFF2 fonts, with the new package `@kradat/woff2`: `Font.load(readWoff2(file))`.
+- What documents have in common, such as a logo or a font, is in the file only once after merging them: 300 invoices
+  with the same logo were 43 MB, and are 0.3 MB now.
 - New: `page.readText({ columns: false })` reads [row by row](docs/reading-text.md#columns-and-tables), for tables.
   `columns: { searchEffortLimit }` says how much to do to find columns.
 - Reading the text of a page with a wide table no longer takes minutes. It took 19 seconds for 20 columns, and almost
@@ -52,6 +56,9 @@ still change, and this says what you have to change then.
 - The signs in check boxes are drawn, and do not need the font ZapfDingbats anymore.
 - Files that are written anew have a page tree without damage, even if that of the original was damaged.
 - Damaged pages, fonts and PNG files no longer take minutes or all memory, and damaged keys and pictures give a `PdfError`.
+- Small files whose parts use each other many times no longer keep a server busy for years: rules about layers, bookmarks
+  in several lists, form fields, and what was added after a signature. Each bookmark is only in the first list that has
+  it.
 - Files with names that have no letters can be read again after they were saved.
 - Pages are found also if the page tree is damaged or lost, and form fields if the fields above them do not list them.
 - Much more text can be read: papers made with TeX, also with accents ("naïve", and not "na¨ıve") and old bitmap fonts,
@@ -59,11 +66,15 @@ still change, and this says what you have to change then.
 - Letters with several accents, such as "Ṝ" and "ậ", are not missing anymore if the font has them with only one of the
   accents. "Ș" and "Ț" have a comma, and not a cedilla, if the font has one.
 - Accents are on the letter also where a font divides it into several glyphs.
+- Letters that a standard font such as Helvetica does not have were all written as the first of them in production, and over
+  each other: "ССССССС" instead of "СУВОРОВ". Now each is written as itself, and many viewers can show it.
 - Some protected files could not be opened anymore after they were saved.
 - Lines under a text no longer go on below the space where the text goes on in the next line.
 - A link or a bookmark to a page of another document is an error at once, and not when the document is saved.
 - `pdf.flatten()` leaves form fields above the comments, as viewers show them, and draws the boxes around the check marks
   of files made with TCPDF.
+- The text of form fields is where Acrobat puts it, and as large. Before, there was less room for it, so that some texts of
+  several lines went on in the next line earlier.
 - Flattening also draws lines, shapes, arrows and handwriting of files that do not say how they look. Highlights like
   that are no longer drawn if they are hidden, and a color that does not exist is not an error anymore.
 - `page.drawPage()` with a page of another document leaves hidden layers hidden.
@@ -71,6 +82,9 @@ still change, and this says what you have to change then.
   printing. `layer.visible` is right for such layers too.
 - A comment that is removed takes the answers to its answers along, and not only its own.
 - Pages with a `UserUnit`, such as large plans, have the size that viewers show, and what you draw on them does too.
+- Going on with the `rest` of a text comes to an end, also if no page has space for even one line. There were new pages
+  until no memory was left.
+- A link that a stamp gets later is no longer in the corner of a page if the drawing with the stamp was left out.
 - An empty path with a gradient no longer covers all of the page, and a `scale` that is not a number no longer damages it.
 
 ## 0.1.0

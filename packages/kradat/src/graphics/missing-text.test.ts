@@ -88,6 +88,33 @@ describe("what a document does with missing letters", () => {
     expect(warnings).toHaveLength(2);
   });
 
+  it("writes each letter as itself with a standard font, which many viewers can show then", () => {
+    process.env.NODE_ENV = "production";
+
+    const pdf = PdfDocument.create();
+    const page = pdf.addPage();
+    const style = { size: 10, font: Font.standard("Helvetica") };
+    const { width } = page.drawText("СУд 漢ที่x", { x: 20, y: 20, ...style });
+
+    page.drawText("only Latin", { x: 20, y: 50, font: Font.standard("Courier") });
+
+    // Capital letters, a small one, a space, one as wide as high, one with two marks above it, and x
+    expect(width).toBeCloseTo(7.5 + 7.5 + 6 + 2.78 + 10 + 6 + 0 + 0 + 5);
+
+    const again = PdfDocument.load(pdf.save()).pages[0];
+    const [line] = again.readText().lines;
+    const fonts = again.dict.dict("Resources")?.dict("Font");
+    const [foreign, latin] = fonts?.keys().map(key => fonts.dict(key)) ?? [];
+
+    // All that are missing had the code of the first one, and were over each other
+    expect(line.text).toBe("СУд 漢ที่x");
+    expect(line.box.width).toBeCloseTo(width, 1);
+    expect(foreign?.array("Widths")).toHaveLength(256);
+    expect(foreign?.dict("FontDescriptor")?.has("FontFile2")).toBe(false);
+    expect(latin?.has("Widths")).toBe(false);
+    expect(latin?.has("FontDescriptor")).toBe(false);
+  });
+
   it("tells the console about each letter once", () => {
     process.env.NODE_ENV = "production";
 

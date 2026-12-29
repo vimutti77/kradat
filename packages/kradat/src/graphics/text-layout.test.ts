@@ -242,6 +242,58 @@ describe("layoutText", () => {
     );
   });
 
+  it("goes on with a line at least if there was no space on the page before", () => {
+    // Whoever added pages until nothing was left never came to an end
+    const lay = (content: TextContent, options: TextOptions) => {
+      const errors: string[] = [];
+      const pages: string[][] = [];
+      let rest: TextContent | undefined = content;
+
+      while (rest && pages.length < 20) {
+        const page = layout(
+          rest,
+          { lineHeight: 1, ...options },
+          { report: ({ message }) => errors.push(message) },
+        );
+
+        pages.push(page.lines.map(({ text }) => text));
+        ({ rest } = page);
+      }
+
+      return { pages, errors };
+    };
+    const large: TextContent = ["a\nb\n", { text: "c\n", size: 30 }, "d\ne\nf"];
+
+    // One page can be low, because it is the end of one that has something else
+    expect(lay("a\nb", { height: 5 })).toEqual({
+      pages: [[], ["a"], ["b"]],
+      errors: ["A height of 5 has no space for a line of the text"],
+    });
+    // No page is empty, because it is known before that the third line has no space on the next one
+    expect(lay(large, { height: 24 })).toEqual({
+      pages: [["a", "b"], ["c"], ["d", "e"], ["f"]],
+      errors: ["A height of 24 has no space for a line of the text"],
+    });
+    expect(lay("a\nb", { maxLines: 0 })).toEqual({
+      pages: [[], ["a"], ["b"]],
+      errors: ["A text cannot go on with 0 lines"],
+    });
+    expect(lay([""], { height: 5 }).pages).toEqual([[], [""]]);
+    // Nothing is wrong with these
+    expect(lay("a\nb\nc", { height: 24 })).toEqual({ pages: [["a", "b"], ["c"]], errors: [] });
+  });
+
+  it("waits for the next page if only the end of this one is too low", () => {
+    const { rest } = layout("a\nb", { height: 5 });
+
+    expect(linesOf(rest!, { height: 50 })).toEqual(["a", "b"]);
+
+    // This one had space for a line, which others have taken
+    const next = layout("a\nb", { height: 15 });
+
+    expect(linesOf(next.rest!, { height: 5 })).toEqual([]);
+  });
+
   it("does not let missing letters pass", () => {
     expect(() => layout("abc ก ข ก", {}, { stopsAtMissing: true })).toThrow(
       "TestFont has no glyph for ก (U+0E01), ข (U+0E02). Add a font with them",
