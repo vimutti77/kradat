@@ -354,8 +354,15 @@ interface Gap {
  */
 const MAX_WORK = 500_000;
 
+/**
+ * How much of that work each fragment gives back, so that a table does not use up what the text below
+ * it needs. The work for a page still only grows with what is on it.
+ */
+const WORK_PER_FRAGMENT = 200;
+
 /** A vertical strip without text, with running text on both sides. */
-function findColumns(rows: readonly Row[], work = { left: MAX_WORK }): Columns | undefined {
+function findColumns(rows: readonly Row[], outerWork?: { left: number }): Columns | undefined {
+  const work = outerWork ?? { left: MAX_WORK };
   let best: Columns | undefined;
   let open: Array<Gap & { from: number }> = [];
 
@@ -369,6 +376,10 @@ function findColumns(rows: readonly Row[], work = { left: MAX_WORK }): Columns |
   };
 
   for (const [index, row] of rows.entries()) {
+    if (!outerWork) {
+      work.left = Math.min(Math.max(work.left, 0) + row.length * WORK_PER_FRAGMENT, MAX_WORK);
+    }
+
     const em = Math.min(...row.map(({ size }) => size));
     const [first] = row;
     const gaps: Gap[] = [

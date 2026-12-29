@@ -18,6 +18,8 @@ const FONT = "<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>";
 
 const place = { x: 10, y: 10, width: 50, height: 12 };
 
+const WORDS = "and then the river goes on through the hills";
+
 const numbers = (count: number): number[] => Array.from({ length: count }, (_, i) => i);
 
 /** The text of a very wide page */
@@ -201,6 +203,25 @@ describe("many", () => {
     // The time doubled with each column
     expect(readPage(`BT /F 7 Tf ${lines.join(" ")} ET`)).toBe(
       lines.map(() => cells.join(" ")).join("\n"),
+    );
+  });
+
+  it("columns of a table above text in columns", () => {
+    const put = (x: number, y: number, text: string) => `1 0 0 1 ${x} ${y} Tm (${text}) Tj`;
+    const table = numbers(40 * 16).map(i =>
+      put((i % 16) * 45, 990 - Math.floor(i / 16) * 15, "ipsum"),
+    );
+    const heading = put(0, 385, "A heading over all columns. ".repeat(8));
+    const columns = ["one", "two", "three"].map((name, column) =>
+      numbers(25).map(i => ({ x: column * 330, y: 365 - i * 14, text: `${name} ${i} ${WORDS}` })),
+    );
+    const text = columns.flat().map(({ x, y, text }) => put(x, y, text));
+    const content = [...table, "/F 10 Tf", heading, ...text].join(" ");
+
+    // The table used up all of the work for columns that have columns themselves, so these were a
+    // table as well, and read row by row
+    expect(readPage(`BT /F 7 Tf ${content} ET`).split("\n").slice(-75)).toEqual(
+      columns.flat().map(({ text }) => text),
     );
   });
 
