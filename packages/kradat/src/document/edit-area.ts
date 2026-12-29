@@ -23,7 +23,7 @@ import {
 } from "../syntax/values";
 import { ContentEditor, type OpenMark, spacingOf } from "../text/edit-content";
 import { isBlank, isMark } from "../text/letters";
-import { type PlacedGlyph, type ReadOptions, sizeOf } from "../text/read-glyphs";
+import { type FontCache, type PlacedGlyph, type ReadOptions, sizeOf } from "../text/read-glyphs";
 import { markOf } from "./page-content";
 import { usedResources } from "./used-resources";
 
@@ -31,11 +31,14 @@ import { usedResources } from "./used-resources";
 export interface AreaChanges {
   /** Objects that are not drawn there anymore, with what is drawn in their place */
   readonly replaced: Map<PdfDict, PdfRef | undefined>;
+  /** Properties of marks with words that can say what is gone */
+  readonly words: Set<PdfDict>;
   /** Of the page and of objects: the numbers of parts with tags that have less now, or nothing */
   readonly parts: Array<{ owner: PdfDict; cut: Set<number>; lost: Set<number> }>;
 }
 
 interface AreaOptions extends ReadOptions {
+  fonts: FontCache;
   region: Region;
   objects: ObjectStore;
   changes: AreaChanges;
@@ -120,6 +123,8 @@ export class AreaEditor extends ContentEditor<AreaMark> {
   ) {
     // Everything counts, also what is hidden now
     super({ ...area, isHidden: undefined });
+    // Viewers show nothing without a font, but others can read it. So it needs a place, too
+    this.state.font = area.fonts.get();
     this.own = area.resources.clone();
 
     for (const kind of ["XObject", "ExtGState", "Pattern"]) {
@@ -223,6 +228,9 @@ export class AreaEditor extends ContentEditor<AreaMark> {
         super.run(operator, operands, ...place);
         this.finishMark(start, end);
         break;
+      case "DP":
+        this.keepPoint(operands, ...place);
+        break;
       case "Do":
         this.drawAny(operands, ...place);
         break;
@@ -293,10 +301,20 @@ export class AreaEditor extends ContentEditor<AreaMark> {
       start: from,
       end: out.length,
       tag,
-      properties: toDict(
-        value instanceof PdfName ? resources.dict("Properties")?.get(value.text) : value,
-      ),
+      properties: propertiesOf(value, resources),
     });
+  }
+
+  /** Keep a point that has a mark (14.6.1), but no words of it. It has no size, so nobody knows what they are about. */
+  private keepPoint(operands: PdfValue[], resources: PdfDict, start: number, end: number): void {
+    const properties = propertiesOf(operands[1], resources);
+
+    if (properties && WORDS.some(key => properties.has(key))) {
+      this.area.changes.words.add(properties);
+      this.out.raw("\n").value(operands[0]).op("MP");
+    } else {
+      this.keep("DP", start, end);
+    }
   }
 
   private finishMark(start: number, end: number): void {
@@ -307,6 +325,12 @@ export class AreaEditor extends ContentEditor<AreaMark> {
     }
 
     const { number, properties, tag } = mark;
+    const hasWords = nameOf(tag) === "AF" || WORDS.some(key => properties?.has(key));
+
+    if (properties && hasWords) {
+      this.area.changes.words.add(properties);
+    }
+
     // Marks can be in each other, so this is written at the end, all at once
     const begin = (write: (out: ContentWriter) => ContentWriter) =>
       this.begins.push({
@@ -327,7 +351,7 @@ export class AreaEditor extends ContentEditor<AreaMark> {
     }
 
     // The words can say what is gone. Files can belong to a part of a page, too, such as the source of a formula
-    if (nameOf(tag) === "AF" || WORDS.some(key => properties?.has(key))) {
+    if (hasWords) {
       const entries = (properties?.entries() ?? []).filter(
         ([key, value]) => !WORDS.includes(key) && !(value instanceof PdfRef),
       );
@@ -819,6 +843,10 @@ export class AreaEditor extends ContentEditor<AreaMark> {
       .op("gs");
   }
 }
+
+/** The properties of a mark, which can have a name in the resources (14.6.2) */
+const propertiesOf = (value: PdfValue | undefined, resources: PdfDict): PdfDict | undefined =>
+  toDict(value instanceof PdfName ? resources.dict("Properties")?.get(value.text) : value);
 
 /** Put bytes and moves together that follow each other. */
 function joinItems(items: ReadonlyArray<number | number[]>): PdfArray {

@@ -166,6 +166,39 @@ describe("Flattening layers", () => {
     expect(pages[0].dict.dict("Resources")?.has("XObject")).toBe(false);
   });
 
+  // Lists of resources can have more than what is drawn with them. Everything of that stayed in the file
+  it("removes what they hide from the lists of others that do not draw it", () => {
+    const lists =
+      "/XObject<</X 8 0 R>>/Pattern<</P 9 0 R>>/ExtGState<</S 10 0 R>>/Properties<</W 11 0 R>>";
+    const secret = (entries: string) =>
+      streamSource("BT /F 9 Tf (Secret) Tj ET", `${entries}/Resources<</Font<</F ${FONT}>>>>`);
+    const pdf = PdfDocument.load(
+      makePdf({
+        objects: {
+          1: `<</Type/Catalog/Pages 2 0 R/AcroForm<</Fields[]/DR<<${lists}>>>>/OCProperties<</OCGs[6 0 R]/D<</OFF[6 0 R]>>>>>>`,
+          2: "<</Type/Pages/Kids[3 0 R 5 0 R]/Count 2>>",
+          3: `<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 100]/Contents 4 0 R/Resources<<${lists.replace("/W", "/Off 6 0 R/W")}>>>>`,
+          4: streamSource(
+            "/OC/Off BDC q /X Do /S gs /Pattern cs /P scn /Span/W BDC 0 0 9 9 re f EMC Q EMC",
+          ),
+          5: `<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 100]/Contents 7 0 R/Resources<<${lists}>>>>`,
+          6: "<</Type/OCG/Name(Hidden)>>",
+          7: streamSource("0 0 5 5 re f"),
+          8: secret("/Type/XObject/Subtype/Form/BBox[0 0 200 100]"),
+          9: secret("/PatternType 1/PaintType 1/TilingType 1/BBox[0 0 9 9]/XStep 9/YStep 9"),
+          10: "<</SMask<</S/Alpha/G 12 0 R>>>>",
+          11: "<</ActualText(Secret)>>",
+          12: secret("/Type/XObject/Subtype/Form/BBox[0 0 200 100]"),
+        },
+      }),
+    );
+
+    pdf.layers.flatten();
+
+    expect(everythingIn(pdf)).not.toContain("Secret");
+    expect(everythingIn(pdf)).toContain("0 0 5 5 re f");
+  });
+
   it("goes into objects, which can be in layers themselves", () => {
     const pdf = load(
       "/A Do /B Do /I Do",

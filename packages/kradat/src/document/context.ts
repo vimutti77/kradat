@@ -11,8 +11,8 @@ import type { PageTree } from "./page-tree";
 export class DocumentContext extends DrawingContext {
   /** Whether something was removed that nobody should find in the file anymore */
   isCleaned = false;
-  /** Objects that a page does not draw anymore, because a part of them had to go */
-  readonly replaced = new Set<PdfDict>();
+  /** What some page does not draw anymore, so that it must not stay in the lists of others either */
+  readonly gone = new Set<PdfDict>();
   /** The document knows them */
   pages: () => readonly PdfPage[] = () => [];
   parts!: () => { form: PdfForm; tree: PageTree };
@@ -40,9 +40,13 @@ export class DocumentContext extends DrawingContext {
   finish(): void {
     this.settle();
 
-    if (this.replaced.size > 0) {
-      forgetObjects(this.replaced, this.pages(), this.parts().tree);
-      this.replaced.clear();
+    if (this.gone.size > 0) {
+      forgetObjects({
+        gone: this.gone,
+        objects: this.objects,
+        tree: this.parts().tree,
+      });
+      this.gone.clear();
     }
   }
 

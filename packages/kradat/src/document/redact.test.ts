@@ -3,7 +3,7 @@ import { describe, expect, it } from "bun:test";
 
 import { PdfError } from "../syntax/errors";
 import { decodeStream } from "../syntax/filters";
-import { deref, PdfStream } from "../syntax/values";
+import { deref, PdfStream, toDict } from "../syntax/values";
 import type { Area } from "../text/page-text";
 import { PdfDocument } from "./document";
 import { pageContent } from "./page-content";
@@ -216,6 +216,13 @@ describe("Taking text out of a page", () => {
     page.redact(page.readText().find("two"));
 
     expect(contentOf(pdf)).toBe("BT /F 10 Tf 120 150 Td [(One )-1800( three)] TJ ET");
+  });
+
+  // No viewer shows it, but it stayed in the file, and other programs read it
+  it("finds text that has no font", () => {
+    expect(left("BT 20 50 Td (Secret) Tj 0 -40 Td (Shown) Tj ET", at(10, 40, 100, 20))).toMatch(
+      /^BT 20 50 Td \[-?[\d.]+\] TJ 0 -40 Td \(Shown\) Tj ET/,
+    );
   });
 
   it("finds letters whose font does not say how wide they are", () => {
@@ -497,6 +504,47 @@ describe("Taking parts of drawings out that are used again", () => {
     }
   });
 
+  // Programs often have one list of resources for everything. What is not drawn anymore stayed in the file with it
+  it("does not leave it in lists that patterns, fonts, comments and form fields have, too", () => {
+    const list = "/Resources 10 0 R";
+    const pdf = load("", "", {
+      1: "<</Type/Catalog/Pages 2 0 R/AcroForm<</Fields[]/DR 10 0 R>>>>",
+      3: `<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 100]/Contents 4 0 R${list}/Annots[9 0 R]>>`,
+      4: streamSource(
+        "/X Do /Pattern cs /P scn 100 50 9 9 re f BT /T 9 Tf 100 70 Td (a) Tj ET /S gs 0 90 9 9 re f",
+      ),
+      5: form("BT /F 10 Tf 20 20 Td (Secret) Tj ET", `/Resources<<${FONTS}>>`),
+      6: streamSource(
+        "0 0 1 1 re f",
+        `/PatternType 1/PaintType 1/TilingType 1/BBox[0 0 4 4]/XStep 4/YStep 4${list}`,
+      ),
+      7: `<</Type/Font/Subtype/Type3/FontBBox[0 0 1 1]/FontMatrix[1 0 0 1 0 0]/CharProcs<</a 8 0 R>>/Encoding<</Differences[97/a]>>/FirstChar 97/LastChar 97/Widths[1]${list}>>`,
+      8: streamSource("1 0 d0 0 0 2 2 re f"),
+      9: "<</Type/Annot/Subtype/Stamp/Rect[150 50 170 70]/AP<</N 11 0 R>>>>",
+      10: "<</Font<</T 7 0 R>>/XObject<</X 5 0 R>>/Pattern<</P 6 0 R>>/ExtGState<</S 12 0 R>>>>",
+      11: form("0 0 3 3 re f", list),
+      12: "<</SMask<</S/Alpha/G 13 0 R>>>>",
+      13: form("0 0 200 100 re f", list),
+    });
+
+    pdf.pages[0].redact(at(10, 10, 60, 30));
+
+    const file = everythingIn(pdf);
+
+    expect(file).not.toContain("Secret");
+
+    // Everything that is still used is there
+    for (const part of ["0 0 1 1 re", "0 0 2 2 re", "0 0 3 3 re", "0 0 200 100 re"]) {
+      expect(file).toContain(part);
+    }
+
+    const { DR } = Object.fromEntries(
+      PdfDocument.load(pdf.save()).catalog.dict("AcroForm")?.entries() ?? [],
+    );
+
+    expect(toDict(DR)?.dict("Font")?.keys()).toEqual(["T"]);
+  });
+
   it("looks into the shapes that make other things transparent", () => {
     const pdf = load("/S gs 0 0 200 100 re f", "/ExtGState<</S<</SMask<</S/Alpha/G 5 0 R>>>>>>", {
       5: form("BT /F 10 Tf 20 20 Td (Secret) Tj ET 0 0 5 5 re f", `/Resources<<${FONTS}>>`),
@@ -551,6 +599,27 @@ describe("What belongs to the text of a page", () => {
     // The text is gone with its element. What is left of it must not look like a text without a tag
     expect(contentOf(pdf)).toMatch(/\/Artifact BMC q BT [^()<>]* TJ ET Q EMC \/P <<\/MCID 1>> BDC/);
     expect(PdfDocument.load(pdf.save()).pages[0].readText().text).toBe("Shown");
+  });
+
+  // The words stayed in the list of the other page
+  it("goes with it: words in a list that other pages have, too", () => {
+    const pdf = load("/Span/W BDC BT /F 10 Tf 20 50 Td (One) Tj ET EMC", "", {
+      2: `<</Type/Pages/Kids[3 0 R 5 0 R]/Count 2/Resources<<${FONTS}/Properties<</W<</ActualText(Secret)>>>>>>>>`,
+      3: "<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 100]/Contents 4 0 R>>",
+      5: "<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 100]/Contents 6 0 R>>",
+      6: streamSource("0 0 5 5 re f"),
+    });
+
+    pdf.pages[0].redact(at(10, 40, 100, 20));
+
+    expect(everythingIn(pdf)).not.toContain("Secret");
+  });
+
+  it("goes with it: words at points, which nobody knows the place of", () => {
+    const content =
+      "/Span<</ActualText(Secret)>> DP /Point<</N 1>> DP BT /F 10 Tf 20 50 Td (One) Tj ET";
+
+    expect(left(content, at(10, 40, 100, 20))).toMatch(/^\/Span MP \/Point<<\/N 1>> DP BT/);
   });
 
   it("goes with it: copies of the page that programs keep", () => {

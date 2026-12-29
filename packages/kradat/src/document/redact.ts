@@ -8,6 +8,7 @@ import { type Area, quadsOf } from "../text/page-text";
 import { type AreaChanges, AreaEditor } from "./edit-area";
 import type { PdfPage } from "./page";
 import { pageContent, pageResources } from "./page-content";
+import { drawnBy } from "./used-resources";
 
 export interface RedactOptions {
   /** The color that covers the area. Defaults to black */
@@ -30,7 +31,7 @@ export function redact(page: PdfPage, areas: readonly Area[], options: RedactOpt
   context.settle();
 
   const region = new Region(quads);
-  const changes: AreaChanges = { replaced: new Map(), parts: [] };
+  const changes: AreaChanges = { replaced: new Map(), words: new Set(), parts: [] };
   const resources = pageResources(entry);
   const editor = new AreaEditor({
     resources,
@@ -48,7 +49,7 @@ export function redact(page: PdfPage, areas: readonly Area[], options: RedactOpt
   if (left) {
     page.replaceContent(left.content, left.resources);
     changeTags(page, changes);
-    changes.replaced.forEach((_, object) => context.replaced.add(object));
+    [...changes.replaced.keys(), ...changes.words].forEach(object => context.gone.add(object));
   }
 
   COPIES.forEach(key => dict.delete(key));
@@ -115,7 +116,7 @@ function changeTags({ context, dict }: PdfPage, { replaced, parts }: AreaChanges
     return;
   }
 
-  const shown = objectsIn(dict.dict("Resources"));
+  const shown = drawnBy([dict]);
 
   for (const { owner, cut, lost } of parts) {
     tags.forgetWords(owner, [...cut, ...lost]);
@@ -135,23 +136,4 @@ function changeTags({ context, dict }: PdfPage, { replaced, parts }: AreaChanges
       tags.lose(toDict(heir) ?? owner, lost);
     }
   }
-}
-
-/** All objects that content with these resources can draw. */
-function objectsIn(resources: PdfDict | undefined, found = new Set<PdfDict>()): Set<PdfDict> {
-  const states = resources?.dict("ExtGState")?.entries() ?? [];
-
-  for (const value of [
-    ...(resources?.dict("XObject")?.entries() ?? []).map(([, object]) => object),
-    ...states.map(([, state]) => toDict(state)?.dict("SMask")?.get("G") ?? null),
-  ]) {
-    const object = toDict(deref(value));
-
-    if (object && !found.has(object)) {
-      found.add(object);
-      objectsIn(object.dict("Resources"), found);
-    }
-  }
-
-  return found;
 }
