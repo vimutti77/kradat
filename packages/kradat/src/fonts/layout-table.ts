@@ -22,6 +22,8 @@ export interface Slot {
   ligature: number;
   /** For a ligature, how many letters it is made of. For a mark, which of them it belongs to */
   component: number;
+  /** For a glyph that was divided into several, which of them it is. 0 for the first and for all others */
+  part: number;
   /** How many glyphs before this mark the one is that it sits on. 0 for none */
   attached: number;
 }

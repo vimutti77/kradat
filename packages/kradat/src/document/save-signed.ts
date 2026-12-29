@@ -25,13 +25,20 @@ export interface SignatureOptions {
    * seen. Defaults to a new name.
    */
   field?: string;
-  /** What the dictionary of the signature has, such as `Filter` and `SubFilter` (12.8.1) */
+  /**
+   * What the dictionary of the signature has (12.8.1), such as `Filter` and `SubFilter`, which say
+   * how it is made
+   */
   entries: DictEntries;
-  /** How many bytes the signature can have */
+  /**
+   * How many bytes the signature can have. The file gets that much room for it. If the signature is
+   * larger, that is an error with the code `too-large`
+   */
   size: number;
   /**
    * Certify the document: say for all later versions of it which changes are allowed. Only the
-   * first signature can do that. `forms` is filling in and signing, `comments` is that as well
+   * first signature can do that. `forms` is filling in and signing, `comments` is that as well.
+   * Without it, the signature does not say anything about changes
    */
   allowedChanges?: AllowedChanges;
 }

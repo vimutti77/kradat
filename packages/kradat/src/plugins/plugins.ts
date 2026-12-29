@@ -7,7 +7,9 @@ import { PdfError } from "../syntax/errors";
 
 /** The pixels of an image. */
 export interface DecodedImage {
+  /** In pixels */
   width: number;
+  /** In pixels */
   height: number;
   /** Red, green, blue and opacity of each pixel, row by row from the top */
   rgba: Uint8Array;
@@ -15,7 +17,9 @@ export interface DecodedImage {
 
 /** The numbers of an image, for documents that say themselves which colors they are. */
 export interface DecodedSamples {
+  /** In pixels */
   width: number;
+  /** In pixels */
   height: number;
   /** How many bits each number has: 1 to 16 */
   bits: number;
@@ -27,7 +31,12 @@ export interface DecodedSamples {
 
 /** Reads images in a format that kradat does not know. */
 export interface ImageDecoder {
+  /**
+   * Whether a file has this format. Look only at its first bytes, because all images are asked
+   * about
+   */
   canDecode(file: Uint8Array): boolean;
+  /** Read the pixels of a file. */
   decode(file: Uint8Array): DecodedImage;
   /**
    * The same before its numbers become colors, for images in PDF files. Undefined if there are
@@ -57,6 +66,7 @@ export interface PdfPlugin {
    * each font. Spaces, digits and signs go along with the letters before them.
    */
   readonly createShaper?: (font: Uint8Array) => TextShaper;
+  /** Read images in a format that Kradat does not know */
   readonly imageDecoder?: ImageDecoder;
   /**
    * Add what standards such as PDF/A ask for when a document is saved, and list what they do not

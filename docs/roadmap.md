@@ -32,7 +32,7 @@ Not decided yet:
 - Images: read those with JBIG2, which scanners make
 - Images: the exact colors when those for printing become those of screens, with their color profile. The color of
   stencils, which are black now. Images in patterns
-- Drawing: gradients, tables. SVG files with a plugin
+- Drawing: tables. SVG files with a plugin. Gradients with colors that can be seen through more and more
 - Tags: take them along when pages are copied and merged. Say in the file that it follows PDF/UA. Footnotes and
   tables of contents
 - PDF/A: colors in CMYK, with a profile of the printer. Level "a", after the tags
@@ -42,5 +42,6 @@ Not decided yet:
 - Layers: remove the hidden ones for good
 - Speed: hashes and encryption in browsers, which run our own code. In Chrome, noble needs 6.4 ms to decrypt 1 MB, and
   we need 7.7. MD5 takes 2.1 ms instead of 1.2, and SHA-256 of a few bytes four times as long
-- Web pages: show the pages of a document: `@kradat/render`. Until then, an example with PDF.js
+- Web pages: show the pages of a document: `@kradat/render`. Until then, there is
+  [an example with PDF.js](documents.md#show-it-on-a-web-page)
 - Web pages: common work in a Web Worker, such as merging files and filling in forms: `@kradat/worker`

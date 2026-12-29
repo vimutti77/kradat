@@ -42,15 +42,18 @@ export type AnnotationType =
 export class PdfAnnotation {
   /** @internal */
   constructor(
+    /** The page that it is on */
     readonly page: PdfPage,
     /** The object of the annotation, for what this class does not cover */
     readonly dict: PdfDict,
   ) {}
 
+  /** The reference to its object, if it has one of its own. */
   get ref(): PdfRef | undefined {
     return this.page.context.objects.refOf(this.dict);
   }
 
+  /** What it is, such as `link` or `highlight`. */
   get type(): AnnotationType {
     return typeOf(this.dict);
   }
@@ -86,14 +89,17 @@ export class PdfAnnotation {
     this.touch();
   }
 
+  /** When it was made, if the file says so. */
   get created(): Date | undefined {
     return parseDate(this.dict.text("CreationDate"));
   }
 
+  /** When it was changed for the last time, if the file says so. */
   get modified(): Date | undefined {
     return parseDate(this.dict.text("M"));
   }
 
+  /** Its color, if the file says one. */
   get color(): Color | undefined {
     return colorFrom(this.dict.numbers("C"));
   }
@@ -203,7 +209,11 @@ export class PdfLink extends PdfAnnotation {
     return catalog && destinationOf(this.dict, catalog, pages());
   }
 
-  /** Let it lead to somewhere else. */
+  /**
+   * Let it lead to somewhere else.
+   *
+   * @param target A web address as `{ url }`, or a place in the document, such as `{ page }`
+   */
   setTarget(target: LinkTarget): void {
     setTarget(this.dict, target, this.page.context.objects);
   }

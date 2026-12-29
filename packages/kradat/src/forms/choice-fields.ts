@@ -13,6 +13,7 @@ export interface FieldOption {
 
 /** A field with options to choose from. */
 abstract class ChoiceField extends PdfField {
+  /** What people can choose from, in the order of the file. */
   get options(): FieldOption[] {
     const options = this.entry("Opt");
 
@@ -93,6 +94,7 @@ export class PdfDropdown extends ChoiceField {
     return this.has(Flag.editable);
   }
 
+  /** @internal */
   redraw(): void {
     const value = this.entry("V");
 
@@ -144,6 +146,7 @@ export class PdfListField extends ChoiceField {
     return this.has(Flag.multiple);
   }
 
+  /** @internal */
   redraw(): void {
     const value = this.entry("V");
 

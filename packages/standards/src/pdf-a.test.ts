@@ -10,6 +10,7 @@ import {
   PdfDocument,
   type PdfError,
   PdfName,
+  type PdfPage,
   type PdfRef,
   PdfStream,
 } from "kradat";
@@ -133,6 +134,32 @@ describe("PDF/A", () => {
     expect(problemsOf(pdf)).toEqual([
       "- Page 2: it has colors in CMYK, but the colors of the document are RGB",
     ]);
+  });
+
+  it("looks at the colors of gradients", () => {
+    const problem = "- Page 1: it has colors in CMYK, but the colors of the document are RGB";
+    const rgb = { linear: ["#f00", { gray: 1 }] } as const;
+    const cmyk = { linear: [{ cmyk: [0, 1, 0, 0] }, "#fff"] } as const;
+    const box = { x: 0, y: 0, width: 9, height: 9 };
+    const problemsWith = (draw: (page: PdfPage) => void) => {
+      const pdf = create();
+
+      draw(pdf.pages[0]);
+
+      return problemsOf(pdf);
+    };
+
+    expect(
+      problemsWith(page => {
+        page.drawRectangle({ ...box, fill: rgb, stroke: rgb });
+        page.drawText("Hello", { x: 10, y: 10, font, color: rgb });
+      }),
+    ).toEqual([]);
+    expect(problemsWith(page => page.drawRectangle({ ...box, fill: cmyk }))).toEqual([problem]);
+    expect(problemsWith(page => page.drawRectangle({ ...box, stroke: cmyk }))).toEqual([problem]);
+    expect(
+      problemsWith(page => page.drawText("Hello", { x: 10, y: 10, font, color: cmyk })),
+    ).toEqual([problem]);
   });
 
   it("does not list hundreds of problems", () => {
