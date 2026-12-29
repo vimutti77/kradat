@@ -211,6 +211,8 @@ class AnnotationCopier {
       }
     }
 
+    this.renameInActions([...newNames.values()]);
+
     for (const dict of new Set([
       ...this.fields.values(),
       ...nodes.flatMap(({ widgets }) =>
@@ -236,6 +238,29 @@ class AnnotationCopier {
         ? [{ from: name, to: change.to + name.slice(change.from.length) }]
         : [];
     });
+  }
+
+  /** Buttons name the fields that they send or empty. Without that, they would take others. */
+  private renameInActions(renamed: readonly Renamed[]): void {
+    const names = new Map(renamed.map(({ from, to }) => [from, to]));
+    const seen = new Set<PdfDict>();
+
+    for (const { dict } of this.annotations.values()) {
+      for (let action = dict.dict("A"); action && !seen.has(action); action = action.dict("Next")) {
+        seen.add(action);
+
+        const fields = action.array("Fields")?.map(item => {
+          const [top, ...rest] = item instanceof PdfString ? item.text.split(".") : [];
+          const name = names.get(top ?? "");
+
+          return name === undefined ? item : PdfString.ofText([name, ...rest].join("."));
+        });
+
+        if (fields) {
+          action.set("Fields", fields);
+        }
+      }
+    }
   }
 
   /** Let the name of a font lead to the same one as before. */

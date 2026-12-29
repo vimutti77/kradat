@@ -12,6 +12,9 @@ still change, and this says what you have to change then.
 - **To change:** `annotation.type` and the `style` of `addMarkup()` have the names of PDF files, as tags and
   attachments do: `Highlight`, `Underline`, `StrikeOut`, `Squiggly`, `Link` and `Stamp` instead of the same with a small
   first letter, `Text` instead of `note`, and `FreeText` instead of `textBox`.
+- **To change:** `blend` and the `fit` of links and bookmarks have the names of PDF files as well: `Multiply` instead of
+  `multiply`, `ColorDodge` instead of `color-dodge`, `Fit` instead of `page`, and `FitH` instead of `width`. The `fit` of
+  images stays as it is.
 - **To change:** wrong values for drawings and comments, such as the color `#red`, an `opacity` of 2, or an image that is
   damaged, are no longer an error in production, but [a warning](docs/documents.md#what-is-no-reason-to-stop), and
   something else takes their place. Throw them in `onError` if they have to stop your program.
@@ -40,6 +43,12 @@ still change, and this says what you have to change then.
   links look.
 - New: shapes, lines and text can have [gradients](docs/drawing.md#gradients), such as
   `fill: { linear: ["#06c", "#0cf"] }`, or `radial`.
+- New: [buttons in forms](docs/forms.md#a-button) that send, empty or print a form, or open a page. `readFdf()` reads on
+  the server what they send.
+- Fields that are added with a value get it back when somebody empties the form.
+- New: links and bookmarks can fit [all kinds of parts](docs/documents.md#bookmarks) of a page into the window, such as an area with
+  `FitR`. Bookmarks of other programs that do so no longer show the whole page after documents were merged.
+- Links and bookmarks to a place with a number like `NaN` no longer make it impossible to save the document in production.
 - New: [`page.drawTable()`](docs/drawing.md#tables) draws tables, also over several pages, with cells over several
   columns and rows, and pictures in them. Screen readers know what the cells are.
 - New: comments can be [lines, arrows, rectangles, ellipses, polygons and handwriting](docs/annotations.md#highlight-and-comment):
