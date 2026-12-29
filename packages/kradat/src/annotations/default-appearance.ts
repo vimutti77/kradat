@@ -1,8 +1,9 @@
 /** How viewers write text that people type, as `/DA` says it (ISO 32000-1, 12.7.3.3). */
 
-import { type Color, colorFrom } from "../graphics/color";
+import { type Color, colorFrom, componentsOf } from "../graphics/color";
 import { ContentWriter } from "../graphics/content";
 import { readContent } from "../graphics/read-content";
+import type { Reporter } from "../syntax/errors";
 import { PdfName, PdfString } from "../syntax/values";
 
 export interface DefaultAppearance {
@@ -32,8 +33,14 @@ export function readDefaultAppearance(source: PdfString | undefined): DefaultApp
   return look;
 }
 
-export function writeDefaultAppearance({ font = "Helv", size, color }: DefaultAppearance) {
-  const { bytes } = new ContentWriter().value(PdfName.of(font)).op("Tf", size).color(color, "fill");
+export function writeDefaultAppearance(
+  { font = "Helv", size, color }: DefaultAppearance,
+  reporter: Reporter,
+): PdfString {
+  const { bytes } = new ContentWriter()
+    .value(PdfName.of(font))
+    .op("Tf", size)
+    .color(componentsOf(color, reporter), "fill");
 
   // Viewers look for the operators, and some do so only within one line
   return new PdfString(bytes.subarray(0, -1).map(byte => (byte === 0x0a ? 0x20 : byte)));

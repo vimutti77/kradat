@@ -63,12 +63,13 @@ function unicodeTable(glyphs: readonly GlyphSource[]): number[] {
 export function joinTables(tables: Record<string, number[]>): Uint8Array {
   const entries = Object.entries(tables);
   const header = [...u32(0x00010000), ...u16(entries.length, 0, 0, 0)];
-  const data: number[] = [];
+  let data: number[] = [];
 
   for (const [tag, table] of entries) {
     header.push(...text(tag.padEnd(4)));
     header.push(...u32(0, 12 + entries.length * 16 + data.length, table.length));
-    data.push(...table, ...Array.from({ length: -table.length & 3 }, () => 0));
+    // Not with push(), which cannot take long tables on Node.js for Linux
+    data = [...data, ...table, ...Array.from({ length: -table.length & 3 }, () => 0)];
   }
 
   return Uint8Array.from([...header, ...data]);

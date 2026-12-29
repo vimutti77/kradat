@@ -1,0 +1,296 @@
+/** Colors that go over into others (ISO 32000-1, 8.7.4.5). */
+
+import { PdfError, type Reporter, reportValue } from "../syntax/errors";
+import type { ObjectStore } from "../syntax/store";
+import { PdfDict, PdfName, type PdfRef } from "../syntax/values";
+import { type Color, componentsOf, toInk } from "./color";
+import { roundMatrix } from "./content";
+import { type Box, Matrix, type Point } from "./matrix";
+
+/** A color of a gradient, and where it is: from 0 for the start to 1. Without that, they are spread evenly */
+export type GradientStop = Color | { color: Color; at: number };
+
+/** Colors along a line, as in CSS */
+export interface LinearGradient {
+  /** The colors, from the start to the end */
+  linear: readonly GradientStop[];
+  /** Where it goes to, in degrees clockwise: 0 is up, 90 to the right. Defaults to 180, which is down */
+  angle?: number;
+  radial?: never;
+}
+
+/** Colors from the middle outwards */
+export interface RadialGradient {
+  /** The colors, from the middle to the outside */
+  radial: readonly GradientStop[];
+  /**
+   * Where the last color is. With `sides`, the corners have it too. With `corners`, a rectangle has it
+   * only there, as in CSS, and a circle does not get to it. Defaults to `sides`
+   */
+  to?: "sides" | "corners";
+  /** Where the first color is, instead of the middle: from -1 for the left or the top to 1 */
+  focus?: Point;
+  linear?: never;
+}
+
+/** Colors that go over into others, along a line or from the middle outwards */
+export type Gradient = LinearGradient | RadialGradient;
+
+interface Stop {
+  color: readonly number[];
+  at: number;
+}
+
+/** By how many numbers a color has */
+const SPACES: Record<number, string> = { 1: "DeviceGray", 3: "DeviceRGB", 4: "DeviceCMYK" };
+
+export const isGradient = (color: Color | Gradient): color is Gradient =>
+  typeof color === "object" && ("linear" in color || "radial" in color);
+
+/** One color instead of a gradient, for what cannot have any. */
+export function firstColor(color: Color | Gradient | undefined): Color | undefined {
+  const first = color && isGradient(color) ? colorsOf(color)[0] : color;
+
+  return typeof first === "object" && "color" in first ? first.color : first;
+}
+
+/** What gradients need to know of their document */
+export interface GradientContext extends Reporter {
+  readonly objects: ObjectStore;
+  /** The same for what is no mistake */
+  warn: Reporter["report"];
+}
+
+/** A gradient that is in the file, and where something has it */
+export class PlacedGradient {
+  constructor(
+    /** The shading (8.7.4.3) */
+    readonly ref: PdfRef,
+    /** From its units to those of the drawing */
+    readonly matrix: Matrix,
+  ) {}
+}
+
+/** The gradients of a document. Those with the same colors are the same object, whatever has them. */
+export class DocumentGradients {
+  private readonly refs = new Map<string, PdfRef>();
+  private readonly patterns = new Map<string, PdfRef>();
+
+  constructor(private readonly context: GradientContext) {}
+
+  /** Let a gradient go over a box. Undefined if it has no colors. */
+  place(gradient: Gradient, box: Box): PlacedGradient | undefined {
+    const stops = this.stopsOf(colorsOf(gradient));
+
+    if (stops.length === 0) {
+      return undefined;
+    }
+
+    const isLinear = gradient.linear !== undefined;
+    const focus = this.focusOf(isLinear ? undefined : gradient.focus);
+    const key = JSON.stringify([isLinear, stops, focus]);
+    let ref = this.refs.get(key);
+
+    if (!ref) {
+      ref = this.context.objects.add(
+        new PdfDict({
+          ShadingType: isLinear ? 2 : 3,
+          ColorSpace: PdfName.of(SPACES[stops[0].color.length]),
+          // One long, or with a radius of 1. The matrix makes it as large as what it fills
+          Coords: isLinear ? [0, 0, 1, 0] : [...focus, 0, 0, 0, 1],
+          Function: functionOf(stops),
+          Extend: [true, true],
+        }),
+      );
+      this.refs.set(key, ref);
+    }
+
+    return new PlacedGradient(ref, gradientMatrix(gradient, box));
+  }
+
+  /**
+   * The gradient as a color for lines and letters, which are no frame for it.
+   *
+   * @param toContent From the units of the drawing to those that its content starts with. Patterns are
+   *   in those, whatever happens to them later (8.7.3.1)
+   */
+  patternOf({ ref, matrix }: PlacedGradient, toContent: Matrix): PdfRef {
+    const numbers = roundMatrix(matrix.then(toContent));
+    const key = [ref.num, ...numbers].join(" ");
+    let pattern = this.patterns.get(key);
+
+    if (!pattern) {
+      pattern = this.context.objects.add(
+        new PdfDict({ PatternType: 2, Shading: ref, Matrix: numbers }),
+      );
+      this.patterns.set(key, pattern);
+    }
+
+    return pattern;
+  }
+
+  /** Where the first color is, in a circle around 0, 0 with a radius of 1. */
+  private focusOf({ x, y }: Point = { x: 0, y: 0 }): [x: number, y: number] {
+    const distance = Math.hypot(x, y);
+
+    if (distance < 1) {
+      return [x, y];
+    }
+
+    // On the edge, there would be nothing on one side of it (8.7.4.5.4)
+    const message = `The focus of a gradient is inside of its circle, not at ${x}, ${y}`;
+    const scale = 0.99 / distance;
+
+    this.context.report(
+      new PdfError("invalid-use", message),
+      [message],
+      ". It is at the next place that it can have",
+    );
+
+    return Number.isFinite(scale) && scale > 0 ? [x * scale, y * scale] : [0, 0];
+  }
+
+  /** All colors with their places, from 0 to 1. None if there are no colors. */
+  private stopsOf(given: readonly GradientStop[]): Stop[] {
+    if (given.length < 2) {
+      reportValue(
+        this.context,
+        "A gradient needs two colors or more",
+        given.length === 0 ? ". It is left out" : ". It has the same color everywhere",
+      );
+
+      if (given.length === 0) {
+        return [];
+      }
+    }
+
+    const colors = this.sameKind(
+      given.map(stop =>
+        componentsOf(typeof stop === "object" && "color" in stop ? stop.color : stop, this.context),
+      ),
+    );
+    const places = this.placesOf(given);
+    const stops = colors.map((color, i): Stop => {
+      const at = places[i] ?? between(places, i);
+
+      places[i] = at;
+
+      return { color, at };
+    });
+
+    return [
+      { color: stops[0].color, at: 0 },
+      ...stops,
+      { color: stops[stops.length - 1].color, at: 1 },
+    ];
+  }
+
+  /** The places that are given, and those of the first and the last color. */
+  private placesOf(given: readonly GradientStop[]): Array<number | undefined> {
+    let last = 0;
+
+    return given.map((stop, i) => {
+      const at = typeof stop === "object" && "color" in stop ? stop.at : undefined;
+
+      if (at !== undefined && !(at >= last && at <= 1)) {
+        this.context.report(
+          new PdfError(
+            "invalid-use",
+            `The places of colors go up from 0 to 1, but there is ${at} in this gradient`,
+          ),
+          ["places of colors"],
+          ". The color is at the next place that it can have",
+        );
+      }
+
+      if (at === undefined || Number.isNaN(at)) {
+        return i === 0 ? 0 : i === given.length - 1 ? 1 : undefined;
+      }
+
+      // As in CSS, none is in front of the one before
+      last = Math.min(1, Math.max(last, at));
+
+      return last;
+    });
+  }
+
+  /** Colors in the same space, because a gradient has only one. */
+  private sameKind(colors: Array<readonly number[]>): Array<readonly number[]> {
+    const count = Math.max(...colors.map(color => color.length));
+    const others = colors.filter(color => color.length !== count);
+
+    // Black ink alone makes the same gray
+    if (count === 4 && others.some(color => color.some(value => value !== color[0]))) {
+      const message = "A gradient with colors for printing has other ones too";
+
+      this.context.warn(
+        new PdfError("invalid-use", message),
+        [message],
+        ". They are made with ink, and can look different from the same color elsewhere",
+      );
+    }
+
+    return colors.map(color =>
+      color.length === count ? color : count === 4 ? toInk(color) : [color[0], color[0], color[0]],
+    );
+  }
+}
+
+const colorsOf = (gradient: Gradient): readonly GradientStop[] =>
+  gradient.linear ?? gradient.radial;
+
+/** From the units of the gradient to a box that it goes over. */
+export function gradientMatrix(gradient: Gradient, { x, y, width, height }: Box): Matrix {
+  const middle = Matrix.translate(x + width / 2, y + height / 2);
+
+  if (gradient.linear === undefined) {
+    // The smallest ellipse with the same proportions that has the corners in it
+    const reach = gradient.to === "corners" ? Math.SQRT2 : 1;
+
+    return Matrix.scale((width / 2) * reach || 1, (height / 2) * reach || 1).then(middle);
+  }
+
+  const { angle = 180 } = gradient;
+  const turn = Matrix.rotate(angle - 90);
+  // So long that the corners have the first and the last color
+  const length = Math.abs(width * turn.a) + Math.abs(height * turn.b) || 1;
+
+  return Matrix.translate(-0.5, 0).then(Matrix.scale(length)).then(turn).then(middle);
+}
+
+/** A place with the same distance to those around it. The ones before are known already. */
+function between(places: ReadonlyArray<number | undefined>, index: number): number {
+  const next = places.findIndex((place, i) => i > index && place !== undefined);
+  const before = places[index - 1] ?? 0;
+
+  return before + ((places[next] ?? 1) - before) / (next - index + 1);
+}
+
+/** The function from a place to the color there (7.10). */
+function functionOf(stops: readonly Stop[]): PdfDict {
+  const parts = stops
+    .slice(1)
+    .map((stop, i) => ({ from: stops[i], to: stop }))
+    // Two colors at the same place are an edge between them
+    .filter(({ from, to }) => to.at > from.at);
+  const functions = parts.map(
+    ({ from, to }) =>
+      new PdfDict({
+        FunctionType: 2,
+        Domain: [0, 1],
+        C0: [...from.color],
+        C1: [...to.color],
+        N: 1,
+      }),
+  );
+
+  return functions.length === 1
+    ? functions[0]
+    : new PdfDict({
+        FunctionType: 3,
+        Domain: [0, 1],
+        Functions: functions,
+        Bounds: parts.slice(1).map(({ from }) => from.at),
+        Encode: parts.flatMap(() => [0, 1]),
+      });
+}

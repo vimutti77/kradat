@@ -1,0 +1,462 @@
+/**
+ * Makes web pages of the documentation: `bun run site`
+ *
+ * They go into the folder "output/site", which `.github/workflows/site.yml` puts on GitHub Pages. A link to
+ * something that does not exist is an error, and so is something public that no comment explains.
+ */
+
+import { $ } from "bun";
+import { cp, mkdir, rm } from "node:fs/promises";
+import { join, posix } from "node:path";
+
+import { Reference, referencePages } from "./reference.ts";
+
+const root = join(import.meta.dir, "../..");
+const output = join(root, "output/site");
+const repository = "https://github.com/vimutti77/kradat";
+const address = "https://vimutti77.github.io/kradat/";
+/** Shows Google Search Console whose site this is. It asks again from time to time, so this has to stay */
+const googleVerification = "rC9L2yR_fUfjYTUsq5chgiNgrnkox_0vEJX313D1TLY";
+
+interface Page {
+  /** The file in the repository. Pages that are made from the code have none, but are called as if they had */
+  source: string;
+  /** The file on the site. The front page has none, because its address ends with the folder */
+  path: string;
+  /** In the list of pages */
+  name: string;
+  /** The part of the list of pages that it is in. People can close these parts */
+  group?: string;
+  /** For search engines, in the words that people search for. The heading of the page is shorter */
+  title: string;
+  description: string;
+}
+
+/** The part of the list is a folder in the address as well. A page with the same name is the start of it. */
+const doc = (
+  group: string | undefined,
+  id: string,
+  name: string,
+  title: string,
+  description: string,
+): Page => ({
+  source: `docs/${id}.md`,
+  path: (group ? `${group.toLowerCase()}/${id}.html` : `${id}.html`).replace(
+    /^(\w+)\/\1\.html$/,
+    "$1/",
+  ),
+  name,
+  group,
+  title: `${title} – Kradat`,
+  description,
+});
+
+const pages: Page[] = [
+  {
+    source: "README.md",
+    path: "",
+    name: "Overview",
+    title: "Kradat – PDF library for TypeScript, in Bun, Node.js and browsers",
+    description:
+      "Read, edit, create, fill in, sign and protect PDF documents with TypeScript. The same code runs in Bun, Node.js and browsers, without dependencies.",
+  },
+  doc(
+    undefined,
+    "get-started",
+    "Get started",
+    "Make your first PDF file with Bun, Node.js or a browser",
+    "Install Kradat, make a PDF file with a few lines of code, and change it, step by step.",
+  ),
+  doc(
+    "Guides",
+    "documents",
+    "Documents and pages",
+    "Open, merge, split and protect PDF files in TypeScript",
+    "How to open, save, merge and split PDF files, protect them with a password, and add bookmarks and attachments, in Bun, Node.js and browsers.",
+  ),
+  doc(
+    "Guides",
+    "drawing",
+    "Drawing",
+    "Create PDF files in TypeScript, with text, fonts and images",
+    "How to create a PDF file, or draw on one: text in many languages, fonts, images, shapes, watermarks, and an invoice with a table.",
+  ),
+  doc(
+    "Guides",
+    "reading-text",
+    "Reading text",
+    "Extract and find text in PDF files with TypeScript",
+    "How to extract the text of a PDF file, and find words with their positions on the page, in Bun, Node.js and browsers.",
+  ),
+  doc(
+    "Guides",
+    "annotations",
+    "Links and comments",
+    "Add links, highlights and comments to PDF files in TypeScript",
+    "How to add links, highlights, notes and stamps to a PDF file, and how to read, change, remove and flatten them.",
+  ),
+  doc(
+    "Guides",
+    "forms",
+    "Forms",
+    "Fill in, create and flatten PDF forms in TypeScript",
+    "How to fill in a PDF form with code, read its fields, add new ones and flatten them, in Bun, Node.js and browsers.",
+  ),
+  doc(
+    "Guides",
+    "accessibility",
+    "Tags for screen readers",
+    "Make accessible PDF files with tags in TypeScript",
+    "How to make a PDF file that screen readers can read: tags for titles, lists, tables and links, texts for pictures, and the order of reading.",
+  ),
+  doc(
+    "Guides",
+    "signatures",
+    "Signatures",
+    "Sign PDF files and check their signatures in TypeScript",
+    "How to sign a PDF file with a certificate from a P12 file, a cloud service or a card, add a timestamp, and check who has signed.",
+  ),
+  doc(
+    "Guides",
+    "pdf-a",
+    "PDF/A",
+    "Make PDF/A documents and Factur-X invoices in TypeScript",
+    "How to make a PDF/A file for archives with code, attach the XML of an invoice such as Factur-X, ZUGFeRD or the e-Tax invoice of Thailand, and find out what is not allowed.",
+  ),
+  doc(
+    "API",
+    "api",
+    "At a glance",
+    "API",
+    "Everything that Kradat has, on one page: documents, pages, drawing, text, forms, fonts, images, signatures and plugins.",
+  ),
+  ...referencePages.map(({ id, name, title, description }) => ({
+    source: `api/${id}.md`,
+    path: `api/${id}.html`,
+    name,
+    group: "API",
+    title: `${title} – Kradat`,
+    description,
+  })),
+  doc(
+    undefined,
+    "roadmap",
+    "Roadmap",
+    "Roadmap",
+    "What Kradat can do already, and what comes next.",
+  ),
+];
+
+/** Addresses that were on the web before, and where they lead to now. */
+const moved = new Map([
+  ["reference/api.html", "api/"],
+  ["reference/roadmap.html", "roadmap.html"],
+]);
+
+const pageOf = new Map(pages.map(page => [page.source, page]));
+const problems: string[] = [];
+
+for (const file of new Bun.Glob("docs/*.md").scanSync(root)) {
+  const source = file.replaceAll("\\", "/");
+
+  if (!pageOf.has(source)) {
+    problems.push(`${source} needs a title and a description in scripts/site/build.ts`);
+  }
+}
+
+// Files of an older build would be read as well
+for (const dist of new Bun.Glob("packages/*/dist").scanSync({ cwd: root, onlyFiles: false })) {
+  await rm(join(root, dist), { recursive: true, force: true });
+}
+
+await $`bun run build`.cwd(root).quiet();
+
+const reference = await Reference.read();
+
+async function htmlOf(source: string): Promise<string> {
+  const page = referencePages.find(({ id }) => source === `api/${id}.md`);
+
+  if (page) {
+    return reference.render(page);
+  }
+
+  const html = Bun.markdown.html(await Bun.file(join(root, source)).text(), { headings: true });
+
+  if (source !== "docs/api.md") {
+    return html;
+  }
+
+  // What a table is about leads to its details
+  return html.replace(/(?<=<td>)<code>([^<]+)<\/code>/g, (code, name: string) => {
+    const link = reference.linkFor(unescape(name));
+
+    return link ? `<a href="../api/${link}">${code}</a>` : code;
+  });
+}
+
+const contents = new Map(
+  await Promise.all(
+    pages.map(async ({ source }) => {
+      const html = await htmlOf(source);
+      const ids = new Set([...html.matchAll(/<\w+ id="([^"]+)"/g)].map(([, id]) => id));
+
+      return [source, { html, ids }] as const;
+    }),
+  ),
+);
+
+problems.push(...reference.problems);
+
+/** The address of a file of the site, as seen from a page. That way, the site works in every folder. */
+const linkTo = (path: string, { path: from }: Pick<Page, "path">): string =>
+  (from.includes("/") ? "../" : "") + path || "./";
+
+/** The file behind an address of the site, as a link in the repository. The readmes lead to the site. */
+function withoutAddress(link: string, source: string): string {
+  const [path, id] = link.slice(address.length).split("#", 2);
+  const page = pages.find(page => page.path === path);
+
+  if (!page) {
+    problems.push(`${source} has a link to ${link}, but the site has no such page`);
+    return link;
+  }
+
+  return posix.relative(posix.dirname(source), page.source) + (id ? `#${id}` : "");
+}
+
+/** Where a link of the repository leads to on the site. */
+async function resolveLink(link: string, from: Pick<Page, "source" | "path">): Promise<string> {
+  const { source } = from;
+
+  if (link.startsWith(address)) {
+    link = withoutAddress(link, source);
+  }
+
+  if (/^https?:/.test(link)) {
+    return link;
+  }
+
+  const [path, id] = link.split("#", 2);
+  const target = path ? posix.join(posix.dirname(source), path) : source;
+  const page = pageOf.get(target);
+
+  if (!page && !(await Bun.file(join(root, target)).exists())) {
+    problems.push(`${source} has a link to ${link}, which does not exist`);
+  } else if (page && id && !contents.get(target)?.ids.has(id)) {
+    problems.push(`${source} has a link to ${link}, but there is no such heading`);
+  }
+
+  if (target.startsWith("docs/images/")) {
+    return linkTo(target.slice("docs/".length), from);
+  }
+
+  const hash = id ? `#${id}` : "";
+
+  if (!page) {
+    return `${repository}/blob/main/${target}${hash}`;
+  }
+
+  return path ? `${linkTo(page.path, from)}${hash}` : hash;
+}
+
+function unescape(html: string): string {
+  return html
+    .replaceAll("&lt;", "<")
+    .replaceAll("&gt;", ">")
+    .replaceAll("&quot;", '"')
+    .replaceAll("&amp;", "&");
+}
+
+const TOKENS =
+  /(?<comment>\/\/.*|\/\*[^]*?\*\/)|(?<string>"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)|(?<keyword>(?<![.\w])(?:as|async|await|break|case|catch|class|const|continue|else|export|for|from|function|if|import|in|instanceof|let|new|of|return|switch|throw|try|while)\b(?!:))|(?<value>\b(?:\d[\w.]*|true|false|null|undefined)\b)/g;
+
+/** Colors for TypeScript. The examples are short, so this does not have to know all of the language. */
+function highlight(code: string): string {
+  let html = "";
+  let end = 0;
+
+  for (const match of code.matchAll(TOKENS)) {
+    const [kind] = Object.entries(match.groups!).find(([, text]) => text !== undefined)!;
+
+    html += Bun.escapeHTML(code.slice(end, match.index));
+    html += `<span class="${kind}">${Bun.escapeHTML(match[0])}</span>`;
+    end = match.index + match[0].length;
+  }
+
+  return html + Bun.escapeHTML(code.slice(end));
+}
+
+async function contentOf(page: Page): Promise<string> {
+  const html = contents
+    .get(page.source)!
+    .html.replace(
+      /(<code class="language-ts">)([^]*?)(<\/code>)/g,
+      (_, start: string, code: string, end: string) => start + highlight(unescape(code)) + end,
+    )
+    // The badges of the readme. The top of each page has these links already, and nothing comes from other sites
+    .replace(/<p>(?:<a [^>]*><img [^>]*><\/a>\s*)+<\/p>\n/, "")
+    // Wide tables scroll on their own, and not the whole page
+    .replaceAll("<table>", '<div class="table"><table>')
+    .replaceAll("</table>", "</table></div>");
+
+  return new HTMLRewriter()
+    .on("a[href]", {
+      async element(link) {
+        link.setAttribute("href", await resolveLink(link.getAttribute("href")!, page));
+      },
+    })
+    .on("img[src]", {
+      async element(image) {
+        image.setAttribute("src", await resolveLink(image.getAttribute("src")!, page));
+      },
+    })
+    .transform(new Response(html))
+    .text();
+}
+
+/** The list of pages, with the parts of the one that is open. */
+function navigationOf(page: Page): string {
+  const itemOf = (other: Page): string => {
+    const link = `<a href="${linkTo(other.path, page)}"${other === page ? ' aria-current="page"' : ""}>${other.name}</a>`;
+
+    if (other !== page || !page.path) {
+      return `<li>${link}</li>`;
+    }
+
+    const parts = contents
+      .get(page.source)!
+      .html.matchAll(/<h2 id="[^"]+">(<a href="#[^"]+">.*?<\/a>)<\/h2>/g);
+
+    return `<li>${link}<ul>${[...parts].map(([, part]) => `<li>${part}</li>`).join("")}</ul></li>`;
+  };
+
+  const parts: Array<{ group?: string; items: string[] }> = [];
+
+  for (const other of pages) {
+    // Pages without a part can be in front of the parts, and behind them
+    if (parts.length === 0 || parts[parts.length - 1].group !== other.group) {
+      parts.push({ group: other.group, items: [] });
+    }
+
+    parts[parts.length - 1].items.push(itemOf(other));
+  }
+
+  return parts
+    .map(({ group, items }) => {
+      const list = `<ul>\n${items.join("\n")}\n</ul>`;
+
+      return group ? `<details open>\n<summary>${group}</summary>\n${list}\n</details>` : list;
+    })
+    .join("\n");
+}
+
+/** Keeps the parts of the list closed that somebody has closed, also on the next page. */
+const rememberClosed = `<script>
+for (const group of document.querySelectorAll("nav details")) {
+  const summary = group.querySelector("summary");
+  const key = "kradat closed " + summary.textContent;
+
+  group.open = !localStorage.getItem(key);
+  // This comes before the change
+  summary.addEventListener("click", () =>
+    group.open ? localStorage.setItem(key, "yes") : localStorage.removeItem(key),
+  );
+}
+</script>`;
+
+async function render(page: Page): Promise<string> {
+  const title = Bun.escapeHTML(page.title);
+  const description = Bun.escapeHTML(page.description);
+
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${title}</title>
+<meta name="description" content="${description}">
+<link rel="canonical" href="${address}${page.path}">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Kradat">
+<meta property="og:title" content="${title}">
+<meta property="og:description" content="${description}">
+<meta property="og:url" content="${address}${page.path}">
+<meta name="color-scheme" content="light dark">
+<meta name="google-site-verification" content="${googleVerification}">
+<link rel="icon" href="${linkTo("icon.svg", page)}">
+<link rel="stylesheet" href="${linkTo("style.css", page)}">
+</head>
+<body>
+<header>
+<a class="home" href="${linkTo("", page)}">Kradat</a>
+<a href="https://www.npmjs.com/package/kradat">npm</a>
+<a href="${repository}">GitHub</a>
+</header>
+<nav aria-label="Pages">
+${navigationOf(page)}
+</nav>
+${rememberClosed}
+<main>
+${await contentOf(page)}
+</main>
+</body>
+</html>
+`;
+}
+
+const files = await Promise.all(
+  pages.map(async page => ({
+    name: page.path.replace(/(^|\/)$/, "$1index.html"),
+    html: await render(page),
+  })),
+);
+
+// These are not on the site, but on npm, and lead to the site
+for (const file of new Bun.Glob("packages/*/README.md").scanSync(root)) {
+  const html = Bun.markdown.html(await Bun.file(join(root, file)).text());
+
+  for (const [, link] of html.matchAll(/(?:href|src)="([^"]+)"/g)) {
+    await resolveLink(link, { source: file.replaceAll("\\", "/"), path: "" });
+  }
+}
+
+if (problems.length > 0) {
+  throw new Error(problems.join("\n"));
+}
+
+await rm(output, { recursive: true, force: true });
+await mkdir(output, { recursive: true });
+await cp(join(root, "docs/images"), join(output, "images"), { recursive: true });
+await Promise.all(
+  ["style.css", "icon.svg"].map(name => cp(join(import.meta.dir, name), join(output, name))),
+);
+await Promise.all(files.map(({ name, html }) => Bun.write(join(output, name), html)));
+// GitHub Pages cannot do this in another way. Search engines take it as well
+await Promise.all(
+  [...moved].map(([from, to]) =>
+    Bun.write(
+      join(output, from),
+      `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Kradat</title>
+<link rel="canonical" href="${address}${to}">
+<meta http-equiv="refresh" content="0; url=../${to}">
+</head>
+<body><a href="../${to}">This page has moved</a></body>
+</html>
+`,
+    ),
+  ),
+);
+await Bun.write(
+  join(output, "sitemap.xml"),
+  `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${pages.map(({ path }) => `<url><loc>${address}${path}</loc></url>`).join("\n")}
+</urlset>
+`,
+);
+
+console.log(`output/site  ${files.length} pages`);

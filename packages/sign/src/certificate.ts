@@ -22,7 +22,9 @@ export class Certificate {
   readonly name: string;
   /** Who has issued it */
   readonly issuerName: string;
+  /** The first moment that it is for */
   readonly validFrom: Date;
+  /** The last moment that it is for */
   readonly validTo: Date;
   /** The number that its issuer has given to it, as hexadecimal digits */
   readonly serialNumber: string;
@@ -107,6 +109,8 @@ export class Certificate {
   /**
    * Whether this is the same certificate, to find out if someone you know has signed. Names and
    * serial numbers do not tell: anyone can make a certificate that has the same ones.
+   *
+   * @param other The certificate that you know
    */
   equals(other: Certificate | undefined): boolean {
     return other !== undefined && sameBytes(this.bytes, other.bytes);
@@ -126,7 +130,11 @@ export function certificatesIn(bytes: Uint8Array): Certificate[] {
   }
 }
 
-/** Read a file with certificates: a single one (DER), or any number of them as text (PEM). */
+/**
+ * Read a file with certificates: a single one (DER), or any number of them as text (PEM).
+ *
+ * @param file The bytes of the file, or its text
+ */
 export function readCertificates(file: Uint8Array | ArrayBuffer | string): Certificate[] {
   const bytes = typeof file === "string" ? undefined : new Uint8Array(file);
   const text = typeof file === "string" ? file : new TextDecoder().decode(bytes);

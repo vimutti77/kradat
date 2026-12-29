@@ -61,6 +61,15 @@ describe("values", () => {
 
   it("escape what has a meaning", () => {
     expect(write(PdfName.of("A B#(ก"))).toBe("/A#20B#23#28#e0#b8#81");
+    expect(write(PdfName.of("A\n"))).toBe("/A#0a");
+    expect(write(PdfName.of("AB+C-D_1.2,Bold"))).toBe("/AB+C-D_1.2,Bold");
+    expect(write(PdfName.of(""))).toBe("/");
+    // It would become the start of what follows
+    expect(write([PdfName.of(""), 1, PdfName.of(""), PdfName.of("A")])).toBe("[/ 1//A]");
+    expect(write(new PdfDict({ "": true, A: PdfName.of("") }))).toBe("<</ true/A/>>");
+    // Its second half is U+DC80, which on its own is a byte that is not UTF-8
+    expect(write(PdfName.of("💀"))).toBe("/#f0#9f#92#80");
+    expect(write(PdfName.of("💀\udce9"))).toBe("/#f0#9f#92#80#e9");
     expect(write(PdfString.ofText("(a\\b)\r\n"))).toBe("(\\(a\\\\b\\)\\r\n)");
     expect(write(new PdfString(Uint8Array.of(0, 0xab), true))).toBe("<00ab>");
   });
@@ -216,6 +225,25 @@ describe("writeUpdate", () => {
     store.get(4);
 
     expect(writeUpdate(store).bytes).toEqual(store.source?.bytes as Uint8Array<ArrayBuffer>);
+  });
+
+  it("sees changes of what is in the trailer itself", () => {
+    // They were lost, because the trailer of the file was changed as well
+    const file = makePdf({ objects: ONE_PAGE, trailer: "/Info<</Title(Old)>>" });
+    const store = ObjectStore.open(file);
+
+    expect(writeUpdate(store).bytes).toEqual(file);
+
+    for (const title of ["New", "Newer"]) {
+      store.trailer.dict("Info")!.set("Title", PdfString.ofText(title));
+
+      const written = writeUpdate(store);
+      const again = ObjectStore.open(written.bytes);
+
+      expect(again.trailer.dict("Info")?.text("Title")).toBe(title);
+      expect(again.trailer.raw("Info")).toBeInstanceOf(PdfRef);
+      store.rebase(written.source);
+    }
   });
 
   it("leaves out new objects that nothing leads to", () => {

@@ -1,14 +1,14 @@
 /** Finds text on a page. */
 
-import { cleanText, clustersOf } from "./letters";
+import { cleanText, clustersOf, joinText } from "./letters";
 import type { GlyphLine, LineGlyph } from "./text-lines";
 
 export interface FindOptions {
-  /** Whether capital and small letters are different */
+  /** Whether capital and small letters are different. Defaults to false */
   matchCase?: boolean;
   /**
-   * Whether it may not be a part of a longer word. This is for languages that have spaces
-   * between their words
+   * Whether it may not be a part of a longer word. This is for languages that have spaces between
+   * their words. Defaults to false
    */
   wholeWords?: boolean;
 }
@@ -112,6 +112,8 @@ function plainSource(lines: readonly GlyphLine[]): Source {
 /** The text without differences that do not matter, and without the ends of lines. */
 function foldedSource(lines: readonly GlyphLine[], fold: (text: string) => string): Source {
   const source: Source = { text: "", letters: [], lines: [] };
+  // A page has the same few letters again and again
+  const known = new Map<string, string>();
 
   for (const [index, { glyphs }] of lines.entries()) {
     // A word can go on behind a hyphen
@@ -124,7 +126,13 @@ function foldedSource(lines: readonly GlyphLine[], fold: (text: string) => strin
     }
 
     for (const letter of clustersOf(glyphs)) {
-      const text = fold(letter.map(glyph => glyph.text).join("")).replace(/\s+/g, " ");
+      const original = joinText(letter);
+      let text = known.get(original);
+
+      if (text === undefined) {
+        text = fold(original).replace(/\s+/g, " ");
+        known.set(original, text);
+      }
 
       if (text !== " " || !source.text.endsWith(" ")) {
         add(source, text, letter, index);
