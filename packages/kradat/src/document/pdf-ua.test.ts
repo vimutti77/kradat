@@ -119,8 +119,23 @@ describe("PDF/UA", () => {
     expect(problemsOf(pdf)).toEqual([
       'The document: "English (US)" is not the code of a language, such as "en" or "pt-BR"',
     ]);
-    pdf.protect({ ownerPassword: "secret" });
-    expect(problemsOf(pdf)[0]).toBe("The document: it is protected. Remove that with unprotect()");
+  });
+
+  it("can have a password, if screen readers can read it", () => {
+    const { pdf } = create();
+    const secret = { ownerPassword: "secret" };
+
+    pdf.protect({ ...secret, algorithm: "aes-128", permissions: { copy: false } });
+    expect(problemsOf(pdf)).toEqual([]);
+    pdf.protect({ ...secret, algorithm: "aes-128", permissions: { accessibility: false } });
+    expect(problemsOf(pdf)).toEqual(["The document: its protection does not allow screen readers"]);
+    pdf.protect(secret);
+    expect(problemsOf(pdf)).toEqual([
+      'The document: its protection is newer than PDF/UA-1. Use "aes-128"',
+    ]);
+    expect(problemsOf(pdf, "PDF/A-2a")).toEqual([
+      "The document: it is protected. Remove that with unprotect()",
+    ]);
   });
 
   it("needs fonts in the file", () => {

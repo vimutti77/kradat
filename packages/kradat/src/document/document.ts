@@ -510,7 +510,7 @@ export class PdfDocument {
   }
 
   private followStandards(incremental: boolean): void {
-    const { store, catalog, followed } = this;
+    const { store, catalog, followed, security } = this;
 
     if (followed.length === 0) {
       return;
@@ -518,9 +518,12 @@ export class PdfDocument {
 
     const problems: string[] = [];
 
-    // PDF/A does not allow it, and that of Kradat is newer than PDF/UA-1
-    if (this.security) {
+    if (security && followed.some(name => name !== "PDF/UA-1")) {
       problems.push("The document: it is protected. Remove that with unprotect()");
+    } else if (security?.dict.number("R") === 6) {
+      problems.push('The document: its protection is newer than PDF/UA-1. Use "aes-128"');
+    } else if (security?.permissions.accessibility === false) {
+      problems.push("The document: its protection does not allow screen readers");
     }
 
     if (!incremental) {

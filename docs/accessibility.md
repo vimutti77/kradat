@@ -203,7 +203,8 @@ Kradat looks for:
   tables with only what belongs in them.
 - **Words**: for pictures, links, comments and form fields.
 - **Fonts** that are in the file. Take a [font file](drawing.md#font-files), and not a standard font.
-- **Passwords**, which such a document cannot have. Those of Kradat are newer than the standard.
+- **Passwords**: only with the `algorithm` `aes-128`, because `aes-256` is newer than the standard, and only if screen readers
+  can read the document.
 
 No program can check if the tags are right, or if the `alt` says what is in the picture. Listen to your document with a
 screen reader, such as [NVDA](https://www.nvaccess.org). For files from other programs, [veraPDF](https://verapdf.org) and
