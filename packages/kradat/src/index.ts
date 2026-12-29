@@ -67,7 +67,6 @@ export type { PdfTextField } from "./forms/text-field";
 export type { PdfCheckbox, PdfRadioGroup } from "./forms/toggle-fields";
 export type { MarkStyle } from "./forms/marks";
 export { Font, type FontOptions } from "./fonts/font";
-export type { AxisValues, FontAxis } from "./fonts/variations";
 export type { FontMetrics } from "./fonts/metrics";
 export type { TextDirection } from "./fonts/bidi";
 export type { FontFeatures, ShapedGlyph, TextAround, TextShaper } from "./fonts/shaping";
@@ -125,14 +124,28 @@ export type {
 export type { DecodedImage, ImageDecoder, PdfPlugin } from "./plugins/plugins";
 export { PdfError, type PdfErrorCode, type PdfErrorOptions } from "./syntax/errors";
 export { type DecodedStream, decodeStream } from "./syntax/filters";
-// Only for @kradat/sign and @kradat/standards, so not in the documentation. They cannot be marked as internal,
-// because these packages are built with the published types
+// Only for the other packages of Kradat, so not in the documentation. They cannot be marked as internal, because
+// these packages are built with the published types
 export { contentStreams, joinContent, pageResources } from "./document/page-content";
 export type { PageEntry } from "./document/page-tree";
+export { Binary, u16, u32 } from "./fonts/binary";
+export {
+  type CffDict,
+  type CffOutlines,
+  DictOp,
+  type GlyphGroup,
+  readDict,
+  readIndex,
+} from "./fonts/cff";
+export { subsetCff } from "./fonts/cff-subset";
 export { textOfName } from "./fonts/glyph-names";
 export { type PdfFont, readFont, type ShownGlyph } from "./fonts/read-font";
+export { writeTables } from "./fonts/sfnt";
 export { writeToUnicode } from "./fonts/to-unicode";
+export { TrueTypeFont } from "./fonts/truetype";
 export { clearInterpolate, readContent } from "./graphics/read-content";
+export { ByteBuffer } from "./syntax/bytes";
+export { isDevelopment } from "./syntax/errors";
 export { sha1, sha256, sha384, sha512 } from "./syntax/hashes";
 export { deref, isName, toDict } from "./syntax/values";
 export type { EncryptionAlgorithm, EncryptOptions, Permissions } from "./syntax/security";

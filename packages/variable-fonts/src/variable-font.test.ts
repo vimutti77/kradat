@@ -6,6 +6,7 @@ import {
   type GlyphSource,
   joinTables,
   makeAvar,
+  makeCollection,
   makeCvar,
   makeFvar,
   makeGdef,
@@ -21,14 +22,12 @@ import {
   withOtherFeatures,
 } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
+import { Binary, Font, PdfDocument, type PdfError, TrueTypeFont, u16 } from "kradat";
 
-import { PdfDocument } from "../document/document";
-import type { PdfError } from "../syntax/errors";
-import { Binary, u16 } from "./binary";
-import { Font, type FontOptions } from "./font";
+import { componentsOf } from "./components";
 import { readOutlines } from "./glyph-variations";
-import { TrueTypeFont } from "./truetype";
-import { componentsOf } from "./truetype-subset";
+import { readAxes, variableFont } from "./variable-font";
+import type { AxisValues } from "./variations";
 
 const WEIGHT: AxisSource = { tag: "wght", min: 100, usual: 400, max: 900, name: 256 };
 const WIDTH: AxisSource = { tag: "wdth", min: 75, usual: 100, max: 100, name: 257 };
@@ -68,7 +67,11 @@ const makeVariable = ({
     ...tables,
   });
 
-const load = (file: Uint8Array, axes?: FontOptions["axes"]) => Font.load(file, { axes });
+/** The first distance for hints is 10 more for bold letters */
+const HINTS = makeCvar([{ peak: [1], x: [10] }]);
+
+const load = (file: Uint8Array | ArrayBuffer, axes?: AxisValues) =>
+  Font.load(variableFont(file, axes));
 
 /** The file of a font, which has the numbers that end up in a document */
 const fileOf = (font: Font): TrueTypeFont => {
@@ -104,14 +107,13 @@ function errorOf(run: () => unknown): string {
 describe("Variable fonts", () => {
   it("tell what can be changed", () => {
     const tables = { name: makeNames({ 6: "Test-Regular", 256: "Weight" }) };
-    const font = load(makeVariable({ axes: [WEIGHT, WIDTH], tables, changes: [] }));
 
-    expect(font.axes).toEqual([
+    expect(readAxes(makeVariable({ axes: [WEIGHT, WIDTH], tables, changes: [] }))).toEqual([
       { tag: "wght", name: "Weight", min: 100, max: 900, default: 400 },
       // Not all of them have a name for people
       { tag: "wdth", name: "wdth", min: 75, max: 100, default: 100 },
     ]);
-    expect(load(joinTables(trueTypeTables(GLYPHS))).axes).toEqual([]);
+    expect(readAxes(joinTables(trueTypeTables(GLYPHS)))).toEqual([]);
   });
 
   it("have the usual look if nobody asks for another one", () => {
@@ -186,8 +188,7 @@ describe("Variable fonts", () => {
       y: [0, 0, 0, 0],
     });
     const middle = makeVariable({ changes: [[], [], [change([0.5], 100, [[0.2], [1]])]] });
-    const left = (file: Uint8Array, axes: FontOptions["axes"]) =>
-      outlineOf(load(file, axes), 2).box[0];
+    const left = (file: Uint8Array, axes: AxisValues) => outlineOf(load(file, axes), 2).box[0];
 
     expect([450, 500, 650, 775, 900].map(wght => left(middle, { wght }))).toEqual([
       60, 60, 160, 110, 60,
@@ -293,7 +294,7 @@ describe("Variable fonts", () => {
     const { NODE_ENV } = process.env;
     const warnings: string[] = [];
     const file = makeVariable({ axes: [WEIGHT, WIDTH], changes: [] });
-    const nameWith = (axes: FontOptions["axes"]) => load(file, axes).name;
+    const nameWith = (axes: AxisValues) => load(file, axes).name;
 
     process.env.NODE_ENV = "production";
     console.warn = (text: string) => warnings.push(text);
@@ -453,13 +454,11 @@ describe("Variable fonts", () => {
     expect(hints(650)).toEqual([105, 210, 565]);
   });
 
-  it("give plugins and documents a font that has only this look", () => {
-    const font = load(makeVariable(), { wght: 900 });
-    const again = Font.load(font.plainFile!);
+  it("have only this look, also in documents", () => {
+    const file = variableFont(makeVariable(), { wght: 900 });
+    const font = Font.load(file);
 
-    expect(again.axes).toEqual([]);
-    expect(outlineOf(again, 2)).toEqual(outlineOf(font, 2));
-    expect(fileOf(again).advance(2)).toBe(740);
+    expect(readAxes(file)).toEqual([]);
 
     const pdf = PdfDocument.create();
 
@@ -471,6 +470,47 @@ describe("Variable fonts", () => {
     expect(text).toBe("H H");
     // Two letters and a space, in 12 points
     expect(box.width).toBeCloseTo(((740 * 2 + 250) * 12) / 1000);
+  });
+
+  // Viewers can cut off what is not in the box
+  it("say how far all glyphs reach", () => {
+    const boxOf = (font: Font) => [36, 38, 40, 42].map(at => fileOf(font).table("head").i16(at));
+
+    expect(boxOf(load(makeVariable(), { wght: 900 }))).toEqual([40, 0, 660, 850]);
+    expect(boxOf(load(makeVariable(), { wght: 650 }))).toEqual([50, 0, 650, 850]);
+  });
+
+  it("can be in a collection", () => {
+    const collection = makeCollection(makeVariable());
+
+    expect(readAxes(collection, { face: 1 })).toHaveLength(1);
+    expect(Font.load(variableFont(collection, { wght: 900 }, { face: 1 })).name).toBe(
+      "TestFont_900wght",
+    );
+    expect(() => variableFont(collection, {}, { face: 2 })).toThrow("2 fonts");
+  });
+
+  // `slice()` of a `Buffer` gives no copy
+  it("leave the file as it is", () => {
+    const file = Buffer.from(makeVariable({ tables: { "cvt ": u16(100), cvar: HINTS } }));
+    const before = file.toString("hex");
+
+    expect(load(file, { wght: 900 }).name).toBe("TestFont_900wght");
+    expect(file.toString("hex")).toBe(before);
+    expect(load(file.buffer.slice(file.byteOffset, file.byteOffset + file.length)).name).toBe(
+      "TestFont",
+    );
+  });
+
+  it("have to be font files", () => {
+    const text = new TextEncoder().encode("This is a text, and not a font");
+
+    for (const read of [readAxes, variableFont]) {
+      expect(errorOf(() => read(text))).toBe(
+        "invalid-file: Not a font file in the format TTF, OTF, TTC or WOFF",
+      );
+      expect(errorOf(() => read(new Uint8Array(0)))).toContain("Not a font file");
+    }
   });
 
   it("do not take forever if they are damaged", () => {
@@ -495,8 +535,6 @@ describe("Variable fonts", () => {
       },
     });
 
-    expect(errorOf(() => fileOf(load(long, { wght: 900 })).glyphData(2))).toContain(
-      "too many changes",
-    );
+    expect(errorOf(() => load(long, { wght: 900 }))).toContain("more to read");
   });
 });

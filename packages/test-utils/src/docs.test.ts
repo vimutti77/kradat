@@ -4,6 +4,7 @@ import { harfbuzz } from "@kradat/plugin-harfbuzz";
 import { thaiBreak } from "@kradat/plugin-thai-break";
 import * as signing from "@kradat/sign";
 import { standards } from "@kradat/standards";
+import * as variableFonts from "@kradat/variable-fonts";
 import { describe, it } from "bun:test";
 import * as kradat from "kradat";
 import { readdirSync, readFileSync } from "node:fs";
@@ -21,6 +22,7 @@ const files = [
   "packages/plugin-thai-break/README.md",
   "packages/sign/README.md",
   "packages/standards/README.md",
+  "packages/variable-fonts/README.md",
   ...readdirSync("docs")
     .filter(file => file.endsWith(".md"))
     .map(file => join("docs", file)),
@@ -164,6 +166,7 @@ function samples(): Record<string, unknown> {
     thaiBreak,
     standards,
     ...signingSamples,
+    ...variableFonts,
     pdf,
     page,
     file,

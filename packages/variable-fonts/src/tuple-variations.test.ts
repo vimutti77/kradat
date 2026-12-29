@@ -1,7 +1,8 @@
 import { describe, expect, it } from "bun:test";
+import { Binary, u16 } from "kradat";
 
-import { Binary, u16 } from "./binary";
 import { readChanges, type TupleSource } from "./tuple-variations";
+import { WorkLimit } from "./work-limit";
 
 const binary = (bytes: readonly number[]) => new Binary(Uint8Array.from(bytes));
 const f2dot14 = (...values: number[]) => values.flatMap(value => u16(Math.round(value * 0x4000)));
@@ -28,19 +29,23 @@ function makeList(
 }
 
 const read = (list: number[], source: Partial<TupleSource> = {}) =>
-  readChanges({
-    data: binary(list),
-    start: 0,
-    shared: binary([]),
-    location: [1],
-    size: 4,
-    directions: 1,
-    ...source,
-  }).map(({ weight, indices, deltas }) => ({
-    weight,
-    indices,
-    deltas: deltas.map(values => Array.from(values)),
-  }));
+  Array.from(
+    readChanges({
+      data: binary(list),
+      start: 0,
+      shared: binary([]),
+      location: [1],
+      size: 4,
+      directions: 1,
+      limit: new WorkLimit(),
+      ...source,
+    }),
+    ({ weight, indices, deltas }) => ({
+      weight,
+      indices,
+      deltas: deltas.map(values => Array.from(values)),
+    }),
+  );
 
 describe("Lists of changes", () => {
   it("can have numbers in one byte, in two, and none for 0", () => {
@@ -162,6 +167,6 @@ describe("Lists of changes", () => {
     expect(read([0x00, 0x09, ...list.slice(2)], { size: 1 }).length).toBeLessThan(10);
     expect(read(list.slice(0, 10), { size: 1 })[0].deltas).toEqual([[0]]);
     expect(read([], { size: 1 })).toEqual([]);
-    expect(() => read([0x0f, 0xff, 0, 4], { size: 1 << 20 })).toThrow("too many changes");
+    expect(() => read([0x0f, 0xff, 0, 4], { size: 1 << 20 })).toThrow("more to read");
   });
 });

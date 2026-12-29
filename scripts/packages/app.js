@@ -7,11 +7,14 @@ import { harfbuzz } from "@kradat/plugin-harfbuzz";
 import { thaiBreak } from "@kradat/plugin-thai-break";
 import { checkSignatures, readP12, sign } from "@kradat/sign";
 import { standards } from "@kradat/standards";
+import { readAxes, variableFont } from "@kradat/variable-fonts";
 import { Font, PdfDocument, PdfError } from "kradat";
 
 /** @param {(name: string) => Promise<Uint8Array | ArrayBuffer>} load Gives the bytes of a file */
 export async function run(load) {
-  const [fontFile, logo, p12] = await Promise.all(["font.ttf", "logo.png", "rsa.p12"].map(load));
+  const [fontFile, logo, p12, variableFile] = await Promise.all(
+    ["font.ttf", "logo.png", "rsa.p12", "variable.ttf"].map(load),
+  );
   const plugins = [await harfbuzz(), thaiBreak({ words: ["บางน้ำเปรี้ยว"] })];
   const font = Font.load(fontFile);
   const pdf = PdfDocument.create({ plugins });
@@ -72,6 +75,8 @@ export async function run(load) {
   wrong.addPage().drawText("Invoice", { x: 40, y: 40 });
 
   const notKept = PdfDocument.load(wrong.save()).standards;
+  const bold = Font.load(variableFont(variableFile, { wght: 900 }));
+  const { width } = pdf.addPage().drawText("A", { x: 40, y: 40, size: 10, font: bold });
   // The types say that this is possible, which is not so for all arrays of bytes
   const blob = new Blob([file, signed, attachment, check.signedFile]);
 
@@ -85,6 +90,7 @@ export async function run(load) {
     attachment: new TextDecoder().decode(attachment),
     isComplete: blob.size === file.length + 2 * signed.length + attachment.length,
     standards: [kept, refused, notKept],
+    look: [readAxes(variableFile), bold.name, width],
     signature: [check.isIntact, check.reason, check.certificate?.name],
   };
 }

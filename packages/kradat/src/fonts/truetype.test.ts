@@ -189,6 +189,8 @@ describe("TrueType fonts", () => {
     const checkWith = (changed: object) => (): void =>
       TrueTypeFont.read(joinTables({ ...tables, ...changed })).check();
 
+    expect(checkWith({ CFF2: [2, 0] })).toThrow("needs the package @kradat/variable-fonts");
+
     expect(checkWith({})).toThrow("has no complete table glyf");
     // Writing the document failed only at the end, because the numbers to change were not there
     expect(checkWith({ glyf: [0], head: tables.head.slice(0, 40) })).toThrow("table head");

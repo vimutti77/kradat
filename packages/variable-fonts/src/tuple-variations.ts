@@ -3,9 +3,10 @@
  * https://learn.microsoft.com/typography/opentype/spec/otvarcommonformats#tuple-variation-store
  */
 
-import { PdfError } from "../syntax/errors";
-import { Binary } from "./binary";
+import type { Binary } from "kradat";
+
 import { f2dot14, type Location, weightAt } from "./variations";
+import type { WorkLimit } from "./work-limit";
 
 /** One of the changes of a list, for the numbers that it is about */
 export interface TupleChange {
@@ -29,6 +30,7 @@ export interface TupleSource {
   size: number;
   /** 2 if each of them goes to the right and up */
   directions: 1 | 2;
+  limit: WorkLimit;
 }
 
 const HAS_SHARED_POINTS = 0x8000;
@@ -36,22 +38,16 @@ const HAS_PEAK = 0x8000;
 const HAS_RANGE = 0x4000;
 const HAS_POINTS = 0x2000;
 
-/** How many numbers damaged fonts can change in one glyph. Real ones are far from this */
-const MAX_CHANGES = 1 << 26;
-
-/** The changes that count at a location. */
-export function readChanges(source: TupleSource): TupleChange[] {
-  const { data, start, shared, location, size, directions } = source;
+/** The changes that count at a location, one after the other: all of them can take much memory. */
+export function* readChanges(source: TupleSource): Generator<TupleChange, void> {
+  const { data, start, shared, location, size, directions, limit } = source;
   const axes = location.length;
   const count = data.u16(start) & 0x0fff;
-  const changes: TupleChange[] = [];
   let header = start + 4;
   let at = data.u16(start + 2);
   let sharedPoints: number[] | undefined;
 
-  if (count * size > MAX_CHANGES) {
-    throw new PdfError("invalid-file", "The font file is damaged: a glyph has too many changes");
-  }
+  limit.spend(count * size);
 
   if (data.u16(start) & HAS_SHARED_POINTS) {
     ({ points: sharedPoints, end: at } = readPoints(data, at, size));
@@ -79,17 +75,15 @@ export function readChanges(source: TupleSource): TupleChange[] {
       const indices = own ? own.points : sharedPoints;
       const reader = new DeltaReader(part, own?.end ?? 0);
 
-      changes.push({
+      yield {
         weight,
         indices,
         deltas: Array.from({ length: directions }, () => reader.read(indices?.length ?? size)),
-      });
+      };
     }
 
     at += length;
   }
-
-  return changes;
 }
 
 function weightOf(peaks: Binary, range: Binary | undefined, location: Location): number {

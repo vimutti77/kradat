@@ -71,7 +71,7 @@ export function subsetCff(font: CffOutlines, glyphs: readonly number[]): Uint8Ar
   const hints = used.map(group =>
     Uint8Array.from(
       [...font.groups[group].hints].flatMap(([op, { raw }]) =>
-        op === DictOp.Subrs || op === DictOp.VariationIndex ? [] : [...raw],
+        op === DictOp.Subrs ? [] : [...raw],
       ),
     ),
   );

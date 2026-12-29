@@ -331,19 +331,19 @@ class EmbeddedFont implements DocumentFont {
     this.toUnicode = new PdfStream(new PdfDict(), new Uint8Array(0));
     // "Symbolic" is right for every font without an encoding for Latin
     this.descriptor = describe(font.name, file.metrics, 4).set(
-      file.outlines ? "FontFile3" : "FontFile2",
+      file.cff ? "FontFile3" : "FontFile2",
       objects.add(this.fontFile),
     );
     this.descendant = new PdfDict({
       Type: name("Font"),
-      Subtype: name(file.outlines ? "CIDFontType0" : "CIDFontType2"),
+      Subtype: name(file.cff ? "CIDFontType0" : "CIDFontType2"),
       CIDSystemInfo: new PdfDict({
         Registry: PdfString.ofText("Adobe"),
         Ordering: PdfString.ofText("Identity"),
         Supplement: 0,
       }),
       FontDescriptor: objects.add(this.descriptor),
-      CIDToGIDMap: file.outlines ? undefined : name("Identity"),
+      CIDToGIDMap: file.cff ? undefined : name("Identity"),
     });
     this.dict = new PdfDict({
       Type: name("Font"),
@@ -417,12 +417,11 @@ class EmbeddedFont implements DocumentFont {
     const { file, glyphs, font } = this;
     const tag = font.subset ? `${subsetTag(glyphs)}+` : "";
     const baseFont = name(tag + font.name);
-    const { outlines } = file;
-    const data = outlines ? subsetCff(outlines, glyphs) : subsetTrueType(file, glyphs);
+    const data = file.cff ? subsetCff(file.cff, glyphs) : subsetTrueType(file, glyphs);
 
     this.fontFile.setData(data);
     this.fontFile.dict.set(
-      ...((outlines ? ["Subtype", name("CIDFontType0C")] : ["Length1", data.length]) as [
+      ...((file.cff ? ["Subtype", name("CIDFontType0C")] : ["Length1", data.length]) as [
         string,
         PdfValue,
       ]),

@@ -8,10 +8,8 @@ import {
   trueTypeTables,
 } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
+import { Binary, TrueTypeFont, u16, u32 } from "kradat";
 
-import { Binary, u16, u32 } from "./binary";
-import { readTables } from "./sfnt";
-import { TrueTypeFont } from "./truetype";
 import { locationOf, VariationStore, weightAt } from "./variations";
 
 const binary = (bytes: readonly number[]) => new Binary(Uint8Array.from(bytes));
@@ -131,14 +129,12 @@ describe("Places between the looks of a font", () => {
   ];
   const at = (values: number[], avar?: number[], axes = AXES) =>
     locationOf(
-      new TrueTypeFont(
-        readTables(
-          joinTables({
-            ...trueTypeTables([{ width: 500 }]),
-            fvar: makeFvar(axes),
-            ...(avar && { avar }),
-          }),
-        ),
+      TrueTypeFont.read(
+        joinTables({
+          ...trueTypeTables([{ width: 500 }]),
+          fvar: makeFvar(axes),
+          ...(avar && { avar }),
+        }),
       ),
       values,
     );

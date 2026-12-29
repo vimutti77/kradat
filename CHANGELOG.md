@@ -19,9 +19,8 @@ still change, and this says what you have to change then.
   new package `@kradat/standards` makes them with `pdf.standards = ["PDF/A-3u"]`, and says what is not allowed.
 - New: [tags for screen readers](docs/accessibility.md). `PdfDocument.create({ tagged: true })` makes documents that
   have them, and `tag` and `alt` say what a drawing is. There are also tags for tables of contents and footnotes.
-- New: bold, narrow and other looks of variable fonts, such as most of Google Fonts:
-  `Font.load(file, { axes: { wght: 700 } })`. [`font.axes`](docs/drawing.md#one-file-for-many-looks) lists what a font has.
-  Variable fonts with the outlines of OpenType (CFF2) work too.
+- New: [bold, narrow and other looks of variable fonts](docs/drawing.md#one-file-for-many-looks), such as most of Google
+  Fonts, with the new package `@kradat/variable-fonts`: `Font.load(variableFont(file, { wght: 700 }))`.
 - What is drawn on a file that has tags gets one too, so that screen readers find it.
   `PdfDocument.load(file, { autoTag: false })` leaves that to you. Tags go together with the page or the comment that they
   are for.

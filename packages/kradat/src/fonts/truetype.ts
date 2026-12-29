@@ -5,7 +5,7 @@
 
 import { PdfError } from "../syntax/errors";
 import { Binary } from "./binary";
-import { CffFont, type CffOutlines } from "./cff";
+import { CffFont } from "./cff";
 import { CmapTable } from "./cmap-table";
 import { macGlyphOrder } from "./encodings";
 import type { FontFile } from "./font-file";
@@ -30,11 +30,9 @@ export class TrueTypeFont implements FontFile {
   private lazyGlyphs?: GlyphIndex;
   private lazyTexts?: Map<number, string>;
 
-  constructor(
-    readonly tables: Tables,
-    cff = tables.get("CFF "),
-  ) {
+  constructor(readonly tables: Tables) {
     const head = this.table("head");
+    const cff = tables.get("CFF ");
 
     this.cff = cff && new CffFont(cff.bytes);
     this.longOffsets = head.i16(50) !== 0;
@@ -57,29 +55,20 @@ export class TrueTypeFont implements FontFile {
     return this.tables.get(tag) ?? EMPTY;
   }
 
-  /** The outlines in the format of PostScript fonts, or undefined if they are in the other one */
-  get outlines(): CffOutlines | undefined {
-    return this.cff;
-  }
-
-  /** All tables of the font, to write it into a file */
-  get allTables(): Tables {
-    return this.tables;
-  }
-
   /** Throw if something is missing that drawing with the font needs. */
   check(): void {
-    const needed = [
-      "head",
-      "hhea",
-      "hmtx",
-      "maxp",
-      "cmap",
-      ...(this.cff || this.tables.has("CFF2") ? [] : ["glyf", "loca"]),
-    ];
+    const needed = ["head", "hhea", "hmtx", "maxp", "cmap", ...(this.cff ? [] : ["glyf", "loca"])];
     const missing = needed.filter(
       tag => (this.tables.get(tag)?.length ?? -1) < (MIN_SIZES[tag] ?? 0),
     );
+
+    if (this.tables.has("CFF2")) {
+      throw new PdfError(
+        "unsupported",
+        "This font has many looks, in the format CFF2. It needs the package @kradat/variable-fonts, " +
+          "as in Font.load(variableFont(file, { wght: 700 }))",
+      );
+    }
 
     if (missing.length) {
       throw new PdfError(
@@ -90,7 +79,9 @@ export class TrueTypeFont implements FontFile {
   }
 
   get name(): string {
-    return cleanName(this.nameEntry(6) ?? "") || this.cff?.name || "Font";
+    return (
+      this.nameEntry(6)?.replace(/[^\x21-\x7e]|[()<>[\]{}/%]/g, "") || this.cff?.name || "Font"
+    );
   }
 
   /**
@@ -240,9 +231,6 @@ export class TrueTypeFont implements FontFile {
     return this.lazyTexts.get(glyph) ?? this.glyphs.textOf(glyph);
   }
 }
-
-/** A name for PDF files, which cannot have all characters. */
-export const cleanName = (name: string): string => name.replace(/[^\x21-\x7e]|[()<>[\]{}/%]/g, "");
 
 const utf16 = (data: Binary): string => {
   let text = "";

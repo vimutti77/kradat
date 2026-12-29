@@ -171,9 +171,10 @@ Guides:
 
 | Package                                                             | What it is for                |
 | ------------------------------------------------------------------- | ----------------------------- |
-| `kradat`                                                            | Everything but the four below |
+| `kradat`                                                            | Everything but the five below |
 | [`@kradat/sign`](packages/sign/README.md)                           | Digital signatures            |
 | [`@kradat/standards`](packages/standards/README.md)                 | PDF/A: documents to keep      |
+| [`@kradat/variable-fonts`](packages/variable-fonts/README.md)       | One font file for many looks  |
 | [`@kradat/plugin-harfbuzz`](packages/plugin-harfbuzz/README.md)     | Arabic, Khmer, Hindi and more |
 | [`@kradat/plugin-thai-break`](packages/plugin-thai-break/README.md) | Better line endings in Thai   |
 

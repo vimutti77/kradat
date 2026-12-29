@@ -18,17 +18,10 @@ import {
 } from "./shaping";
 import { standardFont, type StandardFontName, standardFontName } from "./standard-14";
 import { TrueTypeFont } from "./truetype";
-import { VariableFont } from "./variable-font";
-import { type AxisValues, type FontAxis, readAxes } from "./variations";
 
 export interface FontOptions {
   /** Which font of a collection (.ttc) to use. Defaults to 0, the first one */
   face?: number;
-  /**
-   * How a variable font looks, such as `{ wght: 700 }` for bold letters. `font.axes` tells what can
-   * be changed. Defaults to its usual look
-   */
-  axes?: AxisValues;
   /**
    * Put only the glyphs into documents that they use, which makes files much smaller.
    * Defaults to true. A form that people fill in with a viewer needs false for its fonts.
@@ -54,12 +47,11 @@ export class Font {
     readonly bytes: Uint8Array | undefined,
     /** Whether documents get only the glyphs that they use */
     readonly subset: boolean,
-    /** What can be changed in a variable font. Empty for fonts with only one look */
-    readonly axes: readonly FontAxis[] = [],
   ) {}
 
   /**
-   * Read a font file: TTF, OTF, TTC or WOFF.
+   * Read a font file: TTF, OTF, TTC or WOFF. For the looks of variable fonts, there is
+   * `@kradat/variable-fonts`.
    *
    * @param file The bytes of the file
    */
@@ -74,12 +66,7 @@ export class Font {
 
     font.check();
 
-    return new Font(
-      VariableFont.of(font, options.axes ?? {}),
-      bytes,
-      options.subset ?? true,
-      readAxes(font),
-    );
+    return new Font(font, bytes, options.subset ?? true);
   }
 
   /** One of the fonts that every PDF viewer has. */
@@ -126,16 +113,14 @@ export class Font {
   }
 
   /**
-   * @internal The font as TTF or OTF, also if its file is compressed or has several fonts or looks.
+   * @internal The font as TTF or OTF, also if its file is compressed or has several fonts.
    * Undefined if there is no file.
    */
   get plainFile(): Uint8Array | undefined {
     const { bytes, file } = this;
 
-    return file instanceof TrueTypeFont &&
-      bytes &&
-      (file instanceof VariableFont || !isPlainSfnt(bytes))
-      ? writeTables(Array.from(file.allTables, ([tag, { bytes }]) => [tag, bytes]))
+    return bytes && file instanceof TrueTypeFont && !isPlainSfnt(bytes)
+      ? writeTables(Array.from(file.tables, ([tag, { bytes }]) => [tag, bytes]))
       : bytes;
   }
 

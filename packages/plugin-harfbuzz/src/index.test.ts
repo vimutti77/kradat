@@ -2,8 +2,6 @@ import {
   type GlyphSource,
   joinTables,
   type LookupSource,
-  makeFvar,
-  makeGvar,
   makeLayoutTable,
   subtable,
   trueTypeTables,
@@ -79,36 +77,6 @@ const seen = (content: TextContent, options?: TextOptions): string[] =>
   );
 const textsOf = (content: TextContent, options?: TextOptions): string[] =>
   lay(content, options).lines[0].fragments.flatMap(({ glyphs }) => glyphs.map(({ text }) => text));
-
-describe("Variable fonts", () => {
-  it("have the letters and the widths of the look that was chosen", () => {
-    const file = joinTables({
-      ...trueTypeTables([{ name: ".notdef", width: 500 }, ...ARABIC]),
-      GSUB: makeLayoutTable("arab", { init: [0] }, [replace([1], [2])]),
-      fvar: makeFvar([{ tag: "wght", min: 100, usual: 400, max: 900 }]),
-      // Without outlines, a glyph has only its start and its end, and those above and below
-      gvar: makeGvar(1, [
-        [],
-        [{ peak: [1], x: [0, 100, 0, 0], y: [0, 0, 0, 0] }],
-        [{ peak: [1], x: [0, 60, 0, 0], y: [0, 0, 0, 0] }],
-        ...ARABIC.slice(2).map(() => []),
-      ]),
-    });
-    const widthsAt = (wght: number) =>
-      lay("سس", { font: Font.load(file, { axes: { wght } }) }).lines[0].fragments.flatMap(
-        ({ glyphs }) => glyphs.map(({ glyph, advance }) => [nameOf(glyph), advance]),
-      );
-
-    expect(widthsAt(400)).toEqual([
-      ["seen", 800],
-      ["seen.first", 600],
-    ]);
-    expect(widthsAt(900)).toEqual([
-      ["seen", 900],
-      ["seen.first", 660],
-    ]);
-  });
-});
 
 describe("Arabic", () => {
   it("has letters that are joined", () => {

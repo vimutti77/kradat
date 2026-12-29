@@ -3,25 +3,92 @@
  * https://learn.microsoft.com/typography/opentype/spec/cff2charstr
  */
 
-import { ByteBuffer } from "../syntax/bytes";
-import { PdfError } from "../syntax/errors";
-import { u16 } from "./binary";
-import { blend } from "./cff";
-import { bias, Op, type Subroutines } from "./charstring";
+import { ByteBuffer, u16 } from "kradat";
 
-export interface OutlineSource extends Subroutines {
+import { BoundingBox } from "./box";
+import { damaged } from "./errors";
+import type { WorkLimit } from "./work-limit";
+
+/** Those of two bytes have 0x0c00 added. */
+export const Op = {
+  HStem: 1,
+  VStem: 3,
+  VMoveTo: 4,
+  RLineTo: 5,
+  HLineTo: 6,
+  VLineTo: 7,
+  RRCurveTo: 8,
+  CallSubr: 10,
+  Escape: 12,
+  /** Only in the older format */
+  EndChar: 14,
+  /** Only in CFF2, as the next one */
+  VariationIndex: 15,
+  Blend: 16,
+  HStemHm: 18,
+  HintMask: 19,
+  CntrMask: 20,
+  RMoveTo: 21,
+  HMoveTo: 22,
+  VStemHm: 23,
+  RCurveLine: 24,
+  RLineCurve: 25,
+  VVCurveTo: 26,
+  HHCurveTo: 27,
+  ShortInt: 28,
+  CallGlobalSubr: 29,
+  VHCurveTo: 30,
+  HVCurveTo: 31,
+  HFlex: 0x0c22,
+  Flex: 0x0c23,
+  HFlex1: 0x0c24,
+  Flex1: 0x0c25,
+} as const;
+
+export interface OutlineSource {
+  /** Subroutines of the whole font, and those of the group that the glyph belongs to */
+  global: readonly Uint8Array[];
+  local: readonly Uint8Array[];
   /** Which part of the variations the outline uses, if it does not say so itself */
   index: number;
   /** How much each change of a part counts */
   weightsOf: (index: number) => readonly number[];
+  limit: WorkLimit;
+  /** Gets all points of the outline */
+  box: BoundingBox;
 }
 
 /** The limit of the format is 10. Damaged fonts can call themselves */
 const MAX_DEPTH = 10;
-/** How many bytes of an outline are read, with those of its subroutines */
+/** How many bytes of an outline are read, with those of its subroutines. The format has 65,535 at most */
 const MAX_LENGTH = 1024 * 1024;
 /** How many numbers an operator can have in the older format. In CFF2 there are ten times as many */
 const MAX_NUMBERS = 48;
+
+/** Numbers of subroutines are stored less this, so that more of them fit into one byte */
+const bias = (count: number): number => (count < 1240 ? 107 : count < 33900 ? 1131 : 32768);
+
+/**
+ * Add the changes to numbers of CFF2. The stack has the numbers, the changes of each of them, and how
+ * many numbers there are.
+ */
+export function blend(stack: number[], weights: readonly number[]): void {
+  const count = stack.pop() ?? 0;
+  const start = stack.length - count * (weights.length + 1);
+
+  if (start < 0 || count < 0) {
+    // The font is damaged
+    return;
+  }
+
+  for (let i = 0; i < count; i++) {
+    for (const [change, weight] of weights.entries()) {
+      stack[start + i] += stack[start + count + i * weights.length + change] * weight;
+    }
+  }
+
+  stack.length = start + count;
+}
 
 /** @param width The older format has the width of a glyph in its outline */
 export function convertOutline(
@@ -29,17 +96,18 @@ export function convertOutline(
   width: number,
   source: OutlineSource,
 ): Uint8Array {
-  const { global, local, weightsOf } = source;
-  const out = new OutlineWriter(width);
+  const { global, local, weightsOf, limit } = source;
+  const out = new OutlineWriter(width, source.box);
   const stack: number[] = [];
   let weights = weightsOf(source.index);
   let left = MAX_LENGTH;
 
   const run = (code: Uint8Array, depth: number): void => {
+    limit.spend(code.length + 1);
     left -= code.length + 1;
 
     if (left < 0) {
-      throw new PdfError("invalid-file", "The font file is damaged: an outline is too long");
+      throw damaged("an outline is too long");
     }
 
     for (let at = 0; at < code.length;) {
@@ -227,7 +295,10 @@ class OutlineWriter {
   private y = 0;
 
   /** @param width Goes in front of the first operator. Undefined once that is written */
-  constructor(private width: number | undefined) {}
+  constructor(
+    private width: number | undefined,
+    private readonly box: BoundingBox,
+  ) {}
 
   stems(isVertical: boolean, steps: readonly number[]): void {
     const count = steps.length >> 1;
@@ -296,6 +367,10 @@ class OutlineWriter {
       const before = Math.round(this[axis]);
 
       this[axis] += step;
+
+      if (axis === "y") {
+        this.box.add(this.x, this.y);
+      }
 
       return Math.round(this[axis]) - before;
     });

@@ -44,6 +44,7 @@ packages/
   sign/              digital signatures. fixtures/make.sh makes the keys for its tests, and
                      make-signed.ts the signed files
   standards/         the rules of standards that documents can follow: PDF/A
+  variable-fonts/    makes a font file with one look of a variable font
   test-utils/        helpers for tests, not published
   benchmark/         measures Kradat and other libraries, not published. Its readme has the results
 docs/              for the people who use Kradat. roadmap.md is for us too

@@ -120,13 +120,14 @@ export const referencePages: ReferencePage[] = [
   },
   {
     id: "fonts",
-    order: ["Font"],
+    order: ["Font", "variableFont", "readAxes"],
     name: "Fonts",
-    files: ["kradat/fonts/"],
+    files: ["kradat/fonts/", "variable-fonts/"],
     title: "Font: load fonts for PDF files",
     description:
       "Every method and option of Font, with types and defaults: font files, the 14 standard fonts, measures, and which letters a font has.",
-    intro: "What to write with. Guide: [Fonts](../docs/drawing.md#fonts)",
+    intro:
+      "What to write with. `variableFont()` and `readAxes()` are in the package `@kradat/variable-fonts`. Guide: [Fonts](../docs/drawing.md#fonts)",
   },
   {
     id: "errors",
@@ -198,6 +199,8 @@ const notDocumented = new Set([
   ...["CheckedDocument", "PageEntry", "PdfFont", "ShownGlyph", "Filter"],
   ...["contentStreams", "joinContent", "pageResources", "textOfName", "readFont", "writeToUnicode"],
   ...["clearInterpolate", "readContent", "deref", "isName", "toDict"],
+  ...["Binary", "ByteBuffer", "TrueTypeFont", "writeTables", "u16", "u32", "isDevelopment"],
+  ...["CffDict", "CffOutlines", "DictOp", "GlyphGroup", "readDict", "readIndex", "subsetCff"],
   ...["sha1", "sha256", "sha384", "sha512"],
   ...["PdfPlugin.followStandards", "PdfAttachments.refOf", "PdfLayers.config"],
   // The parts of it that keep the file and its objects together

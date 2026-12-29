@@ -69,34 +69,22 @@ page.drawText("Total 合計", { x: 40, y: 80, font: ["Helvetica", japaneseFont] 
 #### One file for many looks
 
 Most fonts of Google Fonts come as one file that has all looks, from thin to black. These are called variable
-fonts, and have names such as `Inter[opsz,wght].ttf`. Say with `axes` which look you want:
+fonts, and have names such as `Inter[opsz,wght].ttf`. Kradat alone uses only the usual look. For the others, there is
+[`@kradat/variable-fonts`](../packages/variable-fonts/README.md):
 
 ```ts
-const regular = Font.load(variableFontFile, { axes: { wght: 400 } });
-const bold = Font.load(variableFontFile, { axes: { wght: 700 } });
+import { variableFont } from "@kradat/variable-fonts";
+
+const regular = Font.load(variableFont(variableFontFile, { wght: 400 }));
+const bold = Font.load(variableFont(variableFontFile, { wght: 700 }));
 
 page.drawText("Total", { x: 40, y: 40, font: bold });
 ```
 
 <img src="images/variable-fonts.png" width="840" alt="Texts in five weights, with five slants, and in four widths">
 
-These are the most common axes:
-
-| Axis   | What it changes     | Values                                                                     |
-| ------ | ------------------- | -------------------------------------------------------------------------- |
-| `wght` | How thick it is     | From 100 to 900, with 400 for regular and 700 for bold letters             |
-| `wdth` | How wide it is      | In percent, such as 75 for narrow letters                                  |
-| `slnt` | How far it leans    | In degrees. Below 0 is to the right, such as -10                           |
-| `ital` | If it is italic     | 1 for italic letters, 0 for others                                         |
-| `opsz` | What size it is for | The size of the text in points. Letters for small sizes are easier to read |
-
-`font.axes` lists what a file has, with the smallest, the usual and the largest value of each. Other axes and values are
-[an error during development](documents.md#what-is-no-reason-to-stop). In production, the font has the nearest value, and
-there is a warning in the console.
-
-- Axes that you leave out have their usual value. That is not always the regular look: some fonts begin with the
-  thinnest. If a text is too thin, say `wght: 400`.
-- Each look is a font of its own in the document, with only the letters that it uses.
+`wght` is how thick the letters are, `wdth` how wide, and `slnt` how far they lean. `readAxes(variableFontFile)` lists
+what a font has. The [readme of the package](../packages/variable-fonts/README.md) says more about it.
 
 ### Languages
 

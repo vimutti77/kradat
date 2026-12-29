@@ -1,9 +1,10 @@
 import { longTable } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
+import { Binary, u16 } from "kradat";
 
-import { Binary, u16 } from "./binary";
+import { componentsOf } from "./components";
 import { type GlyphSource, readOutlines, type VariedGlyph, varyGlyph } from "./glyph-variations";
-import { componentsOf } from "./truetype-subset";
+import { WorkLimit } from "./work-limit";
 
 const binary = (bytes: readonly number[]) => new Binary(Uint8Array.from(bytes));
 const f2dot14 = (...values: number[]) => values.flatMap(value => u16(Math.round(value * 0x4000)));
@@ -59,6 +60,7 @@ function vary(data: number[], source: Partial<GlyphSource> = {}): VariedGlyph {
     advance: 500,
     leftBearing: new Binary(Uint8Array.from(data)).i16(2),
     part: () => undefined,
+    limit: new WorkLimit(),
     ...source,
   });
 

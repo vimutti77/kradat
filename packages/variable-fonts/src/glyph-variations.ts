@@ -3,11 +3,13 @@
  * https://learn.microsoft.com/typography/opentype/spec/gvar
  */
 
-import { ByteBuffer } from "../syntax/bytes";
-import { Binary, u16 } from "./binary";
-import { type Component, componentsOf, HAS_METRICS, HAS_WORDS, IS_OFFSET } from "./truetype-subset";
+import { Binary, ByteBuffer, u16 } from "kradat";
+
+import { BoundingBox } from "./box";
+import { type Component, componentsOf, HAS_METRICS, HAS_WORDS, IS_OFFSET } from "./components";
 import { readChanges, type TupleChange } from "./tuple-variations";
 import type { Location } from "./variations";
+import type { WorkLimit } from "./work-limit";
 
 /** Flags of the points of an outline */
 const ON_CURVE = 0x01;
@@ -45,6 +47,7 @@ export interface GlyphSource {
   leftBearing: number;
   /** Another glyph at the same place. Undefined if too many of them are inside of each other */
   part: (glyph: number) => VariedGlyph | undefined;
+  limit: WorkLimit;
 }
 
 /** Points that say where a glyph starts and ends, in both directions of writing */
@@ -53,6 +56,8 @@ const PHANTOMS = 4;
 export function varyGlyph(source: GlyphSource): VariedGlyph {
   const data = new Binary(source.data);
   const outlines = data.i16(0);
+
+  source.limit.spend(data.length);
 
   return outlines < 0
     ? varyComposite(source, data)
@@ -83,7 +88,7 @@ function varySimple(source: GlyphSource, data: Binary, outlines: number): Varied
 
   const out = new ByteBuffer(data.length + 64);
   const steps = [new ByteBuffer(count * 2), new ByteBuffer(count * 2)];
-  const box = [Infinity, Infinity, -Infinity, -Infinity];
+  const box = new BoundingBox();
   const last = [0, 0];
   let repeats = 0;
   let before = -1;
@@ -101,8 +106,6 @@ function varySimple(source: GlyphSource, data: Binary, outlines: number): Varied
       const step = value - last[axis];
       const [short, same] = axis ? [SHORT_Y, SAME_Y] : [SHORT_X, SAME_X];
 
-      box[axis] = Math.min(box[axis], value);
-      box[axis + 2] = Math.max(box[axis + 2], value);
       last[axis] = value;
 
       if (step === 0) {
@@ -114,6 +117,8 @@ function varySimple(source: GlyphSource, data: Binary, outlines: number): Varied
         steps[axis].append(Uint8Array.from(u16(step)));
       }
     }
+
+    box.add(last[0], last[1]);
 
     if (flag === before && repeats < 255) {
       repeats++;
@@ -130,7 +135,7 @@ function varySimple(source: GlyphSource, data: Binary, outlines: number): Varied
 
   const bytes = out.finish().slice();
 
-  bytes.set([outlines, ...box].flatMap(u16));
+  bytes.set([outlines, ...box.rounded].flatMap(u16));
 
   return { data: bytes, left: x[count], right: x[count + 1] };
 }
@@ -212,7 +217,7 @@ function boxOfParts(
   parts: readonly Component[],
   glyphs: ReadonlyArray<VariedGlyph | undefined>,
 ): number[] | undefined {
-  const all = [Infinity, Infinity, -Infinity, -Infinity];
+  const all = new BoundingBox();
 
   for (const [i, { flags, x, y, matrix }] of parts.entries()) {
     const data = new Binary(glyphs[i]?.data ?? new Uint8Array(0));
@@ -224,28 +229,23 @@ function boxOfParts(
 
     for (const cornerX of box ? [box[0], box[2]] : []) {
       for (const cornerY of [box![1], box![3]]) {
-        const cornerAt = [
+        all.add(
           matrix[0] * cornerX + matrix[2] * cornerY + x,
           matrix[1] * cornerX + matrix[3] * cornerY + y,
-        ];
-
-        for (const [axis, value] of cornerAt.entries()) {
-          all[axis] = Math.min(all[axis], Math.floor(value));
-          all[axis + 2] = Math.max(all[axis + 2], Math.ceil(value));
-        }
+        );
       }
     }
   }
 
-  return all[0] <= all[2] ? all : [0, 0, 0, 0];
+  return all.rounded;
 }
 
 /** Move the points by all changes that count here. */
-function movePoints({ gvar, glyph, location }: GlyphSource, points: Points): void {
+function movePoints(source: GlyphSource, points: Points): void {
   const { x, y } = points;
   const moved = [new Float64Array(x.length), new Float64Array(x.length)];
 
-  for (const change of changesOf(gvar, glyph, location, x.length)) {
+  for (const change of changesOf(source, x.length)) {
     const { weight, indices, deltas } = change;
 
     for (const [axis, values] of [x, y].entries()) {
@@ -263,7 +263,8 @@ function movePoints({ gvar, glyph, location }: GlyphSource, points: Points): voi
   }
 }
 
-function changesOf(gvar: Binary, glyph: number, location: Location, size: number): TupleChange[] {
+function changesOf(source: GlyphSource, size: number): Iterable<TupleChange> {
+  const { gvar, glyph, location, limit } = source;
   const isLong = gvar.u16(14) & 1;
   const offset = (index: number) =>
     isLong ? gvar.u32(20 + index * 4) : gvar.u16(20 + index * 2) * 2;
@@ -280,6 +281,7 @@ function changesOf(gvar: Binary, glyph: number, location: Location, size: number
     location,
     size,
     directions: 2,
+    limit,
   });
 }
 

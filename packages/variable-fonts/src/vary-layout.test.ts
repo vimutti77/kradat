@@ -7,8 +7,8 @@ import {
   withOtherFeatures,
 } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
+import { Binary, u16 } from "kradat";
 
-import { Binary, u16 } from "./binary";
 import { VariationStore } from "./variations";
 import { varyFeatures, varyPositions } from "./vary-layout";
 

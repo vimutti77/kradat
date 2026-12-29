@@ -94,7 +94,9 @@ function readWoff(file: Binary): Tables {
 }
 
 /** Write a TrueType or OpenType font with these tables. */
-export function writeTables(tables: Iterable<[tag: string, data: Uint8Array]>): Uint8Array {
+export function writeTables(
+  tables: Iterable<[tag: string, data: Uint8Array]>,
+): Uint8Array<ArrayBuffer> {
   const sorted = [...tables]
     .map(([tag, data]): [string, Uint8Array] => [tag, tag === "head" ? data.slice() : data])
     .sort(([a], [b]) => (a < b ? -1 : 1));

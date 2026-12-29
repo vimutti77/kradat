@@ -10,16 +10,10 @@ import {
   trueTypeTables,
 } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
+import { DictOp, Font, PdfDocument, type PdfError, type TrueTypeFont } from "kradat";
 
-import { PdfDocument } from "../document/document";
-import type { PdfError } from "../syntax/errors";
-import { decodeStream } from "../syntax/filters";
-import { toDict } from "../syntax/values";
-import { CffFont, DictOp } from "./cff";
-import { subsetCff } from "./cff-subset";
-import { Op } from "./charstring";
-import { Font } from "./font";
-import type { TrueTypeFont } from "./truetype";
+import { Op } from "./cff2-outline";
+import { variableFont } from "./variable-font";
 
 const WEIGHT: AxisSource = { tag: "wght", min: 0, usual: 0, max: 100 };
 /** Changes that count most for the boldest letters, and some for those in the middle */
@@ -100,7 +94,8 @@ const makeFont = (source: Cff2Source, tables: Record<string, number[]> = {}): Ui
   });
 };
 
-const load = (file: Uint8Array, wght?: number) => Font.load(file, { axes: { wght } });
+const load = (file: Uint8Array, wght?: number): TrueTypeFont =>
+  Font.load(variableFont(file, { wght })).file as TrueTypeFont;
 
 /** How many numbers a line has, and one for the operator */
 const countOf = (line: string): number => line.split(" ").length;
@@ -109,7 +104,7 @@ const countOf = (line: string): number => line.split(" ").length;
 const converted = (outline: number[], wght = 0, source: Partial<Cff2Source> = {}): string[] => {
   const font = load(makeFont({ glyphs: [[], outline], ...source }), wght);
 
-  return linesOf((font.file as TrueTypeFont).outlines!.outline(1).data);
+  return linesOf(font.cff!.outline(1).data);
 };
 
 /** The same without its beginning and its end */
@@ -183,8 +178,7 @@ describe("CFF2 fonts", () => {
       ].flat(),
     ];
     const outline = [...program(0, "HMoveTo"), ...numbers, Op.HLineTo];
-    const font = load(makeFont({ glyphs: [[], outline] }));
-    const { data } = (font.file as TrueTypeFont).outlines!.outline(1);
+    const { data } = load(makeFont({ glyphs: [[], outline] })).cff!.outline(1);
 
     expect(linesOf(data)[1]).toBe("107 108 1131 -108 -1131 -107 1132 -1132 -32768 HLineTo");
     expect(Array.from(data.subarray(4, -1))).toEqual([...numbers, Op.HLineTo]);
@@ -293,39 +287,22 @@ describe("CFF2 fonts", () => {
       // 0.0375
       ...[30, 0xa0, 0x37, 0x5f, Escape, BlueScale],
     ];
-    const font = load(makeFont({ glyphs: [[], program(1, "HMoveTo")], hints }), 50);
-    const pdf = PdfDocument.create();
-
-    pdf.addPage().drawText("A", { x: 10, y: 50, font });
-
-    const [page] = PdfDocument.load(pdf.save()).pages;
-    const [[, ref]] = page.dict.dict("Resources")!.dict("Font")!.entries();
-    const descendant = toDict(toDict(ref)?.array("DescendantFonts")?.[0]);
-    const file = descendant?.dict("FontDescriptor")?.stream("FontFile3");
-
-    expect(page.readText().text).toBe("A");
-    expect(file?.dict.name("Subtype")).toBe("CIDFontType0C");
-
-    const embedded = new CffFont(decodeStream(file!).data);
-    const [group] = embedded.groups;
+    const [group] = load(makeFont({ glyphs: [[], program(1, "HMoveTo")], hints }), 50).cff!.groups;
 
     // 1.5 and 13.5, where the second one is a step from the first
     expect(group.hints.get(BlueValues)?.values).toEqual([2, 12]);
     expect(group.hints.get(StdHW)?.values).toEqual([80]);
     expect(group.hints.get(0x0c00 + BlueScale)?.values[0]).toBeCloseTo(0.0375, 6);
-    expect(embedded.width(1)).toBe(501);
   });
 
   it("get their widths from another table", () => {
     const HVAR = makeHvar(makeStore([[[0, 1, 1]]], [[0], [99]]));
     const file = makeFont({ glyphs: [[], []] }, { HVAR });
 
-    expect((load(file, 100).file as TrueTypeFont).advance(1)).toBe(600);
-    expect(linesOf((load(file, 100).file as TrueTypeFont).outlines!.outline(1).data)).toEqual([
-      "600 EndChar",
-    ]);
+    expect(load(file, 100).advance(1)).toBe(600);
+    expect(linesOf(load(file, 100).cff!.outline(1).data)).toEqual(["600 EndChar"]);
     // Without the table, all looks have the same
-    expect((load(makeFont({ glyphs: [[], []] }), 100).file as TrueTypeFont).advance(1)).toBe(501);
+    expect(load(makeFont({ glyphs: [[], []] }), 100).advance(1)).toBe(501);
   });
 
   it("can have subroutines", () => {
@@ -358,34 +335,45 @@ describe("CFF2 fonts", () => {
       // The last group is not there, so it gets the one before
       groups: [0, 2, 1, 9],
     });
-    const outlines = (load(file).file as TrueTypeFont).outlines!;
-    const embedded = new CffFont(subsetCff(outlines, [0, 1, 2, 3]));
+    const cff = load(file).cff!;
 
-    expect([1, 2, 3].map(glyph => linesOf(outlines.outline(glyph).data)[0])).toEqual([
+    expect([1, 2, 3].map(glyph => linesOf(cff.outline(glyph).data)[0])).toEqual([
       "501 7 HMoveTo",
       "502 6 HMoveTo",
       "503 7 HMoveTo",
     ]);
     expect(
-      [0, 1, 2, 3].map(glyph => embedded.groups[embedded.groupOf(glyph)].hints.get(StdHW)?.values),
+      [0, 1, 2, 3].map(glyph => cff.groups[cff.groupOf(glyph)].hints.get(StdHW)?.values),
     ).toEqual([[50], [70], [60], [70]]);
-    expect(embedded.width(3)).toBe(503);
   });
 
-  it("can be written into a file for plugins", () => {
-    const font = load(
-      makeFont({ glyphs: [[], program(5, 10, 0, 1, "Blend", "HMoveTo", 9, "HLineTo")] }),
-      100,
-    );
-    const again = Font.load(font.plainFile!);
+  it("can be in documents", () => {
+    const file = makeFont({ glyphs: [[], program(5, 10, 0, 1, "Blend", "HMoveTo", 9, "HLineTo")] });
+    const pdf = PdfDocument.create();
 
-    expect(again.axes).toEqual([]);
-    expect(again.supports("A")).toBe(true);
-    expect(linesOf((again.file as TrueTypeFont).outlines!.outline(1).data)).toEqual([
-      "501 15 HMoveTo",
-      "9 HLineTo",
-      "EndChar",
-    ]);
+    pdf
+      .addPage()
+      .drawText("A", { x: 10, y: 50, font: Font.load(variableFont(file, { wght: 100 })) });
+
+    const [{ text, box }] = PdfDocument.load(pdf.save()).pages[0].readText().lines;
+
+    expect(text).toBe("A");
+    expect(box.width).toBeCloseTo((501 * 12) / 1000);
+    expect(() => Font.load(file)).toThrow("needs the package @kradat/variable-fonts");
+  });
+
+  // Viewers can cut off what is not in the box
+  it("say how far all glyphs reach", () => {
+    const outlines = [
+      [],
+      program(-20, 5, "RMoveTo", 300, 20, 0, 1, "Blend", "HLineTo"),
+      program(700.6, "VMoveTo", 10, "HLineTo"),
+    ];
+    const font = load(makeFont({ glyphs: outlines }), 100);
+    const head = font.table("head");
+
+    expect([36, 38, 40, 42].map(at => head.i16(at))).toEqual([-20, 5, 300, 701]);
+    expect(font.cff!.metrics.bbox).toEqual([-20, 5, 300, 701]);
   });
 
   it("say that they are damaged", () => {

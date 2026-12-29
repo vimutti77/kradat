@@ -5,7 +5,7 @@ What is done and what comes next, in this order.
 ## Done
 
 - [x] Objects and files: reading, repair, encryption, writing, incremental updates
-- [x] Fonts: TrueType, OpenType, variable fonts, the 14 standard fonts, subsets, marks and joined letters
+- [x] Fonts: TrueType, OpenType, the 14 standard fonts, subsets, marks and joined letters. Variable fonts with a package
 - [x] Documents: pages and their numbers, merging, information, bookmarks, attachments, layers
 - [x] Drawing: text, tables, shapes, images, stamps, pages
 - [x] Reading and finding text

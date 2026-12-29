@@ -5,40 +5,22 @@
 import { ByteBuffer } from "../syntax/bytes";
 import { PdfError } from "../syntax/errors";
 
-/** Those of two bytes have 0x0c00 added. */
-export const Op = {
+const Op = {
   HStem: 1,
   VStem: 3,
   VMoveTo: 4,
-  RLineTo: 5,
-  HLineTo: 6,
-  VLineTo: 7,
-  RRCurveTo: 8,
   CallSubr: 10,
   Return: 11,
   Escape: 12,
   EndChar: 14,
-  /** Only in CFF2, as the next one */
-  VariationIndex: 15,
-  Blend: 16,
   HStemHm: 18,
   HintMask: 19,
   CntrMask: 20,
   RMoveTo: 21,
   HMoveTo: 22,
   VStemHm: 23,
-  RCurveLine: 24,
-  RLineCurve: 25,
-  VVCurveTo: 26,
-  HHCurveTo: 27,
   ShortInt: 28,
   CallGlobalSubr: 29,
-  VHCurveTo: 30,
-  HVCurveTo: 31,
-  HFlex: 0x0c22,
-  Flex: 0x0c23,
-  HFlex1: 0x0c24,
-  Flex1: 0x0c25,
 } as const;
 
 export interface Subroutines {
@@ -59,7 +41,7 @@ const MAX_DEPTH = 32;
 const MAX_LENGTH = 1024 * 1024;
 
 /** Numbers of subroutines are stored less this, so that more of them fit into one byte */
-export const bias = (count: number): number => (count < 1240 ? 107 : count < 33900 ? 1131 : 32768);
+const bias = (count: number): number => (count < 1240 ? 107 : count < 33900 ? 1131 : 32768);
 
 /**
  * Put the subroutines of an outline in place of their calls.

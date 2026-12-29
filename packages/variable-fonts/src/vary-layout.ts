@@ -4,7 +4,8 @@
  * https://learn.microsoft.com/typography/opentype/spec/chapter2#featurevariations-table
  */
 
-import { Binary, u16 } from "./binary";
+import { Binary, u16 } from "kradat";
+
 import { f2dot14, type Location, partAt, type VariationStore } from "./variations";
 
 /** The kind of a small table that says where a number of the font changes, and not that of a screen */

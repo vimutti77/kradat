@@ -4,9 +4,9 @@
  * https://learn.microsoft.com/typography/opentype/spec/otvaroverview
  */
 
-import { type Reporter, reportValue } from "../syntax/errors";
-import { Binary } from "./binary";
-import type { TrueTypeFont } from "./truetype";
+import { Binary, type TrueTypeFont } from "kradat";
+
+import { reportValue } from "./errors";
 
 /** Something that can be changed in a variable font */
 export interface FontAxis {
@@ -39,7 +39,7 @@ const EMPTY = new Binary(new Uint8Array(0));
 export const f2dot14 = (table: Binary, at: number): number => table.i16(at) / 0x4000;
 
 /** The table "fvar". Fonts that have only one look have no axes. */
-export function readAxes(font: TrueTypeFont): FontAxis[] {
+export function axesOf(font: TrueTypeFont): FontAxis[] {
   const fvar = font.table("fvar");
   const start = fvar.u16(4);
   const size = fvar.u16(10);
@@ -61,11 +61,7 @@ export function readAxes(font: TrueTypeFont): FontAxis[] {
 }
 
 /** A value for each axis of a font, in their order. The nearest one, if the font does not have it. */
-export function valuesFor(
-  axes: readonly FontAxis[],
-  wanted: AxisValues,
-  reporter: Reporter,
-): number[] {
+export function valuesFor(axes: readonly FontAxis[], wanted: AxisValues): number[] {
   const values = new Map<string, number>();
 
   for (const [tag, value] of Object.entries(wanted)) {
@@ -79,11 +75,10 @@ export function valuesFor(
       const known = axes.map(({ tag, min, max }) => `${tag} from ${min} to ${max}`).join(", ");
 
       reportValue(
-        reporter,
         axes.length
           ? `The font has no axis ${tag}, only ${known}`
           : `The font has only one look, so ${tag} cannot be ${value}. Load a variable font`,
-        ". It looks as without it",
+        "It looks as without it",
       );
       continue;
     }
@@ -93,9 +88,8 @@ export function valuesFor(
 
     if (used !== value) {
       reportValue(
-        reporter,
         `In this font, ${tag} goes from ${axis.min} to ${axis.max}, so it cannot be ${value}`,
-        `. It is ${used} instead`,
+        `It is ${used} instead`,
       );
     }
 
@@ -107,7 +101,7 @@ export function valuesFor(
 
 /** Where values are between the least and the most of the font, also with its table "avar". */
 export function locationOf(font: TrueTypeFont, values: readonly number[]): number[] {
-  const location = readAxes(font).map(({ min, max, default: usual }, i) => {
+  const location = axesOf(font).map(({ min, max, default: usual }, i) => {
     const value = values[i];
 
     return value < usual ? (value - usual) / (usual - min) : (value - usual) / (max - usual || 1);
