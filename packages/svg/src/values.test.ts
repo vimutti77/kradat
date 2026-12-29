@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 
 import {
+  angleOf,
   areUsable,
   colorOf,
   lengthOf,
@@ -43,6 +44,12 @@ describe("Numbers", () => {
     expect(numbersOf("1".repeat(100_000))).toEqual([1e9]);
     expect(transformOf("a".repeat(100_000), CONTEXT)).toBeUndefined();
     expect(transformOf(`rotate(${"1".repeat(100_000)}`, CONTEXT)).toBeUndefined();
+    expect(angleOf(`1${"a".repeat(300_000)}!`)).toBe(1);
+    expect(colorOf(`red${" ".repeat(300_000)}x`)).toBeUndefined();
+    expect(colorOf(`red${" icc-color(".repeat(30_000)}\n`)).toEqual({
+      color: "#ff0000",
+      opacity: 1,
+    });
     expect(performance.now() - start).toBeLessThan(1000);
   });
 });

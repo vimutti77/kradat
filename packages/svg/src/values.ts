@@ -116,10 +116,7 @@ const BLACK: Paint = { color: "#000", opacity: 1 };
 /** Read a color. Undefined if it is none. */
 export function colorOf(text: string): Paint | undefined {
   // Colors for printers used to stand behind the usual ones, for programs that know their profile
-  const value = text
-    .replace(/\s+icc-color\(.*$/i, "")
-    .trim()
-    .toLowerCase();
+  const value = text.toLowerCase().split("icc-color(", 1)[0].trim();
 
   if (value === "transparent") {
     return { ...BLACK, opacity: 0 };
@@ -206,7 +203,7 @@ function turnOf(text: string): number {
 /** An angle in degrees */
 export const angleOf = (text: string): number =>
   between(Number.parseFloat(text), -LIMIT, LIMIT) *
-  (DEGREES[/[a-z]+$/i.exec(text)?.[0].toLowerCase() ?? ""] ?? 1);
+  (DEGREES[LENGTH.exec(text.trim())?.[2].toLowerCase() ?? ""] ?? 1);
 
 /**
  * Read a list of transformations, of an attribute or of a style. Undefined if there is something

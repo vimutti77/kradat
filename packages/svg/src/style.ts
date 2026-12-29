@@ -211,6 +211,9 @@ function isUsable(name: string, value: string): boolean {
   );
 }
 
+const FONT_SIZE =
+  /^(?:[\d.]+(?:%|[a-z]+)|(?:xx?-)?(?:small|large)|medium|smaller|larger)(?:\/.*)?$/i;
+
 /** Divide the properties that stand for several others. */
 function expand(name: string, value: string): Array<[string, string]> {
   if (name === "marker") {
@@ -221,16 +224,23 @@ function expand(name: string, value: string): Array<[string, string]> {
     return [[name, value]];
   }
 
-  const [, look, size, family] =
-    /^(.*?)\s*((?:[\d.]+(?:%|[a-z]+)|(?:xx?-)?(?:small|large)|medium|smaller|larger))(?:\s*\/\s*\S+)?\s+(\D.*)$/is.exec(
-      value,
-    ) ?? [];
+  // One word after the other: an expression for all of it would try every space of a long text
+  const all = splitAt(value.replace(/\s/g, " "), " ");
+  const at = all.findIndex(word => FONT_SIZE.test(word));
+  const [size = "", height] = all[at]?.split("/") ?? [];
+  let end = at + 1;
 
-  if (family === undefined) {
-    return [];
+  // The height of a line can follow, also with spaces around the sign
+  if (height === "" || (height === undefined && all[end]?.startsWith("/"))) {
+    end += all[end] === "/" ? 2 : 1;
   }
 
-  const words = splitAt(look, " ");
+  const words = all.slice(0, Math.max(0, at));
+  const family = all.slice(end).join(" ");
+
+  if (at < 0 || !/^\D/.test(family)) {
+    return [];
+  }
 
   return [
     ["font-style", words.find(word => /^(?:italic|oblique)$/i.test(word)) ?? "normal"],

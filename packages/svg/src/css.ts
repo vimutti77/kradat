@@ -36,7 +36,8 @@ export class StyleSheet {
   private tests = 0;
 
   add(text: string): void {
-    this.read(text.replace(/\/\*[^]*?(?:\*\/|$)|<!--|-->/g, " "));
+    // The signs around comments of HTML are allowed here, and mean nothing
+    this.read(withoutComments(text).replaceAll("<!--", " ").replaceAll("-->", " "));
   }
 
   private read(text: string, depth = 0): void {
@@ -188,14 +189,19 @@ export function splitAt(text: string, separator: string): string[] {
   return [...parts, text.slice(start)].map(part => part.trim()).filter(Boolean);
 }
 
+const withoutComments = (text: string): string => text.replace(/\/\*[^]*?(?:\*\/|$)/g, " ");
+
 /** Read what is in the attribute `style`, or in the block of a rule. */
 export function parseDeclarations(text: string): Declaration[] {
-  return splitAt(text.replace(/\/\*[^]*?\*\//g, " "), ";").flatMap(part => {
-    const [, name, value, important] =
-      /^([-\w]+)\s*:\s*([^]*?)\s*(!\s*important)?$/i.exec(part) ?? [];
+  return splitAt(withoutComments(text), ";").flatMap(part => {
+    const [, name, rest = ""] = /^([-\w]+)\s*:([^]*)$/.exec(part) ?? [];
+    // Not as a part of the expression above, which would try every space of a long text
+    const mark = rest.lastIndexOf("!");
+    const isImportant = mark >= 0 && /^!\s*important$/i.test(rest.slice(mark));
+    const value = (isImportant ? rest.slice(0, mark) : rest).trim();
 
     return value
-      ? { name: name.startsWith("--") ? name : name.toLowerCase(), value, isImportant: !!important }
+      ? { name: name.startsWith("--") ? name : name.toLowerCase(), value, isImportant }
       : [];
   });
 }
@@ -244,7 +250,7 @@ function parseSelector(text: string): Selector | undefined {
   const finish = (combinator: string): void => {
     const all = tests;
 
-    parts.unshift({ test: element => all.every(test => test(element)), combinator });
+    parts.push({ test: element => all.every(test => test(element)), combinator });
     tests = [];
   };
   let before = "";
@@ -290,7 +296,7 @@ function parseSelector(text: string): Selector | undefined {
 
   finish(before);
 
-  return { parts, weight };
+  return { parts: parts.reverse(), weight };
 }
 
 const [TYPE, CLASS, ID] = [1, 1000, 1_000_000];

@@ -78,6 +78,41 @@ describe("Styles", () => {
     expect(performance.now() - start).toBeLessThan(500);
   });
 
+  it("divide the shorthand for fonts", () => {
+    const fontOf = (font: string) => {
+      const inside = `<a style='font: ${font}'/>`;
+
+      return ["style", "weight", "size", "family"].map(key => get(`font-${key}`, inside)).join("|");
+    };
+
+    expect(fontOf("12px Arial")).toBe("normal|normal|12px|Arial");
+    expect(fontOf('italic  small-caps 700 1.5em/2 "My  Font", serif')).toBe(
+      'italic|700|1.5em|"My  Font", serif',
+    );
+
+    for (const height of ["/2", " /2", "/ 2", " / 2", " /  1.5em"]) {
+      expect(fontOf(`bold x-large${height} My\n Font`)).toBe("normal|bold|x-large|My Font");
+    }
+
+    for (const font of ["Arial", "12 Arial", "12px", "12px/2", "12px / 2", "bold 12px 3"]) {
+      expect(fontOf(font)).toBe("normal|normal||".replaceAll("normal", ""));
+    }
+  });
+
+  it("are read quickly, also if they are long", () => {
+    const start = performance.now();
+
+    // They took minutes
+    for (const part of [" ", ".", "a ", ".%/!", "/ "]) {
+      const value = `x${part.repeat(100_000)}1`;
+
+      expect(get("font-size", `<a style="font: ${value}"/>`)).toBeUndefined();
+      expect(get("x", `<a style="x: ${value}"/>`)).toBe(value);
+    }
+
+    expect(performance.now() - start).toBeLessThan(2000);
+  });
+
   it("have a size for fonts", () => {
     const sizeOf = (inside: string): number => Math.round(styleOf(inside).fontSize * 10) / 10;
 
