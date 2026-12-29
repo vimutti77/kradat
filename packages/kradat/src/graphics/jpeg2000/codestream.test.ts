@@ -365,7 +365,7 @@ describe("Damaged JPEG 2000 images", () => {
 
     // No PNG file can have so many
     large.set([...u32(60_000), ...u32(60_000)], find(large, 0x51) + 6);
-    expect(read(Infinity)).toEndWith("60000 × 60000 pixels");
+    expect(read(Infinity)).toMatch(/60000 × 60000 pixels$/);
   });
 
   it("say if a part of them is missing", () => {

@@ -445,12 +445,12 @@ describe("Files of images", () => {
     expect(read(4)?.type).toBe("image/png");
     expect(told).toEqual([]);
     expect(read(3)).toBeUndefined();
-    expect(told[0]).toStartWith(
+    expect(told[0]).toContain(
       "too-large: A picture has 2 × 2 pixels. A larger `maxPixels` allows it\nThere is no file",
     );
     // As many bytes as usual are too few for this one, so now it is the data that is not enough
     expect(read(Infinity, { Width: 30_000, Height: 30_000 })).toBeUndefined();
-    expect(told[0]).toStartWith("invalid-file");
+    expect(told[0]).toContain("invalid-file: ");
     // Nobody has to read these
     expect(read(1, DCT, [...JPEG])?.type).toBe("image/jpeg");
 
