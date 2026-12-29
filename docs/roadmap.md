@@ -13,7 +13,7 @@ What is done and what comes next, in this order.
 - [x] Annotations: links, highlights, notes, text boxes and stamps
 - [x] Forms: read, fill, create, flatten and merge fields
 - [x] Signatures: `@kradat/sign`, with timestamps
-- [x] Checking signatures: who signed, and if the document was changed after that
+- [x] Checking signatures: who signed, if somebody trusted vouches for them, and if the document was changed after that
 - [x] Text from right to left, and Arabic, Khmer and the scripts of India: `@kradat/plugin-harfbuzz`
 - [x] Release: the packages are on npm, and tested in Bun, Node.js and browsers
 
@@ -27,7 +27,7 @@ What is done and what comes next, in this order.
 
 Not decided yet:
 
-- Signatures: check if a certificate can be trusted, or was revoked
+- Signatures: check if a certificate was revoked, and add what others need to check that years later
 - Images: get them out of a document. JBIG2 and JPEG 2000 with plugins
 - Drawing: links on parts of a text, gradients, tables. SVG files with a plugin
 - Documents: page labels

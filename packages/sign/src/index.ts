@@ -1,12 +1,18 @@
 /** Digital signatures for PDF files with kradat. */
 
 export { Certificate, readCertificates } from "./certificate";
-export { checkSignatures, type SignatureCheck, type TimestampCheck } from "./check-signatures";
+export {
+  type CheckOptions,
+  checkSignatures,
+  type SignatureCheck,
+  type TimestampCheck,
+} from "./check-signatures";
 export type { LaterChange } from "./later-changes";
 export { readP12 } from "./p12";
 export { sign, type SignOptions } from "./sign";
 export type { SignatureProblem } from "./signed-data";
 export type { SignatureAlgorithm } from "./algorithms";
 export { createSigner, type Signer, type SignerOptions } from "./signer";
+export type { TrustProblem } from "./trust";
 export type { TimestampSource } from "./timestamp";
 export type { HashName } from "./web-crypto";

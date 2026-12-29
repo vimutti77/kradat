@@ -2,6 +2,7 @@
 
 import {
   type AllowedChanges,
+  decodeStream,
   type LoadOptions,
   PdfDict,
   PdfDocument,
@@ -13,7 +14,7 @@ import {
 
 import { fitsKey } from "./algorithms";
 import { Asn1, concat, sameBytes } from "./asn1";
-import { Certificate } from "./certificate";
+import { Certificate, certificatesIn } from "./certificate";
 import { isTimestamp, type LaterChange, laterChanges } from "./later-changes";
 import {
   type CheckedData,
@@ -22,17 +23,35 @@ import {
   readSignature,
   type SignatureProblem,
 } from "./signed-data";
+import { findTrustProblem, type TrustProblem } from "./trust";
 import { digest } from "./web-crypto";
+
+export interface CheckOptions extends Pick<LoadOptions, "password"> {
+  /**
+   * Certificates of those that you trust: authorities that find out who somebody is before they
+   * issue a certificate, or people that you know
+   */
+  trusted?: readonly Certificate[];
+  /**
+   * When certificates have to be valid, if no server has confirmed the date. Defaults to now,
+   * because signers can say any date
+   */
+  date?: Date;
+}
 
 /** What signatures and timestamps have in common. */
 export interface TimestampCheck {
   /** Whether nothing is wrong. This does not say if the certificate can be trusted */
   isIntact: boolean;
+  /** Whether nothing is wrong, and somebody that you trust says whose certificate it is */
+  isTrusted: boolean;
+  /** Why the certificate cannot be trusted. Without the option `trusted`, it is always `unknown` */
+  trustProblem?: TrustProblem;
   /** What is wrong, if anything is */
   problems: readonly SignatureProblem[];
   /**
-   * Whose key it was made with. Anyone can make a certificate with any name, so find out if it can
-   * be trusted before you rely on that
+   * Whose key it was made with. Anyone can make a certificate with any name, so do not rely on that
+   * before `isTrusted` says so
    */
   certificate?: Certificate;
   /** All certificates that came with it, its own first */
@@ -87,11 +106,11 @@ interface Signed {
  * Check all signatures of a file, the oldest one first. That needs the file as it is: a document
  * that was opened has to be saved first, incrementally.
  *
- * Whether the certificates can be trusted is not checked.
+ * Whether certificates were revoked is not checked.
  */
 export async function checkSignatures(
   file: Uint8Array | ArrayBuffer,
-  options: Pick<LoadOptions, "password"> = {},
+  options: CheckOptions = {},
 ): Promise<SignatureCheck[]> {
   // A copy, because the caller could change the array while this is waiting
   const bytes = new Uint8Array(file);
@@ -105,7 +124,66 @@ export async function checkSignatures(
   }
 
   // The order of the fields says nothing
-  return checks.toSorted((a, b) => a.signedFile.length - b.signedFile.length);
+  checks.sort((a, b) => a.signedFile.length - b.signedFile.length);
+
+  return addTrust(checks, storedCertificates(pdf), options);
+}
+
+/** Say which certificates can be trusted, for signatures from the oldest one to the latest. */
+async function addTrust(
+  checks: readonly SignatureCheck[],
+  stored: readonly Certificate[],
+  { trusted = [], date: now = new Date() }: CheckOptions,
+): Promise<SignatureCheck[]> {
+  const others = [
+    ...stored,
+    ...checks.flatMap(({ certificates, timestamp }) => [
+      ...certificates,
+      ...(timestamp?.certificates ?? []),
+    ]),
+  ];
+  const judge = async <T extends TimestampCheck>(
+    check: T,
+    use: SignatureCheck["type"],
+    date: Date,
+  ): Promise<T> => {
+    const trustProblem = check.certificate
+      ? await findTrustProblem(check.certificate, { trusted, others, date, use })
+      : "unknown";
+
+    return { ...check, trustProblem, isTrusted: check.isIntact && !trustProblem };
+  };
+  const judged: SignatureCheck[] = [];
+  // Until when all that comes next is known to have been there
+  let date = now;
+
+  for (const check of checks.toReversed()) {
+    const timestamp = check.timestamp && (await judge(check.timestamp, "timestamp", date));
+    const confirmed = timestamp?.isTrusted ? earlier(timestamp.date, date) : date;
+    const result = { ...(await judge(check, check.type, confirmed)), timestamp };
+
+    judged.unshift(result);
+
+    // It confirms the date of the whole file, with all signatures that are in it
+    if (check.type === "timestamp" && result.isTrusted) {
+      date = earlier(check.date, date);
+    }
+  }
+
+  return judged;
+}
+
+const earlier = (a: Date | undefined, b: Date): Date => (a && a < b ? a : b);
+
+/** Certificates that somebody has added for those who check signatures (ETSI EN 319 142-1, 5.4.2). */
+function storedCertificates({ catalog }: PdfDocument): Certificate[] {
+  const items = catalog.dict("DSS")?.array("Certs") ?? [];
+
+  return items.flatMap(item => {
+    const stream = new PdfDict({ item }).stream("item");
+
+    return stream ? certificatesIn(decodeStream(stream).data) : [];
+  });
 }
 
 async function checkOne(
@@ -167,6 +245,8 @@ function result(
 
 const toTimestampCheck = (checked: CheckedData): TimestampCheck => ({
   isIntact: checked.problems.size === 0,
+  // See `addTrust`
+  isTrusted: false,
   problems: [...checked.problems],
   certificate: checked.certificate,
   certificates: checked.certificates,

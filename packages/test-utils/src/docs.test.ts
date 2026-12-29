@@ -66,6 +66,7 @@ const signingSamples = {
   cloud: { sign: (data: Uint8Array<ArrayBuffer>) => signer.sign(data) },
   p12File,
   certificateFile: readFileSync("packages/sign/fixtures/ca.pem"),
+  authoritiesFile: readFileSync("packages/sign/fixtures/ca.pem"),
 };
 
 const signer = await signing.readP12(p12File, "secret");

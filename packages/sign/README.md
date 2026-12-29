@@ -17,14 +17,16 @@ const bytes = await sign(PdfDocument.load(file), { signer, reason: "Approved" })
 And it says who has signed a file, and if it was changed after that:
 
 ```ts
-import { checkSignatures } from "@kradat/sign";
+import { checkSignatures, readCertificates } from "@kradat/sign";
 
-for (const { isIntact, certificate, date } of await checkSignatures(contractFile)) {
-  console.log(certificate?.name, date, isIntact);
+const trusted = readCertificates(authoritiesFile);
+
+for (const signature of await checkSignatures(contractFile, { trusted })) {
+  console.log(signature.certificate?.name, signature.isIntact, signature.isTrusted);
 }
 ```
 
-**Anyone can make a certificate with any name.** This package does not check if a certificate can be trusted:
+**Anyone can make a certificate with any name.** `isTrusted` is only true if somebody whom you trust vouches for it:
 see [Find out who it was](../../docs/signatures.md#find-out-who-it-was).
 
 It reads `.p12` and `.pfx` files, also old ones from Windows, and works with keys from Web Crypto, from

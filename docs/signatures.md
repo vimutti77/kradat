@@ -140,21 +140,65 @@ a `PdfDocument`. If the file has a password, call `checkSignatures(file, { passw
 ### Find out who it was
 
 **The name in a certificate proves nothing.** Anyone can make a certificate with any name, and sign with it.
-Kradat does not check who has issued a certificate, if it has expired, or if it was revoked. So `isIntact`
-says that the document is as it was signed, but not that the name is true.
+So `isIntact` says that the document is as it was signed, but not that the name is true.
 
-If you know who should have signed, compare with the certificate that you got from them:
+There are authorities that find out who somebody is, and vouch for that with a certificate. Say which ones you
+trust, and `isTrusted` tells if one of them knows who has signed:
+
+```ts
+const authorities = readCertificates(authoritiesFile);
+
+for (const signature of await checkSignatures(contractFile, { trusted: authorities })) {
+  const name = signature.certificate?.name;
+
+  if (signature.isTrusted) {
+    console.log(`This is from ${name}`);
+  } else if (signature.isIntact) {
+    console.log(`Someone says to be ${name}`, signature.trustProblem);
+  }
+}
+```
+
+Kradat has no list of authorities, because only you know which ones count for your documents. Many countries, and the
+EU, publish theirs. Most authorities have their certificates on their website.
+
+You can also trust a single person. This is only true if the signature is from the certificate that you got from them:
 
 ```ts
 const [seller] = readCertificates(certificateFile);
-const signatures = await checkSignatures(contractFile);
-const hasSellerSigned = signatures.some(
-  ({ isIntact, certificate }) => isIntact && seller.equals(certificate),
-);
+const signatures = await checkSignatures(contractFile, { trusted: [seller] });
+const hasSellerSigned = signatures.some(({ isTrusted }) => isTrusted);
 ```
 
-The same goes for the date. `signature.date` is only what the computer of the signer said. If a server has
-confirmed it, there is a `signature.timestamp`, with an `isIntact`, a `certificate` and a `date` of its own.
+`trustProblem` says why a certificate cannot be trusted. That can be so even if the signature is intact, and the other
+way around:
+
+| `trustProblem` | What it means                                                                                                          |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `unknown`      | Nobody that you trust vouches for it. Also if you do not say whom you trust, or if a certificate in between is missing |
+| `expired`      | It, or one that vouches for it, [was not valid](#when-it-was-signed) at that time                                      |
+| `wrong-use`    | It, or one that vouches for it, is only for something else, such as a web server                                       |
+| `weak`         | It was signed with SHA-1 or a short RSA key, so others could have made it up                                           |
+| `unsupported`  | It has rules that Kradat does not know, or the platform does not know how it was signed                                |
+
+**Kradat does not ask if a certificate was revoked**, such as after somebody has stolen the key.
+
+### When it was signed
+
+`signature.date` is only what the computer of the signer said. If a server has confirmed it, there is
+a `signature.timestamp`, with a `date`, an `isIntact` and an `isTrusted` of its own. For the last one, the authority of the
+server has to be in `trusted` too.
+
+This matters because certificates expire, after three years for example. A certificate has to be valid on the date
+that a trusted server has confirmed. If there is none, it has to be valid now. If you know by yourself when a document was
+signed, for example because you have got it then, say so:
+
+```ts
+const [signature] = await checkSignatures(contractFile, {
+  trusted: readCertificates(authoritiesFile),
+  date: new Date("2026-03-01"),
+});
+```
 
 ### What can be wrong
 
