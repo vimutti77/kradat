@@ -68,6 +68,8 @@ still change, and this says what you have to change then.
 - A link or a bookmark to a page of another document is an error at once, and not when the document is saved.
 - `pdf.flatten()` leaves form fields above the comments, as viewers show them, and draws the boxes around the check marks
   of files made with TCPDF.
+- The text of form fields is where Acrobat puts it, and as large. Before, there was less room for it, so that some texts of
+  several lines went on in the next line earlier.
 - Flattening also draws lines, shapes, arrows and handwriting of files that do not say how they look. Highlights like
   that are no longer drawn if they are hidden, and a color that does not exist is not an error anymore.
 - `page.drawPage()` with a page of another document leaves hidden layers hidden.
