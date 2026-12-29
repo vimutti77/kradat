@@ -487,7 +487,8 @@ except for `pdf.saveSigned()`.
 
 `checkSignatures(file)` gives a list of all signatures, the oldest one first. Options: `password`,
 [`trusted` and `date`](signatures.md#find-out-who-it-was) to find out who it was, and
-[`checkRevocation`](signatures.md#revoked-certificates) to find out if a certificate was revoked. Each signature has:
+[`checkRevocation` and `fetch`](signatures.md#revoked-certificates) to find out if a certificate was revoked. Each
+signature has:
 
 |                                 | What it is                                                                                                                                                  |
 | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |

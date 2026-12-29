@@ -58,10 +58,14 @@ export interface CheckOptions extends Pick<LoadOptions, "password"> {
    * - `none` does not look for it at all. That is for certificates of a company that nobody can be
    *   asked about
    *
-   * A function asks as well, but sends the requests in another way than `fetch()`, for example over a
-   * server of yours: a page in a browser cannot reach most authorities. Defaults to `offline`
+   * Defaults to `offline`
    */
-  checkRevocation?: "online" | "offline" | "none" | SendRequest;
+  checkRevocation?: "online" | "offline" | "none";
+  /**
+   * How to send requests to authorities with `online`, for example over a server of yours: a page in
+   * a browser cannot reach most of them. Defaults to `fetch()`
+   */
+  fetch?: SendRequest;
 }
 
 /** What signatures and timestamps have in common. */
@@ -188,10 +192,12 @@ export async function examine(
 async function addTrust(
   checks: readonly SignatureCheck[],
   { certificates: stored, proofs }: Evidence,
-  { trusted = [], date: now = new Date(), checkRevocation = "offline" }: CheckOptions,
+  options: CheckOptions,
   found: Map<Certificate, Evidence> | undefined,
 ): Promise<SignatureCheck[]> {
-  const find = checkRevocation === "none" ? undefined : findRevocations(proofs, checkRevocation);
+  const { trusted = [], date: now = new Date(), checkRevocation = "offline" } = options;
+  const send = checkRevocation === "online" ? (options.fetch ?? fetch) : undefined;
+  const find = checkRevocation === "none" ? undefined : findRevocations(proofs, send);
   const others = [
     ...stored,
     ...checks.flatMap(({ certificates, timestamp }) => [
@@ -252,16 +258,19 @@ interface RevocationOptions {
   kept: Evidence;
 }
 
-/** Find out about certificates from what is in the file, and online if the caller wants that. */
+/**
+ * Find out about certificates from what is in the file, and from their authorities.
+ *
+ * @param send Without it, nobody is asked
+ */
 function findRevocations(
   proofs: readonly Proof[],
-  checkRevocation: "online" | "offline" | SendRequest,
+  send: SendRequest | undefined,
 ): (
   certificate: Certificate,
   issuer: Certificate,
   options: RevocationOptions,
 ) => Promise<Revocation> {
-  const send = checkRevocation === "online" ? fetch : checkRevocation;
   const fromFile = async (certificate: Certificate, issuer: Certificate) =>
     latest(
       await Promise.all(proofs.map(proof => statementIn(proof, certificate, issuer))),
@@ -272,7 +281,7 @@ function findRevocations(
     issuer: Certificate,
   ): Promise<{ proof: Proof; statement: Statement } | undefined> => {
     try {
-      return typeof send === "function" ? await ask(certificate, issuer, send) : undefined;
+      return send ? await ask(certificate, issuer, send) : undefined;
     } catch (error) {
       // Nobody knows then. The caller can see that
       if (error instanceof PdfError) {

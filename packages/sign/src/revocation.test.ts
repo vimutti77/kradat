@@ -78,6 +78,9 @@ async function check(
   return found;
 }
 
+/** Options for asking authorities */
+const online = (fetch: SendRequest) => ({ checkRevocation: "online", fetch }) as const;
+
 /** What a list or an answer says about a certificate */
 const saying = async (store: Store, owner = mali, date = NOW): Promise<string> =>
   (await check(owner, store, { date })).revocation;
@@ -346,12 +349,13 @@ describe("revoked certificates", () => {
     const revoked = await answerAbout(server.certificate, root, { revoked: LATER, from: LATER });
     const problemWith = async (checkRevocation: CheckOptions["checkRevocation"]) => {
       const options = { trusted: [root.certificate], date: LATER, checkRevocation };
+      const fetch = async () => new Response(source(revoked));
 
-      return (await checkSignatures(file, options))[0].timestamp?.trustProblem;
+      return (await checkSignatures(file, { ...options, fetch }))[0].timestamp?.trustProblem;
     };
 
     expect(await problemWith("offline")).toBeUndefined();
-    expect(await problemWith(async () => new Response(source(revoked)))).toBe("revoked");
+    expect(await problemWith("online")).toBe("revoked");
   });
 
   it("are found in what other programs have signed with the document", async () => {
@@ -409,7 +413,7 @@ describe("revoked certificates", () => {
       });
       const [found] = await checkSignatures(file, {
         ...{ trusted: [root.certificate], date: LATER },
-        checkRevocation: async () => new Response(source(revoked)),
+        ...online(async () => new Response(source(revoked))),
       });
 
       return found.trustProblem;
@@ -451,12 +455,28 @@ describe("asking authorities", () => {
     const second = serve({ [ANSWERS]: 500, [LIST]: list });
     const third = serve({ [ANSWERS]: await answerAbout(mali.certificate, root), [LIST]: 404 });
 
-    expect((await check(owner, {}, { checkRevocation: first.send })).revocation).toBe("good");
+    expect((await check(owner, {}, online(first.send))).revocation).toBe("good");
     expect(first.asked).toEqual([`POST ${ANSWERS}`]);
-    expect((await check(owner, {}, { checkRevocation: second.send })).revocation).toBe("revoked");
+    expect((await check(owner, {}, online(second.send))).revocation).toBe("revoked");
     expect(second.asked).toEqual([`POST ${ANSWERS}`, `GET ${LIST}`]);
-    expect((await check(owner, {}, { checkRevocation: third.send })).revocation).toBe("unknown");
+    expect((await check(owner, {}, online(third.send))).revocation).toBe("unknown");
     expect(third.asked).toHaveLength(2);
+  });
+
+  it("uses fetch() if the caller has nothing else", async () => {
+    const { asked, send } = serve({ [ANSWERS]: await answerAbout(owner.certificate, root) });
+    const { fetch } = globalThis;
+
+    globalThis.fetch = send as typeof fetch;
+
+    try {
+      expect((await check(owner, {}, { checkRevocation: "online" })).revocation).toBe("good");
+      expect((await check(owner)).revocation).toBe("unknown");
+    } finally {
+      globalThis.fetch = fetch;
+    }
+
+    expect(asked).toEqual([`POST ${ANSWERS}`]);
   });
 
   it("sends a question that servers know", async () => {
@@ -467,7 +487,8 @@ describe("asking authorities", () => {
       owner,
       {},
       {
-        checkRevocation: async request => {
+        checkRevocation: "online",
+        fetch: async request => {
           if (request.method === "POST") {
             type = request.headers.get("Content-Type");
             question = new Uint8Array(await request.arrayBuffer());
@@ -489,18 +510,17 @@ describe("asking authorities", () => {
     const { asked, send } = serve({});
     const later = [await answerAbout(owner.certificate, root, { from: LATER })];
     const earlier = [await answerAbout(owner.certificate, root, { from: BEFORE, until: LATER })];
-    const checkRevocation = send;
 
     const revoked = [await answerAbout(owner.certificate, root, { from: BEFORE, revoked: BEFORE })];
 
-    await check(owner, { answers: later }, { checkRevocation });
-    await check(owner, { answers: revoked }, { checkRevocation });
-    await check(mali, {}, { checkRevocation });
+    await check(owner, { answers: later }, online(send));
+    await check(owner, { answers: revoked }, online(send));
+    await check(mali, {}, online(send));
     await check(owner, { answers: earlier });
     expect(asked).toEqual([]);
 
     // It could have been revoked in the meantime
-    expect((await check(owner, { answers: earlier }, { checkRevocation })).revocation).toBe("good");
+    expect((await check(owner, { answers: earlier }, online(send))).revocation).toBe("good");
     expect(asked).toHaveLength(2);
   });
 
@@ -514,8 +534,8 @@ describe("asking authorities", () => {
       extensions: [may.sign, more, lists],
     });
 
-    expect((await check(other, {}, { checkRevocation: send })).trustProblem).toBe("unknown");
-    expect((await check(expired, {}, { checkRevocation: send })).trustProblem).toBe("expired");
+    expect((await check(other, {}, online(send))).trustProblem).toBe("unknown");
+    expect((await check(expired, {}, online(send))).trustProblem).toBe("expired");
     expect(asked).toEqual([]);
   });
 
@@ -528,7 +548,7 @@ describe("asking authorities", () => {
     const file = await sign(pdf, { signer: owner });
     const found = await checkSignatures(file, {
       ...{ trusted: [root.certificate], date: NOW },
-      checkRevocation: send,
+      ...online(send),
     });
 
     expect(found.map(({ revocation }) => revocation)).toEqual(["good", "good"]);
@@ -539,14 +559,14 @@ describe("asking authorities", () => {
     const { asked, send } = serve({});
     const extensions = [may.sign, moreAt({ answers: "ldap://root.example" }), listAt("file:///x")];
 
-    await check(await certify("Mali", { issuer: root, extensions }), {}, { checkRevocation: send });
+    await check(await certify("Mali", { issuer: root, extensions }), {}, online(send));
     expect(asked).toEqual([]);
   });
 
   it("does not wait for the end of an answer that has none", async () => {
     const part = new Uint8Array(1 << 20);
     let count = 0;
-    const checkRevocation = async () =>
+    const send = async () =>
       new Response(
         new ReadableStream({
           pull: stream => {
@@ -560,16 +580,16 @@ describe("asking authorities", () => {
         }),
       );
 
-    expect((await check(owner, {}, { checkRevocation })).revocation).toBe("unknown");
+    expect((await check(owner, {}, online(send))).revocation).toBe("unknown");
     // Both the answer and the list are given up
     expect(count).toBeLessThan(200);
   });
 
   it("does not mind errors of the network", async () => {
-    const checkRevocation = async () => {
+    const send = async () => {
       throw new TypeError("fetch failed");
     };
 
-    expect((await check(owner, {}, { checkRevocation })).revocation).toBe("unknown");
+    expect((await check(owner, {}, online(send))).revocation).toBe("unknown");
   });
 });

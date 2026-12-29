@@ -388,7 +388,7 @@ describe("timestamps for documents", () => {
     const pdf = load();
     const file = await addTimestamp(pdf, timestamp);
     const { send } = await network(NOW);
-    const [found] = await check(file, { checkRevocation: send });
+    const [found] = await check(file, { checkRevocation: "online", fetch: send });
 
     expect(found.type).toBe("timestamp");
     expect(found.isIntact).toBe(true);

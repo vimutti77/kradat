@@ -137,7 +137,7 @@ export async function extendSignatures(
   }
 
   const found = new Map<Certificate, Evidence>();
-  const checks = await examine(file, { ...options, checkRevocation: send }, found);
+  const checks = await examine(file, { ...options, checkRevocation: "online", fetch: send }, found);
   const evidence: Evidence[] = [];
   const problems: PdfError[] = [];
 

@@ -280,7 +280,8 @@ only to authorities that you know, so that nobody can use it for something else:
 ```ts
 const signatures = await checkSignatures(contractFile, {
   trusted: readCertificates(authoritiesFile),
-  checkRevocation: async request =>
+  checkRevocation: "online",
+  fetch: async request =>
     fetch(`/api/authorities?url=${encodeURIComponent(request.url)}`, {
       method: request.method,
       headers: request.headers,
@@ -289,8 +290,7 @@ const signatures = await checkSignatures(contractFile, {
 });
 ```
 
-`sign()` and `extendSignatures()` take such a function too, as the option `fetch`, and use it for the timestamp server as
-well.
+`sign()` and `extendSignatures()` have this option too, and use it for the timestamp server as well.
 
 ### When it was signed
 
