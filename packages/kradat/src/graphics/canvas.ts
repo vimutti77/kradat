@@ -13,6 +13,7 @@ import type { DrawingContext } from "./context";
 import { drawLayout, gradientBoxes, linksOf, partsOf, type TextLink } from "./draw-text";
 import { type Gradient, isGradient, PlacedGradient } from "./gradient";
 import { PdfImage } from "./image";
+import { hasLayer } from "./layer-rules";
 import { type Box, boxAround, intersect, Matrix, type Point } from "./matrix";
 import { PathWriter } from "./path";
 import {
@@ -528,6 +529,12 @@ export abstract class Canvas {
     }
 
     // Before anything is written, so that nothing is left of it if there is an error
+    if (layer && !hasLayer(layer, this.context, LEFT_OUT)) {
+      this.drawNowhere(draw);
+
+      return;
+    }
+
     const frame = clip === undefined ? undefined : this.clipOf(clip);
     const above = this.group;
     const target = this.current;
@@ -539,7 +546,6 @@ export abstract class Canvas {
     const isMixed = !extent && ((opacity ?? 1) !== 1 || (blend ?? "Normal") !== "Normal");
 
     if (layer) {
-      this.checkObject(layer.ref);
       out.op("BDC", "/OC", `/${resources.nameOf("Properties", layer.ref)}`);
     }
 

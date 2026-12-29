@@ -59,6 +59,7 @@ add [PDF/UA](accessibility.md#pdfua-check-it), which asks for more: `["PDF/A-3a"
 - **CMYK**, unless the document says what its CMYK colors look like. Documents that you make are in sRGB.
 - **Passwords**, JavaScript, and form fields that do something.
 - **Hidden comments**, and layers that are only printed, or only shown.
+  [`flattenLayers()`](drawing.md#remove-hidden-layers) makes layers a part of the pages.
 
 ## Invoices for people and computers
 

@@ -84,7 +84,7 @@ still change, and this says what you have to change then.
 - Accents are on the letter also where a font divides it into several glyphs.
 - Letters that a standard font such as Helvetica does not have were all written as the first of them in production, and over
   each other: "ССССССС" instead of "СУВОРОВ". Now each is written as itself, and many viewers can show it.
-- Some protected files could not be opened anymore after they were saved.
+- Some protected files could not be opened anymore after they were saved, and some damaged ones could not be saved.
 - Lines under a text no longer go on below the space where the text goes on in the next line.
 - A link or a bookmark to a page of another document is an error at once, and not when the document is saved.
 - `pdf.flatten()` leaves form fields above the comments, as viewers show them, and draws the boxes around the check marks
@@ -95,6 +95,8 @@ still change, and this says what you have to change then.
   several lines went on in the next line earlier.
 - Flattening also draws lines, shapes, arrows and handwriting of files that do not say how they look. Highlights like
   that are no longer drawn if they are hidden, and a color that does not exist is not an error anymore.
+- New: `flattenLayers(pdf)` [removes hidden layers](docs/drawing.md#remove-hidden-layers) from the file for good, all of
+  them or only some.
 - Merging with a document that leaves it to the viewer how its form fields look no longer changes the look of all other
   fields. Kradat draws the fields of that document now.
 - `page.drawPage()` with a page of another document leaves hidden layers hidden.

@@ -181,13 +181,14 @@ export class PdfDocument {
       ...{ objects, catalog, pages: () => this.pages },
       report: (...about) => context.report(...about),
     });
-    this.layers = new PdfLayers(objects, catalog);
+    this.layers = new PdfLayers(context, catalog);
     this.form = new PdfForm(context);
     this.security = objects.security;
     this.tree = new PageTree(objects, catalog);
     this.pageList = this.tree.entries.map(entry => new PdfPage(this.context, entry));
     this.numbers = new PageNumbers(catalog, () => this.pageList.length);
     context.pages = () => this.pageList;
+    context.tree = this.tree;
   }
 
   /**
@@ -379,6 +380,8 @@ export class PdfDocument {
    */
   claimStandards(standards: readonly PdfStandard[], check: StandardCheck): PdfStandard[] {
     this.context.settle();
+    // Otherwise nobody would look at pages that a damaged file has, but does not list
+    this.tree.repair();
     this.followed = [];
 
     const passed = this.checkStandards(
@@ -655,7 +658,11 @@ export class PdfDocument {
 
   /** Whether `save({ incremental: true })` is possible. */
   get canSaveIncrementally(): boolean {
-    return this.store.source?.xrefStart !== undefined && this.security === this.store.security;
+    return (
+      this.store.source?.xrefStart !== undefined &&
+      this.security === this.store.security &&
+      !this.context.isCleaned
+    );
   }
 
   /** Whether `save()` adds changes behind the file if nobody says it */
@@ -706,6 +713,7 @@ export class PdfDocument {
             store.security = this.security;
             store.trailer.set("ID", source.trailer.raw("ID"));
             store.rebase(source);
+            this.context.isCleaned = false;
           },
         },
         options,
@@ -760,6 +768,13 @@ export class PdfDocument {
       const version = isFollowed ? "1.7" : this.version;
 
       return writeFile(store, { objectStreams, security, version });
+    }
+
+    if (this.context.isCleaned) {
+      throw new PdfError(
+        "invalid-use",
+        "What was removed is still in the original file, so the whole document has to be written anew",
+      );
     }
 
     if (security !== store.security) {
