@@ -167,7 +167,7 @@ A part of a text that has a `link` gets the tag `Link`. A field can say in which
 ```ts
 const pdf = PdfDocument.create({ tagged: true });
 const page = pdf.addPage();
-const link = { URI: "https://example.com/pay" };
+const link = { url: "https://example.com/pay" };
 
 page.drawText(["Pay on ", { text: "our page", link }], { x: 40, y: 40, font });
 pdf.form.addTextField("name", {
@@ -186,7 +186,7 @@ const tag = pdf.tags.add("Link");
 const place = { x: 40, y: 40, width: 60 };
 const box = page.drawImage(logo, { ...place, tag: tag.add("Figure"), alt: "Our company" });
 
-page.annotations.addLink(box, { URI: "https://example.com" }, { tag });
+page.annotations.addLink(box, { url: "https://example.com" }, { tag });
 ```
 
 The `contents` of a link say where it leads to. By default, that is the web address, or the text that leads to a page.

@@ -690,7 +690,7 @@ describe("Tags of tables", () => {
 
   it("have what is drawn in a cell, and its links", () => {
     const { pdf, page } = newDocument();
-    const link = { URI: "https://example.com" };
+    const link = { url: "https://example.com" };
 
     page.drawTable(
       [
@@ -845,7 +845,7 @@ describe("Tags of annotations", () => {
     page.drawText("this", { ...AT, tag: link });
     page.drawText(" or", { ...AT, tag: text });
 
-    const first = page.annotations.addLink(area, { URI: "https://example.com" }, { tag: link });
+    const first = page.annotations.addLink(area, { url: "https://example.com" }, { tag: link });
     const second = page.annotations.addLink(area, { page }, { tag: text, contents: "This page" });
 
     page.annotations.addLink(area, { page });
@@ -864,7 +864,7 @@ describe("Tags of annotations", () => {
 
   it("are there for links in the middle of a text", () => {
     const { pdf, page } = newDocument();
-    const link = { URI: "https://example.com" };
+    const link = { url: "https://example.com" };
 
     page.drawText(
       ["See ", { text: "our site", link }, " or ", { text: "this", link: { page } }],
@@ -888,7 +888,7 @@ describe("Tags of annotations", () => {
 
   it("are one for a link that goes on in the next line", () => {
     const { pdf, page } = newDocument();
-    const link = { URI: "https://example.com" };
+    const link = { url: "https://example.com" };
 
     page.drawText(["aa ", { text: "bb cc", link }, " dd"], { ...AT, width: 32 });
 
@@ -898,7 +898,7 @@ describe("Tags of annotations", () => {
   it("are in the order for reading if the text goes from right to left", () => {
     const { pdf, page } = newDocument();
     const font = Font.load(makeTrueType([{ width: 500 }, { chars: " אבגד", width: 500 }]));
-    const link = { URI: "https://example.com" };
+    const link = { url: "https://example.com" };
 
     page.drawText(["אב ", { text: "גד", link }], { ...AT, font });
 
@@ -937,7 +937,7 @@ describe("Tags of annotations", () => {
     const { pdf, page } = newDocument();
     const stamp = pdf.createStamp({ width: 100, height: 20 });
 
-    stamp.drawText("Our site", { x: 0, y: 0, link: { URI: "https://example.com" } });
+    stamp.drawText("Our site", { x: 0, y: 0, link: { url: "https://example.com" } });
     page.drawStamp(stamp, AT);
     pdf.addPage({ size: SIZE }).drawStamp(stamp, AT);
 
@@ -1155,7 +1155,7 @@ describe("Tags of pages that are copied", () => {
     first.page.drawText("Item", { ...AT, tag: item });
     first.page.drawText("page 1", { ...AT, tag: "Artifact" });
     first.page.drawImage(IMAGE, { ...AT, alt: "A logo" });
-    first.page.annotations.addLink({ ...AT, ...SIZE }, { URI: "https://example.com" });
+    first.page.annotations.addLink({ ...AT, ...SIZE }, { url: "https://example.com" });
     second.page.drawGroup({ ...AT, opacity: 0.5, tag: "Sect" }, group => {
       group.drawText("Clear", { ...AT, tag: "H1" });
     });

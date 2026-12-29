@@ -19,9 +19,9 @@ export type {
   StampOptions,
   TextBoxOptions,
 } from "./annotations/annotations";
-export type { Destination } from "./annotations/destination";
+export type { Destination, DestinationFit } from "./annotations/destination";
 export type { MarkupStyle } from "./annotations/markup";
-export type { LinkTarget, UriAction } from "./annotations/target";
+export type { LinkTarget } from "./annotations/target";
 export type { AllowedChanges, SignatureOptions, SignBytes } from "./document/save-signed";
 export type { AddPagesFromOptions, AddedPages } from "./document/add-pages-from";
 export type {
@@ -55,7 +55,7 @@ export {
 } from "./document/document";
 export type {
   ButtonAction,
-  GoToAction,
+  PrintAction,
   ResetFormAction,
   SubmitFormAction,
   SubmitFormat,

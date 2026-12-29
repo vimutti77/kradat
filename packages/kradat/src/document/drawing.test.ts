@@ -342,7 +342,7 @@ describe("Shapes", () => {
 
     page.drawRectangle({ ...box, opacity: 0.5 });
     page.drawRectangle({ ...box, opacity: 0.5 });
-    page.drawRectangle({ ...box, blend: "color-dodge" });
+    page.drawRectangle({ ...box, blend: "ColorDodge" });
 
     const states = contentOf(page).filter(line => line.endsWith("gs"));
 
@@ -641,7 +641,7 @@ describe("Text on a page", () => {
         [40, 52],
       ]);
 
-      const link = { URI: "https://example.com" };
+      const link = { url: "https://example.com" };
       const links = [{ text: "ab", link }, " ", { text: "cd", link }];
 
       expect(widthsOf(page => page.drawText(links, { ...at, linkStyle: { color } }))).toEqual([
@@ -652,7 +652,7 @@ describe("Text on a page", () => {
 
     it("has it over all of the text also if parts have tags of their own", () => {
       const page = PdfDocument.create({ tagged: true }).addPage();
-      const link = { URI: "https://example.com" };
+      const link = { url: "https://example.com" };
 
       expect(
         widthsOf(

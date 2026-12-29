@@ -76,12 +76,15 @@ describe("adding the pages of a document with a form", () => {
     const other = withFields("name", "address.city", "phone");
     const place = { page: other.pages[0], x: 10, y: 50, width: 50, height: 20 };
     const names = ["name", "address.city", "address", "phone", "addressee"];
-    const SubmitForm = "https://example.com";
-    const first = other.form.addButton("send", { ...place, action: { SubmitForm, fields: names } });
-    const second = other.form.addButton("reset", { ...place, action: { ResetForm: ["name"] } });
+    const submit = { type: "SubmitForm", url: "https://example.com" } as const;
+    const first = other.form.addButton("send", { ...place, action: { ...submit, fields: names } });
+    const second = other.form.addButton("reset", {
+      ...place,
+      action: { type: "ResetForm", fields: ["name"] },
+    });
     const action = first.dict.dict("A")!;
 
-    other.form.addButton("all", { ...place, action: "ResetForm" });
+    other.form.addButton("all", { ...place, action: { type: "ResetForm" } });
     // Several buttons can do the same, and more than one thing
     other.form.addButton("same", place).dict.set("A", other.objects.add(action));
     first.dict.set("A", other.objects.refOf(action));

@@ -36,10 +36,10 @@ export class PdfPushButton extends PdfField {
   /**
    * Change what happens when somebody presses it.
    *
-   * @param action Such as `{ SubmitForm: "https://…" }` or `"Print"`. With undefined, nothing happens
+   * @param action Such as `{ type: "SubmitForm", url: "https://…" }`. With undefined, nothing happens
    */
   setAction(action: ButtonAction | undefined): void {
-    const entry = action && writeAction(action, this.form.objects.context.objects);
+    const entry = action && writeAction(action, this.form.objects.context);
 
     this.form.change();
 

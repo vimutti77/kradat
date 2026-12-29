@@ -13,7 +13,7 @@ import type { PdfPage } from "./page";
 const fontOf = (chars: string): Font =>
   Font.load(makeTrueType([{ width: 500 }, { chars, width: 500 }]));
 
-const link = { URI: "https://example.com/" };
+const link = { url: "https://example.com/" };
 const style = { font: fontOf("abcdefghijklmnopqrstuvwxyz "), size: 10, lineHeight: 1 };
 const linked = (text: string, more: Partial<TextRun> = {}): TextRun => ({ text, link, ...more });
 
@@ -34,7 +34,7 @@ describe("Links in text", () => {
     const [first] = page.annotations;
 
     expect(boxesOn(page)).toEqual([[30, 20, 15, 10]]);
-    expect((first as PdfLink).URI).toBe(link.URI);
+    expect((first as PdfLink).url).toBe(link.url);
     expect(page.readText().textIn(first.box)).toBe("abc");
   });
 
@@ -145,7 +145,7 @@ describe("Links in text", () => {
         y: 20,
       },
     );
-    page.drawText([linked("aa"), linked("bb", { link: { URI: "https://example.org/" } })], {
+    page.drawText([linked("aa"), linked("bb", { link: { url: "https://example.org/" } })], {
       ...style,
       x: 10,
       y: 40,
@@ -198,7 +198,7 @@ describe("Links in text", () => {
     const draw = (fails: boolean) =>
       page.drawGroup({ opacity: 0.5 }, group => {
         group.drawGroup({ x: 10 }, () => group.drawText("ab", { ...style, x: 0, y: 20, link }));
-        group.drawGroup({ blend: "multiply" }, () =>
+        group.drawGroup({ blend: "Multiply" }, () =>
           group.drawText("ab", { ...style, x: 10, y: 40, link }),
         );
         expect(page.annotations.size).toBe(0);

@@ -3,6 +3,7 @@
 import { makePng, textOf } from "@kradat/test-utils";
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 
+import type { PdfLink } from "../annotations/annotation";
 import type { Canvas } from "../graphics/canvas";
 import type { Color } from "../graphics/color";
 import type { TableOptions, TableRow } from "../graphics/table";
@@ -346,7 +347,7 @@ const LEFT_OUT: Case[] = [
   },
   {
     name: "the place of a text",
-    draw: page => page.drawText("a", { x: Number.NaN, y: 0, link: { URI: "https://example.com" } }),
+    draw: page => page.drawText("a", { x: Number.NaN, y: 0, link: { url: "https://example.com" } }),
     about: "Not a position or size: NaN",
     outcome: "left out",
   },
@@ -370,7 +371,7 @@ const LEFT_OUT: Case[] = [
     name: "the place of a group",
     draw: page =>
       page.drawGroup({ x: Number.NaN }, () => {
-        page.drawText("a", { x: 0, y: 0, link: { URI: "https://example.com" } });
+        page.drawText("a", { x: 0, y: 0, link: { url: "https://example.com" } });
         page.drawGroup({ opacity: 0.5 }, () => page.drawRectangle(BOX));
       }),
     about: "Not a position or size: NaN",
@@ -427,7 +428,7 @@ const COMMENTS: Case[] = [
   {
     name: "the place of a link",
     draw: page =>
-      page.annotations.addLink({ ...BOX, height: Number.NaN }, { URI: "https://example.com" }),
+      page.annotations.addLink({ ...BOX, height: Number.NaN }, { url: "https://example.com" }),
     about: "Not a position or size: NaN",
     outcome: "not added",
   },
@@ -622,6 +623,32 @@ describe("wrong values elsewhere", () => {
     expect(dict.dict("BS")?.number("W")).toBe(1);
     expect(textOf(dict.string("DA")!.bytes)).toBe("/Helv 12 Tf 0 g");
     expect(warnings).toHaveLength(7);
+  });
+
+  // Nobody could save the document
+  it("are left out of the places that links, bookmarks and buttons lead to", () => {
+    const { pdf, page } = newPage();
+    const wrong = Number.NaN;
+
+    page.annotations.addLink(BOX, { page, x: wrong, y: 40, zoom: Infinity });
+    pdf.bookmarks.add({ title: "One", page, ...BOX, height: wrong, fit: "FitR" });
+    pdf.form.addButton("b", { page, ...BOX, action: { page, y: wrong } });
+
+    const file = PdfDocument.load(pdf.save());
+    const [link] = file.pages[0].annotations;
+    const [bookmark] = file.bookmarks;
+    const place = file.form.button("b").dict.dict("A")?.array("D");
+
+    expect((link as PdfLink).destination).toEqual({ page: file.pages[0], y: 40 });
+    expect(bookmark.destination?.y).toBeCloseTo(20);
+    expect(bookmark.destination?.height).toBeCloseTo(page.height - 20);
+    expect(place?.[3]).toBeCloseTo(page.height);
+    expect(warnings).toHaveLength(4);
+    expect(warnings[0]).toContain("The x of a place cannot be NaN. It is as without it");
+
+    process.env.NODE_ENV = "development";
+    expect(() => pdf.bookmarks.add({ title: "Two", page, y: wrong })).toThrow("The y of a place");
+    expect(pdf.bookmarks.children).toHaveLength(1);
   });
 
   it("are black for bookmarks", () => {

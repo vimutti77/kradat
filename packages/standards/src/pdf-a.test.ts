@@ -229,7 +229,7 @@ describe("PDF/A", () => {
     const pdf = create();
     const [page] = pdf.pages;
 
-    page.annotations.addLink({ x: 1, y: 1, width: 9, height: 9 }, { URI: "https://example.com" });
+    page.annotations.addLink({ x: 1, y: 1, width: 9, height: 9 }, { url: "https://example.com" });
     page.annotations.addMarkup({ x: 1, y: 1, width: 9, height: 9 });
     expect(problemsOf(pdf)).toEqual([]);
 

@@ -11,7 +11,7 @@ export interface BookmarkOptions extends Partial<Destination> {
   /** The text that viewers show */
   title: string;
   /** The web address that it leads to, if it is not a `page` of the document */
-  URI?: string;
+  url?: string;
   /** Whether the text is bold. Defaults to false for new ones */
   bold?: boolean;
   /** Whether the text is italic. Defaults to false for new ones */
@@ -74,7 +74,7 @@ abstract class BookmarkList implements Iterable<PdfBookmark> {
     return this.children[Symbol.iterator]();
   }
 
-  /** Add a bookmark to this level. It leads to a `page`, or to a `URI`. */
+  /** Add a bookmark to this level. It leads to a `page`, or to a `url`. */
   add({ title, before, open = true, ...options }: BookmarkOptions): PdfBookmark {
     const { objects } = this.context;
     const { dict } = this;
@@ -179,7 +179,7 @@ export class PdfBookmark extends BookmarkList {
   }
 
   /** The web address that it leads to. */
-  get URI(): string | undefined {
+  get url(): string | undefined {
     return urlOf(this.dict);
   }
 
@@ -219,13 +219,13 @@ export class PdfBookmark extends BookmarkList {
 
   /** Change where it leads to, or how it looks. What you leave out stays as it is. */
   set(options: Omit<BookmarkOptions, "title" | "before" | "open">): void {
-    const { page, x, y, fit, zoom, URI, bold, italic, color } = options;
+    const { page, x, y, width, height, fit, zoom, url, bold, italic, color } = options;
     const { dict } = this;
 
     if (page) {
-      setTarget(dict, { page, x, y, fit, zoom }, this.context.objects);
-    } else if (URI !== undefined) {
-      setTarget(dict, { URI }, this.context.objects);
+      setTarget(dict, { page, x, y, width, height, fit, zoom }, this.context);
+    } else if (url !== undefined) {
+      setTarget(dict, { url }, this.context);
     }
 
     if (bold !== undefined || italic !== undefined) {

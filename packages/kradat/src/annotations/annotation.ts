@@ -217,7 +217,7 @@ export class PdfAnnotation {
 /** An area that leads to another place when someone clicks on it. */
 export class PdfLink extends PdfAnnotation {
   /** The web address that it leads to. */
-  get URI(): string | undefined {
+  get url(): string | undefined {
     return urlOf(this.dict);
   }
 
@@ -232,10 +232,10 @@ export class PdfLink extends PdfAnnotation {
   /**
    * Let it lead to somewhere else.
    *
-   * @param target A web address as `{ URI }`, or a place in the document, such as `{ page }`
+   * @param target A web address as `{ url }`, or a place in the document, such as `{ page }`
    */
   setTarget(target: LinkTarget): void {
-    setTarget(this.dict, target, this.page.context.objects);
+    setTarget(this.dict, target, this.page.context);
   }
 }
 

@@ -1,19 +1,20 @@
 /** What bookmarks and links lead to: a place, or a web address (ISO 32000-1, 12.3.2 and 12.6). */
 
 import type { PdfPage } from "../document/page";
-import { PdfError } from "../syntax/errors";
+import { PdfError, type Reporter, reportValue } from "../syntax/errors";
 import type { ObjectStore } from "../syntax/store";
-import { PdfDict, PdfName, PdfString } from "../syntax/values";
+import { PdfDict, PdfName, PdfString, type PdfValue } from "../syntax/values";
 import { type Destination, readDestination, writeDestination } from "./destination";
 
-/** Open a web page. */
-export interface UriAction {
-  /** The web address */
-  URI: string;
+/** What targets need to know of their document */
+interface Context extends Reporter {
+  objects: ObjectStore;
 }
 
+const NUMBERS = ["x", "y", "width", "height", "zoom"] as const;
+
 /** A place in the same document, or a web address. */
-export type LinkTarget = Destination | UriAction;
+export type LinkTarget = Destination | { url: string };
 
 const actionOf = (dict: PdfDict, type: string): PdfDict | undefined => {
   const action = dict.dict("A");
@@ -31,29 +32,41 @@ export const destinationOf = (
   readDestination(dict.raw("Dest") ?? actionOf(dict, "GoTo")?.raw("D"), catalog, pages);
 
 /** What leads to a target when somebody clicks on something. */
-export const actionTo = (target: LinkTarget): PdfDict =>
+export const actionTo = (target: LinkTarget, context: Context): PdfDict =>
   new PdfDict(
-    "URI" in target
-      ? { S: PdfName.of("URI"), URI: PdfString.ofText(plainUrl(target.URI)) }
-      : { S: PdfName.of("GoTo"), D: writeDestination(target) },
+    "url" in target
+      ? { S: PdfName.of("URI"), URI: PdfString.ofText(plainUrl(target.url)) }
+      : { S: PdfName.of("GoTo"), D: writePlace(target, context) },
   );
 
-export function checkTarget(target: LinkTarget, objects: ObjectStore): void {
-  if ("page" in target && target.page.ref.document !== objects) {
-    throw new PdfError("foreign-object", "The page that it leads to belongs to another document");
+export function setTarget(dict: PdfDict, target: LinkTarget, context: Context): void {
+  if ("url" in target) {
+    dict.set("A", actionTo(target, context));
+    dict.delete("Dest");
+  } else {
+    dict.set("Dest", writePlace(target, context));
+    dict.delete("A");
   }
 }
 
-export function setTarget(dict: PdfDict, target: LinkTarget, objects: ObjectStore): void {
-  checkTarget(target, objects);
-
-  if ("URI" in target) {
-    dict.set("A", actionTo(target));
-    dict.delete("Dest");
-  } else {
-    dict.set("Dest", writeDestination(target));
-    dict.delete("A");
+/** Numbers that cannot be are left out, because no document with them can be saved. */
+function writePlace(place: Destination, context: Context): PdfValue[] {
+  if (place.page.ref.document !== context.objects) {
+    throw new PdfError("foreign-object", "The page that it leads to belongs to another document");
   }
+
+  const usable = { ...place };
+
+  for (const name of NUMBERS) {
+    const value = place[name];
+
+    if (value !== undefined && !Number.isFinite(value)) {
+      reportValue(context, `The ${name} of a place cannot be ${value}`, ". It is as without it");
+      usable[name] = undefined;
+    }
+  }
+
+  return writeDestination(usable);
 }
 
 /** Addresses in PDF files have to be in ASCII (12.6.4.7). */

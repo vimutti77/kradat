@@ -48,7 +48,7 @@ export interface TextStyle {
    */
   features?: FontFeatures;
   /**
-   * Where a click on it leads to: `{ URI }`, or a place in the document, such as `{ page }`. The
+   * Where a click on it leads to: `{ url }`, or a place in the document, such as `{ page }`. The
    * text is blue and underlined then, if nothing else is said here or in `linkStyle`
    */
   link?: LinkTarget;

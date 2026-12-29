@@ -116,14 +116,14 @@ describe("reading annotations", () => {
     const links = [...pdf.pages[0].annotations] as PdfLink[];
     const [page] = pdf.pages;
 
-    expect(links.map(({ URI }) => URI)).toEqual([
+    expect(links.map(({ url }) => url)).toEqual([
       "https://example.com/",
       undefined,
       undefined,
       undefined,
     ]);
     expect(links[1].destination).toEqual({ page, x: 0, y: 30 });
-    expect(links[2].destination).toEqual({ page, fit: "page" });
+    expect(links[2].destination).toEqual({ page, fit: "Fit" });
     expect(links[3].destination).toBeUndefined();
   });
 
@@ -156,28 +156,28 @@ describe("adding annotations", () => {
     const page = newPage();
     const web = page.annotations.addLink(
       { x: 10, y: 10, width: 50, height: 20 },
-      { URI: "https://example.com/" },
+      { url: "https://example.com/" },
     );
     const place = page.annotations.addLink({ x: 0, y: 0, width: 5, height: 5 }, { page, y: 40 });
 
-    expect(web.URI).toBe("https://example.com/");
+    expect(web.url).toBe("https://example.com/");
     expect(web.dict.numbers("Rect")).toEqual([10, 70, 60, 90]);
     // Viewers draw a frame if this is missing
     expect(web.dict.numbers("Border")).toEqual([0, 0, 0]);
     expect(place.destination).toEqual({ page, y: 40 });
     expect(page.annotations.size).toBe(2);
 
-    place.setTarget({ URI: "https://example.org/" });
+    place.setTarget({ url: "https://example.org/" });
 
     expect(place.destination).toBeUndefined();
-    expect(place.URI).toBe("https://example.org/");
+    expect(place.url).toBe("https://example.org/");
   });
 
   it("writes web addresses in ASCII", () => {
     const page = newPage();
     const area = { x: 0, y: 0, width: 5, height: 5 };
-    const urlFor = (URI: string) =>
-      textOf(page.annotations.addLink(area, { URI }).dict.dict("A")!.string("URI")!.bytes);
+    const urlFor = (url: string) =>
+      textOf(page.annotations.addLink(area, { url }).dict.dict("A")!.string("URI")!.bytes);
 
     expect(urlFor("https://example.com/ค้น หา?a=%20b")).toBe(
       "https://example.com/%E0%B8%84%E0%B9%89%E0%B8%99%20%E0%B8%AB%E0%B8%B2?a=%20b",
@@ -832,8 +832,8 @@ describe("text in an area", () => {
 it("writes the addresses of bookmarks in ASCII", () => {
   // They were written as UTF-16, which viewers do not expect in an address
   const pdf = PdfDocument.create();
-  const { dict, URI } = pdf.bookmarks.add({ title: "Map", URI: "https://example.com/แผนที่" });
+  const { dict, url } = pdf.bookmarks.add({ title: "Map", url: "https://example.com/แผนที่" });
 
-  expect(URI).toBe("https://example.com/%E0%B9%81%E0%B8%9C%E0%B8%99%E0%B8%97%E0%B8%B5%E0%B9%88");
+  expect(url).toBe("https://example.com/%E0%B9%81%E0%B8%9C%E0%B8%99%E0%B8%97%E0%B8%B5%E0%B9%88");
   expect(dict.dict("A")).toBeInstanceOf(PdfDict);
 });

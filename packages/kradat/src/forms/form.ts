@@ -292,7 +292,7 @@ export class PdfForm implements Iterable<AnyField> {
         FT: PdfName.of("Btn"),
         // Looks as if it goes down while somebody presses it
         H: PdfName.of("P"),
-        A: action && writeAction(action, this.objects.context.objects),
+        A: action && writeAction(action, this.objects.context),
         ...(!print && { F: undefined }),
       },
     });
