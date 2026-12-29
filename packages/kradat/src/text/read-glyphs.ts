@@ -4,8 +4,13 @@ import { directionOf, levelsOf, visualOrder } from "../fonts/bidi";
 import { usualText } from "../fonts/private-use";
 import { type PdfFont, readFont } from "../fonts/read-font";
 import { Matrix } from "../graphics/matrix";
-import { readContent } from "../graphics/read-content";
-import { decodeStream } from "../syntax/filters";
+import {
+  ContentWalker,
+  type Mark,
+  matrixOf,
+  nameOf,
+  type WalkOptions,
+} from "../graphics/walk-content";
 import {
   deref,
   isName,
@@ -65,15 +70,7 @@ function findRings(glyphs: PlacedGlyph[]): void {
 export const sizeOf = ({ alongX, alongY, upX, upY }: PlacedGlyph): number =>
   Math.abs(alongX * upY - alongY * upX);
 
-export interface ReadOptions {
-  resources: PdfDict;
-  /** The size of the page. What is outside of it is left out */
-  width: number;
-  height: number;
-  /** From the coordinates of the content to those of the page */
-  matrix: Matrix;
-  /** Whether a layer is hidden */
-  isHidden?: (layer: PdfRef) => boolean;
+export interface ReadOptions extends WalkOptions {
   fonts?: FontCache;
 }
 
@@ -100,13 +97,6 @@ export class FontCache {
     return font;
   }
 }
-
-/** Forms can be in each other. Damaged files have forms that contain themselves */
-const MAX_DEPTH = 24;
-/** How many bytes of forms to read for a page, if a few of them use each other many times */
-const MAX_FORM_BYTES = 1 << 26;
-/** What a form counts at least */
-const MIN_FORM_BYTES = 1 << 10;
 
 export function readGlyphs(content: Uint8Array, options: ReadOptions): PlacedGlyph[] {
   const reader = new GlyphReader(options);
@@ -142,52 +132,30 @@ const INITIAL: State = {
   rise: 0,
 };
 
-/** Content between `BDC` and `EMC` */
-interface Mark {
-  isHidden: boolean;
-  /** What the glyphs in it stand for, all together */
-  actualText: string | undefined;
-  /** The number of glyphs before it */
-  start: number;
-}
-
-class GlyphReader {
+class GlyphReader extends ContentWalker<State> {
   readonly glyphs: PlacedGlyph[] = [];
   private readonly fonts: FontCache;
-  private state = INITIAL;
-  private saved: State[] = [];
-  private readonly marks: Mark[] = [];
-  /** How many of them are hidden. Damaged files can have very many marks, so nothing goes through them */
-  private hiddenMarks = 0;
-  /** How many of the marks are from outside of the form that is being read */
-  private outerMarks = 0;
   /** Where the next glyph goes, and where the line started */
   private text = Matrix.identity;
   private line = Matrix.identity;
-  private depth = 0;
-  private formBytes = 0;
 
-  constructor(private readonly options: ReadOptions) {
+  constructor(options: ReadOptions) {
+    super(options, INITIAL);
     this.fonts = options.fonts ?? new FontCache();
   }
 
-  read(content: Uint8Array, resources: PdfDict, matrix: Matrix): void {
-    const { state, saved, outerMarks, text, line } = this;
-
-    this.state = { ...state, matrix };
-    this.saved = [];
-    this.outerMarks = this.marks.length;
-
-    readContent(content, (operator, operands) => this.run(operator, operands, resources));
-
-    while (this.marks.length > this.outerMarks) {
-      this.endMark();
-    }
-
-    Object.assign(this, { state, saved, outerMarks, text, line });
+  protected get count(): number {
+    return this.glyphs.length;
   }
 
-  private run(operator: string, operands: PdfValue[], resources: PdfDict): void {
+  override read(content: Uint8Array, resources: PdfDict, matrix: Matrix): void {
+    const { text, line } = this;
+
+    super.read(content, resources, matrix);
+    Object.assign(this, { text, line });
+  }
+
+  protected override run(operator: string, operands: PdfValue[], resources: PdfDict): void {
     const { state } = this;
     const number = (index: number): number => {
       const value = operands[index];
@@ -196,15 +164,6 @@ class GlyphReader {
     };
 
     switch (operator) {
-      case "q":
-        this.saved.push({ ...state });
-        break;
-      case "Q":
-        this.state = this.saved.pop() ?? state;
-        break;
-      case "cm":
-        state.matrix = matrixOf(operands).then(state.matrix);
-        break;
       case "BT":
         this.text = Matrix.identity;
         this.line = Matrix.identity;
@@ -267,17 +226,8 @@ class GlyphReader {
         }
 
         break;
-      case "BMC":
-      case "BDC":
-        this.startMark(operands, resources);
-        break;
-      case "EMC":
-        this.endMark();
-        break;
-      case "Do":
-        this.drawForm(resources.dict("XObject")?.get(nameOf(operands[0])), resources);
-        break;
       default:
+        super.run(operator, operands, resources);
     }
   }
 
@@ -306,10 +256,6 @@ class GlyphReader {
     this.text = (
       font?.vertical ? Matrix.translate(0, distance) : Matrix.translate(distance * scale, 0)
     ).then(this.text);
-  }
-
-  private get isHidden(): boolean {
-    return this.hiddenMarks > 0;
   }
 
   private show(value: PdfValue | undefined): void {
@@ -376,31 +322,21 @@ class GlyphReader {
     return middleX >= 0 && middleX <= width && middleY >= 0 && middleY <= height;
   }
 
-  private startMark(operands: PdfValue[], resources: PdfDict): void {
-    const [tag, value] = operands;
-    const properties =
-      value instanceof PdfName ? resources.dict("Properties")?.raw(value.text) : value;
-    const isHidden = isName(tag, "OC") && this.isLayerHidden(properties);
-    const actualText = toDict(properties)?.text("ActualText");
-
-    this.marks.push({ isHidden, actualText, start: this.glyphs.length });
-    this.hiddenMarks += Number(isHidden);
-  }
-
   /** Give the glyphs the text that they stand for together (14.9.4). */
-  private endMark(): void {
-    // A form cannot end what was started outside of it
-    const mark = this.marks.length > this.outerMarks ? this.marks.pop() : undefined;
-
-    this.hiddenMarks -= Number(mark?.isHidden ?? false);
-
-    if (mark?.actualText === undefined || mark.start >= this.glyphs.length) {
+  protected override onMarkEnd({ properties, start }: Mark): void {
+    if (start >= this.glyphs.length) {
       return;
     }
 
-    const glyphs = this.glyphs.slice(mark.start);
+    const actualText = properties?.text("ActualText");
+
+    if (actualText === undefined) {
+      return;
+    }
+
+    const glyphs = this.glyphs.slice(start);
     const clean = (text: string) => text.normalize("NFKC").replace(/[\u200b\ufeff]/g, "");
-    const text = clean(mark.actualText);
+    const text = clean(actualText);
 
     const isSame = (order: readonly PlacedGlyph[]) => clean(joinText(order)) === text;
 
@@ -411,111 +347,13 @@ class GlyphReader {
 
     const turned = glyphs.toReversed();
 
-    this.glyphs.length = mark.start;
+    this.glyphs.length = start;
     this.glyphs.push(
       ...(directionOf(text) === "rtl" && isSame(turned)
         ? clustersOf(turned).reverse().flat()
-        : spreadText(mark.actualText, glyphs)
+        : spreadText(actualText, glyphs)
       ).map(glyph => ({ ...glyph, isInOrder: true })),
     );
-  }
-
-  /** Whether a layer, or a rule about layers, hides content (8.11.2). */
-  private isLayerHidden(value: PdfValue | undefined): boolean {
-    const { isHidden } = this.options;
-    const dict = toDict(value);
-
-    if (!isHidden || !dict) {
-      return false;
-    }
-
-    if (dict.name("Type") !== "OCMD") {
-      return value instanceof PdfRef && isHidden(value);
-    }
-
-    // It comes before the older kind of rule (table 99)
-    const rule = dict.array("VE");
-
-    if (rule) {
-      return !isMet(rule, isHidden);
-    }
-
-    const target = dict.get("OCGs");
-    const layers = (Array.isArray(target) ? target : [dict.raw("OCGs")])
-      .filter(layer => layer instanceof PdfRef)
-      .filter(layer => toDict(layer) !== undefined);
-
-    if (layers.length === 0) {
-      return false;
-    }
-
-    switch (dict.name("P")) {
-      case "AllOn":
-        return layers.some(isHidden);
-      case "AnyOff":
-        return !layers.some(isHidden);
-      case "AllOff":
-        return !layers.every(isHidden);
-      default:
-        return layers.every(isHidden);
-    }
-  }
-
-  private drawForm(value: PdfValue | undefined, resources: PdfDict): void {
-    const form = deref(value);
-
-    if (
-      !(form instanceof PdfStream) ||
-      form.dict.name("Subtype") !== "Form" ||
-      this.depth >= MAX_DEPTH ||
-      this.formBytes > MAX_FORM_BYTES ||
-      this.isHidden ||
-      this.isLayerHidden(form.dict.raw("OC"))
-    ) {
-      return;
-    }
-
-    const matrix = Matrix.from(form.dict.numbers("Matrix")) ?? Matrix.identity;
-    const { data } = decodeStream(form);
-
-    this.depth++;
-    this.formBytes += Math.max(data.length, MIN_FORM_BYTES);
-    // Old files have forms that use what the page has (7.8.3)
-    this.read(data, form.dict.dict("Resources") ?? resources, matrix.then(this.state.matrix));
-    this.depth--;
-  }
-}
-
-/** How deep a rule about layers can go. PDF files can have arrays that contain themselves */
-const MAX_RULE_DEPTH = 10;
-
-/** Whether a rule such as "A and not B" lets people see something (8.11.2.2). */
-function isMet(
-  [operator, ...items]: readonly PdfValue[],
-  isHidden: (layer: PdfRef) => boolean,
-  depth = 0,
-): boolean {
-  const isTrue = (item: PdfValue): boolean => {
-    const rule = deref(item);
-
-    return Array.isArray(rule)
-      ? isMet(rule, isHidden, depth + 1)
-      : !(item instanceof PdfRef && isHidden(item));
-  };
-
-  if (depth >= MAX_RULE_DEPTH) {
-    return true;
-  }
-
-  switch (nameOf(deref(operator))) {
-    case "And":
-      return items.every(isTrue);
-    case "Or":
-      return items.some(isTrue);
-    case "Not":
-      return items.length === 0 || !isTrue(items[0]);
-    default:
-      return true;
   }
 }
 
@@ -563,11 +401,3 @@ function spreadText(text: string, glyphs: readonly PlacedGlyph[]): PlacedGlyph[]
     }),
   );
 }
-
-const nameOf = (value: PdfValue | undefined): string =>
-  value instanceof PdfName ? value.text : "";
-
-/** The transformation from the operands of `cm` or `Tm`. */
-const matrixOf = (operands: PdfValue[]): Matrix =>
-  Matrix.from(operands.slice(-6).map(value => (typeof value === "number" ? value : 0))) ??
-  Matrix.identity;

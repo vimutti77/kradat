@@ -1,6 +1,8 @@
 import { PdfAnnotations } from "../annotations/annotations";
 import { Canvas, type DrawingTarget, type Placement } from "../graphics/canvas";
 import { type Box, boxFromArray, boxToArray, intersect, Matrix } from "../graphics/matrix";
+import { type PageImage, readImages } from "../graphics/page-image";
+import type { WalkOptions } from "../graphics/walk-content";
 import { PdfDict, PdfName, type PdfRef, PdfStream, type PdfValue } from "../syntax/values";
 import { joinAccents } from "../text/accents";
 import { PageText } from "../text/page-text";
@@ -179,23 +181,39 @@ export class PdfPage extends Canvas {
    * in hidden layers, form fields and other annotations is not part of it.
    */
   readText(): PageText {
+    const { fontCache: fonts } = this.context;
+
+    return new PageText(joinAccents(readGlyphs(this.shownContent, { ...this.walkOptions, fonts })));
+  }
+
+  /**
+   * Read the images that the page shows, as it is now, in the order that it draws them. Images in
+   * hidden layers and in annotations are not part of them.
+   */
+  readImages(): PageImage[] {
+    return readImages(this.context, this.shownContent, this.walkOptions);
+  }
+
+  /** The content, also with what was drawn a moment ago */
+  private get shownContent(): Uint8Array {
+    this.context.settle();
+
+    return pageContent(this.entry.dict);
+  }
+
+  /** What it takes to go through the content */
+  private get walkOptions(): WalkOptions {
     const { context, entry } = this;
-    const fonts = context.fontCache;
     const hidden = new Set(
       [...(layersOf(context) ?? [])].filter(({ visible }) => !visible).map(({ ref }) => ref),
     );
 
-    return new PageText(
-      joinAccents(
-        readGlyphs(pageContent(entry.dict), {
-          resources: pageResources(entry),
-          ...this.visibleSize,
-          matrix: this.matrix.inverse ?? Matrix.identity,
-          isHidden: layer => hidden.has(layer),
-          fonts,
-        }),
-      ),
-    );
+    return {
+      resources: pageResources(entry),
+      ...this.visibleSize,
+      matrix: this.matrix.inverse ?? Matrix.identity,
+      isHidden: layer => hidden.has(layer),
+    };
   }
 
   /** The page as a form XObject of a document (8.10). */

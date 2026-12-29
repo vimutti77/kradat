@@ -91,6 +91,9 @@ In the repository, all packages are `private`, so that none of them is published
   matcher has to exist there too.
 - Reading is lenient: damaged files are normal, and other viewers open them. Writing is strict.
 - Errors that a caller can cause are a `PdfError` with a code.
+- Production does not stop if Kradat can go on, such as without a letter that no font has, or an image that it cannot
+  read. Give such a `PdfError` to `report()` of the `DrawingContext`, and then go on. It is an error with `NODE_ENV`
+  `development` or `test`, and a warning in the console otherwise. If the caller has `onError`, that decides instead.
 - Comments say why, or name the part of ISO 32000-1 that asks for something.
 - What changes in the API changes in `docs/` too. `docs.test.ts` runs every example there.
 - Do not copy code from other libraries. Write from the specifications.

@@ -1,4 +1,4 @@
-# Reading text
+# Reading text and images
 
 ## All text of a page
 
@@ -49,12 +49,48 @@ const total = page.readText().textIn({ x: 400, y: 0, width: 200, height: 100 });
 
 Instead of a box, you can give what `find()` found, or a highlight that is on the page.
 
+## Images
+
+`page.readImages()` gives the images that a page shows, and `toFile()` makes a file of one:
+
+```ts
+import { writeFileSync } from "node:fs";
+
+for (const [index, image] of page.readImages().entries()) {
+  const file = image.toFile();
+
+  console.log(image.width, image.height, image.box);
+
+  if (file) {
+    writeFileSync(`image-${index + 1}.${file.extension}`, file.data);
+  }
+}
+```
+
+- Most photos are JPEG files, which come out as they were put in. Others become PNG files.
+- An image that is on the page more than once is there as often, and all of them have the same `ref`.
+- Images have their own size in pixels, and `box` and `quad` say where they are on the page.
+- PNG files are as transparent as the image. JPEG files cannot be, and have a background instead, which is often black
+  or white. To remove it, there is a second file: `opacity`, a gray image where white is what one can see.
+- A few JPEG files look like a negative, because only the document says that their colors are the other way round.
+  `isInverted` tells you, so that you can turn them around with an image program.
+- Stencils, which only say where ink goes, are black on a transparent ground.
+- Colors for printing become those of screens. This is close, but not exact.
+- JPEG 2000 files also come out as they are, but few programs open them.
+
+Kradat cannot read images with JBIG2, which some scanners make, and damaged ones. That is
+[no reason to stop](documents.md#what-is-no-reason-to-stop): an error during development, and a warning in production,
+where `toFile()` gives `undefined`. If only the opacity cannot be read, you get the file without it.
+
+What looks like an image can also be drawn with lines and text, such as many logos and charts. That is not one
+of the images, and neither are the tiles of a pattern that fills a shape.
+
 ## What is not in the text
 
-- Hidden layers, and what is outside of the visible page
-- Form fields and annotations, which are not part of the page itself
+- Hidden layers, and what is outside of the visible page. This is the same for images
+- Form fields and annotations, which are not part of the page itself. This also is the same for images
 - Text in pictures, such as scans: that takes text recognition, which Kradat does not have
 
 ## In the API
 
-[Reading text](api.md#reading-text) · [Pages](api.md#pages), with `pdf.find()`
+[Reading text](api.md#reading-text) · [Reading images](api.md#reading-images) · [Pages](api.md#pages), with `pdf.find()`
