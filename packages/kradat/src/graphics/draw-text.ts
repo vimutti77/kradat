@@ -189,12 +189,18 @@ class TextWriter {
     const { codes, codeSize } = this;
 
     if (codes.length > 0) {
-      this.parts.push(
-        new PdfString(
-          Uint8Array.from(codeSize === 1 ? codes : codes.flatMap(code => [code >> 8, code & 0xff])),
-          codeSize === 2,
-        ),
-      );
+      const bytes = new Uint8Array(codes.length * codeSize);
+      let at = 0;
+
+      for (const code of codes) {
+        if (codeSize === 2) {
+          bytes[at++] = code >> 8;
+        }
+
+        bytes[at++] = code;
+      }
+
+      this.parts.push(new PdfString(bytes, codeSize === 2));
       this.codes = [];
     }
   }

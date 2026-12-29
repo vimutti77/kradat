@@ -4,7 +4,7 @@ import { describe, expect, it } from "bun:test";
 import { Font } from "../fonts/font";
 import type { FontFeatures } from "../fonts/shaping";
 import { PluginSet } from "../plugins/plugins";
-import { breakLines, charactersOf } from "./line-break";
+import { breakLines, breakLinesInParts, charactersOf } from "./line-break";
 import { layoutText, type TextContent, type TextOptions } from "./text-layout";
 
 /** Every letter is as wide as the size, and a space is half of it */
@@ -29,6 +29,15 @@ const linesOf = (content: TextContent, options: TextOptions = {}): string[] =>
   layout(content, options).lines.map(({ text }) => text);
 
 describe("breakLines", () => {
+  it("gives the same for a long text when it is divided in parts", () => {
+    const text =
+      "One (two) “three” 4 5,000 - ประเทศไทย รวมเลือด ๆ เนื้อ 日本語、 です。 e\u0301 ".repeat(300);
+
+    expect([...breakLinesInParts(text)]).toEqual(breakLines(text));
+    expect([...breakLinesInParts("")]).toEqual([]);
+    expect([...breakLinesInParts("x".repeat(5000))]).toHaveLength(1);
+  });
+
   it("keeps spaces with the word before them", () => {
     expect(breakLines("one two  three")).toEqual(["one ", "two  ", "three"]);
   });

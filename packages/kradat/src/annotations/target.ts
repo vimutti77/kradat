@@ -1,6 +1,8 @@
 /** What bookmarks and links lead to: a place, or a web address (ISO 32000-1, 12.3.2 and 12.6). */
 
 import type { PdfPage } from "../document/page";
+import { PdfError } from "../syntax/errors";
+import type { ObjectStore } from "../syntax/store";
 import { PdfDict, PdfName, PdfString } from "../syntax/values";
 import { type Destination, readDestination, writeDestination } from "./destination";
 
@@ -22,7 +24,11 @@ export const destinationOf = (
 ): Destination | undefined =>
   readDestination(dict.raw("Dest") ?? actionOf(dict, "GoTo")?.raw("D"), catalog, pages);
 
-export function setTarget(dict: PdfDict, target: LinkTarget): void {
+export function setTarget(dict: PdfDict, target: LinkTarget, objects: ObjectStore): void {
+  if ("page" in target && target.page.ref.document !== objects) {
+    throw new PdfError("foreign-object", "The page that it leads to belongs to another document");
+  }
+
   if ("url" in target) {
     dict.set(
       "A",

@@ -47,7 +47,7 @@ export interface FieldContext {
   /** Called before something changes */
   change(): void;
   /** Called after a field was removed */
-  removed(): void;
+  removed(node: FieldNode): void;
 }
 
 /** Bits of `/Ff` (12.7.3.1, 12.7.4) */
@@ -198,11 +198,20 @@ export abstract class PdfField {
   remove(): void {
     this.form.change();
     this.form.objects.remove(this.node);
-    this.form.removed();
+    this.form.removed(this.node);
   }
 
   /** Make what the field looks like a part of the page, and remove the field. */
   flatten(): void {
+    for (const { page, dict } of this.finish()) {
+      drawAppearance(page, dict);
+    }
+
+    this.remove();
+  }
+
+  /** @internal Make sure that the file says how it looks, also without a form. Gives where it is. */
+  finish(): FieldPlace[] {
     this.form.change();
 
     // Some files leave it to the viewer how they look
@@ -212,18 +221,18 @@ export abstract class PdfField {
 
     const resources = this.form.objects.dict?.raw("DR");
 
-    for (const { page, dict } of this.places) {
+    const { places } = this;
+
+    for (const { dict } of places) {
       const look = dict.dict("AP")?.get("N");
 
       if (look instanceof PdfStream && resources && !look.dict.has("Resources")) {
         // The form has them for all of its fields, but will be gone
         look.dict.set("Resources", resources);
       }
-
-      drawAppearance(page, dict);
     }
 
-    this.remove();
+    return places;
   }
 
   /** @internal Draw it with the value that it has. */

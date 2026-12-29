@@ -44,11 +44,7 @@
   "scripts": {
     "build": "bun build src/index.ts --outdir dist --target browser --packages external --define process.env.NODE_ENV=process.env.NODE_ENV --tsconfig-override ../../tsconfig.build.json --sourcemap=linked --dts"
   },
-  "dependencies": {
-    "@noble/ciphers": "^2.5.0",
-    "@noble/hashes": "^2.5.1"
-  },
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   }
 }

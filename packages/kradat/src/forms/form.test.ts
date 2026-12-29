@@ -4,6 +4,7 @@ import { makePdf, makeTrueType, ONE_PAGE, streamSource, textOf } from "@kradat/t
 import { describe, expect, it } from "bun:test";
 
 import { type LoadOptions, PdfDocument } from "../document/document";
+import { pageContent } from "../document/page-content";
 import { Font } from "../fonts/font";
 import { decodeStream } from "../syntax/filters";
 import { PdfStream } from "../syntax/values";
@@ -178,6 +179,37 @@ describe("reading a form", () => {
 
     expect(pdf.form.values).toEqual({ a: "1", b: "2" });
     expect(pdf.form.get("b")?.places).toHaveLength(2);
+  });
+
+  // They were lost, and flattening the form left them on the page
+  it("finds fields that those above them do not know", () => {
+    const load = () =>
+      withFields(["/T(a)/FT/Tx/V(1)/Parent 10 0 R" + WIDGET, "/T(b)/FT/Tx/V(2)/Kids[20 0 R]"], {
+        onPage: [10, 20, 21, 22],
+        objects: {
+          20: `<</Parent 11 0 R${WIDGET}>>`,
+          21: `<</Parent 11 0 R${WIDGET}>>`,
+          22: `<</T(c)/FT/Tx/V(3)/Parent 10 0 R${WIDGET}>>`,
+        },
+      });
+    const pdf = load();
+    const expected = { a: "1", "a.c": "3", b: "2" };
+
+    expect(pdf.form.values).toEqual(expected);
+    expect(pdf.form.get("b")?.places).toHaveLength(2);
+
+    const copy = PdfDocument.create();
+
+    copy.addPagesFrom(pdf);
+    expect(reload(copy).form.values).toEqual(expected);
+
+    pdf.form.get("a.c")?.remove();
+    expect(reload(pdf).form.values).toEqual({ a: "1", b: "2" });
+
+    const flat = load();
+
+    flat.flatten();
+    expect(reload(flat).form.size).toBe(0);
   });
 
   it("reads each field once, also if fields contain themselves", () => {
@@ -745,6 +777,18 @@ describe("files with more than a form", () => {
   });
 });
 
+/** What the first page draws one after the other, each with the drawing that it uses */
+function drawnOn(pdf: PdfDocument): string[] {
+  const [page] = reload(pdf).pages;
+  const parts = page.dict.dict("Resources")?.dict("XObject");
+
+  return [...textOf(pageContent(page.dict)).matchAll(/\/(\S+) Do/g)].map(([, name]) => {
+    const part = parts?.stream(name);
+
+    return part ? textOf(decodeStream(part).data) : "";
+  });
+}
+
 describe("removing and flattening", () => {
   it("removes a field from the form and the page, with names that have nothing left", () => {
     const pdf = withFields(["/T(a)/Kids[20 0 R]", `/T(b)/FT/Tx${WIDGET}`], {
@@ -803,6 +847,49 @@ describe("removing and flattening", () => {
     expect(page.dict.has("Annots")).toBe(false);
     expect(again.catalog.has("AcroForm")).toBe(false);
     expect(again.form.size).toBe(0);
+  });
+
+  it("has fields above comments, and otherwise the order of the page", () => {
+    // A square that was made to stand behind the fields covered them afterwards
+    const box = (num: number) => `/AP<</N ${num} 0 R>>${WIDGET}`;
+    const pdf = withFields([`/T(a)/FT/Tx${box(20)}`, `/T(b)/FT/Tx${box(21)}`], {
+      onPage: [11, 12, 10],
+      objects: {
+        12: "<</Type/Annot/Subtype/Square/Rect[0 0 200 100]/AP<</N 22 0 R>>>>",
+        20: streamSource("0 g", "/BBox[0 0 100 20]"),
+        21: streamSource("0.5 g", "/BBox[0 0 100 20]"),
+        22: streamSource("1 g", "/BBox[0 0 200 100]"),
+      },
+    });
+
+    pdf.flatten();
+    expect(drawnOn(pdf)).toEqual(["1 g", "0.5 g", "0 g"]);
+  });
+
+  it("draws the box around a mark if the file leaves that to the viewer", () => {
+    // TCPDF writes them like this. Only the mark was left of a box that is on, and nothing of others
+    const box = (state: string) =>
+      `/FT/Btn/V/${state}/AS/${state}/MK<</BG[1 1 0]/BC[1 0 0]>>/BS<</W 2>>/AP<</N<</Yes 20 0 R/Off/Off>>>>${WIDGET}`;
+    const fields = [`/T(a)${box("Yes")}`, `/T(b)${box("Off")}`];
+    const objects = { 20: streamSource("0 g", "/BBox[0 0 100 20]") };
+    const pdf = withFields(fields, { form: "/NeedAppearances true", objects });
+
+    pdf.flatten();
+
+    const looks = drawnOn(pdf);
+
+    expect(looks).toHaveLength(2);
+
+    for (const look of looks) {
+      expect(look).toContain("1 1 0 rg\n0 0 100 20 re");
+      expect(look).toContain("1 0 0 RG\n2 w\n1 1 98 18 re");
+    }
+
+    // The others say with it that there is nothing to see
+    const complete = withFields(fields, { objects });
+
+    complete.flatten();
+    expect(drawnOn(complete)).toEqual(["0 g"]);
   });
 
   it("flattens one field, and leaves the others", () => {

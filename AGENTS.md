@@ -15,6 +15,8 @@ bun run test            # on Bun; add a part of a file name to run only those
 bun run test:node       # the same tests on Node.js
 bun run build
 bun run test:packages   # the packages as they are published, also in the browsers of this computer
+bun run bench           # how long Kradat and other libraries take. Add --lib kradat for only Kradat,
+                        # and --against HEAD to see what a change does
 ```
 
 `bun lint` runs the script of that name. For the linter itself with other flags, use
@@ -40,6 +42,7 @@ packages/
   sign/              digital signatures. fixtures/make.sh makes the keys for its tests, and
                      make-signed.ts the signed files
   test-utils/        helpers for tests, not published
+  benchmark/         measures Kradat and other libraries, not published. Its readme has the results
 docs/              for the people who use Kradat. roadmap.md is for us too
 scripts/
   packages/        makes the packages that are published, and tries them
@@ -50,6 +53,8 @@ types can come from anywhere (`import type`).
 `packages/test-utils/src/structure.test.ts` checks this and the other rules for imports:
 
 - Published code imports nothing from `node:` and nothing that its `package.json` does not list.
+  What Node.js and Bun do better comes from `process.getBuiltinModule`, with our own code for browsers:
+  `syntax/zlib.ts` and `syntax/crypto.ts`.
 - Relative imports stay in their package. Other packages are imported by name.
 
 ## Before you start

@@ -1,7 +1,7 @@
 /** Places in a document that bookmarks and links lead to (ISO 32000-1, 12.3.2). */
 
 import type { PdfPage } from "../document/page";
-import { readNameTree } from "../syntax/name-tree";
+import { findInNameTree } from "../syntax/name-tree";
 import { deref, PdfDict, PdfName, PdfString, type PdfValue } from "../syntax/values";
 
 export interface Destination {
@@ -42,7 +42,7 @@ export function readDestination(
   let target = deref(value);
 
   if (target instanceof PdfString) {
-    target = deref(readNameTree(catalog.dict("Names")?.dict("Dests")).get(target.text));
+    target = deref(findInNameTree(catalog.dict("Names")?.dict("Dests"), target));
   } else if (target instanceof PdfName) {
     // How it was done before PDF 1.2
     target = catalog.dict("Dests")?.get(target.text) ?? null;

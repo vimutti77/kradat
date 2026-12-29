@@ -298,24 +298,30 @@ export abstract class Canvas {
 
   /** Draw something that leaves the state as it was. */
   private paint(
-    { x = 0, y = 0, rotate = 0, ...state }: DrawOptions & Partial<Point>,
+    { x = 0, y = 0, rotate = 0, opacity, blend }: DrawOptions & Partial<Point>,
     draw: (target: DrawingTarget) => void,
   ): void {
     const { current } = this;
-    // Written apart, so that nothing is left of it if there is an error in the middle
-    const out = new ContentWriter();
-    const target = { out, resources: current.resources };
+    const { out } = current;
+    const { length } = out;
 
-    this.setState(target, state);
+    try {
+      out.op("q");
+      this.setState(current, { opacity, blend });
 
-    if (rotate !== 0) {
-      out.transform(
-        Matrix.translate(-x, -y).then(Matrix.rotate(rotate)).then(Matrix.translate(x, y)),
-      );
+      if (rotate !== 0) {
+        out.transform(
+          Matrix.translate(-x, -y).then(Matrix.rotate(rotate)).then(Matrix.translate(x, y)),
+        );
+      }
+
+      draw(current);
+      out.op("Q");
+    } catch (error) {
+      // Half a drawing would change how the next ones look
+      out.cut(length);
+      throw error;
     }
-
-    draw(target);
-    current.out.op("q").raw(out.bytes).op("Q");
   }
 
   private setState({ out, resources }: DrawingTarget, { opacity, blend }: DrawingState): void {

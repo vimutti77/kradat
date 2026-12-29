@@ -73,5 +73,5 @@ files = ["docs/**"]
 rules = { "@typescript-eslint/require-await" = "off" }
 
 [[lint.overrides]]
-files = ["scripts/**"]
+files = ["scripts/**", "packages/benchmark/**"]
 rules = { "@typescript-eslint/no-unsafe-type-assertion" = "off", "@typescript-eslint/no-unnecessary-type-assertion" = "off" }

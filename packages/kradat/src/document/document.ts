@@ -97,6 +97,8 @@ export class PdfDocument {
   readonly form: PdfForm;
   private readonly tree: PageTree;
   private pageList: PdfPage[];
+  /** Whether a caller has the list. It has to stay as it is for them, who can be going through it */
+  private isListShared = false;
   /** Differs from that of the file after `protect()` and `unprotect()` */
   private security: Security | undefined;
   /** What `save()` has to check, because the caller asked for it */
@@ -112,7 +114,7 @@ export class PdfDocument {
     const { objects } = context;
 
     this.info = new PdfInfo(objects, catalog);
-    this.attachments = new PdfAttachments(objects, catalog);
+    this.attachments = new PdfAttachments(context, catalog);
     this.bookmarks = new PdfBookmarks({ objects, catalog, pages: () => this.pages });
     this.layers = new PdfLayers(objects, catalog);
     this.form = new PdfForm(context);
@@ -181,6 +183,8 @@ export class PdfDocument {
   }
 
   get pages(): readonly PdfPage[] {
+    this.isListShared = true;
+
     return this.pageList;
   }
 
@@ -256,7 +260,7 @@ export class PdfDocument {
     }
 
     this.tree.remove(index);
-    this.refreshPages();
+    this.ownList().splice(index, 1);
 
     // Bookmarks and links can still refer to it, and would keep all of it in the file
     if (isLast) {
@@ -267,12 +271,13 @@ export class PdfDocument {
   /** Move a page. The index is the one that it has afterwards. */
   movePage(page: PdfPage | number, to: number): void {
     const index = this.indexOf(page);
-    const { ref, dict } = this.tree.entries[index];
 
     this.checkIndex(to, this.pageList.length - 1);
-    this.tree.remove(index);
-    this.tree.insert(ref, dict, to);
-    this.refreshPages();
+    this.tree.insert(this.tree.remove(index), to);
+
+    const list = this.ownList();
+
+    list.splice(to, 0, ...list.splice(index, 1));
   }
 
   /**
@@ -332,11 +337,12 @@ export class PdfDocument {
    * and so do annotations whose look the file does not have.
    */
   flatten(): void {
-    this.form.flatten();
-
     for (const page of this.pageList) {
       page.annotations.flatten();
     }
+
+    // Viewers draw fields after all comments, wherever the page has them in its list
+    this.form.flatten();
   }
 
   /** Whether and how the document is protected with passwords. */
@@ -448,6 +454,11 @@ export class PdfDocument {
     const { store, security } = this;
 
     this.context.settle();
+
+    if (!incremental) {
+      this.tree.repair();
+    }
+
     this.followStandard(incremental);
 
     if (!incremental) {
@@ -505,19 +516,23 @@ export class PdfDocument {
 
   private insertPage(ref: PdfRef, dict: PdfDict, at = this.pageList.length): PdfPage {
     this.checkIndex(at, this.pageList.length);
-    this.tree.insert(ref, dict, at);
-    this.refreshPages();
 
-    return this.pageList[at];
+    const page = new PdfPage(this.context, { ref, dict, inherited: new PdfDict() });
+
+    this.tree.insert(page.entry, at);
+    this.ownList().splice(at, 0, page);
+
+    return page;
   }
 
-  /** Follow the tree, and keep the page objects that callers may have. */
-  private refreshPages(): void {
-    const known = new Map(this.pageList.map(page => [page.dict, page]));
+  /** The list of pages, to change it. It is only copied if a caller has it. */
+  private ownList(): PdfPage[] {
+    if (this.isListShared) {
+      this.pageList = [...this.pageList];
+      this.isListShared = false;
+    }
 
-    this.pageList = this.tree.entries.map(
-      entry => known.get(entry.dict) ?? new PdfPage(this.context, entry),
-    );
+    return this.pageList;
   }
 
   private indexOf(page: PdfPage | number): number {

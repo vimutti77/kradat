@@ -10,7 +10,7 @@ in Bun, Node.js and browsers.
 - **Text in many languages.** Accents and vowel signs are where the font wants them. Lines end where
   readers expect it, also in Chinese, Japanese and Thai, which have no spaces between words. Hebrew and Arabic
   go from right to left. Arabic, Khmer and the scripts of India take [a plugin](docs/drawing.md#languages).
-- **Two dependencies**, for encryption and hashes. They have none of their own.
+- **No dependencies.** `npm install` gets one package.
 
 ## Install
 
@@ -18,7 +18,7 @@ in Bun, Node.js and browsers.
 npm install kradat
 ```
 
-It needs Bun, Node.js 20 or a browser from the middle of 2023, or later ones. The types are for TypeScript 5.7
+It needs Bun, Node.js 22 or a browser from the middle of 2023, or later ones. The types are for TypeScript 5.7
 or later. Until version 1.0, the API can still change. The [roadmap](docs/roadmap.md) says what comes next.
 
 ## Examples
@@ -129,8 +129,10 @@ it, or only through its low-level objects.
 | Draw HTML                         | –       | –                | –                  | –                         | –                  | in browsers    |
 | PDF/A                             | ✓       | –                | –                  | ✓                         | ✓                  | –              |
 | Tags for screen readers           | –       | –                | –                  | –                         | ✓                  | –              |
+| Size in browsers, with fonts      | 129 KB  | 259 KB           | 502 KB             | 399 KB                    | 229 KB             | 131 KB         |
 
 Compared in December 2026, with LibPDF 0.5.4, pdf-lib 1.17.1, @cantoo/pdf-lib 2.11.1, PDFKit 0.21.0 and jsPDF 4.2.1.
+The size is that of the code for writing with a font file, minified and compressed with gzip.
 Signatures with Kradat take `@kradat/sign`, and Arabic takes `@kradat/plugin-harfbuzz`. Font files take one more
 package with the two pdf-libs.
 Is something wrong or out of date? [Tell us](https://github.com/vimutti77/kradat/issues).
