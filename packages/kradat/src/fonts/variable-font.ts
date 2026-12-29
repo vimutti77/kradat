@@ -1,5 +1,6 @@
 /** One of the looks of a variable font, as if it was a font of its own. */
 
+import { toConsole } from "../syntax/errors";
 import { Binary, u16, u32 } from "./binary";
 import { subsetCff } from "./cff-subset";
 import { Cff2Font } from "./cff2";
@@ -89,7 +90,7 @@ export class VariableFont extends TrueTypeFont {
   /** The look with these values. Axes without one keep that of the usual look. */
   static of(font: TrueTypeFont, wanted: AxisValues): TrueTypeFont {
     const axes = readAxes(font);
-    const values = valuesFor(axes, wanted);
+    const values = valuesFor(axes, wanted, toConsole);
     const location = locationOf(font, values);
 
     if (location.every(value => value === 0) && !font.tables.has("CFF2")) {

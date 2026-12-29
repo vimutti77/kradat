@@ -4,7 +4,7 @@
  * https://learn.microsoft.com/typography/opentype/spec/otvaroverview
  */
 
-import { PdfError } from "../syntax/errors";
+import { type Reporter, reportValue } from "../syntax/errors";
 import { Binary } from "./binary";
 import type { TrueTypeFont } from "./truetype";
 
@@ -60,30 +60,46 @@ export function readAxes(font: TrueTypeFont): FontAxis[] {
   });
 }
 
-/** A value for each axis of a font, in their order. */
-export function valuesFor(axes: readonly FontAxis[], wanted: AxisValues): number[] {
-  const values = new Map(Object.entries(wanted).filter(([, value]) => value !== undefined));
+/** A value for each axis of a font, in their order. The nearest one, if the font does not have it. */
+export function valuesFor(
+  axes: readonly FontAxis[],
+  wanted: AxisValues,
+  reporter: Reporter,
+): number[] {
+  const values = new Map<string, number>();
 
-  for (const [tag, value] of values) {
+  for (const [tag, value] of Object.entries(wanted)) {
+    if (value === undefined) {
+      continue;
+    }
+
     const axis = axes.find(axis => axis.tag === tag);
 
     if (!axis) {
       const known = axes.map(({ tag, min, max }) => `${tag} from ${min} to ${max}`).join(", ");
 
-      throw new PdfError(
-        "invalid-use",
+      reportValue(
+        reporter,
         axes.length
           ? `The font has no axis ${tag}, only ${known}`
           : `The font has only one look, so ${tag} cannot be ${value}. Load a variable font`,
+        ". It looks as without it",
+      );
+      continue;
+    }
+
+    const nearest = Math.min(Math.max(value, axis.min), axis.max);
+    const used = Number.isNaN(nearest) ? axis.default : nearest;
+
+    if (used !== value) {
+      reportValue(
+        reporter,
+        `In this font, ${tag} goes from ${axis.min} to ${axis.max}, so it cannot be ${value}`,
+        `. It is ${used} instead`,
       );
     }
 
-    if (!(value! >= axis.min && value! <= axis.max)) {
-      throw new PdfError(
-        "invalid-use",
-        `In this font, ${tag} goes from ${axis.min} to ${axis.max}, so it cannot be ${value}`,
-      );
-    }
+    values.set(tag, used);
   }
 
   return axes.map(axis => values.get(axis.tag) ?? axis.default);

@@ -246,6 +246,9 @@ of one that cannot be:
 | An image that is damaged                                            | An empty space                          |
 | A position that is no number, or a shape without enough points      | It is left out                          |
 | The `searchEffortLimit` for columns                                 | 50,000                                  |
+| A value in the `axes` of a font                                     | The nearest value that the font has     |
+
+Fonts belong to no document, so what is wrong with their `axes` does not go to `onError`.
 
 ## Show it on a web page
 

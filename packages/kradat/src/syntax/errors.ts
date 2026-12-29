@@ -57,6 +57,17 @@ export function reportValue(reporter: Reporter, message: string, outcome: string
   reporter.report(new PdfError("invalid-use", message), [message], outcome);
 }
 
+/** For what belongs to no document, such as a font, so that there is no `onError` */
+export const toConsole: Reporter = {
+  report(error, _about, outcome = "") {
+    if (isDevelopment()) {
+      throw error;
+    }
+
+    console.warn(`kradat: ${error.message}${outcome}`);
+  },
+};
+
 /**
  * Mistakes are to be found during development, and must not stop what people use. Many servers do
  * not say what they are, so only those count as development that say so.

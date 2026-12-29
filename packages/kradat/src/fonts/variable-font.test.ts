@@ -287,6 +287,36 @@ describe("Variable fonts", () => {
     expect(load(file, { wght: undefined }).name).toBe("TestFont");
   });
 
+  // Such a value can come from data, and then production has to go on
+  it("have the nearest value in production", () => {
+    const { warn } = console;
+    const { NODE_ENV } = process.env;
+    const warnings: string[] = [];
+    const file = makeVariable({ axes: [WEIGHT, WIDTH], changes: [] });
+    const nameWith = (axes: FontOptions["axes"]) => load(file, axes).name;
+
+    process.env.NODE_ENV = "production";
+    console.warn = (text: string) => warnings.push(text);
+
+    try {
+      expect(nameWith({ wght: 1000 })).toBe(nameWith({ wght: 900 }));
+      expect(nameWith({ wght: 1 })).toBe(nameWith({ wght: 100 }));
+      expect(nameWith({ wght: Number.NaN })).toBe("TestFont");
+      expect(nameWith({ wgth: 700, wght: 700 })).toBe(nameWith({ wght: 700 }));
+      expect(load(joinTables(trueTypeTables(GLYPHS)), { wght: 700 }).name).toBe("TestFont");
+    } finally {
+      process.env.NODE_ENV = NODE_ENV;
+      console.warn = warn;
+    }
+
+    expect(warnings).toHaveLength(5);
+    expect(warnings[0]).toBe(
+      "kradat: In this font, wght goes from 100 to 900, so it cannot be 1000. It is 900 instead",
+    );
+    expect(warnings[3]).toContain("The font has no axis wgth");
+    expect(warnings[3]).toContain(". It looks as without it");
+  });
+
   it("have a name for each look", () => {
     const names = {
       ...{ 1: "Test Sans", 6: "TestSans-Regular", 256: "Weight", 257: "Width" },

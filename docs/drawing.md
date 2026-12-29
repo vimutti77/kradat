@@ -90,8 +90,9 @@ These are the most common axes:
 | `ital` | If it is italic     | 1 for italic letters, 0 for others                                         |
 | `opsz` | What size it is for | The size of the text in points. Letters for small sizes are easier to read |
 
-`font.axes` lists what a file has, with the smallest, the usual and the largest value of each. An axis that the font
-does not have is an error, and so is a value that is too small or too large.
+`font.axes` lists what a file has, with the smallest, the usual and the largest value of each. Other axes and values are
+[an error during development](documents.md#what-is-no-reason-to-stop). In production, the font has the nearest value, and
+there is a warning in the console.
 
 - Axes that you leave out have their usual value. That is not always the regular look: some fonts begin with the
   thinnest. If a text is too thin, say `wght: 400`.
