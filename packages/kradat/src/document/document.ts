@@ -190,6 +190,7 @@ export class PdfDocument {
     context.pages = () => this.pageList;
     context.tree = this.tree;
     context.form = this.form;
+    context.info = this.info;
   }
 
   /**

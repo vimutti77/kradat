@@ -3,10 +3,11 @@ import { describe, expect, it } from "bun:test";
 
 import { PdfError } from "../syntax/errors";
 import { decodeStream } from "../syntax/filters";
-import { deref, PdfStream, toDict } from "../syntax/values";
+import { deref, type PdfDict, PdfStream, toDict } from "../syntax/values";
 import type { Area } from "../text/page-text";
-import { PdfDocument } from "./document";
+import { type LoadOptions, PdfDocument } from "./document";
 import { pageContent } from "./page-content";
+import { redact } from "./redact";
 
 /** Everything in a file as text, also what is packed */
 function everythingIn(pdf: PdfDocument): string {
@@ -26,7 +27,12 @@ const FONTS =
   "/Font<</F<</Type/Font/Subtype/Type1/BaseFont/Courier>>/Wide<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>>>";
 
 /** A page of 200 × 100 points. Letters of `/F` are 6 points wide at a size of 10 */
-const load = (content: string, resources = "", more: Record<number, string> = {}) =>
+const load = (
+  content: string,
+  resources = "",
+  more: Record<number, string> = {},
+  options: LoadOptions = {},
+) =>
   PdfDocument.load(
     makePdf({
       objects: {
@@ -36,7 +42,21 @@ const load = (content: string, resources = "", more: Record<number, string> = {}
         ...more,
       },
     }),
+    options,
   );
+
+/** The tags of a document, with those in them */
+function tagsOf(pdf: PdfDocument): string {
+  const name = (element: PdfDict): string => {
+    const kids = element.get("K");
+    const inside = (Array.isArray(kids) ? kids : [kids]).map(toDict).filter(kid => kid?.has("S"));
+
+    return `${element.name("S")}${inside.length > 0 ? `(${inside.map(kid => name(kid!)).join(" ")})` : ""}`;
+  };
+  const root = PdfDocument.load(pdf.save()).catalog.dict("StructTreeRoot")?.get("K");
+
+  return (Array.isArray(root) ? root : [root]).map(kid => name(toDict(kid)!)).join(" ");
+}
 
 /** An area by the coordinates in the file, which begin at the bottom left */
 const at = (x: number, y: number, width: number, height: number) => ({
@@ -56,7 +76,7 @@ function left(
 ): string {
   const pdf = load(content, resources, more);
 
-  pdf.pages[0].redact(area);
+  redact(pdf.pages[0], area);
 
   return contentOf(pdf);
 }
@@ -112,7 +132,7 @@ describe("Taking text out of a page", () => {
     const pdf = load(text);
     const [page] = pdf.pages;
 
-    page.redact(page.readText().find("Gone"));
+    redact(page, page.readText().find("Gone"));
 
     expect(page.readText().text).toBe("Above\nBelow");
   });
@@ -121,7 +141,7 @@ describe("Taking text out of a page", () => {
     const pdf = load("BT /F 10 Tf 12 TL 20 70 Td (The number is) Tj T* (1234 and 5678) Tj ET");
     const [page] = pdf.pages;
 
-    page.redact([...page.readText().find("is 1234"), ...page.readText().find("5678")]);
+    redact(page, [...page.readText().find("is 1234"), ...page.readText().find("5678")]);
 
     expect(page.readText().text).toBe("The number\nand");
     expect(everythingIn(pdf)).not.toMatch(/1234|5678/);
@@ -149,7 +169,7 @@ describe("Taking text out of a page", () => {
         }),
       );
 
-      thai.pages[0].redact(area);
+      redact(thai.pages[0], area);
 
       return thai.pages[0].readText().text;
     };
@@ -175,6 +195,26 @@ describe("Taking text out of a page", () => {
         layers,
       ),
     ).toBe("/OC /Off BDC BT /F 10 Tf 20 50 Td [-3600] TJ ET EMC");
+  });
+
+  // Everything was looked at as if all layers were shown, and then this is hidden
+  it("takes text out that is shown while a layer is hidden", () => {
+    for (const rule of ["/VE[/Not 5 0 R]", "/OCGs 5 0 R/P/AllOff", "/OCGs 5 0 R/P/AllOn"]) {
+      for (const state of ["/OFF[5 0 R]", ""]) {
+        const pdf = load(
+          "/OC /M BDC BT /F 10 Tf 20 50 Td (Secret) Tj ET EMC",
+          "/Properties<</M 6 0 R>>",
+          {
+            1: `<</Type/Catalog/Pages 2 0 R/OCProperties<</OCGs[5 0 R]/D<<${state}>>>>>>`,
+            5: "<</Type/OCG/Name(Draft)>>",
+            6: `<</Type/OCMD${rule}>>`,
+          },
+        );
+
+        redact(pdf.pages[0], at(20, 48, 100, 10));
+        expect(everythingIn(pdf)).not.toContain("Secret");
+      }
+    }
   });
 
   it("does not leave the words that a mark has for its text", () => {
@@ -213,7 +253,7 @@ describe("Taking text out of a page", () => {
     );
     const [page] = pdf.pages;
 
-    page.redact(page.readText().find("two"));
+    redact(page, page.readText().find("two"));
 
     expect(contentOf(pdf)).toBe("BT /F 10 Tf 120 150 Td [(One )-1800( three)] TJ ET");
   });
@@ -247,9 +287,77 @@ describe("Taking text out of a page", () => {
       }),
     );
 
-    pdf.pages[0].redact(at(20, 48, 14, 10));
+    redact(pdf.pages[0], at(20, 48, 14, 10));
 
     expect(contentOf(pdf)).toBe("BT /N 10 Tf 20 50 Td [0] TJ 8 0 Td [0] TJ 50 0 Td (A) Tj ET");
+  });
+});
+
+describe("Taking text out that is on the other side of its line", () => {
+  // They were looked for on both sides, or on the wrong one. So letters stayed, or others went with them
+  it("finds letters that are mirrored", () => {
+    const text = "BT /F 10 Tf 1 0 0 -1 20 50 Tm (abc) Tj ET";
+
+    expect(left(text, at(26, 43, 6, 5))).toContain("[(a)-600(c)] TJ");
+    expect(left(text, at(26, 52, 6, 5))).toContain("(abc) Tj");
+  });
+
+  it("finds letters that go down, which have their line in the middle", () => {
+    const font =
+      "/Type/Font/Subtype/Type0/BaseFont/X/Encoding/Identity-V/DescendantFonts[<</Type/Font/Subtype/CIDFontType2/BaseFont/X/CIDSystemInfo<</Registry(Adobe)/Ordering(Identity)/Supplement 0>>>>]";
+    const text = "BT /V 10 Tf 50 80 Td <00410042> Tj ET";
+    const isCut = (area: Area) =>
+      !left(text, area, "/Font<</V 5 0 R>>", { 5: `<<${font}>>` }).includes("<00410042>");
+
+    expect(isCut(at(47.5, 72, 1, 5))).toBe(true);
+    expect(isCut(at(51.5, 72, 1, 5))).toBe(true);
+    expect(isCut(at(45, 72, 1, 5))).toBe(false);
+    expect(isCut(at(54, 72, 1, 5))).toBe(false);
+  });
+
+  /** The letter "a" at (50, 50), by how its font and its line are turned around */
+  const isLeft = (scale: number, line: number, glyph: string, area: Area): boolean =>
+    left(`BT /T 10 Tf 1 0 0 ${line} 50 50 Tm (a) Tj ET`, area, "/Font<</T 5 0 R>>", {
+      5: `<</Type/Font/Subtype/Type3/FontBBox[0 0 100 100]/FontMatrix[.01 0 0 ${scale / 100} 0 0]/CharProcs<</a 6 0 R>>/Encoding<</Differences[97/a]>>/FirstChar 97/LastChar 97/Widths[60]>>`,
+      6: streamSource(glyph),
+    }).includes("(a) Tj");
+
+  const above = at(50, 52, 6, 3);
+  const below = at(50, 45, 6, 3);
+
+  it("finds letters that are drawings by the box of each", () => {
+    // As the box of the letter says it, and how the font and the line turn it around
+    for (const [scale, line, low, high, isAbove] of [
+      [1, 1, 0, 70, true],
+      [1, -1, 0, 70, false],
+      [-1, 1, 0, 70, false],
+      [-1, -1, 0, 70, true],
+      [1, 1, -70, 10, false],
+      [-1, 1, -70, 10, true],
+      [1, -1, -70, 10, true],
+    ] as const) {
+      const glyph = `60 0 0 ${low} 60 ${high} d1 0 ${low} 60 ${high - low} re f`;
+
+      expect(isLeft(scale, line, glyph, above)).toBe(!isAbove);
+      expect(isLeft(scale, line, glyph, below)).toBe(isAbove);
+    }
+  });
+
+  it("takes letters that are drawings from both sides if nothing says where they are", () => {
+    for (const glyph of ["60 0 d0 0 0 60 70 re f", "60 0 0 0 0 0 d1 0 0 60 70 re f"]) {
+      expect(isLeft(1, 1, glyph, above)).toBe(false);
+      expect(isLeft(1, 1, glyph, below)).toBe(true);
+      expect(isLeft(-1, -1, glyph, above)).toBe(false);
+      expect(isLeft(-1, -1, glyph, below)).toBe(true);
+
+      for (const [scale, line] of [
+        [1, -1],
+        [-1, 1],
+      ]) {
+        expect(isLeft(scale, line, glyph, above)).toBe(false);
+        expect(isLeft(scale, line, glyph, below)).toBe(false);
+      }
+    }
   });
 });
 
@@ -283,6 +391,17 @@ describe("Taking lines and areas out of a page", () => {
     );
     expect(left("0 0 200 100 re f 42 42 5 5 re f", area)).toBe("0 0 200 100 re f");
     expect(left("0 0 200 100 re 42 42 5 5 re f*", area)).toBe("0 0 200 100 re f*");
+  });
+
+  // Rectangles stayed as they were, and so did how high the bar of a chart is
+  it("cuts rectangles that end there", () => {
+    expect(left("50 50 40 40 re f", area)).toBe("60 50 m 90 50 l 90 90 l 50 90 l 50 60 l h f");
+    expect(left("45 0 10 53 re f 1 0 0 rg", area)).toBe(
+      "45 0 m 55 0 l 55 40 l 45 40 l 45 0 l h f 1 0 0 rg",
+    );
+    expect(left("50 50 40 40 re S", area)).toBe("60 50 m 90 50 l 90 90 l 50 90 l 50 60 l S");
+    // All around it
+    expect(left("30 30 40 40 re S", area)).toBe("30 30 40 40 re S");
   });
 
   it("closes paths that the operator closes", () => {
@@ -322,10 +441,82 @@ describe("Taking lines and areas out of a page", () => {
       ),
     });
 
-    pdf.pages[0].redact(area);
+    redact(pdf.pages[0], area);
 
     expect(everythingIn(pdf)).not.toMatch(/42 42 5 5/);
     expect(everythingIn(pdf)).toMatch(/0 0 5 5 re/);
+  });
+});
+
+describe("Taking parts out of patterns", () => {
+  // One tile, as large as the page
+  const TILE = "/PatternType 1/TilingType 1/BBox[0 0 200 100]/XStep 200/YStep 100";
+  const NAMES = "/Pattern<</P 5 0 R>>/ColorSpace<</C[/Pattern/DeviceRGB]>>/XObject<</X 7 0 R>>";
+  const SECRET = "BT /F 10 Tf 40 70 Td (Secret) Tj ET 0 0 5 5 re f";
+  const place = at(38, 65, 60, 20);
+
+  const patternOf = (content: string, more: Record<number, string> = {}): PdfDocument => {
+    const pdf = load(content, NAMES, {
+      5: streamSource(SECRET, `${TILE}/PaintType 1/Resources<<${FONTS}>>`),
+      ...more,
+    });
+
+    redact(pdf.pages[0], place, { fill: false });
+
+    return pdf;
+  };
+
+  it("finds what is drawn with them: areas, lines, letters and pictures without colors", () => {
+    const stencil = "/Type/XObject/Subtype/Image/Width 1/Height 1/ImageMask true";
+
+    for (const content of [
+      "/Pattern cs /P scn 0 0 200 100 re f",
+      "/Pattern CS /P SCN 90 w 100 0 m 100 100 l S",
+      "/Pattern cs /P scn BT /F 90 Tf 20 20 Td (WWW) Tj ET",
+      "/Pattern cs /P scn 200 0 0 100 0 0 cm /X Do",
+      "/Pattern cs /P scn 200 0 0 100 0 0 cm BI /W 1 /H 1 /IM true ID \0 EI",
+      "/Pattern cs /P scn q 0 g 0 0 1 1 re f Q 0 0 200 100 re f",
+    ]) {
+      const pdf = patternOf(content, { 7: streamSource("\0", stencil) });
+
+      expect(everythingIn(pdf)).not.toContain("Secret");
+      expect(everythingIn(pdf)).toContain("0 0 5 5 re");
+    }
+  });
+
+  it("keeps the color of patterns that have none", () => {
+    const pdf = patternOf("/C cs 1 0 0 /P scn 0 0 200 100 re f 0 0 200 100 re f", {
+      5: streamSource(SECRET, `${TILE}/PaintType 2/Resources<<${FONTS}>>`),
+    });
+
+    // Set once, when it is used for the first time
+    expect(contentOf(pdf)).toMatch(/^\/C cs 1 0 0 \/\w+ scn 0 0 200 100 re f 0 0 200 100 re f$/);
+    expect(everythingIn(pdf)).not.toContain("Secret");
+  });
+
+  it("does not leave the original in other lists", () => {
+    const pdf = patternOf("/Pattern cs /P scn 0 0 200 100 re f", {
+      3: `<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 100]/Contents 4 0 R/Resources<<${NAMES}>>/Annots[8 0 R]>>`,
+      7: streamSource("0 0 1 1 re f", `/Type/XObject/Subtype/Form/BBox[0 0 9 9]`),
+      8: "<</Type/Annot/Subtype/Stamp/Rect[150 5 170 9]/AP<</N 9 0 R>>>>",
+      9: streamSource(
+        "0 0 1 1 re f",
+        "/Type/XObject/Subtype/Form/BBox[0 0 9 9]/Resources<</Pattern<</P 5 0 R>>>>",
+      ),
+    });
+
+    expect(everythingIn(pdf)).not.toContain("Secret");
+  });
+
+  it("leaves them as they are if they show the same everywhere", () => {
+    const pdf = patternOf("/Pattern cs /P scn 0 0 200 100 re f", {
+      5: streamSource(
+        "0 0 5 5 re f",
+        "/PatternType 1/PaintType 1/TilingType 1/BBox[0 0 9 9]/XStep 10/YStep 10",
+      ),
+    });
+
+    expect(everythingIn(pdf)).toContain("0 0 5 5 re");
   });
 });
 
@@ -344,7 +535,7 @@ describe("Taking pictures out of a page", () => {
   it("takes them out if all of them is there", () => {
     const pdf = load(DRAWN, NAMES, { 5: image("Secret!!") });
 
-    pdf.pages[0].redact(at(5, 5, 50, 30));
+    redact(pdf.pages[0], at(5, 5, 50, 30));
 
     expect(contentOf(pdf)).toBe("q 40 0 0 20 10 10 cm Q");
     expect(everythingIn(pdf)).not.toContain("Secret");
@@ -358,7 +549,7 @@ describe("Taking pictures out of a page", () => {
     });
     const [a, b, c, d, e, f] = bytesOf("abcdef");
 
-    pdf.pages[0].redact(half);
+    redact(pdf.pages[0], half);
     expect(pixelsOf(pdf)).toEqual([
       [a, b, 0, 0],
       [e, f, 0, 0],
@@ -367,7 +558,7 @@ describe("Taking pictures out of a page", () => {
     // Only one, of which a part is in there
     const other = load(DRAWN, NAMES, { 5: image("abcdefgh") });
 
-    other.pages[0].redact(at(22, 25, 3, 20));
+    redact(other.pages[0], at(22, 25, 3, 20));
     expect(pixelsOf(other)[0]).toEqual([a, 0, c, d]);
     expect(everythingIn(pdf)).not.toMatch(/Secret|abcd/);
   });
@@ -378,8 +569,8 @@ describe("Taking pictures out of a page", () => {
     });
     const stencil = load(DRAWN, NAMES, { 5: image("\x00\x00", "/ImageMask true") });
 
-    bits.pages[0].redact(half);
-    stencil.pages[0].redact(half);
+    redact(bits.pages[0], half);
+    redact(stencil.pages[0], half);
 
     // The other four bits belong to no pixel
     expect(pixelsOf(bits)).toEqual([[0b01001111], [0b01001111]]);
@@ -393,7 +584,7 @@ describe("Taking pictures out of a page", () => {
       6: image("12345678"),
     });
 
-    pdf.pages[0].redact(half);
+    redact(pdf.pages[0], half);
 
     const object = pdf.pages[0].dict.dict("Resources")?.dict("XObject")?.entries()[0][1];
     const mask = (deref(object) as PdfStream).dict.stream("SMask")!;
@@ -414,8 +605,8 @@ describe("Taking pictures out of a page", () => {
       "q 40 0 0 20 10 10 cm BI /W 4 /H 2 /BPC 8 /CS /G ID abcdefgh EI Q 1 0 0 rg",
     );
 
-    fax.pages[0].redact(at(5, 5, 10, 30));
-    inline.pages[0].redact(half);
+    redact(fax.pages[0], at(5, 5, 10, 30));
+    redact(inline.pages[0], half);
 
     expect(contentOf(inline)).toMatch(/^q 40 0 0 20 10 10 cm \/\S+ Do Q 1 0 0 rg$/);
     expect(pixelsOf(fax)).toEqual([[0b01000111]]);
@@ -427,7 +618,7 @@ describe("Taking pictures out of a page", () => {
     const pdf = load("q 0 40 -20 0 30 10 cm /X Do Q", NAMES, { 5: image("abcdefgh") });
     const [a, b, c, d, e, f, g, h] = bytesOf("abcdefgh");
 
-    pdf.pages[0].redact(at(20, 5, 20, 14));
+    redact(pdf.pages[0], at(20, 5, 20, 14));
     expect(pixelsOf(pdf)).toEqual([
       [a, b, c, d],
       [0, f, g, h],
@@ -435,7 +626,7 @@ describe("Taking pictures out of a page", () => {
     expect(e).toBeDefined();
   });
 
-  it("changes nothing if it cannot take a part out", () => {
+  it("changes nothing if it cannot take a part out during development", () => {
     const pdf = load(`BT /F 10 Tf 40 20 Td (Secret) Tj ET ${DRAWN}`, NAMES, {
       5: image("....", "/ColorSpace/DeviceGray/BitsPerComponent 8/Filter/JPXDecode"),
     });
@@ -443,14 +634,30 @@ describe("Taking pictures out of a page", () => {
     const before = contentOf(pdf);
 
     page.annotations.addNote({ x: 40, y: 80, contents: "Note" });
-    expect(code(() => page.redact(half))).toBe("unsupported");
+    expect(code(() => redact(page, half))).toBe("unsupported");
     expect(contentOf(pdf)).toBe(before);
     expect([...page.annotations]).toHaveLength(1);
     expect(pdf.canSaveIncrementally).toBe(true);
 
     // But all of it can go
-    page.redact(at(5, 5, 60, 30));
+    redact(page, at(5, 5, 60, 30));
     expect(page.readImages()).toHaveLength(0);
+  });
+
+  it("takes all of it out if it cannot take a part out, as people use it", () => {
+    const codes: string[] = [];
+    const pdf = load(
+      `${DRAWN} q 40 0 0 20 100 10 cm /X Do Q`,
+      NAMES,
+      { 5: image("Secret", "/ColorSpace/DeviceGray/BitsPerComponent 8/Filter/JPXDecode") },
+      { onError: error => codes.push(error.code) },
+    );
+
+    redact(pdf.pages[0], half);
+    expect(codes).toEqual(["unsupported"]);
+    expect(contentOf(pdf)).toBe("q 40 0 0 20 10 10 cm Q q 40 0 0 20 100 10 cm /X Do Q");
+    redact(pdf.pages[0], at(120, 5, 90, 30));
+    expect(everythingIn(pdf)).not.toContain("Secret");
   });
 });
 
@@ -464,9 +671,58 @@ describe("Taking parts of drawings out that are used again", () => {
     });
     const [page] = pdf.pages;
 
-    page.redact(at(44, 15, 30, 20));
+    redact(page, at(44, 15, 30, 20));
 
     expect(page.readText().text).toBe("One two\nOne");
+  });
+
+  // Nobody sees it, but `readText()` finds it there, and it can be copied
+  it("takes text out that is outside of the box of its drawing", () => {
+    const pdf = load("/X Do", "/XObject<</X 5 0 R>>", {
+      5: streamSource(
+        "BT /F 10 Tf 20 50 Td (Secret) Tj ET",
+        `/Type/XObject/Subtype/Form/BBox[0 0 10 10]/Resources<<${FONTS}>>`,
+      ),
+    });
+
+    redact(pdf.find("Secret"));
+
+    expect(everythingIn(pdf)).not.toContain("Secret");
+  });
+
+  it("knows the font and the place that a drawing begins with", () => {
+    const pdf = load("/F 10 Tf 1 0 0 1 20 40 cm /X Do", "/XObject<</X 5 0 R>>", {
+      5: form("BT 0 10 Td (Secret) Tj 0 -30 Td (Shown) Tj ET", "/PieceInfo<</A(Secret)>>"),
+    });
+
+    redact(pdf.pages[0], at(33, 48, 100, 8));
+
+    expect(everythingIn(pdf)).not.toContain("Secret");
+    expect(everythingIn(pdf)).toContain("[(Se)-2400] TJ");
+    expect(everythingIn(pdf)).toContain("(Shown)");
+  });
+
+  it("leaves names that lead to nothing", () => {
+    const others = "/None Do /None gs /None sh BI /W 1 /H 1 /BPC 8 /CS /G ID 1 EI";
+
+    expect(left(`${others} 42 42 5 5 re f`, at(40, 40, 20, 20))).toBe(others);
+  });
+
+  it("does not leave the original of what makes other things transparent", () => {
+    const pdf = load("/S gs 0 0 200 100 re f", "/ExtGState<</S<</SMask<</S/Alpha/G 5 0 R>>>>>>", {
+      3: `<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 100]/Contents 4 0 R/Resources<</ExtGState<</S 7 0 R>>>>/Annots[6 0 R]>>`,
+      5: form("BT /F 10 Tf 20 50 Td (Secret) Tj ET", `/Resources<<${FONTS}>>`),
+      6: "<</Type/Annot/Subtype/Stamp/Rect[150 5 170 9]/AP<</N 8 0 R>>>>",
+      7: "<</SMask<</S/Alpha/G 5 0 R>>>>",
+      8: form("0 0 1 1 re f", "/Resources<</ExtGState<</S 7 0 R>>>>"),
+    });
+
+    redact(pdf.pages[0], at(20, 48, 100, 8));
+
+    expect(everythingIn(pdf)).not.toContain("Secret");
+    // An empty one hides everything, and none would show it
+    expect(contentOf(pdf)).toMatch(/\/\w+ gs 0 0 200 100 re f/);
+    expect(everythingIn(pdf)).not.toMatch(/SMask ?\/None/);
   });
 
   it("does not leave the original in the resources of other pages", () => {
@@ -488,7 +744,7 @@ describe("Taking parts of drawings out that are used again", () => {
       }),
     );
 
-    pdf.pages[0].redact(at(0, 0, 200, 100));
+    redact(pdf.pages[0], at(0, 0, 200, 100));
 
     expect(everythingIn(pdf)).not.toContain("Secret");
     expect(PdfDocument.load(pdf.save()).pages[1].readText().text).toBe("Shown");
@@ -501,7 +757,7 @@ describe("Taking parts of drawings out that are used again", () => {
       6: form("0 0 5 5 re f", shared),
     });
 
-    pdf.pages[0].redact(at(10, 10, 100, 30));
+    redact(pdf.pages[0], at(10, 10, 100, 30));
 
     const copy = PdfDocument.create();
 
@@ -536,7 +792,7 @@ describe("Taking parts of drawings out that are used again", () => {
       13: form("0 0 200 100 re f", list),
     });
 
-    pdf.pages[0].redact(at(10, 10, 60, 30));
+    redact(pdf.pages[0], at(10, 10, 60, 30));
 
     const file = everythingIn(pdf);
 
@@ -554,12 +810,52 @@ describe("Taking parts of drawings out that are used again", () => {
     expect(toDict(DR)?.dict("Font")?.keys()).toEqual(["T"]);
   });
 
+  // This did not end: with three of them in it, there are three times as many on each level
+  it("ends if damaged files have drawings that contain themselves", () => {
+    const names = "/Resources<</XObject<</X 5 0 R>>/Pattern<</P 6 0 R>>>>";
+    const pdf = load("/X Do", "/XObject<</X 5 0 R>>", {
+      5: form("/X Do /X Do /X Do /Pattern cs /P scn 50 50 9 9 re f", names),
+      6: streamSource(
+        "0 0 5 5 re f /Pattern cs /P scn 0 0 200 100 re f",
+        `/PatternType 1/PaintType 1/TilingType 1/BBox[0 0 200 100]/XStep 200/YStep 100${names}`,
+      ),
+    });
+
+    redact(pdf.pages[0], at(40, 40, 20, 20));
+
+    expect(everythingIn(pdf)).toContain("0 0 5 5 re");
+    expect(pdf.save().length).toBeLessThan(5000);
+  });
+
+  it("stops if a few drawings are there very often", () => {
+    const told: string[] = [];
+    // Each one draws the one before it 40 times
+    const pdf = load(
+      "/X Do",
+      "/XObject<</X 8 0 R>>",
+      Object.fromEntries(
+        [5, 6, 7, 8].map(number => [
+          number,
+          number === 5
+            ? form(`42 42 5 5 re f %${" ".repeat(1 << 16)}`)
+            : form("/X Do ".repeat(40), `/Resources<</XObject<</X ${number - 1} 0 R>>>>`),
+        ]),
+      ),
+      { onError: error => told.push(error.message) },
+    );
+
+    redact(pdf.pages[0], at(40, 40, 20, 20));
+
+    expect(told).toEqual(["The page draws the same things too often"]);
+    expect(everythingIn(pdf)).not.toContain("42 42 5 5");
+  });
+
   it("looks into the shapes that make other things transparent", () => {
     const pdf = load("/S gs 0 0 200 100 re f", "/ExtGState<</S<</SMask<</S/Alpha/G 5 0 R>>>>>>", {
       5: form("BT /F 10 Tf 20 20 Td (Secret) Tj ET 0 0 5 5 re f", `/Resources<<${FONTS}>>`),
     });
 
-    pdf.pages[0].redact(at(10, 10, 100, 30));
+    redact(pdf.pages[0], at(10, 10, 100, 30));
 
     expect(everythingIn(pdf)).not.toContain("Secret");
     expect(everythingIn(pdf)).toContain("0 0 5 5 re");
@@ -586,7 +882,7 @@ describe("What belongs to the text of a page", () => {
     pdf.form.addTextField("shown", { page, ...PLACE, y: 60, value: "Shown" });
     other.drawText("Shown", { x: 10, y: 10 });
 
-    page.redact(PLACE);
+    redact(page, PLACE);
 
     const saved = PdfDocument.load(pdf.save());
 
@@ -601,7 +897,7 @@ describe("What belongs to the text of a page", () => {
 
     page.drawText("Secret", { x: 10, y: 20, tag: "P", alt: "Secret" });
     page.drawText("Shown", { x: 10, y: 60, tag: "P", alt: "Shown" });
-    page.redact(PLACE);
+    redact(page, PLACE);
     pdf.save();
     expect(everythingIn(pdf)).not.toContain("Secret");
 
@@ -611,6 +907,153 @@ describe("What belongs to the text of a page", () => {
   });
 
   // The words stayed in the list of the other page
+  it("goes with it: words for a picture of which only a part is gone", () => {
+    for (const isDrawing of [true, false]) {
+      const pdf = PdfDocument.create({ tagged: true });
+      const page = pdf.addPage({ size: SIZE });
+      const stamp = pdf.createStamp({ width: 100, height: 40 });
+
+      stamp.drawText("Secret", { x: 0, y: 5, size: 10 });
+      stamp.drawText("Shown", { x: 0, y: 25, size: 10 });
+
+      if (isDrawing) {
+        page.drawStamp(stamp, { x: 10, y: 10, alt: "Secret and shown" });
+      } else {
+        page.drawGroup({ alt: "Secret and shown" }, group => {
+          group.drawText("Secret", { x: 10, y: 15, size: 10 });
+          group.drawText("Shown", { x: 10, y: 35, size: 10 });
+        });
+      }
+
+      redact(page, page.readText().find("Secret"));
+
+      expect(tagsOf(pdf)).toBe("Document(Figure)");
+      expect(everythingIn(pdf)).not.toMatch(/Secret/);
+      expect(pdf.pages[0].readText().text).toBe("Shown");
+    }
+  });
+
+  it("goes with it: tags of objects, which stay for the same object on other pages", () => {
+    /** A drawing that has parts with tags itself, and one that is a part as a whole */
+    const make = (isWhole: boolean): PdfDocument =>
+      PdfDocument.load(
+        makePdf({
+          objects: {
+            1: "<</Type/Catalog/Pages 2 0 R/MarkInfo<</Marked true>>/StructTreeRoot 8 0 R>>",
+            2: "<</Type/Pages/Kids[3 0 R 4 0 R]/Count 2>>",
+            3: "<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 100]/Contents 5 0 R/Resources<</XObject<</X 6 0 R>>>>>>",
+            4: "<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 100]/Contents 5 0 R/Resources<</XObject<</X 6 0 R>>>>>>",
+            5: streamSource("/X Do"),
+            6: streamSource(
+              isWhole
+                ? "BT /F 10 Tf 20 50 Td (Secret) Tj 0 -30 Td (Shown) Tj ET"
+                : "/P<</MCID 0>>BDC BT /F 10 Tf 20 50 Td (Secret) Tj ET EMC /P<</MCID 1>>BDC BT /F 10 Tf 20 20 Td (Shown) Tj ET EMC",
+              `/Type/XObject/Subtype/Form/BBox[0 0 200 100]/Resources<<${FONTS}>>${isWhole ? "/StructParent 0" : "/StructParents 0"}`,
+            ),
+            8: `<</Type/StructTreeRoot/K[9 0 R 10 0 R]/ParentTree<</Nums[0 ${isWhole ? "9 0 R" : "[9 0 R 10 0 R]"}]>>/ParentTreeNextKey 1>>`,
+            9: isWhole
+              ? "<</Type/StructElem/S/Figure/P 8 0 R/Alt(Secret)/K[<</Type/OBJR/Obj 6 0 R/Pg 3 0 R>><</Type/OBJR/Obj 6 0 R/Pg 4 0 R>>]>>"
+              : "<</Type/StructElem/S/H1/P 8 0 R/Alt(Secret)/K[<</Type/MCR/Stm 6 0 R/MCID 0/Pg 3 0 R>>]>>",
+            10: isWhole
+              ? "<</Type/StructElem/S/Div/P 8 0 R>>"
+              : "<</Type/StructElem/S/P/P 8 0 R/Alt(Other)/K[<</Type/MCR/Stm 6 0 R/MCID 1/Pg 3 0 R>>]>>",
+          },
+        }),
+      );
+    const numberOf = (pdf: PdfDocument, key: string): number | undefined =>
+      toDict(pdf.pages[0].dict.dict("Resources")?.dict("XObject")?.entries()[0][1])?.number(key);
+    const parts = make(false);
+
+    redact(parts.pages[0], at(20, 48, 100, 8));
+    expect(tagsOf(parts)).toBe("P");
+    // The new object says where its parts are in the list
+    expect(numberOf(parts, "StructParents")).toBeGreaterThan(0);
+    expect(everythingIn(parts)).toContain("(Other)");
+    expect(everythingIn(parts)).not.toContain("Alt(Secret)");
+
+    const whole = make(true);
+
+    redact(whole.pages[0], at(20, 48, 100, 8));
+    expect(tagsOf(whole)).toBe("Figure Div");
+    expect(numberOf(whole, "StructParent")).toBeGreaterThan(0);
+    expect(everythingIn(whole)).not.toMatch(/Alt ?\(Secret\)/);
+    // The part leads to what is on the page now
+    expect(PdfDocument.load(whole.save()).pages.map(page => page.readText().text)).toEqual([
+      "Shown",
+      "Secret\nShown",
+    ]);
+
+    // Nothing is left of it on the first page
+    const gone = make(true);
+    const kidsOf = () => {
+      const root = PdfDocument.load(gone.save()).catalog.dict("StructTreeRoot")?.array("K");
+
+      return toDict(root?.[0])?.array("K")?.length;
+    };
+
+    expect(kidsOf()).toBe(2);
+    redact(gone.pages[0], at(0, 0, 200, 100));
+    expect(kidsOf()).toBe(1);
+  });
+
+  it("does not take the tag of something else along", () => {
+    const names = "/XObject<</X 5 0 R>>/Shading<</S<</ShadingType 2>>>>/ExtGState<</G<<>>>>";
+    const image =
+      "/Type/XObject/Subtype/Image/Width 1/Height 1/ColorSpace/DeviceGray/BitsPerComponent 8";
+
+    for (const [other, isLeft] of [
+      ["BT /F 10 Tf 20 10 Td (Shown) Tj ET", true],
+      ["0 0 5 5 re f", true],
+      ["q 5 0 0 5 0 0 cm /X Do Q", true],
+      ["q 5 0 0 5 0 0 cm BI /W 1 /H 1 /BPC 8 /CS /G ID 1 EI Q", true],
+      ["/S sh", true],
+      ["/G gs 0 0 5 5 re n", false],
+    ] as const) {
+      const text = "BT /F 10 Tf 20 50 Td (Secret) Tj ET";
+      const content = left(`/P <</MCID 0>> BDC ${text} ${other} EMC`, at(20, 48, 100, 8), names, {
+        5: streamSource("1", image),
+      });
+
+      expect(content.startsWith("/P <</MCID 0>> BDC")).toBe(isLeft);
+      expect(content.startsWith("/Artifact BMC")).toBe(!isLeft);
+    }
+  });
+
+  it("goes with it: boxes of fields that belong to no field", () => {
+    const pdf = load("", "", {
+      3: "<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 100]/Annots[5 0 R 6 0 R 7 0 R]>>",
+      5: "<</Type/Annot/Subtype/Widget/Rect[20 40 80 60]/V(Secret)>>",
+      6: "<</Type/Annot/Subtype/Widget/Rect[20 80 80 90]/V(Shown)>>",
+      7: "<</Type/Annot/Subtype/Text/Contents(No place)>>",
+    });
+
+    redact(pdf.pages[0], at(20, 48, 100, 8));
+
+    expect(everythingIn(pdf)).not.toContain("Secret");
+    expect(everythingIn(pdf)).toContain("(Shown)");
+    expect(everythingIn(pdf)).toContain("(No place)");
+  });
+
+  // The cells were gone from their row, so that those behind them were in the column before
+  it("goes with it: but not the cells of a table that has something else", () => {
+    const pdf = PdfDocument.create({ tagged: true });
+    const page = pdf.addPage({ size: SIZE });
+    const head = [["Name", "Price"]];
+
+    page.drawTable([["Secret", "7"]], { x: 10, y: 10, width: 180, size: 10, head });
+    redact(page, page.readText().find("Secret"));
+
+    const table = "Table(TR(TH TH) TR(TD TD))";
+
+    expect(tagsOf(pdf)).toBe(`Document(${table})`);
+    redact(page, page.readText().find(/Name|7/));
+    expect(tagsOf(pdf)).toBe(`Document(${table})`);
+    // Nothing is left
+    redact(page, page.readText().find("Price"));
+    expect(tagsOf(pdf)).toBe("Document");
+    expect(everythingIn(pdf)).not.toMatch(/\/(Table|TR|TD|TH)\b/);
+  });
+
   it("goes with it: words in a list that other pages have, too", () => {
     const pdf = load("/Span/W BDC BT /F 10 Tf 20 50 Td (One) Tj ET EMC", "", {
       2: `<</Type/Pages/Kids[3 0 R 5 0 R]/Count 2/Resources<<${FONTS}/Properties<</W<</ActualText(Secret)>>>>>>>>`,
@@ -619,7 +1062,7 @@ describe("What belongs to the text of a page", () => {
       6: streamSource("0 0 5 5 re f"),
     });
 
-    pdf.pages[0].redact(at(10, 40, 100, 20));
+    redact(pdf.pages[0], at(10, 40, 100, 20));
 
     expect(everythingIn(pdf)).not.toContain("Secret");
   });
@@ -631,15 +1074,35 @@ describe("What belongs to the text of a page", () => {
     expect(left(content, at(10, 40, 100, 20))).toMatch(/^\/Span MP \/Point<<\/N 1>> DP BT/);
   });
 
+  // Illustrator and InDesign keep their original there, and open that
+  it("goes with it: copies that programs keep of the document", () => {
+    const pdf = load("BT /F 10 Tf 20 50 Td (Secret) Tj ET", "", {
+      1: "<</Type/Catalog/Pages 2 0 R/PieceInfo<</App<</Private 5 0 R>>>>/AcroForm<</Fields[]/XFA 6 0 R>>/NeedsRendering true/Metadata 7 0 R>>",
+      5: streamSource("Secret"),
+      6: streamSource("<template>Secret</template>"),
+      7: streamSource(
+        '<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">' +
+          '<rdf:Description rdf:about="" xmlns:xmp="http://ns.adobe.com/xap/1.0/">' +
+          "<xmp:Thumbnails><rdf:Alt><rdf:li>Secret</rdf:li></rdf:Alt></xmp:Thumbnails>" +
+          "</rdf:Description></rdf:RDF></x:xmpmeta>",
+      ),
+    });
+
+    redact(pdf.pages[0], at(10, 40, 100, 20));
+
+    expect(everythingIn(pdf)).not.toMatch(/Secret|NeedsRendering/);
+  });
+
   it("goes with it: copies of the page that programs keep", () => {
     const pdf = load("BT /F 10 Tf 20 50 Td (Secret) Tj ET", "", {
-      3: `<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 100]/Contents 4 0 R/Resources<<${FONTS}>>/Thumb 5 0 R/PieceInfo<</App<</Private 6 0 R>>>>/Metadata 7 0 R>>`,
+      3: `<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 100]/Contents 4 0 R/Resources<<${FONTS}>>/Thumb 5 0 R/PieceInfo<</App<</Private 6 0 R>>>>/Metadata 7 0 R/AF[8 0 R]>>`,
       5: streamSource("Secret!!", "/Width 4/Height 2/ColorSpace/DeviceGray/BitsPerComponent 8"),
       6: streamSource("Secret"),
       7: streamSource("Secret"),
+      8: "<</Type/Filespec/F(Secret.tex)>>",
     });
 
-    pdf.pages[0].redact(at(10, 40, 100, 20));
+    redact(pdf.pages[0], at(10, 40, 100, 20));
 
     expect(everythingIn(pdf)).not.toContain("Secret");
   });
@@ -652,8 +1115,8 @@ describe("Pages with parts that are taken out", () => {
     const pdf = load(TEXT);
     const [page] = pdf.pages;
 
-    page.redact(at(20, 40, 18, 20));
-    page.redact(at(44, 40, 18, 20), { fill: "#ff0000" });
+    redact(page, at(20, 40, 18, 20));
+    redact(page, at(44, 40, 18, 20), { fill: "#ff0000" });
     pdf.save();
 
     expect(contentOf(pdf)).toContain("0 0 0 rg 20 40 m 38 40 l 38 60 l 20 60 l h f");
@@ -661,13 +1124,51 @@ describe("Pages with parts that are taken out", () => {
     expect(page.readText().text).toBe("");
   });
 
+  it("can stay without a color", () => {
+    const pdf = load(TEXT);
+
+    redact(pdf.pages[0], at(20, 40, 18, 20), { fill: false });
+    expect(contentOf(pdf)).toBe("BT /F 10 Tf 20 50 Td [-1800( two)] TJ ET");
+  });
+
+  it("can be on several pages, by what was found in the document", () => {
+    const pdf = PdfDocument.create();
+
+    for (const text of ["One 11", "Two", "Three 22 and 33"]) {
+      pdf.addPage({ size: { width: 200, height: 100 } }).drawText(text, { x: 10, y: 20 });
+    }
+
+    redact(pdf.find(/\d\d/));
+    redact({ page: pdf.pages[1], x: 0, y: 0, width: 200, height: 100 }, { fill: false });
+    // Nothing was found
+    redact(pdf.find("Four"));
+    redact(pdf.find("Four").at(0));
+    redact(pdf.pages[2], undefined);
+
+    expect(pdf.pages.map(page => page.readText().text)).toEqual(["One", "", "Three  and"]);
+  });
+
+  it("are not at places that cannot be", () => {
+    const messages: string[] = [];
+    const pdf = load(TEXT, "", {}, { onError: ({ message }) => messages.push(message) });
+    const area = { x: Number.NaN, y: 0, width: 10, height: 10 };
+
+    redact(pdf.pages[0], area);
+    expect(pdf.canSaveIncrementally).toBe(true);
+    // The others are
+    redact(pdf.pages[0], [area, at(44, 40, 18, 20)], { fill: false });
+    expect(contentOf(pdf)).toBe("BT /F 10 Tf 20 50 Td [(One )-1800] TJ ET");
+    expect(messages).toHaveLength(2);
+    expect(code(() => redact(load(TEXT).pages[0], area))).toBe("invalid-use");
+  });
+
   it("have to be written anew", () => {
     const pdf = load(TEXT);
 
     expect(pdf.canSaveIncrementally).toBe(true);
-    pdf.pages[0].redact([]);
+    redact(pdf.pages[0], []);
     expect(pdf.canSaveIncrementally).toBe(true);
-    pdf.pages[0].redact(at(20, 40, 18, 20));
+    redact(pdf.pages[0], at(20, 40, 18, 20));
     expect(pdf.canSaveIncrementally).toBe(false);
     expect(() => pdf.save({ incremental: true })).toThrow("has to be written anew");
     expect(everythingIn(pdf)).not.toContain("One");
@@ -678,7 +1179,7 @@ describe("Pages with parts that are taken out", () => {
     const page = pdf.addPage({ size: { width: 200, height: 100 } });
 
     page.drawText("Secret", { x: 10, y: 20 });
-    page.redact({ x: 0, y: 10, width: 100, height: 40 });
+    redact(page, { x: 0, y: 10, width: 100, height: 40 });
     page.drawText("Public", { x: 10, y: 20 });
 
     expect(PdfDocument.load(pdf.save()).pages[0].readText().text).toBe("Public");

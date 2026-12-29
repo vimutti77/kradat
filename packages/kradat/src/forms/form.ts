@@ -368,9 +368,15 @@ export class PdfForm implements Iterable<AnyField> {
     this.objects.moved();
   }
 
-  /** @internal Remove the fields that are at one of these places, with all others that they have. */
+  /**
+   * @internal Remove the fields that are at one of these places, with all others that they have, so that
+   * nobody can find what was there.
+   */
   removeAt(places: ReadonlySet<PdfDict>): void {
-    for (const field of [...this]) {
+    // It has the text of the pages once more
+    this.objects.dropXfa();
+
+    for (const field of places.size > 0 ? [...this] : []) {
       if (field.node.widgets.some(widget => places.has(widget))) {
         field.remove();
       }

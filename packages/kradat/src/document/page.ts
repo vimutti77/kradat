@@ -6,7 +6,7 @@ import type { WalkOptions } from "../graphics/walk-content";
 import { reportValue } from "../syntax/errors";
 import { PdfDict, PdfName, type PdfRef, PdfStream, type PdfValue } from "../syntax/values";
 import { joinAccents } from "../text/accents";
-import { type Area, PageText, quadsOf, type ReadTextOptions } from "../text/page-text";
+import { PageText, quadsOf, type ReadTextOptions } from "../text/page-text";
 import { readGlyphs } from "../text/read-glyphs";
 import type { DocumentContext } from "./context";
 import { copyLayers, PdfLayers } from "./layers";
@@ -21,7 +21,6 @@ import {
 import { labelAt } from "./page-labels";
 import { sizeOf } from "./page-size";
 import type { PageEntry } from "./page-tree";
-import { redact, type RedactOptions } from "./redact";
 
 /** How far viewers turn a page, clockwise, in degrees. */
 export type Rotation = 0 | 90 | 180 | 270;
@@ -211,17 +210,6 @@ export class PdfPage extends Canvas {
    */
   readImages(): PageImage[] {
     return readImages(this.context, this.shownContent, this.walkOptions);
-  }
-
-  /**
-   * Remove everything in some parts of the page, and cover them: text, also if nobody can see it, lines, and
-   * the pixels of images, with the comments, links and form fields there. Nobody can find it in the file
-   * after that. It does not look at other pages, bookmarks, attachments and the title.
-   *
-   * @param area A box, or what `find()` gives, or several of them
-   */
-  redact(area: Area | readonly Area[], options: RedactOptions = {}): void {
-    redact(this, "quads" in area || "width" in area ? [area] : area, options);
   }
 
   /** The content, also with what was drawn a moment ago */

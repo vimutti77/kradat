@@ -40,7 +40,7 @@ export type {
 export type { PropertySet } from "./document/xmp";
 export { flattenLayers, type FlattenLayersOptions } from "./document/flatten-layers";
 export type { LayerOptions, PdfLayer, PdfLayers } from "./document/layers";
-export type { RedactOptions } from "./document/redact";
+export { type AreaOnPage, redact, type RedactOptions } from "./document/redact";
 export type { BookmarkOptions, PdfBookmark, PdfBookmarks } from "./document/bookmarks";
 export type { PdfPage, Rotation } from "./document/page";
 export type { PageLabels, PageLabelStyle } from "./document/page-labels";

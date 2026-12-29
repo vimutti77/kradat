@@ -132,10 +132,13 @@ class PathCutter {
 
   private curve(points: readonly [Point, Point, Point, Point], divisions: number): void {
     const [from, , , to] = points;
+    const { region } = this;
+    // A curve is always between its points
+    const places = points.map(point => this.matrix.apply(point));
 
-    if (!this.region.touches(points.map(point => this.matrix.apply(point)))) {
+    if (!region.touches(places)) {
       this.draw(from, to, "c", points.slice(1));
-    } else if (divisions < MAX_DIVISIONS) {
+    } else if (divisions < MAX_DIVISIONS && !region.contains(places)) {
       const [a, b, c, d] = points;
       const [ab, bc, cd] = [middle(a, b), middle(b, c), middle(c, d)];
       const [abc, bcd] = [middle(ab, bc), middle(bc, cd)];
@@ -165,20 +168,28 @@ class PathCutter {
   }
 
   private rectangle({ x, y }: Point, width: number, height: number): void {
-    const corners = [
+    const { matrix, region } = this;
+    const [first, ...others] = [
       { x, y },
       { x: x + width, y },
       { x: x + width, y: y + height },
       { x, y: y + height },
-    ].map(corner => this.matrix.apply(corner));
+    ];
+    const corners = [first, ...others].map(corner => matrix.apply(corner));
 
-    if (this.region.contains(corners)) {
+    this.begin(first);
+
+    if (region.contains(corners)) {
       this.isCut = true;
+    } else if (corners.some(corner => region.contains([corner]))) {
+      // Where it ends can tell something, such as the bar of a chart
+      others.forEach(corner => this.line(corner));
+      this.close();
     } else {
       this.write("re", x, y, width, height);
     }
 
-    this.begin({ x, y });
+    this.begin(first);
   }
 
   /** Keep a part that is outside. */

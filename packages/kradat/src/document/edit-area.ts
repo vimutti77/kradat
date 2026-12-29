@@ -1,7 +1,9 @@
 /** Takes everything out of the content of a page that is in some parts of it. */
 
+import type { PdfFont } from "../fonts/read-font";
 import { blankImage, COPIES } from "../graphics/blank-image";
 import { ContentWriter, Resources } from "../graphics/content";
+import type { DrawingContext } from "../graphics/context";
 import { cutPath, type PathStep } from "../graphics/cut-path";
 import { type Box, boxAround, boxFromArray, Matrix, type Point } from "../graphics/matrix";
 import type { Region } from "../graphics/region";
@@ -9,7 +11,6 @@ import { WORDS } from "../graphics/tags";
 import { nameOf } from "../graphics/walk-content";
 import { PdfError } from "../syntax/errors";
 import { decodeStream } from "../syntax/filters";
-import type { ObjectStore } from "../syntax/store";
 import {
   deref,
   type PdfArray,
@@ -37,10 +38,16 @@ export interface AreaChanges {
   readonly parts: Array<{ owner: PdfDict; cut: Set<number>; lost: Set<number> }>;
 }
 
+/** What is left of some content */
+interface AreaContent {
+  content: Uint8Array;
+  resources: PdfDict;
+}
+
 interface AreaOptions extends ReadOptions {
   fonts: FontCache;
   region: Region;
-  objects: ObjectStore;
+  context: DrawingContext;
   changes: AreaChanges;
 }
 
@@ -54,8 +61,10 @@ interface AreaMark extends OpenMark {
 
 /** Forms can be in each other. No viewer shows more than this */
 const MAX_DEPTH = 24;
-/** How many bytes of forms to read, if damaged files draw them very often */
+/** How many bytes of forms and patterns to read. A few can use each other many times */
 const MAX_FORM_BYTES = 1 << 28;
+/** What each of them counts at least */
+const MIN_FORM_BYTES = 1 << 12;
 /** What of a glyph has to be free: letters of the lines above and below reach into the area */
 const CORE = { from: 0.1, to: 0.9, bottom: 0.1, top: 0.6 };
 /** How far a sign without a width can be away from the end of its letter, and half of what is looked at instead */
@@ -86,15 +95,61 @@ type Patterns = Partial<Record<"fill" | "stroke", PatternColor>>;
 /** A pattern that is repeated more often in a shape shows the same outside of the area */
 const MAX_TILES = 4;
 
+/** To which side of the line the letters of a font go */
+interface Way {
+  isUp: boolean;
+  isGuess?: boolean;
+}
+
+/** How many glyphs to look at */
+const MAX_DRAWINGS = 32;
+/** The start of a glyph, with its box (table 113) */
+const BOX = /^\s*(?:[-+.\d]+\s+){3}([-+.\d]+)\s+[-+.\d]+\s+([-+.\d]+)\s+d1\b/;
+
+/**
+ * Type 3 fonts are drawings, and some have all of them upside down, for text that is mirrored. The box
+ * of the font would say it for all glyphs, but it is often wrong
+ */
+function wayOfDrawings(font: PdfDict): Way {
+  const scale = font.numbers("FontMatrix")?.[3] ?? 1;
+  let middle = 0;
+
+  for (const [, value] of font.dict("CharProcs")?.entries().slice(0, MAX_DRAWINGS) ?? []) {
+    const glyph = deref(value);
+
+    if (glyph instanceof PdfStream) {
+      const start = String.fromCharCode(...decodeStream(glyph).data.subarray(0, 200));
+      const [, low, high] = BOX.exec(start) ?? [];
+
+      middle += (Number(low) || 0) + (Number(high) || 0);
+    }
+  }
+
+  return middle === 0 ? { isUp: scale > 0, isGuess: true } : { isUp: middle * scale > 0 };
+}
+
 /** An operator that waits until the path is drawn */
 interface Step extends PathStep {
   start: number;
   end: number;
 }
 
+/** What the editors of a page know together */
+class Shared {
+  /** How many bytes of forms and patterns they have read */
+  bytes = 0;
+  /** Whether somebody knows that it is too much */
+  isTold = false;
+  /** The forms and patterns that are being edited, each in the one before it */
+  readonly open = new Set<PdfDict>();
+  readonly ways = new Map<PdfFont, Way>();
+}
+
 /** Edits a page, or an object that it draws. Each one needs an editor of its own. */
 export class AreaEditor extends ContentEditor<AreaMark> {
   private isChanged = false;
+  /** Whether nothing is left that somebody could see */
+  private isEmpty = true;
   /** Numbers of parts with tags that have less now, but not nothing */
   private readonly cutMarks = new Set<number>();
   /** Operators that begin a mark, and what is written for them */
@@ -119,10 +174,9 @@ export class AreaEditor extends ContentEditor<AreaMark> {
   constructor(
     private readonly area: AreaOptions,
     private readonly level = 0,
-    private readonly forms = { bytes: 0 },
+    private readonly shared = new Shared(),
   ) {
-    // Everything counts, also what is hidden now
-    super({ ...area, isHidden: undefined });
+    super(area);
     // Viewers show nothing without a font, but others can read it. So it needs a place, too
     this.state = { ...this.state, font: area.fonts.get() };
     this.own = area.resources.clone();
@@ -135,12 +189,13 @@ export class AreaEditor extends ContentEditor<AreaMark> {
     this.names = new Resources(this.own);
   }
 
+  /** Everything counts, also what is hidden now. Some is only shown while a layer is hidden (8.11.2.2) */
+  protected override get isHidden(): boolean {
+    return false;
+  }
+
   /** Take the parts out. Gives nothing if there is nothing in them. */
-  apply(
-    content: Uint8Array,
-    matrix: Matrix,
-    owner: PdfDict,
-  ): { content: Uint8Array; resources: PdfDict } | undefined {
+  apply(content: Uint8Array, matrix: Matrix, owner: PdfDict): AreaContent | undefined {
     this.base = matrix;
 
     const left = this.edit(content, this.area.resources, matrix);
@@ -274,6 +329,11 @@ export class AreaEditor extends ContentEditor<AreaMark> {
       operands.forEach(operand => out.value(operand));
       out.op(operator);
     }
+  }
+
+  protected override tellMark(stays: boolean, isCut: boolean): void {
+    this.isEmpty &&= !stays;
+    super.tellMark(stays, isCut);
   }
 
   private change(stays: boolean): void {
@@ -476,14 +536,14 @@ export class AreaEditor extends ContentEditor<AreaMark> {
     shape: readonly Point[],
     resources: PdfDict,
   ): string | undefined {
-    const { area, forms, level, cutPatterns } = this;
+    const { area, shared, level, cutPatterns } = this;
     const { dict } = pattern;
     const matrix = (Matrix.from(dict.numbers("Matrix")) ?? Matrix.identity).then(this.base);
     const toPattern = matrix.inverse;
     const box = boxFromArray(dict.numbers("BBox"));
     const [stepX, stepY] = ["XStep", "YStep"].map(key => Math.abs(dict.number(key) ?? 0));
 
-    if (!toPattern || !box || !stepX || !stepY || shape.length === 0 || level >= MAX_DEPTH) {
+    if (!toPattern || !box || !stepX || !stepY || shape.length === 0) {
       return undefined;
     }
 
@@ -511,28 +571,31 @@ export class AreaEditor extends ContentEditor<AreaMark> {
       return cutPatterns.get(key);
     }
 
-    let content = decodeStream(pattern).data;
-    let own = dict.dict("Resources") ?? resources;
-    let isCut = false;
+    const edited = this.lookInto(pattern, data => {
+      let content = data;
+      let own = dict.dict("Resources") ?? resources;
 
-    for (const [dx, dy] of tiles) {
-      const editor = new AreaEditor({ ...area, resources: own }, level + 1, forms);
-      const result = editor.apply(content, Matrix.translate(dx, dy).then(matrix), dict);
+      for (const [dx, dy] of tiles) {
+        const editor = new AreaEditor({ ...area, resources: own }, level + 1, shared);
+        const result = editor.apply(content, Matrix.translate(dx, dy).then(matrix), dict);
 
-      if (result) {
-        ({ content, resources: own } = result);
-        isCut = true;
+        if (result) {
+          ({ content, resources: own } = result);
+        }
       }
-    }
+
+      return { content, own, isCut: content !== data };
+    }) ?? { content: new Uint8Array(), own: new PdfDict(), isCut: true };
 
     let copyName: string | undefined;
 
-    if (isCut) {
+    if (edited.isCut) {
+      const { content, own } = edited;
       const copy = new PdfStream(dict.clone().set("Resources", own), content);
 
       copy.setData(content);
 
-      const ref = area.objects.add(copy);
+      const ref = area.context.objects.add(copy);
 
       area.changes.replaced.set(dict, ref);
       copyName = this.names.nameOf("Pattern", ref);
@@ -647,23 +710,45 @@ export class AreaEditor extends ContentEditor<AreaMark> {
     const [from, to] = hasWidth
       ? [CORE.from * width, CORE.to * width]
       : [-SIGN.half * size, SIGN.half * size];
-    // Mirrored letters. Fonts that are drawings can have all of them upside down, which mirrors them back
-    const isMirrored =
-      upX * alongY - upY * alongX < 0 && !font.vertical && font.dict.name("Subtype") !== "Type3";
-    // Vertical text has its line in the middle
-    const high = size * (font.vertical ? CORE.top / 2 : CORE.top);
-    const low = font.vertical || isMirrored ? -high : size * CORE.bottom;
+    const { low, high } = this.sideOf(glyph);
     const at = (along: number, up: number): Point => ({
       x: x + along * alongX + up * alongY,
       y: y + along * alongY - up * alongX,
     });
-    const isGone = region.touches([at(from, low), at(to, low), at(to, high), at(from, high)]);
+    const [bottom, top] = [low * size, high * size];
+    const isGone = region.touches([at(from, bottom), at(to, bottom), at(to, top), at(from, top)]);
 
     if (hasWidth) {
       this.last = { x: x + dx, y: y + dy, isGone };
     }
 
     return isGone;
+  }
+
+  /** Where a letter is, as seen from its line. In font sizes */
+  private sideOf({ font, alongX, alongY, upX, upY }: PlacedGlyph): { low: number; high: number } {
+    const { bottom, top } = CORE;
+
+    // The line is in the middle
+    if (font.vertical) {
+      return { low: -top / 2, high: top / 2 };
+    }
+
+    let way = this.shared.ways.get(font);
+
+    if (!way) {
+      way = font.dict.name("Subtype") === "Type3" ? wayOfDrawings(font.dict) : { isUp: true };
+      this.shared.ways.set(font, way);
+    }
+
+    const isMirrored = upX * alongY - upY * alongX < 0;
+
+    if (way.isUp !== isMirrored) {
+      return { low: bottom, high: top };
+    }
+
+    // Better too much than a letter that stays
+    return { low: -top, high: way.isGuess ? top : -bottom };
   }
 
   private drawAny(operands: PdfValue[], resources: PdfDict, start: number, end: number): void {
@@ -681,7 +766,7 @@ export class AreaEditor extends ContentEditor<AreaMark> {
     }
 
     const result =
-      type === "Form" ? this.cutForm(object, resources) : this.cutImage(object, resources);
+      type === "Form" ? this.cutForm(object, resources, true) : this.cutImage(object, resources);
 
     if (result === "same") {
       this.keep("Do", start, end);
@@ -741,7 +826,7 @@ export class AreaEditor extends ContentEditor<AreaMark> {
 
   /** An image without what is in the area, or nothing if all of it is in there. */
   private cutImage(image: PdfStream, resources: PdfDict): PdfRef | "same" | undefined {
-    const { region, objects } = this.area;
+    const { region, context } = this.area;
     const { matrix } = this.state;
     const corners = this.imageCorners;
 
@@ -753,7 +838,21 @@ export class AreaEditor extends ContentEditor<AreaMark> {
       return undefined;
     }
 
-    const cut = blankImage(image, resources, region.rowsOf(matrix), mask => objects.add(mask));
+    let cut: PdfStream;
+
+    try {
+      cut = blankImage(image, resources, region.rowsOf(matrix), mask => context.objects.add(mask));
+    } catch (error) {
+      if (!(error instanceof PdfError)) {
+        throw error;
+      }
+
+      // Nothing of what is in the area can stay
+      context.report(error, [error.message], ". All of it is removed");
+
+      return undefined;
+    }
+
     const space = cut.dict.name("ColorSpace");
 
     cut.dict
@@ -765,48 +864,43 @@ export class AreaEditor extends ContentEditor<AreaMark> {
         resources.dict("ColorSpace")?.raw(space ?? "") ?? cut.dict.raw("ColorSpace"),
       );
 
-    return objects.add(cut);
+    return context.objects.add(cut);
   }
 
-  /** A form without what is in the area. It is a new one, because it can be somewhere else, too. */
-  private cutForm(form: PdfStream, resources: PdfDict): PdfRef | "same" | undefined {
-    const { area, forms, level } = this;
+  /**
+   * A form without what is in the area. It is a new one, because it can be somewhere else, too. Nothing if it is empty
+   * then and can go.
+   */
+  private cutForm(form: PdfStream, resources: PdfDict, canGo = false): PdfRef | "same" | undefined {
+    const { area, shared, level } = this;
     const { dict } = form;
     const matrix = (Matrix.from(dict.numbers("Matrix")) ?? Matrix.identity).then(this.state.matrix);
     const box = boxFromArray(dict.numbers("BBox"));
 
-    if (box && !area.region.touches(cornersOf(box).map(corner => matrix.apply(corner)))) {
-      return "same";
+    // Nobody sees what is outside of the box, but it can be copied. So this is only for what cannot be read
+    const isAway =
+      box !== undefined && !area.region.touches(cornersOf(box).map(corner => matrix.apply(corner)));
+    const edit = (data: Uint8Array): AreaContent | "same" | "empty" => {
+      const editor = new AreaEditor(
+        // Old files have forms that use what the page has (7.8.3)
+        { ...area, resources: dict.dict("Resources") ?? resources },
+        level + 1,
+        shared,
+      );
+
+      editor.state = { ...this.state };
+
+      const left = editor.apply(data, matrix, dict);
+
+      return !left ? "same" : editor.isEmpty && canGo ? "empty" : left;
+    };
+    const left = this.lookInto(form, edit, isAway) ?? (isAway ? "same" : undefined);
+
+    if (!left || left === "same" || left === "empty") {
+      return left === "same" ? left : undefined;
     }
 
-    if (level >= MAX_DEPTH) {
-      return undefined;
-    }
-
-    const { data } = decodeStream(form);
-
-    forms.bytes += data.length;
-
-    if (forms.bytes > MAX_FORM_BYTES) {
-      throw new PdfError("too-large", "The page draws the same things too often");
-    }
-
-    const editor = new AreaEditor(
-      // Old files have forms that use what the page has (7.8.3)
-      { ...area, resources: dict.dict("Resources") ?? resources },
-      level + 1,
-      forms,
-    );
-
-    editor.state = { ...this.state };
-
-    const left = editor.apply(data, matrix, dict);
-
-    if (!left) {
-      return "same";
-    }
-
-    const copy = new PdfStream(dict.clone().set("Resources", left.resources), data);
+    const copy = new PdfStream(dict.clone().set("Resources", left.resources), left.content);
 
     copy.setData(left.content);
 
@@ -814,7 +908,44 @@ export class AreaEditor extends ContentEditor<AreaMark> {
       copy.dict.delete(key);
     }
 
-    return area.objects.add(copy);
+    return area.context.objects.add(copy);
+  }
+
+  /** Edit what a form or a pattern draws. Nothing if no viewer can show it, or if it is too much. */
+  private lookInto<T>(
+    stream: PdfStream,
+    edit: (content: Uint8Array) => T,
+    isAway = false,
+  ): T | undefined {
+    const { area, shared, level } = this;
+
+    // Damaged files have forms that contain themselves
+    if (level >= MAX_DEPTH || shared.open.has(stream.dict)) {
+      return undefined;
+    }
+
+    const { data } = shared.bytes > MAX_FORM_BYTES ? stream : decodeStream(stream);
+
+    shared.bytes += Math.max(data.length, MIN_FORM_BYTES);
+
+    if (shared.bytes > MAX_FORM_BYTES) {
+      if (!isAway && !shared.isTold) {
+        const message = "The page draws the same things too often";
+
+        shared.isTold = true;
+        area.context.report(new PdfError("too-large", message), [message], ". Some are removed");
+      }
+
+      return undefined;
+    }
+
+    shared.open.add(stream.dict);
+
+    const result = edit(data);
+
+    shared.open.delete(stream.dict);
+
+    return result;
   }
 
   /** Use a graphics state. Its soft mask is a drawing too, and its shape can say what was there. */
@@ -822,6 +953,7 @@ export class AreaEditor extends ContentEditor<AreaMark> {
     const state = resources.dict("ExtGState")?.dict(nameOf(operands[0]));
     const mask = state?.dict("SMask");
     const form = mask?.stream("G");
+    // Also if it is empty then: that hides everything, and no mask hides nothing
     const result = form ? this.cutForm(form, resources) : "same";
 
     if (!state || !mask || !form || result === "same") {
@@ -830,7 +962,7 @@ export class AreaEditor extends ContentEditor<AreaMark> {
       return;
     }
 
-    const { objects, changes } = this.area;
+    const { context, changes } = this.area;
     const left = state
       .clone()
       .set("SMask", result ? mask.clone().set("G", result) : PdfName.of("None"));
@@ -839,7 +971,7 @@ export class AreaEditor extends ContentEditor<AreaMark> {
     changes.replaced.set(form.dict, result);
     this.out
       .raw("\n")
-      .value(PdfName.of(this.names.nameOf("ExtGState", objects.add(left))))
+      .value(PdfName.of(this.names.nameOf("ExtGState", context.objects.add(left))))
       .op("gs");
   }
 }

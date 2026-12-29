@@ -23,7 +23,7 @@ import {
 import { ContentEditor, spacingOf } from "../text/edit-content";
 import { FontCache, type ReadOptions } from "../text/read-glyphs";
 import type { PdfDocument } from "./document";
-import { eachDict, forgetObjects } from "./forget-objects";
+import { eachDict, forgetCopies, forgetObjects } from "./forget-objects";
 import type { PdfLayer } from "./layers";
 import { joinContent, markOf, pageContent, pageResources } from "./page-content";
 import { drawnBy, maskOf, usedResources } from "./used-resources";
@@ -34,9 +34,6 @@ export interface FlattenLayersOptions {
   /** Whether what counts is how the layers are on a screen, or in print. Defaults to `"screen"` */
   as?: "screen" | "print";
 }
-
-/** Small pictures of pages, which can show what is hidden now */
-const THUMBNAILS = { name: "xmp:Thumbnails", kind: "Alt" } as const;
 
 /**
  * Make what the visible layers show a part of the pages, and remove the hidden ones with everything
@@ -53,7 +50,7 @@ export function flattenLayers(
   pdf: PdfDocument,
   { layers, as = "screen" }: FlattenLayersOptions = {},
 ): void {
-  const { catalog, context, info, pages } = pdf;
+  const { catalog, context, pages } = pdf;
   const { objects, tags, tree } = context;
   const all = [...pdf.layers];
   const states = new Map<PdfRef, boolean>();
@@ -101,12 +98,7 @@ export function flattenLayers(
 
   forgetObjects({ gone: flattener.lostObjects, objects, tree });
 
-  // Programs keep the original in it, with all layers, and open that instead (14.5)
-  catalog.delete("PieceInfo");
-
-  if (info.getXmp(THUMBNAILS) !== undefined) {
-    info.changeXmp(xmp => xmp.set(THUMBNAILS, undefined));
-  }
+  forgetCopies(context);
 
   if (others.size === 0) {
     catalog.delete("OCProperties");

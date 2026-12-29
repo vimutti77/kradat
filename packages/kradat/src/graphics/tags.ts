@@ -177,6 +177,12 @@ export const WORDS = ["AF", "ActualText", "Alt", "E", "Phoneme"];
 /** Elements that are nothing without their annotation */
 const FOR_ANNOTATIONS = new Set(["Annot", "Form", "Link"]);
 
+/** Tags that others have to be beside. Without one of them, those behind it are in the wrong column */
+const TABLE_PARTS = new Set(["TD", "TH", "TR", "THead", "TBody", "TFoot"]);
+
+/** Why an element goes: its page is gone, or what it had there, or only its annotation */
+type Reason = "page" | "part" | "annotation";
+
 /** A part of the structure of a document. */
 export class PdfTag {
   /** What an item says, without its label (14.8.4.3.3), or where one of a table of contents leads to */
@@ -698,6 +704,11 @@ export class TagTree implements Pending {
     return Array.isArray(parents) ? parents : undefined;
   }
 
+  /** The element of an annotation, or of an object that is drawn as a part of only one. */
+  parentOf(object: PdfDict): PdfValue | undefined {
+    return this.numbers.get(object.number("StructParent") ?? -1);
+  }
+
   /** The elements that something on a page belongs to. */
   elementsOn(page: PdfDict): PdfDict[] {
     const annotations = (page.array("Annots") ?? []).map(
@@ -821,7 +832,7 @@ export class TagTree implements Pending {
 
   /** The tag of an annotation. If it has none, it gets one. */
   tagOf(annotation: PdfDict): PdfTag {
-    const dict = toDict(this.numbers.get(annotation.number("StructParent") ?? -1));
+    const dict = toDict(this.parentOf(annotation));
 
     return dict
       ? new PdfTag(this, dict, this.objects.refOf(dict) ?? this.objects.add(dict))
@@ -839,73 +850,10 @@ export class TagTree implements Pending {
     this.removed();
   }
 
-  /** Forget the words for parts of a page or of an object, and for everything that they are in. */
-  forgetWords(owner: PdfDict, numbers: readonly number[]): void {
-    const parents = this.knownParentsOf(owner) ?? [];
-
-    this.forgetWordsOf(numbers.map(number => toDict(parents[number])));
-  }
-
-  /** Another object is on a page now in the place of one, or nothing. The old one can still be on others. */
-  replaceObject(object: PdfDict, page: PdfDict, heir: PdfRef | undefined): void {
-    const { numbers } = this;
-    const parents = this.knownParentsOf(object);
-    const single = numbers.get(object.number("StructParent") ?? -1);
-    const elements = [...new Set([...(parents ?? []), single].map(toDict))].filter(
-      element => element !== undefined,
-    );
-    const next = toDict(heir);
-
-    if (elements.length === 0) {
-      return;
-    }
-
-    if (single !== undefined) {
-      this.forgetWordsOf(elements);
-    }
-
-    if (!heir || !next) {
-      this.away.set(object, (this.away.get(object) ?? new Set()).add(page));
-      this.removed();
-
-      return;
-    }
-
-    if (parents) {
-      next.set("StructParents", this.addParents([...parents]));
-    } else if (single instanceof PdfRef) {
-      next.set("StructParent", this.addParents(single));
-    }
-
-    for (const element of elements) {
-      element.set(
-        "K",
-        kidsOf(element).map(kid => {
-          const part = toDict(kid);
-          const key = part?.has("Obj") ? "Obj" : "Stm";
-
-          return part &&
-            !part.has("S") &&
-            toDict(part.get(key)) === object &&
-            toDict(part.raw("Pg") ?? element.raw("Pg")) === page
-            ? part.clone().set(key, heir)
-            : kid;
-        }),
-      );
-    }
-
-    this.context.changed(this);
-  }
-
-  private forgetWordsOf(elements: ReadonlyArray<PdfDict | undefined>): void {
-    const seen = new Set<PdfDict>();
-
-    for (let element of elements) {
-      for (; element && !seen.has(element); element = element.dict("P")) {
-        seen.add(element);
-        [...WORDS, "T"].forEach(key => element?.delete(key));
-      }
-    }
+  /** Remember that an object is not on a page anymore. It can still be on others. */
+  leave(object: PdfDict, page: PdfDict): void {
+    this.away.set(object, (this.away.get(object) ?? new Set()).add(page));
+    this.removed();
   }
 
   /** Remember that a page or an annotation is gone. */
@@ -1010,34 +958,45 @@ export class TagTree implements Pending {
 
   /** Take away what was on pages that are gone, and annotations that are gone. */
   private tidy(): void {
-    /** Why elements have to go */
-    const reasons = new Map<PdfDict, "page" | "annotation">();
+    const reasons = new Map<PdfDict, Reason>();
     const empty = new Set<PdfDict>();
+    /** Those that are empty now, but stay for the others beside them */
+    const kept = new Set<PdfDict>();
 
     // What is in an element comes behind it
     for (const element of [...this.elements()].reverse()) {
-      const reason = this.tidyElement(element, reasons, empty);
+      const reason = this.tidyElement(element, reasons, empty, kept);
 
       // Everything that is added later goes into the root
       if (reason && element !== this.lazyRoot?.dict) {
         reasons.set(element, reason);
-        this.gone.add(element);
+
+        // What is still in it, such as the cells of a table, has nothing either
+        const parts = new Set([element]);
+
+        for (const part of parts) {
+          elementsIn(part).forEach(kid => parts.add(kid));
+          part.set("K", undefined);
+          this.gone.add(part);
+        }
       }
     }
   }
 
   /**
    * Do that for one element, after those in it. Says why it has to go itself, if nothing is left of
-   * it. A cell stays if only the field in it is gone.
+   * it. A cell stays if only the field in it is gone, or if there is something in other cells.
    */
   private tidyElement(
     element: PdfDict,
-    reasons: ReadonlyMap<PdfDict, "page" | "annotation">,
+    reasons: ReadonlyMap<PdfDict, Reason>,
     empty: Set<PdfDict>,
-  ): "page" | "annotation" | undefined {
+    kept: Set<PdfDict>,
+  ): Reason | undefined {
     const page = element.raw("Pg");
     const kids = kidsOf(element);
     let isPageGone = false;
+    let isPartGone = false;
 
     const left = kids.filter(kid => {
       const dict = toDict(kid);
@@ -1046,14 +1005,21 @@ export class TagTree implements Pending {
         const reason = reasons.get(dict);
 
         isPageGone ||= reason === "page";
+        isPartGone ||= reason === "part";
 
         return !reason;
       }
 
       const place = dict?.raw("Pg") ?? page;
 
-      if ((place !== undefined && !toDict(place)) || this.isLost(kid, toDict(place))) {
+      if (place !== undefined && !toDict(place)) {
         isPageGone = true;
+
+        return false;
+      }
+
+      if (this.isLost(kid, toDict(place))) {
+        isPartGone = true;
 
         return false;
       }
@@ -1081,13 +1047,23 @@ export class TagTree implements Pending {
 
     empty.add(element);
 
-    return left.length === kids.length
-      ? undefined
-      : isPageGone
-        ? "page"
-        : FOR_ANNOTATIONS.has(element.name("S") ?? "")
-          ? "annotation"
-          : undefined;
+    if (isPageGone) {
+      return "page";
+    }
+
+    const type = element.name("S") ?? "";
+
+    if (isPartGone || left.some(kid => kept.has(toDict(kid)!))) {
+      if (!TABLE_PARTS.has(type)) {
+        return "part";
+      }
+
+      kept.add(element);
+
+      return undefined;
+    }
+
+    return left.length < kids.length && FOR_ANNOTATIONS.has(type) ? "annotation" : undefined;
   }
 
   /** Whether a part was taken out of its page, or out of the object that it is in. */
