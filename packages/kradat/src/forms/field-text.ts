@@ -42,8 +42,9 @@ export function fitLine(
   const { fonts, color, align } = look;
   const side = edgeOf(frame) + PADDING;
   const width = frame.width - 2 * side;
-  const lay = (size: number) =>
-    layoutText(text.replace(/\s*[\r\n]+\s*/g, " "), { font: fonts, size, color }, context);
+  // Spaces first, and then those with the end of a line: the other way takes minutes for many spaces
+  const line = text.replace(/\s+/g, gap => (/[\r\n]/.test(gap) ? " " : gap));
+  const lay = (size: number) => layoutText(line, { font: fonts, size, color }, context);
   let { size } = look;
 
   if (size === 0) {
