@@ -12,6 +12,7 @@ import { parseArgs } from "node:util";
 
 import { findBrowsers, type Open } from "../../../scripts/packages/browsers";
 import manifest from "../package.json";
+import { codeSizeOf } from "./code-size";
 import { useFastCores } from "./fast-cores";
 import { makeSharedFiles } from "./files";
 import { LIBRARIES } from "./libraries";
@@ -67,7 +68,7 @@ for (const place of places) {
 if (libraries.length === 1) {
   reportOne(results[libraries[0]]);
 } else {
-  reportAll();
+  await reportAll();
 }
 
 /** Finds names in a list, in upper or lower case. */
@@ -163,13 +164,22 @@ function reportOne(results: Record<string, Results>): void {
 }
 
 /** Tables of what several libraries take, for the readme. */
-function reportAll(): void {
+async function reportAll(): Promise<void> {
   for (const place of places) {
     console.log(tableOf(`${place}, in milliseconds`, place, ({ time }) => format(time)));
   }
 
   // The files are the same everywhere
   console.log(tableOf("Files, in KB", places[0], ({ size }) => size && format(size / 1000)));
+
+  const sizes = await Promise.all(libraries.map(codeSizeOf));
+
+  console.log(
+    toTable("Code for browsers, in KB", [
+      ["All of it", ...sizes.map(({ all }) => format(all / 1000))],
+      ["Compressed with gzip", ...sizes.map(({ compressed }) => format(compressed / 1000))],
+    ]),
+  );
 }
 
 function tableOf(
@@ -187,6 +197,11 @@ function tableOf(
       }),
     ])
     .filter(row => row.slice(1).some(cell => cell !== "–"));
+
+  return toTable(title, rows);
+}
+
+function toTable(title: string, rows: string[][]): string {
   const lines = [[title, ...libraries], ["---", ...libraries.map(() => "--:")], ...rows];
 
   return `${lines.map(cells => `| ${cells.join(" | ")} |`).join("\n")}\n`;

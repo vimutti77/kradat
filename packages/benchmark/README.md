@@ -73,6 +73,11 @@ Chrome 159. Less is better. "–" means that a library cannot do it, or only in 
 | Merge 10 files of 10 pages     |    300 |    337 |     303 |             314 |      – |     – |      – |
 | Fill in and flatten 100 fields |   26.6 |   28.8 |    38.6 |            43.6 |      – |     – |      – |
 
+| Code for browsers, in KB | Kradat | LibPDF | pdf-lib | @cantoo/pdf-lib | PDFKit | jsPDF | PDF.js |
+| ------------------------ | -----: | -----: | ------: | --------------: | -----: | ----: | -----: |
+| All of it                |    353 |   1021 |    1176 |             975 |    597 |   412 |   1675 |
+| Compressed with gzip     |    129 |    259 |     502 |             399 |    229 |   131 |    504 |
+
 The versions are in [package.json](package.json).
 
 ## What is measured
@@ -85,6 +90,8 @@ The versions are in [package.json](package.json).
   [tell us](https://github.com/vimutti77/kradat/issues).
 - **As an app has it.** In Bun and Node.js, the other libraries are loaded from `node_modules`. In browsers,
   all of them are bundled. Loading a library is not measured.
+- **What an app has to load.** [code-size.ts](src/code-size.ts) bundles the least that writes with a font file. The two
+  pdf-libs need another package for that. PDF.js does not write, but shows files.
 
 Each library has a process of its own. A case runs for a second first, because engines make code faster while it
 runs, and then for at least two seconds. The result is the median.

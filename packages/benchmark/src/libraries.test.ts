@@ -3,6 +3,7 @@
 import { beforeAll, describe, expect, it } from "bun:test";
 import { OPS, type PDFDocumentProxy } from "pdfjs-dist/legacy/build/pdf.mjs";
 
+import { codeSizeOf } from "./code-size";
 import { makeSharedFiles } from "./files";
 import { LIBRARIES, openFiles } from "./libraries";
 import { openWithPdfjs, textOf } from "./libraries/pdfjs";
@@ -76,10 +77,16 @@ const EXPECTED: Record<keyof Tasks, string | number | ((pdf: PDFDocumentProxy) =
     "Find a word on 20 pages": PAGES.slice(0, 20).join(" ").split(WORD).length - 1,
   };
 
-for (const load of Object.values(LIBRARIES)) {
+for (const [name, load] of Object.entries(LIBRARIES)) {
   const library = await load();
 
   describe(library.name, () => {
+    it("can be bundled for browsers", async () => {
+      const { all, compressed } = await codeSizeOf(name);
+
+      expect(compressed > 50_000 && all > compressed).toBe(true);
+    });
+
     for (const name of Object.keys(EXPECTED) as (keyof Tasks)[]) {
       // The files are there only after `beforeAll`, but what a library can do is known before
       if (!(name in library.tasks({} as Files))) {
