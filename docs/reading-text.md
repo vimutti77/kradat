@@ -49,7 +49,7 @@ same. `pdf.find()` always reads pages in the usual way. To find something with o
 
 ```ts
 for (const { page, text, box } of pdf.find("INV-001")) {
-  page.drawRectangle({ ...box, fill: "#ff0", blend: "multiply" });
+  page.drawRectangle({ ...box, fill: "#ff0", blend: "Multiply" });
 }
 
 // All invoice numbers, such as INV-001
@@ -90,8 +90,10 @@ for (const [index, image] of page.readImages().entries()) {
 }
 ```
 
-- Most photos are JPEG files, which come out as they were put in. Others become PNG files, also black and white scans
-  with JBIG2 or from fax machines.
+- Most photos are JPEG files, which come out as they were put in, without losing quality. Others become PNG files, also
+  black and white scans with JBIG2 or from fax machines.
+- Files have the color profile of the image. If only the document has it, a JPEG file gets it, so that it shows the same
+  colors in other programs. You can [choose how much of it](#color-profiles).
 - An image that is on the page more than once is there as often, and all of them have the same `ref`.
 - Images have their own size in pixels, and `box` and `quad` say where they are on the page.
 - PNG files are as transparent as the image. JPEG files cannot be, and have a background instead, which is often black
@@ -102,7 +104,7 @@ for (const [index, image] of page.readImages().entries()) {
   same `ref` can come in more than one color. They are black where the page fills them with a pattern or a gradient.
 - An image in a pattern is there once for each shape that the pattern fills, and not for each tile. Its `box` is in the
   tile over the middle of the shape.
-- Colors for printing become those of screens. This is close, but not exact.
+- In PNG files, colors for printing become those of screens. This is close, but not exact.
 - JPEG 2000 files also come out as they are, but few programs open them.
 
 Some images are too damaged to read. That is [no reason to stop](documents.md#what-is-no-reason-to-stop): an error
@@ -111,6 +113,21 @@ you get the file without it.
 
 What looks like an image can also be drawn with lines and text, such as many logos and charts. That is not one of the
 images.
+
+### Color profiles
+
+A color profile says exactly what the colors of an image are. Those of cameras and screens are short, but those for
+printing often have more than 500 KB, and are in each file. `attachColorProfile` says how much of it you want:
+
+```ts
+const files = page.readImages().map(image => image.toFile({ attachColorProfile: "compact" }));
+```
+
+- `"full"`, the default, is all of it.
+- `"compact"` is what programs need to show the image, in the same colors. Of 557 KB, 83 are left, for example. What is
+  not there is how to make other colors with the same inks. Take `"full"` for images that people change and print again.
+- `false` makes the smallest files, but then each program has to guess the colors. For photos of phones and cameras, that
+  is often close. For those for printing, everybody can see it.
 
 ## What is not in the text
 

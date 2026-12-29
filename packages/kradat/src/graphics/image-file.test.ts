@@ -10,9 +10,12 @@ import {
 } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 
+import { ascii } from "../syntax/bytes";
 import { PdfError } from "../syntax/errors";
 import { type DictEntries, PdfDict, PdfName, PdfStream, PdfString } from "../syntax/values";
-import { type ImageFile, imageFile } from "./image-file";
+import { type ImageFile, imageFile, type ImageFileOptions } from "./image-file";
+import { readJpeg } from "./jpeg";
+import { readPng } from "./png";
 
 const name = (text: string): PdfName => PdfName.of(text);
 
@@ -61,6 +64,109 @@ describe("Files of images", () => {
       extension: "jpg",
     });
     expect(fileOf([1, 2], { Filter: name("JPXDecode") }).type).toBe("image/jp2");
+  });
+
+  // Programs like InDesign move the profile to the PDF file. Without it, the colors were others
+  it("have the color profile that the document has for a JPEG file", () => {
+    const icc = (data: number[], N: number) => [
+      name("ICCBased"),
+      new PdfStream(new PdfDict({ N }), Uint8Array.from(data)),
+    ];
+    const profileOf = (file: ImageFile) => [...(readJpeg(file.data).profile ?? [])];
+    const segment = (data: number[]): [number, number[]] => [
+      0xe2,
+      [...ascii("ICC_PROFILE\0"), 1, 1, ...data],
+    ];
+    const [rgb, inks] = [makeProfile("RGB "), makeProfile("CMYK")];
+    // It takes two parts of a file
+    const long = [...inks, ...Array.from({ length: 70_000 }, (_, i) => i % 251)];
+    const adobe: [number, number[]] = [0xee, [...ascii("Adobe"), 0, 100, 0, 0, 0, 0, 2]];
+    const photo = fileOf(JPEG, { ...DCT, ColorSpace: icc(rgb, 3) });
+    const printed = fileOf(
+      makeJpeg({ width: 2, height: 2, components: 4, segments: [adobe, segment(inks)] }),
+      { ...DCT, ColorSpace: icc(long, 4), Decode: [1, 0, 1, 0, 1, 0, 1, 0] },
+    );
+    // Kradat would write them the other way round
+    const same = makeJpeg({
+      ...{ width: 2, height: 2, components: 3 },
+      segments: [segment(rgb), adobe],
+    });
+
+    expect(profileOf(photo)).toEqual(rgb);
+    // The rest of the file is the same
+    expect(photo.data.length).toBe(JPEG.length + rgb.length + 18);
+    expect(photo.data.slice(-JPEG.length + 2)).toEqual(JPEG.slice(2));
+
+    expect(profileOf(printed)).toEqual(long);
+    expect(printed.isInverted).toBeUndefined();
+    // What says how to read the inks stays in front
+    expect([...printed.data.slice(2, 4)]).toEqual([0xff, 0xee]);
+
+    expect(fileOf(same, { ...DCT, ColorSpace: icc(rgb, 3) }).data).toEqual(same);
+    // This one is for other colors, which is an error of the document
+    expect(fileOf(JPEG, { ...DCT, ColorSpace: icc(inks, 4) }).data).toEqual(JPEG);
+  });
+
+  it("have as much of the color profile as asked for", () => {
+    const table = Array.from({ length: 40 }, (_, i) => i);
+    const profile = makeProfile("CMYK", { A2B0: table, B2A0: [...table, ...table] });
+    const icc = (data: number[], N: number) => [
+      name("ICCBased"),
+      new PdfStream(new PdfDict({ N }), Uint8Array.from(data)),
+    ];
+    const image = (data: Iterable<number>, entries: DictEntries) => (options?: ImageFileOptions) =>
+      imageFile(
+        imageOf([...data], entries),
+        undefined,
+        error => {
+          throw error;
+        },
+        undefined,
+        options,
+      )!;
+    const lengthOf = (file: ImageFile) => readJpeg(file.data).profile?.length;
+    const jpeg = makeJpeg({ width: 2, height: 2, components: 4 });
+    const printed = image(jpeg, { ...DCT, ColorSpace: icc(profile, 4) });
+
+    expect(lengthOf(printed())).toBe(profile.length);
+    expect(lengthOf(printed({ attachColorProfile: "full" }))).toBe(profile.length);
+    expect(lengthOf(printed({ attachColorProfile: "compact" }))).toBe(128 + 4 + 12 + 40);
+    expect(printed({ attachColorProfile: false }).data).toEqual(jpeg);
+
+    // One that is in the file itself
+    const own = makeJpeg({
+      ...{ width: 2, height: 2, components: 4 },
+      segments: [[0xe2, [...ascii("ICC_PROFILE\0"), 1, 1, ...profile]]],
+    });
+    const photo = image(own, { ...DCT, ColorSpace: name("DeviceCMYK") });
+
+    expect(photo().data).toEqual(own);
+    expect(lengthOf(photo({ attachColorProfile: "compact" }))).toBe(128 + 4 + 12 + 40);
+    expect(photo({ attachColorProfile: false }).data).toEqual(jpeg);
+
+    // The same for PNG files
+    const curves = { rTRC: table, gTRC: table, bTRC: table, dmdd: table };
+    const screen = image([1, 2, 3, 4, 5, 6], {
+      ...{ Width: 2, Height: 1 },
+      ColorSpace: icc(makeProfile("RGB ", curves), 3),
+    });
+    const sizes = (["full", "compact", false] as const).map(
+      kind => readPng(screen({ attachColorProfile: kind }).data).profile?.length,
+    );
+
+    expect(sizes).toEqual([128 + 4 + 4 * 12 + 4 * 40, 128 + 4 + 3 * 12 + 40, undefined]);
+
+    const stencil = (options?: ImageFileOptions) =>
+      imageFile(
+        imageOf([0], { Width: 1, Height: 1, ImageMask: true }),
+        undefined,
+        () => undefined,
+        { color: [1, 0, 0], profile: Uint8Array.from(makeProfile("RGB ", curves)) },
+        options,
+      )!;
+
+    expect(readPng(stencil().data).profile).toHaveLength(340);
+    expect(readPng(stencil({ attachColorProfile: "compact" }).data).profile).toHaveLength(208);
   });
 
   // They were negatives in all programs, and nobody could know

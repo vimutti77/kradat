@@ -171,7 +171,7 @@ export class PdfAnnotations implements Iterable<PdfAnnotation> {
     const quads = quadsOf(area);
 
     return this.add(PdfLink, "Link", boxAround(quads.flat()), tag, ({ dict }) => {
-      setTarget(dict, target, context.objects);
+      setTarget(dict, target, context);
 
       const words = contents ?? (context.tags && urlOf(dict));
 

@@ -235,7 +235,7 @@ export class PdfLink extends PdfAnnotation {
    * @param target A web address as `{ url }`, or a place in the document, such as `{ page }`
    */
   setTarget(target: LinkTarget): void {
-    setTarget(this.dict, target, this.page.context.objects);
+    setTarget(this.dict, target, this.page.context);
   }
 }
 

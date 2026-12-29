@@ -19,7 +19,7 @@ export type {
   StampOptions,
   TextBoxOptions,
 } from "./annotations/annotations";
-export type { Destination } from "./annotations/destination";
+export type { Destination, DestinationFit } from "./annotations/destination";
 export type { MarkupStyle } from "./annotations/markup";
 export type { LinkTarget } from "./annotations/target";
 export type { AllowedChanges, SignatureOptions, SignBytes } from "./document/save-signed";
@@ -50,14 +50,24 @@ export {
   type PageMatch,
   PdfDocument,
   type Protection,
+  type MergeOptions,
   type SaveOptions,
 } from "./document/document";
+export type {
+  ButtonAction,
+  PrintAction,
+  ResetFormAction,
+  SubmitFormAction,
+  SubmitFormat,
+} from "./forms/button-action";
+export { readFdf } from "./forms/fdf";
 export type { FieldAlign } from "./forms/field-text";
 export type { FieldOption, PdfDropdown, PdfListField } from "./forms/choice-fields";
 export type { FieldPlace, FieldStyle, FieldValue, PdfField } from "./forms/field";
-export type { AnyField, PdfPushButton } from "./forms/fields";
+export type { AnyField } from "./forms/fields";
 export type { PdfForm } from "./forms/form";
 export type {
+  ButtonOptions,
   CheckboxOptions,
   DropdownOptions,
   FieldOptions,
@@ -67,6 +77,7 @@ export type {
   SignatureFieldOptions,
   TextFieldOptions,
 } from "./forms/new-field";
+export type { PdfPushButton } from "./forms/push-button";
 export type { PdfSignatureField } from "./forms/signature-field";
 export type { PdfTextField } from "./forms/text-field";
 export type { PdfCheckbox, PdfRadioGroup } from "./forms/toggle-fields";
@@ -93,7 +104,7 @@ export type { Color } from "./graphics/color";
 export type { BlendMode } from "./graphics/content";
 export type { Gradient, GradientStop, LinearGradient, RadialGradient } from "./graphics/gradient";
 export { PdfImage } from "./graphics/image";
-export type { ImageFile } from "./graphics/image-file";
+export type { ImageFile, ImageFileOptions } from "./graphics/image-file";
 export type { PageImage } from "./graphics/page-image";
 export { type Box, Matrix, type Point } from "./graphics/matrix";
 export type { PdfStamp } from "./graphics/stamp";
@@ -138,6 +149,7 @@ export { type PdfFont, readFont, type ShownGlyph } from "./fonts/read-font";
 export { writeToUnicode } from "./fonts/to-unicode";
 export { boxFromArray, intersect } from "./graphics/matrix";
 export { clearInterpolate, readContent } from "./graphics/read-content";
+export { isStandardType, standardType } from "./graphics/tags";
 export { sha1, sha256, sha384, sha512 } from "./syntax/hashes";
 export { visitNumberTree } from "./syntax/number-tree";
 export { deref, isName, toDict } from "./syntax/values";

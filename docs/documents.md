@@ -129,6 +129,7 @@ const part = pdf.extractPages([0]);
 What comes along with the pages:
 
 - Links, comments, form fields, layers, and the bookmarks that lead to the pages
+- [Tags](accessibility.md#merge-and-split) for screen readers, except with `keepTags: false`
 - Attachments, if you take all pages
 - Not [signatures](signatures.md): they are only valid in the document that was signed
 
@@ -168,6 +169,24 @@ for (const bookmark of pdf.bookmarks) {
   console.log(bookmark.title, bookmark.destination?.page, bookmark.children.length);
 }
 ```
+
+Bookmarks and [links](annotations.md#add-links) can also say how much of the page to show. `zoom: 1.5` is 150%, and with `fit`,
+the viewer zooms until something fits into its window:
+
+```ts
+const [page] = pdf.pages;
+
+pdf.bookmarks.add({ title: "Overview", page, fit: "Fit" });
+pdf.bookmarks.add({ title: "Map", page, fit: "FitR", x: 40, y: 200, width: 300, height: 200 });
+```
+
+| `fit`                          | What fits into the window                                     |
+| ------------------------------ | ------------------------------------------------------------- |
+| `"Fit"`                        | The whole page                                                |
+| `"FitH"`                       | Its width, with `y` at the top                                |
+| `"FitV"`                       | Its height, with `x` at the left edge                         |
+| `"FitR"`                       | The area of `x`, `y`, `width` and `height`                    |
+| `"FitB"`, `"FitBH"`, `"FitBV"` | As the first three, but without the empty margins of the page |
 
 ## Attachments
 
@@ -229,7 +248,7 @@ const pdf = PdfDocument.load(formFile, {
 });
 ```
 
-`PdfDocument.create()` has the same option.
+`PdfDocument.create()` and `PdfDocument.merge()` have the same option.
 
 Many values come from data, such as the color of a customer, or a photo that someone uploaded. This is what takes the place
 of one that cannot be:

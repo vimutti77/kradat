@@ -30,20 +30,20 @@ A `PdfDocument`. Guide: [Documents and pages](documents.md)
 
 ### Open and save
 
-|                                 | What it does                                                                                               |
-| ------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `PdfDocument.load(file)`        | Open a file. Options: `password`, `autoTag`, `linkStyle`, `plugins`, [`onError`](#errors)                  |
-| `PdfDocument.create()`          | Start a document without pages. Options: `tagged`, `autoTag`, `linkStyle`, `plugins`, [`onError`](#errors) |
-| `PdfDocument.merge(files)`      | Make one document of several files or documents. Option: `continuePageLabels`                              |
-| `pdf.save()`                    | Give the bytes of the file. Options: `incremental`, `objectStreams`                                        |
-| `pdf.canSaveIncrementally`      | Whether changes can be added behind the original file                                                      |
-| `pdf.protect(options)`          | Set `userPassword`, `ownerPassword`, `permissions`, `algorithm`, `plainMetadata`                           |
-| `pdf.unprotect()`               | Take the protection away                                                                                   |
-| `pdf.protection`                | The `permissions`, and `isOwner`. `undefined` without protection                                           |
-| `pdf.isSigned`                  | Whether the document has a signature                                                                       |
-| `pdf.saveSigned(options, sign)` | Save with a signature that you make. [`@kradat/sign`](#signing) does that for you                          |
-| `pdf.version`                   | The version of PDF that the file has                                                                       |
-| `pdf.standards`                 | What the file says that it follows, such as `PDF/A-3u`. [`@kradat/standards`](#standards) checks that      |
+|                                 | What it does                                                                                                     |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `PdfDocument.load(file)`        | Open a file. Options: `password`, `autoTag`, `linkStyle`, `plugins`, [`onError`](#errors)                        |
+| `PdfDocument.create()`          | Start a document without pages. Options: `tagged`, `autoTag`, `linkStyle`, `plugins`, [`onError`](#errors)       |
+| `PdfDocument.merge(files)`      | Make one document of several files or documents. Options: `continuePageLabels`, `keepTags`, [`onError`](#errors) |
+| `pdf.save()`                    | Give the bytes of the file. Options: `incremental`, `objectStreams`                                              |
+| `pdf.canSaveIncrementally`      | Whether changes can be added behind the original file                                                            |
+| `pdf.protect(options)`          | Set `userPassword`, `ownerPassword`, `permissions`, `algorithm`, `plainMetadata`                                 |
+| `pdf.unprotect()`               | Take the protection away                                                                                         |
+| `pdf.protection`                | The `permissions`, and `isOwner`. `undefined` without protection                                                 |
+| `pdf.isSigned`                  | Whether the document has a signature                                                                             |
+| `pdf.saveSigned(options, sign)` | Save with a signature that you make. [`@kradat/sign`](#signing) does that for you                                |
+| `pdf.version`                   | The version of PDF that the file has                                                                             |
+| `pdf.standards`                 | What the file says that it follows, such as `PDF/A-3u`. [`@kradat/standards`](#standards) checks that            |
 
 The `permissions` are `print`, `printHighQuality`, `modify`, `copy`, `annotate`, `fillForms`,
 `accessibility` and `assemble`. The `algorithm` is `aes-256`, `aes-128` or `rc4-128`.
@@ -57,7 +57,7 @@ The `permissions` are `print`, `printHighQuality`, `modify`, `copy`, `annotate`,
 | `pdf.removePage(page)`               | Remove a page, or the one with this number                                                      |
 | `pdf.movePage(page, to)`             | Move a page                                                                                     |
 | `pdf.addPagesFrom(other)`            | Copy pages of another document. Options: `pages`, `at`, `bookmarks`, `continuePageLabels`       |
-| `pdf.extractPages([0, 1])`           | Make a new document from some of the pages. Option: `keepPageLabels`                            |
+| `pdf.extractPages([0, 1])`           | Make a new document from some of the pages. Options: `keepPageLabels`, `keepTags`               |
 | `pdf.pageLabels` ✎                   | [How viewers number pages](documents.md#number-the-pages): `from`, `style`, `prefix`, `start`   |
 | `pdf.find(query)`                    | Find text on all pages. Each match has its `page`, and what is in [Reading text](#reading-text) |
 | `pdf.layoutText(text)`               | Measure text before you draw it. Options: those of [text](#options-for-text)                    |
@@ -105,7 +105,7 @@ A `size` is `a0` to `a6`, `b4`, `b5`, `letter`, `legal`, `tabloid`, or `{ width,
 | `bookmark.remove()`          | Remove it, with those below it                                                |
 
 Options of `add()`: `title`, `open`, `before`, `bold`, `italic`, `color`, and where it leads to: `url`, or
-`page` with `x`, `y`, `fit` and `zoom`.
+`page` with `x`, `y`, [`fit`](documents.md#bookmarks) and `zoom`.
 
 ### Attachments
 
@@ -294,6 +294,9 @@ The file is a JPEG, a PNG, or rarely a JPEG 2000 file. If it cannot have the opa
 second file: `opacity`. With `isInverted`, it looks like a negative. An image that Kradat cannot read is
 [no reason to stop](documents.md#what-is-no-reason-to-stop) in production: its file is `undefined`.
 
+`toFile({ attachColorProfile })` says how much the file has of the [color profile](reading-text.md#color-profiles):
+`"full"`, the default, `"compact"` or `false`.
+
 The first corner of the `quad` is the top left one of the image itself, also if it is turned, and the others follow
 clockwise.
 
@@ -340,15 +343,16 @@ Comments also take `author` and `opacity`, and all but text boxes take `contents
 
 `pdf.form` is a `PdfForm`. Guide: [Forms](forms.md)
 
-|                            | What it does                                                                                                             |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `pdf.form`                 | All fields. Go through them with `for … of`. `size` is how many there are                                                |
-| `pdf.form.fill(values)`    | Fill in several fields by their names                                                                                    |
-| `pdf.form.values`          | The values of all fields, by their names                                                                                 |
-| `pdf.form.fonts` ✎         | Fonts to use if that of a field does not have a letter                                                                   |
-| `pdf.form.get(name)`       | A field of any kind, or `undefined`. `has(name)` says if there is one                                                    |
-| `pdf.form.textField(name)` | A field of this kind, or an error. Also `checkbox()`, `radioGroup()`, `dropdown()`, `listField()` and `signatureField()` |
-| `pdf.form.flatten()`       | Make all fields a part of the pages                                                                                      |
+|                            | What it does                                                                                                                         |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `pdf.form`                 | All fields. Go through them with `for … of`. `size` is how many there are                                                            |
+| `pdf.form.fill(values)`    | Fill in several fields by their names                                                                                                |
+| `pdf.form.values`          | The values of all fields, by their names                                                                                             |
+| `pdf.form.fonts` ✎         | Fonts to use if that of a field does not have a letter                                                                               |
+| `pdf.form.get(name)`       | A field of any kind, or `undefined`. `has(name)` says if there is one                                                                |
+| `pdf.form.textField(name)` | A field of this kind, or an error. Also `checkbox()`, `radioGroup()`, `dropdown()`, `listField()`, `button()` and `signatureField()` |
+| `pdf.form.flatten()`       | Make all fields a part of the pages                                                                                                  |
+| `readFdf(file)`            | The values that a [button](forms.md#get-what-people-send) has sent, for `fill()`                                                     |
 
 ### Fields
 
@@ -374,7 +378,7 @@ Each kind has a class of its own, and some have more:
 | `PdfRadioGroup`     | `options`: a list of values                                                                  |
 | `PdfDropdown`       | `options`: a list with a `value` and a `label`. `editable`                                   |
 | `PdfListField`      | `options`: as for dropdowns. `multiple`                                                      |
-| `PdfPushButton`     | Nothing                                                                                      |
+| `PdfPushButton`     | `text` ✎, `setAction(action)`, and `setLook(stamp)`: show a drawing instead of the text      |
 | `PdfSignatureField` | `signature`: `undefined` if nobody has signed. `setLook(stamp)`: show a drawing in the field |
 
 ### Adding fields
@@ -386,6 +390,7 @@ Each kind has a class of its own, and some have more:
 | `pdf.form.addRadioGroup(name, options)`     | `mark`, and `options`: a list with a `value` and the place of each |
 | `pdf.form.addDropdown(name, options)`       | `options`, `editable`                                              |
 | `pdf.form.addListField(name, options)`      | `options`, `multiple`                                              |
+| `pdf.form.addButton(name, options)`         | `text`, `action`, `print`                                          |
 | `pdf.form.addSignatureField(name, options)` | None. It takes only a place and a `label`                          |
 
 - The place: `page`, `x`, `y`, `width` and `height`. In documents with [tags](accessibility.md) also the `tag` to put
@@ -394,6 +399,8 @@ Each kind has a class of its own, and some have more:
   and `strokeWidth`
 - For fields with text: `font` and `align`
 - A `mark` is `check`, `cross`, `circle`, `square`, `diamond` or `star`
+- An `action` is `{ url }` or a place such as `{ page, y }`, as for links, or one of `{ type: "SubmitForm", url, format, fields }`,
+  `{ type: "ResetForm", fields }` and `{ type: "Print" }`. [What they do](forms.md#a-button)
 
 ## Fonts, images and measures
 
