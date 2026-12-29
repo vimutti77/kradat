@@ -20,7 +20,8 @@ const bytes = pdf.save();
 ```
 
 `save()` adds what the standard asks for, and says what in the document it does not allow. In production, that is only a
-warning, and the file does not say that it is PDF/A. [PDF/A](../../docs/pdf-a.md) has all of it, also for invoices and for
+warning, and the file does not say that it is PDF/A. See
+[PDF/A](https://vimutti77.github.io/kradat/guides/pdf-a.html) for all of it, also for invoices and for
 files that you have.
 
 ## License
