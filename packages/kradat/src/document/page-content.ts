@@ -6,11 +6,12 @@ import type { DrawingContext } from "../graphics/context";
 import type { Matrix } from "../graphics/matrix";
 import { readContent } from "../graphics/read-content";
 import { MAX_MARK, TaggedContent } from "../graphics/tags";
-import { ByteBuffer } from "../syntax/bytes";
+import { ascii, ByteBuffer, find } from "../syntax/bytes";
 import { decodeStream } from "../syntax/filters";
 import type { ObjectStore } from "../syntax/store";
 import {
   deref,
+  isName,
   PdfDict,
   PdfName,
   type PdfRef,
@@ -72,8 +73,8 @@ const propertiesOf = ([, entries]: readonly PdfValue[], resources: PdfDict): Pdf
 const WORDS = ["ActualText", "Alt", "E", "Lang"];
 
 /**
- * Content without the numbers of its parts. In another place, they would lead to the tags of
- * something else.
+ * Content without what it says about its parts. In another place, their numbers would lead to the
+ * tags of something else, and nothing in a picture can be an artifact.
  */
 export function withoutMarks(content: Uint8Array, resources: PdfDict): Uint8Array {
   const out = new ByteBuffer();
@@ -87,7 +88,9 @@ export function withoutMarks(content: Uint8Array, resources: PdfDict): Uint8Arra
     if (operator === "BMC" || operator === "BDC") {
       const properties = operator === "BDC" ? propertiesOf(operands, resources) : undefined;
 
-      if (properties?.has("MCID")) {
+      if (isName(operands[0], "Artifact")) {
+        isLeftOut = true;
+      } else if (properties?.has("MCID")) {
         const words = WORDS.map(key => [key, properties.get(key)] as const).filter(
           ([, value]) => value instanceof PdfString,
         );
@@ -123,7 +126,7 @@ export function withoutMarks(content: Uint8Array, resources: PdfDict): Uint8Arra
 const MAX_DEPTH = 24;
 
 /**
- * Resources whose objects have no numbers for tags either. Groups with an opacity are such objects.
+ * Resources whose objects do not say it either. Groups with an opacity are such objects.
  *
  * @param from The same resources in the document that they come from: copies do not say anymore that
  *   there are numbers in them
@@ -177,7 +180,9 @@ function withoutMarksIn(
 ): PdfRef | undefined {
   const [own, from] = [object, source].map(({ dict }) => dict.dict("Resources") ?? new PdfDict());
   const resources = withoutMarksInside(own, from, objects, known, depth);
-  const isMarked = source.dict.has("StructParents");
+  const { data, imageFilter } = decodeStream(source);
+  const isMarked =
+    !imageFilter && (source.dict.has("StructParents") || find(data, ascii("/Artifact")) >= 0);
 
   if (!isMarked && resources === own) {
     return undefined;
@@ -191,7 +196,7 @@ function withoutMarksIn(
 
   ["StructParents", "Filter", "DecodeParms", "Length"].forEach(key => dict.delete(key));
 
-  return objects.add(new PdfStream(dict, withoutMarks(decodeStream(source).data, from)));
+  return objects.add(new PdfStream(dict, withoutMarks(data, from)));
 }
 
 /** Drawings that go in front of the content of a page, and behind it. */

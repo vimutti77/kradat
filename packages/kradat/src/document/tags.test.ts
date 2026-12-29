@@ -320,8 +320,9 @@ describe("Tags of drawings", () => {
     const [drawn] = saved(pdf).pages[1].dict.dict("Resources")!.dict("XObject")!.keys();
     const object = saved(pdf).pages[1].dict.dict("Resources")!.dict("XObject")!.stream(drawn)!;
 
-    expect(textOf(decodeStream(object).data)).toContain("BMC");
-    expect(textOf(decodeStream(object).data)).not.toContain("MCID");
+    // Nothing in a picture can be an artifact, such as the second stamp
+    expect(textOf(decodeStream(object).data)).toContain("Do");
+    expect(textOf(decodeStream(object).data)).not.toMatch(/MCID|Artifact/);
   });
 
   it("do not lead anywhere from groups of a page that is drawn on another one", () => {
@@ -332,6 +333,7 @@ describe("Tags of drawings", () => {
     page.drawGroup({ opacity: 0.5 }, group => {
       group.drawGroup({ opacity: 0.5 }, inner => inner.drawText("Half", AT));
     });
+    page.drawGroup({ opacity: 0.5 }, group => group.drawText("7", { ...AT, tag: "Artifact" }));
 
     for (const target of [pdf, other.pdf]) {
       const on = target.addPage({ size: SIZE });
@@ -339,18 +341,22 @@ describe("Tags of drawings", () => {
       on.drawText("One", AT);
       on.drawPage(page, { ...AT, width: 50, alt: "The first page" });
 
-      let object = saved(target).pages.at(-1)!.dict;
+      const shown: string[] = [];
+      const visit = ({ dict }: Pick<PdfStream, "dict">) => {
+        const objects = dict.dict("Resources")?.dict("XObject");
 
-      for (let depth = 0; depth < 3; depth++) {
-        const objects = object.dict("Resources")!.dict("XObject")!;
-        const stream = objects.stream([...objects.keys()][0])!;
+        for (const name of objects?.keys() ?? []) {
+          const stream = objects!.stream(name)!;
+          const content = textOf(decodeStream(stream).data);
 
-        object = stream.dict;
-        expect(object.has("StructParents")).toBe(false);
-        expect(textOf(decodeStream(stream).data)).not.toContain("MCID");
-      }
+          shown.push(...(content.match(/MCID|Artifact|Tj/g) ?? []));
+          expect(stream.dict.has("StructParents")).toBe(false);
+          visit(stream);
+        }
+      };
 
-      expect(object.dict("Resources")!.dict("Font")).toBeDefined();
+      visit(saved(target).pages.at(-1)!);
+      expect(shown).toEqual(["Tj", "Tj"]);
     }
 
     // The page itself still has them
