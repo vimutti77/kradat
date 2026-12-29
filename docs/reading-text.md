@@ -97,7 +97,10 @@ for (const [index, image] of page.readImages().entries()) {
   or white. To remove it, there is a second file: `opacity`, a gray image where white is what one can see.
 - A few JPEG files look like a negative, because only the document says that their colors are the other way round.
   `isInverted` tells you, so that you can turn them around with an image program.
-- Stencils, which only say where ink goes, are black on a transparent ground.
+- Stencils only say where ink goes. They have the color that the page draws them with, on a transparent ground, so the
+  same `ref` can come in more than one color. They are black where the page fills them with a pattern or a gradient.
+- An image in a pattern is there once for each shape that the pattern fills, and not for each tile. Its `box` is in the
+  tile over the middle of the shape.
 - Colors for printing become those of screens. This is close, but not exact.
 - JPEG 2000 files also come out as they are, but few programs open them.
 
@@ -105,8 +108,8 @@ Kradat cannot read images with JBIG2, which some scanners make, and damaged ones
 [no reason to stop](documents.md#what-is-no-reason-to-stop): an error during development, and a warning in production,
 where `toFile()` gives `undefined`. If only the opacity cannot be read, you get the file without it.
 
-What looks like an image can also be drawn with lines and text, such as many logos and charts. That is not one
-of the images, and neither are the tiles of a pattern that fills a shape.
+What looks like an image can also be drawn with lines and text, such as many logos and charts. That is not one of the
+images.
 
 ## What is not in the text
 

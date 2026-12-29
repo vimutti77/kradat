@@ -75,8 +75,8 @@ Chrome 159. Less is better. "–" means that a library cannot do it, or only in 
 
 | Code for browsers, in KB | Kradat | LibPDF | pdf-lib | @cantoo/pdf-lib | PDFKit | jsPDF | PDF.js |
 | ------------------------ | -----: | -----: | ------: | --------------: | -----: | ----: | -----: |
-| All of it                |    432 |   1021 |    1176 |             975 |    597 |   412 |   1675 |
-| Compressed with gzip     |    158 |    259 |     502 |             399 |    229 |   131 |    504 |
+| All of it                |    435 |   1021 |    1176 |             975 |    597 |   412 |   1675 |
+| Compressed with gzip     |    159 |    259 |     502 |             399 |    229 |   131 |    504 |
 
 The versions are in [package.json](package.json).
 
