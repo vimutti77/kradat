@@ -1,6 +1,6 @@
 /** What layers and rules about layers show and hide (ISO 32000-1, 8.11.2). */
 
-import { PdfError } from "../syntax/errors";
+import { PdfError, type Reporter } from "../syntax/errors";
 import type { ObjectStore } from "../syntax/store";
 import {
   deref,
@@ -19,20 +19,38 @@ export type LayerState = (layer: PdfRef) => boolean | undefined;
 /** A layer, or a rule about layers such as `[/And layer [/Not layer]]` (table 99) */
 export type LayerRule = PdfRef | PdfArray;
 
+/** The document that layers belong to */
+export interface LayerContext extends Reporter {
+  readonly objects: ObjectStore;
+}
+
 /** How deep a rule about layers can go. PDF files can have arrays that contain themselves */
 const MAX_DEPTH = 10;
 /** How many layers and rules to look at for one rule, where some of them use each other many times */
 const MAX_STEPS = 10_000;
 
-/** Make sure that a layer is in the document. Without it, everyone would see what is drawn on it. */
-export function checkLayer({ ref }: { readonly ref: PdfRef }, objects: ObjectStore): void {
-  if (ref.document !== objects) {
+/**
+ * Whether a layer is still in the document. Without it, everyone would see what is drawn on it.
+ *
+ * @param outcome How it goes on without the layer, if that is no reason to stop
+ */
+export function hasLayer(
+  { ref }: { readonly ref: PdfRef },
+  context: LayerContext,
+  outcome: string,
+): boolean {
+  if (ref.document !== context.objects) {
     throw new PdfError("foreign-object", "The layer belongs to another document");
   }
 
   if (ref.value === null) {
-    throw new PdfError("invalid-use", "The layer is not in the document anymore");
+    const message = "The layer is not in the document anymore";
+
+    // A drawing that is left out is something else than a layer that stays as it is
+    context.report(new PdfError("invalid-use", message), [message + outcome], outcome);
   }
+
+  return ref.value !== null;
 }
 
 export class LayerRules {

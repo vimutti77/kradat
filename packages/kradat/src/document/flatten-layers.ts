@@ -2,7 +2,7 @@
 
 import { removeAll } from "../annotations/annotation";
 import { ContentWriter } from "../graphics/content";
-import { checkLayer, LayerRules, type LayerState } from "../graphics/layer-rules";
+import { hasLayer, LayerRules, type LayerState } from "../graphics/layer-rules";
 import { Matrix } from "../graphics/matrix";
 import { WORDS } from "../graphics/tags";
 import { nameOf } from "../graphics/walk-content";
@@ -59,8 +59,9 @@ export function flattenLayers(
   const states = new Map<PdfRef, boolean>();
 
   for (const layer of layers ?? all) {
-    checkLayer(layer, objects);
-    states.set(layer.ref, (as === "print" ? layer.print : undefined) ?? layer.visible);
+    if (hasLayer(layer, context, ". The others are flattened")) {
+      states.set(layer.ref, (as === "print" ? layer.print : undefined) ?? layer.visible);
+    }
   }
 
   // Without a layer, there can still be marks of some that are gone

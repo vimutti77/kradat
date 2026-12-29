@@ -363,8 +363,8 @@ class Background extends Canvas {
   }
 }
 
-function layersOf({ objects }: DocumentContext): PdfLayers | undefined {
-  const catalog = objects.trailer.dict("Root");
+function layersOf(context: DocumentContext): PdfLayers | undefined {
+  const catalog = context.objects.trailer.dict("Root");
 
-  return catalog && new PdfLayers(objects, catalog);
+  return catalog && new PdfLayers(context, catalog);
 }

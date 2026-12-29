@@ -13,7 +13,7 @@ import type { DrawingContext } from "./context";
 import { drawLayout, gradientBoxes, linksOf, partsOf, type TextLink } from "./draw-text";
 import { type Gradient, isGradient, PlacedGradient } from "./gradient";
 import { PdfImage } from "./image";
-import { checkLayer } from "./layer-rules";
+import { hasLayer } from "./layer-rules";
 import { type Box, boxAround, intersect, Matrix, type Point } from "./matrix";
 import { PathWriter } from "./path";
 import {
@@ -529,8 +529,10 @@ export abstract class Canvas {
     }
 
     // Before anything is written, so that nothing is left of it if there is an error
-    if (layer) {
-      checkLayer(layer, this.context.objects);
+    if (layer && !hasLayer(layer, this.context, LEFT_OUT)) {
+      this.drawNowhere(draw);
+
+      return;
     }
 
     const frame = clip === undefined ? undefined : this.clipOf(clip);

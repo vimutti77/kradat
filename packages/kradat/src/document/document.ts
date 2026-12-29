@@ -181,7 +181,7 @@ export class PdfDocument {
       ...{ objects, catalog, pages: () => this.pages },
       report: (...about) => context.report(...about),
     });
-    this.layers = new PdfLayers(objects, catalog);
+    this.layers = new PdfLayers(context, catalog);
     this.form = new PdfForm(context);
     this.security = objects.security;
     this.tree = new PageTree(objects, catalog);

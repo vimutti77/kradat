@@ -470,6 +470,29 @@ describe("Flattening layers", () => {
     expect(everythingIn(pdf)).not.toMatch(/OC|BDC|Secret/);
   });
 
+  it("goes on without what is drawn on layers that are gone, as people use it", () => {
+    const messages: string[] = [];
+    const pdf = PdfDocument.create({ onError: ({ message }) => messages.push(message) });
+    const page = pdf.addPage({ size: SIZE });
+    const [gone, other] = [pdf.layers.add("Gone", { visible: false }), pdf.layers.add("Other")];
+    const drawGone = () => page.drawGroup({ layer: gone }, group => group.drawText("Secret", AT));
+
+    flattenLayers(pdf, { layers: [gone] });
+    drawGone();
+    page.drawText("Open", AT);
+    gone.visible = true;
+    gone.print = true;
+    gone.locked = true;
+    expect(messages).toEqual(Array(4).fill("The layer is not in the document anymore"));
+
+    // The others are flattened anyway
+    flattenLayers(pdf, { layers: [gone, other] });
+    expect(messages).toHaveLength(5);
+    expect(pdf.layers.size).toBe(0);
+    expect(PdfDocument.load(pdf.save()).pages[0].readText().text).toBe("Open");
+    expect(everythingIn(pdf)).not.toMatch(/OC|BDC|Secret|Gone/);
+  });
+
   // The list of resources of the other page became a new one, but the page went on with the old one
   it("lets more be drawn on pages that have the same picture", () => {
     const pdf = PdfDocument.create();
