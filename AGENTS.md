@@ -140,24 +140,35 @@ bundlers leave out as much as with names.
   rely on memory. Say with the options who does it which way, with links, and why Kradat should do the same or not. If you
   found nothing, say that. This is about how it works and what it is called: their code is not for us, see the rules.
 
-## Release
+## Solving a problem
 
-All packages have the same version. A tag publishes them: `.github/workflows/release.yml` runs all tests, puts
-the packages on npm, and makes the release on GitHub.
+1. Find the cause first, and say it in one sentence. What cannot be said yet cannot be solved yet.
+2. Solve the cause, so that the problem cannot happen anymore. A limit, a timeout, a retry, a special case or a guess
+   only makes it rare. Look for a way without them first.
+3. Ask about your own solution: with what input is it still wrong? The logic of the code answers that. Tests and
+   real files that pass do not.
+4. If there is such an input, it is a decision, so ask before you go on. Say what the input is, what happens then, and
+   what a way without it would cost. If it stays, it is not silent: the code reports it, a test shows it, and a
+   comment says why.
+5. If the solution needs a fix itself, go back to 1, and do not mend it.
 
-1. Set the `version` in the `package.json` of each package, and say in `CHANGELOG.md` what is new.
-   `bun run sponsors` brings the sponsors in the readme up to date.
-2. Try it with `bun run test:packages`, commit it, and push it.
-3. Tag the commit, such as `git tag v0.2.0`, and push the tag. If a job fails for reasons of its own, run it again.
+Limits that a format has, or that only stop damaged files from going on forever, need no question, only a comment.
 
-After that, `.github/workflows/site.yml` puts the documentation of that version on
-https://vimutti77.github.io/kradat/. To do so in between, run it by hand: `gh workflow run site.yml`.
+## Before you say it is done
 
-npm takes the packages from this workflow without a password, because it is their trusted publisher there. For
-a new package, that can only be set after a person has published it once, with
-`npm publish ./output/packages/<name>.tgz`.
+- `typecheck`, `lint`, `test` and `test:node` pass. While you work, run only the tests of what you change.
+- So does `site` if the API or `docs/` changed, and `test:packages` if the build or code for one platform did.
+- Say what you did not check, and what failed.
 
-In the repository, all packages are `private`, so that none of them is published without its readme and license.
+## Commits and pull requests
+
+- Titles begin with `feat:`, `fix:`, `docs:`, `perf:`, `refactor:`, `test:`, `chore:` or `ci:`, and go on in lower
+  case, such as `feat: read WOFF2 fonts`.
+- A pull request says what somebody may want to decide, such as names, defaults and looks, also if it is only a fix.
+- What a review asks for goes into the same pull request.
+- Ask before you merge, push a tag or publish. A tag puts the packages on npm: [RELEASING.md](RELEASING.md) says how
+  to make a release.
+- The repository is public: no private paths, mail addresses or private files, also not in tests.
 
 ## Rules
 

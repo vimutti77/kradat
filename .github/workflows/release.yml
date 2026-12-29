@@ -1,4 +1,4 @@
-# Publishes the version that a tag names. AGENTS.md says how to make a release
+# Publishes the version that a tag names. RELEASING.md says how to make a release
 name: Release
 
 on:
