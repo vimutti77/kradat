@@ -186,8 +186,12 @@ describe("TrueType fonts", () => {
     expect(() => TrueTypeFont.read(Uint8Array.from(u32(0x774f4632)))).toThrow("WOFF2");
 
     const { glyf: _, ...tables } = trueTypeTables(GLYPHS);
+    const checkWith = (changed: object) => (): void =>
+      TrueTypeFont.read(joinTables({ ...tables, ...changed })).check();
 
-    expect(() => TrueTypeFont.read(joinTables(tables)).check()).toThrow("has no table glyf");
+    expect(checkWith({})).toThrow("has no complete table glyf");
+    // Writing the document failed only at the end, because the numbers to change were not there
+    expect(checkWith({ glyf: [0], head: tables.head.slice(0, 40) })).toThrow("table head");
   });
 });
 

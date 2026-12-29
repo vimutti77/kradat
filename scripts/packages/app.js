@@ -6,6 +6,7 @@
 import { harfbuzz } from "@kradat/plugin-harfbuzz";
 import { thaiBreak } from "@kradat/plugin-thai-break";
 import { checkSignatures, readP12, sign } from "@kradat/sign";
+import { standards } from "@kradat/standards";
 import { Font, PdfDocument, PdfError } from "kradat";
 
 /** @param {(name: string) => Promise<Uint8Array | ArrayBuffer>} load Gives the bytes of a file */
@@ -53,6 +54,24 @@ export async function run(load) {
   const [check] = await checkSignatures(signed);
   const merged = PdfDocument.merge([signed, PdfDocument.create()]);
   const attachment = merged.attachments.get("bill.xml")?.data ?? new Uint8Array(0);
+  const archive = PdfDocument.create({ plugins: [standards()] });
+
+  archive.standards = ["PDF/A-3u"];
+  archive.addPage().drawText("Invoice", { ...place, y: 40 });
+
+  const kept = PdfDocument.load(archive.save()).standards;
+  let refused = "";
+  const wrong = PdfDocument.create({
+    plugins: [standards()],
+    onError: ({ code }) => {
+      refused = code;
+    },
+  });
+
+  wrong.standards = ["PDF/A-3u"];
+  wrong.addPage().drawText("Invoice", { x: 40, y: 40 });
+
+  const notKept = PdfDocument.load(wrong.save()).standards;
   // The types say that this is possible, which is not so for all arrays of bytes
   const blob = new Blob([file, signed, attachment, check.signedFile]);
 
@@ -65,6 +84,7 @@ export async function run(load) {
     name: merged.form.textField("name").value,
     attachment: new TextDecoder().decode(attachment),
     isComplete: blob.size === file.length + 2 * signed.length + attachment.length,
+    standards: [kept, refused, notKept],
     signature: [check.isIntact, check.reason, check.certificate?.name],
   };
 }

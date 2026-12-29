@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { deflateRawSync, deflateSync, inflateSync } from "node:zlib";
 
-import { ascii } from "./bytes";
+import { ascii, sameBytes } from "./bytes";
 import { deflate, inflate } from "./flate";
 
 const text = ascii("the quick brown fox jumps over the lazy dog. ".repeat(200));
@@ -63,6 +63,30 @@ describe("deflate", () => {
 
   it("compresses about as well as zlib", () => {
     expect(deflate(text).length).toBeLessThan(deflateSync(text).length * 1.05);
+  });
+
+  // Places behind a long match were remembered in the wrong order. Each match was then one of the
+  // match before, 257 bytes away instead of 1, and took more than four times as many bits
+  it("compresses long runs as well as zlib", () => {
+    const zeros = new Uint8Array(1_000_000);
+
+    expect(deflate(zeros).length).toBeLessThan(deflateSync(zeros).length * 1.05);
+  });
+
+  it("works for data of every size", () => {
+    // The tables grow with the data up to the window of 2^15 bytes
+    const around = Array.from({ length: 11 }, (_, i) => 2 ** (i + 6)).flatMap(n => [
+      n - 1,
+      n,
+      n + 1,
+    ]);
+    const data = Uint8Array.from({ length: 2 ** 16 + 1 }, (_, i) => ((i * i) % 251) & (i >> 7));
+
+    for (const size of [...Array(40).keys(), ...around]) {
+      const part = data.subarray(0, size);
+
+      expect(sameBytes(new Uint8Array(inflateSync(deflate(part))), part)).toBe(true);
+    }
   });
 
   it("hardly grows data that cannot be compressed", () => {

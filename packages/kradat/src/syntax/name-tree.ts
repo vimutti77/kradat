@@ -1,10 +1,12 @@
 /** Name trees: sorted maps from strings to objects (ISO 32000-1, 7.9.6). */
 
 import type { ObjectStore } from "./store";
-import { deref, PdfDict, PdfString, type PdfValue } from "./values";
+import { deref, PdfDict, PdfString, type PdfValue, toDict } from "./values";
 
 /** Entries in one node */
 const NODE_SIZE = 64;
+/** Damaged files can have nodes that contain themselves */
+const MAX_DEPTH = 32;
 
 /** All entries, by the text of their names. The first one counts if there are several. */
 export function readNameTree(root: PdfDict | undefined): Map<string, PdfValue> {
@@ -39,6 +41,60 @@ export function readNameTree(root: PdfDict | undefined): Map<string, PdfValue> {
   }
 
   return entries;
+}
+
+/**
+ * The entry with a name. If the tree is in order, this does not read all of it: books can have
+ * thousands of links, and as many names that they lead to.
+ */
+export const findInNameTree = (root: PdfDict | undefined, name: PdfString): PdfValue | undefined =>
+  search(root, name.bytes) ?? readNameTree(root).get(name.text);
+
+function search(root: PdfDict | undefined, name: Uint8Array): PdfValue | undefined {
+  let node = root;
+
+  for (let depth = 0; node && depth < MAX_DEPTH; depth++) {
+    const names = node.array("Names");
+
+    if (names) {
+      const i = 2 * firstIndex(names.length >> 1, at => !(order(names[2 * at], name) < 0));
+
+      return order(names[i], name) === 0 ? names[i + 1] : undefined;
+    }
+
+    const kids = node.array("Kids") ?? [];
+    const last = (kid: PdfValue) => toDict(kid)?.array("Limits")?.[1];
+
+    // The first one that does not end before the name
+    node = toDict(kids[firstIndex(kids.length, at => !(order(last(kids[at]), name) < 0))]);
+  }
+
+  return undefined;
+}
+
+/** The first number for which something is true, if it is so for all numbers after it, too. */
+function firstIndex(count: number, isTrue: (index: number) => boolean): number {
+  let low = 0;
+  let high = count;
+
+  while (low < high) {
+    const middle = (low + high) >> 1;
+
+    if (isTrue(middle)) {
+      high = middle;
+    } else {
+      low = middle + 1;
+    }
+  }
+
+  return low;
+}
+
+/** Negative if a value comes before a name, and `NaN` if it is no name. */
+function order(value: PdfValue | undefined, name: Uint8Array): number {
+  const other = deref(value);
+
+  return other instanceof PdfString ? compareBytes(other.bytes, name) : NaN;
 }
 
 /** Make a tree. Gives undefined if there is nothing to put into it. */

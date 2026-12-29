@@ -1,7 +1,7 @@
 /** Puts the glyphs of a page together to words and lines, in the order that people read them. */
 
 import { balanceOf, isTurned, signsBehindLetters, toReadingOrder } from "./direction";
-import { clustersOf, isBlank, isMark } from "./letters";
+import { clustersOf, isBlank, isMark, joinText } from "./letters";
 import { type PlacedGlyph, sizeOf } from "./read-glyphs";
 
 /** A glyph in its line: `start` and `end` go along the line, whatever its angle is */
@@ -204,14 +204,12 @@ function turnAround(fragment: GlyphLine): GlyphLine[] {
       ];
 }
 
-const textOf = ({ glyphs }: GlyphLine): string => glyphs.map(({ text }) => text).join("");
-
 /** Leave out text that is drawn again nearly at the same place, for a shadow or to make it bold. */
 function withoutCopies(fragments: GlyphLine[]): GlyphLine[] {
   const places = new Map<string, GlyphLine[]>();
 
   return fragments.filter(fragment => {
-    const text = textOf(fragment);
+    const text = joinText(fragment.glyphs);
     const others = places.get(text) ?? [];
     const { start, baseline, size } = fragment;
 
@@ -475,7 +473,10 @@ function areColumns(rows: readonly Row[], middle: number): boolean {
  * @param isApart Whether it is known that they are written one after the other
  */
 function isRunningText(rows: readonly Row[], isApart: boolean): boolean {
-  const all = rows.flat().map(textOf).join("");
+  const all = rows
+    .flat()
+    .map(({ glyphs }) => joinText(glyphs))
+    .join("");
   const letters = all.match(/[\p{L}\p{M}]/gu)?.length ?? 0;
 
   if (
@@ -624,28 +625,45 @@ function withSpaces({ glyphs, size }: GlyphLine, hasSpaces: boolean): LineGlyph[
  * @param hasSpaces Whether there are spaces on the page, so that words do not need a gap
  */
 function spacingOf(glyphs: readonly LineGlyph[], size: number, hasSpaces: boolean): number {
-  const letters = clustersOf(glyphs);
-  const gaps = letters.slice(1).map((letter, i) => ({
-    // Signs can be anywhere around their letter
-    gap: letter[0].start - Math.max(...letters[i].map(({ end }) => end)),
-    glyph: letter[0],
-    before: letters[i][0],
-  }));
-  const between = gaps
-    .filter(({ glyph, before }) => !isBlank(glyph.text) && !isBlank(before.text))
-    .map(({ gap }) => gap)
-    .sort((a, b) => a - b);
-  const middle = between[between.length >> 1] ?? 0;
+  const between: number[] = [];
+  let hasBlank = false;
+  let widest = -Infinity;
+  let before: LineGlyph[] | undefined;
 
-  if (between.length < (hasSpaces ? 2 : 3) || middle < size * SPACE * 0.5) {
+  for (const letter of clustersOf(glyphs)) {
+    const [{ text, start }] = letter;
+
+    if (before) {
+      // Signs can be anywhere around their letter
+      const gap = start - before.reduce((end, glyph) => Math.max(end, glyph.end), -Infinity);
+
+      widest = Math.max(widest, gap);
+
+      if (isBlank(text)) {
+        hasBlank = true;
+      } else if (!isBlank(before[0].text)) {
+        between.push(gap);
+      }
+    }
+
+    before = letter;
+  }
+
+  const least = size * SPACE * 0.5;
+
+  // In most text, the gap in the middle is as small as that. Counting tells without sorting them
+  if (
+    between.length < (hasSpaces ? 2 : 3) ||
+    between.filter(gap => gap < least).length > between.length >> 1
+  ) {
     return 0;
   }
 
+  const middle = between.sort((a, b) => a - b)[between.length >> 1];
   const isEven =
     between.filter(gap => Math.abs(gap - middle) < size * 0.1).length > between.length * 0.6;
   // If all gaps are the same, they are the spaces between short words
-  const hasWords =
-    hasSpaces || gaps.some(({ gap, glyph }) => isBlank(glyph.text) || gap > middle + size * SPACE);
+  const hasWords = hasSpaces || hasBlank || widest > middle + size * SPACE;
 
   return isEven && hasWords ? middle : 0;
 }

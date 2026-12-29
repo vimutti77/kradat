@@ -256,7 +256,7 @@ describe("Replacing glyphs", () => {
     // "a" in front of the other form becomes that form, too
     const reverse: LookupSource = {
       type: 8,
-      subtables: [subtable(1, coverage(A), 0, 1, coverage(ALT, I), 1, ALT)],
+      subtables: [subtable(1, coverage(A), 0, 1, coverage(I, ALT), 1, ALT)],
     };
 
     expect(shape({ gsub: [reverse] }, "aaai")).toEqual([ALT, ALT, ALT, I]);
@@ -279,6 +279,47 @@ describe("Replacing glyphs", () => {
     const circle: LookupSource = { type: 5, subtables: [subtable(3, 1, 1, coverage(A), 0, 0)] };
 
     expect(shape({ gsub: [circle] }, "a")).toEqual([A]);
+  });
+});
+
+// All of these took minutes, or all memory
+describe("Damaged tables", () => {
+  it("can have thousands of glyphs again and again", () => {
+    const ranges = Array.from({ length: 300 }, () => [100, 0xffff, 0]).flat();
+    const part = subtable(2, [2, 300, ...ranges].flatMap(u16), 0);
+
+    expect(
+      shape({ gsub: [{ type: 1, subtables: Array.from({ length: 30 }, () => part) }] }, "a"),
+    ).toEqual([A]);
+  });
+
+  it("can start each other again and again", () => {
+    const actions = Array.from({ length: 20 }, () => [0, 0]).flat();
+    const circle: LookupSource = {
+      type: 5,
+      subtables: [subtable(3, 1, 20, coverage(A), ...actions)],
+    };
+
+    expect(shape({ gsub: [circle] }, "aaa")).toEqual([A, A, A]);
+  });
+
+  it("can have thousands of rules for thousands of glyphs", () => {
+    const rules = Array.from({ length: 20_000 }, () => 20_000).flatMap(u16);
+
+    expect(
+      shape({ gsub: [{ type: 5, subtables: [subtable(1, coverage(A), 1, rules)] }] }, "a"),
+    ).toEqual([A]);
+  });
+
+  it("can make a glyph longer again and again", () => {
+    const longer: LookupSource = {
+      type: 2,
+      subtables: [
+        subtable(1, coverage(A), 1, [40, ...Array.from({ length: 40 }, () => A)].flatMap(u16)),
+      ],
+    };
+
+    expect(shape({ gsub: [longer, longer, longer] }, "a")).toHaveLength(40);
   });
 });
 

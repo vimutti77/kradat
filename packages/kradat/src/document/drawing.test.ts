@@ -369,6 +369,18 @@ describe("Text on a page", () => {
     ]);
   });
 
+  it("has no line below the space where it goes on in the next line", () => {
+    const boxes = (options: object) =>
+      drawn(page => page.drawText("aa bb  ", { x: 0, y: 0, size: 10, underline: true, ...options }))
+        .filter(line => line.endsWith("re"))
+        .map(line => Number(line.split(" ")[2]));
+
+    // Each "a" and "b" is 5.56 wide, and a space 2.78. It was below the space, and stood out
+    expect(boxes({ width: 15 })).toEqual([11.12, 16.68]);
+    // Spaces that somebody wants to have a line, such as in a form to print, still have one
+    expect(boxes({})).toEqual([30.58]);
+  });
+
   it("can be measured before it is drawn", () => {
     const pdf = PdfDocument.create();
     const page = pdf.addPage();
