@@ -9,6 +9,7 @@ import type { Color } from "../graphics/color";
 import type { TableOptions, TableRow } from "../graphics/table";
 import { PdfError } from "../syntax/errors";
 import { decodeStream } from "../syntax/filters";
+import { readText } from "../text/read-text";
 import { PdfDocument } from "./document";
 import type { PdfPage } from "./page";
 import { pageContent } from "./page-content";
@@ -699,14 +700,14 @@ describe("wrong values elsewhere", () => {
     page.drawText("a", { x: 10, y: 10 });
 
     for (const searchEffortLimit of [-1, Number.NaN]) {
-      expect(page.readText({ columns: { searchEffortLimit } }).text).toBe("a");
+      expect(readText(page, { columns: { searchEffortLimit } }).text).toBe("a");
       expect(warnings.pop()).toContain(
         `The searchEffortLimit for columns cannot be ${searchEffortLimit}`,
       );
     }
 
     process.env.NODE_ENV = "development";
-    expect(() => page.readText({ columns: { searchEffortLimit: -1 } })).toThrow(PdfError);
+    expect(() => readText(page, { columns: { searchEffortLimit: -1 } })).toThrow(PdfError);
   });
 
   it("have the nearest one in form fields", () => {

@@ -23,6 +23,7 @@ Names without `()` are properties. Those marked with ✎ can be changed.
 
 ```ts
 import {
+  findText,
   flattenLayers,
   Font,
   inch,
@@ -31,6 +32,8 @@ import {
   PdfDocument,
   PdfError,
   PdfImage,
+  readImages,
+  readText,
   redact,
 } from "kradat";
 ```
@@ -61,20 +64,19 @@ The `permissions` are `print`, `printHighQuality`, `modify`, `copy`, `annotate`,
 
 ### Pages
 
-|                                      | What it does                                                                                    |
-| ------------------------------------ | ----------------------------------------------------------------------------------------------- |
-| `pdf.pages`                          | All pages                                                                                       |
-| `pdf.addPage()`                      | Add an empty page. Options: `size`, `landscape`, `rotation`, `at`, `continuePageLabels`         |
-| `pdf.removePage(page)`               | Remove a page, or the one with this number                                                      |
-| `pdf.movePage(page, to)`             | Move a page                                                                                     |
-| `pdf.addPagesFrom(other)`            | Copy pages of another document. Options: `pages`, `at`, `bookmarks`, `continuePageLabels`       |
-| `pdf.extractPages([0, 1])`           | Make a new document from some of the pages. Options: `keepPageLabels`, `keepTags`               |
-| `pdf.pageLabels` ✎                   | [How viewers number pages](documents.md#number-the-pages): `from`, `style`, `prefix`, `start`   |
-| `pdf.find(query)`                    | Find text on all pages. Each match has its `page`, and what is in [Reading text](#reading-text) |
-| `redact(pdf.find(query))`            | [Take it out](documents.md#black-out-names-and-numbers) of the file for good. Options: `fill`   |
-| `pdf.layoutText(text)`               | Measure text before you draw it. Options: those of [text](#options-for-text)                    |
-| `pdf.createStamp({ width, height })` | Make a drawing to use many times. It has the methods in [Drawing](#drawing)                     |
-| `pdf.flatten()`                      | Make form fields and comments a part of the pages                                               |
+|                                      | What it does                                                                                  |
+| ------------------------------------ | --------------------------------------------------------------------------------------------- |
+| `pdf.pages`                          | All pages                                                                                     |
+| `pdf.addPage()`                      | Add an empty page. Options: `size`, `landscape`, `rotation`, `at`, `continuePageLabels`       |
+| `pdf.removePage(page)`               | Remove a page, or the one with this number                                                    |
+| `pdf.movePage(page, to)`             | Move a page                                                                                   |
+| `pdf.addPagesFrom(other)`            | Copy pages of another document. Options: `pages`, `at`, `bookmarks`, `continuePageLabels`     |
+| `pdf.extractPages([0, 1])`           | Make a new document from some of the pages. Options: `keepPageLabels`, `keepTags`             |
+| `pdf.pageLabels` ✎                   | [How viewers number pages](documents.md#number-the-pages): `from`, `style`, `prefix`, `start` |
+| `redact(findText(pdf, query))`       | [Take it out](documents.md#black-out-names-and-numbers) of the file for good. Options: `fill` |
+| `pdf.layoutText(text)`               | Measure text before you draw it. Options: those of [text](#options-for-text)                  |
+| `pdf.createStamp({ width, height })` | Make a drawing to use many times. It has the methods in [Drawing](#drawing)                   |
+| `pdf.flatten()`                      | Make form fields and comments a part of the pages                                             |
 
 `addPagesFrom()` gives the new `pages`, and what got another name: `renamedFields` and
 `renamedAttachments`, each with `from` and `to`.
@@ -168,8 +170,6 @@ see, in points of 1/72 inch.
 | `page.rotation` ✎    | `0`, `90`, `180` or `270`                                                                              |
 | `page.background`    | Draws behind what the page has                                                                         |
 | `page.annotations`   | [Links and comments](#links-and-comments)                                                              |
-| `page.readText()`    | [The text](#reading-text)                                                                              |
-| `page.readImages()`  | [The images](#reading-images)                                                                          |
 | `redact(page, area)` | [Take everything out](documents.md#black-out-names-and-numbers) of an area for good. Options: `fill`   |
 | `page.cropBox` ✎     | The part that viewers show. Also `mediaBox`, `bleedBox`, `trimBox` and `artBox`, all with `y` going up |
 | `page.matrix`        | Turns positions into the coordinates of the PDF file                                                   |
@@ -284,10 +284,19 @@ Those from `align` on are also for `columns` and `headStyle`.
 
 ### Reading text
 
-What `page.readText()` gives: a `PageText`. Guide: [Reading text](reading-text.md)
+Guide: [Reading text](reading-text.md)
 
-It has the option [`columns`](reading-text.md#columns-and-tables): `false` reads row by row, and `{ searchEffortLimit }`
-says how much to do to find columns. Defaults to 50,000.
+|                        | What it does                                                                 |
+| ---------------------- | ---------------------------------------------------------------------------- |
+| `readText(page)`       | Read the text of a page: a `PageText`. Option: `columns`                     |
+| `findText(pdf, query)` | Find text on all pages. A match has what `text.find()` gives, and its `page` |
+
+These and `readImages()` are functions and not methods, so that bundlers leave them out of apps that do not need them.
+
+The option [`columns`](reading-text.md#columns-and-tables) can be `false`, to read row by row, or `{ searchEffortLimit }`,
+which says how much to do to find columns. Defaults to 50,000.
+
+A `PageText` has:
 
 |                     | What it is                                                                                                     |
 | ------------------- | -------------------------------------------------------------------------------------------------------------- |
@@ -300,7 +309,7 @@ A `box` has `x`, `y`, `width` and `height`. A `quad` has four corners, for text 
 
 ### Reading images
 
-`page.readImages()` gives a list of `PageImage`. Guide: [Images](reading-text.md#images)
+`readImages(page)` gives a list of `PageImage`. Guide: [Images](reading-text.md#images)
 
 |                  | What it is                                                                         |
 | ---------------- | ---------------------------------------------------------------------------------- |

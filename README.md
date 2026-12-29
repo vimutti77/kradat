@@ -93,8 +93,10 @@ const bytes = pdf.save();
 ### Read the text
 
 ```ts
+import { PdfDocument, readText } from "kradat";
+
 for (const page of PdfDocument.load(file).pages) {
-  console.log(page.readText().text);
+  console.log(readText(page).text);
 }
 ```
 
@@ -134,10 +136,11 @@ it, or only through its low-level objects.
 | Draw HTML                         | –       | –                | –                  | –                         | –                  | in browsers    |
 | PDF/A                             | ✓       | –                | –                  | ✓                         | ✓                  | –              |
 | Tags for screen readers           | ✓       | –                | –                  | –                         | ✓                  | –              |
-| Size in browsers, with fonts      | 187 KB  | 259 KB           | 502 KB             | 399 KB                    | 229 KB             | 131 KB         |
+| Size in browsers, with fonts      | 151 KB  | 259 KB           | 502 KB             | 399 KB                    | 229 KB             | 131 KB         |
 
 Compared in December 2026, with LibPDF 0.5.4, pdf-lib 1.17.1, @cantoo/pdf-lib 2.11.1, PDFKit 0.21.0 and jsPDF 4.2.1.
-The size is that of the code for writing with a font file, minified and compressed with gzip.
+The size is that of the code for writing with a font file, minified and compressed with gzip. Kradat needs 10 KB more to
+read text, and 28 KB more for images.
 With Kradat, signatures take `@kradat/sign`, PDF/A takes `@kradat/standards`, SVG files take `@kradat/svg`, WOFF2 fonts
 take `@kradat/woff2`, and Arabic takes `@kradat/plugin-harfbuzz`. Font files take one more package with the two pdf-libs.
 Is something wrong or out of date? [Tell us](https://github.com/vimutti77/kradat/issues).

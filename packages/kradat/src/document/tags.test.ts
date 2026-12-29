@@ -24,6 +24,7 @@ import {
   type PdfValue,
   toDict,
 } from "../syntax/values";
+import { readText } from "../text/read-text";
 import { type LoadOptions, PdfDocument } from "./document";
 import type { PdfPage } from "./page";
 import { pageContent } from "./page-content";
@@ -2337,7 +2338,7 @@ describe("Documents that were loaded", () => {
     );
     pdf.addPage({ size: SIZE }).drawPage(pdf.pages[0], { x: 0, y: 0, alt: "The first page" });
 
-    expect(saved(pdf).pages[1].readText().text).toBe("Real");
+    expect(readText(saved(pdf).pages[1]).text).toBe("Real");
   });
 
   it("can have any number of elements in each other", () => {

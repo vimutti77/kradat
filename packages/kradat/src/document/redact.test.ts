@@ -13,10 +13,12 @@ import { describe, expect, it } from "bun:test";
 import { readFileSync } from "node:fs";
 
 import { sampleAt, WIDTH } from "../../fixtures/jpeg2000/picture";
+import { readImages } from "../graphics/page-image";
 import { PdfError } from "../syntax/errors";
 import { decodeStream } from "../syntax/filters";
 import { deref, type PdfDict, PdfStream, toDict } from "../syntax/values";
 import type { Area } from "../text/page-text";
+import { findText, readText } from "../text/read-text";
 import { type LoadOptions, PdfDocument } from "./document";
 import { pageContent } from "./page-content";
 import { redact } from "./redact";
@@ -144,18 +146,18 @@ describe("Taking text out of a page", () => {
     const pdf = load(text);
     const [page] = pdf.pages;
 
-    redact(page, page.readText().find("Gone"));
+    redact(page, readText(page).find("Gone"));
 
-    expect(page.readText().text).toBe("Above\nBelow");
+    expect(readText(page).text).toBe("Above\nBelow");
   });
 
   it("takes several areas out, also what goes over two lines", () => {
     const pdf = load("BT /F 10 Tf 12 TL 20 70 Td (The number is) Tj T* (1234 and 5678) Tj ET");
     const [page] = pdf.pages;
 
-    redact(page, [...page.readText().find("is 1234"), ...page.readText().find("5678")]);
+    redact(page, [...readText(page).find("is 1234"), ...readText(page).find("5678")]);
 
-    expect(page.readText().text).toBe("The number\nand");
+    expect(readText(page).text).toBe("The number\nand");
     expect(everythingIn(pdf)).not.toMatch(/1234|5678/);
   });
 
@@ -183,7 +185,7 @@ describe("Taking text out of a page", () => {
 
       redact(thai.pages[0], area);
 
-      return thai.pages[0].readText().text;
+      return readText(thai.pages[0]).text;
     };
 
     expect(after(at(20, 48, 6, 10))).toBe("ขี");
@@ -265,7 +267,7 @@ describe("Taking text out of a page", () => {
     );
     const [page] = pdf.pages;
 
-    redact(page, page.readText().find("two"));
+    redact(page, readText(page).find("two"));
 
     expect(contentOf(pdf)).toBe("BT /F 10 Tf 120 150 Td [(One )-1800( three)] TJ ET");
   });
@@ -279,7 +281,7 @@ describe("Taking text out of a page", () => {
 
   // All that was read after that had a font, also in other documents
   it("changes nothing for texts without a font elsewhere", () => {
-    const read = () => load("BT 20 50 Td (No font) Tj ET").pages[0].readText().text;
+    const read = () => readText(load("BT 20 50 Td (No font) Tj ET").pages[0]).text;
 
     expect(read()).toBe("");
     left("BT 20 50 Td (Secret) Tj ET", at(10, 40, 100, 20));
@@ -540,7 +542,7 @@ describe("Taking pictures out of a page", () => {
   const image = (data: string, entries = GRAY, [width, height] = [4, 2]) =>
     streamSource(data, `/Type/XObject/Subtype/Image/Width ${width}/Height ${height}${entries}`);
   const pixelsOf = (pdf: PdfDocument): number[][] =>
-    readPngFile(pdf.pages[0].readImages()[0].toFile()!.data).rows.map(row => [...row]);
+    readPngFile(readImages(pdf.pages[0])[0].toFile()!.data).rows.map(row => [...row]);
   // Its right half
   const half = at(30, 5, 30, 30);
 
@@ -666,7 +668,7 @@ describe("Taking pictures out of a page", () => {
 
       redact(pdf.pages[0], at(5, 5, 25, 30));
 
-      const png = readPngFile(PdfDocument.load(pdf.save()).pages[0].readImages()[0].toFile()!.data);
+      const png = readPngFile(readImages(PdfDocument.load(pdf.save()).pages[0])[0].toFile()!.data);
       const count = png.rows[0].length / png.width;
       const pixel = (x: number, y: number) => [...png.rows[y].slice(x * count, (x + 1) * count)];
 
@@ -780,7 +782,7 @@ describe("Taking pictures out of a page", () => {
 
     // But all of it can go
     redact(page, at(5, 5, 60, 30));
-    expect(page.readImages()).toHaveLength(0);
+    expect(readImages(page)).toHaveLength(0);
   });
 
   it("does not ask for an option that it does not have if a picture is too large", () => {
@@ -836,7 +838,7 @@ describe("Taking parts of drawings out that are used again", () => {
 
     redact(page, at(44, 15, 30, 20));
 
-    expect(page.readText().text).toBe("One two\nOne");
+    expect(readText(page).text).toBe("One two\nOne");
   });
 
   // Nobody sees it, but `readText()` finds it there, and it can be copied
@@ -848,7 +850,7 @@ describe("Taking parts of drawings out that are used again", () => {
       ),
     });
 
-    redact(pdf.find("Secret"));
+    redact(findText(pdf, "Secret"));
 
     expect(everythingIn(pdf)).not.toContain("Secret");
   });
@@ -910,7 +912,7 @@ describe("Taking parts of drawings out that are used again", () => {
     redact(pdf.pages[0], at(0, 0, 200, 100));
 
     expect(everythingIn(pdf)).not.toContain("Secret");
-    expect(PdfDocument.load(pdf.save()).pages[1].readText().text).toBe("Shown");
+    expect(readText(PdfDocument.load(pdf.save()).pages[1]).text).toBe("Shown");
   });
 
   it("does not leave it in the resources of objects, and not in copies of a page", () => {
@@ -1067,7 +1069,7 @@ describe("What belongs to the text of a page", () => {
 
     // The text is gone with its element. What is left of it must not look like a text without a tag
     expect(contentOf(pdf)).toMatch(/\/Artifact BMC q BT [^()<>]* TJ ET Q EMC \/P <<\/MCID 1>> BDC/);
-    expect(PdfDocument.load(pdf.save()).pages[0].readText().text).toBe("Shown");
+    expect(readText(PdfDocument.load(pdf.save()).pages[0]).text).toBe("Shown");
   });
 
   // The words stayed in the list of the other page
@@ -1089,11 +1091,11 @@ describe("What belongs to the text of a page", () => {
         });
       }
 
-      redact(page, page.readText().find("Secret"));
+      redact(page, readText(page).find("Secret"));
 
       expect(tagsOf(pdf)).toBe("Document(Figure)");
       expect(everythingIn(pdf)).not.toMatch(/Secret/);
-      expect(pdf.pages[0].readText().text).toBe("Shown");
+      expect(readText(pdf.pages[0]).text).toBe("Shown");
     }
   });
 
@@ -1142,7 +1144,7 @@ describe("What belongs to the text of a page", () => {
     expect(numberOf(whole, "StructParent")).toBeGreaterThan(0);
     expect(everythingIn(whole)).not.toMatch(/Alt ?\(Secret\)/);
     // The part leads to what is on the page now
-    expect(PdfDocument.load(whole.save()).pages.map(page => page.readText().text)).toEqual([
+    expect(PdfDocument.load(whole.save()).pages.map(page => readText(page).text)).toEqual([
       "Shown",
       "Secret\nShown",
     ]);
@@ -1205,15 +1207,15 @@ describe("What belongs to the text of a page", () => {
     const head = [["Name", "Price"]];
 
     page.drawTable([["Secret", "7"]], { x: 10, y: 10, width: 180, size: 10, head });
-    redact(page, page.readText().find("Secret"));
+    redact(page, readText(page).find("Secret"));
 
     const table = "Table(TR(TH TH) TR(TD TD))";
 
     expect(tagsOf(pdf)).toBe(`Document(${table})`);
-    redact(page, page.readText().find(/Name|7/));
+    redact(page, readText(page).find(/Name|7/));
     expect(tagsOf(pdf)).toBe(`Document(${table})`);
     // Nothing is left
-    redact(page, page.readText().find("Price"));
+    redact(page, readText(page).find("Price"));
     expect(tagsOf(pdf)).toBe("Document");
     expect(everythingIn(pdf)).not.toMatch(/\/(Table|TR|TD|TH)\b/);
   });
@@ -1285,7 +1287,7 @@ describe("Pages with parts that are taken out", () => {
 
     expect(contentOf(pdf)).toContain("0 0 0 rg 20 40 m 38 40 l 38 60 l 20 60 l h f");
     expect(contentOf(pdf)).toContain("1 0 0 rg 44 40 m 62 40 l 62 60 l 44 60 l h f");
-    expect(page.readText().text).toBe("");
+    expect(readText(page).text).toBe("");
   });
 
   it("can stay without a color", () => {
@@ -1302,14 +1304,14 @@ describe("Pages with parts that are taken out", () => {
       pdf.addPage({ size: { width: 200, height: 100 } }).drawText(text, { x: 10, y: 20 });
     }
 
-    redact(pdf.find(/\d\d/));
+    redact(findText(pdf, /\d\d/));
     redact({ page: pdf.pages[1], x: 0, y: 0, width: 200, height: 100 }, { fill: false });
     // Nothing was found
-    redact(pdf.find("Four"));
-    redact(pdf.find("Four").at(0));
+    redact(findText(pdf, "Four"));
+    redact(findText(pdf, "Four").at(0));
     redact(pdf.pages[2], undefined);
 
-    expect(pdf.pages.map(page => page.readText().text)).toEqual(["One", "", "Three  and"]);
+    expect(pdf.pages.map(page => readText(page).text)).toEqual(["One", "", "Three  and"]);
   });
 
   it("are not at places that cannot be", () => {
@@ -1346,7 +1348,7 @@ describe("Pages with parts that are taken out", () => {
     redact(page, { x: 0, y: 10, width: 100, height: 40 });
     page.drawText("Public", { x: 10, y: 20 });
 
-    expect(PdfDocument.load(pdf.save()).pages[0].readText().text).toBe("Public");
+    expect(readText(PdfDocument.load(pdf.save()).pages[0]).text).toBe("Public");
     expect(everythingIn(pdf)).not.toContain("Secret");
   });
 });

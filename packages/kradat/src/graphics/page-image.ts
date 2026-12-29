@@ -1,5 +1,9 @@
-/** The images that a page shows. */
+/**
+ * The images that a page shows. Reading them is a function and not a method of the page, so that
+ * bundlers leave it out of apps that do not need it.
+ */
 
+import type { PdfPage } from "../document/page";
 import { type PdfDict, type PdfRef, PdfStream, type PdfValue } from "../syntax/values";
 import type { Quad } from "../text/page-text";
 import type { DrawingContext } from "./context";
@@ -280,14 +284,17 @@ const toNumber = (value: PdfValue | undefined): number => (typeof value === "num
 const tileStart = (point: number, step: number): number =>
   step === 0 ? 0 : Math.floor(point / Math.abs(step)) * Math.abs(step);
 
-export function readImages(
-  context: DrawingContext,
-  content: Uint8Array,
-  options: WalkOptions,
-): PageImage[] {
-  const reader = new ImageReader(context, options);
+/**
+ * Read the images that a page shows, as it is now, in the order that it draws them. Images in
+ * hidden layers and in annotations are not part of them.
+ *
+ * @param page A page of a document, such as `pdf.pages[0]`
+ */
+export function readImages(page: PdfPage): PageImage[] {
+  const { shownContent, walkOptions } = page;
+  const reader = new ImageReader(page.context, walkOptions);
 
-  reader.read(content, options.resources, options.matrix);
+  reader.read(shownContent, walkOptions.resources, walkOptions.matrix);
 
   return reader.images;
 }

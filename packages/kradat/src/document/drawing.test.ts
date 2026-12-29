@@ -9,6 +9,7 @@ import type { Gradient } from "../graphics/gradient";
 import { Matrix } from "../graphics/matrix";
 import { readContent } from "../graphics/read-content";
 import { PdfDict, PdfName, PdfStream, PdfString, type PdfValue } from "../syntax/values";
+import { readText } from "../text/read-text";
 import { PdfDocument } from "./document";
 import type { PdfPage } from "./page";
 import { pageContent } from "./page-content";
@@ -1059,7 +1060,7 @@ describe("Stamps", () => {
     pdf.save();
     stamp.drawText("and more", { x: 0, y: 20, size: 4 });
 
-    expect(PdfDocument.load(pdf.save()).pages[0].readText().text).toBe(
+    expect(readText(PdfDocument.load(pdf.save()).pages[0]).text).toBe(
       "The same words, the same words, the same words\nand more",
     );
   });

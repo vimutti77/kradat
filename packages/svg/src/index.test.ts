@@ -1,6 +1,6 @@
 import { bytesOf, textOf } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
-import { type Color, PdfDocument, PdfError, toDict } from "kradat";
+import { type Color, PdfDocument, PdfError, readText, toDict } from "kradat";
 
 import { contentOf, newPage, svgOf } from "./drawn";
 import { drawSvg, Svg, type SvgOptions } from "./index";
@@ -53,7 +53,7 @@ describe("Files that cannot be drawn", () => {
 
     other.drawText("After it", at);
 
-    const [line] = PdfDocument.load(pdf.save()).pages[1].readText().lines;
+    const [line] = readText(PdfDocument.load(pdf.save()).pages[1]).lines;
 
     expect([line.text, Math.round(line.box.x)]).toEqual(["After it", at.x]);
   });

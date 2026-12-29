@@ -10,7 +10,16 @@ import {
   trueTypeTables,
 } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
-import { DictOp, Font, PdfDocument, type PdfError, type TrueTypeFont, u16, u32 } from "kradat";
+import {
+  DictOp,
+  Font,
+  PdfDocument,
+  type PdfError,
+  readText,
+  type TrueTypeFont,
+  u16,
+  u32,
+} from "kradat";
 
 import { Op } from "./cff2-outline";
 import { variableFont } from "./variable-font";
@@ -369,7 +378,7 @@ describe("CFF2 fonts", () => {
       .addPage()
       .drawText("A", { x: 10, y: 50, font: Font.load(variableFont(file, { wght: 100 })) });
 
-    const [{ text, box }] = PdfDocument.load(pdf.save()).pages[0].readText().lines;
+    const [{ text, box }] = readText(PdfDocument.load(pdf.save()).pages[0]).lines;
 
     expect(text).toBe("A");
     expect(box.width).toBeCloseTo((501 * 12) / 1000);

@@ -8,6 +8,7 @@ import { pageContent } from "../document/page-content";
 import { Font } from "../fonts/font";
 import { decodeStream } from "../syntax/filters";
 import { PdfStream } from "../syntax/values";
+import { readText } from "../text/read-text";
 import type { PdfRadioGroup } from "./toggle-fields";
 
 const WIDGET = "/Type/Annot/Subtype/Widget/Rect[10 60 110 80]";
@@ -79,7 +80,7 @@ function shownIn(pdf: PdfDocument): string {
 
   copy.flatten();
 
-  return reload(copy).pages[0].readText().text;
+  return readText(reload(copy).pages[0]).text;
 }
 
 /** The names of the fonts that the drawing of a field uses */
@@ -504,7 +505,7 @@ describe("the look of a filled field", () => {
 
     pdf.flatten();
 
-    const [line] = reload(pdf).pages[0].readText().lines;
+    const [line] = readText(reload(pdf).pages[0]).lines;
 
     expect(line.text).toBe("Upright");
     expect(line.box.width).toBeGreaterThan(line.box.height);
@@ -896,7 +897,7 @@ describe("removing and flattening", () => {
       return part ? textOf(decodeStream(part).data) : "";
     });
 
-    expect(page.readText().text).toBe("Drawn by us\nSigned");
+    expect(readText(page).text).toBe("Drawn by us\nSigned");
     expect(
       (parts?.keys() ?? []).filter(key =>
         parts?.stream(key)?.dict.dict("Resources")?.dict("Font")?.has("Helv"),
@@ -960,7 +961,7 @@ describe("removing and flattening", () => {
 
     pdf.form.textField("a").flatten();
     expect(pdf.form.values).toEqual({ b: "free" });
-    expect(reload(pdf).pages[0].readText().text).toBe("fixed");
+    expect(readText(reload(pdf).pages[0]).text).toBe("fixed");
   });
 
   it("takes the fields of a removed page out of the form", () => {

@@ -3,10 +3,10 @@
 ## All text of a page
 
 ```ts
-import { PdfDocument } from "kradat";
+import { PdfDocument, readText } from "kradat";
 
 const pdf = PdfDocument.load(file);
-const { text, lines } = pdf.pages[0].readText();
+const { text, lines } = readText(pdf.pages[0]);
 
 console.log(text);
 
@@ -28,7 +28,7 @@ can say so:
 
 ```ts
 // An invoice or a report: each row of the table is one line
-const { lines } = page.readText({ columns: false });
+const { lines } = readText(page, { columns: false });
 ```
 
 This is also the fastest. The other way round, a page with a very large table can have so many gaps that it would take
@@ -36,24 +36,26 @@ minutes to look at all of them. So there is a limit, and what is left then is re
 enough for nearly all pages. If text in many columns is still read row by row, set a higher one:
 
 ```ts
-const { text } = page.readText({ columns: { searchEffortLimit: 500_000 } });
+const { text } = readText(page, { columns: { searchEffortLimit: 500_000 } });
 ```
 
 The limit counts the pieces of text that Kradat looks at, and not the time, so that slow and fast computers read the
-same. `pdf.find()` always reads pages in the usual way. To find something with other options, use
-`page.readText(options).find()`.
+same. `findText()` always reads pages in the usual way. To find something with other options, use
+`readText(page, options).find()`.
 
 ## Find text
 
-`pdf.find()` looks on all pages, and `page.readText().find()` on one:
+`findText()` looks on all pages, and `readText(page).find()` on one:
 
 ```ts
-for (const { page, text, box } of pdf.find("INV-001")) {
+import { findText } from "kradat";
+
+for (const { page, text, box } of findText(pdf, "INV-001")) {
   page.drawRectangle({ ...box, fill: "#ff0", blend: "Multiply" });
 }
 
 // All invoice numbers, such as INV-001
-const numbers = pdf.find(/INV-\d+/).map(match => match.text);
+const numbers = findText(pdf, /INV-\d+/).map(match => match.text);
 ```
 
 - A text is found also where a line ends in the middle of it.
@@ -68,19 +70,20 @@ To highlight what you found so that people can remove it again, or to make a lin
 ## The text in an area
 
 ```ts
-const total = page.readText().textIn({ x: 400, y: 0, width: 200, height: 100 });
+const total = readText(page).textIn({ x: 400, y: 0, width: 200, height: 100 });
 ```
 
 Instead of a box, you can give what `find()` found, or a highlight that is on the page.
 
 ## Images
 
-`page.readImages()` gives the images that a page shows, and `toFile()` makes a file of one:
+`readImages()` gives the images that a page shows, and `toFile()` makes a file of one:
 
 ```ts
+import { readImages } from "kradat";
 import { writeFileSync } from "node:fs";
 
-for (const [index, image] of page.readImages().entries()) {
+for (const [index, image] of readImages(page).entries()) {
   const file = image.toFile();
 
   console.log(image.width, image.height, image.box);
@@ -129,7 +132,7 @@ A color profile says exactly what the colors of an image are. Those of cameras a
 printing often have more than 500 KB, and are in each file. `attachColorProfile` says how much of it you want:
 
 ```ts
-const files = page.readImages().map(image => image.toFile({ attachColorProfile: "compact" }));
+const files = readImages(page).map(image => image.toFile({ attachColorProfile: "compact" }));
 ```
 
 - `"full"`, the default, is all of it.
@@ -146,4 +149,4 @@ const files = page.readImages().map(image => image.toFile({ attachColorProfile: 
 
 ## In the API
 
-[Reading text](api.md#reading-text) · [Reading images](api.md#reading-images) · [Pages](api.md#pages), with `pdf.find()`
+[Reading text](api.md#reading-text) · [Reading images](api.md#reading-images)

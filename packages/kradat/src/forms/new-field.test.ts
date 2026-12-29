@@ -7,6 +7,7 @@ import { PdfDocument } from "../document/document";
 import type { PdfPage } from "../document/page";
 import { Font } from "../fonts/font";
 import { decodeStream } from "../syntax/filters";
+import { readText } from "../text/read-text";
 import type { PdfField } from "./field";
 import type { TextFieldOptions } from "./new-field";
 
@@ -165,7 +166,7 @@ describe("new fields", () => {
     expect(again.form.textField("a").places[0].box).toEqual(box);
     again.flatten();
 
-    const [line] = reload(again).pages[0].readText().lines;
+    const [line] = readText(reload(again).pages[0]).lines;
 
     expect(line.text).toBe("Upright");
     expect(line.box.x).toBeGreaterThan(10);
@@ -217,7 +218,7 @@ describe("new fields", () => {
       pdf.form.addTextField("a", { page, ...place, font, size: 10, ...options });
       pdf.flatten();
 
-      const [{ glyphs }] = reload(pdf).pages[0].readText().glyphLines;
+      const [{ glyphs }] = readText(reload(pdf).pages[0]).glyphLines;
 
       return glyphs
         .filter(({ glyph }) => glyph)
@@ -262,7 +263,7 @@ describe("new fields", () => {
 
     again.form.textField("a").value = "ขก";
     again.flatten();
-    expect(reload(again).pages[0].readText().text).toBe("ขก");
+    expect(readText(reload(again).pages[0]).text).toBe("ขก");
   });
 
   it("share a font, and find those of others", () => {

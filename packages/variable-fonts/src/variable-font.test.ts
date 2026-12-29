@@ -22,7 +22,7 @@ import {
   withOtherFeatures,
 } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
-import { Binary, Font, PdfDocument, type PdfError, TrueTypeFont, u16, u32 } from "kradat";
+import { Binary, Font, PdfDocument, type PdfError, readText, TrueTypeFont, u16, u32 } from "kradat";
 
 import { componentsOf } from "./components";
 import { readOutlines } from "./glyph-variations";
@@ -498,7 +498,7 @@ describe("Variable fonts", () => {
     pdf.addPage().drawText("H H", { x: 10, y: 50, font });
 
     const [page] = PdfDocument.load(pdf.save()).pages;
-    const [{ text, box }] = page.readText().lines;
+    const [{ text, box }] = readText(page).lines;
 
     expect(text).toBe("H H");
     // Two letters and a space, in 12 points

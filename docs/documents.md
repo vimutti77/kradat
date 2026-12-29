@@ -163,10 +163,10 @@ A black box over a name hides nothing: the text below it can still be copied. `r
 of pages, and covers them after that:
 
 ```ts
-import { redact } from "kradat";
+import { findText, redact } from "kradat";
 
 // On all pages
-redact(pdf.find(/\d{3}-\d{2}-\d{4}/));
+redact(findText(pdf, /\d{3}-\d{2}-\d{4}/));
 
 // A box on one page, in points, such as on a page that is only a picture
 redact(pdf.pages[0], { x: 400, y: 40, width: 150, height: 60 }, { fill: "#fff" });
@@ -190,7 +190,7 @@ This is gone from the file for good:
 Look at the result before you send it to somebody, and think of these:
 
 - Only these parts of these pages are taken out. The same name can be in `pdf.info`, in bookmarks, in attachments, in the
-  words for a picture elsewhere, and in the name of the file. `pdf.find()` finds no text that is part of a picture.
+  words for a picture elsewhere, and in the name of the file. `findText()` finds no text that is part of a picture.
 - The space that is left tells how long the text was.
 - Pictures with JPEG 2000 or JBIG2 have other data after that, which often takes more space. They look the same.
 - Pictures that Kradat cannot read, such as damaged ones, can only go as a whole. If a part of one is in the area, that is

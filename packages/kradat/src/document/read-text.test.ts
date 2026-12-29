@@ -4,6 +4,7 @@ import { describe, expect, it } from "bun:test";
 import { Font } from "../fonts/font";
 import type { Point } from "../graphics/matrix";
 import { type DictEntries, PdfDict, PdfName, PdfStream, type PdfValue } from "../syntax/values";
+import { findText, readText } from "../text/read-text";
 import { PdfDocument } from "./document";
 import type { PdfPage } from "./page";
 
@@ -58,7 +59,7 @@ function pageOf(content: string, options: PageOptions = {}): PdfPage {
 }
 
 const textOf = (content: string, options?: PageOptions): string =>
-  pageOf(`BT /F 10 Tf ${content} ET`, options).readText().text;
+  readText(pageOf(`BT /F 10 Tf ${content} ET`, options)).text;
 
 const rounded = (points: readonly Point[]): number[][] =>
   points.map(({ x, y }) => [Math.round(x * 10) / 10, Math.round(y * 10) / 10]);
@@ -85,7 +86,7 @@ describe("words", () => {
     const page = pageOf("BT /F 10 Tf 20 Tw 1 0 0 1 10 100 Tm (a b) Tj ET", {
       font: dict({ Subtype: name("Type1"), BaseFont: name("Courier") }),
     });
-    const [{ text, spans }] = page.readText().lines;
+    const [{ text, spans }] = readText(page).lines;
 
     expect(text).toBe("a b");
     expect(rounded(spans[0].quad)[1][0]).toBe(10 + 3 * 6 + 20);
@@ -185,7 +186,7 @@ describe("lines", () => {
     const content = rows.map(([a, b, c], i) =>
       [at(10, 100 - i * 12, a), at(120, 100 - i * 12, b), at(200, 100 - i * 12, c)].join(" "),
     );
-    const { lines } = pageOf(`BT /F 10 Tf ${content.join(" ")} ET`).readText();
+    const { lines } = readText(pageOf(`BT /F 10 Tf ${content.join(" ")} ET`));
 
     expect(lines.map(({ text }) => text)).toEqual(rows.map(row => row.join(" ")));
     expect(lines[1].spans.map(({ text }) => text)).toEqual(rows[1]);
@@ -234,22 +235,22 @@ describe("lines", () => {
     const byRow = rows.map(row => row.join(" ")).join("\n");
 
     it("are read row by row if nobody wants columns", () => {
-      expect(page.readText().text).toBe(byColumn);
-      expect(page.readText({ columns: true }).text).toBe(byColumn);
-      expect(page.readText({ columns: false }).text).toBe(byRow);
+      expect(readText(page).text).toBe(byColumn);
+      expect(readText(page, { columns: true }).text).toBe(byColumn);
+      expect(readText(page, { columns: false }).text).toBe(byRow);
     });
 
     it("are read row by row if it takes too much effort to find the columns", () => {
-      expect(page.readText({ columns: { searchEffortLimit: 1 } }).text).toBe(byRow);
-      expect(page.readText({ columns: { searchEffortLimit: 0 } }).text).toBe(byRow);
-      expect(page.readText({ columns: { searchEffortLimit: 1000 } }).text).toBe(byColumn);
-      expect(page.readText({ columns: { searchEffortLimit: Infinity } }).text).toBe(byColumn);
-      expect(page.readText({ columns: {} }).text).toBe(byColumn);
+      expect(readText(page, { columns: { searchEffortLimit: 1 } }).text).toBe(byRow);
+      expect(readText(page, { columns: { searchEffortLimit: 0 } }).text).toBe(byRow);
+      expect(readText(page, { columns: { searchEffortLimit: 1000 } }).text).toBe(byColumn);
+      expect(readText(page, { columns: { searchEffortLimit: Infinity } }).text).toBe(byColumn);
+      expect(readText(page, { columns: {} }).text).toBe(byColumn);
     });
   });
 
   it("end without spaces", () => {
-    const [line] = pageOf(`BT /F 10 Tf ${at(10, 100, "  word  ")} ET`).readText().lines;
+    const [line] = readText(pageOf(`BT /F 10 Tf ${at(10, 100, "  word  ")} ET`)).lines;
 
     expect(line.text).toBe("word");
     expect(rounded(line.quad)[0][0]).toBe(20);
@@ -260,7 +261,7 @@ describe("lines", () => {
 describe("positions", () => {
   it("count from the top left corner, with the height of the font", () => {
     const font = fontOf(LETTERS, { FontDescriptor: dict({ Ascent: 900, Descent: -300 }) });
-    const [line] = pageOf(`BT /F 10 Tf ${at(10, 100, "word")} ET`, { font }).readText().lines;
+    const [line] = readText(pageOf(`BT /F 10 Tf ${at(10, 100, "word")} ET`, { font })).lines;
 
     expect(rounded(line.quad)).toEqual([
       [10, 91],
@@ -280,14 +281,14 @@ describe("positions", () => {
     const page = pdf.addPage();
 
     page.drawText("one", { x: 10, y: 10 });
-    expect(page.readText().text).toBe("one");
+    expect(readText(page).text).toBe("one");
     page.drawText("two", { x: 10, y: 40 });
-    expect(page.readText().text).toBe("one\ntwo");
+    expect(readText(page).text).toBe("one\ntwo");
   });
 
   it("follow the text at any angle", () => {
     const page = pageOf(`BT /F 10 Tf 0 1 -1 0 50 20 Tm ${show("up")} ET`);
-    const [{ text, quad }] = page.readText().lines;
+    const [{ text, quad }] = readText(page).lines;
 
     expect(text).toBe("up");
     // The top left corner of the text is at the bottom left on the page
@@ -301,15 +302,15 @@ describe("positions", () => {
     const page = pageOf(`BT /F 10 Tf ${at(10, 100, "word")} ${at(10, 180, "outside")} ET`);
 
     page.cropBox = { x: 5, y: 50, width: 200, height: 100 };
-    expect(page.readText().text).toBe("word");
-    expect(page.readText().lines[0].box.x).toBe(5);
+    expect(readText(page).text).toBe("word");
+    expect(readText(page).lines[0].box.x).toBe(5);
     page.rotation = 90;
-    expect(rounded([page.readText().lines[0].quad[0]])[0][1]).toBe(5);
+    expect(rounded([readText(page).lines[0].quad[0]])[0][1]).toBe(5);
   });
 
   it("divide a line where the font or the size changes", () => {
     const content = `BT /F 10 Tf ${at(10, 100, "one ")} /F 12 Tf ${show("two")} ET`;
-    const [{ text, spans }] = pageOf(content).readText().lines;
+    const [{ text, spans }] = readText(pageOf(content)).lines;
 
     expect(text).toBe("one two");
     expect(spans.map(span => [span.text, span.fontSize])).toEqual([
@@ -327,7 +328,7 @@ describe("positions", () => {
     });
     const hex = Array.from(chars, char => char.charCodeAt(0).toString(16)).join("");
     const content = `BT /F 10 Tf 1 0 0 1 100 150 Tm <${hex}> Tj 1 0 0 1 80 150 Tm <${hex}> Tj ET`;
-    const [first, second] = pageOf(content, { font }).readText().lines;
+    const [first, second] = readText(pageOf(content, { font })).lines;
 
     // The first column is the one on the right
     expect([first.text, second.text]).toEqual([chars, chars]);
@@ -530,7 +531,7 @@ describe("from right to left", () => {
       const page = pageOf(`BT /F 10 Tf 1 0 0 1 10 100 Tm ${marked("אב", show("בא", chars))} ET`, {
         font: uneven,
       });
-      const [{ quads }] = page.readText().find("א");
+      const [{ quads }] = readText(page).find("א");
 
       expect(rounded(quads[0]).map(([x]) => x)).toEqual([15, 25, 25, 15]);
     });
@@ -703,10 +704,10 @@ describe("Thai", () => {
     const page = PdfDocument.create().addPage();
 
     page.drawText(text, { x: 20, y: 20, font });
-    expect(page.readText().text).toBe(text);
+    expect(readText(page).text).toBe(text);
     // What is drawn later is there as well, with the letters that the font has now
     page.drawText("ซื้อปั๊ม", { x: 20, y: 60, font });
-    expect(page.readText().text).toBe(`${text}\nซื้อปั๊ม`);
+    expect(readText(page).text).toBe(`${text}\nซื้อปั๊ม`);
   });
 });
 
@@ -719,7 +720,7 @@ describe("content", () => {
     const page = pageOf(`q 2 0 0 2 0 0 cm /X Do Q BT /F 10 Tf ${at(10, 20, "outer")} ET`, {
       resources: { XObject: dict({ X: inner }) },
     });
-    const { lines } = page.readText();
+    const { lines } = readText(page);
 
     expect(lines.map(({ text }) => text)).toEqual(["inner", "outer"]);
     expect(lines[0].spans[0].fontSize).toBe(20);
@@ -731,7 +732,7 @@ describe("content", () => {
     const XObject = dict({ X: loop });
 
     loop.dict.set("Resources", dict({ XObject, Font: dict({ F: fontOf(LETTERS) }) }));
-    expect(pageOf("/X Do", { resources: { XObject } }).readText().text).toBe("a");
+    expect(readText(pageOf("/X Do", { resources: { XObject } })).text).toBe("a");
   });
 
   it("comes to an end if forms use each other again and again", () => {
@@ -756,7 +757,7 @@ describe("content", () => {
       resources: { XObject: dict({ X: next }) },
     });
 
-    expect(page.readText().text).toContain("end");
+    expect(readText(page).text).toContain("end");
     expect(count).toBeGreaterThan(0);
     expect(count).toBeLessThan(100_000);
   });
@@ -766,7 +767,7 @@ describe("content", () => {
     // It ends what it did not begin
     const XObject = dict({ X: form("EMC Q Q ET BT 1 0 0 1 50 50 Tm 20 Tc /F 3 Tf") });
 
-    expect(pageOf(content, { resources: { XObject } }).readText().text).toBe("abcd");
+    expect(readText(pageOf(content, { resources: { XObject } })).text).toBe("abcd");
   });
 
   it("is left out in hidden layers", () => {
@@ -795,9 +796,9 @@ describe("content", () => {
       `),
     );
 
-    expect(page.readText().text).toBe("on\nany\nend");
+    expect(readText(page).text).toBe("on\nany\nend");
     off.visible = true;
-    expect(page.readText().text).toBe("on\noff\noff\nany\nall\nend\nform");
+    expect(readText(page).text).toBe("on\noff\noff\nany\nall\nend\nform");
   });
 
   it("is left out where a rule about layers hides it", () => {
@@ -843,20 +844,20 @@ describe("content", () => {
     );
     page.dict.set("Contents", stream(words.join(" ")));
 
-    expect(page.readText().text).toBe("one\nonly\nunknown\nendless\nlarge");
+    expect(readText(page).text).toBe("one\nonly\nunknown\nendless\nlarge");
   });
 
   it("stands for what the file says", () => {
     const marked = (text: string) =>
       `BT /F 10 Tf 1 0 0 1 10 100 Tm /Span << /ActualText (${text}) >> BDC ${show("ab")} EMC ${show("c")} ET`;
 
-    expect(pageOf(marked("XYZ")).readText().text).toBe("XYZc");
-    expect(rounded(pageOf(marked("XYZ")).readText().lines[0].quad)[1][0]).toBe(25);
-    expect(pageOf(marked("")).readText().text).toBe("c");
+    expect(readText(pageOf(marked("XYZ"))).text).toBe("XYZc");
+    expect(rounded(readText(pageOf(marked("XYZ"))).lines[0].quad)[1][0]).toBe(25);
+    expect(readText(pageOf(marked(""))).text).toBe("c");
   });
 
   it("can ask for a font that the page does not have", () => {
-    expect(pageOf("BT /None 10 Tf 10 100 Td (Hello) Tj ET").readText().text).toBe("Hello");
+    expect(readText(pageOf("BT /None 10 Tf 10 100 Td (Hello) Tj ET")).text).toBe("Hello");
   });
 
   // Programs that convert from printers have fonts of 60 units at a size of 0.24, and each small
@@ -875,7 +876,7 @@ describe("content", () => {
     page.dict.set("Resources", dict({ Font: dict({ F: font }) }));
     page.dict.set("Contents", stream(content));
 
-    const [line] = page.readText().lines;
+    const [line] = readText(page).lines;
 
     expect(line.text).toBe("abc");
     expect(line.spans[0].fontSize).toBeGreaterThan(9);
@@ -907,7 +908,7 @@ describe("content", () => {
 
 describe("find()", () => {
   const read = (content: string, chars = LETTERS) =>
-    pageOf(`BT /F 10 Tf ${content} ET`, { font: fontOf(chars) }).readText();
+    readText(pageOf(`BT /F 10 Tf ${content} ET`, { font: fontOf(chars) }));
 
   it("gives the places of a text", () => {
     const matches = read(`${at(10, 100, "One and one")} ${at(10, 80, "alone")}`).find("one");
@@ -968,8 +969,8 @@ describe("find()", () => {
   it("finds nothing for nothing", () => {
     expect(read(at(10, 100, "a b")).find("")).toEqual([]);
     expect(read(at(10, 100, "a b")).find(" ")).toEqual([]);
-    expect(pageOf("").readText().find("a")).toEqual([]);
-    expect(pageOf("").readText().text).toBe("");
+    expect(readText(pageOf("")).find("a")).toEqual([]);
+    expect(readText(pageOf("")).text).toBe("");
   });
 
   it("goes through all pages of a document", () => {
@@ -979,7 +980,7 @@ describe("find()", () => {
       pdf.addPage().drawText(text, { x: 10, y: 10 });
     }
 
-    expect(pdf.find("PAGE").map(({ page }) => pdf.pages.indexOf(page))).toEqual([0, 2]);
+    expect(findText(pdf, "PAGE").map(({ page }) => pdf.pages.indexOf(page))).toEqual([0, 2]);
   });
 });
 
@@ -994,7 +995,7 @@ describe("text that was drawn", () => {
 
     page.drawText(layout, { x: 30, y: 40 });
 
-    const text = PdfDocument.load(pdf.save()).pages[0].readText();
+    const text = readText(PdfDocument.load(pdf.save()).pages[0]);
 
     expect(text.lines.map(line => line.text)).toEqual(layout.lines.map(line => line.text.trim()));
     expect(text.lines[0].box.x).toBeCloseTo(30, 1);

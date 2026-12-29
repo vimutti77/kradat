@@ -18,7 +18,7 @@ export interface RedactOptions {
   fill?: Color | false;
 }
 
-/** A part of one of the pages, such as what `pdf.find()` gives */
+/** A part of one of the pages, such as what `findText()` gives */
 export type AreaOnPage = Area & { readonly page: PdfPage };
 
 /** What can have a picture of a page, its text once more, or the file that it was made from */
@@ -31,10 +31,10 @@ const MARGIN = 0.15;
  * and the pixels of images, with the comments, links and form fields there. Nobody can find it in the
  * file after that. It does not look at the title, bookmarks and attachments.
  *
- * @param areas What `pdf.find()` gives, or boxes that say on which `page` they are
+ * @param areas What `findText()` gives, or boxes that say on which `page` they are
  *
  * @example
- * redact(pdf.find(/\d{3}-\d{2}-\d{4}/));
+ * redact(findText(pdf, /\d{3}-\d{2}-\d{4}/));
  */
 export function redact(
   areas: AreaOnPage | readonly AreaOnPage[] | undefined,

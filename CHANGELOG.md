@@ -18,6 +18,9 @@ still change, and this says what you have to change then.
 - **To change:** wrong values for drawings and comments, such as the color `#red`, an `opacity` of 2, or an image that is
   damaged, are no longer an error in production, but [a warning](docs/documents.md#what-is-no-reason-to-stop), and
   something else takes their place. Throw them in `onError` if they have to stop your program.
+- **To change:** `readText(page)` takes the place of `page.readText()`, and `findText(pdf, query)` that of `pdf.find(query)`.
+  Import them from `kradat`. They are functions now, so that bundlers leave them out of apps that do not read: 10 KB
+  with gzip for text, and 28 KB for images.
 - New: [PDF/A](docs/pdf-a.md), for documents that are kept for years, and for invoices with XML such as Factur-X. The
   new package `@kradat/standards` makes them with `verifyStandards(pdf, ["PDF/A-3u"])`, and says what is not allowed.
 - New: [PDF/UA](docs/accessibility.md#pdfua-check-it), the standard for documents that everyone can read. With `PDF/UA-1`,
@@ -38,7 +41,7 @@ still change, and this says what you have to change then.
 - Pages and pictures from a file with tags no longer lead to the tags of something else in another document.
 - New: [numbers of pages](docs/documents.md#number-the-pages) such as "iv" or "A-3", for viewers. Merged pages keep those
   that they had, or go on with the others with `continuePageLabels: true`.
-- New: [`page.readImages()`](docs/reading-text.md#images) gets the images out of a document, as JPEG and PNG files. It
+- New: [`readImages(page)`](docs/reading-text.md#images) gets the images out of a document, as JPEG and PNG files. It
   reads scans of all kinds, also those with JBIG2, and makes PNG files of JPEG 2000 images as well, which few programs
   open. If a part of an image is missing, there is a warning, and `maxPixels` allows larger ones.
 - New: a text, or a part of it, can have a [`link`](docs/annotations.md#add-links), also on a stamp. `linkStyle` says how
@@ -71,7 +74,7 @@ still change, and this says what you have to change then.
 - WOFF2 fonts, with the new package `@kradat/woff2`: `Font.load(readWoff2(file))`.
 - What documents have in common, such as a logo or a font, is in the file only once after merging them: 300 invoices
   with the same logo were 43 MB, and are 0.3 MB now.
-- New: `page.readText({ columns: false })` reads [row by row](docs/reading-text.md#columns-and-tables), for tables.
+- New: `readText(page, { columns: false })` reads [row by row](docs/reading-text.md#columns-and-tables), for tables.
   `columns: { searchEffortLimit }` says how much to do to find columns.
 - Reading the text of a page with a wide table no longer takes minutes. It took 19 seconds for 20 columns, and almost
   twice as long for each column more, and takes 0.02 now. Neither do pages with the same letter at thousands of places,

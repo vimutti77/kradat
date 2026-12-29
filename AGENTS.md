@@ -69,7 +69,7 @@ types can come from anywhere (`import type`).
 ## The API
 
 Objects are data, and functions do things: `page.rotation = 90`, but `drawText(page, "Hi", { x: 50, y: 50 })`. Bundlers
-leave out functions that an app does not use, but not methods.
+leave out functions that an app does not use, but not methods. `structure.test.ts` checks that for reading pages.
 
 Most of the API is older than this, and still has methods. They are changed all at once, after the open pull requests.
 Until then, this is for what is new.

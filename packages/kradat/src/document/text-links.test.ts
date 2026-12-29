@@ -6,6 +6,7 @@ import { Font } from "../fonts/font";
 import type { Box } from "../graphics/matrix";
 import type { TextContent, TextOptions, TextRun } from "../graphics/text-layout";
 import { decodeStream } from "../syntax/filters";
+import { readText } from "../text/read-text";
 import { type CreateOptions, PdfDocument } from "./document";
 import type { PdfPage } from "./page";
 
@@ -35,7 +36,7 @@ describe("Links in text", () => {
 
     expect(boxesOn(page)).toEqual([[30, 20, 15, 10]]);
     expect((first as PdfLink).url).toBe(link.url);
-    expect(page.readText().textIn(first.box)).toBe("abc");
+    expect(readText(page).textIn(first.box)).toBe("abc");
   });
 
   it("can be on all of a text, and lead to a page", () => {
@@ -129,7 +130,7 @@ describe("Links in text", () => {
     const foreign = { text: "abc", link: { page: newPage() } };
 
     expect(() => page.drawText(["see ", foreign], { x: 0, y: 0 })).toThrow("another document");
-    expect(page.readText().text).toBe("");
+    expect(readText(page).text).toBe("");
   });
 
   // Three links were hard to go through with the keyboard, and to hear
@@ -240,7 +241,7 @@ describe("Links on stamps", () => {
       ],
     ]);
     // Where the text is
-    expect(pages[1].readText().textIn({ x: 160, y: 240, width: 20, height: 20 })).toBe("ab");
+    expect(readText(pages[1]).textIn({ x: 160, y: 240, width: 20, height: 20 })).toBe("ab");
   });
 
   it("are there also if they were drawn after the stamp, as its other text is", () => {

@@ -10,6 +10,7 @@ import { describe, expect, it } from "bun:test";
 import {
   Font,
   PdfDocument,
+  readText,
   type TextContent,
   type TextOptions,
   type TextRun,
@@ -126,7 +127,7 @@ describe("Arabic", () => {
 
     pdf.addPage().drawText(text, { x: 40, y: 40, font: arabic });
 
-    const page = PdfDocument.load(pdf.save()).pages[0].readText();
+    const page = readText(PdfDocument.load(pdf.save()).pages[0]);
 
     expect(page.text).toBe(text);
     expect(page.find("الا")).toHaveLength(1);
@@ -170,7 +171,7 @@ describe("Other writing systems", () => {
 
       // The first glyph is another letter, but stands for the text of both
       expect(glyph.text.startsWith(first)).toBe(true);
-      expect(PdfDocument.load(pdf.save()).pages[0].readText().text).toBe(text.normalize("NFC"));
+      expect(readText(PdfDocument.load(pdf.save()).pages[0]).text).toBe(text.normalize("NFC"));
     }
   });
 
@@ -207,7 +208,7 @@ describe("Other writing systems", () => {
     const pdf = PdfDocument.create({ plugins: [plugin] });
 
     pdf.addPage().drawText(text, { x: 40, y: 40, font });
-    expect(PdfDocument.load(pdf.save()).pages[0].readText().text).toBe(text);
+    expect(readText(PdfDocument.load(pdf.save()).pages[0]).text).toBe(text);
   });
 
   it("are left to Kradat if it knows them", () => {
