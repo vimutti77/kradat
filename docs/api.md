@@ -30,7 +30,7 @@ A `PdfDocument`. Guide: [Documents and pages](documents.md)
 
 |                                 | What it does                                                                                              |
 | ------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `PdfDocument.load(file)`        | Open a file. Options: `password`, `plugins`, [`onError`](#errors)                                         |
+| `PdfDocument.load(file)`        | Open a file. Options: `password`, `tagged`, `plugins`, [`onError`](#errors)                               |
 | `PdfDocument.create()`          | Start a document without pages. Options: `tagged`, `plugins`, [`onError`](#errors)                        |
 | `PdfDocument.merge(files)`      | Make one document of several files or documents                                                           |
 | `pdf.save()`                    | Give the bytes of the file. Options: `incremental`, `objectStreams`                                       |
@@ -132,9 +132,9 @@ What the parts of the pages are, for screen readers. Each is a `PdfTag`. Guide: 
 | `pdf.tagged`    | Whether the document has tags                                                                       |
 | `pdf.tags`      | What all tags are in                                                                                |
 | `tag.add(name)` | Add a tag inside of this one, for the option `tag`. It can be `{ name, … }`, with the options below |
-| `tag.name`      | The name, such as `p`                                                                               |
+| `tag.name`      | The name, such as `P`                                                                               |
 
-Options of a tag: `language`, `scope` for `th`, and `colSpan` and `rowSpan` for `th` and `td`.
+Options of a tag: `language`, `numbering` for `L`, `scope` for `TH`, and `colSpan` and `rowSpan` for `TH` and `TD`.
 
 ## Page
 
@@ -339,13 +339,14 @@ What a caller can cause is a `PdfError`. Its `code` tells the cases apart:
 | `missing-glyph`  | The fonts do not have all letters of a text                   |
 | `invalid-use`    | The call is not possible now, or not with these arguments     |
 | `standard`       | Something in the document is not allowed in [PDF/A](pdf-a.md) |
+| `tags`           | A [tag](accessibility.md) is where it cannot be               |
 | `foreign-object` | An object of one document was put into another                |
 | `too-large`      | Unpacked data is larger than allowed                          |
 | `network`        | A server did not answer as it should                          |
 
-A `missing-glyph` has the letters as its `text`, and so has an `unsupported` for letters that need a plugin. These two
-and `standard` are [no reason to stop](documents.md#what-is-no-reason-to-stop) in production. The option `onError(error)`
-of `PdfDocument.load()` and `PdfDocument.create()` decides about them: throw the error, or go on.
+A `missing-glyph` has the letters as its `text`, and so has an `unsupported` for letters that need a plugin. These two,
+`standard` and `tags` are [no reason to stop](documents.md#what-is-no-reason-to-stop) in production. The option
+`onError(error)` of `PdfDocument.load()` and `PdfDocument.create()` decides about them: throw the error, or go on.
 
 ## Signing
 

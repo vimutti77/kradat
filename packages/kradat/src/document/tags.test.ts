@@ -1,11 +1,12 @@
-import { makeJpeg, makePdf, ONE_PAGE, streamSource, textOf } from "@kradat/test-utils";
+import { bytesOf, makeJpeg, makePdf, ONE_PAGE, streamSource, textOf } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 
 import { readFont } from "../fonts/read-font";
 import { readContent } from "../graphics/read-content";
+import type { PdfError } from "../syntax/errors";
 import { decodeStream } from "../syntax/filters";
 import { deref, PdfDict, PdfName, PdfStream, PdfString, type PdfValue } from "../syntax/values";
-import { PdfDocument } from "./document";
+import { type LoadOptions, PdfDocument } from "./document";
 import type { PdfPage } from "./page";
 import { pageContent } from "./page-content";
 
@@ -80,6 +81,9 @@ function partsOf(page: PdfPage) {
   return parts;
 }
 
+const kidsOf = (element: PdfDict): PdfValue[] =>
+  element.array("K") ?? (element.has("K") ? [element.raw("K")!] : []);
+
 /**
  * The tags of a document as it is in a file: each with what is in it, and those inside below it. What
  * comes after one of those is on a line of its own.
@@ -104,7 +108,7 @@ function tagsOf(pdf: PdfDocument): string[] {
       }
     };
 
-    for (const kid of element.array("K") ?? []) {
+    for (const kid of kidsOf(element)) {
       const dict = deref(kid);
 
       if (dict instanceof PdfDict && dict.has("S")) {
@@ -132,9 +136,7 @@ function tagsOf(pdf: PdfDocument): string[] {
     }
   };
 
-  const [document] = root.array("K") ?? [];
-
-  visit(deref(document) as PdfDict, 0);
+  visit(deref(kidsOf(root)[0]) as PdfDict, 0);
   expect(lines[0]).toBe("Document");
 
   return lines.slice(1).map(line => line.slice(2));
@@ -162,10 +164,10 @@ describe("Tags of drawings", () => {
   it("say what texts are, which is a paragraph if nobody says it", () => {
     const { pdf, page } = newDocument();
 
-    page.drawText("Title", { ...AT, tag: "h1" });
+    page.drawText("Title", { ...AT, tag: "H1" });
     page.drawText("Text", AT);
-    page.background.drawText("Behind", { ...AT, tag: "blockquote" });
-    page.drawText("7", { ...AT, tag: "artifact" });
+    page.background.drawText("Behind", { ...AT, tag: "BlockQuote" });
+    page.drawText("7", { ...AT, tag: "Artifact" });
 
     expect(tagsOf(pdf)).toEqual(["H1 Title", "P Text", "BlockQuote", "  P Behind"]);
     expect(artifactsOf(pdf)).toEqual(["7"]);
@@ -207,21 +209,21 @@ describe("Tags of drawings", () => {
   it("are in each other as the groups are", () => {
     const { pdf, page } = newDocument();
 
-    page.drawGroup({ tag: "ul" }, list => {
+    page.drawGroup({ tag: "L" }, list => {
       list.drawText("One", AT);
-      list.drawGroup({ tag: "li" }, item => {
-        item.drawText("•", { ...AT, tag: "label" });
+      list.drawGroup({ tag: "LI" }, item => {
+        item.drawText("•", { ...AT, tag: "Lbl" });
         item.drawText("Two", AT);
         item.drawText(" and more", AT);
       });
     });
-    page.drawGroup({ tag: "table" }, table => {
-      table.drawText("Prices", { ...AT, tag: "caption" });
-      table.drawGroup({ tag: "tr" }, row => {
+    page.drawGroup({ tag: "Table" }, table => {
+      table.drawText("Prices", { ...AT, tag: "Caption" });
+      table.drawGroup({ tag: "TR" }, row => {
         row.drawRectangle({ ...AT, ...SIZE });
-        row.drawText("Tea", { ...AT, tag: { name: "th", scope: "row" } });
+        row.drawText("Tea", { ...AT, tag: { name: "TH", scope: "Row" } });
         row.drawText("2.50", AT);
-        row.drawText("", { ...AT, tag: { name: "td", colSpan: 2 } });
+        row.drawText("", { ...AT, tag: { name: "TD", colSpan: 2 } });
       });
     });
 
@@ -247,20 +249,20 @@ describe("Tags of drawings", () => {
   it("can have another language", () => {
     const { pdf, page } = newDocument();
 
-    page.drawText("Bonjour", { ...AT, tag: { name: "p", language: "fr" } });
+    page.drawText("Bonjour", { ...AT, tag: { name: "P", language: "fr" } });
 
     expect(element(pdf, "P").text("Lang")).toBe("fr");
   });
 
   it("go on where their tag is used again, also on another page", () => {
     const { pdf, page } = newDocument();
-    const title = pdf.tags.add("h1");
-    const text = pdf.tags.add("p");
+    const title = pdf.tags.add("H1");
+    const text = pdf.tags.add("P");
 
     page.drawText("One", { ...AT, tag: text });
     pdf.addPage({ size: SIZE }).drawText("Two", { ...AT, tag: text });
     page.drawText("Title", { ...AT, tag: title });
-    page.drawText("Three", { ...AT, tag: pdf.tags.add("section") });
+    page.drawText("Three", { ...AT, tag: pdf.tags.add("Sect") });
 
     expect(tagsOf(pdf)).toEqual(["H1 Title", "P One Two", "Sect", "  P Three"]);
   });
@@ -270,12 +272,12 @@ describe("Tags of drawings", () => {
     const { pdf, page } = newDocument();
 
     page.drawText("Before", AT);
-    page.drawGroup({ opacity: 0.5, tag: "section" }, group => {
-      group.drawText("Half", { ...AT, tag: "h1" });
+    page.drawGroup({ opacity: 0.5, tag: "Sect" }, group => {
+      group.drawText("Half", { ...AT, tag: "H1" });
       group.drawGroup({ opacity: 0.5 }, inner => inner.drawText("Less", AT));
     });
-    page.drawGroup({ opacity: 0.1, tag: "artifact" }, group =>
-      group.drawText("Draft", { ...AT, tag: "h1" }),
+    page.drawGroup({ opacity: 0.1, tag: "Artifact" }, group =>
+      group.drawText("Draft", { ...AT, tag: "H1" }),
     );
     page.drawText("After", AT);
 
@@ -285,7 +287,7 @@ describe("Tags of drawings", () => {
 
   it("are not there for a group that failed, and was not drawn", () => {
     const { pdf, page } = newDocument();
-    const text = pdf.tags.add("p");
+    const text = pdf.tags.add("P");
 
     expect(() =>
       page.drawGroup({ opacity: 0.5 }, group => {
@@ -303,7 +305,7 @@ describe("Tags of drawings", () => {
     const { pdf, page } = newDocument();
     const stamp = pdf.createStamp({ width: 20, height: 20 });
 
-    stamp.drawText("Logo", { x: 0, y: 0, tag: "h1" });
+    stamp.drawText("Logo", { x: 0, y: 0, tag: "H1" });
     page.drawStamp(stamp, { ...AT, alt: "Our logo" });
     page.drawStamp(stamp, AT);
     page.drawText("One", AT);
@@ -322,23 +324,149 @@ describe("Tags of drawings", () => {
     expect(textOf(decodeStream(object).data)).not.toContain("MCID");
   });
 
+  it("do not lead anywhere from groups of a page that is drawn on another one", () => {
+    // Their numbers are those of something else there
+    const { pdf, page } = newDocument();
+    const other = newDocument();
+
+    page.drawGroup({ opacity: 0.5 }, group => {
+      group.drawGroup({ opacity: 0.5 }, inner => inner.drawText("Half", AT));
+    });
+
+    for (const target of [pdf, other.pdf]) {
+      const on = target.addPage({ size: SIZE });
+
+      on.drawText("One", AT);
+      on.drawPage(page, { ...AT, width: 50, alt: "The first page" });
+
+      let object = saved(target).pages.at(-1)!.dict;
+
+      for (let depth = 0; depth < 3; depth++) {
+        const objects = object.dict("Resources")!.dict("XObject")!;
+        const stream = objects.stream([...objects.keys()][0])!;
+
+        object = stream.dict;
+        expect(object.has("StructParents")).toBe(false);
+        expect(textOf(decodeStream(stream).data)).not.toContain("MCID");
+      }
+
+      expect(object.dict("Resources")!.dict("Font")).toBeDefined();
+    }
+
+    // The page itself still has them
+    expect(tagsOf(pdf)).toEqual(["P Half", "P One", "Figure (picture)"]);
+  });
+
   it("only go where they make sense", () => {
     const { pdf, page } = newDocument();
     const { tags } = pdf;
 
-    expect(() => tags.add("td")).toThrow('The tag "td" has to be in "tr"');
-    expect(() => tags.add("table").add("p")).toThrow('The tag "p" cannot be directly in "table"');
-    expect(() => tags.add("table").add("ul")).toThrow('"ul" cannot be directly in "table"');
-    expect(() => tags.add("title" as "h1")).toThrow('There is no tag "title"');
-    expect(() => page.drawText("One", { ...AT, tag: newDocument().pdf.tags.add("p") })).toThrow(
+    expect(() => tags.add("TD")).toThrow('The tag "TD" has to be in "TR"');
+    expect(() => tags.add("LI")).toThrow('The tag "LI" has to be in "L"');
+    expect(() => tags.add("Table").add("P")).toThrow(
+      'Only "Caption", "THead", "TBody", "TFoot" or "TR" can be directly in "Table", and not the tag "P"',
+    );
+    expect(() => tags.add("title" as "H1")).toThrow('There is no tag "title"');
+    expect(() => tags.add("Table").add("TR").add({ name: "TD", colSpan: 0 })).toThrow("0 columns");
+    expect(() => tags.add("Table").add("TR").add({ name: "TH", rowSpan: 1.5 })).toThrow("1.5");
+    expect(() => page.drawText("One", { ...AT, tag: newDocument().pdf.tags.add("P") })).toThrow(
       "another document",
     );
+  });
+
+  it("stay in the wrong place if onError goes on", () => {
+    const errors: PdfError[] = [];
+    const pdf = PdfDocument.create({ tagged: true, onError: error => errors.push(error) });
+    const page = pdf.addPage({ size: SIZE });
+
+    page.drawText("Cell", { ...AT, tag: "TD" });
+    page.drawGroup({ tag: "Table" }, table => table.drawText("Text", AT));
+    page.annotations.addNote({ ...AT, contents: "Hi", tag: pdf.tags.add("Table") });
+
+    expect(tagsOf(pdf)).toEqual(["TD Cell", "Table", "  P Text", "Table", "  Annot (Text)"]);
+    expect(errors.map(({ code }) => code)).toEqual(["tags", "tags", "tags"]);
+    // Nobody could go on with these
+    expect(() => pdf.tags.add("title" as "H1")).toThrow("There is no tag");
+  });
+
+  it("get an item or a cell of their own in a list or a row", () => {
+    const { pdf, page } = newDocument();
+    const place = { page, ...AT, width: 50, height: 10 };
+    const row = pdf.tags.add("Table").add("TR");
+    const list = pdf.tags.add("L");
+
+    // Only text got one, and all others were an error
+    page.drawImage(IMAGE, { ...AT, alt: "A cat", tag: row.add("Figure") });
+    pdf.form.addTextField("name", { ...place, tag: row });
+    page.drawGroup({ tag: list }, group => {
+      group.drawImage(IMAGE, { ...AT, alt: "A dog" });
+      group.drawText("Text", { ...AT, tag: "P" });
+    });
+    list.add("L");
+    page.annotations.addLink({ ...AT, ...SIZE }, { page }, { tag: list });
+
+    expect(tagsOf(pdf)).toEqual([
+      "Table",
+      "  TR",
+      "    TD",
+      "      Figure (picture)",
+      "    TD",
+      "      Form (Widget)",
+      "L",
+      "  LI",
+      "    LBody",
+      "      Figure (picture)",
+      "  LI",
+      "    LBody",
+      "      P Text",
+      "  LI",
+      "    LBody",
+      "      L",
+      "  LI",
+      "    LBody",
+      "      Link (Link)",
+    ]);
+  });
+
+  it("have one body in each item of a list, also if someone adds it", () => {
+    const { pdf, page } = newDocument();
+    const item = pdf.tags.add({ name: "L", numbering: "Decimal" }).add("LI");
+
+    page.drawText("1.", { ...AT, tag: item.add("Lbl") });
+    page.drawText("One", { ...AT, tag: item.add({ name: "LBody", language: "en" }) });
+    page.drawText(" more", { ...AT, tag: item });
+
+    expect(tagsOf(pdf)).toEqual(["L", "  LI", "    Lbl 1.", "    LBody One  more"]);
+    expect(element(pdf, "L").dict("A")?.name("ListNumbering")).toBe("Decimal");
+    expect(element(pdf, "LBody").text("Lang")).toBe("en");
+  });
+
+  it("are not there for pictures with an empty text, as in HTML", () => {
+    const { pdf, page } = newDocument();
+
+    page.drawImage(IMAGE, { ...AT, alt: "" });
+    page.drawGroup({ alt: "" }, group => group.drawText("Draft", AT));
+
+    expect(tagsOf(pdf)).toEqual([]);
+    expect(artifactsOf(pdf)).toEqual(["(picture)Draft"]);
+  });
+
+  it("do not say where a picture is if it is on several pages", () => {
+    const { pdf, page } = newDocument();
+    const tag = pdf.tags.add("Figure");
+
+    // Back on the first page, it was only where its last part is
+    for (const on of [page, pdf.addPage({ size: SIZE }), page]) {
+      on.drawRectangle({ ...AT, width: 10, height: 10, tag, alt: "A chart" });
+    }
+
+    expect(element(pdf, "Figure").has("A")).toBe(false);
   });
 
   it("are only in documents that have them", () => {
     const pdf = PdfDocument.create();
 
-    pdf.addPage({ size: SIZE }).drawText("One", { ...AT, tag: "h1", alt: "1" });
+    pdf.addPage({ size: SIZE }).drawText("One", { ...AT, tag: "H1", alt: "1" });
 
     expect(pdf.tagged).toBe(false);
     expect(textOf(pageContent(saved(pdf).pages[0].dict))).not.toContain("BDC");
@@ -356,12 +484,12 @@ describe("Tags of drawings", () => {
 describe("Tags of annotations", () => {
   it("are there for links, with what they lead to", () => {
     const { pdf, page } = newDocument();
-    const text = pdf.tags.add("p");
+    const text = pdf.tags.add("P");
     const area = { ...AT, width: 50, height: 10 };
 
     page.drawText("See ", { ...AT, tag: text });
 
-    const link = text.add("a");
+    const link = text.add("Link");
 
     page.drawText("this", { ...AT, tag: link });
     page.drawText(" or", { ...AT, tag: text });
@@ -386,11 +514,11 @@ describe("Tags of annotations", () => {
   it("are there for fields, but not for signatures that nobody can see", () => {
     const { pdf, page } = newDocument();
     const place = { page, ...AT, width: 50, height: 10 };
-    const cell = pdf.tags.add("table").add("tr").add("td");
+    const cell = pdf.tags.add("Table").add("TR").add("TD");
 
     pdf.form.addTextField("text", { ...place, tag: cell });
     pdf.form.addSignatureField("hidden", { page });
-    pdf.form.addSignatureField("shown", { ...place, tag: pdf.tags.add("ul").add("li") });
+    pdf.form.addSignatureField("shown", { ...place, tag: pdf.tags.add("L").add("LI") });
     pdf.form.addRadioGroup("radio", {
       options: [
         { ...place, value: "a" },
@@ -415,9 +543,19 @@ describe("Tags of annotations", () => {
     );
   });
 
+  it("are checked before anything changes", () => {
+    const { pdf, page } = newDocument();
+    const options = { page, ...AT, width: 50, height: 10, tag: pdf.tags.add("Table") };
+
+    expect(() => pdf.form.addTextField("name", options)).toThrow("and not links, fields or");
+    expect(() => page.annotations.addNote({ ...options, contents: "Hi" })).toThrow('in "Table"');
+    expect([...pdf.form]).toHaveLength(0);
+    expect(page.dict.has("Annots")).toBe(false);
+  });
+
   it("are there for comments", () => {
     const { pdf, page } = newDocument();
-    const text = pdf.tags.add("p");
+    const text = pdf.tags.add("P");
 
     page.drawText("Text", { ...AT, tag: text });
     page.annotations.addMarkup({ ...AT, ...SIZE }, { tag: text });
@@ -429,11 +567,11 @@ describe("Tags of annotations", () => {
   it("go when the annotation goes, but the cell of a table stays", () => {
     const { pdf, page } = newDocument();
     const place = { page, ...AT, width: 50, height: 10 };
-    const row = pdf.tags.add("table").add("tr");
-    const text = pdf.tags.add("p");
+    const row = pdf.tags.add("Table").add("TR");
+    const text = pdf.tags.add("P");
 
     page.drawText("Text", { ...AT, tag: text });
-    pdf.form.addTextField("text", { ...place, tag: row.add("td") });
+    pdf.form.addTextField("text", { ...place, tag: row.add("TD") });
 
     const note = page.annotations.addNote({ ...AT, contents: "Hi", tag: text });
 
@@ -456,7 +594,7 @@ describe("Tags of annotations", () => {
       ...place,
       value: "Ann",
       label: "Name",
-      tag: pdf.tags.add("p"),
+      tag: pdf.tags.add("P"),
     });
     pdf.form.addCheckbox("yes", { ...place, value: true });
     page.annotations.addTextBox("Box", AT);
@@ -473,6 +611,7 @@ describe("Tags of annotations", () => {
     ]);
     expect(artifactsOf(pdf)).toEqual(["(picture)"]);
     expect(element(pdf, "Figure").text("Alt")).toBe("Hi");
+    expect(element(pdf, "Figure").dict("A")?.numbers("BBox")).toHaveLength(4);
 
     const [text, checkbox] = ["P", "Document"].map(type => {
       const [form] = element(pdf, type)
@@ -492,15 +631,15 @@ describe("Tags of pages", () => {
   it("go with their page", () => {
     const { pdf, page } = newDocument();
     const other = pdf.addPage({ size: SIZE });
-    const text = pdf.tags.add("p");
-    const table = pdf.tags.add("table");
+    const text = pdf.tags.add("P");
+    const table = pdf.tags.add("Table");
 
     for (const [i, on] of [page, other].entries()) {
-      const row = table.add("tr");
+      const row = table.add("TR");
 
       on.drawText(`Text ${i}`, { ...AT, tag: text });
       on.drawText(`Cell ${i}`, { ...AT, tag: row });
-      row.add("td");
+      row.add("TD");
       on.drawText(`More ${i}`, AT);
       on.annotations.addNote({ ...AT, contents: "Hi" });
     }
@@ -518,9 +657,21 @@ describe("Tags of pages", () => {
     ]);
   });
 
+  it("lose their numbers in another document, which has other tags for them", () => {
+    const { pdf, page } = newDocument();
+    const other = newDocument().pdf;
+
+    page.drawGroup({ opacity: 0.5 }, group => group.drawText("Half", AT));
+    other.addPagesFrom(pdf);
+
+    const objects = saved(other).pages[1].dict.dict("Resources")!.dict("XObject")!;
+
+    expect(objects.stream([...objects.keys()][0])!.dict.has("StructParents")).toBe(false);
+  });
+
   it("come back if something is drawn for them again", () => {
     const { pdf, page } = newDocument();
-    const cell = pdf.tags.add("table").add("tr").add("td");
+    const cell = pdf.tags.add("Table").add("TR").add("TD");
 
     page.drawText("One", { ...AT, tag: cell });
     pdf.removePage(page);
@@ -536,7 +687,7 @@ describe("Documents that were loaded", () => {
   const FONT = "/Resources<</Font<</F0<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>>>";
 
   /** A page with tags in two other ways: numbers in the resources, and elements without lists */
-  const load = (page = "", mark = 4) =>
+  const load = (page = "", mark = 4, options: LoadOptions = {}) =>
     PdfDocument.load(
       makePdf({
         objects: {
@@ -550,13 +701,14 @@ describe("Documents that were loaded", () => {
           8: "<</S/P/P 6 0 R/Pg 3 0 R/K 4>>",
         },
       }),
+      options,
     );
 
   it("get tags for what is drawn if they have tags, with numbers that are free", () => {
     const pdf = load();
 
-    pdf.pages[0].drawText("New", { ...AT, tag: "h1" });
-    pdf.pages[0].drawText("More", { ...AT, tag: pdf.tags.add("p") });
+    pdf.pages[0].drawText("New", { ...AT, tag: "H1" });
+    pdf.pages[0].drawText("More", { ...AT, tag: pdf.tags.add("P") });
 
     for (const incremental of [true, false]) {
       const { pages, catalog } = PdfDocument.load(pdf.save({ incremental }));
@@ -575,10 +727,68 @@ describe("Documents that were loaded", () => {
   it("do not make a list for numbers that are much too high", () => {
     const pdf = load("", 20_000_000);
 
-    pdf.pages[0].drawText("New", { ...AT, tag: "h1" });
+    pdf.pages[0].drawText("New", { ...AT, tag: "H1" });
 
     // With a hundred times as many, this took all memory
     expect(partsOf(saved(pdf).pages[0]).get(5)).toBe("New");
+  });
+
+  it("only get tags that someone asks for with tagged: false", () => {
+    const pdf = load("", 4, { tagged: false });
+    const [page] = pdf.pages;
+
+    page.drawText("Paid", AT);
+    page.annotations.addNote({ ...AT, contents: "Hi" });
+    page.drawGroup({ y: 10 }, group => {
+      group.drawText("Draft", AT);
+      group.drawText("New", { ...AT, tag: "H1" });
+      group.drawImage(IMAGE, { ...AT, alt: "A cat" });
+    });
+
+    expect(tagsOf(pdf)).toEqual(["P Old", "H1 New", "Figure (picture)"]);
+    expect(artifactsOf(pdf)).toEqual(["PaidDraft"]);
+    expect(pdf.tagged).toBe(true);
+  });
+
+  it("keep the words for their parts when a page is drawn on another one", () => {
+    // They were lost together with the number, and with them what the letters stand for
+    const pdf = load();
+
+    pdf.pages[0].dict.set(
+      "Contents",
+      new PdfStream(
+        new PdfDict(),
+        bytesOf("/Span<</MCID 0/ActualText(Real)>>BDC BT /F0 9 Tf 10 50 Td (Fake) Tj ET EMC"),
+      ),
+    );
+    pdf.addPage({ size: SIZE }).drawPage(pdf.pages[0], { x: 0, y: 0, alt: "The first page" });
+
+    expect(saved(pdf).pages[1].readText().text).toBe("Real");
+  });
+
+  it("can have any number of elements in each other", () => {
+    // Removing a page used all of the stack
+    const count = 20_000;
+    const chain = Array.from({ length: count }, (_, i) => [
+      10 + i,
+      `<</S/Div/P ${i > 0 ? 9 + i : 6} 0 R/K ${i < count - 1 ? `${11 + i} 0 R` : "0/Pg 3 0 R"}>>`,
+    ]);
+    const pdf = PdfDocument.load(
+      makePdf({
+        objects: {
+          ...ONE_PAGE,
+          1: "<</Type/Catalog/Pages 2 0 R/MarkInfo<</Marked true>>/StructTreeRoot 5 0 R>>",
+          5: "<</Type/StructTreeRoot/K 6 0 R>>",
+          6: "<</S/Document/P 5 0 R/K 10 0 R>>",
+          ...Object.fromEntries(chain),
+        },
+      }),
+    );
+
+    pdf.addPage({ size: SIZE }).drawText("New", AT);
+    pdf.removePage(pdf.pages[0]);
+
+    expect(tagsOf(pdf)).toEqual(["P New"]);
   });
 
   it("change nothing in the file if nothing is drawn", () => {

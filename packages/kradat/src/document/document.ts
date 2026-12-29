@@ -40,9 +40,10 @@ export interface CreateOptions {
   plugins?: readonly PdfPlugin[];
   /**
    * Decides about what is not as you want it, but is no reason to stop for Kradat: letters that no
-   * font has, or whose writing system needs a plugin, and what a standard such as PDF/A does not
-   * allow. Throw the error to stop. Otherwise, the letters are boxes, or without the rules of their
-   * writing system, and the file does not say that it follows the standard.
+   * font has, or whose writing system needs a plugin, what a standard such as PDF/A does not allow,
+   * and tags in the wrong place. Throw the error to stop. Otherwise, the letters are boxes, or
+   * without the rules of their writing system, the file does not say that it follows the standard,
+   * and the tags stay where they are.
    *
    * Without it, that is an error if `NODE_ENV` is `development` or `test`, and otherwise a warning
    * in the console.
@@ -56,6 +57,12 @@ export interface CreateOptions {
 }
 
 export interface LoadOptions extends Omit<CreateOptions, "tagged"> {
+  /**
+   * With `auto`, which is the default, what you draw on a document that has tags gets some too, also
+   * if you do not say which: text is a paragraph then. With `false`, screen readers leave out what you
+   * draw without a `tag`. A document without tags stays without them.
+   */
+  tagged?: "auto" | false;
   /** The user or the owner password */
   password?: string;
 }
@@ -239,7 +246,7 @@ export class PdfDocument {
   }
 
   /**
-   * Whether the document has tags. Then all that is drawn on its pages gets one, also if the
+   * Whether the document has tags. Then what is drawn on its pages gets one too, also if the
    * document was loaded.
    */
   get tagged(): boolean {

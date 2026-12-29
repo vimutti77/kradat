@@ -244,7 +244,7 @@ export abstract class PdfField {
     const { tags } = this.form.objects.context;
 
     if (!tags) {
-      return "artifact";
+      return "Artifact";
     }
 
     const tag = tags.tagOf(widget);

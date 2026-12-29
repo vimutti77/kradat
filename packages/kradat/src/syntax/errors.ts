@@ -15,6 +15,8 @@ export type PdfErrorCode =
   | "network"
   /** The document has something that the standard it follows does not allow */
   | "standard"
+  /** A tag for screen readers is where it cannot be, such as a cell outside of a row */
+  | "tags"
   /** The call is not possible in this state, or with these arguments */
   | "invalid-use";
 

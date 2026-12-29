@@ -5,7 +5,7 @@ import type { ObjectStore } from "../syntax/store";
 import type { PdfDict } from "../syntax/values";
 import { DrawingStates } from "./content";
 import { DocumentImages } from "./image";
-import { TagTree } from "./tags";
+import { type TagContext, TagTree } from "./tags";
 import type { TextContext, TextLayout } from "./text-layout";
 
 /** Something that still has to be put into the objects of the document */
@@ -17,14 +17,16 @@ export interface Pending {
 export interface ContextOptions {
   plugins?: readonly PdfPlugin[];
   onError?: (error: PdfError) => void;
+  tagged?: "auto" | false;
 }
 
 /** What all drawings in a document share. */
-export class DrawingContext implements TextContext {
+export class DrawingContext implements TextContext, TagContext {
   readonly fonts: DocumentFonts;
   readonly images: DocumentImages;
   readonly states: DrawingStates;
   readonly plugins: PluginSet;
+  readonly tagsAll: boolean;
   /** Whether nobody is asked about letters that are missing, because there is a better way */
   isStrict = false;
   private readonly onError: ((error: PdfError) => void) | undefined;
@@ -39,13 +41,14 @@ export class DrawingContext implements TextContext {
 
   constructor(
     readonly objects: ObjectStore,
-    { plugins, onError }: ContextOptions = {},
+    { plugins, onError, tagged = "auto" }: ContextOptions = {},
   ) {
     this.fonts = new DocumentFonts(objects);
     this.images = new DocumentImages(objects);
     this.states = new DrawingStates(objects);
     this.plugins = new PluginSet(plugins);
     this.onError = onError;
+    this.tagsAll = tagged !== false;
   }
 
   /** The tags of the document. Undefined if it has none. */
@@ -59,10 +62,7 @@ export class DrawingContext implements TextContext {
     }
 
     if (this.tagTree?.of !== dict) {
-      this.tagTree = {
-        of: dict,
-        tree: new TagTree(this.objects, dict, item => this.changed(item)),
-      };
+      this.tagTree = { of: dict, tree: new TagTree(this, dict) };
     }
 
     return this.tagTree.tree;

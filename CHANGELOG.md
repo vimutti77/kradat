@@ -13,8 +13,10 @@ still change, and this says what you have to change then.
   new package `@kradat/standards` makes them with `pdf.standards = ["PDF/A-3u"]`, and says what is not allowed.
 - New: [tags for screen readers](docs/accessibility.md). `PdfDocument.create({ tagged: true })` makes documents that
   have them, and `tag` and `alt` say what a drawing is.
-- What is drawn on a document that has tags gets one too, so that screen readers find it. Tags go together with the page
-  or the comment that they are for.
+- What is drawn on a file that has tags gets one too, so that screen readers find it.
+  `PdfDocument.load(file, { tagged: false })` leaves that to you. Tags go together with the page or the comment that they
+  are for.
+- Pages and pictures from a file with tags no longer lead to the tags of something else in another document.
 - All packages need Node.js 22 or later. Node.js 20 has not had any security fixes since April 2026.
 - `kradat` and `@kradat/sign` have no dependencies anymore. Encryption comes from Node.js and Bun, and browsers use
   code of Kradat.

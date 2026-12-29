@@ -542,7 +542,7 @@ export class PdfForm implements Iterable<AnyField> {
     }
 
     if (tag) {
-      this.objects.context.tags?.own(tag);
+      this.objects.context.tags?.checkAnnotation(tag);
     }
   }
 }

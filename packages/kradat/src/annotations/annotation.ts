@@ -153,7 +153,7 @@ export class PdfAnnotation {
     const isText = type === "textBox";
 
     if (!tags || !(isText || contents)) {
-      return "artifact";
+      return "Artifact";
     }
 
     const tag = tags.tagOf(dict);

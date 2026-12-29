@@ -304,7 +304,11 @@ export class PdfAnnotations implements Iterable<PdfAnnotation> {
   private add<T extends PdfAnnotation>(annotation: T, tag: PdfTag | undefined): T {
     const { dict, context } = this.page;
 
-    context.tags?.addAnnotation(annotation.dict, this.page, tag && context.tags.own(tag));
+    if (tag) {
+      context.tags?.checkAnnotation(tag);
+    }
+
+    context.tags?.addAnnotation(annotation.dict, this.page, tag);
     dict.set("Annots", [
       ...(dict.array("Annots") ?? []),
       context.objects.refOf(annotation.dict) ?? context.objects.add(annotation.dict),
