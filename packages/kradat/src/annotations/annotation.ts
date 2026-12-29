@@ -4,7 +4,7 @@ import { type Color, colorFrom } from "../graphics/color";
 import { type Box, boxFromArray, type Point } from "../graphics/matrix";
 import type { Tag } from "../graphics/tags";
 import { parseDate } from "../syntax/date";
-import { deref, PdfDict, PdfName, PdfRef, PdfString, type PdfValue } from "../syntax/values";
+import { PdfDict, PdfName, PdfRef, PdfString, type PdfValue, toDict } from "../syntax/values";
 import type { Quad } from "../text/page-text";
 import { drawAppearance, HIDDEN, NO_VIEW } from "./appearance";
 import type { Destination } from "./destination";
@@ -290,30 +290,29 @@ function toQuad([a, b, c, d]: readonly [Point, Point, Point, Point]): Quad {
  */
 export function removeAll(page: PdfPage, annotations: readonly PdfAnnotation[]): void {
   const { objects, tags } = page.context;
-  const refs = new Set<PdfValue | undefined>(annotations.flatMap(({ ref }) => ref ?? []));
   // The window that shows the text of a comment is an annotation too (12.5.6.14)
-  const dicts = new Set<PdfValue>(
+  const gone = new Set<PdfDict | undefined>(
     annotations.flatMap(({ dict }) => [dict, dict.dict("Popup") ?? dict]),
   );
   const isGone = (item: PdfValue): boolean => {
-    const other = deref(item);
+    const other = toDict(item);
 
     return (
-      dicts.has(other) ||
-      (other instanceof PdfDict && (refs.has(other.raw("Parent")) || refs.has(other.raw("IRT"))))
+      other !== undefined &&
+      [other, other.dict("Parent"), other.dict("IRT")].some(dict => dict && gone.has(dict))
     );
   };
   const all = page.dict.array("Annots") ?? [];
 
   // Answers can have answers, which go with them
-  for (let known = -1; known < refs.size;) {
-    known = refs.size;
-    all.filter(item => item instanceof PdfRef && isGone(item)).forEach(ref => refs.add(ref));
+  for (let known = -1; known < gone.size;) {
+    known = gone.size;
+    all.filter(isGone).forEach(item => gone.add(toDict(item)));
   }
 
   page.dict.set("Annots", orNothing(all.filter(item => !isGone(item))));
 
-  for (const ref of refs) {
+  for (const ref of new Set([...annotations.map(({ ref }) => ref), ...all.filter(isGone)])) {
     if (ref instanceof PdfRef) {
       objects.remove(ref);
       tags?.removed();
