@@ -1,13 +1,10 @@
 /** Password protection (ISO 32000-1, 7.6, and ISO 32000-2, 7.6 for AES-256). */
 
-import { cbc, ecb } from "@noble/ciphers/aes.js";
-import { md5 } from "@noble/hashes/legacy.js";
-import { sha256, sha384, sha512 } from "@noble/hashes/sha2.js";
-
 import { ascii, randomBytes, sameBytes } from "./bytes";
+import { decryptCbc, encryptCbc, md5, sha256, sha384, sha512 } from "./crypto";
 import { PdfError } from "./errors";
 import { encodeText } from "./text-string";
-import { isName, PdfDict, PdfName, PdfStream, PdfString, type PdfValue } from "./values";
+import { deref, isName, PdfDict, PdfName, PdfStream, PdfString, type PdfValue } from "./values";
 
 type Method = "none" | "rc4" | "aes-128" | "aes-256";
 
@@ -119,9 +116,7 @@ function decryptAes(key: Uint8Array, data: Uint8Array): Uint8Array {
     return new Uint8Array(0);
   }
 
-  const plain = cbc(key, data.subarray(0, 16), { disablePadding: true }).decrypt(
-    data.subarray(16, length),
-  );
+  const plain = decryptCbc(key, data.subarray(0, 16), data.subarray(16, length));
   const padding = plain[plain.length - 1];
 
   // With wrong padding, better too much data than none
@@ -130,8 +125,10 @@ function decryptAes(key: Uint8Array, data: Uint8Array): Uint8Array {
 
 function encryptAes(key: Uint8Array, data: Uint8Array): Uint8Array {
   const iv = randomBytes(16);
+  // Always at least one byte, and each says how many there are
+  const padding = 16 - (data.length % 16);
 
-  return concat(iv, cbc(key, iv).encrypt(data));
+  return concat(iv, encryptCbc(key, iv, concat(data, new Uint8Array(padding).fill(padding))));
 }
 
 /** What the encryption dictionary says, by revision */
@@ -220,9 +217,7 @@ function hashPassword(
       repeated.set(block, i * block.length);
     }
 
-    const encrypted = cbc(hash.subarray(0, 16), hash.subarray(16, 32), {
-      disablePadding: true,
-    }).encrypt(repeated);
+    const encrypted = encryptCbc(hash.subarray(0, 16), hash.subarray(16, 32), repeated);
     // The first 16 bytes as a number, modulo 3. 256 is 1 modulo 3, so the sum will do
     const remainder = encrypted.subarray(0, 16).reduce((sum, byte) => sum + byte, 0) % 3;
 
@@ -248,6 +243,37 @@ function passwordBytes(password: string, revision: number): Uint8Array[] {
   }
 
   return [encodeText(password), encoder.encode(password)];
+}
+
+/** How deep values in the encryption dictionary can be in each other. It takes 3 */
+const MAX_DEPTH = 8;
+
+/**
+ * The encryption dictionary with everything that it refers to in it. Other objects can be encrypted
+ * themselves, and then nobody could find out how to read them.
+ */
+function inOne(value: PdfValue, depth = 0): PdfValue {
+  const target = deref(value);
+
+  if (depth > MAX_DEPTH) {
+    return null;
+  }
+
+  if (Array.isArray(target)) {
+    return target.map(item => inOne(item, depth + 1));
+  }
+
+  return target instanceof PdfDict ? dictInOne(target, depth) : target;
+}
+
+function dictInOne(dict: PdfDict, depth = 0): PdfDict {
+  const copy = new PdfDict();
+
+  for (const [key, item] of dict.entries()) {
+    copy.set(key, inOne(item, depth + 1));
+  }
+
+  return copy;
 }
 
 /** Encrypts and decrypts the objects of a file. */
@@ -276,7 +302,8 @@ export class Security {
   }
 
   /** Read an encryption dictionary. Throws `password` if the password is not right. */
-  static open(dict: PdfDict, id: Uint8Array, password = ""): Security {
+  static open(inFile: PdfDict, id: Uint8Array, password = ""): Security {
+    const dict = dictInOne(inFile);
     const version = dict.number("V") ?? 0;
     const revision = dict.number("R") ?? 0;
 
@@ -600,7 +627,7 @@ function unlockAes256(
       const wrapKey = hashPassword(revision, password, entry.subarray(40, 48), extra);
 
       return {
-        key: cbc(wrapKey, NO_IV, { disablePadding: true }).decrypt(wrapped),
+        key: decryptCbc(wrapKey, NO_IV, wrapped),
         isOwner: encryptedKey === "OE",
       };
     }
@@ -622,9 +649,7 @@ function lockAes256(
 
     return [
       concat(hashPassword(revision, password, checkSalt, extra), checkSalt, keySalt),
-      cbc(hashPassword(revision, password, keySalt, extra), NO_IV, {
-        disablePadding: true,
-      }).encrypt(key),
+      encryptCbc(hashPassword(revision, password, keySalt, extra), NO_IV, key),
     ];
   };
 
@@ -641,5 +666,6 @@ function lockAes256(
   dict.set("UE", new PdfString(userKey, true));
   dict.set("O", new PdfString(ownerEntry, true));
   dict.set("OE", new PdfString(ownerKey, true));
-  dict.set("Perms", new PdfString(ecb(key, { disablePadding: true }).encrypt(check), true));
+  // This should be in ECB mode, which is the same for a single block
+  dict.set("Perms", new PdfString(encryptCbc(key, NO_IV, check), true));
 }

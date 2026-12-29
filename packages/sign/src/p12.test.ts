@@ -1,8 +1,7 @@
 import { bytesOf } from "@kradat/test-utils";
-import { hmac } from "@noble/hashes/hmac.js";
-import { sha1 } from "@noble/hashes/legacy.js";
 import { describe, expect, it } from "bun:test";
 import { type PdfError } from "kradat";
+import { createHash, createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
 
 import { Asn1, concat, encode, integer, NULL, octetString, oid, sequence, tagged } from "./asn1";
@@ -86,9 +85,10 @@ describe("readP12", () => {
     const content = sequence();
     const salt = new Uint8Array(64).fill(7);
     // RFC 7292, appendix B.2 with one round
-    const key = sha1(concat([new Uint8Array(64).fill(3), salt]));
+    const key = createHash("sha1").update(new Uint8Array(64).fill(3)).update(salt).digest();
+    const check = Uint8Array.from(createHmac("sha1", key).update(content).digest());
     const mac = sequence(
-      sequence(sequence(oid("1.3.14.3.2.26"), NULL), octetString(hmac(sha1, key, content))),
+      sequence(sequence(oid("1.3.14.3.2.26"), NULL), octetString(check)),
       octetString(salt),
     );
     const file = sequence(integer(3), sequence(DATA, tagged(0, octetString(content))), mac);

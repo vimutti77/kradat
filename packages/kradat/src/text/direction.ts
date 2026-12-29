@@ -4,7 +4,7 @@
  */
 
 import { directionOf, levelsOf, mirrorOf, type TextDirection, visualOrder } from "../fonts/bidi";
-import { clustersOf, isBlank, isMark } from "./letters";
+import { clustersOf, isBlank, isMark, joinText } from "./letters";
 import { type PlacedGlyph, sizeOf } from "./read-glyphs";
 import { type GlyphLine, LARGE_GAP, type LineGlyph } from "./text-lines";
 
@@ -18,14 +18,20 @@ export const isTurned = (text: string): boolean =>
 
 /** The direction that most letters of a page have: from -1, all to the right, to 1, all to the left */
 export function balanceOf(glyphs: ReadonlyArray<{ text: string }>): number {
-  let [turned, all] = [0, 0];
+  const counts = new Map<string, number>();
 
   for (const { text } of glyphs) {
+    counts.set(text, (counts.get(text) ?? 0) + 1);
+  }
+
+  let [turned, all] = [0, 0];
+
+  for (const [text, count] of counts) {
     if (isTurned(text)) {
-      turned++;
-      all++;
+      turned += count;
+      all += count;
     } else if (/\p{L}/u.test(text)) {
-      all++;
+      all += count;
     }
   }
 
@@ -112,7 +118,7 @@ function distanceTo(sign: PlacedGlyph, letter: PlacedGlyph | undefined): number 
  * @param balance That of the page
  */
 export function toReadingOrder(line: GlyphLine, balance: number): GlyphLine {
-  if (!line.glyphs.some(({ text }) => RIGHT_TO_LEFT.test(text))) {
+  if (!RIGHT_TO_LEFT.test(joinText(line.glyphs))) {
     return line;
   }
 
@@ -143,7 +149,7 @@ interface Reading {
 
 function cellInOrder(glyphs: readonly LineGlyph[], balance: number): LineGlyph[] {
   const clusters = clustersOf(glyphs);
-  const texts = clusters.map(cluster => cluster.map(({ text }) => text).join(""));
+  const texts = clusters.map(joinText);
 
   if (!texts.some(isTurned)) {
     return [...glyphs];

@@ -55,7 +55,9 @@ export class ByteBuffer {
   }
 
   push(byte: number): void {
-    this.reserve(1)[this.length++] = byte;
+    const buffer = this.length < this.buffer.length ? this.buffer : this.reserve(1);
+
+    buffer[this.length++] = byte;
   }
 
   append(bytes: Uint8Array): void {

@@ -15,13 +15,14 @@ What is done and what comes next, in this order.
 - [x] Signatures: `@kradat/sign`, with timestamps
 - [x] Checking signatures: who signed, and if the document was changed after that
 - [x] Text from right to left, and Arabic, Khmer and the scripts of India: `@kradat/plugin-harfbuzz`
+- [x] [PDF/A](pdf-a.md), the standard for documents that are kept for years. Also with an invoice for computers
+      attached, such as Factur-X and the e-Tax invoice of Thailand: `@kradat/standards`
+- [x] [Tags](accessibility.md), so that screen readers can read what Kradat draws
 - [x] Release: the packages are on npm, and tested in Bun, Node.js and browsers
 
 ## Next
 
-1. [ ] PDF/A, the standard for documents that are kept for years. Also with an invoice for computers
-       attached, such as Factur-X and the e-Tax invoice of Thailand
-2. [ ] Tags, so that screen readers can read what Kradat draws
+Nothing is decided. The ideas are below.
 
 ## Ideas
 
@@ -30,8 +31,12 @@ Not decided yet:
 - Signatures: check if a certificate can be trusted, or was revoked
 - Images: get them out of a document. JBIG2 and JPEG 2000 with plugins
 - Drawing: links on parts of a text, gradients, tables. SVG files with a plugin
+- Tags: take them along when pages are copied and merged. Say in the file that it follows PDF/UA. Footnotes and
+  tables of contents
+- PDF/A: colors in CMYK, with a profile of the printer. Level "a", after the tags
 - Fonts: instances of variable fonts. WOFF2 with a plugin
 - Annotations: add drawn lines, shapes and attached files. Read the answers to comments
 - Forms: buttons that do something
 - Layers: remove the hidden ones for good
+- Web pages: show the pages of a document: `@kradat/render`. Until then, an example with PDF.js
 - Web pages: common work in a Web Worker, such as merging files and filling in forms: `@kradat/worker`

@@ -8,6 +8,7 @@ export type {
 } from "./annotations/annotation";
 export type {
   CommentOptions,
+  LinkOptions,
   MarkupOptions,
   NoteOptions,
   PdfAnnotations,
@@ -26,6 +27,8 @@ export type {
   Relationship,
 } from "./document/attachments";
 export type { PdfInfo } from "./document/info";
+export type { CheckedDocument, PdfStandard } from "./document/standards";
+export type { PropertySet } from "./document/xmp";
 export type { LayerOptions, PdfLayer, PdfLayers } from "./document/layers";
 export type { BookmarkOptions, PdfBookmark, PdfBookmarks } from "./document/bookmarks";
 export type { PdfPage, Rotation } from "./document/page";
@@ -81,8 +84,15 @@ export type { Color } from "./graphics/color";
 export type { BlendMode } from "./graphics/content";
 export { PdfImage } from "./graphics/image";
 export { type Box, Matrix, type Point } from "./graphics/matrix";
-export type { MissingChoice, MissingText } from "./graphics/missing-text";
 export type { PdfStamp } from "./graphics/stamp";
+export type {
+  ListNumbering,
+  PdfTag,
+  Tag,
+  TaggedOptions,
+  TagName,
+  TagOptions,
+} from "./graphics/tags";
 export type {
   FontChoice,
   TextContent,
@@ -94,8 +104,18 @@ export type {
   TextStyle,
 } from "./graphics/text-layout";
 export type { DecodedImage, ImageDecoder, PdfPlugin } from "./plugins/plugins";
-export { PdfError, type PdfErrorCode } from "./syntax/errors";
+export { PdfError, type PdfErrorCode, type PdfErrorOptions } from "./syntax/errors";
 export { type DecodedStream, decodeStream } from "./syntax/filters";
+// Only for @kradat/sign and @kradat/standards, so not in the documentation. They cannot be marked as internal,
+// because these packages are built with the published types
+export { contentStreams, joinContent, pageResources } from "./document/page-content";
+export type { PageEntry } from "./document/page-tree";
+export { textOfName } from "./fonts/glyph-names";
+export { type PdfFont, readFont, type ShownGlyph } from "./fonts/read-font";
+export { writeToUnicode } from "./fonts/to-unicode";
+export { clearInterpolate, readContent } from "./graphics/read-content";
+export { sha1, sha256, sha384, sha512 } from "./syntax/hashes";
+export { deref, isName, toDict } from "./syntax/values";
 export type { EncryptionAlgorithm, EncryptOptions, Permissions } from "./syntax/security";
 export type { ObjectStore } from "./syntax/store";
 export {

@@ -5,8 +5,47 @@ still change, and this says what you have to change then.
 
 ## Unreleased
 
+- **To change:** `onError` takes the place of the options `missing` and `onMissing` of `PdfDocument.create()` and
+  `PdfDocument.load()`. It gets a `PdfError` with the `code`, the `message`, and the letters as its `text`. Throw it
+  instead of `missing: "throw"`, and do not throw it instead of `missing: "box"`. A single text has no option
+  `missing` anymore. Without `onError`, nothing is different.
+- New: [PDF/A](docs/pdf-a.md), for documents that are kept for years, and for invoices with XML such as Factur-X. The
+  new package `@kradat/standards` makes them with `pdf.standards = ["PDF/A-3u"]`, and says what is not allowed.
+- New: [tags for screen readers](docs/accessibility.md). `PdfDocument.create({ tagged: true })` makes documents that
+  have them, and `tag` and `alt` say what a drawing is.
+- What is drawn on a file that has tags gets one too, so that screen readers find it.
+  `PdfDocument.load(file, { autoTag: false })` leaves that to you. Tags go together with the page or the comment that they
+  are for.
+- Pages and pictures from a file with tags no longer lead to the tags of something else in another document.
 - New: [numbers of pages](docs/documents.md#number-the-pages) such as "iv" or "A-3", for viewers. Merged pages keep those
   that they had.
+- All packages need Node.js 22 or later. Node.js 20 has not had any security fixes since April 2026.
+- `kradat` and `@kradat/sign` have no dependencies anymore. Encryption comes from Node.js and Bun, and browsers use
+  code of Kradat.
+- Much faster, above all for reading and writing text, and for files with PNG pictures.
+- Documents with thousands of pages, form fields, attachments, links or comments do not take minutes anymore, and texts
+  that go on over many pages neither. Merging 300 invoices that have an XML file each took 17 seconds, and takes 0.1 now.
+- Thai text from Office has its vowel "am": สำนักงาน, and not ส านักงาน.
+- A new title or author is no longer lost in files that have them in the trailer itself, when only the changes are saved.
+- The signs in check boxes are drawn, and do not need the font ZapfDingbats anymore.
+- Files that are written anew have a page tree without damage, even if that of the original was damaged.
+- Damaged pages, fonts and PNG files no longer take minutes or all memory, and damaged keys and pictures give a `PdfError`.
+- Files with names that have no letters can be read again after they were saved.
+- Pages are found also if the page tree is damaged or lost, and form fields if the fields above them do not list them.
+- Much more text can be read: papers made with TeX, also with accents ("naïve", and not "na¨ıve") and old bitmap fonts,
+  small capitals, old figures, bills from the printers of data centers, and fonts of Windows that are not in the file.
+- Some protected files could not be opened anymore after they were saved.
+- Lines under a text no longer go on below the space where the text goes on in the next line.
+- A link or a bookmark to a page of another document is an error at once, and not when the document is saved.
+- `pdf.flatten()` leaves form fields above the comments, as viewers show them, and draws the boxes around the check marks
+  of files made with TCPDF.
+- Flattening also draws lines, shapes, arrows and handwriting of files that do not say how they look. Highlights like
+  that are no longer drawn if they are hidden, and a color that does not exist is not an error anymore.
+- `page.drawPage()` with a page of another document leaves hidden layers hidden.
+- Text is not read anymore where a rule such as "layer A, and not layer B" hides it, or in a layer that is only for
+  printing. `layer.visible` is right for such layers too.
+- A comment that is removed takes the answers to its answers along, and not only its own.
+- Pages with a `UserUnit`, such as large plans, have the size that viewers show, and what you draw on them does too.
 
 ## 0.1.0
 

@@ -10,7 +10,7 @@
     "thai",
     "word-break"
   ],
-  "homepage": "https://github.com/vimutti77/kradat/tree/main/packages/plugin-thai-break#readme",
+  "homepage": "https://github.com/vimutti77/kradat/blob/main/packages/plugin-thai-break/README.md",
   "bugs": "https://github.com/vimutti77/kradat/issues",
   "license": "Apache-2.0",
   "author": "Vimutti Roatkanjanaporn",
@@ -55,6 +55,6 @@
     "kradat": "workspace:^"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   }
 }

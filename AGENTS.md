@@ -15,6 +15,9 @@ bun run test            # on Bun; add a part of a file name to run only those
 bun run test:node       # the same tests on Node.js
 bun run build
 bun run test:packages   # the packages as they are published, also in the browsers of this computer
+bun run bench           # how long Kradat and other libraries take. Add --lib kradat for only Kradat,
+                        # and --against HEAD to see what a change does
+bun run site            # the documentation as web pages, in output/site
 ```
 
 `bun lint` runs the script of that name. For the linter itself with other flags, use
@@ -39,10 +42,13 @@ packages/
   plugin-thai-break/ finds more Thai words than the platform
   sign/              digital signatures. fixtures/make.sh makes the keys for its tests, and
                      make-signed.ts the signed files
+  standards/         the rules of standards that documents can follow: PDF/A
   test-utils/        helpers for tests, not published
+  benchmark/         measures Kradat and other libraries, not published. Its readme has the results
 docs/              for the people who use Kradat. roadmap.md is for us too
 scripts/
   packages/        makes the packages that are published, and tries them
+  site/            makes the web pages of README.md and docs/, with the title of each for search engines
 ```
 
 A folder of `kradat/src` imports only from itself and from the folders above it in this list. Only
@@ -50,6 +56,8 @@ types can come from anywhere (`import type`).
 `packages/test-utils/src/structure.test.ts` checks this and the other rules for imports:
 
 - Published code imports nothing from `node:` and nothing that its `package.json` does not list.
+  What Node.js and Bun do better comes from `process.getBuiltinModule`, with our own code for browsers:
+  `syntax/zlib.ts` and `syntax/crypto.ts`.
 - Relative imports stay in their package. Other packages are imported by name.
 
 ## Before you start
@@ -64,6 +72,9 @@ the packages on npm, and makes the release on GitHub.
 1. Set the `version` in the `package.json` of each package, and say in `CHANGELOG.md` what is new.
 2. Try it with `bun run test:packages`, commit it, and push it.
 3. Tag the commit, such as `git tag v0.2.0`, and push the tag. If a job fails for reasons of its own, run it again.
+
+After that, `.github/workflows/site.yml` puts the documentation of that version on
+https://vimutti77.github.io/kradat/. To do so in between, run it by hand: `gh workflow run site.yml`.
 
 npm takes the packages from this workflow without a password, because it is their trusted publisher there. For
 a new package, that can only be set after a person has published it once, with
