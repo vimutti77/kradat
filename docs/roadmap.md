@@ -29,7 +29,9 @@ Nothing is decided. The ideas are below.
 Not decided yet:
 
 - Signatures: check if a certificate can be trusted, or was revoked
-- Images: read those with JBIG2, and JPEG 2000 for all programs, with plugins
+- Images: read those with JBIG2, which scanners make. JPEG 2000 as files that all programs open. Maybe with plugins
+- Images: the exact colors when those for printing become those of screens, with their color profile. The color of
+  stencils, which are black now. Images in patterns
 - Drawing: links on parts of a text, gradients, tables. SVG files with a plugin
 - Tags: take them along when pages are copied and merged. Say in the file that it follows PDF/UA. Footnotes and
   tables of contents

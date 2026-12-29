@@ -1,11 +1,12 @@
 import { bytesOf, makeJpeg, readPngFile } from "@kradat/test-utils";
-import { describe, expect, it } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 
 import type { Box } from "../graphics/matrix";
 import type { PageImage } from "../graphics/page-image";
 import { writePng } from "../graphics/write-png";
-import { type DictEntries, PdfDict, PdfName, PdfStream } from "../syntax/values";
-import { PdfDocument } from "./document";
+import type { PdfError } from "../syntax/errors";
+import { type DictEntries, PdfDict, PdfName, PdfStream, type PdfValue } from "../syntax/values";
+import { type CreateOptions, PdfDocument } from "./document";
 import type { PdfPage } from "./page";
 
 const name = (text: string): PdfName => PdfName.of(text);
@@ -20,7 +21,8 @@ const PNG = writePng({
 });
 const JPEG = makeJpeg({ width: 30, height: 20, components: 3 });
 
-const newPage = (): PdfPage => PdfDocument.create().addPage({ size: { width: 200, height: 100 } });
+const newPage = (options?: CreateOptions): PdfPage =>
+  PdfDocument.create(options).addPage({ size: { width: 200, height: 100 } });
 
 const pixel = (gray: number): PdfStream =>
   new PdfStream(
@@ -35,8 +37,13 @@ const pixel = (gray: number): PdfStream =>
   );
 
 /** A page of 200 by 100 with operators that can draw the images `A` and `B`, and other objects */
-function pageOf(content: string, objects: DictEntries = {}, resources: DictEntries = {}): PdfPage {
-  const page = newPage();
+function pageOf(
+  content: string,
+  objects: DictEntries = {},
+  resources: DictEntries = {},
+  options?: CreateOptions,
+): PdfPage {
+  const page = newPage(options);
 
   page.dict.set(
     "Resources",
@@ -49,7 +56,7 @@ function pageOf(content: string, objects: DictEntries = {}, resources: DictEntri
 
 /** The only gray pixel of each image */
 const graysOf = (page: PdfPage): number[] =>
-  page.readImages().map(image => readPngFile(image.toFile().data).rows[0][0]);
+  page.readImages().map(image => readPngFile(image.toFile()!.data).rows[0][0]);
 
 const rounded = ({ x, y, width, height }: Box): number[] =>
   [x, y, width, height].map(value => Number(value.toFixed(3)));
@@ -70,7 +77,7 @@ describe("Images of a page", () => {
 
     expect(images).toHaveLength(2);
     expect([first.width, first.height, rounded(first.box)]).toEqual([2, 1, [10, 20, 40, 20]]);
-    expect(readPngFile(first.toFile().data).rows).toEqual([[1, 2, 3, 255, 4, 5, 6, 128]]);
+    expect(readPngFile(first.toFile()!.data).rows).toEqual([[1, 2, 3, 255, 4, 5, 6, 128]]);
     expect([second.width, second.height, rounded(second.box)]).toEqual([30, 20, [100, 50, 60, 40]]);
     expect(second.toFile()).toEqual({ data: JPEG, type: "image/jpeg", extension: "jpg" });
   });
@@ -155,6 +162,30 @@ describe("Images of a page", () => {
     expect(page.readImages().map(image => image.box.x)).toEqual([0]);
   });
 
+  it("are left out if a rule about layers hides them", () => {
+    const pdf = PdfDocument.create();
+    const page = pdf.addPage({ size: { width: 200, height: 100 } });
+    const [shown, hidden] = [pdf.layers.add("Shown"), pdf.layers.add("Hidden", { visible: false })];
+    const rule = (...VE: PdfValue[]) => dict({ Type: name("OCMD"), VE });
+
+    page.dict.set(
+      "Resources",
+      dict({
+        XObject: dict({ A: pixel(1), B: pixel(2) }),
+        Properties: dict({
+          Both: rule(name("And"), shown.ref, hidden.ref),
+          Other: rule(name("Not"), hidden.ref),
+        }),
+      }),
+    );
+    page.dict.set(
+      "Contents",
+      new PdfStream(dict({}), bytesOf("/OC /Both BDC /A Do EMC /OC /Other BDC /B Do EMC")),
+    );
+
+    expect(graysOf(page)).toEqual([2]);
+  });
+
   it("do not stop the others if one is damaged", () => {
     const page = pageOf("/X Do /N Do /A Do", { X: dict({ Subtype: name("Image") }) });
 
@@ -166,5 +197,70 @@ describe("Images of a page", () => {
 
     expect(broken.map(image => image.width)).toEqual([0, 1]);
     expect(() => broken[0].toFile()).toThrow("does not tell");
+  });
+
+  describe("that cannot be read", () => {
+    const { NODE_ENV } = process.env;
+    const { warn } = console;
+    let warnings: string[] = [];
+
+    beforeEach(() => {
+      warnings = [];
+      console.warn = (text: string) => warnings.push(text);
+    });
+
+    afterEach(() => {
+      console.warn = warn;
+      process.env.NODE_ENV = NODE_ENV;
+    });
+
+    /** A scan that Kradat cannot read, and an image with one as its opacity */
+    const scansOf = (options?: CreateOptions) => {
+      const [scan, photo] = [pixel(1), pixel(2)];
+
+      scan.dict.set("Filter", name("JBIG2Decode"));
+      photo.dict.set("SMask", scan);
+
+      return pageOf("/S Do /P Do /A Do", { S: scan, P: photo }, {}, options);
+    };
+    const read = (page: PdfPage) =>
+      page.readImages().map(image => {
+        const file = image.toFile();
+
+        return file && readPngFile(file.data).rows[0];
+      });
+
+    it("are an error during development", () => {
+      process.env.NODE_ENV = "development";
+      expect(() => read(scansOf())).toThrow("JBIG2Decode");
+      expect(warnings).toEqual([]);
+    });
+
+    it("do not stop anything in production, and give a warning once", () => {
+      process.env.NODE_ENV = "production";
+
+      const page = scansOf();
+
+      expect(read(page)).toEqual([undefined, [2], [1]]);
+      expect(read(page)).toEqual([undefined, [2], [1]]);
+      expect(warnings).toHaveLength(2);
+      expect(warnings[0]).toContain("kradat: Pictures with JBIG2Decode cannot be read\n");
+    });
+
+    it("go to the caller instead, wherever it runs", () => {
+      for (const mode of ["development", "production"]) {
+        process.env.NODE_ENV = mode;
+
+        const seen: PdfError[] = [];
+
+        expect(read(scansOf({ onError: error => seen.push(error) }))).toEqual([
+          undefined,
+          [2],
+          [1],
+        ]);
+        expect(seen.map(({ code }) => code)).toEqual(["unsupported", "unsupported"]);
+        expect(warnings).toEqual([]);
+      }
+    });
   });
 });

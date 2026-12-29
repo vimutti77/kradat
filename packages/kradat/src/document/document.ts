@@ -42,9 +42,9 @@ export interface CreateOptions {
   /**
    * Decides about what is not as you want it, but is no reason to stop for Kradat: letters that no
    * font has, or whose writing system needs a plugin, what a standard such as PDF/A does not allow,
-   * and tags in the wrong place. Throw the error to stop. Otherwise, the letters are boxes, or
-   * without the rules of their writing system, the file does not say that it follows the standard,
-   * and the tags stay where they are.
+   * tags in the wrong place, and images that cannot be read. Throw the error to stop. Otherwise, the
+   * letters are boxes, or without the rules of their writing system, the file does not say that it
+   * follows the standard, the tags stay where they are, and the images have no file.
    *
    * Without it, that is an error if `NODE_ENV` is `development` or `test`, and otherwise a warning
    * in the console.

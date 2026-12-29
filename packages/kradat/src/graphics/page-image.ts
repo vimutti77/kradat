@@ -2,6 +2,7 @@
 
 import type { PdfDict, PdfRef, PdfStream } from "../syntax/values";
 import type { Quad } from "../text/page-text";
+import type { DrawingContext } from "./context";
 import { type ImageFile, imageFile } from "./image-file";
 import { type Box, boxAround, Matrix, type Point } from "./matrix";
 import { ContentWalker, type WalkOptions } from "./walk-content";
@@ -23,6 +24,7 @@ export class PageImage {
 
   /** @internal */
   constructor(
+    private readonly context: DrawingContext,
     private readonly image: PdfStream,
     ref: PdfRef | undefined,
     private readonly resources: PdfDict,
@@ -38,14 +40,26 @@ export class PageImage {
   /**
    * The image as a file: a JPEG or JPEG 2000 file as it was put into the document, and a PNG file of
    * all others.
+   *
+   * Images that Kradat cannot read are an error during development. In production, that is a warning
+   * and the result is undefined, or `onError` of the document decides.
    */
-  toFile(): ImageFile {
-    return imageFile(this.image, this.resources);
+  toFile(): ImageFile | undefined {
+    return imageFile(this.image, this.resources, (error, outcome) =>
+      this.context.report(error, [error.message + outcome], outcome),
+    );
   }
 }
 
 class ImageReader extends ContentWalker<{ matrix: Matrix }> {
   readonly images: PageImage[] = [];
+
+  constructor(
+    private readonly context: DrawingContext,
+    options: WalkOptions,
+  ) {
+    super(options, { matrix: Matrix.identity });
+  }
 
   protected get count(): number {
     return this.images.length;
@@ -55,7 +69,8 @@ class ImageReader extends ContentWalker<{ matrix: Matrix }> {
     const { width, height } = this.options;
     const at = (x: number, y: number): Point => this.state.matrix.apply({ x, y });
     // Images take the square from 0 to 1, with their first row at the top
-    const found = new PageImage(image, ref, resources, [at(0, 1), at(1, 1), at(1, 0), at(0, 0)]);
+    const corners: Quad = [at(0, 1), at(1, 1), at(1, 0), at(0, 0)];
+    const found = new PageImage(this.context, image, ref, resources, corners);
     const { box } = found;
 
     if (box.x < width && box.y < height && box.x + box.width > 0 && box.y + box.height > 0) {
@@ -64,8 +79,12 @@ class ImageReader extends ContentWalker<{ matrix: Matrix }> {
   }
 }
 
-export function readImages(content: Uint8Array, options: WalkOptions): PageImage[] {
-  const reader = new ImageReader(options, { matrix: Matrix.identity });
+export function readImages(
+  context: DrawingContext,
+  content: Uint8Array,
+  options: WalkOptions,
+): PageImage[] {
+  const reader = new ImageReader(context, options);
 
   reader.read(content, options.resources, options.matrix);
 

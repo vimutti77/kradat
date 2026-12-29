@@ -191,7 +191,7 @@ export class PdfPage extends Canvas {
    * hidden layers and in annotations are not part of them.
    */
   readImages(): PageImage[] {
-    return readImages(this.shownContent, this.walkOptions);
+    return readImages(this.context, this.shownContent, this.walkOptions);
   }
 
   /** The content, also with what was drawn a moment ago */

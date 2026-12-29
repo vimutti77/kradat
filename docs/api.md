@@ -237,8 +237,11 @@ A `box` has `x`, `y`, `width` and `height`. A `quad` has four corners, for text 
 | `image.ref`      | The same for each place that shows the same image                                  |
 
 The file is a JPEG, a PNG, or rarely a JPEG 2000 file. If it cannot have the opacity of the image, that is a
-second file: `opacity`. The first corner of the `quad` is the top left one of the image itself, also if it is
-turned, and the others follow clockwise.
+second file: `opacity`. With `isInverted`, it looks like a negative. An image that Kradat cannot read is
+[no reason to stop](documents.md#what-is-no-reason-to-stop) in production: its file is `undefined`.
+
+The first corner of the `quad` is the top left one of the image itself, also if it is turned, and the others follow
+clockwise.
 
 ### Links and comments
 
@@ -367,8 +370,9 @@ What a caller can cause is a `PdfError`. Its `code` tells the cases apart:
 | `network`        | A server did not answer as it should                          |
 
 A `missing-glyph` has the letters as its `text`, and so has an `unsupported` for letters that need a plugin. These two,
-`standard` and `tags` are [no reason to stop](documents.md#what-is-no-reason-to-stop) in production. The option
-`onError(error)` of `PdfDocument.load()` and `PdfDocument.create()` decides about them: throw the error, or go on.
+`standard`, `tags`, and all errors of `image.toFile()` are
+[no reason to stop](documents.md#what-is-no-reason-to-stop) in production. The option `onError(error)` of
+`PdfDocument.load()` and `PdfDocument.create()` decides about them: throw the error, or go on.
 
 ## Signing
 
