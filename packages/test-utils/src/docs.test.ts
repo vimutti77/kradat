@@ -142,9 +142,10 @@ function samples(): Record<string, unknown> {
     logo,
     longText: "ค่าน้ำ and more ".repeat(100),
     // As if the files were there, and without writing any
-    readFileSync: () => logo,
+    readFileSync: (name: string) => (name.endsWith(".pdf") ? file : logo),
     writeFileSync: () => undefined,
     console: { log: () => undefined },
+    document: { createElement: () => ({ click: () => undefined }) },
     self: new WorkerSelf(),
     Worker: SampleWorker,
   };
