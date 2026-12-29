@@ -112,8 +112,8 @@ page.annotations.addFile("prices.csv", new TextEncoder().encode("Tea,20"), {
 });
 ```
 
-`annotation.file` has the `name` and the `data` of it. These files are not in `pdf.attachments`, which has
-[those of the whole document](documents.md#attachments).
+`annotation.file` has the `name` and the `data` of it. These files are not in `pdf.attachments`, which only has
+[those of the whole document](documents.md#attachments), although viewers such as Acrobat list both together.
 
 ## Read, change and remove
 
@@ -152,8 +152,9 @@ const note = page.annotations.addNote({ x: 300, y: 120, contents: "Is this right
 note.reply("Yes, I have asked them", { author: "Mali" });
 ```
 
-Viewers for reviews show answers in a list next to the page. Nothing of them is on the page itself, and some
-viewers, such as those of browsers, do not show them.
+Programs for reviews, such as Acrobat, list the answers with the comment. Nothing of them is on the page itself, and
+some viewers, such as those of browsers, do not show them. In documents with [tags](accessibility.md), they are read
+right after the comment.
 
 ## Flatten: make them a part of the page
 
@@ -161,9 +162,10 @@ viewers, such as those of browsers, do not show them.
 const left = page.annotations.flatten();
 ```
 
-After that, nobody can move or remove them. Of a file, only the paper clip is left. Two kinds stay as they are:
+After that, nobody can move or remove them. The answers to a comment go with it. These stay as they are:
 
-- Links
+- Links and files, because nobody could open them after that. `annotation.remove()` takes one away, and
+  `annotation.flatten()` leaves only the paper clip of a file.
 - Comments of which nobody can say what they look like, such as a note without an icon in the file. You get them back,
   to decide what to do.
 

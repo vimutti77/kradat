@@ -45,7 +45,7 @@ export class PdfAttachments implements Iterable<PdfAttachment> {
    * @param data The bytes of the file
    */
   add(name: string, data: Uint8Array, options: AttachOptions = {}): PdfAttachment {
-    const dict = newFile(name, data, options, this.context.objects);
+    const dict = newFile(name, data, options, this.context);
 
     return this.register(name, dict);
   }

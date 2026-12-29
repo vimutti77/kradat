@@ -617,6 +617,44 @@ describe("values that cannot be", () => {
   }
 });
 
+// It was a `RangeError`, which nobody could decide about
+describe("dates that are none", () => {
+  const wrong = new Date("yesterday");
+  const written: Record<string, (pdf: PdfDocument, date: Date) => Date | undefined> = {
+    "an attachment": (pdf, created) =>
+      pdf.attachments.add("a.txt", new Uint8Array(1), { created }).created,
+    "a file on a page": (pdf, modified) =>
+      pdf.addPage().annotations.addFile("a.txt", new Uint8Array(1), { x: 0, y: 0, modified }).file
+        ?.modified,
+  };
+
+  for (const [name, write] of Object.entries(written)) {
+    it(`are left out in production: ${name}`, () => {
+      const right = new Date(Date.UTC(2026, 0, 2));
+
+      expect(() => write(PdfDocument.create(), wrong)).toThrow("Not a date");
+      process.env.NODE_ENV = "production";
+      expect(write(PdfDocument.create(), wrong)).toBeUndefined();
+      expect(warnings).toHaveLength(1);
+      expect(write(PdfDocument.create(), right)).toEqual(right);
+    });
+  }
+
+  it("leave the date of the document as it was", () => {
+    const { info } = PdfDocument.create();
+    const date = new Date(Date.UTC(2026, 0, 2));
+
+    info.modified = date;
+    expect(() => (info.modified = wrong)).toThrow("Not a date");
+    process.env.NODE_ENV = "production";
+    info.modified = wrong;
+    expect(info.modified).toEqual(date);
+    expect(warnings).toHaveLength(1);
+    info.modified = undefined;
+    expect(info.modified).toBeUndefined();
+  });
+});
+
 describe("wrong values elsewhere", () => {
   const newPage = () => {
     process.env.NODE_ENV = "production";

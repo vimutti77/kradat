@@ -15,7 +15,15 @@ import type { Pattern } from "../graphics/pattern";
 import { readContent } from "../graphics/read-content";
 import type { PdfError } from "../syntax/errors";
 import { decodeStream } from "../syntax/filters";
-import { deref, PdfDict, PdfName, PdfStream, PdfString, type PdfValue } from "../syntax/values";
+import {
+  deref,
+  PdfDict,
+  PdfName,
+  PdfStream,
+  PdfString,
+  type PdfValue,
+  toDict,
+} from "../syntax/values";
 import { type LoadOptions, PdfDocument } from "./document";
 import type { PdfPage } from "./page";
 import { pageContent } from "./page-content";
@@ -1047,6 +1055,58 @@ describe("Tags of annotations", () => {
       "Annot (Text)",
       "Annot (Text)",
     ]);
+  });
+
+  // They were at the end of the document, far from what they answer
+  it("have the answers to a comment right after it", () => {
+    const { pdf, page } = newDocument();
+    const text = pdf.tags.add("P");
+    const first = page.annotations.addMarkup({ ...AT, ...SIZE }, { tag: text });
+    const second = page.annotations.addNote({ ...AT, contents: "Second" });
+
+    page.drawText("Text", { ...AT, tag: text });
+    page.drawText("End", AT);
+
+    const answer = first.reply("1");
+
+    second.reply("4");
+    first.reply("3");
+    answer.reply("2");
+
+    const words = (tag: PdfDict | undefined): string[] =>
+      (tag?.array("K") ?? [])
+        .map(toDict)
+        .flatMap(kid => kid?.dict("Obj")?.text("Contents") ?? words(kid));
+
+    expect(tagsOf(pdf)).toEqual([
+      ...[
+        "P",
+        "  Annot (Highlight)",
+        "  Annot (Text)",
+        "  Annot (Text)",
+        "  Annot (Text)",
+        '  "Text"',
+      ],
+      ...["Annot (Text)", "Annot (Text)", "P End"],
+    ]);
+    expect(words(saved(pdf).catalog.dict("StructTreeRoot"))).toEqual([
+      "1",
+      "2",
+      "3",
+      "Second",
+      "4",
+    ]);
+  });
+
+  it("are there for answers if the comment has one, and otherwise as for others", () => {
+    const pdf = PdfDocument.load(newDocument().pdf.save(), { autoTag: false });
+    const text = pdf.tags.add("P");
+    const [page] = pdf.pages;
+
+    page.annotations.addNote({ ...AT, contents: "Hi", tag: text }).reply("Hello");
+    page.annotations.addNote({ ...AT, contents: "Hi" }).reply("Hello");
+
+    expect(tagsOf(pdf)).toEqual(["P", "  Annot (Text)", "  Annot (Text)"]);
   });
 
   it("go when the annotation goes, but the cell of a table stays", () => {

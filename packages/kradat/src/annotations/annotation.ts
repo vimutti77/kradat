@@ -136,7 +136,9 @@ export class PdfAnnotation {
   }
 
   /**
-   * Answer it. Viewers show the answers together with the comment, and not on the page.
+   * Answer it. Viewers list the answers with the comment, and show nothing of them on the page. If the
+   * comment belongs together with another one, such as a line through a text with the text that takes
+   * its place, the answer can be for the other one, which viewers look at.
    *
    * @param contents The text of the answer
    */
@@ -144,7 +146,7 @@ export class PdfAnnotation {
     return this.page.annotations.addReply(this, contents, options);
   }
 
-  /** The file of a comment that has one. It is not in `pdf.attachments`. */
+  /** The file of a comment that has one, as `addFile()` makes them. It is not in `pdf.attachments`. */
   get file(): PdfAttachment | undefined {
     const file = this.type === "FileAttachment" ? this.dict.dict("FS") : undefined;
 
@@ -157,8 +159,8 @@ export class PdfAnnotation {
   }
 
   /**
-   * Make what it looks like a part of the page, and remove the annotation. Gives false, and
-   * changes nothing, if nobody can say how it looks.
+   * Make what it looks like a part of the page, and remove the annotation with its answers, and its
+   * file if it has one. Gives false, and changes nothing, if nobody can say how it looks.
    */
   flatten(): boolean {
     const isDrawn = this.draw();
@@ -173,6 +175,11 @@ export class PdfAnnotation {
   /** @internal Draw what it looks like on the page. Gives false if nobody can say it. */
   draw(): boolean {
     const { page, dict } = this;
+
+    // Viewers only list most answers. If they were gone, nothing on the page would have their text
+    if (this.replyTo && !(this.visible && this.box.width > 0 && this.box.height > 0)) {
+      return false;
+    }
 
     if (drawAppearance(page, dict, () => this.flatTag)) {
       return true;

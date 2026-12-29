@@ -341,7 +341,7 @@ marked text is a `PdfTextMarkup`. Guide: [Links and comments](annotations.md)
 | `page.annotations.addPolygon(points)`           | Add an area with these corners                                                                                                           |
 | `page.annotations.addInk(lines)`                | Add lines that somebody drew, each as a list of points                                                                                   |
 | `page.annotations.addStamp(stamp, options)`     | Add what `createStamp()` made: `x`, `y`, `width`, `height`, `fit`                                                                        |
-| `page.annotations.flatten()`                    | Make them a part of the page. Gives those that it could not                                                                              |
+| `page.annotations.flatten()`                    | Make them a part of the page, but not links and files. Gives those that it could not                                                     |
 
 Comments also take `author` and `opacity`, and all but text boxes take `contents`. In documents with
 [tags](accessibility.md), the `tag` is the one to put them in.

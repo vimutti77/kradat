@@ -283,7 +283,7 @@ export class PdfAnnotations implements Iterable<PdfAnnotation> {
       () => ({
         C: [...componentsOf(color, context)],
         Name: PdfName.of("Paperclip"),
-        FS: context.objects.add(newFile(name, data, options, context.objects)),
+        FS: context.objects.add(newFile(name, data, options, context)),
       }),
       (look, { annotation, opacity }) =>
         look.drawPath(CLIP, { stroke: annotation.color, strokeWidth: 1.5, opacity, cap: "round" }),
@@ -292,8 +292,12 @@ export class PdfAnnotations implements Iterable<PdfAnnotation> {
 
   /** @internal See `PdfAnnotation.reply()`. */
   addReply(comment: PdfAnnotation, contents: string, { author }: ReplyOptions): PdfAnnotation {
-    const { dict, type, box } = comment;
+    const { type, box } = comment;
+    const { context, matrix } = this.page;
     const items = this.page.dict.array("Annots") ?? [];
+    // Viewers look for the answers to a group at its first comment (12.5.6.2)
+    const first = comment.dict.name("RT") === "Group" ? comment.dict.dict("IRT") : undefined;
+    const dict = first && this.of(first) ? first : comment.dict;
     const problem =
       type === "Link"
         ? "A link cannot have answers"
@@ -306,17 +310,37 @@ export class PdfAnnotations implements Iterable<PdfAnnotation> {
       "Text",
       problem
         ? new PdfError("invalid-use", problem)
-        : // Viewers that do not know answers would draw it over the comment, but not without a size
-          { x: box.x + box.width / 2, y: box.y + box.height / 2, width: 0, height: 0 },
+        : { x: box.x + box.width / 2, y: box.y + box.height / 2, width: 0, height: 0 },
       undefined,
-      reply =>
+      (reply, place) =>
         assign(reply.dict, {
           ...entriesOf({ contents, author }),
           Name: PdfName.of("Comment"),
           IRT: this.refTo(dict),
           RT: PdfName.of("R"),
+          // Without a look, Chrome and Firefox would draw a sign over the comment, although it has no size
+          AP: new PdfDict({ N: newAppearance(context, place, matrix).ref }),
         }),
+      this.endOf(dict),
     );
+  }
+
+  /** The last answer to a comment, or to its last answer. The comment if there is none. */
+  private endOf(comment: PdfDict): PdfDict {
+    const seen = new Set([comment]);
+    let last = comment;
+
+    for (;;) {
+      const next = this.of(last)?.replies.at(-1)?.dict;
+
+      // Damaged files can have comments that answer each other
+      if (!next || seen.has(next)) {
+        return last;
+      }
+
+      seen.add(next);
+      last = next;
+    }
   }
 
   /** Put text on the page that people can move and change, unlike that of `drawText()`. */
@@ -484,16 +508,18 @@ export class PdfAnnotations implements Iterable<PdfAnnotation> {
   }
 
   /**
-   * Make what the annotations look like a part of the page, so that nobody can change them. Links
-   * stay, and so does what the file does not say the look of: the result has those.
+   * Make what the annotations look like a part of the page, so that nobody can change them. Links and
+   * files stay, because nobody could open them after that. So does what the file does not say the look
+   * of: the result has those. Answers go or stay with their comment.
    */
   flatten(): PdfAnnotation[] {
-    const annotations = this.all.filter(({ type }) => type !== "Link");
+    const annotations = this.all.filter(({ type, file }) => type !== "Link" && !file);
     const drawn = new Set(annotations.filter(annotation => annotation.draw()));
+    const left = annotations.filter(annotation => !drawn.has(annotation) && !annotation.replyTo);
 
     removeAll(this.page, [...drawn]);
 
-    return annotations.filter(annotation => !drawn.has(annotation));
+    return left;
   }
 
   /** @internal The annotation with this dictionary, if it is on this page */
@@ -556,6 +582,7 @@ export class PdfAnnotations implements Iterable<PdfAnnotation> {
     place: Box | PdfError,
     tag: PdfTag | undefined,
     complete: (annotation: T, box: Box) => void,
+    after?: PdfDict,
   ): T {
     const { page } = this;
     const { context } = page;
@@ -575,7 +602,7 @@ export class PdfAnnotations implements Iterable<PdfAnnotation> {
 
     assign(dict, { Rect: boxToArray(page.matrix.applyToBox(box)), P: page.ref, F: PRINT });
     complete(annotation, box);
-    context.tags?.addAnnotation(dict, page, tag);
+    context.tags?.addAnnotation(dict, page, tag, after);
     page.dict.set("Annots", [
       ...(page.dict.array("Annots") ?? []),
       context.objects.refOf(dict) ?? context.objects.add(dict),

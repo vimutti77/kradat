@@ -808,6 +808,22 @@ describe("Taking pictures out of a page", () => {
   });
 });
 
+describe("Taking files out of a page", () => {
+  it("takes the file out with its paper clip, and the answers to it", () => {
+    const pdf = load("");
+    const { annotations } = pdf.pages[0];
+    const file = annotations.addFile("Secret.txt", bytesOf("Secret text"), { x: 20, y: 20 });
+
+    file.reply("Secret answer");
+    annotations.addFile("other.txt", bytesOf("Other text"), { x: 120, y: 20 });
+    redact(pdf.pages[0], { x: 0, y: 0, width: 60, height: 60 });
+
+    expect([...annotations].map(left => left.file?.name)).toEqual(["other.txt"]);
+    expect(everythingIn(pdf)).not.toContain("Secret");
+    expect(everythingIn(pdf)).toContain("Other text");
+  });
+});
+
 describe("Taking parts of drawings out that are used again", () => {
   const form = (content: string, entries = "") =>
     streamSource(content, `/Type/XObject/Subtype/Form/BBox[0 0 200 100]${entries}`);

@@ -1,10 +1,11 @@
 /** Files inside of the document, which are attached to all of it or to a comment (ISO 32000-1, 7.11). */
 
+import type { DrawingContext } from "../graphics/context";
+import { dateOf } from "../graphics/values";
 import { plainBytes } from "../syntax/bytes";
 import { md5 } from "../syntax/crypto";
 import { parseDate } from "../syntax/date";
 import { decodeStream } from "../syntax/filters";
-import type { ObjectStore } from "../syntax/store";
 import { PdfDict, PdfName, PdfStream, PdfString } from "../syntax/values";
 
 /** What the file is to the document (ISO 32000-2, 7.11.3). PDF/A-3 asks for it. */
@@ -79,9 +80,11 @@ export function newFile(
   name: string,
   data: Uint8Array,
   options: AttachOptions,
-  objects: ObjectStore,
+  context: DrawingContext,
 ): PdfDict {
-  const { created, modified, relationship } = options;
+  const { relationship } = options;
+  const created = dateOf(options.created, context);
+  const modified = dateOf(options.modified, context);
 
   const stream = new PdfStream(
     new PdfDict({
@@ -97,7 +100,7 @@ export function newFile(
     // A copy, because the caller may use the array for something else before saving
     new Uint8Array(data),
   );
-  const file = objects.add(stream);
+  const file = context.objects.add(stream);
 
   return new PdfDict({
     Type: PdfName.of("Filespec"),
