@@ -50,7 +50,7 @@ export class DrawingContext implements TextContext, TagContext {
     this.fonts = new DocumentFonts(objects);
     this.images = new DocumentImages(objects);
     this.states = new DrawingStates(objects);
-    this.gradients = new DocumentGradients(objects);
+    this.gradients = new DocumentGradients(this);
     this.plugins = new PluginSet(plugins);
     this.onError = onError;
     this.autoTag = autoTag;
@@ -86,10 +86,17 @@ export class DrawingContext implements TextContext, TagContext {
    * @param outcome What it hears besides, about how it went on
    */
   report(error: PdfError, about: readonly string[], outcome = ""): void {
+    if (!this.onError && isDevelopment()) {
+      throw error;
+    }
+
+    this.warn(error, about, outcome);
+  }
+
+  /** The same for what is no mistake, but can look a little different: a warning in development too. */
+  warn(error: PdfError, about: readonly string[], outcome = ""): void {
     if (this.onError) {
       this.onError(error);
-    } else if (isDevelopment()) {
-      throw error;
     } else if (about.some(item => !this.told.has(item))) {
       console.warn(`kradat: ${error.message}${outcome}`);
     }

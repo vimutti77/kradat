@@ -199,7 +199,9 @@ page.drawPath("M 0 0 L 20 0 L 10 16 Z", { x: 40, y: 140, scale: 2, fill: "#c00" 
 an `opacity` and a `blend` mode, and everything but lines can `rotate`. Colors are `#rgb`, `#rrggbb`,
 `{ gray }`, `{ rgb }`, or `{ cmyk }` for printing.
 
-The area can also have a gradient, with two colors or more:
+### Gradients
+
+Areas, lines and text can have colors that go over into others, two or more of them:
 
 ```ts
 const box = { y: 220, width: 80, height: 60 };
@@ -212,13 +214,33 @@ page.drawRectangle({
   x: 320,
   fill: { linear: ["#060", { color: "#6c6", at: 0.8 }, "#fff"], angle: 45 },
 });
+page.drawText("Summer Sale", {
+  x: 40,
+  y: 300,
+  size: 40,
+  color: { linear: ["#c00", "#fa0", "#06c"], angle: 90 },
+});
+page.drawRectangle({
+  x: 320,
+  y: 305,
+  width: 80,
+  height: 40,
+  radius: 8,
+  stroke: { linear: ["#06c", "#0cf"] },
+  strokeWidth: 6,
+});
 ```
 
-<img src="images/gradients.png" width="660" alt="A rectangle that goes from blue at the top to light blue, one from red on the left to yellow, a circle that is white in the middle and red outside, and a rectangle from green in the bottom left corner to white">
+<img src="images/gradients.png" width="660" alt="A rectangle that goes from blue at the top to light blue, one from red on the left to yellow, a circle that is white in the middle and red outside, and a rectangle from green in the bottom left corner to white. Below them, a text that goes from red to orange and blue, and a frame that goes from blue to light blue">
 
-`linear` goes down, or to where the `angle` says, as in CSS: 0 is up, and 90 to the right. `radial` goes from the
-middle to the sides. The colors are spread evenly, but with `{ color, at }` they can be anywhere from 0 to 1. Those
-for printing cannot be mixed with others.
+- `linear` goes down, or to where the `angle` says, as in CSS: 0 is up, and 90 to the right.
+- `radial` goes from the middle to the sides, or to the corners with `to: "corners"`.
+- The colors are spread evenly, but with `{ color, at }` they can be anywhere from 0 to 1.
+
+In a text, a gradient goes over all of its lines together. If only a part of the text has it, it goes over that part.
+
+White, gray and black can be in a gradient with colors for printing. Others are made with ink there, and can look
+different from the same color elsewhere. That is why there is a warning then, but no error.
 
 ## Images
 

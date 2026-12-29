@@ -29,6 +29,13 @@ export function componentsOf(color: Color): readonly number[] {
   return components;
 }
 
+/** The components of gray or RGB as those of CMYK, with as much black ink as possible (10.3.3 and 10.3.4). */
+export function toInk([red, green = red, blue = red]: readonly number[]): number[] {
+  const white = Math.max(red, green, blue);
+
+  return [white - red, white - green, white - blue, 1 - white].map(round);
+}
+
 function parseHex(color: string): number[] {
   const digits = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(color)?.[1];
 
@@ -44,8 +51,11 @@ function parseHex(color: string): number[] {
     : [part(value >> 16), part((value >> 8) & 255), part(value & 255)];
 }
 
-/** From 0 to 1. Rounded, because more digits only make files larger */
-const part = (byte: number): number => Math.round((byte / 255) * 1e4) / 1e4;
+/** More digits only make files larger */
+const round = (value: number): number => Math.round(value * 1e4) / 1e4;
+
+/** From 0 to 1 */
+const part = (byte: number): number => round(byte / 255);
 
 /** The color of an array as annotations have it. Undefined for none. */
 export function colorFrom(numbers: readonly number[] | undefined): Color | undefined {

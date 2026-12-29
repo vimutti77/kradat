@@ -1,16 +1,46 @@
 import { describe, expect, it } from "bun:test";
 
+import type { PdfError } from "../syntax/errors";
 import { ObjectStore } from "../syntax/store";
 import { deref, type PdfDict } from "../syntax/values";
 import type { Color } from "./color";
-import { DocumentGradients, type Gradient, gradientMatrix, type GradientStop } from "./gradient";
+import { DrawingContext } from "./context";
+import {
+  type DocumentGradients,
+  firstColor,
+  type Gradient,
+  gradientMatrix,
+  type GradientStop,
+} from "./gradient";
+import { Matrix } from "./matrix";
 
-const shadingOf = (gradient: Gradient): PdfDict =>
-  deref(new DocumentGradients(ObjectStore.create()).get(gradient)) as PdfDict;
+const BOX = { x: 0, y: 0, width: 10, height: 10 };
+
+const newGradients = (onError?: (error: PdfError) => void): DocumentGradients =>
+  new DrawingContext(ObjectStore.create(), { onError }).gradients;
+
+const shadingOf = (gradient: Gradient, onError?: (error: PdfError) => void): PdfDict =>
+  deref(newGradients(onError).place(gradient, BOX)?.ref) as PdfDict;
+
+interface GradientPart {
+  from: number;
+  to: number;
+  colors: unknown;
+}
 
 /** The parts of a gradient: from where to where, and the colors there */
-function partsOf(...linear: GradientStop[]): Array<{ from: number; to: number; colors: unknown }> {
-  const made = shadingOf({ linear }).dict("Function");
+const partsOf = (...linear: GradientStop[]): GradientPart[] => partsIn(shadingOf({ linear }));
+
+/** The same for one with a mistake, and what was said about it */
+function toleratedParts(...linear: GradientStop[]): { parts: GradientPart[]; errors: string[] } {
+  const errors: string[] = [];
+  const shading = shadingOf({ linear }, error => errors.push(error.message));
+
+  return { parts: partsIn(shading), errors };
+}
+
+function partsIn(shading: PdfDict): GradientPart[] {
+  const made = shading.dict("Function");
   const parts = made?.has("Functions")
     ? (made.array("Functions") ?? []).map(part => part as PdfDict)
     : [made as PdfDict];
@@ -79,13 +109,28 @@ describe("Gradients", () => {
   });
 
   it("are in the file once for the same colors", () => {
-    const gradients = new DocumentGradients(ObjectStore.create());
-    const first = gradients.get({ linear: ["#f00", "#00f"] });
+    const gradients = newGradients();
+    const get = (gradient: Gradient) => gradients.place(gradient, BOX)?.ref;
+    const first = get({ linear: ["#f00", "#00f"] });
 
     // The angle is not in the object, and nor is how the colors are written
-    expect(gradients.get({ linear: ["#ff0000", { color: "#00f", at: 1 }], angle: 90 })).toBe(first);
-    expect(gradients.get({ linear: ["#00f", "#f00"] })).not.toBe(first);
-    expect(gradients.get({ radial: ["#f00", "#00f"] })).not.toBe(first);
+    expect(get({ linear: ["#ff0000", { color: "#00f", at: 1 }], angle: 90 })).toBe(first);
+    expect(get({ linear: ["#00f", "#f00"] })).not.toBe(first);
+    expect(get({ radial: ["#f00", "#00f"] })).not.toBe(first);
+  });
+
+  it("are only one pattern for what is at the same place", () => {
+    const gradients = newGradients();
+    const placed = gradients.place({ linear: ["#f00", "#00f"] }, BOX)!;
+    const pattern = gradients.patternOf(placed, Matrix.identity);
+
+    expect(gradients.patternOf(placed, Matrix.identity)).toBe(pattern);
+    expect(gradients.patternOf(placed, Matrix.translate(0, 1))).not.toBe(pattern);
+    expect((deref(pattern) as PdfDict).numbers("Matrix")).toEqual([0, 10, -10, 0, 5, 0]);
+    // More digits make files larger, and nobody sees a difference
+    expect(
+      (deref(gradients.patternOf(placed, Matrix.scale(1 / 3))) as PdfDict).numbers("Matrix"),
+    ).toEqual([0, 3.33333333, -3.33333333, 0, 1.6667, 0]);
   });
 
   it("say what is wrong with their colors", () => {
@@ -96,11 +141,119 @@ describe("Gradients", () => {
 
     expect(make()).toThrow("two colors or more");
     expect(make("#f00")).toThrow("two colors or more");
-    expect(make("#f00", { cmyk: [0, 0, 0, 1] })).toThrow("CMYK and other colors");
     expect(make("#f00", { color: "#0f0", at: 0.6 }, { color: "#00f", at: 0.4 })).toThrow("0.4");
     expect(make("#f00", { color: "#0f0", at: 50 }, "#00f")).toThrow("50");
     expect(make({ color: "#f00", at: -1 }, "#00f")).toThrow("-1");
     expect(make("#f00", { color: "#0f0", at: Number.NaN }, "#00f")).toThrow("NaN");
+  });
+
+  // They threw also in production, where a list of colors can come from data
+  it("go on in spite of that if they may", () => {
+    expect(toleratedParts("#f00")).toEqual({
+      parts: [{ from: 0, to: 1, colors: [RED, RED] }],
+      errors: ["A gradient needs two colors or more"],
+    });
+
+    const errors: string[] = [];
+
+    expect(
+      newGradients(error => errors.push(error.message)).place({ radial: [] }, BOX),
+    ).toBeUndefined();
+    expect(errors).toEqual(["A gradient needs two colors or more"]);
+  });
+
+  it("move colors that are at an impossible place", () => {
+    const placesIn = (...stops: GradientStop[]) => {
+      const { parts, errors } = toleratedParts(...stops);
+
+      return { places: [...parts.map(({ from }) => from), 1], problems: errors.length };
+    };
+    const at = (place: number): GradientStop => ({ color: "#0f0", at: place });
+
+    // Not in front of the one before, as in CSS
+    expect(placesIn("#f00", at(0.6), at(0.4), "#00f")).toEqual({
+      places: [0, 0.6, 1],
+      problems: 1,
+    });
+    expect(placesIn("#f00", at(50), "#00f")).toEqual({ places: [0, 1], problems: 1 });
+    expect(placesIn(at(-1), at(0.5), at(2))).toEqual({ places: [0, 0.5, 1], problems: 2 });
+    // What is between them goes by where they are in the end
+    expect(placesIn("#f00", "#ff0", at(50))).toEqual({ places: [0, 0.5, 1], problems: 1 });
+    expect(placesIn("#f00", at(Number.NaN), "#00f")).toEqual({ places: [0, 0.5, 1], problems: 1 });
+  });
+
+  it("can have gray among colors for printing", () => {
+    const cyan = { cmyk: [1, 0, 0, 0] } as const;
+
+    expect(toleratedParts(cyan, "#fff", { gray: 0.25 })).toEqual({
+      parts: [
+        {
+          from: 0,
+          to: 0.5,
+          colors: [
+            [1, 0, 0, 0],
+            [0, 0, 0, 0],
+          ],
+        },
+        {
+          from: 0.5,
+          to: 1,
+          colors: [
+            [0, 0, 0, 0],
+            [0, 0, 0, 0.75],
+          ],
+        },
+      ],
+      // They look the same, so there is nothing to tell
+      errors: [],
+    });
+  });
+
+  it("make other colors among those for printing with ink, and warn about it", () => {
+    const linear: GradientStop[] = [{ cmyk: [1, 0, 0, 0] }, "#f80", { rgb: [0.2, 0.4, 0.1] }];
+    const { warn } = console;
+    const warnings: string[] = [];
+
+    console.warn = (text: string) => warnings.push(text);
+
+    try {
+      // It is no mistake, so it is no error during development either
+      expect(shadingOf({ linear }).name("ColorSpace")).toBe("DeviceCMYK");
+    } finally {
+      console.warn = warn;
+    }
+
+    expect(warnings).toEqual([
+      "kradat: A gradient with colors for printing has other ones too. They are made with ink, and can look different from the same color elsewhere",
+    ]);
+
+    const { parts, errors } = toleratedParts(...linear);
+
+    expect(errors).toEqual(["A gradient with colors for printing has other ones too"]);
+    expect(parts.map(({ colors }) => (colors as number[][])[1])).toEqual([
+      [0, 0.4667, 1, 0],
+      [0.2, 0, 0.3, 0.6],
+    ]);
+  });
+
+  it("are either linear or radial", () => {
+    // @ts-expect-error Only one of them can be there
+    const both: Gradient = { linear: ["#f00", "#00f"], radial: ["#0f0", "#fff"] };
+    const gradients = newGradients();
+
+    // It had the colors of one, and the place of the other
+    expect(gradients.place(both, BOX)).toEqual(gradients.place({ linear: ["#f00", "#00f"] }, BOX));
+    expect(gradients.place({ linear: undefined, radial: ["#f00", "#00f"] }, BOX)).toEqual(
+      gradients.place({ radial: ["#f00", "#00f"] }, BOX),
+    );
+  });
+
+  it("have a first color for what cannot have more", () => {
+    expect(firstColor({ linear: ["#f00", "#00f"] })).toBe("#f00");
+    expect(firstColor({ radial: [{ color: { gray: 1 }, at: 0.5 }] })).toEqual({ gray: 1 });
+    expect(firstColor("#0f0")).toBe("#0f0");
+    expect(firstColor({ gray: 0 })).toEqual({ gray: 0 });
+    expect(firstColor(undefined)).toBeUndefined();
   });
 });
 
@@ -139,6 +292,16 @@ describe("The place of a gradient", () => {
     expect(matrix.apply({ x: 0, y: 0 })).toEqual({ x: 30, y: 35 });
     expect(matrix.apply({ x: 1, y: 0 })).toEqual({ x: 50, y: 35 });
     expect(matrix.apply({ x: 0, y: 1 })).toEqual({ x: 30, y: 50 });
+    expect(gradientMatrix({ radial: linear, to: "sides" }, box)).toEqual(matrix);
+  });
+
+  it("is from the middle to the corners if that is asked for", () => {
+    const corner = gradientMatrix({ radial: linear, to: "corners" }, box).inverse?.apply({
+      x: 50,
+      y: 20,
+    });
+
+    expect(Math.hypot(corner?.x ?? 0, corner?.y ?? 0)).toBeCloseTo(1);
   });
 
   // A matrix that cannot be inverted is an error for some viewers, and the rest of the page is lost

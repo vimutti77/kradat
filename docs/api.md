@@ -181,13 +181,15 @@ These options work for more than one of them:
 | `opacity`, `blend`                                           | Everything                                                     |
 | `tag`, `alt`                                                 | Everything, in documents with [tags](accessibility.md)         |
 | `rotate`                                                     | Everything but lines. In degrees, clockwise around `x` and `y` |
-| `fill`                                                       | Rectangles, ellipses and paths. A color or a gradient          |
+| `fill`                                                       | Rectangles, ellipses and paths                                 |
 | `stroke`, `strokeWidth`, `dash`, `dashOffset`, `cap`, `join` | Rectangles, ellipses, paths and lines                          |
 
 A color is `"#f00"`, `"#ff0000"`, `{ gray }`, `{ rgb }` or `{ cmyk }`, with numbers from 0 to 1.
 
-A gradient is `{ linear, angle }` or `{ radial }`. Both have a list of colors, or of `{ color, at }`, where `at` is a
-place from 0 to 1. The `angle` is in degrees, clockwise from up. Defaults to 180, which is down.
+`fill`, `stroke` and the `color` of text can also be a [gradient](drawing.md#gradients): `{ linear, angle }` or
+`{ radial, to }`. Both have a list of colors, or of `{ color, at }`, where `at` is a place from 0 to 1. The `angle` is in
+degrees, clockwise from up, and defaults to 180, which is down. `to` is `"sides"` or `"corners"`, and defaults to
+`"sides"`.
 
 ### Options for text
 
@@ -197,7 +199,7 @@ place from 0 to 1. The `angle` is in degrees, clockwise from up. Defaults to 180
 | `baseline`                   | With `true`, `y` is where the letters of the first line stand                           |
 | `font`                       | A `Font`, the name of a standard font, or a list of them. Defaults to `"Helvetica"`     |
 | `size`                       | In points. Defaults to 12                                                               |
-| `color`                      | Defaults to black                                                                       |
+| `color`                      | A color or a gradient. Defaults to black                                                |
 | `width`                      | Where lines have to end                                                                 |
 | `height`, `maxLines`         | How much is drawn. What is left comes back as `rest`                                    |
 | `ellipsis`                   | End the text with "…" if some of it is left                                             |
