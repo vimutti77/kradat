@@ -116,9 +116,14 @@ export class CMap {
 
     for (let at = 0; at < bytes.length;) {
       const size = spaces.length ? sizeOfCode(spaces, bytes, at) : 2;
+      const end = Math.min(at + size, bytes.length);
+      let value = 0;
 
-      codes.push({ value: toNumber(bytes.subarray(at, at + size)), size });
-      at += size;
+      while (at < end) {
+        value = value * 256 + bytes[at++];
+      }
+
+      codes.push({ value, size });
     }
 
     return codes;

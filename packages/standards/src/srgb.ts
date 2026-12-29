@@ -1,7 +1,5 @@
 /** The colors of sRGB as an ICC profile (ICC.1:2004-10), for files that have to say what red is. */
 
-import { ascii, ByteBuffer } from "../syntax/bytes";
-
 /** White, and the three colors of IEC 61966-2-1, as seen in the light D50 that profiles count in */
 const WHITE = [0.9642, 1, 0.8249];
 const RED = [0.43607, 0.22249, 0.01392];
@@ -19,13 +17,10 @@ const HEADER_SIZE = 128;
 const uint = (value: number): Uint8Array =>
   Uint8Array.of(value >>> 24, value >>> 16, value >>> 8, value);
 
-const joined = (parts: readonly Uint8Array[]): Uint8Array => {
-  const out = new ByteBuffer();
+const ascii = (text: string): Uint8Array => new TextEncoder().encode(text);
 
-  parts.forEach(part => out.append(part));
-
-  return out.finish();
-};
+const joined = (parts: readonly Uint8Array[]): Uint8Array =>
+  Uint8Array.from(parts.flatMap(part => [...part]));
 
 /** Numbers with 16 bits behind the point */
 const fixed = (values: readonly number[]): Uint8Array =>

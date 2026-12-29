@@ -1,11 +1,23 @@
 import { bytesOf, makePdf, makeTrueType, ONE_PAGE, streamSource, textOf } from "@kradat/test-utils";
-import { describe, expect, it } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import {
+  contentStreams,
+  type CreateOptions,
+  decodeStream,
+  Font,
+  joinContent,
+  PdfDict,
+  PdfDocument,
+  type PdfError,
+  PdfName,
+  type PdfPage,
+  type PdfRef,
+  PdfStream,
+} from "kradat";
 
-import { Font } from "../fonts/font";
-import type { PdfError } from "../syntax/errors";
-import { decodeStream } from "../syntax/filters";
-import { PdfDict, PdfName, type PdfRef, PdfStream } from "../syntax/values";
-import { PdfDocument } from "./document";
+import { standards } from ".";
+
+const plugins = [standards()];
 
 const font = Font.load(
   makeTrueType([
@@ -14,8 +26,8 @@ const font = Font.load(
   ]),
 );
 
-const create = (): PdfDocument => {
-  const pdf = PdfDocument.create();
+const create = (options: CreateOptions = {}): PdfDocument => {
+  const pdf = PdfDocument.create({ plugins, ...options });
 
   pdf.addPage({ size: { width: 200, height: 100 } });
   pdf.standards = ["PDF/A-3u"];
@@ -34,9 +46,10 @@ const withPage = (page: string, content = "", objects: Record<number, string> = 
         ...objects,
       },
     }),
+    { plugins },
   );
 
-const reload = (pdf: PdfDocument): PdfDocument => PdfDocument.load(pdf.save());
+const reload = (pdf: PdfDocument): PdfDocument => PdfDocument.load(pdf.save(), { plugins });
 
 /** What `save()` says about a document that cannot be PDF/A */
 function problemsOf(pdf: PdfDocument, standard: "PDF/A-2u" | "PDF/A-3u" = "PDF/A-3u"): string[] {
@@ -56,7 +69,7 @@ function problemsOf(pdf: PdfDocument, standard: "PDF/A-2u" | "PDF/A-3u" = "PDF/A
 // What Kradat adds and finds was compared with veraPDF, for its own test files and many others
 describe("PDF/A", () => {
   it("is what the file says, and stays so", () => {
-    const pdf = PdfDocument.create();
+    const pdf = PdfDocument.create({ plugins });
 
     pdf.addPage();
     expect(pdf.standards).toEqual([]);
@@ -76,19 +89,10 @@ describe("PDF/A", () => {
   it("can be only what Kradat knows", () => {
     expect(() => {
       create().standards = ["PDF/A-1b" as "PDF/A-2u"];
-    }).toThrow("Kradat can make PDF/A-2a, PDF/A-2u, PDF/A-3a, PDF/A-3u and PDF/UA-1, not PDF/A-1b");
-  });
-
-  it("does not add anything to other documents", () => {
-    const pdf = PdfDocument.create();
-
-    pdf.addPage();
-    pdf.standards = [];
-
-    const { catalog } = reload(pdf);
-
-    expect(catalog.has("Metadata")).toBe(false);
-    expect(catalog.has("OutputIntents")).toBe(false);
+    }).toThrow("Kradat can make PDF/A-2u and PDF/A-3u, not PDF/A-1b");
+    expect(() => {
+      create().standards = ["PDF/A-2u", "PDF/A-3u"];
+    }).toThrow("either PDF/A-2u or PDF/A-3u");
   });
 
   it("has colors with a meaning", () => {
@@ -132,6 +136,32 @@ describe("PDF/A", () => {
     ]);
   });
 
+  it("looks at the colors of gradients", () => {
+    const problem = "- Page 1: it has colors in CMYK, but the colors of the document are RGB";
+    const rgb = { linear: ["#f00", { gray: 1 }] } as const;
+    const cmyk = { linear: [{ cmyk: [0, 1, 0, 0] }, "#fff"] } as const;
+    const box = { x: 0, y: 0, width: 9, height: 9 };
+    const problemsWith = (draw: (page: PdfPage) => void) => {
+      const pdf = create();
+
+      draw(pdf.pages[0]);
+
+      return problemsOf(pdf);
+    };
+
+    expect(
+      problemsWith(page => {
+        page.drawRectangle({ ...box, fill: rgb, stroke: rgb });
+        page.drawText("Hello", { x: 10, y: 10, font, color: rgb });
+      }),
+    ).toEqual([]);
+    expect(problemsWith(page => page.drawRectangle({ ...box, fill: cmyk }))).toEqual([problem]);
+    expect(problemsWith(page => page.drawRectangle({ ...box, stroke: cmyk }))).toEqual([problem]);
+    expect(
+      problemsWith(page => page.drawText("Hello", { x: 10, y: 10, font, color: cmyk })),
+    ).toEqual([problem]);
+  });
+
   it("does not list hundreds of problems", () => {
     const pdf = create();
 
@@ -161,7 +191,7 @@ describe("PDF/A", () => {
     ]);
     expect(problemsOf(pdf, "PDF/A-2u")).toHaveLength(2);
 
-    const other = PdfDocument.create();
+    const other = PdfDocument.create({ plugins });
     const inner = create();
 
     other.addPage();
@@ -209,6 +239,18 @@ describe("PDF/A", () => {
     expect(problemsOf(pdf)).toEqual(["- Page 1: it has a hidden comment"]);
   });
 
+  it("can be signed", async () => {
+    const pdf = create();
+
+    pdf.standards = ["PDF/A-2u"];
+
+    const options = { entries: { Filter: PdfName.of("Adobe.PPKLite") }, size: 9 };
+    const saved = PdfDocument.load(await pdf.saveSigned(options, async () => new Uint8Array(9)));
+
+    expect(saved.isSigned).toBe(true);
+    expect(saved.standards).toEqual(["PDF/A-2u"]);
+  });
+
   it("stays the same if nothing has changed", () => {
     const first = create();
 
@@ -216,10 +258,107 @@ describe("PDF/A", () => {
     first.attachments.add("a.txt", new Uint8Array(1));
 
     const file = first.save();
-    const pdf = PdfDocument.load(file);
+    const pdf = PdfDocument.load(file, { plugins });
 
     pdf.standards = ["PDF/A-3u"];
     expect(pdf.save({ incremental: true })).toEqual(file);
+  });
+
+  describe("in a document that cannot be it", () => {
+    const { warn } = console;
+    const { NODE_ENV } = process.env;
+    const problem = "the font Helvetica is not in the file";
+    let warnings: string[] = [];
+
+    beforeEach(() => {
+      warnings = [];
+      console.warn = (message: string) => warnings.push(message);
+    });
+
+    afterEach(() => {
+      console.warn = warn;
+      process.env.NODE_ENV = NODE_ENV;
+    });
+
+    const withProblem = (options?: CreateOptions) => {
+      const pdf = create(options);
+
+      pdf.pages[0].drawText("Hello", { x: 10, y: 10 });
+
+      return pdf;
+    };
+
+    it("is an error during development", () => {
+      process.env.NODE_ENV = "development";
+      expect(() => withProblem().save()).toThrow(problem);
+      expect(warnings).toEqual([]);
+    });
+
+    it("is a warning in production, and the file does not say that it is PDF/A", () => {
+      process.env.NODE_ENV = "production";
+
+      const pdf = withProblem();
+      const saved = reload(pdf);
+
+      expect(saved.standards).toEqual([]);
+      expect(saved.pages[0].readText().text).toBe("Hello");
+      pdf.save();
+      expect(warnings).toHaveLength(1);
+      expect(warnings[0]).toContain(problem);
+      expect(warnings[0]).toContain("The file was saved, but does not say that it is");
+    });
+
+    it("lets the caller decide, wherever it runs", () => {
+      for (const mode of ["development", "production"]) {
+        process.env.NODE_ENV = mode;
+
+        const seen: PdfError[] = [];
+        const saved = reload(withProblem({ onError: error => seen.push(error) }));
+
+        expect(saved.standards).toEqual([]);
+        expect(seen.map(({ code }) => code)).toEqual(["standard"]);
+        expect(seen[0].message).toContain(problem);
+
+        const strict = withProblem({
+          onError: error => {
+            throw new Error("mine", { cause: error });
+          },
+        });
+
+        expect(() => strict.save()).toThrow("mine");
+        expect(warnings).toEqual([]);
+      }
+    });
+
+    it("is PDF/A again as soon as nothing is wrong", () => {
+      const pdf = create({ onError: () => undefined });
+
+      pdf.addPage({ size: { width: 2, height: 100 } });
+      // What the caller wants stays the same
+      expect(reload(pdf).standards).toEqual([]);
+      expect(pdf.standards).toEqual(["PDF/A-3u"]);
+
+      pdf.removePage(1);
+      expect(reload(pdf).standards).toEqual(["PDF/A-3u"]);
+    });
+
+    it("takes away what the file said before", () => {
+      const pdf = PdfDocument.load(create().save(), { plugins, onError: () => undefined });
+
+      expect(pdf.standards).toEqual(["PDF/A-3u"]);
+      pdf.pages[0].drawText("Hello", { x: 10, y: 10 });
+      pdf.standards = ["PDF/A-2u"];
+      expect(reload(pdf).standards).toEqual([]);
+    });
+
+    it("keeps the version of the file", () => {
+      const source = textOf(withPage("").save()).replace("%PDF-1.7", "%PDF-2.0");
+      const pdf = PdfDocument.load(bytesOf(source), { plugins, onError: () => undefined });
+
+      pdf.pages[0].drawText("Hello", { x: 10, y: 10 });
+      pdf.standards = ["PDF/A-2u"];
+      expect(reload(pdf).version).toBe("2.0");
+    });
   });
 
   describe("for other files", () => {
@@ -251,6 +390,44 @@ describe("PDF/A", () => {
       expect(
         page.dict.dict("Resources")!.dict("XObject")!.stream("X")!.dict.has("Interpolate"),
       ).toBe(false);
+    });
+
+    // It was only removed from the entries that were looked at, and not from the content
+    it("removes hints from images inside of content", () => {
+      const image = "BI /W 7 /H 1 /BPC 8 /CS /G /I true ID /I true EI";
+      const changed = "BI /W 7 /H 1 /BPC 8 /CS /G         ID /I true EI";
+      const contentOfPage = (dict: PdfDict) =>
+        textOf(joinContent(contentStreams(dict).map(stream => decodeStream(stream).data)));
+      const contentOf = (stream: PdfStream | undefined) => textOf(decodeStream(stream!).data);
+
+      // The streams of a page can end anywhere between two words
+      const page = withPage("", "", {
+        3: `<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 100]/Contents[4 0 R 5 0 R 6 0 R]
+          /Resources<</XObject<</X 7 0 R>>>>>>`,
+        4: streamSource("BI /W 7 /H 1 /BPC 8 /CS /G /I"),
+        5: streamSource("true ID /I true EI"),
+        6: streamSource("/X Do"),
+        7: streamSource(image, "/Subtype/Form/BBox[0 0 9 9]"),
+      });
+
+      expect(problemsOf(page)).toEqual([]);
+
+      const { dict } = reload(page).pages[0];
+
+      expect(contentOfPage(dict)).toBe(
+        "BI /W 7 /H 1 /BPC 8 /CS /G   \n     ID /I true EI\n/X Do\n",
+      );
+      expect(contentOf(dict.dict("Resources")!.dict("XObject")!.stream("X"))).toBe(changed);
+
+      const glyph = withPage(FONT, "BT /F 9 Tf (a) Tj ET", {
+        ...type3("a"),
+        6: streamSource(`1 0 0 0 1 1 d1 ${image}`),
+      });
+
+      expect(problemsOf(glyph)).toEqual([]);
+      expect(contentOf(fontOf(reload(glyph)).dict("CharProcs")!.stream("a"))).toBe(
+        `1 0 0 0 1 1 d1 ${changed}`,
+      );
     });
 
     /** A page that shows the letter with the code 97 in a font of its own */
@@ -342,7 +519,7 @@ describe("PDF/A", () => {
 
     it("writes PDF 1.7, also if the file was 2.0", () => {
       const source = textOf(withPage("").save()).replace("%PDF-1.7", "%PDF-2.0");
-      const pdf = PdfDocument.load(bytesOf(source));
+      const pdf = PdfDocument.load(bytesOf(source), { plugins });
 
       pdf.standards = ["PDF/A-2u"];
       expect(() => pdf.save({ incremental: true })).toThrow("save({ incremental: false })");

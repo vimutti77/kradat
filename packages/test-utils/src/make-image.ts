@@ -1,5 +1,7 @@
 /** Makes small image files, so that a test shows exactly which pixels they have. */
 
+import { crc32 } from "node:zlib";
+
 const text = (value: string): number[] => Array.from(value, char => char.charCodeAt(0));
 const u16 = (value: number): number[] => [value >> 8, value & 0xff];
 const u32 = (value: number): number[] => [...u16(value >>> 16), ...u16(value & 0xffff)];
@@ -17,15 +19,13 @@ export interface PngSource {
   chunks?: Record<string, number[]>;
 }
 
-/** The checksums are 0, because kradat does not look at them. */
 export function makePng(source: PngSource): Uint8Array {
   const { width, height, bits, type, interlaced, data, chunks = {} } = source;
-  const chunk = (name: string, bytes: number[]) => [
-    ...u32(bytes.length),
-    ...text(name),
-    ...bytes,
-    ...u32(0),
-  ];
+  const chunk = (name: string, bytes: number[]) => {
+    const content = [...text(name), ...bytes];
+
+    return [...u32(bytes.length), ...content, ...u32(crc32(Uint8Array.from(content)))];
+  };
 
   return Uint8Array.from([
     ...[0x89, ...text("PNG\r\n"), 0x1a, 0x0a],

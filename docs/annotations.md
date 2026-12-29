@@ -6,7 +6,34 @@ and remove them. PDF files call them annotations, and `page.annotations` has tho
 
 ## Add links
 
-A link leads to a web address, or to a place in the document:
+A link leads to a web address, or to a place in the document. A text can have one, or a part of it:
+
+```ts
+const link = { url: "https://example.com" };
+
+page.drawText(["Read more on ", { text: "our site", link }, "."], { x: 40, y: 700 });
+```
+
+The link goes with the text to the next line, and into groups. A [stamp](drawing.md#watermarks-logos-and-other-stamps) has its links on each page that
+you draw it on, such as the address of your site in a letterhead. Text in comments and form fields cannot have links.
+
+Links are blue and underlined, unless the part has a `color` or an `underline` of its own. `linkStyle` is for all of them:
+for those of a document, or of one text, such as a table of contents:
+
+```ts
+const pdf = PdfDocument.create({ linkStyle: { color: "#c00", underline: true } });
+const [contents, chapter] = [pdf.addPage(), pdf.addPage()];
+
+contents.drawText([{ text: "1  Introduction", link: { page: chapter } }], {
+  x: 40,
+  y: 40,
+  linkStyle: false,
+});
+```
+
+With `false`, links look like the other text, and with `"auto"` as they do by default.
+
+Anything else on a page can have a link too:
 
 ```ts
 page.annotations.addLink({ x: 40, y: 40, width: 100, height: 20 }, { url: "https://example.com" });
@@ -23,13 +50,47 @@ for (const match of page.readText().find("INV-001")) {
 const [match] = page.readText().find("Water bill");
 
 page.annotations.addMarkup(match, { contents: "Is this right?", author: "Mali" });
-page.annotations.addMarkup(match, { style: "underline", color: "#00f" });
+page.annotations.addMarkup(match, { style: "Underline", color: "#00f" });
 page.annotations.addNote({ x: 300, y: 40, contents: "Call them" });
 page.annotations.addTextBox("Checked", { x: 40, y: 100, stroke: "#c00" });
 ```
 
-The `style` of `addMarkup()` is `highlight`, `underline`, `strikeout` or `squiggly`. `addNote()` puts a small
+The `style` of `addMarkup()` is `Highlight`, `Underline`, `StrikeOut` or `Squiggly`. `addNote()` puts a small
 sign on the page that shows its text, and `addTextBox()` the text itself.
+
+Lines and shapes point to something, or go around it:
+
+```ts
+const comments = page.annotations;
+
+comments.addLine({ from: { x: 200, y: 90 }, to: { x: 260, y: 60 }, end: "ClosedArrow" });
+comments.addRectangle({
+  x: 260,
+  y: 40,
+  width: 80,
+  height: 24,
+  strokeWidth: 2,
+  contents: "Too much?",
+});
+comments.addEllipse({ x: 100, y: 200, radius: 20, stroke: "#06c", fill: "#cdf", opacity: 0.5 });
+```
+
+They have a red line if you do not give a color. `addPolygon()` takes the corners of an area, `addPolyLine()` those of a
+line, and `addInk()` the points of lines that somebody drew by hand:
+
+```ts
+const corners = [
+  { x: 100, y: 90 },
+  { x: 140, y: 90 },
+  { x: 140, y: 120 },
+];
+
+page.annotations.addPolyLine(corners, { start: "Circle", end: "OpenArrow", fill: "#fff" });
+page.annotations.addInk([corners], { stroke: "#00f", strokeWidth: 2 });
+```
+
+A line can start and end with `OpenArrow`, `ClosedArrow`, `ROpenArrow` and `RClosedArrow` for the same the other way
+round, `Circle`, `Square`, `Diamond`, `Butt` or `Slash`. Closed ones have the color of the line inside, or that of `fill`.
 
 A comment can also look like anything that you can [draw](drawing.md):
 
@@ -48,7 +109,7 @@ const text = page.readText();
 for (const annotation of page.annotations) {
   console.log(annotation.type, annotation.author, annotation.contents, annotation.box);
 
-  if (annotation.type === "highlight") {
+  if (annotation.type === "Highlight") {
     console.log(text.textIn(annotation.box));
     annotation.contents = "Done";
   } else {
@@ -56,6 +117,19 @@ for (const annotation of page.annotations) {
   }
 }
 ```
+
+The `type` has the name that it has in PDF files. Most say what they are, but some differ from the methods that add them:
+
+| Added with       | `type`                                              |
+| ---------------- | --------------------------------------------------- |
+| `addNote()`      | `Text`                                              |
+| `addTextBox()`   | `FreeText`                                          |
+| `addRectangle()` | `Square`                                            |
+| `addEllipse()`   | `Circle`                                            |
+| `addMarkup()`    | Its `style`: `Highlight`, or `StrikeOut`, and so on |
+
+Comments can be answers to others. `annotation.replies` has the answers to one, and `annotation.replyTo` is the
+comment that one answers.
 
 ## Flatten: make them a part of the page
 
@@ -66,7 +140,8 @@ const left = page.annotations.flatten();
 After that, nobody can move or remove them. Two kinds stay as they are:
 
 - Links
-- Comments of which the file does not say what they look like. You get them back, to decide what to do.
+- Comments of which nobody can say what they look like, such as a note without an icon in the file. You get them back,
+  to decide what to do.
 
 `pdf.flatten()` does it on all pages, and for the form as well.
 

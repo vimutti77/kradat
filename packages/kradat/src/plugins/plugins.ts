@@ -1,12 +1,15 @@
 /** What other packages can add. A document has its own plugins, so none of them is global. */
 
+import type { CheckedDocument, PdfStandard } from "../document/standards";
 import type { Font } from "../fonts/font";
 import type { TextShaper } from "../fonts/shaping";
 import { PdfError } from "../syntax/errors";
 
 /** The pixels of an image. */
 export interface DecodedImage {
+  /** In pixels */
   width: number;
+  /** In pixels */
   height: number;
   /** Red, green, blue and opacity of each pixel, row by row from the top */
   rgba: Uint8Array;
@@ -14,7 +17,12 @@ export interface DecodedImage {
 
 /** Reads images in a format that kradat does not know. */
 export interface ImageDecoder {
+  /**
+   * Whether a file has this format. Look only at its first bytes, because all images are asked
+   * about
+   */
   canDecode(file: Uint8Array): boolean;
+  /** Read the pixels of a file. */
   decode(file: Uint8Array): DecodedImage;
 }
 
@@ -37,7 +45,16 @@ export interface PdfPlugin {
    * each font. Spaces, digits and signs go along with the letters before them.
    */
   readonly createShaper?: (font: Uint8Array) => TextShaper;
+  /** Read images in a format that Kradat does not know */
   readonly imageDecoder?: ImageDecoder;
+  /**
+   * Add what standards such as PDF/A ask for when a document is saved, and list what they do not
+   * allow. Only for `@kradat/standards`, so not in the documentation.
+   */
+  readonly followStandards?: (
+    document: CheckedDocument,
+    standards: readonly PdfStandard[],
+  ) => string[];
 }
 
 /** Finds the words in text of a writing system */
@@ -86,7 +103,22 @@ export function splitByScript<T extends { readonly script?: RegExp }>(
   return runs;
 }
 
+/** Decoders have errors of their own for files that are damaged. */
+function decodeWith(name: string, decode: () => DecodedImage): DecodedImage {
+  try {
+    return decode();
+  } catch (cause) {
+    const why = cause instanceof Error ? cause.message : String(cause);
+
+    throw new PdfError("invalid-file", `The plugin ${name} cannot read an image: ${why}`, {
+      cause,
+    });
+  }
+}
+
 export class PluginSet {
+  /** What knows the rules of standards, if a plugin does */
+  readonly followStandards: PdfPlugin["followStandards"];
   /** The one that is asked first comes first */
   private readonly plugins: readonly PdfPlugin[];
   /** What finds the words in text, for the writing systems that plugins know */
@@ -95,6 +127,7 @@ export class PluginSet {
 
   constructor(plugins: readonly PdfPlugin[] = []) {
     this.plugins = [...plugins].reverse();
+    this.followStandards = this.plugins.find(plugin => plugin.followStandards)?.followStandards;
     this.wordFinders = this.plugins.flatMap(({ name, script = /./su, findWords }) =>
       findWords
         ? [
@@ -139,7 +172,7 @@ export class PluginSet {
   decodeImage(file: Uint8Array): DecodedImage | undefined {
     for (const { name, imageDecoder } of this.plugins) {
       if (imageDecoder?.canDecode(file)) {
-        const image = imageDecoder.decode(file);
+        const image = decodeWith(name, () => imageDecoder.decode(file));
 
         if (image.rgba.length !== image.width * image.height * 4) {
           throw new PdfError(

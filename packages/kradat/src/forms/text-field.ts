@@ -8,6 +8,7 @@ import type { Frame } from "./frame";
 export class PdfTextField extends PdfField {
   readonly type = "text";
 
+  /** The text that is filled in. Empty if there is none. */
   get value(): string {
     return textOf(this.entry("V")) ?? "";
   }
@@ -29,11 +30,12 @@ export class PdfTextField extends PdfField {
     this.write(text === "" ? undefined : PdfString.ofText(text), this.contentFor(text));
   }
 
+  /** Whether it can have several lines. */
   get multiline(): boolean {
     return this.has(Flag.multiline);
   }
 
-  /** How many characters it can have. */
+  /** How many characters it can have. Undefined for any number. */
   get maxLength(): number | undefined {
     const length = this.entry("MaxLen");
 
@@ -50,6 +52,7 @@ export class PdfTextField extends PdfField {
     );
   }
 
+  /** @internal */
   redraw(): void {
     const value = this.entry("V");
 

@@ -2,33 +2,39 @@
  * PDF/A, the standard for documents that are kept for years (ISO 19005). They have everything in
  * them that is needed to show them, and nothing that could look different later.
  *
- * Most of it is about what a file must not have. Kradat adds what is only missing, and refuses to
- * save what it cannot put right without changing what people see. The numbers in comments are those
- * of part 3. Part 2 is the same, except for the attachments. PDF/UA has the same rules for fonts,
- * layers and attachments (ISO 14289-1, 7.10, 7.11 and 7.21).
+ * Most of it is about what a file must not have. This adds what is only missing, and lists
+ * what cannot be put right without changing what people see. The numbers in comments are those of
+ * part 3. Part 2 is the same, except for the attachments.
  */
 
-import { textOfName } from "../fonts/glyph-names";
-import { type PdfFont, readFont, type ShownGlyph } from "../fonts/read-font";
-import { writeToUnicode } from "../fonts/to-unicode";
-import { readContent } from "../graphics/read-content";
-import { srgbProfile } from "../graphics/srgb";
-import { decodeStream } from "../syntax/filters";
 import {
+  type CheckedDocument,
+  clearInterpolate,
+  contentStreams,
+  decodeStream,
   deref,
   isName,
+  joinContent,
+  type PageEntry,
+  pageResources,
   PdfDict,
+  PdfDocument,
+  type PdfFont,
   PdfName,
   PdfRef,
+  type PdfStandard,
   PdfStream,
   PdfString,
   type PdfValue,
+  readContent,
+  readFont,
+  type ShownGlyph,
+  textOfName,
   toDict,
-} from "../syntax/values";
-import { pageContent, pageResources } from "./page-content";
-import type { PageEntry } from "./page-tree";
-import { checkLanguage } from "./pdf-ua";
-import type { CheckedDocument, Rules } from "./standards";
+  writeToUnicode,
+} from "kradat";
+
+import { srgbProfile } from "./srgb";
 
 const INTENT = "GTS_PDFA1";
 
@@ -79,8 +85,6 @@ const [MIN_SIDE, MAX_SIDE] = [3, 14_400];
 const MAX_STRING = 32_767;
 const MAX_NAME = 127;
 const MAX_INTEGER = 2 ** 31 - 1;
-/** Letters that mean something else in each font, such as icons */
-const PRIVATE = /[\u{e000}-\u{f8ff}\u{f0000}-\u{ffffd}\u{100000}-\u{10fffd}]/u;
 /** Bit of `/Flags` of a font: its codes are glyphs, and not letters (9.8.2) */
 const SYMBOLIC = 4;
 
@@ -100,8 +104,8 @@ interface TextState {
   isVisible: boolean;
 }
 
-/** Looks at everything but the tags. */
-export class ContentChecker {
+/** Adds what the standard asks for, and looks for what it does not allow. */
+export class ArchiveChecker {
   private readonly problems = new Set<string>();
   /** What is being looked at, for the messages */
   private place = "The document";
@@ -113,25 +117,20 @@ export class ContentChecker {
 
   constructor(
     private readonly document: CheckedDocument,
-    private readonly rules: Rules,
+    private readonly standard: PdfStandard,
   ) {
-    this.device = rules.archive && addOutputIntent(document);
+    this.device = addOutputIntent(document);
 
     if (!this.device) {
-      this.reportForArchive(
-        "its output intents do not agree, or have a color profile of the wrong kind",
-      );
+      this.report("its output intents do not agree, or have a color profile of the wrong kind");
     }
   }
 
   check(): string[] {
     const { pages } = this.document;
 
-    if (this.rules.archive) {
-      this.checkCatalog();
-      this.checkMetadata();
-    }
-
+    this.checkCatalog();
+    this.checkMetadata();
     this.checkLayers();
 
     for (const [i, page] of pages.entries()) {
@@ -143,7 +142,7 @@ export class ContentChecker {
     this.completeTexts();
 
     if (pages.length === 0) {
-      this.reportForArchive("it has no pages");
+      this.report("it has no pages");
     }
 
     this.checkObjects();
@@ -153,13 +152,6 @@ export class ContentChecker {
 
   private report(problem: string): void {
     this.problems.add(`${this.place}: ${problem}`);
-  }
-
-  /** Report what PDF/UA allows. */
-  private reportForArchive(problem: string): void {
-    if (this.rules.archive) {
-      this.report(problem);
-    }
   }
 
   // ─── The document ──────────────────────────────────────────────────────────
@@ -188,11 +180,9 @@ export class ContentChecker {
 
   /** 6.6.2.3 */
   private checkMetadata(): void {
-    this.document.info.changeXmp(xmp => {
-      for (const name of xmp.describeOthers()) {
-        this.report(`its metadata has ${name}, and does not say what that is`);
-      }
-    });
+    for (const name of this.document.describeProperties()) {
+      this.report(`its metadata has ${name}, and does not say what that is`);
+    }
   }
 
   /** 6.9 */
@@ -253,21 +243,17 @@ export class ContentChecker {
         this.checkDict(value);
         queue.push(...value.entries().map(([, item]) => item));
       } else if (value instanceof PdfString && value.bytes.length > MAX_STRING) {
-        this.reportForArchive(`it has a text of more than ${MAX_STRING} bytes`);
+        this.report(`it has a text of more than ${MAX_STRING} bytes`);
       } else if (Number.isInteger(value) && Math.abs(Number(value)) > MAX_INTEGER) {
-        this.reportForArchive(`it has a number that is too large, ${Number(value)}`);
+        this.report(`it has a number that is too large, ${Number(value)}`);
       } else if (value instanceof PdfName && nameBytes(value).length > MAX_NAME) {
-        this.reportForArchive(`it has a name of more than ${MAX_NAME} bytes`);
+        this.report(`it has a name of more than ${MAX_NAME} bytes`);
       }
     }
   }
 
   private checkStream(stream: PdfStream): void {
     const { dict } = stream;
-
-    if (!this.rules.archive) {
-      return;
-    }
 
     if (dict.has("F") || dict.has("FFilter")) {
       this.report("some of it is in another file");
@@ -280,22 +266,6 @@ export class ContentChecker {
   }
 
   private checkDict(dict: PdfDict): void {
-    if (this.rules.archive) {
-      this.checkAction(dict);
-    }
-
-    if (dict.name("Type") === "FontDescriptor") {
-      // They have to be complete, which many are not. Nothing needs them (6.2.11.4.2)
-      dict.delete("CIDSet");
-      dict.delete("CharSet");
-    }
-
-    if (dict.dict("EF")) {
-      this.checkAttachment(dict);
-    }
-  }
-
-  private checkAction(dict: PdfDict): void {
     const action = dict.name("S");
 
     // Elements of the structure can have any name there, and a parent
@@ -313,28 +283,31 @@ export class ContentChecker {
     if (dict.has("AA")) {
       this.report("it does something by itself, such as when a page is opened");
     }
+
+    if (dict.name("Type") === "FontDescriptor") {
+      // They have to be complete, which many are not. Nothing needs them (6.2.11.4.2)
+      dict.delete("CIDSet");
+      dict.delete("CharSet");
+    }
+
+    if (dict.dict("EF")) {
+      this.checkAttachment(dict);
+    }
   }
 
   /** 6.8 */
   private checkAttachment(dict: PdfDict): void {
-    const { objects, catalog, isArchive } = this.document;
+    const { objects, catalog } = this.document;
     const files = dict.dict("EF")!;
     const file = files.stream("UF") ?? files.stream("F");
-    const name = PdfString.ofText(dict.text("UF") || dict.text("F") || "file");
+    const name = dict.string("UF") ?? dict.string("F") ?? PdfString.ofText("file");
 
-    for (const key of ["F", "UF"]) {
-      if (!dict.text(key)) {
-        dict.set(key, name);
-      }
+    if (this.standard === "PDF/A-2u" && !(file && isArchive(decodeStream(file).data))) {
+      this.report(`the attachment ${name.text} is not PDF/A. Only PDF/A-3u allows other files`);
     }
 
-    if (!this.rules.archive) {
-      return;
-    }
-
-    if (this.rules.archive === "2" && !(file && isArchive(decodeStream(file).data))) {
-      this.report(`the attachment ${name.text} is not PDF/A. Only PDF/A-3 allows other files`);
-    }
+    dict.set("F", dict.raw("F") ?? name);
+    dict.set("UF", dict.raw("UF") ?? name);
 
     if (file && !/^[-\w+.]+\/[-\w+.]+$/.test(file.dict.name("Subtype") ?? "")) {
       file.dict.set("Subtype", PdfName.of("application/octet-stream"));
@@ -367,18 +340,16 @@ export class ContentChecker {
       const sides = box ? [box[2] - box[0], box[3] - box[1]].map(Math.abs) : [];
 
       if (sides.some(side => !(side >= MIN_SIDE && side <= MAX_SIDE))) {
-        this.reportForArchive(
-          `it is ${sides.join(" × ")} points large. Each side can have 3 to 14400`,
-        );
+        this.report(`it is ${sides.join(" × ")} points large. Each side can have 3 to 14400`);
       }
     }
 
     if (dict.has("PresSteps")) {
-      this.reportForArchive("it has steps of a presentation");
+      this.report("it has steps of a presentation");
     }
 
     this.checkGroup(dict, resources);
-    this.visit(pageContent(dict), resources);
+    this.visitStreams(contentStreams(dict), resources);
 
     for (const item of dict.array("Annots") ?? []) {
       const annotation = toDict(item);
@@ -391,19 +362,6 @@ export class ContentChecker {
 
   /** 6.3 */
   private checkAnnotation(dict: PdfDict): void {
-    if (this.rules.archive) {
-      this.checkLook(dict);
-    }
-
-    const look = dict.dict("AP")?.get("N");
-    const states = look instanceof PdfDict ? look.entries().map(([, state]) => state) : [look];
-
-    for (const state of states) {
-      this.visitForm(deref(state), new PdfDict());
-    }
-  }
-
-  private checkLook(dict: PdfDict): void {
     const type = dict.name("Subtype") ?? "";
     const isField = type === "Widget";
     const flags = dict.number("F") ?? 0;
@@ -456,6 +414,12 @@ export class ContentChecker {
     if (isButton !== look instanceof PdfDict) {
       this.report(`it has a ${isField ? "form field" : "comment"} with a look of the wrong kind`);
     }
+
+    const states = look instanceof PdfDict ? look.entries().map(([, state]) => state) : [look];
+
+    for (const state of states) {
+      this.visitForm(deref(state), new PdfDict());
+    }
   }
 
   private emptyLook(width: number, height: number): PdfRef {
@@ -481,12 +445,8 @@ export class ContentChecker {
 
     this.visited.add(dict);
 
-    if (dict.has("Ref")) {
-      this.report("a part of it is in another file");
-    }
-
-    if (dict.has("OPI") || dict.has("PS") || dict.name("Subtype2") === "PS") {
-      this.reportForArchive("a part of it is in another file, or in PostScript");
+    if (dict.has("OPI") || dict.has("PS") || dict.has("Ref") || dict.name("Subtype2") === "PS") {
+      this.report("a part of it is in another file, or in PostScript");
     }
 
     // Old files have forms that use what the page has, which is not allowed (6.2.2)
@@ -497,7 +457,7 @@ export class ContentChecker {
     const resources = dict.dict("Resources") ?? new PdfDict();
 
     this.checkGroup(dict, resources);
-    this.visit(decodeStream(form).data, resources);
+    this.visitStreams([form], resources);
   }
 
   /** The colors that things are mixed in when they shine through each other (11.6.6) */
@@ -505,17 +465,37 @@ export class ContentChecker {
     this.checkColors(dict.dict("Group")?.get("CS"), resources);
   }
 
-  private visit(content: Uint8Array, resources: PdfDict): void {
+  /** Look at streams that are one content together, and write those anew that have to change. */
+  private visitStreams(streams: readonly PdfStream[], resources: PdfDict): void {
+    const parts = streams.map(stream => decodeStream(stream).data);
+    const content = joinContent(parts);
+
+    if (!this.visit(content, resources)) {
+      return;
+    }
+
+    let start = 0;
+
+    for (const [i, part] of parts.entries()) {
+      const now = content.slice(start, start + part.length);
+
+      if (part.some((byte, at) => byte !== now[at])) {
+        streams[i].setData(now);
+      }
+
+      start += part.length + 1;
+    }
+  }
+
+  /** @returns Whether something in the content was overwritten. Its length stays the same */
+  private visit(content: Uint8Array, resources: PdfDict): boolean {
+    let isChanged = false;
     let state: TextState = { font: undefined, isVisible: true };
     const saved: TextState[] = [];
-    /** Whether the parts that are open say which text they stand for (ISO 32000-1, 14.9.4) */
-    const marks: boolean[] = [];
-    const show = (items: readonly PdfValue[]): void =>
-      this.checkText(state, items, resources, marks.some(Boolean));
     const named = (kind: string, value: PdfValue | undefined): PdfValue | undefined =>
       value instanceof PdfName ? resources.dict(kind)?.get(value.text) : undefined;
 
-    readContent(content, (operator, operands) => {
+    readContent(content, (operator, operands, start) => {
       const [first] = operands;
 
       switch (operator) {
@@ -523,27 +503,12 @@ export class ContentChecker {
           saved.push({ ...state });
 
           if (saved.length > MAX_NESTING) {
-            this.reportForArchive(`its groups are more than ${MAX_NESTING} levels deep`);
+            this.report(`its groups are more than ${MAX_NESTING} levels deep`);
           }
 
           break;
         case "Q":
           state = saved.pop() ?? state;
-          break;
-        case "BMC":
-        case "BDC": {
-          const [, value] = operands;
-          const entries = toDict(named("Properties", value) ?? value);
-
-          if (this.rules.tags && entries) {
-            checkLanguage(entries, problem => this.report(problem));
-          }
-
-          marks.push(entries?.has("ActualText") === true);
-          break;
-        }
-        case "EMC":
-          marks.pop();
           break;
         case "Tf":
           state.font = toDict(named("Font", first));
@@ -556,13 +521,13 @@ export class ContentChecker {
           break;
         case "Tj":
         case "'":
-          show([first]);
+          this.checkText(state, [first], resources);
           break;
         case '"':
-          show([operands[2]]);
+          this.checkText(state, [operands[2]], resources);
           break;
         case "TJ":
-          show(Array.isArray(first) ? first : []);
+          this.checkText(state, Array.isArray(first) ? first : [], resources);
           break;
         case "rg":
         case "RG":
@@ -588,10 +553,11 @@ export class ContentChecker {
           break;
         case "BI":
           this.checkImage(toDict(first), resources);
+          isChanged = clearInterpolate(content, start) || isChanged;
 
           for (const filter of [toDict(first)?.get("Filter") ?? toDict(first)?.get("F")].flat()) {
             if (filter instanceof PdfName && !INLINE_FILTERS.has(filter.text)) {
-              this.reportForArchive(`it has an image that is compressed with ${filter.text}`);
+              this.report(`it has an image that is compressed with ${filter.text}`);
             }
           }
 
@@ -601,10 +567,12 @@ export class ContentChecker {
           break;
         default:
           if (!OPERATORS.has(operator)) {
-            this.reportForArchive(`its content has an unknown operator, ${operator.slice(0, 20)}`);
+            this.report(`its content has an unknown operator, ${operator.slice(0, 20)}`);
           }
       }
     });
+
+    return isChanged;
   }
 
   /** Look at a graphics state (6.2.5). Gives its font, if it has one. */
@@ -626,12 +594,12 @@ export class ContentChecker {
       ["HalftoneName", "TransferFunction"].some(key => halftone?.has(key)) ||
       !isUsual
     ) {
-      this.reportForArchive("it changes how a printer makes its colors");
+      this.report("it changes how a printer makes its colors");
     }
 
     for (const mode of [dict.get("BM")].flat()) {
       if (mode instanceof PdfName && !BLEND_MODES.has(mode.text)) {
-        this.reportForArchive(`it has an unknown blend mode, ${mode.text}`);
+        this.report(`it has an unknown blend mode, ${mode.text}`);
       }
     }
 
@@ -643,7 +611,7 @@ export class ContentChecker {
 
   private checkIntent(intent: PdfValue | undefined): void {
     if (intent instanceof PdfName && !INTENTS.has(intent.text)) {
-      this.reportForArchive(`it has an unknown way to change colors, ${intent.text}`);
+      this.report(`it has an unknown way to change colors, ${intent.text}`);
     }
   }
 
@@ -663,7 +631,7 @@ export class ContentChecker {
 
   /** 6.2.8 */
   private checkImage(dict: PdfDict | undefined, resources: PdfDict): void {
-    if (!dict || !this.rules.archive || this.visited.has(dict)) {
+    if (!dict || this.visited.has(dict)) {
       return;
     }
 
@@ -704,12 +672,7 @@ export class ContentChecker {
     if (space instanceof PdfName) {
       const kind = { DeviceRGB: "RGB", DeviceCMYK: "CMYK" }[space.text];
 
-      if (
-        this.device &&
-        kind &&
-        kind !== this.device &&
-        !resources.dict("ColorSpace")?.has(`Default${kind}`)
-      ) {
+      if (kind && kind !== this.device && !resources.dict("ColorSpace")?.has(`Default${kind}`)) {
         this.report(`it has colors in ${kind}, but the colors of the document are ${this.device}`);
       }
     } else if (Array.isArray(space) && depth < 8) {
@@ -731,7 +694,6 @@ export class ContentChecker {
     { font: dict, isVisible }: TextState,
     items: readonly PdfValue[],
     resources: PdfDict,
-    isExplained: boolean,
   ): void {
     const strings = items.map(deref).filter(item => item instanceof PdfString);
 
@@ -773,16 +735,6 @@ export class ContentChecker {
     for (const { bytes } of strings) {
       for (const glyph of font.glyphs(bytes)) {
         this.checkGlyph(used, glyph, isVisible);
-
-        // 6.2.11.7.3, which is only for the level "a"
-        if (
-          this.rules.archive &&
-          this.rules.tags &&
-          !isExplained &&
-          PRIVATE.test(glyph.text ?? "")
-        ) {
-          this.report(`${nameOf(font)} has signs that only it knows. PDF/A-3u allows them`);
-        }
       }
     }
   }
@@ -793,7 +745,7 @@ export class ContentChecker {
       const stream = deref(glyph);
 
       if (stream instanceof PdfStream) {
-        this.visit(decodeStream(stream).data, font.dict("Resources") ?? resources);
+        this.visitStreams([stream], font.dict("Resources") ?? resources);
       }
     }
   }
@@ -883,6 +835,15 @@ function addOutputIntent({ objects, catalog }: CheckedDocument): string | undefi
   return agree && /^(?:mntr|prtr)$/.test(kind) && /^(?:RGB|CMYK|GRAY)$/.test(space)
     ? space
     : undefined;
+}
+
+/** Whether a file says that it is PDF/A of the parts that PDF/A-2 allows as attachments. */
+function isArchive(file: Uint8Array): boolean {
+  try {
+    return PdfDocument.load(file).standards.some(name => /^PDF\/A-[12]/.test(name));
+  } catch {
+    return false;
+  }
 }
 
 function hasFile(font: PdfDict): boolean {

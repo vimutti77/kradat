@@ -12,7 +12,7 @@
     "pdf",
     "text-shaping"
   ],
-  "homepage": "https://github.com/vimutti77/kradat/tree/main/packages/plugin-harfbuzz#readme",
+  "homepage": "https://github.com/vimutti77/kradat/blob/main/packages/plugin-harfbuzz/README.md",
   "bugs": "https://github.com/vimutti77/kradat/issues",
   "license": "Apache-2.0",
   "author": "Vimutti Roatkanjanaporn",
@@ -21,6 +21,7 @@
     "url": "git+https://github.com/vimutti77/kradat.git",
     "directory": "packages/plugin-harfbuzz"
   },
+  "funding": "https://github.com/sponsors/vimutti77",
   "files": [
     "dist",
     "!dist/**/*.aot.ts",
@@ -55,6 +56,6 @@
     "kradat": "workspace:^"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   }
 }

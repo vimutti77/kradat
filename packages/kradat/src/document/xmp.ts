@@ -49,6 +49,7 @@ export interface PropertySet {
   prefix: string;
   /** What they are for. PDF/A asks for it */
   description: string;
+  /** The properties by their names, such as `{ DocumentType: "INVOICE" }` */
   values: Readonly<Record<string, string>>;
 }
 
@@ -209,23 +210,6 @@ export class Xmp {
     }
 
     this.describe(namespace, prefix, description);
-  }
-
-  /** Remove all properties of a namespace, and what the file says about them. */
-  removeAll(namespace: string): void {
-    const names = Object.keys(this.getAll(namespace));
-
-    if (names.length > 0) {
-      const list = this.schemas();
-
-      list.children = list.children.filter(
-        item => typeof item === "string" || !describes(item, namespace),
-      );
-    }
-
-    for (const name of names) {
-      this.set({ name: `any:${name}`, kind: "text", namespace }, undefined);
-    }
   }
 
   /**

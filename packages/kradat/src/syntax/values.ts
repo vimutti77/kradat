@@ -8,10 +8,14 @@
 import { formatDate, parseDate } from "./date";
 import { decodeText, encodeText } from "./text-string";
 
+/**
+ * Anything that a PDF file is made of (ISO 32000-1, 7.3). Null, booleans, numbers and arrays are
+ * those of JavaScript, and the others are classes.
+ */
 export type PdfValue =
   null | boolean | number | PdfName | PdfString | PdfDict | PdfStream | PdfRef | PdfArray;
 
-/** Items can be references: read them with {@link deref}, or `PdfDict.array()`. */
+/** Items can be references, which have the object as their `value`. */
 export type PdfArray = PdfValue[];
 
 /** A name such as `/Type`. The same text always gives the same object, so `===` works. */
@@ -26,8 +30,16 @@ export class PdfName {
   /** Only for TypeScript, which takes classes with the same members for the same */
   declare private readonly kind: "name";
 
-  private constructor(readonly text: string) {}
+  private constructor(
+    /** Without the slash */
+    readonly text: string,
+  ) {}
 
+  /**
+   * The name with this text.
+   *
+   * @param text Without the slash, such as `Type`
+   */
   static of(text: string): PdfName {
     let name = PdfName.cache.get(text)?.deref();
 
@@ -50,15 +62,26 @@ export class PdfString {
   declare private readonly kind: "string";
 
   constructor(
+    /** As they are in the file, without encryption */
     readonly bytes: Uint8Array,
     /** Whether to write it as `<48656C6C6F>` instead of `(Hello)` */
     readonly hex = false,
   ) {}
 
+  /**
+   * A string for a text in any language.
+   *
+   * @param text What it says
+   */
   static ofText(text: string): PdfString {
     return new PdfString(encodeText(text));
   }
 
+  /**
+   * A string for a date.
+   *
+   * @param date The date and the time
+   */
   static ofDate(date: Date): PdfString {
     return PdfString.ofText(formatDate(date));
   }
@@ -92,6 +115,7 @@ export interface RefTarget {
 export class PdfRef {
   constructor(
     readonly document: RefTarget,
+    /** The number of the object */
     readonly num: number,
   ) {}
 
@@ -136,14 +160,21 @@ export class PdfDict {
     }
   }
 
+  /** How many entries there are. */
   get size(): number {
     return this.map.size;
   }
 
+  /**
+   * Whether there is an entry with this name.
+   *
+   * @param key The name of the entry, without the slash, such as `Type`
+   */
   has(key: string): boolean {
     return this.map.has(key);
   }
 
+  /** The names of all entries, without the slash. */
   keys(): string[] {
     return [...this.map.keys()];
   }
@@ -153,6 +184,7 @@ export class PdfDict {
     return [...this.map];
   }
 
+  /** The value as it is stored, which can be a reference. */
   raw(key: string): PdfValue | undefined {
     return this.map.get(key);
   }
@@ -164,16 +196,19 @@ export class PdfDict {
     return value instanceof PdfRef ? value : undefined;
   }
 
+  /** The value, or what a reference leads to. */
   get(key: string): Exclude<PdfValue, PdfRef | null> | undefined {
     return deref(this.map.get(key)) ?? undefined;
   }
 
+  /** The value, if it is true or false. */
   bool(key: string): boolean | undefined {
     const value = this.get(key);
 
     return typeof value === "boolean" ? value : undefined;
   }
 
+  /** The value, if it is a number. */
   number(key: string): number | undefined {
     const value = this.get(key);
 
@@ -187,12 +222,14 @@ export class PdfDict {
     return value instanceof PdfName ? value.text : undefined;
   }
 
+  /** The value, if it is a string. `text()` gives what it says. */
   string(key: string): PdfString | undefined {
     const value = this.get(key);
 
     return value instanceof PdfString ? value : undefined;
   }
 
+  /** The text of a string. */
   text(key: string): string | undefined {
     return this.string(key)?.text;
   }
@@ -214,13 +251,18 @@ export class PdfDict {
     return toDict(this.get(key));
   }
 
+  /** The value, if it is a stream. */
   stream(key: string): PdfStream | undefined {
     const value = this.get(key);
 
     return value instanceof PdfStream ? value : undefined;
   }
 
-  /** Set an entry. `undefined` and `null` remove it, which means the same in a PDF. */
+  /**
+   * Set an entry. `undefined` and `null` remove it, which means the same in a PDF.
+   *
+   * @param value The new value. References are fine
+   */
   set(key: string, value: PdfValue | undefined): this {
     if (value === undefined || value === null) {
       this.map.delete(key);
@@ -231,6 +273,7 @@ export class PdfDict {
     return this;
   }
 
+  /** Remove an entry. Gives whether there was one. */
   delete(key: string): boolean {
     return this.map.delete(key);
   }
@@ -251,8 +294,11 @@ export class PdfDict {
 export class PdfStream {
   private bytes: Uint8Array;
 
-  /** @param data With the filters that the dictionary names, if any */
+  /**
+   * @param data With the filters that the dictionary names, if any
+   */
   constructor(
+    /** What the data is, and which filters it went through */
     readonly dict: PdfDict,
     data: Uint8Array,
   ) {

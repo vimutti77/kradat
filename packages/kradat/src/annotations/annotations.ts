@@ -1,16 +1,27 @@
 import type { PdfPage } from "../document/page";
-import { type Drawable, type Placement, sizeFor } from "../graphics/canvas";
+import {
+  type Drawable,
+  type EllipseOptions,
+  NO_RADIUS,
+  type Placement,
+  sizeFor,
+} from "../graphics/canvas";
 import { type Color, componentsOf } from "../graphics/color";
-import { type Box, boxAround, boxToArray, type Point } from "../graphics/matrix";
+import { findNoPlace, PlaceError } from "../graphics/content";
+import { firstColor } from "../graphics/gradient";
+import { type Box, boxAround, boxToArray, Matrix, type Point } from "../graphics/matrix";
 import type { PdfStamp } from "../graphics/stamp";
 import type { PdfTag } from "../graphics/tags";
 import { layoutText, type TextContent, type TextOptions } from "../graphics/text-layout";
-import { deref, PdfDict, PdfName, PdfString } from "../syntax/values";
+import { opacityOf, strokeOf } from "../graphics/values";
+import { PdfError } from "../syntax/errors";
+import { deref, type DictEntries, PdfDict, PdfName, PdfString } from "../syntax/values";
 import { type Area, type Quad, quadsOf } from "../text/page-text";
-import { type PdfAnnotation, PdfLink, PdfTextMarkup, toAnnotation, typeOf } from "./annotation";
+import { PdfAnnotation, PdfLink, PdfTextMarkup, removeAll, toAnnotation } from "./annotation";
 import { newAppearance, PRINT } from "./appearance";
 import { writeDefaultAppearance } from "./default-appearance";
-import { drawMarkup, markupColor, type MarkupStyle } from "./markup";
+import { drawMarkup, markupColor, type MarkupStyle, markupStyleOf } from "./markup";
+import { scaleOf, shapeOf } from "./shapes";
 import { type LinkTarget, setTarget, urlOf } from "./target";
 
 /** What all comments have in common. */
@@ -19,7 +30,7 @@ export interface CommentOptions {
   contents?: string;
   /** Who wrote it */
   author?: string;
-  /** From 0 for invisible to 1 */
+  /** From 0 for invisible to 1. Defaults to 1 */
   opacity?: number;
   /** The tag to put it in, for screen readers. Only documents with tags have that */
   tag?: PdfTag;
@@ -33,37 +44,102 @@ export interface LinkOptions {
 }
 
 export interface MarkupOptions extends CommentOptions {
-  /** Defaults to `highlight` */
+  /** How to mark the text. Defaults to `Highlight` */
   style?: MarkupStyle;
-  /** Defaults to yellow for highlights, and to red for lines */
+  /** The color of the mark. Defaults to yellow for highlights, and to red for lines */
   color?: Color;
 }
 
 export interface NoteOptions extends CommentOptions, Point {
+  /** The text that viewers show for it */
   contents: string;
-  /** Defaults to yellow */
+  /** The color of the sign. Defaults to yellow */
   color?: Color;
 }
 
 export interface TextBoxOptions extends Omit<CommentOptions, "contents">, TextOptions, Point {
-  /** Defaults to what the text needs */
+  /** In points. Defaults to what the text needs */
   width?: number;
+  /** In points. Defaults to what the text needs */
   height?: number;
-  /** Space between the text and the edge. Defaults to 4 */
+  /** Space between the text and the edge, in points. Defaults to 4 */
   padding?: number;
-  /** The color of the area */
+  /** The color of the area. Without it, people see the page behind the text */
   fill?: Color;
   /** The color of the edge. Without it, there is none */
   stroke?: Color;
-  /** Defaults to 1 */
+  /** How wide the edge is, in points. Defaults to 1 */
   strokeWidth?: number;
 }
 
 export interface StampOptions
   extends CommentOptions, Omit<Placement, "blend" | "rotate" | "opacity" | "tag" | "alt"> {}
 
+/** What is at an end of a line. The names are those of PDF files (ISO 32000-1, table 176). */
+export type LineEnd =
+  /** Two lines that meet at the end */
+  | "OpenArrow"
+  /** A triangle with its tip at the end */
+  | "ClosedArrow"
+  /** An open arrow the other way round, whose tip is towards the line */
+  | "ROpenArrow"
+  /** A closed arrow the other way round, whose tip is towards the line */
+  | "RClosedArrow"
+  /** A circle around the end */
+  | "Circle"
+  /** A square around the end */
+  | "Square"
+  /** A square that stands on a corner, around the end */
+  | "Diamond"
+  /** A short line across the end */
+  | "Butt"
+  /** A short line across the end that leans to one side */
+  | "Slash";
+
+export interface OutlineOptions extends CommentOptions {
+  /** The color of the line. Defaults to red, or to no line for an area with a `fill` */
+  stroke?: Color;
+  /** How wide the line is, in points. Defaults to 1 */
+  strokeWidth?: number;
+  /**
+   * Lengths of dashes and of the gaps between them, in turns, such as `[4, 2]`. Without it, the
+   * line has no gaps
+   */
+  dash?: readonly number[];
+}
+
+export interface PolyLineCommentOptions extends OutlineOptions {
+  /** What is where the line starts, such as `Circle`. Without it, there is nothing */
+  start?: LineEnd;
+  /** What is where the line ends, such as `ClosedArrow`. Without it, there is nothing */
+  end?: LineEnd;
+  /** The color inside of a closed `start` or `end`. Defaults to that of the line */
+  fill?: Color;
+}
+
+export interface LineCommentOptions extends PolyLineCommentOptions {
+  /** Where the line starts */
+  from: Point;
+  /** Where the line ends */
+  to: Point;
+}
+
+export interface ShapeCommentOptions extends OutlineOptions {
+  /** The color of the area. Without it, people see the page inside of the line */
+  fill?: Color;
+}
+
 /** Notes have the same size in all viewers */
 const NOTE_SIZE = 20;
+
+const LINE_COLOR = markupColor("Line");
+
+/** The space that a line needs on each side of its points, as a multiple of its width: half of it is there */
+const EDGE = 0.5;
+/** Sharp corners are longer than the line is wide, up to 10 times (8.4.3.5) */
+const CORNERS = 5;
+/** Arrows are as large as the line is wide, and those at the end of a short one go beyond its start */
+const ENDS = 10.5;
 
 /**
  * Links and comments on a page. Form fields are not among them, but in `pdf.form`, although they
@@ -75,6 +151,7 @@ export class PdfAnnotations implements Iterable<PdfAnnotation> {
   /** @internal */
   constructor(private readonly page: PdfPage) {}
 
+  /** How many there are. */
   get size(): number {
     return this.all.length;
   }
@@ -84,178 +161,243 @@ export class PdfAnnotations implements Iterable<PdfAnnotation> {
   }
 
   /**
-   * Let an area lead to a web address, or to a place in the document. To make links of text, use
-   * what `find()` gives as the area.
+   * Let an area lead to a web address, or to a place in the document.
+   *
+   * @param area A box, or what `find()` gives, to make a link of text
+   * @param target A web address as `{ url }`, or a place in the document, such as `{ page }`
    */
   addLink(area: Area, target: LinkTarget, { contents, tag }: LinkOptions = {}): PdfLink {
+    const { context } = this.page;
     const quads = quadsOf(area);
-    const dict = this.newDict("Link", boxAround(quads.flat()), {
-      // Without it, viewers draw a frame
-      Border: [0, 0, 0],
-      QuadPoints: "quads" in area ? this.quadPoints(quads) : undefined,
+
+    return this.add(PdfLink, "Link", boxAround(quads.flat()), tag, ({ dict }) => {
+      setTarget(dict, target, context.objects);
+
+      const words = contents ?? (context.tags && urlOf(dict));
+
+      assign(dict, {
+        // Without it, viewers draw a frame
+        Border: [0, 0, 0],
+        QuadPoints: "quads" in area ? this.quadPoints(quads) : undefined,
+        Contents: words === undefined ? undefined : PdfString.ofText(words),
+      });
     });
-
-    setTarget(dict, target);
-
-    const words = contents ?? (this.page.context.tags && urlOf(dict));
-
-    if (words !== undefined) {
-      dict.set("Contents", PdfString.ofText(words));
-    }
-
-    return this.add(new PdfLink(this.page, dict), tag);
   }
 
-  /** Highlight, underline or cross out an area, such as what `find()` gives. */
+  /**
+   * Highlight, underline or cross out text.
+   *
+   * @param area What `find()` gives, or a box
+   */
   addMarkup(area: Area, options: MarkupOptions = {}): PdfTextMarkup {
-    const { style = "highlight", color = markupColor(style), opacity } = options;
+    const { context } = this.page;
+    const style = markupStyleOf(options.style, context);
+    const { color = markupColor(style) } = options;
     const quads = quadsOf(area);
     const box = boxAround(quads.flat());
-    const stamp = this.newStamp(box);
 
-    drawMarkup(
-      stamp,
-      quads.map(([a, b, c, d]) => [within(box, a), within(box, b), within(box, c), within(box, d)]),
-      { style, color, opacity },
-    );
-
-    const name = style === "strikeout" ? "StrikeOut" : capitalize(style);
-
-    return this.add(
-      new PdfTextMarkup(
-        this.page,
-        this.newDict(name, box, {
-          ...comment(options),
-          C: [...componentsOf(color)],
-          QuadPoints: this.quadPoints(quads),
-          AP: new PdfDict({ N: stamp.ref }),
-        }),
-      ),
-      options.tag,
+    return this.addComment(
+      PdfTextMarkup,
+      style,
+      box,
+      options,
+      () => ({ C: [...componentsOf(color, context)], QuadPoints: this.quadPoints(quads) }),
+      (look, { annotation, opacity }) =>
+        drawMarkup(
+          look,
+          quads.map(([a, b, c, d]) => [
+            within(box, a),
+            within(box, b),
+            within(box, c),
+            within(box, d),
+          ]),
+          { style, color: annotation.color, opacity },
+        ),
     );
   }
 
   /** Put a small sign on the page that shows a text when someone points to it. */
   addNote({ x, y, color = "#ffe100", ...options }: NoteOptions): PdfAnnotation {
-    const box = { x, y, width: NOTE_SIZE, height: NOTE_SIZE };
-    const stamp = this.newStamp(box);
-
-    stamp.drawGroup({ opacity: options.opacity }, () => {
-      stamp.drawPath("M 2 2 H 18 V 13 L 13 18 H 2 Z", {
-        fill: color,
-        stroke: "#333",
-        join: "round",
-      });
-      stamp.drawPath("M 18 13 H 13 V 18", { stroke: "#333", join: "round" });
-      stamp.drawPath("M 5 6 H 15 M 5 9 H 15 M 5 12 H 10", { stroke: "#333" });
-    });
-
-    return this.add(
-      toAnnotation(
-        this.page,
-        this.newDict("Text", box, {
-          ...comment(options),
-          C: [...componentsOf(color)],
-          Name: PdfName.of("Note"),
-          AP: new PdfDict({ N: stamp.ref }),
+    return this.addComment(
+      PdfAnnotation,
+      "Text",
+      { x, y, width: NOTE_SIZE, height: NOTE_SIZE },
+      options,
+      () => ({ C: [...componentsOf(color, this.page.context)], Name: PdfName.of("Note") }),
+      (look, { annotation, opacity }) =>
+        look.drawGroup({ opacity }, () => {
+          look.drawPath("M 2 2 H 18 V 13 L 13 18 H 2 Z", {
+            fill: annotation.color,
+            stroke: "#333",
+            join: "round",
+          });
+          look.drawPath("M 18 13 H 13 V 18", { stroke: "#333", join: "round" });
+          look.drawPath("M 5 6 H 15 M 5 9 H 15 M 5 12 H 10", { stroke: "#333" });
         }),
-      ),
-      options.tag,
     );
   }
 
   /** Put text on the page that people can move and change, unlike that of `drawText()`. */
   addTextBox(content: TextContent, options: TextBoxOptions): PdfAnnotation {
-    const {
-      x,
-      y,
-      padding = 4,
-      fill,
-      stroke,
-      strokeWidth,
-      author,
-      opacity,
-      tag,
-      ...style
-    } = options;
-    const { context } = this.page;
+    const { x, y, padding = 4, fill, stroke, author, opacity, tag, ...style } = options;
+    const { context, matrix } = this.page;
+    const { strokeWidth = 1 } = strokeOf({ strokeWidth: options.strokeWidth }, context);
     const inner = (size: number | undefined) => size && Math.max(0, size - 2 * padding);
     const layout = layoutText(
       content,
-      { ...style, width: inner(options.width), height: inner(options.height) },
+      // Nothing in it can have a link, so nothing should look like one
+      { ...style, width: inner(options.width), height: inner(options.height), linkStyle: false },
       context,
     );
     const width = options.width ?? layout.width + 2 * padding;
     const height = options.height ?? layout.height + 2 * padding;
-    const stamp = this.newStamp({ width, height });
-    const line = stroke ? (strokeWidth ?? 1) : 0;
+    const line = stroke ? strokeWidth : 0;
     // A text without a width is aligned to its position, and can be to the left of it
     const left = Math.min(0, ...layout.lines.map(line => line.x));
-
-    stamp.drawGroup({ opacity }, () => {
-      if (fill || stroke) {
-        stamp.drawRectangle({
-          x: line / 2,
-          y: line / 2,
-          width: width - line,
-          height: height - line,
-          fill,
-          stroke,
-          strokeWidth: line,
-        });
-      }
-
-      stamp.drawText(layout, { x: padding - left, y: padding });
-    });
-
-    const text =
+    const { size = 12 } = style;
+    const contents =
       typeof content === "string"
         ? content
         : content.map(run => (typeof run === "string" ? run : run.text)).join("");
 
-    return this.add(
-      toAnnotation(
-        this.page,
-        this.newDict(
-          "FreeText",
-          { x, y, width, height },
+    return this.addComment(
+      PdfAnnotation,
+      "FreeText",
+      { x, y, width, height },
+      { contents, author, opacity, tag },
+      () => ({
+        // Which font it is written with again when someone changes it (12.5.6.6)
+        DA: writeDefaultAppearance(
           {
-            ...comment({ contents: text, author, opacity }),
-            // Which font it is written with again when someone changes it (12.5.6.6)
-            DA: writeDefaultAppearance({
-              font: undefined,
-              size: style.size ?? 12,
-              color: style.color ?? "#000",
-            }),
-            Q: ["left", "center", "right"].indexOf(style.align ?? "left") || undefined,
-            C: fill && [...componentsOf(fill)],
-            BS: new PdfDict({ W: line }),
-            AP: new PdfDict({ N: stamp.ref }),
+            font: undefined,
+            size: (size > 0 ? size : 12) * scaleOf(matrix),
+            // That cannot be a gradient
+            color: firstColor(style.color) ?? "#000",
           },
+          // Whoever has to know that the color is none hears of it when the text is drawn
+          { report: () => {} },
         ),
-      ),
-      tag,
+        Q: ["left", "center", "right"].indexOf(style.align ?? "left") || undefined,
+        C: fill && [...componentsOf(fill, context)],
+        BS: new PdfDict({ W: line * scaleOf(matrix) }),
+      }),
+      (look, { annotation, opacity }) =>
+        look.drawGroup({ opacity }, () => {
+          if (fill || stroke) {
+            look.drawRectangle({
+              x: line / 2,
+              y: line / 2,
+              width: width - line,
+              height: height - line,
+              fill: annotation.color,
+              stroke,
+              strokeWidth: line,
+            });
+          }
+
+          look.drawText(layout, { x: padding - left, y: padding });
+        }),
     );
   }
 
-  /** Put a stamp on the page that people can move and remove, unlike with `drawStamp()`. */
+  /** Draw a line that people can move and remove, unlike that of `drawLine()`. */
+  addLine({ from, to, ...options }: LineCommentOptions): PdfAnnotation {
+    return this.addOpenLine("Line", [from, to], options);
+  }
+
+  /**
+   * Draw a line with corners that people can move and remove, such as an arrow around something.
+   *
+   * @param points Where the line starts, its corners, and where it ends
+   */
+  addPolyLine(points: readonly Point[], options: PolyLineCommentOptions = {}): PdfAnnotation {
+    return this.addOpenLine(
+      "PolyLine",
+      points.length < 2 ? new PdfError("invalid-use", "A line needs two points or more") : points,
+      options,
+    );
+  }
+
+  /** Draw a rectangle that people can move and remove, unlike that of `drawRectangle()`. */
+  addRectangle({ x, y, width, height, ...options }: Box & ShapeCommentOptions): PdfAnnotation {
+    const corners = [
+      { x, y },
+      { x: x + width, y: y + height },
+    ];
+
+    return this.addShape("Square", corners, options, EDGE);
+  }
+
+  /** Draw a circle or an ellipse around `x` and `y` that people can move and remove. */
+  addEllipse(
+    options: Pick<EllipseOptions, "x" | "y" | "radius" | "radiusX" | "radiusY"> &
+      ShapeCommentOptions,
+  ): PdfAnnotation {
+    const { x, y, radius, radiusX = radius, radiusY = radius, ...others } = options;
+    const corners =
+      radiusX === undefined || radiusY === undefined
+        ? new PdfError("invalid-use", NO_RADIUS)
+        : [
+            { x: x - radiusX, y: y - radiusY },
+            { x: x + radiusX, y: y + radiusY },
+          ];
+
+    return this.addShape("Circle", corners, others, EDGE);
+  }
+
+  /**
+   * Draw an area with any number of corners that people can move and remove.
+   *
+   * @param points Its corners, three or more
+   */
+  addPolygon(points: readonly Point[], options: ShapeCommentOptions = {}): PdfAnnotation {
+    return this.addShape(
+      "Polygon",
+      points.length < 3
+        ? new PdfError("invalid-use", "An area needs three corners or more")
+        : points,
+      options,
+      CORNERS,
+      () => ({ Vertices: this.numbersOf(points) }),
+    );
+  }
+
+  /**
+   * Draw what somebody wrote or drew by hand, which people can move and remove.
+   *
+   * @param lines The points of each line. One with a single point is a dot, and one without is left out
+   */
+  addInk(lines: ReadonlyArray<readonly Point[]>, options: OutlineOptions = {}): PdfAnnotation {
+    // People can touch a screen without drawing anything
+    const drawn = lines.filter(points => points.length > 0);
+
+    return this.addShape(
+      "Ink",
+      drawn.length === 0
+        ? new PdfError("invalid-use", "There is no line with a point in it")
+        : drawn.flat(),
+      options,
+      EDGE,
+      () => ({ InkList: drawn.map(points => this.numbersOf(points)) }),
+    );
+  }
+
+  /**
+   * Put a stamp on the page that people can move and remove, unlike with `drawStamp()`.
+   *
+   * @param stamp What `pdf.createStamp()` has made
+   */
   addStamp(stamp: Drawable, options: StampOptions): PdfAnnotation {
-    const { x, y, fit, opacity } = options;
+    const { x, y, fit } = options;
     const size = sizeFor(stamp, options);
-    const look = this.newStamp(size);
 
-    look.drawStamp(stamp, { x: 0, y: 0, ...size, fit, opacity });
-
-    return this.add(
-      toAnnotation(
-        this.page,
-        this.newDict(
-          "Stamp",
-          { x, y, ...size },
-          { ...comment(options), AP: new PdfDict({ N: look.ref }) },
-        ),
-      ),
-      options.tag,
+    return this.addComment(
+      PdfAnnotation,
+      "Stamp",
+      { x, y, ...size },
+      options,
+      () => ({}),
+      (look, { opacity }) => look.drawStamp(stamp, { x: 0, y: 0, ...size, fit, opacity }),
     );
   }
 
@@ -264,57 +406,201 @@ export class PdfAnnotations implements Iterable<PdfAnnotation> {
    * stay, and so does what the file does not say the look of: the result has those.
    */
   flatten(): PdfAnnotation[] {
-    return this.all.filter(annotation => annotation.type !== "link" && !annotation.flatten());
+    const annotations = this.all.filter(({ type }) => type !== "Link");
+    const drawn = new Set(annotations.filter(annotation => annotation.draw()));
+
+    removeAll(this.page, [...drawn]);
+
+    return annotations.filter(annotation => !drawn.has(annotation));
   }
 
-  private get all(): PdfAnnotation[] {
+  /** @internal The annotation with this dictionary, if it is on this page */
+  of(dict: PdfDict): PdfAnnotation | undefined {
+    const annots = this.page.dict.array("Annots") ?? [];
+    const { objects } = this.page.context;
+
+    // Most are objects of their own, and that is quick to see
+    return annots.includes(objects.refOf(dict) ?? dict) ? this.wrap(dict) : undefined;
+  }
+
+  /**
+   * @internal Those with the dictionaries that are looked for. A page can have thousands, so nothing is made
+   * for the others.
+   */
+  where(isWanted: (dict: PdfDict) => boolean): PdfAnnotation[] {
     const annotations: PdfAnnotation[] = [];
 
     for (const item of this.page.dict.array("Annots") ?? []) {
       const dict = deref(item);
 
-      // A popup is only the window that shows the text of another one
-      if (dict instanceof PdfDict && !["widget", "popup", ""].includes(typeOf(dict))) {
-        let annotation = this.known.get(dict);
+      if (dict instanceof PdfDict && isWanted(dict)) {
+        const annotation = this.wrap(dict);
 
-        if (!annotation) {
-          annotation = toAnnotation(this.page, dict);
-          this.known.set(dict, annotation);
+        if (annotation) {
+          annotations.push(annotation);
         }
-
-        annotations.push(annotation);
       }
     }
 
     return annotations;
   }
 
-  private add<T extends PdfAnnotation>(annotation: T, tag: PdfTag | undefined): T {
-    const { dict, context } = this.page;
+  private get all(): PdfAnnotation[] {
+    return this.where(() => true);
+  }
 
-    context.tags?.addAnnotation(annotation.dict, this.page, tag && context.tags.own(tag));
-    dict.set("Annots", [
-      ...(dict.array("Annots") ?? []),
-      context.objects.refOf(annotation.dict) ?? context.objects.add(annotation.dict),
-    ]);
-    this.known.set(annotation.dict, annotation);
+  /** Undefined for what is an annotation only in files. */
+  private wrap(dict: PdfDict): PdfAnnotation | undefined {
+    let annotation = this.known.get(dict);
+
+    // A popup is only the window that shows the text of another one
+    if (!annotation && !["Widget", "Popup", ""].includes(dict.name("Subtype") ?? "")) {
+      annotation = toAnnotation(this.page, dict);
+      this.known.set(dict, annotation);
+    }
 
     return annotation;
   }
 
-  private newDict(type: string, box: Box, entries: ConstructorParameters<typeof PdfDict>[0]) {
-    return new PdfDict({
-      Type: PdfName.of("Annot"),
-      Subtype: PdfName.of(type),
-      Rect: boxToArray(this.page.matrix.applyToBox(box)),
-      P: this.page.ref,
-      F: PRINT,
-      ...entries,
+  /**
+   * Make an annotation, and put it on the page. If something is wrong with its place, and that is no reason
+   * to stop, it is not there.
+   *
+   * @param complete Gives it what it has besides. Not called for one without a place
+   */
+  private add<T extends PdfAnnotation>(
+    Kind: new (page: PdfPage, dict: PdfDict) => T,
+    type: string,
+    place: Box | PdfError,
+    tag: PdfTag | undefined,
+    complete: (annotation: T, box: Box) => void,
+  ): T {
+    const { page } = this;
+    const { context } = page;
+    const dict = new PdfDict({ Type: PdfName.of("Annot"), Subtype: PdfName.of(type) });
+    const annotation = new Kind(page, dict);
+    const box = place instanceof PdfError ? place : checkPlace(place);
+
+    if (box instanceof PdfError) {
+      context.report(box, [box.message], ". It is not added to the page");
+
+      return annotation;
+    }
+
+    if (tag) {
+      context.tags?.checkAnnotation(tag);
+    }
+
+    assign(dict, { Rect: boxToArray(page.matrix.applyToBox(box)), P: page.ref, F: PRINT });
+    complete(annotation, box);
+    context.tags?.addAnnotation(dict, page, tag);
+    page.dict.set("Annots", [
+      ...(page.dict.array("Annots") ?? []),
+      context.objects.refOf(dict) ?? context.objects.add(dict),
+    ]);
+    this.known.set(dict, annotation);
+
+    return annotation;
+  }
+
+  /** Add a comment, and draw it for viewers that do not know what it looks like. */
+  private addComment<T extends PdfAnnotation>(
+    Kind: new (page: PdfPage, dict: PdfDict) => T,
+    type: string,
+    place: Box | PdfError,
+    options: CommentOptions,
+    entries: () => DictEntries,
+    draw: (look: PdfStamp, comment: { annotation: T; box: Box; opacity?: number }) => void,
+  ): T {
+    const { context, matrix } = this.page;
+
+    return this.add(Kind, type, place, options.tag, (annotation, box) => {
+      const opacity = opacityOf(options.opacity, context);
+      const look = newAppearance(context, box, matrix);
+
+      assign(annotation.dict, {
+        ...comment({ ...options, opacity }),
+        ...entries(),
+        AP: new PdfDict({ N: look.ref }),
+      });
+      draw(look, { annotation, box, opacity });
     });
   }
 
-  private newStamp(size: { width: number; height: number }): PdfStamp {
-    return newAppearance(this.page.context, size, this.page.matrix);
+  private addOpenLine(
+    type: "Line" | "PolyLine",
+    points: readonly Point[] | PdfError,
+    { start, end, fill, ...options }: PolyLineCommentOptions,
+  ): PdfAnnotation {
+    const { stroke = LINE_COLOR } = options;
+    const hasEnds = start !== undefined || end !== undefined;
+
+    return this.addShape(
+      type,
+      points,
+      { ...options, stroke, fill: hasEnds ? (fill ?? stroke) : undefined },
+      hasEnds ? ENDS : type === "Line" ? EDGE : CORNERS,
+      () => ({
+        [type === "Line" ? "L" : "Vertices"]:
+          points instanceof PdfError ? undefined : this.numbersOf(points),
+        LE: hasEnds ? [start, end].map(name => PdfName.of(name ?? "None")) : undefined,
+      }),
+    );
+  }
+
+  /**
+   * Add a shape that viewers know how to draw.
+   *
+   * @param space How much space its line needs around the points, as a multiple of its width
+   */
+  private addShape(
+    type: string,
+    points: readonly Point[] | PdfError,
+    given: ShapeCommentOptions,
+    space: number,
+    entries: () => DictEntries = () => ({}),
+  ): PdfAnnotation {
+    const { context, matrix } = this.page;
+    const options = strokeOf(given, context);
+    const { fill, stroke = fill ? undefined : LINE_COLOR, strokeWidth = 1, dash } = options;
+    const width = stroke ? strokeWidth : 0;
+    // Files have lengths in the units of the page, which are larger than a point on some
+    const unit = scaleOf(matrix);
+
+    return this.addComment(
+      PdfAnnotation,
+      type,
+      points instanceof PdfError ? points : around(points, width * space),
+      options,
+      () => ({
+        // Without a line, viewers would draw a black one
+        C: stroke ? [...componentsOf(stroke, context)] : [],
+        IC: fill && [...componentsOf(fill, context)],
+        BS: new PdfDict({
+          W: width * unit,
+          S: PdfName.of(dash?.length ? "D" : "S"),
+          D: dash?.length ? dash.map(length => length * unit) : undefined,
+        }),
+        ...entries(),
+      }),
+      (look, { annotation: { dict }, box, opacity }) => {
+        const toLook = matrix.inverse?.then(Matrix.translate(-box.x, -box.y));
+        const draw = toLook && shapeOf(dict, toLook);
+
+        if (draw) {
+          look.drawGroup({ opacity }, draw);
+        }
+      },
+    );
+  }
+
+  /** Points as PDF files have them */
+  private numbersOf(points: readonly Point[]): number[] {
+    return points.flatMap(point => {
+      const { x, y } = this.page.matrix.apply(point);
+
+      return [x, y];
+    });
   }
 
   /** In the order that programs expect, see `PdfTextMarkup` */
@@ -329,9 +615,27 @@ export class PdfAnnotations implements Iterable<PdfAnnotation> {
   }
 }
 
-const within = (box: Box, { x, y }: Point): Point => ({ x: x - box.x, y: y - box.y });
+/** Gives the box again if it is one that a file can have. */
+function checkPlace(box: Box): Box | PdfError {
+  const noPlace = findNoPlace([box.x, box.y, box.width, box.height]);
 
-const capitalize = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
+  return noPlace === undefined ? box : new PlaceError(noPlace);
+}
+
+function assign(dict: PdfDict, entries: DictEntries): void {
+  for (const [key, value] of Object.entries(entries)) {
+    dict.set(key, value);
+  }
+}
+
+/** The box around points, with some space on all sides. */
+function around(points: readonly Point[], space: number): Box {
+  const { x, y, width, height } = boxAround(points);
+
+  return { x: x - space, y: y - space, width: width + 2 * space, height: height + 2 * space };
+}
+
+const within = (box: Box, { x, y }: Point): Point => ({ x: x - box.x, y: y - box.y });
 
 /** The entries of comments (Table 170) */
 function comment({ contents, author, opacity }: CommentOptions) {

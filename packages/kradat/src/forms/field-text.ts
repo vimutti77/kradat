@@ -4,10 +4,12 @@ import { directionOf, levelsOf, type TextDirection, visualOrder } from "../fonts
 import type { Font } from "../fonts/font";
 import type { Canvas } from "../graphics/canvas";
 import type { Color } from "../graphics/color";
+import type { DrawingContext } from "../graphics/context";
 import { charactersOf } from "../graphics/line-break";
-import { layoutText, type TextContext, type TextLayout } from "../graphics/text-layout";
+import { layoutText, type TextLayout } from "../graphics/text-layout";
 import { edgeOf, type Frame, innerBox, visibleBox } from "./frame";
 
+/** The side that the text of a field is at. */
 export type FieldAlign = "left" | "center" | "right";
 
 export interface FieldTextLook {
@@ -19,8 +21,14 @@ export interface FieldTextLook {
   align: FieldAlign;
 }
 
-/** Space at the sides, beyond the edge */
-const PADDING = 2;
+/**
+ * Where text begins and ends, from the sides of the field. It has to be the same as in Acrobat:
+ * with less room, texts that were written there would go on in another line here.
+ */
+const sideOf = (frame: Frame): number => 2 * Math.max(1, edgeOf(frame));
+
+/** How high a field has to be for a text of size 1. Acrobat leaves some space above and below */
+const ROOM = 1.35;
 const SMALLEST = 4;
 /** The largest size for several lines that is chosen */
 const USUAL = 12;
@@ -35,26 +43,29 @@ export function fitLine(
   text: string,
   frame: Frame,
   look: FieldTextLook,
-  context: TextContext,
+  context: DrawingContext,
 ): Drawing {
   const { fonts, color, align } = look;
-  const side = edgeOf(frame) + PADDING;
+  const side = sideOf(frame);
   const width = frame.width - 2 * side;
-  const lay = (size: number) =>
-    layoutText(text.replace(/\s*[\r\n]+\s*/g, " "), { font: fonts, size, color }, context);
+  // Spaces first, and then those with the end of a line: the other way takes minutes for many spaces
+  const line = text.replace(/\s+/g, gap => (/[\r\n]/.test(gap) ? " " : gap));
+  const lay = (size: number) => layoutText(line, { font: fonts, size, color }, context);
   let { size } = look;
 
   if (size === 0) {
     const sample = lay(USUAL);
 
     size = largest(
-      (USUAL * innerBox(frame).height) / sample.height,
+      sizeForHeight(frame, sample),
       sample.width > 0 ? (USUAL * width) / sample.width : Infinity,
     );
   }
 
   const layout = lay(size);
   const x = side + startOf(text, width - layout.width, align);
+
+  context.accept(layout);
 
   return canvas => {
     canvas.drawText(layout, {
@@ -65,15 +76,19 @@ export function fitLine(
   };
 }
 
+/** The size with which a text of the usual size would be as high as possible. */
+const sizeForHeight = (frame: Frame, sample: TextLayout): number =>
+  innerBox(frame).height / Math.max(ROOM, sample.height / USUAL);
+
 /** Several lines of text, from the top on. */
 export function fitLines(
   text: string,
   frame: Frame,
   look: FieldTextLook,
-  context: TextContext,
+  context: DrawingContext,
 ): Drawing {
   const { fonts, color, align } = look;
-  const side = edgeOf(frame) + PADDING;
+  const side = sideOf(frame);
   const lay = (size: number) =>
     layoutText(
       text,
@@ -89,7 +104,15 @@ export function fitLines(
     }
   }
 
-  return canvas => canvas.drawText(layout, { x: side, y: side });
+  context.accept(layout);
+
+  // The first line stands where it does in other programs: one line below the side, if there is
+  // enough room. Some forms have printed lines below the text
+  const [{ height, baseline }] = layout.lines;
+  const free = Math.max(0, frame.height - 2 * side - layout.height);
+  const y = side + Math.min(free, height - baseline);
+
+  return canvas => canvas.drawText(layout, { x: side, y });
 }
 
 /** Every letter in a cell of its own, for forms with a box for each. */
@@ -98,7 +121,7 @@ export function fitCells(
   cells: number,
   frame: Frame,
   look: FieldTextLook,
-  context: TextContext,
+  context: DrawingContext,
 ): Drawing {
   const { fonts, color, align } = look;
   const letters = inDrawnOrder(text);
@@ -113,7 +136,7 @@ export function fitCells(
     const samples = lay(USUAL);
 
     size = largest(
-      ...samples.map(({ height }) => (USUAL * innerBox(frame).height) / height),
+      ...samples.map(sample => sizeForHeight(frame, sample)),
       ...samples.map(({ width }) => (width > 0 ? (USUAL * cell) / width : Infinity)),
     );
   }
@@ -121,6 +144,8 @@ export function fitCells(
   const layouts = lay(size);
   const empty = Math.max(0, cells - letters.length);
   const first = { left: 0, center: Math.floor(empty / 2), right: empty }[align];
+
+  layouts.forEach(layout => context.accept(layout));
 
   return canvas => {
     if (frame.stroke && frame.strokeWidth > 0) {
@@ -169,10 +194,11 @@ export function fitList(
   top: number,
   frame: Frame,
   look: FieldTextLook,
-  context: TextContext,
+  context: DrawingContext,
 ): Drawing {
   const { fonts, color, align } = look;
   const { x, width, ...inner } = innerBox(frame);
+  const side = sideOf(frame);
   const size = look.size || USUAL;
   const lines: Array<{ layout: TextLayout; x: number; y: number; isChosen: boolean }> = [];
   let { y } = inner;
@@ -184,19 +210,26 @@ export function fitList(
 
     const layout = layoutText(label || " ", { font: fonts, size, color }, context);
 
-    const start = startOf(label, width - 2 * PADDING - layout.width, align);
+    context.accept(layout);
 
-    lines.push({ layout, x: x + PADDING + start, y, isChosen });
+    const start = startOf(label, frame.width - 2 * side - layout.width, align);
+
+    lines.push({ layout, x: side + start, y, isChosen });
     y += layout.height;
   }
 
+  // Acrobat has all of the space between two lines above the letters
+  const below = (-fonts[0].metrics.descent * size) / 1000;
+
   return canvas => {
     for (const { layout, x: start, y: at, isChosen } of lines) {
+      const [{ height, baseline }] = layout.lines;
+
       if (isChosen) {
-        canvas.drawRectangle({ x, y: at, width, height: layout.height, fill: CHOSEN });
+        canvas.drawRectangle({ x, y: at, width, height, fill: CHOSEN });
       }
 
-      canvas.drawText(layout, { x: start, y: at });
+      canvas.drawText(layout, { x: start, y: at + Math.max(0, height - baseline - below) });
     }
   };
 }

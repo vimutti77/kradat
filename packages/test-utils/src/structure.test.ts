@@ -54,7 +54,10 @@ function importsOf(folder: string): Import[] {
     );
 }
 
-const published = readdirSync(root).filter(folder => folder !== "test-utils");
+/** The packages with a version. `scripts/packages/pack.ts` tells them apart in the same way */
+const published = readdirSync(root).filter(
+  folder => JSON.parse(readFileSync(join(root, folder, "package.json"), "utf8")).version,
+);
 
 describe("published packages", () => {
   for (const folder of published) {

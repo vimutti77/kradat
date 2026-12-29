@@ -15,20 +15,21 @@ const page = pdf.addPage();
 pdf.info.title = "Water bill";
 pdf.language = "en";
 
-page.drawText("Water bill", { x: 40, y: 40, size: 24, font, tag: "h1" });
+page.drawText("Water bill", { x: 40, y: 40, size: 24, font, tag: "H1" });
 page.drawText("Please pay by 31 January.", { x: 40, y: 80, font });
-page.drawText("Page 1", { x: 40, y: 800, font, tag: "artifact" });
+page.drawText("Page 1", { x: 40, y: 800, font, tag: "Artifact" });
 ```
 
-Text without a `tag` is a paragraph. An `artifact` is something that nobody has to hear, such as the number of the
+Text without a `tag` is a paragraph. An `Artifact` is something that nobody has to hear, such as the number of the
 page. Lines, areas and pictures are that by default.
 
 Screen readers say the title first, and need the language to pronounce the text. A `tag` can have a language of its
-own: `{ name: "p", language: "th" }`.
+own: `{ name: "P", language: "th" }`.
 
 ## Pictures
 
-Say with `alt` what a picture shows. Without it, screen readers leave it out, which is right for decoration:
+Say with `alt` what a picture shows. You do not have to: without it, or with `alt: ""` as in HTML, screen readers leave
+the picture out, which is right for decoration:
 
 ```ts
 page.drawImage(logo, { x: 40, y: 40, height: 40, alt: "Water works of Chiang Mai" });
@@ -40,77 +41,100 @@ page.drawGroup({ x: 40, y: 100, alt: "You used 12 m³ in May, and 18 m³ in June
 });
 ```
 
-## Lists and tables
+## Tables
 
-What you draw in a [group](drawing.md#groups-and-layers) with a `tag` is inside of that tag. Text in a list is an item, and text
-in a row is a cell:
+[`drawTable()`](drawing.md#tables) says by itself what the rows and cells are, and where a table goes on on the next
+page. Only say it if the cells of a column are the titles of their rows:
 
 ```ts
-const pdf = PdfDocument.create({ tagged: true });
-const page = pdf.addPage();
-const rows = [
-  ["Water", "12 m³", "240.00"],
-  ["Service", "", "30.00"],
-];
-
-page.drawGroup({ x: 40, y: 40, tag: "table" }, table => {
-  table.drawGroup({ tag: "tr" }, row => {
-    for (const [i, title] of ["", "Used", "Price"].entries()) {
-      row.drawText(title, { x: i * 100, y: 0, font, tag: "th" });
-    }
-  });
-
-  for (const [n, cells] of rows.entries()) {
-    table.drawGroup({ y: 20 + n * 20, tag: "tr" }, row => {
-      row.drawLine({ from: { x: 0, y: 0 }, to: { x: 300, y: 0 } });
-
-      for (const [i, text] of cells.entries()) {
-        // The first cell is the title of its row
-        row.drawText(text, {
-          x: i * 100,
-          y: 4,
-          font,
-          tag: i > 0 ? "td" : { name: "th", scope: "row" },
-        });
-      }
-    });
-  }
-});
+page.drawTable(
+  [
+    ["Water", "12 m³", "240.00"],
+    ["Service", null, "30.00"],
+  ],
+  { x: 40, y: 40, font, head: [["", "Used", "Price"]], columns: [{ tag: "TH" }] },
+);
 ```
 
-Draw empty cells too, so that all rows have the same number of them. A cell can take the space of several, with
-`colSpan` and `rowSpan`: `{ name: "td", colSpan: 2 }`.
+A single cell can have a `tag` too. With `tag: "Artifact"` for the table, nobody hears any of it.
 
-In front of an item, a sign or a number is a `label`:
+## Lists and other groups
+
+What you draw in a [group](drawing.md#groups-and-layers) with a `tag` is inside of that tag. That is also how you can
+make a table without `drawTable()`: a `Table` with a `TR` for each row, and in it a `TH` or `TD` for each cell, also
+for empty ones. For a cell over several columns, that is `{ name: "TD", colSpan: 2 }`.
+
+In a list, everything that is not an item gets one of its own. In front of an item, a sign or a number is an `Lbl`:
 
 ```ts
-page.drawGroup({ x: 40, y: 200, tag: "ul" }, list => {
+page.drawGroup({ x: 40, y: 200, tag: "L" }, list => {
   for (const [i, text] of ["Cash", "Bank transfer"].entries()) {
-    list.drawGroup({ y: i * 16, tag: "li" }, item => {
-      item.drawText("•", { x: 0, y: 0, font, tag: "label" });
+    list.drawGroup({ y: i * 16, tag: "LI" }, item => {
+      item.drawText("•", { x: 0, y: 0, font, tag: "Lbl" });
       item.drawText(text, { x: 12, y: 0, font });
     });
   }
 });
 ```
 
+For a list with numbers, the `tag` is `{ name: "L", numbering: "Decimal" }`. The others are `Disc`, which is the default,
+`Circle`, `Square`, `UpperRoman`, `LowerRoman`, `UpperAlpha`, `LowerAlpha` and `None`.
+
+A table of contents is a `TOC`, and each of its lines a `TOCI`. With links to the pages, people can go there:
+
+```ts
+const pdf = PdfDocument.create({ tagged: true });
+const first = pdf.addPage();
+const chapters = [
+  { title: "Prices", page: pdf.addPage() },
+  { title: "Terms", page: pdf.addPage() },
+];
+
+first.drawGroup({ x: 40, y: 40, tag: "TOC" }, contents => {
+  for (const [i, { title, page }] of chapters.entries()) {
+    contents.drawGroup({ y: i * 20, tag: "TOCI" }, item => {
+      item.drawText([{ text: title, link: { page } }], { x: 0, y: 0, font });
+      item.drawText(`${pdf.pages.indexOf(page) + 1}`, { x: 200, y: 0, font });
+    });
+  }
+});
+```
+
+A footnote is a `Note`. It is at the end of the page, but belongs to its paragraph, so that people hear it there:
+
+```ts
+const pdf = PdfDocument.create({ tagged: true });
+const page = pdf.addPage();
+const price = pdf.tags.add("P");
+const { width } = page.drawText("It costs 120 baht", { x: 40, y: 40, font, tag: price });
+
+page.drawText("1", { x: 40 + width, y: 38, size: 7, font, tag: price.add("Reference") });
+page.drawText("1 With tax", { x: 40, y: 780, size: 8, font, tag: price.add("Note") });
+```
+
 ## The tags
 
-They have the names of HTML:
+They have the names of the PDF standard:
 
-| Tag                       | What it is                                                                   |
-| ------------------------- | ---------------------------------------------------------------------------- |
-| `h1` to `h6`              | Titles. Leave out no level: an `h3` comes after an `h2`                      |
-| `p`                       | A paragraph                                                                  |
-| `blockquote`              | A quote of one or more paragraphs                                            |
-| `section`, `div`          | Parts of a document                                                          |
-| `ul`, `ol`                | A list, and one with numbers. `li` is an item, and `label` is in front of it |
-| `table`                   | With `tr` for rows, `th` for the titles of columns or rows, and `td`         |
-| `thead`, `tbody`, `tfoot` | Groups of rows. A table with one of them needs a `tbody`                     |
-| `caption`                 | The title of a table or of a list. It comes first                            |
-| `figure`                  | A picture. That is what everything with an `alt` is if it has no `tag`       |
-| `a`, `span`, `code`       | Parts of a text: a link, any other part, and code                            |
-| `artifact`                | Nothing that has to be read                                                  |
+| Tag                       | What it is                                                                                       |
+| ------------------------- | ------------------------------------------------------------------------------------------------ |
+| `H1` to `H6`              | Titles. Leave out no level: an `H3` comes after an `H2`                                          |
+| `P`                       | A paragraph                                                                                      |
+| `BlockQuote`              | A quote of one or more paragraphs                                                                |
+| `Sect`, `Div`             | Parts of a document                                                                              |
+| `L`                       | A list. `LI` is an item, `Lbl` is in front of it, and `LBody`, which it gets by itself, the rest |
+| `TOC`                     | A table of contents. `TOCI` is a line of it, which can have a `TOC` in it for what is below it   |
+| `Table`                   | With `TR` for rows, `TH` for the titles of columns or rows, and `TD` for other cells             |
+| `THead`, `TBody`, `TFoot` | Groups of rows. A table with one of them needs a `TBody`                                         |
+| `Caption`                 | The title of a table, a list or a table of contents. It comes first                              |
+| `Figure`                  | A picture. That is what everything with an `alt` is if it has no `tag`                           |
+| `Link`, `Span`, `Code`    | Parts of a text: a link, any other part, and code                                                |
+| `Note`                    | A footnote. A `Reference` is the sign in the text for it                                         |
+| `Artifact`                | Nothing that has to be read                                                                      |
+
+A tag that is where it cannot be, such as a `TD` outside of a `TR`, is
+[no reason to stop](documents.md#what-is-no-reason-to-stop) in production. It stays there, but screen readers may not
+understand it.
 
 ## The order
 
@@ -119,8 +143,8 @@ tags yourself, and draw into them:
 
 ```ts
 const pdf = PdfDocument.create({ tagged: true });
-const contents = pdf.tags.add("section");
-const paragraph = pdf.tags.add("p");
+const contents = pdf.tags.add("Sect");
+const paragraph = pdf.tags.add("P");
 let rest = longText;
 
 // It goes on on the next page, but is one paragraph
@@ -131,83 +155,68 @@ while (rest) {
 }
 
 // It is drawn last, but read first
-pdf.addPage({ at: 0 }).drawText("Contents", { x: 40, y: 40, font, tag: contents.add("h1") });
+pdf.addPage({ at: 0 }).drawText("Contents", { x: 40, y: 40, font, tag: contents.add("H1") });
 ```
 
 `pdf.tags` is what all tags are in. Each tag has `add()` for those inside of it.
 
 ## Links and form fields
 
-Put a link into the tag of its text, and a field to where it belongs:
+A part of a text that has a `link` gets the tag `Link`. A field can say in which tag it belongs:
 
 ```ts
 const pdf = PdfDocument.create({ tagged: true });
 const page = pdf.addPage();
-const paragraph = pdf.tags.add("p");
-const { width } = page.drawText("Pay on ", { x: 40, y: 40, font, tag: paragraph });
-// Added after the text in front of it, because that is the order for reading
-const link = paragraph.add("a");
-const area = page.drawText("our page", { x: 40 + width, y: 40, font, tag: link });
+const link = { url: "https://example.com/pay" };
 
-page.annotations.addLink(
-  { x: 40 + width, y: 40, width: area.width, height: area.height },
-  { url: "https://example.com/pay" },
-  { tag: link, contents: "Pay the water bill" },
-);
+page.drawText(["Pay on ", { text: "our page", link }], { x: 40, y: 40, font });
 pdf.form.addTextField("name", {
   ...{ page, x: 40, y: 80, width: 200, height: 20 },
   label: "Your name",
-  tag: pdf.tags.add("p"),
+  tag: pdf.tags.add("P"),
 });
 ```
 
-The `contents` of a link say where it leads to. By default, that is the web address, so a link to a page needs them. A
-field needs a `label`. Without a `tag`, links, fields and comments come after everything that is there already.
+Something else that leads somewhere, such as a picture, is in a tag that you add:
+
+```ts
+const pdf = PdfDocument.create({ tagged: true });
+const page = pdf.addPage();
+const tag = pdf.tags.add("Link");
+const place = { x: 40, y: 40, width: 60 };
+const box = page.drawImage(logo, { ...place, tag: tag.add("Figure"), alt: "Our company" });
+
+page.annotations.addLink(box, { url: "https://example.com" }, { tag });
+```
+
+The `contents` of a link say where it leads to. By default, that is the web address, or the text that leads to a page.
+Other links to a page need them. A field needs a `label`. Without a `tag`, links, fields and comments come after everything that is there already.
 
 When you [flatten](forms.md#flatten-make-them-a-part-of-the-page) a form or comments, their tags stay, and say what they were.
 
 ## Files that you open
 
-`pdf.tagged` says if a document has tags. If it has, what you draw on it gets tags in the same way. Kradat cannot give
-tags to a document that has none, because only people know what is what.
+`pdf.tagged` says if a document has tags. If it has, what you draw on it gets tags in the same way: a text is a paragraph
+if you do not say what it is. Otherwise, nobody would hear it. With `autoTag: false`, only what you give a `tag` or an
+`alt` gets one, and all others are an `Artifact`:
+
+```ts
+const pdf = PdfDocument.load(file, { autoTag: false });
+
+pdf.pages[0].drawText("Copy", { x: 40, y: 40, size: 60, opacity: 0.2, font });
+```
+
+A document without tags stays without them. Kradat cannot give it any, because only people know what is what. If only
+the new parts had tags, screen readers could leave out everything else.
 
 Pages that come from another document lose their tags, also with `PdfDocument.merge()`. To put a whole page into another
 one, use `drawPage()` with an `alt`.
 
-## PDF/UA: check it
+## Check it
 
-The standard for such documents is PDF/UA (ISO 14289-1). Set it, and `save()` tells you what is missing:
+The standard for such documents is PDF/UA. Besides tags, it asks for a title, a language, and fonts that are in the file,
+so take a [font file](drawing.md#font-files) and not a standard font. Kradat does not yet write into the file that it follows the
+standard. Free programs check it: [veraPDF](https://verapdf.org) and [PAC](https://pac.pdf-accessibility.org).
 
-```ts
-const pdf = PdfDocument.create({ tagged: true });
-
-pdf.standards = ["PDF/UA-1"];
-pdf.info.title = "Water bill";
-pdf.language = "en";
-pdf.addPage().drawImage(logo, { x: 40, y: 40, tag: "figure" });
-
-try {
-  pdf.save();
-} catch (error) {
-  if (error instanceof PdfError && error.code === "standard") {
-    // Page 1: it has a picture without words for it. Give it an "alt"
-    console.log(error.message);
-  }
-}
-```
-
-Kradat looks for:
-
-- **The document**: a title, a language, and tags for everything that is not decoration.
-- **Tags**: titles without gaps between their levels, tables with the same number of cells in all rows, and lists and
-  tables with only what belongs in them.
-- **Words**: for pictures, links, comments and form fields.
-- **Fonts** that are in the file. Take a [font file](drawing.md#font-files), and not a standard font.
-- **Passwords**: only with the `algorithm` `aes-128`, because `aes-256` is newer than the standard, and only if screen readers
-  can read the document.
-
-No program can check if the tags are right, or if the `alt` says what is in the picture. Listen to your document with a
-screen reader, such as [NVDA](https://www.nvaccess.org). For files from other programs, [veraPDF](https://verapdf.org) and
-[PAC](https://pac.pdf-accessibility.org) check more rules, and are free.
-
-For archives and offices, a document can follow [PDF/A](pdf-a.md) as well: `pdf.standards = ["PDF/A-3a", "PDF/UA-1"]`.
+They cannot check if the tags are right. Listen to your document with a screen reader, such as
+[NVDA](https://www.nvaccess.org).
