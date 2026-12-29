@@ -42,6 +42,8 @@ still change, and this says what you have to change then.
 - Much faster, above all for reading and writing text, and for files with PNG pictures.
 - Documents with thousands of pages, form fields, attachments, links or comments do not take minutes anymore, and texts
   that go on over many pages neither. Merging 300 invoices that have an XML file each took 17 seconds, and takes 0.1 now.
+- What documents have in common, such as a logo or a font, is in the file only once after merging them: 300 invoices
+  with the same logo were 43 MB, and are 0.3 MB now.
 - New: `page.readText({ columns: false })` reads [row by row](docs/reading-text.md#columns-and-tables), for tables.
   `columns: { searchEffortLimit }` says how much to do to find columns.
 - Reading the text of a page with a wide table no longer takes minutes. It took 19 seconds for 20 columns, and almost
@@ -70,6 +72,8 @@ still change, and this says what you have to change then.
 - A link or a bookmark to a page of another document is an error at once, and not when the document is saved.
 - `pdf.flatten()` leaves form fields above the comments, as viewers show them, and draws the boxes around the check marks
   of files made with TCPDF.
+- The text of form fields is where Acrobat puts it, and as large. Before, there was less room for it, so that some texts of
+  several lines went on in the next line earlier.
 - Flattening also draws lines, shapes, arrows and handwriting of files that do not say how they look. Highlights like
   that are no longer drawn if they are hidden, and a color that does not exist is not an error anymore.
 - `page.drawPage()` with a page of another document leaves hidden layers hidden.
