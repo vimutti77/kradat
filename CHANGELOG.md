@@ -107,6 +107,8 @@ still change, and this says what you have to change then.
   that are no longer drawn if they are hidden, and a color that does not exist is not an error anymore.
 - New: `flattenLayers(pdf)` [removes hidden layers](docs/drawing.md#remove-hidden-layers) from the file for good, all of
   them or only some.
+- New: `redact()` [takes names and numbers out](docs/documents.md#black-out-names-and-numbers) of pages for good: text,
+  lines, the pixels of pictures, comments, links and form fields.
 - Merging with a document that leaves it to the viewer how its form fields look no longer changes the look of all other
   fields. Kradat draws the fields of that document now.
 - `page.drawPage()` with a page of another document leaves hidden layers hidden.
