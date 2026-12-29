@@ -5,6 +5,7 @@ import { readNameTree } from "../syntax/name-tree";
 import { deref, PdfDict, PdfName, PdfRef, PdfString, type PdfValue } from "../syntax/values";
 import type { BookmarkOptions, PdfBookmark } from "./bookmarks";
 import { copyAnnotations, type Renamed } from "./copy-annotations";
+import { copyTags } from "./copy-tags";
 import type { PdfDocument } from "./document";
 import { copyLayers } from "./layers";
 import type { PdfPage } from "./page";
@@ -55,11 +56,16 @@ export function addPagesFrom(
     copyPage(page, dict, copier);
   }
 
+  const pageCopies = copies.map(({ page, dict, ref }, i) => ({
+    ...{ from: page.dict, dict, ref },
+    number: numbers[i],
+  }));
   const renamedFields = copyAnnotations(
-    copies.map(({ page, dict, ref }) => ({ from: page.dict, dict, ref })),
+    pageCopies,
     { source: source.form.objects, target: target.form, copier },
     options.pages === undefined,
   );
+  const at = options.at ?? target.context.pages().length;
   const copiedPages = new Map<PdfPage, PdfPage>();
   const pages = copies.map(({ page, dict, ref }) => {
     resolveNames(dict, source, copier);
@@ -70,6 +76,26 @@ export function addPagesFrom(
 
     return copy;
   });
+
+  const { pages: allPages, tags } = target.context;
+  const places = tags && source.context.tagPlaces;
+
+  if (places) {
+    const language = tags.root.dict.text("Lang") ?? target.language;
+
+    copyTags(
+      pageCopies,
+      { places, language: source.language },
+      { tree: tags, language, pages: allPages() },
+      copier,
+      at,
+    );
+
+    // The program that made them was not sure about them (14.7.1)
+    if (source.catalog.dict("MarkInfo")?.bool("Suspects")) {
+      target.catalog.dict("MarkInfo")?.set("Suspects", true);
+    }
+  }
 
   target.form.changedAll();
   copyLayers(source.layers, target.layers, copier);
@@ -93,7 +119,7 @@ function copyPage(page: PdfPage, dict: PdfDict, copier: ObjectCopier): void {
   const inherited = page.entry.inherited.entries().filter(([key]) => !page.dict.has(key));
 
   for (const [key, value] of [...page.dict.entries(), ...inherited]) {
-    // The structure of the text stays behind, so nothing may refer to it
+    // The tags get other numbers
     if (key !== "Parent" && key !== "StructParents" && key !== "Annots") {
       dict.set(key, copier.copy(value));
     }

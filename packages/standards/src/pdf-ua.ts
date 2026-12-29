@@ -15,6 +15,7 @@ import {
   deref,
   intersect,
   isName,
+  isStandardType,
   joinContent,
   type PageEntry,
   pageResources,
@@ -25,20 +26,12 @@ import {
   PdfString,
   type PdfValue,
   readContent,
+  standardType,
   toDict,
   visitNumberTree,
 } from "kradat";
 
 import type { Rules } from "./rules";
-
-/** The types of elements that programs know (ISO 32000-1, 14.8.4) */
-const TYPES = new Set(
-  (
-    "Document Part Art Sect Div BlockQuote Caption TOC TOCI Index NonStruct Private P H H1 H2 H3 H4 H5 H6 " +
-    "L LI Lbl LBody Table TR TH TD THead TBody TFoot Span Quote Note Reference BibEntry Code Link Annot " +
-    "Ruby RB RT RP Warichu WT WP Figure Formula Form"
-  ).split(" "),
-);
 
 const ROWS = ["Table", "THead", "TBody", "TFoot"];
 
@@ -224,16 +217,7 @@ export class TagChecker {
 
   /** What an element is, by its name in this standard. Undefined if the file does not say it. */
   private typeOf(element: PdfDict): string | undefined {
-    const roles = this.root?.dict("RoleMap");
-    const known = new Set<string>();
-    let type = element.name("S");
-
-    while (type !== undefined && !TYPES.has(type) && !known.has(type)) {
-      known.add(type);
-      type = roles?.name(type);
-    }
-
-    return type !== undefined && TYPES.has(type) ? type : undefined;
+    return standardType(element, this.root?.dict("RoleMap"));
   }
 
   private checkRole(element: PdfDict): void {
@@ -241,7 +225,7 @@ export class TagChecker {
 
     if (this.typeOf(element) === undefined) {
       this.report(this.placeOf(element), `nothing says what the tag "${name}" is`);
-    } else if (TYPES.has(name) && this.root?.dict("RoleMap")?.has(name)) {
+    } else if (isStandardType(name) && this.root?.dict("RoleMap")?.has(name)) {
       this.report("The document", `it says that the tag "${name}" is another one`);
     }
   }
