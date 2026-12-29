@@ -161,7 +161,7 @@ while (rest) {
 drawText(addPage(pdf, { at: 0 }), "Contents", { x: 40, y: 40, font, tag: addTag(contents, "H1") });
 ```
 
-`pdf.tags` is what all tags are in. Each tag has `add()` for those inside of it.
+`pdf.tags` is what all tags are in. `addTag(tag, name)` adds one inside of another.
 
 ## Links and form fields
 
@@ -238,7 +238,7 @@ const pdf = mergePdfs([file, otherFile], {
   so.
 - **What goes on from one page to the next**, such as a paragraph or a table, is divided where you divide the pages. With
   `movePage()`, it stays where it is.
-- **Without tags**, files are smaller. If nobody needs them, use `keepTags: false` for `merge()` and `extractPages()`.
+- **Without tags**, files are smaller. If nobody needs them, use `keepTags: false` for `mergePdfs()` and `extractPages()`.
 - **`drawPage()`** puts a whole page into another one, as a picture. Give it an `alt`, because its tags stay behind.
 
 ## PDF/UA: check it

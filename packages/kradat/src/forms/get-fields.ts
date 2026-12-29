@@ -33,31 +33,59 @@ export function getField(pdf: PdfDocument, name: string): AnyField | undefined {
   return node && toField(form, node);
 }
 
-/** The text field with a name. Like the functions for other kinds, it throws if there is none. */
+/**
+ * The text field with a name. Like the functions for other kinds, it throws if there is none.
+ *
+ * @param name The full name, such as `address.city`
+ */
 export const getTextField = (pdf: PdfDocument, name: string): PdfTextField =>
   need(pdf, name, "text", PdfTextField);
 
-/** The check box with a name. An error if there is none. */
+/**
+ * The check box with a name. An error if there is none.
+ *
+ * @param name The full name, such as `address.city`
+ */
 export const getCheckbox = (pdf: PdfDocument, name: string): PdfCheckbox =>
   need(pdf, name, "checkbox", PdfCheckbox);
 
-/** The radio buttons with a name. An error if there are none. */
+/**
+ * The radio buttons with a name. An error if there are none.
+ *
+ * @param name The full name, such as `address.city`
+ */
 export const getRadioGroup = (pdf: PdfDocument, name: string): PdfRadioGroup =>
   need(pdf, name, "radio", PdfRadioGroup);
 
-/** The dropdown with a name. An error if there is none. */
+/**
+ * The dropdown with a name. An error if there is none.
+ *
+ * @param name The full name, such as `address.city`
+ */
 export const getDropdown = (pdf: PdfDocument, name: string): PdfDropdown =>
   need(pdf, name, "dropdown", PdfDropdown);
 
-/** The list with a name. An error if there is none. */
+/**
+ * The list with a name. An error if there is none.
+ *
+ * @param name The full name, such as `address.city`
+ */
 export const getListField = (pdf: PdfDocument, name: string): PdfListField =>
   need(pdf, name, "list", PdfListField);
 
-/** The button with a name. An error if there is none. */
+/**
+ * The button with a name. An error if there is none.
+ *
+ * @param name The full name, such as `address.city`
+ */
 export const getButton = (pdf: PdfDocument, name: string): PdfPushButton =>
   need(pdf, name, "button", PdfPushButton);
 
-/** The field for a signature with a name. An error if there is none. */
+/**
+ * The field for a signature with a name. An error if there is none.
+ *
+ * @param name The full name, such as `address.city`
+ */
 export const getSignatureField = (pdf: PdfDocument, name: string): PdfSignatureField =>
   need(pdf, name, "signature", PdfSignatureField);
 

@@ -180,4 +180,4 @@ After that, nobody can move or remove them. The answers to a comment go with it.
 
 ## In the API
 
-[Links and comments](api.md#links-and-comments)
+[Annotations](api.md#annotations)

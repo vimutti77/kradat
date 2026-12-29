@@ -2,7 +2,7 @@
 
 You can draw on every page, also on those of a file that you opened. `x` and `y` count from the top left
 corner, with `y` going down, in points of 1/72 inch. What you draw goes in front of what the page has.
-`page.background` has the same methods, and draws behind it.
+All functions that draw also take `page.background`, for what lies behind it.
 
 ## Text
 
@@ -360,7 +360,7 @@ for (const page of pdf.pages) {
 
 <img src="images/watermark.png" width="595" alt="An invoice with DRAFT across it">
 
-`page.drawPage(other, { x, y, width })` draws a whole page in the same way, also one of another document.
+`drawPage(page, other, { x, y, width })` draws a whole page in the same way, also one of another document.
 
 ## Groups and layers
 

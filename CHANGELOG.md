@@ -5,8 +5,39 @@ still change, and this says what you have to change then.
 
 ## Unreleased
 
-- **To change:** `onError` takes the place of the options `missing` and `onMissing` of `PdfDocument.create()` and
-  `PdfDocument.load()`. It gets a `PdfError` with the `code`, the `message`, and the letters as its `text`. Throw it
+- **To change:** all methods are functions now, which you import from `kradat`. Bundlers leave out those that an app does
+  not use, so an app that only writes text loads 111 KB with gzip instead of 188. What was in front of the dot comes
+  first, and everything else stays as it was: `page.drawText("Hi", options)` is `drawText(page, "Hi", options)`, and
+  `pdf.addPagesFrom(other)` is `addPagesFrom(pdf, other)`. With `import * as pdf from "kradat"`, editors still suggest all
+  of them after the dot. Properties are what they were, such as `page.rotation = 90`. These have a new name as well:
+
+  | Before                                                               | Now                                                                                                    |
+  | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+  | `PdfDocument.create()`, `.load(file)`, `.merge(files)`               | `createPdf()`, `loadPdf(file)`, `mergePdfs(files)`                                                     |
+  | `pdf.save()`, `pdf.saveSigned()`                                     | `savePdf(pdf)`, `saveSignedPdf(pdf)`                                                                   |
+  | `pdf.protect()`, `pdf.unprotect()`, `pdf.flatten()`                  | `protectPdf(pdf)`, `unprotectPdf(pdf)`, `flattenPdf(pdf)`                                              |
+  | `pdf.removePage(page)`, `pdf.movePage(page, to)`                     | `removePage(page)`, `movePage(page, to)`. With a number: `removePage(pdf.pages[0])`                    |
+  | `pdf.info.get(name)`, `.set(name, value)`, `.createXmp()`            | `getInfoEntry(pdf, name)`, `setInfoEntry(pdf, name, value)`, `addXmp(pdf)`                             |
+  | `pdf.bookmarks`, `pdf.bookmarks.add()`, `bookmark.add()`             | `getBookmarks(pdf)`, `addBookmark(pdf)`, `addBookmark(bookmark)`                                       |
+  | `bookmark.set()`, `bookmark.remove()`                                | `setBookmark(bookmark)`, `removeBookmark(bookmark)`                                                    |
+  | `pdf.attachments`, with `add()`, `get()`, `has()`, `remove()`        | `getAttachments(pdf)`, `addAttachment(pdf)`, `getAttachment(pdf, name)`, `removeAttachment(pdf, name)` |
+  | `pdf.layers`, with `add()` and `get()`                               | `getLayers(pdf)`, `addLayer(pdf, name)`, `getLayer(pdf, name)`                                         |
+  | `page.readText()`, `pdf.find(query)`, `text.find(query)`             | `readText(page)`, `findText(pdf, query)`, `findText(text, query)`                                      |
+  | `text.textIn(area)`, `String(text)`                                  | `getTextIn(text, area)`, `text.text`                                                                   |
+  | `page.annotations`                                                   | `getAnnotations(page)`                                                                                 |
+  | `page.annotations.addTextBox()`, `.addStamp()`                       | `addTextBoxAnnotation(page)`, `addStampAnnotation(page)`                                               |
+  | `page.annotations.flatten()`                                         | `flattenAnnotations(page)`                                                                             |
+  | `annotation.setTarget()`, `.remove()`, `.flatten()`                  | `setLinkTarget(annotation)`, `removeAnnotation(annotation)`, `flattenAnnotation(annotation)`           |
+  | `pdf.form`, `pdf.form.get(name)`, `pdf.form.has(name)`               | `getFields(pdf)`, and `getField(pdf, name)`, which gives `undefined` if there is none                  |
+  | `pdf.form.textField(name)` and others                                | `getTextField(pdf, name)` and others                                                                   |
+  | `pdf.form.fill(values)`, `pdf.form.values`, `pdf.form.fonts = fonts` | `fillForm(pdf, values)`, `readFormValues(pdf)`, `setFormFonts(pdf, fonts)`                             |
+  | `pdf.form.flatten()`                                                 | `flattenForm(pdf)`                                                                                     |
+  | `field.setStyle()`, `.flatten()`, `.remove()`                        | `setFieldStyle(field)`, `flattenField(field)`, `removeField(field)`                                    |
+  | `Font.load(file)`, `Font.standard(name)`                             | `loadFont(file)`, `getStandardFont(name)`                                                              |
+  | `font.supports(text)`                                                | `findMissingLetters(font, text).length === 0`                                                          |
+  | `PdfImage.load(file)`                                                | `loadImage(file)`                                                                                      |
+
+- **To change:** `onError` takes the place of the options `missing` and `onMissing` of `createPdf()` and `loadPdf()`. It gets a `PdfError` with the `code`, the `message`, and the letters as its `text`. Throw it
   instead of `missing: "throw"`, and do not throw it instead of `missing: "box"`. A single text has no option
   `missing` anymore. Without `onError`, nothing is different.
 - **To change:** `annotation.type` and the `style` of `addMarkup()` have the names of PDF files, as tags and
@@ -18,24 +49,21 @@ still change, and this says what you have to change then.
 - **To change:** wrong values for drawings and comments, such as the color `#red`, an `opacity` of 2, or an image that is
   damaged, are no longer an error in production, but [a warning](docs/documents.md#what-is-no-reason-to-stop), and
   something else takes their place. Throw them in `onError` if they have to stop your program.
-- **To change:** `readText(page)` takes the place of `page.readText()`, and `findText(pdf, query)` that of `pdf.find(query)`.
-  Import them from `kradat`. They are functions now, so that bundlers leave them out of apps that do not read: 10 KB
-  with gzip for text, and 28 KB for images.
 - New: [PDF/A](docs/pdf-a.md), for documents that are kept for years, and for invoices with XML such as Factur-X. The
   new package `@kradat/standards` makes them with `verifyStandards(pdf, ["PDF/A-3u"])`, and says what is not allowed.
 - New: [PDF/UA](docs/accessibility.md#pdfua-check-it), the standard for documents that everyone can read. With `PDF/UA-1`,
   `verifyStandards()` says what is missing, such as the label of a form field.
-- New: [tags for screen readers](docs/accessibility.md). `PdfDocument.create({ tagged: true })` makes documents that
+- New: [tags for screen readers](docs/accessibility.md). `createPdf({ tagged: true })` makes documents that
   have them, and `tag` and `alt` say what a drawing is. There are also tags for tables of contents and footnotes.
 - New: [bold, narrow and other looks of variable fonts](docs/drawing.md#one-file-for-many-looks), such as most of Google
-  Fonts, with the new package `@kradat/variable-fonts`: `Font.load(variableFont(file, { wght: 700 }))`.
+  Fonts, with the new package `@kradat/variable-fonts`: `loadFont(createStaticFont(file, { wght: 700 }))`.
 - What is drawn on a file that has tags gets one too, so that screen readers find it.
-  `PdfDocument.load(file, { autoTag: false })` leaves that to you. Tags go together with the page or the comment that they
+  `loadPdf(file, { autoTag: false })` leaves that to you. Tags go together with the page or the comment that they
   are for.
 - New: pages [take their tags along](docs/accessibility.md#merge-and-split) when they are copied, merged and moved. Use
-  `keepTags: false` for `merge()` and `extractPages()` if nobody needs them. If only some of the files have tags, there is
+  `keepTags: false` for `mergePdfs()` and `extractPages()` if nobody needs them. If only some of the files have tags, there is
   a warning about the pages without any.
-- Documents from `extractPages()` keep the `language`, and those from `merge()` do if all files have the same one, or if they
+- Documents from `extractPages()` keep the `language`, and those from `mergePdfs()` do if all files have the same one, or if they
   have tags.
 - What you draw on a file of Acrobat that has tags is read after the rest of it, and not in a second document next to it.
 - Pages and pictures from a file with tags no longer lead to the tags of something else in another document.
@@ -59,11 +87,11 @@ still change, and this says what you have to change then.
 - New: links and bookmarks can fit [all kinds of parts](docs/documents.md#bookmarks) of a page into the window, such as an area with
   `FitR`. Bookmarks of other programs that do so no longer show the whole page after documents were merged.
 - Links and bookmarks to a place with a number like `NaN` no longer make it impossible to save the document in production.
-- New: [`page.drawTable()`](docs/drawing.md#tables) draws tables, also over several pages, with cells over several
+- New: [`drawTable()`](docs/drawing.md#tables) draws tables, also over several pages, with cells over several
   columns and rows, and pictures in them. Screen readers know what the cells are.
 - New: comments can be [lines, arrows, rectangles, ellipses, polygons and handwriting](docs/annotations.md#highlight-and-comment):
-  `page.annotations.addLine()` and others. `annotation.replies` has the answers to a comment.
-- New: a [reference](https://vimutti77.github.io/kradat/api/) of all methods and options, with their types
+  `addLineAnnotation()` and others. `annotation.replies` has the answers to a comment.
+- New: a [reference](https://vimutti77.github.io/kradat/api/) of all functions and options, with their types
   and defaults. Editors show the same.
 - All packages need Node.js 22 or later. Node.js 20 has not had any security fixes since April 2026.
 - `kradat` and `@kradat/sign` have no dependencies anymore. Encryption comes from Node.js and Bun, and browsers use
@@ -71,7 +99,7 @@ still change, and this says what you have to change then.
 - Much faster, above all for reading and writing text, and for files with PNG pictures.
 - Documents with thousands of pages, form fields, attachments, links or comments do not take minutes anymore, and texts
   that go on over many pages neither. Merging 300 invoices that have an XML file each took 17 seconds, and takes 0.1 now.
-- WOFF2 fonts, with the new package `@kradat/woff2`: `Font.load(readWoff2(file))`.
+- WOFF2 fonts, with the new package `@kradat/woff2`: `loadFont(readWoff2(file))`.
 - What documents have in common, such as a logo or a font, is in the file only once after merging them: 300 invoices
   with the same logo were 43 MB, and are 0.3 MB now.
 - New: `readText(page, { columns: false })` reads [row by row](docs/reading-text.md#columns-and-tables), for tables.
@@ -100,7 +128,7 @@ still change, and this says what you have to change then.
 - Some protected files could not be opened anymore after they were saved, and some damaged ones could not be saved.
 - Lines under a text no longer go on below the space where the text goes on in the next line.
 - A link or a bookmark to a page of another document is an error at once, and not when the document is saved.
-- `pdf.flatten()` leaves form fields above the comments, as viewers show them, and draws the boxes around the check marks
+- `flattenPdf()` leaves form fields above the comments, as viewers show them, and draws the boxes around the check marks
   of files made with TCPDF.
 - Fields for numbers show them as the form asks for it, such as "1,234.50" for the value "1234.5", or in red if they are
   less than zero.
@@ -114,7 +142,7 @@ still change, and this says what you have to change then.
   lines, the pixels of pictures, comments, links and form fields.
 - Merging with a document that leaves it to the viewer how its form fields look no longer changes the look of all other
   fields. Kradat draws the fields of that document now.
-- `page.drawPage()` with a page of another document leaves hidden layers hidden.
+- `drawPage()` with a page of another document leaves hidden layers hidden.
 - Text is not read anymore where a rule such as "layer A, and not layer B" hides it, or in a layer that is only for
   printing. `layer.visible` is right for such layers too.
 - A comment that is removed takes the answers to its answers along, and not only its own.

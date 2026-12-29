@@ -40,7 +40,7 @@ if (!passed.includes("PDF/A-3u")) {
 }
 ```
 
-What you draw after that can break a rule, too. So `save()` looks again, and the file never says too much.
+What you draw after that can break a rule, too. So `savePdf()` looks again, and the file never says too much.
 
 There are four that you can choose:
 

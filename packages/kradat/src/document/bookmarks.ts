@@ -170,7 +170,7 @@ export class PdfBookmark {
     readonly context: DocumentContext,
     /** @internal */
     readonly parent: Level,
-    /** The object of the bookmark, for what this class does not cover */
+    /** The object of the bookmark, for what the functions do not cover */
     readonly dict: PdfDict,
     /** Whether to open it when it gets children. The file says so only when there are any */
     private opensLater = true,

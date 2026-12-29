@@ -121,6 +121,7 @@ export const getAttachment = (pdf: PdfDocument, name: string): PdfAttachment | u
 /**
  * Attach a file. It replaces one with the same name.
  *
+ * @param name The name of the file, such as `invoice.xml`
  * @param data The bytes of the file
  */
 export function addAttachment(
@@ -132,7 +133,11 @@ export function addAttachment(
   return filesOf(pdf).add(name, newFile(name, data, options, pdf.context));
 }
 
-/** Remove an attached file. Gives whether there was one with this name. */
+/**
+ * Remove an attached file. Gives whether there was one with this name.
+ *
+ * @param name The name of the file, such as `invoice.xml`
+ */
 export const removeAttachment = (pdf: PdfDocument, name: string): boolean =>
   filesOf(pdf).remove(name);
 

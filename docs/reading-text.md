@@ -73,7 +73,7 @@ To highlight what you found so that people can remove it again, or to make a lin
 const total = getTextIn(readText(page), { x: 400, y: 0, width: 200, height: 100 });
 ```
 
-Instead of a box, you can give what `find()` found, or a highlight that is on the page.
+Instead of a box, you can give what `findText()` found, or a highlight that is on the page.
 
 ## Images
 

@@ -1,5 +1,5 @@
 /**
- * Makes the pages that say what each method takes and gives, from the types and the comments of the code.
+ * Makes the pages that say what each function takes and gives, from the types and the comments of the code.
  *
  * What has no comment is a problem, and so is an option for yes or no that does not say what it is by default.
  */
@@ -33,57 +33,74 @@ interface ReferencePage {
   intro: string;
 }
 
-/** In the order of docs/api.md. New classes and types come to the page of their folder. */
+/** In the order of docs/api.md. What is new comes to the page of its folder. */
 export const referencePages: ReferencePage[] = [
   {
     id: "document",
     order: [
-      "PdfDocument",
-      "PdfInfo",
-      "PdfBookmarks",
-      "PdfBookmark",
-      "PdfAttachments",
-      "PdfAttachment",
-      "PdfLayers",
-      "PdfLayer",
-      "PdfTag",
+      ...["createPdf", "loadPdf", "savePdf", "mergePdfs", "extractPages", "addPagesFrom"],
+      ...["protectPdf", "unprotectPdf", "flattenPdf", "redact", "saveSignedPdf", "PdfDocument"],
+      ...["PdfInfo", "getInfoEntry", "setInfoEntry"],
+      ...["addXmp", "readXmpProperties", "setXmpProperties"],
+      ...["getBookmarks", "addBookmark", "setBookmark", "removeBookmark", "PdfBookmark"],
+      ...["getAttachments", "getAttachment", "addAttachment", "removeAttachment", "PdfAttachment"],
+      ...["getLayers", "getLayer", "addLayer", "flattenLayers", "PdfLayer"],
+      ...["addTag", "PdfTag"],
     ],
     name: "Document",
-    files: ["kradat/document/", "kradat/graphics/tags", "kradat/syntax/security"],
-    title: "PdfDocument: open, save, merge and protect PDF files",
+    files: [
+      "kradat/document/",
+      "kradat/annotations/attached-file",
+      "kradat/graphics/tags",
+      "kradat/syntax/security",
+    ],
+    title: "loadPdf, savePdf and mergePdfs: open, save and merge PDF files",
     description:
-      "Every method and option of PdfDocument, with types and defaults: load, save, merge, protect, bookmarks, attachments, layers and tags.",
+      "Every function and option for whole PDF files, with types and defaults: load, save, merge, protect, bookmarks, attachments, layers and tags.",
     intro:
       "Files, and what they have besides their pages. Guide: [Documents and pages](../docs/documents.md)",
   },
   {
     id: "page",
-    order: ["PdfPage"],
+    order: ["addPage", "removePage", "movePage", "PdfPage", "PageLabels", "mm", "inch"],
     name: "Page",
     files: ["kradat/document/page"],
-    title: "PdfPage: size, rotation and boxes of PDF pages",
+    title: "addPage and PdfPage: size, rotation and boxes of PDF pages",
     description:
-      "Every method and property of PdfPage, with types and defaults: size, rotation, boxes, numbers, and drawing one page on another.",
+      "Every function and property of PDF pages, with types and defaults: add, move and remove pages, their size, rotation, boxes and numbers.",
     intro:
-      "A page, from `pdf.pages` or `pdf.addPage()`. Guide: [Documents and pages](../docs/documents.md)",
+      "Pages are in `pdf.pages`, and `addPage()` gives a new one. Guide: [Documents and pages](../docs/documents.md)",
   },
   {
     id: "drawing",
-    order: ["Canvas", "PdfStamp", "PdfImage", "drawSvg", "Svg", "Matrix"],
+    order: [
+      ...["drawText", "layoutText", "drawTable", "drawImage", "loadImage", "PdfImage"],
+      ...["drawRectangle", "drawEllipse", "drawLine", "drawPath", "drawGroup"],
+      ...["createStamp", "drawStamp", "PdfStamp", "drawPage"],
+      ...["drawSvg", "loadSvg", "Svg", "Canvas", "Matrix", "reportError", "reportWarning"],
+    ],
     name: "Drawing",
-    files: ["kradat/graphics/", "svg/"],
-    title: "Canvas: draw text, images and shapes on PDF pages",
+    files: ["kradat/graphics/", "kradat/document/draw-page", "svg/"],
+    title: "drawText, drawImage and drawTable: draw on PDF pages",
     description:
-      "Every method and option for drawing on PDF pages, with types and defaults: text, images, rectangles, lines, SVG paths, stamps and groups.",
+      "Every function and option for drawing on PDF pages, with types and defaults: text, images, rectangles, lines, SVG paths, stamps and groups.",
     intro:
-      "Text, images and shapes. `drawSvg()` is in the package `@kradat/svg`. Guide: [Drawing](../docs/drawing.md)",
+      "Text, images and shapes. `drawSvg()` and `loadSvg()` are in the package `@kradat/svg`. Guide: [Drawing](../docs/drawing.md)",
   },
   {
     id: "reading",
-    order: ["PageText", "PageImage"],
+    order: [
+      ...["readText", "findText", "getTextIn", "PageText"],
+      ...["readImages", "saveImage", "PageImage"],
+    ],
     name: "Reading",
-    files: ["kradat/text/", "kradat/graphics/page-image", "kradat/graphics/image-file"],
-    title: "PageText and PageImage: extract text and images from PDF pages",
+    files: [
+      "kradat/text/",
+      "kradat/graphics/page-image",
+      "kradat/graphics/image-file",
+      "kradat/graphics/save-image",
+    ],
+    title: "readText, findText and readImages: extract text and images from PDF pages",
     description:
       "Every function and option for reading PDF pages, with types and defaults: text, lines, positions, fonts, search, and images as files.",
     intro:
@@ -91,18 +108,31 @@ export const referencePages: ReferencePage[] = [
   },
   {
     id: "annotations",
-    order: ["PdfAnnotations", "PdfAnnotation", "PdfLink", "PdfTextMarkup"],
-    name: "Links and comments",
+    order: [
+      ...["getAnnotations", "addLink", "setLinkTarget", "addMarkup", "addNote", "addReply"],
+      ...["addTextBoxAnnotation", "addStampAnnotation", "addFileAnnotation"],
+      ...["addLineAnnotation", "addPolyLineAnnotation", "addRectangleAnnotation"],
+      ...["addEllipseAnnotation", "addPolygonAnnotation", "addInkAnnotation"],
+      ...["removeAnnotation", "flattenAnnotation", "flattenAnnotations"],
+      ...["PdfAnnotation", "PdfLink", "PdfTextMarkup"],
+    ],
+    name: "Annotations",
     files: ["kradat/annotations/"],
-    title: "PdfAnnotations: links, highlights, notes and stamps",
+    title: "addLink, addMarkup and addNote: PDF annotations",
     description:
-      "Every method and option for links and comments in PDF files, with types and defaults: highlights, notes, text boxes and stamps.",
-    intro: "What lies on top of a page. Guide: [Links and comments](../docs/annotations.md)",
+      "Every function and option for annotations in PDF files, with types and defaults: links, highlights, notes, text boxes and stamps.",
+    intro:
+      "What lies on top of a page, such as links and comments. Guide: [Links and comments](../docs/annotations.md)",
   },
   {
     id: "forms",
     order: [
-      "PdfForm",
+      ...["fillForm", "readFormValues", "setFormFonts", "flattenForm", "readFdf"],
+      ...["getFields", "getField", "getTextField", "getCheckbox", "getRadioGroup"],
+      ...["getDropdown", "getListField", "getButton", "getSignatureField"],
+      ...["addTextField", "addCheckbox", "addRadioGroup"],
+      ...["addDropdown", "addListField", "addButton", "addSignatureField"],
+      ...["setFieldStyle", "setButtonAction", "setFieldLook", "flattenField", "removeField"],
       "PdfField",
       "PdfTextField",
       "PdfCheckbox",
@@ -114,21 +144,24 @@ export const referencePages: ReferencePage[] = [
     ],
     name: "Forms",
     files: ["kradat/forms/"],
-    title: "PdfForm: fill in, add and flatten form fields",
+    title: "fillForm, getField and addTextField: PDF forms",
     description:
-      "Every method and option for PDF forms, with types and defaults: text fields, check boxes, radio buttons, dropdowns, lists and signature fields.",
+      "Every function and option for PDF forms, with types and defaults: text fields, check boxes, radio buttons, dropdowns, lists and signature fields.",
     intro: "The form of a document, and its fields. Guide: [Forms](../docs/forms.md)",
   },
   {
     id: "fonts",
-    order: ["Font", "readWoff2", "variableFont", "readAxes"],
+    order: [
+      ...["loadFont", "getStandardFont", "findMissingLetters", "Font"],
+      ...["readWoff2", "createStaticFont", "readAxes"],
+    ],
     name: "Fonts",
     files: ["kradat/fonts/", "woff2/", "variable-fonts/"],
-    title: "Font: load fonts for PDF files",
+    title: "loadFont: fonts for PDF files",
     description:
-      "Every method and option of Font, with types and defaults: font files, the 14 standard fonts, measures, and which letters a font has.",
+      "Every function and option for fonts, with types and defaults: font files, the 14 standard fonts, measures, and which letters a font has.",
     intro:
-      "What to write with. `readWoff2()` is in the package `@kradat/woff2`, and `variableFont()` and `readAxes()` are in `@kradat/variable-fonts`. Guide: [Fonts](../docs/drawing.md#fonts)",
+      "What to write with. `readWoff2()` is in the package `@kradat/woff2`, and `createStaticFont()` and `readAxes()` are in `@kradat/variable-fonts`. Guide: [Fonts](../docs/drawing.md#fonts)",
   },
   {
     id: "errors",
@@ -148,6 +181,7 @@ export const referencePages: ReferencePage[] = [
       "createSigner",
       "readCertificates",
       "checkSignatures",
+      "isSameCertificate",
       "Certificate",
     ],
     name: "Signing",
@@ -177,7 +211,7 @@ export const referencePages: ReferencePage[] = [
     description:
       "The plugins of Kradat and their options, and what a plugin of your own can add: words, glyphs and image formats.",
     intro:
-      "For the option `plugins` of `PdfDocument.load()` and `PdfDocument.create()`. `harfbuzz()` is in the package `@kradat/plugin-harfbuzz`, and `thaiBreak()` in `@kradat/plugin-thai-break`. A plugin of your own is a [PdfPlugin](plugins.md#PdfPlugin).",
+      "For the option `plugins` of `loadPdf()` and `createPdf()`. `harfbuzz()` is in the package `@kradat/plugin-harfbuzz`, and `thaiBreak()` in `@kradat/plugin-thai-break`. A plugin of your own is a [PdfPlugin](plugins.md#PdfPlugin).",
   },
   {
     id: "objects",
@@ -194,30 +228,14 @@ export const referencePages: ReferencePage[] = [
     files: ["kradat/syntax/"],
     title: "PdfDict, PdfName and PdfRef: the objects of a PDF file",
     description:
-      "The objects that PDF files are made of, for what the other classes do not cover: dictionaries, names, strings, streams and references.",
+      "The objects that PDF files are made of, for what the functions do not cover: dictionaries, names, strings, streams and references.",
     intro:
-      "For what the other classes do not cover. You need to know how PDF files are made (ISO 32000).",
+      "For what the functions do not cover. You need to know how PDF files are made (ISO 32000).",
   },
 ];
 
-/** What other packages of Kradat need, but nobody else. */
+/** What is public, but only for Kradat itself. */
 const notDocumented = new Set([
-  ...["CheckedDocument", "PageEntry", "PdfFont", "ShownGlyph", "Filter"],
-  ...[
-    "StandardCheck",
-    "boxFromArray",
-    "intersect",
-    "isStandardType",
-    "standardType",
-    "visitNumberTree",
-  ],
-  ...["contentStreams", "joinContent", "pageResources", "textOfName", "readFont", "writeToUnicode"],
-  ...["clearInterpolate", "readContent", "deref", "isName", "toDict"],
-  ...["Binary", "ByteBuffer", "TrueTypeFont", "writeTables", "u16", "u32", "isDevelopment"],
-  ...["CffDict", "CffOutlines", "DictOp", "GlyphGroup", "readDict", "readIndex", "subsetCff"],
-  ...["readPath", "PathOutput"],
-  ...["sha1", "sha256", "sha384", "sha512"],
-  ...["PdfDocument.claimStandards", "PdfAttachments.refOf", "PdfLayers.config"],
   // The parts of it that keep the file and its objects together
   ...["source", "security", "create", "open", "isNew", "size", "changes", "tidy", "generation"].map(
     name => `ObjectStore.${name}`,
@@ -239,12 +257,7 @@ const shownAs: Record<string, string> = {
 const variables: Record<string, string> = {
   PdfDocument: "pdf",
   PdfInfo: "pdf.info",
-  PdfBookmarks: "pdf.bookmarks",
-  PdfAttachments: "pdf.attachments",
-  PdfLayers: "pdf.layers",
-  PdfForm: "pdf.form",
   ObjectStore: "pdf.objects",
-  PdfAnnotations: "page.annotations",
   Canvas: "page",
   PageText: "text",
   PageImage: "image",
@@ -394,13 +407,24 @@ export class Reference {
       .filter(({ name }) => this.homes.get(name) === page)
       .sort((a, b) => placeOf(a) - placeOf(b));
     const shown = new Set<string>();
-    const parts = own.flatMap(declaration =>
-      declaration.kind === "class"
-        ? [this.renderClass(declaration, shown)]
-        : declaration.signature
-          ? [this.renderFunction(declaration, shown)]
-          : [],
-    );
+    const functions = new Map<string, number>();
+    const parts = own.flatMap(declaration => {
+      const { kind, name, signature } = declaration;
+
+      if (kind === "class") {
+        return [this.renderClass(declaration, shown)];
+      }
+
+      if (!signature) {
+        return [];
+      }
+
+      const count = (functions.get(name) ?? 0) + 1;
+
+      functions.set(name, count);
+
+      return [this.renderFunction(declaration, shown, idOf(name, count))];
+    });
     const types = own
       .filter(({ kind, name, signature }) => kind !== "class" && !signature && !shown.has(name))
       .map(declaration => this.renderType(declaration));
@@ -414,7 +438,7 @@ export class Reference {
   }
 
   /**
-   * Where the details are for something in docs/api.md, such as `pdf.addPage()`. Undefined if it is
+   * Where the details are for something in docs/api.md, such as `addPage(pdf)`. Undefined if it is
    * not the name of anything.
    */
   linkFor(source: string): string | undefined {
@@ -535,7 +559,7 @@ export class Reference {
       }
 
       const count = (ids.get(method) ?? 0) + 1;
-      const id = `${name}.${method}${count > 1 ? `-${count}` : ""}`;
+      const id = idOf(`${name}.${method}`, count);
 
       ids.set(method, count);
 
@@ -604,8 +628,12 @@ export class Reference {
     ]);
   }
 
-  private renderFunction({ name, comment, signature }: Declaration, shown: Set<string>): string {
-    return this.renderCall({ level: 2, id: name, name, comment, signature: signature!, shown });
+  private renderFunction(
+    { name, comment, signature }: Declaration,
+    shown: Set<string>,
+    id: string,
+  ): string {
+    return this.renderCall({ level: 2, id, name, comment, signature: signature!, shown });
   }
 
   private renderCall(call: {
@@ -665,7 +693,7 @@ export class Reference {
       shown.add(type);
     }
 
-    if (!about && !members) {
+    if (!about && !members && !this.isObject(type)) {
       this.problems.add(
         `${owner} does not say what "${name}" is. Add @param ${name} to its comment`,
       );
@@ -682,6 +710,13 @@ export class Reference {
       }),
       ...(members ? this.renderMembers(type, members, { prefix: `${name}.`, isInput: true }) : []),
     ].join("\n");
+  }
+
+  /** Whether it can only be what other functions give. Its type says which ones, and leads to more about it. */
+  private isObject(type: string): boolean {
+    return split(type, "|").every(
+      part => this.types.get(part)?.kind === "class" && this.homes.has(part),
+    );
   }
 
   /** Whether it is public, or made only of what is public. */
@@ -873,6 +908,9 @@ export class Reference {
 }
 
 const CAN_CHANGE = '<span title="You can change it">✎</span>';
+
+/** The same function can be there several times, for something else each time. */
+const idOf = (name: string, count: number): string => (count > 1 ? `${name}-${count}` : name);
 
 const isPlace = (type: string): boolean => ["Box", "Point"].includes(type);
 

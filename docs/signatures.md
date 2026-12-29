@@ -22,7 +22,7 @@ const bytes = await sign(pdf, {
 });
 ```
 
-`sign()` gives you the signed file, so you do not need `pdf.save()`. If the password is wrong, you get an
+`sign()` gives you the signed file, so you do not need `savePdf()`. If the password is wrong, you get an
 error with the code `password`.
 
 ## Show the signature on the page
@@ -134,7 +134,7 @@ if an authority does not answer, you get one with the code `network`, so that no
 
 ## Sign more than once
 
-Each signature is for the document as it was at that time. `sign()` and `pdf.save()` add later changes behind
+Each signature is for the document as it was at that time. `sign()` and `savePdf()` add later changes behind
 it, so the earlier signatures stay valid. If there is more to do than to sign, the first signature has to allow
 that:
 
@@ -158,8 +158,8 @@ Without it, others may sign, but programs do not agree on what else is fine.
 
 ### When signatures would break
 
-If the file is damaged, or if you call `pdf.protect()`, Kradat cannot add changes behind the file, and has to
-write it anew. That breaks the signatures that it has. `sign()` throws an error then, but `pdf.save()` does
+If the file is damaged, or if you call `protectPdf()`, Kradat cannot add changes behind the file, and has to
+write it anew. That breaks the signatures that it has. `sign()` throws an error then, but `savePdf()` does
 not, so check it before:
 
 ```ts

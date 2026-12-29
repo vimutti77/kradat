@@ -21,7 +21,7 @@ export class PdfLayer {
     private readonly context: LayerContext,
     /** The reference to its object */
     readonly ref: PdfRef,
-    /** The object of the layer, for what this class does not cover */
+    /** The object of the layer, for what the functions do not cover */
     readonly dict: PdfDict,
   ) {}
 
@@ -150,7 +150,11 @@ export const getLayers = (pdf: PdfDocument): PdfLayer[] => layersOf(pdf.context)
 export const getLayer = (pdf: PdfDocument, name: string): PdfLayer | undefined =>
   getLayers(pdf).find(layer => layer.name === name);
 
-/** Add a layer to a document. Draw on it with the option `layer` of `drawGroup()`. */
+/**
+ * Add a layer to a document. Draw on it with the option `layer` of `drawGroup()`.
+ *
+ * @param name The name that viewers show
+ */
 export function addLayer(pdf: PdfDocument, name: string, options: LayerOptions = {}): PdfLayer {
   const { context } = pdf;
   const dict = new PdfDict({ Type: PdfName.of("OCG"), Name: PdfString.ofText(name) });

@@ -50,7 +50,7 @@ export class PdfAnnotation {
   constructor(
     /** The page that it is on */
     readonly page: PdfPage,
-    /** The object of the annotation, for what this class does not cover */
+    /** The object of the annotation, for what the functions do not cover */
     readonly dict: PdfDict,
   ) {}
 

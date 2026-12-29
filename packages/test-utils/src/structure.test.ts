@@ -1,4 +1,4 @@
-/** Checks the rules for imports and for the API that AGENTS.md lists. */
+/** Checks the rules for imports and for the API that AGENTS.md and API-DESIGN.md list. */
 
 import { describe, expect, it } from "bun:test";
 import { execFileSync } from "node:child_process";

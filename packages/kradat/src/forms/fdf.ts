@@ -11,7 +11,7 @@ import { textOf } from "./field";
 const MAX_DEPTH = 32;
 
 /**
- * Read the values that a form has sent as FDF, by the names of the fields. `form.fill()` takes them.
+ * Read the values that a form has sent as FDF, by the names of the fields. `fillForm()` takes them.
  *
  * All of them are texts, also those of check boxes. Fields without a value have `undefined`.
  *

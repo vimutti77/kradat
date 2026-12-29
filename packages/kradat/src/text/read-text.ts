@@ -1,7 +1,4 @@
-/**
- * Reads the text of pages. These are functions and not methods of the page, so that bundlers leave them
- * out of apps that do not read.
- */
+/** Reads the text of pages, and searches in it. */
 
 import type { PdfDocument } from "../document/document";
 import type { PdfPage } from "../document/page";
@@ -75,6 +72,7 @@ export function findText(
  * with options.
  *
  * @param from What `readText()` has given
+ * @param query The text, or a regular expression
  */
 export function findText(
   from: PageText,

@@ -1,7 +1,4 @@
-/**
- * The images that a page shows. Reading them is a function and not a method of the page, so that
- * bundlers leave it out of apps that do not need it.
- */
+/** The images that a page shows. */
 
 import type { PdfPage } from "../document/page";
 import { type PdfDict, type PdfRef, PdfStream, type PdfValue } from "../syntax/values";

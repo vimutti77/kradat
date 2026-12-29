@@ -66,7 +66,11 @@ export function addTextField(
   return getTextField(pdf, name);
 }
 
-/** Add a box that people can check. */
+/**
+ * Add a box that people can check.
+ *
+ * @param name What the field is called in the values of the form, such as `address.city`
+ */
 export function addCheckbox(pdf: PdfDocument, name: string, options: CheckboxOptions): PdfCheckbox {
   const { value = false, mark = "check" } = options;
 
@@ -79,7 +83,11 @@ export function addCheckbox(pdf: PdfDocument, name: string, options: CheckboxOpt
   return getCheckbox(pdf, name);
 }
 
-/** Add buttons of which only one can be on. */
+/**
+ * Add buttons of which only one can be on.
+ *
+ * @param name What the field is called in the values of the form, such as `address.city`
+ */
 export function addRadioGroup(
   pdf: PdfDocument,
   name: string,
@@ -107,7 +115,11 @@ export function addRadioGroup(
   return getRadioGroup(pdf, name);
 }
 
-/** Add a field that opens a list to choose one option from. */
+/**
+ * Add a field that opens a list to choose one option from.
+ *
+ * @param name What the field is called in the values of the form, such as `address.city`
+ */
 export function addDropdown(pdf: PdfDocument, name: string, options: DropdownOptions): PdfDropdown {
   const { value, editable } = options;
 
@@ -123,7 +135,11 @@ export function addDropdown(pdf: PdfDocument, name: string, options: DropdownOpt
   return getDropdown(pdf, name);
 }
 
-/** Add a field that shows its options as a list. */
+/**
+ * Add a field that shows its options as a list.
+ *
+ * @param name What the field is called in the values of the form, such as `address.city`
+ */
 export function addListField(
   pdf: PdfDocument,
   name: string,
@@ -143,7 +159,11 @@ export function addListField(
   return getListField(pdf, name);
 }
 
-/** Add a button that does something, such as sending the form. */
+/**
+ * Add a button that does something, such as sending the form.
+ *
+ * @param name What the field is called in the values of the form, such as `address.city`
+ */
 export function addButton(pdf: PdfDocument, name: string, options: ButtonOptions): PdfPushButton {
   const { text = "", label = text || undefined, action, print = true } = options;
 
@@ -162,7 +182,11 @@ export function addButton(pdf: PdfDocument, name: string, options: ButtonOptions
   return getButton(pdf, name);
 }
 
-/** Add a field to sign the document in, now or later. */
+/**
+ * Add a field to sign the document in, now or later.
+ *
+ * @param name What the field is called in the values of the form, such as `address.city`
+ */
 export function addSignatureField(
   pdf: PdfDocument,
   name: string,

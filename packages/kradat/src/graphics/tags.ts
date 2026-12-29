@@ -192,7 +192,7 @@ export class PdfTag {
   constructor(
     /** @internal */
     readonly tree: TagTree,
-    /** The object of the tag, for what this class does not cover */
+    /** The object of the tag, for what the functions do not cover */
     readonly dict: PdfDict,
     /** The reference to its object */
     readonly ref: PdfRef,

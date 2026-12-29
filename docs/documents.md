@@ -25,7 +25,7 @@ const bytes = savePdf(pdf);
 There is no `await` here: only [signatures](signatures.md) and the start of some plugins are asynchronous. For large files on a web page, use
 [a Web Worker](#in-a-web-worker).
 
-`save()` writes the whole document anew, and leaves out what is not used any more. It has two options:
+`savePdf()` writes the whole document anew, and leaves out what is not used any more. It has two options:
 
 | Option          | Default                              | What it does                                                                                                         |
 | --------------- | ------------------------------------ | -------------------------------------------------------------------------------------------------------------------- |
@@ -152,7 +152,7 @@ const copy = loadPdf(savePdf(pdf), { password: "to open it" });
 copy.protection; // { permissions: { copy: false, … }, isOwner: false }
 ```
 
-`pdf.unprotect()` takes the protection away.
+`unprotectPdf()` takes the protection away.
 
 Only the user password keeps people from reading a document. Permissions are a request to viewers, and
 not all of them respect it.
@@ -306,7 +306,7 @@ const pdf = loadPdf(formFile, {
 });
 ```
 
-`PdfDocument.create()` and `PdfDocument.merge()` have the same option.
+`createPdf()` and `mergePdfs()` have the same option.
 
 Many values come from data, such as the color of a customer, or a photo that someone uploaded. This is what takes the place
 of one that cannot be:

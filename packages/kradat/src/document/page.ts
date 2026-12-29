@@ -46,7 +46,7 @@ export class PdfPage extends Canvas {
     return (this.back ??= new Background(this));
   }
 
-  /** The object of the page, for what this class does not cover. */
+  /** The object of the page, for what the functions do not cover. */
   get dict(): PdfDict {
     return this.entry.dict;
   }

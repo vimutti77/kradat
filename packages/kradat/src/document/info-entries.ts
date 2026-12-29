@@ -17,6 +17,7 @@ export const getInfoEntry = (pdf: PdfDocument, name: string): string | undefined
 /**
  * Set any entry of the information about a document.
  *
+ * @param name What the entry is called in the file, such as `Department`
  * @param value The text, or undefined to remove the entry
  */
 export function setInfoEntry(pdf: PdfDocument, name: string, value: string | undefined): void {

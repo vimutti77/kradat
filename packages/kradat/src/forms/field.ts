@@ -112,7 +112,7 @@ export abstract class PdfField {
     return this.node.name;
   }
 
-  /** The object of the field, for what this class does not cover. */
+  /** The object of the field, for what the functions do not cover. */
   get dict(): PdfDict {
     return this.node.chain[0];
   }

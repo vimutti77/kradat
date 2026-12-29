@@ -47,7 +47,7 @@ export function redact(
  * The same for one page.
  *
  * @param page The page that has the area
- * @param area A box, or what `find()` gives, or several of them
+ * @param area A box, or what `findText()` gives, or several of them
  *
  * @example
  * redact(page, { x: 400, y: 40, width: 150, height: 60 });

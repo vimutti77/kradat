@@ -28,7 +28,7 @@ drawText(addPage(pdf), "สั่งครัวซองต์ไปส่ง�
 });
 ```
 
-`PdfDocument.load()` takes `plugins` as well, for text that you add to a file or fill into its form.
+`loadPdf()` takes `plugins` as well, for text that you add to a file or fill into its form.
 
 ## License
 
