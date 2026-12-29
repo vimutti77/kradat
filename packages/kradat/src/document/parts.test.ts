@@ -285,6 +285,39 @@ describe("layers", () => {
     expect(layers.get("renamed")?.print).toBeUndefined();
   });
 
+  // As Acrobat writes watermarks that are only for the screen, or only for paper
+  it("can decide themselves whether they are shown", () => {
+    const usage = (view: string, print: string): string =>
+      `/Usage<</View<</ViewState/${view}>>/Print<</PrintState/${print}>>>>`;
+    const load = (events: string): PdfDocument =>
+      PdfDocument.load(
+        makePdf({
+          objects: {
+            ...ONE_PAGE,
+            1: `<</Pages 2 0 R/OCProperties<</OCGs[4 0 R 5 0 R]/D<</OFF[5 0 R]/AS[${events}]>>>>>>`,
+            4: `<</Type/OCG/Name(paper)${usage("OFF", "ON")}>>`,
+            5: `<</Type/OCG/Name(screen)${usage("ON", "OFF")}>>`,
+          },
+        }),
+      );
+    const visible = ({ layers }: PdfDocument): boolean[] => [...layers].map(layer => layer.visible);
+    const event = (name: string): string =>
+      `<</Event/${name}/Category[/${name}]/OCGs[4 0 R 5 0 R]>>`;
+    const pdf = load(event("Print") + event("View"));
+
+    expect(visible(pdf)).toEqual([false, true]);
+    // Nothing asks the second one, but browsers hide the first one anyway
+    expect(visible(load(event("Print")))).toEqual([false, false]);
+
+    for (const layer of pdf.layers) {
+      layer.visible = !layer.visible;
+    }
+
+    expect(visible(pdf)).toEqual([true, false]);
+    expect(visible(reload(pdf))).toEqual([true, false]);
+    expect([...pdf.layers].map(({ print }) => print)).toEqual([true, false]);
+  });
+
   it("can be hidden unless the document says otherwise", () => {
     const pdf = PdfDocument.load(
       makePdf({

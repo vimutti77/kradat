@@ -11,6 +11,8 @@ export interface LayerOptions {
   locked?: boolean;
 }
 
+type LayerEvent = "View" | "Print";
+
 /** Content that can be shown and hidden: an optional content group (ISO 32000-1, 8.11). */
 export class PdfLayer {
   /** @internal */
@@ -31,6 +33,17 @@ export class PdfLayer {
   /** Whether it is shown when the document is opened. */
   get visible(): boolean {
     const config = this.layers.config();
+    const state = this.usage("View");
+
+    // Browsers hide what is only for printing, also if the configuration does not ask for that
+    if (state === "OFF") {
+      return false;
+    }
+
+    // It decides itself (8.11.4.4)
+    if (state && eventsOf(config, "View").some(event => contains(event, "OCGs", this.ref))) {
+      return true;
+    }
 
     return config?.name("BaseState") === "OFF"
       ? contains(config, "ON", this.ref)
@@ -42,6 +55,10 @@ export class PdfLayer {
 
     toggle(config, "OFF", this.ref, !value);
     toggle(config, "ON", this.ref, value && config.name("BaseState") === "OFF");
+
+    if (this.usage("View") !== undefined) {
+      this.setUsage("View", value);
+    }
   }
 
   get locked(): boolean {
@@ -54,26 +71,18 @@ export class PdfLayer {
 
   /** Whether it is printed. Undefined if that is the same as whether it is visible. */
   get print(): boolean | undefined {
-    const state = this.dict.dict("Usage")?.dict("Print")?.name("PrintState");
+    const state = this.usage("Print");
 
     return state === undefined ? undefined : state === "ON";
   }
 
   set print(value: boolean | undefined) {
-    const usage = this.dict.dict("Usage")?.clone() ?? new PdfDict();
     const config = this.layers.config(true);
 
-    usage.set(
-      "Print",
-      value === undefined
-        ? undefined
-        : new PdfDict({ PrintState: PdfName.of(value ? "ON" : "OFF") }),
-    );
-    this.dict.set("Usage", usage.size > 0 ? usage : undefined);
+    this.setUsage("Print", value);
 
     // Viewers look at the usage only if the configuration says so
-    const events = (config.array("AS") ?? []).map(deref).filter(item => item instanceof PdfDict);
-    let printing = events.find(event => event.name("Event") === "Print");
+    let [printing] = eventsOf(config, "Print");
 
     if (!printing) {
       printing = new PdfDict({
@@ -81,10 +90,28 @@ export class PdfLayer {
         Category: [PdfName.of("Print")],
         OCGs: [],
       });
-      config.set("AS", [...events, printing]);
+      config.set("AS", [...(config.array("AS") ?? []), printing]);
     }
 
     toggle(printing, "OCGs", this.ref, value !== undefined);
+  }
+
+  /** What it says itself about when to show it (8.11.4.4) */
+  private usage(event: LayerEvent): string | undefined {
+    return this.dict.dict("Usage")?.dict(event)?.name(`${event}State`);
+  }
+
+  private setUsage(event: LayerEvent, value: boolean | undefined): void {
+    // Layers can share it
+    const usage = this.dict.dict("Usage")?.clone() ?? new PdfDict();
+
+    usage.set(
+      event,
+      value === undefined
+        ? undefined
+        : new PdfDict({ [`${event}State`]: PdfName.of(value ? "ON" : "OFF") }),
+    );
+    this.dict.set("Usage", usage.size > 0 ? usage : undefined);
   }
 }
 
@@ -180,6 +207,13 @@ export function copyLayers(source: PdfLayers, target: PdfLayers, copier: ObjectC
 
 const contains = (dict: PdfDict | undefined, key: string, ref: PdfRef): boolean =>
   dict?.array(key)?.includes(ref) ?? false;
+
+/** The parts of a configuration that say which layers decide themselves about an event */
+const eventsOf = (config: PdfDict | undefined, name: LayerEvent): PdfDict[] =>
+  (config?.array("AS") ?? [])
+    .map(deref)
+    .filter(item => item instanceof PdfDict)
+    .filter(event => event.name("Event") === name);
 
 /** Put a reference into an array of a dictionary, or take it out. */
 function toggle(dict: PdfDict, key: string, ref: PdfRef, present: boolean): void {
