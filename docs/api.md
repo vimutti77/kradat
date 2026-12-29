@@ -264,25 +264,32 @@ marked text is a `PdfTextMarkup`. Guide: [Links and comments](annotations.md)
 | `page.annotations.addMarkup(area)`           | Highlight text. Options: `style`, `color`                                                                                                |
 | `page.annotations.addNote(options)`          | Add a small sign that shows a text: `x`, `y`, `color`                                                                                    |
 | `page.annotations.addTextBox(text, options)` | Add a text on the page: `x`, `y`, `width`, `height`, `padding`, `fill`, `stroke`, `strokeWidth`, and those for [text](#options-for-text) |
+| `page.annotations.addLine(options)`          | Add a line: `from`, `to`, `start`, `end`, and those for shapes. The `fill` is for its ends                                               |
+| `page.annotations.addRectangle(options)`     | Add a shape: `x`, `y`, `width`, `height`, `stroke`, `strokeWidth`, `dash`, `fill`                                                        |
+| `page.annotations.addEllipse(options)`       | The same with `radius`, or `radiusX` and `radiusY`                                                                                       |
+| `page.annotations.addPolyLine(points)`       | The same with corners in between                                                                                                         |
+| `page.annotations.addPolygon(points)`        | Add an area with these corners                                                                                                           |
+| `page.annotations.addInk(lines)`             | Add lines that somebody drew, each as a list of points                                                                                   |
 | `page.annotations.addStamp(stamp, options)`  | Add what `createStamp()` made: `x`, `y`, `width`, `height`, `fit`                                                                        |
 | `page.annotations.flatten()`                 | Make them a part of the page. Gives those that it could not                                                                              |
 
 Comments also take `author` and `opacity`, and all but text boxes take `contents`. In documents with
 [tags](accessibility.md), the `tag` is the one to put them in.
 
-|                                | What it is                                                                                      |
-| ------------------------------ | ----------------------------------------------------------------------------------------------- |
-| `annotation.type`              | Such as `link`, `highlight`, `underline`, `strikeout`, `squiggly`, `note`, `textBox` or `stamp` |
-| `annotation.contents` ✎        | The text of a comment                                                                           |
-| `annotation.author` ✎          | Who wrote it                                                                                    |
-| `annotation.visible` ✎         | Whether viewers show it                                                                         |
-| `annotation.box`               | Where it is on its `page`                                                                       |
-| `annotation.created`           | Also `modified` and `color`                                                                     |
-| `annotation.quads`             | The marked parts. Only for marked text                                                          |
-| `annotation.url`               | Where it leads to, or a `destination` in the document. Only for links                           |
-| `annotation.setTarget(target)` | Let it lead to somewhere else. Only for links                                                   |
-| `annotation.remove()`          | Remove it                                                                                       |
-| `annotation.flatten()`         | Make it a part of the page. Gives `false` if it could not                                       |
+|                                | What it is                                                                                            |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------- |
+| `annotation.type`              | Such as `Link`, `Highlight`, `StrikeOut` or `Stamp`, `Text` for a note, and `FreeText` for a text box |
+| `annotation.contents` ✎        | The text of a comment                                                                                 |
+| `annotation.author` ✎          | Who wrote it                                                                                          |
+| `annotation.visible` ✎         | Whether viewers show it                                                                               |
+| `annotation.box`               | Where it is on its `page`                                                                             |
+| `annotation.created`           | Also `modified` and `color`                                                                           |
+| `annotation.replies`           | The answers to it. `replyTo` is the comment that it answers                                           |
+| `annotation.quads`             | The marked parts. Only for marked text                                                                |
+| `annotation.url`               | Where it leads to, or a `destination` in the document. Only for links                                 |
+| `annotation.setTarget(target)` | Let it lead to somewhere else. Only for links                                                         |
+| `annotation.remove()`          | Remove it                                                                                             |
+| `annotation.flatten()`         | Make it a part of the page. Gives `false` if it could not                                             |
 
 ## Form
 
@@ -379,7 +386,7 @@ What a caller can cause is a `PdfError`. Its `code` tells the cases apart:
 | `network`        | A server did not answer as it should                          |
 
 A `missing-glyph` has the letters as its `text`, and so has an `unsupported` for letters that need a plugin. These two,
-`standard`, `tags`, links in comments, and all errors of `image.toFile()` are
+`standard`, `tags`, links in comments, wrong values for drawings, and all errors of `image.toFile()` are
 [no reason to stop](documents.md#what-is-no-reason-to-stop) in production. The option `onError(error)` of
 `PdfDocument.load()` and `PdfDocument.create()` decides about them: throw the error, or go on.
 

@@ -9,6 +9,12 @@ still change, and this says what you have to change then.
   `PdfDocument.load()`. It gets a `PdfError` with the `code`, the `message`, and the letters as its `text`. Throw it
   instead of `missing: "throw"`, and do not throw it instead of `missing: "box"`. A single text has no option
   `missing` anymore. Without `onError`, nothing is different.
+- **To change:** `annotation.type` and the `style` of `addMarkup()` have the names of PDF files, as tags and
+  attachments do: `Highlight`, `Underline`, `StrikeOut`, `Squiggly`, `Link` and `Stamp` instead of the same with a small
+  first letter, `Text` instead of `note`, and `FreeText` instead of `textBox`.
+- **To change:** wrong values for drawings and comments, such as the color `#red`, an `opacity` of 2, or an image that is
+  damaged, are no longer an error in production, but [a warning](docs/documents.md#what-is-no-reason-to-stop), and
+  something else takes their place. Throw them in `onError` if they have to stop your program.
 - New: [PDF/A](docs/pdf-a.md), for documents that are kept for years, and for invoices with XML such as Factur-X. The
   new package `@kradat/standards` makes them with `pdf.standards = ["PDF/A-3u"]`, and says what is not allowed.
 - New: [tags for screen readers](docs/accessibility.md). `PdfDocument.create({ tagged: true })` makes documents that
@@ -24,6 +30,8 @@ still change, and this says what you have to change then.
   links look.
 - New: shapes, lines and text can have [gradients](docs/drawing.md#gradients), such as
   `fill: { linear: ["#06c", "#0cf"] }`, or `radial`.
+- New: comments can be [lines, arrows, rectangles, ellipses, polygons and handwriting](docs/annotations.md#highlight-and-comment):
+  `page.annotations.addLine()` and others. `annotation.replies` has the answers to a comment.
 - New: a [reference](https://vimutti77.github.io/kradat/api/) of all methods and options, with their types
   and defaults. Editors show the same.
 - All packages need Node.js 22 or later. Node.js 20 has not had any security fixes since April 2026.
@@ -57,6 +65,7 @@ still change, and this says what you have to change then.
   printing. `layer.visible` is right for such layers too.
 - A comment that is removed takes the answers to its answers along, and not only its own.
 - Pages with a `UserUnit`, such as large plans, have the size that viewers show, and what you draw on them does too.
+- An empty path with a gradient no longer covers all of the page, and a `scale` that is not a number no longer damages it.
 
 ## 0.1.0
 

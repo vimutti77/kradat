@@ -5,6 +5,7 @@ import type { PdfPage } from "../document/page";
 import { type Color, componentsOf } from "../graphics/color";
 import { type Box, boxToArray } from "../graphics/matrix";
 import type { PdfTag } from "../graphics/tags";
+import { strokeOf } from "../graphics/values";
 import { type DictEntries, PdfDict, PdfName, PdfString, type PdfValue } from "../syntax/values";
 import type { FieldOption } from "./choice-fields";
 import { type FieldStyle, Flag } from "./field";
@@ -137,9 +138,12 @@ export const writeOptions = (options: ReadonlyArray<string | FieldOption>): PdfV
 
 export function newWidget(
   { page, x, y, width, height }: FieldPosition,
-  { fill, stroke, strokeWidth = 1 }: FieldOptions,
+  { fill, stroke, ...options }: FieldOptions,
   mark: MarkStyle | undefined,
 ): PdfDict {
+  const { context } = page;
+  const { strokeWidth = 1 } = strokeOf({ strokeWidth: options.strokeWidth }, context);
+
   return new PdfDict({
     Type: PdfName.of("Annot"),
     Subtype: PdfName.of("Widget"),
@@ -149,8 +153,8 @@ export function newWidget(
     MK: new PdfDict({
       // So that it stands upright for people who see the page
       R: page.rotation || undefined,
-      BG: fill && [...componentsOf(fill)],
-      BC: stroke && [...componentsOf(stroke)],
+      BG: fill && [...componentsOf(fill, context)],
+      BC: stroke && [...componentsOf(stroke, context)],
       CA: mark && PdfString.ofText(codeOfMark(mark)),
     }),
     BS: new PdfDict({ W: strokeWidth }),
