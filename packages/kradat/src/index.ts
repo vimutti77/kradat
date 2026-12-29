@@ -79,6 +79,7 @@ export type {
 export type { Color } from "./graphics/color";
 export type { BlendMode } from "./graphics/content";
 export type { Gradient, GradientStop, LinearGradient, RadialGradient } from "./graphics/gradient";
+export type { Pattern } from "./graphics/pattern";
 export { PdfImage } from "./graphics/image";
 export { type Box, Matrix, type Point } from "./graphics/matrix";
 export type { MissingChoice, MissingText } from "./graphics/missing-text";

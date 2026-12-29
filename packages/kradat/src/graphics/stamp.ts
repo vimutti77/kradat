@@ -23,7 +23,11 @@ export class PdfStamp extends Canvas implements Drawable {
 
     const resources = new PdfDict();
 
-    this.drawing = { out: new ContentWriter(), resources: new Resources(resources) };
+    this.drawing = {
+      out: new ContentWriter(),
+      resources: new Resources(resources),
+      start: new Matrix(1, 0, 0, -1, 0, height),
+    };
     this.stream = new PdfStream(
       new PdfDict({
         Type: PdfName.of("XObject"),
@@ -34,7 +38,7 @@ export class PdfStamp extends Canvas implements Drawable {
       new Uint8Array(0),
     );
     this.ref = context.objects.add(this.stream);
-    this.drawing.out.transform(new Matrix(1, 0, 0, -1, 0, height));
+    this.drawing.out.transform(this.drawing.start);
   }
 
   /** @internal */

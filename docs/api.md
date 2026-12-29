@@ -138,17 +138,17 @@ see, in points of 1/72 inch.
 
 Pages, `page.background`, groups and stamps (`PdfStamp`) have these methods. Their type is `Canvas`. Guide: [Drawing](drawing.md)
 
-|                                 | What it draws                                                                                         |
-| ------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `drawText(text, options)`       | Text, or what `layoutText()` gave. Options: [see below](#options-for-text)                            |
-| `drawRectangle(options)`        | `x`, `y`, `width`, `height`, `radius`                                                                 |
-| `drawEllipse(options)`          | Around `x` and `y`, with a `radius`, or with `radiusX` and `radiusY`                                  |
-| `drawLine(options)`             | `from` and `to`, each with `x` and `y`                                                                |
-| `drawPath(path, options)`       | The path of an SVG. Options: `x`, `y`, `scale`, `fillRule`                                            |
-| `drawImage(image, options)`     | The bytes of an image, or a `PdfImage`. Options: `x`, `y`, `width`, `height`, `fit`                   |
-| `drawStamp(stamp, options)`     | What `createStamp()` made. Options: as for images                                                     |
-| `page.drawPage(other, options)` | Another page. Only pages have this method. Options: as for images                                     |
-| `drawGroup(options, draw)`      | Several things together. Options: `x`, `y`, `scale`, `transform`, `clip`, `clipRule`, `mask`, `layer` |
+|                                 | What it draws                                                                                                    |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `drawText(text, options)`       | Text, or what `layoutText()` gave. Options: [see below](#options-for-text)                                       |
+| `drawRectangle(options)`        | `x`, `y`, `width`, `height`, `radius`                                                                            |
+| `drawEllipse(options)`          | Around `x` and `y`, with a `radius`, or with `radiusX` and `radiusY`                                             |
+| `drawLine(options)`             | `from` and `to`, each with `x` and `y`                                                                           |
+| `drawPath(path, options)`       | The path of an SVG. Options: `x`, `y`, `scale`, `fillRule`                                                       |
+| `drawImage(image, options)`     | The bytes of an image, or a `PdfImage`. Options: `x`, `y`, `width`, `height`, `fit`                              |
+| `drawStamp(stamp, options)`     | What `createStamp()` made. Options: as for images                                                                |
+| `page.drawPage(other, options)` | Another page. Only pages have this method. Options: as for images                                                |
+| `drawGroup(options, draw)`      | Several things together. Options: `x`, `y`, `scale`, `transform`, `clip`, `clipRule`, `mask`, `isolate`, `layer` |
 
 These options work for more than one of them:
 
@@ -156,13 +156,17 @@ These options work for more than one of them:
 | -------------------------------------------------------------------------- | -------------------------------------------------------------- |
 | `opacity`, `blend`                                                         | Everything                                                     |
 | `rotate`                                                                   | Everything but lines. In degrees, clockwise around `x` and `y` |
-| `fill`                                                                     | Rectangles, ellipses and paths. A color or a gradient          |
+| `fill`                                                                     | Rectangles, ellipses and paths. A color, gradient or pattern   |
 | `stroke`, `strokeWidth`, `dash`, `dashOffset`, `cap`, `join`, `miterLimit` | Rectangles, ellipses, paths and lines                          |
 
 A color is `"#f00"`, `"#ff0000"`, `{ gray }`, `{ rgb }` or `{ cmyk }`, with numbers from 0 to 1.
 
 A gradient is `{ linear, angle }` or `{ radial }`. Both have a list of colors, or of `{ color, at }`, where `at` is a
-place from 0 to 1. The `angle` is in degrees, clockwise from up. Defaults to 180, which is down.
+place from 0 to 1. The `angle` is in degrees, clockwise from up. Defaults to 180, which is down. The `focus` of a
+`radial` gradient is where its first color is: `{ x, y }`, from -1 for the left or the top to 1.
+
+A pattern is `{ tile, width, height, x, y }`: a drawing that is repeated. `tile` is a function that gets something to
+draw on, like `drawGroup()`.
 
 ### Options for text
 
@@ -181,12 +185,13 @@ place from 0 to 1. The `angle` is in degrees, clockwise from up. Defaults to 180
 | `lineHeight`                 | From one line to the next, as a multiple of the size                                   |
 | `letterSpacing`              | Space to add between letters, in points                                                |
 | `underline`, `strikethrough` | Lines under and through the text                                                       |
+| `outline`                    | A line around the letters, with the options for lines. With `hollow`, only the line    |
 | `rise`                       | How far to move the text up, in points                                                 |
 | `features`                   | What the font can do on demand, such as `{ tnum: true }` for digits of the same width  |
 | `missing`                    | For [letters that are missing](drawing.md#letters-that-are-missing): `box` or `throw`  |
 
 A text can be a list, with `{ text, … }` for parts that look different. They take `font`, `size`, `color`,
-`underline`, `strikethrough`, `letterSpacing`, `rise` and `features`.
+`underline`, `strikethrough`, `letterSpacing`, `outline`, `rise` and `features`.
 
 `drawText()` and `layoutText()` give the `width`, `height`, `lines` and `rest` of the text. A line has its
 `text`, `x`, `y`, `width`, `height`, `baseline`, and `fragments` that look the same.

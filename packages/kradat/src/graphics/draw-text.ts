@@ -4,7 +4,8 @@ import type { DocumentFonts } from "../fonts/document-font";
 import { isInvisible, type ShapedGlyph } from "../fonts/shaping";
 import { type PdfArray, PdfDict, PdfName, type PdfRef, PdfString } from "../syntax/values";
 import type { ContentWriter, Resources } from "./content";
-import type { TextFragment, TextLayout } from "./text-layout";
+import { setStroke } from "./stroke";
+import type { TextFragment, TextLayout, TextStyle } from "./text-layout";
 
 /** Below the letters and thick enough for all fonts, as parts of the size */
 const UNDERLINE = { y: 0.1, height: 0.06 };
@@ -20,19 +21,40 @@ export function drawLayout(
   y: number,
 ): void {
   const { out } = target;
-  const writer = new TextWriter(target, fonts);
-
-  if (layout.lines.some(line => line.fragments.length > 0)) {
-    out.op("BT");
-
-    for (const line of layout.lines) {
-      for (const fragment of line.fragments) {
-        writer.show(fragment, x + line.x + fragment.x, y + line.baseline);
-      }
+  let writer: TextWriter | undefined;
+  let outline: TextStyle["outline"];
+  const end = (): void => {
+    if (writer) {
+      out.op("ET");
     }
 
-    out.op("ET");
+    if (outline) {
+      out.op("Q");
+    }
+  };
+
+  for (const line of layout.lines) {
+    for (const fragment of line.fragments) {
+      if (!writer || fragment.style.outline !== outline) {
+        end();
+        outline = fragment.style.outline;
+
+        if (outline) {
+          out.op("q");
+          setStroke(out, { stroke: "#000", ...outline });
+          // Only the line, or the letters with it (table 106)
+          out.op("Tr", outline.hollow ? 1 : 2);
+        }
+
+        out.op("BT");
+        writer = new TextWriter(target, fonts);
+      }
+
+      writer.show(fragment, x + line.x + fragment.x, y + line.baseline);
+    }
   }
+
+  end();
 
   for (const line of layout.lines) {
     for (const { style, width, x: left } of line.fragments) {

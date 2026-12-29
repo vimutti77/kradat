@@ -183,6 +183,83 @@ describe("Shapes", () => {
     expect(shadings).toEqual([shadings[0], shadings[0], shadings[0]]);
   });
 
+  it("can be full of a drawing that is repeated", () => {
+    const page = newPage();
+    const fill = {
+      ...{ width: 4, height: 5, x: 1 },
+      tile: (tile: Canvas) => tile.drawEllipse({ x: 2, y: 2, radius: 1, fill: "#f00" }),
+    };
+
+    page.drawRectangle({ x: 10, y: 20, width: 30, height: 40, fill, stroke: "#00f" });
+    expect(contentOf(page).slice(3, -2)).toEqual([
+      ...["q", "10 20 30 40 re", "W", "n"],
+      ...["/Pattern cs", "/P1 scn", "10 20 30 40 re", "f", "Q"],
+      ...["0 0 1 RG", "10 20 30 40 re", "S"],
+    ]);
+
+    const pattern = page.dict.dict("Resources")?.dict("Pattern")?.stream("P1");
+
+    expect(pattern?.dict.number("PatternType")).toBe(1);
+    expect(pattern?.dict.numbers("BBox")).toEqual([0, 0, 4, 5]);
+    expect([pattern?.dict.number("XStep"), pattern?.dict.number("YStep")]).toEqual([4, 5]);
+    // From the corner of the rectangle, with y going down as on the page
+    expect(pattern?.dict.numbers("Matrix")).toEqual([1, 0, 0, -1, 11, 80]);
+    expect(textOf(pattern?.data ?? new Uint8Array(0))).toContain("1 0 0 rg\n3 2 m");
+    expect(() => page.drawPath("M0 0H1V1", { fill: { ...fill, width: 0 } })).toThrow("tile");
+  });
+
+  // A pattern goes by where the content starts that it is in, and not by what has moved it since (8.7.3.1)
+  it("have such a drawing in the right place, wherever they are", () => {
+    const fill = { width: 4, height: 5, tile: () => {} };
+    const box = { x: 1, y: 2, width: 30, height: 40, fill };
+    const matrixOf = (dict: PdfDict | undefined): readonly number[] | undefined =>
+      dict
+        ?.dict("Resources")
+        ?.dict("Pattern")
+        ?.stream("P1")
+        ?.dict.numbers("Matrix")
+        // Without a negative zero
+        ?.map(value => Math.round(value * 100) / 100 || 0);
+    const page = newPage();
+
+    page.drawGroup({ x: 10, scale: 2 }, group => group.drawRectangle({ ...box, rotate: 90 }));
+    expect(matrixOf(page.dict)).toEqual([0, -2, -2, 0, 12, 96]);
+
+    const moved = newPage();
+
+    moved.drawPath("M0 0H1V1Z", { x: 10, y: 20, scale: 3, fill });
+    expect(matrixOf(moved.dict)).toEqual([3, 0, 0, -3, 10, 80]);
+
+    const mixed = newPage();
+
+    mixed.drawGroup({ x: 10, opacity: 0.5 }, group => group.drawRectangle(box));
+    expect(matrixOf(resource(mixed, "XObject", "X1"))).toEqual([1, 0, 0, 1, 1, 2]);
+
+    const stamp = PdfDocument.create().createStamp({ width: 50, height: 50 });
+
+    stamp.drawRectangle(box);
+    expect(matrixOf(stamp.dict)).toEqual([1, 0, 0, -1, 1, 48]);
+  });
+
+  it("show all of such a drawing, also if the first one is not on the page", () => {
+    const page = newPage();
+
+    page.drawRectangle({
+      ...{ x: -500, y: 0, width: 600, height: 10 },
+      fill: {
+        ...{ width: 4, height: 5 },
+        tile: tile => {
+          tile.drawGroup({ opacity: 0.5 }, () => tile.drawText("a", { x: 0, y: 0 }));
+        },
+      },
+    });
+
+    const pattern = page.dict.dict("Resources")?.dict("Pattern")?.stream("P1");
+    const group = pattern?.dict.dict("Resources")?.dict("XObject")?.stream("X1");
+
+    expect(group?.dict.numbers("BBox")).toEqual([0, 0, 4, 5]);
+  });
+
   it("turn around their position", () => {
     const [turn] = drawn(page =>
       page.drawRectangle({ x: 10, y: 20, width: 5, height: 5, rotate: 90 }),
@@ -444,6 +521,24 @@ describe("Text on a page", () => {
     ]);
   });
 
+  it("can have a line around its letters, alone or with their color", () => {
+    const outline = { stroke: "#00f", strokeWidth: 2, join: "round" } as const;
+    const lines = drawn(page =>
+      page.drawText(["a", { text: "b", outline }, { text: "c", outline: { hollow: true } }], {
+        ...{ x: 0, y: 0, size: 10, color: "#f00" },
+      }),
+    ).filter(line => !/(?:Tf|Tm)$/.test(line));
+
+    expect(lines).toEqual([
+      ...["BT", "1 0 0 rg", "(a) Tj", "ET"],
+      ...["q", "0 0 1 RG", "2 w", "1 j", "2 Tr", "BT", "1 0 0 rg", "(b) Tj", "ET", "Q"],
+      ...["q", "0 0 0 RG", "1 Tr", "BT", "1 0 0 rg", "(c) Tj", "ET", "Q"],
+    ]);
+    expect(() => newPage().drawText("a", { x: 0, y: 0, outline: { strokeWidth: -1 } })).toThrow(
+      "wide",
+    );
+  });
+
   it("has no line below the space where it goes on in the next line", () => {
     const boxes = (options: object) =>
       drawn(page => page.drawText("aa bb  ", { x: 0, y: 0, size: 10, underline: true, ...options }))
@@ -464,6 +559,8 @@ describe("Text on a page", () => {
     expect(layout.lines).toHaveLength(2);
     expect(page.drawText(layout, { x: 0, y: 0 })).toBe(layout);
     expect(textIn(page)).toBe("some text");
+    // For those who only have something to draw on
+    expect(page.layoutText("some text", { width: 30 })).toEqual(layout);
   });
 });
 
@@ -575,6 +672,20 @@ describe("Groups", () => {
     // All of the page, seen from the group
     expect(form?.dict.numbers("BBox")).toEqual([-10, 0, 190, 100]);
     expect(form?.dict.dict("Resources")?.dict("Font")?.size).toBe(1);
+    expect(form?.dict.dict("Group")?.has("I")).toBe(false);
+  });
+
+  it("can be mixed without what is behind them", () => {
+    const page = newPage();
+
+    page.drawGroup({ isolate: true }, group => {
+      group.drawRectangle({ x: 0, y: 0, width: 1, height: 1, blend: "multiply" });
+    });
+
+    const form = page.dict.dict("Resources")?.dict("XObject")?.stream("X1");
+
+    expect(contentOf(page).slice(3, 4)).toEqual(["/X1 Do"]);
+    expect(form?.dict.dict("Group")?.get("I")).toBe(true);
   });
 
   it("belong to a layer", () => {

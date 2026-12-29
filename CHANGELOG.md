@@ -31,7 +31,11 @@ still change, and this says what you have to change then.
   printing. `layer.visible` is right for such layers too.
 - A comment that is removed takes the answers to its answers along, and not only its own.
 - Pages with a `UserUnit`, such as large plans, have the size that viewers show, and what you draw on them does too.
-- Shapes can have gradients: `fill: { linear: ["#06c", "#0cf"] }`, or `radial`.
+- Shapes can have gradients: `fill: { linear: ["#06c", "#0cf"] }`, or `radial`. They can also be full of a drawing that
+  is repeated: `fill: { tile, width, height }`.
+- Letters can have a line around them, with `outline`.
+- Groups have a `mask`, which shows some parts of them more than others. With `isolate`, what is in them does not mix
+  with what is behind them.
 
 ## 0.1.0
 

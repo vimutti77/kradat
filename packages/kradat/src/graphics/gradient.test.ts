@@ -78,6 +78,18 @@ describe("Gradients", () => {
     expect(partsOf({ gray: 0.5 }, "#f00")[0].colors).toEqual([[0.5, 0.5, 0.5], RED]);
   });
 
+  it("can start at another place than the middle", () => {
+    const radial = ["#f00", "#00f"] as const;
+
+    expect(shadingOf({ radial }).numbers("Coords")).toEqual([0, 0, 0, 0, 0, 1]);
+    expect(shadingOf({ radial, focus: { x: 0.5, y: -0.25 } }).numbers("Coords")).toEqual([
+      0.5, -0.25, 0, 0, 0, 1,
+    ]);
+    // On the circle, there would be nothing on one side of it
+    expect(() => shadingOf({ radial, focus: { x: 1, y: 0 } })).toThrow("focus");
+    expect(() => shadingOf({ radial, focus: { x: Number.NaN, y: 0 } })).toThrow("focus");
+  });
+
   it("are in the file once for the same colors", () => {
     const gradients = new DocumentGradients(ObjectStore.create());
     const first = gradients.get({ linear: ["#f00", "#00f"] });

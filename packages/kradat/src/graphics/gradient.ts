@@ -4,7 +4,7 @@ import { PdfError } from "../syntax/errors";
 import type { ObjectStore } from "../syntax/store";
 import { PdfDict, PdfName, type PdfRef } from "../syntax/values";
 import { type Color, componentsOf } from "./color";
-import { type Box, Matrix } from "./matrix";
+import { type Box, Matrix, type Point } from "./matrix";
 
 /** A color of a gradient, and where it is: from 0 for the start to 1. Without that, they are spread evenly */
 export type GradientStop = Color | { color: Color; at: number };
@@ -19,6 +19,8 @@ export interface LinearGradient {
 /** Colors from the middle to the sides */
 export interface RadialGradient {
   radial: readonly GradientStop[];
+  /** Where the first color is, instead of the middle: from -1 for the left or the top to 1 */
+  focus?: Point;
 }
 
 export type Gradient = LinearGradient | RadialGradient;
@@ -43,7 +45,16 @@ export class DocumentGradients {
   get(gradient: Gradient): PdfRef {
     const isLinear = "linear" in gradient;
     const stops = stopsOf(isLinear ? gradient.linear : gradient.radial);
-    const key = JSON.stringify([isLinear, stops]);
+    const { x, y } = (!isLinear && gradient.focus) || { x: 0, y: 0 };
+
+    if (!(Math.hypot(x, y) < 1)) {
+      throw new PdfError(
+        "invalid-use",
+        `The focus of a gradient is in its circle, not at ${x}, ${y}`,
+      );
+    }
+
+    const key = JSON.stringify([isLinear, stops, x, y]);
     let ref = this.refs.get(key);
 
     if (!ref) {
@@ -52,7 +63,7 @@ export class DocumentGradients {
           ShadingType: isLinear ? 2 : 3,
           ColorSpace: PdfName.of(SPACES[stops[0].color.length]),
           // One long, or with a radius of 1. The matrix makes it as large as what it fills
-          Coords: isLinear ? [0, 0, 1, 0] : [0, 0, 0, 0, 0, 1],
+          Coords: isLinear ? [0, 0, 1, 0] : [x, y, 0, 0, 0, 1],
           Function: functionOf(stops),
           Extend: [true, true],
         }),

@@ -14,6 +14,7 @@ import {
 import type { StandardFontName } from "../fonts/standard-14";
 import { type PluginSet, splitByScript } from "../plugins/plugins";
 import { PdfError } from "../syntax/errors";
+import type { StrokeOptions } from "./canvas";
 import type { Color } from "./color";
 import { breakLinesInParts, charactersOf } from "./line-break";
 import { type MissingChoice, MissingLetters, type MissingText, usualChoice } from "./missing-text";
@@ -33,6 +34,11 @@ export interface TextStyle {
   color?: Color;
   underline?: boolean;
   strikethrough?: boolean;
+  /**
+   * A line around the letters, with the same options as for shapes. Half of its width is in them.
+   * With `hollow`, only this line is drawn
+   */
+  outline?: StrokeOptions & { hollow?: boolean };
   /** Space to add between letters, in points */
   letterSpacing?: number;
   /** How far to move the text up from its line, in points, for superscripts */
@@ -130,6 +136,7 @@ export interface ResolvedStyle {
   color: Color;
   underline: boolean;
   strikethrough: boolean;
+  outline: TextStyle["outline"];
   letterSpacing: number;
   rise: number;
   features: FontFeatures;
@@ -224,6 +231,7 @@ function resolveStyle(style: TextStyle, base: TextStyle): ResolvedStyle {
     color: get("color") ?? "#000",
     underline: get("underline") ?? false,
     strikethrough: get("strikethrough") ?? false,
+    outline: get("outline"),
     letterSpacing: get("letterSpacing") ?? 0,
     rise: get("rise") ?? 0,
     features: get("features") ?? {},

@@ -13,7 +13,7 @@ page.drawText("Paid", { x: 40, y: 80, font: "Helvetica-Bold", size: 24, color: "
 
 `x` and `y` are the top left corner of the text. With `baseline: true`, `y` is where the letters of
 the first line stand. There are [more options](api.md#options-for-text), such as `underline`,
-`letterSpacing` and `lineHeight`.
+`letterSpacing`, `lineHeight`, and an `outline` around the letters.
 
 ### Fonts
 
@@ -214,6 +214,29 @@ page.drawRectangle({
 middle to the sides. The colors are spread evenly, but with `{ color, at }` they can be anywhere from 0 to 1. Those
 for printing cannot be mixed with others.
 
+An area can also be full of a small drawing, which is repeated:
+
+```ts
+const stripes = {
+  width: 8,
+  height: 8,
+  tile: tile => tile.drawPath("M 0 8 L 8 0 M -2 2 L 2 -2 M 6 10 L 10 6", { stroke: "#06c" }),
+};
+const dots = {
+  width: 10,
+  height: 10,
+  tile: tile => tile.drawEllipse({ x: 5, y: 5, radius: 2, fill: "#c00" }),
+};
+
+page.drawRectangle({ x: 40, y: 320, width: 180, height: 60, fill: stripes, stroke: "#06c" });
+page.drawRectangle({ x: 240, y: 320, width: 180, height: 60, radius: 30, fill: dots });
+```
+
+<img src="images/patterns.png" width="630" alt="A rectangle with blue stripes, and one with round corners and red dots">
+
+`tile` draws it once, in an area of that `width` and `height`. The first one starts in the top left corner of what is
+filled, or `x` and `y` away from it.
+
 ## Images
 
 ```ts
@@ -257,7 +280,8 @@ page.drawGroup({ x: 100, y: 100, rotate: 45, layer: draft }, group => {
 });
 ```
 
-Groups can also have an `opacity`, a `scale`, and a `clip` that cuts off what is outside of it.
+Groups can also have an `opacity`, a `scale`, and a `clip` that cuts off what is outside of it. With `isolate: true`,
+a `blend` in the group mixes only with the rest of the group, and not with what is behind it.
 
 A `mask` can do that softly. What is white in it can be seen, what is black or empty cannot, and gray is in
 between:
