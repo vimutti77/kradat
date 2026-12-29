@@ -37,8 +37,7 @@ async function check(
   const certificates = [owner, ...between].map(({ certificate }) => certificate);
   const file = await sign(load(), { signer: { ...owner, certificates }, date: NOW, ...options });
   const [found] = await checkSignatures(file, {
-    trustedCertificates: [root.certificate],
-    date: NOW,
+    ...{ trustedCertificates: [root.certificate], date: NOW, checkRevocation: "none" },
     ...trust,
   });
 
@@ -83,7 +82,7 @@ describe("trust", () => {
   it("needs a signature that is intact", async () => {
     const mali = await certify("Mali", { issuer: root });
     const file = await sign(load(), { signer: mali });
-    const options = { trustedCertificates: [root.certificate] };
+    const options = { trustedCertificates: [root.certificate], checkRevocation: "none" } as const;
     const [before] = await checkSignatures(file, options);
 
     file[new TextDecoder("latin1").decode(file).indexOf("200 100")]++;
@@ -105,7 +104,9 @@ describe("trust", () => {
 
     pdf.catalog.set("DSS", new PdfDict({ Certs: certs }));
 
-    const [found] = await checkSignatures(pdf.save(), { trustedCertificates: [root.certificate] });
+    const [found] = await checkSignatures(pdf.save(), {
+      ...{ trustedCertificates: [root.certificate], checkRevocation: "none" },
+    });
 
     expect(found.isTrusted).toBe(true);
   });
@@ -370,7 +371,11 @@ describe("trust in dates", () => {
     const first = await certify("Clock", { ...forTimestamps, to: new Date("2022-01-01") });
     const second = await certify("Clock 2", forTimestamps);
     const signed = await sign(load(), { signer: mali, timestamp: clock(first, then) });
-    const options = { trustedCertificates: [root.certificate], date: NOW };
+    const options = {
+      trustedCertificates: [root.certificate],
+      date: NOW,
+      checkRevocation: "none",
+    } as const;
     const confirmedBy = async (server: Owner): Promise<SignatureCheck[]> => {
       const file = await PdfDocument.load(signed).saveSigned(
         {

@@ -6,6 +6,7 @@ import { fitsKey, isWeak, readAlgorithm, readHash } from "./algorithms";
 import { Asn1, encode, sameBytes, Tag } from "./asn1";
 import { type Certificate, certificatesIn } from "./certificate";
 import { Id } from "./cms";
+import type { Proof } from "./revocation";
 import { digest } from "./web-crypto";
 
 /** Why a signature says nothing about a document. */
@@ -30,6 +31,8 @@ export interface CheckedData {
   certificate?: Certificate;
   /** Those that came with the signature, its own first */
   certificates: Certificate[];
+  /** What authorities have said about them, if that came with the signature */
+  proofs: Proof[];
   /** What is inside of the signature. Of a document, there is only the hash */
   content?: { type: string; bytes: Uint8Array };
   /** When it was made, says who has made it */
@@ -90,7 +93,7 @@ export async function checkTimestamp(bytes: Uint8Array, data: Uint8Array): Promi
 /** Read something that others have made, which can be damaged. */
 export async function readSignature(
   read: (checked: CheckedData) => Promise<void>,
-  checked: CheckedData = { problems: new Set(), certificates: [] },
+  checked: CheckedData = { problems: new Set(), certificates: [], proofs: [] },
 ): Promise<CheckedData> {
   try {
     await read(checked);
@@ -144,6 +147,7 @@ async function check(
   checked.signature = signature;
   checked.date = attributeOf(attributes, Id.signingTime)?.date;
   checked.timestamp = attributeOf(info.unsigned, Id.timestamp)?.bytes;
+  checked.proofs = readProofs(attributeOf(attributes, Id.revocations));
 
   if (!certificate) {
     problems.add("damaged");
@@ -221,11 +225,32 @@ function attributeOf(attributes: Asn1 | undefined, type: string): Asn1 | undefin
   return found.length === 1 ? found[0].at(1).items[0] : undefined;
 }
 
+/** Adobe Acrobat puts them into the signature (ISO 32000-1, 12.8.3.3.2) */
+const readProofs = (value: Asn1 | undefined): Proof[] =>
+  (["list", "answer"] as const).flatMap((kind, number) =>
+    (value?.tagged(number)?.at(0).items ?? []).map(({ bytes }) => ({ kind, bytes })),
+  );
+
 /** The certificates, without those that cannot be read, or are of another kind */
 const readAll = (list: Asn1 | undefined): Certificate[] =>
   (list?.items ?? []).flatMap(({ tag, bytes }) =>
     tag === Tag.sequence ? certificatesIn(bytes) : [],
   );
+
+/** The certificates in a file, as authorities have them for others: a single one, or several in a signature without any */
+export function certificatesOf(file: Uint8Array): Certificate[] {
+  try {
+    const all = Asn1.read(file);
+
+    return all.at(0).tag === Tag.oid ? readAll(all.at(1).at(0).tagged(0)) : certificatesIn(file);
+  } catch (error) {
+    if (error instanceof PdfError) {
+      return [];
+    }
+
+    throw error;
+  }
+}
 
 /** Find the certificate that a signature names: by who issued it, or by a hash of its key. */
 function findSigner(certificates: readonly Certificate[], signer: Asn1): Certificate | undefined {

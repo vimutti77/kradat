@@ -8,9 +8,9 @@ const NAMES = ["2.5.4.3", "2.5.4.10", "2.5.4.11"];
 const KEY_ID = "2.5.29.14";
 const EMAIL = "1.2.840.113549.1.9.1";
 
-/** What a certificate says apart from whose it is (4.2) */
+/** What a certificate says apart from whose it is (4.2). Lists of revoked ones have them, too (5.2) */
 export interface Extension {
-  /** Who does not know what it means may not trust the certificate */
+  /** Who does not know what it means may not trust the rest */
   isCritical: boolean;
   /** In ASN.1 once more */
   value: Uint8Array;
@@ -78,17 +78,7 @@ export class Certificate {
       .filter(part => part.at(0).oid === EMAIL)
       .map(part => part.at(1).text);
 
-    const extensions = others.find(({ tag }) => tag === 0xa3)?.at(0).items ?? [];
-
-    this.extensions = new Map(
-      extensions.map(extension => [
-        extension.at(0).oid,
-        {
-          isCritical: extension.items.length > 2 && isTrue(extension.at(1)),
-          value: extension.at(extension.items.length - 1).octets,
-        },
-      ]),
-    );
+    this.extensions = readExtensions(others.find(({ tag }) => tag === 0xa3)?.at(0));
     this.keyId = this.extension(KEY_ID)?.octets;
   }
 
@@ -156,6 +146,18 @@ export function readCertificates(file: Uint8Array | ArrayBuffer | string): Certi
     return new Certificate(Uint8Array.from(binary, char => char.charCodeAt(0)));
   });
 }
+
+/** What is said by each kind of extension */
+export const readExtensions = (list: Asn1 | undefined): Map<string, Extension> =>
+  new Map(
+    (list?.items ?? []).map(extension => [
+      extension.at(0).oid,
+      {
+        isCritical: extension.items.length > 2 && isTrue(extension.at(1)),
+        value: extension.at(extension.items.length - 1).octets,
+      },
+    ]),
+  );
 
 export const isTrue = (value: Asn1 | undefined): boolean =>
   value?.tag === 0x01 && value.content.some(byte => byte !== 0);

@@ -86,7 +86,9 @@ const signingSamples = {
   ...signing,
   // Examples have servers on the internet, which tests should not need
   sign: (pdf: kradat.PdfDocument, options: signing.SignOptions) =>
-    signing.sign(pdf, { ...options, timestamp: undefined }),
+    signing.sign(pdf, { ...options, timestamp: undefined, level: undefined }),
+  addTimestamp: (pdf: kradat.PdfDocument) => pdf.save(),
+  extendSignatures: (file: Uint8Array) => file,
   readP12: (file: Uint8Array) => signing.readP12(file, "secret"),
   // As if the certificates were for the keys of the examples
   createSigner: () => signing.readP12(p12File, "secret"),

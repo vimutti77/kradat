@@ -470,12 +470,14 @@ A `missing-glyph` has the letters as its `text`, and so has an `unsupported` for
 
 The package `@kradat/sign`. Guide: [Signatures](signatures.md)
 
-|                                       | What it does                                                                                                                             |
-| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `sign(pdf, options)`                  | Sign, and give the bytes of the file. Options: `signer`, `field`, `reason`, `location`, `contact`, `date`, `timestamp`, `allowedChanges` |
-| `readP12(file, password)`             | Make a signer from a `.p12` or `.pfx` file                                                                                               |
-| `createSigner({ key, certificates })` | Make a signer from a key of Web Crypto, or from its bytes                                                                                |
-| `readCertificates(file)`              | Read a file with certificates                                                                                                            |
+|                                       | What it does                                                                                                                                                                                                    |
+| ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sign(pdf, options)`                  | Sign, and give the bytes of the file. Options: `signer`, `field`, `reason`, `location`, `contact`, `date`, `timestamp`, [`level`](signatures.md#keep-signatures-checkable-for-years), `allowedChanges`, `fetch` |
+| `addTimestamp(pdf, timestamp)`        | Let a server confirm that the document was there at this time, and give the bytes of the file                                                                                                                   |
+| `extendSignatures(file, options)`     | Keep signatures [checkable for years](signatures.md#keep-signatures-checkable-for-years). Options: `trustedCertificates`, `timestamp`, `level`, `date`, `password`, `fetch`, `onError`                          |
+| `readP12(file, password)`             | Make a signer from a `.p12` or `.pfx` file                                                                                                                                                                      |
+| `createSigner({ key, certificates })` | Make a signer from a key of Web Crypto, or from its bytes                                                                                                                                                       |
+| `readCertificates(file)`              | Read a file with certificates                                                                                                                                                                                   |
 
 A `Certificate` has `name`, `issuerName`, `validFrom`, `validTo`, `serialNumber` and `bytes`, and `equals(other)`
 compares it with another one. A `Signer` has `certificates`, an `algorithm` and `sign(data)`, so you can also
@@ -486,19 +488,22 @@ except for `pdf.saveSigned()`.
 
 ### Checking signatures
 
-`checkSignatures(file)` gives a list of all signatures, the oldest one first. Options: `password`, and
-[`trustedCertificates` and `date`](signatures.md#find-out-who-it-was), to find out who it was. Each signature has:
+`checkSignatures(file)` gives a list of all signatures, the oldest one first. Options: `password`,
+[`trustedCertificates` and `date`](signatures.md#find-out-who-it-was) to find out who it was, and
+[`checkRevocation` and `fetch`](signatures.md#revoked-certificates) to find out if a certificate was revoked. Each
+signature has:
 
 |                                 | What it is                                                                                                                                                  |
 | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `isIntact`                      | Whether nothing is wrong. That does not say [if the name is true](signatures.md#find-out-who-it-was)                                                        |
 | `problems`                      | [What is wrong](signatures.md#what-can-be-wrong): `changed`, `later-changes`, `damaged`, `wrong-certificate`, `weak`, `unsupported`                         |
-| `isTrusted`                     | Whether nothing is wrong, and somebody in `trustedCertificates` vouches for the certificate                                                                 |
-| `trustProblem`                  | [Why not](signatures.md#find-out-who-it-was): `unknown`, `expired`, `wrong-use`, `weak`, `unsupported`                                                      |
+| `isTrusted`                     | Whether nothing is wrong, somebody in `trustedCertificates` vouches for the certificate, and nobody has revoked it                                          |
+| `trustProblem`                  | [Why not](signatures.md#find-out-who-it-was): `unknown`, `expired`, `revoked`, `revocation-unknown`, `wrong-use`, `weak`, `unsupported`                     |
+| `revocation`                    | [What authorities say](signatures.md#revoked-certificates) about the certificate: `good`, `revoked` or `unknown`                                            |
 | `certificate`                   | Whose key it was made with                                                                                                                                  |
 | `certificates`                  | All certificates that came with it                                                                                                                          |
 | `date`                          | When it was made, as the signer says                                                                                                                        |
-| `timestamp`                     | The date that a server has confirmed. It has the seven above as well                                                                                        |
+| `timestamp`                     | The date that a server has confirmed. It has the eight above as well                                                                                        |
 | `type`                          | `signature`, or `timestamp` if a server has confirmed the date of the whole document                                                                        |
 | `field`                         | The name of the field that it is in                                                                                                                         |
 | `reason`, `location`, `contact` | What the signer says                                                                                                                                        |

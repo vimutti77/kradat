@@ -121,7 +121,11 @@ still change, and this says what you have to change then.
 - A link that a stamp gets later is no longer in the corner of a page if the drawing with the stamp was left out.
 - An empty path with a gradient no longer covers all of the page, and a `scale` that is not a number no longer damages it.
 - New: `checkSignatures()` finds out if [somebody that you trust](docs/signatures.md#find-out-who-it-was) vouches for who has
-  signed, with the option `trustedCertificates`.
+  signed, with the option `trustedCertificates`. `checkRevocation` says how to find out if they have
+  [revoked the certificate](docs/signatures.md#revoked-certificates), and what nobody knows is not trusted.
+- New: signatures that can be [checked for years](docs/signatures.md#keep-signatures-checkable-for-years), also after the
+  certificates have expired: the `level` `B-LT` or `B-LTA` for `sign()`, and `extendSignatures()` for files that are
+  signed already. `addTimestamp()` confirms when a document was there.
 - New: comments can have [answers](docs/annotations.md#read-change-and-remove) with `annotation.reply()`, and `addFile()` puts
   a file on a page. `annotation.file` reads one.
 - Flattening comments leaves files on a page as they are, like links. Only their paper clip was left, and nobody could open

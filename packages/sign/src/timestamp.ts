@@ -4,6 +4,7 @@ import { PdfError } from "kradat";
 
 import { hashId } from "./algorithms";
 import { Asn1, encode, integer, octetString, sameBytes, sequence, Tag } from "./asn1";
+import type { SendRequest } from "./online";
 import { digest, source } from "./web-crypto";
 
 /**
@@ -25,6 +26,7 @@ const wrongAnswer = (what: string, options?: ErrorOptions): PdfError =>
 export async function requestTimestamp(
   data: Uint8Array,
   server: TimestampSource,
+  send: SendRequest = fetch,
 ): Promise<Uint8Array> {
   const hash = await digest("SHA-256", data);
   const nonce = integer(crypto.getRandomValues(new Uint8Array(8)));
@@ -36,21 +38,28 @@ export async function requestTimestamp(
     encode(0x01, Uint8Array.of(0xff)),
   );
   const request = source(query);
-  const answer = typeof server === "function" ? await server(request) : await send(server, request);
+  const answer =
+    typeof server === "function" ? await server(request) : await post(server, request, send);
 
   return readAnswer(answer, hash, nonce);
 }
 
-async function send(url: string | URL, request: Uint8Array<ArrayBuffer>): Promise<Uint8Array> {
+async function post(
+  url: string | URL,
+  request: Uint8Array<ArrayBuffer>,
+  send: SendRequest,
+): Promise<Uint8Array> {
   let response: Response;
 
   try {
-    response = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/timestamp-query" },
-      body: request,
-      signal: AbortSignal.timeout(TIMEOUT),
-    });
+    response = await send(
+      new Request(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/timestamp-query" },
+        body: request,
+        signal: AbortSignal.timeout(TIMEOUT),
+      }),
+    );
   } catch (cause) {
     throw wrongAnswer("cannot be reached", { cause });
   }

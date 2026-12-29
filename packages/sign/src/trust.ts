@@ -2,9 +2,10 @@
 
 import { PdfError } from "kradat";
 
-import { fitsKey, isWeak, readAlgorithm } from "./algorithms";
 import type { Asn1 } from "./asn1";
 import { type Certificate, comparable, type Extension, isTrue, simplify } from "./certificate";
+import { checkIssuer } from "./issuer";
+import type { Revocation } from "./revocation";
 
 /** Why a certificate cannot be trusted. */
 export type TrustProblem =
@@ -12,6 +13,10 @@ export type TrustProblem =
   | "unknown"
   /** It, or one that vouches for it, was not valid yet at that time, or not anymore */
   | "expired"
+  /** Who has issued it, or one that vouches for it, has revoked it, such as after its key was stolen */
+  | "revoked"
+  /** Nobody says whether it, or one that vouches for it, was revoked. See `checkRevocation` */
+  | "revocation-unknown"
   /** It, or one that vouches for it, is only for something else, such as a web server */
   | "wrong-use"
   /** Others could have made it up, because it was signed with SHA-1 or a short RSA key */
@@ -27,6 +32,16 @@ export interface TrustOptions {
   /** When all of them have to be valid */
   date: Date;
   use: "signature" | "timestamp";
+  /** Find out what an authority says about a certificate that it has issued. Without it, that does not matter */
+  revocationOf?: (certificate: Certificate, issuer: Certificate) => Promise<Revocation>;
+}
+
+/** What is known about a certificate */
+export interface Trust {
+  /** Why it cannot be trusted. Undefined if it can */
+  problem?: TrustProblem;
+  /** What authorities say about it, and about those that vouch for it */
+  revocation: Revocation;
 }
 
 /** A certificate, the one that vouches for it, and so on. The last one is one that the caller trusts */
@@ -75,28 +90,65 @@ const DIRECTORY = 0xa4;
 /** A file can have any number of certificates that all say to be from each other */
 const MAX_CHECKS = 100;
 
-/** Why a certificate cannot be trusted. Undefined if it can. */
-export async function findTrustProblem(
-  certificate: Certificate,
-  options: TrustOptions,
-): Promise<TrustProblem | undefined> {
-  let first: TrustProblem | undefined;
+const UNKNOWN: Trust = { problem: "unknown", revocation: "unknown" };
 
-  if (options.trustedCertificates.length === 0) {
-    return "unknown";
+const PROBLEMS: Record<Revocation, TrustProblem | undefined> = {
+  good: undefined,
+  revoked: "revoked",
+  unknown: "revocation-unknown",
+};
+
+/** Find out if a certificate can be trusted. */
+export async function judge(certificate: Certificate, options: TrustOptions): Promise<Trust> {
+  const { trustedCertificates, revocationOf } = options;
+  let first: Trust | undefined;
+
+  if (trustedCertificates.length === 0) {
+    return UNKNOWN;
   }
 
   for await (const path of pathsFrom({ certificates: [certificate] }, options, { count: 0 })) {
-    const problem = path.problem ?? problemIn(path.certificates, options);
+    const { certificates, problem = problemIn(certificates, options) } = path;
 
-    if (!problem) {
-      return undefined;
+    // Nobody has to say anything about one that the caller trusts itself. And only those that somebody trusted
+    // vouches for can say where to ask. Anyone else could name any address
+    const said =
+      problem || !revocationOf || certificates.length === 1
+        ? undefined
+        : await revocationIn(certificates, revocationOf);
+    const found = { problem: problem ?? (said && PROBLEMS[said]), revocation: said ?? "unknown" };
+
+    if (!found.problem) {
+      return found;
     }
 
-    first ??= problem;
+    first ??= found;
   }
 
-  return first ?? "unknown";
+  return first ?? UNKNOWN;
+}
+
+/** Whether one of some certificates was revoked. Nobody can do that with the last one, which the caller trusts. */
+async function revocationIn(
+  certificates: readonly Certificate[],
+  revocationOf: NonNullable<TrustOptions["revocationOf"]>,
+): Promise<Revocation> {
+  let all: Revocation = "good";
+
+  // From the authority down, since what a revoked one says does not count
+  for (let i = certificates.length - 2; i >= 0; i--) {
+    const own = await revocationOf(certificates[i], certificates[i + 1]);
+
+    if (own === "revoked") {
+      return own;
+    }
+
+    if (own === "unknown") {
+      all = own;
+    }
+  }
+
+  return all;
 }
 
 /** All ways to those that the caller trusts. An authority can have several certificates for a key. */
@@ -128,35 +180,6 @@ async function* pathsFrom(
         yield* pathsFrom(next, options, checks);
       }
     }
-  }
-}
-
-/** Whether a certificate was signed with the key of another one. */
-async function checkIssuer(
-  certificate: Certificate,
-  { publicKey }: Certificate,
-): Promise<TrustProblem | "wrong-issuer" | undefined> {
-  try {
-    const { data, algorithm: id, signature } = certificate.proof;
-    const algorithm = readAlgorithm(id, undefined);
-    const fits = algorithm && (await fitsKey(publicKey, algorithm, signature, data));
-
-    if (fits === undefined) {
-      return "unsupported";
-    }
-
-    if (!fits) {
-      return "wrong-issuer";
-    }
-
-    return isWeak(publicKey, algorithm) ? "weak" : undefined;
-  } catch (error) {
-    // One of the two is damaged. There can be others that are not
-    if (error instanceof PdfError) {
-      return "wrong-issuer";
-    }
-
-    throw error;
   }
 }
 

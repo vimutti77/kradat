@@ -2,7 +2,6 @@
 
 import {
   type AllowedChanges,
-  decodeStream,
   type LoadOptions,
   PdfDict,
   PdfDocument,
@@ -14,8 +13,20 @@ import {
 
 import { fitsKey } from "./algorithms";
 import { Asn1, concat, sameBytes } from "./asn1";
-import { Certificate, certificatesIn } from "./certificate";
+import { Certificate } from "./certificate";
+import { readStore } from "./document-store";
 import { isTimestamp, type LaterChange, laterChanges } from "./later-changes";
+import { ask, type SendRequest } from "./online";
+import {
+  type Evidence,
+  isNeverRevoked,
+  latest,
+  meaningOf,
+  type Proof,
+  type Revocation,
+  type Statement,
+  statementIn,
+} from "./revocation";
 import {
   type CheckedData,
   checkSignedData,
@@ -23,7 +34,7 @@ import {
   readSignature,
   type SignatureProblem,
 } from "./signed-data";
-import { findTrustProblem, type TrustProblem } from "./trust";
+import { judge, type TrustOptions, type TrustProblem } from "./trust";
 import { digest } from "./web-crypto";
 
 export interface CheckOptions extends Pick<LoadOptions, "password"> {
@@ -37,16 +48,43 @@ export interface CheckOptions extends Pick<LoadOptions, "password"> {
    * because signers can say any date
    */
   date?: Date;
+  /**
+   * How to find out if somebody has revoked a certificate, for example after its key was stolen. If
+   * nobody knows, it cannot be trusted:
+   *
+   * - `online` asks the authorities about what the file does not say. Only those are asked that
+   *   `trustedCertificates` has, or vouches for
+   * - `offline` only looks into the file
+   * - `none` does not look for it at all. That is for certificates of a company that nobody can be
+   *   asked about
+   *
+   * Defaults to `offline`
+   */
+  checkRevocation?: "online" | "offline" | "none";
+  /**
+   * How to send requests to authorities with `online`, for example over a server of yours: a page in
+   * a browser cannot reach most of them. Defaults to `fetch()`
+   */
+  fetch?: SendRequest;
 }
 
 /** What signatures and timestamps have in common. */
 export interface TimestampCheck {
   /** Whether nothing is wrong. This does not say if the certificate can be trusted */
   isIntact: boolean;
-  /** Whether nothing is wrong, and somebody that you trust says whose certificate it is */
+  /**
+   * Whether nothing is wrong, somebody that you trust says whose certificate it is, and nobody has
+   * revoked it. With `checkRevocation` you say how to find out the last one
+   */
   isTrusted: boolean;
   /** Why the certificate cannot be trusted. Without the option `trustedCertificates`, it is always `unknown` */
   trustProblem?: TrustProblem;
+  /**
+   * What the authorities say about the certificate, and about those that vouch for it. It is
+   * `unknown` if they were not asked, or did not answer, and for certificates that are in `trustedCertificates`
+   * themselves
+   */
+  revocation: Revocation;
   /** What is wrong, if anything is */
   problems: readonly SignatureProblem[];
   /**
@@ -108,37 +146,58 @@ interface Signed {
  * Check all signatures of a file, the oldest one first. That needs the file as it is: a document
  * that was opened has to be saved first, incrementally.
  *
- * Whether certificates were revoked is not checked.
- *
  * @param file The bytes of the file
  */
-export async function checkSignatures(
+export const checkSignatures = (
   file: Uint8Array | ArrayBuffer,
   options: CheckOptions = {},
+): Promise<SignatureCheck[]> => examine(file, options);
+
+/**
+ * The same, and keep what was found out.
+ *
+ * @param found Gets who vouches for each certificate, and what authorities have said about it
+ */
+export async function examine(
+  file: Uint8Array | ArrayBuffer,
+  options: CheckOptions,
+  found?: Map<Certificate, Evidence>,
 ): Promise<SignatureCheck[]> {
   // A copy, because the caller could change the array while this is waiting
   const bytes = new Uint8Array(file);
   const pdf = PdfDocument.load(bytes, options);
   const checks: SignatureCheck[] = [];
+  const store = readStore(pdf);
 
   for (const field of pdf.form) {
     if (field.type === "signature" && field.signature) {
-      checks.push(await checkOne(bytes, options, { field, dict: field.signature, document: pdf }));
+      checks.push(
+        await checkOne(
+          bytes,
+          options,
+          { field, dict: field.signature, document: pdf },
+          store.proofs,
+        ),
+      );
     }
   }
 
   // The order of the fields says nothing
   checks.sort((a, b) => a.signedFile.length - b.signedFile.length);
 
-  return addTrust(checks, storedCertificates(pdf), options);
+  return addTrust(checks, store, options, found);
 }
 
 /** Say which certificates can be trusted, for signatures from the oldest one to the latest. */
 async function addTrust(
   checks: readonly SignatureCheck[],
-  stored: readonly Certificate[],
-  { trustedCertificates = [], date: now = new Date() }: CheckOptions,
+  { certificates: stored, proofs }: Evidence,
+  options: CheckOptions,
+  found: Map<Certificate, Evidence> | undefined,
 ): Promise<SignatureCheck[]> {
+  const { trustedCertificates = [], date: now = new Date(), checkRevocation = "offline" } = options;
+  const send = checkRevocation === "online" ? (options.fetch ?? fetch) : undefined;
+  const find = checkRevocation === "none" ? undefined : findRevocations(proofs, send);
   const others = [
     ...stored,
     ...checks.flatMap(({ certificates, timestamp }) => [
@@ -146,25 +205,36 @@ async function addTrust(
       ...(timestamp?.certificates ?? []),
     ]),
   ];
-  const judge = async <T extends TimestampCheck>(
+  const addTo = async <T extends TimestampCheck>(
     check: T,
     use: SignatureCheck["type"],
     date: Date,
   ): Promise<T> => {
-    const trustProblem = check.certificate
-      ? await findTrustProblem(check.certificate, { trustedCertificates, others, date, use })
-      : "unknown";
+    const { certificate } = check;
+    const kept: Evidence = { certificates: [], proofs: [] };
+    // Nobody can say in the file what comes after it. So it is enough that the certificate of a server was good when
+    // the timestamp was made, unless somebody says that it was revoked
+    const made = use === "timestamp" ? earlier(check.date, date) : date;
+    const revocationOf: TrustOptions["revocationOf"] =
+      find && ((own, issuer) => find(own, issuer, { made, date, kept }));
+    const { problem: trustProblem, revocation } = certificate
+      ? await judge(certificate, { trustedCertificates, others, date, use, revocationOf })
+      : ({ problem: "unknown", revocation: "unknown" } as const);
 
-    return { ...check, trustProblem, isTrusted: check.isIntact && !trustProblem };
+    if (certificate) {
+      found?.set(certificate, kept);
+    }
+
+    return { ...check, trustProblem, revocation, isTrusted: check.isIntact && !trustProblem };
   };
   const judged: SignatureCheck[] = [];
   // Until when all that comes next is known to have been there
   let date = now;
 
   for (const check of checks.toReversed()) {
-    const timestamp = check.timestamp && (await judge(check.timestamp, "timestamp", date));
+    const timestamp = check.timestamp && (await addTo(check.timestamp, "timestamp", date));
     const confirmed = timestamp?.isTrusted ? earlier(timestamp.date, date) : date;
-    const result = { ...(await judge(check, check.type, confirmed)), timestamp };
+    const result = { ...(await addTo(check, check.type, confirmed)), timestamp };
 
     judged.unshift(result);
 
@@ -179,21 +249,103 @@ async function addTrust(
 
 const earlier = (a: Date | undefined, b: Date): Date => (a && a < b ? a : b);
 
-/** Certificates that somebody has added for those who check signatures (ETSI EN 319 142-1, 5.4.2). */
-function storedCertificates({ catalog }: PdfDocument): Certificate[] {
-  const items = catalog.dict("DSS")?.array("Certs") ?? [];
+interface RevocationOptions {
+  /** When the certificate was used */
+  made: Date;
+  /** Until when it is known that it was used. If it was revoked before that, nobody knows what was first */
+  date: Date;
+  /** Gets what somebody needs to find out the same */
+  kept: Evidence;
+}
 
-  return items.flatMap(item => {
-    const stream = new PdfDict({ item }).stream("item");
+/**
+ * Find out about certificates from what is in the file, and from their authorities.
+ *
+ * @param send Without it, nobody is asked
+ */
+function findRevocations(
+  proofs: readonly Proof[],
+  send: SendRequest | undefined,
+): (
+  certificate: Certificate,
+  issuer: Certificate,
+  options: RevocationOptions,
+) => Promise<Revocation> {
+  const fromFile = async (certificate: Certificate, issuer: Certificate) =>
+    latest(
+      await Promise.all(proofs.map(proof => statementIn(proof, certificate, issuer))),
+      certificate,
+    );
+  const fromAuthority = async (
+    certificate: Certificate,
+    issuer: Certificate,
+  ): Promise<{ proof: Proof; statement: Statement } | undefined> => {
+    try {
+      return send ? await ask(certificate, issuer, send) : undefined;
+    } catch (error) {
+      // Nobody knows then. The caller can see that
+      if (error instanceof PdfError) {
+        return undefined;
+      }
 
-    return stream ? certificatesIn(decodeStream(stream).data) : [];
-  });
+      throw error;
+    }
+  };
+  // The same authorities vouch for many signatures
+  const [said, asked] = [once(fromFile), once(fromAuthority)];
+
+  return async (certificate, issuer, { made, date, kept }) => {
+    kept.certificates.push(certificate, issuer);
+
+    if (isNeverRevoked(certificate)) {
+      return "good";
+    }
+
+    let last = await said(certificate, issuer);
+
+    // What was said before the date can have changed since
+    if (!last || (!last.revoked && last.from < date)) {
+      const answer = await asked(certificate, issuer);
+
+      last = latest([last, answer?.statement], certificate);
+
+      if (answer) {
+        kept.proofs.push(answer.proof);
+      }
+    }
+
+    return meaningOf(last, last?.revoked ? date : made);
+  };
+}
+
+/** Do something only once for each certificate. */
+function once<T>(
+  run: (certificate: Certificate, issuer: Certificate) => Promise<T>,
+): (certificate: Certificate, issuer: Certificate) => Promise<T> {
+  const results: Array<{ of: readonly Certificate[]; result: Promise<T> }> = [];
+
+  return (certificate, issuer) => {
+    const known = results.find(
+      ({ of: [own, other] }) => own.equals(certificate) && other.equals(issuer),
+    );
+
+    if (known) {
+      return known.result;
+    }
+
+    const result = run(certificate, issuer);
+
+    results.push({ of: [certificate, issuer], result });
+
+    return result;
+  };
 }
 
 async function checkOne(
   file: Uint8Array<ArrayBuffer>,
   options: Pick<LoadOptions, "password">,
   now: Signed,
+  proofs: Proof[],
 ): Promise<SignatureCheck> {
   const range = readRange(file, now.dict);
   const end = range?.end ?? file.length;
@@ -203,7 +355,11 @@ async function checkOne(
   const then = range && (isWhole ? now : findSigned(signed, options, now));
 
   if (!range || !then) {
-    return result(now, { problems: new Set(["damaged"]), certificates: [] }, { signed: file });
+    return result(
+      now,
+      { problems: new Set(["damaged"]), certificates: [], proofs: [] },
+      { signed: file },
+    );
   }
 
   const checked = await checkContents(then.dict, range);
@@ -216,10 +372,15 @@ async function checkOne(
 
   const timestamp =
     checked.timestamp && checked.signature
-      ? toTimestampCheck(await checkTimestamp(checked.timestamp, checked.signature))
+      ? await checkTimestamp(checked.timestamp, checked.signature)
       : undefined;
 
-  return result(then, checked, { signed, changes, timestamp, rules });
+  proofs.push(...checked.proofs, ...(timestamp?.proofs ?? []));
+
+  return result(then, checked, {
+    ...{ signed, changes, rules },
+    timestamp: timestamp && toTimestampCheck(timestamp),
+  });
 }
 
 function result(
@@ -251,6 +412,7 @@ const toTimestampCheck = (checked: CheckedData): TimestampCheck => ({
   isIntact: checked.problems.size === 0,
   // See `addTrust`
   isTrusted: false,
+  revocation: "unknown",
   problems: [...checked.problems],
   certificate: checked.certificate,
   certificates: checked.certificates,
