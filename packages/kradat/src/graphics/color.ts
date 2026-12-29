@@ -45,6 +45,20 @@ export function componentsOf(color: Color, reporter: Reporter): readonly number[
   return components.map(nearest);
 }
 
+/** The same color, or what takes its place if there is no such color. */
+export function colorOf(color: Color, reporter: Reporter): Color {
+  let isWrong = false;
+
+  const components = componentsOf(color, {
+    report: (...report) => {
+      isWrong = true;
+      reporter.report(...report);
+    },
+  });
+
+  return isWrong ? (colorFrom(components) ?? "#000") : color;
+}
+
 /** The components of gray or RGB as those of CMYK, with as much black ink as possible (10.3.3 and 10.3.4). */
 export function toInk([red, green = red, blue = red]: readonly number[]): number[] {
   const white = Math.max(red, green, blue);
