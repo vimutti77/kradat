@@ -8,7 +8,13 @@ import { type PdfDict, type PdfRef, PdfStream, type PdfValue } from "../syntax/v
 import type { Quad } from "../text/page-text";
 import type { DrawingContext } from "./context";
 import { BLACK, chooseFill, type Fill, fillOfPattern, inkOf } from "./fill";
-import { attempt, type ImageFile, imageFile, type ReportImage } from "./image-file";
+import {
+  attempt,
+  type ImageFile,
+  imageFile,
+  type ImageFileOptions,
+  type ReportImage,
+} from "./image-file";
 import { type Box, boxAround, boxFromArray, intersect, Matrix, type Point } from "./matrix";
 import { ContentWalker, ownMatrix, type WalkOptions } from "./walk-content";
 
@@ -47,15 +53,17 @@ export class PageImage {
   }
 
   /**
-   * The image as a file: a JPEG or JPEG 2000 file as it was put into the document, and a PNG file of
-   * all others. Stencils have the color that the page draws them with.
+   * The image as a file: a JPEG file as it was put into the document, and a PNG file of all others.
+   * JPEG files get the color profile that the document has for them. Stencils have the color that the
+   * page draws them with.
    *
    * Images that Kradat cannot read are an error during development. In production, that is a warning
-   * and the result is undefined, or `onError` of the document decides.
+   * and the result is undefined, or `onError` of the document decides. Only JPEG 2000 files stay as
+   * they are then. If a part of an image is damaged, there is a warning, and a file with the rest.
    */
-  toFile(): ImageFile | undefined {
-    const report: ReportImage = (error, outcome) =>
-      this.context.report(error, [error.message + outcome], outcome);
+  toFile(options: ImageFileOptions = {}): ImageFile | undefined {
+    const report: ReportImage = (error, outcome, isWarning) =>
+      this.context[isWarning ? "warn" : "report"](error, [error.message + outcome], outcome);
     const ink = this.image.dict.bool("ImageMask")
       ? attempt(
           () => inkOf(this.fill),
@@ -63,7 +71,7 @@ export class PageImage {
         )
       : undefined;
 
-    return imageFile(this.image, this.resources, report, ink);
+    return imageFile(this.image, this.resources, report, ink, options);
   }
 }
 
@@ -113,7 +121,13 @@ class ImageReader extends ContentWalker<State> {
     return this.images.length;
   }
 
-  protected override run(operator: string, operands: PdfValue[], resources: PdfDict): void {
+  protected override run(
+    operator: string,
+    operands: PdfValue[],
+    resources: PdfDict,
+    start: number,
+    end: number,
+  ): void {
     switch (operator) {
       case "g":
       case "rg":
@@ -159,7 +173,7 @@ class ImageReader extends ContentWalker<State> {
         this.endShape(resources, false);
         break;
       default:
-        super.run(operator, operands, resources);
+        super.run(operator, operands, resources, start, end);
     }
   }
 

@@ -4,3 +4,5 @@
 # Test files must keep their exact bytes
 *.p12 binary
 *.pdf binary
+*.jp2 binary
+*.j2k binary

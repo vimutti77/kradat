@@ -3,15 +3,20 @@
 import { harfbuzz } from "@kradat/plugin-harfbuzz";
 import { thaiBreak } from "@kradat/plugin-thai-break";
 import * as signing from "@kradat/sign";
-import { standards } from "@kradat/standards";
+import { verifyStandards } from "@kradat/standards";
+import { drawSvg, Svg } from "@kradat/svg";
+import * as variableFonts from "@kradat/variable-fonts";
+import { readWoff2 } from "@kradat/woff2";
 import { describe, it } from "bun:test";
 import * as kradat from "kradat";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { deflateSync } from "node:zlib";
 
-import { makeTrueType } from "./make-font";
+import { type GlyphSource, joinTables, makeTrueType, trueTypeTables } from "./make-font";
 import { makePng } from "./make-image";
+import { bytesOf } from "./make-pdf";
+import { makeFvar } from "./make-variable-font";
 
 const { Font, PdfDocument } = kradat;
 const files = [
@@ -20,6 +25,9 @@ const files = [
   "packages/plugin-thai-break/README.md",
   "packages/sign/README.md",
   "packages/standards/README.md",
+  "packages/svg/README.md",
+  "packages/variable-fonts/README.md",
+  "packages/woff2/README.md",
   ...readdirSync("docs")
     .filter(file => file.endsWith(".md"))
     .map(file => join("docs", file)),
@@ -30,7 +38,7 @@ const chars = [...new Set(docs.map(({ text }) => text).join("") + "… มะล
   char => char > " ",
 );
 const box: [number, number, number, number] = [0, 0, 400, 500];
-const fontFile = makeTrueType([
+const glyphs: GlyphSource[] = [
   { width: 500 },
   { chars: " ", width: 300 },
   // PDF/A wants to see something for each letter
@@ -39,7 +47,14 @@ const fontFile = makeTrueType([
     width: /\p{M}/u.test(char) ? 0 : 500,
     box,
   })),
-]);
+];
+const fontFile = makeTrueType(glyphs);
+
+/** A font with a weight from 100 to 900 */
+const variableFontFile = joinTables({
+  ...trueTypeTables(glyphs),
+  fvar: makeFvar([{ tag: "wght", min: 100, usual: 400, max: 900 }]),
+});
 
 /** A document with a form that is not filled in. */
 function makeForm(): Uint8Array {
@@ -59,6 +74,11 @@ function makeForm(): Uint8Array {
   return pdf.save();
 }
 
+const sentForm = bytesOf(
+  "%FDF-1.2\n1 0 obj<</FDF<</Fields[<</T(customer.name)/V(Mali)>><</T(agree)/V/Yes>>]>>>>endobj\n" +
+    "trailer<</Root 1 0 R>>",
+);
+
 const p12File = readFileSync("packages/sign/fixtures/rsa.p12");
 
 /** What the examples of signing take for granted. */
@@ -66,7 +86,9 @@ const signingSamples = {
   ...signing,
   // Examples have servers on the internet, which tests should not need
   sign: (pdf: kradat.PdfDocument, options: signing.SignOptions) =>
-    signing.sign(pdf, { ...options, timestamp: undefined }),
+    signing.sign(pdf, { ...options, timestamp: undefined, level: undefined }),
+  addTimestamp: (pdf: kradat.PdfDocument) => pdf.save(),
+  extendSignatures: (file: Uint8Array) => file,
   readP12: (file: Uint8Array) => signing.readP12(file, "secret"),
   // As if the certificates were for the keys of the examples
   createSigner: () => signing.readP12(p12File, "secret"),
@@ -74,6 +96,7 @@ const signingSamples = {
   cloud: { sign: (data: Uint8Array<ArrayBuffer>) => signer.sign(data) },
   p12File,
   certificateFile: readFileSync("packages/sign/fixtures/ca.pem"),
+  authoritiesFile: readFileSync("packages/sign/fixtures/ca.pem"),
 };
 
 const signer = await signing.readP12(p12File, "secret");
@@ -154,8 +177,15 @@ function samples(): Record<string, unknown> {
     ...kradat,
     harfbuzz,
     thaiBreak,
-    standards,
+    verifyStandards,
     ...signingSamples,
+    drawSvg,
+    Svg,
+    svgFile: "<svg><text>Total</text></svg>",
+    // The file is read, but it has only a few letters, and the examples need more
+    readWoff2: (file: Uint8Array) => readWoff2(file) && fontFile,
+    woff2File: readFileSync("packages/woff2/fixtures/outlines.woff2"),
+    ...variableFonts,
     pdf,
     page,
     file,
@@ -164,9 +194,12 @@ function samples(): Record<string, unknown> {
     formFile: makeForm(),
     contractFile,
     fontFile,
+    variableFontFile,
     font: Font.load(fontFile),
     japaneseFont: Font.load(fontFile),
     logo,
+    // What a server gets from a button in a form
+    request: { arrayBuffer: async () => sentForm.buffer },
     longText: "ค่าน้ำ and more ".repeat(100),
     manyRows: Array.from({ length: 100 }, (_, i) => [`Item ${i}`, "1", "9.00"]),
     // As if the files were there, and without writing any

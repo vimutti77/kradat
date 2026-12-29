@@ -39,7 +39,7 @@ in again later.
 | `radio`     | `form.radioGroup(name)`     | One of the texts in `options`, or `undefined`          |
 | `dropdown`  | `form.dropdown(name)`       | The `value` of one of `options`, or `undefined`        |
 | `list`      | `form.listField(name)`      | A list with the `value` of each chosen option          |
-| `button`    | `form.get(name)`            | None                                                   |
+| `button`    | `form.button(name)`         | None. `button.text` is what is written on it           |
 | `signature` | `form.signatureField(name)` | None, but `field.signature` says if someone has signed |
 
 If a field has options, you can also give the text that people see, such as "Japan" for "JP".
@@ -139,6 +139,69 @@ look.drawImage(logo, { x: 0, y: 0, height: 50 });
 field.setLook(look);
 ```
 
+### A button
+
+```ts
+const button = { page, y: 350, width: 90, height: 24, fill: "#1a5fb4", color: "#fff" };
+
+pdf.form.addButton("send", {
+  ...button,
+  x: 40,
+  text: "Send",
+  action: { type: "SubmitForm", url: "https://example.com/form" },
+});
+pdf.form.addButton("reset", {
+  ...button,
+  x: 140,
+  text: "Start over",
+  action: { type: "ResetForm" },
+});
+pdf.form.addButton("print", {
+  ...button,
+  x: 240,
+  text: "Print",
+  action: { type: "Print" },
+  print: false,
+});
+```
+
+| `action`                      | What happens when somebody presses it                                                  |
+| ----------------------------- | -------------------------------------------------------------------------------------- |
+| `{ type: "SubmitForm", url }` | The values go to [your server](#get-what-people-send)                                  |
+| `{ type: "ResetForm" }`       | All fields get the value that you gave them, or none. With `fields: names`, only these |
+| `{ type: "Print" }`           | The viewer asks how to print the document                                              |
+| `{ url }`, `{ page, y }`      | A web page or a place in the document opens, as with [links](annotations.md#add-links) |
+
+- With `print: false`, the button is not on paper, where nobody can press it.
+- Without a `size`, the text has 12 points, or less if it does not fit.
+- Screen readers say the text, unless there is a `label`. A button with only a sign on it needs one.
+- `setLook()` shows a drawing on it instead of the text, as for signatures.
+- `form.button("send")` gets a button of a file. You can change its `text`, and what it does with `setAction()`.
+- Kradat adds no scripts, and [PDF/A](pdf-a.md) allows no actions at all.
+
+## Get what people send
+
+The button sends a POST request with the names and values in the format FDF. `readFdf()` reads them on the server, and
+`fill()` takes them:
+
+```ts
+const values = readFdf(await request.arrayBuffer());
+const pdf = PdfDocument.load(formFile);
+
+pdf.form.fill(values);
+```
+
+As with all forms on the web, anybody can send anything. So check the values before you use them, also those of fields
+that are `readOnly`.
+
+- With `fields: ["customer.name"]` next to the `url`, the button sends only these. Without it, it sends all.
+- If a field is `required` and empty, the viewer sends nothing.
+- Chrome and Edge send only FDF, and show nothing of what the server answers. On `localhost`, they need the
+  permission for local networks.
+- Acrobat knows more: with `format: "HTML"` it sends the same as web pages, with `"XFDF"` XML, and with `"PDF"`
+  the whole document.
+- Firefox does not send forms, and some other viewers do not either. Say on the page where else people can send the file.
+
 ## Flatten: make them a part of the page
 
 ```ts
@@ -149,11 +212,14 @@ pdf.form.flatten();
 ```
 
 After that, nobody can change what is filled in. `field.flatten()` does it for one field, and
-`pdf.flatten()` for the form and the comments together.
+`pdf.flatten()` for the form and the comments together. Buttons stay as pictures of themselves. If you do not
+want that, `remove()` them before.
 
 ## Good to know
 
 - Scripts in a document are not run. If it adds up numbers with them, fill in the total as well.
+- Fields show numbers and percentages as the form asks for it: `1,234.50` for the value `"1234.5"`, or `1.234,50`. The
+  value stays as you gave it. For dates, give the text that people should see.
 - Some files have their form twice, the second time in an old format (XFA). That one is removed as soon
   as you change something, because it would still have the old values.
 - When you [merge documents](documents.md#merge-and-split), a field gets another name if there is one with its

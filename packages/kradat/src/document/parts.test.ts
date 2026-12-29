@@ -3,7 +3,8 @@
 import { bytesOf, makePdf, ONE_PAGE, streamSource, textOf } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 
-import { deref, PdfDict, PdfRef, PdfString } from "../syntax/values";
+import type { Destination } from "../annotations/destination";
+import { deref, PdfDict, PdfName, PdfRef, PdfString } from "../syntax/values";
 import type { PdfBookmark, PdfBookmarks } from "./bookmarks";
 import { PdfDocument } from "./document";
 
@@ -147,8 +148,8 @@ describe("bookmarks", () => {
     second.rotation = 90;
     pdf.bookmarks.add({ title: "Page", page: second });
     pdf.bookmarks.add({ title: "Place", page: second, x: 10, y: 20, zoom: 2 });
-    pdf.bookmarks.add({ title: "Width", page: pdf.pages[0], y: 30, fit: "width" });
-    pdf.bookmarks.add({ title: "Whole", page: pdf.pages[0], fit: "page" });
+    pdf.bookmarks.add({ title: "Width", page: pdf.pages[0], y: 30, fit: "FitH" });
+    pdf.bookmarks.add({ title: "Whole", page: pdf.pages[0], fit: "Fit" });
     pdf.bookmarks.add({ title: "Web", url: "https://example.com/" });
     pdf.bookmarks.add({ title: "Nothing" });
 
@@ -158,11 +159,78 @@ describe("bookmarks", () => {
 
     expect(page.destination).toEqual({ page: last, y: 0 });
     expect(place.destination).toEqual({ page: last, x: 10, y: 20, zoom: 2 });
-    expect(width.destination).toEqual({ page: first, y: 30, fit: "width" });
-    expect(whole.destination).toEqual({ page: first, fit: "page" });
+    expect(width.destination).toEqual({ page: first, y: 30, fit: "FitH" });
+    expect(whole.destination).toEqual({ page: first, fit: "Fit" });
     expect(web.url).toBe("https://example.com/");
     expect(web.destination).toBeUndefined();
     expect(nothing.destination).toBeUndefined();
+  });
+
+  it("can fit all kinds of parts into the window", () => {
+    const pdf = withPages(2);
+    const [straight, turned] = pdf.pages;
+    const area = { x: 10, y: 20, width: 30, height: 40 };
+
+    turned.rotation = 90;
+
+    const places: Destination[] = [straight, turned].flatMap(page => [
+      { page, fit: "FitB" as const },
+      { page, y: 30, x: page === turned ? 5 : undefined, fit: "FitBH" as const },
+      { page, x: 10, y: page === turned ? 5 : undefined, fit: "FitV" as const },
+      { page, x: 10, y: page === turned ? 5 : undefined, fit: "FitBV" as const },
+      { page, ...area, fit: "FitR" as const },
+      { page, x: 10, y: 20, fit: "FitR" as const },
+    ]);
+
+    for (const place of places) {
+      pdf.bookmarks.add({ title: "x", ...place });
+    }
+
+    const written = [...pdf.bookmarks].map(({ dict }) =>
+      (dict.array("Dest") ?? [])
+        .slice(1)
+        .map(value => (value instanceof PdfName ? value.text : value)),
+    );
+    const read = [...reload(pdf).bookmarks].map(({ destination }) => {
+      const { page, ...place } = destination!;
+
+      return place;
+    });
+
+    // The file counts from the bottom left corner of the page
+    expect(written.slice(0, 6)).toEqual([
+      ["FitB"],
+      ["FitBH", 70],
+      ["FitV", 10],
+      ["FitBV", 10],
+      ["FitR", 10, 40, 40, 80],
+      ["FitR", 10, 0, 200, 80],
+    ]);
+    expect(read.slice(0, 6)).toEqual([
+      { fit: "FitB" },
+      { y: 30, fit: "FitBH" },
+      { x: 10, fit: "FitV" },
+      { x: 10, fit: "FitBV" },
+      { ...area, fit: "FitR" },
+      { x: 10, y: 20, width: 190, height: 80, fit: "FitR" },
+    ]);
+    // What is at the left edge of a page that lies on its side is at its bottom in the file
+    expect(written.slice(6)).toEqual([
+      ["FitB"],
+      ["FitBH", 5],
+      ["FitV", 5],
+      ["FitBV", 5],
+      ["FitR", 20, 10, 60, 40],
+      ["FitR", 20, 10, 200, 100],
+    ]);
+    expect(read.slice(6)).toEqual([
+      { fit: "FitB" },
+      { x: 5, fit: "FitBH" },
+      { y: 5, fit: "FitV" },
+      { y: 5, fit: "FitBV" },
+      { ...area, fit: "FitR" },
+      { x: 10, y: 20, width: 90, height: 180, fit: "FitR" },
+    ]);
   });
 
   it("have a look", () => {
@@ -273,12 +341,15 @@ describe("bookmarks", () => {
           ...ONE_PAGE,
           1: `<</Pages 2 0 R/Outlines 4 0 R/Dests<</Old[3 0 R/Fit]>>
             /Names<</Dests<</Kids[<</Names[(new)<</D[3 0 R/XYZ 0 100 0]>>]>>]>>>>>>`,
-          4: "<</First 5 0 R/Last 9 0 R>>",
+          4: "<</First 5 0 R/Last 12 0 R>>",
           5: "<</Title(action)/A<</S/GoTo/D[3 0 R/XYZ null 90 null]>>/Next 6 0 R>>",
           6: "<</Title(string)/Dest(new)/Next 7 0 R>>",
           7: "<</Title(name)/Dest/Old/Next 8 0 R>>",
           8: "<</Title(number)/Dest[0/FitH 80]/Next 9 0 R>>",
-          9: "<</Title(circle)/Dest[99 0 R/Fit]/Next 5 0 R>>",
+          9: "<</Title(area)/Dest[3 0 R/FitR 30 90 10 40]/Next 10 0 R>>",
+          10: "<</Title(damaged)/Dest[3 0 R/FitR 30 null 10 40]/Next 11 0 R>>",
+          11: "<</Title(unknown)/Dest[3 0 R/Other 30]/Next 12 0 R>>",
+          12: "<</Title(circle)/Dest[99 0 R/Fit]/Next 5 0 R>>",
         },
       }),
     );
@@ -287,8 +358,11 @@ describe("bookmarks", () => {
     expect([...pdf.bookmarks].map(({ title, destination }) => [title, destination])).toEqual([
       ["action", { page, y: 10 }],
       ["string", { page, x: 0, y: 0 }],
-      ["name", { page, fit: "page" }],
-      ["number", { page, y: 20, fit: "width" }],
+      ["name", { page, fit: "Fit" }],
+      ["number", { page, y: 20, fit: "FitH" }],
+      ["area", { page, x: 10, y: 10, width: 20, height: 50, fit: "FitR" }],
+      ["damaged", { page, fit: "Fit" }],
+      ["unknown", { page, fit: "Fit" }],
       ["circle", undefined],
     ]);
   });
@@ -435,6 +509,26 @@ describe("addPagesFrom", () => {
 
     return pdf;
   }
+
+  // Bookmarks to an area of a page showed the whole page after documents were merged
+  it("keeps what bookmarks show of a page", () => {
+    const other = withPages(1);
+    const place = { page: other.pages[0], x: 10, y: 20, width: 30, height: 40 };
+
+    other.bookmarks.add({ title: "area", ...place, fit: "FitR" });
+    other.bookmarks.add({ title: "height", page: other.pages[0], x: 10, fit: "FitV" });
+
+    const pdf = PdfDocument.create();
+
+    pdf.addPagesFrom(other);
+
+    const [page] = pdf.pages;
+
+    expect([...pdf.bookmarks].map(({ destination }) => destination)).toEqual([
+      { ...place, page, fit: "FitR" },
+      { page, x: 10, fit: "FitV" },
+    ]);
+  });
 
   it("brings everything of a whole document", () => {
     const pdf = withPages(1);

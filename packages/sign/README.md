@@ -17,19 +17,25 @@ const bytes = await sign(PdfDocument.load(file), { signer, reason: "Approved" })
 And it says who has signed a file, and if it was changed after that:
 
 ```ts
-import { checkSignatures } from "@kradat/sign";
+import { checkSignatures, readCertificates } from "@kradat/sign";
 
-for (const { isIntact, certificate, date } of await checkSignatures(contractFile)) {
-  console.log(certificate?.name, date, isIntact);
+const signatures = await checkSignatures(contractFile, {
+  trustedCertificates: readCertificates(authoritiesFile),
+  checkRevocation: "online",
+});
+
+for (const signature of signatures) {
+  console.log(signature.certificate?.name, signature.isIntact, signature.isTrusted);
 }
 ```
 
-**Anyone can make a certificate with any name.** This package does not check if a certificate can be trusted:
-see [Find out who it was](https://vimutti77.github.io/kradat/guides/signatures.html#find-out-who-it-was).
+**Anyone can make a certificate with any name.** `isTrusted` is only true if somebody whom you trust vouches for it,
+and has not revoked that: see [Find out who it was](https://vimutti77.github.io/kradat/guides/signatures.html#find-out-who-it-was).
 
 It reads `.p12` and `.pfx` files, also old ones from Windows, and works with keys from Web Crypto, from
-cloud services and on cards. A timestamp server can confirm the date. See
-[Signatures](https://vimutti77.github.io/kradat/guides/signatures.html) for all of it.
+cloud services and on cards. A timestamp server can confirm the date, and signatures can be
+[checked for years](https://vimutti77.github.io/kradat/guides/signatures.html#keep-signatures-checkable-for-years),
+also after the certificates have expired. See [Signatures](https://vimutti77.github.io/kradat/guides/signatures.html) for all of it.
 
 ## License
 

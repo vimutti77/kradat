@@ -63,7 +63,11 @@ export class TrueTypeFont implements FontFile {
     );
 
     if (this.tables.has("CFF2")) {
-      throw new PdfError("unsupported", "Fonts with outlines in the CFF2 format are not supported");
+      throw new PdfError(
+        "unsupported",
+        "This font has many looks, in the format CFF2. It needs the package @kradat/variable-fonts, " +
+          "as in Font.load(variableFont(file, { wght: 700 }))",
+      );
     }
 
     if (missing.length) {

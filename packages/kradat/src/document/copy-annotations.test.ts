@@ -1,9 +1,10 @@
 /** How links, comments and form fields get from one document to another. */
 
-import { makePdf, ONE_PAGE } from "@kradat/test-utils";
+import { makePdf, ONE_PAGE, streamSource, textOf } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 
-import { deref, PdfDict } from "../syntax/values";
+import { decodeStream } from "../syntax/filters";
+import { deref, PdfDict, PdfStream, PdfString } from "../syntax/values";
 import { PdfDocument } from "./document";
 import type { PdfPage } from "./page";
 
@@ -22,6 +23,40 @@ function withFields(...names: string[]): PdfDocument {
   }
 
   return pdf;
+}
+
+const LEFT = "/NeedAppearances true";
+
+/** A document with a field that shows "old" on red, whatever its value is */
+const outdated = (name: string, form = "", value = `(${name})`) =>
+  PdfDocument.load(
+    makePdf({
+      objects: {
+        ...ONE_PAGE,
+        1: `<</Type/Catalog/Pages 2 0 R/AcroForm<</Fields[4 0 R]/DA(/F1 8 Tf)/DR 6 0 R${form}>>>>`,
+        3: "<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 100]/Annots[4 0 R]>>",
+        4: `<</T(${name})/FT/Tx/V${value}/AP<</N 5 0 R>>/Type/Annot/Subtype/Widget/Rect[0 0 100 20]>>`,
+        5: streamSource(
+          "1 0 0 rg 0 0 100 20 re f /Tx BMC (old) Tj EMC",
+          "/Type/XObject/Subtype/Form/BBox[0 0 100 20]",
+        ),
+        6: "<</Font<</F1<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>>>>>",
+      },
+    }),
+  );
+
+/** What the fields show, and "viewer" if that is left to the viewer */
+function shownIn(pdf: PdfDocument): string[] {
+  const again = reload(pdf);
+  const fields = [...again.form].map(({ places: [{ dict }] }) => {
+    const look = dict.dict("AP")?.get("N");
+    const content = look instanceof PdfStream ? textOf(decodeStream(look).data) : "";
+
+    // What is kept of the old drawing is a form in the new one
+    return `${/1 0 0 rg| Do/.test(content) ? "red " : ""}${/\((.*)\) Tj/.exec(content)?.[1]}`;
+  });
+
+  return again.catalog.dict("AcroForm")?.has("NeedAppearances") ? [...fields, "viewer"] : fields;
 }
 
 /** The names of the fields on a page */
@@ -70,6 +105,44 @@ describe("adding the pages of a document with a form", () => {
     const kids = deref(top) instanceof PdfDict ? (deref(top) as PdfDict).array("Kids") : [];
 
     expect((kids ?? []).length).toBeLessThan(2);
+  });
+
+  it("lets buttons send and empty the same fields as before", () => {
+    const other = withFields("name", "address.city", "phone");
+    const place = { page: other.pages[0], x: 10, y: 50, width: 50, height: 20 };
+    const names = ["name", "address.city", "address", "phone", "addressee"];
+    const submit = { type: "SubmitForm", url: "https://example.com" } as const;
+    const first = other.form.addButton("send", { ...place, action: { ...submit, fields: names } });
+    const second = other.form.addButton("reset", {
+      ...place,
+      action: { type: "ResetForm", fields: ["name"] },
+    });
+    const action = first.dict.dict("A")!;
+
+    other.form.addButton("all", { ...place, action: { type: "ResetForm" } });
+    // Several buttons can do the same, and more than one thing
+    other.form.addButton("same", place).dict.set("A", other.objects.add(action));
+    first.dict.set("A", other.objects.refOf(action));
+    action.set("Next", second.dict.raw("A"));
+    // Some go in circles
+    second.dict.dict("A")!.set("Next", first.dict.raw("A"));
+
+    const pdf = withFields("name", "address.city");
+
+    pdf.addPagesFrom(other);
+
+    const { form } = reload(pdf);
+    const fieldsOf = (dict: PdfDict | undefined) =>
+      dict?.array("Fields")?.map(item => (item instanceof PdfString ? item.text : ""));
+    const changed = ["name (2)", "address (2).city", "address (2)", "phone", "addressee"];
+    const sending = form.button("send").dict.dict("A");
+
+    expect(fieldsOf(sending)).toEqual(changed);
+    expect(fieldsOf(sending?.dict("Next"))).toEqual(["name (2)"]);
+    expect(fieldsOf(form.button("same").dict.dict("A"))).toEqual(changed);
+    expect(fieldsOf(form.button("reset").dict.dict("A"))).toEqual(["name (2)"]);
+    expect(form.button("all").dict.dict("A")?.has("Fields")).toBe(false);
+    expect(fieldsOf(action)).toEqual(names);
   });
 
   it("gives two copies of a page fields of their own", () => {
@@ -124,12 +197,52 @@ describe("adding the pages of a document with a form", () => {
     // The name of the font means another one in this document
     expect(field.dict.text("DA")).toBe("0 0 1 rg /F12 8 Tf");
     expect(field.dict.number("Q")).toBe(2);
-    expect(pdf.catalog.dict("AcroForm")?.bool("NeedAppearances")).toBe(true);
-
     const fonts = reload(pdf).catalog.dict("AcroForm")?.dict("DR")?.dict("Font");
 
     expect(fonts?.dict("F1")?.name("BaseFont")).toBe("Courier");
     expect(fonts?.dict("F12")?.name("BaseFont")).toBe("Times-Roman");
+  });
+
+  it("draws fields that a document leaves to the viewer, which would draw all others anew", () => {
+    const pdf = outdated("a");
+
+    // With other edges and check marks than before
+    pdf.addPagesFrom(outdated("b", LEFT));
+    pdf.addPagesFrom(outdated("c"));
+    expect(shownIn(pdf)).toEqual(["red old", "b", "red old"]);
+
+    // It still counts what the file draws around the text
+    pdf.form.textField("a").value = "new";
+    expect(shownIn(pdf)).toEqual(["red new", "b", "red old"]);
+
+    const merged = PdfDocument.merge([outdated("a", LEFT), outdated("b", LEFT), outdated("c")]);
+
+    expect(shownIn(merged)).toEqual(["a", "b", "red old"]);
+  });
+
+  it("removes the form in the old format, which some viewers show instead of all fields", () => {
+    const pdf = outdated("a", `${LEFT}/XFA(old)`);
+
+    pdf.addPagesFrom(outdated("b", LEFT));
+    expect(reload(pdf).catalog.dict("AcroForm")?.has("XFA")).toBe(false);
+  });
+
+  it("leaves fields to the viewer if all documents do, or if there are letters without a font", () => {
+    const thai = "<FEFF0E01>";
+
+    expect(shownIn(PdfDocument.merge([outdated("a", LEFT)]))).toEqual(["red old", "viewer"]);
+    expect(shownIn(PdfDocument.merge([outdated("a", LEFT), outdated("b", LEFT)]))).toEqual([
+      ...["red old", "red old", "viewer"],
+    ]);
+    // Without fields, there is nothing to draw
+    expect(shownIn(PdfDocument.merge([outdated("a"), withFields()]))).toEqual(["red old"]);
+
+    for (const documents of [
+      [outdated("a"), outdated("b", LEFT, thai)],
+      [outdated("b", LEFT, thai), outdated("a")],
+    ]) {
+      expect(shownIn(PdfDocument.merge(documents))).toEqual(["red old", "red old", "viewer"]);
+    }
   });
 
   it("takes a signature field, but not the signature, which is broken in another document", () => {

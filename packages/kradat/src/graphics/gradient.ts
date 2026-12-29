@@ -5,7 +5,7 @@ import type { ObjectStore } from "../syntax/store";
 import { PdfDict, PdfName, type PdfRef } from "../syntax/values";
 import { type Color, componentsOf, toInk } from "./color";
 import { roundMatrix } from "./content";
-import { type Box, Matrix } from "./matrix";
+import { type Box, Matrix, type Point } from "./matrix";
 
 /** A color of a gradient, and where it is: from 0 for the start to 1. Without that, they are spread evenly */
 export type GradientStop = Color | { color: Color; at: number };
@@ -28,6 +28,8 @@ export interface RadialGradient {
    * only there, as in CSS, and a circle does not get to it. Defaults to `sides`
    */
   to?: "sides" | "corners";
+  /** Where the first color is, instead of the middle: from -1 for the left or the top to 1 */
+  focus?: Point;
   linear?: never;
 }
 
@@ -85,7 +87,8 @@ export class DocumentGradients {
     }
 
     const isLinear = gradient.linear !== undefined;
-    const key = JSON.stringify([isLinear, stops]);
+    const focus = this.focusOf(isLinear ? undefined : gradient.focus);
+    const key = JSON.stringify([isLinear, stops, focus]);
     let ref = this.refs.get(key);
 
     if (!ref) {
@@ -94,7 +97,7 @@ export class DocumentGradients {
           ShadingType: isLinear ? 2 : 3,
           ColorSpace: PdfName.of(SPACES[stops[0].color.length]),
           // One long, or with a radius of 1. The matrix makes it as large as what it fills
-          Coords: isLinear ? [0, 0, 1, 0] : [0, 0, 0, 0, 0, 1],
+          Coords: isLinear ? [0, 0, 1, 0] : [...focus, 0, 0, 0, 1],
           Function: functionOf(stops),
           Extend: [true, true],
         }),
@@ -124,6 +127,27 @@ export class DocumentGradients {
     }
 
     return pattern;
+  }
+
+  /** Where the first color is, in a circle around 0, 0 with a radius of 1. */
+  private focusOf({ x, y }: Point = { x: 0, y: 0 }): [x: number, y: number] {
+    const distance = Math.hypot(x, y);
+
+    if (distance < 1) {
+      return [x, y];
+    }
+
+    // On the edge, there would be nothing on one side of it (8.7.4.5.4)
+    const message = `The focus of a gradient is inside of its circle, not at ${x}, ${y}`;
+    const scale = 0.99 / distance;
+
+    this.context.report(
+      new PdfError("invalid-use", message),
+      [message],
+      ". It is at the next place that it can have",
+    );
+
+    return Number.isFinite(scale) && scale > 0 ? [x * scale, y * scale] : [0, 0];
   }
 
   /** All colors with their places, from 0 to 1. None if there are no colors. */

@@ -22,6 +22,8 @@ export interface ColorSpace {
   readonly plain?: "gray" | "rgb";
   /** What the numbers mean exactly, or what `toRgb` gives: an ICC profile */
   readonly profile?: Uint8Array;
+  /** What the numbers of inks mean exactly. Not what `toRgb` gives, and long, so it is read later */
+  readonly readInkProfile?: () => Uint8Array;
   /** The color until content chooses one. Zeros, if there is none here */
   readonly initial?: readonly number[];
   /** The numbers of the smallest and the largest sample, for each component */
@@ -43,7 +45,7 @@ export const GRAY: ColorSpace = {
   toRgb: ([gray]) => [gray, gray, gray],
 };
 
-const RGB: ColorSpace = {
+export const RGB: ColorSpace = {
   components: 3,
   plain: "rgb",
   ranges: unitRanges(3),
@@ -92,7 +94,7 @@ function mixInks(part: number, cyan: number, magenta: number, yellow: number, bl
   return (both + all * yellow) * (1 - black * BLACK_INK);
 }
 
-const CMYK: ColorSpace = {
+export const CMYK: ColorSpace = {
   components: 4,
   initial: [0, 0, 0, 1],
   ranges: unitRanges(4),
@@ -213,7 +215,7 @@ function iccSpace(
   }
 
   if (!space.plain) {
-    return space;
+    return { ...space, readInkProfile: () => decodeStream(value).data };
   }
 
   const profile = decodeStream(value).data;

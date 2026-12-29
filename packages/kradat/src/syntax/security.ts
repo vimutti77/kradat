@@ -4,7 +4,7 @@ import { ascii, randomBytes, sameBytes } from "./bytes";
 import { decryptCbc, encryptCbc, md5, sha256, sha384, sha512 } from "./crypto";
 import { PdfError } from "./errors";
 import { encodeText } from "./text-string";
-import { deref, isName, PdfDict, PdfName, PdfStream, PdfString, type PdfValue } from "./values";
+import { isName, PdfDict, PdfName, PdfStream, PdfString, type PdfValue } from "./values";
 
 type Method = "none" | "rc4" | "aes-128" | "aes-256";
 
@@ -249,32 +249,24 @@ function passwordBytes(password: string, revision: number): Uint8Array[] {
   return [encodeText(password), encoder.encode(password)];
 }
 
-/** How deep values in the encryption dictionary can be in each other. It takes 3 */
-const MAX_DEPTH = 8;
-
 /**
  * The encryption dictionary with everything that it refers to in it. Other objects can be encrypted
  * themselves, and then nobody could find out how to read them.
+ *
+ * Damaged files can refer to anything there, also to a page, and through it to the whole file. But the
+ * only dictionaries it can have are `CF`, and those in `CF` (tables 20, 21 and 25).
  */
-function inOne(value: PdfValue, depth = 0): PdfValue {
-  const target = deref(value);
-
-  if (depth > MAX_DEPTH) {
-    return null;
-  }
-
-  if (Array.isArray(target)) {
-    return target.map(item => inOne(item, depth + 1));
-  }
-
-  return target instanceof PdfDict ? dictInOne(target, depth) : target;
-}
-
-function dictInOne(dict: PdfDict, depth = 0): PdfDict {
+function inOne(dict: PdfDict, depth = 0): PdfDict {
   const copy = new PdfDict();
 
-  for (const [key, item] of dict.entries()) {
-    copy.set(key, inOne(item, depth + 1));
+  for (const key of dict.keys()) {
+    const value = dict.get(key);
+
+    if (!(value instanceof PdfDict)) {
+      copy.set(key, value instanceof PdfStream || Array.isArray(value) ? undefined : value);
+    } else if (depth === 1 || (depth === 0 && key === "CF")) {
+      copy.set(key, inOne(value, depth + 1));
+    }
   }
 
   return copy;
@@ -307,7 +299,7 @@ export class Security {
 
   /** Read an encryption dictionary. Throws `password` if the password is not right. */
   static open(inFile: PdfDict, id: Uint8Array, password = ""): Security {
-    const dict = dictInOne(inFile);
+    const dict = inOne(inFile);
     const version = dict.number("V") ?? 0;
     const revision = dict.number("R") ?? 0;
 

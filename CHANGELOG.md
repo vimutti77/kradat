@@ -12,27 +12,53 @@ still change, and this says what you have to change then.
 - **To change:** `annotation.type` and the `style` of `addMarkup()` have the names of PDF files, as tags and
   attachments do: `Highlight`, `Underline`, `StrikeOut`, `Squiggly`, `Link` and `Stamp` instead of the same with a small
   first letter, `Text` instead of `note`, and `FreeText` instead of `textBox`.
+- **To change:** `blend` and the `fit` of links and bookmarks have the names of PDF files as well: `Multiply` instead of
+  `multiply`, `ColorDodge` instead of `color-dodge`, `Fit` instead of `page`, and `FitH` instead of `width`. The `fit` of
+  images stays as it is.
 - **To change:** wrong values for drawings and comments, such as the color `#red`, an `opacity` of 2, or an image that is
   damaged, are no longer an error in production, but [a warning](docs/documents.md#what-is-no-reason-to-stop), and
   something else takes their place. Throw them in `onError` if they have to stop your program.
 - **To change:** `readText(page)` takes the place of `page.readText()`, and `findText(pdf, query)` that of `pdf.find(query)`.
-  Import them from `kradat`. They are functions now, so that bundlers leave them out of apps that do not read: these load
-  18 KB less, with gzip.
+  Import them from `kradat`. They are functions now, so that bundlers leave them out of apps that do not read: 10 KB
+  with gzip for text, and 28 KB for images.
 - New: [PDF/A](docs/pdf-a.md), for documents that are kept for years, and for invoices with XML such as Factur-X. The
-  new package `@kradat/standards` makes them with `pdf.standards = ["PDF/A-3u"]`, and says what is not allowed.
+  new package `@kradat/standards` makes them with `verifyStandards(pdf, ["PDF/A-3u"])`, and says what is not allowed.
+- New: [PDF/UA](docs/accessibility.md#pdfua-check-it), the standard for documents that everyone can read. With `PDF/UA-1`,
+  `verifyStandards()` says what is missing, such as the label of a form field.
 - New: [tags for screen readers](docs/accessibility.md). `PdfDocument.create({ tagged: true })` makes documents that
   have them, and `tag` and `alt` say what a drawing is. There are also tags for tables of contents and footnotes.
+- New: [bold, narrow and other looks of variable fonts](docs/drawing.md#one-file-for-many-looks), such as most of Google
+  Fonts, with the new package `@kradat/variable-fonts`: `Font.load(variableFont(file, { wght: 700 }))`.
 - What is drawn on a file that has tags gets one too, so that screen readers find it.
   `PdfDocument.load(file, { autoTag: false })` leaves that to you. Tags go together with the page or the comment that they
   are for.
+- New: pages [take their tags along](docs/accessibility.md#merge-and-split) when they are copied, merged and moved. Use
+  `keepTags: false` for `merge()` and `extractPages()` if nobody needs them. If only some of the files have tags, there is
+  a warning about the pages without any.
+- Documents from `extractPages()` keep the `language`, and those from `merge()` do if all files have the same one, or if they
+  have tags.
+- What you draw on a file of Acrobat that has tags is read after the rest of it, and not in a second document next to it.
 - Pages and pictures from a file with tags no longer lead to the tags of something else in another document.
 - New: [numbers of pages](docs/documents.md#number-the-pages) such as "iv" or "A-3", for viewers. Merged pages keep those
   that they had, or go on with the others with `continuePageLabels: true`.
-- New: [`readImages(page)`](docs/reading-text.md#images) gets the images out of a document, as JPEG and PNG files.
+- New: [`readImages(page)`](docs/reading-text.md#images) gets the images out of a document, as JPEG and PNG files. It
+  reads scans of all kinds, also those with JBIG2, and makes PNG files of JPEG 2000 images as well, which few programs
+  open. If a part of an image is missing, there is a warning, and `maxPixels` allows larger ones.
 - New: a text, or a part of it, can have a [`link`](docs/annotations.md#add-links), also on a stamp. `linkStyle` says how
   links look.
 - New: shapes, lines and text can have [gradients](docs/drawing.md#gradients), such as
   `fill: { linear: ["#06c", "#0cf"] }`, or `radial`.
+- New: SVG files, with the new package `@kradat/svg`: `drawSvg(page, file, { x: 40, y: 40, width: 200 })`.
+- New: shapes can be full of [a drawing that is repeated](docs/drawing.md#patterns): `fill: { pattern, width, height }`.
+- New: letters can have a line around them, with `outline`.
+- New: groups have a `mask`, which shows some parts of them more than others. With `isolate`, what is in them does not
+  mix with what is behind them.
+- New: [buttons in forms](docs/forms.md#a-button) that send, empty or print a form, or open a page. `readFdf()` reads on
+  the server what they send.
+- Fields that are added with a value get it back when somebody empties the form.
+- New: links and bookmarks can fit [all kinds of parts](docs/documents.md#bookmarks) of a page into the window, such as an area with
+  `FitR`. Bookmarks of other programs that do so no longer show the whole page after documents were merged.
+- Links and bookmarks to a place with a number like `NaN` no longer make it impossible to save the document in production.
 - New: [`page.drawTable()`](docs/drawing.md#tables) draws tables, also over several pages, with cells over several
   columns and rows, and pictures in them. Screen readers know what the cells are.
 - New: comments can be [lines, arrows, rectangles, ellipses, polygons and handwriting](docs/annotations.md#highlight-and-comment):
@@ -45,6 +71,7 @@ still change, and this says what you have to change then.
 - Much faster, above all for reading and writing text, and for files with PNG pictures.
 - Documents with thousands of pages, form fields, attachments, links or comments do not take minutes anymore, and texts
   that go on over many pages neither. Merging 300 invoices that have an XML file each took 17 seconds, and takes 0.1 now.
+- WOFF2 fonts, with the new package `@kradat/woff2`: `Font.load(readWoff2(file))`.
 - What documents have in common, such as a logo or a font, is in the file only once after merging them: 300 invoices
   with the same logo were 43 MB, and are 0.3 MB now.
 - New: `readText(page, { columns: false })` reads [row by row](docs/reading-text.md#columns-and-tables), for tables.
@@ -70,15 +97,23 @@ still change, and this says what you have to change then.
 - Accents are on the letter also where a font divides it into several glyphs.
 - Letters that a standard font such as Helvetica does not have were all written as the first of them in production, and over
   each other: "ССССССС" instead of "СУВОРОВ". Now each is written as itself, and many viewers can show it.
-- Some protected files could not be opened anymore after they were saved.
+- Some protected files could not be opened anymore after they were saved, and some damaged ones could not be saved.
 - Lines under a text no longer go on below the space where the text goes on in the next line.
 - A link or a bookmark to a page of another document is an error at once, and not when the document is saved.
 - `pdf.flatten()` leaves form fields above the comments, as viewers show them, and draws the boxes around the check marks
   of files made with TCPDF.
+- Fields for numbers show them as the form asks for it, such as "1,234.50" for the value "1234.5", or in red if they are
+  less than zero.
 - The text of form fields is where Acrobat puts it, and as large. Before, there was less room for it, so that some texts of
   several lines went on in the next line earlier.
 - Flattening also draws lines, shapes, arrows and handwriting of files that do not say how they look. Highlights like
   that are no longer drawn if they are hidden, and a color that does not exist is not an error anymore.
+- New: `flattenLayers(pdf)` [removes hidden layers](docs/drawing.md#remove-hidden-layers) from the file for good, all of
+  them or only some.
+- New: `redact()` [takes names and numbers out](docs/documents.md#black-out-names-and-numbers) of pages for good: text,
+  lines, the pixels of pictures, comments, links and form fields.
+- Merging with a document that leaves it to the viewer how its form fields look no longer changes the look of all other
+  fields. Kradat draws the fields of that document now.
 - `page.drawPage()` with a page of another document leaves hidden layers hidden.
 - Text is not read anymore where a rule such as "layer A, and not layer B" hides it, or in a layer that is only for
   printing. `layer.visible` is right for such layers too.
@@ -88,6 +123,17 @@ still change, and this says what you have to change then.
   until no memory was left.
 - A link that a stamp gets later is no longer in the corner of a page if the drawing with the stamp was left out.
 - An empty path with a gradient no longer covers all of the page, and a `scale` that is not a number no longer damages it.
+- New: `checkSignatures()` finds out if [somebody that you trust](docs/signatures.md#find-out-who-it-was) vouches for who has
+  signed, with the option `trustedCertificates`. `checkRevocation` says how to find out if they have
+  [revoked the certificate](docs/signatures.md#revoked-certificates), and what nobody knows is not trusted.
+- New: signatures that can be [checked for years](docs/signatures.md#keep-signatures-checkable-for-years), also after the
+  certificates have expired: the `level` `B-LT` or `B-LTA` for `sign()`, and `extendSignatures()` for files that are
+  signed already. `addTimestamp()` confirms when a document was there.
+- New: comments can have [answers](docs/annotations.md#read-change-and-remove) with `annotation.reply()`, and `addFile()` puts
+  a file on a page. `annotation.file` reads one.
+- Flattening comments leaves files on a page as they are, like links. Only their paper clip was left, and nobody could open
+  the file anymore. It also no longer gives back answers that are gone with their comment.
+- A date that is none, such as `new Date("")`, no longer stops production. It is left out with a warning.
 
 ## 0.1.0
 

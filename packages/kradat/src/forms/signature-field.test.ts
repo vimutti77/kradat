@@ -51,6 +51,12 @@ describe("PdfSignatureField", () => {
     // Half as large as the drawing
     expect(line.box.x).toBeCloseTo(20, 1);
     expect(line.box.height).toBeLessThan(15);
+
+    // Nobody can see this one, whatever it shows
+    const hidden = pdf.form.addSignatureField("hidden", { page: pdf.pages[0] });
+
+    hidden.setLook(stamp);
+    expect(hidden.dict.has("AP")).toBe(false);
   });
 
   it("cannot be filled", () => {

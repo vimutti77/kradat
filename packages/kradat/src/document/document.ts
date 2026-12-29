@@ -31,18 +31,24 @@ import { PdfBookmarks } from "./bookmarks";
 import { DocumentContext } from "./context";
 import { PdfInfo } from "./info";
 import { PdfLayers } from "./layers";
+import { moveTags } from "./order-tags";
 import { PdfPage, type Rotation } from "./page";
 import { type PageLabels, PageNumbers } from "./page-labels";
 import { type PageSize, sizeOf } from "./page-size";
 import { PageTree } from "./page-tree";
 import { saveSigned, type SignatureOptions, type SignBytes } from "./save-signed";
 import {
-  checkNames,
+  type CheckedDocument,
   claimedStandards,
   claimStandards,
+  isArchive,
   type PdfStandard,
+  type StandardCheck,
   standardError,
 } from "./standards";
+
+/** More are too many for a message */
+const MAX_PARTS = 10;
 
 export interface CreateOptions {
   /** What other packages add, such as writing systems and image formats */
@@ -99,6 +105,15 @@ export interface AddPageOptions {
   continuePageLabels?: boolean;
 }
 
+export interface MergeOptions
+  extends Pick<AddPagesFromOptions, "continuePageLabels">, Pick<CreateOptions, "onError"> {
+  /**
+   * Whether the tags for screen readers come along. Defaults to true. With `false`, the file is
+   * smaller
+   */
+  keepTags?: boolean;
+}
+
 export interface SaveOptions {
   /**
    * Write the changes behind the original file, which stays as it is. That is fast, and
@@ -139,8 +154,9 @@ export class PdfDocument {
   private isListShared = false;
   /** Differs from that of the file after `protect()` and `unprotect()` */
   private security: Security | undefined;
-  /** What `save()` has to check, because the caller asked for it */
+  /** What `save()` has to check again, because the file says it */
   private followed: readonly PdfStandard[] = [];
+  private standardCheck: StandardCheck | undefined;
   /** Whether a signature is being made, which the file is waiting for */
   private isSigning = false;
 
@@ -151,19 +167,22 @@ export class PdfDocument {
     const { catalog } = this;
     const { objects } = context;
 
-    this.info = new PdfInfo(objects, catalog);
+    this.info = new PdfInfo(objects, catalog, context);
     this.attachments = new PdfAttachments(context, catalog);
     this.bookmarks = new PdfBookmarks({
       ...{ objects, catalog, pages: () => this.pages },
       report: (...about) => context.report(...about),
     });
-    this.layers = new PdfLayers(objects, catalog);
+    this.layers = new PdfLayers(context, catalog);
     this.form = new PdfForm(context);
     this.security = objects.security;
     this.tree = new PageTree(objects, catalog);
     this.pageList = this.tree.entries.map(entry => new PdfPage(this.context, entry));
     this.numbers = new PageNumbers(catalog, () => this.pageList.length);
     context.pages = () => this.pageList;
+    context.tree = this.tree;
+    context.form = this.form;
+    context.info = this.info;
   }
 
   /**
@@ -185,19 +204,33 @@ export class PdfDocument {
    * them has others than 1, 2, 3. With `continuePageLabels`, the others go on with those of the
    * first. Pictures and fonts that are the same in several of them are in it only once.
    *
+   * If one of them has tags for screen readers, the document has them too. Pages without any are left
+   * out by screen readers, so there is a warning that says which.
+   *
    * @param sources Files, or documents that are open, in this order
    */
   static merge(
     sources: ReadonlyArray<PdfDocument | Uint8Array | ArrayBuffer>,
-    { continuePageLabels = false }: Pick<AddPagesFromOptions, "continuePageLabels"> = {},
+    { continuePageLabels = false, keepTags = true, onError }: MergeOptions = {},
   ): PdfDocument {
-    const pdf = PdfDocument.create();
+    const documents = sources.map(source =>
+      source instanceof PdfDocument ? source : PdfDocument.load(source),
+    );
+    const tagged = keepTags && documents.some(document => document.tagged);
+    const languages = new Set(documents.map(document => document.mainLanguage));
+    const pdf = PdfDocument.create({ tagged, onError });
+    const untagged: number[] = [];
 
-    for (const [i, source] of sources.entries()) {
-      pdf.addPagesFrom(source instanceof PdfDocument ? source : PdfDocument.load(source), {
-        continuePageLabels: continuePageLabels && i > 0,
-      });
+    // Tags can say that a part is in another language
+    if (tagged || languages.size === 1) {
+      pdf.language = [...languages].find(language => language !== undefined);
     }
+
+    for (const [i, document] of documents.entries()) {
+      pdf.copyPagesFrom(document, { continuePageLabels: continuePageLabels && i > 0 }, untagged);
+    }
+
+    pdf.warnOfUntagged(untagged);
 
     return pdf;
   }
@@ -323,31 +356,39 @@ export class PdfDocument {
   }
 
   /**
-   * The standards that the document says it follows, such as `PDF/A-3u`. To set them, the document
-   * needs the plugin of `@kradat/standards`.
+   * The standards that the document says it follows, such as `PDF/A-3u`. For a file that you have
+   * opened, that does not mean that it is true.
    *
-   * Set `PDF/A-3u` for a document that is to be kept for years. `save()` then adds what the standard
-   * asks for. If there is something in the document that it does not allow, that is a `PdfError` with
-   * the code `standard`, or `onError` decides. For a file that you have opened, nothing is checked
-   * until you set them.
+   * `verifyStandards()` of `@kradat/standards` makes documents that follow them.
    */
   get standards(): string[] {
-    return this.followed.length > 0 ? [...this.followed] : claimedStandards(this.info);
+    return claimedStandards(this.info);
   }
 
-  set standards(value: readonly PdfStandard[]) {
-    checkNames(value);
+  /**
+   * Say in the file which standards it follows: those that `check` finds nothing against. `save()`
+   * asks it again, because the document can change until then. This is for `verifyStandards()` of
+   * `@kradat/standards`, which knows the rules.
+   *
+   * @returns Those that it says now
+   */
+  claimStandards(standards: readonly PdfStandard[], check: StandardCheck): PdfStandard[] {
+    this.context.settle();
+    // Otherwise nobody would look at pages that a damaged file has, but does not list
+    this.tree.repair();
+    this.followed = [];
 
-    if (value.length === 0) {
-      claimStandards(this.info, []);
-    } else if (!this.context.plugins.followStandards) {
-      throw new PdfError(
-        "invalid-use",
-        `${value.join(" and ")} needs @kradat/standards: PdfDocument.create({ plugins: [standards()] })`,
-      );
-    }
+    const passed = this.checkStandards(
+      standards,
+      check,
+      this.isUpdated,
+      "\nIt does not say that it is",
+    );
 
-    this.followed = [...value];
+    this.followed = passed;
+    this.standardCheck = check;
+
+    return [...passed];
   }
 
   /** Add an empty page. */
@@ -395,7 +436,8 @@ export class PdfDocument {
   }
 
   /**
-   * Move a page.
+   * Move a page. Screen readers read it there, too: its tags go with it, except for what goes on from
+   * one page to another, such as a table.
    *
    * @param to The place that it has afterwards: 0 is the first one
    */
@@ -409,16 +451,35 @@ export class PdfDocument {
     const list = this.ownList();
 
     list.splice(to, 0, ...list.splice(index, 1));
+
+    if (this.context.tags && index !== to) {
+      moveTags(this.context.tags, list, to);
+    }
   }
 
   /**
    * Copy the pages of another document to this one, with their links, comments, form fields,
-   * layers, bookmarks and numbers. The attachments come along if all pages do. Signatures do not,
-   * because they are only valid in the document that was signed.
+   * layers, bookmarks and numbers. Their tags come along if this document has tags, and the
+   * attachments if all pages do. Signatures do not, because they are only valid in the document that
+   * was signed.
    *
    * @param source The document to copy from, which stays as it is
    */
   addPagesFrom(source: PdfDocument, options: AddPagesFromOptions = {}): AddedPages {
+    const untagged: number[] = [];
+    const added = this.copyPagesFrom(source, options, untagged);
+
+    this.warnOfUntagged(untagged);
+
+    return added;
+  }
+
+  /** @param untagged Gets the places of pages that need tags here, and have none */
+  private copyPagesFrom(
+    source: PdfDocument,
+    options: AddPagesFromOptions,
+    untagged: number[],
+  ): AddedPages {
     const { pages = [...source.pages.keys()] } = options;
     let at = options.at ?? this.pageList.length;
 
@@ -437,7 +498,37 @@ export class PdfDocument {
 
     this.numbers.all = labels;
 
+    if (this.tagged && !source.tagged) {
+      const first = at - added.pages.length;
+
+      // Nobody misses anything on an empty page
+      untagged.push(
+        ...added.pages.flatMap(({ dict }, i) =>
+          dict.has("Contents") || dict.has("Annots") ? [first + i] : [],
+        ),
+      );
+    }
+
     return added;
+  }
+
+  /** The language of the document, or that of all of its tags */
+  private get mainLanguage(): string | undefined {
+    return this.language ?? this.context.tags?.language;
+  }
+
+  private warnOfUntagged(pages: readonly number[]): void {
+    if (pages.length > 0) {
+      const [have, them] = pages.length === 1 ? ["has", "it"] : ["have", "them"];
+
+      this.context.warn(
+        new PdfError(
+          "tags",
+          `${listPages(pages)} ${have} no tags, so that screen readers leave ${them} out`,
+        ),
+        ["pages without tags"],
+      );
+    }
   }
 
   /**
@@ -450,12 +541,20 @@ export class PdfDocument {
     pages: readonly number[],
     {
       keepPageLabels = true,
+      keepTags = true,
     }: {
       /** Whether viewers show the same numbers as before for the pages. Defaults to true */
       keepPageLabels?: boolean;
+      /**
+       * Whether the tags for screen readers come along. Defaults to true. With `false`, the file is
+       * smaller
+       */
+      keepTags?: boolean;
     } = {},
   ): PdfDocument {
-    const pdf = PdfDocument.create();
+    const pdf = PdfDocument.create({ tagged: keepTags && this.tagged });
+
+    pdf.language = this.mainLanguage;
 
     // Nothing is in front of them, so that going on means to begin with 1
     pdf.addPagesFrom(this, { pages, continuePageLabels: !keepPageLabels });
@@ -493,8 +592,8 @@ export class PdfDocument {
   }
 
   /**
-   * Make form fields and comments a part of the pages, so that nobody can change them. Links stay,
-   * and so do annotations whose look the file does not have.
+   * Make form fields and comments a part of the pages, so that nobody can change them. Links and
+   * files stay, and so do annotations whose look the file does not have.
    */
   flatten(): void {
     for (const page of this.pageList) {
@@ -539,12 +638,21 @@ export class PdfDocument {
 
   /** Whether `save({ incremental: true })` is possible. */
   get canSaveIncrementally(): boolean {
-    return this.store.source?.xrefStart !== undefined && this.security === this.store.security;
+    return (
+      this.store.source?.xrefStart !== undefined &&
+      this.security === this.store.security &&
+      !this.context.isCleaned
+    );
+  }
+
+  /** Whether `save()` adds changes behind the file if nobody says it */
+  private get isUpdated(): boolean {
+    return this.isSigned && this.canSaveIncrementally;
   }
 
   /** The document as a file. */
   save(options: SaveOptions = {}): Uint8Array<ArrayBuffer> {
-    const { incremental = this.isSigned && this.canSaveIncrementally, objectStreams } = options;
+    const { incremental = this.isUpdated, objectStreams } = options;
 
     this.checkSigning();
 
@@ -585,6 +693,7 @@ export class PdfDocument {
             store.security = this.security;
             store.trailer.set("ID", source.trailer.raw("ID"));
             store.rebase(source);
+            this.context.isCleaned = false;
           },
         },
         options,
@@ -616,13 +725,19 @@ export class PdfDocument {
   private write(incremental: boolean, objectStreams?: boolean): WrittenFile {
     const { store, security } = this;
 
-    this.context.settle();
+    this.context.finish();
 
     if (!incremental) {
       this.tree.repair();
     }
 
-    const isFollowed = this.followStandards(incremental);
+    const isFollowed =
+      this.standardCheck !== undefined &&
+      this.followed.length > 0 &&
+      this.checkStandards(
+        ...([this.followed, this.standardCheck, incremental] as const),
+        "\nThe file was saved, but does not say that it is",
+      ).length > 0;
 
     if (!incremental) {
       if (isFollowed) {
@@ -635,6 +750,13 @@ export class PdfDocument {
       return writeFile(store, { objectStreams, security, version });
     }
 
+    if (this.context.isCleaned) {
+      throw new PdfError(
+        "invalid-use",
+        "What was removed is still in the original file, so the whole document has to be written anew",
+      );
+    }
+
     if (security !== store.security) {
       throw new PdfError(
         "invalid-use",
@@ -645,22 +767,71 @@ export class PdfDocument {
     return writeUpdate(store);
   }
 
-  /** @returns Whether there are standards to follow, and the document does it */
-  private followStandards(incremental: boolean): boolean {
-    const { store, context, info, followed } = this;
+  /**
+   * Look which standards the document follows, and say that in its metadata.
+   *
+   * @param outcome What it means for the file if there are others
+   */
+  private checkStandards(
+    standards: readonly PdfStandard[],
+    check: StandardCheck,
+    incremental: boolean,
+    outcome: string,
+  ): PdfStandard[] {
+    const { store, context, info } = this;
+    const document: CheckedDocument = {
+      objects: store,
+      catalog: this.catalog,
+      info,
+      pages: this.tree.entries,
+      describeProperties: () => info.describeProperties(),
+      takeUndescribed: () => context.tags?.takeUndescribed() ?? new Map(),
+      warn: message => context.warn(new PdfError("standard", message), [message]),
+    };
+    const broken: Array<{ standard: PdfStandard; problems: string[] }> = [];
+    const passed: PdfStandard[] = [];
 
-    if (followed.length === 0) {
-      return false;
+    for (const standard of new Set(standards)) {
+      const problems = [
+        ...this.problemsOfFile(standard, incremental),
+        ...check(document, standard),
+      ];
+
+      if (problems.length > 0) {
+        broken.push({ standard, problems });
+      } else {
+        passed.push(standard);
+      }
     }
 
-    const problems: string[] = [];
+    if (broken.length > 0) {
+      const error = standardError(broken);
 
-    if (this.security) {
+      context.report(error, [error.message], outcome);
+    }
+
+    // Others would trust a file that says it, although it is not true
+    claimStandards(info, passed);
+
+    return passed;
+  }
+
+  /** What a standard does not allow in how the file is written, and not in what it has */
+  private problemsOfFile(standard: PdfStandard, incremental: boolean): string[] {
+    const { security, store } = this;
+    const problems: string[] = [];
+    const isForArchives = isArchive(standard);
+
+    if (security && isForArchives) {
       problems.push("The document: it is protected. Remove that with unprotect()");
+    } else if (security?.dict.number("R") === 6) {
+      problems.push('The document: its protection is newer than PDF/UA-1. Use "aes-128"');
+    } else if (security?.permissions.accessibility === false) {
+      problems.push("The document: its protection does not allow screen readers");
     }
 
     if (!incremental) {
-      if (this.isSigned && !this.isSigning) {
+      if (isForArchives && this.isSigned && !this.isSigning) {
         problems.push("The document: it is signed, and that ends when the file is written anew");
       }
     } else if (Number(this.version) > 1.7 || store.source?.prefix.length) {
@@ -669,27 +840,7 @@ export class PdfDocument {
       );
     }
 
-    const document = {
-      objects: store,
-      catalog: this.catalog,
-      pages: this.tree.entries,
-      describeProperties: () => info.describeProperties(),
-    };
-
-    problems.push(...(context.plugins.followStandards?.(document, followed) ?? []));
-
-    const isFollowed = problems.length === 0;
-
-    if (!isFollowed) {
-      const error = standardError(followed, problems);
-
-      context.report(error, [error.message], "\nThe file was saved, but does not say that it is");
-    }
-
-    // Others would trust a file that says it, although it is not true
-    claimStandards(info, isFollowed ? followed : []);
-
-    return isFollowed;
+    return problems;
   }
 
   private get store(): ObjectStore {
@@ -739,6 +890,28 @@ export class PdfDocument {
       );
     }
   }
+}
+
+/** Such as "Pages 2 to 4, 7", from the places of pages. */
+function listPages(places: readonly number[]): string {
+  const parts: Array<[from: number, to: number]> = [];
+
+  for (const place of places) {
+    const last = parts.at(-1);
+
+    if (last?.[1] === place) {
+      last[1]++;
+    } else {
+      parts.push([place + 1, place + 1]);
+    }
+  }
+
+  const shown = parts
+    .slice(0, MAX_PARTS)
+    .map(([from, to]) => (from === to ? from : `${from} to ${to}`));
+  const more = parts.length > MAX_PARTS ? " and others" : "";
+
+  return `${places.length === 1 ? "Page" : "Pages"} ${shown.join(", ")}${more}`;
 }
 
 /** Whether one of the fields, or one below them, has a signature as its value. */

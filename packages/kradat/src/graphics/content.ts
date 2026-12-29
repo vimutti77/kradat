@@ -188,26 +188,28 @@ export interface DrawingState {
   /** 0 for invisible to 1 */
   opacity?: number;
   blend?: BlendMode;
+  /** A group whose brightness says how much can be seen (11.6.5.3) */
+  mask?: PdfRef;
 }
 
-/** How colors mix with what is behind them, as in CSS */
+/** How colors mix with what is behind them (ISO 32000-1, tables 136 and 137) */
 export type BlendMode =
-  | "normal"
-  | "multiply"
-  | "screen"
-  | "overlay"
-  | "darken"
-  | "lighten"
-  | "color-dodge"
-  | "color-burn"
-  | "hard-light"
-  | "soft-light"
-  | "difference"
-  | "exclusion"
-  | "hue"
-  | "saturation"
-  | "color"
-  | "luminosity";
+  | "Normal"
+  | "Multiply"
+  | "Screen"
+  | "Overlay"
+  | "Darken"
+  | "Lighten"
+  | "ColorDodge"
+  | "ColorBurn"
+  | "HardLight"
+  | "SoftLight"
+  | "Difference"
+  | "Exclusion"
+  | "Hue"
+  | "Saturation"
+  | "Color"
+  | "Luminosity";
 
 /** The dictionaries for drawing states. A document has only one for each. */
 export class DrawingStates {
@@ -215,21 +217,21 @@ export class DrawingStates {
 
   constructor(private readonly objects: ObjectStore) {}
 
-  get({ opacity = 1, blend = "normal" }: DrawingState): PdfRef {
-    const key = `${opacity} ${blend}`;
+  get({ opacity = 1, blend = "Normal", mask }: DrawingState): PdfRef {
+    const key = `${opacity} ${blend} ${mask?.num}`;
     let ref = this.refs.get(key);
 
     if (!ref) {
-      ref = this.objects.add(
-        new PdfDict({ CA: opacity, ca: opacity, BM: PdfName.of(blendName(blend)) }),
-      );
+      const dict = new PdfDict({ CA: opacity, ca: opacity, BM: PdfName.of(blend) });
+
+      if (mask) {
+        dict.set("SMask", new PdfDict({ S: PdfName.of("Luminosity"), G: mask }));
+      }
+
+      ref = this.objects.add(dict);
       this.refs.set(key, ref);
     }
 
     return ref;
   }
 }
-
-/** `color-dodge` is `ColorDodge` in PDF files */
-const blendName = (blend: BlendMode): string =>
-  blend.replace(/(?:^|-)([a-z])/g, (_, letter: string) => letter.toUpperCase());

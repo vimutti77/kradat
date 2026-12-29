@@ -119,6 +119,8 @@ interface State {
   scale: number;
   leading: number;
   rise: number;
+  /** Whether letters are filled, are lines, or cut other things off (table 106) */
+  mode: number;
 }
 
 const INITIAL: State = {
@@ -130,14 +132,19 @@ const INITIAL: State = {
   scale: 1,
   leading: 0,
   rise: 0,
+  mode: 0,
 };
 
-class GlyphReader extends ContentWalker<State> {
+export class GlyphReader extends ContentWalker<State> {
   readonly glyphs: PlacedGlyph[] = [];
+  /** Whether to give all glyphs, also signs that nobody knows the text of */
+  protected readonly isExact: boolean = false;
+  /** How far text has gone along its lines, in its own units */
+  protected distance = 0;
   private readonly fonts: FontCache;
   /** Where the next glyph goes, and where the line started */
-  private text = Matrix.identity;
-  private line = Matrix.identity;
+  protected text = Matrix.identity;
+  protected line = Matrix.identity;
 
   constructor(options: ReadOptions) {
     super(options, INITIAL);
@@ -155,7 +162,13 @@ class GlyphReader extends ContentWalker<State> {
     Object.assign(this, { text, line });
   }
 
-  protected override run(operator: string, operands: PdfValue[], resources: PdfDict): void {
+  protected override run(
+    operator: string,
+    operands: PdfValue[],
+    resources: PdfDict,
+    start: number,
+    end: number,
+  ): void {
     const { state } = this;
     const number = (index: number): number => {
       const value = operands[index];
@@ -188,6 +201,9 @@ class GlyphReader extends ContentWalker<State> {
         break;
       case "Ts":
         state.rise = number(0);
+        break;
+      case "Tr":
+        state.mode = number(0);
         break;
       case "Td":
         this.nextLine(number(0), number(1));
@@ -227,7 +243,7 @@ class GlyphReader extends ContentWalker<State> {
 
         break;
       default:
-        super.run(operator, operands, resources);
+        super.run(operator, operands, resources, start, end);
     }
   }
 
@@ -253,6 +269,7 @@ class GlyphReader extends ContentWalker<State> {
   private move(distance: number): void {
     const { font, scale } = this.state;
 
+    this.distance += distance;
     this.text = (
       font?.vertical ? Matrix.translate(0, distance) : Matrix.translate(distance * scale, 0)
     ).then(this.text);
@@ -285,7 +302,7 @@ class GlyphReader extends ContentWalker<State> {
       const text =
         glyph.text === undefined ? (advance === 0 ? "" : "\ufffd") : usualText(glyph.text);
 
-      if (text !== "" && !isHidden) {
+      if ((text !== "" || this.isExact) && !isHidden) {
         const { x, y } = toPage.apply(
           vertical ? { x: 0, y: rise + distance } : { x: distance * scale, y: rise },
         );
@@ -303,7 +320,7 @@ class GlyphReader extends ContentWalker<State> {
           font,
         };
 
-        if (this.isOnPage(placed)) {
+        if (this.isExact || this.isOnPage(placed)) {
           this.glyphs.push(placed);
         }
       }

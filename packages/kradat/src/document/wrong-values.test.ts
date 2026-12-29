@@ -3,6 +3,7 @@
 import { makePng, textOf } from "@kradat/test-utils";
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 
+import type { PdfLink } from "../annotations/annotation";
 import type { Canvas } from "../graphics/canvas";
 import type { Color } from "../graphics/color";
 import type { TableOptions, TableRow } from "../graphics/table";
@@ -78,6 +79,45 @@ const LINES: Case[] = [
     about: "Not lengths of dashes: Infinity, 1",
     outcome: "has no gaps",
     instead: "9 9 l",
+  },
+];
+
+const PATTERNS_AND_OUTLINES: Case[] = [
+  {
+    name: "how far a corner goes",
+    draw: page => page.drawLine({ from: FROM, to: TO, miterLimit: 0 }),
+    about: "is 1 or more, not 0",
+    outcome: "It is 10 instead",
+    instead: "9 9 l",
+  },
+  {
+    name: "the size of what is repeated",
+    draw: page =>
+      page.drawRectangle({
+        ...{ ...BOX, stroke: "#f00" },
+        fill: { pattern: () => undefined, width: Infinity, height: 5 },
+      }),
+    about: "cannot be Infinity × 5 large",
+    outcome: "It is left out",
+    instead: "10 20 30 40 re",
+  },
+  {
+    name: "the line around letters",
+    draw: page =>
+      page.drawText(["a", { text: "b", underline: true }], {
+        ...{ x: 0, y: 0 },
+        outline: { stroke: "#f00", strokeWidth: -1 },
+      }),
+    about: "cannot be -1 wide",
+    outcome: "It is 1 wide instead",
+    instead: "1 0 0 RG",
+  },
+  {
+    name: "the color of the line around letters",
+    draw: page => page.drawText("a", { x: 0, y: 0, outline: { stroke: "#red" } }),
+    about: "Not a color: #red",
+    outcome: "It is black instead",
+    instead: "0 0 0 RG",
   },
 ];
 
@@ -392,6 +432,16 @@ const LEFT_OUT: Case[] = [
     outcome: "left out",
   },
   {
+    name: "the place of what is repeated",
+    draw: page =>
+      page.drawRectangle({
+        ...BOX,
+        fill: { pattern: () => undefined, width: 5, height: 5, x: Number.NaN },
+      }),
+    about: "Not a position or size: NaN",
+    outcome: "left out",
+  },
+  {
     name: "a circle without a radius",
     draw: page => page.drawEllipse({ x: 0, y: 0, radiusX: 5 }),
     about: "needs a radius",
@@ -456,10 +506,22 @@ const COMMENTS: Case[] = [
     about: "needs a radius",
     outcome: "not added",
   },
+  {
+    name: "an answer to a comment that is gone",
+    draw: page => {
+      const note = page.annotations.addNote({ x: 0, y: 0, contents: "Here" });
+
+      note.remove();
+
+      return note.reply("Where?");
+    },
+    about: "not on the page anymore",
+    outcome: "not added",
+  },
 ];
 
 const CASES = [
-  ...[...COLORS, ...LINES, ...TEXTS, ...TABLES],
+  ...[...COLORS, ...LINES, ...PATTERNS_AND_OUTLINES, ...TEXTS, ...TABLES],
   ...[...OTHERS, ...LEFT_OUT, ...COMMENTS],
 ];
 const { NODE_ENV } = process.env;
@@ -556,6 +618,44 @@ describe("values that cannot be", () => {
   }
 });
 
+// It was a `RangeError`, which nobody could decide about
+describe("dates that are none", () => {
+  const wrong = new Date("yesterday");
+  const written: Record<string, (pdf: PdfDocument, date: Date) => Date | undefined> = {
+    "an attachment": (pdf, created) =>
+      pdf.attachments.add("a.txt", new Uint8Array(1), { created }).created,
+    "a file on a page": (pdf, modified) =>
+      pdf.addPage().annotations.addFile("a.txt", new Uint8Array(1), { x: 0, y: 0, modified }).file
+        ?.modified,
+  };
+
+  for (const [name, write] of Object.entries(written)) {
+    it(`are left out in production: ${name}`, () => {
+      const right = new Date(Date.UTC(2026, 0, 2));
+
+      expect(() => write(PdfDocument.create(), wrong)).toThrow("Not a date");
+      process.env.NODE_ENV = "production";
+      expect(write(PdfDocument.create(), wrong)).toBeUndefined();
+      expect(warnings).toHaveLength(1);
+      expect(write(PdfDocument.create(), right)).toEqual(right);
+    });
+  }
+
+  it("leave the date of the document as it was", () => {
+    const { info } = PdfDocument.create();
+    const date = new Date(Date.UTC(2026, 0, 2));
+
+    info.modified = date;
+    expect(() => (info.modified = wrong)).toThrow("Not a date");
+    process.env.NODE_ENV = "production";
+    info.modified = wrong;
+    expect(info.modified).toEqual(date);
+    expect(warnings).toHaveLength(1);
+    info.modified = undefined;
+    expect(info.modified).toBeUndefined();
+  });
+});
+
 describe("wrong values elsewhere", () => {
   const newPage = () => {
     process.env.NODE_ENV = "production";
@@ -623,6 +723,32 @@ describe("wrong values elsewhere", () => {
     expect(dict.dict("BS")?.number("W")).toBe(1);
     expect(textOf(dict.string("DA")!.bytes)).toBe("/Helv 12 Tf 0 g");
     expect(warnings).toHaveLength(7);
+  });
+
+  // Nobody could save the document
+  it("are left out of the places that links, bookmarks and buttons lead to", () => {
+    const { pdf, page } = newPage();
+    const wrong = Number.NaN;
+
+    page.annotations.addLink(BOX, { page, x: wrong, y: 40, zoom: Infinity });
+    pdf.bookmarks.add({ title: "One", page, ...BOX, height: wrong, fit: "FitR" });
+    pdf.form.addButton("b", { page, ...BOX, action: { page, y: wrong } });
+
+    const file = PdfDocument.load(pdf.save());
+    const [link] = file.pages[0].annotations;
+    const [bookmark] = file.bookmarks;
+    const place = file.form.button("b").dict.dict("A")?.array("D");
+
+    expect((link as PdfLink).destination).toEqual({ page: file.pages[0], y: 40 });
+    expect(bookmark.destination?.y).toBeCloseTo(20);
+    expect(bookmark.destination?.height).toBeCloseTo(page.height - 20);
+    expect(place?.[3]).toBeCloseTo(page.height);
+    expect(warnings).toHaveLength(4);
+    expect(warnings[0]).toContain("The x of a place cannot be NaN. It is as without it");
+
+    process.env.NODE_ENV = "development";
+    expect(() => pdf.bookmarks.add({ title: "Two", page, y: wrong })).toThrow("The y of a place");
+    expect(pdf.bookmarks.children).toHaveLength(1);
   });
 
   it("are black for bookmarks", () => {

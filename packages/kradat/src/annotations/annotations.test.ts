@@ -124,7 +124,7 @@ describe("reading annotations", () => {
       undefined,
     ]);
     expect(links[1].destination).toEqual({ page, x: 0, y: 30 });
-    expect(links[2].destination).toEqual({ page, fit: "page" });
+    expect(links[2].destination).toEqual({ page, fit: "Fit" });
     expect(links[3].destination).toBeUndefined();
   });
 
@@ -541,6 +541,10 @@ describe("answers to comments", () => {
     expect(annotations.of(other.dict)).toBe(other);
     answer.dict.set("IRT", other.dict);
     expect([answer.replyTo, other.replies]).toEqual([other, [answer]]);
+
+    // Only answers that name the object with its number went with it
+    other.remove();
+    expect([...annotations]).toEqual([]);
   });
 
   // Each of them made a list of all comments, which took 1.5 seconds here, and 2 milliseconds now
@@ -562,6 +566,128 @@ describe("answers to comments", () => {
 });
 
 describe("changing annotations", () => {
+  it("get answers, which viewers show together with them", () => {
+    const pdf = PdfDocument.create();
+    const page = pdf.addPage({ size: { width: 200, height: 100 } });
+    const note = page.annotations.addNote({ x: 10, y: 20, contents: "Is this right?" });
+    const yes = note.reply("Yes", { author: "Mali" });
+
+    yes.reply("Thanks");
+    note.reply("No");
+    expect(note.replies).toHaveLength(2);
+    expect(yes.author).toBe("Mali");
+    // Viewers that do not know answers would draw them over the comment
+    expect(yes.box).toEqual({ x: 20, y: 30, width: 0, height: 0 });
+
+    const [saved] = PdfDocument.load(pdf.save()).pages;
+    const [question, first, second, last] = saved.annotations;
+
+    expect(question.replies.map(({ contents }) => contents)).toEqual(["Yes", "No"]);
+    expect(second.replyTo).toBe(first);
+    expect(last.replyTo).toBe(question);
+    expect(first.created).toBeInstanceOf(Date);
+
+    question.remove();
+    expect(saved.annotations.size).toBe(0);
+  });
+
+  it("get answers also if nothing in the file can refer to them", () => {
+    const pdf = PdfDocument.load(
+      makePdf({
+        objects: {
+          ...ONE_PAGE,
+          3: "<</Type/Page/Parent 2 0 R/MediaBox[0 0 9 9]/Annots[<</Subtype/Text/Rect[0 0 9 9]>>]>>",
+        },
+      }),
+    );
+
+    only(pdf).reply("Yes");
+
+    const [comment] = PdfDocument.load(pdf.save()).pages[0].annotations;
+
+    expect(comment.replies.map(({ contents }) => contents)).toEqual(["Yes"]);
+  });
+
+  // Chrome and Firefox draw a sign over the comment if an answer has no look of its own
+  it("get answers that have an empty look, so that no viewer draws them", () => {
+    const page = PdfDocument.create().addPage();
+    const answer = page.annotations.addNote({ x: 0, y: 0, contents: "Why?" }).reply("So");
+    const look = answer.dict.dict("AP")?.stream("N");
+
+    expect(look?.dict.name("Subtype")).toBe("Form");
+    expect(look?.data).toHaveLength(0);
+    // PDF/A does not allow hidden ones
+    expect(answer.dict.number("F")).toBe(4);
+  });
+
+  // Viewers look for them only there
+  it("get answers at the first one of a group", () => {
+    const pdf = withAnnotations([
+      "/Subtype/Caret/Rect[0 0 9 9]/Contents(new word)",
+      "/Subtype/StrikeOut/Rect[0 0 9 9]/QuadPoints[0 9 9 9 0 0 9 0]/IRT 10 0 R/RT/Group",
+      // Its first one is not on the page
+      "/Subtype/StrikeOut/Rect[0 0 9 9]/QuadPoints[0 9 9 9 0 0 9 0]/IRT 99 0 R/RT/Group",
+    ]);
+    const [caret, line, other] = pdf.pages[0].annotations;
+
+    expect(line.reply("No").replyTo).toBe(caret);
+    expect(caret.replies).toHaveLength(1);
+    expect(other.reply("No").replyTo).toBe(other);
+  });
+
+  it("get answers also if damaged ones answer each other", () => {
+    const pdf = withAnnotations([
+      "/Subtype/Text/Rect[0 0 9 9]/IRT 11 0 R",
+      "/Subtype/Text/Rect[0 0 9 9]/IRT 10 0 R",
+    ]);
+    const [first] = pdf.pages[0].annotations;
+
+    first.reply("Yes");
+    expect(first.replies).toHaveLength(2);
+  });
+
+  it("get no answers if they are links, or gone", () => {
+    const page = PdfDocument.create().addPage();
+    const link = page.annotations.addLink({ x: 0, y: 0, width: 9, height: 9 }, { url: "x:y" });
+    const note = page.annotations.addNote({ x: 0, y: 0, contents: "Gone" });
+
+    note.remove();
+
+    expect(() => link.reply("Yes")).toThrow("A link cannot have answers");
+    expect(() => note.reply("Yes")).toThrow("not on the page anymore");
+  });
+
+  it("can have a file", () => {
+    const pdf = PdfDocument.create();
+    const page = pdf.addPage({ size: { width: 200, height: 100 } });
+    const data = Uint8Array.from([1, 2, 3]);
+
+    page.annotations.addFile("plan.txt", data, { x: 10, y: 20, mimeType: "text/plain" });
+    page.annotations.addNote({ x: 50, y: 20, contents: "Without one" });
+    data.fill(0);
+
+    const saved = PdfDocument.load(pdf.save());
+    const [comment, note] = saved.pages[0].annotations;
+
+    expect(comment.type).toBe("FileAttachment");
+    expect(comment.contents).toBe("plan.txt");
+    expect(comment.file?.name).toBe("plan.txt");
+    expect(comment.file?.mimeType).toBe("text/plain");
+    expect([...(comment.file?.data ?? [])]).toEqual([1, 2, 3]);
+    expect(note.file).toBeUndefined();
+    // Those are for the whole document
+    expect(saved.attachments.size).toBe(0);
+  });
+
+  it("have no file if it is only named", () => {
+    const pdf = withAnnotations([
+      "/Subtype/FileAttachment/Rect[0 0 9 9]/FS(C:/plan.txt)",
+      "/Subtype/FileAttachment/Rect[0 0 9 9]/FS<</F(plan.txt)>>",
+    ]);
+
+    expect([...pdf.pages[0].annotations].map(({ file }) => file)).toEqual([undefined, undefined]);
+  });
+
   it("changes the text, and removes its formatting", () => {
     const annotation = only(
       withAnnotations(["/Subtype/Text/Rect[0 0 9 9]/Contents(Old)/RC(<p>Old</p>)"]),
@@ -712,9 +838,49 @@ describe("flattening annotations", () => {
     );
     const { annotations, dict } = pdf.pages[0];
 
-    // Neither says how it looks
-    expect(annotations.flatten()).toHaveLength(2);
+    // It does not say how it looks. The result had the answer too, which was gone
+    expect(annotations.flatten().map(({ ref }) => String(ref))).toEqual(["14 0 R"]);
     expect(dict.array("Annots")?.map(String)).toEqual(["14 0 R"]);
+  });
+
+  it("does not lose answers without their comment", () => {
+    const pdf = withAnnotations(["/Subtype/Text/Rect[0 0 9 9]/Contents(No look)"]);
+    const { annotations } = pdf.pages[0];
+    const answer = only(pdf).reply("Yes");
+
+    expect(answer.flatten()).toBe(false);
+    expect(annotations.flatten()).toEqual([only(pdf)]);
+    expect(only(pdf).replies).toHaveLength(1);
+  });
+
+  // Only the paper clip was left, and nothing said that the file is gone
+  it("keeps files, but not the one that is asked for", () => {
+    const pdf = PdfDocument.create();
+    const { annotations } = pdf.addPage();
+    const data = Uint8Array.of(1, 2);
+
+    annotations.addNote({ x: 0, y: 0, contents: "Here" });
+    annotations.addFile("a.txt", data, { x: 30, y: 0 }).reply("Thanks");
+    annotations.addFile("b.txt", data, { x: 60, y: 0 });
+
+    expect(annotations.flatten()).toEqual([]);
+    expect([...annotations].map(({ file, contents }) => file?.name ?? contents)).toEqual([
+      ...["a.txt", "Thanks", "b.txt"],
+    ]);
+
+    const [first] = annotations;
+
+    expect(first.flatten()).toBe(true);
+    expect([...annotations].map(({ file }) => file?.name)).toEqual(["b.txt"]);
+  });
+
+  it("does not keep files that are only named", () => {
+    const pdf = withAnnotations(["/Subtype/FileAttachment/Rect[0 0 9 9]/FS(a)/AP<</N 20 0 R>>"], {
+      objects: { 20: SQUARE },
+    });
+
+    pdf.flatten();
+    expect(pdf.pages[0].annotations.size).toBe(0);
   });
 
   it("keeps links, and gives back what it cannot draw", () => {

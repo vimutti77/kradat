@@ -21,12 +21,21 @@ export function opacityOf(opacity: number | undefined, reporter: Reporter): numb
 
 /** The options for a line, with a width and dashes that viewers can draw. */
 export function strokeOf<T extends StrokeOptions>(options: T, reporter: Reporter): T {
-  const { strokeWidth = 1, dash } = options;
+  const { strokeWidth = 1, miterLimit = 10, dash } = options;
   let result = options;
 
   if (!(strokeWidth >= 0)) {
     reportValue(reporter, `A line cannot be ${strokeWidth} wide`, ". It is 1 wide instead");
     result = { ...result, strokeWidth: 1 };
+  }
+
+  if (!(miterLimit >= 1 && miterLimit < Infinity)) {
+    reportValue(
+      reporter,
+      `The limit of a miter is 1 or more, not ${miterLimit}`,
+      ". It is 10 instead",
+    );
+    result = { ...result, miterLimit: undefined };
   }
 
   if (
@@ -52,6 +61,21 @@ export function textNumberOf(
   }
 
   reportValue(reporter, `The ${name} of text cannot be ${value}`, ". It is as without it");
+
+  return undefined;
+}
+
+/** A date that can be written. `new Date("")` is none. */
+export function dateOf(
+  date: Date | undefined,
+  reporter: Reporter,
+  outcome = ". It is as without it",
+): Date | undefined {
+  if (date === undefined || !Number.isNaN(date.getTime())) {
+    return date;
+  }
+
+  reportValue(reporter, "Not a date: it does not say when that is", outcome);
 
   return undefined;
 }

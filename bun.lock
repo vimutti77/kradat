@@ -72,8 +72,38 @@
         "kradat": "workspace:^",
       },
     },
+    "packages/svg": {
+      "name": "@kradat/svg",
+      "version": "0.1.0",
+      "devDependencies": {
+        "kradat": "workspace:^",
+      },
+      "peerDependencies": {
+        "kradat": "workspace:^",
+      },
+    },
     "packages/test-utils": {
       "name": "@kradat/test-utils",
+    },
+    "packages/variable-fonts": {
+      "name": "@kradat/variable-fonts",
+      "version": "0.1.0",
+      "devDependencies": {
+        "kradat": "workspace:^",
+      },
+      "peerDependencies": {
+        "kradat": "workspace:^",
+      },
+    },
+    "packages/woff2": {
+      "name": "@kradat/woff2",
+      "version": "0.1.0",
+      "devDependencies": {
+        "kradat": "workspace:^",
+      },
+      "peerDependencies": {
+        "kradat": "workspace:^",
+      },
     },
   },
   "packages": {
@@ -93,7 +123,13 @@
 
     "@kradat/standards": ["@kradat/standards@workspace:packages/standards"],
 
+    "@kradat/svg": ["@kradat/svg@workspace:packages/svg"],
+
     "@kradat/test-utils": ["@kradat/test-utils@workspace:packages/test-utils"],
+
+    "@kradat/variable-fonts": ["@kradat/variable-fonts@workspace:packages/variable-fonts"],
+
+    "@kradat/woff2": ["@kradat/woff2@workspace:packages/woff2"],
 
     "@libpdf/core": ["@libpdf/core@0.5.4", "", { "dependencies": { "@noble/ciphers": "^2.2.0", "@noble/hashes": "^2.2.0", "@scure/base": "^2.2.0", "asn1js": "^3.0.10", "lru-cache": "^11.5.1", "pako": "^2.1.0", "pkijs": "^3.4.0" }, "peerDependencies": { "@google-cloud/kms": "^5.0.0", "@google-cloud/secret-manager": "^6.0.0" }, "optionalPeers": ["@google-cloud/kms", "@google-cloud/secret-manager"] }, "sha512-ebuHhVY5FuQ1a9vVEqSq3Zzvov1nzG3HYiqiL6b7NRRdMxtMS2u4qHRIiOO65uy11TG/iRkOrNgvdecyUtbw2g=="],
 

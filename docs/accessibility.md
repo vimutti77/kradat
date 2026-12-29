@@ -41,6 +41,8 @@ page.drawGroup({ x: 40, y: 100, alt: "You used 12 m³ in May, and 18 m³ in June
 });
 ```
 
+For [SVG files](drawing.md#svg-files) it is the same, and without `alt` nobody hears the texts in them either.
+
 ## Tables
 
 [`drawTable()`](drawing.md#tables) says by itself what the rows and cells are, and where a table goes on on the next
@@ -209,14 +211,74 @@ pdf.pages[0].drawText("Copy", { x: 40, y: 40, size: 60, opacity: 0.2, font });
 A document without tags stays without them. Kradat cannot give it any, because only people know what is what. If only
 the new parts had tags, screen readers could leave out everything else.
 
-Pages that come from another document lose their tags, also with `PdfDocument.merge()`. To put a whole page into another
-one, use `drawPage()` with an `alt`.
+## Merge and split
 
-## Check it
+Pages take their tags along, also into another document. They are read in the order of the pages, wherever you put them:
 
-The standard for such documents is PDF/UA. Besides tags, it asks for a title, a language, and fonts that are in the file,
-so take a [font file](drawing.md#font-files) and not a standard font. Kradat does not yet write into the file that it follows the
-standard. Free programs check it: [veraPDF](https://verapdf.org) and [PAC](https://pac.pdf-accessibility.org).
+```ts
+const all = PdfDocument.merge([file, otherFile]);
+const part = all.extractPages([1, 0]); // Page 2 is read first
 
-They cannot check if the tags are right. Listen to your document with a screen reader, such as
-[NVDA](https://www.nvaccess.org).
+all.movePage(1, 0);
+```
+
+If only some files have tags, the merged document has those. But screen readers leave out pages without any, so there is a
+warning that says which pages these are. It is the same for `addPagesFrom()`. The warning goes to the console, or to
+`onError`:
+
+```ts
+const pdf = PdfDocument.merge([file, otherFile], {
+  // Pages 3 to 5 have no tags, so that screen readers leave them out
+  onError: error => console.log(error.message),
+});
+```
+
+- **Languages**: `pdf.language` is that of the first file that says one. If another file has a different one, its part says
+  so.
+- **What goes on from one page to the next**, such as a paragraph or a table, is divided where you divide the pages. With
+  `movePage()`, it stays where it is.
+- **Without tags**, files are smaller. If nobody needs them, use `keepTags: false` for `merge()` and `extractPages()`.
+- **`drawPage()`** puts a whole page into another one, as a picture. Give it an `alt`, because its tags stay behind.
+
+## PDF/UA: check it
+
+The standard for such documents is PDF/UA (ISO 14289-1). Its rules are in `@kradat/standards`, which tells you what is
+missing:
+
+```ts
+import { verifyStandards } from "@kradat/standards";
+
+const pdf = PdfDocument.create({
+  tagged: true,
+  // Page 1: the form field "name" has no "label"
+  onError: error => console.log(error.message),
+});
+const page = pdf.addPage();
+
+page.drawText("Water bill", { x: 40, y: 40, font, tag: "H1" });
+pdf.form.addTextField("name", { page, x: 40, y: 80, width: 200, height: 20, font });
+
+const passed = verifyStandards(pdf, ["PDF/UA-1"], { title: "Water bill", language: "en" });
+```
+
+The `title` and the `language` become `pdf.info.title` and `pdf.language`. If nothing is missing, the file says that it is
+PDF/UA, and `passed` has `"PDF/UA-1"` in it. If something is missing, that is
+[no reason to stop](documents.md#what-is-no-reason-to-stop) in production, but the file does not say it.
+
+Kradat looks for:
+
+- **The document**: a title, a language, and tags for everything that is not decoration.
+- **Tags**: titles without gaps between their levels, tables with the same number of cells in all rows, and lists and
+  tables with only what belongs in them.
+- **Words**: for figures, links, comments and form fields. A picture without `alt` is decoration, which is allowed. But
+  maybe you forgot it, so that is a warning. With `alt: ""`, there is none.
+- **Fonts** that are in the file. Take a [font file](drawing.md#font-files), and not a standard font.
+- **Passwords**: only with the `algorithm` `aes-128`, because `aes-256` is newer than the standard, and only if screen
+  readers may read the document.
+
+For archives and offices, a document can follow [PDF/A](pdf-a.md) as well: `["PDF/A-3a", "PDF/UA-1"]`. If it breaks the rules
+of only one of them, it says that it follows the other one.
+
+No program can check if the tags are right, or if the `alt` says what is in the picture. Listen to your document with a
+screen reader, such as [NVDA](https://www.nvaccess.org). For files from other programs, [veraPDF](https://verapdf.org) and
+[PAC](https://pac.pdf-accessibility.org) check more rules, and are free.

@@ -129,6 +129,7 @@ const part = pdf.extractPages([0]);
 What comes along with the pages:
 
 - Links, comments, form fields, layers, and the bookmarks that lead to the pages
+- [Tags](accessibility.md#merge-and-split) for screen readers, except with `keepTags: false`
 - Attachments, if you take all pages
 - Not [signatures](signatures.md): they are only valid in the document that was signed
 
@@ -156,6 +157,52 @@ copy.protection; // { permissions: { copy: false, … }, isOwner: false }
 Only the user password keeps people from reading a document. Permissions are a request to viewers, and
 not all of them respect it.
 
+## Black out names and numbers
+
+A black box over a name hides nothing: the text below it can still be copied. `redact()` takes everything out of parts
+of pages, and covers them after that:
+
+```ts
+import { findText, redact } from "kradat";
+
+// On all pages
+redact(findText(pdf, /\d{3}-\d{2}-\d{4}/));
+
+// A box on one page, in points, such as on a page that is only a picture
+redact(pdf.pages[0], { x: 400, y: 40, width: 150, height: 60 }, { fill: "#fff" });
+
+const file = pdf.save();
+```
+
+The areas are black if you set no other `fill`. With `fill: false` nothing covers them. Then you see what `redact()` leaves
+there: the color or the gradient behind the text. In a picture, the pixels that are gone are black, or gray in a JPEG.
+
+This is gone from the file for good:
+
+- Letters that are in the area with a part of them. All others stay where they are.
+- Text that nobody sees, such as the one that a scanner puts behind its picture, and what is in hidden layers.
+- What other programs keep in the file: small pictures of its pages, the original of the program that made it, and the
+  second version that some forms have for old programs (XFA).
+- Lines and shapes, and the pixels of pictures. The rest of a picture stays as sharp as it is.
+- Comments and links in the area, and the words that [tags](accessibility.md) have for it.
+- Form fields, as a whole: also their other places, because these have the same value.
+
+Look at the result before you send it to somebody, and think of these:
+
+- Only these parts of these pages are taken out. The same name can be in `pdf.info`, in bookmarks, in attachments, in the
+  words for a picture elsewhere, and in the name of the file. `findText()` finds no text that is part of a picture.
+- The space that is left tells how long the text was.
+- Pictures with JPEG 2000 or JBIG2 have other data after that, which often takes more space. They look the same.
+- Pictures that Kradat cannot read, such as damaged ones, can only go as a whole. If a part of one is in the area, that is
+  a `PdfError` during development, and nothing changes. In production, all of the picture goes, with a warning.
+- An area that cannot be, such as with `NaN` as its `x`, is an error during development, too. In production, nothing is
+  removed there, with a warning. With [`onError`](#what-is-no-reason-to-stop), you decide yourself, such as to stop.
+- In documents with [tags](accessibility.md), the words for a picture are gone if a part of it is, because they can tell
+  what was there. [`verifyStandards()`](accessibility.md#pdfua-check-it) says which pictures have none.
+
+The file has to be written anew after that, because the original would still be in it: `pdf.canSaveIncrementally` is
+`false`, and earlier signatures end.
+
 ## Bookmarks
 
 ```ts
@@ -168,6 +215,24 @@ for (const bookmark of pdf.bookmarks) {
   console.log(bookmark.title, bookmark.destination?.page, bookmark.children.length);
 }
 ```
+
+Bookmarks and [links](annotations.md#add-links) can also say how much of the page to show. `zoom: 1.5` is 150%, and with `fit`,
+the viewer zooms until something fits into its window:
+
+```ts
+const [page] = pdf.pages;
+
+pdf.bookmarks.add({ title: "Overview", page, fit: "Fit" });
+pdf.bookmarks.add({ title: "Map", page, fit: "FitR", x: 40, y: 200, width: 300, height: 200 });
+```
+
+| `fit`                          | What fits into the window                                     |
+| ------------------------------ | ------------------------------------------------------------- |
+| `"Fit"`                        | The whole page                                                |
+| `"FitH"`                       | Its width, with `y` at the top                                |
+| `"FitV"`                       | Its height, with `x` at the left edge                         |
+| `"FitR"`                       | The area of `x`, `y`, `width` and `height`                    |
+| `"FitB"`, `"FitBH"`, `"FitBV"` | As the first three, but without the empty margins of the page |
 
 ## Attachments
 
@@ -182,10 +247,23 @@ for (const { name, data } of pdf.attachments) {
 }
 ```
 
-## Documents to keep
+Those are for the whole document. Files can also be [on a page](annotations.md#highlight-and-comment), as a comment. This gets all of
+them:
 
-With `@kradat/standards`, `pdf.standards = ["PDF/A-3u"]` makes documents for archives. [PDF/A](pdf-a.md) says what
-they need.
+```ts
+const onPages = pdf.pages.flatMap(page => [...page.annotations].flatMap(({ file }) => file ?? []));
+
+const files = [...pdf.attachments, ...onPages];
+```
+
+The `name` can be anything that the file says, also a path such as `../../settings.json`. Take only the last part of it if
+you save the files of other people.
+
+## Documents that follow standards
+
+With `@kradat/standards`, `verifyStandards(pdf, ["PDF/A-3u"])` makes documents for archives, and `PDF/UA-1` is for those that
+everyone can read. The guides for [PDF/A](pdf-a.md) and [screen readers](accessibility.md#pdfua-check-it) say what they
+need. `pdf.standards` is what a file says that it follows.
 
 ## Errors
 
@@ -204,7 +282,7 @@ try {
 ### What is no reason to stop
 
 Kradat can go on without some things: [letters that no font has](drawing.md#letters-that-are-missing), what
-[PDF/A](pdf-a.md#what-does-not-work) does not allow, [tags](accessibility.md#the-tags) in the wrong place,
+[standards](#documents-that-follow-standards) do not allow, [tags](accessibility.md#the-tags) in the wrong place,
 [images](reading-text.md#images) that it cannot read, [links](annotations.md#add-links) in comments, and wrong values for
 [what you draw](drawing.md) and for comments. That should show up while you develop, and not stop your program later.
 So it depends on `NODE_ENV` what happens:
@@ -228,7 +306,7 @@ const pdf = PdfDocument.load(formFile, {
 });
 ```
 
-`PdfDocument.create()` has the same option.
+`PdfDocument.create()` and `PdfDocument.merge()` have the same option.
 
 Many values come from data, such as the color of a customer, or a photo that someone uploaded. This is what takes the place
 of one that cannot be:
@@ -243,7 +321,8 @@ of one that cannot be:
 | A `height` without space for a line or a row, also on the next page | One is drawn, and goes further down     |
 | The path of an SVG                                                  | As much of it as can be read            |
 | A `clip`                                                            | Nothing is cut off                      |
-| An image that is damaged                                            | An empty space                          |
+| An image or an [SVG file](drawing.md#svg-files) that is damaged     | An empty space                          |
+| The size of a [pattern](drawing.md#patterns)                        | An area without it                      |
 | A position that is no number, or a shape without enough points      | It is left out                          |
 | The `searchEffortLimit` for columns                                 | 50,000                                  |
 

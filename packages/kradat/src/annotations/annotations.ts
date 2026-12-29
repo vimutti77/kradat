@@ -15,10 +15,19 @@ import type { PdfTag } from "../graphics/tags";
 import { layoutText, type TextContent, type TextOptions } from "../graphics/text-layout";
 import { opacityOf, strokeOf } from "../graphics/values";
 import { PdfError } from "../syntax/errors";
-import { deref, type DictEntries, PdfDict, PdfName, PdfString } from "../syntax/values";
+import {
+  deref,
+  type DictEntries,
+  PdfDict,
+  PdfName,
+  type PdfRef,
+  PdfString,
+  toDict,
+} from "../syntax/values";
 import { type Area, type Quad, quadsOf } from "../text/page-text";
 import { PdfAnnotation, PdfLink, PdfTextMarkup, removeAll, toAnnotation } from "./annotation";
 import { newAppearance, PRINT } from "./appearance";
+import { type AttachOptions, newFile } from "./attached-file";
 import { writeDefaultAppearance } from "./default-appearance";
 import { drawMarkup, markupColor, type MarkupStyle, markupStyleOf } from "./markup";
 import { scaleOf, shapeOf } from "./shapes";
@@ -70,6 +79,19 @@ export interface TextBoxOptions extends Omit<CommentOptions, "contents">, TextOp
   stroke?: Color;
   /** How wide the edge is, in points. Defaults to 1 */
   strokeWidth?: number;
+}
+
+/** How a file is put on a page. */
+export interface FileCommentOptions extends CommentOptions, AttachOptions, Point {
+  /** The text that viewers show for it. Defaults to the `description`, or the name of the file */
+  contents?: string;
+  /** The color of the paper clip. Defaults to dark gray */
+  color?: Color;
+}
+
+export interface ReplyOptions {
+  /** Who wrote the answer */
+  author?: string;
 }
 
 export interface StampOptions
@@ -131,6 +153,8 @@ export interface ShapeCommentOptions extends OutlineOptions {
 
 /** Notes have the same size in all viewers */
 const NOTE_SIZE = 20;
+const CLIP =
+  "M 14 6 V 13.5 A 4 4 0 0 1 6 13.5 V 5 A 2.75 2.75 0 0 1 11.5 5 V 13 A 1.25 1.25 0 0 1 9 13 V 6.5";
 
 const LINE_COLOR = markupColor("Line");
 
@@ -171,7 +195,7 @@ export class PdfAnnotations implements Iterable<PdfAnnotation> {
     const quads = quadsOf(area);
 
     return this.add(PdfLink, "Link", boxAround(quads.flat()), tag, ({ dict }) => {
-      setTarget(dict, target, context.objects);
+      setTarget(dict, target, context);
 
       const words = contents ?? (context.tags && urlOf(dict));
 
@@ -235,6 +259,88 @@ export class PdfAnnotations implements Iterable<PdfAnnotation> {
           look.drawPath("M 5 6 H 15 M 5 9 H 15 M 5 12 H 10", { stroke: "#333" });
         }),
     );
+  }
+
+  /**
+   * Put a paper clip on the page with a file, which people can open and save.
+   *
+   * @param name What the file is called, such as `prices.csv`
+   * @param data The bytes of the file
+   */
+  addFile(
+    name: string,
+    data: Uint8Array,
+    { x, y, color = "#333", ...options }: FileCommentOptions,
+  ): PdfAnnotation {
+    const { context } = this.page;
+    const { contents = options.description ?? name } = options;
+
+    return this.addComment(
+      PdfAnnotation,
+      "FileAttachment",
+      { x, y, width: NOTE_SIZE, height: NOTE_SIZE },
+      { ...options, contents },
+      () => ({
+        C: [...componentsOf(color, context)],
+        Name: PdfName.of("Paperclip"),
+        FS: context.objects.add(newFile(name, data, options, context)),
+      }),
+      (look, { annotation, opacity }) =>
+        look.drawPath(CLIP, { stroke: annotation.color, strokeWidth: 1.5, opacity, cap: "round" }),
+    );
+  }
+
+  /** @internal See `PdfAnnotation.reply()`. */
+  addReply(comment: PdfAnnotation, contents: string, { author }: ReplyOptions): PdfAnnotation {
+    const { type, box } = comment;
+    const { context, matrix } = this.page;
+    const items = this.page.dict.array("Annots") ?? [];
+    // Viewers look for the answers to a group at its first comment (12.5.6.2)
+    const first = comment.dict.name("RT") === "Group" ? comment.dict.dict("IRT") : undefined;
+    const dict = first && this.of(first) ? first : comment.dict;
+    const problem =
+      type === "Link"
+        ? "A link cannot have answers"
+        : items.some(item => toDict(item) === dict)
+          ? undefined
+          : "The comment is not on the page anymore, so it cannot have answers";
+
+    return this.add(
+      PdfAnnotation,
+      "Text",
+      problem
+        ? new PdfError("invalid-use", problem)
+        : { x: box.x + box.width / 2, y: box.y + box.height / 2, width: 0, height: 0 },
+      undefined,
+      (reply, place) =>
+        assign(reply.dict, {
+          ...entriesOf({ contents, author }),
+          Name: PdfName.of("Comment"),
+          IRT: this.refTo(dict),
+          RT: PdfName.of("R"),
+          // Without a look, Chrome and Firefox would draw a sign over the comment, although it has no size
+          AP: new PdfDict({ N: newAppearance(context, place, matrix).ref }),
+        }),
+      this.endOf(dict),
+    );
+  }
+
+  /** The last answer to a comment, or to its last answer. The comment if there is none. */
+  private endOf(comment: PdfDict): PdfDict {
+    const seen = new Set([comment]);
+    let last = comment;
+
+    for (;;) {
+      const next = this.of(last)?.replies.at(-1)?.dict;
+
+      // Damaged files can have comments that answer each other
+      if (!next || seen.has(next)) {
+        return last;
+      }
+
+      seen.add(next);
+      last = next;
+    }
   }
 
   /** Put text on the page that people can move and change, unlike that of `drawText()`. */
@@ -402,16 +508,18 @@ export class PdfAnnotations implements Iterable<PdfAnnotation> {
   }
 
   /**
-   * Make what the annotations look like a part of the page, so that nobody can change them. Links
-   * stay, and so does what the file does not say the look of: the result has those.
+   * Make what the annotations look like a part of the page, so that nobody can change them. Links and
+   * files stay, because nobody could open them after that. So does what the file does not say the look
+   * of: the result has those. Answers go or stay with their comment.
    */
   flatten(): PdfAnnotation[] {
-    const annotations = this.all.filter(({ type }) => type !== "Link");
+    const annotations = this.all.filter(({ type, file }) => type !== "Link" && !file);
     const drawn = new Set(annotations.filter(annotation => annotation.draw()));
+    const left = annotations.filter(annotation => !drawn.has(annotation) && !annotation.replyTo);
 
     removeAll(this.page, [...drawn]);
 
-    return annotations.filter(annotation => !drawn.has(annotation));
+    return left;
   }
 
   /** @internal The annotation with this dictionary, if it is on this page */
@@ -474,6 +582,7 @@ export class PdfAnnotations implements Iterable<PdfAnnotation> {
     place: Box | PdfError,
     tag: PdfTag | undefined,
     complete: (annotation: T, box: Box) => void,
+    after?: PdfDict,
   ): T {
     const { page } = this;
     const { context } = page;
@@ -493,7 +602,7 @@ export class PdfAnnotations implements Iterable<PdfAnnotation> {
 
     assign(dict, { Rect: boxToArray(page.matrix.applyToBox(box)), P: page.ref, F: PRINT });
     complete(annotation, box);
-    context.tags?.addAnnotation(dict, page, tag);
+    context.tags?.addAnnotation(dict, page, tag, after);
     page.dict.set("Annots", [
       ...(page.dict.array("Annots") ?? []),
       context.objects.refOf(dict) ?? context.objects.add(dict),
@@ -519,7 +628,7 @@ export class PdfAnnotations implements Iterable<PdfAnnotation> {
       const look = newAppearance(context, box, matrix);
 
       assign(annotation.dict, {
-        ...comment({ ...options, opacity }),
+        ...entriesOf({ ...options, opacity }),
         ...entries(),
         AP: new PdfDict({ N: look.ref }),
       });
@@ -594,6 +703,25 @@ export class PdfAnnotations implements Iterable<PdfAnnotation> {
     );
   }
 
+  /** The reference to an annotation, which some files have themselves in the list of the page */
+  private refTo(annotation: PdfDict): PdfRef {
+    const { context, dict } = this.page;
+    const known = context.objects.refOf(annotation);
+
+    if (known) {
+      return known;
+    }
+
+    const ref = context.objects.add(annotation);
+
+    dict.set(
+      "Annots",
+      dict.array("Annots")?.map(item => (item === annotation ? ref : item)),
+    );
+
+    return ref;
+  }
+
   /** Points as PDF files have them */
   private numbersOf(points: readonly Point[]): number[] {
     return points.flatMap(point => {
@@ -638,7 +766,7 @@ function around(points: readonly Point[], space: number): Box {
 const within = (box: Box, { x, y }: Point): Point => ({ x: x - box.x, y: y - box.y });
 
 /** The entries of comments (Table 170) */
-function comment({ contents, author, opacity }: CommentOptions) {
+function entriesOf({ contents, author, opacity }: CommentOptions) {
   const now = PdfString.ofDate(new Date());
 
   return {

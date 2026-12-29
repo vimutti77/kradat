@@ -13,7 +13,7 @@ page.drawText("Paid", { x: 40, y: 80, font: "Helvetica-Bold", size: 24, color: "
 
 `x` and `y` are the top left corner of the text. With `baseline: true`, `y` is where the letters of
 the first line stand. There are [more options](api.md#options-for-text), such as `underline`,
-`letterSpacing` and `lineHeight`.
+`letterSpacing`, `lineHeight`, and an `outline` around the letters.
 
 ### Fonts
 
@@ -62,9 +62,30 @@ page.drawText("Total 合計", { x: 40, y: 80, font: ["Helvetica", japaneseFont] 
 ```
 
 - Load a font once, and use it in as many documents as you like. Each gets only the letters that it uses.
-- TTF, OTF, TTC and WOFF files work. WOFF2 files do not: get the font in another format.
-- Bold and italic letters are in files of their own, such as `NotoSansJP-Bold.ttf`. If one file has all of them
-  (a variable font), Kradat uses only its usual look.
+- TTF, OTF, TTC and WOFF files work. WOFF2 files need [`@kradat/woff2`](../packages/woff2/README.md):
+  `Font.load(readWoff2(file))`.
+- Bold and italic letters are in files of their own, such as `NotoSansJP-Bold.ttf`, or
+  [all in one file](#one-file-for-many-looks).
+
+#### One file for many looks
+
+Most fonts of Google Fonts come as one file that has all looks, from thin to black. These are called variable
+fonts, and have names such as `Inter[opsz,wght].ttf`. Kradat alone uses only the usual look. For the others, there is
+[`@kradat/variable-fonts`](../packages/variable-fonts/README.md):
+
+```ts
+import { variableFont } from "@kradat/variable-fonts";
+
+const regular = Font.load(variableFont(variableFontFile, { wght: 400 }));
+const bold = Font.load(variableFont(variableFontFile, { wght: 700 }));
+
+page.drawText("Total", { x: 40, y: 40, font: bold });
+```
+
+<img src="images/variable-fonts.png" width="840" alt="Texts in five weights, with five slants, and in four widths">
+
+`wght` is how thick the letters are, `wdth` how wide, and `slnt` how far they lean. `readAxes(variableFontFile)` lists
+what a font has. The [readme of the package](../packages/variable-fonts/README.md) says more about it.
 
 ### Languages
 
@@ -203,7 +224,7 @@ page.drawPath("M 0 0 L 20 0 L 10 16 Z", { x: 40, y: 140, scale: 2, fill: "#c00" 
 <img src="images/shapes.png" width="510" alt="A gray rectangle, a blue circle, a dashed line and a red triangle">
 
 `fill` is the color of the area, and `stroke` that of the line around it. Everything that you draw can have
-an `opacity` and a `blend` mode, and everything but lines can `rotate`. Colors are `#rgb`, `#rrggbb`,
+an `opacity` and a `blend` mode such as `"Multiply"`, and everything but lines can `rotate`. Colors are `#rgb`, `#rrggbb`,
 `{ gray }`, `{ rgb }`, or `{ cmyk }` for printing.
 
 ### Gradients
@@ -241,13 +262,39 @@ page.drawRectangle({
 <img src="images/gradients.png" width="660" alt="A rectangle that goes from blue at the top to light blue, one from red on the left to yellow, a circle that is white in the middle and red outside, and a rectangle from green in the bottom left corner to white. Below them, a text that goes from red to orange and blue, and a frame that goes from blue to light blue">
 
 - `linear` goes down, or to where the `angle` says, as in CSS: 0 is up, and 90 to the right.
-- `radial` goes from the middle to the sides, or to the corners with `to: "corners"`.
+- `radial` goes from the middle to the sides, or to the corners with `to: "corners"`. With `focus: { x, y }`, it starts
+  somewhere else, from -1 for the left or the top to 1.
 - The colors are spread evenly, but with `{ color, at }` they can be anywhere from 0 to 1.
 
 In a text, a gradient goes over all of its lines together. If only a part of the text has it, it goes over that part.
 
 White, gray and black can be in a gradient with colors for printing. Others are made with ink there, and can look
 different from the same color elsewhere. That is why there is a warning then, but no error.
+
+### Patterns
+
+An area can also be full of a small drawing, which is repeated:
+
+```ts
+const stripes = {
+  width: 8,
+  height: 8,
+  pattern: canvas => canvas.drawPath("M 0 8 L 8 0 M -2 2 L 2 -2 M 6 10 L 10 6", { stroke: "#06c" }),
+};
+const dots = {
+  width: 10,
+  height: 10,
+  pattern: canvas => canvas.drawEllipse({ x: 5, y: 5, radius: 2, fill: "#c00" }),
+};
+
+page.drawRectangle({ x: 40, y: 320, width: 180, height: 60, fill: stripes, stroke: "#06c" });
+page.drawRectangle({ x: 240, y: 320, width: 180, height: 60, radius: 30, fill: dots });
+```
+
+<img src="images/patterns.png" width="630" alt="A rectangle with blue stripes, and one with round corners and red dots">
+
+`pattern` draws it once, in an area of that `width` and `height`. The first one starts in the top left corner of what is
+filled, or `x` and `y` away from it.
 
 ## Images
 
@@ -262,6 +309,37 @@ proportions. With both, `fit` says what to do: `contain`, which is the default, 
 <img src="images/fit.png" width="630" alt="The same image with each value of fit">
 
 If you draw an image often, read it once with `PdfImage.load()`, and draw the result.
+
+## SVG files
+
+[`@kradat/svg`](../packages/svg/README.md) draws them as shapes and texts, so they stay sharp at every size:
+
+```ts
+import { drawSvg } from "@kradat/svg";
+
+const picture = `
+  <svg viewBox="0 0 200 100" font-family="sans-serif">
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#06c"/><stop offset="1" stop-color="#9df"/>
+    </linearGradient>
+    <clipPath id="frame"><rect width="200" height="100" rx="12"/></clipPath>
+    <g clip-path="url(#frame)">
+      <rect width="200" height="100" fill="url(#sky)"/>
+      <circle cx="156" cy="30" r="12" fill="#fd5"/>
+      <path d="M-10 100 L55 30 L95 72 L125 48 L180 100 Z" fill="#146"/>
+    </g>
+    <text x="100" y="92" fill="#fff" font-size="12" text-anchor="middle">North Ridge</text>
+  </svg>`;
+
+drawSvg(page, picture, { x: 40, y: 40, width: 200 });
+drawSvg(page, picture, { x: 260, y: 40, width: 80, rotate: 10 });
+```
+
+<img src="images/svg.png" width="510" alt="A picture of mountains with a name, and a small one that is turned">
+
+It takes the bytes of a file as well. Its texts need fonts like any other text:
+`drawSvg(page, svgFile, { x, y, font: thaiFont })`. The page of the package says
+[what it leaves out](../packages/svg/README.md#what-it-draws), such as shadows. There is a warning if a file has them.
 
 ## Watermarks, logos and other stamps
 
@@ -292,7 +370,47 @@ page.drawGroup({ x: 100, y: 100, rotate: 45, layer: draft }, group => {
 });
 ```
 
-Groups can also have an `opacity`, a `scale`, and a `clip` that cuts off what is outside of it.
+Groups can also have an `opacity`, a `scale`, and a `clip` that cuts off what is outside of it. With `isolate: true`,
+a `blend` in the group mixes only with the rest of the group, and not with what is behind it.
+
+A `mask` can do that softly. What is white in it can be seen, what is black or empty cannot, and gray is in
+between:
+
+```ts
+const place = { x: 40, y: 40, width: 200, height: 120 };
+
+page.drawGroup(
+  { mask: mask => mask.drawRectangle({ ...place, fill: { linear: ["#fff", "#000"] } }) },
+  group => group.drawImage(logo, place),
+);
+```
+
+### Remove hidden layers
+
+A hidden layer is still in the file, and everyone can show it again. `flattenLayers()` removes what is hidden, and makes
+the rest a part of the pages, without layers:
+
+```ts
+import { flattenLayers } from "kradat";
+
+const prices = pdf.layers.get("Prices");
+
+if (prices) {
+  prices.visible = false;
+}
+
+flattenLayers(pdf);
+```
+
+Text, pictures, comments and form fields in hidden layers are gone for good, and so are their tags.
+
+- **Only some layers:** with `flattenLayers(pdf, { layers: [prices] })`, people can still show and hide the others.
+- **For printing:** what counts is which layers are `visible`. With `{ as: "print" }`, it is which ones are printed.
+
+Nothing of what was hidden stays in the file, except that a font can still have letters which nothing shows anymore. The
+file has to be written anew for that: `pdf.canSaveIncrementally` is `false` after that, and earlier signatures end.
+Programs such as Illustrator can also keep a copy of their original in the file, with all layers. That is gone too, so
+they open the file as any other PDF.
 
 ## Tables
 

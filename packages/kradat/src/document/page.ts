@@ -34,7 +34,7 @@ export class PdfPage extends Canvas {
   private content: PageContent | undefined;
   private back: Canvas | undefined;
   /** This page as an object in documents that it was drawn in */
-  private readonly forms = new WeakMap<DocumentContext, { ref: PdfRef; revision: number }>();
+  private forms = new WeakMap<DocumentContext, { ref: PdfRef; revision: number }>();
 
   constructor(
     /** @internal */
@@ -280,6 +280,12 @@ export class PdfPage extends Canvas {
     return (this.content ??= new PageContent(this.entry, this.context)).target(side, this.matrix);
   }
 
+  /** @internal Look at the page anew, because something was taken out of what it draws. */
+  restart(): void {
+    this.content = undefined;
+    this.forms = new WeakMap();
+  }
+
   /** How many points a unit of the page is. Plans have large ones, because a page can only have 14400 (8.3.2.3) */
   private get unit(): number {
     const unit = this.dict.number("UserUnit") ?? 1;
@@ -322,8 +328,8 @@ class Background extends Canvas {
   }
 }
 
-function layersOf({ objects }: DocumentContext): PdfLayers | undefined {
-  const catalog = objects.trailer.dict("Root");
+function layersOf(context: DocumentContext): PdfLayers | undefined {
+  const catalog = context.objects.trailer.dict("Root");
 
-  return catalog && new PdfLayers(objects, catalog);
+  return catalog && new PdfLayers(context, catalog);
 }

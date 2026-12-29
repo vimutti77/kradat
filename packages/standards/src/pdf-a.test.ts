@@ -1,6 +1,8 @@
 import { bytesOf, makePdf, makeTrueType, ONE_PAGE, streamSource, textOf } from "@kradat/test-utils";
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import {
+  type Canvas,
+  type Color,
   contentStreams,
   type CreateOptions,
   decodeStream,
@@ -16,9 +18,7 @@ import {
   readText,
 } from "kradat";
 
-import { standards } from ".";
-
-const plugins = [standards()];
+import { verifyStandards } from ".";
 
 const font = Font.load(
   makeTrueType([
@@ -28,10 +28,10 @@ const font = Font.load(
 );
 
 const create = (options: CreateOptions = {}): PdfDocument => {
-  const pdf = PdfDocument.create({ plugins, ...options });
+  const pdf = PdfDocument.create(options);
 
   pdf.addPage({ size: { width: 200, height: 100 } });
-  pdf.standards = ["PDF/A-3u"];
+  verifyStandards(pdf, ["PDF/A-3u"]);
 
   return pdf;
 };
@@ -47,16 +47,14 @@ const withPage = (page: string, content = "", objects: Record<number, string> = 
         ...objects,
       },
     }),
-    { plugins },
   );
 
-const reload = (pdf: PdfDocument): PdfDocument => PdfDocument.load(pdf.save(), { plugins });
+const reload = (pdf: PdfDocument): PdfDocument => PdfDocument.load(pdf.save());
 
-/** What `save()` says about a document that cannot be PDF/A */
+/** What Kradat says about a document that cannot be PDF/A */
 function problemsOf(pdf: PdfDocument, standard: "PDF/A-2u" | "PDF/A-3u" = "PDF/A-3u"): string[] {
-  pdf.standards = [standard];
-
   try {
+    verifyStandards(pdf, [standard]);
     pdf.save({ incremental: false });
   } catch (error) {
     expect((error as PdfError).code).toBe("standard");
@@ -70,30 +68,32 @@ function problemsOf(pdf: PdfDocument, standard: "PDF/A-2u" | "PDF/A-3u" = "PDF/A
 // What Kradat adds and finds was compared with veraPDF, for its own test files and many others
 describe("PDF/A", () => {
   it("is what the file says, and stays so", () => {
-    const pdf = PdfDocument.create({ plugins });
+    const pdf = PdfDocument.create();
 
     pdf.addPage();
     expect(pdf.standards).toEqual([]);
-    pdf.standards = ["PDF/A-2u"];
+    verifyStandards(pdf, ["PDF/A-2u"]);
     expect(pdf.standards).toEqual(["PDF/A-2u"]);
 
     const saved = reload(pdf);
 
     expect(saved.standards).toEqual(["PDF/A-2u"]);
-    saved.standards = ["PDF/A-3u"];
+    verifyStandards(saved, ["PDF/A-3u"]);
     expect(reload(saved).standards).toEqual(["PDF/A-3u"]);
-    saved.standards = [];
+    verifyStandards(saved, []);
     expect(saved.standards).toEqual([]);
     expect(reload(saved).standards).toEqual([]);
   });
 
   it("can be only what Kradat knows", () => {
-    expect(() => {
-      create().standards = ["PDF/A-1b" as "PDF/A-2u"];
-    }).toThrow("Kradat can make PDF/A-2u and PDF/A-3u, not PDF/A-1b");
-    expect(() => {
-      create().standards = ["PDF/A-2u", "PDF/A-3u"];
-    }).toThrow("either PDF/A-2u or PDF/A-3u");
+    // @ts-expect-error JavaScript has no types
+    expect(() => verifyStandards(create(), ["PDF/A-1b"])).toThrow(
+      "cannot be PDF/A-1b:\n- Kradat can make",
+    );
+    // @ts-expect-error The types ask for more
+    expect(() => verifyStandards(create(), ["PDF/A-2u", "PDF/A-3u"])).toThrow(
+      "cannot be PDF/A-3u:\n- A document can only be one kind of PDF/A, and PDF/A-2u comes first",
+    );
   });
 
   it("has colors with a meaning", () => {
@@ -109,7 +109,7 @@ describe("PDF/A", () => {
   it("adds these colors only once", () => {
     const pdf = reload(create());
 
-    pdf.standards = ["PDF/A-3u"];
+    verifyStandards(pdf, ["PDF/A-3u"]);
     expect(reload(pdf).catalog.array("OutputIntents")).toHaveLength(1);
   });
 
@@ -137,6 +137,28 @@ describe("PDF/A", () => {
     ]);
   });
 
+  it("looks at what masks and patterns draw", () => {
+    const area = { x: 0, y: 0, width: 50, height: 50 };
+    const problemsWith = (inMask: Color, inTile: Color) => {
+      const pdf = create();
+      const pattern = (canvas: Canvas) =>
+        canvas.drawEllipse({ x: 0, y: 0, radius: 2, fill: inTile });
+
+      pdf.pages[0].drawGroup(
+        { mask: mask => mask.drawRectangle({ ...area, fill: inMask }) },
+        group => group.drawRectangle({ ...area, fill: { width: 5, height: 5, pattern } }),
+      );
+
+      return problemsOf(pdf);
+    };
+    const cmyk = { cmyk: [0, 1, 0, 0] } as const;
+    const problem = "- Page 1: it has colors in CMYK, but the colors of the document are RGB";
+
+    expect(problemsWith("#fff", "#f00")).toEqual([]);
+    expect(problemsWith(cmyk, "#f00")).toEqual([problem]);
+    expect(problemsWith("#fff", cmyk)).toEqual([problem]);
+  });
+
   it("looks at the colors of gradients", () => {
     const problem = "- Page 1: it has colors in CMYK, but the colors of the document are RGB";
     const rgb = { linear: ["#f00", { gray: 1 }] } as const;
@@ -161,6 +183,27 @@ describe("PDF/A", () => {
     expect(
       problemsWith(page => page.drawText("Hello", { x: 10, y: 10, font, color: cmyk })),
     ).toEqual([problem]);
+  });
+
+  // It said that everything is fine, and `save()` then found what is wrong
+  it("looks also at pages that a damaged file does not list", () => {
+    const errors: PdfError[] = [];
+    const pdf = PdfDocument.load(
+      makePdf({
+        objects: {
+          ...ONE_PAGE,
+          1: "<</Type/Catalog/Pages 5 0 R>>",
+          3: "<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 100]/Large 99999999999>>",
+          5: "<</Type/Pages/Kids[9 0 R]/Count 1>>",
+        },
+      }),
+      { onError: error => errors.push(error) },
+    );
+
+    expect(pdf.pages).toHaveLength(1);
+    expect(verifyStandards(pdf, ["PDF/A-3u"])).toEqual([]);
+    expect(errors[0].message).toContain("a number that is too large");
+    expect(reload(pdf).standards).toEqual([]);
   });
 
   it("does not list hundreds of problems", () => {
@@ -192,11 +235,11 @@ describe("PDF/A", () => {
     ]);
     expect(problemsOf(pdf, "PDF/A-2u")).toHaveLength(2);
 
-    const other = PdfDocument.create({ plugins });
+    const other = PdfDocument.create();
     const inner = create();
 
     other.addPage();
-    inner.standards = ["PDF/A-2u"];
+    verifyStandards(inner, ["PDF/A-2u"]);
     other.attachments.add("inner.pdf", inner.save());
     expect(problemsOf(other, "PDF/A-2u")).toEqual([]);
   });
@@ -240,10 +283,25 @@ describe("PDF/A", () => {
     expect(problemsOf(pdf)).toEqual(["- Page 1: it has a hidden comment"]);
   });
 
+  it("can have answers to comments, and files on a page as it can have attachments", () => {
+    const pdf = create();
+    const { annotations } = pdf.pages[0];
+
+    annotations.addNote({ x: 50, y: 50, contents: "Is this right?" }).reply("Yes");
+    expect(verifyStandards(pdf, ["PDF/A-2u"])).toEqual(["PDF/A-2u"]);
+
+    const { file } = annotations.addFile("a.csv", Uint8Array.of(1), { x: 80, y: 50 });
+
+    expect(verifyStandards(pdf, ["PDF/A-3u"])).toEqual(["PDF/A-3u"]);
+    expect(file?.relationship).toBe("Unspecified");
+    expect(file?.mimeType).toBe("application/octet-stream");
+    expect(() => verifyStandards(pdf, ["PDF/A-2u"])).toThrow("a.csv");
+  });
+
   it("can be signed", async () => {
     const pdf = create();
 
-    pdf.standards = ["PDF/A-2u"];
+    verifyStandards(pdf, ["PDF/A-2u"]);
 
     const options = { entries: { Filter: PdfName.of("Adobe.PPKLite") }, size: 9 };
     const saved = PdfDocument.load(await pdf.saveSigned(options, async () => new Uint8Array(9)));
@@ -259,9 +317,9 @@ describe("PDF/A", () => {
     first.attachments.add("a.txt", new Uint8Array(1));
 
     const file = first.save();
-    const pdf = PdfDocument.load(file, { plugins });
+    const pdf = PdfDocument.load(file);
 
-    pdf.standards = ["PDF/A-3u"];
+    verifyStandards(pdf, ["PDF/A-3u"]);
     expect(pdf.save({ incremental: true })).toEqual(file);
   });
 
@@ -335,29 +393,28 @@ describe("PDF/A", () => {
       const pdf = create({ onError: () => undefined });
 
       pdf.addPage({ size: { width: 2, height: 100 } });
-      // What the caller wants stays the same
       expect(reload(pdf).standards).toEqual([]);
-      expect(pdf.standards).toEqual(["PDF/A-3u"]);
+      expect(pdf.standards).toEqual([]);
 
       pdf.removePage(1);
       expect(reload(pdf).standards).toEqual(["PDF/A-3u"]);
     });
 
     it("takes away what the file said before", () => {
-      const pdf = PdfDocument.load(create().save(), { plugins, onError: () => undefined });
+      const pdf = PdfDocument.load(create().save(), { onError: () => undefined });
 
       expect(pdf.standards).toEqual(["PDF/A-3u"]);
       pdf.pages[0].drawText("Hello", { x: 10, y: 10 });
-      pdf.standards = ["PDF/A-2u"];
+      verifyStandards(pdf, ["PDF/A-2u"]);
       expect(reload(pdf).standards).toEqual([]);
     });
 
     it("keeps the version of the file", () => {
       const source = textOf(withPage("").save()).replace("%PDF-1.7", "%PDF-2.0");
-      const pdf = PdfDocument.load(bytesOf(source), { plugins, onError: () => undefined });
+      const pdf = PdfDocument.load(bytesOf(source), { onError: () => undefined });
 
       pdf.pages[0].drawText("Hello", { x: 10, y: 10 });
-      pdf.standards = ["PDF/A-2u"];
+      verifyStandards(pdf, ["PDF/A-2u"]);
       expect(reload(pdf).version).toBe("2.0");
     });
   });
@@ -520,9 +577,9 @@ describe("PDF/A", () => {
 
     it("writes PDF 1.7, also if the file was 2.0", () => {
       const source = textOf(withPage("").save()).replace("%PDF-1.7", "%PDF-2.0");
-      const pdf = PdfDocument.load(bytesOf(source), { plugins });
+      const pdf = PdfDocument.load(bytesOf(source));
 
-      pdf.standards = ["PDF/A-2u"];
+      verifyStandards(pdf, ["PDF/A-2u"]);
       expect(() => pdf.save({ incremental: true })).toThrow("save({ incremental: false })");
       expect(reload(pdf).version).toBe("1.7");
     });

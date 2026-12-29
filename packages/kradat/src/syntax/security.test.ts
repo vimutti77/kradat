@@ -242,6 +242,23 @@ describe("Security", () => {
     expect(encrypt("EmbeddedFile")).not.toBe("data");
   });
 
+  // The whole page got into the dictionary, with streams, which cannot be written there
+  it("takes only what belongs to it from damaged files", () => {
+    for (const number of [3, 4]) {
+      const file = textOf(encrypt({ algorithm: "aes-128" })).replace(
+        /\/Length (128|16)\b/g,
+        `/Length ${number} 0 R`,
+      );
+      const store = ObjectStore.open(bytesOf(file));
+      const { bytes } = writeFile(store, { security: store.security });
+
+      expect(textOf(bytes)).toMatch(/\/CFM\s*\/AESV2/);
+      expect(textOf(bytes)).not.toMatch(/\/Length\s*<</);
+      expect(secrets(store)).toEqual(PLAIN);
+      expect(secrets(ObjectStore.open(bytes))).toEqual(PLAIN);
+    }
+  });
+
   it("does not know other kinds of protection", () => {
     const code = errorCode(() =>
       Security.open(new PdfDict({ Filter: PdfName.of("Adobe.PubSec"), V: 4 }), ID),

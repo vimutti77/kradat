@@ -6,12 +6,14 @@ import { Font } from "../fonts/font";
 import type { FontChoice } from "../graphics/text-layout";
 import { PdfError } from "../syntax/errors";
 import { deref, type DictEntries, PdfDict, PdfName, PdfString } from "../syntax/values";
+import { writeAction } from "./button-action";
 import { PdfDropdown, PdfListField } from "./choice-fields";
 import { fieldSizeOf, type FieldStyle, type FieldValue, fontsOf } from "./field";
 import { type AnyField, setValue, toField } from "./fields";
 import { chainOf, type FieldNode, FormObjects } from "./form-objects";
 import {
   addTo,
+  type ButtonOptions,
   type CheckboxOptions,
   type DropdownOptions,
   type FieldOptions,
@@ -25,6 +27,7 @@ import {
   type TextFieldOptions,
   writeOptions,
 } from "./new-field";
+import { PdfPushButton } from "./push-button";
 import { PdfSignatureField } from "./signature-field";
 import { PdfTextField } from "./text-field";
 import { PdfCheckbox, PdfRadioGroup } from "./toggle-fields";
@@ -109,6 +112,11 @@ export class PdfForm implements Iterable<AnyField> {
   /** The list with a name. */
   listField(name: string): PdfListField {
     return this.need(name, "list", PdfListField);
+  }
+
+  /** The button with a name. */
+  button(name: string): PdfPushButton {
+    return this.need(name, "button", PdfPushButton);
   }
 
   /** The field for a signature with a name. */
@@ -273,6 +281,25 @@ export class PdfForm implements Iterable<AnyField> {
     return this.listField(name);
   }
 
+  /** Add a button that does something, such as sending the form. */
+  addButton(name: string, options: ButtonOptions): PdfPushButton {
+    const { text = "", label = text || undefined, action, print = true } = options;
+
+    this.add(name, { ...options, label }, text, {
+      positions: [options],
+      flags: { pushButton: true },
+      entries: {
+        FT: PdfName.of("Btn"),
+        // Looks as if it goes down while somebody presses it
+        H: PdfName.of("P"),
+        A: action && writeAction(action, this.objects.context),
+        ...(!print && { F: undefined }),
+      },
+    });
+
+    return this.button(name);
+  }
+
   /** Add a field to sign the document in, now or later. */
   addSignatureField(name: string, options: SignatureFieldOptions): PdfSignatureField {
     const { x = 0, y = 0, width = 0, height = 0, page, label, tag } = options;
@@ -290,31 +317,48 @@ export class PdfForm implements Iterable<AnyField> {
   change(): void {
     this.objects.dropXfa();
 
-    const { context, dict } = this.objects;
-
     // Viewers would draw all fields again, with fonts of their own
-    if (!this.isChanging && dict?.bool("NeedAppearances")) {
-      this.isChanging = true;
+    if (!this.isChanging && this.objects.isLeftToViewer) {
       this.isOutdated = true;
-      dict.delete("NeedAppearances");
+      this.objects.isLeftToViewer = false;
+      this.draw(this.fields);
+    }
+  }
 
-      // The viewer may know the letters that the fonts do not have
-      context.isStrict = true;
+  /**
+   * @internal Draw fields that come from a document that leaves this to the viewer. If this one said
+   * so as well, the viewer would draw all of its other fields again.
+   */
+  drawCopied(nodes: readonly FieldNode[]): void {
+    const { isOutdated } = this;
 
-      try {
-        for (const field of this.fields) {
-          field.redraw();
-        }
-      } catch (error) {
-        if (!(error instanceof PdfError)) {
-          throw error;
-        }
+    // Only these are. The others keep what the file draws, also if they are changed later
+    this.isOutdated = true;
+    this.draw(nodes.map(node => toField(this, node)));
+    this.isOutdated = isOutdated;
+  }
 
-        dict.set("NeedAppearances", true);
-      } finally {
-        context.isStrict = false;
-        this.isChanging = false;
+  /** Draw fields for the viewer, or leave all to it if that is not possible. */
+  private draw(fields: readonly AnyField[]): void {
+    const { context } = this.objects;
+
+    this.isChanging = true;
+    // The viewer may know the letters that the fonts do not have
+    context.isStrict = true;
+
+    try {
+      for (const field of fields) {
+        field.redraw();
       }
+    } catch (error) {
+      if (!(error instanceof PdfError)) {
+        throw error;
+      }
+
+      this.objects.isLeftToViewer = true;
+    } finally {
+      context.isStrict = false;
+      this.isChanging = false;
     }
   }
 
@@ -322,6 +366,21 @@ export class PdfForm implements Iterable<AnyField> {
   changedAll(): void {
     this.known = undefined;
     this.objects.moved();
+  }
+
+  /**
+   * @internal Remove the fields that are at one of these places, with all others that they have, so that
+   * nobody can find what was there.
+   */
+  removeAt(places: ReadonlySet<PdfDict>): void {
+    // It has the text of the pages once more
+    this.objects.dropXfa();
+
+    for (const field of places.size > 0 ? [...this] : []) {
+      if (field.node.widgets.some(widget => places.has(widget))) {
+        field.remove();
+      }
+    }
   }
 
   /** @internal */
@@ -346,10 +405,14 @@ export class PdfForm implements Iterable<AnyField> {
   /** @internal Take a page out of the form, because it is removed from the document. */
   leavePage(page: PdfPage): void {
     const onPage = new Set((page.dict.array("Annots") ?? []).map(deref));
-    const isThere = (widget: PdfDict) => onPage.has(widget) && this.objects.pageOf(widget) === page;
 
+    this.leave(widget => onPage.has(widget) && this.objects.pageOf(widget) === page);
+  }
+
+  /** @internal Take places of fields out of the form. A field goes with the last one. */
+  leave(isGone: (widget: PdfDict) => boolean): void {
     for (const { node } of [...this.index.fields]) {
-      const left = node.widgets.filter(widget => !isThere(widget));
+      const left = node.widgets.filter(widget => !isGone(widget));
 
       if (left.length === node.widgets.length) {
         continue;
@@ -518,7 +581,14 @@ export class PdfForm implements Iterable<AnyField> {
 
     try {
       added.useFonts(fontsOf(options));
-      setValue(added, value);
+
+      if (added.type === "button") {
+        added.text = String(value);
+      } else {
+        setValue(added, value);
+        // What it goes back to when somebody empties the form
+        field.set("DV", value ? field.get("V") : undefined);
+      }
     } catch (error) {
       added.remove();
       throw error;
