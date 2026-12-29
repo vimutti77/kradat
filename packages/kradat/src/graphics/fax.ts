@@ -130,13 +130,14 @@ function readRun(bits: Bits, table: Uint32Array): number {
  * damaged or missing are white from there on.
  *
  * @param pixels All white, with as many rows as there are
+ * @returns Where the data goes on behind the picture
  */
 export function decodeFax(
   data: Uint8Array,
   params: PdfDict | undefined,
   columns: number,
   pixels: Uint8Array,
-): void {
+): number {
   tables ??= { white: runs(WHITE), black: runs(BLACK), modes: tableOf(MODES) };
 
   const { white, black, modes } = tables;
@@ -190,6 +191,15 @@ export function decodeFax(
       pixels[i] = ~pixels[i];
     }
   }
+
+  // The mark for the end of the page
+  while (kind < 0 && bits.peek(12) === 1) {
+    bits.at += 12;
+  }
+
+  bits.align();
+
+  return bits.at >> 3;
 }
 
 /** Skip the marks between lines. In the mixed form, the bit behind one tells how the line is written. */

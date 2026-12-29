@@ -218,7 +218,7 @@ describe("Images of a page", () => {
     const scansOf = (options?: CreateOptions) => {
       const [scan, photo] = [pixel(1), pixel(2)];
 
-      scan.dict.set("Filter", name("JBIG2Decode"));
+      scan.dict.set("Filter", name("NextDecode"));
       photo.dict.set("SMask", scan);
 
       return pageOf("/S Do /P Do /A Do", { S: scan, P: photo }, {}, options);
@@ -232,7 +232,7 @@ describe("Images of a page", () => {
 
     it("are an error during development", () => {
       process.env.NODE_ENV = "development";
-      expect(() => read(scansOf())).toThrow("JBIG2Decode");
+      expect(() => read(scansOf())).toThrow("NextDecode");
       expect(warnings).toEqual([]);
     });
 
@@ -244,7 +244,7 @@ describe("Images of a page", () => {
       expect(read(page)).toEqual([undefined, [2], [1]]);
       expect(read(page)).toEqual([undefined, [2], [1]]);
       expect(warnings).toHaveLength(2);
-      expect(warnings[0]).toContain("kradat: Pictures with JBIG2Decode cannot be read\n");
+      expect(warnings[0]).toContain("kradat: Pictures with NextDecode cannot be read\n");
     });
 
     it("go to the caller instead, wherever it runs", () => {

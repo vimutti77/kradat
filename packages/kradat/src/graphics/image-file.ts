@@ -6,6 +6,7 @@ import type { PdfDict, PdfStream } from "../syntax/values";
 import { type ColorSpace, GRAY, readColorSpace } from "./color-space";
 import { rowSize } from "./compress-pixels";
 import { decodeFax } from "./fax";
+import { decodeJbig2 } from "./jbig2";
 import { readJpeg } from "./jpeg";
 import { type PngPixels, writePng } from "./write-png";
 
@@ -267,8 +268,8 @@ function readSamples(
   const width = dict.number("Width") ?? 0;
   const height = dict.number("Height") ?? 0;
   const isStencil = dict.bool("ImageMask") === true;
-  const bits =
-    isStencil || filter?.name === "CCITTFaxDecode" ? 1 : (dict.number("BitsPerComponent") ?? 8);
+  const isBlackAndWhite = filter?.name === "CCITTFaxDecode" || filter?.name === "JBIG2Decode";
+  const bits = isStencil || isBlackAndWhite ? 1 : (dict.number("BitsPerComponent") ?? 8);
 
   if (
     !(width >= 1 && height >= 1) ||
@@ -292,6 +293,10 @@ function readSamples(
     if (rowSize(columns, 1) !== rowSize(width, 1)) {
       samples = cropRows(samples, rowSize(columns, 1), rowSize(width, 1), height);
     }
+  } else if (filter?.name === "JBIG2Decode") {
+    const shared = filter.params?.stream("JBIG2Globals");
+
+    samples = decodeJbig2([...(shared ? [decodeStream(shared).data] : []), data], width, height);
   } else if (filter) {
     throw new PdfError("unsupported", `Pictures with ${filter.name} cannot be read`);
   }

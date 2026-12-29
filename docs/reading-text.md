@@ -67,7 +67,8 @@ for (const [index, image] of page.readImages().entries()) {
 }
 ```
 
-- Most photos are JPEG files, which come out as they were put in. Others become PNG files.
+- Most photos are JPEG files, which come out as they were put in. Others become PNG files, also black and white scans
+  with JBIG2 or from fax machines.
 - An image that is on the page more than once is there as often, and all of them have the same `ref`.
 - Images have their own size in pixels, and `box` and `quad` say where they are on the page.
 - PNG files are as transparent as the image. JPEG files cannot be, and have a background instead, which is often black
@@ -78,9 +79,9 @@ for (const [index, image] of page.readImages().entries()) {
 - Colors for printing become those of screens. This is close, but not exact.
 - JPEG 2000 files also come out as they are, but few programs open them.
 
-Kradat cannot read images with JBIG2, which some scanners make, and damaged ones. That is
-[no reason to stop](documents.md#what-is-no-reason-to-stop): an error during development, and a warning in production,
-where `toFile()` gives `undefined`. If only the opacity cannot be read, you get the file without it.
+Some images are too damaged to read. That is [no reason to stop](documents.md#what-is-no-reason-to-stop): an error
+during development, and a warning in production, where `toFile()` gives `undefined`. If only the opacity cannot be read,
+you get the file without it.
 
 What looks like an image can also be drawn with lines and text, such as many logos and charts. That is not one
 of the images, and neither are the tiles of a pattern that fills a shape.

@@ -1,4 +1,5 @@
 export * from "./make-font";
 export * from "./make-image";
+export * from "./make-jbig2";
 export * from "./make-pdf";
 export * from "./read-png";

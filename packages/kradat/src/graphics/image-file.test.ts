@@ -1,4 +1,13 @@
-import { bytesOf, makeJpeg, makeProfile, readPngFile } from "@kradat/test-utils";
+import {
+  ArithmeticEncoder,
+  bytesOf,
+  encodeGeneric,
+  encodeRefinement,
+  jbig2,
+  makeJpeg,
+  makeProfile,
+  readPngFile,
+} from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 
 import { PdfError } from "../syntax/errors";
@@ -313,6 +322,40 @@ describe("Files of images", () => {
     expect(performance.now() - start).toBeLessThan(1000);
   });
 
+  it("are PNG files for scans with JBIG2, also if they share a part with others", () => {
+    const rows = ["#.......#", ".#######."];
+    const pixels = new ArithmeticEncoder();
+    const changes = new ArithmeticEncoder();
+    const head = [...jbig2.region(9, 2), 2];
+
+    encodeGeneric(pixels, new Map(), rows, { template: 1, neighbors: [[3, -1]] });
+    // The same as in the shared part
+    encodeRefinement(changes, new Map(), rows, rows, [0, 0], { template: 1, neighbors: [] });
+
+    const shared = jbig2.segment(1, 36, [], head, [3, 0xff], pixels.finish());
+    const scan = {
+      ...{ Width: 9, Height: 2, Filter: name("JBIG2Decode") },
+      // There is only black and white, whatever else the file says
+      BitsPerComponent: 8,
+      DecodeParms: new PdfDict({
+        JBIG2Globals: new PdfStream(new PdfDict({}), Uint8Array.from(shared)),
+      }),
+    };
+    const data = [
+      ...jbig2.page(9, 2),
+      ...jbig2.segment(2, 42, [1], jbig2.region(9, 2), 1, changes.finish()),
+    ];
+    const file = pngOf(data, scan);
+
+    expect(file.bits).toBe(1);
+    // What is behind the last pixel of a row does not matter
+    expect(file.rows).toEqual([
+      [0x7f, 0x7f],
+      [0x80, 0xff],
+    ]);
+    expect(errorOf(scan, [1, 2, 3])).toBe("invalid-file");
+  });
+
   it("have what is left of damaged ones", () => {
     expect(pngOf([1, 2, 3]).rows).toEqual([
       [1, 2],
@@ -324,11 +367,11 @@ describe("Files of images", () => {
     expect(errorOf({ Width: 1.5 })).toBe("invalid-file");
     expect(errorOf({ BitsPerComponent: 7 })).toBe("invalid-file");
     expect(errorOf({ ColorSpace: name("Unknown") })).toBe("invalid-file");
-    expect(errorOf({ Filter: name("JBIG2Decode") })).toBe("unsupported");
+    expect(errorOf({ Filter: name("NextDecode") })).toBe("unsupported");
   });
 
   it("go on without what cannot be read, if that is no reason to stop", () => {
-    const scan = { Filter: name("JBIG2Decode") };
+    const scan = { Filter: name("NextDecode") };
     const read = (entries: DictEntries) => {
       const told: string[] = [];
       const file = imageFile(imageOf([1, 2, 3, 4], entries), undefined, ({ message }, outcome) =>
@@ -342,10 +385,10 @@ describe("Files of images", () => {
 
     // Without the image, nobody needs to know about its opacity
     expect(all.told).toHaveLength(1);
-    expect(all.told[0]).toMatch(/JBIG2Decode cannot.*\n.*undefined/);
+    expect(all.told[0]).toMatch(/NextDecode cannot.*\n.*undefined/);
     expect(all.file).toBeUndefined();
     expect(mask.told).toHaveLength(1);
-    expect(mask.told[0]).toMatch(/JBIG2Decode cannot.*\n.*transparent/);
+    expect(mask.told[0]).toMatch(/NextDecode cannot.*\n.*transparent/);
     expect(readPngFile(mask.file!.data).rows).toEqual([
       [1, 2],
       [3, 4],
@@ -354,14 +397,14 @@ describe("Files of images", () => {
 
   it("tell only once what is a reason to stop", () => {
     let count = 0;
-    const image = imageOf([1, 2, 3, 4], { SMask: imageOf([1], { Filter: name("JBIG2Decode") }) });
+    const image = imageOf([1, 2, 3, 4], { SMask: imageOf([1], { Filter: name("NextDecode") }) });
 
     expect(() =>
       imageFile(image, undefined, error => {
         count++;
         throw error;
       }),
-    ).toThrow("JBIG2Decode");
+    ).toThrow("NextDecode");
     expect(count).toBe(1);
   });
 });
