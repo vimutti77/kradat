@@ -4,7 +4,7 @@ import { harfbuzz } from "@kradat/plugin-harfbuzz";
 import { jpeg2000 } from "@kradat/plugin-jpeg2000";
 import { thaiBreak } from "@kradat/plugin-thai-break";
 import * as signing from "@kradat/sign";
-import { standards } from "@kradat/standards";
+import { verifyStandards } from "@kradat/standards";
 import { describe, it } from "bun:test";
 import * as kradat from "kradat";
 import { readdirSync, readFileSync } from "node:fs";
@@ -158,7 +158,7 @@ function samples(): Record<string, unknown> {
     harfbuzz,
     jpeg2000,
     thaiBreak,
-    standards,
+    verifyStandards,
     ...signingSamples,
     pdf,
     page,

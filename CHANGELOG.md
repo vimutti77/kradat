@@ -16,7 +16,9 @@ still change, and this says what you have to change then.
   damaged, are no longer an error in production, but [a warning](docs/documents.md#what-is-no-reason-to-stop), and
   something else takes their place. Throw them in `onError` if they have to stop your program.
 - New: [PDF/A](docs/pdf-a.md), for documents that are kept for years, and for invoices with XML such as Factur-X. The
-  new package `@kradat/standards` makes them with `pdf.standards = ["PDF/A-3u"]`, and says what is not allowed.
+  new package `@kradat/standards` makes them with `verifyStandards(pdf, ["PDF/A-3u"])`, and says what is not allowed.
+- New: [PDF/UA](docs/accessibility.md#pdfua-check-it), the standard for documents that everyone can read. With `PDF/UA-1`,
+  `verifyStandards()` says what is missing, such as the label of a form field.
 - New: [tags for screen readers](docs/accessibility.md). `PdfDocument.create({ tagged: true })` makes documents that
   have them, and `tag` and `alt` say what a drawing is. There are also tags for tables of contents and footnotes.
 - What is drawn on a file that has tags gets one too, so that screen readers find it.

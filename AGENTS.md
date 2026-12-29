@@ -44,7 +44,7 @@ packages/
   plugin-jpeg2000/   reads JPEG 2000 images. fixtures/make.ts makes those of its tests, with OpenJPEG
   sign/              digital signatures. fixtures/make.sh makes the keys for its tests, and
                      make-signed.ts the signed files
-  standards/         the rules of standards that documents can follow: PDF/A
+  standards/         the rules of standards that documents can follow: PDF/A and PDF/UA
   test-utils/        helpers for tests, not published
   benchmark/         measures Kradat and other libraries, not published. Its readme has the results
 docs/              for the people who use Kradat. roadmap.md is for us too
