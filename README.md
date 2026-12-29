@@ -134,7 +134,7 @@ it, or only through its low-level objects.
 | Draw HTML                         | –       | –                | –                  | –                         | –                  | in browsers    |
 | PDF/A                             | ✓       | –                | –                  | ✓                         | ✓                  | –              |
 | Tags for screen readers           | ✓       | –                | –                  | –                         | ✓                  | –              |
-| Size in browsers, with fonts      | 168 KB  | 259 KB           | 502 KB             | 399 KB                    | 229 KB             | 131 KB         |
+| Size in browsers, with fonts      | 187 KB  | 259 KB           | 502 KB             | 399 KB                    | 229 KB             | 131 KB         |
 
 Compared in December 2026, with LibPDF 0.5.4, pdf-lib 1.17.1, @cantoo/pdf-lib 2.11.1, PDFKit 0.21.0 and jsPDF 4.2.1.
 The size is that of the code for writing with a font file, minified and compressed with gzip.
@@ -156,7 +156,7 @@ Is something wrong or out of date? [Tell us](https://github.com/vimutti77/kradat
 
 Guides:
 
-- [Documents and pages](https://vimutti77.github.io/kradat/guides/documents.html): open, save, merge, split, number, protect, bookmarks, attachments
+- [Documents and pages](https://vimutti77.github.io/kradat/guides/documents.html): open, save, merge, split, number, protect, black out, bookmarks, attachments
 - [Drawing](https://vimutti77.github.io/kradat/guides/drawing.html): text and fonts, shapes, images, stamps, layers
 - [Reading text and images](https://vimutti77.github.io/kradat/guides/reading-text.html): extract and find text, with its positions, and get images
 - [Links and comments](https://vimutti77.github.io/kradat/guides/annotations.html): add, read, change and flatten them

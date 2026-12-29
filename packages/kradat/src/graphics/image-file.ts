@@ -96,14 +96,14 @@ interface Limits {
 }
 
 /** The data of a picture, and what comes out while it is read */
-interface Source extends DecodedStream {
+export interface Source extends DecodedStream {
   limits: Limits;
   /** What is wrong with parts of it that are not there */
   problems: PdfError[];
 }
 
 /** Samples as they are in the PDF file, in rows of whole bytes */
-interface Samples {
+export interface Samples {
   width: number;
   height: number;
   bits: number;
@@ -405,7 +405,7 @@ function placeFor(size: number, maxBytes: number): Uint8Array {
   return new Uint8Array(size);
 }
 
-const isReversed = (dict: PdfDict): boolean => dict.numbers("Decode")?.[0] === 1;
+export const isReversed = (dict: PdfDict): boolean => dict.numbers("Decode")?.[0] === 1;
 
 const isTooLarge = (first: Samples, second: Samples): boolean =>
   Math.max(first.width, second.width) * Math.max(first.height, second.height) > MAX_JOINED_PIXELS;
@@ -434,7 +434,11 @@ function readMask(
 const OWN_SPACES = { gray: GRAY, rgb: RGB, cmyk: CMYK };
 
 /** A picture in a JPEG 2000 file. Its size counts, and not that of the document (7.4.9). */
-function readJpeg2000(dict: PdfDict, source: Source, space: ColorSpace | undefined): Picture {
+export function readJpeg2000(
+  dict: PdfDict,
+  source: Source,
+  space: ColorSpace | undefined,
+): Picture {
   const image = decodeFrom(source, space?.components);
   const { width, height, opacity } = image;
   // 1 for what can be seen, and 2 if the colors are already mixed with black by it (table 89)
@@ -527,7 +531,7 @@ function readPicture(dict: PdfDict, decoded: Source, space: ColorSpace): Picture
 }
 
 /** The samples of an image, which can be compressed for black and white. */
-function readSamples(dict: PdfDict, source: Source, components: number): Samples {
+export function readSamples(dict: PdfDict, source: Source, components: number): Samples {
   const { data, imageFilter: filter, limits, problems } = source;
   const { bytes: maxBytes } = limits;
 

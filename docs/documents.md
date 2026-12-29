@@ -157,6 +157,52 @@ copy.protection; // { permissions: { copy: false, … }, isOwner: false }
 Only the user password keeps people from reading a document. Permissions are a request to viewers, and
 not all of them respect it.
 
+## Black out names and numbers
+
+A black box over a name hides nothing: the text below it can still be copied. `redact()` takes everything out of parts
+of pages, and covers them after that:
+
+```ts
+import { redact } from "kradat";
+
+// On all pages
+redact(pdf.find(/\d{3}-\d{2}-\d{4}/));
+
+// A box on one page, in points, such as on a page that is only a picture
+redact(pdf.pages[0], { x: 400, y: 40, width: 150, height: 60 }, { fill: "#fff" });
+
+const file = pdf.save();
+```
+
+The areas are black if you set no other `fill`. With `fill: false` nothing covers them. Then you see what `redact()` leaves
+there: the color or the gradient behind the text. In a picture, the pixels that are gone are black, or gray in a JPEG.
+
+This is gone from the file for good:
+
+- Letters that are in the area with a part of them. All others stay where they are.
+- Text that nobody sees, such as the one that a scanner puts behind its picture, and what is in hidden layers.
+- What other programs keep in the file: small pictures of its pages, the original of the program that made it, and the
+  second version that some forms have for old programs (XFA).
+- Lines and shapes, and the pixels of pictures. The rest of a picture stays as sharp as it is.
+- Comments and links in the area, and the words that [tags](accessibility.md) have for it.
+- Form fields, as a whole: also their other places, because these have the same value.
+
+Look at the result before you send it to somebody, and think of these:
+
+- Only these parts of these pages are taken out. The same name can be in `pdf.info`, in bookmarks, in attachments, in the
+  words for a picture elsewhere, and in the name of the file. `pdf.find()` finds no text that is part of a picture.
+- The space that is left tells how long the text was.
+- Pictures with JPEG 2000 or JBIG2 have other data after that, which often takes more space. They look the same.
+- Pictures that Kradat cannot read, such as damaged ones, can only go as a whole. If a part of one is in the area, that is
+  a `PdfError` during development, and nothing changes. In production, all of the picture goes, with a warning.
+- An area that cannot be, such as with `NaN` as its `x`, is an error during development, too. In production, nothing is
+  removed there, with a warning. With [`onError`](#what-is-no-reason-to-stop), you decide yourself, such as to stop.
+- In documents with [tags](accessibility.md), the words for a picture are gone if a part of it is, because they can tell
+  what was there. [`verifyStandards()`](accessibility.md#pdfua-check-it) says which pictures have none.
+
+The file has to be written anew after that, because the original would still be in it: `pdf.canSaveIncrementally` is
+`false`, and earlier signatures end.
+
 ## Bookmarks
 
 ```ts

@@ -233,7 +233,7 @@ for (const { file, text } of docs) {
         const given = samples();
         // In a block of its own, an example can use the same names
         const runnable = code
-          .replace(/^import .* from "(?:kradat|@kradat\/.*|node:fs|pdfjs-dist)";$/gm, "")
+          .replace(/^import [^;]* from "(?:kradat|@kradat\/.*|node:fs|pdfjs-dist)";$/gm, "")
           .replaceAll("import.meta.url", '"file:///app.ts"');
         const body = `"use strict"; return (async () => { ${runnable} })()`;
 
