@@ -317,9 +317,9 @@ Text, pictures, comments and form fields in hidden layers are gone for good, and
 - **For printing:** what counts is which layers are `visible`. With `{ as: "print" }`, it is which ones are printed.
 
 Nothing of what was hidden stays in the file, except that a font can still have letters which nothing shows anymore. The
-file has to be written anew for that: `pdf.canSaveIncrementally` is
-`false` after that, and earlier signatures end. Programs such as Illustrator can also keep a copy of their original in the
-file, with all layers. That is gone too, so they open the file as any other PDF.
+file has to be written anew for that: `pdf.canSaveIncrementally` is `false` after that, and earlier signatures end.
+Programs such as Illustrator can also keep a copy of their original in the file, with all layers. That is gone too, so
+they open the file as any other PDF.
 
 ## Tables
 

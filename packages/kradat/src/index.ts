@@ -105,7 +105,7 @@ export type { Color } from "./graphics/color";
 export type { BlendMode } from "./graphics/content";
 export type { Gradient, GradientStop, LinearGradient, RadialGradient } from "./graphics/gradient";
 export { PdfImage } from "./graphics/image";
-export type { ImageFile } from "./graphics/image-file";
+export type { ImageFile, ImageFileOptions } from "./graphics/image-file";
 export type { PageImage } from "./graphics/page-image";
 export { type Box, Matrix, type Point } from "./graphics/matrix";
 export type { PdfStamp } from "./graphics/stamp";

@@ -295,6 +295,9 @@ The file is a JPEG, a PNG, or rarely a JPEG 2000 file. If it cannot have the opa
 second file: `opacity`. With `isInverted`, it looks like a negative. An image that Kradat cannot read is
 [no reason to stop](documents.md#what-is-no-reason-to-stop) in production: its file is `undefined`.
 
+`toFile({ attachColorProfile })` says how much the file has of the [color profile](reading-text.md#color-profiles):
+`"full"`, the default, `"compact"` or `false`.
+
 The first corner of the `quad` is the top left one of the image itself, also if it is turned, and the others follow
 clockwise.
 
