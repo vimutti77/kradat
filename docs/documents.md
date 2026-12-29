@@ -67,7 +67,7 @@ for (let i = 0; i < 8; i++) {
 }
 
 pdf.pageLabels = [
-  { from: 0, style: "lower-roman" }, // i, ii, iii
+  { from: 0, style: "LowerRoman" }, // i, ii, iii
   { from: 3 }, // 1, 2, 3
   { from: 6, prefix: "A-" }, // A-1, A-2
 ];
@@ -79,9 +79,33 @@ pdf.pages.map(page => page.label); // ["i", "ii", "iii", "1", "2", "3", "A-1", "
 number than 1. This changes only what viewers say about the pages:
 [draw the numbers](../README.md#change-a-file-such-as-to-add-page-numbers) on them yourself.
 
+You can also say all this before you add the pages. Each part then waits for its first page.
+
 When you add, move or remove pages, the part that they are in gets longer or shorter, and all numbers stay in
-order. Pages of another document keep the numbers that they had there, if one of the two documents has others
-than 1, 2, 3.
+order. Where a part begins, a new page becomes the first one of it. It can also go on with the part in front:
+
+```ts
+const pdf = PdfDocument.load(file);
+
+pdf.pageLabels = [{ from: 0, style: "LowerRoman" }, { from: 1 }]; // i, 1, 2
+
+pdf.addPage({ at: 1, continueLabels: true }); // i, ii, 1, 2, and not i, 1, 2, 3
+```
+
+Pages of another document keep the numbers that they had there, if one of the two documents has others than
+1, 2, 3. With `pageLabels: false`, they go on with the numbers that are there:
+
+```ts
+const book = PdfDocument.load(file);
+
+book.pageLabels = [{ from: 0, style: "LowerRoman" }, { from: 1 }]; // i, 1, 2
+
+PdfDocument.merge([book, otherFile]); // i, 1, 2, 1, 2, …
+PdfDocument.merge([book, otherFile], { pageLabels: false }); // i, 1, 2, 3, 4, …
+
+book.extractPages([2]); // 2
+book.extractPages([2], { pageLabels: false }); // 1
+```
 
 ## Merge and split
 

@@ -24,14 +24,7 @@ import { DocumentContext } from "./context";
 import { PdfInfo } from "./info";
 import { PdfLayers } from "./layers";
 import { PdfPage, type Rotation } from "./page";
-import {
-  changeLabels,
-  mergeLabels,
-  type Numbered,
-  type PageLabels,
-  readLabels,
-  writeLabels,
-} from "./page-labels";
+import { type PageLabels, PageNumbers } from "./page-labels";
 import { type PageSize, sizeOf } from "./page-size";
 import { PageTree } from "./page-tree";
 import { saveSigned, type SignatureOptions, type SignBytes } from "./save-signed";
@@ -82,6 +75,11 @@ export interface AddPageOptions {
   rotation?: Rotation;
   /** Where to put the page: 0 makes it the first one. Defaults to the end */
   at?: number;
+  /**
+   * Whether viewers number it like the page in front of it, such as "iv" after "iii". Defaults to
+   * false: it takes the number of the page whose place it takes, such as "1"
+   */
+  continueLabels?: boolean;
 }
 
 export interface SaveOptions {
@@ -122,6 +120,7 @@ export class PdfDocument {
   /** The form fields */
   readonly form: PdfForm;
   private readonly tree: PageTree;
+  private readonly numbers: PageNumbers;
   private pageList: PdfPage[];
   /** Whether a caller has the list. It has to stay as it is for them, who can be going through it */
   private isListShared = false;
@@ -147,6 +146,7 @@ export class PdfDocument {
     this.security = objects.security;
     this.tree = new PageTree(objects, catalog);
     this.pageList = this.tree.entries.map(entry => new PdfPage(this.context, entry));
+    this.numbers = new PageNumbers(catalog, () => this.pageList.length);
     context.pages = () => this.pageList;
   }
 
@@ -162,12 +162,20 @@ export class PdfDocument {
     return new PdfDocument(new DocumentContext(ObjectStore.open(bytes, options), options));
   }
 
-  /** Make one document of several. */
-  static merge(sources: ReadonlyArray<PdfDocument | Uint8Array | ArrayBuffer>): PdfDocument {
+  /**
+   * Make one document of several. With `pageLabels: false`, only the first one keeps the numbers
+   * that viewers show, and the pages of the others go on with these.
+   */
+  static merge(
+    sources: ReadonlyArray<PdfDocument | Uint8Array | ArrayBuffer>,
+    { pageLabels = true }: Pick<AddPagesFromOptions, "pageLabels"> = {},
+  ): PdfDocument {
     const pdf = PdfDocument.create();
 
-    for (const source of sources) {
-      pdf.addPagesFrom(source instanceof PdfDocument ? source : PdfDocument.load(source));
+    for (const [i, source] of sources.entries()) {
+      pdf.addPagesFrom(source instanceof PdfDocument ? source : PdfDocument.load(source), {
+        pageLabels: pageLabels || i === 0,
+      });
     }
 
     return pdf;
@@ -257,14 +265,15 @@ export class PdfDocument {
    * How viewers number the pages, such as with "i, ii, iii" in front of the first chapter. Empty
    * if they count from 1. A page has its number as `label`.
    *
-   * They stay right when pages are added, moved or removed.
+   * They stay right when pages are added, moved or removed. Those for pages that do not exist yet
+   * wait until enough pages were added.
    */
   get pageLabels(): ReadonlyArray<Required<PageLabels>> {
-    return readLabels(this.numbered);
+    return this.numbers.all;
   }
 
   set pageLabels(labels: readonly PageLabels[]) {
-    writeLabels(this.numbered, labels);
+    this.numbers.all = labels;
   }
 
   /**
@@ -332,7 +341,7 @@ export class PdfDocument {
     });
 
     this.checkIndex(at, this.pageList.length);
-    changeLabels(this.numbered, { added: at });
+    this.numbers.add(at, options.continueLabels);
 
     return this.insertPage(this.store.add(dict), dict, at);
   }
@@ -349,7 +358,7 @@ export class PdfDocument {
       this.form.leavePage(removed);
     }
 
-    changeLabels(this.numbered, { removed: index });
+    this.numbers.remove(index);
     this.tree.remove(index);
     this.ownList().splice(index, 1);
 
@@ -365,7 +374,7 @@ export class PdfDocument {
     const index = this.indexOf(page);
 
     this.checkIndex(to, this.pageList.length - 1);
-    changeLabels(this.numbered, { removed: index, added: to });
+    this.numbers.move(index, to);
     this.tree.insert(this.tree.remove(index), to);
 
     const list = this.ownList();
@@ -379,14 +388,14 @@ export class PdfDocument {
    * because they are only valid in the document that was signed.
    */
   addPagesFrom(source: PdfDocument, options: AddPagesFromOptions = {}): AddedPages {
-    const { pages = [...source.pages.keys()] } = options;
+    const { pages = [...source.pages.keys()], pageLabels = true } = options;
     let at = options.at ?? this.pageList.length;
 
     this.checkIndex(at, this.pageList.length);
     pages.forEach(number => source.checkIndex(number, source.pages.length - 1));
 
     // From before, because a document can also get its own pages once more
-    const labels = mergeLabels(source.numbered, this.numbered, pages, at);
+    const labels = this.numbers.with(source.numbers, pages, at, pageLabels);
     const added = addPagesFrom(
       source,
       this,
@@ -395,16 +404,22 @@ export class PdfDocument {
       (ref, dict) => this.insertPage(ref, dict, at++),
     );
 
-    this.pageLabels = labels;
+    this.numbers.all = labels;
 
     return added;
   }
 
-  /** Make a new document from some of the pages. */
-  extractPages(pages: readonly number[]): PdfDocument {
+  /**
+   * Make a new document from some of the pages. Page 5 of a book with numbers of its own stays
+   * page 5 for viewers. With `pageLabels: false`, it is page 1.
+   */
+  extractPages(
+    pages: readonly number[],
+    { pageLabels }: Pick<AddPagesFromOptions, "pageLabels"> = {},
+  ): PdfDocument {
     const pdf = PdfDocument.create();
 
-    pdf.addPagesFrom(this, { pages });
+    pdf.addPagesFrom(this, { pages, pageLabels });
 
     return pdf;
   }
@@ -631,10 +646,6 @@ export class PdfDocument {
 
   private get store(): ObjectStore {
     return this.context.objects;
-  }
-
-  private get numbered(): Numbered {
-    return { catalog: this.catalog, count: this.pageList.length };
   }
 
   private insertPage(ref: PdfRef, dict: PdfDict, at: number): PdfPage {
