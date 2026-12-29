@@ -23,7 +23,8 @@ const GLYPHS: GlyphSource[] = [
   { name: "acute", chars: "\u0301", width: 0 },
   { name: "dot", chars: "\u0323", width: 100 },
   { name: "alt", width: 550 },
-  { name: "joiner", chars: "\u200d", width: 0 },
+  // Some fonts have one empty glyph for everything that is not seen
+  { name: "joiner", chars: "\u200d ", width: 0 },
   { name: "ko", chars: "ก", width: 600 },
   { name: "aa", chars: "า", width: 400 },
   { name: "ring", chars: "\u0e4d", width: 0 },
@@ -35,10 +36,16 @@ const GLYPHS: GlyphSource[] = [
   { name: "open", chars: "(", width: 300 },
   { name: "close", chars: ")", width: 300 },
   { name: "alef", chars: "א", width: 500 },
+  { name: "aring", chars: "å", width: 510 },
+  { name: "acircumflex", chars: "â", width: 520 },
+  { name: "s", chars: "s", width: 400 },
+  { name: "commabelow", chars: "\u0326", width: 0 },
+  { name: "scedilla", chars: "ş", width: 410 },
 ];
 const [F, I, FI, A, ACUTE, DOT, ALT] = [1, 2, 3, 4, 5, 6, 7];
 const [KO, AA, RING, THO] = [9, 10, 11, 12];
 const [BET, DAGESH, SHEVA, BET_DAGESH, OPEN, CLOSE, ALEF] = [13, 14, 15, 16, 17, 18, 19];
+const [A_RING, A_CIRCUMFLEX, S, COMMA_BELOW] = [20, 21, 22, 23];
 
 /** Letters are 1, ligatures 2 and marks 3 */
 const GDEF = subtable(
@@ -273,6 +280,8 @@ describe("Replacing glyphs", () => {
 
   it("does not show the character that joins pictures", () => {
     expect(shape({}, "a\u200da")).toEqual([A, A]);
+    // This has the same glyph, and was gone too
+    expect(shape({}, "a a")).toEqual([A, 8, A]);
   });
 
   it("does not end up in a circle", () => {
@@ -372,6 +381,42 @@ describe("Placing glyphs", () => {
     expect(shape(source, "i\u0301")).toEqual([I, ACUTE]);
   });
 
+  it("puts marks on a letter that was divided, and not behind it", () => {
+    const divide = (glyph: number, ...parts: number[]): LookupSource => ({
+      type: 2,
+      subtables: [subtable(1, coverage(glyph), 1, [parts.length, ...parts].flatMap(u16))],
+    });
+    const source = (gsub: LookupSource[], ...targets: number[]): FontSource => ({
+      gpos: targets.map(target => ACUTE_ON(4, target, subtable(1, anchor(250, 600)))),
+      feature: "mark",
+      tables: { GSUB: makeLayoutTable("latn", { ccmp: [...gsub.keys()] }, gsub) },
+    });
+
+    // The other part is 300 wide. The accent stayed where the pen was
+    expect(shape(source([divide(A, A, F)], A), "a\u0301")).toEqual([
+      A,
+      F,
+      [ACUTE, 250 + 100 - 500 - 300, 100],
+    ]);
+    // The font has a place for it on the other part
+    expect(shape(source([divide(A, A, F)], A, F), "a\u0301")).toEqual([
+      A,
+      F,
+      [ACUTE, 250 + 100 - 300, 100],
+    ]);
+    // With a mark between them, the other part is a letter of its own. So are the letters of a ligature
+    expect(shape(source([divide(A, A, ACUTE, F)], A), "a\u0301")).toEqual([
+      A,
+      [ACUTE, 250 + 100 - 500, 100],
+      F,
+      ACUTE,
+    ]);
+    expect(shape(source([LIGATURE, divide(FI, F, I)], F), "fi\u0301")).toEqual([F, I, ACUTE]);
+    expect(shape(source([divide(A, A, F), LIGATURE], A), "ai\u0301")).toEqual([A, FI, ACUTE]);
+    // The font takes the first part away again
+    expect(shape(source([divide(A, A, F), divide(A)], A), "a\u0301")).toEqual([F, ACUTE]);
+  });
+
   it("puts marks on the right letter of a ligature", () => {
     const source = {
       gpos: [ACUTE_ON(5, FI, subtable(1, subtable(2, anchor(100, 700), anchor(300, 600))))],
@@ -442,6 +487,18 @@ describe("Characters", () => {
       [ACUTE, ""],
       [A, "a"],
     ]);
+  });
+
+  it("keep the accents that the font has on the letter", () => {
+    // There is no ring that goes on other letters, so the letter counted as missing
+    expect(shape({}, "ǻ")).toEqual([A_RING, ACUTE]);
+    // The dot is before the circumflex in the order of Unicode
+    expect(shape({}, "ậ")).toEqual([A_CIRCUMFLEX, [DOT, -100, 0]]);
+    // Romanian has a comma there. The cedilla of older fonts is only for those without one
+    expect(shape({}, "ș")).toEqual([S, COMMA_BELOW]);
+    // Two characters for the same letter
+    expect(shape({}, "\u212b")).toEqual([0]);
+    expect(shape({}, "\u0341")).toEqual([ACUTE]);
   });
 
   it("put the ring of the Thai vowel am below the tone mark", () => {

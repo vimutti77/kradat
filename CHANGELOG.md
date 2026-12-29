@@ -25,6 +25,8 @@ still change, and this says what you have to change then.
 - New: [`page.readImages()`](docs/reading-text.md#images) gets the images out of a document, as JPEG and PNG files.
 - New: a text, or a part of it, can have a [`link`](docs/annotations.md#add-links), also on a stamp. `linkStyle` says how
   links look.
+- New: shapes, lines and text can have [gradients](docs/drawing.md#gradients), such as
+  `fill: { linear: ["#06c", "#0cf"] }`, or `radial`.
 - All packages need Node.js 22 or later. Node.js 20 has not had any security fixes since April 2026.
 - `kradat` and `@kradat/sign` have no dependencies anymore. Encryption comes from Node.js and Bun, and browsers use
   code of Kradat.
@@ -40,6 +42,9 @@ still change, and this says what you have to change then.
 - Pages are found also if the page tree is damaged or lost, and form fields if the fields above them do not list them.
 - Much more text can be read: papers made with TeX, also with accents ("naïve", and not "na¨ıve") and old bitmap fonts,
   small capitals, old figures, bills from the printers of data centers, and fonts of Windows that are not in the file.
+- Letters with several accents, such as "Ṝ" and "ậ", are not missing anymore if the font has them with only one of the
+  accents. "Ș" and "Ț" have a comma, and not a cedilla, if the font has one.
+- Accents are on the letter also where a font divides it into several glyphs.
 - Some protected files could not be opened anymore after they were saved.
 - Lines under a text no longer go on below the space where the text goes on in the next line.
 - A link or a bookmark to a page of another document is an error at once, and not when the document is saved.

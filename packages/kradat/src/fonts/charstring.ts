@@ -75,6 +75,7 @@ export function flattenCharstring(charstring: Uint8Array, subrs: Subroutines): F
   let stems = 0;
   let width: number | undefined;
   let widthKnown = false;
+  let left = MAX_LENGTH;
 
   /** The first operator that takes everything from the stack can have the width before it */
   const clear = (hasWidth: boolean) => {
@@ -89,6 +90,13 @@ export function flattenCharstring(charstring: Uint8Array, subrs: Subroutines): F
   /** Gives true when the glyph is complete. */
   const run = (code: Uint8Array, depth: number): boolean => {
     let at = 0;
+
+    // Subroutines that write nothing can still call each other for years
+    left -= code.length + 1;
+
+    if (left < 0) {
+      throw new PdfError("invalid-file", "The font file is damaged: an outline is too long");
+    }
 
     while (at < code.length) {
       const start = at;

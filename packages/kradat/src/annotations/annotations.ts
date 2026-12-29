@@ -1,6 +1,7 @@
 import type { PdfPage } from "../document/page";
 import { type Drawable, type Placement, sizeFor } from "../graphics/canvas";
 import { type Color, componentsOf } from "../graphics/color";
+import { firstColor } from "../graphics/gradient";
 import { type Box, boxAround, boxToArray, type Point } from "../graphics/matrix";
 import type { PdfStamp } from "../graphics/stamp";
 import type { PdfTag } from "../graphics/tags";
@@ -233,7 +234,8 @@ export class PdfAnnotations implements Iterable<PdfAnnotation> {
             DA: writeDefaultAppearance({
               font: undefined,
               size: style.size ?? 12,
-              color: style.color ?? "#000",
+              // That cannot be a gradient
+              color: firstColor(style.color) ?? "#000",
             }),
             Q: ["left", "center", "right"].indexOf(style.align ?? "left") || undefined,
             C: fill && [...componentsOf(fill)],
