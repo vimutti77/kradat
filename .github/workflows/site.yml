@@ -1,0 +1,55 @@
+# Puts the documentation on https://vimutti77.github.io/kradat/ after each release, so that it says what the
+# packages on npm can do. Run it by hand to show what is on main
+name: Site
+
+on:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: site
+
+jobs:
+  build:
+    # Only after a push, which forks cannot do. A pull request can change the workflow with the name Release, and
+    # its code would be built here with the rights of main
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    steps:
+      # Not the commit that the other workflow ran for, because that could be one of somebody else
+      - id: release
+        if: github.event_name == 'workflow_run'
+        run: gh release view --json tagName --jq '"tag=" + .tagName' >> "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+      - uses: actions/checkout@v5
+        with:
+          # The latest release. By hand, this is empty, which means main
+          ref: ${{ steps.release.outputs.tag }}
+      - uses: oven-sh/setup-bun@v2
+      # The reference is made from the types, which the packages take from each other
+      - run: bun install --frozen-lockfile
+      - run: bun run site
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: output/site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v5
+        id: deploy

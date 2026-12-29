@@ -54,6 +54,66 @@ All measures are in points of 1/72 inch. `mm()` and `inch()` turn others into th
 boxes that define a page, such as `page.cropBox`, are in the coordinates of PDF files, where `y`
 goes up.
 
+## Number the pages
+
+Viewers can show other numbers than 1, 2, 3, such as those that are printed on the pages of a book. People
+can go to a page by them.
+
+```ts
+const pdf = PdfDocument.create();
+
+for (let i = 0; i < 8; i++) {
+  pdf.addPage();
+}
+
+pdf.pageLabels = [
+  { from: 0, style: "LowerRoman" }, // i, ii, iii
+  { from: 3 }, // 1, 2, 3
+  { from: 6, prefix: "A-" }, // A-1, A-2
+];
+
+pdf.pages.map(page => page.label); // ["i", "ii", "iii", "1", "2", "3", "A-1", "A-2"]
+```
+
+`from` is the first page of each part, counted from 0 like everywhere else. A part can also `start` at another
+number than 1. This changes only what viewers say about the pages:
+[draw the numbers](../README.md#change-a-file-such-as-to-add-page-numbers) on them yourself.
+
+The pages have to exist. If you do not know how many there will be, start each part when you add its first page:
+
+```ts
+const pdf = PdfDocument.load(file);
+const first = pdf.addPage();
+
+pdf.pageLabels = [...pdf.pageLabels, { from: pdf.pages.indexOf(first), prefix: "B-" }]; // …, B-1
+```
+
+When you add, move or remove pages, the part that they are in gets longer or shorter, and all numbers stay in
+order. Where a part begins, a new page becomes the first one of it. It can also go on with the part in front:
+
+```ts
+const pdf = PdfDocument.load(file);
+
+pdf.pageLabels = [{ from: 0, style: "LowerRoman" }, { from: 1 }]; // i, 1, 2
+
+pdf.addPage({ at: 1, continuePageLabels: true }); // i, ii, 1, 2, and not i, 1, 2, 3
+```
+
+Pages of another document keep the numbers that they had there, if one of the two documents has others than
+1, 2, 3. They can also go on with the numbers that are there:
+
+```ts
+const book = PdfDocument.load(file);
+
+book.pageLabels = [{ from: 0, style: "LowerRoman" }, { from: 1 }]; // i, 1, 2
+
+PdfDocument.merge([book, otherFile]); // i, 1, 2, 1, 2, …
+PdfDocument.merge([book, otherFile], { continuePageLabels: true }); // i, 1, 2, 3, 4, …
+
+book.extractPages([2]); // 2
+book.extractPages([2], { keepPageLabels: false }); // 1
+```
+
 ## Merge and split
 
 ```ts
@@ -69,8 +129,11 @@ const part = pdf.extractPages([0]);
 What comes along with the pages:
 
 - Links, comments, form fields, layers, and the bookmarks that lead to the pages
+- [Tags](accessibility.md#merge-and-split) for screen readers, except with `keepTags: false`
 - Attachments, if you take all pages
 - Not [signatures](signatures.md): they are only valid in the document that was signed
+
+Pictures and fonts that are the same in several of the documents, such as a logo, are in the file only once.
 
 A field or an attachment gets another name if there is one with its name already. `renamedFields` and
 `renamedAttachments` list them.
@@ -142,6 +205,24 @@ for (const bookmark of pdf.bookmarks) {
 }
 ```
 
+Bookmarks and [links](annotations.md#add-links) can also say how much of the page to show. `zoom: 1.5` is 150%, and with `fit`,
+the viewer zooms until something fits into its window:
+
+```ts
+const [page] = pdf.pages;
+
+pdf.bookmarks.add({ title: "Overview", page, fit: "Fit" });
+pdf.bookmarks.add({ title: "Map", page, fit: "FitR", x: 40, y: 200, width: 300, height: 200 });
+```
+
+| `fit`                          | What fits into the window                                     |
+| ------------------------------ | ------------------------------------------------------------- |
+| `"Fit"`                        | The whole page                                                |
+| `"FitH"`                       | Its width, with `y` at the top                                |
+| `"FitV"`                       | Its height, with `x` at the left edge                         |
+| `"FitR"`                       | The area of `x`, `y`, `width` and `height`                    |
+| `"FitB"`, `"FitBH"`, `"FitBV"` | As the first three, but without the empty margins of the page |
+
 ## Attachments
 
 ```ts
@@ -154,6 +235,12 @@ for (const { name, data } of pdf.attachments) {
   console.log(name, data.length);
 }
 ```
+
+## Documents that follow standards
+
+With `@kradat/standards`, `verifyStandards(pdf, ["PDF/A-3u"])` makes documents for archives, and `PDF/UA-1` is for those that
+everyone can read. The guides for [PDF/A](pdf-a.md) and [screen readers](accessibility.md#pdfua-check-it) say what they
+need. `pdf.standards` is what a file says that it follows.
 
 ## Errors
 
@@ -168,6 +255,106 @@ try {
   }
 }
 ```
+
+### What is no reason to stop
+
+Kradat can go on without some things: [letters that no font has](drawing.md#letters-that-are-missing), what
+[standards](#documents-that-follow-standards) do not allow, [tags](accessibility.md#the-tags) in the wrong place,
+[images](reading-text.md#images) that it cannot read, [links](annotations.md#add-links) in comments, and wrong values for
+[what you draw](drawing.md) and for comments. That should show up while you develop, and not stop your program later.
+So it depends on `NODE_ENV` what happens:
+
+- With `development` or `test`, they are an error.
+- With `production`, or if it is not set, there is a warning in the console. In a browser without a bundler, there is
+  no `NODE_ENV`, so it is the same there.
+
+To decide yourself, and to send the warnings to your log, use `onError`. If you throw the error, that stops. If not,
+Kradat goes on:
+
+```ts
+const pdf = PdfDocument.load(formFile, {
+  onError: error => {
+    if (error.code === "standard") {
+      throw error;
+    }
+
+    console.warn(error.message);
+  },
+});
+```
+
+`PdfDocument.create()` and `PdfDocument.merge()` have the same option.
+
+Many values come from data, such as the color of a customer, or a photo that someone uploaded. This is what takes the place
+of one that cannot be:
+
+| Wrong                                                               | Instead                                 |
+| ------------------------------------------------------------------- | --------------------------------------- |
+| A color that is none, such as `#red`                                | Black                                   |
+| Parts of a color, or an `opacity`, that do not go from 0 to 1       | The nearest number                      |
+| The width of a line, or its dashes                                  | A line that is 1 wide, or without gaps  |
+| The size of a text, its fonts, or a `width` below 0                 | 12, Helvetica, or lines that do not end |
+| The `width` of a table or a column that is no number, or too small  | As wide as the cells need               |
+| A `height` without space for a line or a row, also on the next page | One is drawn, and goes further down     |
+| The path of an SVG                                                  | As much of it as can be read            |
+| A `clip`                                                            | Nothing is cut off                      |
+| An image that is damaged                                            | An empty space                          |
+| A position that is no number, or a shape without enough points      | It is left out                          |
+| The `searchEffortLimit` for columns                                 | 50,000                                  |
+
+## Show it on a web page
+
+Kradat makes documents, but does not show them. Browsers can do that, in a frame of your page:
+
+```ts
+const frame = document.createElement("iframe");
+
+frame.src = URL.createObjectURL(new Blob([pdf.save()], { type: "application/pdf" }));
+document.body.append(frame);
+```
+
+Each browser has buttons of its own around the document, and those of phones often show nothing or only the first page.
+[PDF.js](https://mozilla.github.io/pdf.js/) draws a page as a picture, which looks the same everywhere, and you can put
+your own buttons around it. Install `pdfjs-dist`, and give it the bytes:
+
+```ts
+import { getDocument, GlobalWorkerOptions } from "pdfjs-dist";
+
+// Here is how tools such as Vite find the other half of it, which runs in a thread of its own
+GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.mjs", import.meta.url).href;
+
+const canvas = document.createElement("canvas");
+/** How many pixels a point has */
+const scale = 1.5;
+
+async function show() {
+  const shown = await getDocument({ data: pdf.save() }).promise;
+  // It counts pages from 1
+  const page = await shown.getPage(1);
+  const viewport = page.getViewport({ scale });
+
+  canvas.width = viewport.width;
+  canvas.height = viewport.height;
+  await page.render({ canvas, viewport }).promise;
+}
+
+document.body.append(canvas);
+await show();
+```
+
+Both count from the top left corner of the page as people see it. So this puts a text where somebody clicks, and shows
+the page again:
+
+```ts
+canvas.onclick = async ({ offsetX, offsetY }) => {
+  pdf.pages[0].drawText("Approved", { x: offsetX / scale, y: offsetY / scale });
+  await show();
+};
+```
+
+- PDF.js keeps the bytes that it gets, and they are gone for you. If you still need them, give it `bytes.slice()`.
+- On sharp screens, multiply the size of the canvas and the `scale` for PDF.js by `devicePixelRatio`, and set the width
+  of the canvas on the page with CSS.
 
 ## In a Web Worker
 

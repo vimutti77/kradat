@@ -1,9 +1,10 @@
 /** Takes parts of a page out of the document for good. */
 
+import { removeAll } from "../annotations/annotation";
 import type { Color } from "../graphics/color";
 import { boxFromArray, Matrix, type Point } from "../graphics/matrix";
 import { Region } from "../graphics/region";
-import { deref, type PdfDict, toDict } from "../syntax/values";
+import { PdfDict, PdfStream, toDict } from "../syntax/values";
 import { type Area, quadsOf } from "../text/page-text";
 import { type AreaChanges, AreaEditor } from "./edit-area";
 import type { PdfPage } from "./page";
@@ -47,7 +48,10 @@ export function redact(page: PdfPage, areas: readonly Area[], options: RedactOpt
   removeAnnotations(page, region);
 
   if (left) {
-    page.replaceContent(left.content, left.resources);
+    dict
+      .set("Contents", context.objects.add(new PdfStream(new PdfDict(), left.content)))
+      .set("Resources", left.resources);
+    page.restart();
     changeTags(page, changes);
     [...changes.replaced.keys(), ...changes.words].forEach(object => context.gone.add(object));
   }
@@ -62,7 +66,7 @@ export function redact(page: PdfPage, areas: readonly Area[], options: RedactOpt
 
     page.drawPath(`M ${path} Z`, {
       fill: options.fill ?? "#000",
-      ...(context.tags && { tag: "artifact" }),
+      ...(context.tags && { tag: "Artifact" as const }),
     });
   }
 }
@@ -85,9 +89,11 @@ function removeAnnotations(page: PdfPage, region: Region): void {
     return region.touches([at(MARGIN, MARGIN), at(far, MARGIN), at(far, far), at(MARGIN, far)]);
   };
 
-  for (const annotation of [...annotations].filter(({ dict: comment }) => isGone(comment))) {
-    annotation.remove();
-  }
+  // With the answers to them
+  removeAll(
+    page,
+    [...annotations].filter(({ dict: comment }) => isGone(comment)),
+  );
 
   const items = dict.array("Annots") ?? [];
   const widgets = new Set(
@@ -99,7 +105,7 @@ function removeAnnotations(page: PdfPage, region: Region): void {
 
   if (widgets.size > 0) {
     // All places of a field show the same value, so they all go
-    context.parts().form.removeAt(widgets);
+    context.form.removeAt(widgets);
 
     // Damaged files can have some that do not belong to a field
     const left = (dict.array("Annots") ?? []).filter(item => !widgets.has(toDict(item)!));

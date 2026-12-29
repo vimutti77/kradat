@@ -3,11 +3,13 @@ import { type PdfDict, PdfString } from "../syntax/values";
 import { Flag, PdfField, textOf } from "./field";
 import { type Drawing, fitCells, fitLine, fitLines } from "./field-text";
 import type { Frame } from "./frame";
+import { formatNumber } from "./number-format";
 
 /** A field for text. */
 export class PdfTextField extends PdfField {
   readonly type = "text";
 
+  /** The text that is filled in. Empty if there is none. */
   get value(): string {
     return textOf(this.entry("V")) ?? "";
   }
@@ -29,11 +31,12 @@ export class PdfTextField extends PdfField {
     this.write(text === "" ? undefined : PdfString.ofText(text), this.contentFor(text));
   }
 
+  /** Whether it can have several lines. */
   get multiline(): boolean {
     return this.has(Flag.multiline);
   }
 
-  /** How many characters it can have. */
+  /** How many characters it can have. Undefined for any number. */
   get maxLength(): number | undefined {
     const length = this.entry("MaxLen");
 
@@ -50,6 +53,7 @@ export class PdfTextField extends PdfField {
     );
   }
 
+  /** @internal */
   redraw(): void {
     const value = this.entry("V");
 
@@ -58,10 +62,16 @@ export class PdfTextField extends PdfField {
 
   private contentFor(text: string) {
     const { context } = this.form.objects;
-    const shown = this.has(Flag.password) ? "*".repeat(Array.from(text).length) : text;
 
     return (frame: Frame, widget: PdfDict): Drawing => {
+      const { text: shown, isRed } = this.has(Flag.password)
+        ? { text: "*".repeat(Array.from(text).length), isRed: false }
+        : (formatNumber(text, this.scriptOf(widget)) ?? { text, isRed: false });
       const look = this.lookFor(shown, widget);
+
+      if (isRed) {
+        look.color = { rgb: [1, 0, 0] };
+      }
 
       return this.comb
         ? fitCells(shown, this.maxLength ?? 1, frame, look, context)
@@ -69,5 +79,18 @@ export class PdfTextField extends PdfField {
           ? fitLines(shown, frame, look, context)
           : fitLine(shown, frame, look, context);
     };
+  }
+
+  /** The script that says how the value is shown (12.6.3), or an empty text. */
+  private scriptOf(widget: PdfDict): string {
+    for (const dict of [widget, ...this.node.chain]) {
+      const script = textOf(dict.dict("AA")?.dict("F")?.get("JS"));
+
+      if (script) {
+        return script;
+      }
+    }
+
+    return "";
   }
 }

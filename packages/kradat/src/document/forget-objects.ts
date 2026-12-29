@@ -1,8 +1,9 @@
 /** Removes what a page does not draw anymore from all lists that others draw with (ISO 32000-1, 7.8.3). */
 
+import { decodeStream } from "../syntax/filters";
 import type { ObjectStore } from "../syntax/store";
 import { deref, PdfDict, PdfStream, type PdfValue, toDict } from "../syntax/values";
-import { contentOfAll } from "./page-content";
+import { joinContent } from "./page-content";
 import type { PageTree } from "./page-tree";
 import { drawnBy, maskOf, usedResources } from "./used-resources";
 
@@ -100,7 +101,7 @@ function contentOf(dict: PdfDict, stream: PdfStream | undefined): Uint8Array | u
     .map(deref)
     .filter(part => part instanceof PdfStream);
 
-  return parts.length > 0 ? contentOfAll(parts) : undefined;
+  return parts.length > 0 ? joinContent(parts.map(part => decodeStream(part).data)) : undefined;
 }
 
 /** A list without these objects, and without what draws them. */
@@ -124,7 +125,7 @@ const entriesOf = (dict: PdfDict, key: string): Array<[string, PdfValue]> =>
   dict.dict(key)?.entries() ?? [];
 
 /** Go through a value and everything that is written inside of it, but not where it refers to. */
-function eachDict(
+export function eachDict(
   value: PdfValue,
   visit: (dict: PdfDict, stream: PdfStream | undefined) => void,
   stream?: PdfStream,

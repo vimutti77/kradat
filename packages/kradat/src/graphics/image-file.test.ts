@@ -1,9 +1,12 @@
-import { makeJpeg, makeProfile, readPngFile } from "@kradat/test-utils";
+import { bytesOf, makeJpeg, makeProfile, readPngFile } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 
+import { ascii } from "../syntax/bytes";
 import { PdfError } from "../syntax/errors";
 import { type DictEntries, PdfDict, PdfName, PdfStream, PdfString } from "../syntax/values";
-import { imageFile } from "./image-file";
+import { type ImageFile, imageFile, type ImageFileOptions } from "./image-file";
+import { readJpeg } from "./jpeg";
+import { readPng } from "./png";
 
 const name = (text: string): PdfName => PdfName.of(text);
 
@@ -20,17 +23,23 @@ const imageOf = (data: number[], entries: DictEntries = {}): PdfStream =>
     Uint8Array.from(data),
   );
 
+/** The file of an image that has nothing to complain about */
+const fileOf = (data: Iterable<number>, entries?: DictEntries): ImageFile =>
+  imageFile(imageOf([...data], entries), undefined, error => {
+    throw error;
+  })!;
+
 /** What is in the PNG file of an image */
-const pngOf = (data: number[], entries?: DictEntries) =>
-  readPngFile(imageFile(imageOf(data, entries), undefined).data);
+const pngOf = (data: number[], entries?: DictEntries) => readPngFile(fileOf(data, entries).data);
 
 const JPEG = makeJpeg({ width: 2, height: 2, components: 3 });
 const RGB = { ColorSpace: name("DeviceRGB") };
+const DCT = { Filter: name("DCTDecode") };
 
 /** The code of the error that an image gives */
 function errorOf(entries: DictEntries, data = [1, 2, 3, 4]): string | undefined {
   try {
-    imageFile(imageOf(data, entries), undefined);
+    fileOf(data, entries);
   } catch (error) {
     return error instanceof PdfError ? error.code : String(error);
   }
@@ -40,16 +49,166 @@ function errorOf(entries: DictEntries, data = [1, 2, 3, 4]): string | undefined 
 
 describe("Files of images", () => {
   it("are JPEG files as they are", () => {
-    const image = imageOf([...JPEG], { ...RGB, Filter: name("DCTDecode") });
-
-    expect(imageFile(image, undefined)).toEqual({
+    expect(fileOf(JPEG, { ...RGB, ...DCT })).toEqual({
       data: JPEG,
       type: "image/jpeg",
       extension: "jpg",
     });
-    expect(imageFile(imageOf([1, 2], { Filter: name("JPXDecode") }), undefined).type).toBe(
-      "image/jp2",
+    expect(fileOf([1, 2], { Filter: name("JPXDecode") }).type).toBe("image/jp2");
+  });
+
+  // Programs like InDesign move the profile to the PDF file. Without it, the colors were others
+  it("have the color profile that the document has for a JPEG file", () => {
+    const icc = (data: number[], N: number) => [
+      name("ICCBased"),
+      new PdfStream(new PdfDict({ N }), Uint8Array.from(data)),
+    ];
+    const profileOf = (file: ImageFile) => [...(readJpeg(file.data).profile ?? [])];
+    const segment = (data: number[]): [number, number[]] => [
+      0xe2,
+      [...ascii("ICC_PROFILE\0"), 1, 1, ...data],
+    ];
+    const [rgb, inks] = [makeProfile("RGB "), makeProfile("CMYK")];
+    // It takes two parts of a file
+    const long = [...inks, ...Array.from({ length: 70_000 }, (_, i) => i % 251)];
+    const adobe: [number, number[]] = [0xee, [...ascii("Adobe"), 0, 100, 0, 0, 0, 0, 2]];
+    const photo = fileOf(JPEG, { ...DCT, ColorSpace: icc(rgb, 3) });
+    const printed = fileOf(
+      makeJpeg({ width: 2, height: 2, components: 4, segments: [adobe, segment(inks)] }),
+      { ...DCT, ColorSpace: icc(long, 4), Decode: [1, 0, 1, 0, 1, 0, 1, 0] },
     );
+    // Kradat would write them the other way round
+    const same = makeJpeg({
+      ...{ width: 2, height: 2, components: 3 },
+      segments: [segment(rgb), adobe],
+    });
+
+    expect(profileOf(photo)).toEqual(rgb);
+    // The rest of the file is the same
+    expect(photo.data.length).toBe(JPEG.length + rgb.length + 18);
+    expect(photo.data.slice(-JPEG.length + 2)).toEqual(JPEG.slice(2));
+
+    expect(profileOf(printed)).toEqual(long);
+    expect(printed.isInverted).toBeUndefined();
+    // What says how to read the inks stays in front
+    expect([...printed.data.slice(2, 4)]).toEqual([0xff, 0xee]);
+
+    expect(fileOf(same, { ...DCT, ColorSpace: icc(rgb, 3) }).data).toEqual(same);
+    // This one is for other colors, which is an error of the document
+    expect(fileOf(JPEG, { ...DCT, ColorSpace: icc(inks, 4) }).data).toEqual(JPEG);
+  });
+
+  it("have as much of the color profile as asked for", () => {
+    const table = Array.from({ length: 40 }, (_, i) => i);
+    const profile = makeProfile("CMYK", { A2B0: table, B2A0: [...table, ...table] });
+    const icc = (data: number[], N: number) => [
+      name("ICCBased"),
+      new PdfStream(new PdfDict({ N }), Uint8Array.from(data)),
+    ];
+    const image = (data: Iterable<number>, entries: DictEntries) => (options?: ImageFileOptions) =>
+      imageFile(
+        imageOf([...data], entries),
+        undefined,
+        error => {
+          throw error;
+        },
+        undefined,
+        options,
+      )!;
+    const lengthOf = (file: ImageFile) => readJpeg(file.data).profile?.length;
+    const jpeg = makeJpeg({ width: 2, height: 2, components: 4 });
+    const printed = image(jpeg, { ...DCT, ColorSpace: icc(profile, 4) });
+
+    expect(lengthOf(printed())).toBe(profile.length);
+    expect(lengthOf(printed({ attachColorProfile: "full" }))).toBe(profile.length);
+    expect(lengthOf(printed({ attachColorProfile: "compact" }))).toBe(128 + 4 + 12 + 40);
+    expect(printed({ attachColorProfile: false }).data).toEqual(jpeg);
+
+    // One that is in the file itself
+    const own = makeJpeg({
+      ...{ width: 2, height: 2, components: 4 },
+      segments: [[0xe2, [...ascii("ICC_PROFILE\0"), 1, 1, ...profile]]],
+    });
+    const photo = image(own, { ...DCT, ColorSpace: name("DeviceCMYK") });
+
+    expect(photo().data).toEqual(own);
+    expect(lengthOf(photo({ attachColorProfile: "compact" }))).toBe(128 + 4 + 12 + 40);
+    expect(photo({ attachColorProfile: false }).data).toEqual(jpeg);
+
+    // The same for PNG files
+    const curves = { rTRC: table, gTRC: table, bTRC: table, dmdd: table };
+    const screen = image([1, 2, 3, 4, 5, 6], {
+      ...{ Width: 2, Height: 1 },
+      ColorSpace: icc(makeProfile("RGB ", curves), 3),
+    });
+    const sizes = (["full", "compact", false] as const).map(
+      kind => readPng(screen({ attachColorProfile: kind }).data).profile?.length,
+    );
+
+    expect(sizes).toEqual([128 + 4 + 4 * 12 + 4 * 40, 128 + 4 + 3 * 12 + 40, undefined]);
+
+    const stencil = (options?: ImageFileOptions) =>
+      imageFile(
+        imageOf([0], { Width: 1, Height: 1, ImageMask: true }),
+        undefined,
+        () => undefined,
+        { color: [1, 0, 0], profile: Uint8Array.from(makeProfile("RGB ", curves)) },
+        options,
+      )!;
+
+    expect(readPng(stencil().data).profile).toHaveLength(340);
+    expect(readPng(stencil({ attachColorProfile: "compact" }).data).profile).toHaveLength(208);
+  });
+
+  // They were negatives in all programs, and nobody could know
+  it("tell if JPEG files are the other way round", () => {
+    const Decode = [1, 0, 1, 0, 1, 0, 1, 0];
+    const CMYK = { ...DCT, ColorSpace: name("DeviceCMYK") };
+    const inks = makeJpeg({ width: 2, height: 2, components: 4 });
+    const adobe = makeJpeg({
+      width: 2,
+      height: 2,
+      components: 4,
+      segments: [[0xee, [...bytesOf("Adobe")]]],
+    });
+    const gray = makeJpeg({ width: 2, height: 2, components: 1 });
+    // From white to black, or to what the third number says
+    const inkOf = (...C1: number[]) => [
+      name("Separation"),
+      name("Spot"),
+      name("DeviceGray"),
+      new PdfDict({ FunctionType: 2, Domain: [0, 1], C0: [1], C1, N: 1 }),
+    ];
+
+    expect(fileOf(JPEG, { ...RGB, ...DCT, Decode }).isInverted).toBe(true);
+    expect(fileOf(gray, { ...DCT, Decode: [1, 0] }).isInverted).toBe(true);
+    expect(fileOf(gray, DCT).isInverted).toBeUndefined();
+
+    // Programs turn around the inks of Adobe's files by themselves
+    expect(fileOf(adobe, { ...CMYK, Decode }).isInverted).toBeUndefined();
+    expect(fileOf(adobe, CMYK).isInverted).toBe(true);
+    expect(fileOf(inks, { ...CMYK, Decode }).isInverted).toBe(true);
+    expect(fileOf(inks, CMYK).isInverted).toBeUndefined();
+
+    // They show a single ink as if it was light
+    expect(fileOf(gray, { ...DCT, ColorSpace: inkOf(0) }).isInverted).toBe(true);
+    expect(fileOf(gray, { ...DCT, ColorSpace: inkOf(0), Decode }).isInverted).toBeUndefined();
+
+    // What is damaged tells nothing, but the file is there
+    expect(fileOf([1, 2], { ...RGB, ...DCT })).toEqual({
+      data: Uint8Array.of(1, 2),
+      type: "image/jpeg",
+      extension: "jpg",
+    });
+    expect(fileOf(JPEG, { ...DCT, ColorSpace: name("Unknown"), Decode }).isInverted).toBe(true);
+  });
+
+  it("tell it of an opacity as well", () => {
+    const opacityOf = (entries: DictEntries) =>
+      fileOf([1, 2, 3, 4], { SMask: imageOf([...JPEG], { ...DCT, ...entries }) }).opacity;
+
+    expect(opacityOf({})?.isInverted).toBeUndefined();
+    expect(opacityOf({ Decode: [1, 0] })?.isInverted).toBe(true);
   });
 
   it("are PNG files with the same samples", () => {
@@ -139,6 +298,11 @@ describe("Files of images", () => {
     expect(
       pngOf([1, 2, 3, 4], { ColorSpace: [name("ICCBased"), profile] }).chunks.iCCP,
     ).toBeDefined();
+    // The colors become a palette, which cannot have a profile for gray
+    expect(
+      pngOf([1, 2, 3, 4], { ColorSpace: [name("ICCBased"), profile], Decode: [0.5, 1] }).chunks
+        .iCCP,
+    ).toBeUndefined();
   });
 
   it("have an opacity", () => {
@@ -183,7 +347,7 @@ describe("Files of images", () => {
       BitsPerComponent: 1,
       ImageMask: true,
     });
-    const { data, opacity } = imageFile(imageOf([1, 2, 3, 4], { Mask }), undefined);
+    const { data, opacity } = fileOf([1, 2, 3, 4], { Mask });
 
     expect(readPngFile(data).width).toBe(2);
     expect(opacity?.type).toBe("image/png");
@@ -206,15 +370,8 @@ describe("Files of images", () => {
   });
 
   it("have the opacity in a file of its own if a JPEG file has to stay as it is", () => {
-    const Filter = name("DCTDecode");
-    const photo = imageFile(
-      imageOf([...JPEG], { Filter, SMask: imageOf([1, 2, 3, 4]) }),
-      undefined,
-    );
-    const plain = imageFile(
-      imageOf([1, 2, 3, 4], { SMask: imageOf([...JPEG], { Filter }) }),
-      undefined,
-    );
+    const photo = fileOf(JPEG, { ...DCT, SMask: imageOf([1, 2, 3, 4]) });
+    const plain = fileOf([1, 2, 3, 4], { SMask: imageOf([...JPEG], DCT) });
 
     expect(photo.data).toEqual(JPEG);
     expect(readPngFile(photo.opacity?.data ?? JPEG).rows).toEqual([
@@ -279,5 +436,43 @@ describe("Files of images", () => {
     expect(errorOf({ BitsPerComponent: 7 })).toBe("invalid-file");
     expect(errorOf({ ColorSpace: name("Unknown") })).toBe("invalid-file");
     expect(errorOf({ Filter: name("JBIG2Decode") })).toBe("unsupported");
+  });
+
+  it("go on without what cannot be read, if that is no reason to stop", () => {
+    const scan = { Filter: name("JBIG2Decode") };
+    const read = (entries: DictEntries) => {
+      const told: string[] = [];
+      const file = imageFile(imageOf([1, 2, 3, 4], entries), undefined, ({ message }, outcome) =>
+        told.push(message + outcome),
+      );
+
+      return { told, file };
+    };
+    const all = read({ ...scan, SMask: imageOf([1], scan) });
+    const mask = read({ SMask: imageOf([1], scan) });
+
+    // Without the image, nobody needs to know about its opacity
+    expect(all.told).toHaveLength(1);
+    expect(all.told[0]).toMatch(/JBIG2Decode cannot.*\n.*undefined/);
+    expect(all.file).toBeUndefined();
+    expect(mask.told).toHaveLength(1);
+    expect(mask.told[0]).toMatch(/JBIG2Decode cannot.*\n.*transparent/);
+    expect(readPngFile(mask.file!.data).rows).toEqual([
+      [1, 2],
+      [3, 4],
+    ]);
+  });
+
+  it("tell only once what is a reason to stop", () => {
+    let count = 0;
+    const image = imageOf([1, 2, 3, 4], { SMask: imageOf([1], { Filter: name("JBIG2Decode") }) });
+
+    expect(() =>
+      imageFile(image, undefined, error => {
+        count++;
+        throw error;
+      }),
+    ).toThrow("JBIG2Decode");
+    expect(count).toBe(1);
   });
 });

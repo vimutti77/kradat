@@ -112,26 +112,33 @@ by side in that order, and Chrome copies the words in the right order.
 
 ### Letters that are missing
 
-Mistakes should show up while you develop, and not stop your program later. So it depends on `NODE_ENV` what
-happens to letters that cannot be written as they should be:
+What happens to letters that cannot be written as they should be
+[depends on `NODE_ENV`](documents.md#what-is-no-reason-to-stop):
 
 |                                   | `development` and `test`  | `production`, or not set                  |
 | --------------------------------- | ------------------------- | ----------------------------------------- |
 | No font has the letter            | The error `missing-glyph` | A box, and a warning in the console       |
 | Its writing system needs a plugin | The error `unsupported`   | Letters one by one, and a warning as well |
 
+With a standard font such as Helvetica, many viewers show the letter in a font of their own instead of the box. That is
+good for a name that nobody expected, but no two viewers show the same.
+
 Letters one by one are not joined, and some are in the wrong place. People can guess the words, but it does not
-look right. To decide yourself, and to send the warnings to your log:
+look right. To decide yourself, use `onError`. It hears of text that is drawn, and before anything of it is on the page.
+The `text` of the error has the letters:
 
 ```ts
 const pdf = PdfDocument.create({
-  missing: "box", // or "throw"
-  onMissing: ({ reason, text }) => console.warn(`${reason}: ${text}`),
+  onError: error => {
+    // An address with a box in it is of no use
+    if (error.code === "missing-glyph") {
+      throw error;
+    }
+
+    console.warn(error.message, error.text);
+  },
 });
 ```
-
-`PdfDocument.load()` has the same options, and they count for forms too. In a browser without a bundler, there
-is no `NODE_ENV`, so it is as in production.
 
 ### Paragraphs
 
@@ -151,6 +158,10 @@ while (rest) {
   ({ rest } = pdf.addPage().drawText(rest, options));
 }
 ```
+
+This always comes to an end. If a `height` has no space for even one line, nothing is drawn, because there can be more
+space on the next page. If there is not, a line is drawn there, which goes further down than it should. That is
+[an error during development](documents.md#what-is-no-reason-to-stop), and a warning in production.
 
 The text itself can say it as well: a line never ends at `\u2060`, and can end at `\u200b`. The words of
 Thai and Lao come from the dictionary of the platform, which lacks many loanwords and names. For Thai,
@@ -178,6 +189,8 @@ page.drawText(["Due in ", { text: "7 days", font: "Helvetica-Bold", color: "#c00
 });
 ```
 
+A part can also have a [`link`](annotations.md#add-links), and is blue and underlined then.
+
 ## Shapes
 
 ```ts
@@ -190,8 +203,51 @@ page.drawPath("M 0 0 L 20 0 L 10 16 Z", { x: 40, y: 140, scale: 2, fill: "#c00" 
 <img src="images/shapes.png" width="510" alt="A gray rectangle, a blue circle, a dashed line and a red triangle">
 
 `fill` is the color of the area, and `stroke` that of the line around it. Everything that you draw can have
-an `opacity` and a `blend` mode, and everything but lines can `rotate`. Colors are `#rgb`, `#rrggbb`,
+an `opacity` and a `blend` mode such as `"Multiply"`, and everything but lines can `rotate`. Colors are `#rgb`, `#rrggbb`,
 `{ gray }`, `{ rgb }`, or `{ cmyk }` for printing.
+
+### Gradients
+
+Areas, lines and text can have colors that go over into others, two or more of them:
+
+```ts
+const box = { y: 220, width: 80, height: 60 };
+
+page.drawRectangle({ ...box, x: 40, fill: { linear: ["#06c", "#0cf"] } });
+page.drawRectangle({ ...box, x: 140, fill: { linear: ["#c00", "#fc0"], angle: 90 } });
+page.drawEllipse({ x: 270, y: 250, radius: 30, fill: { radial: ["#fff", "#c00"] } });
+page.drawRectangle({
+  ...box,
+  x: 320,
+  fill: { linear: ["#060", { color: "#6c6", at: 0.8 }, "#fff"], angle: 45 },
+});
+page.drawText("Summer Sale", {
+  x: 40,
+  y: 300,
+  size: 40,
+  color: { linear: ["#c00", "#fa0", "#06c"], angle: 90 },
+});
+page.drawRectangle({
+  x: 320,
+  y: 305,
+  width: 80,
+  height: 40,
+  radius: 8,
+  stroke: { linear: ["#06c", "#0cf"] },
+  strokeWidth: 6,
+});
+```
+
+<img src="images/gradients.png" width="660" alt="A rectangle that goes from blue at the top to light blue, one from red on the left to yellow, a circle that is white in the middle and red outside, and a rectangle from green in the bottom left corner to white. Below them, a text that goes from red to orange and blue, and a frame that goes from blue to light blue">
+
+- `linear` goes down, or to where the `angle` says, as in CSS: 0 is up, and 90 to the right.
+- `radial` goes from the middle to the sides, or to the corners with `to: "corners"`.
+- The colors are spread evenly, but with `{ color, at }` they can be anywhere from 0 to 1.
+
+In a text, a gradient goes over all of its lines together. If only a part of the text has it, it goes over that part.
+
+White, gray and black can be in a gradient with colors for printing. Others are made with ink there, and can look
+different from the same color elsewhere. That is why there is a warning then, but no error.
 
 ## Images
 
@@ -240,27 +296,153 @@ Groups can also have an `opacity`, a `scale`, and a `clip` that cuts off what is
 
 ### Remove hidden layers
 
-A hidden layer is still in the file, and everyone can show it again. `flatten()` removes what is hidden, and makes the
-rest a part of the pages, without layers:
+A hidden layer is still in the file, and everyone can show it again. `flattenLayers()` removes what is hidden, and makes
+the rest a part of the pages, without layers:
 
 ```ts
+import { flattenLayers } from "kradat";
+
 const prices = pdf.layers.get("Prices");
 
 if (prices) {
   prices.visible = false;
 }
 
-pdf.layers.flatten();
+flattenLayers(pdf);
 ```
 
-Text, pictures, comments and form fields in hidden layers are gone for good, and so are their tags. What counts is
-whether a layer is `visible`, and not whether it is printed. The file has to be written anew after that, because what was
-removed would still be in the original: `pdf.canSaveIncrementally` is `false`, and earlier signatures end.
+Text, pictures, comments and form fields in hidden layers are gone for good, and so are their tags.
+
+- **Only some layers:** with `flattenLayers(pdf, { layers: [prices] })`, people can still show and hide the others.
+- **For printing:** what counts is which layers are `visible`. With `{ as: "print" }`, it is which ones are printed.
+
+Nothing of what was hidden stays in the file, except that a font can still have letters which nothing shows anymore. The
+file has to be written anew for that: `pdf.canSaveIncrementally` is `false` after that, and earlier signatures end.
+Programs such as Illustrator can also keep a copy of their original in the file, with all layers. That is gone too, so
+they open the file as any other PDF.
+
+## Tables
+
+`drawTable()` takes rows of texts and numbers. Its columns are as wide as they need to be, and share the `width` that
+you give:
+
+```ts
+const rows = [
+  ["Drinking water", 12, "54.00"],
+  ["Cups", 200, "8.00"],
+  [
+    { text: "Total", colSpan: 2 },
+    { text: "62.00", font: "Helvetica-Bold", fill: "#fe9" },
+  ],
+];
+
+page.drawTable(rows, {
+  x: 40,
+  y: 40,
+  width: 300,
+  head: [["Item", "Count", "Amount"]],
+  headStyle: { fill: "#06c", color: "#fff" },
+  columns: [{}, { align: "right" }, { width: 80, align: "right" }],
+});
+```
+
+<img src="images/table.png" width="420" alt="A table with a blue head, and a yellow cell with the total">
+
+A cell is a text as for `drawText()`, a number, or an object with a `text` and what is different about it: `align`,
+`verticalAlign`, `fill`, `minHeight`, a `link`, and the options for the look of text. `columns` and `headStyle` take the
+same for all cells of a column, and of the head. `null` and `undefined` are empty cells, and those at the end of a row
+can be missing.
+
+Numbers are as JavaScript writes them. `Intl.NumberFormat` makes `"1,234.50"` of them.
+
+`lines` are a `grid` around all cells, only between the `rows`, or not there with `none`. They take `stroke` and
+`strokeWidth`. `stripe` is a color for every other row, and `padding` the space around what is in a cell. With
+`direction: "rtl"`, the first column is on the right.
+
+### Cells over several columns and rows
+
+`colSpan` says how many columns a cell takes, and `rowSpan` how many rows. Leave out what is under it, as in HTML. The
+`head` is a list of rows too, so it can have groups of columns:
+
+```ts
+page.drawTable(
+  [
+    [{ text: "North", rowSpan: 2, verticalAlign: "middle" }, "Chiang Mai", 120, 135],
+    ["Lamphun", 64, 60],
+    ["South", "Krabi", 88, null],
+  ],
+  {
+    x: 40,
+    y: 40,
+    head: [
+      [
+        { text: "Region", rowSpan: 2 },
+        { text: "City", rowSpan: 2 },
+        { text: "Orders", colSpan: 2, align: "center" },
+      ],
+      ["2025", "2026"],
+    ],
+    columns: [{}, {}, { align: "right" }, { align: "right" }],
+  },
+);
+```
+
+<img src="images/table-spans.png" width="360" alt="A table with one cell for the two rows of the north, and one above two years">
+
+### Pictures and drawings in cells
+
+A cell with `draw` can have everything that you can draw on a page. Positions count from its corner, and `width` is the
+space that it has. The row gets as high as the drawing:
+
+```ts
+page.drawTable(
+  [
+    [{ draw: cell => cell.drawImage(logo, { x: 0, y: 0, width: 40 }) }, "Drinking water"],
+    [
+      {
+        draw: (cell, width) => {
+          const bar = { x: 0, y: 0, height: 6, radius: 3 };
+
+          cell.drawRectangle({ ...bar, width, fill: "#eee" });
+          cell.drawRectangle({ ...bar, width: width * 0.7, fill: "#06c" });
+        },
+      },
+      "70 % of the cups are sold",
+    ],
+  ],
+  { x: 40, y: 40, columns: [{ width: 80 }], verticalAlign: "middle" },
+);
+```
+
+<img src="images/table-draw.png" width="360" alt="A table with a logo in a cell, and a blue bar below it">
+
+`draw` is called more than once, because the height of the row has to be known before anything is on the page. So it
+should do nothing but draw.
+
+### Tables over several pages
+
+Rows that do not fit into `height` come back as `rest`, as with long texts. The columns stay as wide as they are, and
+each page has the head again:
+
+```ts
+const options = { x: 40, y: 40, width: 515, height: 700, head: [["Item", "Count", "Amount"]] };
+let { rest } = page.drawTable(manyRows, options);
+
+while (rest) {
+  ({ rest } = pdf.addPage().drawTable(rest, options));
+}
+```
+
+A row that does not fit goes to the next page as a whole, and so do rows that share a cell. Only what is too high for any
+page is divided. With `splitRows: true`, rows are divided wherever the page ends, which leaves no empty space.
+
+`drawTable()` also gives the `height` of what it drew, and the places of its `rows` and `columns`, for whatever
+else you want to put there. In TypeScript, options that have a name need their type, as in
+`const options: TableOptions = { … }`.
 
 ## Example: an invoice with a table
 
-Kradat has no tables of its own. `drawText()` gives the height of a text, and that is all you need to draw
-one. This is a whole program for Bun and Node.js, which needs only a `logo.png`:
+This is a whole program for Bun and Node.js, which needs only a `logo.png`:
 
 ```ts
 import { PdfDocument } from "kradat";
@@ -275,38 +457,37 @@ const money = new Intl.NumberFormat("en", { minimumFractionDigits: 2 });
 const bold = "Helvetica-Bold";
 
 const pdf = PdfDocument.create();
-let page = pdf.addPage({ size: "a4" });
-let y = 200;
+const page = pdf.addPage({ size: "a4" });
 
 page.drawImage(readFileSync("logo.png"), { x: 40, y: 40, height: 50 });
 page.drawText("Invoice INV-001", { x: 555, y: 40, font: bold, size: 22, align: "right" });
 page.drawText("Mali Jaidee\n12 River Road\nBangkok", { x: 40, y: 115 });
 
-// Numbers end at the right of their column, so `x` is there
-page.drawText("Item", { x: 40, y, font: bold });
-page.drawText("Count", { x: 370, y, font: bold, align: "right" });
-page.drawText("Price", { x: 460, y, font: bold, align: "right" });
-page.drawText("Amount", { x: 555, y, font: bold, align: "right" });
-y += 28;
+const rows = items.map(({ name, count, price }) => [
+  name,
+  count,
+  money.format(price),
+  money.format(count * price),
+]);
 
-for (const { name, count, price } of items) {
-  // Go on with another page if this one is full
-  if (y > page.height - 100) {
-    page = pdf.addPage({ size: "a4" });
-    y = 40;
-  }
+// For more items than one page can have, go on with `table.rest` as above
+const table = page.drawTable(rows, {
+  x: 40,
+  y: 192,
+  width: 515,
+  head: [["Item", "Count", "Price", "Amount"]],
+  columns: [
+    {},
+    { width: 90, align: "right" },
+    { width: 90, align: "right" },
+    { width: 95, align: "right" },
+  ],
+  lines: "rows",
+  // The texts begin and end where those above do
+  padding: { x: 0, y: 8 },
+});
 
-  page.drawLine({ from: { x: 40, y: y - 8 }, to: { x: 555, y: y - 8 }, stroke: "#ccc" });
-
-  // A long name takes several lines, and the row is as high as they are
-  const { height } = page.drawText(name, { x: 40, y, width: 240 });
-
-  page.drawText(String(count), { x: 370, y, align: "right" });
-  page.drawText(money.format(price), { x: 460, y, align: "right" });
-  page.drawText(money.format(count * price), { x: 555, y, align: "right" });
-  y += height + 16;
-}
-
+const y = 200 + table.height;
 const total = items.reduce((sum, { count, price }) => sum + count * price, 0);
 
 page.drawRectangle({ x: 350, y, width: 215, height: 30, radius: 4, fill: "#e6f4f1" });

@@ -1,3 +1,4 @@
+import { drawAppearance } from "../annotations/appearance";
 import { writeDefaultAppearance } from "../annotations/default-appearance";
 import type { DocumentContext } from "../document/context";
 import type { PdfPage } from "../document/page";
@@ -5,12 +6,14 @@ import { Font } from "../fonts/font";
 import type { FontChoice } from "../graphics/text-layout";
 import { PdfError } from "../syntax/errors";
 import { deref, type DictEntries, PdfDict, PdfName, PdfString } from "../syntax/values";
+import { writeAction } from "./button-action";
 import { PdfDropdown, PdfListField } from "./choice-fields";
-import { type FieldStyle, type FieldValue, fontsOf } from "./field";
+import { fieldSizeOf, type FieldStyle, type FieldValue, fontsOf } from "./field";
 import { type AnyField, setValue, toField } from "./fields";
-import { FormObjects } from "./form-objects";
+import { chainOf, type FieldNode, FormObjects } from "./form-objects";
 import {
   addTo,
+  type ButtonOptions,
   type CheckboxOptions,
   type DropdownOptions,
   type FieldOptions,
@@ -24,12 +27,23 @@ import {
   type TextFieldOptions,
   writeOptions,
 } from "./new-field";
+import { PdfPushButton } from "./push-button";
 import { PdfSignatureField } from "./signature-field";
 import { PdfTextField } from "./text-field";
 import { PdfCheckbox, PdfRadioGroup } from "./toggle-fields";
 
 /** A class for fields */
 type Kind<T extends AnyField> = abstract new (...args: never[]) => T;
+
+/** What the form knows of its fields. It is made once, and then goes along with the changes */
+interface Index {
+  fields: Set<AnyField>;
+  byName: Map<string, AnyField>;
+  /** The names that others are below. Some of them can be gone */
+  parents: Set<string>;
+  /** Whether the fields have the order of the file, and not new ones at the end */
+  isSorted: boolean;
+}
 
 /** The form of a document: all of its fields, on all pages. */
 export class PdfForm implements Iterable<AnyField> {
@@ -43,7 +57,7 @@ export class PdfForm implements Iterable<AnyField> {
   readonly objects: FormObjects;
   /** @internal */
   isOutdated = false;
-  private known: { fields: AnyField[]; byName: Map<string, AnyField> } | undefined;
+  private known: Index | undefined;
   private readonly fieldOf = new WeakMap<PdfDict, AnyField>();
   private isChanging = false;
 
@@ -52,19 +66,25 @@ export class PdfForm implements Iterable<AnyField> {
     this.objects = new FormObjects(context);
   }
 
+  /** How many fields there are. */
   get size(): number {
-    return this.fields.length;
+    return this.index.fields.size;
   }
 
   [Symbol.iterator](): Iterator<AnyField> {
     return this.fields[Symbol.iterator]();
   }
 
-  /** The field with a name, or undefined. */
+  /**
+   * The field with a name, or undefined.
+   *
+   * @param name The full name, with a dot between its parts, such as `address.city`
+   */
   get(name: string): AnyField | undefined {
     return this.index.byName.get(name);
   }
 
+  /** Whether there is a field with this name. */
   has(name: string): boolean {
     return this.index.byName.has(name);
   }
@@ -74,22 +94,32 @@ export class PdfForm implements Iterable<AnyField> {
     return this.need(name, "text", PdfTextField);
   }
 
+  /** The check box with a name. */
   checkbox(name: string): PdfCheckbox {
     return this.need(name, "checkbox", PdfCheckbox);
   }
 
+  /** The radio buttons with a name. */
   radioGroup(name: string): PdfRadioGroup {
     return this.need(name, "radio", PdfRadioGroup);
   }
 
+  /** The dropdown with a name. */
   dropdown(name: string): PdfDropdown {
     return this.need(name, "dropdown", PdfDropdown);
   }
 
+  /** The list with a name. */
   listField(name: string): PdfListField {
     return this.need(name, "list", PdfListField);
   }
 
+  /** The button with a name. */
+  button(name: string): PdfPushButton {
+    return this.need(name, "button", PdfPushButton);
+  }
+
+  /** The field for a signature with a name. */
   signatureField(name: string): PdfSignatureField {
     return this.need(name, "signature", PdfSignatureField);
   }
@@ -106,6 +136,8 @@ export class PdfForm implements Iterable<AnyField> {
   /**
    * Fill in several fields by their names: texts, `true` and `false` for check boxes, the value of
    * an option for fields with options, and `undefined` to clear a field.
+   *
+   * @param values Such as `{ name: "Mali", agree: true }`
    */
   fill(values: Readonly<Record<string, FieldValue>>): void {
     const fields = Object.entries(values).map(([name, value]) => {
@@ -128,12 +160,39 @@ export class PdfForm implements Iterable<AnyField> {
    * the document has no form.
    */
   flatten(): void {
-    for (const field of this.fields) {
-      field.flatten();
+    const { fields } = this;
+    const pages = new Map<PdfPage, Map<PdfDict, AnyField>>();
+
+    for (const field of fields) {
+      for (const { page, dict } of field.finish()) {
+        pages.set(page, (pages.get(page) ?? new Map()).set(dict, field));
+      }
+    }
+
+    for (const [page, widgets] of pages) {
+      // Those that come later on the page cover the others, whatever the order in the form is
+      for (const item of page.dict.array("Annots") ?? []) {
+        const dict = deref(item);
+        const field = dict instanceof PdfDict && widgets.get(dict);
+
+        if (field) {
+          drawAppearance(page, dict, () => field.flatTag(dict));
+          widgets.delete(dict);
+        }
+      }
+
+      // Some files name a page for a field that the page does not know
+      for (const [dict, field] of widgets) {
+        drawAppearance(page, dict, () => field.flatTag(dict));
+      }
+    }
+
+    for (const field of fields) {
+      field.remove();
     }
 
     this.objects.catalog?.delete("AcroForm");
-    this.removed();
+    this.changedAll();
   }
 
   /** Add a field for text. A dot in the name puts it below another one, as in `address.city`. */
@@ -153,6 +212,7 @@ export class PdfForm implements Iterable<AnyField> {
     return this.textField(name);
   }
 
+  /** Add a box that people can check. */
   addCheckbox(name: string, options: CheckboxOptions): PdfCheckbox {
     const { value = false, mark = "check" } = options;
 
@@ -221,6 +281,25 @@ export class PdfForm implements Iterable<AnyField> {
     return this.listField(name);
   }
 
+  /** Add a button that does something, such as sending the form. */
+  addButton(name: string, options: ButtonOptions): PdfPushButton {
+    const { text = "", label = text || undefined, action, print = true } = options;
+
+    this.add(name, { ...options, label }, text, {
+      positions: [options],
+      flags: { pushButton: true },
+      entries: {
+        FT: PdfName.of("Btn"),
+        // Looks as if it goes down while somebody presses it
+        H: PdfName.of("P"),
+        A: action && writeAction(action, this.objects.context),
+        ...(!print && { F: undefined }),
+      },
+    });
+
+    return this.button(name);
+  }
+
   /** Add a field to sign the document in, now or later. */
   addSignatureField(name: string, options: SignatureFieldOptions): PdfSignatureField {
     const { x = 0, y = 0, width = 0, height = 0, page, label, tag } = options;
@@ -238,38 +317,53 @@ export class PdfForm implements Iterable<AnyField> {
   change(): void {
     this.objects.dropXfa();
 
-    const { context, dict } = this.objects;
-
     // Viewers would draw all fields again, with fonts of their own
-    if (!this.isChanging && dict?.bool("NeedAppearances")) {
-      this.isChanging = true;
+    if (!this.isChanging && this.objects.isLeftToViewer) {
       this.isOutdated = true;
-      dict.delete("NeedAppearances");
-
-      const { missing } = context;
-
-      // The viewer may know the letters that the fonts do not have
-      context.missing = "throw";
-
-      try {
-        for (const field of this.fields) {
-          field.redraw();
-        }
-      } catch (error) {
-        if (!(error instanceof PdfError)) {
-          throw error;
-        }
-
-        dict.set("NeedAppearances", true);
-      } finally {
-        context.missing = missing;
-        this.isChanging = false;
-      }
+      this.objects.isLeftToViewer = false;
+      this.draw(this.fields);
     }
   }
 
-  /** @internal */
-  removed(): void {
+  /**
+   * @internal Draw fields that come from a document that leaves this to the viewer. If this one said
+   * so as well, the viewer would draw all of its other fields again.
+   */
+  drawCopied(nodes: readonly FieldNode[]): void {
+    const { isOutdated } = this;
+
+    // Only these are. The others keep what the file draws, also if they are changed later
+    this.isOutdated = true;
+    this.draw(nodes.map(node => toField(this, node)));
+    this.isOutdated = isOutdated;
+  }
+
+  /** Draw fields for the viewer, or leave all to it if that is not possible. */
+  private draw(fields: readonly AnyField[]): void {
+    const { context } = this.objects;
+
+    this.isChanging = true;
+    // The viewer may know the letters that the fonts do not have
+    context.isStrict = true;
+
+    try {
+      for (const field of fields) {
+        field.redraw();
+      }
+    } catch (error) {
+      if (!(error instanceof PdfError)) {
+        throw error;
+      }
+
+      this.objects.isLeftToViewer = true;
+    } finally {
+      context.isStrict = false;
+      this.isChanging = false;
+    }
+  }
+
+  /** @internal Forget what is known, after changes that can be anywhere in the form. */
+  changedAll(): void {
     this.known = undefined;
     this.objects.moved();
   }
@@ -283,14 +377,35 @@ export class PdfForm implements Iterable<AnyField> {
     }
   }
 
+  /** @internal */
+  removed({ name, chain, widgets }: FieldNode): void {
+    const { known } = this;
+    const field = this.fieldOf.get(chain[0]);
+    const kids = chain[0].array("Kids") ?? [];
+
+    if (!known || !field || !known.fields.has(field)) {
+      return;
+    }
+
+    if (known.fields.size === known.byName.size && kids.length <= widgets.length) {
+      known.fields.delete(field);
+      known.byName.delete(name);
+    } else {
+      // In damaged files, another field can have the same name, or can be below this one
+      this.changedAll();
+    }
+  }
+
   /** @internal Take a page out of the form, because it is removed from the document. */
   leavePage(page: PdfPage): void {
-    this.leave(widget => this.objects.pageOf(widget) === page);
+    const onPage = new Set((page.dict.array("Annots") ?? []).map(deref));
+
+    this.leave(widget => onPage.has(widget) && this.objects.pageOf(widget) === page);
   }
 
   /** @internal Take places of fields out of the form. A field goes with the last one. */
   leave(isGone: (widget: PdfDict) => boolean): void {
-    for (const { node } of this.fields) {
+    for (const { node } of [...this.index.fields]) {
       const left = node.widgets.filter(widget => !isGone(widget));
 
       if (left.length === node.widgets.length) {
@@ -299,6 +414,7 @@ export class PdfForm implements Iterable<AnyField> {
 
       if (left.length === 0) {
         this.objects.remove(node);
+        this.removed(node);
       } else {
         const kids = node.chain[0].array("Kids") ?? [];
 
@@ -310,41 +426,50 @@ export class PdfForm implements Iterable<AnyField> {
             return !(kid instanceof PdfDict && node.widgets.includes(kid) && !left.includes(kid));
           }),
         );
+        node.widgets = left;
       }
     }
-
-    this.removed();
   }
 
+  /** All fields in the order of the file. */
   private get fields(): readonly AnyField[] {
-    return this.index.fields;
+    if (this.known?.isSorted === false) {
+      this.known = undefined;
+    }
+
+    return [...this.index.fields];
   }
 
-  private get index() {
+  private get index(): Index {
     if (!this.known) {
-      const fields = this.objects.nodes().map(node => {
-        const [dict] = node.chain;
-        const known = this.fieldOf.get(dict);
-        const field = known ?? toField(this, node);
+      this.known = { fields: new Set(), byName: new Map(), parents: new Set(), isSorted: true };
 
-        // It can have other places than before
-        field.node = node;
-        this.fieldOf.set(dict, field);
-
-        return field;
-      });
-      const byName = new Map<string, AnyField>();
-
-      for (const field of fields) {
-        if (!byName.has(field.name)) {
-          byName.set(field.name, field);
-        }
+      for (const node of this.objects.nodes()) {
+        this.remember(node, this.known);
       }
-
-      this.known = { fields, byName };
     }
 
     return this.known;
+  }
+
+  private remember(node: FieldNode, { fields, byName, parents }: Index): AnyField {
+    const { name, chain } = node;
+    const field = this.fieldOf.get(chain[0]) ?? toField(this, node);
+
+    // It can have other places than before
+    field.node = node;
+    this.fieldOf.set(chain[0], field);
+    fields.add(field);
+
+    if (!byName.has(name)) {
+      byName.set(name, field);
+    }
+
+    for (let dot = name.indexOf("."); dot >= 0; dot = name.indexOf(".", dot + 1)) {
+      parents.add(name.slice(0, dot));
+    }
+
+    return field;
   }
 
   private need<T extends AnyField>(name: string, type: T["type"], kind: Kind<T>): T {
@@ -375,15 +500,15 @@ export class PdfForm implements Iterable<AnyField> {
   }
 
   private textEntries(style: FieldStyle): DictEntries {
-    const { size, color = "#000", align } = style;
+    const { size = "auto", color = "#000", align } = style;
+    const { context } = this.objects;
     const [first = Font.standard("Helvetica")] = fontsOf(style);
 
     return {
-      DA: writeDefaultAppearance({
-        font: this.objects.nameOfFont(first),
-        size: size === undefined || size === "auto" ? 0 : size,
-        color,
-      }),
+      DA: writeDefaultAppearance(
+        { font: this.objects.nameOfFont(first), size: fieldSizeOf(size, context), color },
+        context,
+      ),
       Q: { left: undefined, center: 1, right: 2 }[align ?? "left"],
     };
   }
@@ -429,6 +554,7 @@ export class PdfForm implements Iterable<AnyField> {
       }
 
       addTo(page.dict, "Annots", context.objects.refOf(widget));
+      objects.placed(widget, page);
 
       // Signatures that nobody can see are not a part of the page
       if (width > 0 && height > 0) {
@@ -437,18 +563,26 @@ export class PdfForm implements Iterable<AnyField> {
     }
 
     addTo(above ?? objects.require(), above ? "Kids" : "Fields", ref);
-    objects.moved();
-    this.removed();
 
-    const added = this.get(name);
+    const { index } = this;
+    const added = this.remember({ name, chain: chainOf(field), widgets }, index);
 
-    if (!added || isEmpty) {
+    index.isSorted = false;
+
+    if (isEmpty) {
       return;
     }
 
     try {
       added.useFonts(fontsOf(options));
-      setValue(added, value);
+
+      if (added.type === "button") {
+        added.text = String(value);
+      } else {
+        setValue(added, value);
+        // What it goes back to when somebody empties the form
+        field.set("DV", value ? field.get("V") : undefined);
+      }
     } catch (error) {
       added.remove();
       throw error;
@@ -460,7 +594,15 @@ export class PdfForm implements Iterable<AnyField> {
       throw new PdfError("invalid-use", `Not a name for a field: "${name}"`);
     }
 
-    for (const { name: other } of this.fields) {
+    const { fields, byName, parents } = this.index;
+    const above = name.split(".").map((_, i, parts) => parts.slice(0, i + 1).join("."));
+
+    // Most names are good, and that is quick to see
+    if (!parents.has(name) && !above.some(other => byName.has(other))) {
+      return;
+    }
+
+    for (const { name: other } of fields) {
       // A field with a value cannot have others below it
       if (`${other}.`.startsWith(`${name}.`) || `${name}.`.startsWith(`${other}.`)) {
         throw new PdfError("invalid-use", `The document has a field "${other}" already`);
@@ -478,7 +620,7 @@ export class PdfForm implements Iterable<AnyField> {
     }
 
     if (tag) {
-      this.objects.context.tags?.own(tag);
+      this.objects.context.tags?.checkAnnotation(tag);
     }
   }
 }

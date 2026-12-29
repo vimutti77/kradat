@@ -1,8 +1,8 @@
 /** Compresses the pixels of images, with the predictors of PNG files (ISO 32000-1, 7.4.4.4). */
 
 import { ByteBuffer } from "../syntax/bytes";
-import { deflate } from "../syntax/flate";
 import { PdfDict } from "../syntax/values";
+import { deflate } from "../syntax/zlib";
 
 export const rowSize = (width: number, bitsPerPixel: number): number =>
   Math.ceil((width * bitsPerPixel) / 8);

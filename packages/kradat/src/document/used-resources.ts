@@ -58,8 +58,10 @@ export function drawnBy(owners: Iterable<PdfDict>): Set<PdfDict> {
 }
 
 /** The drawing that makes things transparent, if a graphics state has one (11.6.5.2). */
-export const maskOf = (state: PdfValue | undefined): PdfDict | undefined =>
-  toDict(state)?.dict("SMask")?.stream("G")?.dict;
+export const maskOf = (state: PdfValue | undefined): PdfDict | undefined => shapeOf(state)?.dict;
+
+const shapeOf = (state: PdfValue | undefined): PdfStream | undefined =>
+  toDict(state)?.dict("SMask")?.stream("G");
 
 function collectNames(
   content: Uint8Array,
@@ -86,6 +88,8 @@ function collectNames(
     // In old files, objects and glyphs without resources use those of the page (7.8.3)
     for (const stream of [
       resources.dict("XObject")?.stream(name),
+      resources.dict("Pattern")?.stream(name),
+      shapeOf(resources.dict("ExtGState")?.get(name)),
       ...glyphsOf(resources.dict("Font")?.dict(name)),
     ]) {
       if (stream && !stream.dict.has("Resources") && !seen.has(stream.dict)) {

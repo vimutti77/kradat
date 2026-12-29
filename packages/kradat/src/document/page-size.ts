@@ -17,8 +17,10 @@ const PAGE_SIZES = {
   tabloid: [792, 1224],
 } as const;
 
+/** The name of a size of paper. */
 export type PageSizeName = keyof typeof PAGE_SIZES;
 
+/** The size of a page: a name, or its width and height in points. */
 export type PageSize = PageSizeName | { width: number; height: number };
 
 export function sizeOf(size: PageSize, landscape = false): { width: number; height: number } {
@@ -33,8 +35,16 @@ export function sizeOf(size: PageSize, landscape = false): { width: number; heig
     : { width, height };
 }
 
-/** Millimeters in points. */
+/**
+ * Turn millimeters into points, which all sizes and positions are in.
+ *
+ * @param value How many millimeters
+ */
 export const mm = (value: number): number => (value * 72) / 25.4;
 
-/** Inches in points. */
+/**
+ * Turn inches into points, which all sizes and positions are in.
+ *
+ * @param value How many inches
+ */
 export const inch = (value: number): number => value * 72;

@@ -225,6 +225,15 @@ describe("Taking text out of a page", () => {
     );
   });
 
+  // All that was read after that had a font, also in other documents
+  it("changes nothing for texts without a font elsewhere", () => {
+    const read = () => load("BT 20 50 Td (No font) Tj ET").pages[0].readText().text;
+
+    expect(read()).toBe("");
+    left("BT 20 50 Td (Secret) Tj ET", at(10, 40, 100, 20));
+    expect(read()).toBe("");
+  });
+
   it("finds letters whose font does not say how wide they are", () => {
     const font =
       "/Font<</N<</Type/Font/Subtype/Type1/BaseFont/X/FirstChar 65/LastChar 66/Widths[0 0]>>>>";
@@ -328,7 +337,7 @@ describe("Taking pictures out of a page", () => {
   const image = (data: string, entries = GRAY, [width, height] = [4, 2]) =>
     streamSource(data, `/Type/XObject/Subtype/Image/Width ${width}/Height ${height}${entries}`);
   const pixelsOf = (pdf: PdfDocument): number[][] =>
-    readPngFile(pdf.pages[0].readImages()[0].toFile().data).rows.map(row => [...row]);
+    readPngFile(pdf.pages[0].readImages()[0].toFile()!.data).rows.map(row => [...row]);
   // Its right half
   const half = at(30, 5, 30, 30);
 
@@ -590,8 +599,8 @@ describe("What belongs to the text of a page", () => {
     const pdf = PdfDocument.create({ tagged: true });
     const page = pdf.addPage({ size: SIZE });
 
-    page.drawText("Secret", { x: 10, y: 20, tag: "p", alt: "Secret" });
-    page.drawText("Shown", { x: 10, y: 60, tag: "p", alt: "Shown" });
+    page.drawText("Secret", { x: 10, y: 20, tag: "P", alt: "Secret" });
+    page.drawText("Shown", { x: 10, y: 60, tag: "P", alt: "Shown" });
     page.redact(PLACE);
     pdf.save();
     expect(everythingIn(pdf)).not.toContain("Secret");

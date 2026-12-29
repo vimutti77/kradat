@@ -4,13 +4,18 @@
   "private": true,
   "description": "Read, edit, create, fill in, sign and protect PDF documents, in Bun, Node.js and browsers.",
   "keywords": [
+    "browser",
+    "bun",
     "document",
     "forms",
+    "merge",
     "pdf",
+    "pdf-forms",
+    "pdf-generation",
     "typescript",
     "unicode"
   ],
-  "homepage": "https://github.com/vimutti77/kradat#readme",
+  "homepage": "https://vimutti77.github.io/kradat/",
   "bugs": "https://github.com/vimutti77/kradat/issues",
   "license": "Apache-2.0",
   "author": "Vimutti Roatkanjanaporn",
@@ -19,6 +24,7 @@
     "url": "git+https://github.com/vimutti77/kradat.git",
     "directory": "packages/kradat"
   },
+  "funding": "https://github.com/sponsors/vimutti77",
   "files": [
     "dist",
     "!dist/**/*.aot.ts",
@@ -44,11 +50,7 @@
   "scripts": {
     "build": "bun build src/index.ts --outdir dist --target browser --packages external --define process.env.NODE_ENV=process.env.NODE_ENV --tsconfig-override ../../tsconfig.build.json --sourcemap=linked --dts"
   },
-  "dependencies": {
-    "@noble/ciphers": "^2.5.0",
-    "@noble/hashes": "^2.5.1"
-  },
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   }
 }

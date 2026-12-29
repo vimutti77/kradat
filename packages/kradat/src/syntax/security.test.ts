@@ -122,6 +122,33 @@ for (const algorithm of ["aes-256", "aes-128", "rc4-128"] satisfies EncryptionAl
       }
     });
 
+    // The other objects were not in the new file, so nobody could open it anymore
+    it("stays encrypted if the file has its settings in other objects", () => {
+      let next = 90;
+      const others: string[] = [];
+      const divided = textOf(file).replace(
+        /\/(CF|P)\s?(<<.*?>>>>|-\d+)/g,
+        (_, key: string, value: string) => {
+          others.push(`${++next} 0 obj\n${value}\nendobj\n`);
+
+          return `/${key} ${next} 0 R`;
+        },
+      );
+      const store = ObjectStore.open(
+        // Without the table, whose positions are wrong now
+        bytesOf(divided.replace("startxref", `${others.join("")}startxxxx`)),
+        { password: "user" },
+      );
+
+      expect(others.length).toBeGreaterThan(0);
+
+      for (const objectStreams of [true, false]) {
+        const { bytes } = writeFile(store, { security: store.security, objectStreams });
+
+        expect(secrets(ObjectStore.open(bytes, { password: "user" }))).toEqual(PLAIN);
+      }
+    });
+
     it("sees no changes where there are none", () => {
       const store = ObjectStore.open(file, { password: "user" });
 
@@ -213,6 +240,23 @@ describe("Security", () => {
 
     expect(encrypt("XObject")).toBe("data");
     expect(encrypt("EmbeddedFile")).not.toBe("data");
+  });
+
+  // The whole page got into the dictionary, with streams, which cannot be written there
+  it("takes only what belongs to it from damaged files", () => {
+    for (const number of [3, 4]) {
+      const file = textOf(encrypt({ algorithm: "aes-128" })).replace(
+        /\/Length (128|16)\b/g,
+        `/Length ${number} 0 R`,
+      );
+      const store = ObjectStore.open(bytesOf(file));
+      const { bytes } = writeFile(store, { security: store.security });
+
+      expect(textOf(bytes)).toMatch(/\/CFM\s*\/AESV2/);
+      expect(textOf(bytes)).not.toMatch(/\/Length\s*<</);
+      expect(secrets(store)).toEqual(PLAIN);
+      expect(secrets(ObjectStore.open(bytes))).toEqual(PLAIN);
+    }
   });
 
   it("does not know other kinds of protection", () => {

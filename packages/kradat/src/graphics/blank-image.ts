@@ -6,7 +6,7 @@ import { PdfDict, PdfName, type PdfRef, PdfStream } from "../syntax/values";
 import { blankJpeg } from "./blank-jpeg";
 import { readColorSpace } from "./color-space";
 import { compressPixels, predictorParameters, rowSize } from "./compress-pixels";
-import { isInverted, readSamples } from "./image-file";
+import { isReversed, readSamples } from "./image-file";
 import type { Rows } from "./region";
 
 /** Entries that can have the picture once more, or tell about it */
@@ -58,7 +58,7 @@ export function blankImage(
   const size = rowSize(width, bits * components);
   const data = samples.data.slice();
   // What cannot be seen in a mask. The others get their first color, which is black most often
-  const blank = isStencil !== isInverted(dict);
+  const blank = isStencil !== isReversed(dict);
 
   for (let y = 0; y < height; y++) {
     for (const [from, to] of rows(y / height, (y + 1) / height)) {

@@ -5,7 +5,7 @@ import type { DocumentContext } from "../document/context";
 import type { PdfPage } from "../document/page";
 import { Font } from "../fonts/font";
 import { type StandardFontName, standardFontName } from "../fonts/standard-14";
-import { deref, PdfDict, type PdfRef, PdfStream, PdfString, type PdfValue } from "../syntax/values";
+import { deref, PdfDict, PdfRef, PdfStream, PdfString, type PdfValue } from "../syntax/values";
 
 /** A field that has a value, and is not only a name for others below it. */
 export interface FieldNode {
@@ -44,6 +44,8 @@ const dictsIn = (values: readonly PdfValue[] | undefined): PdfDict[] =>
 export class FormObjects {
   private readonly fonts = new WeakMap<PdfDict, { font: Font | undefined }>();
   private places: Map<PdfDict, PdfPage> | undefined;
+  /** The fields that others are below, by their names */
+  private readonly parents = new Map<string, PdfDict>();
 
   constructor(readonly context: DocumentContext) {}
 
@@ -54,6 +56,15 @@ export class FormObjects {
 
   get catalog(): PdfDict | undefined {
     return this.context.objects.trailer.dict("Root");
+  }
+
+  /** Whether the viewer has to draw all fields, whatever the file says about how they look (12.7.2) */
+  get isLeftToViewer(): boolean {
+    return this.dict?.bool("NeedAppearances") ?? false;
+  }
+
+  set isLeftToViewer(value: boolean) {
+    this.dict?.set("NeedAppearances", value || undefined);
   }
 
   /** The dictionary of the form. It is made if there is none. */
@@ -70,8 +81,10 @@ export class FormObjects {
 
   /** All fields with a value, in the order of the file. */
   nodes(): FieldNode[] {
-    const nodes: FieldNode[] = [];
+    // By their fields
+    const nodes = new Map<PdfDict, FieldNode>();
     const seen = new Set<PdfDict>();
+    const onPages = this.widgetPages();
 
     const visit = (dict: PdfDict, above: PdfDict[], prefix: string): void => {
       if (seen.has(dict) || above.length > MAX_DEPTH) {
@@ -80,8 +93,7 @@ export class FormObjects {
 
       seen.add(dict);
 
-      const part = dict.text("T");
-      const name = [prefix, part].filter(text => text !== undefined && text !== "").join(".");
+      const name = joinNames([prefix, dict.text("T")]);
       const chain = [dict, ...above];
       const kids = dictsIn(dict.array("Kids")).filter(kid => !seen.has(kid));
       const fields = kids.filter(kid => kid.has("T"));
@@ -91,11 +103,14 @@ export class FormObjects {
         seen.add(widget);
       }
 
-      if (fields.length === 0 || widgets.length > 0) {
-        const isWidget =
-          kids.length === 0 && (dict.name("Subtype") === "Widget" || dict.has("Rect"));
+      // Some have fields below them, and are on a page as well
+      const isWidget =
+        kids.length === 0
+          ? dict.name("Subtype") === "Widget" || dict.has("Rect")
+          : widgets.length === 0 && onPages.has(dict);
 
-        nodes.push({ name, chain, widgets: isWidget ? [dict] : widgets });
+      if (fields.length === 0 || widgets.length > 0 || isWidget) {
+        nodes.set(dict, { name, chain, widgets: isWidget ? [dict] : widgets });
       }
 
       for (const field of fields) {
@@ -108,17 +123,36 @@ export class FormObjects {
     }
 
     // Some programs forget to list the fields that they put on a page
-    for (const widget of this.widgetPages().keys()) {
-      if (!seen.has(widget)) {
-        const top = topOf(widget);
+    for (const widget of onPages.keys()) {
+      if (seen.has(widget)) {
+        continue;
+      }
 
-        if (top.has("T")) {
-          visit(top, [], "");
+      const above = chainOf(widget).slice(1);
+      const top = above.at(-1) ?? widget;
+
+      if (top.has("T")) {
+        visit(top, [], "");
+      }
+
+      // It knows the field above it, but that one does not know it
+      if (!seen.has(widget) && above.length > 0) {
+        const name = joinNames(above.map(dict => dict.text("T")).reverse());
+        const field = nodes.get(above[0]);
+
+        if (widget.has("T")) {
+          visit(widget, above, name);
+        } else if (field) {
+          field.widgets.push(widget);
+        } else if (name) {
+          nodes.set(above[0], { name, chain: above, widgets: [widget] });
         }
       }
     }
 
-    return nodes.filter(({ chain, widgets }) => valueIn(chain, "FT") || widgets.length > 0);
+    return [...nodes.values()].filter(
+      ({ chain, widgets }) => valueIn(chain, "FT") || widgets.length > 0,
+    );
   }
 
   pageOf(widget: PdfDict): PdfPage | undefined {
@@ -137,6 +171,12 @@ export class FormObjects {
   /** Forget where the fields are, because that has changed. */
   moved(): void {
     this.places = undefined;
+    this.parents.clear();
+  }
+
+  /** Remember where a new one is. */
+  placed(widget: PdfDict, page: PdfPage): void {
+    this.places?.set(widget, page);
   }
 
   private isOn(page: PdfPage, widget: PdfDict): boolean {
@@ -249,10 +289,12 @@ export class FormObjects {
     const { objects } = this.context;
     let parent: PdfDict | undefined;
 
-    for (const part of parts) {
+    for (const [i, part] of parts.entries()) {
       const holder: PdfDict = parent ?? this.require();
       const key = parent ? "Kids" : "Fields";
-      let field = dictsIn(holder.array(key)).find(dict => dict.text("T") === part);
+      const name = parts.slice(0, i + 1).join(".");
+      let field =
+        this.parents.get(name) ?? dictsIn(holder.array(key)).find(dict => dict.text("T") === part);
 
       if (!field) {
         field = new PdfDict({
@@ -263,6 +305,7 @@ export class FormObjects {
         holder.set(key, [...(holder.array(key) ?? []), objects.add(field)]);
       }
 
+      this.parents.set(name, field);
       parent = field;
     }
 
@@ -272,14 +315,13 @@ export class FormObjects {
   /** Take a field out of the form, with those above it that have nothing else below them. */
   remove(node: FieldNode): void {
     const { objects } = this.context;
-    const gone = new Set<PdfDict>([node.chain[0], ...node.widgets]);
-    const isGone = (value: PdfValue): boolean => {
-      const dict = deref(value);
-
-      return dict instanceof PdfDict && gone.has(dict);
-    };
+    // References as well, because it takes long to look up every item of a large form
+    const gone = new Set<PdfValue>();
+    const add = (dict: PdfDict) => gone.add(dict).add(objects.refOf(dict) ?? dict);
     const without = (items: readonly PdfValue[] | undefined): PdfValue[] =>
-      (items ?? []).filter(item => !isGone(item));
+      (items ?? []).filter(item => !gone.has(item));
+
+    [node.chain[0], ...node.widgets].forEach(add);
 
     for (const widget of node.widgets) {
       const page = this.pageOf(widget);
@@ -292,7 +334,13 @@ export class FormObjects {
     }
 
     for (const parent of node.chain.slice(1)) {
-      const kids = without(parent.array("Kids"));
+      const before = parent.array("Kids") ?? [];
+      const kids = without(before);
+
+      if (kids.length === before.length) {
+        // It does not know of this field, and can be one itself
+        break;
+      }
 
       parent.set("Kids", kids);
 
@@ -300,7 +348,7 @@ export class FormObjects {
         break;
       }
 
-      gone.add(parent);
+      add(parent);
     }
 
     const form = this.dict;
@@ -311,16 +359,16 @@ export class FormObjects {
       form.set("CO", without(form.array("CO")));
     }
 
-    for (const dict of gone) {
-      const ref = objects.refOf(dict);
-
-      if (ref) {
-        objects.remove(ref);
+    for (const item of gone) {
+      if (item instanceof PdfRef) {
+        objects.remove(item);
+      } else if (item instanceof PdfDict) {
+        this.places?.delete(item);
       }
     }
 
+    this.parents.clear();
     this.context.tags?.removed();
-    this.moved();
   }
 
   /**
@@ -354,19 +402,19 @@ export function valueIn(chain: readonly PdfDict[], key: string) {
   return undefined;
 }
 
-/** The field at the top, for a widget that is on a page. */
-export function topOf(widget: PdfDict): PdfDict {
-  let top = widget;
+/** A field, and all those above it. */
+export function chainOf(field: PdfDict): PdfDict[] {
+  const chain = [field];
 
-  for (let i = 0; i < MAX_DEPTH; i++) {
-    const parent = top.dict("Parent");
-
-    if (!parent) {
-      break;
-    }
-
-    top = parent;
+  // Damaged files have fields that are above themselves
+  for (let above = field.dict("Parent"); above && !chain.includes(above);) {
+    chain.push(above);
+    above = above.dict("Parent");
   }
 
-  return top;
+  return chain;
 }
+
+/** The full name of a field, from its own and those above it. The one at the top comes first */
+const joinNames = (names: ReadonlyArray<string | undefined>): string =>
+  names.filter(name => name !== undefined && name !== "").join(".");

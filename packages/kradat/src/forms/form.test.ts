@@ -4,6 +4,7 @@ import { makePdf, makeTrueType, ONE_PAGE, streamSource, textOf } from "@kradat/t
 import { describe, expect, it } from "bun:test";
 
 import { type LoadOptions, PdfDocument } from "../document/document";
+import { pageContent } from "../document/page-content";
 import { Font } from "../fonts/font";
 import { decodeStream } from "../syntax/filters";
 import { PdfStream } from "../syntax/values";
@@ -180,6 +181,37 @@ describe("reading a form", () => {
     expect(pdf.form.get("b")?.places).toHaveLength(2);
   });
 
+  // They were lost, and flattening the form left them on the page
+  it("finds fields that those above them do not know", () => {
+    const load = () =>
+      withFields(["/T(a)/FT/Tx/V(1)/Parent 10 0 R" + WIDGET, "/T(b)/FT/Tx/V(2)/Kids[20 0 R]"], {
+        onPage: [10, 20, 21, 22],
+        objects: {
+          20: `<</Parent 11 0 R${WIDGET}>>`,
+          21: `<</Parent 11 0 R${WIDGET}>>`,
+          22: `<</T(c)/FT/Tx/V(3)/Parent 10 0 R${WIDGET}>>`,
+        },
+      });
+    const pdf = load();
+    const expected = { a: "1", "a.c": "3", b: "2" };
+
+    expect(pdf.form.values).toEqual(expected);
+    expect(pdf.form.get("b")?.places).toHaveLength(2);
+
+    const copy = PdfDocument.create();
+
+    copy.addPagesFrom(pdf);
+    expect(reload(copy).form.values).toEqual(expected);
+
+    pdf.form.get("a.c")?.remove();
+    expect(reload(pdf).form.values).toEqual({ a: "1", b: "2" });
+
+    const flat = load();
+
+    flat.flatten();
+    expect(reload(flat).form.size).toBe(0);
+  });
+
   it("reads each field once, also if fields contain themselves", () => {
     const pdf = withFields(["/T(a)/FT/Tx/Kids[10 0 R 20 0 R]", "/T(a)/FT/Tx/V(second)"], {
       onPage: [20],
@@ -244,7 +276,7 @@ describe("filling in text", () => {
     expect(form.values).toEqual({ a: "", b: false, c: [] });
 
     expect(() => form.fill({ a: true })).toThrow('The field "a" is a text: give it a text');
-    expect(() => form.fill({ b: "Yes" })).toThrow("give it true or false");
+    expect(() => form.fill({ b: "yes" })).toThrow("give it true or false");
     expect(() => form.fill({ c: true })).toThrow("give it a text, or a list of them");
     expect(() => form.fill({ d: "1" })).toThrow('The field "d" cannot have a value');
   });
@@ -292,6 +324,41 @@ describe("filling in text", () => {
     expect(11 - Number(baseline)).toBeGreaterThan(2);
   });
 
+  it("puts text where Acrobat does, so that lines end at the same words", () => {
+    /** The size, and where the first line begins, from the bottom */
+    const firstOf = (size: string, more: string, value: string) => {
+      const type = more.includes("/Opt") ? "/Ch" : "/Tx";
+      const pdf = withFields([
+        `/T(a)/FT${type}/Type/Annot/Subtype/Widget/Rect[0 0 ${size}]${more}`,
+      ]);
+
+      pdf.form.fill({ a: value });
+
+      const [, x, y, points] =
+        /1 0 0 -1 ([\d.]+) ([\d.]+) Tm\s+\S+ ([\d.]+) Tf/.exec(contentOf(pdf, "a")) ?? [];
+
+      return [Number(points), Number(x), Number(size.split(" ")[1]) - Number(y)];
+    };
+    const near = (actual: number[], expected: number[]) =>
+      expect(actual.every((value, i) => Math.abs(value - expected[i]) < 0.4)).toBe(true);
+
+    // All of these are what Acrobat writes
+    near(firstOf("150 22", "/DA(/Helv 12 Tf)", "test value"), [12, 2, 6.548]);
+    near(firstOf("290.27 37.446", "/DA(/Helv 0 Tf)", "Hello World"), [26.267, 2, 8.978]);
+    near(firstOf("299.93 733.62", "/DA(/Helv 12 Tf)/Ff 4096", "tx\nLine2"), [12, 2, 717.749]);
+    near(firstOf("100 72", "/DA(/Helv 12 Tf)/Opt[(D)(E)]", "E"), [12, 2, 59.612]);
+
+    expect(firstOf("272.58 49.32", "/DA(/Helv 18 Tf)/BS<</W 3>>", "This").slice(0, 2)).toEqual([
+      ...[18, 6],
+    ]);
+
+    // Without enough room for that, the text begins further up instead of losing its last line
+    const [, , low] = firstOf("100 32", "/DA(/Helv 12 Tf)/Ff 4096", "one\ntwo");
+
+    expect(low).toBeGreaterThan(19);
+    expect(low).toBeLessThan(20.1);
+  });
+
   it("puts text to the right, in several lines, and into cells", () => {
     const pdf = withFields([
       `/T(right)/FT/Tx/Q 2/DA(/Helv 10 Tf)${WIDGET}`,
@@ -309,8 +376,8 @@ describe("filling in text", () => {
     form.fonts = [thai];
     form.fill({ right: "1.00", lines: "one\ntwo", cells: "ก่ab", password: "secret" });
 
-    // "1.00" is 19.46 wide, and there are 3 points between it and the edge
-    expect(starts("right")[0][0]).toBeCloseTo(97 - 19.46, 1);
+    // "1.00" is 19.46 wide, and there are 2 points beside it
+    expect(starts("right")[0][0]).toBeCloseTo(98 - 19.46, 1);
     expect(contentOf(pdf, "lines")).toContain("(one)");
     expect(contentOf(pdf, "lines")).toContain("(two)");
     // A letter with its tone mark is in one cell
@@ -502,7 +569,7 @@ describe("the font of a field", () => {
   it("does not have to have all letters, if the document goes on without them", () => {
     const seen: string[] = [];
     const pdf = withFields([`/T(a)/FT/Tx${WIDGET}`], {
-      load: { missing: "box", onMissing: ({ text }) => seen.push(text) },
+      load: { onError: ({ text }) => seen.push(text!) },
     });
 
     pdf.form.textField("a").value = "ก 1";
@@ -510,11 +577,36 @@ describe("the font of a field", () => {
     expect(seen).toEqual(["ก"]);
   });
 
+  it("changes nothing if the caller stops at letters that it lacks", () => {
+    const kinds = {
+      line: "/FT/Tx",
+      lines: "/FT/Tx/Ff 4096",
+      cells: "/FT/Tx/Ff 16777216/MaxLen 5",
+    };
+
+    for (const kind of Object.values(kinds)) {
+      const pdf = withFields([`/T(a)/V(old)${kind}${WIDGET}`], {
+        load: {
+          onError: error => {
+            throw new Error("mine", { cause: error });
+          },
+        },
+      });
+      const field = pdf.form.textField("a");
+
+      expect(() => {
+        field.value = "ก 1";
+      }).toThrow("mine");
+      expect(field.value).toBe("old");
+      expect(field.dict.has("AP")).toBe(false);
+    }
+  });
+
   it("leaves letters that it lacks to a viewer that draws all fields itself", () => {
     // Boxes would take the place of letters that the viewer may know
     const pdf = withFields([`/T(a)/FT/Tx/V<FEFF0E01>${WIDGET}`, `/T(b)/FT/Tx${WIDGET}`], {
       form: "/NeedAppearances true",
-      load: { missing: "box", onMissing: () => undefined },
+      load: { onError: () => undefined },
     });
 
     pdf.form.textField("b").value = "x";
@@ -600,10 +692,14 @@ describe("filling in choices", () => {
 
     pdf.form.checkbox("a").value = true;
     expect(pdf.form.checkbox("a").dict.name("AS")).toBe("Yes");
-    // A cross, as the file asks for
-    expect(shownIn(pdf)).toBe("\u2718");
-    pdf.form.checkbox("a").value = false;
-    expect(shownIn(pdf)).toBe("");
+
+    // A cross, as the file asks for. It has 12 corners, and needs no font
+    const looks = pdf.form.checkbox("a").dict.dict("AP")!.dict("N")!;
+    const [on, off] = ["Yes", "Off"].map(state => textOf(decodeStream(looks.stream(state)!).data));
+
+    expect(on.match(/ l$/gm)).toHaveLength(11);
+    expect(on).not.toContain("Tf");
+    expect(off).not.toContain(" l");
   });
 
   it("switches on one of the buttons, and the others off", () => {
@@ -741,6 +837,18 @@ describe("files with more than a form", () => {
   });
 });
 
+/** What the first page draws one after the other, each with the drawing that it uses */
+function drawnOn(pdf: PdfDocument): string[] {
+  const [page] = reload(pdf).pages;
+  const parts = page.dict.dict("Resources")?.dict("XObject");
+
+  return [...textOf(pageContent(page.dict)).matchAll(/\/(\S+) Do/g)].map(([, name]) => {
+    const part = parts?.stream(name);
+
+    return part ? textOf(decodeStream(part).data) : "";
+  });
+}
+
 describe("removing and flattening", () => {
   it("removes a field from the form and the page, with names that have nothing left", () => {
     const pdf = withFields(["/T(a)/Kids[20 0 R]", `/T(b)/FT/Tx${WIDGET}`], {
@@ -799,6 +907,49 @@ describe("removing and flattening", () => {
     expect(page.dict.has("Annots")).toBe(false);
     expect(again.catalog.has("AcroForm")).toBe(false);
     expect(again.form.size).toBe(0);
+  });
+
+  it("has fields above comments, and otherwise the order of the page", () => {
+    // A square that was made to stand behind the fields covered them afterwards
+    const box = (num: number) => `/AP<</N ${num} 0 R>>${WIDGET}`;
+    const pdf = withFields([`/T(a)/FT/Tx${box(20)}`, `/T(b)/FT/Tx${box(21)}`], {
+      onPage: [11, 12, 10],
+      objects: {
+        12: "<</Type/Annot/Subtype/Square/Rect[0 0 200 100]/AP<</N 22 0 R>>>>",
+        20: streamSource("0 g", "/BBox[0 0 100 20]"),
+        21: streamSource("0.5 g", "/BBox[0 0 100 20]"),
+        22: streamSource("1 g", "/BBox[0 0 200 100]"),
+      },
+    });
+
+    pdf.flatten();
+    expect(drawnOn(pdf)).toEqual(["1 g", "0.5 g", "0 g"]);
+  });
+
+  it("draws the box around a mark if the file leaves that to the viewer", () => {
+    // TCPDF writes them like this. Only the mark was left of a box that is on, and nothing of others
+    const box = (state: string) =>
+      `/FT/Btn/V/${state}/AS/${state}/MK<</BG[1 1 0]/BC[1 0 0]>>/BS<</W 2>>/AP<</N<</Yes 20 0 R/Off/Off>>>>${WIDGET}`;
+    const fields = [`/T(a)${box("Yes")}`, `/T(b)${box("Off")}`];
+    const objects = { 20: streamSource("0 g", "/BBox[0 0 100 20]") };
+    const pdf = withFields(fields, { form: "/NeedAppearances true", objects });
+
+    pdf.flatten();
+
+    const looks = drawnOn(pdf);
+
+    expect(looks).toHaveLength(2);
+
+    for (const look of looks) {
+      expect(look).toContain("1 1 0 rg\n0 0 100 20 re");
+      expect(look).toContain("1 0 0 RG\n2 w\n1 1 98 18 re");
+    }
+
+    // The others say with it that there is nothing to see
+    const complete = withFields(fields, { objects });
+
+    complete.flatten();
+    expect(drawnOn(complete)).toEqual(["0 g"]);
   });
 
   it("flattens one field, and leaves the others", () => {

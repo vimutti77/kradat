@@ -124,7 +124,7 @@ export class AreaEditor extends ContentEditor<AreaMark> {
     // Everything counts, also what is hidden now
     super({ ...area, isHidden: undefined });
     // Viewers show nothing without a font, but others can read it. So it needs a place, too
-    this.state.font = area.fonts.get();
+    this.state = { ...this.state, font: area.fonts.get() };
     this.own = area.resources.clone();
 
     for (const kind of ["XObject", "ExtGState", "Pattern"]) {

@@ -39,7 +39,7 @@ export function newAppearance(
   page: Matrix,
   turn = 0,
 ): PdfStamp {
-  const stamp = new PdfStamp(context, size.width, size.height);
+  const stamp = new PdfStamp(context, size.width, size.height, true);
   // Only the direction matters: viewers move it to where the annotation is, and stretch it
   const { a, b, c, d } = Matrix.scale(1, -1).then(Matrix.rotate(turn)).then(page);
 

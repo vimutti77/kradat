@@ -99,6 +99,39 @@ function readInlineImage(reader: Reader): PdfStream {
   return new PdfStream(dict, reader.bytes.subarray(start, end.data));
 }
 
+/**
+ * Overwrite the hint to make an image inside of content softer, if it has one. Spaces take its
+ * place, so that everything else stays where it is.
+ *
+ * @param start Where the operator before the image ends
+ * @returns Whether there was one
+ */
+export function clearInterpolate(content: Uint8Array, start: number): boolean {
+  const reader = new Reader(content, start);
+  let isInside = false;
+  let isCleared = false;
+
+  for (;;) {
+    const { pos } = reader;
+    const token = reader.next();
+
+    if (token === END || (token instanceof Keyword && token.text === "ID")) {
+      return isCleared;
+    }
+
+    if (token instanceof Keyword) {
+      isInside ||= token.text === "BI";
+    } else if (isInside && token instanceof PdfName) {
+      const value = reader.value();
+
+      if ((KEYS[token.text] ?? token.text) === "Interpolate" && value === true) {
+        content.fill(0x20, pos, reader.pos);
+        isCleared = true;
+      }
+    }
+  }
+}
+
 function longNames(value: PdfValue, names: Record<string, string>): PdfValue {
   if (Array.isArray(value)) {
     return value.map(item => longNames(item, names));

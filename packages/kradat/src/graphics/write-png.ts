@@ -1,7 +1,7 @@
 /** Writes PNG files (https://www.w3.org/TR/png/). */
 
 import { ascii, ByteBuffer } from "../syntax/bytes";
-import { deflate } from "../syntax/flate";
+import { deflate } from "../syntax/zlib";
 import { compressPixels } from "./compress-pixels";
 
 export interface PngPixels {

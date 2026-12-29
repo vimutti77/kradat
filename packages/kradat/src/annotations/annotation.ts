@@ -1,36 +1,46 @@
 import type { PdfPage } from "../document/page";
+import type { Canvas } from "../graphics/canvas";
 import { type Color, colorFrom } from "../graphics/color";
 import { type Box, boxFromArray, type Point } from "../graphics/matrix";
 import type { Tag } from "../graphics/tags";
 import { parseDate } from "../syntax/date";
-import { deref, PdfDict, PdfName, type PdfRef, PdfString, type PdfValue } from "../syntax/values";
+import { PdfDict, PdfName, PdfRef, PdfString, type PdfValue, toDict } from "../syntax/values";
 import type { Quad } from "../text/page-text";
 import { drawAppearance, HIDDEN, NO_VIEW } from "./appearance";
 import type { Destination } from "./destination";
 import { drawMarkup, type MarkupStyle } from "./markup";
+import { shapeOf } from "./shapes";
 import { destinationOf, type LinkTarget, setTarget, urlOf } from "./target";
 
-/** The names that PDF files have for kinds of annotations, where they are not the ones used here */
-const TYPES: Record<string, string> = {
-  Text: "note",
-  FreeText: "textBox",
-  StrikeOut: "strikeout",
-};
-
-/** What an annotation is. Others than these are named as in PDF files, with a small first letter. */
+/** What an annotation is. The names are those of PDF files (ISO 32000-1, table 169) */
 export type AnnotationType =
-  | "link"
-  | "note"
-  | "textBox"
+  /** A link */
+  | "Link"
+  /** A note: a small sign that shows a text */
+  | "Text"
+  /** A text box */
+  | "FreeText"
+  /** Text that is marked */
   | MarkupStyle
-  | "stamp"
-  | "line"
-  | "square"
-  | "circle"
-  | "polygon"
-  | "polyLine"
-  | "ink"
-  | "fileAttachment"
+  /** A stamp */
+  | "Stamp"
+  /** A line or an arrow */
+  | "Line"
+  /** A rectangle, also one that is not square */
+  | "Square"
+  /** An ellipse, also one that is not round */
+  | "Circle"
+  /** An area with any number of corners */
+  | "Polygon"
+  /** A line with corners */
+  | "PolyLine"
+  /** What somebody wrote or drew by hand */
+  | "Ink"
+  /** A sign for where text is to be added */
+  | "Caret"
+  /** A file that belongs to a place on the page */
+  | "FileAttachment"
+  /** Any other name that a file has */
   | (string & Record<never, never>);
 
 /**
@@ -40,17 +50,20 @@ export type AnnotationType =
 export class PdfAnnotation {
   /** @internal */
   constructor(
+    /** The page that it is on */
     readonly page: PdfPage,
     /** The object of the annotation, for what this class does not cover */
     readonly dict: PdfDict,
   ) {}
 
+  /** The reference to its object, if it has one of its own. */
   get ref(): PdfRef | undefined {
     return this.page.context.objects.refOf(this.dict);
   }
 
+  /** What it is, such as `Link` or `Highlight`. */
   get type(): AnnotationType {
-    return typeOf(this.dict);
+    return this.dict.name("Subtype") ?? "";
   }
 
   /** Where it is on the page. */
@@ -84,14 +97,17 @@ export class PdfAnnotation {
     this.touch();
   }
 
+  /** When it was made, if the file says so. */
   get created(): Date | undefined {
     return parseDate(this.dict.text("CreationDate"));
   }
 
+  /** When it was changed for the last time, if the file says so. */
   get modified(): Date | undefined {
     return parseDate(this.dict.text("M"));
   }
 
+  /** Its color, if the file says one. */
   get color(): Color | undefined {
     return colorFrom(this.dict.numbers("C"));
   }
@@ -105,36 +121,29 @@ export class PdfAnnotation {
     this.dict.set("F", value ? this.flags & ~(HIDDEN | NO_VIEW) : this.flags | HIDDEN);
   }
 
+  /** The comment that this one is an answer to. */
+  get replyTo(): PdfAnnotation | undefined {
+    const dict = answeredBy(this.dict);
+
+    return dict && this.page.annotations.of(dict);
+  }
+
+  /** The answers to this comment, but not the answers to those. */
+  get replies(): PdfAnnotation[] {
+    return this.page.annotations.where(dict => answeredBy(dict) === this.dict);
+  }
+
   /** Remove it from the page, with the answers to it. */
   remove(): void {
-    const { dict, page, ref } = this;
-    const isGone = (value: PdfValue): boolean => {
-      const other = deref(value);
-
-      return (
-        other === dict ||
-        (other instanceof PdfDict &&
-          // The window that shows the text of a comment is an annotation too (12.5.6.14)
-          (dict.dict("Popup") === other ||
-            (ref !== undefined && (other.raw("Parent") === ref || other.raw("IRT") === ref))))
-      );
-    };
-    const all = page.dict.array("Annots") ?? [];
-
-    page.dict.set("Annots", orNothing(all.filter(item => !isGone(item))));
-
-    if (ref) {
-      page.context.objects.remove(ref);
-      page.context.tags?.removed();
-    }
+    removeAll(this.page, [this]);
   }
 
   /**
    * Make what it looks like a part of the page, and remove the annotation. Gives false, and
-   * changes nothing, if the file does not say how it looks.
+   * changes nothing, if nobody can say how it looks.
    */
   flatten(): boolean {
-    const isDrawn = drawAppearance(this.page, this.dict, () => this.flatTag);
+    const isDrawn = this.draw();
 
     if (isDrawn) {
       this.remove();
@@ -143,14 +152,34 @@ export class PdfAnnotation {
     return isDrawn;
   }
 
+  /** @internal Draw what it looks like on the page. Gives false if nobody can say it. */
+  draw(): boolean {
+    const { page, dict } = this;
+
+    if (drawAppearance(page, dict, () => this.flatTag)) {
+      return true;
+    }
+
+    // Some programs leave it to the viewer how it looks
+    const draw = this.usualLook();
+
+    if (draw && this.visible) {
+      const layer = dict.ref("OC");
+
+      page.drawGroup({ layer: layer && { ref: layer }, tag: this.flatTag }, draw);
+    }
+
+    return draw !== undefined;
+  }
+
   /** What it is for screen readers when it is a part of the page */
   private get flatTag(): Tag {
     const { type, contents, dict } = this;
     const { tags } = this.page.context;
-    const isText = type === "textBox";
+    const isText = type === "FreeText";
 
     if (!tags || !(isText || contents)) {
-      return "artifact";
+      return "Artifact";
     }
 
     const tag = tags.tagOf(dict);
@@ -162,6 +191,18 @@ export class PdfAnnotation {
     }
 
     return tag;
+  }
+
+  /** How viewers draw it if the file does not say how it looks. */
+  protected usualLook(): ((canvas: Canvas) => void) | undefined {
+    const { page, dict, opacity } = this;
+    const draw = page.matrix.inverse && shapeOf(dict, page.matrix.inverse);
+
+    return draw && (canvas => canvas.drawGroup({ opacity }, draw));
+  }
+
+  protected get opacity(): number {
+    return Math.min(1, Math.max(0, this.dict.number("CA") ?? 1));
   }
 
   private get flags(): number {
@@ -188,9 +229,13 @@ export class PdfLink extends PdfAnnotation {
     return catalog && destinationOf(this.dict, catalog, pages());
   }
 
-  /** Let it lead to somewhere else. */
+  /**
+   * Let it lead to somewhere else.
+   *
+   * @param target A web address as `{ url }`, or a place in the document, such as `{ page }`
+   */
   setTarget(target: LinkTarget): void {
-    setTarget(this.dict, target);
+    setTarget(this.dict, target, this.page.context);
   }
 }
 
@@ -212,22 +257,12 @@ export class PdfTextMarkup extends PdfAnnotation {
     return quads;
   }
 
-  override flatten(): boolean {
-    // Some programs leave it to the viewer how it looks
-    if (!this.dict.dict("AP")) {
-      const { page, color, quads } = this;
-      const style = this.type;
+  protected override usualLook(): (canvas: Canvas) => void {
+    const { type: style, color, quads, opacity } = this;
 
-      if (quads.length > 0) {
-        drawMarkup(page, quads, { style, color, opacity: this.dict.number("CA") });
-      }
-
-      this.remove();
-
-      return true;
-    }
-
-    return super.flatten();
+    return canvas => {
+      drawMarkup(canvas, quads, { style, color, opacity });
+    };
   }
 }
 
@@ -249,22 +284,56 @@ function toQuad([a, b, c, d]: readonly [Point, Point, Point, Point]): Quad {
     : [bottomLeft, bottomRight, topRight, topLeft];
 }
 
-const orNothing = <T>(items: T[]): T[] | undefined => (items.length > 0 ? items : undefined);
+/**
+ * Take annotations off a page, with the answers to them. All at once, because each time takes a
+ * look at everything that is there.
+ */
+export function removeAll(page: PdfPage, annotations: readonly PdfAnnotation[]): void {
+  const { objects, tags } = page.context;
+  // The window that shows the text of a comment is an annotation too (12.5.6.14)
+  const gone = new Set<PdfDict | undefined>(
+    annotations.flatMap(({ dict }) => [dict, dict.dict("Popup") ?? dict]),
+  );
+  const isGone = (item: PdfValue): boolean => {
+    const other = toDict(item);
 
-export function typeOf(dict: PdfDict): AnnotationType {
-  const name = dict.name("Subtype") ?? "";
+    return (
+      other !== undefined &&
+      [other, other.dict("Parent"), other.dict("IRT")].some(dict => dict && gone.has(dict))
+    );
+  };
+  const all = page.dict.array("Annots") ?? [];
 
-  return TYPES[name] ?? name.charAt(0).toLowerCase() + name.slice(1);
+  // Answers can have answers, which go with them
+  for (let known = -1; known < gone.size;) {
+    known = gone.size;
+    all.filter(isGone).forEach(item => gone.add(toDict(item)));
+  }
+
+  page.dict.set("Annots", orNothing(all.filter(item => !isGone(item))));
+
+  for (const ref of new Set([...annotations.map(({ ref }) => ref), ...all.filter(isGone)])) {
+    if (ref instanceof PdfRef) {
+      objects.remove(ref);
+      tags?.removed();
+    }
+  }
 }
 
+const orNothing = <T>(items: T[]): T[] | undefined => (items.length > 0 ? items : undefined);
+
+/** What a comment answers. Some only belong together, such as a line through a text and a new one */
+const answeredBy = (dict: PdfDict): PdfDict | undefined =>
+  dict.name("RT") === "Group" ? undefined : dict.dict("IRT");
+
 export function toAnnotation(page: PdfPage, dict: PdfDict): PdfAnnotation {
-  switch (typeOf(dict)) {
-    case "link":
+  switch (dict.name("Subtype")) {
+    case "Link":
       return new PdfLink(page, dict);
-    case "highlight":
-    case "underline":
-    case "strikeout":
-    case "squiggly":
+    case "Highlight":
+    case "Underline":
+    case "StrikeOut":
+    case "Squiggly":
       return new PdfTextMarkup(page, dict);
     default:
       return new PdfAnnotation(page, dict);

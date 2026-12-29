@@ -13,7 +13,7 @@ import {
 } from "../syntax/values";
 import { readFunction } from "./functions";
 
-type Rgb = [red: number, green: number, blue: number];
+export type Rgb = [red: number, green: number, blue: number];
 
 export interface ColorSpace {
   /** How many numbers a color has */
@@ -22,6 +22,10 @@ export interface ColorSpace {
   readonly plain?: "gray" | "rgb";
   /** What the numbers mean exactly, or what `toRgb` gives: an ICC profile */
   readonly profile?: Uint8Array;
+  /** What the numbers of inks mean exactly. Not what `toRgb` gives, and long, so it is read later */
+  readonly readInkProfile?: () => Uint8Array;
+  /** The color until content chooses one. Zeros, if there is none here */
+  readonly initial?: readonly number[];
   /** The numbers of the smallest and the largest sample, for each component */
   ranges(bits: number): number[];
   /** Red, green and blue from 0 to 1 */
@@ -92,6 +96,7 @@ function mixInks(part: number, cyan: number, magenta: number, yellow: number, bl
 
 const CMYK: ColorSpace = {
   components: 4,
+  initial: [0, 0, 0, 1],
   ranges: unitRanges(4),
   toRgb: ([cyan, magenta, yellow, black]) => {
     const part = (index: number) => mixInks(index, cyan, magenta, yellow, black) / 255;
@@ -172,11 +177,13 @@ export function readColorSpace(
       const names = deref(target[1]);
       const inks = other(2);
       const toInks = readFunction(target[3]);
+      const components = Array.isArray(names) ? names.length : 1;
 
       return {
-        components: Array.isArray(names) ? names.length : 1,
+        components,
+        initial: Array.from({ length: components }, () => 1),
         // A color of ink: from no ink to all of it
-        ranges: unitRanges(Array.isArray(names) ? names.length : 1),
+        ranges: unitRanges(components),
         toRgb: color => inks.toRgb(toInks(color)),
       };
     }
@@ -208,7 +215,7 @@ function iccSpace(
   }
 
   if (!space.plain) {
-    return space;
+    return { ...space, readInkProfile: () => decodeStream(value).data };
   }
 
   const profile = decodeStream(value).data;

@@ -7,7 +7,8 @@ import type { Color } from "../graphics/color";
 import { type Box, boxFromArray } from "../graphics/matrix";
 import type { Tag } from "../graphics/tags";
 import type { FontChoice } from "../graphics/text-layout";
-import { PdfError } from "../syntax/errors";
+import { textSizeOf } from "../graphics/values";
+import { PdfError, type Reporter } from "../syntax/errors";
 import { decodeStream } from "../syntax/filters";
 import { decodeText } from "../syntax/text-string";
 import { deref, PdfDict, PdfName, PdfStream, PdfString, type PdfValue } from "../syntax/values";
@@ -22,6 +23,7 @@ export type FieldValue = string | boolean | readonly string[] | undefined;
 
 /** A place where a field is on a page. The same field can be in several places. */
 export interface FieldPlace {
+  /** The page that it is on */
   readonly page: PdfPage;
   /** Where it is on the page */
   readonly box: Box;
@@ -29,12 +31,18 @@ export interface FieldPlace {
   readonly dict: PdfDict;
 }
 
+/** How the text of a field looks. */
 export interface FieldStyle {
-  /** With several, each letter is written with the first one that has it */
+  /**
+   * With several, each letter is written with the first one that has it. Defaults to Helvetica for
+   * new fields
+   */
   font?: FontChoice | readonly FontChoice[];
-  /** In points, or `auto` to choose it so that the text fits */
+  /** In points, or `auto` to choose it so that the text fits. Defaults to `auto` for new fields */
   size?: number | "auto";
+  /** The color of the text. Defaults to black for new fields */
   color?: Color;
+  /** The side that the text is at. Defaults to `left` for new fields */
   align?: FieldAlign;
 }
 
@@ -48,7 +56,7 @@ export interface FieldContext {
   /** Called before something changes */
   change(): void;
   /** Called after a field was removed */
-  removed(): void;
+  removed(node: FieldNode): void;
 }
 
 /** Bits of `/Ff` (12.7.3.1, 12.7.4) */
@@ -94,6 +102,7 @@ export function textOf(value: PdfValue | undefined): string | undefined {
 
 /** A field of a form. */
 export abstract class PdfField {
+  /** What kind of field it is */
   abstract readonly type: string;
   /** What people filled in, or chose. Setting it changes what the field looks like. */
   abstract value: FieldValue;
@@ -176,11 +185,14 @@ export abstract class PdfField {
       look.font = objects.nameOfFont(fonts[0]);
     }
 
-    const source = writeDefaultAppearance({
-      ...look,
-      size: size === "auto" ? 0 : (size ?? look.size),
-      color: color ?? look.color,
-    });
+    const source = writeDefaultAppearance(
+      {
+        ...look,
+        size: fieldSizeOf(size ?? look.size, objects.context),
+        color: color ?? look.color,
+      },
+      objects.context,
+    );
 
     for (const dict of new Set([this.dict, ...this.node.widgets])) {
       dict.set("DA", source);
@@ -202,11 +214,20 @@ export abstract class PdfField {
   remove(): void {
     this.form.change();
     this.form.objects.remove(this.node);
-    this.form.removed();
+    this.form.removed(this.node);
   }
 
   /** Make what the field looks like a part of the page, and remove the field. */
   flatten(): void {
+    for (const { page, dict } of this.finish()) {
+      drawAppearance(page, dict, () => this.flatTag(dict));
+    }
+
+    this.remove();
+  }
+
+  /** @internal Make sure that the file says how it looks, also without a form. Gives where it is. */
+  finish(): FieldPlace[] {
     this.form.change();
 
     // Some files leave it to the viewer how they look
@@ -216,26 +237,26 @@ export abstract class PdfField {
 
     const resources = this.form.objects.dict?.raw("DR");
 
-    for (const { page, dict } of this.places) {
+    const { places } = this;
+
+    for (const { dict } of places) {
       const look = dict.dict("AP")?.get("N");
 
       if (look instanceof PdfStream && resources && !look.dict.has("Resources")) {
         // The form has them for all of its fields, but will be gone
         look.dict.set("Resources", resources);
       }
-
-      drawAppearance(page, dict, () => this.flatTag(dict));
     }
 
-    this.remove();
+    return places;
   }
 
-  /** What a place of the field is for screen readers when it is a part of the page (14.8.5.6) */
-  private flatTag(widget: PdfDict): Tag {
+  /** @internal What a place is for screen readers when it is a part of the page (14.8.5.6) */
+  flatTag(widget: PdfDict): Tag {
     const { tags } = this.form.objects.context;
 
     if (!tags) {
-      return "artifact";
+      return "Artifact";
     }
 
     const tag = tags.tagOf(widget);
@@ -278,17 +299,29 @@ export abstract class PdfField {
     value: PdfValue | undefined,
     content: (frame: Frame, widget: PdfDict) => Drawing,
   ) {
+    this.draw(content, {
+      change: () => {
+        this.dict.set("V", value);
+        // The same text with its formatting, which viewers would go on to show
+        this.dict.delete("RV");
+      },
+    });
+  }
+
+  /** Change something and draw the field, or do nothing of that if it cannot be drawn. */
+  protected draw(
+    content: (frame: Frame, widget: PdfDict) => Drawing,
+    { change, widgets = this.node.widgets }: { change: () => void; widgets?: readonly PdfDict[] },
+  ) {
     const { context } = this.form.objects;
-    const drawings = this.node.widgets.map(widget => {
+    const drawings = widgets.map(widget => {
       const frame = readFrame(widget);
 
       return { widget, frame, content: content(frame, widget) };
     });
 
     this.form.change();
-    this.dict.set("V", value);
-    // The same text with its formatting, which viewers would go on to show
-    this.dict.delete("RV");
+    change();
 
     for (const { widget, frame, content } of drawings) {
       setContent(context, widget, frame, content, !this.form.isOutdated);
@@ -318,6 +351,10 @@ export abstract class PdfField {
     return typeof flags === "number" ? flags : 0;
   }
 }
+
+/** The size of the text in a field as files have it: 0 to choose one that fits (12.7.3.3) */
+export const fieldSizeOf = (size: number | "auto", reporter: Reporter): number =>
+  size === "auto" || size === 0 ? 0 : textSizeOf(size, reporter);
 
 /** The fonts for a text: those of the field, then others for what these do not have. */
 function chooseFonts(text: string, own: readonly Font[], others: readonly Font[]): readonly Font[] {
