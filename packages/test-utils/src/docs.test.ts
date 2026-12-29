@@ -115,6 +115,24 @@ class SampleWorker {
   }
 }
 
+interface SampleCanvas {
+  onclick?: (event: { offsetX: number; offsetY: number }) => Promise<void>;
+}
+
+/** What the examples use of PDF.js. It gets a document that can be read, and never draws */
+const pdfjs = {
+  GlobalWorkerOptions: {},
+  getDocument: ({ data }: { data: Uint8Array }) => {
+    const { pages } = PdfDocument.load(data);
+    const getPage = async (number: number) => ({
+      getViewport: () => pages[number - 1],
+      render: () => ({ promise: Promise.resolve() }),
+    });
+
+    return { promise: Promise.resolve({ getPage }) };
+  },
+};
+
 /** What the examples take for granted. */
 function samples(): Record<string, unknown> {
   const pdf = PdfDocument.create();
@@ -154,7 +172,14 @@ function samples(): Record<string, unknown> {
     readFileSync: (name: string) => (name.endsWith(".pdf") ? file : logo),
     writeFileSync: () => undefined,
     console: { log: () => undefined, warn: () => undefined },
-    document: { createElement: () => ({ click: () => undefined }) },
+    document: {
+      createElement: () => ({ click: () => undefined }),
+      body: { append: () => undefined },
+    },
+    canvas: {},
+    scale: 1.5,
+    show: async () => undefined,
+    ...pdfjs,
     self: new WorkerSelf(),
     Worker: SampleWorker,
   };
@@ -173,7 +198,7 @@ for (const { file, text } of docs) {
         const given = samples();
         // In a block of its own, an example can use the same names
         const runnable = code
-          .replace(/^import .* from "(?:kradat|@kradat\/.*|node:fs)";$/gm, "")
+          .replace(/^import .* from "(?:kradat|@kradat\/.*|node:fs|pdfjs-dist)";$/gm, "")
           .replaceAll("import.meta.url", '"file:///app.ts"');
         const body = `"use strict"; return (async () => { ${runnable} })()`;
 
@@ -181,8 +206,9 @@ for (const { file, text } of docs) {
         // eslint-disable-next-line @typescript-eslint/no-implied-eval
         await new Function(...Object.keys(given), body)(...Object.values(given));
 
-        // As if a page had sent files to the example of a worker
+        // As if a page had sent files to the example of a worker, and somebody had clicked
         (given.self as WorkerSelf).onmessage?.({ data: [given.file, given.otherFile] });
+        await (given.canvas as SampleCanvas).onclick?.({ offsetX: 60, offsetY: 60 });
       });
     }
   });

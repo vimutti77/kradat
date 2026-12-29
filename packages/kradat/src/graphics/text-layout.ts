@@ -16,6 +16,7 @@ import type { StandardFontName } from "../fonts/standard-14";
 import { type PluginSet, splitByScript } from "../plugins/plugins";
 import { isDevelopment, PdfError } from "../syntax/errors";
 import type { Color } from "./color";
+import { type Gradient, isGradient } from "./gradient";
 import { breakLinesInParts, charactersOf } from "./line-break";
 import { MissingLetters } from "./missing-text";
 
@@ -30,8 +31,8 @@ export interface TextStyle {
   font?: FontChoice | readonly FontChoice[];
   /** In points. Defaults to 12 */
   size?: number;
-  /** Defaults to black */
-  color?: Color;
+  /** Defaults to black. A gradient goes over all of the text, or over the part that has it */
+  color?: Color | Gradient;
   underline?: boolean;
   strikethrough?: boolean;
   /** Space to add between letters, in points */
@@ -138,7 +139,8 @@ export interface TextLayout {
 export interface ResolvedStyle {
   fonts: readonly Font[];
   size: number;
-  color: Color;
+  /** A gradient is the same object for everything that it goes over together */
+  color: Color | Gradient;
   underline: boolean;
   strikethrough: boolean;
   letterSpacing: number;
@@ -234,6 +236,7 @@ function resolveStyle(style: TextStyle, base: TextStyle, links: TextStyle): Reso
   const font = get("font") ?? "Helvetica";
   const fonts = (font instanceof Font || typeof font === "string" ? [font] : font).map(toFont);
   const size = get("size") ?? 12;
+  const own = style.color ?? (style.link ? links.color : undefined);
 
   if (!(size > 0)) {
     throw new PdfError("invalid-use", `The size of text has to be more than 0, not ${size}`);
@@ -246,7 +249,7 @@ function resolveStyle(style: TextStyle, base: TextStyle, links: TextStyle): Reso
   return {
     fonts,
     size,
-    color: get("color") ?? "#000",
+    color: own && isGradient(own) ? { ...own } : (get("color") ?? "#000"),
     underline: get("underline") ?? false,
     strikethrough: get("strikethrough") ?? false,
     letterSpacing: get("letterSpacing") ?? 0,

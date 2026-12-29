@@ -92,6 +92,9 @@ export class Substitution extends LayoutTable {
       // The first one stands for the text
       const part = i === 0 ? { ...slot } : { ...slot, start: slot.end };
 
+      // A ligature is divided into the letters that it was made of, and each can have marks
+      part.part = glyphs.length > 1 && !slot.ligature ? i : slot.part;
+
       this.replace(part, glyph);
 
       return part;
@@ -179,6 +182,7 @@ export class Substitution extends LayoutTable {
       }
     }
 
+    slot.part = 0;
     this.replace(slot, glyph);
 
     for (const position of positions.slice(1).reverse()) {

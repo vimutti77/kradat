@@ -97,6 +97,7 @@ In the repository, all packages are `private`, so that none of them is published
 - Production does not stop if Kradat can go on, such as without a letter that no font has, or an image that it cannot
   read. Give such a `PdfError` to `report()` of the `DrawingContext`, and then go on. It is an error with `NODE_ENV`
   `development` or `test`, and a warning in the console otherwise. If the caller has `onError`, that decides instead.
+  What is no mistake, but can look a little different, goes to `warn()`: that is a warning in development too.
 - Comments say why, or name the part of ISO 32000-1 that asks for something.
 - What changes in the API changes in `docs/` too. `docs.test.ts` runs every example there.
 - Do not copy code from other libraries. Write from the specifications.
