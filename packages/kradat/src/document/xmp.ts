@@ -49,6 +49,7 @@ export interface PropertySet {
   prefix: string;
   /** What they are for. PDF/A asks for it */
   description: string;
+  /** The properties by their names, such as `{ DocumentType: "INVOICE" }` */
   values: Readonly<Record<string, string>>;
 }
 

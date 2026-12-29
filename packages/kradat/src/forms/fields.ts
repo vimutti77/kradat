@@ -8,6 +8,7 @@ import { PdfSignatureField } from "./signature-field";
 import { PdfTextField } from "./text-field";
 import { PdfCheckbox, PdfRadioGroup } from "./toggle-fields";
 
+/** A field of any kind. Its `type` tells which one it is. */
 export type AnyField =
   | PdfTextField
   | PdfCheckbox

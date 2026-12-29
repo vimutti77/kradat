@@ -24,7 +24,11 @@ export class PdfSignatureField extends PdfField {
     return value instanceof PdfDict && value.has("Contents") ? value : undefined;
   }
 
-  /** Show a drawing in the field, as large as the field is. Do it before the field is signed. */
+  /**
+   * Show a drawing in the field, as large as the field is. Do it before the field is signed.
+   *
+   * @param stamp What `pdf.createStamp()` has made
+   */
   setLook(stamp: PdfStamp): void {
     if (this.signature) {
       throw new PdfError("invalid-use", `The field "${this.name}" is signed already`);
@@ -35,6 +39,7 @@ export class PdfSignatureField extends PdfField {
     }
   }
 
+  /** @internal */
   redraw(): void {
     // Its look is all that there is
   }

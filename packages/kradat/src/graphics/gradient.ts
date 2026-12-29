@@ -12,6 +12,7 @@ export type GradientStop = Color | { color: Color; at: number };
 
 /** Colors along a line, as in CSS */
 export interface LinearGradient {
+  /** The colors, from the start to the end */
   linear: readonly GradientStop[];
   /** Where it goes to, in degrees clockwise: 0 is up, 90 to the right. Defaults to 180, which is down */
   angle?: number;
@@ -20,15 +21,17 @@ export interface LinearGradient {
 
 /** Colors from the middle outwards */
 export interface RadialGradient {
+  /** The colors, from the middle to the outside */
   radial: readonly GradientStop[];
   /**
-   * Where the last color is. Defaults to `sides`, and then the corners have it too. With `corners`, a
-   * rectangle has it only there, as in CSS, and a circle does not get to it.
+   * Where the last color is. With `sides`, the corners have it too. With `corners`, a rectangle has it
+   * only there, as in CSS, and a circle does not get to it. Defaults to `sides`
    */
   to?: "sides" | "corners";
   linear?: never;
 }
 
+/** Colors that go over into others, along a line or from the middle outwards */
 export type Gradient = LinearGradient | RadialGradient;
 
 interface Stop {

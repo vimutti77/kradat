@@ -27,6 +27,8 @@ still change, and this says what you have to change then.
 - New: [buttons in forms](docs/forms.md#a-button) that send, empty or print a form, or open a page. `readFdf()` reads on
   the server what they send.
 - Fields that are added with a value get it back when somebody empties the form.
+- New: a [reference](https://vimutti77.github.io/kradat/api/) of all methods and options, with their types
+  and defaults. Editors show the same.
 - All packages need Node.js 22 or later. Node.js 20 has not had any security fixes since April 2026.
 - `kradat` and `@kradat/sign` have no dependencies anymore. Encryption comes from Node.js and Bun, and browsers use
   code of Kradat.

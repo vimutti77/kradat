@@ -13,6 +13,7 @@ const textOn = (widget: PdfDict): string => widget.dict("MK")?.text("CA") ?? "";
 export class PdfPushButton extends PdfField {
   readonly type = "button";
 
+  /** Always undefined, because buttons have no value. */
   get value(): undefined {
     return undefined;
   }
@@ -32,7 +33,11 @@ export class PdfPushButton extends PdfField {
     this.drawText(this.node.widgets, text);
   }
 
-  /** What happens when somebody presses it. Without an action, nothing does. */
+  /**
+   * Change what happens when somebody presses it.
+   *
+   * @param action Such as `{ sendTo: "https://…" }` or `"print"`. With undefined, nothing happens
+   */
   setAction(action: ButtonAction | undefined): void {
     const entry = action && writeAction(action, this.form.objects.context.objects);
 
@@ -43,7 +48,11 @@ export class PdfPushButton extends PdfField {
     }
   }
 
-  /** Show a drawing on the button instead of its text, as large as the button is. */
+  /**
+   * Show a drawing on the button instead of its text.
+   *
+   * @param stamp What `pdf.createStamp()` has made. It becomes as large as the button
+   */
   setLook(stamp: PdfStamp): void {
     this.form.change();
 
@@ -60,6 +69,7 @@ export class PdfPushButton extends PdfField {
     this.drawText(this.node.widgets.filter(textOn));
   }
 
+  /** @internal */
   redraw(): void {
     // The others can show more than what the file says about them
     this.drawText(this.node.widgets.filter(widget => !widget.dict("AP")));

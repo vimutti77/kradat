@@ -21,6 +21,7 @@ import { labelAt } from "./page-labels";
 import { sizeOf } from "./page-size";
 import type { PageEntry } from "./page-tree";
 
+/** How far viewers turn a page, clockwise, in degrees. */
 export type Rotation = 0 | 90 | 180 | 270;
 
 /**
@@ -58,6 +59,7 @@ export class PdfPage extends Canvas {
     return this.entry.dict;
   }
 
+  /** The reference to the object of the page. */
   get ref(): PdfRef {
     return this.entry.ref;
   }
@@ -159,8 +161,10 @@ export class PdfPage extends Canvas {
   }
 
   /**
-   * Draw a page of this document or of another one, as it looks now. Links, form fields and
-   * other annotations do not come along. Gives the box that it takes.
+   * Draw a page of this document or of another one, as it looks now. Links, form fields and other
+   * annotations do not come along. Gives the box that it takes.
+   *
+   * @param page The page to draw. Without a size, it is as large as it is itself
    */
   drawPage(page: PdfPage, placement: Placement): Box {
     const { width, height } = page;

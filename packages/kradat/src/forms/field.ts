@@ -22,6 +22,7 @@ export type FieldValue = string | boolean | readonly string[] | undefined;
 
 /** A place where a field is on a page. The same field can be in several places. */
 export interface FieldPlace {
+  /** The page that it is on */
   readonly page: PdfPage;
   /** Where it is on the page */
   readonly box: Box;
@@ -29,12 +30,18 @@ export interface FieldPlace {
   readonly dict: PdfDict;
 }
 
+/** How the text of a field looks. */
 export interface FieldStyle {
-  /** With several, each letter is written with the first one that has it */
+  /**
+   * With several, each letter is written with the first one that has it. Defaults to Helvetica for
+   * new fields
+   */
   font?: FontChoice | readonly FontChoice[];
-  /** In points, or `auto` to choose it so that the text fits */
+  /** In points, or `auto` to choose it so that the text fits. Defaults to `auto` for new fields */
   size?: number | "auto";
+  /** The color of the text. Defaults to black for new fields */
   color?: Color;
+  /** The side that the text is at. Defaults to `left` for new fields */
   align?: FieldAlign;
 }
 
@@ -94,6 +101,7 @@ export function textOf(value: PdfValue | undefined): string | undefined {
 
 /** A field of a form. */
 export abstract class PdfField {
+  /** What kind of field it is */
   abstract readonly type: string;
   /** What people filled in, or chose. Setting it changes what the field looks like. */
   abstract value: FieldValue;

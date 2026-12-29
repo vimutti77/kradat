@@ -14,6 +14,8 @@ const MAX_DEPTH = 32;
  * Read the values that a form has sent as FDF, by the names of the fields. `form.fill()` takes them.
  *
  * All of them are texts, also those of check boxes. Fields without a value have `undefined`.
+ *
+ * @param file What the browser has sent, such as the body of the request
  */
 export function readFdf(
   file: Uint8Array | ArrayBuffer,
