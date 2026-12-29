@@ -26,6 +26,12 @@ still change, and this says what you have to change then.
 - What is drawn on a file that has tags gets one too, so that screen readers find it.
   `PdfDocument.load(file, { autoTag: false })` leaves that to you. Tags go together with the page or the comment that they
   are for.
+- New: pages [take their tags along](docs/accessibility.md#merge-and-split) when they are copied, merged and moved. Use
+  `keepTags: false` for `merge()` and `extractPages()` if nobody needs them. If only some of the files have tags, there is
+  a warning about the pages without any.
+- Documents from `extractPages()` keep the `language`, and those from `merge()` do if all files have the same one, or if they
+  have tags.
+- What you draw on a file of Acrobat that has tags is read after the rest of it, and not in a second document next to it.
 - Pages and pictures from a file with tags no longer lead to the tags of something else in another document.
 - New: [numbers of pages](docs/documents.md#number-the-pages) such as "iv" or "A-3", for viewers. Merged pages keep those
   that they had, or go on with the others with `continuePageLabels: true`.

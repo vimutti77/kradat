@@ -202,7 +202,14 @@ export const referencePages: ReferencePage[] = [
 /** What other packages of Kradat need, but nobody else. */
 const notDocumented = new Set([
   ...["CheckedDocument", "PageEntry", "PdfFont", "ShownGlyph", "Filter"],
-  ...["StandardCheck", "boxFromArray", "intersect", "visitNumberTree"],
+  ...[
+    "StandardCheck",
+    "boxFromArray",
+    "intersect",
+    "isStandardType",
+    "standardType",
+    "visitNumberTree",
+  ],
   ...["contentStreams", "joinContent", "pageResources", "textOfName", "readFont", "writeToUnicode"],
   ...["clearInterpolate", "readContent", "deref", "isName", "toDict"],
   ...["Binary", "ByteBuffer", "TrueTypeFont", "writeTables", "u16", "u32", "isDevelopment"],

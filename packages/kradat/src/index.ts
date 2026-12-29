@@ -50,6 +50,7 @@ export {
   type PageMatch,
   PdfDocument,
   type Protection,
+  type MergeOptions,
   type SaveOptions,
 } from "./document/document";
 export type { FieldAlign } from "./forms/field-text";
@@ -150,6 +151,7 @@ export { writeToUnicode } from "./fonts/to-unicode";
 export { TrueTypeFont } from "./fonts/truetype";
 export { boxFromArray, intersect } from "./graphics/matrix";
 export { clearInterpolate, readContent } from "./graphics/read-content";
+export { isStandardType, standardType } from "./graphics/tags";
 export { ByteBuffer } from "./syntax/bytes";
 export { isDevelopment } from "./syntax/errors";
 export { sha1, sha256, sha384, sha512 } from "./syntax/hashes";
