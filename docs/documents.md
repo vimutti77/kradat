@@ -202,8 +202,8 @@ try {
 ### What is no reason to stop
 
 Kradat can go on without some things: [letters that no font has](drawing.md#letters-that-are-missing), what
-[PDF/A](pdf-a.md#what-does-not-work) does not allow, [tags](accessibility.md#the-tags) in the wrong place, and
-[images](reading-text.md#images) that it cannot read. That should show up while you develop, and not stop your program
+[PDF/A](pdf-a.md#what-does-not-work) does not allow, [tags](accessibility.md#the-tags) in the wrong place,
+[images](reading-text.md#images) that it cannot read, and [links](annotations.md#add-links) in comments. That should show up while you develop, and not stop your program
 later. So it depends on `NODE_ENV` what happens:
 
 - With `development` or `test`, they are an error.

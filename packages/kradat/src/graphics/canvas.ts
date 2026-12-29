@@ -3,11 +3,11 @@ import { PdfDict, PdfName, type PdfRef, PdfStream } from "../syntax/values";
 import type { Color } from "./color";
 import { type BlendMode, ContentWriter, type DrawingState, Resources } from "./content";
 import type { DrawingContext } from "./context";
-import { drawLayout } from "./draw-text";
+import { drawLayout, linksOf, partsOf, type TextLink } from "./draw-text";
 import { PdfImage } from "./image";
 import { type Box, Matrix, type Point } from "./matrix";
 import { PathWriter } from "./path";
-import type { DrawingKind, PdfTag, TaggedContent, TaggedOptions } from "./tags";
+import { type DrawingKind, PdfTag, type TaggedContent, type TaggedOptions } from "./tags";
 import { layoutText, type TextContent, type TextLayout, type TextOptions } from "./text-layout";
 
 /** What all drawings have in common. */
@@ -104,6 +104,15 @@ export interface DrawingTarget {
   marks?: TaggedContent;
 }
 
+/** A link of a text. In PDF files, it is no part of the drawing, but lies on top of the page */
+export interface PlacedLink extends TextLink {
+  /** From the units of the text to those of the canvas */
+  matrix: Matrix;
+  /** The layers that the text is in. The link is only there if all of them are visible */
+  layers: readonly PdfRef[];
+  tag?: PdfTag;
+}
+
 /** An object that can be drawn at any size */
 export interface Drawable {
   readonly ref: PdfRef;
@@ -111,6 +120,19 @@ export interface Drawable {
   readonly height: number;
   /** @internal From its own units to a box that is 1 wide and 1 high */
   readonly toUnit: Matrix;
+  /** @internal Tell about each link in it, also about those that are added later */
+  forEachLink?(place: (link: PlacedLink) => void): void;
+}
+
+/** What is drawn together */
+interface Group {
+  target: DrawingTarget;
+  /** From its units to those of the canvas */
+  matrix: Matrix;
+  tag: PdfTag | undefined;
+  layers: readonly PdfRef[];
+  /** Links to add when it is complete. Undefined if each drawing in it is there at once */
+  links: PlacedLink[] | undefined;
 }
 
 /**
@@ -120,8 +142,7 @@ export interface Drawable {
 export abstract class Canvas {
   abstract readonly width: number;
   abstract readonly height: number;
-  /** Where a group draws to, what its units are, and which tag it has */
-  private group: { target: DrawingTarget; matrix: Matrix; tag: PdfTag | undefined } | undefined;
+  private group: Group | undefined;
 
   constructor(
     /** @internal */
@@ -130,6 +151,9 @@ export abstract class Canvas {
 
   /** @internal Where drawings go that are in no group. */
   protected abstract target(): DrawingTarget;
+
+  /** @internal Add a link for a text that is on it now. */
+  abstract addTextLink(link: PlacedLink): void;
 
   /**
    * Draw text. Lines end at line breaks, and where they are wider than `width`, if that is
@@ -145,7 +169,38 @@ export abstract class Canvas {
 
     this.context.accept(layout);
     this.context.changed(this.context.fonts);
-    this.paint("text", options, target => {
+
+    const links = linksOf(layout, x, top);
+
+    // Before anything is drawn, so that nothing is left of it if there is an error
+    for (const { link } of links) {
+      if ("page" in link) {
+        this.checkObject(link.page.ref);
+      }
+    }
+
+    const { current } = this;
+
+    if (current.marks && links.length > 0) {
+      // Parts with a link have a tag of their own, inside of that of the text (14.8.4.4.2)
+      const tag = this.tagFor("text", current, options);
+
+      for (const { link, layout: part } of partsOf(layout)) {
+        const inside = link && tag?.name !== "Link" ? tag?.add("Link") : tag;
+
+        this.paintText(part, { ...options, alt: undefined, tag: inside ?? "Artifact" }, top);
+      }
+    } else {
+      this.paintText(layout, options, top);
+    }
+
+    return layout;
+  }
+
+  private paintText(layout: TextLayout, options: TextPlacement, top: number): void {
+    const { x, tag } = options;
+
+    const matrix = this.paint("text", options, target => {
       drawLayout(target, this.context.fonts, layout, x, top);
 
       const left = Math.min(0, ...layout.lines.map(line => line.x));
@@ -153,7 +208,23 @@ export abstract class Canvas {
       return { x: x + left, y: top, width: layout.width, height: layout.height };
     });
 
-    return layout;
+    for (const link of linksOf(layout, x, top)) {
+      this.placeLink({
+        ...link,
+        matrix,
+        layers: this.group?.layers ?? [],
+        tag: tag instanceof PdfTag ? tag : undefined,
+      });
+    }
+  }
+
+  /** Add a link, or keep it until the group that it is in is there. */
+  private placeLink(link: PlacedLink): void {
+    if (this.group?.links) {
+      this.group.links.push(link);
+    } else {
+      this.addTextLink(link);
+    }
   }
 
   drawRectangle({ x, y, width, height, radius, ...options }: RectangleOptions): void {
@@ -267,7 +338,15 @@ export abstract class Canvas {
         }
       : target;
 
-    this.group = { target: inside, matrix: inner, tag };
+    const links = isMixed ? [] : above?.links;
+
+    this.group = {
+      target: inside,
+      matrix: inner,
+      tag,
+      layers: [...(above?.layers ?? []), ...(layer ? [layer.ref] : [])],
+      links,
+    };
 
     try {
       draw(this);
@@ -290,6 +369,10 @@ export abstract class Canvas {
         out.op("EMC");
       }
     }
+
+    if (isMixed) {
+      links?.forEach(link => this.placeLink(link));
+    }
   }
 
   /** @internal Draw an object, and give the box that it takes. */
@@ -308,7 +391,8 @@ export abstract class Canvas {
     const shown = fit === "cover" ? { x, y, width, height } : box;
 
     this.checkObject(object.ref);
-    this.paint("picture", placement, ({ out, resources }) => {
+
+    const matrix = this.paint("picture", placement, ({ out, resources }) => {
       if (fit === "cover") {
         out.op("re", x, y, width, height).op("W").op("n");
       }
@@ -318,6 +402,18 @@ export abstract class Canvas {
 
       return shown;
     });
+    const layers = this.group?.layers ?? [];
+    const toCanvas = Matrix.scale(box.width / object.width, box.height / object.height)
+      .then(Matrix.translate(box.x, box.y))
+      .then(matrix);
+
+    object.forEachLink?.(link =>
+      this.placeLink({
+        ...link,
+        matrix: link.matrix.then(toCanvas),
+        layers: [...layers, ...link.layers],
+      }),
+    );
 
     return shown;
   }
@@ -326,16 +422,20 @@ export abstract class Canvas {
     return this.group?.target ?? this.target();
   }
 
-  /** Draw something that leaves the state as it was. The function gives the box that it is in. */
+  /**
+   * Draw something that leaves the state as it was. The function gives the box that it is in, and this
+   * one what turns its units into those of the canvas.
+   */
   private paint(
     kind: DrawingKind,
     options: DrawOptions & Partial<Point>,
     draw: (target: DrawingTarget) => Box,
-  ): void {
+  ): Matrix {
     const { x = 0, y = 0, rotate = 0 } = options;
     const { current } = this;
     const { marks, resources } = current;
     const turn = Matrix.translate(-x, -y).then(Matrix.rotate(rotate)).then(Matrix.translate(x, y));
+    const matrix = turn.then(this.group?.matrix ?? Matrix.identity);
     // What goes in front of a drawing with a tag says where it is, so that is written apart
     const out = marks ? new ContentWriter() : current.out;
     const { length } = out;
@@ -359,11 +459,11 @@ export abstract class Canvas {
     }
 
     if (marks) {
-      const matrix = turn.then(this.group?.matrix ?? Matrix.identity);
-
       marks.begin(current.out, this.tagFor(kind, current, options), matrix.applyToBox(box));
       current.out.raw(out.bytes).op("EMC");
     }
+
+    return matrix;
   }
 
   /** The tag for a drawing. Undefined for decoration, which includes all that is in it. */

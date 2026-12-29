@@ -213,6 +213,8 @@ page.drawText(["Due in ", { text: "7 days", font: "Helvetica-Bold", color: "#c00
 });
 ```
 
+A part can also have a [`link`](annotations.md#add-links), and is blue and underlined then.
+
 ## Shapes
 
 ```ts

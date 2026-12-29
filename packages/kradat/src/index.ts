@@ -98,6 +98,7 @@ export type {
 } from "./graphics/tags";
 export type {
   FontChoice,
+  TextLinkStyle,
   TextContent,
   TextFragment,
   TextLayout,

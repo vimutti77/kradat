@@ -15,13 +15,24 @@ concurrency: site
 
 jobs:
   build:
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    # Only after a push, which forks cannot do. A pull request can change the workflow with the name Release, and
+    # its code would be built here with the rights of main
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-latest
     steps:
+      # Not the commit that the other workflow ran for, because that could be one of somebody else
+      - id: release
+        if: github.event_name == 'workflow_run'
+        run: gh release view --json tagName --jq '"tag=" + .tagName' >> "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
       - uses: actions/checkout@v5
         with:
-          # The commit of the tag. Without a release, this is empty, which means main
-          ref: ${{ github.event.workflow_run.head_sha }}
+          # The latest release. By hand, this is empty, which means main
+          ref: ${{ steps.release.outputs.tag }}
       - uses: oven-sh/setup-bun@v2
       - run: bun run site
       - uses: actions/upload-pages-artifact@v5
