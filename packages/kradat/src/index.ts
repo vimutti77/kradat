@@ -97,6 +97,16 @@ export type { PageImage } from "./graphics/page-image";
 export { type Box, Matrix, type Point } from "./graphics/matrix";
 export type { PdfStamp } from "./graphics/stamp";
 export type {
+  CellStyle,
+  TableCell,
+  TableColumn,
+  TableLayout,
+  TableOptions,
+  TableRest,
+  TableRow,
+  TableText,
+} from "./graphics/table";
+export type {
   ListNumbering,
   PdfTag,
   Tag,

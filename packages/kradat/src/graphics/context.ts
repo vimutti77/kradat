@@ -33,6 +33,8 @@ export class DrawingContext implements TextContext, TagContext {
   readonly linkStyle: TextLinkStyle | undefined;
   /** Whether nobody is asked about letters that are missing, because there is a better way */
   isStrict = false;
+  /** Whether something is drawn that nobody sees, and that comes again */
+  private isTrial = false;
   private readonly onError: ((error: PdfError) => void) | undefined;
   /** What the console was told about */
   private readonly told = new Set<string>();
@@ -95,6 +97,10 @@ export class DrawingContext implements TextContext, TagContext {
 
   /** The same for what is no mistake, but can look a little different: a warning in development too. */
   warn(error: PdfError, about: readonly string[], outcome = ""): void {
+    if (this.isTrial) {
+      return;
+    }
+
     if (this.onError) {
       this.onError(error);
     } else if (about.some(item => !this.told.has(item))) {
@@ -117,7 +123,22 @@ export class DrawingContext implements TextContext, TagContext {
       );
     }
 
-    this.accepted.add(layout);
+    if (!this.isTrial) {
+      this.accepted.add(layout);
+    }
+  }
+
+  /** Try to draw something. Nobody hears of what is wrong with it, unless that is a reason to stop. */
+  try<T>(draw: () => T): T {
+    const { isTrial } = this;
+
+    this.isTrial = true;
+
+    try {
+      return draw();
+    } finally {
+      this.isTrial = isTrial;
+    }
   }
 
   /** Remember to write something before anyone looks at the objects. */

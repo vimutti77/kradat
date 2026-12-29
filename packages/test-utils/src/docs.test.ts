@@ -176,6 +176,7 @@ function samples(): Record<string, unknown> {
     // What a server gets from a button in a form
     request: { arrayBuffer: async () => sentForm.buffer },
     longText: "ค่าน้ำ and more ".repeat(100),
+    manyRows: Array.from({ length: 100 }, (_, i) => [`Item ${i}`, "1", "9.00"]),
     // As if the files were there, and without writing any
     readFileSync: (name: string) => (name.endsWith(".pdf") ? file : logo),
     writeFileSync: () => undefined,
