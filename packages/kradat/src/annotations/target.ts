@@ -24,16 +24,25 @@ export const destinationOf = (
 ): Destination | undefined =>
   readDestination(dict.raw("Dest") ?? actionOf(dict, "GoTo")?.raw("D"), catalog, pages);
 
-export function setTarget(dict: PdfDict, target: LinkTarget, objects: ObjectStore): void {
+/** What leads to a target when somebody clicks on something. */
+export const actionTo = (target: LinkTarget): PdfDict =>
+  new PdfDict(
+    "url" in target
+      ? { S: PdfName.of("URI"), URI: PdfString.ofText(plainUrl(target.url)) }
+      : { S: PdfName.of("GoTo"), D: writeDestination(target) },
+  );
+
+export function checkTarget(target: LinkTarget, objects: ObjectStore): void {
   if ("page" in target && target.page.ref.document !== objects) {
     throw new PdfError("foreign-object", "The page that it leads to belongs to another document");
   }
+}
+
+export function setTarget(dict: PdfDict, target: LinkTarget, objects: ObjectStore): void {
+  checkTarget(target, objects);
 
   if ("url" in target) {
-    dict.set(
-      "A",
-      new PdfDict({ S: PdfName.of("URI"), URI: PdfString.ofText(plainUrl(target.url)) }),
-    );
+    dict.set("A", actionTo(target));
     dict.delete("Dest");
   } else {
     dict.set("Dest", writeDestination(target));
@@ -42,7 +51,7 @@ export function setTarget(dict: PdfDict, target: LinkTarget, objects: ObjectStor
 }
 
 /** Addresses in PDF files have to be in ASCII (12.6.4.7). */
-function plainUrl(url: string): string {
+export function plainUrl(url: string): string {
   if (/^[\x21-\x7e]*$/.test(url)) {
     return url;
   }

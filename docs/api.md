@@ -286,15 +286,16 @@ Comments also take `author` and `opacity`, and all but text boxes take `contents
 
 `pdf.form` is a `PdfForm`. Guide: [Forms](forms.md)
 
-|                            | What it does                                                                                                             |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `pdf.form`                 | All fields. Go through them with `for … of`. `size` is how many there are                                                |
-| `pdf.form.fill(values)`    | Fill in several fields by their names                                                                                    |
-| `pdf.form.values`          | The values of all fields, by their names                                                                                 |
-| `pdf.form.fonts` ✎         | Fonts to use if that of a field does not have a letter                                                                   |
-| `pdf.form.get(name)`       | A field of any kind, or `undefined`. `has(name)` says if there is one                                                    |
-| `pdf.form.textField(name)` | A field of this kind, or an error. Also `checkbox()`, `radioGroup()`, `dropdown()`, `listField()` and `signatureField()` |
-| `pdf.form.flatten()`       | Make all fields a part of the pages                                                                                      |
+|                            | What it does                                                                                                                         |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `pdf.form`                 | All fields. Go through them with `for … of`. `size` is how many there are                                                            |
+| `pdf.form.fill(values)`    | Fill in several fields by their names                                                                                                |
+| `pdf.form.values`          | The values of all fields, by their names                                                                                             |
+| `pdf.form.fonts` ✎         | Fonts to use if that of a field does not have a letter                                                                               |
+| `pdf.form.get(name)`       | A field of any kind, or `undefined`. `has(name)` says if there is one                                                                |
+| `pdf.form.textField(name)` | A field of this kind, or an error. Also `checkbox()`, `radioGroup()`, `dropdown()`, `listField()`, `button()` and `signatureField()` |
+| `pdf.form.flatten()`       | Make all fields a part of the pages                                                                                                  |
+| `readFdf(file)`            | The values that a [button](forms.md#get-what-people-send) has sent, for `fill()`                                                     |
 
 ### Fields
 
@@ -320,7 +321,7 @@ Each kind has a class of its own, and some have more:
 | `PdfRadioGroup`     | `options`: a list of values                                                                  |
 | `PdfDropdown`       | `options`: a list with a `value` and a `label`. `editable`                                   |
 | `PdfListField`      | `options`: as for dropdowns. `multiple`                                                      |
-| `PdfPushButton`     | Nothing                                                                                      |
+| `PdfPushButton`     | `text` ✎, `setAction(action)`, and `setLook(stamp)`: show a drawing instead of the text      |
 | `PdfSignatureField` | `signature`: `undefined` if nobody has signed. `setLook(stamp)`: show a drawing in the field |
 
 ### Adding fields
@@ -332,6 +333,7 @@ Each kind has a class of its own, and some have more:
 | `pdf.form.addRadioGroup(name, options)`     | `mark`, and `options`: a list with a `value` and the place of each |
 | `pdf.form.addDropdown(name, options)`       | `options`, `editable`                                              |
 | `pdf.form.addListField(name, options)`      | `options`, `multiple`                                              |
+| `pdf.form.addButton(name, options)`         | `text`, `action`, `print`                                          |
 | `pdf.form.addSignatureField(name, options)` | None. It takes only a place and a `label`                          |
 
 - The place: `page`, `x`, `y`, `width` and `height`. In documents with [tags](accessibility.md) also the `tag` to put
@@ -340,6 +342,8 @@ Each kind has a class of its own, and some have more:
   and `strokeWidth`
 - For fields with text: `font` and `align`
 - A `mark` is `check`, `cross`, `circle`, `square`, `diamond` or `star`
+- An `action` is `{ sendTo, format, fields }`, `"reset"`, `{ reset: names }`, `"print"`, `{ url }`, or a place such as
+  `{ page, y }`. [What they do](forms.md#a-button)
 
 ## Fonts, images and measures
 

@@ -3,7 +3,7 @@
 import { makePdf, ONE_PAGE } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 
-import { deref, PdfDict } from "../syntax/values";
+import { deref, PdfDict, PdfString } from "../syntax/values";
 import { PdfDocument } from "./document";
 import type { PdfPage } from "./page";
 
@@ -70,6 +70,41 @@ describe("adding the pages of a document with a form", () => {
     const kids = deref(top) instanceof PdfDict ? (deref(top) as PdfDict).array("Kids") : [];
 
     expect((kids ?? []).length).toBeLessThan(2);
+  });
+
+  it("lets buttons send and empty the same fields as before", () => {
+    const other = withFields("name", "address.city", "phone");
+    const place = { page: other.pages[0], x: 10, y: 50, width: 50, height: 20 };
+    const names = ["name", "address.city", "address", "phone", "addressee"];
+    const sendTo = "https://example.com";
+    const first = other.form.addButton("send", { ...place, action: { sendTo, fields: names } });
+    const second = other.form.addButton("reset", { ...place, action: { reset: ["name"] } });
+    const action = first.dict.dict("A")!;
+
+    other.form.addButton("all", { ...place, action: "reset" });
+    // Several buttons can do the same, and more than one thing
+    other.form.addButton("same", place).dict.set("A", other.objects.add(action));
+    first.dict.set("A", other.objects.refOf(action));
+    action.set("Next", second.dict.raw("A"));
+    // Some go in circles
+    second.dict.dict("A")!.set("Next", first.dict.raw("A"));
+
+    const pdf = withFields("name", "address.city");
+
+    pdf.addPagesFrom(other);
+
+    const { form } = reload(pdf);
+    const fieldsOf = (dict: PdfDict | undefined) =>
+      dict?.array("Fields")?.map(item => (item instanceof PdfString ? item.text : ""));
+    const changed = ["name (2)", "address (2).city", "address (2)", "phone", "addressee"];
+    const sending = form.button("send").dict.dict("A");
+
+    expect(fieldsOf(sending)).toEqual(changed);
+    expect(fieldsOf(sending?.dict("Next"))).toEqual(["name (2)"]);
+    expect(fieldsOf(form.button("same").dict.dict("A"))).toEqual(changed);
+    expect(fieldsOf(form.button("reset").dict.dict("A"))).toEqual(["name (2)"]);
+    expect(form.button("all").dict.dict("A")?.has("Fields")).toBe(false);
+    expect(fieldsOf(action)).toEqual(names);
   });
 
   it("gives two copies of a page fields of their own", () => {

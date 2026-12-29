@@ -39,7 +39,7 @@ in again later.
 | `radio`     | `form.radioGroup(name)`     | One of the texts in `options`, or `undefined`          |
 | `dropdown`  | `form.dropdown(name)`       | The `value` of one of `options`, or `undefined`        |
 | `list`      | `form.listField(name)`      | A list with the `value` of each chosen option          |
-| `button`    | `form.get(name)`            | None                                                   |
+| `button`    | `form.button(name)`         | None. `button.text` is what is written on it           |
 | `signature` | `form.signatureField(name)` | None, but `field.signature` says if someone has signed |
 
 If a field has options, you can also give the text that people see, such as "Japan" for "JP".
@@ -139,6 +139,58 @@ look.drawImage(logo, { x: 0, y: 0, height: 50 });
 field.setLook(look);
 ```
 
+### A button
+
+```ts
+const button = { page, y: 350, width: 90, height: 24, fill: "#1a5fb4", color: "#fff" };
+
+pdf.form.addButton("send", {
+  ...button,
+  x: 40,
+  text: "Send",
+  action: { sendTo: "https://example.com/form" },
+});
+pdf.form.addButton("reset", { ...button, x: 140, text: "Start over", action: "reset" });
+pdf.form.addButton("print", { ...button, x: 240, text: "Print", action: "print", print: false });
+```
+
+| `action`                      | What happens when somebody presses it                                                  |
+| ----------------------------- | -------------------------------------------------------------------------------------- |
+| `{ sendTo: url }`             | The values go to [your server](#get-what-people-send)                                  |
+| `"reset"`, `{ reset: names }` | All fields, or those with the names, get the value that you gave them, or none         |
+| `"print"`                     | The viewer asks how to print the document                                              |
+| `{ url }`, `{ page, y }`      | A web page or a place in the document opens, as with [links](annotations.md#add-links) |
+
+- With `print: false`, the button is not on paper, where nobody can press it.
+- Without a `size`, the text has 12 points, or less if it does not fit.
+- Screen readers say the text, unless there is a `label`. A button with only a sign on it needs one.
+- `setLook()` shows a drawing on it instead of the text, as for signatures.
+- `form.button("send")` gets a button of a file. You can change its `text`, and what it does with `setAction()`.
+- Kradat adds no scripts, and [PDF/A](pdf-a.md) allows no actions at all.
+
+## Get what people send
+
+The button sends a POST request with the names and values in the format FDF. `readFdf()` reads them on the server, and
+`fill()` takes them:
+
+```ts
+const values = readFdf(await request.arrayBuffer());
+const pdf = PdfDocument.load(formFile);
+
+pdf.form.fill(values);
+```
+
+As with all forms on the web, anybody can send anything. So check the values before you use them, also those of fields
+that are `readOnly`.
+
+- With `fields: ["customer.name"]` next to `sendTo`, the button sends only these. Without it, it sends all.
+- If a field is `required` and empty, the viewer sends nothing.
+- Chrome and Edge send only FDF, and show nothing of what the server answers. On `localhost`, they need the
+  permission for local networks.
+- Acrobat knows more: with `format: "urlencoded"` it sends the same as web pages, with `"xfdf"` XML, and with `"pdf"`
+  the whole document.
+- Firefox does not send forms, and some other viewers do not either. Say on the page where else people can send the file.
+
 ## Flatten: make them a part of the page
 
 ```ts
@@ -149,7 +201,8 @@ pdf.form.flatten();
 ```
 
 After that, nobody can change what is filled in. `field.flatten()` does it for one field, and
-`pdf.flatten()` for the form and the comments together.
+`pdf.flatten()` for the form and the comments together. Buttons stay as pictures of themselves. If you do not
+want that, `remove()` them before.
 
 ## Good to know
 

@@ -6,12 +6,14 @@ import { Font } from "../fonts/font";
 import type { FontChoice } from "../graphics/text-layout";
 import { PdfError } from "../syntax/errors";
 import { deref, type DictEntries, PdfDict, PdfName, PdfString } from "../syntax/values";
+import { writeAction } from "./button-action";
 import { PdfDropdown, PdfListField } from "./choice-fields";
 import { type FieldStyle, type FieldValue, fontsOf } from "./field";
 import { type AnyField, setValue, toField } from "./fields";
 import { chainOf, type FieldNode, FormObjects } from "./form-objects";
 import {
   addTo,
+  type ButtonOptions,
   type CheckboxOptions,
   type DropdownOptions,
   type FieldOptions,
@@ -25,6 +27,7 @@ import {
   type TextFieldOptions,
   writeOptions,
 } from "./new-field";
+import { PdfPushButton } from "./push-button";
 import { PdfSignatureField } from "./signature-field";
 import { PdfTextField } from "./text-field";
 import { PdfCheckbox, PdfRadioGroup } from "./toggle-fields";
@@ -99,6 +102,10 @@ export class PdfForm implements Iterable<AnyField> {
 
   listField(name: string): PdfListField {
     return this.need(name, "list", PdfListField);
+  }
+
+  button(name: string): PdfPushButton {
+    return this.need(name, "button", PdfPushButton);
   }
 
   signatureField(name: string): PdfSignatureField {
@@ -257,6 +264,25 @@ export class PdfForm implements Iterable<AnyField> {
     });
 
     return this.listField(name);
+  }
+
+  /** Add a button that does something, such as sending the form. */
+  addButton(name: string, options: ButtonOptions): PdfPushButton {
+    const { text = "", label = text || undefined, action, print = true } = options;
+
+    this.add(name, { ...options, label }, text, {
+      positions: [options],
+      flags: { pushButton: true },
+      entries: {
+        FT: PdfName.of("Btn"),
+        // Looks as if it goes down while somebody presses it
+        H: PdfName.of("P"),
+        A: action && writeAction(action, this.objects.context.objects),
+        ...(!print && { F: undefined }),
+      },
+    });
+
+    return this.button(name);
   }
 
   /** Add a field to sign the document in, now or later. */
@@ -504,7 +530,14 @@ export class PdfForm implements Iterable<AnyField> {
 
     try {
       added.useFonts(fontsOf(options));
-      setValue(added, value);
+
+      if (added.type === "button") {
+        added.text = String(value);
+      } else {
+        setValue(added, value);
+        // What it goes back to when somebody empties the form
+        field.set("DV", value ? field.get("V") : undefined);
+      }
     } catch (error) {
       added.remove();
       throw error;

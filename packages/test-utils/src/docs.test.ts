@@ -12,6 +12,7 @@ import { deflateSync } from "node:zlib";
 
 import { makeTrueType } from "./make-font";
 import { makePng } from "./make-image";
+import { bytesOf } from "./make-pdf";
 
 const { Font, PdfDocument } = kradat;
 const files = [
@@ -58,6 +59,11 @@ function makeForm(): Uint8Array {
 
   return pdf.save();
 }
+
+const sentForm = bytesOf(
+  "%FDF-1.2\n1 0 obj<</FDF<</Fields[<</T(customer.name)/V(Mali)>><</T(agree)/V/Yes>>]>>>>endobj\n" +
+    "trailer<</Root 1 0 R>>",
+);
 
 const p12File = readFileSync("packages/sign/fixtures/rsa.p12");
 
@@ -167,6 +173,8 @@ function samples(): Record<string, unknown> {
     font: Font.load(fontFile),
     japaneseFont: Font.load(fontFile),
     logo,
+    // What a server gets from a button in a form
+    request: { arrayBuffer: async () => sentForm.buffer },
     longText: "ค่าน้ำ and more ".repeat(100),
     // As if the files were there, and without writing any
     readFileSync: (name: string) => (name.endsWith(".pdf") ? file : logo),

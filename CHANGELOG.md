@@ -24,6 +24,9 @@ still change, and this says what you have to change then.
   links look.
 - New: shapes, lines and text can have [gradients](docs/drawing.md#gradients), such as
   `fill: { linear: ["#06c", "#0cf"] }`, or `radial`.
+- New: [buttons in forms](docs/forms.md#a-button) that send, empty or print a form, or open a page. `readFdf()` reads on
+  the server what they send.
+- Fields that are added with a value get it back when somebody empties the form.
 - All packages need Node.js 22 or later. Node.js 20 has not had any security fixes since April 2026.
 - `kradat` and `@kradat/sign` have no dependencies anymore. Encryption comes from Node.js and Bun, and browsers use
   code of Kradat.

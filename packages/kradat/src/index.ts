@@ -43,12 +43,15 @@ export {
   type Protection,
   type SaveOptions,
 } from "./document/document";
+export type { ButtonAction, ResetAction, SendAction, SendFormat } from "./forms/button-action";
+export { readFdf } from "./forms/fdf";
 export type { FieldAlign } from "./forms/field-text";
 export type { FieldOption, PdfDropdown, PdfListField } from "./forms/choice-fields";
 export type { FieldPlace, FieldStyle, FieldValue, PdfField } from "./forms/field";
-export type { AnyField, PdfPushButton } from "./forms/fields";
+export type { AnyField } from "./forms/fields";
 export type { PdfForm } from "./forms/form";
 export type {
+  ButtonOptions,
   CheckboxOptions,
   DropdownOptions,
   FieldOptions,
@@ -58,6 +61,7 @@ export type {
   SignatureFieldOptions,
   TextFieldOptions,
 } from "./forms/new-field";
+export type { PdfPushButton } from "./forms/push-button";
 export type { PdfSignatureField } from "./forms/signature-field";
 export type { PdfTextField } from "./forms/text-field";
 export type { PdfCheckbox, PdfRadioGroup } from "./forms/toggle-fields";

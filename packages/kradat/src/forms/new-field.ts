@@ -6,6 +6,7 @@ import { type Color, componentsOf } from "../graphics/color";
 import { type Box, boxToArray } from "../graphics/matrix";
 import type { PdfTag } from "../graphics/tags";
 import { type DictEntries, PdfDict, PdfName, PdfString, type PdfValue } from "../syntax/values";
+import type { ButtonAction } from "./button-action";
 import type { FieldOption } from "./choice-fields";
 import { type FieldStyle, Flag } from "./field";
 import { codeOfMark, type MarkStyle } from "./marks";
@@ -68,6 +69,15 @@ export interface ListFieldOptions extends FieldOptions, FieldPosition {
   value?: string | readonly string[];
   /** Whether several options can be chosen */
   multiple?: boolean;
+}
+
+export interface ButtonOptions extends Omit<FieldOptions, "align" | "required">, FieldPosition {
+  /** What is written on it. Screen readers say it if there is no `label` */
+  text?: string;
+  /** What happens when somebody presses it */
+  action?: ButtonAction;
+  /** Whether it is on printed pages, where nobody can press it. Defaults to true */
+  print?: boolean;
 }
 
 export interface SignatureFieldOptions extends Partial<Box> {

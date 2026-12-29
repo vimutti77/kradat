@@ -2,8 +2,7 @@ import type { PdfStamp } from "../graphics/stamp";
 import { PdfError } from "../syntax/errors";
 import { PdfDict } from "../syntax/values";
 import { PdfField } from "./field";
-import { readFrame } from "./frame";
-import { drawWidget } from "./widget-look";
+import { setLook } from "./widget-look";
 
 /** A field for a signature. To sign it, use `@kradat/sign`. */
 export class PdfSignatureField extends PdfField {
@@ -32,16 +31,7 @@ export class PdfSignatureField extends PdfField {
     }
 
     for (const widget of this.node.widgets) {
-      const frame = readFrame(widget);
-      const { width, height } = frame;
-
-      if (width > 0 && height > 0) {
-        const look = drawWidget(this.form.objects.context, frame, canvas => {
-          canvas.drawStamp(stamp, { x: 0, y: 0, width, height });
-        });
-
-        widget.set("AP", new PdfDict({ N: look }));
-      }
+      setLook(this.form.objects.context, widget, stamp);
     }
   }
 

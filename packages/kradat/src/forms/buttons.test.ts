@@ -1,0 +1,344 @@
+/** Buttons that do something: how they look, and what happens when somebody presses them. */
+
+import { makePdf, ONE_PAGE, streamSource, textOf } from "@kradat/test-utils";
+import { describe, expect, it } from "bun:test";
+
+import { type CreateOptions, PdfDocument } from "../document/document";
+import type { PdfPage } from "../document/page";
+import { pageContent } from "../document/page-content";
+import { decodeStream } from "../syntax/filters";
+import { deref, PdfDict, PdfString } from "../syntax/values";
+import type { ButtonAction } from "./button-action";
+import { textOf as valueText } from "./field";
+import type { ButtonOptions } from "./new-field";
+import type { PdfPushButton } from "./push-button";
+
+const reload = (pdf: PdfDocument): PdfDocument => PdfDocument.load(pdf.save());
+
+function newPage(options?: CreateOptions): { pdf: PdfDocument; page: PdfPage } {
+  const pdf = PdfDocument.create(options);
+
+  return { pdf, page: pdf.addPage({ size: { width: 200, height: 100 } }) };
+}
+
+const place = { x: 10, y: 20, width: 100, height: 30 };
+
+/** What draws a button */
+function contentOf(pdf: PdfDocument, { places: [{ dict }] }: PdfPushButton): string {
+  // Fonts are complete only then
+  pdf.save();
+
+  const look = dict.dict("AP")?.stream("N");
+
+  return look ? textOf(decodeStream(look).data) : "";
+}
+
+const sizeIn = (content: string): number => Number(/ ([\d.]+) Tf/.exec(content)?.[1]);
+
+/** All tags that are somewhere below one */
+const tagsBelow = (dict: PdfDict): PdfDict[] =>
+  (dict.array("K") ?? [])
+    .map(deref)
+    .filter(kid => kid instanceof PdfDict)
+    .flatMap(kid => [kid, ...tagsBelow(kid)]);
+
+/** A button of a file, with more entries. Object 11 is a drawing that has only a mark */
+const withButton = (source: string, form = ""): PdfDocument =>
+  PdfDocument.load(
+    makePdf({
+      objects: {
+        ...ONE_PAGE,
+        1: `<</Type/Catalog/Pages 2 0 R/AcroForm<</Fields[10 0 R]${form}>>>>`,
+        3: "<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 100]/Annots[10 0 R]>>",
+        10:
+          "<</T(b)/FT/Btn/Ff 65536/Type/Annot/Subtype/Widget/Rect[10 60 110 80]" +
+          `/DA(/Helv 9 Tf 0 g)${source}>>`,
+        11: streamSource("% as in the file", "/Subtype/Form/BBox[0 0 100 20]"),
+      },
+    }),
+  );
+
+describe("new buttons", () => {
+  it("have their text in the middle, on their area", () => {
+    const { pdf, page } = newPage();
+    const button = pdf.form.addButton("send", {
+      page,
+      ...place,
+      text: "Send",
+      size: 10,
+      fill: "#000080",
+      color: "#fff",
+    });
+    const content = contentOf(pdf, button);
+    const [, x] = /([\d.]+) [\d.]+ Tm/.exec(content) ?? [];
+
+    expect(content).toContain("0 0 0.502 rg");
+    expect(content).toContain("1 1 1 rg");
+    expect(content).toContain("Tj");
+    // "Send" is 23.36 wide in Helvetica
+    expect(Number(x)).toBeCloseTo((100 - 23.36) / 2, 1);
+
+    const [again] = reload(pdf).form;
+    const { dict } = again;
+
+    expect(again.type).toBe("button");
+    expect(again.value).toBeUndefined();
+    expect(reload(pdf).form.button("send").text).toBe("Send");
+    expect(again.places[0].box).toEqual(place);
+    expect(dict.number("Ff")).toBe(65_536);
+    expect(dict.name("H")).toBe("P");
+    expect(dict.number("F")).toBe(4);
+    // Nothing that a button does not have
+    expect([dict.has("V"), dict.has("DV"), dict.has("A"), dict.has("Q")]).toEqual(
+      Array.from({ length: 4 }, () => false),
+    );
+  });
+
+  it("have a text of the same size, unless it is too long", () => {
+    const { pdf, page } = newPage();
+    const add = (text: string) => pdf.form.addButton(text, { page, ...place, text });
+    const [short, other, long] = [add("OK"), add("Cancel"), add("Take everything out of this")];
+
+    // As large as possible would be a different size on every button
+    expect(sizeIn(contentOf(pdf, short))).toBe(12);
+    expect(sizeIn(contentOf(pdf, other))).toBe(12);
+    expect(sizeIn(contentOf(pdf, long))).toBeLessThan(9);
+  });
+
+  it("say their text to screen readers, or something better", () => {
+    const { pdf, page } = newPage({ tagged: true });
+    const { form } = pdf;
+    const labels = [{ text: "Send" }, { text: ">", label: "Next page" }, {}].map(
+      (options, i) => form.addButton(`b${i}`, { page, ...place, ...options }).label,
+    );
+
+    expect(labels).toEqual(["Send", "Next page", undefined]);
+
+    form.flatten();
+
+    const [tag] = tagsBelow(pdf.objects.trailer.dict("Root")!.dict("StructTreeRoot")!)
+      .map(item => item.dict("A"))
+      .filter(Boolean);
+
+    // As a part of the page, it is still a button
+    expect(tag?.name("Role")).toBe("pb");
+    expect(tag?.text("Desc")).toBe("Send");
+  });
+
+  it("can be on the screen only", () => {
+    const { pdf, page } = newPage();
+    const button = pdf.form.addButton("send", { page, ...place, text: "Send", print: false });
+
+    expect(button.dict.number("F") ?? 0).toBe(0);
+  });
+
+  it("are not there if something about them is wrong", () => {
+    const { pdf, page } = newPage();
+    const { page: other } = newPage();
+    const { form } = pdf;
+    const add = (options: Partial<ButtonOptions>) =>
+      form.addButton("b", { page, ...place, ...options });
+
+    expect(() => add({ action: { page: other } })).toThrow("belongs to another document");
+    expect(() => add({ page: other })).toThrow("not in this document");
+    expect(() => add({ text: "ก" })).toThrow("ก");
+    expect(form.size).toBe(0);
+    expect(page.dict.has("Annots")).toBe(false);
+  });
+});
+
+describe("pressing a button", () => {
+  const { pdf, page } = newPage();
+  const button = pdf.form.addButton("b", { page, ...place });
+  /** What the file says about an action */
+  const written = (action: ButtonAction) => {
+    button.setAction(action);
+
+    const dict = button.dict.dict("A");
+
+    return {
+      type: dict?.name("S"),
+      to: dict?.dict("F")?.text("F"),
+      fields: dict?.array("Fields")?.map(item => (item instanceof PdfString ? item.text : item)),
+      flags: dict?.number("Flags"),
+    };
+  };
+  const nothing = { to: undefined, fields: undefined, flags: undefined };
+
+  it("sends the form", () => {
+    const sendTo = "https://example.com/form";
+    const send = { ...nothing, type: "SubmitForm", to: sendTo };
+
+    // With the names of empty fields, and without the path of the file on that computer
+    expect(written({ sendTo })).toEqual({ ...send, flags: 2 + 2048 });
+    expect(written({ sendTo, format: "fdf" })).toEqual({ ...send, flags: 2 + 2048 });
+    expect(written({ sendTo, format: "xfdf" })).toEqual({ ...send, flags: 2 + 32 });
+    expect(written({ sendTo, format: "pdf" })).toEqual({ ...send, flags: 256 });
+    expect(button.dict.dict("A")?.has("CharSet")).toBe(false);
+    expect(written({ sendTo, format: "urlencoded", fields: ["a.x", "ชื่อ"] })).toEqual({
+      ...send,
+      fields: ["a.x", "ชื่อ"],
+      flags: 2 + 4,
+    });
+    expect(button.dict.dict("A")?.text("CharSet")).toBe("utf-8");
+    expect(button.dict.dict("A")?.dict("F")?.name("FS")).toBe("URL");
+    // Addresses are in ASCII
+    expect(written({ sendTo: "https://example.com/ส่ง" }).to).toBe(
+      "https://example.com/%E0%B8%AA%E0%B9%88%E0%B8%87",
+    );
+  });
+
+  it("empties the form", () => {
+    expect(written("reset")).toEqual({ ...nothing, type: "ResetForm" });
+    expect(written({ reset: ["a", "b"] })).toEqual({
+      ...nothing,
+      type: "ResetForm",
+      fields: ["a", "b"],
+    });
+  });
+
+  it("prints, or leads somewhere", () => {
+    expect(written("print")).toEqual({ ...nothing, type: "Named" });
+    expect(button.dict.dict("A")?.name("N")).toBe("Print");
+    expect(written({ url: "https://example.com" })).toEqual({ ...nothing, type: "URI" });
+    expect(button.dict.dict("A")?.text("URI")).toBe("https://example.com");
+    expect(written({ page, y: 10 })).toEqual({ ...nothing, type: "GoTo" });
+    // Fields can have no other entry for this than an action
+    expect(button.dict.has("Dest")).toBe(false);
+    expect(button.dict.dict("A")?.array("D")?.[0]).toBe(page.ref);
+  });
+
+  it("does nothing any more", () => {
+    button.setAction("print");
+    button.setAction(undefined);
+    expect(button.dict.has("A")).toBe(false);
+  });
+});
+
+describe("buttons of files", () => {
+  it("get another text, in all of their states", () => {
+    const pdf = withButton(
+      "/MK<</CA(old)/RC(over)/AC(down)>>/AP<</N 11 0 R/D 11 0 R>>/A<</S/URI>>",
+    );
+    const button = pdf.form.button("b");
+
+    expect(button.text).toBe("old");
+    button.text = "new";
+    expect(button.text).toBe("new");
+    expect(button.dict.dict("MK")?.keys()).toEqual(["CA"]);
+    expect(button.dict.dict("AP")?.keys()).toEqual(["N"]);
+    expect(sizeIn(contentOf(pdf, button))).toBe(9);
+    expect(button.dict.dict("A")?.name("S")).toBe("URI");
+
+    button.setStyle({ size: 7 });
+    expect(sizeIn(contentOf(pdf, button))).toBe(7);
+    button.text = "";
+    expect(button.dict.dict("MK")?.keys()).toEqual([]);
+    expect(contentOf(pdf, button).includes("Tj")).toBe(false);
+  });
+
+  it("look as they are, if the file does not say what is written on them", () => {
+    const pdf = withButton("/AP<</N 11 0 R>>", "/NeedAppearances true");
+    const button = pdf.form.button("b");
+
+    button.setStyle({ size: 7 });
+    button.setAction("print");
+    expect(contentOf(pdf, button)).toBe("% as in the file");
+  });
+
+  it("are not shown as an old form has them after a change", () => {
+    // Some viewers prefer the form in the format XFA
+    const change = (what: (button: PdfPushButton, pdf: PdfDocument) => void) => {
+      const pdf = withButton("", "/XFA(old)");
+
+      what(pdf.form.button("b"), pdf);
+
+      return pdf.catalog.dict("AcroForm")?.has("XFA");
+    };
+
+    expect(change(() => undefined)).toBe(true);
+    expect(change(button => button.setAction("print"))).toBe(false);
+    expect(change((button, pdf) => button.setLook(pdf.createStamp({ width: 1, height: 1 })))).toBe(
+      false,
+    );
+  });
+
+  it("are drawn if the file leaves that to the viewer", () => {
+    const pdf = withButton("/MK<</CA(Send)/BG[0 0 1]>>");
+
+    pdf.form.flatten();
+    pdf.save();
+
+    const [name] = pdf.pages[0].dict.dict("Resources")?.dict("XObject")?.keys() ?? [];
+    const look = pdf.pages[0].dict.dict("Resources")?.dict("XObject")?.stream(name);
+
+    expect(textOf(pageContent(pdf.pages[0].dict))).toContain(`/${name} Do`);
+    expect(textOf(decodeStream(look!).data)).toContain("0 0 1 rg");
+    expect(textOf(decodeStream(look!).data)).toContain("Tj");
+  });
+
+  it("show a drawing instead of a text", () => {
+    const { pdf, page } = newPage();
+    const button = pdf.form.addButton("b", { page, ...place, text: "Send", fill: "#f00" });
+    const stamp = pdf.createStamp({ width: 50, height: 15 });
+
+    stamp.drawRectangle({ x: 0, y: 0, width: 10, height: 10, fill: "#00f" });
+    button.setLook(stamp);
+
+    const content = contentOf(pdf, button);
+    const look = button.dict.dict("MK");
+
+    // The area is still there
+    expect(content).toContain("1 0 0 rg");
+    expect(content).toContain("Do");
+    expect(content.includes("Tj")).toBe(false);
+    expect([look?.number("TP"), look?.has("CA"), look?.has("BG")]).toEqual([1, false, true]);
+    expect(look?.ref("I")).toBe(button.dict.dict("AP")?.ref("N"));
+    // Its name stays for screen readers
+    expect(button.label).toBe("Send");
+
+    button.setStyle({ size: 7 });
+    expect(contentOf(pdf, button)).toBe(content);
+
+    button.text = "Send it";
+    expect(contentOf(pdf, button)).toContain("Tj");
+    expect([look?.has("TP"), look?.has("I")]).toEqual([false, false]);
+  });
+});
+
+describe("emptying a form", () => {
+  it("brings back the values that the fields had when they were added", () => {
+    const { pdf, page } = newPage();
+    const { form } = pdf;
+    const field = { page, ...place };
+    const options = ["a", "b"];
+
+    form.addTextField("text", { ...field, value: "Mali" });
+    form.addTextField("empty", field);
+    form.addCheckbox("checked", { ...field, value: true });
+    form.addCheckbox("open", field);
+    form.addDropdown("dropdown", { ...field, options, value: "b" });
+    form.addListField("list", { ...field, options, value: options, multiple: true });
+    form.addRadioGroup("radio", {
+      options: options.map(value => ({ ...field, value })),
+      value: "b",
+    });
+    form.fill({ text: "Nok", checked: false, dropdown: "a", list: "a", radio: "a" });
+
+    const values = [...reload(pdf).form].map(({ name, dict }) => {
+      const value = dict.get("DV");
+
+      return [name, Array.isArray(value) ? value.map(valueText) : valueText(value)];
+    });
+
+    expect(values).toEqual([
+      ["text", "Mali"],
+      ["empty", undefined],
+      ["checked", "Yes"],
+      ["open", undefined],
+      ["dropdown", "b"],
+      ["list", ["a", "b"]],
+      ["radio", "1"],
+    ]);
+  });
+});

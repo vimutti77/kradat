@@ -23,8 +23,9 @@ export interface FieldTextLook {
 /** Space at the sides, beyond the edge */
 const PADDING = 2;
 const SMALLEST = 4;
-/** The largest size for several lines that is chosen */
-const USUAL = 12;
+/** The largest size that is chosen for several lines, and for buttons */
+export const USUAL = 12;
+const LARGEST = 144;
 /** What viewers show behind the chosen lines of a list */
 const CHOSEN: Color = { rgb: [0.6, 0.757, 0.855] };
 
@@ -37,6 +38,7 @@ export function fitLine(
   frame: Frame,
   look: FieldTextLook,
   context: DrawingContext,
+  most = LARGEST,
 ): Drawing {
   const { fonts, color, align } = look;
   const side = edgeOf(frame) + PADDING;
@@ -49,6 +51,7 @@ export function fitLine(
     const sample = lay(USUAL);
 
     size = largest(
+      most,
       (USUAL * innerBox(frame).height) / sample.height,
       sample.width > 0 ? (USUAL * width) / sample.width : Infinity,
     );
@@ -118,6 +121,7 @@ export function fitCells(
     const samples = lay(USUAL);
 
     size = largest(
+      LARGEST,
       ...samples.map(({ height }) => (USUAL * innerBox(frame).height) / height),
       ...samples.map(({ width }) => (width > 0 ? (USUAL * cell) / width : Infinity)),
     );
@@ -226,7 +230,7 @@ function startOf(text: string, room: number, align: FieldAlign): number {
 /** The largest size that all of the limits allow. */
 const largest = (...limits: number[]): number =>
   // Rounded down, so that it is certain to fit
-  Math.max(SMALLEST, Math.floor(Math.min(144, ...limits) * 10) / 10);
+  Math.max(SMALLEST, Math.floor(Math.min(...limits) * 10) / 10);
 
 /**
  * Where letters stand: capital letters are in the middle between the top and the bottom, unless
