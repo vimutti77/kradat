@@ -121,10 +121,11 @@ still change, and this says what you have to change then.
 - A link that a stamp gets later is no longer in the corner of a page if the drawing with the stamp was left out.
 - An empty path with a gradient no longer covers all of the page, and a `scale` that is not a number no longer damages it.
 - New: `checkSignatures()` finds out if [somebody that you trust](docs/signatures.md#find-out-who-it-was) vouches for who has
-  signed, with the option `trusted`. With `online`, it asks if they have
-  [revoked the certificate](docs/signatures.md#revoked-certificates).
+  signed, with the option `trusted`. `checkRevocation` says how to find out if they have
+  [revoked the certificate](docs/signatures.md#revoked-certificates), and what nobody knows is not trusted.
 - New: signatures that can be [checked for years](docs/signatures.md#keep-signatures-checkable-for-years), also after the
-  certificates have expired: `longTerm` for `sign()`, and `extendSignatures()` for files that are signed already.
+  certificates have expired: the `level` `B-LT` or `B-LTA` for `sign()`, and `extendSignatures()` for files that are
+  signed already.
   `addTimestamp()` confirms when a document was there.
 
 ## 0.1.0

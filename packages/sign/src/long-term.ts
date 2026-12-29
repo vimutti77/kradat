@@ -1,27 +1,60 @@
 /** Lets signatures be checked for years, also after certificates have expired (ETSI EN 319 142-1, 5). */
 
-import { PdfDocument, PdfError, PdfName } from "kradat";
+import { type LoadOptions, PdfDocument, PdfError, PdfName, type SignBytes } from "kradat";
 
 import type { Certificate } from "./certificate";
-import { type CheckOptions, examine, type TimestampCheck } from "./check-signatures";
+import {
+  type CheckOptions,
+  examine,
+  type SignatureCheck,
+  type TimestampCheck,
+} from "./check-signatures";
 import { addToStore } from "./document-store";
 import { checkIssuer } from "./issuer";
 import { ask, firstOf, issuerUrls, listUrls, type SendRequest } from "./online";
 import { type Evidence, isListFor, isNeverRevoked, type Proof } from "./revocation";
-import { certificatesOf } from "./signed-data";
+import { certificatesOf, checkTimestamp } from "./signed-data";
 import { requestTimestamp, TIMESTAMP_SIZE, type TimestampSource } from "./timestamp";
 
-export interface ExtendOptions extends Omit<CheckOptions, "online"> {
-  /** Those that you trust. All signatures have to be from somebody that they vouch for */
+/**
+ * How much a signature proves, and for how long: the baseline levels of PAdES (ETSI EN 319 142-1, 6). Each has what
+ * the one before it has as well.
+ */
+export type SignatureLevel =
+  /** Who has signed what */
+  | "B-B"
+  /** A server has confirmed the date */
+  | "B-T"
+  /** The file has everything that others need to check it after the certificates have expired */
+  | "B-LT"
+  /** A timestamp for the whole document protects all of that. A new one can be added before it expires */
+  | "B-LTA";
+
+export interface ExtendOptions
+  extends Omit<CheckOptions, "checkRevocation">, Pick<LoadOptions, "onError"> {
+  /** Those that you trust. Only signatures that they vouch for are extended */
   trusted: readonly Certificate[];
-  /**
-   * Let a server confirm that all of it was there. This keeps the signatures checkable after the
-   * certificates in the file have expired
-   */
+  /** Where the timestamp for the whole document comes from, which `B-LTA` needs */
   timestamp?: TimestampSource;
-  /** How to send the requests, if `fetch()` cannot reach the authorities */
-  online?: SendRequest;
+  /**
+   * What the signatures should have after that. `B-LTA` adds a `timestamp` for the whole document,
+   * so that they can be checked for as long as that one is valid. Defaults to `B-LTA` with a
+   * `timestamp`, and to `B-LT` without
+   */
+  level?: "B-LT" | "B-LTA";
+  /**
+   * How to send requests to authorities and to the timestamp server, for example over a server of
+   * yours: a page in a browser cannot reach most of them. Defaults to `fetch()`
+   */
+  fetch?: SendRequest;
+  /**
+   * Decides about each signature that cannot be extended, because nobody that you trust vouches for
+   * it, for example. Throw the error to stop. Without it, that is a warning in the console
+   */
+  onError?: (error: PdfError) => void;
 }
+
+const LONG_TERM: readonly SignatureLevel[] = ["B-LT", "B-LTA"];
 
 /** More than any certificate has above it */
 const MAX_ISSUERS = 10;
@@ -37,6 +70,9 @@ export const addTimestamp = (
   pdf: PdfDocument,
   timestamp: TimestampSource,
 ): Promise<Uint8Array<ArrayBuffer>> =>
+  saveTimestamp(pdf, data => requestTimestamp(data, timestamp));
+
+const saveTimestamp = (pdf: PdfDocument, request: SignBytes): Promise<Uint8Array<ArrayBuffer>> =>
   pdf.saveSigned(
     {
       size: TIMESTAMP_SIZE,
@@ -46,61 +82,168 @@ export const addTimestamp = (
         SubFilter: PdfName.of("ETSI.RFC3161"),
       },
     },
-    data => requestTimestamp(data, timestamp),
+    request,
   );
+
+/** Add a timestamp for the whole document, and what others need to check that one. */
+export async function addProtectedTimestamp(
+  pdf: PdfDocument,
+  timestamp: TimestampSource,
+  send: SendRequest,
+  trusted: readonly Certificate[] = [],
+): Promise<Uint8Array<ArrayBuffer>> {
+  const evidence: Evidence[] = [];
+
+  await saveTimestamp(pdf, async data => {
+    const token = await requestTimestamp(data, timestamp, send);
+
+    evidence.push(await evidenceForTimestamp(token, data, send, trusted));
+
+    return token;
+  });
+  addToStore(pdf, evidence);
+
+  return pdf.save({ incremental: true });
+}
 
 /**
  * Keep the signatures of a file checkable for years: ask the authorities if the certificates were
- * revoked, and put their answers into the file. Gives the new file.
+ * revoked, and put their answers into the file. Gives the new file. Signatures that cannot be
+ * trusted stay as they are. If that is so for all of them, it is an error.
  *
  * @param file The bytes of the file
  */
 export async function extendSignatures(
   file: Uint8Array | ArrayBuffer,
-  { timestamp, online = fetch, ...options }: ExtendOptions,
+  {
+    timestamp,
+    level = timestamp === undefined ? "B-LT" : "B-LTA",
+    fetch: send = fetch,
+    onError = ({ message }) => console.warn(`kradat: ${message}`),
+    ...options
+  }: ExtendOptions,
 ): Promise<Uint8Array<ArrayBuffer>> {
-  const found: Evidence = { certificates: [], proofs: [] };
-  const checks = await examine(file, { ...options, online }, found);
+  if (!LONG_TERM.includes(level)) {
+    throw new PdfError("invalid-use", `Signatures cannot be extended to the level "${level}"`);
+  }
+
+  if ((level === "B-LT") !== (timestamp === undefined)) {
+    throw new PdfError(
+      "invalid-use",
+      level === "B-LT"
+        ? "The level B-LT has no timestamp for the whole document. B-LTA has one"
+        : "The level B-LTA needs a timestamp",
+    );
+  }
+
+  const found = new Map<Certificate, Evidence>();
+  const checks = await examine(file, { ...options, checkRevocation: send }, found);
+  const evidence: Evidence[] = [];
+  const problems: PdfError[] = [];
 
   if (checks.length === 0) {
     throw new PdfError("invalid-use", "The document has no signatures");
   }
 
-  for (const check of checks) {
-    requireTrust(check, `The signature "${check.field}"`, options.trusted);
+  for (const [i, check] of checks.entries()) {
+    const isDated =
+      level === "B-LTA" ||
+      check.type === "timestamp" ||
+      checks.slice(i + 1).some(({ type, isTrusted }) => type === "timestamp" && isTrusted);
+    const problem = problemWith(check, isDated);
 
-    if (check.timestamp) {
-      requireTrust(check.timestamp, `The timestamp of "${check.field}"`, options.trusted);
+    if (problem) {
+      problems.push(problem);
+    } else {
+      evidence.push(
+        ...[check, check.timestamp].flatMap(
+          part => (part?.certificate && found.get(part.certificate)) ?? [],
+        ),
+      );
     }
   }
 
+  if (problems.length === checks.length) {
+    throw problems[0];
+  }
+
+  problems.forEach(problem => onError(problem));
+
   const pdf = PdfDocument.load(new Uint8Array(file), options);
 
-  addToStore(pdf, found);
+  addToStore(pdf, evidence);
 
-  return timestamp === undefined ? pdf.save({ incremental: true }) : addTimestamp(pdf, timestamp);
+  return timestamp === undefined
+    ? pdf.save({ incremental: true })
+    : addProtectedTimestamp(pdf, timestamp, send, options.trusted);
 }
 
-/** What cannot be checked now cannot be checked later either, and nobody would notice. */
-function requireTrust(
-  { certificate, problems, trustProblem, revocation }: TimestampCheck,
-  what: string,
-  trusted: readonly Certificate[],
-): void {
-  // Later changes do not matter for that, and are still seen then
-  const problem = problems.find(problem => problem !== "later-changes") ?? trustProblem;
+/**
+ * Why a signature cannot be extended: what cannot be checked now cannot be checked later either, and nobody would
+ * notice. Throws if somebody could be asked again.
+ *
+ * @param isDated Whether another timestamp confirms its date
+ */
+function problemWith(check: SignatureCheck, isDated: boolean): PdfError | undefined {
+  const parts: [string, TimestampCheck | undefined][] = [
+    [`The signature "${check.field}"`, check],
+    [`The timestamp of "${check.field}"`, check.timestamp],
+  ];
+  const [[signature]] = parts;
 
-  if (problem) {
-    throw new PdfError("invalid-use", `${what} cannot be trusted (${problem})`);
+  if (check.trustProblem === "expired") {
+    // That can be so because nobody confirms the date, which says more
+    parts.reverse();
   }
 
-  // Nobody has to vouch for those that the caller knows
-  if (revocation !== "good" && !trusted.some(known => known.equals(certificate))) {
-    throw new PdfError(
-      "network",
-      `${what} cannot be extended: no authority says that the certificates were not revoked`,
-    );
+  for (const [what, part] of parts) {
+    // Later changes do not matter for that, and are still seen then
+    const problem =
+      part?.problems.find(problem => problem !== "later-changes") ?? part?.trustProblem;
+
+    if (problem === "revocation-unknown") {
+      throw new PdfError(
+        "network",
+        `${what} cannot be extended: no authority says that the certificates were not revoked`,
+      );
+    }
+
+    if (problem) {
+      return new PdfError(
+        "invalid-use",
+        `${what} cannot be extended, because it cannot be trusted (${problem})`,
+      );
+    }
   }
+
+  return check.timestamp || isDated
+    ? undefined
+    : new PdfError(
+        "invalid-use",
+        `${signature} cannot be extended to the level B-LT, because it has no timestamp. B-LTA adds one`,
+      );
+}
+
+/**
+ * What others need to check a timestamp: the certificate of the server, and what authorities say about it.
+ *
+ * @param trusted Certificates that the caller knows. If that of the server is one, nobody has to say anything about it
+ */
+export async function evidenceForTimestamp(
+  token: Uint8Array,
+  data: Uint8Array,
+  send: SendRequest,
+  trusted: readonly Certificate[] = [],
+): Promise<Evidence> {
+  const { certificate, certificates } = await checkTimestamp(token, data);
+
+  if (!certificate) {
+    throw new PdfError("network", "The timestamp server has not sent its certificate");
+  }
+
+  return trusted.some(known => known.equals(certificate))
+    ? { certificates: [], proofs: [] }
+    : collectEvidence(certificate, [...certificates, ...trusted], send);
 }
 
 /**

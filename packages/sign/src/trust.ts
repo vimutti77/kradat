@@ -15,6 +15,8 @@ export type TrustProblem =
   | "expired"
   /** Who has issued it, or one that vouches for it, has revoked it, such as after its key was stolen */
   | "revoked"
+  /** Nobody says whether it, or one that vouches for it, was revoked. See `checkRevocation` */
+  | "revocation-unknown"
   /** It, or one that vouches for it, is only for something else, such as a web server */
   | "wrong-use"
   /** Others could have made it up, because it was signed with SHA-1 or a short RSA key */
@@ -30,8 +32,8 @@ export interface TrustOptions {
   /** When all of them have to be valid */
   date: Date;
   use: "signature" | "timestamp";
-  /** Find out what an authority says about a certificate that it has issued */
-  revocationOf: (certificate: Certificate, issuer: Certificate, date: Date) => Promise<Revocation>;
+  /** Find out what an authority says about a certificate that it has issued. Without it, that does not matter */
+  revocationOf?: (certificate: Certificate, issuer: Certificate) => Promise<Revocation>;
 }
 
 /** What is known about a certificate */
@@ -90,24 +92,37 @@ const MAX_CHECKS = 100;
 
 const UNKNOWN: Trust = { problem: "unknown", revocation: "unknown" };
 
+const PROBLEMS: Record<Revocation, TrustProblem | undefined> = {
+  good: undefined,
+  revoked: "revoked",
+  unknown: "revocation-unknown",
+};
+
 /** Find out if a certificate can be trusted. */
 export async function judge(certificate: Certificate, options: TrustOptions): Promise<Trust> {
+  const { trusted, revocationOf } = options;
   let first: Trust | undefined;
 
-  if (options.trusted.length === 0) {
+  if (trusted.length === 0) {
     return UNKNOWN;
   }
 
   for await (const path of pathsFrom({ certificates: [certificate] }, options, { count: 0 })) {
-    const problem = path.problem ?? problemIn(path.certificates, options);
-    // Only those that somebody trusted vouches for can say where to ask. Anyone else could name any address
-    const revocation = problem ? "unknown" : await revocationIn(path.certificates, options);
+    const { certificates, problem = problemIn(certificates, options) } = path;
 
-    if (!problem && revocation !== "revoked") {
-      return { revocation };
+    // Nobody has to say anything about one that the caller trusts itself. And only those that somebody trusted
+    // vouches for can say where to ask. Anyone else could name any address
+    const said =
+      problem || !revocationOf || certificates.length === 1
+        ? undefined
+        : await revocationIn(certificates, revocationOf);
+    const found = { problem: problem ?? (said && PROBLEMS[said]), revocation: said ?? "unknown" };
+
+    if (!found.problem) {
+      return found;
     }
 
-    first ??= { problem: problem ?? "revoked", revocation };
+    first ??= found;
   }
 
   return first ?? UNKNOWN;
@@ -116,13 +131,13 @@ export async function judge(certificate: Certificate, options: TrustOptions): Pr
 /** Whether one of some certificates was revoked. Nobody can do that with the last one, which the caller trusts. */
 async function revocationIn(
   certificates: readonly Certificate[],
-  { date, revocationOf }: TrustOptions,
+  revocationOf: NonNullable<TrustOptions["revocationOf"]>,
 ): Promise<Revocation> {
-  let all: Revocation = certificates.length > 1 ? "good" : "unknown";
+  let all: Revocation = "good";
 
   // From the authority down, since what a revoked one says does not count
   for (let i = certificates.length - 2; i >= 0; i--) {
-    const own = await revocationOf(certificates[i], certificates[i + 1], date);
+    const own = await revocationOf(certificates[i], certificates[i + 1]);
 
     if (own === "revoked") {
       return own;

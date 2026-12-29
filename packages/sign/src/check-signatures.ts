@@ -49,25 +49,36 @@ export interface CheckOptions extends Pick<LoadOptions, "password"> {
    */
   date?: Date;
   /**
-   * Ask authorities if they have revoked a certificate, and not only look into the file for that. A
-   * function sends the requests in another way than `fetch()`, for example over a server of yours:
-   * a page in a browser cannot reach most authorities. Only those are asked that `trusted` has, or
-   * vouches for
+   * How to find out if somebody has revoked a certificate, for example after its key was stolen. If
+   * nobody knows, it cannot be trusted:
+   *
+   * - `online` asks the authorities about what the file does not say. Only those are asked that
+   *   `trusted` has, or vouches for
+   * - `offline` only looks into the file
+   * - `none` does not look for it at all. That is for certificates of a company that nobody can be
+   *   asked about
+   *
+   * A function asks as well, but sends the requests in another way than `fetch()`, for example over a
+   * server of yours: a page in a browser cannot reach most authorities. Defaults to `offline`
    */
-  online?: boolean | SendRequest;
+  checkRevocation?: "online" | "offline" | "none" | SendRequest;
 }
 
 /** What signatures and timestamps have in common. */
 export interface TimestampCheck {
   /** Whether nothing is wrong. This does not say if the certificate can be trusted */
   isIntact: boolean;
-  /** Whether nothing is wrong, and somebody that you trust says whose certificate it is */
+  /**
+   * Whether nothing is wrong, somebody that you trust says whose certificate it is, and nobody has
+   * revoked it. With `checkRevocation` you say how to find out the last one
+   */
   isTrusted: boolean;
   /** Why the certificate cannot be trusted. Without the option `trusted`, it is always `unknown` */
   trustProblem?: TrustProblem;
   /**
-   * What the authorities say about the certificate, and about those that vouch for it. It can be
-   * trusted even if this is `unknown`: then nobody has asked them, or they did not answer
+   * What the authorities say about the certificate, and about those that vouch for it. It is
+   * `unknown` if they were not asked, or did not answer, and for certificates that are in `trusted`
+   * themselves
    */
   revocation: Revocation;
   /** What is wrong, if anything is */
@@ -141,12 +152,12 @@ export const checkSignatures = (
 /**
  * The same, and keep what was found out.
  *
- * @param found Gets the certificates that can be trusted, and what authorities say about them
+ * @param found Gets who vouches for each certificate, and what authorities have said about it
  */
 export async function examine(
   file: Uint8Array | ArrayBuffer,
   options: CheckOptions,
-  found?: Evidence,
+  found?: Map<Certificate, Evidence>,
 ): Promise<SignatureCheck[]> {
   // A copy, because the caller could change the array while this is waiting
   const bytes = new Uint8Array(file);
@@ -177,10 +188,10 @@ export async function examine(
 async function addTrust(
   checks: readonly SignatureCheck[],
   { certificates: stored, proofs }: Evidence,
-  { trusted = [], date: now = new Date(), online = false }: CheckOptions,
-  found: Evidence | undefined,
+  { trusted = [], date: now = new Date(), checkRevocation = "offline" }: CheckOptions,
+  found: Map<Certificate, Evidence> | undefined,
 ): Promise<SignatureCheck[]> {
-  const revocationOf = findRevocations(proofs, online, found);
+  const find = checkRevocation === "none" ? undefined : findRevocations(proofs, checkRevocation);
   const others = [
     ...stored,
     ...checks.flatMap(({ certificates, timestamp }) => [
@@ -193,10 +204,20 @@ async function addTrust(
     use: SignatureCheck["type"],
     date: Date,
   ): Promise<T> => {
-    const options = { trusted, others, date, use, revocationOf };
-    const { problem: trustProblem, revocation } = check.certificate
-      ? await judge(check.certificate, options)
+    const { certificate } = check;
+    const kept: Evidence = { certificates: [], proofs: [] };
+    // Nobody can say in the file what comes after it. So it is enough that the certificate of a server was good when
+    // the timestamp was made, unless somebody says that it was revoked
+    const made = use === "timestamp" ? earlier(check.date, date) : date;
+    const revocationOf: TrustOptions["revocationOf"] =
+      find && ((own, issuer) => find(own, issuer, { made, date, kept }));
+    const { problem: trustProblem, revocation } = certificate
+      ? await judge(certificate, { trusted, others, date, use, revocationOf })
       : ({ problem: "unknown", revocation: "unknown" } as const);
+
+    if (certificate) {
+      found?.set(certificate, kept);
+    }
 
     return { ...check, trustProblem, revocation, isTrusted: check.isIntact && !trustProblem };
   };
@@ -222,13 +243,25 @@ async function addTrust(
 
 const earlier = (a: Date | undefined, b: Date): Date => (a && a < b ? a : b);
 
+interface RevocationOptions {
+  /** When the certificate was used */
+  made: Date;
+  /** Until when it is known that it was used. If it was revoked before that, nobody knows what was first */
+  date: Date;
+  /** Gets what somebody needs to find out the same */
+  kept: Evidence;
+}
+
 /** Find out about certificates from what is in the file, and online if the caller wants that. */
 function findRevocations(
   proofs: readonly Proof[],
-  online: boolean | SendRequest,
-  kept: Evidence = { certificates: [], proofs: [] },
-): TrustOptions["revocationOf"] {
-  const send = online === true ? fetch : online;
+  checkRevocation: "online" | "offline" | SendRequest,
+): (
+  certificate: Certificate,
+  issuer: Certificate,
+  options: RevocationOptions,
+) => Promise<Revocation> {
+  const send = checkRevocation === "online" ? fetch : checkRevocation;
   const fromFile = async (certificate: Certificate, issuer: Certificate) =>
     latest(
       await Promise.all(proofs.map(proof => statementIn(proof, certificate, issuer))),
@@ -237,15 +270,9 @@ function findRevocations(
   const fromAuthority = async (
     certificate: Certificate,
     issuer: Certificate,
-  ): Promise<Statement | undefined> => {
+  ): Promise<{ proof: Proof; statement: Statement } | undefined> => {
     try {
-      const found = send ? await ask(certificate, issuer, send) : undefined;
-
-      if (found) {
-        kept.proofs.push(found.proof);
-      }
-
-      return found?.statement;
+      return typeof send === "function" ? await ask(certificate, issuer, send) : undefined;
     } catch (error) {
       // Nobody knows then. The caller can see that
       if (error instanceof PdfError) {
@@ -258,19 +285,27 @@ function findRevocations(
   // The same authorities vouch for many signatures
   const [said, asked] = [once(fromFile), once(fromAuthority)];
 
-  return async (certificate, issuer, date) => {
+  return async (certificate, issuer, { made, date, kept }) => {
     kept.certificates.push(certificate, issuer);
 
     if (isNeverRevoked(certificate)) {
       return "good";
     }
 
-    const known = await said(certificate, issuer);
+    let last = await said(certificate, issuer);
 
     // What was said before the date can have changed since
-    return known?.revoked || (known && known.from >= date)
-      ? meaningOf(known, date)
-      : meaningOf(latest([known, await asked(certificate, issuer)], certificate), date);
+    if (!last || (!last.revoked && last.from < date)) {
+      const answer = await asked(certificate, issuer);
+
+      last = latest([last, answer?.statement], certificate);
+
+      if (answer) {
+        kept.proofs.push(answer.proof);
+      }
+    }
+
+    return meaningOf(last, last?.revoked ? date : made);
   };
 }
 

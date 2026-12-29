@@ -13,7 +13,12 @@ export { sign, type SignOptions } from "./sign";
 export type { SignatureProblem } from "./signed-data";
 export type { SignatureAlgorithm } from "./algorithms";
 export { createSigner, type Signer, type SignerOptions } from "./signer";
-export { addTimestamp, extendSignatures, type ExtendOptions } from "./long-term";
+export {
+  addTimestamp,
+  extendSignatures,
+  type ExtendOptions,
+  type SignatureLevel,
+} from "./long-term";
 export type { SendRequest } from "./online";
 export type { Revocation } from "./revocation";
 export type { TrustProblem } from "./trust";

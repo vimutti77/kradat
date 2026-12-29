@@ -61,7 +61,11 @@ export async function run(load) {
 
   const signer = await readP12(p12, "secret");
   const signed = await sign(copy, { signer, reason: "Approved" });
-  const [check] = await checkSignatures(signed, { trusted: signer.certificates.slice(1) });
+  // Its authority is not on the internet
+  const [check] = await checkSignatures(signed, {
+    trusted: signer.certificates.slice(1),
+    checkRevocation: "none",
+  });
   const merged = PdfDocument.merge([signed, PdfDocument.create()]);
   const attachment = merged.attachments.get("bill.xml")?.data ?? new Uint8Array(0);
   const archive = PdfDocument.create({ tagged: true });

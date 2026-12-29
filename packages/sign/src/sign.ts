@@ -3,10 +3,14 @@ import { type AllowedChanges, type PdfDocument, PdfError, PdfName, PdfString } f
 import { curveIn, fitsKey, KEY_TYPES, toFileFormat } from "./algorithms";
 import { signedAttributes, signedData } from "./cms";
 import { addToStore } from "./document-store";
-import { collectEvidence } from "./long-term";
+import {
+  addProtectedTimestamp,
+  collectEvidence,
+  evidenceForTimestamp,
+  type SignatureLevel,
+} from "./long-term";
 import type { SendRequest } from "./online";
 import type { Evidence } from "./revocation";
-import { checkTimestamp } from "./signed-data";
 import type { Signer } from "./signer";
 import { requestTimestamp, TIMESTAMP_SIZE, type TimestampSource } from "./timestamp";
 import { source } from "./web-crypto";
@@ -33,11 +37,17 @@ export interface SignOptions {
    */
   timestamp?: TimestampSource;
   /**
-   * Put everything into the file that is needed to check the signature years later: ask authorities
-   * if the certificates were revoked, and keep their answers. Needs a `timestamp`. A function sends
-   * the requests in another way than `fetch()`, such as over a server of yours
+   * How much the signature proves, and for how long. `B-LT` and `B-LTA` ask authorities if the
+   * certificates were revoked, and keep the answers in the file, so that others can still check it
+   * after the certificates have expired. All but `B-B` need a `timestamp`. Defaults to `B-T` with a
+   * `timestamp`, and to `B-B` without
    */
-  longTerm?: boolean | SendRequest;
+  level?: SignatureLevel;
+  /**
+   * How to send requests to authorities and to the timestamp server, for example over a server of
+   * yours: a page in a browser cannot reach most of them. Defaults to `fetch()`
+   */
+  fetch?: SendRequest;
   /**
    * Certify the document: say for all later versions of it which changes are allowed. Only the
    * first signature can do that. `forms` is filling in and signing, `comments` is that as well.
@@ -45,6 +55,8 @@ export interface SignOptions {
    */
   allowedChanges?: AllowedChanges;
 }
+
+const LEVELS: readonly SignatureLevel[] = ["B-B", "B-T", "B-LT", "B-LTA"];
 
 /**
  * Sign a document. Gives the signed file, as `pdf.save()` does. The document goes on from there, so
@@ -56,9 +68,10 @@ export async function sign(
   pdf: PdfDocument,
   options: SignOptions,
 ): Promise<Uint8Array<ArrayBuffer>> {
-  const { signer, field, allowedChanges, timestamp, date = new Date(), longTerm = false } = options;
-  const send = longTerm === true ? fetch : longTerm;
-  const evidence: Evidence = { certificates: [], proofs: [] };
+  const { signer, field, allowedChanges, timestamp, date = new Date() } = options;
+  const { level = timestamp === undefined ? "B-B" : "B-T", fetch: send = fetch } = options;
+  const isLongTerm = level === "B-LT" || level === "B-LTA";
+  const evidence: Evidence[] = [];
   const [certificate] = signer.certificates;
   const text = (value: string | undefined) =>
     value === undefined ? undefined : PdfString.ofText(value);
@@ -74,9 +87,16 @@ export async function sign(
     );
   }
 
-  if (send && timestamp === undefined) {
-    // Nobody could tell later if it was made before the certificate has expired, or was revoked
-    throw new PdfError("invalid-use", "A signature for a long term needs a timestamp");
+  if (!LEVELS.includes(level)) {
+    throw new PdfError("invalid-use", `There is no level "${level}" for signatures`);
+  }
+
+  if ((level === "B-B") !== (timestamp === undefined)) {
+    // Without one, nobody could tell later if it was made before the certificate has expired, or was revoked
+    throw new PdfError(
+      "invalid-use",
+      `A signature of the level ${level} ${level === "B-B" ? "has no" : "needs a"} timestamp`,
+    );
   }
 
   // Everything but the signature itself has the same size each time, and that is never larger
@@ -106,39 +126,43 @@ export async function sign(
       const attributes = await signedAttributes(data, signer);
       const signature = await makeSignature(attributes, signer);
       const token =
-        timestamp === undefined ? undefined : await requestTimestamp(signature, timestamp);
+        timestamp === undefined ? undefined : await requestTimestamp(signature, timestamp, send);
 
       // If something is missing, the document stays as it was, without a signature
-      if (send && token) {
-        const { certificate: server, certificates } = await checkTimestamp(token, signature);
-
-        if (!server) {
-          throw new PdfError("network", "The timestamp server has not sent its certificate");
-        }
-
-        for (const [own, known] of [
-          [certificate, signer.certificates],
-          [server, certificates],
-        ] as const) {
-          const found = await collectEvidence(own, known, send);
-
-          evidence.certificates.push(...found.certificates);
-          evidence.proofs.push(...found.proofs);
-        }
+      if (isLongTerm && token) {
+        evidence.push(
+          await collectEvidence(certificate, signer.certificates, send),
+          await evidenceForTimestamp(token, signature, send),
+        );
       }
 
       return signedData({ signer, attributes, signature, timestamp: token });
     },
   );
 
-  if (!send) {
+  if (!isLongTerm || timestamp === undefined) {
     return file;
   }
 
   // It is not a part of what was signed, and is behind it
   addToStore(pdf, evidence);
 
-  return pdf.save({ incremental: true });
+  if (level === "B-LT") {
+    return pdf.save({ incremental: true });
+  }
+
+  try {
+    return await addProtectedTimestamp(pdf, timestamp, send);
+  } catch (error) {
+    // The document cannot go back to what it was before. So nobody should think that it is not signed
+    throw error instanceof PdfError
+      ? new PdfError(
+          error.code,
+          `The document is signed, but the timestamp for all of it is missing: ${error.message}`,
+          { cause: error },
+        )
+      : error;
+  }
 }
 
 /** Sign, and see if the signature is good. Others would only find out when they open the file. */

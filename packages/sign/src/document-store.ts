@@ -28,10 +28,9 @@ export function readStore({ catalog }: PdfDocument): Evidence {
 }
 
 /** Add what is not there yet. */
-export function addToStore(
-  { catalog, objects }: PdfDocument,
-  { certificates, proofs }: Evidence,
-): void {
+export function addToStore({ catalog, objects }: PdfDocument, evidence: readonly Evidence[]): void {
+  const certificates = evidence.flatMap(item => item.certificates);
+  const proofs = evidence.flatMap(item => item.proofs);
   const store = catalog.dict("DSS") ?? new PdfDict({ Type: PdfName.of("DSS") });
   const add = (key: string, items: readonly Uint8Array[]): void => {
     const known = read(store, key);
@@ -64,7 +63,7 @@ export function addToStore(
     );
   }
 
-  if (!catalog.has("DSS")) {
+  if (!catalog.has("DSS") && ["Certs", ...Object.values(KEYS)].some(key => store.has(key))) {
     catalog.set("DSS", objects.add(store));
   }
 }

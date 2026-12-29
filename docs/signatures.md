@@ -89,21 +89,30 @@ const bytes = await addTimestamp(pdf, "http://timestamp.digicert.com");
 
 ## Keep signatures checkable for years
 
-Certificates expire, and authorities forget about them then. With `longTerm`, the file has everything that others need
-to check the signature after that: all certificates, and what the authorities say about them today.
+Certificates expire, and authorities forget about them then. With the `level` `B-LT`, the file has everything that others
+need to check the signature after that: all certificates, and what the authorities say about them today.
 
 ```ts
 const signer = await readP12(p12File, "password");
 const bytes = await sign(pdf, {
   signer,
   timestamp: "http://timestamp.digicert.com",
-  longTerm: true,
+  level: "B-LT",
 });
 ```
 
 This asks each authority if it has [revoked a certificate](#revoked-certificates), so it takes some requests more. If
-one does not answer, you get an error with the code `network`, and the document is not signed. It needs a timestamp,
-and does not work with certificates that you have made yourself, because there is nobody to ask about them.
+one does not answer, you get an error with the code `network`, and the document is not signed. It does not work with
+certificates that you have made yourself, because there is nobody to ask about them.
+
+The levels are those of PAdES, the standard of the EU:
+
+| `level` | What the signature has                                                                      |
+| ------- | ------------------------------------------------------------------------------------------- |
+| `B-B`   | Who has signed what. This is the default without a `timestamp`                              |
+| `B-T`   | A server has [confirmed the date](#add-a-timestamp) too. The default with a `timestamp`     |
+| `B-LT`  | The file has all that others need to check it later, until the server's certificate expires |
+| `B-LTA` | A second timestamp protects all of that. You can add a new one before it expires            |
 
 For files that are signed already, and for contracts that have to last even longer, there is `extendSignatures()`:
 
@@ -111,12 +120,17 @@ For files that are signed already, and for contracts that have to last even long
 const bytes = await extendSignatures(contractFile, {
   trusted: readCertificates(authoritiesFile),
   timestamp: "http://timestamp.digicert.com",
+  level: "B-LTA",
 });
 ```
 
 It adds what is missing, and a timestamp for the whole document. The signatures can be checked for as long as
 the certificate of that timestamp is valid, which is often ten years. Do the same again before it expires, and you get
-the next ten. All signatures have to be from somebody that `trusted` vouches for, or you get an error.
+the next ten. Without a `timestamp`, the level is `B-LT`.
+
+Signatures that [cannot be trusted](#find-out-who-it-was) stay as they are. For each of them, there is a warning in
+the console, or `onError(error)` gets it if you have that option. If there is no other signature, you get an error. And
+if an authority does not answer, you get one with the code `network`, so that nothing is missing in the new file.
 
 ## Sign more than once
 
@@ -181,12 +195,15 @@ a `PdfDocument`. If the file has a password, call `checkSignatures(file, { passw
 So `isIntact` says that the document is as it was signed, but not that the name is true.
 
 There are authorities that find out who somebody is, and vouch for that with a certificate. Say which ones you
-trust, and `isTrusted` tells if one of them knows who has signed:
+trust, and `isTrusted` tells if one of them knows who has signed, and has not [revoked](#revoked-certificates) that:
 
 ```ts
-const authorities = readCertificates(authoritiesFile);
+const signatures = await checkSignatures(contractFile, {
+  trusted: readCertificates(authoritiesFile),
+  checkRevocation: "online",
+});
 
-for (const signature of await checkSignatures(contractFile, { trusted: authorities })) {
+for (const signature of signatures) {
   const name = signature.certificate?.name;
 
   if (signature.isTrusted) {
@@ -211,40 +228,51 @@ const hasSellerSigned = signatures.some(({ isTrusted }) => isTrusted);
 `trustProblem` says why a certificate cannot be trusted. That can be so even if the signature is intact, and the other
 way around:
 
-| `trustProblem` | What it means                                                                                                          |
-| -------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `unknown`      | Nobody that you trust vouches for it. Also if you do not say whom you trust, or if a certificate in between is missing |
-| `expired`      | It, or one that vouches for it, [was not valid](#when-it-was-signed) at that time                                      |
-| `revoked`      | It, or one that vouches for it, [was revoked](#revoked-certificates) before that time                                  |
-| `wrong-use`    | It, or one that vouches for it, is only for something else, such as a web server                                       |
-| `weak`         | It was signed with SHA-1 or a short RSA key, so others could have made it up                                           |
-| `unsupported`  | It has rules that Kradat does not know, or the platform does not know how it was signed                                |
+| `trustProblem`       | What it means                                                                                                          |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `unknown`            | Nobody that you trust vouches for it. Also if you do not say whom you trust, or if a certificate in between is missing |
+| `expired`            | It, or one that vouches for it, [was not valid](#when-it-was-signed) at that time                                      |
+| `revoked`            | It, or one that vouches for it, [was revoked](#revoked-certificates) before that time                                  |
+| `revocation-unknown` | Nobody says [whether it was revoked](#revoked-certificates)                                                            |
+| `wrong-use`          | It, or one that vouches for it, is only for something else, such as a web server                                       |
+| `weak`               | It was signed with SHA-1 or a short RSA key, so others could have made it up                                           |
+| `unsupported`        | It has rules that Kradat does not know, or the platform does not know how it was signed                                |
 
 ### Revoked certificates
 
-If somebody has stolen a key, the authority revokes its certificate. With `online`, Kradat asks if that has happened:
+If somebody has stolen a key, the authority revokes its certificate. **What nobody knows is not trusted**, so
+`checkRevocation` says how to find out:
+
+| `checkRevocation` | What Kradat does                                                                                |
+| ----------------- | ----------------------------------------------------------------------------------------------- |
+| `online`          | It asks the authorities about what the file does not say                                        |
+| `offline`         | It makes no requests, and only looks into the file. This is the default                         |
+| `none`            | It does not look for it at all, so `isTrusted` can be `true` for a certificate that was revoked |
+
+- `offline` is enough for signatures that [last for years](#keep-signatures-checkable-for-years), since what the
+  authorities have said is in the file. Most other files do not have that, and so `isTrusted` is `false`.
+- `none` is for companies that make their own certificates, if nobody can be asked about them:
 
 ```ts
 const signatures = await checkSignatures(contractFile, {
   trusted: readCertificates(authoritiesFile),
-  online: true,
+  checkRevocation: "none",
 });
-
-for (const { certificate, isTrusted, revocation } of signatures) {
-  if (isTrusted && revocation === "good") {
-    console.log(`${certificate?.name} has signed, and the certificate was not revoked`);
-  }
-}
 ```
 
-| `revocation` | What it means                                                                                 |
-| ------------ | --------------------------------------------------------------------------------------------- |
-| `good`       | Neither the certificate nor one that vouches for it was revoked when the document was signed  |
-| `revoked`    | One of them was. `isTrusted` is `false` then                                                  |
-| `unknown`    | Nobody says it for that time. **`isTrusted` can be `true` then**, so decide if that is enough |
+`signature.revocation` has what came out of it:
 
-Without `online`, Kradat makes no requests, and looks only at what is in the file. That is enough for signatures
-[for years](#keep-signatures-checkable-for-years), and gives `unknown` for most others.
+| `revocation` | What it means                                                                                |
+| ------------ | -------------------------------------------------------------------------------------------- |
+| `good`       | Neither the certificate nor one that vouches for it was revoked when the document was signed |
+| `revoked`    | One of them was                                                                              |
+| `unknown`    | Nobody says it for that time, or nobody was asked                                            |
+
+If you trust a single person, nobody has to say anything about that certificate. So `revocation` is `unknown` then, and
+`isTrusted` can still be `true`.
+
+For the server of a [timestamp](#when-it-was-signed), it is enough that its certificate was good when the timestamp was
+made. If its key was stolen after that, only `online` finds out.
 
 A page in a browser cannot reach most authorities. Send the requests over a server of yours then. Let it forward them
 only to authorities that you know, so that nobody can use it for something else:
@@ -252,7 +280,7 @@ only to authorities that you know, so that nobody can use it for something else:
 ```ts
 const signatures = await checkSignatures(contractFile, {
   trusted: readCertificates(authoritiesFile),
-  online: async request =>
+  checkRevocation: async request =>
     fetch(`/api/authorities?url=${encodeURIComponent(request.url)}`, {
       method: request.method,
       headers: request.headers,
@@ -261,7 +289,8 @@ const signatures = await checkSignatures(contractFile, {
 });
 ```
 
-`longTerm` and the option `online` of `extendSignatures()` take such a function too.
+`sign()` and `extendSignatures()` take such a function too, as the option `fetch`, and use it for the timestamp server as
+well.
 
 ### When it was signed
 
@@ -372,11 +401,12 @@ something else, you get an error, and not a file that nobody accepts.
 - In browsers, signing and checking work only on pages with HTTPS, and on `localhost`.
 - Viewers trust only certificates from authorities that they know. With others, such as those that you make
   yourself, they say that they do not know who has signed.
-- Signatures follow PAdES (`ETSI.CAdES.detached`), the standard of the EU, on the level B-B, or B-T with
-  a timestamp. With `longTerm` it is B-LT, and after `extendSignatures()` with a timestamp B-LTA. They can use RSA,
-  ECDSA (P-256, P-384 and P-521) and Ed25519, but few viewers know the last one.
-- Not every timestamp server works with `longTerm`. In December 2026, those of DigiCert, Sectigo, GlobalSign, SSL.com,
-  Entrust and Certum did. That of Apple did not: what its authority says is signed with SHA-1, and proves nothing.
+- Signatures follow PAdES (`ETSI.CAdES.detached`), the standard of the EU. They can use RSA, ECDSA (P-256, P-384 and
+  P-521) and Ed25519, but few viewers know the last one.
+- With the level `B-LTA`, the last timestamp comes after the signature. If only that one fails, the error says so, and
+  the document stays signed. `extendSignatures()` can add the timestamp later.
+- Not every timestamp server works with `B-LT` and `B-LTA`. In December 2026, those of DigiCert, Sectigo, GlobalSign,
+  SSL.com, Entrust and Certum did. That of Apple did not: what its authority says is signed with SHA-1, and proves nothing.
 - Only authorities that `trusted` has or vouches for are asked if a certificate was revoked. So nobody can make your
   server send requests with a file of theirs.
 - Checking knows the older formats as well, and timestamps for whole documents. DSA, SHA-3, Ed448 and the

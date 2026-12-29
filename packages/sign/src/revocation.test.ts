@@ -22,7 +22,7 @@ import {
 } from "../fixtures/authority";
 import { Asn1 } from "./asn1";
 import type { Certificate } from "./certificate";
-import { checkSignatures, type SignatureCheck } from "./check-signatures";
+import { type CheckOptions, checkSignatures, type SignatureCheck } from "./check-signatures";
 import type { SendRequest } from "./online";
 import { sign } from "./sign";
 import { source } from "./web-crypto";
@@ -53,7 +53,7 @@ interface Store {
 async function check(
   owner: Owner,
   { answers = [], lists = [] }: Store = {},
-  options: { date?: Date; online?: SendRequest; between?: Owner[]; trusted?: Certificate[] } = {},
+  options: CheckOptions & { between?: Owner[] } = {},
 ): Promise<SignatureCheck> {
   const { between = [], ...rest } = options;
   const certificates = [owner, ...between].map(({ certificate }) => certificate);
@@ -71,6 +71,9 @@ async function check(
   expect(found.problems).toEqual([]);
   expect(found.isTrusted).toBe(found.trustProblem === undefined);
   expect(found.trustProblem === "revoked").toBe(found.revocation === "revoked");
+  expect(found.isTrusted && found.revocation === "unknown").toBe(
+    rest.checkRevocation === "none" || rest.trusted?.[0] === owner.certificate,
+  );
 
   return found;
 }
@@ -276,6 +279,81 @@ describe("revoked certificates", () => {
     expect(known.revocation).toBe("unknown");
   });
 
+  it("are looked for as the caller says", async () => {
+    const revoked = [await answerAbout(owner.certificate, root, { revoked: BEFORE })];
+    const problemWith = async (store: Store, checkRevocation?: CheckOptions["checkRevocation"]) =>
+      (await check(owner, store, { checkRevocation })).trustProblem;
+
+    // What nobody knows is not trusted, also if nobody was asked
+    expect(await problemWith({})).toBe("revocation-unknown");
+    expect(await problemWith({}, "offline")).toBe("revocation-unknown");
+    expect(await problemWith({ answers: revoked }, "offline")).toBe("revoked");
+    // The authority of a company has nobody to ask
+    expect(await problemWith({}, "none")).toBeUndefined();
+    expect(await problemWith({ answers: revoked }, "none")).toBeUndefined();
+  });
+
+  it("matter for a server at the time of its timestamp", async () => {
+    const extensions = [may.sign, forUses("1.3.6.1.5.5.7.3.8")];
+    const server = await certify("Clock", { issuer: root, extensions });
+    const person = await certify("Mali", { issuer: root, to: LATER });
+    const inFile = async (...answers: Uint8Array[]) => {
+      const pdf = load();
+      const refs = answers.map(bytes => pdf.objects.add(new PdfStream(new PdfDict(), bytes)));
+
+      pdf.catalog.set("DSS", new PdfDict({ OCSPs: refs }));
+
+      const file = await sign(pdf, { signer: person, timestamp: clock(server, NOW) });
+      const [found] = await checkSignatures(file, {
+        ...{ trusted: [root.certificate], date: new Date("2027-06-01") },
+      });
+
+      return [found.trustProblem, found.timestamp?.trustProblem, found.timestamp?.revocation];
+    };
+    const own = await answerAbout(person.certificate, root);
+    const good = await answerAbout(server.certificate, root);
+    const old = await answerAbout(server.certificate, root, { from: BEFORE });
+    const revoked = await answerAbout(server.certificate, root, { revoked: LATER, from: LATER });
+
+    // The answer was only for a day, but the timestamp is of that day. Otherwise, no file could be checked for years
+    expect(await inFile(own, good)).toEqual([undefined, undefined, "good"]);
+    expect(await inFile(own, old)).toEqual(["expired", "revocation-unknown", "unknown"]);
+    // Whoever has stolen the key can make timestamps for any date
+    expect(await inFile(own, good, revoked)).toEqual(["expired", "revoked", "revoked"]);
+  });
+
+  it("matter for a person now, if nobody has confirmed the date", async () => {
+    // Whoever has stolen the key can say any date, and put an old answer into the file
+    const pdf = load();
+    const answer = await answerAbout(mali.certificate, root, { from: BEFORE });
+    const answers = [pdf.objects.add(new PdfStream(new PdfDict(), answer))];
+
+    pdf.catalog.set("DSS", new PdfDict({ OCSPs: answers }));
+
+    const file = await sign(pdf, { signer: mali, date: BEFORE });
+    const [found] = await checkSignatures(file, { trusted: [root.certificate], date: NOW });
+
+    expect(found.date).toEqual(BEFORE);
+    expect(found.trustProblem).toBe("revocation-unknown");
+  });
+
+  it("are found online after the timestamp was made", async () => {
+    const extensions = [may.sign, forUses("1.3.6.1.5.5.7.3.8"), more];
+    const server = await certify("Clock", { issuer: root, extensions });
+    const attributes = [saidBefore({ answers: [await answerAbout(server.certificate, root)] })];
+    const timestamp = clock(server, NOW, { attributes });
+    const file = await sign(load(), { signer: mali, timestamp });
+    const revoked = await answerAbout(server.certificate, root, { revoked: LATER, from: LATER });
+    const problemWith = async (checkRevocation: CheckOptions["checkRevocation"]) => {
+      const options = { trusted: [root.certificate], date: LATER, checkRevocation };
+
+      return (await checkSignatures(file, options))[0].timestamp?.trustProblem;
+    };
+
+    expect(await problemWith("offline")).toBeUndefined();
+    expect(await problemWith(async () => new Response(source(revoked)))).toBe("revoked");
+  });
+
   it("are found in what other programs have signed with the document", async () => {
     const extensions = [may.sign, forUses("1.3.6.1.5.5.7.3.8")];
     const server = await certify("Clock", { issuer: root, extensions });
@@ -321,7 +399,7 @@ describe("revoked certificates", () => {
   it("count from the date on that the authority says", async () => {
     const server = await certify("Clock", {
       issuer: root,
-      extensions: [may.sign, forUses("1.3.6.1.5.5.7.3.8")],
+      extensions: [may.sign, forUses("1.3.6.1.5.5.7.3.8"), neverRevoked],
     });
     const revoked = await answerAbout(owner.certificate, root, { revoked: NOW, from: LATER });
     const problemWith = async (timestamp?: Date) => {
@@ -331,7 +409,7 @@ describe("revoked certificates", () => {
       });
       const [found] = await checkSignatures(file, {
         ...{ trusted: [root.certificate], date: LATER },
-        online: async () => new Response(source(revoked)),
+        checkRevocation: async () => new Response(source(revoked)),
       });
 
       return found.trustProblem;
@@ -373,11 +451,11 @@ describe("asking authorities", () => {
     const second = serve({ [ANSWERS]: 500, [LIST]: list });
     const third = serve({ [ANSWERS]: await answerAbout(mali.certificate, root), [LIST]: 404 });
 
-    expect((await check(owner, {}, { online: first.send })).revocation).toBe("good");
+    expect((await check(owner, {}, { checkRevocation: first.send })).revocation).toBe("good");
     expect(first.asked).toEqual([`POST ${ANSWERS}`]);
-    expect((await check(owner, {}, { online: second.send })).revocation).toBe("revoked");
+    expect((await check(owner, {}, { checkRevocation: second.send })).revocation).toBe("revoked");
     expect(second.asked).toEqual([`POST ${ANSWERS}`, `GET ${LIST}`]);
-    expect((await check(owner, {}, { online: third.send })).revocation).toBe("unknown");
+    expect((await check(owner, {}, { checkRevocation: third.send })).revocation).toBe("unknown");
     expect(third.asked).toHaveLength(2);
   });
 
@@ -389,7 +467,7 @@ describe("asking authorities", () => {
       owner,
       {},
       {
-        online: async request => {
+        checkRevocation: async request => {
           if (request.method === "POST") {
             type = request.headers.get("Content-Type");
             question = new Uint8Array(await request.arrayBuffer());
@@ -411,15 +489,18 @@ describe("asking authorities", () => {
     const { asked, send } = serve({});
     const later = [await answerAbout(owner.certificate, root, { from: LATER })];
     const earlier = [await answerAbout(owner.certificate, root, { from: BEFORE, until: LATER })];
-    const online = send;
+    const checkRevocation = send;
 
-    await check(owner, { answers: later }, { online });
-    await check(mali, {}, { online });
+    const revoked = [await answerAbout(owner.certificate, root, { from: BEFORE, revoked: BEFORE })];
+
+    await check(owner, { answers: later }, { checkRevocation });
+    await check(owner, { answers: revoked }, { checkRevocation });
+    await check(mali, {}, { checkRevocation });
     await check(owner, { answers: earlier });
     expect(asked).toEqual([]);
 
     // It could have been revoked in the meantime
-    expect((await check(owner, { answers: earlier }, { online })).revocation).toBe("good");
+    expect((await check(owner, { answers: earlier }, { checkRevocation })).revocation).toBe("good");
     expect(asked).toHaveLength(2);
   });
 
@@ -433,8 +514,8 @@ describe("asking authorities", () => {
       extensions: [may.sign, more, lists],
     });
 
-    expect((await check(other, {}, { online: send })).trustProblem).toBe("unknown");
-    expect((await check(expired, {}, { online: send })).trustProblem).toBe("expired");
+    expect((await check(other, {}, { checkRevocation: send })).trustProblem).toBe("unknown");
+    expect((await check(expired, {}, { checkRevocation: send })).trustProblem).toBe("expired");
     expect(asked).toEqual([]);
   });
 
@@ -447,7 +528,7 @@ describe("asking authorities", () => {
     const file = await sign(pdf, { signer: owner });
     const found = await checkSignatures(file, {
       ...{ trusted: [root.certificate], date: NOW },
-      online: send,
+      checkRevocation: send,
     });
 
     expect(found.map(({ revocation }) => revocation)).toEqual(["good", "good"]);
@@ -458,14 +539,14 @@ describe("asking authorities", () => {
     const { asked, send } = serve({});
     const extensions = [may.sign, moreAt({ answers: "ldap://root.example" }), listAt("file:///x")];
 
-    await check(await certify("Mali", { issuer: root, extensions }), {}, { online: send });
+    await check(await certify("Mali", { issuer: root, extensions }), {}, { checkRevocation: send });
     expect(asked).toEqual([]);
   });
 
   it("does not wait for the end of an answer that has none", async () => {
     const part = new Uint8Array(1 << 20);
     let count = 0;
-    const online = async () =>
+    const checkRevocation = async () =>
       new Response(
         new ReadableStream({
           pull: stream => {
@@ -479,16 +560,16 @@ describe("asking authorities", () => {
         }),
       );
 
-    expect((await check(owner, {}, { online })).revocation).toBe("unknown");
+    expect((await check(owner, {}, { checkRevocation })).revocation).toBe("unknown");
     // Both the answer and the list are given up
     expect(count).toBeLessThan(200);
   });
 
   it("does not mind errors of the network", async () => {
-    const online = async () => {
+    const checkRevocation = async () => {
       throw new TypeError("fetch failed");
     };
 
-    expect((await check(owner, {}, { online })).revocation).toBe("unknown");
+    expect((await check(owner, {}, { checkRevocation })).revocation).toBe("unknown");
   });
 });
