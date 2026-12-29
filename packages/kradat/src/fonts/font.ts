@@ -50,8 +50,8 @@ export class Font {
   ) {}
 
   /**
-   * Read a font file: TTF, OTF, TTC or WOFF. For the looks of variable fonts, there is
-   * `@kradat/variable-fonts`.
+   * Read a font file: TTF, OTF, TTC or WOFF. For WOFF2, there is `@kradat/woff2`, and for the looks of
+   * variable fonts `@kradat/variable-fonts`.
    *
    * @param file The bytes of the file
    */

@@ -69,13 +69,14 @@ export const referencePages: ReferencePage[] = [
   },
   {
     id: "drawing",
-    order: ["Canvas", "PdfStamp", "PdfImage", "Matrix"],
+    order: ["Canvas", "PdfStamp", "PdfImage", "drawSvg", "Svg", "Matrix"],
     name: "Drawing",
-    files: ["kradat/graphics/"],
+    files: ["kradat/graphics/", "svg/"],
     title: "Canvas: draw text, images and shapes on PDF pages",
     description:
       "Every method and option for drawing on PDF pages, with types and defaults: text, images, rectangles, lines, SVG paths, stamps and groups.",
-    intro: "Text, images and shapes. Guide: [Drawing](../docs/drawing.md)",
+    intro:
+      "Text, images and shapes. `drawSvg()` is in the package `@kradat/svg`. Guide: [Drawing](../docs/drawing.md)",
   },
   {
     id: "reading",
@@ -120,14 +121,14 @@ export const referencePages: ReferencePage[] = [
   },
   {
     id: "fonts",
-    order: ["Font", "variableFont", "readAxes"],
+    order: ["Font", "readWoff2", "variableFont", "readAxes"],
     name: "Fonts",
-    files: ["kradat/fonts/", "variable-fonts/"],
+    files: ["kradat/fonts/", "woff2/", "variable-fonts/"],
     title: "Font: load fonts for PDF files",
     description:
       "Every method and option of Font, with types and defaults: font files, the 14 standard fonts, measures, and which letters a font has.",
     intro:
-      "What to write with. `variableFont()` and `readAxes()` are in the package `@kradat/variable-fonts`. Guide: [Fonts](../docs/drawing.md#fonts)",
+      "What to write with. `readWoff2()` is in the package `@kradat/woff2`, and `variableFont()` and `readAxes()` are in `@kradat/variable-fonts`. Guide: [Fonts](../docs/drawing.md#fonts)",
   },
   {
     id: "errors",
@@ -214,6 +215,7 @@ const notDocumented = new Set([
   ...["clearInterpolate", "readContent", "deref", "isName", "toDict"],
   ...["Binary", "ByteBuffer", "TrueTypeFont", "writeTables", "u16", "u32", "isDevelopment"],
   ...["CffDict", "CffOutlines", "DictOp", "GlyphGroup", "readDict", "readIndex", "subsetCff"],
+  ...["readPath", "PathOutput"],
   ...["sha1", "sha256", "sha384", "sha512"],
   ...["PdfDocument.claimStandards", "PdfAttachments.refOf", "PdfLayers.config"],
   // The parts of it that keep the file and its objects together

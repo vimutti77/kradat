@@ -81,13 +81,34 @@ export const exifOf = (orientation: number): number[] => [
   ...[0, 0, 0, 0],
 ];
 
-/** An ICC profile with nothing but what tells its kind: `RGB `, `GRAY` or `CMYK` */
-export const makeProfile = (space: string): number[] => [
-  ...[0, 0, 0, 128, 0, 0, 0, 0, 4, 0, 0, 0],
-  ...text("mntr"),
-  ...text(space),
-  ...text("XYZ "),
-  ...Array.from({ length: 12 }, () => 0),
-  ...text("acsp"),
-  ...Array.from({ length: 88 }, () => 0),
-];
+/**
+ * An ICC profile with nothing but what tells its kind: `RGB `, `GRAY` or `CMYK`.
+ *
+ * @param entries The data of each entry, one behind the other
+ */
+export function makeProfile(space: string, entries?: Record<string, readonly number[]>): number[] {
+  const all = Object.entries(entries ?? {});
+  const list: number[] = [];
+  const data: number[] = [];
+
+  for (const [name, bytes] of all) {
+    const at = 132 + all.length * 12 + data.length;
+
+    list.push(
+      ...text(name),
+      ...[at, bytes.length].flatMap(value => [0, 0, value >> 8, value & 255]),
+    );
+    data.push(...bytes);
+  }
+
+  return [
+    ...[0, 0, 0, 128, 0, 0, 0, 0, 4, 0, 0, 0],
+    ...text("mntr"),
+    ...text(space),
+    ...text("XYZ "),
+    ...Array.from({ length: 12 }, () => 0),
+    ...text("acsp"),
+    ...Array.from({ length: 88 }, () => 0),
+    ...(entries ? [0, 0, 0, all.length, ...list, ...data] : []),
+  ];
+}

@@ -4,7 +4,9 @@ import { harfbuzz } from "@kradat/plugin-harfbuzz";
 import { thaiBreak } from "@kradat/plugin-thai-break";
 import * as signing from "@kradat/sign";
 import { verifyStandards } from "@kradat/standards";
+import { drawSvg, Svg } from "@kradat/svg";
 import * as variableFonts from "@kradat/variable-fonts";
+import { readWoff2 } from "@kradat/woff2";
 import { describe, it } from "bun:test";
 import * as kradat from "kradat";
 import { readdirSync, readFileSync } from "node:fs";
@@ -23,7 +25,9 @@ const files = [
   "packages/plugin-thai-break/README.md",
   "packages/sign/README.md",
   "packages/standards/README.md",
+  "packages/svg/README.md",
   "packages/variable-fonts/README.md",
+  "packages/woff2/README.md",
   ...readdirSync("docs")
     .filter(file => file.endsWith(".md"))
     .map(file => join("docs", file)),
@@ -172,6 +176,12 @@ function samples(): Record<string, unknown> {
     thaiBreak,
     verifyStandards,
     ...signingSamples,
+    drawSvg,
+    Svg,
+    svgFile: "<svg><text>Total</text></svg>",
+    // The file is read, but it has only a few letters, and the examples need more
+    readWoff2: (file: Uint8Array) => readWoff2(file) && fontFile,
+    woff2File: readFileSync("packages/woff2/fixtures/outlines.woff2"),
     ...variableFonts,
     pdf,
     page,

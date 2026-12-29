@@ -81,6 +81,45 @@ const LINES: Case[] = [
   },
 ];
 
+const PATTERNS_AND_OUTLINES: Case[] = [
+  {
+    name: "how far a corner goes",
+    draw: page => page.drawLine({ from: FROM, to: TO, miterLimit: 0 }),
+    about: "is 1 or more, not 0",
+    outcome: "It is 10 instead",
+    instead: "9 9 l",
+  },
+  {
+    name: "the size of what is repeated",
+    draw: page =>
+      page.drawRectangle({
+        ...{ ...BOX, stroke: "#f00" },
+        fill: { pattern: () => undefined, width: Infinity, height: 5 },
+      }),
+    about: "cannot be Infinity × 5 large",
+    outcome: "It is left out",
+    instead: "10 20 30 40 re",
+  },
+  {
+    name: "the line around letters",
+    draw: page =>
+      page.drawText(["a", { text: "b", underline: true }], {
+        ...{ x: 0, y: 0 },
+        outline: { stroke: "#f00", strokeWidth: -1 },
+      }),
+    about: "cannot be -1 wide",
+    outcome: "It is 1 wide instead",
+    instead: "1 0 0 RG",
+  },
+  {
+    name: "the color of the line around letters",
+    draw: page => page.drawText("a", { x: 0, y: 0, outline: { stroke: "#red" } }),
+    about: "Not a color: #red",
+    outcome: "It is black instead",
+    instead: "0 0 0 RG",
+  },
+];
+
 const TEXTS: Case[] = [
   {
     name: "the size of a text",
@@ -392,6 +431,16 @@ const LEFT_OUT: Case[] = [
     outcome: "left out",
   },
   {
+    name: "the place of what is repeated",
+    draw: page =>
+      page.drawRectangle({
+        ...BOX,
+        fill: { pattern: () => undefined, width: 5, height: 5, x: Number.NaN },
+      }),
+    about: "Not a position or size: NaN",
+    outcome: "left out",
+  },
+  {
     name: "a circle without a radius",
     draw: page => page.drawEllipse({ x: 0, y: 0, radiusX: 5 }),
     about: "needs a radius",
@@ -459,7 +508,7 @@ const COMMENTS: Case[] = [
 ];
 
 const CASES = [
-  ...[...COLORS, ...LINES, ...TEXTS, ...TABLES],
+  ...[...COLORS, ...LINES, ...PATTERNS_AND_OUTLINES, ...TEXTS, ...TABLES],
   ...[...OTHERS, ...LEFT_OUT, ...COMMENTS],
 ];
 const { NODE_ENV } = process.env;

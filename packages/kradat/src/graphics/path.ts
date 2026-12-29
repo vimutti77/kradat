@@ -7,8 +7,16 @@ import { type Box, boxAround, type Point } from "./matrix";
 /** How far the handles of a curve are from its ends to look like a quarter of a circle */
 const CIRCLE = 0.5522847498;
 
+/** Takes the parts of an outline, one after another. */
+export interface PathOutput {
+  move(x: number, y: number): unknown;
+  line(x: number, y: number): unknown;
+  curve(x1: number, y1: number, x2: number, y2: number, x: number, y: number): unknown;
+  close(): unknown;
+}
+
 /** Draws outlines with the operators of 8.5.2, which has no arcs. */
-export class PathWriter {
+export class PathWriter implements PathOutput {
   /** The ends of lines, and where curves turn back */
   private readonly points: Point[] = [];
   /** Where closing goes back to */
@@ -99,12 +107,20 @@ export class PathWriter {
       .close();
   }
 
-  /** Draw the path of an SVG: https://www.w3.org/TR/SVG11/paths.html */
+  /** Draw the path of an SVG. */
   svg(path: string): this {
-    new SvgPath(path, this).draw();
+    readPath(path, this);
 
     return this;
   }
+}
+
+/**
+ * Read the path of an SVG: https://www.w3.org/TR/SVG11/paths.html. If there is a mistake in it,
+ * the output has got all that comes before that.
+ */
+export function readPath(path: string, out: PathOutput): void {
+  new SvgPath(path, out).draw();
 }
 
 /** A place on a curve, on one axis */
@@ -149,7 +165,7 @@ class SvgPath {
 
   constructor(
     private readonly text: string,
-    private readonly out: PathWriter,
+    private readonly out: PathOutput,
   ) {}
 
   draw(): void {

@@ -3,12 +3,16 @@ import { ObjectCopier, SharedObjects } from "../syntax/copy";
 import { PdfDict } from "../syntax/values";
 import { FontCache } from "../text/read-glyphs";
 import type { PdfPage } from "./page";
+import type { PageTree } from "./page-tree";
 import { TagPlaces } from "./tag-places";
 
 /** What the pages of a document share. */
 export class DocumentContext extends DrawingContext {
   /** The document knows them */
   pages: () => readonly PdfPage[] = () => [];
+  tree!: PageTree;
+  /** Whether something was removed that nobody should find in the file anymore */
+  isCleaned = false;
 
   /** Remember what was copied from other documents */
   private readonly copiers = new WeakMap<

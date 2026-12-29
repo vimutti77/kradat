@@ -5,16 +5,23 @@ import { directionOf } from "../fonts/bidi";
 import type { DocumentFonts } from "../fonts/document-font";
 import { isInvisible, type ShapedGlyph } from "../fonts/shaping";
 import { type PdfArray, PdfDict, PdfName, type PdfRef, PdfString } from "../syntax/values";
+import type { StrokeOptions } from "./canvas";
 import type { Color } from "./color";
 import type { ContentWriter, Resources } from "./content";
 import { type Gradient, isGradient } from "./gradient";
 import { type Box, boxAround, type Point } from "./matrix";
-import type { TextFragment, TextLayout, TextLine } from "./text-layout";
+import type { TextFragment, TextLayout, TextLine, TextStyle } from "./text-layout";
 
 /** Below the letters and thick enough for all fonts, as parts of the size */
 const UNDERLINE = { y: 0.1, height: 0.06 };
 /** Through the middle of small letters */
 const STRIKETHROUGH = { y: -0.28, height: 0.06 };
+
+/** Writes what makes the next letters look as they should */
+interface TextPaint {
+  color(color: Color | Gradient): void;
+  outline(options: StrokeOptions): void;
+}
 
 /**
  * What each gradient of a text goes over: all parts that have it together. Their height is that of
@@ -29,21 +36,30 @@ export function gradientBoxes(
 
   for (const line of layout.lines) {
     for (const { style, font, x: left, width } of line.fragments) {
-      const { color, size, rise } = style;
+      const { color, outline, size, rise } = style;
 
       // Most texts have none, so this has to be quick
-      if (isGradient(color)) {
-        corners ??= new Map();
+      if (!isGradient(color) && !outline?.stroke) {
+        continue;
+      }
 
-        const known = corners.get(color) ?? [];
-        const { ascent, descent } = font.metrics;
-        const [start, bottom] = [x + line.x + left, y + line.baseline - rise];
+      for (const [gradient, reach] of [
+        [color, 0],
+        [outline?.stroke, (outline?.strokeWidth ?? 1) / 2],
+      ] as const) {
+        if (gradient && isGradient(gradient)) {
+          corners ??= new Map();
 
-        corners.set(color, known);
-        known.push(
-          { x: start, y: bottom - (ascent * size) / 1000 },
-          { x: start + width, y: bottom - (descent * size) / 1000 },
-        );
+          const known = corners.get(gradient) ?? [];
+          const { ascent, descent } = font.metrics;
+          const [start, bottom] = [x + line.x + left, y + line.baseline - rise];
+
+          corners.set(gradient, known);
+          known.push(
+            { x: start - reach, y: bottom - (ascent * size) / 1000 - reach },
+            { x: start + width + reach, y: bottom - (descent * size) / 1000 + reach },
+          );
+        }
       }
     }
   }
@@ -53,33 +69,50 @@ export function gradientBoxes(
   );
 }
 
-/**
- * Draws text with its top left corner at a position, with y going down.
- *
- * @param setColor Writes what makes the next letters have a color
- */
+/** Draws text with its top left corner at a position, with y going down. */
 export function drawLayout(
   target: { out: ContentWriter; resources: Resources },
   fonts: DocumentFonts,
   layout: TextLayout,
   x: number,
   y: number,
-  setColor: (color: Color | Gradient) => void,
+  paint: TextPaint,
 ): void {
   const { out } = target;
-  const writer = new TextWriter(target, fonts, setColor);
-
-  if (layout.lines.some(line => line.fragments.length > 0)) {
-    out.op("BT");
-
-    for (const line of layout.lines) {
-      for (const fragment of line.fragments) {
-        writer.show(fragment, x + line.x + fragment.x, y + line.baseline);
-      }
+  let writer: TextWriter | undefined;
+  let outline: TextStyle["outline"];
+  const end = (): void => {
+    if (writer) {
+      out.op("ET");
     }
 
-    out.op("ET");
+    if (outline) {
+      out.op("Q");
+    }
+  };
+
+  for (const line of layout.lines) {
+    for (const fragment of line.fragments) {
+      if (!writer || fragment.style.outline !== outline) {
+        end();
+        outline = fragment.style.outline;
+
+        if (outline) {
+          out.op("q");
+          paint.outline(outline);
+          // Only the line, or the letters with it (table 106)
+          out.op("Tr", outline.hollow ? 1 : 2);
+        }
+
+        out.op("BT");
+        writer = new TextWriter(target, fonts, paint);
+      }
+
+      writer.show(fragment, x + line.x + fragment.x, y + line.baseline);
+    }
   }
+
+  end();
 
   for (const line of layout.lines) {
     for (const { style, width, x: left } of line.fragments) {
@@ -87,7 +120,7 @@ export function drawLayout(
         ...(style.underline ? [UNDERLINE] : []),
         ...(style.strikethrough ? [STRIKETHROUGH] : []),
       ]) {
-        setColor(style.color);
+        paint.color(style.color);
         out
           .op(
             "re",
@@ -254,7 +287,7 @@ class TextWriter {
   constructor(
     target: { out: ContentWriter; resources: Resources },
     private readonly fonts: DocumentFonts,
-    private readonly setColor: (color: Color | Gradient) => void,
+    private readonly paint: TextPaint,
   ) {
     this.out = target.out;
     this.resources = target.resources;
@@ -265,7 +298,7 @@ class TextWriter {
     const documentFont = this.fonts.get(font);
 
     if (style.color !== this.color) {
-      this.setColor(style.color);
+      this.paint.color(style.color);
       this.color = style.color;
     }
 
