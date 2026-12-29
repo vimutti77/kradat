@@ -189,7 +189,8 @@ export class PdfAnnotations implements Iterable<PdfAnnotation> {
     const inner = (size: number | undefined) => size && Math.max(0, size - 2 * padding);
     const layout = layoutText(
       content,
-      { ...style, width: inner(options.width), height: inner(options.height) },
+      // Nothing in it can have a link, so nothing should look like one
+      { ...style, width: inner(options.width), height: inner(options.height), linkStyle: false },
       context,
     );
     const width = options.width ?? layout.width + 2 * padding;

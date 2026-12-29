@@ -32,7 +32,7 @@ Not decided yet:
 - Images: JPEG 2000 as files that all programs open. Maybe with a plugin
 - Images: the exact colors when those for printing become those of screens, with their color profile. The color of
   stencils, which are black now. Images in patterns
-- Drawing: links on parts of a text, gradients, tables. SVG files with a plugin
+- Drawing: gradients, tables. SVG files with a plugin
 - Tags: take them along when pages are copied and merged. Say in the file that it follows PDF/UA. Footnotes and
   tables of contents
 - PDF/A: colors in CMYK, with a profile of the printer. Level "a", after the tags

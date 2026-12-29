@@ -19,6 +19,7 @@
     "url": "git+https://github.com/vimutti77/kradat.git",
     "directory": "packages/plugin-thai-break"
   },
+  "funding": "https://github.com/sponsors/vimutti77",
   "files": [
     "dist",
     "!dist/**/*.aot.ts",

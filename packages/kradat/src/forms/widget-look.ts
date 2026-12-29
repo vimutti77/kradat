@@ -17,7 +17,7 @@ export function drawWidget(
   frame: Frame,
   draw: (stamp: PdfStamp) => void,
 ): PdfRef {
-  const stamp = new PdfStamp(context, frame.width, frame.height);
+  const stamp = new PdfStamp(context, frame.width, frame.height, true);
 
   if (frame.turn.a !== 1) {
     stamp.dict.set("Matrix", frame.turn.toArray());

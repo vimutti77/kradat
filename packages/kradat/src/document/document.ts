@@ -6,6 +6,7 @@ import {
   layoutText,
   type TextContent,
   type TextLayout,
+  type TextLinkStyle,
   type TextOptions,
 } from "../graphics/text-layout";
 import type { PdfPlugin } from "../plugins/plugins";
@@ -42,9 +43,10 @@ export interface CreateOptions {
   /**
    * Decides about what is not as you want it, but is no reason to stop for Kradat: letters that no
    * font has, or whose writing system needs a plugin, what a standard such as PDF/A does not allow,
-   * tags in the wrong place, and images that cannot be read. Throw the error to stop. Otherwise, the
-   * letters are boxes, or without the rules of their writing system, the file does not say that it
-   * follows the standard, the tags stay where they are, and the images have no file.
+   * tags in the wrong place, images that cannot be read, and links in comments. Throw the error to
+   * stop. Otherwise, the letters are boxes, or without the rules of their writing system, the file
+   * does not say that it follows the standard, the tags stay where they are, the images have no file,
+   * and the links are only text.
    *
    * Without it, that is an error if `NODE_ENV` is `development` or `test`, and otherwise a warning
    * in the console.
@@ -61,6 +63,12 @@ export interface CreateOptions {
    * draw without a `tag`. A document without tags stays without them.
    */
   autoTag?: boolean;
+  /**
+   * How text with a `link` looks. Defaults to `auto`, which is blue and underlined. With `false`, it
+   * looks like any other text, and with `{ color, underline, … }` as you say. A text or a part of it
+   * can say something else.
+   */
+  linkStyle?: TextLinkStyle;
 }
 
 export interface LoadOptions extends Omit<CreateOptions, "tagged"> {

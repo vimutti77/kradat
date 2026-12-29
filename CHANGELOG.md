@@ -21,6 +21,8 @@ still change, and this says what you have to change then.
   that they had, or go on with the others with `continuePageLabels: true`.
 - New: [`page.readImages()`](docs/reading-text.md#images) gets the images out of a document, as JPEG and PNG files. It
   reads scans of all kinds, also those with JBIG2.
+- New: a text, or a part of it, can have a [`link`](docs/annotations.md#add-links), also on a stamp. `linkStyle` says how
+  links look.
 - All packages need Node.js 22 or later. Node.js 20 has not had any security fixes since April 2026.
 - `kradat` and `@kradat/sign` have no dependencies anymore. Encryption comes from Node.js and Bun, and browsers use
   code of Kradat.
