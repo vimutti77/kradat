@@ -486,17 +486,19 @@ except for `pdf.saveSigned()`.
 
 ### Checking signatures
 
-`checkSignatures(file)` gives a list of all signatures, the oldest one first. If the file has a password, use
-the option `password`. Each signature has:
+`checkSignatures(file)` gives a list of all signatures, the oldest one first. Options: `password`, and
+[`trustedCertificates` and `date`](signatures.md#find-out-who-it-was), to find out who it was. Each signature has:
 
 |                                 | What it is                                                                                                                                                  |
 | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `isIntact`                      | Whether nothing is wrong. That does not say [if the name is true](signatures.md#find-out-who-it-was)                                                        |
 | `problems`                      | [What is wrong](signatures.md#what-can-be-wrong): `changed`, `later-changes`, `damaged`, `wrong-certificate`, `weak`, `unsupported`                         |
+| `isTrusted`                     | Whether nothing is wrong, and somebody in `trustedCertificates` vouches for the certificate                                                                 |
+| `trustProblem`                  | [Why not](signatures.md#find-out-who-it-was): `unknown`, `expired`, `wrong-use`, `weak`, `unsupported`                                                      |
 | `certificate`                   | Whose key it was made with                                                                                                                                  |
 | `certificates`                  | All certificates that came with it                                                                                                                          |
 | `date`                          | When it was made, as the signer says                                                                                                                        |
-| `timestamp`                     | The date that a server has confirmed. It has the five above as well                                                                                         |
+| `timestamp`                     | The date that a server has confirmed. It has the seven above as well                                                                                        |
 | `type`                          | `signature`, or `timestamp` if a server has confirmed the date of the whole document                                                                        |
 | `field`                         | The name of the field that it is in                                                                                                                         |
 | `reason`, `location`, `contact` | What the signer says                                                                                                                                        |

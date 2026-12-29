@@ -4,7 +4,7 @@ import { PdfError } from "kradat";
 
 import { fitsKey, isWeak, readAlgorithm, readHash } from "./algorithms";
 import { Asn1, encode, sameBytes, Tag } from "./asn1";
-import { Certificate } from "./certificate";
+import { type Certificate, certificatesIn } from "./certificate";
 import { Id } from "./cms";
 import { digest } from "./web-crypto";
 
@@ -223,17 +223,9 @@ function attributeOf(attributes: Asn1 | undefined, type: string): Asn1 | undefin
 
 /** The certificates, without those that cannot be read, or are of another kind */
 const readAll = (list: Asn1 | undefined): Certificate[] =>
-  (list?.items ?? []).flatMap(({ tag, bytes }) => {
-    try {
-      return tag === Tag.sequence ? [new Certificate(bytes)] : [];
-    } catch (error) {
-      if (error instanceof PdfError) {
-        return [];
-      }
-
-      throw error;
-    }
-  });
+  (list?.items ?? []).flatMap(({ tag, bytes }) =>
+    tag === Tag.sequence ? certificatesIn(bytes) : [],
+  );
 
 /** Find the certificate that a signature names: by who issued it, or by a hash of its key. */
 function findSigner(certificates: readonly Certificate[], signer: Asn1): Certificate | undefined {

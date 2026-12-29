@@ -104,8 +104,8 @@ for (const page of PdfDocument.load(file).pages) {
 - **Show pages, or turn them into pictures.** That takes a viewer.
   [This is how with PDF.js](https://vimutti77.github.io/kradat/guides/documents.html#show-it-on-a-web-page).
 - **Read scans.** Text in a picture needs text recognition.
-- **Say if a certificate can be trusted.** It checks if a document is as it was signed, but not if the name of the
-  signer is true.
+- **Say if a certificate was revoked.** It checks who has signed a document, and if somebody that you trust vouches for
+  them. But it does not ask if they still do.
 
 ## Other libraries
 

@@ -61,7 +61,9 @@ export async function run(load) {
 
   const signer = await readP12(p12, "secret");
   const signed = await sign(copy, { signer, reason: "Approved" });
-  const [check] = await checkSignatures(signed);
+  const [check] = await checkSignatures(signed, {
+    trustedCertificates: signer.certificates.slice(1),
+  });
   const merged = PdfDocument.merge([signed, PdfDocument.create()]);
   const attachment = merged.attachments.get("bill.xml")?.data ?? new Uint8Array(0);
   const archive = PdfDocument.create({ tagged: true });
@@ -101,6 +103,6 @@ export async function run(load) {
     standards: [kept, refused, notKept],
     webFont: [Font.load(webFont).supports("A"), webFont.join()],
     look: [readAxes(variableFile), bold.name, width],
-    signature: [check.isIntact, check.reason, check.certificate?.name],
+    signature: [check.isTrusted, check.reason, check.certificate?.name],
   };
 }

@@ -16,7 +16,7 @@ What is done and what comes next, in this order.
 - [x] Annotations: links, highlights, notes and answers to them, text boxes, stamps, lines and shapes, files
 - [x] Forms: read, fill, create, flatten and merge fields, and buttons that send, empty or print a form
 - [x] Signatures: `@kradat/sign`, with timestamps
-- [x] Checking signatures: who signed, and if the document was changed after that
+- [x] Checking signatures: who signed, if somebody trusted vouches for them, and if the document was changed after that
 - [x] Text from right to left, and Arabic, Khmer and the scripts of India: `@kradat/plugin-harfbuzz`
 - [x] [PDF/A](pdf-a.md), the standard for documents that are kept for years. Also with an invoice for computers
       attached, such as Factur-X and the e-Tax invoice of Thailand: `@kradat/standards`
@@ -32,7 +32,7 @@ Nothing is decided. The ideas are below.
 
 Not decided yet:
 
-- Signatures: check if a certificate can be trusted, or was revoked
+- Signatures: check if a certificate was revoked, and add what others need to check that years later
 - Images: the exact colors when those for printing become those of screens, with their color profile
 - Images: draw WebP files. Until then, that takes a plugin
 - Images: make those in a document smaller, for files that are too large to send

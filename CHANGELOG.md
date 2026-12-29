@@ -120,6 +120,8 @@ still change, and this says what you have to change then.
   until no memory was left.
 - A link that a stamp gets later is no longer in the corner of a page if the drawing with the stamp was left out.
 - An empty path with a gradient no longer covers all of the page, and a `scale` that is not a number no longer damages it.
+- New: `checkSignatures()` finds out if [somebody that you trust](docs/signatures.md#find-out-who-it-was) vouches for who has
+  signed, with the option `trustedCertificates`.
 - New: comments can have [answers](docs/annotations.md#read-change-and-remove) with `annotation.reply()`, and `addFile()` puts
   a file on a page. `annotation.file` reads one.
 - Flattening comments leaves files on a page as they are, like links. Only their paper clip was left, and nobody could open
