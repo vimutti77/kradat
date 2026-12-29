@@ -9,19 +9,22 @@ const CIRCLE = 0.5522847498;
 
 /** Draws outlines with the operators of 8.5.2, which has no arcs. */
 export class PathWriter {
-  /** The ends of lines, and the handles of curves */
+  /** The ends of lines, and where curves turn back */
   private readonly points: Point[] = [];
+  /** Where closing goes back to */
+  private start: Point = { x: 0, y: 0 };
 
   constructor(private readonly out: ContentWriter) {}
 
-  /** A box that all of it is in. That of a curve can be larger than the curve. */
+  /** The smallest box around it, without the width of its line. */
   get box(): Box {
     return boxAround(this.points);
   }
 
   move(x: number, y: number): this {
     this.out.op("m", x, y);
-    this.points.push({ x, y });
+    this.start = { x, y };
+    this.points.push(this.start);
 
     return this;
   }
@@ -34,14 +37,25 @@ export class PathWriter {
   }
 
   curve(x1: number, y1: number, x2: number, y2: number, x: number, y: number): this {
+    const from = this.points.at(-1) ?? { x, y };
+
     this.out.op("c", x1, y1, x2, y2, x, y);
-    this.points.push({ x: x1, y: y1 }, { x: x2, y: y2 }, { x, y });
+
+    for (const at of [...turnsOf(from.x, x1, x2, x), ...turnsOf(from.y, y1, y2, y)]) {
+      this.points.push({
+        x: curveAt(at, from.x, x1, x2, x),
+        y: curveAt(at, from.y, y1, y2, y),
+      });
+    }
+
+    this.points.push({ x, y });
 
     return this;
   }
 
   close(): this {
     this.out.op("h");
+    this.points.push(this.start);
 
     return this;
   }
@@ -51,7 +65,7 @@ export class PathWriter {
 
     if (!(r > 0)) {
       this.out.op("re", x, y, width, height);
-      this.points.push({ x, y }, { x: x + width, y: y + height });
+      this.points.push({ x: x + width, y: y + height }, { x, y });
 
       return this;
     }
@@ -87,6 +101,23 @@ export class PathWriter {
 
     return this;
   }
+}
+
+/** A place on a curve, on one axis */
+const curveAt = (at: number, a: number, b: number, c: number, d: number): number =>
+  (1 - at) ** 3 * a + 3 * (1 - at) ** 2 * at * b + 3 * (1 - at) * at ** 2 * c + at ** 3 * d;
+
+/** Where a curve turns back on one axis: there, its derivative is 0. */
+function turnsOf(a: number, b: number, c: number, d: number): number[] {
+  const [square, linear, rest] = [d - a + 3 * (b - c), 2 * (a - 2 * b + c), b - a];
+  const root = Math.sqrt(linear ** 2 - 4 * square * rest);
+  const turns =
+    Math.abs(square) < 1e-9
+      ? [-rest / linear]
+      : [(-linear + root) / (2 * square), (-linear - root) / (2 * square)];
+
+  // Not a number if it does not turn back
+  return turns.filter(at => at > 0 && at < 1);
 }
 
 /** How many numbers each command takes */

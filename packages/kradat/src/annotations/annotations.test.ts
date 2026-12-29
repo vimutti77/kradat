@@ -254,6 +254,15 @@ describe("adding annotations", () => {
     expect(rounded(right.box)).toEqual(rounded(left.box));
     expect(left.contents).toBe("Hello\nyou");
     expect(textOf(left.dict.string("DA")!.bytes)).toBe("/Helv 12 Tf 0 0 0 rg");
+
+    // What others write into it can have only one color
+    const { dict } = page.annotations.addTextBox("Hello", {
+      x: 10,
+      y: 10,
+      color: { linear: ["#f00", "#00f"] },
+    });
+
+    expect(textOf(dict.string("DA")!.bytes)).toBe("/Helv 12 Tf 1 0 0 rg");
   });
 
   it("adds notes and stamps", () => {
