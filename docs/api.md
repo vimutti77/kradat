@@ -311,17 +311,18 @@ Each kind has a class of its own, and some have more:
 
 ## Fonts, images and measures
 
-|                       | What it does                                                                                                     |
-| --------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `Font.load(file)`     | [Read a font file](drawing.md#fonts): TTF, OTF, TTC or WOFF. Options: `face` in a TTC file, `subset`             |
-| `Font.standard(name)` | One of the 14 standard fonts                                                                                     |
-| `font.supports(text)` | Whether it has all letters of a text. `missing(text)` gives those that it does not have                          |
-| `font.name`           | Such as `NotoSans-Bold`                                                                                          |
-| `font.metrics`        | `ascent`, `descent`, `lineGap`, `capHeight`, `xHeight` and others, in 1/1000 of the size                         |
-| `font.bytes`          | The font file. Also `subset`                                                                                     |
-| `PdfImage.load(file)` | Read a JPEG or PNG file, to draw it often. It has a `width` and a `height` in pixels                             |
-| `mm(10)`, `inch(1)`   | Turn millimeters and inches into points                                                                          |
-| `Matrix`              | For `transform` of a group: `translate()`, `scale()`, `rotate()`, `then()`, `inverse`, `apply()`, `applyToBox()` |
+|                       | What it does                                                                                                                      |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `Font.load(file)`     | [Read a font file](drawing.md#fonts): TTF, OTF, TTC or WOFF. Options: `axes`, `face` in a TTC file, `subset`                      |
+| `Font.standard(name)` | One of the 14 standard fonts                                                                                                      |
+| `font.supports(text)` | Whether it has all letters of a text. `missing(text)` gives those that it does not have                                           |
+| `font.name`           | Such as `NotoSans-Bold`                                                                                                           |
+| `font.axes`           | What the [`axes` of a variable font](drawing.md#one-file-for-many-looks) are, each with `tag`, `name`, `min`, `default` and `max` |
+| `font.metrics`        | `ascent`, `descent`, `lineGap`, `capHeight`, `xHeight` and others, in 1/1000 of the size                                          |
+| `font.bytes`          | The font file. Also `subset`                                                                                                      |
+| `PdfImage.load(file)` | Read a JPEG or PNG file, to draw it often. It has a `width` and a `height` in pixels                                              |
+| `mm(10)`, `inch(1)`   | Turn millimeters and inches into points                                                                                           |
+| `Matrix`              | For `transform` of a group: `translate()`, `scale()`, `rotate()`, `then()`, `inverse`, `apply()`, `applyToBox()`                  |
 
 The [standard fonts](drawing.md#standard-fonts) are `Helvetica`, `Helvetica-Bold`, `Helvetica-Oblique`,
 `Helvetica-BoldOblique`, `Times-Roman`, `Times-Bold`, `Times-Italic`, `Times-BoldItalic`, `Courier`,

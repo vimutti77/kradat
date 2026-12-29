@@ -10,8 +10,9 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { deflateSync } from "node:zlib";
 
-import { makeTrueType } from "./make-font";
+import { type GlyphSource, joinTables, makeTrueType, trueTypeTables } from "./make-font";
 import { makePng } from "./make-image";
+import { makeFvar } from "./make-variable-font";
 
 const { Font, PdfDocument } = kradat;
 const files = [
@@ -30,7 +31,7 @@ const chars = [...new Set(docs.map(({ text }) => text).join("") + "… มะล
   char => char > " ",
 );
 const box: [number, number, number, number] = [0, 0, 400, 500];
-const fontFile = makeTrueType([
+const glyphs: GlyphSource[] = [
   { width: 500 },
   { chars: " ", width: 300 },
   // PDF/A wants to see something for each letter
@@ -39,7 +40,14 @@ const fontFile = makeTrueType([
     width: /\p{M}/u.test(char) ? 0 : 500,
     box,
   })),
-]);
+];
+const fontFile = makeTrueType(glyphs);
+
+/** A font with a weight from 100 to 900 */
+const variableFontFile = joinTables({
+  ...trueTypeTables(glyphs),
+  fvar: makeFvar([{ tag: "wght", min: 100, usual: 400, max: 900 }]),
+});
 
 /** A document with a form that is not filled in. */
 function makeForm(): Uint8Array {
@@ -146,6 +154,7 @@ function samples(): Record<string, unknown> {
     formFile: makeForm(),
     contractFile,
     fontFile,
+    variableFontFile,
     font: Font.load(fontFile),
     japaneseFont: Font.load(fontFile),
     logo,

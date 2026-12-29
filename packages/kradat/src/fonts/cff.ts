@@ -3,7 +3,7 @@
  * in PDF files (Adobe Technical Note 5176).
  */
 
-import { Binary } from "./binary";
+import { Binary, u32 } from "./binary";
 import { cffCharset, cffStrings } from "./cff-strings";
 import { type FlatCharstring, flattenCharstring } from "./charstring";
 import { type Encoding, namedEncoding } from "./encodings";
@@ -21,6 +21,10 @@ export const DictOp = {
   Subrs: 19,
   DefaultWidth: 20,
   NominalWidth: 21,
+  /** Only in CFF2, as the next two */
+  VariationIndex: 22,
+  Blend: 23,
+  VariationStore: 24,
   IsFixedPitch: 0x0c01,
   ItalicAngle: 0x0c02,
   FontMatrix: 0x0c07,
@@ -50,7 +54,18 @@ export interface GlyphGroup {
   nominalWidth: number;
 }
 
-export class CffFont implements FontFile {
+/** What is needed to write some of the glyphs into another font */
+export interface CffOutlines {
+  readonly name: string;
+  readonly top: CffDict;
+  readonly groups: readonly GlyphGroup[];
+  /** The number of the group a glyph belongs to. */
+  groupOf(glyph: number): number;
+  /** The outline of a glyph, without calls of subroutines. */
+  outline(glyph: number): FlatCharstring;
+}
+
+export class CffFont implements FontFile, CffOutlines {
   readonly name: string;
   readonly top: CffDict;
   /** Whether glyphs have numbers (CIDs) instead of names */
@@ -62,7 +77,7 @@ export class CffFont implements FontFile {
   private readonly globalSubrs: Uint8Array[];
   private readonly charstrings: Uint8Array[];
   private lazyCharset?: number[];
-  private lazyGroups?: Uint8Array;
+  private lazyGroups?: Uint16Array;
   private lazyGlyphs?: GlyphIndex;
   private lazyCids?: Map<number, number>;
   private lazyEncoding?: Encoding;
@@ -134,32 +149,9 @@ export class CffFont implements FontFile {
       return 0;
     }
 
-    this.lazyGroups ??= this.readSelect(this.offset(DictOp.FontSelect));
+    this.lazyGroups ??= readSelect(this.file, this.offset(DictOp.FontSelect), this.glyphCount);
 
     return Math.min(this.lazyGroups[glyph], this.groups.length - 1);
-  }
-
-  private readSelect(at: number): Uint8Array {
-    const { file, glyphCount } = this;
-
-    if (file.u8(at) !== 3) {
-      const groups = new Uint8Array(glyphCount);
-
-      groups.set(file.part(at + 1, glyphCount).bytes);
-
-      return groups;
-    }
-
-    const groups = new Uint8Array(glyphCount);
-    const ranges = file.u16(at + 1);
-
-    for (let i = 0; i < ranges; i++) {
-      const range = at + 3 + i * 3;
-
-      groups.fill(file.u8(range + 2), file.u16(range), file.u16(range + 3));
-    }
-
-    return groups;
   }
 
   /** The string numbers of the glyph names, or the CIDs of the glyphs. */
@@ -314,17 +306,50 @@ export class CffFont implements FontFile {
 
 const latin1 = (bytes: Uint8Array | undefined): string => String.fromCharCode(...(bytes ?? []));
 
-function readIndex(file: Binary, at: number): { items: Uint8Array[]; end: number } {
-  const count = file.u16(at);
+/** The group of each glyph */
+export function readSelect(file: Binary, at: number, glyphCount: number): Uint16Array {
+  const groups = new Uint16Array(glyphCount);
+  const format = file.u8(at);
 
-  if (count === 0) {
-    return { items: [], end: at + 2 };
+  if (format !== 3 && format !== 4) {
+    groups.set(file.part(at + 1, glyphCount).bytes);
+
+    return groups;
   }
 
-  const size = file.u8(at + 2);
+  // Format 4 is the same with larger numbers. Only CFF2 has it
+  const [glyphSize, groupSize] = format === 3 ? [2, 1] : [4, 2];
+  const ranges = Math.min(file.uint(at + 1, glyphSize), file.length);
+
+  for (let i = 0; i < ranges; i++) {
+    const range = at + 1 + glyphSize + i * (glyphSize + groupSize);
+
+    groups.fill(
+      file.uint(range + glyphSize, groupSize),
+      file.uint(range, glyphSize),
+      file.uint(range + glyphSize + groupSize, glyphSize),
+    );
+  }
+
+  return groups;
+}
+
+/** @param countSize How many bytes the number of items has */
+export function readIndex(
+  file: Binary,
+  at: number,
+  countSize = 2,
+): { items: Uint8Array[]; end: number } {
+  const count = at ? file.uint(at, countSize) : 0;
+
+  if (count === 0 || count > file.length) {
+    return { items: [], end: at + countSize };
+  }
+
+  const size = file.u8(at + countSize);
   // Offsets count from 1
-  const data = at + 2 + (count + 1) * size;
-  const offset = (i: number) => data + file.uint(at + 3 + i * size, size);
+  const data = at + countSize + (count + 1) * size;
+  const offset = (i: number) => data + file.uint(at + countSize + 1 + i * size, size);
   const items: Uint8Array[] = [];
 
   for (let i = 0; i < count; i++) {
@@ -334,21 +359,41 @@ function readIndex(file: Binary, at: number): { items: Uint8Array[]; end: number
   return { items, end: offset(count) };
 }
 
-export function readDict(bytes: Uint8Array = new Uint8Array(0)): CffDict {
+/**
+ * @param weightsOf How much each change counts that a part of the variations has. Only for CFF2
+ */
+export function readDict(
+  bytes: Uint8Array = new Uint8Array(0),
+  weightsOf?: (index: number) => readonly number[],
+): CffDict {
   const file = new Binary(bytes);
   const dict: CffDict = new Map();
   let values: number[] = [];
+  let weights = weightsOf?.(0) ?? [];
+  let isVaried = false;
   let start = 0;
   let at = 0;
 
   while (at < bytes.length) {
     const byte = bytes[at++];
 
-    if (byte <= 21) {
+    if (weightsOf && byte === DictOp.Blend) {
+      blend(values, weights);
+      isVaried = true;
+    } else if (byte <= 21 || (weightsOf && byte <= DictOp.VariationStore)) {
       const op = byte === 12 ? 0x0c00 + file.u8(at++) : byte;
 
-      dict.set(op, { values, raw: bytes.subarray(start, at) });
+      dict.set(op, {
+        values,
+        raw: isVaried ? writeEntry(op, values) : bytes.subarray(start, at),
+      });
+
+      if (weightsOf && op === DictOp.VariationIndex) {
+        weights = weightsOf(values[0] ?? 0);
+      }
+
       values = [];
+      isVaried = false;
       start = at;
     } else if (byte === 28) {
       values.push(file.i16(at));
@@ -371,6 +416,62 @@ export function readDict(bytes: Uint8Array = new Uint8Array(0)): CffDict {
   }
 
   return dict;
+}
+
+/**
+ * Add the changes to numbers of CFF2. The stack has the numbers, the changes of each of them, and how
+ * many numbers there are.
+ */
+export function blend(stack: number[], weights: readonly number[]): void {
+  const count = stack.pop() ?? 0;
+  const start = stack.length - count * (weights.length + 1);
+
+  if (start < 0 || count < 0) {
+    // The font is damaged
+    return;
+  }
+
+  for (let i = 0; i < count; i++) {
+    for (const [change, weight] of weights.entries()) {
+      stack[start + i] += stack[start + count + i * weights.length + change] * weight;
+    }
+  }
+
+  stack.length = start + count;
+}
+
+/** Entries where each number is the step from the one before: distances that hints keep */
+const STEPS = new Set([6, 7, 8, 9, 0x0c0c, 0x0c0d]);
+/** Entries that are not in the units of the font: BlueScale and ExpansionFactor */
+const FACTORS = new Set([0x0c09, 0x0c12]);
+
+/** Write an entry of a dictionary. Distances get whole numbers. */
+export function writeEntry(op: number, values: readonly number[]): Uint8Array {
+  let at = 0;
+  const numbers = values.flatMap(value => {
+    if (FACTORS.has(op)) {
+      return writeReal(value);
+    }
+
+    const before = STEPS.has(op) ? at : 0;
+
+    at = before + value;
+
+    return [29, ...u32(Math.round(at) - Math.round(before))];
+  });
+
+  return Uint8Array.from([...numbers, ...(op >= 0x0c00 ? [12, op & 0xff] : [op])]);
+}
+
+function writeReal(value: number): number[] {
+  const digits = Array.from(value.toFixed(6), char => "0123456789.   -".indexOf(char));
+
+  digits.push(15, 15);
+
+  return [
+    30,
+    ...Array.from({ length: digits.length >> 1 }, (_, i) => digits[i * 2] * 16 + digits[i * 2 + 1]),
+  ];
 }
 
 /** Decimal numbers have a digit or a sign in every four bits */

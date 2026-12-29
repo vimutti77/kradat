@@ -5,7 +5,7 @@ What is done and what comes next, in this order.
 ## Done
 
 - [x] Objects and files: reading, repair, encryption, writing, incremental updates
-- [x] Fonts: TrueType, OpenType, the 14 standard fonts, subsets, marks and joined letters
+- [x] Fonts: TrueType, OpenType, variable fonts, the 14 standard fonts, subsets, marks and joined letters
 - [x] Documents: pages, merging, information, bookmarks, attachments, layers
 - [x] Drawing: text, shapes, images, stamps, pages
 - [x] Reading and finding text
@@ -35,7 +35,7 @@ Not decided yet:
 - Tags: take them along when pages are copied and merged. Say in the file that it follows PDF/UA. Footnotes and
   tables of contents
 - PDF/A: colors in CMYK, with a profile of the printer. Level "a", after the tags
-- Fonts: instances of variable fonts. WOFF2 with a plugin
+- Fonts: WOFF2 with a plugin
 - Annotations: add drawn lines, shapes and attached files. Read the answers to comments
 - Forms: buttons that do something
 - Layers: remove the hidden ones for good

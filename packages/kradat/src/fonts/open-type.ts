@@ -114,6 +114,8 @@ export class OpenTypeShaper {
 
     const slots = letters.map(letter => this.slotOf(letter, direction));
 
+    // What a look of a variable font needs comes before everything else
+    this.substitution?.apply(slots, script, ["rvrn"]);
     this.substitution?.apply(slots, script, features);
 
     // It has done its work, and must not be seen

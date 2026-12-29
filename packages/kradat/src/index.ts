@@ -62,6 +62,7 @@ export type { PdfTextField } from "./forms/text-field";
 export type { PdfCheckbox, PdfRadioGroup } from "./forms/toggle-fields";
 export type { MarkStyle } from "./forms/marks";
 export { Font, type FontOptions } from "./fonts/font";
+export type { AxisValues, FontAxis } from "./fonts/variations";
 export type { FontMetrics } from "./fonts/metrics";
 export type { TextDirection } from "./fonts/bidi";
 export type { FontFeatures, ShapedGlyph, TextAround, TextShaper } from "./fonts/shaping";

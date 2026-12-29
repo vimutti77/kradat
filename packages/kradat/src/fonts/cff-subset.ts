@@ -2,7 +2,7 @@
 
 import { ByteBuffer } from "../syntax/bytes";
 import { u16, u32 } from "./binary";
-import { type CffDict, type CffFont, DictOp } from "./cff";
+import { type CffDict, type CffOutlines, DictOp } from "./cff";
 import { cffStrings } from "./cff-strings";
 
 /** A number in a dictionary, always with five bytes, so that offsets do not change the size */
@@ -52,7 +52,7 @@ const text = (value: string): Uint8Array => Uint8Array.from(value, char => char.
  * @param glyphs The glyphs the new font has, in their order there. The first one must be 0.
  * The same glyph can come more than once
  */
-export function subsetCff(font: CffFont, glyphs: readonly number[]): Uint8Array {
+export function subsetCff(font: CffOutlines, glyphs: readonly number[]): Uint8Array {
   const used = [...new Set(glyphs.map(glyph => font.groupOf(glyph)))];
   const ownStrings = cffStrings().length;
   const name = font.name || "Font";
@@ -71,7 +71,7 @@ export function subsetCff(font: CffFont, glyphs: readonly number[]): Uint8Array 
   const hints = used.map(group =>
     Uint8Array.from(
       [...font.groups[group].hints].flatMap(([op, { raw }]) =>
-        op === DictOp.Subrs ? [] : [...raw],
+        op === DictOp.Subrs || op === DictOp.VariationIndex ? [] : [...raw],
       ),
     ),
   );
