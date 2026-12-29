@@ -41,6 +41,7 @@ A `PdfDocument`. Guide: [Documents and pages](documents.md)
 | `pdf.isSigned`                  | Whether the document has a signature                                                 |
 | `pdf.saveSigned(options, sign)` | Save with a signature that you make. [`@kradat/sign`](#signing) does that for you    |
 | `pdf.version`                   | The version of PDF that the file has                                                 |
+| `pdf.standard` ✎                | The [PDF/A](pdf-a.md) standard that it follows. Set `PDF/A-2u` or `PDF/A-3u`         |
 
 The `permissions` are `print`, `printHighQuality`, `modify`, `copy`, `annotate`, `fillForms`,
 `accessibility` and `assemble`. The `algorithm` is `aes-256`, `aes-128` or `rc4-128`.
@@ -69,14 +70,16 @@ A `size` is `a0` to `a6`, `b4`, `b5`, `letter`, `legal`, `tabloid`, or `{ width,
 
 `pdf.info` is a `PdfInfo`.
 
-|                        | What it is                                                         |
-| ---------------------- | ------------------------------------------------------------------ |
-| `pdf.language` ✎       | The language of the text, such as `en-US`                          |
-| `pdf.direction` ✎      | `ltr`, or `rtl` for [right to left](drawing.md#from-right-to-left) |
-| `pdf.info.title` ✎     | Also `author`, `subject`, `keywords`, `creator` and `producer`     |
-| `pdf.info.created` ✎   | A `Date`. Also `modified`                                          |
-| `pdf.info.get(name)`   | Any other entry. `info.set(name, value)` changes it                |
-| `pdf.info.createXmp()` | Add metadata in the format XMP, if the document has none           |
+|                                     | What it is                                                                                  |
+| ----------------------------------- | ------------------------------------------------------------------------------------------- |
+| `pdf.language` ✎                    | The language of the text, such as `en-US`                                                   |
+| `pdf.direction` ✎                   | `ltr`, or `rtl` for [right to left](drawing.md#from-right-to-left)                          |
+| `pdf.info.title` ✎                  | Also `author`, `subject`, `keywords`, `creator` and `producer`                              |
+| `pdf.info.created` ✎                | A `Date`. Also `modified`                                                                   |
+| `pdf.info.get(name)`                | Any other entry. `info.set(name, value)` changes it                                         |
+| `pdf.info.createXmp()`              | Add metadata in the format XMP, if the document has none                                    |
+| `pdf.info.getProperties(namespace)` | The properties of a standard such as [Factur-X](pdf-a.md#invoices-for-people-and-computers) |
+| `pdf.info.setProperties(options)`   | Set them: `namespace`, `prefix`, `description`, `values`                                    |
 
 ### Bookmarks
 
@@ -336,6 +339,7 @@ What a caller can cause is a `PdfError`. Its `code` tells the cases apart:
 | `unsupported`    | The file or the text needs something that Kradat cannot do    |
 | `missing-glyph`  | The fonts do not have all letters of a text                   |
 | `invalid-use`    | The call is not possible now, or not with these arguments     |
+| `standard`       | Something in the document is not allowed in [PDF/A](pdf-a.md) |
 | `foreign-object` | An object of one document was put into another                |
 | `too-large`      | Unpacked data is larger than allowed                          |
 | `network`        | A server did not answer as it should                          |

@@ -9,6 +9,9 @@ still change, and this says what you have to change then.
   have them, and `tag` and `alt` say what a drawing is.
 - What is drawn on a document that has tags gets one too, so that screen readers find it. Tags go together with the page
   or the comment that they are for.
+- New: [PDF/A](docs/pdf-a.md), for documents that are kept for years, and for invoices with XML such as Factur-X.
+  `pdf.standard = "PDF/A-3u"` makes them, and `save()` says what is not allowed.
+- The signs in check boxes are drawn, and do not need the font ZapfDingbats anymore.
 
 ## 0.1.0
 

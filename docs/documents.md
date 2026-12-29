@@ -120,6 +120,10 @@ for (const { name, data } of pdf.attachments) {
 }
 ```
 
+## Documents to keep
+
+`pdf.standard = "PDF/A-3u"` makes documents for archives. [PDF/A](pdf-a.md) says what they need.
+
 ## Errors
 
 What a caller can cause is a `PdfError`. Its `code` tells [the cases](api.md#errors) apart:

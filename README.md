@@ -127,7 +127,7 @@ it, or only through its low-level objects.
 | WOFF2 fonts                       | –       | –                | ✓                  | ✓                         | ✓                  | –              |
 | Draw SVG files                    | paths   | paths            | paths              | ✓                         | paths              | as a picture   |
 | Draw HTML                         | –       | –                | –                  | –                         | –                  | in browsers    |
-| PDF/A                             | –       | –                | –                  | ✓                         | ✓                  | –              |
+| PDF/A                             | ✓       | –                | –                  | ✓                         | ✓                  | –              |
 | Tags for screen readers           | ✓       | –                | –                  | –                         | ✓                  | –              |
 
 Compared in December 2026, with LibPDF 0.5.4, pdf-lib 1.17.1, @cantoo/pdf-lib 2.11.1, PDFKit 0.21.0 and jsPDF 4.2.1.
@@ -154,6 +154,7 @@ Guides:
 - [Forms](docs/forms.md): fill in, add, read and flatten fields
 - [Tags for screen readers](docs/accessibility.md): say what is a title, a list or a table
 - [Signatures](docs/signatures.md): sign with a certificate, and check who has signed
+- [PDF/A](docs/pdf-a.md): documents to keep, and invoices for people and computers
 
 | Package                                                             | What it is for                 |
 | ------------------------------------------------------------------- | ------------------------------ |

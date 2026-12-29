@@ -27,10 +27,16 @@ const docs = files.map(file => ({ file, text: readFileSync(file, "utf8") }));
 const chars = [...new Set(docs.map(({ text }) => text).join("") + "… มะลิ ใจดี")].filter(
   char => char > " ",
 );
+const box: [number, number, number, number] = [0, 0, 400, 500];
 const fontFile = makeTrueType([
   { width: 500 },
   { chars: " ", width: 300 },
-  ...chars.map(char => ({ chars: char, width: /\p{M}/u.test(char) ? 0 : 500 })),
+  // PDF/A wants to see something for each letter
+  ...chars.map(char => ({
+    chars: char,
+    width: /\p{M}/u.test(char) ? 0 : 500,
+    box,
+  })),
 ]);
 
 /** A document with a form that is not filled in. */

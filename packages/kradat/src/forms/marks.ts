@@ -1,21 +1,22 @@
 /** The signs in check boxes and radio buttons (ISO 32000-1, 12.7.4.2). */
 
-import { Font } from "../fonts/font";
 import type { Canvas } from "../graphics/canvas";
 import type { Color } from "../graphics/color";
-import { layoutText } from "../graphics/text-layout";
 import { drawFrame, type Frame, innerBox } from "./frame";
 
 export type MarkStyle = "check" | "cross" | "circle" | "square" | "diamond" | "star";
 
-/** Files name a sign by its code in the font ZapfDingbats */
-const SIGNS: Record<MarkStyle, readonly [code: string, char: string]> = {
-  check: ["4", "\u2714"],
-  cross: ["8", "\u2718"],
-  circle: ["l", "\u25cf"],
-  square: ["n", "\u25a0"],
-  diamond: ["u", "\u25c6"],
-  star: ["H", "\u2605"],
+/**
+ * Files name a sign by its code in the font ZapfDingbats. The font itself is not needed, and
+ * documents for years to come must not need it. So the signs are drawn, 100 wide and high.
+ */
+const SIGNS: Record<MarkStyle, readonly [code: string, path: string]> = {
+  check: ["4", "M0 56L15 41L37 63L85 5L100 17L39 95Z"],
+  cross: ["8", "M0 14L14 0L50 36L86 0L100 14L64 50L100 86L86 100L50 64L14 100L0 86L36 50Z"],
+  circle: ["l", ""],
+  square: ["n", "M0 0H100V100H0Z"],
+  diamond: ["u", "M50 0L100 50L50 100L0 50Z"],
+  star: ["H", "M50 0L62 36L100 36L69 59L81 95L50 73L19 95L31 59L0 36L38 36Z"],
 };
 
 const isStyle = (name: string): name is MarkStyle => Object.hasOwn(SIGNS, name);
@@ -58,15 +59,13 @@ export function drawButton(canvas: Canvas, frame: Frame, look: MarkLook, isOn: b
     return;
   }
 
-  const font = Font.standard("ZapfDingbats");
-  const sample = layoutText(SIGNS[style][1], { font, size: 100, color });
-  // The signs are about as high as 7 tenths of the font size
-  const size = look.size || Math.min(height / 0.8, (100 * width) / sample.width);
-  const layout = layoutText(SIGNS[style][1], { font, size, color });
+  // The signs of the font are about as high as 7 tenths of its size
+  const side = look.size ? look.size * 0.7 : Math.min(width, height) * 0.85;
 
-  canvas.drawText(layout, {
-    x: (frame.width - layout.width) / 2,
-    y: frame.height / 2 + size * 0.35,
-    baseline: true,
+  canvas.drawPath(SIGNS[style][1], {
+    x: (frame.width - side) / 2,
+    y: (frame.height - side) / 2,
+    scale: side / 100,
+    fill: color,
   });
 }
