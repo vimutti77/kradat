@@ -19,7 +19,7 @@ import type { Color } from "./color";
 import { type Gradient, isGradient } from "./gradient";
 import { breakLinesInParts, charactersOf } from "./line-break";
 import { MissingLetters } from "./missing-text";
-import { textSizeOf } from "./values";
+import { textNumberOf, textSizeOf } from "./values";
 
 /** A font, or the name of one of the 14 standard fonts */
 export type FontChoice = Font | StandardFontName;
@@ -275,20 +275,55 @@ function resolveStyle(
     color: own && isGradient(own) ? { ...own } : (get("color") ?? "#000"),
     underline: get("underline") ?? false,
     strikethrough: get("strikethrough") ?? false,
-    letterSpacing: get("letterSpacing") ?? 0,
-    rise: get("rise") ?? 0,
+    letterSpacing: textNumberOf(get("letterSpacing"), "letterSpacing", reporter) ?? 0,
+    rise: textNumberOf(get("rise"), "rise", reporter) ?? 0,
     features: get("features") ?? {},
     link: get("link"),
   };
 }
 
-/** Lay out text. */
+/**
+ * What is left of texts whose next line is higher than all of the space that there was. The value says
+ * whether anybody was told about it.
+ */
+const hadNoSpace = new WeakMap<object, boolean>();
+
+/**
+ * Lay out text. The `rest` of a text gets a line at least if there was no space for it before.
+ * Otherwise, going on with it would take new pages forever.
+ */
 export function layoutText(
   content: TextContent,
   options: TextOptions = {},
   context: TextContext = {},
 ): TextLayout {
+  const text = new Layout(content, options, context);
+  const layout = text.result();
+  const isTold = typeof content === "string" ? undefined : hadNoSpace.get(content);
+
+  return isTold === undefined || layout.lines.length > 0 ? layout : text.forced(isTold);
+}
+
+/** Lay out as much of a text as there is space for, which can be nothing. */
+export function fitText(
+  content: TextContent,
+  options: TextOptions,
+  context: TextContext,
+): TextLayout {
   return new Layout(content, options, context).result();
+}
+
+/**
+ * How wide a text is if only its own line breaks end its lines, or its longest word. That is less work
+ * than to lay it out.
+ */
+export function widthOfText(
+  content: TextContent,
+  by: "lines" | "words",
+  options: TextOptions,
+  context: TextContext,
+): number {
+  return new Layout(content, { ...options, width: undefined }, context).widest(by);
 }
 
 class Layout {
@@ -304,6 +339,7 @@ class Layout {
   private readonly reporter: Reporter;
   /** Where lines have to end */
   private readonly width: number | undefined;
+  private readonly lineHeight: number | undefined;
 
   constructor(
     content: TextContent,
@@ -327,9 +363,11 @@ class Layout {
     this.style = resolveStyle({}, options, links, this.reporter);
 
     this.width = this.widthOf(options);
+    this.lineHeight = textNumberOf(options.lineHeight, "lineHeight", this.reporter, 0);
 
     // Whoever heard that they are wrong does not have to hear it again for each part
-    const base = { ...options, size: this.style.size, font: this.style.fonts };
+    const { fonts: font, size, letterSpacing, rise } = this.style;
+    const base = { ...options, font, size, letterSpacing, rise };
 
     let text = "";
 
@@ -368,10 +406,34 @@ class Layout {
     return undefined;
   }
 
-  result(): TextLayout {
-    const { options } = this;
-    const { height = Infinity, maxLines = Infinity } = options;
-    const { width } = this;
+  /** A line, although it has no space. */
+  forced(isTold: boolean): TextLayout {
+    const { height, maxLines = Infinity } = this.options;
+
+    if (!isTold) {
+      reportValue(
+        this.reporter,
+        maxLines < 1
+          ? `A text cannot go on with ${maxLines} lines`
+          : `A height of ${height} has no space for a line of the text`,
+        ". One is drawn, and goes further down",
+      );
+    }
+
+    const layout = this.result(Infinity, 1);
+
+    if (layout.rest) {
+      hadNoSpace.set(layout.rest, true);
+    }
+
+    return layout;
+  }
+
+  result(
+    height = this.options.height ?? Infinity,
+    maxLines = this.options.maxLines ?? Infinity,
+  ): TextLayout {
+    const { options, width } = this;
 
     const lines: TextLine[] = [];
     // Long texts are drawn page by page. What comes on the next ones is not divided here
@@ -385,7 +447,11 @@ class Layout {
       const isLast = lines.length + 1 >= maxLines;
 
       if (lines.length >= maxLines || y + measures.height > height + TOLERANCE) {
-        rest ??= this.contentFrom(0, line.paragraph);
+        if (!rest) {
+          rest = this.contentFrom(0, line.paragraph);
+          hadNoSpace.set(rest, false);
+        }
+
         break;
       }
 
@@ -401,6 +467,10 @@ class Layout {
           shown === line
             ? this.contentFrom(next.start, next.paragraph)
             : this.contentFrom(shown.end, line.paragraph);
+
+        if (this.measure(next).height > height + TOLERANCE) {
+          hadNoSpace.set(rest, false);
+        }
       }
 
       lines.push({
@@ -422,6 +492,27 @@ class Layout {
       rest,
       missing,
     };
+  }
+
+  /** The width of the widest line or word. Only without a width for the lines. */
+  widest(by: "lines" | "words"): number {
+    let widest = 0;
+
+    for (const { start, end, paragraph, width } of this.breakIntoLines()) {
+      if (by === "lines") {
+        widest = Math.max(widest, width);
+        continue;
+      }
+
+      let at = start;
+
+      for (const { length } of breakLinesInParts(this.text.slice(start, end), this.plugins)) {
+        widest = Math.max(widest, this.piece(paragraph, at, at + length).width);
+        at += length;
+      }
+    }
+
+    return widest;
   }
 
   private *breakIntoLines(): Generator<Line, undefined> {
@@ -801,7 +892,7 @@ class Layout {
 
   /** How high a line is, and how much of that is above the baseline. */
   private measure({ start, fragments }: Line): { ascent: number; height: number } {
-    const { lineHeight } = this.options;
+    const { lineHeight } = this;
     const fallback = this.runAt(start);
     const items = fragments.length
       ? fragments

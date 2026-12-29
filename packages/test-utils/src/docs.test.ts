@@ -172,6 +172,7 @@ function samples(): Record<string, unknown> {
     japaneseFont: Font.load(fontFile),
     logo,
     longText: "ค่าน้ำ and more ".repeat(100),
+    manyRows: Array.from({ length: 100 }, (_, i) => [`Item ${i}`, "1", "9.00"]),
     // As if the files were there, and without writing any
     readFileSync: (name: string) =>
       name.endsWith(".pdf") ? file : name.endsWith(".jp2") ? jp2File : logo,
