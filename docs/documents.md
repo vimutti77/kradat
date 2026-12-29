@@ -93,7 +93,7 @@ pdf.addPage({ at: 1, continueLabels: true }); // i, ii, 1, 2, and not i, 1, 2, 3
 ```
 
 Pages of another document keep the numbers that they had there, if one of the two documents has others than
-1, 2, 3. With `pageLabels: false`, they go on with the numbers that are there:
+1, 2, 3. They can also go on with the numbers that are there:
 
 ```ts
 const book = PdfDocument.load(file);
@@ -101,10 +101,10 @@ const book = PdfDocument.load(file);
 book.pageLabels = [{ from: 0, style: "LowerRoman" }, { from: 1 }]; // i, 1, 2
 
 PdfDocument.merge([book, otherFile]); // i, 1, 2, 1, 2, …
-PdfDocument.merge([book, otherFile], { pageLabels: false }); // i, 1, 2, 3, 4, …
+PdfDocument.merge([book, otherFile], { continueLabels: true }); // i, 1, 2, 3, 4, …
 
 book.extractPages([2]); // 2
-book.extractPages([2], { pageLabels: false }); // 1
+book.extractPages([2], { keepLabels: false }); // 1
 ```
 
 ## Merge and split

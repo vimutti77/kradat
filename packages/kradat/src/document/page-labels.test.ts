@@ -371,7 +371,7 @@ describe("labels of pages that change", () => {
   });
 
   it("can go on in the pages of another document", () => {
-    const options = { pageLabels: false };
+    const options = { continueLabels: true };
     const pdf = book();
 
     pdf.addPagesFrom(withPages(2), options);
@@ -383,7 +383,16 @@ describe("labels of pages that change", () => {
       "i ii iii 1 2 3 4 5 6 7 8 9",
     );
     expect(labelsOf(PdfDocument.merge([withPages(1), book()], options))).toBe("1 2 3 4 5 6 7");
-    expect(labelsOf(book().extractPages([4, 5], options))).toBe("1 2");
+    // Where a part begins, they go on with the one in front
+    const other = book();
+
+    other.addPagesFrom(book(), { at: 3, pages: [4, 5], ...options });
+    expect(labelsOf(other)).toBe("i ii iii iv v 1 2 3");
+  });
+
+  it("begin with 1 in a new document if they are not kept", () => {
+    expect(labelsOf(book().extractPages([4, 5], { keepLabels: false }))).toBe("1 2");
+    expect(labelsOf(book().extractPages([4, 5], { keepLabels: true }))).toBe("2 3");
   });
 
   it("stay as they were in another document", () => {

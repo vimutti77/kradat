@@ -129,7 +129,7 @@ export class PageNumbers {
     const isOwn = this.catalog.raw("PageLabels") === this.written;
 
     if (at < count) {
-      const last = continues && at > 0 ? at - 1 : at;
+      const last = lastInFront(at, continues);
 
       this.change(count + 1, from => (from > last ? from + 1 : from));
     } else if (this.planned[0]?.from !== count) {
@@ -169,17 +169,18 @@ export class PageNumbers {
 
   /**
    * How all are numbered after some pages of another document came to a place. They keep their
-   * numbers, and so do those of this document. If both only count from 1, or without `keep`, they
-   * go on like pages that are added. What was planned for new pages comes first.
+   * numbers, and so do those of this document. If both only count from 1, or with `continues`, they
+   * are numbered like pages that are added. What was planned for new pages comes first.
    */
-  with(source: PageNumbers, numbers: readonly number[], at: number, keep: boolean): Labels[] {
+  with(source: PageNumbers, numbers: readonly number[], at: number, continues = false): Labels[] {
+    const last = lastInFront(at, continues);
     const shift = (labels: Labels[]): Labels[] =>
-      labels.map(own => (own.from > at ? { ...own, from: own.from + numbers.length } : own));
+      labels.map(own => (own.from > last ? { ...own, from: own.from + numbers.length } : own));
     const planned = at < this.count() ? shift(this.planned) : this.planned;
     const labels =
-      keep && !(source.isPlain() && this.isPlain())
-        ? labelsOf(this.ofPages().toSpliced(at, 0, ...pick(source.ofPages(), numbers)))
-        : shift(this.existing());
+      continues || (source.isPlain() && this.isPlain())
+        ? shift(this.existing())
+        : labelsOf(this.ofPages().toSpliced(at, 0, ...pick(source.ofPages(), numbers)));
     const end = planned[0]?.from ?? Infinity;
 
     return [...labels.filter(({ from }) => from < end), ...planned];
@@ -297,6 +298,9 @@ function dictOf({ style, prefix, start }: Labels): PdfDict {
     St: start === 1 ? undefined : start,
   });
 }
+
+/** The last place where a part can begin that does not have to move for a new page. */
+const lastInFront = (at: number, continues: boolean): number => (continues && at > 0 ? at - 1 : at);
 
 /** The first page needs an entry as well. */
 const withFirst = (labels: Labels[]): Labels[] =>

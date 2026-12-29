@@ -163,18 +163,18 @@ export class PdfDocument {
   }
 
   /**
-   * Make one document of several. With `pageLabels: false`, only the first one keeps the numbers
-   * that viewers show, and the pages of the others go on with these.
+   * Make one document of several. Each keeps the numbers that viewers show for its pages, if one of
+   * them has others than 1, 2, 3. With `continueLabels`, the others go on with those of the first.
    */
   static merge(
     sources: ReadonlyArray<PdfDocument | Uint8Array | ArrayBuffer>,
-    { pageLabels = true }: Pick<AddPagesFromOptions, "pageLabels"> = {},
+    { continueLabels = false }: Pick<AddPagesFromOptions, "continueLabels"> = {},
   ): PdfDocument {
     const pdf = PdfDocument.create();
 
     for (const [i, source] of sources.entries()) {
       pdf.addPagesFrom(source instanceof PdfDocument ? source : PdfDocument.load(source), {
-        pageLabels: pageLabels || i === 0,
+        continueLabels: continueLabels && i > 0,
       });
     }
 
@@ -388,14 +388,14 @@ export class PdfDocument {
    * because they are only valid in the document that was signed.
    */
   addPagesFrom(source: PdfDocument, options: AddPagesFromOptions = {}): AddedPages {
-    const { pages = [...source.pages.keys()], pageLabels = true } = options;
+    const { pages = [...source.pages.keys()] } = options;
     let at = options.at ?? this.pageList.length;
 
     this.checkIndex(at, this.pageList.length);
     pages.forEach(number => source.checkIndex(number, source.pages.length - 1));
 
     // From before, because a document can also get its own pages once more
-    const labels = this.numbers.with(source.numbers, pages, at, pageLabels);
+    const labels = this.numbers.with(source.numbers, pages, at, options.continueLabels);
     const added = addPagesFrom(
       source,
       this,
@@ -411,15 +411,16 @@ export class PdfDocument {
 
   /**
    * Make a new document from some of the pages. Page 5 of a book with numbers of its own stays
-   * page 5 for viewers. With `pageLabels: false`, it is page 1.
+   * page 5 for viewers. With `keepLabels: false`, it is page 1.
    */
   extractPages(
     pages: readonly number[],
-    { pageLabels }: Pick<AddPagesFromOptions, "pageLabels"> = {},
+    { keepLabels = true }: { keepLabels?: boolean } = {},
   ): PdfDocument {
     const pdf = PdfDocument.create();
 
-    pdf.addPagesFrom(this, { pages, pageLabels });
+    // Nothing is in front of them, so that going on means to begin with 1
+    pdf.addPagesFrom(this, { pages, continueLabels: !keepLabels });
 
     return pdf;
   }
