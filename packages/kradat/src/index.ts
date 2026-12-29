@@ -146,4 +146,12 @@ export {
   type PdfValue,
 } from "./syntax/values";
 export type { FindOptions } from "./text/find-text";
-export type { Area, PageText, PageTextLine, PageTextSpan, Quad, TextMatch } from "./text/page-text";
+export type {
+  Area,
+  PageText,
+  PageTextLine,
+  PageTextSpan,
+  Quad,
+  ReadTextOptions,
+  TextMatch,
+} from "./text/page-text";

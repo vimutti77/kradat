@@ -54,6 +54,8 @@ export abstract class ContentWalker<State extends { matrix: Matrix }> {
   private outerMarks = 0;
   private depth = 0;
   private formBytes = 0;
+  /** Which rules about layers hide content. Pages can use the same one thousands of times */
+  private readonly rules = new Map<PdfDict, boolean>();
 
   constructor(
     protected readonly options: WalkOptions,
@@ -151,32 +153,11 @@ export abstract class ContentWalker<State extends { matrix: Matrix }> {
       return value instanceof PdfRef && isHidden(value);
     }
 
-    // It comes before the older kind of rule (table 99)
-    const rule = dict.array("VE");
+    const known = this.rules.get(dict) ?? isHiddenByRule(dict, isHidden);
 
-    if (rule) {
-      return !isMet(rule, isHidden);
-    }
+    this.rules.set(dict, known);
 
-    const target = dict.get("OCGs");
-    const layers = (Array.isArray(target) ? target : [dict.raw("OCGs")])
-      .filter(layer => layer instanceof PdfRef)
-      .filter(layer => toDict(layer) !== undefined);
-
-    if (layers.length === 0) {
-      return false;
-    }
-
-    switch (dict.name("P")) {
-      case "AllOn":
-        return layers.some(isHidden);
-      case "AnyOff":
-        return !layers.some(isHidden);
-      case "AllOff":
-        return !layers.every(isHidden);
-      default:
-        return layers.every(isHidden);
-    }
+    return known;
   }
 
   private drawObject(value: PdfValue | undefined, resources: PdfDict): void {
@@ -217,26 +198,61 @@ export abstract class ContentWalker<State extends { matrix: Matrix }> {
   }
 }
 
+/** Whether a rule about layers hides content (8.11.2.2). */
+function isHiddenByRule(dict: PdfDict, isHidden: (layer: PdfRef) => boolean): boolean {
+  // It comes before the older kind of rule (table 99)
+  const rule = dict.array("VE");
+
+  if (rule) {
+    return !isMet(rule, isHidden);
+  }
+
+  const target = dict.get("OCGs");
+  const layers = (Array.isArray(target) ? target : [dict.raw("OCGs")])
+    .filter(layer => layer instanceof PdfRef)
+    .filter(layer => toDict(layer) !== undefined);
+
+  if (layers.length === 0) {
+    return false;
+  }
+
+  switch (dict.name("P")) {
+    case "AllOn":
+      return layers.some(isHidden);
+    case "AnyOff":
+      return !layers.some(isHidden);
+    case "AllOff":
+      return !layers.every(isHidden);
+    default:
+      return layers.every(isHidden);
+  }
+}
+
 /** How deep a rule about layers can go. PDF files can have arrays that contain themselves */
 const MAX_RULE_DEPTH = 10;
+/** How many layers and rules to look at for one rule, where some of them use each other many times */
+const MAX_RULE_STEPS = 10_000;
 
 /** Whether a rule such as "A and not B" lets people see something (8.11.2.2). */
 function isMet(
   [operator, ...items]: readonly PdfValue[],
   isHidden: (layer: PdfRef) => boolean,
   depth = 0,
+  steps = { left: MAX_RULE_STEPS },
 ): boolean {
   const isTrue = (item: PdfValue): boolean => {
     const rule = deref(item);
 
     return Array.isArray(rule)
-      ? isMet(rule, isHidden, depth + 1)
+      ? isMet(rule, isHidden, depth + 1, steps)
       : !(item instanceof PdfRef && isHidden(item));
   };
 
-  if (depth >= MAX_RULE_DEPTH) {
+  if (depth >= MAX_RULE_DEPTH || steps.left <= 0) {
     return true;
   }
+
+  steps.left -= items.length;
 
   switch (nameOf(deref(operator))) {
     case "And":

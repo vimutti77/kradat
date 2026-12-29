@@ -379,6 +379,12 @@ describe("Placing glyphs", () => {
     // Marks between them do not matter
     expect(shape(source, "a\u0323\u0301")).toEqual([A, DOT, [ACUTE, -150, 100]]);
     expect(shape(source, "i\u0301")).toEqual([I, ACUTE]);
+
+    // It took minutes, because each of them looked for the letter behind all others
+    const many = shape(source, `a${"\u0301".repeat(100_000)}`);
+
+    expect(many).toHaveLength(100_001);
+    expect(many.slice(1, 50)).toEqual(Array.from({ length: 49 }, () => [ACUTE, -150, 100]));
   });
 
   it("puts marks on a letter that was divided, and not behind it", () => {

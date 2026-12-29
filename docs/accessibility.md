@@ -80,6 +80,38 @@ page.drawGroup({ x: 40, y: 200, tag: "L" }, list => {
 For a list with numbers, the `tag` is `{ name: "L", numbering: "Decimal" }`. The others are `Disc`, which is the default,
 `Circle`, `Square`, `UpperRoman`, `LowerRoman`, `UpperAlpha`, `LowerAlpha` and `None`.
 
+A table of contents is a `TOC`, and each of its lines a `TOCI`. With links to the pages, people can go there:
+
+```ts
+const pdf = PdfDocument.create({ tagged: true });
+const first = pdf.addPage();
+const chapters = [
+  { title: "Prices", page: pdf.addPage() },
+  { title: "Terms", page: pdf.addPage() },
+];
+
+first.drawGroup({ x: 40, y: 40, tag: "TOC" }, contents => {
+  for (const [i, { title, page }] of chapters.entries()) {
+    contents.drawGroup({ y: i * 20, tag: "TOCI" }, item => {
+      item.drawText([{ text: title, link: { page } }], { x: 0, y: 0, font });
+      item.drawText(`${pdf.pages.indexOf(page) + 1}`, { x: 200, y: 0, font });
+    });
+  }
+});
+```
+
+A footnote is a `Note`. It is at the end of the page, but belongs to its paragraph, so that people hear it there:
+
+```ts
+const pdf = PdfDocument.create({ tagged: true });
+const page = pdf.addPage();
+const price = pdf.tags.add("P");
+const { width } = page.drawText("It costs 120 baht", { x: 40, y: 40, font, tag: price });
+
+page.drawText("1", { x: 40 + width, y: 38, size: 7, font, tag: price.add("Reference") });
+page.drawText("1 With tax", { x: 40, y: 780, size: 8, font, tag: price.add("Note") });
+```
+
 ## The tags
 
 They have the names of the PDF standard:
@@ -91,11 +123,13 @@ They have the names of the PDF standard:
 | `BlockQuote`              | A quote of one or more paragraphs                                                                |
 | `Sect`, `Div`             | Parts of a document                                                                              |
 | `L`                       | A list. `LI` is an item, `Lbl` is in front of it, and `LBody`, which it gets by itself, the rest |
+| `TOC`                     | A table of contents. `TOCI` is a line of it, which can have a `TOC` in it for what is below it   |
 | `Table`                   | With `TR` for rows, `TH` for the titles of columns or rows, and `TD` for other cells             |
 | `THead`, `TBody`, `TFoot` | Groups of rows. A table with one of them needs a `TBody`                                         |
-| `Caption`                 | The title of a table or of a list. It comes first                                                |
+| `Caption`                 | The title of a table, a list or a table of contents. It comes first                              |
 | `Figure`                  | A picture. That is what everything with an `alt` is if it has no `tag`                           |
 | `Link`, `Span`, `Code`    | Parts of a text: a link, any other part, and code                                                |
+| `Note`                    | A footnote. A `Reference` is the sign in the text for it                                         |
 | `Artifact`                | Nothing that has to be read                                                                      |
 
 A tag that is where it cannot be, such as a `TD` outside of a `TR`, is

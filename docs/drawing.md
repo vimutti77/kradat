@@ -120,6 +120,9 @@ What happens to letters that cannot be written as they should be
 | No font has the letter            | The error `missing-glyph` | A box, and a warning in the console       |
 | Its writing system needs a plugin | The error `unsupported`   | Letters one by one, and a warning as well |
 
+With a standard font such as Helvetica, many viewers show the letter in a font of their own instead of the box. That is
+good for a name that nobody expected, but no two viewers show the same.
+
 Letters one by one are not joined, and some are in the wrong place. People can guess the words, but it does not
 look right. To decide yourself, use `onError`. It hears of text that is drawn, and before anything of it is on the page.
 The `text` of the error has the letters:

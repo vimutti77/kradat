@@ -77,6 +77,7 @@ class Comparison {
   private readonly fields: FieldPair[] = [];
   /** Where new signatures are on pages */
   private readonly newWidgets = new Set<PdfDict>();
+  private readonly newFields = new Set<PdfDict>();
 
   constructor(
     private readonly before: PdfDocument,
@@ -317,9 +318,12 @@ class Comparison {
     const name = nameBelow(above.name, dict);
     const isSignature = isSignatureField(dict, above);
 
-    if (!dict.has("T") || depth > MAX_DEPTH) {
+    // No program puts a field into several others. Many levels of them would never end
+    if (!dict.has("T") || depth > MAX_DEPTH || this.newFields.has(dict)) {
       return false;
     }
+
+    this.newFields.add(dict);
 
     if (fields.length > 0) {
       return (

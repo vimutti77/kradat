@@ -15,7 +15,15 @@ import { plainBytes, randomBytes } from "../syntax/bytes";
 import { PdfError, reportValue } from "../syntax/errors";
 import { type EncryptOptions, type Permissions, Security } from "../syntax/security";
 import { ObjectStore } from "../syntax/store";
-import { deref, PdfDict, PdfName, PdfRef, PdfString } from "../syntax/values";
+import {
+  deref,
+  PdfDict,
+  PdfName,
+  type PdfRef,
+  PdfString,
+  type PdfValue,
+  toDict,
+} from "../syntax/values";
 import { writeFile, writeUpdate, type WrittenFile } from "../syntax/writer";
 import type { FindOptions } from "../text/find-text";
 import type { TextMatch } from "../text/page-text";
@@ -756,14 +764,17 @@ export class PdfDocument {
 }
 
 /** Whether one of the fields, or one below them, has a signature as its value. */
-function hasSignature(fields: readonly unknown[], depth = 0): boolean {
-  return fields.some(item => {
-    const field = item instanceof PdfRef ? item.value : item;
+function hasSignature(fields: readonly PdfValue[]): boolean {
+  // Each only once: in damaged files, several fields can have the same ones below them
+  const all = new Set(fields.map(toDict));
 
-    return (
-      field instanceof PdfDict &&
-      (field.dict("V")?.has("ByteRange") ||
-        (depth < 32 && hasSignature(field.array("Kids") ?? [], depth + 1)))
-    );
-  });
+  for (const field of all) {
+    if (field?.dict("V")?.has("ByteRange")) {
+      return true;
+    }
+
+    field?.array("Kids")?.forEach(kid => all.add(toDict(kid)));
+  }
+
+  return false;
 }

@@ -3,12 +3,14 @@
  * change went through all the others again, they would run into the time limit.
  */
 
-import { makePdf, ONE_PAGE, streamSource } from "@kradat/test-utils";
+import { makePdf, makeTrueType, ONE_PAGE, streamSource } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 
 import type { PdfLink } from "../annotations/annotation";
+import { Font } from "../fonts/font";
 import type { TextContent, TextLayout } from "../graphics/text-layout";
 import { PdfDict, PdfName, PdfString } from "../syntax/values";
+import type { ReadTextOptions } from "../text/page-text";
 import { PdfDocument } from "./document";
 
 const COLORS = ["#000", "#c00"] as const;
@@ -17,7 +19,24 @@ const FONT = "<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>";
 
 const place = { x: 10, y: 10, width: 50, height: 12 };
 
+const WORDS = "and then the river goes on through the hills";
+
 const numbers = (count: number): number[] => Array.from({ length: count }, (_, i) => i);
+
+/** The text of a very wide page */
+function readPage(content: string, options?: ReadTextOptions): string {
+  const pdf = PdfDocument.load(
+    makePdf({
+      objects: {
+        ...ONE_PAGE,
+        3: `<</Type/Page/Parent 2 0 R/MediaBox[0 0 999999 999]/Contents 4 0 R/Resources<</Font<</F ${FONT}>>>>>>`,
+        4: streamSource(content),
+      },
+    }),
+  );
+
+  return pdf.pages[0].readText(options).text;
+}
 
 function withPages(count: number): PdfDocument {
   const pdf = PdfDocument.create();
@@ -52,17 +71,9 @@ describe("many", () => {
 
   it("marks in each other", () => {
     const count = 60_000;
-    const pdf = PdfDocument.load(
-      makePdf({
-        objects: {
-          ...ONE_PAGE,
-          3: `<</Type/Page/Parent 2 0 R/MediaBox[0 0 999999 100]/Contents 4 0 R/Resources<</Font<</F ${FONT}>>>>>>`,
-          4: streamSource(`BT /F 10 Tf ${"/P BMC ".repeat(count)}${"(a) Tj ".repeat(count)}ET`),
-        },
-      }),
-    );
+    const text = readPage(`BT /F 10 Tf ${"/P BMC ".repeat(count)}${"(a) Tj ".repeat(count)}ET`);
 
-    expect(pdf.pages[0].readText().text).toHaveLength(count);
+    expect(text).toHaveLength(count);
   });
 
   it("files that have an attachment with the same name", () => {
@@ -166,6 +177,93 @@ describe("many", () => {
     }
 
     expect(count).toBe(50_000 * 5);
+  });
+
+  it("lines of a text without any spaces", () => {
+    const pdf = PdfDocument.create();
+    const { lines } = pdf.layoutText("a".repeat(200_000), { width: 1 });
+
+    expect(lines).toHaveLength(200_000);
+  });
+
+  it("spaces in a field", () => {
+    const pdf = withPages(1);
+    const value = `a${" ".repeat(200_000)}b`;
+
+    expect(pdf.form.addTextField("a", { page: pdf.pages[0], ...place, value }).value).toBe(value);
+  });
+
+  it("columns of a table", () => {
+    const line = (y: number) =>
+      numbers(22)
+        .map(i => `1 0 0 1 ${i * 45} ${y} Tm (ipsum) Tj`)
+        .join(" ");
+    const lines = numbers(40).map(i => line(900 - i * 15));
+    const cells = numbers(22).map(() => "ipsum");
+
+    const content = `BT /F 7 Tf ${lines.join(" ")} ET`;
+    const text = lines.map(() => cells.join(" ")).join("\n");
+
+    // The time doubled with each column
+    expect(readPage(content)).toBe(text);
+    // Also without a limit, because the same parts of it are only looked at once
+    expect(readPage(content, { columns: { searchEffortLimit: Infinity } })).toBe(text);
+  });
+
+  it("columns of a table with empty cells", () => {
+    // Each way to divide it leaves out other rows, so that hardly any parts of it are the same
+    const rows = numbers(40).map(row =>
+      numbers(25)
+        .filter(column => (row * 7 + column * 11) % 10 > 0)
+        .map(column => ({ column, text: column % 2 === 0 ? WORDS : "ipsum" })),
+    );
+    const cells = rows.flatMap((row, i) =>
+      row.map(({ column, text }) => `1 0 0 1 ${column * 200} ${900 - i * 15} Tm (${text}) Tj`),
+    );
+
+    expect(readPage(`BT /F 7 Tf ${cells.join(" ")} ET`)).toBe(
+      rows.map(row => row.map(({ text }) => text).join(" ")).join("\n"),
+    );
+  });
+
+  it("columns of a table above text in columns", () => {
+    const put = (x: number, y: number, text: string) => `1 0 0 1 ${x} ${y} Tm (${text}) Tj`;
+    const table = numbers(40 * 16).map(i =>
+      put((i % 16) * 45, 990 - Math.floor(i / 16) * 15, "ipsum"),
+    );
+    const heading = put(0, 385, "A heading over all columns. ".repeat(8));
+    const columns = ["one", "two", "three"].map((name, column) =>
+      numbers(25).map(i => ({ x: column * 330, y: 365 - i * 14, text: `${name} ${i} ${WORDS}` })),
+    );
+    const text = columns.flat().map(({ x, y, text }) => put(x, y, text));
+    const content = [...table, "/F 10 Tf", heading, ...text].join(" ");
+
+    // The table used up all of the steps, so this was a table as well, and read row by row
+    expect(readPage(`BT /F 7 Tf ${content} ET`).split("\n").slice(-75)).toEqual(
+      columns.flat().map(({ text }) => text),
+    );
+  });
+
+  it("times the same text on a page", () => {
+    // From right to left, so that each letter is a text of its own
+    const text = numbers(99_000)
+      .map(i => `1 0 0 1 ${(1100 - Math.floor(i / 90)) * 6} ${(i % 90) * 11} Tm (a) Tj`)
+      .join(" ");
+
+    expect(readPage(`BT /F 10 Tf ${text} ET`).replace(/\s/g, "")).toHaveLength(99_000);
+  });
+
+  it("signs on a letter", () => {
+    const signs = "\u0301".repeat(50_000);
+    const pdf = withPages(1);
+    const font = Font.load(
+      makeTrueType([{ width: 500 }, { chars: "a", width: 500 }, { chars: "\u0301", width: 0 }]),
+    );
+
+    pdf.pages[0].drawText(`a${signs}`, { x: 10, y: 10, font });
+    expect(PdfDocument.load(pdf.save()).pages[0].readText().text.normalize("NFD")).toBe(
+      `a${signs}`,
+    );
   });
 
   it("links in a text", () => {

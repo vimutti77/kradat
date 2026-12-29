@@ -580,9 +580,11 @@ class Layout {
         add(piece);
       } else {
         // Too long for any line: it has to be broken somewhere
-        for (let chars = charactersOf(text); chars.length > 0;) {
-          const count = this.countFitting(paragraph, at, chars, width);
-          const { length } = chars.slice(0, count).join("");
+        const chars = charactersOf(text);
+
+        for (let first = 0; first < chars.length;) {
+          const count = this.countFitting(paragraph, at, chars, first, width);
+          const { length } = chars.slice(first, first + count).join("");
 
           if (line.fragments.length > 0) {
             yield line;
@@ -592,7 +594,7 @@ class Layout {
 
           add(this.piece(paragraph, at, at + length));
           at += length;
-          chars = chars.slice(count);
+          first += count;
         }
 
         continue;
@@ -607,29 +609,30 @@ class Layout {
   }
 
   /**
-   * How many characters of a long word fit into a line, but at least one. They are measured
-   * together, because letters can be joined.
+   * How many characters of a long word fit into a line, from one of them on, but at least one. They
+   * are measured together, because letters can be joined.
    */
   private countFitting(
     paragraph: Paragraph,
     at: number,
     chars: readonly string[],
+    first: number,
     width: number,
   ): number {
     const fits = (count: number): boolean => {
-      const { length } = chars.slice(0, count).join("");
+      const { length } = chars.slice(first, first + count).join("");
 
       return this.piece(paragraph, at, at + length).width <= width + TOLERANCE;
     };
     let [low, high] = [1, 2];
 
     // A line can be a small part of the word, so this does not begin in the middle of it
-    while (high < chars.length && fits(high)) {
+    while (first + high < chars.length && fits(high)) {
       low = high;
       high *= 2;
     }
 
-    high = Math.min(high, chars.length);
+    high = Math.min(high, chars.length - first);
 
     while (low < high) {
       const middle = Math.ceil((low + high) / 2);
