@@ -9,6 +9,7 @@ import { charactersOf } from "../graphics/line-break";
 import { layoutText, type TextLayout } from "../graphics/text-layout";
 import { edgeOf, type Frame, innerBox, visibleBox } from "./frame";
 
+/** The side that the text of a field is at. */
 export type FieldAlign = "left" | "center" | "right";
 
 export interface FieldTextLook {

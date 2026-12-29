@@ -64,8 +64,9 @@ export type ListNumbering =
 
 /** A tag with more than its name. */
 export interface TagOptions {
+  /** What it is, such as `H1` for a title */
   name: TagName;
-  /** The language, if it is not the one of the document, such as `th` */
+  /** Such as `th`. Defaults to the one of the document */
   language?: string;
   /** For `L`: what is in front of its items. Defaults to `Disc` */
   numbering?: ListNumbering;
@@ -160,14 +161,17 @@ export class PdfTag {
     readonly tree: TagTree,
     /** The object of the tag, for what this class does not cover */
     readonly dict: PdfDict,
+    /** The reference to its object */
     readonly ref: PdfRef,
     /** Undefined for the document itself */
     readonly name?: TagName,
   ) {}
 
   /**
-   * Add a tag inside of this one, behind those that it has. In a list or a row, everything else gets
-   * an item or a cell of its own.
+   * Add a tag inside of this one, behind those that it has. In a list or a row, everything else
+   * gets an item or a cell of its own.
+   *
+   * @param tag Its name, or an object with the name and more about it
    */
   add(tag: TagName | TagOptions): PdfTag {
     const options = typeof tag === "string" ? { name: tag } : tag;

@@ -13,22 +13,29 @@ import { layoutText, type TextContent, type TextLayout, type TextOptions } from 
 
 /** What all drawings have in common. */
 export interface DrawOptions extends TaggedOptions {
-  /** From 0 for invisible to 1 */
+  /** From 0 for invisible to 1. Defaults to 1 */
   opacity?: number;
-  /** How colors mix with what is behind them, as in CSS */
+  /** How colors mix with what is behind them, as in CSS. Defaults to `normal` */
   blend?: BlendMode;
-  /** Degrees to turn it by, clockwise, around its `x` and `y` */
+  /** Degrees to turn it by, clockwise, around its `x` and `y`. Defaults to 0 */
   rotate?: number;
 }
 
+/** How a line looks. */
 export interface StrokeOptions {
-  /** The color of the line, or colors that go over into others */
+  /**
+   * The color of the line, or colors that go over into others. Without it, `drawLine()` draws a
+   * black one, and shapes have none
+   */
   stroke?: Color | Gradient;
-  /** Defaults to 1 */
+  /** How wide the line is, in points. Defaults to 1 */
   strokeWidth?: number;
-  /** Lengths of dashes and of the gaps between them, in turns */
+  /**
+   * Lengths of dashes and of the gaps between them, in turns, such as `[4, 2]`. Without it, the
+   * line has no gaps
+   */
   dash?: readonly number[];
-  /** How far into the dashes the line starts */
+  /** How far into the dashes the line starts. Defaults to 0 */
   dashOffset?: number;
   /** How lines end. Defaults to `butt` */
   cap?: "butt" | "round" | "square";
@@ -38,28 +45,39 @@ export interface StrokeOptions {
 
 /** Without a color for the area or for the line, the area is black, as in SVG. */
 export interface ShapeOptions extends DrawOptions, StrokeOptions {
-  /** The color of the area, or colors that go over into others */
+  /**
+   * The color of the area, or colors that go over into others. Without it, the area is black, or
+   * empty if there is a `stroke`
+   */
   fill?: Color | Gradient;
 }
 
 export interface RectangleOptions extends Box, ShapeOptions {
-  /** For round corners */
+  /** How round the corners are, in points. Defaults to 0 */
   radius?: number;
 }
 
 export interface EllipseOptions extends Point, ShapeOptions {
-  /** For a circle. `x` and `y` are its middle */
+  /** For a circle. `x` and `y` are its middle. An ellipse has `radiusX` and `radiusY` instead */
   radius?: number;
+  /** Half of the width. Defaults to `radius` */
   radiusX?: number;
+  /** Half of the height. Defaults to `radius` */
   radiusY?: number;
 }
 
 export interface LineOptions extends Omit<DrawOptions, "rotate">, StrokeOptions {
+  /** Where the line starts */
   from: Point;
+  /** Where the line ends */
   to: Point;
 }
 
-export interface PathOptions extends Partial<Point>, ShapeOptions {
+export interface PathOptions extends ShapeOptions {
+  /** Where the 0 of the path is, from the left edge. Defaults to 0 */
+  x?: number;
+  /** Where the 0 of the path is, from the top edge. Defaults to 0 */
+  y?: number;
   /** How much larger to draw it. Defaults to 1 */
   scale?: number;
   /** What is inside where outlines are in each other, as in SVG. Defaults to `nonzero` */
@@ -68,16 +86,20 @@ export interface PathOptions extends Partial<Point>, ShapeOptions {
 
 export interface TextPlacement extends DrawOptions, Point {
   /**
-   * Whether `y` is where the letters of the first line stand. Otherwise it is the top of the
-   * text.
+   * Whether `y` is where the letters of the first line stand, instead of the top of the text.
+   * Defaults to false
    */
   baseline?: boolean;
 }
 
 /** Where to put an image. */
 export interface Placement extends DrawOptions, Point {
-  /** With only one of `width` and `height`, the other one follows from the proportions */
+  /**
+   * In points. Without it, it follows from `height` and the proportions. Without both, it has its
+   * own size, which is one point for each pixel of an image
+   */
   width?: number;
+  /** In points. Without it, it follows from `width` and the proportions */
   height?: number;
   /**
    * What to do if `width` and `height` have other proportions: keep all of it inside and in the
@@ -86,14 +108,21 @@ export interface Placement extends DrawOptions, Point {
   fit?: "contain" | "cover" | "stretch";
 }
 
-export interface GroupOptions extends DrawOptions, Partial<Point> {
-  /** How much larger to draw everything */
+export interface GroupOptions extends DrawOptions {
+  /** Where positions in the group count from, as seen from the left edge. Defaults to 0 */
+  x?: number;
+  /** Where positions in the group count from, as seen from the top edge. Defaults to 0 */
+  y?: number;
+  /** How much larger to draw everything. Defaults to 1 */
   scale?: number;
-  /** Any other transformation. It comes before the other ones */
+  /** Any other transformation, which comes before the other ones. Without it, there is none */
   transform?: Matrix;
-  /** Leave out what is outside of a box, or of the path of an SVG. In the units of the group */
+  /**
+   * Leave out what is outside of a box, or of the path of an SVG. In the units of the group.
+   * Without it, all of it is drawn
+   */
   clip?: (Box & { radius?: number }) | string;
-  /** The layer that it belongs to */
+  /** The layer that it belongs to, from `pdf.layers`. Without it, it can always be seen */
   layer?: { readonly ref: PdfRef };
 }
 
@@ -143,7 +172,9 @@ interface Group {
  * of 1/72 inch.
  */
 export abstract class Canvas {
+  /** In points */
   abstract readonly width: number;
+  /** In points */
   abstract readonly height: number;
   private group: Group | undefined;
 
@@ -159,11 +190,15 @@ export abstract class Canvas {
   abstract addTextLink(link: PlacedLink): void;
 
   /**
-   * Draw text. Lines end at line breaks, and where they are wider than `width`, if that is
-   * given. What does not fit into `height` is in `rest` of the result.
+   * Draw text. Lines end at line breaks, and where they are wider than `width`, if that is given.
+   * What does not fit into `height` is in `rest` of the result.
    */
   drawText(content: TextContent, options: TextPlacement & TextOptions): TextLayout;
-  /** Draw text that is laid out already. */
+  /**
+   * Draw text that is laid out already.
+   *
+   * @param layout What `pdf.layoutText()` has given
+   */
   drawText(layout: TextLayout, options: TextPlacement): TextLayout;
   drawText(content: TextContent | TextLayout, options: TextPlacement & TextOptions): TextLayout {
     const layout = isLayout(content) ? content : layoutText(content, options, this.context);
@@ -251,6 +286,7 @@ export abstract class Canvas {
     }
   }
 
+  /** Draw a rectangle, also one with round corners. */
   drawRectangle({ x, y, width, height, radius, ...options }: RectangleOptions): void {
     this.paint("shape", { x, y, ...options }, target =>
       drawShape(target, this.context, options, path => path.rectangle(x, y, width, height, radius)),
@@ -270,6 +306,7 @@ export abstract class Canvas {
     );
   }
 
+  /** Draw a line from one point to another. */
   drawLine({ from, to, ...options }: LineOptions): void {
     const { gradients } = this.context;
     const { stroke = "#000", strokeWidth } = options;
@@ -286,7 +323,11 @@ export abstract class Canvas {
     });
   }
 
-  /** Draw the path of an SVG, such as `M 0 0 L 10 0 L 5 8 Z`. */
+  /**
+   * Draw the path of an SVG, such as `M 0 0 L 10 0 L 5 8 Z`.
+   *
+   * @param path What the attribute `d` of a `<path>` has
+   */
   drawPath(path: string, options: PathOptions = {}): void {
     const { x = 0, y = 0, scale = 1 } = options;
 
@@ -305,8 +346,10 @@ export abstract class Canvas {
   }
 
   /**
-   * Draw an image: the bytes of a JPEG or PNG file, or what `PdfImage.load()` gives. Without a
-   * size, each pixel is a point wide. Gives the box that the image takes.
+   * Draw an image. Without a size, each pixel is a point wide. Gives the box that the image takes.
+   *
+   * @param image The bytes of a JPEG or PNG file, or of another one that a plugin can decode, or
+   * what `PdfImage.load()` gives
    */
   drawImage(image: PdfImage | Uint8Array | ArrayBuffer, placement: Placement): Box {
     const loaded = image instanceof PdfImage ? image : PdfImage.load(image, this.context.plugins);
@@ -318,12 +361,20 @@ export abstract class Canvas {
     );
   }
 
-  /** Draw a stamp of this document. Gives the box that it takes. */
+  /**
+   * Draw a stamp of this document. Gives the box that it takes.
+   *
+   * @param stamp What `pdf.createStamp()` has made
+   */
   drawStamp(stamp: Drawable, placement: Placement): Box {
     return this.drawObject(stamp, placement);
   }
 
-  /** Draw several things with something in common, such as a layer, or a turn. */
+  /**
+   * Draw several things with something in common, such as a layer, or a turn.
+   *
+   * @param draw Gets what to draw on. Its positions count from the `x` and `y` of the group
+   */
   drawGroup(options: GroupOptions, draw: (canvas: this) => void): void {
     const { x = 0, y = 0, rotate = 0, scale = 1, transform, clip, layer, opacity, blend } = options;
     const matrix = (transform ?? Matrix.identity)

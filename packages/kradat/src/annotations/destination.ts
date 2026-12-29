@@ -4,15 +4,20 @@ import type { PdfPage } from "../document/page";
 import { findInNameTree } from "../syntax/name-tree";
 import { deref, PdfDict, PdfName, PdfString, type PdfValue } from "../syntax/values";
 
+/** A place in the document. */
 export interface Destination {
+  /** The page to show */
   page: PdfPage;
-  /** What to show at the left edge, as a position on the page */
+  /**
+   * What to show at the left edge, as a position on the page. Without it, viewers do not move to
+   * the side
+   */
   x?: number;
   /** What to show at the top. Defaults to the top of the page */
   y?: number;
-  /** Show the whole page, or its whole width */
+  /** Show the whole page, or its whole width. Without it, `zoom` decides */
   fit?: "page" | "width";
-  /** Such as 1.5 for 150%. The viewer keeps its zoom if this is left out */
+  /** Such as 1.5 for 150%. Without it, viewers keep the zoom that they have */
   zoom?: number;
 }
 

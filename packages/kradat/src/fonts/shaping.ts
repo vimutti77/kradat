@@ -15,8 +15,9 @@ export interface ShapedGlyph {
   text: string;
   /** How far it moves the text on */
   advance: number;
-  /** How far it is moved from its usual place: to the right, and up */
+  /** How far to the right it is moved from its usual place. Defaults to 0 */
   x?: number;
+  /** How far up it is moved from its usual place. Defaults to 0 */
   y?: number;
 }
 
@@ -29,7 +30,9 @@ export type FontFeatures = Readonly<Record<string, boolean | undefined>>;
 
 /** What is next to a text, and joined to it. Empty for what is not */
 export interface TextAround {
+  /** The letters in front of it */
   before: string;
+  /** The letters behind it */
   after: string;
 }
 

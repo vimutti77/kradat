@@ -27,7 +27,7 @@ export interface CommentOptions {
   contents?: string;
   /** Who wrote it */
   author?: string;
-  /** From 0 for invisible to 1 */
+  /** From 0 for invisible to 1. Defaults to 1 */
   opacity?: number;
   /** The tag to put it in, for screen readers. Only documents with tags have that */
   tag?: PdfTag;
@@ -41,29 +41,31 @@ export interface LinkOptions {
 }
 
 export interface MarkupOptions extends CommentOptions {
-  /** Defaults to `highlight` */
+  /** How to mark the text. Defaults to `highlight` */
   style?: MarkupStyle;
-  /** Defaults to yellow for highlights, and to red for lines */
+  /** The color of the mark. Defaults to yellow for highlights, and to red for lines */
   color?: Color;
 }
 
 export interface NoteOptions extends CommentOptions, Point {
+  /** The text that viewers show for it */
   contents: string;
-  /** Defaults to yellow */
+  /** The color of the sign. Defaults to yellow */
   color?: Color;
 }
 
 export interface TextBoxOptions extends Omit<CommentOptions, "contents">, TextOptions, Point {
-  /** Defaults to what the text needs */
+  /** In points. Defaults to what the text needs */
   width?: number;
+  /** In points. Defaults to what the text needs */
   height?: number;
-  /** Space between the text and the edge. Defaults to 4 */
+  /** Space between the text and the edge, in points. Defaults to 4 */
   padding?: number;
-  /** The color of the area */
+  /** The color of the area. Without it, people see the page behind the text */
   fill?: Color;
   /** The color of the edge. Without it, there is none */
   stroke?: Color;
-  /** Defaults to 1 */
+  /** How wide the edge is, in points. Defaults to 1 */
   strokeWidth?: number;
 }
 
@@ -83,6 +85,7 @@ export class PdfAnnotations implements Iterable<PdfAnnotation> {
   /** @internal */
   constructor(private readonly page: PdfPage) {}
 
+  /** How many there are. */
   get size(): number {
     return this.all.length;
   }
@@ -92,8 +95,10 @@ export class PdfAnnotations implements Iterable<PdfAnnotation> {
   }
 
   /**
-   * Let an area lead to a web address, or to a place in the document. To make links of text, use
-   * what `find()` gives as the area.
+   * Let an area lead to a web address, or to a place in the document.
+   *
+   * @param area A box, or what `find()` gives, to make a link of text
+   * @param target A web address as `{ url }`, or a place in the document, such as `{ page }`
    */
   addLink(area: Area, target: LinkTarget, { contents, tag }: LinkOptions = {}): PdfLink {
     const quads = quadsOf(area);
@@ -114,7 +119,11 @@ export class PdfAnnotations implements Iterable<PdfAnnotation> {
     return this.add(new PdfLink(this.page, dict), tag);
   }
 
-  /** Highlight, underline or cross out an area, such as what `find()` gives. */
+  /**
+   * Highlight, underline or cross out text.
+   *
+   * @param area What `find()` gives, or a box
+   */
   addMarkup(area: Area, options: MarkupOptions = {}): PdfTextMarkup {
     const { style = "highlight", color = markupColor(style), opacity } = options;
     const quads = quadsOf(area);
@@ -248,7 +257,11 @@ export class PdfAnnotations implements Iterable<PdfAnnotation> {
     );
   }
 
-  /** Put a stamp on the page that people can move and remove, unlike with `drawStamp()`. */
+  /**
+   * Put a stamp on the page that people can move and remove, unlike with `drawStamp()`.
+   *
+   * @param stamp What `pdf.createStamp()` has made
+   */
   addStamp(stamp: Drawable, options: StampOptions): PdfAnnotation {
     const { x, y, fit, opacity } = options;
     const size = sizeFor(stamp, options);
