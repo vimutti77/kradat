@@ -12,7 +12,9 @@ import { type PngPixels, writePng } from "./write-png";
 
 /** An image as a file of its own. */
 export interface ImageFile {
+  /** The bytes of the file */
   readonly data: Uint8Array;
+  /** What kind of file it is */
   readonly type: "image/jpeg" | "image/png" | "image/jp2";
   /** The usual ending of its name */
   readonly extension: "jpg" | "png" | "jp2";

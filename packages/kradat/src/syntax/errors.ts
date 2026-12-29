@@ -1,3 +1,4 @@
+/** What went wrong. */
 export type PdfErrorCode =
   /** The bytes are not a PDF, or too damaged to open */
   | "invalid-file"
@@ -21,6 +22,7 @@ export type PdfErrorCode =
   | "invalid-use";
 
 export interface PdfErrorOptions extends ErrorOptions {
+  /** The letters that the error is about */
   text?: string;
 }
 
@@ -30,6 +32,7 @@ export class PdfError extends Error {
   /** The letters that `missing-glyph` and `unsupported` are about, each of them once */
   readonly text: string | undefined;
 
+  /** @param message What is wrong, for developers */
   constructor(
     readonly code: PdfErrorCode,
     message: string,
@@ -38,6 +41,20 @@ export class PdfError extends Error {
     super(message, options);
     this.text = text;
   }
+}
+
+/** Who hears of something that is not as it should be, and decides whether to stop */
+export interface Reporter {
+  /**
+   * @param about What the console hears of only once
+   * @param outcome What it hears besides, about how it went on
+   */
+  report(error: PdfError, about: readonly string[], outcome?: string): void;
+}
+
+/** Tell about a value that cannot be, and has another one in its place if that is no reason to stop. */
+export function reportValue(reporter: Reporter, message: string, outcome: string): void {
+  reporter.report(new PdfError("invalid-use", message), [message], outcome);
 }
 
 /**

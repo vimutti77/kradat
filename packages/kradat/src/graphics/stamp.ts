@@ -1,4 +1,4 @@
-import { PdfError } from "../syntax/errors";
+import { reportValue } from "../syntax/errors";
 import { PdfDict, PdfName, type PdfRef, PdfStream } from "../syntax/values";
 import { Canvas, type Drawable, type DrawingTarget, type PlacedLink } from "./canvas";
 import { ContentWriter, Resources } from "./content";
@@ -10,6 +10,7 @@ import { Matrix } from "./matrix";
  * only once.
  */
 export class PdfStamp extends Canvas implements Drawable {
+  /** The reference to its object */
   readonly ref: PdfRef;
   private readonly stream: PdfStream;
   private readonly drawing: DrawingTarget;
@@ -68,11 +69,9 @@ export class PdfStamp extends Canvas implements Drawable {
   /** @internal */
   addTextLink(link: PlacedLink): void {
     if (this.isLook) {
-      const message = "Text in comments and form fields cannot have links";
-
-      this.context.report(
-        new PdfError("invalid-use", message),
-        [message],
+      reportValue(
+        this.context,
+        "Text in comments and form fields cannot have links",
         ". It is there without them",
       );
 

@@ -84,7 +84,8 @@ nav li {
   margin: 0;
 }
 
-nav details {
+nav details,
+nav details + ul {
   margin-top: 1rem;
 }
 
@@ -249,6 +250,57 @@ td {
 th {
   color: var(--quiet);
   font-weight: 600;
+}
+
+/* What a method takes, and what an object has */
+.options {
+  margin: 1rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.options dt {
+  padding-top: 0.625rem;
+  overflow-wrap: anywhere;
+}
+
+.options dd {
+  margin: 0;
+  padding: 0.125rem 0 0.625rem;
+  border-bottom: 1px solid var(--line);
+  font-size: 0.9375rem;
+}
+
+.options dt:target {
+  background: var(--raised);
+}
+
+.options p,
+.returns p {
+  margin: 0.25rem 0;
+}
+
+.methods {
+  line-height: 1.9;
+}
+
+.name {
+  padding: 0;
+  background: none;
+  font-weight: 650;
+}
+
+.name span {
+  color: var(--quiet);
+  font-weight: 400;
+}
+
+.type {
+  color: var(--value);
+}
+
+.label {
+  color: var(--quiet);
+  font-size: 0.8125rem;
 }
 
 img {

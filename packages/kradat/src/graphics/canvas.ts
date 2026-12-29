@@ -1,34 +1,49 @@
-import { PdfError } from "../syntax/errors";
+import { PdfError, reportValue } from "../syntax/errors";
 import { PdfDict, PdfName, type PdfRef, PdfStream } from "../syntax/values";
-import type { Color } from "./color";
-import { type BlendMode, ContentWriter, type DrawingState, Resources } from "./content";
+import { type Color, componentsOf } from "./color";
+import {
+  type BlendMode,
+  ContentWriter,
+  type DrawingState,
+  findNoPlace,
+  PlaceError,
+  Resources,
+} from "./content";
 import type { DrawingContext } from "./context";
 import { drawLayout, gradientBoxes, linksOf, partsOf, type TextLink } from "./draw-text";
-import { type DocumentGradients, type Gradient, isGradient, PlacedGradient } from "./gradient";
+import { type Gradient, isGradient, PlacedGradient } from "./gradient";
 import { PdfImage } from "./image";
 import { type Box, boxAround, Matrix, type Point } from "./matrix";
 import { PathWriter } from "./path";
 import { type DrawingKind, PdfTag, type TaggedContent, type TaggedOptions } from "./tags";
 import { layoutText, type TextContent, type TextLayout, type TextOptions } from "./text-layout";
+import { opacityOf, strokeOf } from "./values";
 
 /** What all drawings have in common. */
 export interface DrawOptions extends TaggedOptions {
-  /** From 0 for invisible to 1 */
+  /** From 0 for invisible to 1. Defaults to 1 */
   opacity?: number;
-  /** How colors mix with what is behind them, as in CSS */
+  /** How colors mix with what is behind them, as in CSS. Defaults to `normal` */
   blend?: BlendMode;
-  /** Degrees to turn it by, clockwise, around its `x` and `y` */
+  /** Degrees to turn it by, clockwise, around its `x` and `y`. Defaults to 0 */
   rotate?: number;
 }
 
+/** How a line looks. */
 export interface StrokeOptions {
-  /** The color of the line, or colors that go over into others */
+  /**
+   * The color of the line, or colors that go over into others. Without it, `drawLine()` draws a
+   * black one, and shapes have none
+   */
   stroke?: Color | Gradient;
-  /** Defaults to 1 */
+  /** How wide the line is, in points. Defaults to 1 */
   strokeWidth?: number;
-  /** Lengths of dashes and of the gaps between them, in turns */
+  /**
+   * Lengths of dashes and of the gaps between them, in turns, such as `[4, 2]`. Without it, the
+   * line has no gaps
+   */
   dash?: readonly number[];
-  /** How far into the dashes the line starts */
+  /** How far into the dashes the line starts. Defaults to 0 */
   dashOffset?: number;
   /** How lines end. Defaults to `butt` */
   cap?: "butt" | "round" | "square";
@@ -38,28 +53,39 @@ export interface StrokeOptions {
 
 /** Without a color for the area or for the line, the area is black, as in SVG. */
 export interface ShapeOptions extends DrawOptions, StrokeOptions {
-  /** The color of the area, or colors that go over into others */
+  /**
+   * The color of the area, or colors that go over into others. Without it, the area is black, or
+   * empty if there is a `stroke`
+   */
   fill?: Color | Gradient;
 }
 
 export interface RectangleOptions extends Box, ShapeOptions {
-  /** For round corners */
+  /** How round the corners are, in points. Defaults to 0 */
   radius?: number;
 }
 
 export interface EllipseOptions extends Point, ShapeOptions {
-  /** For a circle. `x` and `y` are its middle */
+  /** For a circle. `x` and `y` are its middle. An ellipse has `radiusX` and `radiusY` instead */
   radius?: number;
+  /** Half of the width. Defaults to `radius` */
   radiusX?: number;
+  /** Half of the height. Defaults to `radius` */
   radiusY?: number;
 }
 
 export interface LineOptions extends Omit<DrawOptions, "rotate">, StrokeOptions {
+  /** Where the line starts */
   from: Point;
+  /** Where the line ends */
   to: Point;
 }
 
-export interface PathOptions extends Partial<Point>, ShapeOptions {
+export interface PathOptions extends ShapeOptions {
+  /** Where the 0 of the path is, from the left edge. Defaults to 0 */
+  x?: number;
+  /** Where the 0 of the path is, from the top edge. Defaults to 0 */
+  y?: number;
   /** How much larger to draw it. Defaults to 1 */
   scale?: number;
   /** What is inside where outlines are in each other, as in SVG. Defaults to `nonzero` */
@@ -68,16 +94,20 @@ export interface PathOptions extends Partial<Point>, ShapeOptions {
 
 export interface TextPlacement extends DrawOptions, Point {
   /**
-   * Whether `y` is where the letters of the first line stand. Otherwise it is the top of the
-   * text.
+   * Whether `y` is where the letters of the first line stand, instead of the top of the text.
+   * Defaults to false
    */
   baseline?: boolean;
 }
 
 /** Where to put an image. */
 export interface Placement extends DrawOptions, Point {
-  /** With only one of `width` and `height`, the other one follows from the proportions */
+  /**
+   * In points. Without it, it follows from `height` and the proportions. Without both, it has its
+   * own size, which is one point for each pixel of an image
+   */
   width?: number;
+  /** In points. Without it, it follows from `width` and the proportions */
   height?: number;
   /**
    * What to do if `width` and `height` have other proportions: keep all of it inside and in the
@@ -86,14 +116,21 @@ export interface Placement extends DrawOptions, Point {
   fit?: "contain" | "cover" | "stretch";
 }
 
-export interface GroupOptions extends DrawOptions, Partial<Point> {
-  /** How much larger to draw everything */
+export interface GroupOptions extends DrawOptions {
+  /** Where positions in the group count from, as seen from the left edge. Defaults to 0 */
+  x?: number;
+  /** Where positions in the group count from, as seen from the top edge. Defaults to 0 */
+  y?: number;
+  /** How much larger to draw everything. Defaults to 1 */
   scale?: number;
-  /** Any other transformation. It comes before the other ones */
+  /** Any other transformation, which comes before the other ones. Without it, there is none */
   transform?: Matrix;
-  /** Leave out what is outside of a box, or of the path of an SVG. In the units of the group */
+  /**
+   * Leave out what is outside of a box, or of the path of an SVG. In the units of the group.
+   * Without it, all of it is drawn
+   */
   clip?: (Box & { radius?: number }) | string;
-  /** The layer that it belongs to */
+  /** The layer that it belongs to, from `pdf.layers`. Without it, it can always be seen */
   layer?: { readonly ref: PdfRef };
 }
 
@@ -143,7 +180,9 @@ interface Group {
  * of 1/72 inch.
  */
 export abstract class Canvas {
+  /** In points */
   abstract readonly width: number;
+  /** In points */
   abstract readonly height: number;
   private group: Group | undefined;
 
@@ -159,11 +198,15 @@ export abstract class Canvas {
   abstract addTextLink(link: PlacedLink): void;
 
   /**
-   * Draw text. Lines end at line breaks, and where they are wider than `width`, if that is
-   * given. What does not fit into `height` is in `rest` of the result.
+   * Draw text. Lines end at line breaks, and where they are wider than `width`, if that is given.
+   * What does not fit into `height` is in `rest` of the result.
    */
   drawText(content: TextContent, options: TextPlacement & TextOptions): TextLayout;
-  /** Draw text that is laid out already. */
+  /**
+   * Draw text that is laid out already.
+   *
+   * @param layout What `pdf.layoutText()` has given
+   */
   drawText(layout: TextLayout, options: TextPlacement): TextLayout;
   drawText(content: TextContent | TextLayout, options: TextPlacement & TextOptions): TextLayout {
     const layout = isLayout(content) ? content : layoutText(content, options, this.context);
@@ -224,13 +267,17 @@ export abstract class Canvas {
         const placed = isGradient(color) ? gradients.get(color) : color;
 
         // Without colors, it can still be read
-        setColor(target, context.gradients, placed ?? "#000", "fill");
+        setColor(target, context, placed ?? "#000", "fill");
       });
 
       const left = Math.min(0, ...layout.lines.map(line => line.x));
 
       return { x: x + left, y: top, width: layout.width, height: layout.height };
     });
+
+    if (!matrix) {
+      return;
+    }
 
     for (const link of linksOf(layout, x, top)) {
       this.placeLink({
@@ -251,6 +298,7 @@ export abstract class Canvas {
     }
   }
 
+  /** Draw a rectangle, also one with round corners. */
   drawRectangle({ x, y, width, height, radius, ...options }: RectangleOptions): void {
     this.paint("shape", { x, y, ...options }, target =>
       drawShape(target, this.context, options, path => path.rectangle(x, y, width, height, radius)),
@@ -262,7 +310,9 @@ export abstract class Canvas {
     const [rx, ry] = [radiusX ?? radius, radiusY ?? radius];
 
     if (rx === undefined || ry === undefined) {
-      throw new PdfError("invalid-use", "An ellipse needs a radius, or both radiusX and radiusY");
+      reportValue(this.context, NO_RADIUS, LEFT_OUT);
+
+      return;
     }
 
     this.paint("shape", { x, y, ...options }, target =>
@@ -270,15 +320,17 @@ export abstract class Canvas {
     );
   }
 
-  drawLine({ from, to, ...options }: LineOptions): void {
-    const { gradients } = this.context;
-    const { stroke = "#000", strokeWidth } = options;
+  /** Draw a line from one point to another. */
+  drawLine({ from, to, ...given }: LineOptions): void {
+    const { context } = this;
 
-    this.paint("shape", options, target => {
+    this.paint("shape", given, target => {
+      const options = strokeOf(given, context);
+      const { stroke = "#000", strokeWidth } = options;
       const box = grow(boxAround([from, to]), strokeWidth);
-      const color = isGradient(stroke) ? gradients.place(stroke, box) : stroke;
+      const color = isGradient(stroke) ? context.gradients.place(stroke, box) : stroke;
 
-      setStroke(target, gradients, options, color ?? "#000");
+      setStroke(target, context, options, color ?? "#000");
       new PathWriter(target.out).move(from.x, from.y).line(to.x, to.y);
       target.out.op("S");
 
@@ -286,9 +338,14 @@ export abstract class Canvas {
     });
   }
 
-  /** Draw the path of an SVG, such as `M 0 0 L 10 0 L 5 8 Z`. */
+  /**
+   * Draw the path of an SVG, such as `M 0 0 L 10 0 L 5 8 Z`.
+   *
+   * @param path What the attribute `d` of a `<path>` has
+   */
   drawPath(path: string, options: PathOptions = {}): void {
     const { x = 0, y = 0, scale = 1 } = options;
+    const outline = this.outlineOf(path);
 
     this.paint("shape", { ...options, x, y }, target => {
       const matrix = Matrix.scale(scale).then(Matrix.translate(x, y));
@@ -298,18 +355,49 @@ export abstract class Canvas {
       }
 
       const inside = { ...target, matrix: matrix.then(target.matrix) };
-      const box = drawShape(inside, this.context, options, writer => writer.svg(path));
+      const box = drawShape(inside, this.context, options, outline);
 
-      return matrix.applyToBox(box);
+      return box && matrix.applyToBox(box);
     });
   }
 
+  /** What writes the path of an SVG, or as much of it as can be read. */
+  private outlineOf(path: string): (writer: PathWriter) => void {
+    // With a gradient, it is written more than once
+    let isKnown = false;
+
+    return writer => {
+      try {
+        writer.svg(path);
+      } catch (error) {
+        if (!(error instanceof PdfError) || error instanceof PlaceError) {
+          throw error;
+        }
+
+        if (!isKnown) {
+          isKnown = true;
+          this.context.report(error, [error.message], ". It is drawn up to there, as in browsers");
+        }
+      }
+    };
+  }
+
   /**
-   * Draw an image: the bytes of a JPEG or PNG file, or what `PdfImage.load()` gives. Without a
-   * size, each pixel is a point wide. Gives the box that the image takes.
+   * Draw an image. Without a size, each pixel is a point wide. Gives the box that the image takes.
+   *
+   * @param image The bytes of a JPEG or PNG file, or of another one that a plugin can decode, or
+   * what `PdfImage.load()` gives
    */
   drawImage(image: PdfImage | Uint8Array | ArrayBuffer, placement: Placement): Box {
-    const loaded = image instanceof PdfImage ? image : PdfImage.load(image, this.context.plugins);
+    const loaded = image instanceof PdfImage ? image : this.loadImage(image);
+
+    if (!loaded) {
+      const { x, y, width, height } = placement;
+
+      // The space for it stays as empty as it can be known
+      return { x, y, width: width ?? height ?? 0, height: height ?? width ?? 0 };
+    }
+
     const { width, height } = loaded;
 
     return this.drawObject(
@@ -318,18 +406,52 @@ export abstract class Canvas {
     );
   }
 
-  /** Draw a stamp of this document. Gives the box that it takes. */
+  /** Read an image. Many come from users, so one that is damaged is no reason to stop. */
+  private loadImage(file: Uint8Array | ArrayBuffer): PdfImage | undefined {
+    try {
+      return PdfImage.load(file, this.context.plugins);
+    } catch (error) {
+      if (!(error instanceof PdfError)) {
+        throw error;
+      }
+
+      this.context.report(error, [error.message], ". The image is left out");
+
+      return undefined;
+    }
+  }
+
+  /**
+   * Draw a stamp of this document. Gives the box that it takes.
+   *
+   * @param stamp What `pdf.createStamp()` has made
+   */
   drawStamp(stamp: Drawable, placement: Placement): Box {
     return this.drawObject(stamp, placement);
   }
 
-  /** Draw several things with something in common, such as a layer, or a turn. */
+  /**
+   * Draw several things with something in common, such as a layer, or a turn.
+   *
+   * @param draw Gets what to draw on. Its positions count from the `x` and `y` of the group
+   */
   drawGroup(options: GroupOptions, draw: (canvas: this) => void): void {
     const { x = 0, y = 0, rotate = 0, scale = 1, transform, clip, layer, opacity, blend } = options;
     const matrix = (transform ?? Matrix.identity)
       .then(Matrix.scale(scale))
       .then(Matrix.rotate(rotate))
       .then(Matrix.translate(x, y));
+    const noPlace = findNoPlace(matrix.toArray());
+
+    if (noPlace !== undefined) {
+      this.leaveOut(new PlaceError(noPlace));
+      this.drawNowhere(draw);
+
+      return;
+    }
+
+    // Before anything is written, so that nothing is left of it if there is an error
+    const frame = clip === undefined ? undefined : this.clipOf(clip);
     const above = this.group;
     const target = this.current;
     const { out, resources } = target;
@@ -349,16 +471,8 @@ export abstract class Canvas {
       out.transform(matrix);
     }
 
-    if (clip !== undefined) {
-      const path = new PathWriter(out);
-
-      if (typeof clip === "string") {
-        path.svg(clip);
-      } else {
-        path.rectangle(clip.x, clip.y, clip.width, clip.height, clip.radius);
-      }
-
-      out.op("W").op("n");
+    if (frame) {
+      out.raw(frame).op("W").op("n");
     }
 
     const inside = isMixed
@@ -407,6 +521,57 @@ export abstract class Canvas {
     }
   }
 
+  /** The outline of what a group shows. Undefined for all of it, if nobody can say what the outline is. */
+  private clipOf(clip: NonNullable<GroupOptions["clip"]>): Uint8Array | undefined {
+    const out = new ContentWriter();
+    const path = new PathWriter(out);
+
+    try {
+      if (typeof clip === "string") {
+        path.svg(clip);
+      } else {
+        path.rectangle(clip.x, clip.y, clip.width, clip.height, clip.radius);
+      }
+    } catch (error) {
+      if (!(error instanceof PdfError)) {
+        throw error;
+      }
+
+      this.context.report(error, [error.message], ". Nothing is cut off");
+
+      return undefined;
+    }
+
+    return out.bytes;
+  }
+
+  /** Run what draws a group that has no place, because it can do more than that. */
+  private drawNowhere(draw: (canvas: this) => void): void {
+    const above = this.group;
+    const target = {
+      out: new ContentWriter(),
+      resources: new Resources(new PdfDict()),
+      matrix: Matrix.identity,
+    };
+
+    this.group = { target, matrix: Matrix.identity, tag: undefined, layers: [], links: [] };
+
+    try {
+      draw(this);
+    } finally {
+      this.group = above;
+    }
+  }
+
+  /** Go on without something that has no place. Other errors are a reason to stop. */
+  private leaveOut(error: unknown): void {
+    if (!(error instanceof PlaceError)) {
+      throw error;
+    }
+
+    this.context.report(error, [error.message], LEFT_OUT);
+  }
+
   /** @internal Draw an object, and give the box that it takes. */
   protected drawObject(object: Drawable, placement: Placement): Box {
     const { x, y, fit = "contain" } = placement;
@@ -434,6 +599,11 @@ export abstract class Canvas {
 
       return shown;
     });
+
+    if (!matrix) {
+      return shown;
+    }
+
     const layers = this.group?.layers ?? [];
     const toCanvas = Matrix.scale(box.width / object.width, box.height / object.height)
       .then(Matrix.translate(box.x, box.y))
@@ -456,13 +626,13 @@ export abstract class Canvas {
 
   /**
    * Draw something that leaves the state as it was. The function gives the box that it is in, and this
-   * one what turns its units into those of the canvas.
+   * one what turns its units into those of the canvas. Both give undefined if there is nothing to draw.
    */
   private paint(
     kind: DrawingKind,
     options: DrawOptions & Partial<Point>,
-    draw: (target: DrawingTarget) => Box,
-  ): Matrix {
+    draw: (target: DrawingTarget) => Box | undefined,
+  ): Matrix | undefined {
     const { x = 0, y = 0, rotate = 0 } = options;
     const { current } = this;
     const { marks, resources } = current;
@@ -474,7 +644,7 @@ export abstract class Canvas {
     const out = marks ? new ContentWriter() : current.out;
     const { length } = out;
     const target = { out, resources, matrix: rotate === 0 ? toContent : turn.then(toContent) };
-    let box: Box;
+    let box: Box | undefined;
 
     try {
       out.op("q");
@@ -489,7 +659,15 @@ export abstract class Canvas {
     } catch (error) {
       // Half a drawing would change how the next ones look
       out.cut(length);
-      throw error;
+      this.leaveOut(error);
+
+      return undefined;
+    }
+
+    if (!box) {
+      out.cut(length);
+
+      return undefined;
     }
 
     if (marks) {
@@ -511,10 +689,8 @@ export abstract class Canvas {
     return marks && above?.tagFor(options, kind);
   }
 
-  private setState({ out, resources }: DrawingTarget, { opacity, blend }: DrawingState): void {
-    if (opacity !== undefined && !(opacity >= 0 && opacity <= 1)) {
-      throw new PdfError("invalid-use", `The opacity goes from 0 to 1, not ${opacity}`);
-    }
+  private setState({ out, resources }: DrawingTarget, { blend, ...state }: DrawingState): void {
+    const opacity = opacityOf(state.opacity, this.context);
 
     if ((opacity ?? 1) !== 1 || (blend ?? "normal") !== "normal") {
       const ref = this.context.states.get({ opacity, blend });
@@ -566,36 +742,36 @@ const isLayout = (content: TextContent | TextLayout): content is TextLayout =>
 const CAPS = { butt: 0, round: 1, square: 2 };
 const JOINS = { miter: 0, round: 1, bevel: 2 };
 
+export const NO_RADIUS = "An ellipse needs a radius, or both radiusX and radiusY";
+
+const LEFT_OUT = ". The drawing is left out";
+
 /** The gradients of a text, with what each goes over. Undefined for those without colors */
 type TextGradients = Map<Gradient, PlacedGradient | undefined>;
 
 function setColor(
   { out, resources, matrix }: DrawingTarget,
-  gradients: DocumentGradients,
+  context: DrawingContext,
   color: Color | PlacedGradient,
   use: "fill" | "stroke",
 ): void {
   if (color instanceof PlacedGradient) {
-    out.pattern(resources.nameOf("Pattern", gradients.patternOf(color, matrix)), use);
+    out.pattern(resources.nameOf("Pattern", context.gradients.patternOf(color, matrix)), use);
   } else {
-    out.color(color, use);
+    out.color(componentsOf(color, context), use);
   }
 }
 
 function setStroke(
   target: DrawingTarget,
-  gradients: DocumentGradients,
+  context: DrawingContext,
   options: StrokeOptions,
   stroke: Color | PlacedGradient,
 ): void {
   const { out } = target;
   const { strokeWidth = 1, dash, dashOffset = 0, cap = "butt", join = "miter" } = options;
 
-  if (!(strokeWidth >= 0)) {
-    throw new PdfError("invalid-use", `A line cannot be ${strokeWidth} wide`);
-  }
-
-  setColor(target, gradients, stroke, "stroke");
+  setColor(target, context, stroke, "stroke");
 
   if (strokeWidth !== 1) {
     out.op("w", strokeWidth);
@@ -610,22 +786,20 @@ function setStroke(
   }
 
   if (dash?.length) {
-    if (dash.some(length => !(length >= 0)) || dash.every(length => length === 0)) {
-      throw new PdfError("invalid-use", `Not lengths of dashes: ${dash.join(", ")}`);
-    }
-
     out.value([...dash]).op("d", dashOffset);
   }
 }
 
-/** Draw the area and the line of an outline (8.5.3). Gives the box that it is in. */
+/** Draw the area and the line of an outline (8.5.3). Gives the box that it is in, if there is anything. */
 function drawShape(
   target: DrawingTarget,
-  { gradients }: DrawingContext,
-  options: ShapeOptions & { fillRule?: "nonzero" | "evenodd" },
+  context: DrawingContext,
+  given: ShapeOptions & { fillRule?: "nonzero" | "evenodd" },
   outline: (path: PathWriter) => void,
-): Box {
+): Box | undefined {
   const { out, resources } = target;
+  const { gradients } = context;
+  const options = given.stroke ? strokeOf(given, context) : given;
   const { strokeWidth, fillRule } = options;
   const evenOdd = fillRule === "evenodd" ? "*" : "";
   // Colors come before the outline, and a gradient has to know where that is
@@ -639,6 +813,12 @@ function drawShape(
     const frame = new PathWriter(out.op("q"));
 
     outline(frame);
+
+    // Without a frame, it would go over all of the page
+    if (frame.isEmpty) {
+      return undefined;
+    }
+
     out.op(`W${evenOdd}`).op("n");
     out
       .transform(fill.matrix)
@@ -657,16 +837,21 @@ function drawShape(
   }
 
   if (fill) {
-    setColor(target, gradients, fill, "fill");
+    setColor(target, context, fill, "fill");
   }
 
   if (stroke) {
-    setStroke(target, gradients, options, stroke);
+    setStroke(target, context, options, stroke);
   }
 
   const path = new PathWriter(out);
 
   outline(path);
+
+  if (path.isEmpty) {
+    return undefined;
+  }
+
   out.op(fill && stroke ? `B${evenOdd}` : fill ? `f${evenOdd}` : "S");
 
   return stroke ? grow(path.box, strokeWidth) : path.box;

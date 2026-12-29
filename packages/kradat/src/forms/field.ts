@@ -7,7 +7,8 @@ import type { Color } from "../graphics/color";
 import { type Box, boxFromArray } from "../graphics/matrix";
 import type { Tag } from "../graphics/tags";
 import type { FontChoice } from "../graphics/text-layout";
-import { PdfError } from "../syntax/errors";
+import { textSizeOf } from "../graphics/values";
+import { PdfError, type Reporter } from "../syntax/errors";
 import { decodeStream } from "../syntax/filters";
 import { decodeText } from "../syntax/text-string";
 import { deref, PdfDict, PdfName, PdfStream, PdfString, type PdfValue } from "../syntax/values";
@@ -22,6 +23,7 @@ export type FieldValue = string | boolean | readonly string[] | undefined;
 
 /** A place where a field is on a page. The same field can be in several places. */
 export interface FieldPlace {
+  /** The page that it is on */
   readonly page: PdfPage;
   /** Where it is on the page */
   readonly box: Box;
@@ -29,12 +31,18 @@ export interface FieldPlace {
   readonly dict: PdfDict;
 }
 
+/** How the text of a field looks. */
 export interface FieldStyle {
-  /** With several, each letter is written with the first one that has it */
+  /**
+   * With several, each letter is written with the first one that has it. Defaults to Helvetica for
+   * new fields
+   */
   font?: FontChoice | readonly FontChoice[];
-  /** In points, or `auto` to choose it so that the text fits */
+  /** In points, or `auto` to choose it so that the text fits. Defaults to `auto` for new fields */
   size?: number | "auto";
+  /** The color of the text. Defaults to black for new fields */
   color?: Color;
+  /** The side that the text is at. Defaults to `left` for new fields */
   align?: FieldAlign;
 }
 
@@ -94,6 +102,7 @@ export function textOf(value: PdfValue | undefined): string | undefined {
 
 /** A field of a form. */
 export abstract class PdfField {
+  /** What kind of field it is */
   abstract readonly type: string;
   /** What people filled in, or chose. Setting it changes what the field looks like. */
   abstract value: FieldValue;
@@ -176,11 +185,14 @@ export abstract class PdfField {
       look.font = objects.nameOfFont(fonts[0]);
     }
 
-    const source = writeDefaultAppearance({
-      ...look,
-      size: size === "auto" ? 0 : (size ?? look.size),
-      color: color ?? look.color,
-    });
+    const source = writeDefaultAppearance(
+      {
+        ...look,
+        size: fieldSizeOf(size ?? look.size, objects.context),
+        color: color ?? look.color,
+      },
+      objects.context,
+    );
 
     for (const dict of new Set([this.dict, ...this.node.widgets])) {
       dict.set("DA", source);
@@ -327,6 +339,10 @@ export abstract class PdfField {
     return typeof flags === "number" ? flags : 0;
   }
 }
+
+/** The size of the text in a field as files have it: 0 to choose one that fits (12.7.3.3) */
+export const fieldSizeOf = (size: number | "auto", reporter: Reporter): number =>
+  size === "auto" || size === 0 ? 0 : textSizeOf(size, reporter);
 
 /** The fonts for a text: those of the field, then others for what these do not have. */
 function chooseFonts(text: string, own: readonly Font[], others: readonly Font[]): readonly Font[] {

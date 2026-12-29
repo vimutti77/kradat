@@ -7,7 +7,7 @@ import type { FontChoice } from "../graphics/text-layout";
 import { PdfError } from "../syntax/errors";
 import { deref, type DictEntries, PdfDict, PdfName, PdfString } from "../syntax/values";
 import { PdfDropdown, PdfListField } from "./choice-fields";
-import { type FieldStyle, type FieldValue, fontsOf } from "./field";
+import { fieldSizeOf, type FieldStyle, type FieldValue, fontsOf } from "./field";
 import { type AnyField, setValue, toField } from "./fields";
 import { chainOf, type FieldNode, FormObjects } from "./form-objects";
 import {
@@ -63,6 +63,7 @@ export class PdfForm implements Iterable<AnyField> {
     this.objects = new FormObjects(context);
   }
 
+  /** How many fields there are. */
   get size(): number {
     return this.index.fields.size;
   }
@@ -71,11 +72,16 @@ export class PdfForm implements Iterable<AnyField> {
     return this.fields[Symbol.iterator]();
   }
 
-  /** The field with a name, or undefined. */
+  /**
+   * The field with a name, or undefined.
+   *
+   * @param name The full name, with a dot between its parts, such as `address.city`
+   */
   get(name: string): AnyField | undefined {
     return this.index.byName.get(name);
   }
 
+  /** Whether there is a field with this name. */
   has(name: string): boolean {
     return this.index.byName.has(name);
   }
@@ -85,22 +91,27 @@ export class PdfForm implements Iterable<AnyField> {
     return this.need(name, "text", PdfTextField);
   }
 
+  /** The check box with a name. */
   checkbox(name: string): PdfCheckbox {
     return this.need(name, "checkbox", PdfCheckbox);
   }
 
+  /** The radio buttons with a name. */
   radioGroup(name: string): PdfRadioGroup {
     return this.need(name, "radio", PdfRadioGroup);
   }
 
+  /** The dropdown with a name. */
   dropdown(name: string): PdfDropdown {
     return this.need(name, "dropdown", PdfDropdown);
   }
 
+  /** The list with a name. */
   listField(name: string): PdfListField {
     return this.need(name, "list", PdfListField);
   }
 
+  /** The field for a signature with a name. */
   signatureField(name: string): PdfSignatureField {
     return this.need(name, "signature", PdfSignatureField);
   }
@@ -117,6 +128,8 @@ export class PdfForm implements Iterable<AnyField> {
   /**
    * Fill in several fields by their names: texts, `true` and `false` for check boxes, the value of
    * an option for fields with options, and `undefined` to clear a field.
+   *
+   * @param values Such as `{ name: "Mali", agree: true }`
    */
   fill(values: Readonly<Record<string, FieldValue>>): void {
     const fields = Object.entries(values).map(([name, value]) => {
@@ -191,6 +204,7 @@ export class PdfForm implements Iterable<AnyField> {
     return this.textField(name);
   }
 
+  /** Add a box that people can check. */
   addCheckbox(name: string, options: CheckboxOptions): PdfCheckbox {
     const { value = false, mark = "check" } = options;
 
@@ -429,15 +443,15 @@ export class PdfForm implements Iterable<AnyField> {
   }
 
   private textEntries(style: FieldStyle): DictEntries {
-    const { size, color = "#000", align } = style;
+    const { size = "auto", color = "#000", align } = style;
+    const { context } = this.objects;
     const [first = Font.standard("Helvetica")] = fontsOf(style);
 
     return {
-      DA: writeDefaultAppearance({
-        font: this.objects.nameOfFont(first),
-        size: size === undefined || size === "auto" ? 0 : size,
-        color,
-      }),
+      DA: writeDefaultAppearance(
+        { font: this.objects.nameOfFont(first), size: fieldSizeOf(size, context), color },
+        context,
+      ),
       Q: { left: undefined, center: 1, right: 2 }[align ?? "left"],
     };
   }
