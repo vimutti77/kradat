@@ -1,15 +1,15 @@
 /** Makes a font file with only one of the looks of a variable font. */
 
+import { PdfError } from "kradat";
 import {
   Binary,
   ByteBuffer,
-  PdfError,
   subsetCff,
   TrueTypeFont,
   u16,
   u32,
   writeTables,
-} from "kradat";
+} from "kradat/internal";
 
 import { BoundingBox } from "./box";
 import { Cff2Outlines } from "./cff2";

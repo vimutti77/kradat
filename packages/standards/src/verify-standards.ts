@@ -1,10 +1,10 @@
+import type { PdfDocument } from "kradat";
 import {
   type ArchiveStandard,
   claimStandards,
-  type PdfDocument,
   type PdfStandard,
   type StandardCheck,
-} from "kradat";
+} from "kradat/internal";
 
 import { ContentChecker } from "./pdf-a";
 import { TagChecker } from "./pdf-ua";

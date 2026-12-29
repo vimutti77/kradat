@@ -32,7 +32,7 @@ abstract class ChoiceField extends PdfField {
     });
   }
 
-  /** The option for a text, which is its value or what people see. */
+  /** @internal The option for a text, which is its value or what people see. */
   protected find(text: string): FieldOption | undefined {
     const { options } = this;
 
@@ -41,6 +41,7 @@ abstract class ChoiceField extends PdfField {
     );
   }
 
+  /** @internal */
   protected unknown(text: string): PdfError {
     const names = this.options.map(({ value }) => `"${value}"`);
 
@@ -50,7 +51,7 @@ abstract class ChoiceField extends PdfField {
     );
   }
 
-  /** The values that are chosen, in the order of the file. */
+  /** @internal The values that are chosen, in the order of the file. */
   protected get chosen(): string[] {
     const value = this.entry("V");
 
@@ -59,7 +60,7 @@ abstract class ChoiceField extends PdfField {
       .filter(text => text !== undefined);
   }
 
-  /** Viewers find options with the same value apart by their numbers (Table 231) */
+  /** @internal Viewers find options with the same value apart by their numbers (Table 231) */
   protected setNumbers(chosen: readonly string[]): void {
     const numbers = this.options.flatMap(({ value }, i) => (chosen.includes(value) ? [i] : []));
 

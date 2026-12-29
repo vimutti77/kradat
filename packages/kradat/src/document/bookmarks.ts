@@ -107,7 +107,9 @@ export function setBookmark(
 }
 
 /** Remove a bookmark, with those below it. */
-export function removeBookmark({ dict, parent, context: { objects } }: PdfBookmark): void {
+export function removeBookmark(bookmark: PdfBookmark): void {
+  const { dict, parent } = bookmark;
+  const { objects } = bookmark.context;
   const previous = dict.dict("Prev");
   const next = dict.dict("Next");
 

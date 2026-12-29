@@ -97,8 +97,8 @@ export class AttachedFiles {
 }
 
 /** The files of a document, with what was changed a moment ago. */
-export const filesOf = ({ context, catalog }: PdfDocument): AttachedFiles =>
-  (context.files ??= new AttachedFiles(context, catalog));
+export const filesOf = (pdf: PdfDocument): AttachedFiles =>
+  (pdf.context.files ??= new AttachedFiles(pdf.context, pdf.catalog));
 
 /** The files that are attached to a document, in the order of their names. */
 export function getAttachments(pdf: PdfDocument): PdfAttachment[] {

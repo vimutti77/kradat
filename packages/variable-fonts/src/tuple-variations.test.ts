@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { Binary, u16 } from "kradat";
+import { Binary, u16 } from "kradat/internal";
 
 import { readChanges, type TupleSource } from "./tuple-variations";
 import { WorkLimit } from "./work-limit";

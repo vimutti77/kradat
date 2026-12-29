@@ -13,7 +13,7 @@ import {
   readDict,
   readIndex,
   u32,
-} from "kradat";
+} from "kradat/internal";
 
 import { BoundingBox } from "./box";
 import { blend, convertOutline } from "./cff2-outline";

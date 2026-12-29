@@ -21,18 +21,16 @@ const NO_COLOR = "\nThe file of the picture is black";
  *
  * @param image One of those that `readImages()` gives
  */
-export function saveImage(
-  { context, image, resources, fill }: PageImage,
-  options: ImageFileOptions = {},
-): ImageFile | undefined {
+export function saveImage(image: PageImage, options: ImageFileOptions = {}): ImageFile | undefined {
+  const { context, image: drawn, resources, fill } = image;
   const report: ReportImage = (error, outcome, isWarning) =>
     context[isWarning ? "warn" : "report"](error, [error.message + outcome], outcome);
-  const ink = image.dict.bool("ImageMask")
+  const ink = drawn.dict.bool("ImageMask")
     ? attempt(
         () => inkOf(fill),
         error => report(error, NO_COLOR),
       )
     : undefined;
 
-  return imageFile(image, resources, report, ink, options);
+  return imageFile(drawn, resources, report, ink, options);
 }

@@ -9,7 +9,6 @@ import {
   addTextField,
   addXmp,
   type Canvas,
-  contentStreams,
   createPdf,
   createStamp,
   decodeStream,
@@ -30,7 +29,6 @@ import {
   PdfName,
   type PdfPage,
   type PdfRef,
-  type PdfStandard,
   type PdfStream,
   PdfString,
   protectPdf,
@@ -39,6 +37,7 @@ import {
   savePdf,
   saveSignedPdf,
 } from "kradat";
+import { contentStreams, type PdfStandard } from "kradat/internal";
 import { deflateSync } from "node:zlib";
 
 import { verifyStandards } from ".";

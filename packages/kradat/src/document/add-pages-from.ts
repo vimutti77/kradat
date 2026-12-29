@@ -96,11 +96,11 @@ export function copyPages(
   return added;
 }
 
-export function warnOfUntagged({ context }: PdfDocument, pages: readonly number[]): void {
+export function warnOfUntagged(pdf: PdfDocument, pages: readonly number[]): void {
   if (pages.length > 0) {
     const [have, them] = pages.length === 1 ? ["has", "it"] : ["have", "them"];
 
-    context.warn(
+    pdf.context.warn(
       new PdfError(
         "tags",
         `${listPages(pages)} ${have} no tags, so that screen readers leave ${them} out`,

@@ -140,7 +140,7 @@ export class PdfLayer {
 }
 
 /** The layers of a document, in their order. */
-export const getLayers = ({ context }: PdfDocument): PdfLayer[] => layersOf(context);
+export const getLayers = (pdf: PdfDocument): PdfLayer[] => layersOf(pdf.context);
 
 /**
  * The first layer with this name, or undefined.
@@ -151,11 +151,8 @@ export const getLayer = (pdf: PdfDocument, name: string): PdfLayer | undefined =
   getLayers(pdf).find(layer => layer.name === name);
 
 /** Add a layer to a document. Draw on it with the option `layer` of `drawGroup()`. */
-export function addLayer(
-  { context }: PdfDocument,
-  name: string,
-  options: LayerOptions = {},
-): PdfLayer {
+export function addLayer(pdf: PdfDocument, name: string, options: LayerOptions = {}): PdfLayer {
+  const { context } = pdf;
   const dict = new PdfDict({ Type: PdfName.of("OCG"), Name: PdfString.ofText(name) });
 
   return register(context, context.objects.add(dict), dict, options);

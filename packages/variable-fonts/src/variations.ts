@@ -4,7 +4,7 @@
  * https://learn.microsoft.com/typography/opentype/spec/otvaroverview
  */
 
-import { Binary, type TrueTypeFont } from "kradat";
+import { Binary, type TrueTypeFont } from "kradat/internal";
 
 import { reportValue } from "./errors";
 

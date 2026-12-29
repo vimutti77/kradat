@@ -12,8 +12,8 @@ import {
   type PdfError,
   readText,
   savePdf,
-  toDict,
 } from "kradat";
+import { toDict } from "kradat/internal";
 
 import { contentOf, newPage, svgOf } from "./drawn";
 import { drawSvg, type SvgOptions } from "./index";

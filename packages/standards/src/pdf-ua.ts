@@ -8,10 +8,17 @@
 
 import {
   type Box,
+  decodeStream,
+  PdfDict,
+  PdfName,
+  PdfStream,
+  PdfString,
+  type PdfValue,
+} from "kradat";
+import {
   boxFromArray,
   type CheckedDocument,
   contentStreams,
-  decodeStream,
   deref,
   intersect,
   isName,
@@ -19,16 +26,11 @@ import {
   joinContent,
   type PageEntry,
   pageResources,
-  PdfDict,
-  PdfName,
-  PdfStream,
-  PdfString,
-  type PdfValue,
   readContent,
   standardType,
   toDict,
   visitNumberTree,
-} from "kradat";
+} from "kradat/internal";
 
 import type { Rules } from "./rules";
 

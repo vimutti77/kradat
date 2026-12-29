@@ -144,7 +144,9 @@ export function existingFont(ref: PdfRef): Font | undefined {
  *
  * @param text What you want to write
  */
-export function findMissingLetters({ bytes, file }: Font, text: string): string[] {
+export function findMissingLetters(font: Font, text: string): string[] {
+  const { bytes, file } = font;
+
   return [...new Set(text)].filter(char => {
     // Plugins need the file of a font, so another font can write them better
     if (!bytes && needsPlugin(char)) {

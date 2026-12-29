@@ -13,7 +13,6 @@ import {
   addTextField,
   type Canvas,
   type Color,
-  contentStreams,
   type CreateOptions,
   createPdf,
   createStamp,
@@ -25,7 +24,6 @@ import {
   drawText,
   getAttachments,
   getSignatureField,
-  joinContent,
   loadFont,
   loadPdf,
   PdfDict,
@@ -42,6 +40,7 @@ import {
   saveSignedPdf,
   unprotectPdf,
 } from "kradat";
+import { contentStreams, joinContent } from "kradat/internal";
 
 import { verifyStandards } from ".";
 

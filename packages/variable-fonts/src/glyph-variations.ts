@@ -3,7 +3,7 @@
  * https://learn.microsoft.com/typography/opentype/spec/gvar
  */
 
-import { Binary, ByteBuffer, u16 } from "kradat";
+import { Binary, ByteBuffer, u16 } from "kradat/internal";
 
 import { BoundingBox } from "./box";
 import { type Component, componentsOf, HAS_METRICS, HAS_WORDS, IS_OFFSET } from "./components";

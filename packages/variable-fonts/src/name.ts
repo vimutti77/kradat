@@ -1,6 +1,6 @@
 /** What the looks of a font are called. */
 
-import { type Binary, ByteBuffer, type TrueTypeFont, u16 } from "kradat";
+import { type Binary, ByteBuffer, type TrueTypeFont, u16 } from "kradat/internal";
 
 import type { FontAxis } from "./variations";
 

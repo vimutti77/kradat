@@ -96,10 +96,10 @@ export class PageText {
  *
  * @param area A box, or what `findText()` and `quads` of a highlight give
  */
-export function getTextIn({ glyphLines }: PageText, area: Area): string {
+export function getTextIn(text: PageText, area: Area): string {
   const quads = quadsOf(area);
 
-  return glyphLines
+  return text.glyphLines
     .map(({ glyphs }) =>
       textOf(
         // Signs on a letter can stand out of it, and belong to it anyway
@@ -114,11 +114,11 @@ export function getTextIn({ glyphLines }: PageText, area: Area): string {
 
 /** Find something in the text of a page, see `findText()`. */
 export const matchesIn = (
-  { glyphLines }: PageText,
+  text: PageText,
   query: string | RegExp,
   options: FindOptions = {},
 ): TextMatch[] =>
-  findInLines(glyphLines, query, options).map(parts => ({
+  findInLines(text.glyphLines, query, options).map(parts => ({
     text: parts.map(textOf).join("\n"),
     box: boxAround(parts.flatMap(part => quadOf(part))),
     quads: parts.map(quadOf),

@@ -9,23 +9,25 @@
  */
 
 import {
-  type CheckedDocument,
-  clearInterpolate,
-  contentStreams,
   decodeStream,
-  deref,
-  isName,
-  joinContent,
   loadPdf,
-  type PageEntry,
-  pageResources,
   PdfDict,
-  type PdfFont,
   PdfName,
   PdfRef,
   PdfStream,
   PdfString,
   type PdfValue,
+} from "kradat";
+import {
+  type CheckedDocument,
+  clearInterpolate,
+  contentStreams,
+  deref,
+  isName,
+  joinContent,
+  type PageEntry,
+  pageResources,
+  type PdfFont,
   readContent,
   readFont,
   type ShownGlyph,
@@ -33,7 +35,7 @@ import {
   toDict,
   visitNumberTree,
   writeToUnicode,
-} from "kradat";
+} from "kradat/internal";
 
 import { checkLanguage } from "./pdf-ua";
 import type { Rules } from "./rules";

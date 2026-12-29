@@ -77,8 +77,8 @@ function need<T extends AnyField>(
 }
 
 /** An error that says which fields there are. */
-export function unknownField({ context }: PdfDocument, name: string): never {
-  const names = [...formOf(context).index.byName.keys()];
+export function unknownField(pdf: PdfDocument, name: string): never {
+  const names = [...formOf(pdf.context).index.byName.keys()];
   const shown = names.slice(0, MAX_NAMES).map(other => `"${other}"`);
 
   throw new PdfError(

@@ -15,7 +15,7 @@ import {
 } from "@kradat/test-utils";
 import { cp, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, posix } from "node:path";
 import { deflateSync } from "node:zlib";
 
 import { findBrowsers, type Open } from "./browsers";
@@ -157,7 +157,13 @@ async function testBrowsers(): Promise<void> {
   const bundle = await outputs[0].text();
   const imports = {
     ...Object.fromEntries(
-      packages.map(({ name }) => [name, `/node_modules/${name}/dist/index.js`]),
+      packages.flatMap(({ name, exports }) =>
+        Object.entries(exports).flatMap(([path, target]) =>
+          typeof target === "string"
+            ? []
+            : [[posix.join(name, path), posix.join("/node_modules", name, target.default)]],
+        ),
+      ),
     ),
     "thai-break/": "/node_modules/thai-break/",
   };

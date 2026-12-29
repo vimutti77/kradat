@@ -19,6 +19,7 @@
     // Packages use each other's source, so nothing has to be built first.
     "paths": {
       "kradat": ["./packages/kradat/src/index.ts"],
+      "kradat/internal": ["./packages/kradat/src/internal.ts"],
       "@kradat/*": ["./packages/*/src/index.ts"]
     }
   }

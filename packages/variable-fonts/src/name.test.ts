@@ -1,6 +1,6 @@
 import { joinTables, makeNames, trueTypeTables } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
-import { Binary, TrueTypeFont, u16 } from "kradat";
+import { Binary, TrueTypeFont, u16 } from "kradat/internal";
 
 import { rename } from "./name";
 

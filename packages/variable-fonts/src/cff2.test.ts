@@ -13,17 +13,14 @@ import { describe, expect, it } from "bun:test";
 import {
   addPage,
   createPdf,
-  DictOp,
   drawText,
   loadFont,
   loadPdf,
   type PdfError,
   readText,
   savePdf,
-  type TrueTypeFont,
-  u16,
-  u32,
 } from "kradat";
+import { DictOp, type TrueTypeFont, u16, u32 } from "kradat/internal";
 
 import { Op } from "./cff2-outline";
 import { createStaticFont } from "./variable-font";

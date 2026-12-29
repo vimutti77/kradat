@@ -24,7 +24,6 @@ import {
 import { describe, expect, it } from "bun:test";
 import {
   addPage,
-  Binary,
   createPdf,
   drawText,
   type Font,
@@ -33,10 +32,8 @@ import {
   type PdfError,
   readText,
   savePdf,
-  TrueTypeFont,
-  u16,
-  u32,
 } from "kradat";
+import { Binary, TrueTypeFont, u16, u32 } from "kradat/internal";
 
 import { componentsOf } from "./components";
 import { readOutlines } from "./glyph-variations";

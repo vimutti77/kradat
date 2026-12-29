@@ -1,6 +1,6 @@
 /** Glyphs that are made of others, such as "é" of "e" and an accent. */
 
-import type { Binary } from "kradat";
+import type { Binary } from "kradat/internal";
 
 /** Flags of the parts */
 export const HAS_WORDS = 0x0001;

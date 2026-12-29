@@ -8,7 +8,7 @@ import {
   trueTypeTables,
 } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
-import { Binary, TrueTypeFont, u16, u32 } from "kradat";
+import { Binary, TrueTypeFont, u16, u32 } from "kradat/internal";
 
 import { locationOf, VariationStore, weightAt } from "./variations";
 

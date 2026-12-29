@@ -3,7 +3,7 @@
  * https://learn.microsoft.com/typography/opentype/spec/otvarcommonformats#tuple-variation-store
  */
 
-import type { Binary } from "kradat";
+import type { Binary } from "kradat/internal";
 
 import { f2dot14, type Location, weightAt } from "./variations";
 import type { WorkLimit } from "./work-limit";
