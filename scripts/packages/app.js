@@ -6,6 +6,7 @@
 import { harfbuzz } from "@kradat/plugin-harfbuzz";
 import { thaiBreak } from "@kradat/plugin-thai-break";
 import { checkSignatures, readP12, sign } from "@kradat/sign";
+import { drawSvg } from "@kradat/svg";
 import { Font, PdfDocument, PdfError } from "kradat";
 
 /** @param {(name: string) => Promise<Uint8Array | ArrayBuffer>} load Gives the bytes of a file */
@@ -29,6 +30,11 @@ export async function run(load) {
 
   page.drawText("مرحبا INV-001 بالعالم", { ...place, y: 200, width: 400 });
   page.drawText("ភាសាខ្មែរ हिन्दी", { ...place, y: 240 });
+
+  const drawing = drawSvg(page, '<svg width="96" height="48"><text y="40">Paid</text></svg>', {
+    ...{ x: 40, y: 320 },
+  });
+
   pdf.attachments.add("bill.xml", new TextEncoder().encode("<bill/>"));
   pdf.form.addTextField("name", { ...place, page, y: 280, width: 200, height: 20 });
   pdf.protect({ userPassword: "secret" });
@@ -64,6 +70,7 @@ export async function run(load) {
     lines: lines.map(({ text }) => text),
     name: merged.form.textField("name").value,
     attachment: new TextDecoder().decode(attachment),
+    drawing: [drawing.width, drawing.height],
     isComplete: blob.size === file.length + 2 * signed.length + attachment.length,
     signature: [check.isIntact, check.reason, check.certificate?.name],
   };

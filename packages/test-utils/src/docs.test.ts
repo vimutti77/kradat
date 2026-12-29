@@ -3,6 +3,7 @@
 import { harfbuzz } from "@kradat/plugin-harfbuzz";
 import { thaiBreak } from "@kradat/plugin-thai-break";
 import * as signing from "@kradat/sign";
+import { drawSvg, Svg } from "@kradat/svg";
 import { describe, it } from "bun:test";
 import * as kradat from "kradat";
 import { readdirSync, readFileSync } from "node:fs";
@@ -18,6 +19,7 @@ const files = [
   "packages/plugin-harfbuzz/README.md",
   "packages/plugin-thai-break/README.md",
   "packages/sign/README.md",
+  "packages/svg/README.md",
   ...readdirSync("docs")
     .filter(file => file.endsWith(".md"))
     .map(file => join("docs", file)),
@@ -129,6 +131,9 @@ function samples(): Record<string, unknown> {
     harfbuzz,
     thaiBreak,
     ...signingSamples,
+    drawSvg,
+    Svg,
+    svgFile: "<svg><text>Total</text></svg>",
     pdf,
     page,
     file,

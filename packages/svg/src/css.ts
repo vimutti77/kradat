@@ -1,0 +1,404 @@
+/** Reads style sheets, as far as SVG files use them (https://www.w3.org/TR/CSS21/, https://www.w3.org/TR/selectors-4/). */
+
+import { PdfError } from "kradat";
+
+import { elementsIn, type XmlElement } from "./xml";
+
+export interface Declaration {
+  name: string;
+  value: string;
+  isImportant: boolean;
+}
+
+type Test = (element: XmlElement) => boolean;
+
+/** Tests from right to left, each with what is between it and the one before */
+interface Selector {
+  parts: Array<{ test: Test; combinator: string }>;
+  /** How exactly it says what it is for. The rule with the higher number wins */
+  weight: number;
+}
+
+interface Rule {
+  selectors: Selector[];
+  declarations: Declaration[];
+}
+
+/** How often to compare an element with a part of a selector. Large maps need a few millions of them */
+const MAX_TESTS = 50_000_000;
+
+/** Of blocks in blocks. Each is read once more for every one around it */
+const MAX_DEPTH = 10;
+
+/** The rules of all `<style>` elements. */
+export class StyleSheet {
+  private readonly rules: Rule[] = [];
+  private tests = 0;
+
+  add(text: string): void {
+    this.read(text.replace(/\/\*[^]*?(?:\*\/|$)|<!--|-->/g, " "));
+  }
+
+  private read(text: string, depth = 0): void {
+    let pos = 0;
+
+    while (pos < text.length) {
+      const start = findSign(text, pos, "{;");
+      const head = text.slice(pos, start).trim();
+
+      // Rules such as @import have no block
+      if (text[start] !== "{") {
+        pos = start + 1;
+        continue;
+      }
+
+      const end = findSign(text, start + 1, "}");
+      const block = text.slice(start + 1, end);
+
+      pos = end + 1;
+
+      if (!head.startsWith("@")) {
+        this.rules.push({
+          selectors: splitAt(head, ",").flatMap(selector => parseSelector(selector) ?? []),
+          declarations: parseDeclarations(block),
+        });
+      } else if (depth < MAX_DEPTH && /^@media\s+(?:only\s+)?(?:all|print|screen)$/i.test(head)) {
+        this.read(block, depth + 1);
+      }
+    }
+  }
+
+  /** What the rules say about an element. What counts more comes later. */
+  declarationsFor(element: XmlElement): Declaration[] {
+    const found: Array<{ weight: number; declarations: Declaration[] }> = [];
+
+    for (const { selectors, declarations } of this.rules) {
+      const weight = Math.max(
+        ...selectors.map(selector =>
+          this.matches(selector.parts, element) ? selector.weight : -1,
+        ),
+      );
+
+      if (weight >= 0) {
+        found.push({ weight, declarations });
+      }
+    }
+
+    // Those with the same weight stay in their order
+    return found.sort((a, b) => a.weight - b.weight).flatMap(({ declarations }) => declarations);
+  }
+
+  private matches(parts: Selector["parts"], element: XmlElement, index = 0): boolean {
+    const { test, combinator } = parts[index];
+
+    if (++this.tests > MAX_TESTS) {
+      throw new PdfError("too-large", "The SVG file has too many rules for too many elements");
+    }
+
+    if (!test(element)) {
+      return false;
+    }
+
+    if (index === parts.length - 1) {
+      return true;
+    }
+
+    const goesOn = (next: XmlElement | undefined): boolean =>
+      next !== undefined && this.matches(parts, next, index + 1);
+
+    if (combinator === ">") {
+      return goesOn(element.parent);
+    }
+
+    if (combinator === "+") {
+      return goesOn(siblingsOf(element)[placeOf(element) - 1]);
+    }
+
+    if (combinator === "~") {
+      const siblings = siblingsOf(element);
+
+      for (let i = placeOf(element) - 1; i >= 0; i--) {
+        if (goesOn(siblings[i])) {
+          return true;
+        }
+      }
+
+      return false;
+    }
+
+    for (let { parent } = element; parent; { parent } = parent) {
+      if (goesOn(parent)) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+}
+
+/** The next one of these signs that is not in quotes, and not in a block that starts before it. */
+function findSign(text: string, start: number, signs: string): number {
+  let depth = 0;
+  let quote = "";
+
+  for (let i = start; i < text.length; i++) {
+    const char = text[i];
+
+    if (quote) {
+      // They do not go on in the next line
+      quote = char === quote || char === "\n" ? "" : quote;
+    } else if (depth === 0 && signs.includes(char)) {
+      return i;
+    } else if (char === '"' || char === "'") {
+      quote = char;
+    } else if (char === "{") {
+      depth++;
+    } else if (char === "}" && depth > 0) {
+      depth--;
+    }
+  }
+
+  return text.length;
+}
+
+/** Divide a text, but not in quotes and brackets. */
+export function splitAt(text: string, separator: string): string[] {
+  const parts: string[] = [];
+  let start = 0;
+  let depth = 0;
+  let quote = "";
+
+  for (let i = 0; i < text.length; i++) {
+    const char = text[i];
+
+    if (quote) {
+      quote = char === quote ? "" : quote;
+    } else if (char === '"' || char === "'") {
+      quote = char;
+    } else if (char === "(" || char === "[") {
+      depth++;
+    } else if (char === ")" || char === "]") {
+      depth--;
+    } else if (char === separator && depth <= 0) {
+      parts.push(text.slice(start, i));
+      start = i + 1;
+    }
+  }
+
+  return [...parts, text.slice(start)].map(part => part.trim()).filter(Boolean);
+}
+
+/** Read what is in the attribute `style`, or in the block of a rule. */
+export function parseDeclarations(text: string): Declaration[] {
+  return splitAt(text.replace(/\/\*[^]*?\*\//g, " "), ";").flatMap(part => {
+    const [, name, value, important] =
+      /^([-\w]+)\s*:\s*([^]*?)\s*(!\s*important)?$/i.exec(part) ?? [];
+
+    return value
+      ? { name: name.startsWith("--") ? name : name.toLowerCase(), value, isImportant: !!important }
+      : [];
+  });
+}
+
+const classesOf = (element: XmlElement): string[] =>
+  (element.attributes.get("class") ?? "").split(/\s+/);
+
+const children = new WeakMap<XmlElement, XmlElement[]>();
+const places = new WeakMap<XmlElement, number>();
+
+/** The elements with the same parent, and this one. */
+function siblingsOf(element: XmlElement): readonly XmlElement[] {
+  if (!element.parent) {
+    return [element];
+  }
+
+  let siblings = children.get(element.parent);
+
+  if (!siblings) {
+    siblings = elementsIn(element.parent);
+    children.set(element.parent, siblings);
+
+    for (const [i, sibling] of siblings.entries()) {
+      places.set(sibling, i);
+    }
+  }
+
+  return siblings;
+}
+
+const placeOf = (element: XmlElement): number =>
+  siblingsOf(element).length > 1 ? (places.get(element) ?? 0) : 0;
+
+const NAME = "(?:[-\\w\\u0080-\\uffff]|\\\\.)+";
+const PART = new RegExp(
+  `(\\*|${NAME})|#(${NAME})|\\.(${NAME})|\\[\\s*(${NAME})\\s*(?:([~|^$*]?=)\\s*(?:"([^"]*)"|'([^']*)'|([^\\]\\s]+))\\s*)?\\]|:(not|nth-child)\\(([^)]*)\\)|:([-\\w]+)`,
+  "y",
+);
+
+/** Read a selector. Undefined if it is about something that a document on paper does not have. */
+function parseSelector(text: string): Selector | undefined {
+  const parts: Selector["parts"] = [];
+  let weight = 0;
+  let tests: Test[] = [];
+  let pos = 0;
+  const finish = (combinator: string): void => {
+    const all = tests;
+
+    parts.unshift({ test: element => all.every(test => test(element)), combinator });
+    tests = [];
+  };
+  let before = "";
+
+  while (pos < text.length) {
+    const combinator = /\s*([>+~])\s*|\s+/y;
+
+    combinator.lastIndex = pos;
+
+    const gap = combinator.exec(text);
+
+    if (gap && tests.length > 0) {
+      finish(before);
+      before = gap[1] ?? " ";
+      pos = combinator.lastIndex;
+      continue;
+    }
+
+    PART.lastIndex = pos;
+
+    const match = PART.exec(text);
+
+    if (!match) {
+      return undefined;
+    }
+
+    // The next line can use it as well, for what is in :not()
+    pos = PART.lastIndex;
+
+    const part = parsePart(match);
+
+    if (!part) {
+      return undefined;
+    }
+
+    weight += part.weight;
+    tests.push(part.test);
+  }
+
+  if (tests.length === 0) {
+    return undefined;
+  }
+
+  finish(before);
+
+  return { parts, weight };
+}
+
+const [TYPE, CLASS, ID] = [1, 1000, 1_000_000];
+
+function parsePart(match: RegExpExecArray): { test: Test; weight: number } | undefined {
+  const [, type, id, className, attribute, operator, double, single, plain, kind, inner, state] =
+    match.map(text => text?.replaceAll("\\", ""));
+
+  if (type !== undefined) {
+    return type === "*"
+      ? { test: () => true, weight: 0 }
+      : { test: ({ name }) => name === type, weight: TYPE };
+  }
+
+  if (id !== undefined) {
+    return { test: ({ attributes }) => attributes.get("id") === id, weight: ID };
+  }
+
+  if (className !== undefined) {
+    return { test: element => classesOf(element).includes(className), weight: CLASS };
+  }
+
+  if (attribute !== undefined) {
+    const wanted = double ?? single ?? plain ?? "";
+
+    return {
+      test: ({ attributes }) => hasValue(attributes.get(attribute), operator, wanted),
+      weight: CLASS,
+    };
+  }
+
+  if (kind === "not") {
+    const { parts = [], weight = 0 } = parseSelector(inner.trim()) ?? {};
+
+    // Only the simple ones, as in the older standard
+    return parts.length === 1 ? { test: element => !parts[0].test(element), weight } : undefined;
+  }
+
+  if (kind === "nth-child") {
+    const isWanted = parseNth(inner);
+
+    return (
+      isWanted && {
+        test: element => isWanted(placeOf(element) + 1),
+        weight: CLASS,
+      }
+    );
+  }
+
+  const test = STATES[state];
+
+  return test && { test, weight: CLASS };
+}
+
+const STATES: Record<string, Test | undefined> = {
+  root: element => element.parent === undefined,
+  "first-child": element => siblingsOf(element)[0] === element,
+  "last-child": element => siblingsOf(element).at(-1) === element,
+  "only-child": element => siblingsOf(element).length === 1,
+};
+
+function hasValue(
+  value: string | undefined,
+  operator: string | undefined,
+  wanted: string,
+): boolean {
+  if (value === undefined) {
+    return false;
+  }
+
+  switch (operator) {
+    case undefined:
+      return true;
+    case "=":
+      return value === wanted;
+    case "~=":
+      return value.split(/\s+/).includes(wanted);
+    case "|=":
+      return value === wanted || value.startsWith(`${wanted}-`);
+    default:
+      return (
+        wanted !== "" &&
+        (operator === "^="
+          ? value.startsWith(wanted)
+          : operator === "$="
+            ? value.endsWith(wanted)
+            : value.includes(wanted))
+      );
+  }
+}
+
+/** Such as `odd`, `3` or `2n + 1` */
+function parseNth(text: string): ((index: number) => boolean) | undefined {
+  const formula = text.replace(/\s/g, "").toLowerCase();
+  const [step, first] =
+    { odd: [2, 1], even: [2, 0] }[formula] ??
+    /^(?:([-+]?\d*)n)?([-+]?\d+)?$/
+      .exec(formula || "?")
+      ?.slice(1)
+      .map((part: string | undefined, i) =>
+        part === undefined ? 0 : i === 0 && !/\d/.test(part) ? Number(`${part}1`) : Number(part),
+      ) ??
+    [];
+
+  if (step === undefined) {
+    return undefined;
+  }
+
+  return index =>
+    step === 0 ? index === first : (index - first) % step === 0 && (index - first) / step >= 0;
+}

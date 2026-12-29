@@ -386,6 +386,18 @@ A plugin of your own is an object with a `name`, and any of these:
 | `script`             | Which letters the two are for, such as `/\p{Script=Thai}/u`                |
 | `imageDecoder`       | Read other image formats, with `canDecode(file)` and `decode(file)`        |
 
+## SVG files
+
+The package [`@kradat/svg`](../packages/svg/README.md). Guide: [SVG files](drawing.md#svg-files)
+
+|                                  | What it does                                                                         |
+| -------------------------------- | ------------------------------------------------------------------------------------ |
+| `drawSvg(canvas, file, options)` | Draw a file on a page, a group or a stamp, and give the box that it takes            |
+| `Svg.load(file)`                 | Read a file once, to draw it often. An `Svg` has a `width` and a `height`, in points |
+
+The options are those of images, and `font`, `fonts` by the names that the file has for them, and `color` for icons that
+have none.
+
 ## The objects of a file
 
 For what the classes above do not cover. You need to know how PDF files are made (ISO 32000).

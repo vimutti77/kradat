@@ -15,6 +15,7 @@ What is done and what comes next, in this order.
 - [x] Signatures: `@kradat/sign`, with timestamps
 - [x] Checking signatures: who signed, and if the document was changed after that
 - [x] Text from right to left, and Arabic, Khmer and the scripts of India: `@kradat/plugin-harfbuzz`
+- [x] SVG files: `@kradat/svg`
 - [x] Release: the packages are on npm, and tested in Bun, Node.js and browsers
 
 ## Next
@@ -29,7 +30,7 @@ Not decided yet:
 
 - Signatures: check if a certificate can be trusted, or was revoked
 - Images: get them out of a document. JBIG2 and JPEG 2000 with plugins
-- Drawing: links on parts of a text, tables. SVG files with a plugin
+- Drawing: links on parts of a text, tables
 - Documents: page labels
 - Fonts: instances of variable fonts. WOFF2 with a plugin
 - Annotations: add drawn lines, shapes and attached files. Read the answers to comments

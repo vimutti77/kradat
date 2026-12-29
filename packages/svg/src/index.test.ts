@@ -1,0 +1,105 @@
+import { bytesOf, textOf } from "@kradat/test-utils";
+import { describe, expect, it } from "bun:test";
+import { type Color, PdfDocument } from "kradat";
+
+import { contentOf, newPage, svgOf } from "./drawn";
+import { drawSvg, Svg, type SvgOptions } from "./index";
+
+/** Twice as wide as high: 80 × 40 pixels, or 60 × 30 points */
+const LOGO = '<svg width="80" height="40"><rect width="80" height="40"/></svg>';
+
+function placed(options: SvgOptions): string[] {
+  const page = newPage();
+
+  drawSvg(page, LOGO, options);
+
+  return contentOf(page);
+}
+
+describe("drawSvg", () => {
+  it("draws a file at a place, as large as it says", () => {
+    const page = newPage();
+
+    expect(drawSvg(page, LOGO, { x: 5, y: 6 })).toEqual({ x: 5, y: 6, width: 60, height: 30 });
+    expect(contentOf(page)).toEqual([
+      ...["1 0 0 1 5 6 cm", "0.75 0 0 0.75 0 0 cm", "[0 0 80 40] W"],
+      ...["0 0 0 rg", "[0 0 80 40] f"],
+    ]);
+  });
+
+  it("can make it larger", () => {
+    const boxOf = (options: Partial<SvgOptions>) =>
+      drawSvg(newPage(), LOGO, { x: 10, y: 20, ...options });
+
+    expect(boxOf({ width: 40 })).toEqual({ x: 10, y: 20, width: 40, height: 20 });
+    expect(boxOf({ height: 20 })).toEqual({ x: 10, y: 20, width: 40, height: 20 });
+    // In the middle of the area, like pictures
+    expect(boxOf({ width: 40, height: 40 })).toEqual({ x: 10, y: 30, width: 40, height: 20 });
+    expect(boxOf({ width: 40, height: 40, fit: "stretch" })).toEqual({
+      ...{ x: 10, y: 20, width: 40, height: 40 },
+    });
+    expect(boxOf({ width: 40, height: 40, fit: "cover" })).toEqual({
+      ...{ x: 10, y: 20, width: 40, height: 40 },
+    });
+    expect(placed({ x: 10, y: 20, width: 40, height: 40, fit: "stretch" }).slice(0, 2)).toEqual([
+      ...["1 0 0 1 10 20 cm", "0.5 0 0 1 0 0 cm"],
+    ]);
+    expect(placed({ x: 10, y: 20, width: 40, height: 40, fit: "cover" }).slice(0, 3)).toEqual([
+      ...["1 0 0 1 10 20 cm", "[0 0 40 40] W", "1 0 0 1 -20 0 cm"],
+    ]);
+  });
+
+  it("can turn it, and let what is behind it through", () => {
+    expect(placed({ x: 5, y: 6, rotate: 90, opacity: 0.5, blend: "multiply" }).slice(0, 5)).toEqual(
+      [...["0 1 -1 0 5 6 cm", "opacity 0.5", "blend Multiply", "group (", "0.75 0 0 0.75 0 0 cm"]],
+    );
+  });
+
+  it("takes bytes, texts, or what was read before", () => {
+    const svg = Svg.load(LOGO);
+    const all = [LOGO, bytesOf(LOGO), new TextEncoder().encode(LOGO).buffer, svg, svg];
+    const drawings = all.map(file => {
+      const page = newPage();
+
+      drawSvg(page, file, { x: 0, y: 0 });
+
+      return contentOf(page).join("\n");
+    });
+
+    expect(new Set(drawings).size).toBe(1);
+    expect(() => drawSvg(newPage(), "Hello", { x: 0, y: 0 })).toThrow("Not an SVG file");
+  });
+
+  it("has a color for icons that have none", () => {
+    const icon = (style: string, color?: Color): string[] => {
+      const page = newPage();
+
+      drawSvg(page, svgOf('<rect width="9" height="9" fill="currentColor"/>', style), {
+        ...{ x: 0, y: 0, color },
+      });
+
+      return contentOf(page).slice(-2, -1);
+    };
+
+    expect(icon("")).toEqual(["0 0 0 rg"]);
+    expect(icon("", "#f00")).toEqual(["1 0 0 rg"]);
+    expect(icon('color="blue"', "#f00")).toEqual(["0 0 1 rg"]);
+  });
+
+  it("draws in groups and on stamps", () => {
+    const pdf = PdfDocument.create();
+    const stamp = pdf.createStamp({ width: 60, height: 30 });
+
+    drawSvg(stamp, LOGO, { x: 0, y: 0 });
+
+    const page = pdf.addPage({ size: { width: 75, height: 75 } });
+
+    page.drawStamp(stamp, { x: 0, y: 0 });
+    page.drawGroup({ x: 10 }, group => {
+      drawSvg(group, LOGO, { x: 0, y: 0 });
+    });
+
+    expect(contentOf(page).filter(line => line === "[0 0 80 40] f")).toHaveLength(2);
+    expect(textOf(pdf.save()).slice(0, 5)).toBe("%PDF-");
+  });
+});

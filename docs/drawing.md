@@ -251,6 +251,37 @@ proportions. With both, `fit` says what to do: `contain`, which is the default, 
 
 If you draw an image often, read it once with `PdfImage.load()`, and draw the result.
 
+## SVG files
+
+[`@kradat/svg`](../packages/svg/README.md) draws them as shapes and texts, so they stay sharp at every size:
+
+```ts
+import { drawSvg } from "@kradat/svg";
+
+const picture = `
+  <svg viewBox="0 0 200 100" font-family="sans-serif">
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#06c"/><stop offset="1" stop-color="#9df"/>
+    </linearGradient>
+    <clipPath id="frame"><rect width="200" height="100" rx="12"/></clipPath>
+    <g clip-path="url(#frame)">
+      <rect width="200" height="100" fill="url(#sky)"/>
+      <circle cx="156" cy="30" r="12" fill="#fd5"/>
+      <path d="M-10 100 L55 30 L95 72 L125 48 L180 100 Z" fill="#146"/>
+    </g>
+    <text x="100" y="92" fill="#fff" font-size="12" text-anchor="middle">North Ridge</text>
+  </svg>`;
+
+drawSvg(page, picture, { x: 40, y: 40, width: 200 });
+drawSvg(page, picture, { x: 260, y: 40, width: 80, rotate: 10 });
+```
+
+<img src="images/svg.png" width="510" alt="A picture of mountains with a name, and a small one that is turned">
+
+It takes the bytes of a file as well. Its texts need fonts like any other text:
+`drawSvg(page, svgFile, { x, y, font: thaiFont })`. The page of the package says
+[what it leaves out](../packages/svg/README.md#what-it-draws), such as shadows.
+
 ## Watermarks, logos and other stamps
 
 A stamp is a drawing to use many times. The file has it only once.
@@ -359,4 +390,5 @@ writeFileSync("invoice.pdf", pdf.save());
 ## In the API
 
 [Drawing](api.md#drawing) · [Options for text](api.md#options-for-text) ·
-[Fonts, images and measures](api.md#fonts-images-and-measures) · [Layers](api.md#layers)
+[Fonts, images and measures](api.md#fonts-images-and-measures) · [SVG files](api.md#svg-files) ·
+[Layers](api.md#layers)
