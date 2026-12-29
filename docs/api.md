@@ -138,15 +138,16 @@ Options of a tag: `language`, `scope` for `th`, and `colSpan` and `rowSpan` for 
 A `PdfPage`, from `pdf.pages` or `pdf.addPage()`. Positions count from the top left corner of what people
 see, in points of 1/72 inch.
 
-|                    | What it is                                                                                             |
-| ------------------ | ------------------------------------------------------------------------------------------------------ |
-| `page.width`       | As people see it. Also `height`                                                                        |
-| `page.rotation` ✎  | `0`, `90`, `180` or `270`                                                                              |
-| `page.background`  | Draws behind what the page has                                                                         |
-| `page.annotations` | [Links and comments](#links-and-comments)                                                              |
-| `page.readText()`  | [The text](#reading-text)                                                                              |
-| `page.cropBox` ✎   | The part that viewers show. Also `mediaBox`, `bleedBox`, `trimBox` and `artBox`, all with `y` going up |
-| `page.matrix`      | Turns positions into the coordinates of the PDF file                                                   |
+|                     | What it is                                                                                             |
+| ------------------- | ------------------------------------------------------------------------------------------------------ |
+| `page.width`        | As people see it. Also `height`                                                                        |
+| `page.rotation` ✎   | `0`, `90`, `180` or `270`                                                                              |
+| `page.background`   | Draws behind what the page has                                                                         |
+| `page.annotations`  | [Links and comments](#links-and-comments)                                                              |
+| `page.readText()`   | [The text](#reading-text)                                                                              |
+| `page.readImages()` | [The images](#reading-images)                                                                          |
+| `page.cropBox` ✎    | The part that viewers show. Also `mediaBox`, `bleedBox`, `trimBox` and `artBox`, all with `y` going up |
+| `page.matrix`       | Turns positions into the coordinates of the PDF file                                                   |
 
 ### Drawing
 
@@ -215,6 +216,21 @@ What `page.readText()` gives: a `PageText`. Guide: [Reading text](reading-text.m
 | `text.textIn(area)` | The text in a box, or in a match                                                                               |
 
 A `box` has `x`, `y`, `width` and `height`. A `quad` has four corners, for text that is turned.
+
+### Reading images
+
+`page.readImages()` gives a list of `PageImage`. Guide: [Images](reading-text.md#images)
+
+|                  | What it is                                                                         |
+| ---------------- | ---------------------------------------------------------------------------------- |
+| `image.toFile()` | A file with `data`, a `type` such as `image/png`, and an `extension` such as `png` |
+| `image.width`    | In pixels. Also `height`                                                           |
+| `image.box`      | Where it is on the page. Also `quad`, with the corners                             |
+| `image.ref`      | The same for each place that shows the same image                                  |
+
+The file is a JPEG, a PNG, or rarely a JPEG 2000 file. If it cannot have the opacity of the image, that is a
+second file: `opacity`. The first corner of the `quad` is the top left one of the image itself, also if it is
+turned, and the others follow clockwise.
 
 ### Links and comments
 

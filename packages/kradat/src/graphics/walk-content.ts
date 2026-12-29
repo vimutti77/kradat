@@ -1,0 +1,218 @@
+/** Goes through what the content of a page draws, also in forms (ISO 32000-1, 8.10 and 8.11). */
+
+import { decodeStream } from "../syntax/filters";
+import {
+  deref,
+  isName,
+  PdfDict,
+  PdfName,
+  PdfRef,
+  PdfStream,
+  type PdfValue,
+  toDict,
+} from "../syntax/values";
+import { Matrix } from "./matrix";
+import { readContent } from "./read-content";
+
+export interface WalkOptions {
+  resources: PdfDict;
+  /** The size of the page. What is outside of it is left out */
+  width: number;
+  height: number;
+  /** From the coordinates of the content to those of the page */
+  matrix: Matrix;
+  /** Whether a layer is hidden */
+  isHidden?: (layer: PdfRef) => boolean;
+}
+
+/** Content between `BDC` and `EMC` */
+export interface Mark {
+  isHidden: boolean;
+  properties: PdfDict | undefined;
+  /** How much was found before it */
+  start: number;
+}
+
+/** Forms can be in each other. Damaged files have forms that contain themselves */
+const MAX_DEPTH = 24;
+/** How many bytes of forms to read for a page, if a few of them use each other many times */
+const MAX_FORM_BYTES = 1 << 26;
+/** What a form counts at least */
+const MIN_FORM_BYTES = 1 << 10;
+
+/**
+ * Keeps track of where content is and whether it can be seen.
+ *
+ * @template State What `q` keeps, and `Q` brings back
+ */
+export abstract class ContentWalker<State extends { matrix: Matrix }> {
+  private saved: State[] = [];
+  private readonly marks: Mark[] = [];
+  /** How many of the marks are from outside of the form that is being read */
+  private outerMarks = 0;
+  private depth = 0;
+  private formBytes = 0;
+
+  constructor(
+    protected readonly options: WalkOptions,
+    protected state: State,
+  ) {}
+
+  read(content: Uint8Array, resources: PdfDict, matrix: Matrix): void {
+    const { state, saved, outerMarks } = this;
+
+    this.state = { ...state, matrix };
+    this.saved = [];
+    this.outerMarks = this.marks.length;
+
+    readContent(content, (operator, operands) => this.run(operator, operands, resources));
+
+    while (this.marks.length > this.outerMarks) {
+      this.endMark();
+    }
+
+    Object.assign(this, { state, saved, outerMarks });
+  }
+
+  /** How much was found until now */
+  protected abstract get count(): number;
+
+  protected onMarkEnd(_mark: Mark): void {}
+
+  protected onImage(_image: PdfStream, _ref: PdfRef | undefined, _resources: PdfDict): void {}
+
+  protected get isHidden(): boolean {
+    return this.marks.some(mark => mark.isHidden);
+  }
+
+  protected run(operator: string, operands: PdfValue[], resources: PdfDict): void {
+    switch (operator) {
+      case "q":
+        this.saved.push({ ...this.state });
+        break;
+      case "Q":
+        this.state = this.saved.pop() ?? this.state;
+        break;
+      case "cm":
+        this.state.matrix = matrixOf(operands).then(this.state.matrix);
+        break;
+      case "BMC":
+      case "BDC":
+        this.startMark(operands, resources);
+        break;
+      case "EMC":
+        this.endMark();
+        break;
+      case "Do":
+        this.drawObject(resources.dict("XObject")?.raw(nameOf(operands[0])), resources);
+        break;
+      case "BI":
+        if (operands[0] instanceof PdfStream && !this.isHidden) {
+          this.onImage(operands[0], undefined, resources);
+        }
+
+        break;
+      default:
+    }
+  }
+
+  private startMark(operands: PdfValue[], resources: PdfDict): void {
+    const [tag, value] = operands;
+    const properties =
+      value instanceof PdfName ? resources.dict("Properties")?.raw(value.text) : value;
+
+    this.marks.push({
+      isHidden: isName(tag, "OC") && this.isLayerHidden(properties),
+      properties: toDict(properties),
+      start: this.count,
+    });
+  }
+
+  private endMark(): void {
+    // A form cannot end what was started outside of it
+    const mark = this.marks.length > this.outerMarks ? this.marks.pop() : undefined;
+
+    if (mark) {
+      this.onMarkEnd(mark);
+    }
+  }
+
+  /** Whether a layer, or a rule about layers, hides content (8.11.2). */
+  private isLayerHidden(value: PdfValue | undefined): boolean {
+    const { isHidden } = this.options;
+    const dict = toDict(value);
+
+    if (!isHidden || !dict) {
+      return false;
+    }
+
+    if (dict.name("Type") !== "OCMD") {
+      return value instanceof PdfRef && isHidden(value);
+    }
+
+    const target = dict.get("OCGs");
+    const layers = (Array.isArray(target) ? target : [dict.raw("OCGs")])
+      .filter(layer => layer instanceof PdfRef)
+      .filter(layer => toDict(layer) !== undefined);
+
+    if (layers.length === 0) {
+      return false;
+    }
+
+    switch (dict.name("P")) {
+      case "AllOn":
+        return layers.some(isHidden);
+      case "AnyOff":
+        return !layers.some(isHidden);
+      case "AllOff":
+        return !layers.every(isHidden);
+      default:
+        return layers.every(isHidden);
+    }
+  }
+
+  private drawObject(value: PdfValue | undefined, resources: PdfDict): void {
+    const object = deref(value);
+
+    if (
+      !(object instanceof PdfStream) ||
+      this.isHidden ||
+      this.isLayerHidden(object.dict.raw("OC"))
+    ) {
+      return;
+    }
+
+    switch (object.dict.name("Subtype")) {
+      case "Form":
+        this.drawForm(object, resources);
+        break;
+      case "Image":
+        this.onImage(object, value instanceof PdfRef ? value : undefined, resources);
+        break;
+      default:
+    }
+  }
+
+  private drawForm(form: PdfStream, resources: PdfDict): void {
+    if (this.depth >= MAX_DEPTH || this.formBytes > MAX_FORM_BYTES) {
+      return;
+    }
+
+    const matrix = Matrix.from(form.dict.numbers("Matrix")) ?? Matrix.identity;
+    const { data } = decodeStream(form);
+
+    this.depth++;
+    this.formBytes += Math.max(data.length, MIN_FORM_BYTES);
+    // Old files have forms that use what the page has (7.8.3)
+    this.read(data, form.dict.dict("Resources") ?? resources, matrix.then(this.state.matrix));
+    this.depth--;
+  }
+}
+
+export const nameOf = (value: PdfValue | undefined): string =>
+  value instanceof PdfName ? value.text : "";
+
+/** The transformation from the operands of `cm` or `Tm`. */
+export const matrixOf = (operands: PdfValue[]): Matrix =>
+  Matrix.from(operands.slice(-6).map(value => (typeof value === "number" ? value : 0))) ??
+  Matrix.identity;

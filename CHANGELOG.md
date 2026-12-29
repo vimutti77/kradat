@@ -9,6 +9,7 @@ still change, and this says what you have to change then.
   have them, and `tag` and `alt` say what a drawing is.
 - What is drawn on a document that has tags gets one too, so that screen readers find it. Tags go together with the page
   or the comment that they are for.
+- New: `page.readImages()` gets the images out of a document, as JPEG and PNG files.
 
 ## 0.1.0
 

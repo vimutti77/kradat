@@ -81,7 +81,12 @@ function readInlineImage(reader: Reader): PdfStream {
       const name = KEYS[key.text] ?? key.text;
       const names = name === "ColorSpace" ? COLOR_SPACES : name === "Filter" ? FILTERS : {};
 
-      dict.set(name, longNames(reader.value(), names));
+      const value = longNames(reader.value(), names);
+
+      // Some have both the short and the long name. Viewers take what the short one says
+      if (name !== key.text || !dict.has(name)) {
+        dict.set(name, value);
+      }
     }
   }
 
