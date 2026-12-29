@@ -447,6 +447,22 @@ describe("wrong values elsewhere", () => {
     expect(warnings).toHaveLength(10);
   });
 
+  it("are left out when text is read", () => {
+    const { page } = newPage();
+
+    page.drawText("a", { x: 10, y: 10 });
+
+    for (const searchEffortLimit of [-1, Number.NaN]) {
+      expect(page.readText({ columns: { searchEffortLimit } }).text).toBe("a");
+      expect(warnings.pop()).toContain(
+        `The searchEffortLimit for columns cannot be ${searchEffortLimit}`,
+      );
+    }
+
+    process.env.NODE_ENV = "development";
+    expect(() => page.readText({ columns: { searchEffortLimit: -1 } })).toThrow(PdfError);
+  });
+
   it("have the nearest one in form fields", () => {
     const { pdf, page } = newPage();
     const field = { ...{ page, ...BOX, value: "a", size: -4, strokeWidth: Number.NaN } };
