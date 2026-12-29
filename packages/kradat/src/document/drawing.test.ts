@@ -334,7 +334,7 @@ describe("Shapes", () => {
     const page = newPage();
     const fill = {
       ...{ width: 4, height: 5, x: 1 },
-      tile: (tile: Canvas) => tile.drawEllipse({ x: 2, y: 2, radius: 1, fill: "#f00" }),
+      pattern: (dot: Canvas) => dot.drawEllipse({ x: 2, y: 2, radius: 1, fill: "#f00" }),
     };
 
     page.drawRectangle({ x: 10, y: 20, width: 30, height: 40, fill, stroke: "#00f" });
@@ -354,7 +354,7 @@ describe("Shapes", () => {
 
   // A pattern goes by where the content starts that it is in, and not by what has moved it since (8.7.3.1)
   it("have such a drawing in the right place, wherever they are", () => {
-    const fill = { width: 4, height: 5, tile: () => {} };
+    const fill = { width: 4, height: 5, pattern: () => {} };
     const box = { x: 1, y: 2, width: 30, height: 40, fill };
     const matrixOf = (dict: PdfDict | undefined): readonly number[] | undefined =>
       dict?.dict("Resources")?.dict("Pattern")?.stream("P1")?.dict.numbers("Matrix");
@@ -386,8 +386,8 @@ describe("Shapes", () => {
       ...{ x: -500, y: 0, width: 600, height: 10 },
       fill: {
         ...{ width: 4, height: 5 },
-        tile: tile => {
-          tile.drawGroup({ opacity: 0.5 }, () => tile.drawText("a", { x: 0, y: 0 }));
+        pattern: canvas => {
+          canvas.drawGroup({ opacity: 0.5 }, () => canvas.drawText("a", { x: 0, y: 0 }));
         },
       },
     });
@@ -405,7 +405,8 @@ describe("Shapes", () => {
       ...{ x: 50, y: 50, width: 60, height: 10 },
       fill: {
         ...{ width: 4, height: 6 },
-        tile: tile => tile.drawRectangle({ ...AT, width: 4, height: 6, stroke: RED_TO_BLUE }),
+        pattern: canvas =>
+          canvas.drawRectangle({ ...AT, width: 4, height: 6, stroke: RED_TO_BLUE }),
       },
     });
 
@@ -419,16 +420,16 @@ describe("Shapes", () => {
     const pdf = PdfDocument.create({ onError: error => errors.push(error.message) });
     const page = pdf.addPage();
     const box = { ...AT, width: 5, height: 5 };
-    const fill = { width: 0, height: 5, tile: () => errors.push("drawn") };
+    const fill = { width: 0, height: 5, pattern: () => errors.push("drawn") };
 
     page.drawRectangle({ ...box, fill });
     page.drawRectangle({ ...box, fill, stroke: "#f00" });
 
     const lines = contentOf(page);
 
-    expect(errors).toEqual(["A tile cannot be 0 × 5 large", "A tile cannot be 0 × 5 large"]);
+    expect(errors).toEqual(["A pattern cannot be 0 × 5 large", "A pattern cannot be 0 × 5 large"]);
     expect(lines.filter(line => /^([BSf]|.*(scn|RG))$/.test(line))).toEqual(["1 0 0 RG", "S"]);
-    expect(() => newPage().drawRectangle({ ...box, fill })).toThrow("tile");
+    expect(() => newPage().drawRectangle({ ...box, fill })).toThrow("A pattern cannot be");
   });
 
   it("do not take links along that are in such a drawing", () => {
@@ -437,7 +438,7 @@ describe("Shapes", () => {
 
     page.drawRectangle({
       ...{ ...AT, width: 50, height: 50 },
-      fill: { width: 20, height: 20, tile: tile => tile.drawText("a", { ...AT, link }) },
+      fill: { width: 20, height: 20, pattern: canvas => canvas.drawText("a", { ...AT, link }) },
     });
     page.drawGroup({ mask: mask => mask.drawText("a", { ...AT, link }) }, () => {});
     expect(page.dict.has("Annots")).toBe(false);

@@ -5,6 +5,7 @@ import { type Color, PdfDocument, PdfError, toDict } from "kradat";
 import { contentOf, newPage, svgOf } from "./drawn";
 import { drawSvg, Svg, type SvgOptions } from "./index";
 
+const NS = 'xmlns="http://www.w3.org/2000/svg"';
 /** Twice as wide as high: 80 × 40 pixels, or 60 × 30 points */
 const LOGO = '<svg width="80" height="40"><rect width="80" height="40"/></svg>';
 
@@ -55,6 +56,112 @@ describe("Files that cannot be drawn", () => {
     const [line] = PdfDocument.load(pdf.save()).pages[1].readText().lines;
 
     expect([line.text, Math.round(line.box.x)]).toEqual(["After it", at.x]);
+  });
+});
+
+describe("Parts that cannot be drawn", () => {
+  /** What `onError` hears of a file with this in it */
+  function toldAbout(content: string, root = NS): string[] {
+    const errors: PdfError[] = [];
+    const pdf = PdfDocument.create({ onError: error => errors.push(error) });
+
+    drawSvg(pdf.addPage(), `<svg ${root} width="80" height="40">${content}</svg>`, { x: 0, y: 0 });
+
+    return errors.map(({ code, message }) =>
+      `${code}: ${message}`.replace(
+        "unsupported: An SVG file has parts that cannot be drawn: ",
+        "",
+      ),
+    );
+  }
+
+  const RECT = '<rect width="9" height="9"/>';
+  const BLUR = '<filter id="blur"><feGaussianBlur stdDeviation="3"/></filter>';
+  const HTML = '<foreignObject width="9" height="9"><p>Hello</p></foreignObject>';
+
+  it("are a warning that names them, also during development", () => {
+    const warn = console.warn;
+    const warnings: string[] = [];
+
+    console.warn = (text: string) => void warnings.push(text);
+
+    try {
+      const page = newPage();
+      const file = `<svg ${NS}>${BLUR}<g filter="url(#blur)">${RECT}</g>${HTML}</svg>`;
+
+      drawSvg(page, file, { x: 0, y: 0 });
+      drawSvg(page, file, { x: 0, y: 50 });
+
+      // The rest is there
+      expect(contentOf(page).filter(line => line.includes("[0 0 9 9] f"))).toHaveLength(2);
+    } finally {
+      console.warn = warn;
+    }
+
+    expect(warnings).toEqual([
+      'kradat: An SVG file has parts that cannot be drawn: filter "url(#blur)", foreignObject. ' +
+        "It is drawn without them",
+    ]);
+  });
+
+  it("are filters", () => {
+    const [blur] = toldAbout(`<g style="filter: blur(2px)">${RECT}${RECT}</g>`);
+
+    expect(blur).toBe('filter "blur(2px)"');
+    expect(toldAbout(`<g filter="url(other.svg#blur)">${RECT}</g>`)).toHaveLength(1);
+    // Also in what others refer to
+    expect(
+      toldAbout(`${BLUR}<mask id="m"><g filter="url(#blur)">${RECT}</g></mask>
+        <g mask="url(#m)">${RECT}</g>`),
+    ).toEqual(['filter "url(#blur)"']);
+  });
+
+  it("are pictures and copies that are not in the file", () => {
+    const secret = "https://example.com/a.png?key=secret";
+
+    expect(toldAbout(`<image href="${secret}" width="9" height="9"/>`)).toEqual([
+      'image "https://example.com/a.png"',
+    ]);
+    expect(
+      toldAbout('<image href="data:image/webp;base64,UklGRg==" width="9" height="9"/>'),
+    ).toEqual(['image "data:image/webp"']);
+    expect(toldAbout('<use href="icons.svg#cart"/><use href="b.svg#c"/>')).toEqual([
+      'use "icons.svg#cart"',
+    ]);
+    expect(toldAbout(`<image href="${"a".repeat(200)}"/>`)).toEqual([
+      `image "${"a".repeat(100)}…"`,
+    ]);
+
+    // In a picture of the picture
+    const inner = encodeURIComponent(`<svg ${NS} width="9" height="9">${HTML}</svg>`);
+
+    expect(toldAbout(`<image href="data:image/svg+xml,${inner}"/>`)).toEqual(["foreignObject"]);
+  });
+
+  it("are HTML that has no text for others", () => {
+    const other = '<text y="9">Hello</text>';
+
+    expect(toldAbout(HTML)).toEqual(["foreignObject"]);
+    expect(toldAbout(`<switch>${HTML}</switch>`)).toEqual(["foreignObject"]);
+    expect(toldAbout(`<switch>${HTML}${other}</switch>`)).toEqual([]);
+  });
+
+  it("are not those that nobody would see", () => {
+    const unseen = [
+      `<g filter="none">${RECT}</g>`,
+      // Browsers do without it as well
+      `<g filter="url(#missing)">${RECT}</g>`,
+      `${BLUR}<g filter="url(#blur)" opacity="0">${RECT}</g>`,
+      `<g display="none">${HTML}</g>`,
+      `<g visibility="hidden">${HTML}<image href="a.png"/></g>`,
+      `<defs>${HTML}</defs>`,
+      '<foreignObject width="9" height="9"> </foreignObject>',
+      HTML.replace("<foreignObject", '<foreignObject requiredExtensions="http://ns.adobe.com/"'),
+      '<image width="9" height="9"/><image href=" "/><use href="#missing"/><use/>',
+      '<image href="a.png" width="0" height="9"/>',
+    ];
+
+    expect(unseen.flatMap(content => toldAbout(content))).toEqual([]);
   });
 });
 

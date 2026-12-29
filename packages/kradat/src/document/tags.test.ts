@@ -229,7 +229,7 @@ describe("Tags of drawings", () => {
     const letters: Pattern = {
       width: 9,
       height: 9,
-      tile: tile => tile.drawText("tile", { x: 0, y: 0, tag: "H1" }),
+      pattern: canvas => canvas.drawText("pattern", { x: 0, y: 0, tag: "H1" }),
     };
 
     page.drawGroup({ mask: mask => mask.drawText("mask", { ...AT, tag: "H1" }) }, group => {

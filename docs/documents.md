@@ -264,7 +264,7 @@ of one that cannot be:
 | The path of an SVG                                                  | As much of it as can be read            |
 | A `clip`                                                            | Nothing is cut off                      |
 | An image or an [SVG file](drawing.md#svg-files) that is damaged     | An empty space                          |
-| The size of a [tile](drawing.md#patterns)                           | An area without a pattern               |
+| The size of a [pattern](drawing.md#patterns)                        | An area without it                      |
 | A position that is no number, or a shape without enough points      | It is left out                          |
 | The `searchEffortLimit` for columns                                 | 50,000                                  |
 

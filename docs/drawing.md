@@ -258,12 +258,12 @@ An area can also be full of a small drawing, which is repeated:
 const stripes = {
   width: 8,
   height: 8,
-  tile: tile => tile.drawPath("M 0 8 L 8 0 M -2 2 L 2 -2 M 6 10 L 10 6", { stroke: "#06c" }),
+  pattern: canvas => canvas.drawPath("M 0 8 L 8 0 M -2 2 L 2 -2 M 6 10 L 10 6", { stroke: "#06c" }),
 };
 const dots = {
   width: 10,
   height: 10,
-  tile: tile => tile.drawEllipse({ x: 5, y: 5, radius: 2, fill: "#c00" }),
+  pattern: canvas => canvas.drawEllipse({ x: 5, y: 5, radius: 2, fill: "#c00" }),
 };
 
 page.drawRectangle({ x: 40, y: 320, width: 180, height: 60, fill: stripes, stroke: "#06c" });
@@ -272,7 +272,7 @@ page.drawRectangle({ x: 240, y: 320, width: 180, height: 60, radius: 30, fill: d
 
 <img src="images/patterns.png" width="630" alt="A rectangle with blue stripes, and one with round corners and red dots">
 
-`tile` draws it once, in an area of that `width` and `height`. The first one starts in the top left corner of what is
+`pattern` draws it once, in an area of that `width` and `height`. The first one starts in the top left corner of what is
 filled, or `x` and `y` away from it.
 
 ## Images
@@ -318,7 +318,7 @@ drawSvg(page, picture, { x: 260, y: 40, width: 80, rotate: 10 });
 
 It takes the bytes of a file as well. Its texts need fonts like any other text:
 `drawSvg(page, svgFile, { x, y, font: thaiFont })`. The page of the package says
-[what it leaves out](../packages/svg/README.md#what-it-draws), such as shadows.
+[what it leaves out](../packages/svg/README.md#what-it-draws), such as shadows. There is a warning if a file has them.
 
 ## Watermarks, logos and other stamps
 

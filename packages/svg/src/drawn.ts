@@ -1,12 +1,12 @@
 /** For the tests: what the PDF of an SVG file draws, in a form that is easy to compare. */
 
-import { PdfDict, PdfDocument, type PdfPage, PdfRef, PdfStream } from "kradat";
+import { PdfDict, PdfDocument, type PdfError, type PdfPage, PdfRef, PdfStream } from "kradat";
 
 import { drawSvg, type SvgOptions } from "./index";
 
 /** A page that is 100 × 100 pixels large */
-export const newPage = (): PdfPage =>
-  PdfDocument.create().addPage({ size: { width: 75, height: 75 } });
+export const newPage = (onError?: (error: PdfError) => void): PdfPage =>
+  PdfDocument.create({ onError }).addPage({ size: { width: 75, height: 75 } });
 
 /** An SVG file that is as large as this page. */
 export const svgOf = (inside: string, attributes = ""): string =>
@@ -14,7 +14,12 @@ export const svgOf = (inside: string, attributes = ""): string =>
 
 /** What a drawing without a size of its own has in it, in pixels. */
 export function drawn(inside: string, options: Partial<SvgOptions> = {}): string[] {
-  const page = newPage();
+  const page = newPage(error => {
+    // Tests look at what is drawn, and index.test.ts at the warnings about what is not
+    if (!error.message.startsWith("An SVG file has parts that cannot be drawn")) {
+      throw error;
+    }
+  });
 
   drawSvg(page, svgOf(inside, 'overflow="visible"'), { x: 0, y: 0, ...options });
 

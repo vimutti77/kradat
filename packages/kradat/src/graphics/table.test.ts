@@ -397,7 +397,7 @@ describe("drawings in the cells of a table", () => {
               cell.drawText("Here", { x: 0, y: 0, link: { url: "https://example.com" } });
               cell.drawGroup({ opacity: 0.5 }, group => group.drawImage(png, { x: 0, y: 20 }));
               cell.drawStamp(stamp, { x: 0, y: 30 });
-              cell.drawRectangle({ ...box, fill: { tile: dot, width: 4, height: 4 } });
+              cell.drawRectangle({ ...box, fill: { pattern: dot, width: 4, height: 4 } });
               cell.drawGroup({ mask: dot }, dot);
             },
           },

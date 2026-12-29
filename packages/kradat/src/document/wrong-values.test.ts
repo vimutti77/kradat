@@ -94,7 +94,7 @@ const PATTERNS_AND_OUTLINES: Case[] = [
     draw: page =>
       page.drawRectangle({
         ...{ ...BOX, stroke: "#f00" },
-        fill: { tile: () => undefined, width: Infinity, height: 5 },
+        fill: { pattern: () => undefined, width: Infinity, height: 5 },
       }),
     about: "cannot be Infinity × 5 large",
     outcome: "It is left out",
@@ -435,7 +435,7 @@ const LEFT_OUT: Case[] = [
     draw: page =>
       page.drawRectangle({
         ...BOX,
-        fill: { tile: () => undefined, width: 5, height: 5, x: Number.NaN },
+        fill: { pattern: () => undefined, width: 5, height: 5, x: Number.NaN },
       }),
     about: "Not a position or size: NaN",
     outcome: "left out",

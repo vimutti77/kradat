@@ -42,7 +42,7 @@ still change, and this says what you have to change then.
 - New: shapes, lines and text can have [gradients](docs/drawing.md#gradients), such as
   `fill: { linear: ["#06c", "#0cf"] }`, or `radial`.
 - New: SVG files, with the new package `@kradat/svg`: `drawSvg(page, file, { x: 40, y: 40, width: 200 })`.
-- New: shapes can be full of [a drawing that is repeated](docs/drawing.md#patterns): `fill: { tile, width, height }`.
+- New: shapes can be full of [a drawing that is repeated](docs/drawing.md#patterns): `fill: { pattern, width, height }`.
 - New: letters can have a line around them, with `outline`.
 - New: groups have a `mask`, which shows some parts of them more than others. With `isolate`, what is in them does not
   mix with what is behind them.

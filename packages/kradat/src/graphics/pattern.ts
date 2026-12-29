@@ -10,7 +10,7 @@ import type { Matrix } from "./matrix";
 /** A drawing that is repeated until the area is full */
 export interface Pattern {
   /** Draws it once, with its top left corner at 0, 0 */
-  tile: (canvas: Canvas) => void;
+  pattern: (canvas: Canvas) => void;
   /** How wide one of them is. What is drawn outside of it cannot be seen */
   width: number;
   /** How high one of them is */
@@ -22,9 +22,9 @@ export interface Pattern {
 }
 
 export const isPattern = (fill: Color | Gradient | Pattern): fill is Pattern =>
-  typeof fill === "object" && "tile" in fill;
+  typeof fill === "object" && "pattern" in fill;
 
-/** @param matrix From the units of the tile to those that the content around it starts with */
+/** @param matrix From the units of the drawing to those that the content around it starts with */
 export function patternDict({ width, height }: Pattern, matrix: Matrix, resources: PdfDict) {
   return new PdfDict({
     Type: PdfName.of("Pattern"),

@@ -65,6 +65,8 @@ type Cut = Pick<GroupOptions, "clip" | "clipRule"> | { mask: () => void };
  * billions of them, with copies of copies.
  */
 const MAX_COPIED = 1_000_000;
+/** How much a warning shows of an address */
+const MAX_SHOWN = 100;
 
 const SHAPES = new Set(["path", "rect", "circle", "ellipse", "line", "polyline", "polygon"]);
 const WITH_MARKERS = new Set(["path", "line", "polyline", "polygon"]);
@@ -115,6 +117,8 @@ export class Painter {
     readonly canvas: Canvas,
     readonly svg: Svg,
     readonly settings: Settings,
+    /** What cannot be drawn: names of elements and properties, with the value of the first one */
+    private readonly leftOut: Map<string, string>,
   ) {}
 
   drawRoot(area: Box): void {
@@ -156,7 +160,7 @@ export class Painter {
   draw(element: XmlElement, parent: Style, viewport: Viewport): void {
     const { name } = element;
 
-    if (!isDrawn(element) || !isForUs(element)) {
+    if (!(isDrawn(element) || isHtml(element)) || !isForUs(element)) {
       return;
     }
 
@@ -171,6 +175,14 @@ export class Painter {
       return;
     }
 
+    if (isHtml(element)) {
+      if (isVisible(style)) {
+        this.leaveOut(name);
+      }
+
+      return;
+    }
+
     this.count(1);
 
     const matrix = this.matrixOf(element, style, viewport);
@@ -179,6 +191,15 @@ export class Painter {
       this.withEffects(element, style, viewport, matrix, () => {
         this.drawContent(element, style, viewport);
       });
+    }
+  }
+
+  /** Remember what cannot be drawn. For addresses, without what can be secret in them. */
+  private leaveOut(name: string, value = ""): void {
+    const [start] = /^(?:data:[^;,]*|[^?]*)/i.exec(value.trim()) ?? [""];
+
+    if (!this.leftOut.has(name)) {
+      this.leftOut.set(name, start.length > MAX_SHOWN ? `${start.slice(0, MAX_SHOWN)}…` : start);
     }
   }
 
@@ -192,7 +213,7 @@ export class Painter {
 
   private drawContent(element: XmlElement, style: Style, viewport: Viewport): void {
     const context = style.context(viewport);
-    const isVisible = !style.choice("visibility", "hidden", "collapse");
+    const isShown = isVisible(style);
 
     switch (element.name) {
       case "g":
@@ -200,7 +221,9 @@ export class Painter {
         this.drawChildren(element, style, viewport);
         break;
       case "switch": {
-        const chosen = elementsIn(element).find(child => isDrawn(child) && isForUs(child));
+        const choices = elementsIn(element).filter(isForUs);
+        // Programs that write HTML often have the same as a text after it, for those that cannot draw it
+        const chosen = choices.find(isDrawn) ?? choices.find(isHtml);
 
         if (chosen) {
           this.draw(chosen, style, viewport);
@@ -215,7 +238,7 @@ export class Painter {
         this.drawUse(element, style, viewport);
         break;
       case "image":
-        if (isVisible) {
+        if (isShown) {
           this.drawImage(element, style, viewport);
         }
 
@@ -226,7 +249,7 @@ export class Painter {
       default: {
         const outline = outlineOf(element, context);
 
-        if (outline && isVisible) {
+        if (outline && isShown) {
           this.count(outline.steps.length);
           this.drawOutline(element, outline, style, viewport);
         }
@@ -283,6 +306,17 @@ export class Painter {
     const cuts = this.cutsOf(element, style, viewport);
 
     if (cuts && opacity > 0) {
+      const filter = style.get("filter");
+
+      // Browsers go on without a filter that is not in the file as well
+      if (
+        filter &&
+        filter !== "none" &&
+        (!/^url\(\s*["']?#/.test(filter) || this.svg.find(filter))
+      ) {
+        this.leaveOut("filter", filter);
+      }
+
       const blend = BLENDS.get(style.get("mix-blend-mode")?.toLowerCase());
       const masks = this.maskOf(element, style, viewport);
       const isolate =
@@ -822,7 +856,7 @@ export class Painter {
         this.canvas.drawRectangle({
           ...covered,
           fill: {
-            tile: () => {
+            pattern: () => {
               this.group({ transform: inner }, () => this.drawChildren(owner, style, viewport));
             },
             ...{ width: tile.width, height: tile.height },
@@ -978,7 +1012,12 @@ export class Painter {
   // Copies and pictures
 
   private drawUse(element: XmlElement, style: Style, viewport: Viewport): void {
-    const target = this.svg.find(hrefOf(element));
+    const link = hrefOf(element);
+    const target = this.svg.find(link);
+
+    if (!target && link && !/^\s*(?:#|$)/.test(link)) {
+      this.leaveOut(element.name, link);
+    }
 
     // A clip can only have a copy of one shape in it
     if (!target || (this.look === "clip" && !SHAPES.has(target.name) && target.name !== "text")) {
@@ -1021,18 +1060,23 @@ export class Painter {
   }
 
   private drawImage(element: XmlElement, style: Style, viewport: Viewport): void {
-    const image = this.imageOf(hrefOf(element));
-
-    if (!image) {
-      return;
-    }
-
+    const link = hrefOf(element);
+    const image = this.imageOf(link);
     const area = this.areaOfImage(element, image, style, viewport);
-    const whole = { x: 0, y: 0, ...sizeOf(image instanceof Svg ? image.size : image) };
 
     if (!(area.width > 0 && area.height > 0)) {
       return;
     }
+
+    if (!image) {
+      if (link?.trim()) {
+        this.leaveOut(element.name, link);
+      }
+
+      return;
+    }
+
+    const whole = { x: 0, y: 0, ...sizeOf(image instanceof Svg ? image.size : image) };
 
     const matrix = fitInto(whole, area, element.attributes.get("preserveAspectRatio"));
 
@@ -1041,7 +1085,7 @@ export class Painter {
       if (image instanceof PdfImage) {
         this.canvas.drawImage(image, { x: 0, y: 0 });
       } else {
-        new Painter(this.canvas, image, this.settings).drawRoot(whole);
+        new Painter(this.canvas, image, this.settings, this.leftOut).drawRoot(whole);
       }
     });
   }
@@ -1176,6 +1220,12 @@ export class Painter {
 
 const isDrawn = ({ name }: XmlElement): boolean =>
   SHAPES.has(name) || CONTAINERS.has(name) || name === "text" || name === "image";
+
+/** HTML in the file, if there is something in it */
+const isHtml = (element: XmlElement): boolean =>
+  element.name === "foreignObject" && elementsIn(element).length > 0;
+
+const isVisible = (style: Style): boolean => !style.choice("visibility", "hidden", "collapse");
 
 const sizeOf = ({ width, height }: Viewport): Viewport => ({ width, height });
 

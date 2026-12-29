@@ -695,6 +695,17 @@ export abstract class Canvas {
     this.context.report(error, [error.message], outcome);
   }
 
+  /**
+   * The same for what is no mistake, but can look a little different: a warning during development
+   * too, and never an error.
+   *
+   * @param error What is different
+   * @param outcome What the warning says besides, about how it went on
+   */
+  warn(error: PdfError, outcome = ""): void {
+    this.context.warn(error, [error.message], outcome);
+  }
+
   /** Run what draws a group that has no place, or none yet, because it can do more than that. */
   private drawNowhere(
     draw: (canvas: this) => void,
@@ -969,10 +980,10 @@ export abstract class Canvas {
    *   pattern is in those (8.7.3.1)
    */
   private addPattern(pattern: Pattern, toContent: Matrix, shape: Box): PdfRef | undefined {
-    const { tile, width, height, x = 0, y = 0 } = pattern;
+    const { pattern: draw, width, height, x = 0, y = 0 } = pattern;
 
     if (!(width > 0 && height > 0 && width < Infinity && height < Infinity)) {
-      const message = `A tile cannot be ${width} × ${height} large`;
+      const message = `A pattern cannot be ${width} × ${height} large`;
 
       this.context.report(new PdfError("invalid-use", message), [message], ". It is left out");
 
@@ -993,7 +1004,7 @@ export abstract class Canvas {
     this.group = decoration(target, Matrix.identity, { x: 0, y: 0, width, height });
 
     try {
-      tile(this);
+      draw(this);
     } finally {
       this.group = above;
     }

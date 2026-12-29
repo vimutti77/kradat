@@ -140,11 +140,12 @@ describe("PDF/A", () => {
     const area = { x: 0, y: 0, width: 50, height: 50 };
     const problemsWith = (inMask: Color, inTile: Color) => {
       const pdf = create();
-      const tile = (canvas: Canvas) => canvas.drawEllipse({ x: 0, y: 0, radius: 2, fill: inTile });
+      const pattern = (canvas: Canvas) =>
+        canvas.drawEllipse({ x: 0, y: 0, radius: 2, fill: inTile });
 
       pdf.pages[0].drawGroup(
         { mask: mask => mask.drawRectangle({ ...area, fill: inMask }) },
-        group => group.drawRectangle({ ...area, fill: { width: 5, height: 5, tile } }),
+        group => group.drawRectangle({ ...area, fill: { width: 5, height: 5, pattern } }),
       );
 
       return problemsOf(pdf);

@@ -28,7 +28,7 @@ export interface SvgOptions extends Placement {
 /**
  * Draw an SVG file. Without a size, it is as large as the file says, where 96 pixels are an inch.
  * Gives the box that it takes. A file that cannot be read is left out in production, as with
- * `drawImage()`.
+ * `drawImage()`. For parts that cannot be drawn, such as shadows, there is a warning.
  *
  * @param canvas A page, a stamp, or what `drawGroup()` gives
  * @param file The bytes of the file, the text in it, or what `Svg.load()` has given
@@ -51,6 +51,7 @@ export function drawSvg(
     return { x, y, width: width ?? height ?? 0, height: height ?? width ?? 0 };
   }
 
+  const leftOut = new Map<string, string>();
   const ratio = svg.width / svg.height;
   const width = placement.width ?? (placement.height ?? svg.height) * ratio;
   const height = placement.height ?? width / ratio;
@@ -78,7 +79,12 @@ export function drawSvg(
       );
 
       group.drawGroup({ transform }, () => {
-        const painter = new Painter(canvas, svg, { color, fonts: { usual: font, named: fonts } });
+        const painter = new Painter(
+          canvas,
+          svg,
+          { color, fonts: { usual: font, named: fonts } },
+          leftOut,
+        );
 
         try {
           painter.drawRoot({ x: 0, y: 0, ...size });
@@ -92,6 +98,18 @@ export function drawSvg(
       });
     },
   );
+
+  if (leftOut.size > 0) {
+    const parts = Array.from(leftOut, ([name, value]) => (value ? `${name} "${value}"` : name));
+
+    canvas.warn(
+      new PdfError(
+        "unsupported",
+        `An SVG file has parts that cannot be drawn: ${parts.join(", ")}`,
+      ),
+      ". It is drawn without them",
+    );
+  }
 
   return fit === "cover" ? { x, y, width, height } : box;
 }

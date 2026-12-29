@@ -197,7 +197,7 @@ A color is `"#f00"`, `"#ff0000"`, `{ gray }`, `{ rgb }` or `{ cmyk }`, with numb
 degrees, clockwise from up, and defaults to 180, which is down. `to` is `"sides"` or `"corners"`, and defaults to
 `"sides"`. The `focus` of a `radial` gradient is where its first color is: `{ x, y }`, from -1 for the left or the top to 1.
 
-A [pattern](drawing.md#patterns) is `{ tile, width, height, x, y }`: a drawing that is repeated. `tile` is a function that
+A [pattern](drawing.md#patterns) is `{ pattern, width, height, x, y }`: a drawing that is repeated. `pattern` is a function that
 gets something to draw on, like `drawGroup()`.
 
 ### Options for text
@@ -516,7 +516,7 @@ A plugin of your own is an object with a `name`, and any of these:
 | `imageDecoder`       | Read other image formats, with `canDecode(file)` and `decode(file)`        |
 
 Packages that draw tell about wrong values with `canvas.report(error)`: an error during development, and a warning in
-production.
+production. What is no mistake, but can look a little different, goes to `canvas.warn(error)`, which is always a warning.
 
 ## SVG files
 

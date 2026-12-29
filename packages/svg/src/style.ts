@@ -20,7 +20,7 @@ const ONLY_IN_STYLES = new Set(["font-kerning"]);
 /** The others that count, also as attributes */
 const OWN = new Set(
   (
-    "alignment-baseline baseline-shift clip-path display mask mask-type opacity overflow stop-color " +
+    "alignment-baseline baseline-shift clip-path display filter mask mask-type opacity overflow stop-color " +
     "stop-opacity text-decoration text-decoration-line transform transform-box transform-origin"
   ).split(" "),
 );
