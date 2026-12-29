@@ -50,9 +50,17 @@ export {
   type PageMatch,
   PdfDocument,
   type Protection,
+  type MergeOptions,
   type SaveOptions,
 } from "./document/document";
-export type { ButtonAction, ResetAction, SendAction, SendFormat } from "./forms/button-action";
+export type {
+  ButtonAction,
+  GoToAction,
+  ResetFormAction,
+  SubmitFormAction,
+  SubmitFormat,
+  UriAction,
+} from "./forms/button-action";
 export { readFdf } from "./forms/fdf";
 export type { FieldAlign } from "./forms/field-text";
 export type { FieldOption, PdfDropdown, PdfListField } from "./forms/choice-fields";
@@ -142,6 +150,7 @@ export { type PdfFont, readFont, type ShownGlyph } from "./fonts/read-font";
 export { writeToUnicode } from "./fonts/to-unicode";
 export { boxFromArray, intersect } from "./graphics/matrix";
 export { clearInterpolate, readContent } from "./graphics/read-content";
+export { isStandardType, standardType } from "./graphics/tags";
 export { sha1, sha256, sha384, sha512 } from "./syntax/hashes";
 export { visitNumberTree } from "./syntax/number-tree";
 export { deref, isName, toDict } from "./syntax/values";

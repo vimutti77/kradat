@@ -1,45 +1,62 @@
 /** What buttons do when somebody presses them (ISO 32000-1, 12.6.4 and 12.7.5). */
 
-import { actionTo, checkTarget, type LinkTarget, plainUrl } from "../annotations/target";
+import type { Destination } from "../annotations/destination";
+import { actionTo, checkTarget, plainUrl } from "../annotations/target";
 import type { ObjectStore } from "../syntax/store";
 import { PdfDict, PdfName, PdfString, type PdfValue } from "../syntax/values";
 
 /**
- * - `fdf`: the names and the values in a format of PDF, which `readFdf()` reads
- * - `xfdf`: the same as XML
- * - `urlencoded`: as web pages send their forms
- * - `pdf`: the whole document
+ * - `FDF`: the names and the values in a format of PDF, which `readFdf()` reads
+ * - `XFDF`: the same as XML
+ * - `HTML`: as web pages send their forms
+ * - `PDF`: the whole document
  */
-export type SendFormat = "fdf" | "xfdf" | "urlencoded" | "pdf";
+export type SubmitFormat = "FDF" | "XFDF" | "HTML" | "PDF";
 
 /** Send what is filled in, if nothing is missing that is `required`. */
-export interface SendAction {
+export interface SubmitFormAction {
   /** The web address that gets it, with the method POST */
-  sendTo: string;
-  /** Defaults to `fdf`. Chrome and Edge send that in any case */
-  format?: SendFormat;
+  SubmitForm: string;
+  /** Defaults to `"FDF"`. Chrome and Edge send that in any case */
+  format?: SubmitFormat;
   /** The names of the fields to send. Defaults to all of them */
   fields?: readonly string[];
 }
 
 /** Give fields the value again that they had when they were added, or none. */
-export interface ResetAction {
+export interface ResetFormAction {
   /** The names of the fields */
-  reset: readonly string[];
+  ResetForm: readonly string[];
 }
 
-/** `reset` is for all fields. */
-export type ButtonAction = LinkTarget | SendAction | ResetAction | "reset" | "print";
+/** Open a web page. */
+export interface UriAction {
+  /** The web address */
+  URI: string;
+}
+
+/** Go to a place in the document. */
+export interface GoToAction {
+  /** The page, and where on it */
+  GoTo: Destination;
+}
+
+/**
+ * What a button does, with the names of the PDF standard. `"ResetForm"` alone is for all fields.
+ * With `"Print"`, the viewer asks how to print the document.
+ */
+export type ButtonAction =
+  SubmitFormAction | ResetFormAction | UriAction | GoToAction | "ResetForm" | "Print";
 
 /** Bits of `/Flags` for sending (Table 237) */
 const WITHOUT_VALUE = 1 << 1;
 const WITHOUT_PATH = 1 << 11;
-const FORMATS: Record<SendFormat, number> = {
+const FORMATS: Record<SubmitFormat, number> = {
   // Where the file is on the computer of somebody is not for others
-  fdf: WITHOUT_VALUE | WITHOUT_PATH,
-  xfdf: WITHOUT_VALUE | (1 << 5),
-  urlencoded: WITHOUT_VALUE | (1 << 2),
-  pdf: 1 << 8,
+  FDF: WITHOUT_VALUE | WITHOUT_PATH,
+  XFDF: WITHOUT_VALUE | (1 << 5),
+  HTML: WITHOUT_VALUE | (1 << 2),
+  PDF: 1 << 8,
 };
 
 /** With names and not references: Chrome knows only these */
@@ -50,32 +67,34 @@ const newAction = (type: string, entries: Record<string, PdfValue | undefined>):
   new PdfDict({ S: PdfName.of(type), ...entries });
 
 export function writeAction(action: ButtonAction, objects: ObjectStore): PdfDict {
-  if (action === "print") {
-    // Not in the standard, but all common viewers know it
+  if (action === "Print") {
+    // The standard lists other names, but all common viewers know this one
     return newAction("Named", { N: PdfName.of("Print") });
   }
 
-  if (action === "reset") {
+  if (action === "ResetForm") {
     return newAction("ResetForm", {});
   }
 
-  if ("reset" in action) {
-    return newAction("ResetForm", { Fields: namesOf(action.reset) });
+  if ("ResetForm" in action) {
+    return newAction("ResetForm", { Fields: namesOf(action.ResetForm) });
   }
 
-  if ("sendTo" in action) {
-    const { sendTo, format = "fdf", fields } = action;
+  if ("SubmitForm" in action) {
+    const { SubmitForm: url, format = "FDF", fields } = action;
 
     return newAction("SubmitForm", {
-      F: new PdfDict({ FS: PdfName.of("URL"), F: PdfString.ofText(plainUrl(sendTo)) }),
+      F: new PdfDict({ FS: PdfName.of("URL"), F: PdfString.ofText(plainUrl(url)) }),
       Fields: namesOf(fields),
       Flags: FORMATS[format],
       // From PDF 2.0. Otherwise the letters depend on the computer
-      CharSet: format === "urlencoded" ? PdfString.ofText("utf-8") : undefined,
+      CharSet: format === "HTML" ? PdfString.ofText("utf-8") : undefined,
     });
   }
 
-  checkTarget(action, objects);
+  const target = "URI" in action ? { url: action.URI } : action.GoTo;
 
-  return actionTo(action);
+  checkTarget(target, objects);
+
+  return actionTo(target);
 }

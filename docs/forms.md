@@ -148,18 +148,19 @@ pdf.form.addButton("send", {
   ...button,
   x: 40,
   text: "Send",
-  action: { sendTo: "https://example.com/form" },
+  action: { SubmitForm: "https://example.com/form" },
 });
-pdf.form.addButton("reset", { ...button, x: 140, text: "Start over", action: "reset" });
-pdf.form.addButton("print", { ...button, x: 240, text: "Print", action: "print", print: false });
+pdf.form.addButton("reset", { ...button, x: 140, text: "Start over", action: "ResetForm" });
+pdf.form.addButton("print", { ...button, x: 240, text: "Print", action: "Print", print: false });
 ```
 
-| `action`                      | What happens when somebody presses it                                                  |
-| ----------------------------- | -------------------------------------------------------------------------------------- |
-| `{ sendTo: url }`             | The values go to [your server](#get-what-people-send)                                  |
-| `"reset"`, `{ reset: names }` | All fields, or those with the names, get the value that you gave them, or none         |
-| `"print"`                     | The viewer asks how to print the document                                              |
-| `{ url }`, `{ page, y }`      | A web page or a place in the document opens, as with [links](annotations.md#add-links) |
+| `action`                              | What happens when somebody presses it                                                 |
+| ------------------------------------- | ------------------------------------------------------------------------------------- |
+| `{ SubmitForm: url }`                 | The values go to [your server](#get-what-people-send)                                 |
+| `"ResetForm"`, `{ ResetForm: names }` | All fields, or those with the names, get the value that you gave them, or none        |
+| `"Print"`                             | The viewer asks how to print the document                                             |
+| `{ URI: url }`                        | A web page opens                                                                      |
+| `{ GoTo: { page, y } }`               | The viewer goes to a place in the document, as with [links](annotations.md#add-links) |
 
 - With `print: false`, the button is not on paper, where nobody can press it.
 - Without a `size`, the text has 12 points, or less if it does not fit.
@@ -183,11 +184,11 @@ pdf.form.fill(values);
 As with all forms on the web, anybody can send anything. So check the values before you use them, also those of fields
 that are `readOnly`.
 
-- With `fields: ["customer.name"]` next to `sendTo`, the button sends only these. Without it, it sends all.
+- With `fields: ["customer.name"]` next to `SubmitForm`, the button sends only these. Without it, it sends all.
 - If a field is `required` and empty, the viewer sends nothing.
 - Chrome and Edge send only FDF, and show nothing of what the server answers. On `localhost`, they need the
   permission for local networks.
-- Acrobat knows more: with `format: "urlencoded"` it sends the same as web pages, with `"xfdf"` XML, and with `"pdf"`
+- Acrobat knows more: with `format: "HTML"` it sends the same as web pages, with `"XFDF"` XML, and with `"PDF"`
   the whole document.
 - Firefox does not send forms, and some other viewers do not either. Say on the page where else people can send the file.
 

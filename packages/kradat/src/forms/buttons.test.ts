@@ -139,7 +139,7 @@ describe("new buttons", () => {
     const add = (options: Partial<ButtonOptions>) =>
       form.addButton("b", { page, ...place, ...options });
 
-    expect(() => add({ action: { page: other } })).toThrow("belongs to another document");
+    expect(() => add({ action: { GoTo: { page: other } } })).toThrow("belongs to another document");
     expect(() => add({ page: other })).toThrow("not in this document");
     expect(() => add({ text: "ก" })).toThrow("ก");
     expect(form.size).toBe(0);
@@ -166,16 +166,16 @@ describe("pressing a button", () => {
   const nothing = { to: undefined, fields: undefined, flags: undefined };
 
   it("sends the form", () => {
-    const sendTo = "https://example.com/form";
-    const send = { ...nothing, type: "SubmitForm", to: sendTo };
+    const SubmitForm = "https://example.com/form";
+    const send = { ...nothing, type: "SubmitForm", to: SubmitForm };
 
     // With the names of empty fields, and without the path of the file on that computer
-    expect(written({ sendTo })).toEqual({ ...send, flags: 2 + 2048 });
-    expect(written({ sendTo, format: "fdf" })).toEqual({ ...send, flags: 2 + 2048 });
-    expect(written({ sendTo, format: "xfdf" })).toEqual({ ...send, flags: 2 + 32 });
-    expect(written({ sendTo, format: "pdf" })).toEqual({ ...send, flags: 256 });
+    expect(written({ SubmitForm })).toEqual({ ...send, flags: 2 + 2048 });
+    expect(written({ SubmitForm, format: "FDF" })).toEqual({ ...send, flags: 2 + 2048 });
+    expect(written({ SubmitForm, format: "XFDF" })).toEqual({ ...send, flags: 2 + 32 });
+    expect(written({ SubmitForm, format: "PDF" })).toEqual({ ...send, flags: 256 });
     expect(button.dict.dict("A")?.has("CharSet")).toBe(false);
-    expect(written({ sendTo, format: "urlencoded", fields: ["a.x", "ชื่อ"] })).toEqual({
+    expect(written({ SubmitForm, format: "HTML", fields: ["a.x", "ชื่อ"] })).toEqual({
       ...send,
       fields: ["a.x", "ชื่อ"],
       flags: 2 + 4,
@@ -183,14 +183,14 @@ describe("pressing a button", () => {
     expect(button.dict.dict("A")?.text("CharSet")).toBe("utf-8");
     expect(button.dict.dict("A")?.dict("F")?.name("FS")).toBe("URL");
     // Addresses are in ASCII
-    expect(written({ sendTo: "https://example.com/ส่ง" }).to).toBe(
+    expect(written({ SubmitForm: "https://example.com/ส่ง" }).to).toBe(
       "https://example.com/%E0%B8%AA%E0%B9%88%E0%B8%87",
     );
   });
 
   it("empties the form", () => {
-    expect(written("reset")).toEqual({ ...nothing, type: "ResetForm" });
-    expect(written({ reset: ["a", "b"] })).toEqual({
+    expect(written("ResetForm")).toEqual({ ...nothing, type: "ResetForm" });
+    expect(written({ ResetForm: ["a", "b"] })).toEqual({
       ...nothing,
       type: "ResetForm",
       fields: ["a", "b"],
@@ -198,18 +198,18 @@ describe("pressing a button", () => {
   });
 
   it("prints, or leads somewhere", () => {
-    expect(written("print")).toEqual({ ...nothing, type: "Named" });
+    expect(written("Print")).toEqual({ ...nothing, type: "Named" });
     expect(button.dict.dict("A")?.name("N")).toBe("Print");
-    expect(written({ url: "https://example.com" })).toEqual({ ...nothing, type: "URI" });
+    expect(written({ URI: "https://example.com" })).toEqual({ ...nothing, type: "URI" });
     expect(button.dict.dict("A")?.text("URI")).toBe("https://example.com");
-    expect(written({ page, y: 10 })).toEqual({ ...nothing, type: "GoTo" });
+    expect(written({ GoTo: { page, y: 10 } })).toEqual({ ...nothing, type: "GoTo" });
     // Fields can have no other entry for this than an action
     expect(button.dict.has("Dest")).toBe(false);
     expect(button.dict.dict("A")?.array("D")?.[0]).toBe(page.ref);
   });
 
   it("does nothing any more", () => {
-    button.setAction("print");
+    button.setAction("Print");
     button.setAction(undefined);
     expect(button.dict.has("A")).toBe(false);
   });
@@ -242,7 +242,7 @@ describe("buttons of files", () => {
     const button = pdf.form.button("b");
 
     button.setStyle({ size: 7 });
-    button.setAction("print");
+    button.setAction("Print");
     expect(contentOf(pdf, button)).toBe("% as in the file");
   });
 
@@ -257,7 +257,7 @@ describe("buttons of files", () => {
     };
 
     expect(change(() => undefined)).toBe(true);
-    expect(change(button => button.setAction("print"))).toBe(false);
+    expect(change(button => button.setAction("Print"))).toBe(false);
     expect(change((button, pdf) => button.setLook(pdf.createStamp({ width: 1, height: 1 })))).toBe(
       false,
     );

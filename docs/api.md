@@ -30,20 +30,20 @@ A `PdfDocument`. Guide: [Documents and pages](documents.md)
 
 ### Open and save
 
-|                                 | What it does                                                                                               |
-| ------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `PdfDocument.load(file)`        | Open a file. Options: `password`, `autoTag`, `linkStyle`, `plugins`, [`onError`](#errors)                  |
-| `PdfDocument.create()`          | Start a document without pages. Options: `tagged`, `autoTag`, `linkStyle`, `plugins`, [`onError`](#errors) |
-| `PdfDocument.merge(files)`      | Make one document of several files or documents. Option: `continuePageLabels`                              |
-| `pdf.save()`                    | Give the bytes of the file. Options: `incremental`, `objectStreams`                                        |
-| `pdf.canSaveIncrementally`      | Whether changes can be added behind the original file                                                      |
-| `pdf.protect(options)`          | Set `userPassword`, `ownerPassword`, `permissions`, `algorithm`, `plainMetadata`                           |
-| `pdf.unprotect()`               | Take the protection away                                                                                   |
-| `pdf.protection`                | The `permissions`, and `isOwner`. `undefined` without protection                                           |
-| `pdf.isSigned`                  | Whether the document has a signature                                                                       |
-| `pdf.saveSigned(options, sign)` | Save with a signature that you make. [`@kradat/sign`](#signing) does that for you                          |
-| `pdf.version`                   | The version of PDF that the file has                                                                       |
-| `pdf.standards`                 | What the file says that it follows, such as `PDF/A-3u`. [`@kradat/standards`](#standards) checks that      |
+|                                 | What it does                                                                                                     |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `PdfDocument.load(file)`        | Open a file. Options: `password`, `autoTag`, `linkStyle`, `plugins`, [`onError`](#errors)                        |
+| `PdfDocument.create()`          | Start a document without pages. Options: `tagged`, `autoTag`, `linkStyle`, `plugins`, [`onError`](#errors)       |
+| `PdfDocument.merge(files)`      | Make one document of several files or documents. Options: `continuePageLabels`, `keepTags`, [`onError`](#errors) |
+| `pdf.save()`                    | Give the bytes of the file. Options: `incremental`, `objectStreams`                                              |
+| `pdf.canSaveIncrementally`      | Whether changes can be added behind the original file                                                            |
+| `pdf.protect(options)`          | Set `userPassword`, `ownerPassword`, `permissions`, `algorithm`, `plainMetadata`                                 |
+| `pdf.unprotect()`               | Take the protection away                                                                                         |
+| `pdf.protection`                | The `permissions`, and `isOwner`. `undefined` without protection                                                 |
+| `pdf.isSigned`                  | Whether the document has a signature                                                                             |
+| `pdf.saveSigned(options, sign)` | Save with a signature that you make. [`@kradat/sign`](#signing) does that for you                                |
+| `pdf.version`                   | The version of PDF that the file has                                                                             |
+| `pdf.standards`                 | What the file says that it follows, such as `PDF/A-3u`. [`@kradat/standards`](#standards) checks that            |
 
 The `permissions` are `print`, `printHighQuality`, `modify`, `copy`, `annotate`, `fillForms`,
 `accessibility` and `assemble`. The `algorithm` is `aes-256`, `aes-128` or `rc4-128`.
@@ -57,7 +57,7 @@ The `permissions` are `print`, `printHighQuality`, `modify`, `copy`, `annotate`,
 | `pdf.removePage(page)`               | Remove a page, or the one with this number                                                      |
 | `pdf.movePage(page, to)`             | Move a page                                                                                     |
 | `pdf.addPagesFrom(other)`            | Copy pages of another document. Options: `pages`, `at`, `bookmarks`, `continuePageLabels`       |
-| `pdf.extractPages([0, 1])`           | Make a new document from some of the pages. Option: `keepPageLabels`                            |
+| `pdf.extractPages([0, 1])`           | Make a new document from some of the pages. Options: `keepPageLabels`, `keepTags`               |
 | `pdf.pageLabels` ✎                   | [How viewers number pages](documents.md#number-the-pages): `from`, `style`, `prefix`, `start`   |
 | `pdf.find(query)`                    | Find text on all pages. Each match has its `page`, and what is in [Reading text](#reading-text) |
 | `pdf.layoutText(text)`               | Measure text before you draw it. Options: those of [text](#options-for-text)                    |
@@ -396,8 +396,8 @@ Each kind has a class of its own, and some have more:
   and `strokeWidth`
 - For fields with text: `font` and `align`
 - A `mark` is `check`, `cross`, `circle`, `square`, `diamond` or `star`
-- An `action` is `{ sendTo, format, fields }`, `"reset"`, `{ reset: names }`, `"print"`, `{ url }`, or a place such as
-  `{ page, y }`. [What they do](forms.md#a-button)
+- An `action` is `{ SubmitForm: url, format, fields }`, `"ResetForm"`, `{ ResetForm: names }`, `"Print"`,
+  `{ URI: url }` or `{ GoTo: { page, y } }`. [What they do](forms.md#a-button)
 
 ## Fonts, images and measures
 
