@@ -783,6 +783,14 @@ describe("Taking pictures out of a page", () => {
     expect(page.readImages()).toHaveLength(0);
   });
 
+  it("does not ask for an option that it does not have if a picture is too large", () => {
+    const pdf = load(DRAWN, NAMES, { 5: image("....", GRAY, [1e6, 1e6]) });
+
+    expect(() => redact(pdf.pages[0], half)).toThrow(
+      "A picture is too large to remove only a part of it",
+    );
+  });
+
   it("takes all of it out if it cannot take a part out, as people use it", () => {
     const codes: string[] = [];
     const pdf = load(

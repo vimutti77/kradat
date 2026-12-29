@@ -853,8 +853,16 @@ export class AreaEditor extends ContentEditor<AreaMark> {
         throw error;
       }
 
+      // Files of pictures can have more pixels with `maxPixels`, but there is no such option here
+      const problem =
+        error.code === "too-large"
+          ? new PdfError("too-large", "A picture is too large to remove only a part of it", {
+              cause: error,
+            })
+          : error;
+
       // Nothing of what is in the area can stay
-      context.report(error, [error.message], ". All of it is removed");
+      context.report(problem, [problem.message], ". All of it is removed");
 
       return undefined;
     }
