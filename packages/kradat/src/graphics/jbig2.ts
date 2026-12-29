@@ -37,6 +37,16 @@ interface Segment {
   type: number;
   refersTo: number[];
   data: Uint8Array;
+  /** Whether the file ends before the data does */
+  isCut: boolean;
+}
+
+/** A picture, or what is left of it */
+interface DecodedJbig2 {
+  /** One bit for each, where 0 is black, as in other pictures of PDF files */
+  pixels: Uint8Array;
+  /** What is wrong with the part that is missing */
+  problem?: PdfError;
 }
 
 /** The letters that a segment has, and what it knows about pixels for the ones that come after it */
@@ -60,7 +70,7 @@ const END_OF_PAGE = 49;
 const END_OF_FILE = 51;
 
 /**
- * The pixels in one bit each, where 0 is black, as in other pictures of PDF files.
+ * Decodes a picture. If a part of it is damaged, that is what the others have drawn.
  *
  * @param streams What several pictures share, and the picture itself
  */
@@ -68,9 +78,10 @@ export function decodeJbig2(
   streams: readonly Uint8Array[],
   width: number,
   height: number,
-): Uint8Array {
+): DecodedJbig2 {
   const picture = new Picture(width, height);
   let error: PdfError | undefined;
+  let isCut = false;
   let count = 0;
 
   for (const stream of streams) {
@@ -79,6 +90,7 @@ export function decodeJbig2(
 
     for (const segment of readSegments(stream)) {
       count++;
+      isCut ||= segment.isCut;
 
       try {
         picture.read(segment);
@@ -101,7 +113,10 @@ export function decodeJbig2(
     throw error;
   }
 
-  return pack(picture.page);
+  return {
+    pixels: pack(picture.page),
+    problem: error ?? (isCut ? damaged("it ends too early") : undefined),
+  };
 }
 
 function pack({ width, height, data }: Bitmap): Uint8Array {
@@ -166,7 +181,9 @@ function readSegment(reader: BitReader): Segment | undefined {
 
     reader.at += data.length * 8;
 
-    return { number, type: flags & 63, refersTo, data };
+    const isCut = length !== UNKNOWN && data.length < length;
+
+    return { number, type: flags & 63, refersTo, data, isCut };
   } catch {
     return undefined;
   }

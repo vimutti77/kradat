@@ -13,7 +13,7 @@ import { describe, expect, it } from "bun:test";
 import { ascii } from "../syntax/bytes";
 import { PdfError } from "../syntax/errors";
 import { type DictEntries, PdfDict, PdfName, PdfStream, PdfString } from "../syntax/values";
-import { type ImageFile, imageFile, type ImageFileOptions } from "./image-file";
+import { type ImageFile, imageFile, type ImageFileOptions, type ReportImage } from "./image-file";
 import { readJpeg } from "./jpeg";
 import { readPng } from "./png";
 
@@ -350,12 +350,15 @@ describe("Files of images", () => {
 
   it("have two files if one of them would have too many pixels", () => {
     // A picture of 2 by 2 pixels with a mask for all of a large plan
-    const Mask = imageOf([0], {
-      Width: 10_000,
-      Height: 7000,
-      BitsPerComponent: 1,
-      ImageMask: true,
-    });
+    const Mask = imageOf(
+      Array.from({ length: 1250 * 7000 }, () => 0),
+      {
+        Width: 10_000,
+        Height: 7000,
+        BitsPerComponent: 1,
+        ImageMask: true,
+      },
+    );
     const { data, opacity } = fileOf([1, 2, 3, 4], { Mask });
 
     expect(readPngFile(data).width).toBe(2);
@@ -465,12 +468,43 @@ describe("Files of images", () => {
       [0x80, 0xff],
     ]);
     expect(errorOf(scan, [1, 2, 3])).toBe("invalid-file");
+
+    // The end of the shared part is missing. Before, nobody heard of it
+    const told: unknown[] = [];
+    const cut = {
+      ...scan,
+      DecodeParms: new PdfDict({
+        JBIG2Globals: new PdfStream(new PdfDict({}), Uint8Array.from(shared.slice(0, -1))),
+      }),
+    };
+    const report: ReportImage = (error, outcome, isWarning) =>
+      told.push([error.message + outcome, isWarning]);
+    const warning = [
+      "A JBIG2 picture is damaged: it ends too early\nThe file has the rest of the picture",
+      true,
+    ];
+
+    expect(imageFile(imageOf(data, cut), undefined, report)?.type).toBe("image/png");
+    expect(told).toEqual([warning]);
+    // The same for the opacity of others
+    expect(
+      imageFile(imageOf([1, 2, 3, 4], { SMask: imageOf(data, cut) }), undefined, report),
+    ).toBeDefined();
+    expect(told).toEqual([warning, warning]);
   });
 
   it("have what is left of damaged ones", () => {
-    expect(pngOf([1, 2, 3]).rows).toEqual([
+    const told: Array<[message: string, isWarning: boolean | undefined]> = [];
+    const file = imageFile(imageOf([1, 2, 3]), undefined, (error, outcome, isWarning) =>
+      told.push([error.message + outcome, isWarning]),
+    );
+
+    expect(readPngFile(file!.data).rows).toEqual([
       [1, 2],
       [3, 0],
+    ]);
+    expect(told).toEqual([
+      ["A picture of the PDF file ends too early\nThe file has the rest of the picture", true],
     ]);
     expect(pngOf([1, 2, 3, 4, 5, 6]).rows[1]).toEqual([3, 4]);
     expect(errorOf({}, [])).toBe("invalid-file");

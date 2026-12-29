@@ -14,8 +14,12 @@ const { bytes, page, region, segment, u16, u32 } = jbig2;
 
 /** What a page of the size of the expected rows shows */
 function rowsOf(segments: readonly number[][], width: number, height: number): string[] {
-  return blackRows(decodeJbig2([bytes(...segments)], width, height), width);
+  return blackRows(decodeJbig2([bytes(...segments)], width, height).pixels, width);
 }
+
+/** What is wrong with a picture that can still be read */
+const problemOf = (data: readonly number[], width: number, height: number): string | undefined =>
+  decodeJbig2([bytes(data)], width, height).problem?.message;
 
 function codeOf(segments: readonly number[][], size = 8): string {
   try {
@@ -489,7 +493,7 @@ describe("Segments of JBIG2 pictures", () => {
   it("can be in another stream, which several pictures share", () => {
     const streams = [bytes(shared), bytes(page(2, 1), copy(2, [1]))];
 
-    expect(blackRows(decodeJbig2(streams, 2, 1), 2)).toEqual(["#."]);
+    expect(blackRows(decodeJbig2(streams, 2, 1).pixels, 2)).toEqual(["#."]);
   });
 
   it("can have what files have in front", () => {
@@ -517,9 +521,24 @@ describe("Segments of JBIG2 pictures", () => {
     const cut = segment(2, 38, [], [0, 0, 0, 1]);
 
     expect(rowsOf([page(2, 1), cut, good], 2, 1)).toEqual(["#."]);
+    expect(problemOf([...page(2, 1), ...cut, ...good], 2, 1)).toContain("ends too early");
     expect(codeOf([page(2, 1), cut])).toBe("invalid-file");
     expect(codeOf([[1, 2, 3]])).toBe("invalid-file");
     expect(codeOf([])).toBe("invalid-file");
+  });
+
+  it("tell if the end of them is missing", () => {
+    const rows = ["#.#.", ".#.#", "#..#", "##.."];
+    const whole = [...page(4, 4), ...generic(1, rows)];
+
+    expect(problemOf(whole, 4, 4)).toBeUndefined();
+    // What is behind the end does not matter
+    expect(problemOf([...whole, 13, 10, 0, 0], 4, 4)).toBeUndefined();
+    expect(problemOf(whole.slice(0, -1), 4, 4)).toContain("ends too early");
+    // Even if there is nothing to see in the part that is left
+    expect(
+      problemOf([...page(4, 4), ...generic(1, ["....", "...."]).slice(0, -1)], 4, 4),
+    ).toContain("ends too early");
   });
 
   it("cannot be larger than what makes sense, or have a template that nobody uses", () => {

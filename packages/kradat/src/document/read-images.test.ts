@@ -527,6 +527,24 @@ describe("Images of a page", () => {
       expect(warnings[0]).toContain("kradat: Pictures with NextDecode cannot be read\n");
     });
 
+    it("only in part are a warning, also during development", () => {
+      for (const mode of ["development", "production"]) {
+        const cut = pixel(1);
+
+        cut.dict.set("Width", 2);
+        process.env.NODE_ENV = mode;
+        warnings = [];
+
+        const page = pageOf("/A Do", { A: cut });
+
+        expect(read(page)).toEqual([[1, 0]]);
+        expect(read(page)).toEqual([[1, 0]]);
+        expect(warnings).toEqual([
+          "kradat: A picture of the PDF file ends too early\nThe file has the rest of the picture",
+        ]);
+      }
+    });
+
     it("go to the caller instead, wherever it runs", () => {
       for (const mode of ["development", "production"]) {
         process.env.NODE_ENV = mode;

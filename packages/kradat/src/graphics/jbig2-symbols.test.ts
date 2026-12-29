@@ -26,7 +26,7 @@ const PLACE = region(WIDTH, HEIGHT);
 const TOP_LEFT = 1 << 4;
 
 const rowsOf = (...segments: readonly number[][]): string[] =>
-  blackRows(decodeJbig2([bytes(page(WIDTH, HEIGHT), ...segments)], WIDTH, HEIGHT), WIDTH);
+  blackRows(decodeJbig2([bytes(page(WIDTH, HEIGHT), ...segments)], WIDTH, HEIGHT).pixels, WIDTH);
 
 /** A page with letters at these places */
 function pageWith(...letters: ReadonlyArray<readonly [letter: Letter, x: number, y: number]>) {

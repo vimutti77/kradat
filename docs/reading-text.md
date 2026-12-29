@@ -109,7 +109,8 @@ for (const [index, image] of page.readImages().entries()) {
 
 Some images are too damaged to read. That is [no reason to stop](documents.md#what-is-no-reason-to-stop): an error
 during development, and a warning in production, where `toFile()` gives `undefined`. If only the opacity cannot be read,
-you get the file without it.
+you get the file without it. If only a part of an image is missing, you get the rest of it, with a warning during
+development as well.
 
 What looks like an image can also be drawn with lines and text, such as many logos and charts. That is not one of the
 images.
