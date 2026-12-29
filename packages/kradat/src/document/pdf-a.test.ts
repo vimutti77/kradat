@@ -6,6 +6,7 @@ import type { PdfError } from "../syntax/errors";
 import { decodeStream } from "../syntax/filters";
 import { PdfDict, PdfName, type PdfRef, PdfStream } from "../syntax/values";
 import { PdfDocument } from "./document";
+import { pageContent } from "./page-content";
 
 const font = Font.load(
   makeTrueType([
@@ -251,6 +252,42 @@ describe("PDF/A", () => {
       expect(
         page.dict.dict("Resources")!.dict("XObject")!.stream("X")!.dict.has("Interpolate"),
       ).toBe(false);
+    });
+
+    // It was only removed from the entries that were looked at, and not from the content
+    it("removes hints from images inside of content", () => {
+      const image = "BI /W 7 /H 1 /BPC 8 /CS /G /I true ID /I true EI";
+      const changed = "BI /W 7 /H 1 /BPC 8 /CS /G         ID /I true EI";
+      const contentOf = (stream: PdfStream | undefined) => textOf(decodeStream(stream!).data);
+
+      // The streams of a page can end anywhere between two words
+      const page = withPage("", "", {
+        3: `<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 100]/Contents[4 0 R 5 0 R 6 0 R]
+          /Resources<</XObject<</X 7 0 R>>>>>>`,
+        4: streamSource("BI /W 7 /H 1 /BPC 8 /CS /G /I"),
+        5: streamSource("true ID /I true EI"),
+        6: streamSource("/X Do"),
+        7: streamSource(image, "/Subtype/Form/BBox[0 0 9 9]"),
+      });
+
+      expect(problemsOf(page)).toEqual([]);
+
+      const { dict } = reload(page).pages[0];
+
+      expect(textOf(pageContent(dict))).toBe(
+        "BI /W 7 /H 1 /BPC 8 /CS /G   \n     ID /I true EI\n/X Do\n",
+      );
+      expect(contentOf(dict.dict("Resources")!.dict("XObject")!.stream("X"))).toBe(changed);
+
+      const glyph = withPage(FONT, "BT /F 9 Tf (a) Tj ET", {
+        ...type3("a"),
+        6: streamSource(`1 0 0 0 1 1 d1 ${image}`),
+      });
+
+      expect(problemsOf(glyph)).toEqual([]);
+      expect(contentOf(fontOf(reload(glyph)).dict("CharProcs")!.stream("a"))).toBe(
+        `1 0 0 0 1 1 d1 ${changed}`,
+      );
     });
 
     /** A page that shows the letter with the code 97 in a font of its own */

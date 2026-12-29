@@ -10,7 +10,7 @@
 import { textOfName } from "../fonts/glyph-names";
 import { type PdfFont, readFont, type ShownGlyph } from "../fonts/read-font";
 import { writeToUnicode } from "../fonts/to-unicode";
-import { readContent } from "../graphics/read-content";
+import { clearInterpolate, readContent } from "../graphics/read-content";
 import { srgbProfile } from "../graphics/srgb";
 import { PdfError } from "../syntax/errors";
 import { decodeStream } from "../syntax/filters";
@@ -27,7 +27,7 @@ import {
   toDict,
 } from "../syntax/values";
 import type { PdfInfo } from "./info";
-import { pageContent, pageResources } from "./page-content";
+import { contentStreams, joinContent, pageResources } from "./page-content";
 import type { PageEntry } from "./page-tree";
 
 /** Standards that Kradat can follow. All text can be copied and searched, which the "u" is for */
@@ -414,7 +414,7 @@ class Checker {
     }
 
     this.checkGroup(dict, resources);
-    this.visit(pageContent(dict), resources);
+    this.visitStreams(contentStreams(dict), resources);
 
     for (const item of dict.array("Annots") ?? []) {
       const annotation = toDict(item);
@@ -522,7 +522,7 @@ class Checker {
     const resources = dict.dict("Resources") ?? new PdfDict();
 
     this.checkGroup(dict, resources);
-    this.visit(decodeStream(form).data, resources);
+    this.visitStreams([form], resources);
   }
 
   /** The colors that things are mixed in when they shine through each other (11.6.6) */
@@ -530,13 +530,37 @@ class Checker {
     this.checkColors(dict.dict("Group")?.get("CS"), resources);
   }
 
-  private visit(content: Uint8Array, resources: PdfDict): void {
+  /** Look at streams that are one content together, and write those anew that have to change. */
+  private visitStreams(streams: readonly PdfStream[], resources: PdfDict): void {
+    const parts = streams.map(stream => decodeStream(stream).data);
+    const content = joinContent(parts);
+
+    if (!this.visit(content, resources)) {
+      return;
+    }
+
+    let start = 0;
+
+    for (const [i, part] of parts.entries()) {
+      const now = content.slice(start, start + part.length);
+
+      if (part.some((byte, at) => byte !== now[at])) {
+        streams[i].setData(now);
+      }
+
+      start += part.length + 1;
+    }
+  }
+
+  /** @returns Whether something in the content was overwritten. Its length stays the same */
+  private visit(content: Uint8Array, resources: PdfDict): boolean {
+    let isChanged = false;
     let state: TextState = { font: undefined, isVisible: true };
     const saved: TextState[] = [];
     const named = (kind: string, value: PdfValue | undefined): PdfValue | undefined =>
       value instanceof PdfName ? resources.dict(kind)?.get(value.text) : undefined;
 
-    readContent(content, (operator, operands) => {
+    readContent(content, (operator, operands, start) => {
       const [first] = operands;
 
       switch (operator) {
@@ -594,6 +618,7 @@ class Checker {
           break;
         case "BI":
           this.checkImage(toDict(first), resources);
+          isChanged = clearInterpolate(content, start) || isChanged;
 
           for (const filter of [toDict(first)?.get("Filter") ?? toDict(first)?.get("F")].flat()) {
             if (filter instanceof PdfName && !INLINE_FILTERS.has(filter.text)) {
@@ -611,6 +636,8 @@ class Checker {
           }
       }
     });
+
+    return isChanged;
   }
 
   /** Look at a graphics state (6.2.5). Gives its font, if it has one. */
@@ -783,7 +810,7 @@ class Checker {
       const stream = deref(glyph);
 
       if (stream instanceof PdfStream) {
-        this.visit(decodeStream(stream).data, font.dict("Resources") ?? resources);
+        this.visitStreams([stream], font.dict("Resources") ?? resources);
       }
     }
   }
