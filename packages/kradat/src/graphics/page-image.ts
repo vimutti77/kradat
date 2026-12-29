@@ -55,11 +55,11 @@ export class PageImage {
    *
    * Images that Kradat cannot read are an error during development. In production, that is a warning
    * and the result is undefined, or `onError` of the document decides. Only JPEG 2000 files stay as
-   * they are then.
+   * they are then. If a part of an image is damaged, there is a warning, and a file with the rest.
    */
   toFile(options: ImageFileOptions = {}): ImageFile | undefined {
-    const report: ReportImage = (error, outcome) =>
-      this.context.report(error, [error.message + outcome], outcome);
+    const report: ReportImage = (error, outcome, isWarning) =>
+      this.context[isWarning ? "warn" : "report"](error, [error.message + outcome], outcome);
     const ink = this.image.dict.bool("ImageMask")
       ? attempt(
           () => inkOf(this.fill),

@@ -80,13 +80,18 @@ export function createPlane({ bits, across, down }: Component, size: ImageSize):
   };
 }
 
-/** Decode a tile, and put its numbers into those of the image. */
+/**
+ * Decode a tile, and put its numbers into those of the image.
+ *
+ * @returns What is wrong with it, if a part of it is not there
+ */
 export function decodeTile(
   tile: TileData,
   size: ImageSize,
   planes: readonly Plane[],
   budget: Budget,
-): void {
+): PdfError | undefined {
+  let problem: PdfError | undefined;
   const area = tileArea(tile.index, size);
   const components = size.components.map((component, i) =>
     createComponent(tile, i, component, area),
@@ -96,12 +101,16 @@ export function decodeTile(
     components.some(({ levels }) => levels.some(({ precincts }) => precincts.found.size > 0));
 
   try {
-    readPackets(tile, area, components, budget);
+    if (!readPackets(tile, area, components, budget)) {
+      problem = damaged("it ends too early");
+    }
   } catch (error) {
     // All that was read before is still good
     if (!(error instanceof PdfError) || !hasData()) {
       throw error;
     }
+
+    problem = error;
   }
 
   if (!hasData()) {
@@ -123,6 +132,8 @@ export function decodeTile(
   for (let i = mixed; i < components.length; i++) {
     finish(joinLevels(components[i], tile.shift(i)), i);
   }
+
+  return problem;
 }
 
 function tileArea(index: number, size: ImageSize): Area {

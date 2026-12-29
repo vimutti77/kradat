@@ -1,5 +1,6 @@
 /** Reads JPEG 2000 images (ISO 15444-1). */
 
+import type { PdfError } from "../../syntax/errors";
 import { damaged } from "./errors";
 import { COLOR_COUNTS, type Picture, readChannels, readPicture } from "./jp2";
 import type { Plane } from "./tile";
@@ -17,6 +18,8 @@ export interface DecodedImage {
   colors?: "gray" | "rgb" | "cmyk";
   /** What can be seen of each pixel, from 0 to 255, if the file says so */
   opacity?: Uint8Array;
+  /** What is wrong, if a part of the image is not there */
+  problem?: PdfError;
 }
 
 /**
@@ -24,10 +27,15 @@ export interface DecodedImage {
  *
  * @param components How many numbers a color has in the document. The image has colors of its own
  *   if there are fewer in the file, or if the document does not say what they are
+ * @param maxPixels Without it, as many as take about 1 GB of memory
  */
-export function decodeJpeg2000(file: Uint8Array, components = Infinity): DecodedImage {
-  const picture = readPicture(file);
-  const { width, height } = picture;
+export function decodeJpeg2000(
+  file: Uint8Array,
+  components = Infinity,
+  maxPixels?: number,
+): DecodedImage {
+  const picture = readPicture(file, maxPixels);
+  const { width, height, problem } = picture;
   const { colors, opacity, space } = readChannels(picture);
   // The document can have the palette, and then that of the file does not count
   const known = components === 1 && picture.planes.length === 1 ? picture.planes : colors;
@@ -53,6 +61,7 @@ export function decodeJpeg2000(file: Uint8Array, components = Infinity): Decoded
     samples,
     colors: isOwn ? (space === "ycc" ? "rgb" : space) : undefined,
     opacity: opacity && joinPlanes(picture, [opacity], 8),
+    problem,
   };
 }
 

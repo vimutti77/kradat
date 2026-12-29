@@ -293,7 +293,8 @@ A `box` has `x`, `y`, `width` and `height`. A `quad` has four corners, for text 
 The file is a JPEG or a PNG, or a JPEG 2000 file if Kradat cannot read that. If it cannot have the opacity of the
 image, that is a second file: `opacity`. With `isInverted`, it looks like a negative. An image that Kradat cannot read is
 [no reason to stop](documents.md#what-is-no-reason-to-stop) in production: its file is `undefined`.
-`toFile({ keepJpeg2000: true })` gives JPEG 2000 files as they are in the document.
+`toFile({ keepJpeg2000: true })` gives JPEG 2000 files as they are in the document. With `maxPixels`, images can be
+[larger or smaller](reading-text.md#images) than usual.
 
 `toFile({ attachColorProfile })` says how much the file has of the [color profile](reading-text.md#color-profiles):
 `"full"`, the default, `"compact"` or `false`.

@@ -112,7 +112,12 @@ for (const [index, image] of page.readImages().entries()) {
 Kradat cannot read images with JBIG2, which some scanners make, and damaged ones. That is
 [no reason to stop](documents.md#what-is-no-reason-to-stop): an error during development, and a warning in production,
 where `toFile()` gives `undefined`. A JPEG 2000 file that it cannot read comes out as it is in the document, as a
-`.jp2` file. If only the opacity cannot be read, you get the file without it.
+`.jp2` file. If only the opacity cannot be read, you get the file without it. If only a part of an image is missing,
+you get the rest of it, with a warning during development as well.
+
+Large images take much memory: up to 20 bytes for each pixel. That is why there is a limit, which is 67 million pixels
+or more, depending on the colors and the format. An image above it counts as one that cannot be read. For maps and
+plans, allow more with `toFile({ maxPixels: 300_000_000 })`, or fewer if many people send you files at the same time.
 
 What looks like an image can also be drawn with lines and text, such as many logos and charts. That is not one of the
 images.

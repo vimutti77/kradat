@@ -44,6 +44,8 @@ export interface Picture {
   /** Whether the first three components were red, green and blue before they were coded */
   isMixed: boolean;
   header: Header;
+  /** What is wrong, if a part of it is not there */
+  problem: PdfError | undefined;
 }
 
 /** Its colors, and what can be seen of it */
@@ -54,16 +56,17 @@ export interface Channels {
   space: Space;
 }
 
-export function readPicture(file: Uint8Array): Picture {
+export function readPicture(file: Uint8Array, maxPixels?: number): Picture {
   const header: Header = { definitions: [] };
-  const { size, tiles } = readCodestream(findCodestream(file, header));
+  const { size, tiles, problem } = readCodestream(findCodestream(file, header), maxPixels);
   const planes = size.components.map(component => createPlane(component, size));
   const budget = new Budget();
   const failures: PdfError[] = [];
+  const problems = [problem];
 
   for (const tile of tiles) {
     try {
-      decodeTile(tile, size, planes, budget);
+      problems.push(decodeTile(tile, size, planes, budget));
     } catch (error) {
       if (!(error instanceof PdfError)) {
         throw error;
@@ -88,6 +91,7 @@ export function readPicture(file: Uint8Array): Picture {
     planes,
     isMixed: tiles[0].tile.isMixed,
     header,
+    problem: [...failures, ...problems].find(Boolean),
   };
 }
 

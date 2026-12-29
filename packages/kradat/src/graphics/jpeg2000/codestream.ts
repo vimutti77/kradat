@@ -1,7 +1,7 @@
 /** Reads how an image is coded, and finds the data of its tiles (annex A). */
 
 import { PdfError } from "../../syntax/errors";
-import { damaged, unsupported } from "./errors";
+import { damaged, tooLarge, unsupported } from "./errors";
 
 /** What every number of one color is */
 export interface Component {
@@ -92,6 +92,8 @@ export interface TileData {
 export interface Codestream {
   size: ImageSize;
   tiles: TileData[];
+  /** What is wrong, if a part of the file is not there */
+  problem: PdfError | undefined;
 }
 
 const MARKER = {
@@ -112,8 +114,10 @@ const MARKER = {
 
 /** Images with more of them have two bytes for the number of each. No printer has so many inks */
 const MAX_COMPONENTS = 256;
-/** All numbers of an image together */
+/** All numbers of an image together, if the caller says nothing else. They take 1 GB of memory */
 const MAX_NUMBERS = 2 ** 28;
+/** PNG files and some browsers cannot have more */
+const MAX_POSSIBLE_NUMBERS = 2_000_000_000;
 const MAX_TILES = 65535;
 
 export class ByteReader {
@@ -184,7 +188,7 @@ interface OpenTile {
   headers: Array<{ place: number; data: Uint8Array }>;
 }
 
-export function readCodestream(file: Uint8Array): Codestream {
+export function readCodestream(file: Uint8Array, maxPixels?: number): Codestream {
   const reader = new ByteReader(file);
   const main = new Settings();
   const packed: OpenTile["headers"] = [];
@@ -193,8 +197,9 @@ export function readCodestream(file: Uint8Array): Codestream {
     throw damaged("it does not begin with its size");
   }
 
-  const size = readSize(segment(reader));
+  const size = readSize(segment(reader), maxPixels);
   const tiles = new Map<number, OpenTile>();
+  let problem: PdfError | undefined;
   let next = readHeader(reader, main, packed);
   const headers = packed.length > 0 ? new ByteReader(joinInOrder(packed)) : undefined;
 
@@ -207,6 +212,7 @@ export function readCodestream(file: Uint8Array): Codestream {
         throw error;
       }
 
+      problem = error;
       break;
     }
   }
@@ -215,8 +221,13 @@ export function readCodestream(file: Uint8Array): Codestream {
     throw damaged("it has no tiles");
   }
 
+  if (tiles.size < countTiles(size).all) {
+    problem ??= damaged("some of its tiles are missing");
+  }
+
   return {
     size,
+    problem,
     tiles: Array.from(tiles, ([index, tile]) => closeTile(index, tile, main, size)),
   };
 }
@@ -320,7 +331,7 @@ function closeTile(index: number, open: OpenTile, main: Settings, size: ImageSiz
   };
 }
 
-function readSize(reader: ByteReader): ImageSize {
+function readSize(reader: ByteReader, maxPixels: number | undefined): ImageSize {
   reader.short();
 
   const [right, bottom, left, top] = [reader.long(), reader.long(), reader.long(), reader.long()];
@@ -365,8 +376,15 @@ function readSize(reader: ByteReader): ImageSize {
     throw damaged("its size is not possible");
   }
 
-  if ((right - left) * (bottom - top) * count > MAX_NUMBERS || countTiles(size).all > MAX_TILES) {
-    throw unsupported(`${right - left} × ${bottom - top} pixels`);
+  const [width, height] = [right - left, bottom - top];
+  const numbers = width * height * count;
+
+  if (numbers > MAX_POSSIBLE_NUMBERS || width * height > (maxPixels ?? MAX_NUMBERS / count)) {
+    throw tooLarge(width, height, numbers <= MAX_POSSIBLE_NUMBERS);
+  }
+
+  if (countTiles(size).all > MAX_TILES) {
+    throw unsupported(`${countTiles(size).all} tiles`);
   }
 
   return size;

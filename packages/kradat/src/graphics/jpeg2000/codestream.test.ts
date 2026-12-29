@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 
 import { sampleAt } from "../../../fixtures/jpeg2000/picture";
 import { PdfError } from "../../syntax/errors";
@@ -329,8 +329,8 @@ describe("Damaged JPEG 2000 images", () => {
       ["parts that are too large", 0x52, 10, [9]],
       ["something else than markers", 0x52, 0, [1]],
     ],
+    "too-large": [["more pixels than there is memory", 0x51, 6, [0x7f, 0, 0, 0]]],
     unsupported: [
-      ["more pixels than there is memory", 0x51, 6, [0x7f, 0, 0, 0]],
       ["too many components", 0x51, 38, [0x40, 0]],
       ["the coding for a high throughput", 0x52, 12, [0x40]],
     ],
@@ -343,6 +343,59 @@ describe("Damaged JPEG 2000 images", () => {
       });
     }
   }
+
+  it("can have as many pixels as the caller allows", () => {
+    // 20,000 × 20,000 in gray, in one tile. Only its first part is there, so nothing takes that much memory
+    const [side, none] = [u32(20_000), u32(0)];
+    const size = [...side, ...side, ...none, ...none, ...side, ...side];
+    const large = changed("bypass.j2k", 0x51, 6, ...size).slice(0, 60);
+    const read = (maxPixels?: number) => {
+      try {
+        return readPicture(large, maxPixels).width;
+      } catch (error) {
+        return String(error);
+      }
+    };
+
+    expect(read()).toContain("20000 × 20000 pixels. A larger `maxPixels` allows it");
+    expect(read(399_999_999)).toContain("allows it");
+    expect(read(400_000_000)).toContain("is damaged");
+    expect(readPicture(load("bypass.j2k"), 45 * 37).width).toBe(45);
+    expect(() => readPicture(load("bypass.j2k"), 45 * 37 - 1)).toThrow("45 × 37 pixels");
+
+    // No PNG file can have so many
+    large.set([...u32(60_000), ...u32(60_000)], find(large, 0x51) + 6);
+    expect(read(Infinity)).toEndWith("60000 × 60000 pixels");
+  });
+
+  it("say if a part of them is missing", () => {
+    const problemOf = (file: Uint8Array) => readPicture(file).problem?.message;
+    const cut = (name: string, share: number) => {
+      const file = load(name);
+
+      return file.subarray(0, Math.floor(file.length * share));
+    };
+
+    expect(problemOf(cut("orders.j2k", 0.5))).toBe(
+      "A JPEG 2000 image is damaged: it ends too early",
+    );
+    expect(problemOf(cut("tiles-rpcl.j2k", 0.5))).toBe(
+      "A JPEG 2000 image is damaged: some of its tiles are missing",
+    );
+    // A tile that is there, but does not know how it is coded
+    expect(problemOf(joinBytes([load("tiles-rpcl.j2k").subarray(0, -200)]))).toBeDefined();
+
+    // Without only the marker at the end, everything is there
+    expect(problemOf(load("orders.j2k").subarray(0, -2))).toBeUndefined();
+  });
+
+  it("have nothing missing if they are whole", () => {
+    for (const name of readdirSync("packages/kradat/fixtures/jpeg2000")) {
+      if (/\.j(?:2k|p2)$/.test(name)) {
+        expect([name, readPicture(load(name)).problem]).toEqual([name, undefined]);
+      }
+    }
+  });
 
   it("with precincts without a size are an error, but not for the smallest image", () => {
     expect(codeOf(changed("precincts-pcrl.j2k", 0x52, 15, 0))).toBe("invalid-file");

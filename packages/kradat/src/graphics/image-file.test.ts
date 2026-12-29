@@ -342,12 +342,15 @@ describe("Files of images", () => {
 
   it("have two files if one of them would have too many pixels", () => {
     // A picture of 2 by 2 pixels with a mask for all of a large plan
-    const Mask = imageOf([0], {
-      Width: 10_000,
-      Height: 7000,
-      BitsPerComponent: 1,
-      ImageMask: true,
-    });
+    const Mask = imageOf(
+      Array.from({ length: 1250 * 7000 }, () => 0),
+      {
+        Width: 10_000,
+        Height: 7000,
+        BitsPerComponent: 1,
+        ImageMask: true,
+      },
+    );
     const { data, opacity } = fileOf([1, 2, 3, 4], { Mask });
 
     expect(readPngFile(data).width).toBe(2);
@@ -425,10 +428,52 @@ describe("Files of images", () => {
     expect(performance.now() - start).toBeLessThan(1000);
   });
 
+  it("have as many pixels as the caller allows", () => {
+    const told: string[] = [];
+    const read = (maxPixels: number, entries?: DictEntries, data = [1, 2, 3, 4]) => {
+      told.length = 0;
+
+      return imageFile(
+        imageOf(data, entries),
+        undefined,
+        (error, outcome) => told.push(`${error.code}: ${error.message}${outcome}`),
+        undefined,
+        { maxPixels },
+      );
+    };
+
+    expect(read(4)?.type).toBe("image/png");
+    expect(told).toEqual([]);
+    expect(read(3)).toBeUndefined();
+    expect(told[0]).toStartWith(
+      "too-large: A picture has 2 × 2 pixels. A larger `maxPixels` allows it\nThere is no file",
+    );
+    // As many bytes as usual are too few for this one, so now it is the data that is not enough
+    expect(read(Infinity, { Width: 30_000, Height: 30_000 })).toBeUndefined();
+    expect(told[0]).toStartWith("invalid-file");
+    // Nobody has to read these
+    expect(read(1, DCT, [...JPEG])?.type).toBe("image/jpeg");
+
+    for (const wrong of [0, -1, Number.NaN]) {
+      expect(read(wrong)?.type).toBe("image/png");
+      expect(told).toEqual([
+        `invalid-use: \`maxPixels\` cannot be ${wrong}\nPictures can be as large as usual`,
+      ]);
+    }
+  });
+
   it("have what is left of damaged ones", () => {
-    expect(pngOf([1, 2, 3]).rows).toEqual([
+    const told: Array<[message: string, isWarning: boolean | undefined]> = [];
+    const file = imageFile(imageOf([1, 2, 3]), undefined, (error, outcome, isWarning) =>
+      told.push([error.message + outcome, isWarning]),
+    );
+
+    expect(readPngFile(file!.data).rows).toEqual([
       [1, 2],
       [3, 0],
+    ]);
+    expect(told).toEqual([
+      ["A picture of the PDF file ends too early\nThe file has the rest of the picture", true],
     ]);
     expect(pngOf([1, 2, 3, 4, 5, 6]).rows[1]).toEqual([3, 4]);
     expect(errorOf({}, [])).toBe("invalid-file");
@@ -640,6 +685,37 @@ describe("Files of JPEG 2000 images", () => {
     expect(lengthOf({ attachColorProfile: false })).toBeUndefined();
     // Nothing is written into the file of the document
     expect([...made({ attachColorProfile: "compact", keepJpeg2000: true }).data]).toEqual(file);
+  });
+
+  it("have the rest if a part is missing, with a warning", () => {
+    const file = load("orders.j2k").slice(0, 1250);
+    const told: unknown[] = [];
+    const made = (entries: DictEntries, data = file, options?: ImageFileOptions) => {
+      told.length = 0;
+
+      return imageFile(
+        imageOf(data, entries),
+        undefined,
+        (error, outcome, isWarning) => told.push([error.message + outcome, isWarning]),
+        undefined,
+        options,
+      );
+    };
+    const warning = [
+      "A JPEG 2000 image is damaged: it ends too early\nThe file has the rest of the picture",
+      true,
+    ];
+
+    expect(made(JPX)?.type).toBe("image/png");
+    expect(told).toEqual([warning]);
+    // Also as a stencil, and as the opacity of others
+    expect(made({ ...JPX, ImageMask: true })?.type).toBe("image/png");
+    expect(told).toEqual([warning]);
+    expect(made({ SMask: imageOf(file, JPX) }, [1, 2, 3, 4])?.type).toBe("image/png");
+    expect(told).toEqual([warning]);
+    // Nobody has read this one
+    expect(made(JPX, file, { keepJpeg2000: true })?.type).toBe("image/jp2");
+    expect(told).toEqual([]);
   });
 
   describe("with `keepJpeg2000`", () => {

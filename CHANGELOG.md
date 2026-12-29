@@ -37,7 +37,8 @@ still change, and this says what you have to change then.
 - New: [numbers of pages](docs/documents.md#number-the-pages) such as "iv" or "A-3", for viewers. Merged pages keep those
   that they had, or go on with the others with `continuePageLabels: true`.
 - New: [`page.readImages()`](docs/reading-text.md#images) gets the images out of a document, as JPEG and PNG files. It
-  makes PNG files of JPEG 2000 images as well, which few programs open.
+  makes PNG files of JPEG 2000 images as well, which few programs open. If a part of an image is missing, there is a
+  warning, and `maxPixels` allows larger ones.
 - New: a text, or a part of it, can have a [`link`](docs/annotations.md#add-links), also on a stamp. `linkStyle` says how
   links look.
 - New: shapes, lines and text can have [gradients](docs/drawing.md#gradients), such as

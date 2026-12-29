@@ -156,13 +156,17 @@ class TagTree {
   }
 }
 
-/** Read all packets of a tile. What is damaged ends it, with all that was read before. */
+/**
+ * Read all packets of a tile. What is damaged ends it, with all that was read before.
+ *
+ * @returns Whether all of them are there
+ */
 export function readPackets(
   tile: TileData,
   area: Area,
   components: readonly TileComponent[],
   budget: Budget,
-): void {
+): boolean {
   const reader = new PacketReader(tile, budget);
 
   for (const progression of tile.progressions) {
@@ -174,10 +178,12 @@ export function readPackets(
       budget,
     )) {
       if (!reader.read(components[component], components[component].levels[level], index, layer)) {
-        return;
+        return false;
       }
     }
   }
+
+  return true;
 }
 
 const commonDivisor = (a: number, b: number): number => (b === 0 ? a : commonDivisor(b, a % b));
