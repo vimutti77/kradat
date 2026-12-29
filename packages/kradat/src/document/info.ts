@@ -1,5 +1,6 @@
+import { dateOf } from "../graphics/values";
 import { formatDate, formatXmpDate, parseDate } from "../syntax/date";
-import { PdfError } from "../syntax/errors";
+import { PdfError, type Reporter } from "../syntax/errors";
 import { decodeStream } from "../syntax/filters";
 import type { ObjectStore } from "../syntax/store";
 import { PdfDict, PdfName, PdfStream, PdfString } from "../syntax/values";
@@ -30,6 +31,7 @@ export class PdfInfo {
   constructor(
     private readonly objects: ObjectStore,
     private readonly catalog: PdfDict,
+    private readonly reporter: Reporter,
   ) {}
 
   /** The title of the document, which viewers can show instead of the name of the file. */
@@ -146,7 +148,11 @@ export class PdfInfo {
   }
 
   private setDate(name: string, value: Date | undefined): void {
-    this.write(name, value && formatDate(value), value && formatXmpDate(value));
+    const date = dateOf(value, this.reporter, ". The date stays as it was");
+
+    if (date || !value) {
+      this.write(name, date && formatDate(date), date && formatXmpDate(date));
+    }
   }
 
   private write(name: string, value: string | undefined, xmpValue: string | undefined): void {

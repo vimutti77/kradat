@@ -1,0 +1,117 @@
+/** Files inside of the document, which are attached to all of it or to a comment (ISO 32000-1, 7.11). */
+
+import type { DrawingContext } from "../graphics/context";
+import { dateOf } from "../graphics/values";
+import { plainBytes } from "../syntax/bytes";
+import { md5 } from "../syntax/crypto";
+import { parseDate } from "../syntax/date";
+import { decodeStream } from "../syntax/filters";
+import { PdfDict, PdfName, PdfStream, PdfString } from "../syntax/values";
+
+/** What the file is to the document (ISO 32000-2, 7.11.3). PDF/A-3 asks for it. */
+export type Relationship = "Source" | "Data" | "Alternative" | "Supplement" | "Unspecified";
+
+export interface AttachOptions {
+  /** What the file is, for people */
+  description?: string;
+  /** What kind of file it is, such as `text/xml` */
+  mimeType?: string;
+  /** When the file was made */
+  created?: Date;
+  /** When the file was changed for the last time */
+  modified?: Date;
+  /**
+   * What the file is to the document. PDF/A-3 asks for it. An invoice as XML is an `Alternative`
+   */
+  relationship?: Relationship;
+}
+
+/** A file inside of the document. */
+export class PdfAttachment {
+  /** @internal */
+  constructor(
+    /** The name of the file, such as `invoice.xml` */
+    readonly name: string,
+    /** The file specification (7.11.3) */
+    readonly dict: PdfDict,
+  ) {}
+
+  /** The bytes of the file. */
+  get data(): Uint8Array<ArrayBuffer> {
+    const { stream } = this;
+
+    return plainBytes(stream ? decodeStream(stream).data : new Uint8Array(0));
+  }
+
+  /** What the file is, for people. */
+  get description(): string | undefined {
+    return this.dict.text("Desc");
+  }
+
+  /** What kind of file it is, such as `text/xml`. */
+  get mimeType(): string | undefined {
+    return this.stream?.dict.name("Subtype");
+  }
+
+  /** When the file was made. */
+  get created(): Date | undefined {
+    return parseDate(this.stream?.dict.dict("Params")?.text("CreationDate"));
+  }
+
+  /** When the file was changed for the last time. */
+  get modified(): Date | undefined {
+    return parseDate(this.stream?.dict.dict("Params")?.text("ModDate"));
+  }
+
+  /** What the file is to the document, such as `Alternative`. */
+  get relationship(): string | undefined {
+    return this.dict.name("AFRelationship");
+  }
+
+  private get stream(): PdfStream | undefined {
+    const files = this.dict.dict("EF");
+
+    return files?.stream("UF") ?? files?.stream("F");
+  }
+}
+
+/** The specification of a new file (7.11.3). */
+export function newFile(
+  name: string,
+  data: Uint8Array,
+  options: AttachOptions,
+  context: DrawingContext,
+): PdfDict {
+  const { relationship } = options;
+  const created = dateOf(options.created, context);
+  const modified = dateOf(options.modified, context);
+
+  const stream = new PdfStream(
+    new PdfDict({
+      Type: PdfName.of("EmbeddedFile"),
+      Subtype: options.mimeType === undefined ? undefined : PdfName.of(options.mimeType),
+      Params: new PdfDict({
+        Size: data.length,
+        CheckSum: new PdfString(md5(data), true),
+        CreationDate: created && PdfString.ofDate(created),
+        ModDate: modified && PdfString.ofDate(modified),
+      }),
+    }),
+    // A copy, because the caller may use the array for something else before saving
+    new Uint8Array(data),
+  );
+  const file = context.objects.add(stream);
+
+  return new PdfDict({
+    Type: PdfName.of("Filespec"),
+    F: PdfString.ofText(name),
+    UF: PdfString.ofText(name),
+    Desc: options.description === undefined ? undefined : PdfString.ofText(options.description),
+    EF: new PdfDict({ F: file, UF: file }),
+    AFRelationship: relationship && PdfName.of(relationship),
+  });
+}
+
+/** What a file is called. The names in the list of the document are only keys, and some programs use numbers. */
+export const fileName = (key: string, dict: PdfDict): string =>
+  dict.text("UF") ?? dict.text("F") ?? key;

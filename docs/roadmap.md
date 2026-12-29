@@ -13,7 +13,7 @@ What is done and what comes next, in this order.
 - [x] Reading and finding text
 - [x] Taking what is in an area out of a page, so that nobody can find it anymore, such as names and numbers
 - [x] Better line endings in Thai: `@kradat/plugin-thai-break`
-- [x] Annotations: links, highlights, notes, text boxes, stamps, lines and shapes
+- [x] Annotations: links, highlights, notes and answers to them, text boxes, stamps, lines and shapes, files
 - [x] Forms: read, fill, create, flatten and merge fields, and buttons that send, empty or print a form
 - [x] Signatures: `@kradat/sign`, with timestamps
 - [x] Checking signatures: who signed, and if the document was changed after that
@@ -36,7 +36,6 @@ Not decided yet:
 - Images: the exact colors when those for printing become those of screens, with their color profile
 - Drawing: gradients with colors that can be seen through more and more
 - PDF/A: colors in CMYK, with a profile of the printer
-- Annotations: add attached files, and answers to comments
 - Speed: hashes and encryption in browsers, which run our own code. In Chrome, noble needs 6.4 ms to decrypt 1 MB, and
   we need 7.7. MD5 takes 2.1 ms instead of 1.2, and SHA-256 of a few bytes four times as long
 - Web pages: show the pages of a document: `@kradat/render`. Until then, there is

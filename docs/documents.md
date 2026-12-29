@@ -247,6 +247,18 @@ for (const { name, data } of pdf.attachments) {
 }
 ```
 
+Those are for the whole document. Files can also be [on a page](annotations.md#highlight-and-comment), as a comment. This gets all of
+them:
+
+```ts
+const onPages = pdf.pages.flatMap(page => [...page.annotations].flatMap(({ file }) => file ?? []));
+
+const files = [...pdf.attachments, ...onPages];
+```
+
+The `name` can be anything that the file says, also a path such as `../../settings.json`. Take only the last part of it if
+you save the files of other people.
+
 ## Documents that follow standards
 
 With `@kradat/standards`, `verifyStandards(pdf, ["PDF/A-3u"])` makes documents for archives, and `PDF/UA-1` is for those that

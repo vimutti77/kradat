@@ -120,6 +120,11 @@ still change, and this says what you have to change then.
   until no memory was left.
 - A link that a stamp gets later is no longer in the corner of a page if the drawing with the stamp was left out.
 - An empty path with a gradient no longer covers all of the page, and a `scale` that is not a number no longer damages it.
+- New: comments can have [answers](docs/annotations.md#read-change-and-remove) with `annotation.reply()`, and `addFile()` puts
+  a file on a page. `annotation.file` reads one.
+- Flattening comments leaves files on a page as they are, like links. Only their paper clip was left, and nobody could open
+  the file anymore. It also no longer gives back answers that are gone with their comment.
+- A date that is none, such as `new Date("")`, no longer stops production. It is left out with a warning.
 
 ## 0.1.0
 
