@@ -54,5 +54,5 @@ export function drawMarkup(canvas: Canvas, quads: readonly Quad[], look: MarkupL
   }
 }
 
-const pathOf = (points: readonly Point[]): string =>
+export const pathOf = (points: readonly Point[]): string =>
   points.map(({ x, y }, i) => `${i === 0 ? "M" : "L"} ${x} ${y}`).join(" ");

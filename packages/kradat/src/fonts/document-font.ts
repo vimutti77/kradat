@@ -246,8 +246,8 @@ class EmbeddedFont implements DocumentFont {
   /** The glyph of each code */
   private readonly glyphs: number[] = [0];
   private readonly texts = new Map<number, string>();
-  /** Codes by glyph and text */
-  private readonly codes = new Map<string, number>();
+  /** The codes of each glyph, by its text */
+  private readonly codes = new Map<number, Map<string, number>>();
   private isWritten = false;
 
   constructor(
@@ -332,12 +332,18 @@ class EmbeddedFont implements DocumentFont {
     }
 
     // A glyph that stands for two texts gets two codes, so that copied text is right
-    const key = `${glyph} ${text}`;
-    let code = this.codes.get(key);
+    let codes = this.codes.get(glyph);
+
+    if (!codes) {
+      codes = new Map();
+      this.codes.set(glyph, codes);
+    }
+
+    let code = codes.get(text);
 
     if (code === undefined) {
       code = glyph === 0 ? 0 : this.glyphs.push(glyph) - 1;
-      this.codes.set(key, code);
+      codes.set(text, code);
       this.isWritten = false;
 
       if (glyph !== 0) {

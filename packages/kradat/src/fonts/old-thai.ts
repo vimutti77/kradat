@@ -61,7 +61,8 @@ const DEEP = new Set([0x0e0e, 0x0e0f, 0x0e24, 0x0e26]);
 const isTone = (codePoint: number): boolean => codePoint >= 0x0e48 && codePoint <= 0x0e4c;
 const isAbove = (codePoint: number): boolean => codePoint in LEFT;
 
-const USUAL = new Map(
+/** The usual characters for the other forms */
+export const USUAL_THAI: ReadonlyMap<string, string> = new Map(
   [LEFT, LOW, LOW_LEFT, LOWER, WITHOUT_TAIL].flatMap(forms =>
     Object.entries(forms).flatMap(([usual, others]) =>
       others.map(
@@ -70,9 +71,6 @@ const USUAL = new Map(
     ),
   ),
 );
-
-/** The usual character for one of the other forms. */
-export const usualThai = (char: string): string => USUAL.get(char) ?? char;
 
 /** Whether the font has other forms of the Thai signs. */
 export const hasOldForms = (font: FontFile): boolean =>

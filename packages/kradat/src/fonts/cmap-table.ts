@@ -15,11 +15,22 @@ interface Subtable {
 }
 
 /** Tables for Unicode, best first: the ones with characters beyond U+FFFF, then the others */
-const UNICODE = ["3,10", "0,6", "0,4", "3,1", "0,3", "0,2", "0,1", "0,0"];
+const UNICODE = [
+  [3, 10],
+  [0, 6],
+  [0, 4],
+  [3, 1],
+  [0, 3],
+  [0, 2],
+  [0, 1],
+  [0, 0],
+];
 
 export class CmapTable {
   private readonly subtables: Subtable[] = [];
   private readonly maps = new Map<Subtable, GlyphMap>();
+  /** Only looked for once, because every letter of a text asks for it */
+  private best?: { map: GlyphMap | undefined };
 
   constructor(table: Binary | undefined) {
     const count = table?.u16(2) ?? 0;
@@ -61,8 +72,13 @@ export class CmapTable {
 
   /** The best subtable for Unicode. */
   get unicode(): GlyphMap | undefined {
-    for (const key of UNICODE) {
-      const [platform, encoding] = key.split(",").map(Number);
+    this.best ??= { map: this.findUnicode() };
+
+    return this.best.map;
+  }
+
+  private findUnicode(): GlyphMap | undefined {
+    for (const [platform, encoding] of UNICODE) {
       const map = this.get(platform, encoding);
 
       if (map?.size) {

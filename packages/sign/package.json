@@ -11,7 +11,7 @@
     "pdf",
     "timestamp"
   ],
-  "homepage": "https://github.com/vimutti77/kradat/tree/main/packages/sign#readme",
+  "homepage": "https://github.com/vimutti77/kradat/blob/main/packages/sign/README.md",
   "bugs": "https://github.com/vimutti77/kradat/issues",
   "license": "Apache-2.0",
   "author": "Vimutti Roatkanjanaporn",
@@ -45,9 +45,6 @@
   "scripts": {
     "build": "bun build src/index.ts --outdir dist --target browser --packages external --tsconfig-override ../../tsconfig.build.json --sourcemap=linked --dts"
   },
-  "dependencies": {
-    "@noble/hashes": "^2.5.1"
-  },
   "devDependencies": {
     "kradat": "workspace:^"
   },
@@ -55,6 +52,6 @@
     "kradat": "workspace:^"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   }
 }

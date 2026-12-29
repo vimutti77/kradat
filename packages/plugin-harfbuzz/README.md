@@ -28,7 +28,7 @@ pdf.addPage().drawText("مرحبا بالعالم", { x: 40, y: 40, width: 515, 
   240 KB larger, or 180 KB when it is compressed.
 - A web page with a Content Security Policy has to allow it with `script-src 'wasm-unsafe-eval'`.
 
-See [Languages](../../docs/drawing.md#languages) for text from right to left.
+See [Languages](https://vimutti77.github.io/kradat/guides/drawing.html#languages) for text from right to left.
 
 ## License
 

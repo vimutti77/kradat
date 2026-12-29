@@ -3,8 +3,8 @@
 import { ByteBuffer } from "./bytes";
 import { CHAR_CLASS, HEX_VALUE, SPACE } from "./chars";
 import { PdfError } from "./errors";
-import { inflate } from "./flate";
 import { deref, type PdfDict, PdfName, type PdfStream, toDict } from "./values";
+import { inflate } from "./zlib";
 
 /** Decoded streams larger than this are refused, unless the caller sets another limit */
 export const DEFAULT_MAX_DECODED_SIZE = 1 << 29;

@@ -80,7 +80,8 @@ const left = page.annotations.flatten();
 After that, nobody can move or remove them. Two kinds stay as they are:
 
 - Links
-- Comments of which the file does not say what they look like. You get them back, to decide what to do.
+- Comments of which nobody can say what they look like, such as a note without an icon in the file. You get them back,
+  to decide what to do.
 
 `pdf.flatten()` does it on all pages, and for the form as well.
 

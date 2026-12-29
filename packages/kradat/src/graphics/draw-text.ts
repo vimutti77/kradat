@@ -1,6 +1,7 @@
 /** Writes text that is laid out (ISO 32000-1, 9.4). */
 
 import type { LinkTarget } from "../annotations/target";
+import { directionOf } from "../fonts/bidi";
 import type { DocumentFonts } from "../fonts/document-font";
 import { isInvisible, type ShapedGlyph } from "../fonts/shaping";
 import { type PdfArray, PdfDict, PdfName, type PdfRef, PdfString } from "../syntax/values";
@@ -57,31 +58,65 @@ export function drawLayout(
   }
 }
 
+/** A part of a line that leads somewhere */
+export interface TextLink {
+  box: Box;
+  text: string;
+  link: LinkTarget;
+}
+
+/** The parts of a text with the same link, or with none, in the order for reading. */
+export function partsOf(layout: TextLayout): Array<{ link?: LinkTarget; layout: TextLayout }> {
+  const parts: Array<{ link?: LinkTarget; fragments: Set<TextFragment> }> = [];
+
+  for (const { text, fragments } of layout.lines) {
+    for (const fragment of directionOf(text) === "rtl" ? fragments.toReversed() : fragments) {
+      const { link } = fragment.style;
+      const last = parts.at(-1);
+
+      // The space at the end of a line has no link, but the link can go on after it
+      if (last && (last.link === link || fragment.text.trim() === "")) {
+        last.fragments.add(fragment);
+      } else {
+        parts.push({ link, fragments: new Set([fragment]) });
+      }
+    }
+  }
+
+  return parts.map(part => ({
+    link: part.link,
+    layout: {
+      ...layout,
+      lines: layout.lines.map(line => ({
+        ...line,
+        fragments: line.fragments.filter(fragment => part.fragments.has(fragment)),
+      })),
+    },
+  }));
+}
+
 /**
  * The parts of a text that lead somewhere, with a box for each line. One area for several lines would
  * be easier, but some viewers take all of the box around it.
  */
-export function linksOf(
-  layout: TextLayout,
-  x: number,
-  y: number,
-): Array<{ box: Box; link: LinkTarget }> {
-  const links: Array<{ box: Box; link: LinkTarget }> = [];
+export function linksOf(layout: TextLayout, x: number, y: number): TextLink[] {
+  const links: TextLink[] = [];
 
   for (const line of layout.lines) {
-    let last: { style: ResolvedStyle; box: Box } | undefined;
+    let last: (TextLink & { style: ResolvedStyle }) | undefined;
 
-    for (const { style, x: left, width } of line.fragments) {
+    for (const { style, text, x: left, width } of line.fragments) {
       if (!style.link || width <= 0) {
         last = undefined;
       } else if (last?.style === style) {
         // It has several fonts
         last.box.width = x + line.x + left + width - last.box.x;
+        last.text += text;
       } else {
         const box = { x: x + line.x + left, y: y + line.y, width, height: line.height };
 
-        last = { style, box };
-        links.push({ box, link: style.link });
+        last = { style, box, text, link: style.link };
+        links.push(last);
       }
     }
   }
@@ -223,12 +258,18 @@ class TextWriter {
     const { codes, codeSize } = this;
 
     if (codes.length > 0) {
-      this.parts.push(
-        new PdfString(
-          Uint8Array.from(codeSize === 1 ? codes : codes.flatMap(code => [code >> 8, code & 0xff])),
-          codeSize === 2,
-        ),
-      );
+      const bytes = new Uint8Array(codes.length * codeSize);
+      let at = 0;
+
+      for (const code of codes) {
+        if (codeSize === 2) {
+          bytes[at++] = code >> 8;
+        }
+
+        bytes[at++] = code;
+      }
+
+      this.parts.push(new PdfString(bytes, codeSize === 2));
       this.codes = [];
     }
   }
