@@ -35,9 +35,9 @@ export interface Mark {
 
 /** Forms can be in each other. Damaged files have forms that contain themselves */
 const MAX_DEPTH = 24;
-/** How many bytes of forms to read for a page, if a few of them use each other many times */
+/** How many bytes of forms and patterns to read for a page. A few can use each other many times */
 const MAX_FORM_BYTES = 1 << 26;
-/** What a form counts at least */
+/** What each of them counts at least */
 const MIN_FORM_BYTES = 1 << 10;
 
 /**
@@ -192,7 +192,7 @@ export abstract class ContentWalker<State extends { matrix: Matrix }> {
 
     switch (object.dict.name("Subtype")) {
       case "Form":
-        this.drawForm(object, resources);
+        this.readPart(object, resources, ownMatrix(object).then(this.state.matrix));
         break;
       case "Image":
         this.onImage(object, value instanceof PdfRef ? value : undefined, resources);
@@ -201,21 +201,25 @@ export abstract class ContentWalker<State extends { matrix: Matrix }> {
     }
   }
 
-  private drawForm(form: PdfStream, resources: PdfDict): void {
+  /** Go through a form or a pattern, which have resources of their own. */
+  protected readPart(stream: PdfStream, resources: PdfDict, matrix: Matrix): void {
     if (this.depth >= MAX_DEPTH || this.formBytes > MAX_FORM_BYTES) {
       return;
     }
 
-    const matrix = Matrix.from(form.dict.numbers("Matrix")) ?? Matrix.identity;
-    const { data } = decodeStream(form);
+    const { data } = decodeStream(stream);
 
     this.depth++;
     this.formBytes += Math.max(data.length, MIN_FORM_BYTES);
     // Old files have forms that use what the page has (7.8.3)
-    this.read(data, form.dict.dict("Resources") ?? resources, matrix.then(this.state.matrix));
+    this.read(data, stream.dict.dict("Resources") ?? resources, matrix);
     this.depth--;
   }
 }
+
+/** From the coordinates of a form or a pattern to those around it. */
+export const ownMatrix = ({ dict }: PdfStream): Matrix =>
+  Matrix.from(dict.numbers("Matrix")) ?? Matrix.identity;
 
 /** How deep a rule about layers can go. PDF files can have arrays that contain themselves */
 const MAX_RULE_DEPTH = 10;
