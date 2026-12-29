@@ -189,6 +189,8 @@ export class PdfDocument {
     this.numbers = new PageNumbers(catalog, () => this.pageList.length);
     context.pages = () => this.pageList;
     context.tree = this.tree;
+    context.form = this.form;
+    context.info = this.info;
   }
 
   /**
@@ -745,7 +747,7 @@ export class PdfDocument {
   private write(incremental: boolean, objectStreams?: boolean): WrittenFile {
     const { store, security } = this;
 
-    this.context.settle();
+    this.context.finish();
 
     if (!incremental) {
       this.tree.repair();

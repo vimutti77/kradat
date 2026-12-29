@@ -1,7 +1,10 @@
+import type { PdfForm } from "../forms/form";
 import { DrawingContext } from "../graphics/context";
 import { ObjectCopier, SharedObjects } from "../syntax/copy";
 import { PdfDict } from "../syntax/values";
 import { FontCache } from "../text/read-glyphs";
+import type { forgetObjects } from "./forget-objects";
+import type { PdfInfo } from "./info";
 import type { PdfPage } from "./page";
 import type { PageTree } from "./page-tree";
 import { TagPlaces } from "./tag-places";
@@ -11,8 +14,14 @@ export class DocumentContext extends DrawingContext {
   /** The document knows them */
   pages: () => readonly PdfPage[] = () => [];
   tree!: PageTree;
+  form!: PdfForm;
+  info!: PdfInfo;
   /** Whether something was removed that nobody should find in the file anymore */
   isCleaned = false;
+  /** What some page does not draw anymore, so that it must not stay in the lists of others either */
+  readonly gone = new Set<PdfDict>();
+  /** How to take that out of the lists. Only what removes things brings it, so that apps without it are smaller */
+  forgetObjects: typeof forgetObjects | undefined;
 
   /** Remember what was copied from other documents */
   private readonly copiers = new WeakMap<
@@ -50,9 +59,21 @@ export class DocumentContext extends DrawingContext {
     return tags && this.readTags?.places;
   }
 
+  /** Bring everything up to date before others get the objects, also with what goes through all pages. */
+  finish(): void {
+    const { gone, objects, tree } = this;
+
+    this.settle();
+
+    if (gone.size > 0) {
+      this.forgetObjects?.({ gone, objects, tree });
+      gone.clear();
+    }
+  }
+
   /** What copies objects of another document to this one. */
   copierFrom(source: DocumentContext): ObjectCopier {
-    source.settle();
+    source.finish();
 
     const known = this.copiers.get(source);
 

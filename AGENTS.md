@@ -69,6 +69,10 @@ types can come from anywhere (`import type`).
 ## Before you start
 
 - [docs/roadmap.md](docs/roadmap.md) says what comes next. Tick off what is done.
+- Before you propose a decision, such as a name, a default, or what happens in a special case, always study how others do
+  it: other PDF libraries, viewers such as Acrobat and browsers, and the web platform. Read what they say today, and do not
+  rely on memory. Say with the options who does it which way, with links, and why Kradat should do the same or not. If you
+  found nothing, say that. This is about how it works and what it is called: their code is not for us, see the rules.
 
 ## Release
 

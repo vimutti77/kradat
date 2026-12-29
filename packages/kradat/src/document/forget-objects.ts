@@ -3,6 +3,7 @@
 import { decodeStream } from "../syntax/filters";
 import type { ObjectStore } from "../syntax/store";
 import { deref, PdfDict, PdfStream, type PdfValue, toDict } from "../syntax/values";
+import type { DocumentContext } from "./context";
 import { joinContent } from "./page-content";
 import type { PageTree } from "./page-tree";
 import { drawnBy, maskOf, usedResources } from "./used-resources";
@@ -11,6 +12,19 @@ interface Options {
   gone: ReadonlySet<PdfDict>;
   objects: ObjectStore;
   tree: PageTree;
+}
+
+/** Small pictures of pages, which can show what is gone now */
+const THUMBNAILS = { name: "xmp:Thumbnails", kind: "Alt" } as const;
+
+/** Remove what programs know of the document besides its pages. */
+export function forgetCopies({ info, objects }: DocumentContext): void {
+  // They keep the original in it, with all of it, and open that instead (14.5)
+  objects.trailer.dict("Root")?.delete("PieceInfo");
+
+  if (info.getXmp(THUMBNAILS) !== undefined) {
+    info.changeXmp(xmp => xmp.set(THUMBNAILS, undefined));
+  }
 }
 
 /** The kinds of resources that can show something, or say what it is */
