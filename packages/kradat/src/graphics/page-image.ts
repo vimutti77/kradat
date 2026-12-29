@@ -49,13 +49,13 @@ export class PageImage {
   }
 
   /**
-   * The image as a file: a JPEG or JPEG 2000 file as it was put into the document, and a PNG file of
-   * all others. JPEG files get the color profile that the document has for them. Stencils have the
-   * color that the page draws them with.
+   * The image as a file: a JPEG file as it was put into the document, and a PNG file of all others.
+   * JPEG files get the color profile that the document has for them. Stencils have the color that the
+   * page draws them with.
    *
    * Images that Kradat cannot read are an error during development. In production, that is a warning
-   * and the result is undefined, or `onError` of the document decides. If a part of an image is
-   * damaged, there is a warning, and a file with the rest.
+   * and the result is undefined, or `onError` of the document decides. Only JPEG 2000 files stay as
+   * they are then. If a part of an image is damaged, there is a warning, and a file with the rest.
    */
   toFile(options: ImageFileOptions = {}): ImageFile | undefined {
     const report: ReportImage = (error, outcome, isWarning) =>

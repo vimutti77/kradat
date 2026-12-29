@@ -73,13 +73,15 @@ const END_OF_FILE = 51;
  * Decodes a picture. If a part of it is damaged, that is what the others have drawn.
  *
  * @param streams What several pictures share, and the picture itself
+ * @param isAllowed Whether the caller has said that it can be so large
  */
 export function decodeJbig2(
   streams: readonly Uint8Array[],
   width: number,
   height: number,
+  isAllowed?: boolean,
 ): DecodedJbig2 {
-  const picture = new Picture(width, height);
+  const picture = new Picture(width, height, isAllowed);
   let error: PdfError | undefined;
   let isCut = false;
   let count = 0;
@@ -256,8 +258,8 @@ class Picture {
   /** Pictures that are not for the page, but others are made of them */
   private readonly regions = new Map<number, Bitmap>();
 
-  constructor(width: number, height: number) {
-    this.budget = new PixelBudget(width * height);
+  constructor(width: number, height: number, isAllowed?: boolean) {
+    this.budget = new PixelBudget(width * height, isAllowed);
     this.page = new Bitmap(width, height, this.budget);
   }
 

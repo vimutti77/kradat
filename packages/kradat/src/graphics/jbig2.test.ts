@@ -9,6 +9,7 @@ import {
 import { describe, expect, it } from "bun:test";
 
 import { decodeJbig2 } from "./jbig2";
+import { PixelBudget } from "./jbig2-regions";
 
 const { bytes, page, region, segment, u16, u32 } = jbig2;
 
@@ -550,5 +551,28 @@ describe("Segments of JBIG2 pictures", () => {
 
     expect(codeOf([page(8, 8), huge])).toBe("too-large");
     expect(codeOf([page(8, 8), extended])).toBe("unsupported");
+  });
+
+  it("can be larger if the caller allows it", () => {
+    // A plan of A0 with 600 dpi, with one part for all of it
+    const [width, height] = [19_866, 28_087];
+    const messageOf = (size: number, isAllowed?: boolean, part = width): string => {
+      const budget = new PixelBudget(size, isAllowed);
+
+      try {
+        budget.take(part, height);
+        budget.take(part, height);
+
+        return "none";
+      } catch (error) {
+        return (error as Error).message;
+      }
+    };
+
+    expect(messageOf(width * height, true)).toBe("none");
+    expect(messageOf(width * height)).toContain("A larger `maxPixels` allows more");
+    // These would not get better with it
+    expect(messageOf(64)).not.toContain("maxPixels");
+    expect(messageOf(width * height, true, width * 9)).not.toContain("maxPixels");
   });
 });

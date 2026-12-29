@@ -82,6 +82,20 @@ describe("Images of a page", () => {
     expect(second.toFile()).toEqual({ data: JPEG, type: "image/jpeg", extension: "jpg" });
   });
 
+  it("can be the JPEG 2000 files of the document", () => {
+    const image = new PdfStream(
+      dict({ Subtype: name("Image"), Filter: name("JPXDecode") }),
+      Uint8Array.of(9),
+    );
+    const [found] = pageOf("/C Do", { C: image }).readImages();
+
+    expect(found.toFile({ keepJpeg2000: true })).toEqual({
+      data: Uint8Array.of(9),
+      type: "image/jp2",
+      extension: "jp2",
+    });
+  });
+
   it("tell how they are turned", () => {
     const page = newPage();
 
@@ -525,6 +539,24 @@ describe("Images of a page", () => {
       expect(read(page)).toEqual([undefined, [2], [1]]);
       expect(warnings).toHaveLength(2);
       expect(warnings[0]).toContain("kradat: Pictures with NextDecode cannot be read\n");
+    });
+
+    it("only in part are a warning, also during development", () => {
+      for (const mode of ["development", "production"]) {
+        const cut = pixel(1);
+
+        cut.dict.set("Width", 2);
+        process.env.NODE_ENV = mode;
+        warnings = [];
+
+        const page = pageOf("/A Do", { A: cut });
+
+        expect(read(page)).toEqual([[1, 0]]);
+        expect(read(page)).toEqual([[1, 0]]);
+        expect(warnings).toEqual([
+          "kradat: A picture of the PDF file ends too early\nThe file has the rest of the picture",
+        ]);
+      }
     });
 
     it("only in part are a warning, also during development", () => {

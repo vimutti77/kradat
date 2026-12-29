@@ -28,7 +28,7 @@ bun run sponsors        # puts the names and logos of sponsors into README.md. T
 
 ```
 packages/
-  kradat/            the library
+  kradat/            the library. fixtures/jpeg2000/make.ts makes images for its tests, with OpenJPEG
     src/
       syntax/      bytes ↔ objects: reader, filters, cross-references, encryption, writer
       fonts/       font files, encodings, embedding

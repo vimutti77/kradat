@@ -6,7 +6,10 @@ import type { ArithmeticDecoder } from "./arithmetic";
 import { rowSize } from "./compress-pixels";
 import { decodeFax, type FaxResult } from "./fax";
 
-/** What every picture can take, and what none can. A page of A4 with 1200 dpi has 2 ** 27 pixels */
+/**
+ * What every picture can take, and what none can if the caller does not allow more. A page of A4 with
+ * 1200 dpi has 2 ** 27 pixels
+ */
 const SMALL = 2 ** 26;
 const MAX_PIXELS = 2 ** 30;
 
@@ -16,10 +19,17 @@ export const damaged = (what: string): PdfError =>
 /** Counts the pixels of all parts, so that small files cannot keep a program busy for hours. */
 export class PixelBudget {
   private left: number;
+  private readonly isLimited: boolean;
 
-  /** @param size How many pixels the picture has */
-  constructor(size: number) {
-    this.left = Math.min(SMALL + size * 4, MAX_PIXELS);
+  /**
+   * @param size How many pixels the picture has
+   * @param isAllowed Whether the caller has said that it can have so many
+   */
+  constructor(size: number, isAllowed = false) {
+    const enough = SMALL + size * 4;
+
+    this.isLimited = !isAllowed && enough > MAX_PIXELS;
+    this.left = this.isLimited ? MAX_PIXELS : enough;
   }
 
   take(width: number, height: number): void {
@@ -27,7 +37,9 @@ export class PixelBudget {
     this.left -= (width + 1) * (height + 1);
 
     if (this.left < 0) {
-      throw new PdfError("too-large", "A JBIG2 picture has parts that are too large");
+      const hint = this.isLimited ? ". A larger `maxPixels` allows more" : "";
+
+      throw new PdfError("too-large", `A JBIG2 picture has parts that are too large${hint}`);
     }
   }
 }
