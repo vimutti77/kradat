@@ -651,6 +651,18 @@ describe("save", () => {
     expect(pdf.save({ incremental: false }).length).toBeLessThan(signed.length);
     expect(loadTree().isSigned).toBe(false);
   });
+
+  it("looks for signatures only once in each field", () => {
+    const levels = Array.from({ length: 28 }, (_, i) => i + 10);
+    const objects = {
+      ...TREE,
+      1: "<</Pages 2 0 R/AcroForm<</SigFlags 3/Fields[10 0 R]>>>>",
+      // Each level doubled the work
+      ...Object.fromEntries(levels.map(i => [i, `<</Kids[${i + 1} 0 R ${i + 1} 0 R]>>`])),
+    };
+
+    expect(PdfDocument.load(makePdf({ objects })).isSigned).toBe(false);
+  });
 });
 
 describe("objects", () => {

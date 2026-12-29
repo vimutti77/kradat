@@ -8,6 +8,7 @@ import {
   type PdfRef,
   type PdfStream,
   PdfString,
+  type PdfValue,
 } from "kradat";
 import { readFileSync } from "node:fs";
 
@@ -451,6 +452,55 @@ describe("later changes", () => {
 
     expect(filled.list).toEqual(["field name"]);
     expect(signed.list).toEqual(["signature buyer"]);
+  });
+
+  // Each level doubled the work, so that a small file kept a server busy for years
+  it("can use each other many times", async () => {
+    /** Of two that are the same, each has two that are the same, and so on */
+    const nest = (
+      pdf: PdfDocument,
+      key: string,
+      last: PdfDict,
+      entries: Record<string, PdfValue>,
+    ): PdfRef => {
+      let ref = pdf.objects.add(last);
+
+      for (let i = 0; i < 28; i++) {
+        ref = pdf.objects.add(new PdfDict({ ...entries, [key]: [ref, ref] }));
+      }
+
+      return ref;
+    };
+    const tagged = await changed(pdf => {
+      const document = objectOf(pdf, pdf.objects.ref(11));
+      const [note] = pdf.pages[0].annotations;
+      const reference = new PdfDict({
+        Type: PdfName.of("OBJR"),
+        Obj: pdf.objects.refOf(note.dict),
+      });
+
+      document.set("K", [
+        ...(document.array("K") ?? []),
+        nest(pdf, "K", reference, { S: PdfName.of("Annot") }),
+      ]);
+    });
+    const signed = await changed(pdf => {
+      const field = new PdfDict({
+        T: PdfString.ofText("x"),
+        FT: PdfName.of("Sig"),
+        V: new PdfDict({ Type: PdfName.of("Sig"), ByteRange: [0, 1, 2, 3] }),
+      });
+      const form = pdf.catalog.dict("AcroForm");
+
+      form?.set("Fields", [
+        ...(form.array("Fields") ?? []),
+        nest(pdf, "Kids", field, { T: PdfString.ofText("x") }),
+      ]);
+    });
+
+    expect(tagged.list).toEqual([]);
+    // A field that is in several others is nothing that programs make
+    expect(signed.list).toContain("other AcroForm");
   });
 
   it("can be anything if the file is damaged", async () => {

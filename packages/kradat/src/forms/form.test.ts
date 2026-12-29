@@ -324,6 +324,41 @@ describe("filling in text", () => {
     expect(11 - Number(baseline)).toBeGreaterThan(2);
   });
 
+  it("puts text where Acrobat does, so that lines end at the same words", () => {
+    /** The size, and where the first line begins, from the bottom */
+    const firstOf = (size: string, more: string, value: string) => {
+      const type = more.includes("/Opt") ? "/Ch" : "/Tx";
+      const pdf = withFields([
+        `/T(a)/FT${type}/Type/Annot/Subtype/Widget/Rect[0 0 ${size}]${more}`,
+      ]);
+
+      pdf.form.fill({ a: value });
+
+      const [, x, y, points] =
+        /1 0 0 -1 ([\d.]+) ([\d.]+) Tm\s+\S+ ([\d.]+) Tf/.exec(contentOf(pdf, "a")) ?? [];
+
+      return [Number(points), Number(x), Number(size.split(" ")[1]) - Number(y)];
+    };
+    const near = (actual: number[], expected: number[]) =>
+      expect(actual.every((value, i) => Math.abs(value - expected[i]) < 0.4)).toBe(true);
+
+    // All of these are what Acrobat writes
+    near(firstOf("150 22", "/DA(/Helv 12 Tf)", "test value"), [12, 2, 6.548]);
+    near(firstOf("290.27 37.446", "/DA(/Helv 0 Tf)", "Hello World"), [26.267, 2, 8.978]);
+    near(firstOf("299.93 733.62", "/DA(/Helv 12 Tf)/Ff 4096", "tx\nLine2"), [12, 2, 717.749]);
+    near(firstOf("100 72", "/DA(/Helv 12 Tf)/Opt[(D)(E)]", "E"), [12, 2, 59.612]);
+
+    expect(firstOf("272.58 49.32", "/DA(/Helv 18 Tf)/BS<</W 3>>", "This").slice(0, 2)).toEqual([
+      ...[18, 6],
+    ]);
+
+    // Without enough room for that, the text begins further up instead of losing its last line
+    const [, , low] = firstOf("100 32", "/DA(/Helv 12 Tf)/Ff 4096", "one\ntwo");
+
+    expect(low).toBeGreaterThan(19);
+    expect(low).toBeLessThan(20.1);
+  });
+
   it("puts text to the right, in several lines, and into cells", () => {
     const pdf = withFields([
       `/T(right)/FT/Tx/Q 2/DA(/Helv 10 Tf)${WIDGET}`,
@@ -341,8 +376,8 @@ describe("filling in text", () => {
     form.fonts = [thai];
     form.fill({ right: "1.00", lines: "one\ntwo", cells: "ก่ab", password: "secret" });
 
-    // "1.00" is 19.46 wide, and there are 3 points between it and the edge
-    expect(starts("right")[0][0]).toBeCloseTo(97 - 19.46, 1);
+    // "1.00" is 19.46 wide, and there are 2 points beside it
+    expect(starts("right")[0][0]).toBeCloseTo(98 - 19.46, 1);
     expect(contentOf(pdf, "lines")).toContain("(one)");
     expect(contentOf(pdf, "lines")).toContain("(two)");
     // A letter with its tone mark is in one cell

@@ -18,7 +18,7 @@ still change, and this says what you have to change then.
 - New: [PDF/A](docs/pdf-a.md), for documents that are kept for years, and for invoices with XML such as Factur-X. The
   new package `@kradat/standards` makes them with `pdf.standards = ["PDF/A-3u"]`, and says what is not allowed.
 - New: [tags for screen readers](docs/accessibility.md). `PdfDocument.create({ tagged: true })` makes documents that
-  have them, and `tag` and `alt` say what a drawing is.
+  have them, and `tag` and `alt` say what a drawing is. There are also tags for tables of contents and footnotes.
 - What is drawn on a file that has tags gets one too, so that screen readers find it.
   `PdfDocument.load(file, { autoTag: false })` leaves that to you. Tags go together with the page or the comment that they
   are for.
@@ -40,11 +40,22 @@ still change, and this says what you have to change then.
 - Much faster, above all for reading and writing text, and for files with PNG pictures.
 - Documents with thousands of pages, form fields, attachments, links or comments do not take minutes anymore, and texts
   that go on over many pages neither. Merging 300 invoices that have an XML file each took 17 seconds, and takes 0.1 now.
+- What documents have in common, such as a logo or a font, is in the file only once after merging them: 300 invoices
+  with the same logo were 43 MB, and are 0.3 MB now.
+- New: `page.readText({ columns: false })` reads [row by row](docs/reading-text.md#columns-and-tables), for tables.
+  `columns: { searchEffortLimit }` says how much to do to find columns.
+- Reading the text of a page with a wide table no longer takes minutes. It took 19 seconds for 20 columns, and almost
+  twice as long for each column more, and takes 0.02 now. Neither do pages with the same letter at thousands of places,
+  and texts with thousands of lines, or of accents on one letter.
+- A link to a URL with half of an emoji is not an error anymore.
 - Thai text from Office has its vowel "am": สำนักงาน, and not ส านักงาน.
 - A new title or author is no longer lost in files that have them in the trailer itself, when only the changes are saved.
 - The signs in check boxes are drawn, and do not need the font ZapfDingbats anymore.
 - Files that are written anew have a page tree without damage, even if that of the original was damaged.
 - Damaged pages, fonts and PNG files no longer take minutes or all memory, and damaged keys and pictures give a `PdfError`.
+- Small files whose parts use each other many times no longer keep a server busy for years: rules about layers, bookmarks
+  in several lists, form fields, and what was added after a signature. Each bookmark is only in the first list that has
+  it.
 - Files with names that have no letters can be read again after they were saved.
 - Pages are found also if the page tree is damaged or lost, and form fields if the fields above them do not list them.
 - Much more text can be read: papers made with TeX, also with accents ("naïve", and not "na¨ıve") and old bitmap fonts,
@@ -52,6 +63,8 @@ still change, and this says what you have to change then.
 - Letters with several accents, such as "Ṝ" and "ậ", are not missing anymore if the font has them with only one of the
   accents. "Ș" and "Ț" have a comma, and not a cedilla, if the font has one.
 - Accents are on the letter also where a font divides it into several glyphs.
+- Letters that a standard font such as Helvetica does not have were all written as the first of them in production, and over
+  each other: "ССССССС" instead of "СУВОРОВ". Now each is written as itself, and many viewers can show it.
 - Some protected files could not be opened anymore after they were saved.
 - Lines under a text no longer go on below the space where the text goes on in the next line.
 - A link or a bookmark to a page of another document is an error at once, and not when the document is saved.
@@ -59,6 +72,8 @@ still change, and this says what you have to change then.
   of files made with TCPDF.
 - Fields for numbers show them as the form asks for it, such as "1,234.50" for the value "1234.5", or in red if they are
   less than zero.
+- The text of form fields is where Acrobat puts it, and as large. Before, there was less room for it, so that some texts of
+  several lines went on in the next line earlier.
 - Flattening also draws lines, shapes, arrows and handwriting of files that do not say how they look. Highlights like
   that are no longer drawn if they are hidden, and a color that does not exist is not an error anymore.
 - `page.drawPage()` with a page of another document leaves hidden layers hidden.
