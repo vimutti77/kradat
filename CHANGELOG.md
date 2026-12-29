@@ -59,6 +59,8 @@ still change, and this says what you have to change then.
   of files made with TCPDF.
 - Flattening also draws lines, shapes, arrows and handwriting of files that do not say how they look. Highlights like
   that are no longer drawn if they are hidden, and a color that does not exist is not an error anymore.
+- Merging with a document that leaves it to the viewer how its form fields look no longer changes the look of all other
+  fields. Kradat draws the fields of that document now.
 - `page.drawPage()` with a page of another document leaves hidden layers hidden.
 - Text is not read anymore where a rule such as "layer A, and not layer B" hides it, or in a layer that is only for
   printing. `layer.visible` is right for such layers too.

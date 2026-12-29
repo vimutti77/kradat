@@ -1,6 +1,7 @@
 /** Copies what lies on pages from one document to another, with the form fields. */
 
 import { readDefaultAppearance } from "../annotations/default-appearance";
+import type { PdfForm } from "../forms/form";
 import type { FieldNode, FormObjects } from "../forms/form-objects";
 import type { ObjectCopier } from "../syntax/copy";
 import { deref, PdfDict, PdfName, type PdfRef, PdfString, type PdfValue } from "../syntax/values";
@@ -31,7 +32,7 @@ interface AnnotationCopy {
  */
 export function copyAnnotations(
   copies: readonly PageCopy[],
-  { source, target, copier }: { source: FormObjects; target: FormObjects; copier: ObjectCopier },
+  { source, target, copier }: { source: FormObjects; target: PdfForm; copier: ObjectCopier },
   isComplete: boolean,
 ): Renamed[] {
   const nodes = source.nodes();
@@ -59,7 +60,7 @@ class AnnotationCopier {
 
   constructor(
     private readonly source: FormObjects,
-    private readonly target: FormObjects,
+    private readonly target: PdfForm,
     private readonly copier: ObjectCopier,
   ) {}
 
@@ -177,8 +178,18 @@ class AnnotationCopier {
 
   private finishForm(nodes: readonly FieldNode[]): Renamed[] {
     const { source, target, copier } = this;
-    const old = source.dict;
-    const form = target.require();
+    const { dict: old, isLeftToViewer } = source;
+    const isFirst = target.objects.dict === undefined;
+
+    // It does not know the fields that are added now
+    target.objects.dropXfa();
+
+    if (!isLeftToViewer) {
+      // Otherwise the viewer would draw them as well
+      target.change();
+    }
+
+    const form = target.objects.require();
     const names = new Set(
       (form.array("Fields") ?? []).map(item => {
         const field = deref(item);
@@ -225,8 +236,10 @@ class AnnotationCopier {
       ...this.tops.map((top): PdfValue => copier.to.refOf(top) ?? top),
     ]);
 
-    if (old?.bool("NeedAppearances")) {
-      form.set("NeedAppearances", true);
+    if (isLeftToViewer && isFirst) {
+      target.objects.isLeftToViewer = true;
+    } else if (isLeftToViewer && !target.objects.isLeftToViewer) {
+      target.drawCopied(nodes.map(node => this.copyOf(node)));
     }
 
     return nodes.flatMap(({ name, chain }) => {
@@ -236,6 +249,14 @@ class AnnotationCopier {
         ? [{ from: name, to: change.to + name.slice(change.from.length) }]
         : [];
     });
+  }
+
+  private copyOf({ name, chain, widgets }: FieldNode): FieldNode {
+    return {
+      name,
+      chain: chain.map(dict => this.fields.get(dict)!),
+      widgets: widgets.flatMap(widget => this.annotations.get(widget)?.dict ?? []),
+    };
   }
 
   /** Let the name of a font lead to the same one as before. */
@@ -250,7 +271,7 @@ class AnnotationCopier {
     }
 
     const copy = this.copier.copy(entry);
-    const name = this.target.addFont(
+    const name = this.target.objects.addFont(
       font,
       copy instanceof PdfDict ? this.copier.to.add(copy) : copy,
     );

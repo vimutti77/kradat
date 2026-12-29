@@ -290,31 +290,48 @@ export class PdfForm implements Iterable<AnyField> {
   change(): void {
     this.objects.dropXfa();
 
-    const { context, dict } = this.objects;
-
     // Viewers would draw all fields again, with fonts of their own
-    if (!this.isChanging && dict?.bool("NeedAppearances")) {
-      this.isChanging = true;
+    if (!this.isChanging && this.objects.isLeftToViewer) {
       this.isOutdated = true;
-      dict.delete("NeedAppearances");
+      this.objects.isLeftToViewer = false;
+      this.draw(this.fields);
+    }
+  }
 
-      // The viewer may know the letters that the fonts do not have
-      context.isStrict = true;
+  /**
+   * @internal Draw fields that come from a document that leaves this to the viewer. If this one said
+   * so as well, the viewer would draw all of its other fields again.
+   */
+  drawCopied(nodes: readonly FieldNode[]): void {
+    const { isOutdated } = this;
 
-      try {
-        for (const field of this.fields) {
-          field.redraw();
-        }
-      } catch (error) {
-        if (!(error instanceof PdfError)) {
-          throw error;
-        }
+    // Only these are. The others keep what the file draws, also if they are changed later
+    this.isOutdated = true;
+    this.draw(nodes.map(node => toField(this, node)));
+    this.isOutdated = isOutdated;
+  }
 
-        dict.set("NeedAppearances", true);
-      } finally {
-        context.isStrict = false;
-        this.isChanging = false;
+  /** Draw fields for the viewer, or leave all to it if that is not possible. */
+  private draw(fields: readonly AnyField[]): void {
+    const { context } = this.objects;
+
+    this.isChanging = true;
+    // The viewer may know the letters that the fonts do not have
+    context.isStrict = true;
+
+    try {
+      for (const field of fields) {
+        field.redraw();
       }
+    } catch (error) {
+      if (!(error instanceof PdfError)) {
+        throw error;
+      }
+
+      this.objects.isLeftToViewer = true;
+    } finally {
+      context.isStrict = false;
+      this.isChanging = false;
     }
   }
 

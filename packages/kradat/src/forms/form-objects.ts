@@ -58,6 +58,15 @@ export class FormObjects {
     return this.context.objects.trailer.dict("Root");
   }
 
+  /** Whether the viewer has to draw all fields, whatever the file says about how they look (12.7.2) */
+  get isLeftToViewer(): boolean {
+    return this.dict?.bool("NeedAppearances") ?? false;
+  }
+
+  set isLeftToViewer(value: boolean) {
+    this.dict?.set("NeedAppearances", value || undefined);
+  }
+
   /** The dictionary of the form. It is made if there is none. */
   require(): PdfDict {
     let { dict } = this;

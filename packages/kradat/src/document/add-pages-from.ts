@@ -57,7 +57,7 @@ export function addPagesFrom(
 
   const renamedFields = copyAnnotations(
     copies.map(({ page, dict, ref }) => ({ from: page.dict, dict, ref })),
-    { source: source.form.objects, target: target.form.objects, copier },
+    { source: source.form.objects, target: target.form, copier },
     options.pages === undefined,
   );
   const copiedPages = new Map<PdfPage, PdfPage>();
