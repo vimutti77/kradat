@@ -179,7 +179,7 @@ export class PdfDocument {
   /**
    * Make one document of several. Each keeps the numbers that viewers show for its pages, if one of
    * them has others than 1, 2, 3. With `continuePageLabels`, the others go on with those of the
-   * first.
+   * first. Pictures and fonts that are the same in several of them are in it only once.
    *
    * @param sources Files, or documents that are open, in this order
    */

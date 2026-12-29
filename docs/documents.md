@@ -132,6 +132,8 @@ What comes along with the pages:
 - Attachments, if you take all pages
 - Not [signatures](signatures.md): they are only valid in the document that was signed
 
+Pictures and fonts that are the same in several of the documents, such as a logo, are in the file only once.
+
 A field or an attachment gets another name if there is one with its name already. `renamedFields` and
 `renamedAttachments` list them.
 
