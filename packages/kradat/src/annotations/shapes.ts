@@ -68,8 +68,8 @@ export function shapeOf(dict: PdfDict, toPage: Matrix): ((canvas: Canvas) => voi
   }
 }
 
-/** How large a unit of the file is on the page */
-const scaleOf = ({ a, b }: Matrix): number => Math.hypot(a, b);
+/** By how much a matrix makes lengths longer, if it does the same in all directions */
+export const scaleOf = ({ a, b }: Matrix): number => Math.hypot(a, b);
 
 function lookOf(dict: PdfDict, scale: number): Look {
   const color = dict.numbers("C");

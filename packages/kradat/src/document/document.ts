@@ -1,5 +1,6 @@
 import type { TextDirection } from "../fonts/bidi";
 import { PdfForm } from "../forms/form";
+import { findNoPlace } from "../graphics/content";
 import { PdfStamp } from "../graphics/stamp";
 import type { PdfTag } from "../graphics/tags";
 import {
@@ -11,7 +12,7 @@ import {
 } from "../graphics/text-layout";
 import type { PdfPlugin } from "../plugins/plugins";
 import { plainBytes, randomBytes } from "../syntax/bytes";
-import { PdfError } from "../syntax/errors";
+import { PdfError, reportValue } from "../syntax/errors";
 import { type EncryptOptions, type Permissions, Security } from "../syntax/security";
 import { ObjectStore } from "../syntax/store";
 import { deref, PdfDict, PdfName, PdfRef, PdfString } from "../syntax/values";
@@ -148,7 +149,10 @@ export class PdfDocument {
 
     this.info = new PdfInfo(objects, catalog);
     this.attachments = new PdfAttachments(context, catalog);
-    this.bookmarks = new PdfBookmarks({ objects, catalog, pages: () => this.pages });
+    this.bookmarks = new PdfBookmarks({
+      ...{ objects, catalog, pages: () => this.pages },
+      report: (...about) => context.report(...about),
+    });
     this.layers = new PdfLayers(objects, catalog);
     this.form = new PdfForm(context);
     this.security = objects.security;
@@ -453,7 +457,15 @@ export class PdfDocument {
 
   /** Make a drawing that can be used on many pages, such as a logo or a watermark. */
   createStamp({ width, height }: { width: number; height: number }): PdfStamp {
-    return new PdfStamp(this.context, width, height);
+    const { context } = this;
+
+    if (!(width > 0 && height > 0 && findNoPlace([width, height]) === undefined)) {
+      reportValue(context, `A stamp cannot be ${width} × ${height}`, ". It is empty");
+
+      return new PdfStamp(context, 0, 0);
+    }
+
+    return new PdfStamp(context, width, height);
   }
 
   /**

@@ -7,7 +7,8 @@ import type { Color } from "../graphics/color";
 import { type Box, boxFromArray } from "../graphics/matrix";
 import type { Tag } from "../graphics/tags";
 import type { FontChoice } from "../graphics/text-layout";
-import { PdfError } from "../syntax/errors";
+import { textSizeOf } from "../graphics/values";
+import { PdfError, type Reporter } from "../syntax/errors";
 import { decodeStream } from "../syntax/filters";
 import { decodeText } from "../syntax/text-string";
 import { deref, PdfDict, PdfName, PdfStream, PdfString, type PdfValue } from "../syntax/values";
@@ -176,11 +177,14 @@ export abstract class PdfField {
       look.font = objects.nameOfFont(fonts[0]);
     }
 
-    const source = writeDefaultAppearance({
-      ...look,
-      size: size === "auto" ? 0 : (size ?? look.size),
-      color: color ?? look.color,
-    });
+    const source = writeDefaultAppearance(
+      {
+        ...look,
+        size: fieldSizeOf(size ?? look.size, objects.context),
+        color: color ?? look.color,
+      },
+      objects.context,
+    );
 
     for (const dict of new Set([this.dict, ...this.node.widgets])) {
       dict.set("DA", source);
@@ -327,6 +331,10 @@ export abstract class PdfField {
     return typeof flags === "number" ? flags : 0;
   }
 }
+
+/** The size of the text in a field as files have it: 0 to choose one that fits (12.7.3.3) */
+export const fieldSizeOf = (size: number | "auto", reporter: Reporter): number =>
+  size === "auto" || size === 0 ? 0 : textSizeOf(size, reporter);
 
 /** The fonts for a text: those of the field, then others for what these do not have. */
 function chooseFonts(text: string, own: readonly Font[], others: readonly Font[]): readonly Font[] {

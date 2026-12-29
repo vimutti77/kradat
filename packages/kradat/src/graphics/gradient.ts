@@ -1,6 +1,6 @@
 /** Colors that go over into others (ISO 32000-1, 8.7.4.5). */
 
-import { PdfError } from "../syntax/errors";
+import { PdfError, type Reporter, reportValue } from "../syntax/errors";
 import type { ObjectStore } from "../syntax/store";
 import { PdfDict, PdfName, type PdfRef } from "../syntax/values";
 import { type Color, componentsOf, toInk } from "./color";
@@ -50,10 +50,10 @@ export function firstColor(color: Color | Gradient | undefined): Color | undefin
 }
 
 /** What gradients need to know of their document */
-export interface GradientContext {
+export interface GradientContext extends Reporter {
   readonly objects: ObjectStore;
-  report(error: PdfError, about: readonly string[], outcome?: string): void;
-  warn(error: PdfError, about: readonly string[], outcome?: string): void;
+  /** The same for what is no mistake */
+  warn: Reporter["report"];
 }
 
 /** A gradient that is in the file, and where something has it */
@@ -126,11 +126,9 @@ export class DocumentGradients {
   /** All colors with their places, from 0 to 1. None if there are no colors. */
   private stopsOf(given: readonly GradientStop[]): Stop[] {
     if (given.length < 2) {
-      const message = "A gradient needs two colors or more";
-
-      this.context.report(
-        new PdfError("invalid-use", message),
-        [message],
+      reportValue(
+        this.context,
+        "A gradient needs two colors or more",
         given.length === 0 ? ". It is left out" : ". It has the same color everywhere",
       );
 
@@ -141,7 +139,7 @@ export class DocumentGradients {
 
     const colors = this.sameKind(
       given.map(stop =>
-        componentsOf(typeof stop === "object" && "color" in stop ? stop.color : stop),
+        componentsOf(typeof stop === "object" && "color" in stop ? stop.color : stop, this.context),
       ),
     );
     const places = this.placesOf(given);

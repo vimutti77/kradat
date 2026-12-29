@@ -7,7 +7,7 @@ import type { FontChoice } from "../graphics/text-layout";
 import { PdfError } from "../syntax/errors";
 import { deref, type DictEntries, PdfDict, PdfName, PdfString } from "../syntax/values";
 import { PdfDropdown, PdfListField } from "./choice-fields";
-import { type FieldStyle, type FieldValue, fontsOf } from "./field";
+import { fieldSizeOf, type FieldStyle, type FieldValue, fontsOf } from "./field";
 import { type AnyField, setValue, toField } from "./fields";
 import { chainOf, type FieldNode, FormObjects } from "./form-objects";
 import {
@@ -429,15 +429,15 @@ export class PdfForm implements Iterable<AnyField> {
   }
 
   private textEntries(style: FieldStyle): DictEntries {
-    const { size, color = "#000", align } = style;
+    const { size = "auto", color = "#000", align } = style;
+    const { context } = this.objects;
     const [first = Font.standard("Helvetica")] = fontsOf(style);
 
     return {
-      DA: writeDefaultAppearance({
-        font: this.objects.nameOfFont(first),
-        size: size === undefined || size === "auto" ? 0 : size,
-        color,
-      }),
+      DA: writeDefaultAppearance(
+        { font: this.objects.nameOfFont(first), size: fieldSizeOf(size, context), color },
+        context,
+      ),
       Q: { left: undefined, center: 1, right: 2 }[align ?? "left"],
     };
   }

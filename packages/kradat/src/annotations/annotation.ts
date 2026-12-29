@@ -12,27 +12,25 @@ import { drawMarkup, type MarkupStyle } from "./markup";
 import { shapeOf } from "./shapes";
 import { destinationOf, type LinkTarget, setTarget, urlOf } from "./target";
 
-/** The names that PDF files have for kinds of annotations, where they are not the ones used here */
-const TYPES: Record<string, string> = {
-  Text: "note",
-  FreeText: "textBox",
-  StrikeOut: "strikeout",
-};
-
-/** What an annotation is. Others than these are named as in PDF files, with a small first letter. */
+/** What an annotation is. The names are those of PDF files (ISO 32000-1, table 169) */
 export type AnnotationType =
-  | "link"
-  | "note"
-  | "textBox"
+  | "Link"
+  /** A note, as `addNote()` makes it */
+  | "Text"
+  /** A text box */
+  | "FreeText"
   | MarkupStyle
-  | "stamp"
-  | "line"
-  | "square"
-  | "circle"
-  | "polygon"
-  | "polyLine"
-  | "ink"
-  | "fileAttachment"
+  | "Stamp"
+  | "Line"
+  /** Any rectangle */
+  | "Square"
+  /** Any ellipse */
+  | "Circle"
+  | "Polygon"
+  | "PolyLine"
+  | "Ink"
+  | "Caret"
+  | "FileAttachment"
   | (string & Record<never, never>);
 
 /**
@@ -52,7 +50,7 @@ export class PdfAnnotation {
   }
 
   get type(): AnnotationType {
-    return typeOf(this.dict);
+    return this.dict.name("Subtype") ?? "";
   }
 
   /** Where it is on the page. */
@@ -111,12 +109,12 @@ export class PdfAnnotation {
   get replyTo(): PdfAnnotation | undefined {
     const dict = answeredBy(this.dict);
 
-    return dict && [...this.page.annotations].find(other => other.dict === dict);
+    return dict && this.page.annotations.of(dict);
   }
 
   /** The answers to this comment, but not the answers to those. */
   get replies(): PdfAnnotation[] {
-    return [...this.page.annotations].filter(({ dict }) => answeredBy(dict) === this.dict);
+    return this.page.annotations.where(dict => answeredBy(dict) === this.dict);
   }
 
   /** Remove it from the page, with the answers to it. */
@@ -162,7 +160,7 @@ export class PdfAnnotation {
   private get flatTag(): Tag {
     const { type, contents, dict } = this;
     const { tags } = this.page.context;
-    const isText = type === "textBox";
+    const isText = type === "FreeText";
 
     if (!tags || !(isText || contents)) {
       return "Artifact";
@@ -309,20 +307,14 @@ const orNothing = <T>(items: T[]): T[] | undefined => (items.length > 0 ? items 
 const answeredBy = (dict: PdfDict): PdfDict | undefined =>
   dict.name("RT") === "Group" ? undefined : dict.dict("IRT");
 
-export function typeOf(dict: PdfDict): AnnotationType {
-  const name = dict.name("Subtype") ?? "";
-
-  return TYPES[name] ?? name.charAt(0).toLowerCase() + name.slice(1);
-}
-
 export function toAnnotation(page: PdfPage, dict: PdfDict): PdfAnnotation {
-  switch (typeOf(dict)) {
-    case "link":
+  switch (dict.name("Subtype")) {
+    case "Link":
       return new PdfLink(page, dict);
-    case "highlight":
-    case "underline":
-    case "strikeout":
-    case "squiggly":
+    case "Highlight":
+    case "Underline":
+    case "StrikeOut":
+    case "Squiggly":
       return new PdfTextMarkup(page, dict);
     default:
       return new PdfAnnotation(page, dict);

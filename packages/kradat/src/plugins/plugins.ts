@@ -95,6 +95,19 @@ export function splitByScript<T extends { readonly script?: RegExp }>(
   return runs;
 }
 
+/** Decoders have errors of their own for files that are damaged. */
+function decodeWith(name: string, decode: () => DecodedImage): DecodedImage {
+  try {
+    return decode();
+  } catch (cause) {
+    const why = cause instanceof Error ? cause.message : String(cause);
+
+    throw new PdfError("invalid-file", `The plugin ${name} cannot read an image: ${why}`, {
+      cause,
+    });
+  }
+}
+
 export class PluginSet {
   /** What knows the rules of standards, if a plugin does */
   readonly followStandards: PdfPlugin["followStandards"];
@@ -151,7 +164,7 @@ export class PluginSet {
   decodeImage(file: Uint8Array): DecodedImage | undefined {
     for (const { name, imageDecoder } of this.plugins) {
       if (imageDecoder?.canDecode(file)) {
-        const image = imageDecoder.decode(file);
+        const image = decodeWith(name, () => imageDecoder.decode(file));
 
         if (image.rgba.length !== image.width * image.height * 4) {
           throw new PdfError(
