@@ -509,6 +509,14 @@ A plugin of your own is an object with a `name`, and any of these:
 | `script`             | Which letters the two are for, such as `/\p{Script=Thai}/u`                |
 | `imageDecoder`       | Read other image formats, with `canDecode(file)` and `decode(file)`        |
 
+## WOFF2 fonts
+
+[`@kradat/woff2`](../packages/woff2/README.md) has a function for fonts of web pages:
+
+|                   | What it does                                                                     |
+| ----------------- | -------------------------------------------------------------------------------- |
+| `readWoff2(file)` | Turn a WOFF2 file into one for `Font.load()`, as in `Font.load(readWoff2(file))` |
+
 ## The objects of a file
 
 For what the classes above do not cover. You need to know how PDF files are made (ISO 32000).

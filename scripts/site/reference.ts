@@ -120,13 +120,14 @@ export const referencePages: ReferencePage[] = [
   },
   {
     id: "fonts",
-    order: ["Font"],
+    order: ["Font", "readWoff2"],
     name: "Fonts",
-    files: ["kradat/fonts/"],
+    files: ["kradat/fonts/", "woff2/"],
     title: "Font: load fonts for PDF files",
     description:
       "Every method and option of Font, with types and defaults: font files, the 14 standard fonts, measures, and which letters a font has.",
-    intro: "What to write with. Guide: [Fonts](../docs/drawing.md#fonts)",
+    intro:
+      "What to write with. `readWoff2()` is in the package `@kradat/woff2`. Guide: [Fonts](../docs/drawing.md#fonts)",
   },
   {
     id: "errors",
