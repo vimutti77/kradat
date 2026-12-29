@@ -207,7 +207,7 @@ describe("many", () => {
     // The time doubled with each column
     expect(readPage(content)).toBe(text);
     // Also without a limit, because the same parts of it are only looked at once
-    expect(readPage(content, { columns: { maxSteps: Infinity } })).toBe(text);
+    expect(readPage(content, { columns: { searchEffortLimit: Infinity } })).toBe(text);
   });
 
   it("columns of a table with empty cells", () => {

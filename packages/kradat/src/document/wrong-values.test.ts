@@ -400,13 +400,15 @@ describe("wrong values elsewhere", () => {
 
     page.drawText("a", { x: 10, y: 10 });
 
-    for (const maxSteps of [-1, Number.NaN]) {
-      expect(page.readText({ columns: { maxSteps } }).text).toBe("a");
-      expect(warnings.pop()).toContain(`The steps to look for columns cannot be ${maxSteps}`);
+    for (const searchEffortLimit of [-1, Number.NaN]) {
+      expect(page.readText({ columns: { searchEffortLimit } }).text).toBe("a");
+      expect(warnings.pop()).toContain(
+        `The searchEffortLimit for columns cannot be ${searchEffortLimit}`,
+      );
     }
 
     process.env.NODE_ENV = "development";
-    expect(() => page.readText({ columns: { maxSteps: -1 } })).toThrow(PdfError);
+    expect(() => page.readText({ columns: { searchEffortLimit: -1 } })).toThrow(PdfError);
   });
 
   it("have the nearest one in form fields", () => {

@@ -239,11 +239,11 @@ describe("lines", () => {
       expect(page.readText({ columns: false }).text).toBe(byRow);
     });
 
-    it("are read row by row if it takes too long to find the columns", () => {
-      expect(page.readText({ columns: { maxSteps: 1 } }).text).toBe(byRow);
-      expect(page.readText({ columns: { maxSteps: 0 } }).text).toBe(byRow);
-      expect(page.readText({ columns: { maxSteps: 1000 } }).text).toBe(byColumn);
-      expect(page.readText({ columns: { maxSteps: Infinity } }).text).toBe(byColumn);
+    it("are read row by row if it takes too much effort to find the columns", () => {
+      expect(page.readText({ columns: { searchEffortLimit: 1 } }).text).toBe(byRow);
+      expect(page.readText({ columns: { searchEffortLimit: 0 } }).text).toBe(byRow);
+      expect(page.readText({ columns: { searchEffortLimit: 1000 } }).text).toBe(byColumn);
+      expect(page.readText({ columns: { searchEffortLimit: Infinity } }).text).toBe(byColumn);
       expect(page.readText({ columns: {} }).text).toBe(byColumn);
     });
   });

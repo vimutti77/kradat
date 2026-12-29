@@ -41,7 +41,7 @@ still change, and this says what you have to change then.
 - Documents with thousands of pages, form fields, attachments, links or comments do not take minutes anymore, and texts
   that go on over many pages neither. Merging 300 invoices that have an XML file each took 17 seconds, and takes 0.1 now.
 - New: `page.readText({ columns: false })` reads [row by row](docs/reading-text.md#columns-and-tables), for tables.
-  `columns: { maxSteps }` says how long to look for columns.
+  `columns: { searchEffortLimit }` says how much to do to find columns.
 - Reading the text of a page with a wide table no longer takes minutes. It took 19 seconds for 20 columns, and almost
   twice as long for each column more, and takes 0.02 now. Neither do pages with the same letter at thousands of places,
   and texts with thousands of lines, or of accents on one letter.

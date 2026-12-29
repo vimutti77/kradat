@@ -187,20 +187,20 @@ export class PdfPage extends Canvas {
    */
   readText({ columns = true }: ReadTextOptions = {}): PageText {
     const { fontCache: fonts } = this.context;
-    let maxSteps = typeof columns === "object" ? columns.maxSteps : undefined;
+    let effortLimit = typeof columns === "object" ? columns.searchEffortLimit : undefined;
 
-    if (maxSteps !== undefined && !(maxSteps >= 0)) {
+    if (effortLimit !== undefined && !(effortLimit >= 0)) {
       reportValue(
         this.context,
-        `The steps to look for columns cannot be ${maxSteps}`,
-        ". It takes as many as usual",
+        `The searchEffortLimit for columns cannot be ${effortLimit}`,
+        ". It is the usual one",
       );
-      maxSteps = undefined;
+      effortLimit = undefined;
     }
 
     return new PageText(
       joinAccents(readGlyphs(this.shownContent, { ...this.walkOptions, fonts })),
-      columns === false ? 0 : maxSteps,
+      columns === false ? 0 : effortLimit,
     );
   }
 

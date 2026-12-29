@@ -225,8 +225,8 @@ A text can be a list, with `{ text, … }` for parts that look different. They t
 
 What `page.readText()` gives: a `PageText`. Guide: [Reading text](reading-text.md)
 
-It has the option [`columns`](reading-text.md#columns-and-tables): `false` reads row by row, and `{ maxSteps }` says how
-long to look for columns.
+It has the option [`columns`](reading-text.md#columns-and-tables): `false` reads row by row, and `{ searchEffortLimit }`
+says how much to do to find columns. Defaults to 50,000.
 
 |                     | What it is                                                                                                     |
 | ------------------- | -------------------------------------------------------------------------------------------------------------- |

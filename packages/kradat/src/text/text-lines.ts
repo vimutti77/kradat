@@ -33,11 +33,11 @@ const SPACE = 0.17;
 /**
  * Put glyphs together to lines.
  *
- * @param maxSteps How long to look for columns. With 0, all text at the same height is one line
+ * @param effortLimit How much to do to find columns. With 0, all text at the same height is one line
  */
 export function linesOf(
   glyphs: readonly PlacedGlyph[],
-  maxSteps: number = COLUMN_STEPS,
+  effortLimit: number = EFFORT_LIMIT,
 ): GlyphLine[] {
   // Text of different angles has nothing to do with each other
   const angles = new Map<number, GlyphLine[]>();
@@ -61,7 +61,7 @@ export function linesOf(
 
   return [...angles.values()]
     .sort((a, b) => lengthOf(b) - lengthOf(a))
-    .flatMap(group => inReadingOrder(group, maxSteps))
+    .flatMap(group => inReadingOrder(group, effortLimit))
     .map(row => toReadingOrder(joinRow(row, hasSpaces), balance));
 }
 
@@ -262,9 +262,9 @@ function withoutCopies(fragments: GlyphLine[]): GlyphLine[] {
 
 type Row = GlyphLine[];
 
-function inReadingOrder(fragments: GlyphLine[], maxSteps: number): Row[] {
+function inReadingOrder(fragments: GlyphLine[], effortLimit: number): Row[] {
   const rows = rowsOf(fragments);
-  const columns = maxSteps > 0 ? findColumns(rows, new ColumnSearch(maxSteps)) : undefined;
+  const columns = effortLimit > 0 ? findColumns(rows, new ColumnSearch(effortLimit)) : undefined;
 
   if (!columns) {
     return rows;
@@ -277,13 +277,13 @@ function inReadingOrder(fragments: GlyphLine[], maxSteps: number): Row[] {
     ...rows.slice(0, from),
     ...inReadingOrder(
       inside.filter(({ start }) => start < middle),
-      maxSteps,
+      effortLimit,
     ),
     ...inReadingOrder(
       inside.filter(({ start }) => start >= middle),
-      maxSteps,
+      effortLimit,
     ),
-    ...inReadingOrder(rows.slice(to).flat(), maxSteps),
+    ...inReadingOrder(rows.slice(to).flat(), effortLimit),
   ];
 }
 
@@ -363,7 +363,7 @@ interface Gap {
 }
 
 /** How many fragments to go through for columns that have columns themselves, if nobody says it */
-export const COLUMN_STEPS = 50_000;
+export const EFFORT_LIMIT = 50_000;
 
 /**
  * How many steps each fragment gives back, so that a table does not use up what the text below it
@@ -381,15 +381,15 @@ class ColumnSearch {
   private readonly results = new Map<string, boolean>();
   private left: number;
 
-  constructor(private readonly maxSteps: number) {
-    this.left = maxSteps;
+  constructor(private readonly effortLimit: number) {
+    this.left = effortLimit;
   }
 
   /** Go on with the next row of the page. */
   refill(row: Row): void {
     const steps = Math.max(this.left, 0) + row.length * STEPS_PER_FRAGMENT;
 
-    this.left = Math.min(steps, this.maxSteps);
+    this.left = Math.min(steps, this.effortLimit);
   }
 
   /** Count the steps of going through some rows. */
