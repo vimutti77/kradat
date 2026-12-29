@@ -1,7 +1,7 @@
 import type { PdfFont } from "../fonts/read-font";
 import { type Box, boxAround, type Point } from "../graphics/matrix";
 import { type FindOptions, findText } from "./find-text";
-import { cleanText, clustersOf } from "./letters";
+import { cleanText, clustersOf, isBlank, joinText } from "./letters";
 import { type PlacedGlyph, sizeOf } from "./read-glyphs";
 import { type GlyphLine, LARGE_GAP, type LineGlyph, linesOf } from "./text-lines";
 
@@ -30,8 +30,11 @@ export const quadsOf = (area: Area): readonly Quad[] => {
 
 /** A part of a line with the same look, and without large gaps, such as those of a table. */
 export interface PageTextSpan {
+  /** The words in it */
   readonly text: string;
+  /** Where it is on the page */
   readonly box: Box;
+  /** Its corners, for text that is turned */
   readonly quad: Quad;
   /** The name of the font, such as "Arial-BoldMT" */
   readonly fontName: string;
@@ -39,15 +42,21 @@ export interface PageTextSpan {
   readonly fontSize: number;
 }
 
+/** A line of the text of a page. */
 export interface PageTextLine {
+  /** The words in it */
   readonly text: string;
+  /** Where it is on the page */
   readonly box: Box;
+  /** Its corners, for text that is turned */
   readonly quad: Quad;
+  /** Its parts, each with one look, from left to right */
   readonly spans: readonly PageTextSpan[];
 }
 
 /** Text that was found. */
 export interface TextMatch {
+  /** What was found, as it is on the page */
   readonly text: string;
   /** The box around all of it */
   readonly box: Box;
@@ -68,13 +77,15 @@ export class PageText {
 
   /** All of the text, with a line break between the lines. */
   get text(): string {
-    return this.lines.map(({ text }) => text).join("\n");
+    // Not from `lines`, which also find out where everything is
+    return this.glyphLines.map(({ glyphs }) => textOf(glyphs)).join("\n");
   }
 
   toString(): string {
     return this.text;
   }
 
+  /** The lines, in the order that people read them. */
   get lines(): readonly PageTextLine[] {
     return (this.lazyLines ??= this.glyphLines.map(({ glyphs }) => ({
       text: textOf(glyphs),
@@ -84,8 +95,9 @@ export class PageText {
   }
 
   /**
-   * The text in a part of the page: in a box, or under a highlight. What has its middle in there
-   * belongs to it.
+   * The text in a part of the page. What has its middle in there belongs to it.
+   *
+   * @param area A box, or what `find()` and `quads` of a highlight give
    */
   textIn(area: Area): string {
     const quads = quadsOf(area);
@@ -106,9 +118,11 @@ export class PageText {
   /**
    * Find a text, or all that a regular expression matches.
    *
-   * A text is also found if it goes on in the next line, and with other quotation marks or
-   * dashes. Capital letters make no difference, unless `matchCase` is set. A regular
-   * expression sees the text as in `text`, with the line breaks.
+   * A text is also found if it goes on in the next line, and with other quotation marks or dashes.
+   * Capital letters make no difference, unless `matchCase` is set. A regular expression sees the
+   * text as in `text`, with the line breaks.
+   *
+   * @param query The text, or a regular expression
    */
   find(query: string | RegExp, options: FindOptions = {}): TextMatch[] {
     return findText(this.glyphLines, query, options).map(parts => ({
@@ -119,8 +133,7 @@ export class PageText {
   }
 }
 
-const textOf = (glyphs: readonly LineGlyph[]): string =>
-  cleanText(glyphs.map(({ text }) => text).join("")).trim();
+const textOf = (glyphs: readonly LineGlyph[]): string => cleanText(joinText(glyphs)).trim();
 
 /** Whether the middle of a letter is in an area. Spaces without a glyph go along with others */
 function isIn(quad: Quad, item: LineGlyph): boolean {
@@ -175,7 +188,7 @@ function spansOf(glyphs: readonly LineGlyph[]): PageTextSpan[] {
   }
 
   return spans.map(({ font, size, glyphs }) => ({
-    text: cleanText(glyphs.map(({ text }) => text).join("")),
+    text: cleanText(joinText(glyphs)),
     ...placeOf(glyphs),
     fontName: font.name,
     fontSize: size,
@@ -183,7 +196,7 @@ function spansOf(glyphs: readonly LineGlyph[]): PageTextSpan[] {
 }
 
 /** How far letters go up and down, as parts of the font size. */
-function heightOf({ font: { metrics, vertical } }: PlacedGlyph): [up: number, down: number] {
+function heightOf({ metrics, vertical }: PdfFont): [up: number, down: number] {
   if (vertical) {
     return [0.5, -0.5];
   }
@@ -196,9 +209,9 @@ function heightOf({ font: { metrics, vertical } }: PlacedGlyph): [up: number, do
 
 /** The corners around glyphs of one line. */
 function quadOf(glyphs: readonly LineGlyph[]): Quad {
-  const placed = glyphs.flatMap(({ glyph }) => (glyph ? [glyph] : []));
-  const shown = placed.filter(({ text }) => text.trim() !== "");
-  const [first] = shown.length > 0 ? shown : placed;
+  const isShown = ({ glyph }: LineGlyph) => glyph !== undefined && !isBlank(glyph.text);
+  // Spaces only count if there is nothing else
+  const first = (glyphs.find(isShown) ?? glyphs.find(({ glyph }) => glyph))?.glyph;
 
   if (!first) {
     const none = { x: 0, y: 0 };
@@ -208,13 +221,26 @@ function quadOf(glyphs: readonly LineGlyph[]): Quad {
 
   // Away from the first glyph: along the text, and up from the line it stands on
   const { alongX, alongY } = first;
+  const onlySpaces = isBlank(first.text);
   let [start, end, top, bottom] = [Infinity, -Infinity, -Infinity, Infinity];
+  let { font } = first;
+  let [ascent, descent] = heightOf(font);
 
-  for (const glyph of shown.length > 0 ? shown : placed) {
+  for (const item of glyphs) {
+    const { glyph } = item;
+
+    if (!glyph || !(onlySpaces || isShown(item))) {
+      continue;
+    }
+
+    if (glyph.font !== font) {
+      ({ font } = glyph);
+      [ascent, descent] = heightOf(font);
+    }
+
     const [x, y] = [glyph.x - first.x, glyph.y - first.y];
     const along = x * alongX + y * alongY;
     const up = x * alongY - y * alongX;
-    const [ascent, descent] = heightOf(glyph);
     const width = glyph.dx * alongX + glyph.dy * alongY;
     const size = sizeOf(glyph);
 

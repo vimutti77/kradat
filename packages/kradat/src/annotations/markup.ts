@@ -3,9 +3,40 @@
 import type { Canvas } from "../graphics/canvas";
 import type { Color } from "../graphics/color";
 import type { Point } from "../graphics/matrix";
+import { type Reporter, reportValue } from "../syntax/errors";
 import type { Quad } from "../text/page-text";
 
-export type MarkupStyle = "highlight" | "underline" | "strikeout" | "squiggly";
+/** How text is marked. The names are those of PDF files (ISO 32000-1, 12.5.6.10). */
+export type MarkupStyle =
+  /** With a color behind the letters */
+  | "Highlight"
+  /** With a line below */
+  | "Underline"
+  /** With a line through the letters */
+  | "StrikeOut"
+  /** With a line below that goes up and down, as for spelling mistakes */
+  | "Squiggly";
+
+const STYLES: readonly string[] = [
+  "Highlight",
+  "Underline",
+  "StrikeOut",
+  "Squiggly",
+] satisfies MarkupStyle[];
+
+export function markupStyleOf(style: MarkupStyle = "Highlight", reporter: Reporter): MarkupStyle {
+  if (STYLES.includes(style)) {
+    return style;
+  }
+
+  reportValue(
+    reporter,
+    `There is no style "${style}", only ${STYLES.join(", ")}`,
+    ". It is Highlight instead",
+  );
+
+  return "Highlight";
+}
 
 export interface MarkupLook {
   style: string;
@@ -14,10 +45,10 @@ export interface MarkupLook {
 }
 
 export const markupColor = (style: string): Color =>
-  style === "highlight" ? "#ffe100" : "#e00000";
+  style === "Highlight" ? "#ffe100" : "#e00000";
 
 /** Where lines go: 0 is the top of the text, and 1 the bottom */
-const LINE_AT: Record<string, number> = { underline: 0.93, squiggly: 0.93, strikeout: 0.6 };
+const LINE_AT: Record<string, number> = { Underline: 0.93, Squiggly: 0.93, StrikeOut: 0.6 };
 
 export function drawMarkup(canvas: Canvas, quads: readonly Quad[], look: MarkupLook): void {
   const { style, color = markupColor(style), opacity } = look;
@@ -32,7 +63,7 @@ export function drawMarkup(canvas: Canvas, quads: readonly Quad[], look: MarkupL
       y: topLeft.y + along * (topRight.y - topLeft.y) + down * (bottomLeft.y - topLeft.y),
     });
 
-    if (style === "highlight") {
+    if (style === "Highlight") {
       // The letters stay as dark as they are
       canvas.drawPath(`${pathOf(quad)} Z`, { fill: color, opacity, blend: "multiply" });
       continue;
@@ -41,7 +72,7 @@ export function drawMarkup(canvas: Canvas, quads: readonly Quad[], look: MarkupL
     const line = LINE_AT[style] ?? 1;
     const stroke = { stroke: color, strokeWidth: height * 0.06, opacity };
 
-    if (style === "squiggly") {
+    if (style === "Squiggly") {
       const steps = Math.max(2, Math.round(width / (height * 0.12)));
       const points = Array.from({ length: steps + 1 }, (_, i) =>
         at(i / steps, line + (i % 2 === 0 ? 0.04 : -0.04)),
@@ -54,5 +85,5 @@ export function drawMarkup(canvas: Canvas, quads: readonly Quad[], look: MarkupL
   }
 }
 
-const pathOf = (points: readonly Point[]): string =>
+export const pathOf = (points: readonly Point[]): string =>
   points.map(({ x, y }, i) => `${i === 0 ? "M" : "L"} ${x} ${y}`).join(" ");

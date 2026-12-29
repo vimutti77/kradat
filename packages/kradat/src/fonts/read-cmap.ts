@@ -74,7 +74,12 @@ export function parseCMap(data: Uint8Array): CMap {
       case "endbfrange":
         for (const [first, last, text] of groups(values, 3)) {
           if (first instanceof PdfString && last instanceof PdfString) {
-            setText(cmap, toNumber(first.bytes), toNumber(last.bytes), text);
+            const [from, to] = [toNumber(first.bytes), toNumber(last.bytes)];
+
+            setText(cmap, from, to, text);
+            // Only the last byte of a text counts up (9.10.3)
+            cmap.hasLongRanges ||=
+              text instanceof PdfString && (text.bytes.at(-1) ?? 0) + to - from > 0xff;
           }
         }
         break;

@@ -1,16 +1,18 @@
 import type { TextDirection } from "../fonts/bidi";
 import { PdfForm } from "../forms/form";
-import type { MissingChoice, MissingText } from "../graphics/missing-text";
+import { findNoPlace } from "../graphics/content";
 import { PdfStamp } from "../graphics/stamp";
+import type { PdfTag } from "../graphics/tags";
 import {
   layoutText,
   type TextContent,
   type TextLayout,
+  type TextLinkStyle,
   type TextOptions,
 } from "../graphics/text-layout";
 import type { PdfPlugin } from "../plugins/plugins";
 import { plainBytes, randomBytes } from "../syntax/bytes";
-import { PdfError } from "../syntax/errors";
+import { PdfError, reportValue } from "../syntax/errors";
 import { type EncryptOptions, type Permissions, Security } from "../syntax/security";
 import { ObjectStore } from "../syntax/store";
 import { deref, PdfDict, PdfName, PdfRef, PdfString } from "../syntax/values";
@@ -24,37 +26,71 @@ import { DocumentContext } from "./context";
 import { PdfInfo } from "./info";
 import { PdfLayers } from "./layers";
 import { PdfPage, type Rotation } from "./page";
+import { type PageLabels, PageNumbers } from "./page-labels";
 import { type PageSize, sizeOf } from "./page-size";
 import { PageTree } from "./page-tree";
 import { saveSigned, type SignatureOptions, type SignBytes } from "./save-signed";
+import {
+  checkNames,
+  claimedStandards,
+  claimStandards,
+  type PdfStandard,
+  standardError,
+} from "./standards";
 
 export interface CreateOptions {
   /** What other packages add, such as writing systems and image formats */
   plugins?: readonly PdfPlugin[];
   /**
-   * What to do with letters that no font has, or whose writing system needs a plugin. Defaults to
-   * `throw` if `NODE_ENV` is `development` or `test`, and to `box` otherwise.
+   * Decides about what is not as you want it, but is no reason to stop for Kradat: letters that no
+   * font has, or whose writing system needs a plugin, what a standard such as PDF/A does not allow,
+   * tags in the wrong place, images that cannot be read, and links in comments. Throw the error to
+   * stop. Otherwise, the letters are boxes, or without the rules of their writing system, the file
+   * does not say that it follows the standard, the tags stay where they are, the images have no file,
+   * and the links are only text.
+   *
+   * Without it, that is an error if `NODE_ENV` is `development` or `test`, and otherwise a warning
+   * in the console.
    */
-  missing?: MissingChoice;
+  onError?: (error: PdfError) => void;
   /**
-   * Called for text that is drawn with such letters. Without it, there is a warning in the
-   * console, once for each letter.
+   * Whether the document says what each part of a page is, such as a title or a paragraph, so that
+   * screen readers can read it. See `tags`. Defaults to false
    */
-  onMissing?: (missing: MissingText) => void;
+  tagged?: boolean;
+  /**
+   * Whether what you draw on a document that has tags gets some too, also if you do not say which:
+   * text is a paragraph then. Defaults to `true`. With `false`, screen readers leave out what you
+   * draw without a `tag`. A document without tags stays without them.
+   */
+  autoTag?: boolean;
+  /**
+   * How text with a `link` looks. Defaults to `auto`, which is blue and underlined. With `false`, it
+   * looks like any other text, and with `{ color, underline, … }` as you say. A text or a part of it
+   * can say something else.
+   */
+  linkStyle?: TextLinkStyle;
 }
 
-export interface LoadOptions extends CreateOptions {
+export interface LoadOptions extends Omit<CreateOptions, "tagged"> {
   /** The user or the owner password */
   password?: string;
 }
 
 export interface AddPageOptions {
-  /** Defaults to `a4` */
+  /** The size of the paper: a name, or a width and a height in points. Defaults to `a4` */
   size?: PageSize;
+  /** Whether the longer side is at the top. Defaults to false */
   landscape?: boolean;
+  /** How far viewers turn the page, clockwise, in degrees. Defaults to 0 */
   rotation?: Rotation;
   /** Where to put the page: 0 makes it the first one. Defaults to the end */
   at?: number;
+  /**
+   * Whether viewers number it like the page in front of it, such as "iv" after "iii". Defaults to
+   * false: it takes the number of the page whose place it takes, such as "1"
+   */
+  continuePageLabels?: boolean;
 }
 
 export interface SaveOptions {
@@ -72,6 +108,7 @@ export interface SaveOptions {
 
 /** Text that was found in a document. */
 export interface PageMatch extends TextMatch {
+  /** The page that it is on */
   readonly page: PdfPage;
 }
 
@@ -85,6 +122,7 @@ export interface Protection {
 
 /** A PDF document. */
 export class PdfDocument {
+  /** What the document says about itself, such as its title */
   readonly info: PdfInfo;
   /** The files in the document */
   readonly attachments: PdfAttachments;
@@ -95,9 +133,14 @@ export class PdfDocument {
   /** The form fields */
   readonly form: PdfForm;
   private readonly tree: PageTree;
+  private readonly numbers: PageNumbers;
   private pageList: PdfPage[];
+  /** Whether a caller has the list. It has to stay as it is for them, who can be going through it */
+  private isListShared = false;
   /** Differs from that of the file after `protect()` and `unprotect()` */
   private security: Security | undefined;
+  /** What `save()` has to check, because the caller asked for it */
+  private followed: readonly PdfStandard[] = [];
   /** Whether a signature is being made, which the file is waiting for */
   private isSigning = false;
 
@@ -109,21 +152,27 @@ export class PdfDocument {
     const { objects } = context;
 
     this.info = new PdfInfo(objects, catalog);
-    this.attachments = new PdfAttachments(objects, catalog);
-    this.bookmarks = new PdfBookmarks({ objects, catalog, pages: () => this.pages });
+    this.attachments = new PdfAttachments(context, catalog);
+    this.bookmarks = new PdfBookmarks({
+      ...{ objects, catalog, pages: () => this.pages },
+      report: (...about) => context.report(...about),
+    });
     this.layers = new PdfLayers(objects, catalog);
     this.form = new PdfForm(context);
     this.security = objects.security;
     this.tree = new PageTree(objects, catalog);
     this.pageList = this.tree.entries.map(entry => new PdfPage(this.context, entry));
+    this.numbers = new PageNumbers(catalog, () => this.pageList.length);
     context.pages = () => this.pageList;
   }
 
   /**
    * Open a document.
    *
-   * Throws a `PdfError` with the code `password` if it needs one, or another one than
-   * was given, and with `invalid-file` if the file is not a PDF.
+   * Throws a `PdfError` with the code `password` if it needs one, or another one than was given,
+   * and with `invalid-file` if the file is not a PDF.
+   *
+   * @param file The bytes of a PDF file
    */
   static load(file: Uint8Array | ArrayBuffer, options: LoadOptions = {}): PdfDocument {
     const bytes = plainBytes(file);
@@ -131,22 +180,42 @@ export class PdfDocument {
     return new PdfDocument(new DocumentContext(ObjectStore.open(bytes, options), options));
   }
 
-  /** Make one document of several. */
-  static merge(sources: ReadonlyArray<PdfDocument | Uint8Array | ArrayBuffer>): PdfDocument {
+  /**
+   * Make one document of several. Each keeps the numbers that viewers show for its pages, if one of
+   * them has others than 1, 2, 3. With `continuePageLabels`, the others go on with those of the
+   * first.
+   *
+   * @param sources Files, or documents that are open, in this order
+   */
+  static merge(
+    sources: ReadonlyArray<PdfDocument | Uint8Array | ArrayBuffer>,
+    { continuePageLabels = false }: Pick<AddPagesFromOptions, "continuePageLabels"> = {},
+  ): PdfDocument {
     const pdf = PdfDocument.create();
 
-    for (const source of sources) {
-      pdf.addPagesFrom(source instanceof PdfDocument ? source : PdfDocument.load(source));
+    for (const [i, source] of sources.entries()) {
+      pdf.addPagesFrom(source instanceof PdfDocument ? source : PdfDocument.load(source), {
+        continuePageLabels: continuePageLabels && i > 0,
+      });
     }
 
     return pdf;
   }
 
   /** Start a new document, without any page. */
-  static create(options: CreateOptions = {}): PdfDocument {
+  static create({ tagged, ...options }: CreateOptions = {}): PdfDocument {
     const objects = ObjectStore.create();
+    const catalog = new PdfDict({ Type: PdfName.of("Catalog") });
 
-    objects.trailer.set("Root", objects.add(new PdfDict({ Type: PdfName.of("Catalog") })));
+    objects.trailer.set("Root", objects.add(catalog));
+
+    if (tagged) {
+      catalog
+        .set("MarkInfo", new PdfDict({ Marked: true }))
+        .set("StructTreeRoot", objects.add(new PdfDict({ Type: PdfName.of("StructTreeRoot") })))
+        // Screen readers say the title of the window first
+        .set("ViewerPreferences", new PdfDict({ DisplayDocTitle: true }));
+    }
 
     const pdf = new PdfDocument(new DocumentContext(objects, options));
 
@@ -177,7 +246,10 @@ export class PdfDocument {
     return catalog;
   }
 
+  /** All pages, in their order. Change it with `addPage()`, `movePage()` and `removePage()`. */
   get pages(): readonly PdfPage[] {
+    this.isListShared = true;
+
     return this.pageList;
   }
 
@@ -211,8 +283,76 @@ export class PdfDocument {
     }
   }
 
+  /**
+   * How viewers number the pages, such as with "i, ii, iii" in front of the first chapter. Empty
+   * if they count from 1. A page has its number as `label`.
+   *
+   * They stay right when pages are added, moved or removed.
+   */
+  get pageLabels(): ReadonlyArray<Readonly<Required<PageLabels>>> {
+    return this.numbers.all;
+  }
+
+  set pageLabels(labels: readonly PageLabels[]) {
+    this.numbers.all = labels;
+  }
+
+  /**
+   * Whether the document has tags. Then what is drawn on its pages gets one too, also if the
+   * document was loaded.
+   */
+  get tagged(): boolean {
+    return this.context.tags !== undefined;
+  }
+
+  /**
+   * What all tags are in. Add some yourself for what is drawn in several parts, and if it should be
+   * read in another order than it is drawn in.
+   */
+  get tags(): PdfTag {
+    const { tags } = this.context;
+
+    if (!tags) {
+      throw new PdfError(
+        "invalid-use",
+        "The document has no tags. Make it with PdfDocument.create({ tagged: true })",
+      );
+    }
+
+    return tags.root;
+  }
+
+  /**
+   * The standards that the document says it follows, such as `PDF/A-3u`. To set them, the document
+   * needs the plugin of `@kradat/standards`.
+   *
+   * Set `PDF/A-3u` for a document that is to be kept for years. `save()` then adds what the standard
+   * asks for. If there is something in the document that it does not allow, that is a `PdfError` with
+   * the code `standard`, or `onError` decides. For a file that you have opened, nothing is checked
+   * until you set them.
+   */
+  get standards(): string[] {
+    return this.followed.length > 0 ? [...this.followed] : claimedStandards(this.info);
+  }
+
+  set standards(value: readonly PdfStandard[]) {
+    checkNames(value);
+
+    if (value.length === 0) {
+      claimStandards(this.info, []);
+    } else if (!this.context.plugins.followStandards) {
+      throw new PdfError(
+        "invalid-use",
+        `${value.join(" and ")} needs @kradat/standards: PdfDocument.create({ plugins: [standards()] })`,
+      );
+    }
+
+    this.followed = [...value];
+  }
+
   /** Add an empty page. */
   addPage(options: AddPageOptions = {}): PdfPage {
+    const { at = this.pageList.length } = options;
     const { width, height } = sizeOf(options.size ?? "a4", options.landscape);
     const dict = new PdfDict({
       Type: PdfName.of("Page"),
@@ -221,10 +361,17 @@ export class PdfDocument {
       Rotate: options.rotation || undefined,
     });
 
-    return this.insertPage(this.store.add(dict), dict, options.at);
+    this.checkIndex(at, this.pageList.length);
+    this.numbers.add(at, options.continuePageLabels);
+
+    return this.insertPage(this.store.add(dict), dict, at);
   }
 
-  /** Remove a page. What only this page used is left out when the document is saved. */
+  /**
+   * Remove a page. What only this page used is left out when the document is saved.
+   *
+   * @param page The page, or its place: 0 is the first one
+   */
   removePage(page: PdfPage | number): void {
     const index = this.indexOf(page);
     const removed = this.pageList[index];
@@ -236,51 +383,82 @@ export class PdfDocument {
       this.form.leavePage(removed);
     }
 
+    this.numbers.remove(index);
     this.tree.remove(index);
-    this.refreshPages();
+    this.ownList().splice(index, 1);
 
     // Bookmarks and links can still refer to it, and would keep all of it in the file
     if (isLast) {
       this.store.remove(ref);
+      this.context.tags?.removed();
     }
   }
 
-  /** Move a page. The index is the one that it has afterwards. */
+  /**
+   * Move a page.
+   *
+   * @param to The place that it has afterwards: 0 is the first one
+   */
   movePage(page: PdfPage | number, to: number): void {
     const index = this.indexOf(page);
-    const { ref, dict } = this.tree.entries[index];
 
     this.checkIndex(to, this.pageList.length - 1);
-    this.tree.remove(index);
-    this.tree.insert(ref, dict, to);
-    this.refreshPages();
+    this.numbers.move(index, to);
+    this.tree.insert(this.tree.remove(index), to);
+
+    const list = this.ownList();
+
+    list.splice(to, 0, ...list.splice(index, 1));
   }
 
   /**
    * Copy the pages of another document to this one, with their links, comments, form fields,
-   * layers and bookmarks. The attachments come along if all pages do. Signatures do not, because
-   * they are only valid in the document that was signed.
+   * layers, bookmarks and numbers. The attachments come along if all pages do. Signatures do not,
+   * because they are only valid in the document that was signed.
+   *
+   * @param source The document to copy from, which stays as it is
    */
   addPagesFrom(source: PdfDocument, options: AddPagesFromOptions = {}): AddedPages {
+    const { pages = [...source.pages.keys()] } = options;
     let at = options.at ?? this.pageList.length;
 
     this.checkIndex(at, this.pageList.length);
-    options.pages?.forEach(number => source.checkIndex(number, source.pages.length - 1));
+    pages.forEach(number => source.checkIndex(number, source.pages.length - 1));
 
-    return addPagesFrom(
+    // From before, because a document can also get its own pages once more
+    const labels = this.numbers.with(source.numbers, pages, at, options.continuePageLabels);
+    const added = addPagesFrom(
       source,
       this,
       this.context.copierFrom(source.context),
       options,
       (ref, dict) => this.insertPage(ref, dict, at++),
     );
+
+    this.numbers.all = labels;
+
+    return added;
   }
 
-  /** Make a new document from some of the pages. */
-  extractPages(pages: readonly number[]): PdfDocument {
+  /**
+   * Make a new document from some of the pages. Page 5 of a book with numbers of its own stays page
+   * 5 for viewers. With `keepPageLabels: false`, it is page 1.
+   *
+   * @param pages The places of the pages to take, in this order: 0 is the first one
+   */
+  extractPages(
+    pages: readonly number[],
+    {
+      keepPageLabels = true,
+    }: {
+      /** Whether viewers show the same numbers as before for the pages. Defaults to true */
+      keepPageLabels?: boolean;
+    } = {},
+  ): PdfDocument {
     const pdf = PdfDocument.create();
 
-    pdf.addPagesFrom(this, { pages });
+    // Nothing is in front of them, so that going on means to begin with 1
+    pdf.addPagesFrom(this, { pages, continuePageLabels: !keepPageLabels });
 
     return pdf;
   }
@@ -293,7 +471,11 @@ export class PdfDocument {
     return layoutText(content, options, this.context);
   }
 
-  /** Find text on all pages. See `find()` of `PageText`, which does it for one page. */
+  /**
+   * Find text on all pages. See `find()` of `PageText`, which does it for one page.
+   *
+   * @param query The text, or a regular expression
+   */
   find(query: string | RegExp, options?: FindOptions): PageMatch[] {
     return this.pageList.flatMap(page =>
       page
@@ -304,8 +486,24 @@ export class PdfDocument {
   }
 
   /** Make a drawing that can be used on many pages, such as a logo or a watermark. */
-  createStamp({ width, height }: { width: number; height: number }): PdfStamp {
-    return new PdfStamp(this.context, width, height);
+  createStamp({
+    width,
+    height,
+  }: {
+    /** In points */
+    width: number;
+    /** In points */
+    height: number;
+  }): PdfStamp {
+    const { context } = this;
+
+    if (!(width > 0 && height > 0 && findNoPlace([width, height]) === undefined)) {
+      reportValue(context, `A stamp cannot be ${width} × ${height}`, ". It is empty");
+
+      return new PdfStamp(context, 0, 0);
+    }
+
+    return new PdfStamp(context, width, height);
   }
 
   /**
@@ -313,11 +511,12 @@ export class PdfDocument {
    * and so do annotations whose look the file does not have.
    */
   flatten(): void {
-    this.form.flatten();
-
     for (const page of this.pageList) {
       page.annotations.flatten();
     }
+
+    // Viewers draw fields after all comments, wherever the page has them in its list
+    this.form.flatten();
   }
 
   /** Whether and how the document is protected with passwords. */
@@ -367,9 +566,12 @@ export class PdfDocument {
   }
 
   /**
-   * Save the document with a signature. This is what packages such as `@kradat/sign` build on:
-   * they make the signature from the bytes that they get. The document goes on from the signed
-   * file, so later changes and more signatures are added behind it.
+   * Save the document with a signature. This is what packages such as `@kradat/sign` build on: they
+   * make the signature from the bytes that they get. The document goes on from the signed file, so
+   * later changes and more signatures are added behind it.
+   *
+   * @param sign Gets all bytes of the file but those of the signature itself, and gives the
+   * signature
    */
   async saveSigned(options: SignatureOptions, sign: SignBytes): Promise<Uint8Array<ArrayBuffer>> {
     this.checkSigning();
@@ -431,7 +633,20 @@ export class PdfDocument {
     this.context.settle();
 
     if (!incremental) {
-      return writeFile(store, { objectStreams, security, version: this.version });
+      this.tree.repair();
+    }
+
+    const isFollowed = this.followStandards(incremental);
+
+    if (!incremental) {
+      if (isFollowed) {
+        this.catalog.delete("Version");
+      }
+
+      // PDF/A-2 and 3 are based on this version. Files that say 2.0 seldom use anything of it
+      const version = isFollowed ? "1.7" : this.version;
+
+      return writeFile(store, { objectStreams, security, version });
     }
 
     if (security !== store.security) {
@@ -444,25 +659,74 @@ export class PdfDocument {
     return writeUpdate(store);
   }
 
+  /** @returns Whether there are standards to follow, and the document does it */
+  private followStandards(incremental: boolean): boolean {
+    const { store, context, info, followed } = this;
+
+    if (followed.length === 0) {
+      return false;
+    }
+
+    const problems: string[] = [];
+
+    if (this.security) {
+      problems.push("The document: it is protected. Remove that with unprotect()");
+    }
+
+    if (!incremental) {
+      if (this.isSigned && !this.isSigning) {
+        problems.push("The document: it is signed, and that ends when the file is written anew");
+      }
+    } else if (Number(this.version) > 1.7 || store.source?.prefix.length) {
+      problems.push(
+        "The document: the file has to be written anew, with save({ incremental: false })",
+      );
+    }
+
+    const document = {
+      objects: store,
+      catalog: this.catalog,
+      pages: this.tree.entries,
+      describeProperties: () => info.describeProperties(),
+    };
+
+    problems.push(...(context.plugins.followStandards?.(document, followed) ?? []));
+
+    const isFollowed = problems.length === 0;
+
+    if (!isFollowed) {
+      const error = standardError(followed, problems);
+
+      context.report(error, [error.message], "\nThe file was saved, but does not say that it is");
+    }
+
+    // Others would trust a file that says it, although it is not true
+    claimStandards(info, isFollowed ? followed : []);
+
+    return isFollowed;
+  }
+
   private get store(): ObjectStore {
     return this.context.objects;
   }
 
-  private insertPage(ref: PdfRef, dict: PdfDict, at = this.pageList.length): PdfPage {
-    this.checkIndex(at, this.pageList.length);
-    this.tree.insert(ref, dict, at);
-    this.refreshPages();
+  private insertPage(ref: PdfRef, dict: PdfDict, at: number): PdfPage {
+    const page = new PdfPage(this.context, { ref, dict, inherited: new PdfDict() });
 
-    return this.pageList[at];
+    this.tree.insert(page.entry, at);
+    this.ownList().splice(at, 0, page);
+
+    return page;
   }
 
-  /** Follow the tree, and keep the page objects that callers may have. */
-  private refreshPages(): void {
-    const known = new Map(this.pageList.map(page => [page.dict, page]));
+  /** The list of pages, to change it. It is only copied if a caller has it. */
+  private ownList(): PdfPage[] {
+    if (this.isListShared) {
+      this.pageList = [...this.pageList];
+      this.isListShared = false;
+    }
 
-    this.pageList = this.tree.entries.map(
-      entry => known.get(entry.dict) ?? new PdfPage(this.context, entry),
-    );
+    return this.pageList;
   }
 
   private indexOf(page: PdfPage | number): number {

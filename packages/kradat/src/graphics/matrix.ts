@@ -1,13 +1,18 @@
 /** Points, boxes and the transformations between coordinate systems. */
 
+/** A place, such as one on a page. */
 export interface Point {
+  /** From the left edge, in points of 1/72 inch */
   x: number;
+  /** From the top edge, in points */
   y: number;
 }
 
 /** A rectangle by one corner and its size. */
 export interface Box extends Point {
+  /** In points */
   width: number;
+  /** In points */
   height: number;
 }
 
@@ -15,18 +20,29 @@ export interface Box extends Point {
  * A transformation: `x' = a·x + c·y + e`, `y' = b·x + d·y + f` (ISO 32000-1, 8.3.3).
  */
 export class Matrix {
+  /** Leaves everything as it is. */
   static readonly identity = new Matrix(1, 0, 0, 1, 0, 0);
 
   constructor(
+    /** How much of `x` goes into the new `x` */
     readonly a: number,
+    /** How much of `x` goes into the new `y` */
     readonly b: number,
+    /** How much of `y` goes into the new `x` */
     readonly c: number,
+    /** How much of `y` goes into the new `y` */
     readonly d: number,
+    /** How far to move to the right */
     readonly e: number,
+    /** How far to move along the y axis */
     readonly f: number,
   ) {}
 
-  /** From an array as PDF files have it. Undefined if that is not six numbers. */
+  /**
+   * From an array as PDF files have it. Undefined if that is not six numbers.
+   *
+   * @param values From `a` to `f`
+   */
   static from(values: readonly number[] | undefined): Matrix | undefined {
     if (values?.length !== 6) {
       return undefined;
@@ -37,15 +53,31 @@ export class Matrix {
     return new Matrix(a, b, c, d, e, f);
   }
 
+  /**
+   * Move by a distance.
+   *
+   * @param x How far to the right
+   * @param y How far along the y axis, which is down on a page
+   */
   static translate(x: number, y: number): Matrix {
     return new Matrix(1, 0, 0, 1, x, y);
   }
 
+  /**
+   * Make everything larger or smaller, from the point 0, 0.
+   *
+   * @param x How many times as wide, such as 2, or 0.5 for half
+   * @param y How many times as high. Defaults to `x`
+   */
   static scale(x: number, y = x): Matrix {
     return new Matrix(x, 0, 0, y, 0, 0);
   }
 
-  /** Turn by an angle in degrees, from the x axis towards the y axis. */
+  /**
+   * Turn around the point 0, 0.
+   *
+   * @param degrees From the x axis towards the y axis, which is clockwise on a page
+   */
   static rotate(degrees: number): Matrix {
     // Exact for right angles, which are by far the most common
     const [cos, sin] =
@@ -61,7 +93,11 @@ export class Matrix {
     return new Matrix(cos, sin, -sin, cos, 0, 0);
   }
 
-  /** The transformation that does this one first, and then the other. */
+  /**
+   * The transformation that does this one first, and then the other.
+   *
+   * @param next What to do after this one
+   */
   then(next: Matrix): Matrix {
     return new Matrix(
       this.a * next.a + this.b * next.c,
@@ -90,6 +126,7 @@ export class Matrix {
         );
   }
 
+  /** Where a point comes to. */
   apply({ x, y }: Point): Point {
     return { x: this.a * x + this.c * y + this.e, y: this.b * x + this.d * y + this.f };
   }
@@ -106,6 +143,7 @@ export class Matrix {
     );
   }
 
+  /** The six numbers from `a` to `f`, as PDF files have them. */
   toArray(): number[] {
     return [this.a, this.b, this.c, this.d, this.e, this.f];
   }

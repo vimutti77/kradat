@@ -1,24 +1,30 @@
+import type { ObjectCopier } from "../syntax/copy";
 import type { ObjectStore } from "../syntax/store";
 import { deref, PdfDict, PdfName, PdfRef, PdfString } from "../syntax/values";
 
 export interface LayerOptions {
-  /** Defaults to true */
+  /** Whether it is shown when the document is opened. Defaults to true */
   visible?: boolean;
   /** Whether to print it. Defaults to what is visible at that time */
   print?: boolean;
-  /** Keep people from showing or hiding it in the viewer */
+  /** Keep people from showing or hiding it in the viewer. Defaults to false */
   locked?: boolean;
 }
+
+type LayerEvent = "View" | "Print";
 
 /** Content that can be shown and hidden: an optional content group (ISO 32000-1, 8.11). */
 export class PdfLayer {
   /** @internal */
   constructor(
     private readonly layers: PdfLayers,
+    /** The reference to its object */
     readonly ref: PdfRef,
+    /** The object of the layer, for what this class does not cover */
     readonly dict: PdfDict,
   ) {}
 
+  /** The name that viewers show. */
   get name(): string {
     return this.dict.text("Name") ?? "";
   }
@@ -30,6 +36,17 @@ export class PdfLayer {
   /** Whether it is shown when the document is opened. */
   get visible(): boolean {
     const config = this.layers.config();
+    const state = this.usage("View");
+
+    // Browsers hide what is only for printing, also if the configuration does not ask for that
+    if (state === "OFF") {
+      return false;
+    }
+
+    // It decides itself (8.11.4.4)
+    if (state && eventsOf(config, "View").some(event => contains(event, "OCGs", this.ref))) {
+      return true;
+    }
 
     return config?.name("BaseState") === "OFF"
       ? contains(config, "ON", this.ref)
@@ -41,8 +58,13 @@ export class PdfLayer {
 
     toggle(config, "OFF", this.ref, !value);
     toggle(config, "ON", this.ref, value && config.name("BaseState") === "OFF");
+
+    if (this.usage("View") !== undefined) {
+      this.setUsage("View", value);
+    }
   }
 
+  /** Whether people cannot show or hide it in the viewer. */
   get locked(): boolean {
     return contains(this.layers.config(), "Locked", this.ref);
   }
@@ -53,26 +75,18 @@ export class PdfLayer {
 
   /** Whether it is printed. Undefined if that is the same as whether it is visible. */
   get print(): boolean | undefined {
-    const state = this.dict.dict("Usage")?.dict("Print")?.name("PrintState");
+    const state = this.usage("Print");
 
     return state === undefined ? undefined : state === "ON";
   }
 
   set print(value: boolean | undefined) {
-    const usage = this.dict.dict("Usage")?.clone() ?? new PdfDict();
     const config = this.layers.config(true);
 
-    usage.set(
-      "Print",
-      value === undefined
-        ? undefined
-        : new PdfDict({ PrintState: PdfName.of(value ? "ON" : "OFF") }),
-    );
-    this.dict.set("Usage", usage.size > 0 ? usage : undefined);
+    this.setUsage("Print", value);
 
     // Viewers look at the usage only if the configuration says so
-    const events = (config.array("AS") ?? []).map(deref).filter(item => item instanceof PdfDict);
-    let printing = events.find(event => event.name("Event") === "Print");
+    let [printing] = eventsOf(config, "Print");
 
     if (!printing) {
       printing = new PdfDict({
@@ -80,10 +94,28 @@ export class PdfLayer {
         Category: [PdfName.of("Print")],
         OCGs: [],
       });
-      config.set("AS", [...events, printing]);
+      config.set("AS", [...(config.array("AS") ?? []), printing]);
     }
 
     toggle(printing, "OCGs", this.ref, value !== undefined);
+  }
+
+  /** What it says itself about when to show it (8.11.4.4) */
+  private usage(event: LayerEvent): string | undefined {
+    return this.dict.dict("Usage")?.dict(event)?.name(`${event}State`);
+  }
+
+  private setUsage(event: LayerEvent, value: boolean | undefined): void {
+    // Layers can share it
+    const usage = this.dict.dict("Usage")?.clone() ?? new PdfDict();
+
+    usage.set(
+      event,
+      value === undefined
+        ? undefined
+        : new PdfDict({ [`${event}State`]: PdfName.of(value ? "ON" : "OFF") }),
+    );
+    this.dict.set("Usage", usage.size > 0 ? usage : undefined);
   }
 }
 
@@ -95,15 +127,21 @@ export class PdfLayers implements Iterable<PdfLayer> {
     private readonly catalog: PdfDict,
   ) {}
 
+  /** How many there are. */
   get size(): number {
     return [...this].length;
   }
 
-  /** The first layer with this name. */
+  /**
+   * The first layer with this name, or undefined.
+   *
+   * @param name The name that viewers show
+   */
   get(name: string): PdfLayer | undefined {
     return [...this].find(layer => layer.name === name);
   }
 
+  /** Add a layer. Draw on it with the option `layer` of `drawGroup()`. */
   add(name: string, options: LayerOptions = {}): PdfLayer {
     const dict = new PdfDict({ Type: PdfName.of("OCG"), Name: PdfString.ofText(name) });
 
@@ -156,15 +194,37 @@ export class PdfLayers implements Iterable<PdfLayer> {
     }
 
     if (!properties.dict("D")) {
-      properties.set("D", new PdfDict());
+      // It needs a name for PDF/UA and PDF/A
+      properties.set("D", new PdfDict({ Name: PdfString.ofText("Default") }));
     }
 
     return properties;
   }
 }
 
+/** List the layers that came with the content of another document. */
+export function copyLayers(source: PdfLayers, target: PdfLayers, copier: ObjectCopier): void {
+  const known = new Set([...target].map(({ ref }) => ref));
+
+  for (const layer of source) {
+    const copy = copier.copyOf(layer.ref);
+    const dict = deref(copy);
+
+    if (copy instanceof PdfRef && dict instanceof PdfDict && !known.has(copy)) {
+      target.register(copy, dict, layer);
+    }
+  }
+}
+
 const contains = (dict: PdfDict | undefined, key: string, ref: PdfRef): boolean =>
   dict?.array(key)?.includes(ref) ?? false;
+
+/** The parts of a configuration that say which layers decide themselves about an event */
+const eventsOf = (config: PdfDict | undefined, name: LayerEvent): PdfDict[] =>
+  (config?.array("AS") ?? [])
+    .map(deref)
+    .filter(item => item instanceof PdfDict)
+    .filter(event => event.name("Event") === name);
 
 /** Put a reference into an array of a dictionary, or take it out. */
 function toggle(dict: PdfDict, key: string, ref: PdfRef, present: boolean): void {

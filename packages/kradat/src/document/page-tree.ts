@@ -34,13 +34,14 @@ export class PageTree {
   }
 
   /** Add a page in front of the one that is now at this index. */
-  insert(ref: PdfRef, dict: PdfDict, index: number): void {
-    const entry = { ref, dict, inherited: new PdfDict() };
+  insert(entry: PageEntry, index: number): void {
+    const { ref, dict } = entry;
     // The new page goes next to one that is there already
     const neighbor = this.entries.at(index === 0 ? 0 : index - 1);
     const parent = (this.sound && neighbor?.dict.dict("Parent")) || this.root();
     const kids = parent.array("Kids") ?? [];
-    const at = neighbor && this.sound ? kids.indexOf(neighbor.ref) + (index === 0 ? 0 : 1) : 0;
+    // Most pages are added at the end, so this looks there first
+    const at = neighbor && this.sound ? kids.lastIndexOf(neighbor.ref) + (index === 0 ? 0 : 1) : 0;
 
     this.entries.splice(index, 0, entry);
 
@@ -57,7 +58,7 @@ export class PageTree {
     this.count(parent, 1);
   }
 
-  remove(index: number): void {
+  remove(index: number): PageEntry {
     const [entry] = this.entries.splice(index, 1);
 
     this.settle(entry);
@@ -65,7 +66,7 @@ export class PageTree {
     if (!this.sound) {
       this.rebuild();
 
-      return;
+      return entry;
     }
 
     let parent = entry.dict.dict("Parent");
@@ -91,6 +92,15 @@ export class PageTree {
     }
 
     entry.dict.delete("Parent");
+
+    return entry;
+  }
+
+  /** Make a damaged tree anew, for files that are written anew. */
+  repair(): void {
+    if (!this.sound) {
+      this.rebuild();
+    }
   }
 
   /** Put what a page takes from above into the page itself. */
@@ -116,6 +126,8 @@ export class PageTree {
   }
 
   private read(): void {
+    // Documents can have no pages. But if the tree is damaged, they can be there anyway
+    const isEmpty = this.catalog.dict("Pages")?.array("Kids")?.length === 0;
     const root = this.root();
 
     if (!root.has("Kids") && isPage(root)) {
@@ -162,7 +174,37 @@ export class PageTree {
       }
     }
 
+    if (this.entries.length === 0 && !isEmpty) {
+      this.findLost();
+    }
+
     this.sound &&= root.number("Count") === this.entries.length;
+  }
+
+  /** Find the pages that the tree does not lead to. */
+  private findLost(): void {
+    for (const num of this.store.numbers()) {
+      const dict = this.store.get(num);
+
+      if (dict instanceof PdfDict && isName(dict.raw("Type"), "Page")) {
+        const above: PdfDict[] = [];
+
+        for (let node = dict.dict("Parent"); node && !above.includes(node);) {
+          above.push(node);
+          node = node.dict("Parent");
+        }
+
+        this.addEntry(
+          this.store.ref(num),
+          dict,
+          above.reduceRight(
+            (inherited, node) => this.level(node, inherited).inherited,
+            new PdfDict(),
+          ),
+        );
+        this.sound = false;
+      }
+    }
   }
 
   private level(dict: PdfDict, above: PdfDict): Level {
@@ -178,9 +220,11 @@ export class PageTree {
   }
 
   private addEntry(raw: PdfValue, dict: PdfDict, inherited: PdfDict): void {
-    const ref = raw instanceof PdfRef ? raw : (this.store.refOf(dict) ?? this.store.add(dict));
+    const known = this.store.refOf(dict);
+    // Not that of a stream whose dictionary looks like a page
+    const ref = known ?? (deref(raw) === dict && raw instanceof PdfRef ? raw : undefined);
 
-    this.entries.push({ ref: this.store.refOf(dict) ?? ref, dict, inherited });
+    this.entries.push({ ref: ref ?? this.store.add(dict), dict, inherited });
   }
 
   /** Keep a new page from taking entries that were not meant for it. */

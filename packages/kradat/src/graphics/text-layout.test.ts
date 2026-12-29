@@ -4,8 +4,8 @@ import { describe, expect, it } from "bun:test";
 import { Font } from "../fonts/font";
 import type { FontFeatures } from "../fonts/shaping";
 import { PluginSet } from "../plugins/plugins";
-import { breakLines, charactersOf } from "./line-break";
-import { layoutText, type TextContent, type TextOptions } from "./text-layout";
+import { breakLines, breakLinesInParts, charactersOf } from "./line-break";
+import { layoutText, type TextContent, type TextContext, type TextOptions } from "./text-layout";
 
 /** Every letter is as wide as the size, and a space is half of it */
 const font = Font.load(
@@ -23,12 +23,21 @@ const capitals = Font.load(
   ]),
 );
 
-const layout = (content: TextContent, options: TextOptions = {}) =>
-  layoutText(content, { font, size: 10, ...options });
+const layout = (content: TextContent, options: TextOptions = {}, context?: TextContext) =>
+  layoutText(content, { font, size: 10, ...options }, context);
 const linesOf = (content: TextContent, options: TextOptions = {}): string[] =>
   layout(content, options).lines.map(({ text }) => text);
 
 describe("breakLines", () => {
+  it("gives the same for a long text when it is divided in parts", () => {
+    const text =
+      "One (two) “three” 4 5,000 - ประเทศไทย รวมเลือด ๆ เนื้อ 日本語、 です。 e\u0301 ".repeat(300);
+
+    expect([...breakLinesInParts(text)]).toEqual(breakLines(text));
+    expect([...breakLinesInParts("")]).toEqual([]);
+    expect([...breakLinesInParts("x".repeat(5000))]).toHaveLength(1);
+  });
+
   it("keeps spaces with the word before them", () => {
     expect(breakLines("one two  three")).toEqual(["one ", "two  ", "three"]);
   });
@@ -234,10 +243,12 @@ describe("layoutText", () => {
   });
 
   it("does not let missing letters pass", () => {
-    expect(() => layout("abc ก ข ก", { missing: "throw" })).toThrow(
+    expect(() => layout("abc ก ข ก", {}, { stopsAtMissing: true })).toThrow(
       "TestFont has no glyph for ก (U+0E01), ข (U+0E02). Add a font with them",
     );
-    expect(layout("ก", { missing: "box" }).lines[0].fragments[0].glyphs[0].glyph).toBe(0);
+    expect(layout("ก", {}, { stopsAtMissing: false }).lines[0].fragments[0].glyphs[0].glyph).toBe(
+      0,
+    );
   });
 
   it("takes letters and accents that are apart together, as fonts have them", () => {

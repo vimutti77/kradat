@@ -35,7 +35,7 @@ export interface TableColumn extends CellStyle {
 }
 
 export interface TableOptions
-  extends Point, TextStyle, Pick<TextOptions, "lineHeight" | "direction" | "missing"> {
+  extends Point, TextStyle, Pick<TextOptions, "lineHeight" | "direction" | "linkStyle"> {
   /** Defaults to what the texts need */
   width?: number;
   /** Rows that do not fit into it are left out, and given back as `rest` */
@@ -286,13 +286,13 @@ class Layouts {
     const { options } = this;
     const { width: _, ...ofColumn } = options.columns?.[column] ?? {};
     const { font, size, color, underline, strikethrough, letterSpacing, rise, features } = options;
-    const { lineHeight, direction, missing } = options;
+    const { lineHeight, direction, linkStyle, link } = options;
     const ofHead = { ...(font ? {} : { font: "Helvetica-Bold" as const }), ...options.headStyle };
     const { span: _span, ...ofCell } = cell;
 
     return {
       ...{ font, size, color, underline, strikethrough, letterSpacing, rise, features },
-      ...{ lineHeight, direction, missing },
+      ...{ lineHeight, direction, linkStyle, link },
       ...ofColumn,
       ...(isHead && ofHead),
       ...ofCell,

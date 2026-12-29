@@ -3,10 +3,11 @@ import { describe, expect, it } from "bun:test";
 
 import { PdfDocument } from "../document/document";
 import { pageContent } from "../document/page-content";
-import type { Box } from "../graphics/matrix";
+import { type Box, Matrix } from "../graphics/matrix";
+import { PdfError } from "../syntax/errors";
 import { decodeStream } from "../syntax/filters";
 import { PdfDict, PdfName, PdfStream } from "../syntax/values";
-import type { PdfLink, PdfTextMarkup } from "./annotation";
+import type { PdfAnnotation, PdfLink, PdfTextMarkup } from "./annotation";
 
 /** A page of 200 × 100 with annotations, which are the objects from 10 on */
 function withAnnotations(
@@ -37,6 +38,13 @@ const rounded = ({ x, y, width, height }: Box): number[] =>
 
 const SQUARE = streamSource("0 0 10 10 re f", "/BBox[0 0 10 10]");
 
+// They do not say how they look
+const LINE = "/Subtype/Line/Rect[0 0 200 100]/L[10 50 110 50]";
+const HIGHLIGHT = "/Subtype/Highlight/Rect[10 40 90 50]/QuadPoints[10 50 90 50 10 40 90 40]";
+
+const newPage = (rotation?: 90) =>
+  PdfDocument.create().addPage({ size: { width: 200, height: 100 }, rotation });
+
 /** What flattening adds to an empty page */
 function flattened(pdf: PdfDocument): string[] {
   const [page] = pdf.pages;
@@ -59,10 +67,10 @@ describe("reading annotations", () => {
     const [note] = annotations;
 
     expect(annotations.map(({ type }) => type)).toEqual([
-      "note",
-      "textBox",
-      "strikeout",
-      "polyLine",
+      "Text",
+      "FreeText",
+      "StrikeOut",
+      "PolyLine",
     ]);
     expect(note.box).toEqual({ x: 10, y: 60, width: 20, height: 20 });
     expect(note.contents).toBe("Hello");
@@ -144,9 +152,6 @@ describe("reading annotations", () => {
 });
 
 describe("adding annotations", () => {
-  const newPage = (rotation?: 90) =>
-    PdfDocument.create().addPage({ size: { width: 200, height: 100 }, rotation });
-
   it("adds links to web addresses and places", () => {
     const page = newPage();
     const web = page.annotations.addLink(
@@ -191,7 +196,7 @@ describe("adding annotations", () => {
       contents: "Really",
     });
 
-    expect(type).toBe("highlight");
+    expect(type).toBe("Highlight");
     expect(contents).toBe("Really");
     expect(quads).toHaveLength(2);
     expect(rounded(box)).toEqual(rounded(match.box));
@@ -208,19 +213,14 @@ describe("adding annotations", () => {
   it("draws every kind in a way of its own", () => {
     const page = newPage();
     const area = { x: 10, y: 50, width: 40, height: 10 };
-    const styles = ["highlight", "underline", "strikeout", "squiggly"] as const;
+    const styles = ["Highlight", "Underline", "StrikeOut", "Squiggly"] as const;
     const looks = styles.map(style => page.annotations.addMarkup(area, { style }).dict);
 
     page.context.settle();
 
     const contents = looks.map(dict => textOf(decodeStream(dict.dict("AP")!.stream("N")!).data));
 
-    expect(looks.map(dict => dict.name("Subtype"))).toEqual([
-      "Highlight",
-      "Underline",
-      "StrikeOut",
-      "Squiggly",
-    ]);
+    expect(looks.map(dict => dict.name("Subtype"))).toEqual([...styles]);
     expect(new Set(contents).size).toBe(4);
     // Text under a highlight stays as dark as it is
     expect(looks[0].dict("AP")!.dict("N")!.dict("Resources")!.dict("ExtGState")!.size).toBe(1);
@@ -250,6 +250,15 @@ describe("adding annotations", () => {
     expect(rounded(right.box)).toEqual(rounded(left.box));
     expect(left.contents).toBe("Hello\nyou");
     expect(textOf(left.dict.string("DA")!.bytes)).toBe("/Helv 12 Tf 0 0 0 rg");
+
+    // What others write into it can have only one color
+    const { dict } = page.annotations.addTextBox("Hello", {
+      x: 10,
+      y: 10,
+      color: { linear: ["#f00", "#00f"] },
+    });
+
+    expect(textOf(dict.string("DA")!.bytes)).toBe("/Helv 12 Tf 1 0 0 rg");
   });
 
   it("adds notes and stamps", () => {
@@ -262,10 +271,289 @@ describe("adding annotations", () => {
 
     const [note, paid] = PdfDocument.load(pdf.save()).pages[0].annotations;
 
-    expect([note.type, note.contents, note.author]).toEqual(["note", "Check this", "Mali"]);
+    expect([note.type, note.contents, note.author]).toEqual(["Text", "Check this", "Mali"]);
     expect(note.created).toBeInstanceOf(Date);
-    expect([paid.type, paid.contents]).toEqual(["stamp", "Paid"]);
+    expect([paid.type, paid.contents]).toEqual(["Stamp", "Paid"]);
     expect(rounded(paid.box)).toEqual([50, 50, 40, 20]);
+  });
+});
+
+describe("comments that are lines and shapes", () => {
+  /** What the file says how it looks */
+  function lookOf(annotation: PdfAnnotation): string[] {
+    annotation.page.context.settle();
+
+    const look = annotation.dict.dict("AP")?.stream("N");
+
+    return look ? textOf(decodeStream(look).data).split("\n") : [];
+  }
+
+  it("are lines with arrows", () => {
+    const { annotations } = newPage();
+    const line = annotations.addLine({
+      ...{ from: { x: 20, y: 30 }, to: { x: 120, y: 30 }, end: "ClosedArrow" },
+      ...{ stroke: "#00f", strokeWidth: 2, dash: [4, 2], contents: "Look", author: "Mali" },
+    });
+    const { dict } = line;
+
+    expect([line.type, line.contents, line.author]).toEqual(["Line", "Look", "Mali"]);
+    expect(line.color).toEqual({ rgb: [0, 0, 1] });
+    expect(dict.numbers("L")).toEqual([20, 70, 120, 70]);
+    expect(dict.array("LE")).toEqual([PdfName.of("None"), PdfName.of("ClosedArrow")]);
+    // The arrow is filled with the color of the line
+    expect(dict.numbers("IC")).toEqual([0, 0, 1]);
+    expect(dict.dict("BS")?.numbers("D")).toEqual([4, 2]);
+    // It has space for the arrow
+    expect(line.box).toEqual({ x: -1, y: 9, width: 142, height: 42 });
+    expect(lookOf(line)).toContain("2 0 0 2 121 21 cm");
+
+    const plain = annotations.addLine({ from: { x: 0, y: 0 }, to: { x: 10, y: 0 } });
+
+    expect(plain.dict.has("LE")).toBe(false);
+    expect(plain.color).toEqual({ rgb: [0.8784, 0, 0] });
+  });
+
+  it("are areas, with the line around them on both sides of the edge", () => {
+    const { annotations } = newPage();
+    const box = { x: 20, y: 30, width: 60, height: 40 };
+    const square = annotations.addRectangle({ ...box, strokeWidth: 4 });
+    const filled = annotations.addRectangle({ ...box, fill: "#ff0", opacity: 0.5 });
+    const circle = annotations.addEllipse({ x: 50, y: 50, radius: 20, stroke: "#000" });
+
+    expect(square.box).toEqual({ x: 18, y: 28, width: 64, height: 44 });
+    expect(lookOf(square)).toContain("2 2 m");
+    expect(square.dict.has("IC")).toBe(false);
+    expect(filled.box).toEqual(box);
+    // Viewers draw a black line if there is nothing about it
+    expect(filled.dict.array("C")).toEqual([]);
+    expect(filled.dict.number("CA")).toBe(0.5);
+    expect(circle.type).toBe("Circle");
+    expect(circle.box).toEqual({ x: 29.5, y: 29.5, width: 41, height: 41 });
+    expect(annotations.addEllipse({ x: 50, y: 50, radiusX: 9.5, radiusY: 4.5 }).box).toEqual({
+      ...{ x: 40, y: 45, width: 20, height: 10 },
+    });
+  });
+
+  it("are corners, and lines that somebody drew", () => {
+    const { annotations } = newPage();
+    const points = [
+      { x: 20, y: 30 },
+      { x: 60, y: 30 },
+      { x: 60, y: 50 },
+    ];
+    const polygon = annotations.addPolygon(points, { fill: "#fff" });
+    const ink = annotations.addInk([points, [{ x: 5, y: 5 }]], { strokeWidth: 2 });
+
+    expect(polygon.dict.numbers("Vertices")).toEqual([20, 70, 60, 70, 60, 50]);
+    expect(lookOf(polygon)).toContain("40 20 l");
+    expect(ink.dict.array("InkList")).toEqual([
+      [20, 70, 60, 70, 60, 50],
+      [5, 95],
+    ]);
+    expect(ink.box).toEqual({ x: 4, y: 4, width: 57, height: 47 });
+    expect([polygon.type, ink.type]).toEqual(["Polygon", "Ink"]);
+  });
+
+  it("stand where they should on turned pages", () => {
+    const page = newPage(90);
+    const line = page.annotations.addLine({ from: { x: 20, y: 30 }, to: { x: 60, y: 30 } });
+
+    expect(line.box).toEqual({ x: 19.5, y: 29.5, width: 41, height: 1 });
+    // From the top left of what people see
+    expect(line.dict.numbers("L")).toEqual([30, 20, 30, 60]);
+    expect(lookOf(line)).toContain("0.5 0.5 m");
+    expect(lookOf(line)).toContain("40.5 0.5 l");
+  });
+
+  it("have ends of any kind, with a color of their own inside", () => {
+    const { annotations } = newPage();
+    const [from, to] = [
+      { x: 50, y: 50 },
+      { x: 90, y: 50 },
+    ];
+    const ends = [
+      ...(["OpenArrow", "ClosedArrow", "ROpenArrow", "RClosedArrow", "Circle"] as const),
+      ...(["Square", "Diamond", "Butt", "Slash"] as const),
+    ];
+    const lines = ends.map(end => annotations.addLine({ from, to, end, stroke: "#00f" }));
+
+    expect(lines.map(({ dict }) => dict.array("LE")?.[1])).toEqual(
+      ends.map(end => PdfName.of(end)),
+    );
+    expect(new Set(lines.map(line => lookOf(line).join())).size).toBe(ends.length);
+
+    const line = annotations.addLine({ from, to, start: "Circle", stroke: "#00f", fill: "#fff" });
+
+    expect(line.dict.numbers("IC")).toEqual([1, 1, 1]);
+    expect(lookOf(line)).toContain("1 1 1 rg");
+    // Without an end, there is nothing to fill
+    expect(annotations.addLine({ from, to, fill: "#fff" }).dict.has("IC")).toBe(false);
+  });
+
+  // The corners of an arrow are further away from its tip than the line is long
+  it("have all of their arrow in their box, wherever it goes to", () => {
+    const { annotations } = newPage();
+    const from = { x: 100, y: 50 };
+
+    for (const end of ["ClosedArrow", "RClosedArrow"] as const) {
+      for (let angle = 0; angle < 360; angle += 10) {
+        const turn = Matrix.rotate(angle);
+        const to = turn.then(Matrix.translate(100, 50)).apply({ x: 0.1, y: 0 });
+        const { box } = annotations.addLine({ from, to, end });
+
+        for (const [x, y] of [
+          [8, 4.6],
+          [8, -4.6],
+        ]) {
+          // Its line has a sharp corner there, which stands out by its width
+          const far = 1 + 1 / Math.hypot(x, y);
+          const side = end === "ClosedArrow" ? -far : far;
+          const corner = turn.apply({ x: x * side, y: y * side });
+
+          expect(Math.abs(to.x + corner.x - box.x - box.width / 2)).toBeLessThan(box.width / 2);
+          expect(Math.abs(to.y + corner.y - box.y - box.height / 2)).toBeLessThan(box.height / 2);
+        }
+      }
+    }
+  });
+
+  it("are lines with corners, which can have arrows too", () => {
+    const { annotations } = newPage();
+    const points = [
+      { x: 20, y: 30 },
+      { x: 60, y: 30 },
+      { x: 60, y: 70 },
+    ];
+    const line = annotations.addPolyLine(points, { end: "OpenArrow", contents: "Around it" });
+    const { dict } = line;
+
+    expect([line.type, line.contents]).toEqual(["PolyLine", "Around it"]);
+    expect(dict.numbers("Vertices")).toEqual([20, 70, 60, 70, 60, 30]);
+    expect(dict.array("LE")).toEqual([PdfName.of("None"), PdfName.of("OpenArrow")]);
+    // The arrow goes down
+    expect(lookOf(line)).toContain("0 1 -1 0 50.5 50.5 cm");
+
+    const plain = annotations.addPolyLine(points);
+
+    expect(plain.box).toEqual({ x: 15, y: 25, width: 50, height: 50 });
+    expect(plain.dict.has("LE")).toBe(false);
+  });
+
+  // They were twice as wide on this page, and cut off at the edge of their box
+  it("have lines of the right width on pages with large units", () => {
+    const pdf = withAnnotations([], { page: "/UserUnit 2" });
+    const { annotations } = pdf.pages[0];
+    const box = { x: 20, y: 30, width: 60, height: 40 };
+    const square = annotations.addRectangle({ ...box, strokeWidth: 6, dash: [4, 2] });
+    const text = annotations.addTextBox("Hi", { ...box, stroke: "#000", strokeWidth: 3, size: 10 });
+
+    expect(square.dict.dict("BS")?.number("W")).toBe(3);
+    expect(square.dict.dict("BS")?.numbers("D")).toEqual([2, 1]);
+    expect(square.box).toEqual({ x: 17, y: 27, width: 66, height: 46 });
+    expect(lookOf(square)).toContain("6 w");
+    expect(lookOf(square)).toContain("[4 2] 0 d");
+    expect(lookOf(square)).toContain("3 3 m");
+    // Viewers draw the text again when someone changes it
+    expect(text.dict.dict("BS")?.number("W")).toBe(1.5);
+    expect(textOf(text.dict.string("DA")!.bytes)).toBe("/Helv 5 Tf 0 0 0 rg");
+  });
+
+  it("leave out lines without a point, as from a screen that was only touched", () => {
+    const { annotations } = newPage();
+    const ink = annotations.addInk([[], [{ x: 5, y: 5 }], []]);
+
+    expect(ink.dict.array("InkList")).toEqual([[5, 95]]);
+  });
+
+  it("cannot be without a size", () => {
+    const { annotations } = newPage();
+    const [from, to] = [
+      { x: 0, y: 0 },
+      { x: 9, y: 9 },
+    ];
+
+    for (const add of [
+      () => annotations.addLine({ from, to, strokeWidth: -1 }),
+      () => annotations.addLine({ from, to, dash: [0] }),
+      () => annotations.addLine({ from, to: { x: NaN, y: 0 } }),
+      () => annotations.addLine({ from, to, opacity: 2 }),
+      () => annotations.addLine({ from, to, stroke: "#red" }),
+      () => annotations.addEllipse({ x: 9, y: 9, radiusX: 5 }),
+      () => annotations.addPolygon([from, to]),
+      () => annotations.addPolyLine([from]),
+      () => annotations.addInk([]),
+      () => annotations.addInk([[], []]),
+      () => annotations.addNote({ x: NaN, y: 0, contents: "Here" }),
+      () =>
+        annotations.addMarkup(
+          { x: 0, y: 0, width: 5, height: 5 },
+          { style: "highlight" as "Highlight" },
+        ),
+    ]) {
+      expect(add).toThrow(PdfError);
+    }
+
+    expect(annotations.size).toBe(0);
+  });
+});
+
+describe("answers to comments", () => {
+  it("know what they answer", () => {
+    const pdf = withAnnotations([
+      "/Subtype/Highlight/Rect[0 0 9 9]/Contents(Right?)",
+      "/Subtype/Text/Rect[0 0 9 9]/IRT 10 0 R/Contents(Yes)",
+      "/Subtype/Text/Rect[0 0 9 9]/IRT 11 0 R/RT/R/Contents(Thanks)",
+      "/Subtype/Text/Rect[0 0 9 9]/IRT 10 0 R/Contents(No)",
+      // A comment that is made of two parts
+      "/Subtype/Caret/Rect[0 0 9 9]/IRT 10 0 R/RT/Group",
+    ]);
+    const [question, yes, thanks, no, part] = pdf.pages[0].annotations;
+
+    expect(question.replies).toEqual([yes, no]);
+    expect(yes.replies).toEqual([thanks]);
+    expect(thanks.replyTo).toBe(yes);
+    expect(no.replyTo).toBe(question);
+    expect([question.replyTo, part.replyTo]).toEqual([undefined, undefined]);
+
+    question.remove();
+    // It answers a comment that is not there anymore
+    expect(no.replyTo).toBeUndefined();
+    expect(pdf.pages[0].annotations.size).toBe(0);
+  });
+
+  it("are found if comments are no objects of their own", () => {
+    const pdf = withAnnotations(["/Subtype/Text/Rect[0 0 9 9]/IRT 20 0 R"], {
+      objects: { 20: "<</Subtype/Text/Rect[0 0 9 9]>>" },
+    });
+    const { dict, annotations } = pdf.pages[0];
+
+    // What it answers is not on the page
+    expect(only(pdf).replyTo).toBeUndefined();
+
+    dict.set("Annots", [...dict.array("Annots")!, new PdfDict({ Subtype: PdfName.of("Text") })]);
+
+    const [answer, other] = annotations;
+
+    expect(annotations.of(other.dict)).toBe(other);
+    answer.dict.set("IRT", other.dict);
+    expect([answer.replyTo, other.replies]).toEqual([other, [answer]]);
+  });
+
+  // Each of them made a list of all comments, which took 1.5 seconds here, and 2 milliseconds now
+  it("are quick to find among thousands", () => {
+    const pdf = withAnnotations(
+      Array.from({ length: 3000 }, (_, i) =>
+        i === 0 ? "/Subtype/Square/Rect[0 0 9 9]" : "/Subtype/Square/Rect[0 0 9 9]/IRT 10 0 R",
+      ),
+    );
+    const [first, ...others] = pdf.pages[0].annotations;
+
+    expect(first.replies).toHaveLength(others.length);
+
+    const start = performance.now();
+
+    expect(others.every(({ replyTo }) => replyTo === first)).toBe(true);
+    expect(performance.now() - start).toBeLessThan(1000);
   });
 });
 
@@ -306,11 +594,28 @@ describe("changing annotations", () => {
     only(pdf).remove();
 
     expect(page.dict.array("Annots")).toHaveLength(1);
-    expect(only(pdf).type).toBe("link");
+    expect(only(pdf).type).toBe("Link");
 
     only(pdf).remove();
 
     expect(page.dict.has("Annots")).toBe(false);
+  });
+
+  // These stayed on the page, without what they answer
+  it("removes the answers to answers, in any order", () => {
+    const pdf = withAnnotations([
+      "/Subtype/Text/Rect[0 0 9 9]/IRT 11 0 R/Contents(Thanks)/Popup 14 0 R",
+      "/Subtype/Text/Rect[0 0 9 9]/IRT 12 0 R/Contents(Yes)",
+      "/Subtype/Text/Rect[0 0 9 9]/Contents(Is this right?)",
+      "/Subtype/Text/Rect[0 0 9 9]/Contents(Another)",
+      "/Subtype/Popup/Rect[0 0 9 9]/Parent 10 0 R",
+    ]);
+    const [page] = pdf.pages;
+
+    [...page.annotations][2].remove();
+
+    expect(only(pdf).contents).toBe("Another");
+    expect(page.dict.array("Annots")).toHaveLength(1);
   });
 });
 
@@ -364,6 +669,16 @@ describe("flattening annotations", () => {
     });
 
     expect(flattened(pdf)).toContain("/OC /L1 BDC");
+
+    // Those without a look were always seen
+    const line = withAnnotations([`${LINE}/OC 21 0 R`, `${LINE}/F 2`, `${HIGHLIGHT}/F 2`], {
+      objects: { 21: "<</Type/OCG/Name(Draft)>>" },
+    });
+    const content = flattened(line);
+
+    expect(content[2]).toBe("/OC /L1 BDC");
+    expect(content.filter(item => item === "S" || item === "f")).toEqual(["S"]);
+    expect(line.pages[0].annotations.size).toBe(0);
   });
 
   it("makes an object of a drawing that does not say that it is one", () => {
@@ -380,21 +695,119 @@ describe("flattening annotations", () => {
     expect((drawing as PdfStream).dict.get("Subtype")).toBe(PdfName.of("Form"));
   });
 
+  it("takes the answers to a comment and its window away with it", () => {
+    const pdf = withAnnotations(
+      [
+        "/Subtype/Stamp/Rect[0 0 9 9]/AP<</N 20 0 R>>/Popup 11 0 R",
+        "/Subtype/Popup/Rect[0 0 9 9]",
+        "/Subtype/Text/Rect[0 0 9 9]/IRT 10 0 R",
+        "/Subtype/Popup/Rect[0 0 9 9]/Parent 10 0 R",
+        "/Subtype/Text/Rect[0 0 9 9]",
+      ],
+      { objects: { 20: SQUARE } },
+    );
+    const { annotations, dict } = pdf.pages[0];
+
+    // Neither says how it looks
+    expect(annotations.flatten()).toHaveLength(2);
+    expect(dict.array("Annots")?.map(String)).toEqual(["14 0 R"]);
+  });
+
   it("keeps links, and gives back what it cannot draw", () => {
     const pdf = withAnnotations([
       "/Subtype/Link/Rect[0 0 9 9]/A<</S/URI/URI(x)>>",
-      "/Subtype/Ink/Rect[0 0 9 9]",
-      "/Subtype/Highlight/Rect[10 40 90 50]/QuadPoints[10 50 90 50 10 40 90 40]/C[0 1 0]",
+      "/Subtype/Text/Rect[0 0 9 9]",
+      // The measures of a drawing, with lines and a text that the file does not have
+      `${LINE}/LL 10`,
+      `${LINE}/Cap true/Contents(5 m)`,
+      `${HIGHLIGHT}/C[0 1 0]`,
     ]);
     const [page] = pdf.pages;
+    const left = ["Text", "Line", "Line"];
 
-    expect(page.annotations.flatten().map(({ type }) => type)).toEqual(["ink"]);
-    expect([...page.annotations].map(({ type }) => type)).toEqual(["link", "ink"]);
+    expect(page.annotations.flatten().map(({ type }) => type)).toEqual(left);
+    expect([...page.annotations].map(({ type }) => type)).toEqual(["Link", ...left]);
 
     pdf.save();
 
     // The program that made the highlight left it to viewers how it looks
     expect(textOf(pageContent(page.dict))).toContain("0 1 0 rg\n10 50 m\n90 50 l\n90 60 l");
+  });
+});
+
+describe("shapes that do not say how they look", () => {
+  /** What is drawn for one, without what is around it */
+  const drawn = (source: string): string[] =>
+    flattened(withAnnotations([source])).filter(line => !/^[qQ]$|^1 0 0 -1 0 100 cm$/.test(line));
+
+  it("are areas with an edge that stays inside", () => {
+    const box = "/Rect[10 20 60 40]/RD[1 2 3 4]/C[1 0 0]/IC[0 1 0]/BS<</W 2/S/D/D[4 2]>>";
+    const look = ["0 1 0 rg", "1 0 0 RG", "2 w", "[4 2] 0 d"];
+
+    expect(drawn(`/Subtype/Square${box}`)).toEqual([
+      ...look,
+      // From 11 to 57, and from 24 to 38, less half of the edge on all sides
+      ...["12 63 m", "56 63 l", "56 75 l", "12 75 l", "h", "B"],
+    ]);
+
+    const circle = drawn(`/Subtype/Circle${box}`);
+
+    expect(circle.slice(0, 5)).toEqual([...look, "12 69 m"]);
+    expect(circle.filter(line => line.endsWith(" c")).map(line => line.slice(-7))).toEqual([
+      ...["34 63 c", "56 69 c", "34 75 c", "12 69 c"],
+    ]);
+    expect(drawn("/Subtype/Square/Rect[10 20 60 40]/C[]")).toEqual([]);
+    expect(drawn("/Subtype/Square/Rect[10 20 11 21]/BS<</W 9>>")).toEqual([]);
+  });
+
+  it("are as large as the units of their page say", () => {
+    const pdf = withAnnotations(["/Subtype/Square/Rect[10 20 60 40]/BS<</W 2/S/D/D[4]>>"]);
+
+    pdf.pages[0].dict.set("UserUnit", 3);
+
+    // The page is 300 points high
+    expect(flattened(pdf).join(" ")).toContain(
+      "6 w [12] 0 d 33 183 m 177 183 l 177 237 l 33 237 l h S",
+    );
+  });
+
+  it("are lines through points", () => {
+    const points = "10 10 60 10 60 60";
+    const path = ["10 90 m", "60 90 l", "60 40 l"];
+
+    expect(drawn(`/Subtype/Polygon/Vertices[${points}]/IC[1]`)).toEqual([
+      ...["1 g", "0 0 0 RG", ...path, "h", "B"],
+    ]);
+    expect(drawn(`/Subtype/PolyLine/Vertices[${points}]/Border[0 0 3[2]]`)).toEqual([
+      ...["0 0 0 RG", "3 w", "[2] 0 d", ...path, "S"],
+    ]);
+    // Several lines, of which one is a dot, and one is damaged
+    expect(drawn(`/Subtype/Ink/InkList[[${points}][5 5]null]/C[0]/IC[1]`)).toEqual([
+      ...["0 G", "1 J", "1 j", ...path, "S"],
+      ...["0 G", "1 J", "1 j", "5 95 m", "5.01 95 l", "S"],
+    ]);
+  });
+
+  it("have arrows and other signs at the ends of lines", () => {
+    expect(drawn(`${LINE}/LE[/OpenArrow/ClosedArrow]/BS<</W 2>>/IC[1 0 0]`)).toEqual([
+      // An arrow that is closed covers the end of the line
+      ...["0 0 0 RG", "2 w", "10 50 m", "94 50 l", "S"],
+      ...["-2 0 0 -2 10 50 cm", "0 0 0 RG", "-8 -4.6 m", "0 0 l", "-8 4.6 l", "S"],
+      ...["2 0 0 2 110 50 cm", "1 0 0 rg", "0 0 0 RG", "-8 -4.6 m", "0 0 l", "-8 4.6 l", "h", "B"],
+    ]);
+    // It points to where the line comes from, on a page that has its top at 100
+    expect(drawn("/Subtype/PolyLine/Vertices[10 10 60 10 60 60]/LE[/None/Slash]")).toContain(
+      "0 -1 1 0 60 40 cm",
+    );
+    expect(drawn(`${LINE}/LE[/Circle/Unknown]`)).toContain("13 50 m");
+  });
+
+  it("may have more color than there is", () => {
+    // Flattening them was an error, and that of the whole document with them
+    expect(drawn(`${LINE}/C[255 0 -1]/CA 2/Border[0 0 1[0 0]]`)).toEqual([
+      ...["1 0 0 RG", "10 50 m", "110 50 l", "S"],
+    ]);
+    expect(drawn(`${HIGHLIGHT}/C[255 255 0]/CA 2`)).toContain("1 1 0 rg");
   });
 });
 
