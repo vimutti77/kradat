@@ -4,6 +4,7 @@
  */
 
 import { PdfError } from "../syntax/errors";
+import { readNameTree, writeNameTree } from "../syntax/name-tree";
 import { visitNumberTree } from "../syntax/number-tree";
 import type { ObjectStore } from "../syntax/store";
 import {
@@ -21,7 +22,10 @@ import type { ContentWriter } from "./content";
 import type { Pending } from "./context";
 import { type Box, boxAround, boxFromArray, boxToArray, Matrix } from "./matrix";
 
-/** The names are those of PDF files (14.8.4). `Lbl` is what stands in front of an item of a list. */
+/**
+ * The names are those of PDF files (14.8.4). `Lbl` is what stands in front of an item of a list, and
+ * `TOC` is a table of contents.
+ */
 export type TagName =
   | "Sect"
   | "Div"
@@ -33,6 +37,8 @@ export type TagName =
   | "H6"
   | "P"
   | "BlockQuote"
+  | "TOC"
+  | "TOCI"
   | "L"
   | "LI"
   | "Lbl"
@@ -47,6 +53,8 @@ export type TagName =
   | "TD"
   | "Figure"
   | "Span"
+  | "Reference"
+  | "Note"
   | "Link"
   | "Code";
 
@@ -64,8 +72,9 @@ export type ListNumbering =
 
 /** A tag with more than its name. */
 export interface TagOptions {
+  /** What it is, such as `H1` for a title */
   name: TagName;
-  /** The language, if it is not the one of the document, such as `th` */
+  /** Such as `th`. Defaults to the one of the document */
   language?: string;
   /** For `L`: what is in front of its items. Defaults to `Disc` */
   numbering?: ListNumbering;
@@ -98,6 +107,9 @@ interface Kind {
   inside?: readonly TagName[];
   /** What text in it is, if it cannot have text of its own */
   text?: TagName;
+  /** For items: what everything is in together, except for what is `besides` it */
+  body?: TagName;
+  besides?: readonly TagName[];
 }
 
 const ROWS = ["Table", "THead", "TBody", "TFoot"] as const;
@@ -113,12 +125,14 @@ const KINDS: Record<TagName, Kind> = {
   H6: {},
   P: {},
   BlockQuote: { text: "P" },
+  TOC: { text: "TOCI", besides: ["TOC"] },
+  TOCI: { inside: ["TOC"], body: "Reference", besides: ["Lbl", "P", "TOC"] },
   L: { text: "LI" },
-  LI: { inside: ["L"] },
-  Lbl: { inside: ["LI"] },
+  LI: { inside: ["L"], body: "LBody", besides: ["Lbl"] },
+  Lbl: { inside: ["LI", "TOCI", "Note"] },
   LBody: { inside: ["LI"] },
   Table: { text: "P" },
-  Caption: { inside: ["Table", "L"] },
+  Caption: { inside: ["Table", "L", "TOC"] },
   THead: { inside: ["Table"], text: "P" },
   TBody: { inside: ["Table"], text: "P" },
   TFoot: { inside: ["Table"], text: "P" },
@@ -127,6 +141,8 @@ const KINDS: Record<TagName, Kind> = {
   TD: { inside: ["TR"] },
   Figure: {},
   Span: {},
+  Reference: {},
+  Note: {},
   Link: {},
   Code: {},
 };
@@ -134,11 +150,11 @@ const KINDS: Record<TagName, Kind> = {
 const isTagName = (name: string): name is TagName => Object.hasOwn(KINDS, name);
 
 /** What has only the tags that name it in `inside` */
-const STRICT: ReadonlySet<TagName | undefined> = new Set<TagName>(["L", ...ROWS, "TR"]);
+const STRICT: ReadonlySet<TagName | undefined> = new Set<TagName>(ROWS);
 
 /** What puts everything else into an item or a cell of its own */
-const isListOrRow = (name: TagName | undefined): name is "L" | "TR" =>
-  name === "L" || name === "TR";
+const isListOrRow = (name: TagName | undefined): name is "TOC" | "L" | "TR" =>
+  name === "TOC" || name === "L" || name === "TR";
 
 /**
  * More parts than any page has. The numbers of damaged files can be much higher, and each of those
@@ -151,7 +167,7 @@ const FOR_ANNOTATIONS = new Set(["Annot", "Form", "Link"]);
 
 /** A part of the structure of a document. */
 export class PdfTag {
-  /** What an item of a list says, without its label (14.8.4.3.3) */
+  /** What an item says, without its label (14.8.4.3.3), or where one of a table of contents leads to */
   private lazyBody: PdfTag | undefined;
 
   /** @internal */
@@ -160,14 +176,17 @@ export class PdfTag {
     readonly tree: TagTree,
     /** The object of the tag, for what this class does not cover */
     readonly dict: PdfDict,
+    /** The reference to its object */
     readonly ref: PdfRef,
     /** Undefined for the document itself */
     readonly name?: TagName,
   ) {}
 
   /**
-   * Add a tag inside of this one, behind those that it has. In a list or a row, everything else gets
-   * an item or a cell of its own.
+   * Add a tag inside of this one, behind those that it has. In a list, a row or a table of contents,
+   * everything else gets an item or a cell of its own.
+   *
+   * @param tag Its name, or an object with the name and more about it
    */
   add(tag: TagName | TagOptions): PdfTag {
     const options = typeof tag === "string" ? { name: tag } : tag;
@@ -178,21 +197,22 @@ export class PdfTag {
     }
 
     const { inside } = KINDS[name];
+    const { body, besides } = this.kind;
     const Lang = language === undefined ? undefined : PdfString.ofText(language);
 
-    if (this.name === "LI" && name !== "Lbl") {
-      if (name !== "LBody") {
-        return this.body.add(options);
+    if (body && !besides?.includes(name)) {
+      if (name !== body) {
+        return this.body!.add(options);
       }
 
       if (Lang) {
-        this.body.dict.set("Lang", Lang);
+        this.body!.dict.set("Lang", Lang);
       }
 
-      return this.body;
+      return this.body!;
     }
 
-    if (!inside && isListOrRow(this.name)) {
+    if (!inside && isListOrRow(this.name) && !besides?.includes(name)) {
       return this.add(KINDS[this.name].text!).add(options);
     }
 
@@ -204,7 +224,14 @@ export class PdfTag {
       this.checkContent(`the tag "${name}"`);
     }
 
-    return this.addElement(name, { Lang, A });
+    const added = this.addElement(name, { Lang, A });
+
+    if (name === "Note") {
+      // PDF/UA asks for a name, so that what leads to it can say which one it is (ISO 14289-1, 7.9)
+      added.dict.set("ID", PdfString.ofText(this.tree.addName(`Note-${added.ref.num}`, added.ref)));
+    }
+
+    return added;
   }
 
   /** @internal Add an element for an annotation that is in this tag. */
@@ -213,7 +240,7 @@ export class PdfTag {
       return this;
     }
 
-    if (this.name === "LI") {
+    if (this.body) {
       return this.body.forAnnotation(type);
     }
 
@@ -283,7 +310,7 @@ export class PdfTag {
   checkContent(what: string): void {
     const { name } = this;
 
-    if (STRICT.has(name) && !isListOrRow(name)) {
+    if (STRICT.has(name)) {
       const parts = Object.entries(KINDS).filter(([, { inside }]) => inside?.includes(name!));
 
       this.tree.misplaced(
@@ -302,17 +329,23 @@ export class PdfTag {
 
   /** The tag for text that is drawn in this one */
   private get forText(): PdfTag {
-    if (this.name === "LI") {
+    if (this.body) {
       return this.body;
     }
 
-    const text = this.name ? KINDS[this.name].text : this === this.tree.root ? "P" : undefined;
+    const text = this === this.tree.root ? "P" : this.kind.text;
 
     return text ? this.add(text).forText : this;
   }
 
-  private get body(): PdfTag {
-    return (this.lazyBody ??= this.addElement("LBody"));
+  private get kind(): Kind {
+    return this.name ? KINDS[this.name] : {};
+  }
+
+  private get body(): PdfTag | undefined {
+    const { body } = this.kind;
+
+    return body && (this.lazyBody ??= this.addElement(body));
   }
 }
 
@@ -513,6 +546,9 @@ export class TagTree implements Pending {
   /** What the numbers of pages, objects and annotations lead to (14.7.4.4) */
   private lazyNumbers: Map<number, PdfValue> | undefined;
   private nextNumber = 0;
+  /** Elements that have a name of their own (14.7.2) */
+  private lazyNames: Map<string, PdfValue> | undefined;
+  private hasNewNames = false;
   private readonly parentTree = new PdfDict();
   /** Whether pages or annotations were removed that elements can still have */
   private isOutdated = false;
@@ -598,6 +634,22 @@ export class TagTree implements Pending {
     return number;
   }
 
+  /** Give a name to an element. It gets another one if there is an element with that name. */
+  addName(wanted: string, element: PdfRef): string {
+    const { names } = this;
+    let name = wanted;
+
+    for (let i = 2; names.has(name); i++) {
+      name = `${wanted}-${i}`;
+    }
+
+    names.set(name, element);
+    this.hasNewNames = true;
+    this.context.changed(this);
+
+    return name;
+  }
+
   /**
    * Give an annotation of a page its place among the tags (14.7.4.3), in a tag for which
    * `checkAnnotation()` was called.
@@ -649,7 +701,13 @@ export class TagTree implements Pending {
     const parent = dict.dict("P");
 
     if (this.gone.delete(dict) && parent) {
+      const name = dict.text("ID");
+
       new PdfTag(this, parent, dict.ref("P") ?? this.objects.add(parent)).push(ref);
+
+      if (name !== undefined) {
+        dict.set("ID", PdfString.ofText(this.addName(name, ref)));
+      }
     }
   }
 
@@ -661,6 +719,13 @@ export class TagTree implements Pending {
       this.isOutdated = false;
       this.tidy();
       this.forgetGone();
+    }
+
+    if (this.hasNewNames) {
+      const names = writeNameTree(objects, this.names);
+
+      this.hasNewNames = false;
+      dict.set("IDTree", names && objects.add(names));
     }
 
     if (dict.dict("ParentTree") !== this.parentTree) {
@@ -684,6 +749,10 @@ export class TagTree implements Pending {
     }
 
     return this.lazyNumbers;
+  }
+
+  private get names(): Map<string, PdfValue> {
+    return (this.lazyNames ??= readNameTree(this.dict.dict("IDTree")));
   }
 
   /** Take away what was on pages that are gone, and annotations that are gone. */
@@ -788,6 +857,13 @@ export class TagTree implements Pending {
 
       return !dict || this.gone.has(dict);
     };
+
+    for (const [name, value] of this.names) {
+      if (isGone(value)) {
+        this.names.delete(name);
+        this.hasNewNames = true;
+      }
+    }
 
     for (const [number, value] of this.numbers) {
       const target = deref(value);

@@ -1,25 +1,31 @@
 import type { Destination } from "../annotations/destination";
 import { destinationOf, setTarget, urlOf } from "../annotations/target";
 import { type Color, colorFrom, componentsOf } from "../graphics/color";
+import type { Reporter } from "../syntax/errors";
 import type { ObjectStore } from "../syntax/store";
 import { PdfDict, PdfName, PdfString } from "../syntax/values";
 import type { PdfPage } from "./page";
 
 /** A bookmark leads to a place in the document, or to a web address. */
 export interface BookmarkOptions extends Partial<Destination> {
+  /** The text that viewers show */
   title: string;
+  /** The web address that it leads to, if it is not a `page` of the document */
   url?: string;
+  /** Whether the text is bold. Defaults to false for new ones */
   bold?: boolean;
+  /** Whether the text is italic. Defaults to false for new ones */
   italic?: boolean;
+  /** The color of the text. Without it, viewers use their own */
   color?: Color;
   /** Whether to show the bookmarks below this one. Defaults to true */
   open?: boolean;
-  /** Put it in front of this one, instead of at the end */
+  /** Put it in front of this one. Without it, it comes to the end */
   before?: PdfBookmark;
 }
 
 /** What bookmarks need to know of their document */
-interface Context {
+interface Context extends Reporter {
   objects: ObjectStore;
   catalog: PdfDict;
   pages: () => readonly PdfPage[];
@@ -30,32 +36,45 @@ const BOLD = 2;
 
 /** A list of bookmarks: those of a document, or those below another one (12.3.3). */
 abstract class BookmarkList implements Iterable<PdfBookmark> {
+  /**
+   * Which list each bookmark is in, as far as they were read. Lists of damaged files can have the
+   * same bookmarks, or even themselves. To go through all of them would then never end
+   */
+  protected owners: WeakMap<PdfDict, PdfDict>;
+
   /** @internal */
   constructor(
     protected readonly context: Context,
     protected readonly parent: BookmarkList | undefined,
-  ) {}
+  ) {
+    this.owners = parent?.owners ?? new WeakMap();
+  }
 
   /** The dictionary that the bookmarks hang on. */
   abstract get dict(): PdfDict;
 
   /** The bookmarks at this level. */
   get children(): PdfBookmark[] {
-    const children: PdfBookmark[] = [];
-    const seen = new Set<PdfDict>();
+    const { dict, owners } = this;
+    const found = new Set<PdfDict>();
 
-    for (let item = this.dict.dict("First"); item && !seen.has(item); item = item.dict("Next")) {
-      seen.add(item);
-      children.push(new PdfBookmark(this.context, this, item));
+    for (let item = dict.dict("First"); item && !found.has(item); item = item.dict("Next")) {
+      if ((owners.get(item) ?? dict) !== dict) {
+        break;
+      }
+
+      owners.set(item, dict);
+      found.add(item);
     }
 
-    return children;
+    return [...found].map(item => new PdfBookmark(this.context, this, item));
   }
 
   [Symbol.iterator](): Iterator<PdfBookmark> {
     return this.children[Symbol.iterator]();
   }
 
+  /** Add a bookmark to this level. It leads to a `page`, or to a `url`. */
   add({ title, before, open = true, ...options }: BookmarkOptions): PdfBookmark {
     const { objects } = this.context;
     const { dict } = this;
@@ -120,15 +139,24 @@ export class PdfBookmarks extends BookmarkList {
 
   override get children(): PdfBookmark[] {
     // Reading should not add anything to the document
-    return this.context.catalog.dict("Outlines") ? super.children : [];
+    if (!this.context.catalog.dict("Outlines")) {
+      return [];
+    }
+
+    // Whoever starts from here sees everything as it is now
+    this.owners = new WeakMap([[this.dict, this.dict]]);
+
+    return super.children;
   }
 }
 
+/** A bookmark. It can have others below it. */
 export class PdfBookmark extends BookmarkList {
   /** @internal */
   constructor(
     context: Context,
     parent: BookmarkList,
+    /** The object of the bookmark, for what this class does not cover */
     readonly dict: PdfDict,
     /** Whether to open it when it gets children. The file says so only when there are any */
     private opensLater = true,
@@ -136,6 +164,7 @@ export class PdfBookmark extends BookmarkList {
     super(context, parent);
   }
 
+  /** The text that viewers show. */
   get title(): string {
     return this.dict.text("Title") ?? "";
   }
@@ -154,14 +183,17 @@ export class PdfBookmark extends BookmarkList {
     return urlOf(this.dict);
   }
 
+  /** Whether the text is bold. Change it with `set()`. */
   get bold(): boolean {
     return ((this.dict.number("F") ?? 0) & BOLD) !== 0;
   }
 
+  /** Whether the text is italic. Change it with `set()`. */
   get italic(): boolean {
     return ((this.dict.number("F") ?? 0) & ITALIC) !== 0;
   }
 
+  /** The color of the text, if the file says one. Change it with `set()`. */
   get color(): Color | undefined {
     return colorFrom(this.dict.numbers("C"));
   }
@@ -185,7 +217,7 @@ export class PdfBookmark extends BookmarkList {
     }
   }
 
-  /** Change where it leads to, or how it looks. */
+  /** Change where it leads to, or how it looks. What you leave out stays as it is. */
   set(options: Omit<BookmarkOptions, "title" | "before" | "open">): void {
     const { page, x, y, fit, zoom, url, bold, italic, color } = options;
     const { dict } = this;
@@ -203,7 +235,7 @@ export class PdfBookmark extends BookmarkList {
     }
 
     if (color !== undefined) {
-      const components = componentsOf(color);
+      const components = componentsOf(color, this.context);
 
       // Only RGB is possible here
       dict.set("C", components.length === 3 ? [...components] : toRgb(components));

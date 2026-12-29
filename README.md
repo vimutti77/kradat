@@ -24,7 +24,7 @@ npm install kradat
 
 It needs Bun, Node.js 22 or a browser from the middle of 2023, or later ones. The types are for TypeScript 5.7
 or later. Until version 1.0, the API can still change. The
-[roadmap](https://vimutti77.github.io/kradat/reference/roadmap.html) says what comes next.
+[roadmap](https://vimutti77.github.io/kradat/roadmap.html) says what comes next.
 
 ## Examples
 
@@ -137,7 +137,7 @@ it, or only through its low-level objects.
 | Draw HTML                         | –       | –                | –                  | –                         | –                  | in browsers    |
 | PDF/A                             | ✓       | –                | –                  | ✓                         | ✓                  | –              |
 | Tags for screen readers           | ✓       | –                | –                  | –                         | ✓                  | –              |
-| Size in browsers, with fonts      | 148 KB  | 259 KB           | 502 KB             | 399 KB                    | 229 KB             | 131 KB         |
+| Size in browsers, with fonts      | 152 KB  | 259 KB           | 502 KB             | 399 KB                    | 229 KB             | 131 KB         |
 
 Compared in December 2026, with LibPDF 0.5.4, pdf-lib 1.17.1, @cantoo/pdf-lib 2.11.1, PDFKit 0.21.0 and jsPDF 4.2.1.
 The size is that of the code for writing with a font file, minified and compressed with gzip.
@@ -156,7 +156,7 @@ Is something wrong or out of date? [Tell us](https://github.com/vimutti77/kradat
 
 **[Get started](https://vimutti77.github.io/kradat/get-started.html)**: make your first document, step by step
 
-**[API](https://vimutti77.github.io/kradat/reference/api.html)**: everything that there is, on one page
+**[API](https://vimutti77.github.io/kradat/api/)**: everything that there is, on one page
 
 Guides:
 

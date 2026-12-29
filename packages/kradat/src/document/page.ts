@@ -3,9 +3,10 @@ import { Canvas, type DrawingTarget, type PlacedLink, type Placement } from "../
 import { type Box, boxFromArray, boxToArray, intersect, Matrix } from "../graphics/matrix";
 import { type PageImage, readImages } from "../graphics/page-image";
 import type { WalkOptions } from "../graphics/walk-content";
+import { reportValue } from "../syntax/errors";
 import { PdfDict, PdfName, type PdfRef, PdfStream, type PdfValue } from "../syntax/values";
 import { joinAccents } from "../text/accents";
-import { PageText, quadsOf } from "../text/page-text";
+import { PageText, quadsOf, type ReadTextOptions } from "../text/page-text";
 import { readGlyphs } from "../text/read-glyphs";
 import type { DocumentContext } from "./context";
 import { copyLayers, PdfLayers } from "./layers";
@@ -21,6 +22,7 @@ import { labelAt } from "./page-labels";
 import { sizeOf } from "./page-size";
 import type { PageEntry } from "./page-tree";
 
+/** How far viewers turn a page, clockwise, in degrees. */
 export type Rotation = 0 | 90 | 180 | 270;
 
 /**
@@ -58,6 +60,7 @@ export class PdfPage extends Canvas {
     return this.entry.dict;
   }
 
+  /** The reference to the object of the page. */
   get ref(): PdfRef {
     return this.entry.ref;
   }
@@ -159,8 +162,10 @@ export class PdfPage extends Canvas {
   }
 
   /**
-   * Draw a page of this document or of another one, as it looks now. Links, form fields and
-   * other annotations do not come along. Gives the box that it takes.
+   * Draw a page of this document or of another one, as it looks now. Links, form fields and other
+   * annotations do not come along. Gives the box that it takes.
+   *
+   * @param page The page to draw. Without a size, it is as large as it is itself
    */
   drawPage(page: PdfPage, placement: Placement): Box {
     const { width, height } = page;
@@ -180,10 +185,23 @@ export class PdfPage extends Canvas {
    * Read the text that the page shows, as it is now, with the positions of all of it. Text
    * in hidden layers, form fields and other annotations is not part of it.
    */
-  readText(): PageText {
+  readText({ columns = true }: ReadTextOptions = {}): PageText {
     const { fontCache: fonts } = this.context;
+    let effortLimit = typeof columns === "object" ? columns.searchEffortLimit : undefined;
 
-    return new PageText(joinAccents(readGlyphs(this.shownContent, { ...this.walkOptions, fonts })));
+    if (effortLimit !== undefined && !(effortLimit >= 0)) {
+      reportValue(
+        this.context,
+        `The searchEffortLimit for columns cannot be ${effortLimit}`,
+        ". It is the usual one",
+      );
+      effortLimit = undefined;
+    }
+
+    return new PageText(
+      joinAccents(readGlyphs(this.shownContent, { ...this.walkOptions, fonts })),
+      columns === false ? 0 : effortLimit,
+    );
   }
 
   /**

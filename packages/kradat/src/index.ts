@@ -8,10 +8,14 @@ export type {
 } from "./annotations/annotation";
 export type {
   CommentOptions,
+  LineCommentOptions,
+  LineEnd,
   LinkOptions,
   MarkupOptions,
   NoteOptions,
+  OutlineOptions,
   PdfAnnotations,
+  ShapeCommentOptions,
   StampOptions,
   TextBoxOptions,
 } from "./annotations/annotations";
@@ -132,4 +136,12 @@ export {
   type PdfValue,
 } from "./syntax/values";
 export type { FindOptions } from "./text/find-text";
-export type { Area, PageText, PageTextLine, PageTextSpan, Quad, TextMatch } from "./text/page-text";
+export type {
+  Area,
+  PageText,
+  PageTextLine,
+  PageTextSpan,
+  Quad,
+  ReadTextOptions,
+  TextMatch,
+} from "./text/page-text";

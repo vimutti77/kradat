@@ -21,6 +21,7 @@ export class PageImage {
   readonly quad: Quad;
   /** In pixels, as it is stored */
   readonly width: number;
+  /** In pixels, as it is stored */
   readonly height: number;
   /** The same for all places that show the same image. Images inside of the content have none */
   readonly ref: PdfRef | undefined;

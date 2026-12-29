@@ -20,6 +20,29 @@ read as well, which is from right to left on the page. A `box` has `x`, `y`, `wi
 `height` on the page, counted from its top left corner. A `quad` has the four corners, for text that
 is turned.
 
+## Columns and tables
+
+A PDF file only says where each letter is, and not what belongs together. So Kradat looks at the gaps: with sentences on
+both sides, it reads one column after the other, and with short texts, row by row. If you know what is on the page, you
+can say so:
+
+```ts
+// An invoice or a report: each row of the table is one line
+const { lines } = page.readText({ columns: false });
+```
+
+This is also the fastest. The other way round, a page with a very large table can have so many gaps that it would take
+minutes to look at all of them. So there is a limit, and what is left then is read as a table. It is 50,000, which is
+enough for nearly all pages. If text in many columns is still read row by row, set a higher one:
+
+```ts
+const { text } = page.readText({ columns: { searchEffortLimit: 500_000 } });
+```
+
+The limit counts the pieces of text that Kradat looks at, and not the time, so that slow and fast computers read the
+same. `pdf.find()` always reads pages in the usual way. To find something with other options, use
+`page.readText(options).find()`.
+
 ## Find text
 
 `pdf.find()` looks on all pages, and `page.readText().find()` on one:

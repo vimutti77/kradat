@@ -12,9 +12,9 @@ export type PageLabelStyle =
 export interface PageLabels {
   /** The first of the pages, counted from 0 */
   from: number;
-  /** Defaults to `Decimal` */
+  /** How the numbers are written. Defaults to `Decimal` */
   style?: PageLabelStyle;
-  /** A text in front of each number */
+  /** A text in front of each number, such as `A-`. Without it, there is none */
   prefix?: string;
   /** The number of the first page. Defaults to 1 */
   start?: number;

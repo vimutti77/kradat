@@ -1,5 +1,6 @@
 import type { TextDirection } from "../fonts/bidi";
 import { PdfForm } from "../forms/form";
+import { findNoPlace } from "../graphics/content";
 import { PdfStamp } from "../graphics/stamp";
 import type { PdfTag } from "../graphics/tags";
 import {
@@ -11,10 +12,18 @@ import {
 } from "../graphics/text-layout";
 import type { PdfPlugin } from "../plugins/plugins";
 import { plainBytes, randomBytes } from "../syntax/bytes";
-import { PdfError } from "../syntax/errors";
+import { PdfError, reportValue } from "../syntax/errors";
 import { type EncryptOptions, type Permissions, Security } from "../syntax/security";
 import { ObjectStore } from "../syntax/store";
-import { deref, PdfDict, PdfName, PdfRef, PdfString } from "../syntax/values";
+import {
+  deref,
+  PdfDict,
+  PdfName,
+  type PdfRef,
+  PdfString,
+  type PdfValue,
+  toDict,
+} from "../syntax/values";
 import { writeFile, writeUpdate, type WrittenFile } from "../syntax/writer";
 import type { FindOptions } from "../text/find-text";
 import type { TextMatch } from "../text/page-text";
@@ -54,7 +63,7 @@ export interface CreateOptions {
   onError?: (error: PdfError) => void;
   /**
    * Whether the document says what each part of a page is, such as a title or a paragraph, so that
-   * screen readers can read it. See `tags`.
+   * screen readers can read it. See `tags`. Defaults to false
    */
   tagged?: boolean;
   /**
@@ -77,9 +86,11 @@ export interface LoadOptions extends Omit<CreateOptions, "tagged"> {
 }
 
 export interface AddPageOptions {
-  /** Defaults to `a4` */
+  /** The size of the paper: a name, or a width and a height in points. Defaults to `a4` */
   size?: PageSize;
+  /** Whether the longer side is at the top. Defaults to false */
   landscape?: boolean;
+  /** How far viewers turn the page, clockwise, in degrees. Defaults to 0 */
   rotation?: Rotation;
   /** Where to put the page: 0 makes it the first one. Defaults to the end */
   at?: number;
@@ -105,6 +116,7 @@ export interface SaveOptions {
 
 /** Text that was found in a document. */
 export interface PageMatch extends TextMatch {
+  /** The page that it is on */
   readonly page: PdfPage;
 }
 
@@ -118,6 +130,7 @@ export interface Protection {
 
 /** A PDF document. */
 export class PdfDocument {
+  /** What the document says about itself, such as its title */
   readonly info: PdfInfo;
   /** The files in the document */
   readonly attachments: PdfAttachments;
@@ -148,7 +161,10 @@ export class PdfDocument {
 
     this.info = new PdfInfo(objects, catalog);
     this.attachments = new PdfAttachments(context, catalog);
-    this.bookmarks = new PdfBookmarks({ objects, catalog, pages: () => this.pages });
+    this.bookmarks = new PdfBookmarks({
+      ...{ objects, catalog, pages: () => this.pages },
+      report: (...about) => context.report(...about),
+    });
     this.layers = new PdfLayers(objects, catalog);
     this.form = new PdfForm(context);
     this.security = objects.security;
@@ -161,8 +177,10 @@ export class PdfDocument {
   /**
    * Open a document.
    *
-   * Throws a `PdfError` with the code `password` if it needs one, or another one than
-   * was given, and with `invalid-file` if the file is not a PDF.
+   * Throws a `PdfError` with the code `password` if it needs one, or another one than was given,
+   * and with `invalid-file` if the file is not a PDF.
+   *
+   * @param file The bytes of a PDF file
    */
   static load(file: Uint8Array | ArrayBuffer, options: LoadOptions = {}): PdfDocument {
     const bytes = plainBytes(file);
@@ -173,7 +191,9 @@ export class PdfDocument {
   /**
    * Make one document of several. Each keeps the numbers that viewers show for its pages, if one of
    * them has others than 1, 2, 3. With `continuePageLabels`, the others go on with those of the
-   * first.
+   * first. Pictures and fonts that are the same in several of them are in it only once.
+   *
+   * @param sources Files, or documents that are open, in this order
    */
   static merge(
     sources: ReadonlyArray<PdfDocument | Uint8Array | ArrayBuffer>,
@@ -234,6 +254,7 @@ export class PdfDocument {
     return catalog;
   }
 
+  /** All pages, in their order. Change it with `addPage()`, `movePage()` and `removePage()`. */
   get pages(): readonly PdfPage[] {
     this.isListShared = true;
 
@@ -354,7 +375,11 @@ export class PdfDocument {
     return this.insertPage(this.store.add(dict), dict, at);
   }
 
-  /** Remove a page. What only this page used is left out when the document is saved. */
+  /**
+   * Remove a page. What only this page used is left out when the document is saved.
+   *
+   * @param page The page, or its place: 0 is the first one
+   */
   removePage(page: PdfPage | number): void {
     const index = this.indexOf(page);
     const removed = this.pageList[index];
@@ -377,7 +402,11 @@ export class PdfDocument {
     }
   }
 
-  /** Move a page. The index is the one that it has afterwards. */
+  /**
+   * Move a page.
+   *
+   * @param to The place that it has afterwards: 0 is the first one
+   */
   movePage(page: PdfPage | number, to: number): void {
     const index = this.indexOf(page);
 
@@ -394,6 +423,8 @@ export class PdfDocument {
    * Copy the pages of another document to this one, with their links, comments, form fields,
    * layers, bookmarks and numbers. The attachments come along if all pages do. Signatures do not,
    * because they are only valid in the document that was signed.
+   *
+   * @param source The document to copy from, which stays as it is
    */
   addPagesFrom(source: PdfDocument, options: AddPagesFromOptions = {}): AddedPages {
     const { pages = [...source.pages.keys()] } = options;
@@ -418,12 +449,19 @@ export class PdfDocument {
   }
 
   /**
-   * Make a new document from some of the pages. Page 5 of a book with numbers of its own stays
-   * page 5 for viewers. With `keepPageLabels: false`, it is page 1.
+   * Make a new document from some of the pages. Page 5 of a book with numbers of its own stays page
+   * 5 for viewers. With `keepPageLabels: false`, it is page 1.
+   *
+   * @param pages The places of the pages to take, in this order: 0 is the first one
    */
   extractPages(
     pages: readonly number[],
-    { keepPageLabels = true }: { keepPageLabels?: boolean } = {},
+    {
+      keepPageLabels = true,
+    }: {
+      /** Whether viewers show the same numbers as before for the pages. Defaults to true */
+      keepPageLabels?: boolean;
+    } = {},
   ): PdfDocument {
     const pdf = PdfDocument.create();
 
@@ -441,7 +479,11 @@ export class PdfDocument {
     return layoutText(content, options, this.context);
   }
 
-  /** Find text on all pages. See `find()` of `PageText`, which does it for one page. */
+  /**
+   * Find text on all pages. See `find()` of `PageText`, which does it for one page.
+   *
+   * @param query The text, or a regular expression
+   */
   find(query: string | RegExp, options?: FindOptions): PageMatch[] {
     return this.pageList.flatMap(page =>
       page
@@ -452,8 +494,24 @@ export class PdfDocument {
   }
 
   /** Make a drawing that can be used on many pages, such as a logo or a watermark. */
-  createStamp({ width, height }: { width: number; height: number }): PdfStamp {
-    return new PdfStamp(this.context, width, height);
+  createStamp({
+    width,
+    height,
+  }: {
+    /** In points */
+    width: number;
+    /** In points */
+    height: number;
+  }): PdfStamp {
+    const { context } = this;
+
+    if (!(width > 0 && height > 0 && findNoPlace([width, height]) === undefined)) {
+      reportValue(context, `A stamp cannot be ${width} × ${height}`, ". It is empty");
+
+      return new PdfStamp(context, 0, 0);
+    }
+
+    return new PdfStamp(context, width, height);
   }
 
   /**
@@ -516,9 +574,12 @@ export class PdfDocument {
   }
 
   /**
-   * Save the document with a signature. This is what packages such as `@kradat/sign` build on:
-   * they make the signature from the bytes that they get. The document goes on from the signed
-   * file, so later changes and more signatures are added behind it.
+   * Save the document with a signature. This is what packages such as `@kradat/sign` build on: they
+   * make the signature from the bytes that they get. The document goes on from the signed file, so
+   * later changes and more signatures are added behind it.
+   *
+   * @param sign Gets all bytes of the file but those of the signature itself, and gives the
+   * signature
    */
   async saveSigned(options: SignatureOptions, sign: SignBytes): Promise<Uint8Array<ArrayBuffer>> {
     this.checkSigning();
@@ -703,14 +764,17 @@ export class PdfDocument {
 }
 
 /** Whether one of the fields, or one below them, has a signature as its value. */
-function hasSignature(fields: readonly unknown[], depth = 0): boolean {
-  return fields.some(item => {
-    const field = item instanceof PdfRef ? item.value : item;
+function hasSignature(fields: readonly PdfValue[]): boolean {
+  // Each only once: in damaged files, several fields can have the same ones below them
+  const all = new Set(fields.map(toDict));
 
-    return (
-      field instanceof PdfDict &&
-      (field.dict("V")?.has("ByteRange") ||
-        (depth < 32 && hasSignature(field.array("Kids") ?? [], depth + 1)))
-    );
-  });
+  for (const field of all) {
+    if (field?.dict("V")?.has("ByteRange")) {
+      return true;
+    }
+
+    field?.array("Kids")?.forEach(kid => all.add(toDict(kid)));
+  }
+
+  return false;
 }

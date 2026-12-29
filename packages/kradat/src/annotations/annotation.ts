@@ -12,27 +12,35 @@ import { drawMarkup, type MarkupStyle } from "./markup";
 import { shapeOf } from "./shapes";
 import { destinationOf, type LinkTarget, setTarget, urlOf } from "./target";
 
-/** The names that PDF files have for kinds of annotations, where they are not the ones used here */
-const TYPES: Record<string, string> = {
-  Text: "note",
-  FreeText: "textBox",
-  StrikeOut: "strikeout",
-};
-
-/** What an annotation is. Others than these are named as in PDF files, with a small first letter. */
+/** What an annotation is. The names are those of PDF files (ISO 32000-1, table 169) */
 export type AnnotationType =
-  | "link"
-  | "note"
-  | "textBox"
+  /** A link */
+  | "Link"
+  /** A note: a small sign that shows a text */
+  | "Text"
+  /** A text box */
+  | "FreeText"
+  /** Text that is marked */
   | MarkupStyle
-  | "stamp"
-  | "line"
-  | "square"
-  | "circle"
-  | "polygon"
-  | "polyLine"
-  | "ink"
-  | "fileAttachment"
+  /** A stamp */
+  | "Stamp"
+  /** A line or an arrow */
+  | "Line"
+  /** A rectangle, also one that is not square */
+  | "Square"
+  /** An ellipse, also one that is not round */
+  | "Circle"
+  /** An area with any number of corners */
+  | "Polygon"
+  /** A line with corners */
+  | "PolyLine"
+  /** What somebody wrote or drew by hand */
+  | "Ink"
+  /** A sign for where text is to be added */
+  | "Caret"
+  /** A file that belongs to a place on the page */
+  | "FileAttachment"
+  /** Any other name that a file has */
   | (string & Record<never, never>);
 
 /**
@@ -42,17 +50,20 @@ export type AnnotationType =
 export class PdfAnnotation {
   /** @internal */
   constructor(
+    /** The page that it is on */
     readonly page: PdfPage,
     /** The object of the annotation, for what this class does not cover */
     readonly dict: PdfDict,
   ) {}
 
+  /** The reference to its object, if it has one of its own. */
   get ref(): PdfRef | undefined {
     return this.page.context.objects.refOf(this.dict);
   }
 
+  /** What it is, such as `Link` or `Highlight`. */
   get type(): AnnotationType {
-    return typeOf(this.dict);
+    return this.dict.name("Subtype") ?? "";
   }
 
   /** Where it is on the page. */
@@ -86,14 +97,17 @@ export class PdfAnnotation {
     this.touch();
   }
 
+  /** When it was made, if the file says so. */
   get created(): Date | undefined {
     return parseDate(this.dict.text("CreationDate"));
   }
 
+  /** When it was changed for the last time, if the file says so. */
   get modified(): Date | undefined {
     return parseDate(this.dict.text("M"));
   }
 
+  /** Its color, if the file says one. */
   get color(): Color | undefined {
     return colorFrom(this.dict.numbers("C"));
   }
@@ -105,6 +119,18 @@ export class PdfAnnotation {
 
   set visible(value: boolean) {
     this.dict.set("F", value ? this.flags & ~(HIDDEN | NO_VIEW) : this.flags | HIDDEN);
+  }
+
+  /** The comment that this one is an answer to. */
+  get replyTo(): PdfAnnotation | undefined {
+    const dict = answeredBy(this.dict);
+
+    return dict && this.page.annotations.of(dict);
+  }
+
+  /** The answers to this comment, but not the answers to those. */
+  get replies(): PdfAnnotation[] {
+    return this.page.annotations.where(dict => answeredBy(dict) === this.dict);
   }
 
   /** Remove it from the page, with the answers to it. */
@@ -150,7 +176,7 @@ export class PdfAnnotation {
   private get flatTag(): Tag {
     const { type, contents, dict } = this;
     const { tags } = this.page.context;
-    const isText = type === "textBox";
+    const isText = type === "FreeText";
 
     if (!tags || !(isText || contents)) {
       return "Artifact";
@@ -203,7 +229,11 @@ export class PdfLink extends PdfAnnotation {
     return catalog && destinationOf(this.dict, catalog, pages());
   }
 
-  /** Let it lead to somewhere else. */
+  /**
+   * Let it lead to somewhere else.
+   *
+   * @param target A web address as `{ url }`, or a place in the document, such as `{ page }`
+   */
   setTarget(target: LinkTarget): void {
     setTarget(this.dict, target, this.page.context.objects);
   }
@@ -293,20 +323,18 @@ export function removeAll(page: PdfPage, annotations: readonly PdfAnnotation[]):
 
 const orNothing = <T>(items: T[]): T[] | undefined => (items.length > 0 ? items : undefined);
 
-export function typeOf(dict: PdfDict): AnnotationType {
-  const name = dict.name("Subtype") ?? "";
-
-  return TYPES[name] ?? name.charAt(0).toLowerCase() + name.slice(1);
-}
+/** What a comment answers. Some only belong together, such as a line through a text and a new one */
+const answeredBy = (dict: PdfDict): PdfDict | undefined =>
+  dict.name("RT") === "Group" ? undefined : dict.dict("IRT");
 
 export function toAnnotation(page: PdfPage, dict: PdfDict): PdfAnnotation {
-  switch (typeOf(dict)) {
-    case "link":
+  switch (dict.name("Subtype")) {
+    case "Link":
       return new PdfLink(page, dict);
-    case "highlight":
-    case "underline":
-    case "strikeout":
-    case "squiggly":
+    case "Highlight":
+    case "Underline":
+    case "StrikeOut":
+    case "Squiggly":
       return new PdfTextMarkup(page, dict);
     default:
       return new PdfAnnotation(page, dict);

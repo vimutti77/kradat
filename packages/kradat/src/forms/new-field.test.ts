@@ -239,8 +239,8 @@ describe("new fields", () => {
     it("show the start of what is too long", () => {
       const [first] = placesOf({ width: 34, value: "אבגדה" });
 
-      // 3 beside the text, and the letter is 10 wide
-      expect(first).toEqual(["א", 21]);
+      // 2 beside the text, and the letter is 10 wide
+      expect(first).toEqual(["א", 22]);
     });
   });
 

@@ -30,8 +30,11 @@ export const quadsOf = (area: Area): readonly Quad[] => {
 
 /** A part of a line with the same look, and without large gaps, such as those of a table. */
 export interface PageTextSpan {
+  /** The words in it */
   readonly text: string;
+  /** Where it is on the page */
   readonly box: Box;
+  /** Its corners, for text that is turned */
   readonly quad: Quad;
   /** The name of the font, such as "Arial-BoldMT" */
   readonly fontName: string;
@@ -39,20 +42,39 @@ export interface PageTextSpan {
   readonly fontSize: number;
 }
 
+/** A line of the text of a page. */
 export interface PageTextLine {
+  /** The words in it */
   readonly text: string;
+  /** Where it is on the page */
   readonly box: Box;
+  /** Its corners, for text that is turned */
   readonly quad: Quad;
+  /** Its parts, each with one look, from left to right */
   readonly spans: readonly PageTextSpan[];
 }
 
 /** Text that was found. */
 export interface TextMatch {
+  /** What was found, as it is on the page */
   readonly text: string;
   /** The box around all of it */
   readonly box: Box;
   /** Where it is, with a part for each line that it is on */
   readonly quads: readonly Quad[];
+}
+
+/** Options of `page.readText()`. */
+export interface ReadTextOptions {
+  /**
+   * Whether to look for columns of text, and to read one after the other. With `false`, all text at
+   * the same height is one line, which is right for tables and takes the least time.
+   *
+   * What takes too much effort to find out is read as a table. `searchEffortLimit` says how much that
+   * is, in pieces of text to look at. A higher one finds columns on more pages with very large tables,
+   * but can take seconds. Defaults to 50,000, which is enough for nearly all pages
+   */
+  columns?: boolean | { searchEffortLimit?: number };
 }
 
 /** The text that a page shows, in the order that people read it. */
@@ -62,8 +84,8 @@ export class PageText {
   private lazyLines: readonly PageTextLine[] | undefined;
 
   /** @internal */
-  constructor(glyphs: readonly PlacedGlyph[]) {
-    this.glyphLines = linesOf(glyphs);
+  constructor(glyphs: readonly PlacedGlyph[], effortLimit?: number) {
+    this.glyphLines = linesOf(glyphs, effortLimit);
   }
 
   /** All of the text, with a line break between the lines. */
@@ -76,6 +98,7 @@ export class PageText {
     return this.text;
   }
 
+  /** The lines, in the order that people read them. */
   get lines(): readonly PageTextLine[] {
     return (this.lazyLines ??= this.glyphLines.map(({ glyphs }) => ({
       text: textOf(glyphs),
@@ -85,8 +108,9 @@ export class PageText {
   }
 
   /**
-   * The text in a part of the page: in a box, or under a highlight. What has its middle in there
-   * belongs to it.
+   * The text in a part of the page. What has its middle in there belongs to it.
+   *
+   * @param area A box, or what `find()` and `quads` of a highlight give
    */
   textIn(area: Area): string {
     const quads = quadsOf(area);
@@ -107,9 +131,11 @@ export class PageText {
   /**
    * Find a text, or all that a regular expression matches.
    *
-   * A text is also found if it goes on in the next line, and with other quotation marks or
-   * dashes. Capital letters make no difference, unless `matchCase` is set. A regular
-   * expression sees the text as in `text`, with the line breaks.
+   * A text is also found if it goes on in the next line, and with other quotation marks or dashes.
+   * Capital letters make no difference, unless `matchCase` is set. A regular expression sees the
+   * text as in `text`, with the line breaks.
+   *
+   * @param query The text, or a regular expression
    */
   find(query: string | RegExp, options: FindOptions = {}): TextMatch[] {
     return findText(this.glyphLines, query, options).map(parts => ({
