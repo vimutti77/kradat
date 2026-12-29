@@ -203,6 +203,23 @@ export class Xmp {
     return found;
   }
 
+  /** Remove all properties of a namespace, and what the file says about them. */
+  removeAll(namespace: string): void {
+    const names = Object.keys(this.getAll(namespace));
+
+    if (names.length > 0) {
+      const list = this.schemas();
+
+      list.children = list.children.filter(
+        item => typeof item === "string" || !describes(item, namespace),
+      );
+    }
+
+    for (const name of names) {
+      this.set({ name: `any:${name}`, kind: "text", namespace }, undefined);
+    }
+  }
+
   /** Set some properties of a namespace, and say in the file what they are. */
   setAll({ namespace, prefix, description, values }: PropertySet): void {
     for (const [name, value] of Object.entries(values)) {
