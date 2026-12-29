@@ -1,6 +1,7 @@
 import type { Destination } from "../annotations/destination";
 import { destinationOf, setTarget, urlOf } from "../annotations/target";
 import { type Color, colorFrom, componentsOf } from "../graphics/color";
+import type { Reporter } from "../syntax/errors";
 import type { ObjectStore } from "../syntax/store";
 import { PdfDict, PdfName, PdfString } from "../syntax/values";
 import type { PdfPage } from "./page";
@@ -24,7 +25,7 @@ export interface BookmarkOptions extends Partial<Destination> {
 }
 
 /** What bookmarks need to know of their document */
-interface Context {
+interface Context extends Reporter {
   objects: ObjectStore;
   catalog: PdfDict;
   pages: () => readonly PdfPage[];
@@ -215,7 +216,7 @@ export class PdfBookmark extends BookmarkList {
     }
 
     if (color !== undefined) {
-      const components = componentsOf(color);
+      const components = componentsOf(color, this.context);
 
       // Only RGB is possible here
       dict.set("C", components.length === 3 ? [...components] : toRgb(components));
