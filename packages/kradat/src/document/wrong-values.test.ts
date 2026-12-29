@@ -3,7 +3,9 @@
 import { makePng, textOf } from "@kradat/test-utils";
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 
+import type { Canvas } from "../graphics/canvas";
 import type { Color } from "../graphics/color";
+import type { TableOptions, TableRow } from "../graphics/table";
 import { PdfError } from "../syntax/errors";
 import { decodeStream } from "../syntax/filters";
 import { PdfDocument } from "./document";
@@ -99,6 +101,177 @@ const TEXTS: Case[] = [
     about: "The list of fonts is empty",
     outcome: "in Helvetica",
     instead: "/F1 12 Tf",
+  },
+];
+
+for (const [name, value] of [
+  ["lineHeight", -1],
+  ["letterSpacing", Number.NaN],
+  ["rise", Infinity],
+] as const) {
+  TEXTS.push({
+    name: `the ${name} of a text`,
+    draw: page =>
+      page.drawText(["a", { text: "b", underline: true }], { x: 0, y: 0, [name]: value }),
+    about: `The ${name} of text cannot be ${value}`,
+    outcome: "as without it",
+    instead: "(a) Tj",
+  });
+}
+
+const ROWS = [
+  ["a", "b"],
+  ["c", "d"],
+];
+const table = (options: Partial<TableOptions>, rows: unknown = ROWS) => {
+  return (page: PdfPage) =>
+    page.drawTable(rows as readonly TableRow[], { x: 10, y: 20, padding: 2, ...options });
+};
+
+const TABLES: Case[] = [
+  {
+    name: "the space in the cells of a table",
+    draw: table({ padding: { x: -1, y: 3 } }),
+    about: "The padding of a table cannot be -1",
+    outcome: "It is 0 instead",
+    instead: "(d) Tj",
+  },
+  {
+    name: "the width of a table",
+    draw: table({ width: Number.NaN }),
+    about: "The width of a table has to be more than 0, not NaN",
+    outcome: "as wide as its cells need",
+    instead: "(d) Tj",
+  },
+  {
+    name: "a table that is too narrow for its cells",
+    draw: table({ width: 10 }),
+    about: "has to be at least 22 wide, not 10",
+    outcome: "wider than it should be",
+    instead: "10 20 m",
+  },
+  {
+    name: "a table that is too narrow for its columns",
+    draw: table({ width: 50, columns: [{ width: 60 }, { width: 70 }] }),
+    about: "has to be at least 130 wide, not 50",
+    outcome: "wider than it should be",
+    instead: "(d) Tj",
+  },
+  {
+    name: "a column that is too narrow for anything",
+    draw: table({ columns: [{ width: 4 }] }),
+    about: "A column of a table cannot be 4 wide with its padding",
+    outcome: "It is 16 wide instead",
+    instead: "(d) Tj",
+  },
+  {
+    name: "a column without a width",
+    draw: table({ columns: [{ width: Number.NaN }] }),
+    about: "A column of a table cannot be NaN wide",
+    outcome: "as wide as its cells need",
+    instead: "(d) Tj",
+  },
+  {
+    name: "the height of a table",
+    draw: table({ height: Number.NaN }),
+    about: "The height of a table cannot be NaN",
+    outcome: "It has all of its rows",
+    instead: "(d) Tj",
+  },
+  {
+    name: "the height of the rows of a table",
+    draw: table({ columns: [{ minHeight: -5 }] }),
+    about: "A row of a table cannot be -5 high",
+    outcome: "as high as its cells need",
+    instead: "(d) Tj",
+  },
+  {
+    // Each of the cells said it, and once more for each time that it was measured
+    name: "the size of the text in a table",
+    draw: table({ size: -1, head: [["e", "f"]] }),
+    about: "The size of text has to be more than 0, not -1",
+    outcome: "It is 12 instead",
+    instead: "/F1 12 Tf",
+  },
+  {
+    name: "the size of the text in a column",
+    draw: table({ columns: [{ size: 0 }] }),
+    about: "The size of text has to be more than 0, not 0",
+    outcome: "It is 12 instead",
+    instead: "/F1 12 Tf",
+  },
+  {
+    name: "the color of the text in a table",
+    draw: table({ color: "#zz" }),
+    about: "Not a color: #zz",
+    outcome: "It is black instead",
+    instead: "0 0 0 rg",
+  },
+  {
+    name: "the color behind the rows of a table",
+    draw: table({ stripe: { gray: 7 } }, [...ROWS, ...ROWS, ...ROWS]),
+    about: "from 0 to 1, not 7",
+    outcome: "nearest ones",
+    instead: "1 g",
+  },
+  {
+    name: "the lines of a table",
+    draw: table({ strokeWidth: -1 }),
+    about: "A line cannot be -1 wide",
+    outcome: "It is 1 wide instead",
+    instead: "(d) Tj",
+  },
+  {
+    name: "how many columns a cell takes",
+    draw: table({}, [["a", "b"], [{ text: "d", colSpan: 0 }]]),
+    about: "A cell cannot take 0 columns",
+    outcome: "It takes 1 instead",
+    instead: "(d) Tj",
+  },
+  {
+    name: "how many rows a cell takes",
+    draw: table({}, [[{ text: "a", rowSpan: 1.5 }, "b"], ["d"]]),
+    about: "A cell cannot take 1.5 rows",
+    outcome: "It takes 1 instead",
+    instead: "(d) Tj",
+  },
+  {
+    // Databases give dates, and decimal numbers that are objects
+    name: "a cell that is no text",
+    draw: table({}, [
+      [
+        "a",
+        new (class Decimal {
+          toString = () => "12.50";
+        })(),
+      ],
+    ]),
+    about: "has a text or a number, not 12.50",
+    outcome: "written like that",
+    instead: "(12.50) Tj",
+  },
+  {
+    name: "the text of a cell that is none",
+    draw: table({}, [["a", { text: true }]]),
+    about: "has a text or a number, not true",
+    outcome: "written like that",
+    instead: "(true) Tj",
+  },
+  {
+    name: "a head that is not a list of rows",
+    draw: table({ head: ["ab"] as unknown as TableRow[] }),
+    about: "A row of a table is a list of cells",
+    outcome: "It is one cell",
+    instead: "(ab) Tj",
+  },
+  {
+    name: "a drawing in a cell",
+    draw: table({}, [
+      ["d", { draw: (cell: Canvas) => cell.drawRectangle({ ...BOX, fill: "#zz" }) }],
+    ]),
+    about: "Not a color: #zz",
+    outcome: "It is black instead",
+    instead: "(d) Tj",
   },
 ];
 
@@ -222,6 +395,13 @@ const LEFT_OUT: Case[] = [
   },
 ];
 
+LEFT_OUT.push({
+  name: "the place of a table",
+  draw: table({ x: Number.NaN }),
+  about: "Not a position or size: NaN",
+  outcome: "left out",
+});
+
 const COMMENTS: Case[] = [
   {
     name: "the place of a note",
@@ -262,7 +442,10 @@ const COMMENTS: Case[] = [
   },
 ];
 
-const CASES = [...COLORS, ...LINES, ...TEXTS, ...OTHERS, ...LEFT_OUT, ...COMMENTS];
+const CASES = [
+  ...[...COLORS, ...LINES, ...TEXTS, ...TABLES],
+  ...[...OTHERS, ...LEFT_OUT, ...COMMENTS],
+];
 const { NODE_ENV } = process.env;
 const { warn } = console;
 let warnings: string[] = [];

@@ -41,48 +41,30 @@ page.drawGroup({ x: 40, y: 100, alt: "You used 12 m³ in May, and 18 m³ in June
 });
 ```
 
-## Lists and tables
+## Tables
 
-What you draw in a [group](drawing.md#groups-and-layers) with a `tag` is inside of that tag. In a row,
-everything that is not a cell gets one of its own, and in a list an item:
+[`drawTable()`](drawing.md#tables) says by itself what the rows and cells are, and where a table goes on on the next
+page. Only say it if the cells of a column are the titles of their rows:
 
 ```ts
-const pdf = PdfDocument.create({ tagged: true });
-const page = pdf.addPage();
-const rows = [
-  ["Water", "12 m³", "240.00"],
-  ["Service", "", "30.00"],
-];
-
-page.drawGroup({ x: 40, y: 40, tag: "Table" }, table => {
-  table.drawGroup({ tag: "TR" }, row => {
-    for (const [i, title] of ["", "Used", "Price"].entries()) {
-      row.drawText(title, { x: i * 100, y: 0, font, tag: "TH" });
-    }
-  });
-
-  for (const [n, cells] of rows.entries()) {
-    table.drawGroup({ y: 20 + n * 20, tag: "TR" }, row => {
-      row.drawLine({ from: { x: 0, y: 0 }, to: { x: 300, y: 0 } });
-
-      for (const [i, text] of cells.entries()) {
-        // The first cell is the title of its row
-        row.drawText(text, {
-          x: i * 100,
-          y: 4,
-          font,
-          tag: i > 0 ? "TD" : { name: "TH", scope: "Row" },
-        });
-      }
-    });
-  }
-});
+page.drawTable(
+  [
+    ["Water", "12 m³", "240.00"],
+    ["Service", null, "30.00"],
+  ],
+  { x: 40, y: 40, font, head: [["", "Used", "Price"]], columns: [{ tag: "TH" }] },
+);
 ```
 
-Draw empty cells too, so that all rows have the same number of them. A cell can take the space of several, with
-`colSpan` and `rowSpan`: `{ name: "TD", colSpan: 2 }`.
+A single cell can have a `tag` too. With `tag: "Artifact"` for the table, nobody hears any of it.
 
-In front of an item, a sign or a number is an `Lbl`:
+## Lists and other groups
+
+What you draw in a [group](drawing.md#groups-and-layers) with a `tag` is inside of that tag. That is also how you can
+make a table without `drawTable()`: a `Table` with a `TR` for each row, and in it a `TH` or `TD` for each cell, also
+for empty ones. For a cell over several columns, that is `{ name: "TD", colSpan: 2 }`.
+
+In a list, everything that is not an item gets one of its own. In front of an item, a sign or a number is an `Lbl`:
 
 ```ts
 page.drawGroup({ x: 40, y: 200, tag: "L" }, list => {

@@ -227,22 +227,41 @@ A text can be a list, with `{ text, … }` for parts that look different. They t
 | Option                    | What it does                                                                                            |
 | ------------------------- | ------------------------------------------------------------------------------------------------------- |
 | `x`, `y`                  | The top left corner of the table                                                                        |
-| `width`                   | Defaults to what the texts need                                                                         |
+| `width`                   | Defaults to what the cells need                                                                         |
 | `height`                  | Rows that do not fit into it come back as `rest`                                                        |
-| `columns`                 | For each column a `width`, `align`, `fill`, and the look of its texts                                   |
-| `head`                    | The row above the others, on each page                                                                  |
-| `headStyle`               | `align`, `fill`, and the look of its texts. It is bold if there is no `font` for it and for the table   |
-| `padding`                 | The space around the texts, as a number or as `{ x, y }`. Defaults to `{ x: 6, y: 4 }`                  |
-| `stripe`                  | The color of every other row                                                                            |
-| `lines`                   | `rows`, `grid` or `none`. Defaults to `rows`                                                            |
+| `columns`                 | For each column a `width`, a `tag`, and [how its cells look](#cells-of-a-table)                         |
+| `head`                    | The rows above the others, on each page                                                                 |
+| `headStyle`               | How the cells of the head look. They are bold if there is no `font` for them and for the table          |
+| `padding`                 | The space around what is in a cell, as a number or as `{ x, y }`. Defaults to `{ x: 6, y: 4 }`          |
+| `verticalAlign`           | Where texts and drawings are in higher rows: `top`, which is the default, `middle` or `bottom`          |
+| `minHeight`               | How high each row is at least. Defaults to one line of text                                             |
+| `stripe`                  | The color of every other row, or a gradient                                                             |
+| `lines`                   | `grid`, `rows` or `none`. Defaults to `grid`                                                            |
 | `stroke`, `strokeWidth`   | The color of the lines, and how wide they are. Defaults to `#ccc` and 0.5                               |
+| `splitRows`               | Whether the end of a page can divide a row. Defaults to `false`: only if it is too high for a page      |
+| `tag`                     | What it is [for screen readers](accessibility.md#tables). Defaults to `Table`                           |
 | `font`, `size`, `color` … | The look of all texts, with `lineHeight`, `direction` and `linkStyle`, [as for text](#options-for-text) |
-
-A cell is a text, or `{ text, … }` with `align`, `fill`, `span` and the look of its text. `span` is how many columns it
-goes over.
 
 `drawTable()` gives the `width` and `height` of the table, its `columns` with `x` and `width`, its `rows` with `y` and
 `height`, and the `rest`.
+
+### Cells of a table
+
+A cell is a text, a number, `null` for an empty one, or an object:
+
+| Option                                 | What it does                                                             |
+| -------------------------------------- | ------------------------------------------------------------------------ |
+| `text`                                 | A text as for `drawText()`, or a number                                  |
+| `draw`                                 | `(cell, width) => …` draws something in it. The row gets as high as that |
+| `colSpan`, `rowSpan`                   | How many columns and rows it takes                                       |
+| `link`                                 | Where a click on the text leads to                                       |
+| `tag`                                  | `TH` or `TD`, for screen readers                                         |
+| `align`, `verticalAlign`               | Where the text is. Defaults to `left` and `top`                          |
+| `fill`                                 | The color of the area, or a gradient                                     |
+| `minHeight`                            | How high its row is at least                                             |
+| `font`, `size`, `color`, `underline` … | The look of its text, [as for parts of a text](#options-for-text)        |
+
+Those from `align` on are also for `columns` and `headStyle`.
 
 ### Reading text
 

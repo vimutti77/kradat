@@ -1,70 +1,130 @@
-/** Draws tables: how wide columns are, how high rows are, and which of them fit. */
+/** Draws tables, and divides them into pages. */
 
-import { PdfError } from "../syntax/errors";
+import { reportValue } from "../syntax/errors";
 import type { Canvas } from "./canvas";
 import type { Color } from "./color";
+import { findNoPlace, PlaceError } from "./content";
 import type { DrawingContext } from "./context";
+import type { Gradient } from "./gradient";
 import type { Point } from "./matrix";
 import {
-  layoutText,
-  type TextContent,
-  type TextLayout,
-  type TextOptions,
-  type TextStyle,
-} from "./text-layout";
+  type CellContent,
+  Cells,
+  type PlacedCell,
+  placeRows,
+  Reports,
+  sum,
+  TOLERANCE,
+} from "./table-cells";
+import { type DrawnRow, drawRows } from "./table-look";
+import type { PdfTag, Tag } from "./tags";
+import type { TextContent, TextOptions, TextStyle } from "./text-layout";
 
-/** How a cell looks, or all cells of a column, or those of the head */
-export interface CellStyle extends TextStyle {
+/** What a cell says. Without a text, it is empty. Numbers are as `String()` writes them */
+export type TableText = TextContent | number | bigint | null | undefined;
+
+/** How a cell looks, or all cells of a column, or those of the head. */
+export interface CellStyle extends Omit<TextStyle, "link"> {
+  /**
+   * Where the lines of the text are. Defaults to `left`, or to `right` for text from right to left
+   */
   align?: TextOptions["align"];
-  /** The color of the area */
-  fill?: Color;
+  /** Where the text or the drawing is if the row is higher. Defaults to `top` */
+  verticalAlign?: "top" | "middle" | "bottom";
+  /**
+   * The color of the area. A gradient goes over all cells next to each other that have it. Without it,
+   * the cell has the `stripe` of its row, or none
+   */
+  fill?: Color | Gradient;
+  /** How high the row is at least, in points. Defaults to one line of text with its `padding` */
+  minHeight?: number;
 }
 
 /** A cell with a look of its own. */
 export interface TableCell extends CellStyle {
-  text: TextContent;
-  /** How many columns it goes over. Defaults to 1 */
-  span?: number;
+  /** What it says. Without it, the cell is empty */
+  text?: TableText;
+  /** Where a click on the text leads to, as for `drawText()`. Without it, it is no link */
+  link?: TextStyle["link"];
+  /**
+   * Draws something in the cell, such as a picture. Positions count from the corner of the cell inside of
+   * its padding, and `width` is the space from there to the other side. The row gets as high as the
+   * drawing. For that, this is called more than once, so it should do nothing but draw on `cell`.
+   */
+  draw?: (cell: Canvas, width: number) => void;
+  /** How many columns it takes. Defaults to 1. With `Infinity`, it takes all that there are */
+  colSpan?: number;
+  /** How many rows it takes. The rows below leave it out. Defaults to 1 */
+  rowSpan?: number;
+  /** What it is for screen readers. Defaults to `TH` in the head, and to that of its column elsewhere */
+  tag?: "TH" | "TD";
 }
 
-export type TableRow = ReadonlyArray<TextContent | TableCell>;
+/** The cells of a row, from the first column to the last one. Those at the end can be missing. */
+export type TableRow = ReadonlyArray<TableText | TableCell>;
 
+/** A column, with the look of its cells. */
 export interface TableColumn extends CellStyle {
-  /** Defaults to what its texts need, or to its part of what the others leave */
+  /** In points. Defaults to what its cells need, or to its part of the width of the table */
   width?: number;
+  /** `TH` if its cells are the titles of their rows, for screen readers. Defaults to `TD` */
+  tag?: "TH" | "TD";
 }
 
 export interface TableOptions
-  extends Point, TextStyle, Pick<TextOptions, "lineHeight" | "direction" | "linkStyle"> {
-  /** Defaults to what the texts need */
+  extends
+    Point,
+    Omit<TextStyle, "link">,
+    Pick<CellStyle, "verticalAlign" | "minHeight">,
+    Pick<TextOptions, "lineHeight" | "direction" | "linkStyle"> {
+  /** In points. Defaults to what the cells need */
   width?: number;
-  /** Rows that do not fit into it are left out, and given back as `rest` */
+  /**
+   * Rows that do not fit into it are left out, and given back as `rest`. Without it, all rows are drawn,
+   * also below the end of the page
+   */
   height?: number;
+  /** The width of each column, and how its cells look. Defaults to columns that need no more */
   columns?: readonly TableColumn[];
-  /** The row above the others, which is also drawn above the `rest` */
-  head?: TableRow;
-  /** The head is bold, if there is no `font` for it and for the table */
+  /** The rows above the others, on each page. Without it, there are none */
+  head?: readonly TableRow[];
+  /**
+   * How the cells of the head look. Without it, their text is bold if neither the table nor the column
+   * has a `font`
+   */
   headStyle?: CellStyle;
-  /** The space around the text of a cell. Defaults to `{ x: 6, y: 4 }` */
-  padding?: number | Point;
-  /** The color of every other row */
-  stripe?: Color;
-  /** Where to draw lines: between the rows, or around all cells. Defaults to `rows` */
-  lines?: "rows" | "grid" | "none";
+  /** The space around what is in a cell, in points. Defaults to `{ x: 6, y: 4 }` */
+  padding?: number | Partial<Point>;
+  /** The color of every other row. Without it, they have none */
+  stripe?: Color | Gradient;
+  /** Where to draw lines: around all cells, only between the rows, or nowhere. Defaults to `grid` */
+  lines?: "grid" | "rows" | "none";
   /** The color of the lines. Defaults to a light gray */
-  stroke?: Color;
-  /** Defaults to 0.5 */
+  stroke?: Color | Gradient;
+  /** How wide the lines are, in points. Defaults to 0.5 */
   strokeWidth?: number;
+  /**
+   * Whether the end of a page can divide a row, or rows that share a cell. Defaults to false: only what is
+   * too high for a page is divided, and everything else goes to the next page as a whole
+   */
+  splitRows?: boolean;
+  /**
+   * What the table is for screen readers. Defaults to `Table`. With `Artifact`, nobody hears any of it
+   */
+  tag?: Tag;
 }
 
 /** What was drawn, and where. */
 export interface TableLayout {
+  /** In points */
   readonly width: number;
+  /** Of the rows on this page and the head, in points */
   readonly height: number;
+  /** Where the columns are */
   readonly columns: ReadonlyArray<{ readonly x: number; readonly width: number }>;
-  /** Without the head */
+  /** Where the rows are, without those of the head */
   readonly rows: ReadonlyArray<{ readonly y: number; readonly height: number }>;
-  /** What did not fit. Draw it on the next page */
+  /** What did not fit. Draw it on the next page. Undefined if that was all */
   readonly rest: TableRest | undefined;
 }
 
@@ -72,42 +132,105 @@ export interface TableLayout {
 export class TableRest {
   /** @internal */
   constructor(
+    /** What is left. The first row can be what is left of one */
     readonly rows: readonly TableRow[],
-    /** @internal So that the columns have the same width on all pages, and are measured once */
-    readonly measured: Measured,
-    /** @internal How many rows are above, for their colors */
-    readonly above: number,
+    /** @internal */
+    readonly state: TableState,
   ) {}
 }
 
-interface Measured {
-  /** What the table should have, for which the columns were measured */
-  width: number | undefined;
+/** What the next page has to know of those before it */
+export interface TableState {
+  /** So that the columns have the same width on all pages, and are measured once */
   widths: readonly number[];
+  /** The width of the table that these are for */
+  width: number | undefined;
+  /** How many rows are above, for their colors */
+  above: number;
+  /** Undefined for decoration */
+  tag: PdfTag | undefined;
+  /** Those of cells that go on */
+  cellTags: ReadonlyMap<TableCell, PdfTag | undefined>;
+  /** Whether the first row is what is left of one, and so has a tag already */
+  isInRow: boolean;
+  /** A height that is not enough for the first line of the first row */
+  tooLow: number | undefined;
+  reports: Reports;
 }
 
-/** A row that is ready to be drawn */
-interface Row {
+/** What did not fit on a page */
+interface Left {
+  rows: readonly TableRow[];
+  /** The cells in it that began on this page */
+  goingOn: ReadonlyMap<TableCell, CellContent>;
+  isInRow: boolean;
+}
+
+/** The end of a page in the middle of a row */
+interface RowPart {
+  contents: CellContent[];
   height: number;
-  cells: Array<{
-    cell: TableCell;
-    column: number;
-    span: number;
-    fill: Color | undefined;
-    layout: TextLayout;
-  }>;
 }
 
-const isCell = (cell: TextContent | TableCell): cell is TableCell =>
-  typeof cell === "object" && "text" in cell;
+/** Rows below each other, as high as their cells need. */
+class RowStack {
+  readonly rows: CellContent[][] = [];
+  heights: number[] = [];
+  /** Cells that go on below the last row, and the row that they begin in */
+  open: Array<{ content: CellContent; from: number }> = [];
 
-const toCell = (cell: TextContent | TableCell): TableCell => (isCell(cell) ? cell : { text: cell });
+  get height(): number {
+    return sum(this.heights);
+  }
 
-const spanOf = ({ span = 1 }: TableCell): number => (span >= 1 ? Math.floor(span) : 1);
+  /** Add a row if there is space for it, and for the cells that end in it. */
+  add(row: CellContent[], space: number): boolean {
+    const at = this.rows.length;
+    const single = row.filter(({ rowSpan }) => rowSpan === 1);
+    const spanning = [...this.open, ...this.spanningIn(row)];
+    const ending = spanning.filter(({ content, from }) => from + content.rowSpan === at + 1);
+    const heights = [...this.heights, Math.max(0, ...single.map(({ height }) => height))];
 
-/** How many columns a row has. A cell can go over all others, whatever their number is */
-const countOf = (row: TableRow): number =>
-  sum(row.map(cell => spanOf(toCell(cell))).map(span => (Number.isFinite(span) ? span : 1)));
+    for (const { content, from } of ending) {
+      const more = Math.max(0, content.height - sum(heights.slice(from))) / content.rowSpan;
+
+      for (let i = from; i <= at; i++) {
+        heights[i] += more;
+      }
+    }
+
+    if (
+      sum(heights) > space + TOLERANCE ||
+      [...single, ...ending.map(({ content }) => content)].some(({ isCut }) => isCut)
+    ) {
+      return false;
+    }
+
+    this.rows.push(row);
+    this.heights = heights;
+    this.open = spanning.filter(item => !ending.includes(item));
+
+    return true;
+  }
+
+  /** Add as much of a row as there is space for. All cells of several rows stay open. */
+  addPart({ contents, height }: RowPart): void {
+    this.open.push(...this.spanningIn(contents));
+    this.rows.push(contents);
+    this.heights.push(height);
+  }
+
+  /** How high the rows are from this one on. */
+  heightFrom(row: number): number {
+    return sum(this.heights.slice(row));
+  }
+
+  private spanningIn(row: CellContent[]) {
+    return row
+      .filter(({ rowSpan }) => rowSpan > 1)
+      .map(content => ({ content, from: this.rows.length }));
+  }
+}
 
 export function drawTable(
   canvas: Canvas,
@@ -115,303 +238,382 @@ export function drawTable(
   table: readonly TableRow[] | TableRest,
   options: TableOptions,
 ): TableLayout {
-  const { x, y, height = Infinity, head } = options;
-  const rows = table instanceof TableRest ? table.rows : table;
-  const layouts = new Layouts(context, options);
-  const known = table instanceof TableRest ? table.measured : undefined;
-  const widths =
-    known && known.width === options.width
-      ? known.widths
-      : layouts.widthsOf(head ? [head, ...rows] : rows, head !== undefined);
-  const above = table instanceof TableRest ? table.above : 0;
-  const width = sum(widths);
-  const drawn: Array<Row & { y: number; isHead: boolean }> = [];
-  let bottom = 0;
-  const add = (row: Row, isHead: boolean): void => {
-    drawn.push({ ...row, y: y + bottom, isHead });
-    bottom += row.height;
-  };
-  let left: readonly TableRow[] = [];
-  let isDivided = false;
-
-  if (head) {
-    add(layouts.rowOf(head, widths, true), true);
-  }
-
-  for (const [i, source] of rows.entries()) {
-    const row = layouts.rowOf(source, widths, false);
-
-    if (bottom + row.height <= height) {
-      add(row, false);
-      continue;
-    }
-
-    left = rows.slice(i);
-
-    // One that is too high would never fit. But perhaps it does on the next page, if this is the end of one
-    if (i === 0 && (table instanceof TableRest || height > canvas.height / 2)) {
-      const parts = layouts.divide(source, widths, height - bottom);
-
-      if (parts) {
-        add(parts.row, false);
-        left = [parts.rest, ...left.slice(1)];
-        isDivided = true;
-      }
-    }
-
-    break;
-  }
-
-  const body = drawn.filter(({ isHead }) => !isHead);
-  const isNothing = body.length === 0 && left.length > 0;
-  const columns = widths.map((width, i) => ({ x: x + sum(widths.slice(0, i)), width }));
-
-  // A head alone says nothing
-  if (!isNothing) {
-    drawCells(canvas, drawn, columns, above, layouts.padding, options);
-  }
-
-  return {
-    width,
-    height: isNothing ? 0 : bottom,
-    columns,
-    rows: body.map(({ y, height }) => ({ y, height })),
-    rest:
-      left.length > 0
-        ? new TableRest(
-            left,
-            { width: options.width, widths },
-            above + body.length - (isDivided ? 1 : 0),
-          )
-        : undefined,
-  };
+  return new TablePage(canvas, context, table, options).draw();
 }
 
-/** Turns rows into texts that have their place. */
-class Layouts {
-  readonly padding: Point;
+/** As much of a table as fits on a page. */
+class TablePage {
+  private readonly source: readonly TableRow[];
+  /** What the page before says, if there is one */
+  private readonly last: TableState | undefined;
+  private readonly reports: Reports;
+  private readonly cells: Cells;
+  /** How much space there is */
+  private readonly height: number;
+  private readonly rows: DrawnRow[] = [];
+  /** How much of the space the rows take */
+  private used = 0;
+  /** How many rows the head has, and how high they are */
+  private head = { count: 0, height: 0 };
 
   constructor(
-    private readonly context: DrawingContext,
+    private readonly canvas: Canvas,
+    context: DrawingContext,
+    table: readonly TableRow[] | TableRest,
     private readonly options: TableOptions,
   ) {
-    const { padding = { x: 6, y: 4 } } = options;
+    const isRest = table instanceof TableRest;
+    const { height = Infinity } = options;
 
-    this.padding = typeof padding === "number" ? { x: padding, y: padding } : padding;
+    this.source = isRest ? table.rows : table;
+    this.last = isRest ? table.state : undefined;
+    this.reports = this.last?.reports ?? new Reports(context);
+    this.cells = new Cells(canvas, context, options, this.reports);
+    this.height = Number.isNaN(height) ? Infinity : height;
 
-    if (!(this.padding.x >= 0 && this.padding.y >= 0)) {
-      throw new PdfError("invalid-use", "The padding of a table cannot be less than 0");
+    if (Number.isNaN(height)) {
+      reportValue(this.reports, "The height of a table cannot be NaN", ". It has all of its rows");
     }
   }
 
-  /** How wide the columns have to be for these rows. */
-  widthsOf(rows: readonly TableRow[], hasHead: boolean): number[] {
-    const { columns = [], width } = this.options;
-    const count = rows.reduce((most, row) => Math.max(most, countOf(row)), columns.length);
-    const needed = Array.from({ length: count }, (_, i) => columns[i]?.width ?? 0);
+  draw(): TableLayout {
+    const { canvas, cells, last, options, source } = this;
+    const { head = [], width, x, y } = options;
+    const widths =
+      last && Object.is(last.width, width) && cells.countOf(head) <= last.widths.length
+        ? last.widths
+        : cells.widthsOf(head, source);
 
-    const isOpen = needed.map((_, i) => columns[i]?.width === undefined);
-    /** How wide the texts are that go over several columns */
-    const wide: Array<{ open: number[]; missing: () => number }> = [];
+    cells.widths = widths;
+    this.addHead(head);
 
-    for (const [i, row] of rows.entries()) {
-      for (const { cell, column, span } of placesOf(row, count)) {
-        const taken = needed.map((_, i) => i).slice(column, column + span);
-        const open = taken.filter(i => isOpen[i]);
+    const left = this.fill();
+    const { body, rows } = this;
+    // A head alone says nothing
+    const isNothing = left !== undefined && body.length === 0;
+    const noPlace = findNoPlace([x, y]);
+    const columns = this.placesOf(widths);
+    let tag = last?.tag;
+    let tags: ReadonlyMap<CellContent, PdfTag> = new Map();
 
-        if (open.length > 0) {
-          const { text, ...style } = this.styleOf(cell, column, hasHead && i === 0);
-          const layout = layoutText(text, { ...style, width: undefined }, this.context);
-          // A little more, so that no line ends because of how numbers are rounded
-          const width = layout.width + 2 * this.padding.x + 0.01;
-
-          if (span === 1) {
-            needed[column] = Math.max(needed[column], width);
-          } else {
-            wide.push({ open, missing: () => width - sum(taken.map(i => needed[i])) });
-          }
-        }
-      }
-    }
-
-    for (const { open, missing } of wide) {
-      const more = Math.max(0, missing()) / open.length;
-
-      for (const i of open) {
-        needed[i] += more;
-      }
-    }
-
-    return width === undefined ? needed : fit(needed, isOpen, width);
-  }
-
-  rowOf(row: TableRow, widths: readonly number[], isHead: boolean, height?: number): Row {
-    const cells = placesOf(row, widths.length).map(({ cell, column, span }) => {
-      const { text, fill, ...style } = this.styleOf(cell, column, isHead);
-      const width = sum(widths.slice(column, column + span)) - 2 * this.padding.x;
-
-      if (!(width > 0)) {
-        throw new PdfError("invalid-use", "The table is too narrow for its columns");
-      }
-
+    // The next page goes on with the same rows
+    if (isNothing && last) {
       return {
-        ...{ cell, column, span, fill },
-        layout: layoutText(text, { ...style, width, height }, this.context),
+        ...{ width: sum(widths), height: 0, columns, rows: [] },
+        rest: new TableRest(source, { ...last, widths, width, tooLow: this.tooLowFor(source) }),
       };
+    }
+
+    if (noPlace !== undefined) {
+      this.reports.report(new PlaceError(noPlace), ["table"], ". The table is left out");
+    } else if (!isNothing) {
+      // Before anything is drawn, so that nothing is left of it if there is an error
+      for (const { layout, reports } of rows.flatMap(({ contents }) => contents)) {
+        reports.forEach(report => this.reports.report(...report));
+        canvas.accept(layout);
+      }
+
+      tag ??= canvas.tagForTable(options.tag);
+      tags = this.addTags(tag);
+      drawRows(canvas, rows, { columns, tags, padding: cells.padding, options }, this.reports);
+      canvas.take({ x, y, width: sum(widths), height: this.used });
+    }
+
+    return {
+      width: sum(widths),
+      height: isNothing ? 0 : this.used,
+      columns,
+      rows: body.map(({ y, height }) => ({ y, height })),
+      rest:
+        left &&
+        new TableRest(left.rows, {
+          ...{ widths, width, tag, reports: this.reports, isInRow: left.isInRow },
+          above: (last?.above ?? 0) + body.length - (left.isInRow ? 1 : 0),
+          cellTags: new Map([...left.goingOn].map(([cell, content]) => [cell, tags.get(content)])),
+          tooLow: this.tooLowFor(left.rows),
+        }),
+    };
+  }
+
+  private addHead(head: readonly TableRow[]): void {
+    const stack = new RowStack();
+
+    for (const row of placeRows(head, this.cells.widths.length, this.reports)) {
+      stack.add(
+        row.map(place => this.cells.layOut(place, true)),
+        Infinity,
+      );
+    }
+
+    this.add(stack, true);
+    this.head = { count: this.rows.length, height: this.used };
+  }
+
+  private add({ rows, heights }: RowStack, isHead = false): void {
+    const above = (this.last?.above ?? 0) + this.rows.length - this.head.count;
+
+    for (const [i, contents] of rows.entries()) {
+      this.rows.push({
+        contents,
+        y: this.options.y + this.used,
+        height: heights[i],
+        isHead,
+        isStriped: !isHead && (above + i) % 2 === 1,
+      });
+      this.used += heights[i];
+    }
+  }
+
+  private get body(): DrawnRow[] {
+    return this.rows.slice(this.head.count);
+  }
+
+  /** Put as many rows below the head as there is space for. Gives what is left. */
+  private fill(): Left | undefined {
+    const { canvas, cells, height, last, options, source } = this;
+    const { splitRows = false } = options;
+    const placed = placeRows(source, cells.widths.length, this.reports);
+    // On the next page, there can be more space than at the end of this one
+    const isPage = last !== undefined || height > canvas.height / 2;
+    /** Rows that belong together, because they share cells */
+    let stack = new RowStack();
+    /** How many rows are above them */
+    let above = 0;
+
+    for (const row of placed) {
+      const space = height - this.used;
+      const free = space - stack.height;
+      const contents = row.map(place => cells.layOut(place, false, free));
+
+      if (stack.add(contents, space)) {
+        if (stack.open.length === 0) {
+          this.add(stack);
+          above += stack.rows.length;
+          stack = new RowStack();
+        }
+
+        continue;
+      }
+
+      const isFirst = above === 0 && stack.rows.length === 0;
+      // What is too high for a page has to be divided somewhere
+      const canDivide = splitRows || (above === 0 && isPage);
+      let part: RowPart | undefined;
+
+      if (canDivide && (splitRows || isFirst)) {
+        part = this.partOf(contents, stack, free, isFirst && isPage);
+      }
+
+      // There was no space on the page before, and here is not more, or it is all that a page has
+      if (
+        !part &&
+        isFirst &&
+        last &&
+        (height <= (last.tooLow ?? 0) || height > canvas.height / 2)
+      ) {
+        part = this.leastOf(row);
+      }
+
+      if (!part && (stack.rows.length === 0 || !canDivide)) {
+        return { rows: source.slice(above), goingOn: new Map(), isInRow: false };
+      }
+
+      const { count, ...left } = this.divide(stack, part, row, placed);
+
+      this.add(stack);
+      left.rows = [...left.rows, ...source.slice(above + count)];
+
+      return left.rows.length > 0 ? left : undefined;
+    }
+
+    return undefined;
+  }
+
+  /**
+   * As much of a row as there is space for.
+   *
+   * @param isNeeded Whether it cannot go to the next page, because there is not more space. If it can,
+   *   all of its cells have to begin here
+   */
+  private partOf(
+    contents: CellContent[],
+    stack: RowStack,
+    free: number,
+    isNeeded: boolean,
+  ): RowPart | undefined {
+    const isComplete = fits(contents, free);
+
+    if (
+      isNeeded
+        ? !canBegin(contents, free)
+        : isComplete ||
+          !contents.every(
+            ({ cell, drawing, layout, needed }) =>
+              layout.lines.length > 0 && (!cell.draw || drawing) && needed <= free + TOLERANCE,
+          )
+    ) {
+      return undefined;
+    }
+
+    const fromAbove = stack.open.map(({ content, from }) => {
+      const space = stack.heightFrom(from);
+
+      return this.cells.layOut(content, false, space + free).needed - space;
     });
+    const own = contents.map(({ height, needed }) => (isComplete ? height : needed));
 
-    return {
-      cells,
-      height: Math.max(0, ...cells.map(({ layout }) => layout.height)) + 2 * this.padding.y,
-    };
+    return { contents, height: Math.min(free, Math.max(...own, ...fromAbove)) };
   }
 
-  /** The part of a row that fits, and what is left of it. */
-  divide(
-    row: TableRow,
-    widths: readonly number[],
-    height: number,
-  ): { row: Row; rest: TableRow } | undefined {
-    const part = this.rowOf(row, widths, false, height - 2 * this.padding.y);
+  /** A line of each cell, although there is no space. Otherwise, there would be new pages forever. */
+  private leastOf(row: readonly PlacedCell[]): RowPart {
+    const contents = row.map((place): CellContent => ({
+      ...this.cells.layOut(place, false, Infinity, 1),
+      // The bottom can be below the end of the page
+      verticalAlign: "top",
+    }));
 
-    return part.cells.some(({ layout }) => layout.lines.length > 0)
-      ? {
-          row: part,
-          rest: part.cells.map(({ cell, layout }) => ({ ...cell, text: layout.rest ?? "" })),
-        }
-      : undefined;
+    reportValue(
+      this.reports,
+      `A height of ${this.height} has no space for a row of the table`,
+      ". It is drawn, and goes further down",
+    );
+
+    return { contents, height: Math.max(...contents.map(({ needed }) => needed)) };
   }
 
-  private styleOf(cell: TableCell, column: number, isHead: boolean) {
-    const { options } = this;
-    const { width: _, ...ofColumn } = options.columns?.[column] ?? {};
-    const { font, size, color, underline, strikethrough, letterSpacing, rise, features } = options;
-    const { lineHeight, direction, linkStyle, link } = options;
-    const ofHead = { ...(font ? {} : { font: "Helvetica-Bold" as const }), ...options.headStyle };
-    const { span: _span, ...ofCell } = cell;
+  /**
+   * End a page below some rows that belong together, or in the middle of one.
+   *
+   * @param part What there is of the row, if the page ends in it
+   * @param placed The rows below
+   */
+  private divide(
+    stack: RowStack,
+    part: RowPart | undefined,
+    row: readonly PlacedCell[],
+    placed: Iterator<PlacedCell[], undefined>,
+  ): Left & { count: number } {
+    const at = stack.rows.length;
 
-    return {
-      ...{ font, size, color, underline, strikethrough, letterSpacing, rise, features },
-      ...{ lineHeight, direction, linkStyle, link },
-      ...ofColumn,
-      ...(isHead && ofHead),
-      ...ofCell,
-    };
-  }
-}
-
-/** Which columns the cells of a row take. */
-function placesOf(
-  row: TableRow,
-  count: number,
-): Array<{ cell: TableCell; column: number; span: number }> {
-  let column = 0;
-
-  return row.map(source => {
-    const cell = toCell(source);
-    const place = { cell, column, span: Math.min(spanOf(cell), count - column) };
-
-    column += place.span;
-
-    return place;
-  });
-}
-
-/** Give each column its part of the width. Narrow ones get what they need first. */
-function fit(needed: readonly number[], isOpen: readonly boolean[], width: number): number[] {
-  const widths = [...needed];
-  const open = widths.flatMap((_, i) => (isOpen[i] ? [i] : []));
-  let left = width - sum(widths.filter((_, i) => !isOpen[i]));
-  const total = sum(open.map(i => widths[i]));
-
-  if (total <= left) {
-    for (const i of open) {
-      widths[i] = total > 0 ? (widths[i] / total) * left : left / open.length;
+    if (part) {
+      stack.addPart(part);
     }
 
-    return widths;
-  }
+    const open = stack.open.map(({ content, from }) => {
+      const contents = stack.rows[from];
+      const shown = {
+        ...this.cells.layOut(content, false, stack.heightFrom(from)),
+        verticalAlign: content.verticalAlign,
+      };
 
-  open.sort((a, b) => widths[a] - widths[b]);
+      contents[contents.indexOf(content)] = shown;
 
-  for (const [done, i] of open.entries()) {
-    widths[i] = Math.min(widths[i], left / (open.length - done));
-    left -= widths[i];
-  }
+      return { content: shown, end: from + shown.rowSpan };
+    });
+    const single = (part?.contents ?? [])
+      .filter(({ rowSpan }) => rowSpan === 1)
+      .map(content => ({ content, end: at + 1 }));
+    const isInRow =
+      part !== undefined &&
+      [...single, ...open].some(({ content, end }) => end === at + 1 && content.isCut);
+    /** The first row of the next page */
+    const next = part && !isInRow ? at + 1 : at;
+    const left = [...(isInRow ? single : []), ...open].filter(({ end }) => end > next);
 
-  return widths;
-}
-
-function drawCells(
-  canvas: Canvas,
-  rows: ReadonlyArray<Row & { y: number; isHead: boolean }>,
-  columns: TableLayout["columns"],
-  above: number,
-  padding: Point,
-  options: TableOptions,
-): void {
-  const { x, stripe, lines = "rows", stroke = "#ccc", strokeWidth = 0.5 } = options;
-  const width = widthOf(columns);
-  const heads = rows.filter(({ isHead }) => isHead).length;
-
-  for (const [i, { cells, y, height }] of rows.entries()) {
-    if (stripe && i >= heads && (above + i - heads) % 2 === 1) {
-      canvas.drawRectangle({ x, y, width, height, fill: stripe });
+    if (left.length === 0) {
+      return { rows: [], goingOn: new Map(), isInRow, count: next };
     }
 
-    // Cells next to each other in one piece, because viewers show the page between two areas
-    for (let from = 0, to = 0; from < cells.length; from = to) {
-      const { column, fill } = cells[from];
+    const goingOn = new Map<TableCell, CellContent>();
+    const below = isInRow ? [] : ((next === at ? row : placed.next().value) ?? []);
+    const cells = [
+      ...left.map(({ content, end }) => {
+        const cell = restOf(content, end - next);
 
-      while (to < cells.length && cells[to].fill === fill) {
-        to++;
-      }
+        goingOn.set(cell, content);
 
-      const { column: last, span } = cells[to - 1];
-      const taken = columns.slice(column, last + span);
+        return { column: content.column, cell };
+      }),
+      ...below.map(({ cell, column, colSpan, rowSpan }) => ({
+        column,
+        cell: { ...cell, colSpan, rowSpan },
+      })),
+    ].sort((a, b) => a.column - b.column);
 
-      if (fill && taken.length > 0) {
-        canvas.drawRectangle({ x: taken[0].x, y, width: widthOf(taken), height, fill });
-      }
-    }
+    return { rows: [cells.map(({ cell }) => cell)], goingOn, isInRow, count: next + 1 };
   }
 
-  for (const { cells, y } of rows) {
-    for (const { column, layout } of cells) {
-      canvas.drawText(layout, { x: columns[column].x + padding.x, y: y + padding.y });
-    }
+  /** The height that there is, if it has no space for anything of the first row. */
+  private tooLowFor(rows: readonly TableRow[]): number | undefined {
+    const { cells, head, height, reports } = this;
+    const [row = []] = placeRows(rows, cells.widths.length, reports);
+    const space = height - head.height;
+
+    return canBegin(
+      row.map(place => cells.layOut(place, false, space)),
+      space,
+    )
+      ? undefined
+      : height;
   }
 
-  const path: string[] = [];
+  private placesOf(widths: readonly number[]): TableLayout["columns"] {
+    const { direction, x } = this.options;
+    let used = 0;
 
-  if (lines !== "none") {
-    for (const { y } of rows.slice(1)) {
-      path.push(`M ${x} ${y} h ${width}`);
-    }
+    // The first column is on the side where people begin to read
+    return widths.map(width => {
+      used += width;
+
+      return { x: direction === "rtl" ? x + sum(widths) - used : x + used - width, width };
+    });
   }
 
-  if (lines === "grid") {
-    const [first] = rows;
-    const last = rows[rows.length - 1];
+  /** Give a tag to each row and cell. Those that go on have one already, and the head is only read once. */
+  private addTags(table: PdfTag | undefined): Map<CellContent, PdfTag> {
+    const { body, last, rows } = this;
+    const tags = new Map<CellContent, PdfTag>();
 
-    path.push(`M ${x} ${first.y} h ${width} V ${last.y + last.height} h ${-width} Z`);
+    if (!table) {
+      return tags;
+    }
 
-    for (const [i, { x }] of columns.entries()) {
-      // No line goes through a cell that is wider
-      for (const { cells, y, height } of i === 0 ? [] : rows) {
-        if (!cells.some(({ column, span }) => column < i && column + span > i)) {
-          path.push(`M ${x} ${y} v ${height}`);
+    for (const drawn of last?.tag ? body : rows) {
+      const isKnown = last?.tag && last.isInRow && drawn === body[0];
+      // Also without a cell of its own, if those above take all columns
+      const row = isKnown ? undefined : table.add("TR");
+      const scope = drawn.isHead ? "Column" : "Row";
+
+      for (const content of drawn.contents) {
+        const { cell, tag: name, colSpan, rowSpan } = content;
+        const tag = last?.cellTags.get(cell) ?? row?.add({ name, scope, colSpan, rowSpan });
+
+        if (tag) {
+          tags.set(content, tag);
         }
       }
     }
-  }
 
-  if (path.length > 0) {
-    canvas.drawPath(path.join(" "), { stroke, strokeWidth });
+    return tags;
   }
 }
 
-const widthOf = (columns: TableLayout["columns"]): number => sum(columns.map(({ width }) => width));
+/** Whether all that is in the cells has space. */
+const fits = (contents: readonly CellContent[], space: number): boolean =>
+  contents.every(({ isCut, needed }) => !isCut && needed <= space + TOLERANCE);
 
-const sum = (numbers: readonly number[]): number =>
-  numbers.reduce((total, number) => total + number, 0);
+/** Whether there is space for something in one of the cells, so that less is left. */
+const canBegin = (contents: readonly CellContent[], space: number): boolean =>
+  fits(contents, space) ||
+  contents.some(
+    ({ drawing, layout: { lines, rest }, needed }) =>
+      needed <= space + TOLERANCE &&
+      (drawing !== undefined || (rest ? lines.length > 0 : lines.some(({ text }) => text !== ""))),
+  );
+
+/** What is left of a cell for the next page. */
+const restOf = ({ cell, colSpan, drawing, layout }: CellContent, rowSpan: number): TableCell => ({
+  ...cell,
+  ...{ text: layout.rest, draw: drawing ? undefined : cell.draw, minHeight: 0, colSpan, rowSpan },
+});

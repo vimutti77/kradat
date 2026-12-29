@@ -289,14 +289,15 @@ Groups can also have an `opacity`, a `scale`, and a `clip` that cuts off what is
 
 ## Tables
 
-`drawTable()` takes rows of texts. Its columns are as wide as they need to be, and share the `width` that you give:
+`drawTable()` takes rows of texts and numbers. Its columns are as wide as they need to be, and share the `width` that
+you give:
 
 ```ts
 const rows = [
-  ["Drinking water", "12", "54.00"],
-  ["Cups", "200", "8.00"],
+  ["Drinking water", 12, "54.00"],
+  ["Cups", 200, "8.00"],
   [
-    { text: "Total", span: 2 },
+    { text: "Total", colSpan: 2 },
     { text: "62.00", font: "Helvetica-Bold", fill: "#fe9" },
   ],
 ];
@@ -305,7 +306,7 @@ page.drawTable(rows, {
   x: 40,
   y: 40,
   width: 300,
-  head: ["Item", "Count", "Amount"],
+  head: [["Item", "Count", "Amount"]],
   headStyle: { fill: "#06c", color: "#fff" },
   columns: [{}, { align: "right" }, { width: 80, align: "right" }],
 });
@@ -313,12 +314,76 @@ page.drawTable(rows, {
 
 <img src="images/table.png" width="420" alt="A table with a blue head, and a yellow cell with the total">
 
-A cell is a text as for `drawText()`, or an object with a `text` and what is different about it: `align`, `fill`, the
-options for the look of text, and `span`, the number of columns that it goes over. `columns` and `headStyle` take the
-same for all cells of a column, and of the head.
+A cell is a text as for `drawText()`, a number, or an object with a `text` and what is different about it: `align`,
+`verticalAlign`, `fill`, `minHeight`, a `link`, and the options for the look of text. `columns` and `headStyle` take the
+same for all cells of a column, and of the head. `null` and `undefined` are empty cells, and those at the end of a row
+can be missing.
 
-`lines` are drawn between the `rows`, as a `grid` around all cells, or not at all with `none`. They take `stroke` and
-`strokeWidth`. `stripe` is a color for every other row, and `padding` the space around the texts.
+Numbers are as JavaScript writes them. `Intl.NumberFormat` makes `"1,234.50"` of them.
+
+`lines` are a `grid` around all cells, only between the `rows`, or not there with `none`. They take `stroke` and
+`strokeWidth`. `stripe` is a color for every other row, and `padding` the space around what is in a cell. With
+`direction: "rtl"`, the first column is on the right.
+
+### Cells over several columns and rows
+
+`colSpan` says how many columns a cell takes, and `rowSpan` how many rows. Leave out what is under it, as in HTML. The
+`head` is a list of rows too, so it can have groups of columns:
+
+```ts
+page.drawTable(
+  [
+    [{ text: "North", rowSpan: 2, verticalAlign: "middle" }, "Chiang Mai", 120, 135],
+    ["Lamphun", 64, 60],
+    ["South", "Krabi", 88, null],
+  ],
+  {
+    x: 40,
+    y: 40,
+    head: [
+      [
+        { text: "Region", rowSpan: 2 },
+        { text: "City", rowSpan: 2 },
+        { text: "Orders", colSpan: 2, align: "center" },
+      ],
+      ["2025", "2026"],
+    ],
+    columns: [{}, {}, { align: "right" }, { align: "right" }],
+  },
+);
+```
+
+<img src="images/table-spans.png" width="360" alt="A table with one cell for the two rows of the north, and one above two years">
+
+### Pictures and drawings in cells
+
+A cell with `draw` can have everything that you can draw on a page. Positions count from its corner, and `width` is the
+space that it has. The row gets as high as the drawing:
+
+```ts
+page.drawTable(
+  [
+    [{ draw: cell => cell.drawImage(logo, { x: 0, y: 0, width: 40 }) }, "Drinking water"],
+    [
+      {
+        draw: (cell, width) => {
+          const bar = { x: 0, y: 0, height: 6, radius: 3 };
+
+          cell.drawRectangle({ ...bar, width, fill: "#eee" });
+          cell.drawRectangle({ ...bar, width: width * 0.7, fill: "#06c" });
+        },
+      },
+      "70 % of the cups are sold",
+    ],
+  ],
+  { x: 40, y: 40, columns: [{ width: 80 }], verticalAlign: "middle" },
+);
+```
+
+<img src="images/table-draw.png" width="360" alt="A table with a logo in a cell, and a blue bar below it">
+
+`draw` is called more than once, because the height of the row has to be known before anything is on the page. So it
+should do nothing but draw.
 
 ### Tables over several pages
 
@@ -326,7 +391,7 @@ Rows that do not fit into `height` come back as `rest`, as with long texts. The 
 each page has the head again:
 
 ```ts
-const options = { x: 40, y: 40, width: 515, height: 700, head: ["Item", "Count", "Amount"] };
+const options = { x: 40, y: 40, width: 515, height: 700, head: [["Item", "Count", "Amount"]] };
 let { rest } = page.drawTable(manyRows, options);
 
 while (rest) {
@@ -334,8 +399,11 @@ while (rest) {
 }
 ```
 
-`drawTable()` also gives the `height` of what it drew, and the places of its `rows` and `columns`, for pictures and
-whatever else you want to put there. In TypeScript, options that have a name need their type, as in
+A row that does not fit goes to the next page as a whole, and so do rows that share a cell. Only what is too high for any
+page is divided. With `splitRows: true`, rows are divided wherever the page ends, which leaves no empty space.
+
+`drawTable()` also gives the `height` of what it drew, and the places of its `rows` and `columns`, for whatever
+else you want to put there. In TypeScript, options that have a name need their type, as in
 `const options: TableOptions = { … }`.
 
 ## Example: an invoice with a table
@@ -363,7 +431,7 @@ page.drawText("Mali Jaidee\n12 River Road\nBangkok", { x: 40, y: 115 });
 
 const rows = items.map(({ name, count, price }) => [
   name,
-  String(count),
+  count,
   money.format(price),
   money.format(count * price),
 ]);
@@ -373,13 +441,14 @@ const table = page.drawTable(rows, {
   x: 40,
   y: 192,
   width: 515,
-  head: ["Item", "Count", "Price", "Amount"],
+  head: [["Item", "Count", "Price", "Amount"]],
   columns: [
     {},
     { width: 90, align: "right" },
     { width: 90, align: "right" },
     { width: 95, align: "right" },
   ],
+  lines: "rows",
   // The texts begin and end where those above do
   padding: { x: 0, y: 8 },
 });

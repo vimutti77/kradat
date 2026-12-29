@@ -507,6 +507,223 @@ describe("Tags of drawings", () => {
   });
 });
 
+describe("Tags of tables", () => {
+  const rows = [
+    ["Tea", "2.50"],
+    ["Cake", "3.20"],
+  ];
+  /** What the cells of a row say about themselves */
+  const cellsOf = (row: PdfValue | undefined, key: string): unknown[] =>
+    kidsOf(deref(row) as PdfDict).map(cell => {
+      const value = (deref(cell) as PdfDict).dict("A")?.get(key);
+
+      return value instanceof PdfName ? value.text : (value ?? null);
+    });
+
+  it("say what the cells are, and leave out lines and colors", () => {
+    const { pdf, page } = newDocument();
+    const columns = [{ tag: "TH", fill: "#eee" }] as const;
+
+    page.drawTable(rows, { ...AT, head: [["", "Price"]], columns, stripe: "#ccc" });
+
+    expect(tagsOf(pdf)).toEqual([
+      "Table",
+      "  TR",
+      "    TH",
+      "    TH Price",
+      "  TR",
+      "    TH Tea",
+      "    TD 2.50",
+      "  TR",
+      "    TH Cake",
+      "    TD 3.20",
+    ]);
+    expect(artifactsOf(pdf)).toEqual(["(shape)".repeat(3)]);
+
+    const [head, row] = kidsOf(element(pdf, "Table"));
+
+    expect(cellsOf(head, "Scope")).toEqual(["Column", "Column"]);
+    expect(cellsOf(row, "Scope")).toEqual(["Row", null]);
+  });
+
+  it("say how many columns and rows a cell takes, and count the same number in all rows", () => {
+    const { pdf, page } = newDocument();
+
+    page.drawTable(
+      [
+        ["One"],
+        [
+          { text: "Two", colSpan: 2, tag: "TH" },
+          { text: "Three", rowSpan: 9 },
+        ],
+        ["Four", "Five"],
+        // All of its columns belong to cells above it
+        [{ text: "Six", colSpan: 2, rowSpan: 2 }],
+        [],
+      ],
+      { ...AT, size: 5 },
+    );
+
+    expect(tagsOf(pdf)).toEqual([
+      "Table",
+      ...["  TR", "    TD One", "    TD", "    TD"],
+      ...["  TR", "    TH Two", "    TD Three"],
+      ...["  TR", "    TD Four", "    TD Five"],
+      ...["  TR", "    TD Six"],
+      "  TR",
+    ]);
+
+    const [, second, , fourth] = kidsOf(element(pdf, "Table"));
+
+    expect(cellsOf(second, "ColSpan")).toEqual([2, null]);
+    expect(cellsOf(second, "RowSpan")).toEqual([null, 4]);
+    expect(cellsOf(fourth, "RowSpan")).toEqual([2]);
+  });
+
+  it("have what is drawn in a cell, and its links", () => {
+    const { pdf, page } = newDocument();
+    const link = { url: "https://example.com" };
+
+    page.drawTable(
+      [
+        [
+          { text: ["See ", { text: "this", link }] },
+          {
+            draw: cell => {
+              cell.drawImage(IMAGE, { x: 0, y: 0, width: 9, alt: "A cat" });
+              cell.drawText("Cat", { x: 0, y: 10 });
+            },
+          },
+        ],
+      ],
+      { ...AT, lines: "none" },
+    );
+
+    // Once, although they were drawn before to know how high they are
+    expect(tagsOf(pdf)).toEqual([
+      "Table",
+      "  TR",
+      "    TD See ",
+      "      Link this(shape) (Link)",
+      "    TD",
+      "      Figure (picture)",
+      '      "Cat"',
+    ]);
+  });
+
+  it("go on on the next page, where nobody hears the head again", () => {
+    const { pdf, page } = newDocument();
+    const options = { ...AT, width: 60, height: 60, head: [["Name"]], lines: "none" as const };
+    let { rest } = page.drawTable([["One two three four five six seven"], ["End"]], options);
+
+    while (rest) {
+      ({ rest } = pdf.addPage({ size: SIZE }).drawTable(rest, options));
+    }
+
+    expect(tagsOf(pdf)).toEqual([
+      "Table",
+      "  TR",
+      "    TH Name",
+      "  TR",
+      // One cell on three pages, each with the space behind its last word
+      "    TD One two three  four five six  seven",
+      "  TR",
+      "    TD End",
+    ]);
+    expect(artifactsOf(pdf)).toEqual(["", "Name", "Name", "Name"]);
+  });
+
+  it("stay the same for a cell of several rows that goes on on the next page", () => {
+    const { pdf, page } = newDocument();
+    const options = { ...AT, size: 10, lineHeight: 1, padding: 0, height: 60 } as const;
+    const table = page.drawTable(
+      [
+        [{ text: Array.from({ length: 9 }, (_, i) => `a${i}`).join("\n"), rowSpan: 8 }, "0"],
+        ...Array.from({ length: 7 }, (_, i) => [`${i + 1}`]),
+      ],
+      { ...options, lines: "none" },
+    );
+
+    pdf.addPage({ size: SIZE }).drawTable(table.rest!, { ...options, lines: "none" });
+
+    expect(tagsOf(pdf)).toEqual([
+      "Table",
+      "  TR",
+      "    TD a0a1a2a3a4a5 a6a7a8",
+      "    TD 0",
+      ...Array.from({ length: 7 }, (_, i) => ["  TR", `    TD ${i + 1}`]).flat(),
+    ]);
+  });
+
+  it("stay the same if there is a page without space in the middle of a row", () => {
+    const { pdf, page } = newDocument();
+    const options = { ...AT, size: 10, lineHeight: 1, padding: 0, lines: "none" } as const;
+    let { rest } = page.drawTable([["a\nb\nc", "d"], ["e"]], {
+      ...{ ...options, height: 25, splitRows: true },
+    });
+
+    for (const height of [5, 100]) {
+      ({ rest } = pdf.addPage({ size: SIZE }).drawTable(rest!, { ...options, height }));
+    }
+
+    expect(tagsOf(pdf)).toEqual([
+      "Table",
+      ...["  TR", "    TD ab c", "    TD d"],
+      ...["  TR", "    TD e", "    TD"],
+    ]);
+  });
+
+  it("begin where the table does, if nothing of it fits before", () => {
+    const { pdf, page } = newDocument();
+    const { rest } = page.drawTable(rows, { ...AT, height: 5, head: [["Name", "Price"]] });
+
+    expect(pdf.tags.dict.has("K")).toBe(false);
+
+    pdf.addPage({ size: SIZE }).drawTable(rest!, { ...AT, head: [["Name", "Price"]] });
+
+    expect(tagsOf(pdf).slice(0, 4)).toEqual(["Table", "  TR", "    TH Name", "    TH Price"]);
+  });
+
+  it("are in the tag that is given, or in that of the group", () => {
+    const { pdf, page } = newDocument();
+
+    page.drawGroup({ tag: "Table" }, group => {
+      group.drawText("Prices", { ...AT, tag: "Caption" });
+      group.drawTable([["Tea"]], { ...AT, lines: "none" });
+    });
+    page.drawTable([["Cake"]], { ...AT, tag: pdf.tags.add("Sect").add("Table"), lines: "none" });
+    page.drawTable([["Only to have a place"]], { ...AT, tag: "Artifact", lines: "none" });
+    pdf.createStamp(SIZE).drawTable([["Stamp"]], AT);
+
+    expect(tagsOf(pdf)).toEqual([
+      "Table",
+      "  Caption Prices",
+      "  TR",
+      "    TD Tea",
+      "Sect",
+      "  Table",
+      "    TR",
+      "      TD Cake",
+    ]);
+    expect(artifactsOf(pdf)).toEqual(["Only to have a place"]);
+  });
+
+  it("are not there without autoTag, unless somebody says it", () => {
+    const pdf = PdfDocument.load(newDocument().pdf.save(), { autoTag: false });
+    const [page] = pdf.pages;
+
+    page.drawTable([["a"]], AT);
+    page.drawTable([["b"]], { ...AT, tag: "Table" });
+    page.drawGroup({ tag: "Sect" }, group => group.drawTable([["c"]], AT));
+
+    expect(tagsOf(pdf).filter(line => line.includes(" "))).toEqual([
+      ...["  TR", "    TD b"],
+      ...["  Table", "    TR", "      TD c"],
+    ]);
+    expect(artifactsOf(pdf)[0]).toContain("a");
+  });
+});
+
 describe("Tags of annotations", () => {
   it("are there for links, with what they lead to", () => {
     const { pdf, page } = newDocument();

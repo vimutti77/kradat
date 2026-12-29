@@ -100,6 +100,7 @@ export type {
   TableOptions,
   TableRest,
   TableRow,
+  TableText,
 } from "./graphics/table";
 export type {
   ListNumbering,
