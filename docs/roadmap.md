@@ -7,7 +7,7 @@ What is done and what comes next, in this order.
 - [x] Objects and files: reading, repair, encryption, writing, incremental updates
 - [x] Fonts: TrueType, OpenType, the 14 standard fonts, subsets, marks and joined letters
 - [x] Documents: pages and their numbers, merging, information, bookmarks, attachments, layers
-- [x] Drawing: text, shapes, images, stamps, pages
+- [x] Drawing: text, tables, shapes, images, stamps, pages
 - [x] SVG files: `@kradat/svg`
 - [x] Reading and finding text
 - [x] Better line endings in Thai: `@kradat/plugin-thai-break`
@@ -31,11 +31,9 @@ Not decided yet:
 
 - Signatures: check if a certificate can be trusted, or was revoked
 - Images: read those with JBIG2, which scanners make. JPEG 2000 as files that all programs open. Maybe with plugins
-- Images: the exact colors when those for printing become those of screens, with their color profile. The color of
-  stencils, which are black now. Images in patterns
-- Drawing: tables. Gradients with colors that can be seen through more and more
-- Tags: take them along when pages are copied and merged. Say in the file that it follows PDF/UA. Footnotes and
-  tables of contents
+- Images: the exact colors when those for printing become those of screens, with their color profile
+- Drawing: gradients with colors that can be seen through more and more
+- Tags: take them along when pages are copied and merged. Say in the file that it follows PDF/UA
 - PDF/A: colors in CMYK, with a profile of the printer. Level "a", after the tags
 - Fonts: instances of variable fonts. WOFF2 with a plugin
 - Annotations: add attached files, and answers to comments

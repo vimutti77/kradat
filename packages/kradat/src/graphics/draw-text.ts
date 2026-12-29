@@ -309,8 +309,7 @@ class TextWriter {
     this.place = 0;
 
     const showGlyph = ({ glyph, text, advance, x = 0, y: up = 0 }: ShapedGlyph) => {
-      const { ref, code } = documentFont.encode(glyph, text);
-      const width = font.file.width(glyph);
+      const { ref, code, width = font.file.width(glyph) } = documentFont.encode(glyph, text);
       // Programs that go by the places would find it behind the next letter
       const right = advance === 0 && isInvisible(text) ? x - width / 2 : x;
 

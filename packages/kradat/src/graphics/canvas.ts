@@ -13,11 +13,18 @@ import type { DrawingContext } from "./context";
 import { drawLayout, gradientBoxes, linksOf, partsOf, type TextLink } from "./draw-text";
 import { type Gradient, isGradient, PlacedGradient } from "./gradient";
 import { PdfImage } from "./image";
-import { type Box, boxAround, Matrix, type Point } from "./matrix";
+import { type Box, boxAround, intersect, Matrix, type Point } from "./matrix";
 import { PathWriter } from "./path";
 import { isPattern, type Pattern, patternDict } from "./pattern";
 import { setColor, setStroke } from "./stroke";
-import { type DrawingKind, PdfTag, type TaggedContent, type TaggedOptions } from "./tags";
+import {
+  drawTable,
+  type TableLayout,
+  type TableOptions,
+  type TableRest,
+  type TableRow,
+} from "./table";
+import { type DrawingKind, PdfTag, type Tag, type TaggedContent, type TaggedOptions } from "./tags";
 import { layoutText, type TextContent, type TextLayout, type TextOptions } from "./text-layout";
 import { opacityOf, strokeOf } from "./values";
 
@@ -194,6 +201,16 @@ interface Group {
   links: PlacedLink[] | undefined;
   /** What can be seen of the canvas in it. Undefined for all of it */
   area: Box | undefined;
+  /** For drawings that nobody sees: how far they go */
+  extent: Extent | undefined;
+  /** What is outside of it cannot be seen. In the units of the canvas, and only with an extent */
+  frame: Box | undefined;
+}
+
+/** How far drawings go to the right and to the bottom */
+export interface Extent {
+  width: number;
+  height: number;
 }
 
 /**
@@ -245,11 +262,7 @@ export abstract class Canvas {
     const links = linksOf(layout, x, top);
 
     // Before anything is drawn, so that nothing is left of it if there is an error
-    for (const { link } of links) {
-      if ("page" in link) {
-        this.checkObject(link.page.ref);
-      }
-    }
+    this.checkLinks(links);
 
     const { current } = this;
     const gradients: TextGradients = new Map();
@@ -277,6 +290,70 @@ export abstract class Canvas {
     }
 
     return layout;
+  }
+
+  /**
+   * Draw a table. Gives where its rows and columns are, and the `rest` that did not fit into
+   * `height`.
+   *
+   * @param rows Lists of cells: texts, numbers, or objects for cells with a look of their own. Or the
+   * `rest` of a table on another page
+   */
+  drawTable(rows: readonly TableRow[] | TableRest, options: TableOptions): TableLayout {
+    return drawTable(this, this.context, rows, options);
+  }
+
+  /** @internal The tag for a table. Undefined for decoration, and where nothing has tags. */
+  tagForTable(tag?: Tag): PdfTag | undefined {
+    const { tags, autoTag } = this.context;
+    const above = this.group ? this.group.tag : tags?.root;
+
+    if (tag === undefined && !autoTag && above === tags?.root) {
+      return undefined;
+    }
+
+    // In a group for a table, there can be a title above it
+    const isInTable = above?.name === "Table" || above?.name === "TBody";
+
+    return this.tagFor("group", this.current, { tag: tag ?? (isInTable ? undefined : "Table") });
+  }
+
+  /** @internal Make sure that a text can be drawn, and tell about its missing letters. */
+  accept(layout: TextLayout): void {
+    this.checkLinks(linksOf(layout, 0, 0));
+    this.context.accept(layout);
+  }
+
+  /** @internal How far a drawing goes, without a trace of it. */
+  measure(draw: (canvas: this) => void): Extent {
+    const extent = { width: 0, height: 0 };
+
+    this.context.try(() => this.drawNowhere(draw, extent));
+
+    return extent;
+  }
+
+  /** @internal Say that a drawing takes more space than what can be seen of it. */
+  take(box: Box): void {
+    if (this.group?.extent) {
+      this.extend(this.group.extent, this.group.matrix.applyToBox(box));
+    }
+  }
+
+  private extend(extent: Extent, box: Box): void {
+    const { frame } = this.group ?? {};
+    const { x, y, width, height } = (frame ? intersect(box, frame) : box) ?? NOWHERE;
+
+    extent.width = Math.max(extent.width, x + width);
+    extent.height = Math.max(extent.height, y + height);
+  }
+
+  private checkLinks(links: readonly TextLink[]): void {
+    for (const { link } of links) {
+      if ("page" in link) {
+        this.checkObject(link.page.ref);
+      }
+    }
   }
 
   private paintText(
@@ -486,9 +563,11 @@ export abstract class Canvas {
     const { out, resources } = target;
     const inner = matrix.then(above?.matrix ?? Matrix.identity);
     const tag = this.tagFor("group", target, options);
+    const extent = above?.extent;
     // It is mixed as a whole, not each part of it with the ones below
     const isMixed =
-      isolate || (opacity ?? 1) !== 1 || (blend ?? "normal") !== "normal" || mask !== undefined;
+      !extent &&
+      (isolate || (opacity ?? 1) !== 1 || (blend ?? "normal") !== "normal" || mask !== undefined);
 
     if (layer) {
       this.checkObject(layer.ref);
@@ -503,7 +582,7 @@ export abstract class Canvas {
 
     if (frame) {
       out
-        .raw(frame)
+        .raw(frame.outline)
         .op(clipRule === "evenodd" ? "W*" : "W")
         .op("n");
     }
@@ -521,6 +600,8 @@ export abstract class Canvas {
       layers: [...(above?.layers ?? []), ...(layer ? [layer.ref] : [])],
       links,
       area: above?.area,
+      extent,
+      frame: extent && frame ? this.frameOf(inner.applyToBox(frame.box)) : above?.frame,
     };
 
     try {
@@ -565,8 +646,15 @@ export abstract class Canvas {
     }
   }
 
+  /** What can be seen of a box in the group that is drawn now */
+  private frameOf(box: Box): Box {
+    return (this.group?.frame ? intersect(box, this.group.frame) : box) ?? NOWHERE;
+  }
+
   /** The outline of what a group shows. Undefined for all of it, if nobody can say what the outline is. */
-  private clipOf(clip: NonNullable<GroupOptions["clip"]>): Uint8Array | undefined {
+  private clipOf(
+    clip: NonNullable<GroupOptions["clip"]>,
+  ): { outline: Uint8Array; box: Box } | undefined {
     const out = new ContentWriter();
     const path = new PathWriter(out);
 
@@ -586,7 +674,7 @@ export abstract class Canvas {
       return undefined;
     }
 
-    return out.bytes;
+    return { outline: out.bytes, box: path.box };
   }
 
   /**
@@ -601,11 +689,14 @@ export abstract class Canvas {
     this.context.report(error, [error.message], outcome);
   }
 
-  /** Run what draws a group that has no place, because it can do more than that. */
-  private drawNowhere(draw: (canvas: this) => void): void {
+  /** Run what draws a group that has no place, or none yet, because it can do more than that. */
+  private drawNowhere(
+    draw: (canvas: this) => void,
+    extent: Extent = { width: 0, height: 0 },
+  ): void {
     const above = this.group;
 
-    this.group = decoration(newTarget(), Matrix.identity, undefined);
+    this.group = { ...decoration(newTarget(), Matrix.identity, undefined), extent };
 
     try {
       draw(this);
@@ -651,7 +742,8 @@ export abstract class Canvas {
       return shown;
     });
 
-    if (!matrix) {
+    // Without a place, the links that a stamp gets later have none either
+    if (!matrix || this.group?.extent) {
       return shown;
     }
 
@@ -719,6 +811,10 @@ export abstract class Canvas {
       out.cut(length);
 
       return undefined;
+    }
+
+    if (this.group?.extent) {
+      this.extend(this.group.extent, matrix.applyToBox(box));
     }
 
     if (marks) {
@@ -864,6 +960,11 @@ export abstract class Canvas {
       return undefined;
     }
 
+    if (this.group?.extent) {
+      // Only the shape counts for that, and nothing would use the pattern
+      return undefined;
+    }
+
     const matrix = Matrix.translate(shape.x + x, shape.y + y).then(toContent);
     const target = newTarget();
     const dict = patternDict(pattern, matrix, target.resources.dict);
@@ -897,7 +998,7 @@ const newTarget = (): DrawingTarget => ({
 /** A group for what only says how something looks. Tags and links in it would mean nothing */
 const decoration = (target: DrawingTarget, matrix: Matrix, area: Box | undefined): Group => ({
   ...{ target, matrix, area },
-  ...{ tag: undefined, layers: [], links: [] },
+  ...{ tag: undefined, layers: [], links: [], extent: undefined, frame: undefined },
 });
 
 /** The size that a placement gives to something. */
@@ -910,6 +1011,8 @@ export function sizeFor(
 
   return { width, height: placement.height ?? width / ratio };
 }
+
+const NOWHERE: Box = { x: 0, y: 0, width: 0, height: 0 };
 
 const isLayout = (content: TextContent | TextLayout): content is TextLayout =>
   typeof content === "object" && "lines" in content;

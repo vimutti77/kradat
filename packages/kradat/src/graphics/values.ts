@@ -49,6 +49,22 @@ export function strokeOf<T extends StrokeOptions>(options: T, reporter: Reporter
   return result;
 }
 
+/** A number for the look of a text. Without it if it cannot be. */
+export function textNumberOf(
+  value: number | undefined,
+  name: string,
+  reporter: Reporter,
+  least = -Infinity,
+): number | undefined {
+  if (value === undefined || (value >= least && Math.abs(value) < Infinity)) {
+    return value;
+  }
+
+  reportValue(reporter, `The ${name} of text cannot be ${value}`, ". It is as without it");
+
+  return undefined;
+}
+
 /** The size of a text */
 export function textSizeOf(size: number, reporter: Reporter): number {
   if (size > 0 && size < Infinity) {

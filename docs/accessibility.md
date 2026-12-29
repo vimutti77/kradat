@@ -43,48 +43,30 @@ page.drawGroup({ x: 40, y: 100, alt: "You used 12 m³ in May, and 18 m³ in June
 
 For [SVG files](drawing.md#svg-files) it is the same, and without `alt` nobody hears the texts in them either.
 
-## Lists and tables
+## Tables
 
-What you draw in a [group](drawing.md#groups-and-layers) with a `tag` is inside of that tag. In a row,
-everything that is not a cell gets one of its own, and in a list an item:
+[`drawTable()`](drawing.md#tables) says by itself what the rows and cells are, and where a table goes on on the next
+page. Only say it if the cells of a column are the titles of their rows:
 
 ```ts
-const pdf = PdfDocument.create({ tagged: true });
-const page = pdf.addPage();
-const rows = [
-  ["Water", "12 m³", "240.00"],
-  ["Service", "", "30.00"],
-];
-
-page.drawGroup({ x: 40, y: 40, tag: "Table" }, table => {
-  table.drawGroup({ tag: "TR" }, row => {
-    for (const [i, title] of ["", "Used", "Price"].entries()) {
-      row.drawText(title, { x: i * 100, y: 0, font, tag: "TH" });
-    }
-  });
-
-  for (const [n, cells] of rows.entries()) {
-    table.drawGroup({ y: 20 + n * 20, tag: "TR" }, row => {
-      row.drawLine({ from: { x: 0, y: 0 }, to: { x: 300, y: 0 } });
-
-      for (const [i, text] of cells.entries()) {
-        // The first cell is the title of its row
-        row.drawText(text, {
-          x: i * 100,
-          y: 4,
-          font,
-          tag: i > 0 ? "TD" : { name: "TH", scope: "Row" },
-        });
-      }
-    });
-  }
-});
+page.drawTable(
+  [
+    ["Water", "12 m³", "240.00"],
+    ["Service", null, "30.00"],
+  ],
+  { x: 40, y: 40, font, head: [["", "Used", "Price"]], columns: [{ tag: "TH" }] },
+);
 ```
 
-Draw empty cells too, so that all rows have the same number of them. A cell can take the space of several, with
-`colSpan` and `rowSpan`: `{ name: "TD", colSpan: 2 }`.
+A single cell can have a `tag` too. With `tag: "Artifact"` for the table, nobody hears any of it.
 
-In front of an item, a sign or a number is an `Lbl`:
+## Lists and other groups
+
+What you draw in a [group](drawing.md#groups-and-layers) with a `tag` is inside of that tag. That is also how you can
+make a table without `drawTable()`: a `Table` with a `TR` for each row, and in it a `TH` or `TD` for each cell, also
+for empty ones. For a cell over several columns, that is `{ name: "TD", colSpan: 2 }`.
+
+In a list, everything that is not an item gets one of its own. In front of an item, a sign or a number is an `Lbl`:
 
 ```ts
 page.drawGroup({ x: 40, y: 200, tag: "L" }, list => {
@@ -100,6 +82,38 @@ page.drawGroup({ x: 40, y: 200, tag: "L" }, list => {
 For a list with numbers, the `tag` is `{ name: "L", numbering: "Decimal" }`. The others are `Disc`, which is the default,
 `Circle`, `Square`, `UpperRoman`, `LowerRoman`, `UpperAlpha`, `LowerAlpha` and `None`.
 
+A table of contents is a `TOC`, and each of its lines a `TOCI`. With links to the pages, people can go there:
+
+```ts
+const pdf = PdfDocument.create({ tagged: true });
+const first = pdf.addPage();
+const chapters = [
+  { title: "Prices", page: pdf.addPage() },
+  { title: "Terms", page: pdf.addPage() },
+];
+
+first.drawGroup({ x: 40, y: 40, tag: "TOC" }, contents => {
+  for (const [i, { title, page }] of chapters.entries()) {
+    contents.drawGroup({ y: i * 20, tag: "TOCI" }, item => {
+      item.drawText([{ text: title, link: { page } }], { x: 0, y: 0, font });
+      item.drawText(`${pdf.pages.indexOf(page) + 1}`, { x: 200, y: 0, font });
+    });
+  }
+});
+```
+
+A footnote is a `Note`. It is at the end of the page, but belongs to its paragraph, so that people hear it there:
+
+```ts
+const pdf = PdfDocument.create({ tagged: true });
+const page = pdf.addPage();
+const price = pdf.tags.add("P");
+const { width } = page.drawText("It costs 120 baht", { x: 40, y: 40, font, tag: price });
+
+page.drawText("1", { x: 40 + width, y: 38, size: 7, font, tag: price.add("Reference") });
+page.drawText("1 With tax", { x: 40, y: 780, size: 8, font, tag: price.add("Note") });
+```
+
 ## The tags
 
 They have the names of the PDF standard:
@@ -111,11 +125,13 @@ They have the names of the PDF standard:
 | `BlockQuote`              | A quote of one or more paragraphs                                                                |
 | `Sect`, `Div`             | Parts of a document                                                                              |
 | `L`                       | A list. `LI` is an item, `Lbl` is in front of it, and `LBody`, which it gets by itself, the rest |
+| `TOC`                     | A table of contents. `TOCI` is a line of it, which can have a `TOC` in it for what is below it   |
 | `Table`                   | With `TR` for rows, `TH` for the titles of columns or rows, and `TD` for other cells             |
 | `THead`, `TBody`, `TFoot` | Groups of rows. A table with one of them needs a `TBody`                                         |
-| `Caption`                 | The title of a table or of a list. It comes first                                                |
+| `Caption`                 | The title of a table, a list or a table of contents. It comes first                              |
 | `Figure`                  | A picture. That is what everything with an `alt` is if it has no `tag`                           |
 | `Link`, `Span`, `Code`    | Parts of a text: a link, any other part, and code                                                |
+| `Note`                    | A footnote. A `Reference` is the sign in the text for it                                         |
 | `Artifact`                | Nothing that has to be read                                                                      |
 
 A tag that is where it cannot be, such as a `TD` outside of a `TR`, is
