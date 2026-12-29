@@ -5,6 +5,7 @@ import type { Color } from "../graphics/color";
 import type { Point } from "../graphics/matrix";
 import type { Quad } from "../text/page-text";
 
+/** How text is marked. */
 export type MarkupStyle = "highlight" | "underline" | "strikeout" | "squiggly";
 
 export interface MarkupLook {

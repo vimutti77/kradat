@@ -1,9 +1,11 @@
 import { PdfAnnotations } from "../annotations/annotations";
-import { Canvas, type DrawingTarget, type Placement } from "../graphics/canvas";
+import { Canvas, type DrawingTarget, type PlacedLink, type Placement } from "../graphics/canvas";
 import { type Box, boxFromArray, boxToArray, intersect, Matrix } from "../graphics/matrix";
+import { type PageImage, readImages } from "../graphics/page-image";
+import type { WalkOptions } from "../graphics/walk-content";
 import { PdfDict, PdfName, type PdfRef, PdfStream, type PdfValue } from "../syntax/values";
 import { joinAccents } from "../text/accents";
-import { PageText } from "../text/page-text";
+import { PageText, quadsOf } from "../text/page-text";
 import { readGlyphs } from "../text/read-glyphs";
 import type { DocumentContext } from "./context";
 import { copyLayers, PdfLayers } from "./layers";
@@ -15,9 +17,11 @@ import {
   withoutMarks,
   withoutMarksInside,
 } from "./page-content";
+import { labelAt } from "./page-labels";
 import { sizeOf } from "./page-size";
 import type { PageEntry } from "./page-tree";
 
+/** How far viewers turn a page, clockwise, in degrees. */
 export type Rotation = 0 | 90 | 180 | 270;
 
 /**
@@ -55,8 +59,16 @@ export class PdfPage extends Canvas {
     return this.entry.dict;
   }
 
+  /** The reference to the object of the page. */
   get ref(): PdfRef {
     return this.entry.ref;
+  }
+
+  /** The number that viewers show for the page, such as "iv". See `pageLabels` of the document. */
+  get label(): string {
+    const { objects, pages } = this.context;
+
+    return labelAt(objects.trailer.dict("Root"), pages().indexOf(this));
   }
 
   /** Width as shown, after cropping and rotation. */
@@ -149,8 +161,10 @@ export class PdfPage extends Canvas {
   }
 
   /**
-   * Draw a page of this document or of another one, as it looks now. Links, form fields and
-   * other annotations do not come along. Gives the box that it takes.
+   * Draw a page of this document or of another one, as it looks now. Links, form fields and other
+   * annotations do not come along. Gives the box that it takes.
+   *
+   * @param page The page to draw. Without a size, it is as large as it is itself
    */
   drawPage(page: PdfPage, placement: Placement): Box {
     const { width, height } = page;
@@ -171,23 +185,39 @@ export class PdfPage extends Canvas {
    * in hidden layers, form fields and other annotations is not part of it.
    */
   readText(): PageText {
+    const { fontCache: fonts } = this.context;
+
+    return new PageText(joinAccents(readGlyphs(this.shownContent, { ...this.walkOptions, fonts })));
+  }
+
+  /**
+   * Read the images that the page shows, as it is now, in the order that it draws them. Images in
+   * hidden layers and in annotations are not part of them.
+   */
+  readImages(): PageImage[] {
+    return readImages(this.context, this.shownContent, this.walkOptions);
+  }
+
+  /** The content, also with what was drawn a moment ago */
+  private get shownContent(): Uint8Array {
+    this.context.settle();
+
+    return pageContent(this.entry.dict);
+  }
+
+  /** What it takes to go through the content */
+  private get walkOptions(): WalkOptions {
     const { context, entry } = this;
-    const fonts = context.fontCache;
     const hidden = new Set(
       [...(layersOf(context) ?? [])].filter(({ visible }) => !visible).map(({ ref }) => ref),
     );
 
-    return new PageText(
-      joinAccents(
-        readGlyphs(pageContent(entry.dict), {
-          resources: pageResources(entry),
-          ...this.visibleSize,
-          matrix: this.matrix.inverse ?? Matrix.identity,
-          isHidden: layer => hidden.has(layer),
-          fonts,
-        }),
-      ),
-    );
+    return {
+      resources: pageResources(entry),
+      ...this.visibleSize,
+      matrix: this.matrix.inverse ?? Matrix.identity,
+      isHidden: layer => hidden.has(layer),
+    };
   }
 
   /** The page as a form XObject of a document (8.10). */
@@ -239,6 +269,34 @@ export class PdfPage extends Canvas {
   }
 
   /** @internal */
+  addTextLink({ box, text, link, matrix, layers, tag }: PlacedLink): void {
+    const isUpright = matrix.b === 0 && matrix.c === 0;
+    const [corners] = quadsOf(box);
+    const [a, b, c, d] = corners.map(corner => matrix.apply(corner));
+
+    const { dict } = this.annotations.addLink(
+      isUpright ? matrix.applyToBox(box) : { quads: [[a, b, c, d]] },
+      link,
+      // Screen readers need words for a place
+      { tag, contents: this.context.tags && "page" in link ? text : undefined },
+    );
+    const [layer, ...others] = new Set(layers);
+
+    if (layer) {
+      dict.set(
+        "OC",
+        others.length === 0
+          ? layer
+          : new PdfDict({
+              Type: PdfName.of("OCMD"),
+              OCGs: [layer, ...others],
+              P: PdfName.of("AllOn"),
+            }),
+      );
+    }
+  }
+
+  /** @internal */
   targetOn(side: "front" | "back"): DrawingTarget {
     return (this.content ??= new PageContent(this.entry, this.context)).target(side, this.matrix);
   }
@@ -278,6 +336,10 @@ class Background extends Canvas {
 
   protected target(): DrawingTarget {
     return this.page.targetOn("back");
+  }
+
+  addTextLink(link: PlacedLink): void {
+    this.page.addTextLink(link);
   }
 }
 

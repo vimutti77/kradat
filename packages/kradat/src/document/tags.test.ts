@@ -1,6 +1,15 @@
-import { bytesOf, makeJpeg, makePdf, ONE_PAGE, streamSource, textOf } from "@kradat/test-utils";
+import {
+  bytesOf,
+  makeJpeg,
+  makePdf,
+  makeTrueType,
+  ONE_PAGE,
+  streamSource,
+  textOf,
+} from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 
+import { Font } from "../fonts/font";
 import { readFont } from "../fonts/read-font";
 import { readContent } from "../graphics/read-content";
 import type { PdfError } from "../syntax/errors";
@@ -528,6 +537,99 @@ describe("Tags of annotations", () => {
     expect(page.dict.name("Tabs")).toBe("S");
   });
 
+  it("are there for links in the middle of a text", () => {
+    const { pdf, page } = newDocument();
+    const link = { url: "https://example.com" };
+
+    page.drawText(
+      ["See ", { text: "our site", link }, " or ", { text: "this", link: { page } }],
+      AT,
+    );
+    page.drawText("all", { ...AT, link, tag: "H1" });
+
+    const [first, second] = page.annotations;
+
+    expect(tagsOf(pdf)).toEqual([
+      "P See ",
+      "  Link our site(shape) (Link)",
+      '  " or "',
+      "  Link this(shape) (Link)",
+      "H1",
+      "  Link all(shape) (Link)",
+    ]);
+    // What screen readers say about it
+    expect([first.contents, second.contents]).toEqual(["https://example.com", "this"]);
+  });
+
+  it("are one for a link that goes on in the next line", () => {
+    const { pdf, page } = newDocument();
+    const link = { url: "https://example.com" };
+
+    page.drawText(["aa ", { text: "bb cc", link }, " dd"], { ...AT, width: 32 });
+
+    expect(tagsOf(pdf)).toEqual(["P aa ", "  Link bb cc(shape)(shape) (Link) (Link)", '  " dd"']);
+  });
+
+  it("are in the order for reading if the text goes from right to left", () => {
+    const { pdf, page } = newDocument();
+    const font = Font.load(makeTrueType([{ width: 500 }, { chars: " אבגד", width: 500 }]));
+    const link = { url: "https://example.com" };
+
+    page.drawText(["אב ", { text: "גד", link }], { ...AT, font });
+
+    // The first word is read first, but it is drawn last, because it is on the right
+    expect(tagsOf(pdf).map(line => line.replace(/ +/g, " "))).toEqual([
+      "P בא",
+      " Link דג(shape) (Link)",
+    ]);
+  });
+
+  it("are one for a link whose words look different", () => {
+    const { pdf, page } = newDocument();
+    const link = { page };
+
+    page.drawText(
+      ["See ", { text: "the ", link }, { text: "big", link: { page }, font: "Helvetica-Bold" }],
+      { ...AT, linkStyle: false },
+    );
+
+    expect(tagsOf(pdf)).toEqual(["P See ", "  Link the big (Link)"]);
+    expect([...page.annotations].map(({ contents }) => contents)).toEqual(["the big"]);
+  });
+
+  it("have their words in the order for reading if a link goes from right to left", () => {
+    const { page } = newDocument();
+    const [font, other] = ["אב ", "גד"].map(chars =>
+      Font.load(makeTrueType([{ width: 500 }, { chars, width: 500 }])),
+    );
+
+    page.drawText("אב גד", { ...AT, font: [font, other], link: { page } });
+
+    expect([...page.annotations].map(({ contents }) => contents)).toEqual(["אב גד"]);
+  });
+
+  it("are there for links of a stamp, on each page", () => {
+    const { pdf, page } = newDocument();
+    const stamp = pdf.createStamp({ width: 100, height: 20 });
+
+    stamp.drawText("Our site", { x: 0, y: 0, link: { url: "https://example.com" } });
+    page.drawStamp(stamp, AT);
+    pdf.addPage({ size: SIZE }).drawStamp(stamp, AT);
+
+    expect(tagsOf(pdf)).toEqual(["Link (Link)", "Link (Link)"]);
+    expect([...page.annotations][0].contents).toBe("https://example.com");
+  });
+
+  it("are not there for a text whose link is wrong", () => {
+    const { pdf, page } = newDocument();
+    const link = { page: newDocument().page };
+
+    expect(() => page.drawText(["See ", { text: "this", link }], AT)).toThrow("another document");
+    expect(page.annotations.size).toBe(0);
+    page.drawText("Go on", AT);
+    expect(tagsOf(pdf)).toEqual(["P Go on"]);
+  });
+
   it("are there for fields, but not for signatures that nobody can see", () => {
     const { pdf, page } = newDocument();
     const place = { page, ...AT, width: 50, height: 10 };
@@ -739,6 +841,17 @@ describe("Documents that were loaded", () => {
       expect(parents).toHaveLength(2);
       expect((deref(parents[1]) as PdfValue[]).slice(4).map(deref)).toEqual(kids);
     }
+  });
+
+  it("keep the numbers of pages if they do not say which one is free", () => {
+    const pdf = load();
+
+    // The page has the number 3 in the tree, which the fourth one would get by counting
+    for (let i = 0; i < 4; i++) {
+      pdf.pages[0].annotations.addNote({ ...AT, contents: "Hi" });
+    }
+
+    expect(tagsOf(pdf)).toEqual(["P Old", ...Array.from({ length: 4 }, () => "Annot (Text)")]);
   });
 
   it("do not make a list for numbers that are much too high", () => {

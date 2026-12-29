@@ -49,7 +49,11 @@ export class Font {
     readonly subset: boolean,
   ) {}
 
-  /** Read a font file: TTF, OTF, TTC or WOFF. For WOFF2, there is `@kradat/woff2`. */
+  /**
+   * Read a font file: TTF, OTF, TTC or WOFF. For WOFF2, there is `@kradat/woff2`.
+   *
+   * @param file The bytes of the file
+   */
   static load(file: Uint8Array | ArrayBuffer, options: FontOptions = {}): Font {
     const bytes = plainBytes(file);
 
@@ -119,7 +123,11 @@ export class Font {
       : bytes;
   }
 
-  /** Whether the font can show all of the text. */
+  /**
+   * Whether the font can show all of the text.
+   *
+   * @param text What you want to write
+   */
   supports(text: string): boolean {
     return this.missing(text).length === 0;
   }

@@ -69,7 +69,8 @@ link.click();
 
 Browsers do not find `kradat` by its name. Tools such as Vite and Bun do that for them.
 
-To open a file that somebody chose, [give its bytes](documents.md#open-and-save) to `PdfDocument.load()`.
+To open a file that somebody chose, [give its bytes](documents.md#open-and-save) to `PdfDocument.load()`. You can also
+[show the document](documents.md#show-it-on-a-web-page) on the page.
 
 ## What next
 

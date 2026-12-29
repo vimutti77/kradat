@@ -4,6 +4,7 @@
  */
 
 import { PdfError } from "../syntax/errors";
+import { visitNumberTree } from "../syntax/number-tree";
 import type { ObjectStore } from "../syntax/store";
 import {
   deref,
@@ -63,8 +64,9 @@ export type ListNumbering =
 
 /** A tag with more than its name. */
 export interface TagOptions {
+  /** What it is, such as `H1` for a title */
   name: TagName;
-  /** The language, if it is not the one of the document, such as `th` */
+  /** Such as `th`. Defaults to the one of the document */
   language?: string;
   /** For `L`: what is in front of its items. Defaults to `Disc` */
   numbering?: ListNumbering;
@@ -159,14 +161,17 @@ export class PdfTag {
     readonly tree: TagTree,
     /** The object of the tag, for what this class does not cover */
     readonly dict: PdfDict,
+    /** The reference to its object */
     readonly ref: PdfRef,
     /** Undefined for the document itself */
     readonly name?: TagName,
   ) {}
 
   /**
-   * Add a tag inside of this one, behind those that it has. In a list or a row, everything else gets
-   * an item or a cell of its own.
+   * Add a tag inside of this one, behind those that it has. In a list or a row, everything else
+   * gets an item or a cell of its own.
+   *
+   * @param tag Its name, or an object with the name and more about it
    */
   add(tag: TagName | TagOptions): PdfTag {
     const options = typeof tag === "string" ? { name: tag } : tag;
@@ -672,12 +677,14 @@ export class TagTree implements Pending {
 
   private get numbers(): Map<number, PdfValue> {
     if (!this.lazyNumbers) {
-      this.lazyNumbers = new Map(numbersIn(this.dict.dict("ParentTree")));
-      this.nextNumber = this.dict.number("ParentTreeNextKey") ?? 0;
+      const numbers = new Map<number, PdfValue>();
 
-      for (const number of this.lazyNumbers.keys()) {
+      this.nextNumber = this.dict.number("ParentTreeNextKey") ?? 0;
+      visitNumberTree(this.dict.dict("ParentTree"), (number, value) => {
+        numbers.set(number, value);
         this.nextNumber = Math.max(this.nextNumber, number + 1);
-      }
+      });
+      this.lazyNumbers = numbers;
     }
 
     return this.lazyNumbers;
@@ -807,32 +814,4 @@ function kidsOf(element: PdfDict): PdfArray {
   const kids = element.get("K");
 
   return Array.isArray(kids) ? kids : kids === undefined ? [] : [element.raw("K") ?? null];
-}
-
-/** The entries of a number tree (7.9.7). */
-function numbersIn(tree: PdfDict | undefined): Array<[number, PdfValue]> {
-  const entries: Array<[number, PdfValue]> = [];
-  const nodes = new Set(tree ? [tree] : []);
-
-  for (const node of nodes) {
-    const numbers = node.array("Nums") ?? [];
-
-    for (let i = 0; i + 1 < numbers.length; i += 2) {
-      const number = deref(numbers[i]);
-
-      if (typeof number === "number") {
-        entries.push([number, numbers[i + 1]]);
-      }
-    }
-
-    for (const kid of node.array("Kids") ?? []) {
-      const dict = toDict(kid);
-
-      if (dict) {
-        nodes.add(dict);
-      }
-    }
-  }
-
-  return entries;
 }

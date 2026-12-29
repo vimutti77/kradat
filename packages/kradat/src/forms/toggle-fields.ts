@@ -56,6 +56,7 @@ abstract class ToggleField extends PdfField {
     }
   }
 
+  /** @internal */
   redraw(): void {
     this.setState(this.state);
   }

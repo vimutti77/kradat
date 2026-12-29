@@ -3,31 +3,39 @@ import { PdfDict, PdfName, type PdfRef, PdfStream } from "../syntax/values";
 import type { Color } from "./color";
 import { type BlendMode, ContentWriter, type DrawingState, Resources } from "./content";
 import type { DrawingContext } from "./context";
-import { drawLayout } from "./draw-text";
+import { drawLayout, gradientBoxes, linksOf, partsOf, type TextLink } from "./draw-text";
+import { type DocumentGradients, type Gradient, isGradient, PlacedGradient } from "./gradient";
 import { PdfImage } from "./image";
-import { type Box, Matrix, type Point } from "./matrix";
+import { type Box, boxAround, Matrix, type Point } from "./matrix";
 import { PathWriter } from "./path";
-import type { DrawingKind, PdfTag, TaggedContent, TaggedOptions } from "./tags";
+import { type DrawingKind, PdfTag, type TaggedContent, type TaggedOptions } from "./tags";
 import { layoutText, type TextContent, type TextLayout, type TextOptions } from "./text-layout";
 
 /** What all drawings have in common. */
 export interface DrawOptions extends TaggedOptions {
-  /** From 0 for invisible to 1 */
+  /** From 0 for invisible to 1. Defaults to 1 */
   opacity?: number;
-  /** How colors mix with what is behind them, as in CSS */
+  /** How colors mix with what is behind them, as in CSS. Defaults to `normal` */
   blend?: BlendMode;
-  /** Degrees to turn it by, clockwise, around its `x` and `y` */
+  /** Degrees to turn it by, clockwise, around its `x` and `y`. Defaults to 0 */
   rotate?: number;
 }
 
+/** How a line looks. */
 export interface StrokeOptions {
-  /** The color of the line */
-  stroke?: Color;
-  /** Defaults to 1 */
+  /**
+   * The color of the line, or colors that go over into others. Without it, `drawLine()` draws a
+   * black one, and shapes have none
+   */
+  stroke?: Color | Gradient;
+  /** How wide the line is, in points. Defaults to 1 */
   strokeWidth?: number;
-  /** Lengths of dashes and of the gaps between them, in turns */
+  /**
+   * Lengths of dashes and of the gaps between them, in turns, such as `[4, 2]`. Without it, the
+   * line has no gaps
+   */
   dash?: readonly number[];
-  /** How far into the dashes the line starts */
+  /** How far into the dashes the line starts. Defaults to 0 */
   dashOffset?: number;
   /** How lines end. Defaults to `butt` */
   cap?: "butt" | "round" | "square";
@@ -37,28 +45,39 @@ export interface StrokeOptions {
 
 /** Without a color for the area or for the line, the area is black, as in SVG. */
 export interface ShapeOptions extends DrawOptions, StrokeOptions {
-  /** The color of the area */
-  fill?: Color;
+  /**
+   * The color of the area, or colors that go over into others. Without it, the area is black, or
+   * empty if there is a `stroke`
+   */
+  fill?: Color | Gradient;
 }
 
 export interface RectangleOptions extends Box, ShapeOptions {
-  /** For round corners */
+  /** How round the corners are, in points. Defaults to 0 */
   radius?: number;
 }
 
 export interface EllipseOptions extends Point, ShapeOptions {
-  /** For a circle. `x` and `y` are its middle */
+  /** For a circle. `x` and `y` are its middle. An ellipse has `radiusX` and `radiusY` instead */
   radius?: number;
+  /** Half of the width. Defaults to `radius` */
   radiusX?: number;
+  /** Half of the height. Defaults to `radius` */
   radiusY?: number;
 }
 
 export interface LineOptions extends Omit<DrawOptions, "rotate">, StrokeOptions {
+  /** Where the line starts */
   from: Point;
+  /** Where the line ends */
   to: Point;
 }
 
-export interface PathOptions extends Partial<Point>, ShapeOptions {
+export interface PathOptions extends ShapeOptions {
+  /** Where the 0 of the path is, from the left edge. Defaults to 0 */
+  x?: number;
+  /** Where the 0 of the path is, from the top edge. Defaults to 0 */
+  y?: number;
   /** How much larger to draw it. Defaults to 1 */
   scale?: number;
   /** What is inside where outlines are in each other, as in SVG. Defaults to `nonzero` */
@@ -67,16 +86,20 @@ export interface PathOptions extends Partial<Point>, ShapeOptions {
 
 export interface TextPlacement extends DrawOptions, Point {
   /**
-   * Whether `y` is where the letters of the first line stand. Otherwise it is the top of the
-   * text.
+   * Whether `y` is where the letters of the first line stand, instead of the top of the text.
+   * Defaults to false
    */
   baseline?: boolean;
 }
 
 /** Where to put an image. */
 export interface Placement extends DrawOptions, Point {
-  /** With only one of `width` and `height`, the other one follows from the proportions */
+  /**
+   * In points. Without it, it follows from `height` and the proportions. Without both, it has its
+   * own size, which is one point for each pixel of an image
+   */
   width?: number;
+  /** In points. Without it, it follows from `width` and the proportions */
   height?: number;
   /**
    * What to do if `width` and `height` have other proportions: keep all of it inside and in the
@@ -85,14 +108,21 @@ export interface Placement extends DrawOptions, Point {
   fit?: "contain" | "cover" | "stretch";
 }
 
-export interface GroupOptions extends DrawOptions, Partial<Point> {
-  /** How much larger to draw everything */
+export interface GroupOptions extends DrawOptions {
+  /** Where positions in the group count from, as seen from the left edge. Defaults to 0 */
+  x?: number;
+  /** Where positions in the group count from, as seen from the top edge. Defaults to 0 */
+  y?: number;
+  /** How much larger to draw everything. Defaults to 1 */
   scale?: number;
-  /** Any other transformation. It comes before the other ones */
+  /** Any other transformation, which comes before the other ones. Without it, there is none */
   transform?: Matrix;
-  /** Leave out what is outside of a box, or of the path of an SVG. In the units of the group */
+  /**
+   * Leave out what is outside of a box, or of the path of an SVG. In the units of the group.
+   * Without it, all of it is drawn
+   */
   clip?: (Box & { radius?: number }) | string;
-  /** The layer that it belongs to */
+  /** The layer that it belongs to, from `pdf.layers`. Without it, it can always be seen */
   layer?: { readonly ref: PdfRef };
 }
 
@@ -100,8 +130,19 @@ export interface GroupOptions extends DrawOptions, Partial<Point> {
 export interface DrawingTarget {
   out: ContentWriter;
   resources: Resources;
+  /** From the units of what is drawn now to those that the content starts with */
+  matrix: Matrix;
   /** Marks what has a tag. Not in documents without tags, and not in stamps: those are drawn often */
   marks?: TaggedContent;
+}
+
+/** A link of a text. In PDF files, it is no part of the drawing, but lies on top of the page */
+export interface PlacedLink extends TextLink {
+  /** From the units of the text to those of the canvas */
+  matrix: Matrix;
+  /** The layers that the text is in. The link is only there if all of them are visible */
+  layers: readonly PdfRef[];
+  tag?: PdfTag;
 }
 
 /** An object that can be drawn at any size */
@@ -111,6 +152,19 @@ export interface Drawable {
   readonly height: number;
   /** @internal From its own units to a box that is 1 wide and 1 high */
   readonly toUnit: Matrix;
+  /** @internal Tell about each link in it, also about those that are added later */
+  forEachLink?(place: (link: PlacedLink) => void): void;
+}
+
+/** What is drawn together */
+interface Group {
+  target: DrawingTarget;
+  /** From its units to those of the canvas */
+  matrix: Matrix;
+  tag: PdfTag | undefined;
+  layers: readonly PdfRef[];
+  /** Links to add when it is complete. Undefined if each drawing in it is there at once */
+  links: PlacedLink[] | undefined;
 }
 
 /**
@@ -118,10 +172,11 @@ export interface Drawable {
  * of 1/72 inch.
  */
 export abstract class Canvas {
+  /** In points */
   abstract readonly width: number;
+  /** In points */
   abstract readonly height: number;
-  /** Where a group draws to, what its units are, and which tag it has */
-  private group: { target: DrawingTarget; matrix: Matrix; tag: PdfTag | undefined } | undefined;
+  private group: Group | undefined;
 
   constructor(
     /** @internal */
@@ -131,12 +186,19 @@ export abstract class Canvas {
   /** @internal Where drawings go that are in no group. */
   protected abstract target(): DrawingTarget;
 
+  /** @internal Add a link for a text that is on it now. */
+  abstract addTextLink(link: PlacedLink): void;
+
   /**
-   * Draw text. Lines end at line breaks, and where they are wider than `width`, if that is
-   * given. What does not fit into `height` is in `rest` of the result.
+   * Draw text. Lines end at line breaks, and where they are wider than `width`, if that is given.
+   * What does not fit into `height` is in `rest` of the result.
    */
   drawText(content: TextContent, options: TextPlacement & TextOptions): TextLayout;
-  /** Draw text that is laid out already. */
+  /**
+   * Draw text that is laid out already.
+   *
+   * @param layout What `pdf.layoutText()` has given
+   */
   drawText(layout: TextLayout, options: TextPlacement): TextLayout;
   drawText(content: TextContent | TextLayout, options: TextPlacement & TextOptions): TextLayout {
     const layout = isLayout(content) ? content : layoutText(content, options, this.context);
@@ -145,20 +207,89 @@ export abstract class Canvas {
 
     this.context.accept(layout);
     this.context.changed(this.context.fonts);
-    this.paint("text", options, target => {
-      drawLayout(target, this.context.fonts, layout, x, top);
+
+    const links = linksOf(layout, x, top);
+
+    // Before anything is drawn, so that nothing is left of it if there is an error
+    for (const { link } of links) {
+      if ("page" in link) {
+        this.checkObject(link.page.ref);
+      }
+    }
+
+    const { current } = this;
+    const gradients: TextGradients = new Map();
+
+    gradientBoxes(layout, x, top)?.forEach((box, gradient) =>
+      gradients.set(gradient, this.context.gradients.place(gradient, box)),
+    );
+
+    if (current.marks && links.length > 0) {
+      // Parts with a link have a tag of their own, inside of that of the text (14.8.4.4.2)
+      const tag = this.tagFor("text", current, options);
+
+      for (const { link, layout: part } of partsOf(layout)) {
+        const inside = link && tag?.name !== "Link" ? tag?.add("Link") : tag;
+
+        this.paintText(
+          part,
+          { ...options, alt: undefined, tag: inside ?? "Artifact" },
+          top,
+          gradients,
+        );
+      }
+    } else {
+      this.paintText(layout, options, top, gradients);
+    }
+
+    return layout;
+  }
+
+  private paintText(
+    layout: TextLayout,
+    options: TextPlacement,
+    top: number,
+    gradients: TextGradients,
+  ): void {
+    const { x, tag } = options;
+    const { context } = this;
+
+    const matrix = this.paint("text", options, target => {
+      drawLayout(target, context.fonts, layout, x, top, color => {
+        const placed = isGradient(color) ? gradients.get(color) : color;
+
+        // Without colors, it can still be read
+        setColor(target, context.gradients, placed ?? "#000", "fill");
+      });
 
       const left = Math.min(0, ...layout.lines.map(line => line.x));
 
       return { x: x + left, y: top, width: layout.width, height: layout.height };
     });
 
-    return layout;
+    for (const link of linksOf(layout, x, top)) {
+      this.placeLink({
+        ...link,
+        matrix,
+        layers: this.group?.layers ?? [],
+        tag: tag instanceof PdfTag ? tag : undefined,
+      });
+    }
   }
 
+  /** Add a link, or keep it until the group that it is in is there. */
+  private placeLink(link: PlacedLink): void {
+    if (this.group?.links) {
+      this.group.links.push(link);
+    } else {
+      this.addTextLink(link);
+    }
+  }
+
+  /** Draw a rectangle, also one with round corners. */
   drawRectangle({ x, y, width, height, radius, ...options }: RectangleOptions): void {
-    this.paint("shape", { x, y, ...options }, ({ out }) =>
-      drawShape(out, options, path => path.rectangle(x, y, width, height, radius)),
+    this.paint("shape", { x, y, ...options }, target =>
+      drawShape(target, this.context, options, path => path.rectangle(x, y, width, height, radius)),
     );
   }
 
@@ -170,41 +301,55 @@ export abstract class Canvas {
       throw new PdfError("invalid-use", "An ellipse needs a radius, or both radiusX and radiusY");
     }
 
-    this.paint("shape", { x, y, ...options }, ({ out }) =>
-      drawShape(out, options, path => path.ellipse(x, y, rx, ry)),
+    this.paint("shape", { x, y, ...options }, target =>
+      drawShape(target, this.context, options, path => path.ellipse(x, y, rx, ry)),
     );
   }
 
+  /** Draw a line from one point to another. */
   drawLine({ from, to, ...options }: LineOptions): void {
-    this.paint("shape", options, ({ out }) => {
-      setStroke(out, { stroke: "#000", ...options });
+    const { gradients } = this.context;
+    const { stroke = "#000", strokeWidth } = options;
 
-      const { box } = new PathWriter(out).move(from.x, from.y).line(to.x, to.y);
+    this.paint("shape", options, target => {
+      const box = grow(boxAround([from, to]), strokeWidth);
+      const color = isGradient(stroke) ? gradients.place(stroke, box) : stroke;
 
-      out.op("S");
+      setStroke(target, gradients, options, color ?? "#000");
+      new PathWriter(target.out).move(from.x, from.y).line(to.x, to.y);
+      target.out.op("S");
 
-      return grow(box, options.strokeWidth);
-    });
-  }
-
-  /** Draw the path of an SVG, such as `M 0 0 L 10 0 L 5 8 Z`. */
-  drawPath(path: string, options: PathOptions = {}): void {
-    const { x = 0, y = 0, scale = 1 } = options;
-
-    this.paint("shape", { ...options, x, y }, ({ out }) => {
-      const matrix = Matrix.scale(scale).then(Matrix.translate(x, y));
-
-      if (x !== 0 || y !== 0 || scale !== 1) {
-        out.transform(matrix);
-      }
-
-      return matrix.applyToBox(drawShape(out, options, writer => writer.svg(path)));
+      return box;
     });
   }
 
   /**
-   * Draw an image: the bytes of a JPEG or PNG file, or what `PdfImage.load()` gives. Without a
-   * size, each pixel is a point wide. Gives the box that the image takes.
+   * Draw the path of an SVG, such as `M 0 0 L 10 0 L 5 8 Z`.
+   *
+   * @param path What the attribute `d` of a `<path>` has
+   */
+  drawPath(path: string, options: PathOptions = {}): void {
+    const { x = 0, y = 0, scale = 1 } = options;
+
+    this.paint("shape", { ...options, x, y }, target => {
+      const matrix = Matrix.scale(scale).then(Matrix.translate(x, y));
+
+      if (x !== 0 || y !== 0 || scale !== 1) {
+        target.out.transform(matrix);
+      }
+
+      const inside = { ...target, matrix: matrix.then(target.matrix) };
+      const box = drawShape(inside, this.context, options, writer => writer.svg(path));
+
+      return matrix.applyToBox(box);
+    });
+  }
+
+  /**
+   * Draw an image. Without a size, each pixel is a point wide. Gives the box that the image takes.
+   *
+   * @param image The bytes of a JPEG or PNG file, or of another one that a plugin can decode, or
+   * what `PdfImage.load()` gives
    */
   drawImage(image: PdfImage | Uint8Array | ArrayBuffer, placement: Placement): Box {
     const loaded = image instanceof PdfImage ? image : PdfImage.load(image, this.context.plugins);
@@ -216,12 +361,20 @@ export abstract class Canvas {
     );
   }
 
-  /** Draw a stamp of this document. Gives the box that it takes. */
+  /**
+   * Draw a stamp of this document. Gives the box that it takes.
+   *
+   * @param stamp What `pdf.createStamp()` has made
+   */
   drawStamp(stamp: Drawable, placement: Placement): Box {
     return this.drawObject(stamp, placement);
   }
 
-  /** Draw several things with something in common, such as a layer, or a turn. */
+  /**
+   * Draw several things with something in common, such as a layer, or a turn.
+   *
+   * @param draw Gets what to draw on. Its positions count from the `x` and `y` of the group
+   */
   drawGroup(options: GroupOptions, draw: (canvas: this) => void): void {
     const { x = 0, y = 0, rotate = 0, scale = 1, transform, clip, layer, opacity, blend } = options;
     const matrix = (transform ?? Matrix.identity)
@@ -263,11 +416,20 @@ export abstract class Canvas {
       ? {
           out: new ContentWriter(),
           resources: new Resources(new PdfDict()),
+          matrix: Matrix.identity,
           marks: target.marks?.inside(),
         }
-      : target;
+      : { ...target, matrix: matrix.then(target.matrix) };
 
-    this.group = { target: inside, matrix: inner, tag };
+    const links = isMixed ? [] : above?.links;
+
+    this.group = {
+      target: inside,
+      matrix: inner,
+      tag,
+      layers: [...(above?.layers ?? []), ...(layer ? [layer.ref] : [])],
+      links,
+    };
 
     try {
       draw(this);
@@ -290,6 +452,10 @@ export abstract class Canvas {
         out.op("EMC");
       }
     }
+
+    if (isMixed) {
+      links?.forEach(link => this.placeLink(link));
+    }
   }
 
   /** @internal Draw an object, and give the box that it takes. */
@@ -308,7 +474,8 @@ export abstract class Canvas {
     const shown = fit === "cover" ? { x, y, width, height } : box;
 
     this.checkObject(object.ref);
-    this.paint("picture", placement, ({ out, resources }) => {
+
+    const matrix = this.paint("picture", placement, ({ out, resources }) => {
       if (fit === "cover") {
         out.op("re", x, y, width, height).op("W").op("n");
       }
@@ -318,6 +485,18 @@ export abstract class Canvas {
 
       return shown;
     });
+    const layers = this.group?.layers ?? [];
+    const toCanvas = Matrix.scale(box.width / object.width, box.height / object.height)
+      .then(Matrix.translate(box.x, box.y))
+      .then(matrix);
+
+    object.forEachLink?.(link =>
+      this.placeLink({
+        ...link,
+        matrix: link.matrix.then(toCanvas),
+        layers: [...layers, ...link.layers],
+      }),
+    );
 
     return shown;
   }
@@ -326,20 +505,26 @@ export abstract class Canvas {
     return this.group?.target ?? this.target();
   }
 
-  /** Draw something that leaves the state as it was. The function gives the box that it is in. */
+  /**
+   * Draw something that leaves the state as it was. The function gives the box that it is in, and this
+   * one what turns its units into those of the canvas.
+   */
   private paint(
     kind: DrawingKind,
     options: DrawOptions & Partial<Point>,
     draw: (target: DrawingTarget) => Box,
-  ): void {
+  ): Matrix {
     const { x = 0, y = 0, rotate = 0 } = options;
     const { current } = this;
     const { marks, resources } = current;
     const turn = Matrix.translate(-x, -y).then(Matrix.rotate(rotate)).then(Matrix.translate(x, y));
+    // Most drawings are not turned, so this has to be quick
+    const [toCanvas, toContent] = [this.group?.matrix ?? Matrix.identity, current.matrix];
+    const matrix = rotate === 0 ? toCanvas : turn.then(toCanvas);
     // What goes in front of a drawing with a tag says where it is, so that is written apart
     const out = marks ? new ContentWriter() : current.out;
     const { length } = out;
-    const target = { out, resources };
+    const target = { out, resources, matrix: rotate === 0 ? toContent : turn.then(toContent) };
     let box: Box;
 
     try {
@@ -359,11 +544,11 @@ export abstract class Canvas {
     }
 
     if (marks) {
-      const matrix = turn.then(this.group?.matrix ?? Matrix.identity);
-
       marks.begin(current.out, this.tagFor(kind, current, options), matrix.applyToBox(box));
       current.out.raw(out.bytes).op("EMC");
     }
+
+    return matrix;
   }
 
   /** The tag for a drawing. Undefined for decoration, which includes all that is in it. */
@@ -432,16 +617,36 @@ const isLayout = (content: TextContent | TextLayout): content is TextLayout =>
 const CAPS = { butt: 0, round: 1, square: 2 };
 const JOINS = { miter: 0, round: 1, bevel: 2 };
 
-function setStroke(out: ContentWriter, options: StrokeOptions): void {
-  const { stroke, strokeWidth = 1, dash, dashOffset = 0, cap = "butt", join = "miter" } = options;
+/** The gradients of a text, with what each goes over. Undefined for those without colors */
+type TextGradients = Map<Gradient, PlacedGradient | undefined>;
 
-  if (stroke) {
-    out.color(stroke, "stroke");
+function setColor(
+  { out, resources, matrix }: DrawingTarget,
+  gradients: DocumentGradients,
+  color: Color | PlacedGradient,
+  use: "fill" | "stroke",
+): void {
+  if (color instanceof PlacedGradient) {
+    out.pattern(resources.nameOf("Pattern", gradients.patternOf(color, matrix)), use);
+  } else {
+    out.color(color, use);
   }
+}
+
+function setStroke(
+  target: DrawingTarget,
+  gradients: DocumentGradients,
+  options: StrokeOptions,
+  stroke: Color | PlacedGradient,
+): void {
+  const { out } = target;
+  const { strokeWidth = 1, dash, dashOffset = 0, cap = "butt", join = "miter" } = options;
 
   if (!(strokeWidth >= 0)) {
     throw new PdfError("invalid-use", `A line cannot be ${strokeWidth} wide`);
   }
+
+  setColor(target, gradients, stroke, "stroke");
 
   if (strokeWidth !== 1) {
     out.op("w", strokeWidth);
@@ -466,19 +671,48 @@ function setStroke(out: ContentWriter, options: StrokeOptions): void {
 
 /** Draw the area and the line of an outline (8.5.3). Gives the box that it is in. */
 function drawShape(
-  out: ContentWriter,
+  target: DrawingTarget,
+  { gradients }: DrawingContext,
   options: ShapeOptions & { fillRule?: "nonzero" | "evenodd" },
   outline: (path: PathWriter) => void,
 ): Box {
-  const { stroke, fill = stroke ? undefined : "#000", fillRule } = options;
+  const { out, resources } = target;
+  const { strokeWidth, fillRule } = options;
   const evenOdd = fillRule === "evenodd" ? "*" : "";
+  // Colors come before the outline, and a gradient has to know where that is
+  const placeIn = (color: Color | Gradient | undefined, line = 0) =>
+    color && isGradient(color) ? gradients.place(color, grow(boxOf(outline), line)) : color;
+  const stroke = placeIn(options.stroke, strokeWidth ?? 1);
+  let fill = placeIn(options.fill ?? (options.stroke ? undefined : "#000"));
+
+  if (fill instanceof PlacedGradient) {
+    // A gradient has no edge of its own, so it needs a frame (8.7.4.2)
+    const frame = new PathWriter(out.op("q"));
+
+    outline(frame);
+    out.op(`W${evenOdd}`).op("n");
+    out
+      .transform(fill.matrix)
+      .op("sh", `/${resources.nameOf("Shading", fill.ref)}`)
+      .op("Q");
+
+    if (!stroke) {
+      return frame.box;
+    }
+
+    fill = undefined;
+  }
+
+  if (!fill && !stroke) {
+    return boxOf(outline);
+  }
 
   if (fill) {
-    out.color(fill, "fill");
+    setColor(target, gradients, fill, "fill");
   }
 
   if (stroke) {
-    setStroke(out, options);
+    setStroke(target, gradients, options, stroke);
   }
 
   const path = new PathWriter(out);
@@ -486,7 +720,15 @@ function drawShape(
   outline(path);
   out.op(fill && stroke ? `B${evenOdd}` : fill ? `f${evenOdd}` : "S");
 
-  return stroke ? grow(path.box, options.strokeWidth) : path.box;
+  return stroke ? grow(path.box, strokeWidth) : path.box;
+}
+
+function boxOf(outline: (path: PathWriter) => void): Box {
+  const path = new PathWriter(new ContentWriter());
+
+  outline(path);
+
+  return path.box;
 }
 
 /** The box with the half of a line around it that is outside. */

@@ -4,6 +4,7 @@ import type { Canvas } from "../graphics/canvas";
 import type { Color } from "../graphics/color";
 import { drawFrame, type Frame, innerBox } from "./frame";
 
+/** The sign of a button that is on. */
 export type MarkStyle = "check" | "cross" | "circle" | "square" | "diamond" | "star";
 
 /**
