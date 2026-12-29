@@ -3,9 +3,9 @@ import { describe, expect, it } from "bun:test";
 
 import { PluginSet } from "../plugins/plugins";
 import { decodeStream } from "../syntax/filters";
-import { deflate } from "../syntax/flate";
 import { ObjectStore } from "../syntax/store";
 import { deref, PdfDict, PdfStream, type PdfValue } from "../syntax/values";
+import { deflate } from "../syntax/zlib";
 import { DocumentImages, PdfImage } from "./image";
 
 const png = (source: Omit<PngSource, "data"> & { rows: number[][] }): Uint8Array =>
@@ -25,6 +25,7 @@ function embed(file: Uint8Array, plugins?: PluginSet) {
 
   return {
     dict: stream.dict,
+    size: stream.data.length,
     pixels: [...decodeStream(stream).data],
     mask: mask && [...mask.data],
   };
@@ -77,6 +78,45 @@ describe("PNG files", () => {
 
     expect(pixels).toEqual([1, 2, 3, 4]);
     expect(mask).toBeUndefined();
+  });
+
+  // Each row had the predictor that made its numbers small. Screenshots got a third larger by that,
+  // because the same letter was no longer the same bytes everywhere
+  it("are compressed with predictors only if that makes them smaller", () => {
+    const width = 320;
+    let state = 1;
+    const random = () => (state = (state * 48271) % 0x7fffffff) / 0x7fffffff;
+    // On a light gray, because white is as good as 0 for finding the smallest numbers
+    const letters = Array.from({ length: 26 }, () =>
+      Array.from({ length: 96 }, () => (random() < 0.6 ? 230 : Math.floor(random() * 230))),
+    );
+    const text = Array.from({ length: 800 }, () => letters[Math.floor(random() * 26)]);
+    const screenshot = (x: number, y: number) =>
+      text[Math.floor(y / 12) * 40 + (x >> 3)][(y % 12) * 8 + (x & 7)];
+    const photo = (x: number, y: number) =>
+      Math.floor(128 + 90 * Math.sin(x / 40) * Math.cos(y / 30) + 4 * random());
+
+    // The first ones are tried as a whole, and of the others only some rows
+    for (const height of [48, 240]) {
+      const compare = (gray: (x: number, y: number) => number): number => {
+        const colors = Array.from({ length: height }, (_, y) =>
+          Array.from({ length: width }, (_, x) => gray(x, y)),
+        );
+        const { size, pixels } = embed(
+          png({
+            ...{ width, height, bits: 8, type: 4 },
+            rows: colors.map(row => [0, ...row.flatMap(value => [value, 255])]),
+          }),
+        );
+
+        expect(pixels).toEqual(colors.flat());
+
+        return size / deflate(Uint8Array.from(colors.flat())).length;
+      };
+
+      expect(compare(screenshot)).toBeLessThan(1.02);
+      expect(compare(photo)).toBeLessThan(0.75);
+    }
   });
 
   it("have palettes, with an opacity for each color", () => {
@@ -169,6 +209,12 @@ describe("PNG files", () => {
     expect(() => embed(png({ ...source, bits: 3 }))).toThrow("color type 0 with 3 bits");
     expect(() => embed(png({ ...source, type: 3 }))).toThrow("palette");
     expect(() => embed(makePng({ ...source, data: new Uint8Array(0) }))).toThrow("no pixels");
+    // The file ends in the middle of its size
+    expect(() => embed(png(source).subarray(0, 21))).toThrow("size");
+    // It took all memory. Pictures without opacity go in as they are
+    expect(() => embed(png({ ...source, type: 4, width: 90_000, height: 90_000 }))).toThrow(
+      "fewer pixels",
+    );
   });
 });
 
@@ -249,6 +295,39 @@ describe("JPEG files", () => {
 });
 
 describe("PdfImage", () => {
+  // They never had predictors, so that a photo took up to twice as many bytes as in a PNG file
+  it("compresses what plugins decode as well as a PNG file", () => {
+    const [width, height] = [200, 200];
+    const pixels = Array.from({ length: width * height }, (_, i) => {
+      const [x, y] = [i % width, Math.floor(i / width)];
+
+      return [x + y, (x * y) >> 8, 255 - x, 200].map(value => value & 255);
+    });
+    const plugins = new PluginSet([
+      {
+        name: "decoder",
+        imageDecoder: {
+          canDecode: ([first]) => first === 7,
+          decode: () => ({ width, height, rgba: Uint8Array.from(pixels.flat()) }),
+        },
+      },
+    ]);
+    const fromPlugin = embed(Uint8Array.of(7), plugins);
+    const fromPng = embed(
+      png({
+        ...{ width, height, bits: 8, type: 6 },
+        rows: Array.from({ length: height }, (_, y) => [
+          0,
+          ...pixels.slice(y * width, (y + 1) * width).flat(),
+        ]),
+      }),
+    );
+
+    expect(fromPlugin.pixels).toEqual(pixels.flatMap(([r, g, b]) => [r, g, b]));
+    expect(fromPlugin.mask).toEqual(fromPng.mask);
+    expect(fromPlugin.size).toBe(fromPng.size);
+  });
+
   it("asks plugins for other formats", () => {
     const plugins = new PluginSet([
       {

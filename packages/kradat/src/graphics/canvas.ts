@@ -143,7 +143,7 @@ export abstract class Canvas {
     const { x, y, baseline } = options;
     const top = baseline ? y - (layout.lines[0]?.baseline ?? 0) : y;
 
-    this.context.tell(layout.missing);
+    this.context.accept(layout);
     this.context.changed(this.context.fonts);
     this.paint("text", options, target => {
       drawLayout(target, this.context.fonts, layout, x, top);
@@ -334,30 +334,35 @@ export abstract class Canvas {
   ): void {
     const { x = 0, y = 0, rotate = 0 } = options;
     const { current } = this;
-    const { marks } = current;
+    const { marks, resources } = current;
     const turn = Matrix.translate(-x, -y).then(Matrix.rotate(rotate)).then(Matrix.translate(x, y));
-    // Written apart, so that nothing is left of it if there is an error in the middle
-    const out = new ContentWriter();
-    const target = { out, resources: current.resources };
+    // What goes in front of a drawing with a tag says where it is, so that is written apart
+    const out = marks ? new ContentWriter() : current.out;
+    const { length } = out;
+    const target = { out, resources };
+    let box: Box;
 
-    this.setState(target, options);
+    try {
+      out.op("q");
+      this.setState(target, options);
 
-    if (rotate !== 0) {
-      out.transform(turn);
+      if (rotate !== 0) {
+        out.transform(turn);
+      }
+
+      box = draw(target);
+      out.op("Q");
+    } catch (error) {
+      // Half a drawing would change how the next ones look
+      out.cut(length);
+      throw error;
     }
-
-    const box = draw(target);
 
     if (marks) {
       const matrix = turn.then(this.group?.matrix ?? Matrix.identity);
 
       marks.begin(current.out, this.tagFor(kind, current, options), matrix.applyToBox(box));
-    }
-
-    current.out.op("q").raw(out.bytes).op("Q");
-
-    if (marks) {
-      current.out.op("EMC");
+      current.out.raw(out.bytes).op("EMC");
     }
   }
 

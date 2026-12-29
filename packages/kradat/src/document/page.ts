@@ -2,10 +2,11 @@ import { PdfAnnotations } from "../annotations/annotations";
 import { Canvas, type DrawingTarget, type Placement } from "../graphics/canvas";
 import { type Box, boxFromArray, boxToArray, intersect, Matrix } from "../graphics/matrix";
 import { PdfDict, PdfName, type PdfRef, PdfStream, type PdfValue } from "../syntax/values";
+import { joinAccents } from "../text/accents";
 import { PageText } from "../text/page-text";
 import { readGlyphs } from "../text/read-glyphs";
 import type { DocumentContext } from "./context";
-import { PdfLayers } from "./layers";
+import { copyLayers, PdfLayers } from "./layers";
 import {
   ownResources,
   PageContent,
@@ -132,16 +133,17 @@ export class PdfPage extends Canvas {
   /** Turns positions on the page into the coordinates of the PDF file. */
   get matrix(): Matrix {
     const { x, y, width, height } = this.cropBox;
+    const point = 1 / this.unit;
 
     switch (this.rotation) {
       case 90:
-        return new Matrix(0, 1, 1, 0, x, y);
+        return new Matrix(0, point, point, 0, x, y);
       case 180:
-        return new Matrix(-1, 0, 0, 1, x + width, y);
+        return new Matrix(-point, 0, 0, point, x + width, y);
       case 270:
-        return new Matrix(0, -1, -1, 0, x + width, y + height);
+        return new Matrix(0, -point, -point, 0, x + width, y + height);
       default:
-        return new Matrix(1, 0, 0, -1, x, y + height);
+        return new Matrix(point, 0, 0, -point, x, y + height);
     }
   }
 
@@ -170,23 +172,20 @@ export class PdfPage extends Canvas {
   readText(): PageText {
     const { context, entry } = this;
     const fonts = context.fontCache;
-    const catalog = context.objects.trailer.dict("Root");
     const hidden = new Set(
-      catalog
-        ? [...new PdfLayers(context.objects, catalog)]
-            .filter(({ visible }) => !visible)
-            .map(({ ref }) => ref)
-        : [],
+      [...(layersOf(context) ?? [])].filter(({ visible }) => !visible).map(({ ref }) => ref),
     );
 
     return new PageText(
-      readGlyphs(pageContent(entry.dict), {
-        resources: pageResources(entry),
-        ...this.visibleSize,
-        matrix: this.matrix.inverse ?? Matrix.identity,
-        isHidden: layer => hidden.has(layer),
-        fonts,
-      }),
+      joinAccents(
+        readGlyphs(pageContent(entry.dict), {
+          resources: pageResources(entry),
+          ...this.visibleSize,
+          matrix: this.matrix.inverse ?? Matrix.identity,
+          isHidden: layer => hidden.has(layer),
+          fonts,
+        }),
+      ),
     );
   }
 
@@ -220,6 +219,12 @@ export class PdfPage extends Canvas {
     const ref = target.objects.add(
       new PdfStream(dict, target.tags ? withoutMarks(content, pageResources(entry)) : content),
     );
+    const [from, to] = [layersOf(context), layersOf(target)];
+
+    // The document says which ones are hidden, and not the content
+    if (from && to && target !== context) {
+      copyLayers(from, to, target.copierFrom(context));
+    }
 
     this.forms.set(target, { ref, revision });
 
@@ -235,8 +240,16 @@ export class PdfPage extends Canvas {
     return (this.content ??= new PageContent(this.entry, this.context)).target(side, this.matrix);
   }
 
+  /** How many points a unit of the page is. Plans have large ones, because a page can only have 14400 (8.3.2.3) */
+  private get unit(): number {
+    const unit = this.dict.number("UserUnit") ?? 1;
+
+    return unit > 0 && Number.isFinite(unit) ? unit : 1;
+  }
+
   private get visibleSize(): { width: number; height: number } {
-    const { width, height } = this.cropBox;
+    const { cropBox, unit } = this;
+    const [width, height] = [cropBox.width * unit, cropBox.height * unit];
 
     return this.rotation % 180 === 0 ? { width, height } : { width: height, height: width };
   }
@@ -263,4 +276,10 @@ class Background extends Canvas {
   protected target(): DrawingTarget {
     return this.page.targetOn("back");
   }
+}
+
+function layersOf({ objects }: DocumentContext): PdfLayers | undefined {
+  const catalog = objects.trailer.dict("Root");
+
+  return catalog && new PdfLayers(objects, catalog);
 }

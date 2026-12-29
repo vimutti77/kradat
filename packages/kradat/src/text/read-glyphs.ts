@@ -1,7 +1,7 @@
 /** Finds the glyphs that the content of a page shows, and where they are (ISO 32000-1, 9.4). */
 
 import { directionOf, levelsOf, visualOrder } from "../fonts/bidi";
-import { usualThai } from "../fonts/old-thai";
+import { usualText } from "../fonts/private-use";
 import { type PdfFont, readFont } from "../fonts/read-font";
 import { Matrix } from "../graphics/matrix";
 import { readContent } from "../graphics/read-content";
@@ -17,7 +17,7 @@ import {
   type PdfValue,
   toDict,
 } from "../syntax/values";
-import { clustersOf } from "./letters";
+import { clustersOf, joinText } from "./letters";
 
 /** A glyph on a page. Positions count from the top left, with y going down. */
 export interface PlacedGlyph {
@@ -37,6 +37,28 @@ export interface PlacedGlyph {
   font: PdfFont;
   /** Whether signs are known to be behind their letter, because the file has the text for it */
   isInOrder?: boolean;
+}
+
+/**
+ * Find the rings of the vowel "am" in Thai and Lao, which is a ring and "aa". The glyph of the ring
+ * often has no character in the font, and then Office says that it is a space. But spaces have a width.
+ */
+function findRings(glyphs: PlacedGlyph[]): void {
+  for (const [i, { text }] of glyphs.entries()) {
+    const isLao = text === "\u0eb2";
+
+    if (text !== "\u0e32" && !isLao) {
+      continue;
+    }
+
+    // The tone mark can be in between
+    const at = i - (/^[\u0e48-\u0e4b\u0ec8-\u0ecb]$/.test(glyphs[i - 1]?.text) ? 2 : 1);
+    const ring = glyphs[at];
+
+    if (ring?.text === " " && ring.dx === 0 && ring.dy === 0) {
+      ring.text = isLao ? "\u0ecd" : "\u0e4d";
+    }
+  }
 }
 
 /** The font size as shown. Letters that lean to the side are not larger because of that */
@@ -79,9 +101,6 @@ export class FontCache {
   }
 }
 
-/** Where fonts from before OpenType have more forms of the Thai signs */
-const OLD_THAI = /[\uf700-\uf71a\uf884-\uf89e]/g;
-
 /** Forms can be in each other. Damaged files have forms that contain themselves */
 const MAX_DEPTH = 24;
 /** How many bytes of forms to read for a page, if a few of them use each other many times */
@@ -93,6 +112,8 @@ export function readGlyphs(content: Uint8Array, options: ReadOptions): PlacedGly
   const reader = new GlyphReader(options);
 
   reader.read(content, options.resources, options.matrix);
+
+  findRings(reader.glyphs);
 
   return reader.glyphs;
 }
@@ -136,6 +157,8 @@ class GlyphReader {
   private state = INITIAL;
   private saved: State[] = [];
   private readonly marks: Mark[] = [];
+  /** How many of them are hidden. Damaged files can have very many marks, so nothing goes through them */
+  private hiddenMarks = 0;
   /** How many of the marks are from outside of the form that is being read */
   private outerMarks = 0;
   /** Where the next glyph goes, and where the line started */
@@ -286,7 +309,7 @@ class GlyphReader {
   }
 
   private get isHidden(): boolean {
-    return this.marks.some(mark => mark.isHidden);
+    return this.hiddenMarks > 0;
   }
 
   private show(value: PdfValue | undefined): void {
@@ -297,34 +320,40 @@ class GlyphReader {
     }
 
     const { vertical } = font;
+    const { isHidden } = this;
+    // Within a string, the text only goes on along its line. All else is the same for each glyph
+    const toPage = this.text.then(matrix);
+    const [rightX, rightY] = [toPage.a * size * scale, toPage.b * size * scale];
+    const height = size * font.scale;
+    const [topX, topY] = [toPage.c * height, toPage.d * height];
+    const [stepX, stepY] = vertical ? [topX, topY] : [rightX, rightY];
+    // Vertical text goes down
+    const length = (Math.hypot(stepX, stepY) || 1) * (vertical ? -1 : 1);
+    const [alongX, alongY] = [stepX / length, stepY / length];
+    let distance = 0;
 
     for (const glyph of font.glyphs(value.bytes)) {
-      const { code, size: bytes, advance } = glyph;
-      const width = (advance / 1000) * size;
+      const { code, size: bytes } = glyph;
+      const advance = glyph.advance / 1000;
       // Something is there, but nobody can tell what
-      const text = glyph.text?.replace(OLD_THAI, usualThai) ?? (advance === 0 ? "" : "\ufffd");
+      const text =
+        glyph.text === undefined ? (advance === 0 ? "" : "\ufffd") : usualText(glyph.text);
 
-      if (text !== "" && !this.isHidden) {
-        // From thousandths of the font size to the page
-        const place = new Matrix((size * scale) / 1000, 0, 0, size / 1000, 0, rise)
-          .then(this.text)
-          .then(matrix);
-        const { x, y } = place.apply({ x: 0, y: 0 });
-        const end = place.apply(vertical ? { x: 0, y: advance } : { x: advance, y: 0 });
-        const along = vertical ? [-place.c, -place.d] : [place.a, place.b];
-        const length = Math.hypot(along[0], along[1]) || 1;
-
+      if (text !== "" && !isHidden) {
+        const { x, y } = toPage.apply(
+          vertical ? { x: 0, y: rise + distance } : { x: distance * scale, y: rise },
+        );
         const placed: PlacedGlyph = {
           text,
           x,
           y,
-          dx: end.x - x,
-          dy: end.y - y,
-          alongX: along[0] / length,
-          alongY: along[1] / length,
+          dx: stepX * advance,
+          dy: stepY * advance,
+          alongX,
+          alongY,
           // Vertical text has its sides where other text has its top
-          upX: (vertical ? place.a : place.c) * 1000,
-          upY: (vertical ? place.b : place.d) * 1000,
+          upX: vertical ? rightX : topX,
+          upY: vertical ? rightY : topY,
           font,
         };
 
@@ -333,8 +362,10 @@ class GlyphReader {
         }
       }
 
-      this.move(width + letterSpacing + (code === 32 && bytes === 1 ? wordSpacing : 0));
+      distance += advance * size + letterSpacing + (code === 32 && bytes === 1 ? wordSpacing : 0);
     }
+
+    this.move(distance);
   }
 
   /** Whether the middle of a glyph is on the page. */
@@ -349,19 +380,19 @@ class GlyphReader {
     const [tag, value] = operands;
     const properties =
       value instanceof PdfName ? resources.dict("Properties")?.raw(value.text) : value;
-    const dict = toDict(properties);
+    const isHidden = isName(tag, "OC") && this.isLayerHidden(properties);
+    const actualText = toDict(properties)?.text("ActualText");
 
-    this.marks.push({
-      isHidden: isName(tag, "OC") && this.isLayerHidden(properties),
-      actualText: dict?.text("ActualText"),
-      start: this.glyphs.length,
-    });
+    this.marks.push({ isHidden, actualText, start: this.glyphs.length });
+    this.hiddenMarks += Number(isHidden);
   }
 
   /** Give the glyphs the text that they stand for together (14.9.4). */
   private endMark(): void {
     // A form cannot end what was started outside of it
     const mark = this.marks.length > this.outerMarks ? this.marks.pop() : undefined;
+
+    this.hiddenMarks -= Number(mark?.isHidden ?? false);
 
     if (mark?.actualText === undefined || mark.start >= this.glyphs.length) {
       return;
@@ -371,8 +402,7 @@ class GlyphReader {
     const clean = (text: string) => text.normalize("NFKC").replace(/[\u200b\ufeff]/g, "");
     const text = clean(mark.actualText);
 
-    const isSame = (order: readonly PlacedGlyph[]) =>
-      clean(order.map(glyph => glyph.text).join("")) === text;
+    const isSame = (order: readonly PlacedGlyph[]) => clean(joinText(order)) === text;
 
     // Most often the glyphs say the same, and know better where each part of the text is
     if (isSame(glyphs)) {
@@ -401,6 +431,13 @@ class GlyphReader {
 
     if (dict.name("Type") !== "OCMD") {
       return value instanceof PdfRef && isHidden(value);
+    }
+
+    // It comes before the older kind of rule (table 99)
+    const rule = dict.array("VE");
+
+    if (rule) {
+      return !isMet(rule, isHidden);
     }
 
     const target = dict.get("OCGs");
@@ -446,6 +483,39 @@ class GlyphReader {
     // Old files have forms that use what the page has (7.8.3)
     this.read(data, form.dict.dict("Resources") ?? resources, matrix.then(this.state.matrix));
     this.depth--;
+  }
+}
+
+/** How deep a rule about layers can go. PDF files can have arrays that contain themselves */
+const MAX_RULE_DEPTH = 10;
+
+/** Whether a rule such as "A and not B" lets people see something (8.11.2.2). */
+function isMet(
+  [operator, ...items]: readonly PdfValue[],
+  isHidden: (layer: PdfRef) => boolean,
+  depth = 0,
+): boolean {
+  const isTrue = (item: PdfValue): boolean => {
+    const rule = deref(item);
+
+    return Array.isArray(rule)
+      ? isMet(rule, isHidden, depth + 1)
+      : !(item instanceof PdfRef && isHidden(item));
+  };
+
+  if (depth >= MAX_RULE_DEPTH) {
+    return true;
+  }
+
+  switch (nameOf(deref(operator))) {
+    case "And":
+      return items.every(isTrue);
+    case "Or":
+      return items.some(isTrue);
+    case "Not":
+      return items.length === 0 || !isTrue(items[0]);
+    default:
+      return true;
   }
 }
 

@@ -4,8 +4,9 @@ import { directionOf, levelsOf, type TextDirection, visualOrder } from "../fonts
 import type { Font } from "../fonts/font";
 import type { Canvas } from "../graphics/canvas";
 import type { Color } from "../graphics/color";
+import type { DrawingContext } from "../graphics/context";
 import { charactersOf } from "../graphics/line-break";
-import { layoutText, type TextContext, type TextLayout } from "../graphics/text-layout";
+import { layoutText, type TextLayout } from "../graphics/text-layout";
 import { edgeOf, type Frame, innerBox, visibleBox } from "./frame";
 
 export type FieldAlign = "left" | "center" | "right";
@@ -35,7 +36,7 @@ export function fitLine(
   text: string,
   frame: Frame,
   look: FieldTextLook,
-  context: TextContext,
+  context: DrawingContext,
 ): Drawing {
   const { fonts, color, align } = look;
   const side = edgeOf(frame) + PADDING;
@@ -56,6 +57,8 @@ export function fitLine(
   const layout = lay(size);
   const x = side + startOf(text, width - layout.width, align);
 
+  context.accept(layout);
+
   return canvas => {
     canvas.drawText(layout, {
       x,
@@ -70,7 +73,7 @@ export function fitLines(
   text: string,
   frame: Frame,
   look: FieldTextLook,
-  context: TextContext,
+  context: DrawingContext,
 ): Drawing {
   const { fonts, color, align } = look;
   const side = edgeOf(frame) + PADDING;
@@ -89,6 +92,8 @@ export function fitLines(
     }
   }
 
+  context.accept(layout);
+
   return canvas => canvas.drawText(layout, { x: side, y: side });
 }
 
@@ -98,7 +103,7 @@ export function fitCells(
   cells: number,
   frame: Frame,
   look: FieldTextLook,
-  context: TextContext,
+  context: DrawingContext,
 ): Drawing {
   const { fonts, color, align } = look;
   const letters = inDrawnOrder(text);
@@ -121,6 +126,8 @@ export function fitCells(
   const layouts = lay(size);
   const empty = Math.max(0, cells - letters.length);
   const first = { left: 0, center: Math.floor(empty / 2), right: empty }[align];
+
+  layouts.forEach(layout => context.accept(layout));
 
   return canvas => {
     if (frame.stroke && frame.strokeWidth > 0) {
@@ -169,7 +176,7 @@ export function fitList(
   top: number,
   frame: Frame,
   look: FieldTextLook,
-  context: TextContext,
+  context: DrawingContext,
 ): Drawing {
   const { fonts, color, align } = look;
   const { x, width, ...inner } = innerBox(frame);
@@ -183,6 +190,8 @@ export function fitList(
     }
 
     const layout = layoutText(label || " ", { font: fonts, size, color }, context);
+
+    context.accept(layout);
 
     const start = startOf(label, width - 2 * PADDING - layout.width, align);
 
