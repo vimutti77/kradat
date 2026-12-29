@@ -1,7 +1,16 @@
 /** Copies the tags of pages from one document to another (ISO 32000-1, 14.7). */
 
-import { kidsOf, MAX_MARK, type PdfTag, standardType, type TagTree } from "../graphics/tags";
+import {
+  attributeSetsOf,
+  isStandardType,
+  kidsOf,
+  MAX_MARK,
+  type PdfTag,
+  type TagTree,
+} from "../graphics/tags";
 import type { ObjectCopier } from "../syntax/copy";
+import { firstIndex } from "../syntax/name-tree";
+import { sameValue } from "../syntax/store";
 import {
   deref,
   type DictEntries,
@@ -15,7 +24,9 @@ import {
   toDict,
 } from "../syntax/values";
 import type { PageCopy } from "./copy-annotations";
-import { MAX_DEPTH, type TagPlaces } from "./tag-places";
+import { placeTags } from "./order-tags";
+import type { TagPlaces } from "./tag-places";
+import { ROW_GROUPS, rowsOf } from "./tag-tables";
 
 /** What an element says about itself. The rest is about other elements, which can stay behind */
 const OWN_KEYS = new Set([
@@ -28,10 +39,9 @@ const OWN_KEYS = new Set([
   "Phoneme",
   "PhoneticAlphabet",
 ]);
-/** Rows are in these */
-const ROW_GROUPS = new Set<string | undefined>(["Table", "THead", "TBody", "TFoot"]);
-/** What only puts others together, so that something else can come between them */
-const GROUPS = new Set<string | undefined>(["Document", "Part", "Art", "Sect", "Div"]);
+
+/** Whose attributes they are: those of a standard, or of a program */
+const OWNER = ["O", "NS"];
 
 /** A page with its copy, and its number in the document that it comes from */
 interface NumberedCopy extends PageCopy {
@@ -79,8 +89,12 @@ export function copyTags(
 
   new TagCopier(run, source, target, copier).copy();
 
-  if (at + copies.length < target.pages.length) {
-    moveTags(target, known, at, at + copies.length);
+  const { tree, pages } = target;
+  const kids = kidsOf(tree.root.dict);
+
+  if (at + copies.length < pages.length) {
+    tree.root.dict.set("K", kids.slice(0, known));
+    placeTags(tree, pages, kids.slice(known), at, at + copies.length);
   }
 }
 
@@ -89,11 +103,14 @@ class TagCopier {
   private readonly pages: Map<PdfDict, PageParts>;
   /** The elements that have something on these pages, and where in them it is */
   private readonly wanted: ReadonlyMap<PdfDict, ReadonlySet<number>>;
-  private readonly roles: PdfDict | undefined;
   /** What the names of elements became */
   private readonly names = new Map<string, string>();
   /** Attributes that have names of elements */
   private readonly references: PdfDict[] = [];
+  /** The cells of rows that need some from above, which stay behind with their own row */
+  private readonly cells = new Map<PdfDict, PdfDict[]>();
+  /** How many rows a cell takes, if some of them stay behind */
+  private readonly heights = new Map<PdfDict, number>();
 
   constructor(
     pages: readonly PageCopy[],
@@ -107,7 +124,6 @@ class TagCopier {
       pages.map(page => [page.from, new PageParts(page, tree, target.tree, copier)]),
     );
     this.wanted = source.places.on(this.pages.keys());
-    this.roles = tree.dict.dict("RoleMap");
   }
 
   copy(): void {
@@ -142,12 +158,18 @@ class TagCopier {
   }
 
   private typeOf(element: PdfDict): string | undefined {
-    return standardType(element, this.roles);
+    return this.source.places.tree.typeOf(element);
   }
 
   /** What is in an element, without what belongs only to other pages. */
   private partsOf(element: PdfDict): PdfValue[] {
     const { places } = this.source;
+    const cells = this.cells.get(element);
+
+    if (cells) {
+      return cells;
+    }
+
     const kids = kidsOf(element);
     const type = this.typeOf(element);
     const wanted = this.wanted.get(element) ?? new Set<number>();
@@ -163,11 +185,61 @@ class TagCopier {
     return [...all].sort((a, b) => a - b).map(i => kids[i]);
   }
 
+  /**
+   * Find out what the cells that take several rows become if only some of these rows come along. The
+   * rows would not have the same number of cells without them.
+   */
+  private divideCells(table: PdfDict): void {
+    const { places } = this.source;
+    const { columns, numbers, tall } = places.table(table);
+
+    if (tall.length === 0) {
+      return;
+    }
+
+    const rows = rowsOf(table, places.tree, element => this.partsOf(element));
+    const indexOf = (number: number) =>
+      firstIndex(rows.length, i => (numbers.get(rows[i]) ?? 0) >= number);
+    const added = new Map<PdfDict, PdfDict[]>();
+
+    for (const { cell, first, last } of tall) {
+      const from = indexOf(first);
+      const height = indexOf(last + 1) - from;
+
+      if (height > 0 && height <= last - first) {
+        this.heights.set(cell, height);
+      }
+
+      if (height > 0 && numbers.get(rows[from]) !== first) {
+        const cells = added.get(rows[from]) ?? [];
+
+        cells.push(cell);
+        added.set(rows[from], cells);
+      }
+    }
+
+    for (const [row, cells] of added) {
+      const own = this.partsOf(row).flatMap(part => toDict(part) ?? []);
+      const columnOf = (cell: PdfDict) => columns.get(cell) ?? 0;
+
+      this.cells.set(
+        row,
+        [...own, ...cells].sort((a, b) => columnOf(a) - columnOf(b)),
+      );
+    }
+  }
+
   private copyElement(from: PdfDict, above: PdfTag): void {
     const { copier, target } = this;
-    const namespace = from.raw("NS");
+    const { tree } = target;
     const entries: DictEntries = { A: this.attributesOf(from) };
     const id = from.text("ID");
+    const own = from.name("S") ?? "Span";
+    const known = this.typeOf(from);
+    // Names that a program made up mean nothing in another document. Those of a namespace do, but
+    // only programs that know PDF 2.0 look there
+    const isOwn =
+      from.has("NS") && (known === undefined || isStandardType(own) || tree.addRole(own, known));
 
     for (const [key, value] of from.entries()) {
       if (OWN_KEYS.has(key)) {
@@ -175,19 +247,21 @@ class TagCopier {
       }
     }
 
-    if (namespace) {
-      entries.NS = target.tree.addNamespace(copier.copy(namespace));
+    if (isOwn) {
+      entries.NS = tree.addNamespace(copier.copy(from.raw("NS")!));
     }
 
-    // Names that a program made up mean nothing in another document. Those of a namespace do
-    const type = (namespace ? undefined : this.typeOf(from)) ?? from.name("S") ?? "Span";
-    const tag = above.addElement(type, entries);
+    const tag = above.addElement(isOwn ? own : (known ?? own), entries);
 
     if (id !== undefined) {
-      const name = target.tree.addName(id, tag.ref);
+      const name = tree.addName(id, tag.ref);
 
       this.names.set(id, name);
       tag.dict.set("ID", PdfString.ofText(name));
+    }
+
+    if (known === "Table") {
+      this.divideCells(from);
     }
 
     this.fill(from, tag);
@@ -200,48 +274,45 @@ class TagCopier {
       if (dict?.has("S")) {
         this.copyElement(dict, to);
       } else {
-        this.pages.get((dict?.dict("Pg") ?? from.dict("Pg"))!)?.add(part, to);
+        // Only elements can be directly in the tree
+        this.pages
+          .get((dict?.dict("Pg") ?? from.dict("Pg"))!)
+          ?.add(part, to.dict === this.target.tree.dict ? to.addElement("P") : to);
       }
     }
   }
 
   /** The attributes of an element, with those of its classes, which stay behind (14.7.5). */
   private attributesOf(element: PdfDict): PdfValue | undefined {
-    const { copier, source } = this;
+    const { own, ofClasses } = attributeSetsOf(element, this.source.places.tree.dict);
+    const height = this.heights.get(element);
+    const list = own.map(set => this.copier.copy(set));
 
-    if (!element.has("A") && !element.has("C")) {
-      return undefined;
-    }
+    for (const from of ofClasses) {
+      // What the element says itself counts more than what its classes say
+      const same = own.filter(set =>
+        OWNER.every(key => sameValue(from.raw(key) ?? null, set.raw(key) ?? null)),
+      );
+      const entries = from.entries().filter(([key]) => !same.some(set => set.has(key)));
 
-    const classes = source.places.tree.dict.dict("ClassMap");
-    const ofClasses = [element.get("C") ?? null]
-      .flat()
-      .map(deref)
-      .map(name => (name instanceof PdfName ? classes?.get(name.text) : undefined));
-    const sets = new Map<string, PdfDict>();
+      if (entries.length > 0) {
+        const set = new PdfDict();
 
-    for (const item of [element.get("A"), ...ofClasses].flat()) {
-      const from = deref(item);
-
-      if (!(from instanceof PdfDict)) {
-        // The number of a version
-        continue;
-      }
-
-      const owner = from.name("O") ?? "";
-      const set = sets.get(owner) ?? new PdfDict();
-
-      sets.set(owner, set);
-
-      for (const [key, value] of from.entries()) {
-        // What the element says itself counts more than what its classes say
-        if (!set.has(key)) {
-          set.set(key, copier.copy(value));
+        for (const [key, value] of from.entries()) {
+          if (OWNER.includes(key) || entries.some(([wanted]) => wanted === key)) {
+            set.set(key, this.copier.copy(value));
+          }
         }
+
+        list.push(set);
       }
     }
 
-    const list = [...sets.values()];
+    for (const set of list) {
+      if (height !== undefined && set.has("RowSpan")) {
+        set.set("RowSpan", height === 1 ? undefined : height);
+      }
+    }
 
     this.references.push(...list.filter(set => set.has("Headers")));
 
@@ -293,22 +364,22 @@ class PageParts {
     const number = part ? part.number("MCID") : deref(kid);
     // The object that it is in, if it is not in the page itself
     const old = part?.raw("Stm");
+    const from = toDict(old);
     const owner = old instanceof PdfRef ? this.ownCopyOf(old) : undefined;
+    const copy = toDict(owner);
 
-    if (!isMark(number) || (old && !owner)) {
+    if (!isMark(number) || (old && !copy)) {
       return;
     }
 
     const ofPage = this.listFor(page.from, page.dict);
-    const list = old && owner ? this.listFor(toDict(old)!, toDict(owner)!) : ofPage;
+    const list = from && copy ? this.listFor(from, copy) : ofPage;
 
-    while (list.length < number) {
-      list.push(null);
+    if (!this.target.setParent(list, number, to.ref)) {
+      return;
     }
 
-    list[number] = to.ref;
-
-    if (to !== this.target.root && !to.dict.has("Pg")) {
+    if (!to.dict.has("Pg")) {
       to.dict.set("Pg", page.ref);
     }
 
@@ -404,11 +475,16 @@ class PageParts {
   }
 
   private listFor(from: PdfDict, to: PdfDict): PdfArray {
-    const key = this.source.knownParentsOf(from) ?? from;
+    const known = this.source.knownParentsOf(from);
+    const key = known ?? from;
     let list = this.lists.get(key);
 
     if (!list) {
       const tags: PdfArray = [];
+
+      if (known) {
+        this.target.expect(known);
+      }
 
       list = { number: this.target.addParents(tags), tags };
       this.lists.set(key, list);
@@ -424,88 +500,3 @@ class PageParts {
 /** Whether a value can be the number of a part. That of damaged files can be anything. */
 const isMark = (value: PdfValue | undefined): value is number =>
   Number.isInteger(value) && Number(value) >= 0 && Number(value) < MAX_MARK;
-
-/** Move the tags in the root from `known` on to where their pages are, which are `from` to `to`. */
-function moveTags({ tree, pages }: TagTarget, known: number, from: number, to: number): void {
-  const { root } = tree;
-  const all = kidsOf(root.dict);
-  const added = all.slice(known);
-  const numbers = new Map(pages.map(({ dict }, i) => [dict, i]));
-  let next = new Set<PdfDict>();
-
-  for (let i = to; i < pages.length && next.size === 0; i++) {
-    next = withParents(tree.knownParentsOf(pages[i].dict) ?? []);
-  }
-
-  if (added.length === 0 || next.size === 0) {
-    return;
-  }
-
-  let parent = root.dict;
-  let kids = all.slice(0, known);
-  let index = 0;
-
-  root.dict.set("K", kids);
-
-  for (let depth = 0; depth < MAX_DEPTH; depth++) {
-    index = kids.findIndex(kid => next.has(toDict(kid)!));
-
-    const element = toDict(kids[index]);
-    const page = element && firstPage(element);
-
-    if (!element) {
-      index = kids.length;
-      break;
-    }
-
-    if (!page || !(numbers.get(page)! < from)) {
-      break;
-    }
-
-    // It begins before the new pages, and ends behind them
-    if (!GROUPS.has(standardType(element, tree.dict.dict("RoleMap")))) {
-      index++;
-      break;
-    }
-
-    parent = element;
-    kids = kidsOf(element);
-  }
-
-  parent.set("K", [...kids.slice(0, index), ...added, ...kids.slice(index)]);
-
-  for (const element of added.map(toDict)) {
-    if (element?.has("S")) {
-      element.set("P", tree.objects.refOf(parent) ?? tree.objects.add(parent));
-    }
-  }
-}
-
-/** Elements, and all that they are in. */
-function withParents(elements: PdfArray): Set<PdfDict> {
-  const found = new Set<PdfDict>();
-
-  for (const item of elements) {
-    for (let dict = toDict(item); dict && !found.has(dict); dict = dict.dict("P")) {
-      found.add(dict);
-    }
-  }
-
-  return found;
-}
-
-/** The page that an element begins on. */
-function firstPage(element: PdfDict, depth = 0): PdfDict | undefined {
-  for (const kid of depth < MAX_DEPTH ? kidsOf(element) : []) {
-    const dict = toDict(kid);
-    const page = dict?.has("S")
-      ? firstPage(dict, depth + 1)
-      : (dict?.dict("Pg") ?? element.dict("Pg"));
-
-    if (page) {
-      return page;
-    }
-  }
-
-  return undefined;
-}

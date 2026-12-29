@@ -561,6 +561,7 @@ export class TagTree implements Pending {
   private lazyRoot: PdfTag | undefined;
   /** What the numbers of pages, objects and annotations lead to (14.7.4.4) */
   private lazyNumbers: Map<number, PdfValue> | undefined;
+  private lazyUnlisted: Map<PdfDict, Set<PdfDict>> | undefined;
   private nextNumber = 0;
   /** Elements that have a name of their own (14.7.2) */
   private lazyNames: Map<string, PdfValue> | undefined;
@@ -570,6 +571,9 @@ export class TagTree implements Pending {
   private isOutdated = false;
   /** Elements that are no longer in the tree, because nothing was left of them */
   private readonly gone = new Set<PdfDict>();
+  /** How many places without an element there can still be in the lists for pages */
+  private space = MAX_MARK;
+  private readonly expected = new WeakSet<PdfArray>();
 
   constructor(
     readonly context: TagContext,
@@ -582,17 +586,33 @@ export class TagTree implements Pending {
   get root(): PdfTag {
     if (!this.lazyRoot) {
       const { dict, objects } = this;
-      const known = kidsOf(dict)
-        .map(toDict)
-        .find(kid => kid?.name("S") === "Document");
-      const refOf = (value: PdfDict) => objects.refOf(value) ?? objects.add(value);
+      const known = this.document ?? dict;
+      const root = new PdfTag(this, known, objects.refOf(known) ?? objects.add(known));
 
-      this.lazyRoot = known
-        ? new PdfTag(this, known, refOf(known))
-        : new PdfTag(this, dict, refOf(dict)).addElement("Document");
+      // Files of Acrobat have parts without a document around them. What is new goes next to these:
+      // in a document of its own, it would be read behind them, wherever its page is
+      this.lazyRoot =
+        known === dict && elementsIn(dict).length === 0 ? root.addElement("Document") : root;
     }
 
     return this.lazyRoot;
+  }
+
+  /** The language of all that is in it. Undefined if only the document itself says one, or nothing. */
+  get language(): string | undefined {
+    return this.document?.text("Lang");
+  }
+
+  /** What an element is, by its name in the standard. Undefined if the file does not say it. */
+  typeOf(element: PdfDict): string | undefined {
+    return standardType(element, this.dict.dict("RoleMap"));
+  }
+
+  /** The element that everything is in. */
+  private get document(): PdfDict | undefined {
+    const [first, ...others] = elementsIn(this.dict);
+
+    return first && others.length === 0 && this.typeOf(first) === "Document" ? first : undefined;
   }
 
   /** Make sure that a tag belongs to this document. */
@@ -669,6 +689,69 @@ export class TagTree implements Pending {
     const parents = deref(this.numbers.get(owner.number("StructParents") ?? -1));
 
     return Array.isArray(parents) ? parents : undefined;
+  }
+
+  /** The elements that something on a page belongs to. */
+  elementsOn(page: PdfDict): PdfDict[] {
+    const annotations = (page.array("Annots") ?? []).map(
+      item => this.numbers.get(toDict(item)?.number("StructParent") ?? -1) ?? null,
+    );
+
+    const listed = [...(this.knownParentsOf(page) ?? []), ...annotations].flatMap(
+      item => toDict(item) ?? [],
+    );
+
+    return listed.length > 0 ? listed : [...(this.unlisted.get(page) ?? [])];
+  }
+
+  /** Say that a list for a page gets as long as another one, which can have many empty places. */
+  expect(parents: PdfArray): void {
+    if (!this.expected.has(parents)) {
+      this.expected.add(parents);
+      this.space += parents.length;
+    }
+  }
+
+  /**
+   * Say in the list for a page which element a part belongs to. Says if there was space: numbers of
+   * damaged files can be anything, and all those below take space too.
+   */
+  setParent(parents: PdfArray, number: number, element: PdfRef): boolean {
+    const missing = number - parents.length;
+
+    if (missing > this.space) {
+      return false;
+    }
+
+    for (let i = 0; i < missing; i++) {
+      parents.push(null);
+    }
+
+    this.space -= Math.max(missing, 0);
+
+    if (parents[number] === null) {
+      this.space++;
+    }
+
+    parents[number] = element;
+
+    return true;
+  }
+
+  /** Say what a name means that a program made up (14.7.3). Says if it can mean that here. */
+  addRole(name: string, type: string): boolean {
+    const roles = this.dict.dict("RoleMap") ?? new PdfDict();
+    const known = roles.name(name);
+
+    if (known === undefined) {
+      roles.set(name, PdfName.of(type));
+
+      if (!this.dict.dict("RoleMap")) {
+        this.dict.set("RoleMap", roles);
+      }
+    }
+
+    return known === undefined || known === type;
   }
 
   /** Give a name to an element. It gets another one if there is an element with that name. */
@@ -799,31 +882,53 @@ export class TagTree implements Pending {
     return this.lazyNumbers;
   }
 
+  /**
+   * The elements of pages that have no list of them. Some files only have lists for what is drawn on
+   * a page, or none at all. What is added later has one, so that it is enough to look once.
+   */
+  private get unlisted(): Map<PdfDict, Set<PdfDict>> {
+    if (!this.lazyUnlisted) {
+      this.lazyUnlisted = new Map();
+
+      for (const element of this.elements()) {
+        for (const kid of kidsOf(element)) {
+          const dict = toDict(kid);
+          const page = dict?.has("S") ? undefined : (dict?.dict("Pg") ?? element.dict("Pg"));
+
+          if (page && !this.knownParentsOf(page)) {
+            this.lazyUnlisted.set(page, (this.lazyUnlisted.get(page) ?? new Set()).add(element));
+          }
+        }
+      }
+    }
+
+    return this.lazyUnlisted;
+  }
+
+  /** All elements, each before those in it. */
+  private elements(): Set<PdfDict> {
+    // Not by recursion: in damaged files, any number of elements can be in each other
+    const elements = new Set([this.dict]);
+
+    for (const element of elements) {
+      elementsIn(element).forEach(kid => elements.add(kid));
+    }
+
+    return elements;
+  }
+
   private get names(): Map<string, PdfValue> {
     return (this.lazyNames ??= readNameTree(this.dict.dict("IDTree")));
   }
 
   /** Take away what was on pages that are gone, and annotations that are gone. */
   private tidy(): void {
-    // Not by recursion: in damaged files, any number of elements can be in each other
-    const elements = new Set([this.dict]);
-
-    for (const element of elements) {
-      for (const kid of kidsOf(element)) {
-        const dict = toDict(kid);
-
-        if (dict?.has("S")) {
-          elements.add(dict);
-        }
-      }
-    }
-
     /** Why elements have to go */
     const reasons = new Map<PdfDict, "page" | "annotation">();
     const empty = new Set<PdfDict>();
 
     // What is in an element comes behind it
-    for (const element of [...elements].reverse()) {
+    for (const element of [...this.elements()].reverse()) {
       const reason = this.tidyElement(element, reasons, empty);
 
       // Everything that is added later goes into the root
@@ -944,6 +1049,33 @@ export function standardType(element: PdfDict, roles: PdfDict | undefined): stri
 
 export const isStandardType = (type: string | undefined): boolean =>
   type !== undefined && TYPES.has(type);
+
+/** The attributes of an element, and those of its classes, which count less (14.7.5). */
+export function attributeSetsOf(
+  element: PdfDict,
+  root: PdfDict,
+): { own: PdfDict[]; ofClasses: PdfDict[] } {
+  const classes = root.dict("ClassMap");
+  const names = [element.get("C")].flat().map(deref);
+  // Between them, there can be the number of a version
+  const setsIn = (value: PdfValue | undefined) =>
+    [value].flat().flatMap(item => toDict(item) ?? []);
+
+  return {
+    own: setsIn(element.get("A")),
+    ofClasses: names.flatMap(name =>
+      setsIn(name instanceof PdfName ? classes?.get(name.text) : undefined),
+    ),
+  };
+}
+
+/** The elements in an element, without its parts of pages. */
+const elementsIn = (element: PdfDict): PdfDict[] =>
+  kidsOf(element).flatMap(kid => {
+    const dict = toDict(kid);
+
+    return dict?.has("S") ? [dict] : [];
+  });
 
 /** What is in an element. A single thing needs no list. */
 export function kidsOf(element: PdfDict): PdfArray {

@@ -211,16 +211,32 @@ the new parts had tags, screen readers could leave out everything else.
 
 ## Merge and split
 
-The tags of pages go with them:
+Pages take their tags along, also into another document. They are read in the order of the pages, wherever you put them:
 
-- `PdfDocument.merge()` makes a document with tags if all files have them. With tags for some pages only, screen readers
-  would leave out the others.
-- `pdf.extractPages()` does if the document has tags, and `pdf.addPagesFrom()` if both have them.
+```ts
+const all = PdfDocument.merge([file, otherFile]);
+const part = all.extractPages([1, 0]); // Page 2 is read first
 
-They are read in the order of the pages. If a file is in another language than the first one, its part says so. What goes on
-from one page to the next, such as a paragraph or a table, is divided where you divide the pages.
+all.movePage(1, 0);
+```
 
-`drawPage()` puts a whole page into another one, as a picture. Give it an `alt`, because its tags stay behind.
+If only some files have tags, the merged document has those. But screen readers leave out pages without any, so there is a
+warning that says which pages these are. It is the same for `addPagesFrom()`. The warning goes to the console, or to
+`onError`:
+
+```ts
+const pdf = PdfDocument.merge([file, otherFile], {
+  // Pages 3 to 5 have no tags, so that screen readers leave them out
+  onError: error => console.log(error.message),
+});
+```
+
+- **Languages**: `pdf.language` is that of the first file that says one. If another file has a different one, its part says
+  so.
+- **What goes on from one page to the next**, such as a paragraph or a table, is divided where you divide the pages. With
+  `movePage()`, it stays where it is.
+- **Without tags**, files are smaller. If nobody needs them, use `keepTags: false` for `merge()` and `extractPages()`.
+- **`drawPage()`** puts a whole page into another one, as a picture. Give it an `alt`, because its tags stay behind.
 
 ## PDF/UA: check it
 

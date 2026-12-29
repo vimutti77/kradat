@@ -33,6 +33,7 @@ import { PdfBookmarks } from "./bookmarks";
 import { DocumentContext } from "./context";
 import { PdfInfo } from "./info";
 import { PdfLayers } from "./layers";
+import { moveTags } from "./order-tags";
 import { PdfPage, type Rotation } from "./page";
 import { type PageLabels, PageNumbers } from "./page-labels";
 import { type PageSize, sizeOf } from "./page-size";
@@ -47,6 +48,9 @@ import {
   type StandardCheck,
   standardError,
 } from "./standards";
+
+/** More are too many for a message */
+const MAX_PARTS = 10;
 
 export interface CreateOptions {
   /** What other packages add, such as writing systems and image formats */
@@ -101,6 +105,15 @@ export interface AddPageOptions {
    * false: it takes the number of the page whose place it takes, such as "1"
    */
   continuePageLabels?: boolean;
+}
+
+export interface MergeOptions
+  extends Pick<AddPagesFromOptions, "continuePageLabels">, Pick<CreateOptions, "onError"> {
+  /**
+   * Whether the tags for screen readers come along. Defaults to true. With `false`, the file is
+   * smaller
+   */
+  keepTags?: boolean;
 }
 
 export interface SaveOptions {
@@ -196,30 +209,33 @@ export class PdfDocument {
    * them has others than 1, 2, 3. With `continuePageLabels`, the others go on with those of the
    * first. Pictures and fonts that are the same in several of them are in it only once.
    *
-   * It has tags for screen readers if all of them do.
+   * If one of them has tags for screen readers, the document has them too. Pages without any are left
+   * out by screen readers, so there is a warning that says which.
    *
    * @param sources Files, or documents that are open, in this order
    */
   static merge(
     sources: ReadonlyArray<PdfDocument | Uint8Array | ArrayBuffer>,
-    { continuePageLabels = false }: Pick<AddPagesFromOptions, "continuePageLabels"> = {},
+    { continuePageLabels = false, keepTags = true, onError }: MergeOptions = {},
   ): PdfDocument {
     const documents = sources.map(source =>
       source instanceof PdfDocument ? source : PdfDocument.load(source),
     );
-    // With tags for some pages only, screen readers would leave the others out
-    const tagged = documents.length > 0 && documents.every(document => document.tagged);
-    const languages = new Set(documents.map(({ language }) => language));
-    const pdf = PdfDocument.create({ tagged });
+    const tagged = keepTags && documents.some(document => document.tagged);
+    const languages = new Set(documents.map(document => document.mainLanguage));
+    const pdf = PdfDocument.create({ tagged, onError });
+    const untagged: number[] = [];
 
     // Tags can say that a part is in another language
     if (tagged || languages.size === 1) {
-      pdf.language = documents[0]?.language;
+      pdf.language = [...languages].find(language => language !== undefined);
     }
 
     for (const [i, document] of documents.entries()) {
-      pdf.addPagesFrom(document, { continuePageLabels: continuePageLabels && i > 0 });
+      pdf.copyPagesFrom(document, { continuePageLabels: continuePageLabels && i > 0 }, untagged);
     }
+
+    pdf.warnOfUntagged(untagged);
 
     return pdf;
   }
@@ -423,7 +439,8 @@ export class PdfDocument {
   }
 
   /**
-   * Move a page.
+   * Move a page. Screen readers read it there, too: its tags go with it, except for what goes on from
+   * one page to another, such as a table.
    *
    * @param to The place that it has afterwards: 0 is the first one
    */
@@ -437,6 +454,10 @@ export class PdfDocument {
     const list = this.ownList();
 
     list.splice(to, 0, ...list.splice(index, 1));
+
+    if (this.context.tags && index !== to) {
+      moveTags(this.context.tags, list, to);
+    }
   }
 
   /**
@@ -448,6 +469,20 @@ export class PdfDocument {
    * @param source The document to copy from, which stays as it is
    */
   addPagesFrom(source: PdfDocument, options: AddPagesFromOptions = {}): AddedPages {
+    const untagged: number[] = [];
+    const added = this.copyPagesFrom(source, options, untagged);
+
+    this.warnOfUntagged(untagged);
+
+    return added;
+  }
+
+  /** @param untagged Gets the places of pages that need tags here, and have none */
+  private copyPagesFrom(
+    source: PdfDocument,
+    options: AddPagesFromOptions,
+    untagged: number[],
+  ): AddedPages {
     const { pages = [...source.pages.keys()] } = options;
     let at = options.at ?? this.pageList.length;
 
@@ -466,7 +501,37 @@ export class PdfDocument {
 
     this.numbers.all = labels;
 
+    if (this.tagged && !source.tagged) {
+      const first = at - added.pages.length;
+
+      // Nobody misses anything on an empty page
+      untagged.push(
+        ...added.pages.flatMap(({ dict }, i) =>
+          dict.has("Contents") || dict.has("Annots") ? [first + i] : [],
+        ),
+      );
+    }
+
     return added;
+  }
+
+  /** The language of the document, or that of all of its tags */
+  private get mainLanguage(): string | undefined {
+    return this.language ?? this.context.tags?.language;
+  }
+
+  private warnOfUntagged(pages: readonly number[]): void {
+    if (pages.length > 0) {
+      const [have, them] = pages.length === 1 ? ["has", "it"] : ["have", "them"];
+
+      this.context.warn(
+        new PdfError(
+          "tags",
+          `${listPages(pages)} ${have} no tags, so that screen readers leave ${them} out`,
+        ),
+        ["pages without tags"],
+      );
+    }
   }
 
   /**
@@ -479,14 +544,20 @@ export class PdfDocument {
     pages: readonly number[],
     {
       keepPageLabels = true,
+      keepTags = true,
     }: {
       /** Whether viewers show the same numbers as before for the pages. Defaults to true */
       keepPageLabels?: boolean;
+      /**
+       * Whether the tags for screen readers come along. Defaults to true. With `false`, the file is
+       * smaller
+       */
+      keepTags?: boolean;
     } = {},
   ): PdfDocument {
-    const pdf = PdfDocument.create({ tagged: this.tagged });
+    const pdf = PdfDocument.create({ tagged: keepTags && this.tagged });
 
-    pdf.language = this.language;
+    pdf.language = this.mainLanguage;
 
     // Nothing is in front of them, so that going on means to begin with 1
     pdf.addPagesFrom(this, { pages, continuePageLabels: !keepPageLabels });
@@ -824,6 +895,28 @@ export class PdfDocument {
       );
     }
   }
+}
+
+/** Such as "Pages 2 to 4, 7", from the places of pages. */
+function listPages(places: readonly number[]): string {
+  const parts: Array<[from: number, to: number]> = [];
+
+  for (const place of places) {
+    const last = parts.at(-1);
+
+    if (last?.[1] === place) {
+      last[1]++;
+    } else {
+      parts.push([place + 1, place + 1]);
+    }
+  }
+
+  const shown = parts
+    .slice(0, MAX_PARTS)
+    .map(([from, to]) => (from === to ? from : `${from} to ${to}`));
+  const more = parts.length > MAX_PARTS ? " and others" : "";
+
+  return `${places.length === 1 ? "Page" : "Pages"} ${shown.join(", ")}${more}`;
 }
 
 /** Whether one of the fields, or one below them, has a signature as its value. */

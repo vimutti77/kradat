@@ -2,6 +2,7 @@
 
 import { kidsOf, type TagTree } from "../graphics/tags";
 import { type PdfDict, toDict } from "../syntax/values";
+import { readTable, type TableRows } from "./tag-tables";
 
 /** Deeper than the tags of any document. Damaged files can have elements that contain themselves */
 export const MAX_DEPTH = 500;
@@ -20,6 +21,7 @@ export class TagPlaces {
   private readonly onPages = new Map<PdfDict, Parts>();
   /** Elements with others in them that have no content, on any page */
   private readonly empty: Parts = new Map();
+  private readonly tables = new Map<PdfDict, TableRows>();
 
   constructor(readonly tree: TagTree) {
     this.visit(tree.dict, 0);
@@ -35,6 +37,18 @@ export class TagPlaces {
   /** The places of elements that have no content. */
   emptyIn(element: PdfDict): ReadonlySet<number> {
     return this.empty.get(element) ?? new Set();
+  }
+
+  /** Where the cells of a table are. */
+  table(element: PdfDict): TableRows {
+    let table = this.tables.get(element);
+
+    if (!table) {
+      table = readTable(element, this.tree);
+      this.tables.set(element, table);
+    }
+
+    return table;
   }
 
   /** The elements with content on some pages, and those that they are in. */

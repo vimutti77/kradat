@@ -50,6 +50,7 @@ export {
   type PageMatch,
   PdfDocument,
   type Protection,
+  type MergeOptions,
   type SaveOptions,
 } from "./document/document";
 export type { FieldAlign } from "./forms/field-text";
