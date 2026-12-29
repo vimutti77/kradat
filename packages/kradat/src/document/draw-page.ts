@@ -3,7 +3,7 @@ import { drawObject } from "../graphics/draw-image";
 import { type Box, boxToArray, Matrix } from "../graphics/matrix";
 import { PdfDict, PdfName, type PdfRef, PdfStream, type PdfValue } from "../syntax/values";
 import type { DocumentContext } from "./context";
-import { copyLayers, layersOf } from "./layers";
+import { copyLayers } from "./layers";
 import type { PdfPage } from "./page";
 import {
   ownResources,
@@ -66,11 +66,10 @@ function formIn(target: DocumentContext, page: PdfPage): PdfRef {
   const ref = target.objects.add(
     new PdfStream(dict, target.tags ? withoutMarks(content, from) : content),
   );
-  const [layers, others] = [layersOf(context), layersOf(target)];
 
   // The document says which ones are hidden, and not the content
-  if (layers && others && target !== context) {
-    copyLayers(layers, others, target.copierFrom(context));
+  if (target !== context) {
+    copyLayers(context, target, target.copierFrom(context));
   }
 
   forms.set(target, { ref, revision });

@@ -1,7 +1,7 @@
 # Links and comments
 
 Links and comments lie on top of a page, and are not a part of it: people can click on them, change them
-and remove them. PDF files call them annotations, and `page.annotations` has those of a page.
+and remove them. PDF files call them annotations, and `getAnnotations(page)` gives those of a page.
 [Form fields](forms.md) are not among them.
 
 ## Add links
@@ -36,13 +36,13 @@ With `false`, links look like the other text, and with `"auto"` as they do by de
 Anything else on a page can have a link too:
 
 ```ts
-import { readText } from "kradat";
+import { addLink, readText } from "kradat";
 
-page.annotations.addLink({ x: 40, y: 40, width: 100, height: 20 }, { url: "https://example.com" });
+addLink(page, { x: 40, y: 40, width: 100, height: 20 }, { url: "https://example.com" });
 
 // All text that was found leads to a place in the document
 for (const match of readText(page).find("INV-001")) {
-  page.annotations.addLink(match, { page: pdf.pages[0], y: 300 });
+  addLink(page, match, { page: pdf.pages[0], y: 300 });
 }
 ```
 
@@ -51,22 +51,20 @@ for (const match of readText(page).find("INV-001")) {
 ```ts
 const [match] = readText(page).find("Water bill");
 
-page.annotations.addMarkup(match, { contents: "Is this right?", author: "Mali" });
-page.annotations.addMarkup(match, { style: "Underline", color: "#00f" });
-page.annotations.addNote({ x: 300, y: 40, contents: "Call them" });
-page.annotations.addTextBox("Checked", { x: 40, y: 100, stroke: "#c00" });
+addMarkup(page, match, { contents: "Is this right?", author: "Mali" });
+addMarkup(page, match, { style: "Underline", color: "#00f" });
+addNote(page, { x: 300, y: 40, contents: "Call them" });
+addTextBoxAnnotation(page, "Checked", { x: 40, y: 100, stroke: "#c00" });
 ```
 
 The `style` of `addMarkup()` is `Highlight`, `Underline`, `StrikeOut` or `Squiggly`. `addNote()` puts a small
-sign on the page that shows its text, and `addTextBox()` the text itself.
+sign on the page that shows its text, and `addTextBoxAnnotation()` the text itself.
 
 Lines and shapes point to something, or go around it:
 
 ```ts
-const comments = page.annotations;
-
-comments.addLine({ from: { x: 200, y: 90 }, to: { x: 260, y: 60 }, end: "ClosedArrow" });
-comments.addRectangle({
+addLineAnnotation(page, { from: { x: 200, y: 90 }, to: { x: 260, y: 60 }, end: "ClosedArrow" });
+addRectangleAnnotation(page, {
   x: 260,
   y: 40,
   width: 80,
@@ -74,11 +72,18 @@ comments.addRectangle({
   strokeWidth: 2,
   contents: "Too much?",
 });
-comments.addEllipse({ x: 100, y: 200, radius: 20, stroke: "#06c", fill: "#cdf", opacity: 0.5 });
+addEllipseAnnotation(page, {
+  x: 100,
+  y: 200,
+  radius: 20,
+  stroke: "#06c",
+  fill: "#cdf",
+  opacity: 0.5,
+});
 ```
 
-They have a red line if you do not give a color. `addPolygon()` takes the corners of an area, `addPolyLine()` those of a
-line, and `addInk()` the points of lines that somebody drew by hand:
+They have a red line if you do not give a color. `addPolygonAnnotation()` takes the corners of an area,
+`addPolyLineAnnotation()` those of a line, and `addInkAnnotation()` the points of lines that somebody drew by hand:
 
 ```ts
 const corners = [
@@ -87,8 +92,8 @@ const corners = [
   { x: 140, y: 120 },
 ];
 
-page.annotations.addPolyLine(corners, { start: "Circle", end: "OpenArrow", fill: "#fff" });
-page.annotations.addInk([corners], { stroke: "#00f", strokeWidth: 2 });
+addPolyLineAnnotation(page, corners, { start: "Circle", end: "OpenArrow", fill: "#fff" });
+addInkAnnotation(page, [corners], { stroke: "#00f", strokeWidth: 2 });
 ```
 
 A line can start and end with `OpenArrow`, `ClosedArrow`, `ROpenArrow` and `RClosedArrow` for the same the other way
@@ -100,13 +105,13 @@ A comment can also look like anything that you can [draw](drawing.md):
 const stamp = createStamp(pdf, { width: 120, height: 30 });
 
 drawText(stamp, "APPROVED", { x: 8, y: 5, size: 18, color: "#080" });
-page.annotations.addStamp(stamp, { x: 400, y: 40, width: 120, author: "Mali" });
+addStampAnnotation(page, stamp, { x: 400, y: 40, width: 120, author: "Mali" });
 ```
 
 Files can be on a page as well, as a paper clip that people open:
 
 ```ts
-page.annotations.addFile("prices.csv", new TextEncoder().encode("Tea,20"), {
+addFileAnnotation(page, "prices.csv", new TextEncoder().encode("Tea,20"), {
   x: 300,
   y: 80,
   mimeType: "text/csv",
@@ -114,7 +119,7 @@ page.annotations.addFile("prices.csv", new TextEncoder().encode("Tea,20"), {
 });
 ```
 
-`annotation.file` has the `name` and the `data` of it. These files are not in `pdf.attachments`, which only has
+`annotation.file` has the `name` and the `data` of it. `getAttachments()` does not give these files, but only
 [those of the whole document](documents.md#attachments), although viewers such as Acrobat list both together.
 
 ## Read, change and remove
@@ -122,36 +127,36 @@ page.annotations.addFile("prices.csv", new TextEncoder().encode("Tea,20"), {
 ```ts
 const text = readText(page);
 
-for (const annotation of page.annotations) {
+for (const annotation of getAnnotations(page)) {
   console.log(annotation.type, annotation.author, annotation.contents, annotation.box);
 
   if (annotation.type === "Highlight") {
     console.log(text.textIn(annotation.box));
     annotation.contents = "Done";
   } else {
-    annotation.remove();
+    removeAnnotation(annotation);
   }
 }
 ```
 
-The `type` has the name that it has in PDF files. Most say what they are, but some differ from the methods that add them:
+The `type` has the name that it has in PDF files. Most say what they are, but some differ from the functions that add them:
 
-| Added with       | `type`                                              |
-| ---------------- | --------------------------------------------------- |
-| `addNote()`      | `Text`                                              |
-| `addTextBox()`   | `FreeText`                                          |
-| `addRectangle()` | `Square`                                            |
-| `addEllipse()`   | `Circle`                                            |
-| `addMarkup()`    | Its `style`: `Highlight`, or `StrikeOut`, and so on |
-| `addFile()`      | `FileAttachment`                                    |
+| Added with                 | `type`                                              |
+| -------------------------- | --------------------------------------------------- |
+| `addNote()`                | `Text`                                              |
+| `addTextBoxAnnotation()`   | `FreeText`                                          |
+| `addRectangleAnnotation()` | `Square`                                            |
+| `addEllipseAnnotation()`   | `Circle`                                            |
+| `addMarkup()`              | Its `style`: `Highlight`, or `StrikeOut`, and so on |
+| `addFileAnnotation()`      | `FileAttachment`                                    |
 
 Comments can be answers to others. `annotation.replies` has the answers to one, and `annotation.replyTo` is the
-comment that one answers. `reply()` adds an answer:
+comment that one answers. `addReply()` adds an answer:
 
 ```ts
-const note = page.annotations.addNote({ x: 300, y: 120, contents: "Is this right?" });
+const note = addNote(page, { x: 300, y: 120, contents: "Is this right?" });
 
-note.reply("Yes, I have asked them", { author: "Mali" });
+addReply(note, "Yes, I have asked them", { author: "Mali" });
 ```
 
 Programs for reviews, such as Acrobat, list the answers with the comment. Nothing of them is on the page itself, and
@@ -161,17 +166,17 @@ right after the comment.
 ## Flatten: make them a part of the page
 
 ```ts
-const left = page.annotations.flatten();
+const left = flattenAnnotations(page);
 ```
 
 After that, nobody can move or remove them. The answers to a comment go with it. These stay as they are:
 
-- Links and files, because nobody could open them after that. `annotation.remove()` takes one away, and
-  `annotation.flatten()` leaves only the paper clip of a file.
+- Links and files, because nobody could open them after that. `removeAnnotation()` takes one away, and
+  `flattenAnnotation()` leaves only the paper clip of a file.
 - Comments of which nobody can say what they look like, such as a note without an icon in the file. You get them back,
   to decide what to do.
 
-`pdf.flatten()` does it on all pages, and for the form as well.
+`flattenPdf()` does it on all pages, and for the form as well.
 
 ## In the API
 

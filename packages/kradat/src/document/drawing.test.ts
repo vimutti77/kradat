@@ -18,6 +18,7 @@ import { readText } from "../text/read-text";
 import { addPagesFrom } from "./add-pages-from";
 import { createPdf } from "./create";
 import { drawPage } from "./draw-page";
+import { addLayer } from "./layers";
 import { loadPdf } from "./load";
 import type { PdfPage } from "./page";
 import { pageContent } from "./page-content";
@@ -1014,7 +1015,7 @@ describe("Groups", () => {
   it("belong to a layer", () => {
     const pdf = createPdf();
     const page = addPage(pdf);
-    const layer = pdf.layers.add("Notes");
+    const layer = addLayer(pdf, "Notes");
 
     drawGroup(page, { layer }, () => drawText(page, "note", { x: 0, y: 0 }));
 
@@ -1022,7 +1023,7 @@ describe("Groups", () => {
 
     expect(lines[2]).toBe("/OC /L1 BDC");
     expect(lines.at(-2)).toBe("EMC");
-    expect(() => drawGroup(page, { layer: createPdf().layers.add("Other") }, () => {})).toThrow(
+    expect(() => drawGroup(page, { layer: addLayer(createPdf(), "Other") }, () => {})).toThrow(
       "another document",
     );
   });

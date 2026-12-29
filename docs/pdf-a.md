@@ -69,7 +69,7 @@ Such an invoice is a PDF/A-3 document with the same invoice as XML in it. The me
 ```ts
 const xml = new TextEncoder().encode("<rsm:CrossIndustryInvoice>…</rsm:CrossIndustryInvoice>");
 
-pdf.attachments.add("factur-x.xml", xml, { mimeType: "text/xml", relationship: "Alternative" });
+addAttachment(pdf, "factur-x.xml", xml, { mimeType: "text/xml", relationship: "Alternative" });
 pdf.info.setProperties({
   namespace: "urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#",
   prefix: "fx",
@@ -89,7 +89,7 @@ uses:
 ```ts
 const xml = new TextEncoder().encode("<rsm:TaxInvoice_CrossIndustryInvoice>…");
 
-pdf.attachments.add("ETDA-invoice.xml", xml, { mimeType: "text/xml", relationship: "Alternative" });
+addAttachment(pdf, "ETDA-invoice.xml", xml, { mimeType: "text/xml", relationship: "Alternative" });
 pdf.info.setProperties({
   namespace: "urn:etda:uncefact:data:standard:Invoice_CrossIndustryInvoice:2#",
   prefix: "rsm",

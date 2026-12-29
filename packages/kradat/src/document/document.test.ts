@@ -1,6 +1,7 @@
 import { bytesOf, makePdf, makePdfText, ONE_PAGE, streamSource, textOf } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 
+import { addMarkup } from "../annotations/add-comments";
 import { drawText } from "../graphics/draw-text";
 import type { PdfError } from "../syntax/errors";
 import { PdfDict, PdfRef, PdfStream } from "../syntax/values";
@@ -461,7 +462,7 @@ describe("a page", () => {
       expect(box.width).toBeCloseTo(door.box.width);
     }
 
-    expect(plan.annotations.addMarkup(markup).box).toEqual(markup);
+    expect(addMarkup(plan, markup).box).toEqual(markup);
   });
 
   it("has the usual units if the file gives some that make no sense", () => {

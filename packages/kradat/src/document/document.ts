@@ -4,11 +4,8 @@ import { PdfError } from "../syntax/errors";
 import type { Permissions, Security } from "../syntax/security";
 import type { ObjectStore } from "../syntax/store";
 import { PdfDict, PdfName, PdfString, type PdfValue, toDict } from "../syntax/values";
-import { PdfAttachments } from "./attachments";
-import { PdfBookmarks } from "./bookmarks";
 import type { DocumentContext } from "./context";
 import { PdfInfo } from "./info";
-import { PdfLayers } from "./layers";
 import type { PdfPage } from "./page";
 import type { PageLabels } from "./page-labels";
 import { PageList } from "./page-list";
@@ -26,12 +23,6 @@ export interface Protection {
 export class PdfDocument {
   /** What the document says about itself, such as its title */
   readonly info: PdfInfo;
-  /** The files in the document */
-  readonly attachments: PdfAttachments;
-  /** The bookmarks */
-  readonly bookmarks: PdfBookmarks;
-  /** Content that can be shown and hidden */
-  readonly layers: PdfLayers;
   /** @internal */
   readonly list: PageList;
   /** @internal Differs from that of the file after `protectPdf()` and `unprotectPdf()` */
@@ -53,12 +44,6 @@ export class PdfDocument {
     const { objects } = context;
 
     this.info = new PdfInfo(objects, catalog, context);
-    this.attachments = new PdfAttachments(context, catalog);
-    this.bookmarks = new PdfBookmarks({
-      ...{ objects, catalog, pages: () => this.list.pages },
-      report: (...about) => context.report(...about),
-    });
-    this.layers = new PdfLayers(context, catalog);
     this.security = objects.security;
     this.list = new PageList(context, catalog);
     context.list = this.list;

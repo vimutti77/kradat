@@ -1,6 +1,6 @@
 /** Takes parts of pages out of the document for good. */
 
-import { removeAll } from "../annotations/annotation";
+import { getAnnotations, removeAll } from "../annotations/annotation";
 import { formOf } from "../forms/form";
 import { removeFieldsAt } from "../forms/remove-field";
 import type { Color } from "../graphics/color";
@@ -162,7 +162,7 @@ function isPlace(quad: Quad, context: PdfPage["context"]): boolean {
 
 /** Comments, links and form fields can say what was there. */
 function removeAnnotations(page: PdfPage, region: Region): void {
-  const { annotations, context, dict, matrix } = page;
+  const { context, dict, matrix } = page;
   const toPage = matrix.inverse ?? Matrix.identity;
   const isGone = (annotation: PdfDict): boolean => {
     const box = boxFromArray(annotation.numbers("Rect"));
@@ -181,7 +181,7 @@ function removeAnnotations(page: PdfPage, region: Region): void {
   // With the answers to them
   removeAll(
     page,
-    [...annotations].filter(({ dict: comment }) => isGone(comment)),
+    getAnnotations(page).filter(({ dict: comment }) => isGone(comment)),
   );
 
   const items = dict.array("Annots") ?? [];

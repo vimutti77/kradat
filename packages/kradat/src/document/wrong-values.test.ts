@@ -3,7 +3,23 @@
 import { makePng, textOf } from "@kradat/test-utils";
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 
-import type { PdfLink } from "../annotations/annotation";
+import {
+  addFileAnnotation,
+  addMarkup,
+  addNote,
+  addReply,
+  addStampAnnotation,
+  addTextBoxAnnotation,
+} from "../annotations/add-comments";
+import { addLink } from "../annotations/add-link";
+import {
+  addEllipseAnnotation,
+  addInkAnnotation,
+  addPolygonAnnotation,
+  addPolyLineAnnotation,
+  addRectangleAnnotation,
+} from "../annotations/add-shapes";
+import { getAnnotations, type PdfLink, removeAnnotation } from "../annotations/annotation";
 import { addButton, addTextField } from "../forms/add-field";
 import { setFieldStyle } from "../forms/field-look";
 import { getButton, getTextField } from "../forms/get-fields";
@@ -17,6 +33,8 @@ import { drawTable, type TableOptions, type TableRow } from "../graphics/table";
 import { PdfError } from "../syntax/errors";
 import { decodeStream } from "../syntax/filters";
 import { readText } from "../text/read-text";
+import { addAttachment } from "./attachments";
+import { addBookmark, getBookmarks } from "./bookmarks";
 import { createPdf } from "./create";
 import type { PdfDocument } from "./document";
 import { loadPdf } from "./load";
@@ -483,49 +501,48 @@ LEFT_OUT.push({
 const COMMENTS: Case[] = [
   {
     name: "the place of a note",
-    draw: page => page.annotations.addNote({ x: Number.NaN, y: 0, contents: "Here" }),
+    draw: page => addNote(page, { x: Number.NaN, y: 0, contents: "Here" }),
     about: "Not a position or size: NaN",
     outcome: "not added",
   },
   {
     name: "the place of a link",
-    draw: page =>
-      page.annotations.addLink({ ...BOX, height: Number.NaN }, { url: "https://example.com" }),
+    draw: page => addLink(page, { ...BOX, height: Number.NaN }, { url: "https://example.com" }),
     about: "Not a position or size: NaN",
     outcome: "not added",
   },
   {
     name: "a signature without a line",
-    draw: page => page.annotations.addInk([[]]),
+    draw: page => addInkAnnotation(page, [[]]),
     about: "no line with a point",
     outcome: "not added",
   },
   {
     name: "an area with two corners",
-    draw: page => page.annotations.addPolygon([FROM, TO]),
+    draw: page => addPolygonAnnotation(page, [FROM, TO]),
     about: "three corners",
     outcome: "not added",
   },
   {
     name: "a line with one point",
-    draw: page => page.annotations.addPolyLine([FROM], { end: "OpenArrow" }),
+    draw: page => addPolyLineAnnotation(page, [FROM], { end: "OpenArrow" }),
     about: "two points",
     outcome: "not added",
   },
   {
     name: "an ellipse without a radius",
-    draw: page => page.annotations.addEllipse({ x: 0, y: 0 }),
+    draw: page => addEllipseAnnotation(page, { x: 0, y: 0 }),
     about: "needs a radius",
     outcome: "not added",
   },
   {
     name: "an answer to a comment that is gone",
     draw: page => {
-      const note = page.annotations.addNote({ x: 0, y: 0, contents: "Here" });
+      const note = addNote(page, { x: 0, y: 0, contents: "Here" });
 
-      note.remove();
+      removeAnnotation(note);
 
-      return note.reply("Where?");
+      return addReply(note, "Where?");
     },
     about: "not on the page anymore",
     outcome: "not added",
@@ -577,7 +594,7 @@ describe("values that cannot be", () => {
       expect(error).toBeInstanceOf(PdfError);
       expect(String(error)).toContain(about);
       // Whoever catches it can go on
-      expect(page.annotations.size).toBe(0);
+      expect(getAnnotations(page).length).toBe(0);
 
       const content = contentOf(saved(pdf));
       const count = (operator: string) => content.filter(line => line === operator).length;
@@ -602,7 +619,7 @@ describe("values that cannot be", () => {
       const result = saved(pdf);
       const content = contentOf(result);
 
-      expect(result.annotations.size).toBe(0);
+      expect(getAnnotations(result).length).toBe(0);
       expect(content).toContain("(After it) Tj");
 
       if (instead) {
@@ -635,9 +652,9 @@ describe("dates that are none", () => {
   const wrong = new Date("yesterday");
   const written: Record<string, (pdf: PdfDocument, date: Date) => Date | undefined> = {
     "an attachment": (pdf, created) =>
-      pdf.attachments.add("a.txt", new Uint8Array(1), { created }).created,
+      addAttachment(pdf, "a.txt", new Uint8Array(1), { created }).created,
     "a file on a page": (pdf, modified) =>
-      addPage(pdf).annotations.addFile("a.txt", new Uint8Array(1), { x: 0, y: 0, modified }).file
+      addFileAnnotation(addPage(pdf), "a.txt", new Uint8Array(1), { x: 0, y: 0, modified }).file
         ?.modified,
   };
 
@@ -679,16 +696,21 @@ describe("wrong values elsewhere", () => {
 
   it("have the nearest one in comments, in the file and in how they look", () => {
     const { pdf, page } = newPage();
-    const { annotations } = page;
 
-    annotations.addRectangle({
+    addRectangleAnnotation(page, {
       ...{ ...BOX, strokeWidth: -2, dash: [-1], opacity: 7 },
       stroke: "#red",
     });
-    annotations.addMarkup(BOX, { style: "highlight" as "Highlight", color: { gray: 3 } });
-    annotations.addTextBox("a", { ...BOX, size: -1, color: "#zz", fill: "#yy", strokeWidth: -7 });
+    addMarkup(page, BOX, { style: "highlight" as "Highlight", color: { gray: 3 } });
+    addTextBoxAnnotation(page, "a", {
+      ...BOX,
+      size: -1,
+      color: "#zz",
+      fill: "#yy",
+      strokeWidth: -7,
+    });
 
-    const [square, mark, text] = saved(pdf).annotations;
+    const [square, mark, text] = getAnnotations(saved(pdf));
     const lookOf = ({ dict }: typeof square) =>
       textOf(decodeStream(dict.dict("AP")!.stream("N")!).data);
 
@@ -742,13 +764,13 @@ describe("wrong values elsewhere", () => {
     const { pdf, page } = newPage();
     const wrong = Number.NaN;
 
-    page.annotations.addLink(BOX, { page, x: wrong, y: 40, zoom: Infinity });
-    pdf.bookmarks.add({ title: "One", page, ...BOX, height: wrong, fit: "FitR" });
+    addLink(page, BOX, { page, x: wrong, y: 40, zoom: Infinity });
+    addBookmark(pdf, { title: "One", page, ...BOX, height: wrong, fit: "FitR" });
     addButton(pdf, "b", { page, ...BOX, action: { page, y: wrong } });
 
     const file = loadPdf(savePdf(pdf));
-    const [link] = file.pages[0].annotations;
-    const [bookmark] = file.bookmarks;
+    const [link] = getAnnotations(file.pages[0]);
+    const [bookmark] = getBookmarks(file);
     const place = getButton(file, "b").dict.dict("A")?.array("D");
 
     expect((link as PdfLink).destination).toEqual({ page: file.pages[0], y: 40 });
@@ -759,16 +781,16 @@ describe("wrong values elsewhere", () => {
     expect(warnings[0]).toContain("The x of a place cannot be NaN. It is as without it");
 
     process.env.NODE_ENV = "development";
-    expect(() => pdf.bookmarks.add({ title: "Two", page, y: wrong })).toThrow("The y of a place");
-    expect(pdf.bookmarks.children).toHaveLength(1);
+    expect(() => addBookmark(pdf, { title: "Two", page, y: wrong })).toThrow("The y of a place");
+    expect(getBookmarks(pdf)).toHaveLength(1);
   });
 
   it("are black for bookmarks", () => {
     const { pdf, page } = newPage();
 
-    pdf.bookmarks.add({ title: "One", page, color: "#zz" });
+    addBookmark(pdf, { title: "One", page, color: "#zz" });
 
-    expect([...loadPdf(savePdf(pdf)).bookmarks][0].color).toEqual({ rgb: [0, 0, 0] });
+    expect(getBookmarks(loadPdf(savePdf(pdf)))[0].color).toEqual({ rgb: [0, 0, 0] });
     expect(warnings).toHaveLength(1);
   });
 
@@ -778,7 +800,7 @@ describe("wrong values elsewhere", () => {
 
     drawText(stamp, "a", { x: 0, y: 0 });
     drawStamp(page, stamp, { x: 0, y: 0, width: 5 });
-    page.annotations.addStamp(stamp, { x: 0, y: 0 });
+    addStampAnnotation(page, stamp, { x: 0, y: 0 });
     saved(pdf);
 
     expect(warnings[0]).toContain("A stamp cannot be NaN × 5");

@@ -1,7 +1,8 @@
 import { makeTrueType, textOf } from "@kradat/test-utils";
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 
-import type { PdfLink } from "../annotations/annotation";
+import { addStampAnnotation, addTextBoxAnnotation } from "../annotations/add-comments";
+import { getAnnotations, type PdfLink } from "../annotations/annotation";
 import { Font } from "../fonts/font";
 import { drawGroup } from "../graphics/draw-group";
 import { drawStamp } from "../graphics/draw-image";
@@ -12,8 +13,8 @@ import type { TextContent, TextOptions, TextRun } from "../graphics/text-layout"
 import { decodeStream } from "../syntax/filters";
 import { readText } from "../text/read-text";
 import { addPagesFrom } from "./add-pages-from";
-import { createPdf } from "./create";
-import type { CreateOptions } from "./create";
+import { type CreateOptions, createPdf } from "./create";
+import { addLayer, getLayer } from "./layers";
 import { loadPdf } from "./load";
 import type { PdfPage } from "./page";
 import { addPage } from "./pages";
@@ -33,7 +34,7 @@ const rounded = ({ x, y, width, height }: Box): number[] =>
   [x, y, width, height].map(value => Number(value.toFixed(3)));
 
 const boxesOn = (page: PdfPage): number[][] =>
-  Array.from(page.annotations, annotation => rounded(annotation.box));
+  getAnnotations(page).map(annotation => rounded(annotation.box));
 
 describe("Links in text", () => {
   it("are only on the part that has one", () => {
@@ -41,7 +42,7 @@ describe("Links in text", () => {
 
     drawText(page, ["see ", linked("abc"), " and"], { ...style, x: 10, y: 20 });
 
-    const [first] = page.annotations;
+    const [first] = getAnnotations(page);
 
     expect(boxesOn(page)).toEqual([[30, 20, 15, 10]]);
     expect((first as PdfLink).url).toBe(link.url);
@@ -54,7 +55,7 @@ describe("Links in text", () => {
 
     drawText(page, "abc", { ...style, x: 10, y: 20, link: { page: other } });
 
-    const [first] = loadPdf(savePdf(pdf)).pages[0].annotations;
+    const [first] = getAnnotations(loadPdf(savePdf(pdf)).pages[0]);
 
     expect(rounded(first.box)).toEqual([10, 20, 15, 10]);
     expect((first as PdfLink).destination?.page.width).toBe(other.width);
@@ -107,7 +108,7 @@ describe("Links in text", () => {
     drawText(page, [linked("ab")], { ...style, x: 50, y: 50, rotate: 90 });
     drawText(page, [linked("ab")], { ...style, x: 50, y: 50, rotate: 45 });
 
-    const [first, second] = page.annotations;
+    const [first, second] = getAnnotations(page);
     // The corners of the text go around the upper right one of the page, which has its y going up
     const corners = second.dict.numbers("QuadPoints")?.map(Math.round);
 
@@ -173,7 +174,7 @@ describe("Links in text", () => {
   it("are only there if their layers are", () => {
     const pdf = createPdf();
     const page = addPage(pdf);
-    const [hidden, other] = [pdf.layers.add("Hidden", { visible: false }), pdf.layers.add("Other")];
+    const [hidden, other] = [addLayer(pdf, "Hidden", { visible: false }), addLayer(pdf, "Other")];
 
     drawGroup(page, { layer: hidden }, group => {
       drawText(group, "ab", { ...style, x: 0, y: 0, link });
@@ -186,7 +187,7 @@ describe("Links in text", () => {
     });
     drawText(page, "ab", { ...style, x: 0, y: 0, link });
 
-    const [first, both, same, last] = Array.from(page.annotations, ({ dict }) => dict);
+    const [first, both, same, last] = getAnnotations(page).map(({ dict }) => dict);
 
     expect([first.raw("OC"), same.raw("OC"), last.raw("OC")]).toEqual([
       hidden.ref,
@@ -201,9 +202,9 @@ describe("Links in text", () => {
 
     addPagesFrom(copy, pdf);
 
-    const [copied] = copy.pages[0].annotations;
+    const [copied] = getAnnotations(copy.pages[0]);
 
-    expect(copied.dict.raw("OC")).toBe(copy.layers.get("Hidden")?.ref);
+    expect(copied.dict.raw("OC")).toBe(getLayer(copy, "Hidden")?.ref);
   });
 
   it("are not left on the page if a group is not drawn after all", () => {
@@ -214,7 +215,7 @@ describe("Links in text", () => {
         drawGroup(group, { blend: "Multiply" }, () =>
           drawText(group, "ab", { ...style, x: 10, y: 40, link }),
         );
-        expect(page.annotations.size).toBe(0);
+        expect(getAnnotations(page).length).toBe(0);
 
         if (fails) {
           throw new Error("No data");
@@ -285,13 +286,13 @@ describe("Links on stamps", () => {
   it("know the layers of the stamp and of the page", () => {
     const pdf = createPdf();
     const page = addPage(pdf);
-    const [first, second] = [pdf.layers.add("First"), pdf.layers.add("Second")];
+    const [first, second] = [addLayer(pdf, "First"), addLayer(pdf, "Second")];
     const stamp = createStamp(pdf, { width: 100, height: 50 });
 
     drawGroup(stamp, { layer: second }, () => drawText(stamp, "ab", { x: 0, y: 0, link }));
     drawGroup(page, { layer: first }, () => drawStamp(page, stamp, { x: 0, y: 0 }));
 
-    const [annotation] = page.annotations;
+    const [annotation] = getAnnotations(page);
 
     expect(annotation.dict.dict("OC")?.get("OCGs")).toEqual([first.ref, second.ref]);
   });
@@ -313,7 +314,7 @@ describe("Links in comments", () => {
   });
 
   const addTextBox = (page: PdfPage) =>
-    page.annotations.addTextBox(["see ", linked("ab")], { ...style, x: 10, y: 20 });
+    addTextBoxAnnotation(page, ["see ", linked("ab")], { ...style, x: 10, y: 20 });
 
   it("are an error during development, because viewers do not have them", () => {
     process.env.NODE_ENV = "development";
@@ -321,7 +322,7 @@ describe("Links in comments", () => {
     const page = newPage();
 
     expect(() => addTextBox(page)).toThrow("cannot have links");
-    expect(page.annotations.size).toBe(0);
+    expect(getAnnotations(page).length).toBe(0);
   });
 
   it("are left out in production, and the text looks like the rest", () => {
@@ -333,15 +334,15 @@ describe("Links in comments", () => {
 
     addTextBox(page);
     drawText(stamp, "ab", { x: 0, y: 0, link });
-    page.annotations.addStamp(stamp, { x: 0, y: 0 });
+    addStampAnnotation(page, stamp, { x: 0, y: 0 });
 
-    expect([...page.annotations].map(({ type }) => type)).toEqual(["FreeText", "Stamp"]);
+    expect(getAnnotations(page).map(({ type }) => type)).toEqual(["FreeText", "Stamp"]);
     expect(warnings).toHaveLength(1);
     expect(warnings[0]).toContain("cannot have links");
 
     savePdf(pdf);
 
-    const look = textOf(decodeStream([...page.annotations][0].dict.dict("AP")!.stream("N")!).data);
+    const look = textOf(decodeStream(getAnnotations(page)[0].dict.dict("AP")!.stream("N")!).data);
 
     // One color, and no lines
     expect(look.match(/.* rg|.* re/g)).toEqual(["0 0 0 rg"]);
@@ -355,7 +356,7 @@ describe("Links in comments", () => {
       const page = addPage(createPdf({ onError: ({ code }) => seen.push(code) }));
 
       addTextBox(page);
-      expect([seen, page.annotations.size, warnings]).toEqual([["invalid-use"], 1, []]);
+      expect([seen, getAnnotations(page).length, warnings]).toEqual([["invalid-use"], 1, []]);
     }
   });
 });

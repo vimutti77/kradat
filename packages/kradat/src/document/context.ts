@@ -3,6 +3,7 @@ import { DrawingContext } from "../graphics/context";
 import { ObjectCopier, SharedObjects } from "../syntax/copy";
 import { PdfDict } from "../syntax/values";
 import { FontCache } from "../text/read-glyphs";
+import type { AttachedFiles } from "./attachments";
 import type { forgetObjects } from "./forget-objects";
 import type { PdfInfo } from "./info";
 import type { PageList } from "./page-list";
@@ -13,6 +14,8 @@ export class DocumentContext extends DrawingContext {
   list!: PageList;
   /** Only there if something needs it, see `formOf()` */
   form: Form | undefined;
+  /** Only there if something needs them, see `filesOf()` */
+  files: AttachedFiles | undefined;
   info!: PdfInfo;
   /** Whether something was removed that nobody should find in the file anymore */
   isCleaned = false;

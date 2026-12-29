@@ -1,6 +1,7 @@
 import { makePng, textOf } from "@kradat/test-utils";
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 
+import { getAnnotations } from "../annotations/annotation";
 import { type CreateOptions, createPdf } from "../document/create";
 import type { PdfPage } from "../document/page";
 import { pageContent } from "../document/page-content";
@@ -334,7 +335,7 @@ describe("the cells of a table", () => {
     expect(new Set(shapesOf(page).filter(line => line.endsWith(" rg")))).toEqual(
       new Set(["0 0.4 0.8 rg", "0.4667 0.4667 0.4667 rg", "0 1 0 rg"]),
     );
-    expect(page.annotations.size).toBe(3);
+    expect(getAnnotations(page).length).toBe(3);
   });
 });
 
@@ -430,7 +431,7 @@ describe("drawings in the cells of a table", () => {
     drawText(stamp, "Later", { x: 0, y: 0, link: { url: "https://example.org" } });
 
     expect(wordsOf(page)).toBe("Here Later");
-    expect(page.annotations.size).toBe(2);
+    expect(getAnnotations(page).length).toBe(2);
     page.context.settle();
 
     const { objects } = pdf.context;

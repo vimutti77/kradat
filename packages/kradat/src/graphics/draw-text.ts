@@ -5,7 +5,7 @@ import { drawLayout, gradientBoxes, linksOf, partsOf, type TextLink } from "./dr
 import { type Gradient, isGradient, type PlacedGradient } from "./gradient";
 import { checkObject, paint, placeLink, tagFor } from "./paint";
 import { setColor, setStroke } from "./stroke";
-import { PdfTag } from "./tags";
+import { addTag, PdfTag } from "./tags";
 import { layOut, type TextContent, type TextLayout, type TextOptions } from "./text-layout";
 
 /** The gradients of a text, with what each goes over. Undefined for those without colors */
@@ -70,7 +70,7 @@ export function drawText(
     const tag = tagFor(canvas, "text", current, options);
 
     for (const { link, layout: part } of partsOf(layout)) {
-      const inside = link && tag?.name !== "Link" ? tag?.add("Link") : tag;
+      const inside = link && tag && tag.name !== "Link" ? addTag(tag, "Link") : tag;
 
       paintText(
         canvas,

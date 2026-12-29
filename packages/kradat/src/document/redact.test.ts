@@ -13,6 +13,9 @@ import { describe, expect, it } from "bun:test";
 import { readFileSync } from "node:fs";
 
 import { sampleAt, WIDTH } from "../../fixtures/jpeg2000/picture";
+import { addFileAnnotation, addNote, addReply } from "../annotations/add-comments";
+import { addLink } from "../annotations/add-link";
+import { getAnnotations } from "../annotations/annotation";
 import { addTextField } from "../forms/add-field";
 import { readFormValues } from "../forms/fill-form";
 import { drawGroup } from "../graphics/draw-group";
@@ -786,10 +789,10 @@ describe("Taking pictures out of a page", () => {
     const [page] = pdf.pages;
     const before = contentOf(pdf);
 
-    page.annotations.addNote({ x: 40, y: 80, contents: "Note" });
+    addNote(page, { x: 40, y: 80, contents: "Note" });
     expect(code(() => redact(page, half))).toBe("invalid-file");
     expect(contentOf(pdf)).toBe(before);
-    expect([...page.annotations]).toHaveLength(1);
+    expect(getAnnotations(page)).toHaveLength(1);
     expect(pdf.canSaveIncrementally).toBe(true);
 
     // But all of it can go
@@ -825,14 +828,16 @@ describe("Taking pictures out of a page", () => {
 describe("Taking files out of a page", () => {
   it("takes the file out with its paper clip, and the answers to it", () => {
     const pdf = load("");
-    const { annotations } = pdf.pages[0];
-    const file = annotations.addFile("Secret.txt", bytesOf("Secret text"), { x: 20, y: 20 });
+    const file = addFileAnnotation(pdf.pages[0], "Secret.txt", bytesOf("Secret text"), {
+      x: 20,
+      y: 20,
+    });
 
-    file.reply("Secret answer");
-    annotations.addFile("other.txt", bytesOf("Other text"), { x: 120, y: 20 });
+    addReply(file, "Secret answer");
+    addFileAnnotation(pdf.pages[0], "other.txt", bytesOf("Other text"), { x: 120, y: 20 });
     redact(pdf.pages[0], { x: 0, y: 0, width: 60, height: 60 });
 
-    expect([...annotations].map(left => left.file?.name)).toEqual(["other.txt"]);
+    expect(getAnnotations(pdf.pages[0]).map(left => left.file?.name)).toEqual(["other.txt"]);
     expect(everythingIn(pdf)).not.toContain("Secret");
     expect(everythingIn(pdf)).toContain("Other text");
   });
@@ -1049,13 +1054,10 @@ describe("What belongs to the text of a page", () => {
     const page = addPage(pdf, { size: SIZE });
     const other = addPage(pdf, { size: SIZE });
 
-    page.annotations.addNote({ x: 20, y: 25, contents: "Secret" });
-    page.annotations.addNote({ x: 120, y: 25, contents: "Shown" });
+    addNote(page, { x: 20, y: 25, contents: "Secret" });
+    addNote(page, { x: 120, y: 25, contents: "Shown" });
     drawText(page, "Mail", { x: 15, y: 25 });
-    page.annotations.addLink(
-      { x: 15, y: 25, width: 20, height: 10 },
-      { url: "mailto:secret@example.com" },
-    );
+    addLink(page, { x: 15, y: 25, width: 20, height: 10 }, { url: "mailto:secret@example.com" });
     addTextField(pdf, "secret", { page, ...PLACE, value: "Secret" });
     addTextField(pdf, "shown", { page, ...PLACE, y: 60, value: "Shown" });
     drawText(other, "Shown", { x: 10, y: 10 });
@@ -1065,7 +1067,7 @@ describe("What belongs to the text of a page", () => {
     const saved = loadPdf(savePdf(pdf));
 
     expect(everythingIn(pdf)).not.toMatch(/secret/i);
-    expect([...saved.pages[0].annotations].map(({ contents }) => contents)).toEqual(["Shown"]);
+    expect(getAnnotations(saved.pages[0]).map(({ contents }) => contents)).toEqual(["Shown"]);
     expect(readFormValues(saved)).toEqual({ shown: "Shown" });
   });
 

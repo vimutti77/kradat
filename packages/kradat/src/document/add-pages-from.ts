@@ -5,7 +5,8 @@ import type { ObjectCopier } from "../syntax/copy";
 import { PdfError } from "../syntax/errors";
 import { readNameTree } from "../syntax/name-tree";
 import { deref, PdfDict, PdfName, PdfString, type PdfValue } from "../syntax/values";
-import type { BookmarkOptions, PdfBookmark } from "./bookmarks";
+import { filesOf, getAttachments } from "./attachments";
+import { addBookmark, getBookmarks, type PdfBookmark } from "./bookmarks";
 import { copyAnnotations, type Renamed } from "./copy-annotations";
 import { copyTags } from "./copy-tags";
 import type { PdfDocument } from "./document";
@@ -198,13 +199,13 @@ function copyAll(
   }
 
   form.changedAll();
-  copyLayers(source.layers, target.layers, copier);
+  copyLayers(source.context, target.context, copier);
 
   if (options.bookmarks ?? true) {
     const isComplete = options.pages === undefined;
 
-    for (const bookmark of source.bookmarks) {
-      copyBookmark(bookmark, target.bookmarks, copiedPages, isComplete);
+    for (const bookmark of getBookmarks(source)) {
+      copyBookmark(bookmark, target, copiedPages, isComplete);
     }
   }
 
@@ -274,7 +275,7 @@ function resolveNames(page: PdfDict, source: PdfDocument, copier: ObjectCopier):
 /** Copy a bookmark if it leads to one of the pages, or if one below it does. */
 function copyBookmark(
   bookmark: PdfBookmark,
-  parent: { add(options: BookmarkOptions): PdfBookmark },
+  parent: PdfDocument | PdfBookmark,
   pages: ReadonlyMap<PdfPage, PdfPage>,
   isComplete: boolean,
   depth = 0,
@@ -286,7 +287,7 @@ function copyBookmark(
     return;
   }
 
-  const copy = parent.add({
+  const copy = addBookmark(parent, {
     title,
     ...(page && { ...destination, page }),
     url,
@@ -296,7 +297,7 @@ function copyBookmark(
     open: bookmark.open,
   });
 
-  for (const child of bookmark) {
+  for (const child of bookmark.children) {
     copyBookmark(child, copy, pages, isComplete, depth + 1);
   }
 }
@@ -313,12 +314,13 @@ function copyAttachments(
   target: PdfDocument,
   copier: ObjectCopier,
 ): AddedPages["renamedAttachments"] {
+  const files = filesOf(target);
   const renamed: AddedPages["renamedAttachments"] = [];
 
-  for (const { name, dict } of source.attachments) {
+  for (const { name, dict } of getAttachments(source)) {
     let to = name;
 
-    for (let i = 2; target.attachments.has(to); i++) {
+    for (let i = 2; files.entries.has(to); i++) {
       // "data.xml" becomes "data (2).xml"
       to = name.replace(/(?=\.[^.]*$)|$/, ` (${i})`);
     }
@@ -327,7 +329,7 @@ function copyAttachments(
       renamed.push({ from: name, to });
     }
 
-    target.attachments.register(to, copier.copy(dict));
+    files.add(to, copier.copy(dict));
   }
 
   return renamed;

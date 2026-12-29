@@ -1,0 +1,344 @@
+import type { PdfPage } from "../document/page";
+import type { Drawable, Placement } from "../graphics/canvas";
+import { type Color, componentsOf } from "../graphics/color";
+import { drawGroup } from "../graphics/draw-group";
+import { drawObject, sizeFor } from "../graphics/draw-image";
+import { drawPath, drawRectangle } from "../graphics/draw-shapes";
+import { drawText } from "../graphics/draw-text";
+import { firstColor } from "../graphics/gradient";
+import { type Box, boxAround, type Point } from "../graphics/matrix";
+import { layOut, type TextContent, type TextOptions } from "../graphics/text-layout";
+import { strokeOf } from "../graphics/values";
+import { PdfError } from "../syntax/errors";
+import { PdfDict, PdfName, type PdfRef, toDict } from "../syntax/values";
+import { type Area, quadsOf } from "../text/page-text";
+import {
+  addAnnotation,
+  addComment,
+  type AnnotationOptions,
+  assign,
+  commentEntries,
+  quadPoints,
+} from "./add-annotation";
+import { annotationOf, PdfAnnotation, PdfTextMarkup } from "./annotation";
+import { newAppearance } from "./appearance";
+import { type AttachOptions, newFile } from "./attached-file";
+import { writeDefaultAppearance } from "./default-appearance";
+import { drawMarkup, markupColor, type MarkupStyle, markupStyleOf } from "./markup";
+import { scaleOf } from "./shapes";
+
+export interface MarkupOptions extends AnnotationOptions {
+  /** How to mark the text. Defaults to `Highlight` */
+  style?: MarkupStyle;
+  /** The color of the mark. Defaults to yellow for highlights, and to red for lines */
+  color?: Color;
+}
+
+export interface NoteOptions extends AnnotationOptions, Point {
+  /** The text that viewers show for it */
+  contents: string;
+  /** The color of the sign. Defaults to yellow */
+  color?: Color;
+}
+
+export interface TextBoxAnnotationOptions
+  extends Omit<AnnotationOptions, "contents">, TextOptions, Point {
+  /** In points. Defaults to what the text needs */
+  width?: number;
+  /** In points. Defaults to what the text needs */
+  height?: number;
+  /** Space between the text and the edge, in points. Defaults to 4 */
+  padding?: number;
+  /** The color of the area. Without it, people see the page behind the text */
+  fill?: Color;
+  /** The color of the edge. Without it, there is none */
+  stroke?: Color;
+  /** How wide the edge is, in points. Defaults to 1 */
+  strokeWidth?: number;
+}
+
+/** How a file is put on a page. */
+export interface FileAnnotationOptions extends AnnotationOptions, AttachOptions, Point {
+  /** The text that viewers show for it. Defaults to the `description`, or the name of the file */
+  contents?: string;
+  /** The color of the paper clip. Defaults to dark gray */
+  color?: Color;
+}
+
+export interface ReplyOptions {
+  /** Who wrote the answer */
+  author?: string;
+}
+
+export interface StampAnnotationOptions
+  extends AnnotationOptions, Omit<Placement, "blend" | "rotate" | "opacity" | "tag" | "alt"> {}
+
+/** Notes have the same size in all viewers */
+const NOTE_SIZE = 20;
+const CLIP =
+  "M 14 6 V 13.5 A 4 4 0 0 1 6 13.5 V 5 A 2.75 2.75 0 0 1 11.5 5 V 13 A 1.25 1.25 0 0 1 9 13 V 6.5";
+
+/**
+ * Highlight, underline or cross out text.
+ *
+ * @param area What `findText()` gives, or a box
+ */
+export function addMarkup(page: PdfPage, area: Area, options: MarkupOptions = {}): PdfTextMarkup {
+  const { context } = page;
+  const style = markupStyleOf(options.style, context);
+  const { color = markupColor(style) } = options;
+  const quads = quadsOf(area);
+  const box = boxAround(quads.flat());
+
+  return addComment(
+    page,
+    PdfTextMarkup,
+    style,
+    box,
+    options,
+    () => ({ C: [...componentsOf(color, context)], QuadPoints: quadPoints(page, quads) }),
+    (look, { annotation, opacity }) =>
+      drawMarkup(
+        look,
+        quads.map(([a, b, c, d]) => [
+          within(box, a),
+          within(box, b),
+          within(box, c),
+          within(box, d),
+        ]),
+        { style, color: annotation.color, opacity },
+      ),
+  );
+}
+
+/** Put a small sign on the page that shows a text when someone points to it. */
+export function addNote(
+  page: PdfPage,
+  { x, y, color = "#ffe100", ...options }: NoteOptions,
+): PdfAnnotation {
+  return addComment(
+    page,
+    PdfAnnotation,
+    "Text",
+    { x, y, width: NOTE_SIZE, height: NOTE_SIZE },
+    options,
+    () => ({ C: [...componentsOf(color, page.context)], Name: PdfName.of("Note") }),
+    (look, { annotation, opacity }) =>
+      drawGroup(look, { opacity }, () => {
+        drawPath(look, "M 2 2 H 18 V 13 L 13 18 H 2 Z", {
+          fill: annotation.color,
+          stroke: "#333",
+          join: "round",
+        });
+        drawPath(look, "M 18 13 H 13 V 18", { stroke: "#333", join: "round" });
+        drawPath(look, "M 5 6 H 15 M 5 9 H 15 M 5 12 H 10", { stroke: "#333" });
+      }),
+  );
+}
+
+/** Put text on the page that people can move and change, unlike that of `drawText()`. */
+export function addTextBoxAnnotation(
+  page: PdfPage,
+  content: TextContent,
+  options: TextBoxAnnotationOptions,
+): PdfAnnotation {
+  const { x, y, padding = 4, fill, stroke, author, opacity, tag, ...style } = options;
+  const { context, matrix } = page;
+  const { strokeWidth = 1 } = strokeOf({ strokeWidth: options.strokeWidth }, context);
+  const inner = (size: number | undefined) => size && Math.max(0, size - 2 * padding);
+  const layout = layOut(
+    content,
+    // Nothing in it can have a link, so nothing should look like one
+    { ...style, width: inner(options.width), height: inner(options.height), linkStyle: false },
+    context,
+  );
+  const width = options.width ?? layout.width + 2 * padding;
+  const height = options.height ?? layout.height + 2 * padding;
+  const line = stroke ? strokeWidth : 0;
+  // A text without a width is aligned to its position, and can be to the left of it
+  const left = Math.min(0, ...layout.lines.map(line => line.x));
+  const { size = 12 } = style;
+  const contents =
+    typeof content === "string"
+      ? content
+      : content.map(run => (typeof run === "string" ? run : run.text)).join("");
+
+  return addComment(
+    page,
+    PdfAnnotation,
+    "FreeText",
+    { x, y, width, height },
+    { contents, author, opacity, tag },
+    () => ({
+      // Which font it is written with again when someone changes it (12.5.6.6)
+      DA: writeDefaultAppearance(
+        {
+          font: undefined,
+          size: (size > 0 ? size : 12) * scaleOf(matrix),
+          // That cannot be a gradient
+          color: firstColor(style.color) ?? "#000",
+        },
+        // Whoever has to know that the color is none hears of it when the text is drawn
+        { report: () => {} },
+      ),
+      Q: ["left", "center", "right"].indexOf(style.align ?? "left") || undefined,
+      C: fill && [...componentsOf(fill, context)],
+      BS: new PdfDict({ W: line * scaleOf(matrix) }),
+    }),
+    (look, { annotation, opacity }) =>
+      drawGroup(look, { opacity }, () => {
+        if (fill || stroke) {
+          drawRectangle(look, {
+            x: line / 2,
+            y: line / 2,
+            width: width - line,
+            height: height - line,
+            fill: annotation.color,
+            stroke,
+            strokeWidth: line,
+          });
+        }
+
+        drawText(look, layout, { x: padding - left, y: padding });
+      }),
+  );
+}
+
+/**
+ * Put a stamp on the page that people can move and remove, unlike with `drawStamp()`.
+ *
+ * @param stamp What `createStamp()` has made
+ */
+export function addStampAnnotation(
+  page: PdfPage,
+  stamp: Drawable,
+  options: StampAnnotationOptions,
+): PdfAnnotation {
+  const { x, y, fit } = options;
+  const size = sizeFor(stamp, options);
+
+  return addComment(
+    page,
+    PdfAnnotation,
+    "Stamp",
+    { x, y, ...size },
+    options,
+    () => ({}),
+    (look, { opacity }) => drawObject(look, stamp, { x: 0, y: 0, ...size, fit, opacity }),
+  );
+}
+
+/**
+ * Put a paper clip on the page with a file, which people can open and save.
+ *
+ * @param name What the file is called, such as `prices.csv`
+ * @param data The bytes of the file
+ */
+export function addFileAnnotation(
+  page: PdfPage,
+  name: string,
+  data: Uint8Array,
+  { x, y, color = "#333", ...options }: FileAnnotationOptions,
+): PdfAnnotation {
+  const { context } = page;
+  const { contents = options.description ?? name } = options;
+
+  return addComment(
+    page,
+    PdfAnnotation,
+    "FileAttachment",
+    { x, y, width: NOTE_SIZE, height: NOTE_SIZE },
+    { ...options, contents },
+    () => ({
+      C: [...componentsOf(color, context)],
+      Name: PdfName.of("Paperclip"),
+      FS: context.objects.add(newFile(name, data, options, context)),
+    }),
+    (look, { annotation, opacity }) =>
+      drawPath(look, CLIP, { stroke: annotation.color, strokeWidth: 1.5, opacity, cap: "round" }),
+  );
+}
+
+/**
+ * Answer a comment. Viewers list the answers with it, and show nothing of them on the page. If the
+ * comment belongs together with another one, such as a line through a text with the text that takes
+ * its place, the answer can be for the other one, which viewers look at.
+ *
+ * @param contents The text of the answer
+ */
+export function addReply(
+  comment: PdfAnnotation,
+  contents: string,
+  { author }: ReplyOptions = {},
+): PdfAnnotation {
+  const { page, type, box } = comment;
+  const { context, matrix } = page;
+  const items = page.dict.array("Annots") ?? [];
+  // Viewers look for the answers to a group at its first comment (12.5.6.2)
+  const first = comment.dict.name("RT") === "Group" ? comment.dict.dict("IRT") : undefined;
+  const dict = first && annotationOf(page, first) ? first : comment.dict;
+  const problem =
+    type === "Link"
+      ? "A link cannot have answers"
+      : items.some(item => toDict(item) === dict)
+        ? undefined
+        : "The comment is not on the page anymore, so it cannot have answers";
+
+  return addAnnotation(
+    page,
+    PdfAnnotation,
+    "Text",
+    problem
+      ? new PdfError("invalid-use", problem)
+      : { x: box.x + box.width / 2, y: box.y + box.height / 2, width: 0, height: 0 },
+    undefined,
+    (reply, place) =>
+      assign(reply.dict, {
+        ...commentEntries({ contents, author }),
+        Name: PdfName.of("Comment"),
+        IRT: refTo(page, dict),
+        RT: PdfName.of("R"),
+        // Without a look, Chrome and Firefox would draw a sign over the comment, although it has no size
+        AP: new PdfDict({ N: newAppearance(context, place, matrix).ref }),
+      }),
+    endOf(page, dict),
+  );
+}
+
+/** The last answer to a comment, or to its last answer. The comment if there is none. */
+function endOf(page: PdfPage, comment: PdfDict): PdfDict {
+  const seen = new Set([comment]);
+  let last = comment;
+
+  for (;;) {
+    const next = annotationOf(page, last)?.replies.at(-1)?.dict;
+
+    // Damaged files can have comments that answer each other
+    if (!next || seen.has(next)) {
+      return last;
+    }
+
+    seen.add(next);
+    last = next;
+  }
+}
+
+/** The reference to an annotation, which some files have themselves in the list of the page */
+function refTo({ context, dict }: PdfPage, annotation: PdfDict): PdfRef {
+  const known = context.objects.refOf(annotation);
+
+  if (known) {
+    return known;
+  }
+
+  const ref = context.objects.add(annotation);
+
+  dict.set(
+    "Annots",
+    dict.array("Annots")?.map(item => (item === annotation ? ref : item)),
+  );
+
+  return ref;
+}
+
+const within = (box: Box, { x, y }: Point): Point => ({ x: x - box.x, y: y - box.y });

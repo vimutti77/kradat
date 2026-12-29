@@ -1,8 +1,14 @@
 import { bytesOf, makePdf, makeTrueType, ONE_PAGE, streamSource, textOf } from "@kradat/test-utils";
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import {
+  addAttachment,
   addCheckbox,
+  addFileAnnotation,
+  addLink,
+  addMarkup,
+  addNote,
   addPage,
+  addReply,
   addSignatureField,
   addTextField,
   type Canvas,
@@ -18,6 +24,7 @@ import {
   drawStamp,
   drawText,
   Font,
+  getAttachments,
   getSignatureField,
   joinContent,
   loadPdf,
@@ -239,15 +246,16 @@ describe("PDF/A", () => {
   it("can have attachments, which part 2 allows only if they are PDF/A too", () => {
     const pdf = create();
 
-    pdf.attachments.add("data.xml", new TextEncoder().encode("<a/>"), {
+    addAttachment(pdf, "data.xml", new TextEncoder().encode("<a/>"), {
       relationship: "Alternative",
     });
-    pdf.attachments.add("other", new Uint8Array(1));
+    addAttachment(pdf, "other", new Uint8Array(1));
 
-    const { catalog, attachments } = reload(pdf);
+    const again = reload(pdf);
+    const { catalog } = again;
     const associated = catalog.array("AF")!.map(item => (item as PdfRef).value as PdfDict);
 
-    expect(attachments.size).toBe(2);
+    expect(getAttachments(again).length).toBe(2);
     expect(associated.map(item => item.name("AFRelationship"))).toEqual([
       "Alternative",
       "Unspecified",
@@ -259,7 +267,7 @@ describe("PDF/A", () => {
 
     addPage(other);
     verifyStandards(inner, ["PDF/A-2u"]);
-    other.attachments.add("inner.pdf", savePdf(inner));
+    addAttachment(other, "inner.pdf", savePdf(inner));
     expect(problemsOf(other, "PDF/A-2u")).toEqual([]);
   });
 
@@ -294,22 +302,21 @@ describe("PDF/A", () => {
     const pdf = create();
     const [page] = pdf.pages;
 
-    page.annotations.addLink({ x: 1, y: 1, width: 9, height: 9 }, { url: "https://example.com" });
-    page.annotations.addMarkup({ x: 1, y: 1, width: 9, height: 9 });
+    addLink(page, { x: 1, y: 1, width: 9, height: 9 }, { url: "https://example.com" });
+    addMarkup(page, { x: 1, y: 1, width: 9, height: 9 });
     expect(problemsOf(pdf)).toEqual([]);
 
-    page.annotations.addNote({ x: 50, y: 50, contents: "a" }).visible = false;
+    addNote(page, { x: 50, y: 50, contents: "a" }).visible = false;
     expect(problemsOf(pdf)).toEqual(["- Page 1: it has a hidden comment"]);
   });
 
   it("can have answers to comments, and files on a page as it can have attachments", () => {
     const pdf = create();
-    const { annotations } = pdf.pages[0];
 
-    annotations.addNote({ x: 50, y: 50, contents: "Is this right?" }).reply("Yes");
+    addReply(addNote(pdf.pages[0], { x: 50, y: 50, contents: "Is this right?" }), "Yes");
     expect(verifyStandards(pdf, ["PDF/A-2u"])).toEqual(["PDF/A-2u"]);
 
-    const { file } = annotations.addFile("a.csv", Uint8Array.of(1), { x: 80, y: 50 });
+    const { file } = addFileAnnotation(pdf.pages[0], "a.csv", Uint8Array.of(1), { x: 80, y: 50 });
 
     expect(verifyStandards(pdf, ["PDF/A-3u"])).toEqual(["PDF/A-3u"]);
     expect(file?.relationship).toBe("Unspecified");
@@ -333,7 +340,7 @@ describe("PDF/A", () => {
     const first = create();
 
     drawText(first.pages[0], "Hello", { x: 10, y: 10, font });
-    first.attachments.add("a.txt", new Uint8Array(1));
+    addAttachment(first, "a.txt", new Uint8Array(1));
 
     const file = savePdf(first);
     const pdf = loadPdf(file);

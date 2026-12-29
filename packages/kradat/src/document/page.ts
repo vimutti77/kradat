@@ -1,4 +1,5 @@
-import { PdfAnnotations } from "../annotations/annotations";
+import { addLink } from "../annotations/add-link";
+import type { PdfAnnotation } from "../annotations/annotation";
 import { Canvas, type DrawingTarget, type PlacedLink } from "../graphics/canvas";
 import { type Box, boxFromArray, boxToArray, intersect, Matrix } from "../graphics/matrix";
 import type { WalkOptions } from "../graphics/walk-content";
@@ -22,12 +23,12 @@ export type Rotation = 0 | 90 | 180 | 270;
  * what defines the page, and use the coordinates of PDF files, with y going up.
  */
 export class PdfPage extends Canvas {
-  /** Links and comments */
-  readonly annotations: PdfAnnotations;
   declare protected readonly kind: "page";
   /** @internal What was drawn on it. Undefined if that is nothing */
   content: PageContent | undefined;
   private back: Canvas | undefined;
+  /** @internal The annotations as callers have them, so that each is always the same object */
+  readonly known = new WeakMap<PdfDict, PdfAnnotation>();
   /** @internal This page as an object in documents that it was drawn in */
   forms = new WeakMap<DocumentContext, { ref: PdfRef; revision: number }>();
 
@@ -38,7 +39,6 @@ export class PdfPage extends Canvas {
     readonly entry: PageEntry,
   ) {
     super(context);
-    this.annotations = new PdfAnnotations(this);
   }
 
   /** To draw behind what the page has. */
@@ -163,7 +163,9 @@ export class PdfPage extends Canvas {
   get walkOptions(): WalkOptions {
     const { context, entry } = this;
     const hidden = new Set(
-      [...(layersOf(context) ?? [])].filter(({ visible }) => !visible).map(({ ref }) => ref),
+      layersOf(context)
+        .filter(({ visible }) => !visible)
+        .map(({ ref }) => ref),
     );
 
     return {
@@ -185,7 +187,8 @@ export class PdfPage extends Canvas {
     const [corners] = quadsOf(box);
     const [a, b, c, d] = corners.map(corner => matrix.apply(corner));
 
-    const { dict } = this.annotations.addLink(
+    const { dict } = addLink(
+      this,
       isUpright ? matrix.applyToBox(box) : { quads: [[a, b, c, d]] },
       link,
       // Screen readers need words for a place

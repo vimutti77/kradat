@@ -1,7 +1,11 @@
 import { bytesOf, makePdf, makePng, makeTrueType, streamSource, textOf } from "@kradat/test-utils";
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import {
+  addAttachment,
+  addLink,
+  addNote,
   addPage,
+  addTag,
   addTextField,
   type Canvas,
   contentStreams,
@@ -130,7 +134,7 @@ describe("PDF/UA", () => {
 
     drawText(page, "Hello", { ...AT, font, tag: "H1" });
     addTextField(pdf, "name", { page, ...BOX, y: 50, font, label: "Hello" });
-    drawText(page, "Hello", { ...AT, y: 80, font, tag: pdf.tags.add("P").add("Note") });
+    drawText(page, "Hello", { ...AT, y: 80, font, tag: addTag(addTag(pdf.tags, "P"), "Note") });
 
     while (rest) {
       ({ rest } = drawTable(addPage(pdf, { size }), rest, {
@@ -165,7 +169,7 @@ describe("PDF/UA", () => {
     const { pdf, page } = create();
 
     drawRectangle(page, { ...BOX, fill: { cmyk: [1, 0, 0, 0] } });
-    pdf.attachments.add("notes.txt", new Uint8Array(1));
+    addAttachment(pdf, "notes.txt", new Uint8Array(1));
 
     expect(problemsOf(pdf)).toEqual([]);
     expect(loadPdf(savePdf(pdf)).catalog.has("OutputIntents")).toBe(false);
@@ -319,8 +323,8 @@ describe("PDF/UA", () => {
     const place = { page, ...BOX };
 
     drawRectangle(page, { ...BOX, tag: "Figure" });
-    page.annotations.addNote({ ...AT, contents: "" });
-    page.annotations.addLink(BOX, { page });
+    addNote(page, { ...AT, contents: "" });
+    addLink(page, BOX, { page });
     addTextField(pdf, "name", { ...place, font });
 
     expect(problemsOf(pdf)).toEqual([
@@ -671,7 +675,7 @@ describe("a document that follows only some of the standards", () => {
   it("says so in the file, and as the result", () => {
     const { pdf, page } = create();
 
-    page.annotations.addNote({ ...AT, contents: "" });
+    addNote(page, { ...AT, contents: "" });
     expect(verifyStandards(pdf, ["PDF/A-3a", "PDF/UA-1"], WORDS)).toEqual(["PDF/A-3a"]);
     expect(pdf.standards).toEqual(["PDF/A-3a"]);
     expect(standardsOf(pdf)).toEqual(["PDF/A-3a"]);

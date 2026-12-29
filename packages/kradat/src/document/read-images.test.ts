@@ -8,8 +8,8 @@ import { type PageImage, readImages } from "../graphics/page-image";
 import { writePng } from "../graphics/write-png";
 import type { PdfError } from "../syntax/errors";
 import { type DictEntries, PdfDict, PdfName, PdfStream, type PdfValue } from "../syntax/values";
-import { createPdf } from "./create";
-import type { CreateOptions } from "./create";
+import { type CreateOptions, createPdf } from "./create";
+import { addLayer } from "./layers";
 import { loadPdf } from "./load";
 import type { PdfPage } from "./page";
 import { addPage } from "./pages";
@@ -173,7 +173,7 @@ describe("Images of a page", () => {
   it("are left out if nobody can see them", () => {
     const pdf = createPdf();
     const page = addPage(pdf, { size: { width: 200, height: 100 } });
-    const [shown, hidden] = [pdf.layers.add("Shown"), pdf.layers.add("Hidden", { visible: false })];
+    const [shown, hidden] = [addLayer(pdf, "Shown"), addLayer(pdf, "Hidden", { visible: false })];
 
     drawGroup(page, { layer: shown }, group => drawImage(group, JPEG, { x: 0, y: 0, width: 30 }));
     drawGroup(page, { layer: hidden }, group => drawImage(group, JPEG, { x: 40, y: 0, width: 30 }));
@@ -185,7 +185,7 @@ describe("Images of a page", () => {
   it("are left out if a rule about layers hides them", () => {
     const pdf = createPdf();
     const page = addPage(pdf, { size: { width: 200, height: 100 } });
-    const [shown, hidden] = [pdf.layers.add("Shown"), pdf.layers.add("Hidden", { visible: false })];
+    const [shown, hidden] = [addLayer(pdf, "Shown"), addLayer(pdf, "Hidden", { visible: false })];
     const rule = (...VE: PdfValue[]) => dict({ Type: name("OCMD"), VE });
 
     page.dict.set(
@@ -416,7 +416,7 @@ describe("Images of a page", () => {
 
       const pdf = createPdf();
       const page = addPage(pdf, { size: { width: 200, height: 100 } });
-      const hidden = pdf.layers.add("Hidden", { visible: false });
+      const hidden = addLayer(pdf, "Hidden", { visible: false });
 
       page.dict.set(
         "Resources",

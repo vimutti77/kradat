@@ -206,12 +206,12 @@ The file has to be written anew after that, because the original would still be 
 ## Bookmarks
 
 ```ts
-const chapter = pdf.bookmarks.add({ title: "Chapter 1", page: pdf.pages[0] });
+const chapter = addBookmark(pdf, { title: "Chapter 1", page: pdf.pages[0] });
 
-chapter.add({ title: "Section 1.1", page: pdf.pages[0], y: 300 });
-chapter.add({ title: "Website", url: "https://example.com" });
+addBookmark(chapter, { title: "Section 1.1", page: pdf.pages[0], y: 300 });
+addBookmark(chapter, { title: "Website", url: "https://example.com" });
 
-for (const bookmark of pdf.bookmarks) {
+for (const bookmark of getBookmarks(pdf)) {
   console.log(bookmark.title, bookmark.destination?.page, bookmark.children.length);
 }
 ```
@@ -222,8 +222,8 @@ the viewer zooms until something fits into its window:
 ```ts
 const [page] = pdf.pages;
 
-pdf.bookmarks.add({ title: "Overview", page, fit: "Fit" });
-pdf.bookmarks.add({ title: "Map", page, fit: "FitR", x: 40, y: 200, width: 300, height: 200 });
+addBookmark(pdf, { title: "Overview", page, fit: "Fit" });
+addBookmark(pdf, { title: "Map", page, fit: "FitR", x: 40, y: 200, width: 300, height: 200 });
 ```
 
 | `fit`                          | What fits into the window                                     |
@@ -237,12 +237,12 @@ pdf.bookmarks.add({ title: "Map", page, fit: "FitR", x: 40, y: 200, width: 300, 
 ## Attachments
 
 ```ts
-pdf.attachments.add("data.xml", new TextEncoder().encode("<a/>"), {
+addAttachment(pdf, "data.xml", new TextEncoder().encode("<a/>"), {
   mimeType: "text/xml",
   relationship: "Data",
 });
 
-for (const { name, data } of pdf.attachments) {
+for (const { name, data } of getAttachments(pdf)) {
   console.log(name, data.length);
 }
 ```
@@ -251,9 +251,9 @@ Those are for the whole document. Files can also be [on a page](annotations.md#h
 them:
 
 ```ts
-const onPages = pdf.pages.flatMap(page => [...page.annotations].flatMap(({ file }) => file ?? []));
+const onPages = pdf.pages.flatMap(page => getAnnotations(page).flatMap(({ file }) => file ?? []));
 
-const files = [...pdf.attachments, ...onPages];
+const files = [...getAttachments(pdf), ...onPages];
 ```
 
 The `name` can be anything that the file says, also a path such as `../../settings.json`. Take only the last part of it if

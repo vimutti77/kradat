@@ -136,7 +136,7 @@ export interface GroupOptions extends DrawOptions {
    * as with `isolation` in CSS. Defaults to false
    */
   isolate?: boolean;
-  /** The layer that it belongs to, from `pdf.layers`. Without it, it can always be seen */
+  /** The layer that it belongs to, from `addLayer()` or `getLayer()`. Without it, it can always be seen */
   layer?: { readonly ref: PdfRef };
 }
 

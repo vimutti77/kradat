@@ -7,6 +7,7 @@ import type { Point } from "../graphics/matrix";
 import { type DictEntries, PdfDict, PdfName, PdfStream, type PdfValue } from "../syntax/values";
 import { findText, readText } from "../text/read-text";
 import { createPdf } from "./create";
+import { addLayer } from "./layers";
 import { loadPdf } from "./load";
 import type { PdfPage } from "./page";
 import { addPage } from "./pages";
@@ -777,7 +778,7 @@ describe("content", () => {
   it("is left out in hidden layers", () => {
     const pdf = createPdf();
     const page = addPage(pdf);
-    const [on, off] = [pdf.layers.add("On"), pdf.layers.add("Off", { visible: false })];
+    const [on, off] = [addLayer(pdf, "On"), addLayer(pdf, "Off", { visible: false })];
     const rule = (P: string) => dict({ Type: name("OCMD"), OCGs: [on.ref, off.ref], P: name(P) });
     const word = (y: number, text: string) => `BT /F 10 Tf ${at(10, y, text)} ET`;
 
@@ -808,7 +809,7 @@ describe("content", () => {
   it("is left out where a rule about layers hides it", () => {
     const pdf = createPdf();
     const page = addPage(pdf);
-    const [on, off] = [pdf.layers.add("On"), pdf.layers.add("Off", { visible: false })];
+    const [on, off] = [addLayer(pdf, "On"), addLayer(pdf, "Off", { visible: false })];
     const [and, or, not] = ["And", "Or", "Not"].map(name);
     const endless: PdfValue[] = [not];
     // Rules that have the same ones ten times. Each level took ten times as long

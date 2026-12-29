@@ -9,6 +9,15 @@ import {
 } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 
+import {
+  addFileAnnotation,
+  addMarkup,
+  addNote,
+  addReply,
+  addTextBoxAnnotation,
+} from "../annotations/add-comments";
+import { addLink } from "../annotations/add-link";
+import { getAnnotations, removeAnnotation } from "../annotations/annotation";
 import { Font } from "../fonts/font";
 import { readFont } from "../fonts/read-font";
 import { addCheckbox, addRadioGroup, addSignatureField, addTextField } from "../forms/add-field";
@@ -22,6 +31,7 @@ import type { Pattern } from "../graphics/pattern";
 import { readContent } from "../graphics/read-content";
 import { createStamp } from "../graphics/stamp";
 import { drawTable } from "../graphics/table";
+import { addTag } from "../graphics/tags";
 import type { PdfError } from "../syntax/errors";
 import { decodeStream } from "../syntax/filters";
 import {
@@ -332,13 +342,13 @@ describe("Tags of drawings", () => {
 
   it("go on where their tag is used again, also on another page", () => {
     const { pdf, page } = newDocument();
-    const title = pdf.tags.add("H1");
-    const text = pdf.tags.add("P");
+    const title = addTag(pdf.tags, "H1");
+    const text = addTag(pdf.tags, "P");
 
     drawText(page, "One", { ...AT, tag: text });
     drawText(addPage(pdf, { size: SIZE }), "Two", { ...AT, tag: text });
     drawText(page, "Title", { ...AT, tag: title });
-    drawText(page, "Three", { ...AT, tag: pdf.tags.add("Sect") });
+    drawText(page, "Three", { ...AT, tag: addTag(pdf.tags, "Sect") });
 
     expect(tagsOf(pdf)).toEqual(["H1 Title", "P One Two", "Sect", "  P Three"]);
   });
@@ -363,7 +373,7 @@ describe("Tags of drawings", () => {
 
   it("are not there for a group that failed, and was not drawn", () => {
     const { pdf, page } = newDocument();
-    const text = pdf.tags.add("P");
+    const text = addTag(pdf.tags, "P");
 
     expect(() =>
       drawGroup(page, { opacity: 0.5 }, group => {
@@ -443,17 +453,21 @@ describe("Tags of drawings", () => {
     const { pdf, page } = newDocument();
     const { tags } = pdf;
 
-    expect(() => tags.add("TD")).toThrow('The tag "TD" has to be in "TR"');
-    expect(() => tags.add("LI")).toThrow('The tag "LI" has to be in "L"');
-    expect(() => tags.add("Table").add("P")).toThrow(
+    expect(() => addTag(tags, "TD")).toThrow('The tag "TD" has to be in "TR"');
+    expect(() => addTag(tags, "LI")).toThrow('The tag "LI" has to be in "L"');
+    expect(() => addTag(addTag(tags, "Table"), "P")).toThrow(
       'Only "Caption", "THead", "TBody", "TFoot" or "TR" can be directly in "Table", and not the tag "P"',
     );
-    expect(() => tags.add("title" as "H1")).toThrow('There is no tag "title"');
-    expect(() => tags.add("Table").add("TR").add({ name: "TD", colSpan: 0 })).toThrow("0 columns");
-    expect(() => tags.add("Table").add("TR").add({ name: "TH", rowSpan: 1.5 })).toThrow("1.5");
-    expect(() => drawText(page, "One", { ...AT, tag: newDocument().pdf.tags.add("P") })).toThrow(
-      "another document",
+    expect(() => addTag(tags, "title" as "H1")).toThrow('There is no tag "title"');
+    expect(() => addTag(addTag(addTag(tags, "Table"), "TR"), { name: "TD", colSpan: 0 })).toThrow(
+      "0 columns",
     );
+    expect(() => addTag(addTag(addTag(tags, "Table"), "TR"), { name: "TH", rowSpan: 1.5 })).toThrow(
+      "1.5",
+    );
+    expect(() =>
+      drawText(page, "One", { ...AT, tag: addTag(newDocument().pdf.tags, "P") }),
+    ).toThrow("another document");
   });
 
   it("stay in the wrong place if onError goes on", () => {
@@ -463,29 +477,29 @@ describe("Tags of drawings", () => {
 
     drawText(page, "Cell", { ...AT, tag: "TD" });
     drawGroup(page, { tag: "Table" }, table => drawText(table, "Text", AT));
-    page.annotations.addNote({ ...AT, contents: "Hi", tag: pdf.tags.add("Table") });
+    addNote(page, { ...AT, contents: "Hi", tag: addTag(pdf.tags, "Table") });
 
     expect(tagsOf(pdf)).toEqual(["TD Cell", "Table", "  P Text", "Table", "  Annot (Text)"]);
     expect(errors.map(({ code }) => code)).toEqual(["tags", "tags", "tags"]);
     // Nobody could go on with these
-    expect(() => pdf.tags.add("title" as "H1")).toThrow("There is no tag");
+    expect(() => addTag(pdf.tags, "title" as "H1")).toThrow("There is no tag");
   });
 
   it("get an item or a cell of their own in a list or a row", () => {
     const { pdf, page } = newDocument();
     const place = { page, ...AT, width: 50, height: 10 };
-    const row = pdf.tags.add("Table").add("TR");
-    const list = pdf.tags.add("L");
+    const row = addTag(addTag(pdf.tags, "Table"), "TR");
+    const list = addTag(pdf.tags, "L");
 
     // Only text got one, and all others were an error
-    drawImage(page, IMAGE, { ...AT, alt: "A cat", tag: row.add("Figure") });
+    drawImage(page, IMAGE, { ...AT, alt: "A cat", tag: addTag(row, "Figure") });
     addTextField(pdf, "name", { ...place, tag: row });
     drawGroup(page, { tag: list }, group => {
       drawImage(group, IMAGE, { ...AT, alt: "A dog" });
       drawText(group, "Text", { ...AT, tag: "P" });
     });
-    list.add("L");
-    page.annotations.addLink({ ...AT, ...SIZE }, { page }, { tag: list });
+    addTag(list, "L");
+    addLink(page, { ...AT, ...SIZE }, { page }, { tag: list });
 
     expect(tagsOf(pdf)).toEqual([
       "Table",
@@ -512,10 +526,10 @@ describe("Tags of drawings", () => {
 
   it("have one body in each item of a list, also if someone adds it", () => {
     const { pdf, page } = newDocument();
-    const item = pdf.tags.add({ name: "L", numbering: "Decimal" }).add("LI");
+    const item = addTag(addTag(pdf.tags, { name: "L", numbering: "Decimal" }), "LI");
 
-    drawText(page, "1.", { ...AT, tag: item.add("Lbl") });
-    drawText(page, "One", { ...AT, tag: item.add({ name: "LBody", language: "en" }) });
+    drawText(page, "1.", { ...AT, tag: addTag(item, "Lbl") });
+    drawText(page, "One", { ...AT, tag: addTag(item, { name: "LBody", language: "en" }) });
     drawText(page, " more", { ...AT, tag: item });
 
     expect(tagsOf(pdf)).toEqual(["L", "  LI", "    Lbl 1.", "    LBody One  more"]);
@@ -538,7 +552,7 @@ describe("Tags of drawings", () => {
       drawText(contents, "Rules 9", AT);
       drawImage(contents, IMAGE, { ...AT, alt: "A cat" });
     });
-    pdf.tags.add("TOC").add("TOC").add("TOCI").add("P");
+    addTag(addTag(addTag(addTag(pdf.tags, "TOC"), "TOC"), "TOCI"), "P");
 
     expect(tagsOf(pdf)).toEqual([
       "TOC",
@@ -561,13 +575,13 @@ describe("Tags of drawings", () => {
       "    TOCI",
       "      P",
     ]);
-    expect(() => pdf.tags.add("TOCI")).toThrow('The tag "TOCI" has to be in "TOC"');
+    expect(() => addTag(pdf.tags, "TOCI")).toThrow('The tag "TOCI" has to be in "TOC"');
   });
 
   it("have a name if they are notes, for what leads to them", () => {
     const { pdf, page } = newDocument();
     const other = addPage(pdf, { size: SIZE });
-    const text = pdf.tags.add("P");
+    const text = addTag(pdf.tags, "P");
     const namesOf = (document: PdfDocument) =>
       document.catalog
         .dict("StructTreeRoot")
@@ -578,13 +592,13 @@ describe("Tags of drawings", () => {
         );
 
     drawText(page, "120 baht", { ...AT, tag: text });
-    drawText(page, "1", { ...AT, tag: text.add("Reference") });
-    drawGroup(page, { tag: text.add("Note") }, note => {
+    drawText(page, "1", { ...AT, tag: addTag(text, "Reference") });
+    drawGroup(page, { tag: addTag(text, "Note") }, note => {
       drawText(note, "1", { ...AT, tag: "Lbl" });
       drawText(note, "With tax", AT);
     });
 
-    const last = pdf.tags.add("Note");
+    const last = addTag(pdf.tags, "Note");
 
     drawText(other, "2 Without tax", { ...AT, tag: last });
 
@@ -612,14 +626,14 @@ describe("Tags of drawings", () => {
 
   it("have a name that no other tag of the file has", () => {
     const { pdf } = newDocument();
-    const { dict, ref } = pdf.tags.add("P");
+    const { dict, ref } = addTag(pdf.tags, "P");
     const taken = Array.from({ length: 60 }, (_, i) => `Note-${i}`);
     const Names = taken.flatMap(name => [PdfString.ofText(name), ref]);
 
     dict.dict("P")!.dict("P")!.set("IDTree", new PdfDict({ Names }));
 
     const { tags } = saved(pdf);
-    const names = Array.from({ length: 9 }, () => tags.add("Note").dict.text("ID"));
+    const names = Array.from({ length: 9 }, () => addTag(tags, "Note").dict.text("ID"));
 
     expect(new Set([...taken, ...names]).size).toBe(69);
   });
@@ -636,7 +650,7 @@ describe("Tags of drawings", () => {
 
   it("do not say where a picture is if it is on several pages", () => {
     const { pdf, page } = newDocument();
-    const tag = pdf.tags.add("Figure");
+    const tag = addTag(pdf.tags, "Figure");
 
     // Back on the first page, it was only where its last part is
     for (const on of [page, addPage(pdf, { size: SIZE }), page]) {
@@ -862,7 +876,11 @@ describe("Tags of tables", () => {
       drawText(group, "Prices", { ...AT, tag: "Caption" });
       drawTable(group, [["Tea"]], { ...AT, lines: "none" });
     });
-    drawTable(page, [["Cake"]], { ...AT, tag: pdf.tags.add("Sect").add("Table"), lines: "none" });
+    drawTable(page, [["Cake"]], {
+      ...AT,
+      tag: addTag(addTag(pdf.tags, "Sect"), "Table"),
+      lines: "none",
+    });
     drawTable(page, [["Only to have a place"]], { ...AT, tag: "Artifact", lines: "none" });
     drawTable(createStamp(pdf, SIZE), [["Stamp"]], AT);
 
@@ -898,20 +916,20 @@ describe("Tags of tables", () => {
 describe("Tags of annotations", () => {
   it("are there for links, with what they lead to", () => {
     const { pdf, page } = newDocument();
-    const text = pdf.tags.add("P");
+    const text = addTag(pdf.tags, "P");
     const area = { ...AT, width: 50, height: 10 };
 
     drawText(page, "See ", { ...AT, tag: text });
 
-    const link = text.add("Link");
+    const link = addTag(text, "Link");
 
     drawText(page, "this", { ...AT, tag: link });
     drawText(page, " or", { ...AT, tag: text });
 
-    const first = page.annotations.addLink(area, { url: "https://example.com" }, { tag: link });
-    const second = page.annotations.addLink(area, { page }, { tag: text, contents: "This page" });
+    const first = addLink(page, area, { url: "https://example.com" }, { tag: link });
+    const second = addLink(page, area, { page }, { tag: text, contents: "This page" });
 
-    page.annotations.addLink(area, { page });
+    addLink(page, area, { page });
 
     expect(tagsOf(pdf)).toEqual([
       "P See ",
@@ -936,7 +954,7 @@ describe("Tags of annotations", () => {
     );
     drawText(page, "all", { ...AT, link, tag: "H1" });
 
-    const [first, second] = page.annotations;
+    const [first, second] = getAnnotations(page);
 
     expect(tagsOf(pdf)).toEqual([
       "P See ",
@@ -984,7 +1002,7 @@ describe("Tags of annotations", () => {
     );
 
     expect(tagsOf(pdf)).toEqual(["P See ", "  Link the big (Link)"]);
-    expect([...page.annotations].map(({ contents }) => contents)).toEqual(["the big"]);
+    expect(getAnnotations(page).map(({ contents }) => contents)).toEqual(["the big"]);
   });
 
   it("have their words in the order for reading if a link goes from right to left", () => {
@@ -995,7 +1013,7 @@ describe("Tags of annotations", () => {
 
     drawText(page, "אב גד", { ...AT, font: [font, other], link: { page } });
 
-    expect([...page.annotations].map(({ contents }) => contents)).toEqual(["אב גד"]);
+    expect(getAnnotations(page).map(({ contents }) => contents)).toEqual(["אב גד"]);
   });
 
   it("are there for links of a stamp, on each page", () => {
@@ -1007,7 +1025,7 @@ describe("Tags of annotations", () => {
     drawStamp(addPage(pdf, { size: SIZE }), stamp, AT);
 
     expect(tagsOf(pdf)).toEqual(["Link (Link)", "Link (Link)"]);
-    expect([...page.annotations][0].contents).toBe("https://example.com");
+    expect(getAnnotations(page)[0].contents).toBe("https://example.com");
   });
 
   it("are not there for a text whose link is wrong", () => {
@@ -1015,7 +1033,7 @@ describe("Tags of annotations", () => {
     const link = { page: newDocument().page };
 
     expect(() => drawText(page, ["See ", { text: "this", link }], AT)).toThrow("another document");
-    expect(page.annotations.size).toBe(0);
+    expect(getAnnotations(page).length).toBe(0);
     drawText(page, "Go on", AT);
     expect(tagsOf(pdf)).toEqual(["P Go on"]);
   });
@@ -1023,11 +1041,11 @@ describe("Tags of annotations", () => {
   it("are there for fields, but not for signatures that nobody can see", () => {
     const { pdf, page } = newDocument();
     const place = { page, ...AT, width: 50, height: 10 };
-    const cell = pdf.tags.add("Table").add("TR").add("TD");
+    const cell = addTag(addTag(addTag(pdf.tags, "Table"), "TR"), "TD");
 
     addTextField(pdf, "text", { ...place, tag: cell });
     addSignatureField(pdf, "hidden", { page });
-    addSignatureField(pdf, "shown", { ...place, tag: pdf.tags.add("L").add("LI") });
+    addSignatureField(pdf, "shown", { ...place, tag: addTag(addTag(pdf.tags, "L"), "LI") });
     addRadioGroup(pdf, "radio", {
       options: [
         { ...place, value: "a" },
@@ -1054,22 +1072,22 @@ describe("Tags of annotations", () => {
 
   it("are checked before anything changes", () => {
     const { pdf, page } = newDocument();
-    const options = { page, ...AT, width: 50, height: 10, tag: pdf.tags.add("Table") };
+    const options = { page, ...AT, width: 50, height: 10, tag: addTag(pdf.tags, "Table") };
 
     expect(() => addTextField(pdf, "name", options)).toThrow("and not links, fields or");
-    expect(() => page.annotations.addNote({ ...options, contents: "Hi" })).toThrow('in "Table"');
+    expect(() => addNote(page, { ...options, contents: "Hi" })).toThrow('in "Table"');
     expect(getFields(pdf)).toHaveLength(0);
     expect(page.dict.has("Annots")).toBe(false);
   });
 
   it("are there for comments", () => {
     const { pdf, page } = newDocument();
-    const text = pdf.tags.add("P");
+    const text = addTag(pdf.tags, "P");
 
     drawText(page, "Text", { ...AT, tag: text });
-    page.annotations.addMarkup({ ...AT, ...SIZE }, { tag: text });
-    page.annotations.addNote({ ...AT, contents: "Hi" }).reply("Hello");
-    page.annotations.addFile("a.txt", new Uint8Array(1), { ...AT, tag: text });
+    addMarkup(page, { ...AT, ...SIZE }, { tag: text });
+    addReply(addNote(page, { ...AT, contents: "Hi" }), "Hello");
+    addFileAnnotation(page, "a.txt", new Uint8Array(1), { ...AT, tag: text });
 
     expect(tagsOf(pdf)).toEqual([
       "P Text",
@@ -1083,18 +1101,18 @@ describe("Tags of annotations", () => {
   // They were at the end of the document, far from what they answer
   it("have the answers to a comment right after it", () => {
     const { pdf, page } = newDocument();
-    const text = pdf.tags.add("P");
-    const first = page.annotations.addMarkup({ ...AT, ...SIZE }, { tag: text });
-    const second = page.annotations.addNote({ ...AT, contents: "Second" });
+    const text = addTag(pdf.tags, "P");
+    const first = addMarkup(page, { ...AT, ...SIZE }, { tag: text });
+    const second = addNote(page, { ...AT, contents: "Second" });
 
     drawText(page, "Text", { ...AT, tag: text });
     drawText(page, "End", AT);
 
-    const answer = first.reply("1");
+    const answer = addReply(first, "1");
 
-    second.reply("4");
-    first.reply("3");
-    answer.reply("2");
+    addReply(second, "4");
+    addReply(first, "3");
+    addReply(answer, "2");
 
     const words = (tag: PdfDict | undefined): string[] =>
       (tag?.array("K") ?? [])
@@ -1123,11 +1141,11 @@ describe("Tags of annotations", () => {
 
   it("are there for answers if the comment has one, and otherwise as for others", () => {
     const pdf = loadPdf(savePdf(newDocument().pdf), { autoTag: false });
-    const text = pdf.tags.add("P");
+    const text = addTag(pdf.tags, "P");
     const [page] = pdf.pages;
 
-    page.annotations.addNote({ ...AT, contents: "Hi", tag: text }).reply("Hello");
-    page.annotations.addNote({ ...AT, contents: "Hi" }).reply("Hello");
+    addReply(addNote(page, { ...AT, contents: "Hi", tag: text }), "Hello");
+    addReply(addNote(page, { ...AT, contents: "Hi" }), "Hello");
 
     expect(tagsOf(pdf)).toEqual(["P", "  Annot (Text)", "  Annot (Text)"]);
   });
@@ -1135,17 +1153,17 @@ describe("Tags of annotations", () => {
   it("go when the annotation goes, but the cell of a table stays", () => {
     const { pdf, page } = newDocument();
     const place = { page, ...AT, width: 50, height: 10 };
-    const row = pdf.tags.add("Table").add("TR");
-    const text = pdf.tags.add("P");
+    const row = addTag(addTag(pdf.tags, "Table"), "TR");
+    const text = addTag(pdf.tags, "P");
 
     drawText(page, "Text", { ...AT, tag: text });
-    addTextField(pdf, "text", { ...place, tag: row.add("TD") });
+    addTextField(pdf, "text", { ...place, tag: addTag(row, "TD") });
 
-    const note = page.annotations.addNote({ ...AT, contents: "Hi", tag: text });
+    const note = addNote(page, { ...AT, contents: "Hi", tag: text });
 
     // It has to work for what is written already, too
     expect(tagsOf(pdf)).toHaveLength(6);
-    note.remove();
+    removeAnnotation(note);
     removeField(getTextField(pdf, "text"));
 
     expect(tagsOf(pdf)).toEqual(["Table", "  TR", "    TD", "P Text"]);
@@ -1162,12 +1180,12 @@ describe("Tags of annotations", () => {
       ...place,
       value: "Ann",
       label: "Name",
-      tag: pdf.tags.add("P"),
+      tag: addTag(pdf.tags, "P"),
     });
     addCheckbox(pdf, "yes", { ...place, value: true });
-    page.annotations.addTextBox("Box", AT);
-    page.annotations.addNote({ ...AT, contents: "Hi" });
-    page.annotations.addMarkup({ ...AT, ...SIZE });
+    addTextBoxAnnotation(page, "Box", AT);
+    addNote(page, { ...AT, contents: "Hi" });
+    addMarkup(page, { ...AT, ...SIZE });
     flattenPdf(pdf);
 
     expect(tagsOf(pdf)).toEqual([
@@ -1199,17 +1217,17 @@ describe("Tags of pages", () => {
   it("go with their page", () => {
     const { pdf, page } = newDocument();
     const other = addPage(pdf, { size: SIZE });
-    const text = pdf.tags.add("P");
-    const table = pdf.tags.add("Table");
+    const text = addTag(pdf.tags, "P");
+    const table = addTag(pdf.tags, "Table");
 
     for (const [i, on] of [page, other].entries()) {
-      const row = table.add("TR");
+      const row = addTag(table, "TR");
 
       drawText(on, `Text ${i}`, { ...AT, tag: text });
       drawText(on, `Cell ${i}`, { ...AT, tag: row });
-      row.add("TD");
+      addTag(row, "TD");
       drawText(on, `More ${i}`, AT);
-      on.annotations.addNote({ ...AT, contents: "Hi" });
+      addNote(on, { ...AT, contents: "Hi" });
     }
 
     removePage(page);
@@ -1241,7 +1259,7 @@ describe("Tags of pages", () => {
 
   it("come back if something is drawn for them again", () => {
     const { pdf, page } = newDocument();
-    const cell = pdf.tags.add("Table").add("TR").add("TD");
+    const cell = addTag(addTag(addTag(pdf.tags, "Table"), "TR"), "TD");
 
     drawText(page, "One", { ...AT, tag: cell });
     removePage(page);
@@ -1272,14 +1290,14 @@ describe("Tags of pages that are copied", () => {
 
   it("come along when documents are merged", () => {
     const [first, second] = [newDocument(), newDocument()];
-    const list = first.pdf.tags.add("L");
-    const item = list.add("LI");
+    const list = addTag(first.pdf.tags, "L");
+    const item = addTag(list, "LI");
 
-    drawText(first.page, "*", { ...AT, tag: item.add("Lbl") });
+    drawText(first.page, "*", { ...AT, tag: addTag(item, "Lbl") });
     drawText(first.page, "Item", { ...AT, tag: item });
     drawText(first.page, "page 1", { ...AT, tag: "Artifact" });
     drawImage(first.page, IMAGE, { ...AT, alt: "A logo" });
-    first.page.annotations.addLink({ ...AT, ...SIZE }, { url: "https://example.com" });
+    addLink(first.page, { ...AT, ...SIZE }, { url: "https://example.com" });
     drawGroup(second.page, { ...AT, opacity: 0.5, tag: "Sect" }, group => {
       drawText(group, "Clear", { ...AT, tag: "H1" });
     });
@@ -1487,28 +1505,28 @@ describe("Tags of pages that are copied", () => {
   it("are divided where the pages are", () => {
     const { pdf, page } = newDocument();
     const other = addPage(pdf, { size: SIZE });
-    const text = pdf.tags.add("P");
-    const table = pdf.tags.add("Table");
+    const text = addTag(pdf.tags, "P");
+    const table = addTag(pdf.tags, "Table");
 
     // Nobody misses this one
-    pdf.tags.add("Sect").add("P");
-    table.add("TR").add("TH");
+    addTag(addTag(pdf.tags, "Sect"), "P");
+    addTag(addTag(table, "TR"), "TH");
 
     for (const [i, on] of [page, other].entries()) {
       drawText(on, `Text ${i}`, { ...AT, tag: text });
 
-      const row = table.add("TR");
+      const row = addTag(table, "TR");
 
-      drawText(on, `Cell ${i}`, { ...AT, tag: row.add({ name: "TD", colSpan: 2 }) });
-      row.add("TD");
+      drawText(on, `Cell ${i}`, { ...AT, tag: addTag(row, { name: "TD", colSpan: 2 }) });
+      addTag(row, "TD");
     }
 
     // A row that goes on on the next page, and one with nothing in it
-    const row = table.add("TR");
+    const row = addTag(table, "TR");
 
-    drawText(page, "Left", { ...AT, tag: row.add("TD") });
-    drawText(other, "Right", { ...AT, tag: row.add("TD") });
-    table.add("TR").add("TD");
+    drawText(page, "Left", { ...AT, tag: addTag(row, "TD") });
+    drawText(other, "Right", { ...AT, tag: addTag(row, "TD") });
+    addTag(addTag(table, "TR"), "TD");
 
     const last = extractPages(pdf, [1]);
 
@@ -1534,8 +1552,8 @@ describe("Tags of pages that are copied", () => {
    */
   function drawLetters(pages: ReadonlyArray<readonly string[]>): PdfDocument {
     const pdf = createPdf({ tagged: true });
-    const table = pdf.tags.add("Table");
-    const parts = [table.add("THead"), table.add("TBody")];
+    const table = addTag(pdf.tags, "Table");
+    const parts = [addTag(table, "THead"), addTag(table, "TBody")];
     const rows = pages.flat();
     const drawn = new Set<string>();
 
@@ -1543,11 +1561,11 @@ describe("Tags of pages that are copied", () => {
       const page = addPage(pdf, { size: SIZE });
 
       for (const row of letters) {
-        const tag = parts[drawn.size > 0 ? 1 : 0].add("TR");
+        const tag = addTag(parts[drawn.size > 0 ? 1 : 0], "TR");
 
         for (const letter of row) {
           if (!drawn.has(letter)) {
-            const cell = tag.add({
+            const cell = addTag(tag, {
               name: "TD",
               colSpan: row.split(letter).length - 1,
               rowSpan: rows.filter(other => other.includes(letter)).length,
@@ -1718,14 +1736,14 @@ describe("Tags of pages that are copied", () => {
 
   it("go to where their pages are", () => {
     const pdf = createPdf({ tagged: true });
-    const section = pdf.tags.add("Sect");
-    const text = section.add("P");
+    const section = addTag(pdf.tags, "Sect");
+    const text = addTag(section, "P");
 
     for (const i of [0, 1, 2]) {
       const page = addPage(pdf, { size: SIZE });
 
       drawText(page, `Text ${i}`, { ...AT, tag: text });
-      drawText(page, `End ${i}`, { ...AT, tag: section.add("H2") });
+      drawText(page, `End ${i}`, { ...AT, tag: addTag(section, "H2") });
     }
 
     addPagesFrom(pdf, chapters("A", 1), { at: 0 });
@@ -1758,7 +1776,7 @@ describe("Tags of pages that are copied", () => {
 
   it("stay in an order that someone chose if a page is not moved", () => {
     const pdf = createPdf({ tagged: true });
-    const first = pdf.tags.add("P");
+    const first = addTag(pdf.tags, "P");
 
     drawText(addPage(pdf, { size: SIZE }), "Second", AT);
     drawText(addPage(pdf, { size: SIZE }), "First", { ...AT, tag: first });
@@ -1773,16 +1791,16 @@ describe("Tags of pages that are copied", () => {
 
   it("stay where they are if they go on on another page than the one that is moved", () => {
     const pdf = createPdf({ tagged: true });
-    const table = pdf.tags.add("Table");
-    const section = pdf.tags.add("Sect");
-    const text = section.add("P");
+    const table = addTag(pdf.tags, "Table");
+    const section = addTag(pdf.tags, "Sect");
+    const text = addTag(section, "P");
 
     for (const i of [0, 1, 2]) {
       const page = addPage(pdf, { size: SIZE });
 
-      drawText(page, `Cell ${i}`, { ...AT, tag: table.add("TR").add("TD") });
+      drawText(page, `Cell ${i}`, { ...AT, tag: addTag(addTag(table, "TR"), "TD") });
       drawText(page, `Text ${i}`, { ...AT, tag: text });
-      drawText(page, `Title ${i}`, { ...AT, tag: section.add("H1") });
+      drawText(page, `Title ${i}`, { ...AT, tag: addTag(section, "H1") });
     }
 
     movePage(pdf.pages[2], 0);
@@ -1801,10 +1819,10 @@ describe("Tags of pages that are copied", () => {
 
     for (const i of [0, 1]) {
       const page = addPage(pdf, { size: SIZE });
-      const section = pdf.tags.add("Sect");
+      const section = addTag(pdf.tags, "Sect");
 
-      drawText(page, `Title ${i}`, { ...AT, tag: section.add("H1") });
-      section.add("Table").add("TR").add("TD");
+      drawText(page, `Title ${i}`, { ...AT, tag: addTag(section, "H1") });
+      addTag(addTag(addTag(section, "Table"), "TR"), "TD");
     }
 
     movePage(pdf.pages[1], 0);
@@ -2291,7 +2309,7 @@ describe("Documents that were loaded", () => {
     const pdf = load();
 
     drawText(pdf.pages[0], "New", { ...AT, tag: "H1" });
-    drawText(pdf.pages[0], "More", { ...AT, tag: pdf.tags.add("P") });
+    drawText(pdf.pages[0], "More", { ...AT, tag: addTag(pdf.tags, "P") });
 
     for (const incremental of [true, false]) {
       const { pages, catalog } = loadPdf(savePdf(pdf, { incremental }));
@@ -2312,7 +2330,7 @@ describe("Documents that were loaded", () => {
 
     // The page has the number 3 in the tree, which the fourth one would get by counting
     for (let i = 0; i < 4; i++) {
-      pdf.pages[0].annotations.addNote({ ...AT, contents: "Hi" });
+      addNote(pdf.pages[0], { ...AT, contents: "Hi" });
     }
 
     expect(tagsOf(pdf)).toEqual(["P Old", ...Array.from({ length: 4 }, () => "Annot (Text)")]);
@@ -2332,7 +2350,7 @@ describe("Documents that were loaded", () => {
     const [page] = pdf.pages;
 
     drawText(page, "Paid", AT);
-    page.annotations.addNote({ ...AT, contents: "Hi" });
+    addNote(page, { ...AT, contents: "Hi" });
     drawGroup(page, { y: 10 }, group => {
       drawText(group, "Draft", AT);
       drawText(group, "New", { ...AT, tag: "H1" });
@@ -2395,7 +2413,7 @@ describe("Documents that were loaded", () => {
   it("keep the tag of a comment that cannot become a part of the page", () => {
     // It lost its tag before anyone looked if the file says how it looks
     const { pdf, page } = newDocument();
-    const note = page.annotations.addNote({ ...AT, contents: "Hi" });
+    const note = addNote(page, { ...AT, contents: "Hi" });
 
     note.dict.delete("AP");
     flattenPdf(pdf);

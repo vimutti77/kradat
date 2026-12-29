@@ -18,7 +18,7 @@ import {
   TOLERANCE,
 } from "./table-cells";
 import { type DrawnRow, drawRows } from "./table-look";
-import type { PdfTag, Tag } from "./tags";
+import { addTag, type PdfTag, type Tag } from "./tags";
 import type { TextContent, TextOptions, TextStyle } from "./text-layout";
 
 /** What a cell says. Without a text, it is empty. Numbers are as `String()` writes them */
@@ -602,12 +602,13 @@ class TablePage {
     for (const drawn of last?.tag ? body : rows) {
       const isKnown = last?.tag && last.isInRow && drawn === body[0];
       // Also without a cell of its own, if those above take all columns
-      const row = isKnown ? undefined : table.add("TR");
+      const row = isKnown ? undefined : addTag(table, "TR");
       const scope = drawn.isHead ? "Column" : "Row";
 
       for (const content of drawn.contents) {
         const { cell, tag: name, colSpan, rowSpan } = content;
-        const tag = last?.cellTags.get(cell) ?? row?.add({ name, scope, colSpan, rowSpan });
+        const tag =
+          last?.cellTags.get(cell) ?? (row && addTag(row, { name, scope, colSpan, rowSpan }));
 
         if (tag) {
           tags.set(content, tag);

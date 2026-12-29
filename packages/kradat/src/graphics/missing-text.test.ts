@@ -3,6 +3,8 @@
 import { makeTrueType } from "@kradat/test-utils";
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 
+import { addTextBoxAnnotation } from "../annotations/add-comments";
+import { getAnnotations } from "../annotations/annotation";
 import { createPdf } from "../document/create";
 import type { PdfDocument } from "../document/document";
 import { loadPdf } from "../document/load";
@@ -173,10 +175,10 @@ describe("what a document does with missing letters", () => {
     expect(() => drawText(pdf.pages[0], "bข", { x: 0, y: 50, font })).toThrow("no glyph for ข");
     expect(contentOf(pdf)).not.toContain("b");
 
-    const { annotations } = pdf.pages[0];
-
-    expect(() => annotations.addTextBox("ข", { x: 0, y: 0, font })).toThrow("no glyph for ข");
-    expect([...annotations]).toHaveLength(0);
+    expect(() => addTextBoxAnnotation(pdf.pages[0], "ข", { x: 0, y: 0, font })).toThrow(
+      "no glyph for ข",
+    );
+    expect(getAnnotations(pdf.pages[0])).toHaveLength(0);
   });
 
   it("tells about a text that is laid out before when it is drawn, and only once", () => {

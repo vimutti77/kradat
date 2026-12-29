@@ -1,6 +1,9 @@
 import { bytesOf, makePdf, streamSource, textOf } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 import {
+  addAttachment,
+  addBookmark,
+  addNote,
   addPage,
   addSignatureField,
   addTextField,
@@ -9,6 +12,7 @@ import {
   createStamp,
   drawText,
   fillForm,
+  getAnnotations,
   getField,
   getSignatureField,
   getTextField,
@@ -20,6 +24,7 @@ import {
   type PdfStream,
   PdfString,
   type PdfValue,
+  removeAnnotation,
   removeField,
   removePage,
   savePdf,
@@ -58,7 +63,7 @@ function makeForm(objects = OBJECTS): PdfDocument {
   addTextField(pdf, "address.city", { page, ...place, y: 40 });
   addSignatureField(pdf, "seller", { page, ...place, y: 70 });
   addSignatureField(pdf, "buyer", { page, ...place, y: 100 });
-  page.annotations.addNote({ x: 150, y: 10, contents: "Please sign" });
+  addNote(page, { x: 150, y: 10, contents: "Please sign" });
 
   return pdf;
 }
@@ -102,14 +107,14 @@ describe("later changes", () => {
       [["info"], pdf => (pdf.info.title = "Another title")],
       [["field name"], pdf => fillForm(pdf, { name: "Mali" })],
       [["field address.city"], pdf => fillForm(pdf, { "address.city": "Chiang Mai" })],
-      [["comment 1"], pdf => pdf.pages[1].annotations.addNote({ x: 0, y: 0, contents: "New" })],
-      [["comment 0"], pdf => [...pdf.pages[0].annotations][0].dict.set("Contents", undefined)],
-      [["comment 0"], pdf => [...pdf.pages[0].annotations][0].remove()],
+      [["comment 1"], pdf => addNote(pdf.pages[1], { x: 0, y: 0, contents: "New" })],
+      [["comment 0"], pdf => getAnnotations(pdf.pages[0])[0].dict.set("Contents", undefined)],
+      [["comment 0"], pdf => removeAnnotation(getAnnotations(pdf.pages[0])[0])],
       [["page 1"], pdf => drawText(pdf.pages[1], "not", { x: 60, y: 80 })],
       [["other Pages", "page 2"], pdf => addPage(pdf)],
       [["other Pages", "page 1"], pdf => removePage(pdf.pages[1])],
-      [["other Outlines"], pdf => pdf.bookmarks.add({ title: "New", page: pdf.pages[0] })],
-      [["other Names"], pdf => pdf.attachments.add("new.txt", new Uint8Array(1))],
+      [["other Outlines"], pdf => addBookmark(pdf, { title: "New", page: pdf.pages[0] })],
+      [["other Names"], pdf => addAttachment(pdf, "new.txt", new Uint8Array(1))],
       [["other Lang"], pdf => (pdf.language = "th")],
       // To another page, which itself is the same
       [
@@ -267,7 +272,7 @@ describe("later changes", () => {
     const changes: [AllowedChanges[], (pdf: PdfDocument) => unknown][] = [
       [["nothing", "forms", "comments"], pdf => (pdf.info.title = "Another title")],
       [["forms", "comments"], pdf => fillForm(pdf, { name: "Mali" })],
-      [["comments"], pdf => pdf.pages[0].annotations.addNote({ x: 0, y: 0, contents: "New" })],
+      [["comments"], pdf => addNote(pdf.pages[0], { x: 0, y: 0, contents: "New" })],
       [[], pdf => drawText(pdf.pages[0], "not", { x: 60, y: 80 })],
     ];
 
@@ -392,7 +397,7 @@ describe("later changes", () => {
     };
     const cases: [string[], (pdf: PdfDocument) => unknown][] = [
       [["field name"], pdf => fillForm(pdf, { name: "Mali" })],
-      [["comment 0"], pdf => pdf.pages[0].annotations.addNote({ x: 9, y: 9, contents: "Hi" })],
+      [["comment 0"], pdf => addNote(pdf.pages[0], { x: 9, y: 9, contents: "Hi" })],
       [["signature buyer"], pdf => signAs(pdf, "buyer")],
       [["other StructTreeRoot", "page 0"], pdf => drawText(pdf.pages[0], "0", { x: 60, y: 20 })],
     ];
@@ -488,7 +493,7 @@ describe("later changes", () => {
     };
     const tagged = await changed(pdf => {
       const document = objectOf(pdf, pdf.objects.ref(11));
-      const [note] = pdf.pages[0].annotations;
+      const [note] = getAnnotations(pdf.pages[0]);
       const reference = new PdfDict({
         Type: PdfName.of("OBJR"),
         Obj: pdf.objects.refOf(note.dict),

@@ -1,27 +1,44 @@
 /** The public API of kradat. */
 
-export type {
-  AnnotationType,
-  PdfAnnotation,
-  PdfLink,
-  PdfTextMarkup,
+export { addLink, type LinkOptions, setLinkTarget } from "./annotations/add-link";
+export type { AnnotationOptions } from "./annotations/add-annotation";
+export {
+  addFileAnnotation,
+  addMarkup,
+  addNote,
+  addReply,
+  addStampAnnotation,
+  addTextBoxAnnotation,
+  type FileAnnotationOptions,
+  type MarkupOptions,
+  type NoteOptions,
+  type ReplyOptions,
+  type StampAnnotationOptions,
+  type TextBoxAnnotationOptions,
+} from "./annotations/add-comments";
+export {
+  addEllipseAnnotation,
+  addInkAnnotation,
+  addLineAnnotation,
+  addPolygonAnnotation,
+  addPolyLineAnnotation,
+  addRectangleAnnotation,
+  type LineAnnotationOptions,
+  type LineEnd,
+  type OutlineOptions,
+  type PolyLineAnnotationOptions,
+  type ShapeAnnotationOptions,
+} from "./annotations/add-shapes";
+export {
+  type AnnotationType,
+  getAnnotations,
+  type PdfAnnotation,
+  type PdfLink,
+  type PdfTextMarkup,
+  removeAnnotation,
 } from "./annotations/annotation";
+export { flattenAnnotation, flattenAnnotations } from "./annotations/flatten-annotations";
 export type { AttachOptions, PdfAttachment, Relationship } from "./annotations/attached-file";
-export type {
-  CommentOptions,
-  FileCommentOptions,
-  LineCommentOptions,
-  LineEnd,
-  LinkOptions,
-  MarkupOptions,
-  NoteOptions,
-  OutlineOptions,
-  PdfAnnotations,
-  ReplyOptions,
-  ShapeCommentOptions,
-  StampOptions,
-  TextBoxOptions,
-} from "./annotations/annotations";
 export type { Destination, DestinationFit } from "./annotations/destination";
 export type { MarkupStyle } from "./annotations/markup";
 export type { LinkTarget } from "./annotations/target";
@@ -32,7 +49,12 @@ export {
   type SignBytes,
 } from "./document/save-signed";
 export { type AddedPages, addPagesFrom, type AddPagesFromOptions } from "./document/add-pages-from";
-export type { PdfAttachments } from "./document/attachments";
+export {
+  addAttachment,
+  getAttachment,
+  getAttachments,
+  removeAttachment,
+} from "./document/attachments";
 export type { PdfInfo } from "./document/info";
 export {
   type ArchiveStandard,
@@ -43,9 +65,16 @@ export {
 } from "./document/standards";
 export type { PropertySet } from "./document/xmp";
 export { flattenLayers, type FlattenLayersOptions } from "./document/flatten-layers";
-export type { LayerOptions, PdfLayer, PdfLayers } from "./document/layers";
+export { addLayer, getLayer, getLayers, type LayerOptions, type PdfLayer } from "./document/layers";
 export { type AreaOnPage, redact, type RedactOptions } from "./document/redact";
-export type { BookmarkOptions, PdfBookmark, PdfBookmarks } from "./document/bookmarks";
+export {
+  addBookmark,
+  type BookmarkOptions,
+  getBookmarks,
+  type PdfBookmark,
+  removeBookmark,
+  setBookmark,
+} from "./document/bookmarks";
 export type { PdfPage, Rotation } from "./document/page";
 export type { PageLabels, PageLabelStyle } from "./document/page-labels";
 export { inch, mm, type PageSize, type PageSizeName } from "./document/page-size";
@@ -204,7 +233,7 @@ export { writeToUnicode } from "./fonts/to-unicode";
 export { TrueTypeFont } from "./fonts/truetype";
 export { boxFromArray, intersect } from "./graphics/matrix";
 export { clearInterpolate, readContent } from "./graphics/read-content";
-export { isStandardType, standardType } from "./graphics/tags";
+export { addTag, isStandardType, standardType } from "./graphics/tags";
 export { ByteBuffer } from "./syntax/bytes";
 export { isDevelopment } from "./syntax/errors";
 export { sha1, sha256, sha384, sha512 } from "./syntax/hashes";

@@ -6,7 +6,9 @@
 import { makePdf, makeTrueType, ONE_PAGE, streamSource } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 
-import type { PdfLink } from "../annotations/annotation";
+import { addLink } from "../annotations/add-link";
+import { getAnnotations, type PdfLink } from "../annotations/annotation";
+import { flattenAnnotations } from "../annotations/flatten-annotations";
 import { Font } from "../fonts/font";
 import { addTextField } from "../forms/add-field";
 import { getField, getFields } from "../forms/get-fields";
@@ -17,6 +19,7 @@ import { drawText, layoutText } from "../graphics/draw-text";
 import type { TextContent, TextLayout } from "../graphics/text-layout";
 import { PdfDict, PdfName, PdfString } from "../syntax/values";
 import { readText, type ReadTextOptions } from "../text/read-text";
+import { addAttachment, getAttachment, getAttachments } from "./attachments";
 import { createPdf } from "./create";
 import type { PdfDocument } from "./document";
 import { flattenPdf } from "./flatten";
@@ -91,14 +94,15 @@ describe("many", () => {
   it("files that have an attachment with the same name", () => {
     const invoice = withPages(1);
 
-    invoice.attachments.add("invoice.xml", new Uint8Array(10));
+    addAttachment(invoice, "invoice.xml", new Uint8Array(10));
 
     const file = savePdf(invoice);
     const pdf = mergePdfs(numbers(300).map(() => file));
-    const { attachments } = loadPdf(savePdf(pdf));
 
-    expect(attachments.size).toBe(300);
-    expect(attachments.has("invoice (300).xml")).toBe(true);
+    const again = loadPdf(savePdf(pdf));
+
+    expect(getAttachments(again).length).toBe(300);
+    expect(getAttachment(again, "invoice (300).xml")).toBeDefined();
   });
 
   it("form fields", () => {
@@ -123,7 +127,7 @@ describe("many", () => {
 
   it("comments on a page", () => {
     const pdf = withPages(1);
-    const { annotations, dict } = pdf.pages[0];
+    const { dict } = pdf.pages[0];
 
     dict.set(
       "Annots",
@@ -137,9 +141,9 @@ describe("many", () => {
         ),
       ),
     );
-    expect(annotations.size).toBe(30_000);
-    expect(annotations.flatten()).toEqual([]);
-    expect(annotations.size).toBe(0);
+    expect(getAnnotations(pdf.pages[0]).length).toBe(30_000);
+    expect(flattenAnnotations(pdf.pages[0])).toEqual([]);
+    expect(getAnnotations(pdf.pages[0]).length).toBe(0);
   });
 
   it("transparent groups on a page", () => {
@@ -282,7 +286,7 @@ describe("many", () => {
 
     drawText(page, content, { x: 0, y: 0, width: 500 });
 
-    expect(page.annotations.size).toBe(8000);
+    expect(getAnnotations(page).length).toBe(8000);
   });
 
   it("links to places with a name", () => {
@@ -301,11 +305,11 @@ describe("many", () => {
     const [page] = pdf.pages;
 
     for (const i of numbers(5000)) {
-      page.annotations.addLink(place, { page }).dict.set("Dest", name(i));
+      addLink(page, place, { page }).dict.set("Dest", name(i));
     }
 
     const again = loadPdf(savePdf(pdf));
-    const links = [...again.pages[0].annotations] as PdfLink[];
+    const links = getAnnotations(again.pages[0]) as PdfLink[];
 
     expect(links).toHaveLength(5000);
     expect(links.every((link, i) => link.destination?.page === again.pages[i % 10])).toBe(true);

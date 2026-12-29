@@ -1,3 +1,4 @@
+import { flattenAnnotations } from "../annotations/flatten-annotations";
 import { flattenForm } from "../forms/flatten-form";
 import type { PdfDocument } from "./document";
 
@@ -7,7 +8,7 @@ import type { PdfDocument } from "./document";
  */
 export function flattenPdf(pdf: PdfDocument): void {
   for (const page of pdf.list.pages) {
-    page.annotations.flatten();
+    flattenAnnotations(page);
   }
 
   // Viewers draw fields after all comments, wherever the page has them in its list

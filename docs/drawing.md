@@ -365,7 +365,7 @@ for (const page of pdf.pages) {
 ## Groups and layers
 
 ```ts
-const draft = pdf.layers.add("Draft", { print: false });
+const draft = addLayer(pdf, "Draft", { print: false });
 
 drawGroup(page, { x: 100, y: 100, rotate: 45, layer: draft }, group => {
   drawRectangle(group, { x: 0, y: 0, width: 50, height: 50 });
@@ -395,9 +395,9 @@ A hidden layer is still in the file, and everyone can show it again. `flattenLay
 the rest a part of the pages, without layers:
 
 ```ts
-import { flattenLayers } from "kradat";
+import { flattenLayers, getLayer } from "kradat";
 
-const prices = pdf.layers.get("Prices");
+const prices = getLayer(pdf, "Prices");
 
 if (prices) {
   prices.visible = false;

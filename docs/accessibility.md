@@ -108,11 +108,11 @@ A footnote is a `Note`. It is at the end of the page, but belongs to its paragra
 ```ts
 const pdf = createPdf({ tagged: true });
 const page = addPage(pdf);
-const price = pdf.tags.add("P");
+const price = addTag(pdf.tags, "P");
 const { width } = drawText(page, "It costs 120 baht", { x: 40, y: 40, font, tag: price });
 
-drawText(page, "1", { x: 40 + width, y: 38, size: 7, font, tag: price.add("Reference") });
-drawText(page, "1 With tax", { x: 40, y: 780, size: 8, font, tag: price.add("Note") });
+drawText(page, "1", { x: 40 + width, y: 38, size: 7, font, tag: addTag(price, "Reference") });
+drawText(page, "1 With tax", { x: 40, y: 780, size: 8, font, tag: addTag(price, "Note") });
 ```
 
 ## The tags
@@ -146,8 +146,8 @@ tags yourself, and draw into them:
 
 ```ts
 const pdf = createPdf({ tagged: true });
-const contents = pdf.tags.add("Sect");
-const paragraph = pdf.tags.add("P");
+const contents = addTag(pdf.tags, "Sect");
+const paragraph = addTag(pdf.tags, "P");
 let rest = longText;
 
 // It goes on on the next page, but is one paragraph
@@ -158,7 +158,7 @@ while (rest) {
 }
 
 // It is drawn last, but read first
-drawText(addPage(pdf, { at: 0 }), "Contents", { x: 40, y: 40, font, tag: contents.add("H1") });
+drawText(addPage(pdf, { at: 0 }), "Contents", { x: 40, y: 40, font, tag: addTag(contents, "H1") });
 ```
 
 `pdf.tags` is what all tags are in. Each tag has `add()` for those inside of it.
@@ -176,7 +176,7 @@ drawText(page, ["Pay on ", { text: "our page", link }], { x: 40, y: 40, font });
 addTextField(pdf, "name", {
   ...{ page, x: 40, y: 80, width: 200, height: 20 },
   label: "Your name",
-  tag: pdf.tags.add("P"),
+  tag: addTag(pdf.tags, "P"),
 });
 ```
 
@@ -185,11 +185,11 @@ Something else that leads somewhere, such as a picture, is in a tag that you add
 ```ts
 const pdf = createPdf({ tagged: true });
 const page = addPage(pdf);
-const tag = pdf.tags.add("Link");
+const tag = addTag(pdf.tags, "Link");
 const place = { x: 40, y: 40, width: 60 };
-const box = drawImage(page, logo, { ...place, tag: tag.add("Figure"), alt: "Our company" });
+const box = drawImage(page, logo, { ...place, tag: addTag(tag, "Figure"), alt: "Our company" });
 
-page.annotations.addLink(box, { url: "https://example.com" }, { tag });
+addLink(page, box, { url: "https://example.com" }, { tag });
 ```
 
 The `contents` of a link say where it leads to. By default, that is the web address, or the text that leads to a page.

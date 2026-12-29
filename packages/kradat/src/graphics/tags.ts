@@ -13,7 +13,7 @@ import {
   type PdfArray,
   PdfDict,
   PdfName,
-  PdfRef,
+  type PdfRef,
   PdfString,
   type PdfValue,
   toDict,
@@ -200,58 +200,6 @@ export class PdfTag {
     readonly name?: TagName,
   ) {}
 
-  /**
-   * Add a tag inside of this one, behind those that it has. In a list, a row or a table of contents,
-   * everything else gets an item or a cell of its own.
-   *
-   * @param tag Its name, or an object with the name and more about it
-   */
-  add(tag: TagName | TagOptions): PdfTag {
-    const options = typeof tag === "string" ? { name: tag } : tag;
-    const { name, language } = options;
-
-    if (!isTagName(name)) {
-      throw new PdfError("invalid-use", `There is no tag "${String(name)}"`);
-    }
-
-    const { inside } = KINDS[name];
-    const { body, besides } = this.kind;
-    const Lang = language === undefined ? undefined : PdfString.ofText(language);
-
-    if (body && !besides?.includes(name)) {
-      if (name !== body) {
-        return this.body!.add(options);
-      }
-
-      if (Lang) {
-        this.body!.dict.set("Lang", Lang);
-      }
-
-      return this.body!;
-    }
-
-    if (!inside && isListOrRow(this.name) && !besides?.includes(name)) {
-      return this.add(KINDS[this.name].text!).add(options);
-    }
-
-    const A = attributesOf(options);
-
-    if (inside && !inside.some(other => other === this.name)) {
-      this.tree.misplaced(`The tag "${name}" has to be in ${listOf(inside)}`);
-    } else if (!inside) {
-      this.checkContent(`the tag "${name}"`);
-    }
-
-    const added = this.addElement(name, { Lang, A });
-
-    if (name === "Note") {
-      // PDF/UA asks for a name, so that what leads to it can say which one it is (ISO 14289-1, 7.9)
-      added.dict.set("ID", PdfString.ofText(this.tree.addName(`Note-${added.ref.num}`, added.ref)));
-    }
-
-    return added;
-  }
-
   /** @internal Add an element for an annotation that is in this tag. */
   forAnnotation(type: string): PdfTag {
     if (type === "Link" && this.name === "Link") {
@@ -263,7 +211,7 @@ export class PdfTag {
     }
 
     return isListOrRow(this.name)
-      ? this.add(KINDS[this.name].text!).forAnnotation(type)
+      ? addTag(this, KINDS[this.name].text!).forAnnotation(type)
       : this.addElement(type === "Widget" ? "Form" : type === "Link" ? "Link" : "Annot");
   }
 
@@ -294,7 +242,7 @@ export class PdfTag {
       tag instanceof PdfTag
         ? this.tree.own(tag)
         : tag !== undefined || alt
-          ? this.add(tag ?? "Figure")
+          ? addTag(this, tag ?? "Figure")
           : undefined;
 
     if (!own && this.leavesOut(kind)) {
@@ -353,18 +301,72 @@ export class PdfTag {
 
     const text = this === this.tree.root ? "P" : this.kind.text;
 
-    return text ? this.add(text).forText : this;
+    return text ? addTag(this, text).forText : this;
   }
 
-  private get kind(): Kind {
+  /** @internal */
+  get kind(): Kind {
     return this.name ? KINDS[this.name] : {};
   }
 
-  private get body(): PdfTag | undefined {
+  /** @internal What everything in it is in, if it cannot have that itself */
+  get body(): PdfTag | undefined {
     const { body } = this.kind;
 
     return body && (this.lazyBody ??= this.addElement(body));
   }
+}
+
+/**
+ * Add a tag inside of another one, behind those that it has. In a list, a row or a table of contents,
+ * everything else gets an item or a cell of its own.
+ *
+ * @param tag Its name, or an object with the name and more about it
+ */
+export function addTag(parent: PdfTag, tag: TagName | TagOptions): PdfTag {
+  const options = typeof tag === "string" ? { name: tag } : tag;
+  const { name, language } = options;
+
+  if (!isTagName(name)) {
+    throw new PdfError("invalid-use", `There is no tag "${String(name)}"`);
+  }
+
+  const { inside } = KINDS[name];
+  const { body, besides } = parent.kind;
+  const Lang = language === undefined ? undefined : PdfString.ofText(language);
+
+  if (body && !besides?.includes(name)) {
+    if (name !== body) {
+      return addTag(parent.body!, options);
+    }
+
+    if (Lang) {
+      parent.body!.dict.set("Lang", Lang);
+    }
+
+    return parent.body!;
+  }
+
+  if (!inside && isListOrRow(parent.name) && !besides?.includes(name)) {
+    return addTag(addTag(parent, KINDS[parent.name].text!), options);
+  }
+
+  const A = attributesOf(options);
+
+  if (inside && !inside.some(other => other === parent.name)) {
+    parent.tree.misplaced(`The tag "${name}" has to be in ${listOf(inside)}`);
+  } else if (!inside) {
+    parent.checkContent(`the tag "${name}"`);
+  }
+
+  const added = parent.addElement(name, { Lang, A });
+
+  if (name === "Note") {
+    // PDF/UA asks for a name, so that what leads to it can say which one it is (ISO 14289-1, 7.9)
+    added.dict.set("ID", PdfString.ofText(parent.tree.addName(`Note-${added.ref.num}`, added.ref)));
+  }
+
+  return added;
 }
 
 /** Names as they are in a sentence */

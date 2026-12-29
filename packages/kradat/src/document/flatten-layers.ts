@@ -1,6 +1,6 @@
 /** Makes what layers show a part of the pages, and removes what they hide (ISO 32000-1, 8.11). */
 
-import { removeAll } from "../annotations/annotation";
+import { getAnnotations, removeAll } from "../annotations/annotation";
 import { formOf } from "../forms/form";
 import { ContentWriter } from "../graphics/content";
 import { hasLayer, LayerRules, type LayerState } from "../graphics/layer-rules";
@@ -25,7 +25,7 @@ import { ContentEditor, spacingOf } from "../text/edit-content";
 import { FontCache, type ReadOptions } from "../text/read-glyphs";
 import type { PdfDocument } from "./document";
 import { eachDict, forgetCopies, forgetObjects } from "./forget-objects";
-import type { PdfLayer } from "./layers";
+import { getLayers, type PdfLayer } from "./layers";
 import { joinContent, markOf, pageContent, pageResources } from "./page-content";
 import { drawnBy, maskOf, usedResources } from "./used-resources";
 
@@ -44,7 +44,7 @@ export interface FlattenLayersOptions {
  * @param pdf The document. Say first which of its layers are visible
  *
  * @example
- * pdf.layers.get("Prices")!.visible = false;
+ * getLayer(pdf, "Prices")!.visible = false;
  * flattenLayers(pdf);
  */
 export function flattenLayers(
@@ -53,7 +53,7 @@ export function flattenLayers(
 ): void {
   const { catalog, context, pages } = pdf;
   const { objects, tags, list } = context;
-  const all = [...pdf.layers];
+  const all = getLayers(pdf);
   const states = new Map<PdfRef, boolean>();
 
   for (const layer of layers ?? all) {
@@ -83,7 +83,7 @@ export function flattenLayers(
     // With the answers to them
     removeAll(
       page,
-      [...page.annotations].filter(({ dict }) => isHidden(dict)),
+      getAnnotations(page).filter(({ dict }) => isHidden(dict)),
     );
     flattener.flattenPage(page.dict, pageResources(page.entry));
   }
