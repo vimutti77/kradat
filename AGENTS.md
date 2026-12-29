@@ -120,6 +120,11 @@ Which package it belongs to:
 
 So nobody installs what they do not use, and `kradat` has no dependencies.
 
+A special topic is one that nothing else in `kradat` needs, such as signing. Annotations stay in `kradat`, although many
+apps never add one: form fields, bookmarks, `redact()` and copied pages need their code. That not everybody uses something
+is no reason for a package, because bundlers leave out functions. If in doubt, it stays in `kradat`: it can still get a
+package of its own when it grows.
+
 What only our own packages need from `kradat`, such as `Binary` and `readPath`, belongs to `kradat/internal`, and not to
 `index.ts`. It is not in the documentation and can change at any time, so our packages ask for exactly the same version
 of `kradat` as their own. Plugins do not use it, because others who write one cannot either.
