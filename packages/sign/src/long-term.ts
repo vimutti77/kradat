@@ -227,7 +227,7 @@ function problemWith(check: SignatureCheck, isDated: boolean): PdfError | undefi
 /**
  * What others need to check a timestamp: the certificate of the server, and what authorities say about it.
  *
- * @param trusted Certificates that the caller knows. If that of the server is one, nobody has to say anything about it
+ * @param trustedCertificates Those that the caller knows. If that of the server is one, nobody has to say anything about it
  */
 export async function evidenceForTimestamp(
   token: Uint8Array,
