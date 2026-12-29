@@ -4,19 +4,28 @@ import { bytesOf, makePdf, ONE_PAGE, streamSource, textOf } from "@kradat/test-u
 import { describe, expect, it } from "bun:test";
 
 import type { Destination } from "../annotations/destination";
-import { deref, PdfDict, PdfName, PdfRef, PdfString } from "../syntax/values";
+import { drawGroup } from "../graphics/draw-group";
+import { drawText } from "../graphics/draw-text";
+import { deref, PdfDict, PdfName, type PdfRef, PdfString } from "../syntax/values";
+import { addPagesFrom } from "./add-pages-from";
 import type { PdfBookmark, PdfBookmarks } from "./bookmarks";
-import { PdfDocument } from "./document";
+import { createPdf } from "./create";
+import type { PdfDocument } from "./document";
+import { drawPage } from "./draw-page";
+import { loadPdf } from "./load";
+import { mergePdfs } from "./merge";
+import { addPage } from "./pages";
+import { savePdf } from "./save";
 
-const reload = (pdf: PdfDocument): PdfDocument => PdfDocument.load(pdf.save());
+const reload = (pdf: PdfDocument): PdfDocument => loadPdf(savePdf(pdf));
 
 const pageSize = { width: 200, height: 100 };
 
 function withPages(count: number): PdfDocument {
-  const pdf = PdfDocument.create();
+  const pdf = createPdf();
 
   for (let i = 0; i < count; i++) {
-    pdf.addPage({ size: pageSize });
+    addPage(pdf, { size: pageSize });
   }
 
   return pdf;
@@ -99,7 +108,7 @@ describe("attachments", () => {
   });
 
   it("have the name that the file says, not that of the tree", () => {
-    const pdf = PdfDocument.load(
+    const pdf = loadPdf(
       makePdf({
         objects: {
           ...ONE_PAGE,
@@ -128,9 +137,9 @@ const titles = (list: PdfBookmarks | PdfBookmark): string =>
 
 describe("bookmarks", () => {
   it("cannot lead to pages of other documents", () => {
-    const pdf = PdfDocument.create();
-    const page = pdf.addPage();
-    const foreign = PdfDocument.create().addPage();
+    const pdf = createPdf();
+    const page = addPage(pdf);
+    const foreign = addPage(createPdf());
 
     // It was an error only when the document was saved, without a word about where it comes from
     expect(() => pdf.bookmarks.add({ title: "Page", page: foreign })).toThrow("leads to");
@@ -138,7 +147,7 @@ describe("bookmarks", () => {
       page.annotations.addLink({ x: 0, y: 0, width: 9, height: 9 }, { page: foreign }),
     ).toThrow("leads to");
     expect([pdf.bookmarks.children.length, page.annotations.size]).toEqual([0, 0]);
-    pdf.save();
+    savePdf(pdf);
   });
 
   it("lead to places and web addresses", () => {
@@ -299,7 +308,7 @@ describe("bookmarks", () => {
       9: "<</Title(e)>>",
     });
 
-    expect(titles(PdfDocument.load(endless).bookmarks)).toBe("a b c(d e)");
+    expect(titles(loadPdf(endless).bookmarks)).toBe("a b c(d e)");
 
     // Each is below the one before it, and also next to that. So each doubled the work
     const nodes = Array.from({ length: 23 }, (_, i) => i + 5);
@@ -309,7 +318,7 @@ describe("bookmarks", () => {
         nodes.map(i => [i, `<</Title(${i})/First ${i + 1} 0 R/Next ${i + 1} 0 R>>`]),
       ),
     });
-    const merged = PdfDocument.merge([shared]);
+    const merged = mergePdfs([shared]);
 
     expect(titles(merged.bookmarks).split(/\D+/)).toHaveLength(nodes.length);
   });
@@ -328,14 +337,14 @@ describe("bookmarks", () => {
   });
 
   it("add nothing to a document that is only read", () => {
-    const pdf = PdfDocument.load(makePdf({ objects: ONE_PAGE }));
+    const pdf = loadPdf(makePdf({ objects: ONE_PAGE }));
 
     expect(pdf.bookmarks.children).toEqual([]);
     expect(pdf.objects.changes().size).toBe(0);
   });
 
   it("are read in all their forms", () => {
-    const pdf = PdfDocument.load(
+    const pdf = loadPdf(
       makePdf({
         objects: {
           ...ONE_PAGE,
@@ -404,7 +413,7 @@ describe("layers", () => {
     const usage = (view: string, print: string): string =>
       `/Usage<</View<</ViewState/${view}>>/Print<</PrintState/${print}>>>>`;
     const load = (events: string): PdfDocument =>
-      PdfDocument.load(
+      loadPdf(
         makePdf({
           objects: {
             ...ONE_PAGE,
@@ -433,7 +442,7 @@ describe("layers", () => {
   });
 
   it("can be hidden unless the document says otherwise", () => {
-    const pdf = PdfDocument.load(
+    const pdf = loadPdf(
       makePdf({
         objects: {
           ...ONE_PAGE,
@@ -461,15 +470,15 @@ describe("layers", () => {
     const layer = source.layers.add("draft", { visible: false, print: true });
 
     source.layers.add("not used");
-    first.drawGroup({ layer }, group => group.drawText("draft", { x: 0, y: 20 }));
-    second.drawPage(first, { x: 0, y: 0 });
+    drawGroup(first, { layer }, group => drawText(group, "draft", { x: 0, y: 20 }));
+    drawPage(second, first, { x: 0, y: 0 });
 
-    const pdf = PdfDocument.create();
-    const page = pdf.addPage();
+    const pdf = createPdf();
+    const page = addPage(pdf);
 
-    page.drawPage(first, { x: 0, y: 0 });
-    page.drawPage(first, { x: 0, y: 200 });
-    page.drawPage(second, { x: 0, y: 400 });
+    drawPage(page, first, { x: 0, y: 0 });
+    drawPage(page, first, { x: 0, y: 200 });
+    drawPage(page, second, { x: 0, y: 400 });
 
     const { layers } = reload(pdf);
 
@@ -518,9 +527,9 @@ describe("addPagesFrom", () => {
     other.bookmarks.add({ title: "area", ...place, fit: "FitR" });
     other.bookmarks.add({ title: "height", page: other.pages[0], x: 10, fit: "FitV" });
 
-    const pdf = PdfDocument.create();
+    const pdf = createPdf();
 
-    pdf.addPagesFrom(other);
+    addPagesFrom(pdf, other);
 
     const [page] = pdf.pages;
 
@@ -536,7 +545,7 @@ describe("addPagesFrom", () => {
     pdf.attachments.add("data.xml", bytesOf("mine"));
     pdf.bookmarks.add({ title: "0", page: pdf.pages[0] });
 
-    const { pages, renamedAttachments } = pdf.addPagesFrom(source());
+    const { pages, renamedAttachments } = addPagesFrom(pdf, source());
     const saved = reload(pdf);
     const [, first, second] = saved.pages;
 
@@ -553,9 +562,9 @@ describe("addPagesFrom", () => {
   });
 
   it("brings only what belongs to the pages", () => {
-    const pdf = PdfDocument.create();
+    const pdf = createPdf();
 
-    pdf.addPagesFrom(source(), { pages: [2] });
+    addPagesFrom(pdf, source(), { pages: [2] });
 
     const saved = reload(pdf);
 
@@ -565,16 +574,16 @@ describe("addPagesFrom", () => {
   });
 
   it("can leave out the bookmarks", () => {
-    const pdf = PdfDocument.create();
+    const pdf = createPdf();
 
-    pdf.addPagesFrom(source(), { bookmarks: false });
+    addPagesFrom(pdf, source(), { bookmarks: false });
     expect(titles(pdf.bookmarks)).toBe("");
   });
 
   it("lets links by name lead to the copy", () => {
     const pdf = withPages(1);
 
-    pdf.addPagesFrom(source(), { pages: [1, 0] });
+    addPagesFrom(pdf, source(), { pages: [1, 0] });
 
     const link = deref(pdf.pages[2].dict.array("Annots")?.[0]) as PdfDict;
 
@@ -584,7 +593,7 @@ describe("addPagesFrom", () => {
 
 describe("merge", () => {
   it("makes one document of several, open or not", () => {
-    const pdf = PdfDocument.merge([withPages(2), withPages(1).save()]);
+    const pdf = mergePdfs([withPages(2), savePdf(withPages(1))]);
 
     expect(reload(pdf).pages).toHaveLength(3);
   });

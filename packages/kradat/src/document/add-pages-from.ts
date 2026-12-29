@@ -1,14 +1,16 @@
 /** Copies pages from one document to another, with what belongs to them. */
 
 import type { ObjectCopier } from "../syntax/copy";
+import { PdfError } from "../syntax/errors";
 import { readNameTree } from "../syntax/name-tree";
-import { deref, PdfDict, PdfName, PdfRef, PdfString, type PdfValue } from "../syntax/values";
+import { deref, PdfDict, PdfName, type PdfRef, PdfString, type PdfValue } from "../syntax/values";
 import type { BookmarkOptions, PdfBookmark } from "./bookmarks";
 import { copyAnnotations, type Renamed } from "./copy-annotations";
 import { copyTags } from "./copy-tags";
 import type { PdfDocument } from "./document";
 import { copyLayers } from "./layers";
-import type { PdfPage } from "./page";
+import { PdfPage } from "./page";
+import { checkIndex } from "./page-list";
 
 export interface AddPagesFromOptions {
   /** Numbers of the pages to take, counted from 0, in this order. Defaults to all */
@@ -33,18 +35,114 @@ export interface AddedPages {
   renamedFields: Renamed[];
 }
 
+/** More are too many for a message */
+const MAX_PARTS = 10;
+
+/**
+ * Copy the pages of another document to this one, with their links, comments, form fields,
+ * layers, bookmarks and numbers. Their tags come along if this document has tags, and the
+ * attachments if all pages do. Signatures do not, because they are only valid in the document that
+ * was signed.
+ *
+ * @param source The document to copy from, which stays as it is
+ */
 export function addPagesFrom(
+  pdf: PdfDocument,
+  source: PdfDocument,
+  options: AddPagesFromOptions = {},
+): AddedPages {
+  const untagged: number[] = [];
+  const added = copyPages(pdf, source, options, untagged);
+
+  warnOfUntagged(pdf, untagged);
+
+  return added;
+}
+
+/** @param untagged Gets the places of pages that need tags here, and have none */
+export function copyPages(
+  target: PdfDocument,
+  source: PdfDocument,
+  options: AddPagesFromOptions,
+  untagged: number[],
+): AddedPages {
+  const { context, list } = target;
+  const from = source.list.pages;
+  const { pages: places = [...from.keys()], at = list.pages.length } = options;
+
+  checkIndex(at, list.pages.length);
+  places.forEach(place => checkIndex(place, from.length - 1));
+
+  // From before, because a document can also get its own pages once more
+  const labels = list.numbers.with(source.list.numbers, places, at, options.continuePageLabels);
+  const added = copyAll(source, target, context.copierFrom(source.context), {
+    ...options,
+    ...{ places, at },
+  });
+
+  list.numbers.all = labels;
+
+  if (target.tagged && !source.tagged) {
+    // Nobody misses anything on an empty page
+    untagged.push(
+      ...added.pages.flatMap(({ dict }, i) =>
+        dict.has("Contents") || dict.has("Annots") ? [at + i] : [],
+      ),
+    );
+  }
+
+  return added;
+}
+
+export function warnOfUntagged({ context }: PdfDocument, pages: readonly number[]): void {
+  if (pages.length > 0) {
+    const [have, them] = pages.length === 1 ? ["has", "it"] : ["have", "them"];
+
+    context.warn(
+      new PdfError(
+        "tags",
+        `${listPages(pages)} ${have} no tags, so that screen readers leave ${them} out`,
+      ),
+      ["pages without tags"],
+    );
+  }
+}
+
+/** Such as "Pages 2 to 4, 7", from the places of pages. */
+function listPages(places: readonly number[]): string {
+  const parts: Array<[from: number, to: number]> = [];
+
+  for (const place of places) {
+    const last = parts.at(-1);
+
+    if (last?.[1] === place) {
+      last[1]++;
+    } else {
+      parts.push([place + 1, place + 1]);
+    }
+  }
+
+  const shown = parts
+    .slice(0, MAX_PARTS)
+    .map(([from, to]) => (from === to ? from : `${from} to ${to}`));
+  const more = parts.length > MAX_PARTS ? " and others" : "";
+
+  return `${places.length === 1 ? "Page" : "Pages"} ${shown.join(", ")}${more}`;
+}
+
+function copyAll(
   source: PdfDocument,
   target: PdfDocument,
   copier: ObjectCopier,
-  options: AddPagesFromOptions,
-  insert: (ref: PdfRef, dict: PdfDict) => PdfPage,
+  options: AddPagesFromOptions & { places: readonly number[]; at: number },
 ): AddedPages {
-  const numbers = options.pages ?? [...source.pages.keys()];
+  const { places: numbers, at } = options;
+  const { context, list } = target;
+  const originals = source.list.pages;
   const copies = numbers.map(number => {
     const dict = new PdfDict();
 
-    return { page: source.pages[number], dict, ref: copier.to.add(dict) };
+    return { page: originals[number], dict, ref: copier.to.add(dict) };
   });
 
   // Links between the pages lead to the copies, also those to pages that come later
@@ -65,19 +163,19 @@ export function addPagesFrom(
     { source: source.form.objects, target: target.form, copier },
     options.pages === undefined,
   );
-  const at = options.at ?? target.context.pages().length;
   const copiedPages = new Map<PdfPage, PdfPage>();
-  const pages = copies.map(({ page, dict, ref }) => {
+  const pages = copies.map(({ page, dict, ref }, i) => {
     resolveNames(dict, source, copier);
 
-    const copy = insert(ref, dict);
+    const copy = new PdfPage(context, { ref, dict, inherited: new PdfDict() });
 
+    list.insert(copy, at + i);
     copiedPages.set(page, copy);
 
     return copy;
   });
 
-  const { pages: allPages, tags } = target.context;
+  const { tags } = context;
   const places = tags && source.context.tagPlaces;
 
   if (places) {
@@ -86,7 +184,7 @@ export function addPagesFrom(
     copyTags(
       pageCopies,
       { places, language: source.language },
-      { tree: tags, language, pages: allPages() },
+      { tree: tags, language, pages: list.pages },
       copier,
       at,
     );

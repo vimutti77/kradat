@@ -1,14 +1,22 @@
 import { bytesOf, makePdf, streamSource, textOf } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 import {
+  addPage,
   type AllowedChanges,
+  createPdf,
+  createStamp,
+  drawText,
+  loadPdf,
   PdfDict,
-  PdfDocument,
+  type PdfDocument,
   PdfName,
   type PdfRef,
   type PdfStream,
   PdfString,
   type PdfValue,
+  removePage,
+  savePdf,
+  saveSignedPdf,
 } from "kradat";
 import { readFileSync } from "node:fs";
 
@@ -35,7 +43,7 @@ const place = { x: 10, y: 10, width: 80, height: 20 };
 
 /** A form that one person has to fill in, and two have to sign */
 function makeForm(objects = OBJECTS): PdfDocument {
-  const pdf = PdfDocument.load(makePdf({ objects }));
+  const pdf = loadPdf(makePdf({ objects }));
   const [page] = pdf.pages;
 
   pdf.form.addTextField("name", { page, ...place });
@@ -57,19 +65,19 @@ async function changed(
   change: (pdf: PdfDocument) => unknown,
   { document = makeForm(), allowedChanges }: Scenario = {},
 ): Promise<SignatureCheck & { list: string[] }> {
-  const pdf = PdfDocument.load(await sign(document, { signer, field: "seller", allowedChanges }));
+  const pdf = loadPdf(await sign(document, { signer, field: "seller", allowedChanges }));
 
   await change(pdf);
 
-  const [first] = await checkSignatures(pdf.save());
+  const [first] = await checkSignatures(savePdf(pdf));
 
   return { ...first, list: first.laterChanges.map(item => Object.values(item).join(" ")).sort() };
 }
 
 const stampOf = (pdf: PdfDocument, text: string) => {
-  const stamp = pdf.createStamp({ width: 80, height: 20 });
+  const stamp = createStamp(pdf, { width: 80, height: 20 });
 
-  stamp.drawText(text, { x: 0, y: 0 });
+  drawText(stamp, text, { x: 0, y: 0 });
 
   return stamp;
 };
@@ -89,9 +97,9 @@ describe("later changes", () => {
       [["comment 1"], pdf => pdf.pages[1].annotations.addNote({ x: 0, y: 0, contents: "New" })],
       [["comment 0"], pdf => [...pdf.pages[0].annotations][0].dict.set("Contents", undefined)],
       [["comment 0"], pdf => [...pdf.pages[0].annotations][0].remove()],
-      [["page 1"], pdf => pdf.pages[1].drawText("not", { x: 60, y: 80 })],
-      [["other Pages", "page 2"], pdf => pdf.addPage()],
-      [["other Pages", "page 1"], pdf => pdf.removePage(1)],
+      [["page 1"], pdf => drawText(pdf.pages[1], "not", { x: 60, y: 80 })],
+      [["other Pages", "page 2"], pdf => addPage(pdf)],
+      [["other Pages", "page 1"], pdf => removePage(pdf.pages[1])],
       [["other Outlines"], pdf => pdf.bookmarks.add({ title: "New", page: pdf.pages[0] })],
       [["other Names"], pdf => pdf.attachments.add("new.txt", new Uint8Array(1))],
       [["other Lang"], pdf => (pdf.language = "th")],
@@ -158,7 +166,8 @@ describe("later changes", () => {
   it("can be timestamps for the whole document", async () => {
     const { list, isIntact } = await changed(
       pdf =>
-        pdf.saveSigned(
+        saveSignedPdf(
+          pdf,
           {
             size: 10,
             entries: {
@@ -254,7 +263,7 @@ describe("later changes", () => {
       [["nothing", "forms", "comments"], pdf => (pdf.info.title = "Another title")],
       [["forms", "comments"], pdf => pdf.form.fill({ name: "Mali" })],
       [["comments"], pdf => pdf.pages[0].annotations.addNote({ x: 0, y: 0, contents: "New" })],
-      [[], pdf => pdf.pages[0].drawText("not", { x: 60, y: 80 })],
+      [[], pdf => drawText(pdf.pages[0], "not", { x: 60, y: 80 })],
     ];
 
     for (const [allowed, change] of changes) {
@@ -274,13 +283,14 @@ describe("later changes", () => {
       TransformParams: params,
     });
 
-    await document.saveSigned(
+    await saveSignedPdf(
+      document,
       { field: "seller", size: 10, entries: { Reference: [reference] } },
       () => Promise.resolve(new Uint8Array(1)),
     );
     await signAs(document, "buyer");
 
-    const [first] = await checkSignatures(document.save());
+    const [first] = await checkSignatures(savePdf(document));
 
     expect(first.laterChanges).toEqual([{ type: "signature", field: "buyer" }]);
     expect(first.problems).toContain("later-changes");
@@ -366,10 +376,10 @@ describe("later changes", () => {
 
   it("are what they are without tags in a document with tags", async () => {
     const make = (): PdfDocument => {
-      const pdf = PdfDocument.create({ tagged: true });
-      const page = pdf.addPage();
+      const pdf = createPdf({ tagged: true });
+      const page = addPage(pdf);
 
-      page.drawText("Pay 100", { x: 20, y: 20 });
+      drawText(page, "Pay 100", { x: 20, y: 20 });
       pdf.form.addTextField("name", { page, ...place });
       pdf.form.addSignatureField("seller", { page, ...place });
 
@@ -379,7 +389,7 @@ describe("later changes", () => {
       [["field name"], pdf => pdf.form.fill({ name: "Mali" })],
       [["comment 0"], pdf => pdf.pages[0].annotations.addNote({ x: 9, y: 9, contents: "Hi" })],
       [["signature buyer"], pdf => signAs(pdf, "buyer")],
-      [["other StructTreeRoot", "page 0"], pdf => pdf.pages[0].drawText("0", { x: 60, y: 20 })],
+      [["other StructTreeRoot", "page 0"], pdf => drawText(pdf.pages[0], "0", { x: 60, y: 20 })],
     ];
 
     for (const [expected, change] of cases) {
@@ -445,7 +455,7 @@ describe("later changes", () => {
       // Only `seller` stays
       form?.set("Fields", (form.array("Fields") ?? []).slice(2, 3));
 
-      return PdfDocument.load(pdf.save());
+      return loadPdf(savePdf(pdf));
     };
     const filled = await changed(pdf => pdf.form.fill({ name: "Mali" }), { document: unlisted() });
     const signed = await changed(pdf => signAs(pdf, "buyer"), { document: unlisted() });
@@ -505,11 +515,11 @@ describe("later changes", () => {
 
   it("can be anything if the file is damaged", async () => {
     const file = await sign(makeForm(), { signer, field: "seller" });
-    const pdf = PdfDocument.load(file);
+    const pdf = loadPdf(file);
 
     pdf.info.title = "Another title";
 
-    const text = textOf(pdf.save());
+    const text = textOf(savePdf(pdf));
     // Every program has its own way to find the objects now
     const damaged = bytesOf(
       text.slice(0, file.length) +

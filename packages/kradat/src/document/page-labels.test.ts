@@ -3,18 +3,24 @@
 import { makePdf } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 
-import { PdfDocument } from "./document";
+import { addPagesFrom } from "./add-pages-from";
+import { createPdf } from "./create";
+import type { PdfDocument } from "./document";
+import { loadPdf } from "./load";
+import { extractPages, mergePdfs } from "./merge";
 import type { PageLabels } from "./page-labels";
+import { addPage, movePage, removePage } from "./pages";
+import { savePdf } from "./save";
 
-const reload = (pdf: PdfDocument): PdfDocument => PdfDocument.load(pdf.save());
+const reload = (pdf: PdfDocument): PdfDocument => loadPdf(savePdf(pdf));
 
 const labelsOf = (pdf: PdfDocument): string => pdf.pages.map(({ label }) => label).join(" ");
 
 function withPages(count: number, labels: readonly PageLabels[] = []): PdfDocument {
-  const pdf = PdfDocument.create();
+  const pdf = createPdf();
 
   for (let i = 0; i < count; i++) {
-    pdf.addPage({ size: { width: 200, height: 100 } });
+    addPage(pdf, { size: { width: 200, height: 100 } });
   }
 
   pdf.pageLabels = labels;
@@ -29,7 +35,7 @@ const book = (): PdfDocument => withPages(6, [{ from: 0, style: "LowerRoman" }, 
 function withTree(count: number, tree: string, ...objects: string[]): PdfDocument {
   const pages = Array.from({ length: count }, (_, i) => i + 3);
 
-  return PdfDocument.load(
+  return loadPdf(
     makePdf({
       objects: {
         1: `<</Type/Catalog/Pages 2 0 R/PageLabels ${tree}>>`,
@@ -179,11 +185,11 @@ describe("labels in files", () => {
     const merged = withTree(2, tree);
     const numbered = withTree(2, "<</Nums[0<</S/A>>2<</S/r>>]>>");
 
-    added.addPage();
+    addPage(added);
     expect(labelsOf(added)).toBe("1 2 3");
-    merged.addPagesFrom(withPages(1));
+    addPagesFrom(merged, withPages(1));
     expect(labelsOf(merged)).toBe("1 2 3");
-    numbered.addPage();
+    addPage(numbered);
     expect(labelsOf(numbered)).toBe("A B C");
   });
 
@@ -203,10 +209,10 @@ describe("labels of pages that change", () => {
     const pdf = book();
 
     // At the place of the first page of the chapter, which is the second one then
-    pdf.addPage({ at: 3 });
+    addPage(pdf, { at: 3 });
     expect(labelsOf(pdf)).toBe("i ii iii 1 2 3 4");
-    pdf.addPage({ at: 0 });
-    pdf.addPage();
+    addPage(pdf, { at: 0 });
+    addPage(pdf);
     expect(labelsOf(pdf)).toBe("i ii iii iv 1 2 3 4 5");
     expect(pdf.pageLabels.map(({ from }) => from)).toEqual([0, 4]);
   });
@@ -215,18 +221,18 @@ describe("labels of pages that change", () => {
     const pdf = book();
     const [, , , chapter, second] = pdf.pages;
 
-    pdf.removePage(1);
+    removePage(pdf.pages[1]);
     expect(labelsOf(pdf)).toBe("i ii 1 2 3");
-    pdf.removePage(chapter);
+    removePage(chapter);
     expect(second.label).toBe("1");
     expect(chapter.label).toBe("");
-    pdf.removePage(0);
-    pdf.removePage(0);
+    removePage(pdf.pages[0]);
+    removePage(pdf.pages[0]);
     // Nothing is left of the pages in front
     expect(labelsOf(pdf)).toBe("1 2");
     expect(pdf.pageLabels).toHaveLength(1);
-    pdf.removePage(0);
-    pdf.removePage(0);
+    removePage(pdf.pages[0]);
+    removePage(pdf.pages[0]);
     expect(pdf.catalog.has("PageLabels")).toBe(false);
   });
 
@@ -235,7 +241,7 @@ describe("labels of pages that change", () => {
       const pdf = book();
       const names = new Map(pdf.pages.map((page, i) => [page, "abcDEF"[i]]));
 
-      pdf.movePage(from, to);
+      movePage(pdf.pages[from], to);
 
       return pdf.pages.map(page => `${names.get(page)}${page.label}`).join(" ");
     };
@@ -268,30 +274,30 @@ describe("labels of pages that change", () => {
       return labelsOf(reload(pdf));
     };
 
-    expect(changed(pdf => pdf.movePage(3, 3))).toBe("Cover i ii Map 1 Back");
-    expect(changed(pdf => pdf.removePage(3))).toBe("Cover i ii 1 Back");
-    expect(changed(pdf => pdf.removePage(5))).toBe("Cover i ii Map 1");
+    expect(changed(pdf => movePage(pdf.pages[3], 3))).toBe("Cover i ii Map 1 Back");
+    expect(changed(pdf => removePage(pdf.pages[3]))).toBe("Cover i ii 1 Back");
+    expect(changed(pdf => removePage(pdf.pages[5]))).toBe("Cover i ii Map 1");
     expect(
       changed(pdf => {
-        pdf.removePage(5);
-        pdf.addPage();
+        removePage(pdf.pages[5]);
+        addPage(pdf);
       }),
     ).toBe("Cover i ii Map 1 2");
-    expect(changed(pdf => pdf.movePage(3, 1))).toBe("Cover i ii iii 1 Back");
-    expect(changed(pdf => pdf.movePage(3, 4))).toBe("Cover i ii 1 2 Back");
-    expect(changed(pdf => pdf.movePage(5, 2))).toBe("Cover i ii iii Map 1");
-    expect(changed(pdf => pdf.movePage(0, 5))).toBe("i ii Map 1 Back Back");
+    expect(changed(pdf => movePage(pdf.pages[3], 1))).toBe("Cover i ii iii 1 Back");
+    expect(changed(pdf => movePage(pdf.pages[3], 4))).toBe("Cover i ii 1 2 Back");
+    expect(changed(pdf => movePage(pdf.pages[5], 2))).toBe("Cover i ii iii Map 1");
+    expect(changed(pdf => movePage(pdf.pages[0], 5))).toBe("i ii Map 1 Back Back");
   });
 
   it("go on in front of another part if someone asks for it", () => {
     const pdf = book();
 
-    pdf.addPage({ at: 3, continuePageLabels: true });
+    addPage(pdf, { at: 3, continuePageLabels: true });
     expect(labelsOf(pdf)).toBe("i ii iii iv 1 2 3");
     // There is nothing in front of the first page, and only one way at other places
-    pdf.addPage({ at: 0, continuePageLabels: true });
-    pdf.addPage({ at: 6, continuePageLabels: true });
-    pdf.addPage({ continuePageLabels: true });
+    addPage(pdf, { at: 0, continuePageLabels: true });
+    addPage(pdf, { at: 6, continuePageLabels: true });
+    addPage(pdf, { continuePageLabels: true });
     expect(labelsOf(pdf)).toBe("i ii iii iv v 1 2 3 4 5");
   });
 
@@ -299,39 +305,37 @@ describe("labels of pages that change", () => {
     const options = { continuePageLabels: true };
     const pdf = book();
 
-    pdf.addPagesFrom(withPages(2), options);
+    addPagesFrom(pdf, withPages(2), options);
     expect(labelsOf(pdf)).toBe("i ii iii 1 2 3 4 5");
-    pdf.addPagesFrom(book(), { at: 1, pages: [0, 4], ...options });
+    addPagesFrom(pdf, book(), { at: 1, pages: [0, 4], ...options });
     expect(labelsOf(reload(pdf))).toBe("i ii iii iv v 1 2 3 4 5");
     // The first document of all says how the pages are numbered
-    expect(labelsOf(PdfDocument.merge([book(), book()], options))).toBe(
-      "i ii iii 1 2 3 4 5 6 7 8 9",
-    );
-    expect(labelsOf(PdfDocument.merge([withPages(1), book()], options))).toBe("1 2 3 4 5 6 7");
+    expect(labelsOf(mergePdfs([book(), book()], options))).toBe("i ii iii 1 2 3 4 5 6 7 8 9");
+    expect(labelsOf(mergePdfs([withPages(1), book()], options))).toBe("1 2 3 4 5 6 7");
     // Where a part begins, they go on with the one in front
     const other = book();
 
-    other.addPagesFrom(book(), { at: 3, pages: [4, 5], ...options });
+    addPagesFrom(other, book(), { at: 3, pages: [4, 5], ...options });
     expect(labelsOf(other)).toBe("i ii iii iv v 1 2 3");
   });
 
   it("begin with 1 in a new document if they are not kept", () => {
-    expect(labelsOf(book().extractPages([4, 5], { keepPageLabels: false }))).toBe("1 2");
-    expect(labelsOf(book().extractPages([4, 5], { keepPageLabels: true }))).toBe("2 3");
+    expect(labelsOf(extractPages(book(), [4, 5], { keepPageLabels: false }))).toBe("1 2");
+    expect(labelsOf(extractPages(book(), [4, 5], { keepPageLabels: true }))).toBe("2 3");
   });
 
   it("can begin with a page that was just added", () => {
-    const pdf = PdfDocument.create();
+    const pdf = createPdf();
 
     // Nobody knows how many pages there will be in front of a chapter
     for (const length of [2, 3, 1]) {
-      const first = pdf.addPage();
+      const first = addPage(pdf);
       const prefix = `${pdf.pageLabels.length + 1}-`;
 
       pdf.pageLabels = [...pdf.pageLabels, { from: pdf.pages.indexOf(first), prefix }];
 
       for (let i = 1; i < length; i++) {
-        pdf.addPage();
+        addPage(pdf);
       }
     }
 
@@ -341,28 +345,28 @@ describe("labels of pages that change", () => {
   it("stay as they were in another document", () => {
     const pdf = withPages(2);
 
-    pdf.addPagesFrom(book(), { pages: [1, 2, 3, 5], at: 1 });
+    addPagesFrom(pdf, book(), { pages: [1, 2, 3, 5], at: 1 });
     expect(labelsOf(pdf)).toBe("1 ii iii 1 3 2");
     expect(labelsOf(reload(pdf))).toBe("1 ii iii 1 3 2");
-    expect(labelsOf(book().extractPages([4, 5]))).toBe("2 3");
-    expect(labelsOf(PdfDocument.merge([book(), withPages(2), book()]))).toBe(
+    expect(labelsOf(extractPages(book(), [4, 5]))).toBe("2 3");
+    expect(labelsOf(mergePdfs([book(), withPages(2), book()]))).toBe(
       "i ii iii 1 2 3 1 2 i ii iii 1 2 3",
     );
   });
 
   it("count all pages if no document has others", () => {
     // Many files say that they count from 1
-    const pdf = PdfDocument.merge([withPages(2), withPages(2, [{ from: 0 }])]);
+    const pdf = mergePdfs([withPages(2), withPages(2, [{ from: 0 }])]);
 
     expect(labelsOf(pdf)).toBe("1 2 3 4");
     expect(pdf.catalog.has("PageLabels")).toBe(false);
-    expect(labelsOf(withPages(4, [{ from: 0 }]).extractPages([2, 3]))).toBe("1 2");
+    expect(labelsOf(extractPages(withPages(4, [{ from: 0 }]), [2, 3]))).toBe("1 2");
   });
 
   it("come along when a document gets its own pages again", () => {
     const pdf = book();
 
-    pdf.addPagesFrom(pdf, { at: 1 });
+    addPagesFrom(pdf, pdf, { at: 1 });
     expect(labelsOf(pdf)).toBe("i i ii iii 1 2 3 ii iii 1 2 3");
   });
 });

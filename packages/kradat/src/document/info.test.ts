@@ -3,9 +3,12 @@ import { describe, expect, it } from "bun:test";
 
 import { formatDate, parseDate } from "../syntax/date";
 import { decodeStream } from "../syntax/filters";
-import { PdfDocument } from "./document";
+import { createPdf } from "./create";
+import type { PdfDocument } from "./document";
+import { loadPdf } from "./load";
+import { savePdf } from "./save";
 
-const reload = (pdf: PdfDocument): PdfDocument => PdfDocument.load(pdf.save());
+const reload = (pdf: PdfDocument): PdfDocument => loadPdf(savePdf(pdf));
 
 const XMP = `<?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?>
 <x:xmpmeta xmlns:x="adobe:ns:meta/"><!-- a comment -->
@@ -21,7 +24,7 @@ const XMP = `<?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?>
 <?xpacket end="w"?>`;
 
 const withXmp = (info = ""): PdfDocument =>
-  PdfDocument.load(
+  loadPdf(
     makePdf({
       objects: {
         ...ONE_PAGE,
@@ -41,7 +44,7 @@ const xmpOf = (pdf: PdfDocument): string => {
 
 describe("info", () => {
   it("is written and read", () => {
-    const pdf = PdfDocument.create();
+    const pdf = createPdf();
     const date = new Date("2026-12-28T10:30:00Z");
 
     pdf.info.title = "ใบกำกับภาษี";
@@ -65,7 +68,7 @@ describe("info", () => {
   });
 
   it("is removed by undefined", () => {
-    const pdf = PdfDocument.create();
+    const pdf = createPdf();
 
     pdf.info.title = "x";
     pdf.info.title = undefined;
@@ -116,7 +119,7 @@ describe("info", () => {
   });
 
   it("can make XMP metadata of what is there", () => {
-    const pdf = PdfDocument.create();
+    const pdf = createPdf();
 
     pdf.info.title = "ก";
     pdf.info.created = new Date("2026-01-02T03:04:05Z");
@@ -132,7 +135,7 @@ describe("info", () => {
   });
 
   it("can have the properties of a standard", () => {
-    const pdf = PdfDocument.create();
+    const pdf = createPdf();
     const namespace = "urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#";
     const set = (values: Record<string, string>) =>
       pdf.info.setProperties({ namespace, prefix: "fx", description: "Factur-X <1>", values });
@@ -169,7 +172,7 @@ describe("info", () => {
   });
 
   it("does not take properties that XML cannot have", () => {
-    const { info } = PdfDocument.create();
+    const { info } = createPdf();
     const properties = { namespace: "a:b", prefix: "p", description: "", values: {} };
 
     expect(() => info.setProperties({ ...properties, prefix: "a b" })).toThrow("a b");
@@ -179,7 +182,7 @@ describe("info", () => {
   });
 
   it("survives metadata that is not XML", () => {
-    const pdf = PdfDocument.load(
+    const pdf = loadPdf(
       makePdf({
         objects: {
           ...ONE_PAGE,

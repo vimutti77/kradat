@@ -1,9 +1,16 @@
 import { makePdf, ONE_PAGE, streamSource, textOf } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 
-import { PdfDocument } from "../document/document";
+import { createPdf } from "../document/create";
+import type { PdfDocument } from "../document/document";
+import { flattenPdf } from "../document/flatten";
+import { loadPdf } from "../document/load";
 import { pageContent } from "../document/page-content";
+import { addPage } from "../document/pages";
+import { savePdf } from "../document/save";
+import { drawText, layoutText } from "../graphics/draw-text";
 import { type Box, Matrix } from "../graphics/matrix";
+import { createStamp } from "../graphics/stamp";
 import { PdfError } from "../syntax/errors";
 import { decodeStream } from "../syntax/filters";
 import { PdfDict, PdfName, PdfStream } from "../syntax/values";
@@ -17,7 +24,7 @@ function withAnnotations(
 ): PdfDocument {
   const annotations = sources.map((source, i) => [10 + i, `<</Type/Annot${source}>>`] as const);
 
-  return PdfDocument.load(
+  return loadPdf(
     makePdf({
       objects: {
         ...ONE_PAGE,
@@ -44,14 +51,14 @@ const LINE = "/Subtype/Line/Rect[0 0 200 100]/L[10 50 110 50]";
 const HIGHLIGHT = "/Subtype/Highlight/Rect[10 40 90 50]/QuadPoints[10 50 90 50 10 40 90 40]";
 
 const newPage = (rotation?: 90) =>
-  PdfDocument.create().addPage({ size: { width: 200, height: 100 }, rotation });
+  addPage(createPdf(), { size: { width: 200, height: 100 }, rotation });
 
 /** What flattening adds to an empty page */
 function flattened(pdf: PdfDocument): string[] {
   const [page] = pdf.pages;
 
   page.annotations.flatten();
-  pdf.save();
+  savePdf(pdf);
 
   return textOf(pageContent(page.dict)).split("\n").filter(Boolean);
 }
@@ -193,7 +200,7 @@ describe("adding annotations", () => {
   it("marks text that was found, on all of its lines", () => {
     const page = newPage();
 
-    page.drawText("Read this\nand that", { x: 10, y: 10 });
+    drawText(page, "Read this\nand that", { x: 10, y: 10 });
 
     const [match] = readText(page).find("this and");
     const { quads, contents, box, type } = page.annotations.addMarkup(match, {
@@ -244,7 +251,7 @@ describe("adding annotations", () => {
 
   it("gives text boxes the size that the text needs", () => {
     const page = newPage();
-    const { width, height } = PdfDocument.create().layoutText("Hello\nyou");
+    const { width, height } = layoutText(createPdf(), "Hello\nyou");
     const left = page.annotations.addTextBox("Hello\nyou", { x: 10, y: 10 });
     const right = page.annotations.addTextBox("Hello\nyou", { x: 10, y: 10, align: "right" });
 
@@ -266,14 +273,14 @@ describe("adding annotations", () => {
   });
 
   it("adds notes and stamps", () => {
-    const pdf = PdfDocument.create();
-    const page = pdf.addPage();
-    const stamp = pdf.createStamp({ width: 100, height: 50 });
+    const pdf = createPdf();
+    const page = addPage(pdf);
+    const stamp = createStamp(pdf, { width: 100, height: 50 });
 
     page.annotations.addNote({ x: 10, y: 10, contents: "Check this", author: "Mali" });
     page.annotations.addStamp(stamp, { x: 50, y: 50, width: 40, contents: "Paid" });
 
-    const [note, paid] = PdfDocument.load(pdf.save()).pages[0].annotations;
+    const [note, paid] = loadPdf(savePdf(pdf)).pages[0].annotations;
 
     expect([note.type, note.contents, note.author]).toEqual(["Text", "Check this", "Mali"]);
     expect(note.created).toBeInstanceOf(Date);
@@ -567,8 +574,8 @@ describe("answers to comments", () => {
 
 describe("changing annotations", () => {
   it("get answers, which viewers show together with them", () => {
-    const pdf = PdfDocument.create();
-    const page = pdf.addPage({ size: { width: 200, height: 100 } });
+    const pdf = createPdf();
+    const page = addPage(pdf, { size: { width: 200, height: 100 } });
     const note = page.annotations.addNote({ x: 10, y: 20, contents: "Is this right?" });
     const yes = note.reply("Yes", { author: "Mali" });
 
@@ -579,7 +586,7 @@ describe("changing annotations", () => {
     // Viewers that do not know answers would draw them over the comment
     expect(yes.box).toEqual({ x: 20, y: 30, width: 0, height: 0 });
 
-    const [saved] = PdfDocument.load(pdf.save()).pages;
+    const [saved] = loadPdf(savePdf(pdf)).pages;
     const [question, first, second, last] = saved.annotations;
 
     expect(question.replies.map(({ contents }) => contents)).toEqual(["Yes", "No"]);
@@ -592,7 +599,7 @@ describe("changing annotations", () => {
   });
 
   it("get answers also if nothing in the file can refer to them", () => {
-    const pdf = PdfDocument.load(
+    const pdf = loadPdf(
       makePdf({
         objects: {
           ...ONE_PAGE,
@@ -603,14 +610,14 @@ describe("changing annotations", () => {
 
     only(pdf).reply("Yes");
 
-    const [comment] = PdfDocument.load(pdf.save()).pages[0].annotations;
+    const [comment] = loadPdf(savePdf(pdf)).pages[0].annotations;
 
     expect(comment.replies.map(({ contents }) => contents)).toEqual(["Yes"]);
   });
 
   // Chrome and Firefox draw a sign over the comment if an answer has no look of its own
   it("get answers that have an empty look, so that no viewer draws them", () => {
-    const page = PdfDocument.create().addPage();
+    const page = addPage(createPdf());
     const answer = page.annotations.addNote({ x: 0, y: 0, contents: "Why?" }).reply("So");
     const look = answer.dict.dict("AP")?.stream("N");
 
@@ -647,7 +654,7 @@ describe("changing annotations", () => {
   });
 
   it("get no answers if they are links, or gone", () => {
-    const page = PdfDocument.create().addPage();
+    const page = addPage(createPdf());
     const link = page.annotations.addLink({ x: 0, y: 0, width: 9, height: 9 }, { url: "x:y" });
     const note = page.annotations.addNote({ x: 0, y: 0, contents: "Gone" });
 
@@ -658,15 +665,15 @@ describe("changing annotations", () => {
   });
 
   it("can have a file", () => {
-    const pdf = PdfDocument.create();
-    const page = pdf.addPage({ size: { width: 200, height: 100 } });
+    const pdf = createPdf();
+    const page = addPage(pdf, { size: { width: 200, height: 100 } });
     const data = Uint8Array.from([1, 2, 3]);
 
     page.annotations.addFile("plan.txt", data, { x: 10, y: 20, mimeType: "text/plain" });
     page.annotations.addNote({ x: 50, y: 20, contents: "Without one" });
     data.fill(0);
 
-    const saved = PdfDocument.load(pdf.save());
+    const saved = loadPdf(savePdf(pdf));
     const [comment, note] = saved.pages[0].annotations;
 
     expect(comment.type).toBe("FileAttachment");
@@ -855,8 +862,8 @@ describe("flattening annotations", () => {
 
   // Only the paper clip was left, and nothing said that the file is gone
   it("keeps files, but not the one that is asked for", () => {
-    const pdf = PdfDocument.create();
-    const { annotations } = pdf.addPage();
+    const pdf = createPdf();
+    const { annotations } = addPage(pdf);
     const data = Uint8Array.of(1, 2);
 
     annotations.addNote({ x: 0, y: 0, contents: "Here" });
@@ -879,7 +886,7 @@ describe("flattening annotations", () => {
       objects: { 20: SQUARE },
     });
 
-    pdf.flatten();
+    flattenPdf(pdf);
     expect(pdf.pages[0].annotations.size).toBe(0);
   });
 
@@ -898,7 +905,7 @@ describe("flattening annotations", () => {
     expect(page.annotations.flatten().map(({ type }) => type)).toEqual(left);
     expect([...page.annotations].map(({ type }) => type)).toEqual(["Link", ...left]);
 
-    pdf.save();
+    savePdf(pdf);
 
     // The program that made the highlight left it to viewers how it looks
     expect(textOf(pageContent(page.dict))).toContain("0 1 0 rg\n10 50 m\n90 50 l\n90 60 l");
@@ -983,9 +990,9 @@ describe("shapes that do not say how they look", () => {
 
 describe("text in an area", () => {
   it("has what is mostly in there", () => {
-    const page = PdfDocument.create().addPage();
+    const page = addPage(createPdf());
 
-    page.drawText("Name: Somchai\nCity: Trang", { x: 40, y: 40 });
+    drawText(page, "Name: Somchai\nCity: Trang", { x: 40, y: 40 });
 
     const text = readText(page);
     const [{ box }] = text.find("Trang");
@@ -998,7 +1005,7 @@ describe("text in an area", () => {
 
 it("writes the addresses of bookmarks in ASCII", () => {
   // They were written as UTF-16, which viewers do not expect in an address
-  const pdf = PdfDocument.create();
+  const pdf = createPdf();
   const { dict, url } = pdf.bookmarks.add({ title: "Map", url: "https://example.com/แผนที่" });
 
   expect(url).toBe("https://example.com/%E0%B9%81%E0%B8%9C%E0%B8%99%E0%B8%97%E0%B8%B5%E0%B9%88");

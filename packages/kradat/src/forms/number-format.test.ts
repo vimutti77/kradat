@@ -3,7 +3,8 @@
 import { makePdf, ONE_PAGE, textOf } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 
-import { PdfDocument } from "../document/document";
+import { loadPdf } from "../document/load";
+import { savePdf } from "../document/save";
 import { decodeStream } from "../syntax/filters";
 import { PdfStream } from "../syntax/values";
 import { formatNumber } from "./number-format";
@@ -96,7 +97,7 @@ describe("The format of numbers", () => {
   it("is what a field shows, and not its value", () => {
     const widget = "/Type/Annot/Subtype/Widget/Rect[0 0 100 20]";
     const script = "/AA<</F<</S/JavaScript/JS(AFNumber_Format\\(2,0,1,0,'',true\\))>>>>";
-    const pdf = PdfDocument.load(
+    const pdf = loadPdf(
       makePdf({
         objects: {
           ...ONE_PAGE,
@@ -115,7 +116,7 @@ describe("The format of numbers", () => {
     };
 
     pdf.form.fill({ a: "-1234.5", b: "1234" });
-    pdf.save();
+    savePdf(pdf);
 
     expect(pdf.form.values).toEqual({ a: "-1234.5", b: "1234" });
     expect(contentOf("a")).toContain("(1,234.50) Tj");
@@ -124,7 +125,7 @@ describe("The format of numbers", () => {
     expect(contentOf("b")).toContain("(****) Tj");
 
     pdf.form.textField("a").value = "none";
-    pdf.save();
+    savePdf(pdf);
     expect(contentOf("a")).toContain("(none) Tj");
     expect(contentOf("a")).toContain("0 g");
   });

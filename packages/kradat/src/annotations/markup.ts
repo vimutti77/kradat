@@ -2,6 +2,7 @@
 
 import type { Canvas } from "../graphics/canvas";
 import type { Color } from "../graphics/color";
+import { drawLine, drawPath } from "../graphics/draw-shapes";
 import type { Point } from "../graphics/matrix";
 import { type Reporter, reportValue } from "../syntax/errors";
 import type { Quad } from "../text/page-text";
@@ -65,7 +66,7 @@ export function drawMarkup(canvas: Canvas, quads: readonly Quad[], look: MarkupL
 
     if (style === "Highlight") {
       // The letters stay as dark as they are
-      canvas.drawPath(`${pathOf(quad)} Z`, { fill: color, opacity, blend: "Multiply" });
+      drawPath(canvas, `${pathOf(quad)} Z`, { fill: color, opacity, blend: "Multiply" });
       continue;
     }
 
@@ -78,9 +79,9 @@ export function drawMarkup(canvas: Canvas, quads: readonly Quad[], look: MarkupL
         at(i / steps, line + (i % 2 === 0 ? 0.04 : -0.04)),
       );
 
-      canvas.drawPath(pathOf(points), stroke);
+      drawPath(canvas, pathOf(points), stroke);
     } else {
-      canvas.drawLine({ from: at(0, line), to: at(1, line), ...stroke });
+      drawLine(canvas, { from: at(0, line), to: at(1, line), ...stroke });
     }
   }
 }

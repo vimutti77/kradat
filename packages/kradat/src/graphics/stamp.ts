@@ -1,16 +1,42 @@
+import type { DocumentContext } from "../document/context";
+import type { PdfDocument } from "../document/document";
 import { reportValue } from "../syntax/errors";
 import { decodeStream } from "../syntax/filters";
 import { PdfDict, PdfName, type PdfRef, PdfStream } from "../syntax/values";
 import { Canvas, type Drawable, type DrawingTarget, type PlacedLink } from "./canvas";
-import { ContentWriter, Resources } from "./content";
-import type { DrawingContext } from "./context";
+import { ContentWriter, findNoPlace, Resources } from "./content";
 import { Matrix } from "./matrix";
+
+/** Make a drawing that can be used on many pages, such as a logo or a watermark. */
+export function createStamp(
+  pdf: PdfDocument,
+  {
+    width,
+    height,
+  }: {
+    /** In points */
+    width: number;
+    /** In points */
+    height: number;
+  },
+): PdfStamp {
+  const { context } = pdf;
+
+  if (!(width > 0 && height > 0 && findNoPlace([width, height]) === undefined)) {
+    reportValue(context, `A stamp cannot be ${width} × ${height}`, ". It is empty");
+
+    return new PdfStamp(context, 0, 0);
+  }
+
+  return new PdfStamp(context, width, height);
+}
 
 /**
  * A drawing to use as often as you like: a form XObject (ISO 32000-1, 8.10). It is in the file
  * only once.
  */
 export class PdfStamp extends Canvas implements Drawable {
+  declare protected readonly kind: "stamp";
   /** The reference to its object */
   readonly ref: PdfRef;
   private readonly stream: PdfStream;
@@ -26,7 +52,7 @@ export class PdfStamp extends Canvas implements Drawable {
    * @param isLook Whether it is what a comment or a field looks like, and is on no page itself
    */
   constructor(
-    context: DrawingContext,
+    context: DocumentContext,
     readonly width: number,
     readonly height: number,
     private readonly isLook = false,
@@ -62,13 +88,6 @@ export class PdfStamp extends Canvas implements Drawable {
     return new Matrix(1 / this.width, 0, 0, -1 / this.height, 0, 1);
   }
 
-  /** @internal Draw something with a mark around it, so that programs can find and replace it. */
-  drawMarked(tag: string, draw: () => void): void {
-    this.target().out.value(PdfName.of(tag)).op("BMC");
-    draw();
-    this.target().out.op("EMC");
-  }
-
   /** @internal */
   addTextLink(link: PlacedLink): void {
     if (this.isLook) {
@@ -98,7 +117,8 @@ export class PdfStamp extends Canvas implements Drawable {
     this.stream.setData(this.written);
   }
 
-  protected target(): DrawingTarget {
+  /** @internal */
+  target(): DrawingTarget {
     const { dict, data } = this.stream;
     const resources = dict.dict("Resources") ?? new PdfDict();
 

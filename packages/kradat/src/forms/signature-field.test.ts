@@ -1,10 +1,14 @@
 import { makePdf, ONE_PAGE } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 
-import { PdfDocument } from "../document/document";
+import type { PdfDocument } from "../document/document";
+import { loadPdf } from "../document/load";
+import { savePdf } from "../document/save";
+import { drawText } from "../graphics/draw-text";
+import { createStamp } from "../graphics/stamp";
 import { readText } from "../text/read-text";
 
-const load = (): PdfDocument => PdfDocument.load(makePdf({ objects: ONE_PAGE }));
+const load = (): PdfDocument => loadPdf(makePdf({ objects: ONE_PAGE }));
 
 describe("PdfSignatureField", () => {
   it("is added for a later signature", () => {
@@ -20,7 +24,7 @@ describe("PdfSignatureField", () => {
       label: "The CEO",
     });
 
-    const again = PdfDocument.load(pdf.save());
+    const again = loadPdf(savePdf(pdf));
     const field = again.form.signatureField("ceo");
 
     expect(field.label).toBe("The CEO");
@@ -36,12 +40,12 @@ describe("PdfSignatureField", () => {
     const pdf = load();
     const [page] = pdf.pages;
     const field = pdf.form.addSignatureField("s", { page, x: 10, y: 20, width: 90, height: 30 });
-    const stamp = pdf.createStamp({ width: 180, height: 60 });
+    const stamp = createStamp(pdf, { width: 180, height: 60 });
 
-    stamp.drawText("Signed", { x: 20, y: 20, size: 20 });
+    drawText(stamp, "Signed", { x: 20, y: 20, size: 20 });
     field.setLook(stamp);
 
-    const again = PdfDocument.load(pdf.save());
+    const again = loadPdf(savePdf(pdf));
 
     again.form.flatten();
 

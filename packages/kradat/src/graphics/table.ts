@@ -4,9 +4,10 @@ import { reportValue } from "../syntax/errors";
 import type { Canvas } from "./canvas";
 import type { Color } from "./color";
 import { findNoPlace, PlaceError } from "./content";
-import type { DrawingContext } from "./context";
+import { acceptText } from "./draw-text";
 import type { Gradient } from "./gradient";
 import type { Point } from "./matrix";
+import { tagFor, takeSpace } from "./paint";
 import {
   type CellContent,
   Cells,
@@ -232,13 +233,35 @@ class RowStack {
   }
 }
 
+/**
+ * Draw a table. Gives where its rows and columns are, and the `rest` that did not fit into
+ * `height`.
+ *
+ * @param rows Lists of cells: texts, numbers, or objects for cells with a look of their own. Or the
+ * `rest` of a table on another page
+ */
 export function drawTable(
   canvas: Canvas,
-  context: DrawingContext,
-  table: readonly TableRow[] | TableRest,
+  rows: readonly TableRow[] | TableRest,
   options: TableOptions,
 ): TableLayout {
-  return new TablePage(canvas, context, table, options).draw();
+  return new TablePage(canvas, rows, options).draw();
+}
+
+/** The tag for a table. Undefined for decoration, and where nothing has tags. */
+function tagForTable(canvas: Canvas, tag?: Tag): PdfTag | undefined {
+  const { context, current, group } = canvas;
+  const { tags, autoTag } = context;
+  const above = group ? group.tag : tags?.root;
+
+  if (tag === undefined && !autoTag && above === tags?.root) {
+    return undefined;
+  }
+
+  // In a group for a table, there can be a title above it
+  const isInTable = above?.name === "Table" || above?.name === "TBody";
+
+  return tagFor(canvas, "group", current, { tag: tag ?? (isInTable ? undefined : "Table") });
 }
 
 /** As much of a table as fits on a page. */
@@ -258,7 +281,6 @@ class TablePage {
 
   constructor(
     private readonly canvas: Canvas,
-    context: DrawingContext,
     table: readonly TableRow[] | TableRest,
     private readonly options: TableOptions,
   ) {
@@ -267,8 +289,8 @@ class TablePage {
 
     this.source = isRest ? table.rows : table;
     this.last = isRest ? table.state : undefined;
-    this.reports = this.last?.reports ?? new Reports(context);
-    this.cells = new Cells(canvas, context, options, this.reports);
+    this.reports = this.last?.reports ?? new Reports(canvas.context);
+    this.cells = new Cells(canvas, options, this.reports);
     this.height = Number.isNaN(height) ? Infinity : height;
 
     if (Number.isNaN(height)) {
@@ -315,13 +337,13 @@ class TablePage {
       // Before anything is drawn, so that nothing is left of it if there is an error
       for (const { layout, reports } of rows.flatMap(({ contents }) => contents)) {
         reports.forEach(report => this.reports.report(...report));
-        canvas.accept(layout);
+        acceptText(canvas, layout);
       }
 
-      tag ??= canvas.tagForTable(options.tag);
+      tag ??= tagForTable(canvas, options.tag);
       tags = this.addTags(tag);
       drawRows(canvas, rows, { columns, tags, padding: cells.padding, options }, this.reports);
-      canvas.take({ x, y, width: sum(widths), height: this.used });
+      takeSpace(canvas, { x, y, width: sum(widths), height: this.used });
     }
 
     return {

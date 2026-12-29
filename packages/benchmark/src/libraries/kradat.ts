@@ -2,6 +2,17 @@
 
 import { harfbuzz } from "@kradat/plugin-harfbuzz";
 import * as library from "kradat";
+import {
+  addPage,
+  createPdf,
+  drawImage,
+  drawRectangle,
+  drawText,
+  flattenPdf,
+  loadPdf,
+  mergePdfs,
+  savePdf,
+} from "kradat";
 
 import {
   ARABIC,
@@ -19,7 +30,7 @@ import {
   WORD,
 } from "./tasks";
 
-const { Font, PdfDocument } = library;
+const { Font } = library;
 /** Commits from before 0.2.0 have methods instead */
 const {
   readText = (page: any) => page.readText(),
@@ -31,7 +42,7 @@ const plugins = [await harfbuzz()];
 /** From the bytes of the font on, as in an app that makes one file. */
 function write(pages: readonly string[], fontFile: Uint8Array): Uint8Array {
   // Boxes and warnings would be measured instead of letters
-  const pdf = PdfDocument.create({
+  const pdf = createPdf({
     plugins,
     onError: error => {
       throw error;
@@ -40,10 +51,10 @@ function write(pages: readonly string[], fontFile: Uint8Array): Uint8Array {
   const options = { ...PLACE, lineHeight: lineHeight / TEXT.size, font: Font.load(fontFile) };
 
   for (const text of pages) {
-    pdf.addPage().drawText(text, options);
+    drawText(addPage(pdf), text, options);
   }
 
-  return pdf.save();
+  return savePdf(pdf);
 }
 
 const tenOf = (text: string): string[] => Array.from({ length: 10 }, () => text);
@@ -52,57 +63,57 @@ export const kradat: Library = {
   name: "Kradat",
   tasks: ({ font, letters, picture, report, article, secret, chapters, form }) => ({
     "Create a file with one line": () => {
-      const pdf = PdfDocument.create();
+      const pdf = createPdf();
 
-      pdf.addPage().drawText(LINE, { x: TEXT.x, y: TEXT.y });
+      drawText(addPage(pdf), LINE, { x: TEXT.x, y: TEXT.y });
 
-      return pdf.save();
+      return savePdf(pdf);
     },
     "Write 10 pages with a font": () => write(PAGES.slice(0, 10), font()),
     "Write 10 pages of Thai": () => write(tenOf(THAI), letters()),
     "Write 10 pages of Hebrew": () => write(tenOf(HEBREW), letters()),
     "Write 10 pages of Arabic": () => write(tenOf(ARABIC), letters()),
     "Draw a table of 1000 cells": () => {
-      const pdf = PdfDocument.create();
-      const page = pdf.addPage();
+      const pdf = createPdf();
+      const page = addPage(pdf);
 
       for (const { text, ...cell } of CELLS) {
-        page.drawRectangle({ ...cell, stroke: "#999" });
-        page.drawText(text, { x: cell.x + 2, y: cell.y + 2, size: 8 });
+        drawRectangle(page, { ...cell, stroke: "#999" });
+        drawText(page, text, { x: cell.x + 2, y: cell.y + 2, size: 8 });
       }
 
-      return pdf.save();
+      return savePdf(pdf);
     },
     "Draw a PNG of 512 × 512": () => {
-      const pdf = PdfDocument.create();
+      const pdf = createPdf();
 
-      pdf.addPage().drawImage(picture(), PICTURE);
+      drawImage(addPage(pdf), picture(), PICTURE);
 
-      return pdf.save();
+      return savePdf(pdf);
     },
-    "Open 100 pages": () => PdfDocument.load(report()).pages.at(-1)!.width,
+    "Open 100 pages": () => loadPdf(report()).pages.at(-1)!.width,
     "Open 10 pages with a password": () =>
-      PdfDocument.load(secret(), { password: PASSWORD }).pages.at(-1)!.width,
+      loadPdf(secret(), { password: PASSWORD }).pages.at(-1)!.width,
     "Change the title of 100 pages": () => {
-      const pdf = PdfDocument.load(report());
+      const pdf = loadPdf(report());
 
       pdf.info.title = TITLE;
 
-      return pdf.save();
+      return savePdf(pdf);
     },
-    "Merge 10 files of 10 pages": () => PdfDocument.merge(chapters()).save(),
+    "Merge 10 files of 10 pages": () => savePdf(mergePdfs(chapters())),
     "Fill in and flatten 100 fields": () => {
-      const pdf = PdfDocument.load(form());
+      const pdf = loadPdf(form());
 
       pdf.form.fill(Object.fromEntries(FIELDS.map(({ name, value }) => [name, value])));
-      pdf.flatten();
+      flattenPdf(pdf);
 
-      return pdf.save();
+      return savePdf(pdf);
     },
     "Read the text of 20 pages": () =>
-      PdfDocument.load(article())
+      loadPdf(article())
         .pages.map(page => readText(page).text)
         .join("\n"),
-    "Find a word on 20 pages": () => findText(PdfDocument.load(article()), WORD).length,
+    "Find a word on 20 pages": () => findText(loadPdf(article()), WORD).length,
   }),
 };

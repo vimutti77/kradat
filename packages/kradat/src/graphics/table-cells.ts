@@ -3,9 +3,9 @@
 import { type PdfError, type Reporter, reportValue } from "../syntax/errors";
 import type { Canvas } from "./canvas";
 import { type Color, colorOf } from "./color";
-import type { DrawingContext } from "./context";
 import { type Gradient, isGradient } from "./gradient";
 import type { Point } from "./matrix";
+import { measure } from "./paint";
 import type { CellStyle, TableCell, TableOptions, TableRow, TableText } from "./table";
 import {
   fitText,
@@ -224,7 +224,6 @@ export class Cells {
 
   constructor(
     private readonly canvas: Canvas,
-    private readonly context: DrawingContext,
     private readonly options: TableOptions,
     private readonly reporter: Reporter,
   ) {
@@ -276,7 +275,7 @@ export class Cells {
     const drawn = draw && {
       draw,
       width,
-      height: this.canvas.measure(on => draw(on, width)).height,
+      height: measure(this.canvas, on => draw(on, width)).height,
     };
     const drawing = drawn && drawn.height <= height ? drawn : undefined;
     const lines = draw && isEmpty(text) ? 0 : layout.height;
@@ -395,7 +394,7 @@ export class Cells {
 
     return Math.max(
       isEmpty(text) ? 0 : widthOfText(text, by, options, this.contextFor(NOBODY)),
-      draw ? this.canvas.measure(on => draw(on, TRIAL_WIDTH)).width : 0,
+      draw ? measure(this.canvas, on => draw(on, TRIAL_WIDTH)).width : 0,
     );
   }
 
@@ -498,7 +497,7 @@ export class Cells {
   }
 
   private contextFor(reporter: Reporter): TextContext {
-    const { plugins, linkStyle, stopsAtMissing } = this.context;
+    const { plugins, linkStyle, stopsAtMissing } = this.canvas.context;
 
     return {
       plugins,

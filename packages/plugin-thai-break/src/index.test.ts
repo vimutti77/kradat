@@ -1,6 +1,6 @@
 import { makeTrueType } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
-import { Font, PdfDocument } from "kradat";
+import { createPdf, Font, layoutText } from "kradat";
 
 import { thaiBreak, type ThaiBreakOptions } from "./index";
 
@@ -17,9 +17,9 @@ const font = Font.load(
 
 /** The lines of a text, for a width of some letters */
 const linesOf = (text: string, width: number): string[] =>
-  PdfDocument.create({ plugins: [thaiBreak()] })
-    .layoutText(text, { font, size: 1, width })
-    .lines.map(line => line.text);
+  layoutText(createPdf({ plugins: [thaiBreak()] }), text, { font, size: 1, width }).lines.map(
+    line => line.text,
+  );
 
 const words = (text: string, options?: ThaiBreakOptions) => thaiBreak(options).findWords?.(text);
 

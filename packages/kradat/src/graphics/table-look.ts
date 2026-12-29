@@ -3,6 +3,9 @@
 import type { Reporter } from "../syntax/errors";
 import type { Canvas } from "./canvas";
 import { type Color, colorOf } from "./color";
+import { drawGroup } from "./draw-group";
+import { drawPath, drawRectangle } from "./draw-shapes";
+import { drawText } from "./draw-text";
 import { type Gradient, isGradient } from "./gradient";
 import type { Box, Point } from "./matrix";
 import type { TableLayout, TableOptions } from "./table";
@@ -67,7 +70,7 @@ export function drawRows(
   const path = lines === "none" ? "" : pathOf(areas, rows, columns, lines === "grid");
 
   if (path) {
-    canvas.drawPath(path, {
+    drawPath(canvas, path, {
       ...{ stroke: valid(stroke), strokeWidth: strokeOf({ strokeWidth }, reporter).strokeWidth },
       tag: "Artifact",
     });
@@ -132,7 +135,7 @@ function drawFills(
       }
 
       isDrawn.slice(i, end).forEach(row => row.fill(true, from, to));
-      canvas.drawRectangle({ ...boxOf(rows.slice(i, end), taken), fill, tag: "Artifact" });
+      drawRectangle(canvas, { ...boxOf(rows.slice(i, end), taken), fill, tag: "Artifact" });
     }
   }
 }
@@ -149,11 +152,11 @@ function drawContent(
   const place = { x: box.x + padding.x, y: box.y + padding.y + free, tag };
 
   if (layout.lines.some(({ fragments }) => fragments.length > 0)) {
-    canvas.drawText(layout, place);
+    drawText(canvas, layout, place);
   }
 
   if (drawing) {
-    canvas.drawGroup(place, group => drawing.draw(group, drawing.width));
+    drawGroup(canvas, place, group => drawing.draw(group, drawing.width));
   }
 }
 

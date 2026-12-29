@@ -1,18 +1,16 @@
 import type { PdfPage } from "../document/page";
-import {
-  type Drawable,
-  type EllipseOptions,
-  NO_RADIUS,
-  type Placement,
-  sizeFor,
-} from "../graphics/canvas";
+import type { Drawable, EllipseOptions, Placement } from "../graphics/canvas";
 import { type Color, componentsOf } from "../graphics/color";
 import { findNoPlace, PlaceError } from "../graphics/content";
+import { drawGroup } from "../graphics/draw-group";
+import { drawObject, sizeFor } from "../graphics/draw-image";
+import { drawPath, drawRectangle, NO_RADIUS } from "../graphics/draw-shapes";
+import { drawText } from "../graphics/draw-text";
 import { firstColor } from "../graphics/gradient";
 import { type Box, boxAround, boxToArray, Matrix, type Point } from "../graphics/matrix";
 import type { PdfStamp } from "../graphics/stamp";
 import type { PdfTag } from "../graphics/tags";
-import { layoutText, type TextContent, type TextOptions } from "../graphics/text-layout";
+import { layOut, type TextContent, type TextOptions } from "../graphics/text-layout";
 import { opacityOf, strokeOf } from "../graphics/values";
 import { PdfError } from "../syntax/errors";
 import {
@@ -249,14 +247,14 @@ export class PdfAnnotations implements Iterable<PdfAnnotation> {
       options,
       () => ({ C: [...componentsOf(color, this.page.context)], Name: PdfName.of("Note") }),
       (look, { annotation, opacity }) =>
-        look.drawGroup({ opacity }, () => {
-          look.drawPath("M 2 2 H 18 V 13 L 13 18 H 2 Z", {
+        drawGroup(look, { opacity }, () => {
+          drawPath(look, "M 2 2 H 18 V 13 L 13 18 H 2 Z", {
             fill: annotation.color,
             stroke: "#333",
             join: "round",
           });
-          look.drawPath("M 18 13 H 13 V 18", { stroke: "#333", join: "round" });
-          look.drawPath("M 5 6 H 15 M 5 9 H 15 M 5 12 H 10", { stroke: "#333" });
+          drawPath(look, "M 18 13 H 13 V 18", { stroke: "#333", join: "round" });
+          drawPath(look, "M 5 6 H 15 M 5 9 H 15 M 5 12 H 10", { stroke: "#333" });
         }),
     );
   }
@@ -286,7 +284,7 @@ export class PdfAnnotations implements Iterable<PdfAnnotation> {
         FS: context.objects.add(newFile(name, data, options, context)),
       }),
       (look, { annotation, opacity }) =>
-        look.drawPath(CLIP, { stroke: annotation.color, strokeWidth: 1.5, opacity, cap: "round" }),
+        drawPath(look, CLIP, { stroke: annotation.color, strokeWidth: 1.5, opacity, cap: "round" }),
     );
   }
 
@@ -349,7 +347,7 @@ export class PdfAnnotations implements Iterable<PdfAnnotation> {
     const { context, matrix } = this.page;
     const { strokeWidth = 1 } = strokeOf({ strokeWidth: options.strokeWidth }, context);
     const inner = (size: number | undefined) => size && Math.max(0, size - 2 * padding);
-    const layout = layoutText(
+    const layout = layOut(
       content,
       // Nothing in it can have a link, so nothing should look like one
       { ...style, width: inner(options.width), height: inner(options.height), linkStyle: false },
@@ -388,9 +386,9 @@ export class PdfAnnotations implements Iterable<PdfAnnotation> {
         BS: new PdfDict({ W: line * scaleOf(matrix) }),
       }),
       (look, { annotation, opacity }) =>
-        look.drawGroup({ opacity }, () => {
+        drawGroup(look, { opacity }, () => {
           if (fill || stroke) {
-            look.drawRectangle({
+            drawRectangle(look, {
               x: line / 2,
               y: line / 2,
               width: width - line,
@@ -401,7 +399,7 @@ export class PdfAnnotations implements Iterable<PdfAnnotation> {
             });
           }
 
-          look.drawText(layout, { x: padding - left, y: padding });
+          drawText(look, layout, { x: padding - left, y: padding });
         }),
     );
   }
@@ -491,7 +489,7 @@ export class PdfAnnotations implements Iterable<PdfAnnotation> {
   /**
    * Put a stamp on the page that people can move and remove, unlike with `drawStamp()`.
    *
-   * @param stamp What `pdf.createStamp()` has made
+   * @param stamp What `createStamp()` has made
    */
   addStamp(stamp: Drawable, options: StampOptions): PdfAnnotation {
     const { x, y, fit } = options;
@@ -503,7 +501,7 @@ export class PdfAnnotations implements Iterable<PdfAnnotation> {
       { x, y, ...size },
       options,
       () => ({}),
-      (look, { opacity }) => look.drawStamp(stamp, { x: 0, y: 0, ...size, fit, opacity }),
+      (look, { opacity }) => drawObject(look, stamp, { x: 0, y: 0, ...size, fit, opacity }),
     );
   }
 
@@ -697,7 +695,7 @@ export class PdfAnnotations implements Iterable<PdfAnnotation> {
         const draw = toLook && shapeOf(dict, toLook);
 
         if (draw) {
-          look.drawGroup({ opacity }, draw);
+          drawGroup(look, { opacity }, draw);
         }
       },
     );

@@ -2,6 +2,7 @@
 
 import type { Canvas } from "../graphics/canvas";
 import { type Color, colorFrom } from "../graphics/color";
+import { drawEllipse, drawLine, drawPath, drawRectangle } from "../graphics/draw-shapes";
 import { type Box, boxFromArray, Matrix } from "../graphics/matrix";
 import { deref, type PdfDict } from "../syntax/values";
 
@@ -78,7 +79,7 @@ export function drawFrame(canvas: Canvas, frame: Frame, isRound = false): void {
     const radius = Math.max(0, Math.min(width, height) / 2 - half);
 
     if (fill || (stroke && strokeWidth > 0)) {
-      canvas.drawEllipse({
+      drawEllipse(canvas, {
         ...middle,
         radius,
         fill,
@@ -90,7 +91,7 @@ export function drawFrame(canvas: Canvas, frame: Frame, isRound = false): void {
   }
 
   if (fill) {
-    canvas.drawRectangle({ x: 0, y: 0, width, height, fill });
+    drawRectangle(canvas, { x: 0, y: 0, width, height, fill });
   }
 
   if (style === "beveled" || style === "inset") {
@@ -104,9 +105,9 @@ export function drawFrame(canvas: Canvas, frame: Frame, isRound = false): void {
   if (style === "underline") {
     const y = height - half;
 
-    canvas.drawLine({ from: { x: 0, y }, to: { x: width, y }, stroke, strokeWidth });
+    drawLine(canvas, { from: { x: 0, y }, to: { x: width, y }, stroke, strokeWidth });
   } else {
-    canvas.drawRectangle({
+    drawRectangle(canvas, {
       ...{ x: half, y: half, width: width - strokeWidth, height: height - strokeWidth },
       ...{ stroke, strokeWidth, dash },
     });
@@ -119,11 +120,13 @@ function drawRelief(canvas: Canvas, { width, height, strokeWidth: w, style }: Fr
     style === "beveled" ? [{ gray: 1 }, { gray: 0.6 }] : [{ gray: 0.5 }, { gray: 0.75 }];
   const [right, bottom] = [width - w, height - w];
 
-  canvas.drawPath(
+  drawPath(
+    canvas,
     `M ${w} ${bottom} V ${w} H ${right} L ${right - w} ${2 * w} H ${2 * w} V ${bottom - w} Z`,
     { fill: light },
   );
-  canvas.drawPath(
+  drawPath(
+    canvas,
     `M ${right} ${w} V ${bottom} H ${w} L ${2 * w} ${bottom - w} H ${right - w} V ${2 * w} Z`,
     { fill: dark },
   );

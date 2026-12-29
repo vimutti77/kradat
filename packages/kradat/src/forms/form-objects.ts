@@ -181,7 +181,7 @@ export class FormObjects {
 
   private isOn(page: PdfPage, widget: PdfDict): boolean {
     return (
-      this.context.pages().includes(page) &&
+      this.context.list.pages.includes(page) &&
       (page.dict.array("Annots") ?? []).some(item => deref(item) === widget)
     );
   }
@@ -191,7 +191,7 @@ export class FormObjects {
     if (!this.places) {
       this.places = new Map();
 
-      for (const page of this.context.pages()) {
+      for (const page of this.context.list.pages) {
         for (const dict of dictsIn(page.dict.array("Annots"))) {
           if (dict.name("Subtype") === "Widget") {
             this.places.set(dict, page);

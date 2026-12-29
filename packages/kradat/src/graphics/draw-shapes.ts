@@ -1,0 +1,245 @@
+import { PdfError, reportValue } from "../syntax/errors";
+import { type PdfRef, PdfStream } from "../syntax/values";
+import type {
+  Canvas,
+  DrawingTarget,
+  EllipseOptions,
+  LineOptions,
+  PathOptions,
+  RectangleOptions,
+  ShapeOptions,
+} from "./canvas";
+import type { Color } from "./color";
+import { ContentWriter, PlaceError } from "./content";
+import { type Gradient, isGradient, PlacedGradient } from "./gradient";
+import { type Box, boxAround, Matrix } from "./matrix";
+import { decoration, LEFT_OUT, newTarget, paint } from "./paint";
+import { PathWriter } from "./path";
+import { isPattern, type Pattern, patternDict } from "./pattern";
+import { setColor, setStroke } from "./stroke";
+import { strokeOf } from "./values";
+
+export const NO_RADIUS = "An ellipse needs a radius, or both radiusX and radiusY";
+
+/** Draw a rectangle, also one with round corners. */
+export function drawRectangle(
+  canvas: Canvas,
+  { x, y, width, height, radius, ...options }: RectangleOptions,
+): void {
+  paint(canvas, "shape", { x, y, ...options }, target =>
+    drawShape(canvas, target, options, path => path.rectangle(x, y, width, height, radius)),
+  );
+}
+
+/** Draw a circle or an ellipse around `x` and `y`. */
+export function drawEllipse(
+  canvas: Canvas,
+  { x, y, radius, radiusX, radiusY, ...options }: EllipseOptions,
+): void {
+  const [rx, ry] = [radiusX ?? radius, radiusY ?? radius];
+
+  if (rx === undefined || ry === undefined) {
+    reportValue(canvas.context, NO_RADIUS, LEFT_OUT);
+
+    return;
+  }
+
+  paint(canvas, "shape", { x, y, ...options }, target =>
+    drawShape(canvas, target, options, path => path.ellipse(x, y, rx, ry)),
+  );
+}
+
+/** Draw a line from one point to another. */
+export function drawLine(canvas: Canvas, { from, to, ...given }: LineOptions): void {
+  const { context } = canvas;
+
+  paint(canvas, "shape", given, target => {
+    const options = strokeOf(given, context);
+    const { stroke = "#000", strokeWidth } = options;
+    const box = grow(boxAround([from, to]), strokeWidth);
+    const color = isGradient(stroke) ? context.gradients.place(stroke, box) : stroke;
+
+    setStroke(target, context, options, color ?? "#000");
+    new PathWriter(target.out).move(from.x, from.y).line(to.x, to.y);
+    target.out.op("S");
+
+    return box;
+  });
+}
+
+/**
+ * Draw the path of an SVG, such as `M 0 0 L 10 0 L 5 8 Z`.
+ *
+ * @param path What the attribute `d` of a `<path>` has
+ */
+export function drawPath(canvas: Canvas, path: string, options: PathOptions = {}): void {
+  const { x = 0, y = 0, scale = 1 } = options;
+  const outline = outlineOf(canvas, path);
+
+  paint(canvas, "shape", { ...options, x, y }, target => {
+    const matrix = Matrix.scale(scale).then(Matrix.translate(x, y));
+
+    if (x !== 0 || y !== 0 || scale !== 1) {
+      target.out.transform(matrix);
+    }
+
+    const inside = { ...target, matrix: matrix.then(target.matrix) };
+    const box = drawShape(canvas, inside, options, outline);
+
+    return box && matrix.applyToBox(box);
+  });
+}
+
+/** What writes the path of an SVG, or as much of it as can be read. */
+function outlineOf({ context }: Canvas, path: string): (writer: PathWriter) => void {
+  // With a gradient, it is written more than once
+  let isKnown = false;
+
+  return writer => {
+    try {
+      writer.svg(path);
+    } catch (error) {
+      if (!(error instanceof PdfError) || error instanceof PlaceError) {
+        throw error;
+      }
+
+      if (!isKnown) {
+        isKnown = true;
+        context.report(error, [error.message], ". It is drawn up to there, as in browsers");
+      }
+    }
+  };
+}
+
+/** Draw the area and the line of an outline (8.5.3). Gives the box that it is in, if there is anything. */
+function drawShape(
+  canvas: Canvas,
+  target: DrawingTarget,
+  given: ShapeOptions & { fillRule?: "nonzero" | "evenodd" },
+  outline: (path: PathWriter) => void,
+): Box | undefined {
+  const { out, resources } = target;
+  const { context } = canvas;
+  const { gradients } = context;
+  const options = given.stroke ? strokeOf(given, context) : given;
+  const { strokeWidth, fillRule } = options;
+  const evenOdd = fillRule === "evenodd" ? "*" : "";
+  // Colors come before the outline, and a gradient has to know where that is
+  const placeIn = (color: Color | Gradient | undefined, line = 0) =>
+    color && isGradient(color) ? gradients.place(color, grow(boxOf(outline), line)) : color;
+  const area = options.fill ?? (options.stroke ? undefined : "#000");
+  const stroke = placeIn(options.stroke, strokeWidth ?? 1);
+  let fill =
+    area && isPattern(area)
+      ? addPattern(canvas, area, target.matrix, boxOf(outline))
+      : placeIn(area);
+
+  if (fill instanceof PlacedGradient) {
+    // A gradient has no edge of its own, so it needs a frame (8.7.4.2)
+    const frame = new PathWriter(out.op("q"));
+
+    outline(frame);
+
+    // Without a frame, it would go over all of the page
+    if (frame.isEmpty) {
+      return undefined;
+    }
+
+    out.op(`W${evenOdd}`).op("n");
+    out
+      .transform(fill.matrix)
+      .op("sh", `/${resources.nameOf("Shading", fill.ref)}`)
+      .op("Q");
+
+    if (!stroke) {
+      return frame.box;
+    }
+
+    fill = undefined;
+  }
+
+  if (!fill && !stroke) {
+    return boxOf(outline);
+  }
+
+  if (fill) {
+    setColor(target, context, fill, "fill");
+  }
+
+  if (stroke) {
+    setStroke(target, context, options, stroke);
+  }
+
+  const path = new PathWriter(out);
+
+  outline(path);
+
+  if (path.isEmpty) {
+    return undefined;
+  }
+
+  out.op(fill && stroke ? `B${evenOdd}` : fill ? `f${evenOdd}` : "S");
+
+  return stroke ? grow(path.box, strokeWidth) : path.box;
+}
+
+/**
+ * Draw what a pattern repeats. Undefined if its size makes that impossible.
+ *
+ * @param toContent From the units of the shape to those that the content around it starts with. The
+ *   pattern is in those (8.7.3.1)
+ */
+function addPattern(
+  canvas: Canvas,
+  pattern: Pattern,
+  toContent: Matrix,
+  shape: Box,
+): PdfRef | undefined {
+  const { context } = canvas;
+  const { pattern: draw, width, height, x = 0, y = 0 } = pattern;
+
+  if (!(width > 0 && height > 0 && width < Infinity && height < Infinity)) {
+    const message = `A pattern cannot be ${width} × ${height} large`;
+
+    context.report(new PdfError("invalid-use", message), [message], ". It is left out");
+
+    return undefined;
+  }
+
+  if (canvas.group?.extent) {
+    // Only the shape counts for that, and nothing would use the pattern
+    return undefined;
+  }
+
+  const matrix = Matrix.translate(shape.x + x, shape.y + y).then(toContent);
+  const target = newTarget();
+  const dict = patternDict(pattern, matrix, target.resources.dict);
+  const above = canvas.group;
+
+  // One of them stands for all the others, also if it is outside of the page itself
+  canvas.group = decoration(target, Matrix.identity, { x: 0, y: 0, width, height });
+
+  try {
+    draw(canvas);
+  } finally {
+    canvas.group = above;
+  }
+
+  return context.objects.add(new PdfStream(dict, target.out.bytes));
+}
+
+function boxOf(outline: (path: PathWriter) => void): Box {
+  const path = new PathWriter(new ContentWriter());
+
+  outline(path);
+
+  return path.box;
+}
+
+/** The box with the half of a line around it that is outside. */
+const grow = ({ x, y, width, height }: Box, line = 1): Box => ({
+  x: x - line / 2,
+  y: y - line / 2,
+  width: width + line,
+  height: height + line,
+});

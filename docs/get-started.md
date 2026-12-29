@@ -15,16 +15,16 @@ With Bun, it is `bun add kradat`. You need Bun, or Node.js 22 or later.
 Save this as `bill.mjs`:
 
 ```ts
-import { PdfDocument } from "kradat";
+import { addPage, createPdf, drawText, savePdf } from "kradat";
 import { writeFileSync } from "node:fs";
 
-const pdf = PdfDocument.create();
-const page = pdf.addPage();
+const pdf = createPdf();
+const page = addPage(pdf);
 
-page.drawText("Water bill", { x: 40, y: 40, font: "Helvetica-Bold", size: 24 });
-page.drawText("Please pay $12.50 by January 31.", { x: 40, y: 80 });
+drawText(page, "Water bill", { x: 40, y: 40, font: "Helvetica-Bold", size: 24 });
+drawText(page, "Please pay $12.50 by January 31.", { x: 40, y: 80 });
 
-writeFileSync("bill.pdf", pdf.save());
+writeFileSync("bill.pdf", savePdf(pdf));
 ```
 
 Run it with `node bill.mjs` or `bun bill.mjs`, and open `bill.pdf`.
@@ -37,14 +37,14 @@ points, and 72 of them are an inch.
 This opens the bill, writes on it, and saves it under another name. Save it as `pay.mjs`, and run it in the same way:
 
 ```ts
-import { PdfDocument } from "kradat";
+import { drawText, loadPdf, savePdf } from "kradat";
 import { readFileSync, writeFileSync } from "node:fs";
 
-const pdf = PdfDocument.load(readFileSync("bill.pdf"));
+const pdf = loadPdf(readFileSync("bill.pdf"));
 
-pdf.pages[0].drawText("Paid", { x: 40, y: 110, size: 24, color: "#0a5" });
+drawText(pdf.pages[0], "Paid", { x: 40, y: 110, size: 24, color: "#0a5" });
 
-writeFileSync("paid.pdf", pdf.save());
+writeFileSync("paid.pdf", savePdf(pdf));
 ```
 
 It works with your own files too: put one next to `pay.mjs`, and write its name instead of `bill.pdf`.
@@ -54,15 +54,15 @@ It works with your own files too: put one next to `pay.mjs`, and write its name 
 A web page cannot write files, but people can download them. Only the end is different:
 
 ```ts
-import { PdfDocument } from "kradat";
+import { addPage, createPdf, drawText, savePdf } from "kradat";
 
-const pdf = PdfDocument.create();
+const pdf = createPdf();
 
-pdf.addPage().drawText("Water bill", { x: 40, y: 40, size: 24 });
+drawText(addPage(pdf), "Water bill", { x: 40, y: 40, size: 24 });
 
 const link = document.createElement("a");
 
-link.href = URL.createObjectURL(new Blob([pdf.save()], { type: "application/pdf" }));
+link.href = URL.createObjectURL(new Blob([savePdf(pdf)], { type: "application/pdf" }));
 link.download = "bill.pdf";
 link.click();
 ```

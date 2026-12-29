@@ -51,7 +51,7 @@ export function flattenLayers(
   { layers, as = "screen" }: FlattenLayersOptions = {},
 ): void {
   const { catalog, context, pages } = pdf;
-  const { objects, tags, tree } = context;
+  const { objects, tags, list } = context;
   const all = [...pdf.layers];
   const states = new Map<PdfRef, boolean>();
 
@@ -96,7 +96,7 @@ export function flattenLayers(
     flattener.flattenOther(objects.get(number));
   }
 
-  forgetObjects({ gone: flattener.lostObjects, objects, tree });
+  forgetObjects({ gone: flattener.lostObjects, objects, tree: list.tree });
 
   forgetCopies(context);
 

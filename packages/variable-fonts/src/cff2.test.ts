@@ -11,11 +11,15 @@ import {
 } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 import {
+  addPage,
+  createPdf,
   DictOp,
+  drawText,
   Font,
-  PdfDocument,
+  loadPdf,
   type PdfError,
   readText,
+  savePdf,
   type TrueTypeFont,
   u16,
   u32,
@@ -372,13 +376,15 @@ describe("CFF2 fonts", () => {
 
   it("can be in documents", () => {
     const file = makeFont({ glyphs: [[], program(5, 10, 0, 1, "Blend", "HMoveTo", 9, "HLineTo")] });
-    const pdf = PdfDocument.create();
+    const pdf = createPdf();
 
-    pdf
-      .addPage()
-      .drawText("A", { x: 10, y: 50, font: Font.load(variableFont(file, { wght: 100 })) });
+    drawText(addPage(pdf), "A", {
+      x: 10,
+      y: 50,
+      font: Font.load(variableFont(file, { wght: 100 })),
+    });
 
-    const [{ text, box }] = readText(PdfDocument.load(pdf.save()).pages[0]).lines;
+    const [{ text, box }] = readText(loadPdf(savePdf(pdf)).pages[0]).lines;
 
     expect(text).toBe("A");
     expect(box.width).toBeCloseTo((501 * 12) / 1000);

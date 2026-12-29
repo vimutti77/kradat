@@ -12,14 +12,14 @@ Bun, Node.js and browsers each do that in their own way:
 | Browser | `await input.files[0].arrayBuffer()` | A `Blob`, to download or upload     |
 
 ```ts
-import { PdfDocument } from "kradat";
+import { loadPdf, savePdf } from "kradat";
 
-const pdf = PdfDocument.load(file);
+const pdf = loadPdf(file);
 
 pdf.info.title = "Water bill";
 pdf.language = "en";
 
-const bytes = pdf.save();
+const bytes = savePdf(pdf);
 ```
 
 There is no `await` here: only [signatures](signatures.md) and the start of some plugins are asynchronous. For large files on a web page, use
@@ -37,14 +37,14 @@ There is no `await` here: only [signatures](signatures.md) and the start of some
 Pages are counted from 0.
 
 ```ts
-const pdf = PdfDocument.create();
+const pdf = createPdf();
 
-pdf.addPage(); // A4
-pdf.addPage({ size: "letter", landscape: true });
-pdf.addPage({ size: { width: mm(80), height: mm(200) }, at: 0 });
+addPage(pdf); // A4
+addPage(pdf, { size: "letter", landscape: true });
+addPage(pdf, { size: { width: mm(80), height: mm(200) }, at: 0 });
 
-pdf.movePage(0, 2);
-pdf.removePage(1);
+movePage(pdf.pages[0], 2);
+removePage(pdf.pages[1]);
 pdf.pages[0].rotation = 90;
 ```
 
@@ -60,10 +60,10 @@ Viewers can show other numbers than 1, 2, 3, such as those that are printed on t
 can go to a page by them.
 
 ```ts
-const pdf = PdfDocument.create();
+const pdf = createPdf();
 
 for (let i = 0; i < 8; i++) {
-  pdf.addPage();
+  addPage(pdf);
 }
 
 pdf.pageLabels = [
@@ -82,8 +82,8 @@ number than 1. This changes only what viewers say about the pages:
 The pages have to exist. If you do not know how many there will be, start each part when you add its first page:
 
 ```ts
-const pdf = PdfDocument.load(file);
-const first = pdf.addPage();
+const pdf = loadPdf(file);
+const first = addPage(pdf);
 
 pdf.pageLabels = [...pdf.pageLabels, { from: pdf.pages.indexOf(first), prefix: "B-" }]; // …, B-1
 ```
@@ -92,38 +92,38 @@ When you add, move or remove pages, the part that they are in gets longer or sho
 order. Where a part begins, a new page becomes the first one of it. It can also go on with the part in front:
 
 ```ts
-const pdf = PdfDocument.load(file);
+const pdf = loadPdf(file);
 
 pdf.pageLabels = [{ from: 0, style: "LowerRoman" }, { from: 1 }]; // i, 1, 2
 
-pdf.addPage({ at: 1, continuePageLabels: true }); // i, ii, 1, 2, and not i, 1, 2, 3
+addPage(pdf, { at: 1, continuePageLabels: true }); // i, ii, 1, 2, and not i, 1, 2, 3
 ```
 
 Pages of another document keep the numbers that they had there, if one of the two documents has others than
 1, 2, 3. They can also go on with the numbers that are there:
 
 ```ts
-const book = PdfDocument.load(file);
+const book = loadPdf(file);
 
 book.pageLabels = [{ from: 0, style: "LowerRoman" }, { from: 1 }]; // i, 1, 2
 
-PdfDocument.merge([book, otherFile]); // i, 1, 2, 1, 2, …
-PdfDocument.merge([book, otherFile], { continuePageLabels: true }); // i, 1, 2, 3, 4, …
+mergePdfs([book, otherFile]); // i, 1, 2, 1, 2, …
+mergePdfs([book, otherFile], { continuePageLabels: true }); // i, 1, 2, 3, 4, …
 
-book.extractPages([2]); // 2
-book.extractPages([2], { keepPageLabels: false }); // 1
+extractPages(book, [2]); // 2
+extractPages(book, [2], { keepPageLabels: false }); // 1
 ```
 
 ## Merge and split
 
 ```ts
-const all = PdfDocument.merge([file, otherFile]);
+const all = mergePdfs([file, otherFile]);
 
 // Pages 2 and 3 of one document in front of another
-const { pages, renamedFields } = pdf.addPagesFrom(PdfDocument.load(file), { pages: [1, 2], at: 0 });
+const { pages, renamedFields } = addPagesFrom(pdf, loadPdf(file), { pages: [1, 2], at: 0 });
 
 // A new document from some of the pages
-const part = pdf.extractPages([0]);
+const part = extractPages(pdf, [0]);
 ```
 
 What comes along with the pages:
@@ -141,13 +141,13 @@ A field or an attachment gets another name if there is one with its name already
 ## Protect with a password
 
 ```ts
-pdf.protect({
+protectPdf(pdf, {
   userPassword: "to open it",
   ownerPassword: "to change it",
   permissions: { copy: false, print: false },
 });
 
-const copy = PdfDocument.load(pdf.save(), { password: "to open it" });
+const copy = loadPdf(savePdf(pdf), { password: "to open it" });
 
 copy.protection; // { permissions: { copy: false, … }, isOwner: false }
 ```
@@ -163,7 +163,7 @@ A black box over a name hides nothing: the text below it can still be copied. `r
 of pages, and covers them after that:
 
 ```ts
-import { findText, redact } from "kradat";
+import { findText, redact, savePdf } from "kradat";
 
 // On all pages
 redact(findText(pdf, /\d{3}-\d{2}-\d{4}/));
@@ -171,7 +171,7 @@ redact(findText(pdf, /\d{3}-\d{2}-\d{4}/));
 // A box on one page, in points, such as on a page that is only a picture
 redact(pdf.pages[0], { x: 400, y: 40, width: 150, height: 60 }, { fill: "#fff" });
 
-const file = pdf.save();
+const file = savePdf(pdf);
 ```
 
 The areas are black if you set no other `fill`. With `fill: false` nothing covers them. Then you see what `redact()` leaves
@@ -271,7 +271,7 @@ What a caller can cause is a `PdfError`. Its `code` tells [the cases](api.md#err
 
 ```ts
 try {
-  PdfDocument.load(protectedFile);
+  loadPdf(protectedFile);
 } catch (error) {
   if (error instanceof PdfError && error.code === "password") {
     console.log("Ask for the password");
@@ -295,7 +295,7 @@ To decide yourself, and to send the warnings to your log, use `onError`. If you 
 Kradat goes on:
 
 ```ts
-const pdf = PdfDocument.load(formFile, {
+const pdf = loadPdf(formFile, {
   onError: error => {
     if (error.code === "standard") {
       throw error;
@@ -333,7 +333,7 @@ Kradat makes documents, but does not show them. Browsers can do that, in a frame
 ```ts
 const frame = document.createElement("iframe");
 
-frame.src = URL.createObjectURL(new Blob([pdf.save()], { type: "application/pdf" }));
+frame.src = URL.createObjectURL(new Blob([savePdf(pdf)], { type: "application/pdf" }));
 document.body.append(frame);
 ```
 
@@ -342,6 +342,7 @@ Each browser has buttons of its own around the document, and those of phones oft
 your own buttons around it. Install `pdfjs-dist`, and give it the bytes:
 
 ```ts
+import { savePdf } from "kradat";
 import { getDocument, GlobalWorkerOptions } from "pdfjs-dist";
 
 // Here is how tools such as Vite find the other half of it, which runs in a thread of its own
@@ -352,7 +353,7 @@ const canvas = document.createElement("canvas");
 const scale = 1.5;
 
 async function show() {
-  const shown = await getDocument({ data: pdf.save() }).promise;
+  const shown = await getDocument({ data: savePdf(pdf) }).promise;
   // It counts pages from 1
   const page = await shown.getPage(1);
   const viewport = page.getViewport({ scale });
@@ -371,7 +372,7 @@ the page again:
 
 ```ts
 canvas.onclick = async ({ offsetX, offsetY }) => {
-  pdf.pages[0].drawText("Approved", { x: offsetX / scale, y: offsetY / scale });
+  drawText(pdf.pages[0], "Approved", { x: offsetX / scale, y: offsetY / scale });
   await show();
 };
 ```
@@ -389,10 +390,10 @@ goes on.
 The worker gets bytes, and sends bytes back. This is a file `pdf-worker.ts`:
 
 ```ts
-import { PdfDocument } from "kradat";
+import { mergePdfs, savePdf } from "kradat";
 
 self.onmessage = ({ data: files }) => {
-  const bytes = PdfDocument.merge(files).save();
+  const bytes = savePdf(mergePdfs(files));
 
   self.postMessage(bytes);
 };

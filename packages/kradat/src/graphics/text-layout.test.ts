@@ -5,7 +5,7 @@ import { Font } from "../fonts/font";
 import type { FontFeatures } from "../fonts/shaping";
 import { PluginSet } from "../plugins/plugins";
 import { breakLines, breakLinesInParts, charactersOf } from "./line-break";
-import { layoutText, type TextContent, type TextContext, type TextOptions } from "./text-layout";
+import { layOut, type TextContent, type TextContext, type TextOptions } from "./text-layout";
 
 /** Every letter is as wide as the size, and a space is half of it */
 const font = Font.load(
@@ -24,7 +24,7 @@ const capitals = Font.load(
 );
 
 const layout = (content: TextContent, options: TextOptions = {}, context?: TextContext) =>
-  layoutText(content, { font, size: 10, ...options }, context);
+  layOut(content, { font, size: 10, ...options }, context);
 const linesOf = (content: TextContent, options: TextOptions = {}): string[] =>
   layout(content, options).lines.map(({ text }) => text);
 
@@ -135,7 +135,7 @@ describe("charactersOf letters that are written as one", () => {
   });
 });
 
-describe("layoutText", () => {
+describe("layOut", () => {
   it("measures text", () => {
     const { width, height, lines } = layout("ab c", { lineHeight: 1.5 });
 
@@ -341,8 +341,8 @@ describe("layoutText", () => {
       },
     ]);
 
-    layoutText("a", { font }, { plugins });
-    layoutText("a", { font, letterSpacing: 1, features: { tnum: true } }, { plugins });
+    layOut("a", { font }, { plugins });
+    layOut("a", { font, letterSpacing: 1, features: { tnum: true } }, { plugins });
     expect(seen).toEqual([undefined, undefined, false, true]);
   });
 
@@ -367,7 +367,7 @@ describe("layoutText", () => {
         createShaper: () => ({ shape: text => [{ glyph: 2, text, advance: 700 }] }),
       },
     ]);
-    const { width, lines } = layoutText("ffi", { font, size: 10 }, { plugins });
+    const { width, lines } = layOut("ffi", { font, size: 10 }, { plugins });
 
     expect(width).toBe(7);
     expect(lines[0].fragments[0].glyphs).toEqual([{ glyph: 2, text: "ffi", advance: 700 }]);
@@ -387,7 +387,7 @@ describe("Text from right to left", () => {
     ]),
   );
   const lay = (content: TextContent, options: TextOptions = {}) =>
-    layoutText(content, { font: twoWays, size: 10, ...options });
+    layOut(content, { font: twoWays, size: 10, ...options });
   /** The glyphs of each line, from left to right */
   const seen = (content: TextContent, options: TextOptions = {}): string[] =>
     lay(content, options).lines.map(({ fragments }) =>
@@ -527,7 +527,7 @@ describe("Text from right to left", () => {
     const join = (content: TextContent, options: TextOptions = {}) => {
       asked.length = 0;
 
-      return layoutText(content, { font: twoWays, size: 10, ...options }, { plugins }).lines;
+      return layOut(content, { font: twoWays, size: 10, ...options }, { plugins }).lines;
     };
 
     it("tells the plugin what is around a part of a word", () => {

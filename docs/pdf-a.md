@@ -13,14 +13,14 @@ npm install kradat @kradat/standards
 
 ```ts
 import { verifyStandards } from "@kradat/standards";
-import { Font, PdfDocument } from "kradat";
+import { addPage, createPdf, drawText, Font, savePdf } from "kradat";
 
-const pdf = PdfDocument.create();
+const pdf = createPdf();
 
-pdf.addPage().drawText("Invoice 42", { x: 40, y: 40, font: Font.load(fontFile) });
+drawText(addPage(pdf), "Invoice 42", { x: 40, y: 40, font: Font.load(fontFile) });
 verifyStandards(pdf, ["PDF/A-3u"], { title: "Invoice 42" });
 
-const bytes = pdf.save();
+const bytes = savePdf(pdf);
 ```
 
 Call `verifyStandards()` when everything is drawn. It adds what the standard asks for. If there is something in the
@@ -32,7 +32,7 @@ you can save a file that everyone can open, but that **does not say that it is P
 office would be the first to notice. The result tells you:
 
 ```ts
-const pdf = PdfDocument.load(file, { onError: error => console.log(error.message) });
+const pdf = loadPdf(file, { onError: error => console.log(error.message) });
 const passed = verifyStandards(pdf, ["PDF/A-3u"]);
 
 if (!passed.includes("PDF/A-3u")) {
@@ -117,14 +117,14 @@ true.
 program that the file comes from has to make it anew.
 
 ```ts
-const pdf = PdfDocument.load(contractFile, {
+const pdf = loadPdf(contractFile, {
   onError: error => console.log(error.message),
 });
 
 console.log(pdf.standards);
 
 verifyStandards(pdf, ["PDF/A-2u"]);
-pdf.save({ incremental: false });
+savePdf(pdf, { incremental: false });
 ```
 
 If a file should no longer say anything, use an empty list: `verifyStandards(pdf, [])`.

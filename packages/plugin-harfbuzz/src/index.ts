@@ -34,7 +34,7 @@ let engine: Promise<HarfBuzz> | undefined;
  * itself. HarfBuzz is a part of the package, and only has to be started.
  *
  * @example
- * const pdf = PdfDocument.create({ plugins: [await harfbuzz()] });
+ * const pdf = createPdf({ plugins: [await harfbuzz()] });
  */
 export async function harfbuzz(): Promise<PdfPlugin> {
   engine ??= HarfBuzz.start();

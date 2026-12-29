@@ -25,15 +25,21 @@ export type {
 export type { Destination, DestinationFit } from "./annotations/destination";
 export type { MarkupStyle } from "./annotations/markup";
 export type { LinkTarget } from "./annotations/target";
-export type { AllowedChanges, SignatureOptions, SignBytes } from "./document/save-signed";
-export type { AddPagesFromOptions, AddedPages } from "./document/add-pages-from";
+export {
+  type AllowedChanges,
+  saveSignedPdf,
+  type SignatureOptions,
+  type SignBytes,
+} from "./document/save-signed";
+export { type AddedPages, addPagesFrom, type AddPagesFromOptions } from "./document/add-pages-from";
 export type { PdfAttachments } from "./document/attachments";
 export type { PdfInfo } from "./document/info";
-export type {
-  ArchiveStandard,
-  CheckedDocument,
-  PdfStandard,
-  StandardCheck,
+export {
+  type ArchiveStandard,
+  type CheckedDocument,
+  claimStandards,
+  type PdfStandard,
+  type StandardCheck,
 } from "./document/standards";
 export type { PropertySet } from "./document/xmp";
 export { flattenLayers, type FlattenLayersOptions } from "./document/flatten-layers";
@@ -43,15 +49,20 @@ export type { BookmarkOptions, PdfBookmark, PdfBookmarks } from "./document/book
 export type { PdfPage, Rotation } from "./document/page";
 export type { PageLabels, PageLabelStyle } from "./document/page-labels";
 export { inch, mm, type PageSize, type PageSizeName } from "./document/page-size";
+export type { PdfDocument, Protection } from "./document/document";
+export { createPdf, type CreateOptions } from "./document/create";
+export { type LoadOptions, loadPdf } from "./document/load";
 export {
-  type AddPageOptions,
-  type CreateOptions,
-  type LoadOptions,
-  PdfDocument,
-  type Protection,
+  extractPages,
+  type ExtractPagesOptions,
   type MergeOptions,
-  type SaveOptions,
-} from "./document/document";
+  mergePdfs,
+} from "./document/merge";
+export { addPage, type AddPageOptions, movePage, removePage } from "./document/pages";
+export { drawPage } from "./document/draw-page";
+export { flattenPdf } from "./document/flatten";
+export { protectPdf, unprotectPdf } from "./document/protect";
+export { savePdf, type SaveOptions } from "./document/save";
 export type {
   ButtonAction,
   PrintAction,
@@ -107,16 +118,22 @@ export { PdfImage } from "./graphics/image";
 export type { ImageFile, ImageFileOptions } from "./graphics/image-file";
 export { type PageImage, readImages } from "./graphics/page-image";
 export { type Box, Matrix, type Point } from "./graphics/matrix";
-export type { PdfStamp } from "./graphics/stamp";
-export type {
-  CellStyle,
-  TableCell,
-  TableColumn,
-  TableLayout,
-  TableOptions,
-  TableRest,
-  TableRow,
-  TableText,
+export { createStamp, type PdfStamp } from "./graphics/stamp";
+export { drawGroup } from "./graphics/draw-group";
+export { drawImage, drawStamp } from "./graphics/draw-image";
+export { drawEllipse, drawLine, drawPath, drawRectangle } from "./graphics/draw-shapes";
+export { drawText, layoutText } from "./graphics/draw-text";
+export { reportError, reportWarning } from "./graphics/report";
+export {
+  type CellStyle,
+  drawTable,
+  type TableCell,
+  type TableColumn,
+  type TableLayout,
+  type TableOptions,
+  type TableRest,
+  type TableRow,
+  type TableText,
 } from "./graphics/table";
 export type {
   ListNumbering,

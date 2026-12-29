@@ -1,4 +1,12 @@
-import { type AllowedChanges, type PdfDocument, PdfError, PdfName, PdfString } from "kradat";
+import {
+  type AllowedChanges,
+  type PdfDocument,
+  PdfError,
+  PdfName,
+  PdfString,
+  savePdf,
+  saveSignedPdf,
+} from "kradat";
 
 import { curveIn, fitsKey, KEY_TYPES, toFileFormat } from "./algorithms";
 import { signedAttributes, signedData } from "./cms";
@@ -59,7 +67,7 @@ export interface SignOptions {
 const LEVELS: readonly SignatureLevel[] = ["B-B", "B-T", "B-LT", "B-LTA"];
 
 /**
- * Sign a document. Gives the signed file, as `pdf.save()` does. The document goes on from there, so
+ * Sign a document. Gives the signed file, as `savePdf()` does. The document goes on from there, so
  * more signatures and later changes keep this one valid.
  *
  * @param pdf The document, with all changes that belong to it
@@ -107,7 +115,8 @@ export async function sign(
     signature: new Uint8Array(certificate.publicKey.bytes.length + 64),
   });
 
-  const file = await pdf.saveSigned(
+  const file = await saveSignedPdf(
+    pdf,
     {
       field,
       allowedChanges,
@@ -148,7 +157,7 @@ export async function sign(
   addToStore(pdf, evidence);
 
   if (level === "B-LT") {
-    return pdf.save({ incremental: true });
+    return savePdf(pdf, { incremental: true });
   }
 
   try {

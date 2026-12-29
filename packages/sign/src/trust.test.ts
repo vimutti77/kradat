@@ -1,6 +1,14 @@
 import { makePdf, ONE_PAGE } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
-import { PdfDict, PdfDocument, PdfName, PdfStream } from "kradat";
+import {
+  loadPdf,
+  PdfDict,
+  type PdfDocument,
+  PdfName,
+  PdfStream,
+  savePdf,
+  saveSignedPdf,
+} from "kradat";
 
 import {
   authority,
@@ -22,7 +30,7 @@ import { Certificate } from "./certificate";
 import { type CheckOptions, checkSignatures, type SignatureCheck } from "./check-signatures";
 import { sign, type SignOptions } from "./sign";
 
-const load = (): PdfDocument => PdfDocument.load(makePdf({ objects: ONE_PAGE }));
+const load = (): PdfDocument => loadPdf(makePdf({ objects: ONE_PAGE }));
 const NOW = new Date("2026-06-01");
 
 const root = await certify("Root", { isAuthority: true });
@@ -97,14 +105,14 @@ describe("trust", () => {
 
   it("finds the ones in between that somebody has added to the document", async () => {
     const mali = await certify("Mali", { issuer: office });
-    const pdf = PdfDocument.load(await sign(load(), { signer: mali }));
+    const pdf = loadPdf(await sign(load(), { signer: mali }));
     const certs = [office.certificate.bytes, Uint8Array.of(1, 2, 3)].map(bytes =>
       pdf.objects.add(new PdfStream(new PdfDict(), bytes)),
     );
 
     pdf.catalog.set("DSS", new PdfDict({ Certs: certs }));
 
-    const [found] = await checkSignatures(pdf.save(), {
+    const [found] = await checkSignatures(savePdf(pdf), {
       ...{ trustedCertificates: [root.certificate], checkRevocation: "none" },
     });
 
@@ -377,7 +385,8 @@ describe("trust in dates", () => {
       checkRevocation: "none",
     } as const;
     const confirmedBy = async (server: Owner): Promise<SignatureCheck[]> => {
-      const file = await PdfDocument.load(signed).saveSigned(
+      const file = await saveSignedPdf(
+        loadPdf(signed),
         {
           size: 4096,
           entries: {
@@ -403,7 +412,7 @@ describe("trust in dates", () => {
     const [afterStranger, stranger] = await confirmedBy(
       await certify("Clock 2", { extensions: forTimestamps.extensions }),
     );
-    const byFriend = await sign(PdfDocument.load(signed), {
+    const byFriend = await sign(loadPdf(signed), {
       ...{ signer: await certify("Friend", { issuer: root }), date: new Date("2021-06-01") },
     });
     const [afterFriend, friend] = await checkSignatures(byFriend, options);

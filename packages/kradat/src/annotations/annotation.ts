@@ -1,10 +1,11 @@
 import type { PdfPage } from "../document/page";
 import type { Canvas } from "../graphics/canvas";
 import { type Color, colorFrom } from "../graphics/color";
+import { drawGroup } from "../graphics/draw-group";
 import { type Box, boxFromArray, type Point } from "../graphics/matrix";
 import type { Tag } from "../graphics/tags";
 import { parseDate } from "../syntax/date";
-import { PdfDict, PdfName, PdfRef, PdfString, type PdfValue, toDict } from "../syntax/values";
+import { type PdfDict, PdfName, PdfRef, PdfString, type PdfValue, toDict } from "../syntax/values";
 import type { Quad } from "../text/page-text";
 import type { ReplyOptions } from "./annotations";
 import { drawAppearance, HIDDEN, NO_VIEW } from "./appearance";
@@ -191,7 +192,7 @@ export class PdfAnnotation {
     if (draw && this.visible) {
       const layer = dict.ref("OC");
 
-      page.drawGroup({ layer: layer && { ref: layer }, tag: this.flatTag }, draw);
+      drawGroup(page, { layer: layer && { ref: layer }, tag: this.flatTag }, draw);
     }
 
     return draw !== undefined;
@@ -223,7 +224,7 @@ export class PdfAnnotation {
     const { page, dict, opacity } = this;
     const draw = page.matrix.inverse && shapeOf(dict, page.matrix.inverse);
 
-    return draw && (canvas => canvas.drawGroup({ opacity }, draw));
+    return draw && (canvas => drawGroup(canvas, { opacity }, draw));
   }
 
   protected get opacity(): number {
@@ -248,10 +249,10 @@ export class PdfLink extends PdfAnnotation {
 
   /** Where it leads to in this document. */
   get destination(): Destination | undefined {
-    const { objects, pages } = this.page.context;
+    const { objects, list } = this.page.context;
     const catalog = objects.trailer.dict("Root");
 
-    return catalog && destinationOf(this.dict, catalog, pages());
+    return catalog && destinationOf(this.dict, catalog, list.pages);
   }
 
   /**

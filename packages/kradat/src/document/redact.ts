@@ -2,6 +2,7 @@
 
 import { removeAll } from "../annotations/annotation";
 import type { Color } from "../graphics/color";
+import { drawPath } from "../graphics/draw-shapes";
 import { boxFromArray, Matrix, type Point } from "../graphics/matrix";
 import { Region } from "../graphics/region";
 import { reportValue } from "../syntax/errors";
@@ -136,7 +137,7 @@ function redactPage(
   for (const [a, b, c, d] of quads) {
     const path = [a, b, c, d].map(({ x, y }) => `${x} ${y}`).join(" L ");
 
-    page.drawPath(`M ${path} Z`, { fill, ...(context.tags && { tag: "Artifact" as const }) });
+    drawPath(page, `M ${path} Z`, { fill, ...(context.tags && { tag: "Artifact" as const }) });
   }
 }
 

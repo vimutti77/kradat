@@ -1,3 +1,4 @@
+import type { DrawingContext } from "../graphics/context";
 import { hasLayer, type LayerContext } from "../graphics/layer-rules";
 import type { ObjectCopier } from "../syntax/copy";
 import { deref, PdfDict, PdfName, PdfRef, PdfString } from "../syntax/values";
@@ -222,6 +223,13 @@ export class PdfLayers implements Iterable<PdfLayer> {
 
     return properties;
   }
+}
+
+/** The layers of a document. Undefined if it has no catalog. */
+export function layersOf(context: DrawingContext): PdfLayers | undefined {
+  const catalog = context.objects.trailer.dict("Root");
+
+  return catalog && new PdfLayers(context, catalog);
 }
 
 /** List the layers that came with the content of another document. */

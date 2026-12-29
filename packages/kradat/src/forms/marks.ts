@@ -2,6 +2,7 @@
 
 import type { Canvas } from "../graphics/canvas";
 import type { Color } from "../graphics/color";
+import { drawEllipse, drawPath } from "../graphics/draw-shapes";
 import { drawFrame, type Frame, innerBox } from "./frame";
 
 /** The sign of a button that is on. */
@@ -50,7 +51,7 @@ export function drawButton(canvas: Canvas, frame: Frame, look: MarkLook, isOn: b
   }
 
   if (style === "circle") {
-    canvas.drawEllipse({
+    drawEllipse(canvas, {
       x: frame.width / 2,
       y: frame.height / 2,
       radius: Math.min(width, height) / 4,
@@ -63,7 +64,7 @@ export function drawButton(canvas: Canvas, frame: Frame, look: MarkLook, isOn: b
   // The signs of the font are about as high as 7 tenths of its size
   const side = look.size ? look.size * 0.7 : Math.min(width, height) * 0.85;
 
-  canvas.drawPath(SIGNS[style][1], {
+  drawPath(canvas, SIGNS[style][1], {
     x: (frame.width - side) / 2,
     y: (frame.height - side) / 2,
     scale: side / 100,

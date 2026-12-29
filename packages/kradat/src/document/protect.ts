@@ -1,0 +1,22 @@
+import { randomBytes } from "../syntax/bytes";
+import { type EncryptOptions, Security } from "../syntax/security";
+import { deref, PdfString } from "../syntax/values";
+import type { PdfDocument } from "./document";
+
+/** Protect the document with passwords, from the next time it is saved. */
+export function protectPdf(pdf: PdfDocument, options: EncryptOptions): void {
+  const { trailer } = pdf.context.objects;
+  let id = deref(trailer.array("ID")?.[0]);
+
+  if (!(id instanceof PdfString)) {
+    id = new PdfString(randomBytes(16), true);
+    trailer.set("ID", [id, id]);
+  }
+
+  pdf.security = Security.create(options, id.bytes);
+}
+
+/** Save the document without protection from now on. */
+export function unprotectPdf(pdf: PdfDocument): void {
+  pdf.security = undefined;
+}

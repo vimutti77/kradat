@@ -12,12 +12,12 @@ npm install kradat @kradat/plugin-harfbuzz
 
 ```ts
 import { harfbuzz } from "@kradat/plugin-harfbuzz";
-import { Font, PdfDocument } from "kradat";
+import { addPage, createPdf, drawText, Font } from "kradat";
 
-const pdf = PdfDocument.create({ plugins: [await harfbuzz()] });
+const pdf = createPdf({ plugins: [await harfbuzz()] });
 const font = Font.load(fontFile);
 
-pdf.addPage().drawText("مرحبا بالعالم", { x: 40, y: 40, width: 515, font });
+drawText(addPage(pdf), "مرحبا بالعالم", { x: 40, y: 40, width: 515, font });
 ```
 
 <img src="../../docs/images/more-languages.png" width="840" alt="Greetings in Arabic, Hebrew, Hindi, Bengali, Tamil, Khmer and Burmese">

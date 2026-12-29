@@ -1,14 +1,19 @@
 import { bytesOf, makeJpeg, makeProfile, readPngFile } from "@kradat/test-utils";
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 
+import { drawGroup } from "../graphics/draw-group";
+import { drawImage } from "../graphics/draw-image";
 import type { Box } from "../graphics/matrix";
-import type { PageImage } from "../graphics/page-image";
-import { readImages } from "../graphics/page-image";
+import { type PageImage, readImages } from "../graphics/page-image";
 import { writePng } from "../graphics/write-png";
 import type { PdfError } from "../syntax/errors";
 import { type DictEntries, PdfDict, PdfName, PdfStream, type PdfValue } from "../syntax/values";
-import { type CreateOptions, PdfDocument } from "./document";
+import { createPdf } from "./create";
+import type { CreateOptions } from "./create";
+import { loadPdf } from "./load";
 import type { PdfPage } from "./page";
+import { addPage } from "./pages";
+import { savePdf } from "./save";
 
 const name = (text: string): PdfName => PdfName.of(text);
 const dict = (entries: DictEntries): PdfDict => new PdfDict(entries);
@@ -23,7 +28,7 @@ const PNG = writePng({
 const JPEG = makeJpeg({ width: 30, height: 20, components: 3 });
 
 const newPage = (options?: CreateOptions): PdfPage =>
-  PdfDocument.create(options).addPage({ size: { width: 200, height: 100 } });
+  addPage(createPdf(options), { size: { width: 200, height: 100 } });
 
 const pixel = (gray: number): PdfStream =>
   new PdfStream(
@@ -67,13 +72,13 @@ const cornersOf = (image: PageImage): number[][] =>
 
 describe("Images of a page", () => {
   it("come back as they were drawn", () => {
-    const pdf = PdfDocument.create();
-    const page = pdf.addPage({ size: { width: 200, height: 100 } });
+    const pdf = createPdf();
+    const page = addPage(pdf, { size: { width: 200, height: 100 } });
 
-    page.drawImage(PNG, { x: 10, y: 20, width: 40 });
-    page.drawImage(JPEG, { x: 100, y: 50, width: 60 });
+    drawImage(page, PNG, { x: 10, y: 20, width: 40 });
+    drawImage(page, JPEG, { x: 100, y: 50, width: 60 });
 
-    const images = readImages(PdfDocument.load(pdf.save()).pages[0]);
+    const images = readImages(loadPdf(savePdf(pdf)).pages[0]);
     const [first, second] = images;
 
     expect(images).toHaveLength(2);
@@ -100,7 +105,7 @@ describe("Images of a page", () => {
   it("tell how they are turned", () => {
     const page = newPage();
 
-    page.drawImage(JPEG, { x: 100, y: 10, width: 30, rotate: 90 });
+    drawImage(page, JPEG, { x: 100, y: 10, width: 30, rotate: 90 });
 
     const [image] = readImages(page);
 
@@ -126,9 +131,9 @@ describe("Images of a page", () => {
   it("tell which of them are the same", () => {
     const page = newPage();
 
-    page.drawImage(JPEG, { x: 0, y: 0, width: 30 });
-    page.drawImage(JPEG, { x: 50, y: 0, width: 30 });
-    page.drawImage(PNG, { x: 100, y: 0, width: 30 });
+    drawImage(page, JPEG, { x: 0, y: 0, width: 30 });
+    drawImage(page, JPEG, { x: 50, y: 0, width: 30 });
+    drawImage(page, PNG, { x: 100, y: 0, width: 30 });
 
     const [first, second, third] = readImages(page);
 
@@ -166,20 +171,20 @@ describe("Images of a page", () => {
   });
 
   it("are left out if nobody can see them", () => {
-    const pdf = PdfDocument.create();
-    const page = pdf.addPage({ size: { width: 200, height: 100 } });
+    const pdf = createPdf();
+    const page = addPage(pdf, { size: { width: 200, height: 100 } });
     const [shown, hidden] = [pdf.layers.add("Shown"), pdf.layers.add("Hidden", { visible: false })];
 
-    page.drawGroup({ layer: shown }, group => group.drawImage(JPEG, { x: 0, y: 0, width: 30 }));
-    page.drawGroup({ layer: hidden }, group => group.drawImage(JPEG, { x: 40, y: 0, width: 30 }));
-    page.drawImage(JPEG, { x: 300, y: 0, width: 30 });
+    drawGroup(page, { layer: shown }, group => drawImage(group, JPEG, { x: 0, y: 0, width: 30 }));
+    drawGroup(page, { layer: hidden }, group => drawImage(group, JPEG, { x: 40, y: 0, width: 30 }));
+    drawImage(page, JPEG, { x: 300, y: 0, width: 30 });
 
     expect(readImages(page).map(image => image.box.x)).toEqual([0]);
   });
 
   it("are left out if a rule about layers hides them", () => {
-    const pdf = PdfDocument.create();
-    const page = pdf.addPage({ size: { width: 200, height: 100 } });
+    const pdf = createPdf();
+    const page = addPage(pdf, { size: { width: 200, height: 100 } });
     const [shown, hidden] = [pdf.layers.add("Shown"), pdf.layers.add("Hidden", { visible: false })];
     const rule = (...VE: PdfValue[]) => dict({ Type: name("OCMD"), VE });
 
@@ -409,8 +414,8 @@ describe("Images of a page", () => {
         ]);
       }
 
-      const pdf = PdfDocument.create();
-      const page = pdf.addPage({ size: { width: 200, height: 100 } });
+      const pdf = createPdf();
+      const page = addPage(pdf, { size: { width: 200, height: 100 } });
       const hidden = pdf.layers.add("Hidden", { visible: false });
 
       page.dict.set(

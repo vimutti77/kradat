@@ -3,8 +3,8 @@
 import { makePdf, makeTrueType, ONE_PAGE, streamSource, textOf } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 
-import { PdfDocument } from "../document/document";
-import { layoutText } from "../graphics/text-layout";
+import { loadPdf } from "../document/load";
+import { layOut } from "../graphics/text-layout";
 import { PdfRef } from "../syntax/values";
 import { Font } from "./font";
 
@@ -13,7 +13,7 @@ const letter = (chars: string) =>
 
 /** The font of object 10 in a document */
 function fontFrom(objects: Record<number, string>): Font | undefined {
-  const pdf = PdfDocument.load(
+  const pdf = loadPdf(
     makePdf({
       objects: {
         ...ONE_PAGE,
@@ -85,7 +85,7 @@ describe("a font of a document", () => {
         "1 begincodespacerange <0000> <FFFF> endcodespacerange 1 beginbfchar <0003> <0633> endbfchar",
       ),
     })!;
-    const lay = (stopsAtMissing: boolean) => layoutText("س", { font }, { stopsAtMissing });
+    const lay = (stopsAtMissing: boolean) => layOut("س", { font }, { stopsAtMissing });
 
     // A plugin can only use a font with a file
     expect(font.missing("س")).toEqual(["س"]);

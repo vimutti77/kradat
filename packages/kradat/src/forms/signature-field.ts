@@ -27,7 +27,7 @@ export class PdfSignatureField extends PdfField {
   /**
    * Show a drawing in the field, as large as the field is. Do it before the field is signed.
    *
-   * @param stamp What `pdf.createStamp()` has made
+   * @param stamp What `createStamp()` has made
    */
   setLook(stamp: PdfStamp): void {
     if (this.signature) {

@@ -1,403 +1,144 @@
-/** Writes text that is laid out (ISO 32000-1, 9.4). */
-
-import type { LinkTarget } from "../annotations/target";
-import { directionOf } from "../fonts/bidi";
-import type { DocumentFonts } from "../fonts/document-font";
-import { isInvisible, type ShapedGlyph } from "../fonts/shaping";
-import { type PdfArray, PdfDict, PdfName, type PdfRef, PdfString } from "../syntax/values";
-import type { StrokeOptions } from "./canvas";
+import type { PdfDocument } from "../document/document";
+import type { Canvas, TextPlacement } from "./canvas";
 import type { Color } from "./color";
-import type { ContentWriter, Resources } from "./content";
-import { type Gradient, isGradient } from "./gradient";
-import { type Box, boxAround, type Point } from "./matrix";
-import type { TextFragment, TextLayout, TextLine, TextStyle } from "./text-layout";
+import { drawLayout, gradientBoxes, linksOf, partsOf, type TextLink } from "./draw-layout";
+import { type Gradient, isGradient, type PlacedGradient } from "./gradient";
+import { checkObject, paint, placeLink, tagFor } from "./paint";
+import { setColor, setStroke } from "./stroke";
+import { PdfTag } from "./tags";
+import { layOut, type TextContent, type TextLayout, type TextOptions } from "./text-layout";
 
-/** Below the letters and thick enough for all fonts, as parts of the size */
-const UNDERLINE = { y: 0.1, height: 0.06 };
-/** Through the middle of small letters */
-const STRIKETHROUGH = { y: -0.28, height: 0.06 };
+/** The gradients of a text, with what each goes over. Undefined for those without colors */
+type TextGradients = Map<Gradient, PlacedGradient | undefined>;
 
-/** Writes what makes the next letters look as they should */
-interface TextPaint {
-  color(color: Color | Gradient): void;
-  outline(options: StrokeOptions): void;
+/**
+ * Divide text into lines without drawing it, to know how much space it needs. Give the result to
+ * `drawText()`.
+ *
+ * @param pdf The document that the text is for, or what to draw it on
+ */
+export function layoutText(
+  pdf: PdfDocument | Canvas,
+  content: TextContent,
+  options?: TextOptions,
+): TextLayout {
+  return layOut(content, options, pdf.context);
 }
 
 /**
- * What each gradient of a text goes over: all parts that have it together. Their height is that of
- * the letters, and not of the line, because others in it can be much larger. Undefined for none.
+ * Draw text. Lines end at line breaks, and where they are wider than `width`, if that is given.
+ * What does not fit into `height` is in `rest` of the result.
  */
-export function gradientBoxes(
-  layout: TextLayout,
-  x: number,
-  y: number,
-): Map<Gradient, Box> | undefined {
-  let corners: Map<Gradient, Point[]> | undefined;
+export function drawText(
+  canvas: Canvas,
+  content: TextContent,
+  options: TextPlacement & TextOptions,
+): TextLayout;
+/**
+ * Draw text that is laid out already.
+ *
+ * @param layout What `layoutText()` has given
+ */
+export function drawText(canvas: Canvas, layout: TextLayout, options: TextPlacement): TextLayout;
+export function drawText(
+  canvas: Canvas,
+  content: TextContent | TextLayout,
+  options: TextPlacement & TextOptions,
+): TextLayout {
+  const { context } = canvas;
+  const layout = isLayout(content) ? content : layOut(content, options, context);
+  const { x, y, baseline } = options;
+  const top = baseline ? y - (layout.lines[0]?.baseline ?? 0) : y;
 
-  for (const line of layout.lines) {
-    for (const { style, font, x: left, width } of line.fragments) {
-      const { color, outline, size, rise } = style;
+  context.accept(layout);
+  context.changed(context.fonts);
 
-      // Most texts have none, so this has to be quick
-      if (!isGradient(color) && !outline?.stroke) {
-        continue;
-      }
+  const links = linksOf(layout, x, top);
 
-      for (const [gradient, reach] of [
-        [color, 0],
-        [outline?.stroke, (outline?.strokeWidth ?? 1) / 2],
-      ] as const) {
-        if (gradient && isGradient(gradient)) {
-          corners ??= new Map();
+  // Before anything is drawn, so that nothing is left of it if there is an error
+  checkLinks(canvas, links);
 
-          const known = corners.get(gradient) ?? [];
-          const { ascent, descent } = font.metrics;
-          const [start, bottom] = [x + line.x + left, y + line.baseline - rise];
+  const { current } = canvas;
+  const gradients: TextGradients = new Map();
 
-          corners.set(gradient, known);
-          known.push(
-            { x: start - reach, y: bottom - (ascent * size) / 1000 - reach },
-            { x: start + width + reach, y: bottom - (descent * size) / 1000 + reach },
-          );
-        }
-      }
-    }
-  }
-
-  return (
-    corners && new Map(Array.from(corners, ([gradient, points]) => [gradient, boxAround(points)]))
+  gradientBoxes(layout, x, top)?.forEach((box, gradient) =>
+    gradients.set(gradient, context.gradients.place(gradient, box)),
   );
+
+  if (current.marks && links.length > 0) {
+    // Parts with a link have a tag of their own, inside of that of the text (14.8.4.4.2)
+    const tag = tagFor(canvas, "text", current, options);
+
+    for (const { link, layout: part } of partsOf(layout)) {
+      const inside = link && tag?.name !== "Link" ? tag?.add("Link") : tag;
+
+      paintText(
+        canvas,
+        part,
+        { ...options, alt: undefined, tag: inside ?? "Artifact" },
+        top,
+        gradients,
+      );
+    }
+  } else {
+    paintText(canvas, layout, options, top, gradients);
+  }
+
+  return layout;
 }
 
-/** Draws text with its top left corner at a position, with y going down. */
-export function drawLayout(
-  target: { out: ContentWriter; resources: Resources },
-  fonts: DocumentFonts,
+/** Make sure that a text can be drawn, and tell about its missing letters. */
+export function acceptText(canvas: Canvas, layout: TextLayout): void {
+  checkLinks(canvas, linksOf(layout, 0, 0));
+  canvas.context.accept(layout);
+}
+
+function checkLinks(canvas: Canvas, links: readonly TextLink[]): void {
+  for (const { link } of links) {
+    if ("page" in link) {
+      checkObject(canvas, link.page.ref);
+    }
+  }
+}
+
+function paintText(
+  canvas: Canvas,
   layout: TextLayout,
-  x: number,
-  y: number,
-  paint: TextPaint,
+  options: TextPlacement,
+  top: number,
+  gradients: TextGradients,
 ): void {
-  const { out } = target;
-  let writer: TextWriter | undefined;
-  let outline: TextStyle["outline"];
-  const end = (): void => {
-    if (writer) {
-      out.op("ET");
-    }
+  const { x, tag } = options;
+  const { context } = canvas;
 
-    if (outline) {
-      out.op("Q");
-    }
-  };
+  // Without colors, it can still be read
+  const placed = (color: Color | Gradient = "#000") =>
+    (isGradient(color) ? gradients.get(color) : color) ?? "#000";
 
-  for (const line of layout.lines) {
-    for (const fragment of line.fragments) {
-      if (!writer || fragment.style.outline !== outline) {
-        end();
-        outline = fragment.style.outline;
+  const matrix = paint(canvas, "text", options, target => {
+    drawLayout(target, context.fonts, layout, x, top, {
+      color: color => setColor(target, context, placed(color), "fill"),
+      outline: line => setStroke(target, context, line, placed(line.stroke)),
+    });
 
-        if (outline) {
-          out.op("q");
-          paint.outline(outline);
-          // Only the line, or the letters with it (table 106)
-          out.op("Tr", outline.hollow ? 1 : 2);
-        }
+    const left = Math.min(0, ...layout.lines.map(line => line.x));
 
-        out.op("BT");
-        writer = new TextWriter(target, fonts, paint);
-      }
+    return { x: x + left, y: top, width: layout.width, height: layout.height };
+  });
 
-      writer.show(fragment, x + line.x + fragment.x, y + line.baseline);
-    }
+  if (!matrix) {
+    return;
   }
 
-  end();
-
-  for (const line of layout.lines) {
-    for (const { style, width, x: left } of line.fragments) {
-      for (const { y: offset, height } of [
-        ...(style.underline ? [UNDERLINE] : []),
-        ...(style.strikethrough ? [STRIKETHROUGH] : []),
-      ]) {
-        paint.color(style.color);
-        out
-          .op(
-            "re",
-            x + line.x + left,
-            y + line.baseline - style.rise + offset * style.size,
-            width,
-            height * style.size,
-          )
-          .op("f");
-      }
-    }
+  for (const link of linksOf(layout, x, top)) {
+    placeLink(canvas, {
+      ...link,
+      matrix,
+      layers: canvas.group?.layers ?? [],
+      tag: tag instanceof PdfTag ? tag : undefined,
+    });
   }
 }
 
-/** A part of a line that leads somewhere */
-export interface TextLink {
-  box: Box;
-  text: string;
-  link: LinkTarget;
-}
-
-/** Whether two parts of a text lead to the same place, or both to none. */
-function isSameLink(a: LinkTarget | undefined, b: LinkTarget | undefined): boolean {
-  if (a === b || !a || !b) {
-    return a === b;
-  }
-
-  const [first, second] = [new Map(Object.entries(a)), new Map(Object.entries(b))];
-
-  return [...first.keys(), ...second.keys()].every(key => first.get(key) === second.get(key));
-}
-
-/** The fragments of a line in the order for reading */
-const inOrder = ({ text, fragments }: TextLine): readonly TextFragment[] =>
-  directionOf(text) === "rtl" ? fragments.toReversed() : fragments;
-
-/** The parts of a text with the same link, or with none, in the order for reading. */
-export function partsOf(layout: TextLayout): Array<{ link?: LinkTarget; layout: TextLayout }> {
-  const parts: Array<{ link?: LinkTarget; lines: Map<TextLine, TextFragment[]> }> = [];
-
-  for (const line of layout.lines) {
-    for (const fragment of inOrder(line)) {
-      const { link } = fragment.style;
-      let part = parts.at(-1);
-
-      // The space at the end of a line has no link, but the link can go on after it
-      if (!part || !(isSameLink(part.link, link) || fragment.text.trim() === "")) {
-        part = { link, lines: new Map() };
-        parts.push(part);
-      }
-
-      const fragments = part.lines.get(line);
-
-      if (fragments) {
-        fragments.push(fragment);
-      } else {
-        part.lines.set(line, [fragment]);
-      }
-    }
-  }
-
-  return parts.map(({ link, lines }) => ({
-    link,
-    layout: {
-      ...layout,
-      lines: Array.from(lines, ([line, fragments]) => ({
-        ...line,
-        fragments: fragments.sort((a, b) => a.x - b.x),
-      })),
-    },
-  }));
-}
-
-/**
- * The parts of a text that lead somewhere, with a box for each line. One area for several lines would
- * be easier, but some viewers take all of the box around it.
- */
-export function linksOf(layout: TextLayout, x: number, y: number): TextLink[] {
-  const links: TextLink[] = [];
-
-  for (const line of layout.lines) {
-    // Most texts have none, so this has to be quick
-    if (!line.fragments.some(({ style }) => style.link)) {
-      continue;
-    }
-
-    let last: TextLink | undefined;
-
-    for (const { style, text, x: left, width } of inOrder(line)) {
-      if (!style.link || width <= 0) {
-        last = undefined;
-        continue;
-      }
-
-      const start = x + line.x + left;
-
-      if (last && isSameLink(last.link, style.link)) {
-        // A part of it has another font or color
-        const { box } = last;
-        const end = Math.max(box.x + box.width, start + width);
-
-        box.x = Math.min(box.x, start);
-        box.width = end - box.x;
-        last.text += text;
-      } else {
-        const box = { x: start, y: y + line.y, width, height: line.height };
-
-        last = { box, text, link: style.link };
-        links.push(last);
-      }
-    }
-  }
-
-  return links;
-}
-
-/** Divide glyphs into words, with the spaces behind them. */
-function wordsOf(glyphs: readonly ShapedGlyph[]): ShapedGlyph[][] {
-  const words: ShapedGlyph[][] = [];
-  let wasSpace = true;
-
-  for (const glyph of glyphs) {
-    const isSpace = glyph.text === " ";
-
-    if (words.length > 0 && (isSpace || !wasSpace)) {
-      words[words.length - 1].push(glyph);
-    } else {
-      words.push([glyph]);
-    }
-
-    wasSpace = isSpace;
-  }
-
-  return words;
-}
-
-/** Programs take a larger step to the right for a space between words */
-const SPACE = 50;
-
-/**
- * Whether programs would not find the text of a word by looking at its glyphs: if there are
- * several glyphs for one character, or signs that are above or far from where the text goes on.
- * Chrome sorts such signs by their position, and gives them to the next letter or word.
- */
-const needsText = (word: readonly ShapedGlyph[]): boolean =>
-  word.some(({ text, x = 0, y = 0 }) => text === "" || y !== 0 || x < -SPACE);
-
-class TextWriter {
-  private readonly out: ContentWriter;
-  private readonly resources: Resources;
-  private font: PdfRef | undefined;
-  private size = 0;
-  private color: unknown;
-  private rise = 0;
-
-  /** What the next operator shows: strings, and numbers that move what comes next to the left */
-  private parts: PdfArray = [];
-  private codes: number[] = [];
-  private codeSize: 1 | 2 = 1;
-  /** Where a viewer is, and where the text should be, in thousandths of the size */
-  private pen = 0;
-  private place = 0;
-
-  constructor(
-    target: { out: ContentWriter; resources: Resources },
-    private readonly fonts: DocumentFonts,
-    private readonly paint: TextPaint,
-  ) {
-    this.out = target.out;
-    this.resources = target.resources;
-  }
-
-  show({ glyphs, font, style, direction }: TextFragment, x: number, y: number): void {
-    const { out } = this;
-    const documentFont = this.fonts.get(font);
-
-    if (style.color !== this.color) {
-      this.paint.color(style.color);
-      this.color = style.color;
-    }
-
-    // Letters stand upright only if y goes up
-    out.op("Tm", 1, 0, 0, -1, x, y);
-    this.codeSize = documentFont.codeSize;
-    this.pen = 0;
-    this.place = 0;
-
-    const showGlyph = ({ glyph, text, advance, x = 0, y: up = 0 }: ShapedGlyph) => {
-      const { ref, code, width = font.file.width(glyph) } = documentFont.encode(glyph, text);
-      // Programs that go by the places would find it behind the next letter
-      const right = advance === 0 && isInvisible(text) ? x - width / 2 : x;
-
-      this.use(ref, style.size, style.rise + (up * style.size) / 1000);
-
-      // Smaller differences than this cannot be seen, and do not add up
-      const back = Math.round(this.pen - this.place - right);
-
-      if (back !== 0) {
-        this.flushCodes();
-        this.parts.push(back);
-        this.pen -= back;
-      }
-
-      this.codes.push(code);
-      this.pen += width;
-      this.place += advance;
-    };
-
-    for (const word of wordsOf(glyphs)) {
-      // From right to left, programs find the order of the letters themselves, by where they are.
-      // They would not turn around what is given to them as the text of a whole word
-      const isComplex = direction === "ltr" && needsText(word);
-
-      if (isComplex) {
-        // Say it once for all of the word (14.9.4)
-        const text = word.map(glyph => glyph.text).join("");
-
-        this.flush();
-        out.value(PdfName.of("Span"));
-        out.value(new PdfDict({ ActualText: PdfString.ofText(text) })).op("BDC");
-        word.forEach(showGlyph);
-        this.flush();
-        out.op("EMC");
-      } else {
-        word.forEach(showGlyph);
-      }
-    }
-
-    this.flush();
-  }
-
-  private use(font: PdfRef, size: number, rise: number): void {
-    if (font !== this.font || size !== this.size) {
-      this.flush();
-      this.out.op("Tf", `/${this.resources.nameOf("Font", font)}`, size);
-      this.font = font;
-      this.size = size;
-    }
-
-    if (rise !== this.rise) {
-      this.flush();
-      this.out.op("Ts", rise);
-      this.rise = rise;
-    }
-  }
-
-  private flushCodes(): void {
-    const { codes, codeSize } = this;
-
-    if (codes.length > 0) {
-      const bytes = new Uint8Array(codes.length * codeSize);
-      let at = 0;
-
-      for (const code of codes) {
-        if (codeSize === 2) {
-          bytes[at++] = code >> 8;
-        }
-
-        bytes[at++] = code;
-      }
-
-      this.parts.push(new PdfString(bytes, codeSize === 2));
-      this.codes = [];
-    }
-  }
-
-  private flush(): void {
-    this.flushCodes();
-
-    const { parts, out } = this;
-
-    if (parts.length === 1 && parts[0] instanceof PdfString) {
-      out.value(parts[0]).op("Tj");
-    } else if (parts.length > 0) {
-      out.value(parts).op("TJ");
-    }
-
-    this.parts = [];
-  }
-}
+const isLayout = (content: TextContent | TextLayout): content is TextLayout =>
+  typeof content === "object" && "lines" in content;

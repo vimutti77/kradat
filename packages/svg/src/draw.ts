@@ -5,6 +5,10 @@ import {
   type Box,
   type Canvas,
   type Color,
+  drawGroup,
+  drawImage,
+  drawPath,
+  drawRectangle,
   type GroupOptions,
   Matrix,
   PdfError,
@@ -16,7 +20,7 @@ import { Gradient, hrefOf, Template } from "./gradient";
 import { cornersOf, type Outline, outlineOf } from "./outline";
 import type { Style } from "./style";
 import { areaOf, fitInto, Svg, viewBoxOf } from "./svg-file";
-import { boxOfText, drawText, type FontMap } from "./text";
+import { boxOfText, drawTextElement, type FontMap } from "./text";
 import {
   angleOf,
   areUsable,
@@ -244,7 +248,7 @@ export class Painter {
 
         break;
       case "text":
-        drawText(this, element, style, viewport);
+        drawTextElement(this, element, style, viewport);
         break;
       default: {
         const outline = outlineOf(element, context);
@@ -347,7 +351,7 @@ export class Painter {
     this.place = isMoved && transform ? transform.then(place) : place;
 
     if (isMoved || (opacity ?? 1) !== 1 || blend || clip !== undefined || mask || isolate) {
-      this.canvas.drawGroup(options, draw);
+      drawGroup(this.canvas, options, draw);
     } else {
       draw();
     }
@@ -538,7 +542,7 @@ export class Painter {
     const path = outline.toString();
 
     if (this.look === "clip") {
-      this.canvas.drawPath(path, {
+      drawPath(this.canvas, path, {
         fill: WHITE,
         fillRule: style.choice("clip-rule", "evenodd", "nonzero"),
       });
@@ -572,9 +576,9 @@ export class Painter {
     const steps = {
       fill: () => {
         if (both) {
-          this.canvas.drawPath(path, { ...line, ...both, fillRule });
+          drawPath(this.canvas, path, { ...line, ...both, fillRule });
         } else if (fill && "color" in fill) {
-          this.canvas.drawPath(path, { fill: fill.color, opacity: fill.opacity, fillRule });
+          drawPath(this.canvas, path, { fill: fill.color, opacity: fill.opacity, fillRule });
         } else if (fill) {
           this.fillArea(
             { clip: path, clipRule: fillRule },
@@ -591,7 +595,7 @@ export class Painter {
         }
 
         if ("color" in stroke) {
-          this.canvas.drawPath(path, { ...line, stroke: stroke.color, opacity: stroke.opacity });
+          drawPath(this.canvas, path, { ...line, stroke: stroke.color, opacity: stroke.opacity });
 
           return;
         }
@@ -602,7 +606,7 @@ export class Painter {
           ...{ x: box.x - reach, y: box.y - reach },
           ...{ width: box.width + 2 * reach, height: box.height + 2 * reach },
         };
-        const mask = (canvas: Canvas): void => canvas.drawPath(path, { ...line, stroke: WHITE });
+        const mask = (canvas: Canvas): void => drawPath(canvas, path, { ...line, stroke: WHITE });
 
         this.fillArea({ mask }, stroke, { box, area }, style, viewport);
       },
@@ -750,7 +754,7 @@ export class Painter {
       const whole = matrix?.inverse?.applyToBox(area);
 
       if (whole) {
-        this.canvas.drawGroup(frame, () => {
+        drawGroup(this.canvas, frame, () => {
           this.group({ transform: matrix }, () => {
             const own = { ...fill, from: undefined };
 
@@ -763,7 +767,7 @@ export class Painter {
     }
 
     if (server.name === "pattern") {
-      this.canvas.drawGroup({ ...frame, opacity }, () => {
+      drawGroup(this.canvas, { ...frame, opacity }, () => {
         this.drawPattern(server, box, area, viewport);
       });
 
@@ -776,8 +780,8 @@ export class Painter {
 
     if (!matrix) {
       // Without a size, all of it is behind the end
-      this.canvas.drawGroup({ ...frame, opacity: opacity * last.opacity }, canvas => {
-        canvas.drawRectangle({ ...area, fill: last.color });
+      drawGroup(this.canvas, { ...frame, opacity: opacity * last.opacity }, canvas => {
+        drawRectangle(canvas, { ...area, fill: last.color });
       });
 
       return;
@@ -789,17 +793,21 @@ export class Painter {
       gradient.draw(canvas, matrix, area, context, ({ color }) => color);
     };
 
-    this.canvas.drawGroup({ ...frame, opacity: isEven ? opacity * first.opacity : opacity }, () => {
-      this.group(
-        isEven
-          ? {}
-          : {
-              mask: canvas =>
-                gradient.draw(canvas, matrix, area, context, stop => ({ gray: stop.opacity })),
-            },
-        () => draw(this.canvas),
-      );
-    });
+    drawGroup(
+      this.canvas,
+      { ...frame, opacity: isEven ? opacity * first.opacity : opacity },
+      () => {
+        this.group(
+          isEven
+            ? {}
+            : {
+                mask: canvas =>
+                  gradient.draw(canvas, matrix, area, context, stop => ({ gray: stop.opacity })),
+              },
+          () => draw(this.canvas),
+        );
+      },
+    );
   }
 
   private readonly patternOf = (pattern: XmlElement): Template =>
@@ -853,7 +861,7 @@ export class Painter {
     this.within(owner, () => {
       this.around = {};
       this.group({ transform: own }, () => {
-        this.canvas.drawRectangle({
+        drawRectangle(this.canvas, {
           ...covered,
           fill: {
             pattern: () => {
@@ -1083,7 +1091,7 @@ export class Painter {
     this.count(1);
     this.group({ transform: matrix, clip: matrix.inverse?.applyToBox(area) }, () => {
       if (image instanceof PdfImage) {
-        this.canvas.drawImage(image, { x: 0, y: 0 });
+        drawImage(this.canvas, image, { x: 0, y: 0 });
       } else {
         new Painter(this.canvas, image, this.settings, this.leftOut).drawRoot(whole);
       }

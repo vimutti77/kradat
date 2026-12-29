@@ -5,7 +5,7 @@
  */
 
 import { makePdf, ONE_PAGE } from "@kradat/test-utils";
-import { PdfDocument, PdfName, PdfString } from "kradat";
+import { loadPdf, PdfName, PdfString, saveSignedPdf } from "kradat";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 
@@ -122,8 +122,7 @@ async function make(
   makeSignature: (data: Uint8Array) => Uint8Array,
   entries: Record<string, PdfString | PdfName> = {},
 ): Promise<void> {
-  const file = await PdfDocument.load(makePdf({ objects: ONE_PAGE })).saveSigned(
-    {
+  const file = await saveSignedPdf(loadPdf(makePdf({ objects: ONE_PAGE })), {
       size: SIZE,
       entries: {
         Filter: PdfName.of("Adobe.PPKLite"),
@@ -132,8 +131,7 @@ async function make(
         ...entries,
       },
     },
-    data => Promise.resolve(makeSignature(data)),
-  );
+    data => Promise.resolve(makeSignature(data)));
 
   writeFileSync(`${HERE}/${name}.pdf`, file);
 }
@@ -170,12 +168,11 @@ try {
 
   // The hash of the document is signed as if it were the document
   let hash = new Uint8Array(0);
-  const document = PdfDocument.load(makePdf({ objects: ONE_PAGE }));
+  const document = loadPdf(makePdf({ objects: ONE_PAGE }));
 
   writeFileSync(
     `${HERE}/hash-inside.pdf`,
-    await document.saveSigned(
-      {
+    await saveSignedPdf(document, {
         size: SIZE,
         entries: { Filter: PdfName.of("Adobe.PPKLite"), SubFilter: PdfName.of("adbe.pkcs7.sha1") },
       },
@@ -183,13 +180,12 @@ try {
         hash = Uint8Array.from(await hashOf("SHA-1", data));
 
         return cms(hash, "crt", "-md", "sha256", "-nodetach");
-      },
-    ),
+      }),
   );
 
   writeFileSync(
     `${HERE}/with-timestamp.pdf`,
-    await sign(PdfDocument.load(makePdf({ objects: ONE_PAGE })), {
+    await sign(loadPdf(makePdf({ objects: ONE_PAGE })), {
       signer: await readP12(readFileSync(`${HERE}/rsa.p12`), "secret"),
       date: new Date("2026-12-28T12:00:00Z"),
       timestamp: request => {

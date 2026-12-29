@@ -3,20 +3,25 @@
 import { makeTrueType, textOf } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 
-import { PdfDocument } from "../document/document";
+import { createPdf } from "../document/create";
+import type { PdfDocument } from "../document/document";
+import { flattenPdf } from "../document/flatten";
+import { loadPdf } from "../document/load";
 import type { PdfPage } from "../document/page";
+import { addPage } from "../document/pages";
+import { savePdf } from "../document/save";
 import { Font } from "../fonts/font";
 import { decodeStream } from "../syntax/filters";
 import { readText } from "../text/read-text";
 import type { PdfField } from "./field";
 import type { TextFieldOptions } from "./new-field";
 
-const reload = (pdf: PdfDocument): PdfDocument => PdfDocument.load(pdf.save());
+const reload = (pdf: PdfDocument): PdfDocument => loadPdf(savePdf(pdf));
 
 function newPage(rotation: 0 | 90 = 0): { pdf: PdfDocument; page: PdfPage } {
-  const pdf = PdfDocument.create();
+  const pdf = createPdf();
 
-  return { pdf, page: pdf.addPage({ size: { width: 200, height: 100 }, rotation }) };
+  return { pdf, page: addPage(pdf, { size: { width: 200, height: 100 }, rotation }) };
 }
 
 const place = { x: 10, y: 20, width: 100, height: 20 };
@@ -24,7 +29,7 @@ const place = { x: 10, y: 20, width: 100, height: 20 };
 /** What draws a field, or one of its states */
 function contentOf(pdf: PdfDocument, field: PdfField, state?: string): string {
   // Fonts are complete only then
-  pdf.save();
+  savePdf(pdf);
 
   const looks = field.places[0].dict.dict("AP");
   const look = state === undefined ? looks?.stream("N") : looks?.dict("N")?.stream(state);
@@ -164,7 +169,7 @@ describe("new fields", () => {
     const again = reload(pdf);
 
     expect(again.form.textField("a").places[0].box).toEqual(box);
-    again.flatten();
+    flattenPdf(again);
 
     const [line] = readText(reload(again).pages[0]).lines;
 
@@ -216,7 +221,7 @@ describe("new fields", () => {
       const { pdf, page } = newPage();
 
       pdf.form.addTextField("a", { page, ...place, font, size: 10, ...options });
-      pdf.flatten();
+      flattenPdf(pdf);
 
       const [{ glyphs }] = readText(reload(pdf).pages[0]).glyphLines;
 
@@ -262,7 +267,7 @@ describe("new fields", () => {
     const again = reload(pdf);
 
     again.form.textField("a").value = "ขก";
-    again.flatten();
+    flattenPdf(again);
     expect(readText(reload(again).pages[0]).text).toBe("ขก");
   });
 

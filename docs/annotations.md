@@ -11,7 +11,7 @@ A link leads to a web address, or to a place in the document. A text can have on
 ```ts
 const link = { url: "https://example.com" };
 
-page.drawText(["Read more on ", { text: "our site", link }, "."], { x: 40, y: 700 });
+drawText(page, ["Read more on ", { text: "our site", link }, "."], { x: 40, y: 700 });
 ```
 
 The link goes with the text to the next line, and into groups. A [stamp](drawing.md#watermarks-logos-and-other-stamps) has its links on each page that
@@ -21,10 +21,10 @@ Links are blue and underlined, unless the part has a `color` or an `underline` o
 for those of a document, or of one text, such as a table of contents:
 
 ```ts
-const pdf = PdfDocument.create({ linkStyle: { color: "#c00", underline: true } });
-const [contents, chapter] = [pdf.addPage(), pdf.addPage()];
+const pdf = createPdf({ linkStyle: { color: "#c00", underline: true } });
+const [contents, chapter] = [addPage(pdf), addPage(pdf)];
 
-contents.drawText([{ text: "1  Introduction", link: { page: chapter } }], {
+drawText(contents, [{ text: "1  Introduction", link: { page: chapter } }], {
   x: 40,
   y: 40,
   linkStyle: false,
@@ -97,9 +97,9 @@ round, `Circle`, `Square`, `Diamond`, `Butt` or `Slash`. Closed ones have the co
 A comment can also look like anything that you can [draw](drawing.md):
 
 ```ts
-const stamp = pdf.createStamp({ width: 120, height: 30 });
+const stamp = createStamp(pdf, { width: 120, height: 30 });
 
-stamp.drawText("APPROVED", { x: 8, y: 5, size: 18, color: "#080" });
+drawText(stamp, "APPROVED", { x: 8, y: 5, size: 18, color: "#080" });
 page.annotations.addStamp(stamp, { x: 400, y: 40, width: 120, author: "Mali" });
 ```
 

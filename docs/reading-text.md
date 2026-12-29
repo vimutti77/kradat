@@ -3,9 +3,9 @@
 ## All text of a page
 
 ```ts
-import { PdfDocument, readText } from "kradat";
+import { loadPdf, readText } from "kradat";
 
-const pdf = PdfDocument.load(file);
+const pdf = loadPdf(file);
 const { text, lines } = readText(pdf.pages[0]);
 
 console.log(text);
@@ -48,10 +48,10 @@ same. `findText()` always reads pages in the usual way. To find something with o
 `findText()` looks on all pages, and `readText(page).find()` on one:
 
 ```ts
-import { findText } from "kradat";
+import { drawRectangle, findText } from "kradat";
 
 for (const { page, text, box } of findText(pdf, "INV-001")) {
-  page.drawRectangle({ ...box, fill: "#ff0", blend: "Multiply" });
+  drawRectangle(page, { ...box, fill: "#ff0", blend: "Multiply" });
 }
 
 // All invoice numbers, such as INV-001

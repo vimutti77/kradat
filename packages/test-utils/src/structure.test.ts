@@ -142,13 +142,13 @@ describe("the core", () => {
   // As methods of the page, these were in all apps, also in those that only write
   it("leaves the code for reading pages out of apps that do not need it", () => {
     const [text, images] = ["class PageText", "class ImageReader"];
-    const writing = bundleFor("Font, PdfDocument");
+    const writing = bundleFor("addPage, createPdf, drawText, savePdf");
 
     expect(writing).toContain("class PdfDocument");
     expect(writing).not.toContain(text);
     expect(writing).not.toContain(images);
 
-    const reading = bundleFor("PdfDocument, readImages, readText");
+    const reading = bundleFor("loadPdf, readImages, readText");
 
     expect(reading).toContain(text);
     expect(reading).toContain(images);

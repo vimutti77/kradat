@@ -1,7 +1,9 @@
 /** Writes what form fields look like (ISO 32000-1, 12.7.3.3). */
 
+import type { DocumentContext } from "../document/context";
 import type { Canvas, Drawable } from "../graphics/canvas";
-import type { DrawingContext } from "../graphics/context";
+import { drawGroup } from "../graphics/draw-group";
+import { drawObject, drawStamp } from "../graphics/draw-image";
 import { boxFromArray, Matrix } from "../graphics/matrix";
 import { readContent } from "../graphics/read-content";
 import { PdfStamp } from "../graphics/stamp";
@@ -13,7 +15,7 @@ import { drawFrame, type Frame, readFrame, visibleBox } from "./frame";
 
 /** Make a drawing for a field. */
 export function drawWidget(
-  context: DrawingContext,
+  context: DocumentContext,
   frame: Frame,
   draw: (stamp: PdfStamp) => void,
 ): PdfRef {
@@ -32,7 +34,7 @@ export function drawWidget(
 
 /** Show a drawing in a field, as large as the field is. Gives how it looks then. */
 export function setLook(
-  context: DrawingContext,
+  context: DocumentContext,
   widget: PdfDict,
   drawing: PdfStamp,
   background?: (canvas: Canvas, frame: Frame) => void,
@@ -46,7 +48,7 @@ export function setLook(
 
   const look = drawWidget(context, frame, stamp => {
     background?.(stamp, frame);
-    stamp.drawStamp(drawing, { x: 0, y: 0, width, height });
+    drawStamp(stamp, drawing, { x: 0, y: 0, width, height });
   });
 
   widget.set("AP", new PdfDict({ N: look }));
@@ -60,7 +62,7 @@ export function setLook(
  * @param keepsBackground Whether to leave everything else as it is. Otherwise it is drawn anew
  */
 export function setContent(
-  context: DrawingContext,
+  context: DocumentContext,
   widget: PdfDict,
   frame: Frame,
   content: Drawing,
@@ -76,14 +78,15 @@ export function setContent(
   const background = keepsBackground ? backgroundOf(context, widget, frame) : undefined;
   const look = drawWidget(context, frame, stamp => {
     if (background) {
-      stamp.drawStamp(background, { x: 0, y: 0 });
+      drawObject(stamp, background, { x: 0, y: 0 });
     } else {
       drawFrame(stamp, frame);
     }
 
-    stamp.drawMarked("Tx", () => {
-      stamp.drawGroup({ clip: visibleBox(frame) }, content);
-    });
+    // With a mark around it, so that programs can find and replace it
+    stamp.target().out.value(PdfName.of("Tx")).op("BMC");
+    drawGroup(stamp, { clip: visibleBox(frame) }, content);
+    stamp.target().out.op("EMC");
   });
 
   widget.set("AP", new PdfDict({ N: look }));
@@ -97,7 +100,7 @@ const PAINT = new Set(["f", "F", "f*", "B", "B*", "b", "b*", "S", "s", "sh", "Do
  * there than the colors that they name for the field.
  */
 function backgroundOf(
-  context: DrawingContext,
+  context: DocumentContext,
   widget: PdfDict,
   frame: Frame,
 ): Drawable | undefined {

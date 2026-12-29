@@ -617,7 +617,7 @@ export class PdfForm implements Iterable<AnyField> {
   }
 
   private checkPosition({ page, width, height, tag }: FieldPosition, canBeEmpty = false): void {
-    if (!this.objects.context.pages().includes(page)) {
+    if (!this.objects.context.list.pages.includes(page)) {
       throw new PdfError("foreign-object", "The page is not in this document");
     }
 

@@ -1,0 +1,215 @@
+/** What all functions that draw have in common. */
+
+import { PdfError } from "../syntax/errors";
+import { PdfDict, PdfName, type PdfRef, PdfStream } from "../syntax/values";
+import type { Canvas, DrawingTarget, DrawOptions, Extent, Group, PlacedLink } from "./canvas";
+import { ContentWriter, type DrawingState, PlaceError, Resources } from "./content";
+import { type Box, intersect, Matrix, type Point } from "./matrix";
+import type { DrawingKind, PdfTag, TaggedOptions } from "./tags";
+import { opacityOf } from "./values";
+
+export const LEFT_OUT = ". The drawing is left out";
+
+export const NOWHERE: Box = { x: 0, y: 0, width: 0, height: 0 };
+
+export const newTarget = (): DrawingTarget => ({
+  out: new ContentWriter(),
+  resources: new Resources(new PdfDict()),
+  matrix: Matrix.identity,
+});
+
+/** A group for what only says how something looks. Tags and links in it would mean nothing */
+export const decoration = (
+  target: DrawingTarget,
+  matrix: Matrix,
+  area: Box | undefined,
+): Group => ({
+  ...{ target, matrix, area },
+  ...{ tag: undefined, layers: [], links: [], extent: undefined, frame: undefined },
+});
+
+/**
+ * Draw something that leaves the state as it was. The function gives the box that it is in, and this
+ * one what turns its units into those of the canvas. Both give undefined if there is nothing to draw.
+ */
+export function paint(
+  canvas: Canvas,
+  kind: DrawingKind,
+  options: DrawOptions & Partial<Point>,
+  draw: (target: DrawingTarget) => Box | undefined,
+): Matrix | undefined {
+  const { x = 0, y = 0, rotate = 0 } = options;
+  const { current, group } = canvas;
+  const { marks, resources } = current;
+  const turn = Matrix.translate(-x, -y).then(Matrix.rotate(rotate)).then(Matrix.translate(x, y));
+  // Most drawings are not turned, so this has to be quick
+  const [toCanvas, toContent] = [group?.matrix ?? Matrix.identity, current.matrix];
+  const matrix = rotate === 0 ? toCanvas : turn.then(toCanvas);
+  // What goes in front of a drawing with a tag says where it is, so that is written apart
+  const out = marks ? new ContentWriter() : current.out;
+  const { length } = out;
+  const target = { out, resources, matrix: rotate === 0 ? toContent : turn.then(toContent) };
+  let box: Box | undefined;
+
+  try {
+    out.op("q");
+    setState(canvas, target, options);
+
+    if (rotate !== 0) {
+      out.transform(turn);
+    }
+
+    box = draw(target);
+    out.op("Q");
+  } catch (error) {
+    // Half a drawing would change how the next ones look
+    out.cut(length);
+    leaveOut(canvas, error);
+
+    return undefined;
+  }
+
+  if (!box) {
+    out.cut(length);
+
+    return undefined;
+  }
+
+  takeSpace(canvas, box, matrix);
+
+  if (marks) {
+    marks.begin(current.out, tagFor(canvas, kind, current, options), matrix.applyToBox(box));
+    current.out.raw(out.bytes).op("EMC");
+  }
+
+  return matrix;
+}
+
+/**
+ * Say that a drawing takes space, which can be more than what can be seen of it.
+ *
+ * @param matrix From the units of the box to those of the canvas. Defaults to that of the group
+ */
+export function takeSpace({ group }: Canvas, box: Box, matrix = group?.matrix): void {
+  if (!group?.extent || !matrix) {
+    return;
+  }
+
+  const { extent, frame } = group;
+  const placed = matrix.applyToBox(box);
+  const { x, y, width, height } = (frame ? intersect(placed, frame) : placed) ?? NOWHERE;
+
+  extent.width = Math.max(extent.width, x + width);
+  extent.height = Math.max(extent.height, y + height);
+}
+
+/** How far a drawing goes, without a trace of it. */
+export function measure<T extends Canvas>(canvas: T, draw: (canvas: T) => void): Extent {
+  const extent = { width: 0, height: 0 };
+
+  canvas.context.try(() => drawNowhere(canvas, draw, extent));
+
+  return extent;
+}
+
+/** Run what draws a group that has no place, or none yet, because it can do more than that. */
+export function drawNowhere<T extends Canvas>(
+  canvas: T,
+  draw: (canvas: T) => void,
+  extent: Extent = { width: 0, height: 0 },
+): void {
+  const above = canvas.group;
+
+  canvas.group = { ...decoration(newTarget(), Matrix.identity, undefined), extent };
+
+  try {
+    draw(canvas);
+  } finally {
+    canvas.group = above;
+  }
+}
+
+/** Go on without something that has no place. Other errors are a reason to stop. */
+export function leaveOut({ context }: Canvas, error: unknown): void {
+  if (!(error instanceof PlaceError)) {
+    throw error;
+  }
+
+  context.report(error, [error.message], LEFT_OUT);
+}
+
+/** The tag for a drawing. Undefined for decoration, which includes all that is in it. */
+export function tagFor(
+  { context, group }: Canvas,
+  kind: DrawingKind,
+  { marks }: DrawingTarget,
+  options: TaggedOptions,
+): PdfTag | undefined {
+  const above = group ? group.tag : context.tags?.root;
+  const tag = marks && above?.tagFor(options, kind);
+
+  // Nobody said anything about it, so it is decoration. With `autoTag: false`, somebody did
+  if (
+    kind === "picture" &&
+    above &&
+    !tag &&
+    options.tag === undefined &&
+    options.alt === undefined &&
+    context.autoTag
+  ) {
+    marks?.addUndescribed();
+  }
+
+  return tag;
+}
+
+export function setState(
+  { context }: Canvas,
+  { out, resources }: DrawingTarget,
+  { blend, mask, ...state }: DrawingState,
+): void {
+  const opacity = opacityOf(state.opacity, context);
+
+  if ((opacity ?? 1) !== 1 || (blend ?? "Normal") !== "Normal" || mask) {
+    const ref = context.states.get({ opacity, blend, mask });
+
+    out.op("gs", `/${resources.nameOf("ExtGState", ref)}`);
+  }
+}
+
+/** Add a link, or keep it until the group that it is in is there. */
+export function placeLink(canvas: Canvas, link: PlacedLink): void {
+  if (canvas.group?.links) {
+    canvas.group.links.push(link);
+  } else {
+    canvas.addTextLink(link);
+  }
+}
+
+export function checkObject({ context }: Canvas, ref: PdfRef): void {
+  if (ref.document !== context.objects) {
+    throw new PdfError("foreign-object", "This belongs to another document");
+  }
+}
+
+/** Make an object of what a group drew (11.6.6). */
+export function addGroup(
+  { context, group, width, height }: Canvas,
+  { out, resources, marks }: DrawingTarget,
+  matrix: Matrix,
+  more: Record<string, PdfName | boolean> = {},
+): PdfRef {
+  const box = matrix.inverse?.applyToBox(group?.area ?? { x: 0, y: 0, width, height });
+  const dict = new PdfDict({
+    Type: PdfName.of("XObject"),
+    Subtype: PdfName.of("Form"),
+    BBox: box ? [box.x, box.y, box.x + box.width, box.y + box.height] : [0, 0, 0, 0],
+    Group: new PdfDict({ S: PdfName.of("Transparency"), ...more }),
+    Resources: resources.dict,
+  });
+  const ref = context.objects.add(new PdfStream(dict, out.bytes));
+
+  marks?.finish(ref, dict);
+
+  return ref;
+}

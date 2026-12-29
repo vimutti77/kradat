@@ -5,7 +5,7 @@
 ## Fill in a form
 
 ```ts
-const pdf = PdfDocument.load(formFile);
+const pdf = loadPdf(formFile);
 
 pdf.form.fill({
   "customer.name": "Mali",
@@ -14,7 +14,7 @@ pdf.form.fill({
   agree: true,
 });
 
-const bytes = pdf.save();
+const bytes = savePdf(pdf);
 ```
 
 If the form does not have a name or a value, you get an error that says which ones there are.
@@ -22,7 +22,7 @@ If the form does not have a name or a value, you get an error that says which on
 ## See what a form has
 
 ```ts
-for (const field of PdfDocument.load(formFile).form) {
+for (const field of loadPdf(formFile).form) {
   console.log(field.name, field.type, field.label, field.value, field.places);
 }
 ```
@@ -48,7 +48,7 @@ If a field has options, you can also give the text that people see, such as "Jap
 field.
 
 ```ts
-const { form } = PdfDocument.load(formFile);
+const { form } = loadPdf(formFile);
 const type = form.dropdown("customer.type");
 
 console.log(type.options.map(({ label }) => label));
@@ -62,7 +62,7 @@ Each field has a font in the form, and many of them have only Latin letters. Say
 others, before you fill it in. [Fonts](drawing.md#fonts) shows how to load one.
 
 ```ts
-const { form } = PdfDocument.load(formFile);
+const { form } = loadPdf(formFile);
 
 form.fonts = [font];
 form.textField("customer.name").value = "Νίκος Παπαδόπουλος";
@@ -133,9 +133,9 @@ const field = pdf.form.addSignatureField("manager", {
   width: 160,
   height: 50,
 });
-const look = pdf.createStamp({ width: 160, height: 50 });
+const look = createStamp(pdf, { width: 160, height: 50 });
 
-look.drawImage(logo, { x: 0, y: 0, height: 50 });
+drawImage(look, logo, { x: 0, y: 0, height: 50 });
 field.setLook(look);
 ```
 
@@ -186,7 +186,7 @@ The button sends a POST request with the names and values in the format FDF. `re
 
 ```ts
 const values = readFdf(await request.arrayBuffer());
-const pdf = PdfDocument.load(formFile);
+const pdf = loadPdf(formFile);
 
 pdf.form.fill(values);
 ```
@@ -205,7 +205,7 @@ that are `readOnly`.
 ## Flatten: make them a part of the page
 
 ```ts
-const pdf = PdfDocument.load(formFile);
+const pdf = loadPdf(formFile);
 
 pdf.form.fill({ "customer.name": "Mali" });
 pdf.form.flatten();

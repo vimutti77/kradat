@@ -306,7 +306,7 @@ const hadNoSpace = new WeakMap<object, boolean>();
  * Lay out text. The `rest` of a text gets a line at least if there was no space for it before.
  * Otherwise, going on with it would take new pages forever.
  */
-export function layoutText(
+export function layOut(
   content: TextContent,
   options: TextOptions = {},
   context: TextContext = {},

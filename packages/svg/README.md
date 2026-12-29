@@ -9,10 +9,10 @@ npm install kradat @kradat/svg
 
 ```ts
 import { drawSvg } from "@kradat/svg";
-import { PdfDocument } from "kradat";
+import { addPage, createPdf } from "kradat";
 
-const pdf = PdfDocument.create();
-const page = pdf.addPage();
+const pdf = createPdf();
+const page = addPage(pdf);
 
 drawSvg(page, svgFile, { x: 40, y: 40, width: 200 });
 ```

@@ -1,11 +1,10 @@
 import { makePdf, ONE_PAGE } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
-import { PdfDocument, type PdfError } from "kradat";
+import { loadPdf, type PdfDocument, type PdfError, protectPdf, savePdf } from "kradat";
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 
-import type { SignatureAlgorithm } from "./algorithms";
 import { Asn1, concat, encode, integer, octetString, sequence } from "./asn1";
 import { readP12 } from "./p12";
 import { sign, type SignOptions } from "./sign";
@@ -17,7 +16,7 @@ const { subtle } = crypto;
 const signerFrom = (name: string, password = "secret"): Promise<Signer> =>
   readP12(readFileSync(`packages/sign/fixtures/${name}.p12`), password);
 
-const load = (): PdfDocument => PdfDocument.load(makePdf({ objects: ONE_PAGE }));
+const load = (): PdfDocument => loadPdf(makePdf({ objects: ONE_PAGE }));
 
 const failure = (promise: Promise<unknown>): Promise<PdfError> =>
   promise.then(
@@ -29,7 +28,7 @@ const failure = (promise: Promise<unknown>): Promise<PdfError> =>
 
 /** The parts of a signature that tests look at, and the bytes that it is for */
 function read(file: Uint8Array, name = "Signature1") {
-  const dict = PdfDocument.load(file).form.signatureField(name).signature;
+  const dict = loadPdf(file).form.signatureField(name).signature;
   const [, end, start, length] = dict?.array("ByteRange") as number[];
   const content = Asn1.read(dict?.string("Contents")?.bytes as Uint8Array);
   const data = content.at(1).at(0);
@@ -129,7 +128,7 @@ describe("sign", () => {
     });
 
     const first = await sign(pdf, { signer: await signerFrom("rsa"), field: "buyer" });
-    const second = await sign(PdfDocument.load(first), { signer: await signerFrom("p256-3des") });
+    const second = await sign(loadPdf(first), { signer: await signerFrom("p256-3des") });
 
     expect(second.subarray(0, first.length)).toEqual(first);
     expect(read(second, "buyer").data).toEqual(read(first, "buyer").data);
@@ -139,10 +138,10 @@ describe("sign", () => {
   it("signs protected documents", async () => {
     const pdf = load();
 
-    pdf.protect({ userPassword: "secret" });
+    protectPdf(pdf, { userPassword: "secret" });
 
     const file = await sign(pdf, { signer: await signerFrom("rsa"), reason: "Agreed" });
-    const again = PdfDocument.load(file, { password: "secret" });
+    const again = loadPdf(file, { password: "secret" });
     const { signature } = again.form.signatureField("Signature1");
 
     expect(signature?.text("Reason")).toBe("Agreed");
@@ -203,7 +202,7 @@ describe("sign", () => {
     const signer = await signerFrom("rsa");
     const other = await signerFrom("p256-3des");
     const original = makePdf({ objects: ONE_PAGE });
-    const pdf = PdfDocument.load(original);
+    const pdf = loadPdf(original);
     const attempt = (changes: Partial<Signer>): Promise<PdfError> =>
       failure(sign(pdf, { signer: { ...signer, ...changes } }));
     // What services that want a hash do with one
@@ -221,7 +220,7 @@ describe("sign", () => {
       "Wrong PIN",
     );
     expect(pdf.isSigned).toBe(false);
-    expect(pdf.save({ incremental: true })).toEqual(original);
+    expect(savePdf(pdf, { incremental: true })).toEqual(original);
   });
 });
 

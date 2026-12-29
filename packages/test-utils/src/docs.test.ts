@@ -9,6 +9,7 @@ import * as variableFonts from "@kradat/variable-fonts";
 import { readWoff2 } from "@kradat/woff2";
 import { describe, it } from "bun:test";
 import * as kradat from "kradat";
+import { addPage, createPdf, drawText, loadPdf, protectPdf, savePdf } from "kradat";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { deflateSync } from "node:zlib";
@@ -18,7 +19,7 @@ import { makePng } from "./make-image";
 import { bytesOf } from "./make-pdf";
 import { makeFvar } from "./make-variable-font";
 
-const { Font, PdfDocument } = kradat;
+const { Font } = kradat;
 const files = [
   "README.md",
   "packages/plugin-harfbuzz/README.md",
@@ -58,8 +59,8 @@ const variableFontFile = joinTables({
 
 /** A document with a form that is not filled in. */
 function makeForm(): Uint8Array {
-  const pdf = PdfDocument.create();
-  const place = { page: pdf.addPage(), x: 40, y: 40, width: 200, height: 20 };
+  const pdf = createPdf();
+  const place = { page: addPage(pdf), x: 40, y: 40, width: 200, height: 20 };
 
   pdf.form.addTextField("customer.name", place);
   pdf.form.addDropdown("customer.type", { ...place, options: ["Person", "Company"] });
@@ -71,7 +72,7 @@ function makeForm(): Uint8Array {
     ],
   });
 
-  return pdf.save();
+  return savePdf(pdf);
 }
 
 const sentForm = bytesOf(
@@ -87,7 +88,7 @@ const signingSamples = {
   // Examples have servers on the internet, which tests should not need
   sign: (pdf: kradat.PdfDocument, options: signing.SignOptions) =>
     signing.sign(pdf, { ...options, timestamp: undefined, level: undefined }),
-  addTimestamp: (pdf: kradat.PdfDocument) => pdf.save(),
+  addTimestamp: (pdf: kradat.PdfDocument) => savePdf(pdf),
   extendSignatures: (file: Uint8Array) => file,
   readP12: (file: Uint8Array) => signing.readP12(file, "secret"),
   // As if the certificates were for the keys of the examples
@@ -104,7 +105,7 @@ const { certificates } = signer;
 
 /** Signed by two people, with changes in between. */
 const contractFile = await (async () => {
-  const pdf = PdfDocument.load(makeForm());
+  const pdf = loadPdf(makeForm());
 
   await signing.sign(pdf, { signer });
   pdf.form.fill({ agree: true });
@@ -125,7 +126,7 @@ class WorkerSelf {
   onmessage: ((event: { data: unknown }) => void) | undefined;
 
   postMessage(bytes: Uint8Array): void {
-    PdfDocument.load(bytes);
+    loadPdf(bytes);
   }
 }
 
@@ -146,7 +147,7 @@ interface SampleCanvas {
 const pdfjs = {
   GlobalWorkerOptions: {},
   getDocument: ({ data }: { data: Uint8Array }) => {
-    const { pages } = PdfDocument.load(data);
+    const { pages } = loadPdf(data);
     const getPage = async (number: number) => ({
       getViewport: () => pages[number - 1],
       render: () => ({ promise: Promise.resolve() }),
@@ -158,20 +159,20 @@ const pdfjs = {
 
 /** What the examples take for granted. */
 function samples(): Record<string, unknown> {
-  const pdf = PdfDocument.create();
-  const page = pdf.addPage();
+  const pdf = createPdf();
+  const page = addPage(pdf);
 
-  page.drawText("Water bill INV-001", { x: 40, y: 40 });
+  drawText(page, "Water bill INV-001", { x: 40, y: 40 });
 
-  const other = PdfDocument.create();
+  const other = createPdf();
 
-  other.addPage().drawText("Water bill INV-001", { x: 40, y: 40 });
-  other.addPage();
-  other.addPage();
+  drawText(addPage(other), "Water bill INV-001", { x: 40, y: 40 });
+  addPage(other);
+  addPage(other);
 
-  const file = other.save();
+  const file = savePdf(other);
 
-  other.protect({ userPassword: "secret" });
+  protectPdf(other, { userPassword: "secret" });
 
   return {
     ...kradat,
@@ -190,7 +191,7 @@ function samples(): Record<string, unknown> {
     page,
     file,
     otherFile: file,
-    protectedFile: other.save(),
+    protectedFile: savePdf(other),
     formFile: makeForm(),
     contractFile,
     fontFile,

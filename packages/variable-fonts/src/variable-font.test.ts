@@ -22,7 +22,20 @@ import {
   withOtherFeatures,
 } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
-import { Binary, Font, PdfDocument, type PdfError, readText, TrueTypeFont, u16, u32 } from "kradat";
+import {
+  addPage,
+  Binary,
+  createPdf,
+  drawText,
+  Font,
+  loadPdf,
+  type PdfError,
+  readText,
+  savePdf,
+  TrueTypeFont,
+  u16,
+  u32,
+} from "kradat";
 
 import { componentsOf } from "./components";
 import { readOutlines } from "./glyph-variations";
@@ -493,11 +506,11 @@ describe("Variable fonts", () => {
 
     expect(readAxes(file)).toEqual([]);
 
-    const pdf = PdfDocument.create();
+    const pdf = createPdf();
 
-    pdf.addPage().drawText("H H", { x: 10, y: 50, font });
+    drawText(addPage(pdf), "H H", { x: 10, y: 50, font });
 
-    const [page] = PdfDocument.load(pdf.save()).pages;
+    const [page] = loadPdf(savePdf(pdf)).pages;
     const [{ text, box }] = readText(page).lines;
 
     expect(text).toBe("H H");

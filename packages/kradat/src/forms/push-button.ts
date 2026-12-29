@@ -51,7 +51,7 @@ export class PdfPushButton extends PdfField {
   /**
    * Show a drawing on the button instead of its text.
    *
-   * @param stamp What `pdf.createStamp()` has made. It becomes as large as the button
+   * @param stamp What `createStamp()` has made. It becomes as large as the button
    */
   setLook(stamp: PdfStamp): void {
     this.form.change();

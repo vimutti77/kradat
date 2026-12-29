@@ -3,7 +3,9 @@
 import { bytesOf } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 
-import { PdfDocument } from "../document/document";
+import { createPdf } from "../document/create";
+import { addPage } from "../document/pages";
+import { savePdf } from "../document/save";
 import { PdfString } from "../syntax/values";
 import { readFdf } from "./fdf";
 
@@ -80,14 +82,14 @@ describe("reading FDF", () => {
       expect(() => valuesIn(text)).toThrow("This is not FDF");
     }
 
-    const { buffer } = PdfDocument.create().save();
+    const { buffer } = savePdf(createPdf());
 
     expect(() => readFdf(buffer)).toThrow("This is not FDF");
   });
 
   it("fills the form that it comes from", () => {
-    const pdf = PdfDocument.create();
-    const page = pdf.addPage();
+    const pdf = createPdf();
+    const page = addPage(pdf);
     const field = { page, x: 10, y: 10, width: 100, height: 20 };
     const { form } = pdf;
     const options = ["a", "b"];
@@ -126,8 +128,8 @@ describe("reading FDF", () => {
   });
 
   it("takes an empty text and Off for what they are, if they are options", () => {
-    const pdf = PdfDocument.create();
-    const page = pdf.addPage();
+    const pdf = createPdf();
+    const page = addPage(pdf);
     const field = { page, x: 10, y: 10, width: 100, height: 20 };
     const { form } = pdf;
     const options = [
@@ -150,8 +152,8 @@ describe("reading FDF", () => {
   });
 
   it("knows a check box by its state, and by the value that the file has for it", () => {
-    const pdf = PdfDocument.create();
-    const page = pdf.addPage();
+    const pdf = createPdf();
+    const page = addPage(pdf);
     const box = pdf.form.addCheckbox("a", { page, x: 10, y: 10, width: 10, height: 10 });
 
     // Names of states are not always readable

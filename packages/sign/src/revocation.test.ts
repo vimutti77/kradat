@@ -1,6 +1,14 @@
 import { makePdf, ONE_PAGE } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
-import { PdfDict, PdfDocument, PdfName, PdfStream } from "kradat";
+import {
+  loadPdf,
+  PdfDict,
+  type PdfDocument,
+  PdfName,
+  PdfStream,
+  savePdf,
+  saveSignedPdf,
+} from "kradat";
 
 import {
   answerAbout,
@@ -42,7 +50,7 @@ const lists = listAt(LIST);
 /** Somebody whose certificate says where to ask */
 const owner = await certify("Mali", { issuer: root, extensions: [may.sign, more, lists] });
 
-const load = (): PdfDocument => PdfDocument.load(makePdf({ objects: ONE_PAGE }));
+const load = (): PdfDocument => loadPdf(makePdf({ objects: ONE_PAGE }));
 
 interface Store {
   answers?: readonly Uint8Array[];
@@ -57,13 +65,13 @@ async function check(
 ): Promise<SignatureCheck> {
   const { between = [], ...rest } = options;
   const certificates = [owner, ...between].map(({ certificate }) => certificate);
-  const pdf = PdfDocument.load(await sign(load(), { signer: { ...owner, certificates } }));
+  const pdf = loadPdf(await sign(load(), { signer: { ...owner, certificates } }));
   const add = (items: readonly Uint8Array[]) =>
     items.map(bytes => pdf.objects.add(new PdfStream(new PdfDict(), bytes)));
 
   pdf.catalog.set("DSS", new PdfDict({ OCSPs: add(answers), CRLs: add(lists) }));
 
-  const [found] = await checkSignatures(pdf.save(), {
+  const [found] = await checkSignatures(savePdf(pdf), {
     ...{ trustedCertificates: [root.certificate], date: NOW },
     ...rest,
   });
@@ -370,7 +378,8 @@ describe("revoked certificates", () => {
       saidBefore({ lists: [await listOf(root, [])] }),
     ];
 
-    await pdf.saveSigned(
+    await saveSignedPdf(
+      pdf,
       {
         size: 8000,
         entries: { Type: PdfName.of("DocTimeStamp"), SubFilter: PdfName.of("ETSI.RFC3161") },
@@ -378,7 +387,7 @@ describe("revoked certificates", () => {
       data => confirmDocument(server, NOW, data, { attributes: attributes.slice(0, 1) }),
     );
 
-    const [own] = await checkSignatures(pdf.save(), {
+    const [own] = await checkSignatures(savePdf(pdf), {
       trustedCertificates: [root.certificate],
       date: NOW,
     });

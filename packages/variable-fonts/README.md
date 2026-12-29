@@ -9,15 +9,17 @@ npm install kradat @kradat/variable-fonts
 
 ```ts
 import { variableFont } from "@kradat/variable-fonts";
-import { Font, PdfDocument } from "kradat";
+import { addPage, createPdf, drawText, Font } from "kradat";
 
-const pdf = PdfDocument.create();
+const pdf = createPdf();
 const regular = Font.load(variableFont(variableFontFile, { wght: 400 }));
 const bold = Font.load(variableFont(variableFontFile, { wght: 700 }));
 
-pdf
-  .addPage()
-  .drawText([{ text: "Total: ", font: bold }, "120.00"], { x: 40, y: 40, font: regular });
+drawText(addPage(pdf), [{ text: "Total: ", font: bold }, "120.00"], {
+  x: 40,
+  y: 40,
+  font: regular,
+});
 ```
 
 `variableFont()` makes a TTF or OTF file that has only this look. It takes TTF, OTF, TTC and WOFF files. For a TTC file,

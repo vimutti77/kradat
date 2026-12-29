@@ -108,10 +108,7 @@ export class TagChecker {
     }
 
     if (!root) {
-      this.report(
-        "The document",
-        "it has no tags. Make it with PdfDocument.create({ tagged: true })",
-      );
+      this.report("The document", "it has no tags. Make it with createPdf({ tagged: true })");
 
       return [...this.problems];
     }

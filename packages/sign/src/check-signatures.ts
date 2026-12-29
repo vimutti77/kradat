@@ -3,8 +3,9 @@
 import {
   type AllowedChanges,
   type LoadOptions,
+  loadPdf,
   PdfDict,
-  PdfDocument,
+  type PdfDocument,
   PdfError,
   type PdfSignatureField,
   PdfString,
@@ -165,7 +166,7 @@ export async function examine(
 ): Promise<SignatureCheck[]> {
   // A copy, because the caller could change the array while this is waiting
   const bytes = new Uint8Array(file);
-  const pdf = PdfDocument.load(bytes, options);
+  const pdf = loadPdf(bytes, options);
   const checks: SignatureCheck[] = [];
   const store = readStore(pdf);
 
@@ -480,7 +481,7 @@ function findSigned(
   let document: PdfDocument;
 
   try {
-    document = PdfDocument.load(file, options);
+    document = loadPdf(file, options);
   } catch (error) {
     if (error instanceof PdfError) {
       return undefined;

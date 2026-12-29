@@ -3,9 +3,16 @@
 import { makePdf, ONE_PAGE, streamSource, textOf } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 
-import { type CreateOptions, PdfDocument } from "../document/document";
+import { createPdf } from "../document/create";
+import type { CreateOptions } from "../document/create";
+import type { PdfDocument } from "../document/document";
+import { loadPdf } from "../document/load";
 import type { PdfPage } from "../document/page";
 import { pageContent } from "../document/page-content";
+import { addPage } from "../document/pages";
+import { savePdf } from "../document/save";
+import { drawRectangle } from "../graphics/draw-shapes";
+import { createStamp } from "../graphics/stamp";
 import { decodeStream } from "../syntax/filters";
 import { deref, PdfDict, PdfString } from "../syntax/values";
 import type { ButtonAction } from "./button-action";
@@ -13,12 +20,12 @@ import { textOf as valueText } from "./field";
 import type { ButtonOptions } from "./new-field";
 import type { PdfPushButton } from "./push-button";
 
-const reload = (pdf: PdfDocument): PdfDocument => PdfDocument.load(pdf.save());
+const reload = (pdf: PdfDocument): PdfDocument => loadPdf(savePdf(pdf));
 
 function newPage(options?: CreateOptions): { pdf: PdfDocument; page: PdfPage } {
-  const pdf = PdfDocument.create(options);
+  const pdf = createPdf(options);
 
-  return { pdf, page: pdf.addPage({ size: { width: 200, height: 100 } }) };
+  return { pdf, page: addPage(pdf, { size: { width: 200, height: 100 } }) };
 }
 
 const place = { x: 10, y: 20, width: 100, height: 30 };
@@ -26,7 +33,7 @@ const place = { x: 10, y: 20, width: 100, height: 30 };
 /** What draws a button */
 function contentOf(pdf: PdfDocument, { places: [{ dict }] }: PdfPushButton): string {
   // Fonts are complete only then
-  pdf.save();
+  savePdf(pdf);
 
   const look = dict.dict("AP")?.stream("N");
 
@@ -44,7 +51,7 @@ const tagsBelow = (dict: PdfDict): PdfDict[] =>
 
 /** A button of a file, with more entries. Object 11 is a drawing that has only a mark */
 const withButton = (source: string, form = ""): PdfDocument =>
-  PdfDocument.load(
+  loadPdf(
     makePdf({
       objects: {
         ...ONE_PAGE,
@@ -259,7 +266,7 @@ describe("buttons of files", () => {
 
     expect(change(() => undefined)).toBe(true);
     expect(change(button => button.setAction({ type: "Print" }))).toBe(false);
-    expect(change((button, pdf) => button.setLook(pdf.createStamp({ width: 1, height: 1 })))).toBe(
+    expect(change((button, pdf) => button.setLook(createStamp(pdf, { width: 1, height: 1 })))).toBe(
       false,
     );
   });
@@ -268,7 +275,7 @@ describe("buttons of files", () => {
     const pdf = withButton("/MK<</CA(Send)/BG[0 0 1]>>");
 
     pdf.form.flatten();
-    pdf.save();
+    savePdf(pdf);
 
     const [name] = pdf.pages[0].dict.dict("Resources")?.dict("XObject")?.keys() ?? [];
     const look = pdf.pages[0].dict.dict("Resources")?.dict("XObject")?.stream(name);
@@ -281,9 +288,9 @@ describe("buttons of files", () => {
   it("show a drawing instead of a text", () => {
     const { pdf, page } = newPage();
     const button = pdf.form.addButton("b", { page, ...place, text: "Send", fill: "#f00" });
-    const stamp = pdf.createStamp({ width: 50, height: 15 });
+    const stamp = createStamp(pdf, { width: 50, height: 15 });
 
-    stamp.drawRectangle({ x: 0, y: 0, width: 10, height: 10, fill: "#00f" });
+    drawRectangle(stamp, { x: 0, y: 0, width: 10, height: 10, fill: "#00f" });
     button.setLook(stamp);
 
     const content = contentOf(pdf, button);

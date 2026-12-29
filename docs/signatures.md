@@ -10,10 +10,10 @@ To sign, you need a certificate with its key. Most of them come as a `.p12` or `
 
 ```ts
 import { readP12, sign } from "@kradat/sign";
-import { PdfDocument } from "kradat";
+import { loadPdf } from "kradat";
 
 const signer = await readP12(p12File, "password");
-const pdf = PdfDocument.load(file);
+const pdf = loadPdf(file);
 
 const bytes = await sign(pdf, {
   signer,
@@ -35,15 +35,15 @@ const signer = await readP12(p12File, "password");
 const date = new Date();
 const size = { width: 200, height: 50 };
 const field = pdf.form.addSignatureField("manager", { page, x: 40, y: 700, ...size });
-const look = pdf.createStamp(size);
+const look = createStamp(pdf, size);
 
-look.drawText(`${signer.certificates[0].name}\n${date.toLocaleDateString()}`, {
+drawText(look, `${signer.certificates[0].name}\n${date.toLocaleDateString()}`, {
   x: 60,
   y: 8,
   font,
   size: 12,
 });
-look.drawImage(logo, { x: 0, y: 0, height: 50 });
+drawImage(look, logo, { x: 0, y: 0, height: 50 });
 field.setLook(look);
 
 const bytes = await sign(pdf, { signer, date, field: "manager" });
@@ -139,7 +139,7 @@ it, so the earlier signatures stay valid. If there is more to do than to sign, t
 that:
 
 ```ts
-const pdf = PdfDocument.load(formFile);
+const pdf = loadPdf(formFile);
 const signer = await readP12(p12File, "password");
 
 await sign(pdf, { signer, field: "seller", allowedChanges: "forms" });

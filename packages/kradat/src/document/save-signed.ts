@@ -1,10 +1,8 @@
 /** Leaves room for a signature in a file, and puts it there (ISO 32000-1, 12.8.1). */
 
-import type { PdfForm } from "../forms/form";
 import type { PdfSignatureField } from "../forms/signature-field";
 import { ascii, find } from "../syntax/bytes";
 import { PdfError } from "../syntax/errors";
-import type { ObjectStore } from "../syntax/store";
 import {
   deref,
   type DictEntries,
@@ -14,7 +12,8 @@ import {
   type PdfValue,
 } from "../syntax/values";
 import type { WrittenFile } from "../syntax/writer";
-import type { PdfPage } from "./page";
+import type { PdfDocument } from "./document";
+import { checkSigning, writePdf } from "./save";
 
 /** What may change in a document that is certified. */
 export type AllowedChanges = "nothing" | "forms" | "comments";
@@ -46,18 +45,6 @@ export interface SignatureOptions {
 /** Makes a signature from all bytes of a file but those of the signature itself. */
 export type SignBytes = (data: Uint8Array<ArrayBuffer>) => Promise<Uint8Array>;
 
-/** What this needs to know of the document */
-export interface SignedDocument {
-  objects: ObjectStore;
-  form: PdfForm;
-  pages: readonly PdfPage[];
-  isSigned: boolean;
-  /** Write the file, with the signature that is there now */
-  write(): WrittenFile;
-  /** Go on with the file */
-  rebase(file: WrittenFile): void;
-}
-
 /** As wide as any position in a file that others can read (7.5.4) */
 const PLACEHOLDER = 2 ** 31 - 1;
 
@@ -69,17 +56,40 @@ const ALLOWED_CHANGES = ["nothing", "forms", "comments"] as const;
 const SIGNATURES_EXIST = 1;
 const APPEND_ONLY = 2;
 
-export async function saveSigned(
-  document: SignedDocument,
+/**
+ * Save the document with a signature. This is what packages such as `@kradat/sign` build on: they
+ * make the signature from the bytes that they get. The document goes on from the signed file, so
+ * later changes and more signatures are added behind it.
+ *
+ * @param sign Gets all bytes of the file but those of the signature itself, and gives the
+ * signature
+ */
+export async function saveSignedPdf(
+  pdf: PdfDocument,
   options: SignatureOptions,
   sign: SignBytes,
 ): Promise<Uint8Array<ArrayBuffer>> {
-  const { objects } = document;
+  checkSigning(pdf);
+
+  const { objects } = pdf.context;
+  // Something in front of the file would be signed as well, and some viewers count without it
+  const incremental =
+    pdf.canSaveIncrementally && (pdf.isSigned || objects.source?.prefix.length === 0);
+
+  if (pdf.isSigned && !incremental) {
+    throw new PdfError(
+      "invalid-use",
+      "The document has to be written anew, which would break the signatures that it has",
+    );
+  }
+
   const undo: Array<() => void> = [];
 
+  pdf.isSigning = true;
+
   try {
-    const signature = prepare(document, options, undo);
-    const file = document.write();
+    const signature = prepare(pdf, options, undo);
+    const file = writePdf(pdf, incremental);
     const start = file.source.prefix.length;
     const entry = file.source.entries.get(objects.refOf(signature)?.num ?? 0);
     const from = start + (entry?.type === "plain" ? entry.pos : 0);
@@ -120,7 +130,7 @@ export async function saveSigned(
 
     // As it is in the file, so that nothing differs from it
     signature.set("ByteRange", range).set("Contents", new PdfString(contents, true));
-    document.rebase(file);
+    goOnFrom(pdf, file);
 
     return bytes;
   } catch (error) {
@@ -129,20 +139,28 @@ export async function saveSigned(
     }
 
     throw error;
+  } finally {
+    pdf.isSigning = false;
   }
 }
 
+/** Go on with the file, so that what changes from now on comes behind it. */
+function goOnFrom({ context, security }: PdfDocument, { source }: WrittenFile): void {
+  const { objects } = context;
+
+  objects.security = security;
+  objects.trailer.set("ID", source.trailer.raw("ID"));
+  objects.rebase(source);
+  context.isCleaned = false;
+}
+
 /** Put a signature into the document whose bytes are not known yet. */
-function prepare(
-  document: SignedDocument,
-  options: SignatureOptions,
-  undo: Array<() => void>,
-): PdfDict {
-  const { objects, form, pages } = document;
-  const { catalog } = form.objects;
+function prepare(pdf: PdfDocument, options: SignatureOptions, undo: Array<() => void>): PdfDict {
+  const { context, form, catalog } = pdf;
+  const { objects } = context;
   const { allowedChanges } = options;
 
-  checkPermission(document, options);
+  checkPermission(pdf, options);
 
   const change = (dict: PdfDict | undefined, key: string, value: PdfValue): void => {
     const before = dict?.raw(key);
@@ -152,10 +170,10 @@ function prepare(
   };
 
   if (!form.objects.dict) {
-    undo.push(() => catalog?.delete("AcroForm"));
+    undo.push(() => catalog.delete("AcroForm"));
   }
 
-  const field = fieldFor(form, pages, options.field, undo);
+  const field = fieldFor(pdf, options.field, undo);
   const signature = new PdfDict({
     Type: PdfName.of("Sig"),
     // First, because they are looked for in the file, and texts could look the same
@@ -206,14 +224,14 @@ const reference = (method: string, params: DictEntries): PdfDict =>
   });
 
 function checkPermission(
-  { form, isSigned }: SignedDocument,
+  { catalog, isSigned }: PdfDocument,
   { entries, allowedChanges }: SignatureOptions,
 ): void {
   if (allowedChanges !== undefined && isSigned) {
     throw new PdfError("invalid-use", "Only the first signature can certify a document");
   }
 
-  const permission = certificationOf(form.objects.catalog);
+  const permission = certificationOf(catalog);
 
   // Timestamps do not count as changes (ISO 32000-2, 12.8.2.2.2)
   if (permission === "nothing" && entries.Type !== PdfName.of("DocTimeStamp")) {
@@ -239,8 +257,7 @@ export function certificationOf(catalog: PdfDict | undefined): AllowedChanges | 
 }
 
 function fieldFor(
-  form: PdfForm,
-  pages: readonly PdfPage[],
+  { form, list: { pages } }: PdfDocument,
   wanted: string | undefined,
   undo: Array<() => void>,
 ): PdfSignatureField {

@@ -3,8 +3,15 @@
 import { makePdf, makeTrueType, ONE_PAGE, streamSource, textOf } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 
-import { type LoadOptions, PdfDocument } from "../document/document";
+import { addPagesFrom } from "../document/add-pages-from";
+import { createPdf } from "../document/create";
+import type { PdfDocument } from "../document/document";
+import { flattenPdf } from "../document/flatten";
+import type { LoadOptions } from "../document/load";
+import { loadPdf } from "../document/load";
 import { pageContent } from "../document/page-content";
+import { removePage } from "../document/pages";
+import { savePdf } from "../document/save";
 import { Font } from "../fonts/font";
 import { decodeStream } from "../syntax/filters";
 import { PdfStream } from "../syntax/values";
@@ -41,7 +48,7 @@ function withFields(fields: string[], options: FormSource = {}): PdfDocument {
   const numbers = fields.map((_, i) => 10 + i);
   const refs = (nums: number[]) => nums.map(num => `${num} 0 R`).join(" ");
 
-  return PdfDocument.load(
+  return loadPdf(
     makePdf({
       objects: {
         ...ONE_PAGE,
@@ -56,12 +63,12 @@ function withFields(fields: string[], options: FormSource = {}): PdfDocument {
   );
 }
 
-const reload = (pdf: PdfDocument): PdfDocument => PdfDocument.load(pdf.save());
+const reload = (pdf: PdfDocument): PdfDocument => loadPdf(savePdf(pdf));
 
 /** The drawing of a field in its first place */
 function lookOf(pdf: PdfDocument, name: string, place = 0): PdfStream | undefined {
   // Fonts are complete only then
-  pdf.save();
+  savePdf(pdf);
 
   const look = pdf.form.get(name)?.places[place].dict.dict("AP")?.get("N");
 
@@ -78,7 +85,7 @@ function contentOf(pdf: PdfDocument, name: string, place = 0): string {
 function shownIn(pdf: PdfDocument): string {
   const copy = reload(pdf);
 
-  copy.flatten();
+  flattenPdf(copy);
 
   return readText(reload(copy).pages[0]).text;
 }
@@ -143,9 +150,7 @@ describe("reading a form", () => {
 
     expect(() => form.textField("b")).toThrow('There is no field "b", only "a"');
     expect(() => form.checkbox("a")).toThrow('The field "a" is a text, not a checkbox');
-    expect(() => PdfDocument.create().form.textField("a")).toThrow(
-      "The document has no form fields",
-    );
+    expect(() => createPdf().form.textField("a")).toThrow("The document has no form fields");
   });
 
   it("knows where a field is, and that it can be in several places", () => {
@@ -199,9 +204,9 @@ describe("reading a form", () => {
     expect(pdf.form.values).toEqual(expected);
     expect(pdf.form.get("b")?.places).toHaveLength(2);
 
-    const copy = PdfDocument.create();
+    const copy = createPdf();
 
-    copy.addPagesFrom(pdf);
+    addPagesFrom(copy, pdf);
     expect(reload(copy).form.values).toEqual(expected);
 
     pdf.form.get("a.c")?.remove();
@@ -209,7 +214,7 @@ describe("reading a form", () => {
 
     const flat = load();
 
-    flat.flatten();
+    flattenPdf(flat);
     expect(reload(flat).form.size).toBe(0);
   });
 
@@ -503,7 +508,7 @@ describe("the look of a filled field", () => {
     expect(look?.dict.numbers("BBox")).toEqual([0, 0, 100, 20]);
     expect(look?.dict.numbers("Matrix")).toEqual([0, 1, -1, 0, 0, 0]);
 
-    pdf.flatten();
+    flattenPdf(pdf);
 
     const [line] = readText(reload(pdf).pages[0]).lines;
 
@@ -517,7 +522,7 @@ describe("the look of a filled field", () => {
     pdf.form.textField("a").value = "kept";
     expect(reload(pdf).form.textField("a").value).toBe("kept");
     expect(lookOf(pdf, "a")).toBeUndefined();
-    pdf.flatten();
+    flattenPdf(pdf);
     expect(pdf.form.size).toBe(0);
   });
 });
@@ -826,15 +831,15 @@ describe("files with more than a form", () => {
 
   it("can be saved with only the changes at the end", () => {
     const pdf = withFields([`/T(a)/FT/Tx${WIDGET}`, `/T(b)/FT/Tx/V(same)${WIDGET}`]);
-    const before = pdf.save();
-    const again = PdfDocument.load(before);
+    const before = savePdf(pdf);
+    const again = loadPdf(before);
 
     again.form.textField("a").value = "new";
 
-    const after = again.save({ incremental: true });
+    const after = savePdf(again, { incremental: true });
 
     expect(textOf(after.subarray(0, before.length))).toBe(textOf(before));
-    expect(PdfDocument.load(after).form.values).toEqual({ a: "new", b: "same" });
+    expect(loadPdf(after).form.values).toEqual({ a: "new", b: "same" });
   });
 });
 
@@ -886,7 +891,7 @@ describe("removing and flattening", () => {
       },
     );
 
-    pdf.flatten();
+    flattenPdf(pdf);
 
     const again = reload(pdf);
     const [page] = again.pages;
@@ -923,7 +928,7 @@ describe("removing and flattening", () => {
       },
     });
 
-    pdf.flatten();
+    flattenPdf(pdf);
     expect(drawnOn(pdf)).toEqual(["1 g", "0.5 g", "0 g"]);
   });
 
@@ -935,7 +940,7 @@ describe("removing and flattening", () => {
     const objects = { 20: streamSource("0 g", "/BBox[0 0 100 20]") };
     const pdf = withFields(fields, { form: "/NeedAppearances true", objects });
 
-    pdf.flatten();
+    flattenPdf(pdf);
 
     const looks = drawnOn(pdf);
 
@@ -949,7 +954,7 @@ describe("removing and flattening", () => {
     // The others say with it that there is nothing to see
     const complete = withFields(fields, { objects });
 
-    complete.flatten();
+    flattenPdf(complete);
     expect(drawnOn(complete)).toEqual(["0 g"]);
   });
 
@@ -977,11 +982,11 @@ describe("removing and flattening", () => {
     const field = pdf.form.textField("a");
 
     expect(field.places).toHaveLength(2);
-    pdf.removePage(0);
+    removePage(pdf.pages[0]);
     expect(pdf.form.values).toEqual({ a: "both" });
     expect(field.places).toHaveLength(1);
     expect(reload(pdf).form.textField("a").dict.array("Kids")).toHaveLength(1);
-    pdf.removePage(0);
+    removePage(pdf.pages[0]);
     expect(pdf.form.size).toBe(0);
   });
 });

@@ -2,10 +2,13 @@ import {
   type Box,
   type Canvas,
   type Color,
+  drawGroup,
   type FontChoice,
   Matrix,
   PdfError,
   type Placement,
+  reportError,
+  reportWarning,
 } from "kradat";
 
 import { Painter } from "./draw";
@@ -65,7 +68,8 @@ export function drawSvg(
   };
 
   // The group is turned around its corner, which is where the caller has put it
-  canvas.drawGroup(
+  drawGroup(
+    canvas,
     {
       ...{ x, y, rotate, opacity, blend, alt },
       // Like other pictures, it says nothing to screen readers without words
@@ -78,7 +82,7 @@ export function drawSvg(
         Matrix.translate(box.x - x, box.y - y),
       );
 
-      group.drawGroup({ transform }, () => {
+      drawGroup(group, { transform }, () => {
         const painter = new Painter(
           canvas,
           svg,
@@ -93,7 +97,7 @@ export function drawSvg(
             throw error;
           }
 
-          canvas.report(error, ". It is drawn up to there");
+          reportError(canvas, error, ". It is drawn up to there");
         }
       });
     },
@@ -102,7 +106,8 @@ export function drawSvg(
   if (leftOut.size > 0) {
     const parts = Array.from(leftOut, ([name, value]) => (value ? `${name} "${value}"` : name));
 
-    canvas.warn(
+    reportWarning(
+      canvas,
       new PdfError(
         "unsupported",
         `An SVG file has parts that cannot be drawn: ${parts.join(", ")}`,
@@ -123,7 +128,7 @@ function load(canvas: Canvas, file: string | Uint8Array | ArrayBuffer): Svg | un
       throw error;
     }
 
-    canvas.report(error, ". The picture is left out");
+    reportError(canvas, error, ". The picture is left out");
 
     return undefined;
   }
