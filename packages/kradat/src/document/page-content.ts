@@ -10,18 +10,25 @@ import { decodeStream } from "../syntax/filters";
 import { deref, PdfDict, PdfName, PdfStream, type PdfValue } from "../syntax/values";
 import type { PageEntry } from "./page-tree";
 
-/** The streams of a page together, without their filters. A line break separates them. */
-export function pageContent(dict: PdfDict): Uint8Array {
+/** The streams of a page together, without their filters. */
+export const pageContent = (dict: PdfDict): Uint8Array =>
+  joinContent(contentStreams(dict).map(stream => decodeStream(stream).data));
+
+export function contentStreams(dict: PdfDict): PdfStream[] {
   const contents = dict.get("Contents");
+
+  return (Array.isArray(contents) ? contents : [contents])
+    .map(deref)
+    .filter(item => item instanceof PdfStream);
+}
+
+/** Parts of one content together, as a copy. A line break is behind each of them. */
+export function joinContent(parts: readonly Uint8Array[]): Uint8Array {
   const out = new ByteBuffer();
 
-  for (const item of Array.isArray(contents) ? contents : [contents]) {
-    const stream = deref(item);
-
-    if (stream instanceof PdfStream) {
-      out.append(decodeStream(stream).data);
-      out.push(0x0a);
-    }
+  for (const part of parts) {
+    out.append(part);
+    out.push(0x0a);
   }
 
   return out.finish();
