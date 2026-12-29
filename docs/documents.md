@@ -203,9 +203,9 @@ try {
 
 Kradat can go on without some things: [letters that no font has](drawing.md#letters-that-are-missing), what
 [PDF/A](pdf-a.md#what-does-not-work) does not allow, [tags](accessibility.md#the-tags) in the wrong place,
-[images](reading-text.md#images) that it cannot read, [links](annotations.md#add-links) in comments, and
-[gradients](drawing.md#gradients) without enough colors, or with one in a wrong place. That should show up while you
-develop, and not stop your program later. So it depends on `NODE_ENV` what happens:
+[images](reading-text.md#images) that it cannot read, [links](annotations.md#add-links) in comments, and wrong values for
+[what you draw](drawing.md) and for comments. That should show up while you develop, and not stop your program later.
+So it depends on `NODE_ENV` what happens:
 
 - With `development` or `test`, they are an error.
 - With `production`, or if it is not set, there is a warning in the console. In a browser without a bundler, there is
@@ -227,6 +227,20 @@ const pdf = PdfDocument.load(formFile, {
 ```
 
 `PdfDocument.create()` has the same option.
+
+Many values come from data, such as the color of a customer, or a photo that someone uploaded. This is what takes the place
+of one that cannot be:
+
+| Wrong                                                          | Instead                                 |
+| -------------------------------------------------------------- | --------------------------------------- |
+| A color that is none, such as `#red`                           | Black                                   |
+| Parts of a color, or an `opacity`, that do not go from 0 to 1  | The nearest number                      |
+| The width of a line, or its dashes                             | A line that is 1 wide, or without gaps  |
+| The size of a text, its fonts, or a `width` below 0            | 12, Helvetica, or lines that do not end |
+| The path of an SVG                                             | As much of it as can be read            |
+| A `clip`                                                       | Nothing is cut off                      |
+| An image that is damaged                                       | An empty space                          |
+| A position that is no number, or a shape without enough points | It is left out                          |
 
 ## Show it on a web page
 
