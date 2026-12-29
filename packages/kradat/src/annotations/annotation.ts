@@ -3,7 +3,7 @@ import type { Canvas } from "../graphics/canvas";
 import { type Color, colorFrom } from "../graphics/color";
 import { type Box, boxFromArray, type Point } from "../graphics/matrix";
 import { parseDate } from "../syntax/date";
-import { deref, PdfDict, type PdfRef, PdfString, type PdfValue } from "../syntax/values";
+import { deref, PdfDict, PdfRef, PdfString, type PdfValue } from "../syntax/values";
 import type { Quad } from "../text/page-text";
 import { drawAppearance, HIDDEN, NO_VIEW } from "./appearance";
 import type { Destination } from "./destination";
@@ -120,25 +120,7 @@ export class PdfAnnotation {
 
   /** Remove it from the page, with the answers to it. */
   remove(): void {
-    const { dict, page, ref } = this;
-    const isGone = (value: PdfValue): boolean => {
-      const other = deref(value);
-
-      return (
-        other === dict ||
-        (other instanceof PdfDict &&
-          // The window that shows the text of a comment is an annotation too (12.5.6.14)
-          (dict.dict("Popup") === other ||
-            (ref !== undefined && (other.raw("Parent") === ref || other.raw("IRT") === ref))))
-      );
-    };
-    const all = page.dict.array("Annots") ?? [];
-
-    page.dict.set("Annots", orNothing(all.filter(item => !isGone(item))));
-
-    if (ref) {
-      page.context.objects.remove(ref);
-    }
+    removeAll(this.page, [this]);
   }
 
   /**
@@ -260,6 +242,42 @@ function toQuad([a, b, c, d]: readonly [Point, Point, Point, Point]): Quad {
   return isUpright
     ? [topLeft, topRight, bottomRight, bottomLeft]
     : [bottomLeft, bottomRight, topRight, topLeft];
+}
+
+/**
+ * Take annotations off a page, with the answers to them. All at once, because each time takes a
+ * look at everything that is there.
+ */
+export function removeAll(page: PdfPage, annotations: readonly PdfAnnotation[]): void {
+  const { objects } = page.context;
+  const refs = new Set<PdfValue | undefined>(annotations.flatMap(({ ref }) => ref ?? []));
+  // The window that shows the text of a comment is an annotation too (12.5.6.14)
+  const dicts = new Set<PdfValue>(
+    annotations.flatMap(({ dict }) => [dict, dict.dict("Popup") ?? dict]),
+  );
+  const isGone = (item: PdfValue): boolean => {
+    const other = deref(item);
+
+    return (
+      dicts.has(other) ||
+      (other instanceof PdfDict && (refs.has(other.raw("Parent")) || refs.has(other.raw("IRT"))))
+    );
+  };
+  const all = page.dict.array("Annots") ?? [];
+
+  // Answers can have answers, which go with them
+  for (let known = -1; known < refs.size;) {
+    known = refs.size;
+    all.filter(item => item instanceof PdfRef && isGone(item)).forEach(ref => refs.add(ref));
+  }
+
+  page.dict.set("Annots", orNothing(all.filter(item => !isGone(item))));
+
+  for (const ref of refs) {
+    if (ref instanceof PdfRef) {
+      objects.remove(ref);
+    }
+  }
 }
 
 const orNothing = <T>(items: T[]): T[] | undefined => (items.length > 0 ? items : undefined);
