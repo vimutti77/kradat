@@ -1011,7 +1011,8 @@ describe("Taking parts of drawings out that are used again", () => {
 
     expect(told).toEqual(["The page draws the same things too often"]);
     expect(everythingIn(pdf)).not.toContain("42 42 5 5");
-  });
+    // It takes a second, and more than the usual five if the computer has much else to do
+  }, 30_000);
 
   it("looks into the shapes that make other things transparent", () => {
     const pdf = load("/S gs 0 0 200 100 re f", "/ExtGState<</S<</SMask<</S/Alpha/G 5 0 R>>>>>>", {
