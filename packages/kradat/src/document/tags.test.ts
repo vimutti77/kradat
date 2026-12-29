@@ -11,6 +11,7 @@ import { describe, expect, it } from "bun:test";
 
 import { Font } from "../fonts/font";
 import { readFont } from "../fonts/read-font";
+import type { Pattern } from "../graphics/pattern";
 import { readContent } from "../graphics/read-content";
 import type { PdfError } from "../syntax/errors";
 import { decodeStream } from "../syntax/filters";
@@ -220,6 +221,39 @@ describe("Tags of drawings", () => {
     expect(box?.[2]).toBe(74);
     expect(box?.[3]).toBe(80);
     expect(box?.[1]).toBeLessThan(50);
+  });
+
+  it("are not inside of masks and patterns, which only say how something looks", () => {
+    const { pdf, page } = newDocument();
+    const area = { x: 0, y: 0, width: 20, height: 20 };
+    const letters: Pattern = {
+      width: 9,
+      height: 9,
+      pattern: canvas => canvas.drawText("pattern", { x: 0, y: 0, tag: "H1" }),
+    };
+
+    page.drawGroup({ mask: mask => mask.drawText("mask", { ...AT, tag: "H1" }) }, group => {
+      group.drawRectangle({ ...area, fill: letters, alt: "Letters" });
+      group.drawText("Text", AT);
+    });
+    page.drawGroup({ opacity: 0.5, tag: "Div" }, group => group.drawText("Pale", AT));
+
+    expect(tagsOf(pdf)).toEqual(["Figure (shape)", "P Text", "Div", "  P Pale"]);
+    // What they draw has no numbers, which would be those of other things on the page
+    const { dict: page1 } = saved(pdf).pages[0];
+    const firstOf = (resources: PdfDict | undefined, kind: string) =>
+      deref([...resources!.dict(kind)!.entries()][0][1]);
+    const state = firstOf(page1.dict("Resources"), "ExtGState") as PdfDict;
+    const form = firstOf(page1.dict("Resources"), "XObject") as PdfStream;
+    const mask = state.dict("SMask")!.stream("G")!;
+    const pattern = firstOf(form.dict.dict("Resources"), "Pattern") as PdfStream;
+
+    for (const stream of [mask, pattern]) {
+      const content = textOf(decodeStream(stream).data);
+
+      expect(content).toMatch(/ Tj|TJ/);
+      expect(content).not.toMatch(/BDC|BMC/);
+    }
   });
 
   it("are in each other as the groups are", () => {

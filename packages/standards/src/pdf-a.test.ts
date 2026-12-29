@@ -1,6 +1,8 @@
 import { bytesOf, makePdf, makeTrueType, ONE_PAGE, streamSource, textOf } from "@kradat/test-utils";
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import {
+  type Canvas,
+  type Color,
   contentStreams,
   type CreateOptions,
   decodeStream,
@@ -134,6 +136,28 @@ describe("PDF/A", () => {
     ]);
   });
 
+  it("looks at what masks and patterns draw", () => {
+    const area = { x: 0, y: 0, width: 50, height: 50 };
+    const problemsWith = (inMask: Color, inTile: Color) => {
+      const pdf = create();
+      const pattern = (canvas: Canvas) =>
+        canvas.drawEllipse({ x: 0, y: 0, radius: 2, fill: inTile });
+
+      pdf.pages[0].drawGroup(
+        { mask: mask => mask.drawRectangle({ ...area, fill: inMask }) },
+        group => group.drawRectangle({ ...area, fill: { width: 5, height: 5, pattern } }),
+      );
+
+      return problemsOf(pdf);
+    };
+    const cmyk = { cmyk: [0, 1, 0, 0] } as const;
+    const problem = "- Page 1: it has colors in CMYK, but the colors of the document are RGB";
+
+    expect(problemsWith("#fff", "#f00")).toEqual([]);
+    expect(problemsWith(cmyk, "#f00")).toEqual([problem]);
+    expect(problemsWith("#fff", cmyk)).toEqual([problem]);
+  });
+
   it("looks at the colors of gradients", () => {
     const problem = "- Page 1: it has colors in CMYK, but the colors of the document are RGB";
     const rgb = { linear: ["#f00", { gray: 1 }] } as const;
@@ -158,6 +182,27 @@ describe("PDF/A", () => {
     expect(
       problemsWith(page => page.drawText("Hello", { x: 10, y: 10, font, color: cmyk })),
     ).toEqual([problem]);
+  });
+
+  // It said that everything is fine, and `save()` then found what is wrong
+  it("looks also at pages that a damaged file does not list", () => {
+    const errors: PdfError[] = [];
+    const pdf = PdfDocument.load(
+      makePdf({
+        objects: {
+          ...ONE_PAGE,
+          1: "<</Type/Catalog/Pages 5 0 R>>",
+          3: "<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 100]/Large 99999999999>>",
+          5: "<</Type/Pages/Kids[9 0 R]/Count 1>>",
+        },
+      }),
+      { onError: error => errors.push(error) },
+    );
+
+    expect(pdf.pages).toHaveLength(1);
+    expect(verifyStandards(pdf, ["PDF/A-3u"])).toEqual([]);
+    expect(errors[0].message).toContain("a number that is too large");
+    expect(reload(pdf).standards).toEqual([]);
   });
 
   it("does not list hundreds of problems", () => {

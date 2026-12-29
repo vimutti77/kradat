@@ -7,11 +7,15 @@ import { harfbuzz } from "@kradat/plugin-harfbuzz";
 import { thaiBreak } from "@kradat/plugin-thai-break";
 import { checkSignatures, readP12, sign } from "@kradat/sign";
 import { verifyStandards } from "@kradat/standards";
+import { drawSvg } from "@kradat/svg";
+import { readWoff2 } from "@kradat/woff2";
 import { Font, PdfDocument, PdfError } from "kradat";
 
 /** @param {(name: string) => Promise<Uint8Array | ArrayBuffer>} load Gives the bytes of a file */
 export async function run(load) {
-  const [fontFile, logo, p12] = await Promise.all(["font.ttf", "logo.png", "rsa.p12"].map(load));
+  const [fontFile, logo, p12, woff2File] = await Promise.all(
+    ["font.ttf", "logo.png", "rsa.p12", "font.woff2"].map(load),
+  );
   const plugins = [await harfbuzz(), thaiBreak({ words: ["บางน้ำเปรี้ยว"] })];
   const font = Font.load(fontFile);
   const pdf = PdfDocument.create({ plugins });
@@ -30,6 +34,11 @@ export async function run(load) {
 
   page.drawText("مرحبا INV-001 بالعالم", { ...place, y: 200, width: 400 });
   page.drawText("ភាសាខ្មែរ हिन्दी", { ...place, y: 240 });
+
+  const drawing = drawSvg(page, '<svg width="96" height="48"><text y="40">Paid</text></svg>', {
+    ...{ x: 40, y: 320 },
+  });
+
   pdf.attachments.add("bill.xml", new TextEncoder().encode("<bill/>"));
   pdf.form.addTextField("name", { ...place, page, y: 280, width: 200, height: 20 });
   pdf.protect({ userPassword: "secret" });
@@ -71,6 +80,8 @@ export async function run(load) {
   verifyStandards(wrong, ["PDF/A-3u"]);
 
   const notKept = PdfDocument.load(wrong.save()).standards;
+  // Browsers unpack it with code of Kradat, and the others with their own
+  const webFont = readWoff2(woff2File);
   // The types say that this is possible, which is not so for all arrays of bytes
   const blob = new Blob([file, signed, attachment, check.signedFile]);
 
@@ -82,8 +93,10 @@ export async function run(load) {
     lines: lines.map(({ text }) => text),
     name: merged.form.textField("name").value,
     attachment: new TextDecoder().decode(attachment),
+    drawing: [drawing.width, drawing.height],
     isComplete: blob.size === file.length + 2 * signed.length + attachment.length,
     standards: [kept, refused, notKept],
+    webFont: [Font.load(webFont).supports("A"), webFont.join()],
     signature: [check.isIntact, check.reason, check.certificate?.name],
   };
 }

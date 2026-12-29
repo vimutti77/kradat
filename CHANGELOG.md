@@ -42,6 +42,11 @@ still change, and this says what you have to change then.
   links look.
 - New: shapes, lines and text can have [gradients](docs/drawing.md#gradients), such as
   `fill: { linear: ["#06c", "#0cf"] }`, or `radial`.
+- New: SVG files, with the new package `@kradat/svg`: `drawSvg(page, file, { x: 40, y: 40, width: 200 })`.
+- New: shapes can be full of [a drawing that is repeated](docs/drawing.md#patterns): `fill: { pattern, width, height }`.
+- New: letters can have a line around them, with `outline`.
+- New: groups have a `mask`, which shows some parts of them more than others. With `isolate`, what is in them does not
+  mix with what is behind them.
 - New: [buttons in forms](docs/forms.md#a-button) that send, empty or print a form, or open a page. `readFdf()` reads on
   the server what they send.
 - Fields that are added with a value get it back when somebody empties the form.
@@ -60,6 +65,7 @@ still change, and this says what you have to change then.
 - Much faster, above all for reading and writing text, and for files with PNG pictures.
 - Documents with thousands of pages, form fields, attachments, links or comments do not take minutes anymore, and texts
   that go on over many pages neither. Merging 300 invoices that have an XML file each took 17 seconds, and takes 0.1 now.
+- WOFF2 fonts, with the new package `@kradat/woff2`: `Font.load(readWoff2(file))`.
 - What documents have in common, such as a logo or a font, is in the file only once after merging them: 300 invoices
   with the same logo were 43 MB, and are 0.3 MB now.
 - New: `page.readText({ columns: false })` reads [row by row](docs/reading-text.md#columns-and-tables), for tables.
@@ -85,7 +91,7 @@ still change, and this says what you have to change then.
 - Accents are on the letter also where a font divides it into several glyphs.
 - Letters that a standard font such as Helvetica does not have were all written as the first of them in production, and over
   each other: "ССССССС" instead of "СУВОРОВ". Now each is written as itself, and many viewers can show it.
-- Some protected files could not be opened anymore after they were saved.
+- Some protected files could not be opened anymore after they were saved, and some damaged ones could not be saved.
 - Lines under a text no longer go on below the space where the text goes on in the next line.
 - A link or a bookmark to a page of another document is an error at once, and not when the document is saved.
 - `pdf.flatten()` leaves form fields above the comments, as viewers show them, and draws the boxes around the check marks
@@ -96,6 +102,8 @@ still change, and this says what you have to change then.
   several lines went on in the next line earlier.
 - Flattening also draws lines, shapes, arrows and handwriting of files that do not say how they look. Highlights like
   that are no longer drawn if they are hidden, and a color that does not exist is not an error anymore.
+- New: `flattenLayers(pdf)` [removes hidden layers](docs/drawing.md#remove-hidden-layers) from the file for good, all of
+  them or only some.
 - Merging with a document that leaves it to the viewer how its form fields look no longer changes the look of all other
   fields. Kradat draws the fields of that document now.
 - `page.drawPage()` with a page of another document leaves hidden layers hidden.

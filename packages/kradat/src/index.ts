@@ -38,6 +38,7 @@ export type {
   StandardCheck,
 } from "./document/standards";
 export type { PropertySet } from "./document/xmp";
+export { flattenLayers, type FlattenLayersOptions } from "./document/flatten-layers";
 export type { LayerOptions, PdfLayer, PdfLayers } from "./document/layers";
 export type { BookmarkOptions, PdfBookmark, PdfBookmarks } from "./document/bookmarks";
 export type { PdfPage, Rotation } from "./document/page";
@@ -103,6 +104,7 @@ export type {
 export type { Color } from "./graphics/color";
 export type { BlendMode } from "./graphics/content";
 export type { Gradient, GradientStop, LinearGradient, RadialGradient } from "./graphics/gradient";
+export type { Pattern } from "./graphics/pattern";
 export { PdfImage } from "./graphics/image";
 export type { ImageFile, ImageFileOptions } from "./graphics/image-file";
 export type { PageImage } from "./graphics/page-image";
@@ -140,6 +142,8 @@ export type {
 export type { DecodedImage, ImageDecoder, PdfPlugin } from "./plugins/plugins";
 export { PdfError, type PdfErrorCode, type PdfErrorOptions } from "./syntax/errors";
 export { type DecodedStream, decodeStream } from "./syntax/filters";
+// Only for @kradat/svg, for the same reasons as below
+export { type PathOutput, readPath } from "./graphics/path";
 // Only for @kradat/sign and @kradat/standards, so not in the documentation. They cannot be marked as internal,
 // because these packages are built with the published types
 export { contentStreams, joinContent, pageResources } from "./document/page-content";

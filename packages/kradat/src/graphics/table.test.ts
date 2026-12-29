@@ -385,6 +385,8 @@ describe("drawings in the cells of a table", () => {
     const pdf = PdfDocument.create();
     const page = pdf.addPage({ size: SIZE });
     const stamp = pdf.createStamp({ width: 20, height: 10 });
+    const box = { x: 0, y: 40, width: 20, height: 10 };
+    const dot = (canvas: Canvas) => canvas.drawEllipse({ x: 2, y: 2, radius: 1 });
     const before = pdf.context.objects.size;
 
     page.drawTable(
@@ -395,6 +397,8 @@ describe("drawings in the cells of a table", () => {
               cell.drawText("Here", { x: 0, y: 0, link: { url: "https://example.com" } });
               cell.drawGroup({ opacity: 0.5 }, group => group.drawImage(png, { x: 0, y: 20 }));
               cell.drawStamp(stamp, { x: 0, y: 30 });
+              cell.drawRectangle({ ...box, fill: { pattern: dot, width: 4, height: 4 } });
+              cell.drawGroup({ mask: dot }, dot);
             },
           },
         ],
@@ -413,11 +417,14 @@ describe("drawings in the cells of a table", () => {
       objects.get(before + i),
     ).filter(object => object instanceof PdfStream);
 
-    // The group and its image, and not once more for each time
+    // The group and its image, and not once more for each time. Then the mask, and what is behind it
     expect(added.map(({ dict }) => dict.name("Subtype")).filter(Boolean)).toEqual([
       "Image",
       "Form",
+      "Form",
+      "Form",
     ]);
+    expect(added.filter(({ dict }) => dict.has("PatternType"))).toHaveLength(1);
   });
 
   it("tell once what is wrong with them", () => {

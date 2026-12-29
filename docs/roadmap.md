@@ -8,6 +8,8 @@ What is done and what comes next, in this order.
 - [x] Fonts: TrueType, OpenType, the 14 standard fonts, subsets, marks and joined letters
 - [x] Documents: pages and their numbers, merging, information, bookmarks, attachments, layers
 - [x] Drawing: text, tables, shapes, images, stamps, pages
+- [x] SVG files: `@kradat/svg`
+- [x] Layers, also to remove the hidden ones for good
 - [x] Reading and finding text
 - [x] Better line endings in Thai: `@kradat/plugin-thai-break`
 - [x] Annotations: links, highlights, notes, text boxes, stamps, lines and shapes
@@ -32,11 +34,10 @@ Not decided yet:
 - Signatures: check if a certificate can be trusted, or was revoked
 - Images: JPEG 2000 as files that all programs open. Maybe with a plugin
 - Images: the exact colors when those for printing become those of screens, with their color profile
-- Drawing: SVG files with a plugin. Gradients with colors that can be seen through more and more
+- Drawing: gradients with colors that can be seen through more and more
 - PDF/A: colors in CMYK, with a profile of the printer
-- Fonts: instances of variable fonts. WOFF2 with a plugin
+- Fonts: instances of variable fonts
 - Annotations: add attached files, and answers to comments
-- Layers: remove the hidden ones for good
 - Speed: hashes and encryption in browsers, which run our own code. In Chrome, noble needs 6.4 ms to decrypt 1 MB, and
   we need 7.7. MD5 takes 2.1 ms instead of 1.2, and SHA-256 of a few bytes four times as long
 - Web pages: show the pages of a document: `@kradat/render`. Until then, there is

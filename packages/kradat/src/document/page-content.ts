@@ -69,6 +69,10 @@ export function ownResources(entry: PageEntry): PdfDict {
 const propertiesOf = ([, entries]: readonly PdfValue[], resources: PdfDict): PdfDict | undefined =>
   entries instanceof PdfName ? resources.dict("Properties")?.dict(entries.text) : toDict(entries);
 
+/** The number of a part that has a tag, from the operands of `BDC` (14.6.2). */
+export const markOf = (operands: readonly PdfValue[], resources: PdfDict): number | undefined =>
+  propertiesOf(operands, resources)?.number("MCID");
+
 /** Words about a part, which mean the same in every place (14.9) */
 const WORDS = ["ActualText", "Alt", "E", "Lang"];
 
