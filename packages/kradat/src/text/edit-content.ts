@@ -70,6 +70,22 @@ export abstract class ContentEditor extends GlyphReader {
     this.keptUntil = end;
   }
 
+  /** Write what the path that is being made needs, which cannot be in the middle of it (8.5.2.1). */
+  protected keepBeforePath(setting: Uint8Array): void {
+    const { out, path } = this;
+    const start = path?.start ?? out.length;
+    const rest = out.bytes.slice(start);
+
+    out.cut(start);
+    out.raw("\n").raw(setting).raw("\n");
+
+    if (path) {
+      path.start = out.length;
+    }
+
+    out.raw(rest);
+  }
+
   /** An operator as it is in the content */
   protected source(start: number, end: number): Uint8Array {
     return this.content.subarray(start, end);
@@ -111,14 +127,19 @@ export abstract class ContentEditor extends GlyphReader {
     this.moveText(this.distance - distance);
   }
 
+  /** The size of the font that is set in what was kept */
+  protected get keptSize(): number {
+    return this.state.size;
+  }
+
   /** Go on along the line of a text without showing anything. */
   protected moveText(distance: number): void {
-    const { size } = this.state;
+    const { keptSize: size } = this;
 
     if (distance !== 0 && size !== 0) {
       this.out
         .raw("\n")
-        .value([(-distance * 1000) / size])
+        .value([Math.round((-distance * 1e6) / size) / 1000])
         .op("TJ");
     }
   }

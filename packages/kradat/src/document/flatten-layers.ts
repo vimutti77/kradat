@@ -25,7 +25,7 @@ import { FontCache, type ReadOptions } from "../text/read-glyphs";
 import type { PdfDocument } from "./document";
 import { eachDict, forgetObjects } from "./forget-objects";
 import type { PdfLayer } from "./layers";
-import { markOf, pageContent, pageResources } from "./page-content";
+import { joinContent, markOf, pageContent, pageResources } from "./page-content";
 import { drawnBy, maskOf, usedResources } from "./used-resources";
 
 export interface FlattenLayersOptions {
@@ -461,13 +461,35 @@ class LayerFlattener {
   }
 }
 
+interface HiddenText {
+  start: number;
+  settings: Uint8Array[];
+  /** The size of the font that is set in what was kept before it */
+  size: number;
+  /** The font that something visible after it can need */
+  font: Setting | undefined;
+}
+
 /** What a hidden layer has of some content, up to its end */
 interface Section {
   /** Where each `q` in it is */
   readonly saves: number[];
   /** Where a text in it begins, and what it sets for texts that come after it */
-  text?: { start: number; settings: Uint8Array[] };
+  text?: HiddenText;
 }
+
+/** An operator that sets a font, a pattern or a graphics state */
+interface Setting {
+  source: Uint8Array;
+  /** What the graphics state changes, also besides the mask */
+  keys: readonly string[];
+  /** The size of the font before it. 0 if there was none */
+  size: number;
+}
+
+/** Operators that set the color of areas, and that of lines (8.6.8) */
+const FILLS = new Set(["scn", "sc", "cs", "g", "rg", "k"]);
+const STROKES = new Set(["SCN", "SC", "CS", "G", "RG", "K"]);
 
 /** A mark that is open */
 interface OpenMark {
@@ -487,6 +509,13 @@ class LayerEditor extends ContentEditor {
   readonly lostObjects = new Set<PdfDict>();
   private readonly openMarks: OpenMark[] = [];
   private section: Section | undefined;
+  /**
+   * Fonts, patterns and masks that hidden content has set, by the operator, and nothing visible has needed
+   * yet. They have its letters and drawings, which should only stay in the file if people see them elsewhere
+   */
+  private unused = new Map<string, readonly Setting[]>();
+  /** The same for each `q` around it */
+  private readonly unusedAround: Array<Map<string, readonly Setting[]>> = [];
 
   constructor(options: ReadOptions, rules: LayerRules) {
     super(options);
@@ -508,10 +537,80 @@ class LayerEditor extends ContentEditor {
     } else if (operator === "EMC") {
       super.run(operator, operands, ...place);
       this.closeMark(start, end);
-    } else if (this.section) {
-      this.hide(this.section, operator, operands, ...place);
     } else {
-      this.keepVisible(operator, operands, ...place);
+      this.follow(operator, operands, resources);
+
+      if (this.section) {
+        this.hide(this.section, operator, operands, ...place);
+      } else {
+        this.keepVisible(operator, operands, ...place);
+      }
+    }
+  }
+
+  /** Look if something else takes the place of what hidden content has set. */
+  private follow(operator: string, operands: PdfValue[], resources: PdfDict): void {
+    const { unused, unusedAround } = this;
+
+    if (operator === "q") {
+      unusedAround.push(new Map(unused));
+    } else if (operator === "Q") {
+      this.unused = unusedAround.pop() ?? unused;
+    } else if (FILLS.has(operator)) {
+      unused.delete("scn");
+    } else if (STROKES.has(operator)) {
+      unused.delete("SCN");
+    } else if (operator === "gs" && stateOf(operands, resources)?.has("Font")) {
+      // It sets the font as well
+      unused.delete("Tf");
+
+      if (this.section?.text) {
+        this.section.text.font = undefined;
+      }
+    }
+  }
+
+  protected override get keptSize(): number {
+    const [waiting] = this.unused.get("Tf") ?? [];
+
+    return waiting ? waiting.size : this.state.font ? super.keptSize : 0;
+  }
+
+  protected override moveText(distance: number): void {
+    // Without a font, there is no unit to say how far to go
+    if (this.keptSize === 0) {
+      this.keepUnused(["Tf"]);
+    }
+
+    super.moveText(distance);
+  }
+
+  /** Wait until something needs what hidden content sets. */
+  private setLater(
+    operator: string,
+    operands: PdfValue[],
+    resources: PdfDict,
+    source: Uint8Array,
+  ): void {
+    const state = operator === "gs" ? stateOf(operands, resources) : undefined;
+    const keys = (state?.keys() ?? []).filter(key => key !== "Type");
+    // A mask can come with something else, such as an opacity, and that still counts
+    const before = (this.unused.get(operator) ?? []).filter(setting =>
+      setting.keys.some(key => !state?.has(key)),
+    );
+
+    this.unused.set(operator, [...before, { source, keys, size: 0 }]);
+  }
+
+  /** Something visible needs what hidden content has set. */
+  private keepUnused(operators: readonly string[] = ["gs", "scn", "SCN", "Tf"]): void {
+    for (const operator of operators) {
+      const settings = this.unused.get(operator);
+
+      if (settings) {
+        this.keepBeforePath(joinContent(settings.map(({ source }) => source)));
+        this.unused.delete(operator);
+      }
     }
   }
 
@@ -605,8 +704,24 @@ class LayerEditor extends ContentEditor {
       super.run(operator, operands, resources, start, end);
     }
 
+    if (operator === "Tf") {
+      this.unused.delete(operator);
+    }
+
+    // The order of the two matters
+    if (operator === "gs" && this.unused.has(operator)) {
+      this.setLater(operator, operands, resources, this.source(start, end));
+
+      return;
+    }
+
     if (kind === "text" || kind === "paint" || ["Do", "sh", "BI"].includes(operator)) {
       this.tellMark(true, false);
+
+      // This one draws nothing, and is there for paths that only cut off others
+      if (operator !== "n") {
+        this.keepUnused(kind === "text" || operator === "Do" ? undefined : ["gs", "scn", "SCN"]);
+      }
     }
 
     this.keep(operator, start, end);
@@ -621,7 +736,7 @@ class LayerEditor extends ContentEditor {
     start: number,
     end: number,
   ): void {
-    const { out } = this;
+    const { out, keptSize } = this;
     const kind = this.kindOf(operator);
     const { text } = section;
 
@@ -666,7 +781,10 @@ class LayerEditor extends ContentEditor {
         break;
       }
       case "BT":
-        section.text = { start: out.length, settings: [] };
+        section.text = {
+          ...{ start: out.length, settings: [], size: keptSize },
+          font: this.unused.get("Tf")?.[0],
+        };
         break;
       case "ET":
         section.text = undefined;
@@ -675,6 +793,10 @@ class LayerEditor extends ContentEditor {
         if (text) {
           out.cut(text.start);
           text.settings.forEach(setting => out.raw("\n").raw(setting));
+
+          if (text.font) {
+            this.unused.set("Tf", [text.font]);
+          }
 
           return;
         }
@@ -690,6 +812,24 @@ class LayerEditor extends ContentEditor {
 
         break;
       default:
+        if (operator === "Tf") {
+          const font = { source: this.source(start, end), keys: [] };
+
+          this.unused.set(operator, [{ ...font, size: keptSize }]);
+
+          if (text) {
+            text.font = { ...font, size: text.size };
+          }
+
+          return;
+        }
+
+        if (object || this.unused.has(operator)) {
+          this.setLater(operator, operands, resources, this.source(start, end));
+
+          return;
+        }
+
         if (kind === "other") {
           text?.settings.push(this.source(start, end));
         }
@@ -712,8 +852,12 @@ function objectOf(operator: string, operands: PdfValue[], resources: PdfDict): P
     case "SCN":
       return resources.dict("Pattern")?.stream(nameOf(operands.at(-1)))?.dict;
     case "gs":
-      return maskOf(resources.dict("ExtGState")?.get(nameOf(operands[0])));
+      return maskOf(stateOf(operands, resources));
     default:
       return undefined;
   }
 }
+
+/** The graphics state that the operator `gs` sets (8.4.5) */
+const stateOf = ([name]: PdfValue[], resources: PdfDict): PdfDict | undefined =>
+  resources.dict("ExtGState")?.dict(nameOf(name));

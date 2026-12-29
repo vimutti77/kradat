@@ -94,7 +94,64 @@ describe("Flattening layers", () => {
       flattened(
         "/OC/Off BDC BT 1 0 0 rg /F 9 Tf 5 5 Td (Secret) Tj 0 -9 TD (more) ' 1 2 (x) \" ET EMC BT (Shown) Tj ET",
       ),
-    ).toBe("1 0 0 rg /F 9 Tf 9 TL 1 Tw 2 Tc BT (Shown) Tj ET");
+    ).toBe("1 0 0 rg 9 TL 1 Tw 2 Tc BT /F 9 Tf (Shown) Tj ET");
+  });
+
+  // They stayed in the file, with their drawings and letters, although something else took their place
+  it("keeps fonts, patterns and masks of hidden content only if something visible needs them", () => {
+    const secret =
+      "/Subtype/Form/PatternType 1/PaintType 1/TilingType 1/BBox[0 0 9 9]/XStep 9/YStep 9";
+    const flattenWith = (content: string) => {
+      const pdf = load(`${content} /OC/Off BDC EMC`, {
+        3:
+          "<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 100]/Contents 4 0 R/Resources<</Properties<</Off 6 0 R>>" +
+          `/Font<</F ${FONT}/G ${FONT}>>/Pattern<</P 8 0 R>>/XObject<</X 9 0 R>>/ExtGState<</Clear<</SMask/None>>/Light<</ca 0.5>>` +
+          "/Font<</Font[10 0 R 4]>>/Mask<</Type/ExtGState/SMask<</S/Alpha/G 8 0 R>>>>/Both<</ca 0.5/SMask<</S/Alpha/G 8 0 R>>>>>>>>>>",
+        8: streamSource("(Secret) Tj", secret),
+        9: streamSource("f", "/Subtype/Form/BBox[0 0 9 9]"),
+        10: FONT,
+      });
+
+      flattenLayers(pdf);
+      expect(everythingIn(pdf).includes("Secret")).toBe(
+        /\/P |\/Mask|\/Both/.test(textOf(pageContent(pdf.pages[0].dict))),
+      );
+
+      return textOf(pageContent(pdf.pages[0].dict)).replace(/\s+/g, " ").trim();
+    };
+    const table = {
+      // Something else takes their place, or nothing is left that they are for
+      "q /OC/Off BDC /Pattern cs /P scn /Mask gs 0 0 9 9 re f EMC Q 0 0 5 5 re f":
+        "q /Pattern cs Q 0 0 5 5 re f",
+      "/OC/Off BDC /Pattern cs /P scn f /Pattern CS /P SCN S EMC 1 g 1 G f":
+        "/Pattern cs /Pattern CS 1 g 1 G f",
+      "/OC/Off BDC /Mask gs f /Light gs EMC /Clear gs f": "/Light gs /Clear gs f",
+      "/OC/Off BDC /Mask gs f EMC 0 0 9 9 re W n": "0 0 9 9 re W n",
+      "/OC/Off BDC BT /G 9 Tf (b) Tj ET EMC f BT /F 5 Tf (a) Tj ET": "f BT /F 5 Tf (a) Tj ET",
+      "/OC/Off BDC BT /G 9 Tf (b) Tj ET EMC /Font gs BT (a) Tj ET": "/Font gs BT (a) Tj ET",
+      "/OC/Off BDC BT /G 9 Tf (b) Tj /Font gs ET EMC BT (a) Tj ET": "/Font gs BT (a) Tj ET",
+      // The way along the line is as long in the font that stays
+      "BT /F 5 Tf (a) Tj /OC/Off BDC /G 9 Tf (b) Tj /G 10 Tf (b) Tj EMC /F 5 Tf (c) Tj ET":
+        "BT /F 5 Tf (a) Tj [-1000.8] TJ [-1112] TJ /F 5 Tf (c) Tj ET",
+      // Something visible draws with them
+      "/OC/Off BDC /Pattern cs /P scn f EMC 0 0 5 5 re f 0 0 6 6 re f":
+        "/Pattern cs /P scn 0 0 5 5 re f 0 0 6 6 re f",
+      "/OC/Off BDC /Pattern CS /P SCN f EMC q S Q S": "/Pattern CS q /P SCN S Q /P SCN S",
+      "/OC/Off BDC /Mask gs f EMC /Light gs f": "/Mask gs /Light gs f",
+      "/OC/Off BDC /Both gs f EMC /Clear gs f": "/Both gs /Clear gs f",
+      "/OC/Off BDC /Pattern cs /P scn BT /G 9 Tf ET EMC /X Do": "/Pattern cs /P scn /G 9 Tf /X Do",
+      "/OC/Off BDC BT /G 9 Tf (b) Tj ET BT (b) Tj ET EMC BT (a) Tj ET": "BT /G 9 Tf (a) Tj ET",
+      "BT /OC/Off BDC /G 10 Tf (b) Tj EMC (a) Tj ET": "BT /G 10 Tf [-556] TJ (a) Tj ET",
+      "/OC/Off BDC BT /G 9 Tf (b) Tj /F 5 Tf (b) Tj ET EMC BT /OC/Off BDC (b) Tj EMC (a) Tj ET":
+        "BT /F 5 Tf [-556] TJ (a) Tj ET",
+      "/OC/Off BDC /Both gs /Light gs f EMC f": "/Both gs /Light gs f",
+      // Damaged files can have one of these too many
+      "/OC/Off BDC /Pattern cs /P scn EMC Q f": "/Pattern cs Q /P scn f",
+    };
+
+    for (const [content, result] of Object.entries(table)) {
+      expect(flattenWith(content)).toBe(result);
+    }
   });
 
   it("leaves texts where they are", () => {
@@ -163,7 +220,7 @@ describe("Flattening layers", () => {
     const { pages } = PdfDocument.load(pdf.save());
 
     expect(everythingIn(pdf)).not.toContain("Secret");
-    expect(pages[0].dict.dict("Resources")?.dict("Font")?.keys()).toEqual(["F", "G"]);
+    expect(pages[0].dict.dict("Resources")?.dict("Font")?.keys()).toEqual(["F"]);
     expect(pages[0].dict.dict("Resources")?.has("XObject")).toBe(false);
   });
 
