@@ -189,7 +189,7 @@ const LEFT_OUT: Case[] = [
     outcome: "left out",
   },
   {
-    // It was as large as the number that JavaScript writes, which no viewer can read
+    // The error came in the middle of what the group writes, and the next drawings went on from there
     name: "the scale of a group",
     draw: page => page.drawGroup({ scale: Infinity }, () => page.drawRectangle(BOX)),
     about: "Not a position or size",
