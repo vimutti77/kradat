@@ -257,6 +257,18 @@ describe("Links on stamps", () => {
     expect(boxesOn(page)).toEqual([[110, 60, 10, 10]]);
   });
 
+  it("are not there for a stamp in a group that was left out", () => {
+    // The links that the stamp got after that were in the corner of the page
+    const pdf = PdfDocument.create({ onError: () => {} });
+    const page = pdf.addPage();
+    const stamp = pdf.createStamp({ width: 100, height: 50 });
+
+    page.drawGroup({ x: Number.NaN }, group => group.drawStamp(stamp, { x: 0, y: 0 }));
+    stamp.drawText("ab", { ...style, x: 0, y: 0, link });
+
+    expect(boxesOn(page)).toEqual([]);
+  });
+
   it("know the layers of the stamp and of the page", () => {
     const pdf = PdfDocument.create();
     const page = pdf.addPage();
