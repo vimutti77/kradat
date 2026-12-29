@@ -530,6 +530,16 @@ The package [`@kradat/svg`](../packages/svg/README.md). Guide: [SVG files](drawi
 The options are those of images, also `alt` and `tag`, and besides these `font`, `fonts` by the names that the file has
 for them, and `color` for icons that have none.
 
+## Variable fonts
+
+[`@kradat/variable-fonts`](../packages/variable-fonts/README.md) has functions for
+[fonts with many looks in one file](drawing.md#one-file-for-many-looks):
+
+|                            | What it does                                                                                                       |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `variableFont(file, axes)` | Make a font file with one look, as in `Font.load(variableFont(file, { wght: 700 }))`. Option: `face` in a TTC file |
+| `readAxes(file)`           | What can be changed: a list with `tag`, `name`, `min`, `default` and `max` for each                                |
+
 ## WOFF2 fonts
 
 [`@kradat/woff2`](../packages/woff2/README.md) has a function for fonts of web pages:

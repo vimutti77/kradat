@@ -64,8 +64,28 @@ page.drawText("Total 合計", { x: 40, y: 80, font: ["Helvetica", japaneseFont] 
 - Load a font once, and use it in as many documents as you like. Each gets only the letters that it uses.
 - TTF, OTF, TTC and WOFF files work. WOFF2 files need [`@kradat/woff2`](../packages/woff2/README.md):
   `Font.load(readWoff2(file))`.
-- Bold and italic letters are in files of their own, such as `NotoSansJP-Bold.ttf`. If one file has all of them
-  (a variable font), Kradat uses only its usual look.
+- Bold and italic letters are in files of their own, such as `NotoSansJP-Bold.ttf`, or
+  [all in one file](#one-file-for-many-looks).
+
+#### One file for many looks
+
+Most fonts of Google Fonts come as one file that has all looks, from thin to black. These are called variable
+fonts, and have names such as `Inter[opsz,wght].ttf`. Kradat alone uses only the usual look. For the others, there is
+[`@kradat/variable-fonts`](../packages/variable-fonts/README.md):
+
+```ts
+import { variableFont } from "@kradat/variable-fonts";
+
+const regular = Font.load(variableFont(variableFontFile, { wght: 400 }));
+const bold = Font.load(variableFont(variableFontFile, { wght: 700 }));
+
+page.drawText("Total", { x: 40, y: 40, font: bold });
+```
+
+<img src="images/variable-fonts.png" width="840" alt="Texts in five weights, with five slants, and in four widths">
+
+`wght` is how thick the letters are, `wdth` how wide, and `slnt` how far they lean. `readAxes(variableFontFile)` lists
+what a font has. The [readme of the package](../packages/variable-fonts/README.md) says more about it.
 
 ### Languages
 

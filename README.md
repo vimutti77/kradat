@@ -167,15 +167,16 @@ Guides:
 - [Signatures](https://vimutti77.github.io/kradat/guides/signatures.html): sign with a certificate, and check who has signed
 - [PDF/A](https://vimutti77.github.io/kradat/guides/pdf-a.html): documents to keep, and invoices for people and computers
 
-| Package                                                             | What it is for                |
-| ------------------------------------------------------------------- | ----------------------------- |
-| `kradat`                                                            | Everything but the six below  |
-| [`@kradat/sign`](packages/sign/README.md)                           | Digital signatures            |
-| [`@kradat/standards`](packages/standards/README.md)                 | PDF/A and PDF/UA              |
-| [`@kradat/svg`](packages/svg/README.md)                             | SVG files, such as logos      |
-| [`@kradat/woff2`](packages/woff2/README.md)                         | Fonts in the format WOFF2     |
-| [`@kradat/plugin-harfbuzz`](packages/plugin-harfbuzz/README.md)     | Arabic, Khmer, Hindi and more |
-| [`@kradat/plugin-thai-break`](packages/plugin-thai-break/README.md) | Better line endings in Thai   |
+| Package                                                             | What it is for                 |
+| ------------------------------------------------------------------- | ------------------------------ |
+| `kradat`                                                            | Everything but the seven below |
+| [`@kradat/sign`](packages/sign/README.md)                           | Digital signatures             |
+| [`@kradat/standards`](packages/standards/README.md)                 | PDF/A and PDF/UA               |
+| [`@kradat/svg`](packages/svg/README.md)                             | SVG files, such as logos       |
+| [`@kradat/variable-fonts`](packages/variable-fonts/README.md)       | One font file for many looks   |
+| [`@kradat/woff2`](packages/woff2/README.md)                         | Fonts in the format WOFF2      |
+| [`@kradat/plugin-harfbuzz`](packages/plugin-harfbuzz/README.md)     | Arabic, Khmer, Hindi and more  |
+| [`@kradat/plugin-thai-break`](packages/plugin-thai-break/README.md) | Better line endings in Thai    |
 
 To work on Kradat itself, see [AGENTS.md](AGENTS.md) and the [roadmap](docs/roadmap.md).
 

@@ -114,6 +114,8 @@ export class OpenTypeShaper {
 
     const slots = letters.map(letter => this.slotOf(letter, direction));
 
+    // What a look of a variable font needs comes before everything else. Files with only that look keep it
+    this.substitution?.apply(slots, script, ["rvrn"]);
     this.substitution?.apply(slots, script, features);
 
     // It has done its work, and must not be seen. Fonts can have the same glyph for a letter or a space

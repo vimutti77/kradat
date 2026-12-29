@@ -8,13 +8,14 @@ import { thaiBreak } from "@kradat/plugin-thai-break";
 import { checkSignatures, readP12, sign } from "@kradat/sign";
 import { verifyStandards } from "@kradat/standards";
 import { drawSvg } from "@kradat/svg";
+import { readAxes, variableFont } from "@kradat/variable-fonts";
 import { readWoff2 } from "@kradat/woff2";
 import { Font, PdfDocument, PdfError } from "kradat";
 
 /** @param {(name: string) => Promise<Uint8Array | ArrayBuffer>} load Gives the bytes of a file */
 export async function run(load) {
-  const [fontFile, logo, p12, woff2File] = await Promise.all(
-    ["font.ttf", "logo.png", "rsa.p12", "font.woff2"].map(load),
+  const [fontFile, logo, p12, woff2File, variableFile] = await Promise.all(
+    ["font.ttf", "logo.png", "rsa.p12", "font.woff2", "variable.ttf"].map(load),
   );
   const plugins = [await harfbuzz(), thaiBreak({ words: ["บางน้ำเปรี้ยว"] })];
   const font = Font.load(fontFile);
@@ -82,6 +83,8 @@ export async function run(load) {
   const notKept = PdfDocument.load(wrong.save()).standards;
   // Browsers unpack it with code of Kradat, and the others with their own
   const webFont = readWoff2(woff2File);
+  const bold = Font.load(variableFont(variableFile, { wght: 900 }));
+  const { width } = pdf.addPage().drawText("A", { x: 40, y: 40, size: 10, font: bold });
   // The types say that this is possible, which is not so for all arrays of bytes
   const blob = new Blob([file, signed, attachment, check.signedFile]);
 
@@ -97,6 +100,7 @@ export async function run(load) {
     isComplete: blob.size === file.length + 2 * signed.length + attachment.length,
     standards: [kept, refused, notKept],
     webFont: [Font.load(webFont).supports("A"), webFont.join()],
+    look: [readAxes(variableFile), bold.name, width],
     signature: [check.isIntact, check.reason, check.certificate?.name],
   };
 }

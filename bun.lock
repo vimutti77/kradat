@@ -85,6 +85,16 @@
     "packages/test-utils": {
       "name": "@kradat/test-utils",
     },
+    "packages/variable-fonts": {
+      "name": "@kradat/variable-fonts",
+      "version": "0.1.0",
+      "devDependencies": {
+        "kradat": "workspace:^",
+      },
+      "peerDependencies": {
+        "kradat": "workspace:^",
+      },
+    },
     "packages/woff2": {
       "name": "@kradat/woff2",
       "version": "0.1.0",
@@ -116,6 +126,8 @@
     "@kradat/svg": ["@kradat/svg@workspace:packages/svg"],
 
     "@kradat/test-utils": ["@kradat/test-utils@workspace:packages/test-utils"],
+
+    "@kradat/variable-fonts": ["@kradat/variable-fonts@workspace:packages/variable-fonts"],
 
     "@kradat/woff2": ["@kradat/woff2@workspace:packages/woff2"],
 
