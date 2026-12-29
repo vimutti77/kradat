@@ -81,6 +81,12 @@ const pages: Page[] = [
     "How to sign a PDF file with a certificate from a P12 file, a cloud service or a card, add a timestamp, and check who has signed.",
   ),
   guide(
+    "pdf-a",
+    "PDF/A",
+    "Make PDF/A documents and Factur-X invoices in TypeScript",
+    "How to make a PDF/A file for archives with code, attach the XML of an invoice such as Factur-X, ZUGFeRD or the e-Tax invoice of Thailand, and find out what is not allowed.",
+  ),
+  guide(
     "api",
     "API",
     "API",

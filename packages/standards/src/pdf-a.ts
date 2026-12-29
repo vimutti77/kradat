@@ -2,105 +2,41 @@
  * PDF/A, the standard for documents that are kept for years (ISO 19005). They have everything in
  * them that is needed to show them, and nothing that could look different later.
  *
- * Most of it is about what a file must not have. Kradat adds what is only missing, and refuses to
- * save what it cannot put right without changing what people see. The numbers in comments are those
- * of part 3. Part 2 is the same, except for the attachments.
+ * Most of it is about what a file must not have. This adds what is only missing, and lists
+ * what cannot be put right without changing what people see. The numbers in comments are those of
+ * part 3. Part 2 is the same, except for the attachments.
  */
 
-import { textOfName } from "../fonts/glyph-names";
-import { type PdfFont, readFont, type ShownGlyph } from "../fonts/read-font";
-import { writeToUnicode } from "../fonts/to-unicode";
-import { clearInterpolate, readContent } from "../graphics/read-content";
-import { srgbProfile } from "../graphics/srgb";
-import { PdfError } from "../syntax/errors";
-import { decodeStream } from "../syntax/filters";
-import type { ObjectStore } from "../syntax/store";
 import {
+  type CheckedDocument,
+  clearInterpolate,
+  contentStreams,
+  decodeStream,
   deref,
   isName,
+  joinContent,
+  type PageEntry,
+  pageResources,
   PdfDict,
+  PdfDocument,
+  type PdfFont,
   PdfName,
   PdfRef,
+  type PdfStandard,
   PdfStream,
   PdfString,
   type PdfValue,
+  readContent,
+  readFont,
+  type ShownGlyph,
+  textOfName,
   toDict,
-} from "../syntax/values";
-import type { PdfInfo } from "./info";
-import { contentStreams, joinContent, pageResources } from "./page-content";
-import type { PageEntry } from "./page-tree";
+  writeToUnicode,
+} from "kradat";
 
-/** Standards that Kradat can follow. All text can be copied and searched, which the "u" is for */
-export type PdfStandard = "PDF/A-2u" | "PDF/A-3u";
+import { srgbProfile } from "./srgb";
 
-const PARTS: Record<PdfStandard, string> = { "PDF/A-2u": "2", "PDF/A-3u": "3" };
-
-const PART = { name: "pdfaid:part", kind: "text" } as const;
-const LEVEL = { name: "pdfaid:conformance", kind: "text" } as const;
 const INTENT = "GTS_PDFA1";
-
-/** What a file says that it follows, such as `PDF/A-1b`. */
-export function claimedStandard(info: PdfInfo): string | undefined {
-  const part = info.getXmp(PART);
-
-  return part && `PDF/A-${part}${(info.getXmp(LEVEL) ?? "").toLowerCase()}`;
-}
-
-/** Say that a document follows a standard, or that it follows none. */
-export function claimStandard(info: PdfInfo, standard: PdfStandard | undefined): void {
-  if (standard !== undefined && !(standard in PARTS)) {
-    throw new PdfError(
-      "invalid-use",
-      `Kradat can make ${Object.keys(PARTS).join(" and ")}, not ${standard}`,
-    );
-  }
-
-  if (standard === undefined && claimedStandard(info) === undefined) {
-    return;
-  }
-
-  info.changeXmp(xmp => {
-    xmp.set(PART, standard && [PARTS[standard]]);
-    xmp.set(LEVEL, standard && ["U"]);
-  });
-}
-
-export interface CheckedDocument {
-  objects: ObjectStore;
-  catalog: PdfDict;
-  info: PdfInfo;
-  pages: readonly PageEntry[];
-  /** Whether a file is a PDF/A document itself */
-  isArchive: (file: Uint8Array) => boolean;
-}
-
-/**
- * Add what the standard asks for, and look for what it does not allow.
- *
- * Throws a `PdfError` that lists all of that.
- */
-export function followStandard(
-  document: CheckedDocument,
-  standard: PdfStandard,
-  others: readonly string[],
-): void {
-  const problems = [...others, ...new Checker(document, standard).check()];
-
-  if (problems.length > 0) {
-    const more = problems.length - MAX_LISTED;
-
-    throw new PdfError(
-      "standard",
-      [
-        `The document cannot be ${standard}:`,
-        ...problems.slice(0, MAX_LISTED).map(problem => `- ${problem}`),
-        ...(more > 0 ? [`- and ${more} more`] : []),
-      ].join("\n"),
-    );
-  }
-}
-
-const MAX_LISTED = 20;
 
 /** All operators of ISO 32000-1, annex A. Others are not allowed, even between `BX` and `EX` (6.2.2) */
 const OPERATORS = new Set(
@@ -168,7 +104,8 @@ interface TextState {
   isVisible: boolean;
 }
 
-class Checker {
+/** Adds what the standard asks for, and looks for what it does not allow. */
+export class ArchiveChecker {
   private readonly problems = new Set<string>();
   /** What is being looked at, for the messages */
   private place = "The document";
@@ -243,11 +180,9 @@ class Checker {
 
   /** 6.6.2.3 */
   private checkMetadata(): void {
-    this.document.info.changeXmp(xmp => {
-      for (const name of xmp.describeOthers()) {
-        this.report(`its metadata has ${name}, and does not say what that is`);
-      }
-    });
+    for (const name of this.document.describeProperties()) {
+      this.report(`its metadata has ${name}, and does not say what that is`);
+    }
   }
 
   /** 6.9 */
@@ -362,7 +297,7 @@ class Checker {
 
   /** 6.8 */
   private checkAttachment(dict: PdfDict): void {
-    const { objects, catalog, isArchive } = this.document;
+    const { objects, catalog } = this.document;
     const files = dict.dict("EF")!;
     const file = files.stream("UF") ?? files.stream("F");
     const name = dict.string("UF") ?? dict.string("F") ?? PdfString.ofText("file");
@@ -900,6 +835,15 @@ function addOutputIntent({ objects, catalog }: CheckedDocument): string | undefi
   return agree && /^(?:mntr|prtr)$/.test(kind) && /^(?:RGB|CMYK|GRAY)$/.test(space)
     ? space
     : undefined;
+}
+
+/** Whether a file says that it is PDF/A of the parts that PDF/A-2 allows as attachments. */
+function isArchive(file: Uint8Array): boolean {
+  try {
+    return PdfDocument.load(file).standards.some(name => /^PDF\/A-[12]/.test(name));
+  } catch {
+    return false;
+  }
 }
 
 function hasFile(font: PdfDict): boolean {

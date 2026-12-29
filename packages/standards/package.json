@@ -1,0 +1,57 @@
+{
+  "name": "@kradat/standards",
+  "version": "0.1.0",
+  "private": true,
+  "description": "PDF/A documents with Kradat: files to keep for years, and invoices with XML such as Factur-X.",
+  "keywords": [
+    "archive",
+    "e-invoice",
+    "factur-x",
+    "kradat",
+    "pdf",
+    "pdfa",
+    "zugferd"
+  ],
+  "homepage": "https://github.com/vimutti77/kradat/blob/main/packages/standards/README.md",
+  "bugs": "https://github.com/vimutti77/kradat/issues",
+  "license": "Apache-2.0",
+  "author": "Vimutti Roatkanjanaporn",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vimutti77/kradat.git",
+    "directory": "packages/standards"
+  },
+  "files": [
+    "dist",
+    "!dist/**/*.aot.ts",
+    "LICENSE.md",
+    "README.md"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "bun build src/index.ts --outdir dist --target browser --packages external --tsconfig-override ../../tsconfig.build.json --sourcemap=linked --dts"
+  },
+  "devDependencies": {
+    "kradat": "workspace:^"
+  },
+  "peerDependencies": {
+    "kradat": "workspace:^"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

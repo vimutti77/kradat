@@ -140,7 +140,7 @@ export abstract class Canvas {
     const { x, y, baseline } = options;
     const top = baseline ? y - (layout.lines[0]?.baseline ?? 0) : y;
 
-    this.context.tell(layout.missing);
+    this.context.accept(layout);
     this.context.changed(this.context.fonts);
     this.paint(options, target => drawLayout(target, this.context.fonts, layout, x, top));
 

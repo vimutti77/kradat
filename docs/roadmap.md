@@ -16,7 +16,7 @@ What is done and what comes next, in this order.
 - [x] Checking signatures: who signed, and if the document was changed after that
 - [x] Text from right to left, and Arabic, Khmer and the scripts of India: `@kradat/plugin-harfbuzz`
 - [x] [PDF/A](pdf-a.md), the standard for documents that are kept for years. Also with an invoice for computers
-      attached, such as Factur-X and the e-Tax invoice of Thailand
+      attached, such as Factur-X and the e-Tax invoice of Thailand: `@kradat/standards`
 - [x] Release: the packages are on npm, and tested in Bun, Node.js and browsers
 
 ## Next

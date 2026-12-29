@@ -27,20 +27,20 @@ A `PdfDocument`. Guide: [Documents and pages](documents.md)
 
 ### Open and save
 
-|                                 | What it does                                                                      |
-| ------------------------------- | --------------------------------------------------------------------------------- |
-| `PdfDocument.load(file)`        | Open a file. Options: `password`, `plugins`, `missing`, `onMissing`               |
-| `PdfDocument.create()`          | Start a document without pages. Options: `plugins`, `missing`, `onMissing`        |
-| `PdfDocument.merge(files)`      | Make one document of several files or documents                                   |
-| `pdf.save()`                    | Give the bytes of the file. Options: `incremental`, `objectStreams`               |
-| `pdf.canSaveIncrementally`      | Whether changes can be added behind the original file                             |
-| `pdf.protect(options)`          | Set `userPassword`, `ownerPassword`, `permissions`, `algorithm`, `plainMetadata`  |
-| `pdf.unprotect()`               | Take the protection away                                                          |
-| `pdf.protection`                | The `permissions`, and `isOwner`. `undefined` without protection                  |
-| `pdf.isSigned`                  | Whether the document has a signature                                              |
-| `pdf.saveSigned(options, sign)` | Save with a signature that you make. [`@kradat/sign`](#signing) does that for you |
-| `pdf.version`                   | The version of PDF that the file has                                              |
-| `pdf.standard` ✎                | The [PDF/A](pdf-a.md) standard that it follows. Set `PDF/A-2u` or `PDF/A-3u`      |
+|                                 | What it does                                                                                              |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `PdfDocument.load(file)`        | Open a file. Options: `password`, `plugins`, [`onError`](#errors)                                         |
+| `PdfDocument.create()`          | Start a document without pages. Options: `plugins`, [`onError`](#errors)                                  |
+| `PdfDocument.merge(files)`      | Make one document of several files or documents                                                           |
+| `pdf.save()`                    | Give the bytes of the file. Options: `incremental`, `objectStreams`                                       |
+| `pdf.canSaveIncrementally`      | Whether changes can be added behind the original file                                                     |
+| `pdf.protect(options)`          | Set `userPassword`, `ownerPassword`, `permissions`, `algorithm`, `plainMetadata`                          |
+| `pdf.unprotect()`               | Take the protection away                                                                                  |
+| `pdf.protection`                | The `permissions`, and `isOwner`. `undefined` without protection                                          |
+| `pdf.isSigned`                  | Whether the document has a signature                                                                      |
+| `pdf.saveSigned(options, sign)` | Save with a signature that you make. [`@kradat/sign`](#signing) does that for you                         |
+| `pdf.version`                   | The version of PDF that the file has                                                                      |
+| `pdf.standards` ✎               | What it follows, such as [PDF/A](pdf-a.md). [`@kradat/standards`](#plugins) sets `PDF/A-2u` or `PDF/A-3u` |
 
 The `permissions` are `print`, `printHighQuality`, `modify`, `copy`, `annotate`, `fillForms`,
 `accessibility` and `assemble`. The `algorithm` is `aes-256`, `aes-128` or `rc4-128`.
@@ -183,7 +183,6 @@ A color is `"#f00"`, `"#ff0000"`, `{ gray }`, `{ rgb }` or `{ cmyk }`, with numb
 | `underline`, `strikethrough` | Lines under and through the text                                                       |
 | `rise`                       | How far to move the text up, in points                                                 |
 | `features`                   | What the font can do on demand, such as `{ tnum: true }` for digits of the same width  |
-| `missing`                    | For [letters that are missing](drawing.md#letters-that-are-missing): `box` or `throw`  |
 
 A text can be a list, with `{ text, … }` for parts that look different. They take `font`, `size`, `color`,
 `underline`, `strikethrough`, `letterSpacing`, `rise` and `features`.
@@ -327,6 +326,10 @@ What a caller can cause is a `PdfError`. Its `code` tells the cases apart:
 | `too-large`      | Unpacked data is larger than allowed                          |
 | `network`        | A server did not answer as it should                          |
 
+A `missing-glyph` has the letters as its `text`, and so has an `unsupported` for letters that need a plugin. These two
+and `standard` are [no reason to stop](documents.md#what-is-no-reason-to-stop) in production. The option `onError(error)`
+of `PdfDocument.load()` and `PdfDocument.create()` decides about them: throw the error, or go on.
+
 ## Signing
 
 The package `@kradat/sign`. Guide: [Signatures](signatures.md)
@@ -372,6 +375,7 @@ the option `password`. Each signature has:
 - [`@kradat/plugin-harfbuzz`](../packages/plugin-harfbuzz/README.md) writes Arabic, Khmer, Burmese, the scripts of
   India and others
 - [`@kradat/plugin-thai-break`](../packages/plugin-thai-break/README.md) makes line endings in Thai better
+- [`@kradat/standards`](../packages/standards/README.md) makes [PDF/A](pdf-a.md) documents
 
 A plugin of your own is an object with a `name`, and any of these:
 

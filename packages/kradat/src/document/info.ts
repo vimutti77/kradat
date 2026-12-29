@@ -195,6 +195,20 @@ export class PdfInfo {
     }
   }
 
+  /**
+   * @internal Say what the properties are that programs have added, which PDF/A asks for. Gives
+   * the names of those where that cannot be said.
+   */
+  describeProperties(): string[] {
+    let others: string[] = [];
+
+    this.changeXmp(xmp => {
+      others = xmp.describeOthers();
+    });
+
+    return others;
+  }
+
   /** @internal */
   getXmp(property: XmpProperty): string | undefined {
     return this.xmp?.get(property)?.[0];

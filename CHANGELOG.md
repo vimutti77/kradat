@@ -5,8 +5,12 @@ still change, and this says what you have to change then.
 
 ## Unreleased
 
-- New: [PDF/A](docs/pdf-a.md), for documents that are kept for years, and for invoices with XML such as Factur-X.
-  `pdf.standard = "PDF/A-3u"` makes them, and `save()` says what is not allowed.
+- **To change:** `onError` takes the place of the options `missing` and `onMissing` of `PdfDocument.create()` and
+  `PdfDocument.load()`. It gets a `PdfError` with the `code`, the `message`, and the letters as its `text`. Throw it
+  instead of `missing: "throw"`, and do not throw it instead of `missing: "box"`. A single text has no option
+  `missing` anymore. Without `onError`, nothing is different.
+- New: [PDF/A](docs/pdf-a.md), for documents that are kept for years, and for invoices with XML such as Factur-X. The
+  new package `@kradat/standards` makes them with `pdf.standards = ["PDF/A-3u"]`, and says what is not allowed.
 - All packages need Node.js 22 or later. Node.js 20 has not had any security fixes since April 2026.
 - `kradat` and `@kradat/sign` have no dependencies anymore. Encryption comes from Node.js and Bun, and browsers use
   code of Kradat.

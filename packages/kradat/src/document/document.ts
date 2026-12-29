@@ -1,6 +1,5 @@
 import type { TextDirection } from "../fonts/bidi";
 import { PdfForm } from "../forms/form";
-import type { MissingChoice, MissingText } from "../graphics/missing-text";
 import { PdfStamp } from "../graphics/stamp";
 import {
   layoutText,
@@ -26,22 +25,28 @@ import { PdfLayers } from "./layers";
 import { PdfPage, type Rotation } from "./page";
 import { type PageSize, sizeOf } from "./page-size";
 import { PageTree } from "./page-tree";
-import { claimedStandard, claimStandard, followStandard, type PdfStandard } from "./pdf-a";
 import { saveSigned, type SignatureOptions, type SignBytes } from "./save-signed";
+import {
+  checkNames,
+  claimedStandards,
+  claimStandards,
+  type PdfStandard,
+  standardError,
+} from "./standards";
 
 export interface CreateOptions {
   /** What other packages add, such as writing systems and image formats */
   plugins?: readonly PdfPlugin[];
   /**
-   * What to do with letters that no font has, or whose writing system needs a plugin. Defaults to
-   * `throw` if `NODE_ENV` is `development` or `test`, and to `box` otherwise.
+   * Decides about what is not as you want it, but is no reason to stop for Kradat: letters that no
+   * font has, or whose writing system needs a plugin, and what a standard such as PDF/A does not
+   * allow. Throw the error to stop. Otherwise, the letters are boxes, or without the rules of their
+   * writing system, and the file does not say that it follows the standard.
+   *
+   * Without it, that is an error if `NODE_ENV` is `development` or `test`, and otherwise a warning
+   * in the console.
    */
-  missing?: MissingChoice;
-  /**
-   * Called for text that is drawn with such letters. Without it, there is a warning in the
-   * console, once for each letter.
-   */
-  onMissing?: (missing: MissingText) => void;
+  onError?: (error: PdfError) => void;
 }
 
 export interface LoadOptions extends CreateOptions {
@@ -102,7 +107,7 @@ export class PdfDocument {
   /** Differs from that of the file after `protect()` and `unprotect()` */
   private security: Security | undefined;
   /** What `save()` has to check, because the caller asked for it */
-  private followed: PdfStandard | undefined;
+  private followed: readonly PdfStandard[] = [];
   /** Whether a signature is being made, which the file is waiting for */
   private isSigning = false;
 
@@ -219,19 +224,31 @@ export class PdfDocument {
   }
 
   /**
-   * The standard that the document says it follows, such as `PDF/A-3u`.
+   * The standards that the document says it follows, such as `PDF/A-3u`. To set them, the document
+   * needs the plugin of `@kradat/standards`.
    *
-   * Set it for a document that is to be kept for years. `save()` then adds what the standard asks
-   * for, and throws a `PdfError` with the code `standard` if there is something in the document
-   * that it does not allow. For a file that you have opened, nothing is checked until you set it.
+   * Set `PDF/A-3u` for a document that is to be kept for years. `save()` then adds what the standard
+   * asks for. If there is something in the document that it does not allow, that is a `PdfError` with
+   * the code `standard`, or `onError` decides. For a file that you have opened, nothing is checked
+   * until you set them.
    */
-  get standard(): string | undefined {
-    return claimedStandard(this.info);
+  get standards(): string[] {
+    return this.followed.length > 0 ? [...this.followed] : claimedStandards(this.info);
   }
 
-  set standard(value: PdfStandard | undefined) {
-    claimStandard(this.info, value);
-    this.followed = value;
+  set standards(value: readonly PdfStandard[]) {
+    checkNames(value);
+
+    if (value.length === 0) {
+      claimStandards(this.info, []);
+    } else if (!this.context.plugins.followStandards) {
+      throw new PdfError(
+        "invalid-use",
+        `${value.join(" and ")} needs @kradat/standards: PdfDocument.create({ plugins: [standards()] })`,
+      );
+    }
+
+    this.followed = [...value];
   }
 
   /** Add an empty page. */
@@ -459,11 +476,15 @@ export class PdfDocument {
       this.tree.repair();
     }
 
-    this.followStandard(incremental);
+    const isFollowed = this.followStandards(incremental);
 
     if (!incremental) {
+      if (isFollowed) {
+        this.catalog.delete("Version");
+      }
+
       // PDF/A-2 and 3 are based on this version. Files that say 2.0 seldom use anything of it
-      const version = this.followed ? "1.7" : this.version;
+      const version = isFollowed ? "1.7" : this.version;
 
       return writeFile(store, { objectStreams, security, version });
     }
@@ -478,11 +499,12 @@ export class PdfDocument {
     return writeUpdate(store);
   }
 
-  private followStandard(incremental: boolean): void {
-    const { store, catalog, followed } = this;
+  /** @returns Whether there are standards to follow, and the document does it */
+  private followStandards(incremental: boolean): boolean {
+    const { store, context, info, followed } = this;
 
-    if (!followed) {
-      return;
+    if (followed.length === 0) {
+      return false;
     }
 
     const problems: string[] = [];
@@ -495,19 +517,33 @@ export class PdfDocument {
       if (this.isSigned && !this.isSigning) {
         problems.push("The document: it is signed, and that ends when the file is written anew");
       }
-
-      catalog.delete("Version");
     } else if (Number(this.version) > 1.7 || store.source?.prefix.length) {
       problems.push(
         "The document: the file has to be written anew, with save({ incremental: false })",
       );
     }
 
-    followStandard(
-      { objects: store, catalog, info: this.info, pages: this.tree.entries, isArchive },
-      followed,
-      problems,
-    );
+    const document = {
+      objects: store,
+      catalog: this.catalog,
+      pages: this.tree.entries,
+      describeProperties: () => info.describeProperties(),
+    };
+
+    problems.push(...(context.plugins.followStandards?.(document, followed) ?? []));
+
+    const isFollowed = problems.length === 0;
+
+    if (!isFollowed) {
+      const error = standardError(followed, problems);
+
+      context.report(error, [error.message], "\nThe file was saved, but does not say that it is");
+    }
+
+    // Others would trust a file that says it, although it is not true
+    claimStandards(info, isFollowed ? followed : []);
+
+    return isFollowed;
   }
 
   private get store(): ObjectStore {
@@ -558,15 +594,6 @@ export class PdfDocument {
         last < 0 ? "The document has no pages" : `There is no page ${index}, only 0 to ${last}`,
       );
     }
-  }
-}
-
-/** Whether a file says that it is PDF/A of the parts that PDF/A-2 allows as attachments. */
-function isArchive(file: Uint8Array): boolean {
-  try {
-    return /^PDF\/A-[12]/.test(PdfDocument.load(file).standard ?? "");
-  } catch {
-    return false;
   }
 }
 

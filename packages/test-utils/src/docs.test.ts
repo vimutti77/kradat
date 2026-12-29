@@ -3,6 +3,7 @@
 import { harfbuzz } from "@kradat/plugin-harfbuzz";
 import { thaiBreak } from "@kradat/plugin-thai-break";
 import * as signing from "@kradat/sign";
+import { standards } from "@kradat/standards";
 import { describe, it } from "bun:test";
 import * as kradat from "kradat";
 import { readdirSync, readFileSync } from "node:fs";
@@ -18,6 +19,7 @@ const files = [
   "packages/plugin-harfbuzz/README.md",
   "packages/plugin-thai-break/README.md",
   "packages/sign/README.md",
+  "packages/standards/README.md",
   ...readdirSync("docs")
     .filter(file => file.endsWith(".md"))
     .map(file => join("docs", file)),
@@ -134,6 +136,7 @@ function samples(): Record<string, unknown> {
     ...kradat,
     harfbuzz,
     thaiBreak,
+    standards,
     ...signingSamples,
     pdf,
     page,
@@ -150,7 +153,7 @@ function samples(): Record<string, unknown> {
     // As if the files were there, and without writing any
     readFileSync: () => logo,
     writeFileSync: () => undefined,
-    console: { log: () => undefined },
+    console: { log: () => undefined, warn: () => undefined },
     self: new WorkerSelf(),
     Worker: SampleWorker,
   };

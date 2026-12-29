@@ -280,10 +280,8 @@ export class PdfForm implements Iterable<AnyField> {
       this.isOutdated = true;
       dict.delete("NeedAppearances");
 
-      const { missing } = context;
-
       // The viewer may know the letters that the fonts do not have
-      context.missing = "throw";
+      context.isStrict = true;
 
       try {
         for (const field of this.fields) {
@@ -296,7 +294,7 @@ export class PdfForm implements Iterable<AnyField> {
 
         dict.set("NeedAppearances", true);
       } finally {
-        context.missing = missing;
+        context.isStrict = false;
         this.isChanging = false;
       }
     }
