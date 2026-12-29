@@ -16,6 +16,10 @@ export class PathWriter {
 
   constructor(private readonly out: ContentWriter) {}
 
+  get isEmpty(): boolean {
+    return this.points.length === 0;
+  }
+
   /** The smallest box around it, without the width of its line. */
   get box(): Box {
     return boxAround(this.points);
