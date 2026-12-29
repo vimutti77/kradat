@@ -13,6 +13,8 @@ still change, and this says what you have to change then.
 - Text is not read anymore where a rule such as "layer A, and not layer B" hides it.
 - Nor in a layer that is only for printing. `layer.visible` is right for such layers too.
 - New: `pdf.layers.flatten()` [removes hidden layers](docs/drawing.md#remove-hidden-layers) from the file for good.
+- New: `page.redact()` [takes names and numbers out](docs/documents.md#black-out-names-and-numbers) of a page for good:
+  text, lines, the pixels of pictures, comments, links and form fields.
 
 ## 0.1.0
 

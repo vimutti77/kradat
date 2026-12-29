@@ -136,7 +136,7 @@ function placeFor(size: number): Uint8Array {
   return new Uint8Array(size);
 }
 
-const isInverted = (dict: PdfDict): boolean => dict.numbers("Decode")?.[0] === 1;
+export const isInverted = (dict: PdfDict): boolean => dict.numbers("Decode")?.[0] === 1;
 
 const isTooLarge = (first: Samples, second: Samples): boolean =>
   Math.max(first.width, second.width) * Math.max(first.height, second.height) > MAX_JOINED_PIXELS;
@@ -167,7 +167,7 @@ function readPicture(dict: PdfDict, decoded: DecodedStream, space: ColorSpace): 
 }
 
 /** The samples of an image, which can be compressed for black and white. */
-function readSamples(
+export function readSamples(
   dict: PdfDict,
   { data, imageFilter: filter }: DecodedStream,
   components: number,

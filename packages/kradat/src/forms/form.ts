@@ -274,6 +274,15 @@ export class PdfForm implements Iterable<AnyField> {
     this.objects.moved();
   }
 
+  /** @internal Remove the fields that are at one of these places, with all others that they have. */
+  removeAt(places: ReadonlySet<PdfDict>): void {
+    for (const field of [...this]) {
+      if (field.node.widgets.some(widget => places.has(widget))) {
+        field.remove();
+      }
+    }
+  }
+
   /** @internal Take a page out of the form, because it is removed from the document. */
   leavePage(page: PdfPage): void {
     this.leave(widget => this.objects.pageOf(widget) === page);

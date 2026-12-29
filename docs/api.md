@@ -147,6 +147,7 @@ see, in points of 1/72 inch.
 | `page.annotations`  | [Links and comments](#links-and-comments)                                                              |
 | `page.readText()`   | [The text](#reading-text)                                                                              |
 | `page.readImages()` | [The images](#reading-images)                                                                          |
+| `page.redact(area)` | [Take everything out](documents.md#black-out-names-and-numbers) of an area for good. Options: `fill`   |
 | `page.cropBox` ✎    | The part that viewers show. Also `mediaBox`, `bleedBox`, `trimBox` and `artBox`, all with `y` going up |
 | `page.matrix`       | Turns positions into the coordinates of the PDF file                                                   |
 

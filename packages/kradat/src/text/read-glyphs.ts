@@ -98,6 +98,8 @@ interface State {
   scale: number;
   leading: number;
   rise: number;
+  /** Whether letters are filled, are lines, or cut other things off (table 106) */
+  mode: number;
 }
 
 const INITIAL: State = {
@@ -109,16 +111,19 @@ const INITIAL: State = {
   scale: 1,
   leading: 0,
   rise: 0,
+  mode: 0,
 };
 
 export class GlyphReader extends ContentWalker<State> {
   readonly glyphs: PlacedGlyph[] = [];
+  /** Whether to give all glyphs, also signs that nobody knows the text of */
+  protected readonly isExact: boolean = false;
   /** How far text has gone along its lines, in its own units */
   protected distance = 0;
   private readonly fonts: FontCache;
   /** Where the next glyph goes, and where the line started */
-  private text = Matrix.identity;
-  private line = Matrix.identity;
+  protected text = Matrix.identity;
+  protected line = Matrix.identity;
 
   constructor(options: ReadOptions) {
     super(options, INITIAL);
@@ -175,6 +180,9 @@ export class GlyphReader extends ContentWalker<State> {
         break;
       case "Ts":
         state.rise = number(0);
+        break;
+      case "Tr":
+        state.mode = number(0);
         break;
       case "Td":
         this.nextLine(number(0), number(1));
@@ -261,7 +269,7 @@ export class GlyphReader extends ContentWalker<State> {
       // Something is there, but nobody can tell what
       const text = glyph.text?.replace(OLD_THAI, usualThai) ?? (advance === 0 ? "" : "\ufffd");
 
-      if (text !== "" && !this.isHidden) {
+      if ((text !== "" || this.isExact) && !this.isHidden) {
         // From thousandths of the font size to the page
         const place = new Matrix((size * scale) / 1000, 0, 0, size / 1000, 0, rise)
           .then(this.text)
@@ -270,7 +278,6 @@ export class GlyphReader extends ContentWalker<State> {
         const end = place.apply(vertical ? { x: 0, y: advance } : { x: advance, y: 0 });
         const along = vertical ? [-place.c, -place.d] : [place.a, place.b];
         const length = Math.hypot(along[0], along[1]) || 1;
-
         const placed: PlacedGlyph = {
           text,
           x,

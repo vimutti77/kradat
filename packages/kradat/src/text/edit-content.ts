@@ -15,7 +15,21 @@ const SHOWS = new Set(["Tj", "TJ", "'", '"']);
 /** What an operator is for */
 export type OperatorKind = "path" | "paint" | "text" | "other";
 
-export abstract class ContentEditor extends GlyphReader {
+/** A mark that is open */
+export interface OpenMark {
+  /** Whether it stays in the content */
+  isKept: boolean;
+  /** The number of a part that has a tag */
+  number: number | undefined;
+  /** Whether nothing is in it, and whether something was taken out of it */
+  isEmpty: boolean;
+  isCut: boolean;
+}
+
+export abstract class ContentEditor<M extends OpenMark = OpenMark> extends GlyphReader {
+  /** Numbers of parts with tags of which nothing is left */
+  readonly lostMarks = new Set<number>();
+  protected readonly openMarks: M[] = [];
   protected out = new ContentWriter();
   private content: Uint8Array = new Uint8Array(0);
   /** Up to where the content was read when something of it was kept */
@@ -68,6 +82,33 @@ export abstract class ContentEditor extends GlyphReader {
 
     out.raw(this.source(start, end));
     this.keptUntil = end;
+  }
+
+  /** End the innermost mark. What is in it is in those around it as well. */
+  protected closeMark(start: number, end: number): M | undefined {
+    const mark = this.openMarks.pop();
+
+    if (mark?.isKept ?? true) {
+      this.keep("EMC", start, end);
+    }
+
+    if (mark?.number !== undefined && mark.isEmpty && mark.isCut) {
+      this.lostMarks.add(mark.number);
+    }
+
+    this.tellMark(mark?.isEmpty === false, mark?.isCut === true);
+
+    return mark;
+  }
+
+  /** Keep in mind that something stays in the innermost mark, or that something was taken out of it. */
+  protected tellMark(stays: boolean, isCut: boolean): void {
+    const mark = this.openMarks.at(-1);
+
+    if (mark) {
+      mark.isEmpty &&= !stays;
+      mark.isCut ||= isCut;
+    }
   }
 
   /** An operator as it is in the content */

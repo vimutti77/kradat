@@ -1,15 +1,21 @@
+import type { PdfForm } from "../forms/form";
 import { DrawingContext } from "../graphics/context";
 import { ObjectCopier } from "../syntax/copy";
 import { PdfDict } from "../syntax/values";
 import { FontCache } from "../text/read-glyphs";
+import { forgetObjects } from "./forget-objects";
 import type { PdfPage } from "./page";
+import type { PageTree } from "./page-tree";
 
 /** What the pages of a document share. */
 export class DocumentContext extends DrawingContext {
   /** Whether something was removed that nobody should find in the file anymore */
   isCleaned = false;
+  /** Objects that a page does not draw anymore, because a part of them had to go */
+  readonly replaced = new Set<PdfDict>();
   /** The document knows them */
   pages: () => readonly PdfPage[] = () => [];
+  parts!: () => { form: PdfForm; tree: PageTree };
 
   /** Remember what was copied from other documents */
   private readonly copiers = new WeakMap<
@@ -30,9 +36,19 @@ export class DocumentContext extends DrawingContext {
     return this.readFonts.cache;
   }
 
+  /** Bring everything up to date before others get the objects, also with what goes through all pages. */
+  finish(): void {
+    this.settle();
+
+    if (this.replaced.size > 0) {
+      forgetObjects(this.replaced, this.pages(), this.parts().tree);
+      this.replaced.clear();
+    }
+  }
+
   /** What copies objects of another document to this one. */
   copierFrom(source: DocumentContext): ObjectCopier {
-    source.settle();
+    source.finish();
 
     const known = this.copiers.get(source);
 

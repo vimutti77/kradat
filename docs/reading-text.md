@@ -39,7 +39,8 @@ const numbers = pdf.find(/INV-\d+/).map(match => match.text);
 - A match can go over several lines. `quads` has one part for each of them, and `box` is around all of it.
 
 To highlight what you found so that people can remove it again, or to make a link of it, see
-[Links and comments](annotations.md).
+[Links and comments](annotations.md). To take it out of the file, see
+[Black out names and numbers](documents.md#black-out-names-and-numbers).
 
 ## The text in an area
 

@@ -4,7 +4,7 @@ import { type Box, boxFromArray, boxToArray, intersect, Matrix } from "../graphi
 import { type PageImage, readImages } from "../graphics/page-image";
 import type { WalkOptions } from "../graphics/walk-content";
 import { PdfDict, PdfName, type PdfRef, PdfStream, type PdfValue } from "../syntax/values";
-import { PageText } from "../text/page-text";
+import { type Area, PageText, quadsOf } from "../text/page-text";
 import { readGlyphs } from "../text/read-glyphs";
 import type { DocumentContext } from "./context";
 import { PdfLayers } from "./layers";
@@ -17,6 +17,7 @@ import {
 } from "./page-content";
 import { sizeOf } from "./page-size";
 import type { PageEntry } from "./page-tree";
+import { redact, type RedactOptions } from "./redact";
 
 export type Rotation = 0 | 90 | 180 | 270;
 
@@ -181,6 +182,17 @@ export class PdfPage extends Canvas {
    */
   readImages(): PageImage[] {
     return readImages(this.shownContent, this.walkOptions);
+  }
+
+  /**
+   * Remove everything in some parts of the page, and cover them: text, also if nobody can see it, lines, and
+   * the pixels of images, with the comments, links and form fields there. Nobody can find it in the file
+   * after that. It does not look at other pages, bookmarks, attachments and the title.
+   *
+   * @param area A box, or what `find()` gives, or several of them
+   */
+  redact(area: Area | readonly Area[], options: RedactOptions = {}): void {
+    redact(this, "quads" in area || "width" in area ? [area] : area, options);
   }
 
   /** The content, also with what was drawn a moment ago */

@@ -94,6 +94,41 @@ copy.protection; // { permissions: { copy: false, … }, isOwner: false }
 Only the user password keeps people from reading a document. Permissions are a request to viewers, and
 not all of them respect it.
 
+## Black out names and numbers
+
+A black box over a name hides nothing: the text below it can still be copied. `redact()` takes everything out of a part
+of a page, and covers it after that:
+
+```ts
+for (const page of pdf.pages) {
+  page.redact(page.readText().find(/\d{3}-\d{2}-\d{4}/));
+}
+
+// A box in points, such as on a page that is only a picture
+pdf.pages[0].redact({ x: 400, y: 40, width: 150, height: 60 }, { fill: "#fff" });
+
+const file = pdf.save();
+```
+
+This is gone from the file for good:
+
+- Letters that are in the area with a part of them. All others stay where they are.
+- Text that nobody sees, such as the one that a scanner puts behind its picture, and what is in hidden layers.
+- Lines and shapes, and the pixels of pictures. The rest of a picture stays as sharp as it is.
+- Comments and links in the area, and the words that [tags](accessibility.md) have for it.
+- Form fields, as a whole: also their other places, because these have the same value.
+
+Look at the result before you send it to somebody, and think of these:
+
+- Only this part of this page is taken out. The same name can be on other pages, in `pdf.info`, in bookmarks, in attachments
+  and in the name of the file.
+- The space that is left tells how long the text was.
+- Pictures with JPEG 2000 or JBIG2 can only go as a whole. If a part of one is in the area, `redact()` gives a `PdfError`
+  with the code `unsupported`, and changes nothing.
+
+The file has to be written anew after that, because the original would still be in it: `pdf.canSaveIncrementally` is
+`false`, and earlier signatures end.
+
 ## Bookmarks
 
 ```ts

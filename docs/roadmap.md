@@ -10,6 +10,7 @@ What is done and what comes next, in this order.
 - [x] Drawing: text, shapes, images, stamps, pages
 - [x] Layers, also to remove the hidden ones for good
 - [x] Reading and finding text
+- [x] Taking what is in an area out of a page, so that nobody can find it anymore, such as names and numbers
 - [x] Better line endings in Thai: `@kradat/plugin-thai-break`
 - [x] Annotations: links, highlights, notes, text boxes and stamps
 - [x] Forms: read, fill, create, flatten and merge fields

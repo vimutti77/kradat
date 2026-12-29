@@ -11,7 +11,7 @@ import {
   type PdfArray,
   PdfDict,
   PdfName,
-  type PdfRef,
+  PdfRef,
   PdfString,
   type PdfValue,
   toDict,
@@ -128,6 +128,8 @@ const STRICT: ReadonlySet<TagName | undefined> = new Set<TagName>([...LISTS, ...
  */
 export const MAX_MARK = 1_000_000;
 
+/** Entries that say what is there in other words, or in a file (14.9). PDF 2.0 has two of them */
+export const WORDS = ["AF", "ActualText", "Alt", "E", "Phoneme"];
 /** Elements that are nothing without their annotation */
 const FOR_ANNOTATIONS = new Set(["Annot", "Form", "Link"]);
 
@@ -436,6 +438,8 @@ export class TagTree implements Pending {
   private readonly gone = new Set<PdfDict>();
   /** Parts that were taken out of pages and objects, by their numbers, and objects that are gone */
   private readonly lost = new Map<PdfDict, Set<number> | "all">();
+  /** Objects that are not on some pages anymore */
+  private readonly away = new Map<PdfDict, Set<PdfDict>>();
 
   constructor(
     readonly objects: ObjectStore,
@@ -543,6 +547,82 @@ export class TagTree implements Pending {
       numbers === "all" || known === "all" ? "all" : new Set([...(known ?? []), ...numbers]),
     );
     this.removed();
+  }
+
+  /** The elements for the parts of a page or of an object, in the order of their numbers. */
+  private knownParentsOf(owner: PdfDict): PdfArray | undefined {
+    const parents = deref(this.numbers.get(owner.number("StructParents") ?? -1));
+
+    return Array.isArray(parents) ? parents : undefined;
+  }
+
+  /** Forget the words for parts of a page or of an object, and for everything that they are in. */
+  forgetWords(owner: PdfDict, numbers: readonly number[]): void {
+    const parents = this.knownParentsOf(owner) ?? [];
+
+    this.forgetWordsOf(numbers.map(number => toDict(parents[number])));
+  }
+
+  /** Another object is on a page now in the place of one, or nothing. The old one can still be on others. */
+  replaceObject(object: PdfDict, page: PdfDict, heir: PdfRef | undefined): void {
+    const { numbers } = this;
+    const parents = this.knownParentsOf(object);
+    const single = numbers.get(object.number("StructParent") ?? -1);
+    const elements = [...new Set([...(parents ?? []), single].map(toDict))].filter(
+      element => element !== undefined,
+    );
+    const next = toDict(heir);
+
+    if (elements.length === 0) {
+      return;
+    }
+
+    if (single !== undefined) {
+      this.forgetWordsOf(elements);
+    }
+
+    if (!heir || !next) {
+      this.away.set(object, (this.away.get(object) ?? new Set()).add(page));
+      this.removed();
+
+      return;
+    }
+
+    if (parents) {
+      next.set("StructParents", this.addParents([...parents]));
+    } else if (single instanceof PdfRef) {
+      next.set("StructParent", this.addParents(single));
+    }
+
+    for (const element of elements) {
+      element.set(
+        "K",
+        kidsOf(element).map(kid => {
+          const part = toDict(kid);
+          const key = part?.has("Obj") ? "Obj" : "Stm";
+
+          return part &&
+            !part.has("S") &&
+            toDict(part.get(key)) === object &&
+            toDict(part.raw("Pg") ?? element.raw("Pg")) === page
+            ? part.clone().set(key, heir)
+            : kid;
+        }),
+      );
+    }
+
+    this.changed(this);
+  }
+
+  private forgetWordsOf(elements: ReadonlyArray<PdfDict | undefined>): void {
+    const seen = new Set<PdfDict>();
+
+    for (let element of elements) {
+      for (; element && !seen.has(element); element = element.dict("P")) {
+        seen.add(element);
+        [...WORDS, "T"].forEach(key => element?.delete(key));
+      }
+    }
   }
 
   /** Remember that a page or an annotation is gone. */
@@ -655,7 +735,11 @@ export class TagTree implements Pending {
     const lost = owner && this.lost.get(owner);
     const number = dict ? dict.number("MCID") : deref(part);
 
-    return lost === "all" || (typeof number === "number" && lost?.has(number) === true);
+    return (
+      lost === "all" ||
+      (typeof number === "number" && lost?.has(number) === true) ||
+      (owner !== undefined && page !== undefined && this.away.get(owner)?.has(page) === true)
+    );
   }
 
   /** Let no number lead to elements that are gone. */

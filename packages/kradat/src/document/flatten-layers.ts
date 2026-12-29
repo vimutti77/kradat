@@ -228,23 +228,10 @@ interface Section {
   text?: { start: number; settings: Uint8Array[] };
 }
 
-/** A mark that is open */
-interface OpenMark {
-  isKept: boolean;
-  /** The number of a part that has a tag */
-  number: number | undefined;
-  /** Whether there is something in it, and whether something was taken out of it */
-  isEmpty: boolean;
-  isCut: boolean;
-}
-
 /** Takes hidden layers out of content, and the marks of the others. */
 class LayerEditor extends ContentEditor {
-  /** Numbers of parts with tags of which nothing is left */
-  readonly lostMarks = new Set<number>();
   /** Objects that are not drawn anymore */
   readonly lostObjects = new Set<PdfStream>();
-  private readonly openMarks: OpenMark[] = [];
   private section: Section | undefined;
 
   protected override run(
@@ -262,6 +249,10 @@ class LayerEditor extends ContentEditor {
     } else if (operator === "EMC") {
       super.run(operator, operands, ...place);
       this.closeMark(start, end);
+
+      if (!this.isHidden) {
+        this.section = undefined;
+      }
     } else if (this.section) {
       this.hide(this.section, operator, operands, ...place);
     } else {
@@ -295,35 +286,6 @@ class LayerEditor extends ContentEditor {
       isEmpty: true,
       isCut: this.isHidden,
     });
-  }
-
-  private closeMark(start: number, end: number): void {
-    const mark = this.openMarks.pop();
-
-    if (mark?.isKept ?? true) {
-      this.keep("EMC", start, end);
-    }
-
-    if (mark?.number !== undefined && mark.isEmpty && mark.isCut) {
-      this.lostMarks.add(mark.number);
-    }
-
-    // What is in it is in those around it as well
-    this.tellMark(mark?.isEmpty === false, mark?.isCut === true);
-
-    if (!this.isHidden) {
-      this.section = undefined;
-    }
-  }
-
-  /** Keep in mind that something stays in the innermost mark, or that something was taken out of it. */
-  private tellMark(stays: boolean, isCut: boolean): void {
-    const mark = this.openMarks.at(-1);
-
-    if (mark) {
-      mark.isEmpty &&= !stays;
-      mark.isCut ||= isCut;
-    }
   }
 
   private keepVisible(
