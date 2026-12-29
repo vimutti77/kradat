@@ -259,6 +259,18 @@ page.drawGroup({ x: 100, y: 100, rotate: 45, layer: draft }, group => {
 
 Groups can also have an `opacity`, a `scale`, and a `clip` that cuts off what is outside of it.
 
+A `mask` can do that softly. What is white in it can be seen, what is black or empty cannot, and gray is in
+between:
+
+```ts
+const place = { x: 40, y: 40, width: 200, height: 120 };
+
+page.drawGroup(
+  { mask: mask => mask.drawRectangle({ ...place, fill: { linear: ["#fff", "#000"] } }) },
+  group => group.drawImage(logo, place),
+);
+```
+
 ## Example: an invoice with a table
 
 Kradat has no tables of its own. `drawText()` gives the height of a text, and that is all you need to draw

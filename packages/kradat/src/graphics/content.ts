@@ -160,6 +160,8 @@ export interface DrawingState {
   /** 0 for invisible to 1 */
   opacity?: number;
   blend?: BlendMode;
+  /** A group whose brightness says how much can be seen (11.6.5.3) */
+  mask?: PdfRef;
 }
 
 /** How colors mix with what is behind them, as in CSS */
@@ -187,14 +189,18 @@ export class DrawingStates {
 
   constructor(private readonly objects: ObjectStore) {}
 
-  get({ opacity = 1, blend = "normal" }: DrawingState): PdfRef {
-    const key = `${opacity} ${blend}`;
+  get({ opacity = 1, blend = "normal", mask }: DrawingState): PdfRef {
+    const key = `${opacity} ${blend} ${mask?.num}`;
     let ref = this.refs.get(key);
 
     if (!ref) {
-      ref = this.objects.add(
-        new PdfDict({ CA: opacity, ca: opacity, BM: PdfName.of(blendName(blend)) }),
-      );
+      const dict = new PdfDict({ CA: opacity, ca: opacity, BM: PdfName.of(blendName(blend)) });
+
+      if (mask) {
+        dict.set("SMask", new PdfDict({ S: PdfName.of("Luminosity"), G: mask }));
+      }
+
+      ref = this.objects.add(dict);
       this.refs.set(key, ref);
     }
 

@@ -84,17 +84,19 @@ describe("Shapes", () => {
         strokeWidth: 2,
         dash: [3, 1],
         dashOffset: 1,
+        miterLimit: 4,
         cap: "round",
         join: "bevel",
       }),
     );
 
-    expect(lines.slice(0, 7)).toEqual([
+    expect(lines.slice(0, 8)).toEqual([
       "1 0 0 rg",
       "0.5 G",
       "2 w",
       "1 J",
       "2 j",
+      "4 M",
       "[3 1] 1 d",
       "60 50 m",
     ]);
@@ -222,6 +224,7 @@ describe("Shapes", () => {
     expect(() =>
       page.drawPath("M0 0 H5 V5", { fill: { linear: ["#f00", "#00f"], angle: Number.NaN } }),
     ).toThrow("Not a position");
+    expect(() => page.drawPath("M0 0H1V1", { stroke: "#000", miterLimit: 0 })).toThrow("miter");
     expect(() => page.drawLine({ from: { x: 0, y: 0 }, to: { x: 1, y: 1 }, dash: [0, 0] })).toThrow(
       "dashes",
     );
@@ -521,6 +524,40 @@ describe("Groups", () => {
       drawn(page => page.drawGroup({ clip: { x: 1, y: 2, width: 3, height: 4 } }, () => {})),
     ).toEqual(["1 2 3 4 re", "W", "n"]);
     expect(drawn(page => page.drawGroup({ clip: "M0 0H5V5Z" }, () => {})).at(-3)).toBe("h");
+    expect(
+      drawn(page => page.drawGroup({ clip: "M0 0H5V5Z", clipRule: "evenodd" }, () => {})).at(-2),
+    ).toBe("W*");
+  });
+
+  it("show what their mask shows", () => {
+    const page = newPage();
+    const box = { x: 0, y: 0, width: 20, height: 20 };
+
+    page.drawGroup(
+      {
+        ...{ x: 10, opacity: 0.5 },
+        mask: mask => {
+          mask.drawRectangle({ ...box, fill: "#fff" });
+          mask.drawText("M", { x: 0, y: 0 });
+        },
+      },
+      group => group.drawRectangle(box),
+    );
+    page.drawRectangle({ ...box, opacity: 0.5 });
+
+    const resources = page.dict.dict("Resources");
+    const state = resources?.dict("ExtGState")?.dict("GS1");
+    const mask = state?.dict("SMask")?.stream("G");
+
+    expect(contentOf(page).slice(3, 6)).toEqual(["1 0 0 1 10 0 cm", "/GS1 gs", "/X1 Do"]);
+    expect(state?.number("ca")).toBe(0.5);
+    expect(state?.dict("SMask")?.name("S")).toBe("Luminosity");
+    expect(textOf(mask?.data ?? new Uint8Array(0))).toContain("1 1 1 rg\n0 0 20 20 re\nf");
+    expect(mask?.dict.dict("Group")?.name("CS")).toBe("DeviceRGB");
+    expect(mask?.dict.numbers("BBox")).toEqual([-10, 0, 190, 100]);
+    expect(mask?.dict.dict("Resources")?.dict("Font")?.size).toBe(1);
+    // The next one has the same opacity, but not the mask
+    expect(resources?.dict("ExtGState")?.dict("GS2")?.has("SMask")).toBe(false);
   });
 
   it("are mixed as a whole", () => {

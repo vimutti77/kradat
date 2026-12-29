@@ -138,26 +138,26 @@ see, in points of 1/72 inch.
 
 Pages, `page.background`, groups and stamps (`PdfStamp`) have these methods. Their type is `Canvas`. Guide: [Drawing](drawing.md)
 
-|                                 | What it draws                                                                       |
-| ------------------------------- | ----------------------------------------------------------------------------------- |
-| `drawText(text, options)`       | Text, or what `layoutText()` gave. Options: [see below](#options-for-text)          |
-| `drawRectangle(options)`        | `x`, `y`, `width`, `height`, `radius`                                               |
-| `drawEllipse(options)`          | Around `x` and `y`, with a `radius`, or with `radiusX` and `radiusY`                |
-| `drawLine(options)`             | `from` and `to`, each with `x` and `y`                                              |
-| `drawPath(path, options)`       | The path of an SVG. Options: `x`, `y`, `scale`, `fillRule`                          |
-| `drawImage(image, options)`     | The bytes of an image, or a `PdfImage`. Options: `x`, `y`, `width`, `height`, `fit` |
-| `drawStamp(stamp, options)`     | What `createStamp()` made. Options: as for images                                   |
-| `page.drawPage(other, options)` | Another page. Only pages have this method. Options: as for images                   |
-| `drawGroup(options, draw)`      | Several things together. Options: `x`, `y`, `scale`, `transform`, `clip`, `layer`   |
+|                                 | What it draws                                                                                         |
+| ------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `drawText(text, options)`       | Text, or what `layoutText()` gave. Options: [see below](#options-for-text)                            |
+| `drawRectangle(options)`        | `x`, `y`, `width`, `height`, `radius`                                                                 |
+| `drawEllipse(options)`          | Around `x` and `y`, with a `radius`, or with `radiusX` and `radiusY`                                  |
+| `drawLine(options)`             | `from` and `to`, each with `x` and `y`                                                                |
+| `drawPath(path, options)`       | The path of an SVG. Options: `x`, `y`, `scale`, `fillRule`                                            |
+| `drawImage(image, options)`     | The bytes of an image, or a `PdfImage`. Options: `x`, `y`, `width`, `height`, `fit`                   |
+| `drawStamp(stamp, options)`     | What `createStamp()` made. Options: as for images                                                     |
+| `page.drawPage(other, options)` | Another page. Only pages have this method. Options: as for images                                     |
+| `drawGroup(options, draw)`      | Several things together. Options: `x`, `y`, `scale`, `transform`, `clip`, `clipRule`, `mask`, `layer` |
 
 These options work for more than one of them:
 
-| Option                                                       | For                                                            |
-| ------------------------------------------------------------ | -------------------------------------------------------------- |
-| `opacity`, `blend`                                           | Everything                                                     |
-| `rotate`                                                     | Everything but lines. In degrees, clockwise around `x` and `y` |
-| `fill`                                                       | Rectangles, ellipses and paths. A color or a gradient          |
-| `stroke`, `strokeWidth`, `dash`, `dashOffset`, `cap`, `join` | Rectangles, ellipses, paths and lines                          |
+| Option                                                                     | For                                                            |
+| -------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| `opacity`, `blend`                                                         | Everything                                                     |
+| `rotate`                                                                   | Everything but lines. In degrees, clockwise around `x` and `y` |
+| `fill`                                                                     | Rectangles, ellipses and paths. A color or a gradient          |
+| `stroke`, `strokeWidth`, `dash`, `dashOffset`, `cap`, `join`, `miterLimit` | Rectangles, ellipses, paths and lines                          |
 
 A color is `"#f00"`, `"#ff0000"`, `{ gray }`, `{ rgb }` or `{ cmyk }`, with numbers from 0 to 1.
 

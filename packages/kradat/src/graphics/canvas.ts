@@ -33,6 +33,11 @@ export interface StrokeOptions {
   cap?: "butt" | "round" | "square";
   /** How lines meet. Defaults to `miter` */
   join?: "miter" | "round" | "bevel";
+  /**
+   * How long the tip of a `miter` can be, as a multiple of the width. Longer ones are cut off, as
+   * with `bevel`. Defaults to 10
+   */
+  miterLimit?: number;
 }
 
 /** Without a color for the area or for the line, the area is black, as in SVG. */
@@ -92,6 +97,13 @@ export interface GroupOptions extends DrawOptions, Partial<Point> {
   transform?: Matrix;
   /** Leave out what is outside of a box, or of the path of an SVG. In the units of the group */
   clip?: (Box & { radius?: number }) | string;
+  /** What is inside where outlines of `clip` are in each other. Defaults to `nonzero` */
+  clipRule?: "nonzero" | "evenodd";
+  /**
+   * Draws what can be seen, in the units of the group: all of it where this is white, less where
+   * it is gray, and nothing where it is black or empty
+   */
+  mask?: (canvas: Canvas) => void;
   /** The layer that it belongs to */
   layer?: { readonly ref: PdfRef };
 }
@@ -209,7 +221,8 @@ export abstract class Canvas {
 
   /** Draw several things with something in common, such as a layer, or a turn. */
   drawGroup(options: GroupOptions, draw: (canvas: this) => void): void {
-    const { x = 0, y = 0, rotate = 0, scale = 1, transform, clip, layer, opacity, blend } = options;
+    const { x = 0, y = 0, rotate = 0, scale = 1, transform, opacity, blend } = options;
+    const { clip, clipRule, mask, layer } = options;
     const matrix = (transform ?? Matrix.identity)
       .then(Matrix.scale(scale))
       .then(Matrix.rotate(rotate))
@@ -219,7 +232,7 @@ export abstract class Canvas {
     const { out, resources } = target;
     const inner = matrix.then(above?.matrix ?? Matrix.identity);
     // It is mixed as a whole, not each part of it with the ones below
-    const isMixed = (opacity ?? 1) !== 1 || (blend ?? "normal") !== "normal";
+    const isMixed = (opacity ?? 1) !== 1 || (blend ?? "normal") !== "normal" || mask !== undefined;
 
     if (layer) {
       this.checkObject(layer.ref);
@@ -241,12 +254,10 @@ export abstract class Canvas {
         path.rectangle(clip.x, clip.y, clip.width, clip.height, clip.radius);
       }
 
-      out.op("W").op("n");
+      out.op(clipRule === "evenodd" ? "W*" : "W").op("n");
     }
 
-    const inside = isMixed
-      ? { out: new ContentWriter(), resources: new Resources(new PdfDict()) }
-      : target;
+    const inside = isMixed ? newTarget() : target;
 
     this.group = { target: inside, matrix: inner };
 
@@ -254,7 +265,19 @@ export abstract class Canvas {
       draw(this);
 
       if (isMixed) {
-        this.setState(target, { opacity, blend });
+        const shown = mask && newTarget();
+
+        if (shown) {
+          this.group = { target: shown, matrix: inner };
+          mask(this);
+        }
+
+        this.setState(target, {
+          opacity,
+          blend,
+          // Its colors have to be in one color space (11.4.7)
+          mask: shown && this.addGroup(shown, inner, { CS: PdfName.of("DeviceRGB") }),
+        });
         out.op("Do", `/${resources.nameOf("XObject", this.addGroup(inside, inner))}`);
       }
     } finally {
@@ -325,27 +348,33 @@ export abstract class Canvas {
     }
   }
 
-  private setState({ out, resources }: DrawingTarget, { opacity, blend }: DrawingState): void {
+  private setState({ out, resources }: DrawingTarget, state: DrawingState): void {
+    const { opacity, blend, mask } = state;
+
     if (opacity !== undefined && !(opacity >= 0 && opacity <= 1)) {
       throw new PdfError("invalid-use", `The opacity goes from 0 to 1, not ${opacity}`);
     }
 
-    if ((opacity ?? 1) !== 1 || (blend ?? "normal") !== "normal") {
-      const ref = this.context.states.get({ opacity, blend });
+    if ((opacity ?? 1) !== 1 || (blend ?? "normal") !== "normal" || mask) {
+      const ref = this.context.states.get(state);
 
       out.op("gs", `/${resources.nameOf("ExtGState", ref)}`);
     }
   }
 
   /** Make an object of what a group drew (11.6.6). */
-  private addGroup({ out, resources }: DrawingTarget, matrix: Matrix): PdfRef {
+  private addGroup(
+    { out, resources }: DrawingTarget,
+    matrix: Matrix,
+    more: Record<string, PdfName> = {},
+  ): PdfRef {
     const { width, height } = this;
     const box = matrix.inverse?.applyToBox({ x: 0, y: 0, width, height });
     const dict = new PdfDict({
       Type: PdfName.of("XObject"),
       Subtype: PdfName.of("Form"),
       BBox: box ? [box.x, box.y, box.x + box.width, box.y + box.height] : [0, 0, 0, 0],
-      Group: new PdfDict({ S: PdfName.of("Transparency") }),
+      Group: new PdfDict({ S: PdfName.of("Transparency"), ...more }),
       Resources: resources.dict,
     });
 
@@ -370,6 +399,11 @@ export function sizeFor(
   return { width, height: placement.height ?? width / ratio };
 }
 
+const newTarget = (): DrawingTarget => ({
+  out: new ContentWriter(),
+  resources: new Resources(new PdfDict()),
+});
+
 const isLayout = (content: TextContent | TextLayout): content is TextLayout =>
   typeof content === "object" && "lines" in content;
 
@@ -377,7 +411,8 @@ const CAPS = { butt: 0, round: 1, square: 2 };
 const JOINS = { miter: 0, round: 1, bevel: 2 };
 
 function setStroke(out: ContentWriter, options: StrokeOptions): void {
-  const { stroke, strokeWidth = 1, dash, dashOffset = 0, cap = "butt", join = "miter" } = options;
+  const { stroke, strokeWidth = 1, dash, dashOffset = 0 } = options;
+  const { cap = "butt", join = "miter", miterLimit } = options;
 
   if (stroke) {
     out.color(stroke, "stroke");
@@ -397,6 +432,14 @@ function setStroke(out: ContentWriter, options: StrokeOptions): void {
 
   if (join !== "miter") {
     out.op("j", JOINS[join]);
+  }
+
+  if (miterLimit !== undefined) {
+    if (!(miterLimit >= 1)) {
+      throw new PdfError("invalid-use", `The limit of a miter is 1 or more, not ${miterLimit}`);
+    }
+
+    out.op("M", miterLimit);
   }
 
   if (dash?.length) {
