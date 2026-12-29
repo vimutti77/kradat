@@ -1,0 +1,56 @@
+{
+  "name": "@kradat/plugin-jpeg2000",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Reads JPEG 2000 images for Kradat.",
+  "keywords": [
+    "image",
+    "jp2",
+    "jpeg2000",
+    "jpx",
+    "kradat",
+    "pdf"
+  ],
+  "homepage": "https://github.com/vimutti77/kradat/blob/main/packages/plugin-jpeg2000/README.md",
+  "bugs": "https://github.com/vimutti77/kradat/issues",
+  "license": "Apache-2.0",
+  "author": "Vimutti Roatkanjanaporn",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vimutti77/kradat.git",
+    "directory": "packages/plugin-jpeg2000"
+  },
+  "files": [
+    "dist",
+    "!dist/**/*.aot.ts",
+    "LICENSE.md",
+    "README.md"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "bun build src/index.ts --outdir dist --target browser --packages external --tsconfig-override ../../tsconfig.build.json --dts"
+  },
+  "devDependencies": {
+    "kradat": "workspace:^"
+  },
+  "peerDependencies": {
+    "kradat": "workspace:^"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

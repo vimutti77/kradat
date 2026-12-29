@@ -39,14 +39,16 @@ export class PageImage {
 
   /**
    * The image as a file: a JPEG or JPEG 2000 file as it was put into the document, and a PNG file of
-   * all others.
+   * all others. With a plugin that reads JPEG 2000, a PNG file of those as well.
    *
    * Images that Kradat cannot read are an error during development. In production, that is a warning
    * and the result is undefined, or `onError` of the document decides.
    */
   toFile(): ImageFile | undefined {
-    return imageFile(this.image, this.resources, (error, outcome) =>
-      this.context.report(error, [error.message + outcome], outcome),
+    const { context } = this;
+
+    return imageFile(this.image, this.resources, context.plugins, (error, outcome) =>
+      context.report(error, [error.message + outcome], outcome),
     );
   }
 }

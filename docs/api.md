@@ -238,7 +238,8 @@ A `box` has `x`, `y`, `width` and `height`. A `quad` has four corners, for text 
 | `image.box`      | Where it is on the page. Also `quad`, with the corners                             |
 | `image.ref`      | The same for each place that shows the same image                                  |
 
-The file is a JPEG, a PNG, or rarely a JPEG 2000 file. If it cannot have the opacity of the image, that is a
+The file is a JPEG, a PNG, or rarely a JPEG 2000 file, but not with the
+[plugin for them](../packages/plugin-jpeg2000/README.md). If it cannot have the opacity of the image, that is a
 second file: `opacity`. With `isInverted`, it looks like a negative. An image that Kradat cannot read is
 [no reason to stop](documents.md#what-is-no-reason-to-stop) in production: its file is `undefined`.
 
@@ -421,6 +422,7 @@ the option `password`. Each signature has:
 - [`@kradat/plugin-harfbuzz`](../packages/plugin-harfbuzz/README.md) writes Arabic, Khmer, Burmese, the scripts of
   India and others
 - [`@kradat/plugin-thai-break`](../packages/plugin-thai-break/README.md) makes line endings in Thai better
+- [`@kradat/plugin-jpeg2000`](../packages/plugin-jpeg2000/README.md) reads JPEG 2000 images
 - [`@kradat/standards`](../packages/standards/README.md) makes [PDF/A](pdf-a.md) documents
 
 A plugin of your own is an object with a `name`, and any of these:
@@ -431,6 +433,9 @@ A plugin of your own is an object with a `name`, and any of these:
 | `createShaper(font)` | Turn text into glyphs, for writing systems that need more than Kradat does |
 | `script`             | Which letters the two are for, such as `/\p{Script=Thai}/u`                |
 | `imageDecoder`       | Read other image formats, with `canDecode(file)` and `decode(file)`        |
+
+An `imageDecoder` can also have `decodeSamples(file, components)`, for JPEG 2000 images in documents. It gives their
+numbers as they are, because the document says which colors they mean.
 
 ## The objects of a file
 

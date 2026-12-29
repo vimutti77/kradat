@@ -39,6 +39,16 @@
         "kradat": "workspace:^",
       },
     },
+    "packages/plugin-jpeg2000": {
+      "name": "@kradat/plugin-jpeg2000",
+      "version": "0.1.0",
+      "devDependencies": {
+        "kradat": "workspace:^",
+      },
+      "peerDependencies": {
+        "kradat": "workspace:^",
+      },
+    },
     "packages/plugin-thai-break": {
       "name": "@kradat/plugin-thai-break",
       "version": "0.1.0",
@@ -86,6 +96,8 @@
     "@kradat/benchmark": ["@kradat/benchmark@workspace:packages/benchmark"],
 
     "@kradat/plugin-harfbuzz": ["@kradat/plugin-harfbuzz@workspace:packages/plugin-harfbuzz"],
+
+    "@kradat/plugin-jpeg2000": ["@kradat/plugin-jpeg2000@workspace:packages/plugin-jpeg2000"],
 
     "@kradat/plugin-thai-break": ["@kradat/plugin-thai-break@workspace:packages/plugin-thai-break"],
 

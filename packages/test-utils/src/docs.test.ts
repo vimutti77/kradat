@@ -1,6 +1,7 @@
 /** Runs every example of the documentation, so that none of them can go out of date. */
 
 import { harfbuzz } from "@kradat/plugin-harfbuzz";
+import { jpeg2000 } from "@kradat/plugin-jpeg2000";
 import { thaiBreak } from "@kradat/plugin-thai-break";
 import * as signing from "@kradat/sign";
 import { standards } from "@kradat/standards";
@@ -17,6 +18,7 @@ const { Font, PdfDocument } = kradat;
 const files = [
   "README.md",
   "packages/plugin-harfbuzz/README.md",
+  "packages/plugin-jpeg2000/README.md",
   "packages/plugin-thai-break/README.md",
   "packages/sign/README.md",
   "packages/standards/README.md",
@@ -89,6 +91,7 @@ const contractFile = await (async () => {
   return signing.sign(pdf, { signer });
 })();
 
+const jp2File = readFileSync("packages/plugin-jpeg2000/fixtures/loss.jp2");
 const logo = makePng({
   width: 1,
   height: 1,
@@ -135,6 +138,7 @@ function samples(): Record<string, unknown> {
   return {
     ...kradat,
     harfbuzz,
+    jpeg2000,
     thaiBreak,
     standards,
     ...signingSamples,
@@ -151,7 +155,8 @@ function samples(): Record<string, unknown> {
     logo,
     longText: "ค่าน้ำ and more ".repeat(100),
     // As if the files were there, and without writing any
-    readFileSync: (name: string) => (name.endsWith(".pdf") ? file : logo),
+    readFileSync: (name: string) =>
+      name.endsWith(".pdf") ? file : name.endsWith(".jp2") ? jp2File : logo,
     writeFileSync: () => undefined,
     console: { log: () => undefined, warn: () => undefined },
     document: { createElement: () => ({ click: () => undefined }) },

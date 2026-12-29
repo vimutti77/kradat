@@ -41,7 +41,7 @@ export const GRAY: ColorSpace = {
   toRgb: ([gray]) => [gray, gray, gray],
 };
 
-const RGB: ColorSpace = {
+export const RGB: ColorSpace = {
   components: 3,
   plain: "rgb",
   ranges: unitRanges(3),

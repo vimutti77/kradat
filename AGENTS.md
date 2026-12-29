@@ -41,6 +41,7 @@ packages/
       index.ts     the public API, and nothing else
   plugin-harfbuzz/   writes Arabic, Khmer, the scripts of India and others
   plugin-thai-break/ finds more Thai words than the platform
+  plugin-jpeg2000/   reads JPEG 2000 images. fixtures/make.ts makes those of its tests, with OpenJPEG
   sign/              digital signatures. fixtures/make.sh makes the keys for its tests, and
                      make-signed.ts the signed files
   standards/         the rules of standards that documents can follow: PDF/A
