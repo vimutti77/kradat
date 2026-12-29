@@ -15,6 +15,7 @@ import { deref, PdfDict, PdfName, PdfString, type PdfValue } from "../syntax/val
 import { type Area, type Quad, quadsOf } from "../text/page-text";
 import { type PdfAnnotation, PdfLink, PdfTextMarkup, toAnnotation, typeOf } from "./annotation";
 import { newAppearance, PRINT } from "./appearance";
+import { type AttachOptions, newFile } from "./attached-file";
 import { writeDefaultAppearance } from "./default-appearance";
 import { drawMarkup, markupColor, type MarkupStyle } from "./markup";
 import { shapeOf } from "./shapes";
@@ -57,6 +58,17 @@ export interface TextBoxOptions extends Omit<CommentOptions, "contents">, TextOp
   strokeWidth?: number;
 }
 
+/** What the file is comes from `AttachOptions` */
+export interface FileCommentOptions extends CommentOptions, AttachOptions, Point {
+  /** Defaults to dark gray */
+  color?: Color;
+}
+
+export interface ReplyOptions {
+  /** Who wrote it */
+  author?: string;
+}
+
 export interface StampOptions
   extends CommentOptions, Omit<Placement, "blend" | "rotate" | "opacity"> {}
 
@@ -89,6 +101,8 @@ export interface ShapeCommentOptions extends OutlineOptions {
 
 /** Notes have the same size in all viewers */
 const NOTE_SIZE = 20;
+const CLIP =
+  "M 14 6 V 13.5 A 4 4 0 0 1 6 13.5 V 5 A 2.75 2.75 0 0 1 11.5 5 V 13 A 1.25 1.25 0 0 1 9 13 V 6.5";
 
 const LINE_COLOR = markupColor("line");
 
@@ -178,6 +192,69 @@ export class PdfAnnotations implements Iterable<PdfAnnotation> {
           C: [...componentsOf(color)],
           Name: PdfName.of("Note"),
           AP: new PdfDict({ N: stamp.ref }),
+        }),
+      ),
+    );
+  }
+
+  /** Put a paper clip on the page with a file, which people can open and save. */
+  addFile(name: string, data: Uint8Array, options: FileCommentOptions): PdfAnnotation {
+    const { x, y, color = "#333", opacity, description } = options;
+    const { objects } = this.page.context;
+    const box = { x, y, width: NOTE_SIZE, height: NOTE_SIZE };
+    const stamp = this.newStamp(box);
+
+    stamp.drawPath(CLIP, { stroke: color, strokeWidth: 1.5, opacity, cap: "round" });
+
+    return this.add(
+      toAnnotation(
+        this.page,
+        this.newDict("FileAttachment", box, {
+          ...comment({ ...options, contents: options.contents ?? description ?? name }),
+          C: [...componentsOf(color)],
+          Name: PdfName.of("Paperclip"),
+          FS: objects.add(newFile(name, data, options, objects)),
+          AP: new PdfDict({ N: stamp.ref }),
+        }),
+      ),
+    );
+  }
+
+  /** @internal See `PdfAnnotation.reply()`. */
+  addReply({ dict, type, box }: PdfAnnotation, contents: string, options: ReplyOptions) {
+    const { page } = this;
+    const { objects } = page.context;
+    const items = page.dict.array("Annots") ?? [];
+
+    if (type === "link" || !items.some(item => deref(item) === dict)) {
+      throw new PdfError(
+        "invalid-use",
+        type === "link" ? "A link cannot have answers" : "The comment is not on the page anymore",
+      );
+    }
+
+    let ref = objects.refOf(dict);
+
+    if (!ref) {
+      // Some files have the comment itself in the list, where nothing can refer to it
+      ref = objects.add(dict);
+      page.dict.set(
+        "Annots",
+        items.map(item => (item === dict ? ref! : item)),
+      );
+    }
+
+    // Viewers that do not know answers would draw it over the comment, but not without a size
+    const middle = { x: box.x + box.width / 2, y: box.y + box.height / 2, width: 0, height: 0 };
+
+    return this.add(
+      toAnnotation(
+        page,
+        this.newDict("Text", middle, {
+          ...comment({ ...options, contents }),
+          Name: PdfName.of("Comment"),
+          IRT: ref,
+          RT: PdfName.of("R"),
         }),
       ),
     );

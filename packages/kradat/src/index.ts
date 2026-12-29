@@ -6,14 +6,17 @@ export type {
   PdfLink,
   PdfTextMarkup,
 } from "./annotations/annotation";
+export type { AttachOptions, PdfAttachment, Relationship } from "./annotations/attached-file";
 export type {
   CommentOptions,
+  FileCommentOptions,
   LineCommentOptions,
   LineEnd,
   MarkupOptions,
   NoteOptions,
   OutlineOptions,
   PdfAnnotations,
+  ReplyOptions,
   ShapeCommentOptions,
   StampOptions,
   TextBoxOptions,
@@ -23,12 +26,7 @@ export type { MarkupStyle } from "./annotations/markup";
 export type { LinkTarget } from "./annotations/target";
 export type { AllowedChanges, SignatureOptions, SignBytes } from "./document/save-signed";
 export type { AddPagesFromOptions, AddedPages } from "./document/add-pages-from";
-export type {
-  AttachOptions,
-  PdfAttachment,
-  PdfAttachments,
-  Relationship,
-} from "./document/attachments";
+export type { PdfAttachments } from "./document/attachments";
 export type { PdfInfo } from "./document/info";
 export type { LayerOptions, PdfLayer, PdfLayers } from "./document/layers";
 export type { BookmarkOptions, PdfBookmark, PdfBookmarks } from "./document/bookmarks";

@@ -10,6 +10,8 @@ still change, and this says what you have to change then.
 - New: comments can be lines, arrows, rectangles, ellipses, polygons and handwriting: `page.annotations.addLine()` and
   others. `annotation.replies` has the answers to a comment.
 - A comment that is removed takes the answers to its answers along, and not only its own.
+- New: comments can have [answers](docs/annotations.md#read-change-and-remove) with `annotation.reply()`, and `addFile()` puts
+  a file on a page. `annotation.file` reads one.
 
 ## 0.1.0
 

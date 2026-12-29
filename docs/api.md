@@ -206,20 +206,21 @@ A `box` has `x`, `y`, `width` and `height`. A `quad` has four corners, for text 
 `page.annotations` is a `PdfAnnotations`, and has a `PdfAnnotation` for each. Links are a `PdfLink`, and
 marked text is a `PdfTextMarkup`. Guide: [Links and comments](annotations.md)
 
-|                                              | What it does                                                                                                                             |
-| -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `page.annotations`                           | All of them. Go through them with `for … of`. `size` is how many there are                                                               |
-| `page.annotations.addLink(area, target)`     | Add a link to `{ url }`, or to `{ page }` with `x`, `y`, `fit` and `zoom`                                                                |
-| `page.annotations.addMarkup(area)`           | Highlight text. Options: `style`, `color`                                                                                                |
-| `page.annotations.addNote(options)`          | Add a small sign that shows a text: `x`, `y`, `color`                                                                                    |
-| `page.annotations.addTextBox(text, options)` | Add a text on the page: `x`, `y`, `width`, `height`, `padding`, `fill`, `stroke`, `strokeWidth`, and those for [text](#options-for-text) |
-| `page.annotations.addLine(options)`          | Add a line: `from`, `to`, `start`, `end`, and those for shapes                                                                           |
-| `page.annotations.addRectangle(options)`     | Add a shape: `x`, `y`, `width`, `height`, `stroke`, `strokeWidth`, `dash`, `fill`                                                        |
-| `page.annotations.addEllipse(options)`       | The same with `radius`, or `radiusX` and `radiusY`                                                                                       |
-| `page.annotations.addPolygon(points)`        | The same with corners                                                                                                                    |
-| `page.annotations.addInk(lines)`             | Add lines that somebody drew, each as a list of points                                                                                   |
-| `page.annotations.addStamp(stamp, options)`  | Add what `createStamp()` made: `x`, `y`, `width`, `height`, `fit`                                                                        |
-| `page.annotations.flatten()`                 | Make them a part of the page. Gives those that it could not                                                                              |
+|                                                 | What it does                                                                                                                             |
+| ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `page.annotations`                              | All of them. Go through them with `for … of`. `size` is how many there are                                                               |
+| `page.annotations.addLink(area, target)`        | Add a link to `{ url }`, or to `{ page }` with `x`, `y`, `fit` and `zoom`                                                                |
+| `page.annotations.addMarkup(area)`              | Highlight text. Options: `style`, `color`                                                                                                |
+| `page.annotations.addNote(options)`             | Add a small sign that shows a text: `x`, `y`, `color`                                                                                    |
+| `page.annotations.addFile(name, data, options)` | Add a file as a paper clip: `x`, `y`, `color`, and `mimeType`, `description` and others as for attachments                               |
+| `page.annotations.addTextBox(text, options)`    | Add a text on the page: `x`, `y`, `width`, `height`, `padding`, `fill`, `stroke`, `strokeWidth`, and those for [text](#options-for-text) |
+| `page.annotations.addLine(options)`             | Add a line: `from`, `to`, `start`, `end`, and those for shapes                                                                           |
+| `page.annotations.addRectangle(options)`        | Add a shape: `x`, `y`, `width`, `height`, `stroke`, `strokeWidth`, `dash`, `fill`                                                        |
+| `page.annotations.addEllipse(options)`          | The same with `radius`, or `radiusX` and `radiusY`                                                                                       |
+| `page.annotations.addPolygon(points)`           | The same with corners                                                                                                                    |
+| `page.annotations.addInk(lines)`                | Add lines that somebody drew, each as a list of points                                                                                   |
+| `page.annotations.addStamp(stamp, options)`     | Add what `createStamp()` made: `x`, `y`, `width`, `height`, `fit`                                                                        |
+| `page.annotations.flatten()`                    | Make them a part of the page. Gives those that it could not                                                                              |
 
 Comments also take `author` and `opacity`, and all but text boxes take `contents`.
 
@@ -232,6 +233,8 @@ Comments also take `author` and `opacity`, and all but text boxes take `contents
 | `annotation.box`               | Where it is on its `page`                                                                       |
 | `annotation.created`           | Also `modified` and `color`                                                                     |
 | `annotation.replies`           | The answers to it. `replyTo` is the comment that it answers                                     |
+| `annotation.reply(text)`       | Add an answer. Options: `author`                                                                |
+| `annotation.file`              | Its `name` and `data`. Only for files                                                           |
 | `annotation.quads`             | The marked parts. Only for marked text                                                          |
 | `annotation.url`               | Where it leads to, or a `destination` in the document. Only for links                           |
 | `annotation.setTarget(target)` | Let it lead to somewhere else. Only for links                                                   |

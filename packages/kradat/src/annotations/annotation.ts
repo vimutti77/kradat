@@ -5,7 +5,9 @@ import { type Box, boxFromArray, type Point } from "../graphics/matrix";
 import { parseDate } from "../syntax/date";
 import { deref, PdfDict, PdfRef, PdfString, type PdfValue } from "../syntax/values";
 import type { Quad } from "../text/page-text";
+import type { ReplyOptions } from "./annotations";
 import { drawAppearance, HIDDEN, NO_VIEW } from "./appearance";
+import { fileName, PdfAttachment } from "./attached-file";
 import type { Destination } from "./destination";
 import { drawMarkup, type MarkupStyle } from "./markup";
 import { shapeOf } from "./shapes";
@@ -116,6 +118,18 @@ export class PdfAnnotation {
   /** The answers to this comment, but not the answers to those. */
   get replies(): PdfAnnotation[] {
     return [...this.page.annotations].filter(({ dict }) => answeredBy(dict) === this.dict);
+  }
+
+  /** Answer it. Viewers show the answers together with the comment, and not on the page. */
+  reply(contents: string, options: ReplyOptions = {}): PdfAnnotation {
+    return this.page.annotations.addReply(this, contents, options);
+  }
+
+  /** The file of a comment that has one. It is not in `pdf.attachments`. */
+  get file(): PdfAttachment | undefined {
+    const file = this.type === "fileAttachment" ? this.dict.dict("FS") : undefined;
+
+    return file?.has("EF") ? new PdfAttachment(fileName("", file), file) : undefined;
   }
 
   /** Remove it from the page, with the answers to it. */

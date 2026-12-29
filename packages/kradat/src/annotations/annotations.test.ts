@@ -407,6 +407,90 @@ describe("answers to comments", () => {
 });
 
 describe("changing annotations", () => {
+  it("get answers, which viewers show together with them", () => {
+    const pdf = PdfDocument.create();
+    const page = pdf.addPage({ size: { width: 200, height: 100 } });
+    const note = page.annotations.addNote({ x: 10, y: 20, contents: "Is this right?" });
+    const yes = note.reply("Yes", { author: "Mali" });
+
+    yes.reply("Thanks");
+    note.reply("No");
+    expect(note.replies).toHaveLength(2);
+    expect(yes.author).toBe("Mali");
+    // Viewers that do not know answers would draw them over the comment
+    expect(yes.box).toEqual({ x: 20, y: 30, width: 0, height: 0 });
+
+    const [saved] = PdfDocument.load(pdf.save()).pages;
+    const [question, first, second, last] = saved.annotations;
+
+    expect(question.replies.map(({ contents }) => contents)).toEqual(["Yes", "No"]);
+    expect(second.replyTo).toBe(first);
+    expect(last.replyTo).toBe(question);
+    expect(first.created).toBeInstanceOf(Date);
+
+    question.remove();
+    expect(saved.annotations.size).toBe(0);
+  });
+
+  it("get answers also if nothing in the file can refer to them", () => {
+    const pdf = PdfDocument.load(
+      makePdf({
+        objects: {
+          ...ONE_PAGE,
+          3: "<</Type/Page/Parent 2 0 R/MediaBox[0 0 9 9]/Annots[<</Subtype/Text/Rect[0 0 9 9]>>]>>",
+        },
+      }),
+    );
+
+    only(pdf).reply("Yes");
+
+    const [comment] = PdfDocument.load(pdf.save()).pages[0].annotations;
+
+    expect(comment.replies.map(({ contents }) => contents)).toEqual(["Yes"]);
+  });
+
+  it("get no answers if they are links, or gone", () => {
+    const page = PdfDocument.create().addPage();
+    const link = page.annotations.addLink({ x: 0, y: 0, width: 9, height: 9 }, { url: "x:y" });
+    const note = page.annotations.addNote({ x: 0, y: 0, contents: "Gone" });
+
+    note.remove();
+
+    expect(() => link.reply("Yes")).toThrow("A link cannot have answers");
+    expect(() => note.reply("Yes")).toThrow("not on the page anymore");
+  });
+
+  it("can have a file", () => {
+    const pdf = PdfDocument.create();
+    const page = pdf.addPage({ size: { width: 200, height: 100 } });
+    const data = Uint8Array.from([1, 2, 3]);
+
+    page.annotations.addFile("plan.txt", data, { x: 10, y: 20, mimeType: "text/plain" });
+    page.annotations.addNote({ x: 50, y: 20, contents: "Without one" });
+    data.fill(0);
+
+    const saved = PdfDocument.load(pdf.save());
+    const [comment, note] = saved.pages[0].annotations;
+
+    expect(comment.type).toBe("fileAttachment");
+    expect(comment.contents).toBe("plan.txt");
+    expect(comment.file?.name).toBe("plan.txt");
+    expect(comment.file?.mimeType).toBe("text/plain");
+    expect([...(comment.file?.data ?? [])]).toEqual([1, 2, 3]);
+    expect(note.file).toBeUndefined();
+    // Those are for the whole document
+    expect(saved.attachments.size).toBe(0);
+  });
+
+  it("have no file if it is only named", () => {
+    const pdf = withAnnotations([
+      "/Subtype/FileAttachment/Rect[0 0 9 9]/FS(C:/plan.txt)",
+      "/Subtype/FileAttachment/Rect[0 0 9 9]/FS<</F(plan.txt)>>",
+    ]);
+
+    expect([...pdf.pages[0].annotations].map(({ file }) => file)).toEqual([undefined, undefined]);
+  });
+
   it("changes the text, and removes its formatting", () => {
     const annotation = only(
       withAnnotations(["/Subtype/Text/Rect[0 0 9 9]/Contents(Old)/RC(<p>Old</p>)"]),

@@ -10,7 +10,7 @@ What is done and what comes next, in this order.
 - [x] Drawing: text, shapes, images, stamps, pages
 - [x] Reading and finding text
 - [x] Better line endings in Thai: `@kradat/plugin-thai-break`
-- [x] Annotations: links, highlights, notes, text boxes, stamps, lines and shapes
+- [x] Annotations: links, highlights, notes and answers to them, text boxes, stamps, lines and shapes, files
 - [x] Forms: read, fill, create, flatten and merge fields
 - [x] Signatures: `@kradat/sign`, with timestamps
 - [x] Checking signatures: who signed, and if the document was changed after that
@@ -32,7 +32,6 @@ Not decided yet:
 - Drawing: links on parts of a text, gradients, tables. SVG files with a plugin
 - Documents: page labels
 - Fonts: instances of variable fonts. WOFF2 with a plugin
-- Annotations: add attached files, and answers to comments
 - Forms: buttons that do something
 - Layers: remove the hidden ones for good
 - Web pages: common work in a Web Worker, such as merging files and filling in forms: `@kradat/worker`

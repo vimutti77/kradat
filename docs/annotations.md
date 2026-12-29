@@ -61,6 +61,20 @@ stamp.drawText("APPROVED", { x: 8, y: 5, size: 18, color: "#080" });
 page.annotations.addStamp(stamp, { x: 400, y: 40, width: 120, author: "Mali" });
 ```
 
+Files can be on a page as well, as a paper clip that people open:
+
+```ts
+page.annotations.addFile("prices.csv", new TextEncoder().encode("Tea,20"), {
+  x: 300,
+  y: 80,
+  mimeType: "text/csv",
+  contents: "The prices of last year",
+});
+```
+
+`annotation.file` has the `name` and the `data` of it. These files are not in `pdf.attachments`, which has
+[those of the whole document](documents.md#attachments).
+
 ## Read, change and remove
 
 ```ts
@@ -79,7 +93,16 @@ for (const annotation of page.annotations) {
 ```
 
 Comments can be answers to others. `annotation.replies` has the answers to one, and `annotation.replyTo` is the
-comment that one answers.
+comment that one answers. `reply()` adds an answer:
+
+```ts
+const note = page.annotations.addNote({ x: 300, y: 120, contents: "Is this right?" });
+
+note.reply("Yes, I have asked them", { author: "Mali" });
+```
+
+Viewers for reviews show answers in a list next to the page. Nothing of them is on the page itself, and some
+viewers, such as those of browsers, do not show them.
 
 ## Flatten: make them a part of the page
 
@@ -87,7 +110,7 @@ comment that one answers.
 const left = page.annotations.flatten();
 ```
 
-After that, nobody can move or remove them. Two kinds stay as they are:
+After that, nobody can move or remove them. Of a file, only the paper clip is left. Two kinds stay as they are:
 
 - Links
 - Comments of which nobody can say what they look like, such as a note without an icon in the file. You get them back,
