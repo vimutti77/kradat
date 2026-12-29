@@ -30,7 +30,7 @@ export function drawSvg(
   { font, fonts = {}, color = "#000", ...placement }: SvgOptions,
 ): Box {
   const svg = file instanceof Svg ? file : Svg.load(file);
-  const { x, y, rotate, opacity, blend, fit = "contain" } = placement;
+  const { x, y, rotate, opacity, blend, alt, fit = "contain" } = placement;
   const ratio = svg.width / svg.height;
   const width = placement.width ?? (placement.height ?? svg.height) * ratio;
   const height = placement.height ?? width / ratio;
@@ -46,7 +46,9 @@ export function drawSvg(
   // The group is turned around its corner, which is where the caller has put it
   canvas.drawGroup(
     {
-      ...{ x, y, rotate, opacity, blend },
+      ...{ x, y, rotate, opacity, blend, alt },
+      // Like other pictures, it says nothing to screen readers without words
+      tag: placement.tag ?? (alt ? undefined : "Artifact"),
       clip: fit === "cover" ? { x: 0, y: 0, width, height } : undefined,
     },
     group => {

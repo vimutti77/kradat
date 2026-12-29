@@ -1,7 +1,7 @@
 import type { TextDirection } from "../fonts/bidi";
 import { PdfForm } from "../forms/form";
-import type { MissingChoice, MissingText } from "../graphics/missing-text";
 import { PdfStamp } from "../graphics/stamp";
+import type { PdfTag } from "../graphics/tags";
 import {
   layoutText,
   type TextContent,
@@ -27,23 +27,42 @@ import { PdfPage, type Rotation } from "./page";
 import { type PageSize, sizeOf } from "./page-size";
 import { PageTree } from "./page-tree";
 import { saveSigned, type SignatureOptions, type SignBytes } from "./save-signed";
+import {
+  checkNames,
+  claimedStandards,
+  claimStandards,
+  type PdfStandard,
+  standardError,
+} from "./standards";
 
 export interface CreateOptions {
   /** What other packages add, such as writing systems and image formats */
   plugins?: readonly PdfPlugin[];
   /**
-   * What to do with letters that no font has, or whose writing system needs a plugin. Defaults to
-   * `throw` if `NODE_ENV` is `development` or `test`, and to `box` otherwise.
+   * Decides about what is not as you want it, but is no reason to stop for Kradat: letters that no
+   * font has, or whose writing system needs a plugin, what a standard such as PDF/A does not allow,
+   * and tags in the wrong place. Throw the error to stop. Otherwise, the letters are boxes, or
+   * without the rules of their writing system, the file does not say that it follows the standard,
+   * and the tags stay where they are.
+   *
+   * Without it, that is an error if `NODE_ENV` is `development` or `test`, and otherwise a warning
+   * in the console.
    */
-  missing?: MissingChoice;
+  onError?: (error: PdfError) => void;
   /**
-   * Called for text that is drawn with such letters. Without it, there is a warning in the
-   * console, once for each letter.
+   * Whether the document says what each part of a page is, such as a title or a paragraph, so that
+   * screen readers can read it. See `tags`.
    */
-  onMissing?: (missing: MissingText) => void;
+  tagged?: boolean;
+  /**
+   * Whether what you draw on a document that has tags gets some too, also if you do not say which:
+   * text is a paragraph then. Defaults to `true`. With `false`, screen readers leave out what you
+   * draw without a `tag`. A document without tags stays without them.
+   */
+  autoTag?: boolean;
 }
 
-export interface LoadOptions extends CreateOptions {
+export interface LoadOptions extends Omit<CreateOptions, "tagged"> {
   /** The user or the owner password */
   password?: string;
 }
@@ -100,6 +119,8 @@ export class PdfDocument {
   private isListShared = false;
   /** Differs from that of the file after `protect()` and `unprotect()` */
   private security: Security | undefined;
+  /** What `save()` has to check, because the caller asked for it */
+  private followed: readonly PdfStandard[] = [];
   /** Whether a signature is being made, which the file is waiting for */
   private isSigning = false;
 
@@ -145,10 +166,19 @@ export class PdfDocument {
   }
 
   /** Start a new document, without any page. */
-  static create(options: CreateOptions = {}): PdfDocument {
+  static create({ tagged, ...options }: CreateOptions = {}): PdfDocument {
     const objects = ObjectStore.create();
+    const catalog = new PdfDict({ Type: PdfName.of("Catalog") });
 
-    objects.trailer.set("Root", objects.add(new PdfDict({ Type: PdfName.of("Catalog") })));
+    objects.trailer.set("Root", objects.add(catalog));
+
+    if (tagged) {
+      catalog
+        .set("MarkInfo", new PdfDict({ Marked: true }))
+        .set("StructTreeRoot", objects.add(new PdfDict({ Type: PdfName.of("StructTreeRoot") })))
+        // Screen readers say the title of the window first
+        .set("ViewerPreferences", new PdfDict({ DisplayDocTitle: true }));
+    }
 
     const pdf = new PdfDocument(new DocumentContext(objects, options));
 
@@ -215,6 +245,59 @@ export class PdfDocument {
     }
   }
 
+  /**
+   * Whether the document has tags. Then what is drawn on its pages gets one too, also if the
+   * document was loaded.
+   */
+  get tagged(): boolean {
+    return this.context.tags !== undefined;
+  }
+
+  /**
+   * What all tags are in. Add some yourself for what is drawn in several parts, and if it should be
+   * read in another order than it is drawn in.
+   */
+  get tags(): PdfTag {
+    const { tags } = this.context;
+
+    if (!tags) {
+      throw new PdfError(
+        "invalid-use",
+        "The document has no tags. Make it with PdfDocument.create({ tagged: true })",
+      );
+    }
+
+    return tags.root;
+  }
+
+  /**
+   * The standards that the document says it follows, such as `PDF/A-3u`. To set them, the document
+   * needs the plugin of `@kradat/standards`.
+   *
+   * Set `PDF/A-3u` for a document that is to be kept for years. `save()` then adds what the standard
+   * asks for. If there is something in the document that it does not allow, that is a `PdfError` with
+   * the code `standard`, or `onError` decides. For a file that you have opened, nothing is checked
+   * until you set them.
+   */
+  get standards(): string[] {
+    return this.followed.length > 0 ? [...this.followed] : claimedStandards(this.info);
+  }
+
+  set standards(value: readonly PdfStandard[]) {
+    checkNames(value);
+
+    if (value.length === 0) {
+      claimStandards(this.info, []);
+    } else if (!this.context.plugins.followStandards) {
+      throw new PdfError(
+        "invalid-use",
+        `${value.join(" and ")} needs @kradat/standards: PdfDocument.create({ plugins: [standards()] })`,
+      );
+    }
+
+    this.followed = [...value];
+  }
+
   /** Add an empty page. */
   addPage(options: AddPageOptions = {}): PdfPage {
     const { width, height } = sizeOf(options.size ?? "a4", options.landscape);
@@ -246,6 +329,7 @@ export class PdfDocument {
     // Bookmarks and links can still refer to it, and would keep all of it in the file
     if (isLast) {
       this.store.remove(ref);
+      this.context.tags?.removed();
     }
   }
 
@@ -438,8 +522,19 @@ export class PdfDocument {
 
     if (!incremental) {
       this.tree.repair();
+    }
 
-      return writeFile(store, { objectStreams, security, version: this.version });
+    const isFollowed = this.followStandards(incremental);
+
+    if (!incremental) {
+      if (isFollowed) {
+        this.catalog.delete("Version");
+      }
+
+      // PDF/A-2 and 3 are based on this version. Files that say 2.0 seldom use anything of it
+      const version = isFollowed ? "1.7" : this.version;
+
+      return writeFile(store, { objectStreams, security, version });
     }
 
     if (security !== store.security) {
@@ -450,6 +545,53 @@ export class PdfDocument {
     }
 
     return writeUpdate(store);
+  }
+
+  /** @returns Whether there are standards to follow, and the document does it */
+  private followStandards(incremental: boolean): boolean {
+    const { store, context, info, followed } = this;
+
+    if (followed.length === 0) {
+      return false;
+    }
+
+    const problems: string[] = [];
+
+    if (this.security) {
+      problems.push("The document: it is protected. Remove that with unprotect()");
+    }
+
+    if (!incremental) {
+      if (this.isSigned && !this.isSigning) {
+        problems.push("The document: it is signed, and that ends when the file is written anew");
+      }
+    } else if (Number(this.version) > 1.7 || store.source?.prefix.length) {
+      problems.push(
+        "The document: the file has to be written anew, with save({ incremental: false })",
+      );
+    }
+
+    const document = {
+      objects: store,
+      catalog: this.catalog,
+      pages: this.tree.entries,
+      describeProperties: () => info.describeProperties(),
+    };
+
+    problems.push(...(context.plugins.followStandards?.(document, followed) ?? []));
+
+    const isFollowed = problems.length === 0;
+
+    if (!isFollowed) {
+      const error = standardError(followed, problems);
+
+      context.report(error, [error.message], "\nThe file was saved, but does not say that it is");
+    }
+
+    // Others would trust a file that says it, although it is not true
+    claimStandards(info, isFollowed ? followed : []);
+
+    return isFollowed;
   }
 
   private get store(): ObjectStore {

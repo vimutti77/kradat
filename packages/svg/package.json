@@ -41,7 +41,7 @@
     "access": "public"
   },
   "scripts": {
-    "build": "bun build src/index.ts --outdir dist --target browser --packages external --tsconfig-override ../../tsconfig.build.json --dts"
+    "build": "bun build src/index.ts --outdir dist --target browser --packages external --tsconfig-override ../../tsconfig.build.json --sourcemap=linked --dts"
   },
   "devDependencies": {
     "kradat": "workspace:^"

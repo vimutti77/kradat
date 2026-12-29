@@ -363,6 +363,31 @@ describe("later changes", () => {
     expect(itext.list).toEqual(["signature buyer"]);
   });
 
+  it("are what they are without tags in a document with tags", async () => {
+    const make = (): PdfDocument => {
+      const pdf = PdfDocument.create({ tagged: true });
+      const page = pdf.addPage();
+
+      page.drawText("Pay 100", { x: 20, y: 20 });
+      pdf.form.addTextField("name", { page, ...place });
+      pdf.form.addSignatureField("seller", { page, ...place });
+
+      return pdf;
+    };
+    const cases: [string[], (pdf: PdfDocument) => unknown][] = [
+      [["field name"], pdf => pdf.form.fill({ name: "Mali" })],
+      [["comment 0"], pdf => pdf.pages[0].annotations.addNote({ x: 9, y: 9, contents: "Hi" })],
+      [["signature buyer"], pdf => signAs(pdf, "buyer")],
+      [["other StructTreeRoot", "page 0"], pdf => pdf.pages[0].drawText("0", { x: 60, y: 20 })],
+    ];
+
+    for (const [expected, change] of cases) {
+      const { list } = await changed(change, { document: make() });
+
+      expect(list).toEqual(expected);
+    }
+  });
+
   it("are not new tags for a signature, but other tags are", async () => {
     const element = (pdf: PdfDocument, num: number): PdfDict => objectOf(pdf, pdf.objects.ref(num));
     /** As Acrobat does it, with a new tree for the numbers */

@@ -25,7 +25,12 @@ const plugins = [await harfbuzz()];
 /** From the bytes of the font on, as in an app that makes one file. */
 function write(pages: readonly string[], fontFile: Uint8Array): Uint8Array {
   // Boxes and warnings would be measured instead of letters
-  const pdf = PdfDocument.create({ plugins, missing: "throw" });
+  const pdf = PdfDocument.create({
+    plugins,
+    onError: error => {
+      throw error;
+    },
+  });
   const options = { ...PLACE, lineHeight: lineHeight / TEXT.size, font: Font.load(fontFile) };
 
   for (const text of pages) {

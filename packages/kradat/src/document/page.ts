@@ -7,7 +7,14 @@ import { PageText } from "../text/page-text";
 import { readGlyphs } from "../text/read-glyphs";
 import type { DocumentContext } from "./context";
 import { copyLayers, PdfLayers } from "./layers";
-import { ownResources, PageContent, pageContent, pageResources } from "./page-content";
+import {
+  ownResources,
+  PageContent,
+  pageContent,
+  pageResources,
+  withoutMarks,
+  withoutMarksInside,
+} from "./page-content";
 import { sizeOf } from "./page-size";
 import type { PageEntry } from "./page-tree";
 
@@ -201,20 +208,25 @@ export class PdfPage extends Canvas {
       target === context
         ? <T extends PdfValue>(value: T) => value
         : <T extends PdfValue>(value: T) => target.copierFrom(context).copy(value);
+    const from = pageResources(entry);
+    const resources = copy(target === context ? ownResources(entry) : from);
+    const content = pageContent(entry.dict);
     const dict = new PdfDict({
       Type: PdfName.of("XObject"),
       Subtype: PdfName.of("Form"),
       BBox: boxToArray(this.cropBox),
       // The page can get this object among its own resources
-      Resources: copy(target === context ? ownResources(entry) : pageResources(entry)),
+      Resources: target.tags ? withoutMarksInside(resources, from, target.objects) : resources,
       Group: copy(entry.dict.get("Group") ?? null),
     });
-    const ref = target.objects.add(new PdfStream(dict, pageContent(entry.dict)));
-    const [from, to] = [layersOf(context), layersOf(target)];
+    const ref = target.objects.add(
+      new PdfStream(dict, target.tags ? withoutMarks(content, from) : content),
+    );
+    const [layers, others] = [layersOf(context), layersOf(target)];
 
     // The document says which ones are hidden, and not the content
-    if (from && to && target !== context) {
-      copyLayers(from, to, target.copierFrom(context));
+    if (layers && others && target !== context) {
+      copyLayers(layers, others, target.copierFrom(context));
     }
 
     this.forms.set(target, { ref, revision });

@@ -1,10 +1,13 @@
 import { DocumentFonts } from "../fonts/document-font";
 import { type PdfPlugin, PluginSet } from "../plugins/plugins";
+import { isDevelopment, type PdfError } from "../syntax/errors";
 import type { ObjectStore } from "../syntax/store";
+import type { PdfDict } from "../syntax/values";
 import { DrawingStates } from "./content";
 import { DocumentGradients } from "./gradient";
 import { DocumentImages } from "./image";
-import type { MissingChoice, MissingText } from "./missing-text";
+import { type TagContext, TagTree } from "./tags";
+import type { TextContext, TextLayout } from "./text-layout";
 
 /** Something that still has to be put into the objects of the document */
 export interface Pending {
@@ -14,54 +17,97 @@ export interface Pending {
 /** What the caller decides for a whole document */
 export interface ContextOptions {
   plugins?: readonly PdfPlugin[];
-  missing?: MissingChoice;
-  onMissing?: (missing: MissingText) => void;
+  onError?: (error: PdfError) => void;
+  autoTag?: boolean;
 }
 
 /** What all drawings in a document share. */
-export class DrawingContext {
+export class DrawingContext implements TextContext, TagContext {
   readonly fonts: DocumentFonts;
   readonly images: DocumentImages;
   readonly states: DrawingStates;
   readonly gradients: DocumentGradients;
   readonly plugins: PluginSet;
-  /** What to do with letters that cannot be written as they should be, if the caller said it */
-  missing: MissingChoice | undefined;
-  private readonly onMissing: ((missing: MissingText) => void) | undefined;
-  /** Letters that the console was told about */
+  readonly autoTag: boolean;
+  /** Whether nobody is asked about letters that are missing, because there is a better way */
+  isStrict = false;
+  private readonly onError: ((error: PdfError) => void) | undefined;
+  /** What the console was told about */
   private readonly told = new Set<string>();
+  /** Texts whose missing letters the caller knows, and goes on without them */
+  private readonly accepted = new WeakSet<TextLayout>();
   private readonly pending = new Set<Pending>();
+  private tagTree: { of: PdfDict; tree: TagTree } | undefined;
   /** Goes up whenever objects are changed that could be in use already */
   revision = 0;
 
   constructor(
     readonly objects: ObjectStore,
-    { plugins, missing, onMissing }: ContextOptions = {},
+    { plugins, onError, autoTag = true }: ContextOptions = {},
   ) {
     this.fonts = new DocumentFonts(objects);
     this.images = new DocumentImages(objects);
     this.states = new DrawingStates(objects);
     this.gradients = new DocumentGradients(objects);
     this.plugins = new PluginSet(plugins);
-    this.missing = missing;
-    this.onMissing = onMissing;
+    this.onError = onError;
+    this.autoTag = autoTag;
   }
 
-  /** Tell about letters that are not as they should be. The console hears of each only once. */
-  tell(missing: readonly MissingText[]): void {
-    for (const item of missing) {
-      const letters = Array.from(item.text, letter => item.reason + letter);
+  /** The tags of the document. Undefined if it has none. */
+  get tags(): TagTree | undefined {
+    const catalog = this.objects.trailer.dict("Root");
+    const dict = catalog?.dict("StructTreeRoot");
 
-      if (this.onMissing) {
-        this.onMissing(item);
-      } else if (letters.some(letter => !this.told.has(letter))) {
-        console.warn(`kradat: ${item.message}`);
-      }
-
-      for (const letter of letters) {
-        this.told.add(letter);
-      }
+    // Without the mark, there can be parts that no tag says anything about (14.8.1)
+    if (!dict || !catalog?.dict("MarkInfo")?.bool("Marked")) {
+      return undefined;
     }
+
+    if (this.tagTree?.of !== dict) {
+      this.tagTree = { of: dict, tree: new TagTree(this, dict) };
+    }
+
+    return this.tagTree.tree;
+  }
+
+  /** Whoever has `onError` only hears of text that is drawn, and not of what is only measured */
+  get stopsAtMissing(): boolean {
+    return this.isStrict || (!this.onError && isDevelopment());
+  }
+
+  /**
+   * Tell about something that is not as the caller wants it. This throws if it is a reason to stop.
+   *
+   * @param about What the console hears of only once
+   * @param outcome What it hears besides, about how it went on
+   */
+  report(error: PdfError, about: readonly string[], outcome = ""): void {
+    if (this.onError) {
+      this.onError(error);
+    } else if (isDevelopment()) {
+      throw error;
+    } else if (about.some(item => !this.told.has(item))) {
+      console.warn(`kradat: ${error.message}${outcome}`);
+    }
+
+    about.forEach(item => this.told.add(item));
+  }
+
+  /** Tell about letters of a text that are not as they should be. Do that before anything changes. */
+  accept(layout: TextLayout): void {
+    if (layout.missing.length === 0 || this.accepted.has(layout)) {
+      return;
+    }
+
+    for (const error of layout.missing) {
+      this.report(
+        error,
+        Array.from(error.text ?? "", letter => error.code + letter),
+      );
+    }
+
+    this.accepted.add(layout);
   }
 
   /** Remember to write something before anyone looks at the objects. */

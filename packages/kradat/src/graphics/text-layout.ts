@@ -13,11 +13,11 @@ import {
 } from "../fonts/shaping";
 import type { StandardFontName } from "../fonts/standard-14";
 import { type PluginSet, splitByScript } from "../plugins/plugins";
-import { PdfError } from "../syntax/errors";
+import { isDevelopment, PdfError } from "../syntax/errors";
 import type { StrokeOptions } from "./canvas";
 import type { Color } from "./color";
 import { breakLinesInParts, charactersOf } from "./line-break";
-import { type MissingChoice, MissingLetters, type MissingText, usualChoice } from "./missing-text";
+import { MissingLetters } from "./missing-text";
 
 /** A font, or the name of one of the 14 standard fonts */
 export type FontChoice = Font | StandardFontName;
@@ -79,17 +79,13 @@ export interface TextOptions extends TextStyle {
   lineHeight?: number;
   /** End the text with "…" if some of it is left out */
   ellipsis?: boolean;
-  /**
-   * What to do with letters that no font has, or whose writing system needs a plugin. Defaults to
-   * that of the document.
-   */
-  missing?: MissingChoice;
 }
 
 /** What is the same for all texts of a document */
 export interface TextContext {
   readonly plugins?: PluginSet;
-  readonly missing?: MissingChoice;
+  /** Whether letters that cannot be written as they should be are an error here, or when drawn */
+  readonly stopsAtMissing?: boolean;
 }
 
 /** Glyphs next to each other with the same look. */
@@ -127,7 +123,7 @@ export interface TextLayout {
   /** What did not fit. Lay it out again for the next column or page */
   readonly rest: readonly TextRun[] | undefined;
   /** @internal To tell about it when the text is drawn */
-  readonly missing: readonly MissingText[];
+  readonly missing: readonly PdfError[];
 }
 
 export interface ResolvedStyle {
@@ -706,15 +702,12 @@ class Layout {
   }
 
   /** What is not as it should be. Throws an error for it if that is what the caller wants. */
-  private findMissing(): MissingText[] {
+  private findMissing(): PdfError[] {
     const names = this.runs.flatMap(({ style }) => style.fonts.map(({ name }) => name));
     const missing = this.missing.list(new Set(names));
 
-    if (
-      missing.length > 0 &&
-      (this.options.missing ?? this.context.missing ?? usualChoice()) === "throw"
-    ) {
-      throw new PdfError(missing[0].reason, missing[0].message);
+    if (missing.length > 0 && (this.context.stopsAtMissing ?? isDevelopment())) {
+      throw missing[0];
     }
 
     return missing;

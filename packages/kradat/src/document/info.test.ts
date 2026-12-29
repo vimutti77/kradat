@@ -131,6 +131,53 @@ describe("info", () => {
     expect(saved.info.created).toEqual(new Date("2026-01-02T03:04:05Z"));
   });
 
+  it("can have the properties of a standard", () => {
+    const pdf = PdfDocument.create();
+    const namespace = "urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#";
+    const set = (values: Record<string, string>) =>
+      pdf.info.setProperties({ namespace, prefix: "fx", description: "Factur-X <1>", values });
+
+    expect(pdf.info.getProperties(namespace)).toEqual({});
+    set({ DocumentType: "INVOICE", Version: "1.0" });
+    set({ Version: "2.0 & more" });
+
+    const saved = reload(pdf);
+    const xmp = xmpOf(saved);
+
+    expect(saved.info.getProperties(namespace)).toEqual({
+      DocumentType: "INVOICE",
+      Version: "2.0 & more",
+    });
+    // PDF/A wants to know what they are, once for all of them
+    expect(xmp.split("<pdfaSchema:namespaceURI>")).toHaveLength(2);
+    expect(xmp).toContain("<pdfaSchema:schema>Factur-X &lt;1&gt;</pdfaSchema:schema>");
+    expect(
+      xmp
+        .split("<pdfaProperty:name>")
+        .slice(1)
+        .map(part => part.split("<")[0]),
+    ).toEqual(["DocumentType", "Version"]);
+  });
+
+  it("finds the properties of a standard whatever their prefix is", () => {
+    const { info } = withXmp();
+
+    expect(info.getProperties("https://example.com/own/")).toEqual({ Thing: "kept" });
+    expect(info.getProperties("http://ns.adobe.com/xap/1.0/")).toEqual({
+      CreateDate: "2020-01-02T03:04:05+07:00",
+    });
+  });
+
+  it("does not take properties that XML cannot have", () => {
+    const { info } = PdfDocument.create();
+    const properties = { namespace: "a:b", prefix: "p", description: "", values: {} };
+
+    expect(() => info.setProperties({ ...properties, prefix: "a b" })).toThrow("a b");
+    expect(() => info.setProperties({ ...properties, values: { "<a>": "" } })).toThrow("<a>");
+    expect(() => info.setProperties({ ...properties, prefix: "dc" })).toThrow("dc belongs to");
+    expect(() => info.setProperties({ ...properties, namespace: "" })).toThrow("a namespace");
+  });
+
   it("survives metadata that is not XML", () => {
     const pdf = PdfDocument.load(
       makePdf({

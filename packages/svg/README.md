@@ -23,6 +23,8 @@ where 96 pixels are an inch. The function gives the box that it takes on the pag
 - **Often the same file?** Read it once with `Svg.load(file)`, and draw the result. On every page, such as a
   letterhead, draw it on [a stamp](../../docs/drawing.md#watermarks-logos-and-other-stamps), and the document has it
   only once.
+- **Screen readers** need words for a picture. In [documents with tags](../../docs/accessibility.md#pictures), give it
+  an `alt`, such as `alt: "Water works of Chiang Mai"`. Without that they leave it out, with the texts in it.
 - **Icons** often have no color of their own: `color: "#06c"` says what `currentColor` is.
 - **Fonts** are not in the file. Give those that it asks for, by their names:
   `fonts: { Inter: regular, "Inter bold": bold }`. All other texts are written with `font`. Without that, they are in

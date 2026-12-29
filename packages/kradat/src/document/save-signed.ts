@@ -52,7 +52,7 @@ export interface SignedDocument {
 }
 
 /** As wide as any position in a file that others can read (7.5.4) */
-const PLACEHOLDER = 9_999_999_999;
+const PLACEHOLDER = 2 ** 31 - 1;
 
 /** `/P` of who certifies a document (Table 254) */
 const PERMISSIONS: Record<AllowedChanges, number> = { nothing: 1, forms: 2, comments: 3 };

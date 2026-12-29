@@ -85,12 +85,12 @@ describe("a font of a document", () => {
         "1 begincodespacerange <0000> <FFFF> endcodespacerange 1 beginbfchar <0003> <0633> endbfchar",
       ),
     })!;
-    const lay = (missing: "box" | "throw") => layoutText("س", { font, missing });
+    const lay = (stopsAtMissing: boolean) => layoutText("س", { font }, { stopsAtMissing });
 
     // A plugin can only use a font with a file
     expect(font.missing("س")).toEqual(["س"]);
-    expect(lay("box").lines[0].fragments[0].glyphs[0].glyph).not.toBe(0);
-    expect(() => lay("throw")).toThrow("It cannot use Arabic, so add a font from a file");
+    expect(lay(false).lines[0].fragments[0].glyphs[0].glyph).not.toBe(0);
+    expect(() => lay(true)).toThrow("It cannot use Arabic, so add a font from a file");
   });
 
   it("is written anew if every viewer has it, with all of its letters", () => {

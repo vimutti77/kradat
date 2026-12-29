@@ -62,6 +62,16 @@
         "kradat": "workspace:^",
       },
     },
+    "packages/standards": {
+      "name": "@kradat/standards",
+      "version": "0.1.0",
+      "devDependencies": {
+        "kradat": "workspace:^",
+      },
+      "peerDependencies": {
+        "kradat": "workspace:^",
+      },
+    },
     "packages/svg": {
       "name": "@kradat/svg",
       "version": "0.1.0",
@@ -90,6 +100,8 @@
     "@kradat/plugin-thai-break": ["@kradat/plugin-thai-break@workspace:packages/plugin-thai-break"],
 
     "@kradat/sign": ["@kradat/sign@workspace:packages/sign"],
+
+    "@kradat/standards": ["@kradat/standards@workspace:packages/standards"],
 
     "@kradat/svg": ["@kradat/svg@workspace:packages/svg"],
 

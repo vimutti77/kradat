@@ -8,15 +8,48 @@ const NAMESPACES: Record<string, string> = {
   dc: "http://purl.org/dc/elements/1.1/",
   pdf: "http://ns.adobe.com/pdf/1.3/",
   xmp: "http://ns.adobe.com/xap/1.0/",
+  pdfaid: "http://www.aiim.org/pdfa/ns/id/",
+  pdfaExtension: "http://www.aiim.org/pdfa/ns/extension/",
+  pdfaSchema: "http://www.aiim.org/pdfa/ns/schema#",
+  pdfaProperty: "http://www.aiim.org/pdfa/ns/property#",
 };
+
+/** Those that ISO 19005-3 knows (6.6.2.3.1), from the XMP Specification of 2005 */
+const PREDEFINED = new Set([
+  RDF,
+  ...Object.values(NAMESPACES),
+  "http://ns.adobe.com/xap/1.0/rights/",
+  "http://ns.adobe.com/xap/1.0/mm/",
+  "http://ns.adobe.com/xap/1.0/bj/",
+  "http://ns.adobe.com/xap/1.0/t/pg/",
+  "http://ns.adobe.com/xmp/1.0/DynamicMedia/",
+  "http://ns.adobe.com/photoshop/1.0/",
+  "http://ns.adobe.com/camera-raw-settings/1.0/",
+  "http://ns.adobe.com/tiff/1.0/",
+  "http://ns.adobe.com/exif/1.0/",
+  "http://ns.adobe.com/exif/1.0/aux/",
+]);
 
 /** How a property is stored: as text, as one text for each language, or as a list */
 type Kind = "text" | "Alt" | "Seq" | "Bag";
 
 /** A property such as `dc:title`, with the usual prefix of its namespace. */
 export interface XmpProperty {
-  name: `${"dc" | "pdf" | "xmp"}:${string}`;
+  name: `${string}:${string}`;
   kind: Kind;
+  /** What its prefix stands for, if that is none of those above */
+  namespace?: string;
+}
+
+/** Properties that are not a part of XMP, but of a standard such as Factur-X. */
+export interface PropertySet {
+  /** What tells them apart from others, such as `urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#` */
+  namespace: string;
+  /** A short name for the namespace. The standard says which one, such as `fx` */
+  prefix: string;
+  /** What they are for. PDF/A asks for it */
+  description: string;
+  values: Readonly<Record<string, string>>;
 }
 
 /** The namespaces that are declared on an element, by prefix */
@@ -34,13 +67,20 @@ function scopeOf({ attributes }: XmlElement, outer: Scope): Scope {
   return scope;
 }
 
+export const isKnownPrefix = (prefix: string): boolean =>
+  prefix in NAMESPACES || ["rdf", "x", "xml", "xmlns"].includes(prefix);
+
+const namespaceOf = (prefix: string): string => (prefix === "rdf" ? RDF : NAMESPACES[prefix]);
+
 /** Whether a name in the file is this one, whatever prefix the file uses. */
-function isNamed(name: string, scope: Scope, wanted: string): boolean {
+function isNamed(name: string, scope: Scope, wanted: string, namespace?: string): boolean {
   const [prefix, local] = name.split(":");
   const [wantedPrefix, wantedLocal] = wanted.split(":");
-  const namespace = wantedPrefix === "rdf" ? RDF : NAMESPACES[wantedPrefix];
 
-  return local === wantedLocal && (scope.get(prefix) ?? NAMESPACES[prefix]) === namespace;
+  return (
+    local === wantedLocal &&
+    (scope.get(prefix) ?? NAMESPACES[prefix]) === (namespace ?? namespaceOf(wantedPrefix))
+  );
 }
 
 interface Description {
@@ -74,16 +114,16 @@ export class Xmp {
   }
 
   /** The values of a property, or undefined if the metadata does not have it. */
-  get({ name, kind }: XmpProperty): string[] | undefined {
+  get({ name, kind, namespace }: XmpProperty): string[] | undefined {
     for (const { node, scope } of this.descriptions()) {
       for (const [key, value] of node.attributes) {
-        if (isNamed(key, scope, name)) {
+        if (isNamed(key, scope, name, namespace)) {
           return [value];
         }
       }
 
       const property = elementsIn(node).find(child =>
-        isNamed(child.name, scopeOf(child, scope), name),
+        isNamed(child.name, scopeOf(child, scope), name, namespace),
       );
 
       if (property) {
@@ -105,16 +145,17 @@ export class Xmp {
   }
 
   /** Set the values of a property, or remove it. */
-  set({ name, kind }: XmpProperty, values: string[] | undefined): void {
+  set({ name, kind, namespace }: XmpProperty, values: string[] | undefined): void {
     for (const { node, scope } of this.descriptions()) {
       for (const key of [...node.attributes.keys()]) {
-        if (isNamed(key, scope, name)) {
+        if (isNamed(key, scope, name, namespace)) {
           node.attributes.delete(key);
         }
       }
 
       node.children = node.children.filter(
-        child => typeof child === "string" || !isNamed(child.name, scopeOf(child, scope), name),
+        child =>
+          typeof child === "string" || !isNamed(child.name, scopeOf(child, scope), name, namespace),
       );
     }
 
@@ -127,11 +168,162 @@ export class Xmp {
       element("rdf:li", kind === "Alt" ? { "xml:lang": "x-default" } : {}, [value]),
     );
     // With its own namespaces, so that it means the same wherever it stands
-    const property = element(
-      name,
-      { [`xmlns:${prefix}`]: NAMESPACES[prefix] },
-      kind === "text" ? values : [element(`rdf:${kind}`, { "xmlns:rdf": RDF }, items)],
+    this.add(
+      element(
+        name,
+        { [`xmlns:${prefix}`]: namespace ?? NAMESPACES[prefix] },
+        kind === "text" ? values : [element(`rdf:${kind}`, { "xmlns:rdf": RDF }, items)],
+      ),
     );
+  }
+
+  /** All properties of a namespace. */
+  getAll(namespace: string): Record<string, string> {
+    const found: Record<string, string> = {};
+
+    for (const { node, scope } of this.descriptions()) {
+      const names = [
+        ...node.attributes.keys(),
+        ...elementsIn(node)
+          .filter(child => scopeOf(child, scope).get(child.name.split(":")[0]) === namespace)
+          .map(({ name }) => name),
+      ];
+
+      for (const name of names) {
+        const [prefix, local] = name.split(":");
+        const values = this.get({ name: `${prefix}:${local}`, kind: "Seq", namespace });
+
+        if (values && local) {
+          found[local] = values.join(", ");
+        }
+      }
+    }
+
+    return found;
+  }
+
+  /** Set some properties of a namespace, and say in the file what they are. */
+  setAll({ namespace, prefix, description, values }: PropertySet): void {
+    for (const [name, value] of Object.entries(values)) {
+      this.set({ name: `${prefix}:${name}`, kind: "text", namespace }, [value]);
+    }
+
+    this.describe(namespace, prefix, description);
+  }
+
+  /**
+   * Say what the properties are that programs have added, if the file does not do that.
+   *
+   * @returns Those that are more than a text, which cannot be said in a few words
+   */
+  describeOthers(): string[] {
+    const others = new Map<string, string>();
+    const difficult: string[] = [];
+
+    for (const { node, scope } of this.descriptions()) {
+      const names = [
+        ...[...node.attributes.keys()].map(name => ({ name, inner: scope, isText: true })),
+        ...elementsIn(node).map(child => ({
+          name: child.name,
+          inner: scopeOf(child, scope),
+          isText: elementsIn(child).length === 0,
+        })),
+      ];
+
+      for (const { name, inner, isText } of names) {
+        const [prefix, local] = name.split(":");
+        const namespace = inner.get(prefix);
+
+        if (
+          local === undefined ||
+          prefix === "xmlns" ||
+          namespace === undefined ||
+          PREDEFINED.has(namespace) ||
+          elementsIn(this.schemas()).some(schema => describes(schema, namespace))
+        ) {
+          continue;
+        }
+
+        if (isText) {
+          others.set(namespace, prefix);
+        } else {
+          difficult.push(name);
+        }
+      }
+    }
+
+    for (const [namespace, prefix] of others) {
+      this.describe(namespace, prefix, `Properties of ${namespace}`);
+    }
+
+    return difficult;
+  }
+
+  /** Add an entry to the extension schemas (ISO 19005-3, 6.6.2.3), or replace it. */
+  private describe(namespace: string, prefix: string, description: string): void {
+    const resource = (name: string, entries: Record<string, XmlElement["children"]>) =>
+      element(
+        "rdf:li",
+        { "rdf:parseType": "Resource" },
+        Object.entries(entries).map(([key, children]) => element(`${name}:${key}`, {}, children)),
+      );
+    const schema = resource("pdfaSchema", {
+      schema: [description],
+      namespaceURI: [namespace],
+      prefix: [prefix],
+      property: [
+        element(
+          "rdf:Seq",
+          {},
+          Object.keys(this.getAll(namespace)).map(name =>
+            resource("pdfaProperty", {
+              name: [name],
+              valueType: ["Text"],
+              category: ["external"],
+              description: [name],
+            }),
+          ),
+        ),
+      ],
+    });
+
+    for (const name of ["pdfaSchema", "pdfaProperty"]) {
+      schema.attributes.set(`xmlns:${name}`, NAMESPACES[name]);
+    }
+
+    schema.attributes.set("xmlns:rdf", RDF);
+
+    const list = this.schemas();
+
+    list.children = list.children.filter(
+      item => typeof item === "string" || !describes(item, namespace),
+    );
+    list.children.push(schema);
+  }
+
+  /** The list of what the file says about its properties. A file can have only one */
+  private schemas(): XmlElement {
+    for (const { node, scope } of this.descriptions()) {
+      const found = elementsIn(node).find(child =>
+        isNamed(child.name, scopeOf(child, scope), "pdfaExtension:schemas"),
+      );
+      const list = found && elementsIn(found)[0];
+
+      if (list) {
+        return list;
+      }
+    }
+
+    const list = element("rdf:Bag", { "xmlns:rdf": RDF });
+
+    this.add(
+      element("pdfaExtension:schemas", { "xmlns:pdfaExtension": NAMESPACES.pdfaExtension }, [list]),
+    );
+
+    return list;
+  }
+
+  private add(property: XmlElement): void {
     const [description] = this.descriptions();
 
     if (description) {
@@ -153,6 +345,14 @@ export class Xmp {
       .filter(({ node, scope }) => isNamed(node.name, scope, "rdf:Description"));
   }
 }
+
+/** Whether an entry of the list is about the properties of a namespace. */
+const describes = (node: XmlElement, namespace: string): boolean =>
+  [...node.attributes].some(
+    ([name, value]) => name.endsWith(":namespaceURI") && value === namespace,
+  ) ||
+  (node.name.endsWith(":namespaceURI") && textOf(node).trim() === namespace) ||
+  elementsIn(node).some(child => describes(child, namespace));
 
 function findRdf(node: XmlElement, outer: Scope): Description | undefined {
   const scope = scopeOf(node, outer);

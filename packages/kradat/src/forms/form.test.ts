@@ -534,7 +534,7 @@ describe("the font of a field", () => {
   it("does not have to have all letters, if the document goes on without them", () => {
     const seen: string[] = [];
     const pdf = withFields([`/T(a)/FT/Tx${WIDGET}`], {
-      load: { missing: "box", onMissing: ({ text }) => seen.push(text) },
+      load: { onError: ({ text }) => seen.push(text!) },
     });
 
     pdf.form.textField("a").value = "ก 1";
@@ -542,11 +542,36 @@ describe("the font of a field", () => {
     expect(seen).toEqual(["ก"]);
   });
 
+  it("changes nothing if the caller stops at letters that it lacks", () => {
+    const kinds = {
+      line: "/FT/Tx",
+      lines: "/FT/Tx/Ff 4096",
+      cells: "/FT/Tx/Ff 16777216/MaxLen 5",
+    };
+
+    for (const kind of Object.values(kinds)) {
+      const pdf = withFields([`/T(a)/V(old)${kind}${WIDGET}`], {
+        load: {
+          onError: error => {
+            throw new Error("mine", { cause: error });
+          },
+        },
+      });
+      const field = pdf.form.textField("a");
+
+      expect(() => {
+        field.value = "ก 1";
+      }).toThrow("mine");
+      expect(field.value).toBe("old");
+      expect(field.dict.has("AP")).toBe(false);
+    }
+  });
+
   it("leaves letters that it lacks to a viewer that draws all fields itself", () => {
     // Boxes would take the place of letters that the viewer may know
     const pdf = withFields([`/T(a)/FT/Tx/V<FEFF0E01>${WIDGET}`, `/T(b)/FT/Tx${WIDGET}`], {
       form: "/NeedAppearances true",
-      load: { missing: "box", onMissing: () => undefined },
+      load: { onError: () => undefined },
     });
 
     pdf.form.textField("b").value = "x";
@@ -632,10 +657,14 @@ describe("filling in choices", () => {
 
     pdf.form.checkbox("a").value = true;
     expect(pdf.form.checkbox("a").dict.name("AS")).toBe("Yes");
-    // A cross, as the file asks for
-    expect(shownIn(pdf)).toBe("\u2718");
-    pdf.form.checkbox("a").value = false;
-    expect(shownIn(pdf)).toBe("");
+
+    // A cross, as the file asks for. It has 12 corners, and needs no font
+    const looks = pdf.form.checkbox("a").dict.dict("AP")!.dict("N")!;
+    const [on, off] = ["Yes", "Off"].map(state => textOf(decodeStream(looks.stream(state)!).data));
+
+    expect(on.match(/ l$/gm)).toHaveLength(11);
+    expect(on).not.toContain("Tf");
+    expect(off).not.toContain(" l");
   });
 
   it("switches on one of the buttons, and the others off", () => {

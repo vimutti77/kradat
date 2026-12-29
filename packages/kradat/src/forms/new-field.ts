@@ -4,6 +4,7 @@ import { PRINT } from "../annotations/appearance";
 import type { PdfPage } from "../document/page";
 import { type Color, componentsOf } from "../graphics/color";
 import { type Box, boxToArray } from "../graphics/matrix";
+import type { PdfTag } from "../graphics/tags";
 import { type DictEntries, PdfDict, PdfName, PdfString, type PdfValue } from "../syntax/values";
 import type { FieldOption } from "./choice-fields";
 import { type FieldStyle, Flag } from "./field";
@@ -26,6 +27,8 @@ export interface FieldOptions extends FieldStyle {
 /** Where to put a new field. */
 export interface FieldPosition extends Box {
   page: PdfPage;
+  /** The tag to put it in, for screen readers. Only documents with tags have that */
+  tag?: PdfTag;
 }
 
 export interface TextFieldOptions extends FieldOptions, FieldPosition {
@@ -72,6 +75,8 @@ export interface SignatureFieldOptions extends Partial<Box> {
   page: PdfPage;
   /** The name that people see, and hear from a screen reader */
   label?: string;
+  /** The tag to put it in, for screen readers. Only documents with tags have that */
+  tag?: PdfTag;
 }
 
 /** What makes the kinds of new fields different */

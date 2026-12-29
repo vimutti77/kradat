@@ -1,6 +1,6 @@
 import { bytesOf, textOf } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
-import { type Color, PdfDocument } from "kradat";
+import { type Color, PdfDocument, toDict } from "kradat";
 
 import { contentOf, newPage, svgOf } from "./drawn";
 import { drawSvg, Svg, type SvgOptions } from "./index";
@@ -84,6 +84,29 @@ describe("drawSvg", () => {
     expect(icon("")).toEqual(["0 0 0 rg"]);
     expect(icon("", "#f00")).toEqual(["1 0 0 rg"]);
     expect(icon('color="blue"', "#f00")).toEqual(["0 0 1 rg"]);
+  });
+
+  it("is one picture for screen readers", () => {
+    const text = svgOf('<rect width="5" height="5"/><text x="5">Total</text>');
+    const tagsOf = (options: Partial<SvgOptions>): Array<string | undefined> => {
+      const pdf = PdfDocument.create({ tagged: true });
+
+      drawSvg(pdf.addPage(), text, { x: 0, y: 0, ...options });
+
+      return (
+        pdf.tags.dict.array("K")?.map(kid => {
+          const element = toDict(kid);
+
+          return `${element?.name("S")} ${element?.text("Alt")} ${element?.array("K")?.length}`;
+        }) ?? []
+      );
+    };
+
+    // Not a picture with a paragraph next to it
+    expect(tagsOf({ alt: "The total" })).toEqual(["Figure The total 2"]);
+    expect(tagsOf({ tag: "Div" })).toEqual(["Div undefined 1"]);
+    // Without words, it is decoration
+    expect(tagsOf({})).toEqual([]);
   });
 
   it("draws in groups and on stamps", () => {
