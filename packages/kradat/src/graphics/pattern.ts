@@ -11,11 +11,13 @@ import type { Matrix } from "./matrix";
 export interface Pattern {
   /** Draws it once, with its top left corner at 0, 0 */
   tile: (canvas: Canvas) => void;
-  /** Of one of them. What is drawn outside of it cannot be seen */
+  /** How wide one of them is. What is drawn outside of it cannot be seen */
   width: number;
+  /** How high one of them is */
   height: number;
-  /** Where one of them starts, from the top left corner of what is filled. Defaults to 0 */
+  /** Where one of them starts, as seen from the left edge of what is filled. Defaults to 0 */
   x?: number;
+  /** Where one of them starts, as seen from the top edge of what is filled. Defaults to 0 */
   y?: number;
 }
 

@@ -50,7 +50,8 @@ packages/
 docs/              for the people who use Kradat. roadmap.md is for us too
 scripts/
   packages/        makes the packages that are published, and tries them
-  site/            makes the web pages of README.md and docs/, with the title of each for search engines
+  site/            makes the web pages of README.md and docs/, with the title of each for search engines, and the
+                   reference of all methods and options from the types and the comments of the code
   sponsors/        writes the part of README.md about sponsors, as their tiers on GitHub promise
 ```
 
@@ -101,4 +102,6 @@ In the repository, all packages are `private`, so that none of them is published
   What is no mistake, but can look a little different, goes to `warn()`: that is a warning in development too.
 - Comments say why, or name the part of ISO 32000-1 that asks for something.
 - What changes in the API changes in `docs/` too. `docs.test.ts` runs every example there.
+- Everything public has a comment, which the web site shows: `bun run site` says what has none. `@param` is for
+  what the comment does not explain. Options say what happens without them, as "Defaults to …" if they have a value.
 - Do not copy code from other libraries. Write from the specifications.

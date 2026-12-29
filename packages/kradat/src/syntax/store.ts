@@ -47,6 +47,7 @@ interface OpenOptions {
   password?: string;
 }
 
+/** All objects of a document, by their numbers. */
 export class ObjectStore implements RefTarget {
   /** `Root`, `Info` and `ID`. The rest of the trailer is made when the file is written */
   readonly trailer = new PdfDict();
@@ -89,7 +90,7 @@ export class ObjectStore implements RefTarget {
     return store;
   }
 
-  /** The reference to an object. There is only one for each number. */
+  /** The reference to an object. There is only one for each number */
   ref = (num: number): PdfRef => {
     let ref = this.refs.get(num);
 
@@ -107,6 +108,11 @@ export class ObjectStore implements RefTarget {
    */
   private readonly fileRef = (num: number): PdfRef => this.ref(num < this.fileSize ? num : 0);
 
+  /**
+   * The object with this number, or null if there is none.
+   *
+   * @param num The number of the object, as in `12 0 R`
+   */
   get(num: number): PdfValue {
     const value = this.loaded.get(num);
 
@@ -142,7 +148,11 @@ export class ObjectStore implements RefTarget {
     return ref;
   }
 
-  /** Put another value in the place of an object. */
+  /**
+   * Put another value in the place of an object.
+   *
+   * @param ref The reference to the object, from `ref()`, `refOf()` or `add()`
+   */
   set(ref: PdfRef, value: PdfValue): void {
     if (ref.document !== this) {
       throw new PdfError("foreign-object", `${ref.toString()} belongs to another document`);
@@ -160,6 +170,7 @@ export class ObjectStore implements RefTarget {
     return this.added.has(num);
   }
 
+  /** Remove an object. References to it lead to null after that. */
   remove(ref: PdfRef): void {
     this.set(ref, null);
   }

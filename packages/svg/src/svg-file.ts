@@ -15,8 +15,9 @@ const DEFAULT_SIZE = { width: 300, height: 150 };
 
 /** A drawing from an SVG file, to use as often as you like. */
 export class Svg {
-  /** In points. The file says how large it is, or how large the area is that it draws on */
+  /** How wide it is, in points. The file says that, or how wide the area is that it draws on */
   readonly width: number;
+  /** How high it is, in points. The file says that, or how high the area is that it draws on */
   readonly height: number;
   /** @internal */
   readonly root: XmlElement;
@@ -60,7 +61,9 @@ export class Svg {
   }
 
   /**
-   * Read an SVG file: its bytes, or the text in it.
+   * Read an SVG file.
+   *
+   * @param file The bytes of the file, or the text in it
    *
    * @example
    * const logo = Svg.load(file);

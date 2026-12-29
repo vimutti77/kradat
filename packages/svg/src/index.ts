@@ -18,8 +18,11 @@ export interface SvgOptions extends Placement {
 }
 
 /**
- * Draw an SVG file: its bytes, the text in it, or what `Svg.load()` gives. Without a size, it is as
- * large as the file says, where 96 pixels are an inch. Gives the box that it takes.
+ * Draw an SVG file. Without a size, it is as large as the file says, where 96 pixels are an inch.
+ * Gives the box that it takes.
+ *
+ * @param canvas A page, a stamp, or what `drawGroup()` gives
+ * @param file The bytes of the file, the text in it, or what `Svg.load()` has given
  *
  * @example
  * drawSvg(page, logo, { x: 40, y: 40, width: 120 });

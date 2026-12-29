@@ -54,13 +54,21 @@ export function filtersOf(dict: PdfDict): Filter[] {
   );
 }
 
+/** The data of a stream, without its filters. */
 export interface DecodedStream {
+  /** The bytes */
   data: Uint8Array;
   /** The filter of an image format that is still on the data, such as `DCTDecode` */
   imageFilter?: Filter;
 }
 
-/** Undo the filters of a stream, up to one that only an image decoder can undo. */
+/**
+ * Undo the filters of a stream, up to one that only an image decoder can undo.
+ *
+ * @param stream Such as the content of a page
+ * @param maxSize How many bytes it can have at most, because a small file can unpack to a very
+ * large one. Defaults to 512 MB
+ */
 export function decodeStream(stream: PdfStream, maxSize = DEFAULT_MAX_DECODED_SIZE): DecodedStream {
   let { data } = stream;
 

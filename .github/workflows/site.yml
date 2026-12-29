@@ -34,6 +34,8 @@ jobs:
           # The latest release. By hand, this is empty, which means main
           ref: ${{ steps.release.outputs.tag }}
       - uses: oven-sh/setup-bun@v2
+      # The reference is made from the types, which the packages take from each other
+      - run: bun install --frozen-lockfile
       - run: bun run site
       - uses: actions/upload-pages-artifact@v5
         with:

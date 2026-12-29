@@ -7,14 +7,19 @@ import type { PdfPage } from "./page";
 
 /** A bookmark leads to a place in the document, or to a web address. */
 export interface BookmarkOptions extends Partial<Destination> {
+  /** The text that viewers show */
   title: string;
+  /** The web address that it leads to, if it is not a `page` of the document */
   url?: string;
+  /** Whether the text is bold. Defaults to false for new ones */
   bold?: boolean;
+  /** Whether the text is italic. Defaults to false for new ones */
   italic?: boolean;
+  /** The color of the text. Without it, viewers use their own */
   color?: Color;
   /** Whether to show the bookmarks below this one. Defaults to true */
   open?: boolean;
-  /** Put it in front of this one, instead of at the end */
+  /** Put it in front of this one. Without it, it comes to the end */
   before?: PdfBookmark;
 }
 
@@ -56,6 +61,7 @@ abstract class BookmarkList implements Iterable<PdfBookmark> {
     return this.children[Symbol.iterator]();
   }
 
+  /** Add a bookmark to this level. It leads to a `page`, or to a `url`. */
   add({ title, before, open = true, ...options }: BookmarkOptions): PdfBookmark {
     const { objects } = this.context;
     const { dict } = this;
@@ -124,11 +130,13 @@ export class PdfBookmarks extends BookmarkList {
   }
 }
 
+/** A bookmark. It can have others below it. */
 export class PdfBookmark extends BookmarkList {
   /** @internal */
   constructor(
     context: Context,
     parent: BookmarkList,
+    /** The object of the bookmark, for what this class does not cover */
     readonly dict: PdfDict,
     /** Whether to open it when it gets children. The file says so only when there are any */
     private opensLater = true,
@@ -136,6 +144,7 @@ export class PdfBookmark extends BookmarkList {
     super(context, parent);
   }
 
+  /** The text that viewers show. */
   get title(): string {
     return this.dict.text("Title") ?? "";
   }
@@ -154,14 +163,17 @@ export class PdfBookmark extends BookmarkList {
     return urlOf(this.dict);
   }
 
+  /** Whether the text is bold. Change it with `set()`. */
   get bold(): boolean {
     return ((this.dict.number("F") ?? 0) & BOLD) !== 0;
   }
 
+  /** Whether the text is italic. Change it with `set()`. */
   get italic(): boolean {
     return ((this.dict.number("F") ?? 0) & ITALIC) !== 0;
   }
 
+  /** The color of the text, if the file says one. Change it with `set()`. */
   get color(): Color | undefined {
     return colorFrom(this.dict.numbers("C"));
   }
@@ -185,7 +197,7 @@ export class PdfBookmark extends BookmarkList {
     }
   }
 
-  /** Change where it leads to, or how it looks. */
+  /** Change where it leads to, or how it looks. What you leave out stays as it is. */
   set(options: Omit<BookmarkOptions, "title" | "before" | "open">): void {
     const { page, x, y, fit, zoom, url, bold, italic, color } = options;
     const { dict } = this;
