@@ -16,7 +16,8 @@
     "typecheck": "bun check",
     "pack": "bun scripts/packages/pack.ts",
     "test:packages": "bun scripts/packages/test.ts",
-    "bench": "bun packages/benchmark/src/bench.ts"
+    "bench": "bun packages/benchmark/src/bench.ts",
+    "site": "bun scripts/site/build.ts"
   },
   "devDependencies": {
     "@types/bun": "^1.3.14"

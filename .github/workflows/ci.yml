@@ -17,6 +17,8 @@ jobs:
       - run: bun run typecheck
       - run: bun run lint
       - run: bun run test
+      # Finds links that lead nowhere
+      - run: bun run site
 
   node:
     runs-on: ubuntu-latest
