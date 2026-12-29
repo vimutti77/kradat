@@ -154,6 +154,8 @@ After that, nobody can change what is filled in. `field.flatten()` does it for o
 ## Good to know
 
 - Scripts in a document are not run. If it adds up numbers with them, fill in the total as well.
+- Fields show numbers and percentages as the form asks for it: `1,234.50` for the value `"1234.5"`, or `1.234,50`. The
+  value stays as you gave it. For dates, give the text that people should see.
 - Some files have their form twice, the second time in an old format (XFA). That one is removed as soon
   as you change something, because it would still have the old values.
 - When you [merge documents](documents.md#merge-and-split), a field gets another name if there is one with its
