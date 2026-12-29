@@ -21,7 +21,7 @@ export type TrustProblem =
 
 export interface TrustOptions {
   /** Those that the caller trusts */
-  trusted: readonly Certificate[];
+  trustedCertificates: readonly Certificate[];
   /** Those that came with the document, and can be in between */
   others: readonly Certificate[];
   /** When all of them have to be valid */
@@ -82,7 +82,7 @@ export async function findTrustProblem(
 ): Promise<TrustProblem | undefined> {
   let first: TrustProblem | undefined;
 
-  if (options.trusted.length === 0) {
+  if (options.trustedCertificates.length === 0) {
     return "unknown";
   }
 
@@ -108,13 +108,13 @@ async function* pathsFrom(
   const { certificates } = path;
   const last = certificates[certificates.length - 1];
 
-  if (options.trusted.some(known => known.equals(last))) {
+  if (options.trustedCertificates.some(known => known.equals(last))) {
     yield path;
 
     return;
   }
 
-  for (const issuer of [...options.trusted, ...options.others]) {
+  for (const issuer of [...options.trustedCertificates, ...options.others]) {
     if (
       issuer.names.join() === last.issuerNames.join() &&
       !certificates.some(known => known.equals(issuer)) &&

@@ -19,9 +19,9 @@ And it says who has signed a file, and if it was changed after that:
 ```ts
 import { checkSignatures, readCertificates } from "@kradat/sign";
 
-const trusted = readCertificates(authoritiesFile);
+const trustedCertificates = readCertificates(authoritiesFile);
 
-for (const signature of await checkSignatures(contractFile, { trusted })) {
+for (const signature of await checkSignatures(contractFile, { trustedCertificates })) {
   console.log(signature.certificate?.name, signature.isIntact, signature.isTrusted);
 }
 ```

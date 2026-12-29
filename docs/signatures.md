@@ -148,7 +148,7 @@ trust, and `isTrusted` tells if one of them knows who has signed:
 ```ts
 const authorities = readCertificates(authoritiesFile);
 
-for (const signature of await checkSignatures(contractFile, { trusted: authorities })) {
+for (const signature of await checkSignatures(contractFile, { trustedCertificates: authorities })) {
   const name = signature.certificate?.name;
 
   if (signature.isTrusted) {
@@ -166,7 +166,7 @@ You can also trust a single person. This is only true if the signature is from t
 
 ```ts
 const [seller] = readCertificates(certificateFile);
-const signatures = await checkSignatures(contractFile, { trusted: [seller] });
+const signatures = await checkSignatures(contractFile, { trustedCertificates: [seller] });
 const hasSellerSigned = signatures.some(({ isTrusted }) => isTrusted);
 ```
 
@@ -187,7 +187,7 @@ way around:
 
 `signature.date` is only what the computer of the signer said. If a server has confirmed it, there is
 a `signature.timestamp`, with a `date`, an `isIntact` and an `isTrusted` of its own. For the last one, the authority of the
-server has to be in `trusted` too.
+server has to be in `trustedCertificates` too.
 
 This matters because certificates expire, after three years for example. A certificate has to be valid on the date
 that a trusted server has confirmed. If there is none, it has to be valid now. If you know by yourself when a document was
@@ -195,7 +195,7 @@ signed, for example because you have got it then, say so:
 
 ```ts
 const [signature] = await checkSignatures(contractFile, {
-  trusted: readCertificates(authoritiesFile),
+  trustedCertificates: readCertificates(authoritiesFile),
   date: new Date("2026-03-01"),
 });
 ```

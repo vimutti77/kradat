@@ -31,7 +31,7 @@ export interface CheckOptions extends Pick<LoadOptions, "password"> {
    * Certificates of those that you trust: authorities that find out who somebody is before they
    * issue a certificate, or people that you know
    */
-  trusted?: readonly Certificate[];
+  trustedCertificates?: readonly Certificate[];
   /**
    * When certificates have to be valid, if no server has confirmed the date. Defaults to now,
    * because signers can say any date
@@ -45,7 +45,7 @@ export interface TimestampCheck {
   isIntact: boolean;
   /** Whether nothing is wrong, and somebody that you trust says whose certificate it is */
   isTrusted: boolean;
-  /** Why the certificate cannot be trusted. Without the option `trusted`, it is always `unknown` */
+  /** Why the certificate cannot be trusted. Without the option `trustedCertificates`, it is always `unknown` */
   trustProblem?: TrustProblem;
   /** What is wrong, if anything is */
   problems: readonly SignatureProblem[];
@@ -137,7 +137,7 @@ export async function checkSignatures(
 async function addTrust(
   checks: readonly SignatureCheck[],
   stored: readonly Certificate[],
-  { trusted = [], date: now = new Date() }: CheckOptions,
+  { trustedCertificates = [], date: now = new Date() }: CheckOptions,
 ): Promise<SignatureCheck[]> {
   const others = [
     ...stored,
@@ -152,7 +152,7 @@ async function addTrust(
     date: Date,
   ): Promise<T> => {
     const trustProblem = check.certificate
-      ? await findTrustProblem(check.certificate, { trusted, others, date, use })
+      ? await findTrustProblem(check.certificate, { trustedCertificates, others, date, use })
       : "unknown";
 
     return { ...check, trustProblem, isTrusted: check.isIntact && !trustProblem };

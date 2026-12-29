@@ -484,13 +484,13 @@ except for `pdf.saveSigned()`.
 ### Checking signatures
 
 `checkSignatures(file)` gives a list of all signatures, the oldest one first. Options: `password`, and
-[`trusted` and `date`](signatures.md#find-out-who-it-was), to find out who it was. Each signature has:
+[`trustedCertificates` and `date`](signatures.md#find-out-who-it-was), to find out who it was. Each signature has:
 
 |                                 | What it is                                                                                                                                                  |
 | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `isIntact`                      | Whether nothing is wrong. That does not say [if the name is true](signatures.md#find-out-who-it-was)                                                        |
 | `problems`                      | [What is wrong](signatures.md#what-can-be-wrong): `changed`, `later-changes`, `damaged`, `wrong-certificate`, `weak`, `unsupported`                         |
-| `isTrusted`                     | Whether nothing is wrong, and somebody in `trusted` vouches for the certificate                                                                             |
+| `isTrusted`                     | Whether nothing is wrong, and somebody in `trustedCertificates` vouches for the certificate                                                                 |
 | `trustProblem`                  | [Why not](signatures.md#find-out-who-it-was): `unknown`, `expired`, `wrong-use`, `weak`, `unsupported`                                                      |
 | `certificate`                   | Whose key it was made with                                                                                                                                  |
 | `certificates`                  | All certificates that came with it                                                                                                                          |

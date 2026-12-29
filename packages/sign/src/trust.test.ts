@@ -37,7 +37,7 @@ async function check(
   const certificates = [owner, ...between].map(({ certificate }) => certificate);
   const file = await sign(load(), { signer: { ...owner, certificates }, date: NOW, ...options });
   const [found] = await checkSignatures(file, {
-    trusted: [root.certificate],
+    trustedCertificates: [root.certificate],
     date: NOW,
     ...trust,
   });
@@ -65,8 +65,8 @@ async function problemWith(
 describe("trust", () => {
   it("comes from an authority, over others in between", async () => {
     const mali = await certify("Mali", { issuer: office });
-    const trusts = async (...trusted: Certificate[]): Promise<string | undefined> =>
-      (await check(mali, { between: [office] }, { trusted })).trustProblem;
+    const trusts = async (...trustedCertificates: Certificate[]): Promise<string | undefined> =>
+      (await check(mali, { between: [office] }, { trustedCertificates })).trustProblem;
     // Anyone can make one with the same name
     const wrongRoot = await certify("Root", { isAuthority: true });
 
@@ -83,7 +83,7 @@ describe("trust", () => {
   it("needs a signature that is intact", async () => {
     const mali = await certify("Mali", { issuer: root });
     const file = await sign(load(), { signer: mali });
-    const options = { trusted: [root.certificate] };
+    const options = { trustedCertificates: [root.certificate] };
     const [before] = await checkSignatures(file, options);
 
     file[new TextDecoder("latin1").decode(file).indexOf("200 100")]++;
@@ -105,7 +105,7 @@ describe("trust", () => {
 
     pdf.catalog.set("DSS", new PdfDict({ Certs: certs }));
 
-    const [found] = await checkSignatures(pdf.save(), { trusted: [root.certificate] });
+    const [found] = await checkSignatures(pdf.save(), { trustedCertificates: [root.certificate] });
 
     expect(found.isTrusted).toBe(true);
   });
@@ -143,11 +143,13 @@ describe("trust", () => {
     expect(await problemWith({}, { to: old })).toBe("expired");
 
     const mali = await certify("Mali", { issuer: root, to: old });
-    const then = { trusted: [root.certificate], date: new Date("2020-06-01") };
+    const then = { trustedCertificates: [root.certificate], date: new Date("2020-06-01") };
 
     expect((await check(mali, {}, then)).isTrusted).toBe(true);
     // That somebody is trusted does not change it
-    expect((await check(mali, {}, { trusted: [mali.certificate] })).trustProblem).toBe("expired");
+    expect((await check(mali, {}, { trustedCertificates: [mali.certificate] })).trustProblem).toBe(
+      "expired",
+    );
   });
 
   it("does not come from people, or from those that may only vouch for a few", async () => {
@@ -162,21 +164,25 @@ describe("trust", () => {
     const veryOld = await certify("Very old", { extensions: [] });
     const mali = await certify("Mali", { issuer: veryOld });
 
-    expect((await check(mali, {}, { trusted: [veryOld.certificate] })).isTrusted).toBe(true);
+    expect((await check(mali, {}, { trustedCertificates: [veryOld.certificate] })).isTrusted).toBe(
+      true,
+    );
 
     const old = await certify("Old", { extensions: [may.vouch] });
     const somchai = await certify("Somchai", { issuer: old });
 
-    expect((await check(somchai, {}, { trusted: [old.certificate] })).isTrusted).toBe(true);
+    expect((await check(somchai, {}, { trustedCertificates: [old.certificate] })).isTrusted).toBe(
+      true,
+    );
     expect(await problemWith({}, { extensions: [may.vouch] })).toBe("wrong-use");
     // Somebody who is trusted is not an authority for that
     for (const extensions of [[may.sign], [forUses("1.3.6.1.5.5.7.3.4")]]) {
       const friend = await certify("Friend", { extensions });
       const stranger = await certify("Stranger", { issuer: friend });
 
-      expect((await check(stranger, {}, { trusted: [friend.certificate] })).trustProblem).toBe(
-        "wrong-use",
-      );
+      expect(
+        (await check(stranger, {}, { trustedCertificates: [friend.certificate] })).trustProblem,
+      ).toBe("wrong-use");
     }
   });
 
@@ -281,9 +287,9 @@ describe("trust", () => {
     const strict = await certify("Strict", { extensions: [authority(), may.vouch, unknownRule] });
     const mali = await certify("Mali", { issuer: strict });
 
-    expect((await check(mali, {}, { trusted: [strict.certificate] })).trustProblem).toBe(
-      "unsupported",
-    );
+    expect(
+      (await check(mali, {}, { trustedCertificates: [strict.certificate] })).trustProblem,
+    ).toBe("unsupported");
     expect(await problemWith({ isOld: true })).toBe("weak");
     expect(await problemWith({}, { isOld: true })).toBe("weak");
   });
@@ -364,7 +370,7 @@ describe("trust in dates", () => {
     const first = await certify("Clock", { ...forTimestamps, to: new Date("2022-01-01") });
     const second = await certify("Clock 2", forTimestamps);
     const signed = await sign(load(), { signer: mali, timestamp: clock(first, then) });
-    const options = { trusted: [root.certificate], date: NOW };
+    const options = { trustedCertificates: [root.certificate], date: NOW };
     const confirmedBy = async (server: Owner): Promise<SignatureCheck[]> => {
       const file = await PdfDocument.load(signed).saveSigned(
         {
