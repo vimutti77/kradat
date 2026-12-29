@@ -40,5 +40,7 @@ Not decided yet:
 - Annotations: add drawn lines, shapes and attached files. Read the answers to comments
 - Forms: buttons that do something
 - Layers: remove the hidden ones for good
+- Speed: hashes and encryption in browsers, which run our own code. In Chrome, noble needs 6.4 ms to decrypt 1 MB, and
+  we need 7.7. MD5 takes 2.1 ms instead of 1.2, and SHA-256 of a few bytes four times as long
 - Web pages: show the pages of a document: `@kradat/render`. Until then, an example with PDF.js
 - Web pages: common work in a Web Worker, such as merging files and filling in forms: `@kradat/worker`
