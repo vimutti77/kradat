@@ -104,8 +104,8 @@ export function readJpeg(file: Uint8Array): ImageData {
   throw new PdfError("invalid-file", "The JPEG file is damaged: it does not tell its size");
 }
 
-/** The file with this color profile, and without the one that it has (ICC.1, B.4). */
-export function withProfile(file: Uint8Array, profile: Uint8Array): Uint8Array {
+/** The file with this color profile, or with none, and without the one that it has (ICC.1, B.4). */
+export function withProfile(file: Uint8Array, profile: Uint8Array = new Uint8Array()): Uint8Array {
   const count = Math.ceil(profile.length / PROFILE_PART);
 
   if (count > 255) {

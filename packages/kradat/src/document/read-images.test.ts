@@ -267,6 +267,9 @@ describe("Images of a page", () => {
 
       expect(chunks.PLTE.slice(0, 3)).toEqual([255, 0, 0]);
       expect(chunks.iCCP).toBeDefined();
+      expect(
+        readPngFile(page.readImages()[0].toFile({ profile: "none" })!.data).chunks.iCCP,
+      ).toBeUndefined();
     });
 
     it("are black if nobody knows the color", () => {

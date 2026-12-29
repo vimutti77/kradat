@@ -92,7 +92,7 @@ for (const [index, image] of page.readImages().entries()) {
 
 - Most photos are JPEG files, which come out as they were put in, without losing quality. Others become PNG files.
 - Files have the color profile of the image. If only the document has it, a JPEG file gets it, so that it shows the same
-  colors in other programs.
+  colors in other programs. You can [choose how much of it](#color-profiles).
 - An image that is on the page more than once is there as often, and all of them have the same `ref`.
 - Images have their own size in pixels, and `box` and `quad` say where they are on the page.
 - PNG files are as transparent as the image. JPEG files cannot be, and have a background instead, which is often black
@@ -112,6 +112,21 @@ where `toFile()` gives `undefined`. If only the opacity cannot be read, you get 
 
 What looks like an image can also be drawn with lines and text, such as many logos and charts. That is not one of the
 images.
+
+### Color profiles
+
+A color profile says exactly what the colors of an image are. Those of cameras and screens are short, but those for
+printing often have more than 500 KB, and are in each file. `profile` says how much of it you want:
+
+```ts
+const files = page.readImages().map(image => image.toFile({ profile: "compact" }));
+```
+
+- `full`, the default, is all of it.
+- `compact` is what programs need to show the image, in the same colors. Of 557 KB, 83 are left, for example. What is
+  not there is how to make other colors with the same inks. Take `full` for images that people change and print again.
+- `none` makes the smallest files, but then each program has to guess the colors. For photos of phones and cameras, that
+  is often close. For those for printing, everybody can see it.
 
 ## What is not in the text
 
