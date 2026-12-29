@@ -276,7 +276,7 @@ describe("filling in text", () => {
     expect(form.values).toEqual({ a: "", b: false, c: [] });
 
     expect(() => form.fill({ a: true })).toThrow('The field "a" is a text: give it a text');
-    expect(() => form.fill({ b: "Yes" })).toThrow("give it true or false");
+    expect(() => form.fill({ b: "yes" })).toThrow("give it true or false");
     expect(() => form.fill({ c: true })).toThrow("give it a text, or a list of them");
     expect(() => form.fill({ d: "1" })).toThrow('The field "d" cannot have a value');
   });

@@ -541,7 +541,7 @@ export abstract class Canvas {
     const tag = this.tagFor("group", target, options);
     const extent = above?.extent;
     // It is mixed as a whole, not each part of it with the ones below
-    const isMixed = !extent && ((opacity ?? 1) !== 1 || (blend ?? "normal") !== "normal");
+    const isMixed = !extent && ((opacity ?? 1) !== 1 || (blend ?? "Normal") !== "Normal");
 
     if (layer) {
       out.op("BDC", "/OC", `/${resources.nameOf("Properties", layer.ref)}`);
@@ -807,7 +807,7 @@ export abstract class Canvas {
   private setState({ out, resources }: DrawingTarget, { blend, ...state }: DrawingState): void {
     const opacity = opacityOf(state.opacity, this.context);
 
-    if ((opacity ?? 1) !== 1 || (blend ?? "normal") !== "normal") {
+    if ((opacity ?? 1) !== 1 || (blend ?? "Normal") !== "Normal") {
       const ref = this.context.states.get({ opacity, blend });
 
       out.op("gs", `/${resources.nameOf("ExtGState", ref)}`);

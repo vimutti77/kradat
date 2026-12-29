@@ -1,0 +1,171 @@
+/** Reading what viewers send. */
+
+import { bytesOf } from "@kradat/test-utils";
+import { describe, expect, it } from "bun:test";
+
+import { PdfDocument } from "../document/document";
+import { PdfString } from "../syntax/values";
+import { readFdf } from "./fdf";
+
+/** FDF with fields, and more objects from 2 on */
+const fdf = (fields: string, ...objects: string[]): string =>
+  `%FDF-1.2\n1 0 obj\n<</FDF<</Fields[${fields}]>>>>\nendobj\n${objects
+    .map((source, i) => `${i + 2} 0 obj\n${source}\nendobj\n`)
+    .join("")}trailer\n<</Root 1 0 R>>\n%%EOF\n`;
+
+const valuesIn = (text: string) => readFdf(bytesOf(text));
+
+describe("reading FDF", () => {
+  it("finds what Chrome sends", () => {
+    const fields = [
+      ...["<</T(customer.name)/V(Mali)>>", "<</T(customer.note)>>"],
+      ...["<</T(agree)/V/Yes>>", "<</T(news)/V/Off>>", "<</T(days)/V[(Mo)(We)]>>"],
+    ];
+    const sent = fdf(fields.join("")).replace(
+      "<</Fields",
+      "<</F<</F(a.pdf)/Type/Filespec>>/Fields",
+    );
+
+    expect(valuesIn(sent)).toEqual({
+      "customer.name": "Mali",
+      "customer.note": undefined,
+      ...{ agree: "Yes", news: "Off" },
+      days: ["Mo", "We"],
+    });
+  });
+
+  it("puts names together, and finds what is in objects of its own", () => {
+    const signature = "<</Type/Sig/Contents<00>>>";
+    const stream = "<</Length 5>>\nstream\nlong \nendstream";
+    const sent = fdf(
+      `2 0 R<</T(signed)/V ${signature}>>`,
+      "<</T(customer)/Kids[3 0 R<</T(city)/V(Trang)>>]>>",
+      "<</T(name)/V 4 0 R>>",
+      stream,
+    );
+
+    // "customer" is no field, but only a part of the names
+    expect(Object.entries(valuesIn(sent))).toEqual([
+      ["customer.name", "long "],
+      ["customer.city", "Trang"],
+      ["signed", undefined],
+    ]);
+  });
+
+  it("knows letters of all scripts", () => {
+    const thai = "<</T<FEFF0E0A0E370E480E2D>/V<FEFF0E210E300E250E34>>>";
+
+    expect(valuesIn(fdf(`${thai}<</T(utf8)/V<EFBBBFE0B8A1>>>`))).toEqual({
+      ชื่อ: "มะลิ",
+      utf8: "ม",
+    });
+  });
+
+  it("reads damaged data, and does not go in circles", () => {
+    const circle = fdf("2 0 R", "<</T(a)/V(1)/Kids[2 0 R<</T(b)/V(2)>>]>>");
+
+    expect(valuesIn(circle)).toEqual({ a: "1", "a.b": "2" });
+    expect(valuesIn(fdf("null 5<</V(x)>><</T(a)/V 9 0 R>>"))).toEqual({ a: undefined });
+
+    // So deep that reading all of it would not end well
+    const deep = Array.from({ length: 20_000 }, (_, i) => `<</T(a)/Kids[${i + 3} 0 R]>>`);
+
+    expect(valuesIn(fdf("<</T(b)/V(1)>>2 0 R", ...deep))).toEqual({ b: "1" });
+    // Without the end, where the trailer is
+    expect(valuesIn("1 0 obj<</Type/Catalog/FDF<</Fields[<</T(a)/V(1)>>]>>>>")).toEqual({ a: "1" });
+    // Names of what all objects have are only names
+    expect(Object.entries(valuesIn(fdf("<</T(__proto__)/V(1)>>")))).toEqual([["__proto__", "1"]]);
+
+    for (const text of ["", "agree=Yes", "%FDF-1.2", "1 0 obj<</Type/Catalog>>"]) {
+      expect(() => valuesIn(text)).toThrow("This is not FDF");
+    }
+
+    const { buffer } = PdfDocument.create().save();
+
+    expect(() => readFdf(buffer)).toThrow("This is not FDF");
+  });
+
+  it("fills the form that it comes from", () => {
+    const pdf = PdfDocument.create();
+    const page = pdf.addPage();
+    const field = { page, x: 10, y: 10, width: 100, height: 20 };
+    const { form } = pdf;
+    const options = ["a", "b"];
+    const radio = options.map(value => ({ ...field, value }));
+
+    form.addTextField("text", field);
+    form.addCheckbox("on", field);
+    form.addCheckbox("off", { ...field, value: true });
+    form.addDropdown("dropdown", { ...field, options });
+    form.addDropdown("none", { ...field, options, value: "a" });
+    form.addListField("list", { ...field, options, multiple: true });
+    form.addRadioGroup("radio", { options: radio });
+    form.addRadioGroup("open", { options: radio, value: "a" });
+    form.addButton("send", { ...field, text: "Send" });
+    form.addSignatureField("signature", { page });
+
+    form.fill(
+      valuesIn(
+        fdf(
+          "<</T(text)/V(Mali)>><</T(on)/V/Yes>><</T(off)/V/Off>><</T(dropdown)/V(b)>><</T(none)>>" +
+            "<</T(list)/V[(a)(b)]>><</T(radio)/V(b)>><</T(open)/V/Off>><</T(send)>><</T(signature)>>",
+        ),
+      ),
+    );
+    expect(form.values).toEqual({
+      ...{ text: "Mali", on: true, off: false, dropdown: "b", none: undefined },
+      ...{ list: ["a", "b"], radio: "b", open: undefined },
+    });
+
+    // Radio buttons also by their state, and nothing as web pages send it
+    form.fill({ on: "", radio: "0", open: "", dropdown: "", none: "", list: "", send: "" });
+    expect(form.values).toEqual({
+      ...{ text: "Mali", on: false, off: false, dropdown: undefined, none: undefined },
+      ...{ list: [], radio: "a", open: undefined },
+    });
+  });
+
+  it("takes an empty text and Off for what they are, if they are options", () => {
+    const pdf = PdfDocument.create();
+    const page = pdf.addPage();
+    const field = { page, x: 10, y: 10, width: 100, height: 20 };
+    const { form } = pdf;
+    const options = [
+      { value: "", label: "Choose one" },
+      { value: "a", label: "A" },
+    ];
+
+    form.addDropdown("dropdown", { ...field, options, value: "a" });
+    form.addListField("list", { ...field, options, value: "a" });
+    form.addDropdown("switch", { ...field, options: ["On", "Off"] });
+    form.addDropdown("typed", { ...field, options: ["On"], editable: true });
+    form.addRadioGroup("radio", {
+      options: ["On", "Off"].map(value => ({ ...field, value })),
+    });
+
+    const values = { dropdown: "", list: "", switch: "Off", typed: "Off", radio: "Off" };
+
+    form.fill(values);
+    expect(form.values).toEqual({ ...values, list: [""] });
+  });
+
+  it("knows a check box by its state, and by the value that the file has for it", () => {
+    const pdf = PdfDocument.create();
+    const page = pdf.addPage();
+    const box = pdf.form.addCheckbox("a", { page, x: 10, y: 10, width: 10, height: 10 });
+
+    // Names of states are not always readable
+    box.dict.set("Opt", [PdfString.ofText("ตกลง")]);
+
+    for (const [text, isOn] of [
+      ["Yes", true],
+      ["Off", false],
+      ["ตกลง", true],
+    ] as const) {
+      pdf.form.fill({ a: text });
+      expect(box.value).toBe(isOn);
+    }
+
+    expect(() => pdf.form.fill({ a: "1" })).toThrow("give it true or false");
+  });
+});

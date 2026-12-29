@@ -198,7 +198,7 @@ describe("Links in text", () => {
     const draw = (fails: boolean) =>
       page.drawGroup({ opacity: 0.5 }, group => {
         group.drawGroup({ x: 10 }, () => group.drawText("ab", { ...style, x: 0, y: 20, link }));
-        group.drawGroup({ blend: "multiply" }, () =>
+        group.drawGroup({ blend: "Multiply" }, () =>
           group.drawText("ab", { ...style, x: 10, y: 40, link }),
         );
         expect(page.annotations.size).toBe(0);

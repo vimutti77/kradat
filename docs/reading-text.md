@@ -49,7 +49,7 @@ same. `pdf.find()` always reads pages in the usual way. To find something with o
 
 ```ts
 for (const { page, text, box } of pdf.find("INV-001")) {
-  page.drawRectangle({ ...box, fill: "#ff0", blend: "multiply" });
+  page.drawRectangle({ ...box, fill: "#ff0", blend: "Multiply" });
 }
 
 // All invoice numbers, such as INV-001

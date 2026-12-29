@@ -342,7 +342,7 @@ describe("Shapes", () => {
 
     page.drawRectangle({ ...box, opacity: 0.5 });
     page.drawRectangle({ ...box, opacity: 0.5 });
-    page.drawRectangle({ ...box, blend: "color-dodge" });
+    page.drawRectangle({ ...box, blend: "ColorDodge" });
 
     const states = contentOf(page).filter(line => line.endsWith("gs"));
 
