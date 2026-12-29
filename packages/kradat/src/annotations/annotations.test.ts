@@ -183,6 +183,9 @@ describe("adding annotations", () => {
     );
     expect(urlFor("https://ไทย.example/")).toBe("https://xn--o3cw4h.example/");
     expect(urlFor("page.html?q=น้ำ")).toBe("page.html?q=%E0%B8%99%E0%B9%89%E0%B8%B3");
+    // Half of a letter was a URIError
+    expect(urlFor("page.html?q=\ud83d")).toBe("page.html?q=%EF%BF%BD");
+    expect(urlFor("page.html?q=😀")).toBe("page.html?q=%F0%9F%98%80");
   });
 
   it("marks text that was found, on all of its lines", () => {

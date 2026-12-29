@@ -204,27 +204,49 @@ function turnAround(fragment: GlyphLine): GlyphLine[] {
       ];
 }
 
+/** The size of the squares that a page is divided into, in points */
+const SQUARE = 10;
+
 /** Leave out text that is drawn again nearly at the same place, for a shadow or to make it bold. */
 function withoutCopies(fragments: GlyphLine[]): GlyphLine[] {
-  const places = new Map<string, GlyphLine[]>();
+  // By the square of the page and the text. Maps can have the same text at thousands of places
+  const squares = new Map<string, GlyphLine[]>();
+  const squareOf = (position: number) => Math.floor(position / SQUARE);
 
   return fragments.filter(fragment => {
     const text = joinText(fragment.glyphs);
-    const others = places.get(text) ?? [];
     const { start, baseline, size } = fragment;
+    const reach = Math.min(size * 0.15, SQUARE * 5);
 
-    if (
-      others.some(
-        other =>
-          Math.abs(other.start - start) < size * 0.15 &&
-          Math.abs(other.baseline - baseline) < size * 0.15,
-      )
-    ) {
+    const near = (position: number) => {
+      const first = squareOf(position - reach);
+
+      return Array.from({ length: squareOf(position + reach) - first + 1 }, (_, i) => first + i);
+    };
+
+    const isCopy = near(start).some(x =>
+      near(baseline).some(y =>
+        squares
+          .get(`${x} ${y} ${text}`)
+          ?.some(
+            other =>
+              Math.abs(other.start - start) < reach && Math.abs(other.baseline - baseline) < reach,
+          ),
+      ),
+    );
+
+    if (isCopy) {
       return false;
     }
 
-    others.push(fragment);
-    places.set(text, others);
+    const key = `${squareOf(start)} ${squareOf(baseline)} ${text}`;
+    const others = squares.get(key);
+
+    if (others) {
+      others.push(fragment);
+    } else {
+      squares.set(key, [fragment]);
+    }
 
     return true;
   });
@@ -326,8 +348,14 @@ interface Gap {
   right: number;
 }
 
+/**
+ * How many fragments to go through for columns that have columns themselves. Without a limit, each
+ * column of a table would double the work, because it is one more place to divide the others.
+ */
+const MAX_WORK = 500_000;
+
 /** A vertical strip without text, with running text on both sides. */
-function findColumns(rows: readonly Row[]): Columns | undefined {
+function findColumns(rows: readonly Row[], work = { left: MAX_WORK }): Columns | undefined {
   let best: Columns | undefined;
   let open: Array<Gap & { from: number }> = [];
 
@@ -335,7 +363,7 @@ function findColumns(rows: readonly Row[]): Columns | undefined {
     const middle = (left + right) / 2;
     const region = rows.slice(from, to);
 
-    if (region.length > (best ? best.to - best.from : 0) && areColumns(region, middle)) {
+    if (region.length > (best ? best.to - best.from : 0) && areColumns(region, middle, work)) {
       best = { from, to, middle };
     }
   };
@@ -427,7 +455,9 @@ function extend(rows: readonly Row[], { from, to, middle }: Columns): Columns {
 }
 
 /** Whether the two sides of a gap are columns, and not the cells of a table. */
-function areColumns(rows: readonly Row[], middle: number): boolean {
+function areColumns(rows: readonly Row[], middle: number, work: { left: number }): boolean {
+  work.left -= rows.reduce((count, row) => count + row.length, 0);
+
   const sides = [
     rows.map(row => row.filter(({ start }) => start < middle)),
     rows.map(row => row.filter(({ start }) => start >= middle)),
@@ -438,12 +468,21 @@ function areColumns(rows: readonly Row[], middle: number): boolean {
     return false;
   }
 
-  // Most programs write one column after the other, but tables row by row
-  const inOrder = rows.flat().toSorted((x, y) => x.order - y.order);
-  const changes = inOrder.filter(
-    ({ start }, i) => i > 0 && start < middle !== inOrder[i - 1].start < middle,
-  );
-  const isApart = changes.length <= Math.max(2, rows.length * 0.1);
+  // Most programs write one column after the other, but tables row by row. It takes the longest to
+  // find out, and the rest is often enough
+  let apart: boolean | undefined;
+  const isApart = () => {
+    if (apart === undefined) {
+      const inOrder = rows.flat().toSorted((x, y) => x.order - y.order);
+      const changes = inOrder.filter(
+        ({ start }, i) => i > 0 && start < middle !== inOrder[i - 1].start < middle,
+      );
+
+      apart = changes.length <= Math.max(2, rows.length * 0.1);
+    }
+
+    return apart;
+  };
   const isShared = rows.map((_, i) => sides[0][i].length > 0 && sides[1][i].length > 0);
 
   if (
@@ -451,6 +490,7 @@ function areColumns(rows: readonly Row[], middle: number): boolean {
       isRunningText(
         side.filter((_, i) => isShared[i]),
         isApart,
+        work,
       ),
     )
   ) {
@@ -464,41 +504,46 @@ function areColumns(rows: readonly Row[], middle: number): boolean {
       Math.abs(sides[0][i][0].baseline - sides[1][i][0].baseline) < row[0].size * 0.15,
   );
 
-  return isApart && aligned.length <= Math.min(left.length, right.length) * 0.7;
+  return aligned.length <= Math.min(left.length, right.length) * 0.7 && isApart();
 }
 
 /**
  * Whether lines are sentences that go on in the next one.
  *
- * @param isApart Whether it is known that they are written one after the other
+ * @param isApart Finds out whether they are written one after the other
+ * @param work What is left of the work for columns in columns
  */
-function isRunningText(rows: readonly Row[], isApart: boolean): boolean {
+function isRunningText(
+  rows: readonly Row[],
+  isApart: () => boolean,
+  work: { left: number },
+): boolean {
+  const withCells = rows.filter(row =>
+    row.some(({ start, size }, i) => i > 0 && start - row[i - 1].end > size * LARGE_GAP),
+  );
+  const hasCells = withCells.length > rows.length * 0.3;
+
+  if (rows.length < MIN_COLUMN_LINES || (hasCells && work.left <= 0)) {
+    return false;
+  }
+
   const all = rows
     .flat()
     .map(({ glyphs }) => joinText(glyphs))
     .join("");
   const letters = all.match(/[\p{L}\p{M}]/gu)?.length ?? 0;
 
-  if (
-    rows.length < MIN_COLUMN_LINES ||
-    all.length < rows.length * MIN_COLUMN_TEXT ||
-    letters < all.length * 0.55
-  ) {
+  if (all.length < rows.length * MIN_COLUMN_TEXT || letters < all.length * 0.55) {
     return false;
   }
 
-  const withCells = rows.filter(row =>
-    row.some(({ start, size }, i) => i > 0 && start - row[i - 1].end > size * LARGE_GAP),
-  );
-
-  if (withCells.length > rows.length * 0.3) {
-    // It can have columns itself
-    const inner = findColumns(rows);
+  if (hasCells) {
+    const inner = findColumns(rows, work);
 
     return inner !== undefined && inner.to - inner.from > rows.length * 0.7;
   }
 
-  if (isApart) {
+  if (isApart()) {
     return true;
   }
 
@@ -591,16 +636,19 @@ function joinRow(fragments: Row, hasSpaces: boolean): GlyphLine {
 function withSpaces({ glyphs, size }: GlyphLine, hasSpaces: boolean): LineGlyph[] {
   const result: LineGlyph[] = [];
   const limit = size * SPACE + spacingOf(glyphs, size, hasSpaces);
+  const starts = glyphs.map(({ start }) => start);
   let end = -Infinity;
+
+  // Signs can take space in front of their letter, in text from right to left
+  for (let i = glyphs.length - 2; i >= 0; i--) {
+    if (isMark(glyphs[i + 1].text)) {
+      starts[i] = Math.min(starts[i], starts[i + 1]);
+    }
+  }
 
   for (const [i, glyph] of glyphs.entries()) {
     const last = result.at(-1);
-    let { start } = glyph;
-
-    // Signs can take space in front of their letter, in text from right to left
-    for (let next = i + 1; next < glyphs.length && isMark(glyphs[next].text); next++) {
-      start = Math.min(start, glyphs[next].start);
-    }
+    const start = starts[i];
 
     if (
       last &&

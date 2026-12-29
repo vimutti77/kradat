@@ -98,6 +98,24 @@ describe("words", () => {
     expect(textOf(at(10, 100, "aa"))).toBe("aa");
   });
 
+  it("are read once wherever they are, and however large", () => {
+    const twice = (scale: number, y: number, up: number, right = 0) =>
+      textOf(
+        `${scale} 0 0 ${scale} 20 ${y} Tm ${show("ab")}
+        ${scale} 0 0 ${scale} ${20 + right} ${y + up} Tm ${show("ab")}`,
+      );
+
+    for (let y = 100; y < 112; y += 0.5) {
+      expect(twice(1, y, 1.4)).toBe("ab");
+      expect(twice(1, y, -1.4, -1.4)).toBe("ab");
+      expect(twice(8, y, 11, -11)).toBe("ab");
+    }
+
+    expect(twice(1, 100, 20)).toBe("ab\nab");
+    // Here, the squares that the page is divided into have numbers that cannot be counted up
+    expect(twice(1, 1e30, 0)).toBe("ab");
+  });
+
   it("keep double letters that are squeezed together", () => {
     expect(textOf(`1 Tz -0.02 Tc ${at(10, 100, "common")}`)).toBe("common");
   });
