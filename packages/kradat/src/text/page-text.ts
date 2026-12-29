@@ -64,6 +64,19 @@ export interface TextMatch {
   readonly quads: readonly Quad[];
 }
 
+/** Options of `page.readText()`. */
+export interface ReadTextOptions {
+  /**
+   * Whether to look for columns of text, and to read one after the other. With `false`, all text at
+   * the same height is one line, which is right for tables and takes the least time.
+   *
+   * What takes too long to find out is read as a table. `maxSteps` says how long that is. More steps
+   * find columns on pages with very large tables, but can take seconds. Defaults to 50,000, which is
+   * enough for nearly all pages
+   */
+  columns?: boolean | { maxSteps?: number };
+}
+
 /** The text that a page shows, in the order that people read it. */
 export class PageText {
   /** @internal */
@@ -71,8 +84,8 @@ export class PageText {
   private lazyLines: readonly PageTextLine[] | undefined;
 
   /** @internal */
-  constructor(glyphs: readonly PlacedGlyph[]) {
-    this.glyphLines = linesOf(glyphs);
+  constructor(glyphs: readonly PlacedGlyph[], columnSteps?: number) {
+    this.glyphLines = linesOf(glyphs, columnSteps);
   }
 
   /** All of the text, with a line break between the lines. */

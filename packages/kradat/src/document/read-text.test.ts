@@ -217,6 +217,37 @@ describe("lines", () => {
     );
   });
 
+  describe("in three columns", () => {
+    const columns = [
+      ["the text on this side", "goes on and on until", "it is at the bottom"],
+      ["and then it starts at", "the top of the other", "side to go on there"],
+      ["until this one is full", "and there is no more", "of it on this page"],
+    ];
+    const rows = [0, 1, 2].map(i => columns.map(lines => lines[i]));
+    const content = rows.flatMap((row, i) =>
+      row.map((text, column) => at(10 + column * 140, 100 - i * 12, text)),
+    );
+    const page = pageOf(`BT /F 10 Tf ${content.join(" ")} ET`, {
+      size: { width: 450, height: 200 },
+    });
+    const byColumn = columns.flat().join("\n");
+    const byRow = rows.map(row => row.join(" ")).join("\n");
+
+    it("are read row by row if nobody wants columns", () => {
+      expect(page.readText().text).toBe(byColumn);
+      expect(page.readText({ columns: true }).text).toBe(byColumn);
+      expect(page.readText({ columns: false }).text).toBe(byRow);
+    });
+
+    it("are read row by row if it takes too long to find the columns", () => {
+      expect(page.readText({ columns: { maxSteps: 1 } }).text).toBe(byRow);
+      expect(page.readText({ columns: { maxSteps: 0 } }).text).toBe(byRow);
+      expect(page.readText({ columns: { maxSteps: 1000 } }).text).toBe(byColumn);
+      expect(page.readText({ columns: { maxSteps: Infinity } }).text).toBe(byColumn);
+      expect(page.readText({ columns: {} }).text).toBe(byColumn);
+    });
+  });
+
   it("end without spaces", () => {
     const [line] = pageOf(`BT /F 10 Tf ${at(10, 100, "  word  ")} ET`).readText().lines;
 

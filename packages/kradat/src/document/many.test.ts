@@ -10,6 +10,7 @@ import type { PdfLink } from "../annotations/annotation";
 import { Font } from "../fonts/font";
 import type { TextContent, TextLayout } from "../graphics/text-layout";
 import { PdfDict, PdfName, PdfString } from "../syntax/values";
+import type { ReadTextOptions } from "../text/page-text";
 import { PdfDocument } from "./document";
 
 const COLORS = ["#000", "#c00"] as const;
@@ -23,7 +24,7 @@ const WORDS = "and then the river goes on through the hills";
 const numbers = (count: number): number[] => Array.from({ length: count }, (_, i) => i);
 
 /** The text of a very wide page */
-function readPage(content: string): string {
+function readPage(content: string, options?: ReadTextOptions): string {
   const pdf = PdfDocument.load(
     makePdf({
       objects: {
@@ -34,7 +35,7 @@ function readPage(content: string): string {
     }),
   );
 
-  return pdf.pages[0].readText().text;
+  return pdf.pages[0].readText(options).text;
 }
 
 function withPages(count: number): PdfDocument {
@@ -200,9 +201,28 @@ describe("many", () => {
     const lines = numbers(40).map(i => line(900 - i * 15));
     const cells = numbers(22).map(() => "ipsum");
 
+    const content = `BT /F 7 Tf ${lines.join(" ")} ET`;
+    const text = lines.map(() => cells.join(" ")).join("\n");
+
     // The time doubled with each column
-    expect(readPage(`BT /F 7 Tf ${lines.join(" ")} ET`)).toBe(
-      lines.map(() => cells.join(" ")).join("\n"),
+    expect(readPage(content)).toBe(text);
+    // Also without a limit, because the same parts of it are only looked at once
+    expect(readPage(content, { columns: { maxSteps: Infinity } })).toBe(text);
+  });
+
+  it("columns of a table with empty cells", () => {
+    // Each way to divide it leaves out other rows, so that hardly any parts of it are the same
+    const rows = numbers(40).map(row =>
+      numbers(25)
+        .filter(column => (row * 7 + column * 11) % 10 > 0)
+        .map(column => ({ column, text: column % 2 === 0 ? WORDS : "ipsum" })),
+    );
+    const cells = rows.flatMap((row, i) =>
+      row.map(({ column, text }) => `1 0 0 1 ${column * 200} ${900 - i * 15} Tm (${text}) Tj`),
+    );
+
+    expect(readPage(`BT /F 7 Tf ${cells.join(" ")} ET`)).toBe(
+      rows.map(row => row.map(({ text }) => text).join(" ")).join("\n"),
     );
   });
 
@@ -218,8 +238,7 @@ describe("many", () => {
     const text = columns.flat().map(({ x, y, text }) => put(x, y, text));
     const content = [...table, "/F 10 Tf", heading, ...text].join(" ");
 
-    // The table used up all of the work for columns that have columns themselves, so these were a
-    // table as well, and read row by row
+    // The table used up all of the steps, so this was a table as well, and read row by row
     expect(readPage(`BT /F 7 Tf ${content} ET`).split("\n").slice(-75)).toEqual(
       columns.flat().map(({ text }) => text),
     );

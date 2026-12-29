@@ -30,7 +30,15 @@ export const LARGE_GAP = 1;
 /** A smaller gap is no space between words. The usual one is about 0.25 */
 const SPACE = 0.17;
 
-export function linesOf(glyphs: readonly PlacedGlyph[]): GlyphLine[] {
+/**
+ * Put glyphs together to lines.
+ *
+ * @param maxSteps How long to look for columns. With 0, all text at the same height is one line
+ */
+export function linesOf(
+  glyphs: readonly PlacedGlyph[],
+  maxSteps: number = COLUMN_STEPS,
+): GlyphLine[] {
   // Text of different angles has nothing to do with each other
   const angles = new Map<number, GlyphLine[]>();
 
@@ -53,7 +61,7 @@ export function linesOf(glyphs: readonly PlacedGlyph[]): GlyphLine[] {
 
   return [...angles.values()]
     .sort((a, b) => lengthOf(b) - lengthOf(a))
-    .flatMap(group => inReadingOrder(group))
+    .flatMap(group => inReadingOrder(group, maxSteps))
     .map(row => toReadingOrder(joinRow(row, hasSpaces), balance));
 }
 
@@ -254,9 +262,9 @@ function withoutCopies(fragments: GlyphLine[]): GlyphLine[] {
 
 type Row = GlyphLine[];
 
-function inReadingOrder(fragments: GlyphLine[]): Row[] {
+function inReadingOrder(fragments: GlyphLine[], maxSteps: number): Row[] {
   const rows = rowsOf(fragments);
-  const columns = findColumns(rows);
+  const columns = maxSteps > 0 ? findColumns(rows, new ColumnSearch(maxSteps)) : undefined;
 
   if (!columns) {
     return rows;
@@ -267,9 +275,15 @@ function inReadingOrder(fragments: GlyphLine[]): Row[] {
 
   return [
     ...rows.slice(0, from),
-    ...inReadingOrder(inside.filter(({ start }) => start < middle)),
-    ...inReadingOrder(inside.filter(({ start }) => start >= middle)),
-    ...inReadingOrder(rows.slice(to).flat()),
+    ...inReadingOrder(
+      inside.filter(({ start }) => start < middle),
+      maxSteps,
+    ),
+    ...inReadingOrder(
+      inside.filter(({ start }) => start >= middle),
+      maxSteps,
+    ),
+    ...inReadingOrder(rows.slice(to).flat(), maxSteps),
   ];
 }
 
@@ -348,21 +362,82 @@ interface Gap {
   right: number;
 }
 
-/**
- * How many fragments to go through for columns that have columns themselves. Without a limit, each
- * column of a table would double the work, because it is one more place to divide the others.
- */
-const MAX_WORK = 500_000;
+/** How many fragments to go through for columns that have columns themselves, if nobody says it */
+export const COLUMN_STEPS = 50_000;
 
 /**
- * How much of that work each fragment gives back, so that a table does not use up what the text below
- * it needs. The work for a page still only grows with what is on it.
+ * How many steps each fragment gives back, so that a table does not use up what the text below it
+ * needs. The time for a page still only grows with what is on it.
  */
-const WORK_PER_FRAGMENT = 200;
+const STEPS_PER_FRAGMENT = 200;
 
-/** A vertical strip without text, with running text on both sides. */
-function findColumns(rows: readonly Row[], outerWork?: { left: number }): Columns | undefined {
-  const work = outerWork ?? { left: MAX_WORK };
+/**
+ * What is known while looking for columns. The sides of a gap can have columns themselves, and so on
+ * in these, which are often the same ones again. Without this, each column of a table would double the
+ * work, because it is one more place to divide the others.
+ */
+class ColumnSearch {
+  private readonly ids = new Map<GlyphLine, number>();
+  private readonly results = new Map<string, boolean>();
+  private left: number;
+
+  constructor(private readonly maxSteps: number) {
+    this.left = maxSteps;
+  }
+
+  /** Go on with the next row of the page. */
+  refill(row: Row): void {
+    const steps = Math.max(this.left, 0) + row.length * STEPS_PER_FRAGMENT;
+
+    this.left = Math.min(steps, this.maxSteps);
+  }
+
+  /** Count the steps of going through some rows. */
+  count(rows: readonly Row[]): void {
+    this.left -= rows.reduce((sum, row) => sum + row.length, 0);
+  }
+
+  /**
+   * Whether rows are columns themselves. In a table where cells are empty, there are too many
+   * different rows to look at all of them. What takes too long is a table.
+   */
+  areColumns(rows: readonly Row[], find: () => boolean): boolean {
+    // They are parts of the rows of the page, so that this says which ones
+    const key = rows.map(row => `${this.idOf(row[0])} ${row.length}`).join();
+    const known = this.results.get(key);
+
+    if (known !== undefined || this.left <= 0) {
+      return known ?? false;
+    }
+
+    const result = find();
+
+    if (this.left > 0) {
+      this.results.set(key, result);
+    }
+
+    return result;
+  }
+
+  private idOf(fragment: GlyphLine): number {
+    const id = this.ids.get(fragment) ?? this.ids.size;
+
+    this.ids.set(fragment, id);
+
+    return id;
+  }
+}
+
+/**
+ * A vertical strip without text, with running text on both sides.
+ *
+ * @param isInside Whether the rows are a side of another strip
+ */
+function findColumns(
+  rows: readonly Row[],
+  search: ColumnSearch,
+  isInside = false,
+): Columns | undefined {
   let best: Columns | undefined;
   let open: Array<Gap & { from: number }> = [];
 
@@ -370,14 +445,14 @@ function findColumns(rows: readonly Row[], outerWork?: { left: number }): Column
     const middle = (left + right) / 2;
     const region = rows.slice(from, to);
 
-    if (region.length > (best ? best.to - best.from : 0) && areColumns(region, middle, work)) {
+    if (region.length > (best ? best.to - best.from : 0) && areColumns(region, middle, search)) {
       best = { from, to, middle };
     }
   };
 
   for (const [index, row] of rows.entries()) {
-    if (!outerWork) {
-      work.left = Math.min(Math.max(work.left, 0) + row.length * WORK_PER_FRAGMENT, MAX_WORK);
+    if (!isInside) {
+      search.refill(row);
     }
 
     const em = Math.min(...row.map(({ size }) => size));
@@ -466,8 +541,8 @@ function extend(rows: readonly Row[], { from, to, middle }: Columns): Columns {
 }
 
 /** Whether the two sides of a gap are columns, and not the cells of a table. */
-function areColumns(rows: readonly Row[], middle: number, work: { left: number }): boolean {
-  work.left -= rows.reduce((count, row) => count + row.length, 0);
+function areColumns(rows: readonly Row[], middle: number, search: ColumnSearch): boolean {
+  search.count(rows);
 
   const sides = [
     rows.map(row => row.filter(({ start }) => start < middle)),
@@ -501,7 +576,7 @@ function areColumns(rows: readonly Row[], middle: number, work: { left: number }
       isRunningText(
         side.filter((_, i) => isShared[i]),
         isApart,
-        work,
+        search,
       ),
     )
   ) {
@@ -518,40 +593,46 @@ function areColumns(rows: readonly Row[], middle: number, work: { left: number }
   return aligned.length <= Math.min(left.length, right.length) * 0.7 && isApart();
 }
 
-/**
- * Whether lines are sentences that go on in the next one.
- *
- * @param isApart Finds out whether they are written one after the other
- * @param work What is left of the work for columns in columns
- */
-function isRunningText(
-  rows: readonly Row[],
-  isApart: () => boolean,
-  work: { left: number },
-): boolean {
-  const withCells = rows.filter(row =>
-    row.some(({ start, size }, i) => i > 0 && start - row[i - 1].end > size * LARGE_GAP),
-  );
-  const hasCells = withCells.length > rows.length * 0.3;
-
-  if (rows.length < MIN_COLUMN_LINES || (hasCells && work.left <= 0)) {
-    return false;
-  }
-
+/** Whether lines are long enough for sentences, and more than numbers. */
+function hasLongLines(rows: readonly Row[]): boolean {
   const all = rows
     .flat()
     .map(({ glyphs }) => joinText(glyphs))
     .join("");
   const letters = all.match(/[\p{L}\p{M}]/gu)?.length ?? 0;
 
-  if (all.length < rows.length * MIN_COLUMN_TEXT || letters < all.length * 0.55) {
+  return all.length >= rows.length * MIN_COLUMN_TEXT && letters >= all.length * 0.55;
+}
+
+/**
+ * Whether lines are sentences that go on in the next one.
+ *
+ * @param isApart Finds out whether they are written one after the other
+ * @param search For columns in columns
+ */
+function isRunningText(
+  rows: readonly Row[],
+  isApart: () => boolean,
+  search: ColumnSearch,
+): boolean {
+  if (rows.length < MIN_COLUMN_LINES) {
     return false;
   }
 
-  if (hasCells) {
-    const inner = findColumns(rows, work);
+  const withCells = rows.filter(row =>
+    row.some(({ start, size }, i) => i > 0 && start - row[i - 1].end > size * LARGE_GAP),
+  );
 
-    return inner !== undefined && inner.to - inner.from > rows.length * 0.7;
+  if (withCells.length > rows.length * 0.3) {
+    return search.areColumns(rows, () => {
+      const inner = hasLongLines(rows) ? findColumns(rows, search, true) : undefined;
+
+      return inner !== undefined && inner.to - inner.from > rows.length * 0.7;
+    });
+  }
+
+  if (!hasLongLines(rows)) {
+    return false;
   }
 
   if (isApart()) {

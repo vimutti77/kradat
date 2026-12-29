@@ -3,9 +3,10 @@ import { Canvas, type DrawingTarget, type PlacedLink, type Placement } from "../
 import { type Box, boxFromArray, boxToArray, intersect, Matrix } from "../graphics/matrix";
 import { type PageImage, readImages } from "../graphics/page-image";
 import type { WalkOptions } from "../graphics/walk-content";
+import { reportValue } from "../syntax/errors";
 import { PdfDict, PdfName, type PdfRef, PdfStream, type PdfValue } from "../syntax/values";
 import { joinAccents } from "../text/accents";
-import { PageText, quadsOf } from "../text/page-text";
+import { PageText, quadsOf, type ReadTextOptions } from "../text/page-text";
 import { readGlyphs } from "../text/read-glyphs";
 import type { DocumentContext } from "./context";
 import { copyLayers, PdfLayers } from "./layers";
@@ -184,10 +185,23 @@ export class PdfPage extends Canvas {
    * Read the text that the page shows, as it is now, with the positions of all of it. Text
    * in hidden layers, form fields and other annotations is not part of it.
    */
-  readText(): PageText {
+  readText({ columns = true }: ReadTextOptions = {}): PageText {
     const { fontCache: fonts } = this.context;
+    let maxSteps = typeof columns === "object" ? columns.maxSteps : undefined;
 
-    return new PageText(joinAccents(readGlyphs(this.shownContent, { ...this.walkOptions, fonts })));
+    if (maxSteps !== undefined && !(maxSteps >= 0)) {
+      reportValue(
+        this.context,
+        `The steps to look for columns cannot be ${maxSteps}`,
+        ". It takes as many as usual",
+      );
+      maxSteps = undefined;
+    }
+
+    return new PageText(
+      joinAccents(readGlyphs(this.shownContent, { ...this.walkOptions, fonts })),
+      columns === false ? 0 : maxSteps,
+    );
   }
 
   /**

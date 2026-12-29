@@ -395,6 +395,20 @@ describe("wrong values elsewhere", () => {
     expect(warnings).toHaveLength(10);
   });
 
+  it("are left out when text is read", () => {
+    const { page } = newPage();
+
+    page.drawText("a", { x: 10, y: 10 });
+
+    for (const maxSteps of [-1, Number.NaN]) {
+      expect(page.readText({ columns: { maxSteps } }).text).toBe("a");
+      expect(warnings.pop()).toContain(`The steps to look for columns cannot be ${maxSteps}`);
+    }
+
+    process.env.NODE_ENV = "development";
+    expect(() => page.readText({ columns: { maxSteps: -1 } })).toThrow(PdfError);
+  });
+
   it("have the nearest one in form fields", () => {
     const { pdf, page } = newPage();
     const field = { ...{ page, ...BOX, value: "a", size: -4, strokeWidth: Number.NaN } };
