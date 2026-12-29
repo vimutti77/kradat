@@ -119,6 +119,21 @@ for (const [name, value] of [
   });
 }
 
+TEXTS.push({
+  name: "the height of a text on each page",
+  draw: page => {
+    let { rest } = page.drawText("a\nb\nc", { x: 0, y: 0, height: 5 });
+
+    // There were new pages without an end
+    while (rest) {
+      ({ rest } = page.drawText(rest, { x: 0, y: 0, height: 5 }));
+    }
+  },
+  about: "A height of 5 has no space for a line of the text",
+  outcome: "One is drawn",
+  instead: "(c) Tj",
+});
+
 const ROWS = [
   ["a", "b"],
   ["c", "d"],

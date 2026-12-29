@@ -153,8 +153,8 @@ export interface TableState {
   cellTags: ReadonlyMap<TableCell, PdfTag | undefined>;
   /** Whether the first row is what is left of one, and so has a tag already */
   isInRow: boolean;
-  /** A height that is not enough for the first line of the first row */
-  tooLow: number | undefined;
+  /** Whether nothing of the first row had a place, in all of the space that there was */
+  hadNoSpace: boolean;
   reports: Reports;
 }
 
@@ -300,7 +300,12 @@ class TablePage {
     if (isNothing && last) {
       return {
         ...{ width: sum(widths), height: 0, columns, rows: [] },
-        rest: new TableRest(source, { ...last, widths, width, tooLow: this.tooLowFor(source) }),
+        rest: new TableRest(source, {
+          ...last,
+          widths,
+          width,
+          hadNoSpace: !this.hasSpaceFor(source),
+        }),
       };
     }
 
@@ -330,7 +335,7 @@ class TablePage {
           ...{ widths, width, tag, reports: this.reports, isInRow: left.isInRow },
           above: (last?.above ?? 0) + body.length - (left.isInRow ? 1 : 0),
           cellTags: new Map([...left.goingOn].map(([cell, content]) => [cell, tags.get(content)])),
-          tooLow: this.tooLowFor(left.rows),
+          hadNoSpace: !this.hasSpaceFor(left.rows),
         }),
     };
   }
@@ -404,13 +409,8 @@ class TablePage {
         part = this.partOf(contents, stack, free, isFirst && isPage);
       }
 
-      // There was no space on the page before, and here is not more, or it is all that a page has
-      if (
-        !part &&
-        isFirst &&
-        last &&
-        (height <= (last.tooLow ?? 0) || height > canvas.height / 2)
-      ) {
+      // There was no space on the page before, or this is all that a page has
+      if (!part && isFirst && last && (last.hadNoSpace || height > canvas.height / 2)) {
         part = this.leastOf(row);
       }
 
@@ -544,8 +544,8 @@ class TablePage {
     return { rows: [cells.map(({ cell }) => cell)], goingOn, isInRow, count: next + 1 };
   }
 
-  /** The height that there is, if it has no space for anything of the first row. */
-  private tooLowFor(rows: readonly TableRow[]): number | undefined {
+  /** Whether something of the first row fits on a page like this one, if there is nothing else. */
+  private hasSpaceFor(rows: readonly TableRow[]): boolean {
     const { cells, head, height, reports } = this;
     const [row = []] = placeRows(rows, cells.widths.length, reports);
     const space = height - head.height;
@@ -553,9 +553,7 @@ class TablePage {
     return canBegin(
       row.map(place => cells.layOut(place, false, space)),
       space,
-    )
-      ? undefined
-      : height;
+    );
   }
 
   private placesOf(widths: readonly number[]): TableLayout["columns"] {

@@ -282,11 +282,33 @@ function resolveStyle(
   };
 }
 
-/** Lay out text. */
+/**
+ * What is left of texts whose next line is higher than all of the space that there was. The value says
+ * whether anybody was told about it.
+ */
+const hadNoSpace = new WeakMap<object, boolean>();
+
+/**
+ * Lay out text. The `rest` of a text gets a line at least if there was no space for it before.
+ * Otherwise, going on with it would take new pages forever.
+ */
 export function layoutText(
   content: TextContent,
   options: TextOptions = {},
   context: TextContext = {},
+): TextLayout {
+  const text = new Layout(content, options, context);
+  const layout = text.result();
+  const isTold = typeof content === "string" ? undefined : hadNoSpace.get(content);
+
+  return isTold === undefined || layout.lines.length > 0 ? layout : text.forced(isTold);
+}
+
+/** Lay out as much of a text as there is space for, which can be nothing. */
+export function fitText(
+  content: TextContent,
+  options: TextOptions,
+  context: TextContext,
 ): TextLayout {
   return new Layout(content, options, context).result();
 }
@@ -384,10 +406,34 @@ class Layout {
     return undefined;
   }
 
-  result(): TextLayout {
-    const { options } = this;
-    const { height = Infinity, maxLines = Infinity } = options;
-    const { width } = this;
+  /** A line, although it has no space. */
+  forced(isTold: boolean): TextLayout {
+    const { height, maxLines = Infinity } = this.options;
+
+    if (!isTold) {
+      reportValue(
+        this.reporter,
+        maxLines < 1
+          ? `A text cannot go on with ${maxLines} lines`
+          : `A height of ${height} has no space for a line of the text`,
+        ". One is drawn, and goes further down",
+      );
+    }
+
+    const layout = this.result(Infinity, 1);
+
+    if (layout.rest) {
+      hadNoSpace.set(layout.rest, true);
+    }
+
+    return layout;
+  }
+
+  result(
+    height = this.options.height ?? Infinity,
+    maxLines = this.options.maxLines ?? Infinity,
+  ): TextLayout {
+    const { options, width } = this;
 
     const lines: TextLine[] = [];
     // Long texts are drawn page by page. What comes on the next ones is not divided here
@@ -401,7 +447,11 @@ class Layout {
       const isLast = lines.length + 1 >= maxLines;
 
       if (lines.length >= maxLines || y + measures.height > height + TOLERANCE) {
-        rest ??= this.contentFrom(0, line.paragraph);
+        if (!rest) {
+          rest = this.contentFrom(0, line.paragraph);
+          hadNoSpace.set(rest, false);
+        }
+
         break;
       }
 
@@ -417,6 +467,10 @@ class Layout {
           shown === line
             ? this.contentFrom(next.start, next.paragraph)
             : this.contentFrom(shown.end, line.paragraph);
+
+        if (this.measure(next).height > height + TOLERANCE) {
+          hadNoSpace.set(rest, false);
+        }
       }
 
       lines.push({

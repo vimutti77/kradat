@@ -717,7 +717,7 @@ describe("a table over several pages", () => {
     expect(tables.map(({ height }) => Math.round(height))).toEqual([44, 44, 20]);
   });
 
-  it("waits for a higher page before it divides a row, or draws one that is too high", () => {
+  it("waits for one more page before it divides a row, or draws one that is too high", () => {
     const pdf = PdfDocument.create();
     const next = (
       height: number,
@@ -740,8 +740,17 @@ describe("a table over several pages", () => {
 
     // At the end of a page
     expect(heights([[count(8).join("\n")]], [60, 150])).toEqual([0, 80]);
-    // It would be an error to draw it before
-    expect(heights([["a"]], [5, 8, 50])).toEqual([0, 0, 10]);
+    // It would be an error to draw the second one before
+    expect(heights([[count(4).join("\n")], ["a"]], [40, 5, 50])).toEqual([40, 0, 10]);
+    // But not longer than that, so that there is no other empty page
+    expect(() => heights([["a"]], [5, 8, 50])).toThrow("A height of 8 has no space for a row");
+
+    const high: TableCell = {
+      draw: cell => cell.drawRectangle({ x: 0, y: 0, width: 5, height: 130 }),
+    };
+
+    // More than half of the page is all that there is
+    expect(() => heights([["a"], [high]], [135, 110])).toThrow("A height of 110 has no space");
   });
 
   it("does not make what is left of a row as high as all of it", () => {

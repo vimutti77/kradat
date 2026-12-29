@@ -66,6 +66,8 @@ still change, and this says what you have to change then.
   printing. `layer.visible` is right for such layers too.
 - A comment that is removed takes the answers to its answers along, and not only its own.
 - Pages with a `UserUnit`, such as large plans, have the size that viewers show, and what you draw on them does too.
+- Going on with the `rest` of a text comes to an end, also if no page has space for even one line. There were new pages
+  until no memory was left.
 - A link that a stamp gets later is no longer in the corner of a page if the drawing with the stamp was left out.
 - An empty path with a gradient no longer covers all of the page, and a `scale` that is not a number no longer damages it.
 

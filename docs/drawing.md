@@ -156,6 +156,10 @@ while (rest) {
 }
 ```
 
+This always comes to an end. If a `height` has no space for even one line, nothing is drawn, because there can be more
+space on the next page. If there is not, a line is drawn there, which goes further down than it should. That is
+[an error during development](documents.md#what-is-no-reason-to-stop), and a warning in production.
+
 The text itself can say it as well: a line never ends at `\u2060`, and can end at `\u200b`. The words of
 Thai and Lao come from the dictionary of the platform, which lacks many loanwords and names. For Thai,
 [`@kradat/plugin-thai-break`](../packages/plugin-thai-break/README.md) knows more of them.

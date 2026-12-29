@@ -8,7 +8,7 @@ import { type Gradient, isGradient } from "./gradient";
 import type { Point } from "./matrix";
 import type { CellStyle, TableCell, TableOptions, TableRow, TableText } from "./table";
 import {
-  layoutText,
+  fitText,
   type TextContent,
   type TextContext,
   type TextLayout,
@@ -268,7 +268,7 @@ export class Cells {
     const width = sum(widths.slice(column, column + colSpan)) - 2 * padding.x;
     const height = maxLines === undefined ? space - 2 * padding.y + TOLERANCE : Infinity;
     const text = this.contentOf(cell, reporter);
-    const layout = layoutText(
+    const layout = fitText(
       text,
       { ...this.textOptions(look), align, width, height, maxLines },
       this.contextFor(reporter),
