@@ -51,6 +51,9 @@ still change, and this says what you have to change then.
 - The signs in check boxes are drawn, and do not need the font ZapfDingbats anymore.
 - Files that are written anew have a page tree without damage, even if that of the original was damaged.
 - Damaged pages, fonts and PNG files no longer take minutes or all memory, and damaged keys and pictures give a `PdfError`.
+- Small files whose parts use each other many times no longer keep a server busy for years: rules about layers, bookmarks
+  in several lists, form fields, and what was added after a signature. Each bookmark is only in the first list that has
+  it.
 - Files with names that have no letters can be read again after they were saved.
 - Pages are found also if the page tree is damaged or lost, and form fields if the fields above them do not list them.
 - Much more text can be read: papers made with TeX, also with accents ("naïve", and not "na¨ıve") and old bitmap fonts,
