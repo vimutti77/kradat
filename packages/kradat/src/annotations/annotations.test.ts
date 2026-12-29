@@ -316,6 +316,23 @@ describe("changing annotations", () => {
 
     expect(page.dict.has("Annots")).toBe(false);
   });
+
+  // These stayed on the page, without what they answer
+  it("removes the answers to answers, in any order", () => {
+    const pdf = withAnnotations([
+      "/Subtype/Text/Rect[0 0 9 9]/IRT 11 0 R/Contents(Thanks)/Popup 14 0 R",
+      "/Subtype/Text/Rect[0 0 9 9]/IRT 12 0 R/Contents(Yes)",
+      "/Subtype/Text/Rect[0 0 9 9]/Contents(Is this right?)",
+      "/Subtype/Text/Rect[0 0 9 9]/Contents(Another)",
+      "/Subtype/Popup/Rect[0 0 9 9]/Parent 10 0 R",
+    ]);
+    const [page] = pdf.pages;
+
+    [...page.annotations][2].remove();
+
+    expect(only(pdf).contents).toBe("Another");
+    expect(page.dict.array("Annots")).toHaveLength(1);
+  });
 });
 
 describe("flattening annotations", () => {

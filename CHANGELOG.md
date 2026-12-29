@@ -29,6 +29,7 @@ still change, and this says what you have to change then.
 - `page.drawPage()` with a page of another document leaves hidden layers hidden.
 - Text is not read anymore where a rule such as "layer A, and not layer B" hides it, or in a layer that is only for
   printing. `layer.visible` is right for such layers too.
+- A comment that is removed takes the answers to its answers along, and not only its own.
 - Pages with a `UserUnit`, such as large plans, have the size that viewers show, and what you draw on them does too.
 
 ## 0.1.0
