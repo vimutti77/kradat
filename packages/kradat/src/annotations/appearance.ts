@@ -4,6 +4,7 @@ import type { PdfPage } from "../document/page";
 import type { DrawingContext } from "../graphics/context";
 import { boxFromArray, Matrix } from "../graphics/matrix";
 import { PdfStamp } from "../graphics/stamp";
+import type { Tag } from "../graphics/tags";
 import { PdfDict, PdfName, PdfStream } from "../syntax/values";
 
 /** Bits of `/F` (12.5.3) */
@@ -38,7 +39,7 @@ export function newAppearance(
   page: Matrix,
   turn = 0,
 ): PdfStamp {
-  const stamp = new PdfStamp(context, size.width, size.height);
+  const stamp = new PdfStamp(context, size.width, size.height, true);
   // Only the direction matters: viewers move it to where the annotation is, and stretch it
   const { a, b, c, d } = Matrix.scale(1, -1).then(Matrix.rotate(turn)).then(page);
 
@@ -50,10 +51,10 @@ export function newAppearance(
 }
 
 /**
- * Make what an annotation looks like a part of its page. Gives false if the file does not say
- * how it looks.
+ * Make what an annotation looks like a part of its page, with a tag that is only asked for if there
+ * is something to draw. Gives false if the file does not say how it looks.
  */
-export function drawAppearance(page: PdfPage, dict: PdfDict): boolean {
+export function drawAppearance(page: PdfPage, dict: PdfDict, tag: () => Tag): boolean {
   const stream = appearanceOf(dict);
 
   if (stream === undefined) {
@@ -91,7 +92,7 @@ export function drawAppearance(page: PdfPage, dict: PdfDict): boolean {
   const layer = dict.ref("OC");
 
   page.drawGroup(layer ? { layer: { ref: layer } } : {}, group =>
-    group.drawStamp(drawing, { x: 0, y: 0 }),
+    group.drawStamp(drawing, { x: 0, y: 0, tag: tag() }),
   );
 
   return true;

@@ -60,6 +60,11 @@ abstract class BookmarkList implements Iterable<PdfBookmark> {
     const { objects } = this.context;
     const { dict } = this;
     const item = new PdfDict({ Title: PdfString.ofText(title), Parent: objects.refOf(dict) });
+    const bookmark = new PdfBookmark(this.context, this, item, open);
+
+    // First, so that nothing is left of it if there is an error
+    bookmark.set(options);
+
     const ref = objects.add(item);
     const next = before?.dict;
     const previous = next ? next.dict("Prev") : dict.dict("Last");
@@ -69,10 +74,6 @@ abstract class BookmarkList implements Iterable<PdfBookmark> {
     (previous ?? dict).set(previous ? "Next" : "First", ref);
     (next ?? dict).set(next ? "Prev" : "Last", ref);
     this.count(1);
-
-    const bookmark = new PdfBookmark(this.context, this, item, open);
-
-    bookmark.set(options);
 
     return bookmark;
   }
@@ -190,9 +191,9 @@ export class PdfBookmark extends BookmarkList {
     const { dict } = this;
 
     if (page) {
-      setTarget(dict, { page, x, y, fit, zoom });
+      setTarget(dict, { page, x, y, fit, zoom }, this.context.objects);
     } else if (url !== undefined) {
-      setTarget(dict, { url });
+      setTarget(dict, { url }, this.context.objects);
     }
 
     if (bold !== undefined || italic !== undefined) {

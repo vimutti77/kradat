@@ -58,8 +58,14 @@ describe("attachments", () => {
     expect(textOf(pdf.attachments.get("a")?.data ?? new Uint8Array(0))).toBe("2");
     expect(pdf.catalog.array("AF")).toHaveLength(1);
 
+    expect(pdf.attachments.has("a")).toBe(true);
+    expect(pdf.attachments.size).toBe(1);
+    // This brings the objects up to date
+    expect(pdf.objects).toBeDefined();
+    expect(pdf.catalog.dict("Names")?.has("EmbeddedFiles")).toBe(true);
     expect(pdf.attachments.remove("a")).toBe(true);
     expect(pdf.attachments.remove("a")).toBe(false);
+    expect(pdf.objects).toBeDefined();
     expect(pdf.catalog.has("Names")).toBe(false);
     expect(pdf.catalog.has("AF")).toBe(false);
   });
@@ -120,6 +126,20 @@ const titles = (list: PdfBookmarks | PdfBookmark): string =>
     .join(" ");
 
 describe("bookmarks", () => {
+  it("cannot lead to pages of other documents", () => {
+    const pdf = PdfDocument.create();
+    const page = pdf.addPage();
+    const foreign = PdfDocument.create().addPage();
+
+    // It was an error only when the document was saved, without a word about where it comes from
+    expect(() => pdf.bookmarks.add({ title: "Page", page: foreign })).toThrow("leads to");
+    expect(() =>
+      page.annotations.addLink({ x: 0, y: 0, width: 9, height: 9 }, { page: foreign }),
+    ).toThrow("leads to");
+    expect([pdf.bookmarks.children.length, page.annotations.size]).toEqual([0, 0]);
+    pdf.save();
+  });
+
   it("lead to places and web addresses", () => {
     const pdf = withPages(2);
     const [, second] = pdf.pages;
@@ -265,6 +285,39 @@ describe("layers", () => {
     expect(layers.get("renamed")?.print).toBeUndefined();
   });
 
+  // As Acrobat writes watermarks that are only for the screen, or only for paper
+  it("can decide themselves whether they are shown", () => {
+    const usage = (view: string, print: string): string =>
+      `/Usage<</View<</ViewState/${view}>>/Print<</PrintState/${print}>>>>`;
+    const load = (events: string): PdfDocument =>
+      PdfDocument.load(
+        makePdf({
+          objects: {
+            ...ONE_PAGE,
+            1: `<</Pages 2 0 R/OCProperties<</OCGs[4 0 R 5 0 R]/D<</OFF[5 0 R]/AS[${events}]>>>>>>`,
+            4: `<</Type/OCG/Name(paper)${usage("OFF", "ON")}>>`,
+            5: `<</Type/OCG/Name(screen)${usage("ON", "OFF")}>>`,
+          },
+        }),
+      );
+    const visible = ({ layers }: PdfDocument): boolean[] => [...layers].map(layer => layer.visible);
+    const event = (name: string): string =>
+      `<</Event/${name}/Category[/${name}]/OCGs[4 0 R 5 0 R]>>`;
+    const pdf = load(event("Print") + event("View"));
+
+    expect(visible(pdf)).toEqual([false, true]);
+    // Nothing asks the second one, but browsers hide the first one anyway
+    expect(visible(load(event("Print")))).toEqual([false, false]);
+
+    for (const layer of pdf.layers) {
+      layer.visible = !layer.visible;
+    }
+
+    expect(visible(pdf)).toEqual([true, false]);
+    expect(visible(reload(pdf))).toEqual([true, false]);
+    expect([...pdf.layers].map(({ print }) => print)).toEqual([true, false]);
+  });
+
   it("can be hidden unless the document says otherwise", () => {
     const pdf = PdfDocument.load(
       makePdf({
@@ -285,6 +338,32 @@ describe("layers", () => {
     }
 
     expect(visible()).toEqual([true, false]);
+  });
+
+  it("come along with a page that is drawn on another one", () => {
+    // What was hidden in the other document could be seen here
+    const source = withPages(2);
+    const [first, second] = source.pages;
+    const layer = source.layers.add("draft", { visible: false, print: true });
+
+    source.layers.add("not used");
+    first.drawGroup({ layer }, group => group.drawText("draft", { x: 0, y: 20 }));
+    second.drawPage(first, { x: 0, y: 0 });
+
+    const pdf = PdfDocument.create();
+    const page = pdf.addPage();
+
+    page.drawPage(first, { x: 0, y: 0 });
+    page.drawPage(first, { x: 0, y: 200 });
+    page.drawPage(second, { x: 0, y: 400 });
+
+    const { layers } = reload(pdf);
+
+    expect([...layers].map(({ name, visible, print }) => [name, visible, print])).toEqual([
+      ["draft", false, true],
+    ]);
+    // The page that is already in the document has them there
+    expect(source.layers.size).toBe(2);
   });
 });
 

@@ -1,5 +1,8 @@
 # Kradat
 
+[![npm](https://img.shields.io/npm/v/kradat)](https://www.npmjs.com/package/kradat)
+[![CI](https://github.com/vimutti77/kradat/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/vimutti77/kradat/actions/workflows/ci.yml)
+
 A PDF library for TypeScript: read, edit, create, fill in, sign and protect documents. The same code runs
 in Bun, Node.js and browsers.
 
@@ -9,8 +12,9 @@ in Bun, Node.js and browsers.
   cropped and rotated pages.
 - **Text in many languages.** Accents and vowel signs are where the font wants them. Lines end where
   readers expect it, also in Chinese, Japanese and Thai, which have no spaces between words. Hebrew and Arabic
-  go from right to left. Arabic, Khmer and the scripts of India take [a plugin](docs/drawing.md#languages).
-- **Two dependencies**, for encryption and hashes. They have none of their own.
+  go from right to left. Arabic, Khmer and the scripts of India take
+  [a plugin](https://vimutti77.github.io/kradat/guides/drawing.html#languages).
+- **No dependencies.** `npm install` gets one package.
 
 ## Install
 
@@ -18,13 +22,14 @@ in Bun, Node.js and browsers.
 npm install kradat
 ```
 
-It needs Bun, Node.js 20 or a browser from the middle of 2023, or later ones. The types are for TypeScript 5.7
-or later. Until version 1.0, the API can still change. The [roadmap](docs/roadmap.md) says what comes next.
+It needs Bun, Node.js 22 or a browser from the middle of 2023, or later ones. The types are for TypeScript 5.7
+or later. Until version 1.0, the API can still change. The
+[roadmap](https://vimutti77.github.io/kradat/reference/roadmap.html) says what comes next.
 
 ## Examples
 
-Kradat takes the bytes of a file and gives bytes back. [Where they come from](docs/documents.md#open-and-save)
-is up to you.
+Kradat takes the bytes of a file and gives bytes back.
+[Where they come from](https://vimutti77.github.io/kradat/guides/documents.html#open-and-save) is up to you.
 
 ### Create a document
 
@@ -47,8 +52,9 @@ page.drawText("Thank you for your order. Please pay within 30 days.", {
 const bytes = pdf.save();
 ```
 
-For other letters than Latin ones, [load a font](docs/drawing.md#font-files). A longer example is
-[an invoice with a table](docs/drawing.md#example-an-invoice-with-a-table):
+For other letters than Latin ones,
+[load a font](https://vimutti77.github.io/kradat/guides/drawing.html#font-files). A longer example is
+[an invoice with a table](https://vimutti77.github.io/kradat/guides/drawing.html#example-an-invoice-with-a-table):
 
 <img src="docs/images/invoice.png" width="833" alt="An invoice with a logo, a table and a total">
 
@@ -114,6 +120,7 @@ it, or only through its low-level objects.
 | Fill in and flatten forms         | ✓       | ✓                | ✓                  | ✓                         | –                  | –              |
 | Add form fields                   | ✓       | ✓                | ✓                  | ✓                         | ✓                  | ✓              |
 | Read text and its positions       | ✓       | ✓                | –                  | in pieces                 | –                  | –              |
+| Get images out of a document      | ✓       | –                | –                  | –                         | –                  | –              |
 | Open files with a password        | ✓       | ✓                | –                  | ✓                         | –                  | –              |
 | Protect with a password           | AES-256 | AES-256          | –                  | AES-256                   | AES-256            | RC4            |
 | Save only what changed            | ✓       | ✓                | –                  | ✓                         | –                  | –              |
@@ -127,11 +134,14 @@ it, or only through its low-level objects.
 | WOFF2 fonts                       | –       | –                | ✓                  | ✓                         | ✓                  | –              |
 | Draw SVG files                    | paths   | paths            | paths              | ✓                         | paths              | as a picture   |
 | Draw HTML                         | –       | –                | –                  | –                         | –                  | in browsers    |
-| PDF/A                             | –       | –                | –                  | ✓                         | ✓                  | –              |
-| Tags for screen readers           | –       | –                | –                  | –                         | ✓                  | –              |
+| PDF/A                             | ✓       | –                | –                  | ✓                         | ✓                  | –              |
+| Tags for screen readers           | ✓       | –                | –                  | –                         | ✓                  | –              |
+| Size in browsers, with fonts      | 146 KB  | 259 KB           | 502 KB             | 399 KB                    | 229 KB             | 131 KB         |
 
 Compared in December 2026, with LibPDF 0.5.4, pdf-lib 1.17.1, @cantoo/pdf-lib 2.11.1, PDFKit 0.21.0 and jsPDF 4.2.1.
-Signatures with Kradat take `@kradat/sign`, and Arabic takes `@kradat/plugin-harfbuzz`. Font files take one more
+The size is that of the code for writing with a font file, minified and compressed with gzip.
+With Kradat, signatures take `@kradat/sign`, PDF/A takes `@kradat/standards`, and Arabic takes
+`@kradat/plugin-harfbuzz`. Font files take one more
 package with the two pdf-libs.
 Is something wrong or out of date? [Tell us](https://github.com/vimutti77/kradat/issues).
 
@@ -143,25 +153,33 @@ Is something wrong or out of date? [Tell us](https://github.com/vimutti77/kradat
 
 ## Documentation
 
-**[API](docs/api.md)**: everything that there is, on one page
+**[Get started](https://vimutti77.github.io/kradat/get-started.html)**: make your first document, step by step
+
+**[API](https://vimutti77.github.io/kradat/reference/api.html)**: everything that there is, on one page
 
 Guides:
 
-- [Documents and pages](docs/documents.md): open, save, merge, split, protect, bookmarks, attachments
-- [Drawing](docs/drawing.md): text and fonts, shapes, images, stamps, layers
-- [Reading text](docs/reading-text.md): extract and find text, with its positions
-- [Links and comments](docs/annotations.md): add, read, change and flatten them
-- [Forms](docs/forms.md): fill in, add, read and flatten fields
-- [Signatures](docs/signatures.md): sign with a certificate, and check who has signed
+- [Documents and pages](https://vimutti77.github.io/kradat/guides/documents.html): open, save, merge, split, number, protect, bookmarks, attachments
+- [Drawing](https://vimutti77.github.io/kradat/guides/drawing.html): text and fonts, shapes, images, stamps, layers
+- [Reading text and images](https://vimutti77.github.io/kradat/guides/reading-text.html): extract and find text, with its positions, and get images
+- [Links and comments](https://vimutti77.github.io/kradat/guides/annotations.html): add, read, change and flatten them
+- [Forms](https://vimutti77.github.io/kradat/guides/forms.html): fill in, add, read and flatten fields
+- [Tags for screen readers](https://vimutti77.github.io/kradat/guides/accessibility.html): say what is a title, a list or a table
+- [Signatures](https://vimutti77.github.io/kradat/guides/signatures.html): sign with a certificate, and check who has signed
+- [PDF/A](https://vimutti77.github.io/kradat/guides/pdf-a.html): documents to keep, and invoices for people and computers
 
-| Package                                                             | What it is for                 |
-| ------------------------------------------------------------------- | ------------------------------ |
-| `kradat`                                                            | Everything but the three below |
-| [`@kradat/sign`](packages/sign/README.md)                           | Digital signatures             |
-| [`@kradat/plugin-harfbuzz`](packages/plugin-harfbuzz/README.md)     | Arabic, Khmer, Hindi and more  |
-| [`@kradat/plugin-thai-break`](packages/plugin-thai-break/README.md) | Better line endings in Thai    |
+| Package                                                             | What it is for                |
+| ------------------------------------------------------------------- | ----------------------------- |
+| `kradat`                                                            | Everything but the four below |
+| [`@kradat/sign`](packages/sign/README.md)                           | Digital signatures            |
+| [`@kradat/standards`](packages/standards/README.md)                 | PDF/A: documents to keep      |
+| [`@kradat/plugin-harfbuzz`](packages/plugin-harfbuzz/README.md)     | Arabic, Khmer, Hindi and more |
+| [`@kradat/plugin-thai-break`](packages/plugin-thai-break/README.md) | Better line endings in Thai   |
 
 To work on Kradat itself, see [AGENTS.md](AGENTS.md) and the [roadmap](docs/roadmap.md).
+
+<!-- sponsors, written by `bun run sponsors` -->
+<!-- end of sponsors -->
 
 ## License
 
