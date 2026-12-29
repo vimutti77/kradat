@@ -1,7 +1,14 @@
-import { PdfError } from "../syntax/errors";
+import { PdfError, reportValue } from "../syntax/errors";
 import { PdfDict, PdfName, type PdfRef, PdfStream } from "../syntax/values";
-import type { Color } from "./color";
-import { type BlendMode, ContentWriter, type DrawingState, Resources } from "./content";
+import { type Color, componentsOf } from "./color";
+import {
+  type BlendMode,
+  ContentWriter,
+  type DrawingState,
+  findNoPlace,
+  PlaceError,
+  Resources,
+} from "./content";
 import type { DrawingContext } from "./context";
 import { drawLayout, gradientBoxes, linksOf, partsOf, type TextLink } from "./draw-text";
 import { type Gradient, isGradient, PlacedGradient } from "./gradient";
@@ -12,6 +19,7 @@ import { isPattern, type Pattern, patternDict } from "./pattern";
 import { setColor, setStroke } from "./stroke";
 import { type DrawingKind, PdfTag, type TaggedContent, type TaggedOptions } from "./tags";
 import { layoutText, type TextContent, type TextLayout, type TextOptions } from "./text-layout";
+import { opacityOf, strokeOf } from "./values";
 
 /** What all drawings have in common. */
 export interface DrawOptions extends TaggedOptions {
@@ -286,14 +294,18 @@ export abstract class Canvas {
 
     const matrix = this.paint("text", options, target => {
       drawLayout(target, context.fonts, layout, x, top, {
-        color: color => setColor(target, context.gradients, placed(color), "fill"),
-        outline: line => setStroke(target, context.gradients, line, placed(line.stroke)),
+        color: color => setColor(target, context, placed(color), "fill"),
+        outline: line => setStroke(target, context, line, placed(line.stroke)),
       });
 
       const left = Math.min(0, ...layout.lines.map(line => line.x));
 
       return { x: x + left, y: top, width: layout.width, height: layout.height };
     });
+
+    if (!matrix) {
+      return;
+    }
 
     for (const link of linksOf(layout, x, top)) {
       this.placeLink({
@@ -326,7 +338,9 @@ export abstract class Canvas {
     const [rx, ry] = [radiusX ?? radius, radiusY ?? radius];
 
     if (rx === undefined || ry === undefined) {
-      throw new PdfError("invalid-use", "An ellipse needs a radius, or both radiusX and radiusY");
+      reportValue(this.context, NO_RADIUS, LEFT_OUT);
+
+      return;
     }
 
     this.paint("shape", { x, y, ...options }, target =>
@@ -335,15 +349,16 @@ export abstract class Canvas {
   }
 
   /** Draw a line from one point to another. */
-  drawLine({ from, to, ...options }: LineOptions): void {
-    const { gradients } = this.context;
-    const { stroke = "#000", strokeWidth } = options;
+  drawLine({ from, to, ...given }: LineOptions): void {
+    const { context } = this;
 
-    this.paint("shape", options, target => {
+    this.paint("shape", given, target => {
+      const options = strokeOf(given, context);
+      const { stroke = "#000", strokeWidth } = options;
       const box = grow(boxAround([from, to]), strokeWidth);
-      const color = isGradient(stroke) ? gradients.place(stroke, box) : stroke;
+      const color = isGradient(stroke) ? context.gradients.place(stroke, box) : stroke;
 
-      setStroke(target, gradients, options, color ?? "#000");
+      setStroke(target, context, options, color ?? "#000");
       new PathWriter(target.out).move(from.x, from.y).line(to.x, to.y);
       target.out.op("S");
 
@@ -358,6 +373,7 @@ export abstract class Canvas {
    */
   drawPath(path: string, options: PathOptions = {}): void {
     const { x = 0, y = 0, scale = 1 } = options;
+    const outline = this.outlineOf(path);
 
     this.paint("shape", { ...options, x, y }, target => {
       const matrix = Matrix.scale(scale).then(Matrix.translate(x, y));
@@ -367,10 +383,31 @@ export abstract class Canvas {
       }
 
       const inside = { ...target, matrix: matrix.then(target.matrix) };
-      const box = this.drawShape(inside, options, writer => writer.svg(path));
+      const box = this.drawShape(inside, options, outline);
 
-      return matrix.applyToBox(box);
+      return box && matrix.applyToBox(box);
     });
+  }
+
+  /** What writes the path of an SVG, or as much of it as can be read. */
+  private outlineOf(path: string): (writer: PathWriter) => void {
+    // With a gradient, it is written more than once
+    let isKnown = false;
+
+    return writer => {
+      try {
+        writer.svg(path);
+      } catch (error) {
+        if (!(error instanceof PdfError) || error instanceof PlaceError) {
+          throw error;
+        }
+
+        if (!isKnown) {
+          isKnown = true;
+          this.context.report(error, [error.message], ". It is drawn up to there, as in browsers");
+        }
+      }
+    };
   }
 
   /**
@@ -380,13 +417,36 @@ export abstract class Canvas {
    * what `PdfImage.load()` gives
    */
   drawImage(image: PdfImage | Uint8Array | ArrayBuffer, placement: Placement): Box {
-    const loaded = image instanceof PdfImage ? image : PdfImage.load(image, this.context.plugins);
+    const loaded = image instanceof PdfImage ? image : this.loadImage(image);
+
+    if (!loaded) {
+      const { x, y, width, height } = placement;
+
+      // The space for it stays as empty as it can be known
+      return { x, y, width: width ?? height ?? 0, height: height ?? width ?? 0 };
+    }
+
     const { width, height } = loaded;
 
     return this.drawObject(
       { ref: this.context.images.get(loaded), width, height, toUnit: loaded.toUnit },
       placement,
     );
+  }
+
+  /** Read an image. Many come from users, so one that is damaged is no reason to stop. */
+  private loadImage(file: Uint8Array | ArrayBuffer): PdfImage | undefined {
+    try {
+      return PdfImage.load(file, this.context.plugins);
+    } catch (error) {
+      if (!(error instanceof PdfError)) {
+        throw error;
+      }
+
+      this.context.report(error, [error.message], ". The image is left out");
+
+      return undefined;
+    }
   }
 
   /**
@@ -410,6 +470,17 @@ export abstract class Canvas {
       .then(Matrix.scale(scale))
       .then(Matrix.rotate(rotate))
       .then(Matrix.translate(x, y));
+    const noPlace = findNoPlace(matrix.toArray());
+
+    if (noPlace !== undefined) {
+      this.leaveOut(new PlaceError(noPlace));
+      this.drawNowhere(draw);
+
+      return;
+    }
+
+    // Before anything is written, so that nothing is left of it if there is an error
+    const frame = clip === undefined ? undefined : this.clipOf(clip);
     const above = this.group;
     const target = this.current;
     const { out, resources } = target;
@@ -430,16 +501,11 @@ export abstract class Canvas {
       out.transform(matrix);
     }
 
-    if (clip !== undefined) {
-      const path = new PathWriter(out);
-
-      if (typeof clip === "string") {
-        path.svg(clip);
-      } else {
-        path.rectangle(clip.x, clip.y, clip.width, clip.height, clip.radius);
-      }
-
-      out.op(clipRule === "evenodd" ? "W*" : "W").op("n");
+    if (frame) {
+      out
+        .raw(frame)
+        .op(clipRule === "evenodd" ? "W*" : "W")
+        .op("n");
     }
 
     const inside = isMixed
@@ -499,6 +565,64 @@ export abstract class Canvas {
     }
   }
 
+  /** The outline of what a group shows. Undefined for all of it, if nobody can say what the outline is. */
+  private clipOf(clip: NonNullable<GroupOptions["clip"]>): Uint8Array | undefined {
+    const out = new ContentWriter();
+    const path = new PathWriter(out);
+
+    try {
+      if (typeof clip === "string") {
+        path.svg(clip);
+      } else {
+        path.rectangle(clip.x, clip.y, clip.width, clip.height, clip.radius);
+      }
+    } catch (error) {
+      if (!(error instanceof PdfError)) {
+        throw error;
+      }
+
+      this.context.report(error, [error.message], ". Nothing is cut off");
+
+      return undefined;
+    }
+
+    return out.bytes;
+  }
+
+  /**
+   * Tell about something that cannot be drawn as it should be, for packages that draw. This throws
+   * the error during development, and otherwise is a warning. If the caller has `onError`, that
+   * decides instead.
+   *
+   * @param error What is wrong
+   * @param outcome What the warning says besides, about how it went on, such as ". It is left out"
+   */
+  report(error: PdfError, outcome = ""): void {
+    this.context.report(error, [error.message], outcome);
+  }
+
+  /** Run what draws a group that has no place, because it can do more than that. */
+  private drawNowhere(draw: (canvas: this) => void): void {
+    const above = this.group;
+
+    this.group = decoration(newTarget(), Matrix.identity, undefined);
+
+    try {
+      draw(this);
+    } finally {
+      this.group = above;
+    }
+  }
+
+  /** Go on without something that has no place. Other errors are a reason to stop. */
+  private leaveOut(error: unknown): void {
+    if (!(error instanceof PlaceError)) {
+      throw error;
+    }
+
+    this.context.report(error, [error.message], LEFT_OUT);
+  }
+
   /** @internal Draw an object, and give the box that it takes. */
   protected drawObject(object: Drawable, placement: Placement): Box {
     const { x, y, fit = "contain" } = placement;
@@ -526,6 +650,11 @@ export abstract class Canvas {
 
       return shown;
     });
+
+    if (!matrix) {
+      return shown;
+    }
+
     const layers = this.group?.layers ?? [];
     const toCanvas = Matrix.scale(box.width / object.width, box.height / object.height)
       .then(Matrix.translate(box.x, box.y))
@@ -548,13 +677,13 @@ export abstract class Canvas {
 
   /**
    * Draw something that leaves the state as it was. The function gives the box that it is in, and this
-   * one what turns its units into those of the canvas.
+   * one what turns its units into those of the canvas. Both give undefined if there is nothing to draw.
    */
   private paint(
     kind: DrawingKind,
     options: DrawOptions & Partial<Point>,
-    draw: (target: DrawingTarget) => Box,
-  ): Matrix {
+    draw: (target: DrawingTarget) => Box | undefined,
+  ): Matrix | undefined {
     const { x = 0, y = 0, rotate = 0 } = options;
     const { current } = this;
     const { marks, resources } = current;
@@ -566,7 +695,7 @@ export abstract class Canvas {
     const out = marks ? new ContentWriter() : current.out;
     const { length } = out;
     const target = { out, resources, matrix: rotate === 0 ? toContent : turn.then(toContent) };
-    let box: Box;
+    let box: Box | undefined;
 
     try {
       out.op("q");
@@ -581,7 +710,15 @@ export abstract class Canvas {
     } catch (error) {
       // Half a drawing would change how the next ones look
       out.cut(length);
-      throw error;
+      this.leaveOut(error);
+
+      return undefined;
+    }
+
+    if (!box) {
+      out.cut(length);
+
+      return undefined;
     }
 
     if (marks) {
@@ -605,11 +742,9 @@ export abstract class Canvas {
 
   private setState(
     { out, resources }: DrawingTarget,
-    { opacity, blend, mask }: DrawingState,
+    { blend, mask, ...state }: DrawingState,
   ): void {
-    if (opacity !== undefined && !(opacity >= 0 && opacity <= 1)) {
-      throw new PdfError("invalid-use", `The opacity goes from 0 to 1, not ${opacity}`);
-    }
+    const opacity = opacityOf(state.opacity, this.context);
 
     if ((opacity ?? 1) !== 1 || (blend ?? "normal") !== "normal" || mask) {
       const ref = this.context.states.get({ opacity, blend, mask });
@@ -641,31 +776,39 @@ export abstract class Canvas {
     return ref;
   }
 
-  /** Draw the area and the line of an outline (8.5.3). Gives the box that it is in. */
+  /** Draw the area and the line of an outline (8.5.3). Gives the box that it is in, if there is anything. */
   private drawShape(
     target: DrawingTarget,
-    options: ShapeOptions & { fillRule?: "nonzero" | "evenodd" },
+    given: ShapeOptions & { fillRule?: "nonzero" | "evenodd" },
     outline: (path: PathWriter) => void,
-  ): Box {
+  ): Box | undefined {
     const { out, resources } = target;
-    const { gradients } = this.context;
+    const { context } = this;
+    const { gradients } = context;
+    const options = given.stroke ? strokeOf(given, context) : given;
     const { strokeWidth, fillRule } = options;
     const evenOdd = fillRule === "evenodd" ? "*" : "";
     // Colors come before the outline, and a gradient has to know where that is
     const placeIn = (color: Color | Gradient | undefined, line = 0) =>
       color && isGradient(color) ? gradients.place(color, grow(boxOf(outline), line)) : color;
-    const given = options.fill ?? (options.stroke ? undefined : "#000");
+    const area = options.fill ?? (options.stroke ? undefined : "#000");
     const stroke = placeIn(options.stroke, strokeWidth ?? 1);
     let fill =
-      given && isPattern(given)
-        ? this.addPattern(given, target.matrix, boxOf(outline))
-        : placeIn(given);
+      area && isPattern(area)
+        ? this.addPattern(area, target.matrix, boxOf(outline))
+        : placeIn(area);
 
     if (fill instanceof PlacedGradient) {
       // A gradient has no edge of its own, so it needs a frame (8.7.4.2)
       const frame = new PathWriter(out.op("q"));
 
       outline(frame);
+
+      // Without a frame, it would go over all of the page
+      if (frame.isEmpty) {
+        return undefined;
+      }
+
       out.op(`W${evenOdd}`).op("n");
       out
         .transform(fill.matrix)
@@ -684,16 +827,21 @@ export abstract class Canvas {
     }
 
     if (fill) {
-      setColor(target, gradients, fill, "fill");
+      setColor(target, context, fill, "fill");
     }
 
     if (stroke) {
-      setStroke(target, gradients, options, stroke);
+      setStroke(target, context, options, stroke);
     }
 
     const path = new PathWriter(out);
 
     outline(path);
+
+    if (path.isEmpty) {
+      return undefined;
+    }
+
     out.op(fill && stroke ? `B${evenOdd}` : fill ? `f${evenOdd}` : "S");
 
     return stroke ? grow(path.box, strokeWidth) : path.box;
@@ -708,7 +856,7 @@ export abstract class Canvas {
   private addPattern(pattern: Pattern, toContent: Matrix, shape: Box): PdfRef | undefined {
     const { tile, width, height, x = 0, y = 0 } = pattern;
 
-    if (!(width > 0 && height > 0)) {
+    if (!(width > 0 && height > 0 && width < Infinity && height < Infinity)) {
       const message = `A tile cannot be ${width} × ${height} large`;
 
       this.context.report(new PdfError("invalid-use", message), [message], ". It is left out");
@@ -765,6 +913,10 @@ export function sizeFor(
 
 const isLayout = (content: TextContent | TextLayout): content is TextLayout =>
   typeof content === "object" && "lines" in content;
+
+export const NO_RADIUS = "An ellipse needs a radius, or both radiusX and radiusY";
+
+const LEFT_OUT = ". The drawing is left out";
 
 /** The gradients of a text, with what each goes over. Undefined for those without colors */
 type TextGradients = Map<Gradient, PlacedGradient | undefined>;

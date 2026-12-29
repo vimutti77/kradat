@@ -1,0 +1,65 @@
+/** What takes the place of values that cannot be. They often come from data, so production goes on. */
+
+import { type Reporter, reportValue } from "../syntax/errors";
+import type { StrokeOptions } from "./canvas";
+
+export function opacityOf(opacity: number | undefined, reporter: Reporter): number | undefined {
+  if (opacity === undefined || (opacity >= 0 && opacity <= 1)) {
+    return opacity;
+  }
+
+  const nearest = opacity < 0 ? 0 : 1;
+
+  reportValue(
+    reporter,
+    `The opacity goes from 0 to 1, not ${opacity}`,
+    `. It is ${nearest} instead`,
+  );
+
+  return nearest;
+}
+
+/** The options for a line, with a width and dashes that viewers can draw. */
+export function strokeOf<T extends StrokeOptions>(options: T, reporter: Reporter): T {
+  const { strokeWidth = 1, miterLimit = 10, dash } = options;
+  let result = options;
+
+  if (!(strokeWidth >= 0)) {
+    reportValue(reporter, `A line cannot be ${strokeWidth} wide`, ". It is 1 wide instead");
+    result = { ...result, strokeWidth: 1 };
+  }
+
+  if (!(miterLimit >= 1 && miterLimit < Infinity)) {
+    reportValue(
+      reporter,
+      `The limit of a miter is 1 or more, not ${miterLimit}`,
+      ". It is 10 instead",
+    );
+    result = { ...result, miterLimit: undefined };
+  }
+
+  if (
+    dash?.length &&
+    (dash.some(item => !(item >= 0 && item < Infinity)) || dash.every(item => item === 0))
+  ) {
+    reportValue(reporter, `Not lengths of dashes: ${dash.join(", ")}`, ". The line has no gaps");
+    result = { ...result, dash: undefined };
+  }
+
+  return result;
+}
+
+/** The size of a text */
+export function textSizeOf(size: number, reporter: Reporter): number {
+  if (size > 0 && size < Infinity) {
+    return size;
+  }
+
+  reportValue(
+    reporter,
+    `The size of text has to be more than 0, not ${size}`,
+    ". It is 12 instead",
+  );
+
+  return 12;
+}

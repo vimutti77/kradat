@@ -310,7 +310,7 @@ describe("Links in comments", () => {
     stamp.drawText("ab", { x: 0, y: 0, link });
     page.annotations.addStamp(stamp, { x: 0, y: 0 });
 
-    expect([...page.annotations].map(({ type }) => type)).toEqual(["textBox", "stamp"]);
+    expect([...page.annotations].map(({ type }) => type)).toEqual(["FreeText", "Stamp"]);
     expect(warnings).toHaveLength(1);
     expect(warnings[0]).toContain("cannot have links");
 

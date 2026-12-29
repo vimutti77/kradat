@@ -1,6 +1,6 @@
 import { bytesOf, textOf } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
-import { type Color, PdfDocument, toDict } from "kradat";
+import { type Color, PdfDocument, PdfError, toDict } from "kradat";
 
 import { contentOf, newPage, svgOf } from "./drawn";
 import { drawSvg, Svg, type SvgOptions } from "./index";
@@ -15,6 +15,48 @@ function placed(options: SvgOptions): string[] {
 
   return contentOf(page);
 }
+
+describe("Files that cannot be drawn", () => {
+  const levels = Array.from({ length: 5 }, (_, i) => {
+    const inner = i
+      ? `<use href="#g${i - 1}"/>`.repeat(10)
+      : `<path d="M0 0${"h1".repeat(5000)}"/>`;
+
+    return `<g id="g${i}">${inner}</g>`;
+  });
+  const MANY = `<svg><rect width="7" height="8"/><defs>${levels.join("")}</defs>
+    <use href="#g4" x="1" opacity="0.5"/></svg>`;
+
+  it("are an error during development", () => {
+    // Tests count as that
+    expect(() => drawSvg(newPage(), "<html/>", { x: 0, y: 0 })).toThrow("Not an SVG file");
+    expect(() => drawSvg(newPage(), MANY, { x: 0, y: 0 })).toThrow("too many copies");
+  });
+
+  it("are left out otherwise, as far as they cannot be drawn", () => {
+    const errors: PdfError[] = [];
+    const pdf = PdfDocument.create({ onError: error => errors.push(error) });
+    const [page, other] = [pdf.addPage(), pdf.addPage()];
+
+    expect(drawSvg(page, "<html/>", { x: 5, y: 6, width: 7 })).toEqual({
+      ...{ x: 5, y: 6, width: 7, height: 7 },
+    });
+    expect(contentOf(page)).toEqual([]);
+
+    drawSvg(other, MANY, { x: 0, y: 0 });
+    expect(contentOf(other)).toContain("[0 0 7 8] f");
+    expect(errors.map(({ code }) => code)).toEqual(["invalid-file", "too-large"]);
+
+    // What comes after it is where it should be
+    const at = { x: 20, y: 30 };
+
+    other.drawText("After it", at);
+
+    const [line] = PdfDocument.load(pdf.save()).pages[1].readText().lines;
+
+    expect([line.text, Math.round(line.box.x)]).toEqual(["After it", at.x]);
+  });
+});
 
 describe("drawSvg", () => {
   it("draws a file at a place, as large as it says", () => {

@@ -5,14 +5,23 @@ import { PdfError } from "../syntax/errors";
 import { serialize } from "../syntax/serialize";
 import type { ObjectStore } from "../syntax/store";
 import { PdfDict, PdfName, PdfRef, type PdfValue } from "../syntax/values";
-import { type Color, componentsOf } from "./color";
 import type { Matrix } from "./matrix";
+
+/** Something has no place, usually because of a calculation with something undefined. */
+export class PlaceError extends PdfError {
+  constructor(value: number) {
+    super("invalid-use", `Not a position or size: ${value}`);
+  }
+}
+
+/** Gives the first number that is not a position or size. */
+export const findNoPlace = (values: readonly number[]): number | undefined =>
+  values.find(value => !(Math.abs(value) < 1e15));
 
 /** A number with as many digits as make a difference, and never with an exponent. */
 export function formatCoordinate(value: number): string {
-  // Usually the result of a calculation with something undefined
   if (!(Math.abs(value) < 1e15)) {
-    throw new PdfError("invalid-use", `Not a position or size: ${value}`);
+    throw new PlaceError(value);
   }
 
   return String(Number.isInteger(value) ? value : Math.round(value * 1e4) / 1e4 || 0);
@@ -147,9 +156,8 @@ export class ContentWriter {
     return this.op(space, "/Pattern").op(color, `/${name}`);
   }
 
-  /** Set the color for areas or for lines. */
-  color(color: Color, use: "fill" | "stroke"): this {
-    const components = componentsOf(color);
+  /** Set the color for areas or for lines, by its components. */
+  color(components: readonly number[], use: "fill" | "stroke"): this {
     const operator = { 1: "g", 3: "rg", 4: "k" }[components.length] ?? "g";
 
     return this.op(use === "fill" ? operator : operator.toUpperCase(), ...components);
@@ -157,7 +165,14 @@ export class ContentWriter {
 }
 
 /** The factors of a matrix need more digits than positions, because they are multiplied by them */
-const roundFactor = (value: number): number => Math.round(value * 1e8) / 1e8 || 0;
+function roundFactor(value: number): number {
+  // As 0, it would be a drawing that nobody can see, and nobody hears of
+  if (!Number.isFinite(value)) {
+    throw new PlaceError(value);
+  }
+
+  return Math.round(value * 1e8) / 1e8 || 0;
+}
 
 /** A matrix for a dictionary, with as many digits as make a difference. */
 export const roundMatrix = ({ a, b, c, d, e, f }: Matrix): number[] => [

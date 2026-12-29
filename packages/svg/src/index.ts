@@ -1,4 +1,12 @@
-import { type Box, type Canvas, type Color, type FontChoice, Matrix, type Placement } from "kradat";
+import {
+  type Box,
+  type Canvas,
+  type Color,
+  type FontChoice,
+  Matrix,
+  PdfError,
+  type Placement,
+} from "kradat";
 
 import { Painter } from "./draw";
 import { Svg } from "./svg-file";
@@ -19,7 +27,8 @@ export interface SvgOptions extends Placement {
 
 /**
  * Draw an SVG file. Without a size, it is as large as the file says, where 96 pixels are an inch.
- * Gives the box that it takes.
+ * Gives the box that it takes. A file that cannot be read is left out in production, as with
+ * `drawImage()`.
  *
  * @param canvas A page, a stamp, or what `drawGroup()` gives
  * @param file The bytes of the file, the text in it, or what `Svg.load()` has given
@@ -32,8 +41,16 @@ export function drawSvg(
   file: Svg | string | Uint8Array | ArrayBuffer,
   { font, fonts = {}, color = "#000", ...placement }: SvgOptions,
 ): Box {
-  const svg = file instanceof Svg ? file : Svg.load(file);
   const { x, y, rotate, opacity, blend, alt, fit = "contain" } = placement;
+  const svg = file instanceof Svg ? file : load(canvas, file);
+
+  if (!svg) {
+    const { width, height } = placement;
+
+    // The space for it stays as empty as it can be known
+    return { x, y, width: width ?? height ?? 0, height: height ?? width ?? 0 };
+  }
+
   const ratio = svg.width / svg.height;
   const width = placement.width ?? (placement.height ?? svg.height) * ratio;
   const height = placement.height ?? width / ratio;
@@ -61,13 +78,35 @@ export function drawSvg(
       );
 
       group.drawGroup({ transform }, () => {
-        new Painter(canvas, svg, { color, fonts: { usual: font, named: fonts } }).drawRoot({
-          ...{ x: 0, y: 0 },
-          ...size,
-        });
+        const painter = new Painter(canvas, svg, { color, fonts: { usual: font, named: fonts } });
+
+        try {
+          painter.drawRoot({ x: 0, y: 0, ...size });
+        } catch (error) {
+          if (!(error instanceof PdfError) || error.code !== "too-large") {
+            throw error;
+          }
+
+          canvas.report(error, ". It is drawn up to there");
+        }
       });
     },
   );
 
   return fit === "cover" ? { x, y, width, height } : box;
+}
+
+/** Read a file. Many come from users, so one that is damaged is no reason to stop. */
+function load(canvas: Canvas, file: string | Uint8Array | ArrayBuffer): Svg | undefined {
+  try {
+    return Svg.load(file);
+  } catch (error) {
+    if (!(error instanceof PdfError)) {
+      throw error;
+    }
+
+    canvas.report(error, ". The picture is left out");
+
+    return undefined;
+  }
 }
