@@ -417,6 +417,24 @@ describe("Files of images", () => {
     expect([bits, rows]).toEqual([1, [[0b11000111]]]);
   });
 
+  it("have white rows where those of fax pictures are missing, with a warning", () => {
+    const told: string[] = [];
+    // Two white and three black pixels, and then nothing changes. There is no second row
+    const image = imageOf([0b00101111, 0b01000000], {
+      Filter: name("CCITTFaxDecode"),
+      DecodeParms: new PdfDict({ K: -1, Columns: 8 }),
+      Width: 8,
+    });
+    const file = imageFile(image, undefined, (error, outcome, isWarning) =>
+      told.push(`${isWarning} ${error.message}${outcome}`),
+    );
+
+    expect(readPngFile(file!.data).rows).toEqual([[0b11000111], [0xff]]);
+    expect(told).toEqual([
+      "true Rows of a fax picture are damaged or missing\nThe file has the rest of the picture",
+    ]);
+  });
+
   // Three bytes took a minute and 10 GB of memory
   it("do not take all memory if their size is wrong", () => {
     const start = performance.now();

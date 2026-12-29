@@ -388,7 +388,10 @@ function readSamples(
     const columns = Math.max(1, filter.params?.number("Columns") ?? 1728);
 
     samples = placeFor(rowSize(columns, 1) * height).fill(0xff);
-    decodeFax(data, filter.params, columns, samples);
+
+    if (!decodeFax(data, filter.params, columns, samples).isWhole) {
+      problems.push(new PdfError("invalid-file", "Rows of a fax picture are damaged or missing"));
+    }
 
     if (rowSize(columns, 1) !== rowSize(width, 1)) {
       samples = cropRows(samples, rowSize(columns, 1), rowSize(width, 1), height);

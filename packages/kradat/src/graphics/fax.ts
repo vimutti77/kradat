@@ -125,19 +125,25 @@ function readRun(bits: Bits, table: Uint32Array): number {
   }
 }
 
+export interface FaxResult {
+  /** Where the data goes on behind the picture */
+  end: number;
+  /** Whether no row is damaged or missing. If the data says itself that it ends early, none is */
+  isWhole: boolean;
+}
+
 /**
  * Paint the pixels in one bit each, where 0 is black, as in other pictures of PDF files. Rows that are
  * damaged or missing are white from there on.
  *
  * @param pixels All white, with as many rows as there are
- * @returns Where the data goes on behind the picture
  */
 export function decodeFax(
   data: Uint8Array,
   params: PdfDict | undefined,
   columns: number,
   pixels: Uint8Array,
-): number {
+): FaxResult {
   tables ??= { white: runs(WHITE), black: runs(BLACK), modes: tableOf(MODES) };
 
   const { white, black, modes } = tables;
@@ -148,8 +154,14 @@ export function decodeFax(
   const bits = new Bits(data);
   /** Where the color changes in the row above, and in this one. The first change is to black */
   let above: number[] = [];
+  let isWhole = true;
 
-  for (let y = 0; y < height && !bits.isAtEnd; y++) {
+  for (let y = 0; y < height; y++) {
+    if (bits.isAtEnd) {
+      isWhole = false;
+      break;
+    }
+
     if (isAligned) {
       bits.align();
     }
@@ -164,19 +176,31 @@ export function decodeFax(
         break;
       }
 
+      if (bits.isAtEnd) {
+        isWhole = false;
+        break;
+      }
+
       isPlain ||= ends.isPlain;
     } else if (bits.peek(12) === 1) {
       break;
     }
 
     const row: number[] = [];
-    const isWhole = isPlain
+    const isWholeRow = isPlain
       ? readPlainRow(bits, columns, row, white, black)
       : readRowFromAbove(bits, columns, above, row, { white, black, modes });
 
+    if (!isWholeRow && row.length % 2) {
+      // Nobody knows where the last black part ends
+      row.pop();
+    }
+
     paint(pixels, y * size, columns, row);
 
-    if (!isWhole) {
+    if (!isWholeRow) {
+      isWhole = false;
+
       // Only the ends of lines tell where the next one starts
       if (kind < 0 || !findLineEnd(bits)) {
         break;
@@ -199,7 +223,7 @@ export function decodeFax(
 
   bits.align();
 
-  return bits.at >> 3;
+  return { end: bits.at >> 3, isWhole };
 }
 
 /** Skip the marks between lines. In the mixed form, the bit behind one tells how the line is written. */
@@ -229,7 +253,7 @@ function skipLineEnds(bits: Bits, isMixed: boolean): { count: number; isPlain: b
     }
   }
 
-  return { count: bits.isAtEnd ? 2 : count, isPlain };
+  return { count, isPlain };
 }
 
 /** Go to the next end of a line, behind something that is damaged. */

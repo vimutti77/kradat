@@ -4,7 +4,7 @@ import { PdfError } from "../syntax/errors";
 import { PdfDict } from "../syntax/values";
 import type { ArithmeticDecoder } from "./arithmetic";
 import { rowSize } from "./compress-pixels";
-import { decodeFax } from "./fax";
+import { decodeFax, type FaxResult } from "./fax";
 
 /** What every picture can take, and what none can. A page of A4 with 1200 dpi has 2 ** 27 pixels */
 const SMALL = 2 ** 26;
@@ -316,20 +316,20 @@ export function decodeRefinement(
 
 const FAX = new PdfDict({ K: -1, BlackIs1: true });
 
-/** A picture in the form of fax machines. Gives where the data goes on behind it. */
-export function decodeFaxBitmap(data: Uint8Array, bitmap: Bitmap): number {
+/** A picture in the form of fax machines. */
+export function decodeFaxBitmap(data: Uint8Array, bitmap: Bitmap): FaxResult {
   const { width, height } = bitmap;
 
   if (width === 0 || height === 0) {
-    return 0;
+    return { end: 0, isWhole: true };
   }
 
   const pixels = new Uint8Array(rowSize(width, 1) * height).fill(0xff);
-  const end = decodeFax(data, FAX, width, pixels);
+  const result = decodeFax(data, FAX, width, pixels);
 
   unpack(pixels, bitmap);
 
-  return end;
+  return result;
 }
 
 /** Fill a picture from rows with a bit for each pixel. */

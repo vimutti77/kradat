@@ -4,7 +4,11 @@ import { type DictEntries, PdfDict } from "../syntax/values";
 import { decodeFax } from "./fax";
 
 /** Decode codes that are written as bits, with spaces between them. `#` is black */
-function rowsOf(codes: string, height: number, params: DictEntries = {}): string[] {
+function read(
+  codes: string,
+  height: number,
+  params: DictEntries,
+): { rows: string[]; isWhole: boolean } {
   const bits = codes.replace(/\s/g, "");
   const data = Uint8Array.from(bits.match(/.{1,8}/g) ?? [], byte =>
     Number.parseInt(byte.padEnd(8, "0"), 2),
@@ -13,14 +17,18 @@ function rowsOf(codes: string, height: number, params: DictEntries = {}): string
   const size = Math.ceil(columns / 8);
   const pixels = new Uint8Array(size * height).fill(0xff);
 
-  decodeFax(data, new PdfDict(params), columns, pixels);
-
-  return Array.from({ length: height }, (_, y) =>
+  const { isWhole } = decodeFax(data, new PdfDict(params), columns, pixels);
+  const rows = Array.from({ length: height }, (_, y) =>
     Array.from({ length: columns }, (__, x) =>
       (pixels[y * size + (x >> 3)] >> (7 - (x & 7))) & 1 ? "." : "#",
     ).join(""),
   );
+
+  return { rows, isWhole };
 }
+
+const rowsOf = (codes: string, height: number, params: DictEntries = {}): string[] =>
+  read(codes, height, params).rows;
 
 const LINE_END = "000000000001";
 const PICTURE = ["........", "..###...", "..####..", "........"];
@@ -89,5 +97,34 @@ describe("Fax pictures", () => {
     const lines = [PLAIN[0], "0111 00000000 1", PLAIN[2], PLAIN[3]];
 
     expect(rowsOf(lines.map(line => LINE_END + line).join(""), 4)[2]).toBe(PICTURE[2]);
+  });
+
+  // It was black up to the end of the line
+  it("have no black part whose end is not there", () => {
+    expect(rowsOf("001 0111 10 1  1", 2, { K: -1 })).toEqual(["..###...", "........"]);
+    expect(rowsOf("0111", 1)).toEqual(["........"]);
+  });
+
+  it("tell if rows are damaged or missing", () => {
+    const isWhole = (lines: readonly string[], params: DictEntries = {}, height = 4): boolean =>
+      read(lines.join(""), height, params).isWhole;
+    const marked = PLAIN.map(line => LINE_END + line);
+    const mixed = PLAIN.map(line => `${LINE_END}1${line}`);
+    const pageEnd = LINE_END.repeat(6);
+
+    expect(isWhole(FROM_ABOVE, { K: -1 })).toBe(true);
+    expect(isWhole(PLAIN)).toBe(true);
+    expect(isWhole([...marked, pageEnd])).toBe(true);
+    expect(isWhole(mixed, { K: 4 })).toBe(true);
+
+    expect(isWhole(FROM_ABOVE.slice(0, 2), { K: -1 })).toBe(false);
+    expect(isWhole(PLAIN.slice(0, 2))).toBe(false);
+    // Nothing is behind the end of the last line
+    expect(isWhole([...marked.slice(0, 2), "0000", LINE_END])).toBe(false);
+    expect(isWhole([marked[0], `${LINE_END} 0111 00000000 1`, marked[2], marked[3]])).toBe(false);
+
+    // Here the size is wrong, and not the picture
+    expect(isWhole([...FROM_ABOVE, LINE_END, LINE_END], { K: -1 }, 9)).toBe(true);
+    expect(isWhole([...marked, pageEnd], {}, 9)).toBe(true);
   });
 });

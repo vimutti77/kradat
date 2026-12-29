@@ -535,6 +535,9 @@ describe("Segments of JBIG2 pictures", () => {
     // What is behind the end does not matter
     expect(problemOf([...whole, 13, 10, 0, 0], 4, 4)).toBeUndefined();
     expect(problemOf(whole.slice(0, -1), 4, 4)).toContain("ends too early");
+    expect(
+      problemOf([...page(8, 9), ...segment(1, 38, [], region(8, 9), 1, SMALL_FAX)], 8, 9),
+    ).toContain("rows are missing");
     // Even if there is nothing to see in the part that is left
     expect(
       problemOf([...page(4, 4), ...generic(1, ["....", "...."]).slice(0, -1)], 4, 4),

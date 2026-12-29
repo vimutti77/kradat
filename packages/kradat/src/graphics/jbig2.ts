@@ -531,7 +531,7 @@ class Picture {
       size,
       plane => {
         if (flags & 1) {
-          at += decodeFaxBitmap(reader.data.subarray(at), plane);
+          at += decodeFaxBitmap(reader.data.subarray(at), plane).end;
         } else {
           decodeGeneric(decoder, contexts, plane, options);
         }
@@ -594,7 +594,9 @@ function readGeneric(
   const start = reader.align();
 
   if (isFax) {
-    decodeFaxBitmap(reader.data.subarray(start), bitmap);
+    if (!decodeFaxBitmap(reader.data.subarray(start), bitmap).isWhole) {
+      throw damaged("rows are missing");
+    }
   } else {
     decodeGeneric(new ArithmeticDecoder(reader.data, start), pixelContexts(), bitmap, options);
   }
