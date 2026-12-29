@@ -113,8 +113,8 @@ by side in that order, and Chrome copies the words in the right order.
 
 ### Letters that are missing
 
-Mistakes should show up while you develop, and not stop your program later. So it depends on `NODE_ENV` what
-happens to letters that cannot be written as they should be:
+What happens to letters that cannot be written as they should be
+[depends on `NODE_ENV`](documents.md#what-is-no-reason-to-stop):
 
 |                                   | `development` and `test`  | `production`, or not set                  |
 | --------------------------------- | ------------------------- | ----------------------------------------- |
@@ -122,17 +122,21 @@ happens to letters that cannot be written as they should be:
 | Its writing system needs a plugin | The error `unsupported`   | Letters one by one, and a warning as well |
 
 Letters one by one are not joined, and some are in the wrong place. People can guess the words, but it does not
-look right. To decide yourself, and to send the warnings to your log:
+look right. To decide yourself, use `onError`. It hears of text that is drawn, and before anything of it is on the page.
+The `text` of the error has the letters:
 
 ```ts
 const pdf = PdfDocument.create({
-  missing: "box", // or "throw"
-  onMissing: ({ reason, text }) => console.warn(`${reason}: ${text}`),
+  onError: error => {
+    // An address with a box in it is of no use
+    if (error.code === "missing-glyph") {
+      throw error;
+    }
+
+    console.warn(error.message, error.text);
+  },
 });
 ```
-
-`PdfDocument.load()` has the same options, and they count for forms too. In a browser without a bundler, there
-is no `NODE_ENV`, so it is as in production.
 
 ### Paragraphs
 

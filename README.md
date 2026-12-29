@@ -132,14 +132,14 @@ it, or only through its low-level objects.
 | WOFF2 fonts                       | ✓       | –                | ✓                  | ✓                         | ✓                  | –              |
 | Draw SVG files                    | paths   | paths            | paths              | ✓                         | paths              | as a picture   |
 | Draw HTML                         | –       | –                | –                  | –                         | –                  | in browsers    |
-| PDF/A                             | –       | –                | –                  | ✓                         | ✓                  | –              |
-| Tags for screen readers           | –       | –                | –                  | –                         | ✓                  | –              |
-| Size in browsers, with fonts      | 129 KB  | 259 KB           | 502 KB             | 399 KB                    | 229 KB             | 131 KB         |
+| PDF/A                             | ✓       | –                | –                  | ✓                         | ✓                  | –              |
+| Tags for screen readers           | ✓       | –                | –                  | –                         | ✓                  | –              |
+| Size in browsers, with fonts      | 136 KB  | 259 KB           | 502 KB             | 399 KB                    | 229 KB             | 131 KB         |
 
 Compared in December 2026, with LibPDF 0.5.4, pdf-lib 1.17.1, @cantoo/pdf-lib 2.11.1, PDFKit 0.21.0 and jsPDF 4.2.1.
 The size is that of the code for writing with a font file, minified and compressed with gzip.
-Signatures with Kradat take `@kradat/sign`, Arabic takes `@kradat/plugin-harfbuzz`, and WOFF2 fonts take
-`@kradat/woff2`. Font files take one more package with the two pdf-libs.
+With Kradat, signatures take `@kradat/sign`, PDF/A takes `@kradat/standards`, WOFF2 fonts take `@kradat/woff2`, and
+Arabic takes `@kradat/plugin-harfbuzz`. Font files take one more package with the two pdf-libs.
 Is something wrong or out of date? [Tell us](https://github.com/vimutti77/kradat/issues).
 
 [libpdf]: https://github.com/LibPDF-js/core
@@ -161,12 +161,15 @@ Guides:
 - [Reading text](https://vimutti77.github.io/kradat/guides/reading-text.html): extract and find text, with its positions
 - [Links and comments](https://vimutti77.github.io/kradat/guides/annotations.html): add, read, change and flatten them
 - [Forms](https://vimutti77.github.io/kradat/guides/forms.html): fill in, add, read and flatten fields
+- [Tags for screen readers](https://vimutti77.github.io/kradat/guides/accessibility.html): say what is a title, a list or a table
 - [Signatures](https://vimutti77.github.io/kradat/guides/signatures.html): sign with a certificate, and check who has signed
+- [PDF/A](https://vimutti77.github.io/kradat/guides/pdf-a.html): documents to keep, and invoices for people and computers
 
 | Package                                                             | What it is for                |
 | ------------------------------------------------------------------- | ----------------------------- |
-| `kradat`                                                            | Everything but the four below |
+| `kradat`                                                            | Everything but the five below |
 | [`@kradat/sign`](packages/sign/README.md)                           | Digital signatures            |
+| [`@kradat/standards`](packages/standards/README.md)                 | PDF/A: documents to keep      |
 | [`@kradat/woff2`](packages/woff2/README.md)                         | Fonts in the format WOFF2     |
 | [`@kradat/plugin-harfbuzz`](packages/plugin-harfbuzz/README.md)     | Arabic, Khmer, Hindi and more |
 | [`@kradat/plugin-thai-break`](packages/plugin-thai-break/README.md) | Better line endings in Thai   |

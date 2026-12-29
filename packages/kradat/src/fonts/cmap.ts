@@ -94,6 +94,8 @@ export class CMap {
   });
   /** What this one adds to */
   base?: CMap;
+  /** Whether some of its ranges are longer than the format allows. Not every program reads them */
+  hasLongRanges = false;
 
   cidOf(code: number): number | undefined {
     return this.cids.get(code) ?? this.base?.cidOf(code);

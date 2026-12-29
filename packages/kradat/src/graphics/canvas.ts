@@ -7,10 +7,11 @@ import { drawLayout } from "./draw-text";
 import { PdfImage } from "./image";
 import { type Box, Matrix, type Point } from "./matrix";
 import { PathWriter } from "./path";
+import type { DrawingKind, PdfTag, TaggedContent, TaggedOptions } from "./tags";
 import { layoutText, type TextContent, type TextLayout, type TextOptions } from "./text-layout";
 
 /** What all drawings have in common. */
-export interface DrawOptions {
+export interface DrawOptions extends TaggedOptions {
   /** From 0 for invisible to 1 */
   opacity?: number;
   /** How colors mix with what is behind them, as in CSS */
@@ -99,6 +100,8 @@ export interface GroupOptions extends DrawOptions, Partial<Point> {
 export interface DrawingTarget {
   out: ContentWriter;
   resources: Resources;
+  /** Marks what has a tag. Not in documents without tags, and not in stamps: those are drawn often */
+  marks?: TaggedContent;
 }
 
 /** An object that can be drawn at any size */
@@ -117,8 +120,8 @@ export interface Drawable {
 export abstract class Canvas {
   abstract readonly width: number;
   abstract readonly height: number;
-  /** Where a group draws to, and what its units are */
-  private group: { target: DrawingTarget; matrix: Matrix } | undefined;
+  /** Where a group draws to, what its units are, and which tag it has */
+  private group: { target: DrawingTarget; matrix: Matrix; tag: PdfTag | undefined } | undefined;
 
   constructor(
     /** @internal */
@@ -140,17 +143,23 @@ export abstract class Canvas {
     const { x, y, baseline } = options;
     const top = baseline ? y - (layout.lines[0]?.baseline ?? 0) : y;
 
-    this.context.tell(layout.missing);
+    this.context.accept(layout);
     this.context.changed(this.context.fonts);
-    this.paint(options, target => drawLayout(target, this.context.fonts, layout, x, top));
+    this.paint("text", options, target => {
+      drawLayout(target, this.context.fonts, layout, x, top);
+
+      const left = Math.min(0, ...layout.lines.map(line => line.x));
+
+      return { x: x + left, y: top, width: layout.width, height: layout.height };
+    });
 
     return layout;
   }
 
   drawRectangle({ x, y, width, height, radius, ...options }: RectangleOptions): void {
-    this.paint({ x, y, ...options }, ({ out }) => {
-      drawShape(out, options, path => path.rectangle(x, y, width, height, radius));
-    });
+    this.paint("shape", { x, y, ...options }, ({ out }) =>
+      drawShape(out, options, path => path.rectangle(x, y, width, height, radius)),
+    );
   }
 
   /** Draw a circle or an ellipse around `x` and `y`. */
@@ -161,16 +170,20 @@ export abstract class Canvas {
       throw new PdfError("invalid-use", "An ellipse needs a radius, or both radiusX and radiusY");
     }
 
-    this.paint({ x, y, ...options }, ({ out }) => {
-      drawShape(out, options, path => path.ellipse(x, y, rx, ry));
-    });
+    this.paint("shape", { x, y, ...options }, ({ out }) =>
+      drawShape(out, options, path => path.ellipse(x, y, rx, ry)),
+    );
   }
 
   drawLine({ from, to, ...options }: LineOptions): void {
-    this.paint(options, ({ out }) => {
+    this.paint("shape", options, ({ out }) => {
       setStroke(out, { stroke: "#000", ...options });
-      new PathWriter(out).move(from.x, from.y).line(to.x, to.y);
+
+      const { box } = new PathWriter(out).move(from.x, from.y).line(to.x, to.y);
+
       out.op("S");
+
+      return grow(box, options.strokeWidth);
     });
   }
 
@@ -178,12 +191,14 @@ export abstract class Canvas {
   drawPath(path: string, options: PathOptions = {}): void {
     const { x = 0, y = 0, scale = 1 } = options;
 
-    this.paint({ ...options, x, y }, ({ out }) => {
+    this.paint("shape", { ...options, x, y }, ({ out }) => {
+      const matrix = Matrix.scale(scale).then(Matrix.translate(x, y));
+
       if (x !== 0 || y !== 0 || scale !== 1) {
-        out.transform(Matrix.scale(scale).then(Matrix.translate(x, y)));
+        out.transform(matrix);
       }
 
-      drawShape(out, options, writer => writer.svg(path));
+      return matrix.applyToBox(drawShape(out, options, writer => writer.svg(path)));
     });
   }
 
@@ -217,6 +232,7 @@ export abstract class Canvas {
     const target = this.current;
     const { out, resources } = target;
     const inner = matrix.then(above?.matrix ?? Matrix.identity);
+    const tag = this.tagFor("group", target, options);
     // It is mixed as a whole, not each part of it with the ones below
     const isMixed = (opacity ?? 1) !== 1 || (blend ?? "normal") !== "normal";
 
@@ -244,10 +260,14 @@ export abstract class Canvas {
     }
 
     const inside = isMixed
-      ? { out: new ContentWriter(), resources: new Resources(new PdfDict()) }
+      ? {
+          out: new ContentWriter(),
+          resources: new Resources(new PdfDict()),
+          marks: target.marks?.inside(),
+        }
       : target;
 
-    this.group = { target: inside, matrix: inner };
+    this.group = { target: inside, matrix: inner, tag };
 
     try {
       draw(this);
@@ -256,6 +276,12 @@ export abstract class Canvas {
         this.setState(target, { opacity, blend });
         out.op("Do", `/${resources.nameOf("XObject", this.addGroup(inside, inner))}`);
       }
+    } catch (error) {
+      if (isMixed) {
+        inside.marks?.discard();
+      }
+
+      throw error;
     } finally {
       this.group = above;
       out.op("Q");
@@ -279,49 +305,76 @@ export abstract class Canvas {
           ? { x, y: y + (height - width / ratio) / 2, width, height: width / ratio }
           : { x: x + (width - height * ratio) / 2, y, width: height * ratio, height };
 
+    const shown = fit === "cover" ? { x, y, width, height } : box;
+
     this.checkObject(object.ref);
-    this.paint(placement, ({ out, resources }) => {
+    this.paint("picture", placement, ({ out, resources }) => {
       if (fit === "cover") {
         out.op("re", x, y, width, height).op("W").op("n");
       }
 
       out.transform(object.toUnit.then(new Matrix(box.width, 0, 0, box.height, box.x, box.y)));
       out.op("Do", `/${resources.nameOf("XObject", object.ref)}`);
+
+      return shown;
     });
 
-    return fit === "cover" ? { x, y, width, height } : box;
+    return shown;
   }
 
   private get current(): DrawingTarget {
     return this.group?.target ?? this.target();
   }
 
-  /** Draw something that leaves the state as it was. */
+  /** Draw something that leaves the state as it was. The function gives the box that it is in. */
   private paint(
-    { x = 0, y = 0, rotate = 0, opacity, blend }: DrawOptions & Partial<Point>,
-    draw: (target: DrawingTarget) => void,
+    kind: DrawingKind,
+    options: DrawOptions & Partial<Point>,
+    draw: (target: DrawingTarget) => Box,
   ): void {
+    const { x = 0, y = 0, rotate = 0 } = options;
     const { current } = this;
-    const { out } = current;
+    const { marks, resources } = current;
+    const turn = Matrix.translate(-x, -y).then(Matrix.rotate(rotate)).then(Matrix.translate(x, y));
+    // What goes in front of a drawing with a tag says where it is, so that is written apart
+    const out = marks ? new ContentWriter() : current.out;
     const { length } = out;
+    const target = { out, resources };
+    let box: Box;
 
     try {
       out.op("q");
-      this.setState(current, { opacity, blend });
+      this.setState(target, options);
 
       if (rotate !== 0) {
-        out.transform(
-          Matrix.translate(-x, -y).then(Matrix.rotate(rotate)).then(Matrix.translate(x, y)),
-        );
+        out.transform(turn);
       }
 
-      draw(current);
+      box = draw(target);
       out.op("Q");
     } catch (error) {
       // Half a drawing would change how the next ones look
       out.cut(length);
       throw error;
     }
+
+    if (marks) {
+      const matrix = turn.then(this.group?.matrix ?? Matrix.identity);
+
+      marks.begin(current.out, this.tagFor(kind, current, options), matrix.applyToBox(box));
+      current.out.raw(out.bytes).op("EMC");
+    }
+  }
+
+  /** The tag for a drawing. Undefined for decoration, which includes all that is in it. */
+  private tagFor(
+    kind: DrawingKind,
+    { marks }: DrawingTarget,
+    options: TaggedOptions,
+  ): PdfTag | undefined {
+    const above = this.group ? this.group.tag : this.context.tags?.root;
+
+    return marks && above?.tagFor(options, kind);
   }
 
   private setState({ out, resources }: DrawingTarget, { opacity, blend }: DrawingState): void {
@@ -337,7 +390,7 @@ export abstract class Canvas {
   }
 
   /** Make an object of what a group drew (11.6.6). */
-  private addGroup({ out, resources }: DrawingTarget, matrix: Matrix): PdfRef {
+  private addGroup({ out, resources, marks }: DrawingTarget, matrix: Matrix): PdfRef {
     const { width, height } = this;
     const box = matrix.inverse?.applyToBox({ x: 0, y: 0, width, height });
     const dict = new PdfDict({
@@ -348,7 +401,11 @@ export abstract class Canvas {
       Resources: resources.dict,
     });
 
-    return this.context.objects.add(new PdfStream(dict, out.bytes));
+    const ref = this.context.objects.add(new PdfStream(dict, out.bytes));
+
+    marks?.finish(ref, dict);
+
+    return ref;
   }
 
   private checkObject(ref: PdfRef): void {
@@ -407,12 +464,12 @@ function setStroke(out: ContentWriter, options: StrokeOptions): void {
   }
 }
 
-/** Draw the area and the line of an outline (8.5.3). */
+/** Draw the area and the line of an outline (8.5.3). Gives the box that it is in. */
 function drawShape(
   out: ContentWriter,
   options: ShapeOptions & { fillRule?: "nonzero" | "evenodd" },
   outline: (path: PathWriter) => void,
-): void {
+): Box {
   const { stroke, fill = stroke ? undefined : "#000", fillRule } = options;
   const evenOdd = fillRule === "evenodd" ? "*" : "";
 
@@ -424,6 +481,18 @@ function drawShape(
     setStroke(out, options);
   }
 
-  outline(new PathWriter(out));
+  const path = new PathWriter(out);
+
+  outline(path);
   out.op(fill && stroke ? `B${evenOdd}` : fill ? `f${evenOdd}` : "S");
+
+  return stroke ? grow(path.box, options.strokeWidth) : path.box;
 }
+
+/** The box with the half of a line around it that is outside. */
+const grow = ({ x, y, width, height }: Box, line = 1): Box => ({
+  x: x - line / 2,
+  y: y - line / 2,
+  width: width + line,
+  height: height + line,
+});

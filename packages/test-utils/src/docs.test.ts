@@ -3,6 +3,7 @@
 import { harfbuzz } from "@kradat/plugin-harfbuzz";
 import { thaiBreak } from "@kradat/plugin-thai-break";
 import * as signing from "@kradat/sign";
+import { standards } from "@kradat/standards";
 import { readWoff2 } from "@kradat/woff2";
 import { describe, it } from "bun:test";
 import * as kradat from "kradat";
@@ -19,6 +20,7 @@ const files = [
   "packages/plugin-harfbuzz/README.md",
   "packages/plugin-thai-break/README.md",
   "packages/sign/README.md",
+  "packages/standards/README.md",
   "packages/woff2/README.md",
   ...readdirSync("docs")
     .filter(file => file.endsWith(".md"))
@@ -29,10 +31,16 @@ const docs = files.map(file => ({ file, text: readFileSync(file, "utf8") }));
 const chars = [...new Set(docs.map(({ text }) => text).join("") + "… มะลิ ใจดี")].filter(
   char => char > " ",
 );
+const box: [number, number, number, number] = [0, 0, 400, 500];
 const fontFile = makeTrueType([
   { width: 500 },
   { chars: " ", width: 300 },
-  ...chars.map(char => ({ chars: char, width: /\p{M}/u.test(char) ? 0 : 500 })),
+  // PDF/A wants to see something for each letter
+  ...chars.map(char => ({
+    chars: char,
+    width: /\p{M}/u.test(char) ? 0 : 500,
+    box,
+  })),
 ]);
 
 /** A document with a form that is not filled in. */
@@ -130,6 +138,7 @@ function samples(): Record<string, unknown> {
     ...kradat,
     harfbuzz,
     thaiBreak,
+    standards,
     ...signingSamples,
     // The file is read, but it has only a few letters, and the examples need more
     readWoff2: (file: Uint8Array) => readWoff2(file) && fontFile,
@@ -149,7 +158,7 @@ function samples(): Record<string, unknown> {
     // As if the files were there, and without writing any
     readFileSync: (name: string) => (name.endsWith(".pdf") ? file : logo),
     writeFileSync: () => undefined,
-    console: { log: () => undefined },
+    console: { log: () => undefined, warn: () => undefined },
     document: { createElement: () => ({ click: () => undefined }) },
     self: new WorkerSelf(),
     Worker: SampleWorker,

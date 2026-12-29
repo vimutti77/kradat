@@ -98,10 +98,24 @@ const pages: Page[] = [
   ),
   doc(
     "Guides",
+    "accessibility",
+    "Tags for screen readers",
+    "Make accessible PDF files with tags in TypeScript",
+    "How to make a PDF file that screen readers can read: tags for titles, lists, tables and links, texts for pictures, and the order of reading.",
+  ),
+  doc(
+    "Guides",
     "signatures",
     "Signatures",
     "Sign PDF files and check their signatures in TypeScript",
     "How to sign a PDF file with a certificate from a P12 file, a cloud service or a card, add a timestamp, and check who has signed.",
+  ),
+  doc(
+    "Guides",
+    "pdf-a",
+    "PDF/A",
+    "Make PDF/A documents and Factur-X invoices in TypeScript",
+    "How to make a PDF/A file for archives with code, attach the XML of an invoice such as Factur-X, ZUGFeRD or the e-Tax invoice of Thailand, and find out what is not allowed.",
   ),
   doc(
     "Reference",

@@ -120,6 +120,11 @@ for (const { name, data } of pdf.attachments) {
 }
 ```
 
+## Documents to keep
+
+With `@kradat/standards`, `pdf.standards = ["PDF/A-3u"]` makes documents for archives. [PDF/A](pdf-a.md) says what
+they need.
+
 ## Errors
 
 What a caller can cause is a `PdfError`. Its `code` tells [the cases](api.md#errors) apart:
@@ -133,6 +138,33 @@ try {
   }
 }
 ```
+
+### What is no reason to stop
+
+Kradat can go on without some things: [letters that no font has](drawing.md#letters-that-are-missing), what
+[PDF/A](pdf-a.md#what-does-not-work) does not allow, and [tags](accessibility.md#the-tags) in the wrong place. Such mistakes should show up while you develop, and not stop your
+program later. So it depends on `NODE_ENV` what happens:
+
+- With `development` or `test`, they are an error.
+- With `production`, or if it is not set, there is a warning in the console. In a browser without a bundler, there is
+  no `NODE_ENV`, so it is the same there.
+
+To decide yourself, and to send the warnings to your log, use `onError`. If you throw the error, that stops. If not,
+Kradat goes on:
+
+```ts
+const pdf = PdfDocument.load(formFile, {
+  onError: error => {
+    if (error.code === "standard") {
+      throw error;
+    }
+
+    console.warn(error.message);
+  },
+});
+```
+
+`PdfDocument.create()` has the same option.
 
 ## In a Web Worker
 

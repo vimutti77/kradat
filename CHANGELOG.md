@@ -5,6 +5,18 @@ still change, and this says what you have to change then.
 
 ## Unreleased
 
+- **To change:** `onError` takes the place of the options `missing` and `onMissing` of `PdfDocument.create()` and
+  `PdfDocument.load()`. It gets a `PdfError` with the `code`, the `message`, and the letters as its `text`. Throw it
+  instead of `missing: "throw"`, and do not throw it instead of `missing: "box"`. A single text has no option
+  `missing` anymore. Without `onError`, nothing is different.
+- New: [PDF/A](docs/pdf-a.md), for documents that are kept for years, and for invoices with XML such as Factur-X. The
+  new package `@kradat/standards` makes them with `pdf.standards = ["PDF/A-3u"]`, and says what is not allowed.
+- New: [tags for screen readers](docs/accessibility.md). `PdfDocument.create({ tagged: true })` makes documents that
+  have them, and `tag` and `alt` say what a drawing is.
+- What is drawn on a file that has tags gets one too, so that screen readers find it.
+  `PdfDocument.load(file, { autoTag: false })` leaves that to you. Tags go together with the page or the comment that they
+  are for.
+- Pages and pictures from a file with tags no longer lead to the tags of something else in another document.
 - All packages need Node.js 22 or later. Node.js 20 has not had any security fixes since April 2026.
 - `kradat` and `@kradat/sign` have no dependencies anymore. Encryption comes from Node.js and Bun, and browsers use
   code of Kradat.
@@ -14,6 +26,7 @@ still change, and this says what you have to change then.
 - WOFF2 fonts, with the new package `@kradat/woff2`: `Font.load(readWoff2(file))`.
 - Thai text from Office has its vowel "am": สำนักงาน, and not ส านักงาน.
 - A new title or author is no longer lost in files that have them in the trailer itself, when only the changes are saved.
+- The signs in check boxes are drawn, and do not need the font ZapfDingbats anymore.
 - Files that are written anew have a page tree without damage, even if that of the original was damaged.
 - Damaged pages, fonts and PNG files no longer take minutes or all memory, and damaged keys and pictures give a `PdfError`.
 - Files with names that have no letters can be read again after they were saved.

@@ -3,6 +3,7 @@ import { type Drawable, type Placement, sizeFor } from "../graphics/canvas";
 import { type Color, componentsOf } from "../graphics/color";
 import { type Box, boxAround, boxToArray, type Point } from "../graphics/matrix";
 import type { PdfStamp } from "../graphics/stamp";
+import type { PdfTag } from "../graphics/tags";
 import { layoutText, type TextContent, type TextOptions } from "../graphics/text-layout";
 import { deref, PdfDict, PdfName, PdfString } from "../syntax/values";
 import { type Area, type Quad, quadsOf } from "../text/page-text";
@@ -17,7 +18,7 @@ import {
 import { newAppearance, PRINT } from "./appearance";
 import { writeDefaultAppearance } from "./default-appearance";
 import { drawMarkup, markupColor, type MarkupStyle } from "./markup";
-import { type LinkTarget, setTarget } from "./target";
+import { type LinkTarget, setTarget, urlOf } from "./target";
 
 /** What all comments have in common. */
 export interface CommentOptions {
@@ -27,6 +28,15 @@ export interface CommentOptions {
   author?: string;
   /** From 0 for invisible to 1 */
   opacity?: number;
+  /** The tag to put it in, for screen readers. Only documents with tags have that */
+  tag?: PdfTag;
+}
+
+export interface LinkOptions {
+  /** Where it leads to, in words. In documents with tags, it is the web address by default */
+  contents?: string;
+  /** The tag of the text of the link, or the one to put the link in */
+  tag?: PdfTag;
 }
 
 export interface MarkupOptions extends CommentOptions {
@@ -57,7 +67,7 @@ export interface TextBoxOptions extends Omit<CommentOptions, "contents">, TextOp
 }
 
 export interface StampOptions
-  extends CommentOptions, Omit<Placement, "blend" | "rotate" | "opacity"> {}
+  extends CommentOptions, Omit<Placement, "blend" | "rotate" | "opacity" | "tag" | "alt"> {}
 
 /** Notes have the same size in all viewers */
 const NOTE_SIZE = 20;
@@ -84,7 +94,7 @@ export class PdfAnnotations implements Iterable<PdfAnnotation> {
    * Let an area lead to a web address, or to a place in the document. To make links of text, use
    * what `find()` gives as the area.
    */
-  addLink(area: Area, target: LinkTarget): PdfLink {
+  addLink(area: Area, target: LinkTarget, { contents, tag }: LinkOptions = {}): PdfLink {
     const quads = quadsOf(area);
     const dict = this.newDict("Link", boxAround(quads.flat()), {
       // Without it, viewers draw a frame
@@ -94,7 +104,13 @@ export class PdfAnnotations implements Iterable<PdfAnnotation> {
 
     setTarget(dict, target, this.page.context.objects);
 
-    return this.add(new PdfLink(this.page, dict));
+    const words = contents ?? (this.page.context.tags && urlOf(dict));
+
+    if (words !== undefined) {
+      dict.set("Contents", PdfString.ofText(words));
+    }
+
+    return this.add(new PdfLink(this.page, dict), tag);
   }
 
   /** Highlight, underline or cross out an area, such as what `find()` gives. */
@@ -122,6 +138,7 @@ export class PdfAnnotations implements Iterable<PdfAnnotation> {
           AP: new PdfDict({ N: stamp.ref }),
         }),
       ),
+      options.tag,
     );
   }
 
@@ -150,12 +167,24 @@ export class PdfAnnotations implements Iterable<PdfAnnotation> {
           AP: new PdfDict({ N: stamp.ref }),
         }),
       ),
+      options.tag,
     );
   }
 
   /** Put text on the page that people can move and change, unlike that of `drawText()`. */
   addTextBox(content: TextContent, options: TextBoxOptions): PdfAnnotation {
-    const { x, y, padding = 4, fill, stroke, strokeWidth, author, opacity, ...style } = options;
+    const {
+      x,
+      y,
+      padding = 4,
+      fill,
+      stroke,
+      strokeWidth,
+      author,
+      opacity,
+      tag,
+      ...style
+    } = options;
     const { context } = this.page;
     const inner = (size: number | undefined) => size && Math.max(0, size - 2 * padding);
     const layout = layoutText(
@@ -212,6 +241,7 @@ export class PdfAnnotations implements Iterable<PdfAnnotation> {
           },
         ),
       ),
+      tag,
     );
   }
 
@@ -232,6 +262,7 @@ export class PdfAnnotations implements Iterable<PdfAnnotation> {
           { ...comment(options), AP: new PdfDict({ N: look.ref }) },
         ),
       ),
+      options.tag,
     );
   }
 
@@ -270,10 +301,18 @@ export class PdfAnnotations implements Iterable<PdfAnnotation> {
     return annotations;
   }
 
-  private add<T extends PdfAnnotation>(annotation: T): T {
+  private add<T extends PdfAnnotation>(annotation: T, tag: PdfTag | undefined): T {
     const { dict, context } = this.page;
 
-    dict.set("Annots", [...(dict.array("Annots") ?? []), context.objects.add(annotation.dict)]);
+    if (tag) {
+      context.tags?.checkAnnotation(tag);
+    }
+
+    context.tags?.addAnnotation(annotation.dict, this.page, tag);
+    dict.set("Annots", [
+      ...(dict.array("Annots") ?? []),
+      context.objects.refOf(annotation.dict) ?? context.objects.add(annotation.dict),
+    ]);
     this.known.set(annotation.dict, annotation);
 
     return annotation;
