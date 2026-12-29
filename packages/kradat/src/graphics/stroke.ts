@@ -1,24 +1,50 @@
-/** How lines look (ISO 32000-1, 8.4.3). */
+/** The colors and lines of what is drawn (ISO 32000-1, 8.4.3 and 8.6.8). */
 
 import { PdfError } from "../syntax/errors";
-import type { StrokeOptions } from "./canvas";
-import type { ContentWriter } from "./content";
+import { PdfRef } from "../syntax/values";
+import type { DrawingTarget, StrokeOptions } from "./canvas";
+import type { Color } from "./color";
+import { type DocumentGradients, PlacedGradient } from "./gradient";
 
 const CAPS = { butt: 0, round: 1, square: 2 };
 const JOINS = { miter: 0, round: 1, bevel: 2 };
 
-/** What is not in the options stays as it is at the start of a page. */
-export function setStroke(out: ContentWriter, options: StrokeOptions): void {
-  const { stroke, strokeWidth = 1, dash, dashOffset = 0 } = options;
-  const { cap = "butt", join = "miter", miterLimit } = options;
-
-  if (stroke) {
-    out.color(stroke, "stroke");
+/** @param color A reference is a pattern with colors of its own */
+export function setColor(
+  { out, resources, matrix }: DrawingTarget,
+  gradients: DocumentGradients,
+  color: Color | PlacedGradient | PdfRef,
+  use: "fill" | "stroke",
+): void {
+  if (color instanceof PlacedGradient) {
+    out.pattern(resources.nameOf("Pattern", gradients.patternOf(color, matrix)), use);
+  } else if (color instanceof PdfRef) {
+    out.pattern(resources.nameOf("Pattern", color), use);
+  } else {
+    out.color(color, use);
   }
+}
+
+/** What is not in the options stays as it is at the start of a page. */
+export function setStroke(
+  target: DrawingTarget,
+  gradients: DocumentGradients,
+  options: StrokeOptions,
+  stroke: Color | PlacedGradient,
+): void {
+  const { out } = target;
+  const { strokeWidth = 1, dash, dashOffset = 0 } = options;
+  const { cap = "butt", join = "miter", miterLimit } = options;
 
   if (!(strokeWidth >= 0)) {
     throw new PdfError("invalid-use", `A line cannot be ${strokeWidth} wide`);
   }
+
+  if (miterLimit !== undefined && !(miterLimit >= 1)) {
+    throw new PdfError("invalid-use", `The limit of a miter is 1 or more, not ${miterLimit}`);
+  }
+
+  setColor(target, gradients, stroke, "stroke");
 
   if (strokeWidth !== 1) {
     out.op("w", strokeWidth);
@@ -33,10 +59,6 @@ export function setStroke(out: ContentWriter, options: StrokeOptions): void {
   }
 
   if (miterLimit !== undefined) {
-    if (!(miterLimit >= 1)) {
-      throw new PdfError("invalid-use", `The limit of a miter is 1 or more, not ${miterLimit}`);
-    }
-
     out.op("M", miterLimit);
   }
 

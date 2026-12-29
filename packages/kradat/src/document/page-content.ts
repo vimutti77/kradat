@@ -281,7 +281,7 @@ class Side {
       this.matrix = matrix;
     }
 
-    return { out, resources, start: matrix };
+    return { out, resources, matrix };
   }
 
   write(before: string, after: string): void {

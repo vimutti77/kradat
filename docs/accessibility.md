@@ -148,22 +148,14 @@ pdf.addPage({ at: 0 }).drawText("Contents", { x: 40, y: 40, font, tag: contents.
 
 ## Links and form fields
 
-Put a link into the tag of its text, and a field to where it belongs:
+A part of a text that has a `link` gets the tag `Link`. A field can say in which tag it belongs:
 
 ```ts
 const pdf = PdfDocument.create({ tagged: true });
 const page = pdf.addPage();
-const paragraph = pdf.tags.add("P");
-const { width } = page.drawText("Pay on ", { x: 40, y: 40, font, tag: paragraph });
-// Added after the text in front of it, because that is the order for reading
-const link = paragraph.add("Link");
-const area = page.drawText("our page", { x: 40 + width, y: 40, font, tag: link });
+const link = { url: "https://example.com/pay" };
 
-page.annotations.addLink(
-  { x: 40 + width, y: 40, width: area.width, height: area.height },
-  { url: "https://example.com/pay" },
-  { tag: link, contents: "Pay the water bill" },
-);
+page.drawText(["Pay on ", { text: "our page", link }], { x: 40, y: 40, font });
 pdf.form.addTextField("name", {
   ...{ page, x: 40, y: 80, width: 200, height: 20 },
   label: "Your name",
@@ -171,8 +163,20 @@ pdf.form.addTextField("name", {
 });
 ```
 
-The `contents` of a link say where it leads to. By default, that is the web address, so a link to a page needs them. A
-field needs a `label`. Without a `tag`, links, fields and comments come after everything that is there already.
+Something else that leads somewhere, such as a picture, is in a tag that you add:
+
+```ts
+const pdf = PdfDocument.create({ tagged: true });
+const page = pdf.addPage();
+const tag = pdf.tags.add("Link");
+const place = { x: 40, y: 40, width: 60 };
+const box = page.drawImage(logo, { ...place, tag: tag.add("Figure"), alt: "Our company" });
+
+page.annotations.addLink(box, { url: "https://example.com" }, { tag });
+```
+
+The `contents` of a link say where it leads to. By default, that is the web address, or the text that leads to a page.
+Other links to a page need them. A field needs a `label`. Without a `tag`, links, fields and comments come after everything that is there already.
 
 When you [flatten](forms.md#flatten-make-them-a-part-of-the-page) a form or comments, their tags stay, and say what they were.
 

@@ -1,5 +1,6 @@
 /** Divides text into lines, and finds the place of every glyph. */
 
+import type { LinkTarget } from "../annotations/target";
 import { directionOf, levelsOf, type TextDirection, visualOrder } from "../fonts/bidi";
 import { Font } from "../fonts/font";
 import {
@@ -16,6 +17,7 @@ import { type PluginSet, splitByScript } from "../plugins/plugins";
 import { isDevelopment, PdfError } from "../syntax/errors";
 import type { StrokeOptions } from "./canvas";
 import type { Color } from "./color";
+import { type Gradient, isGradient } from "./gradient";
 import { breakLinesInParts, charactersOf } from "./line-break";
 import { MissingLetters } from "./missing-text";
 
@@ -30,8 +32,8 @@ export interface TextStyle {
   font?: FontChoice | readonly FontChoice[];
   /** In points. Defaults to 12 */
   size?: number;
-  /** Defaults to black */
-  color?: Color;
+  /** Defaults to black. A gradient goes over all of the text, or over the part that has it */
+  color?: Color | Gradient;
   underline?: boolean;
   strikethrough?: boolean;
   /**
@@ -48,7 +50,18 @@ export interface TextStyle {
    * same width, or `{ liga: false }` for no ligatures
    */
   features?: FontFeatures;
+  /**
+   * Where a click on it leads to: `{ url }`, or a place in the document, such as `{ page }`. The
+   * text is blue and underlined then, if nothing else is said here or in `linkStyle`
+   */
+  link?: LinkTarget;
 }
+
+/**
+ * How text with a link looks: blue and underlined for `auto`, like any other text for `false`, or
+ * as you say. What a text or a part of it says for itself comes first.
+ */
+export type TextLinkStyle = "auto" | false | Omit<TextStyle, "link">;
 
 /** A part of a text with a look of its own. What it leaves out is as for the whole text. */
 export interface TextRun extends TextStyle {
@@ -79,6 +92,8 @@ export interface TextOptions extends TextStyle {
   lineHeight?: number;
   /** End the text with "…" if some of it is left out */
   ellipsis?: boolean;
+  /** How the parts with a `link` look. Defaults to the `linkStyle` of the document */
+  linkStyle?: TextLinkStyle;
 }
 
 /** What is the same for all texts of a document */
@@ -86,6 +101,7 @@ export interface TextContext {
   readonly plugins?: PluginSet;
   /** Whether letters that cannot be written as they should be are an error here, or when drawn */
   readonly stopsAtMissing?: boolean;
+  readonly linkStyle?: TextLinkStyle;
 }
 
 /** Glyphs next to each other with the same look. */
@@ -129,13 +145,15 @@ export interface TextLayout {
 export interface ResolvedStyle {
   fonts: readonly Font[];
   size: number;
-  color: Color;
+  /** A gradient is the same object for everything that it goes over together */
+  color: Color | Gradient;
   underline: boolean;
   strikethrough: boolean;
   outline: TextStyle["outline"];
   letterSpacing: number;
   rise: number;
   features: FontFeatures;
+  link?: LinkTarget;
 }
 
 interface Run {
@@ -205,13 +223,28 @@ const JOINED =
 /** They have no look, but the direction of a letter. For text whose first letter was cut off */
 const DIRECTION_MARKS: Record<TextDirection, string> = { ltr: "\u200e", rtl: "\u200f" };
 
+/** Dark enough to read it on white, and not only the color says that it is a link */
+const LINK_STYLE: TextStyle = { color: "#06c", underline: true };
+
 const toFont = (font: FontChoice): Font => (font instanceof Font ? font : Font.standard(font));
 
-function resolveStyle(style: TextStyle, base: TextStyle): ResolvedStyle {
-  const get = <K extends keyof TextStyle>(key: K): TextStyle[K] => style[key] ?? base[key];
+/**
+ * What a part of a text looks like.
+ *
+ * @param links How links look. That comes before what is said for the whole text, but not if all of it
+ *   is one link
+ */
+function resolveStyle(style: TextStyle, base: TextStyle, links: TextStyle): ResolvedStyle {
+  const get = <K extends keyof TextStyle>(key: K): TextStyle[K] =>
+    style[key] ??
+    (style.link ? links[key] : undefined) ??
+    base[key] ??
+    (base.link ? links[key] : undefined);
   const font = get("font") ?? "Helvetica";
   const fonts = (font instanceof Font || typeof font === "string" ? [font] : font).map(toFont);
   const size = get("size") ?? 12;
+  const own = style.color ?? (style.link ? links.color : undefined);
+  const { outline } = style;
 
   if (!(size > 0)) {
     throw new PdfError("invalid-use", `The size of text has to be more than 0, not ${size}`);
@@ -224,13 +257,18 @@ function resolveStyle(style: TextStyle, base: TextStyle): ResolvedStyle {
   return {
     fonts,
     size,
-    color: get("color") ?? "#000",
+    // A copy, because a gradient goes over all that has the same one
+    color: own && isGradient(own) ? { ...own } : (get("color") ?? "#000"),
     underline: get("underline") ?? false,
     strikethrough: get("strikethrough") ?? false,
-    outline: get("outline"),
+    outline:
+      outline?.stroke && isGradient(outline.stroke)
+        ? { ...outline, stroke: { ...outline.stroke } }
+        : get("outline"),
     letterSpacing: get("letterSpacing") ?? 0,
     rise: get("rise") ?? 0,
     features: get("features") ?? {},
+    link: get("link"),
   };
 }
 
@@ -247,6 +285,8 @@ class Layout {
   private readonly runs: Run[] = [];
   private readonly text: string;
   private readonly hasJoined: boolean;
+  /** That of the parts that have none of their own */
+  private readonly style: ResolvedStyle;
   private readonly missing = new MissingLetters();
   private readonly plugins: PluginSet | undefined;
   private readonly cache = new Map<ResolvedStyle, Map<string, Shaped>>();
@@ -259,7 +299,11 @@ class Layout {
   ) {
     this.plugins = context.plugins;
 
-    const base = resolveStyle({}, options);
+    const linkStyle = options.linkStyle ?? context.linkStyle ?? "auto";
+    const links = linkStyle === "auto" ? LINK_STYLE : linkStyle || {};
+
+    this.style = resolveStyle({}, options, links);
+
     let text = "";
 
     for (const item of typeof content === "string" ? [content] : content) {
@@ -271,7 +315,7 @@ class Layout {
         this.runs.push({
           text: run,
           start: text.length,
-          style: typeof item === "string" ? base : resolveStyle(style, options),
+          style: typeof item === "string" ? this.style : resolveStyle(style, options, links),
           source: style,
         });
         text += run;
@@ -509,7 +553,7 @@ class Layout {
       this.runs[this.indexOfRun(index)] ?? {
         text: "",
         start: 0,
-        style: resolveStyle({}, this.options),
+        style: this.style,
         source: {},
       }
     );
@@ -754,8 +798,8 @@ class Layout {
       ...spaces.map(part => ({
         ...part,
         level: base,
-        // Lines under the text do not go on where the next word had no place
-        style: line.isWrapped ? this.withoutLines(part.style) : part.style,
+        // Lines under the text and links do not go on where the next word had no place
+        style: line.isWrapped ? this.plainStyle(part.style) : part.style,
       })),
     ];
     const lineWidth = widthOfAll(parts) - widthOfAll(spaces);
@@ -795,15 +839,15 @@ class Layout {
     };
   }
 
-  private withoutLines(style: ResolvedStyle): ResolvedStyle {
-    if (!style.underline && !style.strikethrough) {
+  private plainStyle(style: ResolvedStyle): ResolvedStyle {
+    if (!style.underline && !style.strikethrough && !style.link) {
       return style;
     }
 
     let plain = this.plainStyles.get(style);
 
     if (!plain) {
-      plain = { ...style, underline: false, strikethrough: false };
+      plain = { ...style, underline: false, strikethrough: false, link: undefined };
       this.plainStyles.set(style, plain);
     }
 

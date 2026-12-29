@@ -137,10 +137,14 @@ export class ContentWriter {
   }
 
   transform({ a, b, c, d, e, f }: Matrix): this {
-    // The factors need more digits than positions, because they are multiplied by them
-    const factor = (value: number) => String(Math.round(value * 1e8) / 1e8 || 0);
+    return this.op("cm", ...[a, b, c, d].map(value => plain(String(roundFactor(value)))), e, f);
+  }
 
-    return this.op("cm", ...[a, b, c, d].map(value => plain(factor(value))), e, f);
+  /** Set a pattern as the color for areas or for lines (8.7.3.1). */
+  pattern(name: string, use: "fill" | "stroke"): this {
+    const [space, color] = use === "fill" ? ["cs", "scn"] : ["CS", "SCN"];
+
+    return this.op(space, "/Pattern").op(color, `/${name}`);
   }
 
   /** Set the color for areas or for lines. */
@@ -151,6 +155,15 @@ export class ContentWriter {
     return this.op(use === "fill" ? operator : operator.toUpperCase(), ...components);
   }
 }
+
+/** The factors of a matrix need more digits than positions, because they are multiplied by them */
+const roundFactor = (value: number): number => Math.round(value * 1e8) / 1e8 || 0;
+
+/** A matrix for a dictionary, with as many digits as make a difference. */
+export const roundMatrix = ({ a, b, c, d, e, f }: Matrix): number[] => [
+  ...[a, b, c, d].map(roundFactor),
+  ...[e, f].map(value => Number(formatCoordinate(value))),
+];
 
 /** Numbers below 0.000001 have an exponent, which PDF does not know */
 const plain = (text: string): string => (text.includes("e") ? "0" : text);

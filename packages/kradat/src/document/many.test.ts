@@ -31,10 +31,23 @@ function withPages(count: number): PdfDocument {
 
 describe("many", () => {
   it("pages", () => {
-    const pdf = withPages(20_000);
+    const pdf = withPages(100_000);
 
-    expect(pdf.pages).toHaveLength(20_000);
-    expect(pdf.catalog.dict("Pages")?.number("Count")).toBe(20_000);
+    expect(pdf.pages).toHaveLength(100_000);
+    expect(pdf.catalog.dict("Pages")?.number("Count")).toBe(100_000);
+  });
+
+  it("pages with numbers of their own", () => {
+    const pdf = withPages(5000);
+
+    pdf.pageLabels = numbers(5000).map(from => ({ from, prefix: `${from}-` }));
+
+    for (let i = 0; i < 3000; i++) {
+      pdf.addPage();
+    }
+
+    expect(pdf.pages[7999].label).toBe("4999-3001");
+    expect(pdf.pages.map(page => page.label)).toHaveLength(8000);
   });
 
   it("marks in each other", () => {
@@ -153,6 +166,15 @@ describe("many", () => {
     }
 
     expect(count).toBe(50_000 * 5);
+  });
+
+  it("links in a text", () => {
+    const page = PdfDocument.create({ tagged: true }).addPage();
+    const content = numbers(8000).map(i => ({ text: `w${i} `, link: { url: `#${i}` } }));
+
+    page.drawText(content, { x: 0, y: 0, width: 500 });
+
+    expect(page.annotations.size).toBe(8000);
   });
 
   it("links to places with a name", () => {

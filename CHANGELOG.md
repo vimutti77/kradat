@@ -17,6 +17,18 @@ still change, and this says what you have to change then.
   `PdfDocument.load(file, { autoTag: false })` leaves that to you. Tags go together with the page or the comment that they
   are for.
 - Pages and pictures from a file with tags no longer lead to the tags of something else in another document.
+- New: [numbers of pages](docs/documents.md#number-the-pages) such as "iv" or "A-3", for viewers. Merged pages keep those
+  that they had, or go on with the others with `continuePageLabels: true`.
+- New: [`page.readImages()`](docs/reading-text.md#images) gets the images out of a document, as JPEG and PNG files.
+- New: a text, or a part of it, can have a [`link`](docs/annotations.md#add-links), also on a stamp. `linkStyle` says how
+  links look.
+- New: shapes, lines and text can have [gradients](docs/drawing.md#gradients), such as
+  `fill: { linear: ["#06c", "#0cf"] }`, or `radial`.
+- New: SVG files, with the new package `@kradat/svg`: `drawSvg(page, file, { x: 40, y: 40, width: 200 })`.
+- New: shapes can be full of [a drawing that is repeated](docs/drawing.md#patterns): `fill: { tile, width, height }`.
+- New: letters can have a line around them, with `outline`.
+- New: groups have a `mask`, which shows some parts of them more than others. With `isolate`, what is in them does not
+  mix with what is behind them.
 - All packages need Node.js 22 or later. Node.js 20 has not had any security fixes since April 2026.
 - `kradat` and `@kradat/sign` have no dependencies anymore. Encryption comes from Node.js and Bun, and browsers use
   code of Kradat.
@@ -32,6 +44,9 @@ still change, and this says what you have to change then.
 - Pages are found also if the page tree is damaged or lost, and form fields if the fields above them do not list them.
 - Much more text can be read: papers made with TeX, also with accents ("naïve", and not "na¨ıve") and old bitmap fonts,
   small capitals, old figures, bills from the printers of data centers, and fonts of Windows that are not in the file.
+- Letters with several accents, such as "Ṝ" and "ậ", are not missing anymore if the font has them with only one of the
+  accents. "Ș" and "Ț" have a comma, and not a cedilla, if the font has one.
+- Accents are on the letter also where a font divides it into several glyphs.
 - Some protected files could not be opened anymore after they were saved.
 - Lines under a text no longer go on below the space where the text goes on in the next line.
 - A link or a bookmark to a page of another document is an error at once, and not when the document is saved.
@@ -44,12 +59,6 @@ still change, and this says what you have to change then.
   printing. `layer.visible` is right for such layers too.
 - A comment that is removed takes the answers to its answers along, and not only its own.
 - Pages with a `UserUnit`, such as large plans, have the size that viewers show, and what you draw on them does too.
-- SVG files, with the new package `@kradat/svg`: `drawSvg(page, file, { x: 40, y: 40, width: 200 })`.
-- Shapes can have gradients: `fill: { linear: ["#06c", "#0cf"] }`, or `radial`. They can also be full of a drawing that
-  is repeated: `fill: { tile, width, height }`.
-- Letters can have a line around them, with `outline`.
-- Groups have a `mask`, which shows some parts of them more than others. With `isolate`, what is in them does not mix
-  with what is behind them.
 
 ## 0.1.0
 

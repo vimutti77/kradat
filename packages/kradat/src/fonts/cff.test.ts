@@ -74,6 +74,15 @@ describe("outlines of CFF fonts", () => {
     expect(flatten([28, 0xff, 0x00, n(1), HMOVETO, ENDCHAR]).width).toBe(-256);
   });
 
+  it("do not take years if subroutines call each other again and again", () => {
+    // Each of them calls the next one twice, and nothing is ever drawn
+    const local = Array.from({ length: 31 }, (_, i) => [
+      ...[subr(i + 1), CALLSUBR, subr(i + 1), CALLSUBR, RETURN],
+    ]);
+
+    expect(() => flatten([subr(0), CALLSUBR, ENDCHAR], local)).toThrow("an outline is too long");
+  });
+
   it("end if a subroutine calls itself or does not exist", () => {
     expect(flatten([subr(0), CALLSUBR], [[subr(0), CALLSUBR]]).data).toEqual([ENDCHAR]);
     expect(flatten([subr(9), CALLSUBR, n(1), HMOVETO]).data).toEqual([n(1), HMOVETO, ENDCHAR]);

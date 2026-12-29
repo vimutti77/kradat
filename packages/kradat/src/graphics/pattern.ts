@@ -1,9 +1,9 @@
 /** Drawings that are repeated (ISO 32000-1, 8.7.3). */
 
-import { PdfError } from "../syntax/errors";
 import { PdfDict, PdfName } from "../syntax/values";
 import type { Canvas } from "./canvas";
 import type { Color } from "./color";
+import { roundMatrix } from "./content";
 import type { Gradient } from "./gradient";
 import type { Matrix } from "./matrix";
 
@@ -33,13 +33,7 @@ export function patternDict({ width, height }: Pattern, matrix: Matrix, resource
     BBox: [0, 0, width, height],
     XStep: width,
     YStep: height,
-    Matrix: matrix.toArray(),
+    Matrix: roundMatrix(matrix),
     Resources: resources,
   });
-}
-
-export function checkPattern({ width, height }: Pattern): void {
-  if (!(width > 0 && height > 0)) {
-    throw new PdfError("invalid-use", `A tile cannot be ${width} × ${height} large`);
-  }
 }

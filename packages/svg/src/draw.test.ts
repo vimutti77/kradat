@@ -380,7 +380,7 @@ describe("Patterns", () => {
         '<rect x="13" y="20" width="30" height="40" fill="url(#a)"/>',
       ),
     ).toEqual([
-      ...["[13 20 43 60] W", "[13 20 43 60] W"],
+      "[13 20 43 60] W",
       // From the corner of the file, and not of the shape: 13 is in the second one
       "tile 10 × 5 at 0.75 0 0 -0.75 7.5 60 (",
       ...["1 0 0 rg", "[0 0 5 5] f", ")", "[13 20 43 60] f"],
@@ -392,7 +392,7 @@ describe("Patterns", () => {
       filled(`<pattern id="a" width=".5" height="50%" viewBox="0 0 2 2" patternTransform="scale(2)">
         <path d="M0 0H1V1"/></pattern>`),
     ).toEqual([
-      ...["[0 0 20 20] W", "2 0 0 2 0 0 cm", "[0 0 10 10] W"],
+      ...["[0 0 20 20] W", "2 0 0 2 0 0 cm"],
       "tile 10 × 10 at 1.5 0 0 -1.5 0 75 (",
       ...["5 0 0 5 0 0 cm", "0 0 0 rg", "0 0 m 1 0 l 1 1 l f", ")", "[0 0 10 10] f"],
     ]);
@@ -404,14 +404,14 @@ describe("Patterns", () => {
       filled(
         '<pattern id="a" x=".1" y=".2" width=".5" height=".5"><path d="M0 0H1V1"/></pattern>',
         '<rect width="20" height="10" fill="url(#a)"/>',
-      )[2],
+      )[1],
     ).toBe("tile 10 × 5 at 0.75 0 0 -0.75 1.5 73.5 (");
   });
 
   it("take from others what they do not say", () => {
     expect(
       filled(`<pattern id="a" href="#b" width="1"/><pattern id="b" width=".1" height="1" href="#a">
-        <path d="M0 0H1V1"/></pattern>`)[2],
+        <path d="M0 0H1V1"/></pattern>`)[1],
     ).toBe("tile 20 × 20 at 0.75 0 0 -0.75 0 75 (");
   });
 

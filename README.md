@@ -101,7 +101,8 @@ for (const page of PdfDocument.load(file).pages) {
 ## What it cannot do
 
 - **Make a PDF of a web page.** You say where each text and picture goes. For HTML, print it with a browser.
-- **Show pages, or turn them into pictures.** That takes a viewer, such as [PDF.js](https://mozilla.github.io/pdf.js/).
+- **Show pages, or turn them into pictures.** That takes a viewer.
+  [This is how with PDF.js](https://vimutti77.github.io/kradat/guides/documents.html#show-it-on-a-web-page).
 - **Read scans.** Text in a picture needs text recognition.
 - **Say if a certificate can be trusted.** It checks if a document is as it was signed, but not if the name of the
   signer is true.
@@ -120,6 +121,7 @@ it, or only through its low-level objects.
 | Fill in and flatten forms         | ✓       | ✓                | ✓                  | ✓                         | –                  | –              |
 | Add form fields                   | ✓       | ✓                | ✓                  | ✓                         | ✓                  | ✓              |
 | Read text and its positions       | ✓       | ✓                | –                  | in pieces                 | –                  | –              |
+| Get images out of a document      | ✓       | –                | –                  | –                         | –                  | –              |
 | Open files with a password        | ✓       | ✓                | –                  | ✓                         | –                  | –              |
 | Protect with a password           | AES-256 | AES-256          | –                  | AES-256                   | AES-256            | RC4            |
 | Save only what changed            | ✓       | ✓                | –                  | ✓                         | –                  | –              |
@@ -135,7 +137,7 @@ it, or only through its low-level objects.
 | Draw HTML                         | –       | –                | –                  | –                         | –                  | in browsers    |
 | PDF/A                             | ✓       | –                | –                  | ✓                         | ✓                  | –              |
 | Tags for screen readers           | ✓       | –                | –                  | –                         | ✓                  | –              |
-| Size in browsers, with fonts      | 136 KB  | 259 KB           | 502 KB             | 399 KB                    | 229 KB             | 131 KB         |
+| Size in browsers, with fonts      | 150 KB  | 259 KB           | 502 KB             | 399 KB                    | 229 KB             | 131 KB         |
 
 Compared in December 2026, with LibPDF 0.5.4, pdf-lib 1.17.1, @cantoo/pdf-lib 2.11.1, PDFKit 0.21.0 and jsPDF 4.2.1.
 The size is that of the code for writing with a font file, minified and compressed with gzip.
@@ -157,9 +159,9 @@ Is something wrong or out of date? [Tell us](https://github.com/vimutti77/kradat
 
 Guides:
 
-- [Documents and pages](https://vimutti77.github.io/kradat/guides/documents.html): open, save, merge, split, protect, bookmarks, attachments
+- [Documents and pages](https://vimutti77.github.io/kradat/guides/documents.html): open, save, merge, split, number, protect, bookmarks, attachments
 - [Drawing](https://vimutti77.github.io/kradat/guides/drawing.html): text and fonts, shapes, images, stamps, layers
-- [Reading text](https://vimutti77.github.io/kradat/guides/reading-text.html): extract and find text, with its positions
+- [Reading text and images](https://vimutti77.github.io/kradat/guides/reading-text.html): extract and find text, with its positions, and get images
 - [Links and comments](https://vimutti77.github.io/kradat/guides/annotations.html): add, read, change and flatten them
 - [Forms](https://vimutti77.github.io/kradat/guides/forms.html): fill in, add, read and flatten fields
 - [Tags for screen readers](https://vimutti77.github.io/kradat/guides/accessibility.html): say what is a title, a list or a table
@@ -176,6 +178,9 @@ Guides:
 | [`@kradat/plugin-thai-break`](packages/plugin-thai-break/README.md) | Better line endings in Thai   |
 
 To work on Kradat itself, see [AGENTS.md](AGENTS.md) and the [roadmap](docs/roadmap.md).
+
+<!-- sponsors, written by `bun run sponsors` -->
+<!-- end of sponsors -->
 
 ## License
 

@@ -32,6 +32,7 @@ export type { PropertySet } from "./document/xmp";
 export type { LayerOptions, PdfLayer, PdfLayers } from "./document/layers";
 export type { BookmarkOptions, PdfBookmark, PdfBookmarks } from "./document/bookmarks";
 export type { PdfPage, Rotation } from "./document/page";
+export type { PageLabels, PageLabelStyle } from "./document/page-labels";
 export { inch, mm, type PageSize, type PageSizeName } from "./document/page-size";
 export {
   type AddPageOptions,
@@ -84,6 +85,8 @@ export type { BlendMode } from "./graphics/content";
 export type { Gradient, GradientStop, LinearGradient, RadialGradient } from "./graphics/gradient";
 export type { Pattern } from "./graphics/pattern";
 export { PdfImage } from "./graphics/image";
+export type { ImageFile } from "./graphics/image-file";
+export type { PageImage } from "./graphics/page-image";
 export { type Box, Matrix, type Point } from "./graphics/matrix";
 export type { PdfStamp } from "./graphics/stamp";
 export type {
@@ -96,6 +99,7 @@ export type {
 } from "./graphics/tags";
 export type {
   FontChoice,
+  TextLinkStyle,
   TextContent,
   TextFragment,
   TextLayout,

@@ -18,6 +18,7 @@ bun run test:packages   # the packages as they are published, also in the browse
 bun run bench           # how long Kradat and other libraries take. Add --lib kradat for only Kradat,
                         # and --against HEAD to see what a change does
 bun run site            # the documentation as web pages, in output/site
+bun run sponsors        # puts the names and logos of sponsors into README.md. Takes the GitHub CLI
 ```
 
 `bun lint` runs the script of that name. For the linter itself with other flags, use
@@ -50,6 +51,7 @@ docs/              for the people who use Kradat. roadmap.md is for us too
 scripts/
   packages/        makes the packages that are published, and tries them
   site/            makes the web pages of README.md and docs/, with the title of each for search engines
+  sponsors/        writes the part of README.md about sponsors, as their tiers on GitHub promise
 ```
 
 A folder of `kradat/src` imports only from itself and from the folders above it in this list. Only
@@ -71,6 +73,7 @@ All packages have the same version. A tag publishes them: `.github/workflows/rel
 the packages on npm, and makes the release on GitHub.
 
 1. Set the `version` in the `package.json` of each package, and say in `CHANGELOG.md` what is new.
+   `bun run sponsors` brings the sponsors in the readme up to date.
 2. Try it with `bun run test:packages`, commit it, and push it.
 3. Tag the commit, such as `git tag v0.2.0`, and push the tag. If a job fails for reasons of its own, run it again.
 
@@ -92,6 +95,10 @@ In the repository, all packages are `private`, so that none of them is published
   matcher has to exist there too.
 - Reading is lenient: damaged files are normal, and other viewers open them. Writing is strict.
 - Errors that a caller can cause are a `PdfError` with a code.
+- Production does not stop if Kradat can go on, such as without a letter that no font has, or an image that it cannot
+  read. Give such a `PdfError` to `report()` of the `DrawingContext`, and then go on. It is an error with `NODE_ENV`
+  `development` or `test`, and a warning in the console otherwise. If the caller has `onError`, that decides instead.
+  What is no mistake, but can look a little different, goes to `warn()`: that is a warning in development too.
 - Comments say why, or name the part of ISO 32000-1 that asks for something.
 - What changes in the API changes in `docs/` too. `docs.test.ts` runs every example there.
 - Do not copy code from other libraries. Write from the specifications.
