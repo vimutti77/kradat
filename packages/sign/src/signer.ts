@@ -12,6 +12,7 @@ import { source, subtle } from "./web-crypto";
 export interface Signer {
   /** The certificate of the key comes first, and after it those that vouch for it */
   readonly certificates: readonly Certificate[];
+  /** How it signs, with the names of Web Crypto */
   readonly algorithm: SignatureAlgorithm;
   /**
    * Sign bytes. They are not a hash yet, so take one first if the service or the device wants that.

@@ -2,11 +2,14 @@
  * Makes web pages of the documentation: `bun run site`
  *
  * They go into the folder "output/site", which `.github/workflows/site.yml` puts on GitHub Pages. A link to
- * something that does not exist is an error.
+ * something that does not exist is an error, and so is something public that no comment explains.
  */
 
+import { $ } from "bun";
 import { cp, mkdir, rm } from "node:fs/promises";
 import { join, posix } from "node:path";
+
+import { Reference, referencePages } from "./reference.ts";
 
 const root = join(import.meta.dir, "../..");
 const output = join(root, "output/site");
@@ -16,7 +19,7 @@ const address = "https://vimutti77.github.io/kradat/";
 const googleVerification = "rC9L2yR_fUfjYTUsq5chgiNgrnkox_0vEJX313D1TLY";
 
 interface Page {
-  /** The file in the repository */
+  /** The file in the repository. Pages that are made from the code have none, but are called as if they had */
   source: string;
   /** The file on the site. The front page has none, because its address ends with the folder */
   path: string;
@@ -29,7 +32,7 @@ interface Page {
   description: string;
 }
 
-/** The part of the list is a folder in the address as well. */
+/** The part of the list is a folder in the address as well. A page with the same name is the start of it. */
 const doc = (
   group: string | undefined,
   id: string,
@@ -38,7 +41,10 @@ const doc = (
   description: string,
 ): Page => ({
   source: `docs/${id}.md`,
-  path: `${group ? `${group.toLowerCase()}/` : ""}${id}.html`,
+  path: (group ? `${group.toLowerCase()}/${id}.html` : `${id}.html`).replace(
+    /^(\w+)\/\1\.html$/,
+    "$1/",
+  ),
   name,
   group,
   title: `${title} – Kradat`,
@@ -118,20 +124,34 @@ const pages: Page[] = [
     "How to make a PDF/A file for archives with code, attach the XML of an invoice such as Factur-X, ZUGFeRD or the e-Tax invoice of Thailand, and find out what is not allowed.",
   ),
   doc(
-    "Reference",
-    "api",
     "API",
+    "api",
+    "At a glance",
     "API",
     "Everything that Kradat has, on one page: documents, pages, drawing, text, forms, fonts, images, signatures and plugins.",
   ),
+  ...referencePages.map(({ id, name, title, description }) => ({
+    source: `api/${id}.md`,
+    path: `api/${id}.html`,
+    name,
+    group: "API",
+    title: `${title} – Kradat`,
+    description,
+  })),
   doc(
-    "Reference",
+    undefined,
     "roadmap",
     "Roadmap",
     "Roadmap",
     "What Kradat can do already, and what comes next.",
   ),
 ];
+
+/** Addresses that were on the web before, and where they lead to now. */
+const moved = new Map([
+  ["reference/api.html", "api/"],
+  ["reference/roadmap.html", "roadmap.html"],
+]);
 
 const pageOf = new Map(pages.map(page => [page.source, page]));
 const problems: string[] = [];
@@ -144,16 +164,48 @@ for (const file of new Bun.Glob("docs/*.md").scanSync(root)) {
   }
 }
 
+// Files of an older build would be read as well
+for (const dist of new Bun.Glob("packages/*/dist").scanSync({ cwd: root, onlyFiles: false })) {
+  await rm(join(root, dist), { recursive: true, force: true });
+}
+
+await $`bun run build`.cwd(root).quiet();
+
+const reference = await Reference.read();
+
+async function htmlOf(source: string): Promise<string> {
+  const page = referencePages.find(({ id }) => source === `api/${id}.md`);
+
+  if (page) {
+    return reference.render(page);
+  }
+
+  const html = Bun.markdown.html(await Bun.file(join(root, source)).text(), { headings: true });
+
+  if (source !== "docs/api.md") {
+    return html;
+  }
+
+  // What a table is about leads to its details
+  return html.replace(/(?<=<td>)<code>([^<]+)<\/code>/g, (code, name: string) => {
+    const link = reference.linkFor(unescape(name));
+
+    return link ? `<a href="../api/${link}">${code}</a>` : code;
+  });
+}
+
 const contents = new Map(
   await Promise.all(
     pages.map(async ({ source }) => {
-      const html = Bun.markdown.html(await Bun.file(join(root, source)).text(), { headings: true });
-      const ids = new Set([...html.matchAll(/<h\d id="([^"]+)"/g)].map(([, id]) => id));
+      const html = await htmlOf(source);
+      const ids = new Set([...html.matchAll(/<\w+ id="([^"]+)"/g)].map(([, id]) => id));
 
       return [source, { html, ids }] as const;
     }),
   ),
 );
+
+problems.push(...reference.problems);
 
 /** The address of a file of the site, as seen from a page. That way, the site works in every folder. */
 const linkTo = (path: string, { path: from }: Pick<Page, "path">): string =>
@@ -188,7 +240,7 @@ async function resolveLink(link: string, from: Pick<Page, "source" | "path">): P
   const target = path ? posix.join(posix.dirname(source), path) : source;
   const page = pageOf.get(target);
 
-  if (!(await Bun.file(join(root, target)).exists())) {
+  if (!page && !(await Bun.file(join(root, target)).exists())) {
     problems.push(`${source} has a link to ${link}, which does not exist`);
   } else if (page && id && !contents.get(target)?.ids.has(id)) {
     problems.push(`${source} has a link to ${link}, but there is no such heading`);
@@ -207,12 +259,13 @@ async function resolveLink(link: string, from: Pick<Page, "source" | "path">): P
   return path ? `${linkTo(page.path, from)}${hash}` : hash;
 }
 
-const unescape = (html: string): string =>
-  html
+function unescape(html: string): string {
+  return html
     .replaceAll("&lt;", "<")
     .replaceAll("&gt;", ">")
     .replaceAll("&quot;", '"')
     .replaceAll("&amp;", "&");
+}
 
 const TOKENS =
   /(?<comment>\/\/.*|\/\*[^]*?\*\/)|(?<string>"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)|(?<keyword>(?<![.\w])(?:as|async|await|break|case|catch|class|const|continue|else|export|for|from|function|if|import|in|instanceof|let|new|of|return|switch|throw|try|while)\b(?!:))|(?<value>\b(?:\d[\w.]*|true|false|null|undefined)\b)/g;
@@ -277,9 +330,19 @@ function navigationOf(page: Page): string {
     return `<li>${link}<ul>${[...parts].map(([, part]) => `<li>${part}</li>`).join("")}</ul></li>`;
   };
 
-  return [...new Set(pages.map(({ group }) => group))]
-    .map(group => {
-      const items = pages.filter(other => other.group === group).map(itemOf);
+  const parts: Array<{ group?: string; items: string[] }> = [];
+
+  for (const other of pages) {
+    // Pages without a part can be in front of the parts, and behind them
+    if (parts.length === 0 || parts[parts.length - 1].group !== other.group) {
+      parts.push({ group: other.group, items: [] });
+    }
+
+    parts[parts.length - 1].items.push(itemOf(other));
+  }
+
+  return parts
+    .map(({ group, items }) => {
       const list = `<ul>\n${items.join("\n")}\n</ul>`;
 
       return group ? `<details open>\n<summary>${group}</summary>\n${list}\n</details>` : list;
@@ -342,7 +405,10 @@ ${await contentOf(page)}
 }
 
 const files = await Promise.all(
-  pages.map(async page => ({ name: page.path || "index.html", html: await render(page) })),
+  pages.map(async page => ({
+    name: page.path.replace(/(^|\/)$/, "$1index.html"),
+    html: await render(page),
+  })),
 );
 
 // These are not on the site, but on npm, and lead to the site
@@ -365,6 +431,25 @@ await Promise.all(
   ["style.css", "icon.svg"].map(name => cp(join(import.meta.dir, name), join(output, name))),
 );
 await Promise.all(files.map(({ name, html }) => Bun.write(join(output, name), html)));
+// GitHub Pages cannot do this in another way. Search engines take it as well
+await Promise.all(
+  [...moved].map(([from, to]) =>
+    Bun.write(
+      join(output, from),
+      `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Kradat</title>
+<link rel="canonical" href="${address}${to}">
+<meta http-equiv="refresh" content="0; url=../${to}">
+</head>
+<body><a href="../${to}">This page has moved</a></body>
+</html>
+`,
+    ),
+  ),
+);
 await Bun.write(
   join(output, "sitemap.xml"),
   `<?xml version="1.0" encoding="UTF-8"?>

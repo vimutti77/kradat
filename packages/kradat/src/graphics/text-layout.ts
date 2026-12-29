@@ -33,11 +33,13 @@ export interface TextStyle {
   size?: number;
   /** Defaults to black. A gradient goes over all of the text, or over the part that has it */
   color?: Color | Gradient;
+  /** Draw a line under the text. Defaults to false, and to true for links */
   underline?: boolean;
+  /** Draw a line through the text. Defaults to false */
   strikethrough?: boolean;
-  /** Space to add between letters, in points */
+  /** Space to add between letters, in points. Defaults to 0 */
   letterSpacing?: number;
-  /** How far to move the text up from its line, in points, for superscripts */
+  /** How far to move the text up from its line, in points, for superscripts. Defaults to 0 */
   rise?: number;
   /**
    * What fonts can do on demand, by its four letters, such as `{ tnum: true }` for digits of the
@@ -59,17 +61,25 @@ export type TextLinkStyle = "auto" | false | Omit<TextStyle, "link">;
 
 /** A part of a text with a look of its own. What it leaves out is as for the whole text. */
 export interface TextRun extends TextStyle {
+  /** The words of this part */
   text: string;
 }
 
+/** A text, or a list with parts that look different. */
 export type TextContent = string | ReadonlyArray<string | TextRun>;
 
 export interface TextOptions extends TextStyle {
   /** Where lines have to end. Without it, only line breaks in the text end them */
   width?: number;
-  /** What does not fit into it is left out, and given back as `rest` */
+  /**
+   * What does not fit into it is left out, and given back as `rest`. Without it, nothing is left
+   * out
+   */
   height?: number;
-  /** What comes after so many lines is left out, and given back as `rest` */
+  /**
+   * What comes after so many lines is left out, and given back as `rest`. Without it, nothing is
+   * left out
+   */
   maxLines?: number;
   /**
    * Defaults to `left`, or to `right` for text from right to left that has a `width`. Without
@@ -84,7 +94,7 @@ export interface TextOptions extends TextStyle {
   direction?: TextDirection;
   /** From one line to the next, as a multiple of the size. Defaults to what the font asks for */
   lineHeight?: number;
-  /** End the text with "…" if some of it is left out */
+  /** End the text with "…" if some of it is left out. Defaults to false */
   ellipsis?: boolean;
   /** How the parts with a `link` look. Defaults to the `linkStyle` of the document */
   linkStyle?: TextLinkStyle;
@@ -100,24 +110,32 @@ export interface TextContext {
 
 /** Glyphs next to each other with the same look. */
 export interface TextFragment {
+  /** The words */
   readonly text: string;
+  /** The font that has these letters */
   readonly font: Font;
+  /** How it looks, with the defaults for all that the options leave out */
   readonly style: ResolvedStyle;
   readonly direction: TextDirection;
   /** In the order that they are drawn, which is always from left to right */
   glyphs: readonly ShapedGlyph[];
   /** From the left end of the line */
   x: number;
+  /** In points */
   width: number;
 }
 
+/** A line of a text. */
 export interface TextLine {
+  /** The words in it */
   readonly text: string;
   /** The left end, from that of the text */
   readonly x: number;
   /** The top, from that of the text */
   readonly y: number;
+  /** In points */
   readonly width: number;
+  /** In points, with the space between the lines */
   readonly height: number;
   /** Where the letters stand, from the top of the text */
   readonly baseline: number;
@@ -127,8 +145,11 @@ export interface TextLine {
 
 /** Text that is divided into lines, and ready to be drawn. */
 export interface TextLayout {
+  /** In points: the `width` of the options, or that of the widest line */
   readonly width: number;
+  /** Of all lines together, in points */
   readonly height: number;
+  /** The lines, from the top to the bottom */
   readonly lines: readonly TextLine[];
   /** What did not fit. Lay it out again for the next column or page */
   readonly rest: readonly TextRun[] | undefined;
