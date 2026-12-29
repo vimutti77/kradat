@@ -156,21 +156,26 @@ export const referencePages: ReferencePage[] = [
     intro: "The package `@kradat/sign`. Guide: [Signatures](../docs/signatures.md)",
   },
   {
+    id: "standards",
+    order: ["verifyStandards"],
+    name: "Standards",
+    files: ["standards/"],
+    title: "@kradat/standards: make PDF/A and PDF/UA documents",
+    description:
+      "The function verifyStandards() of @kradat/standards, with types and options: make PDF/A and PDF/UA files, and find out what they do not allow.",
+    intro:
+      "The package `@kradat/standards`. Guides: [PDF/A](../docs/pdf-a.md) and [Tags for screen readers](../docs/accessibility.md)",
+  },
+  {
     id: "plugins",
-    order: ["harfbuzz", "thaiBreak", "standards"],
+    order: ["harfbuzz", "thaiBreak"],
     name: "Plugins",
-    files: [
-      "kradat/plugins/",
-      "kradat/fonts/shaping",
-      "standards/",
-      "plugin-harfbuzz/",
-      "plugin-thai-break/",
-    ],
-    title: "PdfPlugin: writing systems, image formats and standards",
+    files: ["kradat/plugins/", "kradat/fonts/shaping", "plugin-harfbuzz/", "plugin-thai-break/"],
+    title: "PdfPlugin: writing systems and image formats",
     description:
       "The plugins of Kradat and their options, and what a plugin of your own can add: words, glyphs and image formats.",
     intro:
-      "For the option `plugins` of `PdfDocument.load()` and `PdfDocument.create()`. `harfbuzz()` is in the package `@kradat/plugin-harfbuzz`, `thaiBreak()` in `@kradat/plugin-thai-break`, and `standards()` in `@kradat/standards`. A plugin of your own is a [PdfPlugin](plugins.md#PdfPlugin).",
+      "For the option `plugins` of `PdfDocument.load()` and `PdfDocument.create()`. `harfbuzz()` is in the package `@kradat/plugin-harfbuzz`, and `thaiBreak()` in `@kradat/plugin-thai-break`. A plugin of your own is a [PdfPlugin](plugins.md#PdfPlugin).",
   },
   {
     id: "objects",
@@ -196,10 +201,11 @@ export const referencePages: ReferencePage[] = [
 /** What other packages of Kradat need, but nobody else. */
 const notDocumented = new Set([
   ...["CheckedDocument", "PageEntry", "PdfFont", "ShownGlyph", "Filter"],
+  ...["StandardCheck", "boxFromArray", "intersect", "visitNumberTree"],
   ...["contentStreams", "joinContent", "pageResources", "textOfName", "readFont", "writeToUnicode"],
   ...["clearInterpolate", "readContent", "deref", "isName", "toDict"],
   ...["sha1", "sha256", "sha384", "sha512"],
-  ...["PdfPlugin.followStandards", "PdfAttachments.refOf", "PdfLayers.config"],
+  ...["PdfDocument.claimStandards", "PdfAttachments.refOf", "PdfLayers.config"],
   // The parts of it that keep the file and its objects together
   ...["source", "security", "create", "open", "isNew", "size", "changes", "tidy", "generation"].map(
     name => `ObjectStore.${name}`,
