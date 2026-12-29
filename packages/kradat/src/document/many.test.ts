@@ -168,6 +168,15 @@ describe("many", () => {
     expect(count).toBe(50_000 * 5);
   });
 
+  it("links in a text", () => {
+    const page = PdfDocument.create({ tagged: true }).addPage();
+    const content = numbers(8000).map(i => ({ text: `w${i} `, link: { url: `#${i}` } }));
+
+    page.drawText(content, { x: 0, y: 0, width: 500 });
+
+    expect(page.annotations.size).toBe(8000);
+  });
+
   it("links to places with a name", () => {
     const pdf = withPages(10);
     const name = (i: number) => PdfString.ofText(`section.${10_000 + i}`);

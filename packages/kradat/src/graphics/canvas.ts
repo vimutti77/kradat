@@ -104,10 +104,13 @@ export interface DrawingTarget {
   marks?: TaggedContent;
 }
 
-/** What can have links, which are not a part of its content */
-export interface LinkPage {
-  /** @internal The matrix turns the units of the text into those of the page */
-  addTextLink(link: TextLink, matrix: Matrix, tag: PdfTag | undefined): void;
+/** A link of a text. In PDF files, it is no part of the drawing, but lies on top of the page */
+export interface PlacedLink extends TextLink {
+  /** From the units of the text to those of the canvas */
+  matrix: Matrix;
+  /** The layers that the text is in. The link is only there if all of them are visible */
+  layers: readonly PdfRef[];
+  tag?: PdfTag;
 }
 
 /** An object that can be drawn at any size */
@@ -117,6 +120,19 @@ export interface Drawable {
   readonly height: number;
   /** @internal From its own units to a box that is 1 wide and 1 high */
   readonly toUnit: Matrix;
+  /** @internal Tell about each link in it, also about those that are added later */
+  forEachLink?(place: (link: PlacedLink) => void): void;
+}
+
+/** What is drawn together */
+interface Group {
+  target: DrawingTarget;
+  /** From its units to those of the canvas */
+  matrix: Matrix;
+  tag: PdfTag | undefined;
+  layers: readonly PdfRef[];
+  /** Links to add when it is complete. Undefined if each drawing in it is there at once */
+  links: PlacedLink[] | undefined;
 }
 
 /**
@@ -126,8 +142,7 @@ export interface Drawable {
 export abstract class Canvas {
   abstract readonly width: number;
   abstract readonly height: number;
-  /** Where a group draws to, what its units are, and which tag it has */
-  private group: { target: DrawingTarget; matrix: Matrix; tag: PdfTag | undefined } | undefined;
+  private group: Group | undefined;
 
   constructor(
     /** @internal */
@@ -137,10 +152,8 @@ export abstract class Canvas {
   /** @internal Where drawings go that are in no group. */
   protected abstract target(): DrawingTarget;
 
-  /** @internal The page that links of text are added to. Stamps have none, because they can be on many. */
-  protected get linkPage(): LinkPage | undefined {
-    return undefined;
-  }
+  /** @internal Add a link for a text that is on it now. */
+  abstract addTextLink(link: PlacedLink): void;
 
   /**
    * Draw text. Lines end at line breaks, and where they are wider than `width`, if that is
@@ -160,10 +173,6 @@ export abstract class Canvas {
     const links = linksOf(layout, x, top);
 
     // Before anything is drawn, so that nothing is left of it if there is an error
-    if (links.length > 0 && !this.linkPage) {
-      throw new PdfError("invalid-use", "Only text on a page can have a link");
-    }
-
     for (const { link } of links) {
       if ("page" in link) {
         this.checkObject(link.page.ref);
@@ -200,7 +209,21 @@ export abstract class Canvas {
     });
 
     for (const link of linksOf(layout, x, top)) {
-      this.linkPage?.addTextLink(link, matrix, tag instanceof PdfTag ? tag : undefined);
+      this.placeLink({
+        ...link,
+        matrix,
+        layers: this.group?.layers ?? [],
+        tag: tag instanceof PdfTag ? tag : undefined,
+      });
+    }
+  }
+
+  /** Add a link, or keep it until the group that it is in is there. */
+  private placeLink(link: PlacedLink): void {
+    if (this.group?.links) {
+      this.group.links.push(link);
+    } else {
+      this.addTextLink(link);
     }
   }
 
@@ -315,7 +338,15 @@ export abstract class Canvas {
         }
       : target;
 
-    this.group = { target: inside, matrix: inner, tag };
+    const links = isMixed ? [] : above?.links;
+
+    this.group = {
+      target: inside,
+      matrix: inner,
+      tag,
+      layers: [...(above?.layers ?? []), ...(layer ? [layer.ref] : [])],
+      links,
+    };
 
     try {
       draw(this);
@@ -338,6 +369,10 @@ export abstract class Canvas {
         out.op("EMC");
       }
     }
+
+    if (isMixed) {
+      links?.forEach(link => this.placeLink(link));
+    }
   }
 
   /** @internal Draw an object, and give the box that it takes. */
@@ -356,7 +391,8 @@ export abstract class Canvas {
     const shown = fit === "cover" ? { x, y, width, height } : box;
 
     this.checkObject(object.ref);
-    this.paint("picture", placement, ({ out, resources }) => {
+
+    const matrix = this.paint("picture", placement, ({ out, resources }) => {
       if (fit === "cover") {
         out.op("re", x, y, width, height).op("W").op("n");
       }
@@ -366,6 +402,18 @@ export abstract class Canvas {
 
       return shown;
     });
+    const layers = this.group?.layers ?? [];
+    const toCanvas = Matrix.scale(box.width / object.width, box.height / object.height)
+      .then(Matrix.translate(box.x, box.y))
+      .then(matrix);
+
+    object.forEachLink?.(link =>
+      this.placeLink({
+        ...link,
+        matrix: link.matrix.then(toCanvas),
+        layers: [...layers, ...link.layers],
+      }),
+    );
 
     return shown;
   }

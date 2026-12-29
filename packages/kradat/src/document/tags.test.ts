@@ -551,11 +551,11 @@ describe("Tags of annotations", () => {
 
     expect(tagsOf(pdf)).toEqual([
       "P See ",
-      "  Link our site (Link)",
+      "  Link our site(shape) (Link)",
       '  " or "',
-      "  Link this (Link)",
+      "  Link this(shape) (Link)",
       "H1",
-      "  Link all (Link)",
+      "  Link all(shape) (Link)",
     ]);
     // What screen readers say about it
     expect([first.contents, second.contents]).toEqual(["https://example.com", "this"]);
@@ -567,7 +567,7 @@ describe("Tags of annotations", () => {
 
     page.drawText(["aa ", { text: "bb cc", link }, " dd"], { ...AT, width: 32 });
 
-    expect(tagsOf(pdf)).toEqual(["P aa ", "  Link bb cc (Link) (Link)", '  " dd"']);
+    expect(tagsOf(pdf)).toEqual(["P aa ", "  Link bb cc(shape)(shape) (Link) (Link)", '  " dd"']);
   });
 
   it("are in the order for reading if the text goes from right to left", () => {
@@ -578,7 +578,46 @@ describe("Tags of annotations", () => {
     page.drawText(["אב ", { text: "גד", link }], { ...AT, font });
 
     // The first word is read first, but it is drawn last, because it is on the right
-    expect(tagsOf(pdf).map(line => line.replace(/ +/g, " "))).toEqual(["P בא", " Link דג (Link)"]);
+    expect(tagsOf(pdf).map(line => line.replace(/ +/g, " "))).toEqual([
+      "P בא",
+      " Link דג(shape) (Link)",
+    ]);
+  });
+
+  it("are one for a link whose words look different", () => {
+    const { pdf, page } = newDocument();
+    const link = { page };
+
+    page.drawText(
+      ["See ", { text: "the ", link }, { text: "big", link: { page }, font: "Helvetica-Bold" }],
+      { ...AT, linkStyle: false },
+    );
+
+    expect(tagsOf(pdf)).toEqual(["P See ", "  Link the big (Link)"]);
+    expect([...page.annotations].map(({ contents }) => contents)).toEqual(["the big"]);
+  });
+
+  it("have their words in the order for reading if a link goes from right to left", () => {
+    const { page } = newDocument();
+    const [font, other] = ["אב ", "גד"].map(chars =>
+      Font.load(makeTrueType([{ width: 500 }, { chars, width: 500 }])),
+    );
+
+    page.drawText("אב גד", { ...AT, font: [font, other], link: { page } });
+
+    expect([...page.annotations].map(({ contents }) => contents)).toEqual(["אב גד"]);
+  });
+
+  it("are there for links of a stamp, on each page", () => {
+    const { pdf, page } = newDocument();
+    const stamp = pdf.createStamp({ width: 100, height: 20 });
+
+    stamp.drawText("Our site", { x: 0, y: 0, link: { url: "https://example.com" } });
+    page.drawStamp(stamp, AT);
+    pdf.addPage({ size: SIZE }).drawStamp(stamp, AT);
+
+    expect(tagsOf(pdf)).toEqual(["Link (Link)", "Link (Link)"]);
+    expect([...page.annotations][0].contents).toBe("https://example.com");
   });
 
   it("are not there for a text whose link is wrong", () => {

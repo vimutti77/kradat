@@ -28,20 +28,20 @@ A `PdfDocument`. Guide: [Documents and pages](documents.md)
 
 ### Open and save
 
-|                                 | What it does                                                                                              |
-| ------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `PdfDocument.load(file)`        | Open a file. Options: `password`, `autoTag`, `plugins`, [`onError`](#errors)                              |
-| `PdfDocument.create()`          | Start a document without pages. Options: `tagged`, `autoTag`, `plugins`, [`onError`](#errors)             |
-| `PdfDocument.merge(files)`      | Make one document of several files or documents. Option: `continuePageLabels`                             |
-| `pdf.save()`                    | Give the bytes of the file. Options: `incremental`, `objectStreams`                                       |
-| `pdf.canSaveIncrementally`      | Whether changes can be added behind the original file                                                     |
-| `pdf.protect(options)`          | Set `userPassword`, `ownerPassword`, `permissions`, `algorithm`, `plainMetadata`                          |
-| `pdf.unprotect()`               | Take the protection away                                                                                  |
-| `pdf.protection`                | The `permissions`, and `isOwner`. `undefined` without protection                                          |
-| `pdf.isSigned`                  | Whether the document has a signature                                                                      |
-| `pdf.saveSigned(options, sign)` | Save with a signature that you make. [`@kradat/sign`](#signing) does that for you                         |
-| `pdf.version`                   | The version of PDF that the file has                                                                      |
-| `pdf.standards` ✎               | What it follows, such as [PDF/A](pdf-a.md). [`@kradat/standards`](#plugins) sets `PDF/A-2u` or `PDF/A-3u` |
+|                                 | What it does                                                                                               |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `PdfDocument.load(file)`        | Open a file. Options: `password`, `autoTag`, `linkStyle`, `plugins`, [`onError`](#errors)                  |
+| `PdfDocument.create()`          | Start a document without pages. Options: `tagged`, `autoTag`, `linkStyle`, `plugins`, [`onError`](#errors) |
+| `PdfDocument.merge(files)`      | Make one document of several files or documents. Option: `continuePageLabels`                              |
+| `pdf.save()`                    | Give the bytes of the file. Options: `incremental`, `objectStreams`                                        |
+| `pdf.canSaveIncrementally`      | Whether changes can be added behind the original file                                                      |
+| `pdf.protect(options)`          | Set `userPassword`, `ownerPassword`, `permissions`, `algorithm`, `plainMetadata`                           |
+| `pdf.unprotect()`               | Take the protection away                                                                                   |
+| `pdf.protection`                | The `permissions`, and `isOwner`. `undefined` without protection                                           |
+| `pdf.isSigned`                  | Whether the document has a signature                                                                       |
+| `pdf.saveSigned(options, sign)` | Save with a signature that you make. [`@kradat/sign`](#signing) does that for you                          |
+| `pdf.version`                   | The version of PDF that the file has                                                                       |
+| `pdf.standards` ✎               | What it follows, such as [PDF/A](pdf-a.md). [`@kradat/standards`](#plugins) sets `PDF/A-2u` or `PDF/A-3u`  |
 
 The `permissions` are `print`, `printHighQuality`, `modify`, `copy`, `annotate`, `fillForms`,
 `accessibility` and `assemble`. The `algorithm` is `aes-256`, `aes-128` or `rc4-128`.
@@ -188,24 +188,25 @@ A color is `"#f00"`, `"#ff0000"`, `{ gray }`, `{ rgb }` or `{ cmyk }`, with numb
 
 ### Options for text
 
-| Option                       | What it does                                                                           |
-| ---------------------------- | -------------------------------------------------------------------------------------- |
-| `x`, `y`                     | The top left corner of the text                                                        |
-| `baseline`                   | With `true`, `y` is where the letters of the first line stand                          |
-| `font`                       | A `Font`, the name of a standard font, or a list of them. Defaults to `"Helvetica"`    |
-| `size`                       | In points. Defaults to 12                                                              |
-| `color`                      | Defaults to black                                                                      |
-| `width`                      | Where lines have to end                                                                |
-| `height`, `maxLines`         | How much is drawn. What is left comes back as `rest`                                   |
-| `ellipsis`                   | End the text with "…" if some of it is left                                            |
-| `align`                      | `left`, `center`, `right` or `justify`. With a `width`, `rtl` text defaults to `right` |
-| `direction`                  | `ltr` or `rtl`. By default, the first letter of each paragraph decides                 |
-| `lineHeight`                 | From one line to the next, as a multiple of the size                                   |
-| `letterSpacing`              | Space to add between letters, in points                                                |
-| `underline`, `strikethrough` | Lines under and through the text                                                       |
-| `rise`                       | How far to move the text up, in points                                                 |
-| `features`                   | What the font can do on demand, such as `{ tnum: true }` for digits of the same width  |
-| `link`                       | Where a click on it leads to: `{ url }`, or `{ page }` with `x`, `y`, `fit` or `zoom`  |
+| Option                       | What it does                                                                            |
+| ---------------------------- | --------------------------------------------------------------------------------------- |
+| `x`, `y`                     | The top left corner of the text                                                         |
+| `baseline`                   | With `true`, `y` is where the letters of the first line stand                           |
+| `font`                       | A `Font`, the name of a standard font, or a list of them. Defaults to `"Helvetica"`     |
+| `size`                       | In points. Defaults to 12                                                               |
+| `color`                      | Defaults to black                                                                       |
+| `width`                      | Where lines have to end                                                                 |
+| `height`, `maxLines`         | How much is drawn. What is left comes back as `rest`                                    |
+| `ellipsis`                   | End the text with "…" if some of it is left                                             |
+| `align`                      | `left`, `center`, `right` or `justify`. With a `width`, `rtl` text defaults to `right`  |
+| `direction`                  | `ltr` or `rtl`. By default, the first letter of each paragraph decides                  |
+| `lineHeight`                 | From one line to the next, as a multiple of the size                                    |
+| `letterSpacing`              | Space to add between letters, in points                                                 |
+| `underline`, `strikethrough` | Lines under and through the text                                                        |
+| `rise`                       | How far to move the text up, in points                                                  |
+| `features`                   | What the font can do on demand, such as `{ tnum: true }` for digits of the same width   |
+| `link`                       | Where a click on it leads to: `{ url }`, or `{ page }` with `x`, `y`, `fit` or `zoom`   |
+| `linkStyle`                  | How links look: `"auto"` for blue and underlined, `false`, or `{ color, underline, … }` |
 
 A text can be a list, with `{ text, … }` for parts that look different. They take `font`, `size`, `color`,
 `underline`, `strikethrough`, `letterSpacing`, `rise`, `features` and `link`.
@@ -371,7 +372,7 @@ What a caller can cause is a `PdfError`. Its `code` tells the cases apart:
 | `network`        | A server did not answer as it should                          |
 
 A `missing-glyph` has the letters as its `text`, and so has an `unsupported` for letters that need a plugin. These two,
-`standard`, `tags`, and all errors of `image.toFile()` are
+`standard`, `tags`, links in comments, and all errors of `image.toFile()` are
 [no reason to stop](documents.md#what-is-no-reason-to-stop) in production. The option `onError(error)` of
 `PdfDocument.load()` and `PdfDocument.create()` decides about them: throw the error, or go on.
 

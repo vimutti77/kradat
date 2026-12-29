@@ -1,9 +1,7 @@
 import { PdfAnnotations } from "../annotations/annotations";
-import { Canvas, type DrawingTarget, type Placement } from "../graphics/canvas";
-import type { TextLink } from "../graphics/draw-text";
+import { Canvas, type DrawingTarget, type PlacedLink, type Placement } from "../graphics/canvas";
 import { type Box, boxFromArray, boxToArray, intersect, Matrix } from "../graphics/matrix";
 import { type PageImage, readImages } from "../graphics/page-image";
-import type { PdfTag } from "../graphics/tags";
 import type { WalkOptions } from "../graphics/walk-content";
 import { PdfDict, PdfName, type PdfRef, PdfStream, type PdfValue } from "../syntax/values";
 import { joinAccents } from "../text/accents";
@@ -266,22 +264,32 @@ export class PdfPage extends Canvas {
     return this.targetOn("front");
   }
 
-  protected override get linkPage(): this {
-    return this;
-  }
-
   /** @internal */
-  addTextLink({ box, text, link }: TextLink, matrix: Matrix, tag: PdfTag | undefined): void {
+  addTextLink({ box, text, link, matrix, layers, tag }: PlacedLink): void {
     const isUpright = matrix.b === 0 && matrix.c === 0;
     const [corners] = quadsOf(box);
     const [a, b, c, d] = corners.map(corner => matrix.apply(corner));
 
-    this.annotations.addLink(
+    const { dict } = this.annotations.addLink(
       isUpright ? matrix.applyToBox(box) : { quads: [[a, b, c, d]] },
       link,
       // Screen readers need words for a place
       { tag, contents: this.context.tags && "page" in link ? text : undefined },
     );
+    const [layer, ...others] = new Set(layers);
+
+    if (layer) {
+      dict.set(
+        "OC",
+        others.length === 0
+          ? layer
+          : new PdfDict({
+              Type: PdfName.of("OCMD"),
+              OCGs: [layer, ...others],
+              P: PdfName.of("AllOn"),
+            }),
+      );
+    }
   }
 
   /** @internal */
@@ -326,8 +334,8 @@ class Background extends Canvas {
     return this.page.targetOn("back");
   }
 
-  protected override get linkPage(): PdfPage {
-    return this.page;
+  addTextLink(link: PlacedLink): void {
+    this.page.addTextLink(link);
   }
 }
 

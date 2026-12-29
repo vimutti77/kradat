@@ -7,7 +7,7 @@ import { isInvisible, type ShapedGlyph } from "../fonts/shaping";
 import { type PdfArray, PdfDict, PdfName, type PdfRef, PdfString } from "../syntax/values";
 import type { ContentWriter, Resources } from "./content";
 import type { Box } from "./matrix";
-import type { ResolvedStyle, TextFragment, TextLayout } from "./text-layout";
+import type { TextFragment, TextLayout, TextLine } from "./text-layout";
 
 /** Below the letters and thick enough for all fonts, as parts of the size */
 const UNDERLINE = { y: 0.1, height: 0.06 };
@@ -65,31 +65,53 @@ export interface TextLink {
   link: LinkTarget;
 }
 
+/** Whether two parts of a text lead to the same place, or both to none. */
+function isSameLink(a: LinkTarget | undefined, b: LinkTarget | undefined): boolean {
+  if (a === b || !a || !b) {
+    return a === b;
+  }
+
+  const [first, second] = [new Map(Object.entries(a)), new Map(Object.entries(b))];
+
+  return [...first.keys(), ...second.keys()].every(key => first.get(key) === second.get(key));
+}
+
+/** The fragments of a line in the order for reading */
+const inOrder = ({ text, fragments }: TextLine): readonly TextFragment[] =>
+  directionOf(text) === "rtl" ? fragments.toReversed() : fragments;
+
 /** The parts of a text with the same link, or with none, in the order for reading. */
 export function partsOf(layout: TextLayout): Array<{ link?: LinkTarget; layout: TextLayout }> {
-  const parts: Array<{ link?: LinkTarget; fragments: Set<TextFragment> }> = [];
+  const parts: Array<{ link?: LinkTarget; lines: Map<TextLine, TextFragment[]> }> = [];
 
-  for (const { text, fragments } of layout.lines) {
-    for (const fragment of directionOf(text) === "rtl" ? fragments.toReversed() : fragments) {
+  for (const line of layout.lines) {
+    for (const fragment of inOrder(line)) {
       const { link } = fragment.style;
-      const last = parts.at(-1);
+      let part = parts.at(-1);
 
       // The space at the end of a line has no link, but the link can go on after it
-      if (last && (last.link === link || fragment.text.trim() === "")) {
-        last.fragments.add(fragment);
+      if (!part || !(isSameLink(part.link, link) || fragment.text.trim() === "")) {
+        part = { link, lines: new Map() };
+        parts.push(part);
+      }
+
+      const fragments = part.lines.get(line);
+
+      if (fragments) {
+        fragments.push(fragment);
       } else {
-        parts.push({ link, fragments: new Set([fragment]) });
+        part.lines.set(line, [fragment]);
       }
     }
   }
 
-  return parts.map(part => ({
-    link: part.link,
+  return parts.map(({ link, lines }) => ({
+    link,
     layout: {
       ...layout,
-      lines: layout.lines.map(line => ({
+      lines: Array.from(lines, ([line, fragments]) => ({
         ...line,
-        fragments: line.fragments.filter(fragment => part.fragments.has(fragment)),
+        fragments: fragments.sort((a, b) => a.x - b.x),
       })),
     },
   }));
@@ -103,19 +125,33 @@ export function linksOf(layout: TextLayout, x: number, y: number): TextLink[] {
   const links: TextLink[] = [];
 
   for (const line of layout.lines) {
-    let last: (TextLink & { style: ResolvedStyle }) | undefined;
+    // Most texts have none, so this has to be quick
+    if (!line.fragments.some(({ style }) => style.link)) {
+      continue;
+    }
 
-    for (const { style, text, x: left, width } of line.fragments) {
+    let last: TextLink | undefined;
+
+    for (const { style, text, x: left, width } of inOrder(line)) {
       if (!style.link || width <= 0) {
         last = undefined;
-      } else if (last?.style === style) {
-        // It has several fonts
-        last.box.width = x + line.x + left + width - last.box.x;
+        continue;
+      }
+
+      const start = x + line.x + left;
+
+      if (last && isSameLink(last.link, style.link)) {
+        // A part of it has another font or color
+        const { box } = last;
+        const end = Math.max(box.x + box.width, start + width);
+
+        box.x = Math.min(box.x, start);
+        box.width = end - box.x;
         last.text += text;
       } else {
-        const box = { x: x + line.x + left, y: y + line.y, width, height: line.height };
+        const box = { x: start, y: y + line.y, width, height: line.height };
 
-        last = { style, box, text, link: style.link };
+        last = { box, text, link: style.link };
         links.push(last);
       }
     }

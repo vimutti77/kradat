@@ -11,14 +11,27 @@ A link leads to a web address, or to a place in the document. A text can have on
 ```ts
 const link = { url: "https://example.com" };
 
-page.drawText(["Read more on ", { text: "our site", link, color: "#06c", underline: true }, "."], {
+page.drawText(["Read more on ", { text: "our site", link }, "."], { x: 40, y: 700 });
+```
+
+The link goes with the text to the next line, and into groups. A [stamp](drawing.md#watermarks-logos-and-other-stamps) has its links on each page that
+you draw it on, such as the address of your site in a letterhead. Text in comments and form fields cannot have links.
+
+Links are blue and underlined, unless the part has a `color` or an `underline` of its own. `linkStyle` is for all of them:
+for those of a document, or of one text, such as a table of contents:
+
+```ts
+const pdf = PdfDocument.create({ linkStyle: { color: "#c00", underline: true } });
+const [contents, chapter] = [pdf.addPage(), pdf.addPage()];
+
+contents.drawText([{ text: "1  Introduction", link: { page: chapter } }], {
   x: 40,
-  y: 700,
+  y: 40,
+  linkStyle: false,
 });
 ```
 
-The link does not change how the text looks. It goes with the text to the next line, and into groups. Stamps
-cannot have links, because a link belongs to one page.
+With `false`, links look like the other text, and with `"auto"` as they do by default.
 
 Anything else on a page can have a link too:
 

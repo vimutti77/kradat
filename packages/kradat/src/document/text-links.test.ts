@@ -1,11 +1,12 @@
-import { makeTrueType } from "@kradat/test-utils";
-import { describe, expect, it } from "bun:test";
+import { makeTrueType, textOf } from "@kradat/test-utils";
+import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 
 import type { PdfLink } from "../annotations/annotation";
 import { Font } from "../fonts/font";
 import type { Box } from "../graphics/matrix";
-import type { TextRun } from "../graphics/text-layout";
-import { PdfDocument } from "./document";
+import type { TextContent, TextOptions, TextRun } from "../graphics/text-layout";
+import { decodeStream } from "../syntax/filters";
+import { type CreateOptions, PdfDocument } from "./document";
 import type { PdfPage } from "./page";
 
 /** All letters are half as wide as high */
@@ -123,15 +124,266 @@ describe("Links in text", () => {
     expect(pages.map(boxesOn)).toEqual([[[10, 20, 15, 10]], [[10, 20, 15, 10]]]);
   });
 
-  it("are not possible on stamps, which can be on many pages", () => {
-    const pdf = PdfDocument.create();
-    const stamp = pdf.createStamp({ width: 100, height: 100 });
+  it("are not there if they lead to another document, and neither is the text", () => {
+    const page = newPage();
     const foreign = { text: "abc", link: { page: newPage() } };
-    const page = pdf.addPage();
 
-    expect(() => stamp.drawText([linked("abc")], { x: 0, y: 0 })).toThrow("on a page");
-    // Nothing of a text is left if its link is wrong
     expect(() => page.drawText(["see ", foreign], { x: 0, y: 0 })).toThrow("another document");
     expect(page.readText().text).toBe("");
+  });
+
+  // Three links were hard to go through with the keyboard, and to hear
+  it("are one if some of the words look different", () => {
+    const page = newPage();
+    const bold = { font: fontOf("bold") };
+
+    page.drawText(
+      [linked("see "), linked("bold", { ...bold, link: { ...link } }), linked(" end")],
+      {
+        ...style,
+        x: 10,
+        y: 20,
+      },
+    );
+    page.drawText([linked("aa"), linked("bb", { link: { url: "https://example.org/" } })], {
+      ...style,
+      x: 10,
+      y: 40,
+    });
+
+    expect(boxesOn(page)).toEqual([
+      [10, 20, 60, 10],
+      [10, 40, 10, 10],
+      [20, 40, 10, 10],
+    ]);
+  });
+
+  // People could click on what they did not see
+  it("are only there if their layers are", () => {
+    const pdf = PdfDocument.create();
+    const page = pdf.addPage();
+    const [hidden, other] = [pdf.layers.add("Hidden", { visible: false }), pdf.layers.add("Other")];
+
+    page.drawGroup({ layer: hidden }, group => {
+      group.drawText("ab", { ...style, x: 0, y: 0, link });
+      group.drawGroup({ layer: other }, () => group.drawText("ab", { ...style, x: 0, y: 0, link }));
+      group.drawGroup({ layer: hidden }, () =>
+        group.drawText("ab", { ...style, x: 0, y: 0, link }),
+      );
+    });
+    page.drawText("ab", { ...style, x: 0, y: 0, link });
+
+    const [first, both, same, last] = Array.from(page.annotations, ({ dict }) => dict);
+
+    expect([first.raw("OC"), same.raw("OC"), last.raw("OC")]).toEqual([
+      hidden.ref,
+      hidden.ref,
+      undefined,
+    ]);
+    expect(both.dict("OC")?.name("P")).toBe("AllOn");
+    expect(both.dict("OC")?.get("OCGs")).toEqual([hidden.ref, other.ref]);
+
+    // Also in another document
+    const copy = PdfDocument.create();
+
+    copy.addPagesFrom(pdf);
+
+    const [copied] = copy.pages[0].annotations;
+
+    expect(copied.dict.raw("OC")).toBe(copy.layers.get("Hidden")?.ref);
+  });
+
+  it("are not left on the page if a group is not drawn after all", () => {
+    const page = newPage();
+    const draw = (fails: boolean) =>
+      page.drawGroup({ opacity: 0.5 }, group => {
+        group.drawGroup({ x: 10 }, () => group.drawText("ab", { ...style, x: 0, y: 20, link }));
+        group.drawGroup({ blend: "multiply" }, () =>
+          group.drawText("ab", { ...style, x: 10, y: 40, link }),
+        );
+        expect(page.annotations.size).toBe(0);
+
+        if (fails) {
+          throw new Error("No data");
+        }
+      });
+
+    expect(() => draw(true)).toThrow("No data");
+    expect(boxesOn(page)).toEqual([]);
+
+    draw(false);
+    expect(boxesOn(page)).toEqual([
+      [10, 20, 10, 10],
+      [10, 40, 10, 10],
+    ]);
+  });
+});
+
+describe("Links on stamps", () => {
+  it("are on each page that the stamp is on, as large as it is there", () => {
+    const pdf = PdfDocument.create();
+    const pages = [pdf.addPage(), pdf.addPage()];
+    const stamp = pdf.createStamp({ width: 100, height: 50 });
+
+    stamp.drawText(["see ", linked("ab")], { ...style, x: 10, y: 20 });
+    pages[0].drawStamp(stamp, { x: 100, y: 200 });
+    pages[1].drawStamp(stamp, { x: 100, y: 200, width: 200 });
+    pages[1].drawGroup({ x: 10, y: 10 }, group =>
+      group.drawStamp(stamp, { x: 0, y: 0, rotate: 90 }),
+    );
+
+    expect(pages.map(boxesOn)).toEqual([
+      [[130, 220, 10, 10]],
+      [
+        [160, 240, 20, 20],
+        [-20, 40, 10, 10],
+      ],
+    ]);
+    // Where the text is
+    expect(pages[1].readText().textIn({ x: 160, y: 240, width: 20, height: 20 })).toBe("ab");
+  });
+
+  it("are there also if they were drawn after the stamp, as its other text is", () => {
+    const pdf = PdfDocument.create();
+    const page = pdf.addPage();
+    const [inner, outer] = [1, 2].map(size =>
+      pdf.createStamp({ width: 100 * size, height: 50 * size }),
+    );
+
+    outer.drawStamp(inner, { x: 100, y: 50 });
+    page.drawStamp(outer, { x: 10, y: 10 });
+    inner.drawText("ab", { ...style, x: 0, y: 0, link });
+
+    expect(boxesOn(page)).toEqual([[110, 60, 10, 10]]);
+  });
+
+  it("know the layers of the stamp and of the page", () => {
+    const pdf = PdfDocument.create();
+    const page = pdf.addPage();
+    const [first, second] = [pdf.layers.add("First"), pdf.layers.add("Second")];
+    const stamp = pdf.createStamp({ width: 100, height: 50 });
+
+    stamp.drawGroup({ layer: second }, () => stamp.drawText("ab", { x: 0, y: 0, link }));
+    page.drawGroup({ layer: first }, () => page.drawStamp(stamp, { x: 0, y: 0 }));
+
+    const [annotation] = page.annotations;
+
+    expect(annotation.dict.dict("OC")?.get("OCGs")).toEqual([first.ref, second.ref]);
+  });
+});
+
+describe("Links in comments", () => {
+  const { NODE_ENV } = process.env;
+  const { warn } = console;
+  let warnings: string[] = [];
+
+  beforeEach(() => {
+    warnings = [];
+    console.warn = (text: string) => warnings.push(text);
+  });
+
+  afterEach(() => {
+    console.warn = warn;
+    process.env.NODE_ENV = NODE_ENV;
+  });
+
+  const addTextBox = (page: PdfPage) =>
+    page.annotations.addTextBox(["see ", linked("ab")], { ...style, x: 10, y: 20 });
+
+  it("are an error during development, because viewers do not have them", () => {
+    process.env.NODE_ENV = "development";
+
+    const page = newPage();
+
+    expect(() => addTextBox(page)).toThrow("cannot have links");
+    expect(page.annotations.size).toBe(0);
+  });
+
+  it("are left out in production, and the text looks like the rest", () => {
+    process.env.NODE_ENV = "production";
+
+    const pdf = PdfDocument.create();
+    const page = pdf.addPage();
+    const stamp = pdf.createStamp({ width: 100, height: 50 });
+
+    addTextBox(page);
+    stamp.drawText("ab", { x: 0, y: 0, link });
+    page.annotations.addStamp(stamp, { x: 0, y: 0 });
+
+    expect([...page.annotations].map(({ type }) => type)).toEqual(["textBox", "stamp"]);
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain("cannot have links");
+
+    pdf.save();
+
+    const look = textOf(decodeStream([...page.annotations][0].dict.dict("AP")!.stream("N")!).data);
+
+    // One color, and no lines
+    expect(look.match(/.* rg|.* re/g)).toEqual(["0 0 0 rg"]);
+  });
+
+  it("go to the caller instead, wherever it runs", () => {
+    for (const mode of ["development", "production"]) {
+      process.env.NODE_ENV = mode;
+
+      const seen: string[] = [];
+      const page = PdfDocument.create({ onError: ({ code }) => seen.push(code) }).addPage();
+
+      addTextBox(page);
+      expect([seen, page.annotations.size, warnings]).toEqual([["invalid-use"], 1, []]);
+    }
+  });
+});
+
+describe("The look of links", () => {
+  /** The color of each part of a text, with a line for those that are underlined */
+  const looksOf = (content: TextContent, options?: TextOptions, document?: CreateOptions) =>
+    PdfDocument.create(document)
+      .layoutText(content, options)
+      .lines[0].fragments.map(
+        ({ style: { color, underline } }) => `${color as string}${underline ? " _" : ""}`,
+      );
+
+  it("is that of the web, if nobody says something else", () => {
+    expect(looksOf(["see ", linked("ab")])).toEqual(["#000", "#06c _"]);
+    expect(looksOf("ab", { link })).toEqual(["#06c _"]);
+    // The color of the text around it is not that of the link
+    expect(looksOf(["see ", linked("ab")], { color: "#333" })).toEqual(["#333", "#06c _"]);
+  });
+
+  it("is what the text itself says", () => {
+    const own = linked("ab", { color: "#080", underline: false });
+
+    expect(looksOf(["see ", own])).toEqual(["#000", "#080"]);
+    expect(looksOf(["see ", linked("ab", { color: "#080" })])).toEqual(["#000", "#080 _"]);
+    expect(looksOf("ab", { link, color: "#080", underline: false })).toEqual(["#080"]);
+    expect(looksOf(["a", { text: "b", color: "#c00" }], { link })).toEqual(["#06c _", "#c00 _"]);
+  });
+
+  it("can be the same for a document, or for a text", () => {
+    const content = ["see ", linked("ab")];
+    const linkStyle = { color: "#c00" } as const;
+
+    expect(looksOf(content, {}, { linkStyle: false })).toEqual(["#000", "#000"]);
+    expect(looksOf(content, {}, { linkStyle })).toEqual(["#000", "#c00"]);
+    expect(looksOf(content, { linkStyle: false })).toEqual(["#000", "#000"]);
+    expect(looksOf(content, { linkStyle: "auto" }, { linkStyle })).toEqual(["#000", "#06c _"]);
+
+    const file = PdfDocument.create();
+
+    file.addPage();
+
+    const loaded = PdfDocument.load(file.save(), { linkStyle });
+
+    expect(loaded.layoutText("ab", { link }).lines[0].fragments[0].style.color).toBe("#c00");
+  });
+
+  it("is not under the space where the text goes on in the next line", () => {
+    const { lines } = PdfDocument.create().layoutText([linked("aa bb")], { ...style, width: 15 });
+
+    expect(lines.map(({ fragments }) => fragments.map(part => part.style.underline))).toEqual([
+      [true, false],
+      [true],
+    ]);
   });
 });
