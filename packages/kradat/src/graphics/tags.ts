@@ -128,6 +128,8 @@ const STRICT: ReadonlySet<TagName | undefined> = new Set<TagName>([...LISTS, ...
  */
 export const MAX_MARK = 1_000_000;
 
+/** Entries that say what is there in other words, or in a file (14.9). PDF 2.0 has two of them */
+export const WORDS = ["AF", "ActualText", "Alt", "E", "Phoneme"];
 /** Elements that are nothing without their annotation */
 const FOR_ANNOTATIONS = new Set(["Annot", "Form", "Link"]);
 

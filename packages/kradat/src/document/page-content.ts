@@ -14,15 +14,21 @@ import type { PageEntry } from "./page-tree";
 /** The streams of a page together, without their filters. A line break separates them. */
 export function pageContent(dict: PdfDict): Uint8Array {
   const contents = dict.get("Contents");
+
+  return contentOfAll(
+    (Array.isArray(contents) ? contents : [contents])
+      .map(deref)
+      .filter(stream => stream instanceof PdfStream),
+  );
+}
+
+/** The content of several streams, one after the other. */
+export function contentOfAll(streams: readonly PdfStream[]): Uint8Array {
   const out = new ByteBuffer();
 
-  for (const item of Array.isArray(contents) ? contents : [contents]) {
-    const stream = deref(item);
-
-    if (stream instanceof PdfStream) {
-      out.append(decodeStream(stream).data);
-      out.push(0x0a);
-    }
+  for (const stream of streams) {
+    out.append(decodeStream(stream).data);
+    out.push(0x0a);
   }
 
   return out.finish();

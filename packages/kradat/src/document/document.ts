@@ -124,6 +124,7 @@ export class PdfDocument {
     this.tree = new PageTree(objects, catalog);
     this.pageList = this.tree.entries.map(entry => new PdfPage(this.context, entry));
     context.pages = () => this.pageList;
+    context.parts = () => ({ form: this.form, tree: this.tree });
   }
 
   /**
@@ -177,7 +178,7 @@ export class PdfDocument {
    * something, get it again: that brings the objects up to date.
    */
   get objects(): ObjectStore {
-    this.context.settle();
+    this.context.finish();
 
     return this.store;
   }
@@ -475,7 +476,7 @@ export class PdfDocument {
   private write(incremental: boolean, objectStreams?: boolean): WrittenFile {
     const { store, security } = this;
 
-    this.context.settle();
+    this.context.finish();
 
     if (!incremental) {
       return writeFile(store, { objectStreams, security, version: this.version });

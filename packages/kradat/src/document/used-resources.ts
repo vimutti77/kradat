@@ -2,7 +2,7 @@
 
 import { readContent } from "../graphics/read-content";
 import { decodeStream } from "../syntax/filters";
-import { deref, PdfDict, PdfName, PdfStream } from "../syntax/values";
+import { deref, PdfDict, PdfName, PdfStream, type PdfValue, toDict } from "../syntax/values";
 
 /** The resources that content refers to by a name */
 const KINDS = ["ExtGState", "ColorSpace", "Pattern", "Shading", "XObject", "Font", "Properties"];
@@ -28,6 +28,38 @@ export function usedResources(content: Uint8Array, resources: PdfDict): PdfDict 
 
   return used;
 }
+
+/** All objects that others can draw, or draw with, also those in each other: forms, images, patterns and masks. */
+export function drawnBy(owners: Iterable<PdfDict>): Set<PdfDict> {
+  const drawn = new Set<PdfDict>();
+  const add = (owner: PdfDict): void => {
+    const resources = owner.dict("Resources");
+    const objects = ["XObject", "Pattern"].flatMap(kind => resources?.dict(kind)?.entries() ?? []);
+    const states = resources?.dict("ExtGState")?.entries() ?? [];
+
+    for (const object of [
+      ...objects.map(([, value]) => toDict(value)),
+      ...states.map(([, state]) => maskOf(state)),
+    ]) {
+      if (object) {
+        drawn.add(object);
+      }
+    }
+  };
+
+  for (const owner of owners) {
+    add(owner);
+  }
+
+  // The set grows on the way
+  drawn.forEach(add);
+
+  return drawn;
+}
+
+/** The drawing that makes things transparent, if a graphics state has one (11.6.5.2). */
+export const maskOf = (state: PdfValue | undefined): PdfDict | undefined =>
+  toDict(state)?.dict("SMask")?.stream("G")?.dict;
 
 function collectNames(
   content: Uint8Array,

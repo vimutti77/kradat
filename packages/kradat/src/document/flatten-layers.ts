@@ -2,6 +2,7 @@
 
 import { ContentWriter } from "../graphics/content";
 import { Matrix } from "../graphics/matrix";
+import { WORDS } from "../graphics/tags";
 import { isLayerHidden, nameOf } from "../graphics/walk-content";
 import { decodeStream } from "../syntax/filters";
 import {
@@ -19,7 +20,7 @@ import type { PdfDocument } from "./document";
 import type { PdfPage } from "./page";
 import { markOf, pageContent, pageResources } from "./page-content";
 import type { PageTree } from "./page-tree";
-import { usedResources } from "./used-resources";
+import { drawnBy, maskOf, usedResources } from "./used-resources";
 
 type IsHidden = (layer: PdfRef) => boolean;
 
@@ -47,9 +48,14 @@ export function flattenLayers(pdf: PdfDocument, tree: PageTree): void {
     flattener.flattenPage(page);
   }
 
+  const lost = flattener.lostObjects;
+
   if (tags) {
-    flattener.tellTags((owner, marks) => tags.lose(owner, marks));
+    flattener.tellTags(lost, (owner, marks) => tags.lose(owner, marks));
   }
+
+  // Others can have them in their lists, even if they do not draw them
+  lost.forEach(object => context.gone.add(object));
 
   // Actions can still name them
   for (const { ref } of all) {
@@ -90,9 +96,9 @@ function removeAnnotations(page: PdfPage, isGone: (item: PdfDict) => boolean): v
 
 class LayerFlattener {
   /** Objects that are drawn somewhere, and have no layers anymore */
-  private readonly shown = new Set<PdfStream>();
+  private readonly shown = new Set<PdfDict>();
   /** Objects that were taken out somewhere */
-  private readonly lost = new Set<PdfStream>();
+  private readonly lost = new Set<PdfDict>();
   /** The numbers of parts with tags that were taken out of a page or an object */
   private readonly lostMarks = new Map<PdfDict, ReadonlySet<number>>();
 
@@ -124,36 +130,33 @@ class LayerFlattener {
     }
   }
 
+  /** All objects that were taken out somewhere, with what they draw. They can still be shown somewhere else */
+  get lostObjects(): Set<PdfDict> {
+    return new Set([...this.lost, ...drawnBy(this.lost)]);
+  }
+
   /** Say which parts with tags are gone. */
-  tellTags(tell: (owner: PdfDict, marks: ReadonlySet<number> | "all") => void): void {
+  tellTags(
+    lost: ReadonlySet<PdfDict>,
+    tell: (owner: PdfDict, marks: ReadonlySet<number> | "all") => void,
+  ): void {
     this.lostMarks.forEach((marks, owner) => tell(owner, marks));
 
-    // The set grows while going through it, with what is drawn only in objects that are gone
-    for (const { dict } of this.lost) {
-      for (const [, item] of dict.dict("Resources")?.dict("XObject")?.entries() ?? []) {
-        const inner = deref(item);
-
-        if (inner instanceof PdfStream) {
-          this.lost.add(inner);
-        }
-      }
-    }
-
-    for (const object of this.lost) {
+    for (const object of lost) {
       if (!this.shown.has(object)) {
-        tell(object.dict, "all");
+        tell(object, "all");
       }
     }
   }
 
   private flattenObject(object: PdfValue | undefined, outer: PdfDict): void {
-    if (!(object instanceof PdfStream) || this.shown.has(object)) {
+    if (!(object instanceof PdfStream) || this.shown.has(object.dict)) {
       return;
     }
 
     const { dict } = object;
 
-    this.shown.add(object);
+    this.shown.add(dict);
     dict.delete("OC");
 
     if (dict.name("Subtype") === "Image") {
@@ -242,8 +245,8 @@ interface OpenMark {
 class LayerEditor extends ContentEditor {
   /** Numbers of parts with tags of which nothing is left */
   readonly lostMarks = new Set<number>();
-  /** Objects that are not drawn anymore */
-  readonly lostObjects = new Set<PdfStream>();
+  /** Objects that are not drawn anymore, and properties with words about them */
+  readonly lostObjects = new Set<PdfDict>();
   private readonly openMarks: OpenMark[] = [];
   private section: Section | undefined;
 
@@ -286,7 +289,13 @@ class LayerEditor extends ContentEditor {
     }
 
     if (this.isHidden) {
+      const dict = toDict(properties);
+
       this.section ??= { saves: [] };
+
+      if (dict && WORDS.some(key => dict.has(key))) {
+        this.lostObjects.add(dict);
+      }
     }
 
     this.openMarks.push({
@@ -336,9 +345,9 @@ class LayerEditor extends ContentEditor {
     const kind = this.kindOf(operator);
 
     if (operator === "Do") {
-      const object = objectOf(operands, resources);
+      const object = objectOf(operator, operands, resources);
 
-      if (object && isLayerHidden(object.dict.raw("OC"), this.options.isHidden)) {
+      if (object && isLayerHidden(object.raw("OC"), this.options.isHidden)) {
         this.lostObjects.add(object);
         this.tellMark(false, true);
 
@@ -381,16 +390,14 @@ class LayerEditor extends ContentEditor {
 
     super.run(operator, operands, resources, start, end);
 
+    const object = objectOf(operator, operands, resources);
+
+    if (object) {
+      this.lostObjects.add(object);
+    }
+
     switch (operator) {
-      case "Do": {
-        const object = objectOf(operands, resources);
-
-        if (object) {
-          this.lostObjects.add(object);
-        }
-
-        return;
-      }
+      case "Do":
       case "sh":
       case "BI":
       case "MP":
@@ -449,5 +456,17 @@ class LayerEditor extends ContentEditor {
   }
 }
 
-const objectOf = ([name]: PdfValue[], resources: PdfDict): PdfStream | undefined =>
-  resources.dict("XObject")?.stream(nameOf(name));
+/** What an operator draws, or draws with: an object, a pattern, or the shape of a mask. */
+function objectOf(operator: string, operands: PdfValue[], resources: PdfDict): PdfDict | undefined {
+  switch (operator) {
+    case "Do":
+      return resources.dict("XObject")?.stream(nameOf(operands[0]))?.dict;
+    case "scn":
+    case "SCN":
+      return resources.dict("Pattern")?.stream(nameOf(operands.at(-1)))?.dict;
+    case "gs":
+      return maskOf(resources.dict("ExtGState")?.get(nameOf(operands[0])));
+    default:
+      return undefined;
+  }
+}
