@@ -132,6 +132,8 @@ What comes along with the pages:
 - Attachments, if you take all pages
 - Not [signatures](signatures.md): they are only valid in the document that was signed
 
+Pictures and fonts that are the same in several of the documents, such as a logo, are in the file only once.
+
 A field or an attachment gets another name if there is one with its name already. `renamedFields` and
 `renamedAttachments` list them.
 
@@ -241,6 +243,7 @@ of one that cannot be:
 | A `clip`                                                       | Nothing is cut off                      |
 | An image that is damaged                                       | An empty space                          |
 | A position that is no number, or a shape without enough points | It is left out                          |
+| The `searchEffortLimit` for columns                            | 50,000                                  |
 
 ## Show it on a web page
 

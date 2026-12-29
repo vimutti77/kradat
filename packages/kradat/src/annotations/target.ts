@@ -51,6 +51,8 @@ function plainUrl(url: string): string {
     // Domain names have a way of their own to write other letters
     return new URL(url).href;
   } catch {
-    return url.replace(/[^\x21-\x7e]+/g, part => encodeURIComponent(part));
+    return url
+      .replace(/\p{Surrogate}/gu, "\ufffd") // Halves of letters, which would be an error
+      .replace(/[^\x21-\x7e]+/g, part => encodeURIComponent(part));
   }
 }

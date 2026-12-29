@@ -6,6 +6,7 @@ import type { PdfDict, PdfStream } from "../syntax/values";
 import { type ColorSpace, GRAY, readColorSpace } from "./color-space";
 import { rowSize } from "./compress-pixels";
 import { decodeFax } from "./fax";
+import type { Ink } from "./fill";
 import { decodeJbig2 } from "./jbig2";
 import { readJpeg } from "./jpeg";
 import { type PngPixels, writePng } from "./write-png";
@@ -78,7 +79,7 @@ const png = (pixels: PngPixels): ImageFile => ({
 });
 
 /** Do something that damaged files can make impossible. */
-function attempt<T>(read: () => T, report?: (error: PdfError) => void): T | undefined {
+export function attempt<T>(read: () => T, report?: (error: PdfError) => void): T | undefined {
   try {
     return read();
   } catch (error) {
@@ -92,16 +93,21 @@ function attempt<T>(read: () => T, report?: (error: PdfError) => void): T | unde
   }
 }
 
-/** An image as a file. Undefined if it cannot be read, and that is no reason to stop. */
+/**
+ * An image as a file. Undefined if it cannot be read, and that is no reason to stop.
+ *
+ * @param ink What stencils are drawn with
+ */
 export function imageFile(
   image: PdfStream,
   resources: PdfDict | undefined,
   report: ReportImage,
+  ink: Ink = { color: [0, 0, 0] },
 ): ImageFile | undefined {
   const { dict } = image;
   // Not inside of each other: what `report` throws would be reported again
   const colors = attempt(
-    () => readColors(image, resources),
+    () => readColors(image, resources, ink),
     error => report(error, NO_FILE),
   );
   const mask =
@@ -158,18 +164,26 @@ function isNegative(file: Uint8Array, dict: PdfDict, space: ColorSpace | undefin
 }
 
 /** The image without its opacity. */
-function readColors(image: PdfStream, resources: PdfDict | undefined): Picture | ImageFile {
+function readColors(
+  image: PdfStream,
+  resources: PdfDict | undefined,
+  ink: Ink,
+): Picture | ImageFile {
   const { dict } = image;
   const decoded = decodeStream(image);
   const readSpace = (): ColorSpace => readColorSpace(dict.raw("ColorSpace"), resources);
   const stored = storedFile(decoded, dict, readSpace);
 
   if (!stored && dict.bool("ImageMask")) {
-    // What it draws is as black as ink. Where its samples are 1, there is nothing
+    const color = ink.color.map(toByte);
+
+    // Where its samples are 1, there is nothing. Both have the same color, for programs that mix
+    // pixels with those next to them
     return png({
       ...readSamples(dict, decoded, 1),
       kind: "palette",
-      palette: new Uint8Array(6),
+      palette: Uint8Array.from([...color, ...color]),
+      profile: ink.profile,
       opacity: isReversed(dict) ? Uint8Array.of(0, 255) : Uint8Array.of(255, 0),
     });
   }
@@ -376,7 +390,8 @@ function opaqueFile(picture: Picture): ImageFile {
       kind: "palette",
       data,
       palette: colorsOf(space, decode, bits),
-      profile,
+      // Palettes are always red, green and blue
+      profile: plain === "gray" ? undefined : profile,
     });
   }
 
