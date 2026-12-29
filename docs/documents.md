@@ -182,10 +182,11 @@ for (const { name, data } of pdf.attachments) {
 }
 ```
 
-## Documents to keep
+## Documents that follow standards
 
-With `@kradat/standards`, `pdf.standards = ["PDF/A-3u"]` makes documents for archives. [PDF/A](pdf-a.md) says what
-they need.
+With `@kradat/standards`, `verifyStandards(pdf, ["PDF/A-3u"])` makes documents for archives, and `PDF/UA-1` is for those that
+everyone can read. The guides for [PDF/A](pdf-a.md) and [screen readers](accessibility.md#pdfua-check-it) say what they
+need. `pdf.standards` is what a file says that it follows.
 
 ## Errors
 
@@ -204,7 +205,7 @@ try {
 ### What is no reason to stop
 
 Kradat can go on without some things: [letters that no font has](drawing.md#letters-that-are-missing), what
-[PDF/A](pdf-a.md#what-does-not-work) does not allow, [tags](accessibility.md#the-tags) in the wrong place,
+[standards](#documents-that-follow-standards) do not allow, [tags](accessibility.md#the-tags) in the wrong place,
 [images](reading-text.md#images) that it cannot read, [links](annotations.md#add-links) in comments, and wrong values for
 [what you draw](drawing.md) and for comments. That should show up while you develop, and not stop your program later.
 So it depends on `NODE_ENV` what happens:

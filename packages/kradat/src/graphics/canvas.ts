@@ -783,8 +783,21 @@ export abstract class Canvas {
     options: TaggedOptions,
   ): PdfTag | undefined {
     const above = this.group ? this.group.tag : this.context.tags?.root;
+    const tag = marks && above?.tagFor(options, kind);
 
-    return marks && above?.tagFor(options, kind);
+    // Nobody said anything about it, so it is decoration. With `autoTag: false`, somebody did
+    if (
+      kind === "picture" &&
+      above &&
+      !tag &&
+      options.tag === undefined &&
+      options.alt === undefined &&
+      this.context.autoTag
+    ) {
+      marks?.addUndescribed();
+    }
+
+    return tag;
   }
 
   private setState({ out, resources }: DrawingTarget, { blend, ...state }: DrawingState): void {

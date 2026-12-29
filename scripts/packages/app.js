@@ -6,7 +6,7 @@
 import { harfbuzz } from "@kradat/plugin-harfbuzz";
 import { thaiBreak } from "@kradat/plugin-thai-break";
 import { checkSignatures, readP12, sign } from "@kradat/sign";
-import { standards } from "@kradat/standards";
+import { verifyStandards } from "@kradat/standards";
 import { readAxes, variableFont } from "@kradat/variable-fonts";
 import { Font, PdfDocument, PdfError } from "kradat";
 
@@ -57,22 +57,21 @@ export async function run(load) {
   const [check] = await checkSignatures(signed);
   const merged = PdfDocument.merge([signed, PdfDocument.create()]);
   const attachment = merged.attachments.get("bill.xml")?.data ?? new Uint8Array(0);
-  const archive = PdfDocument.create({ plugins: [standards()] });
+  const archive = PdfDocument.create({ tagged: true });
 
-  archive.standards = ["PDF/A-3u"];
   archive.addPage().drawText("Invoice", { ...place, y: 40 });
+  verifyStandards(archive, ["PDF/A-3a", "PDF/UA-1"], { title: "Invoice", language: "en" });
 
   const kept = PdfDocument.load(archive.save()).standards;
   let refused = "";
   const wrong = PdfDocument.create({
-    plugins: [standards()],
     onError: ({ code }) => {
       refused = code;
     },
   });
 
-  wrong.standards = ["PDF/A-3u"];
   wrong.addPage().drawText("Invoice", { x: 40, y: 40 });
+  verifyStandards(wrong, ["PDF/A-3u"]);
 
   const notKept = PdfDocument.load(wrong.save()).standards;
   const bold = Font.load(variableFont(variableFile, { wght: 900 }));
