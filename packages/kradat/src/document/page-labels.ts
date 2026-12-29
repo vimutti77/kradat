@@ -70,11 +70,6 @@ export function labelAt(catalog: PdfDict | undefined, index: number): string {
 
 /** Keeps the numbers of a document right while its pages change. */
 export class PageNumbers {
-  /** For pages that do not exist yet, in order. A file can only have those of its pages */
-  private planned: Labels[] = [];
-  /** What was written last, where more can come behind the others */
-  private written: PdfDict | undefined;
-
   constructor(
     private readonly catalog: PdfDict,
     /** How many pages there are */
@@ -83,15 +78,18 @@ export class PageNumbers {
 
   /** All of them, in order. Empty if there is nothing to say about it. */
   get all(): Labels[] {
-    return withFirst([...this.existing(), ...this.planned.map(labels => ({ ...labels }))]);
+    return withFirst(this.existing());
   }
 
   set all(value: readonly PageLabels[]) {
     const known = new Set<number>();
 
     for (const { from, style = "Decimal", start = 1 } of value) {
-      if (!Number.isInteger(from) || from < 0) {
-        throw new PdfError("invalid-use", `There can be no page ${from} to number from`);
+      if (!Number.isInteger(from) || from < 0 || from >= this.count()) {
+        throw new PdfError(
+          "invalid-use",
+          `There is no page ${from} to number from. Add the pages before you number them`,
+        );
       }
 
       if (known.has(from)) {
@@ -110,13 +108,13 @@ export class PageNumbers {
     }
 
     const labels = value.map(({ from, style = "Decimal", prefix = "", start = 1 }) => ({
-      ...{ from, style, prefix, start },
+      from,
+      style,
+      prefix,
+      start,
     }));
 
-    this.write(
-      labels.toSorted((a, b) => a.from - b.from),
-      this.count(),
-    );
+    this.write(labels.toSorted((a, b) => a.from - b.from));
   }
 
   /**
@@ -124,26 +122,9 @@ export class PageNumbers {
    * `continues` like the one in front of it.
    */
   add(at: number, continues = false): void {
-    const count = this.count();
-    // There is nothing in it that pages have to be kept from
-    const isOwn = this.catalog.raw("PageLabels") === this.written;
+    const last = lastInFront(at, continues);
 
-    if (at < count) {
-      const last = lastInFront(at, continues);
-
-      this.change(count + 1, from => (from > last ? from + 1 : from));
-    } else if (this.planned[0]?.from !== count) {
-      if (!isOwn) {
-        this.change(count + 1, from => from, true);
-      }
-    } else if (this.written && isOwn) {
-      // Thousands of pages can have one each, so this does not write all others again
-      const [next] = this.planned.splice(0, 1);
-
-      this.written.array("Nums")?.push(next.from, dictOf(next));
-    } else {
-      this.write([...this.existing(), ...this.planned], count + 1);
-    }
+    this.change(this.count() + 1, from => (from > last ? from + 1 : from));
   }
 
   /** A page is about to be removed. */
@@ -170,20 +151,18 @@ export class PageNumbers {
   /**
    * How all are numbered after some pages of another document came to a place. They keep their
    * numbers, and so do those of this document. If both only count from 1, or with `continues`, they
-   * are numbered like pages that are added. What was planned for new pages comes first.
+   * are numbered like pages that are added.
    */
   with(source: PageNumbers, numbers: readonly number[], at: number, continues = false): Labels[] {
-    const last = lastInFront(at, continues);
-    const shift = (labels: Labels[]): Labels[] =>
-      labels.map(own => (own.from > last ? { ...own, from: own.from + numbers.length } : own));
-    const planned = at < this.count() ? shift(this.planned) : this.planned;
-    const labels =
-      continues || (source.isPlain() && this.isPlain())
-        ? shift(this.existing())
-        : labelsOf(this.ofPages().toSpliced(at, 0, ...pick(source.ofPages(), numbers)));
-    const end = planned[0]?.from ?? Infinity;
+    if (!continues && !(source.isPlain() && this.isPlain())) {
+      return labelsOf(this.ofPages().toSpliced(at, 0, ...pick(source.ofPages(), numbers)));
+    }
 
-    return [...labels.filter(({ from }) => from < end), ...planned];
+    const last = lastInFront(at, continues);
+
+    return this.existing().map(own =>
+      own.from > last ? { ...own, from: own.from + numbers.length } : own,
+    );
   }
 
   /** Those that the file has, for pages that it has. */
@@ -229,11 +208,10 @@ export class PageNumbers {
    * Let each start at another page.
    *
    * @param after How many pages there will be
-   * @param isAtEnd Whether a page comes behind all others, where nothing was planned
    */
-  private change(after: number, placeOf: (from: number) => number, isAtEnd = false): void {
+  private change(after: number, placeOf: (from: number) => number): void {
     const end = Math.min(this.count(), after);
-    let isChanged = !isAtEnd && this.planned.length > 0;
+    let isChanged = false;
 
     // Damaged files also number pages that they do not have, and a new page would be one of these
     visitLabels(this.catalog, from => (isChanged ||= from >= end || placeOf(from) !== from));
@@ -244,27 +222,23 @@ export class PageNumbers {
 
     const labels = new Map<number, Labels>();
 
-    for (const own of [...this.existing(), ...this.planned]) {
+    for (const own of this.existing()) {
       const from = placeOf(own.from);
 
       // If nothing is left of what one is for, the next one takes its place
-      labels.set(from, { ...own, from });
+      if (from < after) {
+        labels.set(from, { ...own, from });
+      }
     }
 
-    const isLeft = ({ from }: Labels): boolean => from < after || this.planned.length > 0;
-
-    this.write([...labels.values()].filter(isLeft), after);
+    this.write([...labels.values()]);
   }
 
-  /** Write those of pages that exist, and keep the others. They have to be in order. */
-  private write(labels: readonly Labels[], count: number): void {
-    const entries = withFirst(labels.filter(({ from }) => from < count)).map(
-      own => [own.from, dictOf(own)] as const,
-    );
+  /** They have to be in order. */
+  private write(labels: Labels[]): void {
+    const entries = withFirst(labels).map(own => [own.from, dictOf(own)] as const);
 
-    this.written = entries.length > 0 ? writeNumberTree(entries) : undefined;
-    this.catalog.set("PageLabels", this.written);
-    this.planned = labels.filter(({ from }) => from >= count);
+    this.catalog.set("PageLabels", entries.length > 0 ? writeNumberTree(entries) : undefined);
   }
 }
 

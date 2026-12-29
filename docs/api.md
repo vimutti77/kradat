@@ -32,7 +32,7 @@ A `PdfDocument`. Guide: [Documents and pages](documents.md)
 | ------------------------------- | --------------------------------------------------------------------------------------------------------- |
 | `PdfDocument.load(file)`        | Open a file. Options: `password`, `autoTag`, `plugins`, [`onError`](#errors)                              |
 | `PdfDocument.create()`          | Start a document without pages. Options: `tagged`, `autoTag`, `plugins`, [`onError`](#errors)             |
-| `PdfDocument.merge(files)`      | Make one document of several files or documents. Option: `continueLabels`                                 |
+| `PdfDocument.merge(files)`      | Make one document of several files or documents. Option: `continuePageLabels`                             |
 | `pdf.save()`                    | Give the bytes of the file. Options: `incremental`, `objectStreams`                                       |
 | `pdf.canSaveIncrementally`      | Whether changes can be added behind the original file                                                     |
 | `pdf.protect(options)`          | Set `userPassword`, `ownerPassword`, `permissions`, `algorithm`, `plainMetadata`                          |
@@ -51,11 +51,11 @@ The `permissions` are `print`, `printHighQuality`, `modify`, `copy`, `annotate`,
 |                                      | What it does                                                                                    |
 | ------------------------------------ | ----------------------------------------------------------------------------------------------- |
 | `pdf.pages`                          | All pages                                                                                       |
-| `pdf.addPage()`                      | Add an empty page. Options: `size`, `landscape`, `rotation`, `at`, `continueLabels`             |
+| `pdf.addPage()`                      | Add an empty page. Options: `size`, `landscape`, `rotation`, `at`, `continuePageLabels`         |
 | `pdf.removePage(page)`               | Remove a page, or the one with this number                                                      |
 | `pdf.movePage(page, to)`             | Move a page                                                                                     |
-| `pdf.addPagesFrom(other)`            | Copy pages of another document. Options: `pages`, `at`, `bookmarks`, `continueLabels`           |
-| `pdf.extractPages([0, 1])`           | Make a new document from some of the pages. Option: `keepLabels`                                |
+| `pdf.addPagesFrom(other)`            | Copy pages of another document. Options: `pages`, `at`, `bookmarks`, `continuePageLabels`       |
+| `pdf.extractPages([0, 1])`           | Make a new document from some of the pages. Option: `keepPageLabels`                            |
 | `pdf.pageLabels` ✎                   | [How viewers number pages](documents.md#number-the-pages): `from`, `style`, `prefix`, `start`   |
 | `pdf.find(query)`                    | Find text on all pages. Each match has its `page`, and what is in [Reading text](#reading-text) |
 | `pdf.layoutText(text)`               | Measure text before you draw it. Options: those of [text](#options-for-text)                    |
@@ -66,8 +66,8 @@ The `permissions` are `print`, `printHighQuality`, `modify`, `copy`, `annotate`,
 `renamedAttachments`, each with `from` and `to`.
 
 The `style` of numbers is `Decimal`, `LowerRoman`, `UpperRoman`, `LowerAlpha`, `UpperAlpha` or `None`. With
-`continueLabels: true`, new pages go on with the number of the page in front of them, also those of another document. With
-`keepLabels: false`, extracted pages are counted from 1.
+`continuePageLabels: true`, new pages go on with the number of the page in front of them, also those of another
+document. With `keepPageLabels: false`, extracted pages are counted from 1.
 
 A `size` is `a0` to `a6`, `b4`, `b5`, `letter`, `legal`, `tabloid`, or `{ width, height }`.
 

@@ -20,7 +20,7 @@ export interface AddPagesFromOptions {
    * Whether viewers go on counting from the page in front of them. Defaults to false: the pages
    * keep their numbers, if one of the documents has others than 1, 2, 3
    */
-  continueLabels?: boolean;
+  continuePageLabels?: boolean;
 }
 
 export interface AddedPages {

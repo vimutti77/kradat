@@ -50,18 +50,6 @@ describe("many", () => {
     expect(pdf.pages.map(page => page.label)).toHaveLength(8000);
   });
 
-  it("pages that were numbered before they were added", () => {
-    const pdf = PdfDocument.create();
-
-    pdf.pageLabels = numbers(20_000).map(from => ({ from, prefix: `${from}-` }));
-
-    for (let i = 0; i < 20_000; i++) {
-      pdf.addPage();
-    }
-
-    expect(pdf.pages[19_999].label).toBe("19999-1");
-  });
-
   it("marks in each other", () => {
     const count = 60_000;
     const pdf = PdfDocument.load(

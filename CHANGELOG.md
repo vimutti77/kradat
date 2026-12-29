@@ -18,7 +18,7 @@ still change, and this says what you have to change then.
   are for.
 - Pages and pictures from a file with tags no longer lead to the tags of something else in another document.
 - New: [numbers of pages](docs/documents.md#number-the-pages) such as "iv" or "A-3", for viewers. Merged pages keep those
-  that they had, or go on with the others with `continueLabels: true`.
+  that they had, or go on with the others with `continuePageLabels: true`.
 - All packages need Node.js 22 or later. Node.js 20 has not had any security fixes since April 2026.
 - `kradat` and `@kradat/sign` have no dependencies anymore. Encryption comes from Node.js and Bun, and browsers use
   code of Kradat.

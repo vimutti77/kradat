@@ -79,7 +79,7 @@ export interface AddPageOptions {
    * Whether viewers number it like the page in front of it, such as "iv" after "iii". Defaults to
    * false: it takes the number of the page whose place it takes, such as "1"
    */
-  continueLabels?: boolean;
+  continuePageLabels?: boolean;
 }
 
 export interface SaveOptions {
@@ -164,17 +164,18 @@ export class PdfDocument {
 
   /**
    * Make one document of several. Each keeps the numbers that viewers show for its pages, if one of
-   * them has others than 1, 2, 3. With `continueLabels`, the others go on with those of the first.
+   * them has others than 1, 2, 3. With `continuePageLabels`, the others go on with those of the
+   * first.
    */
   static merge(
     sources: ReadonlyArray<PdfDocument | Uint8Array | ArrayBuffer>,
-    { continueLabels = false }: Pick<AddPagesFromOptions, "continueLabels"> = {},
+    { continuePageLabels = false }: Pick<AddPagesFromOptions, "continuePageLabels"> = {},
   ): PdfDocument {
     const pdf = PdfDocument.create();
 
     for (const [i, source] of sources.entries()) {
       pdf.addPagesFrom(source instanceof PdfDocument ? source : PdfDocument.load(source), {
-        continueLabels: continueLabels && i > 0,
+        continuePageLabels: continuePageLabels && i > 0,
       });
     }
 
@@ -265,8 +266,7 @@ export class PdfDocument {
    * How viewers number the pages, such as with "i, ii, iii" in front of the first chapter. Empty
    * if they count from 1. A page has its number as `label`.
    *
-   * They stay right when pages are added, moved or removed. Those for pages that do not exist yet
-   * wait until enough pages were added.
+   * They stay right when pages are added, moved or removed.
    */
   get pageLabels(): ReadonlyArray<Required<PageLabels>> {
     return this.numbers.all;
@@ -341,7 +341,7 @@ export class PdfDocument {
     });
 
     this.checkIndex(at, this.pageList.length);
-    this.numbers.add(at, options.continueLabels);
+    this.numbers.add(at, options.continuePageLabels);
 
     return this.insertPage(this.store.add(dict), dict, at);
   }
@@ -395,7 +395,7 @@ export class PdfDocument {
     pages.forEach(number => source.checkIndex(number, source.pages.length - 1));
 
     // From before, because a document can also get its own pages once more
-    const labels = this.numbers.with(source.numbers, pages, at, options.continueLabels);
+    const labels = this.numbers.with(source.numbers, pages, at, options.continuePageLabels);
     const added = addPagesFrom(
       source,
       this,
@@ -411,16 +411,16 @@ export class PdfDocument {
 
   /**
    * Make a new document from some of the pages. Page 5 of a book with numbers of its own stays
-   * page 5 for viewers. With `keepLabels: false`, it is page 1.
+   * page 5 for viewers. With `keepPageLabels: false`, it is page 1.
    */
   extractPages(
     pages: readonly number[],
-    { keepLabels = true }: { keepLabels?: boolean } = {},
+    { keepPageLabels = true }: { keepPageLabels?: boolean } = {},
   ): PdfDocument {
     const pdf = PdfDocument.create();
 
     // Nothing is in front of them, so that going on means to begin with 1
-    pdf.addPagesFrom(this, { pages, continueLabels: !keepLabels });
+    pdf.addPagesFrom(this, { pages, continuePageLabels: !keepPageLabels });
 
     return pdf;
   }
