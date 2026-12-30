@@ -54,7 +54,7 @@ export interface ShapeOptions extends DrawOptions, StrokeOptions {
   fill?: Color | Gradient | Pattern;
 }
 
-export interface RectangleOptions extends Box, ShapeOptions {
+export interface DrawRectangleOptions extends Box, ShapeOptions {
   /** How round the corners are, in points. Defaults to 0 */
   radius?: number;
 }
@@ -68,14 +68,14 @@ export interface EllipseOptions extends Point, ShapeOptions {
   radiusY?: number;
 }
 
-export interface LineOptions extends Omit<DrawOptions, "rotate">, StrokeOptions {
+export interface DrawLineOptions extends Omit<DrawOptions, "rotate">, StrokeOptions {
   /** Where the line starts */
   from: Point;
   /** Where the line ends */
   to: Point;
 }
 
-export interface PathOptions extends ShapeOptions {
+export interface DrawPathOptions extends ShapeOptions {
   /** Where the 0 of the path is, from the left edge. Defaults to 0 */
   x?: number;
   /** Where the 0 of the path is, from the top edge. Defaults to 0 */
@@ -110,7 +110,7 @@ export interface Placement extends DrawOptions, Point {
   fit?: "contain" | "cover" | "stretch";
 }
 
-export interface GroupOptions extends DrawOptions {
+export interface DrawGroupOptions extends DrawOptions {
   /** Where positions in the group count from, as seen from the left edge. Defaults to 0 */
   x?: number;
   /** Where positions in the group count from, as seen from the top edge. Defaults to 0 */

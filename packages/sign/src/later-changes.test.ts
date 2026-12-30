@@ -59,10 +59,10 @@ function makeForm(objects = OBJECTS): PdfDocument {
   const pdf = loadPdf(makePdf({ objects }));
   const [page] = pdf.pages;
 
-  addTextField(pdf, "name", { page, ...place });
-  addTextField(pdf, "address.city", { page, ...place, y: 40 });
-  addSignatureField(pdf, "seller", { page, ...place, y: 70 });
-  addSignatureField(pdf, "buyer", { page, ...place, y: 100 });
+  addTextField(pdf, { name: "name", page, ...place });
+  addTextField(pdf, { name: "address.city", page, ...place, y: 40 });
+  addSignatureField(pdf, { name: "seller", page }, { ...place, y: 70 });
+  addSignatureField(pdf, { name: "buyer", page }, { ...place, y: 100 });
   addNote(page, { x: 150, y: 10, contents: "Please sign" });
 
   return pdf;
@@ -78,7 +78,7 @@ async function changed(
   change: (pdf: PdfDocument) => unknown,
   { document = makeForm(), allowedChanges }: Scenario = {},
 ): Promise<SignatureCheck & { list: string[] }> {
-  const pdf = loadPdf(await sign(document, { signer, field: "seller", allowedChanges }));
+  const pdf = loadPdf(await sign(document, signer, { field: "seller", allowedChanges }));
 
   await change(pdf);
 
@@ -90,7 +90,7 @@ async function changed(
 const stampOf = (pdf: PdfDocument, text: string) => {
   const stamp = createStamp(pdf, { width: 80, height: 20 });
 
-  drawText(stamp, text, { x: 0, y: 0 });
+  drawText(stamp, { text, x: 0, y: 0 });
 
   return stamp;
 };
@@ -98,7 +98,7 @@ const stampOf = (pdf: PdfDocument, text: string) => {
 const objectOf = (pdf: PdfDocument, ref: PdfRef | undefined): PdfDict => ref?.value as PdfDict;
 
 const signAs = (pdf: PdfDocument, field: string): Promise<Uint8Array> =>
-  sign(pdf, { signer, field });
+  sign(pdf, signer, { field });
 
 describe("later changes", () => {
   it("are found wherever they are", async () => {
@@ -109,12 +109,12 @@ describe("later changes", () => {
       [["field address.city"], pdf => fillForm(pdf, { "address.city": "Chiang Mai" })],
       [["comment 1"], pdf => addNote(pdf.pages[1], { x: 0, y: 0, contents: "New" })],
       [["comment 0"], pdf => getAnnotations(pdf.pages[0])[0].dict.set("Contents", undefined)],
-      [["comment 0"], pdf => removeAnnotation(getAnnotations(pdf.pages[0])[0])],
-      [["page 1"], pdf => drawText(pdf.pages[1], "not", { x: 60, y: 80 })],
+      [["comment 0"], pdf => removeAnnotation(pdf.pages[0], getAnnotations(pdf.pages[0])[0])],
+      [["page 1"], pdf => drawText(pdf.pages[1], { text: "not", x: 60, y: 80 })],
       [["other Pages", "page 2"], pdf => addPage(pdf)],
-      [["other Pages", "page 1"], pdf => removePage(pdf.pages[1])],
-      [["other Outlines"], pdf => addBookmark(pdf, { title: "New", page: pdf.pages[0] })],
-      [["other Names"], pdf => addAttachment(pdf, "new.txt", new Uint8Array(1))],
+      [["other Pages", "page 1"], pdf => removePage(pdf, pdf.pages[1])],
+      [["other Outlines"], pdf => addBookmark(pdf, "New", { page: pdf.pages[0] })],
+      [["other Names"], pdf => addAttachment(pdf, { name: "new.txt", data: new Uint8Array(1) })],
       [["other Lang"], pdf => (pdf.language = "th")],
       // To another page, which itself is the same
       [
@@ -179,17 +179,14 @@ describe("later changes", () => {
   it("can be timestamps for the whole document", async () => {
     const { list, isIntact } = await changed(
       pdf =>
-        saveSignedPdf(
-          pdf,
-          {
-            size: 10,
-            entries: {
-              Type: PdfName.of("DocTimeStamp"),
-              SubFilter: PdfName.of("ETSI.RFC3161"),
-            },
+        saveSignedPdf(pdf, {
+          size: 10,
+          entries: {
+            Type: PdfName.of("DocTimeStamp"),
+            SubFilter: PdfName.of("ETSI.RFC3161"),
           },
-          () => Promise.resolve(new Uint8Array(1)),
-        ),
+          sign: () => Promise.resolve(new Uint8Array(1)),
+        }),
       { allowedChanges: "nothing" },
     );
 
@@ -210,12 +207,15 @@ describe("later changes", () => {
     });
     const cases: [string[], (pdf: PdfDocument) => unknown][] = [
       // They have to be signed
-      [["other AcroForm", "page 0"], pdf => addSignatureField(pdf, "new", { page: pdf.pages[0] })],
       [
         ["other AcroForm", "page 0"],
-        pdf => addTextField(pdf, "new", { page: pdf.pages[0], ...place }),
+        pdf => addSignatureField(pdf, { name: "new", page: pdf.pages[0] }),
       ],
-      [["other AcroForm", "page 0"], pdf => removeField(getTextField(pdf, "name"))],
+      [
+        ["other AcroForm", "page 0"],
+        pdf => addTextField(pdf, { name: "new", page: pdf.pages[0], ...place }),
+      ],
+      [["other AcroForm", "page 0"], pdf => removeField(pdf, getTextField(pdf, "name"))],
       [["other AcroForm"], pdf => field(pdf, "name").set("Rect", [0, 0, 200, 200])],
       [
         ["other AcroForm"],
@@ -273,7 +273,7 @@ describe("later changes", () => {
       [["nothing", "forms", "comments"], pdf => (pdf.info.title = "Another title")],
       [["forms", "comments"], pdf => fillForm(pdf, { name: "Mali" })],
       [["comments"], pdf => addNote(pdf.pages[0], { x: 0, y: 0, contents: "New" })],
-      [[], pdf => drawText(pdf.pages[0], "not", { x: 60, y: 80 })],
+      [[], pdf => drawText(pdf.pages[0], { text: "not", x: 60, y: 80 })],
     ];
 
     for (const [allowed, change] of changes) {
@@ -295,8 +295,12 @@ describe("later changes", () => {
 
     await saveSignedPdf(
       document,
-      { field: "seller", size: 10, entries: { Reference: [reference] } },
-      () => Promise.resolve(new Uint8Array(1)),
+      {
+        size: 10,
+        entries: { Reference: [reference] },
+        sign: () => Promise.resolve(new Uint8Array(1)),
+      },
+      { field: "seller" },
     );
     await signAs(document, "buyer");
 
@@ -389,9 +393,9 @@ describe("later changes", () => {
       const pdf = createPdf({ tagged: true });
       const page = addPage(pdf);
 
-      drawText(page, "Pay 100", { x: 20, y: 20 });
-      addTextField(pdf, "name", { page, ...place });
-      addSignatureField(pdf, "seller", { page, ...place });
+      drawText(page, { text: "Pay 100", x: 20, y: 20 });
+      addTextField(pdf, { name: "name", page, ...place });
+      addSignatureField(pdf, { name: "seller", page }, place);
 
       return pdf;
     };
@@ -399,7 +403,10 @@ describe("later changes", () => {
       [["field name"], pdf => fillForm(pdf, { name: "Mali" })],
       [["comment 0"], pdf => addNote(pdf.pages[0], { x: 9, y: 9, contents: "Hi" })],
       [["signature buyer"], pdf => signAs(pdf, "buyer")],
-      [["other StructTreeRoot", "page 0"], pdf => drawText(pdf.pages[0], "0", { x: 60, y: 20 })],
+      [
+        ["other StructTreeRoot", "page 0"],
+        pdf => drawText(pdf.pages[0], { text: "0", x: 60, y: 20 }),
+      ],
     ];
 
     for (const [expected, change] of cases) {
@@ -524,7 +531,7 @@ describe("later changes", () => {
   });
 
   it("can be anything if the file is damaged", async () => {
-    const file = await sign(makeForm(), { signer, field: "seller" });
+    const file = await sign(makeForm(), signer, { field: "seller" });
     const pdf = loadPdf(file);
 
     pdf.info.title = "Another title";

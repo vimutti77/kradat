@@ -71,7 +71,7 @@ export type ListNumbering =
   | "LowerAlpha";
 
 /** A tag with more than its name. */
-export interface TagOptions {
+export interface TagDetails {
   /** What it is, such as `H1` for a title */
   name: TagName;
   /** Such as `th`. Defaults to the one of the document */
@@ -90,7 +90,7 @@ export interface TagOptions {
  * What a drawing is. An `Artifact` is something that screen readers leave out, such as a line or
  * the number of the page. Use a `PdfTag` for what is drawn in several parts, or on several pages.
  */
-export type Tag = TagName | "Artifact" | TagOptions | PdfTag;
+export type Tag = TagName | "Artifact" | TagDetails | PdfTag;
 
 export interface TaggedOptions {
   /** What it is for screen readers. Only documents with tags have that */
@@ -323,7 +323,7 @@ export class PdfTag {
  *
  * @param tag Its name, or an object with the name and more about it
  */
-export function addTag(parent: PdfTag, tag: TagName | TagOptions): PdfTag {
+export function addTag(parent: PdfTag, tag: TagName | TagDetails): PdfTag {
   const options = typeof tag === "string" ? { name: tag } : tag;
   const { name, language } = options;
 
@@ -377,7 +377,7 @@ const listOf = (names: readonly string[]): string =>
     .replace(/, ([^,]*)$/, " or $1");
 
 /** What only some tags have (14.8.5) */
-function attributesOf(options: TagOptions): PdfDict | undefined {
+function attributesOf(options: TagDetails): PdfDict | undefined {
   const { name, numbering = "Disc", scope = "Column", colSpan = 1, rowSpan = 1 } = options;
 
   if (name === "L") {
