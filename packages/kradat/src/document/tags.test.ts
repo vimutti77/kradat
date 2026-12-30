@@ -1359,29 +1359,29 @@ describe("Tags of pages that are copied", () => {
   });
 
   it("are there if only some files have them, with a warning about the other pages", () => {
-    const errors: PdfError[] = [];
-    const onError = (error: PdfError) => errors.push(error);
+    const warnings: PdfError[] = [];
+    const onWarning = (warning: PdfError) => warnings.push(warning);
     const pdf = mergePdfs([plain(1), chapters("A", 1), plain(3), plain(1), plain(0)], {
-      onError,
+      onWarning,
     });
 
     expect(tagsOf(pdf, [2])).toEqual(["H1 A1", "P Text"]);
-    expect(errors.map(({ code, message }) => [code, message])).toEqual([
+    expect(warnings.map(({ code, message }) => [code, message])).toEqual([
       ["tags", "Pages 1, 4 to 6, 8 have no tags, so that screen readers leave them out"],
     ]);
 
     // Nothing is missing here
-    mergePdfs([plain(1), plain(1)], { onError });
-    mergePdfs([plain(1), chapters("A", 1)], { onError, keepTags: false });
-    mergePdfs([chapters("A", 1), chapters("B", 1)], { onError });
-    expect(errors).toHaveLength(1);
+    mergePdfs([plain(1), plain(1)], { onWarning });
+    mergePdfs([plain(1), chapters("A", 1)], { onWarning, keepTags: false });
+    mergePdfs([chapters("A", 1), chapters("B", 1)], { onWarning });
+    expect(warnings).toHaveLength(1);
   });
 
   it("are missing for pages of a file without tags, which is a warning", () => {
-    const errors: string[] = [];
+    const warnings: string[] = [];
     const pdf = createPdf({
       tagged: true,
-      onError: ({ message }) => errors.push(message),
+      onWarning: ({ message }) => warnings.push(message),
     });
     const fields = createPdf();
 
@@ -1395,7 +1395,7 @@ describe("Tags of pages that are copied", () => {
     }
 
     addPagesFrom(pdf, mergePdfs(Array.from({ length: 12 }, () => plain(1))));
-    expect(errors).toEqual([
+    expect(warnings).toEqual([
       "Page 1 has no tags, so that screen readers leave it out",
       "Page 4 has no tags, so that screen readers leave it out",
       "Pages 17, 19, 21, 23, 25, 27, 29, 31, 33, 35 and others have no tags, so that screen readers leave them out",

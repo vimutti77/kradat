@@ -13,8 +13,8 @@ import {
 import { drawSvg, type SvgOptions } from "./index";
 
 /** A page that is 100 × 100 pixels large */
-export const newPage = (onError?: (error: PdfError) => void): PdfPage =>
-  addPage(createPdf({ onError }), { size: { width: 75, height: 75 } });
+export const newPage = (onWarning?: (warning: PdfError) => void): PdfPage =>
+  addPage(createPdf({ onWarning }), { size: { width: 75, height: 75 } });
 
 /** An SVG file that is as large as this page. */
 export const svgOf = (inside: string, attributes = ""): string =>
@@ -22,10 +22,10 @@ export const svgOf = (inside: string, attributes = ""): string =>
 
 /** What a drawing without a size of its own has in it, in pixels. */
 export function drawn(inside: string, options: Partial<SvgOptions> = {}): string[] {
-  const page = newPage(error => {
+  const page = newPage(warning => {
     // Tests look at what is drawn, and index.test.ts at the warnings about what is not
-    if (!error.message.startsWith("An SVG file has parts that cannot be drawn")) {
-      throw error;
+    if (!warning.message.startsWith("An SVG file has parts that cannot be drawn")) {
+      throw warning;
     }
   });
 

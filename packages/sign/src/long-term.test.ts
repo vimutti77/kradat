@@ -522,7 +522,7 @@ describe("extending signatures", () => {
     const options = { trustedCertificates, date: NOW, fetch: send, timestamp };
     const longer = await extendSignatures(file, {
       ...options,
-      onError: ({ code, message }) => errors.push(`${code}: ${message}`),
+      onWarning: ({ code, message }) => errors.push(`${code}: ${message}`),
     });
     const [unknown, extended, last] = await check(longer, { date: new Date("2027-12-01") });
     const { certificates } = readStore(loadPdf(longer));
@@ -558,8 +558,8 @@ describe("extending signatures", () => {
       await problem(() =>
         extendSignatures(file, {
           ...options,
-          onError: error => {
-            throw error;
+          onWarning: warning => {
+            throw warning;
           },
         }),
       ),
@@ -593,7 +593,7 @@ describe("extending signatures", () => {
         trustedCertificates,
         date: NOW,
         fetch: send,
-        onError: () => {},
+        onWarning: () => {},
       });
 
     expect(await problem(attempt)).toContain("because it has no timestamp");

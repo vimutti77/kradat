@@ -9,7 +9,9 @@ import { PdfDocument } from "./document";
 import { loadPdf } from "./load";
 
 export interface MergeOptions
-  extends Pick<AddPagesFromOptions, "continuePageLabels">, Pick<CreateOptions, "onError"> {
+  extends
+    Pick<AddPagesFromOptions, "continuePageLabels">,
+    Pick<CreateOptions, "onError" | "onWarning"> {
   /**
    * Whether the tags for screen readers come along. Defaults to true. With `false`, the file is
    * smaller
@@ -17,7 +19,7 @@ export interface MergeOptions
   keepTags?: boolean;
 }
 
-export interface ExtractPagesOptions {
+export interface ExtractPagesOptions extends Pick<CreateOptions, "onError" | "onWarning"> {
   /** Whether viewers show the same numbers as before for the pages. Defaults to true */
   keepPageLabels?: boolean;
   /**
@@ -39,14 +41,14 @@ export interface ExtractPagesOptions {
  */
 export function mergePdfs(
   sources: ReadonlyArray<PdfDocument | Uint8Array | ArrayBuffer>,
-  { continuePageLabels = false, keepTags = true, onError }: MergeOptions = {},
+  { continuePageLabels = false, keepTags = true, onError, onWarning }: MergeOptions = {},
 ): PdfDocument {
   const documents = sources.map(source =>
     source instanceof PdfDocument ? source : loadPdf(source),
   );
   const tagged = keepTags && documents.some(document => document.tagged);
   const languages = new Set(documents.map(mainLanguageOf));
-  const pdf = createPdf({ tagged, onError });
+  const pdf = createPdf({ tagged, onError, onWarning });
   const untagged: number[] = [];
 
   // Tags can say that a part is in another language
@@ -72,9 +74,9 @@ export function mergePdfs(
 export function extractPages(
   pdf: PdfDocument,
   pages: readonly number[],
-  { keepPageLabels = true, keepTags = true }: ExtractPagesOptions = {},
+  { keepPageLabels = true, keepTags = true, onError, onWarning }: ExtractPagesOptions = {},
 ): PdfDocument {
-  const extract = createPdf({ tagged: keepTags && pdf.tagged });
+  const extract = createPdf({ tagged: keepTags && pdf.tagged, onError, onWarning });
 
   extract.language = mainLanguageOf(pdf);
 

@@ -762,7 +762,7 @@ describe("Taking pictures out of a page", () => {
     it("keeps what can be read of a damaged one, and tells it", () => {
       const told: string[] = [];
       const png = cut(read("orders.j2k").slice(0, 1250), "", {
-        onError: error => told.push(error.code),
+        onWarning: ({ code }) => told.push(code),
       });
 
       expect(told).toEqual(["invalid-file"]);

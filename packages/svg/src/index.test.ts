@@ -74,14 +74,14 @@ describe("Files that cannot be drawn", () => {
 });
 
 describe("Parts that cannot be drawn", () => {
-  /** What `onError` hears of a file with this in it */
+  /** What `onWarning` hears of a file with this in it */
   function toldAbout(content: string, root = NS): string[] {
-    const errors: PdfError[] = [];
-    const pdf = createPdf({ onError: error => errors.push(error) });
+    const warnings: PdfError[] = [];
+    const pdf = createPdf({ onWarning: warning => warnings.push(warning) });
 
     drawSvg(addPage(pdf), `<svg ${root} width="80" height="40">${content}</svg>`, { x: 0, y: 0 });
 
-    return errors.map(({ code, message }) =>
+    return warnings.map(({ code, message }) =>
       `${code}: ${message}`.replace(
         "unsupported: An SVG file has parts that cannot be drawn: ",
         "",
