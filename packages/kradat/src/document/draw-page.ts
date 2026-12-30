@@ -26,7 +26,7 @@ export interface PlacedPage extends Place {
  * takes.
  *
  * @example
- * drawPage(cover, { page: other.pages[0], x: 40, y: 40 }, { width: 200 });
+ * k.drawPage(cover, { page: other.pages[0], x: 40, y: 40 }, { width: 200 });
  */
 export function drawPage(canvas: Canvas, page: PlacedPage, options: PictureOptions = {}): Box {
   const { page: source } = page;

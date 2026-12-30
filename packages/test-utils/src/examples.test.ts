@@ -46,11 +46,17 @@ async function run(program: string) {
       writeFileSync: (name: string, data: Uint8Array) => written.set(name, data),
     },
   };
-  // Functions cannot have imports
-  const body = program.replace(
-    /^import (\{[^}]*\}) from ("[^"]+");$/gm,
-    (_, names: string, from: string) => `const ${names} = modules[${from}];`,
+  // Functions cannot have imports. In a module, they come before everything else, wherever they are
+  const imports: string[] = [];
+  const rest = program.replace(
+    /^import (?:\* as )?(\w+|\{[^}]*\}) from ("[^"]+");$/gm,
+    (_, names: string, from: string) => {
+      imports.push(`const ${names} = modules[${from}];`);
+
+      return "";
+    },
   );
+  const body = [...imports, rest].join("\n");
 
   // The examples are ours, and are not files that could be imported
   // eslint-disable-next-line @typescript-eslint/no-implied-eval
@@ -97,20 +103,30 @@ for (const file of guides) {
 }
 
 describe("programs of examples", () => {
-  const example = { code: 'drawText(page, "Hi", { x: 1, y: 1 });', setups: ["page"] };
+  const example = { code: 'k.drawText(page, { text: "Hi", x: 1, y: 1 });', setups: ["page"] };
 
   it("import what they use, also after a change", () => {
-    const { before, after } = programOf(example, names, "drawLine(page, line);");
+    const { before, after } = programOf(example, names, "k.drawLine(page, line);");
 
     expect(before).toBe(
-      'import { addPage, createPdf, drawLine, savePdf } from "kradat";\n' +
-        'import { writeFileSync } from "node:fs";\n\n' +
-        "const pdf = createPdf();\nconst page = addPage(pdf);",
+      'import * as k from "kradat";\nimport { writeFileSync } from "node:fs";\n\n' +
+        "const pdf = k.createPdf();\nconst page = k.addPage(pdf);",
     );
-    expect(after).toBe('writeFileSync("example.pdf", savePdf(pdf));');
+    expect(after).toBe('writeFileSync("example.pdf", k.savePdf(pdf));');
+  });
+
+  it("import names too, if somebody writes them without the k", () => {
+    expect(programOf({ code: "", setups: ["pdf"] }, names, "addPage(pdf);").before).toBe(
+      'import * as k from "kradat";\nimport { addPage } from "kradat";\n' +
+        'import { writeFileSync } from "node:fs";\n\nconst pdf = k.createPdf();',
+    );
   });
 
   it("import nothing that is only in a text or a comment, or there already", () => {
+    const whole = 'import * as k from "kradat";\nk.createPdf();';
+
+    expect(programOf({ code: whole, setups: [] }, names).before).toBe("");
+
     const code = [
       'import { addPage } from "kradat";',
       "// drawLine()",

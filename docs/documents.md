@@ -12,14 +12,14 @@ Bun, Node.js and browsers each do that in their own way:
 | Browser | `await input.files[0].arrayBuffer()` | A `Blob`, to download or upload     |
 
 ```ts try=file
-import { loadPdf, savePdf } from "kradat";
+import * as k from "kradat";
 
-const pdf = loadPdf(file);
+const pdf = k.loadPdf(file);
 
 pdf.info.title = "Water bill";
 pdf.language = "en";
 
-const bytes = savePdf(pdf);
+const bytes = k.savePdf(pdf);
 ```
 
 There is no `await` here: only [signatures](signatures.md) and the start of some plugins are asynchronous. For large files on a web page, use
@@ -37,14 +37,14 @@ There is no `await` here: only [signatures](signatures.md) and the start of some
 Pages are counted from 0.
 
 ```ts
-const pdf = createPdf();
+const pdf = k.createPdf();
 
-addPage(pdf); // A4
-addPage(pdf, { size: "letter", landscape: true });
-addPage(pdf, { size: { width: mm(80), height: mm(200) }, at: 0 });
+k.addPage(pdf); // A4
+k.addPage(pdf, { size: "letter", landscape: true });
+k.addPage(pdf, { size: { width: k.mm(80), height: k.mm(200) }, at: 0 });
 
-movePage(pdf, { page: pdf.pages[0], to: 2 });
-removePage(pdf, pdf.pages[1]);
+k.movePage(pdf, { page: pdf.pages[0], to: 2 });
+k.removePage(pdf, pdf.pages[1]);
 pdf.pages[0].rotation = 90;
 ```
 
@@ -60,10 +60,10 @@ Viewers can show other numbers than 1, 2, 3, such as those that are printed on t
 can go to a page by them.
 
 ```ts
-const pdf = createPdf();
+const pdf = k.createPdf();
 
 for (let i = 0; i < 8; i++) {
-  addPage(pdf);
+  k.addPage(pdf);
 }
 
 pdf.pageLabels = [
@@ -82,8 +82,8 @@ number than 1. This changes only what viewers say about the pages:
 The pages have to exist. If you do not know how many there will be, start each part when you add its first page:
 
 ```ts
-const pdf = loadPdf(file);
-const first = addPage(pdf);
+const pdf = k.loadPdf(file);
+const first = k.addPage(pdf);
 
 pdf.pageLabels = [...pdf.pageLabels, { from: pdf.pages.indexOf(first), prefix: "B-" }]; // …, B-1
 ```
@@ -92,12 +92,12 @@ When you add a page, all others keep their numbers, because these can be printed
 in front of it. With `shiftPageLabels`, it takes the number of the page that was there, and all behind it go up by one:
 
 ```ts
-const pdf = loadPdf(file);
+const pdf = k.loadPdf(file);
 
 pdf.pageLabels = [{ from: 0, style: "LowerRoman" }, { from: 1 }]; // i, 1, 2
 
-addPage(pdf, { at: 1 }); // i, ii, 1, 2
-addPage(pdf, { at: 3, shiftPageLabels: true }); // i, ii, 1, 2, 3
+k.addPage(pdf, { at: 1 }); // i, ii, 1, 2
+k.addPage(pdf, { at: 3, shiftPageLabels: true }); // i, ii, 1, 2, 3
 ```
 
 If you did not number the pages, and the file does not do so either, they are always counted 1, 2, 3. When you move or
@@ -107,9 +107,9 @@ others with `extractPages()`.
 A cover in front of all pages is "1", and the others stay as they are. It can also have a name, or no number:
 
 ```ts
-const pdf = loadPdf(file);
+const pdf = k.loadPdf(file);
 
-addPage(pdf, { at: 0 });
+k.addPage(pdf, { at: 0 });
 
 pdf.pageLabels = [
   { from: 0, style: "None", prefix: "Cover" },
@@ -121,27 +121,27 @@ Pages of another document keep the numbers that they had there, if one of the tw
 1, 2, 3. They can also go on with the numbers that are there:
 
 ```ts
-const book = loadPdf(file);
+const book = k.loadPdf(file);
 
 book.pageLabels = [{ from: 0, style: "LowerRoman" }, { from: 1 }]; // i, 1, 2
 
-mergePdfs([book, otherFile]); // i, 1, 2, 1, 2, …
-mergePdfs([book, otherFile], { continuePageLabels: true }); // i, 1, 2, 3, 4, …
+k.mergePdfs([book, otherFile]); // i, 1, 2, 1, 2, …
+k.mergePdfs([book, otherFile], { continuePageLabels: true }); // i, 1, 2, 3, 4, …
 
-extractPages(book, [2]); // 2
-extractPages(book, [2], { keepPageLabels: false }); // 1
+k.extractPages(book, [2]); // 2
+k.extractPages(book, [2], { keepPageLabels: false }); // 1
 ```
 
 ## Merge and split
 
 ```ts
-const all = mergePdfs([file, otherFile]);
+const all = k.mergePdfs([file, otherFile]);
 
 // Pages 2 and 3 of one document in front of another
-const { pages, renamedFields } = addPagesFrom(pdf, loadPdf(file), { pages: [1, 2], at: 0 });
+const { pages, renamedFields } = k.addPagesFrom(pdf, k.loadPdf(file), { pages: [1, 2], at: 0 });
 
 // A new document from some of the pages
-const part = extractPages(pdf, [0]);
+const part = k.extractPages(pdf, [0]);
 ```
 
 What comes along with the pages:
@@ -162,7 +162,7 @@ If fields with the same name are meant to be the same, such as the customer in a
 them one. Then it is enough to fill it in once:
 
 ```ts
-const pdf = mergePdfs([file, otherFile], { mergeFields: true });
+const pdf = k.mergePdfs([file, otherFile], { mergeFields: true });
 ```
 
 - If only one of them is filled in, all places show that. Everything else is as in the first document, such as the
@@ -174,13 +174,13 @@ const pdf = mergePdfs([file, otherFile], { mergeFields: true });
 ## Protect with a password
 
 ```ts try=bill
-protectPdf(pdf, {
+k.protectPdf(pdf, {
   userPassword: "to open it",
   ownerPassword: "to change it",
   permissions: { copy: false, print: false },
 });
 
-const copy = loadPdf(savePdf(pdf), { password: "to open it" });
+const copy = k.loadPdf(k.savePdf(pdf), { password: "to open it" });
 
 copy.protection; // { permissions: { copy: false, … }, isOwner: false }
 ```
@@ -200,15 +200,15 @@ A black box over a name hides nothing: the text below it can still be copied. `r
 of pages, and covers them after that:
 
 ```ts try=bill
-import { findText, redact, savePdf } from "kradat";
+import * as k from "kradat";
 
 // On all pages
-redact(pdf, findText(pdf, /\d{3}-\d{2}-\d{4}/));
+k.redact(pdf, k.findText(pdf, /\d{3}-\d{2}-\d{4}/));
 
 // A box on one page, in points, such as on a page that is only a picture
-redact(pdf.pages[0], { x: 400, y: 40, width: 150, height: 60 }, { fill: "#fff" });
+k.redact(pdf.pages[0], { x: 400, y: 40, width: 150, height: 60 }, { fill: "#fff" });
 
-const file = savePdf(pdf);
+const file = k.savePdf(pdf);
 ```
 
 The areas are black if you set no other `fill`. With `fill: false` nothing covers them. Then you see what `redact()` leaves
@@ -217,8 +217,8 @@ there: the color or the gradient behind the text. In a picture, the pixels that 
 With `text`, everybody sees what was there:
 
 ```ts
-redact(pdf, findText(pdf, "Mali Jaidee"), { text: "[Name]" });
-redact(pdf, findText(pdf, /\S+@\S+/), { text: "[Mail]", fill: "#eee", color: "#c00", size: 8 });
+k.redact(pdf, k.findText(pdf, "Mali Jaidee"), { text: "[Name]" });
+k.redact(pdf, k.findText(pdf, /\S+@\S+/), { text: "[Mail]", fill: "#eee", color: "#c00", size: 8 });
 ```
 
 The text is at the left of the area, or where `align` says, and fills its height if you set no `size`. If it does not fit,
@@ -262,25 +262,25 @@ A program finds too much, or not all of it. So mark what it finds, and let someb
 can add and remove highlights:
 
 ```ts
-for (const match of findText(pdf, /\d{3}-\d{2}-\d{4}/)) {
-  addMarkup(match.page, match, { contents: "Remove this" });
+for (const match of k.findText(pdf, /\d{3}-\d{2}-\d{4}/)) {
+  k.addMarkup(match.page, match, { contents: "Remove this" });
 }
 
-const toCheck = savePdf(pdf);
+const toCheck = k.savePdf(pdf);
 ```
 
 When the file is back, take out what is marked. Some viewers have marks only for this, such as Acrobat, with the type
 `Redact`:
 
 ```ts
-const checked = loadPdf(file);
+const checked = k.loadPdf(file);
 
 for (const page of checked.pages) {
-  const marks = getAnnotations(page).filter(
-    ({ type, contents }) => type === "Redact" || contents === "Remove this",
-  );
+  const marks = k
+    .getAnnotations(page)
+    .filter(({ type, contents }) => type === "Redact" || contents === "Remove this");
 
-  redact(pdf, marks, { text: "[Number]" });
+  k.redact(pdf, marks, { text: "[Number]" });
 }
 ```
 
@@ -292,12 +292,12 @@ is full, or has a drawing of its own for it: `redact()` writes the text once, an
 ## Bookmarks
 
 ```ts try=bill
-const chapter = addBookmark(pdf, "Chapter 1", { page: pdf.pages[0] });
+const chapter = k.addBookmark(pdf, "Chapter 1", { page: pdf.pages[0] });
 
-addBookmark(chapter, "Section 1.1", { page: pdf.pages[0], y: 300 });
-addBookmark(chapter, "Website", { url: "https://example.com" });
+k.addBookmark(chapter, "Section 1.1", { page: pdf.pages[0], y: 300 });
+k.addBookmark(chapter, "Website", { url: "https://example.com" });
 
-for (const bookmark of getBookmarks(pdf)) {
+for (const bookmark of k.getBookmarks(pdf)) {
   console.log(bookmark.title, bookmark.destination?.page, bookmark.children.length);
 }
 ```
@@ -308,8 +308,8 @@ the viewer zooms until something fits into its window:
 ```ts
 const [page] = pdf.pages;
 
-addBookmark(pdf, "Overview", { page, fit: "Fit" });
-addBookmark(pdf, "Map", { page, fit: "FitR", x: 40, y: 200, width: 300, height: 200 });
+k.addBookmark(pdf, "Overview", { page, fit: "Fit" });
+k.addBookmark(pdf, "Map", { page, fit: "FitR", x: 40, y: 200, width: 300, height: 200 });
 ```
 
 | `fit`                          | What fits into the window                                     |
@@ -323,13 +323,13 @@ addBookmark(pdf, "Map", { page, fit: "FitR", x: 40, y: 200, width: 300, height: 
 ## Attachments
 
 ```ts
-addAttachment(
+k.addAttachment(
   pdf,
   { name: "data.xml", data: new TextEncoder().encode("<a/>") },
   { mimeType: "text/xml", relationship: "Data" },
 );
 
-for (const { name, data } of getAttachments(pdf)) {
+for (const { name, data } of k.getAttachments(pdf)) {
   console.log(name, data.length);
 }
 ```
@@ -339,8 +339,8 @@ production there is a warning, and the new file gets another one, such as `data 
 old one first:
 
 ```ts
-removeAttachment(pdf, "data.xml");
-addAttachment(pdf, { name: "data.xml", data: new TextEncoder().encode("<b/>") });
+k.removeAttachment(pdf, "data.xml");
+k.addAttachment(pdf, { name: "data.xml", data: new TextEncoder().encode("<b/>") });
 ```
 
 `removeAttachment()` also takes what `getAttachments()` gives, and tells whether there was one.
@@ -349,9 +349,9 @@ Those are for the whole document. Files can also be [on a page](annotations.md#h
 them:
 
 ```ts
-const onPages = pdf.pages.flatMap(page => getAnnotations(page).flatMap(({ file }) => file ?? []));
+const onPages = pdf.pages.flatMap(page => k.getAnnotations(page).flatMap(({ file }) => file ?? []));
 
-const files = [...getAttachments(pdf), ...onPages];
+const files = [...k.getAttachments(pdf), ...onPages];
 ```
 
 The `name` can be anything that the file says, also a path such as `../../settings.json`. Take only the last part of it if
@@ -370,9 +370,9 @@ What a caller can cause is a `PdfError`. Its `code` tells [the cases](api.md#err
 
 ```ts
 try {
-  loadPdf(protectedFile);
+  k.loadPdf(protectedFile);
 } catch (error) {
-  if (error instanceof PdfError && error.code === "password") {
+  if (error instanceof k.PdfError && error.code === "password") {
     console.log("Ask for the password");
   }
 }
@@ -397,7 +397,7 @@ your customers. With `onError`, it is the same everywhere.
 To decide yourself, use `onError`. If you throw the error, that stops. If not, Kradat goes on:
 
 ```ts
-const pdf = loadPdf(formFile, {
+const pdf = k.loadPdf(formFile, {
   onError: error => {
     if (error.code === "standard") {
       throw error;
@@ -464,7 +464,7 @@ Kradat makes documents, but does not show them. Browsers can do that, in a frame
 ```ts
 const frame = document.createElement("iframe");
 
-frame.src = URL.createObjectURL(new Blob([savePdf(pdf)], { type: "application/pdf" }));
+frame.src = URL.createObjectURL(new Blob([k.savePdf(pdf)], { type: "application/pdf" }));
 document.body.append(frame);
 ```
 
@@ -473,7 +473,7 @@ Each browser has buttons of its own around the document, and those of phones oft
 your own buttons around it. Install `pdfjs-dist`, and give it the bytes:
 
 ```ts
-import { savePdf } from "kradat";
+import * as k from "kradat";
 import { getDocument, GlobalWorkerOptions } from "pdfjs-dist";
 
 // Here is how tools such as Vite find the other half of it, which runs in a thread of its own
@@ -484,7 +484,7 @@ const canvas = document.createElement("canvas");
 const scale = 1.5;
 
 async function show() {
-  const shown = await getDocument({ data: savePdf(pdf) }).promise;
+  const shown = await getDocument({ data: k.savePdf(pdf) }).promise;
   // It counts pages from 1
   const page = await shown.getPage(1);
   const viewport = page.getViewport({ scale });
@@ -503,7 +503,7 @@ the page again:
 
 ```ts
 canvas.onclick = async ({ offsetX, offsetY }) => {
-  drawText(pdf.pages[0], { text: "Approved", x: offsetX / scale, y: offsetY / scale });
+  k.drawText(pdf.pages[0], { text: "Approved", x: offsetX / scale, y: offsetY / scale });
   await show();
 };
 ```
@@ -521,10 +521,10 @@ goes on.
 The worker gets bytes, and sends bytes back. This is a file `pdf-worker.ts`:
 
 ```ts
-import { mergePdfs, savePdf } from "kradat";
+import * as k from "kradat";
 
 self.onmessage = ({ data: files }) => {
-  const bytes = savePdf(mergePdfs(files));
+  const bytes = k.savePdf(k.mergePdfs(files));
 
   self.postMessage(bytes);
 };

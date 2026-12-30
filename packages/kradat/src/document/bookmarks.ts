@@ -57,7 +57,7 @@ export const getBookmarks = (pdf: PdfDocument): PdfBookmark[] =>
  * @param title The text that viewers show
  *
  * @example
- * addBookmark(pdf, "Introduction", { page: pdf.pages[0] });
+ * k.addBookmark(pdf, "Introduction", { page: pdf.pages[0] });
  */
 export function addBookmark(
   parent: PdfDocument | PdfBookmark,

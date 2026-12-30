@@ -27,7 +27,7 @@ export interface AddLinkOptions {
  * Let an area of a page lead to a web address, or to a place in the document.
  *
  * @example
- * addLink(page, { area: match, target: { url: "https://example.com" } });
+ * k.addLink(page, { area: match, target: { url: "https://example.com" } });
  */
 export function addLink(page: PdfPage, link: LinkOnPage, options: AddLinkOptions = {}): PdfLink {
   const { context } = page;

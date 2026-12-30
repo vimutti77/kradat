@@ -29,11 +29,15 @@ In the tables, `options` are only there if a function has some. Leave out what y
 
 Names without `()` are properties. Those marked with ✎ can be changed.
 
+The examples in all guides import everything as `k`, so that editors suggest what there is after `k.`:
+
 ```ts
-import { addPage, createPdf, drawText, loadPdf, savePdf } from "kradat";
-// Or all of it. Editors suggest what there is after "pdf.", and bundlers leave out just as much
-import * as pdf from "kradat";
+import * as k from "kradat";
+
+const pdf = k.createPdf();
 ```
+
+`import { createPdf } from "kradat"` works as well, and bundlers leave out just as much. This page has the names alone.
 
 ## Document
 

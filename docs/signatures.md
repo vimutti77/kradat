@@ -10,10 +10,10 @@ To sign, you need a certificate with its key. Most of them come as a `.p12` or `
 
 ```ts
 import { readP12, sign } from "@kradat/sign";
-import { loadPdf } from "kradat";
+import * as k from "kradat";
 
 const signer = await readP12(p12File, "password");
-const pdf = loadPdf(file);
+const pdf = k.loadPdf(file);
 
 const bytes = await sign(pdf, signer, { reason: "Approved", location: "Bangkok" });
 ```
@@ -30,16 +30,16 @@ it on the page too, add a field, draw what you like for it, and sign in this fie
 const signer = await readP12(p12File, "password");
 const date = new Date();
 const size = { width: 200, height: 50 };
-const field = addSignatureField(pdf, { name: "manager", page }, { x: 40, y: 700, ...size });
-const look = createStamp(pdf, size);
+const field = k.addSignatureField(pdf, { name: "manager", page }, { x: 40, y: 700, ...size });
+const look = k.createStamp(pdf, size);
 
-drawText(
+k.drawText(
   look,
   { text: `${signer.certificates[0].name}\n${date.toLocaleDateString()}`, x: 60, y: 8 },
   { font, size: 12 },
 );
-drawImage(look, { image: logo, x: 0, y: 0 }, { height: 50 });
-setFieldLook(field, look);
+k.drawImage(look, { image: logo, x: 0, y: 0 }, { height: 50 });
+k.setFieldLook(field, look);
 
 const bytes = await sign(pdf, signer, { date, field: "manager" });
 ```
@@ -132,11 +132,11 @@ it, so the earlier signatures stay valid. If there is more to do than to sign, t
 that:
 
 ```ts
-const pdf = loadPdf(formFile);
+const pdf = k.loadPdf(formFile);
 const signer = await readP12(p12File, "password");
 
 await sign(pdf, signer, { field: "seller", allowedChanges: "forms" });
-fillForm(pdf, { agree: true });
+k.fillForm(pdf, { agree: true });
 
 const bytes = await sign(pdf, signer, { field: "buyer" });
 ```

@@ -103,7 +103,7 @@ async function tryAll(pages: string[]): Promise<{ count: number; problems: strin
     const [example] = examples;
     const { input, problem, files, log } = partsOf(example);
 
-    change(input, 'drawEllipse(page, { x: 90, y: 90, radius: 9 });\nconsole.log("round", [1]);');
+    change(input, 'k.drawEllipse(page, { x: 90, y: 90, radius: 9 });\nconsole.log("round", [1]);');
     await until(() => log() === "round [1]", "A change");
     check(files().includes("example.pdf"), "There is no file after a change");
 

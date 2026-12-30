@@ -9,10 +9,10 @@ import { tokensOf } from "../highlight.ts";
 
 /** What examples can take for granted. The files are those of `files.ts` */
 const SETUPS: Record<string, string> = {
-  pdf: "const pdf = createPdf();",
-  page: "const pdf = createPdf();\nconst page = addPage(pdf);",
-  bill: 'const pdf = loadPdf(readFileSync("bill.pdf"));',
-  billPage: 'const pdf = loadPdf(readFileSync("bill.pdf"));\nconst [page] = pdf.pages;',
+  pdf: "const pdf = k.createPdf();",
+  page: "const pdf = k.createPdf();\nconst page = k.addPage(pdf);",
+  bill: 'const pdf = k.loadPdf(readFileSync("bill.pdf"));',
+  billPage: 'const pdf = k.loadPdf(readFileSync("bill.pdf"));\nconst [page] = pdf.pages;',
   file: 'const file = readFileSync("bill.pdf");',
   otherFile: 'const otherFile = readFileSync("prices.pdf");',
   formFile: 'const formFile = readFileSync("form.pdf");',
@@ -22,6 +22,9 @@ const SETUPS: Record<string, string> = {
   manyRows:
     'const manyRows = Array.from({ length: 100 }, (_, i) => [`Item ${i + 1}`, i + 1, "9.00"]);',
 };
+
+/** How all examples import Kradat, as API-DESIGN.md says */
+const ALL_OF_KRADAT = 'import * as k from "kradat";';
 
 export interface Example {
   code: string;
@@ -75,7 +78,9 @@ function namesIn(code: string): Set<string> {
 const ownNamesOf = (code: string): Set<string> =>
   new Set([
     ...[...code.matchAll(/\bimport\s*\{([^}]*)\}/g)].flatMap(([, names]) => names.split(/[\s,]+/)),
-    ...[...code.matchAll(/\b(?:const|let|function|class)\s+([\w$]+)/g)].map(([, name]) => name),
+    ...[...code.matchAll(/\b(?:const|let|function|class|import\s*\*\s*as)\s+([\w$]+)/g)].map(
+      ([, name]) => name,
+    ),
   ]);
 
 /** As `bun fmt` writes it. */
@@ -110,10 +115,13 @@ export function programOf(
   const all = `${setup}\n${code}\n${after}`;
   const own = ownNamesOf(all);
   const used = [...namesIn(all)].filter(name => !own.has(name));
-  const imports = Object.entries(packages)
+  // Somebody who changes an example can also write the names alone
+  const named = Object.entries(packages)
     .map(([from, names]) => ({ from, names: used.filter(name => names.includes(name)).sort() }))
     .filter(({ names }) => names.length > 0)
     .map(({ from, names }) => importOf(names, from));
+
+  const imports = [...(used.includes("k") ? [ALL_OF_KRADAT] : []), ...named];
 
   return { before: [imports.join("\n"), setup].filter(Boolean).join("\n\n"), after };
 }
@@ -130,7 +138,7 @@ function endOf(code: string): string {
     return 'writeFileSync("example.pdf", bytes);';
   }
 
-  return own.has("pdf") ? 'writeFileSync("example.pdf", savePdf(pdf));' : "";
+  return own.has("pdf") ? 'writeFileSync("example.pdf", k.savePdf(pdf));' : "";
 }
 
 export const joinProgram = ({ before, after }: Program, code: string): string =>

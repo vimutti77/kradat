@@ -8,10 +8,10 @@ npm install kradat @kradat/sign
 
 ```ts
 import { readP12, sign } from "@kradat/sign";
-import { loadPdf } from "kradat";
+import * as k from "kradat";
 
 const signer = await readP12(p12File, "password");
-const bytes = await sign(loadPdf(file), signer, { reason: "Approved" });
+const bytes = await sign(k.loadPdf(file), signer, { reason: "Approved" });
 ```
 
 And it says who has signed a file, and if it was changed after that:

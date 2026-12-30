@@ -54,7 +54,7 @@ import type { PdfCheckbox, PdfRadioGroup } from "./toggle-fields";
  * new one gets a name such as `city (2)`. All functions that add fields do that.
  *
  * @example
- * addTextField(pdf, { name: "address.city", page, x: 40, y: 40, width: 200, height: 20 }, { value: "Rome" });
+ * k.addTextField(pdf, { name: "address.city", page, x: 40, y: 40, width: 200, height: 20 }, { value: "Rome" });
  */
 export function addTextField(
   pdf: PdfDocument,
@@ -82,7 +82,7 @@ export function addTextField(
  * Add a box that people can check.
  *
  * @example
- * addCheckbox(pdf, { name: "news", page, x: 40, y: 40, width: 12, height: 12 }, { value: true });
+ * k.addCheckbox(pdf, { name: "news", page, x: 40, y: 40, width: 12, height: 12 }, { value: true });
  */
 export function addCheckbox(
   pdf: PdfDocument,
@@ -150,7 +150,7 @@ export function addRadioGroup(
  * Add a field that opens a list to choose one option from.
  *
  * @example
- * addDropdown(pdf, { name: "size", options: ["S", "M", "L"], page, x: 40, y: 40, width: 80, height: 20 });
+ * k.addDropdown(pdf, { name: "size", options: ["S", "M", "L"], page, x: 40, y: 40, width: 80, height: 20 });
  */
 export function addDropdown(
   pdf: PdfDocument,
@@ -224,7 +224,7 @@ export function addButton(
  * Add a field to sign the document in, now or later. Without a `width` and a `height`, nobody can see it.
  *
  * @example
- * addSignatureField(pdf, { name: "approval", page }, { x: 40, y: 700, width: 200, height: 60 });
+ * k.addSignatureField(pdf, { name: "approval", page }, { x: 40, y: 700, width: 200, height: 60 });
  */
 export function addSignatureField(
   pdf: PdfDocument,

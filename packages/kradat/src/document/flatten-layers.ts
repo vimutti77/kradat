@@ -48,8 +48,8 @@ const USES: Words<NonNullable<FlattenLayersOptions["as"]>> = { screen: true, pri
  * @param pdf The document. Say first which of its layers are visible
  *
  * @example
- * getLayer(pdf, "Prices")!.visible = false;
- * flattenLayers(pdf);
+ * k.getLayer(pdf, "Prices")!.visible = false;
+ * k.flattenLayers(pdf);
  */
 export function flattenLayers(pdf: PdfDocument, options: FlattenLayersOptions = {}): void {
   const { layers, as: use = "screen" } = strictOptionsOf(options);

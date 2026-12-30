@@ -3,10 +3,10 @@
 ## All text of a page
 
 ```ts try=file
-import { loadPdf, readText } from "kradat";
+import * as k from "kradat";
 
-const pdf = loadPdf(file);
-const { text, lines } = readText(pdf.pages[0]);
+const pdf = k.loadPdf(file);
+const { text, lines } = k.readText(pdf.pages[0]);
 
 console.log(text);
 
@@ -28,7 +28,7 @@ can say so:
 
 ```ts try=billPage
 // An invoice or a report: each row of the table is one line
-const { lines } = readText(page, { detectColumns: false });
+const { lines } = k.readText(page, { detectColumns: false });
 ```
 
 This is also the fastest. A page with a very large table can have so many gaps that it would take minutes to look at all
@@ -42,7 +42,7 @@ of them. Then Kradat stops, reads the rest row by row, and there is a warning.
 A wide gap in a line divides it into `spans`, and so does another font or size. So these are often the cells of a table:
 
 ```ts
-for (const { spans } of readText(page).lines) {
+for (const { spans } of k.readText(page).lines) {
   // ["Rice", "2 bags", "240.00"]
   console.log(spans.map(({ text }) => text));
 }
@@ -56,14 +56,14 @@ in which column it is. For a table that always looks the same, it is safer to re
 `findText()` looks on all pages of a document, or on one page:
 
 ```ts try=bill
-import { drawRectangle, findText } from "kradat";
+import * as k from "kradat";
 
-for (const { page, text, box } of findText(pdf, "INV-001")) {
-  drawRectangle(page, box, { fill: "#ff0", blend: "Multiply" });
+for (const { page, text, box } of k.findText(pdf, "INV-001")) {
+  k.drawRectangle(page, box, { fill: "#ff0", blend: "Multiply" });
 }
 
 // All invoice numbers, such as INV-001
-const numbers = findText(pdf, /INV-\d+/).map(match => match.text);
+const numbers = k.findText(pdf, /INV-\d+/).map(match => match.text);
 ```
 
 - A text is found also where a line ends in the middle of it.
@@ -78,7 +78,7 @@ To highlight what you found so that people can remove it again, or to make a lin
 ## The text in an area
 
 ```ts
-const total = getTextIn(readText(page), { x: 400, y: 0, width: 200, height: 100 });
+const total = k.getTextIn(k.readText(page), { x: 400, y: 0, width: 200, height: 100 });
 ```
 
 Instead of a box, you can give what `findText()` found, or a highlight that is on the page.
@@ -88,11 +88,11 @@ Instead of a box, you can give what `findText()` found, or a highlight that is o
 `readImages()` gives the images that a page shows, and `saveImage()` makes a file of one:
 
 ```ts try=billPage
-import { readImages, saveImage } from "kradat";
+import * as k from "kradat";
 import { writeFileSync } from "node:fs";
 
-for (const [index, image] of readImages(page).entries()) {
-  const file = saveImage(image);
+for (const [index, image] of k.readImages(page).entries()) {
+  const file = k.saveImage(image);
 
   console.log(image.width, image.height, image.box);
 
@@ -149,7 +149,7 @@ images.
 ### The original files
 
 ```ts
-const files = readImages(page).map(image => saveImage(image, { keepOriginal: true }));
+const files = k.readImages(page).map(image => k.saveImage(image, { keepOriginal: true }));
 ```
 
 With `keepOriginal: true`, JPEG and JPEG 2000 files are byte for byte those of the document. That is the fastest way,
@@ -169,7 +169,9 @@ A color profile says exactly what the colors of an image are. Those of cameras a
 printing often have more than 500 KB, and are in each file. `attachColorProfile` says how much of it you want:
 
 ```ts
-const files = readImages(page).map(image => saveImage(image, { attachColorProfile: "compact" }));
+const files = k
+  .readImages(page)
+  .map(image => k.saveImage(image, { attachColorProfile: "compact" }));
 ```
 
 - `"full"`, the default, is all of it.
@@ -185,12 +187,12 @@ A logo on every page comes once for each of them. Its `ref` tells that it is the
 ```ts
 const files = new Map();
 
-for (const image of pdf.pages.flatMap(page => readImages(page))) {
+for (const image of pdf.pages.flatMap(page => k.readImages(page))) {
   // Small images that are inside of the content of a page have no "ref"
   const id = image.ref ?? image;
 
   if (!files.has(id)) {
-    files.set(id, saveImage(image));
+    files.set(id, k.saveImage(image));
   }
 }
 ```
