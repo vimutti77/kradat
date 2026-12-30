@@ -291,15 +291,15 @@ describe("a table without a width", () => {
   });
 
   it("tells if the widths that somebody wants go beyond the page", () => {
-    const errors: string[] = [];
-    const page = newPage({ onError: ({ message }) => errors.push(message) });
+    const warnings: string[] = [];
+    const page = newPage({ onWarning: ({ message }) => warnings.push(message) });
 
     expect(drawTable(page, { rows: [row], ...AT }, { width: 400 }).width).toBeCloseTo(400, 5);
     expect(
       drawTable(page, { rows: [row], ...AT }, { columns: [{ width: 200 }, { width: 150 }] })
         .columns[1].width,
     ).toBe(150);
-    expect(errors).toEqual([
+    expect(warnings).toEqual([
       "The table is 400 wide, and there are only 290 to the right side of the page",
       "The table is 374 wide, and there are only 290 to the right side of the page",
     ]);

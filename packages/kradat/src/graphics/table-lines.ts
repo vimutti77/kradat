@@ -10,7 +10,7 @@ import type { DrawnRow } from "./table-look";
 import { strokeOf } from "./values";
 
 /** How a line looks */
-export interface Line {
+export interface LineLook {
   stroke: Color | Gradient;
   strokeWidth: number;
   dash?: readonly number[];
@@ -19,7 +19,7 @@ export interface Line {
 type Side = "top" | "right" | "bottom" | "left";
 
 /** What cells say about their sides. Undefined for what the table decides */
-export type CellLines = Partial<Record<Side, Line>>;
+export type CellLines = Partial<Record<Side, LineLook>>;
 
 /** What is in a part of the table: nobody draws lines in it */
 interface Part {
@@ -31,12 +31,12 @@ interface LinesOfTable {
   columns: TableLayout["columns"];
   /** Where they are if the cells say nothing about it, and how they look */
   lines: DrawTableOptions["lines"];
-  usual: Line;
+  usual: LineLook;
 }
 
 /** Parts of a line that follow each other and look the same */
 interface Run {
-  line: Line;
+  line: LineLook;
   from: number;
   to: number;
 }
@@ -48,7 +48,7 @@ const LINES: Words<Exclude<DrawTableOptions["lines"], false | undefined>> = {
   head: true,
 };
 /** Less than the thinnest line, which has a width of 0 (8.4.3.2) */
-const NONE: Line = { stroke: "#000", strokeWidth: -1 };
+const NONE: LineLook = { stroke: "#000", strokeWidth: -1 };
 
 const colorFor = (color: Color | Gradient, reporter: Reporter): Color | Gradient =>
   isGradient(color) ? color : colorOf(color, reporter);
@@ -57,7 +57,7 @@ const colorFor = (color: Color | Gradient, reporter: Reporter): Color | Gradient
 export function lineOfTable(
   { stroke = "#ccc", strokeWidth = 0.5 }: DrawTableOptions,
   reporter: Reporter,
-): Line {
+): LineLook {
   return {
     stroke: colorFor(stroke, reporter),
     strokeWidth: strokeOf({ strokeWidth }, reporter).strokeWidth,
@@ -67,7 +67,7 @@ export function lineOfTable(
 /** What a cell says about its sides. What it leaves out is as the table has it. */
 export function linesOfCell(
   lines: CellStyle["lines"],
-  usual: Line,
+  usual: LineLook,
   reporter: Reporter,
 ): CellLines | undefined {
   // Without TypeScript, it can be anything
@@ -100,7 +100,7 @@ export function linesOfCell(
   return result;
 }
 
-function lineOf(line: TableLine, usual: Line, reporter: Reporter): Line {
+function lineOf(line: TableLine, usual: LineLook, reporter: Reporter): LineLook {
   if (typeof line !== "object") {
     return line ? usual : NONE;
   }
@@ -135,7 +135,7 @@ export function drawLines(
   const last = { row: rows.length, column: columns.length };
   const looks = [usual];
   /** The same object for all lines that look the same, so that they are drawn as one */
-  const known = (line: Line | undefined): Line | undefined => {
+  const known = (line: LineLook | undefined): LineLook | undefined => {
     const same = line && looks.find(look => isSame(look, line));
 
     if (line && !same) {
@@ -146,7 +146,7 @@ export function drawLines(
   };
 
   /** What the table has between two rows. The first and the last ones are its own sides */
-  const between = (row: number): Line | undefined => {
+  const between = (row: number): LineLook | undefined => {
     const isInside = row > 0 && row < last.row;
     const isLine =
       isGrid ||
@@ -180,8 +180,8 @@ export function drawLines(
     ...across.map(({ x }) => x),
     across[last.column - 1].x + across[last.column - 1].width,
   ];
-  const paths = new Map<Line, string[]>();
-  const add = (line: Line, path: string): void => {
+  const paths = new Map<LineLook, string[]>();
+  const add = (line: LineLook, path: string): void => {
     const known = paths.get(line);
 
     if (known) {
@@ -225,8 +225,8 @@ function lineBetween(
   side: Side,
   second: Part | undefined,
   otherSide: Side,
-  usual: Line | undefined,
-): Line | undefined {
+  usual: LineLook | undefined,
+): LineLook | undefined {
   // No line goes through a cell
   if (first === second) {
     return undefined;
@@ -239,7 +239,7 @@ function lineBetween(
   return line === NONE ? undefined : line;
 }
 
-const isSame = (a: Line, b: Line): boolean =>
+const isSame = (a: LineLook, b: LineLook): boolean =>
   a === b ||
   (a.strokeWidth === b.strokeWidth &&
     String(a.dash ?? "") === String(b.dash ?? "") &&
@@ -250,7 +250,7 @@ const isSame = (a: Line, b: Line): boolean =>
         JSON.stringify(a.stroke) === JSON.stringify(b.stroke))));
 
 /** Where the same line goes on. */
-function runsOf(lines: ReadonlyArray<Line | undefined>): Run[] {
+function runsOf(lines: ReadonlyArray<LineLook | undefined>): Run[] {
   const runs: Run[] = [];
 
   for (const [i, line] of lines.entries()) {
