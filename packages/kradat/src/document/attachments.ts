@@ -1,10 +1,10 @@
 import {
   type AddAttachmentOptions,
-  fileName,
+  attachmentOf,
   type NamedFile,
   nameIn,
   newFile,
-  PdfAttachment,
+  type PdfAttachment,
 } from "../annotations/attached-file";
 import { PdfError, reportValue } from "../syntax/errors";
 import { readNameTree, writeNameTree } from "../syntax/name-tree";
@@ -108,9 +108,7 @@ export class AttachedFiles {
   toAttachment(key: string, value: PdfValue | undefined): PdfAttachment | undefined {
     const dict = deref(value);
 
-    return dict instanceof PdfDict
-      ? new PdfAttachment(fileName(key, dict), dict, this.context)
-      : undefined;
+    return dict instanceof PdfDict ? attachmentOf(dict, this.context, key) : undefined;
   }
 
   /** Attach a file by its specification, which has its name. No other file has that. */
@@ -128,14 +126,11 @@ export class AttachedFiles {
       catalog.set("AF", [...(catalog.array("AF") ?? []), ref]);
     }
 
-    return new PdfAttachment(name, dict, this.context);
+    return attachmentOf(dict, this.context, key);
   }
 
-  /**
-   * Remove a file, or the one with a name, or with a key if none has the name. Gives whether there was
-   * one.
-   */
-  remove(file: string | PdfAttachment): boolean {
+  /** Remove a file, or the one with a name, or with a key if none has the name. */
+  remove(file: string | PdfAttachment): void {
     const { entries } = this;
     const key =
       typeof file === "string"
@@ -143,14 +138,10 @@ export class AttachedFiles {
         : [...entries.keys()].find(other => deref(entries.get(other)) === file.dict);
     const value = key === undefined ? undefined : entries.get(key);
 
-    if (key === undefined || value === undefined) {
-      return false;
+    if (key !== undefined && value !== undefined) {
+      this.change().delete(key);
+      this.dissociate(value);
     }
-
-    this.change().delete(key);
-    this.dissociate(value);
-
-    return true;
   }
 
   /** Take a file out of the list of those that say what they are to the document. */
@@ -253,12 +244,12 @@ export function addAttachment(
 }
 
 /**
- * Remove an attached file. Gives whether there was one.
+ * Remove an attached file. Nothing happens if it is not in the document anymore.
  *
  * @param file The name of the file, such as `invoice.xml`, or what `getAttachments()` gives. That finds the
  * right one if several have the same name
  */
-export function removeAttachment(pdf: PdfDocument, file: string | PdfAttachment): boolean {
+export function removeAttachment(pdf: PdfDocument, file: string | PdfAttachment): void {
   if (typeof file !== "string") {
     needKind(file, "object", "file to remove");
   }
@@ -267,5 +258,5 @@ export function removeAttachment(pdf: PdfDocument, file: string | PdfAttachment)
     throw new PdfError("foreign-object", "The file belongs to another document");
   }
 
-  return filesOf(pdf).remove(file);
+  filesOf(pdf).remove(file);
 }

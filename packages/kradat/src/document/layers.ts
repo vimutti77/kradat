@@ -191,19 +191,33 @@ export function layersOf(context: LayerContext): PdfLayer[] {
   return refs.flatMap(ref => {
     const dict = deref(ref);
 
-    return ref instanceof PdfRef && dict instanceof PdfDict ? new PdfLayer(context, ref, dict) : [];
+    return ref instanceof PdfRef && dict instanceof PdfDict ? layerOf(context, ref, dict) : [];
   });
+}
+
+/** So that callers get the same object each time, and can look for one in the list */
+const known = new WeakMap<PdfDict, PdfLayer>();
+
+function layerOf(context: LayerContext, ref: PdfRef, dict: PdfDict): PdfLayer {
+  let layer = known.get(dict);
+
+  if (!layer) {
+    layer = new PdfLayer(context, ref, dict);
+    known.set(dict, layer);
+  }
+
+  return layer;
 }
 
 /** List the layers that came with the content of another document. */
 export function copyLayers(source: LayerContext, target: LayerContext, copier: ObjectCopier): void {
-  const known = new Set(layersOf(target).map(({ ref }) => ref));
+  const listed = new Set(layersOf(target).map(({ ref }) => ref));
 
   for (const layer of layersOf(source)) {
     const copy = copier.copyOf(layer.ref);
     const dict = deref(copy);
 
-    if (copy instanceof PdfRef && dict instanceof PdfDict && !known.has(copy)) {
+    if (copy instanceof PdfRef && dict instanceof PdfDict && !listed.has(copy)) {
       register(target, copy, dict, layer);
     }
   }
@@ -216,7 +230,7 @@ function register(
   dict: PdfDict,
   options: AddLayerOptions,
 ): PdfLayer {
-  const layer = new PdfLayer(context, ref, dict);
+  const layer = layerOf(context, ref, dict);
   const properties = propertiesOf(context);
 
   toggle(properties, "OCGs", ref, true);

@@ -39,10 +39,10 @@ export const referencePages: ReferencePage[] = [
     id: "document",
     order: [
       ...["createPdf", "loadPdf", "savePdf", "mergePdfs", "extractPages", "addPagesFrom"],
-      ...["protectPdf", "unprotectPdf", "flattenPdf", "redact", "saveSignedPdf", "PdfDocument"],
+      ...["protectPdf", "unprotectPdf", "flattenPdf", "redact", "PdfDocument"],
       ...["PdfInfo", "getInfoEntry", "setInfoEntry"],
-      ...["addXmp", "getXmpProperties", "setXmpProperties"],
-      ...["getBookmarks", "addBookmark", "setBookmark", "removeBookmark", "PdfBookmark"],
+      ...["getXmpProperties", "setXmpProperties"],
+      ...["getBookmarks", "addBookmark", "setBookmarkTarget", "removeBookmark", "PdfBookmark"],
       ...["getAttachments", "getAttachment", "addAttachment", "removeAttachment", "PdfAttachment"],
       ...["getLayers", "getLayer", "addLayer", "flattenLayers", "PdfLayer"],
       ...["addTag", "PdfTag"],
@@ -197,7 +197,7 @@ export const referencePages: ReferencePage[] = [
     files: ["kradat/standards/"],
     title: "setTargetStandards: make PDF/A and PDF/UA documents",
     description:
-      "The function setTargetStandards(), with types and options: make PDF/A and PDF/UA files, and find out what they do not allow.",
+      "The function setTargetStandards(), with its types: make PDF/A and PDF/UA files, and find out what they do not allow.",
     intro:
       "Documents that follow PDF/A or PDF/UA. Guides: [PDF/A](../docs/pdf-a.md) and [Tags for screen readers](../docs/accessibility.md)",
   },

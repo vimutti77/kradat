@@ -171,7 +171,10 @@ export class PdfInfo {
     const { xmp } = this;
     const property = XMP_PROPERTIES[name] as XmpProperty | undefined;
 
-    if (xmp && property) {
+    // Those in other languages say the same, so they stay as long as this one does
+    const isSame = property?.kind === "Alt" && xmp?.get(property)?.[0] === xmpValue;
+
+    if (xmp && property && !isSame) {
       xmp.set(property, xmpValue === undefined ? undefined : [xmpValue]);
       this.writeXmp(xmp);
     }
@@ -219,7 +222,7 @@ export class PdfInfo {
     return stream && Xmp.parse(decodeXml(decodeStream(stream).data));
   }
 
-  /** @internal See `addXmp()`. */
+  /** @internal Make XMP metadata of what is there, if the document has none. PDF/A asks for it. */
   createXmp(): void {
     if (this.catalog.stream("Metadata")) {
       return;

@@ -27,11 +27,7 @@ import type { PdfError } from "../syntax/errors";
 import { decodeStream } from "../syntax/filters";
 import { PdfDict, PdfName, type PdfRef, PdfStream } from "../syntax/values";
 import { extractText } from "../text/extract-text";
-import {
-  setTargetStandards,
-  type SetTargetStandardsOptions,
-  type StandardList,
-} from "./target-standards";
+import { setTargetStandards, type StandardList } from "./target-standards";
 
 const font = loadFont(
   makeTrueType([
@@ -65,12 +61,8 @@ const withPage = (page: string, content = "", objects: Record<number, string> = 
 const reload = (pdf: PdfDocument): PdfDocument => loadPdf(savePdf(pdf));
 
 /** Save a document with these standards as its target, and give those that it has reached */
-function follow(
-  pdf: PdfDocument,
-  standards: StandardList,
-  options?: SetTargetStandardsOptions,
-): string[] {
-  setTargetStandards(pdf, standards, options);
+function follow(pdf: PdfDocument, standards: StandardList): string[] {
+  setTargetStandards(pdf, standards);
   savePdf(pdf);
 
   return pdf.standards;

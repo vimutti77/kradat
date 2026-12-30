@@ -3,6 +3,7 @@
 import { bytesOf, makePdf, ONE_PAGE, streamSource, textOf } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 
+import { addFileAnnotation } from "../annotations/add-comments";
 import { addLink } from "../annotations/add-link";
 import { getAnnotations } from "../annotations/annotation";
 import type { Destination } from "../annotations/destination";
@@ -16,7 +17,7 @@ import {
   getBookmarks,
   type PdfBookmark,
   removeBookmark,
-  setBookmark,
+  setBookmarkTarget,
 } from "./bookmarks";
 import { createPdf } from "./create";
 import type { PdfDocument } from "./document";
@@ -110,12 +111,51 @@ describe("attachments", () => {
     );
     const [first, second] = getAttachments(pdf);
 
-    expect(removeAttachment(pdf, second)).toBe(true);
-    expect(removeAttachment(pdf, second)).toBe(false);
+    removeAttachment(pdf, second);
+    removeAttachment(pdf, second);
     expect(getAttachments(reload(pdf)).map(({ data }) => textOf(data))).toEqual(["first"]);
     // The caller would believe that the file is gone
     expect(() => removeAttachment(withPages(1), first)).toThrow("belongs to another document");
     expect(getAttachments(pdf)).toHaveLength(1);
+  });
+
+  // Each call made new ones, although fields and comments were always the same
+  it("are the same objects each time", () => {
+    const pdf = withPages(1);
+    const file = addAttachment(pdf, { name: "a.txt", data: bytesOf("1") });
+    const comment = addFileAnnotation(pdf.pages[0], {
+      name: "b.txt",
+      data: bytesOf("2"),
+      x: 0,
+      y: 0,
+    });
+
+    expect(getAttachments(pdf).includes(file)).toBe(true);
+    expect(getAttachment(pdf, "a.txt")).toBe(file);
+    expect(comment.file).toBe(comment.file);
+
+    // The name is that of the file, also if somebody changes it by hand
+    file.dict.set("UF", PdfString.ofText("c.txt"));
+    expect(getAttachment(pdf, "c.txt")).toBe(file);
+    expect(file.name).toBe("c.txt");
+
+    const nameless = loadPdf(
+      makePdf({
+        objects: {
+          ...ONE_PAGE,
+          1: "<</Pages 2 0 R/Names<</EmbeddedFiles<</Names[(1)5 0 R]>>>>>>",
+          3: "<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 100]/Annots[<</Subtype/FileAttachment/Rect[0 0 9 9]/FS 5 0 R>>]>>",
+          5: "<</EF<</F 6 0 R>>>>",
+          6: streamSource("x"),
+        },
+      }),
+    );
+    const [annotation] = getAnnotations(nameless.pages[0]);
+
+    // Only the list of files knows what it is called
+    expect(annotation.file?.name).toBe("");
+    expect(getAttachments(nameless)).toEqual([annotation.file!]);
+    expect(annotation.file?.name).toBe("1");
   });
 
   it("can be the content of an `ArrayBuffer`", () => {
@@ -138,8 +178,9 @@ describe("attachments", () => {
     // This brings the objects up to date
     expect(pdf.objects).toBeDefined();
     expect(pdf.catalog.dict("Names")?.has("EmbeddedFiles")).toBe(true);
-    expect(removeAttachment(pdf, "a")).toBe(true);
-    expect(removeAttachment(pdf, "a")).toBe(false);
+    removeAttachment(pdf, "a");
+    removeAttachment(pdf, "a");
+    expect(getAttachment(pdf, "a")).toBeUndefined();
     expect(pdf.objects).toBeDefined();
     expect(pdf.catalog.has("Names")).toBe(false);
     expect(pdf.catalog.has("AF")).toBe(false);
@@ -192,8 +233,8 @@ describe("attachments", () => {
     expect(getAttachment(pdf, "old.txt")).toBeUndefined();
     // By the key as well, if no file is called that
     expect(getAttachment(pdf, "1")?.name).toBe("new.txt");
-    expect(removeAttachment(pdf, "new.txt")).toBe(true);
-    expect(removeAttachment(pdf, "new.txt")).toBe(false);
+    removeAttachment(pdf, "new.txt");
+    removeAttachment(pdf, "new.txt");
     expect(getAttachments(pdf)).toEqual([]);
   });
 });
@@ -319,7 +360,7 @@ describe("bookmarks", () => {
     const pdf = withPages(1);
     const bookmark = addBookmark(pdf, "x", { bold: true, italic: true, color: "#f00" });
 
-    setBookmark(bookmark, { italic: false });
+    bookmark.italic = false;
     bookmark.title = "หัวข้อ";
 
     const [saved] = getBookmarks(reload(pdf));
@@ -327,12 +368,62 @@ describe("bookmarks", () => {
     expect([saved.title, saved.bold, saved.italic]).toEqual(["หัวข้อ", true, false]);
     expect(saved.color).toEqual({ rgb: [1, 0, 0] });
 
-    setBookmark(bookmark, { color: { gray: 0.5 } });
-    expect(bookmark.color).toEqual({ rgb: [0.5, 0.5, 0.5] });
-    setBookmark(bookmark, { color: { cmyk: [1, 0, 0, 0] } });
-    expect(bookmark.color).toEqual({ rgb: [0, 1, 1] });
-    expect(() => setBookmark(bookmark, { color: "#12" })).toThrow("Not a color");
-    expect(() => setBookmark(bookmark, { color: { gray: 2 } })).toThrow("from 0 to 1");
+    // TypeScript takes for granted that a property is what was written to it
+    const color = (): unknown => bookmark.color;
+
+    bookmark.color = { gray: 0.5 };
+    expect(color()).toEqual({ rgb: [0.5, 0.5, 0.5] });
+    bookmark.color = { cmyk: [1, 0, 0, 0] };
+    expect(color()).toEqual({ rgb: [0, 1, 1] });
+    expect(() => (bookmark.color = "#12")).toThrow("Not a color");
+    expect(color()).toEqual({ rgb: [0, 1, 1] });
+    expect(() => (bookmark.color = { gray: 2 })).toThrow("from 0 to 1");
+
+    bookmark.color = undefined;
+    bookmark.bold = false;
+    expect([color(), bookmark.bold, bookmark.italic]).toEqual([undefined, false, false]);
+    // Nothing is left of it in the file
+    expect(["F", "C"].filter(key => bookmark.dict.has(key))).toEqual([]);
+  });
+
+  it("keep their color if somebody sets one that is none", () => {
+    const errors: string[] = [];
+    const pdf = createPdf({ onError: ({ message }) => errors.push(message) });
+    const bookmark = addBookmark(pdf, "x", { color: "#f00" });
+
+    bookmark.color = "#12";
+    expect(getBookmarks(pdf)[0].color).toEqual({ rgb: [1, 0, 0] });
+    expect(errors).toEqual(["Not a color: #12. Write #rgb or #rrggbb"]);
+  });
+
+  it("can lead to somewhere else later", () => {
+    const pdf = withPages(2);
+    const bookmark = addBookmark(pdf, "x", { url: "https://example.com/" });
+
+    setBookmarkTarget(bookmark, { page: pdf.pages[1], y: 20 });
+    expect([bookmark.url, bookmark.destination]).toEqual([
+      undefined,
+      { page: pdf.pages[1], y: 20 },
+    ]);
+    setBookmarkTarget(bookmark, { url: "https://example.org/" });
+    expect([bookmark.url, bookmark.destination]).toEqual(["https://example.org/", undefined]);
+  });
+
+  // Each call made new ones, although fields and comments were always the same
+  it("are the same objects each time", () => {
+    const pdf = withPages(1);
+    const a = addBookmark(pdf, "a", { open: false });
+    const inside = addBookmark(a, "b");
+
+    expect(getBookmarks(pdf)).toEqual([a]);
+    expect(getBookmarks(pdf).includes(a)).toBe(true);
+    expect(getBookmarks(pdf)[0].children.includes(inside)).toBe(true);
+
+    removeBookmark(pdf, inside);
+    // What it is like without others below it was forgotten
+    expect(getBookmarks(pdf)[0].open).toBe(false);
+    removeBookmark(pdf, a);
+    expect(getBookmarks(pdf)).toEqual([]);
   });
 
   it("form a tree, with the count of those that can be seen", () => {
@@ -428,6 +519,23 @@ describe("bookmarks", () => {
 
     expect(titles(getBookmarks(loadPdf(endless)))).toBe("a b c(d e)");
 
+    const pdf = loadPdf(endless);
+    let steps = 0;
+    const walk = (bookmarks: readonly PdfBookmark[]): void => {
+      for (const { children } of bookmarks) {
+        steps++;
+        // This begins anew, and those that are held already must not lose what they are in
+        getBookmarks(pdf);
+
+        if (steps < 100) {
+          walk(children);
+        }
+      }
+    };
+
+    walk(getBookmarks(pdf));
+    expect(steps).toBe(5);
+
     // Each is below the one before it, and also next to that. So each doubled the work
     const nodes = Array.from({ length: 23 }, (_, i) => i + 5);
     const shared = outline({
@@ -452,6 +560,10 @@ describe("bookmarks", () => {
     b.dict.set("First", a.dict.raw("First"));
     a.dict.set("First", undefined);
     expect(titles(getBookmarks(pdf))).toBe("a b(x)");
+
+    // It is the same object as before, but no longer where it was
+    removeBookmark(pdf, b.children[0]);
+    expect(titles(getBookmarks(pdf))).toBe("a b");
   });
 
   it("add nothing to a document that is only read", () => {
@@ -496,6 +608,17 @@ describe("bookmarks", () => {
 });
 
 describe("layers", () => {
+  // Each call made new ones, although fields and comments were always the same
+  it("are the same objects each time", () => {
+    const pdf = withPages(1);
+    const layer = addLayer(pdf, "a");
+
+    addLayer(pdf, "b");
+    expect(getLayers(pdf).includes(layer)).toBe(true);
+    expect(getLayer(pdf, "a")).toBe(layer);
+    expect(getLayers(pdf)[1]).toBe(getLayers(pdf)[1]);
+  });
+
   it("are shown, hidden, locked and printed", () => {
     const pdf = withPages(1);
 
@@ -640,7 +763,7 @@ describe("attachments whose keys are other names", () => {
     const pdf = withFiles({ 1: "a.txt", 2: "b.txt" });
 
     expect(() => addAttachment(pdf, { name: "a.txt", data: added })).toThrow("already");
-    expect(removeAttachment(pdf, "a.txt")).toBe(true);
+    removeAttachment(pdf, "a.txt");
     addAttachment(pdf, { name: "a.txt", data: added });
     expect(filesIn(pdf)).toEqual(["b.txt: before", "a.txt: added"]);
   });
@@ -652,7 +775,7 @@ describe("attachments whose keys are other names", () => {
     expect(getAttachment(pdf, "a.txt")?.dict).toBe(first.dict);
     first.dict.set("Desc", PdfString.ofText("first"));
     expect(getAttachment(reload(pdf), "a.txt")?.description).toBe("first");
-    expect(removeAttachment(pdf, "a.txt")).toBe(true);
+    removeAttachment(pdf, "a.txt");
     expect(getAttachment(pdf, "a.txt")?.description).toBeUndefined();
     expect(filesIn(pdf)).toEqual(["a.txt: before"]);
   });
@@ -766,7 +889,7 @@ describe("addPagesFrom", () => {
   it("can leave out the bookmarks", () => {
     const pdf = createPdf();
 
-    addPagesFrom(pdf, source(), { bookmarks: false });
+    addPagesFrom(pdf, source(), { keepBookmarks: false });
     expect(titles(getBookmarks(pdf))).toBe("");
   });
 

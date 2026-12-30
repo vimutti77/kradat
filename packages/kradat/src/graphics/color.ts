@@ -22,8 +22,14 @@ export function componentsOf(color: Color, reporter: Reporter): readonly number[
 /**
  * The same color, or the nearest one that there is. Undefined if nobody can say which one is meant, so
  * that the color around it counts.
+ *
+ * @param outcome What happens then, to tell it
  */
-export function colorOf(color: Color, reporter: Reporter): Color | undefined {
+export function colorOf(
+  color: Color,
+  reporter: Reporter,
+  outcome = ". It is as without it",
+): Color | undefined {
   let isWrong = false;
 
   const components = validComponents(
@@ -34,7 +40,7 @@ export function colorOf(color: Color, reporter: Reporter): Color | undefined {
         reporter.report(...report);
       },
     },
-    ". It is as without it",
+    outcome,
   );
 
   return isWrong ? colorFrom(components) : color;

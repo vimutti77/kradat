@@ -6,6 +6,7 @@ import {
   copyPages,
   type Lost,
   warnOfLost,
+  warnOfRenamed,
 } from "./add-pages-from";
 import { createPdf, type CreatePdfOptions } from "./create";
 import { PdfDocument } from "./document";
@@ -41,6 +42,9 @@ export interface ExtractPagesOptions extends Pick<CreatePdfOptions, "onError" | 
  * If one of them has tags for screen readers, the document has them too. Pages without any are left
  * out by screen readers, so there is a warning that says which.
  *
+ * Form fields and attachments get another name if theirs is taken, and there is a warning too. With `mergeFields`,
+ * fields with the same name become one.
+ *
  * @param sources Files, or documents that are open, in this order
  */
 export function mergePdfs(
@@ -70,17 +74,18 @@ export function mergePdfs(
     pdf.language = [...languages].find(language => language !== undefined);
   }
 
-  for (const [i, document] of documents.entries()) {
+  const added = documents.map((document, i) =>
     copyPages(
       pdf,
       document,
       { continuePageLabels: continuePageLabels && i > 0, mergeFields },
       lost,
       names,
-    );
-  }
+    ),
+  );
 
   warnOfLost(pdf, lost);
+  warnOfRenamed(pdf, added);
 
   return pdf;
 }
@@ -109,7 +114,9 @@ export function extractPages(
   extract.language = mainLanguageOf(pdf);
 
   // Nothing is in front of them, so that going on means to begin with 1
-  addPagesFrom(extract, pdf, { pages, continuePageLabels: !keepPageLabels });
+  const added = addPagesFrom(extract, pdf, { pages, continuePageLabels: !keepPageLabels });
+
+  warnOfRenamed(extract, [added]);
 
   return extract;
 }

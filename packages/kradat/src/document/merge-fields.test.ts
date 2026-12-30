@@ -49,12 +49,14 @@ const texts = (values: Record<string, string>, options: AddTextFieldOptions = {}
     }
   });
 
-/** Merge documents, and give what it warned about as well */
+/** Merge documents, and give what it warned about as well, but for new names. Those have tests of their own */
 function merge(...documents: PdfDocument[]): { pdf: PdfDocument; warnings: string[] } {
   const warnings: string[] = [];
-  const onWarning = (error: Error) => warnings.push(error.message);
+  const pdf = reload(
+    mergePdfs(documents, { mergeFields, onWarning: ({ message }) => warnings.push(message) }),
+  );
 
-  return { pdf: reload(mergePdfs(documents, { mergeFields, onWarning })), warnings };
+  return { pdf, warnings: warnings.filter(message => !message.includes("got other names")) };
 }
 
 /** What each place of a field shows */

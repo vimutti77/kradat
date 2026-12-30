@@ -58,12 +58,15 @@ function calculated(pdf: PdfDocument): Record<string, string | undefined> {
   );
 }
 
-/** Do something, and get the warnings as well */
+/** Do something, and get the warnings as well. New names are told each time, and have tests of their own */
 function withWarnings(run: (onWarning: (error: Error) => void) => PdfDocument) {
   const warnings: string[] = [];
   const pdf = run(error => warnings.push(error.message));
 
-  return { fields: calculated(pdf), warnings };
+  return {
+    fields: calculated(pdf),
+    warnings: warnings.filter(message => !message.includes("got other names")),
+  };
 }
 
 const warningFor = (name: string): string =>

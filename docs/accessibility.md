@@ -291,7 +291,9 @@ const pdf = k.createPdf({
 });
 const page = k.addPage(pdf);
 
-k.setTargetStandards(pdf, ["PDF/UA-1"], { title: "Water bill", language: "en" });
+pdf.info.title = "Water bill";
+pdf.language = "en";
+k.setTargetStandards(pdf, ["PDF/UA-1"]);
 k.drawText(page, { text: "Water bill", x: 40, y: 40 }, { font, tag: "H1" });
 k.addTextField(pdf, { name: "name", page, x: 40, y: 80, width: 200, height: 20 }, { font });
 

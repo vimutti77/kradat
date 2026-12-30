@@ -22,8 +22,8 @@ export interface AddPagesFromOptions {
   pages?: readonly number[];
   /** Where to put them. Defaults to the end */
   at?: number;
-  /** Whether to take the bookmarks that lead to these pages. Defaults to true */
-  bookmarks?: boolean;
+  /** Whether the bookmarks that lead to these pages come along. Defaults to true */
+  keepBookmarks?: boolean;
   /**
    * Whether viewers go on counting from the page in front of them. Defaults to false: the pages
    * keep their numbers, if one of the documents has others than 1, 2, 3
@@ -150,6 +150,26 @@ export function warnOfLost(pdf: PdfDocument, { untagged, uncalculated }: Lost): 
   }
 }
 
+/** Tell what `addPagesFrom()` gives, where only the new document is given. There is one warning for each kind. */
+export function warnOfRenamed(pdf: PdfDocument, added: readonly AddedPages[]): void {
+  for (const [what, renamed] of [
+    ["Form fields", added.flatMap(({ renamedFields }) => renamedFields)],
+    ["Attachments", added.flatMap(({ renamedAttachments }) => renamedAttachments)],
+  ] as const) {
+    const [first] = renamed;
+
+    if (first) {
+      // Many can have the same, such as when a form is merged a hundred times
+      const all = [...new Set(renamed.map(({ from }) => `"${from}"`))];
+      const more = all.length > MAX_PARTS ? " and others" : "";
+      const names = `${all.slice(0, MAX_PARTS).join(", ")}${more}`;
+      const message = `${what} got other names, because theirs were taken: ${names}. The first one is "${first.to}" now`;
+
+      pdf.context.warn(new PdfError("invalid-use", message), [message]);
+    }
+  }
+}
+
 /** Such as "Pages 2 to 4, 7", from the places of pages. */
 function listPages(places: readonly number[]): string {
   const parts: Array<[from: number, to: number]> = [];
@@ -247,7 +267,7 @@ function copyAll(
   form.objects.moved();
   copyLayers(source.context, target.context, copier);
 
-  if (options.bookmarks ?? true) {
+  if (options.keepBookmarks ?? true) {
     const isComplete = options.pages === undefined;
 
     for (const bookmark of getBookmarks(source)) {

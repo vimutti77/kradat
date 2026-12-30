@@ -34,7 +34,6 @@ import {
   addTag,
   addTextBoxAnnotation,
   addTextField,
-  addTimestamp,
   type ButtonAction,
   type Canvas,
   checkSignatures,
@@ -89,8 +88,7 @@ import {
   reportWarning,
   saveImage,
   savePdf,
-  saveSignedPdf,
-  setBookmark,
+  setBookmarkTarget,
   setButtonAction,
   setFieldStyle,
   setFormFonts,
@@ -100,6 +98,7 @@ import {
   setXmpProperties,
   sign,
   type Signer,
+  timestampPdf,
 } from "kradat";
 import { readFileSync } from "node:fs";
 import { deflateSync } from "node:zlib";
@@ -195,6 +194,10 @@ const PARAMETERS: Record<string, Call | readonly Call[]> = {
     addLink(page, change({ area: BOX, target: { url: "https://example.com" } })),
   "addLink(options)": (page, _, change) =>
     addLink(page, { area: BOX, target: { url: "https://example.com" } }, change({})),
+  "setBookmarkTarget(target)": [
+    (page, pdf, change) => setBookmarkTarget(addBookmark(pdf, "a"), change({ page })),
+    (_, pdf, change) => setBookmarkTarget(addBookmark(pdf, "a"), change({ url: "https://a.b" })),
+  ],
   "setLinkTarget(target)": [
     (page, _, change) => setLinkTarget(newLink(page), change({ page })),
     (page, _, change) => setLinkTarget(newLink(page), change({ url: "https://example.org" })),
@@ -220,7 +223,6 @@ const PARAMETERS: Record<string, Call | readonly Call[]> = {
   "addAttachment(options)": (_, pdf, change) =>
     addAttachment(pdf, { name: "a", data: DATA }, change({})),
   "addBookmark(options)": (_, pdf, change) => addBookmark(pdf, "a", change({})),
-  "setBookmark(options)": (_, pdf, change) => setBookmark(addBookmark(pdf, "a"), change({})),
   "createPdf(options)": (_, _pdf, change) => {
     const pdf = createPdf(change({}));
 
@@ -259,10 +261,6 @@ const PARAMETERS: Record<string, Call | readonly Call[]> = {
     (page, _, change) => redact(page, change({ quads: [QUAD] })),
   ],
   "redact(options)": (page, _, change) => redact(page, BOX, change({ text: "a" })),
-  "saveSignedPdf(parts)": (_, pdf, change) =>
-    saveSignedPdf(pdf, change({ entries: {}, size: 9, sign: async () => new Uint8Array(9) })),
-  "saveSignedPdf(options)": (_, pdf, change) =>
-    saveSignedPdf(pdf, { entries: {}, size: 9, sign: async () => new Uint8Array(9) }, change({})),
   "savePdf(options)": (_, pdf, change) => savePdf(pdf, change({})),
   "loadFont(options)": (_, _pdf, change) => loadFont(FONT, change({})),
   "addTextField(field)": (page, pdf, change) => addTextField(pdf, change(field(page))),
@@ -370,8 +368,6 @@ const PARAMETERS: Record<string, Call | readonly Call[]> = {
 
     return createSigner(change({ key: privateKey, certificates }));
   },
-  "setTargetStandards(options)": (_, pdf, change) =>
-    setTargetStandards(pdf, ["PDF/A-2b"], change({})),
   "drawSvg(svg)": (page, _, change) => drawSvg(page, change({ svg: SVG, ...AT })),
   "drawSvg(options)": (page, _, change) => drawSvg(page, { svg: SVG, ...AT }, change({})),
   "extractFontAxes(options)": (_, _pdf, change) => extractFontAxes(VARIABLE_FONT, change({})),
@@ -482,7 +478,6 @@ const ALONE: Record<string, (value: never, page: PdfPage, pdf: PdfDocument) => u
   "addPolygonAnnotation(points)": (points, page) => addPolygonAnnotation(page, points),
   "addReply(contents)": (contents, page) => addReply(addMarkup(page, BOX), contents),
   "addTag(tag)": tag => addTag(createPdf({ tagged: true }).tags, tag),
-  "addTimestamp(timestamp)": (timestamp, _, pdf) => addTimestamp(pdf, timestamp),
   "extractStaticFont(axes)": axes => extractStaticFont(VARIABLE_FONT, axes),
   "drawPath(path)": (path, page) => drawPath(page, path),
   "extendSignatures(trustedCertificates)": certificates => extendSignatures(SIGNED, certificates),
@@ -503,6 +498,7 @@ const ALONE: Record<string, (value: never, page: PdfPage, pdf: PdfDocument) => u
   "removeAttachment(file)": (file, _, pdf) => removeAttachment(pdf, file),
   "setFormFonts(fonts)": (fonts, _, pdf) => setFormFonts(pdf, fonts),
   "setTargetStandards(standards)": (standards, _, pdf) => setTargetStandards(pdf, standards),
+  "timestampPdf(timestamp)": (timestamp, _, pdf) => timestampPdf(pdf, timestamp),
 };
 
 /** One object for each class with properties that callers can set */
@@ -527,7 +523,7 @@ const OBJECTS: Record<string, (page: PdfPage, pdf: PdfDocument) => object> = {
 /** Nobody may go on without a value there, so these stop production too */
 const STOPS = [
   ...["checkSignatures(options)", "extendSignatures(options)", "flattenLayers(options)"],
-  ...["protectPdf(options)", "saveSignedPdf(options)", "sign(options)", "thaiBreak(options)"],
+  ...["protectPdf(options)", "sign(options)", "thaiBreak(options)"],
   "Permissions",
 ];
 
@@ -549,7 +545,7 @@ const RESULTS = [
 /** Where an empty text is a text like all others, by the name of the option */
 const TEXTS = [
   ...["alt", "author", "contact", "contents", "description", "label", "language", "location"],
-  ...["name", "outcome", "password", "prefix", "reason", "text", "title", "value"],
+  ...["name", "outcome", "password", "prefix", "reason", "text", "value"],
 ];
 
 interface Outcome {

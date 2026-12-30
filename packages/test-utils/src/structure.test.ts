@@ -293,6 +293,10 @@ describe("published packages", () => {
     expect(isWrong("loadKey", "Promise<Signer>")).toBe(false);
     expect(isWrong("decompressFont", "Font")).toBe(true);
     expect(isWrong("createFont", "Uint8Array<ArrayBuffer>")).toBe(true);
+    expect(isWrong("addTimestamp", "Promise<Uint8Array<ArrayBuffer>>")).toBe(true);
+    expect(isWrong("addMetadata", "void")).toBe(true);
+    expect(isWrong("removeFile", "boolean")).toBe(true);
+    expect(isWrong("removeFile", "void")).toBe(false);
 
     expect(
       functions
@@ -365,6 +369,10 @@ function hasRightVerb(name: string, returns: string, types: Types): boolean {
       return !isFile;
     case "decompress":
       return isFile;
+    case "add":
+      return !isFile && inPromise !== "void";
+    case "remove":
+      return inPromise === "void";
     default:
       return true;
   }

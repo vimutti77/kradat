@@ -31,10 +31,10 @@ import {
 import { Id } from "./cms";
 import { readStore } from "./document-store";
 import {
-  addTimestamp,
   extendSignatures,
   type ExtendSignaturesOptions,
   type SignatureLevel,
+  timestampPdf,
 } from "./long-term";
 import type { SendRequest } from "./online";
 import { sign, type SignOptions } from "./sign";
@@ -403,7 +403,7 @@ describe("signing for a long term", () => {
 describe("timestamps for documents", () => {
   it("confirm that a document was there", async () => {
     const pdf = load();
-    const file = await addTimestamp(pdf, timestamp);
+    const file = await timestampPdf(pdf, timestamp);
     const { send } = await network(NOW);
     const [found] = await check(file, { checkRevocation: "online", fetch: send });
 
@@ -419,7 +419,7 @@ describe("timestamps for documents", () => {
 
     await sign(pdf, signer, { allowedChanges: "nothing" });
 
-    const [first, second] = await check(await addTimestamp(pdf, timestamp));
+    const [first, second] = await check(await timestampPdf(pdf, timestamp));
 
     expect(first.isIntact).toBe(true);
     expect(first.laterChanges).toEqual([{ type: "timestamp", field: second.field }]);
@@ -617,7 +617,7 @@ describe("extending signatures", () => {
 
     // Anyone can say that it was there
     const stranger = await certify("stranger", { extensions: [...forTimestamps, neverRevoked] });
-    const byStranger = await addTimestamp(loadPdf(file), clock(stranger, NOW));
+    const byStranger = await timestampPdf(loadPdf(file), clock(stranger, NOW));
     const attempt = () =>
       extendSignatures(byStranger, trustedCertificates, {
         date: NOW,
@@ -643,7 +643,7 @@ describe("extending signatures", () => {
     const known = [root, clocks].map(({ certificate }) => certificate);
     const files = [
       await signFor("B-T", undefined, { by: complete, timestamp: byOwn }),
-      await addTimestamp(load(), byOwn),
+      await timestampPdf(load(), byOwn),
     ];
     const later = { trustedCertificates: known, date: new Date("2027-12-01") };
 
