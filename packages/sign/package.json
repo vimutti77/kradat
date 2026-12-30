@@ -1,6 +1,6 @@
 {
   "name": "@kradat/sign",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Digital signatures for PDF documents with Kradat: sign them, and check who has signed.",
   "keywords": [

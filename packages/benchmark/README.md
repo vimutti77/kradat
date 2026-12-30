@@ -18,8 +18,8 @@ A run with everything takes about three minutes in each place. Leave the compute
 
 ## Results
 
-Measured on 29 December 2026 with an Intel Core i9-12900K, Windows 11, Bun 1.5.0, Node.js 24.15.0 and
-Chrome 159. Less is better. "–" means that a library cannot do it, or only in pieces.
+The times are from 29 December 2026, with an Intel Core i9-12900K, Windows 11, Bun 1.5.0, Node.js 24.15.0 and
+Chrome 159. The sizes are those of Kradat 0.2.0. Less is better. "–" means that a library cannot do it, or only in pieces.
 
 | Bun, in milliseconds           | Kradat | LibPDF | pdf-lib | @cantoo/pdf-lib | PDFKit | jsPDF | PDF.js |
 | ------------------------------ | -----: | -----: | ------: | --------------: | -----: | ----: | -----: |
@@ -71,12 +71,12 @@ Chrome 159. Less is better. "–" means that a library cannot do it, or only in 
 | Draw a PNG of 512 × 512        |    125 |    234 |     234 |             232 |    247 |   151 |      – |
 | Change the title of 100 pages  |    200 |    229 |     202 |             230 |      – |     – |      – |
 | Merge 10 files of 10 pages     |    300 |    337 |     303 |             314 |      – |     – |      – |
-| Fill in and flatten 100 fields |   26.6 |   28.8 |    38.6 |            43.6 |      – |     – |      – |
+| Fill in and flatten 100 fields |   26.5 |   28.8 |    38.6 |            43.6 |      – |     – |      – |
 
 | Code for browsers, in KB | Kradat | LibPDF | pdf-lib | @cantoo/pdf-lib | PDFKit | jsPDF | PDF.js |
 | ------------------------ | -----: | -----: | ------: | --------------: | -----: | ----: | -----: |
-| All of it                |    306 |   1021 |    1176 |             975 |    597 |   412 |   1675 |
-| Compressed with gzip     |    112 |    259 |     502 |             399 |    229 |   131 |    504 |
+| All of it                |    319 |   1021 |    1176 |             975 |    597 |   412 |   1675 |
+| Compressed with gzip     |    117 |    259 |     502 |             399 |    229 |   131 |    504 |
 
 The versions are in [package.json](package.json).
 
@@ -92,7 +92,7 @@ The versions are in [package.json](package.json).
   all of them are bundled. Loading a library is not measured.
 - **What an app has to load.** [code-size.ts](src/code-size.ts) bundles the least that writes with a font file. The two
   pdf-libs need another package for that. PDF.js does not write, but shows files.
-  Bundlers leave out what Kradat has for reading text and images, which would be 37 KB more with gzip.
+  Bundlers leave out what Kradat has for reading text and images, which would be 44 KB more with gzip.
 
 Each library has a process of its own. A case runs for a second first, because engines make code faster while it
 runs, and then for at least two seconds. The result is the median.

@@ -51,7 +51,7 @@ the code `unsupported`.
 
 Files that end with `.svgz` have to be unpacked first, such as with `gunzipSync()` of `node:zlib`.
 
-It makes an app about 54 KB larger, or 21 KB when it is compressed.
+It makes an app about 75 KB larger, or 30 KB when it is compressed.
 
 ## License
 

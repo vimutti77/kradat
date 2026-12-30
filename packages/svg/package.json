@@ -1,6 +1,6 @@
 {
   "name": "@kradat/svg",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Draws SVG files with Kradat, in Bun, Node.js and browsers.",
   "keywords": [
@@ -19,6 +19,7 @@
     "url": "git+https://github.com/vimutti77/kradat.git",
     "directory": "packages/svg"
   },
+  "funding": "https://github.com/sponsors/vimutti77",
   "files": [
     "dist",
     "!dist/**/*.aot.ts",

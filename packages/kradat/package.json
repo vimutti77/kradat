@@ -1,6 +1,6 @@
 {
   "name": "kradat",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Read, edit, create, fill in, sign and protect PDF documents, in Bun, Node.js and browsers.",
   "keywords": [
