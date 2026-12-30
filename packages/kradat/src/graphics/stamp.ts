@@ -25,7 +25,7 @@ export function createStamp(
   const [width, height] = [size.width, size.height].map(toNumber);
 
   if (!(width > 0 && height > 0 && findNoPlace([width, height]) === undefined)) {
-    reportValue(context, `A stamp cannot be ${width} × ${height}`, ". It is empty");
+    reportValue(context, `A stamp cannot be ${width} × ${height}`, ". The stamp is empty");
 
     return new PdfStamp(context, 0, 0);
   }
@@ -96,7 +96,7 @@ export class PdfStamp extends Canvas implements Drawable {
       reportValue(
         this.context,
         "Text in comments and form fields cannot have links",
-        ". It is there without them",
+        ". Kradat writes the text without them",
       );
 
       return;

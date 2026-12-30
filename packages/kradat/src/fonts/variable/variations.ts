@@ -77,8 +77,8 @@ export function valuesFor(axes: readonly FontAxis[], wanted: AxisValues): number
       reportValue(
         axes.length
           ? `The font has no axis ${tag}, only ${known}`
-          : `The font has only one look, so ${tag} cannot be ${value}. Load a variable font`,
-        "It looks as without it",
+          : `This is not a variable font, so ${tag} cannot be ${value}`,
+        "Kradat ignores it",
       );
       continue;
     }
@@ -89,7 +89,7 @@ export function valuesFor(axes: readonly FontAxis[], wanted: AxisValues): number
     if (used !== value) {
       reportValue(
         `In this font, ${tag} goes from ${axis.min} to ${axis.max}, so it cannot be ${value}`,
-        `It is ${used} instead`,
+        `Kradat uses ${used} instead`,
       );
     }
 

@@ -167,7 +167,7 @@ export function extractTextIn(text: PageText, area: Area): string {
   const isNowhere = quads.flat().some(({ x, y }) => Number.isNaN(x + y));
 
   if (isNowhere) {
-    reportValue(reporterOf(), "Not an area of a page", ". There is no text in it");
+    reportValue(reporterOf(), "This is not an area of a page", ". There is no text in it");
   }
 
   return text.letterLines

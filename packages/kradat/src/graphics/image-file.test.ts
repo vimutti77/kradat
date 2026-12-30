@@ -643,7 +643,7 @@ describe("Files of images", () => {
 
     expect(lost.file).toEqual(file);
     expect(told).toHaveLength(1);
-    expect(told[0][0]).toMatch(/NextDecode cannot.*\n.*transparent/);
+    expect(told[0][0]).toMatch(/NextDecode.*\n.*transparency/);
   });
 
   it("are the files of the document with `keepOriginal`", () => {
@@ -683,11 +683,11 @@ describe("Files of images", () => {
 
     expect([twoFiles.file?.type, twoFiles.file?.mask?.type]).toEqual(["image/jpeg", "image/png"]);
     expect(twoFiles.told).toHaveLength(1);
-    expect(twoFiles.told[0][0]).toMatch(/rare kind.*\n.*stays as it is.*JPEG file/);
+    expect(twoFiles.told[0][0]).toMatch(/rare kind.*\n.*without changes.*JPEG file/);
     expect([negative.file?.data, negative.file?.isInverted]).toEqual([rare, true]);
     expect(negative.told).toEqual(twoFiles.told);
     expect(toldOf(JPEG, { ...RGB, ...DCT, SMask }).told[0][0]).toMatch(
-      /damaged JPEG file\n.*stays/,
+      /damaged JPEG file\n.*without changes/,
     );
     // Nobody has to read this one
     expect(toldOf(rare, { ...RGB, ...DCT }).told).toEqual([]);
@@ -700,7 +700,7 @@ describe("Files of images", () => {
 
     expect(sidesOf(file!)[0]).toEqual([250, 20, 30, 255]);
     expect(told).toEqual([
-      ["A picture of the PDF file ends too early\nThe file has the rest of the picture", true],
+      ["An image in the PDF file ends too early\nThe file contains the rest of the image", true],
     ]);
     expect(toldOf(cut, { ...RGB, ...DCT, Decode: [1, 0, 1, 0, 1, 0] }).told).toEqual(told);
   });
@@ -716,7 +716,7 @@ describe("Files of images", () => {
 
     expect([file?.data, file?.mask?.type]).toEqual([photo, "image/png"]);
     expect(told).toHaveLength(1);
-    expect(told[0][0]).toMatch(/16 × 8.*`maxPixels`.*\n.*stays/);
+    expect(told[0][0]).toMatch(/16 × 8.*`maxPixels`.*\n.*without changes/);
     expect(toldOf(photo, image, { maxPixels: 99 })).toEqual({
       file: { data: photo, type: "image/jpeg", extension: "jpg" },
       told: [],
@@ -761,7 +761,7 @@ describe("Files of images", () => {
 
     expect(readPngFile(file!.data).rows).toEqual([[0b11000111], [0xff]]);
     expect(told).toEqual([
-      "true Rows of a fax picture are damaged or missing\nThe file has the rest of the picture",
+      "true Rows of a fax image are damaged or missing\nThe file contains the rest of the image",
     ]);
   });
 
@@ -802,7 +802,7 @@ describe("Files of images", () => {
     expect(told).toEqual([]);
     expect(read(3)).toBeUndefined();
     expect(told[0]).toContain(
-      "too-large: A picture has 2 × 2 pixels. A larger `maxPixels` allows it\nThere is no file",
+      "too-large: An image has 2 × 2 pixels. To allow it, use a larger `maxPixels`\nsaveImage() returns undefined",
     );
     // As many bytes as usual are too few for this one, so now it is the data that is not enough
     expect(read(Infinity, { Width: 30_000, Height: 30_000 })).toBeUndefined();
@@ -813,7 +813,7 @@ describe("Files of images", () => {
     for (const wrong of [0, -1, Number.NaN]) {
       expect(read(wrong)?.type).toBe("image/png");
       expect(told).toEqual([
-        `invalid-use: \`maxPixels\` cannot be ${wrong}\nPictures can be as large as usual`,
+        `invalid-use: \`maxPixels\` cannot be ${wrong}\nKradat uses the usual limit`,
       ]);
     }
   });
@@ -862,7 +862,7 @@ describe("Files of images", () => {
     const report: ReportImage = (error, outcome, isWarning) =>
       told.push([error.message + outcome, isWarning]);
     const warning = [
-      "A JBIG2 picture is damaged: it ends too early\nThe file has the rest of the picture",
+      "A JBIG2 image is damaged: it ends too early\nThe file contains the rest of the image",
       true,
     ];
 
@@ -886,7 +886,7 @@ describe("Files of images", () => {
       [3, 0],
     ]);
     expect(told).toEqual([
-      ["A picture of the PDF file ends too early\nThe file has the rest of the picture", true],
+      ["An image in the PDF file ends too early\nThe file contains the rest of the image", true],
     ]);
     expect(pngOf([1, 2, 3, 4, 5, 6]).rows[1]).toEqual([3, 4]);
     expect(errorOf({}, [])).toBe("invalid-file");
@@ -912,10 +912,10 @@ describe("Files of images", () => {
 
     // Without the image, nobody needs to know about its opacity
     expect(all.told).toHaveLength(1);
-    expect(all.told[0]).toMatch(/NextDecode cannot.*\n.*undefined/);
+    expect(all.told[0]).toMatch(/NextDecode.*\n.*undefined/);
     expect(all.file).toBeUndefined();
     expect(mask.told).toHaveLength(1);
-    expect(mask.told[0]).toMatch(/NextDecode cannot.*\n.*transparent/);
+    expect(mask.told[0]).toMatch(/NextDecode.*\n.*transparency/);
     expect(readPngFile(mask.file!.data).rows).toEqual([
       [1, 2],
       [3, 4],
@@ -1115,7 +1115,7 @@ describe("Files of JPEG 2000 images", () => {
       );
     };
     const warning = [
-      "A JPEG 2000 image is damaged: it ends too early\nThe file has the rest of the picture",
+      "A JPEG 2000 image is damaged: it ends too early\nThe file contains the rest of the image",
       true,
     ];
 

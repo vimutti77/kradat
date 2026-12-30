@@ -98,7 +98,7 @@ export async function saveSignedPdf(
   if (pdf.isSigned && !incremental) {
     throw new PdfError(
       "invalid-use",
-      "The document has to be written anew, which would break the signatures that it has",
+      "Kradat would have to save the whole document as a new file, which would make its signatures invalid",
     );
   }
 
@@ -135,7 +135,7 @@ export async function saveSignedPdf(
     if (made.length > size) {
       throw new PdfError(
         "too-large",
-        `The signature has ${made.length} bytes, but there is only room for ${size}`,
+        `The signature has ${made.length} bytes, but there is only space for ${size}`,
       );
     }
 
@@ -301,7 +301,7 @@ function fieldFor(
     }
 
     if (known.signature) {
-      throw new PdfError("invalid-use", `The field "${known.name}" is signed already`);
+      throw new PdfError("invalid-use", `The field "${known.name}" is already signed`);
     }
 
     return known;

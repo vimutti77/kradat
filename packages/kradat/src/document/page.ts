@@ -24,7 +24,7 @@ export function isRotation(degrees: number, reporter: Reporter, outcome: string)
 
   reportValue(
     reporter,
-    `A page is turned by 0, 90, 180 or 270 degrees, and not by ${degrees}`,
+    `A page can be rotated by 0, 90, 180 or 270 degrees, and not by ${degrees}`,
     outcome,
   );
 
@@ -238,7 +238,7 @@ export class PdfPage extends Canvas {
   checkThere(): void {
     if (this.isRemoved && !this.isTold) {
       const message =
-        "The page is not in the document anymore, so changes to it are only seen where drawPage() draws the page";
+        "The page was removed from the document, so changes to it are only visible where drawPage() draws the page";
 
       this.isTold = true;
       this.context.warn(new PdfError("invalid-use", message), [message]);

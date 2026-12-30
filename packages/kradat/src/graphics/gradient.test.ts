@@ -163,7 +163,9 @@ describe("Gradients", () => {
     const wrong = [2, -1, Number.NaN].map(opacity => ({ color: "#f00", opacity }) as const);
     const { mask } = gradients.place({ linear: wrong }, BOX)!;
 
-    expect(told).toEqual([2, -1, NaN].map(value => `The opacity goes from 0 to 1, not ${value}`));
+    expect(told).toEqual(
+      [2, -1, NaN].map(value => `The opacity goes from 0 to 1, and cannot be ${value}`),
+    );
     expect(partsIn(deref(mask) as PdfDict).map(({ colors }) => colors)).toEqual([
       [[1], [0]],
       [[0], [1]],
@@ -201,8 +203,8 @@ describe("Gradients", () => {
       () =>
         shadingOf({ linear });
 
-    expect(make()).toThrow("two colors or more");
-    expect(make("#f00")).toThrow("two colors or more");
+    expect(make()).toThrow("at least two colors");
+    expect(make("#f00")).toThrow("at least two colors");
     expect(make("#f00", { color: "#0f0", at: 0.6 }, { color: "#00f", at: 0.4 })).toThrow("0.4");
     expect(make("#f00", { color: "#0f0", at: 50 }, "#00f")).toThrow("50");
     expect(make({ color: "#f00", at: -1 }, "#00f")).toThrow("-1");
@@ -213,7 +215,7 @@ describe("Gradients", () => {
   it("go on in spite of that if they may", () => {
     expect(toleratedParts("#f00")).toEqual({
       parts: [{ from: 0, to: 1, colors: [RED, RED] }],
-      errors: ["A gradient needs two colors or more"],
+      errors: ["A gradient needs at least two colors"],
     });
 
     const errors: string[] = [];
@@ -221,7 +223,7 @@ describe("Gradients", () => {
     expect(
       newGradients(error => errors.push(error.message)).place({ radial: [] }, BOX),
     ).toBeUndefined();
-    expect(errors).toEqual(["A gradient needs two colors or more"]);
+    expect(errors).toEqual(["A gradient needs at least two colors"]);
   });
 
   it("move colors that are at an impossible place", () => {
@@ -286,12 +288,12 @@ describe("Gradients", () => {
     }
 
     expect(warnings).toEqual([
-      "kradat: A gradient with colors for printing has other ones too. They are made with ink, and can look different from the same color elsewhere",
+      "kradat: A gradient has both CMYK colors and other colors. Kradat converts the others to CMYK, so they can look different from the same color elsewhere",
     ]);
 
     const { parts, errors } = toleratedParts(...linear);
 
-    expect(errors).toEqual(["A gradient with colors for printing has other ones too"]);
+    expect(errors).toEqual(["A gradient has both CMYK colors and other colors"]);
     expect(parts.map(({ colors }) => (colors as number[][])[1])).toEqual([
       [0, 0.4667, 1, 0],
       [0.2, 0, 0.3, 0.6],

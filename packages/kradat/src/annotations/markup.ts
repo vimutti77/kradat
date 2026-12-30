@@ -26,7 +26,8 @@ const STYLES: Words<MarkupStyle> = {
 };
 
 export const markupStyleOf = (style: MarkupStyle | undefined, reporter: Reporter): MarkupStyle =>
-  wordOf(STYLES, style, "style of a mark", reporter, ". It is Highlight instead") ?? "Highlight";
+  wordOf(STYLES, style, "style of a mark", reporter, ". Kradat uses Highlight instead") ??
+  "Highlight";
 
 export interface MarkupLook {
   style: string;

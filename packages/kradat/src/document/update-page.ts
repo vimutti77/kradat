@@ -27,7 +27,7 @@ export interface PageChanges {
   artBox?: Box | null | undefined;
 }
 
-const AS_BEFORE = ". It stays as it was";
+const AS_BEFORE = ". Kradat keeps the old value";
 
 const KINDS: { readonly [name in keyof PageChanges]-?: ChangeKind } = {
   ...{ rotation: "any", mediaBox: "any", cropBox: "any or nothing" },
@@ -106,7 +106,7 @@ function canBe(box: Box, name: string, reporter: Reporter, sheet?: Box): boolean
     reportValue(
       reporter,
       isBox
-        ? `The ${name} of a page has to be on its mediaBox, and cannot be beside it`
+        ? `The ${name} of a page has to overlap the mediaBox of the page`
         : `The ${name} of a page cannot be ${width} × ${height} at ${x}, ${y}`,
       AS_BEFORE,
     );

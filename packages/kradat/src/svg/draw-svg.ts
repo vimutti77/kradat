@@ -20,7 +20,7 @@ const namedFonts = (fonts: NamedFonts, reporter: Reporter): NamedFonts =>
         reportValue(
           reporter,
           `The font "${name}" cannot be ${whatIs(font)}`,
-          ". It is as without it",
+          ". Kradat ignores it",
         );
       }
 
@@ -119,7 +119,7 @@ export function drawSvg(canvas: Canvas, svg: PlacedSvg, options: DrawSvgOptions 
             throw error;
           }
 
-          reportError(canvas, error, { outcome: ". It is drawn up to there" });
+          reportError(canvas, error, { outcome: ". Kradat draws the image up to there" });
         }
       });
     },
@@ -132,9 +132,9 @@ export function drawSvg(canvas: Canvas, svg: PlacedSvg, options: DrawSvgOptions 
       canvas,
       new PdfError(
         "unsupported",
-        `An SVG file has parts that cannot be drawn: ${parts.join(", ")}`,
+        `An SVG file has parts that Kradat cannot draw: ${parts.join(", ")}`,
       ),
-      { outcome: ". It is drawn without them" },
+      { outcome: ". Kradat draws the image without them" },
     );
   }
 
@@ -150,7 +150,7 @@ function load(canvas: Canvas, file: string | Uint8Array | ArrayBuffer): Svg | un
       throw error;
     }
 
-    reportError(canvas, error, { outcome: ". The picture is left out" });
+    reportError(canvas, error, { outcome: ". Kradat leaves the image out" });
 
     return undefined;
   }

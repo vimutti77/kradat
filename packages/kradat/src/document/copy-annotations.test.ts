@@ -163,7 +163,7 @@ describe("adding the pages of a document with a form", () => {
     expect(fieldsOf(action)).toEqual(names);
   });
 
-  it("lets buttons empty the same fields as before, also those that did not come along", () => {
+  it("lets buttons empty the same fields as before, also those that were not copied", () => {
     const other = withFields("address.city", "address.zip");
     const place = { page: other.pages[0], x: 10, y: 50, width: 50, height: 20 };
     const fields = ["address.city", "address.zip", "phone"];
@@ -205,13 +205,13 @@ describe("adding the pages of a document with a form", () => {
     extractPages(withFields("a"), [0, 0], { onWarning });
 
     expect(warnings).toEqual([
-      'Form fields got other names, because theirs were taken: "b". The first one is "b (2)" now',
-      'Attachments got other names, because theirs were taken: "a.txt". The first one is "a (2).txt" now',
-      `Form fields got other names, because theirs were taken: ${names
+      'Form fields have new names, because their names were already taken: "b". The first one is now called "b (2)"',
+      'Attachments have new names, because their names were already taken: "a.txt". The first one is now called "a (2).txt"',
+      `Form fields have new names, because their names were already taken: ${names
         .slice(0, 10)
         .map(name => `"${name}"`)
-        .join(", ")} and others. The first one is "f0 (2)" now`,
-      'Form fields got other names, because theirs were taken: "a". The first one is "a (2)" now',
+        .join(", ")} and others. The first one is now called "f0 (2)"`,
+      'Form fields have new names, because their names were already taken: "a". The first one is now called "a (2)"',
     ]);
   });
 

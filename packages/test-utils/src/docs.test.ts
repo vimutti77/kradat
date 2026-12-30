@@ -345,21 +345,30 @@ for (const { file, text } of docs) {
 // All guides were rewritten once, because each had its own way to say things. AGENTS.md has the rules, and these are the
 // ones that a program can check. `bun run site` finds the same words in the comments that the reference shows
 describe("the writing", () => {
-  const isPage = (file: string): boolean => file.startsWith("docs") && !file.endsWith("roadmap.md");
-
   for (const { file, text } of docs) {
-    if (isPage(file)) {
+    if (file.startsWith("docs")) {
       it(`${file.replaceAll("\\", "/")} begins with what it covers`, () => {
         expect(text.replaceAll("\r\n", "\n")).toMatch(/^# .+\n\n[A-Z][^#\n]{40,}/);
       });
     }
 
-    if (!file.endsWith("roadmap.md")) {
-      it(`${file.replaceAll("\\", "/")} has none of the words that AGENTS.md replaces`, () => {
-        expect(wrongWordsOf(text)).toEqual([]);
-      });
-    }
+    it(`${file.replaceAll("\\", "/")} has none of the words that AGENTS.md replaces`, () => {
+      expect(wrongWordsOf(text)).toEqual([]);
+    });
   }
+
+  // All texts in the code, because messages are put together from parts. Each of them is on one line
+  it("has none of these words in errors and warnings", () => {
+    const texts = readdirSync("packages", { recursive: true, encoding: "utf8" })
+      .map(file => file.replaceAll("\\", "/"))
+      .filter(file => /^(?:kradat|plugin-[^/]+)\/src\/.*(?<!\.test)\.ts$/.test(file))
+      .flatMap(file => readFileSync(join("packages", file), "utf8").split("\n"))
+      .filter(line => !/^\s*(?:\/\/|\/?\*)/.test(line))
+      .flatMap(line => line.match(/(["'`])(?:\\.|(?!\1).)*\1/g) ?? []);
+
+    expect(texts.length).toBeGreaterThan(1000);
+    expect(texts.filter(text => wrongWordsOf(text).length > 0)).toEqual([]);
+  });
 });
 
 // Nobody ran these. One set a property that is only for reading, and others called functions without `k`

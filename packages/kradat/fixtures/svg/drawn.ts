@@ -19,7 +19,7 @@ export const svgOf = (inside: string, attributes = ""): string =>
 export function drawn(inside: string, options: Partial<DrawSvgOptions> = {}): string[] {
   const page = newPage(warning => {
     // Tests look at what is drawn, and index.test.ts at the warnings about what is not
-    if (!warning.message.startsWith("An SVG file has parts that cannot be drawn")) {
+    if (!warning.message.startsWith("An SVG file has parts that Kradat cannot draw")) {
       throw warning;
     }
   });

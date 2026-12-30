@@ -83,7 +83,7 @@ export function updateInfo(pdf: PdfDocument, changes: InfoChanges): void {
   }
 }
 
-const DATE_AS_BEFORE = ". The date stays as it was";
+const DATE_AS_BEFORE = ". Kradat keeps the old date";
 
 /** The text that files have for them. Undefined for what is no list of texts, and null for an empty one. */
 function wordsFrom({ context }: PdfDocument, keywords: readonly string[]) {
@@ -91,7 +91,7 @@ function wordsFrom({ context }: PdfDocument, keywords: readonly string[]) {
     reportValue(
       context,
       "The keywords of a document have to be a list of texts",
-      ". They stay as they were",
+      ". Kradat keeps the old keywords",
     );
 
     return undefined;
@@ -100,7 +100,7 @@ function wordsFrom({ context }: PdfDocument, keywords: readonly string[]) {
   const several = keywords.find(keyword => /[,;]/.test(keyword));
 
   if (several !== undefined) {
-    const message = `The keyword "${several}" is several ones in a file, because a comma or a semicolon is between them`;
+    const message = `The keyword "${several}" becomes several keywords in the file, because it contains a comma or a semicolon`;
 
     context.warn(new PdfError("unsupported", message), [message]);
   }

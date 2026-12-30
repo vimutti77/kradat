@@ -368,7 +368,7 @@ describe("Flattening layers", () => {
     expect(pdf.canSaveIncrementally).toBe(true);
     flattenLayers(pdf);
     expect(pdf.canSaveIncrementally).toBe(false);
-    expect(() => savePdf(pdf, { incremental: true })).toThrow("has to be written anew");
+    expect(() => savePdf(pdf, { incremental: true })).toThrow("as a new file");
     expect(textOf(savePdf(pdf, { objectStreams: false }))).not.toContain("Secret");
   });
 
@@ -478,10 +478,10 @@ describe("Flattening layers", () => {
     flattenLayers(pdf);
     expect(() =>
       drawGroup(page, { layer }, group => drawText(group, { text: "Secret", ...AT })),
-    ).toThrow("not in the document anymore");
+    ).toThrow("was removed from the document");
 
     for (const key of ["visible", "print", "locked"] as const) {
-      expect(() => updateLayer(layer, { [key]: true })).toThrow("not in the document anymore");
+      expect(() => updateLayer(layer, { [key]: true })).toThrow("was removed from the document");
     }
 
     expect(everythingIn(pdf)).not.toMatch(/OC|BDC|Secret/);
@@ -501,7 +501,7 @@ describe("Flattening layers", () => {
     updateLayer(gone, { visible: true });
     updateLayer(gone, { print: true });
     updateLayer(gone, { locked: true });
-    expect(messages).toEqual(Array(4).fill("The layer is not in the document anymore"));
+    expect(messages).toEqual(Array(4).fill("The layer was removed from the document"));
 
     // The others are flattened anyway
     flattenLayers(pdf, { layers: [gone, other] });

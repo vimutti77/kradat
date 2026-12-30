@@ -37,7 +37,7 @@ export function addPage(pdf: PdfDocument, options: AddPageOptions = {}): PdfPage
   const { context, list } = pdf;
   const { at = list.pages.length } = options;
   const { width, height } = sizeOf(options.size, options.landscape, context);
-  const rotation = isRotation(options.rotation ?? 0, context, ". It is not turned")
+  const rotation = isRotation(options.rotation ?? 0, context, ". Kradat does not rotate it")
     ? options.rotation
     : undefined;
   const dict = new PdfDict({

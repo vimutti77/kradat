@@ -239,7 +239,7 @@ describe("PDF/UA", () => {
     expect(problemsOf(createPdf())).toEqual([
       "The document: it has no title. Set it with updateInfo()",
       'The document: it does not say which language it is in. Set it with updatePdf(), such as to "en"',
-      "The document: it has no tags. Make it with createPdf({ tagged: true })",
+      "The document: it has no tags. Create it with createPdf({ tagged: true })",
     ]);
 
     const { pdf } = create();
@@ -308,7 +308,7 @@ describe("PDF/UA", () => {
       'The document: its protection is newer than PDF/UA-1. Use "aes-128"',
     ]);
     expect(problemsOf(pdf, "PDF/A-2a")).toEqual([
-      "The document: it is protected. Remove that with unprotectPdf()",
+      "The document: it is protected. Remove the protection with unprotectPdf()",
     ]);
   });
 
@@ -317,7 +317,7 @@ describe("PDF/UA", () => {
 
     drawText(page, { text: "Hello", ...AT });
     expect(problemsOf(pdf)).toEqual([
-      "Page 1: the font Helvetica is not in the file. Draw the text with one that loadFont() gives",
+      "Page 1: the font Helvetica is not embedded. Draw the text with a font from loadFont()",
     ]);
   });
 
@@ -331,8 +331,8 @@ describe("PDF/UA", () => {
     addTextField(pdf, { name: "name", ...place }, { font });
 
     expect(problemsOf(pdf)).toEqual([
-      'Page 1: it has a picture without words for it. Say what it shows with an "alt", or that it is decoration, with alt: ""',
-      'Page 1: it has a comment without words. Set its "contents"',
+      'Page 1: it has an image without alternative text. Describe the image with "alt", or use alt: "" for decoration',
+      'Page 1: it has a comment without a text. Set its "contents"',
       'Page 1: it has a link that does not say where it leads to. Set its "contents"',
       'Page 1: the form field "name" has no "label"',
     ]);
@@ -361,7 +361,7 @@ describe("PDF/UA", () => {
     ).toEqual([]);
     expect(problemsOf(withTags(element("Figure", "", "/ActualText(1/2)")))).toEqual([]);
     expect(problemsOf(withTags(element("Formula")))).toEqual([
-      'Page 1: it has a formula without words for it. Give it an "alt"',
+      'Page 1: it has a formula without alternative text. Describe the formula with "alt"',
     ]);
   });
 
@@ -417,13 +417,13 @@ describe("PDF/UA", () => {
     }
 
     expect(problemsOf(pdf)).toEqual([
-      'Page 1: there is an "H3" after an "H1". A level is left out',
+      'Page 1: there is an "H3" after an "H1", so a level is missing',
     ]);
     expect(problemsOf(withTags("7 0 R", { 7: element("H2", "0") }))).toEqual([
-      'Page 1: the first title is an "H2", and not an "H1"',
+      'Page 1: the first heading is an "H2", and not an "H1"',
     ]);
     expect(problemsOf(withTags(`${element("H1")}${element("H")}`))).toEqual([
-      "The document: only some of its titles have a level",
+      "The document: only some of its headings have a level",
     ]);
   });
 
@@ -444,7 +444,7 @@ describe("PDF/UA", () => {
     expect(table(cell() + cell("/RowSpan 2"), cell("/ColSpan 2"))).toEqual([wrong]);
     expect(table(cell("/ColSpan 2000000000"))).toEqual([]);
     expect(table(element("TH") + cell())).toEqual([
-      "Page 1: the titles in a table do not say if they are for a row or for a column",
+      "Page 1: the header cells of a table do not say if they are for a row or for a column",
     ]);
   });
 
@@ -455,20 +455,20 @@ describe("PDF/UA", () => {
     expect(show("Table", "Caption", "THead", "TBody", "TFoot")).toEqual([]);
     expect(show("Table", "TBody", "Caption")).toEqual([]);
     expect(show("Table", "THead", "Caption", "TBody")).toEqual([
-      "Page 1: the title of a table is in the middle of it",
+      "Page 1: the caption of a table is not at its beginning or end",
     ]);
     expect(show("Table", "THead", "THead", "TBody")).toEqual([
-      "Page 1: a table has two heads, two feet or two titles",
+      "Page 1: a table has more than one head, foot or caption",
     ]);
     expect(show("Table", "THead")).toEqual([
       'Page 1: a table has the tag "THead" or "TFoot", but no "TBody"',
     ]);
     expect(show("L", "Caption", "LI")).toEqual([]);
     expect(show("L", "LI", "Caption")).toEqual([
-      "Page 1: the title of a list is not the first thing in it",
+      "Page 1: the caption of a list is not at its beginning",
     ]);
     expect(show("Sect", "H", "H")).toEqual([
-      "Page 1: a part of it has more than one title without a level",
+      "Page 1: a part of it has more than one heading without a level",
     ]);
 
     const note = "Page 1: it has a note without an ID of its own";
@@ -530,7 +530,7 @@ describe("PDF/UA", () => {
       'Page 1: the tag "LI" is in "Document", and not in "L"',
     ]);
     expect(problemsOf(withTags(element("Chapter")))).toEqual([
-      'Page 1: nothing says what the tag "Chapter" is',
+      'Page 1: the tag "Chapter" is not a standard one, and the document does not say what it means',
     ]);
 
     const roles = (map: string) =>
@@ -544,7 +544,8 @@ describe("PDF/UA", () => {
   it("has a tag for everything, or says that it is decoration", () => {
     const show = (content: string, objects: Record<number, string> = {}, page = "") =>
       problemsOf(withTags("7 0 R", objects, { content, page }));
-    const none = 'Page 1: some of it has no tag. Draw it again, or make it an "Artifact"';
+    const none =
+      'Page 1: some of its content has no tag. Draw it again, or mark it as an "Artifact"';
     const form = (more = "") => streamSource("0 0 9 9 re f", `/Subtype/Form/BBox[0 0 9 9]${more}`);
     const object = "/Resources<</XObject<</X 8 0 R>>>>";
 
@@ -559,7 +560,7 @@ describe("PDF/UA", () => {
     // No element has this number
     expect(show("/P<</MCID 1>>BDC 0 0 9 9 re f EMC")).toEqual([none]);
     expect(show("/P<</MCID 0>>BDC /Artifact BMC 0 0 9 9 re f EMC EMC")).toEqual([
-      "Page 1: it has decoration in a tag, or a tag in decoration",
+      "Page 1: it has an artifact inside a tag, or a tag inside an artifact",
     ]);
     expect(show("/X Do", { 8: form() }, object)).toEqual([none]);
     expect(show("/P<</MCID 0>>BDC /X Do /X Do EMC", { 8: form() }, object)).toEqual([]);
@@ -588,7 +589,7 @@ describe("PDF/UA", () => {
 
     expect(show("/X Do", { 8: marked }, object)).toEqual([]);
     expect(show("/X Do /X Do", { 8: marked }, object)).toEqual([
-      "Page 1: it has something with tags that is drawn more than once",
+      "Page 1: it has tagged content that is drawn more than once",
     ]);
   });
 
@@ -598,10 +599,10 @@ describe("PDF/UA", () => {
 
     expect(clip("/CT(video/mp4)/Alt[(en)(How to pay)]")).toEqual([]);
     expect(clip("/CT(video/mp4)/Alt[(en)()]")).toEqual([
-      "The document: it has a video or a sound without words for it",
+      "The document: it has a video or a sound without alternative text",
     ]);
     expect(clip("/Alt[(en)(How to pay)]")).toEqual([
-      "The document: it has a video or a sound, and does not say of which type the file is",
+      "The document: it has a video or a sound, but not the type of its file",
     ]);
     // PDF/A allows no such actions, and says nothing about the words
     expect(
@@ -616,7 +617,7 @@ describe("PDF/UA", () => {
     expect(problemsOf(pdf)).toHaveLength(1);
     expect(pdf.catalog.dict("StructTreeRoot")?.dict("RoleMap")?.entries()).toHaveLength(1);
     expect(problemsOf(withTags("7 0 R", {}, { root: "/RoleMap<</P/Sect>>" }))).toEqual([
-      'The document: it says that the tag "P" is another one',
+      'The document: it gives the standard tag "P" another meaning',
     ]);
   });
 
@@ -683,9 +684,9 @@ describe("a document that follows only some of the standards", () => {
     expect(follow(pdf, ["PDF/A-3a", "PDF/UA-1"], WORDS)).toEqual(["PDF/A-3a"]);
     expect(standardsOf(pdf)).toEqual(["PDF/A-3a"]);
     expect(warnings).toEqual([
-      "kradat: The document cannot be PDF/UA-1:\n" +
-        '- Page 1: it has a comment without words. Set its "contents"\n' +
-        "The file was saved, but does not say that it is",
+      "kradat: The document does not follow PDF/UA-1:\n" +
+        '- Page 1: it has a comment without a text. Set its "contents"\n' +
+        "The file does not say that it does",
     ]);
   });
 
@@ -695,9 +696,9 @@ describe("a document that follows only some of the standards", () => {
     drawText(page, { text: "Hello", ...AT }, { tag: "H2" });
     expect(follow(pdf, ["PDF/A-3a", "PDF/UA-1"], WORDS)).toEqual([]);
     expect(standardsOf(pdf)).toEqual([]);
-    expect(warnings[0].match(/^(?:kradat: )?The document cannot .*$/gm)).toEqual([
-      "kradat: The document cannot be PDF/A-3a:",
-      "The document cannot be PDF/UA-1:",
+    expect(warnings[0].match(/^(?:kradat: )?The document does not follow .*$/gm)).toEqual([
+      "kradat: The document does not follow PDF/A-3a:",
+      "The document does not follow PDF/UA-1:",
     ]);
   });
 
@@ -708,7 +709,7 @@ describe("a document that follows only some of the standards", () => {
     drawRectangle(page, BOX, { fill: { cmyk: [1, 0, 0, 0] } });
     expect(standardsOf(pdf)).toEqual(["PDF/UA-1"]);
     expect(warnings).toHaveLength(1);
-    expect(warnings[0]).toContain("The file was saved, but does not say that it is");
+    expect(warnings[0]).toContain("The file does not say that it does");
   });
 
   // The metadata had another order after the second time, which was a change behind the signature
@@ -757,8 +758,8 @@ describe("a document that follows only some of the standards", () => {
     // @ts-expect-error No such list
     expect(follow(pdf, ["PDF/A-2a", "PDF/A-3u"], WORDS)).toEqual(["PDF/A-2a"]);
     expect(warnings).toHaveLength(2);
-    expect(warnings[0]).toContain("Kradat can only make");
-    expect(warnings[0]).toContain("The file will not say that it is");
+    expect(warnings[0]).toContain("Kradat can only create");
+    expect(warnings[0]).toContain("The file will not say that it does");
   });
 
   it("can stop to say it", () => {
@@ -776,7 +777,7 @@ describe("a picture without words", () => {
     ...{ width: 1, height: 1, bits: 8, type: 0, data: deflateSync(Uint8Array.of(0, 0)) },
   });
   const problem = (page: number) =>
-    `Page ${page}: it has a picture without words for it. Say what it shows with an "alt", or that it is decoration, with alt: ""`;
+    `Page ${page}: it has an image without alternative text. Describe the image with "alt", or use alt: "" for decoration`;
 
   it("is a mistake, unless somebody says that it is decoration", () => {
     const { pdf, page } = create();

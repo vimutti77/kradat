@@ -415,8 +415,8 @@ function wordsFrom(given: unknown, reporter: Reporter): string {
 
   reportValue(
     reporter,
-    `A text to write cannot be ${whatIs(given)}`,
-    written === undefined ? ". It is empty instead" : `. It is written as ${written}`,
+    `A text cannot be ${whatIs(given)}`,
+    written === undefined ? ". Kradat writes nothing" : `. Kradat writes ${written}`,
   );
 
   return written ?? "";
@@ -482,7 +482,7 @@ class Layout {
     for (const name of ["height", "maxLines"] as const) {
       // Less than nothing can come from a calculation: there is no space for any line then
       if (Number.isNaN(options[name])) {
-        reportValue(this.reporter, `The ${name} of text cannot be NaN`, ". It is as without it");
+        reportValue(this.reporter, `The ${name} of text cannot be NaN`, ". Kradat ignores it");
         options = { ...options, [name]: undefined };
       }
     }
@@ -551,7 +551,7 @@ class Layout {
     reportValue(
       this.reporter,
       `The width of text has to be more than 0, not ${width}`,
-      ". Its lines are as long as they need",
+      ". Kradat does not break the lines",
     );
 
     return undefined;
@@ -565,9 +565,9 @@ class Layout {
       reportValue(
         this.reporter,
         maxLines < 1
-          ? `A text cannot go on with ${maxLines} lines`
+          ? `The maxLines of text cannot be ${maxLines}`
           : `A height of ${height} has no space for a line of the text`,
-        ". One is drawn, and goes further down",
+        ". Kradat draws one line anyway",
       );
     }
 

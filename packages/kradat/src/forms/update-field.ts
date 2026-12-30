@@ -104,7 +104,7 @@ export interface FieldChanges<T extends FieldType = FieldType> {
   stamp?: OnlyFor<"button" | "signature", T, PdfStamp | null> | undefined;
 }
 
-const AS_BEFORE = ". It stays as it was";
+const AS_BEFORE = ". Kradat keeps the old value";
 
 /** The same without the types, for all kinds. The value is apart, because a wrong one is an error in any case */
 interface Changes {
@@ -178,7 +178,7 @@ function withoutWrong(field: AnyField, changes: Changes): Changes {
   for (const [name, kinds] of ONLY_FOR) {
     if (changes[name] !== undefined && !kinds.includes(field.type)) {
       const hint =
-        name === "text" && WITH_TEXT.includes(field.type) ? '. Its text is its "value"' : "";
+        name === "text" && WITH_TEXT.includes(field.type) ? '. Set its text with "value"' : "";
 
       reportValue(
         context,
@@ -190,12 +190,12 @@ function withoutWrong(field: AnyField, changes: Changes): Changes {
   }
 
   if (stamp !== undefined && field.type === "signature" && field.isSigned) {
-    reportValue(context, `The field "${field.name}" is signed already`, AS_BEFORE);
+    reportValue(context, `The field "${field.name}" is already signed`, AS_BEFORE);
     delete changes.stamp;
   } else if (stamp && changes.text !== undefined) {
     reportValue(
       context,
-      `The button "${field.name}" can show a text or a stamp, and not both`,
+      `The button "${field.name}" can show either a text or a stamp, and not both`,
       AS_BEFORE,
     );
     delete changes.text;
@@ -323,7 +323,7 @@ function stampFrom(
 
   // Without TypeScript, it can be anything
   if (!(stamp instanceof PdfStamp)) {
-    reportValue(context, "Not a stamp: make one with createStamp()", AS_BEFORE);
+    reportValue(context, "This is not a stamp. Create one with createStamp()", AS_BEFORE);
 
     return undefined;
   }
@@ -358,7 +358,7 @@ function prepareStamp(field: PdfButton | PdfSignatureField, stamp: PdfStamp): ()
 function prepareAction(field: AnyField, action: ButtonAction | null | undefined): Steps {
   const { form, node } = field;
   const entry = madeOf(action, wanted =>
-    writeAction(wanted, form.objects.context, ". It does what it did before"),
+    writeAction(wanted, form.objects.context, ". Kradat keeps the old action"),
   );
 
   return entry === undefined

@@ -246,8 +246,8 @@ export function addAttachment(
   if (name !== file.name) {
     reportValue(
       context,
-      `The document has a file "${file.name}" already`,
-      `. The new one is called "${name}"`,
+      `The document already has a file "${file.name}"`,
+      `. The new file is called "${name}"`,
     );
   }
 

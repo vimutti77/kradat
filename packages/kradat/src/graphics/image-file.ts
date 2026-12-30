@@ -82,12 +82,12 @@ export interface ImageFile {
  */
 export type ReportImage = (error: PdfError, outcome: string, isWarning?: boolean) => void;
 
-const NO_FILE = "\nThere is no file of it: saveImage() gives undefined";
-const NO_OPACITY = "\nThe file of the picture does not have what is transparent";
-const TWO_FILES = "\nThe opacity is a second file";
-const NOT_WHOLE = "\nThe file has the rest of the picture";
-const WHOLE_PROFILE = "\nThe file has all of the profile";
-const USUAL_LIMIT = "\nPictures can be as large as usual";
+const NO_FILE = "\nsaveImage() returns undefined for this image";
+const NO_OPACITY = "\nThe file does not contain the transparency of the image";
+const TWO_FILES = "\nThe transparency is a second file, in `mask`";
+const NOT_WHOLE = "\nThe file contains the rest of the image";
+const WHOLE_PROFILE = "\nThe file contains the full profile";
+const USUAL_LIMIT = "\nKradat uses the usual limit";
 
 /** Data can end too early, but then most often the size is wrong if more than this is not there */
 const MAX_LOST_BYTES = 1 << 26;
@@ -178,7 +178,7 @@ export function attempt<T>(read: () => T, report?: (error: PdfError) => void): T
     // That is how lists tell that they do not fit into the memory
     const problem =
       error instanceof RangeError
-        ? new PdfError("too-large", `A picture takes too much memory: ${error.message}`, {
+        ? new PdfError("too-large", `An image needs too much memory: ${error.message}`, {
             cause: error,
           })
         : error;
@@ -318,8 +318,8 @@ export function imageFile(
       report(
         new PdfError(
           "too-large",
-          `A picture has ${size.width} × ${size.height} pixels together with its opacity. ` +
-            "A larger `maxPixels` allows it",
+          `An image has ${size.width} × ${size.height} pixels together with its transparency. ` +
+            "To allow it, use a larger `maxPixels`",
         ),
         TWO_FILES,
         true,
@@ -346,7 +346,7 @@ export function imageFile(
 const NAMES = { "image/jpeg": "JPEG", "image/jp2": "JPEG 2000", "image/png": "PNG" };
 
 const asStored = ({ type }: ImageFile): string =>
-  `\nThe picture stays as it is in the document: a ${NAMES[type]} file`;
+  `\nThe file is the one from the document, without changes: a ${NAMES[type]} file`;
 
 function limitsFor(maxPixels: number | undefined, report: ReportImage): Limits {
   if (maxPixels !== undefined && !(maxPixels > 0)) {
@@ -431,7 +431,7 @@ function openJpeg(
 }
 
 const endsEarly = (): PdfError =>
-  new PdfError("invalid-file", "A picture of the PDF file ends too early");
+  new PdfError("invalid-file", "An image in the PDF file ends too early");
 
 /** What the document says that the colors of a JPEG file are. Damaged ones tell those of others */
 function spaceOf(own: ImageData, given: ColorSpace | undefined): ColorSpace {
@@ -618,7 +618,7 @@ function stencilFile(dict: PdfDict, source: Source, ink: Ink, shorten: Shorten):
 /** What a mask in gray lets see of its image */
 function opacityOf(mask: Picture): Opacity {
   if (mask.space.plain !== "gray") {
-    throw new PdfError("unsupported", "The opacity of a picture is in color, and not in gray");
+    throw new PdfError("unsupported", "The transparency of an image is in color, and not in gray");
   }
 
   return { ...mask.samples, data: toBytes(mask) };
@@ -637,7 +637,7 @@ function checkPixels(width: number, height: number, { pixels }: Limits): void {
   if (pixels !== undefined && width * height > pixels) {
     throw new PdfError(
       "too-large",
-      `A picture has ${width} × ${height} pixels. A larger \`maxPixels\` allows it`,
+      `An image has ${width} × ${height} pixels. To allow it, use a larger \`maxPixels\``,
     );
   }
 }
@@ -646,7 +646,7 @@ function checkSize(size: number, maxBytes: number): void {
   if (size > maxBytes) {
     throw new PdfError(
       "too-large",
-      `A picture has ${size} bytes. A larger \`maxPixels\` allows more`,
+      `An image has ${size} bytes. To allow more, use a larger \`maxPixels\``,
     );
   }
 }
@@ -836,7 +836,7 @@ export function readSamples(dict: PdfDict, source: Source, components: number): 
     !(Number.isInteger(width) && Number.isInteger(height)) ||
     ![1, 2, 4, 8, 16].includes(bits)
   ) {
-    throw new PdfError("invalid-file", "A picture of the PDF file does not tell its size");
+    throw new PdfError("invalid-file", "An image in the PDF file has no valid size");
   }
 
   checkPixels(width, height, limits);
@@ -852,7 +852,7 @@ export function readSamples(dict: PdfDict, source: Source, components: number): 
     samples = placeFor(rowSize(columns, 1) * height, maxBytes).fill(0xff);
 
     if (!decodeFax(data, filter.params, columns, samples).isWhole) {
-      problems.push(new PdfError("invalid-file", "Rows of a fax picture are damaged or missing"));
+      problems.push(new PdfError("invalid-file", "Rows of a fax image are damaged or missing"));
     }
 
     if (rowSize(columns, 1) !== rowSize(width, 1)) {
@@ -871,11 +871,14 @@ export function readSamples(dict: PdfDict, source: Source, components: number): 
       problems.push(problem);
     }
   } else if (filter) {
-    throw new PdfError("unsupported", `Pictures with ${filter.name} cannot be read`);
+    throw new PdfError(
+      "unsupported",
+      `Kradat cannot read images with the compression ${filter.name}`,
+    );
   }
 
   if (samples.length === 0 || size - samples.length > MAX_LOST_BYTES) {
-    throw new PdfError("invalid-file", "A picture of the PDF file has no pixels");
+    throw new PdfError("invalid-file", "An image in the PDF file has no pixels");
   }
 
   if (samples.length < size) {

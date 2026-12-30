@@ -387,7 +387,7 @@ class TablePage {
     this.height = Number.isNaN(height) ? Infinity : height;
 
     if (Number.isNaN(height)) {
-      reportValue(this.reports, "The height of a table cannot be NaN", ". It has all of its rows");
+      reportValue(this.reports, "The height of a table cannot be NaN", ". Kradat draws all rows");
     }
   }
 
@@ -425,7 +425,7 @@ class TablePage {
     }
 
     if (noPlace !== undefined) {
-      this.reports.report(new PlaceError(noPlace), ["table"], ". The table is left out");
+      this.reports.report(new PlaceError(noPlace), ["table"], ". Kradat leaves the table out");
     } else if (!isNothing) {
       // Before anything is drawn, so that nothing is left of it if there is an error
       for (const { layout, reports } of rows.flatMap(({ contents }) => contents)) {
@@ -535,7 +535,7 @@ class TablePage {
       reportValue(
         this.reports,
         `A height of ${height} has no space for the foot of the table`,
-        ". It is drawn, and goes further down",
+        ". Kradat draws it anyway, beyond the height",
       );
       this.add(foot, "foot");
 
@@ -657,7 +657,7 @@ class TablePage {
     reportValue(
       this.reports,
       `A height of ${this.height} has no space for a row of the table`,
-      ". It is drawn, and goes further down",
+      ". Kradat draws it anyway, beyond the height",
     );
 
     return { contents, height: Math.max(...contents.map(({ needed }) => needed)) };

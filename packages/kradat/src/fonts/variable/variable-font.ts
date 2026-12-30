@@ -99,7 +99,10 @@ function read(file: Uint8Array | ArrayBuffer, options: FontFileOptions): TrueTyp
   const font = TrueTypeFont.read(copyOfBytes(file), face);
 
   if (!font.tables.has("head")) {
-    throw new PdfError("invalid-file", "Not a font file in the format TTF, OTF, TTC or WOFF");
+    throw new PdfError(
+      "invalid-file",
+      "This is not a font file in the format TTF, OTF, TTC or WOFF",
+    );
   }
 
   return font;

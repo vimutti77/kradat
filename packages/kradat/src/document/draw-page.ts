@@ -116,9 +116,9 @@ function warnOfFieldsOn(page: PdfPage, target: DocumentContext): void {
   const messages = [
     // The last one is only the window that shows the text of a comment
     kinds.some(kind => kind !== undefined && kind !== "Link" && kind !== "Popup") &&
-      "drawPage() draws a page without its form fields and comments. If people should see them, flattenPdf() makes them a part of the page before that, except for files",
+      "drawPage() draws a page without its form fields and comments. To draw them too, call flattenPdf() first. It turns them into page content, except for attached files",
     kinds.includes("Link") &&
-      "drawPage() draws a page without its links, so that nothing happens with a click on them. addLink() adds them again",
+      "drawPage() draws a page without its links, so nothing happens when somebody clicks on them. To add them again, use addLink()",
   ];
 
   for (const message of messages) {

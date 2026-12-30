@@ -50,7 +50,7 @@ export class Budget {
     this.left -= steps;
 
     if (this.left < 0) {
-      throw damaged("it would take too long");
+      throw damaged("reading it would take too long");
     }
   }
 }
@@ -321,7 +321,7 @@ function* order(
 
       break;
     default:
-      throw damaged("the order of its data is not known");
+      throw damaged("the order of its data is unknown");
   }
 }
 

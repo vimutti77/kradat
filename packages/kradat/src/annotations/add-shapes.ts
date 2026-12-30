@@ -104,7 +104,7 @@ export function addPolyLineAnnotation(
   return addOpenLine(
     page,
     "PolyLine",
-    points.length < 2 ? new PdfError("invalid-use", "A line needs two points or more") : points,
+    points.length < 2 ? new PdfError("invalid-use", "A line needs at least two points") : points,
     options,
   );
 }
@@ -163,7 +163,9 @@ export function addPolygonAnnotation(
   return addShape(
     page,
     "Polygon",
-    points.length < 3 ? new PdfError("invalid-use", "An area needs three corners or more") : points,
+    points.length < 3
+      ? new PdfError("invalid-use", "An area needs at least three corners")
+      : points,
     options,
     CORNERS,
     () => ({ Vertices: numbersOf(page, points) }),
@@ -192,7 +194,7 @@ export function addInkAnnotation(
     page,
     "Ink",
     drawn.length === 0
-      ? new PdfError("invalid-use", "There is no line with a point in it")
+      ? new PdfError("invalid-use", "A drawing needs at least one line with a point")
       : drawn.flat(),
     options,
     EDGE,

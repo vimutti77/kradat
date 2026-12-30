@@ -46,7 +46,7 @@ interface Level {
 
 const ITALIC = 1;
 const BOLD = 2;
-const AS_BEFORE = ". It stays as it was";
+const AS_BEFORE = ". Kradat keeps the old value";
 
 /** The bookmarks at the top level of a document. The bookmarks below them are in `children`. */
 export const getBookmarks = (pdf: PdfDocument): PdfBookmark[] =>
@@ -69,8 +69,8 @@ export function addBookmark(
   if (parent instanceof PdfBookmark && !isThere(parent)) {
     reportValue(
       parent.context,
-      `"${parent.title}" is not in the document anymore, so nothing can be below it`,
-      ". The new one is not in the document either",
+      `The bookmark "${parent.title}" was removed from the document, so nothing can be added below it`,
+      ". The new bookmark is not in the document either",
     );
   }
 
@@ -80,10 +80,7 @@ export function addBookmark(
   const { objects } = context;
 
   if (before && before.context !== context) {
-    throw new PdfError(
-      "foreign-object",
-      "The bookmark to put it in front of is of another document",
-    );
+    throw new PdfError("foreign-object", "The bookmark in `before` belongs to another document");
   }
 
   const words = textFrom(title, "title of a bookmark", context);
@@ -105,8 +102,8 @@ export function addBookmark(
   if (before && !spot) {
     reportValue(
       context,
-      `"${before.title}" is not one of the bookmarks here, so nothing can be in front of it`,
-      ". The new one comes to the end",
+      `The bookmark "${before.title}" is not in this list of bookmarks, so nothing can be added before it`,
+      ". Kradat adds the new bookmark at the end",
     );
   }
 
@@ -214,7 +211,7 @@ function tellOldTarget(
     reportValue(
       context,
       `The "${name}" of a bookmark belongs in its "target", such as { target: { ${name} } }`,
-      ". It leads to nowhere",
+      ". Kradat ignores it",
     );
   }
 }
@@ -280,7 +277,7 @@ function checkThere(bookmark: PdfBookmark): void {
   if (!isThere(bookmark)) {
     reportValue(
       bookmark.context,
-      `"${bookmark.title}" is not in the document anymore`,
+      `The bookmark "${bookmark.title}" was removed from the document`,
       ". Nobody will see the change",
     );
   }

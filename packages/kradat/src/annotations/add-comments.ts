@@ -368,7 +368,7 @@ export function addReply(
   const { page, type, box } = comment;
   const { author } = optionsOf(options, page.context);
 
-  contents = textFrom(contents, "contents of an answer", page.context);
+  contents = textFrom(contents, "contents of a reply", page.context);
 
   const { context, matrix } = page;
   const items = page.dict.array("Annots") ?? [];
@@ -377,10 +377,10 @@ export function addReply(
   const dict = first && annotationOf(page, first) ? first : comment.dict;
   const problem =
     type === "Link"
-      ? "A link cannot have answers"
+      ? "A link cannot have replies"
       : items.some(item => toDict(item) === dict)
         ? undefined
-        : "The comment is not on the page anymore, so it cannot have answers";
+        : "The comment was removed from its page, so it cannot have replies";
 
   return addAnnotation(
     page,

@@ -72,7 +72,7 @@ export function addTextField(
   let { comb } = options;
 
   if (comb && maxLength === undefined) {
-    throw new PdfError("invalid-use", "A field with cells needs a maxLength");
+    throw new PdfError("invalid-use", "A field with `comb` needs a `maxLength`");
   }
 
   // Viewers take no notice of it then (table 228)
@@ -80,8 +80,8 @@ export function addTextField(
     comb = false;
     reportValue(
       pdf.context,
-      `A field with "${multiline ? "multiline" : "password"}" cannot have cells`,
-      ". It has none",
+      `A field with "${multiline ? "multiline" : "password"}" cannot have "comb"`,
+      '. Kradat ignores "comb"',
     );
   }
 
@@ -102,8 +102,8 @@ function lengthOf(length: number | undefined, reporter: Reporter): number | unde
 
   reportValue(
     reporter,
-    `The maxLength of a field is 1 or more, and a whole number, not ${length}`,
-    ". It can have any number of characters",
+    `The maxLength of a field has to be a whole number of at least 1, and cannot be ${length}`,
+    ". The field has no limit",
   );
 
   return undefined;
@@ -159,7 +159,7 @@ export function addRadioGroup(
   const values = buttons.map(button => button.value);
 
   if (new Set(values).size !== values.length || values.length === 0) {
-    throw new PdfError("invalid-use", "Radio buttons need values that differ from each other");
+    throw new PdfError("invalid-use", "A radio group needs buttons with different values");
   }
 
   const name = add(pdf, group.name, options, value, {
@@ -271,7 +271,7 @@ export function addSignatureField(
   if (("width" in field || "height" in field) && !(width || height)) {
     reportValue(
       pdf.context,
-      "The place of a signature field belongs in its options, because it can have none",
+      "The position and the size of a signature field belong in the options, because the field can be without them",
       ". Nobody can see the field",
     );
   }
@@ -396,7 +396,7 @@ function nameFor({ objects, index }: Form, wanted: string): string {
   const parts = typeof wanted === "string" ? wanted.split(".") : [""];
 
   if (parts.includes("")) {
-    throw new PdfError("invalid-use", `Not a name for a field: ${whatIs(wanted)}`);
+    throw new PdfError("invalid-use", `The name of a field cannot be ${whatIs(wanted)}`);
   }
 
   const { nodes, byName, parents } = index;
@@ -427,8 +427,8 @@ function nameFor({ objects, index }: Form, wanted: string): string {
   if (taken !== undefined) {
     reportValue(
       objects.context,
-      `The document has a field "${taken}" already`,
-      `. The new one is called "${name}"`,
+      `The document already has a field "${taken}"`,
+      `. The new field is called "${name}"`,
     );
   }
 

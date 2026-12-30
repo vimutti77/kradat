@@ -95,7 +95,7 @@ export function wordOf<T extends string>(
   word: T | undefined,
   name: string,
   reporter: Reporter,
-  outcome = ". It is as without it",
+  outcome = ". Kradat ignores it",
 ): T | undefined {
   if (word === undefined || isWord(words, word)) {
     return word;
@@ -112,7 +112,7 @@ export function wordOrFalseOf<T extends string>(
   word: T | false | undefined,
   name: string,
   reporter: Reporter,
-  outcome = ". It is as without it",
+  outcome = ". Kradat ignores it",
 ): T | false | undefined {
   if (word === undefined || word === false || isWord(words, word)) {
     return word;

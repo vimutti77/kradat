@@ -155,7 +155,7 @@ export function warnOfLost(pdf: PdfDocument, lost: Lost): void {
     pdf.context.warn(
       new PdfError(
         "tags",
-        `${listPages(untagged)} ${have} no tags, so that screen readers leave ${them} out`,
+        `${listPages(untagged)} ${have} no tags, so screen readers skip ${them}`,
       ),
       ["pages without tags"],
     );
@@ -170,24 +170,24 @@ export function warnOfLost(pdf: PdfDocument, lost: Lost): void {
     pdf.context.warn(
       new PdfError(
         "unsupported",
-        `Viewers no longer calculate ${names.join(", ")}${more}: the scripts can need something that is not in this document, or has another name here`,
+        `Viewers no longer calculate ${names.join(", ")}${more}: the scripts can need something that is not in this document, or that has another name here`,
       ),
       all.map(name => `calculation of ${name}`),
     );
   }
 
-  warnOfLostTargets(pdf.context, targets, "did not come along");
+  warnOfLostTargets(pdf.context, targets, "were not copied");
 
   if (hasFiles) {
     const message =
-      "Attachments only come along if all pages do. To have them anyway, give those of getAttachments() to addAttachment()";
+      "Attachments are only copied if you copy all pages. To copy them anyway, pass each file from getAttachments() to addAttachment()";
 
     pdf.context.warn(new PdfError("invalid-use", message), [message]);
   }
 
   if (isSigned) {
     const message =
-      "Signatures do not come along with pages, because they are only valid in the document that was signed";
+      "Signatures are not copied, because they are only valid in the document that was signed";
 
     pdf.context.warn(new PdfError("invalid-use", message), [message]);
   }
@@ -206,7 +206,7 @@ export function warnOfRenamed(pdf: PdfDocument, added: readonly AddedPages[]): v
       const all = [...new Set(renamed.map(({ from }) => `"${from}"`))];
       const more = all.length > MAX_PARTS ? " and others" : "";
       const names = `${all.slice(0, MAX_PARTS).join(", ")}${more}`;
-      const message = `${what} got other names, because theirs were taken: ${names}. The first one is "${first.to}" now`;
+      const message = `${what} have new names, because their names were already taken: ${names}. The first one is now called "${first.to}"`;
 
       pdf.context.warn(new PdfError("invalid-use", message), [message]);
     }

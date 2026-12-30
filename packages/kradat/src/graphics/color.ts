@@ -16,7 +16,7 @@ export type Color =
  * one that cannot be is no reason to stop.
  */
 export function componentsOf(color: Color, reporter: Reporter): readonly number[] {
-  return validComponents(color, reporter, ". It is black instead") ?? [0, 0, 0];
+  return validComponents(color, reporter, ". Kradat uses black instead") ?? [0, 0, 0];
 }
 
 /**
@@ -28,7 +28,7 @@ export function componentsOf(color: Color, reporter: Reporter): readonly number[
 export function colorOf(
   color: Color,
   reporter: Reporter,
-  outcome = ". It is as without it",
+  outcome = ". Kradat ignores it",
 ): Color | undefined {
   let isWrong = false;
 
@@ -60,7 +60,7 @@ function validComponents(
   if (!components) {
     const given = typeof color === "string" ? color : JSON.stringify(color);
 
-    reportValue(reporter, `Not a color: ${given}. Write #rgb or #rrggbb`, outcome);
+    reportValue(reporter, `This is not a color: ${given}. Write #rgb or #rrggbb`, outcome);
 
     return undefined;
   }
@@ -71,8 +71,8 @@ function validComponents(
 
   reportValue(
     reporter,
-    `The components of a color go from 0 to 1, not ${components.join(", ")}`,
-    ". It has the nearest ones instead",
+    `The parts of a color go from 0 to 1, and cannot be ${components.join(", ")}`,
+    ". Kradat uses the nearest numbers instead",
   );
 
   return components.map(nearest);

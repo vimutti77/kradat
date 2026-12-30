@@ -72,7 +72,7 @@ function readTable(content: string): string {
   } finally {
     console.warn = warn;
     expect(warnings).toHaveLength(1);
-    expect(warnings[0]).toContain("too many gaps in its text to look for columns in all of them");
+    expect(warnings[0]).toContain("too many gaps to look for columns in all of them");
     expect(warnings[0]).toContain("detectColumns: false");
   }
 }

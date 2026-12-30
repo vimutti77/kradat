@@ -79,24 +79,24 @@ const COLORS: Case[] = [
   {
     name: "the text of a color",
     draw: page => drawRectangle(page, BOX, { fill: "#zz" }),
-    about: "Not a color: #zz",
-    outcome: "It is black instead",
+    about: "This is not a color: #zz",
+    outcome: "Kradat uses black instead",
     instead: "0 0 0 rg",
   },
   {
     name: "the parts of a color",
     draw: page =>
       drawText(page, { text: "a", x: 0, y: 0 }, { color: { rgb: [255, -1, Number.NaN] } }),
-    about: "from 0 to 1, not 255, -1, NaN",
-    outcome: "nearest ones",
+    about: "from 0 to 1, and cannot be 255, -1, NaN",
+    outcome: "the nearest numbers",
     instead: "1 0 0 rg",
   },
   {
     // It stopped the program in production
     name: "a color that is an object without parts",
     draw: page => drawRectangle(page, BOX, { fill: {} as Color }),
-    about: "Not a color: {}",
-    outcome: "It is black instead",
+    about: "This is not a color: {}",
+    outcome: "Kradat uses black instead",
     instead: "0 0 0 rg",
   },
   {
@@ -104,15 +104,15 @@ const COLORS: Case[] = [
     name: "a color with too few parts",
     draw: page =>
       drawText(page, { text: "a", x: 0, y: 0 }, { color: { rgb: [1, 0] } as unknown as Color }),
-    about: 'Not a color: {"rgb":[1,0]}',
-    outcome: "as without it",
+    about: 'This is not a color: {"rgb":[1,0]}',
+    outcome: "Kradat ignores it",
     instead: "0 0 0 rg",
   },
   {
     name: "a color of a gradient",
     draw: page => drawRectangle(page, BOX, { fill: { linear: ["#zz", "#fff"] } }),
-    about: "Not a color: #zz",
-    outcome: "It is black instead",
+    about: "This is not a color: #zz",
+    outcome: "Kradat uses black instead",
     instead: "/Sh1 sh",
   },
 ];
@@ -121,22 +121,22 @@ const LINES: Case[] = [
   {
     name: "the width of a line",
     draw: page => drawLine(page, { from: FROM, to: TO }, { strokeWidth: -1 }),
-    about: "cannot be -1 wide",
-    outcome: "It is 1 wide instead",
+    about: "The strokeWidth of a line cannot be -1",
+    outcome: "Kradat uses 1 instead",
     instead: "9 9 l",
   },
   {
     name: "the width of a line around an area",
     draw: page => drawRectangle(page, BOX, { stroke: "#f00", strokeWidth: Number.NaN }),
-    about: "cannot be NaN wide",
-    outcome: "It is 1 wide instead",
+    about: "The strokeWidth of a line cannot be NaN",
+    outcome: "Kradat uses 1 instead",
     instead: "1 0 0 RG",
   },
   {
     name: "the dashes of a line",
     draw: page => drawLine(page, { from: FROM, to: TO }, { dash: [Infinity, 1] }),
-    about: "Not lengths of dashes: Infinity, 1",
-    outcome: "has no gaps",
+    about: "The dash of a line has to be a list of lengths, and cannot be Infinity, 1",
+    outcome: "a solid line",
     instead: "9 9 l",
   },
 ];
@@ -145,8 +145,8 @@ const PATTERNS_AND_OUTLINES: Case[] = [
   {
     name: "how far a corner goes",
     draw: page => drawLine(page, { from: FROM, to: TO }, { miterLimit: 0 }),
-    about: "is 1 or more, not 0",
-    outcome: "It is 10 instead",
+    about: "is 1 or more, and cannot be 0",
+    outcome: "Kradat uses 10 instead",
     instead: "9 9 l",
   },
   {
@@ -156,8 +156,8 @@ const PATTERNS_AND_OUTLINES: Case[] = [
         stroke: "#f00",
         fill: { pattern: () => undefined, width: Infinity, height: 5 },
       }),
-    about: "cannot be Infinity × 5 large",
-    outcome: "It is left out",
+    about: "cannot be Infinity × 5",
+    outcome: "Kradat leaves the pattern out",
     instead: "10 20 30 40 re",
   },
   {
@@ -168,15 +168,15 @@ const PATTERNS_AND_OUTLINES: Case[] = [
         { text: ["a", { text: "b", underline: true }], x: 0, y: 0 },
         { outline: { stroke: "#f00", strokeWidth: -1 } },
       ),
-    about: "cannot be -1 wide",
-    outcome: "It is 1 wide instead",
+    about: "The strokeWidth of a line cannot be -1",
+    outcome: "Kradat uses 1 instead",
     instead: "1 0 0 RG",
   },
   {
     name: "the color of the line around letters",
     draw: page => drawText(page, { text: "a", x: 0, y: 0 }, { outline: { stroke: "#red" } }),
-    about: "Not a color: #red",
-    outcome: "It is black instead",
+    about: "This is not a color: #red",
+    outcome: "Kradat uses black instead",
     instead: "0 0 0 RG",
   },
 ];
@@ -186,15 +186,15 @@ const TEXTS: Case[] = [
     name: "the size of a text",
     draw: page =>
       drawText(page, { text: ["a", { text: "b", underline: true }], x: 0, y: 0 }, { fontSize: 0 }),
-    about: "has to be more than 0, not 0",
-    outcome: "as without it",
+    about: "has to be more than 0, and cannot be 0",
+    outcome: "Kradat ignores it",
     instead: "/F1 12 Tf",
   },
   {
     name: "the width of a text",
     draw: page => drawText(page, { text: "a b", x: 0, y: 0 }, { width: -5 }),
     about: "has to be more than 0, not -5",
-    outcome: "as long as they need",
+    outcome: "does not break the lines",
     instead: "(a b) Tj",
   },
   {
@@ -202,7 +202,7 @@ const TEXTS: Case[] = [
     draw: page =>
       drawText(page, { text: ["a", { text: "b", underline: true }], x: 0, y: 0 }, { font: [] }),
     about: "The list of fonts is empty",
-    outcome: "as without it",
+    outcome: "Kradat ignores it",
     instead: "/F1 12 Tf",
   },
 ];
@@ -221,7 +221,7 @@ for (const [name, value] of [
         { [name]: value },
       ),
     about: `The ${name} of text cannot be ${value}`,
-    outcome: "as without it",
+    outcome: "Kradat ignores it",
     instead: "(a) Tj",
   });
 }
@@ -237,7 +237,7 @@ TEXTS.push({
     }
   },
   about: "A height of 5 has no space for a line of the text",
-  outcome: "One is drawn",
+  outcome: "Kradat draws one line anyway",
   instead: "(c) Tj",
 });
 
@@ -259,7 +259,7 @@ const TABLES: Case[] = [
     name: "the space in the cells of a table",
     draw: table({ padding: { x: -1, y: 3 } }),
     about: "The padding of a table cannot be -1",
-    outcome: "It is 6 instead",
+    outcome: "Kradat uses 6 instead",
     instead: "(d) Tj",
   },
   {
@@ -273,21 +273,21 @@ const TABLES: Case[] = [
     name: "a table that is too narrow for its cells",
     draw: table({ width: 10 }),
     about: "has to be at least 22 wide, not 10",
-    outcome: "wider than it should be",
+    outcome: "Kradat makes the table wider",
     instead: "9.75 20 m",
   },
   {
     name: "a table that is too narrow for its columns",
     draw: table({ width: 50, columns: [{ width: 60 }, { width: 70 }] }),
     about: "has to be at least 130 wide, not 50",
-    outcome: "wider than it should be",
+    outcome: "Kradat makes the table wider",
     instead: "(d) Tj",
   },
   {
     name: "a column that is too narrow for anything",
     draw: table({ columns: [{ width: 4 }] }),
     about: "A column of a table cannot be 4 wide with its padding",
-    outcome: "It is 16 wide instead",
+    outcome: "Kradat uses 16 instead",
     instead: "(d) Tj",
   },
   {
@@ -301,72 +301,72 @@ const TABLES: Case[] = [
     // Such as a price times a quantity that is missing. It was on the bill
     name: "a cell with a number that is none",
     draw: table({}, [["a", Number.NaN, "d"]]),
-    about: "A cell of a table cannot say NaN",
-    outcome: "It is empty",
+    about: "A cell of a table cannot be NaN",
+    outcome: "The cell is empty",
     instead: "(d) Tj",
   },
   {
     name: "the height of a table",
     draw: table({ height: Number.NaN }),
     about: "The height of a table cannot be NaN",
-    outcome: "It has all of its rows",
+    outcome: "Kradat draws all rows",
     instead: "(d) Tj",
   },
   {
     name: "the height of the rows of a table",
     draw: table({ columns: [{ minHeight: -5 }] }),
-    about: "A row of a table cannot be -5 high",
-    outcome: "as without it",
+    about: "The minHeight of a table row cannot be -5",
+    outcome: "Kradat ignores it",
     instead: "(d) Tj",
   },
   {
     // Each of the cells said it, and once more for each time that it was measured
     name: "the size of the text in a table",
     draw: table({ fontSize: -1, head: [["e", "f"]] }),
-    about: "The size of text has to be more than 0, not -1",
-    outcome: "as without it",
+    about: "The fontSize has to be more than 0, and cannot be -1",
+    outcome: "Kradat ignores it",
     instead: "/F1 12 Tf",
   },
   {
     name: "the size of the text in a column",
     draw: table({ columns: [{ fontSize: 0 }] }),
-    about: "The size of text has to be more than 0, not 0",
-    outcome: "as without it",
+    about: "The fontSize has to be more than 0, and cannot be 0",
+    outcome: "Kradat ignores it",
     instead: "/F1 12 Tf",
   },
   {
     name: "the color of the text in a table",
     draw: table({ color: "#zz" }),
-    about: "Not a color: #zz",
-    outcome: "as without it",
+    about: "This is not a color: #zz",
+    outcome: "Kradat ignores it",
     instead: "0 0 0 rg",
   },
   {
     name: "the color behind the rows of a table",
     draw: table({ stripe: { gray: 7 } }, [...ROWS, ...ROWS, ...ROWS]),
-    about: "from 0 to 1, not 7",
-    outcome: "nearest ones",
+    about: "from 0 to 1, and cannot be 7",
+    outcome: "the nearest numbers",
     instead: "1 g",
   },
   {
     name: "the lines of a table",
     draw: table({ strokeWidth: -1 }),
-    about: "A line cannot be -1 wide",
-    outcome: "It is 0.5 wide instead",
+    about: "The strokeWidth of a line cannot be -1",
+    outcome: "Kradat uses 0.5 instead",
     instead: "0.5 w",
   },
   {
     name: "how many columns a cell takes",
     draw: table({}, [["a", "b"], [{ text: "d", colSpan: 0 }]]),
-    about: "A cell cannot take 0 columns",
-    outcome: "It takes 1 instead",
+    about: "A cell cannot span 0 columns",
+    outcome: "Kradat uses 1 instead",
     instead: "(d) Tj",
   },
   {
     name: "how many rows a cell takes",
     draw: table({}, [[{ text: "a", rowSpan: 2.5 }, "b"], ["d"]]),
-    about: "A cell cannot take 2.5 rows",
-    outcome: "It takes 1 instead",
+    about: "A cell cannot span 2.5 rows",
+    outcome: "Kradat uses 1 instead",
     instead: "(d) Tj",
   },
   {
@@ -380,29 +380,29 @@ const TABLES: Case[] = [
         })(),
       ],
     ]),
-    about: "has a text or a number, not 12.50",
-    outcome: "written like that",
+    about: "needs a text or a number, and not 12.50",
+    outcome: "Kradat writes it as a text",
     instead: "(12.50) Tj",
   },
   {
     name: "the text of a cell that is none",
     draw: table({}, [["a", { text: true }]]),
-    about: "has a text or a number, not true",
-    outcome: "written like that",
+    about: "needs a text or a number, and not true",
+    outcome: "Kradat writes it as a text",
     instead: "(true) Tj",
   },
   {
     name: "a head that is not a list of rows",
     draw: table({ head: ["ab"] as unknown as TableRow[] }),
-    about: "A row of a table is a list of cells",
-    outcome: "It is one cell",
+    about: "A row of a table has to be a list of cells",
+    outcome: "Kradat uses it as one cell",
     instead: "(ab) Tj",
   },
   {
     name: "a drawing in a cell",
     draw: table({}, [["d", { draw: (cell: Canvas) => drawRectangle(cell, BOX, { fill: "#zz" }) }]]),
-    about: "Not a color: #zz",
-    outcome: "It is black instead",
+    about: "This is not a color: #zz",
+    outcome: "Kradat uses black instead",
     instead: "(d) Tj",
   },
 ];
@@ -411,21 +411,21 @@ const OTHERS: Case[] = [
   {
     name: "how much can be seen through it",
     draw: page => drawRectangle(page, BOX, { opacity: -3 }),
-    about: "from 0 to 1, not -3",
-    outcome: "It is 0 instead",
+    about: "from 0 to 1, and cannot be -3",
+    outcome: "Kradat uses 0 instead",
     instead: "/GS1 gs",
   },
   {
     name: "how much can be seen through a group",
     draw: page => drawGroup(page, { opacity: Number.NaN }, () => drawRectangle(page, BOX)),
-    about: "from 0 to 1, not NaN",
-    outcome: "It is 1 instead",
+    about: "from 0 to 1, and cannot be NaN",
+    outcome: "Kradat uses 1 instead",
     instead: "/X1 Do",
   },
   {
     name: "the path of an SVG",
     draw: page => drawPath(page, "M 0 0 L 5 5 L 7", { stroke: "#000" }),
-    about: "Not a path as in SVG",
+    about: "This is not a valid SVG path",
     outcome: "up to there",
     instead: "5 5 l",
   },
@@ -433,23 +433,23 @@ const OTHERS: Case[] = [
     // It is written once to know its size, and once more as a frame
     name: "the path of an SVG with a gradient",
     draw: page => drawPath(page, "M 0 0 L 5 5 L 7", { fill: RED_TO_BLUE, stroke: RED_TO_BLUE }),
-    about: "Not a path as in SVG",
+    about: "This is not a valid SVG path",
     outcome: "up to there",
     instead: "5 5 l",
   },
   {
     name: "what a group shows, as a path",
     draw: page => drawGroup(page, { clip: "M 0 0 L" }, () => drawRectangle(page, BOX)),
-    about: "Not a path as in SVG",
-    outcome: "Nothing is cut off",
+    about: "This is not a valid SVG path",
+    outcome: "Kradat cuts nothing off",
     instead: "10 20 30 40 re",
   },
   {
     name: "what a group shows, as a box",
     draw: page =>
       drawGroup(page, { clip: { ...BOX, x: Number.NaN } }, () => drawRectangle(page, BOX)),
-    about: "Not a position or size: NaN",
-    outcome: "Nothing is cut off",
+    about: "A position or a size cannot be NaN",
+    outcome: "Kradat cuts nothing off",
     instead: "10 20 30 40 re",
   },
   {
@@ -460,7 +460,7 @@ const OTHERS: Case[] = [
         drawRectangle(page, BOX),
       ),
     about: "The transform has to be a Matrix",
-    outcome: "as without it",
+    outcome: "Kradat ignores it",
     instead: "10 20 30 40 re",
   },
 ];
@@ -469,15 +469,15 @@ const LEFT_OUT: Case[] = [
   {
     name: "the place of a shape",
     draw: page => drawRectangle(page, { ...BOX, y: Number.NaN }),
-    about: "Not a position or size: NaN",
-    outcome: "left out",
+    about: "A position or a size cannot be NaN",
+    outcome: "Kradat leaves the drawing out",
   },
   {
     name: "the place of a text",
     draw: page =>
       drawText(page, { text: "a", x: Number.NaN, y: 0 }, { link: { url: "https://example.com" } }),
-    about: "Not a position or size: NaN",
-    outcome: "left out",
+    about: "A position or a size cannot be NaN",
+    outcome: "Kradat leaves the drawing out",
   },
   {
     name: "the place of a stamp",
@@ -487,8 +487,8 @@ const LEFT_OUT: Case[] = [
         { stamp: createStamp(pdf, { width: 10, height: 10 }), x: 0, y: 0 },
         { width: Infinity },
       ),
-    about: "Not a position or size",
-    outcome: "left out",
+    about: "A position or a size cannot be",
+    outcome: "Kradat leaves the drawing out",
   },
   {
     name: "the size of a stamp that is distorted",
@@ -498,8 +498,8 @@ const LEFT_OUT: Case[] = [
         { stamp: createStamp(pdf, { width: 10, height: 10 }), ...AT },
         { height: BOX.height, width: Number.NaN, fit: "stretch" },
       ),
-    about: "Not a position or size: NaN",
-    outcome: "left out",
+    about: "A position or a size cannot be NaN",
+    outcome: "Kradat leaves the drawing out",
   },
   {
     name: "the place of a group",
@@ -508,22 +508,22 @@ const LEFT_OUT: Case[] = [
         drawText(page, { text: "a", x: 0, y: 0 }, { link: { url: "https://example.com" } });
         drawGroup(page, { opacity: 0.5 }, () => drawRectangle(page, BOX));
       }),
-    about: "Not a position or size: NaN",
-    outcome: "left out",
+    about: "A position or a size cannot be NaN",
+    outcome: "Kradat leaves the drawing out",
   },
   {
     // The error came in the middle of what the group writes, and the next drawings went on from there
     name: "the scale of a group",
     draw: page => drawGroup(page, { scale: Infinity }, () => drawRectangle(page, BOX)),
-    about: "Not a position or size",
-    outcome: "left out",
+    about: "A position or a size cannot be",
+    outcome: "Kradat leaves the drawing out",
   },
   {
     // It was a drawing that nobody could see, and nobody heard of
     name: "the scale of a path",
     draw: page => drawPath(page, "M 0 0 L 5 5", { scale: Number.NaN }),
-    about: "Not a position or size: NaN",
-    outcome: "left out",
+    about: "A position or a size cannot be NaN",
+    outcome: "Kradat leaves the drawing out",
   },
   {
     name: "the place of what is repeated",
@@ -531,35 +531,35 @@ const LEFT_OUT: Case[] = [
       drawRectangle(page, BOX, {
         fill: { pattern: () => undefined, width: 5, height: 5, x: Number.NaN },
       }),
-    about: "Not a position or size: NaN",
-    outcome: "left out",
+    about: "A position or a size cannot be NaN",
+    outcome: "Kradat leaves the drawing out",
   },
   {
     name: "a circle without a radius",
     // @ts-expect-error It needs both, or a radius
     draw: page => drawEllipse(page, { x: 0, y: 0, radiusX: 5 }),
     about: "needs a radius",
-    outcome: "left out",
+    outcome: "Kradat leaves the drawing out",
   },
   {
     name: "the file of an image",
     draw: page => drawImage(page, { image: DAMAGED, x: 0, y: 0 }, { width: 10 }),
     about: "no pixels",
-    outcome: "The image is left out",
+    outcome: "Kradat leaves the image out",
   },
   {
     name: "a file that is no image",
     draw: page => drawImage(page, { image: new Uint8Array(9), x: 0, y: 0 }),
-    about: "Not an image",
-    outcome: "The image is left out",
+    about: "This is not an image",
+    outcome: "Kradat leaves the image out",
   },
 ];
 
 LEFT_OUT.push({
   name: "the place of a table",
   draw: table({}, ROWS, { x: Number.NaN }),
-  about: "Not a position or size: NaN",
-  outcome: "left out",
+  about: "A position or a size cannot be NaN",
+  outcome: "Kradat leaves the table out",
 });
 
 /** A box, where the size is an option. Only TypeScript says that it does not fit */
@@ -568,23 +568,23 @@ const SIZED: Case[] = [
   {
     name: "a width beside the place of a text",
     draw: page => drawText(page, { text: "a", ...SIZED_PLACE, height: undefined }),
-    about: "Give the width in the options",
-    outcome: "It does nothing there",
+    about: "Pass the width in the options",
+    outcome: "Kradat ignores it there",
     instead: "(a) Tj",
   },
   {
     name: "a size beside the place of a table",
     draw: page => drawTable(page, { rows: ROWS, ...SIZED_PLACE }),
-    about: "Give the width and the height in the options",
-    outcome: "It does nothing there",
+    about: "Pass the width and the height in the options",
+    outcome: "Kradat ignores it there",
     instead: "(d) Tj",
   },
   {
     name: "a size beside the place of an image",
     draw: page =>
       drawImage(page, { image: makeJpeg({ width: 1, height: 1, components: 3 }), ...SIZED_PLACE }),
-    about: "Give the width and the height in the options",
-    outcome: "It does nothing there",
+    about: "Pass the width and the height in the options",
+    outcome: "Kradat ignores it there",
     instead: "/X1 Do",
   },
 ];
@@ -598,8 +598,8 @@ const TAKEN: Case[] = [
 
       return [addAttachment(pdf, file), addAttachment(pdf, file)];
     },
-    about: 'has a file "a.txt" already',
-    outcome: 'The new one is called "a (2).txt"',
+    about: 'already has a file "a.txt"',
+    outcome: 'The new file is called "a (2).txt"',
   },
   {
     name: "the name of a field",
@@ -608,8 +608,8 @@ const TAKEN: Case[] = [
 
       return [addTextField(pdf, field), addTextField(pdf, field)];
     },
-    about: 'has a field "a.b" already',
-    outcome: 'The new one is called "a.b (2)"',
+    about: 'already has a field "a.b"',
+    outcome: 'The new field is called "a.b (2)"',
   },
   {
     name: "a bookmark in front of one that is somewhere else",
@@ -618,8 +618,8 @@ const TAKEN: Case[] = [
 
       return addBookmark(first, "Second", { before: first });
     },
-    about: '"First" is not one of the bookmarks here',
-    outcome: "comes to the end",
+    about: 'The bookmark "First" is not in this list of bookmarks',
+    outcome: "Kradat adds the new bookmark at the end",
   },
 ];
 
@@ -627,8 +627,8 @@ const COMMENTS: Case[] = [
   {
     name: "the place of a note",
     draw: page => addNote(page, { x: Number.NaN, y: 0, contents: "Here" }),
-    about: "Not a position or size: NaN",
-    outcome: "not added",
+    about: "A position or a size cannot be NaN",
+    outcome: "Kradat leaves it out",
   },
   {
     name: "the place of a link",
@@ -637,33 +637,33 @@ const COMMENTS: Case[] = [
         area: { ...BOX, height: Number.NaN },
         target: { url: "https://example.com" },
       }),
-    about: "Not a position or size: NaN",
-    outcome: "not added",
+    about: "A position or a size cannot be NaN",
+    outcome: "Kradat leaves it out",
   },
   {
     name: "a signature without a line",
     draw: page => addInkAnnotation(page, [[]]),
-    about: "no line with a point",
-    outcome: "not added",
+    about: "at least one line with a point",
+    outcome: "Kradat leaves it out",
   },
   {
     name: "an area with two corners",
     draw: page => addPolygonAnnotation(page, [FROM, TO]),
-    about: "three corners",
-    outcome: "not added",
+    about: "at least three corners",
+    outcome: "Kradat leaves it out",
   },
   {
     name: "a line with one point",
     draw: page => addPolyLineAnnotation(page, [FROM], { end: "OpenArrow" }),
-    about: "two points",
-    outcome: "not added",
+    about: "at least two points",
+    outcome: "Kradat leaves it out",
   },
   {
     name: "an ellipse without a radius",
     // @ts-expect-error It needs one
     draw: page => addEllipseAnnotation(page, { x: 0, y: 0 }),
     about: "needs a radius",
-    outcome: "not added",
+    outcome: "Kradat leaves it out",
   },
   {
     name: "an answer to a comment that is gone",
@@ -674,8 +674,8 @@ const COMMENTS: Case[] = [
 
       return addReply(note, "Where?");
     },
-    about: "not on the page anymore",
-    outcome: "not added",
+    about: "The comment was removed from its page",
+    outcome: "Kradat leaves it out",
   },
 ];
 
@@ -881,7 +881,7 @@ describe("dates that are none", () => {
     it(`are left out in production: ${name}`, () => {
       const right = new Date(Date.UTC(2026, 0, 2));
 
-      expect(() => write(createPdf(), wrong)).toThrow("Not a date");
+      expect(() => write(createPdf(), wrong)).toThrow("This is not a valid date");
       process.env.NODE_ENV = "production";
       expect(write(createPdf(), wrong)).toBeUndefined();
       expect(warnings).toHaveLength(1);
@@ -895,7 +895,7 @@ describe("dates that are none", () => {
     const date = new Date(Date.UTC(2026, 0, 2));
 
     updateInfo(again, { modified: date });
-    expect(() => updateInfo(again, { modified: wrong })).toThrow("Not a date");
+    expect(() => updateInfo(again, { modified: wrong })).toThrow("This is not a valid date");
     process.env.NODE_ENV = "production";
     updateInfo(again, { modified: wrong });
     expect(info.modified).toEqual(date);
@@ -968,7 +968,9 @@ describe("wrong values elsewhere", () => {
 
       warnings = [];
       call(page, pdf);
-      expect(warnings).toEqual(['kradat: "size" is called "fontSize" now. It does nothing']);
+      expect(warnings).toEqual([
+        'kradat: "size" is called "fontSize" now. Kradat ignores the old name',
+      ]);
     }
 
     const { pdf, page } = newPage();
@@ -982,7 +984,7 @@ describe("wrong values elsewhere", () => {
     warnings = [];
     addPagesFrom(pdf, other.pdf, { bookmarks: false } as object);
     expect(warnings).toEqual([
-      'kradat: "bookmarks" is called "keepBookmarks" now. It does nothing',
+      'kradat: "bookmarks" is called "keepBookmarks" now. Kradat ignores the old name',
     ]);
     expect(getBookmarks(pdf)).toHaveLength(1);
     // Pages have a size, and that is still what it is called
@@ -1008,8 +1010,8 @@ describe("wrong values elsewhere", () => {
     // As without a size, which is not 12 for a field
     expect(textOf(dict.string("DA")!.bytes)).toBe("/Helv 0 Tf 0 g");
     expect(warnings).toHaveLength(7);
-    expect(warnings.filter(text => text.includes("It is auto instead"))).toHaveLength(1);
-    expect(warnings.filter(text => text.includes("It stays as it was"))).toHaveLength(1);
+    expect(warnings.filter(text => text.includes("Kradat uses auto instead"))).toHaveLength(1);
+    expect(warnings.filter(text => text.includes("Kradat keeps the old value"))).toHaveLength(1);
   });
 
   // Nobody could save the document
@@ -1033,11 +1035,11 @@ describe("wrong values elsewhere", () => {
     expect(height).toBeCloseTo(page.height - 20);
     expect(place?.[3]).toBeCloseTo(page.height);
     expect(warnings).toHaveLength(4);
-    expect(warnings[0]).toContain("The x of a place cannot be NaN. It is as without it");
+    expect(warnings[0]).toContain("The x of a target cannot be NaN. Kradat ignores it");
 
     process.env.NODE_ENV = "development";
     expect(() => addBookmark(pdf, "Two", { target: { page, y: wrong } })).toThrow(
-      "The y of a place",
+      "The y of a target",
     );
     expect(getBookmarks(pdf)).toHaveLength(1);
   });
@@ -1067,7 +1069,7 @@ describe("wrong values elsewhere", () => {
     expect(pdf.direction).toBeUndefined();
     expect(warnings).toHaveLength(9);
     expect(warnings[0]).toContain(
-      "by 0, 90, 180 or 270 degrees, and not by 45. It stays as it was",
+      "by 0, 90, 180 or 270 degrees, and not by 45. Kradat keeps the old value",
     );
     expect(saved(pdf).mediaBox).toEqual(box);
   });
@@ -1174,8 +1176,8 @@ describe("wrong values elsewhere", () => {
     const { lines } = drawText(page, { text: "a", x: 0, y: 0 }, { font: [font, "Courier"] });
 
     expect(lines[0].fragments[0].font.name).toBe("Courier");
-    expect(warnings[0]).toContain("loadFont() makes one of the bytes of a file");
-    expect(warnings[0]).toContain("The others are used");
+    expect(warnings[0]).toContain("Pass the result of loadFont()");
+    expect(warnings[0]).toContain("Kradat uses the others");
   });
 
   it("are black for bookmarks", () => {
@@ -1228,7 +1230,7 @@ describe("wrong values elsewhere", () => {
     drawImage(page, { image: new Uint8Array(9), x: 0, y: 0 });
 
     expect(warnings).toEqual([
-      "kradat: The plugin webp cannot read an image: Out of bounds. The image is left out",
+      "kradat: The plugin webp cannot read an image: Out of bounds. Kradat leaves the image out",
     ]);
   });
 
@@ -1248,7 +1250,9 @@ describe("wrong values elsewhere", () => {
       const told: string[] = [];
 
       draw(addPage(createPdf({ onError: ({ message }) => told.push(message) })));
-      expect(told).toContain("What draws cannot be async: load everything first, and then draw");
+      expect(told).toContain(
+        "A function that draws cannot be async. Load everything first, and then draw",
+      );
     }
   });
 
@@ -1261,7 +1265,7 @@ describe("wrong values elsewhere", () => {
       () => addLink(page, { area: BOX, target: { url: "https://example.com" } }, { tag }),
       () => addNote(page, { ...AT, contents: "a" }, { tag }),
     ]) {
-      expect(add).toThrow('The tag has to be one of addTag(), and cannot be "Link"');
+      expect(add).toThrow('The tag has to be one that addTag() returned, and cannot be "Link"');
     }
 
     expect(getAnnotations(page)).toEqual([]);

@@ -480,7 +480,7 @@ function spanOf(span: number | undefined, what: string, reporter: Reporter): num
     return span ?? 1;
   }
 
-  reportValue(reporter, `A cell cannot take ${span} ${what}`, ". It takes 1 instead");
+  reportValue(reporter, `A cell cannot span ${span} ${what}`, ". Kradat uses 1 instead");
 
   return 1;
 }
@@ -708,7 +708,7 @@ export class TagTree implements Pending {
     if (!(tag instanceof PdfTag)) {
       throw new PdfError(
         "invalid-use",
-        `The tag has to be one of addTag(), and cannot be ${whatIs(tag)}`,
+        `The tag has to be one that addTag() returned, and cannot be ${whatIs(tag)}`,
       );
     }
 
@@ -736,7 +736,7 @@ export class TagTree implements Pending {
       return true;
     }
 
-    reportValue(this.context, `There is no tag ${whatIs(name)}`, ". It is as without it");
+    reportValue(this.context, `There is no tag ${whatIs(name)}`, ". Kradat ignores it");
 
     return false;
   }
@@ -746,7 +746,7 @@ export class TagTree implements Pending {
     this.context.report(
       new PdfError("tags", message),
       [message],
-      ". It is there now, but screen readers may not understand it",
+      ". Kradat adds it anyway, but screen readers may not understand it",
     );
   }
 

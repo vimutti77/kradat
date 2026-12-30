@@ -54,7 +54,7 @@ describe("standards", () => {
     };
 
     expect(() => saveFor(strict)).toThrow(
-      "The document cannot be PDF/UA-1:\n- Page 1: it is wrong",
+      "The document does not follow PDF/UA-1:\n- Page 1: it is wrong",
     );
     // Nothing of it was done
     expect(strict.standards).toEqual(["PDF/A-1b"]);

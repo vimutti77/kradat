@@ -64,7 +64,7 @@ export function warnOfLostTargets(
   if (parts.length > 0) {
     const [lead, them] = links + buttons + bookmarks === 1 ? ["leads", "it"] : ["lead", "them"];
     const names = parts.join(", ").replace(/, (?=[^,]*$)/, " and ");
-    const message = `${names} ${lead} to pages that ${what}, so that nothing happens with a click on ${them}`;
+    const message = `${names} ${lead} to pages that ${what}, so nothing happens when somebody clicks on ${them}`;
 
     context.warn(new PdfError("invalid-use", message), [message]);
   }

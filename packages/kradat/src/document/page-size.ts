@@ -24,7 +24,7 @@ export type PageSizeName = keyof typeof PAGE_SIZES;
 /** The size of a page: a name, or its width and height in points. */
 export type PageSize = PageSizeName | { width: number; height: number };
 
-const INSTEAD = ". It has the size a4 instead";
+const INSTEAD = ". Kradat uses a4 instead";
 
 /** The size of a new page: a4 if nobody said anything else that can be. */
 export function sizeOf(

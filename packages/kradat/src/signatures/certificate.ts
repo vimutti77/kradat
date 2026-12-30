@@ -139,7 +139,7 @@ export function parseCertificates(file: Uint8Array | ArrayBuffer | string): Cert
     if (!bytes) {
       throw new PdfError(
         "invalid-file",
-        `The text has no certificate${text.includes("-----BEGIN") ? "" : ". It has to be what is in the file, and not its name"}`,
+        `The text has no certificate${text.includes("-----BEGIN") ? "" : ". Pass the contents of the file, and not its name"}`,
       );
     }
 

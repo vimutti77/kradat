@@ -454,10 +454,10 @@ describe("a page", () => {
     for (const [changes, message] of [
       [{ mediaBox: { ...box, width: 0 } }, "The mediaBox of a page cannot be 0 × 50 at 10, 10"],
       [{ cropBox: { ...box, height: -5 } }, "The cropBox of a page cannot be 50 × -5 at 10, 10"],
-      [{ cropBox: { ...box, x: 300 } }, "The cropBox of a page has to be on its mediaBox"],
+      [{ cropBox: { ...box, x: 300 } }, "The cropBox of a page has to overlap the mediaBox"],
       [
         { mediaBox: { ...box, width: 20 }, trimBox: { ...box, x: 40 } },
-        "The trimBox of a page has to be on its mediaBox",
+        "The trimBox of a page has to overlap the mediaBox",
       ],
       [{ cropBox: 5 as never }, "The cropBox of a page cannot be"],
     ] as const) {
@@ -693,7 +693,7 @@ describe("protection", () => {
 
     expect(pdf.canSaveIncrementally).toBe(true);
     // It protects nothing, and so changes nothing
-    expect(() => protectPdf(pdf)).toThrow("needs a userPassword");
+    expect(() => protectPdf(pdf)).toThrow("Use a userPassword");
     expect(pdf.canSaveIncrementally).toBe(true);
     protectPdf(pdf, { userPassword: "secret" });
     expect(pdf.canSaveIncrementally).toBe(false);

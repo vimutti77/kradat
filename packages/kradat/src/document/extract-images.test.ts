@@ -224,7 +224,7 @@ describe("Images of a page", () => {
     );
 
     expect(broken.map(image => image.width)).toEqual([0, 1]);
-    expect(() => saveImage(broken[0])).toThrow("does not tell");
+    expect(() => saveImage(broken[0])).toThrow("does not define the colors of an image");
   });
 
   describe("that are stencils", () => {
@@ -309,7 +309,7 @@ describe("Images of a page", () => {
 
       expect(colorsOf(page)).toEqual([[0, 0, 0]]);
       expect(errors).toHaveLength(1);
-      expect(errors[0]).toContain("does not tell the colors of a picture: Lost");
+      expect(errors[0]).toContain("does not define the colors of an image: Lost");
     });
   });
 
@@ -553,7 +553,9 @@ describe("Images of a page", () => {
       expect(read(page)).toEqual([undefined, [2], [1]]);
       expect(read(page)).toEqual([undefined, [2], [1]]);
       expect(warnings).toHaveLength(2);
-      expect(warnings[0]).toContain("kradat: Pictures with NextDecode cannot be read\n");
+      expect(warnings[0]).toContain(
+        "kradat: Kradat cannot read images with the compression NextDecode\n",
+      );
     });
 
     it("only in part are a warning, also during development", () => {
@@ -569,7 +571,7 @@ describe("Images of a page", () => {
         expect(read(page)).toEqual([[1, 0]]);
         expect(read(page)).toEqual([[1, 0]]);
         expect(warnings).toEqual([
-          "kradat: A picture of the PDF file ends too early\nThe file has the rest of the picture",
+          "kradat: An image in the PDF file ends too early\nThe file contains the rest of the image",
         ]);
       }
     });
@@ -587,7 +589,7 @@ describe("Images of a page", () => {
         expect(read(page)).toEqual([[1, 0]]);
         expect(read(page)).toEqual([[1, 0]]);
         expect(warnings).toEqual([
-          "kradat: A picture of the PDF file ends too early\nThe file has the rest of the picture",
+          "kradat: An image in the PDF file ends too early\nThe file contains the rest of the image",
         ]);
       }
     });

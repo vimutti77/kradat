@@ -107,13 +107,13 @@ export const pluginsOf = (given: readonly PdfPlugin[], reporter: Reporter): PdfP
   listFrom(given, "plugins", reporter).flatMap(plugin => {
     // Everything would go on without it, until an error says that a plugin is missing
     const missing = isPromise(plugin)
-      ? "put await before what makes it, such as harfbuzz()"
+      ? "write await before the function that makes it, as in await harfbuzz()"
       : typeof plugin === "function"
-        ? "call the function that makes it, such as thaiBreak()"
+        ? "call the function that makes it, as in thaiBreak()"
         : undefined;
 
     if (missing !== undefined) {
-      reportValue(reporter, `Not a plugin yet: ${missing}`, ". It is left out");
+      reportValue(reporter, `This is not a plugin yet: ${missing}`, ". Kradat leaves it out");
 
       return [];
     }
@@ -142,7 +142,7 @@ function decodeWith(name: string, decode: () => DecodedImage): DecodedImage {
   if (isPromise(image)) {
     throw new PdfError(
       "invalid-use",
-      `The decode() of the plugin ${name} cannot be async: it has to give the pixels at once`,
+      `The decode() of the plugin ${name} cannot be async. It has to return the pixels directly`,
     );
   }
 
@@ -151,14 +151,14 @@ function decodeWith(name: string, decode: () => DecodedImage): DecodedImage {
   if (!isSize(width) || !isSize(height) || rgba?.length === undefined) {
     throw new PdfError(
       "invalid-use",
-      `The plugin ${name} gave no image: it needs a width, a height and the rgba of its pixels`,
+      `The plugin ${name} returned no image. An image needs a width, a height and the rgba of its pixels`,
     );
   }
 
   if (rgba.length !== image.width * image.height * 4) {
     throw new PdfError(
       "invalid-use",
-      `The plugin ${name} gave ${rgba.length} bytes for an image of ` +
+      `The plugin ${name} returned ${rgba.length} bytes for an image of ` +
         `${width} × ${height} pixels`,
     );
   }
@@ -171,7 +171,7 @@ function listOf<T>(made: T[], name: string, of: string): T[] {
   if (!Array.isArray(made)) {
     throw new PdfError(
       "invalid-use",
-      `The plugin ${name} has to give a list of ${of}${isPromise(made) ? ", and cannot be async" : ""}`,
+      `The plugin ${name} has to return a list of ${of}${isPromise(made) ? ", and cannot be async" : ""}`,
     );
   }
 
@@ -204,7 +204,7 @@ export class PluginSet {
                 if (words.join("") !== text) {
                   throw new PdfError(
                     "invalid-use",
-                    `The plugin ${name} changed the text while finding its words`,
+                    `The plugin ${name} changed the text when it split it into words`,
                   );
                 }
 
@@ -231,7 +231,7 @@ export class PluginSet {
             if (typeof Object(shaper).shape !== "function") {
               throw new PdfError(
                 "invalid-use",
-                `The createShaper() of the plugin ${plugin.name} has to give an object with shape()${isPromise(shaper) ? ", and cannot be async" : ""}`,
+                `The createShaper() of the plugin ${plugin.name} has to return an object with shape()${isPromise(shaper) ? ", and cannot be async" : ""}`,
               );
             }
 
@@ -256,7 +256,7 @@ export class PluginSet {
       if (isPromise(canDecode)) {
         throw new PdfError(
           "invalid-use",
-          `The canDecode() of the plugin ${name} cannot be async: it has to say at once if it knows an image`,
+          `The canDecode() of the plugin ${name} cannot be async. It has to return true or false directly`,
         );
       }
 

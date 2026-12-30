@@ -195,8 +195,8 @@ function matrixOf(transform: Matrix | undefined, reporter: Reporter): Matrix {
 
   reportValue(
     reporter,
-    "The transform has to be a Matrix, such as Matrix.scale(2, 1), or Matrix.from() for a list of six numbers",
-    ". It is as without it",
+    "The transform has to be a Matrix, such as Matrix.scale(2, 1). For a list of six numbers, use Matrix.from()",
+    ". Kradat ignores it",
   );
 
   return Matrix.identity;
@@ -225,7 +225,7 @@ function clipOf(
       throw error;
     }
 
-    context.report(error, [error.message], ". Nothing is cut off");
+    context.report(error, [error.message], ". Kradat cuts nothing off");
 
     return undefined;
   }

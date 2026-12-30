@@ -250,7 +250,7 @@ describe("adding annotations", () => {
       // Apps without TypeScript do that
       updateAnnotation(item as PdfLink, { target: { url: "https://example.com" } }),
     );
-    expect(told).toEqual(["Only a link can lead to somewhere, not a Text"]);
+    expect(told).toEqual(["Only a link can have a target, not a Text"]);
     expect(getAnnotations(page).map(({ target }) => target?.url)).toEqual([
       ...["https://example.com", "https://example.com", undefined],
     ]);
@@ -625,7 +625,7 @@ describe("text boxes", () => {
     // The font has none of these letters
     updateAnnotation(thai, { contents: "No" });
     expect(told).toEqual([
-      "A text box has another font now, because the one in the file does not have all letters for it",
+      "A text box has another font now, because the font in the file does not have all letters of the new text",
     ]);
     expect(drawnIn(again)).toContain("No");
   });
@@ -708,7 +708,7 @@ describe("text boxes", () => {
     expect(told).toEqual([]);
     updateAnnotation(box, { contents: "Two one" });
     expect(told).toEqual([
-      "All words of a text box have the same look now, because nobody can say which of the new ones had another one",
+      "All words of a text box have the same look now, because Kradat cannot know which words had another look",
     ]);
     updateAnnotation(box, { contents: "One" });
     expect(told).toHaveLength(1);
@@ -751,7 +751,7 @@ describe("text boxes", () => {
     updateAnnotation(getAnnotations(again.pages[0])[1], { contents: `${long}, and longer` });
     expect(told).toHaveLength(3);
     expect(told[2]).toBe(
-      "A text box is too small for its text, so that viewers do not show the end",
+      "A text box is too small for its text, so viewers do not show the end of the text",
     );
   });
 });
@@ -1174,8 +1174,8 @@ describe("changing annotations", () => {
 
     removeAnnotation(note.page, note);
 
-    expect(() => addReply(link, "Yes")).toThrow("A link cannot have answers");
-    expect(() => addReply(note, "Yes")).toThrow("not on the page anymore");
+    expect(() => addReply(link, "Yes")).toThrow("A link cannot have replies");
+    expect(() => addReply(note, "Yes")).toThrow("The comment was removed from its page");
   });
 
   it("can have a file", () => {

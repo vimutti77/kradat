@@ -106,7 +106,7 @@ export function loadSvg(file: string | Uint8Array | ArrayBuffer): Svg {
   if (root?.name !== "svg") {
     throw new PdfError(
       "invalid-file",
-      `Not an SVG file${text.includes("<") ? "" : ". It needs what is in the file, and not its name"}`,
+      `This is not an SVG file${text.includes("<") ? "" : ". Pass the contents of the file, and not its name"}`,
     );
   }
 
@@ -117,7 +117,7 @@ function decode(file: Uint8Array | ArrayBuffer): string {
   const bytes = plainBytes(file);
 
   if (bytes[0] === 0x1f && bytes[1] === 0x8b) {
-    throw new PdfError("invalid-file", "The SVG file is compressed (.svgz). Unpack it first");
+    throw new PdfError("invalid-file", "The SVG file is compressed (.svgz). Decompress it first");
   }
 
   const start = String.fromCharCode(...bytes.subarray(0, 200));

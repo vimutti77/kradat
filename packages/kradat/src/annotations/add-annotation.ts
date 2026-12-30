@@ -51,14 +51,14 @@ export function addAnnotation<A extends PdfAnnotation>(
   const box = page.isRemoved
     ? new PdfError(
         "invalid-use",
-        "The page is not in the document anymore, so nothing can be on it",
+        "The page was removed from the document, so nothing can be added to it",
       )
     : place instanceof PdfError
       ? place
       : checkPlace(place);
 
   if (box instanceof PdfError) {
-    context.report(box, [box.message], ". It is not added to the page");
+    context.report(box, [box.message], ". Kradat leaves it out");
 
     return annotation;
   }

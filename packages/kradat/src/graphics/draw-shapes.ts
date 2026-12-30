@@ -153,7 +153,11 @@ function outlineOf({ context }: Canvas, path: string): (writer: PathWriter) => v
 
       if (!isKnown) {
         isKnown = true;
-        context.report(error, [error.message], ". It is drawn up to there, as in browsers");
+        context.report(
+          error,
+          [error.message],
+          ". Kradat draws the path up to there, as browsers do",
+        );
       }
     }
   };
@@ -256,15 +260,23 @@ function addPattern(
   const { pattern: draw, width, height, x = 0, y = 0 } = optionsOf(pattern, context);
 
   if (typeof draw !== "function") {
-    reportValue(context, "A pattern needs a function that draws it", ". It is left out");
+    reportValue(
+      context,
+      "A pattern needs a function that draws it",
+      ". Kradat leaves the pattern out",
+    );
 
     return undefined;
   }
 
   if (!(width > 0 && height > 0 && width < Infinity && height < Infinity)) {
-    const message = `A pattern cannot be ${width} × ${height} large`;
+    const message = `A pattern cannot be ${width} × ${height}`;
 
-    context.report(new PdfError("invalid-use", message), [message], ". It is left out");
+    context.report(
+      new PdfError("invalid-use", message),
+      [message],
+      ". Kradat leaves the pattern out",
+    );
 
     return undefined;
   }

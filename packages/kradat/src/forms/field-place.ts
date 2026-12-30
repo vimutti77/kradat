@@ -112,11 +112,11 @@ export function addFieldPlace(
 
   // Each place would show that it is signed, although nobody has seen the others
   if (field.type === "signature") {
-    throw new PdfError("invalid-use", "A field for a signature can only be at one place");
+    throw new PdfError("invalid-use", "A signature field can only be in one place");
   }
 
   if (!form.index.nodes.has(node)) {
-    throw new PdfError("invalid-use", `The field "${field.name}" was removed`);
+    throw new PdfError("invalid-use", `The field "${field.name}" was removed from the document`);
   }
 
   checkPosition(form, { page, x, y, width, height, tag });

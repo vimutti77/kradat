@@ -10,7 +10,7 @@ import type { Matrix } from "./matrix";
 /** Something has no place, usually because of a calculation with something undefined. */
 export class PlaceError extends PdfError {
   constructor(value: number) {
-    super("invalid-use", `Not a position or size: ${value}`);
+    super("invalid-use", `A position or a size cannot be ${value}`);
   }
 }
 
@@ -132,7 +132,7 @@ export class ContentWriter {
   /** Add a value, as an operand of the operator that comes next. */
   value(value: PdfValue): this {
     serialize(this.buffer, value, () => {
-      throw new TypeError("Content cannot refer to objects");
+      throw new TypeError("Page content cannot contain references to objects");
     });
     this.buffer.push(0x20);
 

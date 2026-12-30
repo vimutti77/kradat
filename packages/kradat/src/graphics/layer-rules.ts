@@ -40,7 +40,11 @@ export function hasLayer(
   outcome: string,
 ): boolean {
   if (!isLayer(ref)) {
-    reportValue(context, "Not a layer: it has to be what addLayer() or getLayer() gives", outcome);
+    reportValue(
+      context,
+      "This is not a layer. Pass what addLayer() or getLayer() returns",
+      outcome,
+    );
 
     return false;
   }
@@ -50,7 +54,7 @@ export function hasLayer(
   }
 
   if (ref.value === null) {
-    const message = "The layer is not in the document anymore";
+    const message = "The layer was removed from the document";
 
     // A drawing that is left out is something else than a layer that stays as it is
     context.report(new PdfError("invalid-use", message), [message + outcome], outcome);

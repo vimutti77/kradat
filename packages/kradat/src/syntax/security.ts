@@ -92,7 +92,7 @@ function writePermissions(permissions: Permissions = {}): number {
     if (isAllowed === false) {
       bits &= ~bit;
     } else if (isAllowed !== true && isAllowed !== undefined) {
-      throw new PdfError("invalid-use", `The permission "${name}" is either true or false`);
+      throw new PdfError("invalid-use", `The permission "${name}" has to be true or false`);
     }
   }
 
@@ -369,7 +369,7 @@ export class Security {
     if (dict.name("Filter") !== "Standard" || version < 1 || version > 5 || revision > 6) {
       throw new PdfError(
         "unsupported",
-        `The document is protected in a way that kradat does not know: ${dict.name("Filter")}, version ${version}`,
+        `The document has a protection that Kradat does not support: ${dict.name("Filter")}, version ${version}`,
       );
     }
 
@@ -434,7 +434,7 @@ export class Security {
     if (!hasUser && permissions === writePermissions()) {
       throw new PdfError(
         "invalid-use",
-        "Everyone could open the document and do everything with it. It needs a userPassword, or permissions that are false",
+        "This would not protect the document, because everybody could open and change it. Use a userPassword, or set permissions to false",
       );
     }
 

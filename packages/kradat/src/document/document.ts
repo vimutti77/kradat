@@ -136,7 +136,7 @@ export class PdfDocument {
     if (!tags) {
       throw new PdfError(
         "invalid-use",
-        "The document has no tags. Make it with createPdf({ tagged: true })",
+        "The document has no tags. Create it with createPdf({ tagged: true })",
       );
     }
 

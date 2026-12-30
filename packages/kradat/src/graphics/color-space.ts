@@ -197,7 +197,7 @@ export function readColorSpace(
 }
 
 const damaged = (name = "none"): PdfError =>
-  new PdfError("invalid-file", `The PDF file does not tell the colors of a picture: ${name}`);
+  new PdfError("invalid-file", `The PDF file does not define the colors of an image: ${name}`);
 
 function iccSpace(
   value: PdfValue | undefined,

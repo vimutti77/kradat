@@ -65,7 +65,7 @@ export class TrueTypeFont implements FontFile {
     if (this.tables.has("CFF2")) {
       throw new PdfError(
         "unsupported",
-        "This font has many looks, in the format CFF2. Choose one of them first, " +
+        "This is a variable font in the format CFF2. Choose one of its styles first, " +
           "as in loadFont(extractStaticFont(file, { wght: 700 }))",
       );
     }
@@ -73,7 +73,7 @@ export class TrueTypeFont implements FontFile {
     if (missing.length) {
       throw new PdfError(
         "invalid-file",
-        `The font file is damaged or incomplete: it has no complete table ${missing.join(", ")}`,
+        `The font file is damaged or incomplete. These tables are missing or too short: ${missing.join(", ")}`,
       );
     }
   }

@@ -38,7 +38,7 @@ export function prepareValue(
   const wrong = (expected: string) =>
     new PdfError(
       "invalid-use",
-      `The field "${field.name}" is a ${field.type}: give it ${expected}`,
+      `The field "${field.name}" is a ${field.type}. Its value has to be ${expected}`,
     );
 
   if (typeof value === "number") {
@@ -72,7 +72,7 @@ export function prepareValue(
 
     case "list":
       if (typeof value === "boolean" || typeof value === "number") {
-        throw wrong("a text, or a list of them");
+        throw wrong("a text or a list of texts");
       }
 
       return prepareChoices(
@@ -127,7 +127,7 @@ function prepareText(field: PdfTextField, value: string, look: NewLook | undefin
   if (!isSame && maxLength !== undefined && Array.from(text).length > maxLength) {
     throw new PdfError(
       "invalid-use",
-      `The field "${field.name}" has room for ${maxLength} characters, not ${Array.from(text).length}`,
+      `The field "${field.name}" can have up to ${maxLength} characters, not ${Array.from(text).length}`,
     );
   }
 

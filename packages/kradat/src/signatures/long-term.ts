@@ -229,7 +229,7 @@ function problemWith(check: SignatureCheck, isDated: boolean): PdfError | undefi
     if (problem === "revocation-unknown") {
       throw new PdfError(
         "network",
-        `${what} cannot be extended: no authority says that the certificates were not revoked`,
+        `${what} cannot be extended, because no authority confirms that the certificates were not revoked`,
       );
     }
 
@@ -263,7 +263,7 @@ export async function evidenceForTimestamp(
   const { certificate, certificates } = await checkTimestamp(token, data);
 
   if (!certificate) {
-    throw new PdfError("network", "The timestamp server has not sent its certificate");
+    throw new PdfError("network", "The timestamp server did not send its certificate");
   }
 
   return trustedCertificates.some(known => isSameCertificate(known, certificate))
@@ -292,7 +292,10 @@ export async function collectEvidence(
     }
 
     if (certificates.length > MAX_ISSUERS) {
-      throw new PdfError("invalid-use", `Too many vouch for "${certificate.name}"`);
+      throw new PdfError(
+        "invalid-use",
+        `The chain of certificates that confirm "${certificate.name}" is too long`,
+      );
     }
 
     const issuer = await findIssuer(own, known, send);
@@ -301,7 +304,7 @@ export async function collectEvidence(
       if (own === certificate) {
         throw new PdfError(
           "invalid-use",
-          `The certificate of "${own.issuerName}" is missing, which vouches for "${own.name}"`,
+          `The certificate of "${own.issuerName}" is missing, which confirms the certificate of "${own.name}"`,
         );
       }
 
@@ -318,7 +321,7 @@ export async function collectEvidence(
           "invalid-use",
           answer
             ? `The certificate of "${own.name}" was revoked`
-            : `The certificate of "${own.name}" does not say who knows if it was revoked`,
+            : `The certificate of "${own.name}" has no address to ask if it was revoked`,
         );
       }
 

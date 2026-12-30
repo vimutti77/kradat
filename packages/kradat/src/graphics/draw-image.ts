@@ -73,7 +73,7 @@ function tryToLoad({ context }: Canvas, file: Uint8Array | ArrayBuffer): PdfImag
       throw error;
     }
 
-    context.report(error, [error.message], ". The image is left out");
+    context.report(error, [error.message], ". Kradat leaves the image out");
 
     return undefined;
   }

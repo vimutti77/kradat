@@ -59,9 +59,9 @@ function knownOf(pdf: PdfDocument, standards: readonly PdfStandard[]): PdfStanda
     const rules = rulesOf(standard);
 
     if (!rules) {
-      broken.push({ standard, problems: [`Kradat can only make ${STANDARDS.join(", ")}`] });
+      broken.push({ standard, problems: [`Kradat can only create ${STANDARDS.join(", ")}`] });
     } else if (rules.archive && standard !== archive) {
-      const problem = `A document can only be one kind of PDF/A, and ${archive} comes first`;
+      const problem = `A document can only follow one version of PDF/A, and the list already has ${archive}`;
 
       broken.push({ standard, problems: [problem] });
     } else {
@@ -72,7 +72,7 @@ function knownOf(pdf: PdfDocument, standards: readonly PdfStandard[]): PdfStanda
   if (broken.length > 0) {
     const error = standardError(broken);
 
-    pdf.context.report(error, [error.message], "\nThe file will not say that it is");
+    pdf.context.report(error, [error.message], "\nThe file will not say that it does");
   }
 
   return known;

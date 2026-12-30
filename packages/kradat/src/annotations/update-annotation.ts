@@ -23,7 +23,7 @@ export interface AnnotationChanges<T extends AnnotationType = AnnotationType> {
   target?: OnlyFor<"Link", T, LinkTarget> | undefined;
 }
 
-const AS_BEFORE = ". It stays as it was";
+const AS_BEFORE = ". Kradat keeps the old value";
 
 const KINDS: { readonly [name in keyof AnnotationChanges]-?: ChangeKind } = {
   contents: "text or nothing",
@@ -113,7 +113,7 @@ function prepareLink({ type, page }: PdfAnnotation, target: LinkTarget) {
     return prepareTarget(target, page.context, AS_BEFORE);
   }
 
-  reportValue(page.context, `Only a link can lead to somewhere, not a ${type}`, AS_BEFORE);
+  reportValue(page.context, `Only a link can have a target, not a ${type}`, AS_BEFORE);
 
   return undefined;
 }

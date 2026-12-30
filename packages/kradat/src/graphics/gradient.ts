@@ -126,7 +126,13 @@ export class DocumentGradients {
     const isLinear = gradient.linear !== undefined;
 
     if (!isLinear) {
-      wordOf(REACHES, gradient.to, "`to` of a gradient", this.context, ". It is sides instead");
+      wordOf(
+        REACHES,
+        gradient.to,
+        "`to` of a gradient",
+        this.context,
+        ". Kradat uses sides instead",
+      );
     }
 
     const focus = isLinear ? undefined : this.focusOf(gradient.focus);
@@ -240,13 +246,13 @@ export class DocumentGradients {
     }
 
     // On the edge, there would be nothing on one side of it (8.7.4.5.4)
-    const message = `The focus of a gradient is inside of its circle, not at ${x}, ${y}`;
+    const message = `The focus of a gradient has to be inside its circle, and cannot be at ${x}, ${y}`;
     const scale = 0.99 / distance;
 
     this.context.report(
       new PdfError("invalid-use", message),
       [message],
-      ". It is at the next place that it can have",
+      ". Kradat uses a point inside the circle instead",
     );
 
     return Number.isFinite(scale) && scale > 0 ? [x * scale, y * scale] : [0, 0];
@@ -257,8 +263,10 @@ export class DocumentGradients {
     if (given.length < 2) {
       reportValue(
         this.context,
-        "A gradient needs two colors or more",
-        given.length === 0 ? ". It is left out" : ". It has the same color everywhere",
+        "A gradient needs at least two colors",
+        given.length === 0
+          ? ". Kradat leaves the gradient out"
+          : ". The whole area has the same color",
       );
 
       if (given.length === 0) {
@@ -296,10 +304,10 @@ export class DocumentGradients {
         this.context.report(
           new PdfError(
             "invalid-use",
-            `The places of colors go up from 0 to 1, but there is ${at} in this gradient`,
+            `The positions of the colors in a gradient go up from 0 to 1, but one of them is ${at}`,
           ),
-          ["places of colors"],
-          ". The color is at the next place that it can have",
+          ["positions of colors"],
+          ". Kradat uses the nearest possible position",
         );
       }
 
@@ -321,12 +329,12 @@ export class DocumentGradients {
 
     // Black ink alone makes the same gray
     if (count === 4 && others.some(color => color.some(value => value !== color[0]))) {
-      const message = "A gradient with colors for printing has other ones too";
+      const message = "A gradient has both CMYK colors and other colors";
 
       this.context.warn(
         new PdfError("invalid-use", message),
         [message],
-        ". They are made with ink, and can look different from the same color elsewhere",
+        ". Kradat converts the others to CMYK, so they can look different from the same color elsewhere",
       );
     }
 

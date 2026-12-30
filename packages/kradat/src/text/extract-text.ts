@@ -46,12 +46,12 @@ export function extractText(page: PdfPage, options: ExtractTextOptions = {}): Pa
   );
 
   if (!isComplete) {
-    const message = "A page has too many gaps in its text to look for columns in all of them";
+    const message = "The text of a page has too many gaps to look for columns in all of them";
 
     context.warn(
       new PdfError("unsupported", message),
       [message],
-      ". Kradat reads the rest row by row, as a table. With detectColumns: false, it does that for all of the page",
+      ". Kradat reads the rest row by row, as a table. With detectColumns: false, it does that for the whole page",
     );
   }
 
@@ -95,8 +95,8 @@ export function findText(
   if (typeof query !== "string" && !(query instanceof RegExp)) {
     reportValue(
       from instanceof PageText ? reporterOf() : from.context,
-      `Nobody can look for ${whatIs(query)}, only for a text or a regular expression`,
-      ". Nothing is found",
+      `The query has to be a text or a regular expression, and cannot be ${whatIs(query)}`,
+      ". Kradat finds nothing",
     );
 
     return [];

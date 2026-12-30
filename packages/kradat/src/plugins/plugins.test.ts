@@ -65,7 +65,7 @@ describe("PluginSet", () => {
     ]);
 
     expect(() => plugins.wordFinders[0].findWords("abc")).toThrow("bad one");
-    expect(() => plugins.decodeImage(new Uint8Array(1))).toThrow("bad one gave 4 bytes");
+    expect(() => plugins.decodeImage(new Uint8Array(1))).toThrow("bad one returned 4 bytes");
   });
 
   // Each of these was an error of JavaScript that did not name the plugin, or an image without a size
@@ -77,7 +77,9 @@ describe("PluginSet", () => {
     const pixels = { width: 1, height: 1, rgba: new Uint8Array(4) };
 
     for (const made of [undefined, {}, { ...pixels, rgba: undefined }, { ...pixels, width: 0.5 }]) {
-      expect(() => decoderOf(made).decodeImage(new Uint8Array(1))).toThrow("bad one gave no image");
+      expect(() => decoderOf(made).decodeImage(new Uint8Array(1))).toThrow(
+        "bad one returned no image",
+      );
     }
 
     expect(() => decoderOf(Promise.resolve(pixels)).decodeImage(new Uint8Array(1))).toThrow(
@@ -97,10 +99,10 @@ describe("PluginSet", () => {
     )[0].owner!;
 
     expect(() => others.wordFinders[0].findWords("a")).toThrow(
-      "bad one has to give a list of words, and cannot be async",
+      "bad one has to return a list of words, and cannot be async",
     );
     expect(() => shaper.shape("a", {}, "ltr", { before: "", after: "" })).toThrow(
-      "bad one has to give a list of glyphs",
+      "bad one has to return a list of glyphs",
     );
   });
 
@@ -112,7 +114,7 @@ describe("PluginSet", () => {
       const plugins = new PluginSet([{ name: "bad one", createShaper: () => made as never }]);
 
       expect(() => plugins.shaperRuns("a", font)).toThrow(
-        "The createShaper() of the plugin bad one has to give an object with shape()",
+        "The createShaper() of the plugin bad one has to return an object with shape()",
       );
     }
 
@@ -157,8 +159,8 @@ describe("PluginSet", () => {
     expect(pluginsOf([...early, plugin], reporter)).toEqual([plugin]);
     expect(pluginsOf(plugin as never, reporter)).toEqual([]);
     expect(told).toEqual([
-      "Not a plugin yet: put await before what makes it, such as harfbuzz()",
-      "Not a plugin yet: call the function that makes it, such as thaiBreak()",
+      "This is not a plugin yet: write await before the function that makes it, as in await harfbuzz()",
+      "This is not a plugin yet: call the function that makes it, as in thaiBreak()",
       "The plugins have to be a list, and cannot be of the type object",
     ]);
   });

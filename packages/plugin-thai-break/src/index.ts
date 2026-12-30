@@ -27,14 +27,14 @@ export function thaiBreak({ words = [] }: ThaiBreakOptions = {}): PdfPlugin {
   if (typeof words !== "object" || words === null) {
     throw new PdfError(
       "invalid-use",
-      `The words have to be a list, and not ${JSON.stringify(words)}`,
+      `The words have to be a list, and cannot be ${JSON.stringify(words)}`,
     );
   }
 
   const more = [...words];
 
   if (!more.every(word => typeof word === "string")) {
-    throw new PdfError("invalid-use", "Only texts can be words");
+    throw new PdfError("invalid-use", "The words have to be texts");
   }
 
   let tokenizer: Tokenizer | undefined;

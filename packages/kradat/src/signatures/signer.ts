@@ -79,7 +79,7 @@ async function importKey(bytes: Uint8Array): Promise<CryptoKey> {
         : undefined;
 
   if (!algorithm) {
-    throw new PdfError("unsupported", `This kind of key cannot sign here (${type})`);
+    throw new PdfError("unsupported", `Kradat cannot sign with this type of key (${type})`);
   }
 
   try {
@@ -117,5 +117,5 @@ function algorithmOf({ algorithm }: CryptoKey): SignatureAlgorithm {
     throw new PdfError("unsupported", `Signatures with ${used} are not safe`);
   }
 
-  throw new PdfError("unsupported", `A key for ${name} cannot sign here`);
+  throw new PdfError("unsupported", `Kradat cannot sign with a key for ${name}`);
 }

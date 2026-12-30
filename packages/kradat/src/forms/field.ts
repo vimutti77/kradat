@@ -227,7 +227,7 @@ export function checkThere(field: PdfField): void {
   if (!index.nodes.has(node)) {
     reportValue(
       objects.context,
-      `The field "${name}" is not in the document anymore`,
+      `The field "${name}" was removed from the document`,
       ". Nobody will see the change",
     );
   }

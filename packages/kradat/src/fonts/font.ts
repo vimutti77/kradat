@@ -105,7 +105,10 @@ export function loadFont(file: Uint8Array | ArrayBuffer, options: LoadFontOption
   const bytes = plainBytes(file);
 
   if (!isSfnt(bytes)) {
-    throw new PdfError("invalid-file", "Not a font file in the format TTF, OTF, TTC or WOFF");
+    throw new PdfError(
+      "invalid-file",
+      "This is not a font file in the format TTF, OTF, TTC or WOFF",
+    );
   }
 
   const font = TrueTypeFont.read(bytes, options.face);
@@ -136,7 +139,7 @@ export function getStandardFont(name: StandardFontName): Font {
 export function fontFrom(
   choice: FontChoice,
   reporter: Reporter,
-  outcome = ". It is as without it",
+  outcome = ". Kradat ignores it",
 ): Font | undefined {
   if (choice instanceof Font) {
     return choice;
@@ -150,7 +153,7 @@ export function fontFrom(
 
   reportValue(
     reporter,
-    "Not a font. loadFont() makes one of the bytes of a file, and standard fonts have names",
+    "This is not a font. Pass the result of loadFont(), or the name of a standard font",
     outcome,
   );
 
@@ -176,10 +179,10 @@ export function fontsFrom(
   }
 
   if (choice.length === 0) {
-    reportValue(reporter, "The list of fonts is empty", ". It is as without it");
+    reportValue(reporter, "The list of fonts is empty", ". Kradat ignores it");
   }
 
-  return choice.flatMap(item => fontFrom(item, reporter, ". The others are used") ?? []);
+  return choice.flatMap(item => fontFrom(item, reporter, ". Kradat uses the others") ?? []);
 }
 
 /** A font of a document, to write more with it. Undefined if that is not possible. */

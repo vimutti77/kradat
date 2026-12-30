@@ -3,6 +3,14 @@
 What is new in each version, for all packages. They always have the same version. Until version 1.0, the API can
 still change, and this says what you have to change then.
 
+## Unreleased
+
+### Changed
+
+- The messages of errors and warnings are easier to understand. They name the option and its value, say how to fix the problem, and say
+  what Kradat does instead in production. If your app compares the text of a message, compare the `code` of the `PdfError` instead.
+  The codes are the same as before.
+
 ## 0.5.0
 
 Properties are for reading now, and functions change what they say, so that there is one way for everything before version 1.0.

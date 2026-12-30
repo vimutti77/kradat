@@ -171,7 +171,9 @@ describe("levels", () => {
 
     expect(await attempt({ level: "B-T" })).toContain("level B-T needs a timestamp");
     expect(await attempt({ level: "B-LTA" })).toContain("level B-LTA needs a timestamp");
-    expect(await attempt({ level: "B-B", timestamp })).toContain("level B-B has no timestamp");
+    expect(await attempt({ level: "B-B", timestamp })).toContain(
+      "level B-B cannot have a timestamp",
+    );
     // Without types, it would be B-T, and somebody finds that out years later
     expect(await attempt({ level: "LTA" as SignatureLevel, timestamp })).toContain(
       'There is no level "LTA"',
@@ -223,7 +225,7 @@ describe("levels", () => {
     // Nobody should sign it again then
     expect(await problem(attempt)).toBe(
       "network: The document is signed, but the timestamp for all of it is missing: " +
-        "The timestamp server does not answer with a timestamp",
+        "The timestamp server did not return a timestamp",
     );
     expect((await check(savePdf(pdf))).map(({ isTrusted }) => isTrusted)).toEqual([true]);
   });
@@ -311,7 +313,7 @@ describe("signing for a long term", () => {
       'invalid-use: The certificate of "mali" was revoked',
     );
     expect(await attempt({ [list]: mali.certificate.bytes })).toContain(
-      `network: ${list} has nothing`,
+      `network: ${list} did not return a trusted answer`,
     );
     // A list without anything in it
     expect(await attempt({ [list]: Uint8Array.of(0x30, 2, 0x30, 0) })).toContain("network: ");
@@ -322,7 +324,7 @@ describe("signing for a long term", () => {
         {},
         { by: { ...noUrls, certificates: [noUrls, root].map(o => o.certificate) } },
       ),
-    ).toContain("does not say who knows");
+    ).toContain("has no address to ask");
     expect(pdf.isSigned).toBe(false);
     expect(pdf.catalog.has("DSS")).toBe(false);
   });
@@ -349,7 +351,7 @@ describe("signing for a long term", () => {
       await problem(() =>
         signFor("B-LT", send, { timestamp: clock(server, NOW, { isBare: true }) }),
       ),
-    ).toBe("network: The timestamp server has not sent its certificate");
+    ).toBe("network: The timestamp server did not send its certificate");
   });
 
   it("finds the right one among similar issuers", async () => {
@@ -377,7 +379,7 @@ describe("signing for a long term", () => {
     const { send } = await network(NOW);
 
     expect(await problem(() => signFor("B-LT", send, { by: { ...own, certificates } }))).toBe(
-      'invalid-use: Too many vouch for "mali"',
+      'invalid-use: The chain of certificates that confirm "mali" is too long',
     );
   });
 

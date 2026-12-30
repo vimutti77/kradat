@@ -50,9 +50,9 @@ export function setInfoEntry(pdf: PdfDocument, entry: InfoEntry): void {
  */
 export const getXmpProperties = (pdf: PdfDocument, namespace: string): Record<string, XmpValue> =>
   pdf.info.xmp?.getAll(namespace, name => {
-    const message = `The property "${name}" of the metadata is more than a text or a list of texts`;
+    const message = `The property "${name}" of the metadata is more complex than a text or a list of texts`;
 
-    pdf.context.warn(new PdfError("unsupported", message), [message], ". It is left out");
+    pdf.context.warn(new PdfError("unsupported", message), [message], ". Kradat leaves it out");
   }) ?? {};
 
 /**
@@ -98,7 +98,7 @@ export function updateXmpProperties(pdf: PdfDocument, properties: PropertySet): 
       "invalid-use",
       namespace === ""
         ? "The properties need a namespace"
-        : `The prefix ${prefix} belongs to the properties that every file can have`,
+        : `The prefix ${prefix} is reserved for the standard properties of a file`,
     );
   }
 

@@ -202,7 +202,7 @@ describe("saveSigned", () => {
     addTextField(pdf, { name: "text", page: pdf.pages[0], x: 0, y: 0, width: 80, height: 30 });
     await sign(pdf, { field: "once" });
 
-    expect((await failure(sign(pdf, { field: "once" }))).message).toContain("signed already");
+    expect((await failure(sign(pdf, { field: "once" }))).message).toContain("already signed");
     expect((await failure(sign(pdf, { field: "text" }))).message).toContain("is a text");
     expect((await failure(sign(createPdf()))).message).toContain("without pages");
   });
@@ -221,7 +221,7 @@ describe("saveSigned", () => {
     const tooLarge = await failure(sign(pdf, { size: 8 }));
 
     expect(tooLarge.code).toBe("too-large");
-    expect(tooLarge.message).toBe("The signature has 9 bytes, but there is only room for 8");
+    expect(tooLarge.message).toBe("The signature has 9 bytes, but there is only space for 8");
     expect(pdf.isSigned).toBe(false);
     expect(savePdf(pdf, { incremental: true })).toEqual(original);
     expect(pdf.context.objects.trailer.dict("Root")?.has("AcroForm")).toBe(false);
@@ -319,7 +319,7 @@ describe("saveSigned", () => {
     const changed = loadPdf(file);
 
     protectPdf(changed, { userPassword: "secret" });
-    expect((await failure(sign(changed))).message).toContain("would break the signatures");
+    expect((await failure(sign(changed))).message).toContain("would make its signatures invalid");
   });
 
   // Nobody heard that viewers show the signature as broken after that
@@ -332,7 +332,7 @@ describe("saveSigned", () => {
     expect(told).toEqual([]);
     savePdf(pdf, { incremental: false });
     expect(told).toEqual([
-      "The signatures of the document are not valid anymore, because all of it is written anew",
+      "The signatures of the document are no longer valid, because the whole document is saved as a new file",
     ]);
   });
 

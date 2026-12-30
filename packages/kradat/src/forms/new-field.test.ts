@@ -84,8 +84,8 @@ describe("new fields", () => {
     add("c.x");
     expect(names()).toEqual(["b", "a", "c.x"]);
     expect(getFields(reload(pdf)).map(({ name }) => name)).toEqual(names());
-    expect(() => add("a.x")).toThrow('has a field "a" already');
-    expect(() => add("c")).toThrow('has a field "c.x" already');
+    expect(() => add("a.x")).toThrow('already has a field "a"');
+    expect(() => add("c")).toThrow('already has a field "c.x"');
     expect(names()).toHaveLength(3);
   });
 
@@ -257,7 +257,7 @@ describe("new fields", () => {
     // The lines between the cells
     expect(contentOf(pdf, field).match(/ 20 l\nS/g)).toHaveLength(3);
     expect(() => addTextField(pdf, { name: "b", page, ...place }, { comb: true })).toThrow(
-      "A field with cells needs a maxLength",
+      "A field with `comb` needs a `maxLength`",
     );
   });
 
@@ -271,7 +271,7 @@ describe("new fields", () => {
 
       expect([field.maxLength, field.dict.has("MaxLen")]).toEqual([undefined, false]);
       expect(told.splice(0)).toEqual([
-        `The maxLength of a field is 1 or more, and a whole number, not ${maxLength}`,
+        `The maxLength of a field has to be a whole number of at least 1, and cannot be ${maxLength}`,
       ]);
       removeField(pdf, field);
     }
@@ -283,7 +283,7 @@ describe("new fields", () => {
       expect([field.comb, field.maxLength]).toEqual([false, 4]);
       // Bit 25 (table 228)
       expect((field.dict.number("Ff") ?? 0) & (1 << 24)).toBe(0);
-      expect(told.splice(0)).toEqual([`A field with "${other}" cannot have cells`]);
+      expect(told.splice(0)).toEqual([`A field with "${other}" cannot have "comb"`]);
     }
   });
 
@@ -420,12 +420,14 @@ describe("what new fields cannot be", () => {
 
     for (const name of ["a.b", "a", "a.b.c"]) {
       expect(() => addTextField(pdf, { name, page, ...place })).toThrow(
-        'The document has a field "a.b" already',
+        'The document already has a field "a.b"',
       );
     }
 
     for (const name of ["", "a.", ".a", "a..c"]) {
-      expect(() => addTextField(pdf, { name, page, ...place })).toThrow("Not a name for a field");
+      expect(() => addTextField(pdf, { name, page, ...place })).toThrow(
+        "The name of a field cannot be",
+      );
     }
 
     addTextField(pdf, { name: "a.bc", page, ...place });
@@ -456,7 +458,7 @@ describe("what new fields cannot be", () => {
     expect(() =>
       addDropdown(pdf, { name: "a.b", page, ...place, options }, { value: "c" }),
     ).toThrow('has no option "c"');
-    expect(() => addRadioGroup(pdf, { name: "a", options: [] })).toThrow("need values that differ");
+    expect(() => addRadioGroup(pdf, { name: "a", options: [] })).toThrow("different values");
     expect(() =>
       addRadioGroup(pdf, {
         name: "a",
@@ -465,7 +467,7 @@ describe("what new fields cannot be", () => {
           { page, ...place, value: "1" },
         ],
       }),
-    ).toThrow("need values that differ");
+    ).toThrow("different values");
 
     expect(getFields(pdf).length).toBe(0);
     expect(page.dict.has("Annots")).toBe(false);

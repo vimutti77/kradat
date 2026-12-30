@@ -30,7 +30,7 @@ export function savePdf(pdf: PdfDocument, options: SavePdfOptions = {}): Uint8Ar
   // There can be no other way, such as after `redact()`, and viewers show it to everybody. So it is no error
   if (!incremental && pdf.isSigned) {
     const message =
-      "The signatures of the document are not valid anymore, because all of it is written anew";
+      "The signatures of the document are no longer valid, because the whole document is saved as a new file";
 
     pdf.context.warn(new PdfError("invalid-use", message), [message]);
   }
@@ -86,14 +86,14 @@ export function writePdf(
   if (context.isCleaned) {
     throw new PdfError(
       "invalid-use",
-      "What was removed is still in the original file, so the whole document has to be written anew",
+      "What you removed is still in the original file, so save the whole document as a new file, without `incremental: true`",
     );
   }
 
   if (security !== objects.security) {
     throw new PdfError(
       "invalid-use",
-      "The protection has changed, so the whole document has to be written anew",
+      "The protection has changed, so save the whole document as a new file, without `incremental: true`",
     );
   }
 

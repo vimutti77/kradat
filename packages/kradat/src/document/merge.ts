@@ -89,7 +89,7 @@ export function mergePdfs(
 
     updatePdf(pdf, { direction });
   } else if (directions.has("rtl")) {
-    warnOfDifferent(pdf, "direction", "none, which is from left to right");
+    warnOfDifferent(pdf, "direction", "none, which means left to right");
   }
 
   const added = documents.map((document, i) =>
@@ -151,7 +151,7 @@ export function extractPages(
 
 /** Tell that nothing says it for all pages of the new document, because the others do not say the same. */
 function warnOfDifferent(pdf: PdfDocument, what: "language" | "direction", instead: string): void {
-  const message = `The documents do not have the same ${what}, so the new one has ${instead}. If one fits all pages, set it with updatePdf()`;
+  const message = `The documents do not have the same ${what}, so the new document has ${instead}. To set one for all pages, use updatePdf()`;
 
   pdf.context.warn(new PdfError("invalid-use", message), [message]);
 }

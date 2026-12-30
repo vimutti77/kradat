@@ -9,7 +9,7 @@ import {
 } from "./image-file";
 import type { PageImage } from "./page-image";
 
-const NO_COLOR = "\nThe file of the picture is black";
+const NO_COLOR = "\nThe image in the file is black";
 
 /**
  * Turn an image into a file that looks like the image on the page. JPEG images stay as they are in

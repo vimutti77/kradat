@@ -110,7 +110,7 @@ export function prepareTarget(
 function usableTarget(
   target: LinkTarget,
   context: Context,
-  outcome = ". It is as without it",
+  outcome = ". Kradat ignores it",
 ): LinkTarget | undefined {
   const usable = targetOf(target, context, outcome);
 
@@ -121,11 +121,11 @@ function usableTarget(
   const { page } = usable;
 
   if (page.ref.document !== context.objects) {
-    throw new PdfError("foreign-object", "The page that it leads to belongs to another document");
+    throw new PdfError("foreign-object", "The page of the target belongs to another document");
   }
 
   if (page.isRemoved) {
-    reportValue(context, "The page that it leads to is not in the document anymore", outcome);
+    reportValue(context, "The page of the target was removed from the document", outcome);
 
     return undefined;
   }
@@ -136,14 +136,14 @@ function usableTarget(
 /** What cannot be is left out: no document with such numbers can be saved. */
 function writePlace(place: Destination, context: Context): PdfValue[] {
   const { page, zoom } = place;
-  const fit = wordOf(FITS, place.fit, "fit of a place", context);
+  const fit = wordOf(FITS, place.fit, "fit of a target", context);
   const usable = { ...place, fit };
 
   for (const name of NUMBERS) {
     const value = place[name];
 
     if (value !== undefined && (!Number.isFinite(value) || (name === "zoom" && value <= 0))) {
-      reportValue(context, `The ${name} of a place cannot be ${value}`, ". It is as without it");
+      reportValue(context, `The ${name} of a target cannot be ${value}`, ". Kradat ignores it");
       usable[name] = undefined;
     }
   }
@@ -151,8 +151,8 @@ function writePlace(place: Destination, context: Context): PdfValue[] {
   if (fit !== undefined && zoom !== undefined) {
     reportValue(
       context,
-      `A place cannot have the fit "${fit}" and a zoom at the same time`,
-      ". Viewers keep the zoom that they have",
+      `A target cannot have both the fit "${fit}" and a zoom`,
+      ". Viewers keep their current zoom",
     );
     usable.fit = undefined;
     usable.zoom = undefined;
@@ -172,7 +172,7 @@ function checkTurned({ fit, x, y }: Destination, rotation: number, context: Cont
     return;
   }
 
-  const message = `On a page that is turned by ${rotation} degrees, a place with the fit "${fit}" cannot have ${isWide ? "a y" : "an x"}`;
+  const message = `On a page that is rotated by ${rotation} degrees, a target with the fit "${fit}" cannot have ${isWide ? "a y" : "an x"}`;
 
   context.warn(
     new PdfError("unsupported", message),

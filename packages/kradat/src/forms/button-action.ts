@@ -76,12 +76,12 @@ const newAction = (type: string, entries: Record<string, PdfValue | undefined>):
 export function writeAction(
   action: ButtonAction,
   context: DocumentContext,
-  outcome = ". Nothing happens when somebody presses it",
+  outcome = ". Nothing happens when somebody presses the button",
 ): PdfDict | undefined {
   if (typeof action !== "object" || action === null) {
     reportValue(
       context,
-      'An action of a button is an object, such as { url: "https://…" }',
+      'The action of a button has to be an object, such as { url: "https://…" }',
       outcome,
     );
 
@@ -94,7 +94,7 @@ export function writeAction(
 
   // Without its type, an address to send a form to would look like a link
   if (action.type === undefined) {
-    reportValue(context, "An action of a button cannot have undefined as its type", outcome);
+    reportValue(context, "The type of an action cannot be undefined", outcome);
 
     return undefined;
   }
@@ -110,7 +110,7 @@ export function writeAction(
 
   // Without names it is for all fields, and so would send or empty more than somebody wanted
   if (!areNames(action.fields)) {
-    reportValue(context, `The fields of "${action.type}" are a list of their names`, outcome);
+    reportValue(context, `The fields of "${action.type}" have to be a list of names`, outcome);
 
     return undefined;
   }
@@ -122,13 +122,14 @@ export function writeAction(
   const { url, fields } = action;
 
   if (typeof url !== "string" || url === "") {
-    reportValue(context, 'The url of "SubmitForm" is a text, such as "https://…"', outcome);
+    reportValue(context, 'The url of "SubmitForm" has to be a text, such as "https://…"', outcome);
 
     return undefined;
   }
 
   const format =
-    wordOf(FORMATS, action.format, "format of a form", context, ". It is FDF instead") ?? "FDF";
+    wordOf(FORMATS, action.format, "format of a form", context, ". Kradat uses FDF instead") ??
+    "FDF";
 
   return newAction("SubmitForm", {
     F: new PdfDict({ FS: PdfName.of("URL"), F: PdfString.ofText(plainUrl(url)) }),

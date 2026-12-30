@@ -43,7 +43,9 @@ describe("Files that cannot be drawn", () => {
 
   it("are an error during development", () => {
     // Tests count as that
-    expect(() => drawSvg(newPage(), { svg: "<html/>", x: 0, y: 0 })).toThrow("Not an SVG file");
+    expect(() => drawSvg(newPage(), { svg: "<html/>", x: 0, y: 0 })).toThrow(
+      "This is not an SVG file",
+    );
     expect(() => drawSvg(newPage(), { svg: MANY, x: 0, y: 0 })).toThrow("too many copies");
   });
 
@@ -86,7 +88,7 @@ describe("Parts that cannot be drawn", () => {
 
     return warnings.map(({ code, message }) =>
       `${code}: ${message}`.replace(
-        "unsupported: An SVG file has parts that cannot be drawn: ",
+        "unsupported: An SVG file has parts that Kradat cannot draw: ",
         "",
       ),
     );
@@ -116,8 +118,8 @@ describe("Parts that cannot be drawn", () => {
     }
 
     expect(warnings).toEqual([
-      'kradat: An SVG file has parts that cannot be drawn: filter "url(#blur)", foreignObject. ' +
-        "It is drawn without them",
+      'kradat: An SVG file has parts that Kradat cannot draw: filter "url(#blur)", foreignObject. ' +
+        "Kradat draws the image without them",
     ]);
   });
 
@@ -235,7 +237,9 @@ describe("drawSvg", () => {
     });
 
     expect(new Set(drawings).size).toBe(1);
-    expect(() => drawSvg(newPage(), { svg: "Hello", x: 0, y: 0 })).toThrow("Not an SVG file");
+    expect(() => drawSvg(newPage(), { svg: "Hello", x: 0, y: 0 })).toThrow(
+      "This is not an SVG file",
+    );
   });
 
   it("has a color for icons that have none", () => {

@@ -121,7 +121,7 @@ export function updateLayer(layer: PdfLayer, changes: LayerChanges): void {
   const given = changesOf(changes, KINDS, "a layer", context);
 
   // Without one, the layer is gone, and there is nothing to change
-  if (Object.keys(given).length > 0 && hasLayer(layer, context, ". Nothing is changed")) {
+  if (Object.keys(given).length > 0 && hasLayer(layer, context, ". Kradat changes nothing")) {
     change(layer, propertiesOf(context).dict("D")!, given);
   }
 }

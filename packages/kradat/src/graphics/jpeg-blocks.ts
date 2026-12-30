@@ -67,7 +67,7 @@ export const startsWith = (data: Uint8Array, text: string): boolean =>
   String.fromCharCode(...data.subarray(0, text.length)) === text;
 
 const damaged = (): PdfError =>
-  new PdfError("invalid-file", "A picture of the PDF file is a damaged JPEG file");
+  new PdfError("invalid-file", "An image in the PDF file is a damaged JPEG file");
 
 /** What a JPEG file has */
 export interface JpegBlocks {
@@ -134,7 +134,7 @@ export function readBlocks(file: Uint8Array, keepsAll = false): JpegBlocks {
     } else if (marker >= 0xc0 && marker <= 0xc2) {
       frame ??= readFrame(data, marker === 0xc2);
     } else if (marker > 0xc2 && marker <= 0xcf && marker !== 0xc8 && marker !== 0xcc) {
-      throw new PdfError("unsupported", "A JPEG file of a rare kind cannot be changed");
+      throw new PdfError("unsupported", "Kradat cannot change this rare kind of JPEG file");
     } else if (marker === 0xda) {
       if (!frame) {
         throw damaged();
@@ -226,7 +226,7 @@ function readFrame(data: Uint8Array, isProgressive: boolean): Frame {
   if (bits !== 8) {
     throw new PdfError(
       "unsupported",
-      `A JPEG file with ${bits} bits for a sample cannot be changed`,
+      `Kradat cannot change a JPEG file with ${bits} bits per sample`,
     );
   }
 
@@ -250,7 +250,7 @@ function readFrame(data: Uint8Array, isProgressive: boolean): Frame {
     unitsWide * across * unitsHigh * down * BLOCK;
 
   if (parts.reduce((sum, part) => sum + sizeOf(part), 0) > MAX_NUMBERS) {
-    throw new PdfError("too-large", `A picture has ${width} × ${height} pixels`);
+    throw new PdfError("too-large", `An image has ${width} × ${height} pixels`);
   }
 
   return {

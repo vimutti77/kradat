@@ -75,7 +75,7 @@ export function textBoxOf(
   if (before && before.fonts.length > 0 && own !== before.fonts && layout?.missing.length === 0) {
     tell(
       context,
-      "A text box has another font now, because the one in the file does not have all letters for it",
+      "A text box has another font now, because the font in the file does not have all letters of the new text",
     );
   }
 
@@ -263,12 +263,12 @@ const tell = (context: DocumentContext, message: string): void =>
 
 /** The whole text is in the file, and people can make the box larger. So it is no error. */
 export const tellTooSmall = (context: DocumentContext): void =>
-  tell(context, "A text box is too small for its text, so that viewers do not show the end");
+  tell(context, "A text box is too small for its text, so viewers do not show the end of the text");
 
 export const tellOneLook = (context: DocumentContext): void =>
   tell(
     context,
-    "All words of a text box have the same look now, because nobody can say which of the new ones had another one",
+    "All words of a text box have the same look now, because Kradat cannot know which words had another look",
   );
 
 /** Draw a text box with another text, in the look that the file says. */

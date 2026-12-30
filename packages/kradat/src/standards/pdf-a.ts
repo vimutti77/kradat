@@ -185,7 +185,7 @@ export class ContentChecker {
     }
 
     if (names?.has("AlternatePresentations") || catalog.has("Requirements")) {
-      this.report("it asks for something that not every viewer has");
+      this.report("it requires something that not every viewer has");
     }
 
     if (form?.has("XFA") || catalog.bool("NeedsRendering")) {
@@ -200,7 +200,7 @@ export class ContentChecker {
   /** 6.6.2.3 */
   private checkMetadata(): void {
     for (const name of this.document.describeProperties()) {
-      this.report(`its metadata has ${name}, and does not say what that is`);
+      this.report(`its metadata has ${name}, but no description of that property`);
     }
   }
 
@@ -236,7 +236,9 @@ export class ContentChecker {
       }
 
       if (config.has("AS")) {
-        this.report("some layers are shown on the screen, but not printed, or the other way");
+        this.report(
+          "some layers are shown on the screen, but not printed, or the other way around",
+        );
       }
     }
   }
@@ -322,7 +324,7 @@ export class ContentChecker {
     }
 
     if (dict.has("AA")) {
-      this.report("it does something by itself, such as when a page is opened");
+      this.report("it has an action that runs by itself, such as when a page is opened");
     }
   }
 
@@ -332,11 +334,11 @@ export class ContentChecker {
     const words = (dict.array("Alt") ?? []).filter((_, i) => i % 2 === 1).map(deref);
 
     if (!words.some(text => text instanceof PdfString && text.text.trim() !== "")) {
-      this.report("it has a video or a sound without words for it");
+      this.report("it has a video or a sound without alternative text");
     }
 
     if (!dict.has("CT")) {
-      this.report("it has a video or a sound, and does not say of which type the file is");
+      this.report("it has a video or a sound, but not the type of its file");
     }
   }
 
@@ -719,7 +721,7 @@ export class ContentChecker {
 
   private checkIntent(intent: PdfValue | undefined): void {
     if (intent instanceof PdfName && !INTENTS.has(intent.text)) {
-      this.reportForArchive(`it has an unknown way to change colors, ${intent.text}`);
+      this.reportForArchive(`it has an unknown rendering intent, ${intent.text}`);
     }
   }
 
@@ -837,13 +839,11 @@ export class ContentChecker {
     this.fonts.set(dict, used);
 
     if (isVisible && !isDrawing && !hasFile(dict)) {
-      this.report(
-        `${nameOf(font)} is not in the file. Draw the text with one that loadFont() gives`,
-      );
+      this.report(`${nameOf(font)} is not embedded. Draw the text with a font from loadFont()`);
     } else if (isVisible && !isDrawing && !font.file) {
       this.report(`${nameOf(font)} is damaged`);
     } else if (isVisible && !isDrawing && !hasUsualEncoding(dict)) {
-      this.report(`${nameOf(font)} says in an unusual way which letters its codes are`);
+      this.report(`${nameOf(font)} has an unusual encoding`);
     }
 
     for (const { bytes } of strings) {
@@ -858,7 +858,7 @@ export class ContentChecker {
           PRIVATE.test(glyph.text ?? "")
         ) {
           this.report(
-            `${nameOf(font)} has signs that only it knows. PDF/A-${this.rules.archive}u allows them`,
+            `${nameOf(font)} has characters from the private use area of Unicode, which have no fixed meaning. PDF/A-${this.rules.archive}u allows them`,
           );
         }
       }
@@ -900,9 +900,9 @@ export class ContentChecker {
     visible.add(code);
 
     if (!font.shows(code, size)) {
-      this.report(`${nameOf(font)} does not have all letters that are drawn with it`);
+      this.report(`${nameOf(font)} does not have all letters of the text`);
     } else if (!font.vertical && Math.abs(font.widthInFile(code)! - glyph.advance) > 1) {
-      this.report(`${nameOf(font)} has other widths than the file says`);
+      this.report(`${nameOf(font)} has other widths in the font file than in the document`);
     }
   }
 

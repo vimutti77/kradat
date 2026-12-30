@@ -122,7 +122,7 @@ export async function loadP12(file: Uint8Array | ArrayBuffer, password: string):
 }
 
 const unsupported = (what: string): PdfError =>
-  new PdfError("unsupported", `The .p12 file uses ${what}, which kradat cannot read`);
+  new PdfError("unsupported", `The .p12 file uses ${what}, which Kradat cannot read`);
 
 const wrongPassword = (): PdfError =>
   new PdfError("password", "The password of the .p12 file is wrong");
@@ -131,7 +131,7 @@ const iterationsIn = (value: Asn1 | undefined): number => {
   const count = value?.integer ?? 1;
 
   if (count > MAX_ITERATIONS) {
-    throw unsupported(`${count} rounds to make a key`);
+    throw unsupported(`${count} iterations to derive a key`);
   }
 
   return count;

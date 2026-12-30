@@ -101,7 +101,7 @@ export function redact(
   if (!target?.context) {
     throw new PdfError(
       "invalid-use",
-      "redact() needs the document or the page first. Nothing was removed",
+      "The first argument of redact() has to be a document or a page. Nothing was removed",
     );
   }
 
@@ -156,7 +156,7 @@ function pageOf(target: PdfDocument | PdfPage, area: Area): PdfPage {
   if (typeof area !== "object" || area === null) {
     throw new PdfError(
       "invalid-use",
-      `Not an area of a page: ${whatIs(area)}. Nothing was removed`,
+      `The area has to be an object, and cannot be ${whatIs(area)}. Nothing was removed`,
     );
   }
 
@@ -266,7 +266,7 @@ function placeOf(area: Area): Place {
     if (!numbers.every(number => Number.isFinite(number))) {
       throw new PdfError(
         "invalid-use",
-        `Not an area of a page, with the corners ${numbers.join(" ")}. Nothing was removed`,
+        `The area has invalid corners: ${numbers.join(" ")}. Nothing was removed`,
       );
     }
   }

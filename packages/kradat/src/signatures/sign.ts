@@ -101,7 +101,7 @@ export async function sign(
   if (!KEY_TYPES[signer.algorithm.name].includes(certificate.publicKey.at(0).at(0).oid)) {
     throw new PdfError(
       "invalid-use",
-      `The certificate of "${certificate.name}" is not for a key for ${signer.algorithm.name}`,
+      `The certificate of "${certificate.name}" does not belong to a key for ${signer.algorithm.name}`,
     );
   }
 
@@ -113,7 +113,7 @@ export async function sign(
     // Without one, nobody could tell later if it was made before the certificate has expired, or was revoked
     throw new PdfError(
       "invalid-use",
-      `A signature of the level ${level} ${level === "B-B" ? "has no" : "needs a"} timestamp`,
+      `A signature of the level ${level} ${level === "B-B" ? "cannot have a" : "needs a"} timestamp`,
     );
   }
 
@@ -194,8 +194,8 @@ async function makeSignature(data: Uint8Array, signer: Signer): Promise<Uint8Arr
   if ((await fitsKey(publicKey, signer.algorithm, signature, data)) === false) {
     throw new PdfError(
       "invalid-use",
-      `The signature does not fit the certificate of "${name}". It is that of another key, or ` +
-        "something else was signed, such as a hash of the bytes",
+      `The signature does not match the certificate of "${name}". It was made with another key, or for ` +
+        "something else, such as a hash of the bytes",
     );
   }
 

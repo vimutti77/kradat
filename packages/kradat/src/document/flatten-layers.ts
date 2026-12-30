@@ -66,7 +66,7 @@ export function flattenLayers(pdf: PdfDocument, options: FlattenLayersOptions = 
   }
 
   for (const layer of layers ?? all) {
-    if (hasLayer(layer, context, ". The others are flattened")) {
+    if (hasLayer(layer, context, ". Kradat flattens the others")) {
       states.set(layer.ref, (as === "print" ? layer.print : undefined) ?? layer.visible);
     }
   }

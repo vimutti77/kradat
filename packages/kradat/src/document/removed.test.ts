@@ -46,8 +46,8 @@ import { savePdf } from "./save";
 import { updatePage } from "./update-page";
 
 const AREA = { x: 10, y: 10, width: 20, height: 10 };
-const PAGE_GONE = "The page is not in the document anymore, so nothing can be on it";
-const TARGET_GONE = "The page that it leads to is not in the document anymore";
+const PAGE_GONE = "The page was removed from the document, so nothing can be added to it";
+const TARGET_GONE = "The page of the target was removed from the document";
 
 const { warn } = console;
 const { NODE_ENV } = process.env;
@@ -97,7 +97,7 @@ describe("a page that was removed", () => {
       const { page } = withRemoved();
 
       warnings = [];
-      expectMistake(() => add(page), PAGE_GONE, ". It is not added to the page");
+      expectMistake(() => add(page), PAGE_GONE, ". Kradat leaves it out");
       expect(getAnnotations(page)).toEqual([]);
     }
   });
@@ -109,7 +109,7 @@ describe("a page that was removed", () => {
     expectMistake(
       () => addBookmark(pdf, "Gone", { target: { page } }),
       TARGET_GONE,
-      ". It is as without it",
+      ". Kradat ignores it",
     );
     expect(getBookmarks(pdf).map(({ target }) => target)).toEqual([undefined]);
     expect(() => addLink(other, { area: AREA, target: { page } })).not.toThrow();
@@ -131,7 +131,7 @@ describe("a page that was removed", () => {
 
     // Once for a page, and not for each drawing
     expect(heard.map(({ message }) => message)).toEqual([
-      "The page is not in the document anymore, so changes to it are only seen where drawPage() draws the page",
+      "The page was removed from the document, so changes to it are only visible where drawPage() draws the page",
     ]);
 
     drawPage(pdf.pages[0], { page, x: 0, y: 0 });
@@ -149,7 +149,7 @@ describe("a page that was removed", () => {
       change(page);
       change(page);
       expect(warnings).toEqual([
-        "kradat: The page is not in the document anymore, so changes to it are only seen where drawPage() draws the page",
+        "kradat: The page was removed from the document, so changes to it are only visible where drawPage() draws the page",
       ]);
 
       change(pdf.pages[0]);
@@ -202,15 +202,15 @@ describe("a bookmark that was removed", () => {
     removeBookmark(pdf, part);
     expectMistake(
       () => addBookmark(part, "Lost"),
-      '"Part" is not in the document anymore, so nothing can be below it',
-      ". The new one is not in the document either",
+      'The bookmark "Part" was removed from the document, so nothing can be added below it',
+      ". The new bookmark is not in the document either",
     );
     warnings = [];
     // What was below it is gone, too
     expectMistake(
       () => addBookmark(chapter, "Lost"),
-      '"Chapter" is not in the document anymore, so nothing can be below it',
-      ". The new one is not in the document either",
+      'The bookmark "Chapter" was removed from the document, so nothing can be added below it',
+      ". The new bookmark is not in the document either",
     );
 
     process.env.NODE_ENV = "development";
@@ -236,7 +236,7 @@ describe("a bookmark that was removed", () => {
 
     // All of them can be taken away like this, too
     pdf.catalog.set("Outlines", undefined);
-    expect(() => addBookmark(chapter, "Lost")).toThrow("not in the document anymore");
+    expect(() => addBookmark(chapter, "Lost")).toThrow("was removed from the document");
   });
 });
 
@@ -274,7 +274,7 @@ describe("a signature", () => {
   it("is told if it goes with something else", () => {
     for (const remove of removeOthers) {
       expect(toldBy(remove)).toEqual([
-        'The signature in the field "ceo" is gone, because the field is',
+        'The signature in the field "ceo" was removed together with the field',
       ]);
     }
   });
@@ -324,7 +324,7 @@ describe("a change to what was removed", () => {
           () => updateBookmark(bookmark, { target: { page } }),
         ],
         () => removeBookmark(pdf, bookmark),
-        '"New" is not in the document anymore',
+        'The bookmark "New" was removed from the document',
       );
     }
   });
@@ -360,8 +360,8 @@ describe("a change to what was removed", () => {
     flattenLayers(pdf);
     expectMistake(
       () => updateLayer(layer, { name: "Prices" }),
-      "The layer is not in the document anymore",
-      ". Nothing is changed",
+      "The layer was removed from the document",
+      ". Kradat changes nothing",
     );
     expect(layer.name).toBe("Costs");
   });
@@ -373,7 +373,7 @@ describe("a change to what was removed", () => {
     removeField(pdf, field);
     expectMistake(
       () => updateField(field, { value: "New" }),
-      'The field "field" is not in the document anymore',
+      'The field "field" was removed from the document',
       ". Nobody will see the change",
     );
   });
@@ -397,7 +397,7 @@ describe("a change to what was removed", () => {
           () => updateField(text, { fontSize: 8 }),
         ],
         () => remove(pdf, text),
-        'The field "field" is not in the document anymore',
+        'The field "field" was removed from the document',
       );
 
       if (remove !== removeField) {
@@ -414,7 +414,7 @@ describe("a change to what was removed", () => {
           () => updateField(button, { action: null }),
         ],
         () => remove(pdf, button),
-        'The field "button" is not in the document anymore',
+        'The field "button" was removed from the document',
       );
 
       for (const [field, value] of [
@@ -432,7 +432,7 @@ describe("a change to what was removed", () => {
         expectLost(
           [() => updateField(field, { value: value as never })],
           () => remove(pdf, field),
-          `The field "${field.name}" is not in the document anymore`,
+          `The field "${field.name}" was removed from the document`,
         );
       }
     }
@@ -478,7 +478,7 @@ describe("what leads to a page that was removed", () => {
     savePdf(pdf);
     expect(warnings).toEqual(
       Array(3).fill(
-        "kradat: 1 link, 1 button and 1 bookmark lead to pages that were removed, so that nothing happens with a click on them",
+        "kradat: 1 link, 1 button and 1 bookmark lead to pages that were removed, so nothing happens when somebody clicks on them",
       ),
     );
   });

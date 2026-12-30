@@ -12,7 +12,7 @@ const MAX_DEPTH = 1000;
 /** Write a number without an exponent, which PDF does not have. */
 export function formatNumber(value: number): string {
   if (!Number.isFinite(value)) {
-    throw new PdfError("invalid-use", `${value} is not a number that a PDF can have`);
+    throw new PdfError("invalid-use", `A PDF file cannot contain the number ${value}`);
   }
 
   if (Number.isInteger(value)) {

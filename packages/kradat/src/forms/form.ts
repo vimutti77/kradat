@@ -191,7 +191,7 @@ export class Form {
     const value = valueIn(chain, "V");
 
     if (value instanceof PdfDict && value.has("Contents")) {
-      const message = `The signature in the field "${name}" is gone, because the field is`;
+      const message = `The signature in the field "${name}" was removed together with the field`;
 
       this.objects.context.warn(new PdfError("invalid-use", message), [message]);
     }
@@ -318,6 +318,6 @@ export function setFormFonts(pdf: PdfDocument, fonts: readonly FontChoice[]): vo
   const { context } = pdf;
 
   formOf(context).fonts = listFrom(fonts, "fonts of a form", context).flatMap(
-    font => fontFrom(font, context, ". The others are used") ?? [],
+    font => fontFrom(font, context, ". Kradat uses the others") ?? [],
   );
 }

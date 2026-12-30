@@ -243,8 +243,8 @@ describe("decompressWoff2", () => {
     const file = fixture("outlines");
     const table = { tag: "test", data: [1, 2, 3] };
 
-    expect(problem(new Uint8Array(0))).toContain("invalid-file: Not a font file");
-    expect(problem(new Uint8Array(100))).toContain("invalid-file: Not a font file");
+    expect(problem(new Uint8Array(0))).toContain("invalid-file: This is not a font file");
+    expect(problem(new Uint8Array(100))).toContain("invalid-file: This is not a font file");
     expect(problem(file.subarray(0, 60))).toBe("invalid-file: The WOFF2 font ends too early");
     expect(problem(file.subarray(0, 300))).toBe("invalid-file: The WOFF2 font ends too early");
     expect(problem(file.with(200, file[200] ^ 0xff))).toContain("invalid-file: The WOFF2 font");
