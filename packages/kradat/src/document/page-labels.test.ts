@@ -3,6 +3,7 @@
 import { makePdf } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 
+import type { PdfError } from "../syntax/errors";
 import { addPagesFrom } from "./add-pages-from";
 import { createPdf } from "./create";
 import type { PdfDocument } from "./document";
@@ -109,30 +110,41 @@ describe("labels of pages", () => {
 
   it("cannot be what files cannot have", () => {
     const pdf = book();
-    const code = "invalid-use";
 
-    for (const labels of [
-      [{ from: 6 }],
-      [{ from: -1 }],
-      [{ from: 0.5 }],
-      [{ from: 0, start: 0 }],
-      [{ from: 0, start: 1.5 }],
-      [{ from: 1 }, { from: 1 }],
-      [{ from: 0, style: "roman" as "None" }],
-      [{ from: 0, style: "toString" as "None" }],
-    ]) {
-      let error: unknown;
+    for (const [labels, message] of [
+      [[{ from: 6 }], "There is no page 6"],
+      [[{ from: -1 }], "There is no page -1"],
+      [[{ from: 0.5 }], "There is no page 0.5"],
+      [[{ from: 0, start: 0 }], "start at 1 or later, not at 0"],
+      [[{ from: 0, start: 1.5 }], "not at 1.5"],
+      [[{ from: 1 }, { from: 1 }], "Page 1 can only be numbered in one way"],
+      [[{ from: 0, style: "roman" as "None" }], 'no style "roman"'],
+      [[{ from: 0, style: "toString" as "None" }], 'no style "toString"'],
+    ] as const) {
+      expect(() => (pdf.pageLabels = labels)).toThrow(message);
+      expect(labelsOf(pdf)).toBe("i ii iii 1 2 3");
+    }
+  });
 
-      try {
-        pdf.pageLabels = labels;
-      } catch (caught) {
-        error = caught;
-      }
+  it("do not stop production if one of them cannot be", () => {
+    // The parts can come from data, such as a book that has fewer pages this time
+    const errors: PdfError[] = [];
+    const pdf = createPdf({ onError: error => errors.push(error) });
 
-      expect((error as { code?: string }).code).toBe(code);
+    for (let i = 0; i < 6; i++) {
+      addPage(pdf);
     }
 
-    expect(labelsOf(pdf)).toBe("i ii iii 1 2 3");
+    pdf.pageLabels = [
+      { from: 0, style: "roman" as "None", start: 5 },
+      { from: 2, prefix: "A-", start: 0 },
+      { from: 2, prefix: "B-" },
+      { from: 6, prefix: "C-" },
+      { from: 4, style: "LowerRoman" },
+    ];
+
+    expect(labelsOf(reload(pdf))).toBe("5 6 A-1 A-2 i ii");
+    expect(errors.map(({ code }) => code)).toEqual(Array(4).fill("invalid-use"));
   });
 });
 
@@ -205,16 +217,56 @@ describe("labels in files", () => {
 });
 
 describe("labels of pages that change", () => {
-  it("go on when a page is added", () => {
-    const pdf = book();
+  it("stay as they were when a page is added", () => {
+    // The first page of the chapter has "1" printed on it, and was "2" after that
+    const added = [0, 1, 2, 3, 4, 5, 6].map(at => {
+      const pdf = book();
+      const page = addPage(pdf, { at });
 
-    // At the place of the first page of the chapter, which is the second one then
-    addPage(pdf, { at: 3 });
-    expect(labelsOf(pdf)).toBe("i ii iii 1 2 3 4");
-    addPage(pdf, { at: 0 });
-    addPage(pdf);
-    expect(labelsOf(pdf)).toBe("i ii iii iv 1 2 3 4 5");
-    expect(pdf.pageLabels.map(({ from }) => from)).toEqual([0, 4]);
+      return pdf.pages.map(one => (one === page ? `[${one.label}]` : one.label)).join(" ");
+    });
+
+    expect(added).toEqual([
+      "[1] i ii iii 1 2 3",
+      "i [ii] ii iii 1 2 3",
+      "i ii [iii] iii 1 2 3",
+      "i ii iii [iv] 1 2 3",
+      "i ii iii 1 [2] 2 3",
+      "i ii iii 1 2 [3] 3",
+      "i ii iii 1 2 3 [4]",
+    ]);
+  });
+
+  it("are counted when a page is added if nobody said anything else", () => {
+    for (const labels of [[], [{ from: 0 }]]) {
+      const pdf = withPages(2, labels);
+
+      addPage(pdf, { at: 0 });
+      addPage(pdf, { at: 1 });
+      addPage(pdf);
+      expect(labelsOf(reload(pdf))).toBe("1 2 3 4 5");
+    }
+
+    const plates = withPages(2, [{ from: 0, style: "None", prefix: "Plate" }]);
+
+    addPage(plates, { at: 1 });
+    expect(labelsOf(plates)).toBe("Plate Plate Plate");
+    expect(plates.pageLabels).toHaveLength(1);
+  });
+
+  it("go up by one behind a page that is added if someone asks for it", () => {
+    const added = [0, 1, 3, 5, 6].map(at => {
+      const pdf = book();
+
+      addPage(pdf, { at, shiftPageLabels: true });
+
+      return labelsOf(pdf);
+    });
+
+    expect(added).toEqual([
+      ...["i ii iii iv 1 2 3", "i ii iii iv 1 2 3"],
+      ...["i ii iii 1 2 3 4", "i ii iii 1 2 3 4", "i ii iii 1 2 3 4"],
+    ]);
   });
 
   it("go on when a page is removed", () => {
@@ -251,7 +303,10 @@ describe("labels of pages that change", () => {
     expect(moved(4, 3)).toBe("ai bii ciii E1 D2 F3");
     // To the end and to the start of what is in front, and to the first page of the chapter
     expect(moved(5, 2)).toBe("ai bii Fiii civ D1 E2");
-    expect(moved(3, 0)).toBe("Di aii biii civ E1 F2");
+    // Nothing is in front of the first page, so that it is a part of its own
+    expect(moved(3, 0)).toBe("D1 ai bii ciii E1 F2");
+    expect(moved(2, 0)).toBe("ci aii biii D1 E2 F3");
+    // Within the chapter, it stays one of its pages
     expect(moved(5, 3)).toBe("ai bii ciii F1 D2 E3");
     expect(moved(0, 3)).toBe("bi cii D1 a2 E3 F4");
     expect(moved(2, 5)).toBe("ai bii D1 E2 F3 c4");
@@ -283,22 +338,13 @@ describe("labels of pages that change", () => {
         addPage(pdf);
       }),
     ).toBe("Cover i ii Map 1 2");
-    expect(changed(pdf => movePage(pdf.pages[3], 1))).toBe("Cover i ii iii 1 Back");
+    // It goes on from the page in front, also if that one has no number
+    expect(changed(pdf => movePage(pdf.pages[3], 1))).toBe("Cover Cover i ii 1 Back");
+    expect(changed(pdf => movePage(pdf.pages[3], 2))).toBe("Cover i ii iii 1 Back");
+    expect(changed(pdf => movePage(pdf.pages[5], 4))).toBe("Cover i ii Map Map 1");
     expect(changed(pdf => movePage(pdf.pages[3], 4))).toBe("Cover i ii 1 2 Back");
     expect(changed(pdf => movePage(pdf.pages[5], 2))).toBe("Cover i ii iii Map 1");
     expect(changed(pdf => movePage(pdf.pages[0], 5))).toBe("i ii Map 1 Back Back");
-  });
-
-  it("go on in front of another part if someone asks for it", () => {
-    const pdf = book();
-
-    addPage(pdf, { at: 3, continuePageLabels: true });
-    expect(labelsOf(pdf)).toBe("i ii iii iv 1 2 3");
-    // There is nothing in front of the first page, and only one way at other places
-    addPage(pdf, { at: 0, continuePageLabels: true });
-    addPage(pdf, { at: 6, continuePageLabels: true });
-    addPage(pdf, { continuePageLabels: true });
-    expect(labelsOf(pdf)).toBe("i ii iii iv v 1 2 3 4 5");
   });
 
   it("can go on in the pages of another document", () => {

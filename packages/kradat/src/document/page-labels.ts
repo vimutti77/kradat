@@ -1,6 +1,6 @@
 /** The numbers that viewers show for pages, such as "iv" or "A-3" (ISO 32000-1, 12.4.2). */
 
-import { PdfError } from "../syntax/errors";
+import { type Reporter, reportValue } from "../syntax/errors";
 import { visitNumberTree, writeNumberTree } from "../syntax/number-tree";
 import { PdfDict, PdfName, PdfString, toDict } from "../syntax/values";
 
@@ -74,6 +74,7 @@ export class PageNumbers {
     private readonly catalog: PdfDict,
     /** How many pages there are */
     private readonly count: () => number,
+    private readonly reporter: Reporter,
   ) {}
 
   /** All of them, in order. Empty if there is nothing to say about it. */
@@ -82,49 +83,63 @@ export class PageNumbers {
   }
 
   set all(value: readonly PageLabels[]) {
-    const known = new Set<number>();
+    const labels = new Map<number, Labels>();
+    const report = (message: string, outcome: string) =>
+      reportValue(this.reporter, message, outcome);
 
-    for (const { from, style = "Decimal", start = 1 } of value) {
+    for (const { from, style = "Decimal", prefix = "", start = 1 } of value) {
+      const own = { from, style, prefix, start };
+
       if (!Number.isInteger(from) || from < 0 || from >= this.count()) {
-        throw new PdfError(
-          "invalid-use",
+        report(
           `There is no page ${from} to number from. Add the pages before you number them`,
+          ". The others have their numbers",
         );
+        continue;
       }
 
-      if (known.has(from)) {
-        throw new PdfError("invalid-use", `Page ${from} can only be numbered in one way`);
+      if (labels.has(from)) {
+        report(`Page ${from} can only be numbered in one way`, ". It is the first one");
+        continue;
       }
 
       if (!NAMES.has(style)) {
-        throw new PdfError("invalid-use", `There is no style "${style}" for numbers of pages`);
+        report(`There is no style "${style}" for numbers of pages`, ". They are 1, 2, 3 instead");
+        own.style = "Decimal";
       }
 
       if (!Number.isInteger(start) || start < 1) {
-        throw new PdfError("invalid-use", `Numbers of pages start at 1 or later, not at ${start}`);
+        report(`Numbers of pages start at 1 or later, not at ${start}`, ". They start at 1");
+        own.start = 1;
       }
 
-      known.add(from);
+      labels.set(from, own);
     }
 
-    const labels = value.map(({ from, style = "Decimal", prefix = "", start = 1 }) => ({
-      from,
-      style,
-      prefix,
-      start,
-    }));
-
-    this.write(labels.toSorted((a, b) => a.from - b.from));
+    this.write([...labels.values()].toSorted((a, b) => a.from - b.from));
   }
 
   /**
-   * A page is about to come to this place. It is numbered like the one that was there, or with
-   * `continues` like the one in front of it.
+   * A page is about to come to this place. All others keep their numbers, which can be printed on
+   * them, and its own goes on from the page in front of it. If the pages are only counted, all behind
+   * it get another number, and so they do with `shifts`: it takes the number of the page that was there.
    */
-  add(at: number, continues = false): void {
-    const last = lastInFront(at, continues);
+  add(at: number, shifts = false): void {
+    // Behind the last page, there is nothing to keep, and no reason to read all parts for each new page
+    if (shifts || at === this.count() || this.isPlain()) {
+      this.change(this.count() + 1, from => (from > at ? from + 1 : from));
 
-    this.change(this.count() + 1, from => (from > last ? from + 1 : from));
+      return;
+    }
+
+    const part = this.partOf(at);
+    // What is behind it in the same part begins again with the number that it had
+    const rest =
+      part.from < at && part.style !== "None"
+        ? { ...part, from: at + 1, start: part.start + at - part.from }
+        : undefined;
+
+    this.change(this.count() + 1, from => (from >= at ? from + 1 : from), rest);
   }
 
   /** A page is about to be removed. */
@@ -132,19 +147,20 @@ export class PageNumbers {
     this.change(this.count() - 1, from => (from > index ? from - 1 : from));
   }
 
-  /** A page is about to be moved. It is numbered like the one that was there before. */
+  /**
+   * A page is about to be moved. In the part that it is in, the pages are counted as before. If it comes
+   * to another part, its number goes on from the page in front of it. All parts still begin with the
+   * same page, if that one is not moved away.
+   */
   move(index: number, to: number): void {
-    if (index === to) {
+    if (this.partOf(index).from === this.partOf(to).from) {
       return;
     }
-
-    // Behind the place that it leaves, the page that was there comes in front of it
-    const last = to > index ? to - 1 : to;
 
     this.change(this.count(), from => {
       const place = from > index ? from - 1 : from;
 
-      return place > last ? place + 1 : place;
+      return place >= to ? place + 1 : place;
     });
   }
 
@@ -158,7 +174,7 @@ export class PageNumbers {
       return labelsOf(this.ofPages().toSpliced(at, 0, ...pick(source.ofPages(), numbers)));
     }
 
-    const last = lastInFront(at, continues);
+    const last = continues && at > 0 ? at - 1 : at;
 
     return this.existing().map(own =>
       own.from > last ? { ...own, from: own.from + numbers.length } : own,
@@ -177,6 +193,11 @@ export class PageNumbers {
     });
 
     return [...labels.values()].toSorted((a, b) => a.from - b.from);
+  }
+
+  /** The part that a page is in. Without one, viewers count from 1. */
+  private partOf(index: number): Labels {
+    return this.existing().findLast(({ from }) => from <= index) ?? plain();
   }
 
   /** Many files say what viewers do anyway. */
@@ -208,10 +229,11 @@ export class PageNumbers {
    * Let each start at another page.
    *
    * @param after How many pages there will be
+   * @param added One that begins at another place then
    */
-  private change(after: number, placeOf: (from: number) => number): void {
+  private change(after: number, placeOf: (from: number) => number, added?: Labels): void {
     const end = Math.min(this.count(), after);
-    let isChanged = false;
+    let isChanged = added !== undefined;
 
     // Damaged files also number pages that they do not have, and a new page would be one of these
     visitLabels(this.catalog, from => (isChanged ||= from >= end || placeOf(from) !== from));
@@ -231,7 +253,11 @@ export class PageNumbers {
       }
     }
 
-    this.write([...labels.values()]);
+    if (added) {
+      labels.set(added.from, added);
+    }
+
+    this.write([...labels.values()].toSorted((a, b) => a.from - b.from));
   }
 
   /** They have to be in order. */
@@ -272,9 +298,6 @@ function dictOf({ style, prefix, start }: Labels): PdfDict {
     St: start === 1 ? undefined : start,
   });
 }
-
-/** The last place where a part can begin that does not have to move for a new page. */
-const lastInFront = (at: number, continues: boolean): number => (continues && at > 0 ? at - 1 : at);
 
 /** The first page needs an entry as well. */
 const withFirst = (labels: Labels[]): Labels[] =>
