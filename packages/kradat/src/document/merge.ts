@@ -2,7 +2,8 @@ import {
   addPagesFrom,
   type AddPagesFromOptions,
   copyPages,
-  warnOfUntagged,
+  type Lost,
+  warnOfLost,
 } from "./add-pages-from";
 import { createPdf, type CreatePdfOptions } from "./create";
 import { PdfDocument } from "./document";
@@ -47,7 +48,7 @@ export function mergePdfs(
   const tagged = keepTags && documents.some(document => document.tagged);
   const languages = new Set(documents.map(mainLanguageOf));
   const pdf = createPdf({ tagged, onError });
-  const untagged: number[] = [];
+  const lost: Lost = { untagged: [], uncalculated: [] };
 
   // Tags can say that a part is in another language
   if (tagged || languages.size === 1) {
@@ -55,10 +56,10 @@ export function mergePdfs(
   }
 
   for (const [i, document] of documents.entries()) {
-    copyPages(pdf, document, { continuePageLabels: continuePageLabels && i > 0 }, untagged);
+    copyPages(pdf, document, { continuePageLabels: continuePageLabels && i > 0 }, lost);
   }
 
-  warnOfUntagged(pdf, untagged);
+  warnOfLost(pdf, lost);
 
   return pdf;
 }

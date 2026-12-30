@@ -17,6 +17,8 @@ fillForm(pdf, {
 const bytes = savePdf(pdf);
 ```
 
+A text or an option can also be a number, and `undefined` or `null` clears a field.
+
 If the form does not have a name or a value, you get an error that says which ones there are.
 
 ## See what a form has
@@ -228,12 +230,15 @@ want that, take them out with `removeField(pdf, field)` before.
 ## Good to know
 
 - Scripts in a document are not run. If it adds up numbers with them, fill in the total as well.
-- Fields show numbers and percentages as the form asks for it: `1,234.50` for the value `"1234.5"`, or `1.234,50`. The
-  value stays as you gave it. For dates, give the text that people should see.
+- Fields show numbers and percentages as the form asks for it: `1,234.50` for the value `1234.5`, or `1.234,50`. In such
+  a field, `"1,234.50"` becomes `"1234.50"`, because viewers calculate with the value, and would take it for 1.234. For
+  dates, give the text that people should see.
 - Some files have their form twice, the second time in an old format (XFA). That one is removed as soon
   as you change something, because it would still have the old values.
 - When you [merge documents](documents.md#merge-and-split), a field gets another name if there is one with its
-  name already.
+  name already. Viewers go on calculating a total from the fields of its own form. Only if a script does more than to
+  add up fields, or if one of the fields is on a page that you did not take, the total keeps its value, and there is a
+  warning.
 
 ## In the API
 

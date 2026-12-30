@@ -181,7 +181,12 @@ still change, and this says what you have to change then.
 - `flattenPdf()` leaves form fields above the comments, as viewers show them, and draws the boxes around the check marks
   of files made with TCPDF.
 - Fields for numbers show them as the form asks for it, such as "1,234.50" for the value "1234.5", or in red if they are
-  less than zero.
+  less than zero. If you give them "1,234.50", the value is "1234.50" now, because viewers took it for 1.234.
+- `fillForm()` also takes numbers for texts and options, and `null` to clear a field.
+- Viewers go on calculating the totals of a form after `mergePdfs()`, `addPagesFrom()` and `extractPages()`, from the fields
+  of the same form. If that is not possible, there is a warning.
+- If a page with buttons is copied twice, those that empty or hide fields change the ones on their own page. Buttons
+  that hide fields also know their new names.
 - The text of form fields is where Acrobat puts it, and as large. Before, there was less room for it, so that some texts of
   several lines went on in the next line earlier.
 - Flattening also draws lines, shapes, arrows and handwriting of files that do not say how they look. Highlights like
