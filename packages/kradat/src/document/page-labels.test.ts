@@ -118,8 +118,8 @@ describe("labels of pages", () => {
       [[{ from: 0, start: 0 }], "start at 1 or later, not at 0"],
       [[{ from: 0, start: 1.5 }], "not at 1.5"],
       [[{ from: 1 }, { from: 1 }], "Page 1 can only be numbered in one way"],
-      [[{ from: 0, style: "roman" as "None" }], 'no style "roman"'],
-      [[{ from: 0, style: "toString" as "None" }], 'no style "toString"'],
+      [[{ from: 0, style: "roman" as "None" }], 'cannot be "roman", only "Decimal"'],
+      [[{ from: 0, style: "toString" as "None" }], 'cannot be "toString", only "Decimal"'],
     ] as const) {
       expect(() => (pdf.pageLabels = labels)).toThrow(message);
       expect(labelsOf(pdf)).toBe("i ii iii 1 2 3");

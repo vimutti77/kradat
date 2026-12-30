@@ -66,6 +66,9 @@ type Try = (page: PdfPage, pdf: PdfDocument, word: never) => unknown;
 
 /** Production goes on without them */
 const GOES_ON: Record<string, Try | Record<string, Try>> = {
+  "PageLabels.style": (_, pdf, style) => {
+    pdf.pageLabels = [{ from: 0, style }];
+  },
   "AddPageOptions.size": (_, pdf, size) => addPage(pdf, { size }),
   "AddAttachmentOptions.relationship": (_, pdf, relationship) =>
     addAttachment(pdf, { name: "a", data: new Uint8Array(1) }, { relationship }),
@@ -215,7 +218,7 @@ const RESULTS = [
 
 /** They stop production or say nothing, which has to change as well */
 const OPEN = [
-  ...["PageLabels.style", "TableCell.tag", "TableColumn.tag", "DrawTableOptions.lines"],
+  ...["TableCell.tag", "TableColumn.tag", "DrawTableOptions.lines"],
   ...["DrawTableOptions.tag", "TagDetails.name", "TagDetails.numbering", "TagDetails.scope"],
   "TaggedOptions.tag",
 ];

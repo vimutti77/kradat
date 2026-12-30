@@ -1,6 +1,6 @@
 /** The numbers that viewers show for pages, such as "iv" or "A-3" (ISO 32000-1, 12.4.2). */
 
-import { type Reporter, reportValue } from "../syntax/errors";
+import { type Reporter, reportValue, wordOf, type Words } from "../syntax/errors";
 import { visitNumberTree, writeNumberTree } from "../syntax/number-tree";
 import { PdfDict, PdfName, PdfString, toDict } from "../syntax/values";
 
@@ -25,15 +25,20 @@ type Labels = Required<PageLabels>;
 /** The number of a single page */
 type PageNumber = Omit<Labels, "from" | "start"> & { number: number };
 
-const NAMES = new Map<PageLabelStyle, string | undefined>([
-  ["Decimal", "D"],
-  ["LowerRoman", "r"],
-  ["UpperRoman", "R"],
-  ["LowerAlpha", "a"],
-  ["UpperAlpha", "A"],
-  ["None", undefined],
-]);
-const STYLES = new Map([...NAMES].map(([style, name]) => [name, style] as const));
+const NAMES = {
+  Decimal: "D",
+  LowerRoman: "r",
+  UpperRoman: "R",
+  LowerAlpha: "a",
+  UpperAlpha: "A",
+  None: undefined,
+} satisfies Words<PageLabelStyle>;
+const isStyle = (style: string): style is PageLabelStyle => Object.hasOwn(NAMES, style);
+const STYLES = new Map(
+  Object.entries(NAMES).flatMap(([style, name]) =>
+    isStyle(style) ? [[name, style] as const] : [],
+  ),
+);
 const ROMAN = Object.entries({
   ...{ m: 1000, cm: 900, d: 500, cd: 400, c: 100, xc: 90 },
   ...{ l: 50, xl: 40, x: 10, ix: 9, v: 5, iv: 4, i: 1 },
@@ -87,9 +92,7 @@ export class PageNumbers {
     const report = (message: string, outcome: string) =>
       reportValue(this.reporter, message, outcome);
 
-    for (const { from, style = "Decimal", prefix = "", start = 1 } of value) {
-      const own = { from, style, prefix, start };
-
+    for (const { from, style, prefix = "", start = 1 } of value) {
       if (!Number.isInteger(from) || from < 0 || from >= this.count()) {
         report(
           `There is no page ${from} to number from. Add the pages before you number them`,
@@ -103,10 +106,10 @@ export class PageNumbers {
         continue;
       }
 
-      if (!NAMES.has(style)) {
-        report(`There is no style "${style}" for numbers of pages`, ". They are 1, 2, 3 instead");
-        own.style = "Decimal";
-      }
+      const own: Labels = {
+        ...{ from, prefix, start },
+        style: wordOf(NAMES, style, "style of page numbers", this.reporter) ?? "Decimal",
+      };
 
       if (!Number.isInteger(start) || start < 1) {
         report(`Numbers of pages start at 1 or later, not at ${start}`, ". They start at 1");
@@ -290,7 +293,7 @@ const labelsFrom = (from: number, dict: PdfDict): Labels => ({
 });
 
 function dictOf({ style, prefix, start }: Labels): PdfDict {
-  const name = NAMES.get(style);
+  const name = NAMES[style];
 
   return new PdfDict({
     S: name ? PdfName.of(name) : undefined,
