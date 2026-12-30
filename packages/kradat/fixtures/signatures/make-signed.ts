@@ -13,7 +13,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 
 import { octetString } from "../../src/signatures/asn1";
 import { readCertificates } from "../../src/signatures/certificate";
-import { readP12 } from "../../src/signatures/p12";
+import { loadP12 } from "../../src/signatures/p12";
 import { sign } from "../../src/signatures/sign";
 
 const HERE = import.meta.dirname;
@@ -179,7 +179,7 @@ try {
 
   writeFileSync(
     `${HERE}/with-timestamp.pdf`,
-    await sign(loadPdf(makePdf({ objects: ONE_PAGE })), await readP12(readFileSync(`${HERE}/rsa.p12`), "secret"), { date: new Date("2026-12-28T12:00:00Z"), timestamp: request => {
+    await sign(loadPdf(makePdf({ objects: ONE_PAGE })), await loadP12(readFileSync(`${HERE}/rsa.p12`), "secret"), { date: new Date("2026-12-28T12:00:00Z"), timestamp: request => {
         writeFileSync(`${TMP}/query`, request);
         openssl(
           "ts",

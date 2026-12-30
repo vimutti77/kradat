@@ -282,7 +282,7 @@ export {
   type SignatureLevel,
 } from "./signatures/long-term";
 export type { SendRequest } from "./signatures/online";
-export { readP12 } from "./signatures/p12";
+export { loadP12 } from "./signatures/p12";
 export type { Revocation } from "./signatures/revocation";
 export { sign, type SignOptions } from "./signatures/sign";
 export type { SignatureProblem } from "./signatures/signed-data";

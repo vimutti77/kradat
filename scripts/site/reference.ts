@@ -175,7 +175,7 @@ export const referencePages: ReferencePage[] = [
     id: "signing",
     order: [
       "sign",
-      "readP12",
+      "loadP12",
       "createSigner",
       "readCertificates",
       "checkSignatures",
@@ -186,7 +186,7 @@ export const referencePages: ReferencePage[] = [
     files: ["kradat/signatures/"],
     title: "sign and checkSignatures: sign PDF files, and check signatures",
     description:
-      "Every function and option for signatures in PDF files, with types and defaults: sign, checkSignatures, readP12, createSigner and timestamps.",
+      "Every function and option for signatures in PDF files, with types and defaults: sign, checkSignatures, loadP12, createSigner and timestamps.",
     intro:
       "Sign documents, and find out who has signed. Guide: [Signatures](../docs/signatures.md)",
   },

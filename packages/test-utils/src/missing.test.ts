@@ -65,6 +65,7 @@ import {
   inch,
   layoutText,
   loadFont,
+  loadP12,
   loadPdf,
   loadSvg,
   mergePdfs,
@@ -81,7 +82,6 @@ import {
   readAxes,
   readCertificates,
   readImages,
-  readP12,
   readText,
   redact,
   removeAttachment,
@@ -147,7 +147,7 @@ type Call = (page: PdfPage, pdf: PdfDocument, change: Change) => unknown;
 const textOf = (bytes: Uint8Array): string => Buffer.from(bytes).toString("latin1");
 const field = (page: PdfPage) => ({ name: "a", page, ...BOX });
 const signer = (): Promise<Signer> =>
-  readP12(readFileSync("packages/kradat/fixtures/signatures/rsa.p12"), "secret");
+  loadP12(readFileSync("packages/kradat/fixtures/signatures/rsa.p12"), "secret");
 const newLink = (page: PdfPage): PdfLink =>
   addLink(page, { area: BOX, target: { url: "https://example.com" } });
 const newFile = (): Uint8Array<ArrayBuffer> => {
@@ -459,7 +459,7 @@ const PARTS: Record<string, Call | readonly Call[]> = {
     });
   },
   "{ name }": async (_, pdf, change) => {
-    const who = await readP12(
+    const who = await loadP12(
       readFileSync("packages/kradat/fixtures/signatures/ed25519-empty.p12"),
       "",
     );
@@ -494,8 +494,8 @@ const ALONE: Record<string, (value: never, page: PdfPage, pdf: PdfDocument) => u
   "mergePdfs(sources)": sources => mergePdfs(sources),
   "mm(value)": (value, page) => drawText(page, { text: "a", x: mm(value), y: 0 }),
   "readCertificates(file)": file => readCertificates(file),
-  "readP12(password)": password =>
-    readP12(readFileSync("packages/kradat/fixtures/signatures/rsa.p12"), password),
+  "loadP12(password)": password =>
+    loadP12(readFileSync("packages/kradat/fixtures/signatures/rsa.p12"), password),
   "redact(area)": (area, page) => redact(page, area),
   "redact(areas)": (areas, _, pdf) => redact(pdf, areas),
   "removeAttachment(file)": (file, _, pdf) => removeAttachment(pdf, file),

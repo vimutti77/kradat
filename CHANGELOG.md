@@ -12,16 +12,18 @@ leave out what they do not use.
 ### What you have to change
 
 - Remove `@kradat/sign`, `@kradat/standards`, `@kradat/svg`, `@kradat/variable-fonts` and `@kradat/woff2`. There will be no
-  new versions of them. Import from `kradat` what you have from them. All names are the same:
+  new versions of them. Import from `kradat` what you have from them:
 
   | Before                                                      | Now                                                                           |
   | ----------------------------------------------------------- | ----------------------------------------------------------------------------- |
-  | `import { readP12, sign } from "@kradat/sign"`              | `import { readP12, sign } from "kradat"`, or `k.readP12(file)`, `k.sign(pdf)` |
+  | `import { readP12, sign } from "@kradat/sign"`              | `import { loadP12, sign } from "kradat"`, or `k.loadP12(file)`, `k.sign(pdf)` |
   | `import { verifyStandards } from "@kradat/standards"`       | `import { verifyStandards } from "kradat"`, or `k.verifyStandards(pdf)`       |
   | `import { drawSvg } from "@kradat/svg"`                     | `import { drawSvg } from "kradat"`, or `k.drawSvg(page)`                      |
   | `import { createStaticFont } from "@kradat/variable-fonts"` | `import { createStaticFont } from "kradat"`, or `k.createStaticFont(file)`    |
   | `import { readWoff2 } from "@kradat/woff2"`                 | `import { decompressWoff2 } from "kradat"`, or `k.decompressWoff2(file)`      |
 
+- Two functions have a new name, which says what they give: `readWoff2()` is `decompressWoff2()`, because it gives another
+  font file, and `readP12()` is `loadP12()`, because it gives something that signs. All others are called as before.
 - `kradat/internal` is gone. It was only for these packages.
 
 ## 0.2.0

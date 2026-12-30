@@ -22,12 +22,12 @@ import {
   getAttachment,
   getTextField,
   loadFont,
+  loadP12,
   loadPdf,
   mergePdfs,
   PdfError,
   protectPdf,
   readAxes,
-  readP12,
   readText,
   savePdf,
   setFormFonts,
@@ -78,7 +78,7 @@ export async function run(load) {
   fillForm(copy, { name: "ใจดี" });
   unprotectPdf(copy);
 
-  const signer = await readP12(p12, "secret");
+  const signer = await loadP12(p12, "secret");
   const signed = await sign(copy, signer, { reason: "Approved" });
   // Its authority is not on the internet
   const [check] = await checkSignatures(signed, {

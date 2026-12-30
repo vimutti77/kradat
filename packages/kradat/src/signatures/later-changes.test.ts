@@ -28,10 +28,10 @@ import {
   type PdfValue,
 } from "../syntax/values";
 import { checkSignatures, type SignatureCheck } from "./check-signatures";
-import { readP12 } from "./p12";
+import { loadP12 } from "./p12";
 import { sign } from "./sign";
 
-const signer = await readP12(
+const signer = await loadP12(
   readFileSync("packages/kradat/fixtures/signatures/p256-3des.p12"),
   "secret",
 );

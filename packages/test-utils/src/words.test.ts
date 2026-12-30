@@ -29,13 +29,13 @@ import {
   extendSignatures,
   flattenLayers,
   getStandardFont,
+  loadP12,
   loadPdf,
   type PdfDocument,
   PdfError,
   type PdfPage,
   protectPdf,
   readImages,
-  readP12,
   redact,
   saveImage,
   savePdf,
@@ -271,7 +271,7 @@ function fileOf(use: Try, word: string | undefined): string {
   }
 }
 
-const signer = () => readP12(readFileSync("packages/kradat/fixtures/signatures/rsa.p12"), "secret");
+const signer = () => loadP12(readFileSync("packages/kradat/fixtures/signatures/rsa.p12"), "secret");
 
 /** All options and properties for which a caller chooses a word. */
 function placesOfWords(): string[] {
