@@ -1,8 +1,8 @@
 import type { PdfPage } from "../document/page";
-import type { EllipseOptions } from "../graphics/canvas";
+import type { Ellipse, Line } from "../graphics/canvas";
 import { type Color, componentsOf } from "../graphics/color";
 import { drawGroup } from "../graphics/draw-group";
-import { NO_RADIUS } from "../graphics/draw-shapes";
+import { boxOfEllipse, NO_RADIUS } from "../graphics/draw-shapes";
 import { type Box, boxAround, Matrix, type Point } from "../graphics/matrix";
 import { strokeOf } from "../graphics/values";
 import { PdfError, wordOf } from "../syntax/errors";
@@ -45,20 +45,13 @@ export interface OutlineOptions extends AnnotationOptions {
   dash?: readonly number[];
 }
 
-export interface PolyLineAnnotationOptions extends OutlineOptions {
+export interface LineAnnotationOptions extends OutlineOptions {
   /** What is where the line starts, such as `Circle`. Without it, there is nothing */
   start?: LineEnd;
   /** What is where the line ends, such as `ClosedArrow`. Without it, there is nothing */
   end?: LineEnd;
   /** The color inside of a closed `start` or `end`. Defaults to that of the line */
   fill?: Color;
-}
-
-export interface LineAnnotationOptions extends PolyLineAnnotationOptions {
-  /** Where the line starts */
-  from: Point;
-  /** Where the line ends */
-  to: Point;
 }
 
 export interface ShapeAnnotationOptions extends OutlineOptions {
@@ -78,8 +71,11 @@ const ENDS = 10.5;
 /** Draw a line that people can move and remove, unlike that of `drawLine()`. */
 export function addLineAnnotation(
   page: PdfPage,
-  { from, to, ...options }: LineAnnotationOptions,
+  line: Line,
+  options: LineAnnotationOptions = {},
 ): PdfAnnotation {
+  const { from, to } = line;
+
   return addOpenLine(page, "Line", [from, to], options);
 }
 
@@ -91,7 +87,7 @@ export function addLineAnnotation(
 export function addPolyLineAnnotation(
   page: PdfPage,
   points: readonly Point[],
-  options: PolyLineAnnotationOptions = {},
+  options: LineAnnotationOptions = {},
 ): PdfAnnotation {
   return addOpenLine(
     page,
@@ -101,35 +97,38 @@ export function addPolyLineAnnotation(
   );
 }
 
-/** Draw a rectangle that people can move and remove, unlike that of `drawRectangle()`. */
+/**
+ * Draw a rectangle that people can move and remove, unlike that of `drawRectangle()`.
+ *
+ * @param box Where it is, and how large
+ */
 export function addRectangleAnnotation(
   page: PdfPage,
-  { x, y, width, height, ...options }: Box & ShapeAnnotationOptions,
+  box: Box,
+  options: ShapeAnnotationOptions = {},
 ): PdfAnnotation {
-  const corners = [
-    { x, y },
-    { x: x + width, y: y + height },
-  ];
-
-  return addShape(page, "Square", corners, options, EDGE);
+  return addShape(page, "Square", cornersOf(box), options, EDGE);
 }
 
-/** Draw a circle or an ellipse around `x` and `y` that people can move and remove. */
+/**
+ * Draw a circle or an ellipse that people can move and remove.
+ *
+ * @param ellipse Its middle, and its `radius`, or its `radiusX` and `radiusY`
+ */
 export function addEllipseAnnotation(
   page: PdfPage,
-  options: Pick<EllipseOptions, "x" | "y" | "radius" | "radiusX" | "radiusY"> &
-    ShapeAnnotationOptions,
+  ellipse: Ellipse,
+  options: ShapeAnnotationOptions = {},
 ): PdfAnnotation {
-  const { x, y, radius, radiusX = radius, radiusY = radius, ...others } = options;
-  const corners =
-    radiusX === undefined || radiusY === undefined
-      ? new PdfError("invalid-use", NO_RADIUS)
-      : [
-          { x: x - radiusX, y: y - radiusY },
-          { x: x + radiusX, y: y + radiusY },
-        ];
+  const box = boxOfEllipse(ellipse);
 
-  return addShape(page, "Circle", corners, others, EDGE);
+  return addShape(
+    page,
+    "Circle",
+    box ? cornersOf(box) : new PdfError("invalid-use", NO_RADIUS),
+    options,
+    EDGE,
+  );
 }
 
 /**
@@ -181,7 +180,7 @@ function addOpenLine(
   page: PdfPage,
   type: "Line" | "PolyLine",
   points: readonly Point[] | PdfError,
-  { fill, ...options }: PolyLineAnnotationOptions,
+  { fill, ...options }: LineAnnotationOptions,
 ): PdfAnnotation {
   const { stroke = LINE_COLOR } = options;
   const start = wordOf(LINE_ENDS, options.start, "start of a line", page.context);
@@ -249,6 +248,11 @@ function addShape(
     },
   );
 }
+
+const cornersOf = ({ x, y, width, height }: Box): Point[] => [
+  { x, y },
+  { x: x + width, y: y + height },
+];
 
 /** The box around points, with some space on all sides. */
 function around(points: readonly Point[], space: number): Box {

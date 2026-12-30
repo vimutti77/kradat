@@ -1,6 +1,6 @@
 /** Values of drawings that cannot be: an error during development, and a warning in production. */
 
-import { makePng, textOf } from "@kradat/test-utils";
+import { makeJpeg, makePng, textOf } from "@kradat/test-utils";
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 
 import {
@@ -25,12 +25,13 @@ import { addButton, addTextField } from "../forms/add-field";
 import type { ButtonAction } from "../forms/button-action";
 import { setButtonAction, setFieldStyle } from "../forms/field-look";
 import { getButton, getTextField } from "../forms/get-fields";
-import type { Canvas } from "../graphics/canvas";
+import type { Canvas, Place } from "../graphics/canvas";
 import type { Color } from "../graphics/color";
 import { drawGroup } from "../graphics/draw-group";
 import { drawImage, drawStamp } from "../graphics/draw-image";
 import { drawEllipse, drawLine, drawPath, drawRectangle } from "../graphics/draw-shapes";
 import { drawText } from "../graphics/draw-text";
+import type { Point } from "../graphics/matrix";
 import { createStamp } from "../graphics/stamp";
 import { drawTable, type DrawTableOptions, type TableRow } from "../graphics/table";
 import { PdfError } from "../syntax/errors";
@@ -46,7 +47,8 @@ import { pageContent } from "./page-content";
 import { addPage } from "./pages";
 import { savePdf } from "./save";
 
-const BOX = { x: 10, y: 20, width: 30, height: 40 };
+const AT = { x: 10, y: 20 };
+const BOX = { ...AT, width: 30, height: 40 };
 const [FROM, TO] = [
   { x: 0, y: 0 },
   { x: 9, y: 9 },
@@ -236,11 +238,11 @@ const ROWS = [
   ["a", "b"],
   ["c", "d"],
 ];
-const table = (options: Partial<DrawTableOptions>, rows: unknown = ROWS) => {
+const table = (options: DrawTableOptions, rows: unknown = ROWS, place: Partial<Point> = {}) => {
   return (page: PdfPage) =>
     drawTable(
       page,
-      { rows: rows as readonly TableRow[], x: 10, y: 20 },
+      { rows: rows as readonly TableRow[], ...AT, ...place },
       { padding: 2, ...options },
     );
 };
@@ -467,7 +469,7 @@ const LEFT_OUT: Case[] = [
     draw: (page, pdf) =>
       drawStamp(
         page,
-        { stamp: createStamp(pdf, { width: 10, height: 10 }), x: BOX.x, y: BOX.y },
+        { stamp: createStamp(pdf, { width: 10, height: 10 }), ...AT },
         { height: BOX.height, width: Number.NaN, fit: "stretch" },
       ),
     about: "Not a position or size: NaN",
@@ -508,6 +510,7 @@ const LEFT_OUT: Case[] = [
   },
   {
     name: "a circle without a radius",
+    // @ts-expect-error It needs both, or a radius
     draw: page => drawEllipse(page, { x: 0, y: 0, radiusX: 5 }),
     about: "needs a radius",
     outcome: "left out",
@@ -528,10 +531,71 @@ const LEFT_OUT: Case[] = [
 
 LEFT_OUT.push({
   name: "the place of a table",
-  draw: table({ x: Number.NaN }),
+  draw: table({}, ROWS, { x: Number.NaN }),
   about: "Not a position or size: NaN",
   outcome: "left out",
 });
+
+/** A box, where the size is an option. Only TypeScript says that it does not fit */
+const SIZED_PLACE = BOX as Point as Place;
+const SIZED: Case[] = [
+  {
+    name: "a width beside the place of a text",
+    draw: page => drawText(page, { text: "a", ...SIZED_PLACE, height: undefined }),
+    about: "Give the width in the options",
+    outcome: "It does nothing there",
+    instead: "(a) Tj",
+  },
+  {
+    name: "a size beside the place of a table",
+    draw: page => drawTable(page, { rows: ROWS, ...SIZED_PLACE }),
+    about: "Give the width and the height in the options",
+    outcome: "It does nothing there",
+    instead: "(d) Tj",
+  },
+  {
+    name: "a size beside the place of an image",
+    draw: page =>
+      drawImage(page, { image: makeJpeg({ width: 1, height: 1, components: 3 }), ...SIZED_PLACE }),
+    about: "Give the width and the height in the options",
+    outcome: "It does nothing there",
+    instead: "/X1 Do",
+  },
+];
+
+/** Another thing has the name already */
+const TAKEN: Case[] = [
+  {
+    name: "the name of a file",
+    draw: (_, pdf) => {
+      const file = { name: "a.txt", data: new Uint8Array(1) };
+
+      return [addAttachment(pdf, file), addAttachment(pdf, file)];
+    },
+    about: 'has a file "a.txt" already',
+    outcome: 'The new one is called "a (2).txt"',
+  },
+  {
+    name: "the name of a field",
+    draw: (page, pdf) => {
+      const field = { name: "a.b", page, ...BOX };
+
+      return [addTextField(pdf, field), addTextField(pdf, field)];
+    },
+    about: 'has a field "a.b" already',
+    outcome: 'The new one is called "a.b (2)"',
+  },
+  {
+    name: "a bookmark in front of one that is somewhere else",
+    draw: (_, pdf) => {
+      const first = addBookmark(pdf, "First");
+
+      return addBookmark(first, "Second", { before: first });
+    },
+    about: '"First" is not one of the bookmarks here',
+    outcome: "comes to the end",
+  },
+];
 
 const COMMENTS: Case[] = [
   {
@@ -570,6 +634,7 @@ const COMMENTS: Case[] = [
   },
   {
     name: "an ellipse without a radius",
+    // @ts-expect-error It needs one
     draw: page => addEllipseAnnotation(page, { x: 0, y: 0 }),
     about: "needs a radius",
     outcome: "not added",
@@ -590,7 +655,7 @@ const COMMENTS: Case[] = [
 
 const CASES = [
   ...[...COLORS, ...LINES, ...PATTERNS_AND_OUTLINES, ...TEXTS, ...TABLES],
-  ...[...OTHERS, ...LEFT_OUT, ...COMMENTS],
+  ...[...OTHERS, ...LEFT_OUT, ...COMMENTS, ...SIZED, ...TAKEN],
 ];
 const { NODE_ENV } = process.env;
 const { warn } = console;
@@ -703,12 +768,13 @@ describe("values that cannot be, in a part", () => {
   const url = "https://example.com";
 
   const text = (page: PdfPage, part: object, options: object = LOOK) =>
-    drawText(page, ["a", { text: "b", ...part }], { x: 0, y: 0, ...options });
+    drawText(page, { text: ["a", { text: "b", ...part }], x: 0, y: 0 }, options);
   const cells = (page: PdfPage, cell: object, options: object) =>
     table({ ...LOOK, ...options }, [["a", { text: "b", ...cell }], ["a"], ["a"]])(page);
 
   const PARTS: Record<string, [object, (page: PdfPage, part: object) => unknown]> = {
     "a part of a text": [WRONG_LOOK, text],
+    "a part of a text with an empty color": [{ color: "" }, text],
     "a link in a text": [WRONG_LOOK, (page, part) => text(page, { ...part, link: { url } })],
     "the look of links": [
       WRONG_LOOK,
@@ -721,6 +787,10 @@ describe("values that cannot be, in a part", () => {
     "a cell": [
       WRONG_CELL,
       (page, cell) => cells(page, cell, { columns: [{}, { ...CELL, width: 60 }] }),
+    ],
+    "a cell with empty colors": [
+      { color: "", fill: "" },
+      (page, cell) => cells(page, cell, { columns: [{}, CELL] }),
     ],
     "a cell with a link": [
       WRONG_CELL,
@@ -825,7 +895,7 @@ describe("wrong values elsewhere", () => {
     addMarkup(page, BOX, { style: "highlight" as "Highlight", color: { gray: 3 } });
     addTextBoxAnnotation(
       page,
-      { text: "a", x: BOX.x, y: BOX.y },
+      { text: "a", ...AT },
       {
         width: BOX.width,
         height: BOX.height,
@@ -854,27 +924,15 @@ describe("wrong values elsewhere", () => {
     expect(warnings).toHaveLength(10);
   });
 
-  it("are left out when text is read", () => {
-    const { page } = newPage();
-
-    drawText(page, { text: "a", x: 10, y: 10 });
-
-    for (const searchEffortLimit of [-1, Number.NaN]) {
-      expect(readText(page, { columns: { searchEffortLimit } }).text).toBe("a");
-      expect(warnings.pop()).toContain(
-        `The searchEffortLimit for columns cannot be ${searchEffortLimit}`,
-      );
-    }
-
-    process.env.NODE_ENV = "development";
-    expect(() => readText(page, { columns: { searchEffortLimit: -1 } })).toThrow(PdfError);
-  });
-
   it("have the nearest one in form fields", () => {
     const { pdf, page } = newPage();
-    const field = { ...{ page, ...BOX, value: "a", size: -4, strokeWidth: Number.NaN } };
+    const look = { fill: "#zz", stroke: "#yy", color: "#xx" } as const;
 
-    addTextField(pdf, "a", { ...field, fill: "#zz", stroke: "#yy", color: "#xx" });
+    addTextField(
+      pdf,
+      { name: "a", page, ...BOX },
+      { value: "a", size: -4, strokeWidth: Number.NaN, ...look },
+    );
     setFieldStyle(getTextField(pdf, "a"), { size: Infinity, color: { gray: -1 } });
 
     const { dict } = getTextField(loadPdf(savePdf(pdf)), "a");

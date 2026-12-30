@@ -59,12 +59,12 @@ export interface CheckSignaturesOptions extends Pick<LoadPdfOptions, "password">
    * - `online` asks the authorities about what the file does not say. Only those are asked that
    *   `trustedCertificates` has, or vouches for
    * - `offline` only looks into the file
-   * - `none` does not look for it at all. That is for certificates of a company that nobody can be
+   * - `false` does not look for it at all. That is for certificates of a company that nobody can be
    *   asked about
    *
    * Defaults to `offline`
    */
-  checkRevocation?: "online" | "offline" | "none";
+  checkRevocation?: "online" | "offline" | false;
   /**
    * How to send requests to authorities with `online`, for example over a server of yours: a page in
    * a browser cannot reach most of them. Defaults to `fetch()`
@@ -123,11 +123,7 @@ export interface SignatureCheck extends TimestampCheck {
   signedFile: Uint8Array<ArrayBuffer>;
 }
 
-const WAYS: Record<NonNullable<CheckSignaturesOptions["checkRevocation"]>, true> = {
-  online: true,
-  offline: true,
-  none: true,
-};
+const WAYS = { online: true, offline: true };
 
 /** `/P` in who certifies a document (Table 254) */
 const ALLOWED_CHANGES: readonly (AllowedChanges | undefined)[] = [
@@ -173,8 +169,8 @@ export async function examine(
   options: CheckSignaturesOptions,
   found?: Map<Certificate, Evidence>,
 ): Promise<SignatureCheck[]> {
-  if (options.checkRevocation !== undefined) {
-    needWord(WAYS, options.checkRevocation, "`checkRevocation` of signatures");
+  if (options.checkRevocation !== undefined && options.checkRevocation !== false) {
+    needWord(WAYS, options.checkRevocation, "`checkRevocation` of signatures", ["false"]);
   }
 
   // A copy, because the caller could change the array while this is waiting
@@ -211,7 +207,7 @@ async function addTrust(
 ): Promise<SignatureCheck[]> {
   const { trustedCertificates = [], date: now = new Date(), checkRevocation = "offline" } = options;
   const send = checkRevocation === "online" ? (options.fetch ?? fetch) : undefined;
-  const find = checkRevocation === "none" ? undefined : findRevocations(proofs, send);
+  const find = checkRevocation === false ? undefined : findRevocations(proofs, send);
   const others = [
     ...stored,
     ...checks.flatMap(({ certificates, timestamp }) => [

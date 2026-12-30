@@ -1,4 +1,5 @@
 import { READ_ONLY } from "../annotations/appearance";
+import { chooseFonts } from "../annotations/named-fonts";
 import type { PdfPage } from "../document/page";
 import { findMissingLetters, type Font, getStandardFont } from "../fonts/font";
 import { standardFontName } from "../fonts/standard-14";
@@ -267,23 +268,4 @@ export function fieldSizeOf(
   }
 
   return given === "auto" || given === 0 ? 0 : textSizeOf(given, reporter, instead);
-}
-
-/** The fonts for a text: those of the field, then others for what these do not have. */
-function chooseFonts(text: string, own: readonly Font[], others: readonly Font[]): readonly Font[] {
-  if (
-    own.length > 0 &&
-    Array.from(text).every(char => own.some(font => findMissingLetters(font, char).length === 0))
-  ) {
-    return own;
-  }
-
-  const [first] = own;
-  const similar = getStandardFont((first && standardFontName(first.name)) ?? "Helvetica");
-  // A font with only some of its letters would stand out in the middle of a word
-  const complete = own.filter(
-    font => font.bytes !== undefined || findMissingLetters(font, "AEaeno09").length === 0,
-  );
-
-  return [...complete, ...others, similar];
 }

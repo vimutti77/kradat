@@ -178,19 +178,12 @@ left, to the right, in the center, or on both sides (`justify`).
 What does not fit into `height` comes back as `rest`, so a long text can go on with the next page:
 
 ```ts
-const options = { x: 40, y: 40, width: 200, height: 60, font };
-let { rest } = drawText(
-  page,
-  { text: longText, x: options.x, y: options.y },
-  { width: options.width, height: options.height, font: options.font },
-);
+const place = { x: 40, y: 40 };
+const options = { width: 200, height: 60, font };
+let { rest } = drawText(page, { ...place, text: longText }, options);
 
 while (rest) {
-  ({ rest } = drawText(
-    addPage(pdf),
-    { text: rest, x: options.x, y: options.y },
-    { width: options.width, height: options.height, font: options.font },
-  ));
+  ({ rest } = drawText(addPage(pdf), { ...place, text: rest }, options));
 }
 ```
 
@@ -208,10 +201,14 @@ To know how much space a text takes before you draw it, use `layoutText()`:
 
 ```ts
 const layout = layoutText(pdf, "Paid", { size: 30 });
+const { width, height } = layout;
 
-drawRectangle(page, { x: 40, y: 40, width: layout.width, height: layout.height }, { fill: "#fd0" });
-drawText(page, { text: layout, x: 40, y: 40 });
+drawRectangle(page, { x: 40, y: 40, width, height }, { fill: "#fd0" });
+drawText(page, { layout, x: 40, y: 40 });
 ```
+
+`drawText()` takes the `layout` instead of a `text`. It has its size and look already, so options such as `size` and
+`width` belong to `layoutText()`.
 
 ### Different looks in one text
 
@@ -272,9 +269,25 @@ drawRectangle(
 <img src="images/gradients.png" width="660" alt="A rectangle that goes from blue at the top to light blue, one from red on the left to yellow, a circle that is white in the middle and red outside, and a rectangle from green in the bottom left corner to white. Below them, a text that goes from red to orange and blue, and a frame that goes from blue to light blue">
 
 - `linear` goes down, or to where the `angle` says, as in CSS: 0 is up, and 90 to the right.
-- `radial` goes from the middle to the sides, or to the corners with `to: "corners"`. With `focus: { x, y }`, it starts
-  somewhere else, from -1 for the left or the top to 1.
+- `radial` goes from the middle to the sides, or to the corners with `to: "corners"`, as `radial-gradient()` of CSS does.
+  With `focus: { x, y }`, it starts somewhere else, from -1 for the left or the top to 1.
 - The colors are spread evenly, but with `{ color, at }` they can be anywhere from 0 to 1.
+- With `{ color, opacity }`, one can see through a color: 0 is invisible, and 1 is as without it. It goes over into that of
+  the next color, so that something can fade out.
+
+This makes a picture darker at the bottom, so that one can read white text there:
+
+```ts
+const photo = { x: 40, y: 40, width: 240, height: 160 };
+
+drawImage(
+  page,
+  { image: logo, x: photo.x, y: photo.y },
+  { width: photo.width, height: photo.height, fit: "cover" },
+);
+drawRectangle(page, photo, { fill: { linear: [{ color: "#000", opacity: 0 }, "#000"] } });
+drawText(page, { text: "Summer in Chiang Mai", x: 52, y: 172 }, { color: "#fff" });
+```
 
 In a text, a gradient goes over all of its lines together. If only a part of the text has it, it goes over that part.
 
@@ -321,6 +334,17 @@ proportions. With both, `fit` says what to do: `contain`, which is the default, 
 
 If you draw an image often, read it once with `loadImage()`, and draw the result.
 
+Without a size, a pixel is as large as a point, so that an image with 595 pixels is as wide as a page of A4. For a scan,
+`dpi` says how many pixels an inch of the paper had, if that is in the file:
+
+```ts
+const scan = loadImage(readFileSync("scan.jpg"));
+
+drawImage(page, { image: scan, x: 0, y: 0 }, { width: inch(scan.width / (scan.dpi ?? 300)) });
+```
+
+Many programs write 72 into files without a reason. That is why `drawImage()` does not use it by itself.
+
 ## SVG files
 
 [`@kradat/svg`](../packages/svg/README.md) draws them as shapes and texts, so they stay sharp at every size:
@@ -349,7 +373,7 @@ drawSvg(page, { svg: picture, x: 260, y: 40 }, { width: 80, rotate: 10 });
 <img src="images/svg.png" width="510" alt="A picture of mountains with a name, and a small one that is turned">
 
 It takes the bytes of a file as well. Its texts need fonts like any other text:
-`drawSvg(page, svgFile, { x, y, font: thaiFont })`. The page of the package says
+`drawSvg(page, { svg: svgFile, x, y }, { font: thaiFont })`. The page of the package says
 [what it leaves out](../packages/svg/README.md#what-it-draws), such as shadows. There is a warning if a file has them.
 
 ## Watermarks, logos and other stamps
@@ -368,7 +392,7 @@ for (const page of pdf.pages) {
 
 <img src="images/watermark.png" width="595" alt="An invoice with DRAFT across it">
 
-`drawPage(page, other, { x, y, width })` draws a whole page in the same way, also one of another document.
+`drawPage(page, { page: other, x, y }, { width })` draws a whole page in the same way, also one of another document.
 
 ## Groups and layers
 
@@ -388,17 +412,12 @@ A `mask` can do that softly. What is white in it can be seen, what is black or e
 between:
 
 ```ts
-const place = { x: 40, y: 40, width: 200, height: 120 };
+const box = { x: 40, y: 40, width: 200, height: 120 };
 
 drawGroup(
   page,
-  { mask: mask => drawRectangle(mask, place, { fill: { linear: ["#fff", "#000"] } }) },
-  group =>
-    drawImage(
-      group,
-      { image: logo, x: place.x, y: place.y },
-      { width: place.width, height: place.height },
-    ),
+  { mask: mask => drawRectangle(mask, box, { fill: { linear: ["#fff", "#000"] } }) },
+  group => drawImage(group, { image: logo, x: 40, y: 40 }, { width: 200, height: 120 }),
 );
 ```
 
@@ -435,14 +454,16 @@ they open the file as any other PDF.
 you give. Without one, the table can go up to the right side of the page:
 
 ```ts
-const rows = [
-  ["Drinking water", 12, "54.00"],
-  ["Cups", 200, "8.00"],
-];
-
 drawTable(
   page,
-  { rows, x: 40, y: 40 },
+  {
+    rows: [
+      ["Drinking water", 12, "54.00"],
+      ["Cups", 200, "8.00"],
+    ],
+    x: 40,
+    y: 40,
+  },
   {
     width: 300,
     head: [["Item", "Count", "Amount"]],
@@ -552,18 +573,10 @@ drawTable(
       [
         {
           draw: (cell, width) => {
-            const bar = { x: 0, y: 0, height: 6, radius: 3 };
+            const bar = { x: 0, y: 0, width, height: 6 };
 
-            drawRectangle(
-              cell,
-              { x: bar.x, y: bar.y, height: bar.height, width },
-              { radius: bar.radius, fill: "#eee" },
-            );
-            drawRectangle(
-              cell,
-              { x: bar.x, y: bar.y, height: bar.height, width: width * 0.7 },
-              { radius: bar.radius, fill: "#06c" },
-            );
+            drawRectangle(cell, bar, { radius: 3, fill: "#eee" });
+            drawRectangle(cell, { ...bar, width: width * 0.7 }, { radius: 3, fill: "#06c" });
           },
         },
         "70 % of the cups are sold",
@@ -587,19 +600,12 @@ Rows that do not fit into `height` come back as `rest`, as with long texts. The 
 each page has the head again:
 
 ```ts
-const options = { x: 40, y: 40, width: 515, height: 700, head: [["Item", "Count", "Amount"]] };
-let { rest } = drawTable(
-  page,
-  { rows: manyRows, x: options.x, y: options.y },
-  { width: options.width, height: options.height, head: options.head },
-);
+const place = { x: 40, y: 40 };
+const options = { width: 515, height: 700, head: [["Item", "Count", "Amount"]] };
+let { rest } = drawTable(page, { ...place, rows: manyRows }, options);
 
 while (rest) {
-  ({ rest } = drawTable(
-    addPage(pdf),
-    { rows: rest, x: options.x, y: options.y },
-    { width: options.width, height: options.height, head: options.head },
-  ));
+  ({ rest } = drawTable(addPage(pdf), { ...place, rows: rest }, options));
 }
 ```
 
@@ -611,8 +617,8 @@ A row that does not fit goes to the next page as a whole, and so do rows that sh
 page is divided. With `splitRows: true`, rows are divided wherever the page ends, which leaves no empty space.
 
 `drawTable()` also gives the `height` of what it drew, and the places of its `rows` and `columns`, for whatever
-else you want to put there. In TypeScript, options that have a name need their type, as in
-`const options: DrawTableOptions = { … }`.
+else you want to put there. In TypeScript, what has a name needs its type if it has words or colors in it, as in
+`const options: DrawTableOptions = { … }` and `const rows: TableRow[] = [ … ]`.
 
 ## Example: an invoice with a table
 

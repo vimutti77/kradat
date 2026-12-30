@@ -2,6 +2,6 @@
 
 export {
   type StandardList,
-  type VerifyStandardsOptions,
   verifyStandards,
+  type VerifyStandardsOptions,
 } from "./verify-standards";

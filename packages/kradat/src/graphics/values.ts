@@ -1,7 +1,7 @@
 /** What takes the place of values that cannot be. They often come from data, so production goes on. */
 
 import { type Reporter, reportValue, wordOf, type Words } from "../syntax/errors";
-import type { Canvas, DrawPathOptions, Placement, StrokeOptions } from "./canvas";
+import type { Canvas, DrawPathOptions, PictureOptions, Place, StrokeOptions } from "./canvas";
 import { type Color, colorOf } from "./color";
 import { type Gradient, isGradient } from "./gradient";
 import type { TextLinkStyle, TextOptions, TextStyle } from "./text-layout";
@@ -24,7 +24,11 @@ const ALIGNS: Words<NonNullable<TextOptions["align"]>> = {
   right: true,
   justify: true,
 };
-const FITS: Words<NonNullable<Placement["fit"]>> = { contain: true, cover: true, stretch: true };
+const FITS: Words<NonNullable<PictureOptions["fit"]>> = {
+  contain: true,
+  cover: true,
+  stretch: true,
+};
 
 /** What is inside where outlines are in each other */
 export const fillRuleOf = (
@@ -37,17 +41,25 @@ export const fillRuleOf = (
  * What to do with a picture that has other proportions than its place. It takes the canvas, because the
  * package for SVG files does not see the context of it.
  */
-export const fitOf = (canvas: Canvas, fit: Placement["fit"]): NonNullable<Placement["fit"]> =>
+export const fitOf = (
+  canvas: Canvas,
+  fit: PictureOptions["fit"],
+): NonNullable<PictureOptions["fit"]> =>
   wordOf(FITS, fit, "fit of a picture", canvas.context, ". It is contain instead") ?? "contain";
 
 export const alignOf = (align: TextOptions["align"], reporter: Reporter): TextOptions["align"] =>
   wordOf(ALIGNS, align, "align of a text", reporter);
 
 /** A color or a gradient. Undefined for what is none, so that what is around it counts. */
-export const fillOf = (
+export function fillOf(
   fill: Color | Gradient | undefined,
   reporter: Reporter,
-): Color | Gradient | undefined => (fill && !isGradient(fill) ? colorOf(fill, reporter) : fill);
+): Color | Gradient | undefined {
+  // Without TypeScript, it can be null. An empty text is a color that is none, as from an empty field
+  const given = fill ?? undefined;
+
+  return given === undefined || isGradient(given) ? given : colorOf(given, reporter);
+}
 
 /**
  * How a text or a part of it looks, without the values that cannot be. What is around it counts for them,
@@ -61,6 +73,22 @@ export const textStyleOf = <T extends TextStyle>(style: T, reporter: Reporter): 
   letterSpacing: textNumberOf(style.letterSpacing, "letterSpacing", reporter),
   rise: textNumberOf(style.rise, "rise", reporter),
 });
+
+/**
+ * Tell about a size that is with the place of something, where nothing looks at it. It is an option there,
+ * and TypeScript does not say that to everybody.
+ */
+export function checkPlace(canvas: Canvas, place: Place): void {
+  const sizes = (["width", "height"] as const).filter(name => place[name] !== undefined);
+
+  if (sizes.length > 0) {
+    reportValue(
+      canvas.context,
+      `Give the ${sizes.join(" and the ")} in the options, and not with x and y`,
+      ". It does nothing there",
+    );
+  }
+}
 
 /** How links look. Undefined for what is no style, as if nobody had said anything. */
 export function linkStyleOf(

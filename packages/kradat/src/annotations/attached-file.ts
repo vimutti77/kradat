@@ -20,6 +20,14 @@ const RELATIONSHIPS: Words<Relationship> = {
   Unspecified: true,
 };
 
+/** A file with its name. */
+export interface NamedFile {
+  /** What the file is called, such as `invoice.xml` */
+  name: string;
+  /** The bytes of the file */
+  data: Uint8Array | ArrayBuffer;
+}
+
 export interface AddAttachmentOptions {
   /** What the file is, for people */
   description?: string;
@@ -43,6 +51,8 @@ export class PdfAttachment {
     readonly name: string,
     /** The file specification (7.11.3) */
     readonly dict: PdfDict,
+    /** @internal The document that it is in */
+    readonly context: DrawingContext,
   ) {}
 
   /** The bytes of the file. */
@@ -86,8 +96,7 @@ export class PdfAttachment {
 
 /** The specification of a new file (7.11.3). */
 export function newFile(
-  name: string,
-  data: Uint8Array,
+  { name, data }: NamedFile,
   options: AddAttachmentOptions,
   context: DrawingContext,
 ): PdfDict {
@@ -100,19 +109,20 @@ export function newFile(
   const created = dateOf(options.created, context);
   const modified = dateOf(options.modified, context);
 
+  // A copy, because the caller may use the array for something else before saving
+  const bytes = new Uint8Array(data instanceof ArrayBuffer ? data.slice(0) : data);
   const stream = new PdfStream(
     new PdfDict({
       Type: PdfName.of("EmbeddedFile"),
       Subtype: options.mimeType === undefined ? undefined : PdfName.of(options.mimeType),
       Params: new PdfDict({
-        Size: data.length,
-        CheckSum: new PdfString(md5(data), true),
+        Size: bytes.length,
+        CheckSum: new PdfString(md5(bytes), true),
         CreationDate: created && PdfString.ofDate(created),
         ModDate: modified && PdfString.ofDate(modified),
       }),
     }),
-    // A copy, because the caller may use the array for something else before saving
-    new Uint8Array(data),
+    bytes,
   );
   const file = context.objects.add(stream);
 

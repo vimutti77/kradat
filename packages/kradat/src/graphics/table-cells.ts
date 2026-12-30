@@ -249,6 +249,8 @@ export class Cells {
 
   constructor(
     private readonly canvas: Canvas,
+    /** Where the table begins */
+    private readonly start: number,
     private readonly options: DrawTableOptions,
     private readonly reporter: Reporter,
   ) {
@@ -317,7 +319,7 @@ export class Cells {
    * nobody knows it, or if the table begins beyond it
    */
   get room(): number {
-    const room = spaceRightOf(this.canvas, this.options.x);
+    const room = spaceRightOf(this.canvas, this.start);
 
     return room > 0 ? room : Infinity;
   }
