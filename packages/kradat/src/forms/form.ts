@@ -1,5 +1,6 @@
 import type { DocumentContext } from "../document/context";
 import type { PdfDocument } from "../document/document";
+import { type Font, fontFrom } from "../fonts/font";
 import type { FontChoice } from "../graphics/text-layout";
 import { deref, PdfDict } from "../syntax/values";
 import type { AnyField } from "./fields";
@@ -22,7 +23,7 @@ interface Index {
 export class Form {
   readonly objects: FormObjects;
   /** Fonts for letters that the font of a field does not have */
-  fonts: readonly FontChoice[] = [];
+  fonts: readonly Font[] = [];
   /** Whether the file says that its fields do not look as they should */
   isOutdated = false;
   /** The fields as callers have them, so that a field is always the same object */
@@ -164,5 +165,9 @@ export const formOf = (context: DocumentContext): Form => (context.form ??= new 
  * @param fonts In the order to try them
  */
 export function setFormFonts(pdf: PdfDocument, fonts: readonly FontChoice[]): void {
-  formOf(pdf.context).fonts = fonts;
+  const { context } = pdf;
+
+  formOf(context).fonts = fonts.flatMap(
+    font => fontFrom(font, context, ". The others are used") ?? [],
+  );
 }

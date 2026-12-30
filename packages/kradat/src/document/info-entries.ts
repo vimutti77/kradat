@@ -14,14 +14,22 @@ const XML_NAME = /^[\p{L}_][\p{L}\p{N}._-]*$/u;
 export const getInfoEntry = (pdf: PdfDocument, name: string): string | undefined =>
   pdf.info.get(name);
 
+/** An entry of the information about a document. */
+export interface InfoEntry {
+  /** What it is called in the file, such as `Department` */
+  name: string;
+  /** The text, or undefined to remove the entry */
+  value: string | undefined;
+}
+
 /**
  * Set any entry of the information about a document.
  *
- * @param name What the entry is called in the file, such as `Department`
- * @param value The text, or undefined to remove the entry
+ * @example
+ * setInfoEntry(pdf, { name: "Department", value: "Sales" });
  */
-export function setInfoEntry(pdf: PdfDocument, name: string, value: string | undefined): void {
-  pdf.info.set(name, value);
+export function setInfoEntry(pdf: PdfDocument, entry: InfoEntry): void {
+  pdf.info.set(entry.name, entry.value);
 }
 
 /** Give a document XMP metadata if it has none. Standards such as PDF/A ask for it. */

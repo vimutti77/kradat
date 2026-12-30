@@ -1,5 +1,5 @@
 import type { PdfDocument } from "../document/document";
-import type { Canvas, TextPlacement } from "./canvas";
+import type { Canvas, DrawLayoutOptions, Place } from "./canvas";
 import {
   drawLayout,
   gradientBoxes,
@@ -8,9 +8,25 @@ import {
   type TextGradients,
   type TextLink,
 } from "./draw-layout";
+import type { Point } from "./matrix";
 import { checkObject, paint, placeLink, tagFor } from "./paint";
 import { addTag, PdfTag } from "./tags";
 import { layOut, type TextContent, type TextLayout, type TextOptions } from "./text-layout";
+import { checkPlace } from "./values";
+
+/** A text, and where to draw it. */
+export interface PlacedText extends Place {
+  /** A text, or a list of texts that look different */
+  text: TextContent;
+}
+
+/** A text that is laid out already, and where to draw it. */
+export interface PlacedLayout extends Place {
+  /** What `layoutText()` has given */
+  layout: TextLayout;
+}
+
+export interface DrawTextOptions extends DrawLayoutOptions, TextOptions {}
 
 /**
  * Divide text into lines without drawing it, to know how much space it needs. Give the result to
@@ -29,27 +45,29 @@ export function layoutText(
 /**
  * Draw text. Lines end at line breaks, and where they are wider than `width`, if that is given.
  * What does not fit into `height` is in `rest` of the result.
- */
-export function drawText(
-  canvas: Canvas,
-  content: TextContent,
-  options: TextPlacement & TextOptions,
-): TextLayout;
-/**
- * Draw text that is laid out already.
  *
- * @param layout What `layoutText()` has given
+ * @example
+ * drawText(page, { text: "Hello", x: 40, y: 40 }, { size: 24, width: 300 });
  */
-export function drawText(canvas: Canvas, layout: TextLayout, options: TextPlacement): TextLayout;
+export function drawText(canvas: Canvas, text: PlacedText, options?: DrawTextOptions): TextLayout;
+/** Draw text that is laid out already. It has a size and fonts, so these are no options here. */
 export function drawText(
   canvas: Canvas,
-  content: TextContent | TextLayout,
-  options: TextPlacement & TextOptions,
+  layout: PlacedLayout,
+  options?: DrawLayoutOptions,
+): TextLayout;
+export function drawText(
+  canvas: Canvas,
+  placed: PlacedText | PlacedLayout,
+  given: DrawTextOptions = {},
 ): TextLayout {
+  checkPlace(canvas, placed);
+
   const { context } = canvas;
-  const layout = isLayout(content) ? content : layOut(content, options, context);
-  const { x, y, baseline } = options;
-  const top = baseline ? y - (layout.lines[0]?.baseline ?? 0) : y;
+  const { x, y } = placed;
+  const layout = "layout" in placed ? placed.layout : layOut(placed.text, given, context);
+  const top = given.baseline ? y - (layout.lines[0]?.baseline ?? 0) : y;
+  const options = { ...given, x, y };
 
   context.accept(layout);
   context.changed(context.fonts);
@@ -105,7 +123,7 @@ function checkLinks(canvas: Canvas, links: readonly TextLink[]): void {
 function paintText(
   canvas: Canvas,
   layout: TextLayout,
-  options: TextPlacement,
+  options: DrawLayoutOptions & Point,
   top: number,
   gradients: TextGradients,
 ): void {
@@ -131,6 +149,3 @@ function paintText(
     });
   }
 }
-
-const isLayout = (content: TextContent | TextLayout): content is TextLayout =>
-  typeof content === "object" && "lines" in content;

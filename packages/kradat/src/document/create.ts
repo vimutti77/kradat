@@ -17,10 +17,15 @@ export interface CreatePdfOptions {
    * does not say that it follows the standard, the tags stay where they are, the images have no file,
    * and the links are only text.
    *
-   * Without it, that is an error if `NODE_ENV` is `development` or `test`, and otherwise a warning
-   * in the console.
+   * Without it, that is an error if `NODE_ENV` is `development` or `test`, and otherwise a warning.
    */
   onError?: (error: PdfError) => void;
+  /**
+   * Gets the warnings, such as to put them into a log: about what is no mistake, but can be different
+   * from what you expect, such as an effect of an SVG file that Kradat cannot draw. Without it, they go
+   * to the console
+   */
+  onWarning?: (warning: PdfError) => void;
   /**
    * Whether the document says what each part of a page is, such as a title or a paragraph, so that
    * screen readers can read it. See `tags`. Defaults to false

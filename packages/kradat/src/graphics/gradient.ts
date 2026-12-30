@@ -1,6 +1,6 @@
 /** Colors that go over into others (ISO 32000-1, 8.7.4.5). */
 
-import { PdfError, type Reporter, reportValue } from "../syntax/errors";
+import { PdfError, type Reporter, reportValue, wordOf, type Words } from "../syntax/errors";
 import type { ObjectStore } from "../syntax/store";
 import { PdfDict, PdfName, type PdfRef, PdfStream } from "../syntax/values";
 import { type Color, componentsOf, toInk } from "./color";
@@ -49,6 +49,8 @@ interface Stop {
   color: readonly number[];
   at: number;
 }
+
+const REACHES: Words<NonNullable<RadialGradient["to"]>> = { sides: true, corners: true };
 
 /**
  * How far the masks of gradients go. A gradient is 1 long, or has a radius of 1, and what stands out of its box, such as
@@ -111,6 +113,11 @@ export class DocumentGradients {
     }
 
     const isLinear = gradient.linear !== undefined;
+
+    if (!isLinear) {
+      wordOf(REACHES, gradient.to, "`to` of a gradient", this.context, ". It is sides instead");
+    }
+
     const focus = isLinear ? undefined : this.focusOf(gradient.focus);
     const opacities = given.map(stop =>
       isPlain(stop) ? 1 : (opacityOf(stop.opacity, this.context) ?? 1),

@@ -39,9 +39,11 @@ const {
 } = {
   addPage: (pdf: any) => pdf.addPage(),
   createPdf: (options: any) => known.PdfDocument.create(options),
-  drawImage: (page: any, image: any, options: any) => page.drawImage(image, options),
-  drawRectangle: (page: any, options: any) => page.drawRectangle(options),
-  drawText: (page: any, text: any, options: any) => page.drawText(text, options),
+  drawImage: (page: any, { image, ...place }: any, options: any) =>
+    page.drawImage(image, { ...place, ...options }),
+  drawRectangle: (page: any, box: any, options: any) => page.drawRectangle({ ...box, ...options }),
+  drawText: (page: any, { text, ...place }: any, options: any) =>
+    page.drawText(text, { ...place, ...options }),
   fillForm: (pdf: any, values: any) => pdf.form.fill(values),
   findText: (pdf: any, word: any) => pdf.find(word),
   flattenPdf: (pdf: any) => pdf.flatten(),
@@ -52,7 +54,9 @@ const {
   savePdf: (pdf: any) => pdf.save(),
   ...known,
 } as typeof library;
-const { lineHeight, ...PLACE } = TEXT;
+const { x, y, lineHeight, ...STYLE } = TEXT;
+const { width, height, ...AT } = PICTURE;
+const SIZE = { width, height };
 const plugins = [await harfbuzz()];
 
 /** From the bytes of the font on, as in an app that makes one file. */
@@ -64,10 +68,10 @@ function write(pages: readonly string[], fontFile: Uint8Array): Uint8Array {
       throw error;
     },
   });
-  const options = { ...PLACE, lineHeight: lineHeight / TEXT.size, font: loadFont(fontFile) };
+  const options = { ...STYLE, lineHeight: lineHeight / TEXT.size, font: loadFont(fontFile) };
 
   for (const text of pages) {
-    drawText(addPage(pdf), text, options);
+    drawText(addPage(pdf), { text, x, y }, options);
   }
 
   return savePdf(pdf);
@@ -81,7 +85,7 @@ export const kradat: Library = {
     "Create a file with one line": () => {
       const pdf = createPdf();
 
-      drawText(addPage(pdf), LINE, { x: TEXT.x, y: TEXT.y });
+      drawText(addPage(pdf), { text: LINE, x, y });
 
       return savePdf(pdf);
     },
@@ -94,8 +98,8 @@ export const kradat: Library = {
       const page = addPage(pdf);
 
       for (const { text, ...cell } of CELLS) {
-        drawRectangle(page, { ...cell, stroke: "#999" });
-        drawText(page, text, { x: cell.x + 2, y: cell.y + 2, size: 8 });
+        drawRectangle(page, cell, { stroke: "#999" });
+        drawText(page, { text, x: cell.x + 2, y: cell.y + 2 }, { size: 8 });
       }
 
       return savePdf(pdf);
@@ -103,7 +107,7 @@ export const kradat: Library = {
     "Draw a PNG of 512 × 512": () => {
       const pdf = createPdf();
 
-      drawImage(addPage(pdf), picture(), PICTURE);
+      drawImage(addPage(pdf), { image: picture(), ...AT }, SIZE);
 
       return savePdf(pdf);
     },

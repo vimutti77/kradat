@@ -62,14 +62,23 @@ export interface DecodedStream {
   imageFilter?: Filter;
 }
 
+export interface DecodeStreamOptions {
+  /**
+   * How many bytes it can have at most, because a small file can unpack to a very large one. Defaults to
+   * 512 MB
+   */
+  maxSize?: number;
+}
+
 /**
  * Undo the filters of a stream, up to one that only an image decoder can undo.
  *
  * @param stream Such as the content of a page
- * @param maxSize How many bytes it can have at most, because a small file can unpack to a very
- * large one. Defaults to 512 MB
  */
-export function decodeStream(stream: PdfStream, maxSize = DEFAULT_MAX_DECODED_SIZE): DecodedStream {
+export function decodeStream(
+  stream: PdfStream,
+  { maxSize = DEFAULT_MAX_DECODED_SIZE }: DecodeStreamOptions = {},
+): DecodedStream {
   let { data } = stream;
 
   for (const filter of filtersOf(stream.dict)) {

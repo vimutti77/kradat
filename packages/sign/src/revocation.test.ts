@@ -84,7 +84,7 @@ async function check(
   expect(found.isTrusted).toBe(found.trustProblem === undefined);
   expect(found.trustProblem === "revoked").toBe(found.revocation === "revoked");
   expect(found.isTrusted && found.revocation === "unknown").toBe(
-    rest.checkRevocation === "none" || rest.trustedCertificates?.[0] === owner.certificate,
+    rest.checkRevocation === false || rest.trustedCertificates?.[0] === owner.certificate,
   );
 
   return found;
@@ -306,8 +306,8 @@ describe("revoked certificates", () => {
     expect(await problemWith({}, "offline")).toBe("revocation-unknown");
     expect(await problemWith({ answers: revoked }, "offline")).toBe("revoked");
     // The authority of a company has nobody to ask
-    expect(await problemWith({}, "none")).toBeUndefined();
-    expect(await problemWith({ answers: revoked }, "none")).toBeUndefined();
+    expect(await problemWith({}, false)).toBeUndefined();
+    expect(await problemWith({ answers: revoked }, false)).toBeUndefined();
   });
 
   it("matter for a server at the time of its timestamp", async () => {
