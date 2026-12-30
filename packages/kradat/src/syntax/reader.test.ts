@@ -53,6 +53,27 @@ describe("numbers", () => {
   });
 });
 
+describe("names that were read before", () => {
+  it("are never taken for others, also if their bytes give the same number", () => {
+    // Both give 2112, because 65 × 31 + 97 is 66 × 31 + 66
+    expect(plain(read("[/Aa /BB /Aa /BB]"))).toEqual(["/Aa", "/BB", "/Aa", "/BB"]);
+
+    // More than it can remember, so that they take the places of each other
+    const names = Array.from({ length: 5000 }, (_, i) => `/N${i}`);
+
+    expect(plain(read(`[${names.join(" ")} ${names.join(" ")}]`))).toEqual([...names, ...names]);
+  });
+
+  it("are the same object as those that are made", () => {
+    const long = "L".repeat(100);
+
+    for (const name of ["Type", long]) {
+      expect(read(`/${name}`)).toBe(PdfName.of(name));
+      expect(read(`/${name}`)).toBe(PdfName.of(name));
+    }
+  });
+});
+
 describe("strings", () => {
   cases({
     "()": "()",

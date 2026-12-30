@@ -60,7 +60,7 @@ export function serialize(
   } else if (value instanceof PdfDict) {
     out.text("<<");
 
-    for (const [key, item] of value.entries()) {
+    for (const [key, item] of value.stored) {
       writeName(out, key);
       serialize(out, item, refText, depth + 1);
     }

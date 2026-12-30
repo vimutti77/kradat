@@ -180,7 +180,7 @@ export class ObjectCopier {
   private copyDict(dict: PdfDict): PdfDict {
     const copy = new PdfDict();
 
-    for (const [key, value] of dict.entries()) {
+    for (const [key, value] of dict.stored) {
       if (!TAG_NUMBERS.has(key)) {
         copy.set(key, this.copyValue(value));
       }
