@@ -1,11 +1,12 @@
 /** Copies pages from one document to another, with what belongs to them. */
 
+import { nameIn, setFileName } from "../annotations/attached-file";
 import { formOf } from "../forms/form";
 import type { ObjectCopier } from "../syntax/copy";
 import { PdfError } from "../syntax/errors";
 import { readNameTree } from "../syntax/name-tree";
 import { deref, PdfDict, PdfName, PdfString, type PdfValue } from "../syntax/values";
-import { filesOf, getAttachments } from "./attachments";
+import { filesOf, freeName, getAttachments } from "./attachments";
 import { addBookmark, getBookmarks, type PdfBookmark } from "./bookmarks";
 import { copyAnnotations, type Renamed } from "./copy-annotations";
 import { copyTags } from "./copy-tags";
@@ -53,20 +54,28 @@ export function addPagesFrom(
   source: PdfDocument,
   options: AddPagesFromOptions = {},
 ): AddedPages {
-  const untagged: number[] = [];
-  const added = copyPages(pdf, source, options, untagged);
+  const lost: Lost = { untagged: [], uncalculated: [] };
+  const added = copyPages(pdf, source, options, lost);
 
-  warnOfUntagged(pdf, untagged);
+  warnOfLost(pdf, lost);
 
   return added;
 }
 
-/** @param untagged Gets the places of pages that need tags here, and have none */
+/** What does not work in the copies, although nothing is wrong. There is one warning for all of it */
+export interface Lost {
+  /** The places of pages that need tags here, and have none */
+  untagged: number[];
+  /** The names of fields that viewers do not calculate anymore */
+  uncalculated: string[];
+}
+
+/** @param lost Gets what this copy adds to it */
 export function copyPages(
   target: PdfDocument,
   source: PdfDocument,
   options: AddPagesFromOptions,
-  untagged: number[],
+  lost: Lost,
 ): AddedPages {
   const { context, list } = target;
   const from = source.list.pages;
@@ -77,16 +86,17 @@ export function copyPages(
 
   // From before, because a document can also get its own pages once more
   const labels = list.numbers.with(source.list.numbers, places, at, options.continuePageLabels);
-  const added = copyAll(source, target, context.copierFrom(source.context), {
+  const { uncalculated, ...added } = copyAll(source, target, context.copierFrom(source.context), {
     ...options,
     ...{ places, at },
   });
 
   list.numbers.all = labels;
+  lost.uncalculated.push(...uncalculated);
 
   if (target.tagged && !source.tagged) {
     // Nobody misses anything on an empty page
-    untagged.push(
+    lost.untagged.push(
       ...added.pages.flatMap(({ dict }, i) =>
         dict.has("Contents") || dict.has("Annots") ? [at + i] : [],
       ),
@@ -96,16 +106,29 @@ export function copyPages(
   return added;
 }
 
-export function warnOfUntagged(pdf: PdfDocument, pages: readonly number[]): void {
-  if (pages.length > 0) {
-    const [have, them] = pages.length === 1 ? ["has", "it"] : ["have", "them"];
+export function warnOfLost(pdf: PdfDocument, { untagged, uncalculated }: Lost): void {
+  if (untagged.length > 0) {
+    const [have, them] = untagged.length === 1 ? ["has", "it"] : ["have", "them"];
 
     pdf.context.warn(
       new PdfError(
         "tags",
-        `${listPages(pages)} ${have} no tags, so that screen readers leave ${them} out`,
+        `${listPages(untagged)} ${have} no tags, so that screen readers leave ${them} out`,
       ),
       ["pages without tags"],
+    );
+  }
+
+  if (uncalculated.length > 0) {
+    const names = uncalculated.slice(0, MAX_PARTS).map(name => `"${name}"`);
+    const more = uncalculated.length > MAX_PARTS ? " and others" : "";
+
+    pdf.context.warn(
+      new PdfError(
+        "unsupported",
+        `Viewers no longer calculate ${names.join(", ")}${more}: the scripts can need something that is not in this document, or has another name here`,
+      ),
+      uncalculated.map(name => `calculation of ${name}`),
     );
   }
 }
@@ -137,7 +160,7 @@ function copyAll(
   target: PdfDocument,
   copier: ObjectCopier,
   options: AddPagesFromOptions & { places: readonly number[]; at: number },
-): AddedPages {
+): AddedPages & Pick<Lost, "uncalculated"> {
   const { places: numbers, at } = options;
   const { context, list } = target;
   const form = formOf(context);
@@ -161,7 +184,7 @@ function copyAll(
     ...{ from: page.dict, dict, ref },
     number: numbers[i],
   }));
-  const renamedFields = copyAnnotations(
+  const { renamed: renamedFields, uncalculated } = copyAnnotations(
     pageCopies,
     { source: formOf(source.context).objects, target: form, copier },
     options.pages === undefined,
@@ -213,7 +236,7 @@ function copyAll(
   const renamedAttachments =
     options.pages === undefined ? copyAttachments(source, target, copier) : [];
 
-  return { pages, renamedAttachments, renamedFields };
+  return { pages, renamedAttachments, renamedFields, uncalculated };
 }
 
 function copyPage(page: PdfPage, dict: PdfDict, copier: ObjectCopier): void {
@@ -317,18 +340,19 @@ function copyAttachments(
   const renamed: AddedPages["renamedAttachments"] = [];
 
   for (const { name, dict } of getAttachments(source)) {
-    let to = name;
-
-    for (let i = 2; files.entries.has(to); i++) {
-      // "data.xml" becomes "data (2).xml"
-      to = name.replace(/(?=\.[^.]*$)|$/, ` (${i})`);
-    }
+    const to = freeName(name, other => files.has(other));
+    const copy = copier.copy(dict);
 
     if (to !== name) {
       renamed.push({ from: name, to });
     }
 
-    files.add(to, copier.copy(dict));
+    // Damaged files can have no name but the key, which can be another one here
+    if (nameIn(copy) !== to) {
+      setFileName(copy, to);
+    }
+
+    files.add(to, copy);
   }
 
   return renamed;

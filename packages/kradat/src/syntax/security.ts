@@ -2,7 +2,7 @@
 
 import { ascii, randomBytes, sameBytes } from "./bytes";
 import { decryptCbc, encryptCbc, md5, sha256, sha384, sha512 } from "./crypto";
-import { PdfError } from "./errors";
+import { needWord, PdfError, type Words } from "./errors";
 import { encodeText } from "./text-string";
 import { isName, PdfDict, PdfName, PdfStream, PdfString, type PdfValue } from "./values";
 
@@ -43,10 +43,15 @@ const PERMISSION_BITS: ReadonlyArray<readonly [keyof Permissions, bit: number]> 
   ["printHighQuality", 1 << 11],
 ];
 
+const REVISIONS = { "aes-256": 6, "aes-128": 4, "rc4-128": 3 } satisfies Words<EncryptionAlgorithm>;
+
 export interface ProtectPdfOptions {
-  /** Needed to open the document. Without it, everyone can, with the permissions below */
+  /**
+   * Needed to open the document. Leave it out if everyone can open it, with the permissions below. If it is there,
+   * but empty or undefined, that is an error, such as for a setting that is missing
+   */
   userPassword?: string;
-  /** Gives all permissions. Without it, nobody can have them, because it is a random one */
+  /** Opens the document with all permissions. Without it, nobody can have them, because it is a random one */
   ownerPassword?: string;
   /** What people may do who open it with the user password. Without it, they may do everything */
   permissions?: Permissions;
@@ -56,6 +61,28 @@ export interface ProtectPdfOptions {
    * Leave the metadata readable for search engines, which `rc4-128` cannot do. Defaults to false
    */
   plainMetadata?: boolean;
+}
+
+/**
+ * What a document allows, as a number. Something that is not known has to stop: it would be allowed,
+ * and whoever protects a document would not know.
+ */
+function writePermissions(permissions: Permissions = {}): number {
+  const known = Object.fromEntries(PERMISSION_BITS);
+  // Bits that have no meaning have to be 1, except for the first two
+  let bits = -4;
+
+  for (const [name, isAllowed] of Object.entries(permissions)) {
+    const bit = known[needWord(known, name, "name of a permission")];
+
+    if (isAllowed === false) {
+      bits &= ~bit;
+    } else if (isAllowed !== true && isAllowed !== undefined) {
+      throw new PdfError("invalid-use", `The permission "${name}" is either true or false`);
+    }
+  }
+
+  return bits;
 }
 
 /** Fills passwords up to 32 bytes (Algorithm 2) */
@@ -250,6 +277,23 @@ function passwordBytes(password: string, revision: number): Uint8Array[] {
 }
 
 /**
+ * A password for a new file. Everyone could open it with an empty one, also if the other password is a good
+ * one, and nobody would notice. Some become empty here, such as one of only invisible characters.
+ */
+function newPassword(password: unknown, revision: number, name: string): Uint8Array {
+  const [bytes] = typeof password === "string" ? passwordBytes(password, revision) : [];
+
+  if (!bytes?.length) {
+    throw new PdfError(
+      "invalid-use",
+      `The ${name} has to be a text that is not empty. The document is not protected`,
+    );
+  }
+
+  return bytes;
+}
+
+/**
  * The encryption dictionary with everything that it refers to in it. Other objects can be encrypted
  * themselves, and then nobody could find out how to read them.
  *
@@ -349,21 +393,30 @@ export class Security {
 
   /** Protect a document. */
   static create(options: ProtectPdfOptions, id: Uint8Array): Security {
-    const { algorithm = "aes-256", plainMetadata = false } = options;
-    const revision = { "aes-256": 6, "aes-128": 4, "rc4-128": 3 }[algorithm];
-    const [user] = passwordBytes(options.userPassword ?? "", revision);
-    const [owner] =
+    const { plainMetadata = false } = options;
+    // Nobody could open the document, or everyone could
+    const algorithm = needWord(
+      REVISIONS,
+      options.algorithm ?? "aes-256",
+      "algorithm of a protected document",
+    );
+    const revision = REVISIONS[algorithm];
+    // One that is undefined can be a setting that is missing, and is not the same as none
+    const hasUser = "userPassword" in options;
+    const user = hasUser
+      ? newPassword(options.userPassword, revision, "userPassword")
+      : new Uint8Array(0);
+    const owner =
       options.ownerPassword === undefined
-        ? [randomBytes(32)]
-        : passwordBytes(options.ownerPassword, revision);
+        ? randomBytes(32)
+        : newPassword(options.ownerPassword, revision, "ownerPassword");
+    const permissions = writePermissions(options.permissions);
 
-    // Bits that have no meaning have to be 1, except for the first two
-    let permissions = -4;
-
-    for (const [name, bit] of PERMISSION_BITS) {
-      if (options.permissions?.[name] === false) {
-        permissions &= ~bit;
-      }
+    if (!hasUser && permissions === writePermissions()) {
+      throw new PdfError(
+        "invalid-use",
+        "Everyone could open the document and do everything with it. It needs a userPassword, or permissions that are false",
+      );
     }
 
     const dict = new PdfDict({

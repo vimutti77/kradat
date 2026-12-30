@@ -1,6 +1,6 @@
 /** Colors that go over into others (ISO 32000-1, 8.7.4.5). */
 
-import { PdfError, type Reporter, reportValue } from "../syntax/errors";
+import { PdfError, type Reporter, reportValue, wordOf, type Words } from "../syntax/errors";
 import type { ObjectStore } from "../syntax/store";
 import { PdfDict, PdfName, type PdfRef } from "../syntax/values";
 import { type Color, componentsOf, toInk } from "./color";
@@ -40,6 +40,8 @@ interface Stop {
   color: readonly number[];
   at: number;
 }
+
+const REACHES: Words<NonNullable<RadialGradient["to"]>> = { sides: true, corners: true };
 
 /** By how many numbers a color has */
 const SPACES: Record<number, string> = { 1: "DeviceGray", 3: "DeviceRGB", 4: "DeviceCMYK" };
@@ -87,6 +89,11 @@ export class DocumentGradients {
     }
 
     const isLinear = gradient.linear !== undefined;
+
+    if (!isLinear) {
+      wordOf(REACHES, gradient.to, "`to` of a gradient", this.context, ". It is sides instead");
+    }
+
     const focus = this.focusOf(isLinear ? undefined : gradient.focus);
     const key = JSON.stringify([isLinear, stops, focus]);
     let ref = this.refs.get(key);

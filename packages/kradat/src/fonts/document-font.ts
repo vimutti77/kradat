@@ -14,6 +14,7 @@ import {
   PdfStream,
   PdfString,
   type PdfValue,
+  toDict,
 } from "../syntax/values";
 import { subsetCff } from "./cff-subset";
 import { namedEncoding } from "./encodings";
@@ -40,6 +41,8 @@ export interface DocumentFont {
   readonly ref: PdfRef;
   /** How many bytes the codes have */
   readonly codeSize: 1 | 2;
+  /** Whether text is drawn with it, but the file does not have its glyphs */
+  readonly isMissing: boolean;
   /** The code that shows a glyph and stands for a text. */
   encode(glyph: number, text: string): GlyphCode;
   /** Bring the objects of the document up to date. */
@@ -68,6 +71,11 @@ export class DocumentFonts {
     return entry;
   }
 
+  /** The names of those that text is drawn with, although they are not in the file */
+  get missing(): string[] {
+    return [...this.fonts].flatMap(([{ name }, { isMissing }]) => (isMissing ? name : []));
+  }
+
   /** Bring the objects of all fonts up to date. */
   write(): void {
     for (const font of this.fonts.values()) {
@@ -77,6 +85,18 @@ export class DocumentFonts {
 }
 
 const name = (text: string): PdfName => PdfName.of(text);
+
+/** Whether viewers have the glyphs, and do not have to take another font (9.9) */
+function isInFile(font: PdfValue): boolean {
+  const dict = toDict(font);
+  const type = dict?.name("Subtype");
+  const owner = type === "Type0" ? toDict(dict?.array("DescendantFonts")?.[0]) : dict;
+  const descriptor = owner?.dict("FontDescriptor");
+
+  return (
+    type === "Type3" || ["FontFile", "FontFile2", "FontFile3"].some(key => descriptor?.has(key))
+  );
+}
 
 /** What a font looks like, for viewers that have to show another one (9.8) */
 function describe(fontName: string, metrics: FontMetrics, flags: number): PdfDict {
@@ -100,6 +120,7 @@ function describe(fontName: string, metrics: FontMetrics, flags: number): PdfDic
 class OldFont implements DocumentFont {
   readonly ref: PdfRef;
   readonly codeSize: 1 | 2;
+  isMissing = false;
 
   constructor(objects: ObjectStore, { ref, codeSize }: ExistingFont) {
     if (ref.document !== objects) {
@@ -111,6 +132,8 @@ class OldFont implements DocumentFont {
   }
 
   encode(glyph: number): GlyphCode {
+    this.isMissing ||= !isInFile(this.ref.value);
+
     return { ref: this.ref, code: Math.max(0, glyph - 1) };
   }
 
@@ -135,6 +158,10 @@ class StandardDocumentFont implements DocumentFont {
 
   get ref(): PdfRef {
     return this.part(0).ref;
+  }
+
+  get isMissing(): boolean {
+    return this.codes.size > 0;
   }
 
   encode(glyph: number, text: string): GlyphCode {
@@ -301,6 +328,7 @@ class StandardFontPart {
 class EmbeddedFont implements DocumentFont {
   readonly ref: PdfRef;
   readonly codeSize = 2;
+  readonly isMissing = false;
 
   private readonly file: TrueTypeFont;
   private readonly dict: PdfDict;
