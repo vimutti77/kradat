@@ -24,6 +24,8 @@ What is done and what comes next, in this order.
 - [x] [Tags](accessibility.md), so that screen readers can read what Kradat draws, and PDF/UA, the standard for that.
       Pages take them along when they are copied and merged
 - [x] Release: the packages are on npm, and tested in Bun, Node.js and browsers
+- [x] Examples that people can change and run on the [web site](https://vimutti77.github.io/kradat/), without installing
+      anything
 
 ## Next
 
