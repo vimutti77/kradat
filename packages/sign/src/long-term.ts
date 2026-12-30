@@ -41,9 +41,9 @@ export type SignatureLevel =
   | "B-LTA";
 
 export interface ExtendSignaturesOptions
-  extends Omit<CheckSignaturesOptions, "checkRevocation">, Pick<LoadPdfOptions, "onError"> {
-  /** Those that you trust. Only signatures that they vouch for are extended */
-  trustedCertificates: readonly Certificate[];
+  extends
+    Omit<CheckSignaturesOptions, "checkRevocation" | "trustedCertificates">,
+    Pick<LoadPdfOptions, "onError"> {
   /** Where the timestamp for the whole document comes from, which `B-LTA` needs */
   timestamp?: TimestampSource;
   /**
@@ -120,16 +120,18 @@ export async function addProtectedTimestamp(
  * trusted stay as they are. If that is so for all of them, it is an error.
  *
  * @param file The bytes of the file
+ * @param trustedCertificates Those that you trust. Only signatures that they vouch for are extended
  */
 export async function extendSignatures(
   file: Uint8Array | ArrayBuffer,
+  trustedCertificates: readonly Certificate[],
   {
     timestamp,
     level = timestamp === undefined ? "B-LT" : "B-LTA",
     fetch: send = fetch,
     onError = ({ message }) => console.warn(`kradat: ${message}`),
     ...options
-  }: ExtendSignaturesOptions,
+  }: ExtendSignaturesOptions = {},
 ): Promise<Uint8Array<ArrayBuffer>> {
   if (!LONG_TERM.includes(level)) {
     throw new PdfError("invalid-use", `Signatures cannot be extended to the level "${level}"`);
@@ -145,7 +147,11 @@ export async function extendSignatures(
   }
 
   const found = new Map<Certificate, Evidence>();
-  const checks = await examine(file, { ...options, checkRevocation: "online", fetch: send }, found);
+  const checks = await examine(
+    file,
+    { ...options, trustedCertificates, checkRevocation: "online", fetch: send },
+    found,
+  );
   const evidence: Evidence[] = [];
   const problems: PdfError[] = [];
 
@@ -183,7 +189,7 @@ export async function extendSignatures(
 
   return timestamp === undefined
     ? savePdf(pdf, { incremental: true })
-    : addProtectedTimestamp(pdf, timestamp, send, options.trustedCertificates);
+    : addProtectedTimestamp(pdf, timestamp, send, trustedCertificates);
 }
 
 /**

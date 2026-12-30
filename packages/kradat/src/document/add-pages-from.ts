@@ -1,11 +1,12 @@
 /** Copies pages from one document to another, with what belongs to them. */
 
+import { nameIn, setFileName } from "../annotations/attached-file";
 import { formOf } from "../forms/form";
 import type { ObjectCopier } from "../syntax/copy";
 import { PdfError } from "../syntax/errors";
 import { readNameTree } from "../syntax/name-tree";
 import { deref, PdfDict, PdfName, PdfString, type PdfValue } from "../syntax/values";
-import { filesOf, getAttachments } from "./attachments";
+import { filesOf, freeName, getAttachments } from "./attachments";
 import { addBookmark, getBookmarks, type PdfBookmark } from "./bookmarks";
 import { copyAnnotations, type Renamed } from "./copy-annotations";
 import { copyTags } from "./copy-tags";
@@ -339,18 +340,19 @@ function copyAttachments(
   const renamed: AddedPages["renamedAttachments"] = [];
 
   for (const { name, dict } of getAttachments(source)) {
-    let to = name;
-
-    for (let i = 2; files.entries.has(to); i++) {
-      // "data.xml" becomes "data (2).xml"
-      to = name.replace(/(?=\.[^.]*$)|$/, ` (${i})`);
-    }
+    const to = freeName(name, other => files.has(other));
+    const copy = copier.copy(dict);
 
     if (to !== name) {
       renamed.push({ from: name, to });
     }
 
-    files.add(to, copier.copy(dict));
+    // Damaged files can have no name but the key, which can be another one here
+    if (nameIn(copy) !== to) {
+      setFileName(copy, to);
+    }
+
+    files.add(to, copy);
   }
 
   return renamed;

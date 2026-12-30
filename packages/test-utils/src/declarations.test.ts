@@ -72,6 +72,7 @@ export declare class Page extends Base implements Iterable<Point> {
 }
 export declare const double: (value: number) => number;
 export declare function mix([red, green]: readonly number[], part: number): number[];
+export declare function group<T extends Page, U>(on: T, more: U, draw: (on: T) => void): void;
 export {};
 `;
 
@@ -104,6 +105,7 @@ describe("types for the reference", () => {
       "class Page",
       "function double",
       "function mix",
+      "function group",
     ]);
     expect(get("Size").comment.text).toBe('How large something is, such as "a; b" or { c }.');
     // The comment of the one before it is not its own
@@ -141,6 +143,15 @@ describe("types for the reference", () => {
       ["options", "Options", true],
     ]);
     expect(get("double").signature!.returns).toBe("number");
+  });
+
+  // `drawGroup()` had no parameters on the web site
+  it("reads what a type parameter stands for", () => {
+    expect(get("group").signature!.parameters.map(({ name, type }) => [name, type])).toEqual([
+      ["on", "Page"],
+      ["more", "unknown"],
+      ["draw", "(on: Page) => void"],
+    ]);
   });
 
   it("reads parameters that are lists, and are taken apart", () => {

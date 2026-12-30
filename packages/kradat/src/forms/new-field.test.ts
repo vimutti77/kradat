@@ -13,7 +13,15 @@ import { savePdf } from "../document/save";
 import { loadFont } from "../fonts/font";
 import { decodeStream } from "../syntax/filters";
 import { readText } from "../text/read-text";
-import { addCheckbox, addDropdown, addListField, addRadioGroup, addTextField } from "./add-field";
+import {
+  addButton,
+  addCheckbox,
+  addDropdown,
+  addListField,
+  addRadioGroup,
+  addSignatureField,
+  addTextField,
+} from "./add-field";
 import type { PdfField } from "./field";
 import { readFormValues } from "./fill-form";
 import {
@@ -247,10 +255,10 @@ describe("new fields", () => {
       ]),
     );
     /** Where each glyph starts, with the letters that they stand for */
-    const placesOf = (options: Partial<AddTextFieldOptions>) => {
+    const placesOf = (width: number, options: AddTextFieldOptions) => {
       const { pdf, page } = newPage();
 
-      addTextField(pdf, { name: "a", page, ...place }, { font, size: 10, ...options });
+      addTextField(pdf, { name: "a", page, ...place, width }, { font, size: 10, ...options });
       flattenPdf(pdf);
 
       const [{ glyphs }] = readText(reload(pdf).pages[0]).glyphLines;
@@ -261,7 +269,7 @@ describe("new fields", () => {
     };
 
     it("have the first letter in the last cell that is used", () => {
-      const cells = placesOf({ width: 80, maxLength: 4, comb: true, value: "אב1" });
+      const cells = placesOf(80, { maxLength: 4, comb: true, value: "אב1" });
 
       // From right to left, and the number after it
       expect(cells).toEqual([
@@ -273,7 +281,7 @@ describe("new fields", () => {
 
     // The start was outside of the field, and the end was seen
     it("show the start of what is too long", () => {
-      const [first] = placesOf({ width: 34, value: "אבגדה" });
+      const [first] = placesOf(34, { value: "אבגדה" });
 
       // 2 beside the text, and the letter is 10 wide
       expect(first).toEqual(["א", 22]);
@@ -312,6 +320,55 @@ describe("new fields", () => {
 
     expect(fonts?.keys()).toEqual(["Helv", "TiRo"]);
     expect(fonts?.dict("TiRo")?.name("BaseFont")).toBe("Times-Roman");
+  });
+});
+
+describe("new fields with a name that is taken", () => {
+  it("get another one, and keep the part of the name that is free", () => {
+    const errors: string[] = [];
+    const pdf = createPdf({ onError: ({ message }) => errors.push(message) });
+    const page = addPage(pdf);
+    const add = (name: string) => addTextField(pdf, { name, page, ...place }).name;
+
+    expect(add("a.b")).toBe("a.b");
+    expect(add("a.b")).toBe("a.b (2)");
+    expect(add("a.b")).toBe("a.b (3)");
+    // Others are below it, or it would be below another one, which can only have a value
+    expect(add("a")).toBe("a (2)");
+    expect(add("a.b.c")).toBe("a.b (4).c");
+    // That is no other name for the same
+    expect(add("a.b (4).d")).toBe("a.b (4).d");
+    expect(errors.map(message => message.split('"')[1])).toEqual(["a.b", "a.b", "a.b", "a.b"]);
+
+    const names = getFields(reload(pdf)).map(({ name }) => name);
+
+    expect(names.toSorted()).toEqual(
+      ["a.b", "a.b (2)", "a.b (3)", "a (2)", "a.b (4).c", "a.b (4).d"].toSorted(),
+    );
+  });
+
+  it("are found by what the function gives, whatever they are", () => {
+    const pdf = createPdf({ onError: () => {} });
+    const page = addPage(pdf);
+    const field = { name: "a", page, ...place };
+    const options = ["1", "2"];
+
+    addTextField(pdf, field);
+
+    const fields = [
+      addTextField(pdf, field),
+      addCheckbox(pdf, field),
+      addRadioGroup(pdf, { name: "a", options: [{ page, ...place, value: "1" }] }),
+      addDropdown(pdf, { ...field, options }),
+      addListField(pdf, { ...field, options }),
+      addButton(pdf, field),
+      addSignatureField(pdf, field),
+    ];
+
+    expect(fields.map(({ name }) => name)).toEqual(fields.map((_, i) => `a (${i + 2})`));
+    expect(fields.map(({ type }) => type)).toEqual([
+      ...(["text", "checkbox", "radio", "dropdown", "list", "button", "signature"] as const),
+    ]);
   });
 });
 

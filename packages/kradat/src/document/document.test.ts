@@ -241,7 +241,6 @@ describe("pages", () => {
     removePage(pdf, removed);
 
     const calls: Array<() => void> = [
-      () => removePage(pdf, removed),
       () => movePage(pdf, { page: removed, to: 0 }),
       () => movePage(pdf, { page: pdf.pages[0], to: 2 }),
       () => movePage(pdf, { page: pdf.pages[0], to: -1 }),
@@ -262,6 +261,26 @@ describe("pages", () => {
     }
 
     expect(widths(pdf)).toEqual([1, 2]);
+  });
+
+  it("can be removed again without a change, but only from their own document", () => {
+    const [pdf, other] = [loadTree(), loadTree()];
+    const [first] = pdf.pages;
+
+    removePage(pdf, first);
+    removePage(pdf, first);
+    expect(widths(pdf)).toEqual([2, 3]);
+
+    // It was removed from the other document, which the caller did not name
+    for (const change of [
+      removePage,
+      (_: PdfDocument, page: PdfPage) => movePage(pdf, { page, to: 0 }),
+    ]) {
+      expect(() => change(pdf, other.pages[0])).toThrow("belongs to another document");
+    }
+
+    expect(widths(other)).toEqual([1, 2, 3]);
+    expect(widths(pdf)).toEqual([2, 3]);
   });
 
   describe("in damaged trees", () => {
@@ -622,7 +641,10 @@ describe("protection", () => {
     const pdf = loadTree();
 
     expect(pdf.canSaveIncrementally).toBe(true);
-    protectPdf(pdf, {});
+    // It protects nothing, and so changes nothing
+    expect(() => protectPdf(pdf)).toThrow("needs a userPassword");
+    expect(pdf.canSaveIncrementally).toBe(true);
+    protectPdf(pdf, { userPassword: "secret" });
     expect(pdf.canSaveIncrementally).toBe(false);
     expect(() => savePdf(pdf, { incremental: true })).toThrow("protection has changed");
   });
