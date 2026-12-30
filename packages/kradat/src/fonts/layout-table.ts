@@ -272,7 +272,11 @@ const MAX_CONTEXT = 64;
 /** GSUB or GPOS */
 export abstract class LayoutTable {
   private readonly lookups = new Map<number, Lookup>();
-  private readonly plans = new Map<string, Lookup[]>();
+  /**
+   * By the list of features itself, and then by the writing system. A key made of all their names would
+   * take longer than the rest, because this is needed several times for each text
+   */
+  private readonly plans = new WeakMap<readonly string[], Map<string, Lookup[]>>();
   private depth = 0;
   private steps = 0;
   private maxLength = 0;
@@ -287,7 +291,11 @@ export abstract class LayoutTable {
     protected readonly kinds: GlyphKinds,
   ) {}
 
-  /** Try all lookups of the features, in their order. */
+  /**
+   * Try all lookups of the features, in their order.
+   *
+   * @param features The same list each time, because the lookups are kept for it
+   */
   apply(slots: Slot[], script: string, features: readonly string[]): void {
     this.steps = slots.length * MAX_STEPS;
     this.maxLength = slots.length * MAX_GROWTH;
@@ -297,9 +305,13 @@ export abstract class LayoutTable {
     }
   }
 
-  /** Whether the font has a feature for a writing system. */
-  has(script: string, feature: string): boolean {
-    return this.plan(script, [feature]).length > 0;
+  /**
+   * Whether the font has one of these features for a writing system.
+   *
+   * @param features The same list each time, as for `apply()`
+   */
+  has(script: string, features: readonly string[]): boolean {
+    return this.plan(script, features).length > 0;
   }
 
   protected abstract applySubtable(
@@ -369,15 +381,21 @@ export abstract class LayoutTable {
 
   /** The lookups for some features. All of them take turns in the order that the font has */
   private plan(script: string, features: readonly string[]): Lookup[] {
-    const key = `${script} ${features.join(" ")}`;
-    let plan = this.plans.get(key);
+    let plans = this.plans.get(features);
+
+    if (!plans) {
+      plans = new Map();
+      this.plans.set(features, plans);
+    }
+
+    let plan = plans.get(script);
 
     if (!plan) {
       plan = [...this.lookupsOf(script, new Set(features))]
         .sort((a, b) => a - b)
         .map(index => this.lookup(index))
         .filter(lookup => lookup !== undefined);
-      this.plans.set(key, plan);
+      plans.set(script, plan);
     }
 
     return plan;

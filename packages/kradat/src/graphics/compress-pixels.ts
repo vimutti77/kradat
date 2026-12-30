@@ -87,32 +87,37 @@ function predictRows(
   from: number,
   to: number,
 ): void {
-  const tries = [0, 1, 2].map(() => new Uint8Array(size));
+  const lefts = new Uint8Array(size);
+  const aboves = new Uint8Array(size);
+  let last: Uint8Array = new Uint8Array(size);
 
+  // This looks at every byte of a picture, so it goes over each row once, and copies only the best one
   for (let y = from; y < to; y++) {
-    const row = y * size;
-    const sums = [0, 0, 0];
+    const row = pixels.subarray(y * size, (y + 1) * size);
+    let plainSum = 0;
+    let leftSum = 0;
+    let aboveSum = 0;
 
     for (let i = 0; i < size; i++) {
-      const value = pixels[row + i];
-      const left = i >= pixelSize ? pixels[row + i - pixelSize] : 0;
-      const above = y > from ? pixels[row + i - size] : 0;
+      const value = row[i];
+      const left = value - (i >= pixelSize ? row[i - pixelSize] : 0);
+      const above = value - last[i];
 
-      tries[0][i] = value;
-      tries[1][i] = value - left;
-      tries[2][i] = value - above;
-
-      // Numbers near 0 and near 256 are both small, because they wrap around
-      for (let type = 0; type < 3; type++) {
-        const difference = tries[type][i];
-
-        sums[type] += difference < 128 ? difference : 256 - difference;
-      }
+      lefts[i] = left;
+      aboves[i] = above;
+      plainSum += distanceTo0(value);
+      leftSum += distanceTo0(left);
+      aboveSum += distanceTo0(above);
     }
 
-    const best = sums.indexOf(Math.min(...sums));
+    const best = Math.min(plainSum, leftSum, aboveSum);
+    const type = [plainSum, leftSum, aboveSum].indexOf(best);
 
-    out.push(best);
-    out.append(tries[best]);
+    out.push(type);
+    out.append([row, lefts, aboves][type]);
+    last = row;
   }
 }
+
+/** Numbers near 0 and near 256 are both small, because bytes wrap around. */
+const distanceTo0 = (value: number): number => Math.abs((value << 24) >> 24);
