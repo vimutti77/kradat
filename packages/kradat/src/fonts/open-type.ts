@@ -15,6 +15,10 @@ const DEFAULT_FEATURES = [
   ...["kern", "dist", "mark", "mkmk", "abvm", "blwm"],
 ];
 
+/** What a look of a variable font needs */
+const VARIATIONS = ["rvrn"];
+const KERNING = ["kern"];
+
 /** Names of writing systems in fonts. Others share what is for all of them */
 const SCRIPTS: ReadonlyArray<readonly [tag: string, letters: RegExp]> = [
   ["latn", /\p{Script=Latin}/u],
@@ -66,6 +70,8 @@ export class OpenTypeShaper {
   private readonly substitution?: Substitution;
   private readonly positioning?: Positioning;
   private readonly usesOldForms: boolean;
+  /** The lists of features that texts had, by their names. The tables keep something for each list */
+  private readonly featureLists = new Map<string, readonly string[]>();
   private lazyKerning?: ReadonlyMap<number, number>;
 
   constructor(private readonly font: TrueTypeFont) {
@@ -83,16 +89,34 @@ export class OpenTypeShaper {
     features: FontFeatures = {},
     direction: TextDirection = "ltr",
   ): ShapedGlyph[] {
-    const names = [
-      ...DEFAULT_FEATURES.filter(name => features[name] !== false),
-      ...Object.keys(features).filter(name => features[name] && !DEFAULT_FEATURES.includes(name)),
-    ];
-
+    const names = this.featuresFrom(features);
     const runs = runsOf(text);
 
     return (direction === "rtl" ? runs.reverse() : runs).flatMap(run =>
       this.shapeRun(text, run, names, direction),
     );
+  }
+
+  /** The names of all features that are on. The same list for the same ones. */
+  private featuresFrom(features: FontFeatures): readonly string[] {
+    const own = Object.keys(features);
+
+    if (own.length === 0) {
+      return DEFAULT_FEATURES;
+    }
+
+    const names = [
+      ...DEFAULT_FEATURES.filter(name => features[name] !== false),
+      ...own.filter(name => features[name] && !DEFAULT_FEATURES.includes(name)),
+    ];
+    const key = JSON.stringify(names);
+    const known = this.featureLists.get(key);
+
+    if (!known) {
+      this.featureLists.set(key, names);
+    }
+
+    return known ?? names;
   }
 
   private shapeRun(
@@ -115,7 +139,7 @@ export class OpenTypeShaper {
     const slots = letters.map(letter => this.slotOf(letter, direction));
 
     // What a look of a variable font needs comes before everything else. Files with only that look keep it
-    this.substitution?.apply(slots, script, ["rvrn"]);
+    this.substitution?.apply(slots, script, VARIATIONS);
     this.substitution?.apply(slots, script, features);
 
     // It has done its work, and must not be seen. Fonts can have the same glyph for a letter or a space
@@ -130,7 +154,7 @@ export class OpenTypeShaper {
 
     this.positioning?.apply(shown, script, features);
 
-    if (features.includes("kern") && !this.positioning?.has(script, "kern")) {
+    if (features.includes("kern") && !this.positioning?.has(script, KERNING)) {
       this.kern(isTurned ? shown.toReversed() : shown);
     }
 

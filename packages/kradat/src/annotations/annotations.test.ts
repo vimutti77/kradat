@@ -1220,6 +1220,66 @@ describe("text in an area", () => {
     expect(getTextIn(text, { ...box, y: 40, height: 40 })).toBe("e: Som\nTrang");
     expect(getTextIn(text, { x: 0, y: 0, width: 10, height: 10 })).toBe("");
   });
+
+  it("has a space between words that are apart", () => {
+    const page = addPage(createPdf());
+
+    // Nothing is drawn between them
+    drawText(page, { text: "Name", x: 40, y: 40 });
+    drawText(page, { text: "Somchai", x: 90, y: 40 });
+
+    const text = readText(page);
+
+    expect(getTextIn(text, { x: 40, y: 40, width: 200, height: 20 })).toBe("Name Somchai");
+    expect(getTextIn(text, { x: 90, y: 40, width: 200, height: 20 })).toBe("Somchai");
+  });
+
+  it("can have any angle, and its corners in both directions", () => {
+    const page = addPage(createPdf());
+
+    drawText(page, { text: "Name: Somchai\nCity: Trang", x: 40, y: 40 });
+
+    const text = readText(page);
+    const [{ box }] = findText(text, "Trang");
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+    // A square that stands on a corner
+    const [top, right] = [
+      { x, y: y - 18 },
+      { x: x + 18, y },
+    ];
+    const [bottom, left] = [
+      { x, y: y + 18 },
+      { x: x - 18, y },
+    ];
+
+    expect(getTextIn(text, { x: x - 18, y: y - 18, width: 36, height: 36 })).toBe("e: Som\nTrang");
+    expect(getTextIn(text, { quads: [[top, right, bottom, left]] })).toBe("S\nTrang");
+    expect(getTextIn(text, { quads: [[left, bottom, right, top]] })).toBe("S\nTrang");
+  });
+
+  // Each area needed the place of every letter again, so 1000 areas of a page took a second
+  it("is found without looking at the letters again for each area", () => {
+    const page = addPage(createPdf());
+
+    drawText(page, { text: "Name: Somchai", x: 40, y: 40 });
+
+    const text = readText(page);
+    let count = 0;
+
+    for (const { glyph } of text.glyphLines[0].glyphs) {
+      const { x } = glyph!;
+
+      Object.defineProperty(glyph, "x", { get: () => (count++, x) });
+    }
+
+    expect(getTextIn(text, { x: 40, y: 40, width: 200, height: 20 })).toBe("Name: Somchai");
+
+    const once = count;
+
+    expect(once).toBeGreaterThan(0);
+    expect(getTextIn(text, { x: 40, y: 40, width: 30, height: 20 })).toBe("Name");
+    expect(count).toBe(once);
+  });
 });
 
 it("writes the addresses of bookmarks in ASCII", () => {
