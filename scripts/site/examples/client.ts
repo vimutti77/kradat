@@ -5,7 +5,7 @@
  * somebody runs an example.
  */
 
-import { highlight } from "../highlight.ts";
+import { tokensOf } from "../highlight.ts";
 import type { Answer, Order } from "./messages.ts";
 import { joinProgram, programOf } from "./program.ts";
 
@@ -39,6 +39,13 @@ function make<K extends keyof HTMLElementTagNameMap>(
   element.append(...children);
 
   return element;
+}
+
+/** As `highlight()`, but what people write never becomes HTML. */
+function colorsOf(code: string): Array<Node | string> {
+  return tokensOf(code).map(({ kind, text }) =>
+    kind ? make("span", { className: kind, textContent: text }) : text,
+  );
 }
 
 function prepare(example: HTMLElement): void {
@@ -87,9 +94,9 @@ function prepare(example: HTMLElement): void {
   const show = () => {
     const parts = program();
 
-    colored.innerHTML = `${highlight(input.value)}\n`;
-    before.innerHTML = highlight(parts.before);
-    after.innerHTML = highlight(parts.after);
+    colored.replaceChildren(...colorsOf(input.value), "\n");
+    before.replaceChildren(...colorsOf(parts.before));
+    after.replaceChildren(...colorsOf(parts.after));
     rest[0].hidden = !whole || !parts.before;
     rest[1].hidden = !whole || !parts.after;
     expand.hidden = !parts.before && !parts.after;

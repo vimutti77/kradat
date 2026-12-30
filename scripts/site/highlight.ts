@@ -30,11 +30,12 @@ export function tokensOf(code: string): Token[] {
   return [...tokens, { text: code.slice(end) }].filter(({ text }) => text);
 }
 
-/** `Bun.escapeHTML()` is not there in browsers. */
-const escape = (text: string): string =>
-  text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
-
+/** As HTML, for `build.ts`. The page itself makes elements of the parts instead. */
 export const highlight = (code: string): string =>
   tokensOf(code)
-    .map(({ kind, text }) => (kind ? `<span class="${kind}">${escape(text)}</span>` : escape(text)))
+    .map(({ kind, text }) => {
+      const html = Bun.escapeHTML(text);
+
+      return kind ? `<span class="${kind}">${html}</span>` : html;
+    })
     .join("");

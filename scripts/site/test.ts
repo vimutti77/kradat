@@ -107,6 +107,10 @@ async function tryAll(pages: string[]): Promise<{ count: number; problems: strin
     await until(() => log() === "round [1]", "A change");
     check(files().includes("example.pdf"), "There is no file after a change");
 
+    change(input, 'console.log("<img src=x>");');
+    await until(() => log() === "<img src=x>", "HTML in a text");
+    check(!example.querySelector("img"), "What somebody writes becomes HTML");
+
     change(input, "const a = 1;\nnothing();");
     await until(() => problem() !== undefined, "A mistake");
     check(problem()?.includes("in line 2 of the example"), `A mistake says: ${problem()}`);
