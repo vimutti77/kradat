@@ -149,6 +149,8 @@ Limits that a format has, or that only stop damaged files from going on forever,
   What is no mistake, but can look a little different, goes to `warn()`: that is a warning in development too.
   Warnings go to the `onWarning` of the caller, or to the console, and never to `onError`.
 - Comments say why, or name the part of ISO 32000-1 that asks for something.
+- Lists and tables of features call them what developers search for, such as "Redaction", "Incremental saves" and
+  "Tree shaking". The text around them says in plain words what that is.
 - What changes in the API changes in `docs/` too. `docs.test.ts` runs every example there.
 - People can change and run an example on the site if it begins with ` ```ts try `. With `try=page,logo`, it takes
   `pdf`, `page` and `logo` for granted. `scripts/site/examples/program.ts` lists these words. Take it for examples that
