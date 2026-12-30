@@ -1001,6 +1001,21 @@ describe("find()", () => {
       expect(found(["one two-", "three four"], /\S+/)).toEqual(["one", "two-\nthree", "four"]);
     });
 
+    // An expression took the hyphen out of numbers and names, and only an expression found Thai words with one
+    it("finds the same with a text and with a regular expression", () => {
+      const both = (lines: readonly string[], query: string) => [
+        ...countIn(lines, query),
+        findText(linesOf(...lines), new RegExp(query)).length,
+      ];
+
+      expect(both(["10-", "20"], "1020")).toEqual([0, 0]);
+      expect(both(["10-", "20"], "10-20")).toEqual([1, 1]);
+      expect(both(["for Jean-", "Paul"], "JeanPaul")).toEqual([0, 0]);
+      expect(both(["ไปประ-", "เทศไทย"], "ประเทศ")).toEqual([1, 1]);
+      // It has no lowercase letters, but hyphens
+      expect(both(["एक विद्या-", "लय है"], "विद्यालय")).toEqual([1, 1]);
+    });
+
     it("finds the same as before with an expression that has found something there", () => {
       const found = (lines: readonly string[], query: RegExp) =>
         findText(linesOf(...lines), query).map(({ text }) => text);

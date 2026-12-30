@@ -45,7 +45,7 @@ export function findInLines(
 
 type Place = [start: number, end: number];
 
-/** The ends of lines in `foldedSource()`. Behind the second one, a word goes on that ends with a hyphen */
+/** The ends of lines in `foldedSource()`. The second one is within a word, behind a hyphen */
 const END = "\n";
 const WORD_END = "\r";
 
@@ -57,23 +57,30 @@ const WITHOUT_HYPHEN =
 const IN_NUMBER = /^(?:\p{Nd}[.,:]|[.,:]\p{Nd})$/u;
 
 /**
- * What can be between two characters of a text that somebody looks for, if a line ends there. The page does not say if
- * that is a space, or nothing: `well-` and `known` can be "wellknown" and "well-known". So each of them is found,
+ * Where a line ends behind a hyphen that can be there only for that. An uppercase letter after a small one begins another
+ * word, and numbers are not divided like this
+ */
+const DIVIDED = new RegExp(
+  ["\\p{Lu}\\p{M}*H\\n(?=\\p{L})", "\\p{L}\\p{M}*H\\n(?=(?!\\p{Lu})\\p{L})"]
+    .join("|")
+    .replaceAll("H", "[-\\u2010\\u00ad]"),
+  "gu",
+);
+
+/**
+ * Whether two characters of a text that somebody looks for can have the end of a line between them. The page does not say
+ * if that is a space, or nothing: `well-` and `known` can be "wellknown" and "well-known". So each of them is found,
  * because nobody would know what was not, such as a name that has to go.
  *
  * Without a hyphen, two lines are never one word or one number: the numbers of a chart are below each other as well.
  */
-function gapBetween(char: string, next: string): "word" | "line" | "none" {
+function canEndBetween(char: string, next: string): boolean {
   if (WITHOUT_HYPHEN.test(char) || WITHOUT_HYPHEN.test(next)) {
-    return "line";
-  }
-
-  if (isLetter(char) && isLetter(next)) {
-    return "word";
+    return true;
   }
 
   // Addresses go on after a sign such as `/`, but "It costs 3." and "50 people" are not 3.50
-  return IN_NUMBER.test(char + next) ? "none" : "line";
+  return !(isLetter(char) && isLetter(next)) && !IN_NUMBER.test(char + next);
 }
 
 const isEnd = (char: string | undefined): boolean => char === END || char === WORD_END;
@@ -81,10 +88,11 @@ const isEnd = (char: string | undefined): boolean => char === END || char === WO
 /** Not a regular expression: they cannot be as long as a text can. */
 function* placesOf(text: string, query: string): Generator<Place> {
   const chars = Array.from(query);
-  const gaps = chars.map((char, i) => {
+  const isInWord = chars.map((char, i) => isLetter(char) && isLetter(chars[i + 1]));
+  const canEnd = chars.map((char, i) => {
     const next = chars[i + 1] ?? " ";
 
-    return char === " " || next === " " ? "none" : gapBetween(char, next);
+    return char !== " " && next !== " " && canEndBetween(char, next);
   });
 
   /** Where the text ends that begins at a place. Undefined if another one is there */
@@ -112,11 +120,11 @@ function* placesOf(text: string, query: string): Generator<Place> {
 
       at += char.length;
 
-      if (gaps[i] === "line" && isEnd(text[at])) {
-        at++;
-      } else if (gaps[i] === "word") {
+      if (isInWord[i] && text.startsWith(`-${WORD_END}`, at)) {
+        at += 2;
+      } else if ((canEnd[i] && isEnd(text[at])) || (isInWord[i] && text[at] === WORD_END)) {
         // A soft hyphen is not in the text anymore
-        at += text.startsWith(`-${WORD_END}`, at) ? 2 : text[at] === WORD_END ? 1 : 0;
+        at++;
       }
     }
 
@@ -145,14 +153,14 @@ interface Joined {
   joints: number[];
 }
 
-/** What a word at the end of a line can end with, and the next line begins with */
+/** Where a line ends behind a hyphen that belongs to the word, or to the number */
 const HYPHEN = /[\p{L}\p{M}\p{N}][-\u2010\u00ad]\n(?=[\p{L}\p{N}])/gu;
 const WITHIN_WORD = new RegExp(
   `(?<=${WITHOUT_HYPHEN.source}\\p{M}*)\\n(?=${WITHOUT_HYPHEN.source})`,
   "gu",
 );
 
-/** Take the line breaks out of a text that match, and with `isLonger` also the hyphen in front of them. */
+/** Take the line breaks out of a text that match, and maybe the hyphens in front of them. */
 function join(text: string, breaks: RegExp, withoutHyphen: boolean): Joined | undefined {
   const joined: Joined = { text: "", from: [], joints: [] };
   let last = 0;
@@ -196,7 +204,7 @@ function placesOfPattern(text: string, query: RegExp): Place[] {
 
   for (const [breaks, withoutHyphen] of [
     [HYPHEN, false],
-    [HYPHEN, true],
+    [DIVIDED, true],
     [WITHIN_WORD, false],
   ] as const) {
     const joined = join(text, breaks, withoutHyphen);
@@ -210,7 +218,7 @@ function placesOfPattern(text: string, query: RegExp): Place[] {
       const others = places.filter(([start, stop]) => start < place[1] && place[0] < stop);
       // It stopped only because the line does. Without a hyphen, the word could also end there
       const goesOn =
-        breaks === HYPHEN &&
+        breaks !== WITHIN_WORD &&
         others[0]?.[0] === place[0] &&
         text[others[0][1]] === "\n" &&
         others.every(([, stop]) => stop <= place[1]);
@@ -272,16 +280,11 @@ function plainSource(lines: readonly GlyphLine[]): Source {
   return source;
 }
 
-/**
- * Whether a word goes on in the next line, behind a hyphen. An uppercase letter after a small one begins another word
- */
-function isDivided(before: readonly LineGlyph[], after: readonly LineGlyph[]): boolean {
-  const [, last] = /(\p{L})\p{M}*[-\u2010\u00ad]\s*$/u.exec(joinText(before.slice(-5))) ?? [];
-
-  return (
-    last !== undefined && (/\p{Lu}/u.test(last) ? /^\p{L}/u : /^\p{Ll}/u).test(after[0]?.text ?? "")
-  );
-}
+/** Whether a word goes on in the next line, behind a hyphen. */
+const isDivided = (before: readonly LineGlyph[], after: readonly LineGlyph[]): boolean =>
+  `${joinText(before.slice(-5)).trimEnd()}\n${joinText(after.slice(0, 2)).trimStart()}`.search(
+    DIVIDED,
+  ) >= 0;
 
 /** The text without differences that do not matter, and with other signs for the ends of lines. */
 function foldedSource(lines: readonly GlyphLine[], fold: (text: string) => string): Source {
