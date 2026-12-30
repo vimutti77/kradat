@@ -96,7 +96,7 @@ describe("Images of a page", () => {
     );
     const [found] = readImages(pageOf("/C Do", { C: image }));
 
-    expect(saveImage(found, { keepJpeg2000: true })).toEqual({
+    expect(saveImage(found, { keepOriginal: true })).toEqual({
       data: Uint8Array.of(9),
       type: "image/jp2",
       extension: "jp2",

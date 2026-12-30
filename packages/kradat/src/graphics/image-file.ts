@@ -11,7 +11,8 @@ import { decodeFax } from "./fax";
 import type { Ink } from "./fill";
 import { componentsOfProfile, type ImageData } from "./image";
 import { decodeJbig2 } from "./jbig2";
-import { readJpeg, withProfile } from "./jpeg";
+import { isLightAndColor, readJpeg, withProfile } from "./jpeg";
+import { decodeJpeg, negativeJpeg } from "./jpeg-pixels";
 import { type DecodedImage, decodeJpeg2000 } from "./jpeg2000/jpeg2000";
 import { type PngPixels, writePng } from "./write-png";
 
@@ -30,17 +31,18 @@ export interface ImageFileOptions {
    */
   attachColorProfile?: "full" | "compact" | false;
   /**
-   * Give JPEG 2000 images as they are in the document, and not as PNG files. That is faster, the
-   * files are smaller, and nothing is lost. But few programs open them, and the colors can be wrong
-   * there, because sometimes only the document says what they are. `attachColorProfile` does not
-   * change them. Stencils become PNG files in any case. Defaults to false.
+   * Give JPEG and JPEG 2000 images exactly as they are in the document. That is faster, and nothing is
+   * lost. But such a file can look different from the page: its `opacity` is a second file, it can be
+   * the other way round (`isInverted`), and only the document may say what its colors are.
+   * `attachColorProfile` does not change it. Few programs open JPEG 2000 files. All other images, and
+   * stencils, become PNG files in any case. Defaults to false.
    */
-  keepJpeg2000?: boolean;
+  keepOriginal?: boolean;
   /**
    * How many pixels an image can have. Each takes up to 20 bytes of memory while the file is made. Images
-   * with more pixels are reported, as those that cannot be read. JPEG files have no limit, because
-   * they stay as they are. Without it, that is 67 million pixels or more, depending on the colors and
-   * the format, which take 1 to 2 GB.
+   * with more pixels are reported, as those that cannot be read. JPEG files that look as on the page
+   * have no limit, because they stay as they are. Without it, that is 67 million pixels or more,
+   * depending on the colors and the format, which take 1 to 2 GB.
    */
   maxPixels?: number;
 }
@@ -54,13 +56,14 @@ export interface ImageFile {
   /** The usual ending of its name */
   readonly extension: "jpg" | "png" | "jp2";
   /**
-   * The opacity of the picture in gray, from black for nothing to white, if it is not in `data`.
-   * JPEG files cannot have it. It can have another number of pixels.
+   * The opacity of the picture in gray, from black for nothing to white, if it is not in `data`: with
+   * `keepOriginal`, or if one file for both would be too large. It can have another number of pixels.
    */
   readonly opacity?: ImageFile;
   /**
    * Whether programs show the file as the negative of what the page shows. Some JPEG files are the
-   * other way round, and the document says so, but not the file.
+   * other way round, and the document says so, but not the file. Only with `keepOriginal`, or if
+   * Kradat cannot read the file.
    */
   readonly isInverted?: boolean;
 }
@@ -75,7 +78,7 @@ export type ReportImage = (error: PdfError, outcome: string, isWarning?: boolean
 
 const NO_FILE = "\nThere is no file of it: saveImage() gives undefined";
 const NO_OPACITY = "\nThe file of the picture does not have what is transparent";
-const AS_STORED = "\nThe picture stays as it is in the document: a JPEG 2000 file";
+const TWO_FILES = "\nThe opacity is a second file";
 const NOT_WHOLE = "\nThe file has the rest of the picture";
 const USUAL_LIMIT = "\nPictures can be as large as usual";
 
@@ -120,6 +123,24 @@ interface Picture {
   decode: readonly number[];
   /** What can be seen of it, if the data of the picture says so */
   opacity?: Opacity;
+}
+
+/** An image whose pixels are only read if a file needs them */
+interface Part {
+  read: () => Picture;
+  /** What is wrong with parts of it that are not there. It is only known after they were needed */
+  problems: PdfError[];
+  /** What the document has, if that is a file already */
+  stored?: ImageFile;
+  /** That file as the page shows it, but without opacity. Undefined if such files cannot look like that */
+  shown?: () => ImageFile;
+  /** How many pixels that file says it has */
+  size?: Size;
+}
+
+interface Size {
+  width: number;
+  height: number;
 }
 
 /** The opacity of each pixel in a byte */
@@ -173,7 +194,7 @@ export function imageFile(
   resources: PdfDict | undefined,
   report: ReportImage,
   ink: Ink = { color: [0, 0, 0] },
-  { attachColorProfile, keepJpeg2000 = false, maxPixels }: ImageFileOptions = {},
+  { attachColorProfile, keepOriginal = false, maxPixels }: ImageFileOptions = {},
 ): ImageFile | undefined {
   const { dict } = image;
   const limits = limitsFor(maxPixels, report);
@@ -186,49 +207,131 @@ export function imageFile(
   // Not inside of each other: what `report` throws would be reported again
   const tryTo = <T>(read: () => T, outcome: string): T | undefined =>
     attempt(read, error => report(error, outcome));
-  const load = (
-    stream: PdfStream,
-    outcome: string,
-    isKept: boolean,
-    read: (source: Source) => Picture | ImageFile,
-  ): Picture | ImageFile | undefined => {
-    const decoded = tryTo(() => decodeStream(stream, limits.bytes), outcome);
+  const load = (stream: PdfStream, outcome: string): Source | undefined =>
+    tryTo(() => ({ ...decodeStream(stream, limits.bytes), limits, problems: [] }), outcome);
+  /** Make something of an image, and tell which parts of it are not there. */
+  const use = <T>(problems: PdfError[], make: () => T, outcome: string): T | undefined => {
+    const made = tryTo(make, outcome);
 
-    if (!decoded) {
-      return undefined;
-    }
-
-    const isJpeg2000 = decoded.imageFilter?.name === "JPXDecode";
-    const source = { ...decoded, limits, problems: [] as PdfError[] };
-    const picture =
-      isJpeg2000 && isKept
-        ? undefined
-        : tryTo(() => read(source), isJpeg2000 ? AS_STORED : outcome);
-
-    for (const problem of picture ? source.problems : []) {
+    for (const problem of made ? problems.splice(0) : []) {
       report(problem, NOT_WHOLE, true);
     }
 
+    return made;
+  };
+  const readPart = (part: Part, outcome: string): Picture | undefined =>
+    use(part.problems, part.read, part.stored ? asStored(part.stored) : outcome);
+  /** The file of an image without opacity */
+  const fileOf = (
+    { problems, stored, shown }: Part,
+    picture: Picture | undefined,
+    outcome: string,
+  ): ImageFile | undefined => {
+    if (stored && (keepOriginal || !(shown ?? picture))) {
+      return stored;
+    }
+
+    return stored && shown
+      ? (use(problems, shown, asStored(stored)) ?? stored)
+      : picture && tryTo(() => opaqueFile(picture), outcome);
+  };
+
+  const source = load(image, NO_FILE);
+
+  if (source && dict.bool("ImageMask") && source.imageFilter?.name !== "DCTDecode") {
+    return use(source.problems, () => stencilFile(dict, source, ink, shorten), NO_FILE);
+  }
+
+  const colors = source && openColors(dict, source, resources, shorten, keepOriginal);
+
+  if (!colors) {
+    return undefined;
+  }
+
+  const isKept = keepOriginal && colors.stored !== undefined;
+  // Most JPEG files look right, so that nobody needs their pixels
+  let picture = isKept || colors.shown ? undefined : readPart(colors, NO_FILE);
+
+  if (!picture && !colors.stored) {
+    return undefined;
+  }
+
+  const readOpacity = (): { pixels?: Opacity; file: () => ImageFile | undefined } | undefined => {
+    const found = tryTo(() => maskOf(dict), NO_OPACITY);
+
+    if (found) {
+      const maskSource = load(found.image, NO_OPACITY);
+      const mask = maskSource && openMask(found, maskSource, shorten, keepOriginal);
+      const gray = mask && !(isKept && mask.stored) ? readPart(mask, NO_OPACITY) : undefined;
+
+      return (
+        mask &&
+        (gray ?? mask.stored) && {
+          pixels: gray && tryTo(() => opacityOf(gray), NO_OPACITY),
+          file: () => fileOf(mask, gray, NO_OPACITY),
+        }
+      );
+    }
+
+    if (Array.isArray(dict.get("Mask"))) {
+      picture ??= isKept
+        ? use(colors.problems, colors.read, NO_OPACITY)
+        : readPart(colors, NO_FILE);
+    }
+
+    const pixels =
+      picture && ((isKept ? undefined : picture.opacity) ?? opacityOfColors(dict, picture.samples));
+
     return (
-      picture ??
-      (isJpeg2000 ? { data: decoded.data, type: "image/jp2", extension: "jp2" } : undefined)
+      pixels && {
+        pixels,
+        file: () => tryTo(() => png({ ...pixels, bits: 8, kind: "gray" }), NO_OPACITY),
+      }
     );
   };
-  // Without the document, nobody knows that a file is a stencil
-  const colors = load(image, NO_FILE, keepJpeg2000 && !dict.bool("ImageMask"), decoded =>
-    readColors(dict, decoded, resources, ink, shorten),
-  );
-  const mask = colors && tryTo(() => maskOf(dict), NO_OPACITY);
-  // A PNG file has the opacity in itself
-  const isMaskKept = keepJpeg2000 && colors !== undefined && "type" in colors;
-  const visible =
-    mask &&
-    load(mask.image, NO_OPACITY, isMaskKept && mask.isSoft, decoded =>
-      readMask(mask.image.dict, decoded, mask.isSoft, shorten),
-    );
+  const opacity = readOpacity();
+  const { pixels } = opacity ?? {};
 
-  return colors && tryTo(() => joinedFile(dict, colors, visible), NO_FILE);
+  if (!opacity || (pixels && isOpaque(pixels))) {
+    return fileOf(colors, picture, NO_FILE);
+  }
+
+  if (pixels && !isKept) {
+    const size = joinedSize(picture?.samples ?? colors.size ?? pixels, pixels);
+
+    if (isTooLarge(size, limits)) {
+      report(
+        new PdfError(
+          "too-large",
+          `A picture has ${size.width} × ${size.height} pixels together with its opacity. ` +
+            "A larger `maxPixels` allows it",
+        ),
+        TWO_FILES,
+        true,
+      );
+    } else {
+      picture ??= colors.shown && readPart(colors, NO_FILE);
+
+      const all = picture;
+
+      if (all) {
+        const matte = pixels.matte ?? matteOf(dict, all.space);
+
+        return tryTo(() => transparentFile(all, { ...pixels, matte }), NO_FILE);
+      }
+    }
+  }
+
+  const file = fileOf(colors, picture, NO_FILE);
+  const second = file && opacity.file();
+
+  return second ? { ...file, opacity: second } : file;
 }
+
+const NAMES = { "image/jpeg": "JPEG", "image/jp2": "JPEG 2000", "image/png": "PNG" };
+
+const asStored = ({ type }: ImageFile): string =>
+  `\nThe picture stays as it is in the document: a ${NAMES[type]} file`;
 
 function limitsFor(maxPixels: number | undefined, report: ReportImage): Limits {
   if (maxPixels !== undefined && !(maxPixels > 0)) {
@@ -248,24 +351,121 @@ function maskOf(dict: PdfDict): { image: PdfStream; isSoft: boolean } | undefine
   const image = soft ?? dict.stream("Mask");
 
   // Stencils cannot have one (table 89)
-  return image && !dict.bool("ImageMask") ? { image, isSoft: soft !== undefined } : undefined;
+  if (!image || dict.bool("ImageMask")) {
+    return undefined;
+  }
+
+  // Some programs forget to say that a mask is a stencil, or put one here that is none. That one has
+  // colors, and PDFium and MuPDF read it like a soft one
+  const isStencil = image.dict.bool("ImageMask") ?? !image.dict.has("ColorSpace");
+
+  return { image, isSoft: soft !== undefined || !isStencil };
 }
 
-/** A JPEG file that other programs show in the same colors */
-function jpegFile(
-  data: Uint8Array,
-  dict: PdfDict,
-  space: ColorSpace | undefined,
-  shorten: Shorten,
-): ImageFile {
-  const own = attempt(() => readJpeg(data));
-  const file = {
-    data: withSameColors(data, own, space, shorten),
-    type: "image/jpeg",
-    extension: "jpg",
-  } as const;
+const jpeg = (data: Uint8Array, isInverted = false): ImageFile => ({
+  data,
+  type: "image/jpeg",
+  extension: "jpg",
+  ...(isInverted ? { isInverted } : {}),
+});
 
-  return isNegative(own, dict, space) ? { ...file, isInverted: true } : file;
+/**
+ * An image that is a JPEG file.
+ *
+ * @param given What the document says its colors are, if that can be read
+ */
+function openJpeg(
+  dict: PdfDict,
+  source: Source,
+  given: ColorSpace | undefined,
+  shorten: Shorten,
+  isKept: boolean,
+): Part {
+  const { data, problems } = source;
+  const own = attempt(() => readJpeg(data));
+  const read = () => readJpegPixels(dict, source, readJpeg(data), given, shorten);
+
+  if (!own) {
+    const stored = jpeg(data, isReversed(dict));
+
+    // Other programs may still know what it is
+    return { problems, stored, shown: () => stored, read };
+  }
+
+  const space = spaceOf(own, given);
+  const file = isKept ? data : withSameColors(data, own, given, shorten);
+  const stored = jpeg(file, isNegative(own, dict, space));
+  const look = lookOf(own, source, space, readDecode(dict, space, 8));
+  const showNegative = () => {
+    const negative = negativeJpeg(file);
+
+    if (!negative.isWhole) {
+      problems.push(endsEarly());
+    }
+
+    return jpeg(negative.data);
+  };
+
+  return {
+    problems,
+    stored,
+    size: own,
+    shown: { same: () => stored, inverted: showNegative, other: undefined }[look],
+    read,
+  };
+}
+
+const endsEarly = (): PdfError =>
+  new PdfError("invalid-file", "A picture of the PDF file ends too early");
+
+/** What the document says that the colors of a JPEG file are. Damaged ones tell those of others */
+function spaceOf(own: ImageData, given: ColorSpace | undefined): ColorSpace {
+  const usual = DEVICE_SPACES[own.dict.name("ColorSpace") ?? ""] ?? RGB;
+
+  return given?.components === usual.components ? given : usual;
+}
+
+function readJpegPixels(
+  dict: PdfDict,
+  { data, imageFilter, limits, problems }: Source,
+  own: ImageData,
+  given: ColorSpace | undefined,
+  shorten: Shorten,
+): Picture {
+  const { width, height } = own;
+  const space = spaceOf(own, given);
+  const { components, plain } = space;
+
+  checkPixels(width, height, limits);
+  checkSize(width * height * components, limits.bytes);
+
+  const { data: samples, isWhole } = decodeJpeg(
+    data,
+    isLightAndColor(data, transformOf(imageFilter)),
+  );
+  const profile = plain ? profileOf(own, given) : space.profile;
+  // Its own one can be for other colors, if the file is damaged
+  const isRight = !plain || (profile && componentsOfProfile(profile, own.dict.name("ColorSpace")));
+
+  if (!isWhole) {
+    problems.push(endsEarly());
+  }
+
+  return {
+    samples: { width, height, bits: 8, components, data: samples, maxBytes: limits.bytes },
+    space: { ...space, profile: profile && isRight ? shorten(profile) : undefined },
+    decode: readDecode(dict, space, 8),
+  };
+}
+
+const transformOf = (filter: DecodedStream["imageFilter"]): number | undefined =>
+  filter?.params?.number("ColorTransform");
+
+/** The color profile of the document for a JPEG file, or that of the file itself */
+function profileOf(own: ImageData, space: ColorSpace | undefined): Uint8Array | undefined {
+  const right = attempt(() => (space?.plain ? space.profile : space?.readInkProfile?.()));
+
+  return right && componentsOfProfile(right, own.dict.name("ColorSpace")) ? right : own.profile;
 }
 
 /**
@@ -274,17 +474,11 @@ function jpegFile(
  */
 function withSameColors(
   file: Uint8Array,
-  own: ImageData | undefined,
+  own: ImageData,
   space: ColorSpace | undefined,
   shorten: Shorten,
 ): Uint8Array {
-  if (!own) {
-    return file;
-  }
-
-  const right = attempt(() => (space?.plain ? space.profile : space?.readInkProfile?.()));
-  const isRight = right && componentsOfProfile(right, own.dict.name("ColorSpace"));
-  const all = isRight ? right : own.profile;
+  const all = profileOf(own, space);
   const profile = all && shorten(all);
   const isSame = profile && own.profile ? sameBytes(profile, own.profile) : profile === own.profile;
 
@@ -292,12 +486,8 @@ function withSameColors(
 }
 
 /** Whether programs show a JPEG file the other way round than the PDF file asks for. */
-function isNegative(
-  own: ImageData | undefined,
-  dict: PdfDict,
-  space: ColorSpace | undefined,
-): boolean {
-  if (space?.components === 1) {
+function isNegative(own: ImageData, dict: PdfDict, space: ColorSpace): boolean {
+  if (space.components === 1) {
     // Programs show it in gray, from black to white. A single ink goes from white to dark
     const [first, last] = readDecode(dict, space, 8).map(value =>
       space.toRgb([value]).reduce((sum, part) => sum + part),
@@ -308,85 +498,129 @@ function isNegative(
 
   // Adobe's programs store four inks the other way round. Other programs know that, but PDF files
   // have to say it
-  return isReversed(dict) !== (own !== undefined && isReversed(own.dict));
+  return isReversed(dict) !== isReversed(own.dict);
 }
 
-/** The image without its opacity. */
-function readColors(
+/** How far the parts of a gray can be from each other. Those of inks are not always the same */
+const NEUTRAL = 12;
+/** How much lighter black ink can be than the black of a screen: the one of Kradat has 33 */
+const LIGHT_BLACK = 40;
+
+/** How the page shows a JPEG file, compared with programs that only have the file */
+function lookOf(
+  own: ImageData,
+  { data, imageFilter }: Source,
+  space: ColorSpace,
+  decode: readonly number[],
+): "same" | "inverted" | "other" {
+  // Only the document says it, and programs guess something else
+  if (isLightAndColor(data, transformOf(imageFilter)) !== isLightAndColor(data)) {
+    return "other";
+  }
+
+  const order = orderOf(decode, space.ranges(8));
+
+  if (space.plain) {
+    return order;
+  }
+
+  if (space.components === 1) {
+    const colors = colorsOf(space, decode, 8);
+    const isGray = (isInverted: boolean) =>
+      colors.every((value, i) => {
+        const sample = Math.floor(i / 3);
+        const first = colors[sample * 3];
+
+        return (
+          Math.abs(value - first) <= NEUTRAL &&
+          Math.abs(value - (isInverted ? 255 - sample : sample)) <= LIGHT_BLACK
+        );
+      });
+
+    return isGray(false) ? "same" : isGray(true) ? "inverted" : "other";
+  }
+
+  // Four numbers can also be for other inks, which no file says
+  if (space.toRgb !== CMYK.toRgb || order === "other") {
+    return "other";
+  }
+
+  return (order === "inverted") === isReversed(own.dict) ? "same" : "inverted";
+}
+
+/** The image without its opacity */
+function openColors(
   dict: PdfDict,
-  decoded: Source,
+  source: Source,
   resources: PdfDict | undefined,
-  ink: Ink,
   shorten: Shorten,
-): Picture | ImageFile {
+  isKept: boolean,
+): Part {
+  const { imageFilter, problems, data } = source;
   const readSpace = (): ColorSpace => readColorSpace(dict.raw("ColorSpace"), resources);
-
-  if (decoded.imageFilter?.name === "DCTDecode") {
-    return jpegFile(decoded.data, dict, attempt(readSpace), shorten);
-  }
-
-  if (dict.bool("ImageMask")) {
-    const color = ink.color.map(toByte);
-
-    // Where its samples are 1, there is nothing. Both have the same color, for programs that mix
-    // pixels with those next to them
-    return png({
-      ...readSamples(dict, decoded, 1),
-      kind: "palette",
-      palette: Uint8Array.from([...color, ...color]),
-      profile: ink.profile && shorten(ink.profile),
-      opacity: isReversed(dict) ? Uint8Array.of(0, 255) : Uint8Array.of(255, 0),
-    });
-  }
-
   const readShorter = (): ColorSpace => {
     const space = readSpace();
 
     return { ...space, profile: space.profile && shorten(space.profile) };
   };
 
-  // JPEG 2000 files can say themselves what their colors are
-  return decoded.imageFilter?.name === "JPXDecode"
-    ? readJpeg2000(dict, decoded, attempt(readShorter))
-    : readPicture(dict, decoded, readShorter());
+  switch (imageFilter?.name) {
+    case "DCTDecode":
+      return openJpeg(dict, source, attempt(readSpace), shorten, isKept);
+    case "JPXDecode":
+      return {
+        problems,
+        stored: jpeg2000(data),
+        // These files can say themselves what their colors are
+        read: () => readJpeg2000(dict, source, attempt(readShorter)),
+      };
+    default:
+      return { problems, read: () => readPicture(dict, source, readShorter()) };
+  }
 }
 
-/** The image together with its opacity, in one file if that is possible. */
-function joinedFile(
-  dict: PdfDict,
-  picture: Picture | ImageFile,
-  mask: Picture | ImageFile | undefined,
-): ImageFile {
-  if ("type" in picture) {
-    return mask ? { ...picture, opacity: "type" in mask ? mask : opaqueFile(mask) } : picture;
+const jpeg2000 = (data: Uint8Array): ImageFile => ({ data, type: "image/jp2", extension: "jp2" });
+
+/** A shape in one color */
+function stencilFile(dict: PdfDict, source: Source, ink: Ink, shorten: Shorten): ImageFile {
+  const color = ink.color.map(toByte);
+
+  // Where its samples are 1, there is nothing. Both have the same color, for programs that mix
+  // pixels with those next to them
+  return png({
+    ...readSamples(dict, source, 1),
+    kind: "palette",
+    palette: Uint8Array.from([...color, ...color]),
+    profile: ink.profile && shorten(ink.profile),
+    opacity: isReversed(dict) ? Uint8Array.of(0, 255) : Uint8Array.of(255, 0),
+  });
+}
+
+/** What a mask in gray lets see of its image */
+function opacityOf(mask: Picture): Opacity {
+  if (mask.space.plain !== "gray") {
+    throw new PdfError("unsupported", "The opacity of a picture is in color, and not in gray");
   }
 
-  const { samples, space } = picture;
+  return { ...mask.samples, data: toBytes(mask) };
+}
 
-  if (mask && ("type" in mask || isTooLarge(samples, mask.samples))) {
-    return { ...opaqueFile(picture), opacity: "type" in mask ? mask : opaqueFile(mask) };
+/** The color that a mask says is already mixed into the picture (11.6.5.3) */
+function matteOf(dict: PdfDict, space: ColorSpace): number[] | undefined {
+  const matte = dict.stream("SMask")?.dict.numbers("Matte");
+
+  return matte?.length === space.components
+    ? (space.plain ? matte : space.toRgb(matte)).map(toByte)
+    : undefined;
+}
+
+function checkPixels(width: number, height: number, { pixels }: Limits): void {
+  if (pixels !== undefined && width * height > pixels) {
+    throw new PdfError(
+      "too-large",
+      `A picture has ${width} × ${height} pixels. A larger \`maxPixels\` allows it`,
+    );
   }
-
-  if (mask) {
-    const matte = dict.stream("SMask")?.dict.numbers("Matte");
-
-    return transparentFile(picture, {
-      ...mask.samples,
-      data: toBytes(mask),
-      matte:
-        matte?.length === space.components
-          ? (space.plain ? matte : space.toRgb(matte)).map(toByte)
-          : undefined,
-    });
-  }
-
-  const opacity = picture.opacity ?? opacityOfColors(dict, samples);
-
-  if (opacity && isTooLarge(samples, samples)) {
-    return { ...opaqueFile(picture), opacity: png({ ...opacity, bits: 8, kind: "gray" }) };
-  }
-
-  return opacity ? transparentFile(picture, opacity) : opaqueFile(picture);
 }
 
 function checkSize(size: number, maxBytes: number): void {
@@ -407,31 +641,63 @@ function placeFor(size: number, maxBytes: number): Uint8Array {
 
 export const isReversed = (dict: PdfDict): boolean => dict.numbers("Decode")?.[0] === 1;
 
-const isTooLarge = (first: Samples, second: Samples): boolean =>
-  Math.max(first.width, second.width) * Math.max(first.height, second.height) > MAX_JOINED_PIXELS;
+/** Whether everything can be seen. Then a JPEG file can stay one */
+function isOpaque({ data }: Opacity): boolean {
+  // There can be many millions of them
+  for (let i = 0; i < data.length; i++) {
+    if (data[i] !== 255) {
+      return false;
+    }
+  }
 
-/** What can be seen of another image, in gray, or as the file that it is. */
-function readMask(
-  dict: PdfDict,
-  decoded: Source,
-  isSoft: boolean,
+  return true;
+}
+
+/** How many pixels a picture has together with its opacity: as many as the larger one of both */
+const joinedSize = (first: Size, second: Size): Size => ({
+  width: Math.max(first.width, second.width),
+  height: Math.max(first.height, second.height),
+});
+
+/** Whether a file for a picture and its opacity would be too large. It has four bytes for a pixel */
+const isTooLarge = ({ width, height }: Size, { pixels = 0, bytes }: Limits): boolean =>
+  width * height > Math.max(pixels, MAX_JOINED_PIXELS) || width * height * 4 > bytes;
+
+/** What can be seen of another image, in gray */
+function openMask(
+  { image: { dict }, isSoft }: { image: PdfStream; isSoft: boolean },
+  source: Source,
   shorten: Shorten,
-): Picture | ImageFile {
-  if (decoded.imageFilter?.name === "DCTDecode") {
-    return jpegFile(decoded.data, dict, GRAY, shorten);
+  isKept: boolean,
+): Part {
+  const { imageFilter, problems, data } = source;
+
+  if (imageFilter?.name === "DCTDecode") {
+    return openJpeg(dict, source, GRAY, shorten, isKept);
   }
 
-  if (isSoft) {
-    return decoded.imageFilter?.name === "JPXDecode"
-      ? readJpeg2000(dict, decoded, GRAY)
-      : readPicture(dict, decoded, GRAY);
+  if (!isSoft) {
+    // In a stencil, 1 is what cannot be seen (8.9.6.3). Without the document, nobody knows that
+    return {
+      problems,
+      read: () => ({
+        ...readPicture(dict, source, GRAY),
+        decode: isReversed(dict) ? [0, 1] : [1, 0],
+      }),
+    };
   }
 
-  // In a stencil, 1 is what cannot be seen (8.9.6.3)
-  return { ...readPicture(dict, decoded, GRAY), decode: isReversed(dict) ? [0, 1] : [1, 0] };
+  return imageFilter?.name === "JPXDecode"
+    ? { problems, stored: jpeg2000(data), read: () => readJpeg2000(dict, source, GRAY) }
+    : { problems, read: () => readPicture(dict, source, GRAY) };
 }
 
 const OWN_SPACES = { gray: GRAY, rgb: RGB, cmyk: CMYK };
+const DEVICE_SPACES: Record<string, ColorSpace> = {
+  DeviceGray: GRAY,
+  DeviceRGB: RGB,
+  DeviceCMYK: CMYK,
+};
 
 /** A picture in a JPEG 2000 file. Its size counts, and not that of the document (7.4.9). */
 export function readJpeg2000(
@@ -554,12 +820,7 @@ export function readSamples(dict: PdfDict, source: Source, components: number): 
     throw new PdfError("invalid-file", "A picture of the PDF file does not tell its size");
   }
 
-  if (limits.pixels !== undefined && width * height > limits.pixels) {
-    throw new PdfError(
-      "too-large",
-      `A picture has ${width} × ${height} pixels. A larger \`maxPixels\` allows it`,
-    );
-  }
+  checkPixels(width, height, limits);
 
   const size = rowSize(width, bits * components) * height;
   let samples = data;
@@ -600,7 +861,7 @@ export function readSamples(dict: PdfDict, source: Source, components: number): 
 
   if (samples.length < size) {
     // The end of it is lost
-    problems.push(new PdfError("invalid-file", "A picture of the PDF file ends too early"));
+    problems.push(endsEarly());
 
     const all = placeFor(size, maxBytes);
 
