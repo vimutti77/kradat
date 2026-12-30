@@ -48,9 +48,9 @@ function open(claims: string, { tagged = false } = {}): PdfDocument {
     `${claims}/></rdf:RDF>`;
 
   addPage(pdf, { size: SIZE });
-  drawText(page, "Hello", { ...AT, font });
-  addTextField(pdf, "name", { ...FIELD, page, font, label: "Name" });
-  addSignatureField(pdf, "seller", { ...FIELD, y: 50, page, label: "Seller" });
+  drawText(page, { text: "Hello", ...AT }, { font });
+  addTextField(pdf, { name: "name", ...FIELD, page }, { font, label: "Name" });
+  addSignatureField(pdf, { name: "seller", page }, { ...FIELD, y: 50, label: "Seller" });
   pdf.catalog.set(
     "Metadata",
     pdf.objects.add(
@@ -69,8 +69,12 @@ const claimsOf = (file: Uint8Array): string[] => loadPdf(file).standards;
 const sign = (pdf: PdfDocument, field?: string) =>
   saveSignedPdf(
     pdf,
-    { field, size: 10, entries: { Filter: PdfName.of("Adobe.PPKLite") } },
-    async () => new Uint8Array(10),
+    {
+      size: 10,
+      entries: { Filter: PdfName.of("Adobe.PPKLite") },
+      sign: async () => new Uint8Array(10),
+    },
+    { field },
   );
 
 describe("a file that says it follows a standard", () => {
@@ -78,7 +82,7 @@ describe("a file that says it follows a standard", () => {
     const pdf = open(`${THIRD} u:part="1"`);
 
     // The file still said that it is PDF/A, and whoever got it was the first to notice
-    drawText(pdf.pages[0], "Hello", AT);
+    drawText(pdf.pages[0], { text: "Hello", ...AT });
     expect(claimsOf(savePdf(pdf))).toEqual([]);
     expect(warnings).toEqual([
       "kradat: The document cannot be PDF/A-3u:\n- The font Helvetica is not in the file\n" +
@@ -98,12 +102,12 @@ describe("a file that says it follows a standard", () => {
 
   it("is told about everything else that is new", () => {
     const changes: Record<string, (pdf: PdfDocument) => void> = {
-      text: ({ pages: [page] }) => drawText(page, "Hello", { ...AT, font }),
-      shape: ({ pages: [page] }) => drawRectangle(page, { ...FIELD, opacity: 0.5 }),
+      text: ({ pages: [page] }) => drawText(page, { text: "Hello", ...AT }, { font }),
+      shape: ({ pages: [page] }) => drawRectangle(page, FIELD, { opacity: 0.5 }),
       comment: ({ pages: [page] }) => addNote(page, { ...AT, contents: "Hi" }),
-      attachment: pdf => addAttachment(pdf, "a.txt", new Uint8Array(1)),
+      attachment: pdf => addAttachment(pdf, { name: "a.txt", data: new Uint8Array(1) }),
       page: pdf => addPage(pdf),
-      field: pdf => addTextField(pdf, "other", { ...FIELD, page: pdf.pages[1], font }),
+      field: pdf => addTextField(pdf, { name: "other", ...FIELD, page: pdf.pages[1] }, { font }),
       script: ({ catalog }) =>
         catalog.set("OpenAction", new PdfDict({ S: PdfName.of("JavaScript") })),
     };
@@ -133,8 +137,8 @@ describe("a file that says it follows a standard", () => {
     pdf.language = "en";
     pdf.pageLabels = [{ from: 0, style: "LowerRoman" }];
     pdf.pages[0].rotation = 90;
-    movePage(pdf.pages[1], 0);
-    removePage(pdf.pages[0]);
+    movePage(pdf, { page: pdf.pages[1], to: 0 });
+    removePage(pdf, pdf.pages[0]);
 
     expect(claimsOf(savePdf(pdf))).toEqual(["PDF/A-3u"]);
     expect(warnings).toEqual([]);

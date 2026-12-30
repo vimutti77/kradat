@@ -10,7 +10,7 @@ import { PdfInfo } from "./info";
 import type { PdfPage } from "./page";
 import type { PageLabels } from "./page-labels";
 import { PageList } from "./page-list";
-import type { SaveOptions } from "./save";
+import type { SavePdfOptions } from "./save";
 import { claimedStandards } from "./standards";
 
 /** How a document is protected. */
@@ -33,7 +33,7 @@ export class PdfDocument {
    * @internal Looks whether the document still follows the standards that it says it does. Gives how
    * it has to be written for that. Undefined if it says nothing
    */
-  followStandards: ((options: SaveOptions) => WriteOptions) | undefined;
+  followStandards: ((options: SavePdfOptions) => WriteOptions) | undefined;
   /** @internal Whether a signature is being made, which the file is waiting for */
   isSigning = false;
 

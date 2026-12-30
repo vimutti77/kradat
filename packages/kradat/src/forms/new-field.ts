@@ -39,7 +39,7 @@ export interface FieldPosition extends Box {
   tag?: PdfTag;
 }
 
-export interface TextFieldOptions extends FieldOptions, FieldPosition {
+export interface AddTextFieldOptions extends FieldOptions, FieldPosition {
   /** The text to fill in. Without it, the field is empty */
   value?: string;
   /** Whether it can have several lines. Defaults to false */
@@ -55,14 +55,14 @@ export interface TextFieldOptions extends FieldOptions, FieldPosition {
   comb?: boolean;
 }
 
-export interface CheckboxOptions extends Omit<FieldOptions, "font" | "align">, FieldPosition {
+export interface AddCheckboxOptions extends Omit<FieldOptions, "font" | "align">, FieldPosition {
   /** Whether it is checked. Defaults to false */
   value?: boolean;
   /** The sign for a checked box. Defaults to `check` */
   mark?: MarkStyle;
 }
 
-export interface RadioGroupOptions extends Omit<FieldOptions, "font" | "align"> {
+export interface AddRadioGroupOptions extends Omit<FieldOptions, "font" | "align"> {
   /** The buttons: where each of them is, and the value that the field has if it is on */
   options: ReadonlyArray<FieldPosition & { value: string }>;
   /** The value of the button that is on. Without it, none is */
@@ -71,7 +71,7 @@ export interface RadioGroupOptions extends Omit<FieldOptions, "font" | "align"> 
   mark?: MarkStyle;
 }
 
-export interface DropdownOptions extends FieldOptions, FieldPosition {
+export interface AddDropdownOptions extends FieldOptions, FieldPosition {
   /** Texts, or texts that differ from the value that the field gets */
   options: ReadonlyArray<string | FieldOption>;
   /** The value of the option that is chosen. Without it, none is */
@@ -80,7 +80,7 @@ export interface DropdownOptions extends FieldOptions, FieldPosition {
   editable?: boolean;
 }
 
-export interface ListFieldOptions extends FieldOptions, FieldPosition {
+export interface AddListFieldOptions extends FieldOptions, FieldPosition {
   /** Texts, or texts that differ from the value that the field gets */
   options: ReadonlyArray<string | FieldOption>;
   /** The values of the options that are chosen. Without it, none is */
@@ -89,7 +89,7 @@ export interface ListFieldOptions extends FieldOptions, FieldPosition {
   multiple?: boolean;
 }
 
-export interface ButtonOptions extends Omit<FieldOptions, "align" | "required">, FieldPosition {
+export interface AddButtonOptions extends Omit<FieldOptions, "align" | "required">, FieldPosition {
   /** What is written on it. Screen readers say it if there is no `label` */
   text?: string;
   /** What happens when somebody presses it. Without it, nothing does */
@@ -98,7 +98,7 @@ export interface ButtonOptions extends Omit<FieldOptions, "align" | "required">,
   print?: boolean;
 }
 
-export interface SignatureFieldOptions {
+export interface AddSignatureFieldOptions {
   /** From the left edge, in points. Defaults to 0 */
   x?: number;
   /** From the top edge, in points. Defaults to 0 */

@@ -9,7 +9,7 @@ import { sameValue } from "../syntax/store";
 import { deref, PdfDict, PdfRef, PdfStream, type PdfValue, toDict } from "../syntax/values";
 import type { WriteOptions } from "../syntax/writer";
 import type { PdfDocument } from "./document";
-import type { SaveOptions } from "./save";
+import type { SavePdfOptions } from "./save";
 import { claimedStandards, problemsOfFile, removeClaims, standardError } from "./standards";
 
 /** What can change in an object, because what is new there is an object of its own, or breaks nothing */
@@ -37,7 +37,7 @@ const OUTSIDE = new Set(["Catalog", "Pages", "Page", "StructElem"]);
  */
 export function followClaims(
   pdf: PdfDocument,
-  { incremental = false, objectStreams }: SaveOptions,
+  { incremental = false, objectStreams }: SavePdfOptions,
 ): WriteOptions {
   const { context, info } = pdf;
   const claims = claimedStandards(info);

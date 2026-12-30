@@ -1,4 +1,9 @@
-import { type AttachOptions, fileName, newFile, PdfAttachment } from "../annotations/attached-file";
+import {
+  type AddAttachmentOptions,
+  fileName,
+  newFile,
+  PdfAttachment,
+} from "../annotations/attached-file";
 import { readNameTree, writeNameTree } from "../syntax/name-tree";
 import { deref, PdfDict, type PdfValue } from "../syntax/values";
 import type { DocumentContext } from "./context";
@@ -128,7 +133,7 @@ export function addAttachment(
   pdf: PdfDocument,
   name: string,
   data: Uint8Array,
-  options: AttachOptions = {},
+  options: AddAttachmentOptions = {},
 ): PdfAttachment {
   return filesOf(pdf).add(name, newFile(name, data, options, pdf.context));
 }

@@ -118,8 +118,6 @@ export async function sign(
   const file = await saveSignedPdf(
     pdf,
     {
-      field,
-      allowedChanges,
       size: sample.length + (timestamp === undefined ? 0 : TIMESTAMP_SIZE),
       entries: {
         Filter: PdfName.of("Adobe.PPKLite"),
@@ -130,23 +128,24 @@ export async function sign(
         Location: text(options.location),
         ContactInfo: text(options.contact),
       },
-    },
-    async data => {
-      const attributes = await signedAttributes(data, signer);
-      const signature = await makeSignature(attributes, signer);
-      const token =
-        timestamp === undefined ? undefined : await requestTimestamp(signature, timestamp, send);
+      sign: async data => {
+        const attributes = await signedAttributes(data, signer);
+        const signature = await makeSignature(attributes, signer);
+        const token =
+          timestamp === undefined ? undefined : await requestTimestamp(signature, timestamp, send);
 
-      // If something is missing, the document stays as it was, without a signature
-      if (isLongTerm && token) {
-        evidence.push(
-          await collectEvidence(certificate, signer.certificates, send),
-          await evidenceForTimestamp(token, signature, send),
-        );
-      }
+        // If something is missing, the document stays as it was, without a signature
+        if (isLongTerm && token) {
+          evidence.push(
+            await collectEvidence(certificate, signer.certificates, send),
+            await evidenceForTimestamp(token, signature, send),
+          );
+        }
 
-      return signedData({ signer, attributes, signature, timestamp: token });
+        return signedData({ signer, attributes, signature, timestamp: token });
+      },
     },
+    { field, allowedChanges },
   );
 
   if (!isLongTerm || timestamp === undefined) {
