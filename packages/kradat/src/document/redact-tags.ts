@@ -7,7 +7,8 @@ import type { PdfPage } from "./page";
 import { drawnBy } from "./used-resources";
 
 /** Let the tags know what is gone, and what is in the place of it. */
-export function changeTags({ context, dict }: PdfPage, { replaced, parts }: AreaChanges): void {
+export function changeTags({ context, dict, entry }: PdfPage, changes: AreaChanges): void {
+  const { replaced, copies, parts, added } = changes;
   const { tags } = context;
 
   if (!tags) {
@@ -29,11 +30,18 @@ export function changeTags({ context, dict }: PdfPage, { replaced, parts }: Area
     }
   }
 
-  for (const { owner, lost } of parts) {
-    const heir = replaced.get(owner);
+  for (const { part, after } of added) {
+    const heir = toDict(replaced.get(after.owner));
 
-    if (lost.size > 0) {
-      tags.lose(toDict(heir) ?? owner, lost);
+    tags.addPart(part, { part: after, heir }, entry, copies.get(part.owner));
+  }
+
+  for (const { owner, heir, lost } of parts) {
+    if (lost.size > 0 && (owner === dict || copies.has(heir))) {
+      tags.lose(heir, lost);
+    } else if (lost.size > 0 && !shown.has(owner)) {
+      // All of it is gone here, but it can be on other pages
+      tags.leave(owner, dict);
     }
   }
 }

@@ -4,7 +4,7 @@ import { type Box, boxFromArray, type Point } from "../graphics/matrix";
 import { parseDate } from "../syntax/date";
 import { PdfError } from "../syntax/errors";
 import { deref, PdfDict, PdfRef, PdfString, type PdfValue, toDict } from "../syntax/values";
-import type { Quad } from "../text/page-text";
+import { type Quad, quadsOf } from "../text/page-text";
 import { HIDDEN, NO_VIEW } from "./appearance";
 import { fileName, PdfAttachment } from "./attached-file";
 import type { Destination } from "./destination";
@@ -72,6 +72,25 @@ export class PdfAnnotation {
     return (
       (rect && this.page.matrix.inverse?.applyToBox(rect)) ?? { x: 0, y: 0, width: 0, height: 0 }
     );
+  }
+
+  /**
+   * The parts of the page that it is about, with one for each line of marked text. If the file does not
+   * say them, it is the `box`. So functions such as `getTextIn()` and `redact()` take it as an area.
+   */
+  get quads(): Quad[] {
+    const { inverse } = this.page.matrix;
+    const numbers = this.dict.numbers("QuadPoints") ?? [];
+    const quads: Quad[] = [];
+
+    for (let i = 0; inverse && i + 8 <= numbers.length; i += 8) {
+      const point = (at: number): Point =>
+        inverse.apply({ x: numbers[i + at * 2], y: numbers[i + at * 2 + 1] });
+
+      quads.push(toQuad([point(0), point(1), point(2), point(3)]));
+    }
+
+    return quads.length > 0 ? quads : [...quadsOf(this.box)];
   }
 
   /** The text of a comment, or a description of anything else. */
@@ -172,23 +191,7 @@ export class PdfLink extends PdfAnnotation {
 }
 
 /** Text that is highlighted, underlined or crossed out. */
-export class PdfTextMarkup extends PdfAnnotation {
-  /** The parts of the page that are marked, with one for each line of the text. */
-  get quads(): Quad[] {
-    const { inverse } = this.page.matrix;
-    const numbers = this.dict.numbers("QuadPoints") ?? [];
-    const quads: Quad[] = [];
-
-    for (let i = 0; inverse && i + 8 <= numbers.length; i += 8) {
-      const point = (at: number): Point =>
-        inverse.apply({ x: numbers[i + at * 2], y: numbers[i + at * 2 + 1] });
-
-      quads.push(toQuad([point(0), point(1), point(2), point(3)]));
-    }
-
-    return quads;
-  }
-}
+export class PdfTextMarkup extends PdfAnnotation {}
 
 /**
  * The corners of a marked area. The specification goes around it from the bottom left, but

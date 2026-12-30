@@ -26,6 +26,13 @@ export class Region {
     return this.near(points).some(({ quad }) => overlaps(quad, points));
   }
 
+  /** The parts that have something of a shape without dents. */
+  partsAt(points: readonly Point[]): Quad[] {
+    return this.near(points)
+      .map(({ quad }) => quad)
+      .filter(quad => overlaps(quad, points));
+  }
+
   /** Whether all of a shape is in one of the parts. */
   contains(points: readonly Point[]): boolean {
     return this.near(points).some(({ quad }) => points.every(point => isIn(quad, point)));

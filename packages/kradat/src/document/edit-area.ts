@@ -7,7 +7,7 @@ import type { DrawingContext } from "../graphics/context";
 import { cutPath, type PathStep } from "../graphics/cut-path";
 import { type Box, boxAround, boxFromArray, Matrix, type Point } from "../graphics/matrix";
 import type { Region } from "../graphics/region";
-import { WORDS } from "../graphics/tags";
+import { type TaggedPart, WORDS } from "../graphics/tags";
 import { nameOf } from "../graphics/walk-content";
 import { PdfError } from "../syntax/errors";
 import { decodeStream } from "../syntax/filters";
@@ -24,8 +24,9 @@ import {
 } from "../syntax/values";
 import { ContentEditor, type OpenMark, spacingOf } from "../text/edit-content";
 import { isBlank, isMark } from "../text/letters";
+import type { Quad } from "../text/page-text";
 import { type FontCache, type PlacedGlyph, type ReadOptions, sizeOf } from "../text/read-glyphs";
-import { markOf } from "./page-content";
+import { countMarks, markOf } from "./page-content";
 import { usedResources } from "./used-resources";
 
 /** What was taken out of a page */
@@ -34,14 +35,33 @@ export interface AreaChanges {
   readonly replaced: Map<PdfDict, PdfRef | undefined>;
   /** Properties of marks with words that can say what is gone */
   readonly words: Set<PdfDict>;
+  /** The objects that are new, by their dictionaries */
+  readonly copies: Map<PdfDict, PdfRef>;
   /** Of the page and of objects: the numbers of parts with tags that have less now, or nothing */
-  readonly parts: Array<{ owner: PdfDict; cut: Set<number>; lost: Set<number> }>;
+  readonly parts: Array<{
+    owner: PdfDict;
+    /** What is on the page instead of the owner. For the page, that is itself */
+    heir: PdfDict;
+    cut: ReadonlySet<number>;
+    lost: ReadonlySet<number>;
+  }>;
+  /** Parts that are new, because something is read in the middle of what was one before. In the order to add them */
+  readonly added: Array<{ part: TaggedPart; after: TaggedPart }>;
+  /** Behind which part to read what is written on an area. Text says more about that than a picture behind it */
+  readonly places: Map<Place, TaggedPart & { isText: boolean }>;
+  /** A number that no part on the page has yet, also in its objects */
+  nextNumber: number;
 }
+
+/** The parts of an area, such as one for each line of a text */
+export type Place = readonly Quad[];
 
 /** What is left of some content */
 interface AreaContent {
   content: Uint8Array;
   resources: PdfDict;
+  /** For an object that was in one part, and now has several itself: the last one of them */
+  last?: TaggedPart;
 }
 
 interface AreaOptions extends ReadOptions {
@@ -49,6 +69,10 @@ interface AreaOptions extends ReadOptions {
   region: Region;
   context: DrawingContext;
   changes: AreaChanges;
+  /** The areas that something is written on, to be read where it is. Undefined if nobody needs to know */
+  labels?: ReadonlyMap<Quad, Place>;
+  /** For an object: the part that it is drawn in */
+  part?: TaggedPart;
 }
 
 /** A mark, and where the operator is that begins it */
@@ -57,6 +81,14 @@ interface AreaMark extends OpenMark {
   end: number;
   tag: PdfValue;
   properties: PdfDict | undefined;
+  /** For one without a number: the operator as it was, to begin the same mark once more */
+  source?: { operator: string; operands: readonly PdfValue[]; start: number; end: number };
+  /** Whether it began in the text that is open now */
+  isInText: boolean;
+  /** The part that it is, if that is new */
+  added?: TaggedPart;
+  /** Whether it is for all of an object that had no parts of its own. Nothing in the content ends it */
+  isAround?: boolean;
 }
 
 /** Forms can be in each other. No viewer shows more than this */
@@ -168,6 +200,12 @@ export class AreaEditor extends ContentEditor<AreaMark> {
   private readonly cutPatterns = new Map<string, string | undefined>();
   /** From the content to the page, before it changes that itself */
   private base = Matrix.identity;
+  private isInText = false;
+  /** The page, or the object that is edited, and what is there instead of it when it is done */
+  private owner = new PdfDict();
+  private heir = this.owner;
+  /** The last one of the parts that an object has now which was in one part before */
+  private lastPart: TaggedPart | undefined;
   private readonly own: PdfDict;
   private readonly names: Resources;
 
@@ -194,21 +232,46 @@ export class AreaEditor extends ContentEditor<AreaMark> {
     return false;
   }
 
-  /** Take the parts out. Gives nothing if there is nothing in them. */
-  apply(content: Uint8Array, matrix: Matrix, owner: PdfDict): AreaContent | undefined {
-    this.base = matrix;
+  /**
+   * Take the parts out. Gives nothing if there is nothing in them.
+   *
+   * @param heir For an object: the dictionary of the one that gets what is left
+   */
+  apply(
+    content: Uint8Array,
+    matrix: Matrix,
+    owner: PdfDict,
+    heir = owner,
+  ): AreaContent | undefined {
+    const { changes, context, labels, resources } = this.area;
 
-    const left = this.edit(content, this.area.resources, matrix);
+    Object.assign(this, { base: matrix, owner, heir });
+
+    if (labels && context.tags) {
+      changes.nextNumber = Math.max(
+        changes.nextNumber,
+        countMarks(content, resources),
+        context.tags.knownParentsOf(owner)?.length ?? 0,
+      );
+    }
+
+    this.edit(content, resources, matrix);
 
     if (!this.isChanged) {
       return undefined;
     }
 
-    this.area.changes.parts.push({ owner, cut: this.cutMarks, lost: this.lostMarks });
+    // Those of damaged files can be open still, and those around an object are
+    this.closeMarks(this.openMarks.length);
+    changes.parts.push({ owner, heir, cut: this.cutMarks, lost: this.lostMarks });
 
-    const written = this.withBegins(left);
+    const written = this.withBegins(this.out.bytes);
 
-    return { content: written, resources: usedResources(written, this.own) };
+    return {
+      content: written,
+      resources: usedResources(written, this.own),
+      last: this.lastPart,
+    };
   }
 
   /** What is written, with the marks that begin in another way. */
@@ -220,7 +283,10 @@ export class AreaEditor extends ContentEditor<AreaMark> {
     const out = new ContentWriter();
     let at = 0;
 
-    for (const { start, end, bytes } of this.begins.sort((a, b) => a.start - b.start)) {
+    for (const { start, end, bytes } of this.begins.sort(
+      // What is around all of it begins before what is at the start of it
+      (a, b) => a.start - b.start || a.end - b.end,
+    )) {
       out.raw(content.subarray(at, start)).raw(bytes);
       at = end;
     }
@@ -260,9 +326,12 @@ export class AreaEditor extends ContentEditor<AreaMark> {
         this.keep(operator, start, end);
         super.run(operator, operands, ...place);
         this.clip = { isCut: false, isEmpty: true };
+        this.isInText = true;
+        this.openMarks.forEach(mark => (mark.isInText = false));
         break;
       case "ET":
         this.keep(operator, start, end);
+        this.isInText = false;
 
         if (this.clip.isCut && this.clip.isEmpty) {
           // Letters that cut other things off. Without any of them, all of that would be there (9.4.1)
@@ -281,7 +350,12 @@ export class AreaEditor extends ContentEditor<AreaMark> {
         break;
       case "EMC":
         super.run(operator, operands, ...place);
-        this.finishMark(start, end);
+
+        // In a damaged object, it can end nothing
+        if (!this.openMarks.at(-1)?.isAround) {
+          this.finishMark([start, end]);
+        }
+
         break;
       case "DP":
         this.keepPoint(operands, ...place);
@@ -341,6 +415,197 @@ export class AreaEditor extends ContentEditor<AreaMark> {
     this.tellMark(stays, true);
   }
 
+  /** The innermost part with a tag */
+  private get part(): TaggedPart | undefined {
+    const { area, owner } = this;
+    const mark = this.openMarks.findLast(({ number }) => number !== undefined);
+
+    return mark?.number === undefined
+      ? area.part
+      : (mark.added ?? {
+          owner,
+          number: mark.number,
+          element: area.context.tags?.elementOf(owner, mark.number),
+        });
+  }
+
+  /** The areas that had something of a shape, if nobody knows yet where to read what is written on them. */
+  private newPlacesAt(shape: readonly Point[], isText: boolean): Place[] {
+    const { region, changes, labels, context } = this.area;
+
+    if (!labels || !context.tags) {
+      return [];
+    }
+
+    const places = new Set(region.partsAt(shape).map(quad => labels.get(quad)));
+
+    return [...places]
+      .filter(place => place !== undefined)
+      .filter(place => {
+        const known = changes.places.get(place);
+
+        return !known || (isText && !known.isText);
+      });
+  }
+
+  /** Read what is written on areas here: behind what was before it, and in front of what comes now. */
+  private readHere(places: readonly Place[], isText: boolean): void {
+    const part = places.length > 0 ? this.divide() : undefined;
+
+    if (part) {
+      places.forEach(place => this.area.changes.places.set(place, { ...part, isText }));
+    }
+  }
+
+  /**
+   * End the innermost part with a tag here, and begin another one of the same element, for something to be read
+   * between them. Gives the first of them. It stays as it is if that cannot be.
+   *
+   * @param object What to draw between them, if that has parts itself now, and the last one of these
+   */
+  private divide(object?: { draw: () => void; last: TaggedPart }): TaggedPart | undefined {
+    const { openMarks, part } = this;
+    const { context } = this.area;
+    const at = openMarks.findLastIndex(({ number }) => number !== undefined);
+    const marks = openMarks.slice(Math.max(at, 0));
+    const canDivide = part?.element !== undefined && context.tags?.canDivide(part.element);
+    // Marks that began before a text have to end after it (14.6.1)
+    const endsText = this.isInText && (at < 0 || marks.some(mark => !mark.isInText));
+    const distance = endsText ? this.distanceInLine : 0;
+
+    if (!canDivide || distance === undefined) {
+      if (canDivide) {
+        const message = "A text that cuts off what comes after it cannot be divided";
+
+        context.warn(
+          new PdfError("tags", message),
+          [message],
+          ". Screen readers read what is written on an area behind all of it",
+        );
+      }
+
+      object?.draw();
+
+      return part;
+    }
+
+    const add = (after: TaggedPart): TaggedPart => {
+      const { changes } = this.area;
+      const added = { owner: this.heir, number: changes.nextNumber++, element: part.element };
+
+      changes.added.push({ part: added, after });
+
+      return added;
+    };
+    let first = part;
+
+    if (at < 0) {
+      // All of this object was in a part of what draws it. Now it has some itself
+      first = add(part);
+
+      const around: AreaMark = {
+        ...{ isKept: true, isEmpty: this.isEmpty, isCut: true },
+        ...{ number: first.number, added: first, isAround: true, isInText: false },
+        ...{ start: 0, end: 0, properties: undefined },
+        tag: part.element!.raw("S") ?? PdfName.of("Span"),
+      };
+
+      openMarks.unshift(around);
+      marks.unshift(around);
+    }
+
+    const [divided, ...inside] = marks;
+
+    marks.forEach(mark => (mark.isCut = true));
+    this.closeMarks(marks.length);
+
+    if (object) {
+      inside.forEach(mark => this.openAgain(mark));
+      object.draw();
+      this.closeMarks(inside.length);
+    }
+
+    const second = add(object?.last ?? first);
+
+    for (const mark of [{ ...divided, number: second.number, added: second }, ...inside]) {
+      if (endsText && mark.isInText) {
+        this.beginTextAgain(distance);
+      }
+
+      this.openAgain(mark);
+    }
+
+    if (endsText) {
+      this.beginTextAgain(distance);
+    }
+
+    if (divided.isAround) {
+      this.lastPart = second;
+    }
+
+    return first;
+  }
+
+  /** End the innermost marks, and before those that began outside of it, the text. */
+  private closeMarks(count: number): void {
+    for (let i = 0; i < count; i++) {
+      if (this.isInText && !this.openMarks.at(-1)!.isInText) {
+        this.out.raw("\n").op("ET");
+        this.isInText = false;
+      }
+
+      this.finishMark();
+    }
+  }
+
+  /** Begin a mark once more. One with a number has another one now, and no words: they were for all of it. */
+  private openAgain({ number, properties, source, tag, ...mark }: AreaMark): void {
+    const { out } = this;
+    const start = out.length;
+    let own = properties;
+
+    if (source) {
+      this.keep(source.operator, source.start, source.end, source.operands);
+    } else {
+      own = new PdfDict({ ...Object.fromEntries(withoutWords(properties)), MCID: number });
+      out.raw("\n").value(tag).value(own).op("BDC");
+    }
+
+    this.openMarks.push({
+      ...mark,
+      ...{ number, properties: own, source, tag, isEmpty: true, isCut: true },
+      ...{ start, end: out.length },
+    });
+  }
+
+  /**
+   * How far the text has gone on its line. Undefined if it cannot end here and go on: letters that cut off what
+   * comes after them do that together, at the end of the text (9.4.1).
+   */
+  private get distanceInLine(): number | undefined {
+    const { clip, line, text } = this;
+    const { font, mode, scale, size } = this.state;
+    const { e, f } = line.inverse ? text.then(line.inverse) : { e: NaN, f: NaN };
+    const distance = font?.vertical ? f : e / scale;
+
+    return mode < CLIPS && clip.isEmpty && !clip.isCut && size !== 0 && Number.isFinite(distance)
+      ? distance
+      : undefined;
+  }
+
+  /** Go on with a text that had to end, so that its lines are where they were. */
+  private beginTextAgain(distance: number): void {
+    const { a, b, c, d, e, f } = this.line;
+
+    if (!this.isInText) {
+      this.out.raw("\n").op("BT");
+      [a, b, c, d, e, f].forEach(value => this.out.value(value));
+      this.out.op("Tm");
+      this.moveText(distance);
+      this.isInText = true;
+    }
+  }
+
   private beginMark(
     operator: string,
     operands: PdfValue[],
@@ -352,16 +617,20 @@ export class AreaEditor extends ContentEditor<AreaMark> {
     const [tag, value] = operands;
     const from = out.length;
 
+    const number = operator === "BDC" ? markOf(operands, resources) : undefined;
+
     this.keep(operator, start, end);
     this.openMarks.push({
       isKept: true,
-      number: operator === "BDC" ? markOf(operands, resources) : undefined,
+      number,
       isEmpty: true,
       isCut: false,
       start: from,
       end: out.length,
       tag,
       properties: propertiesOf(value, resources),
+      source: number === undefined ? { operator, operands, start, end } : undefined,
+      isInText: this.isInText,
     });
   }
 
@@ -377,8 +646,8 @@ export class AreaEditor extends ContentEditor<AreaMark> {
     }
   }
 
-  private finishMark(start: number, end: number): void {
-    const mark = this.closeMark(start, end);
+  private finishMark(source?: readonly [start: number, end: number]): void {
+    const mark = this.closeMark(source);
 
     if (!mark?.isCut) {
       return;
@@ -410,16 +679,21 @@ export class AreaEditor extends ContentEditor<AreaMark> {
       this.cutMarks.add(number);
     }
 
-    // The words can say what is gone. Files can belong to a part of a page, too, such as the source of a formula
-    if (hasWords) {
-      const entries = (properties?.entries() ?? []).filter(
-        ([key, value]) => !WORDS.includes(key) && !(value instanceof PdfRef),
-      );
-
+    if (mark.isAround && mark.end === 0) {
       begin(out =>
         out
           .value(tag)
-          .value(new PdfDict(Object.fromEntries(entries)))
+          .value(new PdfDict({ MCID: number! }))
+          .op("BDC"),
+      );
+    }
+
+    // The words can say what is gone. Files can belong to a part of a page, too, such as the source of a formula
+    if (hasWords) {
+      begin(out =>
+        out
+          .value(tag)
+          .value(new PdfDict(Object.fromEntries(withoutWords(properties))))
           .op("BDC"),
       );
     }
@@ -480,6 +754,7 @@ export class AreaEditor extends ContentEditor<AreaMark> {
     } else {
       const isDrawn = left.length > 0 && operator !== "n";
 
+      this.readHere(this.newPlacesAt(cornersAround(steps, matrix), false), false);
       this.change(isDrawn);
       out.raw("\n");
 
@@ -576,7 +851,12 @@ export class AreaEditor extends ContentEditor<AreaMark> {
       let own = dict.dict("Resources") ?? resources;
 
       for (const [dx, dy] of tiles) {
-        const editor = new AreaEditor({ ...area, resources: own }, level + 1, shared);
+        // What is drawn with it says where it is read
+        const editor = new AreaEditor(
+          { ...area, labels: undefined, resources: own },
+          level + 1,
+          shared,
+        );
         const result = editor.apply(content, Matrix.translate(dx, dy).then(matrix), dict);
 
         if (result) {
@@ -661,8 +941,17 @@ export class AreaEditor extends ContentEditor<AreaMark> {
       }
     }
 
+    this.showLeft(left);
+  }
+
+  /** Show what is left of a text up to here, and forget it. */
+  private showLeft(left: Array<number | number[]>): void {
     this.change(left.some(item => typeof item !== "number"));
-    out.raw("\n").value(joinItems(left)).op("TJ");
+
+    if (left.length > 0) {
+      this.out.raw("\n").value(joinItems(left)).op("TJ");
+      left.length = 0;
+    }
   }
 
   private cutString(
@@ -682,15 +971,26 @@ export class AreaEditor extends ContentEditor<AreaMark> {
       glyphs.length = 0;
       super.run("Tj", [new PdfString(code)], ...place);
 
-      if (glyphs.length > 0 && this.isGone(glyphs[0])) {
+      let places: Place[] = [];
+
+      if (
+        glyphs.length > 0 &&
+        this.isGone(glyphs[0], core => (places = this.newPlacesAt(core, true)))
+      ) {
         left.push(size === 0 ? 0 : ((distance - this.distance) * 1000) / size);
+
+        if (places.length > 0) {
+          this.showLeft(left);
+          this.readHere(places, true);
+        }
       } else {
         left.push([...code]);
       }
     }
   }
 
-  private isGone(glyph: PlacedGlyph): boolean {
+  /** @param tell Gets the shape of what is gone. Signs are gone together with their letter, and not told */
+  private isGone(glyph: PlacedGlyph, tell?: (core: readonly Point[]) => void): boolean {
     const { x, y, dx, dy, alongX, alongY, upX, upY, font, text } = glyph;
     const { last } = this;
     const { region } = this.area;
@@ -716,7 +1016,12 @@ export class AreaEditor extends ContentEditor<AreaMark> {
       y: y + along * alongY - up * alongX,
     });
     const [bottom, top] = [low * size, high * size];
-    const isGone = region.touches([at(from, bottom), at(to, bottom), at(to, top), at(from, top)]);
+    const core = [at(from, bottom), at(to, bottom), at(to, top), at(from, top)];
+    const isGone = region.touches(core);
+
+    if (isGone) {
+      tell?.(core);
+    }
 
     if (hasWidth) {
       this.last = { x: x + dx, y: y + dy, isGone };
@@ -765,8 +1070,11 @@ export class AreaEditor extends ContentEditor<AreaMark> {
       return;
     }
 
+    const { changes } = this.area;
+    const count = changes.added.length;
+    const form = type === "Form" ? this.cutForm(object, resources, true) : undefined;
     const result =
-      type === "Form" ? this.cutForm(object, resources, true) : this.cutImage(object, resources);
+      type === "Image" ? this.cutImage(object, resources) : form === "same" ? form : form?.ref;
 
     if (result === "same") {
       this.keep("Do", start, end);
@@ -775,15 +1083,49 @@ export class AreaEditor extends ContentEditor<AreaMark> {
       return;
     }
 
-    this.area.changes.replaced.set(object.dict, result);
-    this.change(result !== undefined);
+    changes.replaced.set(object.dict, result);
 
-    if (result) {
-      this.out
-        .raw("\n")
-        .value(PdfName.of(this.names.nameOf("XObject", result)))
-        .op("Do");
+    const draw = () => {
+      this.change(result !== undefined);
+
+      if (result) {
+        this.out
+          .raw("\n")
+          .value(PdfName.of(this.names.nameOf("XObject", result)))
+          .op("Do");
+      }
+    };
+
+    if (form !== undefined && form !== "same" && form.last) {
+      this.divide({ draw, last: form.last });
+    } else {
+      this.forgetParts(count);
+      draw();
     }
+  }
+
+  /** Forget the new parts of an object that is gone. What was to be read behind them is read where it was. */
+  private forgetParts(count: number): void {
+    const { added, places } = this.area.changes;
+    const gone = added.splice(count).reverse();
+    const here = new Map<Place, { isText: boolean }>();
+
+    for (const [place, known] of gone.length > 0 ? places : []) {
+      const left = gone.reduce<TaggedPart>(
+        (at, { part, after }) => (isSamePart(at, part) ? after : at),
+        known,
+      );
+
+      if (left !== known && isSamePart(left, this.part)) {
+        here.set(place, known);
+      } else if (left !== known) {
+        places.set(place, { ...left, isText: known.isText });
+      }
+    }
+
+    const part = here.size > 0 ? this.divide() : undefined;
+
+    here.forEach(({ isText }, place) => part && places.set(place, { ...part, isText }));
   }
 
   private inlineImage(
@@ -833,6 +1175,8 @@ export class AreaEditor extends ContentEditor<AreaMark> {
     if (!region.touches(corners)) {
       return "same";
     }
+
+    this.readHere(this.newPlacesAt(corners, false), false);
 
     if (region.contains(corners)) {
       return undefined;
@@ -885,9 +1229,14 @@ export class AreaEditor extends ContentEditor<AreaMark> {
    * A form without what is in the area. It is a new one, because it can be somewhere else, too. Nothing if it is empty
    * then and can go.
    */
-  private cutForm(form: PdfStream, resources: PdfDict, canGo = false): PdfRef | "same" | undefined {
+  private cutForm(
+    form: PdfStream,
+    resources: PdfDict,
+    canGo = false,
+  ): { ref: PdfRef; last?: TaggedPart } | "same" | undefined {
     const { area, shared, level } = this;
     const { dict } = form;
+    const copy = new PdfStream(dict.clone(), new Uint8Array(0));
     const matrix = (Matrix.from(dict.numbers("Matrix")) ?? Matrix.identity).then(this.state.matrix);
     const box = boxFromArray(dict.numbers("BBox"));
 
@@ -897,14 +1246,20 @@ export class AreaEditor extends ContentEditor<AreaMark> {
     const edit = (data: Uint8Array): AreaContent | "same" | "empty" => {
       const editor = new AreaEditor(
         // Old files have forms that use what the page has (7.8.3)
-        { ...area, resources: dict.dict("Resources") ?? resources },
+        {
+          ...area,
+          part: this.part,
+          resources: dict.dict("Resources") ?? resources,
+          // What a soft mask is for says where it is read
+          labels: canGo ? area.labels : undefined,
+        },
         level + 1,
         shared,
       );
 
       editor.state = { ...this.state };
 
-      const left = editor.apply(data, matrix, dict);
+      const left = editor.apply(data, matrix, dict, copy.dict);
 
       return !left ? "same" : editor.isEmpty && canGo ? "empty" : left;
     };
@@ -914,15 +1269,18 @@ export class AreaEditor extends ContentEditor<AreaMark> {
       return left === "same" ? left : undefined;
     }
 
-    const copy = new PdfStream(dict.clone().set("Resources", left.resources), left.content);
-
+    copy.dict.set("Resources", left.resources);
     copy.setData(left.content);
 
     for (const key of [...COPIES, "StructParents", "StructParent"]) {
       copy.dict.delete(key);
     }
 
-    return area.context.objects.add(copy);
+    const ref = area.context.objects.add(copy);
+
+    area.changes.copies.set(copy.dict, ref);
+
+    return { ref, last: left.last };
   }
 
   /** Edit what a form or a pattern draws. Nothing if no viewer can show it, or if it is too much. */
@@ -979,10 +1337,10 @@ export class AreaEditor extends ContentEditor<AreaMark> {
     const { context, changes } = this.area;
     const left = state
       .clone()
-      .set("SMask", result ? mask.clone().set("G", result) : PdfName.of("None"));
+      .set("SMask", result ? mask.clone().set("G", result.ref) : PdfName.of("None"));
 
     this.isChanged = true;
-    changes.replaced.set(form.dict, result);
+    changes.replaced.set(form.dict, result?.ref);
     this.out
       .raw("\n")
       .value(PdfName.of(this.names.nameOf("ExtGState", context.objects.add(left))))
@@ -993,6 +1351,15 @@ export class AreaEditor extends ContentEditor<AreaMark> {
 /** The properties of a mark, which can have a name in the resources (14.6.2) */
 const propertiesOf = (value: PdfValue | undefined, resources: PdfDict): PdfDict | undefined =>
   toDict(value instanceof PdfName ? resources.dict("Properties")?.get(value.text) : value);
+
+/** What else a mark says, which can be written in the content. Files can belong to it too, by reference */
+const withoutWords = (properties: PdfDict | undefined): Array<[string, PdfValue]> =>
+  (properties?.entries() ?? []).filter(
+    ([key, value]) => !WORDS.includes(key) && !(value instanceof PdfRef),
+  );
+
+const isSamePart = (a: TaggedPart, b: TaggedPart | undefined): boolean =>
+  a.owner === b?.owner && a.number === b.number;
 
 /** Put bytes and moves together that follow each other. */
 function joinItems(items: ReadonlyArray<number | number[]>): PdfArray {

@@ -522,7 +522,7 @@ class LayerEditor extends ContentEditor {
       this.openMark(operator, operands, ...place);
     } else if (operator === "EMC") {
       super.run(operator, operands, ...place);
-      this.closeMark(start, end);
+      this.closeMark([start, end]);
 
       if (!this.isHidden) {
         this.section = undefined;

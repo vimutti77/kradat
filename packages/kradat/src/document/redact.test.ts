@@ -4,6 +4,7 @@ import {
   encodeGeneric,
   jbig2,
   makePdf,
+  makePng,
   ONE_PAGE,
   readPngFile,
   streamSource,
@@ -11,6 +12,7 @@ import {
 } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 import { readFileSync } from "node:fs";
+import { deflateSync } from "node:zlib";
 
 import { sampleAt, WIDTH } from "../../fixtures/jpeg2000/picture";
 import { addFileAnnotation, addNote, addReply } from "../annotations/add-comments";
@@ -18,16 +20,19 @@ import { addLink } from "../annotations/add-link";
 import { getAnnotations } from "../annotations/annotation";
 import { addTextField } from "../forms/add-field";
 import { readFormValues } from "../forms/fill-form";
+import type { Color } from "../graphics/color";
 import { drawGroup } from "../graphics/draw-group";
-import { drawStamp } from "../graphics/draw-image";
+import { drawImage, drawStamp } from "../graphics/draw-image";
 import { drawText } from "../graphics/draw-text";
+import type { Box } from "../graphics/matrix";
 import { readImages } from "../graphics/page-image";
+import { readContent } from "../graphics/read-content";
 import { saveImage } from "../graphics/save-image";
 import { createStamp } from "../graphics/stamp";
 import { drawTable } from "../graphics/table";
 import { PdfError } from "../syntax/errors";
 import { decodeStream } from "../syntax/filters";
-import { deref, type PdfDict, PdfStream, toDict } from "../syntax/values";
+import { deref, type PdfArray, type PdfDict, PdfStream, PdfString, toDict } from "../syntax/values";
 import type { Area } from "../text/page-text";
 import { findText, readText } from "../text/read-text";
 import { addPagesFrom } from "./add-pages-from";
@@ -1397,6 +1402,17 @@ describe("Pages with parts that are taken out", () => {
     expect(messages).toEqual([]);
   });
 
+  // Its words were only looked at where a mark ends
+  it("have no words left in marks of damaged files that do not end", () => {
+    const pdf = load(
+      "/Span <</ActualText(Secret)>> BDC BT /F 10 Tf 20 50 Td (Secret) Tj 80 0 Td (Public) Tj ET",
+    );
+
+    redact(pdf.pages[0], at(20, 40, 40, 20));
+    expect(everythingIn(pdf)).not.toContain("Secret");
+    expect(readText(pdf.pages[0]).text).toBe("Public");
+  });
+
   it("have to be written anew", () => {
     const pdf = load(TEXT);
 
@@ -1419,5 +1435,585 @@ describe("Pages with parts that are taken out", () => {
 
     expect(readText(loadPdf(savePdf(pdf)).pages[0]).text).toBe("Public");
     expect(everythingIn(pdf)).not.toContain("Secret");
+  });
+});
+
+describe("Writing on parts that are taken out", () => {
+  const SIZE = { width: 400, height: 200 };
+
+  /** A page with texts, each on a line of its own */
+  const write = (texts: readonly string[], options: Parameters<typeof createPdf>[0] = {}) => {
+    const pdf = createPdf(options);
+    const page = addPage(pdf, { size: SIZE });
+
+    texts.forEach((text, i) => drawText(page, { text, x: 20, y: 20 + i * 20 }, { size: 10 }));
+
+    return { pdf, page };
+  };
+  const labelsOf = (pdf: PdfDocument, text = "[Name]") =>
+    readText(loadPdf(savePdf(pdf)).pages[0])
+      .lines.flatMap(line => line.spans)
+      .filter(span => span.text === text);
+  /** What screen readers read of each paragraph: the texts of the parts, in the order of the tags */
+  const readAloud = (pdf: PdfDocument): string[] => {
+    const { catalog, pages } = loadPdf(savePdf(pdf));
+    const root = catalog.dict("StructTreeRoot")!;
+    const lists = root.dict("ParentTree")!.array("Nums")!;
+    const [page] = pages;
+    const textsIn = (content: Uint8Array): Map<number, string> => {
+      const open: Array<number | undefined> = [];
+      const texts = new Map<number, string>();
+
+      readContent(content, (operator, operands) => {
+        if (operator === "BMC" || operator === "BDC") {
+          open.push(toDict(operands[1])?.number("MCID"));
+        } else if (operator === "EMC") {
+          open.pop();
+        }
+
+        const number = open.findLast(item => item !== undefined);
+        const shown = operands
+          .flat()
+          .map(item => (item instanceof PdfString ? textOf(item.bytes) : ""))
+          .join("");
+
+        if (/^(?:TJ|Tj|'|")$/.test(operator) && number !== undefined) {
+          texts.set(number, (texts.get(number) ?? "") + shown);
+        }
+      });
+
+      return texts;
+    };
+    const read = (element: PdfDict): string =>
+      [element.get("K") ?? []]
+        .flat()
+        .map(kid => {
+          const dict = toDict(kid);
+
+          if (dict?.has("S")) {
+            return read(dict);
+          }
+
+          const number = dict?.number("MCID") ?? (kid as number);
+          const object = dict?.stream("Stm");
+          const content = object ? decodeStream(object).data : pageContent(page.dict);
+          const key = (object ?? page).dict.number("StructParents")!;
+          const list = deref(lists[lists.indexOf(key) + 1]) as PdfArray;
+
+          // Both ways lead to the same
+          expect(toDict(list[number])).toBe(element);
+
+          return textsIn(content).get(number) ?? "";
+        })
+        .join("");
+
+    return (toDict(root.array("K")?.[0] ?? root.get("K"))?.array("K") ?? []).map(kid =>
+      read(toDict(kid)!),
+    );
+  };
+  const middleOf = ({ x, y, width, height }: Box) =>
+    [x + width / 2, y + height / 2].map(Math.round);
+
+  it("puts a text at the left that fills them, in a color that can be read", () => {
+    for (const [fill, color] of [
+      [undefined, "1 1 1"],
+      ["#c00000", "1 1 1"],
+      ["#ffd400", "0 0 0"],
+      [{ gray: 0.2 }, "1 1 1"],
+      [{ cmyk: [0, 0, 0, 1] }, "1 1 1"],
+      [{ cmyk: [0, 0, 1, 0] }, "0 0 0"],
+      [false, "0 0 0"],
+    ] as Array<[Color | false | undefined, string]>) {
+      const { pdf, page } = write(["Dear Johnathan Smith,"]);
+      const [match] = findText(page, "Johnathan Smith");
+
+      redact(pdf, match, { text: "[Name]", fill });
+
+      const [label] = labelsOf(pdf);
+
+      expect(middleOf(label.box)[1]).toBe(middleOf(match.box)[1]);
+      expect(label.box.x - match.box.x).toBeCloseTo(0.65, 1);
+      // Nearly as large as the text that was there
+      expect(label.fontSize).toBeCloseTo(8.6, 1);
+      expect(contentOf(pdf)).toContain(`BT ${color} rg 1 0 0 -1 0 3.066`);
+    }
+  });
+
+  it("makes the text smaller if it does not fit, and never larger than somebody wants it", () => {
+    for (const [size, name, expected] of [
+      [6, "Johnathan Smith", 6],
+      [20, "Johnathan Smith", 8.6],
+      ["auto", "John", 6.3],
+      [6, "John", 6],
+      [8, "John", 6.3],
+    ] as Array<[number | "auto", string, number]>) {
+      const { pdf, page } = write([`Dear ${name},`]);
+      const [match] = findText(page, name);
+
+      redact(pdf, match, { text: "[Name]", size });
+
+      const [{ box, fontSize }] = labelsOf(pdf);
+
+      expect(fontSize).toBeCloseTo(expected, 1);
+      expect(box.x).toBeGreaterThan(match.box.x);
+      expect(box.x + box.width).toBeLessThan(match.box.x + match.box.width);
+    }
+  });
+
+  it("puts it at the side that somebody wants, also if the text is turned", () => {
+    for (const rotate of [0, 90, 180]) {
+      const spaces = (["left", "center", "right"] as const).map(align => {
+        const pdf = createPdf();
+        const page = addPage(pdf, { size: SIZE });
+
+        drawText(page, { text: "Johnathan Smith", x: 200, y: 100 }, { size: 10, rotate });
+
+        const [match] = findText(page, "Johnathan Smith");
+        const [[start, end]] = match.quads;
+
+        redact(page, match, { text: "[N]", align });
+
+        const [[from, to]] = labelsOf(pdf, "[N]").map(({ quad }) => quad);
+        const between = (a: typeof from, b: typeof from) => Math.hypot(b.x - a.x, b.y - a.y);
+
+        return [between(start, from), between(to, end)];
+      });
+      const [[left, far], [half, otherHalf], [alsoFar, right]] = spaces;
+
+      expect(left).toBeLessThan(1);
+      expect(right).toBeCloseTo(left, 1);
+      expect(alsoFar).toBeCloseTo(far, 1);
+      expect(half).toBeCloseTo(otherHalf, 1);
+      expect(half).toBeGreaterThan(20);
+    }
+  });
+
+  it("is in the middle of what can be seen of an area", () => {
+    const { pdf, page } = write(["Dear Johnathan"]);
+
+    redact(
+      page,
+      { x: 200, y: -50, width: 9000, height: 100 },
+      { text: "[Name]", size: 10, align: "center" },
+    );
+    expect(middleOf(labelsOf(pdf)[0].box)).toEqual([300, 25]);
+
+    // Nothing of it is on the page
+    redact(page, { x: 500, y: 0, width: 50, height: 50 }, { text: "[None]" });
+    expect(labelsOf(pdf, "[None]")).toEqual([]);
+  });
+
+  it("tells if nobody could read it, because there is no space", () => {
+    const messages: string[] = [];
+    const { pdf, page } = write(["Al and Bo"], {
+      onWarning: ({ message }) => messages.push(message),
+    });
+
+    redact(page, findText(page, /Al|Bo/), { text: "[Somebody]" });
+    expect(labelsOf(pdf, "[Somebody]")).toHaveLength(2);
+    expect(messages[0]).toBe('There is only space for "[Somebody]" in a size of 1.6');
+  });
+
+  it("turns the text as what was there", () => {
+    const pdf = createPdf();
+    const page = addPage(pdf, { size: SIZE });
+
+    drawText(page, { text: "Johnathan", x: 100, y: 20 }, { size: 10, rotate: 90 });
+    drawText(page, { text: "Johnathan", x: 150, y: 180 }, { size: 10, rotate: -90 });
+    redact(page, findText(page, "Johnathan"), { text: "[Name]" });
+
+    // From the left end of the top to the right end of it
+    const ways = labelsOf(pdf).map(({ quad: [from, to] }) => Math.round(to.y - from.y));
+
+    expect(ways.map(Math.sign)).toEqual([1, -1]);
+  });
+
+  it("writes once on what goes over several lines, where there is the most space", () => {
+    for (const [content, line] of [
+      ["To Al\nJohnathan", 1],
+      ["To Johnathan\nAl", 0],
+      ["To Johnathan\nJohnathan", 0],
+    ] as Array<[string, number]>) {
+      const { pdf, page } = write([content]);
+      const [match] = findText(page, /\w+\s\w+$/);
+
+      expect(match.quads).toHaveLength(2);
+      redact(pdf, match, { text: "[Name]", align: "center" });
+
+      const labels = labelsOf(pdf);
+      const [from, , to] = match.quads[line];
+
+      expect(labels).toHaveLength(1);
+      expect(middleOf(labels[0].box)).toEqual(
+        [(from.x + to.x) / 2, (from.y + to.y) / 2].map(Math.round),
+      );
+    }
+  });
+
+  it("lets screen readers read it where the text was", () => {
+    const { pdf, page } = write(["Before", "Johnathan", "Dear Johnathan Smith,", "After"], {
+      tagged: true,
+    });
+
+    redact(page, findText(page, /Johnathan( Smith)?/), { text: "[Name]" });
+
+    const { catalog } = loadPdf(savePdf(pdf));
+    const paragraphs = toDict(catalog.dict("StructTreeRoot")?.array("K")?.[0])?.array("K");
+
+    // Those of the page and the new ones. The second one lost all that it had
+    expect(tagsOf(pdf)).toBe("Document(P P(Span) P(Span) P)");
+    expect(
+      paragraphs?.map(kid =>
+        toDict(kid)
+          ?.array("K")
+          ?.map(part => toDict(part)?.array("K") ?? part),
+      ),
+    ).toEqual([[0], [[6]], [2, [7], 5], [3]]);
+  });
+
+  // It was read behind the paragraph: "Dear , how are you? [Name]"
+  it("lets screen readers read it in the middle of a sentence", () => {
+    for (const [content, name, expected] of [
+      ["Dear Johnathan, how are you?", "Johnathan", "Dear [Name], how are you?"],
+      ["Johnathan is here", "Johnathan", "[Name] is here"],
+      ["This is Johnathan", "Johnathan", "This is [Name]"],
+      ["Anna met Bob, and Bob left", /Anna|Bob/, "[Name] met [Name], and [Name] left"],
+      ["To Johnathan\nSmith, who left", /J\w+\sSmith/, "To [Name], who left"],
+    ] as Array<[string, string | RegExp, string]>) {
+      const { pdf, page } = write(["Before", content, "After"], { tagged: true });
+
+      redact(page, findText(page, name), { text: "[Name]" });
+      expect(readAloud(pdf)).toEqual(["Before", expected, "After"]);
+    }
+  });
+
+  it("does that also in what a page draws as an object", () => {
+    const { pdf, page } = write(["Before"], { tagged: true });
+    const inner = createStamp(pdf, { width: 200, height: 40 });
+    const stamp = createStamp(pdf, { width: 200, height: 80 });
+
+    drawText(inner, { text: "To Johnathan, inside", x: 0, y: 5 }, { size: 10 });
+    drawText(stamp, { text: "Outside", x: 0, y: 5 }, { size: 10 });
+    drawStamp(stamp, { stamp: inner, x: 0, y: 20 });
+    drawText(stamp, { text: "Behind", x: 0, y: 60 }, { size: 10 });
+    drawStamp(page, { stamp, x: 20, y: 60 }, { tag: "P" });
+    drawText(page, { text: "After", x: 20, y: 150 }, { size: 10 });
+    redact(page, findText(page, "Johnathan"), { text: "[Name]" });
+    expect(readAloud(pdf)).toEqual(["Before", "OutsideTo [Name], insideBehind", "After"]);
+  });
+
+  it("puts it next to a picture, and into the text around a drawing", () => {
+    const { pdf, page } = write(["Before"], { tagged: true });
+    const stamp = createStamp(pdf, { width: 100, height: 40 });
+    const pixels = deflateSync(new Uint8Array(6));
+    const png = makePng({ width: 2, height: 2, bits: 8, type: 0, data: pixels });
+
+    drawImage(page, { image: png, x: 20, y: 60 }, { width: 50, height: 50, alt: "Johnathan" });
+    drawText(stamp, { text: "Johnathan", x: 0, y: 5 }, { size: 10 });
+    drawStamp(page, { stamp, x: 100, y: 60 }, { tag: "P" });
+    drawText(page, { text: "After", x: 20, y: 150 }, { size: 10 });
+    redact(page, [{ x: 20, y: 60, width: 50, height: 20 }, ...findText(page, "Johnathan")], {
+      text: "[Name]",
+    });
+    expect(tagsOf(pdf)).toBe("Document(P Figure P P(Span) P)");
+  });
+
+  describe("In the parts of other programs", () => {
+    /** A page with one paragraph, which has the parts 0 and 1, and objects that it draws */
+    const loadTagged = (content: string, forms: Record<string, string> = {}, options = {}) => {
+      const names = Object.keys(forms);
+      const objects = `/XObject<<${names.map((name, i) => `/${name} ${20 + i} 0 R`).join("")}>>`;
+      const isUsed = (number: number) => content.includes(`/MCID ${number}>>`);
+
+      return loadPdf(
+        makePdf({
+          objects: {
+            ...ONE_PAGE,
+            1: "<</Type/Catalog/Pages 2 0 R/MarkInfo<</Marked true>>/StructTreeRoot 10 0 R>>",
+            3: `<</Type/Page/Parent 2 0 R/MediaBox[0 0 400 100]/Contents 4 0 R/StructParents 0/Resources<<${FONTS}${objects}>>>>`,
+            4: streamSource(content),
+            10: "<</Type/StructTreeRoot/K 11 0 R/ParentTree<</Nums[0[12 0 R 12 0 R]]>>>>",
+            11: "<</Type/StructElem/S/Document/P 10 0 R/K[12 0 R]>>",
+            12: `<</Type/StructElem/S/P/P 11 0 R/Pg 3 0 R/K[${[0, 1].filter(isUsed).join(" ")}]>>`,
+            ...Object.fromEntries(
+              names.map((name, i) => [
+                20 + i,
+                streamSource(
+                  forms[name],
+                  `/Type/XObject/Subtype/Form/BBox[0 0 400 100]/Resources<<${FONTS}${objects}>>`,
+                ),
+              ]),
+            ),
+          },
+        }),
+        options,
+      );
+    };
+    const PART = "/P <</MCID 0>> BDC";
+
+    it("ends and begins what is open there, and leaves the rest in its place", () => {
+      for (const [content, expected] of [
+        // The part around the text, and in it
+        [`${PART} BT /F 10 Tf 10 50 Td (To Jo, hi) Tj ET EMC`, "To [N], hi"],
+        [`BT /F 10 Tf 10 50 Td ${PART} (To Jo, hi) Tj EMC ET`, "To [N], hi"],
+        [`BT ${PART} /F 10 Tf 10 50 Td (To ) Tj (Jo) Tj (, hi) Tj EMC ET`, "To [N], hi"],
+        // Other marks around it and in it
+        [
+          `/A BMC ${PART} /B BMC BT /F 10 Tf 10 50 Td /C BMC (To Jo) Tj EMC (!) Tj ET EMC EMC EMC`,
+          "To [N]!",
+        ],
+        // Lines, moved letters, and letters of another width
+        [
+          `${PART} BT /F 10 Tf 12 TL 10 50 Td (To) Tj (Jo) ' (now) ' 0 -12 Td (!) Tj ET EMC`,
+          "To[N]now!",
+        ],
+        [
+          `${PART} BT /F 10 Tf 12 TL 10 50 Td 2 1 (To Jo, hi) " T* (now) Tj ET EMC`,
+          "To [N], hinow",
+        ],
+        [
+          `${PART} BT /F 10 Tf 80 Tz 1 0 .2 1 10 50 Tm [(To)-300( J)20(o, )50(hi)] TJ 0 -9 Td (!) Tj ET EMC`,
+          "To [N], hi!",
+        ],
+        // Two parts, and two texts in one of them
+        [
+          `${PART} BT /F 10 Tf 10 50 Td (To Jo, ) Tj ET EMC /P <</MCID 1>> BDC BT /F 10 Tf 80 50 Td (hi) Tj ET EMC`,
+          "To [N], hi",
+        ],
+        [`${PART} BT /F 10 Tf 10 50 Td (To Jo, ) Tj ET BT 80 50 Td (hi) Tj ET EMC`, "To [N], hi"],
+        // A picture in the middle of the text
+        [
+          `${PART} BT /F 10 Tf 10 50 Td (To ) Tj ET 30 45 20 10 re f BT 60 50 Td (hi) Tj ET EMC`,
+          "To [N]hi",
+        ],
+      ]) {
+        const isText = !content.includes(" re ");
+        // The same without tags, in which nothing is divided
+        const [pdf, plain] = [content, content.replaceAll(/\/P <<.*?>> BDC/g, "/P BMC")].map(
+          source => {
+            const document = loadTagged(source);
+            const [page] = document.pages;
+
+            redact(page, isText ? findText(page, "Jo") : { x: 29, y: 40, width: 26, height: 20 }, {
+              ...{ text: "[N]", fill: false },
+            });
+
+            return document;
+          },
+        );
+        const placesIn = (document: PdfDocument) =>
+          readText(loadPdf(savePdf(document)).pages[0]).lines.map(({ text, box }) => [
+            text,
+            ...[box.x, box.y, box.width].map(value => value.toFixed(2)),
+          ]);
+
+        expect(readAloud(pdf)).toEqual([expected]);
+        expect(placesIn(pdf)).toEqual(placesIn(plain));
+      }
+    });
+
+    it("finds its place where an object was of which nothing is left", () => {
+      const text = (content: string, x: number) => `BT /F 10 Tf ${x} 50 Td (${content}) Tj ET`;
+
+      for (const forms of [{ X: text("Jo", 40) }, { X: "/Y Do", Y: text("Jo", 40) }] as Array<
+        Record<string, string>
+      >) {
+        const pdf = loadTagged(`${PART} ${text("To ", 10)} /X Do ${text(", hi", 60)} EMC`, forms);
+
+        redact(pdf, findText(pdf, "Jo"), { text: "[N]" });
+        expect(readAloud(pdf)).toEqual(["To [N], hi"]);
+      }
+    });
+
+    it("can be in an object that is there twice, once in each part", () => {
+      const pdf = loadTagged(
+        `${PART} /X Do EMC /P <</MCID 1>> BDC q 1 0 0 1 150 0 cm /X Do Q EMC`,
+        { X: "BT /F 10 Tf 10 50 Td (To Jo, hi) Tj ET" },
+      );
+
+      redact(pdf, findText(pdf, "Jo"), { text: "[N]" });
+      expect(readAloud(pdf)).toEqual(["To [N], hiTo [N], hi"]);
+    });
+
+    it("is behind letters that cut off what comes after them, with a warning", () => {
+      const messages: string[] = [];
+      const pdf = loadTagged(
+        `${PART} BT /F 10 Tf 7 Tr 10 50 Td (To Jo, hi) Tj ET 0 0 200 100 re f EMC`,
+        {},
+        { onWarning: ({ message }: PdfError) => messages.push(message) },
+      );
+
+      redact(pdf, findText(pdf, "Jo"), { text: "[N]" });
+      expect(readAloud(pdf)).toEqual(["To , hi[N]"]);
+      expect(messages).toEqual(["A text that cuts off what comes after it cannot be divided"]);
+      expect(contentOf(pdf).match(/\bBT\b/g)).toHaveLength(2);
+    });
+
+    it("is not confused by damaged objects that end more than they begin", () => {
+      const pdf = loadTagged(`${PART} /X Do EMC`, {
+        X: "BT /F 10 Tf 10 50 Td (To Jo) Tj ET EMC BT /F 10 Tf 60 50 Td (and Jo, hi) Tj ET",
+      });
+
+      redact(pdf, findText(pdf, "Jo"), { text: "[N]" });
+      expect(readAloud(pdf)).toEqual(["To [N]and [N], hi"]);
+    });
+  });
+
+  it("changes nothing if there is an error in how it looks", () => {
+    const onError = (error: PdfError) => {
+      throw error;
+    };
+
+    for (const settings of [{}, { onError }]) {
+      const { pdf, page } = write(["Dear Johnathan"], settings);
+      const matches = findText(page, "Johnathan");
+
+      savePdf(pdf);
+
+      const before = contentOf(pdf);
+
+      for (const options of [
+        { text: "[ชื่อ]" },
+        { text: "[Name]", color: "red" as "#f00" },
+        { text: "[Name]", size: -1 },
+        { fill: "red" as "#f00" },
+      ]) {
+        expect(() => redact(pdf, matches, options)).toThrow();
+        expect(contentOf(pdf)).toBe(before);
+      }
+    }
+  });
+
+  // Black on black
+  it("has the usual look if the wanted one cannot be, in production", () => {
+    const messages: string[] = [];
+    const { pdf, page } = write(["Dear Johnathan"], {
+      onError: ({ message }) => messages.push(message),
+    });
+
+    redact(page, findText(page, "Johnathan"), {
+      ...{ text: "[Name]", size: Number.NaN },
+      color: "red" as "#f00",
+    });
+    expect(messages).toHaveLength(2);
+    expect(labelsOf(pdf)[0].fontSize).toBeCloseTo(8.6, 1);
+    expect(contentOf(pdf)).toContain("BT 1 1 1 rg");
+  });
+});
+
+describe("Taking out what somebody marked", () => {
+  /** A page of 200 × 100 points with two lines, and marks for the end of the first and the start of the second */
+  const load = (entries: string, onWarning?: (error: PdfError) => void) =>
+    loadPdf(
+      makePdf({
+        objects: {
+          ...ONE_PAGE,
+          3: `<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 100]/Contents 4 0 R/Annots[5 0 R]/Resources<<${FONTS}>>>>`,
+          4: streamSource(
+            "BT /F 10 Tf 10 60 Td (Our new neighbors are called Jo) Tj 0 -15 Td (Li and come from the old town) Tj ET",
+          ),
+          5: `<</Type/Annot${entries.includes("/Subtype") ? "" : "/Subtype/Redact"}${entries}>>`,
+          6: streamSource("0 0 9 9 re f", "/Type/XObject/Subtype/Form/BBox[0 0 9 9]"),
+        },
+      }),
+      { onWarning },
+    );
+  // The corners as Acrobat has them: both ends of the top, and then of the bottom
+  const QUADS =
+    "/Rect[10 42 196 70]/QuadPoints[184 70 196 70 184 57 196 57 10 55 22 55 10 42 22 42]";
+
+  // Everything in the box around both was taken out. The middle of that has nothing of them, so the mark stayed
+  it("takes only the marked parts of lines, and the mark", () => {
+    const pdf = load(QUADS);
+    const [mark] = getAnnotations(pdf.pages[0]);
+
+    expect(mark.quads.map(([{ x, y }]) => [x, y])).toEqual([
+      [184, 30],
+      [10, 45],
+    ]);
+    redact(
+      pdf,
+      getAnnotations(pdf.pages[0]).filter(({ type }) => type === "Redact"),
+      { fill: false },
+    );
+    expect(readText(pdf.pages[0]).text).toBe(
+      "Our new neighbors are called\nand come from the old town",
+    );
+    expect(getAnnotations(pdf.pages[0])).toEqual([]);
+  });
+
+  it("takes the box of a mark that says nothing else", () => {
+    const pdf = load("/Rect[184 57 196 70]");
+
+    redact(pdf, getAnnotations(pdf.pages[0]), { fill: false });
+    expect(readText(pdf.pages[0]).text).toBe(
+      "Our new neighbors are called\nLi and come from the old town",
+    );
+  });
+
+  /** What is on the page after that: the texts with their sizes, and how it is drawn */
+  const redacted = (entries: string, options: Parameters<typeof redact>[2] = {}) => {
+    const messages: string[] = [];
+    const pdf = load(`/Rect[70 57 196 70]${entries}`, ({ message }) => messages.push(message));
+
+    redact(pdf, getAnnotations(pdf.pages[0]), options);
+
+    const label = readText(loadPdf(savePdf(pdf)).pages[0])
+      .lines.flatMap(({ spans }) => spans)
+      .find(({ text }) => !/^(?:Our new|Li and)/.test(text));
+
+    return { label, messages, content: contentOf(pdf) };
+  };
+  const LOOK = "/OverlayText(Name)/IC[1 1 0]/DA(0 0 1 rg /HeBo 6 Tf)/Q 2";
+
+  // It was black, with no text
+  it("looks as the mark says", () => {
+    const { label, messages, content } = redacted(LOOK);
+
+    expect([label?.text, label?.fontSize]).toEqual(["Name", 6]);
+    expect(label?.fontName).toBe("Helvetica-Bold");
+    // At the right
+    expect(label!.box.x + label!.box.width).toBeGreaterThan(194);
+    expect(content).toContain("1 1 0 rg 70 30 m");
+    expect(content).toContain("BT 0 0 1 rg");
+    expect(messages).toEqual([]);
+  });
+
+  it("has nothing on it if the mark has no color and no text", () => {
+    const { label, content } = redacted("");
+
+    expect(label).toBeUndefined();
+    expect(content).not.toContain(" rg ");
+    // Only this type of mark is made for it
+    expect(redacted("/Subtype/Highlight").content).toContain("0 0 0 rg 70 30 m");
+  });
+
+  it("looks as the caller says, if both do", () => {
+    const { label, content } = redacted(LOOK, { text: "[N]", size: 5, align: "left" });
+
+    expect([label?.text, label?.fontSize]).toEqual(["[N]", 5]);
+    expect(label!.box.x).toBeLessThan(72);
+    expect(content).toContain("BT 0 0 1 rg");
+    expect(redacted(LOOK, { text: false }).label).toBeUndefined();
+    expect(redacted(LOOK, { text: "" }).label).toBeUndefined();
+
+    // The color of its text is for its own color
+    expect(redacted(LOOK, { fill: "#000" }).content).toContain("BT 1 1 1 rg");
+    expect(redacted(LOOK, { fill: "#000", color: "#f00" }).content).toContain("BT 1 0 0 rg");
+  });
+
+  it("tells what a mark wants that it does not do", () => {
+    const REPEATED = "The text of a mark is meant to fill its area again and again";
+    const DRAWN = "A mark has a drawing to cover its area with, which redact() does not use";
+
+    expect(redacted(`${LOOK}/Repeat true`).messages).toEqual([REPEATED]);
+    expect(redacted(`${LOOK}/Repeat true`, { text: "[N]" }).messages).toEqual([]);
+
+    const { messages, content } = redacted("/RO 6 0 R");
+
+    expect(messages).toEqual([DRAWN]);
+    // Nobody would see that something is gone
+    expect(content).toContain("0 0 0 rg 70 30 m");
+    expect(redacted("/RO 6 0 R", { fill: "#fff" }).messages).toEqual([]);
   });
 });

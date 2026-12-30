@@ -85,6 +85,19 @@ function partsOf(color: unknown): readonly number[] | undefined {
     : undefined;
 }
 
+/** Whether white is easier to read on a color than black. */
+export function isDark(color: Color, reporter: Reporter): boolean {
+  const components = componentsOf(color, reporter);
+  // The light that the inks leave (10.3.5)
+  const [red, green = red, blue = red] =
+    components.length === 4
+      ? components.slice(0, 3).map(ink => 1 - Math.min(1, ink + components[3]))
+      : components;
+
+  // How bright it is as gray (10.3.3)
+  return 0.3 * red + 0.59 * green + 0.11 * blue < 0.5;
+}
+
 /** The components of gray or RGB as those of CMYK, with as much black ink as possible (10.3.3 and 10.3.4). */
 export function toInk([red, green = red, blue = red]: readonly number[]): number[] {
   const white = Math.max(red, green, blue);

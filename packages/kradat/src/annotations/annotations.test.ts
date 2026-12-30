@@ -175,7 +175,7 @@ describe("reading annotations", () => {
     for (const points of Object.values(order)) {
       const pdf = withAnnotations([`/Subtype/Highlight/Rect[10 40 90 50]/QuadPoints[${points}]`]);
 
-      expect((only(pdf) as PdfTextMarkup).quads).toEqual([
+      expect(only(pdf).quads).toEqual([
         [
           { x: 10, y: 50 },
           { x: 90, y: 50 },

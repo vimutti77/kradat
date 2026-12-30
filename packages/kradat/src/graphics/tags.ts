@@ -162,6 +162,13 @@ const TYPES = new Set(
 
 const isTagName = (name: string): name is TagName => Object.hasOwn(KINDS, name);
 
+/** Elements that only have others in them (14.8.4.2), besides those of `KINDS` */
+const GROUPS = new Set(["Document", "Part", "Art", "NonStruct", "Private"]);
+
+/** The type of an element for a text that is put into another one, by the type of that */
+const textIn = (type = "Document"): string =>
+  GROUPS.has(type) ? "P" : (isTagName(type) && KINDS[type].text) || "Span";
+
 /** What has only the tags that name it in `inside` */
 const STRICT: ReadonlySet<TagName | undefined> = new Set<TagName>(ROWS);
 
@@ -178,8 +185,20 @@ export const MAX_MARK = 1_000_000;
 /** Entries that say what is there in other words, or in a file (14.9). PDF 2.0 has two of them */
 export const WORDS = ["AF", "ActualText", "Alt", "E", "Phoneme"];
 
+/** A part of a page, or of an object that a page draws, which has a tag */
+export interface TaggedPart {
+  /** The page or the object */
+  owner: PdfDict;
+  number: number;
+  /** What it is a part of. Undefined if a damaged file does not say it */
+  element: PdfDict | undefined;
+}
+
 /** Elements that are nothing without their annotation */
 const FOR_ANNOTATIONS = new Set(["Annot", "Form", "Link"]);
+
+/** Elements that are about one thing, such as a picture */
+const WHOLE = new Set([...FOR_ANNOTATIONS, "Figure", "Formula"]);
 
 /** Tags that others have to be beside. Without one of them, those behind it are in the wrong column */
 const TABLE_PARTS = new Set(["TD", "TH", "TR", "THead", "TBody", "TFoot"]);
@@ -901,17 +920,108 @@ export class TagTree implements Pending {
     }
   }
 
-  /** Add an element behind another one. Undefined if nothing says where that is. */
-  private addNextTo(sibling: PdfDict, type: string): PdfTag | undefined {
-    const parent = sibling.dict("P");
-    const at = [parent?.get("K") ?? []].flat().findIndex(kid => toDict(kid) === sibling);
+  /**
+   * Add an element for a text that comes in the place of something, to be read where that was. Undefined if
+   * nothing says where that is.
+   *
+   * @param heir What is on the page now instead of the owner of the part, if that is another object
+   */
+  addInPlaceOf(part: TaggedPart, heir: PdfDict | undefined): PdfTag | undefined {
+    const { element } = part;
+    const above = element?.dict("P");
 
-    if (!parent || at < 0) {
+    if (!element || !above) {
       return undefined;
     }
 
-    const above = new PdfTag(this, parent, sibling.ref("P") ?? this.objects.add(parent));
-    const tag = above.addElement(type);
+    // Pictures and links have nothing next to what they are about
+    if (!this.canDivide(element)) {
+      return this.addNextTo(element, textIn(this.typeOf(above)));
+    }
+
+    const type = textIn(this.typeOf(element));
+
+    return (
+      this.addAfter(element, kid => isPartOf(element, kid, part, heir), type) ??
+      this.toTag(element).addElement(type)
+    );
+  }
+
+  /** The element that a part of a page or of an object belongs to. */
+  elementOf(owner: PdfDict, number: number): PdfDict | undefined {
+    return toDict(this.knownParentsOf(owner)?.[number]);
+  }
+
+  /** Whether something new can be read in the middle of what an element has. */
+  canDivide(element: PdfDict): boolean {
+    return element.dict("P") !== undefined && !WHOLE.has(this.typeOf(element) ?? "");
+  }
+
+  /**
+   * Say that a part was divided: its element has one more, right behind another one.
+   *
+   * @param part What is new
+   * @param after The one before it, and what is on the page now instead of its owner, if that is another object
+   * @param page The page that both are on
+   * @param object For a part of an object: that object
+   */
+  addPart(
+    { owner, number, element }: TaggedPart,
+    after: { part: TaggedPart; heir: PdfDict | undefined },
+    page: { ref: PdfRef; dict: PdfDict },
+    object?: PdfRef,
+  ): void {
+    if (!element) {
+      return;
+    }
+
+    const { objects } = this;
+    const kids = [...kidsOf(element)];
+    const at = kids.findIndex(kid => isPartOf(element, kid, after.part, after.heir));
+    const kid =
+      !object && element.dict("Pg") === page.dict
+        ? number
+        : new PdfDict({
+            Type: PdfName.of("MCR"),
+            Pg: page.ref,
+            ...(object && { Stm: object }),
+            MCID: number,
+          });
+
+    kids.splice(at < 0 ? kids.length : at + 1, 0, kid);
+    element.set("K", kids);
+
+    // PDF.js looks only at the list of the page, and takes the numbers for those of the page
+    const parents = this.parentsOf(page.dict, 0);
+
+    if (object && !this.knownParentsOf(owner)) {
+      owner.set("StructParents", this.addParents(parents));
+    }
+
+    for (const list of new Set([parents, this.knownParentsOf(owner) ?? parents])) {
+      this.setParent(list, number, objects.refOf(element) ?? objects.add(element));
+    }
+  }
+
+  /** Add an element behind another one. Undefined if nothing says where that is. */
+  private addNextTo(sibling: PdfDict, type: string): PdfTag | undefined {
+    const parent = sibling.dict("P");
+
+    return parent && this.addAfter(parent, kid => toDict(kid) === sibling, type);
+  }
+
+  private addAfter(
+    parent: PdfDict,
+    isBefore: (kid: PdfValue) => boolean,
+    type: string,
+  ): PdfTag | undefined {
+    const at = kidsOf(parent).findIndex(isBefore);
+
+    if (at < 0) {
+      return undefined;
+    }
+
+    const tag = this.toTag(parent).addElement(type);
     const kids = parent.array("K")!;
 
     kids.splice(at + 1, 0, ...kids.splice(-1));
@@ -919,13 +1029,15 @@ export class TagTree implements Pending {
     return tag;
   }
 
+  private toTag(element: PdfDict): PdfTag {
+    return new PdfTag(this, element, this.objects.refOf(element) ?? this.objects.add(element));
+  }
+
   /** The tag of an annotation. If it has none, it gets one. */
   tagOf(annotation: PdfDict): PdfTag {
     const dict = toDict(this.parentOf(annotation));
 
-    return dict
-      ? new PdfTag(this, dict, this.objects.refOf(dict) ?? this.objects.add(dict))
-      : this.root.forAnnotation(annotation.name("Subtype") ?? "");
+    return dict ? this.toTag(dict) : this.root.forAnnotation(annotation.name("Subtype") ?? "");
   }
 
   /** Forget parts of a page or of an object that are gone, or the whole object. */
@@ -1198,6 +1310,23 @@ export class TagTree implements Pending {
       }
     }
   }
+}
+
+/** Whether something in an element is one of the parts of a page or of an object. */
+function isPartOf(
+  element: PdfDict,
+  kid: PdfValue,
+  { owner, number }: TaggedPart,
+  heir: PdfDict | undefined,
+): boolean {
+  const dict = toDict(kid);
+  const place = toDict(dict?.get("Stm") ?? dict?.get("Pg") ?? element.get("Pg"));
+
+  return (
+    (dict ? dict.number("MCID") : deref(kid)) === number &&
+    place !== undefined &&
+    (place === owner || place === heir)
+  );
 }
 
 /** What an element is, by its name in the standard. Undefined if the file does not say it (14.7.3). */
