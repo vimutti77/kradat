@@ -1,5 +1,5 @@
 import type { PdfDocument } from "../document/document";
-import { reportValue } from "../syntax/errors";
+import { PdfError } from "../syntax/errors";
 import type { FieldValue } from "./field";
 import { setValue } from "./fields";
 import { getField, getFields, unknownField } from "./get-fields";
@@ -24,17 +24,15 @@ export function fillForm(
   pdf: PdfDocument,
   values: Readonly<Record<string, FieldValue | number | null>>,
 ): void {
-  // Before anything is filled in, so that nothing is if one of them is unknown
-  const fields = Object.entries(values).flatMap(([name, value]) => {
+  // Before anything is filled in, so that nothing is if one of them is unknown, or no number
+  const fields = Object.entries(values).map(([name, value]) => {
     const field = getField(pdf, name) ?? unknownField(pdf, name);
 
     if (typeof value === "number" && !Number.isFinite(value)) {
-      reportValue(pdf.context, `The field "${name}" cannot be ${value}`, ". It stays as it is");
-
-      return [];
+      throw new PdfError("invalid-use", `The field "${name}" cannot be ${value}`);
     }
 
-    return [{ field, value: value ?? undefined }];
+    return { field, value: value ?? undefined };
   });
 
   for (const { field, value } of fields) {

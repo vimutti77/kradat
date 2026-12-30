@@ -294,16 +294,17 @@ describe("filling in text", () => {
     expect(getTextField(pdf, "a").value).toBe("-0.00000015");
   });
 
-  it("leaves a field as it is if a calculation went wrong", () => {
-    const errors: string[] = [];
-    const onError = (error: Error) => errors.push(error.message);
+  // The caller would save a form with the old number in it otherwise
+  it("stops at a number that is none, before anything is filled in", () => {
     const pdf = withFields([`/T(a)/FT/Tx/V(1)${WIDGET}`, `/T(b)/FT/Tx${WIDGET}`], {
-      load: { onError },
+      load: { onError: () => {} },
     });
 
-    fillForm(pdf, { a: Number.NaN, b: 2 });
-    expect(readFormValues(pdf)).toEqual({ a: "1", b: "2" });
-    expect(errors).toEqual(['The field "a" cannot be NaN']);
+    for (const value of [Number.NaN, Infinity]) {
+      expect(() => fillForm(pdf, { b: 2, a: value })).toThrow(`The field "a" cannot be ${value}`);
+    }
+
+    expect(readFormValues(pdf)).toEqual({ a: "1", b: "" });
   });
 
   it("fills in several fields, or none if a name is wrong", () => {
