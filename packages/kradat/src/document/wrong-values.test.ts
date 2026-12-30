@@ -952,7 +952,7 @@ describe("wrong values elsewhere", () => {
 
   it("let a button do nothing without its address, or with fields that are no names", () => {
     const { pdf, page } = newPage();
-    const button = addButton(pdf, "b", { page, ...BOX });
+    const button = addButton(pdf, { name: "b", page, ...BOX });
     const url = "https://example.com/form";
 
     for (const [i, action] of [
