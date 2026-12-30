@@ -30,10 +30,11 @@ or later. Until version 1.0, the API can still change. The
 
 Kradat takes the bytes of a file and gives bytes back.
 [Where they come from](https://vimutti77.github.io/kradat/guides/documents.html#open-and-save) is up to you.
+[On the web site](https://vimutti77.github.io/kradat/#examples), you can change and run the examples.
 
 ### Create a document
 
-```ts
+```ts try=logo
 import { addPage, createPdf, drawImage, drawText, savePdf } from "kradat";
 
 const pdf = createPdf();
@@ -60,7 +61,7 @@ For other letters than Latin ones,
 
 ### Change a file, such as to add page numbers
 
-```ts
+```ts try=file
 const pdf = loadPdf(file);
 
 for (const [index, page] of pdf.pages.entries()) {
@@ -76,13 +77,13 @@ const bytes = savePdf(pdf);
 
 ### Merge files
 
-```ts
+```ts try=file,otherFile
 const bytes = savePdf(mergePdfs([file, otherFile]));
 ```
 
 ### Fill in a form
 
-```ts
+```ts try=formFile
 const pdf = loadPdf(formFile);
 
 fillForm(pdf, { "customer.name": "Mali", delivery: "post", agree: true });
@@ -92,7 +93,7 @@ const bytes = savePdf(pdf);
 
 ### Read the text
 
-```ts
+```ts try=file
 import { loadPdf, readText } from "kradat";
 
 for (const page of loadPdf(file).pages) {

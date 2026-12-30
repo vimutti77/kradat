@@ -14,7 +14,7 @@ With Bun, it is `bun add kradat`. You need Bun, or Node.js 22 or later.
 
 Save this as `bill.mjs`:
 
-```ts
+```ts try
 import { addPage, createPdf, drawText, savePdf } from "kradat";
 import { writeFileSync } from "node:fs";
 
@@ -36,7 +36,7 @@ points, and 72 of them are an inch.
 
 This opens the bill, writes on it, and saves it under another name. Save it as `pay.mjs`, and run it in the same way:
 
-```ts
+```ts try
 import { drawText, loadPdf, savePdf } from "kradat";
 import { readFileSync, writeFileSync } from "node:fs";
 

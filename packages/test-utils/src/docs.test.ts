@@ -239,7 +239,7 @@ function samples(): Record<string, unknown> {
 }
 
 for (const { file, text } of docs) {
-  const examples = [...text.matchAll(/^```ts\n(.*?)^```/gms)];
+  const examples = [...text.matchAll(/^```ts(?: [^\n]*)?\n(.*?)^```/gms)];
 
   if (examples.length === 0) {
     continue;
