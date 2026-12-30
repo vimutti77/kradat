@@ -399,31 +399,33 @@ describe("radio buttons on several pages", () => {
   };
 
   // The file has a list with the values of all buttons in their order. It stayed as it was, so blue became green
-  it.each(Object.keys(parts))("keep their values with %s", name => {
-    for (const pdf of [parts[name](withColors("blue")), reload(parts[name](withColors("blue")))]) {
-      const group = getRadioGroup(pdf, "color");
+  for (const [name, part] of Object.entries(parts)) {
+    it(`keep their values with ${name}`, () => {
+      for (const pdf of [part(withColors("blue")), reload(part(withColors("blue")))]) {
+        const group = getRadioGroup(pdf, "color");
 
-      expect(group.options.map(({ value }) => value)).toEqual(["green", "blue"]);
-      expect(group.value).toBe("blue");
-      expect(group.places.map(({ dict }) => dict.name("AS") !== "Off")).toEqual([false, true]);
-      expect(() => (group.value = "red")).toThrow('only "green", "blue"');
-      group.value = "green";
-      expect(group.places.map(({ dict }) => dict.name("AS") !== "Off")).toEqual([true, false]);
-    }
-  });
+        expect(group.options.map(({ value }) => value)).toEqual(["green", "blue"]);
+        expect(group.value).toBe("blue");
+        expect(group.places.map(({ dict }) => dict.name("AS") !== "Off")).toEqual([false, true]);
+        expect(() => (group.value = "red")).toThrow('only "green", "blue"');
+        group.value = "green";
+        expect(group.places.map(({ dict }) => dict.name("AS") !== "Off")).toEqual([true, false]);
+      }
+    });
 
-  // The value was "0", which is how the file calls the button
-  it.each(Object.keys(parts))("tell with %s that the chosen one is gone", name => {
-    const told: string[] = [];
-    const pdf = parts[name](withColors("red", told));
+    // The value was "0", which is how the file calls the button
+    it(`tell with ${name} that the chosen one is gone`, () => {
+      const told: string[] = [];
+      const pdf = part(withColors("red", told));
 
-    expect(getFormValues(pdf)).toEqual({ color: null });
-    expect(getRadioGroup(pdf, "color").value).toBeUndefined();
-    expect(getRadioGroup(pdf, "color").resetValue).toBeUndefined();
-    expect(told).toEqual([
-      'The field "color" has no value anymore, because the button that was chosen is gone',
-    ]);
-  });
+      expect(getFormValues(pdf)).toEqual({ color: null });
+      expect(getRadioGroup(pdf, "color").value).toBeUndefined();
+      expect(getRadioGroup(pdf, "color").resetValue).toBeUndefined();
+      expect(told).toEqual([
+        'The field "color" has no value anymore, because the button that was chosen is gone',
+      ]);
+    });
+  }
 
   it("have the right values on each copy of a page", () => {
     const values = getFormValues(extractPages(withColors("blue"), [0, 0, 1]));
