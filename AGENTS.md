@@ -79,11 +79,23 @@ belongs to.
 
 ## Before you start
 
-- [docs/roadmap.md](docs/roadmap.md) says what comes next. Tick off what is done.
-- Before you propose a decision, such as a name, a default, or what happens in a special case, always study how others do
-  it: other PDF libraries, viewers such as Acrobat and browsers, and the web platform. Read what they say today, and do not
-  rely on memory. Say with the options who does it which way, with links, and why Kradat should do the same or not. If you
-  found nothing, say that. This is about how it works and what it is called: their code is not for us, see the rules.
+[docs/roadmap.md](docs/roadmap.md) says what comes next. Tick off what is done.
+
+## Decisions
+
+A decision is a name, a default, or what happens in a special case.
+
+1. Look first if a rule here or in [API-DESIGN.md](API-DESIGN.md) already answers it. Then do that, and name the rule in
+   the pull request instead of asking.
+2. If no rule does, always study how others do it: other PDF libraries, viewers such as Acrobat and browsers, and the web
+   platform. Read what they say today, and do not rely on memory. If you found nothing, say that. This is about how it
+   works and what it is called: their code is not for us, see the rules.
+3. Ask all at once what no rule answers. Say with the options who does it which way, with links, what you recommend and
+   why, and the rule that would answer it the next time.
+4. Write the answer down as that rule, in the same pull request, and not only as this one case. If no rule fits, say so.
+
+Do nothing silently. Say in the pull request and in your answer what you did without being asked, changed on the way,
+left out or decided alone, also if it is small.
 
 ## Solving a problem
 
@@ -127,6 +139,8 @@ Limits that a format has, or that only stop damaged files from going on forever,
 - Tests import from `bun:test`. On Node.js, `scripts/test-expect.ts` stands in for it, so a
   matcher has to exist there too.
 - Reading is lenient: damaged files are normal, and other viewers open them. Writing is strict.
+- Where viewers do something else than the standard says, do what most of them show. If there is no majority, do what
+  loses nothing.
 - Errors that a caller can cause are a `PdfError` with a code.
 - Production does not stop if Kradat can go on, such as without a letter that no font has, or an image that it cannot
   read, or with black instead of a color that is none. Give such a `PdfError` to `report()` of the `DrawingContext`, or
