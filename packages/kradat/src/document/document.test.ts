@@ -98,6 +98,11 @@ describe("PdfDocument", () => {
 
     updatePdf(pdf, { direction: null });
     expect(reload(pdf).direction).toBeUndefined();
+
+    // Damaged files can have something else there, and then nothing happened
+    pdf.catalog.set("ViewerPreferences", 5);
+    updatePdf(pdf, { direction: "rtl" });
+    expect(reload(pdf).direction).toBe("rtl");
   });
 
   it("has a language", () => {
@@ -436,6 +441,33 @@ describe("a page", () => {
 
     expect([saved.width, saved.height, saved.rotation]).toEqual([50, 100, 270]);
     expect(saved.mediaBox.width).toBe(300);
+  });
+
+  // Viewers showed all of the page, or nothing
+  it("has no box without an area, or beside the paper", () => {
+    const pdf = createPdf();
+    const added = addPage(pdf, { size: { width: 200, height: 100 } });
+    const box = { x: 10, y: 10, width: 50, height: 50 };
+
+    updatePage(added, { cropBox: box });
+
+    for (const [changes, message] of [
+      [{ mediaBox: { ...box, width: 0 } }, "The mediaBox of a page cannot be 0 × 50 at 10, 10"],
+      [{ cropBox: { ...box, height: -5 } }, "The cropBox of a page cannot be 50 × -5 at 10, 10"],
+      [{ cropBox: { ...box, x: 300 } }, "The cropBox of a page has to be on its mediaBox"],
+      [
+        { mediaBox: { ...box, width: 20 }, trimBox: { ...box, x: 40 } },
+        "The trimBox of a page has to be on its mediaBox",
+      ],
+      [{ cropBox: 5 as never }, "The cropBox of a page cannot be"],
+    ] as const) {
+      expect(() => updatePage(added, changes)).toThrow(message);
+      expect([added.mediaBox.width, added.cropBox]).toEqual([200, box]);
+    }
+
+    // Both at once
+    updatePage(added, { cropBox: { ...box, x: 300 }, mediaBox: { ...box, x: 290 } });
+    expect(reload(pdf).pages[0].cropBox.x).toBe(300);
   });
 
   // Without an entry of its own, it had the part of the pages above again

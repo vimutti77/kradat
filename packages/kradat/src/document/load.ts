@@ -5,6 +5,7 @@ import { followClaims } from "./claims";
 import { DocumentContext } from "./context";
 import type { CreatePdfOptions } from "./create";
 import { PdfDocument } from "./document";
+import { nameNumberedPages } from "./numbered-pages";
 
 export interface LoadPdfOptions extends Omit<CreatePdfOptions, "tagged"> {
   /** The user or the owner password. A file that needs one does not open without it */
@@ -27,6 +28,7 @@ export function loadPdf(file: Uint8Array | ArrayBuffer, options: LoadPdfOptions 
   const pdf = new PdfDocument(new DocumentContext(ObjectStore.open(bytes, options), options));
 
   pdf.followStandards = saving => followClaims(pdf, saving);
+  pdf.nameNumberedPages = nameNumberedPages;
 
   return pdf;
 }

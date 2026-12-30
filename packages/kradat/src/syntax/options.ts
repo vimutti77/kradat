@@ -202,7 +202,7 @@ export function changesOf<T extends object>(
   of: string,
   reporter: Reporter,
 ): Partial<T> {
-  needKind(given, "object", `changes of ${of}`);
+  needNames(given, `changes of ${of}`);
 
   const changes: Partial<T> = {};
 
@@ -225,6 +225,21 @@ export function changesOf<T extends object>(
   }
 
   return changes;
+}
+
+/** What only some kinds of a thing have, such as the `align` of a field. Nobody can give it for the others */
+export type OnlyFor<Kinds, T, Value> = [T] extends [Kinds] ? Value : never;
+
+/** What to make of a value that somebody has named. `null` stays, because it takes something away. */
+export function madeOf<T, R>(
+  value: T | null | undefined,
+  make: (value: T) => R,
+): R | null | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+
+  return value === null ? null : make(value);
 }
 
 /** Whether something can have this value. If not, that is told, and it has to stay as it was. */
@@ -258,6 +273,21 @@ export function needKind(
     throw new PdfError(
       "invalid-use",
       `The ${name} has to be ${kind === "object" ? "an" : "a"} ${kind}, and cannot be ${whatIs(given)}`,
+    );
+  }
+}
+
+/**
+ * Make sure that there is an object with values by their names. A `Map` or `FormData` looks like one, but has no
+ * properties, so nothing would happen.
+ */
+export function needNames(given: object, name: string): void {
+  needKind(given, "object", name);
+
+  if (Symbol.iterator in given) {
+    throw new PdfError(
+      "invalid-use",
+      `The ${name} have to be an object with their names. Make one with Object.fromEntries() of a Map, FormData or URLSearchParams`,
     );
   }
 }

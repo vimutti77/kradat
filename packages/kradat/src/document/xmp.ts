@@ -79,16 +79,22 @@ export const isKnownPrefix = (prefix: string): boolean =>
 
 const namespaceOf = (prefix: string): string => (prefix === "rdf" ? RDF : NAMESPACES[prefix]);
 
-/** Whether a name in the file is this one, whatever prefix the file uses. */
-function isNamed(name: string, scope: Scope, wanted: string, namespace?: string): boolean {
+/** What a name in the file means, whatever prefix the file uses. */
+function meaningOf(name: string, scope: Scope): string {
   const [prefix, local] = name.split(":");
-  const [wantedPrefix, wantedLocal] = wanted.split(":");
 
-  return (
-    local === wantedLocal &&
-    (scope.get(prefix) ?? NAMESPACES[prefix]) === (namespace ?? namespaceOf(wantedPrefix))
-  );
+  return `${scope.get(prefix) ?? NAMESPACES[prefix]} ${local}`;
 }
+
+/** The same for one that somebody looks for. */
+function wantedName(name: string, namespace?: string): string {
+  const [prefix, local] = name.split(":");
+
+  return `${namespace ?? namespaceOf(prefix)} ${local}`;
+}
+
+const isNamed = (name: string, scope: Scope, wanted: string, namespace?: string): boolean =>
+  meaningOf(name, scope) === wantedName(wanted, namespace);
 
 /** What a property says. Both are undefined if it is more than texts */
 interface Content {
@@ -164,6 +170,20 @@ function contentOf(property: XmlElement, scope: Scope): Content {
   };
 }
 
+/** With its own namespaces, so that it means the same wherever it stands. */
+function elementFor({ name, kind, namespace }: XmpProperty, values: string[]): XmlElement {
+  const [prefix] = name.split(":");
+  const items = values.map(value =>
+    element("rdf:li", kind === "Alt" ? { "xml:lang": "x-default" } : {}, [value]),
+  );
+
+  return element(
+    name,
+    { [`xmlns:${prefix}`]: namespace ?? NAMESPACES[prefix] },
+    kind === "text" ? values : [element(`rdf:${kind}`, { "xmlns:rdf": RDF }, items)],
+  );
+}
+
 interface Description {
   node: XmlElement;
   scope: Scope;
@@ -225,50 +245,50 @@ export class Xmp {
     return undefined;
   }
 
+  /** Set the values of a property, or remove it. */
+  set(property: XmpProperty, values: string[] | undefined): void {
+    this.replace([[property, values]]);
+  }
+
   /**
-   * Set the values of a property, or remove it. It stays in its place, so that nothing changes in the file if the
-   * values are the same.
+   * Set some properties, or remove them. They stay in their places, so that nothing changes in the file if the values are
+   * the same. All at once, because each time takes a look at everything that is there.
    */
-  set({ name, kind, namespace }: XmpProperty, values: string[] | undefined): void {
-    const [prefix] = name.split(":");
-    const items = values?.map(value =>
-      element("rdf:li", kind === "Alt" ? { "xml:lang": "x-default" } : {}, [value]),
+  private replace(changes: ReadonlyArray<[XmpProperty, string[] | undefined]>): void {
+    const left = new Map(
+      changes.map(([property, values]) => [
+        wantedName(property.name, property.namespace),
+        values && elementFor(property, values),
+      ]),
     );
-    // With its own namespaces, so that it means the same wherever it stands
-    let added =
-      items &&
-      element(
-        name,
-        { [`xmlns:${prefix}`]: namespace ?? NAMESPACES[prefix] },
-        kind === "text" ? values! : [element(`rdf:${kind}`, { "xmlns:rdf": RDF }, items)],
-      );
 
     for (const { node, scope } of this.descriptions()) {
       for (const key of [...node.attributes.keys()]) {
-        if (isNamed(key, scope, name, namespace)) {
+        if (left.has(meaningOf(key, scope))) {
           node.attributes.delete(key);
         }
       }
 
       node.children = node.children.flatMap(child => {
-        if (
-          typeof child === "string" ||
-          !isNamed(child.name, scopeOf(child, scope), name, namespace)
-        ) {
+        const name = typeof child === "string" ? "" : meaningOf(child.name, scopeOf(child, scope));
+
+        if (!left.has(name)) {
           return [child];
         }
 
+        const next = left.get(name);
+
         // Damaged files can have it several times
-        const next = added ? [added] : [];
+        left.set(name, undefined);
 
-        added = undefined;
-
-        return next;
+        return next ? [next] : [];
       });
     }
 
-    if (added) {
-      this.add(added);
+    for (const added of left.values()) {
+      if (added) {
+        this.add(added);
+      }
     }
   }
 
@@ -343,9 +363,7 @@ export class Xmp {
       );
     }
 
-    for (const name of names) {
-      this.set({ name: `any:${name}`, kind: "text", namespace }, undefined);
-    }
+    this.replace(names.map(name => [{ name: `any:${name}`, kind: "text", namespace }, undefined]));
   }
 
   /** Set some properties of a namespace, and say in the file what they are. */
@@ -353,22 +371,27 @@ export class Xmp {
     const { namespace, prefix, description, values } = set;
     const before = this.contentsIn(namespace);
 
-    for (const [name, value] of Object.entries(values)) {
-      const known = before.get(name);
+    this.replace(
+      Object.entries(values).flatMap(
+        ([name, value]): Array<[XmpProperty, string[] | undefined]> => {
+          const known = before.get(name);
 
-      if (known?.hasMore && JSON.stringify(known.value) === JSON.stringify(value)) {
-        continue;
-      }
+          if (known?.hasMore && JSON.stringify(known.value) === JSON.stringify(value)) {
+            return [];
+          }
 
-      this.set(
-        {
-          name: `${prefix}:${name}`,
-          kind: Array.isArray(value) ? (known?.type === "bag Text" ? "Bag" : "Seq") : "text",
-          namespace,
+          const isList = Array.isArray(value);
+          const kind = isList ? (known?.type === "bag Text" ? "Bag" : "Seq") : "text";
+
+          return [
+            [
+              { name: `${prefix}:${name}`, kind, namespace },
+              value === null ? undefined : [value].flat(),
+            ],
+          ];
         },
-        value === null ? undefined : [value].flat(),
-      );
-    }
+      ),
+    );
 
     this.describe(namespace, prefix, description);
   }

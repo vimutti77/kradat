@@ -29,13 +29,34 @@ abstract class ChoiceField extends PdfField {
     });
   }
 
-  /** @internal The option for a text, which is its value or what people see. */
-  find(text: string): Readonly<FieldOption> | undefined {
-    const { options } = this;
+  /**
+   * @internal Where the options with these texts are, which are their values or what people see. -1 for one that there
+   * is not. A list can have thousands of both.
+   */
+  placesOf(texts: readonly string[]): number[] {
+    // The first one counts, if several have the same text
+    const options = [...this.options.entries()].reverse();
+    const byLabel = new Map(options.map(([at, { label }]) => [label, at]));
+    const byValue = new Map(options.map(([at, { value }]) => [value, at]));
 
-    return (
-      options.find(({ value }) => value === text) ?? options.find(({ label }) => label === text)
-    );
+    return texts.map(text => byValue.get(text) ?? byLabel.get(text) ?? -1);
+  }
+
+  /**
+   * @internal Where the options are that are chosen. Those with the same value are only known apart by their numbers
+   * (Table 231). Not all programs change these with the value, so they count only if they fit
+   */
+  get chosenPlaces(): number[] {
+    const { options } = this;
+    const values = new Set(this.chosen);
+    const places = [...options.keys()].filter(at => values.has(options[at].value));
+    const numbers = this.entry("I");
+    const said = new Set(Array.isArray(numbers) ? numbers.map(item => deref(item)) : []);
+    const isSaid = new Set(places.filter(at => said.has(at)).map(at => options[at].value));
+
+    return places.every(at => isSaid.has(options[at].value))
+      ? places.filter(at => said.has(at))
+      : places;
   }
 
   /** @internal The values that are chosen, in the order of the file. */
@@ -62,9 +83,12 @@ export class PdfDropdown extends ChoiceField {
     return this.has(Flag.editable);
   }
 
-  /** @internal What people see for a value. */
-  labelOf(value: string): string {
-    return this.find(value)?.label ?? value;
+  /** @internal What people see. */
+  get shown(): string {
+    const { options, value } = this;
+    const [at] = value === undefined ? [] : [...this.chosenPlaces, ...this.placesOf([value])];
+
+    return options[at]?.label ?? value ?? "";
   }
 }
 
@@ -80,15 +104,5 @@ export class PdfListBox extends ChoiceField {
   /** Whether several options can be chosen. */
   get multiple(): boolean {
     return this.has(Flag.multiple);
-  }
-
-  /** @internal The options for texts, as `find()`. A list can have thousands of both. */
-  findAll(texts: readonly string[]): Array<Readonly<FieldOption> | undefined> {
-    // The first one counts, if several have the same text
-    const options = [...this.options].reverse();
-    const byLabel = new Map(options.map(option => [option.label, option]));
-    const byValue = new Map(options.map(option => [option.value, option]));
-
-    return texts.map(text => byValue.get(text) ?? byLabel.get(text));
   }
 }

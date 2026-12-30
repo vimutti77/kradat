@@ -136,8 +136,11 @@ export class PdfInfo {
     const { xmp } = this;
     const changes = entries.flatMap(({ name, xmpValue }) => {
       const property = XMP_PROPERTIES[name] as XmpProperty | undefined;
-      // Those in other languages say the same, so they stay as long as this one does
-      const isSame = property?.kind === "Alt" && xmp?.get(property)?.[0] === xmpValue;
+      const values = property && xmp?.get(property);
+      // What was read can be written back. Several authors stay several, and the title in other languages says the same
+      const isSame =
+        values !== undefined &&
+        (property?.kind === "Alt" ? values[0] : values.join(", ")) === xmpValue;
 
       return property && !isSame ? [{ property, xmpValue }] : [];
     });

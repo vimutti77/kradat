@@ -2,7 +2,7 @@
 
 import { placeIn, urlOf } from "../annotations/target";
 import { PdfError } from "../syntax/errors";
-import { deref, PdfDict } from "../syntax/values";
+import { deref, PdfDict, PdfRef, type PdfValue, toDict } from "../syntax/values";
 import { eachBookmark } from "./bookmarks";
 import type { DocumentContext } from "./context";
 import type { PdfDocument } from "./document";
@@ -14,6 +14,8 @@ export interface LostTargets {
   buttons: number;
   bookmarks: number;
 }
+
+const annotationsOf = (page: PdfPage): readonly PdfValue[] => page.dict.array("Annots") ?? [];
 
 /**
  * Find the links and buttons on pages that lead to what is lost.
@@ -27,7 +29,7 @@ export function countLostTargets(
   const count = { links: 0, buttons: 0, bookmarks: 0 };
 
   for (const page of pages) {
-    for (const item of page.dict.array("Annots") ?? []) {
+    for (const item of annotationsOf(page)) {
       const dict = deref(item);
       const kind = dict instanceof PdfDict ? dict.name("Subtype") : undefined;
 
@@ -68,9 +70,21 @@ export function warnOfLostTargets(
   }
 }
 
-/** Tell what leads to pages that `removePage()` has removed. What led to nowhere before is not its fault. */
-export function tellRemovedTargets(pdf: PdfDocument): void {
+/**
+ * Leave out what is still in the document of the pages that `removePage()` has removed, and tell what leads to them. What
+ * led to nowhere before is not its fault.
+ */
+export function finishRemoval(pdf: PdfDocument): void {
   const { catalog, context, list, removedPages } = pdf;
+  const removed = [...removedPages.values()].flatMap(page => page.dict.array("Annots") ?? []);
+  const left = new Set(removed.length > 0 ? list.pages.flatMap(annotationsOf) : []);
+
+  for (const item of removed) {
+    // Comments on other pages can answer one of these. Fields are gone already, or have other places
+    if (item instanceof PdfRef && !left.has(item) && toDict(item)?.name("Subtype") !== "Widget") {
+      context.objects.remove(item);
+    }
+  }
 
   const isLost = (dict: PdfDict): boolean =>
     removedPages.has(placeIn(dict, catalog)?.[0]) && urlOf(dict) === undefined;

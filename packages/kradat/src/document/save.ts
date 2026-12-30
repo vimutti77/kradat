@@ -57,7 +57,13 @@ export function writePdf(
   const { objects } = context;
 
   context.finish();
-  pdf.tellRemovedTargets?.(pdf);
+
+  if (pdf.list.isReordered) {
+    pdf.nameNumberedPages?.(pdf);
+    pdf.list.nowNumbered();
+  }
+
+  pdf.finishRemoval?.(pdf);
 
   if (!incremental) {
     pdf.list.tree.repair();

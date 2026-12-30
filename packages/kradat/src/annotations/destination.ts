@@ -118,11 +118,9 @@ export function findDestination(
 /** The page of a destination. */
 export function pageOf([first]: PdfArray, list: PageList): PdfPage | undefined {
   // Links to other files count the pages, and so do some that should not
-  return typeof first === "number"
-    ? list.pages[first]
-    : first instanceof PdfRef
-      ? list.withRef(first)
-      : undefined;
+  const ref = typeof first === "number" ? list.numbered(first)?.ref : first;
+
+  return ref instanceof PdfRef ? list.withRef(ref) : undefined;
 }
 
 export function readDestination(target: PdfArray, list: PageList): Destination | undefined {

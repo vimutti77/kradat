@@ -208,6 +208,28 @@ describe("info", () => {
     expect(pdf.info.title).toBe("Bye");
   });
 
+  // The metadata has each author apart, and the property all of them in one text. They became one author
+  it("keeps several authors if they are set to what they are", () => {
+    const pdf = createPdf();
+
+    updateInfo(pdf, { author: "Mali" });
+    pdf.info.createXmp();
+
+    const stream = pdf.catalog.stream("Metadata")!;
+    const xml = (): string => textOf(decodeStream(stream).data);
+
+    stream.setData(
+      new TextEncoder().encode(
+        xml().replace("Mali</rdf:li>", "Mali</rdf:li><rdf:li>Jane</rdf:li>"),
+      ),
+    );
+    pdf.catalog.dict("Info");
+    updateInfo(pdf, { author: "Mali, Jane" });
+    expect(xml()).toContain("<rdf:li>Jane</rdf:li>");
+    updateInfo(pdf, { author: "Jane" });
+    expect(xml()).not.toContain("Mali");
+  });
+
   it("can have the properties of a standard", () => {
     const pdf = createPdf();
     const namespace = "urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#";

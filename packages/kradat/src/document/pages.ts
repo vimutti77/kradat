@@ -3,7 +3,7 @@ import { PdfError, reportValue } from "../syntax/errors";
 import { needKind, optionsOf } from "../syntax/options";
 import { PdfDict, PdfName } from "../syntax/values";
 import type { PdfDocument } from "./document";
-import { tellRemovedTargets } from "./lost-targets";
+import { finishRemoval } from "./lost-targets";
 import { moveTags } from "./order-tags";
 import { isRotation, PdfPage, type Rotation } from "./page";
 import { checkIndex } from "./page-list";
@@ -94,8 +94,8 @@ export function removePage(pdf: PdfDocument, page: PdfPage): void {
   if (isLast) {
     objects.remove(ref);
     tags?.removed();
-    pdf.removedPages.add(ref);
-    pdf.tellRemovedTargets = tellRemovedTargets;
+    pdf.removedPages.set(ref, page);
+    pdf.finishRemoval = finishRemoval;
   }
 }
 

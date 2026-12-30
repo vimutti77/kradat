@@ -1,6 +1,6 @@
 import type { TextDirection } from "../fonts/bidi";
 import { reportValue, whatIs, wordOf, type Words } from "../syntax/errors";
-import { type ChangeKind, changesOf, optionsOf } from "../syntax/options";
+import { type ChangeKind, changesOf, madeOf, optionsOf } from "../syntax/options";
 import { PdfDict, PdfName, PdfString } from "../syntax/values";
 import type { PdfDocument } from "./document";
 import { LABEL_STYLES, type Labels, type PageLabels } from "./page-labels";
@@ -46,7 +46,7 @@ export function updatePdf(pdf: PdfDocument, changes: PdfChanges): void {
     typeof direction === "string"
       ? wordOf(DIRECTIONS, direction, "direction of a document", context, AS_BEFORE)
       : undefined;
-  const labels = pageLabels ? labelsFrom(pdf, pageLabels) : pageLabels;
+  const labels = madeOf(pageLabels, given => labelsFrom(pdf, given));
 
   if (language !== undefined) {
     catalog.set("Lang", language === null ? undefined : PdfString.ofText(language));
@@ -57,7 +57,7 @@ export function updatePdf(pdf: PdfDocument, changes: PdfChanges): void {
 
     preferences.set("Direction", side ? PdfName.of(DIRECTIONS[side]) : undefined);
 
-    if (side && !catalog.has("ViewerPreferences")) {
+    if (side && !catalog.dict("ViewerPreferences")) {
       catalog.set("ViewerPreferences", preferences);
     }
   }
@@ -98,7 +98,16 @@ function labelsFrom({ context, list }: PdfDocument, given: readonly PageLabels[]
       continue;
     }
 
+    const isPrefix = typeof prefix === "string";
     const isStart = Number.isInteger(start) && start >= 1;
+
+    if (!isPrefix) {
+      reportValue(
+        context,
+        `What is in front of the number of a page is a text, and cannot be ${whatIs(prefix)}`,
+        ". There is nothing in front of it",
+      );
+    }
 
     if (!isStart) {
       reportValue(
@@ -109,7 +118,7 @@ function labelsFrom({ context, list }: PdfDocument, given: readonly PageLabels[]
     }
 
     labels.set(from, {
-      ...{ from, prefix, start: isStart ? start : 1 },
+      ...{ from, prefix: isPrefix ? prefix : "", start: isStart ? start : 1 },
       style: wordOf(LABEL_STYLES, style, "style of page numbers", context) ?? "Decimal",
     });
   }

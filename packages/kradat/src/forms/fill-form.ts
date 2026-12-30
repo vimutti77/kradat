@@ -1,6 +1,5 @@
 import type { PdfDocument } from "../document/document";
-import { PdfError } from "../syntax/errors";
-import { needKind } from "../syntax/options";
+import { needNames } from "../syntax/options";
 import type { FieldValue } from "./field";
 import { prepareValue } from "./field-value";
 import { getField, getFields, unknownField } from "./get-fields";
@@ -31,15 +30,7 @@ export function fillForm(
   pdf: PdfDocument,
   values: Readonly<Record<string, FieldValue | number | null>>,
 ): void {
-  needKind(values, "object", "values of a form");
-
-  // These look right, but have no properties, so nothing would be filled in
-  if (Symbol.iterator in values) {
-    throw new PdfError(
-      "invalid-use",
-      "The values of a form have to be an object with the names of the fields. Make one with Object.fromEntries() of a Map, FormData or URLSearchParams",
-    );
-  }
+  needNames(values, "values of a form");
 
   const given = Object.entries(values).filter(([, value]) => value !== undefined);
   // Before anything is filled in, so that nothing is if one of them is wrong

@@ -434,6 +434,18 @@ describe("bookmarks", () => {
     ]);
   });
 
+  // Viewers take 0 for no zoom at all, and what they do with less nobody knows
+  it("have a zoom of more than 0", () => {
+    const pdf = withPages(1);
+    const [page] = pdf.pages;
+
+    for (const zoom of [0, -1]) {
+      expect(() => addBookmark(pdf, "a", { target: { page, zoom } })).toThrow(
+        `The zoom of a place cannot be ${zoom}`,
+      );
+    }
+  });
+
   it("tell what a file cannot say about a place", () => {
     const [errors, warnings]: [string[], string[]] = [[], []];
     const pdf = withPages(2, {
@@ -616,6 +628,41 @@ describe("bookmarks", () => {
     removeBookmark(pdf, getBookmarks(pdf)[1]);
     expect(titles(getBookmarks(reload(pdf)))).toBe("a c");
     expect(pdf.catalog.dict("Outlines")?.number("Count")).toBe(2);
+  });
+
+  // Without the number, nothing changed
+  it("can be closed and opened if the file does not say how many are below", () => {
+    const outline = (count: string) =>
+      loadPdf(
+        makePdf({
+          objects: {
+            ...ONE_PAGE,
+            1: "<</Pages 2 0 R/Outlines 4 0 R>>",
+            4: `<</First 5 0 R/Last 5 0 R${count}>>`,
+            5: "<</Title(a)/Parent 4 0 R/First 6 0 R/Last 7 0 R>>",
+            6: "<</Title(b)/Parent 5 0 R/Next 7 0 R>>",
+            7: "<</Title(c)/Parent 5 0 R/Prev 6 0 R>>",
+          },
+        }),
+      );
+
+    for (const [count, before, after] of [
+      ["/Count 3", 1, 3],
+      ["", undefined, 2],
+    ] as const) {
+      const pdf = outline(count);
+      const [bookmark] = getBookmarks(pdf);
+      const countOf = () => pdf.catalog.dict("Outlines")!.number("Count");
+
+      expect(bookmark.open).toBe(true);
+      updateBookmark(bookmark, { open: true });
+      expect(bookmark.dict.has("Count")).toBe(false);
+      updateBookmark(bookmark, { open: false });
+      expect([bookmark.dict.number("Count"), countOf()]).toEqual([-2, before]);
+      expect(getBookmarks(reload(pdf))[0].open).toBe(false);
+      updateBookmark(bookmark, { open: true });
+      expect([bookmark.dict.number("Count"), countOf()]).toEqual([2, after]);
+    }
   });
 
   it("are only in the first list that has them", () => {

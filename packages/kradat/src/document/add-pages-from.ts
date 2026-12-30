@@ -1,8 +1,10 @@
 /** Copies pages from one document to another, with what belongs to them. */
 
+import { placesIn } from "../annotations/actions";
 import { nameIn, setFileName } from "../annotations/attached-file";
 import { pageLedTo, urlOf } from "../annotations/target";
 import { formOf } from "../forms/form";
+import { dictsIn } from "../forms/form-objects";
 import type { ObjectCopier } from "../syntax/copy";
 import { PdfError } from "../syntax/errors";
 import { findInNameTree, readNameTree } from "../syntax/name-tree";
@@ -278,7 +280,7 @@ function copyAll(
   );
   const copiedPages = new Map<PdfPage, PdfPage>();
   const pages = copies.map(({ page, dict, ref }, i) => {
-    resolveNames(dict, source, copier);
+    resolvePlaces(dict, source, copier);
 
     const copy = new PdfPage(context, { ref, dict, inherited: new PdfDict() });
 
@@ -345,45 +347,36 @@ function copyPage(page: PdfPage, dict: PdfDict, copier: ObjectCopier): void {
   }
 }
 
-/** Let links lead to places instead of names, which mean something else in another document. */
-function resolveNames(page: PdfDict, source: PdfDocument, copier: ObjectCopier): void {
+/** Let links lead to places instead of names and numbers of pages, which mean something else in another document. */
+function resolvePlaces(page: PdfDict, source: PdfDocument, copier: ObjectCopier): void {
   const dests = source.catalog.dict("Names")?.dict("Dests");
   let names: Map<string, PdfValue> | undefined;
 
-  const resolve = (value: PdfValue | undefined): PdfValue | undefined => {
-    const name = deref(value);
+  const withName = (name: PdfName | PdfString): PdfValue | undefined =>
+    name instanceof PdfName
+      ? source.catalog.dict("Dests")?.raw(name.text)
+      : findInNameTree(dests, name, () => (names ??= readNameTree(dests)));
 
-    if (name instanceof PdfName) {
-      return source.catalog.dict("Dests")?.raw(name.text) ?? null;
-    }
+  for (const from of [page, ...dictsIn(page.array("Annots"))]) {
+    for (const [dict, key] of placesIn(from)) {
+      let place = dict.get(key);
+      const isNamed = place instanceof PdfName || place instanceof PdfString;
 
-    if (!(name instanceof PdfString)) {
-      return undefined;
-    }
+      if (place instanceof PdfName || place instanceof PdfString) {
+        place = deref(withName(place)) ?? undefined;
+        // It can be in a dictionary
+        place = place instanceof PdfDict ? place.get("D") : place;
+      }
 
-    return findInNameTree(dests, name, () => (names ??= readNameTree(dests))) ?? null;
-  };
+      const number = Array.isArray(place) ? place[0] : undefined;
 
-  for (const item of page.array("Annots") ?? []) {
-    const annotation = deref(item);
+      if (Array.isArray(place) && typeof number === "number") {
+        place = [source.list.numbered(number)?.ref ?? null, ...place.slice(1)];
+      }
 
-    if (!(annotation instanceof PdfDict)) {
-      continue;
-    }
-
-    const action = annotation.dict("A");
-
-    for (const [dict, key] of [
-      [annotation, "Dest"],
-      [action?.name("S") === "GoTo" ? action : undefined, "D"],
-    ] as const) {
-      const place = resolve(dict?.raw(key));
-
-      if (dict && place !== undefined) {
-        const target = deref(place);
-
-        // Named ones can be in a dictionary
-        dict.set(key, copier.copy(target instanceof PdfDict ? (target.get("D") ?? null) : target));
+      // Everything else leads to the copy of its page already
+      if (isNamed || typeof number === "number") {
+        dict.set(key, copier.copy(place ?? null));
       }
     }
   }

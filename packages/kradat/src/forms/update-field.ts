@@ -7,8 +7,8 @@ import { checkObject } from "../graphics/paint";
 import { PdfStamp } from "../graphics/stamp";
 import type { FontChoice } from "../graphics/text-layout";
 import { validSize } from "../graphics/values";
-import { PdfError, reportValue } from "../syntax/errors";
-import { type ChangeKind, changesOf } from "../syntax/options";
+import { reportValue } from "../syntax/errors";
+import { type ChangeKind, changesOf, madeOf, type OnlyFor } from "../syntax/options";
 import { type PdfDict, PdfString } from "../syntax/values";
 import { type ButtonAction, writeAction } from "./button-action";
 import {
@@ -21,7 +21,7 @@ import {
   setOn,
   setState,
 } from "./draw-field";
-import { alignOf, checkThere, type FieldValue, Flag, QUADDING, setFlag } from "./field";
+import { alignOf, checkThere, type FieldValue, Flag, QUADDING, setEntry, setFlag } from "./field";
 import { nameOfFont } from "./field-fonts";
 import type { FieldAlign } from "./field-text";
 import { prepareValue } from "./field-value";
@@ -52,11 +52,6 @@ type ValueFor<T extends FieldType> = (
   ? V
   : never;
 
-/** Something that only some kinds of fields have */
-type OnlyFor<Kinds extends FieldType, T extends FieldType, Value> = [T] extends [Kinds]
-  ? Value
-  : never;
-
 /** What to change of a field. What you leave out stays as it is. */
 export interface FieldChanges<T extends FieldType = FieldType> {
   /**
@@ -81,8 +76,8 @@ export interface FieldChanges<T extends FieldType = FieldType> {
   /** The side that the text is at, in fields for text and with options */
   align?: OnlyFor<"text" | "dropdown" | "list", T, FieldAlign> | undefined;
   /**
-   * What is written on a button. It takes the place of a drawing. If screen readers say the same as is written there,
-   * they go on to do so: the `label` changes too
+   * What is written on a button. It takes the place of a drawing, but not if it is written there already. If screen
+   * readers say the same as is written there, they go on to do so: the `label` changes too
    */
   text?: OnlyFor<"button", T, string> | undefined;
   /**
@@ -92,9 +87,10 @@ export interface FieldChanges<T extends FieldType = FieldType> {
   action?: OnlyFor<"button", T, ButtonAction | null> | undefined;
   /**
    * A drawing of `createStamp()` to show on a button instead of its text, or in a field for a signature before it is
-   * signed. It becomes as large as the field is
+   * signed. It becomes as large as the field is. With `null`, a button shows its text again, and a field for a signature
+   * nothing. A button cannot get a drawing and a `text` at the same time
    */
-  stamp?: OnlyFor<"button" | "signature", T, PdfStamp> | undefined;
+  stamp?: OnlyFor<"button" | "signature", T, PdfStamp | null> | undefined;
 }
 
 const AS_BEFORE = ". It stays as it was";
@@ -110,13 +106,13 @@ interface Changes {
   align?: FieldAlign;
   text?: string;
   action?: ButtonAction | null;
-  stamp?: PdfStamp;
+  stamp?: PdfStamp | null;
 }
 
 const KINDS: { readonly [name in keyof Changes]-?: ChangeKind } = {
   ...{ label: "text or nothing", readOnly: "no text", required: "no text" },
   ...{ font: "any", fontSize: "any", color: "any", align: "text" },
-  ...{ text: "text", action: "any or nothing", stamp: "any" },
+  ...{ text: "text", action: "any or nothing", stamp: "any or nothing" },
 };
 
 const WITH_TEXT: readonly FieldType[] = ["text", "dropdown", "list"];
@@ -151,7 +147,7 @@ export function updateField<T extends FieldType>(
   const { value } = changes as { value?: FieldValue | null };
   // All that can be wrong comes first, so that nothing changes then
   const steps = [
-    ...prepareLook(field, withoutOthers(field, given), value),
+    ...prepareLook(field, withoutWrong(field, given), value),
     ...prepareAction(field, given.action),
     ...prepareFlags(field, given),
   ];
@@ -162,9 +158,10 @@ export function updateField<T extends FieldType>(
   }
 }
 
-/** Leave out what a field of its kind does not have, and tell it. */
-function withoutOthers(field: AnyField, changes: Changes): Changes {
+/** Leave out what a field cannot have, and tell it. */
+function withoutWrong(field: AnyField, changes: Changes): Changes {
   const { context } = field.form.objects;
+  const { stamp } = changes;
 
   for (const [name, kinds] of ONLY_FOR) {
     if (changes[name] !== undefined && !kinds.includes(field.type)) {
@@ -180,6 +177,24 @@ function withoutOthers(field: AnyField, changes: Changes): Changes {
     }
   }
 
+  if (stamp !== undefined && field.type === "signature" && field.isSigned) {
+    reportValue(context, `The field "${field.name}" is signed already`, AS_BEFORE);
+    delete changes.stamp;
+  } else if (stamp && changes.text !== undefined) {
+    reportValue(
+      context,
+      `The button "${field.name}" can show a text or a stamp, and not both`,
+      AS_BEFORE,
+    );
+    delete changes.text;
+    delete changes.stamp;
+  }
+
+  // What was read can be written back. A drawing would be gone otherwise
+  if (field.node.widgets.every(widget => textOn(widget) === changes.text)) {
+    delete changes.text;
+  }
+
   return changes;
 }
 
@@ -187,28 +202,17 @@ type Steps = ReadonlyArray<() => void>;
 
 /** What changes how a field looks. The value is a part of that. */
 function prepareLook(field: AnyField, changes: Changes, value: FieldValue | null): Steps {
-  const { text } = changes;
-  const stamp = stampFrom(changes.stamp, field.form.objects.context);
   const style = prepareStyle(field, changes);
   const look = style?.look;
   const steps = style ? [style.write] : [];
 
   if (value !== undefined) {
     steps.push(prepareValue(field, value ?? undefined, look));
-  } else if (field.type === "button" || field.type === "signature") {
-    if (stamp && text !== undefined) {
-      throw new PdfError(
-        "invalid-use",
-        `The button "${field.name}" can show a text or a stamp, and not both`,
-      );
-    }
+  }
 
-    if (stamp) {
-      steps.push(prepareStamp(field, stamp));
-    } else if (field.type === "button" && (look || text !== undefined)) {
-      steps.push(prepareText(field, { text, look, widgets: withText(field, text) }));
-    }
-  } else if (look) {
+  if (field.type === "button" || field.type === "signature") {
+    steps.push(...prepareFace(field, changes, look));
+  } else if (value === undefined && look) {
     steps.push(
       field.type === "checkbox" || field.type === "radio"
         ? () => setState(field, field.state, true)
@@ -219,11 +223,34 @@ function prepareLook(field: AnyField, changes: Changes, value: FieldValue | null
   return steps;
 }
 
-/** The places of a button that show a text. The others have a picture, which only goes with another text. */
-const withText = ({ node }: PdfButton, text: string | undefined): readonly PdfDict[] =>
-  text === undefined
-    ? node.widgets.filter(widget => !widget.dict("AP") || textOn(widget))
-    : node.widgets;
+/** What a button or a field for a signature shows. */
+function prepareFace(
+  field: PdfButton | PdfSignatureField,
+  { text, stamp: wanted }: Changes,
+  look: NewLook | undefined,
+): Steps {
+  const { form, node } = field;
+  const stamp = stampFrom(wanted, form.objects.context);
+
+  if (stamp) {
+    return [prepareStamp(field, stamp)];
+  }
+
+  if (field.type === "signature") {
+    return stamp === null
+      ? [() => node.widgets.forEach(widget => widget.set("AP", undefined))]
+      : [];
+  }
+
+  // The others have a picture, which only goes with another text, or if nobody wants it anymore
+  const withText = node.widgets.filter(widget => !widget.dict("AP") || textOn(widget));
+
+  return text !== undefined || stamp === null
+    ? [prepareText(field, { text, look, isAlone: true })]
+    : look
+      ? [prepareText(field, { look, widgets: withText })]
+      : [];
+}
 
 /** How the text or the sign looks. Undefined if nothing changes that. */
 function prepareStyle(
@@ -233,7 +260,8 @@ function prepareStyle(
   const { objects } = field.form;
   const { context } = objects;
   const fonts = fontsFrom(font, context);
-  const color = wanted && colorOf(wanted, context, AS_BEFORE);
+  const color =
+    wanted === undefined ? undefined : (colorOf(wanted, context, AS_BEFORE) ?? undefined);
   const size = fontSize === "auto" || fontSize === 0 ? 0 : validSize(fontSize, context, AS_BEFORE);
   const align = alignOf(side, context, AS_BEFORE);
 
@@ -273,9 +301,12 @@ function prepareStyle(
 }
 
 /** A stamp that can be drawn here. */
-function stampFrom(stamp: PdfStamp | undefined, context: DocumentContext): PdfStamp | undefined {
-  if (stamp === undefined) {
-    return undefined;
+function stampFrom(
+  stamp: PdfStamp | null | undefined,
+  context: DocumentContext,
+): PdfStamp | null | undefined {
+  if (stamp === undefined || stamp === null) {
+    return stamp;
   }
 
   // Without TypeScript, it can be anything
@@ -292,12 +323,8 @@ function stampFrom(stamp: PdfStamp | undefined, context: DocumentContext): PdfSt
 
 /** A drawing in place of the text, as large as the field is. */
 function prepareStamp(field: PdfButton | PdfSignatureField, stamp: PdfStamp): () => void {
-  const { form, node, name } = field;
+  const { form, node } = field;
   const { context } = form.objects;
-
-  if (field.type === "signature" && field.isSigned) {
-    throw new PdfError("invalid-use", `The field "${name}" is signed already`);
-  }
 
   return () => {
     if (field.type === "signature") {
@@ -318,29 +345,40 @@ function prepareStamp(field: PdfButton | PdfSignatureField, stamp: PdfStamp): ()
 /** What happens when somebody presses a button. */
 function prepareAction(field: AnyField, action: ButtonAction | null | undefined): Steps {
   const { form, node } = field;
-  const entry = action && writeAction(action, form.objects.context, ". It does what it did before");
+  const entry = madeOf(action, wanted =>
+    writeAction(wanted, form.objects.context, ". It does what it did before"),
+  );
 
-  return entry || action === null
-    ? [
+  return entry === undefined
+    ? []
+    : [
         () => {
           changeForm(form);
           node.widgets.forEach(widget => widget.set("A", entry ?? undefined));
         },
-      ]
-    : [];
+      ];
 }
 
 /** What a field says about itself. */
 function prepareFlags(field: AnyField, { label, readOnly, required, text }: Changes): Steps {
-  const { dict, node } = field;
+  const { form, node } = field;
   // Screen readers go on to say what is written on a button
   const isRead = field.type === "button" && text !== undefined && field.label === field.text;
   const name = label === undefined && isRead ? text || null : label;
 
+  if (name === undefined && required === undefined && readOnly === undefined) {
+    return [];
+  }
+
   return [
+    // Viewers that know the old format of forms would take all of this from there
+    () => form.objects.dropXfa(),
     ...(name === undefined
       ? []
-      : [() => dict.set("TU", name === null ? undefined : PdfString.ofText(name))]),
+      : [
+          () =>
+            setEntry(field, "TU", name ? PdfString.ofText(name) : undefined, PdfString.ofText("")),
+        ]),
     ...(required === undefined ? [] : [() => setFlag(field, Flag.required, required)]),
     ...(readOnly === undefined
       ? []

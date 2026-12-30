@@ -3,7 +3,7 @@
 import { PdfError } from "../syntax/errors";
 import { formatNumber } from "../syntax/serialize";
 import { PdfString, type PdfValue } from "../syntax/values";
-import type { PdfDropdown, PdfListBox } from "./choice-fields";
+import type { FieldOption, PdfDropdown, PdfListBox } from "./choice-fields";
 import {
   isOnlyInFile,
   listContent,
@@ -14,7 +14,7 @@ import {
   setState,
   textContent,
 } from "./draw-field";
-import type { FieldValue } from "./field";
+import { type FieldValue, setEntry } from "./field";
 import type { AnyField } from "./fields";
 import { valueIn } from "./form-objects";
 import { plainNumber } from "./number-format";
@@ -164,33 +164,33 @@ function prepareChoice(
   text: string | undefined,
   look: NewLook | undefined,
 ): () => void {
-  const option = text === undefined ? undefined : field.find(text);
+  const isSame = text !== undefined && text === field.value;
+  // Another option can have the same value as the one that is chosen
+  const [at = -1] =
+    text === undefined ? [] : [...(isSame ? field.chosenPlaces : []), ...field.placesOf([text])];
+  const option: Readonly<FieldOption> | undefined = field.options[at];
 
   // Files can have a value that is none of the options. It can be written back
-  if (text !== undefined && !option && !field.editable && text !== field.value) {
+  if (text !== undefined && !option && !field.editable && !isSame) {
     throw unknownOption(field, text);
   }
 
   const value = option?.value ?? text;
+  const shown = option?.label ?? text ?? "";
 
-  if (
-    text !== undefined &&
-    text === field.value &&
-    !look &&
-    isOnlyInFile(field, field.labelOf(text))
-  ) {
+  if (isSame && !look && isOnlyInFile(field, shown)) {
     return () => {};
   }
 
   const write = prepareWrite(
     field,
     value === undefined ? undefined : PdfString.ofText(value),
-    optionContent(field, value, look),
+    optionContent(field, shown, look),
   );
 
   return () => {
     write();
-    setNumbers(field, value === undefined ? [] : [value]);
+    setNumbers(field, [at]);
   };
 }
 
@@ -207,18 +207,20 @@ function prepareChoices(
     throw new PdfError("invalid-use", `The field "${field.name}" can have only one option`);
   }
 
+  const { options } = field;
   const old = new Set(before);
-  const chosen = field.findAll(texts).map((option, i) => {
+  const places = field.placesOf(texts);
+  const values = places.map((at, i) => {
     // As in a dropdown
-    if (!option && !old.has(texts[i])) {
+    if (at === -1 && !old.has(texts[i])) {
       throw unknownOption(field, texts[i]);
     }
 
-    return option?.value ?? texts[i];
+    return PdfString.ofText(at === -1 ? texts[i] : options[at].value);
   });
-  const values = chosen.map(text => PdfString.ofText(text));
+  const chosen = isSame ? field.chosenPlaces : places;
 
-  if (isSame && !look && isOnlyInFile(field, field.options.map(({ label }) => label).join(""))) {
+  if (isSame && !look && isOnlyInFile(field, options.map(({ label }) => label).join(""))) {
     return () => {};
   }
 
@@ -259,12 +261,15 @@ function unknownOption(field: PdfDropdown | PdfListBox, text: string): PdfError 
   );
 }
 
-/** Viewers find options with the same value apart by their numbers (Table 231) */
-function setNumbers(field: PdfDropdown | PdfListBox, chosen: readonly string[]): void {
-  const values = new Set(chosen);
-  const numbers = field.options.flatMap(({ value }, i) => (values.has(value) ? [i] : []));
+/**
+ * Viewers find options with the same value apart by their numbers (Table 231).
+ *
+ * @param chosen Where they are. -1 for a value that is none of them
+ */
+function setNumbers(field: PdfDropdown | PdfListBox, chosen: readonly number[]): void {
+  const numbers = [...new Set(chosen)].filter(at => at !== -1).toSorted((a, b) => a - b);
 
-  field.dict.set("I", numbers.length > 0 ? numbers : undefined);
+  setEntry(field, "I", numbers.length > 0 ? numbers : undefined, []);
 }
 
 /** Take the value of another field, also if it is none that somebody could choose here. */
@@ -288,7 +293,12 @@ export function takeValue(
   for (const key of ["V", "I"]) {
     const value = valueIn(other.node.chain, key);
 
-    field.dict.set(key, value === undefined ? undefined : copy(value));
+    setEntry(
+      field,
+      key,
+      value === undefined ? undefined : copy(value),
+      field.type === "text" ? PdfString.ofText("") : [],
+    );
   }
 
   redraw(field);

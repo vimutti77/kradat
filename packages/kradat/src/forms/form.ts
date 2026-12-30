@@ -212,7 +212,7 @@ export class Form {
       } else {
         const { context } = this.objects;
 
-        keepPlaces(node, node.widgets, widget => !gone.has(widget), context);
+        keepPlaces(node, node.widgets, widget => (gone.has(widget) ? undefined : widget), context);
         const kids = node.chain[0].array("Kids") ?? [];
 
         node.chain[0].set(

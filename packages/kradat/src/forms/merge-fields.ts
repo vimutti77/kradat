@@ -1,12 +1,12 @@
 /** Makes one field of two with the same name, one of which comes from another document. */
 
-import { type PdfDict, PdfName, type PdfRef, type PdfValue, toDict } from "../syntax/values";
+import { type PdfDict, type PdfRef, type PdfValue, toDict } from "../syntax/values";
 import { drawAt, drawCopied, drawForViewer } from "./draw-field";
 import { type FieldValue, Flag, type PdfField, textOf } from "./field";
 import { addState, addWidget, VALUE_SCRIPTS, withoutField } from "./field-place";
 import { takeValue } from "./field-value";
 import type { AnyField } from "./fields";
-import { valueIn } from "./form-objects";
+import { renameState, valueIn } from "./form-objects";
 import { ToggleField } from "./toggle-fields";
 
 /** The copy of a place where the other field is */
@@ -126,27 +126,6 @@ function takeOver(field: ToggleField, widget: PdfDict, other: ToggleField, from:
     renameState(widget, other.stateOf(from), field.stateOf(own));
     addState(field, own);
   }
-}
-
-/** Call a state in another way, in a copy of a place. */
-function renameState(widget: PdfDict, from: string, to: string): void {
-  if (from === to) {
-    return;
-  }
-
-  const looks = widget.dict("AP")?.clone();
-
-  for (const key of looks?.keys() ?? []) {
-    const states = looks?.dict(key)?.clone();
-
-    if (states?.has(from)) {
-      states.set(to, states.raw(from)).delete(from);
-      looks?.set(key, states);
-    }
-  }
-
-  widget.set("AP", looks);
-  widget.set("AS", PdfName.of(widget.name("AS") === from ? to : "Off"));
 }
 
 function kindOf(field: AnyField): unknown[] {

@@ -5,7 +5,7 @@ import type { Font } from "../fonts/font";
 import { PdfError } from "../syntax/errors";
 import { PdfDict, PdfName, PdfString, type PdfValue } from "../syntax/values";
 import type { PdfDropdown, PdfListBox } from "./choice-fields";
-import { type PdfField, textOf } from "./field";
+import { type PdfField, setEntry, textOf } from "./field";
 import { fontIn } from "./field-fonts";
 import {
   type Drawing,
@@ -137,13 +137,13 @@ const isWithoutLook = (widget: PdfDict): boolean => !widget.dict("AP");
 
 /** Get what sets the value and draws the field. If it cannot be drawn, there is an error before that. */
 export const prepareWrite = (
-  field: PdfField,
+  field: PdfTextField | PdfDropdown | PdfListBox,
   value: PdfValue | undefined,
   content: Content,
 ): (() => void) =>
   prepareDrawing(field, content, {
     change: () => {
-      field.dict.set("V", value);
+      setEntry(field, "V", value, field.type === "text" ? PdfString.ofText("") : []);
       // The same text with its formatting, which viewers would go on to show
       field.dict.delete("RV");
     },
@@ -181,9 +181,9 @@ export function contentOf(field: PdfTextField | PdfDropdown | PdfListBox, look?:
     case "text":
       return textContent(field, field.value, look);
     case "dropdown":
-      return optionContent(field, field.value, look);
+      return optionContent(field, field.shown, look);
     default:
-      return listContent(field, field.value, look);
+      return listContent(field, field.chosenPlaces, look);
   }
 }
 
@@ -208,20 +208,15 @@ export function textContent(field: PdfTextField, text: string, look?: NewLook): 
   };
 }
 
-export function optionContent(
-  field: PdfDropdown,
-  value: string | undefined,
-  look?: NewLook,
-): Content {
-  const text = value === undefined ? "" : field.labelOf(value);
-
-  return (frame, widget) =>
+export const optionContent =
+  (field: PdfDropdown, text: string, look?: NewLook): Content =>
+  (frame, widget) =>
     fitLine(text, frame, lookFor(field, text, widget, look), field.form.objects.context);
-}
 
-export function listContent(field: PdfListBox, chosen: readonly string[], look?: NewLook): Content {
-  const values = new Set(chosen);
-  const options = field.options.map(({ value, label }) => ({ label, isChosen: values.has(value) }));
+/** @param chosen The places of the options that are chosen */
+export function listContent(field: PdfListBox, chosen: readonly number[], look?: NewLook): Content {
+  const places = new Set(chosen);
+  const options = field.options.map(({ label }, at) => ({ label, isChosen: places.has(at) }));
   const text = options.map(({ label }) => label).join("");
   const top = field.entry("TI");
 
@@ -281,6 +276,7 @@ export const chainAt = ({ dict, node }: PdfField, widget: PdfDict): readonly Pdf
  * Get what writes the text on a button.
  *
  * @param text Another one than before
+ * @param isAlone Whether nothing else is on it from now on, such as a picture
  */
 export function prepareText(
   button: PdfButton,
@@ -288,7 +284,13 @@ export function prepareText(
     text,
     look,
     widgets = button.node.widgets,
-  }: { text?: string | undefined; look?: NewLook; widgets?: readonly PdfDict[] },
+    isAlone = text !== undefined,
+  }: {
+    text?: string | undefined;
+    look?: NewLook;
+    widgets?: readonly PdfDict[];
+    isAlone?: boolean;
+  },
 ): () => void {
   const { context } = button.form.objects;
 
@@ -309,8 +311,10 @@ export function prepareText(
     {
       widgets,
       change: () => {
-        for (const widget of text === undefined ? [] : widgets) {
-          setOn(widget, { CA: text ? PdfString.ofText(text) : undefined });
+        for (const widget of isAlone ? widgets : []) {
+          const shown = text ?? textOn(widget);
+
+          setOn(widget, { CA: shown ? PdfString.ofText(shown) : undefined });
         }
       },
     },
@@ -322,7 +326,8 @@ export function setOn(
   widget: PdfDict,
   entries: { CA?: PdfString | undefined; I?: PdfValue | undefined; TP?: number },
 ): void {
-  const look = widget.dict("MK") ?? new PdfDict();
+  // Several can have the same one, and only this one changes
+  const look = widget.dict("MK")?.clone() ?? new PdfDict();
 
   for (const key of ["CA", "RC", "AC", "I", "RI", "IX", "TP"]) {
     look.delete(key);

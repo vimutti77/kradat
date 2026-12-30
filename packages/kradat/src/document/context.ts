@@ -1,13 +1,40 @@
 import type { Form } from "../forms/form";
+import { chainOf, nameOf } from "../forms/form-objects";
 import { DrawingContext } from "../graphics/context";
 import { ObjectCopier, SharedObjects } from "../syntax/copy";
-import { PdfDict } from "../syntax/values";
+import { PdfDict, PdfString, type PdfValue } from "../syntax/values";
 import { FontCache } from "../text/read-glyphs";
 import type { AttachedFiles } from "./attachments";
 import type { forgetObjects } from "./forget-objects";
 import type { PdfInfo } from "./info";
 import type { PageList } from "./page-list";
 import { TagPlaces } from "./tag-places";
+
+/**
+ * What stands for something that belongs to a page, and refers to more than anybody wants to have in the other document,
+ * if the page is not copied. Undefined for everything else.
+ */
+function leftOut(dict: PdfDict): PdfValue | undefined {
+  const kind = dict.name("Subtype");
+
+  // A link to a page would bring all pages with it
+  if (["Page", "Pages"].includes(dict.name("Type") ?? "")) {
+    return null;
+  }
+
+  // Buttons can refer to the fields that they send or empty, which would come along with what is filled in. They can name
+  // them as well (12.7.5.2)
+  if (
+    kind === "Widget" ||
+    dict.has("FT") ||
+    (kind === undefined && dict.has("T") && (dict.has("Kids") || dict.has("Parent")))
+  ) {
+    return PdfString.ofText(nameOf(chainOf(dict)));
+  }
+
+  // Comments can refer to the one that they answer. The window of one is not in all files on the page
+  return kind !== undefined && kind !== "Popup" && dict.has("Rect") ? null : undefined;
+}
 
 /** What the pages of a document share. */
 export class DocumentContext extends DrawingContext {
@@ -86,11 +113,7 @@ export class DocumentContext extends DrawingContext {
     const copier = new ObjectCopier(
       source.objects,
       this.objects,
-      ({ value }) =>
-        // A link to a page that is not copied would bring all pages with it
-        value instanceof PdfDict && ["Page", "Pages"].includes(value.name("Type") ?? "")
-          ? null
-          : undefined,
+      ({ value }) => (value instanceof PdfDict ? leftOut(value) : undefined),
       this.shared,
     );
 

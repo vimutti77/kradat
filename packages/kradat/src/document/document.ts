@@ -34,13 +34,15 @@ export class PdfDocument {
    * it has to be written for that. Undefined if it says nothing
    */
   followStandards: ((options: SavePdfOptions) => WriteOptions) | undefined;
-  /** @internal The references to pages that `removePage()` has removed */
-  readonly removedPages = new Set<PdfValue | undefined>();
+  /** @internal The pages that `removePage()` has removed, by their references */
+  readonly removedPages = new Map<PdfValue | undefined, PdfPage>();
   /**
-   * @internal Tells what leads to them when the document is saved, because an app can still change that until then. Only
-   * `removePage()` brings it, so that apps without it are smaller
+   * @internal Leaves out what is left of them when the document is saved, and tells what leads to them, because an app can
+   * still change that until then. Only `removePage()` brings it, so that apps without it are smaller
    */
-  tellRemovedTargets: ((pdf: PdfDocument) => void) | undefined;
+  finishRemoval: ((pdf: PdfDocument) => void) | undefined;
+  /** @internal Lets links with the number of a page lead to the page. Only files that were loaded can have some */
+  nameNumberedPages: ((pdf: PdfDocument) => void) | undefined;
   /** @internal Whether a signature is being made, which the file is waiting for */
   isSigning = false;
 

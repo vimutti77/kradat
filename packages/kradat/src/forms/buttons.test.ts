@@ -14,7 +14,7 @@ import { savePdf } from "../document/save";
 import { drawRectangle } from "../graphics/draw-shapes";
 import { createStamp } from "../graphics/stamp";
 import { decodeStream } from "../syntax/filters";
-import { deref, PdfDict, PdfString } from "../syntax/values";
+import { deref, PdfDict, PdfName, PdfString } from "../syntax/values";
 import {
   addButton,
   addCheckbox,
@@ -333,7 +333,10 @@ describe("buttons of files", () => {
 
     updateField(button, { text: "Send it" });
     expect(contentOf(pdf, button)).toContain("Tj");
-    expect([look?.has("TP"), look?.has("I")]).toEqual([false, false]);
+
+    const after = button.dict.dict("MK");
+
+    expect([after?.has("TP"), after?.has("I")]).toEqual([false, false]);
   });
 });
 
@@ -428,6 +431,49 @@ describe("radio buttons on several pages", () => {
       ]);
     });
   }
+
+  // Viewers look for the value of a button in the list by its number. The numbers had stayed, so that they sent another one
+  it("have the numbers of their values", () => {
+    for (const part of Object.values(parts)) {
+      const pdf = reload(part(withColors("blue")));
+      const { dict, places } = getRadioGroup(pdf, "color");
+      const states = places.map(({ dict }) =>
+        dict
+          .dict("AP")!
+          .dict("N")!
+          .keys()
+          .find(state => state !== "Off"),
+      );
+
+      expect(states).toEqual(["0", "1"]);
+      expect(["V", "DV"].map(key => dict.name(key))).toEqual(["1", "1"]);
+      expect(places.map(({ dict }) => dict.name("AS"))).toEqual(["Off", "1"]);
+    }
+  });
+
+  it("keep other names than numbers", () => {
+    const pdf = withColors("blue");
+    const { dict, places } = getRadioGroup(pdf, "color");
+
+    // As other programs write it: the list says what the names stand for
+    for (const [i, { dict }] of places.entries()) {
+      const looks = dict.dict("AP")!.dict("N")!;
+
+      looks.set(`State${i}`, looks.raw(String(i))).delete(String(i));
+      dict.set("AS", PdfName.of(i === 2 ? "State2" : "Off"));
+    }
+
+    dict.set("V", PdfName.of("State2"));
+    removePage(pdf, pdf.pages[1]);
+
+    const group = getRadioGroup(reload(pdf), "color");
+
+    expect(group.dict.name("V")).toBe("State2");
+    expect([group.value, group.options.map(({ value }) => value)]).toEqual([
+      "blue",
+      ["green", "blue"],
+    ]);
+  });
 
   it("have the right values on each copy of a page", () => {
     const values = getFormValues(extractPages(withColors("blue"), [0, 0, 1]));

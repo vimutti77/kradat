@@ -368,9 +368,10 @@ export class FormObjects {
         break;
       }
 
-      parent.set("Kids", kids);
+      parent.set("Kids", kids.length > 0 ? kids : undefined);
 
-      if (kids.length > 0) {
+      // In damaged files, it can be a field itself, with a value and a place
+      if (kids.length > 0 || parent.name("Subtype") === "Widget") {
         break;
       }
 
@@ -443,15 +444,16 @@ export function onStateOf(widget: PdfDict): string | undefined {
  *
  * @param chain The field that has fewer now, and those above it
  * @param before All places that it had
+ * @param keptAs What a place is now, if it is still there
  */
 export function keepPlaces(
   { name, chain }: Pick<FieldNode, "name" | "chain">,
   before: readonly PdfDict[],
-  isKept: (widget: PdfDict) => boolean,
+  keptAs: (widget: PdfDict) => PdfDict | undefined,
   context: DocumentContext,
 ): void {
   const type = valueIn(chain, "FT");
-  const left = before.filter(isKept);
+  const left = before.filter(keptAs);
 
   if (!(type instanceof PdfName) || type.text !== "Btn" || left.length === before.length) {
     return;
@@ -467,10 +469,13 @@ export function keepPlaces(
     return state !== undefined && before.some(hasState) && !left.some(hasState);
   };
 
+  // Before the values change, which are among them
+  const states = Array.isArray(options) ? newNumbers(before, left) : undefined;
+
   if (Array.isArray(options)) {
     field.set(
       "Opt",
-      before.flatMap((widget, i) => (isKept(widget) ? [options[i] ?? null] : [])),
+      before.flatMap((widget, i) => (keptAs(widget) ? [options[i] ?? null] : [])),
     );
   }
 
@@ -485,6 +490,64 @@ export function keepPlaces(
     field.set("V", PdfName.of("Off"));
     context.warn(new PdfError("invalid-use", message), [message]);
   }
+
+  for (const widget of states ? left : []) {
+    const state = onStateOf(widget)!;
+
+    renameState(keptAs(widget)!, state, states!.get(state)!);
+  }
+
+  for (const key of states ? ["V", "DV"] : []) {
+    const value = valueIn(chain, key);
+    const state = value instanceof PdfName ? states!.get(value.text) : undefined;
+
+    if (state !== undefined) {
+      field.set(key, PdfName.of(state));
+    }
+  }
+}
+
+/**
+ * The states that buttons have after some of them are gone, if a file calls them by the numbers of their values in the list.
+ * Viewers look there, and would send the value of another one. Undefined for other names.
+ */
+function newNumbers(
+  before: readonly PdfDict[],
+  left: readonly PdfDict[],
+): Map<string, string> | undefined {
+  const states = before.map(onStateOf);
+  // Several can have the same, which is the number of one of them
+  const areNumbers = states.every(state => state !== undefined && states[Number(state)] === state);
+
+  return areNumbers
+    ? new Map(
+        left
+          .map((widget, i): [string, string] => [onStateOf(widget)!, String(i)])
+          // The first of those with the same one counts
+          .reverse(),
+      )
+    : undefined;
+}
+
+/** Call a state in another way, in a place that only this field has. */
+export function renameState(widget: PdfDict, from: string, to: string): void {
+  if (from === to) {
+    return;
+  }
+
+  const looks = widget.dict("AP")?.clone();
+
+  for (const key of looks?.keys() ?? []) {
+    const states = looks?.dict(key)?.clone();
+
+    if (states?.has(from)) {
+      states.set(to, states.raw(from)).delete(from);
+      looks?.set(key, states);
+    }
+  }
+
+  widget.set("AP", looks);
+  widget.set("AS", PdfName.of(widget.name("AS") === from ? to : "Off"));
 }
 
 /** A field, and all those above it. */

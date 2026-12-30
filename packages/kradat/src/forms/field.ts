@@ -170,7 +170,7 @@ export abstract class PdfField {
 
   /** The name that people see, and hear from a screen reader. */
   get label(): string | undefined {
-    return textOf(this.entry("TU"));
+    return textOf(this.entry("TU")) || undefined;
   }
 
   /** Whether viewers let nobody change the value. You still can. */
@@ -228,9 +228,27 @@ export function checkThere(field: PdfField): void {
   }
 }
 
-export const setFlag = (field: PdfField, flag: number, value: boolean): void => {
-  field.dict.set("Ff", (value ? field.flags | flag : field.flags & ~flag) || undefined);
-};
+/**
+ * Set an entry of a field, or take it away. The one above it can have the same, which counts for all below (12.7.3.1), so
+ * that the field has to say that it has nothing.
+ *
+ * @param nothing What says that
+ */
+export function setEntry(
+  field: PdfField,
+  key: string,
+  value: PdfValue | undefined,
+  nothing: PdfValue,
+): void {
+  field.dict.set(key, value);
+
+  if (value === undefined && field.entry(key) !== undefined) {
+    field.dict.set(key, nothing);
+  }
+}
+
+export const setFlag = (field: PdfField, flag: number, value: boolean): void =>
+  setEntry(field, "Ff", (value ? field.flags | flag : field.flags & ~flag) || undefined, 0);
 
 /**
  * The size of the text in a field as files have it: 0 to choose one that fits (12.7.3.3).

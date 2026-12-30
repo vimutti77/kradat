@@ -1,4 +1,4 @@
-import { type Box, boxToArray, toBox } from "../graphics/matrix";
+import { type Box, boxToArray, intersect, toBox } from "../graphics/matrix";
 import { type Reporter, reportValue } from "../syntax/errors";
 import { type ChangeKind, changesOf } from "../syntax/options";
 import { isRotation, type PdfPage, type Rotation } from "./page";
@@ -30,11 +30,14 @@ const KINDS: { readonly [name in keyof PageChanges]-?: ChangeKind } = {
   ...{ bleedBox: "any or nothing", trimBox: "any or nothing", artBox: "any or nothing" },
 };
 
-/** What they are called in files (Table 30) */
-const BOXES = {
-  ...{ mediaBox: "MediaBox", cropBox: "CropBox", bleedBox: "BleedBox" },
-  ...{ trimBox: "TrimBox", artBox: "ArtBox" },
-} as const;
+/** What they are called in files (Table 30). The others depend on the first two, in this order */
+const BOXES = [
+  ["mediaBox", "MediaBox"],
+  ["cropBox", "CropBox"],
+  ["bleedBox", "BleedBox"],
+  ["trimBox", "TrimBox"],
+  ["artBox", "ArtBox"],
+] as const;
 
 /**
  * Change how a page is turned, and which part of it viewers show. What you leave out stays as it is, and `null` takes
@@ -53,13 +56,21 @@ export function updatePage(page: PdfPage, changes: PageChanges): void {
     steps.push(() => dict.set("Rotate", rotation));
   }
 
-  for (const name of ["mediaBox", "cropBox", "bleedBox", "trimBox", "artBox"] as const) {
-    const box = boxes[name];
+  const sheet =
+    boxes.mediaBox !== undefined && canBe(boxes.mediaBox, "mediaBox", context)
+      ? toBox(boxes.mediaBox)
+      : undefined;
+
+  for (const [name, key] of BOXES) {
+    const box = name === "mediaBox" ? sheet : boxes[name];
 
     if (box === null) {
-      steps.push(() => removeBox(page, BOXES[name]));
-    } else if (box && canBe(box, name, context)) {
-      steps.push(() => dict.set(BOXES[name], boxToArray(box)));
+      steps.push(() => removeBox(page, key));
+    } else if (
+      box !== undefined &&
+      (box === sheet || canBe(box, name, context, sheet ?? page.mediaBox))
+    ) {
+      steps.push(() => dict.set(key, boxToArray(box)));
     }
   }
 
@@ -74,15 +85,25 @@ function removeBox({ dict, entry, mediaBox }: PdfPage, key: string): void {
   dict.set(key, entry.inherited.has(key) ? boxToArray(mediaBox) : undefined);
 }
 
-/** No document can be saved with numbers that are none. */
-function canBe(box: Box, name: string, reporter: Reporter): boolean {
-  const { x, y, width, height } = toBox(box);
-  const isRight = [x, y, width, height].every(value => Number.isFinite(value));
+/**
+ * Whether a page can have a box. No document can be saved with numbers that are none, and viewers show another part of
+ * the page if there is nothing in it.
+ *
+ * @param sheet The `mediaBox` that the page has then, for the other boxes
+ */
+function canBe(box: Box, name: string, reporter: Reporter, sheet?: Box): boolean {
+  // Without TypeScript, it can be anything
+  const { x, y, width, height } = toBox(Object(box));
+  const isBox =
+    [x, y, width, height].every(value => Number.isFinite(value)) && width > 0 && height > 0;
+  const isRight = isBox && (!sheet || intersect(box, sheet) !== undefined);
 
   if (!isRight) {
     reportValue(
       reporter,
-      `The ${name} of a page cannot be ${width} × ${height} at ${x}, ${y}`,
+      isBox
+        ? `The ${name} of a page has to be on its mediaBox, and cannot be beside it`
+        : `The ${name} of a page cannot be ${width} × ${height} at ${x}, ${y}`,
       AS_BEFORE,
     );
   }

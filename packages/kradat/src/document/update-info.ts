@@ -1,6 +1,6 @@
 import { dateOf } from "../graphics/values";
 import { PdfError, reportValue, whatIs } from "../syntax/errors";
-import { type ChangeKind, changesOf } from "../syntax/options";
+import { type ChangeKind, changesOf, madeOf } from "../syntax/options";
 import type { PdfDocument } from "./document";
 
 /** What to change of the information about a document. What you leave out stays as it is, and `null` takes it away. */
@@ -62,9 +62,9 @@ export function updateInfo(pdf: PdfDocument, changes: InfoChanges): void {
   // Everything that can be wrong comes first, so that nothing changes then
   const given = {
     ...texts,
-    keywords: keywords ? wordsFrom(pdf, keywords) : keywords,
-    created: created ? dateOf(created, context, DATE_AS_BEFORE) : created,
-    modified: modified ? dateOf(modified, context, DATE_AS_BEFORE) : modified,
+    keywords: madeOf(keywords, words => wordsFrom(pdf, words)),
+    created: madeOf(created, date => dateOf(date, context, DATE_AS_BEFORE)),
+    modified: madeOf(modified, date => dateOf(date, context, DATE_AS_BEFORE)),
   };
   const entries = NAMES.flatMap(([name, entry]) =>
     given[name] === undefined ? [] : [[entry, given[name] ?? undefined] as const],

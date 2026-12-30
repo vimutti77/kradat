@@ -142,7 +142,7 @@ function writePlace(place: Destination, context: Context): PdfValue[] {
   for (const name of NUMBERS) {
     const value = place[name];
 
-    if (value !== undefined && !Number.isFinite(value)) {
+    if (value !== undefined && (!Number.isFinite(value) || (name === "zoom" && value <= 0))) {
       reportValue(context, `The ${name} of a place cannot be ${value}`, ". It is as without it");
       usable[name] = undefined;
     }

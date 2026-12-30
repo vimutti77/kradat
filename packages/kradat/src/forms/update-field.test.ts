@@ -12,7 +12,7 @@ import { savePdf } from "../document/save";
 import { getStandardFont } from "../fonts/font";
 import { createStamp } from "../graphics/stamp";
 import { decodeStream } from "../syntax/filters";
-import { PdfDict } from "../syntax/values";
+import { PdfDict, PdfString } from "../syntax/values";
 import {
   addButton,
   addCheckbox,
@@ -163,6 +163,200 @@ describe("a new field", () => {
   });
 });
 
+describe("a button with a drawing", () => {
+  const withStamp = () => {
+    const { pdf, field } = newPage();
+    const button = addButton(pdf, { ...field, ...BOX }, { text: "Send" });
+
+    updateField(button, { stamp: createStamp(pdf, { width: 5, height: 5 }) });
+
+    return { pdf, button, place: button.places[0].dict };
+  };
+
+  // Whoever wrote back what `text` said, which is nothing then, removed the drawing
+  it("keeps it if it gets the text that it has", () => {
+    const { button, place } = withStamp();
+    const before = lookOf(place);
+
+    updateField(button, { text: button.text, label: "Go" });
+    expect(lookOf(place)).toBe(before);
+    expect(place.dict("MK")?.has("I")).toBe(true);
+  });
+
+  it("loses it with another text, or with null", () => {
+    for (const [changes, text] of [
+      [{ text: "Go" }, "Go"],
+      [{ stamp: null }, ""],
+      [{ stamp: null, text: "Go" }, "Go"],
+    ] as const) {
+      const { pdf, button, place } = withStamp();
+
+      updateField(button, changes);
+      expect(button.text).toBe(text);
+      expect(lookOf(place)).not.toContain(" Do");
+      expect(lookOf(place).includes("Tj")).toBe(text !== "");
+      expect(["I", "TP"].filter(key => place.dict("MK")!.has(key))).toEqual([]);
+      expect(getField(loadPdf(savePdf(pdf)), "a")?.type).toBe("button");
+    }
+
+    // Other programs can have both on a button
+    const { button, place } = withStamp();
+
+    place.dict("MK")!.set("CA", PdfString.ofText("Send"));
+    updateField(button, { stamp: null });
+    expect(button.text).toBe("Send");
+    expect(lookOf(place)).toContain("Tj");
+  });
+
+  it("is the only one with it, although others had the same colors", () => {
+    const { pdf, field } = newPage();
+    const [one, other] = ["a", "b"].map(name =>
+      addButton(pdf, { ...field, ...BOX, name }, { text: "Send" }),
+    );
+
+    other.dict.set("MK", one.dict.raw("MK"));
+    // Two buttons had one dictionary for this, so that both got the new text
+    updateField(one, { text: "Go" });
+    expect([one.text, other.text]).toEqual(["Go", "Send"]);
+  });
+
+  it("can be emptied together with other changes, as a field that has no value", () => {
+    const { pdf, field } = newPage();
+    const button = addButton(pdf, { ...field, ...BOX }, { text: "Send", label: "Send" });
+
+    // The label changed, but not the text
+    for (const [value, text] of [
+      [null, "Go"],
+      ["", "Stop"],
+    ] as const) {
+      updateField(button, { value, text } as object);
+      expect([button.text, button.label]).toEqual([text, text]);
+      expect(lookOf(button.dict)).toContain("Tj");
+    }
+  });
+});
+
+it("a field for a signature can lose its drawing", () => {
+  const { pdf, page } = newPage();
+  const field = addSignatureField(pdf, { name: "a", page }, BOX);
+
+  updateField(field, { stamp: createStamp(pdf, { width: 5, height: 5 }) });
+  expect(lookOf(field.dict)).toContain("Do");
+  updateField(field, { stamp: null });
+  expect(field.dict.has("AP")).toBe(false);
+});
+
+// Taking the entry of the field away was not enough: that of the group counts then, so that nothing had changed
+describe("what a field has from the one above it", () => {
+  const inGroup = (
+    add: (field: { name: string; page: PdfPage } & typeof BOX, pdf: PdfDocument) => AnyField,
+  ) => {
+    const { pdf, page } = newPage();
+    const field = add({ name: "group.a", page, ...BOX }, pdf);
+    const above = field.dict.dict("Parent")!;
+
+    for (const key of ["V", "I", "Ff"]) {
+      above.set(key, field.dict.get(key));
+      field.dict.delete(key);
+    }
+
+    above.set("Ff", (above.number("Ff") ?? 0) | 3).set("TU", PdfString.ofText("Group"));
+
+    return { pdf, field };
+  };
+  const options = ["a", "b"];
+
+  for (const [name, add, empty] of [
+    ["a text field", (at, pdf) => addTextField(pdf, at, { value: "a" }), ""],
+    ["a dropdown", (at, pdf) => addDropdown(pdf, { ...at, options }, { value: "a" }), undefined],
+    ["a list box", (at, pdf) => addListBox(pdf, { ...at, options }, { value: ["a"] }), []],
+    ["a check box", (at, pdf) => addCheckbox(pdf, at, { value: true }), false],
+  ] as Array<[string, Parameters<typeof inGroup>[0], unknown]>) {
+    it(`can be taken away: ${name}`, () => {
+      const { pdf, field } = inGroup(add);
+
+      expect([field.readOnly, field.required, field.label]).toEqual([true, true, "Group"]);
+      expect(field.value).not.toEqual(empty as never);
+      updateField(field, { value: null, label: null, readOnly: false, required: false } as object);
+
+      for (const now of [field, getField(loadPdf(savePdf(pdf)), "group.a")!]) {
+        expect([now.readOnly, now.required, now.label]).toEqual([false, false, undefined]);
+        expect(now.value).toEqual(empty as never);
+        // What was read can be written back
+        updateField(now, { value: now.value, label: now.label } as object);
+        expect(now.value).toEqual(empty as never);
+      }
+    });
+  }
+});
+
+// Only their numbers tell them apart. They were written, but the first of them was shown, also after another change
+describe("options with the same value", () => {
+  const options = [
+    { value: "1", label: "First" },
+    { value: "1", label: "Second" },
+    { value: "2", label: "Third" },
+  ];
+
+  it("are shown as they were chosen in a dropdown", () => {
+    const { pdf, field } = newPage();
+    const dropdown = addDropdown(pdf, { ...field, ...BOX, options }, { value: "Second" });
+    const numbersOf = () => dropdown.dict.numbers("I");
+
+    const look = () => lookOf(dropdown.places[0].dict);
+    const second = look();
+
+    expect([dropdown.value, numbersOf()]).toEqual(["1", [1]]);
+    updateField(dropdown, { value: "First" });
+    expect([look() === second, numbersOf()]).toEqual([false, [0]]);
+    updateField(dropdown, { value: "Second" });
+    expect([look() === second, numbersOf()]).toEqual([true, [1]]);
+    // What was read can be written back, and other changes keep it
+    updateField(dropdown, { value: dropdown.value });
+    expect([look() === second, numbersOf()]).toEqual([true, [1]]);
+    updateField(dropdown, { align: "left" });
+    expect(look()).toBe(second);
+
+    // Some programs change only the value
+    dropdown.dict.set("I", [2]);
+    updateField(dropdown, { align: "left" });
+    expect(look()).not.toBe(second);
+  });
+
+  it("are shown as they were chosen in a list box", () => {
+    const { pdf, field } = newPage();
+    const place = { ...field, x: 10, y: 20, width: 100, height: 80 };
+    const list = addListBox(pdf, { ...place, options }, { value: ["Second", "2"], multiple: true });
+    const before = lookOf(list.places[0].dict);
+
+    expect([list.value, list.dict.numbers("I")]).toEqual([
+      ["1", "2"],
+      [1, 2],
+    ]);
+    updateField(list, { value: list.value });
+    expect([lookOf(list.places[0].dict), list.dict.numbers("I")]).toEqual([before, [1, 2]]);
+    updateField(list, { value: ["1", "2"].reverse() });
+    expect([lookOf(list.places[0].dict) === before, list.dict.numbers("I")]).toEqual([
+      false,
+      [0, 2],
+    ]);
+  });
+});
+
+it("a form in the old format goes with any change, because some viewers show that one", () => {
+  // With only one of these, Acrobat showed the field as before
+  for (const change of [{ readOnly: true }, { required: true }, { label: "New" }]) {
+    const { pdf, field } = newPage();
+    const text = addTextField(pdf, { ...field, ...BOX });
+    const form = pdf.catalog.dict("AcroForm")!.set("XFA", PdfString.ofText("old"));
+
+    updateField(text, {});
+    expect(form.has("XFA")).toBe(true);
+    updateField(text, change);
+    expect(form.has("XFA")).toBe(false);
+  }
+});
+
 describe("what a kind of field does not have", () => {
   const stampOf = (pdf: PdfDocument) => createStamp(pdf, { width: 5, height: 5 });
 
@@ -218,15 +412,44 @@ describe("what a kind of field does not have", () => {
 
   it("is a text and a drawing at once", () => {
     const { pdf, field } = newPage();
-    const button = addButton(pdf, { ...field, ...BOX }, { text: "Send" });
+    const button = addButton(pdf, { ...field, ...BOX }, { text: "Send", label: "Send" });
     const before = lookOf(button.places[0].dict);
+    const both = { text: "New", stamp: stampOf(pdf), readOnly: true };
 
-    expect(() => updateField(button, { text: "New", stamp: stampOf(pdf), readOnly: true })).toThrow(
-      "can show a text or a stamp, and not both",
-    );
-    expect(button.text).toBe("Send");
+    expect(() => updateField(button, both)).toThrow("can show a text or a stamp, and not both");
     expect(button.readOnly).toBe(false);
+
+    // Production stopped there
+    process.env.NODE_ENV = "production";
+    updateField(button, both);
+    expect(warnings).toEqual([
+      'kradat: The button "a" can show a text or a stamp, and not both. It stays as it was',
+    ]);
+    expect([button.text, button.label, button.readOnly]).toEqual(["Send", "Send", true]);
     expect(lookOf(button.places[0].dict)).toBe(before);
+  });
+
+  it("is another drawing for a signature that is there", () => {
+    for (const isRemoved of [false, true]) {
+      const { pdf, page } = newPage();
+      const field = addSignatureField(pdf, { name: "a", page }, BOX);
+      const stamp = stampOf(pdf);
+      const change = { stamp: isRemoved ? null : stamp };
+
+      updateField(field, { stamp });
+
+      const before = lookOf(field.dict);
+
+      field.dict.set("V", new PdfDict({ Contents: PdfString.ofText("signed") }));
+      process.env.NODE_ENV = "test";
+      expect(() => updateField(field, change)).toThrow('The field "a" is signed already');
+      process.env.NODE_ENV = "production";
+      warnings = [];
+      updateField(field, { ...change, label: "New" });
+      expect(warnings).toEqual(['kradat: The field "a" is signed already. It stays as it was']);
+      expect(field.label).toBe("New");
+      expect(lookOf(field.dict)).toBe(before);
+    }
   });
 
   it("does not fit its type", () => {
