@@ -184,6 +184,8 @@ const GOES_ON: Record<string, Try | Record<string, Try>> = {
   "TaggedOptions.tag": (_, _pdf, tag) => drawText(taggedPage(), { text: "a", ...AT }, { tag }),
   "TextOptions.align": (page, _, align) =>
     drawText(page, { text: "a b", ...AT }, { ...SIZE, align }),
+  "DrawTableOptions.lines": (page, _, lines) =>
+    drawTable(page, { rows: [["a"], ["b"]], ...AT }, { ...SIZE, lines }),
   "TextOptions.direction": (page, _, direction) =>
     drawText(page, { text: "a b", ...AT }, { ...SIZE, direction }),
   "TextOptions.linkStyle": (page, _, linkStyle) =>
@@ -235,9 +237,6 @@ const RESULTS = [
   ...["SignatureCheck.allowedChanges", "SignatureCheck.type", "TimestampCheck.problems"],
   ...["TimestampCheck.revocation", "TimestampCheck.trustProblem"],
 ];
-
-/** They stop production or say nothing, which has to change as well */
-const OPEN = ["DrawTableOptions.lines"];
 
 /** The file that a call makes, without what differs each time */
 function fileOf(use: Try, word: string | undefined): string {
@@ -392,7 +391,7 @@ describe("options with words", () => {
       name => !name.includes("("),
     );
 
-    expect([...tried, ...SAME, ...RESULTS, ...OPEN].toSorted()).toEqual(placesOfWords());
+    expect([...tried, ...SAME, ...RESULTS].toSorted()).toEqual(placesOfWords());
   });
 
   for (const [name, tries] of Object.entries(GOES_ON)) {

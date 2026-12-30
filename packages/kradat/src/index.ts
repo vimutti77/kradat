@@ -228,6 +228,7 @@ export {
   type TableCell,
   type TableColumn,
   type TableLayout,
+  type TableLine,
   type DrawTableOptions,
   type PlacedTable,
   type TableRest,

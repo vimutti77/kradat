@@ -33,6 +33,7 @@ export const decoration = (
 ): Group => ({
   ...{ target, matrix, area },
   ...{ tag: undefined, layers: [], links: [], extent: undefined, frame: undefined },
+  space: undefined,
 });
 
 /**
@@ -110,13 +111,59 @@ export function takeSpace({ group }: Canvas, box: Box, matrix = group?.matrix): 
   extent.height = Math.max(extent.height, y + height);
 }
 
-/** How far a drawing goes, without a trace of it. */
-export function measure<T extends Canvas>(canvas: T, draw: (canvas: T) => void): Extent {
+/**
+ * How far a drawing goes, without a trace of it.
+ *
+ * @param width How wide the cell is that it is for, if somebody knows it already
+ */
+export function measure<T extends Canvas>(
+  canvas: T,
+  draw: (canvas: T) => void,
+  width?: number,
+): Extent {
   const extent = { width: 0, height: 0 };
 
-  canvas.context.try(() => drawNowhere(canvas, draw, extent));
+  canvas.context.try(() =>
+    drawNowhere(
+      canvas,
+      on => (width === undefined ? draw(on) : drawInside(on, width, draw)),
+      extent,
+    ),
+  );
 
   return extent;
+}
+
+/** Draw in a cell, so that everything knows how wide it is. */
+export function drawInside<T extends Canvas>(
+  canvas: T,
+  width: number,
+  draw: (canvas: T) => void,
+): void {
+  const { group } = canvas;
+
+  if (group) {
+    canvas.group = { ...group, space: { matrix: group.matrix, width } };
+  }
+
+  try {
+    draw(canvas);
+  } finally {
+    canvas.group = group;
+  }
+}
+
+/** How much space there is from a position to the right side of the page, or of the cell. Infinite if it is turned. */
+export function spaceRightOf({ group, width }: Canvas, x: number): number {
+  const space = group?.space ?? { matrix: Matrix.identity, width };
+  const toSpace = space.matrix.inverse;
+  const matrix = toSpace && (group?.matrix ?? Matrix.identity).then(toSpace);
+
+  if (!matrix || !(matrix.a > 0) || Math.abs(matrix.b) > 1e-9 || Math.abs(matrix.c) > 1e-9) {
+    return Infinity;
+  }
+
+  return (space.width - matrix.e) / matrix.a - x;
 }
 
 /** Run what draws a group that has no place, or none yet, because it can do more than that. */

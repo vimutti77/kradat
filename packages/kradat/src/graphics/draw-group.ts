@@ -118,6 +118,7 @@ function drawAs<T extends Canvas>(
     area: above?.area,
     extent,
     frame: extent && frame ? frameOf(canvas, inner.applyToBox(frame.box)) : above?.frame,
+    space: above?.space,
   };
 
   try {

@@ -883,7 +883,7 @@ describe("Tags of tables", () => {
         ],
         ...AT,
       },
-      { lines: "none" },
+      { lines: false },
     );
 
     // Once, although they were drawn before to know how high they are
@@ -900,7 +900,7 @@ describe("Tags of tables", () => {
 
   it("go on on the next page, where nobody hears the head again", () => {
     const { pdf, page } = newDocument();
-    const options = { width: 60, height: 60, head: [["Name"]], lines: "none" as const };
+    const options = { width: 60, height: 60, head: [["Name"]], lines: false as const };
     let { rest } = drawTable(
       page,
       { rows: [["One two three four five six seven"], ["End"]], ...AT },
@@ -938,7 +938,7 @@ describe("Tags of tables", () => {
       },
       {
         ...options,
-        lines: "none",
+        lines: false,
       },
     );
 
@@ -947,7 +947,7 @@ describe("Tags of tables", () => {
       { rows: table.rest!, ...AT },
       {
         ...options,
-        lines: "none",
+        lines: false,
       },
     );
 
@@ -962,7 +962,7 @@ describe("Tags of tables", () => {
 
   it("stay the same if there is a page without space in the middle of a row", () => {
     const { pdf, page } = newDocument();
-    const options = { size: 10, lineHeight: 1, padding: 0, lines: "none" } as const;
+    const options = { size: 10, lineHeight: 1, padding: 0, lines: false } as const;
     let { rest } = drawTable(
       page,
       { rows: [["a\nb\nc", "d"], ["e"]], ...AT },
@@ -1007,18 +1007,14 @@ describe("Tags of tables", () => {
 
     drawGroup(page, { tag: "Table" }, group => {
       drawText(group, { text: "Prices", ...AT }, { tag: "Caption" });
-      drawTable(group, { rows: [["Tea"]], ...AT }, { lines: "none" });
+      drawTable(group, { rows: [["Tea"]], ...AT }, { lines: false });
     });
     drawTable(
       page,
       { rows: [["Cake"]], ...AT },
-      { tag: addTag(addTag(pdf.tags, "Sect"), "Table"), lines: "none" },
+      { tag: addTag(addTag(pdf.tags, "Sect"), "Table"), lines: false },
     );
-    drawTable(
-      page,
-      { rows: [["Only to have a place"]], ...AT },
-      { tag: "Artifact", lines: "none" },
-    );
+    drawTable(page, { rows: [["Only to have a place"]], ...AT }, { tag: "Artifact", lines: false });
     drawTable(createStamp(pdf, SIZE), { rows: [["Stamp"]], ...AT });
 
     expect(tagsOf(pdf)).toEqual([

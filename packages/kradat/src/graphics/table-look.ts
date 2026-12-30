@@ -4,30 +4,34 @@ import type { Reporter } from "../syntax/errors";
 import type { Canvas } from "./canvas";
 import { type Color, colorOf } from "./color";
 import { drawGroup } from "./draw-group";
-import { drawPath, drawRectangle } from "./draw-shapes";
+import { drawRectangle } from "./draw-shapes";
 import { drawText } from "./draw-text";
 import { type Gradient, isGradient } from "./gradient";
 import type { Box, Point } from "./matrix";
+import { drawInside } from "./paint";
 import type { DrawTableOptions, TableLayout } from "./table";
-import { type CellContent, sum } from "./table-cells";
+import { type CellContent, type Cells, sum } from "./table-cells";
+import { drawLines } from "./table-lines";
 import type { PdfTag, Tag } from "./tags";
-import { strokeOf } from "./values";
 
 /** A row that has its place */
 export interface DrawnRow {
   contents: readonly CellContent[];
   y: number;
   height: number;
-  isHead: boolean;
+  part: TablePart;
   isStriped: boolean;
 }
+
+/** Where a row is: above the others on each page, one of them, or at the end */
+export type TablePart = "head" | "body" | "foot";
 
 /** What the rows of a page have in common */
 interface Look {
   columns: TableLayout["columns"];
   /** Those of the cells. Others are decoration */
   tags: ReadonlyMap<CellContent, PdfTag>;
-  padding: Point;
+  cells: Pick<Cells, "padding" | "line">;
   options: DrawTableOptions;
 }
 
@@ -45,15 +49,14 @@ export function drawRows(
   look: Look,
   reporter: Reporter,
 ): void {
-  const { columns, options } = look;
+  const { cells, columns, options } = look;
 
   if (rows.length === 0 || columns.length === 0) {
     return;
   }
 
-  const { lines = "grid", stroke = "#ccc", strokeWidth = 0.5 } = options;
-  const valid = (color: Color | Gradient) => (isGradient(color) ? color : colorOf(color, reporter));
-  const stripe = options.stripe && valid(options.stripe);
+  const { stripe: given } = options;
+  const stripe = given && !isGradient(given) ? colorOf(given, reporter) : given;
   const areas = areasOf(rows, columns.length, stripe);
 
   drawFills(canvas, areas, rows, columns);
@@ -67,14 +70,12 @@ export function drawRows(
     }
   }
 
-  const path = lines === "none" ? "" : pathOf(areas, rows, columns, lines === "grid");
-
-  if (path) {
-    drawPath(canvas, path, {
-      ...{ stroke: valid(stroke), strokeWidth: strokeOf({ strokeWidth }, reporter).strokeWidth },
-      tag: "Artifact",
-    });
-  }
+  drawLines(
+    canvas,
+    areas.map(row => row.map(({ content }) => content)),
+    { rows, columns, lines: options.lines, usual: cells.line },
+    reporter,
+  );
 }
 
 /** Find out which cell is where, for each column of each row. */
@@ -144,7 +145,7 @@ function drawContent(
   canvas: Canvas,
   content: CellContent,
   box: Box,
-  { padding, tags }: Look,
+  { cells: { padding }, tags }: Look,
 ): void {
   const { drawing, layout, verticalAlign = "top" } = content;
   const tag: Tag = tags.get(content) ?? "Artifact";
@@ -156,77 +157,14 @@ function drawContent(
   }
 
   if (drawing) {
-    drawGroup(canvas, place, group => drawing.draw(group, drawing.width));
+    drawGroup(canvas, place, group =>
+      drawInside(group, drawing.width, on => drawing.draw(on, drawing.width)),
+    );
   }
 }
 
 /** How much of the free space is above */
 const PLACES = { top: 0, middle: 0.5, bottom: 1 };
-
-/** The lines between the rows, or around all cells. No line goes through a cell. */
-function pathOf(
-  areas: readonly Area[][],
-  rows: readonly DrawnRow[],
-  columns: TableLayout["columns"],
-  isGrid: boolean,
-): string {
-  const path: string[] = [];
-  const table = boxOf(rows, columns);
-
-  if (isGrid) {
-    const { x, y, width, height } = table;
-
-    path.push(`M ${x} ${y} h ${width} v ${height} h ${-width} Z`);
-  }
-
-  for (const [i, { y }] of rows.entries()) {
-    for (const [from, to] of i === 0
-      ? []
-      : runsOf(columns.length, column => isEdge(areas[i - 1][column], areas[i][column]))) {
-      const { x, width } = boxOf([], columns.slice(from, to));
-
-      path.push(`M ${x} ${y} h ${width}`);
-    }
-  }
-
-  for (let column = 1; isGrid && column < columns.length; column++) {
-    // Columns can go from right to left
-    const x = Math.max(columns[column - 1].x, columns[column].x);
-
-    for (const [from, to] of runsOf(rows.length, row =>
-      isEdge(areas[row][column - 1], areas[row][column]),
-    )) {
-      const { y, height } = boxOf(rows.slice(from, to), []);
-
-      path.push(`M ${x} ${y} v ${height}`);
-    }
-  }
-
-  return path.join(" ");
-}
-
-const isEdge = (a: Area, b: Area): boolean => a.content !== b.content;
-
-/** Where something is the case for several numbers in a row: the first one, and the one after the last. */
-function runsOf(count: number, isPart: (i: number) => boolean): Array<[from: number, to: number]> {
-  const runs: Array<[number, number]> = [];
-
-  for (let i = 0; i < count; i++) {
-    if (!isPart(i)) {
-      continue;
-    }
-
-    const last = runs.at(-1);
-
-    if (last?.[1] === i) {
-      last[1]++;
-    } else {
-      runs.push([i, i + 1]);
-    }
-  }
-
-  return runs;
-}
 
 /** The box that some rows and columns next to each other are in. */
 const boxOf = (rows: readonly DrawnRow[], columns: TableLayout["columns"]): Box => ({

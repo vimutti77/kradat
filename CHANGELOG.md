@@ -147,7 +147,8 @@ still change, and this says what you have to change then.
   `FitR`. Bookmarks of other programs that do so no longer show the whole page after documents were merged.
 - Links and bookmarks to a place with a number like `NaN` no longer make it impossible to save the document in production.
 - New: [`drawTable()`](docs/drawing.md#tables) draws tables, also over several pages, with cells over several
-  columns and rows, and pictures in them. Screen readers know what the cells are.
+  columns and rows, pictures in them, a `foot` for totals, and lines for each side of a cell. Screen readers know what the
+  cells are.
 - New: comments can be [lines, arrows, rectangles, ellipses, polygons and handwriting](docs/annotations.md#highlight-and-comment):
   `addLineAnnotation()` and others. `annotation.replies` has the answers to a comment.
 - New: a [reference](https://vimutti77.github.io/kradat/api/) of all functions and options, with their types
