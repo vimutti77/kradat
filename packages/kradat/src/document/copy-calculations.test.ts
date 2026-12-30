@@ -59,7 +59,7 @@ function calculated(pdf: PdfDocument): Record<string, string | undefined> {
 }
 
 /** Do something, and get the warnings as well */
-function withWarnings(run: (onError: (error: Error) => void) => PdfDocument) {
+function withWarnings(run: (onWarning: (error: Error) => void) => PdfDocument) {
   const warnings: string[] = [];
   const pdf = run(error => warnings.push(error.message));
 
@@ -77,8 +77,8 @@ describe("fields that are calculated", () => {
   });
 
   it("are made of the fields of their own document", () => {
-    const { fields, warnings } = withWarnings(onError =>
-      mergePdfs([order(), order(), order()], { onError }),
+    const { fields, warnings } = withWarnings(onWarning =>
+      mergePdfs([order(), order(), order()], { onWarning }),
     );
 
     expect(fields).toEqual({
@@ -102,8 +102,8 @@ describe("fields that are calculated", () => {
 
   it("keep their value if a field that they need was not taken", () => {
     // Without the first page, the total would be 0 as soon as somebody changes something
-    const { fields, warnings } = withWarnings(onError => {
-      const pdf = createPdf({ onError });
+    const { fields, warnings } = withWarnings(onWarning => {
+      const pdf = createPdf({ onWarning });
 
       addPagesFrom(pdf, order(SUM, { pages: 2 }), { pages: [1] });
       expect(readFormValues(pdf)).toEqual({ total: "3" });
@@ -118,16 +118,16 @@ describe("fields that are calculated", () => {
 
   it("stay with a script of their own only if nothing is different", () => {
     const own = 'event.value = this.getField("a").value * 2;';
-    const { fields, warnings } = withWarnings(onError =>
-      mergePdfs([cover(), order(own), order(own)], { onError }),
+    const { fields, warnings } = withWarnings(onWarning =>
+      mergePdfs([cover(), order(own), order(own)], { onWarning }),
     );
 
     // It would take the field of the first form
     expect(fields).toEqual({ total: own });
     expect(warnings).toEqual([warningFor("total (2)")]);
 
-    const partly = withWarnings(onError => {
-      const pdf = createPdf({ onError });
+    const partly = withWarnings(onWarning => {
+      const pdf = createPdf({ onWarning });
 
       addPagesFrom(pdf, order(own, { pages: 2 }), { pages: [1] });
 
@@ -144,8 +144,8 @@ describe("fields that are calculated", () => {
     const opening = "/OpenAction<</S/JavaScript/JS(function addAll\\(\\) {})>>";
 
     for (const more of [names, opening]) {
-      const { fields, warnings } = withWarnings(onError =>
-        mergePdfs([order(script, { more })], { onError }),
+      const { fields, warnings } = withWarnings(onWarning =>
+        mergePdfs([order(script, { more })], { onWarning }),
       );
 
       expect(fields).toEqual({});
