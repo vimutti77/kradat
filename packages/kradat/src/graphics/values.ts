@@ -201,14 +201,17 @@ export function targetOf(
   return undefined;
 }
 
-/** The same for a text, which does not need a link. In data, that can be null or an empty text */
+/** The same for a text, which does not need a link. Only `undefined` says that it has none. */
 export const linkOf = (link: LinkTarget | undefined, reporter: Reporter): LinkTarget | undefined =>
-  link ? targetOf(link, reporter) : undefined;
+  link === undefined ? undefined : targetOf(link, reporter);
 
-const isTarget = (target: LinkTarget | undefined): boolean =>
+/** Without TypeScript, it can be anything. An empty address would be a link that does nothing */
+const isTarget = (target: LinkTarget): boolean =>
   !!target &&
   typeof target === "object" &&
-  ("url" in target ? typeof target.url === "string" : target.page?.ref instanceof PdfRef);
+  ("url" in target
+    ? typeof target.url === "string" && target.url !== ""
+    : target.page?.ref instanceof PdfRef);
 
 /** A date that can be written. `new Date("")` is none. */
 export function dateOf(
