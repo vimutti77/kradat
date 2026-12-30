@@ -3,17 +3,16 @@ import { PdfName } from "../syntax/values";
 import type { Canvas, DrawGroupOptions } from "./canvas";
 import { ContentWriter, findNoPlace, PlaceError } from "./content";
 import { hasLayer } from "./layer-rules";
-import { type Box, intersect, Matrix } from "./matrix";
+import { type Box, Matrix } from "./matrix";
 import {
   addGroup,
   blendOf,
   decoration,
   drawNowhere,
+  keepLink,
   leaveOut,
   LEFT_OUT,
   newTarget,
-  NOWHERE,
-  placeLink,
   setState,
   tagFor,
 } from "./paint";
@@ -117,7 +116,7 @@ function drawAs<T extends Canvas>(
     links,
     area: above?.area,
     extent,
-    frame: extent && frame ? frameOf(canvas, inner.applyToBox(frame.box)) : above?.frame,
+    clips: [...(above?.clips ?? []), ...(frame ? [{ box: frame.box, matrix: inner }] : [])],
     space: above?.space,
   };
 
@@ -159,13 +158,8 @@ function drawAs<T extends Canvas>(
   }
 
   if (isMixed) {
-    links?.forEach(link => placeLink(canvas, link));
+    links?.forEach(link => keepLink(canvas, link));
   }
-}
-
-/** What can be seen of a box in the group that is drawn now */
-function frameOf({ group }: Canvas, box: Box): Box {
-  return (group?.frame ? intersect(box, group.frame) : box) ?? NOWHERE;
 }
 
 /** The outline of what a group shows. Undefined for all of it, if nobody can say what the outline is. */

@@ -2,7 +2,7 @@
 
 import { PdfError, wordOf } from "../syntax/errors";
 import { PdfDict, PdfName, type PdfRef, PdfStream } from "../syntax/values";
-import type { Canvas, DrawingTarget, DrawOptions, Extent, Group, PlacedLink } from "./canvas";
+import type { Canvas, Clip, DrawingTarget, DrawOptions, Extent, Group, PlacedLink } from "./canvas";
 import {
   BLEND_MODES,
   type BlendMode,
@@ -17,7 +17,7 @@ import { opacityOf } from "./values";
 
 export const LEFT_OUT = ". The drawing is left out";
 
-export const NOWHERE: Box = { x: 0, y: 0, width: 0, height: 0 };
+const NOWHERE: Box = { x: 0, y: 0, width: 0, height: 0 };
 
 export const newTarget = (): DrawingTarget => ({
   out: new ContentWriter(),
@@ -32,7 +32,7 @@ export const decoration = (
   area: Box | undefined,
 ): Group => ({
   ...{ target, matrix, area },
-  ...{ tag: undefined, layers: [], links: [], extent: undefined, frame: undefined },
+  ...{ tag: undefined, layers: [], links: [], extent: undefined, clips: [] },
   space: undefined,
 });
 
@@ -103,9 +103,9 @@ export function takeSpace({ group }: Canvas, box: Box, matrix = group?.matrix): 
     return;
   }
 
-  const { extent, frame } = group;
-  const placed = matrix.applyToBox(box);
-  const { x, y, width, height } = (frame ? intersect(placed, frame) : placed) ?? NOWHERE;
+  const { extent, clips } = group;
+  const { x, y, width, height } =
+    visiblePart(matrix.applyToBox(box), Matrix.identity, clips) ?? NOWHERE;
 
   extent.width = Math.max(extent.width, x + width);
   extent.height = Math.max(extent.height, y + height);
@@ -224,8 +224,42 @@ export function setState(
   }
 }
 
+/**
+ * What can be seen of a box, in its own units. Undefined if nothing can. It can be a little more than that if the box
+ * is turned and what cuts it off is not, or if that is the box around a path.
+ */
+function visiblePart(box: Box, matrix: Matrix, clips: readonly Clip[]): Box | undefined {
+  let part: Box | undefined = box;
+
+  for (const clip of clips) {
+    part =
+      part &&
+      matrix.inverse &&
+      intersect(part, clip.matrix.then(matrix.inverse).applyToBox(clip.box));
+  }
+
+  return part;
+}
+
+/**
+ * Add a link where it can be seen: viewers cut off its text, but would still let people click where nothing is.
+ *
+ * @param clips What cuts it off. Defaults to that of the group
+ */
+export function placeLink(
+  canvas: Canvas,
+  link: PlacedLink,
+  clips: readonly Clip[] = canvas.group?.clips ?? [],
+): void {
+  const box = visiblePart(link.box, link.matrix, clips);
+
+  if (box) {
+    keepLink(canvas, { ...link, box });
+  }
+}
+
 /** Add a link, or keep it until the group that it is in is there. */
-export function placeLink(canvas: Canvas, link: PlacedLink): void {
+export function keepLink(canvas: Canvas, link: PlacedLink): void {
   if (canvas.group?.links) {
     canvas.group.links.push(link);
   } else {

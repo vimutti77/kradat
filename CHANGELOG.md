@@ -219,6 +219,9 @@ still change, and this says what you have to change then.
 - Pages with a `UserUnit`, such as large plans, have the size that viewers show, and what you draw on them does too.
 - Going on with the `rest` of a text comes to an end, also if no page has space for even one line. There were new pages
   until no memory was left.
+- An address alone as a link, such as `link: "https://…"`, no longer stops production. The text is there without a link,
+  and the error says how to write it. It is the same for `addLink()`, bookmarks and buttons.
+- Links end where a `clip` or the edge of a stamp cuts off their text. People could click on them where they saw nothing.
 - A link that a stamp gets later is no longer in the corner of a page if the drawing with the stamp was left out.
 - Lines with a gradient are as wide in Chrome as in other viewers, also around an area or letters with one color. Only their
   outer half was there.

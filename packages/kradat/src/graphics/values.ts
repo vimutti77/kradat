@@ -1,6 +1,8 @@
 /** What takes the place of values that cannot be. They often come from data, so production goes on. */
 
+import type { LinkTarget } from "../annotations/target";
 import { type Reporter, reportValue, wordOf, type Words } from "../syntax/errors";
+import { PdfRef } from "../syntax/values";
 import type { Canvas, DrawPathOptions, PictureOptions, Place, StrokeOptions } from "./canvas";
 import { type Color, colorOf } from "./color";
 import { type Gradient, isGradient } from "./gradient";
@@ -72,6 +74,7 @@ export const textStyleOf = <T extends TextStyle>(style: T, reporter: Reporter): 
   outline: style.outline && strokeOf(style.outline, reporter),
   letterSpacing: textNumberOf(style.letterSpacing, "letterSpacing", reporter),
   rise: textNumberOf(style.rise, "rise", reporter),
+  link: linkOf(style.link, reporter),
 });
 
 /**
@@ -178,6 +181,37 @@ export function textNumberOf(
 
   return undefined;
 }
+
+/** Where something leads to. Undefined for what is no such place, such as the address alone. */
+export function targetOf(
+  target: LinkTarget,
+  reporter: Reporter,
+  outcome = ". It is as without it",
+): LinkTarget | undefined {
+  if (isTarget(target)) {
+    return target;
+  }
+
+  reportValue(
+    reporter,
+    'Not a place to lead to: it has to be like { url: "https://…" } or { page: pdf.pages[0] }',
+    outcome,
+  );
+
+  return undefined;
+}
+
+/** The same for a text, which does not need a link. Only `undefined` says that it has none. */
+export const linkOf = (link: LinkTarget | undefined, reporter: Reporter): LinkTarget | undefined =>
+  link === undefined ? undefined : targetOf(link, reporter);
+
+/** Without TypeScript, it can be anything. An empty address would be a link that does nothing */
+const isTarget = (target: LinkTarget): boolean =>
+  !!target &&
+  typeof target === "object" &&
+  ("url" in target
+    ? typeof target.url === "string" && target.url !== ""
+    : target.page?.ref instanceof PdfRef);
 
 /** A date that can be written. `new Date("")` is none. */
 export function dateOf(
