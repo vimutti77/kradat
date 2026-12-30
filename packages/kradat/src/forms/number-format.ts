@@ -3,6 +3,8 @@
  * calls a function of Acrobat. The script does not run here, but these calls are known.
  */
 
+import { unquote } from "./scripts";
+
 /** The signs for thousands and decimals, by the number that the scripts have for them */
 const SIGNS: ReadonlyArray<readonly [thousands: string, decimals: string]> = [
   [",", "."],
@@ -26,23 +28,14 @@ export interface ShownNumber {
  * number.
  */
 export function formatNumber(value: string, script: string): ShownNumber | undefined {
-  const [, kind, list] =
-    (script.length < 1000 && /^\s*AF(Number|Percent)_Format\s*\(([^]*)\)[\s;]*$/.exec(script)) ||
-    [];
-
-  if (!kind) {
-    return undefined;
-  }
-
-  const options = readList(list);
-  const number = (i: number) => Math.trunc(Number(options[i])) || 0;
-  const [thousands, point] = SIGNS[number(1)] ?? SIGNS[0];
-  const isPercent = kind === "Percent";
-  const found = readNumber(value, thousands);
+  const format = readFormat(script);
+  const found = format && readNumber(value, format.thousands);
 
   if (!found) {
     return undefined;
   }
+
+  const { isPercent, options, number, thousands, point } = format;
 
   const digits = write(found, isPercent ? 2 : 0, Math.min(20, Math.max(0, number(0))));
   const [whole, decimals] = digits;
@@ -64,16 +57,40 @@ export function formatNumber(value: string, script: string): ShownNumber | undef
   };
 }
 
+/**
+ * The number as the scripts of viewers read it: without signs for thousands, and with a point.
+ * They take `1,234.50` for 1.234, and add that up. Undefined as for `formatNumber()`.
+ */
+export function plainNumber(value: string, script: string): string | undefined {
+  const format = readFormat(script);
+  const found = format && readNumber(value, format.thousands);
+
+  return (
+    found && (found.isNegative ? "-" : "") + found.whole + (found.decimals && `.${found.decimals}`)
+  );
+}
+
+/** What a script asks for. Undefined if it does not show numbers. */
+function readFormat(script: string) {
+  const [, kind, list] =
+    (script.length < 1000 && /^\s*AF(Number|Percent)_Format\s*\(([^]*)\)[\s;]*$/.exec(script)) ||
+    [];
+
+  if (!kind) {
+    return undefined;
+  }
+
+  const options = readList(list);
+  const number = (i: number) => Math.trunc(Number(options[i])) || 0;
+  const [thousands, point] = SIGNS[number(1)] ?? SIGNS[0];
+
+  return { isPercent: kind === "Percent", options, number, thousands, point };
+}
+
 /** The values between the brackets of a call. */
 function readList(text: string): string[] {
   return (text.match(/"(?:[^"\\]|\\[^])*"|'(?:[^'\\]|\\[^])*'|[^\s,"']+/g) ?? []).map(item =>
-    /^["']/.test(item)
-      ? item
-          .slice(1, -1)
-          .replace(/\\(?:u([\da-f]{4})|x([\da-f]{2})|([^]))/gi, (_, long, short, char) =>
-            char === undefined ? String.fromCharCode(Number.parseInt(long ?? short, 16)) : char,
-          )
-      : item,
+    /^["']/.test(item) ? unquote(item) : item,
   );
 }
 
