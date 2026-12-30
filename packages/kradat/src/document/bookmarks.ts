@@ -65,6 +65,14 @@ export function addBookmark(
   title: string,
   options: AddBookmarkOptions = {},
 ): PdfBookmark {
+  if (parent instanceof PdfBookmark && !isThere(parent)) {
+    reportValue(
+      parent.context,
+      `"${parent.title}" is not in the document anymore, so nothing can be below it`,
+      ". The new one is not in the document either",
+    );
+  }
+
   const level = parent instanceof PdfBookmark ? levelOf(parent) : topOf(parent);
   const { context, dict } = level;
   const {
@@ -151,8 +159,36 @@ export function removeBookmark(pdf: PdfDocument, bookmark: PdfBookmark): void {
   changeCount(parent, -1 - Math.max(0, dict.number("Count") ?? 0));
 }
 
+/**
+ * Whether a bookmark is in the document, and not only below one that was removed. If somebody has changed the
+ * dictionaries since it was found, this finds its new place.
+ */
+function isThere(bookmark: PdfBookmark): boolean {
+  const { context } = bookmark;
+  const catalog = context.objects.trailer.dict("Root");
+  const top = catalog?.dict("Outlines");
+  let level = levelOf(bookmark);
+
+  while (level.parent && placeOf(level.dict, level.parent.dict)) {
+    level = level.parent;
+  }
+
+  // This is so in nearly all cases, and quick to see
+  if (level.dict === top) {
+    return true;
+  }
+
+  const all = new Set(catalog && top ? childrenOf(topOf({ catalog, context })) : []);
+
+  for (const other of all) {
+    other.children.forEach(child => all.add(child));
+  }
+
+  return all.has(bookmark);
+}
+
 /** What the bookmarks of a document hang on. */
-function topOf({ catalog, context }: PdfDocument): Level {
+function topOf({ catalog, context }: Pick<PdfDocument, "catalog" | "context">): Level {
   let dict = catalog.dict("Outlines");
 
   if (!dict) {

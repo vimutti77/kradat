@@ -27,8 +27,8 @@ export interface AnnotationOptions {
 type Kind<T extends PdfAnnotation> = new (page: PdfPage, dict: PdfDict) => T;
 
 /**
- * Make an annotation, and put it on the page. If something is wrong with its place, and that is no reason
- * to stop, it is not there.
+ * Make an annotation, and put it on the page. If something is wrong with its place or the page, and that is no
+ * reason to stop, it is not there.
  *
  * @param complete Gives it what it has besides. Not called for one without a place
  */
@@ -44,7 +44,14 @@ export function addAnnotation<T extends PdfAnnotation>(
   const { context } = page;
   const dict = new PdfDict({ Type: PdfName.of("Annot"), Subtype: PdfName.of(type) });
   const annotation = new Kind(page, dict);
-  const box = place instanceof PdfError ? place : checkPlace(place);
+  const box = page.isRemoved
+    ? new PdfError(
+        "invalid-use",
+        "The page is not in the document anymore, so nothing can be on it",
+      )
+    : place instanceof PdfError
+      ? place
+      : checkPlace(place);
 
   if (box instanceof PdfError) {
     context.report(box, [box.message], ". It is not added to the page");

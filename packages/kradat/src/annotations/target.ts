@@ -41,7 +41,7 @@ export function actionTo(
   context: Context,
   outcome?: string,
 ): PdfDict | undefined {
-  const usable = targetOf(target, context, outcome);
+  const usable = usableTarget(target, context, outcome);
 
   if (!usable) {
     return undefined;
@@ -54,7 +54,7 @@ export function actionTo(
 
 /** Let a link or a bookmark lead to a target. It stays as it is with what is no target. */
 export function setTarget(dict: PdfDict, target: LinkTarget, context: Context): void {
-  const usable = targetOf(target, context);
+  const usable = usableTarget(target, context);
 
   if (!usable) {
     return;
@@ -69,12 +69,35 @@ export function setTarget(dict: PdfDict, target: LinkTarget, context: Context): 
   }
 }
 
-/** What cannot be is left out: no document with such numbers can be saved. */
-function writePlace(place: Destination, context: Context): PdfValue[] {
-  if (place.page.ref.document !== context.objects) {
+/** A target that is there. Undefined for others. */
+function usableTarget(
+  target: LinkTarget,
+  context: Context,
+  outcome = ". It is as without it",
+): LinkTarget | undefined {
+  const usable = targetOf(target, context, outcome);
+
+  if (!usable || "url" in usable) {
+    return usable;
+  }
+
+  const { page } = usable;
+
+  if (page.ref.document !== context.objects) {
     throw new PdfError("foreign-object", "The page that it leads to belongs to another document");
   }
 
+  if (page.isRemoved) {
+    reportValue(context, "The page that it leads to is not in the document anymore", outcome);
+
+    return undefined;
+  }
+
+  return usable;
+}
+
+/** What cannot be is left out: no document with such numbers can be saved. */
+function writePlace(place: Destination, context: Context): PdfValue[] {
   const usable = { ...place, fit: wordOf(FITS, place.fit, "fit of a place", context) };
 
   for (const name of NUMBERS) {

@@ -19,7 +19,7 @@ import {
   removeBookmark,
   setBookmarkTarget,
 } from "./bookmarks";
-import { createPdf } from "./create";
+import { createPdf, type CreatePdfOptions } from "./create";
 import type { PdfDocument } from "./document";
 import { drawPage } from "./draw-page";
 import { addLayer, getLayer, getLayers } from "./layers";
@@ -32,8 +32,8 @@ const reload = (pdf: PdfDocument): PdfDocument => loadPdf(savePdf(pdf));
 
 const pageSize = { width: 200, height: 100 };
 
-function withPages(count: number): PdfDocument {
-  const pdf = createPdf();
+function withPages(count: number, options?: CreatePdfOptions): PdfDocument {
+  const pdf = createPdf(options);
 
   for (let i = 0; i < count; i++) {
     addPage(pdf, { size: pageSize });
@@ -461,7 +461,8 @@ describe("bookmarks", () => {
 
   // It took those beside it out of the list as well, and counted what nobody saw anymore
   it("can be removed again without a change, but only from their own document", () => {
-    const pdf = withPages(1);
+    const told: string[] = [];
+    const pdf = withPages(1, { onError: ({ message }) => told.push(message) });
     const [a, b, c] = ["a", "b", "c"].map(title => addBookmark(pdf, title));
     const inside = addBookmark(b, "b1");
     const tree = () => titles(getBookmarks(reload(pdf)));
@@ -476,6 +477,7 @@ describe("bookmarks", () => {
     addBookmark(b, "b2");
     b.open = false;
     expect([tree(), count()]).toEqual(["a d c", 3]);
+    expect(told).toEqual(['"b" is not in the document anymore, so nothing can be below it']);
 
     const other = withPages(1);
 

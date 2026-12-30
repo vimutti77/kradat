@@ -3,6 +3,15 @@
 What is new in each version, for all packages. They always have the same version. Until version 1.0, the API can
 still change, and this says what you have to change then.
 
+## Unreleased
+
+### Fixed
+
+- Kradat says so if something is lost because a page or a bookmark was removed before: comments and links on such a page,
+  links and bookmarks that lead to it, and bookmarks below a removed one. That was silent. These are errors in development, and
+  warnings in production. Drawings on such a page are always only a warning, because `drawPage()` can still draw the page.
+- What is drawn with a tag on a page that was removed leaves no empty tag in the document anymore.
+
 ## 0.4.0
 
 What was still named or done differently from everything else of its kind is alike now, so that version 1.0 does not have to

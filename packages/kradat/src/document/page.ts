@@ -3,7 +3,7 @@ import type { PdfAnnotation } from "../annotations/annotation";
 import { Canvas, type DrawingTarget, type PlacedLink } from "../graphics/canvas";
 import { type Box, boxFromArray, boxToArray, intersect, Matrix, toBox } from "../graphics/matrix";
 import type { WalkOptions } from "../graphics/walk-content";
-import { type Reporter, reportValue } from "../syntax/errors";
+import { PdfError, type Reporter, reportValue } from "../syntax/errors";
 import { PdfDict, PdfName, type PdfRef } from "../syntax/values";
 import { quadsOf } from "../text/page-text";
 import type { DocumentContext } from "./context";
@@ -47,6 +47,8 @@ export class PdfPage extends Canvas {
   private back: Canvas | undefined;
   /** @internal The annotations as callers have them, so that each is always the same object */
   readonly known = new WeakMap<PdfDict, PdfAnnotation>();
+  /** Whether somebody heard that nobody sees what is drawn on it */
+  private isTold = false;
   /** @internal This page as an object in documents that it was drawn in */
   forms = new WeakMap<DocumentContext, { ref: PdfRef; revision: number }>();
 
@@ -178,6 +180,11 @@ export class PdfPage extends Canvas {
     }
   }
 
+  /** @internal Whether it is not in the document anymore. Damaged files can have a page twice, and one is still there then */
+  get isRemoved(): boolean {
+    return this.ref.value === null;
+  }
+
   /** @internal The content, also with what was drawn a moment ago */
   get shownContent(): Uint8Array {
     this.context.settle();
@@ -236,6 +243,10 @@ export class PdfPage extends Canvas {
 
   /** @internal */
   targetOn(side: "front" | "back"): DrawingTarget {
+    if (this.isRemoved) {
+      this.tellRemoved();
+    }
+
     return (this.content ??= new PageContent(this.entry, this.context)).target(side, this.matrix);
   }
 
@@ -243,6 +254,22 @@ export class PdfPage extends Canvas {
   restart(): void {
     this.content = undefined;
     this.forms = new WeakMap();
+  }
+
+  /** This can be meant so: `drawPage()` draws it on other pages, with what is drawn on it now. */
+  private tellRemoved(): void {
+    const { context } = this;
+
+    // Tags lead to pages of the document, and would stay without what they are for
+    context.tags?.removed();
+
+    if (!this.isTold) {
+      const message =
+        "The page is not in the document anymore, so what is drawn on it is only where drawPage() draws the page";
+
+      this.isTold = true;
+      context.warn(new PdfError("invalid-use", message), [message]);
+    }
   }
 
   /** How many points a unit of the page is. Plans have large ones, because a page can only have 14400 (8.3.2.3) */
