@@ -88,15 +88,33 @@ const first = addPage(pdf);
 pdf.pageLabels = [...pdf.pageLabels, { from: pdf.pages.indexOf(first), prefix: "B-" }]; // …, B-1
 ```
 
-When you add, move or remove pages, the part that they are in gets longer or shorter, and all numbers stay in
-order. Where a part begins, a new page becomes the first one of it. It can also go on with the part in front:
+When you add a page, all others keep their numbers, because these can be printed on them. The new page goes on from the one
+in front of it. With `shiftPageLabels`, it takes the number of the page that was there, and all behind it go up by one:
 
 ```ts
 const pdf = loadPdf(file);
 
 pdf.pageLabels = [{ from: 0, style: "LowerRoman" }, { from: 1 }]; // i, 1, 2
 
-addPage(pdf, { at: 1, continuePageLabels: true }); // i, ii, 1, 2, and not i, 1, 2, 3
+addPage(pdf, { at: 1 }); // i, ii, 1, 2
+addPage(pdf, { at: 3, shiftPageLabels: true }); // i, ii, 1, 2, 3
+```
+
+If you did not number the pages, and the file does not do so either, they are always counted 1, 2, 3. When you move or
+remove a page, those of the same part are counted anew. To remove pages and keep the numbers of the others, take the
+others with `extractPages()`.
+
+A cover in front of all pages is "1", and the others stay as they are. It can also have a name, or no number:
+
+```ts
+const pdf = loadPdf(file);
+
+addPage(pdf, { at: 0 });
+
+pdf.pageLabels = [
+  { from: 0, style: "None", prefix: "Cover" },
+  { from: 1, style: "LowerRoman" }, // i, ii, iii, …
+];
 ```
 
 Pages of another document keep the numbers that they had there, if one of the two documents has others than
@@ -324,6 +342,7 @@ of one that cannot be:
 | An image or an [SVG file](drawing.md#svg-files) that is damaged     | An empty space                          |
 | The size of a [pattern](drawing.md#patterns)                        | An area without it                      |
 | A position that is no number, or a shape without enough points      | It is left out                          |
+| Numbers for a page that does not exist, or for the same one twice   | They are left out                       |
 | The `searchEffortLimit` for columns                                 | 50,000                                  |
 
 ## Show it on a web page

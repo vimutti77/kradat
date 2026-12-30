@@ -60,7 +60,7 @@ The `permissions` are `print`, `printHighQuality`, `modify`, `copy`, `annotate`,
 |                                       | What it does                                                                                  |
 | ------------------------------------- | --------------------------------------------------------------------------------------------- |
 | `pdf.pages`                           | All pages                                                                                     |
-| `addPage(pdf)`                        | Add an empty page. Options: `size`, `landscape`, `rotation`, `at`, `continuePageLabels`       |
+| `addPage(pdf)`                        | Add an empty page. Options: `size`, `landscape`, `rotation`, `at`, `shiftPageLabels`          |
 | `removePage(page)`                    | Remove a page                                                                                 |
 | `movePage(page, to)`                  | Move a page. `to` is its new place in `pdf.pages`                                             |
 | `addPagesFrom(pdf, other)`            | Copy pages of another document. Options: `pages`, `at`, `bookmarks`, `continuePageLabels`     |
@@ -75,8 +75,8 @@ The `permissions` are `print`, `printHighQuality`, `modify`, `copy`, `annotate`,
 `renamedAttachments`, each with `from` and `to`.
 
 The `style` of numbers is `Decimal`, `LowerRoman`, `UpperRoman`, `LowerAlpha`, `UpperAlpha` or `None`. With
-`continuePageLabels: true`, new pages go on with the number of the page in front of them, also those of another
-document. With `keepPageLabels: false`, extracted pages are counted from 1.
+`continuePageLabels: true`, pages of another document go on with the number of the page in front of them. With
+`shiftPageLabels: true`, the numbers of the pages behind a new one go up by one, and without it, they stay. With `keepPageLabels: false`, extracted pages are counted from 1.
 
 A `size` is `a0` to `a6`, `b4`, `b5`, `letter`, `legal`, `tabloid`, or `{ width, height }`.
 
