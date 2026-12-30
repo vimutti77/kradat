@@ -3,7 +3,7 @@
 import { fontsFrom } from "../fonts/font";
 import { PdfError, type Reporter, reportValue, wordOf, type Words } from "../syntax/errors";
 import type { Canvas } from "./canvas";
-import { type Color, colorOf } from "./color";
+import type { Color } from "./color";
 import { type Gradient, isGradient } from "./gradient";
 import type { Point } from "./matrix";
 import { measure, spaceRightOf } from "./paint";
@@ -18,7 +18,7 @@ import {
   type TextStyle,
   widthOfText,
 } from "./text-layout";
-import { textSizeOf } from "./values";
+import { alignOf, fillOf, textStyleOf } from "./values";
 
 /** A cell in its place. Each column of a row has one, also where the table says nothing. */
 export interface PlacedCell {
@@ -230,7 +230,7 @@ function merge<T extends object>(first: T, ...styles: ReadonlyArray<Partial<T> |
   return merged;
 }
 
-const textStyleOf = (style: Omit<CellStyle, "lines">): TextStyle => {
+const textPartOf = (style: Omit<CellStyle, "lines">): TextStyle => {
   const { font, size, color, underline, strikethrough, letterSpacing, rise, features } = style;
 
   return { font, size, color, underline, strikethrough, letterSpacing, rise, features };
@@ -254,14 +254,11 @@ export class Cells {
     private readonly options: DrawTableOptions,
     private readonly reporter: Reporter,
   ) {
-    const { size = 12, verticalAlign, minHeight, padding = {} } = options;
+    const { verticalAlign, minHeight, padding = {} } = options;
     const { x = 6, y = 4 } = typeof padding === "number" ? { x: padding, y: padding } : padding;
 
     this.line = lineOfTable(options, reporter);
-    this.table = this.valid({
-      ...{ ...textStyleOf(options), size: textSizeOf(size, reporter) },
-      ...{ verticalAlign, minHeight },
-    });
+    this.table = this.valid({ ...textPartOf(options), verticalAlign, minHeight });
     this.padding = { x: this.paddingOf(x), y: this.paddingOf(y) };
   }
 
@@ -515,14 +512,12 @@ export class Cells {
     };
   }
 
-  /** A style without what cannot be. */
+  /** A style without what cannot be, so that the one of the column or the table counts for that. */
   private valid<T extends CellStyle>(
     style: T,
     reporter = this.reporter,
   ): Omit<T, "lines"> & { lines?: CellLines } {
-    const { color, fill, minHeight } = style;
-    const colorFor = (color: Color | Gradient | undefined) =>
-      color && !isGradient(color) ? colorOf(color, reporter) : color;
+    const { align, fill, minHeight } = style;
     const verticalAlign = wordOf(
       VERTICAL_ALIGNS,
       style.verticalAlign,
@@ -531,7 +526,8 @@ export class Cells {
     );
     const fonts = fontsFrom(style.font, reporter);
     const valid = {
-      ...{ ...style, color: colorFor(color), fill: colorFor(fill), verticalAlign },
+      ...{ ...textStyleOf(style, reporter), fill: fillOf(fill, reporter), verticalAlign },
+      align: alignOf(align, reporter),
       // Without one, the head has another font than the rows
       font: fonts.length > 0 ? fonts : undefined,
       lines: linesOfCell(style.lines, this.line, reporter),
@@ -541,11 +537,7 @@ export class Cells {
       return valid;
     }
 
-    reportValue(
-      reporter,
-      `A row of a table cannot be ${minHeight} high`,
-      ". It is as high as its cells need",
-    );
+    reportValue(reporter, `A row of a table cannot be ${minHeight} high`, ". It is as without it");
 
     return { ...valid, minHeight: undefined };
   }
@@ -559,7 +551,7 @@ export class Cells {
     }
 
     // The look of links comes before that of the table, but not before that of the cell
-    const own = { ...textStyleOf(this.valid(cell, reporter)), link };
+    const own = { ...textPartOf(this.valid(cell, reporter)), link };
 
     return (typeof text === "string" ? [text] : text).map(run =>
       typeof run === "string" ? { ...own, text: run } : merge({ ...own, text: run.text }, run),
@@ -569,7 +561,7 @@ export class Cells {
   private textOptions(look: ValidStyle) {
     const { lineHeight, direction, linkStyle } = this.options;
 
-    return { ...textStyleOf(look), lineHeight, direction, linkStyle };
+    return { ...textPartOf(look), lineHeight, direction, linkStyle };
   }
 
   private contextFor(reporter: Reporter): TextContext {

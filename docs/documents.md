@@ -356,7 +356,8 @@ of one that cannot be:
 | Parts of a color, or an `opacity`, that do not go from 0 to 1       | The nearest number                     |
 | The width of a line, or its dashes                                  | A line that is 1 wide, or without gaps |
 | A word that an option does not know, such as `align: "middle"`      | As without this option                 |
-| The size of a text, or a `width` below 0                            | 12, or lines that do not end           |
+| The `size`, `letterSpacing` or `rise` of a text                     | As without it                          |
+| A `width` of a text below 0                                         | Lines that do not end                  |
 | A font that is none                                                 | As without it                          |
 | The `width` of a table or a column that is no number, or too small  | As wide as the cells need              |
 | A `height` without space for a line or a row, also on the next page | One is drawn, and goes further down    |
@@ -371,6 +372,9 @@ of one that cannot be:
 | The size of the text in a form field                                | As without it                          |
 | What a button does                                                  | Nothing, or what it did before         |
 | The name of a new field or attachment, if it is taken               | One with a number, such as `a (2).txt` |
+
+In a part of a text, or in a cell of a table, it is as in what is around it: a part with the color `#red` has that of the
+whole text, and a cell that of its column or of the table.
 
 Some mistakes are always an error, because nobody would see in time what went wrong: a place for
 [`redact()`](#black-out-names-and-numbers) that is none, passwords, `permissions` and the `algorithm` of `protectPdf()`, the
