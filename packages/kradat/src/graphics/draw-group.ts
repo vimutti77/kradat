@@ -56,9 +56,9 @@ function drawAs<T extends Canvas>(
   const { x = 0, y = 0, rotate = 0, scale = 1, transform, opacity } = options;
   const { clip, mask, isolate = false, layer } = options;
   const matrix = (transform ?? Matrix.identity)
-    .then(Matrix.scale(scale))
-    .then(Matrix.rotate(rotate))
-    .then(Matrix.translate(x, y));
+    .andThen(Matrix.scale(scale))
+    .andThen(Matrix.rotate(rotate))
+    .andThen(Matrix.translate(x, y));
   const noPlace = findNoPlace(matrix.toArray());
 
   if (noPlace !== undefined) {
@@ -81,7 +81,7 @@ function drawAs<T extends Canvas>(
   const above = canvas.group;
   const target = canvas.current;
   const { out, resources } = target;
-  const inner = matrix.then(above?.matrix ?? Matrix.identity);
+  const inner = matrix.andThen(above?.matrix ?? Matrix.identity);
   const tag = tagFor(canvas, kind, target, options);
   const extent = above?.extent;
   // It is mixed as a whole, not each part of it with the ones below
@@ -108,7 +108,7 @@ function drawAs<T extends Canvas>(
 
   const inside = isMixed
     ? { ...newTarget(), marks: target.marks?.inside() }
-    : { ...target, matrix: matrix.then(target.matrix) };
+    : { ...target, matrix: matrix.andThen(target.matrix) };
 
   const links = isMixed ? [] : above?.links;
 

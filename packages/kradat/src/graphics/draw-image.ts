@@ -111,7 +111,7 @@ export function drawObject(
       out.op("re", x, y, width, height).op("W").op("n");
     }
 
-    out.transform(object.toUnit.then(new Matrix(box.width, 0, 0, box.height, box.x, box.y)));
+    out.transform(object.toUnit.andThen(new Matrix(box.width, 0, 0, box.height, box.x, box.y)));
     out.op("Do", `/${resources.nameOf("XObject", object.ref)}`);
 
     return shown;
@@ -124,8 +124,8 @@ export function drawObject(
 
   const layers = canvas.group?.layers ?? [];
   const toCanvas = Matrix.scale(box.width / object.width, box.height / object.height)
-    .then(Matrix.translate(box.x, box.y))
-    .then(matrix);
+    .andThen(Matrix.translate(box.x, box.y))
+    .andThen(matrix);
 
   // Now, because the group is another one when a stamp gets links later
   const clips = [
@@ -139,7 +139,7 @@ export function drawObject(
       canvas,
       {
         ...link,
-        matrix: link.matrix.then(toCanvas),
+        matrix: link.matrix.andThen(toCanvas),
         layers: [...layers, ...link.layers],
       },
       clips,

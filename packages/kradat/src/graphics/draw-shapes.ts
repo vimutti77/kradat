@@ -126,13 +126,13 @@ export function drawPath(canvas: Canvas, path: string, options: DrawPathOptions 
   const outline = outlineOf(canvas, textFrom(path, "path of a shape", canvas.context));
 
   paint(canvas, "shape", { ...options, x, y }, target => {
-    const matrix = Matrix.scale(scale).then(Matrix.translate(x, y));
+    const matrix = Matrix.scale(scale).andThen(Matrix.translate(x, y));
 
     if (x !== 0 || y !== 0 || scale !== 1) {
       target.out.transform(matrix);
     }
 
-    const inside = { ...target, matrix: matrix.then(target.matrix) };
+    const inside = { ...target, matrix: matrix.andThen(target.matrix) };
     const box = drawShape(canvas, inside, options, outline);
 
     return box && matrix.applyToBox(box);
@@ -275,7 +275,7 @@ function addPattern(
     return undefined;
   }
 
-  const matrix = Matrix.translate(shape.x + x, shape.y + y).then(toContent);
+  const matrix = Matrix.translate(shape.x + x, shape.y + y).andThen(toContent);
   const target = newTarget();
   const dict = patternDict(pattern, matrix, target.resources.dict);
   const above = canvas.group;

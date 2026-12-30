@@ -80,7 +80,7 @@ export function drawSvg(canvas: Canvas, svg: PlacedSvg, options: DrawSvgOptions 
     },
     group => {
       const { size } = file;
-      const transform = Matrix.scale(box.width / size.width, box.height / size.height).then(
+      const transform = Matrix.scale(box.width / size.width, box.height / size.height).andThen(
         Matrix.translate(box.x - x, box.y - y),
       );
 

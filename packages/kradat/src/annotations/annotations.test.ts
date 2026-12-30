@@ -463,7 +463,7 @@ describe("comments that are lines and shapes", () => {
     for (const end of ["ClosedArrow", "RClosedArrow"] as const) {
       for (let angle = 0; angle < 360; angle += 10) {
         const turn = Matrix.rotate(angle);
-        const to = turn.then(Matrix.translate(100, 50)).apply({ x: 0.1, y: 0 });
+        const to = turn.andThen(Matrix.translate(100, 50)).apply({ x: 0.1, y: 0 });
         const { box } = addLineAnnotation(page, { from, to }, { end });
 
         for (const [x, y] of [

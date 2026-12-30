@@ -262,7 +262,7 @@ function addShape(
       ...entries(),
     }),
     (look, { annotation: { dict }, box, opacity }) => {
-      const toLook = matrix.inverse?.then(Matrix.translate(-box.x, -box.y));
+      const toLook = matrix.inverse?.andThen(Matrix.translate(-box.x, -box.y));
       const draw = toLook && shapeOf(dict, toLook);
 
       if (draw) {

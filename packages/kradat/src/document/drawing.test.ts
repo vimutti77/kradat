@@ -89,7 +89,7 @@ const FADING: Gradient = { linear: ["#f00", { color: "#f00", opacity: 0 }] };
  */
 function endsIn(resources: PdfDict | undefined, start: Matrix): number[] {
   const pattern = resources?.dict("Pattern")?.dict("P1");
-  const matrix = Matrix.from(pattern?.numbers("Matrix"))?.then(start.inverse!);
+  const matrix = Matrix.from(pattern?.numbers("Matrix"))?.andThen(start.inverse!);
 
   return [0, 1]
     .map(x => matrix!.apply({ x, y: 0 }))

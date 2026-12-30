@@ -34,6 +34,8 @@ curly = "error"
 "oxc/*" = "off"
 "react/*" = "off"
 "unicorn/*" = "off"
+# A promise takes an object with `then` for another promise, and waits for it for ever
+"unicorn/no-thenable" = "error"
 
 "no-shadow" = "off"
 "no-underscore-dangle" = "off"

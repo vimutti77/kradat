@@ -68,7 +68,7 @@ export function textBoxOf(
         fill,
       });
 
-      drawGroup(canvas, { transform: transform.then(toPage) }, group => {
+      drawGroup(canvas, { transform: transform.andThen(toPage) }, group => {
         if (fill || line) {
           drawRectangle(
             group,

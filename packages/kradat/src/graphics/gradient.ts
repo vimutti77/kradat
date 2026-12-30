@@ -207,7 +207,7 @@ export class DocumentGradients {
    * @param area What can be seen of the content, in its own units
    */
   patternOf({ ref, matrix, mask }: PlacedGradient, toContent: Matrix, area: Box): PdfRef {
-    const placed = matrix.then(toContent);
+    const placed = matrix.andThen(toContent);
     const box = mask ? boxToArray(area) : [];
     const key = [ref.num, mask?.num, ...roundMatrix(placed), ...box].join(" ");
     let pattern = this.patterns.get(key);
@@ -369,7 +369,7 @@ export function gradientMatrix(gradient: Gradient, { x, y, width, height }: Box)
     // The smallest ellipse with the same proportions that has the corners in it
     const reach = gradient.to === "corners" ? Math.SQRT2 : 1;
 
-    return Matrix.scale((width / 2) * reach || 1, (height / 2) * reach || 1).then(middle);
+    return Matrix.scale((width / 2) * reach || 1, (height / 2) * reach || 1).andThen(middle);
   }
 
   const { angle = 180 } = gradient;
@@ -377,7 +377,7 @@ export function gradientMatrix(gradient: Gradient, { x, y, width, height }: Box)
   // So long that the corners have the first and the last color
   const length = Math.abs(width * turn.a) + Math.abs(height * turn.b) || 1;
 
-  return Matrix.translate(-0.5, 0).then(Matrix.scale(length)).then(turn).then(middle);
+  return Matrix.translate(-0.5, 0).andThen(Matrix.scale(length)).andThen(turn).andThen(middle);
 }
 
 /** A place with the same distance to those around it. The ones before are known already. */

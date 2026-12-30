@@ -9,7 +9,7 @@ import { type FlatCharstring, flattenCharstring } from "./charstring";
 import { type Encoding, namedEncoding } from "./encodings";
 import type { FontFile } from "./font-file";
 import { GlyphIndex } from "./glyph-index";
-import type { FontMetrics } from "./metrics";
+import type { FileMetrics } from "./metrics";
 
 /** Operators of dictionaries. The ones of two bytes have 0x0c00 added. */
 export const DictOp = {
@@ -255,7 +255,7 @@ export class CffFont implements FontFile {
     return (width === undefined ? group.defaultWidth : group.nominalWidth + width) * this.scale;
   }
 
-  get metrics(): FontMetrics {
+  get metrics(): FileMetrics {
     const { scale } = this;
     const box = this.top.get(DictOp.FontBBox)?.values ?? [];
     const [left = 0, bottom = 0, right = 0, top = 0] = box.map(value => value * scale);

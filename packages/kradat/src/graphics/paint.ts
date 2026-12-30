@@ -49,14 +49,16 @@ export function paint(
   const { x = 0, y = 0, rotate = 0 } = options;
   const { current, group } = canvas;
   const { marks, resources } = current;
-  const turn = Matrix.translate(-x, -y).then(Matrix.rotate(rotate)).then(Matrix.translate(x, y));
+  const turn = Matrix.translate(-x, -y)
+    .andThen(Matrix.rotate(rotate))
+    .andThen(Matrix.translate(x, y));
   // Most drawings are not turned, so this has to be quick
   const [toCanvas, toContent] = [group?.matrix ?? Matrix.identity, current.matrix];
-  const matrix = rotate === 0 ? toCanvas : turn.then(toCanvas);
+  const matrix = rotate === 0 ? toCanvas : turn.andThen(toCanvas);
   // What goes in front of a drawing with a tag says where it is, so that is written apart
   const out = marks ? new ContentWriter() : current.out;
   const { length } = out;
-  const target = { out, resources, matrix: rotate === 0 ? toContent : turn.then(toContent) };
+  const target = { out, resources, matrix: rotate === 0 ? toContent : turn.andThen(toContent) };
   let box: Box | undefined;
 
   try {
@@ -157,7 +159,7 @@ export function drawInside<T extends Canvas>(
 export function spaceRightOf({ group, width }: Canvas, x: number): number {
   const space = group?.space ?? { matrix: Matrix.identity, width };
   const toSpace = space.matrix.inverse;
-  const matrix = toSpace && (group?.matrix ?? Matrix.identity).then(toSpace);
+  const matrix = toSpace && (group?.matrix ?? Matrix.identity).andThen(toSpace);
 
   if (!matrix || !(matrix.a > 0) || Math.abs(matrix.b) > 1e-9 || Math.abs(matrix.c) > 1e-9) {
     return Infinity;
@@ -235,7 +237,7 @@ function visiblePart(box: Box, matrix: Matrix, clips: readonly Clip[]): Box | un
     part =
       part &&
       matrix.inverse &&
-      intersect(part, clip.matrix.then(matrix.inverse).applyToBox(clip.box));
+      intersect(part, clip.matrix.andThen(matrix.inverse).applyToBox(clip.box));
   }
 
   return part;
@@ -269,7 +271,7 @@ export function keepLink(canvas: Canvas, link: PlacedLink): void {
 
 /** From the units that the content which is written now starts with to those of the canvas. */
 export const contentToCanvas = ({ group, current }: Canvas): Matrix =>
-  (current.matrix.inverse ?? Matrix.identity).then(group?.matrix ?? Matrix.identity);
+  (current.matrix.inverse ?? Matrix.identity).andThen(group?.matrix ?? Matrix.identity);
 
 /** What can be seen of a canvas, in the units that the content which is written now starts with. */
 export function seenArea(canvas: Canvas): Box {

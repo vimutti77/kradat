@@ -8,7 +8,7 @@ import { type Encoding, namedEncoding } from "./encodings";
 import type { FontFile } from "./font-file";
 import { GlyphIndex } from "./glyph-index";
 import { readNames } from "./glyph-names";
-import type { FontMetrics } from "./metrics";
+import type { FileMetrics } from "./metrics";
 
 type Values = [
   ascent: number,
@@ -17,7 +17,7 @@ type Values = [
   xHeight: number,
   stemV: number,
   italicAngle: number,
-  bbox: FontMetrics["bbox"],
+  bbox: FileMetrics["bbox"],
 ];
 
 /** From one line to the next. The files do not say it, but fonts with the same letters do */
@@ -119,7 +119,7 @@ export function standardFont(name: StandardFontName): StandardFont {
 
 /** A standard font. Its glyphs are numbered in the order of Adobe's metrics files, from 1 on. */
 export class StandardFont implements FontFile {
-  readonly metrics: FontMetrics;
+  readonly metrics: FileMetrics;
   readonly encoding: Encoding;
   readonly glyphs: GlyphIndex;
   /** By glyph */

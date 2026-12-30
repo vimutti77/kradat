@@ -98,7 +98,7 @@ export class Matrix {
    *
    * @param next What to do after this one
    */
-  then(next: Matrix): Matrix {
+  andThen(next: Matrix): Matrix {
     return new Matrix(
       this.a * next.a + this.b * next.c,
       this.a * next.b + this.b * next.d,

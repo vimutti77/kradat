@@ -5,6 +5,13 @@ still change, and this says what you have to change then.
 
 ## Unreleased
 
+### What you have to change
+
+- `matrix.then(next)` is `matrix.andThen(next)`. Because of the old name, `await` took a `Matrix` for a promise, so an async
+  function that gives `page.matrix` never came to an end.
+- `font.metrics` has only what [the documentation](docs/api.md#fonts-images-and-measures) tells about: `ascent`, `descent`, `lineGap`, `capHeight`
+  and `xHeight`. The others were for the file that Kradat writes: `bbox`, `italicAngle`, `stemV` and `fixedPitch`.
+
 ### Fixed
 
 - Kradat says so if something is lost because a page or a bookmark was removed before: comments and links on such a page,

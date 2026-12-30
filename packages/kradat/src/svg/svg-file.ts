@@ -153,8 +153,8 @@ export function fitInto(viewBox: Box, area: Box, align = "xMidYMid"): Matrix {
   const [width, height] = isStretched ? [scaleX, scaleY] : [scale, scale];
 
   return Matrix.translate(-viewBox.x, -viewBox.y)
-    .then(Matrix.scale(width, height))
-    .then(
+    .andThen(Matrix.scale(width, height))
+    .andThen(
       Matrix.translate(
         area.x + (area.width - viewBox.width * width) * shares[x],
         area.y + (area.height - viewBox.height * height) * shares[y],

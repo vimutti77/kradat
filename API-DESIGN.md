@@ -40,6 +40,8 @@ Take the first that fits:
   `pdf.info.title` and `pdf.language` are no options of `setTargetStandards()`.
 - Nobody has to remember to call a function last. What can only be known when everything is drawn is set at any time, and
   `savePdf()` does it, as for `setTargetStandards()`. What was reached is a property, such as `pdf.standards`.
+- Nothing that callers get has a `then`: `await` takes it for a promise that never ends. So it is `matrix.andThen(next)`. The
+  linter finds it.
 - Nothing is global: no `extend()`, and importing something changes nothing.
 - Functions are synchronous, unless they have to wait for the network or Web Crypto.
 

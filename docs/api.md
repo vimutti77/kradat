@@ -454,11 +454,11 @@ buttons too. Options: `fontSize`, `color`, `align` and `tag`.
 | `getStandardFont(name)`          | One of the 14 standard fonts                                                                                                  |
 | `findMissingLetters(font, text)` | The letters of a text that it does not have                                                                                   |
 | `font.name`                      | Such as `NotoSans-Bold`                                                                                                       |
-| `font.metrics`                   | `ascent`, `descent`, `lineGap`, `capHeight`, `xHeight` and others, in 1/1000 of the size                                      |
+| `font.metrics`                   | `ascent`, `descent`, `lineGap`, `capHeight` and `xHeight`, in 1/1000 of the size                                              |
 | `font.bytes`                     | The font file. Also `subset`                                                                                                  |
 | `loadImage(file)`                | Read a JPEG or PNG file, to draw it often. A `PdfImage` has a `width` and a `height` in pixels, and `dpi` if the file says it |
 | `mm(10)`, `inch(1)`              | Turn millimeters and inches into points                                                                                       |
-| `Matrix`                         | For `transform` of a group: `translate()`, `scale()`, `rotate()`, `then()`, `inverse`, `apply()`, `applyToBox()`              |
+| `Matrix`                         | For `transform` of a group: `translate()`, `scale()`, `rotate()`, `andThen()`, `inverse`, `apply()`, `applyToBox()`           |
 
 The [standard fonts](drawing.md#standard-fonts) are `Helvetica`, `Helvetica-Bold`, `Helvetica-Oblique`,
 `Helvetica-BoldOblique`, `Times-Roman`, `Times-Bold`, `Times-Italic`, `Times-BoldItalic`, `Courier`,

@@ -59,7 +59,7 @@ export class PdfImage {
   /** @internal From the square that PDF draws images into to the one that is shown */
   get toUnit(): Matrix {
     // Images have their first row at the top, where y is 1
-    return new Matrix(1, 0, 0, -1, 0, 1).then(TURNS[(this.image.orientation ?? 1) - 1]);
+    return new Matrix(1, 0, 0, -1, 0, 1).andThen(TURNS[(this.image.orientation ?? 1) - 1]);
   }
 
   private get isTurned(): boolean {

@@ -1,6 +1,6 @@
 import type { PdfRef } from "../syntax/values";
 import type { FontFile } from "./font-file";
-import type { FontMetrics } from "./metrics";
+import type { FileMetrics } from "./metrics";
 import type { PdfFont } from "./read-font";
 
 /**
@@ -9,7 +9,7 @@ import type { PdfFont } from "./read-font";
  */
 export class ExistingFont implements FontFile {
   readonly name: string;
-  readonly metrics: FontMetrics;
+  readonly metrics: FileMetrics;
   readonly glyphCount: number;
   /** How many bytes the codes have */
   readonly codeSize: 1 | 2;

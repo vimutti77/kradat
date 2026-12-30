@@ -9,7 +9,7 @@ import { Binary } from "./binary";
 import { type Encoding, namedEncoding } from "./encodings";
 import type { FontFile } from "./font-file";
 import { GlyphIndex } from "./glyph-index";
-import type { FontMetrics } from "./metrics";
+import type { FileMetrics } from "./metrics";
 
 /** Keys for the encrypted part of the file, and for the outlines in it (chapter 7) */
 const FILE_KEY = 55665;
@@ -20,7 +20,7 @@ const EEXEC = Uint8Array.from("eexec", char => char.charCodeAt(0));
 export class Type1Font implements FontFile {
   readonly name: string;
   readonly encoding: Encoding;
-  readonly metrics: FontMetrics;
+  readonly metrics: FileMetrics;
 
   /** The outlines by the names of their glyphs */
   private readonly outlines: Map<string, Uint8Array>;

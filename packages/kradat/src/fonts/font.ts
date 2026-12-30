@@ -59,13 +59,10 @@ export class Font {
 
   /** Measures of the font, in thousandths of the font size. */
   get metrics(): FontMetrics {
-    const { metrics } = this.file;
+    const { ascent, descent, lineGap, capHeight, xHeight } = this.file.metrics;
 
     // All documents have the same standard fonts, so nobody may change how large the letters are
-    return (this.measures ??= Object.freeze({
-      ...metrics,
-      bbox: Object.freeze<FontMetrics["bbox"]>([...metrics.bbox]),
-    }));
+    return (this.measures ??= Object.freeze({ ascent, descent, lineGap, capHeight, xHeight }));
   }
 
   /**

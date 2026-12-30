@@ -41,7 +41,7 @@ export function drawPage(canvas: Canvas, page: PlacedPage, options: PictureOptio
       ref: formIn(canvas.context, source),
       width,
       height,
-      toUnit: (matrix.inverse ?? Matrix.identity).then(Matrix.scale(1 / width, 1 / height)),
+      toUnit: (matrix.inverse ?? Matrix.identity).andThen(Matrix.scale(1 / width, 1 / height)),
     },
     page,
     options,

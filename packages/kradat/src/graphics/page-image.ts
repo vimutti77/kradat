@@ -200,7 +200,7 @@ class ImageReader extends ContentWalker<State> {
     this.seen++;
 
     const { dict } = pattern;
-    const matrix = ownMatrix(pattern).then(this.origin);
+    const matrix = ownMatrix(pattern).andThen(this.origin);
     const clip = intersect(shape, state.clip);
     const back = matrix.inverse;
 
@@ -220,7 +220,7 @@ class ImageReader extends ContentWalker<State> {
       fill: dict.number("PaintType") === 2 ? fillOfPattern(state.fill) : BLACK,
       clip,
     };
-    this.readPart(pattern, resources, Matrix.translate(x, y).then(matrix));
+    this.readPart(pattern, resources, Matrix.translate(x, y).andThen(matrix));
     this.state = state;
 
     if (this.seen === seen) {

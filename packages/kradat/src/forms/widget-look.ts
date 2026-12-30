@@ -71,7 +71,7 @@ export function copyPicture(context: DocumentContext, widget: PdfDict, picture: 
   const drawing: Drawable = {
     ref: context.objects.refOf(picture) ?? context.objects.add(picture),
     ...{ width, height },
-    toUnit: upright.then(toUnitOf(box)),
+    toUnit: upright.andThen(toUnitOf(box)),
   };
   const look = drawWidget(context, frame, stamp => drawObject(stamp, drawing, { x: 0, y: 0 }));
 
@@ -81,8 +81,8 @@ export function copyPicture(context: DocumentContext, widget: PdfDict, picture: 
 /** From the units of a drawing to a square with the size 1, for which the way down is y. */
 const toUnitOf = ({ x, y, width, height }: Box): Matrix =>
   Matrix.translate(-x, -y)
-    .then(Matrix.scale(1 / width, -1 / height))
-    .then(Matrix.translate(0, 1));
+    .andThen(Matrix.scale(1 / width, -1 / height))
+    .andThen(Matrix.translate(0, 1));
 
 /**
  * Show other content in a field.

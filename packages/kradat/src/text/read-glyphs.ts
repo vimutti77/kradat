@@ -261,7 +261,7 @@ export class GlyphReader extends ContentWalker<State> {
   }
 
   private nextLine(x: number, y: number): void {
-    this.line = Matrix.translate(x, y).then(this.line);
+    this.line = Matrix.translate(x, y).andThen(this.line);
     this.text = this.line;
   }
 
@@ -272,7 +272,7 @@ export class GlyphReader extends ContentWalker<State> {
     this.distance += distance;
     this.text = (
       font?.vertical ? Matrix.translate(0, distance) : Matrix.translate(distance * scale, 0)
-    ).then(this.text);
+    ).andThen(this.text);
   }
 
   private show(value: PdfValue | undefined): void {
@@ -285,7 +285,7 @@ export class GlyphReader extends ContentWalker<State> {
     const { vertical } = font;
     const { isHidden } = this;
     // Within a string, the text only goes on along its line. All else is the same for each glyph
-    const toPage = this.text.then(matrix);
+    const toPage = this.text.andThen(matrix);
     const [rightX, rightY] = [toPage.a * size * scale, toPage.b * size * scale];
     const height = size * font.scale;
     const [topX, topY] = [toPage.c * height, toPage.d * height];

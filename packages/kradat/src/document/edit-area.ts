@@ -585,7 +585,7 @@ export class AreaEditor extends ContentEditor<AreaMark> {
   private get distanceInLine(): number | undefined {
     const { clip, line, text } = this;
     const { font, mode, scale, size } = this.state;
-    const { e, f } = line.inverse ? text.then(line.inverse) : { e: NaN, f: NaN };
+    const { e, f } = line.inverse ? text.andThen(line.inverse) : { e: NaN, f: NaN };
     const distance = font?.vertical ? f : e / scale;
 
     return mode < CLIPS && clip.isEmpty && !clip.isCut && size !== 0 && Number.isFinite(distance)
@@ -813,7 +813,7 @@ export class AreaEditor extends ContentEditor<AreaMark> {
   ): string | undefined {
     const { area, shared, level, cutPatterns } = this;
     const { dict } = pattern;
-    const matrix = (Matrix.from(dict.numbers("Matrix")) ?? Matrix.identity).then(this.base);
+    const matrix = (Matrix.from(dict.numbers("Matrix")) ?? Matrix.identity).andThen(this.base);
     const toPattern = matrix.inverse;
     const box = boxFromArray(dict.numbers("BBox"));
     const [stepX, stepY] = ["XStep", "YStep"].map(key => Math.abs(dict.number(key) ?? 0));
@@ -836,7 +836,7 @@ export class AreaEditor extends ContentEditor<AreaMark> {
     const tiles = rows
       .flatMap(row => columns.map(column => [column * stepX, row * stepY] as const))
       .filter(([dx, dy]) => {
-        const tile = Matrix.translate(dx, dy).then(matrix);
+        const tile = Matrix.translate(dx, dy).andThen(matrix);
 
         return area.region.touches(cornersOf(box).map(corner => tile.apply(corner)));
       });
@@ -857,7 +857,7 @@ export class AreaEditor extends ContentEditor<AreaMark> {
           level + 1,
           shared,
         );
-        const result = editor.apply(content, Matrix.translate(dx, dy).then(matrix), dict);
+        const result = editor.apply(content, Matrix.translate(dx, dy).andThen(matrix), dict);
 
         if (result) {
           ({ content, resources: own } = result);
@@ -1237,7 +1237,9 @@ export class AreaEditor extends ContentEditor<AreaMark> {
     const { area, shared, level } = this;
     const { dict } = form;
     const copy = new PdfStream(dict.clone(), new Uint8Array(0));
-    const matrix = (Matrix.from(dict.numbers("Matrix")) ?? Matrix.identity).then(this.state.matrix);
+    const matrix = (Matrix.from(dict.numbers("Matrix")) ?? Matrix.identity).andThen(
+      this.state.matrix,
+    );
     const box = boxFromArray(dict.numbers("BBox"));
 
     // Nobody sees what is outside of the box, but it can be copied. So this is only for what cannot be read
