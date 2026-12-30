@@ -1,14 +1,13 @@
 import type { Destination } from "../annotations/destination";
 import { destinationOf, setTarget, urlOf } from "../annotations/target";
 import { type Color, colorFrom, componentsOf } from "../graphics/color";
+import { PdfError, reportValue } from "../syntax/errors";
 import { PdfDict, PdfName, PdfString } from "../syntax/values";
 import type { DocumentContext } from "./context";
 import type { PdfDocument } from "./document";
 
 /** A bookmark leads to a place in the document, or to a web address. */
 export interface AddBookmarkOptions extends Partial<Destination> {
-  /** The text that viewers show */
-  title: string;
   /** The web address that it leads to, if it is not a `page` of the document */
   url?: string;
   /** Whether the text is bold. Defaults to false for new ones */
@@ -22,6 +21,9 @@ export interface AddBookmarkOptions extends Partial<Destination> {
   /** Put it in front of this one. Without it, it comes to the end */
   before?: PdfBookmark;
 }
+
+/** What can be changed later. The `title` and `open` of a bookmark can be set as they are. */
+export type SetBookmarkOptions = Omit<AddBookmarkOptions, "before" | "open">;
 
 /** What bookmarks hang on: the document, or another bookmark (12.3.3) */
 interface Level {
@@ -51,10 +53,15 @@ export const getBookmarks = (pdf: PdfDocument): PdfBookmark[] =>
  * Add a bookmark. It leads to a `page`, or to a `url`.
  *
  * @param parent The document, or the bookmark that it is below
+ * @param title The text that viewers show
+ *
+ * @example
+ * addBookmark(pdf, "Introduction", { page: pdf.pages[0] });
  */
 export function addBookmark(
   parent: PdfDocument | PdfBookmark,
-  { title, before, open = true, ...options }: AddBookmarkOptions,
+  title: string,
+  { before, open = true, ...options }: AddBookmarkOptions = {},
 ): PdfBookmark {
   const level = parent instanceof PdfBookmark ? parent : topOf(parent);
   const { context, dict } = level;
@@ -65,9 +72,19 @@ export function addBookmark(
   // First, so that nothing is left of it if there is an error
   setBookmark(bookmark, options);
 
+  const place = before && placeOf(before.dict, dict);
+
+  if (before && !place) {
+    reportValue(
+      context,
+      `"${before.title}" is not one of the bookmarks here, so nothing can be in front of it`,
+      ". The new one comes to the end",
+    );
+  }
+
   const ref = objects.add(item);
-  const next = before?.dict;
-  const previous = next ? next.dict("Prev") : dict.dict("Last");
+  const next = place && before?.dict;
+  const previous = place ? place.previous : dict.dict("Last");
 
   item.set("Prev", previous && objects.refOf(previous));
   item.set("Next", next && objects.refOf(next));
@@ -79,10 +96,7 @@ export function addBookmark(
 }
 
 /** Change where a bookmark leads to, or how it looks. What you leave out stays as it is. */
-export function setBookmark(
-  bookmark: PdfBookmark,
-  options: Omit<AddBookmarkOptions, "title" | "before" | "open">,
-): void {
+export function setBookmark(bookmark: PdfBookmark, options: SetBookmarkOptions = {}): void {
   const { page, x, y, width, height, fit, zoom, url, color } = options;
   const { dict, context } = bookmark;
 
@@ -106,11 +120,26 @@ export function setBookmark(
   }
 }
 
-/** Remove a bookmark, with those below it. */
-export function removeBookmark(bookmark: PdfBookmark): void {
+/**
+ * Remove a bookmark, with those below it. Nothing happens if it is not in the document anymore.
+ *
+ * @param bookmark One of this document, such as from `getBookmarks()`
+ */
+export function removeBookmark(pdf: PdfDocument, bookmark: PdfBookmark): void {
   const { dict, parent } = bookmark;
   const { objects } = bookmark.context;
-  const previous = dict.dict("Prev");
+
+  if (bookmark.context !== pdf.context) {
+    throw new PdfError("foreign-object", "The bookmark belongs to another document");
+  }
+
+  const place = placeOf(dict, parent.dict);
+
+  if (!place) {
+    return;
+  }
+
+  const { previous } = place;
   const next = dict.dict("Next");
 
   (previous ?? parent.dict).set(previous ? "Next" : "First", next && objects.refOf(next));
@@ -147,14 +176,49 @@ function childrenOf(level: Level): PdfBookmark[] {
   return [...found].map(item => new PdfBookmark(context, level, item));
 }
 
+/**
+ * What comes in front of a bookmark in its list. Undefined if it is not there, such as after it was
+ * removed: what it says about others is then no longer so.
+ */
+function placeOf(item: PdfDict, list: PdfDict): { previous: PdfDict | undefined } | undefined {
+  const said = item.dict("Prev");
+
+  // This is so in good files, and quick to see
+  if ((said ? said.dict("Next") : list.dict("First")) === item) {
+    return { previous: said };
+  }
+
+  const found = new Set<PdfDict>();
+  let previous: PdfDict | undefined;
+
+  for (let other = list.dict("First"); other && !found.has(other); other = other.dict("Next")) {
+    if (other === item) {
+      return { previous };
+    }
+
+    found.add(other);
+    previous = other;
+  }
+
+  return undefined;
+}
+
 /** Keep the number of bookmarks that can be seen, here and above (Table 152). */
-function changeCount({ dict, open, parent }: Level, change: number): void {
+function changeCount(level: Level, change: number): void {
+  const { dict, open } = level;
   const count = Math.abs(dict.number("Count") ?? 0) + change;
 
   // Negative if this one is closed: then nothing changes above
   dict.set("Count", (open ? count : -count) || undefined);
 
-  if (open && parent) {
+  if (open) {
+    changeAbove(level, change);
+  }
+}
+
+/** The same for what is above. Nothing there changes with a bookmark that was removed. */
+function changeAbove({ dict, parent }: Level, change: number): void {
+  if (parent && placeOf(dict, parent.dict)) {
     changeCount(parent, change);
   }
 }
@@ -235,7 +299,7 @@ export class PdfBookmark {
     if (count !== 0 && value !== count > 0) {
       this.dict.set("Count", -count);
       // Those below appear above, or disappear
-      changeCount(this.parent, -count);
+      changeAbove(this, -count);
     }
   }
 }

@@ -293,11 +293,7 @@ describe("PDF/A", () => {
 
     addCheckbox(pdf, { name: "a", ...place, y: 10 }, { value: true });
     addTextField(pdf, { name: "b", ...place, y: 40 }, { font, value: "Hello" });
-    addSignatureField(
-      pdf,
-      { name: "c", page: place.page },
-      { x: place.x, width: place.width, height: place.height, y: 70 },
-    );
+    addSignatureField(pdf, { name: "c", page }, { x: 10, y: 70, width: 20, height: 20 });
     expect(problemsOf(pdf)).toEqual([]);
 
     // Before someone signs, there is nothing to see, which the file has to say
@@ -345,8 +341,12 @@ describe("PDF/A", () => {
 
     verifyStandards(pdf, ["PDF/A-2u"]);
 
-    const options = { entries: { Filter: PdfName.of("Adobe.PPKLite") }, size: 9 };
-    const saved = loadPdf(await saveSignedPdf(pdf, options, async () => new Uint8Array(9)));
+    const parts = {
+      entries: { Filter: PdfName.of("Adobe.PPKLite") },
+      size: 9,
+      sign: async () => new Uint8Array(9),
+    };
+    const saved = loadPdf(await saveSignedPdf(pdf, parts));
 
     expect(saved.isSigned).toBe(true);
     expect(saved.standards).toEqual(["PDF/A-2u"]);

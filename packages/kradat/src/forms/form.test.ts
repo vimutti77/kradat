@@ -987,6 +987,25 @@ describe("removing and flattening", () => {
     expect(readText(reload(pdf).pages[0]).text).toBe("fixed");
   });
 
+  it("removes and flattens a field once, and only in its own document", () => {
+    const load = () => withFields([`/T(a)/FT/Tx/V(fixed)${WIDGET}`]);
+    const [pdf, other] = [load(), load()];
+    const field = getTextField(pdf, "a");
+
+    for (const change of [removeField, flattenField]) {
+      // It was gone from its own document, which the caller did not name
+      expect(() => change(other, field)).toThrow("belongs to another document");
+      expect(readFormValues(pdf)).toEqual({ a: "fixed" });
+    }
+
+    flattenField(pdf, field);
+    // Nothing is left to draw or to remove
+    flattenField(pdf, field);
+    removeField(pdf, field);
+    expect(readText(reload(pdf).pages[0]).lines.map(({ text }) => text)).toEqual(["fixed"]);
+    expect(textOf(pageContent(pdf.pages[0].dict)).match(/ Do$/gm)).toHaveLength(1);
+  });
+
   it("takes the fields of a removed page out of the form", () => {
     const pdf = withFields(["/T(a)/FT/Tx/V(both)/Kids[20 0 R 21 0 R]", `/T(b)/FT/Tx${WIDGET}`], {
       onPage: [20, 11],

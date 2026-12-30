@@ -26,7 +26,7 @@ const SIZE = { width: 300, height: 200 };
 const AT = { x: 10, y: 20 };
 const RIGHT = { align: "right" } as const;
 /** Without space around the texts, a line is as high as its size */
-const PLAIN = { ...AT, padding: 0, size: 10, lineHeight: 1 };
+const PLAIN = { padding: 0, size: 10, lineHeight: 1 };
 
 /** With space between the columns, and no lines */
 const PAGED = { ...PLAIN, width: 200, lines: "none" } as const;
@@ -58,10 +58,10 @@ function drawAll(
   options: DrawTableOptions,
   pdf = createPdf(),
 ): { pages: PdfPage[]; tables: TableLayout[] } {
-  const tables = [drawTable(addPage(pdf, { size: SIZE }), rows, options)];
+  const tables = [drawTable(addPage(pdf, { size: SIZE }), { rows, ...AT }, options)];
 
   for (let rest = tables[0].rest; rest && tables.length < 50; rest = tables.at(-1)?.rest) {
-    tables.push(drawTable(addPage(pdf, { size: SIZE }), rest, options));
+    tables.push(drawTable(addPage(pdf, { size: SIZE }), { rows: rest, ...AT }, options));
   }
 
   return { pages: [...pdf.pages], tables };
@@ -159,7 +159,7 @@ describe("the columns of a table", () => {
     const rows = [["Longer than the table", "Longer than the table"]];
     const table = drawTable(
       newPage(),
-      { rows, x: PLAIN.x, y: PLAIN.y },
+      { rows, ...AT },
       { padding: PLAIN.padding, lineHeight: PLAIN.lineHeight, size: Number.NaN, width: 30 },
     );
 
@@ -201,13 +201,10 @@ describe("the columns of a table", () => {
           ["one", "two", "three"],
           ["four", { text: "wide", colSpan: 2, fill: "#f00" }],
         ],
-        x: PLAIN.x,
-        y: PLAIN.y,
+        ...AT,
       },
       {
-        padding: PLAIN.padding,
-        size: PLAIN.size,
-        lineHeight: PLAIN.lineHeight,
+        ...PLAIN,
         direction: "rtl",
         width: 150,
       },
@@ -249,15 +246,13 @@ describe("the cells of a table", () => {
 
   it("are at least as high as the caller wants", () => {
     const page = newPage();
-    const heights = (rows: TableRow[], options: Partial<DrawTableOptions>) =>
+    const heights = (rows: TableRow[], options: DrawTableOptions) =>
       heightsOf(
         drawTable(
           page,
-          { rows, x: PLAIN.x, y: PLAIN.y },
+          { rows, ...AT },
           {
-            padding: PLAIN.padding,
-            size: PLAIN.size,
-            lineHeight: PLAIN.lineHeight,
+            ...PLAIN,
             width: 100,
             ...options,
           },
@@ -285,18 +280,15 @@ describe("the cells of a table", () => {
             { text: "bottom", verticalAlign: "bottom" },
           ],
         ],
-        x: PLAIN.x,
-        y: PLAIN.y,
+        ...AT,
       },
-      { padding: PLAIN.padding, size: PLAIN.size, lineHeight: PLAIN.lineHeight },
+      PLAIN,
     );
     drawTable(
       page,
-      { rows: [["a\nb\nc", "low"]], x: PLAIN.x, y: 100 },
+      { rows: [["a\nb\nc", "low"]], ...AT, y: 100 },
       {
-        padding: PLAIN.padding,
-        size: PLAIN.size,
-        lineHeight: PLAIN.lineHeight,
+        ...PLAIN,
         verticalAlign: "bottom",
       },
     );
@@ -318,13 +310,10 @@ describe("the cells of a table", () => {
           ["D"],
           ["E", "F"],
         ],
-        x: PLAIN.x,
-        y: PLAIN.y,
+        ...AT,
       },
       {
-        padding: PLAIN.padding,
-        size: PLAIN.size,
-        lineHeight: PLAIN.lineHeight,
+        ...PLAIN,
         columns: [{ width: 20 }, { width: 20 }, { width: 20 }],
       },
     );
@@ -359,13 +348,10 @@ describe("the cells of a table", () => {
           ["a", { text: "b", rowSpan: 2 }, "c"],
           [{ text: "d", colSpan: 3 }, "e"],
         ],
-        x: PLAIN.x,
-        y: PLAIN.y,
+        ...AT,
       },
       {
-        padding: PLAIN.padding,
-        size: PLAIN.size,
-        lineHeight: PLAIN.lineHeight,
+        ...PLAIN,
         columns: [{ width: 40 }, { width: 40 }, { width: 40 }],
       },
     );
@@ -381,20 +367,14 @@ describe("the cells of a table", () => {
       heightsOf(
         drawTable(
           page,
-          { rows: [[{ text: high, rowSpan: 2 }, "x"], ["y"], ["z", ""]], x: PLAIN.x, y: PLAIN.y },
-          { padding: PLAIN.padding, size: PLAIN.size, lineHeight: PLAIN.lineHeight },
+          { rows: [[{ text: high, rowSpan: 2 }, "x"], ["y"], ["z", ""]], ...AT },
+          PLAIN,
         ),
       ),
     ).toEqual([20, 20, 10]);
     // Also if no other cell is in these rows
     expect(
-      heightsOf(
-        drawTable(
-          page,
-          { rows: [[{ text: high, rowSpan: 2 }], []], x: PLAIN.x, y: PLAIN.y },
-          { padding: PLAIN.padding, size: PLAIN.size, lineHeight: PLAIN.lineHeight },
-        ),
-      ),
+      heightsOf(drawTable(page, { rows: [[{ text: high, rowSpan: 2 }], []], ...AT }, PLAIN)),
     ).toEqual([20, 20]);
   });
 
@@ -412,13 +392,10 @@ describe("the cells of a table", () => {
             { text: "three", link, color: "#0f0" },
           ],
         ],
-        x: PLAIN.x,
-        y: PLAIN.y,
+        ...AT,
       },
       {
-        padding: PLAIN.padding,
-        size: PLAIN.size,
-        lineHeight: PLAIN.lineHeight,
+        ...PLAIN,
         color: "#999",
         columns: [{}, { color: "#777" }],
         lines: "none",
@@ -454,8 +431,7 @@ describe("drawings in the cells of a table", () => {
             { text: "x", verticalAlign: "bottom" },
           ],
         ],
-        x: PLAIN.x,
-        y: PLAIN.y,
+        ...AT,
       },
       {
         size: PLAIN.size,
@@ -476,13 +452,7 @@ describe("drawings in the cells of a table", () => {
 
   it("are measured with everything that they can have", () => {
     const heightOf = (draw: TableCell["draw"]): number =>
-      Math.round(
-        drawTable(
-          newPage(),
-          { rows: [[{ draw }]], x: PLAIN.x, y: PLAIN.y },
-          { padding: PLAIN.padding, size: PLAIN.size, lineHeight: PLAIN.lineHeight },
-        ).height,
-      );
+      Math.round(drawTable(newPage(), { rows: [[{ draw }]], ...AT }, PLAIN).height);
     const box = { x: 0, y: 0, width: 10, height: 10 };
     const stamp = (cell: Canvas) => drawRectangle(cell, { ...box, height: 40 });
 
@@ -591,31 +561,20 @@ describe("drawings in the cells of a table", () => {
 
   it("can be tables", () => {
     const page = newPage();
-    const inner = { x: 0, y: 0, padding: 10, size: 10, lineHeight: 1, lines: "none" } as const;
+    const inner = { padding: 10, size: 10, lineHeight: 1, lines: "none" } as const;
     const { columns, height } = drawTable(
       page,
       {
         rows: [
           [
             {
-              draw: cell =>
-                void drawTable(
-                  cell,
-                  { rows: [["a"], ["b"]], x: inner.x, y: inner.y },
-                  {
-                    padding: inner.padding,
-                    size: inner.size,
-                    lineHeight: inner.lineHeight,
-                    lines: inner.lines,
-                  },
-                ),
+              draw: cell => void drawTable(cell, { rows: [["a"], ["b"]], x: 0, y: 0 }, inner),
             },
           ],
         ],
-        x: PLAIN.x,
-        y: PLAIN.y,
+        ...AT,
       },
-      { padding: PLAIN.padding, size: PLAIN.size, lineHeight: PLAIN.lineHeight },
+      PLAIN,
     );
 
     // Also the space around the texts, where nothing is drawn
@@ -685,7 +644,7 @@ describe("the look of a table", () => {
   });
 
   it("has a bold head, if there is no font for it", () => {
-    const fontOf = (options: Partial<DrawTableOptions>): string | undefined => {
+    const fontOf = (options: DrawTableOptions): string | undefined => {
       const page = newPage();
 
       drawTable(page, { rows: [], ...AT }, { head: [["Head"]], ...options });
@@ -712,14 +671,10 @@ describe("the look of a table", () => {
           [{ text: "x", colSpan: 2 }, { rowSpan: 2 }],
           ["a", "b"],
         ],
-        x: options.x,
-        y: options.y,
+        ...AT,
       },
       {
-        columns: options.columns,
-        padding: options.padding,
-        size: options.size,
-        lineHeight: options.lineHeight,
+        ...options,
         stroke: "#f00",
       },
     );
@@ -738,23 +693,17 @@ describe("the look of a table", () => {
 
     drawTable(
       page,
-      { rows: [[{ text: "x", rowSpan: 2 }, "a"], ["b"], ["c"]], x: options.x, y: options.y },
+      { rows: [[{ text: "x", rowSpan: 2 }, "a"], ["b"], ["c"]], ...AT },
       {
-        columns: options.columns,
-        padding: options.padding,
-        size: options.size,
-        lineHeight: options.lineHeight,
+        ...options,
         lines: "rows",
       },
     );
     drawTable(
       other,
-      { rows, x: options.x, y: options.y },
+      { rows, ...AT },
       {
-        columns: options.columns,
-        padding: options.padding,
-        size: options.size,
-        lineHeight: options.lineHeight,
+        ...options,
         lines: "none",
       },
     );
@@ -770,11 +719,9 @@ describe("the look of a table", () => {
 
     drawTable(
       page,
-      { rows: [...rows, ["Rent", { text: "9", fill: "#00f" }]], x: PLAIN.x, y: PLAIN.y },
+      { rows: [...rows, ["Rent", { text: "9", fill: "#00f" }]], ...AT },
       {
-        padding: PLAIN.padding,
-        size: PLAIN.size,
-        lineHeight: PLAIN.lineHeight,
+        ...PLAIN,
         head: [["a", "b"]],
         headStyle: { fill: "#0f0" },
         stripe: "#f00",
@@ -798,22 +745,18 @@ describe("the look of a table", () => {
     // There were white lines between the rows
     drawTable(
       page,
-      { rows: [["a"], ["b"], ["c"]], x: PLAIN.x, y: PLAIN.y },
+      { rows: [["a"], ["b"], ["c"]], ...AT },
       {
-        padding: PLAIN.padding,
-        size: PLAIN.size,
-        lineHeight: PLAIN.lineHeight,
+        ...PLAIN,
         columns,
         lines: "none",
       },
     );
     drawTable(
       page,
-      { rows: [[{ fill: { gray: 0.5 } }, { fill: { gray: 0.5 } }]], x: PLAIN.x, y: 100 },
+      { rows: [[{ fill: { gray: 0.5 } }, { fill: { gray: 0.5 } }]], ...AT, y: 100 },
       {
-        padding: PLAIN.padding,
-        size: PLAIN.size,
-        lineHeight: PLAIN.lineHeight,
+        ...PLAIN,
         columns,
         lines: "none",
       },
@@ -829,11 +772,9 @@ describe("the look of a table", () => {
 
     drawTable(
       page,
-      { rows: [["1", "2"], [{ text: "3", rowSpan: 2 }, "4"], ["5"]], x: PLAIN.x, y: PLAIN.y },
+      { rows: [["1", "2"], [{ text: "3", rowSpan: 2 }, "4"], ["5"]], ...AT },
       {
-        padding: PLAIN.padding,
-        size: PLAIN.size,
-        lineHeight: PLAIN.lineHeight,
+        ...PLAIN,
         columns: [{ width: 20 }, { width: 30 }],
         stripe: "#f00",
         lines: "none",
@@ -851,11 +792,9 @@ describe("the look of a table", () => {
 
     drawTable(
       page,
-      { rows: [["a", "b"]], x: PLAIN.x, y: PLAIN.y },
+      { rows: [["a", "b"]], ...AT },
       {
-        padding: PLAIN.padding,
-        size: PLAIN.size,
-        lineHeight: PLAIN.lineHeight,
+        ...PLAIN,
         head: [["c", "d"]],
         headStyle: { fill },
         stroke: fill,
@@ -875,7 +814,7 @@ describe("the look of a table", () => {
 });
 
 describe("a table over several pages", () => {
-  const options: DrawTableOptions = { ...AT, head: [["No.", "Name"]], height: 150, lines: "none" };
+  const options: DrawTableOptions = { head: [["No.", "Name"]], height: 150, lines: "none" };
 
   it("goes on with the rest, below the same head", () => {
     const names = Array.from({ length: 20 }, (_, i) => `Name ${i + 1}`);
@@ -906,7 +845,7 @@ describe("a table over several pages", () => {
 
   it("leaves everything to the next page if not even one row fits", () => {
     const page = newPage();
-    const table = drawTable(page, [["1", "Name"]], { ...options, height: 40 });
+    const table = drawTable(page, { rows: [["1", "Name"]], ...AT }, { ...options, height: 40 });
 
     expect([table.height, table.rows.length, table.rest?.rows.length]).toEqual([0, 0, 1]);
     // A head alone would say nothing
@@ -933,7 +872,7 @@ describe("a table over several pages", () => {
     const text = "a\nb\nc\nd";
     const rows = [["1", "x"], ["2", text], [{ text: "3", minHeight: 40 }]];
     const plain = { ...PAGED, height: 30 } as const;
-    const page = (options: Partial<DrawTableOptions>) =>
+    const page = (options: DrawTableOptions) =>
       drawAll(rows, { ...plain, ...options }).pages.map(wordsOf);
 
     expect(page({ height: 40 })).toEqual(["1 x", "2 a b c d", "3"]);
@@ -992,7 +931,7 @@ describe("a table over several pages", () => {
     ) => {
       const page = addPage(pdf, { size: SIZE });
 
-      return drawTable(page, table?.rest ?? rows, { ...PAGED, height });
+      return drawTable(page, { rows: table?.rest ?? rows, ...AT }, { ...PAGED, height });
     };
     const heights = (rows: readonly TableRow[], pages: readonly number[]): number[] => {
       let table: TableLayout | undefined;
@@ -1084,12 +1023,14 @@ describe("a table over several pages", () => {
 
     // The text begins on a page that is too low for the drawing, which waits for the next one
     const page = newPage();
-    const { rest } = drawTable(page, [[count(20).join("\n"), drawing(130)]], {
-      ...{ ...PAGED, height: 110 },
-    });
+    const { rest } = drawTable(
+      page,
+      { rows: [[count(20).join("\n"), drawing(130)]], ...AT },
+      { ...PAGED, height: 110 },
+    );
     const other = newPage();
 
-    drawTable(other, rest!, { ...PAGED, height: 150 });
+    drawTable(other, { rows: rest!, ...AT }, { ...PAGED, height: 150 });
     expect(wordsOf(page)).toBe(count(11).join(" "));
     expect(shapesOf(page)).toEqual([]);
     expect(wordsOf(other)).toContain("h130");
@@ -1098,12 +1039,16 @@ describe("a table over several pages", () => {
   it("measures again if the next page has another width, or more columns", () => {
     const page = newPage();
     const rows = Array.from({ length: 9 }, () => ["a", "b"]);
-    const { rest } = drawTable(page, rows, { ...options, width: 200 });
+    const { rest } = drawTable(page, { rows, ...AT }, { ...options, width: 200 });
 
-    expect(rest && drawTable(page, rest, { ...options, width: 100 }).width).toBeCloseTo(100, 5);
+    expect(
+      rest && drawTable(page, { rows: rest, ...AT }, { ...options, width: 100 }).width,
+    ).toBeCloseTo(100, 5);
     // That was an error, because nobody knew how wide the third column is
     expect(
-      rest && drawTable(page, rest, { ...options, width: 200, head: [["a", "b", "c"]] }).columns,
+      rest &&
+        drawTable(page, { rows: rest, ...AT }, { ...options, width: 200, head: [["a", "b", "c"]] })
+          .columns,
     ).toHaveLength(3);
   });
 
@@ -1114,7 +1059,7 @@ describe("a table over several pages", () => {
       ["1", "a\nb"],
       ["2", "c"],
     ];
-    const isTooLow = (options: Partial<DrawTableOptions>) => {
+    const isTooLow = (options: DrawTableOptions) => {
       warnings = [];
 
       const { pages, tables } = drawAll(rows, { ...PAGED, ...options });
@@ -1168,9 +1113,13 @@ describe("a table over several pages", () => {
   });
 
   it("does not tell yet what is wrong with the rows of the next pages", () => {
-    const { rest } = drawTable(newPage(), [["a"], ["b"], ["c"], ["ก"]], { ...PAGED, height: 10 });
+    const { rest } = drawTable(
+      newPage(),
+      { rows: [["a"], ["b"], ["c"], ["ก"]], ...AT },
+      { ...PAGED, height: 10 },
+    );
 
-    expect(() => drawTable(newPage(), rest!, PAGED)).toThrow("no glyph");
+    expect(() => drawTable(newPage(), { rows: rest!, ...AT }, PAGED)).toThrow("no glyph");
   });
 
   it("tells once for all pages what is wrong", () => {

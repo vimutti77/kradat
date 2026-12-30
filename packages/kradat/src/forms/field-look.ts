@@ -1,8 +1,9 @@
 import { writeDefaultAppearance } from "../annotations/default-appearance";
+import { fontsFrom } from "../fonts/font";
 import type { PdfStamp } from "../graphics/stamp";
 import { PdfError } from "../syntax/errors";
 import { type ButtonAction, writeAction } from "./button-action";
-import { ALIGNS, fieldSizeOf, type FieldStyle, fontsOf, type PdfField } from "./field";
+import { fieldSizeOf, type FieldStyle, type PdfField, quaddingOf } from "./field";
 import { drawFrame } from "./frame";
 import { PdfPushButton, showPicture } from "./push-button";
 import type { PdfSignatureField } from "./signature-field";
@@ -12,8 +13,9 @@ import { setLook } from "./widget-look";
 export function setFieldStyle(field: PdfField, style: FieldStyle): void {
   const { form, node, dict } = field;
   const { objects } = form;
-  const { size, color, align } = style;
-  const fonts = fontsOf(style);
+  const { size, color } = style;
+  const fonts = fontsFrom(style.font, objects.context);
+  const align = quaddingOf(style.align, objects.context);
   const look = objects.textStyleOf(node.chain);
 
   form.change();
@@ -26,7 +28,7 @@ export function setFieldStyle(field: PdfField, style: FieldStyle): void {
   const source = writeDefaultAppearance(
     {
       ...look,
-      size: fieldSizeOf(size ?? look.size, objects.context),
+      size: fieldSizeOf(size, objects.context, look.size),
       color: color ?? look.color,
     },
     objects.context,
@@ -35,8 +37,8 @@ export function setFieldStyle(field: PdfField, style: FieldStyle): void {
   for (const place of new Set([dict, ...node.widgets])) {
     place.set("DA", source);
 
-    if (align) {
-      place.set("Q", ALIGNS.indexOf(align) || undefined);
+    if (align !== undefined) {
+      place.set("Q", align || undefined);
     }
   }
 
@@ -75,11 +77,16 @@ export function setFieldLook(field: PdfPushButton | PdfSignatureField, stamp: Pd
 /**
  * Change what happens when somebody presses a button.
  *
- * @param action Such as `{ type: "SubmitForm", url: "https://…" }`. With undefined, nothing happens
+ * @param action Such as `{ type: "SubmitForm", url: "https://…" }`. With undefined, nothing happens.
+ *   One that Kradat does not know is reported, and changes nothing
  */
 export function setButtonAction(button: PdfPushButton, action: ButtonAction | undefined): void {
   const { form, node } = button;
-  const entry = action && writeAction(action, form.objects.context);
+  const entry = action && writeAction(action, form.objects.context, ". It does what it did before");
+
+  if (action && !entry) {
+    return;
+  }
 
   form.change();
 

@@ -5,9 +5,7 @@ import type { DrawingTarget, StrokeOptions } from "./canvas";
 import { type Color, componentsOf } from "./color";
 import type { DrawingContext } from "./context";
 import { PlacedGradient } from "./gradient";
-
-const CAPS = { butt: 0, round: 1, square: 2 };
-const JOINS = { miter: 0, round: 1, bevel: 2 };
+import { CAPS, JOINS } from "./values";
 
 /** @param color A reference is a pattern with colors of its own */
 export function setColor(

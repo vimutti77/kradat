@@ -14,10 +14,12 @@ import { addTextField } from "../forms/add-field";
 import { getField, getFields } from "../forms/get-fields";
 import { removeField } from "../forms/remove-field";
 import { drawGroup } from "../graphics/draw-group";
+import { drawStamp } from "../graphics/draw-image";
 import { drawRectangle } from "../graphics/draw-shapes";
 import { drawText, layoutText } from "../graphics/draw-text";
+import { createStamp } from "../graphics/stamp";
 import type { TextContent, TextLayout } from "../graphics/text-layout";
-import { PdfDict, PdfName, PdfString } from "../syntax/values";
+import { PdfDict, PdfName, PdfString, toDict } from "../syntax/values";
 import { readText, type ReadTextOptions } from "../text/read-text";
 import { addAttachment, getAttachment, getAttachments } from "./attachments";
 import { createPdf } from "./create";
@@ -26,6 +28,7 @@ import { flattenPdf } from "./flatten";
 import { loadPdf } from "./load";
 import { mergePdfs } from "./merge";
 import { addPage, removePage } from "./pages";
+import { redact } from "./redact";
 import { savePdf } from "./save";
 
 const COLORS = ["#000", "#c00"] as const;
@@ -315,5 +318,49 @@ describe("many", () => {
 
     expect(links).toHaveLength(5000);
     expect(links.every((link, i) => link.destination?.page === again.pages[i % 10])).toBe(true);
+  });
+
+  it("areas of a page to redact", () => {
+    // With marks in each other around the first one, which all have words that have to go
+    const count = 60_000;
+    const marks = `${"/P <</ActualText(a)>> BDC ".repeat(count)}0 0 5 5 re f ${"EMC ".repeat(count)}`;
+    const text = `BT /F 5 Tf 0 20 Td ${"0 1 Td (some text) Tj ".repeat(900)}ET`;
+    const pdf = loadPdf(
+      makePdf({
+        objects: {
+          ...ONE_PAGE,
+          3: `<</Type/Page/Parent 2 0 R/MediaBox[0 0 1000 1000]/Contents 4 0 R/Resources<</Font<</F ${FONT}>>>>>>`,
+          4: streamSource(marks + text),
+        },
+      }),
+    );
+    const [page] = pdf.pages;
+
+    redact(page, [
+      { x: 0, y: 990, width: 10, height: 10 },
+      ...numbers(2000).map(i => ({ x: 200 + (i % 50) * 10, y: 100 + i / 4, width: 5, height: 5 })),
+    ]);
+
+    // The text is between the areas, so all of it stays
+    expect(readText(page).text.match(/some text/g)).toHaveLength(900);
+  });
+
+  it("pages with the same stamp to redact", () => {
+    const pdf = withPages(1500);
+    const stamp = createStamp(pdf, { width: 50, height: 50 });
+
+    drawRectangle(stamp, { x: 0, y: 0, width: 10, height: 10 }, { fill: "#000" });
+    drawRectangle(stamp, { x: 30, y: 30, width: 10, height: 10 }, { fill: "#000" });
+    pdf.pages.forEach(page => drawStamp(page, { stamp, x: 0, y: 0 }));
+
+    for (const page of pdf.pages) {
+      redact(page, { x: 0, y: 0, width: 20, height: 20 });
+    }
+
+    const { objects } = loadPdf(savePdf(pdf));
+    const kinds = [...objects.numbers()].map(i => toDict(objects.get(i))?.name("Subtype"));
+
+    // Each page has what is left of it, and the original is gone
+    expect(kinds.filter(kind => kind === "Form")).toHaveLength(1500);
   });
 });

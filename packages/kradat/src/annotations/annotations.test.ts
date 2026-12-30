@@ -270,11 +270,10 @@ describe("adding annotations", () => {
 
   it("stands upright on turned pages", () => {
     const page = newPage(90);
-    const box = { x: 10, y: 20, width: 40, height: 10 };
     const { dict } = addTextBoxAnnotation(
       page,
-      { text: "Hi", x: box.x, y: box.y },
-      { width: box.width, height: box.height },
+      { text: "Hi", x: 10, y: 20 },
+      { width: 40, height: 10 },
     );
     const look = dict.dict("AP")!.dict("N")!;
 
@@ -515,8 +514,8 @@ describe("comments that are lines and shapes", () => {
     const square = addRectangleAnnotation(pdf.pages[0], box, { strokeWidth: 6, dash: [4, 2] });
     const text = addTextBoxAnnotation(
       pdf.pages[0],
-      { text: "Hi", x: box.x, y: box.y },
-      { width: box.width, height: box.height, stroke: "#000", strokeWidth: 3, size: 10 },
+      { text: "Hi", x: 20, y: 30 },
+      { width: 60, height: 40, stroke: "#000", strokeWidth: 3, size: 10 },
     );
 
     expect(square.dict.dict("BS")?.number("W")).toBe(3);
@@ -551,6 +550,7 @@ describe("comments that are lines and shapes", () => {
       () => addLineAnnotation(page, { from, to: { x: NaN, y: 0 } }),
       () => addLineAnnotation(page, { from, to }, { opacity: 2 }),
       () => addLineAnnotation(page, { from, to }, { stroke: "#red" }),
+      // @ts-expect-error It needs both, or a radius
       () => addEllipseAnnotation(page, { x: 9, y: 9, radiusX: 5 }),
       () => addPolygonAnnotation(page, [from, to]),
       () => addPolyLineAnnotation(page, [from]),
@@ -790,12 +790,12 @@ describe("changing annotations", () => {
     ]);
     const [page] = pdf.pages;
 
-    removeAnnotation(only(pdf));
+    removeAnnotation(page, only(pdf));
 
     expect(page.dict.array("Annots")).toHaveLength(1);
     expect(only(pdf).type).toBe("Link");
 
-    removeAnnotation(only(pdf));
+    removeAnnotation(page, only(pdf));
 
     expect(page.dict.has("Annots")).toBe(false);
   });
@@ -815,6 +815,25 @@ describe("changing annotations", () => {
 
     expect(only(pdf).contents).toBe("Another");
     expect(page.dict.array("Annots")).toHaveLength(1);
+  });
+
+  it("removes and flattens one once, and only on its own page", () => {
+    const pdf = createPdf();
+    const [page, other] = [addPage(pdf), addPage(pdf)];
+    const box = { x: 10, y: 20, width: 30, height: 40 };
+    const square = addRectangleAnnotation(page, box);
+
+    // It was gone from its own page, which the caller did not name
+    expect(() => removeAnnotation(other, square)).toThrow("on another page");
+    expect(() => flattenAnnotation(other, square)).toThrow("on another page");
+    expect(getAnnotations(page)).toHaveLength(1);
+
+    expect(flattenAnnotation(page, square)).toBe(true);
+    // It was drawn on the page once more
+    expect(flattenAnnotation(page, square)).toBe(false);
+    removeAnnotation(page, square);
+    page.context.settle();
+    expect(textOf(pageContent(page.dict)).match(/ Do$/gm)).toHaveLength(1);
   });
 });
 
@@ -1038,6 +1057,8 @@ describe("shapes that do not say how they look", () => {
       "0 -1 1 0 60 40 cm",
     );
     expect(drawn(`${LINE}/LE[/Circle/Unknown]`)).toContain("13 50 m");
+    // Every object of JavaScript has something with this name
+    expect(drawn(`${LINE}/LE[/Circle/constructor]`)).toContain("13 50 m");
   });
 
   it("may have more color than there is", () => {
