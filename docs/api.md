@@ -201,9 +201,10 @@ These options work for more than one of them:
 A color is `"#f00"`, `"#ff0000"`, `{ gray }`, `{ rgb }` or `{ cmyk }`, with numbers from 0 to 1.
 
 `fill`, `stroke` and the `color` of text can also be a [gradient](drawing.md#gradients): `{ linear, angle }` or
-`{ radial, to }`. Both have a list of colors, or of `{ color, at }`, where `at` is a place from 0 to 1. The `angle` is in
-degrees, clockwise from up, and defaults to 180, which is down. `to` is `"sides"` or `"corners"`, and defaults to
-`"sides"`. The `focus` of a `radial` gradient is where its first color is: `{ x, y }`, from -1 for the left or the top to 1.
+`{ radial, to }`. Both have a list of colors, or of `{ color, at, opacity }`, where `at` is a place from 0 to 1. The
+`angle` is in degrees, clockwise from up, and defaults to 180, which is down. `to` is `"sides"` or `"corners"`, and
+defaults to `"sides"`. The `focus` of a `radial` gradient is where its first color is: `{ x, y }`, from -1 for the left or
+the top to 1.
 
 A [pattern](drawing.md#patterns) is `{ pattern, width, height, x, y }`: a drawing that is repeated. `pattern` is a
 function that gets something to draw on, like that of `drawGroup()`.

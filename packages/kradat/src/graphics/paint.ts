@@ -199,6 +199,18 @@ export function placeLink(canvas: Canvas, link: PlacedLink): void {
   }
 }
 
+/** From the units that the content which is written now starts with to those of the canvas. */
+export const contentToCanvas = ({ group, current }: Canvas): Matrix =>
+  (current.matrix.inverse ?? Matrix.identity).then(group?.matrix ?? Matrix.identity);
+
+/** What can be seen of a canvas, in the units that the content which is written now starts with. */
+export function seenArea(canvas: Canvas): Box {
+  const { group, width, height } = canvas;
+  const { inverse = Matrix.identity } = contentToCanvas(canvas);
+
+  return inverse.applyToBox(group?.area ?? { x: 0, y: 0, width, height });
+}
+
 export function checkObject({ context }: Canvas, ref: PdfRef): void {
   if (ref.document !== context.objects) {
     throw new PdfError("foreign-object", "This belongs to another document");
