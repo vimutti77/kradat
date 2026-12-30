@@ -72,7 +72,7 @@ export {
   addXmp,
   getInfoEntry,
   type InfoEntry,
-  readXmpProperties,
+  getXmpProperties,
   setInfoEntry,
   setXmpProperties,
 } from "./document/info-entries";
@@ -194,7 +194,7 @@ export type { FontFeatures, ShapedGlyph, TextAround, TextShaper } from "./fonts/
 export type { StandardFontName } from "./fonts/standard-14";
 export { createStaticFont, type FontFileOptions, readAxes } from "./fonts/variable/variable-font";
 export type { AxisValues, FontAxis } from "./fonts/variable/variations";
-export { readWoff2 } from "./fonts/woff2/woff2";
+export { decompressWoff2 } from "./fonts/woff2/woff2";
 export type {
   Canvas,
   DrawGroupOptions,
@@ -282,7 +282,7 @@ export {
   type SignatureLevel,
 } from "./signatures/long-term";
 export type { SendRequest } from "./signatures/online";
-export { readP12 } from "./signatures/p12";
+export { loadP12 } from "./signatures/p12";
 export type { Revocation } from "./signatures/revocation";
 export { sign, type SignOptions } from "./signatures/sign";
 export type { SignatureProblem } from "./signatures/signed-data";

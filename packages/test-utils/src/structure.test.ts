@@ -15,6 +15,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 
 import {
+  alternativesOf,
   type Declaration,
   type Parameter,
   readDeclarations,
@@ -272,7 +273,66 @@ describe("published packages", () => {
       }),
     ).toEqual([]);
   }, 60_000);
+
+  // See "Names" in API-DESIGN.md. `readWoff2()` gave another font file, and `readP12()` something that signs
+  it("have functions with a verb that says what they give", () => {
+    const all = [...publicTypes().values()];
+    const functions = all.flatMap(({ functions }) => functions);
+    const types = new Types(
+      all.flatMap(({ exported }) => exported),
+      all.flatMap(({ declarations }) => declarations),
+    );
+    const isWrong = (name: string, returns: string) => !hasRightVerb(name, returns, types);
+
+    expect(isWrong("readFont", "Uint8Array<ArrayBuffer>")).toBe(true);
+    expect(isWrong("readKey", "Promise<Signer>")).toBe(true);
+    expect(isWrong("readKeys", "readonly Signer[] | undefined")).toBe(true);
+    expect(isWrong("readNames", "Record<string, string>")).toBe(false);
+    expect(isWrong("loadFont", "Uint8Array<ArrayBuffer>")).toBe(true);
+    expect(isWrong("loadKey", "Promise<Signer>")).toBe(false);
+    expect(isWrong("decompressFont", "Font")).toBe(true);
+
+    expect(
+      functions
+        .filter(({ name, signature }) => isWrong(name, signature.returns))
+        .map(({ name, signature }) => `${name}(): ${signature.returns}`),
+    ).toEqual([]);
+  }, 60_000);
+
+  // See "Names" in API-DESIGN.md. It was `readXmpProperties()`, but `getInfoEntry()`
+  it("have functions with get, and not read, for what others set", () => {
+    const names = [...publicTypes().values()].flatMap(({ functions }) =>
+      functions.map(({ name }) => name),
+    );
+    const changed = names.filter(name => /^set[A-Z]/.test(name)).map(name => name.slice(3));
+
+    expect(changed).toContain("InfoEntry");
+    expect(names.filter(name => changed.some(thing => name.startsWith(`read${thing}`)))).toEqual(
+      [],
+    );
+  }, 60_000);
 });
+
+/** Whether a function gives what its verb promises. Other verbs than these say nothing about it. */
+function hasRightVerb(name: string, returns: string, types: Types): boolean {
+  const [, inPromise = returns] = /^Promise<([^]*)>$/.exec(returns) ?? [];
+  const given = alternativesOf(inPromise).map(({ type }) => type.replace(/^readonly |\[\]$/g, ""));
+  const isFile = given.some(type => /^Uint8Array\b/.test(type));
+  const canDoSomething = given.some(type =>
+    (types.membersOf(type) ?? []).some(({ type, signature }) => signature ?? type?.includes("=>")),
+  );
+
+  switch (/^[a-z]+/.exec(name)?.[0]) {
+    case "read":
+      return !isFile && !canDoSomething;
+    case "load":
+      return !isFile;
+    case "decompress":
+      return isFile;
+    default:
+      return true;
+  }
+}
 
 interface PublicFunction {
   name: string;
@@ -503,7 +563,7 @@ describe("the core", () => {
       ),
     ).toEqual([]);
     expect(partsOf("createStaticFont")).toEqual(["fonts/variable"]);
-    expect(partsOf("readWoff2")).toEqual(["fonts/woff2"]);
+    expect(partsOf("decompressWoff2")).toEqual(["fonts/woff2"]);
     expect(partsOf("checkSignatures, sign")).toEqual(["signatures"]);
     expect(partsOf("verifyStandards")).toEqual(["standards"]);
     expect(partsOf("drawSvg")).toEqual(["svg"]);

@@ -8,7 +8,7 @@ import type { PdfDocument } from "./document";
 import {
   addXmp,
   getInfoEntry,
-  readXmpProperties,
+  getXmpProperties,
   setInfoEntry,
   setXmpProperties,
 } from "./info-entries";
@@ -150,14 +150,14 @@ describe("info", () => {
     const set = (values: Record<string, string>) =>
       setXmpProperties(pdf, { namespace, prefix: "fx", description: "Factur-X <1>", values });
 
-    expect(readXmpProperties(pdf, namespace)).toEqual({});
+    expect(getXmpProperties(pdf, namespace)).toEqual({});
     set({ DocumentType: "INVOICE", Version: "1.0" });
     set({ Version: "2.0 & more" });
 
     const saved = reload(pdf);
     const xmp = xmpOf(saved);
 
-    expect(readXmpProperties(saved, namespace)).toEqual({
+    expect(getXmpProperties(saved, namespace)).toEqual({
       DocumentType: "INVOICE",
       Version: "2.0 & more",
     });
@@ -175,8 +175,8 @@ describe("info", () => {
   it("finds the properties of a standard whatever their prefix is", () => {
     const pdf = withXmp();
 
-    expect(readXmpProperties(pdf, "https://example.com/own/")).toEqual({ Thing: "kept" });
-    expect(readXmpProperties(pdf, "http://ns.adobe.com/xap/1.0/")).toEqual({
+    expect(getXmpProperties(pdf, "https://example.com/own/")).toEqual({ Thing: "kept" });
+    expect(getXmpProperties(pdf, "http://ns.adobe.com/xap/1.0/")).toEqual({
       CreateDate: "2020-01-02T03:04:05+07:00",
     });
   });

@@ -11,7 +11,7 @@ To sign, you need a certificate with its key. Most of them come as a `.p12` or `
 ```ts
 import * as k from "kradat";
 
-const signer = await k.readP12(p12File, "password");
+const signer = await k.loadP12(p12File, "password");
 const pdf = k.loadPdf(file);
 
 const bytes = await k.sign(pdf, signer, { reason: "Approved", location: "Bangkok" });
@@ -26,7 +26,7 @@ The example above does not change how the page looks: viewers show the signature
 it on the page too, add a field, draw what you like for it, and sign in this field:
 
 ```ts
-const signer = await k.readP12(p12File, "password");
+const signer = await k.loadP12(p12File, "password");
 const date = new Date();
 const size = { width: 200, height: 50 };
 const field = k.addSignatureField(pdf, { name: "manager", page }, { x: 40, y: 700, ...size });
@@ -51,7 +51,7 @@ The date is that of the computer that signs, which can be wrong. A timestamp ser
 others can see later that the certificate was still valid then:
 
 ```ts
-const signer = await k.readP12(p12File, "password");
+const signer = await k.loadP12(p12File, "password");
 const bytes = await k.sign(pdf, signer, { timestamp: "http://timestamp.digicert.com" });
 ```
 
@@ -61,7 +61,7 @@ In a browser, a page cannot reach most of these servers. In that case, or if the
 the request yourself:
 
 ```ts
-const signer = await k.readP12(p12File, "password");
+const signer = await k.loadP12(p12File, "password");
 const bytes = await k.sign(pdf, signer, {
   timestamp: async request => {
     const response = await fetch("/api/timestamp", { method: "POST", body: request });
@@ -86,7 +86,7 @@ Certificates expire, and authorities forget about them then. With the `level` `B
 need to check the signature after that: all certificates, and what the authorities say about them today.
 
 ```ts
-const signer = await k.readP12(p12File, "password");
+const signer = await k.loadP12(p12File, "password");
 const bytes = await k.sign(pdf, signer, {
   timestamp: "http://timestamp.digicert.com",
   level: "B-LT",
@@ -132,7 +132,7 @@ that:
 
 ```ts
 const pdf = k.loadPdf(formFile);
-const signer = await k.readP12(p12File, "password");
+const signer = await k.loadP12(p12File, "password");
 
 await k.sign(pdf, signer, { field: "seller", allowedChanges: "forms" });
 k.fillForm(pdf, { agree: true });
