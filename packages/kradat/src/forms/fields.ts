@@ -1,11 +1,11 @@
 import { PdfError } from "../syntax/errors";
 import { formatNumber } from "../syntax/serialize";
 import { PdfName } from "../syntax/values";
-import { PdfDropdown, PdfListField } from "./choice-fields";
+import { PdfDropdown, PdfListBox } from "./choice-fields";
 import { type FieldValue, Flag } from "./field";
 import type { Form } from "./form";
 import { type FieldNode, valueIn } from "./form-objects";
-import { PdfPushButton } from "./push-button";
+import { PdfButton } from "./push-button";
 import { PdfSignatureField } from "./signature-field";
 import { PdfTextField } from "./text-field";
 import { PdfCheckbox, PdfRadioGroup } from "./toggle-fields";
@@ -16,8 +16,8 @@ export type AnyField =
   | PdfCheckbox
   | PdfRadioGroup
   | PdfDropdown
-  | PdfListField
-  | PdfPushButton
+  | PdfListBox
+  | PdfButton
   | PdfSignatureField;
 
 /** The field for a node, which is always the same. */
@@ -98,7 +98,7 @@ function newField(form: Form, node: FieldNode): AnyField {
   switch (type instanceof PdfName ? type.text : "") {
     case "Btn": {
       if (has(Flag.pushButton)) {
-        return new PdfPushButton(form, node);
+        return new PdfButton(form, node);
       }
 
       const states = new Set(widgets.flatMap(widget => widget.dict("AP")?.dict("N")?.keys() ?? []));
@@ -111,7 +111,7 @@ function newField(form: Form, node: FieldNode): AnyField {
     }
 
     case "Ch":
-      return has(Flag.dropdown) ? new PdfDropdown(form, node) : new PdfListField(form, node);
+      return has(Flag.dropdown) ? new PdfDropdown(form, node) : new PdfListBox(form, node);
     case "Sig":
       return new PdfSignatureField(form, node);
     default:
@@ -119,7 +119,7 @@ function newField(form: Form, node: FieldNode): AnyField {
   }
 }
 
-const hasOption = ({ options }: PdfRadioGroup | PdfDropdown | PdfListField, value: string) =>
+const hasOption = ({ options }: PdfRadioGroup | PdfDropdown | PdfListBox, value: string) =>
   options.some(option => (typeof option === "string" ? option : option.value) === value);
 
 /**

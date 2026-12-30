@@ -128,17 +128,17 @@ export const referencePages: ReferencePage[] = [
     order: [
       ...["fillForm", "readFormValues", "setFormFonts", "flattenForm", "readFdf"],
       ...["getFields", "getField", "getTextField", "getCheckbox", "getRadioGroup"],
-      ...["getDropdown", "getListField", "getButton", "getSignatureField"],
+      ...["getDropdown", "getListBox", "getButton", "getSignatureField"],
       ...["addTextField", "addCheckbox", "addRadioGroup"],
-      ...["addDropdown", "addListField", "addButton", "addSignatureField"],
-      ...["setFieldStyle", "setButtonAction", "setFieldLook", "flattenField", "removeField"],
+      ...["addDropdown", "addListBox", "addButton", "addSignatureField"],
+      ...["setFieldStyle", "setButtonAction", "setFieldStamp", "flattenField", "removeField"],
       "PdfField",
       "PdfTextField",
       "PdfCheckbox",
       "PdfRadioGroup",
       "PdfDropdown",
-      "PdfListField",
-      "PdfPushButton",
+      "PdfListBox",
+      "PdfButton",
       "PdfSignatureField",
     ],
     name: "Forms",
@@ -152,7 +152,7 @@ export const referencePages: ReferencePage[] = [
     id: "fonts",
     order: [
       ...["loadFont", "getStandardFont", "findMissingLetters", "Font"],
-      ...["decompressWoff2", "createStaticFont", "readAxes"],
+      ...["decompressWoff2", "extractStaticFont", "readAxes"],
     ],
     name: "Fonts",
     files: ["kradat/fonts/"],
@@ -263,7 +263,7 @@ const variables: Record<string, string> = {
   PdfTextMarkup: "annotation",
   PdfLink: "annotation",
   ...Object.fromEntries(
-    ["TextField", "Checkbox", "RadioGroup", "Dropdown", "ListField", "PushButton"].map(kind => [
+    ["TextField", "Checkbox", "RadioGroup", "Dropdown", "ListBox", "Button"].map(kind => [
       `Pdf${kind}`,
       "field",
     ]),

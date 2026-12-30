@@ -291,12 +291,28 @@ describe("published packages", () => {
     expect(isWrong("loadFont", "Uint8Array<ArrayBuffer>")).toBe(true);
     expect(isWrong("loadKey", "Promise<Signer>")).toBe(false);
     expect(isWrong("decompressFont", "Font")).toBe(true);
+    expect(isWrong("createFont", "Uint8Array<ArrayBuffer>")).toBe(true);
 
     expect(
       functions
         .filter(({ name, signature }) => isWrong(name, signature.returns))
         .map(({ name, signature }) => `${name}(): ${signature.returns}`),
     ).toEqual([]);
+  }, 60_000);
+
+  // See "Names" in API-DESIGN.md. `getButton()` gave a `PdfPushButton`
+  it("have functions with get that are called as what they give", () => {
+    const wrong = [...publicTypes().values()].flatMap(({ functions }) =>
+      functions.flatMap(({ name, signature: { returns } }) => {
+        const [, kind] = /^Pdf(\w+)/.exec(returns) ?? [];
+
+        return kind && name.startsWith("get") && ![`get${kind}`, `get${kind}s`].includes(name)
+          ? [`${name}(): ${returns}`]
+          : [];
+      }),
+    );
+
+    expect(wrong).toEqual([]);
   }, 60_000);
 
   // See "Names" in API-DESIGN.md. It was `readXmpProperties()`, but `getInfoEntry()`
@@ -326,6 +342,7 @@ function hasRightVerb(name: string, returns: string, types: Types): boolean {
     case "read":
       return !isFile && !canDoSomething;
     case "load":
+    case "create":
       return !isFile;
     case "decompress":
       return isFile;
@@ -562,7 +579,7 @@ describe("the core", () => {
         "addPage, addSignatureField, createPdf, drawText, loadFont, loadPdf, readText, savePdf",
       ),
     ).toEqual([]);
-    expect(partsOf("createStaticFont")).toEqual(["fonts/variable"]);
+    expect(partsOf("extractStaticFont")).toEqual(["fonts/variable"]);
     expect(partsOf("decompressWoff2")).toEqual(["fonts/woff2"]);
     expect(partsOf("checkSignatures, sign")).toEqual(["signatures"]);
     expect(partsOf("setTargetStandards")).toEqual(["standards"]);

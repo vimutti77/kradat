@@ -6,7 +6,7 @@ import { optionsOf } from "../syntax/options";
 import { type ButtonAction, writeAction } from "./button-action";
 import { fieldSizeOf, type FieldStyle, type PdfField, quaddingOf } from "./field";
 import { drawFrame } from "./frame";
-import { PdfPushButton, showPicture } from "./push-button";
+import { PdfButton, showPicture } from "./push-button";
 import type { PdfSignatureField } from "./signature-field";
 import { setLook } from "./widget-look";
 
@@ -55,11 +55,11 @@ export function setFieldStyle(field: PdfField, style: FieldStyle): void {
  *
  * @param stamp What `createStamp()` has made
  */
-export function setFieldLook(field: PdfPushButton | PdfSignatureField, stamp: PdfStamp): void {
+export function setFieldStamp(field: PdfButton | PdfSignatureField, stamp: PdfStamp): void {
   const { form, node } = field;
   const { context } = form.objects;
 
-  if (field instanceof PdfPushButton) {
+  if (field instanceof PdfButton) {
     form.change();
 
     for (const widget of node.widgets) {
@@ -84,7 +84,7 @@ export function setFieldLook(field: PdfPushButton | PdfSignatureField, stamp: Pd
  * @param action Such as `{ type: "SubmitForm", url: "https://…" }`. With undefined, nothing happens.
  *   One that Kradat does not know is reported, and changes nothing
  */
-export function setButtonAction(button: PdfPushButton, action: ButtonAction | undefined): void {
+export function setButtonAction(button: PdfButton, action: ButtonAction | undefined): void {
   const { form, node } = button;
   const entry =
     action === undefined

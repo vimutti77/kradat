@@ -7,7 +7,7 @@ import {
   addButton,
   addCheckbox,
   addDropdown,
-  addListField,
+  addListBox,
   addRadioGroup,
   addSignatureField,
   addTextField,
@@ -248,7 +248,7 @@ describe("fields with the same name", () => {
         const place = { page, ...BOX };
 
         addDropdown(pdf, { name: "city", options, ...place }, isFilled ? { value: "b" } : {});
-        addListField(
+        addListBox(
           pdf,
           { name: "list", options, ...place },
           { multiple: true, value: isFilled ? ["a", "b"] : [] },

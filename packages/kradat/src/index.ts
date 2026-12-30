@@ -127,19 +127,19 @@ export type {
 } from "./forms/button-action";
 export { readFdf } from "./forms/fdf";
 export type { FieldAlign } from "./forms/field-text";
-export type { FieldOption, PdfDropdown, PdfListField } from "./forms/choice-fields";
+export type { FieldOption, PdfDropdown, PdfListBox } from "./forms/choice-fields";
 export type { FieldPlace, FieldStyle, FieldValue, PdfField } from "./forms/field";
 export type { AnyField } from "./forms/fields";
 export {
   addButton,
   addCheckbox,
   addDropdown,
-  addListField,
+  addListBox,
   addRadioGroup,
   addSignatureField,
   addTextField,
 } from "./forms/add-field";
-export { setButtonAction, setFieldLook, setFieldStyle } from "./forms/field-look";
+export { setButtonAction, setFieldStamp, setFieldStyle } from "./forms/field-look";
 export {
   addFieldPlace,
   type AddFieldPlaceOptions,
@@ -155,7 +155,7 @@ export {
   getDropdown,
   getField,
   getFields,
-  getListField,
+  getListBox,
   getRadioGroup,
   getSignatureField,
   getTextField,
@@ -165,7 +165,7 @@ export type {
   AddButtonOptions,
   AddCheckboxOptions,
   AddDropdownOptions,
-  AddListFieldOptions,
+  AddListBoxOptions,
   AddRadioGroupOptions,
   AddSignatureFieldOptions,
   AddTextFieldOptions,
@@ -176,7 +176,7 @@ export type {
   PlacedField,
   RadioButton,
 } from "./forms/new-field";
-export type { PdfPushButton } from "./forms/push-button";
+export type { PdfButton } from "./forms/push-button";
 export type { PdfSignatureField } from "./forms/signature-field";
 export type { PdfTextField } from "./forms/text-field";
 export type { PdfCheckbox, PdfRadioGroup } from "./forms/toggle-fields";
@@ -192,7 +192,7 @@ export type { FontMetrics } from "./fonts/metrics";
 export type { TextDirection } from "./fonts/bidi";
 export type { FontFeatures, ShapedGlyph, TextAround, TextShaper } from "./fonts/shaping";
 export type { StandardFontName } from "./fonts/standard-14";
-export { createStaticFont, type FontFileOptions, readAxes } from "./fonts/variable/variable-font";
+export { extractStaticFont, type FontFileOptions, readAxes } from "./fonts/variable/variable-font";
 export type { AxisValues, FontAxis } from "./fonts/variable/variations";
 export { decompressWoff2 } from "./fonts/woff2/woff2";
 export type {

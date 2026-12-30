@@ -11,11 +11,11 @@ import {
   addTextField,
   checkSignatures,
   createPdf,
-  createStaticFont,
   decompressWoff2,
   drawImage,
   drawSvg,
   drawText,
+  extractStaticFont,
   fillForm,
   findMissingLetters,
   findText,
@@ -106,7 +106,7 @@ export async function run(load) {
   const notKept = loadPdf(savePdf(wrong)).standards;
   // Browsers unpack it with code of Kradat, and the others with their own
   const webFont = decompressWoff2(woff2File);
-  const bold = loadFont(createStaticFont(variableFile, { wght: 900 }));
+  const bold = loadFont(extractStaticFont(variableFile, { wght: 900 }));
   const { width } = drawText(addPage(pdf), { text: "A", x: 40, y: 40 }, { size: 10, font: bold });
   // The types say that this is possible, which is not so for all arrays of bytes
   const blob = new Blob([file, signed, attachment, check.signedFile]);

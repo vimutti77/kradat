@@ -1,9 +1,9 @@
 import type { PdfDocument } from "../document/document";
 import { PdfError } from "../syntax/errors";
-import { PdfDropdown, PdfListField } from "./choice-fields";
+import { PdfDropdown, PdfListBox } from "./choice-fields";
 import { type AnyField, toField } from "./fields";
 import { formOf } from "./form";
-import { PdfPushButton } from "./push-button";
+import { PdfButton } from "./push-button";
 import { PdfSignatureField } from "./signature-field";
 import { PdfTextField } from "./text-field";
 import { PdfCheckbox, PdfRadioGroup } from "./toggle-fields";
@@ -70,16 +70,16 @@ export const getDropdown = (pdf: PdfDocument, name: string): PdfDropdown =>
  *
  * @param name The full name, such as `address.city`
  */
-export const getListField = (pdf: PdfDocument, name: string): PdfListField =>
-  need(pdf, name, "list", PdfListField);
+export const getListBox = (pdf: PdfDocument, name: string): PdfListBox =>
+  need(pdf, name, "list", PdfListBox);
 
 /**
  * The button with a name. An error if there is none.
  *
  * @param name The full name, such as `address.city`
  */
-export const getButton = (pdf: PdfDocument, name: string): PdfPushButton =>
-  need(pdf, name, "button", PdfPushButton);
+export const getButton = (pdf: PdfDocument, name: string): PdfButton =>
+  need(pdf, name, "button", PdfButton);
 
 /**
  * The field for a signature with a name. An error if there is none.

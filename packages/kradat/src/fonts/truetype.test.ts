@@ -191,7 +191,7 @@ describe("TrueType fonts", () => {
     const checkWith = (changed: object) => (): void =>
       TrueTypeFont.read(joinTables({ ...tables, ...changed })).check();
 
-    expect(checkWith({ CFF2: [2, 0] })).toThrow("loadFont(createStaticFont(file, ");
+    expect(checkWith({ CFF2: [2, 0] })).toThrow("loadFont(extractStaticFont(file, ");
 
     expect(checkWith({})).toThrow("has no complete table glyf");
     // Writing the document failed only at the end, because the numbers to change were not there

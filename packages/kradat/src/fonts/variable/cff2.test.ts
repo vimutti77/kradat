@@ -23,7 +23,7 @@ import { DictOp } from "../cff";
 import { loadFont } from "../font";
 import type { TrueTypeFont } from "../truetype";
 import { Op } from "./cff2-outline";
-import { createStaticFont } from "./variable-font";
+import { extractStaticFont } from "./variable-font";
 
 const WEIGHT: AxisSource = { tag: "wght", min: 0, usual: 0, max: 100 };
 /** Changes that count most for the boldest letters, and some for those in the middle */
@@ -105,7 +105,7 @@ const makeFont = (source: Cff2Source, tables: Record<string, number[]> = {}): Ui
 };
 
 const load = (file: Uint8Array, wght?: number): TrueTypeFont =>
-  loadFont(createStaticFont(file, { wght })).file as TrueTypeFont;
+  loadFont(extractStaticFont(file, { wght })).file as TrueTypeFont;
 
 /** How many numbers a line has, and one for the operator */
 const countOf = (line: string): number => line.split(" ").length;
@@ -378,14 +378,14 @@ describe("CFF2 fonts", () => {
     drawText(
       addPage(pdf),
       { text: "A", x: 10, y: 50 },
-      { font: loadFont(createStaticFont(file, { wght: 100 })) },
+      { font: loadFont(extractStaticFont(file, { wght: 100 })) },
     );
 
     const [{ text, box }] = readText(loadPdf(savePdf(pdf)).pages[0]).lines;
 
     expect(text).toBe("A");
     expect(box.width).toBeCloseTo((501 * 12) / 1000);
-    expect(() => loadFont(file)).toThrow("loadFont(createStaticFont(file, ");
+    expect(() => loadFont(file)).toThrow("loadFont(extractStaticFont(file, ");
   });
 
   // Viewers can cut off what is not in the box
