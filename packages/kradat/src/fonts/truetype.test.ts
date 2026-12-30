@@ -184,7 +184,7 @@ describe("TrueType fonts", () => {
 
   it("say what is wrong with a file", () => {
     expect(() => TrueTypeFont.read(Uint8Array.from(u32(0x774f4632)))).toThrow(
-      "loadFont(readWoff2(file))",
+      "loadFont(decompressWoff2(file))",
     );
 
     const { glyf: _, ...tables } = trueTypeTables(GLYPHS);

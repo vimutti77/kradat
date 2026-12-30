@@ -17,7 +17,7 @@ import { Asn1, encode, NULL, oid, sequence, setOf } from "./asn1";
 import { Certificate, isSameCertificate } from "./certificate";
 import { checkSignatures, type SignatureCheck } from "./check-signatures";
 import { signedAttributes, signedData } from "./cms";
-import { readP12 } from "./p12";
+import { loadP12 } from "./p12";
 import { sign } from "./sign";
 import type { Signer } from "./signer";
 import { source } from "./web-crypto";
@@ -27,7 +27,7 @@ const { subtle } = crypto;
 const fixture = (name: string): Uint8Array =>
   readFileSync(`packages/kradat/fixtures/signatures/${name}`);
 const signerFrom = (name: string, password = "secret"): Promise<Signer> =>
-  readP12(fixture(`${name}.p12`), password);
+  loadP12(fixture(`${name}.p12`), password);
 const load = (): PdfDocument => loadPdf(makePdf({ objects: ONE_PAGE }));
 
 const rsa = await signerFrom("rsa");

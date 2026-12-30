@@ -41,7 +41,7 @@ export const referencePages: ReferencePage[] = [
       ...["createPdf", "loadPdf", "savePdf", "mergePdfs", "extractPages", "addPagesFrom"],
       ...["protectPdf", "unprotectPdf", "flattenPdf", "redact", "saveSignedPdf", "PdfDocument"],
       ...["PdfInfo", "getInfoEntry", "setInfoEntry"],
-      ...["addXmp", "readXmpProperties", "setXmpProperties"],
+      ...["addXmp", "getXmpProperties", "setXmpProperties"],
       ...["getBookmarks", "addBookmark", "setBookmark", "removeBookmark", "PdfBookmark"],
       ...["getAttachments", "getAttachment", "addAttachment", "removeAttachment", "PdfAttachment"],
       ...["getLayers", "getLayer", "addLayer", "flattenLayers", "PdfLayer"],
@@ -152,7 +152,7 @@ export const referencePages: ReferencePage[] = [
     id: "fonts",
     order: [
       ...["loadFont", "getStandardFont", "findMissingLetters", "Font"],
-      ...["readWoff2", "createStaticFont", "readAxes"],
+      ...["decompressWoff2", "createStaticFont", "readAxes"],
     ],
     name: "Fonts",
     files: ["kradat/fonts/"],
@@ -175,7 +175,7 @@ export const referencePages: ReferencePage[] = [
     id: "signing",
     order: [
       "sign",
-      "readP12",
+      "loadP12",
       "createSigner",
       "readCertificates",
       "checkSignatures",
@@ -186,7 +186,7 @@ export const referencePages: ReferencePage[] = [
     files: ["kradat/signatures/"],
     title: "sign and checkSignatures: sign PDF files, and check signatures",
     description:
-      "Every function and option for signatures in PDF files, with types and defaults: sign, checkSignatures, readP12, createSigner and timestamps.",
+      "Every function and option for signatures in PDF files, with types and defaults: sign, checkSignatures, loadP12, createSigner and timestamps.",
     intro:
       "Sign documents, and find out who has signed. Guide: [Signatures](../docs/signatures.md)",
   },

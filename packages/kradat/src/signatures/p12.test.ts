@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 
 import type { PdfError } from "../syntax/errors";
 import { Asn1, concat, encode, integer, NULL, octetString, oid, sequence, tagged } from "./asn1";
-import { readP12 } from "./p12";
+import { loadP12 } from "./p12";
 import { source } from "./web-crypto";
 
 const DATA = oid("1.2.840.113549.1.7.1");
@@ -41,10 +41,10 @@ const ALGORITHMS = {
   "ed25519-empty": { name: "Ed25519" },
 };
 
-describe("readP12", () => {
+describe("loadP12", () => {
   for (const [name, { about, password, owner }] of Object.entries(FILES)) {
     it(`reads ${name}.p12 with ${about}`, async () => {
-      const signer = await readP12(load(name), password);
+      const signer = await loadP12(load(name), password);
 
       expect(signer.certificates.map(certificate => certificate.name)).toEqual([
         owner,
@@ -52,14 +52,14 @@ describe("readP12", () => {
       ]);
       expect(signer.algorithm as unknown).toEqual(ALGORITHMS[name as keyof typeof ALGORITHMS]);
       expect((await signer.sign(bytesOf("data"))).length).toBeGreaterThan(63);
-      expect((await failure(readP12(load(name), "wrong"))).code).toBe("password");
+      expect((await failure(loadP12(load(name), "wrong"))).code).toBe("password");
     });
   }
 
   it("takes an ArrayBuffer, too", async () => {
     const { buffer } = Uint8Array.from(load("rsa"));
 
-    expect((await readP12(buffer, "secret")).certificates).toHaveLength(2);
+    expect((await loadP12(buffer, "secret")).certificates).toHaveLength(2);
   });
 
   // As old versions of Java and Firefox write them
@@ -78,7 +78,7 @@ describe("readP12", () => {
       items[2].bytes,
     );
 
-    expect((await readP12(file, "รหัส-123")).certificates).toHaveLength(2);
+    expect((await loadP12(file, "รหัส-123")).certificates).toHaveLength(2);
   });
 
   // Some programs take no bytes for an empty password, and others the zero that ends a text
@@ -94,13 +94,13 @@ describe("readP12", () => {
     );
     const file = sequence(integer(3), sequence(DATA, tagged(0, octetString(content))), mac);
 
-    expect((await failure(readP12(file, ""))).message).toContain("no key");
-    expect((await failure(readP12(file, "x"))).code).toBe("password");
+    expect((await failure(loadP12(file, ""))).message).toContain("no key");
+    expect((await failure(loadP12(file, "x"))).code).toBe("password");
   });
 
   // The key was looked for with SHA-1 if the file says how large it is
   it("reads everything that a file can say about its encryption", async () => {
-    const { certificates } = await readP12(load("p256-3des"), "secret");
+    const { certificates } = await loadP12(load("p256-3des"), "secret");
     const { privateKey } = await crypto.subtle.generateKey(
       { name: "ECDSA", namedCurve: "P-256" },
       true,
@@ -140,7 +140,7 @@ describe("readP12", () => {
     const encrypted = sequence(DATA, algorithm, encode(0x80, new Uint8Array(data)));
     const safe = sequence(sequence(ENCRYPTED_DATA, tagged(0, sequence(integer(0), encrypted))));
     const file = sequence(integer(3), sequence(DATA, tagged(0, octetString(safe))));
-    const signer = await readP12(file, "pw");
+    const signer = await loadP12(file, "pw");
 
     expect(signer.certificates[0].name).toBe("Somchai");
     expect(await signer.sign(bytesOf("data"))).toHaveLength(64);
@@ -150,10 +150,10 @@ describe("readP12", () => {
     const wrap = (type: Uint8Array, content: Uint8Array): Uint8Array =>
       sequence(integer(3), sequence(type, tagged(0, octetString(content))));
 
-    expect((await failure(readP12(bytesOf("%PDF-1.7"), ""))).code).toBe("invalid-file");
-    expect((await failure(readP12(wrap(DATA, sequence()), ""))).message).toContain("no key");
+    expect((await failure(loadP12(bytesOf("%PDF-1.7"), ""))).code).toBe("invalid-file");
+    expect((await failure(loadP12(wrap(DATA, sequence()), ""))).message).toContain("no key");
 
-    const signed = await failure(readP12(wrap(oid("1.2.840.113549.1.7.2"), sequence()), ""));
+    const signed = await failure(loadP12(wrap(oid("1.2.840.113549.1.7.2"), sequence()), ""));
 
     expect(signed.code).toBe("unsupported");
 
@@ -161,7 +161,7 @@ describe("readP12", () => {
     const encrypted = sequence(integer(0), sequence(DATA, algorithm, encode(0x80)));
     const rc4 = sequence(sequence(ENCRYPTED_DATA, tagged(0, encrypted)));
 
-    expect((await failure(readP12(wrap(DATA, rc4), ""))).message).toContain(
+    expect((await failure(loadP12(wrap(DATA, rc4), ""))).message).toContain(
       "1.2.840.113549.1.12.1.1",
     );
   });
@@ -174,7 +174,7 @@ describe("readP12", () => {
     );
     const content = sequence(DATA, tagged(0, octetString(sequence())));
 
-    expect((await failure(readP12(sequence(integer(3), content, mac), ""))).code).toBe(
+    expect((await failure(loadP12(sequence(integer(3), content, mac), ""))).code).toBe(
       "unsupported",
     );
   });

@@ -12,6 +12,7 @@ import {
   checkSignatures,
   createPdf,
   createStaticFont,
+  decompressWoff2,
   drawImage,
   drawSvg,
   drawText,
@@ -21,14 +22,13 @@ import {
   getAttachment,
   getTextField,
   loadFont,
+  loadP12,
   loadPdf,
   mergePdfs,
   PdfError,
   protectPdf,
   readAxes,
-  readP12,
   readText,
-  readWoff2,
   savePdf,
   setFormFonts,
   sign,
@@ -78,7 +78,7 @@ export async function run(load) {
   fillForm(copy, { name: "ใจดี" });
   unprotectPdf(copy);
 
-  const signer = await readP12(p12, "secret");
+  const signer = await loadP12(p12, "secret");
   const signed = await sign(copy, signer, { reason: "Approved" });
   // Its authority is not on the internet
   const [check] = await checkSignatures(signed, {
@@ -105,7 +105,7 @@ export async function run(load) {
 
   const notKept = loadPdf(savePdf(wrong)).standards;
   // Browsers unpack it with code of Kradat, and the others with their own
-  const webFont = readWoff2(woff2File);
+  const webFont = decompressWoff2(woff2File);
   const bold = loadFont(createStaticFont(variableFile, { wght: 900 }));
   const { width } = drawText(addPage(pdf), { text: "A", x: 40, y: 40 }, { size: 10, font: bold });
   // The types say that this is possible, which is not so for all arrays of bytes

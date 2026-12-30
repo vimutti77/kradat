@@ -12,7 +12,7 @@ import { addSignatureField } from "../forms/add-field";
 import { getSignatureField } from "../forms/get-fields";
 import type { PdfError } from "../syntax/errors";
 import { Asn1, concat, encode, integer, octetString, sequence } from "./asn1";
-import { readP12 } from "./p12";
+import { loadP12 } from "./p12";
 import { sign, type SignOptions } from "./sign";
 import { createSigner, type Signer } from "./signer";
 import { source } from "./web-crypto";
@@ -20,7 +20,7 @@ import { source } from "./web-crypto";
 const { subtle } = crypto;
 
 const signerFrom = (name: string, password = "secret"): Promise<Signer> =>
-  readP12(readFileSync(`packages/kradat/fixtures/signatures/${name}.p12`), password);
+  loadP12(readFileSync(`packages/kradat/fixtures/signatures/${name}.p12`), password);
 
 const load = (): PdfDocument => loadPdf(makePdf({ objects: ONE_PAGE }));
 
