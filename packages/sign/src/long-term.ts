@@ -43,7 +43,7 @@ export type SignatureLevel =
 export interface ExtendSignaturesOptions
   extends
     Omit<CheckSignaturesOptions, "checkRevocation" | "trustedCertificates">,
-    Pick<LoadPdfOptions, "onError"> {
+    Pick<LoadPdfOptions, "onWarning"> {
   /** Where the timestamp for the whole document comes from, which `B-LTA` needs */
   timestamp?: TimestampSource;
   /**
@@ -58,10 +58,10 @@ export interface ExtendSignaturesOptions
    */
   fetch?: SendRequest;
   /**
-   * Decides about each signature that cannot be extended, because nobody that you trust vouches for
-   * it, for example. Throw the error to stop. Without it, that is a warning in the console
+   * Gets a warning for each signature that cannot be extended, because nobody that you trust vouches
+   * for it, for example. Throw it to stop. Without it, that goes to the console
    */
-  onError?: (error: PdfError) => void;
+  onWarning?: (warning: PdfError) => void;
 }
 
 const LONG_TERM: readonly SignatureLevel[] = ["B-LT", "B-LTA"];
@@ -129,7 +129,7 @@ export async function extendSignatures(
     timestamp,
     level = timestamp === undefined ? "B-LT" : "B-LTA",
     fetch: send = fetch,
-    onError = ({ message }) => console.warn(`kradat: ${message}`),
+    onWarning = ({ message }) => console.warn(`kradat: ${message}`),
     ...options
   }: ExtendSignaturesOptions = {},
 ): Promise<Uint8Array<ArrayBuffer>> {
@@ -181,7 +181,7 @@ export async function extendSignatures(
     throw problems[0];
   }
 
-  problems.forEach(problem => onError(problem));
+  problems.forEach(problem => onWarning(problem));
 
   const pdf = loadPdf(new Uint8Array(file), options);
 
