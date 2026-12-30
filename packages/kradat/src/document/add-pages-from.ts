@@ -5,11 +5,11 @@ import { nameIn, setFileName } from "../annotations/attached-file";
 import { formOf } from "../forms/form";
 import type { ObjectCopier } from "../syntax/copy";
 import { PdfError } from "../syntax/errors";
-import { readNameTree } from "../syntax/name-tree";
+import { findInNameTree, readNameTree } from "../syntax/name-tree";
 import { optionsOf } from "../syntax/options";
 import { deref, PdfDict, PdfName, PdfString, type PdfValue } from "../syntax/values";
 import { filesOf, getAttachments } from "./attachments";
-import { addBookmark, getBookmarks, type PdfBookmark } from "./bookmarks";
+import { addBookmark, bookmarksTo, getBookmarks, type PdfBookmark } from "./bookmarks";
 import { copyAnnotations, type Renamed } from "./copy-annotations";
 import { copyTags } from "./copy-tags";
 import type { PdfDocument } from "./document";
@@ -48,6 +48,8 @@ export interface AddedPages {
   readonly renamedFields: readonly Renamed[];
 }
 
+/** Deeper than the bookmarks of any document. Those of damaged files can be in each other without an end */
+const MAX_DEPTH = 100;
 /** More are too many for a message */
 const MAX_PARTS = 10;
 
@@ -318,8 +320,11 @@ function copyAll(
   copyLayers(source.context, target.context, copier);
 
   if (options.keepBookmarks ?? true) {
-    for (const bookmark of getBookmarks(source)) {
-      copyBookmark(bookmark, target, copiedPages, isComplete);
+    const kept = isComplete ? undefined : bookmarksTo(source, copiedPages);
+
+    // Most pages of a book have none, or only one
+    if (kept?.size !== 0) {
+      copyBookmarks(getBookmarks(source), target, copiedPages, kept);
     }
   }
 
@@ -361,6 +366,7 @@ function copyPage(page: PdfPage, dict: PdfDict, copier: ObjectCopier): void {
 
 /** Let links lead to places instead of names, which mean something else in another document. */
 function resolveNames(page: PdfDict, source: PdfDocument, copier: ObjectCopier): void {
+  const dests = source.catalog.dict("Names")?.dict("Dests");
   let names: Map<string, PdfValue> | undefined;
 
   const resolve = (value: PdfValue | undefined): PdfValue | undefined => {
@@ -374,9 +380,7 @@ function resolveNames(page: PdfDict, source: PdfDocument, copier: ObjectCopier):
       return undefined;
     }
 
-    names ??= readNameTree(source.catalog.dict("Names")?.dict("Dests"));
-
-    return names.get(name.text) ?? null;
+    return findInNameTree(dests, name, () => (names ??= readNameTree(dests))) ?? null;
   };
 
   for (const item of page.array("Annots") ?? []) {
@@ -404,41 +408,35 @@ function resolveNames(page: PdfDict, source: PdfDocument, copier: ObjectCopier):
   }
 }
 
-/** Copy a bookmark if it leads to one of the pages, or if one below it does. */
-function copyBookmark(
-  bookmark: PdfBookmark,
+/**
+ * Copy bookmarks, with those below them.
+ *
+ * @param kept Those to copy. All of them without it
+ */
+function copyBookmarks(
+  bookmarks: readonly PdfBookmark[],
   parent: PdfDocument | PdfBookmark,
   pages: ReadonlyMap<PdfPage, PdfPage>,
-  isComplete: boolean,
+  kept: ReadonlySet<PdfDict> | undefined,
   depth = 0,
 ): void {
-  const { title, destination, url, bold, italic, color } = bookmark;
-  const page = destination && pages.get(destination.page);
+  for (const bookmark of bookmarks) {
+    if (kept && !kept.has(bookmark.dict)) {
+      continue;
+    }
 
-  if (depth > 100 || !(page || isComplete || leadsTo(bookmark, pages))) {
-    return;
-  }
+    const { title, destination, url, bold, italic, color, open, children } = bookmark;
+    const page = destination && pages.get(destination.page);
+    const copy = addBookmark(parent, title, {
+      ...(page && { ...destination, page }),
+      ...{ url, bold, italic, color, open },
+    });
 
-  const copy = addBookmark(parent, title, {
-    ...(page && { ...destination, page }),
-    url,
-    bold,
-    italic,
-    color,
-    open: bookmark.open,
-  });
-
-  for (const child of bookmark.children) {
-    copyBookmark(child, copy, pages, isComplete, depth + 1);
+    if (depth < MAX_DEPTH) {
+      copyBookmarks(children, copy, pages, kept, depth + 1);
+    }
   }
 }
-
-const leadsTo = (bookmark: PdfBookmark, pages: ReadonlyMap<PdfPage, PdfPage>, depth = 0): boolean =>
-  bookmark.children.some(
-    child =>
-      (child.destination && pages.has(child.destination.page)) ||
-      (depth < 100 && leadsTo(child, pages, depth + 1)),
-  );
 
 function copyAttachments(
   source: PdfDocument,

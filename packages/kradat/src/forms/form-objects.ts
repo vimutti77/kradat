@@ -20,13 +20,22 @@ export interface FieldNode {
 /** Damaged files can have fields that contain themselves */
 const MAX_DEPTH = 32;
 
-const dictsIn = (values: readonly PdfValue[] | undefined): PdfDict[] =>
+/** Fields in a list by their names */
+interface Named {
+  /** How many of the list are known */
+  count: number;
+  names: Map<string, PdfDict>;
+}
+
+export const dictsIn = (values: readonly PdfValue[] | undefined): PdfDict[] =>
   (values ?? []).map(deref).filter(value => value instanceof PdfDict);
 
 export class FormObjects {
   private places: Map<PdfDict, PdfPage> | undefined;
-  /** The fields that others are below, by their names */
-  private readonly parents = new Map<string, PdfDict>();
+  /** Those that are on several pages, which only damaged files have */
+  private shared = new Set<PdfDict>();
+  /** The fields below others, and those at the top, by the part of the name that is their own */
+  private readonly below = new Map<PdfDict, Named>();
 
   constructor(readonly context: DocumentContext) {}
 
@@ -149,10 +158,26 @@ export class FormObjects {
     return this.widgetPages().get(widget);
   }
 
+  /** What goes with a page: all on it that is on no other page as well. */
+  onlyOn(page: PdfPage): Set<PdfDict> {
+    const widgets = dictsIn(page.dict.array("Annots"));
+
+    return new Set(
+      widgets.filter(widget => this.pageOf(widget) === page && !this.shared.has(widget)),
+    );
+  }
+
   /** Forget where the fields are, because that has changed. */
   moved(): void {
     this.places = undefined;
-    this.parents.clear();
+    this.below.clear();
+  }
+
+  /** Forget where these were, because they are on no page anymore. */
+  left(widgets: Iterable<PdfDict>): void {
+    for (const widget of widgets) {
+      this.places?.delete(widget);
+    }
   }
 
   /** Remember where a new one is. */
@@ -171,10 +196,15 @@ export class FormObjects {
   private widgetPages(): Map<PdfDict, PdfPage> {
     if (!this.places) {
       this.places = new Map();
+      this.shared = new Set();
 
       for (const page of this.context.list.pages) {
         for (const dict of dictsIn(page.dict.array("Annots"))) {
           if (dict.name("Subtype") === "Widget") {
+            if ((this.places.get(dict) ?? page) !== page) {
+              this.shared.add(dict);
+            }
+
             this.places.set(dict, page);
           }
         }
@@ -252,12 +282,11 @@ export class FormObjects {
     const { objects } = this.context;
     let parent: PdfDict | undefined;
 
-    for (const [i, part] of parts.entries()) {
+    for (const part of parts) {
       const holder: PdfDict = parent ?? this.require();
       const key = parent ? "Kids" : "Fields";
-      const name = parts.slice(0, i + 1).join(".");
-      let field =
-        this.parents.get(name) ?? dictsIn(holder.array(key)).find(dict => dict.text("T") === part);
+      const known = this.namedIn(holder, holder.array(key) ?? []);
+      let field = known.get(part);
 
       if (!field) {
         field = new PdfDict({
@@ -268,11 +297,36 @@ export class FormObjects {
         holder.set(key, [...(holder.array(key) ?? []), objects.add(field)]);
       }
 
-      this.parents.set(name, field);
       parent = field;
     }
 
     return parent;
+  }
+
+  /**
+   * The fields in a list by their names. Only what was added since the last time is read, because a table can
+   * have thousands of rows with fields. So this knows no names that callers change in the dictionaries, like
+   * `getField()`.
+   */
+  private namedIn(holder: PdfDict, list: readonly PdfValue[]): ReadonlyMap<string, PdfDict> {
+    let known = this.below.get(holder);
+
+    if (!known || known.count > list.length) {
+      known = { count: 0, names: new Map() };
+      this.below.set(holder, known);
+    }
+
+    for (const dict of dictsIn(list.slice(known.count))) {
+      const name = dict.text("T");
+
+      if (name !== undefined && !known.names.has(name)) {
+        known.names.set(name, dict);
+      }
+    }
+
+    known.count = list.length;
+
+    return known.names;
   }
 
   /** Put another object in the place of a field, in the form and in the order that it calculates in. */
@@ -284,6 +338,7 @@ export class FormObjects {
     const isField = (item: PdfValue): boolean => item === old || item === field;
     const list = holder.array(key) ?? [];
 
+    this.below.delete(holder);
     // Some programs forget to list a field
     holder.set(
       key,
@@ -355,7 +410,7 @@ export class FormObjects {
       }
     }
 
-    this.parents.clear();
+    this.below.clear();
     this.context.tags?.removed();
   }
 

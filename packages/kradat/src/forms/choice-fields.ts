@@ -41,6 +41,16 @@ abstract class ChoiceField extends PdfField {
     );
   }
 
+  /** @internal The options for texts. A list can have thousands of both. */
+  protected findAll(texts: readonly string[]): Array<Readonly<FieldOption> | undefined> {
+    // The first one counts, if several have the same text
+    const options = [...this.options].reverse();
+    const byLabel = new Map(options.map(option => [option.label, option]));
+    const byValue = new Map(options.map(option => [option.value, option]));
+
+    return texts.map(text => byValue.get(text) ?? byLabel.get(text));
+  }
+
   /** @internal */
   protected unknown(text: string): PdfError {
     const names = this.options.map(({ value }) => `"${value}"`);
@@ -62,7 +72,8 @@ abstract class ChoiceField extends PdfField {
 
   /** @internal Viewers find options with the same value apart by their numbers (Table 231) */
   protected setNumbers(chosen: readonly string[]): void {
-    const numbers = this.options.flatMap(({ value }, i) => (chosen.includes(value) ? [i] : []));
+    const values = new Set(chosen);
+    const numbers = this.options.flatMap(({ value }, i) => (values.has(value) ? [i] : []));
 
     this.dict.set("I", numbers.length > 0 ? numbers : undefined);
   }
@@ -166,15 +177,14 @@ export class PdfListBox extends ChoiceField {
       throw new PdfError("invalid-use", `The field "${this.name}" can have only one option`);
     }
 
-    const chosen = texts.map(text => {
-      const option = this.find(text);
-
+    const old = new Set(before);
+    const chosen = this.findAll(texts).map((option, i) => {
       // As in a dropdown
-      if (!option && !before.includes(text)) {
-        throw this.unknown(text);
+      if (!option && !old.has(texts[i])) {
+        throw this.unknown(texts[i]);
       }
 
-      return option?.value ?? text;
+      return option?.value ?? texts[i];
     });
     const values = chosen.map(text => PdfString.ofText(text));
 
@@ -214,9 +224,10 @@ export class PdfListBox extends ChoiceField {
 
   private contentFor(chosen: readonly string[]) {
     const { context } = this.form.objects;
+    const values = new Set(chosen);
     const options = this.options.map(({ value, label }) => ({
       label,
-      isChosen: chosen.includes(value),
+      isChosen: values.has(value),
     }));
     const text = options.map(({ label }) => label).join("");
     const top = this.entry("TI");

@@ -5,7 +5,13 @@ import { getStandardFont, loadFont } from "../fonts/font";
 import type { FontFeatures } from "../fonts/shaping";
 import { PluginSet } from "../plugins/plugins";
 import { breakLines, breakLinesInParts, charactersOf } from "./line-break";
-import { layOut, type TextContent, type TextContext, type TextOptions } from "./text-layout";
+import {
+  layOut,
+  type TextContent,
+  type TextContext,
+  type TextOptions,
+  type TextRun,
+} from "./text-layout";
 
 /** Every letter is as wide as the size, and a space is half of it */
 const font = loadFont(
@@ -218,6 +224,54 @@ describe("layOut", () => {
     expect(rest).toEqual([{ text: "bb cc", fontSize: 20 }]);
     expect(layout(content, { width: 45 }).rest).toBeUndefined();
     expect(linesOf(rest!, { width: 45 })).toEqual(["bb ", "cc"]);
+  });
+
+  it("goes on with what a caller makes of the rest", () => {
+    const parts: TextContent = [
+      "aa ",
+      { text: "bb ", fontSize: 20 },
+      { text: "cc ", color: "#c00" },
+      "dd",
+    ];
+    const options = { width: 45, maxLines: 1 };
+    const changes: Array<(rest: TextRun[]) => unknown> = [
+      // The tab becomes spaces, as in every text
+      rest => (rest[0].text = "b\tb\r\nc"),
+      rest => (rest[1].fontSize = 30),
+      rest => (rest[2].color = "#0c0"),
+      rest => rest.reverse(),
+      rest => rest.splice(1, 1, { text: "new" }),
+      rest => rest.pop(),
+    ];
+
+    for (const change of changes) {
+      const rest = layout(parts, options).rest as TextRun[];
+
+      change(rest);
+
+      // Nobody has seen these objects before
+      const other = rest.map(part => ({ ...part }));
+
+      expect(layout(rest, { width: 45 })).toEqual(layout(other, { width: 45 }));
+    }
+  });
+
+  // Not for each page before that, on which nothing of it is
+  it("tells what is wrong with the rest where that is drawn", () => {
+    const errors: string[] = [];
+    const context = { report: ({ message }: Error) => errors.push(message) };
+    const options = { width: 45, maxLines: 1 };
+    const parts: TextContent = ["aa\nbb\n", "bb\nbb\n", { text: "cc", fontSize: 20 }];
+    const changed = layout(parts, options).rest as TextRun[];
+
+    (changed[2] as { color: string }).color = "nope";
+
+    const { rest } = layout(changed, options, context);
+
+    expect(errors).toEqual([]);
+    layout(rest!, { width: 45 }, context);
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toContain("nope");
   });
 
   it("stops at the height", () => {

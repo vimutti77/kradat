@@ -3,6 +3,7 @@
 import { makePdf, ONE_PAGE, textOf } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 
+import { addPagesFrom } from "../document/add-pages-from";
 import { createPdf } from "../document/create";
 import type { PdfDocument } from "../document/document";
 import { flattenPdf } from "../document/flatten";
@@ -257,6 +258,43 @@ describe("another place for a field", () => {
 
     expect(getFormValues(again)).toEqual({ a: "Mali" });
     expect(again.pages[0].dict.array("Annots")).toHaveLength(1);
+  });
+
+  // The whole field was gone, although the other page still shows it
+  it("stays if a damaged file has it on another page as well", () => {
+    const { pdf, page, next } = twoPages();
+
+    addTextField(pdf, { name: "a", ...BOX, page }, { value: "Mali" });
+    page.dict.set("Annots", next.dict.set("Annots", page.dict.array("Annots")).array("Annots"));
+
+    const again = reload(pdf);
+
+    removePage(again, again.pages[1]);
+    expect(getFormValues(reload(again))).toEqual({ a: "Mali" });
+    expect(getField(again, "a")?.places.map(item => item.page)).toEqual([...again.pages]);
+    removePage(again, again.pages[0]);
+    expect(getFields(again)).toEqual([]);
+  });
+
+  // The other one was gone, because both were taken for the same
+  it("is another field if somebody gives it a name of its own", () => {
+    const { pdf, page, next } = twoPages();
+    const field = addTextField(pdf, { name: "a", ...BOX, page });
+    const [first] = field.places;
+
+    addFieldPlace(field, { ...WIDE, page: next });
+    first.dict.set("T", PdfString.ofText("b"));
+
+    const other = twoPages();
+
+    addTextField(other.pdf, { name: "c", ...BOX, page: other.page });
+    addPagesFrom(pdf, other.pdf);
+
+    expect(getFields(pdf).map(({ name, places }) => [name, places[0].page])).toEqual([
+      ["a", next],
+      ["a.b", page],
+      ["c", pdf.pages[2]],
+    ]);
   });
 
   // It was another object each time, so nobody could find one in the list

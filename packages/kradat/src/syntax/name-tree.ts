@@ -46,9 +46,14 @@ export function readNameTree(root: PdfDict | undefined): Map<string, PdfValue> {
 /**
  * The entry with a name. If the tree is in order, this does not read all of it: books can have
  * thousands of links, and as many names that they lead to.
+ *
+ * @param readAll Gives all entries, if the tree is in no order. For those who look for several names
  */
-export const findInNameTree = (root: PdfDict | undefined, name: PdfString): PdfValue | undefined =>
-  search(root, name.bytes) ?? readNameTree(root).get(name.text);
+export const findInNameTree = (
+  root: PdfDict | undefined,
+  name: PdfString,
+  readAll = () => readNameTree(root),
+): PdfValue | undefined => search(root, name.bytes) ?? readAll().get(name.text);
 
 function search(root: PdfDict | undefined, name: Uint8Array): PdfValue | undefined {
   let node = root;

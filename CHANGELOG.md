@@ -100,6 +100,28 @@ still change, and this says what you have to change then.
   warnings in production. Drawings on such a page are always only a warning, because `drawPage()` can still draw the page.
 - `addAttachment(other, attachment)` puts a file of one document into another. It said that the file has no bytes.
 - What is drawn with a tag on a page that was removed leaves no empty tag in the document anymore.
+- Radio buttons on a page that was removed do not count anymore when documents are merged with `mergeFields`. Two groups
+  became one, although one of them had lost a button.
+- A form field that a damaged file has on two pages stays when one of them is removed.
+- A field is not lost anymore if one of its places gets a name of its own in its dictionary.
+
+### Changed
+
+- If you put a wrong value into the `rest` of a text, such as a color that is none, you hear of it when that part is drawn,
+  and not for each page before.
+
+### Faster
+
+Much of this took four times as long for twice as many, and does not anymore.
+
+- Dividing a document into its pages with `extractPages()` or `addPagesFrom()`. For 2000 pages with three links to named
+  places each, it took 3 seconds, and takes less than 0.1 now. The same goes for form fields, and for page labels. Bookmarks take about
+  a tenth of the time.
+- Long texts that go on over many pages, above all with parts that look different. 80,000 words took about 2 seconds, and
+  take less than half a second now.
+- Adding many fields with names such as `rows.r1.name`: 4000 took more than a second, and take an eighth of that now.
+- Removing the pages of a form one by one, choosing many options of a list, and removing a comment with a long chain of
+  answers.
 
 ## 0.4.0
 

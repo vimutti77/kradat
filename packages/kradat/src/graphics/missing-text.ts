@@ -39,7 +39,12 @@ export class MissingLetters {
     }
   }
 
-  list(fontNames: ReadonlySet<string>): PdfError[] {
+  /**
+   * An error for each kind.
+   *
+   * @param namesOf Gives the names of the fonts that were tried
+   */
+  list(namesOf: () => Iterable<string>): PdfError[] {
     const { withoutGlyph, withoutRules, withoutFile } = this;
     const found: PdfError[] = [];
 
@@ -58,6 +63,8 @@ export class MissingLetters {
     }
 
     if (withoutGlyph.size > 0) {
+      const fontNames = new Set(namesOf());
+
       found.push(
         new PdfError(
           "missing-glyph",

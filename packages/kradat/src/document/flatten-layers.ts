@@ -86,7 +86,9 @@ export function flattenLayers(pdf: PdfDocument, options: FlattenLayersOptions = 
   const isHidden = (item: PdfDict): boolean => rules.hide(item.raw("OC"));
   const flattener = new LayerFlattener(objects, rules);
 
-  formOf(context).leave(isHidden);
+  const form = formOf(context);
+
+  form.leave(new Set(form.nodes.flatMap(({ widgets }) => widgets.filter(isHidden))));
 
   for (const page of pages) {
     // With the answers to them

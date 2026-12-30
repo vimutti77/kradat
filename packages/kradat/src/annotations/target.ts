@@ -1,11 +1,19 @@
 /** What bookmarks and links lead to: a place, or a web address (ISO 32000-1, 12.3.2 and 12.6). */
 
+import type { PdfPage } from "../document/page";
 import type { PageList } from "../document/page-list";
 import type { DrawingContext } from "../graphics/context";
 import { targetOf } from "../graphics/values";
 import { PdfError, reportValue, wordOf } from "../syntax/errors";
-import { PdfDict, PdfName, PdfString, type PdfValue } from "../syntax/values";
-import { type Destination, FITS, readDestination, writeDestination } from "./destination";
+import { type PdfArray, PdfDict, PdfName, PdfString, type PdfValue } from "../syntax/values";
+import {
+  type Destination,
+  findDestination,
+  FITS,
+  pageOf,
+  readDestination,
+  writeDestination,
+} from "./destination";
 
 /** What targets need to know of their document */
 type Context = Pick<DrawingContext, "objects" | "report" | "warn">;
@@ -23,12 +31,25 @@ const actionOf = (dict: PdfDict, type: string): PdfDict | undefined => {
 
 export const urlOf = (dict: PdfDict): string | undefined => actionOf(dict, "URI")?.text("URI");
 
-export const destinationOf = (
+const placeIn = (dict: PdfDict, catalog: PdfDict): PdfArray | undefined =>
+  findDestination(dict.raw("Dest") ?? actionOf(dict, "GoTo")?.raw("D"), catalog);
+
+export function destinationOf(
   dict: PdfDict,
   catalog: PdfDict,
   list: PageList,
-): Destination | undefined =>
-  readDestination(dict.raw("Dest") ?? actionOf(dict, "GoTo")?.raw("D"), catalog, list);
+): Destination | undefined {
+  const place = placeIn(dict, catalog);
+
+  return place && readDestination(place, list);
+}
+
+/** Only the page that something leads to. That is less work than to find out what of it is shown. */
+export function pageLedTo(dict: PdfDict, catalog: PdfDict, list: PageList): PdfPage | undefined {
+  const place = placeIn(dict, catalog);
+
+  return place && pageOf(place, list);
+}
 
 const urlAction = (url: string): PdfDict =>
   new PdfDict({ S: PdfName.of("URI"), URI: PdfString.ofText(plainUrl(url)) });

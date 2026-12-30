@@ -305,24 +305,34 @@ function toQuad([a, b, c, d]: readonly [Point, Point, Point, Point]): Quad {
 export function removeAll(page: PdfPage, annotations: readonly PdfAnnotation[]): void {
   const { objects, tags } = page.context;
   // The window that shows the text of a comment is an annotation too (12.5.6.14)
-  const gone = new Set<PdfDict | undefined>(
+  const gone = new Set<PdfDict>(
     annotations.flatMap(({ dict }) => [dict, dict.dict("Popup") ?? dict]),
   );
-  const isGone = (item: PdfValue): boolean => {
-    const other = toDict(item);
-
-    return (
-      other !== undefined &&
-      [other, other.dict("Parent"), other.dict("IRT")].some(dict => dict && gone.has(dict))
-    );
-  };
   const all = page.dict.array("Annots") ?? [];
+  // What belongs to another one goes with it: the window, and answers
+  const below = new Map<PdfDict, PdfDict[]>();
 
-  // Answers can have answers, which go with them
-  for (let known = -1; known < gone.size;) {
-    known = gone.size;
-    all.filter(isGone).forEach(item => gone.add(toDict(item)));
+  for (const dict of all.flatMap(item => toDict(item) ?? [])) {
+    for (const above of [dict.dict("Parent"), dict.dict("IRT")]) {
+      if (above) {
+        const others = below.get(above) ?? [];
+
+        others.push(dict);
+        below.set(above, others);
+      }
+    }
   }
+
+  // Answers can have answers. A set goes on with what is added to it
+  for (const dict of gone) {
+    below.get(dict)?.forEach(other => gone.add(other));
+  }
+
+  const isGone = (item: PdfValue): boolean => {
+    const dict = toDict(item);
+
+    return dict !== undefined && gone.has(dict);
+  };
 
   page.dict.set("Annots", orNothing(all.filter(item => !isGone(item))));
 

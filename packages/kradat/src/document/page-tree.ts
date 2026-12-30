@@ -25,6 +25,8 @@ export class PageTree {
   readonly entries: PageEntry[] = [];
   /** Whether the tree can be changed in place. A damaged one is made anew instead */
   private sound = true;
+  /** Where each page is. It is only made when something asks, and again after a change */
+  private places: Map<PdfRef, number> | undefined;
 
   constructor(
     private readonly store: ObjectStore,
@@ -33,8 +35,28 @@ export class PageTree {
     this.read();
   }
 
+  /**
+   * Where the page with a reference is, or undefined. If a damaged file has it twice, that is the first one.
+   * Books have thousands of links and bookmarks that lead to as many pages.
+   */
+  indexOf(ref: PdfRef): number | undefined {
+    if (!this.places) {
+      this.places = new Map();
+
+      for (const [index, entry] of this.entries.entries()) {
+        if (!this.places.has(entry.ref)) {
+          this.places.set(entry.ref, index);
+        }
+      }
+    }
+
+    return this.places.get(ref);
+  }
+
   /** Add a page in front of the one that is now at this index. */
   insert(entry: PageEntry, index: number): void {
+    this.places = undefined;
+
     const { ref, dict } = entry;
     // The new page goes next to one that is there already
     const neighbor = this.entries.at(index === 0 ? 0 : index - 1);
@@ -59,6 +81,8 @@ export class PageTree {
   }
 
   remove(index: number): PageEntry {
+    this.places = undefined;
+
     const [entry] = this.entries.splice(index, 1);
 
     this.settle(entry);
@@ -279,6 +303,9 @@ export class PageTree {
     const seen = new Set<PdfDict>();
     const root = new PdfDict({ Type: PdfName.of("Pages") });
     const rootRef = this.store.add(root);
+
+    // Pages that are there twice get references of their own
+    this.places = undefined;
 
     for (const entry of this.entries) {
       this.settle(entry);

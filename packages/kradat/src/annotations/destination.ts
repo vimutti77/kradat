@@ -5,7 +5,15 @@ import type { PageList } from "../document/page-list";
 import { boxFromArray } from "../graphics/matrix";
 import type { Words } from "../syntax/errors";
 import { findInNameTree } from "../syntax/name-tree";
-import { deref, PdfDict, PdfName, PdfRef, PdfString, type PdfValue } from "../syntax/values";
+import {
+  deref,
+  type PdfArray,
+  PdfDict,
+  PdfName,
+  PdfRef,
+  PdfString,
+  type PdfValue,
+} from "../syntax/values";
 
 /**
  * What of a page fits into the window (Table 151):
@@ -83,12 +91,11 @@ export function writeDestination(destination: Destination): PdfValue[] {
   }
 }
 
-/** Read a destination: an array, a dictionary with one, or the name of one. */
-export function readDestination(
+/** Find a destination: an array, a dictionary with one, or the name of one. */
+export function findDestination(
   value: PdfValue | undefined,
   catalog: PdfDict,
-  list: PageList,
-): Destination | undefined {
+): PdfArray | undefined {
   let target = deref(value);
 
   if (target instanceof PdfString) {
@@ -102,23 +109,27 @@ export function readDestination(
     target = target.get("D") ?? null;
   }
 
-  if (!Array.isArray(target)) {
-    return undefined;
-  }
+  return Array.isArray(target) ? target : undefined;
+}
 
-  const [first, kind, ...rest] = target;
+/** The page of a destination. */
+export function pageOf([first]: PdfArray, list: PageList): PdfPage | undefined {
   // Links to other files count the pages, and so do some that should not
-  const page =
-    typeof first === "number"
-      ? list.pages[first]
-      : first instanceof PdfRef
-        ? list.pageOf(first)
-        : undefined;
+  return typeof first === "number"
+    ? list.pages[first]
+    : first instanceof PdfRef
+      ? list.withRef(first)
+      : undefined;
+}
+
+export function readDestination(target: PdfArray, list: PageList): Destination | undefined {
+  const page = pageOf(target, list);
 
   if (!page) {
     return undefined;
   }
 
+  const [, kind, ...rest] = target;
   const numbers = rest.map(item => {
     const number = deref(item);
 

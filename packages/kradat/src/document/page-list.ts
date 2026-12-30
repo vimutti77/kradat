@@ -12,8 +12,6 @@ export class PageList {
   private items: PdfPage[];
   /** Whether a caller has the list. It has to stay as it is for them, who can be going through it */
   private isShared = false;
-  /** The pages by their objects, once somebody has looked for one */
-  private byRef: Map<PdfRef, PdfPage> | undefined;
 
   constructor(context: DocumentContext, catalog: PdfDict) {
     this.tree = new PageTree(context.objects, catalog);
@@ -26,26 +24,18 @@ export class PageList {
     return this.items;
   }
 
-  /** The page with this object. Damaged files can have one several times: it is the first of them then. */
-  pageOf(ref: PdfRef): PdfPage | undefined {
-    if (!this.byRef) {
-      this.byRef = new Map();
-
-      for (const page of this.items) {
-        if (!this.byRef.has(page.ref)) {
-          this.byRef.set(page.ref, page);
-        }
-      }
-    }
-
-    return this.byRef.get(ref);
-  }
-
   /** The pages, for callers. */
   share(): readonly PdfPage[] {
     this.isShared = true;
 
     return this.items;
+  }
+
+  /** The page with a reference, if it is in the document. */
+  withRef(ref: PdfRef): PdfPage | undefined {
+    const index = this.tree.indexOf(ref);
+
+    return index === undefined ? undefined : this.items[index];
   }
 
   /** Put a page into the list. Its number is not changed. */
@@ -81,8 +71,6 @@ export class PageList {
 
   /** The list, to change it. It is only copied if a caller has it. */
   private own(): PdfPage[] {
-    this.byRef = undefined;
-
     if (this.isShared) {
       this.items = [...this.items];
       this.isShared = false;
