@@ -30,7 +30,7 @@ There is no `await` here: only [signatures](signatures.md) and the start of some
 | Option          | Default                              | What it does                                                                                                         |
 | --------------- | ------------------------------------ | -------------------------------------------------------------------------------------------------------------------- |
 | `incremental`   | `true` for documents with signatures | Adds the changes behind the original file, so that signatures stay valid. `pdf.canSaveIncrementally` says if it can. |
-| `objectStreams` | `true`                               | Packs objects together, for smaller files. Very old readers need `false`.                                            |
+| `objectStreams` | `true`, but `false` for PDF/A-1      | Packs objects together, for smaller files. Very old readers need `false`.                                            |
 
 ## Add, move and remove pages
 
@@ -148,7 +148,8 @@ const pdf = mergePdfs([file, otherFile], { joinFields: true });
 - If only one of them is filled in, all places show that. Everything else is as in the first document, such as the
   `label`, or whether the field is `required`.
 - Nothing that somebody filled in gets lost: fields with different values still get different names, and there is a warning.
-  It is the same if they are not of the same kind, have different options or scripts, or are for signatures.
+  It is the same if they are not of the same kind, have different options or scripts, or are for signatures. A total is
+  only one field if everything that it adds up is, so that each page shows its own.
 
 ## Protect with a password
 
@@ -291,7 +292,8 @@ you save the files of other people.
 
 With `@kradat/standards`, `verifyStandards(pdf, ["PDF/A-3u"])` makes documents for archives, and `PDF/UA-1` is for those that
 everyone can read. The guides for [PDF/A](pdf-a.md) and [screen readers](accessibility.md#pdfua-check-it) say what they
-need. `pdf.standards` is what a file says that it follows.
+need. `pdf.standards` is what a file says that it follows. If you
+[change such a file](pdf-a.md#files-that-you-have), check it again.
 
 ## Errors
 
@@ -319,8 +321,7 @@ stop your program later. So it depends on `NODE_ENV` what happens:
 - With `production`, or if it is not set, there is a warning in the console. In a browser without a bundler, there is
   no `NODE_ENV`, so it is the same there.
 
-To decide yourself, and to send the warnings to your log, use `onError`. If you throw the error, that stops. If not,
-Kradat goes on:
+To decide yourself, use `onError`. If you throw the error, that stops. If not, Kradat goes on:
 
 ```ts
 const pdf = loadPdf(formFile, {
@@ -329,12 +330,17 @@ const pdf = loadPdf(formFile, {
       throw error;
     }
 
-    console.warn(error.message);
+    console.error(error.message);
   },
+  onWarning: warning => console.log(warning.message),
 });
 ```
 
-`createPdf()` and `mergePdfs()` have the same option.
+`onWarning` gets the warnings, so that you can send them to your log. Some of them are about no mistake at all, but about what
+can be different from what you expect, such as a shadow in an SVG file that Kradat cannot draw, or pages without tags. These
+are warnings while you develop as well, and never go to `onError`. Without `onWarning`, all warnings go to the console.
+
+`createPdf()`, `mergePdfs()` and `extractPages()` have the same options.
 
 Many values come from data, such as the color of a customer, or a photo that someone uploaded. This is what takes the place
 of one that cannot be:

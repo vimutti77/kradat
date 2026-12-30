@@ -277,6 +277,36 @@ describe("filling in text", () => {
     expect(shownIn(again)).toBe("after");
   });
 
+  it("fills in numbers as texts", () => {
+    const pdf = withFields([
+      `/T(a)/FT/Tx${WIDGET}`,
+      `/T(b)/FT/Ch/Ff 131072/Opt[(1)(2.5)]${WIDGET}`,
+      `/T(c)/FT/Ch/Opt[(1)(2.5)]${WIDGET}`,
+    ]);
+
+    fillForm(pdf, { a: 0, b: 1, c: 2.5 });
+    expect(readFormValues(pdf)).toEqual({ a: "0", b: "1", c: ["2.5"] });
+
+    // Nobody reads exponents, and `String()` writes them
+    fillForm(pdf, { a: 1e21 });
+    expect(getTextField(pdf, "a").value).toBe(`1${"0".repeat(21)}`);
+    fillForm(pdf, { a: -1.5e-7 });
+    expect(getTextField(pdf, "a").value).toBe("-0.00000015");
+  });
+
+  // The caller would save a form with the old number in it otherwise
+  it("stops at a number that is none, before anything is filled in", () => {
+    const pdf = withFields([`/T(a)/FT/Tx/V(1)${WIDGET}`, `/T(b)/FT/Tx${WIDGET}`], {
+      load: { onError: () => {} },
+    });
+
+    for (const value of [Number.NaN, Infinity]) {
+      expect(() => fillForm(pdf, { b: 2, a: value })).toThrow(`The field "a" cannot be ${value}`);
+    }
+
+    expect(readFormValues(pdf)).toEqual({ a: "1", b: "" });
+  });
+
   it("fills in several fields, or none if a name is wrong", () => {
     const pdf = withFields([
       `/T(a)/FT/Tx${WIDGET}`,
@@ -293,7 +323,13 @@ describe("filling in text", () => {
     fillForm(pdf, { a: undefined, b: undefined, c: undefined });
     expect(readFormValues(pdf)).toEqual({ a: "", b: false, c: [] });
 
+    fillForm(pdf, { a: "1", b: true, c: ["y"] });
+    // As databases and JSON say it
+    fillForm(pdf, { a: null, b: null, c: null });
+    expect(readFormValues(pdf)).toEqual({ a: "", b: false, c: [] });
+
     expect(() => fillForm(pdf, { a: true })).toThrow('The field "a" is a text: give it a text');
+    expect(() => fillForm(pdf, { b: 1 })).toThrow("give it true or false");
     expect(() => fillForm(pdf, { b: "yes" })).toThrow("give it true or false");
     expect(() => fillForm(pdf, { c: true })).toThrow("give it a text, or a list of them");
     expect(() => fillForm(pdf, { d: "1" })).toThrow('The field "d" cannot have a value');

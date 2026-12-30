@@ -2,7 +2,8 @@ import {
   addPagesFrom,
   type AddPagesFromOptions,
   copyPages,
-  warnOfUntagged,
+  type Lost,
+  warnOfLost,
 } from "./add-pages-from";
 import { createPdf, type CreatePdfOptions } from "./create";
 import { PdfDocument } from "./document";
@@ -11,7 +12,7 @@ import { loadPdf } from "./load";
 export interface MergePdfsOptions
   extends
     Pick<AddPagesFromOptions, "continuePageLabels" | "joinFields">,
-    Pick<CreatePdfOptions, "onError"> {
+    Pick<CreatePdfOptions, "onError" | "onWarning"> {
   /**
    * Whether the tags for screen readers come along. Defaults to true. With `false`, the file is
    * smaller
@@ -19,7 +20,7 @@ export interface MergePdfsOptions
   keepTags?: boolean;
 }
 
-export interface ExtractPagesOptions {
+export interface ExtractPagesOptions extends Pick<CreatePdfOptions, "onError" | "onWarning"> {
   /** Whether viewers show the same numbers as before for the pages. Defaults to true */
   keepPageLabels?: boolean;
   /**
@@ -41,15 +42,21 @@ export interface ExtractPagesOptions {
  */
 export function mergePdfs(
   sources: ReadonlyArray<PdfDocument | Uint8Array | ArrayBuffer>,
-  { continuePageLabels = false, joinFields, keepTags = true, onError }: MergePdfsOptions = {},
+  {
+    continuePageLabels = false,
+    joinFields,
+    keepTags = true,
+    onError,
+    onWarning,
+  }: MergePdfsOptions = {},
 ): PdfDocument {
   const documents = sources.map(source =>
     source instanceof PdfDocument ? source : loadPdf(source),
   );
   const tagged = keepTags && documents.some(document => document.tagged);
   const languages = new Set(documents.map(mainLanguageOf));
-  const pdf = createPdf({ tagged, onError });
-  const untagged: number[] = [];
+  const pdf = createPdf({ tagged, onError, onWarning });
+  const lost: Lost = { untagged: [], uncalculated: [] };
 
   // Tags can say that a part is in another language
   if (tagged || languages.size === 1) {
@@ -57,15 +64,10 @@ export function mergePdfs(
   }
 
   for (const [i, document] of documents.entries()) {
-    copyPages(
-      pdf,
-      document,
-      { continuePageLabels: continuePageLabels && i > 0, joinFields },
-      untagged,
-    );
+    copyPages(pdf, document, { continuePageLabels: continuePageLabels && i > 0, joinFields }, lost);
   }
 
-  warnOfUntagged(pdf, untagged);
+  warnOfLost(pdf, lost);
 
   return pdf;
 }
@@ -79,9 +81,9 @@ export function mergePdfs(
 export function extractPages(
   pdf: PdfDocument,
   pages: readonly number[],
-  { keepPageLabels = true, keepTags = true }: ExtractPagesOptions = {},
+  { keepPageLabels = true, keepTags = true, onError, onWarning }: ExtractPagesOptions = {},
 ): PdfDocument {
-  const extract = createPdf({ tagged: keepTags && pdf.tagged });
+  const extract = createPdf({ tagged: keepTags && pdf.tagged, onError, onWarning });
 
   extract.language = mainLanguageOf(pdf);
 

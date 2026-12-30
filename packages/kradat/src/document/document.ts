@@ -4,11 +4,13 @@ import { PdfError, wordOf, type Words } from "../syntax/errors";
 import type { Permissions, Security } from "../syntax/security";
 import type { ObjectStore } from "../syntax/store";
 import { PdfDict, PdfName, PdfString, type PdfValue, toDict } from "../syntax/values";
+import type { WriteOptions } from "../syntax/writer";
 import type { DocumentContext } from "./context";
 import { PdfInfo } from "./info";
 import type { PdfPage } from "./page";
 import type { PageLabels } from "./page-labels";
 import { PageList } from "./page-list";
+import type { SavePdfOptions } from "./save";
 import { claimedStandards } from "./standards";
 
 /** What files have for them (Table 150) */
@@ -31,10 +33,10 @@ export class PdfDocument {
   /** @internal Differs from that of the file after `protectPdf()` and `unprotectPdf()` */
   security: Security | undefined;
   /**
-   * @internal Looks once more whether the document follows the standards that it says it does. Gives
-   * whether it does. Undefined if it says nothing
+   * @internal Looks whether the document still follows the standards that it says it does. Gives how
+   * it has to be written for that. Undefined if it says nothing
    */
-  followStandards: ((incremental: boolean) => boolean) | undefined;
+  followStandards: ((options: SavePdfOptions) => WriteOptions) | undefined;
   /** @internal Whether a signature is being made, which the file is waiting for */
   isSigning = false;
 

@@ -3,23 +3,28 @@ import { type PdfDict, PdfString } from "../syntax/values";
 import { Flag, PdfField, textOf } from "./field";
 import { type Drawing, fitCells, fitLine, fitLines } from "./field-text";
 import type { Frame } from "./frame";
-import { formatNumber } from "./number-format";
+import { formatNumber, plainNumber } from "./number-format";
 
 /** A field for text. */
 export class PdfTextField extends PdfField {
   readonly type = "text";
 
-  /** The text that is filled in. Empty if there is none. */
+  /**
+   * The text that is filled in. Empty if there is none. If the form shows it as a number, viewers
+   * calculate with it, so that `1,234.50` becomes `1234.50`.
+   */
   get value(): string {
     return textOf(this.entry("V")) ?? "";
   }
 
-  set value(text: string) {
+  set value(value: string) {
     const { maxLength } = this;
 
-    if (typeof text !== "string") {
+    if (typeof value !== "string") {
       throw new PdfError("invalid-use", `The value of the field "${this.name}" has to be a text`);
     }
+
+    const text = this.toStored(value);
 
     if (maxLength !== undefined && Array.from(text).length > maxLength) {
       throw new PdfError(
@@ -63,6 +68,24 @@ export class PdfTextField extends PdfField {
   /** @internal */
   drawAt(widget: PdfDict): void {
     this.draw(this.contentFor(this.value), { widgets: [widget] });
+  }
+
+  private toStored(value: string): string {
+    const { chain, widgets } = this.node;
+
+    if (this.has(Flag.password)) {
+      return value;
+    }
+
+    for (const widget of [...widgets, chain[0]]) {
+      const number = plainNumber(value, this.scriptOf(widget));
+
+      if (number !== undefined) {
+        return number;
+      }
+    }
+
+    return value;
   }
 
   private contentFor(text: string) {

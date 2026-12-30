@@ -18,7 +18,7 @@ import { fillForm, readFormValues } from "../forms/fill-form";
 import { getButton, getField, getFields, getRadioGroup, getTextField } from "../forms/get-fields";
 import type { AddTextFieldOptions, PlacedField } from "../forms/new-field";
 import { decodeStream } from "../syntax/filters";
-import { deref, PdfDict, PdfName, PdfStream, PdfString } from "../syntax/values";
+import { deref, PdfDict, PdfName, PdfStream, PdfString, type PdfValue } from "../syntax/values";
 import { addPagesFrom } from "./add-pages-from";
 import { createPdf } from "./create";
 import type { PdfDocument } from "./document";
@@ -52,9 +52,9 @@ const texts = (values: Record<string, string>, options: AddTextFieldOptions = {}
 /** Merge documents, and give what it warned about as well */
 function merge(...documents: PdfDocument[]): { pdf: PdfDocument; warnings: string[] } {
   const warnings: string[] = [];
-  const onError = (error: Error) => warnings.push(error.message);
+  const onWarning = (error: Error) => warnings.push(error.message);
 
-  return { pdf: reload(mergePdfs(documents, { joinFields, onError })), warnings };
+  return { pdf: reload(mergePdfs(documents, { joinFields, onWarning })), warnings };
 }
 
 /** What each place of a field shows */
@@ -126,29 +126,30 @@ describe("fields with the same name", () => {
     const source = texts({ "address.city": "Trang", "address.zip": "92000", name: "Mali" });
     const target = texts({ "address.city": "Krabi", "address.street": "Rama IV", name: "Mali" });
     const warnings: string[] = [];
-    const pdf = loadPdf(savePdf(target), { onError: error => warnings.push(error.message) });
+    const pdf = loadPdf(savePdf(target), { onWarning: error => warnings.push(error.message) });
 
     const { renamedFields } = addPagesFrom(pdf, source, { joinFields });
     const again = reload(pdf);
 
-    expect(renamedFields).toEqual([{ from: "address.city", to: "address.city (2)" }]);
+    expect(renamedFields).toEqual([{ from: "address.city", to: "address (2).city" }]);
     expect(warnings).toEqual([
       'The fields with the name "address.city" cannot be one, because they have different values',
     ]);
-    // Names that others are below are one as well, at every level
+    // Names that others are below are one as well, at every level. The others get the same name as
+    // without the option, so that nothing gets into a group that did not have it
     const deep = merge(
       texts({ "a.b.c": "1", "a.d": "3" }),
       texts({ "a.b.c": "2", "a.d": "3" }),
     ).pdf;
 
-    expect(readFormValues(deep)).toEqual({ "a.b.c": "1", "a.b.c (2)": "2", "a.d": "3" });
+    expect(readFormValues(deep)).toEqual({ "a.b.c": "1", "a (2).b.c": "2", "a.d": "3" });
     expect(readFormValues(merge(deep, texts({ "a.b.c": "2", "a.e": "4" })).pdf)).toEqual({
-      ...{ "a.b.c": "1", "a.b.c (2)": "2", "a.b.c (3)": "2", "a.d": "3", "a.e": "4" },
+      ...{ "a.b.c": "1", "a (2).b.c": "2", "a (3).b.c": "2", "a.d": "3", "a.e": "4" },
     });
-    expect(topNames(again)).toEqual(["address", "name"]);
+    expect(topNames(again)).toEqual(["address", "name", "address (2)"]);
     expect(readFormValues(again)).toEqual({
       ...{ "address.city": "Krabi", "address.street": "Rama IV", name: "Mali" },
-      ...{ "address.city (2)": "Trang", "address.zip": "92000" },
+      ...{ "address (2).city": "Trang", "address.zip": "92000" },
     });
   });
 
@@ -443,6 +444,23 @@ describe("files of other programs", () => {
     expect(shownBy(field)).toEqual(["old", "1"]);
   });
 
+  it("keep how the text looks if they get into a group of the other form", () => {
+    const other = loadPdf(
+      makePdf({
+        objects: {
+          ...ONE_PAGE,
+          1: "<</Type/Catalog/Pages 2 0 R/AcroForm<</Fields[4 0 R]/Q 2/DA(/Helv 7 Tf)>>>>",
+          3: "<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 100]/Annots[5 0 R]>>",
+          4: "<</T(n)/Kids[5 0 R]>>",
+          5: "<</T(b)/Parent 4 0 R/FT/Tx/Type/Annot/Subtype/Widget/Rect[0 0 100 20]>>",
+        },
+      }),
+    );
+    const { dict } = getTextField(merge(texts({ "n.a": "1" }), other).pdf, "n.b");
+
+    expect([dict.number("Q"), dict.text("DA")]).toEqual([2, "/Helv 7 Tf"]);
+  });
+
   it("can have values that nobody could choose", () => {
     const list = "/FT/Ch/Ff 131072/Opt[(a)(b)]";
 
@@ -596,6 +614,69 @@ describe("what belongs to the fields", () => {
     expect(getButton(pdf, "reset").places.map(({ dict }) => fieldsOf(dict.dict("A")))).toEqual([
       ["a", "b", "c"],
       ["a", "b (2)", "c"],
+    ]);
+  });
+
+  it("leads to all parts of a group that is not one anymore", () => {
+    const place = "/Type/Annot/Subtype/Widget/Rect[0 0 50 20]";
+    const source = loadPdf(
+      makePdf({
+        objects: {
+          ...ONE_PAGE,
+          1: "<</Type/Catalog/Pages 2 0 R/AcroForm<</Fields[4 0 R 7 0 R 8 0 R 9 0 R]>>>>",
+          3: "<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 100]/Annots[5 0 R 6 0 R 7 0 R 8 0 R 9 0 R]>>",
+          4: "<</T(n)/Kids[5 0 R 6 0 R]>>",
+          5: `<</T(a)/Parent 4 0 R/FT/Tx/V(1)${place}>>`,
+          6: `<</T(b)/Parent 4 0 R/FT/Tx/V(2)${place}>>`,
+          7: `<</T(byName)/FT/Btn/Ff 65536${place}/A<</S/Hide/T(n)>>>>`,
+          8: `<</T(byObject)/FT/Btn/Ff 65536${place}/A<</S/ResetForm/Fields[4 0 R 5 0 R]>>>>`,
+          9: `<</T(itself)/FT/Btn/Ff 65536${place}/A<</S/Hide/T 9 0 R>>>>`,
+        },
+      }),
+    );
+    const actionsIn = (pdf: PdfDocument, name: string) => getButton(pdf, name).dict.dict("A");
+    const namesIn = (value: PdfValue | undefined) => {
+      const list = deref(value);
+
+      return (Array.isArray(list) ? list : [value]).map(item => {
+        const target = deref(item);
+
+        return target instanceof PdfString
+          ? target.text
+          : getFields(pdf).find(({ dict }) => dict === target)?.name;
+      });
+    };
+    // Only "n.b" cannot be one
+    const { pdf } = merge(texts({ "n.a": "1", "n.b": "7" }), source);
+
+    expect(Object.keys(readFormValues(pdf))).toEqual(["n.a", "n.b", "n (2).b"]);
+    expect(namesIn(actionsIn(pdf, "byName")?.raw("T"))).toEqual(["n.a", "n (2).b"]);
+    expect(namesIn(actionsIn(pdf, "byObject")?.raw("Fields"))).toEqual(["n.a", "n (2).b", "n.a"]);
+    expect(namesIn(actionsIn(pdf, "itself")?.raw("T"))).toEqual(["itself"]);
+
+    // If all of them are one, or none of them, the object of the group is that of the first form
+    for (const other of [texts({ "n.a": "1", "n.b": "2" }), texts({ "n.c": "1" })]) {
+      const { pdf: same } = merge(other, source);
+      const [group] = actionsIn(same, "byObject")?.array("Fields") ?? [];
+
+      expect(topNames(same).slice(0, 2)).toEqual(["n", "byName"]);
+      expect(getField(same, "n.a")?.dict.dict("Parent")).toBe(deref(group) as PdfDict);
+    }
+  });
+
+  it("hides only the place that it did", () => {
+    const pdf = form((pdf, page) => {
+      const { dict } = addTextField(pdf, { name: "a", page, ...BOX }, { value: "1" });
+      const button = addButton(pdf, { name: "hide", page, ...BOX }, { text: "Hide" });
+
+      button.dict.set("A", new PdfDict({ S: PdfName.of("Hide"), T: pdf.objects.refOf(dict) }));
+    });
+    const { pdf: merged } = merge(texts({ a: "1" }), pdf);
+    const hidden = getButton(merged, "hide").dict.dict("A")?.dict("T");
+
+    expect(getTextField(merged, "a").places.map(({ dict }) => dict === hidden)).toEqual([
+      false,
+      true,
     ]);
   });
 

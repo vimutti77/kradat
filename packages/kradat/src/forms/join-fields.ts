@@ -114,7 +114,7 @@ const scriptsOf = ({ node: { chain, widgets } }: AnyField): unknown[] =>
       .find(script => script !== undefined),
   );
 
-const isEmpty = (value: FieldValue): boolean =>
+export const isEmpty = (value: FieldValue): boolean =>
   value === undefined || value === "" || value === false || (Array.isArray(value) && !value.length);
 
 const isSame = (one: unknown, other: unknown): boolean =>

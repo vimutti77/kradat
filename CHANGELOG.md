@@ -71,6 +71,9 @@ still change, and this says what you have to change then.
 - **To change:** `onError` takes the place of the options `missing` and `onMissing` of `createPdf()` and `loadPdf()`. It gets a `PdfError` with the `code`, the `message`, and the letters as its `text`. Throw it
   instead of `missing: "throw"`, and do not throw it instead of `missing: "box"`. A single text has no option
   `missing` anymore. Without `onError`, nothing is different.
+- New: `onWarning` gets the warnings of `createPdf()`, `loadPdf()`, `mergePdfs()` and `extractPages()`, such as for your
+  log. `onError` only gets what is an error during development, so that you can throw all of it. `extendSignatures()` has
+  `onWarning` for signatures that it cannot extend.
 - **To change:** `annotation.type` and the `style` of `addMarkup()` have the names of PDF files, as tags and
   attachments do: `Highlight`, `Underline`, `StrikeOut`, `Squiggly`, `Link` and `Stamp` instead of the same with a small
   first letter, `Text` instead of `note`, and `FreeText` instead of `textBox`.
@@ -96,6 +99,10 @@ still change, and this says what you have to change then.
   Attachments that get a new name because two merged documents have the same one now show it in viewers, too.
 - New: [PDF/A](docs/pdf-a.md), for documents that are kept for years, and for invoices with XML such as Factur-X. The
   new package `@kradat/standards` makes them with `verifyStandards(pdf, ["PDF/A-3u"])`, and says what is not allowed.
+  `PDF/A-2b` and `PDF/A-3b` are for files where nobody knows the letters, such as scans.
+- Fixed: a file that says it is PDF/A does not say it anymore [when you change it](docs/pdf-a.md#files-that-you-have) and
+  it cannot be PDF/A, such as with a password or with Helvetica. If something else is new, there is a warning that nobody
+  has checked it. PDF/A-1 files are saved without `objectStreams`, which they cannot have.
 - New: [PDF/UA](docs/accessibility.md#pdfua-check-it), the standard for documents that everyone can read. With `PDF/UA-1`,
   `verifyStandards()` says what is missing, such as the label of a form field.
 - New: [tags for screen readers](docs/accessibility.md). `createPdf({ tagged: true })` makes documents that
@@ -180,7 +187,12 @@ still change, and this says what you have to change then.
 - `flattenPdf()` leaves form fields above the comments, as viewers show them, and draws the boxes around the check marks
   of files made with TCPDF.
 - Fields for numbers show them as the form asks for it, such as "1,234.50" for the value "1234.5", or in red if they are
-  less than zero.
+  less than zero. If you give them "1,234.50", the value is "1234.50" now, because viewers took it for 1.234.
+- `fillForm()` also takes numbers for texts and options, and `null` to clear a field.
+- Viewers go on calculating the totals of a form after `mergePdfs()`, `addPagesFrom()` and `extractPages()`, from the fields
+  of the same form. If that is not possible, there is a warning.
+- If a page with buttons is copied twice, those that empty or hide fields change the ones on their own page. Buttons
+  that hide fields also know their new names.
 - The text of form fields is where Acrobat puts it, and as large. Before, there was less room for it, so that some texts of
   several lines went on in the next line earlier.
 - Flattening also draws lines, shapes, arrows and handwriting of files that do not say how they look. Highlights like
