@@ -48,10 +48,11 @@ async function tryAll(pages: string[]): Promise<{ count: number; problems: strin
   const openPage = async (address: string, isInFront = false): Promise<Document> => {
     const frame = document.createElement("iframe");
 
-    // Browsers draw less often what nobody sees
-    frame.style.cssText = isInFront
-      ? "position: fixed; z-index: 1; inset: 0; width: 1300px; height: 700px"
-      : "";
+    // Browsers draw less often what nobody sees, and Safari hardly ever. So all pages lie on each other: beside each other,
+    // a link in one of them scrolled others out of the window, and their examples took too long
+    frame.style.cssText = `position: fixed; inset: 0; ${
+      isInFront ? "z-index: 1; width: 1300px; height: 700px" : ""
+    }`;
 
     frame.src = address;
     document.body.append(frame);
@@ -249,8 +250,17 @@ async function tryAll(pages: string[]): Promise<{ count: number; problems: strin
     );
     check(!isVisible(openMenu), "There is a button for the menu beside the menu");
 
-    view.frameElement!.setAttribute("style", "position: fixed; width: 320px; height: 700px");
-    await until(() => !isVisible(menu), "Hiding the menu on a phone");
+    /** Browsers look at the width when they draw. Without waiting for that, it never changed for them */
+    const resize = async (width: number) => {
+      let isDone = false;
+
+      view.addEventListener("resize", () => (isDone = true), { once: true });
+      (view.frameElement as HTMLElement).style.width = `${width}px`;
+      await until(() => isDone, `A window with a width of ${width} pixels`);
+    };
+
+    await resize(320);
+    check(!isVisible(menu), "The menu is on the page of a phone");
     check(!isVisible(contents), "The contents are on the page of a phone");
     check(heading.getBoundingClientRect().top < 200, "The page of a phone begins far below");
 
@@ -308,7 +318,7 @@ async function tryAll(pages: string[]): Promise<{ count: number; problems: strin
     );
 
     openMenu.click();
-    view.frameElement!.setAttribute("style", "position: fixed; width: 1300px; height: 700px");
+    await resize(1300);
     await until(() => !menu.matches(":popover-open"), "Closing the menu when there is room", 5);
     check(isVisible(menu), "The menu is gone when there is room again");
   };
