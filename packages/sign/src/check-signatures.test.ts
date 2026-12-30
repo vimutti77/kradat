@@ -1,11 +1,22 @@
 import { bytesOf, makePdf, makePdfText, ONE_PAGE, textOf, xrefLines } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
-import { PdfDocument, type PdfError, PdfName } from "kradat";
+import {
+  addSignatureField,
+  drawText,
+  getSignatureField,
+  loadPdf,
+  type PdfDocument,
+  type PdfError,
+  PdfName,
+  protectPdf,
+  savePdf,
+  saveSignedPdf,
+} from "kradat";
 import { readFileSync } from "node:fs";
 
 import { curveIn, toFileFormat } from "./algorithms";
 import { Asn1, encode, NULL, oid, sequence, setOf } from "./asn1";
-import { Certificate } from "./certificate";
+import { Certificate, isSameCertificate } from "./certificate";
 import { checkSignatures, type SignatureCheck } from "./check-signatures";
 import { signedAttributes, signedData } from "./cms";
 import { readP12 } from "./p12";
@@ -18,7 +29,7 @@ const { subtle } = crypto;
 const fixture = (name: string): Uint8Array => readFileSync(`packages/sign/fixtures/${name}`);
 const signerFrom = (name: string, password = "secret"): Promise<Signer> =>
   readP12(fixture(`${name}.p12`), password);
-const load = (): PdfDocument => PdfDocument.load(makePdf({ objects: ONE_PAGE }));
+const load = (): PdfDocument => loadPdf(makePdf({ objects: ONE_PAGE }));
 
 const rsa = await signerFrom("rsa");
 
@@ -64,7 +75,7 @@ interface Forgery {
   timestamp?: Uint8Array;
 }
 
-/** Sign without any of the checks that `sign()` and `saveSigned()` do. */
+/** Sign without any of the checks that `sign()` and `saveSignedPdf()` do. */
 async function forge(forgery: Forgery, signer = rsa): Promise<Uint8Array> {
   const size = 8000;
   const room = "9".repeat(60);
@@ -189,9 +200,10 @@ describe("checkSignatures", () => {
     expect((timestamp?.date?.getTime() ?? 0) > (date?.getTime() ?? 0)).toBe(true);
 
     // That of another signature, which says nothing about this one
-    const contents = PdfDocument.load(fixture("document-timestamp.pdf"))
-      .form.signatureField("Signature1")
-      .signature?.string("Contents")?.bytes;
+    const contents = getSignatureField(
+      loadPdf(fixture("document-timestamp.pdf")),
+      "Signature1",
+    ).signature?.string("Contents")?.bytes;
     const other = await checkOne(await forge({ timestamp: contents && Asn1.read(contents).bytes }));
 
     expect(other.isIntact).toBe(true);
@@ -244,11 +256,11 @@ describe("checkSignatures", () => {
       }),
     );
 
-    expect(known.equals(certificate)).toBe(true);
-    expect(known.equals(undefined)).toBe(false);
+    expect(isSameCertificate(known, certificate)).toBe(true);
+    expect(isSameCertificate(known, undefined)).toBe(false);
     // Anyone can make one with the name and the number of someone else
     expect([other.name, other.serialNumber]).toEqual([one.name, one.serialNumber]);
-    expect(one.equals(other)).toBe(false);
+    expect(isSameCertificate(one, other)).toBe(false);
   });
 
   it("notices when a signature is not for the whole file", async () => {
@@ -276,12 +288,12 @@ describe("checkSignatures", () => {
   });
 
   it("notices signatures that were copied", async () => {
-    const pdf = PdfDocument.load(await sign(load(), { signer: rsa, field: "seller" }));
-    const copy = pdf.form.addSignatureField("boss", { page: pdf.pages[0] });
+    const pdf = loadPdf(await sign(load(), { signer: rsa, field: "seller" }));
+    const copy = addSignatureField(pdf, "boss", { page: pdf.pages[0] });
 
-    copy.dict.set("V", pdf.form.signatureField("seller").signature?.clone());
+    copy.dict.set("V", getSignatureField(pdf, "seller").signature?.clone());
 
-    const checks = await checkSignatures(pdf.save());
+    const checks = await checkSignatures(savePdf(pdf));
 
     expect(checks.find(({ field }) => field === "boss")?.problems).toEqual(["damaged"]);
   });
@@ -290,14 +302,14 @@ describe("checkSignatures", () => {
     const pdf = load();
     const [page] = pdf.pages;
 
-    pdf.form.addSignatureField("seller", { page });
-    pdf.form.addSignatureField("buyer", { page });
+    addSignatureField(pdf, "seller", { page });
+    addSignatureField(pdf, "buyer", { page });
     // In the opposite order of the fields
     await sign(pdf, { signer: rsa, field: "buyer" });
     await sign(pdf, { signer: await signerFrom("p256-3des"), field: "seller" });
 
-    const checks = await checkSignatures(pdf.save());
-    const [buyer, seller] = [pdf.form.signatureField("buyer"), pdf.form.signatureField("seller")];
+    const checks = await checkSignatures(savePdf(pdf));
+    const [buyer, seller] = [getSignatureField(pdf, "buyer"), getSignatureField(pdf, "seller")];
 
     expect(checks.map(({ field, isIntact }) => `${field} ${isIntact}`)).toEqual([
       "buyer true",
@@ -306,7 +318,7 @@ describe("checkSignatures", () => {
 
     buyer.dict.set("V", seller.dict.raw("V"));
 
-    const forged = (await checkSignatures(pdf.save())).find(({ field }) => field === "buyer");
+    const forged = (await checkSignatures(savePdf(pdf))).find(({ field }) => field === "buyer");
 
     expect(forged?.problems).toEqual(["damaged"]);
   });
@@ -325,9 +337,9 @@ describe("checkSignatures", () => {
 
   it("checks each signature in the version that it was made for", async () => {
     const first = await sign(load(), { signer: rsa, field: "z" });
-    const pdf = PdfDocument.load(first);
+    const pdf = loadPdf(first);
 
-    pdf.pages[0].drawText("Added", { x: 0, y: 0 });
+    drawText(pdf.pages[0], "Added", { x: 0, y: 0 });
 
     const second = await sign(pdf, { signer: await signerFrom("p256-3des"), field: "a" });
     const checks = await checkSignatures(second);
@@ -343,11 +355,11 @@ describe("checkSignatures", () => {
   it("opens protected documents", async () => {
     const pdf = load();
 
-    pdf.protect({ userPassword: "secret" });
+    protectPdf(pdf, { userPassword: "secret" });
     await sign(pdf, { signer: rsa, field: "seller", reason: "Agreed" });
     pdf.info.title = "New";
 
-    const file = pdf.save();
+    const file = savePdf(pdf);
     const [check] = await checkSignatures(file, { password: "secret" });
 
     expect(check.isIntact).toBe(true);
@@ -364,7 +376,7 @@ describe("checkSignatures", () => {
   it("notices when the protection has changed", async () => {
     const pdf = load();
 
-    pdf.protect({ userPassword: "secret", permissions: { print: false } });
+    protectPdf(pdf, { userPassword: "secret", permissions: { print: false } });
 
     const file = textOf(await sign(pdf, { signer: rsa }));
     const [encryption, num] =
@@ -379,9 +391,7 @@ describe("checkSignatures", () => {
     );
     const [check] = await checkSignatures(changed, { password: "secret" });
 
-    expect(PdfDocument.load(changed, { password: "secret" }).protection?.permissions.print).toBe(
-      true,
-    );
+    expect(loadPdf(changed, { password: "secret" }).protection?.permissions.print).toBe(true);
     expect(check.laterChanges).toEqual([{ type: "other", entry: "Encrypt" }]);
   });
 
@@ -462,9 +472,9 @@ describe("checkSignatures", () => {
   it("gives an empty list for documents without a signature", async () => {
     const pdf = load();
 
-    pdf.form.addSignatureField("seller", { page: pdf.pages[0] });
+    addSignatureField(pdf, "seller", { page: pdf.pages[0] });
 
-    expect(await checkSignatures(pdf.save())).toEqual([]);
+    expect(await checkSignatures(savePdf(pdf))).toEqual([]);
     expect(await checkSignatures(source(makePdf({ objects: ONE_PAGE })).buffer)).toEqual([]);
   });
 
@@ -473,7 +483,8 @@ describe("checkSignatures", () => {
     const pdf = load();
 
     // The same content, as Brazil calls it
-    await pdf.saveSigned(
+    await saveSignedPdf(
+      pdf,
       { size: 5000, entries: { SubFilter: PdfName.of("PBAD.PAdES") } },
       async data => {
         const attributes = await signedAttributes(data, rsa);
@@ -486,7 +497,7 @@ describe("checkSignatures", () => {
       },
     );
 
-    expect((await checkOne(pdf.save())).isIntact).toBe(true);
+    expect((await checkOne(savePdf(pdf))).isIntact).toBe(true);
     expect((await checkOne(file)).isIntact).toBe(true);
   });
 });

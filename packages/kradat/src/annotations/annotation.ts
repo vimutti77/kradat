@@ -1,18 +1,14 @@
 import type { PdfPage } from "../document/page";
-import type { Canvas } from "../graphics/canvas";
 import { type Color, colorFrom } from "../graphics/color";
 import { type Box, boxFromArray, type Point } from "../graphics/matrix";
-import type { Tag } from "../graphics/tags";
 import { parseDate } from "../syntax/date";
-import { PdfDict, PdfName, PdfRef, PdfString, type PdfValue, toDict } from "../syntax/values";
+import { deref, PdfDict, PdfRef, PdfString, type PdfValue, toDict } from "../syntax/values";
 import type { Quad } from "../text/page-text";
-import type { ReplyOptions } from "./annotations";
-import { drawAppearance, HIDDEN, NO_VIEW } from "./appearance";
+import { HIDDEN, NO_VIEW } from "./appearance";
 import { fileName, PdfAttachment } from "./attached-file";
 import type { Destination } from "./destination";
-import { drawMarkup, type MarkupStyle } from "./markup";
-import { shapeOf } from "./shapes";
-import { destinationOf, type LinkTarget, setTarget, urlOf } from "./target";
+import { type MarkupStyle } from "./markup";
+import { destinationOf, urlOf } from "./target";
 
 /** What an annotation is. The names are those of PDF files (ISO 32000-1, table 169) */
 export type AnnotationType =
@@ -46,15 +42,15 @@ export type AnnotationType =
   | (string & Record<never, never>);
 
 /**
- * Something on top of a page that is not a part of it, such as a link or a comment. Get them from
- * `page.annotations`.
+ * Something on top of a page that is not a part of it, such as a link or a comment. Get them with
+ * `getAnnotations()`.
  */
 export class PdfAnnotation {
   /** @internal */
   constructor(
     /** The page that it is on */
     readonly page: PdfPage,
-    /** The object of the annotation, for what this class does not cover */
+    /** The object of the annotation, for what the functions do not cover */
     readonly dict: PdfDict,
   ) {}
 
@@ -127,106 +123,23 @@ export class PdfAnnotation {
   get replyTo(): PdfAnnotation | undefined {
     const dict = answeredBy(this.dict);
 
-    return dict && this.page.annotations.of(dict);
+    return dict && annotationOf(this.page, dict);
   }
 
   /** The answers to this comment, but not the answers to those. */
   get replies(): PdfAnnotation[] {
-    return this.page.annotations.where(dict => answeredBy(dict) === this.dict);
+    return annotationsWhere(this.page, dict => answeredBy(dict) === this.dict);
   }
 
-  /**
-   * Answer it. Viewers list the answers with the comment, and show nothing of them on the page. If the
-   * comment belongs together with another one, such as a line through a text with the text that takes
-   * its place, the answer can be for the other one, which viewers look at.
-   *
-   * @param contents The text of the answer
-   */
-  reply(contents: string, options: ReplyOptions = {}): PdfAnnotation {
-    return this.page.annotations.addReply(this, contents, options);
-  }
-
-  /** The file of a comment that has one, as `addFile()` makes them. It is not in `pdf.attachments`. */
+  /** The file, if it has one, as `addFileAnnotation()` adds them. It is not among those of `getAttachments()`. */
   get file(): PdfAttachment | undefined {
     const file = this.type === "FileAttachment" ? this.dict.dict("FS") : undefined;
 
     return file?.has("EF") ? new PdfAttachment(fileName("", file), file) : undefined;
   }
 
-  /** Remove it from the page, with the answers to it. */
-  remove(): void {
-    removeAll(this.page, [this]);
-  }
-
-  /**
-   * Make what it looks like a part of the page, and remove the annotation with its answers, and its
-   * file if it has one. Gives false, and changes nothing, if nobody can say how it looks.
-   */
-  flatten(): boolean {
-    const isDrawn = this.draw();
-
-    if (isDrawn) {
-      this.remove();
-    }
-
-    return isDrawn;
-  }
-
-  /** @internal Draw what it looks like on the page. Gives false if nobody can say it. */
-  draw(): boolean {
-    const { page, dict } = this;
-
-    // Viewers only list most answers. If they were gone, nothing on the page would have their text
-    if (this.replyTo && !(this.visible && this.box.width > 0 && this.box.height > 0)) {
-      return false;
-    }
-
-    if (drawAppearance(page, dict, () => this.flatTag)) {
-      return true;
-    }
-
-    // Some programs leave it to the viewer how it looks
-    const draw = this.usualLook();
-
-    if (draw && this.visible) {
-      const layer = dict.ref("OC");
-
-      page.drawGroup({ layer: layer && { ref: layer }, tag: this.flatTag }, draw);
-    }
-
-    return draw !== undefined;
-  }
-
-  /** What it is for screen readers when it is a part of the page */
-  private get flatTag(): Tag {
-    const { type, contents, dict } = this;
-    const { tags } = this.page.context;
-    const isText = type === "FreeText";
-
-    if (!tags || !(isText || contents)) {
-      return "Artifact";
-    }
-
-    const tag = tags.tagOf(dict);
-
-    if (tag.dict.name("S") === "Annot") {
-      tag.dict
-        .set("S", PdfName.of(isText ? "P" : "Figure"))
-        .set("Alt", isText ? undefined : dict.raw("Contents"));
-    }
-
-    return tag;
-  }
-
-  /** How viewers draw it if the file does not say how it looks. */
-  protected usualLook(): ((canvas: Canvas) => void) | undefined {
-    const { page, dict, opacity } = this;
-    const draw = page.matrix.inverse && shapeOf(dict, page.matrix.inverse);
-
-    return draw && (canvas => canvas.drawGroup({ opacity }, draw));
-  }
-
-  protected get opacity(): number {
+  /** @internal */
+  get opacity(): number {
     return Math.min(1, Math.max(0, this.dict.number("CA") ?? 1));
   }
 
@@ -248,19 +161,10 @@ export class PdfLink extends PdfAnnotation {
 
   /** Where it leads to in this document. */
   get destination(): Destination | undefined {
-    const { objects, pages } = this.page.context;
+    const { objects, list } = this.page.context;
     const catalog = objects.trailer.dict("Root");
 
-    return catalog && destinationOf(this.dict, catalog, pages());
-  }
-
-  /**
-   * Let it lead to somewhere else.
-   *
-   * @param target A web address as `{ url }`, or a place in the document, such as `{ page }`
-   */
-  setTarget(target: LinkTarget): void {
-    setTarget(this.dict, target, this.page.context);
+    return catalog && destinationOf(this.dict, catalog, list.pages);
   }
 }
 
@@ -280,14 +184,6 @@ export class PdfTextMarkup extends PdfAnnotation {
     }
 
     return quads;
-  }
-
-  protected override usualLook(): (canvas: Canvas) => void {
-    const { type: style, color, quads, opacity } = this;
-
-    return canvas => {
-      drawMarkup(canvas, quads, { style, color, opacity });
-    };
   }
 }
 
@@ -351,16 +247,76 @@ const orNothing = <T>(items: T[]): T[] | undefined => (items.length > 0 ? items 
 const answeredBy = (dict: PdfDict): PdfDict | undefined =>
   dict.name("RT") === "Group" ? undefined : dict.dict("IRT");
 
-export function toAnnotation(page: PdfPage, dict: PdfDict): PdfAnnotation {
-  switch (dict.name("Subtype")) {
-    case "Link":
-      return new PdfLink(page, dict);
-    case "Highlight":
-    case "Underline":
-    case "StrikeOut":
-    case "Squiggly":
-      return new PdfTextMarkup(page, dict);
-    default:
-      return new PdfAnnotation(page, dict);
+/** Links and comments on a page. Form fields are not among them: get them with `getFields()`. */
+export const getAnnotations = (page: PdfPage): PdfAnnotation[] =>
+  annotationsWhere(page, () => true);
+
+/** Remove an annotation from its page, with the answers to it. */
+export function removeAnnotation(annotation: PdfAnnotation): void {
+  removeAll(annotation.page, [annotation]);
+}
+
+/** The annotation with this dictionary, if it is on the page. */
+export function annotationOf(page: PdfPage, dict: PdfDict): PdfAnnotation | undefined {
+  const annots = page.dict.array("Annots") ?? [];
+
+  // Most are objects of their own, and that is quick to see
+  return annots.includes(page.context.objects.refOf(dict) ?? dict)
+    ? toAnnotation(page, dict)
+    : undefined;
+}
+
+/**
+ * Those with the dictionaries that are looked for. A page can have thousands, so nothing is made for
+ * the others.
+ */
+export function annotationsWhere(
+  page: PdfPage,
+  isWanted: (dict: PdfDict) => boolean,
+): PdfAnnotation[] {
+  const annotations: PdfAnnotation[] = [];
+
+  for (const item of page.dict.array("Annots") ?? []) {
+    const dict = deref(item);
+
+    if (dict instanceof PdfDict && isWanted(dict)) {
+      const annotation = toAnnotation(page, dict);
+
+      if (annotation) {
+        annotations.push(annotation);
+      }
+    }
   }
+
+  return annotations;
+}
+
+/** It is always the same object. Undefined for what is an annotation only in files */
+function toAnnotation(page: PdfPage, dict: PdfDict): PdfAnnotation | undefined {
+  let annotation = page.known.get(dict);
+
+  if (!annotation) {
+    switch (dict.name("Subtype") ?? "") {
+      // The last one is only the window that shows the text of another annotation
+      case "":
+      case "Widget":
+      case "Popup":
+        return undefined;
+      case "Link":
+        annotation = new PdfLink(page, dict);
+        break;
+      case "Highlight":
+      case "Underline":
+      case "StrikeOut":
+      case "Squiggly":
+        annotation = new PdfTextMarkup(page, dict);
+        break;
+      default:
+        annotation = new PdfAnnotation(page, dict);
+    }
+
+    page.known.set(dict, annotation);
+  }
+
+  return annotation;
 }

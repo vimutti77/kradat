@@ -2,9 +2,12 @@
 
 import {
   type AllowedChanges,
+  getField,
+  getFields,
   type LoadOptions,
+  loadPdf,
   PdfDict,
-  PdfDocument,
+  type PdfDocument,
   PdfError,
   type PdfSignatureField,
   PdfString,
@@ -13,7 +16,7 @@ import {
 
 import { fitsKey } from "./algorithms";
 import { Asn1, concat, sameBytes } from "./asn1";
-import { Certificate } from "./certificate";
+import { Certificate, isSameCertificate } from "./certificate";
 import { readStore } from "./document-store";
 import { isTimestamp, type LaterChange, laterChanges } from "./later-changes";
 import { ask, type SendRequest } from "./online";
@@ -165,11 +168,11 @@ export async function examine(
 ): Promise<SignatureCheck[]> {
   // A copy, because the caller could change the array while this is waiting
   const bytes = new Uint8Array(file);
-  const pdf = PdfDocument.load(bytes, options);
+  const pdf = loadPdf(bytes, options);
   const checks: SignatureCheck[] = [];
   const store = readStore(pdf);
 
-  for (const field of pdf.form) {
+  for (const field of getFields(pdf)) {
     if (field.type === "signature" && field.signature) {
       checks.push(
         await checkOne(
@@ -326,7 +329,8 @@ function once<T>(
 
   return (certificate, issuer) => {
     const known = results.find(
-      ({ of: [own, other] }) => own.equals(certificate) && other.equals(issuer),
+      ({ of: [own, other] }) =>
+        isSameCertificate(own, certificate) && isSameCertificate(other, issuer),
     );
 
     if (known) {
@@ -480,7 +484,7 @@ function findSigned(
   let document: PdfDocument;
 
   try {
-    document = PdfDocument.load(file, options);
+    document = loadPdf(file, options);
   } catch (error) {
     if (error instanceof PdfError) {
       return undefined;
@@ -489,7 +493,7 @@ function findSigned(
     throw error;
   }
 
-  const found = document.form.get(field.name);
+  const found = getField(document, field.name);
 
   return found?.type === "signature" &&
     found.signature &&

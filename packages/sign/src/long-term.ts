@@ -1,7 +1,17 @@
 /** Lets signatures be checked for years, also after certificates have expired (ETSI EN 319 142-1, 5). */
 
-import { type LoadOptions, PdfDocument, PdfError, PdfName, type SignBytes } from "kradat";
+import {
+  type LoadOptions,
+  loadPdf,
+  type PdfDocument,
+  PdfError,
+  PdfName,
+  savePdf,
+  saveSignedPdf,
+  type SignBytes,
+} from "kradat";
 
+import { isSameCertificate } from "./certificate";
 import type { Certificate } from "./certificate";
 import {
   type CheckOptions,
@@ -73,7 +83,8 @@ export const addTimestamp = (
   saveTimestamp(pdf, data => requestTimestamp(data, timestamp));
 
 const saveTimestamp = (pdf: PdfDocument, request: SignBytes): Promise<Uint8Array<ArrayBuffer>> =>
-  pdf.saveSigned(
+  saveSignedPdf(
+    pdf,
     {
       size: TIMESTAMP_SIZE,
       entries: {
@@ -103,7 +114,7 @@ export async function addProtectedTimestamp(
   });
   addToStore(pdf, evidence);
 
-  return pdf.save({ incremental: true });
+  return savePdf(pdf, { incremental: true });
 }
 
 /**
@@ -169,12 +180,12 @@ export async function extendSignatures(
 
   problems.forEach(problem => onError(problem));
 
-  const pdf = PdfDocument.load(new Uint8Array(file), options);
+  const pdf = loadPdf(new Uint8Array(file), options);
 
   addToStore(pdf, evidence);
 
   return timestamp === undefined
-    ? pdf.save({ incremental: true })
+    ? savePdf(pdf, { incremental: true })
     : addProtectedTimestamp(pdf, timestamp, send, options.trustedCertificates);
 }
 
@@ -241,7 +252,7 @@ export async function evidenceForTimestamp(
     throw new PdfError("network", "The timestamp server has not sent its certificate");
   }
 
-  return trustedCertificates.some(known => known.equals(certificate))
+  return trustedCertificates.some(known => isSameCertificate(known, certificate))
     ? { certificates: [], proofs: [] }
     : collectEvidence(certificate, [...certificates, ...trustedCertificates], send);
 }

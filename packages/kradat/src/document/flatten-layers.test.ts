@@ -1,13 +1,28 @@
 import { makeJpeg, makePdf, ONE_PAGE, streamSource, textOf } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 
+import { addNote } from "../annotations/add-comments";
+import { getAnnotations } from "../annotations/annotation";
+import { addTextField } from "../forms/add-field";
+import { readFormValues } from "../forms/fill-form";
+import { drawGroup } from "../graphics/draw-group";
+import { drawImage, drawStamp } from "../graphics/draw-image";
+import { drawText } from "../graphics/draw-text";
 import { readImages } from "../graphics/page-image";
+import { createStamp } from "../graphics/stamp";
 import { decodeStream } from "../syntax/filters";
 import { deref, PdfDict, PdfRef, PdfStream, PdfString, type PdfValue } from "../syntax/values";
-import { readText } from "../text/read-text";
-import { PdfDocument } from "./document";
+import { findText, readText } from "../text/read-text";
+import { createPdf } from "./create";
+import type { PdfDocument } from "./document";
+import { drawPage } from "./draw-page";
 import { flattenLayers } from "./flatten-layers";
+import { addLayer, getLayer, getLayers } from "./layers";
+import { loadPdf } from "./load";
+import { extractPages } from "./merge";
 import { pageContent } from "./page-content";
+import { addPage } from "./pages";
+import { savePdf } from "./save";
 
 const SIZE = { width: 200, height: 100 };
 const AT = { x: 10, y: 20 };
@@ -15,10 +30,10 @@ const IMAGE = makeJpeg({ width: 30, height: 20, components: 3 });
 
 /** Everything in a file as text, also what is packed */
 function everythingIn(pdf: PdfDocument): string {
-  const { objects } = PdfDocument.load(pdf.save());
+  const { objects } = loadPdf(savePdf(pdf));
 
   return [
-    textOf(pdf.save({ objectStreams: false })),
+    textOf(savePdf(pdf, { objectStreams: false })),
     ...[...objects.numbers()].map(number => {
       const value = objects.get(number);
 
@@ -31,7 +46,7 @@ const FONT = "<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>";
 
 /** A page with a layer that is shown, `/On`, and one that is hidden, `/Off` */
 const load = (content: string, more: Record<number, string> = {}, resources = "") =>
-  PdfDocument.load(
+  loadPdf(
     makePdf({
       objects: {
         ...ONE_PAGE,
@@ -162,7 +177,7 @@ describe("Flattening layers", () => {
         "/OC/Off BDC 12 TL (a) ' 3 0.5 (b c) \" EMC (Three) Tj ET",
     );
     const words = ["One", "Two", "Three"];
-    const placesOf = () => words.map(word => readText(pdf.pages[0]).find(word)[0].box);
+    const placesOf = () => words.map(word => findText(pdf.pages[0], word)[0].box);
     const before = placesOf();
 
     flattenLayers(pdf);
@@ -179,19 +194,19 @@ describe("Flattening layers", () => {
   });
 
   it("leaves nothing of the hidden ones in the file", () => {
-    const pdf = PdfDocument.create({ tagged: true });
-    const [page, other] = [pdf.addPage({ size: SIZE }), pdf.addPage({ size: SIZE })];
-    const shown = pdf.layers.add("Shown");
-    const hidden = pdf.layers.add("Hidden", { visible: false });
+    const pdf = createPdf({ tagged: true });
+    const [page, other] = [addPage(pdf, { size: SIZE }), addPage(pdf, { size: SIZE })];
+    const shown = addLayer(pdf, "Shown");
+    const hidden = addLayer(pdf, "Hidden", { visible: false });
 
-    page.drawText("Before", AT);
-    page.drawGroup({ layer: hidden }, group => {
-      group.drawText("Secret", { ...AT, tag: "H1" });
-      group.drawImage(IMAGE, { ...AT, alt: "Secret picture" });
-      group.drawGroup({ opacity: 0.5 }, inner => inner.drawText("Secret inside", AT));
+    drawText(page, "Before", AT);
+    drawGroup(page, { layer: hidden }, group => {
+      drawText(group, "Secret", { ...AT, tag: "H1" });
+      drawImage(group, IMAGE, { ...AT, alt: "Secret picture" });
+      drawGroup(group, { opacity: 0.5 }, inner => drawText(inner, "Secret inside", AT));
     });
-    page.drawGroup({ layer: shown }, group => group.drawText("Shown", AT));
-    other.drawPage(page, { x: 0, y: 0, width: 100 });
+    drawGroup(page, { layer: shown }, group => drawText(group, "Shown", AT));
+    drawPage(other, page, { x: 0, y: 0, width: 100 });
 
     const text = readText(page).text;
 
@@ -202,7 +217,7 @@ describe("Flattening layers", () => {
     expect(readText(page).text).toBe(text);
     expect(file).not.toMatch(/Secret|Hidden|OCG|DCTDecode/);
     expect(file).toContain("Shown");
-    expect(pdf.layers.size).toBe(0);
+    expect(getLayers(pdf).length).toBe(0);
     expect(pdf.catalog.has("OCProperties")).toBe(false);
   });
 
@@ -216,10 +231,10 @@ describe("Flattening layers", () => {
       "/XObject<</X 8 0 R>>",
     );
 
-    pdf.addPage();
+    addPage(pdf);
     flattenLayers(pdf);
 
-    const { pages } = PdfDocument.load(pdf.save());
+    const { pages } = loadPdf(savePdf(pdf));
 
     expect(everythingIn(pdf)).not.toContain("Secret");
     expect(pages[0].dict.dict("Resources")?.dict("Font")?.keys()).toEqual(["F"]);
@@ -232,7 +247,7 @@ describe("Flattening layers", () => {
       "/XObject<</X 8 0 R/Y 13 0 R/Z 14 0 R>>/Pattern<</P 9 0 R>>/ExtGState<</S 10 0 R>>/Properties<</W 11 0 R>>";
     const secret = (entries: string) =>
       streamSource("BT /F 9 Tf (Secret) Tj ET", `${entries}/Resources<</Font<</F ${FONT}>>>>`);
-    const pdf = PdfDocument.load(
+    const pdf = loadPdf(
       makePdf({
         objects: {
           1: `<</Type/Catalog/Pages 2 0 R/AcroForm<</Fields[]/DR<<${lists}>>>>/OCProperties<</OCGs[6 0 R]/D<</OFF[6 0 R]>>>>>>`,
@@ -286,7 +301,7 @@ describe("Flattening layers", () => {
 
     flattenLayers(pdf);
 
-    const [page] = PdfDocument.load(pdf.save()).pages;
+    const [page] = loadPdf(savePdf(pdf)).pages;
     const objects = page.dict.dict("Resources")!.dict("XObject")!;
 
     expect(textOf(pageContent(page.dict)).trim()).toBe("/A Do");
@@ -297,16 +312,16 @@ describe("Flattening layers", () => {
   });
 
   it("removes comments and fields that are hidden", () => {
-    const pdf = PdfDocument.create({ tagged: true });
-    const page = pdf.addPage({ size: SIZE });
-    const shown = pdf.layers.add("Shown");
-    const hidden = pdf.layers.add("Hidden", { visible: false });
+    const pdf = createPdf({ tagged: true });
+    const page = addPage(pdf, { size: SIZE });
+    const shown = addLayer(pdf, "Shown");
+    const hidden = addLayer(pdf, "Hidden", { visible: false });
     const place = { page, ...AT, width: 50, height: 20 };
 
-    page.annotations.addNote({ ...AT, contents: "Secret" }).dict.set("OC", hidden.ref);
-    page.annotations.addNote({ ...AT, contents: "Shown" }).dict.set("OC", shown.ref);
-    pdf.form.addTextField("secret", { ...place, label: "Secret", value: "Secret" });
-    pdf.form.addTextField("shown", { ...place, label: "Shown", value: "Shown" });
+    addNote(page, { ...AT, contents: "Secret" }).dict.set("OC", hidden.ref);
+    addNote(page, { ...AT, contents: "Shown" }).dict.set("OC", shown.ref);
+    addTextField(pdf, "secret", { ...place, label: "Secret", value: "Secret" });
+    addTextField(pdf, "shown", { ...place, label: "Shown", value: "Shown" });
 
     for (const annotation of page.dict.array("Annots") ?? []) {
       const dict = (annotation as { value?: unknown }).value;
@@ -318,26 +333,26 @@ describe("Flattening layers", () => {
 
     flattenLayers(pdf);
 
-    const saved = PdfDocument.load(pdf.save());
-    const { annotations, dict } = saved.pages[0];
+    const saved = loadPdf(savePdf(pdf));
+    const { dict } = saved.pages[0];
 
     expect(everythingIn(pdf)).not.toMatch(/secret|\/OC/i);
-    expect([...annotations].map(({ contents }) => contents)).toEqual(["Shown"]);
-    expect(saved.form.values).toEqual({ shown: "Shown" });
+    expect(getAnnotations(saved.pages[0]).map(({ contents }) => contents)).toEqual(["Shown"]);
+    expect(readFormValues(saved)).toEqual({ shown: "Shown" });
     expect(dict.array("Annots")).toHaveLength(2);
   });
 
   it("lets more be drawn after it", () => {
-    const pdf = PdfDocument.create();
-    const page = pdf.addPage({ size: SIZE });
-    const layer = pdf.layers.add("Hidden", { visible: false });
+    const pdf = createPdf();
+    const page = addPage(pdf, { size: SIZE });
+    const layer = addLayer(pdf, "Hidden", { visible: false });
 
-    page.drawText("One", AT);
-    page.drawGroup({ layer }, group => group.drawText("Secret", AT));
+    drawText(page, "One", AT);
+    drawGroup(page, { layer }, group => drawText(group, "Secret", AT));
     flattenLayers(pdf);
-    page.drawText("Two", { x: 10, y: 60 });
+    drawText(page, "Two", { x: 10, y: 60 });
 
-    const saved = PdfDocument.load(pdf.save());
+    const saved = loadPdf(savePdf(pdf));
 
     expect(readText(saved.pages[0]).text).toBe("One\nTwo");
     // Without layers there is nothing to do
@@ -351,33 +366,33 @@ describe("Flattening layers", () => {
     expect(pdf.canSaveIncrementally).toBe(true);
     flattenLayers(pdf);
     expect(pdf.canSaveIncrementally).toBe(false);
-    expect(() => pdf.save({ incremental: true })).toThrow("has to be written anew");
-    expect(textOf(pdf.save({ objectStreams: false }))).not.toContain("Secret");
+    expect(() => savePdf(pdf, { incremental: true })).toThrow("has to be written anew");
+    expect(textOf(savePdf(pdf, { objectStreams: false }))).not.toContain("Secret");
   });
 
   // It had what it drew before still in mind, and the next drawing on it, or of it, wrote all of that again
   it("does not bring back what stamps had", () => {
     for (const isDrawn of [true, false]) {
-      const pdf = PdfDocument.create();
-      const page = pdf.addPage({ size: SIZE });
-      const layer = pdf.layers.add("Hidden", { visible: false });
-      const stamp = pdf.createStamp(SIZE);
+      const pdf = createPdf();
+      const page = addPage(pdf, { size: SIZE });
+      const layer = addLayer(pdf, "Hidden", { visible: false });
+      const stamp = createStamp(pdf, SIZE);
 
-      stamp.drawGroup({ layer }, group => group.drawText("Secret", { x: 0, y: 0 }));
-      stamp.drawText("Open", { x: 0, y: 40 });
+      drawGroup(stamp, { layer }, group => drawText(group, "Secret", { x: 0, y: 0 }));
+      drawText(stamp, "Open", { x: 0, y: 40 });
 
       if (isDrawn) {
-        page.drawStamp(stamp, { x: 0, y: 0 });
+        drawStamp(page, stamp, { x: 0, y: 0 });
       }
 
       flattenLayers(pdf);
-      stamp.drawText("Later", { x: 0, y: 60 });
+      drawText(stamp, "Later", { x: 0, y: 60 });
 
       if (!isDrawn) {
-        page.drawStamp(stamp, { x: 0, y: 0 });
+        drawStamp(page, stamp, { x: 0, y: 0 });
       }
 
-      expect(readText(PdfDocument.load(pdf.save()).pages[0]).text).toBe("Open\nLater");
+      expect(readText(loadPdf(savePdf(pdf)).pages[0]).text).toBe("Open\nLater");
       expect(everythingIn(pdf)).not.toMatch(/Secret|OCG/);
     }
   });
@@ -429,7 +444,7 @@ describe("Flattening layers", () => {
 
     flattenLayers(pdf);
 
-    const [annotation] = PdfDocument.load(pdf.save()).pages[0].annotations;
+    const [annotation] = getAnnotations(loadPdf(savePdf(pdf)).pages[0]);
     const looks = annotation.dict.dict("AP");
 
     expect(decodeStream(looks!.stream("N")!).data).toHaveLength(0);
@@ -438,28 +453,28 @@ describe("Flattening layers", () => {
   });
 
   it("removes the answers to a hidden comment", () => {
-    const pdf = PdfDocument.create();
-    const page = pdf.addPage({ size: SIZE });
-    const layer = pdf.layers.add("Hidden", { visible: false });
-    const note = page.annotations.addNote({ ...AT, contents: "Secret" });
+    const pdf = createPdf();
+    const page = addPage(pdf, { size: SIZE });
+    const layer = addLayer(pdf, "Hidden", { visible: false });
+    const note = addNote(page, { ...AT, contents: "Secret" });
 
     note.dict.set("OC", layer.ref);
-    page.annotations.addNote({ ...AT, contents: "Not that secret" }).dict.set("IRT", note.dict);
-    page.annotations.addNote({ ...AT, contents: "Another one" });
+    addNote(page, { ...AT, contents: "Not that secret" }).dict.set("IRT", note.dict);
+    addNote(page, { ...AT, contents: "Another one" });
     flattenLayers(pdf);
 
-    expect([...page.annotations].map(({ contents }) => contents)).toEqual(["Another one"]);
+    expect(getAnnotations(page).map(({ contents }) => contents)).toEqual(["Another one"]);
     expect(everythingIn(pdf)).not.toMatch(/secret/i);
   });
 
   // Everyone could see it, because there was no such layer in the file
   it("lets nobody draw on layers that are gone", () => {
-    const pdf = PdfDocument.create();
-    const page = pdf.addPage({ size: SIZE });
-    const layer = pdf.layers.add("Hidden", { visible: false });
+    const pdf = createPdf();
+    const page = addPage(pdf, { size: SIZE });
+    const layer = addLayer(pdf, "Hidden", { visible: false });
 
     flattenLayers(pdf);
-    expect(() => page.drawGroup({ layer }, group => group.drawText("Secret", AT))).toThrow(
+    expect(() => drawGroup(page, { layer }, group => drawText(group, "Secret", AT))).toThrow(
       "not in the document anymore",
     );
 
@@ -474,14 +489,14 @@ describe("Flattening layers", () => {
 
   it("goes on without what is drawn on layers that are gone, as people use it", () => {
     const messages: string[] = [];
-    const pdf = PdfDocument.create({ onError: ({ message }) => messages.push(message) });
-    const page = pdf.addPage({ size: SIZE });
-    const [gone, other] = [pdf.layers.add("Gone", { visible: false }), pdf.layers.add("Other")];
-    const drawGone = () => page.drawGroup({ layer: gone }, group => group.drawText("Secret", AT));
+    const pdf = createPdf({ onError: ({ message }) => messages.push(message) });
+    const page = addPage(pdf, { size: SIZE });
+    const [gone, other] = [addLayer(pdf, "Gone", { visible: false }), addLayer(pdf, "Other")];
+    const drawGone = () => drawGroup(page, { layer: gone }, group => drawText(group, "Secret", AT));
 
     flattenLayers(pdf, { layers: [gone] });
     drawGone();
-    page.drawText("Open", AT);
+    drawText(page, "Open", AT);
     gone.visible = true;
     gone.print = true;
     gone.locked = true;
@@ -490,29 +505,29 @@ describe("Flattening layers", () => {
     // The others are flattened anyway
     flattenLayers(pdf, { layers: [gone, other] });
     expect(messages).toHaveLength(5);
-    expect(pdf.layers.size).toBe(0);
-    expect(readText(PdfDocument.load(pdf.save()).pages[0]).text).toBe("Open");
+    expect(getLayers(pdf).length).toBe(0);
+    expect(readText(loadPdf(savePdf(pdf)).pages[0]).text).toBe("Open");
     expect(everythingIn(pdf)).not.toMatch(/OC|BDC|Secret|Gone/);
   });
 
   // The list of resources of the other page became a new one, but the page went on with the old one
   it("lets more be drawn on pages that have the same picture", () => {
-    const pdf = PdfDocument.create();
-    const [first, second] = [pdf.addPage({ size: SIZE }), pdf.addPage({ size: SIZE })];
-    const layer = pdf.layers.add("Hidden", { visible: false });
+    const pdf = createPdf();
+    const [first, second] = [addPage(pdf, { size: SIZE }), addPage(pdf, { size: SIZE })];
+    const layer = addLayer(pdf, "Hidden", { visible: false });
 
-    const stamp = pdf.createStamp(SIZE);
+    const stamp = createStamp(pdf, SIZE);
 
-    first.drawGroup({ layer }, group => group.drawImage(IMAGE, AT));
-    second.drawImage(IMAGE, AT);
-    stamp.drawImage(IMAGE, AT);
-    first.drawStamp(stamp, { x: 0, y: 0 });
+    drawGroup(first, { layer }, group => drawImage(group, IMAGE, AT));
+    drawImage(second, IMAGE, AT);
+    drawImage(stamp, IMAGE, AT);
+    drawStamp(first, stamp, { x: 0, y: 0 });
     flattenLayers(pdf);
-    pdf.save();
-    second.drawText("New", { x: 10, y: 60 });
-    stamp.drawText("New", { x: 10, y: 60 });
+    savePdf(pdf);
+    drawText(second, "New", { x: 10, y: 60 });
+    drawText(stamp, "New", { x: 10, y: 60 });
 
-    const saved = PdfDocument.load(pdf.save());
+    const saved = loadPdf(savePdf(pdf));
     const [{ dict }, other] = saved.pages;
     const drawn = [
       other.dict.dict("Resources"),
@@ -727,7 +742,7 @@ describe("Flattening layers", () => {
 
     flattenLayers(pdf);
 
-    const saved = PdfDocument.load(pdf.save());
+    const saved = loadPdf(savePdf(pdf));
     const left = saved.catalog
       .dict("StructTreeRoot")
       ?.array("K")
@@ -740,30 +755,30 @@ describe("Flattening layers", () => {
 
   // Copies remembered which tags the pages had
   it("takes no hidden tags along when pages are copied after it", () => {
-    const pdf = PdfDocument.create({ tagged: true });
-    const page = pdf.addPage({ size: SIZE });
-    const layer = pdf.layers.add("Hidden", { visible: false });
+    const pdf = createPdf({ tagged: true });
+    const page = addPage(pdf, { size: SIZE });
+    const layer = addLayer(pdf, "Hidden", { visible: false });
 
-    page.drawText("Open", AT);
-    page.drawGroup({ layer }, group => group.drawImage(IMAGE, { ...AT, alt: "Secret" }));
-    expect(everythingIn(pdf.extractPages([0]))).toContain("Secret");
+    drawText(page, "Open", AT);
+    drawGroup(page, { layer }, group => drawImage(group, IMAGE, { ...AT, alt: "Secret" }));
+    expect(everythingIn(extractPages(pdf, [0]))).toContain("Secret");
     flattenLayers(pdf);
-    expect(everythingIn(pdf.extractPages([0]))).not.toContain("Secret");
+    expect(everythingIn(extractPages(pdf, [0]))).not.toContain("Secret");
   });
 
   it("goes by how layers are printed, if that is what counts", () => {
     const make = () => {
-      const pdf = PdfDocument.create();
-      const page = pdf.addPage({ size: SIZE });
+      const pdf = createPdf();
+      const page = addPage(pdf, { size: SIZE });
       const layers = [
-        pdf.layers.add("Both"),
-        pdf.layers.add("Screen", { print: false }),
-        pdf.layers.add("Paper", { visible: false, print: true }),
-        pdf.layers.add("Neither", { visible: false }),
+        addLayer(pdf, "Both"),
+        addLayer(pdf, "Screen", { print: false }),
+        addLayer(pdf, "Paper", { visible: false, print: true }),
+        addLayer(pdf, "Neither", { visible: false }),
       ];
 
       layers.forEach((layer, i) =>
-        page.drawGroup({ layer }, group => group.drawText(layer.name, { x: 0, y: 20 * i })),
+        drawGroup(page, { layer }, group => drawText(group, layer.name, { x: 0, y: 20 * i })),
       );
 
       return pdf;
@@ -790,7 +805,7 @@ describe("Flattening layers", () => {
     const textIn = (layer: string, text: string, y: number) =>
       `/OC/${layer} BDC BT /F 9 Tf 1 0 0 1 5 ${y} Tm (${text}) Tj ET EMC`;
     const flattenTwo = (pdf: PdfDocument) => {
-      const [shown, hidden] = pdf.layers;
+      const [shown, hidden] = getLayers(pdf);
 
       flattenLayers(pdf, { layers: [shown, hidden] });
     };
@@ -803,11 +818,11 @@ describe("Flattening layers", () => {
       flattenTwo(pdf);
       expect(everythingIn(pdf)).not.toMatch(/Two|Shown|Hidden/);
 
-      const saved = PdfDocument.load(pdf.save());
+      const saved = loadPdf(savePdf(pdf));
 
-      expect([...saved.layers].map(({ name }) => name)).toEqual(["Open"]);
+      expect(getLayers(saved).map(({ name }) => name)).toEqual(["Open"]);
       expect(readText(saved.pages[0]).text).toBe("One\nThree");
-      saved.layers.get("Open")!.visible = false;
+      getLayer(saved, "Open")!.visible = false;
       expect(readText(saved.pages[0]).text).toBe("One");
     });
 
@@ -839,9 +854,9 @@ describe("Flattening layers", () => {
               expect(everythingIn(pdf)).not.toMatch(/Shown|Hidden/);
             }
 
-            pdf.layers.get("Open")!.visible = isOpen;
+            getLayer(pdf, "Open")!.visible = isOpen;
 
-            return `${rule} ${isOpen}: ${readText(PdfDocument.load(pdf.save()).pages[0]).text}`;
+            return `${rule} ${isOpen}: ${readText(loadPdf(savePdf(pdf)).pages[0]).text}`;
           };
 
           expect(shownIn(true)).toBe(shownIn(false));
@@ -903,7 +918,7 @@ describe("Flattening layers", () => {
       });
 
       flattenTwo(pdf);
-      expect(PdfDocument.load(pdf.save()).layers.size).toBe(1);
+      expect(getLayers(loadPdf(savePdf(pdf))).length).toBe(1);
     });
 
     it("does not need all marks of a page to go", () => {
@@ -917,13 +932,13 @@ describe("Flattening layers", () => {
 
     it("has to be layers of the document", () => {
       const [pdf, other] = [loadThree("f"), loadThree("f")];
-      const before = textOf(pdf.save({ objectStreams: false })).length;
+      const before = textOf(savePdf(pdf, { objectStreams: false })).length;
 
-      expect(() => flattenLayers(pdf, { layers: [...other.layers] })).toThrow("another document");
+      expect(() => flattenLayers(pdf, { layers: getLayers(other) })).toThrow("another document");
       flattenLayers(pdf, { layers: [] });
-      expect(pdf.layers.size).toBe(3);
+      expect(getLayers(pdf).length).toBe(3);
       expect(pdf.canSaveIncrementally).toBe(true);
-      expect(textOf(pdf.save({ objectStreams: false }))).toHaveLength(before);
+      expect(textOf(savePdf(pdf, { objectStreams: false }))).toHaveLength(before);
     });
   });
 });

@@ -56,30 +56,30 @@
       "name": "@kradat/sign",
       "version": "0.1.0",
       "devDependencies": {
-        "kradat": "workspace:^",
+        "kradat": "workspace:*",
       },
       "peerDependencies": {
-        "kradat": "workspace:^",
+        "kradat": "workspace:*",
       },
     },
     "packages/standards": {
       "name": "@kradat/standards",
       "version": "0.1.0",
       "devDependencies": {
-        "kradat": "workspace:^",
+        "kradat": "workspace:*",
       },
       "peerDependencies": {
-        "kradat": "workspace:^",
+        "kradat": "workspace:*",
       },
     },
     "packages/svg": {
       "name": "@kradat/svg",
       "version": "0.1.0",
       "devDependencies": {
-        "kradat": "workspace:^",
+        "kradat": "workspace:*",
       },
       "peerDependencies": {
-        "kradat": "workspace:^",
+        "kradat": "workspace:*",
       },
     },
     "packages/test-utils": {
@@ -89,10 +89,10 @@
       "name": "@kradat/variable-fonts",
       "version": "0.1.0",
       "devDependencies": {
-        "kradat": "workspace:^",
+        "kradat": "workspace:*",
       },
       "peerDependencies": {
-        "kradat": "workspace:^",
+        "kradat": "workspace:*",
       },
     },
     "packages/woff2": {

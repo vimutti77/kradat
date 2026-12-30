@@ -2,6 +2,8 @@
 
 import type { Canvas, StrokeOptions } from "../graphics/canvas";
 import { type Color, colorFrom } from "../graphics/color";
+import { drawGroup } from "../graphics/draw-group";
+import { drawPath } from "../graphics/draw-shapes";
 import { boxFromArray, type Matrix, type Point } from "../graphics/matrix";
 import { deref, type PdfDict, PdfName, toNumbers } from "../syntax/values";
 import { pathOf } from "./markup";
@@ -100,7 +102,7 @@ function draw(canvas: Canvas, path: string, look: Look, options: StrokeOptions =
   const line = stroke && strokeWidth > 0 ? { stroke, strokeWidth, dash, ...options } : undefined;
 
   if (path.startsWith("M") && (fill || line)) {
-    canvas.drawPath(path, { fill, ...line });
+    drawPath(canvas, path, { fill, ...line });
   }
 }
 
@@ -161,7 +163,7 @@ function drawLine(canvas: Canvas, points: Point[], dict: PdfDict, look: Look): v
 
   for (const { end, tip, rotate } of ends) {
     if (end) {
-      canvas.drawGroup({ ...tip, rotate, scale: strokeWidth }, group => {
+      drawGroup(canvas, { ...tip, rotate, scale: strokeWidth }, group => {
         const fill = end.path.endsWith("Z") ? look.fill : undefined;
 
         draw(group, end.path, { ...look, strokeWidth: 1, dash: undefined, fill });

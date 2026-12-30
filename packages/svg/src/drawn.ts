@@ -1,12 +1,20 @@
 /** For the tests: what the PDF of an SVG file draws, in a form that is easy to compare. */
 
-import { PdfDict, PdfDocument, type PdfError, type PdfPage, PdfRef, PdfStream } from "kradat";
+import {
+  addPage,
+  createPdf,
+  PdfDict,
+  type PdfError,
+  type PdfPage,
+  PdfRef,
+  PdfStream,
+} from "kradat";
 
 import { drawSvg, type SvgOptions } from "./index";
 
 /** A page that is 100 × 100 pixels large */
 export const newPage = (onError?: (error: PdfError) => void): PdfPage =>
-  PdfDocument.create({ onError }).addPage({ size: { width: 75, height: 75 } });
+  addPage(createPdf({ onError }), { size: { width: 75, height: 75 } });
 
 /** An SVG file that is as large as this page. */
 export const svgOf = (inside: string, attributes = ""): string =>

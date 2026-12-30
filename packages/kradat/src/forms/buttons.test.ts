@@ -3,22 +3,40 @@
 import { makePdf, ONE_PAGE, streamSource, textOf } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 
-import { type CreateOptions, PdfDocument } from "../document/document";
+import { type CreateOptions, createPdf } from "../document/create";
+import type { PdfDocument } from "../document/document";
+import { loadPdf } from "../document/load";
 import type { PdfPage } from "../document/page";
 import { pageContent } from "../document/page-content";
+import { addPage } from "../document/pages";
+import { savePdf } from "../document/save";
+import { drawRectangle } from "../graphics/draw-shapes";
+import { createStamp } from "../graphics/stamp";
 import { decodeStream } from "../syntax/filters";
 import { deref, PdfDict, PdfString } from "../syntax/values";
+import {
+  addButton,
+  addCheckbox,
+  addDropdown,
+  addListField,
+  addRadioGroup,
+  addTextField,
+} from "./add-field";
 import type { ButtonAction } from "./button-action";
 import { textOf as valueText } from "./field";
+import { setButtonAction, setFieldLook, setFieldStyle } from "./field-look";
+import { fillForm } from "./fill-form";
+import { flattenForm } from "./flatten-form";
+import { getButton, getFields } from "./get-fields";
 import type { ButtonOptions } from "./new-field";
 import type { PdfPushButton } from "./push-button";
 
-const reload = (pdf: PdfDocument): PdfDocument => PdfDocument.load(pdf.save());
+const reload = (pdf: PdfDocument): PdfDocument => loadPdf(savePdf(pdf));
 
 function newPage(options?: CreateOptions): { pdf: PdfDocument; page: PdfPage } {
-  const pdf = PdfDocument.create(options);
+  const pdf = createPdf(options);
 
-  return { pdf, page: pdf.addPage({ size: { width: 200, height: 100 } }) };
+  return { pdf, page: addPage(pdf, { size: { width: 200, height: 100 } }) };
 }
 
 const place = { x: 10, y: 20, width: 100, height: 30 };
@@ -26,7 +44,7 @@ const place = { x: 10, y: 20, width: 100, height: 30 };
 /** What draws a button */
 function contentOf(pdf: PdfDocument, { places: [{ dict }] }: PdfPushButton): string {
   // Fonts are complete only then
-  pdf.save();
+  savePdf(pdf);
 
   const look = dict.dict("AP")?.stream("N");
 
@@ -44,7 +62,7 @@ const tagsBelow = (dict: PdfDict): PdfDict[] =>
 
 /** A button of a file, with more entries. Object 11 is a drawing that has only a mark */
 const withButton = (source: string, form = ""): PdfDocument =>
-  PdfDocument.load(
+  loadPdf(
     makePdf({
       objects: {
         ...ONE_PAGE,
@@ -61,7 +79,7 @@ const withButton = (source: string, form = ""): PdfDocument =>
 describe("new buttons", () => {
   it("have their text in the middle, on their area", () => {
     const { pdf, page } = newPage();
-    const button = pdf.form.addButton("send", {
+    const button = addButton(pdf, "send", {
       page,
       ...place,
       text: "Send",
@@ -78,12 +96,12 @@ describe("new buttons", () => {
     // "Send" is 23.36 wide in Helvetica
     expect(Number(x)).toBeCloseTo((100 - 23.36) / 2, 1);
 
-    const [again] = reload(pdf).form;
+    const [again] = getFields(reload(pdf));
     const { dict } = again;
 
     expect(again.type).toBe("button");
     expect(again.value).toBeUndefined();
-    expect(reload(pdf).form.button("send").text).toBe("Send");
+    expect(getButton(reload(pdf), "send").text).toBe("Send");
     expect(again.places[0].box).toEqual(place);
     expect(dict.number("Ff")).toBe(65_536);
     expect(dict.name("H")).toBe("P");
@@ -96,7 +114,7 @@ describe("new buttons", () => {
 
   it("have a text of the same size, unless it is too long", () => {
     const { pdf, page } = newPage();
-    const add = (text: string) => pdf.form.addButton(text, { page, ...place, text });
+    const add = (text: string) => addButton(pdf, text, { page, ...place, text });
     const [short, other, long] = [add("OK"), add("Cancel"), add("Take everything out of this")];
 
     // As large as possible would be a different size on every button
@@ -107,14 +125,13 @@ describe("new buttons", () => {
 
   it("say their text to screen readers, or something better", () => {
     const { pdf, page } = newPage({ tagged: true });
-    const { form } = pdf;
     const labels = [{ text: "Send" }, { text: ">", label: "Next page" }, {}].map(
-      (options, i) => form.addButton(`b${i}`, { page, ...place, ...options }).label,
+      (options, i) => addButton(pdf, `b${i}`, { page, ...place, ...options }).label,
     );
 
     expect(labels).toEqual(["Send", "Next page", undefined]);
 
-    form.flatten();
+    flattenForm(pdf);
 
     const [tag] = tagsBelow(pdf.objects.trailer.dict("Root")!.dict("StructTreeRoot")!)
       .map(item => item.dict("A"))
@@ -127,7 +144,7 @@ describe("new buttons", () => {
 
   it("can be on the screen only", () => {
     const { pdf, page } = newPage();
-    const button = pdf.form.addButton("send", { page, ...place, text: "Send", print: false });
+    const button = addButton(pdf, "send", { page, ...place, text: "Send", print: false });
 
     expect(button.dict.number("F") ?? 0).toBe(0);
   });
@@ -135,24 +152,23 @@ describe("new buttons", () => {
   it("are not there if something about them is wrong", () => {
     const { pdf, page } = newPage();
     const { page: other } = newPage();
-    const { form } = pdf;
     const add = (options: Partial<ButtonOptions>) =>
-      form.addButton("b", { page, ...place, ...options });
+      addButton(pdf, "b", { page, ...place, ...options });
 
     expect(() => add({ action: { page: other } })).toThrow("belongs to another document");
     expect(() => add({ page: other })).toThrow("not in this document");
     expect(() => add({ text: "ก" })).toThrow("ก");
-    expect(form.size).toBe(0);
+    expect(getFields(pdf).length).toBe(0);
     expect(page.dict.has("Annots")).toBe(false);
   });
 });
 
 describe("pressing a button", () => {
   const { pdf, page } = newPage();
-  const button = pdf.form.addButton("b", { page, ...place });
+  const button = addButton(pdf, "b", { page, ...place });
   /** What the file says about an action */
   const written = (action: ButtonAction) => {
-    button.setAction(action);
+    setButtonAction(button, action);
 
     const dict = button.dict.dict("A");
 
@@ -210,8 +226,8 @@ describe("pressing a button", () => {
   });
 
   it("does nothing any more", () => {
-    button.setAction({ type: "Print" });
-    button.setAction(undefined);
+    setButtonAction(button, { type: "Print" });
+    setButtonAction(button, undefined);
     expect(button.dict.has("A")).toBe(false);
   });
 });
@@ -221,7 +237,7 @@ describe("buttons of files", () => {
     const pdf = withButton(
       "/MK<</CA(old)/RC(over)/AC(down)>>/AP<</N 11 0 R/D 11 0 R>>/A<</S/URI>>",
     );
-    const button = pdf.form.button("b");
+    const button = getButton(pdf, "b");
 
     expect(button.text).toBe("old");
     button.text = "new";
@@ -231,7 +247,7 @@ describe("buttons of files", () => {
     expect(sizeIn(contentOf(pdf, button))).toBe(9);
     expect(button.dict.dict("A")?.name("S")).toBe("URI");
 
-    button.setStyle({ size: 7 });
+    setFieldStyle(button, { size: 7 });
     expect(sizeIn(contentOf(pdf, button))).toBe(7);
     button.text = "";
     expect(button.dict.dict("MK")?.keys()).toEqual([]);
@@ -240,10 +256,10 @@ describe("buttons of files", () => {
 
   it("look as they are, if the file does not say what is written on them", () => {
     const pdf = withButton("/AP<</N 11 0 R>>", "/NeedAppearances true");
-    const button = pdf.form.button("b");
+    const button = getButton(pdf, "b");
 
-    button.setStyle({ size: 7 });
-    button.setAction({ type: "Print" });
+    setFieldStyle(button, { size: 7 });
+    setButtonAction(button, { type: "Print" });
     expect(contentOf(pdf, button)).toBe("% as in the file");
   });
 
@@ -252,23 +268,23 @@ describe("buttons of files", () => {
     const change = (what: (button: PdfPushButton, pdf: PdfDocument) => void) => {
       const pdf = withButton("", "/XFA(old)");
 
-      what(pdf.form.button("b"), pdf);
+      what(getButton(pdf, "b"), pdf);
 
       return pdf.catalog.dict("AcroForm")?.has("XFA");
     };
 
     expect(change(() => undefined)).toBe(true);
-    expect(change(button => button.setAction({ type: "Print" }))).toBe(false);
-    expect(change((button, pdf) => button.setLook(pdf.createStamp({ width: 1, height: 1 })))).toBe(
-      false,
-    );
+    expect(change(button => setButtonAction(button, { type: "Print" }))).toBe(false);
+    expect(
+      change((button, pdf) => setFieldLook(button, createStamp(pdf, { width: 1, height: 1 }))),
+    ).toBe(false);
   });
 
   it("are drawn if the file leaves that to the viewer", () => {
     const pdf = withButton("/MK<</CA(Send)/BG[0 0 1]>>");
 
-    pdf.form.flatten();
-    pdf.save();
+    flattenForm(pdf);
+    savePdf(pdf);
 
     const [name] = pdf.pages[0].dict.dict("Resources")?.dict("XObject")?.keys() ?? [];
     const look = pdf.pages[0].dict.dict("Resources")?.dict("XObject")?.stream(name);
@@ -280,11 +296,11 @@ describe("buttons of files", () => {
 
   it("show a drawing instead of a text", () => {
     const { pdf, page } = newPage();
-    const button = pdf.form.addButton("b", { page, ...place, text: "Send", fill: "#f00" });
-    const stamp = pdf.createStamp({ width: 50, height: 15 });
+    const button = addButton(pdf, "b", { page, ...place, text: "Send", fill: "#f00" });
+    const stamp = createStamp(pdf, { width: 50, height: 15 });
 
-    stamp.drawRectangle({ x: 0, y: 0, width: 10, height: 10, fill: "#00f" });
-    button.setLook(stamp);
+    drawRectangle(stamp, { x: 0, y: 0, width: 10, height: 10, fill: "#00f" });
+    setFieldLook(button, stamp);
 
     const content = contentOf(pdf, button);
     const look = button.dict.dict("MK");
@@ -298,7 +314,7 @@ describe("buttons of files", () => {
     // Its name stays for screen readers
     expect(button.label).toBe("Send");
 
-    button.setStyle({ size: 7 });
+    setFieldStyle(button, { size: 7 });
     expect(contentOf(pdf, button)).toBe(content);
 
     button.text = "Send it";
@@ -310,23 +326,22 @@ describe("buttons of files", () => {
 describe("emptying a form", () => {
   it("brings back the values that the fields had when they were added", () => {
     const { pdf, page } = newPage();
-    const { form } = pdf;
     const field = { page, ...place };
     const options = ["a", "b"];
 
-    form.addTextField("text", { ...field, value: "Mali" });
-    form.addTextField("empty", field);
-    form.addCheckbox("checked", { ...field, value: true });
-    form.addCheckbox("open", field);
-    form.addDropdown("dropdown", { ...field, options, value: "b" });
-    form.addListField("list", { ...field, options, value: options, multiple: true });
-    form.addRadioGroup("radio", {
+    addTextField(pdf, "text", { ...field, value: "Mali" });
+    addTextField(pdf, "empty", field);
+    addCheckbox(pdf, "checked", { ...field, value: true });
+    addCheckbox(pdf, "open", field);
+    addDropdown(pdf, "dropdown", { ...field, options, value: "b" });
+    addListField(pdf, "list", { ...field, options, value: options, multiple: true });
+    addRadioGroup(pdf, "radio", {
       options: options.map(value => ({ ...field, value })),
       value: "b",
     });
-    form.fill({ text: "Nok", checked: false, dropdown: "a", list: "a", radio: "a" });
+    fillForm(pdf, { text: "Nok", checked: false, dropdown: "a", list: "a", radio: "a" });
 
-    const values = [...reload(pdf).form].map(({ name, dict }) => {
+    const values = getFields(reload(pdf)).map(({ name, dict }) => {
       const value = dict.get("DV");
 
       return [name, Array.isArray(value) ? value.map(valueText) : valueText(value)];

@@ -4,7 +4,7 @@
  * https://learn.microsoft.com/typography/opentype/spec/chapter2#featurevariations-table
  */
 
-import { Binary, u16 } from "kradat";
+import { Binary, u16 } from "kradat/internal";
 
 import { f2dot14, type Location, partAt, type VariationStore } from "./variations";
 

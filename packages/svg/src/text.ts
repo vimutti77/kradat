@@ -3,8 +3,9 @@
 import {
   type Box,
   type Canvas,
-  Font,
+  drawText,
   type FontChoice,
+  layoutText,
   Matrix,
   type TextLayout,
   type TextOptions,
@@ -92,7 +93,7 @@ interface Place {
   rotate: number;
 }
 
-export function drawText(
+export function drawTextElement(
   painter: Painter,
   element: XmlElement,
   style: Style,
@@ -112,11 +113,11 @@ export function drawText(
 
       if ("color" in paint) {
         painter.group({ transform }, () => {
-          painter.canvas.drawText(layout, { ...place, opacity: paint.opacity });
+          drawText(painter.canvas, layout, { ...place, opacity: paint.opacity });
         });
       } else {
         const mask = (canvas: Canvas): void => {
-          painter.group({ transform }, () => canvas.drawText(layout, place));
+          painter.group({ transform }, () => drawText(canvas, layout, place));
         };
 
         painter.fillArea({ mask }, paint, { box, area: box }, piece.style, viewport);
@@ -584,12 +585,13 @@ function piecesOf(
       };
       const coats = coatsOf(style, painter, viewport).map(({ paint, look }) => ({
         paint,
-        layout: painter.canvas.layoutText(text, { ...options, ...look }),
+        layout: layoutText(painter.canvas, text, { ...options, ...look }),
       }));
-      const usual = coats[0]?.layout ?? painter.canvas.layoutText(text, options);
+      const usual = coats[0]?.layout ?? layoutText(painter.canvas, text, options);
       // Spaces at the end of a line have no width, but something can come after them here
       const { width } = / $/.test(text)
-        ? painter.canvas.layoutText(
+        ? layoutText(
+            painter.canvas,
             text.replace(/ +$/, spaces => "\u00a0".repeat(spaces.length)),
             options,
           )
@@ -700,7 +702,7 @@ function fontsOf(style: Style, { usual, named }: FontMap): FontChoice[] {
     fonts.push(
       ...(font === undefined
         ? []
-        : typeof font === "string" || font instanceof Font
+        : typeof font === "string" || !("length" in font)
           ? [font]
           : font),
     );

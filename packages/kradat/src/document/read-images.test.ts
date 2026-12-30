@@ -1,14 +1,20 @@
 import { bytesOf, makeJpeg, makeProfile, readPngFile } from "@kradat/test-utils";
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 
+import { drawGroup } from "../graphics/draw-group";
+import { drawImage } from "../graphics/draw-image";
 import type { Box } from "../graphics/matrix";
-import type { PageImage } from "../graphics/page-image";
-import { readImages } from "../graphics/page-image";
+import { type PageImage, readImages } from "../graphics/page-image";
+import { saveImage } from "../graphics/save-image";
 import { writePng } from "../graphics/write-png";
 import type { PdfError } from "../syntax/errors";
 import { type DictEntries, PdfDict, PdfName, PdfStream, type PdfValue } from "../syntax/values";
-import { type CreateOptions, PdfDocument } from "./document";
+import { type CreateOptions, createPdf } from "./create";
+import { addLayer } from "./layers";
+import { loadPdf } from "./load";
 import type { PdfPage } from "./page";
+import { addPage } from "./pages";
+import { savePdf } from "./save";
 
 const name = (text: string): PdfName => PdfName.of(text);
 const dict = (entries: DictEntries): PdfDict => new PdfDict(entries);
@@ -23,7 +29,7 @@ const PNG = writePng({
 const JPEG = makeJpeg({ width: 30, height: 20, components: 3 });
 
 const newPage = (options?: CreateOptions): PdfPage =>
-  PdfDocument.create(options).addPage({ size: { width: 200, height: 100 } });
+  addPage(createPdf(options), { size: { width: 200, height: 100 } });
 
 const pixel = (gray: number): PdfStream =>
   new PdfStream(
@@ -57,7 +63,7 @@ function pageOf(
 
 /** The only gray pixel of each image */
 const graysOf = (page: PdfPage): number[] =>
-  readImages(page).map(image => readPngFile(image.toFile()!.data).rows[0][0]);
+  readImages(page).map(image => readPngFile(saveImage(image)!.data).rows[0][0]);
 
 const rounded = ({ x, y, width, height }: Box): number[] =>
   [x, y, width, height].map(value => Number(value.toFixed(3)));
@@ -67,20 +73,20 @@ const cornersOf = (image: PageImage): number[][] =>
 
 describe("Images of a page", () => {
   it("come back as they were drawn", () => {
-    const pdf = PdfDocument.create();
-    const page = pdf.addPage({ size: { width: 200, height: 100 } });
+    const pdf = createPdf();
+    const page = addPage(pdf, { size: { width: 200, height: 100 } });
 
-    page.drawImage(PNG, { x: 10, y: 20, width: 40 });
-    page.drawImage(JPEG, { x: 100, y: 50, width: 60 });
+    drawImage(page, PNG, { x: 10, y: 20, width: 40 });
+    drawImage(page, JPEG, { x: 100, y: 50, width: 60 });
 
-    const images = readImages(PdfDocument.load(pdf.save()).pages[0]);
+    const images = readImages(loadPdf(savePdf(pdf)).pages[0]);
     const [first, second] = images;
 
     expect(images).toHaveLength(2);
     expect([first.width, first.height, rounded(first.box)]).toEqual([2, 1, [10, 20, 40, 20]]);
-    expect(readPngFile(first.toFile()!.data).rows).toEqual([[1, 2, 3, 255, 4, 5, 6, 128]]);
+    expect(readPngFile(saveImage(first)!.data).rows).toEqual([[1, 2, 3, 255, 4, 5, 6, 128]]);
     expect([second.width, second.height, rounded(second.box)]).toEqual([30, 20, [100, 50, 60, 40]]);
-    expect(second.toFile()).toEqual({ data: JPEG, type: "image/jpeg", extension: "jpg" });
+    expect(saveImage(second)).toEqual({ data: JPEG, type: "image/jpeg", extension: "jpg" });
   });
 
   it("can be the JPEG 2000 files of the document", () => {
@@ -90,7 +96,7 @@ describe("Images of a page", () => {
     );
     const [found] = readImages(pageOf("/C Do", { C: image }));
 
-    expect(found.toFile({ keepJpeg2000: true })).toEqual({
+    expect(saveImage(found, { keepJpeg2000: true })).toEqual({
       data: Uint8Array.of(9),
       type: "image/jp2",
       extension: "jp2",
@@ -100,7 +106,7 @@ describe("Images of a page", () => {
   it("tell how they are turned", () => {
     const page = newPage();
 
-    page.drawImage(JPEG, { x: 100, y: 10, width: 30, rotate: 90 });
+    drawImage(page, JPEG, { x: 100, y: 10, width: 30, rotate: 90 });
 
     const [image] = readImages(page);
 
@@ -126,9 +132,9 @@ describe("Images of a page", () => {
   it("tell which of them are the same", () => {
     const page = newPage();
 
-    page.drawImage(JPEG, { x: 0, y: 0, width: 30 });
-    page.drawImage(JPEG, { x: 50, y: 0, width: 30 });
-    page.drawImage(PNG, { x: 100, y: 0, width: 30 });
+    drawImage(page, JPEG, { x: 0, y: 0, width: 30 });
+    drawImage(page, JPEG, { x: 50, y: 0, width: 30 });
+    drawImage(page, PNG, { x: 100, y: 0, width: 30 });
 
     const [first, second, third] = readImages(page);
 
@@ -166,21 +172,21 @@ describe("Images of a page", () => {
   });
 
   it("are left out if nobody can see them", () => {
-    const pdf = PdfDocument.create();
-    const page = pdf.addPage({ size: { width: 200, height: 100 } });
-    const [shown, hidden] = [pdf.layers.add("Shown"), pdf.layers.add("Hidden", { visible: false })];
+    const pdf = createPdf();
+    const page = addPage(pdf, { size: { width: 200, height: 100 } });
+    const [shown, hidden] = [addLayer(pdf, "Shown"), addLayer(pdf, "Hidden", { visible: false })];
 
-    page.drawGroup({ layer: shown }, group => group.drawImage(JPEG, { x: 0, y: 0, width: 30 }));
-    page.drawGroup({ layer: hidden }, group => group.drawImage(JPEG, { x: 40, y: 0, width: 30 }));
-    page.drawImage(JPEG, { x: 300, y: 0, width: 30 });
+    drawGroup(page, { layer: shown }, group => drawImage(group, JPEG, { x: 0, y: 0, width: 30 }));
+    drawGroup(page, { layer: hidden }, group => drawImage(group, JPEG, { x: 40, y: 0, width: 30 }));
+    drawImage(page, JPEG, { x: 300, y: 0, width: 30 });
 
     expect(readImages(page).map(image => image.box.x)).toEqual([0]);
   });
 
   it("are left out if a rule about layers hides them", () => {
-    const pdf = PdfDocument.create();
-    const page = pdf.addPage({ size: { width: 200, height: 100 } });
-    const [shown, hidden] = [pdf.layers.add("Shown"), pdf.layers.add("Hidden", { visible: false })];
+    const pdf = createPdf();
+    const page = addPage(pdf, { size: { width: 200, height: 100 } });
+    const [shown, hidden] = [addLayer(pdf, "Shown"), addLayer(pdf, "Hidden", { visible: false })];
     const rule = (...VE: PdfValue[]) => dict({ Type: name("OCMD"), VE });
 
     page.dict.set(
@@ -213,7 +219,7 @@ describe("Images of a page", () => {
     );
 
     expect(broken.map(image => image.width)).toEqual([0, 1]);
-    expect(() => broken[0].toFile()).toThrow("does not tell");
+    expect(() => saveImage(broken[0])).toThrow("does not tell");
   });
 
   describe("that are stencils", () => {
@@ -224,7 +230,7 @@ describe("Images of a page", () => {
       );
     /** Red, green and blue of what each stencil draws */
     const colorsOf = (page: PdfPage): number[][] =>
-      readImages(page).map(image => readPngFile(image.toFile()!.data).chunks.PLTE.slice(0, 3));
+      readImages(page).map(image => readPngFile(saveImage(image)!.data).chunks.PLTE.slice(0, 3));
     const tint = [
       name("Separation"),
       name("Spot"),
@@ -280,12 +286,13 @@ describe("Images of a page", () => {
         { S: stencil() },
         { ColorSpace: dict({ Exact: [name("ICCBased"), profile] }) },
       );
-      const { chunks } = readPngFile(readImages(page)[0].toFile()!.data);
+      const { chunks } = readPngFile(saveImage(readImages(page)[0])!.data);
 
       expect(chunks.PLTE.slice(0, 3)).toEqual([255, 0, 0]);
       expect(chunks.iCCP).toBeDefined();
       expect(
-        readPngFile(readImages(page)[0].toFile({ attachColorProfile: false })!.data).chunks.iCCP,
+        readPngFile(saveImage(readImages(page)[0], { attachColorProfile: false })!.data).chunks
+          .iCCP,
       ).toBeUndefined();
     });
 
@@ -331,7 +338,7 @@ describe("Images of a page", () => {
         [40, 55, 5, 5],
         [110, 85, 5, 5],
       ]);
-      expect(images[1].toFile()).toEqual(images[0].toFile());
+      expect(saveImage(images[1])).toEqual(saveImage(images[0]));
     });
 
     it("are where the pattern puts them, and not the shape", () => {
@@ -409,9 +416,9 @@ describe("Images of a page", () => {
         ]);
       }
 
-      const pdf = PdfDocument.create();
-      const page = pdf.addPage({ size: { width: 200, height: 100 } });
-      const hidden = pdf.layers.add("Hidden", { visible: false });
+      const pdf = createPdf();
+      const page = addPage(pdf, { size: { width: 200, height: 100 } });
+      const hidden = addLayer(pdf, "Hidden", { visible: false });
 
       page.dict.set(
         "Resources",
@@ -441,7 +448,7 @@ describe("Images of a page", () => {
         );
 
         return readImages(page).map(image =>
-          readPngFile(image.toFile()!.data).chunks.PLTE.slice(0, 3),
+          readPngFile(saveImage(image)!.data).chunks.PLTE.slice(0, 3),
         );
       };
 
@@ -463,7 +470,7 @@ describe("Images of a page", () => {
         [50, 40, 10, 10],
         [50, 45, 5, 5],
       ]);
-      expect(readPngFile(stencil.toFile()!.data).chunks.PLTE).toEqual([0, 0, 0, 0, 0, 0]);
+      expect(readPngFile(saveImage(stencil)!.data).chunks.PLTE).toEqual([0, 0, 0, 0, 0, 0]);
       // Other images have their own colors
       expect(graysOf(pageWith("/Pattern cs /P scn 9 0 0 9 0 0 cm /B Do"))).toEqual([2]);
     });
@@ -522,7 +529,7 @@ describe("Images of a page", () => {
     };
     const read = (page: PdfPage) =>
       readImages(page).map(image => {
-        const file = image.toFile();
+        const file = saveImage(image);
 
         return file && readPngFile(file.data).rows[0];
       });

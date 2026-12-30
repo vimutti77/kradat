@@ -75,8 +75,8 @@ Chrome 159. Less is better. "–" means that a library cannot do it, or only in 
 
 | Code for browsers, in KB | Kradat | LibPDF | pdf-lib | @cantoo/pdf-lib | PDFKit | jsPDF | PDF.js |
 | ------------------------ | -----: | -----: | ------: | --------------: | -----: | ----: | -----: |
-| All of it                |    414 |   1021 |    1176 |             975 |    597 |   412 |   1675 |
-| Compressed with gzip     |    151 |    259 |     502 |             399 |    229 |   131 |    504 |
+| All of it                |    306 |   1021 |    1176 |             975 |    597 |   412 |   1675 |
+| Compressed with gzip     |    112 |    259 |     502 |             399 |    229 |   131 |    504 |
 
 The versions are in [package.json](package.json).
 
@@ -92,7 +92,7 @@ The versions are in [package.json](package.json).
   all of them are bundled. Loading a library is not measured.
 - **What an app has to load.** [code-size.ts](src/code-size.ts) bundles the least that writes with a font file. The two
   pdf-libs need another package for that. PDF.js does not write, but shows files.
-  Bundlers leave out what Kradat has for reading text and images, which would be 19 KB more with gzip.
+  Bundlers leave out what Kradat has for reading text and images, which would be 37 KB more with gzip.
 
 Each library has a process of its own. A case runs for a second first, because engines make code faster while it
 runs, and then for at least two seconds. The result is the median.

@@ -1,4 +1,5 @@
-import { isDevelopment, PdfError } from "kradat";
+import { PdfError } from "kradat";
+import { isDevelopment } from "kradat/internal";
 
 export const damaged = (what: string): PdfError =>
   new PdfError("invalid-file", `The font file is damaged: ${what}`);

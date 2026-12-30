@@ -1,14 +1,24 @@
 import { bytesOf, makePdf, makePdfText, ONE_PAGE, streamSource, textOf } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 
+import { addMarkup } from "../annotations/add-comments";
+import { drawText } from "../graphics/draw-text";
 import type { PdfError } from "../syntax/errors";
 import { PdfDict, PdfRef, PdfStream } from "../syntax/values";
 import { readText } from "../text/read-text";
-import { PdfDocument } from "./document";
+import { addPagesFrom } from "./add-pages-from";
+import { createPdf } from "./create";
+import type { PdfDocument } from "./document";
+import { drawPage } from "./draw-page";
+import { loadPdf } from "./load";
+import { extractPages } from "./merge";
 import type { PdfPage } from "./page";
 import { inch, mm } from "./page-size";
+import { addPage, movePage, removePage } from "./pages";
+import { protectPdf, unprotectPdf } from "./protect";
+import { savePdf } from "./save";
 
-const reload = (pdf: PdfDocument): PdfDocument => PdfDocument.load(pdf.save());
+const reload = (pdf: PdfDocument): PdfDocument => loadPdf(savePdf(pdf));
 
 /** The widths of the pages, which the tests use to tell them apart */
 const widths = (pdf: PdfDocument): number[] => pdf.pages.map(page => page.width);
@@ -38,11 +48,11 @@ function leaves(node: PdfDict): PdfDict[] {
   });
 }
 
-const loadTree = (): PdfDocument => PdfDocument.load(makePdf({ objects: TREE }));
+const loadTree = (): PdfDocument => loadPdf(makePdf({ objects: TREE }));
 
 describe("PdfDocument", () => {
   it("starts empty, and says what made it", () => {
-    const pdf = PdfDocument.create();
+    const pdf = createPdf();
 
     expect(pdf.pages).toHaveLength(0);
     expect(pdf.info.producer).toBe("kradat");
@@ -52,7 +62,7 @@ describe("PdfDocument", () => {
   it("loads an ArrayBuffer, too", () => {
     const { buffer } = Uint8Array.from(makePdf({ objects: ONE_PAGE }));
 
-    expect(PdfDocument.load(buffer).pages).toHaveLength(1);
+    expect(loadPdf(buffer).pages).toHaveLength(1);
   });
 
   // Browsers do not make a Blob of shared memory
@@ -63,14 +73,14 @@ describe("PdfDocument", () => {
     shared.set(file);
 
     // Nothing has changed, so this is the file itself
-    const saved = PdfDocument.load(shared).save({ incremental: true });
+    const saved = savePdf(loadPdf(shared), { incremental: true });
 
     expect(saved.buffer).toBeInstanceOf(ArrayBuffer);
     expect(saved).toEqual(file);
   });
 
   it("has a direction", () => {
-    const pdf = PdfDocument.create();
+    const pdf = createPdf();
 
     expect(pdf.direction).toBeUndefined();
     pdf.direction = undefined;
@@ -89,7 +99,7 @@ describe("PdfDocument", () => {
   });
 
   it("has a language", () => {
-    const pdf = PdfDocument.create();
+    const pdf = createPdf();
 
     pdf.language = "th";
     expect(reload(pdf).language).toBe("th");
@@ -101,10 +111,10 @@ describe("PdfDocument", () => {
   it("knows its version", () => {
     const text = makePdfText({ objects: { ...ONE_PAGE, 1: "<</Pages 2 0 R/Version/1.7>>" } });
 
-    expect(PdfDocument.load(bytesOf(text)).version).toBe("1.7");
-    expect(PdfDocument.load(bytesOf(text.replace("%PDF-1.7", "%PDF-2.0"))).version).toBe("2.0");
-    expect(PdfDocument.load(bytesOf(text.replace("%PDF-1.7", "%PDF-1.3"))).version).toBe("1.7");
-    expect(PdfDocument.load(bytesOf(text.replace("%PDF-1.7", "%PDF--33"))).version).toBe("1.7");
+    expect(loadPdf(bytesOf(text)).version).toBe("1.7");
+    expect(loadPdf(bytesOf(text.replace("%PDF-1.7", "%PDF-2.0"))).version).toBe("2.0");
+    expect(loadPdf(bytesOf(text.replace("%PDF-1.7", "%PDF-1.3"))).version).toBe("1.7");
+    expect(loadPdf(bytesOf(text.replace("%PDF-1.7", "%PDF--33"))).version).toBe("1.7");
   });
 });
 
@@ -114,11 +124,11 @@ describe("pages", () => {
   });
 
   it("are added with a size, in front of others or at the end", () => {
-    const pdf = PdfDocument.create();
+    const pdf = createPdf();
 
-    pdf.addPage({ size: { width: 10, height: 20 } });
-    pdf.addPage({ size: { width: 30, height: 20 }, landscape: true, at: 0 });
-    pdf.addPage({ size: "letter", rotation: 90 });
+    addPage(pdf, { size: { width: 10, height: 20 } });
+    addPage(pdf, { size: { width: 30, height: 20 }, landscape: true, at: 0 });
+    addPage(pdf, { size: "letter", rotation: 90 });
 
     const saved = reload(pdf);
 
@@ -131,7 +141,7 @@ describe("pages", () => {
   });
 
   it("are A4 if nothing else is said", () => {
-    const { width, height } = PdfDocument.create().addPage();
+    const { width, height } = addPage(createPdf());
 
     expect(width).toBeCloseTo(mm(210), 1);
     expect(height).toBeCloseTo(mm(297), 1);
@@ -141,10 +151,10 @@ describe("pages", () => {
   it("can be removed, and leave empty nodes behind neither", () => {
     const pdf = loadTree();
 
-    pdf.removePage(0);
+    removePage(pdf.pages[0]);
     expect(widths(reload(pdf))).toEqual([2, 3]);
 
-    pdf.removePage(pdf.pages[0]);
+    removePage(pdf.pages[0]);
 
     const saved = reload(pdf);
 
@@ -152,10 +162,10 @@ describe("pages", () => {
     expect(saved.catalog.dict("Pages")?.array("Kids")).toHaveLength(1);
     expect(saved.catalog.dict("Pages")?.number("Count")).toBe(1);
 
-    pdf.removePage(0);
+    removePage(pdf.pages[0]);
     expect(widths(reload(pdf))).toEqual([]);
 
-    pdf.addPage({ size: { width: 9, height: 9 } });
+    addPage(pdf, { size: { width: 9, height: 9 } });
     expect(widths(reload(pdf))).toEqual([9]);
   });
 
@@ -169,7 +179,7 @@ describe("pages", () => {
       const pdf = loadTree();
       const moved = pdf.pages[from];
 
-      pdf.movePage(from, to);
+      movePage(moved, to);
 
       expect(pdf.pages[to]).toBe(moved);
       expect(widths(reload(pdf))).toEqual([...expected]);
@@ -181,21 +191,21 @@ describe("pages", () => {
     const { pages } = pdf;
 
     for (const own of pages) {
-      pdf.removePage(own);
+      removePage(own);
     }
 
     expect(pdf.pages).toHaveLength(0);
     expect(pages).toHaveLength(3);
 
     for (const own of loadTree().pages) {
-      pdf.addPage({ size: own, at: 0 });
+      addPage(pdf, { size: own, at: 0 });
     }
 
     expect(widths(reload(pdf))).toEqual([3, 2, 1]);
   });
 
   it("keep what they take from the node above when they leave it", () => {
-    const pdf = PdfDocument.load(
+    const pdf = loadPdf(
       makePdf({
         objects: {
           ...TREE,
@@ -205,7 +215,7 @@ describe("pages", () => {
       }),
     );
 
-    pdf.movePage(0, 2);
+    movePage(pdf.pages[0], 2);
 
     const moved = reload(pdf).pages[2];
 
@@ -216,7 +226,7 @@ describe("pages", () => {
   it("do not take entries from a node they were not made for", () => {
     const pdf = loadTree();
 
-    pdf.addPage({ size: { width: 5, height: 6 }, at: 1 });
+    addPage(pdf, { size: { width: 5, height: 6 }, at: 1 });
 
     const added = reload(pdf).pages[1];
 
@@ -226,13 +236,17 @@ describe("pages", () => {
 
   it("have indexes that exist", () => {
     const pdf = loadTree();
+    const removed = pdf.pages[2];
+
+    removePage(removed);
+
     const calls: Array<() => void> = [
-      () => pdf.removePage(3),
-      () => pdf.removePage(-1),
-      () => pdf.removePage(0.5),
-      () => pdf.movePage(0, 3),
-      () => pdf.removePage(PdfDocument.create().addPage()),
-      () => void pdf.addPage({ at: 4 }),
+      () => removePage(removed),
+      () => movePage(removed, 0),
+      () => movePage(pdf.pages[0], 2),
+      () => movePage(pdf.pages[0], -1),
+      () => movePage(pdf.pages[0], 0.5),
+      () => void addPage(pdf, { at: 3 }),
     ];
 
     for (const call of calls) {
@@ -247,7 +261,7 @@ describe("pages", () => {
       expect(code).toBe("invalid-use");
     }
 
-    expect(widths(pdf)).toEqual([1, 2, 3]);
+    expect(widths(pdf)).toEqual([1, 2]);
   });
 
   describe("in damaged trees", () => {
@@ -294,24 +308,24 @@ describe("pages", () => {
 
     for (const [name, [objects, expected]] of Object.entries(cases)) {
       it(`are found and can be changed: ${name}`, () => {
-        const pdf = PdfDocument.load(makePdf({ objects }));
+        const pdf = loadPdf(makePdf({ objects }));
 
         expect(widths(pdf)).toEqual(expected);
 
-        pdf.addPage({ size: { width: 50, height: 60 }, at: 1 });
+        addPage(pdf, { size: { width: 50, height: 60 }, at: 1 });
 
         const saved = reload(pdf);
 
         expect(widths(saved)).toEqual(expected.toSpliced(1, 0, 50));
 
-        saved.removePage(1);
+        removePage(saved.pages[1]);
         expect(widths(reload(saved))).toEqual(expected);
       });
 
       // The pages were found, but the new file had the same damage
       it(`are in order in a new file: ${name}`, () => {
-        const pdf = PdfDocument.load(makePdf({ objects }));
-        const { catalog } = PdfDocument.load(pdf.save());
+        const pdf = loadPdf(makePdf({ objects }));
+        const { catalog } = loadPdf(savePdf(pdf));
         const pages = catalog.dict("Pages")!;
 
         expect(pages.name("Type")).toBe("Pages");
@@ -323,17 +337,17 @@ describe("pages", () => {
 
   // The pages are still in the file, and are looked for in damaged ones
   it("that were all removed do not come back", () => {
-    const pdf = PdfDocument.load(makePdf({ objects: TREE }));
+    const pdf = loadPdf(makePdf({ objects: TREE }));
 
     for (let i = 0; i < 3; i++) {
-      pdf.removePage(0);
+      removePage(pdf.pages[0]);
     }
 
-    expect(PdfDocument.load(pdf.save({ incremental: true })).pages).toHaveLength(0);
+    expect(loadPdf(savePdf(pdf, { incremental: true })).pages).toHaveLength(0);
   });
 
   it("that were removed leave the file, also if a bookmark refers to them", () => {
-    const pdf = PdfDocument.load(
+    const pdf = loadPdf(
       makePdf({
         objects: {
           ...TREE,
@@ -344,17 +358,16 @@ describe("pages", () => {
       }),
     );
 
-    pdf.removePage(2);
+    removePage(pdf.pages[2]);
 
-    expect(textOf(pdf.save({ objectStreams: false }))).not.toContain("secret");
+    expect(textOf(savePdf(pdf, { objectStreams: false }))).not.toContain("secret");
   });
 });
 
 describe("a page", () => {
   const load = (entries: string): PdfPage =>
-    PdfDocument.load(
-      makePdf({ objects: { ...ONE_PAGE, 3: `<</Type/Page/Parent 2 0 R${entries}>>` } }),
-    ).pages[0];
+    loadPdf(makePdf({ objects: { ...ONE_PAGE, 3: `<</Type/Page/Parent 2 0 R${entries}>>` } }))
+      .pages[0];
 
   it("has the size that viewers show", () => {
     const { width, height } = load("/MediaBox[0 0 200 100]/CropBox[10 20 110 80]/Rotate 90");
@@ -391,8 +404,8 @@ describe("a page", () => {
   });
 
   it("can change its boxes and rotation", () => {
-    const pdf = PdfDocument.create();
-    const added = pdf.addPage();
+    const pdf = createPdf();
+    const added = addPage(pdf);
 
     added.mediaBox = { x: 0, y: 0, width: 300, height: 200 };
     added.cropBox = { x: 10, y: 10, width: 100, height: 50 };
@@ -429,15 +442,15 @@ describe("a page", () => {
     expect([plan.width, plan.height]).toEqual([216, 144]);
     expect(plan.matrix.apply({ x: 216, y: 144 })).toEqual({ x: 5, y: 7 });
 
-    const usual = PdfDocument.create().addPage({ size: { width: 216, height: 144 } });
-    const copy = PdfDocument.create().addPage();
+    const usual = addPage(createPdf(), { size: { width: 216, height: 144 } });
+    const copy = addPage(createPdf());
     const markup = { x: 72, y: 36, width: 36, height: 18 };
     const at = { x: 72, y: 36 };
 
-    plan.drawText("Door", at);
-    usual.drawText("Door", at);
+    drawText(plan, "Door", at);
+    drawText(usual, "Door", at);
 
-    expect(copy.drawPage(plan, { x: 0, y: 0 })).toEqual({ x: 0, y: 0, width: 216, height: 144 });
+    expect(drawPage(copy, plan, { x: 0, y: 0 })).toEqual({ x: 0, y: 0, width: 216, height: 144 });
 
     for (const page of [plan, usual, copy]) {
       const [{ box, spans }] = readText(page).lines;
@@ -449,7 +462,7 @@ describe("a page", () => {
       expect(box.width).toBeCloseTo(door.box.width);
     }
 
-    expect(plan.annotations.addMarkup(markup).box).toEqual(markup);
+    expect(addMarkup(plan, markup).box).toEqual(markup);
   });
 
   it("has the usual units if the file gives some that make no sense", () => {
@@ -461,7 +474,7 @@ describe("a page", () => {
 
 describe("addPagesFrom", () => {
   const source = (): PdfDocument =>
-    PdfDocument.load(
+    loadPdf(
       makePdf({
         objects: {
           ...TREE,
@@ -474,11 +487,11 @@ describe("addPagesFrom", () => {
     );
 
   it("copies pages with everything they need", () => {
-    const pdf = PdfDocument.create();
+    const pdf = createPdf();
 
-    pdf.addPage({ size: { width: 50, height: 50 } });
+    addPage(pdf, { size: { width: 50, height: 50 } });
 
-    const [copy] = pdf.addPagesFrom(source(), { pages: [0], at: 0 }).pages;
+    const [copy] = addPagesFrom(pdf, source(), { pages: [0], at: 0 }).pages;
 
     expect(pdf.pages[0]).toBe(copy);
     expect(widths(pdf)).toEqual([100, 50]);
@@ -491,18 +504,18 @@ describe("addPagesFrom", () => {
   });
 
   it("copies all pages, in any order, or several times", () => {
-    const pdf = PdfDocument.create();
+    const pdf = createPdf();
 
-    pdf.addPagesFrom(loadTree());
-    pdf.addPagesFrom(loadTree(), { pages: [2, 0, 0], at: 1 });
+    addPagesFrom(pdf, loadTree());
+    addPagesFrom(pdf, loadTree(), { pages: [2, 0, 0], at: 1 });
 
     expect(widths(reload(pdf))).toEqual([1, 3, 1, 1, 2, 3]);
   });
 
   it("makes links lead to the copies, or nowhere", () => {
-    const pdf = PdfDocument.create();
+    const pdf = createPdf();
 
-    pdf.addPagesFrom(source(), { pages: [0, 1] });
+    addPagesFrom(pdf, source(), { pages: [0, 1] });
 
     const [first, second] = pdf.pages;
     const [toCopy, toMissing] = (first.dict.array("Annots") ?? []).map(
@@ -515,9 +528,9 @@ describe("addPagesFrom", () => {
   });
 
   it("does not bring the other pages along", () => {
-    const pdf = PdfDocument.create();
+    const pdf = createPdf();
 
-    pdf.addPagesFrom(source(), { pages: [0] });
+    addPagesFrom(pdf, source(), { pages: [0] });
 
     const saved = reload(pdf);
     const pages = saved.objects.numbers().filter(num => {
@@ -531,11 +544,11 @@ describe("addPagesFrom", () => {
 
   // Copying page by page used to copy shared fonts and images again for each one
   it("shares what pages share, also between calls", () => {
-    const pdf = PdfDocument.create();
+    const pdf = createPdf();
     const from = loadTree();
 
-    pdf.addPagesFrom(from, { pages: [0] });
-    pdf.addPagesFrom(from, { pages: [1] });
+    addPagesFrom(pdf, from, { pages: [0] });
+    addPagesFrom(pdf, from, { pages: [1] });
 
     const fonts = pdf.pages.map(({ dict }) => dict.dict("Resources")?.dict("Font")?.raw("F"));
 
@@ -546,7 +559,7 @@ describe("addPagesFrom", () => {
   it("leaves the source as it was", () => {
     const from = source();
 
-    PdfDocument.create().addPagesFrom(from);
+    addPagesFrom(createPdf(), from);
 
     expect(from.objects.changes().size).toBe(0);
   });
@@ -558,9 +571,9 @@ describe("addPagesFrom", () => {
       objects[num] = `<</Next ${num + 1} 0 R>>`;
     }
 
-    const pdf = PdfDocument.create();
+    const pdf = createPdf();
 
-    pdf.addPagesFrom(PdfDocument.load(makePdf({ objects })));
+    addPagesFrom(pdf, loadPdf(makePdf({ objects })));
     expect(pdf.objects.numbers().length).toBeGreaterThan(19_990);
   });
 });
@@ -568,7 +581,7 @@ describe("addPagesFrom", () => {
 describe("extractPages", () => {
   it("makes a new document", () => {
     const pdf = loadTree();
-    const extracted = reload(pdf.extractPages([2, 1]));
+    const extracted = reload(extractPages(pdf, [2, 1]));
 
     expect(widths(extracted)).toEqual([3, 2]);
     expect(widths(pdf)).toEqual([1, 2, 3]);
@@ -580,13 +593,13 @@ describe("protection", () => {
     const pdf = loadTree();
 
     expect(pdf.protection).toBeUndefined();
-    pdf.protect({ userPassword: "open", ownerPassword: "all", permissions: { print: false } });
+    protectPdf(pdf, { userPassword: "open", ownerPassword: "all", permissions: { print: false } });
 
-    const file = pdf.save();
+    const file = savePdf(pdf);
 
-    expect(() => PdfDocument.load(file)).toThrow("needs a password");
+    expect(() => loadPdf(file)).toThrow("needs a password");
 
-    const opened = PdfDocument.load(file, { password: "open" });
+    const opened = loadPdf(file, { password: "open" });
 
     expect(opened.protection?.isOwner).toBe(false);
     expect(opened.protection?.permissions.print).toBe(false);
@@ -594,41 +607,41 @@ describe("protection", () => {
     expect(widths(opened)).toEqual([1, 2, 3]);
 
     // Stays unless it is removed
-    expect(() => PdfDocument.load(opened.save())).toThrow("needs a password");
+    expect(() => loadPdf(savePdf(opened))).toThrow("needs a password");
 
-    opened.unprotect();
-    expect(PdfDocument.load(opened.save()).protection).toBeUndefined();
+    unprotectPdf(opened);
+    expect(loadPdf(savePdf(opened)).protection).toBeUndefined();
   });
 
   it("cannot change in an update", () => {
     const pdf = loadTree();
 
     expect(pdf.canSaveIncrementally).toBe(true);
-    pdf.protect({});
+    protectPdf(pdf, {});
     expect(pdf.canSaveIncrementally).toBe(false);
-    expect(() => pdf.save({ incremental: true })).toThrow("protection has changed");
+    expect(() => savePdf(pdf, { incremental: true })).toThrow("protection has changed");
   });
 });
 
 describe("save", () => {
   it("leaves the original bytes alone if asked to", () => {
     const file = makePdf({ objects: TREE });
-    const pdf = PdfDocument.load(file);
+    const pdf = loadPdf(file);
 
     pdf.pages[0].rotation = 180;
 
-    const saved = pdf.save({ incremental: true });
+    const saved = savePdf(pdf, { incremental: true });
 
     expect(saved.subarray(0, file.length)).toEqual(file);
-    expect(PdfDocument.load(saved).pages[0].rotation).toBe(180);
-    expect(PdfDocument.create().canSaveIncrementally).toBe(false);
+    expect(loadPdf(saved).pages[0].rotation).toBe(180);
+    expect(createPdf().canSaveIncrementally).toBe(false);
   });
 
   it("only touches the nodes on the way to a page that was added", () => {
     const file = makePdf({ objects: TREE });
-    const pdf = PdfDocument.load(file);
+    const pdf = loadPdf(file);
 
-    pdf.addPage({ at: 1 });
+    addPage(pdf, { at: 1 });
 
     expect([...pdf.objects.changes().keys()].toSorted((a, b) => a - b)).toEqual([2, 3, 8]);
   });
@@ -643,13 +656,13 @@ describe("save", () => {
         10: "<</Type/Sig/ByteRange[0 1 2 3]/Contents<00>>>",
       },
     });
-    const pdf = PdfDocument.load(signed);
+    const pdf = loadPdf(signed);
 
     pdf.pages[0].rotation = 90;
 
     expect(pdf.isSigned).toBe(true);
-    expect(pdf.save().subarray(0, signed.length)).toEqual(signed);
-    expect(pdf.save({ incremental: false }).length).toBeLessThan(signed.length);
+    expect(savePdf(pdf).subarray(0, signed.length)).toEqual(signed);
+    expect(savePdf(pdf, { incremental: false }).length).toBeLessThan(signed.length);
     expect(loadTree().isSigned).toBe(false);
   });
 
@@ -662,13 +675,13 @@ describe("save", () => {
       ...Object.fromEntries(levels.map(i => [i, `<</Kids[${i + 1} 0 R ${i + 1} 0 R]>>`])),
     };
 
-    expect(PdfDocument.load(makePdf({ objects })).isSigned).toBe(false);
+    expect(loadPdf(makePdf({ objects })).isSigned).toBe(false);
   });
 });
 
 describe("objects", () => {
   it("are there for everything else", () => {
-    const pdf = PdfDocument.create();
+    const pdf = createPdf();
 
     pdf.catalog.set("Data", new PdfStream(new PdfDict({ A: 1 }), bytesOf("data")));
 

@@ -3,20 +3,39 @@
 import { bytesOf, makePdf, ONE_PAGE, streamSource, textOf } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 
+import { addLink } from "../annotations/add-link";
+import { getAnnotations } from "../annotations/annotation";
 import type { Destination } from "../annotations/destination";
-import { deref, PdfDict, PdfName, PdfRef, PdfString } from "../syntax/values";
-import type { PdfBookmark, PdfBookmarks } from "./bookmarks";
-import { PdfDocument } from "./document";
+import { drawGroup } from "../graphics/draw-group";
+import { drawText } from "../graphics/draw-text";
+import { deref, PdfDict, PdfName, type PdfRef, PdfString } from "../syntax/values";
+import { addPagesFrom } from "./add-pages-from";
+import { addAttachment, getAttachment, getAttachments, removeAttachment } from "./attachments";
+import {
+  addBookmark,
+  getBookmarks,
+  type PdfBookmark,
+  removeBookmark,
+  setBookmark,
+} from "./bookmarks";
+import { createPdf } from "./create";
+import type { PdfDocument } from "./document";
+import { drawPage } from "./draw-page";
+import { addLayer, getLayer, getLayers } from "./layers";
+import { loadPdf } from "./load";
+import { mergePdfs } from "./merge";
+import { addPage } from "./pages";
+import { savePdf } from "./save";
 
-const reload = (pdf: PdfDocument): PdfDocument => PdfDocument.load(pdf.save());
+const reload = (pdf: PdfDocument): PdfDocument => loadPdf(savePdf(pdf));
 
 const pageSize = { width: 200, height: 100 };
 
 function withPages(count: number): PdfDocument {
-  const pdf = PdfDocument.create();
+  const pdf = createPdf();
 
   for (let i = 0; i < count; i++) {
-    pdf.addPage({ size: pageSize });
+    addPage(pdf, { size: pageSize });
   }
 
   return pdf;
@@ -27,20 +46,21 @@ describe("attachments", () => {
     const pdf = withPages(1);
     const date = new Date("2026-01-02T03:04:05Z");
 
-    pdf.attachments.add("ข้อมูล.xml", bytesOf("<xml/>"), {
+    addAttachment(pdf, "ข้อมูล.xml", bytesOf("<xml/>"), {
       description: "Data",
       mimeType: "text/xml",
       created: date,
       modified: date,
       relationship: "Data",
     });
-    pdf.attachments.add("empty", new Uint8Array(0));
+    addAttachment(pdf, "empty", new Uint8Array(0));
 
-    const { attachments, catalog } = reload(pdf);
-    const file = attachments.get("ข้อมูล.xml");
+    const again = reload(pdf);
+    const { catalog } = again;
+    const file = getAttachment(again, "ข้อมูล.xml");
 
-    expect(attachments.size).toBe(2);
-    expect([...attachments].map(({ name }) => name)).toEqual(["empty", "ข้อมูล.xml"]);
+    expect(getAttachments(again).length).toBe(2);
+    expect(getAttachments(again).map(({ name }) => name)).toEqual(["empty", "ข้อมูล.xml"]);
     expect(file && textOf(file.data)).toBe("<xml/>");
     expect(file?.description).toBe("Data");
     expect(file?.mimeType).toBe("text/xml");
@@ -48,24 +68,24 @@ describe("attachments", () => {
     expect(file?.modified).toEqual(date);
     expect(file?.relationship).toBe("Data");
     expect(catalog.array("AF")).toHaveLength(1);
-    expect(attachments.get("other")).toBeUndefined();
+    expect(getAttachment(again, "other")).toBeUndefined();
   });
 
   it("replace one with the same name, and can be removed", () => {
     const pdf = withPages(1);
 
-    pdf.attachments.add("a", bytesOf("1"), { relationship: "Data" });
-    pdf.attachments.add("a", bytesOf("2"), { relationship: "Data" });
-    expect(textOf(pdf.attachments.get("a")?.data ?? new Uint8Array(0))).toBe("2");
+    addAttachment(pdf, "a", bytesOf("1"), { relationship: "Data" });
+    addAttachment(pdf, "a", bytesOf("2"), { relationship: "Data" });
+    expect(textOf(getAttachment(pdf, "a")?.data ?? new Uint8Array(0))).toBe("2");
     expect(pdf.catalog.array("AF")).toHaveLength(1);
 
-    expect(pdf.attachments.has("a")).toBe(true);
-    expect(pdf.attachments.size).toBe(1);
+    expect(getAttachment(pdf, "a")).toBeDefined();
+    expect(getAttachments(pdf).length).toBe(1);
     // This brings the objects up to date
     expect(pdf.objects).toBeDefined();
     expect(pdf.catalog.dict("Names")?.has("EmbeddedFiles")).toBe(true);
-    expect(pdf.attachments.remove("a")).toBe(true);
-    expect(pdf.attachments.remove("a")).toBe(false);
+    expect(removeAttachment(pdf, "a")).toBe(true);
+    expect(removeAttachment(pdf, "a")).toBe(false);
     expect(pdf.objects).toBeDefined();
     expect(pdf.catalog.has("Names")).toBe(false);
     expect(pdf.catalog.has("AF")).toBe(false);
@@ -75,10 +95,10 @@ describe("attachments", () => {
     const pdf = withPages(1);
     const data = bytesOf("before");
 
-    pdf.attachments.add("a", data);
+    addAttachment(pdf, "a", data);
     data.fill(0);
 
-    expect(textOf(reload(pdf).attachments.get("a")?.data ?? data)).toBe("before");
+    expect(textOf(getAttachment(reload(pdf), "a")?.data ?? data)).toBe("before");
   });
 
   it("can be many", () => {
@@ -86,20 +106,20 @@ describe("attachments", () => {
     const names = Array.from({ length: 200 }, (_, i) => `file ${i}`);
 
     for (const name of names) {
-      pdf.attachments.add(name, bytesOf(name));
+      addAttachment(pdf, name, bytesOf(name));
     }
 
     const saved = reload(pdf);
     const tree = saved.catalog.dict("Names")?.dict("EmbeddedFiles");
 
     expect(tree?.array("Kids")).toHaveLength(4);
-    expect(saved.attachments.size).toBe(200);
-    expect(textOf(saved.attachments.get("file 77")?.data ?? new Uint8Array(0))).toBe("file 77");
-    expect([...saved.attachments].map(({ name }) => name)).toEqual(names.toSorted());
+    expect(getAttachments(saved).length).toBe(200);
+    expect(textOf(getAttachment(saved, "file 77")?.data ?? new Uint8Array(0))).toBe("file 77");
+    expect(getAttachments(saved).map(({ name }) => name)).toEqual(names.toSorted());
   });
 
   it("have the name that the file says, not that of the tree", () => {
-    const pdf = PdfDocument.load(
+    const pdf = loadPdf(
       makePdf({
         objects: {
           ...ONE_PAGE,
@@ -110,17 +130,17 @@ describe("attachments", () => {
       }),
     );
 
-    expect([...pdf.attachments].map(({ name, data }) => [name, textOf(data)])).toEqual([
+    expect(getAttachments(pdf).map(({ name, data }) => [name, textOf(data)])).toEqual([
       ["new.txt", "data"],
     ]);
   });
 });
 
 /** Titles with those below them, closed ones in brackets */
-const titles = (list: PdfBookmarks | PdfBookmark): string =>
+const titles = (list: readonly PdfBookmark[]): string =>
   [...list]
     .map(item => {
-      const below = titles(item);
+      const below = titles(item.children);
 
       return item.title + (below === "" ? "" : item.open ? `(${below})` : `[${below}]`);
     })
@@ -128,17 +148,17 @@ const titles = (list: PdfBookmarks | PdfBookmark): string =>
 
 describe("bookmarks", () => {
   it("cannot lead to pages of other documents", () => {
-    const pdf = PdfDocument.create();
-    const page = pdf.addPage();
-    const foreign = PdfDocument.create().addPage();
+    const pdf = createPdf();
+    const page = addPage(pdf);
+    const foreign = addPage(createPdf());
 
     // It was an error only when the document was saved, without a word about where it comes from
-    expect(() => pdf.bookmarks.add({ title: "Page", page: foreign })).toThrow("leads to");
-    expect(() =>
-      page.annotations.addLink({ x: 0, y: 0, width: 9, height: 9 }, { page: foreign }),
-    ).toThrow("leads to");
-    expect([pdf.bookmarks.children.length, page.annotations.size]).toEqual([0, 0]);
-    pdf.save();
+    expect(() => addBookmark(pdf, { title: "Page", page: foreign })).toThrow("leads to");
+    expect(() => addLink(page, { x: 0, y: 0, width: 9, height: 9 }, { page: foreign })).toThrow(
+      "leads to",
+    );
+    expect([getBookmarks(pdf).length, getAnnotations(page).length]).toEqual([0, 0]);
+    savePdf(pdf);
   });
 
   it("lead to places and web addresses", () => {
@@ -146,16 +166,16 @@ describe("bookmarks", () => {
     const [, second] = pdf.pages;
 
     second.rotation = 90;
-    pdf.bookmarks.add({ title: "Page", page: second });
-    pdf.bookmarks.add({ title: "Place", page: second, x: 10, y: 20, zoom: 2 });
-    pdf.bookmarks.add({ title: "Width", page: pdf.pages[0], y: 30, fit: "FitH" });
-    pdf.bookmarks.add({ title: "Whole", page: pdf.pages[0], fit: "Fit" });
-    pdf.bookmarks.add({ title: "Web", url: "https://example.com/" });
-    pdf.bookmarks.add({ title: "Nothing" });
+    addBookmark(pdf, { title: "Page", page: second });
+    addBookmark(pdf, { title: "Place", page: second, x: 10, y: 20, zoom: 2 });
+    addBookmark(pdf, { title: "Width", page: pdf.pages[0], y: 30, fit: "FitH" });
+    addBookmark(pdf, { title: "Whole", page: pdf.pages[0], fit: "Fit" });
+    addBookmark(pdf, { title: "Web", url: "https://example.com/" });
+    addBookmark(pdf, { title: "Nothing" });
 
     const saved = reload(pdf);
     const [first, last] = saved.pages;
-    const [page, place, width, whole, web, nothing] = saved.bookmarks;
+    const [page, place, width, whole, web, nothing] = getBookmarks(saved);
 
     expect(page.destination).toEqual({ page: last, y: 0 });
     expect(place.destination).toEqual({ page: last, x: 10, y: 20, zoom: 2 });
@@ -183,15 +203,15 @@ describe("bookmarks", () => {
     ]);
 
     for (const place of places) {
-      pdf.bookmarks.add({ title: "x", ...place });
+      addBookmark(pdf, { title: "x", ...place });
     }
 
-    const written = [...pdf.bookmarks].map(({ dict }) =>
+    const written = getBookmarks(pdf).map(({ dict }) =>
       (dict.array("Dest") ?? [])
         .slice(1)
         .map(value => (value instanceof PdfName ? value.text : value)),
     );
-    const read = [...reload(pdf).bookmarks].map(({ destination }) => {
+    const read = getBookmarks(reload(pdf)).map(({ destination }) => {
       const { page, ...place } = destination!;
 
       return place;
@@ -235,38 +255,37 @@ describe("bookmarks", () => {
 
   it("have a look", () => {
     const pdf = withPages(1);
-    const bookmark = pdf.bookmarks.add({ title: "x", bold: true, italic: true, color: "#f00" });
+    const bookmark = addBookmark(pdf, { title: "x", bold: true, italic: true, color: "#f00" });
 
-    bookmark.set({ italic: false });
+    setBookmark(bookmark, { italic: false });
     bookmark.title = "หัวข้อ";
 
-    const [saved] = reload(pdf).bookmarks;
+    const [saved] = getBookmarks(reload(pdf));
 
     expect([saved.title, saved.bold, saved.italic]).toEqual(["หัวข้อ", true, false]);
     expect(saved.color).toEqual({ rgb: [1, 0, 0] });
 
-    bookmark.set({ color: { gray: 0.5 } });
+    setBookmark(bookmark, { color: { gray: 0.5 } });
     expect(bookmark.color).toEqual({ rgb: [0.5, 0.5, 0.5] });
-    bookmark.set({ color: { cmyk: [1, 0, 0, 0] } });
+    setBookmark(bookmark, { color: { cmyk: [1, 0, 0, 0] } });
     expect(bookmark.color).toEqual({ rgb: [0, 1, 1] });
-    expect(() => bookmark.set({ color: "#12" })).toThrow("Not a color");
-    expect(() => bookmark.set({ color: { gray: 2 } })).toThrow("from 0 to 1");
+    expect(() => setBookmark(bookmark, { color: "#12" })).toThrow("Not a color");
+    expect(() => setBookmark(bookmark, { color: { gray: 2 } })).toThrow("from 0 to 1");
   });
 
   it("form a tree, with the count of those that can be seen", () => {
     const pdf = withPages(1);
-    const { bookmarks } = pdf;
-    const a = bookmarks.add({ title: "a" });
-    const b = bookmarks.add({ title: "b", open: false });
+    const a = addBookmark(pdf, { title: "a" });
+    const b = addBookmark(pdf, { title: "b", open: false });
 
-    a.add({ title: "a2" });
-    a.add({ title: "a1", before: a.children[0] });
-    b.add({ title: "b1" }).add({ title: "b11" });
-    bookmarks.add({ title: "0", before: a });
+    addBookmark(a, { title: "a2" });
+    addBookmark(a, { title: "a1", before: a.children[0] });
+    addBookmark(addBookmark(b, { title: "b1" }), { title: "b11" });
+    addBookmark(pdf, { title: "0", before: a });
 
-    const count = (): number | undefined => bookmarks.dict.number("Count");
+    const count = (): number | undefined => pdf.catalog.dict("Outlines")?.number("Count");
 
-    expect(titles(reload(pdf).bookmarks)).toBe("0 a(a1 a2) b[b1(b11)]");
+    expect(titles(getBookmarks(reload(pdf)))).toBe("0 a(a1 a2) b[b1(b11)]");
     expect(count()).toBe(5);
     expect(b.dict.number("Count")).toBe(-2);
 
@@ -276,14 +295,14 @@ describe("bookmarks", () => {
     a.open = false;
     expect(count()).toBe(5);
 
-    a.remove();
-    expect(titles(reload(pdf).bookmarks)).toBe("0 b(b1(b11))");
+    removeBookmark(a);
+    expect(titles(getBookmarks(reload(pdf)))).toBe("0 b(b1(b11))");
     expect(count()).toBe(4);
 
-    b.children[0].remove();
-    b.remove();
-    bookmarks.children[0].remove();
-    expect(titles(reload(pdf).bookmarks)).toBe("");
+    removeBookmark(b.children[0]);
+    removeBookmark(b);
+    removeBookmark(getBookmarks(pdf)[0]);
+    expect(titles(getBookmarks(reload(pdf)))).toBe("");
     expect(count()).toBeUndefined();
   });
 
@@ -299,7 +318,7 @@ describe("bookmarks", () => {
       9: "<</Title(e)>>",
     });
 
-    expect(titles(PdfDocument.load(endless).bookmarks)).toBe("a b c(d e)");
+    expect(titles(getBookmarks(loadPdf(endless)))).toBe("a b c(d e)");
 
     // Each is below the one before it, and also next to that. So each doubled the work
     const nodes = Array.from({ length: 23 }, (_, i) => i + 5);
@@ -309,33 +328,33 @@ describe("bookmarks", () => {
         nodes.map(i => [i, `<</Title(${i})/First ${i + 1} 0 R/Next ${i + 1} 0 R>>`]),
       ),
     });
-    const merged = PdfDocument.merge([shared]);
+    const merged = mergePdfs([shared]);
 
-    expect(titles(merged.bookmarks).split(/\D+/)).toHaveLength(nodes.length);
+    expect(titles(getBookmarks(merged)).split(/\D+/)).toHaveLength(nodes.length);
   });
 
   it("are where they are now when they are read again", () => {
     const pdf = withPages(1);
-    const [a, b] = ["a", "b"].map(title => pdf.bookmarks.add({ title }));
+    const [a, b] = ["a", "b"].map(title => addBookmark(pdf, { title }));
 
-    a.add({ title: "x" });
-    expect(titles(pdf.bookmarks)).toBe("a(x) b");
+    addBookmark(a, { title: "x" });
+    expect(titles(getBookmarks(pdf))).toBe("a(x) b");
 
     // By hand, because there is no function for it
     b.dict.set("First", a.dict.raw("First"));
     a.dict.set("First", undefined);
-    expect(titles(pdf.bookmarks)).toBe("a b(x)");
+    expect(titles(getBookmarks(pdf))).toBe("a b(x)");
   });
 
   it("add nothing to a document that is only read", () => {
-    const pdf = PdfDocument.load(makePdf({ objects: ONE_PAGE }));
+    const pdf = loadPdf(makePdf({ objects: ONE_PAGE }));
 
-    expect(pdf.bookmarks.children).toEqual([]);
+    expect(getBookmarks(pdf)).toEqual([]);
     expect(pdf.objects.changes().size).toBe(0);
   });
 
   it("are read in all their forms", () => {
-    const pdf = PdfDocument.load(
+    const pdf = loadPdf(
       makePdf({
         objects: {
           ...ONE_PAGE,
@@ -355,7 +374,7 @@ describe("bookmarks", () => {
     );
     const [page] = pdf.pages;
 
-    expect([...pdf.bookmarks].map(({ title, destination }) => [title, destination])).toEqual([
+    expect(getBookmarks(pdf).map(({ title, destination }) => [title, destination])).toEqual([
       ["action", { page, y: 10 }],
       ["string", { page, x: 0, y: 0 }],
       ["name", { page, fit: "Fit" }],
@@ -372,14 +391,15 @@ describe("layers", () => {
   it("are shown, hidden, locked and printed", () => {
     const pdf = withPages(1);
 
-    pdf.layers.add("shown");
-    pdf.layers.add("hidden", { visible: false, print: true, locked: true });
+    addLayer(pdf, "shown");
+    addLayer(pdf, "hidden", { visible: false, print: true, locked: true });
 
-    const { layers, catalog } = reload(pdf);
-    const hidden = layers.get("hidden");
+    const again = reload(pdf);
+    const { catalog } = again;
+    const hidden = getLayer(again, "hidden");
 
     expect(
-      [...layers].map(({ name, visible, print, locked }) => [name, visible, print, locked]),
+      getLayers(again).map(({ name, visible, print, locked }) => [name, visible, print, locked]),
     ).toEqual([
       ["shown", true, undefined, false],
       ["hidden", false, true, true],
@@ -393,10 +413,10 @@ describe("layers", () => {
       hidden.name = "renamed";
     }
 
-    expect(layers.size).toBe(2);
-    expect(layers.get("renamed")?.visible).toBe(true);
-    expect(layers.get("renamed")?.locked).toBe(false);
-    expect(layers.get("renamed")?.print).toBeUndefined();
+    expect(getLayers(again).length).toBe(2);
+    expect(getLayer(again, "renamed")?.visible).toBe(true);
+    expect(getLayer(again, "renamed")?.locked).toBe(false);
+    expect(getLayer(again, "renamed")?.print).toBeUndefined();
   });
 
   // As Acrobat writes watermarks that are only for the screen, or only for paper
@@ -404,7 +424,7 @@ describe("layers", () => {
     const usage = (view: string, print: string): string =>
       `/Usage<</View<</ViewState/${view}>>/Print<</PrintState/${print}>>>>`;
     const load = (events: string): PdfDocument =>
-      PdfDocument.load(
+      loadPdf(
         makePdf({
           objects: {
             ...ONE_PAGE,
@@ -414,7 +434,7 @@ describe("layers", () => {
           },
         }),
       );
-    const visible = ({ layers }: PdfDocument): boolean[] => [...layers].map(layer => layer.visible);
+    const visible = (pdf: PdfDocument): boolean[] => getLayers(pdf).map(layer => layer.visible);
     const event = (name: string): string =>
       `<</Event/${name}/Category[/${name}]/OCGs[4 0 R 5 0 R]>>`;
     const pdf = load(event("Print") + event("View"));
@@ -423,17 +443,17 @@ describe("layers", () => {
     // Nothing asks the second one, but browsers hide the first one anyway
     expect(visible(load(event("Print")))).toEqual([false, false]);
 
-    for (const layer of pdf.layers) {
+    for (const layer of getLayers(pdf)) {
       layer.visible = !layer.visible;
     }
 
     expect(visible(pdf)).toEqual([true, false]);
     expect(visible(reload(pdf))).toEqual([true, false]);
-    expect([...pdf.layers].map(({ print }) => print)).toEqual([true, false]);
+    expect(getLayers(pdf).map(({ print }) => print)).toEqual([true, false]);
   });
 
   it("can be hidden unless the document says otherwise", () => {
-    const pdf = PdfDocument.load(
+    const pdf = loadPdf(
       makePdf({
         objects: {
           ...ONE_PAGE,
@@ -443,11 +463,11 @@ describe("layers", () => {
         },
       }),
     );
-    const visible = (): boolean[] => [...pdf.layers].map(layer => layer.visible);
+    const visible = (): boolean[] => getLayers(pdf).map(layer => layer.visible);
 
     expect(visible()).toEqual([false, true]);
 
-    for (const layer of pdf.layers) {
+    for (const layer of getLayers(pdf)) {
       layer.visible = !layer.visible;
     }
 
@@ -458,26 +478,24 @@ describe("layers", () => {
     // What was hidden in the other document could be seen here
     const source = withPages(2);
     const [first, second] = source.pages;
-    const layer = source.layers.add("draft", { visible: false, print: true });
+    const layer = addLayer(source, "draft", { visible: false, print: true });
 
-    source.layers.add("not used");
-    first.drawGroup({ layer }, group => group.drawText("draft", { x: 0, y: 20 }));
-    second.drawPage(first, { x: 0, y: 0 });
+    addLayer(source, "not used");
+    drawGroup(first, { layer }, group => drawText(group, "draft", { x: 0, y: 20 }));
+    drawPage(second, first, { x: 0, y: 0 });
 
-    const pdf = PdfDocument.create();
-    const page = pdf.addPage();
+    const pdf = createPdf();
+    const page = addPage(pdf);
 
-    page.drawPage(first, { x: 0, y: 0 });
-    page.drawPage(first, { x: 0, y: 200 });
-    page.drawPage(second, { x: 0, y: 400 });
+    drawPage(page, first, { x: 0, y: 0 });
+    drawPage(page, first, { x: 0, y: 200 });
+    drawPage(page, second, { x: 0, y: 400 });
 
-    const { layers } = reload(pdf);
-
-    expect([...layers].map(({ name, visible, print }) => [name, visible, print])).toEqual([
-      ["draft", false, true],
-    ]);
+    expect(
+      getLayers(reload(pdf)).map(({ name, visible, print }) => [name, visible, print]),
+    ).toEqual([["draft", false, true]]);
     // The page that is already in the document has them there
-    expect(source.layers.size).toBe(2);
+    expect(getLayers(source).length).toBe(2);
   });
 });
 
@@ -485,17 +503,17 @@ describe("addPagesFrom", () => {
   function source(): PdfDocument {
     const pdf = withPages(3);
     const [first, second, third] = pdf.pages;
-    const layer = pdf.layers.add("layer", { visible: false });
+    const layer = addLayer(pdf, "layer", { visible: false });
 
-    pdf.layers.add("not used");
+    addLayer(pdf, "not used");
     first.dict.dict("Resources")?.set("Properties", new PdfDict({ L: layer.ref }));
-    pdf.attachments.add("data.xml", bytesOf("data"));
+    addAttachment(pdf, "data.xml", bytesOf("data"));
 
-    const chapter = pdf.bookmarks.add({ title: "1", page: first, bold: true });
+    const chapter = addBookmark(pdf, { title: "1", page: first, bold: true });
 
-    chapter.add({ title: "1.1", page: second, y: 50 });
-    pdf.bookmarks.add({ title: "2", open: false }).add({ title: "2.1", page: third });
-    pdf.bookmarks.add({ title: "web", url: "https://example.com/" });
+    addBookmark(chapter, { title: "1.1", page: second, y: 50 });
+    addBookmark(addBookmark(pdf, { title: "2", open: false }), { title: "2.1", page: third });
+    addBookmark(pdf, { title: "web", url: "https://example.com/" });
 
     // A link by name
     pdf.catalog.set(
@@ -515,16 +533,16 @@ describe("addPagesFrom", () => {
     const other = withPages(1);
     const place = { page: other.pages[0], x: 10, y: 20, width: 30, height: 40 };
 
-    other.bookmarks.add({ title: "area", ...place, fit: "FitR" });
-    other.bookmarks.add({ title: "height", page: other.pages[0], x: 10, fit: "FitV" });
+    addBookmark(other, { title: "area", ...place, fit: "FitR" });
+    addBookmark(other, { title: "height", page: other.pages[0], x: 10, fit: "FitV" });
 
-    const pdf = PdfDocument.create();
+    const pdf = createPdf();
 
-    pdf.addPagesFrom(other);
+    addPagesFrom(pdf, other);
 
     const [page] = pdf.pages;
 
-    expect([...pdf.bookmarks].map(({ destination }) => destination)).toEqual([
+    expect(getBookmarks(pdf).map(({ destination }) => destination)).toEqual([
       { ...place, page, fit: "FitR" },
       { page, x: 10, fit: "FitV" },
     ]);
@@ -533,48 +551,48 @@ describe("addPagesFrom", () => {
   it("brings everything of a whole document", () => {
     const pdf = withPages(1);
 
-    pdf.attachments.add("data.xml", bytesOf("mine"));
-    pdf.bookmarks.add({ title: "0", page: pdf.pages[0] });
+    addAttachment(pdf, "data.xml", bytesOf("mine"));
+    addBookmark(pdf, { title: "0", page: pdf.pages[0] });
 
-    const { pages, renamedAttachments } = pdf.addPagesFrom(source());
+    const { pages, renamedAttachments } = addPagesFrom(pdf, source());
     const saved = reload(pdf);
     const [, first, second] = saved.pages;
 
     expect(pages).toHaveLength(3);
-    expect(titles(saved.bookmarks)).toBe("0 1(1.1) 2[2.1] web");
-    expect(saved.bookmarks.children[1].children[0].destination).toEqual({ page: second, y: 50 });
-    expect(saved.bookmarks.children[1].bold).toBe(true);
-    expect(saved.layers.get("layer")?.visible).toBe(false);
-    expect(saved.layers.get("layer")?.ref).toBe(
+    expect(titles(getBookmarks(saved))).toBe("0 1(1.1) 2[2.1] web");
+    expect(getBookmarks(saved)[1].children[0].destination).toEqual({ page: second, y: 50 });
+    expect(getBookmarks(saved)[1].bold).toBe(true);
+    expect(getLayer(saved, "layer")?.visible).toBe(false);
+    expect(getLayer(saved, "layer")?.ref).toBe(
       first.dict.dict("Resources")?.dict("Properties")?.raw("L") as PdfRef,
     );
     expect(renamedAttachments).toEqual([{ from: "data.xml", to: "data (2).xml" }]);
-    expect(textOf(saved.attachments.get("data (2).xml")?.data ?? new Uint8Array(0))).toBe("data");
+    expect(textOf(getAttachment(saved, "data (2).xml")?.data ?? new Uint8Array(0))).toBe("data");
   });
 
   it("brings only what belongs to the pages", () => {
-    const pdf = PdfDocument.create();
+    const pdf = createPdf();
 
-    pdf.addPagesFrom(source(), { pages: [2] });
+    addPagesFrom(pdf, source(), { pages: [2] });
 
     const saved = reload(pdf);
 
-    expect(titles(saved.bookmarks)).toBe("2[2.1]");
-    expect(saved.layers.size).toBe(0);
-    expect(saved.attachments.size).toBe(0);
+    expect(titles(getBookmarks(saved))).toBe("2[2.1]");
+    expect(getLayers(saved).length).toBe(0);
+    expect(getAttachments(saved).length).toBe(0);
   });
 
   it("can leave out the bookmarks", () => {
-    const pdf = PdfDocument.create();
+    const pdf = createPdf();
 
-    pdf.addPagesFrom(source(), { bookmarks: false });
-    expect(titles(pdf.bookmarks)).toBe("");
+    addPagesFrom(pdf, source(), { bookmarks: false });
+    expect(titles(getBookmarks(pdf))).toBe("");
   });
 
   it("lets links by name lead to the copy", () => {
     const pdf = withPages(1);
 
-    pdf.addPagesFrom(source(), { pages: [1, 0] });
+    addPagesFrom(pdf, source(), { pages: [1, 0] });
 
     const link = deref(pdf.pages[2].dict.array("Annots")?.[0]) as PdfDict;
 
@@ -584,7 +602,7 @@ describe("addPagesFrom", () => {
 
 describe("merge", () => {
   it("makes one document of several, open or not", () => {
-    const pdf = PdfDocument.merge([withPages(2), withPages(1).save()]);
+    const pdf = mergePdfs([withPages(2), savePdf(withPages(1))]);
 
     expect(reload(pdf).pages).toHaveLength(3);
   });

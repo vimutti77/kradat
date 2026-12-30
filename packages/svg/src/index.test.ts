@@ -1,9 +1,23 @@
 import { bytesOf, textOf } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
-import { type Color, PdfDocument, PdfError, readText, toDict } from "kradat";
+import {
+  addPage,
+  type Color,
+  createPdf,
+  createStamp,
+  drawGroup,
+  drawStamp,
+  drawText,
+  loadPdf,
+  type PdfError,
+  readText,
+  savePdf,
+} from "kradat";
+import { toDict } from "kradat/internal";
 
 import { contentOf, newPage, svgOf } from "./drawn";
-import { drawSvg, Svg, type SvgOptions } from "./index";
+import { drawSvg, type SvgOptions } from "./index";
+import { loadSvg } from "./svg-file";
 
 const NS = 'xmlns="http://www.w3.org/2000/svg"';
 /** Twice as wide as high: 80 × 40 pixels, or 60 × 30 points */
@@ -36,8 +50,8 @@ describe("Files that cannot be drawn", () => {
 
   it("are left out otherwise, as far as they cannot be drawn", () => {
     const errors: PdfError[] = [];
-    const pdf = PdfDocument.create({ onError: error => errors.push(error) });
-    const [page, other] = [pdf.addPage(), pdf.addPage()];
+    const pdf = createPdf({ onError: error => errors.push(error) });
+    const [page, other] = [addPage(pdf), addPage(pdf)];
 
     expect(drawSvg(page, "<html/>", { x: 5, y: 6, width: 7 })).toEqual({
       ...{ x: 5, y: 6, width: 7, height: 7 },
@@ -51,9 +65,9 @@ describe("Files that cannot be drawn", () => {
     // What comes after it is where it should be
     const at = { x: 20, y: 30 };
 
-    other.drawText("After it", at);
+    drawText(other, "After it", at);
 
-    const [line] = readText(PdfDocument.load(pdf.save()).pages[1]).lines;
+    const [line] = readText(loadPdf(savePdf(pdf)).pages[1]).lines;
 
     expect([line.text, Math.round(line.box.x)]).toEqual(["After it", at.x]);
   });
@@ -63,9 +77,9 @@ describe("Parts that cannot be drawn", () => {
   /** What `onError` hears of a file with this in it */
   function toldAbout(content: string, root = NS): string[] {
     const errors: PdfError[] = [];
-    const pdf = PdfDocument.create({ onError: error => errors.push(error) });
+    const pdf = createPdf({ onError: error => errors.push(error) });
 
-    drawSvg(pdf.addPage(), `<svg ${root} width="80" height="40">${content}</svg>`, { x: 0, y: 0 });
+    drawSvg(addPage(pdf), `<svg ${root} width="80" height="40">${content}</svg>`, { x: 0, y: 0 });
 
     return errors.map(({ code, message }) =>
       `${code}: ${message}`.replace(
@@ -205,7 +219,7 @@ describe("drawSvg", () => {
   });
 
   it("takes bytes, texts, or what was read before", () => {
-    const svg = Svg.load(LOGO);
+    const svg = loadSvg(LOGO);
     const all = [LOGO, bytesOf(LOGO), new TextEncoder().encode(LOGO).buffer, svg, svg];
     const drawings = all.map(file => {
       const page = newPage();
@@ -238,9 +252,9 @@ describe("drawSvg", () => {
   it("is one picture for screen readers", () => {
     const text = svgOf('<rect width="5" height="5"/><text x="5">Total</text>');
     const tagsOf = (options: Partial<SvgOptions>): Array<string | undefined> => {
-      const pdf = PdfDocument.create({ tagged: true });
+      const pdf = createPdf({ tagged: true });
 
-      drawSvg(pdf.addPage(), text, { x: 0, y: 0, ...options });
+      drawSvg(addPage(pdf), text, { x: 0, y: 0, ...options });
 
       return (
         pdf.tags.dict.array("K")?.map(kid => {
@@ -259,19 +273,19 @@ describe("drawSvg", () => {
   });
 
   it("draws in groups and on stamps", () => {
-    const pdf = PdfDocument.create();
-    const stamp = pdf.createStamp({ width: 60, height: 30 });
+    const pdf = createPdf();
+    const stamp = createStamp(pdf, { width: 60, height: 30 });
 
     drawSvg(stamp, LOGO, { x: 0, y: 0 });
 
-    const page = pdf.addPage({ size: { width: 75, height: 75 } });
+    const page = addPage(pdf, { size: { width: 75, height: 75 } });
 
-    page.drawStamp(stamp, { x: 0, y: 0 });
-    page.drawGroup({ x: 10 }, group => {
+    drawStamp(page, stamp, { x: 0, y: 0 });
+    drawGroup(page, { x: 10 }, group => {
       drawSvg(group, LOGO, { x: 0, y: 0 });
     });
 
     expect(contentOf(page).filter(line => line === "[0 0 80 40] f")).toHaveLength(2);
-    expect(textOf(pdf.save()).slice(0, 5)).toBe("%PDF-");
+    expect(textOf(savePdf(pdf)).slice(0, 5)).toBe("%PDF-");
   });
 });

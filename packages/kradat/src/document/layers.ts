@@ -1,6 +1,7 @@
 import { hasLayer, type LayerContext } from "../graphics/layer-rules";
 import type { ObjectCopier } from "../syntax/copy";
 import { deref, PdfDict, PdfName, PdfRef, PdfString } from "../syntax/values";
+import type { PdfDocument } from "./document";
 
 export interface LayerOptions {
   /** Whether it is shown when the document is opened. Defaults to true */
@@ -17,10 +18,10 @@ type LayerEvent = "View" | "Print";
 export class PdfLayer {
   /** @internal */
   constructor(
-    private readonly layers: PdfLayers,
+    private readonly context: LayerContext,
     /** The reference to its object */
     readonly ref: PdfRef,
-    /** The object of the layer, for what this class does not cover */
+    /** The object of the layer, for what the functions do not cover */
     readonly dict: PdfDict,
   ) {}
 
@@ -35,7 +36,7 @@ export class PdfLayer {
 
   /** Whether it is shown when the document is opened. */
   get visible(): boolean {
-    const config = this.layers.config();
+    const config = configOf(this.context);
     const state = this.usage("View");
 
     // Browsers hide what is only for printing, also if the configuration does not ask for that
@@ -70,7 +71,7 @@ export class PdfLayer {
 
   /** Whether people cannot show or hide it in the viewer. */
   get locked(): boolean {
-    return contains(this.layers.config(), "Locked", this.ref);
+    return contains(configOf(this.context), "Locked", this.ref);
   }
 
   set locked(value: boolean) {
@@ -114,7 +115,9 @@ export class PdfLayer {
 
   /** What says how it is shown, to change that. Undefined if the layer is gone */
   private get config(): PdfDict | undefined {
-    return this.layers.configFor(this);
+    return hasLayer(this, this.context, ". Nothing is changed")
+      ? propertiesOf(this.context).dict("D")
+      : undefined;
   }
 
   /** What it says itself about when to show it (8.11.4.4) */
@@ -137,105 +140,99 @@ export class PdfLayer {
 }
 
 /** The layers of a document, in their order. */
-export class PdfLayers implements Iterable<PdfLayer> {
-  /** @internal */
-  constructor(
-    private readonly context: LayerContext,
-    private readonly catalog: PdfDict,
-  ) {}
+export const getLayers = (pdf: PdfDocument): PdfLayer[] => layersOf(pdf.context);
 
-  /** How many there are. */
-  get size(): number {
-    return [...this].length;
-  }
+/**
+ * The first layer with this name, or undefined.
+ *
+ * @param name The name that viewers show
+ */
+export const getLayer = (pdf: PdfDocument, name: string): PdfLayer | undefined =>
+  getLayers(pdf).find(layer => layer.name === name);
 
-  /**
-   * The first layer with this name, or undefined.
-   *
-   * @param name The name that viewers show
-   */
-  get(name: string): PdfLayer | undefined {
-    return [...this].find(layer => layer.name === name);
-  }
+/**
+ * Add a layer to a document. Draw on it with the option `layer` of `drawGroup()`.
+ *
+ * @param name The name that viewers show
+ */
+export function addLayer(pdf: PdfDocument, name: string, options: LayerOptions = {}): PdfLayer {
+  const { context } = pdf;
+  const dict = new PdfDict({ Type: PdfName.of("OCG"), Name: PdfString.ofText(name) });
 
-  /** Add a layer. Draw on it with the option `layer` of `drawGroup()`. */
-  add(name: string, options: LayerOptions = {}): PdfLayer {
-    const dict = new PdfDict({ Type: PdfName.of("OCG"), Name: PdfString.ofText(name) });
+  return register(context, context.objects.add(dict), dict, options);
+}
 
-    return this.register(this.context.objects.add(dict), dict, options);
-  }
+/** The same as `getLayers()`, for what does not have the document. */
+export function layersOf(context: LayerContext): PdfLayer[] {
+  const refs = catalogOf(context)?.dict("OCProperties")?.array("OCGs") ?? [];
 
-  /** @internal Make a layer of an object that is in the document. */
-  register(ref: PdfRef, dict: PdfDict, options: LayerOptions): PdfLayer {
-    const layer = new PdfLayer(this, ref, dict);
+  return refs.flatMap(ref => {
+    const dict = deref(ref);
 
-    toggle(this.properties(), "OCGs", ref, true);
-    // Viewers list only layers that have a place here
-    toggle(this.config(true), "Order", ref, true);
-
-    layer.visible = options.visible ?? true;
-    layer.locked = options.locked ?? false;
-
-    if (options.print !== undefined) {
-      layer.print = options.print;
-    }
-
-    return layer;
-  }
-
-  *[Symbol.iterator](): Iterator<PdfLayer> {
-    for (const ref of this.catalog.dict("OCProperties")?.array("OCGs") ?? []) {
-      const dict = deref(ref);
-
-      if (ref instanceof PdfRef && dict instanceof PdfDict) {
-        yield new PdfLayer(this, ref, dict);
-      }
-    }
-  }
-
-  /** @internal The configuration for opening the document (8.11.4.3). */
-  config(create: true): PdfDict;
-  config(create?: boolean): PdfDict | undefined;
-  config(create = false): PdfDict | undefined {
-    const properties = create ? this.properties() : this.catalog.dict("OCProperties");
-
-    return properties?.dict("D");
-  }
-
-  /** @internal The same, to change how one of the layers is shown. Undefined if that is gone. */
-  configFor(layer: PdfLayer): PdfDict | undefined {
-    return hasLayer(layer, this.context, ". Nothing is changed") ? this.config(true) : undefined;
-  }
-
-  private properties(): PdfDict {
-    let properties = this.catalog.dict("OCProperties");
-
-    if (!properties) {
-      properties = new PdfDict({ OCGs: [] });
-      this.catalog.set("OCProperties", properties);
-    }
-
-    if (!properties.dict("D")) {
-      // It needs a name for PDF/UA and PDF/A
-      properties.set("D", new PdfDict({ Name: PdfString.ofText("Default") }));
-    }
-
-    return properties;
-  }
+    return ref instanceof PdfRef && dict instanceof PdfDict ? new PdfLayer(context, ref, dict) : [];
+  });
 }
 
 /** List the layers that came with the content of another document. */
-export function copyLayers(source: PdfLayers, target: PdfLayers, copier: ObjectCopier): void {
-  const known = new Set([...target].map(({ ref }) => ref));
+export function copyLayers(source: LayerContext, target: LayerContext, copier: ObjectCopier): void {
+  const known = new Set(layersOf(target).map(({ ref }) => ref));
 
-  for (const layer of source) {
+  for (const layer of layersOf(source)) {
     const copy = copier.copyOf(layer.ref);
     const dict = deref(copy);
 
     if (copy instanceof PdfRef && dict instanceof PdfDict && !known.has(copy)) {
-      target.register(copy, dict, layer);
+      register(target, copy, dict, layer);
     }
   }
+}
+
+/** Make a layer of an object that is in the document. */
+function register(
+  context: LayerContext,
+  ref: PdfRef,
+  dict: PdfDict,
+  options: LayerOptions,
+): PdfLayer {
+  const layer = new PdfLayer(context, ref, dict);
+  const properties = propertiesOf(context);
+
+  toggle(properties, "OCGs", ref, true);
+  // Viewers list only layers that have a place here
+  toggle(properties.dict("D")!, "Order", ref, true);
+
+  layer.visible = options.visible ?? true;
+  layer.locked = options.locked ?? false;
+
+  if (options.print !== undefined) {
+    layer.print = options.print;
+  }
+
+  return layer;
+}
+
+const catalogOf = ({ objects }: LayerContext): PdfDict | undefined => objects.trailer.dict("Root");
+
+/** What says how the layers are when the document is opened (8.11.4.3). */
+const configOf = (context: LayerContext): PdfDict | undefined =>
+  catalogOf(context)?.dict("OCProperties")?.dict("D");
+
+/** What the document says about its layers, to change it. */
+function propertiesOf(context: LayerContext): PdfDict {
+  const catalog = catalogOf(context);
+  let properties = catalog?.dict("OCProperties");
+
+  if (!properties) {
+    properties = new PdfDict({ OCGs: [] });
+    catalog?.set("OCProperties", properties);
+  }
+
+  if (!properties.dict("D")) {
+    // It needs a name for PDF/UA and PDF/A
+    properties.set("D", new PdfDict({ Name: PdfString.ofText("Default") }));
+  }
+
+  return properties;
 }
 
 const contains = (dict: PdfDict | undefined, key: string, ref: PdfRef): boolean =>

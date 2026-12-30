@@ -9,23 +9,25 @@
  */
 
 import {
-  type CheckedDocument,
-  clearInterpolate,
-  contentStreams,
   decodeStream,
-  deref,
-  isName,
-  joinContent,
-  type PageEntry,
-  pageResources,
+  loadPdf,
   PdfDict,
-  PdfDocument,
-  type PdfFont,
   PdfName,
   PdfRef,
   PdfStream,
   PdfString,
   type PdfValue,
+} from "kradat";
+import {
+  type CheckedDocument,
+  clearInterpolate,
+  contentStreams,
+  deref,
+  isName,
+  joinContent,
+  type PageEntry,
+  pageResources,
+  type PdfFont,
   readContent,
   readFont,
   type ShownGlyph,
@@ -33,7 +35,7 @@ import {
   toDict,
   visitNumberTree,
   writeToUnicode,
-} from "kradat";
+} from "kradat/internal";
 
 import { checkLanguage } from "./pdf-ua";
 import type { Rules } from "./rules";
@@ -843,7 +845,7 @@ export class ContentChecker {
 
     if (isVisible && !isDrawing && !hasFile(dict)) {
       this.report(
-        `${nameOf(font)} is not in the file. Draw the text with one that Font.load() gives`,
+        `${nameOf(font)} is not in the file. Draw the text with one that loadFont() gives`,
       );
     } else if (isVisible && !isDrawing && !font.file) {
       this.report(`${nameOf(font)} is damaged`);
@@ -971,7 +973,7 @@ function addOutputIntent({ objects, catalog }: CheckedDocument): string | undefi
 /** Whether a file says that it is PDF/A of the parts that PDF/A-2 allows as attachments. */
 function isArchive(file: Uint8Array): boolean {
   try {
-    return PdfDocument.load(file).standards.some(name => /^PDF\/A-[12]/.test(name));
+    return loadPdf(file).standards.some(name => /^PDF\/A-[12]/.test(name));
   } catch {
     return false;
   }

@@ -1,6 +1,7 @@
 /** Outlines of shapes, which are made of lines and curves only. */
 
-import { type Box, Matrix, type PathOutput, type Point, readPath } from "kradat";
+import { type Box, Matrix, type Point } from "kradat";
+import { type PathOutput, readPath } from "kradat/internal";
 
 import { areUsable, type LengthContext, lengthOf, numbersOf } from "./values";
 import type { XmlElement } from "./xml";

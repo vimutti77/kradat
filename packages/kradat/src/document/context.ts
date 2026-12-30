@@ -1,20 +1,21 @@
-import type { PdfForm } from "../forms/form";
+import type { Form } from "../forms/form";
 import { DrawingContext } from "../graphics/context";
 import { ObjectCopier, SharedObjects } from "../syntax/copy";
 import { PdfDict } from "../syntax/values";
 import { FontCache } from "../text/read-glyphs";
+import type { AttachedFiles } from "./attachments";
 import type { forgetObjects } from "./forget-objects";
 import type { PdfInfo } from "./info";
-import type { PdfPage } from "./page";
-import type { PageTree } from "./page-tree";
+import type { PageList } from "./page-list";
 import { TagPlaces } from "./tag-places";
 
 /** What the pages of a document share. */
 export class DocumentContext extends DrawingContext {
-  /** The document knows them */
-  pages: () => readonly PdfPage[] = () => [];
-  tree!: PageTree;
-  form!: PdfForm;
+  list!: PageList;
+  /** Only there if something needs it, see `formOf()` */
+  form: Form | undefined;
+  /** Only there if something needs them, see `filesOf()` */
+  files: AttachedFiles | undefined;
   info!: PdfInfo;
   /** Whether something was removed that nobody should find in the file anymore */
   isCleaned = false;
@@ -61,12 +62,12 @@ export class DocumentContext extends DrawingContext {
 
   /** Bring everything up to date before others get the objects, also with what goes through all pages. */
   finish(): void {
-    const { gone, objects, tree } = this;
+    const { gone, objects, list } = this;
 
     this.settle();
 
     if (gone.size > 0) {
-      this.forgetObjects?.({ gone, objects, tree });
+      this.forgetObjects?.({ gone, objects, tree: list.tree });
       gone.clear();
     }
   }

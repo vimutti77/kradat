@@ -1,7 +1,9 @@
 /** What annotations look like (ISO 32000-1, 12.5.5). */
 
+import type { DocumentContext } from "../document/context";
 import type { PdfPage } from "../document/page";
-import type { DrawingContext } from "../graphics/context";
+import { drawGroup } from "../graphics/draw-group";
+import { drawObject } from "../graphics/draw-image";
 import { boxFromArray, Matrix } from "../graphics/matrix";
 import { PdfStamp } from "../graphics/stamp";
 import type { Tag } from "../graphics/tags";
@@ -34,7 +36,7 @@ export function appearanceOf(dict: PdfDict): PdfStream | null | undefined {
  * is turned, or as many degrees clockwise from that as `turn` says.
  */
 export function newAppearance(
-  context: DrawingContext,
+  context: DocumentContext,
   size: { width: number; height: number },
   page: Matrix,
   turn = 0,
@@ -91,8 +93,8 @@ export function drawAppearance(page: PdfPage, dict: PdfDict, tag: () => Tag): bo
   };
   const layer = dict.ref("OC");
 
-  page.drawGroup(layer ? { layer: { ref: layer } } : {}, group =>
-    group.drawStamp(drawing, { x: 0, y: 0, tag: tag() }),
+  drawGroup(page, layer ? { layer: { ref: layer } } : {}, group =>
+    drawObject(group, drawing, { x: 0, y: 0, tag: tag() }),
   );
 
   return true;

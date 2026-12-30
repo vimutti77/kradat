@@ -8,7 +8,7 @@ import { type GlyphLine, LARGE_GAP, type LineGlyph, linesOf } from "./text-lines
 /** The corners of text at any angle: top left, top right, bottom right and bottom left */
 export type Quad = readonly [Point, Point, Point, Point];
 
-/** A part of a page: a box, or what `find()` gives */
+/** A part of a page: a box, or what `findText()` gives */
 export type Area = Box | { readonly quads: readonly Quad[] };
 
 export const quadsOf = (area: Area): readonly Quad[] => {
@@ -81,10 +81,6 @@ export class PageText {
     return this.glyphLines.map(({ glyphs }) => textOf(glyphs)).join("\n");
   }
 
-  toString(): string {
-    return this.text;
-  }
-
   /** The lines, in the order that people read them. */
   get lines(): readonly PageTextLine[] {
     return (this.lazyLines ??= this.glyphLines.map(({ glyphs }) => ({
@@ -93,45 +89,40 @@ export class PageText {
       spans: spansOf(glyphs),
     })));
   }
-
-  /**
-   * The text in a part of the page. What has its middle in there belongs to it.
-   *
-   * @param area A box, or what `find()` and `quads` of a highlight give
-   */
-  textIn(area: Area): string {
-    const quads = quadsOf(area);
-
-    return this.glyphLines
-      .map(({ glyphs }) =>
-        textOf(
-          // Signs on a letter can stand out of it, and belong to it anyway
-          clustersOf(glyphs)
-            .filter(([letter]) => quads.some(quad => isIn(quad, letter)))
-            .flat(),
-        ),
-      )
-      .filter(Boolean)
-      .join("\n");
-  }
-
-  /**
-   * Find a text, or all that a regular expression matches.
-   *
-   * A text is also found if it goes on in the next line, and with other quotation marks or dashes.
-   * Capital letters make no difference, unless `matchCase` is set. A regular expression sees the
-   * text as in `text`, with the line breaks.
-   *
-   * @param query The text, or a regular expression
-   */
-  find(query: string | RegExp, options: FindOptions = {}): TextMatch[] {
-    return findInLines(this.glyphLines, query, options).map(parts => ({
-      text: parts.map(textOf).join("\n"),
-      box: boxAround(parts.flatMap(part => quadOf(part))),
-      quads: parts.map(quadOf),
-    }));
-  }
 }
+
+/**
+ * Get the text in a part of the page. What has its middle in there belongs to it.
+ *
+ * @param area A box, or what `findText()` and `quads` of a highlight give
+ */
+export function getTextIn(text: PageText, area: Area): string {
+  const quads = quadsOf(area);
+
+  return text.glyphLines
+    .map(({ glyphs }) =>
+      textOf(
+        // Signs on a letter can stand out of it, and belong to it anyway
+        clustersOf(glyphs)
+          .filter(([letter]) => quads.some(quad => isIn(quad, letter)))
+          .flat(),
+      ),
+    )
+    .filter(Boolean)
+    .join("\n");
+}
+
+/** Find something in the text of a page, see `findText()`. */
+export const matchesIn = (
+  text: PageText,
+  query: string | RegExp,
+  options: FindOptions = {},
+): TextMatch[] =>
+  findInLines(text.glyphLines, query, options).map(parts => ({
+    text: parts.map(textOf).join("\n"),
+    box: boxAround(parts.flatMap(part => quadOf(part))),
+    quads: parts.map(quadOf),
+  }));
 
 const textOf = (glyphs: readonly LineGlyph[]): string => cleanText(joinText(glyphs)).trim();
 

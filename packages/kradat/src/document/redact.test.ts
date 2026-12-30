@@ -13,22 +13,39 @@ import { describe, expect, it } from "bun:test";
 import { readFileSync } from "node:fs";
 
 import { sampleAt, WIDTH } from "../../fixtures/jpeg2000/picture";
+import { addFileAnnotation, addNote, addReply } from "../annotations/add-comments";
+import { addLink } from "../annotations/add-link";
+import { getAnnotations } from "../annotations/annotation";
+import { addTextField } from "../forms/add-field";
+import { readFormValues } from "../forms/fill-form";
+import { drawGroup } from "../graphics/draw-group";
+import { drawStamp } from "../graphics/draw-image";
+import { drawText } from "../graphics/draw-text";
 import { readImages } from "../graphics/page-image";
+import { saveImage } from "../graphics/save-image";
+import { createStamp } from "../graphics/stamp";
+import { drawTable } from "../graphics/table";
 import { PdfError } from "../syntax/errors";
 import { decodeStream } from "../syntax/filters";
 import { deref, type PdfDict, PdfStream, toDict } from "../syntax/values";
 import type { Area } from "../text/page-text";
 import { findText, readText } from "../text/read-text";
-import { type LoadOptions, PdfDocument } from "./document";
+import { addPagesFrom } from "./add-pages-from";
+import { createPdf } from "./create";
+import type { PdfDocument } from "./document";
+import { type LoadOptions, loadPdf } from "./load";
 import { pageContent } from "./page-content";
+import { addPage } from "./pages";
 import { redact } from "./redact";
+import { savePdf } from "./save";
 
 /** Everything in a file as text, also what is packed */
 function everythingIn(pdf: PdfDocument): string {
-  const { objects } = PdfDocument.load(pdf.save());
+  const { objects } = loadPdf(savePdf(pdf));
 
   return [
-    textOf(pdf.save({ objectStreams: false })),
+    // The numbers of a file are random, and about one of 1000 has "1234" or "abcd" in them
+    textOf(savePdf(pdf, { objectStreams: false })).replace(/\/ID\[.*?\]/, ""),
     ...[...objects.numbers()].map(number => {
       const value = objects.get(number);
 
@@ -47,7 +64,7 @@ const load = (
   more: Record<number, string> = {},
   options: LoadOptions = {},
 ) =>
-  PdfDocument.load(
+  loadPdf(
     makePdf({
       objects: {
         ...ONE_PAGE,
@@ -67,7 +84,7 @@ function tagsOf(pdf: PdfDocument): string {
 
     return `${element.name("S")}${inside.length > 0 ? `(${inside.map(kid => name(kid!)).join(" ")})` : ""}`;
   };
-  const root = PdfDocument.load(pdf.save()).catalog.dict("StructTreeRoot")?.get("K");
+  const root = loadPdf(savePdf(pdf)).catalog.dict("StructTreeRoot")?.get("K");
 
   return (Array.isArray(root) ? root : [root]).map(kid => name(toDict(kid)!)).join(" ");
 }
@@ -146,7 +163,7 @@ describe("Taking text out of a page", () => {
     const pdf = load(text);
     const [page] = pdf.pages;
 
-    redact(page, readText(page).find("Gone"));
+    redact(page, findText(page, "Gone"));
 
     expect(readText(page).text).toBe("Above\nBelow");
   });
@@ -155,25 +172,25 @@ describe("Taking text out of a page", () => {
     const pdf = load("BT /F 10 Tf 12 TL 20 70 Td (The number is) Tj T* (1234 and 5678) Tj ET");
     const [page] = pdf.pages;
 
-    redact(page, [...readText(page).find("is 1234"), ...readText(page).find("5678")]);
+    redact(page, [...findText(page, "is 1234"), ...findText(page, "5678")]);
 
     expect(readText(page).text).toBe("The number\nand");
     expect(everythingIn(pdf)).not.toMatch(/1234|5678/);
   });
 
   it("takes signs along with their letter", () => {
-    const pdf = PdfDocument.create();
-    const page = pdf.addPage();
+    const pdf = createPdf();
+    const page = addPage(pdf);
     const options = { size: 20, font: "Courier" } as const;
 
-    page.drawText("ab", { x: 20, y: 20, ...options });
-    pdf.save();
+    drawText(page, "ab", { x: 20, y: 20, ...options });
+    savePdf(pdf);
     // A sign has no width, and stands where its letter ends
     const signs = `/Font<</T<</Type/Font/Subtype/Type1/BaseFont/X/FirstChar 97/LastChar 99/Widths[600 0 600]
 /Encoding<</Differences[97/uni0E01/uni0E35/uni0E02]>>>>>>`;
     const text = "BT /T 10 Tf 20 50 Td (abcb) Tj ET";
     const after = (area: Area) => {
-      const thai = PdfDocument.load(
+      const thai = loadPdf(
         makePdf({
           objects: {
             ...ONE_PAGE,
@@ -256,7 +273,7 @@ describe("Taking text out of a page", () => {
   });
 
   it("works on pages that are turned, and that begin somewhere else", () => {
-    const pdf = PdfDocument.load(
+    const pdf = loadPdf(
       makePdf({
         objects: {
           ...ONE_PAGE,
@@ -267,7 +284,7 @@ describe("Taking text out of a page", () => {
     );
     const [page] = pdf.pages;
 
-    redact(page, readText(page).find("two"));
+    redact(page, findText(page, "two"));
 
     expect(contentOf(pdf)).toBe("BT /F 10 Tf 120 150 Td [(One )-1800( three)] TJ ET");
   });
@@ -291,7 +308,7 @@ describe("Taking text out of a page", () => {
   it("finds letters whose font does not say how wide they are", () => {
     const font =
       "/Font<</N<</Type/Font/Subtype/Type1/BaseFont/X/FirstChar 65/LastChar 66/Widths[0 0]>>>>";
-    const pdf = PdfDocument.load(
+    const pdf = loadPdf(
       makePdf({
         objects: {
           ...ONE_PAGE,
@@ -542,7 +559,7 @@ describe("Taking pictures out of a page", () => {
   const image = (data: string, entries = GRAY, [width, height] = [4, 2]) =>
     streamSource(data, `/Type/XObject/Subtype/Image/Width ${width}/Height ${height}${entries}`);
   const pixelsOf = (pdf: PdfDocument): number[][] =>
-    readPngFile(readImages(pdf.pages[0])[0].toFile()!.data).rows.map(row => [...row]);
+    readPngFile(saveImage(readImages(pdf.pages[0])[0])!.data).rows.map(row => [...row]);
   // Its right half
   const half = at(30, 5, 30, 30);
 
@@ -668,7 +685,7 @@ describe("Taking pictures out of a page", () => {
 
       redact(pdf.pages[0], at(5, 5, 25, 30));
 
-      const png = readPngFile(readImages(PdfDocument.load(pdf.save()).pages[0])[0].toFile()!.data);
+      const png = readPngFile(saveImage(readImages(loadPdf(savePdf(pdf)).pages[0])[0])!.data);
       const count = png.rows[0].length / png.width;
       const pixel = (x: number, y: number) => [...png.rows[y].slice(x * count, (x + 1) * count)];
 
@@ -774,10 +791,10 @@ describe("Taking pictures out of a page", () => {
     const [page] = pdf.pages;
     const before = contentOf(pdf);
 
-    page.annotations.addNote({ x: 40, y: 80, contents: "Note" });
+    addNote(page, { x: 40, y: 80, contents: "Note" });
     expect(code(() => redact(page, half))).toBe("invalid-file");
     expect(contentOf(pdf)).toBe(before);
-    expect([...page.annotations]).toHaveLength(1);
+    expect(getAnnotations(page)).toHaveLength(1);
     expect(pdf.canSaveIncrementally).toBe(true);
 
     // But all of it can go
@@ -813,14 +830,16 @@ describe("Taking pictures out of a page", () => {
 describe("Taking files out of a page", () => {
   it("takes the file out with its paper clip, and the answers to it", () => {
     const pdf = load("");
-    const { annotations } = pdf.pages[0];
-    const file = annotations.addFile("Secret.txt", bytesOf("Secret text"), { x: 20, y: 20 });
+    const file = addFileAnnotation(pdf.pages[0], "Secret.txt", bytesOf("Secret text"), {
+      x: 20,
+      y: 20,
+    });
 
-    file.reply("Secret answer");
-    annotations.addFile("other.txt", bytesOf("Other text"), { x: 120, y: 20 });
+    addReply(file, "Secret answer");
+    addFileAnnotation(pdf.pages[0], "other.txt", bytesOf("Other text"), { x: 120, y: 20 });
     redact(pdf.pages[0], { x: 0, y: 0, width: 60, height: 60 });
 
-    expect([...annotations].map(left => left.file?.name)).toEqual(["other.txt"]);
+    expect(getAnnotations(pdf.pages[0]).map(left => left.file?.name)).toEqual(["other.txt"]);
     expect(everythingIn(pdf)).not.toContain("Secret");
     expect(everythingIn(pdf)).toContain("Other text");
   });
@@ -894,7 +913,7 @@ describe("Taking parts of drawings out that are used again", () => {
     const shared = `<<${FONTS}/XObject<</X 5 0 R/Y 6 0 R>>>>`;
     const page = (contents: number) =>
       `<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 100]/Contents ${contents} 0 R>>`;
-    const pdf = PdfDocument.load(
+    const pdf = loadPdf(
       makePdf({
         objects: {
           1: "<</Type/Catalog/Pages 2 0 R>>",
@@ -912,7 +931,7 @@ describe("Taking parts of drawings out that are used again", () => {
     redact(pdf.pages[0], at(0, 0, 200, 100));
 
     expect(everythingIn(pdf)).not.toContain("Secret");
-    expect(readText(PdfDocument.load(pdf.save()).pages[1]).text).toBe("Shown");
+    expect(readText(loadPdf(savePdf(pdf)).pages[1]).text).toBe("Shown");
   });
 
   it("does not leave it in the resources of objects, and not in copies of a page", () => {
@@ -924,9 +943,9 @@ describe("Taking parts of drawings out that are used again", () => {
 
     redact(pdf.pages[0], at(10, 10, 100, 30));
 
-    const copy = PdfDocument.create();
+    const copy = createPdf();
 
-    copy.addPagesFrom(pdf);
+    addPagesFrom(copy, pdf);
 
     for (const document of [pdf, copy]) {
       expect(everythingIn(document)).toContain("0 0 5 5 re");
@@ -969,7 +988,7 @@ describe("Taking parts of drawings out that are used again", () => {
     }
 
     const { DR } = Object.fromEntries(
-      PdfDocument.load(pdf.save()).catalog.dict("AcroForm")?.entries() ?? [],
+      loadPdf(savePdf(pdf)).catalog.dict("AcroForm")?.entries() ?? [],
     );
 
     expect(toDict(DR)?.dict("Font")?.keys()).toEqual(["T"]);
@@ -989,7 +1008,7 @@ describe("Taking parts of drawings out that are used again", () => {
     redact(pdf.pages[0], at(40, 40, 20, 20));
 
     expect(everythingIn(pdf)).toContain("0 0 5 5 re");
-    expect(pdf.save().length).toBeLessThan(5000);
+    expect(savePdf(pdf).length).toBeLessThan(5000);
   });
 
   it("stops if a few drawings are there very often", () => {
@@ -1033,65 +1052,62 @@ describe("What belongs to the text of a page", () => {
   const PLACE = { x: 10, y: 20, width: 60, height: 20 };
 
   it("goes with it: comments, links and form fields", () => {
-    const pdf = PdfDocument.create();
-    const page = pdf.addPage({ size: SIZE });
-    const other = pdf.addPage({ size: SIZE });
+    const pdf = createPdf();
+    const page = addPage(pdf, { size: SIZE });
+    const other = addPage(pdf, { size: SIZE });
 
-    page.annotations.addNote({ x: 20, y: 25, contents: "Secret" });
-    page.annotations.addNote({ x: 120, y: 25, contents: "Shown" });
-    page.drawText("Mail", { x: 15, y: 25 });
-    page.annotations.addLink(
-      { x: 15, y: 25, width: 20, height: 10 },
-      { url: "mailto:secret@example.com" },
-    );
-    pdf.form.addTextField("secret", { page, ...PLACE, value: "Secret" });
-    pdf.form.addTextField("shown", { page, ...PLACE, y: 60, value: "Shown" });
-    other.drawText("Shown", { x: 10, y: 10 });
+    addNote(page, { x: 20, y: 25, contents: "Secret" });
+    addNote(page, { x: 120, y: 25, contents: "Shown" });
+    drawText(page, "Mail", { x: 15, y: 25 });
+    addLink(page, { x: 15, y: 25, width: 20, height: 10 }, { url: "mailto:secret@example.com" });
+    addTextField(pdf, "secret", { page, ...PLACE, value: "Secret" });
+    addTextField(pdf, "shown", { page, ...PLACE, y: 60, value: "Shown" });
+    drawText(other, "Shown", { x: 10, y: 10 });
 
     redact(page, PLACE);
 
-    const saved = PdfDocument.load(pdf.save());
+    const saved = loadPdf(savePdf(pdf));
 
     expect(everythingIn(pdf)).not.toMatch(/secret/i);
-    expect([...saved.pages[0].annotations].map(({ contents }) => contents)).toEqual(["Shown"]);
-    expect(saved.form.values).toEqual({ shown: "Shown" });
+    expect(getAnnotations(saved.pages[0]).map(({ contents }) => contents)).toEqual(["Shown"]);
+    expect(readFormValues(saved)).toEqual({ shown: "Shown" });
   });
 
   it("goes with it: tags that say it in other words", () => {
-    const pdf = PdfDocument.create({ tagged: true });
-    const page = pdf.addPage({ size: SIZE });
+    const pdf = createPdf({ tagged: true });
+    const page = addPage(pdf, { size: SIZE });
 
-    page.drawText("Secret", { x: 10, y: 20, tag: "P", alt: "Secret" });
-    page.drawText("Shown", { x: 10, y: 60, tag: "P", alt: "Shown" });
+    drawText(page, "Secret", { x: 10, y: 20, tag: "P", alt: "Secret" });
+    drawText(page, "Shown", { x: 10, y: 60, tag: "P", alt: "Shown" });
     redact(page, PLACE);
-    pdf.save();
+    savePdf(pdf);
     expect(everythingIn(pdf)).not.toContain("Secret");
 
     // The text is gone with its element. What is left of it must not look like a text without a tag
     expect(contentOf(pdf)).toMatch(/\/Artifact BMC q BT [^()<>]* TJ ET Q EMC \/P <<\/MCID 1>> BDC/);
-    expect(readText(PdfDocument.load(pdf.save()).pages[0]).text).toBe("Shown");
+    expect(readText(loadPdf(savePdf(pdf)).pages[0]).text).toBe("Shown");
   });
 
   // The words stayed in the list of the other page
   it("goes with it: words for a picture of which only a part is gone", () => {
     for (const isDrawing of [true, false]) {
-      const pdf = PdfDocument.create({ tagged: true });
-      const page = pdf.addPage({ size: SIZE });
-      const stamp = pdf.createStamp({ width: 100, height: 40 });
+      const pdf = createPdf({ tagged: true });
+      const page = addPage(pdf, { size: SIZE });
+      const stamp = createStamp(pdf, { width: 100, height: 40 });
 
-      stamp.drawText("Secret", { x: 0, y: 5, size: 10 });
-      stamp.drawText("Shown", { x: 0, y: 25, size: 10 });
+      drawText(stamp, "Secret", { x: 0, y: 5, size: 10 });
+      drawText(stamp, "Shown", { x: 0, y: 25, size: 10 });
 
       if (isDrawing) {
-        page.drawStamp(stamp, { x: 10, y: 10, alt: "Secret and shown" });
+        drawStamp(page, stamp, { x: 10, y: 10, alt: "Secret and shown" });
       } else {
-        page.drawGroup({ alt: "Secret and shown" }, group => {
-          group.drawText("Secret", { x: 10, y: 15, size: 10 });
-          group.drawText("Shown", { x: 10, y: 35, size: 10 });
+        drawGroup(page, { alt: "Secret and shown" }, group => {
+          drawText(group, "Secret", { x: 10, y: 15, size: 10 });
+          drawText(group, "Shown", { x: 10, y: 35, size: 10 });
         });
       }
 
-      redact(page, readText(page).find("Secret"));
+      redact(page, findText(page, "Secret"));
 
       expect(tagsOf(pdf)).toBe("Document(Figure)");
       expect(everythingIn(pdf)).not.toMatch(/Secret/);
@@ -1102,7 +1118,7 @@ describe("What belongs to the text of a page", () => {
   it("goes with it: tags of objects, which stay for the same object on other pages", () => {
     /** A drawing that has parts with tags itself, and one that is a part as a whole */
     const make = (isWhole: boolean): PdfDocument =>
-      PdfDocument.load(
+      loadPdf(
         makePdf({
           objects: {
             1: "<</Type/Catalog/Pages 2 0 R/MarkInfo<</Marked true>>/StructTreeRoot 8 0 R>>",
@@ -1144,7 +1160,7 @@ describe("What belongs to the text of a page", () => {
     expect(numberOf(whole, "StructParent")).toBeGreaterThan(0);
     expect(everythingIn(whole)).not.toMatch(/Alt ?\(Secret\)/);
     // The part leads to what is on the page now
-    expect(PdfDocument.load(whole.save()).pages.map(page => readText(page).text)).toEqual([
+    expect(loadPdf(savePdf(whole)).pages.map(page => readText(page).text)).toEqual([
       "Shown",
       "Secret\nShown",
     ]);
@@ -1152,7 +1168,7 @@ describe("What belongs to the text of a page", () => {
     // Nothing is left of it on the first page
     const gone = make(true);
     const kidsOf = () => {
-      const root = PdfDocument.load(gone.save()).catalog.dict("StructTreeRoot")?.array("K");
+      const root = loadPdf(savePdf(gone)).catalog.dict("StructTreeRoot")?.array("K");
 
       return toDict(root?.[0])?.array("K")?.length;
     };
@@ -1202,20 +1218,20 @@ describe("What belongs to the text of a page", () => {
 
   // The cells were gone from their row, so that those behind them were in the column before
   it("goes with it: but not the cells of a table that has something else", () => {
-    const pdf = PdfDocument.create({ tagged: true });
-    const page = pdf.addPage({ size: SIZE });
+    const pdf = createPdf({ tagged: true });
+    const page = addPage(pdf, { size: SIZE });
     const head = [["Name", "Price"]];
 
-    page.drawTable([["Secret", "7"]], { x: 10, y: 10, width: 180, size: 10, head });
-    redact(page, readText(page).find("Secret"));
+    drawTable(page, [["Secret", "7"]], { x: 10, y: 10, width: 180, size: 10, head });
+    redact(page, findText(page, "Secret"));
 
     const table = "Table(TR(TH TH) TR(TD TD))";
 
     expect(tagsOf(pdf)).toBe(`Document(${table})`);
-    redact(page, readText(page).find(/Name|7/));
+    redact(page, findText(page, /Name|7/));
     expect(tagsOf(pdf)).toBe(`Document(${table})`);
     // Nothing is left
-    redact(page, readText(page).find("Price"));
+    redact(page, findText(page, "Price"));
     expect(tagsOf(pdf)).toBe("Document");
     expect(everythingIn(pdf)).not.toMatch(/\/(Table|TR|TD|TH)\b/);
   });
@@ -1283,7 +1299,7 @@ describe("Pages with parts that are taken out", () => {
 
     redact(page, at(20, 40, 18, 20));
     redact(page, at(44, 40, 18, 20), { fill: "#ff0000" });
-    pdf.save();
+    savePdf(pdf);
 
     expect(contentOf(pdf)).toContain("0 0 0 rg 20 40 m 38 40 l 38 60 l 20 60 l h f");
     expect(contentOf(pdf)).toContain("1 0 0 rg 44 40 m 62 40 l 62 60 l 44 60 l h f");
@@ -1298,10 +1314,10 @@ describe("Pages with parts that are taken out", () => {
   });
 
   it("can be on several pages, by what was found in the document", () => {
-    const pdf = PdfDocument.create();
+    const pdf = createPdf();
 
     for (const text of ["One 11", "Two", "Three 22 and 33"]) {
-      pdf.addPage({ size: { width: 200, height: 100 } }).drawText(text, { x: 10, y: 20 });
+      drawText(addPage(pdf, { size: { width: 200, height: 100 } }), text, { x: 10, y: 20 });
     }
 
     redact(findText(pdf, /\d\d/));
@@ -1336,19 +1352,19 @@ describe("Pages with parts that are taken out", () => {
     expect(pdf.canSaveIncrementally).toBe(true);
     redact(pdf.pages[0], at(20, 40, 18, 20));
     expect(pdf.canSaveIncrementally).toBe(false);
-    expect(() => pdf.save({ incremental: true })).toThrow("has to be written anew");
+    expect(() => savePdf(pdf, { incremental: true })).toThrow("has to be written anew");
     expect(everythingIn(pdf)).not.toContain("One");
   });
 
   it("can have more drawn on them, before and after it", () => {
-    const pdf = PdfDocument.create();
-    const page = pdf.addPage({ size: { width: 200, height: 100 } });
+    const pdf = createPdf();
+    const page = addPage(pdf, { size: { width: 200, height: 100 } });
 
-    page.drawText("Secret", { x: 10, y: 20 });
+    drawText(page, "Secret", { x: 10, y: 20 });
     redact(page, { x: 0, y: 10, width: 100, height: 40 });
-    page.drawText("Public", { x: 10, y: 20 });
+    drawText(page, "Public", { x: 10, y: 20 });
 
-    expect(readText(PdfDocument.load(pdf.save()).pages[0]).text).toBe("Public");
+    expect(readText(loadPdf(savePdf(pdf)).pages[0]).text).toBe("Public");
     expect(everythingIn(pdf)).not.toContain("Secret");
   });
 });

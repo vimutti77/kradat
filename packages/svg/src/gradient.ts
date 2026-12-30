@@ -1,6 +1,14 @@
 /** The colors of gradients (https://www.w3.org/TR/SVG2/pservers.html). */
 
-import { type Box, type Canvas, type Color, type GradientStop, Matrix } from "kradat";
+import {
+  type Box,
+  type Canvas,
+  type Color,
+  drawGroup,
+  drawRectangle,
+  type GradientStop,
+  Matrix,
+} from "kradat";
 
 import type { Style, Styles } from "./style";
 import type { Svg } from "./svg-file";
@@ -185,11 +193,11 @@ export class Gradient {
       return;
     }
 
-    canvas.drawGroup({ transform: matrix }, group => {
+    drawGroup(canvas, { transform: matrix }, group => {
       if (this.isLinear) {
         const [from, to] = rangeOf(x, right, spread);
 
-        group.drawRectangle({
+        drawRectangle(group, {
           ...{ x: from, y: y - 1, width: to - from, height: height + 2 },
           fill: { linear: this.colorsFrom(from, to, spread, colorOf), angle: 90 },
         });
@@ -201,14 +209,14 @@ export class Gradient {
 
         if (spread === "pad") {
           // There is only one color around it
-          group.drawRectangle({ ...whole, fill: colorOf(this.stops[this.stops.length - 1]) });
+          drawRectangle(group, { ...whole, fill: colorOf(this.stops[this.stops.length - 1]) });
         } else {
           // The circles have their middle on a line that goes through the focus, so larger ones
           // reach less far on the other side of it
           [, radius] = rangeOf(0, (reach - far) / (1 - far), spread);
         }
 
-        group.drawRectangle({
+        drawRectangle(group, {
           x: focus.x * (1 - radius) - radius,
           y: focus.y * (1 - radius) - radius,
           ...{ width: 2 * radius, height: 2 * radius },

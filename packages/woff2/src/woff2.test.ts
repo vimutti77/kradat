@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { Font, PdfDocument, PdfError } from "kradat";
+import { addPage, createPdf, drawText, loadFont, PdfError } from "kradat";
 import { readFileSync } from "node:fs";
 import { brotliCompressSync } from "node:zlib";
 
@@ -209,11 +209,11 @@ describe("readWoff2", () => {
   });
 
   it("makes fonts for documents", () => {
-    const page = PdfDocument.create().addPage();
+    const page = addPage(createPdf());
     const widthOf = (text: string, name: string, face?: number): number =>
-      page.drawText(text, {
+      drawText(page, text, {
         ...{ x: 0, y: 0, size: 1000 },
-        font: Font.load(readWoff2(fixture(name)), { face }),
+        font: loadFont(readWoff2(fixture(name)), { face }),
       }).width;
 
     expect(widthOf("A", "outlines")).toBe(501);

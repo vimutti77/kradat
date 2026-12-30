@@ -8,10 +8,17 @@
 
 import {
   type Box,
+  decodeStream,
+  PdfDict,
+  PdfName,
+  PdfStream,
+  PdfString,
+  type PdfValue,
+} from "kradat";
+import {
   boxFromArray,
   type CheckedDocument,
   contentStreams,
-  decodeStream,
   deref,
   intersect,
   isName,
@@ -19,17 +26,11 @@ import {
   joinContent,
   type PageEntry,
   pageResources,
-  PdfDict,
-  PdfName,
-  PdfRef,
-  PdfStream,
-  PdfString,
-  type PdfValue,
   readContent,
   standardType,
   toDict,
   visitNumberTree,
-} from "kradat";
+} from "kradat/internal";
 
 import type { Rules } from "./rules";
 
@@ -108,10 +109,7 @@ export class TagChecker {
     }
 
     if (!root) {
-      this.report(
-        "The document",
-        "it has no tags. Make it with PdfDocument.create({ tagged: true })",
-      );
+      this.report("The document", "it has no tags. Make it with createPdf({ tagged: true })");
 
       return [...this.problems];
     }
@@ -168,7 +166,7 @@ export class TagChecker {
 
     if (!title) {
       this.report("The document", 'it has no title. Give it a "title"');
-    } else if (!info.getProperties(DUBLIN_CORE).title) {
+    } else if (!document.readProperties(DUBLIN_CORE).title) {
       info.title = title;
     }
 

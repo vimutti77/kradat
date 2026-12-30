@@ -5,8 +5,10 @@ import type { Font } from "../fonts/font";
 import type { Canvas } from "../graphics/canvas";
 import type { Color } from "../graphics/color";
 import type { DrawingContext } from "../graphics/context";
+import { drawLine, drawRectangle } from "../graphics/draw-shapes";
+import { drawText } from "../graphics/draw-text";
 import { charactersOf } from "../graphics/line-break";
-import { layoutText, type TextLayout } from "../graphics/text-layout";
+import { layOut, type TextLayout } from "../graphics/text-layout";
 import { edgeOf, type Frame, innerBox, visibleBox } from "./frame";
 
 /** The side that the text of a field is at. */
@@ -52,7 +54,7 @@ export function fitLine(
   const width = frame.width - 2 * side;
   // Spaces first, and then those with the end of a line: the other way takes minutes for many spaces
   const line = text.replace(/\s+/g, gap => (/[\r\n]/.test(gap) ? " " : gap));
-  const lay = (size: number) => layoutText(line, { font: fonts, size, color }, context);
+  const lay = (size: number) => layOut(line, { font: fonts, size, color }, context);
   let { size } = look;
 
   if (size === 0) {
@@ -71,7 +73,7 @@ export function fitLine(
   context.accept(layout);
 
   return canvas => {
-    canvas.drawText(layout, {
+    drawText(canvas, layout, {
       x,
       y: baselineOf(layout, frame, fonts[0], size),
       baseline: true,
@@ -93,7 +95,7 @@ export function fitLines(
   const { fonts, color, align } = look;
   const side = sideOf(frame);
   const lay = (size: number) =>
-    layoutText(
+    layOut(
       text,
       { font: fonts, size, color, align, width: Math.max(1, frame.width - 2 * side) },
       context,
@@ -115,7 +117,7 @@ export function fitLines(
   const free = Math.max(0, frame.height - 2 * side - layout.height);
   const y = side + Math.min(free, height - baseline);
 
-  return canvas => canvas.drawText(layout, { x: side, y });
+  return canvas => drawText(canvas, layout, { x: side, y });
 }
 
 /** Every letter in a cell of its own, for forms with a box for each. */
@@ -131,7 +133,7 @@ export function fitCells(
   const cell = frame.width / cells;
   const lay = (size: number) =>
     letters.map(({ letter, direction }) =>
-      layoutText(letter, { font: fonts, size, color, direction }, context),
+      layOut(letter, { font: fonts, size, color, direction }, context),
     );
   let { size } = look;
 
@@ -154,7 +156,7 @@ export function fitCells(
   return canvas => {
     if (frame.stroke && frame.strokeWidth > 0) {
       for (let i = 1; i < cells; i++) {
-        canvas.drawLine({
+        drawLine(canvas, {
           from: { x: i * cell, y: 0 },
           to: { x: i * cell, y: frame.height },
           stroke: frame.stroke,
@@ -165,7 +167,7 @@ export function fitCells(
     }
 
     for (const [i, layout] of layouts.entries()) {
-      canvas.drawText(layout, {
+      drawText(canvas, layout, {
         x: (first + i + 0.5) * cell - layout.width / 2,
         y: baselineOf(layout, frame, fonts[0], size),
         baseline: true,
@@ -212,7 +214,7 @@ export function fitList(
       break;
     }
 
-    const layout = layoutText(label || " ", { font: fonts, size, color }, context);
+    const layout = layOut(label || " ", { font: fonts, size, color }, context);
 
     context.accept(layout);
 
@@ -230,10 +232,10 @@ export function fitList(
       const [{ height, baseline }] = layout.lines;
 
       if (isChosen) {
-        canvas.drawRectangle({ x, y: at, width, height, fill: CHOSEN });
+        drawRectangle(canvas, { x, y: at, width, height, fill: CHOSEN });
       }
 
-      canvas.drawText(layout, { x: start, y: at + Math.max(0, height - baseline - below) });
+      drawText(canvas, layout, { x: start, y: at + Math.max(0, height - baseline - below) });
     }
   };
 }

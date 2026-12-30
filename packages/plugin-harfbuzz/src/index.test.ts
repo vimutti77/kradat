@@ -8,9 +8,16 @@ import {
 } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 import {
-  Font,
-  PdfDocument,
+  addPage,
+  createPdf,
+  drawText,
+  findText,
+  type Font,
+  layoutText,
+  loadFont,
+  loadPdf,
   readText,
+  savePdf,
   type TextContent,
   type TextOptions,
   type TextRun,
@@ -27,7 +34,7 @@ const coverage = (...glyphs: number[]): number[] => [1, glyphs.length, ...glyphs
 
 /** A font with a glyph for each letter, and forms of them that GSUB asks for by their names */
 function makeFont(glyphs: readonly GlyphSource[], tables: Record<string, number[]> = {}): Font {
-  return Font.load(
+  return loadFont(
     joinTables({ ...trueTypeTables([{ name: ".notdef", width: 500 }, ...glyphs]), ...tables }),
   );
 }
@@ -65,7 +72,7 @@ const arabic = makeFont(ARABIC, {
 });
 
 const lay = (content: TextContent, options: TextOptions = {}) =>
-  PdfDocument.create({ plugins: [plugin] }).layoutText(content, {
+  layoutText(createPdf({ plugins: [plugin] }), content, {
     font: arabic,
     size: 10,
     ...options,
@@ -122,15 +129,15 @@ describe("Arabic", () => {
   });
 
   it("is found again in the document", () => {
-    const pdf = PdfDocument.create({ plugins: [plugin] });
+    const pdf = createPdf({ plugins: [plugin] });
     const text = "الا (سس) a س\u064eل س\u200cس";
 
-    pdf.addPage().drawText(text, { x: 40, y: 40, font: arabic });
+    drawText(addPage(pdf), text, { x: 40, y: 40, font: arabic });
 
-    const page = readText(PdfDocument.load(pdf.save()).pages[0]);
+    const page = readText(loadPdf(savePdf(pdf)).pages[0]);
 
     expect(page.text).toBe(text);
-    expect(page.find("الا")).toHaveLength(1);
+    expect(findText(page, "الا")).toHaveLength(1);
   });
 
   it("has the text of a letter at the first of its glyphs that is read", () => {
@@ -164,21 +171,21 @@ describe("Other writing systems", () => {
       ["বাংলা কোথায়", "ব"],
     ]) {
       const font = fontFor(text);
-      const pdf = PdfDocument.create({ plugins: [plugin] });
-      const [glyph] = pdf.layoutText(text, { font }).lines[0].fragments[0].glyphs;
+      const pdf = createPdf({ plugins: [plugin] });
+      const [glyph] = layoutText(pdf, text, { font }).lines[0].fragments[0].glyphs;
 
-      pdf.addPage().drawText(text, { x: 40, y: 40, font });
+      drawText(addPage(pdf), text, { x: 40, y: 40, font });
 
       // The first glyph is another letter, but stands for the text of both
       expect(glyph.text.startsWith(first)).toBe(true);
-      expect(readText(PdfDocument.load(pdf.save()).pages[0]).text).toBe(text.normalize("NFC"));
+      expect(readText(loadPdf(savePdf(pdf)).pages[0]).text).toBe(text.normalize("NFC"));
     }
   });
 
   it("have the signs of a letter at the letter", () => {
     // The letter ka of Khmer with the vowel u and a dot
     const text = "\u1780\u17bb\u17c6";
-    const { lines } = PdfDocument.create({ plugins: [plugin] }).layoutText(text, {
+    const { lines } = layoutText(createPdf({ plugins: [plugin] }), text, {
       font: fontFor(text),
     });
 
@@ -189,15 +196,15 @@ describe("Other writing systems", () => {
   it("have their own rules, also beside others", () => {
     const text = "க កេ";
     const font = fontFor(text);
-    const pdf = PdfDocument.create({ plugins: [plugin] });
+    const pdf = createPdf({ plugins: [plugin] });
     const glyphsOf = (text: string) =>
-      pdf.layoutText(text, { font }).lines[0].fragments[0].glyphs.map(({ glyph }) => glyph);
+      layoutText(pdf, text, { font }).lines[0].fragments[0].glyphs.map(({ glyph }) => glyph);
 
     expect(glyphsOf(text)).toEqual([...glyphsOf("க "), ...glyphsOf("កេ")]);
 
     // Syriac goes from right to left as well
     const both = fontFor("سܐ");
-    const { lines } = pdf.layoutText("سܐ", { font: both });
+    const { lines } = layoutText(pdf, "سܐ", { font: both });
 
     expect(lines[0].fragments[0].glyphs.map(({ text }) => text)).toEqual(["ܐ", "س"]);
   });
@@ -205,10 +212,10 @@ describe("Other writing systems", () => {
   it("can follow each other in a text", () => {
     const text = "कि កេ س க";
     const font = fontFor(text);
-    const pdf = PdfDocument.create({ plugins: [plugin] });
+    const pdf = createPdf({ plugins: [plugin] });
 
-    pdf.addPage().drawText(text, { x: 40, y: 40, font });
-    expect(readText(PdfDocument.load(pdf.save()).pages[0]).text).toBe(text);
+    drawText(addPage(pdf), text, { x: 40, y: 40, font });
+    expect(readText(loadPdf(savePdf(pdf)).pages[0]).text).toBe(text);
   });
 
   it("are left to Kradat if it knows them", () => {

@@ -2,13 +2,13 @@
 
 You can draw on every page, also on those of a file that you opened. `x` and `y` count from the top left
 corner, with `y` going down, in points of 1/72 inch. What you draw goes in front of what the page has.
-`page.background` has the same methods, and draws behind it.
+All functions that draw also take `page.background`, for what lies behind it.
 
 ## Text
 
 ```ts
-page.drawText("Water bill", { x: 40, y: 40 });
-page.drawText("Paid", { x: 40, y: 80, font: "Helvetica-Bold", size: 24, color: "#0a5" });
+drawText(page, "Water bill", { x: 40, y: 40 });
+drawText(page, "Paid", { x: 40, y: 80, font: "Helvetica-Bold", size: 24, color: "#0a5" });
 ```
 
 `x` and `y` are the top left corner of the text. With `baseline: true`, `y` is where the letters of
@@ -42,28 +42,28 @@ For other letters, and to choose how the text looks, use a font file:
    every language.
 2. Put it into your project, such as into a folder `fonts`. In a browser, it has to be where the browser can
    load it from, which is the folder `public` in many projects.
-3. Read its bytes, and give them to `Font.load()`:
+3. Read its bytes, and give them to `loadFont()`:
 
-|         | Load a font                                                                     |
-| ------- | ------------------------------------------------------------------------------- |
-| Bun     | `Font.load(await Bun.file("fonts/NotoSansJP-Regular.ttf").bytes())`             |
-| Node.js | `Font.load(readFileSync("fonts/NotoSansJP-Regular.ttf"))`                       |
-| Browser | `Font.load(await (await fetch("/fonts/NotoSansJP-Regular.ttf")).arrayBuffer())` |
+|         | Load a font                                                                    |
+| ------- | ------------------------------------------------------------------------------ |
+| Bun     | `loadFont(await Bun.file("fonts/NotoSansJP-Regular.ttf").bytes())`             |
+| Node.js | `loadFont(readFileSync("fonts/NotoSansJP-Regular.ttf"))`                       |
+| Browser | `loadFont(await (await fetch("/fonts/NotoSansJP-Regular.ttf")).arrayBuffer())` |
 
 Then draw with it. If you give a list, each letter is written with the first font that has it:
 
 ```ts
-import { Font } from "kradat";
+import { drawText, loadFont } from "kradat";
 
-const japaneseFont = Font.load(fontFile);
+const japaneseFont = loadFont(fontFile);
 
-page.drawText("合計", { x: 40, y: 40, font: japaneseFont });
-page.drawText("Total 合計", { x: 40, y: 80, font: ["Helvetica", japaneseFont] });
+drawText(page, "合計", { x: 40, y: 40, font: japaneseFont });
+drawText(page, "Total 合計", { x: 40, y: 80, font: ["Helvetica", japaneseFont] });
 ```
 
 - Load a font once, and use it in as many documents as you like. Each gets only the letters that it uses.
 - TTF, OTF, TTC and WOFF files work. WOFF2 files need [`@kradat/woff2`](../packages/woff2/README.md):
-  `Font.load(readWoff2(file))`.
+  `loadFont(readWoff2(file))`.
 - Bold and italic letters are in files of their own, such as `NotoSansJP-Bold.ttf`, or
   [all in one file](#one-file-for-many-looks).
 
@@ -74,12 +74,13 @@ fonts, and have names such as `Inter[opsz,wght].ttf`. Kradat alone uses only the
 [`@kradat/variable-fonts`](../packages/variable-fonts/README.md):
 
 ```ts
-import { variableFont } from "@kradat/variable-fonts";
+import { createStaticFont } from "@kradat/variable-fonts";
+import { drawText, loadFont } from "kradat";
 
-const regular = Font.load(variableFont(variableFontFile, { wght: 400 }));
-const bold = Font.load(variableFont(variableFontFile, { wght: 700 }));
+const regular = loadFont(createStaticFont(variableFontFile, { wght: 400 }));
+const bold = loadFont(createStaticFont(variableFontFile, { wght: 700 }));
 
-page.drawText("Total", { x: 40, y: 40, font: bold });
+drawText(page, "Total", { x: 40, y: 40, font: bold });
 ```
 
 <img src="images/variable-fonts.png" width="840" alt="Texts in five weights, with five slants, and in four widths">
@@ -93,7 +94,7 @@ Latin, Greek, Cyrillic and Hebrew letters work, and so do Chinese, Japanese, Kor
 has them:
 
 ```ts
-page.drawText("Xin chào, Привет, Γειά σου", { x: 40, y: 120, font });
+drawText(page, "Xin chào, Привет, Γειά σου", { x: 40, y: 120, font });
 ```
 
 <img src="images/languages.png" width="840" alt="Greetings in Vietnamese, Russian, Greek, Thai, Japanese, Korean and Chinese">
@@ -103,10 +104,11 @@ Arabic, Khmer, Burmese and the scripts of India change the form and the order of
 
 ```ts
 import { harfbuzz } from "@kradat/plugin-harfbuzz";
+import { addPage, createPdf, drawText } from "kradat";
 
-const pdf = PdfDocument.create({ plugins: [await harfbuzz()] });
+const pdf = createPdf({ plugins: [await harfbuzz()] });
 
-pdf.addPage().drawText("नमस्ते, សួស្តី", { x: 40, y: 40, font });
+drawText(addPage(pdf), "नमस्ते, សួស្តី", { x: 40, y: 40, font });
 ```
 
 <img src="images/more-languages.png" width="840" alt="Greetings in Arabic, Hebrew, Hindi, Bengali, Tamil, Khmer and Burmese">
@@ -119,10 +121,10 @@ Arabic and Hebrew go from right to left, and words of other languages and number
 Kradat puts all of them in their places. With a `width`, such a text begins on the right:
 
 ```ts
-page.drawText("חשבונית INV-001 לתשלום", { x: 40, y: 40, width: 515, font });
+drawText(page, "חשבונית INV-001 לתשלום", { x: 40, y: 40, width: 515, font });
 
 // It begins with a Latin letter, so say that it goes from right to left
-page.drawText("PDF הוא סוג של קובץ", { x: 40, y: 80, width: 515, direction: "rtl", font });
+drawText(page, "PDF הוא סוג של קובץ", { x: 40, y: 80, width: 515, direction: "rtl", font });
 ```
 
 Without a `direction`, the first letter of each paragraph decides. Without a `width`, `x` is on the left also here:
@@ -149,7 +151,7 @@ look right. To decide yourself, use `onError`. It hears of text that is drawn, a
 The `text` of the error has the letters:
 
 ```ts
-const pdf = PdfDocument.create({
+const pdf = createPdf({
   onError: error => {
     // An address with a box in it is of no use
     if (error.code === "missing-glyph") {
@@ -173,10 +175,10 @@ What does not fit into `height` comes back as `rest`, so a long text can go on w
 
 ```ts
 const options = { x: 40, y: 40, width: 200, height: 60, font };
-let { rest } = page.drawText(longText, options);
+let { rest } = drawText(page, longText, options);
 
 while (rest) {
-  ({ rest } = pdf.addPage().drawText(rest, options));
+  ({ rest } = drawText(addPage(pdf), rest, options));
 }
 ```
 
@@ -193,10 +195,10 @@ Thai and Lao come from the dictionary of the platform, which lacks many loanword
 To know how much space a text takes before you draw it, use `layoutText()`:
 
 ```ts
-const layout = pdf.layoutText("Paid", { size: 30 });
+const layout = layoutText(pdf, "Paid", { size: 30 });
 
-page.drawRectangle({ x: 40, y: 40, width: layout.width, height: layout.height, fill: "#fd0" });
-page.drawText(layout, { x: 40, y: 40 });
+drawRectangle(page, { x: 40, y: 40, width: layout.width, height: layout.height, fill: "#fd0" });
+drawText(page, layout, { x: 40, y: 40 });
 ```
 
 ### Different looks in one text
@@ -204,7 +206,7 @@ page.drawText(layout, { x: 40, y: 40 });
 Give a list, with an object for each part that looks different:
 
 ```ts
-page.drawText(["Due in ", { text: "7 days", font: "Helvetica-Bold", color: "#c00" }], {
+drawText(page, ["Due in ", { text: "7 days", font: "Helvetica-Bold", color: "#c00" }], {
   x: 40,
   y: 40,
 });
@@ -215,10 +217,10 @@ A part can also have a [`link`](annotations.md#add-links), and is blue and under
 ## Shapes
 
 ```ts
-page.drawRectangle({ x: 40, y: 40, width: 100, height: 50, radius: 8, fill: "#eee" });
-page.drawEllipse({ x: 200, y: 65, radius: 25, stroke: "#06c", strokeWidth: 2 });
-page.drawLine({ from: { x: 40, y: 120 }, to: { x: 300, y: 120 }, dash: [4, 2] });
-page.drawPath("M 0 0 L 20 0 L 10 16 Z", { x: 40, y: 140, scale: 2, fill: "#c00" });
+drawRectangle(page, { x: 40, y: 40, width: 100, height: 50, radius: 8, fill: "#eee" });
+drawEllipse(page, { x: 200, y: 65, radius: 25, stroke: "#06c", strokeWidth: 2 });
+drawLine(page, { from: { x: 40, y: 120 }, to: { x: 300, y: 120 }, dash: [4, 2] });
+drawPath(page, "M 0 0 L 20 0 L 10 16 Z", { x: 40, y: 140, scale: 2, fill: "#c00" });
 ```
 
 <img src="images/shapes.png" width="510" alt="A gray rectangle, a blue circle, a dashed line and a red triangle">
@@ -234,21 +236,21 @@ Areas, lines and text can have colors that go over into others, two or more of t
 ```ts
 const box = { y: 220, width: 80, height: 60 };
 
-page.drawRectangle({ ...box, x: 40, fill: { linear: ["#06c", "#0cf"] } });
-page.drawRectangle({ ...box, x: 140, fill: { linear: ["#c00", "#fc0"], angle: 90 } });
-page.drawEllipse({ x: 270, y: 250, radius: 30, fill: { radial: ["#fff", "#c00"] } });
-page.drawRectangle({
+drawRectangle(page, { ...box, x: 40, fill: { linear: ["#06c", "#0cf"] } });
+drawRectangle(page, { ...box, x: 140, fill: { linear: ["#c00", "#fc0"], angle: 90 } });
+drawEllipse(page, { x: 270, y: 250, radius: 30, fill: { radial: ["#fff", "#c00"] } });
+drawRectangle(page, {
   ...box,
   x: 320,
   fill: { linear: ["#060", { color: "#6c6", at: 0.8 }, "#fff"], angle: 45 },
 });
-page.drawText("Summer Sale", {
+drawText(page, "Summer Sale", {
   x: 40,
   y: 300,
   size: 40,
   color: { linear: ["#c00", "#fa0", "#06c"], angle: 90 },
 });
-page.drawRectangle({
+drawRectangle(page, {
   x: 320,
   y: 305,
   width: 80,
@@ -279,16 +281,17 @@ An area can also be full of a small drawing, which is repeated:
 const stripes = {
   width: 8,
   height: 8,
-  pattern: canvas => canvas.drawPath("M 0 8 L 8 0 M -2 2 L 2 -2 M 6 10 L 10 6", { stroke: "#06c" }),
+  pattern: canvas =>
+    drawPath(canvas, "M 0 8 L 8 0 M -2 2 L 2 -2 M 6 10 L 10 6", { stroke: "#06c" }),
 };
 const dots = {
   width: 10,
   height: 10,
-  pattern: canvas => canvas.drawEllipse({ x: 5, y: 5, radius: 2, fill: "#c00" }),
+  pattern: canvas => drawEllipse(canvas, { x: 5, y: 5, radius: 2, fill: "#c00" }),
 };
 
-page.drawRectangle({ x: 40, y: 320, width: 180, height: 60, fill: stripes, stroke: "#06c" });
-page.drawRectangle({ x: 240, y: 320, width: 180, height: 60, radius: 30, fill: dots });
+drawRectangle(page, { x: 40, y: 320, width: 180, height: 60, fill: stripes, stroke: "#06c" });
+drawRectangle(page, { x: 240, y: 320, width: 180, height: 60, radius: 30, fill: dots });
 ```
 
 <img src="images/patterns.png" width="630" alt="A rectangle with blue stripes, and one with round corners and red dots">
@@ -299,8 +302,8 @@ filled, or `x` and `y` away from it.
 ## Images
 
 ```ts
-page.drawImage(logo, { x: 40, y: 40, width: 120 });
-page.drawImage(logo, { x: 40, y: 200, width: 100, height: 100, fit: "cover" });
+drawImage(page, logo, { x: 40, y: 40, width: 120 });
+drawImage(page, logo, { x: 40, y: 200, width: 100, height: 100, fit: "cover" });
 ```
 
 The bytes can be those of a JPEG or PNG file. With only a `width` or a `height`, the image keeps its
@@ -308,7 +311,7 @@ proportions. With both, `fit` says what to do: `contain`, which is the default, 
 
 <img src="images/fit.png" width="630" alt="The same image with each value of fit">
 
-If you draw an image often, read it once with `PdfImage.load()`, and draw the result.
+If you draw an image often, read it once with `loadImage()`, and draw the result.
 
 ## SVG files
 
@@ -346,27 +349,27 @@ It takes the bytes of a file as well. Its texts need fonts like any other text:
 A stamp is a drawing to use many times. The file has it only once.
 
 ```ts
-const stamp = pdf.createStamp({ width: 200, height: 40 });
+const stamp = createStamp(pdf, { width: 200, height: 40 });
 
-stamp.drawText("DRAFT", { x: 100, y: 0, size: 32, align: "center", color: "#c00" });
+drawText(stamp, "DRAFT", { x: 100, y: 0, size: 32, align: "center", color: "#c00" });
 
 for (const page of pdf.pages) {
-  page.drawStamp(stamp, { x: 200, y: 300, rotate: -30, opacity: 0.3 });
+  drawStamp(page, stamp, { x: 200, y: 300, rotate: -30, opacity: 0.3 });
 }
 ```
 
 <img src="images/watermark.png" width="595" alt="An invoice with DRAFT across it">
 
-`page.drawPage(other, { x, y, width })` draws a whole page in the same way, also one of another document.
+`drawPage(page, other, { x, y, width })` draws a whole page in the same way, also one of another document.
 
 ## Groups and layers
 
 ```ts
-const draft = pdf.layers.add("Draft", { print: false });
+const draft = addLayer(pdf, "Draft", { print: false });
 
-page.drawGroup({ x: 100, y: 100, rotate: 45, layer: draft }, group => {
-  group.drawRectangle({ x: 0, y: 0, width: 50, height: 50 });
-  group.drawText("Turned together", { x: 0, y: 60 });
+drawGroup(page, { x: 100, y: 100, rotate: 45, layer: draft }, group => {
+  drawRectangle(group, { x: 0, y: 0, width: 50, height: 50 });
+  drawText(group, "Turned together", { x: 0, y: 60 });
 });
 ```
 
@@ -379,9 +382,10 @@ between:
 ```ts
 const place = { x: 40, y: 40, width: 200, height: 120 };
 
-page.drawGroup(
-  { mask: mask => mask.drawRectangle({ ...place, fill: { linear: ["#fff", "#000"] } }) },
-  group => group.drawImage(logo, place),
+drawGroup(
+  page,
+  { mask: mask => drawRectangle(mask, { ...place, fill: { linear: ["#fff", "#000"] } }) },
+  group => drawImage(group, logo, place),
 );
 ```
 
@@ -391,9 +395,9 @@ A hidden layer is still in the file, and everyone can show it again. `flattenLay
 the rest a part of the pages, without layers:
 
 ```ts
-import { flattenLayers } from "kradat";
+import { flattenLayers, getLayer } from "kradat";
 
-const prices = pdf.layers.get("Prices");
+const prices = getLayer(pdf, "Prices");
 
 if (prices) {
   prices.visible = false;
@@ -427,7 +431,7 @@ const rows = [
   ],
 ];
 
-page.drawTable(rows, {
+drawTable(page, rows, {
   x: 40,
   y: 40,
   width: 300,
@@ -456,7 +460,8 @@ Numbers are as JavaScript writes them. `Intl.NumberFormat` makes `"1,234.50"` of
 `head` is a list of rows too, so it can have groups of columns:
 
 ```ts
-page.drawTable(
+drawTable(
+  page,
   [
     [{ text: "North", rowSpan: 2, verticalAlign: "middle" }, "Chiang Mai", 120, 135],
     ["Lamphun", 64, 60],
@@ -486,16 +491,17 @@ A cell with `draw` can have everything that you can draw on a page. Positions co
 space that it has. The row gets as high as the drawing:
 
 ```ts
-page.drawTable(
+drawTable(
+  page,
   [
-    [{ draw: cell => cell.drawImage(logo, { x: 0, y: 0, width: 40 }) }, "Drinking water"],
+    [{ draw: cell => drawImage(cell, logo, { x: 0, y: 0, width: 40 }) }, "Drinking water"],
     [
       {
         draw: (cell, width) => {
           const bar = { x: 0, y: 0, height: 6, radius: 3 };
 
-          cell.drawRectangle({ ...bar, width, fill: "#eee" });
-          cell.drawRectangle({ ...bar, width: width * 0.7, fill: "#06c" });
+          drawRectangle(cell, { ...bar, width, fill: "#eee" });
+          drawRectangle(cell, { ...bar, width: width * 0.7, fill: "#06c" });
         },
       },
       "70 % of the cups are sold",
@@ -517,10 +523,10 @@ each page has the head again:
 
 ```ts
 const options = { x: 40, y: 40, width: 515, height: 700, head: [["Item", "Count", "Amount"]] };
-let { rest } = page.drawTable(manyRows, options);
+let { rest } = drawTable(page, manyRows, options);
 
 while (rest) {
-  ({ rest } = pdf.addPage().drawTable(rest, options));
+  ({ rest } = drawTable(addPage(pdf), rest, options));
 }
 ```
 
@@ -536,7 +542,7 @@ else you want to put there. In TypeScript, options that have a name need their t
 This is a whole program for Bun and Node.js, which needs only a `logo.png`:
 
 ```ts
-import { PdfDocument } from "kradat";
+import { addPage, createPdf, drawImage, drawRectangle, drawTable, drawText, savePdf } from "kradat";
 import { readFileSync, writeFileSync } from "node:fs";
 
 const items = [
@@ -547,12 +553,12 @@ const items = [
 const money = new Intl.NumberFormat("en", { minimumFractionDigits: 2 });
 const bold = "Helvetica-Bold";
 
-const pdf = PdfDocument.create();
-const page = pdf.addPage({ size: "a4" });
+const pdf = createPdf();
+const page = addPage(pdf, { size: "a4" });
 
-page.drawImage(readFileSync("logo.png"), { x: 40, y: 40, height: 50 });
-page.drawText("Invoice INV-001", { x: 555, y: 40, font: bold, size: 22, align: "right" });
-page.drawText("Mali Jaidee\n12 River Road\nBangkok", { x: 40, y: 115 });
+drawImage(page, readFileSync("logo.png"), { x: 40, y: 40, height: 50 });
+drawText(page, "Invoice INV-001", { x: 555, y: 40, font: bold, size: 22, align: "right" });
+drawText(page, "Mali Jaidee\n12 River Road\nBangkok", { x: 40, y: 115 });
 
 const rows = items.map(({ name, count, price }) => [
   name,
@@ -562,7 +568,7 @@ const rows = items.map(({ name, count, price }) => [
 ]);
 
 // For more items than one page can have, go on with `table.rest` as above
-const table = page.drawTable(rows, {
+const table = drawTable(page, rows, {
   x: 40,
   y: 192,
   width: 515,
@@ -581,11 +587,11 @@ const table = page.drawTable(rows, {
 const y = 200 + table.height;
 const total = items.reduce((sum, { count, price }) => sum + count * price, 0);
 
-page.drawRectangle({ x: 350, y, width: 215, height: 30, radius: 4, fill: "#e6f4f1" });
-page.drawText("Total", { x: 360, y: y + 8, font: bold });
-page.drawText(money.format(total), { x: 555, y: y + 8, font: bold, align: "right" });
+drawRectangle(page, { x: 350, y, width: 215, height: 30, radius: 4, fill: "#e6f4f1" });
+drawText(page, "Total", { x: 360, y: y + 8, font: bold });
+drawText(page, money.format(total), { x: 555, y: y + 8, font: bold, align: "right" });
 
-writeFileSync("invoice.pdf", pdf.save());
+writeFileSync("invoice.pdf", savePdf(pdf));
 ```
 
 <img src="images/invoice.png" width="833" alt="The invoice that it makes">

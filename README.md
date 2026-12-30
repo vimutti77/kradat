@@ -34,22 +34,22 @@ Kradat takes the bytes of a file and gives bytes back.
 ### Create a document
 
 ```ts
-import { PdfDocument } from "kradat";
+import { addPage, createPdf, drawImage, drawText, savePdf } from "kradat";
 
-const pdf = PdfDocument.create();
-const page = pdf.addPage({ size: "a4" });
+const pdf = createPdf();
+const page = addPage(pdf, { size: "a4" });
 
-page.drawImage(logo, { x: 40, y: 40, height: 40 });
-page.drawText("Invoice", { x: 40, y: 110, font: "Helvetica-Bold", size: 24 });
+drawImage(page, logo, { x: 40, y: 40, height: 40 });
+drawText(page, "Invoice", { x: 40, y: 110, font: "Helvetica-Bold", size: 24 });
 
 // With a width, lines end between words
-page.drawText("Thank you for your order. Please pay within 30 days.", {
+drawText(page, "Thank you for your order. Please pay within 30 days.", {
   x: 40,
   y: 150,
   width: 200,
 });
 
-const bytes = pdf.save();
+const bytes = savePdf(pdf);
 ```
 
 For other letters than Latin ones,
@@ -61,41 +61,41 @@ For other letters than Latin ones,
 ### Change a file, such as to add page numbers
 
 ```ts
-const pdf = PdfDocument.load(file);
+const pdf = loadPdf(file);
 
 for (const [index, page] of pdf.pages.entries()) {
-  page.drawText(`Page ${index + 1} of ${pdf.pages.length}`, {
+  drawText(page, `Page ${index + 1} of ${pdf.pages.length}`, {
     x: page.width / 2,
     y: page.height - 30,
     align: "center",
   });
 }
 
-const bytes = pdf.save();
+const bytes = savePdf(pdf);
 ```
 
 ### Merge files
 
 ```ts
-const bytes = PdfDocument.merge([file, otherFile]).save();
+const bytes = savePdf(mergePdfs([file, otherFile]));
 ```
 
 ### Fill in a form
 
 ```ts
-const pdf = PdfDocument.load(formFile);
+const pdf = loadPdf(formFile);
 
-pdf.form.fill({ "customer.name": "Mali", delivery: "post", agree: true });
+fillForm(pdf, { "customer.name": "Mali", delivery: "post", agree: true });
 
-const bytes = pdf.save();
+const bytes = savePdf(pdf);
 ```
 
 ### Read the text
 
 ```ts
-import { PdfDocument, readText } from "kradat";
+import { loadPdf, readText } from "kradat";
 
-for (const page of PdfDocument.load(file).pages) {
+for (const page of loadPdf(file).pages) {
   console.log(readText(page).text);
 }
 ```
@@ -136,11 +136,11 @@ it, or only through its low-level objects.
 | Draw HTML                         | –       | –                | –                  | –                         | –                  | in browsers    |
 | PDF/A                             | ✓       | –                | –                  | ✓                         | ✓                  | –              |
 | Tags for screen readers           | ✓       | –                | –                  | –                         | ✓                  | –              |
-| Size in browsers, with fonts      | 151 KB  | 259 KB           | 502 KB             | 399 KB                    | 229 KB             | 131 KB         |
+| Size in browsers, with fonts      | 112 KB  | 259 KB           | 502 KB             | 399 KB                    | 229 KB             | 131 KB         |
 
 Compared in December 2026, with LibPDF 0.5.4, pdf-lib 1.17.1, @cantoo/pdf-lib 2.11.1, PDFKit 0.21.0 and jsPDF 4.2.1.
-The size is that of the code for writing with a font file, minified and compressed with gzip. Kradat needs 10 KB more to
-read text, and 28 KB more for images.
+The size is that of the code for writing with a font file, minified and compressed with gzip. Kradat needs 9 KB more to
+read text, and 29 KB more for images.
 With Kradat, signatures take `@kradat/sign`, PDF/A takes `@kradat/standards`, SVG files take `@kradat/svg`, WOFF2 fonts
 take `@kradat/woff2`, and Arabic takes `@kradat/plugin-harfbuzz`. Font files take one more package with the two pdf-libs.
 Is something wrong or out of date? [Tell us](https://github.com/vimutti77/kradat/issues).

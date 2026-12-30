@@ -1,11 +1,11 @@
 import { makeTrueType } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
-import { Font, PdfDocument } from "kradat";
+import { createPdf, layoutText, loadFont } from "kradat";
 
 import { thaiBreak, type ThaiBreakOptions } from "./index";
 
 /** Every letter is as wide as the size, but signs above and below them have no width */
-const font = Font.load(
+const font = loadFont(
   makeTrueType([
     { name: ".notdef", width: 1000 },
     ...Array.from("กขคงจชดตทนบปผฝพฟมยรลวศสหอะาเแโใไๆ์ิีึืุู่้็ั ()1234", chars => ({
@@ -17,9 +17,9 @@ const font = Font.load(
 
 /** The lines of a text, for a width of some letters */
 const linesOf = (text: string, width: number): string[] =>
-  PdfDocument.create({ plugins: [thaiBreak()] })
-    .layoutText(text, { font, size: 1, width })
-    .lines.map(line => line.text);
+  layoutText(createPdf({ plugins: [thaiBreak()] }), text, { font, size: 1, width }).lines.map(
+    line => line.text,
+  );
 
 const words = (text: string, options?: ThaiBreakOptions) => thaiBreak(options).findWords?.(text);
 

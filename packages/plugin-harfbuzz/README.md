@@ -12,18 +12,18 @@ npm install kradat @kradat/plugin-harfbuzz
 
 ```ts
 import { harfbuzz } from "@kradat/plugin-harfbuzz";
-import { Font, PdfDocument } from "kradat";
+import { addPage, createPdf, drawText, loadFont } from "kradat";
 
-const pdf = PdfDocument.create({ plugins: [await harfbuzz()] });
-const font = Font.load(fontFile);
+const pdf = createPdf({ plugins: [await harfbuzz()] });
+const font = loadFont(fontFile);
 
-pdf.addPage().drawText("مرحبا بالعالم", { x: 40, y: 40, width: 515, font });
+drawText(addPage(pdf), "مرحبا بالعالم", { x: 40, y: 40, width: 515, font });
 ```
 
 <img src="../../docs/images/more-languages.png" width="840" alt="Greetings in Arabic, Hebrew, Hindi, Bengali, Tamil, Khmer and Burmese">
 
 - The font has to have the letters. [Noto](https://fonts.google.com/noto) has free ones for almost every language.
-- `PdfDocument.load()` takes `plugins` as well, for text that you add to a file or fill into its form.
+- `loadPdf()` takes `plugins` as well, for text that you add to a file or fill into its form.
 - HarfBuzz is a part of this package, so there is no other file to load. It is WebAssembly, and makes an app about
   240 KB larger, or 180 KB when it is compressed.
 - A web page with a Content Security Policy has to allow it with `script-src 'wasm-unsafe-eval'`.

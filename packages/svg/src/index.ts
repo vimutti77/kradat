@@ -2,16 +2,19 @@ import {
   type Box,
   type Canvas,
   type Color,
+  drawGroup,
   type FontChoice,
   Matrix,
   PdfError,
   type Placement,
+  reportError,
+  reportWarning,
 } from "kradat";
 
 import { Painter } from "./draw";
-import { Svg } from "./svg-file";
+import { loadSvg, Svg } from "./svg-file";
 
-export { Svg } from "./svg-file";
+export { loadSvg, type Svg } from "./svg-file";
 
 export interface SvgOptions extends Placement {
   /**
@@ -31,7 +34,7 @@ export interface SvgOptions extends Placement {
  * `drawImage()`. For parts that cannot be drawn, such as shadows, there is a warning.
  *
  * @param canvas A page, a stamp, or what `drawGroup()` gives
- * @param file The bytes of the file, the text in it, or what `Svg.load()` has given
+ * @param file The bytes of the file, the text in it, or what `loadSvg()` has given
  *
  * @example
  * drawSvg(page, logo, { x: 40, y: 40, width: 120 });
@@ -65,7 +68,8 @@ export function drawSvg(
   };
 
   // The group is turned around its corner, which is where the caller has put it
-  canvas.drawGroup(
+  drawGroup(
+    canvas,
     {
       ...{ x, y, rotate, opacity, blend, alt },
       // Like other pictures, it says nothing to screen readers without words
@@ -78,7 +82,7 @@ export function drawSvg(
         Matrix.translate(box.x - x, box.y - y),
       );
 
-      group.drawGroup({ transform }, () => {
+      drawGroup(group, { transform }, () => {
         const painter = new Painter(
           canvas,
           svg,
@@ -93,7 +97,7 @@ export function drawSvg(
             throw error;
           }
 
-          canvas.report(error, ". It is drawn up to there");
+          reportError(canvas, error, ". It is drawn up to there");
         }
       });
     },
@@ -102,7 +106,8 @@ export function drawSvg(
   if (leftOut.size > 0) {
     const parts = Array.from(leftOut, ([name, value]) => (value ? `${name} "${value}"` : name));
 
-    canvas.warn(
+    reportWarning(
+      canvas,
       new PdfError(
         "unsupported",
         `An SVG file has parts that cannot be drawn: ${parts.join(", ")}`,
@@ -117,13 +122,13 @@ export function drawSvg(
 /** Read a file. Many come from users, so one that is damaged is no reason to stop. */
 function load(canvas: Canvas, file: string | Uint8Array | ArrayBuffer): Svg | undefined {
   try {
-    return Svg.load(file);
+    return loadSvg(file);
   } catch (error) {
     if (!(error instanceof PdfError)) {
       throw error;
     }
 
-    canvas.report(error, ". The picture is left out");
+    reportError(canvas, error, ". The picture is left out");
 
     return undefined;
   }

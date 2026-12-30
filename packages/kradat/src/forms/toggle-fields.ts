@@ -7,9 +7,10 @@ import { drawWidget } from "./widget-look";
 
 /** A field whose places are on or off. */
 abstract class ToggleField extends PdfField {
+  /** @internal */
   protected abstract readonly isRound: boolean;
 
-  /** The name of the state that a place has when it is on. "Off" is the only one with a meaning */
+  /** @internal The name of the state that a place has when it is on. "Off" is the only one with a meaning */
   protected stateOf(widget: PdfDict): string {
     const states = widget.dict("AP")?.dict("N")?.keys() ?? [];
     const current = widget.name("AS");
@@ -20,19 +21,19 @@ abstract class ToggleField extends PdfField {
     );
   }
 
-  /** States are often only numbers, and the real values are in a list of their own (12.7.4.2.3) */
+  /** @internal States are often only numbers, and the real values are in a list of their own (12.7.4.2.3) */
   protected optionOf(widget: PdfDict, index: number): string {
     const options = this.entry("Opt");
 
     return (Array.isArray(options) ? textOf(options[index]) : undefined) ?? this.stateOf(widget);
   }
 
-  /** The name to use if the file has none. */
+  /** @internal The name to use if the file has none. */
   protected usualState(_widget: PdfDict): string {
     return "Yes";
   }
 
-  /** The name of the state that the field has. */
+  /** @internal The name of the state that the field has. */
   protected get state(): string | undefined {
     const value = textOf(this.entry("V"));
 
@@ -50,7 +51,7 @@ abstract class ToggleField extends PdfField {
     return state;
   }
 
-  /** Switch on the places with a state, and all others off. */
+  /** @internal Switch on the places with a state, and all others off. */
   protected setState(state: string | undefined): void {
     this.form.change();
     this.dict.set("V", PdfName.of(state ?? "Off"));
@@ -143,10 +144,12 @@ export class PdfCheckbox extends ToggleField {
 export class PdfRadioGroup extends ToggleField {
   readonly type = "radio";
 
+  /** @internal */
   protected get isRound(): boolean {
     return this.has(Flag.radio);
   }
 
+  /** @internal */
   protected override usualState(widget: PdfDict): string {
     return String(this.node.widgets.indexOf(widget));
   }

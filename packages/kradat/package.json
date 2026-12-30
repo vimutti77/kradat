@@ -42,13 +42,17 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./internal": {
+      "types": "./dist/internal.d.ts",
+      "default": "./dist/internal.js"
+    },
     "./package.json": "./package.json"
   },
   "publishConfig": {
     "access": "public"
   },
   "scripts": {
-    "build": "bun build src/index.ts --outdir dist --target browser --packages external --define process.env.NODE_ENV=process.env.NODE_ENV --tsconfig-override ../../tsconfig.build.json --sourcemap=linked --dts"
+    "build": "bun build src/index.ts src/internal.ts --outdir dist --splitting --target browser --packages external --define process.env.NODE_ENV=process.env.NODE_ENV --tsconfig-override ../../tsconfig.build.json --sourcemap=linked --dts"
   },
   "engines": {
     "node": ">=22"

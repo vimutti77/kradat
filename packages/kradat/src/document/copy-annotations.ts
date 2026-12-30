@@ -1,7 +1,8 @@
 /** Copies what lies on pages from one document to another, with the form fields. */
 
 import { readDefaultAppearance } from "../annotations/default-appearance";
-import type { PdfForm } from "../forms/form";
+import { changeForm, drawCopied } from "../forms/fields";
+import type { Form } from "../forms/form";
 import type { FieldNode, FormObjects } from "../forms/form-objects";
 import type { ObjectCopier } from "../syntax/copy";
 import { deref, PdfDict, PdfName, type PdfRef, PdfString, type PdfValue } from "../syntax/values";
@@ -32,7 +33,7 @@ interface AnnotationCopy {
  */
 export function copyAnnotations(
   copies: readonly PageCopy[],
-  { source, target, copier }: { source: FormObjects; target: PdfForm; copier: ObjectCopier },
+  { source, target, copier }: { source: FormObjects; target: Form; copier: ObjectCopier },
   isComplete: boolean,
 ): Renamed[] {
   const nodes = source.nodes();
@@ -60,7 +61,7 @@ class AnnotationCopier {
 
   constructor(
     private readonly source: FormObjects,
-    private readonly target: PdfForm,
+    private readonly target: Form,
     private readonly copier: ObjectCopier,
   ) {}
 
@@ -186,7 +187,7 @@ class AnnotationCopier {
 
     if (!isLeftToViewer) {
       // Otherwise the viewer would draw them as well
-      target.change();
+      changeForm(target);
     }
 
     const form = target.objects.require();
@@ -241,7 +242,10 @@ class AnnotationCopier {
     if (isLeftToViewer && isFirst) {
       target.objects.isLeftToViewer = true;
     } else if (isLeftToViewer && !target.objects.isLeftToViewer) {
-      target.drawCopied(nodes.map(node => this.copyOf(node)));
+      drawCopied(
+        target,
+        nodes.map(node => this.copyOf(node)),
+      );
     }
 
     return nodes.flatMap(({ name, chain }) => {

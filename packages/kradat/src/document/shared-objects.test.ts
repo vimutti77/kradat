@@ -3,9 +3,19 @@
 import { bytesOf, makePdf, ONE_PAGE, streamSource, textOf } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 
+import { addTextField } from "../forms/add-field";
+import { flattenForm } from "../forms/flatten-form";
+import { getTextField } from "../forms/get-fields";
 import { deref, type PdfDict, PdfStream } from "../syntax/values";
 import { readText } from "../text/read-text";
-import { PdfDocument } from "./document";
+import { addPagesFrom } from "./add-pages-from";
+import { createPdf } from "./create";
+import type { PdfDocument } from "./document";
+import { drawPage } from "./draw-page";
+import { loadPdf } from "./load";
+import { mergePdfs } from "./merge";
+import { addPage } from "./pages";
+import { savePdf } from "./save";
 
 const LOGO = "/Subtype/Image/Width 2/Height 1/BitsPerComponent 8/ColorSpace[/ICCBased 10 0 R]";
 
@@ -43,11 +53,11 @@ function inCommon(pdf: PdfDocument): string[] {
 describe("What documents have in common", () => {
   // 300 invoices with the same logo were 43 MB, and are 0.3 now
   it("is only once in all pages that come from them", () => {
-    const pdf = PdfDocument.merge([1, 2, 3].map(id => invoice(id)));
+    const pdf = mergePdfs([1, 2, 3].map(id => invoice(id)));
 
-    pdf.addPagesFrom(PdfDocument.load(invoice(4)));
+    addPagesFrom(pdf, loadPdf(invoice(4)));
 
-    const saved = PdfDocument.load(pdf.save({ objectStreams: false }));
+    const saved = loadPdf(savePdf(pdf, { objectStreams: false }));
     const streams = saved.objects
       .numbers()
       .map(num => saved.objects.get(num))
@@ -68,11 +78,11 @@ describe("What documents have in common", () => {
   });
 
   it("is only once if pages are drawn like pictures", () => {
-    const pdf = PdfDocument.create();
-    const page = pdf.addPage();
+    const pdf = createPdf();
+    const page = addPage(pdf);
 
     for (const id of [1, 2]) {
-      page.drawPage(PdfDocument.load(invoice(id)).pages[0], { x: 0, y: id * 100 });
+      drawPage(page, loadPdf(invoice(id)).pages[0], { x: 0, y: id * 100 });
     }
 
     const logos = pdf.objects.numbers().filter(num => {
@@ -96,7 +106,7 @@ describe("What documents have in common", () => {
     ];
 
     for (const [same, changes] of cases) {
-      expect(inCommon(PdfDocument.merge([invoice(1), invoice(2, changes)]))).toEqual(same);
+      expect(inCommon(mergePdfs([invoice(1), invoice(2, changes)]))).toEqual(same);
     }
   });
 
@@ -104,7 +114,7 @@ describe("What documents have in common", () => {
     const font = (width: number) => ({
       5: `<</Type/Font/Subtype/TrueType/BaseFont/Sans/FirstChar 65/Widths[${width}]/FontDescriptor 6 0 R>>`,
     });
-    const pdf = PdfDocument.merge([500, 600, 500].map(width => invoice(1, font(width))));
+    const pdf = mergePdfs([500, 600, 500].map(width => invoice(1, font(width))));
     const fonts = pdf.pages.map(({ dict }) => dict.dict("Resources")?.dict("Font")?.dict("F"));
     const [one, two, three] = fonts.map(dict => dict?.raw("FontDescriptor"));
     const files = fonts.map(dict => dict?.dict("FontDescriptor")?.raw("FontFile2"));
@@ -126,7 +136,7 @@ describe("What documents have in common", () => {
     ];
 
     for (const changes of cases) {
-      const pdf = PdfDocument.merge([invoice(1, changes), invoice(2, changes)]);
+      const pdf = mergePdfs([invoice(1, changes), invoice(2, changes)]);
 
       expect(inCommon(pdf)).toEqual(["F"]);
     }
@@ -152,19 +162,19 @@ describe("What documents have in common", () => {
     ];
 
     for (const [same, changes] of cases) {
-      const pdf = PdfDocument.merge([invoice(1, changes), invoice(2, changes)]);
+      const pdf = mergePdfs([invoice(1, changes), invoice(2, changes)]);
 
       expect(inCommon(pdf)).toEqual(same);
     }
   });
 
   it("can be the look of a field, until one of them is filled in", () => {
-    const form = PdfDocument.create();
+    const form = createPdf();
     const place = { x: 10, y: 10, width: 100, height: 20 };
 
-    form.form.addTextField("name", { page: form.addPage(), ...place, value: "Anna" });
+    addTextField(form, "name", { page: addPage(form), ...place, value: "Anna" });
 
-    const pdf = PdfDocument.merge([form, form.save(), form.save()]);
+    const pdf = mergePdfs([form, savePdf(form), savePdf(form)]);
     const looks = () =>
       pdf.pages.map(({ dict }) => {
         const [widget] = dict.array("Annots") ?? [];
@@ -174,14 +184,14 @@ describe("What documents have in common", () => {
 
     // That of an open document is not compressed yet
     expect(new Set(looks().slice(1)).size).toBe(1);
-    pdf.form.textField("name").value = "Ben";
-    pdf.form.flatten();
+    getTextField(pdf, "name").value = "Ben";
+    flattenForm(pdf);
     expect(pdf.pages.map(page => readText(page).text)).toEqual(["Ben", "Anna", "Anna"]);
   });
 
   it("stays as it was if it changes in one of them later", () => {
-    const source = PdfDocument.load(invoice(1));
-    const pdf = PdfDocument.merge([source]);
+    const source = loadPdf(invoice(1));
+    const pdf = mergePdfs([source]);
     const logos = () =>
       pdf.pages.map(({ dict }) => {
         const logo = dict.dict("Resources")?.dict("XObject")?.stream("Logo");
@@ -190,7 +200,7 @@ describe("What documents have in common", () => {
       });
 
     (source.objects.get(8) as PdfStream).setData(bytesOf("source"));
-    pdf.addPagesFrom(PdfDocument.load(invoice(2)));
+    addPagesFrom(pdf, loadPdf(invoice(2)));
     expect(logos()).toEqual(["abcdef", "abcdef"]);
 
     // What the document has now counts, and not what it had
@@ -199,7 +209,7 @@ describe("What documents have in common", () => {
       ?.dict("XObject")
       ?.stream("Logo")
       ?.setData(bytesOf("target"));
-    pdf.addPagesFrom(PdfDocument.load(invoice(3)));
+    addPagesFrom(pdf, loadPdf(invoice(3)));
     expect(logos()).toEqual(["target", "target", "abcdef"]);
   });
 });

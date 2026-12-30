@@ -1,19 +1,13 @@
-import { PdfAnnotations } from "../annotations/annotations";
-import { Canvas, type DrawingTarget, type PlacedLink, type Placement } from "../graphics/canvas";
+import { addLink } from "../annotations/add-link";
+import type { PdfAnnotation } from "../annotations/annotation";
+import { Canvas, type DrawingTarget, type PlacedLink } from "../graphics/canvas";
 import { type Box, boxFromArray, boxToArray, intersect, Matrix } from "../graphics/matrix";
 import type { WalkOptions } from "../graphics/walk-content";
-import { PdfDict, PdfName, type PdfRef, PdfStream, type PdfValue } from "../syntax/values";
+import { PdfDict, PdfName, type PdfRef } from "../syntax/values";
 import { quadsOf } from "../text/page-text";
 import type { DocumentContext } from "./context";
-import { copyLayers, PdfLayers } from "./layers";
-import {
-  ownResources,
-  PageContent,
-  pageContent,
-  pageResources,
-  withoutMarks,
-  withoutMarksInside,
-} from "./page-content";
+import { layersOf } from "./layers";
+import { PageContent, pageContent, pageResources } from "./page-content";
 import { labelAt } from "./page-labels";
 import { sizeOf } from "./page-size";
 import type { PageEntry } from "./page-tree";
@@ -29,21 +23,22 @@ export type Rotation = 0 | 90 | 180 | 270;
  * what defines the page, and use the coordinates of PDF files, with y going up.
  */
 export class PdfPage extends Canvas {
-  /** Links and comments */
-  readonly annotations: PdfAnnotations;
-  private content: PageContent | undefined;
+  declare protected readonly kind: "page";
+  /** @internal What was drawn on it. Undefined if that is nothing */
+  content: PageContent | undefined;
   private back: Canvas | undefined;
-  /** This page as an object in documents that it was drawn in */
-  private forms = new WeakMap<DocumentContext, { ref: PdfRef; revision: number }>();
+  /** @internal The annotations as callers have them, so that each is always the same object */
+  readonly known = new WeakMap<PdfDict, PdfAnnotation>();
+  /** @internal This page as an object in documents that it was drawn in */
+  forms = new WeakMap<DocumentContext, { ref: PdfRef; revision: number }>();
 
   constructor(
     /** @internal */
-    override readonly context: DocumentContext,
+    context: DocumentContext,
     /** @internal */
     readonly entry: PageEntry,
   ) {
     super(context);
-    this.annotations = new PdfAnnotations(this);
   }
 
   /** To draw behind what the page has. */
@@ -51,7 +46,7 @@ export class PdfPage extends Canvas {
     return (this.back ??= new Background(this));
   }
 
-  /** The object of the page, for what this class does not cover. */
+  /** The object of the page, for what the functions do not cover. */
   get dict(): PdfDict {
     return this.entry.dict;
   }
@@ -63,9 +58,9 @@ export class PdfPage extends Canvas {
 
   /** The number that viewers show for the page, such as "iv". See `pageLabels` of the document. */
   get label(): string {
-    const { objects, pages } = this.context;
+    const { objects, list } = this.context;
 
-    return labelAt(objects.trailer.dict("Root"), pages().indexOf(this));
+    return labelAt(objects.trailer.dict("Root"), list.pages.indexOf(this));
   }
 
   /** Width as shown, after cropping and rotation. */
@@ -157,26 +152,6 @@ export class PdfPage extends Canvas {
     }
   }
 
-  /**
-   * Draw a page of this document or of another one, as it looks now. Links, form fields and other
-   * annotations do not come along. Gives the box that it takes.
-   *
-   * @param page The page to draw. Without a size, it is as large as it is itself
-   */
-  drawPage(page: PdfPage, placement: Placement): Box {
-    const { width, height } = page;
-
-    return this.drawObject(
-      {
-        ref: page.formIn(this.context),
-        width,
-        height,
-        toUnit: (page.matrix.inverse ?? Matrix.identity).then(Matrix.scale(1 / width, 1 / height)),
-      },
-      placement,
-    );
-  }
-
   /** @internal The content, also with what was drawn a moment ago */
   get shownContent(): Uint8Array {
     this.context.settle();
@@ -188,7 +163,9 @@ export class PdfPage extends Canvas {
   get walkOptions(): WalkOptions {
     const { context, entry } = this;
     const hidden = new Set(
-      [...(layersOf(context) ?? [])].filter(({ visible }) => !visible).map(({ ref }) => ref),
+      layersOf(context)
+        .filter(({ visible }) => !visible)
+        .map(({ ref }) => ref),
     );
 
     return {
@@ -199,51 +176,8 @@ export class PdfPage extends Canvas {
     };
   }
 
-  /** The page as a form XObject of a document (8.10). */
-  private formIn(target: DocumentContext): PdfRef {
-    const { context, entry } = this;
-
-    context.settle();
-
-    const known = this.forms.get(target);
-    // In the same document, changes of fonts and images need no new copy of the page
-    const revision = target === context ? (this.content?.revision ?? 0) : context.revision;
-
-    if (known?.revision === revision) {
-      return known.ref;
-    }
-
-    const copy =
-      target === context
-        ? <T extends PdfValue>(value: T) => value
-        : <T extends PdfValue>(value: T) => target.copierFrom(context).copy(value);
-    const from = pageResources(entry);
-    const resources = copy(target === context ? ownResources(entry) : from);
-    const content = pageContent(entry.dict);
-    const dict = new PdfDict({
-      Type: PdfName.of("XObject"),
-      Subtype: PdfName.of("Form"),
-      BBox: boxToArray(this.cropBox),
-      // The page can get this object among its own resources
-      Resources: target.tags ? withoutMarksInside(resources, from, target.objects) : resources,
-      Group: copy(entry.dict.get("Group") ?? null),
-    });
-    const ref = target.objects.add(
-      new PdfStream(dict, target.tags ? withoutMarks(content, from) : content),
-    );
-    const [layers, others] = [layersOf(context), layersOf(target)];
-
-    // The document says which ones are hidden, and not the content
-    if (layers && others && target !== context) {
-      copyLayers(layers, others, target.copierFrom(context));
-    }
-
-    this.forms.set(target, { ref, revision });
-
-    return ref;
-  }
-
-  protected target(): DrawingTarget {
+  /** @internal */
+  target(): DrawingTarget {
     return this.targetOn("front");
   }
 
@@ -253,7 +187,8 @@ export class PdfPage extends Canvas {
     const [corners] = quadsOf(box);
     const [a, b, c, d] = corners.map(corner => matrix.apply(corner));
 
-    const { dict } = this.annotations.addLink(
+    const { dict } = addLink(
+      this,
       isUpright ? matrix.applyToBox(box) : { quads: [[a, b, c, d]] },
       link,
       // Screen readers need words for a place
@@ -307,6 +242,8 @@ export class PdfPage extends Canvas {
 }
 
 class Background extends Canvas {
+  declare protected readonly kind: "background";
+
   constructor(private readonly page: PdfPage) {
     super(page.context);
   }
@@ -319,17 +256,11 @@ class Background extends Canvas {
     return this.page.height;
   }
 
-  protected target(): DrawingTarget {
+  target(): DrawingTarget {
     return this.page.targetOn("back");
   }
 
   addTextLink(link: PlacedLink): void {
     this.page.addTextLink(link);
   }
-}
-
-function layersOf(context: DocumentContext): PdfLayers | undefined {
-  const catalog = context.objects.trailer.dict("Root");
-
-  return catalog && new PdfLayers(context, catalog);
 }

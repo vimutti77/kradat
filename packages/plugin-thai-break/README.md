@@ -13,22 +13,22 @@ npm install kradat @kradat/plugin-thai-break
 
 ```ts
 import { thaiBreak } from "@kradat/plugin-thai-break";
-import { Font, PdfDocument } from "kradat";
+import { addPage, createPdf, drawText, loadFont } from "kradat";
 
-const pdf = PdfDocument.create({
+const pdf = createPdf({
   // Names that should stay on one line are in no dictionary
   plugins: [thaiBreak({ words: ["บางน้ำเปรี้ยว", "รัตนกาญจนาพร"] })],
 });
 
-pdf.addPage().drawText("สั่งครัวซองต์ไปส่งที่อำเภอบางน้ำเปรี้ยว", {
+drawText(addPage(pdf), "สั่งครัวซองต์ไปส่งที่อำเภอบางน้ำเปรี้ยว", {
   x: 40,
   y: 40,
   width: 120,
-  font: Font.load(fontFile),
+  font: loadFont(fontFile),
 });
 ```
 
-`PdfDocument.load()` takes `plugins` as well, for text that you add to a file or fill into its form.
+`loadPdf()` takes `plugins` as well, for text that you add to a file or fill into its form.
 
 ## License
 

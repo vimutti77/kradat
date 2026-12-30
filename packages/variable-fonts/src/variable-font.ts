@@ -1,15 +1,15 @@
 /** Makes a font file with only one of the looks of a variable font. */
 
+import { PdfError } from "kradat";
 import {
   Binary,
   ByteBuffer,
-  PdfError,
   subsetCff,
   TrueTypeFont,
   u16,
   u32,
   writeTables,
-} from "kradat";
+} from "kradat/internal";
 
 import { BoundingBox } from "./box";
 import { Cff2Outlines } from "./cff2";
@@ -29,7 +29,7 @@ import {
 import { varyFeatures, varyPositions } from "./vary-layout";
 import { WorkLimit } from "./work-limit";
 
-export interface VariableFontOptions {
+export interface StaticFontOptions {
   /** Which font of a collection (.ttc) to use. Defaults to 0, the first one */
   face?: number;
 }
@@ -71,20 +71,20 @@ const MAX_DEPTH = 32;
  */
 export const readAxes = (
   file: Uint8Array | ArrayBuffer,
-  options: VariableFontOptions = {},
+  options: StaticFontOptions = {},
 ): FontAxis[] => axesOf(read(file, options));
 
 /**
- * Make a font file that has only one look of a variable font, for `Font.load()`.
+ * Make a font file that has only one look of a variable font, for `loadFont()`.
  *
  * @param file The bytes of the font: TTF, OTF, TTC or WOFF
  * @param axes Such as `{ wght: 700 }` for bold letters. `readAxes()` tells what can be changed. What is
  * left out has its usual value
  */
-export function variableFont(
+export function createStaticFont(
   file: Uint8Array | ArrayBuffer,
   axes: AxisValues = {},
-  options: VariableFontOptions = {},
+  options: StaticFontOptions = {},
 ): Uint8Array<ArrayBuffer> {
   const font = read(file, options);
   const all = axesOf(font);
@@ -93,7 +93,7 @@ export function variableFont(
   return writeTables(new Look(font, all, values).tables());
 }
 
-function read(file: Uint8Array | ArrayBuffer, { face }: VariableFontOptions): TrueTypeFont {
+function read(file: Uint8Array | ArrayBuffer, { face }: StaticFontOptions): TrueTypeFont {
   // A copy, because numbers in it change
   const font = TrueTypeFont.read(new Uint8Array(file), face);
 
@@ -120,7 +120,7 @@ class Look {
   }
 
   tables(): Map<string, Uint8Array> {
-    const { font, axes, values, location, changed } = this;
+    const { font, axes, values, changed } = this;
     const isUsual = values.every((value, i) => value === axes[i].default);
     const name = isUsual ? font.name : nameAt(font, axes, values);
 

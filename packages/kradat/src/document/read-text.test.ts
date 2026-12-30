@@ -1,12 +1,17 @@
 import { bytesOf, makeTrueType } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 
-import { Font } from "../fonts/font";
+import { loadFont } from "../fonts/font";
+import { drawText, layoutText } from "../graphics/draw-text";
 import type { Point } from "../graphics/matrix";
 import { type DictEntries, PdfDict, PdfName, PdfStream, type PdfValue } from "../syntax/values";
 import { findText, readText } from "../text/read-text";
-import { PdfDocument } from "./document";
+import { createPdf } from "./create";
+import { addLayer } from "./layers";
+import { loadPdf } from "./load";
 import type { PdfPage } from "./page";
+import { addPage } from "./pages";
+import { savePdf } from "./save";
 
 const name = (text: string): PdfName => PdfName.of(text);
 const dict = (entries: DictEntries): PdfDict => new PdfDict(entries);
@@ -50,7 +55,7 @@ interface PageOptions {
 /** A page of 300 by 200 with some text operators. Their y goes up from the bottom */
 function pageOf(content: string, options: PageOptions = {}): PdfPage {
   const { font = fontOf(LETTERS), resources, size = { width: 300, height: 200 } } = options;
-  const page = PdfDocument.create().addPage({ size });
+  const page = addPage(createPdf(), { size });
 
   page.dict.set("Resources", dict({ Font: dict({ F: font }), ...resources }));
   page.dict.set("Contents", stream(content));
@@ -277,12 +282,12 @@ describe("positions", () => {
   });
 
   it("have what was drawn a moment ago", () => {
-    const pdf = PdfDocument.create();
-    const page = pdf.addPage();
+    const pdf = createPdf();
+    const page = addPage(pdf);
 
-    page.drawText("one", { x: 10, y: 10 });
+    drawText(page, "one", { x: 10, y: 10 });
     expect(readText(page).text).toBe("one");
-    page.drawText("two", { x: 10, y: 40 });
+    drawText(page, "two", { x: 10, y: 40 });
     expect(readText(page).text).toBe("one\ntwo");
   });
 
@@ -531,7 +536,7 @@ describe("from right to left", () => {
       const page = pageOf(`BT /F 10 Tf 1 0 0 1 10 100 Tm ${marked("אב", show("בא", chars))} ET`, {
         font: uneven,
       });
-      const [{ quads }] = readText(page).find("א");
+      const [{ quads }] = findText(page, "א");
 
       expect(rounded(quads[0]).map(([x]) => x)).toEqual([15, 25, 25, 15]);
     });
@@ -687,7 +692,7 @@ describe("Thai", () => {
   it("is read as it was drawn", () => {
     const text = "ปั๊มน้ำมัน ผู้ซื้อ";
     const chars = [...new Set(text)].filter(char => char !== " ");
-    const font = Font.load(
+    const font = loadFont(
       makeTrueType([
         { name: ".notdef", width: 500 },
         { name: "space", chars: " ", width: 250 },
@@ -701,12 +706,12 @@ describe("Thai", () => {
         { name: "aa", chars: "\u0e32", width: 400 },
       ]),
     );
-    const page = PdfDocument.create().addPage();
+    const page = addPage(createPdf());
 
-    page.drawText(text, { x: 20, y: 20, font });
+    drawText(page, text, { x: 20, y: 20, font });
     expect(readText(page).text).toBe(text);
     // What is drawn later is there as well, with the letters that the font has now
-    page.drawText("ซื้อปั๊ม", { x: 20, y: 60, font });
+    drawText(page, "ซื้อปั๊ม", { x: 20, y: 60, font });
     expect(readText(page).text).toBe(`${text}\nซื้อปั๊ม`);
   });
 });
@@ -771,9 +776,9 @@ describe("content", () => {
   });
 
   it("is left out in hidden layers", () => {
-    const pdf = PdfDocument.create();
-    const page = pdf.addPage();
-    const [on, off] = [pdf.layers.add("On"), pdf.layers.add("Off", { visible: false })];
+    const pdf = createPdf();
+    const page = addPage(pdf);
+    const [on, off] = [addLayer(pdf, "On"), addLayer(pdf, "Off", { visible: false })];
     const rule = (P: string) => dict({ Type: name("OCMD"), OCGs: [on.ref, off.ref], P: name(P) });
     const word = (y: number, text: string) => `BT /F 10 Tf ${at(10, y, text)} ET`;
 
@@ -802,9 +807,9 @@ describe("content", () => {
   });
 
   it("is left out where a rule about layers hides it", () => {
-    const pdf = PdfDocument.create();
-    const page = pdf.addPage();
-    const [on, off] = [pdf.layers.add("On"), pdf.layers.add("Off", { visible: false })];
+    const pdf = createPdf();
+    const page = addPage(pdf);
+    const [on, off] = [addLayer(pdf, "On"), addLayer(pdf, "Off", { visible: false })];
     const [and, or, not] = ["And", "Or", "Not"].map(name);
     const endless: PdfValue[] = [not];
     // Rules that have the same ones ten times. Each level took ten times as long
@@ -871,7 +876,7 @@ describe("content", () => {
       Encoding: dict({ Differences: [97, name("a"), name("b"), name("c")] }),
     });
     const content = "BT /F 0.2 Tf 1 0 0 1 10 100 Tm (a) Tj 1 0 0 1 16.8 100 Tm (bc) Tj ET";
-    const page = PdfDocument.create().addPage({ size: { width: 300, height: 200 } });
+    const page = addPage(createPdf(), { size: { width: 300, height: 200 } });
 
     page.dict.set("Resources", dict({ Font: dict({ F: font }) }));
     page.dict.set("Contents", stream(content));
@@ -911,7 +916,7 @@ describe("find()", () => {
     readText(pageOf(`BT /F 10 Tf ${content} ET`, { font: fontOf(chars) }));
 
   it("gives the places of a text", () => {
-    const matches = read(`${at(10, 100, "One and one")} ${at(10, 80, "alone")}`).find("one");
+    const matches = findText(read(`${at(10, 100, "One and one")} ${at(10, 80, "alone")}`), "one");
 
     expect(matches.map(({ text }) => text)).toEqual(["One", "one", "one"]);
     expect(matches.map(({ box }) => [box.x, box.width])).toEqual([
@@ -924,33 +929,33 @@ describe("find()", () => {
   it("can tell capital letters and words apart", () => {
     const text = read(`${at(10, 100, "One and one")} ${at(10, 80, "alone")}`);
 
-    expect(text.find("one", { matchCase: true })).toHaveLength(2);
-    expect(text.find("one", { wholeWords: true })).toHaveLength(2);
-    expect(text.find("one", { matchCase: true, wholeWords: true })).toHaveLength(1);
+    expect(findText(text, "one", { matchCase: true })).toHaveLength(2);
+    expect(findText(text, "one", { wholeWords: true })).toHaveLength(2);
+    expect(findText(text, "one", { matchCase: true, wholeWords: true })).toHaveLength(1);
   });
 
   it("goes on in the next line", () => {
     const text = read(
       `${at(10, 100, "the United")} ${at(10, 88, "States of Ameri-")} ${at(10, 76, "ca")}`,
     );
-    const [match] = text.find("united  states");
+    const [match] = findText(text, "united  states");
 
     expect(match.text).toBe("United\nStates");
     expect(match.quads).toHaveLength(2);
     expect(match.quads.map(([corner]) => corner.x)).toEqual([30, 10]);
-    expect(text.find("America")).toHaveLength(1);
-    expect(text.find("Ameri-")).toHaveLength(0);
+    expect(findText(text, "America")).toHaveLength(1);
+    expect(findText(text, "Ameri-")).toHaveLength(0);
   });
 
   it("does not care about how a character is written", () => {
     const chars = "\u201cit\u2019s\u201d \u2013\ufb01\u03a3\u03c2\u2206\u2126";
 
     for (const query of ['"it\'s"', 's" -', "fi", "\u03c3\u03a3", "\u03c2\u03c2", "\u0394\u03a9"]) {
-      expect(read(at(10, 100, chars, chars), chars).find(query)).toHaveLength(1);
+      expect(findText(read(at(10, 100, chars, chars), chars), query)).toHaveLength(1);
     }
 
     // Half of a glyph is found as all of it
-    expect(read(at(10, 100, chars, chars), chars).find("i\u03c3")[0].box.width).toBe(10);
+    expect(findText(read(at(10, 100, chars, chars), chars), "i\u03c3")[0].box.width).toBe(10);
   });
 
   it("takes regular expressions, which see the lines", () => {
@@ -958,26 +963,26 @@ describe("find()", () => {
     const pattern = /INV-(\d+)/y;
 
     pattern.lastIndex = 5;
-    expect(text.find(pattern).map(match => match.text)).toEqual(["INV-001", "INV-002"]);
+    expect(findText(text, pattern).map(match => match.text)).toEqual(["INV-001", "INV-002"]);
     expect(pattern.lastIndex).toBe(5);
-    expect(text.find(/^INV-002/m)).toHaveLength(1);
-    expect(text.find(/001\nINV/)[0].quads).toHaveLength(2);
-    expect(text.find(/inv/)).toHaveLength(0);
-    expect(text.find(/x*/)).toHaveLength(0);
+    expect(findText(text, /^INV-002/m)).toHaveLength(1);
+    expect(findText(text, /001\nINV/)[0].quads).toHaveLength(2);
+    expect(findText(text, /inv/)).toHaveLength(0);
+    expect(findText(text, /x*/)).toHaveLength(0);
   });
 
   it("finds nothing for nothing", () => {
-    expect(read(at(10, 100, "a b")).find("")).toEqual([]);
-    expect(read(at(10, 100, "a b")).find(" ")).toEqual([]);
-    expect(readText(pageOf("")).find("a")).toEqual([]);
+    expect(findText(read(at(10, 100, "a b")), "")).toEqual([]);
+    expect(findText(read(at(10, 100, "a b")), " ")).toEqual([]);
+    expect(findText(readText(pageOf("")), "a")).toEqual([]);
     expect(readText(pageOf("")).text).toBe("");
   });
 
   it("goes through all pages of a document", () => {
-    const pdf = PdfDocument.create();
+    const pdf = createPdf();
 
     for (const text of ["first page", "second", "last page"]) {
-      pdf.addPage().drawText(text, { x: 10, y: 10 });
+      drawText(addPage(pdf), text, { x: 10, y: 10 });
     }
 
     expect(findText(pdf, "PAGE").map(({ page }) => pdf.pages.indexOf(page))).toEqual([0, 2]);
@@ -986,16 +991,17 @@ describe("find()", () => {
 
 describe("text that was drawn", () => {
   it("is read back with its lines", () => {
-    const pdf = PdfDocument.create();
-    const page = pdf.addPage();
-    const layout = pdf.layoutText(
+    const pdf = createPdf();
+    const page = addPage(pdf);
+    const layout = layoutText(
+      pdf,
       "Text with several words, “quotes” and an AVATAR – to see that it stays the same. ".repeat(3),
       { width: 200, align: "justify" },
     );
 
-    page.drawText(layout, { x: 30, y: 40 });
+    drawText(page, layout, { x: 30, y: 40 });
 
-    const text = readText(PdfDocument.load(pdf.save()).pages[0]);
+    const text = readText(loadPdf(savePdf(pdf)).pages[0]);
 
     expect(text.lines.map(line => line.text)).toEqual(layout.lines.map(line => line.text.trim()));
     expect(text.lines[0].box.x).toBeCloseTo(30, 1);

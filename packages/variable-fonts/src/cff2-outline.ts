@@ -3,7 +3,7 @@
  * https://learn.microsoft.com/typography/opentype/spec/cff2charstr
  */
 
-import { ByteBuffer, u16 } from "kradat";
+import { ByteBuffer, u16 } from "kradat/internal";
 
 import { BoundingBox } from "./box";
 import { damaged } from "./errors";

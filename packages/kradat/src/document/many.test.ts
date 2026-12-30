@@ -6,12 +6,27 @@
 import { makePdf, makeTrueType, ONE_PAGE, streamSource } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 
-import type { PdfLink } from "../annotations/annotation";
-import { Font } from "../fonts/font";
+import { addLink } from "../annotations/add-link";
+import { getAnnotations, type PdfLink } from "../annotations/annotation";
+import { flattenAnnotations } from "../annotations/flatten-annotations";
+import { loadFont } from "../fonts/font";
+import { addTextField } from "../forms/add-field";
+import { getField, getFields } from "../forms/get-fields";
+import { removeField } from "../forms/remove-field";
+import { drawGroup } from "../graphics/draw-group";
+import { drawRectangle } from "../graphics/draw-shapes";
+import { drawText, layoutText } from "../graphics/draw-text";
 import type { TextContent, TextLayout } from "../graphics/text-layout";
 import { PdfDict, PdfName, PdfString } from "../syntax/values";
 import { readText, type ReadTextOptions } from "../text/read-text";
-import { PdfDocument } from "./document";
+import { addAttachment, getAttachment, getAttachments } from "./attachments";
+import { createPdf } from "./create";
+import type { PdfDocument } from "./document";
+import { flattenPdf } from "./flatten";
+import { loadPdf } from "./load";
+import { mergePdfs } from "./merge";
+import { addPage, removePage } from "./pages";
+import { savePdf } from "./save";
 
 const COLORS = ["#000", "#c00"] as const;
 
@@ -25,7 +40,7 @@ const numbers = (count: number): number[] => Array.from({ length: count }, (_, i
 
 /** The text of a very wide page */
 function readPage(content: string, options?: ReadTextOptions): string {
-  const pdf = PdfDocument.load(
+  const pdf = loadPdf(
     makePdf({
       objects: {
         ...ONE_PAGE,
@@ -39,10 +54,10 @@ function readPage(content: string, options?: ReadTextOptions): string {
 }
 
 function withPages(count: number): PdfDocument {
-  const pdf = PdfDocument.create();
+  const pdf = createPdf();
 
   for (let i = 0; i < count; i++) {
-    pdf.addPage();
+    addPage(pdf);
   }
 
   return pdf;
@@ -62,7 +77,7 @@ describe("many", () => {
     pdf.pageLabels = numbers(5000).map(from => ({ from, prefix: `${from}-` }));
 
     for (let i = 0; i < 3000; i++) {
-      pdf.addPage();
+      addPage(pdf);
     }
 
     expect(pdf.pages[7999].label).toBe("4999-3001");
@@ -79,14 +94,15 @@ describe("many", () => {
   it("files that have an attachment with the same name", () => {
     const invoice = withPages(1);
 
-    invoice.attachments.add("invoice.xml", new Uint8Array(10));
+    addAttachment(invoice, "invoice.xml", new Uint8Array(10));
 
-    const file = invoice.save();
-    const pdf = PdfDocument.merge(numbers(300).map(() => file));
-    const { attachments } = PdfDocument.load(pdf.save());
+    const file = savePdf(invoice);
+    const pdf = mergePdfs(numbers(300).map(() => file));
 
-    expect(attachments.size).toBe(300);
-    expect(attachments.has("invoice (300).xml")).toBe(true);
+    const again = loadPdf(savePdf(pdf));
+
+    expect(getAttachments(again).length).toBe(300);
+    expect(getAttachment(again, "invoice (300).xml")).toBeDefined();
   });
 
   it("form fields", () => {
@@ -94,24 +110,24 @@ describe("many", () => {
     const names = numbers(3000).map(i => `row${i % 1000}.${i}`);
 
     for (const [i, name] of names.entries()) {
-      pdf.form.addTextField(name, { page: pdf.pages[i % 40], ...place });
+      addTextField(pdf, name, { page: pdf.pages[i % 40], ...place });
     }
 
-    expect(pdf.form.size).toBe(3000);
+    expect(getFields(pdf).length).toBe(3000);
 
     for (const name of names.slice(0, 1500)) {
-      pdf.form.get(name)?.remove();
+      removeField(getField(pdf, name)!);
     }
 
-    pdf.removePage(0);
-    expect(pdf.form.size).toBe(1500 - 37);
-    pdf.flatten();
-    expect(pdf.form.size).toBe(0);
+    removePage(pdf.pages[0]);
+    expect(getFields(pdf).length).toBe(1500 - 37);
+    flattenPdf(pdf);
+    expect(getFields(pdf).length).toBe(0);
   });
 
   it("comments on a page", () => {
     const pdf = withPages(1);
-    const { annotations, dict } = pdf.pages[0];
+    const { dict } = pdf.pages[0];
 
     dict.set(
       "Annots",
@@ -125,9 +141,9 @@ describe("many", () => {
         ),
       ),
     );
-    expect(annotations.size).toBe(30_000);
-    expect(annotations.flatten()).toEqual([]);
-    expect(annotations.size).toBe(0);
+    expect(getAnnotations(pdf.pages[0]).length).toBe(30_000);
+    expect(flattenAnnotations(pdf.pages[0])).toEqual([]);
+    expect(getAnnotations(pdf.pages[0]).length).toBe(0);
   });
 
   it("transparent groups on a page", () => {
@@ -135,9 +151,9 @@ describe("many", () => {
     const [page] = pdf.pages;
 
     for (const x of numbers(30_000)) {
-      page.drawGroup({ opacity: 0.5 }, group => {
-        group.drawRectangle({ x, y: 0, width: 1, height: 1 });
-        group.drawRectangle({ x, y: 1, width: 1, height: 1 });
+      drawGroup(page, { opacity: 0.5 }, group => {
+        drawRectangle(group, { x, y: 0, width: 1, height: 1 });
+        drawRectangle(group, { x, y: 1, width: 1, height: 1 });
       });
     }
 
@@ -145,32 +161,32 @@ describe("many", () => {
   });
 
   it("pages of a long text", () => {
-    const pdf = PdfDocument.create();
+    const pdf = createPdf();
     const paragraph = "Some words that go on, and on. ".repeat(40);
     const text = Array.from({ length: 400 }, (_, i) => `${i} ${paragraph}`).join("\n");
     const options = { width: 500, size: 10 };
     const lines: string[] = [];
-    let { rest, lines: first } = pdf.layoutText(text, { ...options, height: 700 });
+    let { rest, lines: first } = layoutText(pdf, text, { ...options, height: 700 });
 
     lines.push(...first.map(line => line.text));
 
     while (rest) {
-      ({ rest, lines: first } = pdf.layoutText(rest, { ...options, height: 700 }));
+      ({ rest, lines: first } = layoutText(pdf, rest, { ...options, height: 700 }));
       lines.push(...first.map(line => line.text));
     }
 
-    expect(lines).toEqual(pdf.layoutText(text, options).lines.map(line => line.text));
+    expect(lines).toEqual(layoutText(pdf, text, options).lines.map(line => line.text));
   });
 
   // Such as a program whose words have colors
   it("parts of a text that look different", () => {
-    const pdf = PdfDocument.create();
+    const pdf = createPdf();
     const parts = numbers(50_000).map(i => ({ text: "word ", color: COLORS[i % 2] }));
     let rest: TextContent | undefined = parts;
     let count = 0;
 
     while (rest) {
-      const layout: TextLayout = pdf.layoutText(rest, { width: 500, height: 700 });
+      const layout: TextLayout = layoutText(pdf, rest, { width: 500, height: 700 });
 
       count += layout.lines.map(line => line.text).join("").length;
       ({ rest } = layout);
@@ -180,8 +196,8 @@ describe("many", () => {
   });
 
   it("lines of a text without any spaces", () => {
-    const pdf = PdfDocument.create();
-    const { lines } = pdf.layoutText("a".repeat(200_000), { width: 1 });
+    const pdf = createPdf();
+    const { lines } = layoutText(pdf, "a".repeat(200_000), { width: 1 });
 
     expect(lines).toHaveLength(200_000);
   });
@@ -190,7 +206,7 @@ describe("many", () => {
     const pdf = withPages(1);
     const value = `a${" ".repeat(200_000)}b`;
 
-    expect(pdf.form.addTextField("a", { page: pdf.pages[0], ...place, value }).value).toBe(value);
+    expect(addTextField(pdf, "a", { page: pdf.pages[0], ...place, value }).value).toBe(value);
   });
 
   it("columns of a table", () => {
@@ -256,21 +272,21 @@ describe("many", () => {
   it("signs on a letter", () => {
     const signs = "\u0301".repeat(50_000);
     const pdf = withPages(1);
-    const font = Font.load(
+    const font = loadFont(
       makeTrueType([{ width: 500 }, { chars: "a", width: 500 }, { chars: "\u0301", width: 0 }]),
     );
 
-    pdf.pages[0].drawText(`a${signs}`, { x: 10, y: 10, font });
-    expect(readText(PdfDocument.load(pdf.save()).pages[0]).text.normalize("NFD")).toBe(`a${signs}`);
+    drawText(pdf.pages[0], `a${signs}`, { x: 10, y: 10, font });
+    expect(readText(loadPdf(savePdf(pdf)).pages[0]).text.normalize("NFD")).toBe(`a${signs}`);
   });
 
   it("links in a text", () => {
-    const page = PdfDocument.create({ tagged: true }).addPage();
+    const page = addPage(createPdf({ tagged: true }));
     const content = numbers(8000).map(i => ({ text: `w${i} `, link: { url: `#${i}` } }));
 
-    page.drawText(content, { x: 0, y: 0, width: 500 });
+    drawText(page, content, { x: 0, y: 0, width: 500 });
 
-    expect(page.annotations.size).toBe(8000);
+    expect(getAnnotations(page).length).toBe(8000);
   });
 
   it("links to places with a name", () => {
@@ -289,11 +305,11 @@ describe("many", () => {
     const [page] = pdf.pages;
 
     for (const i of numbers(5000)) {
-      page.annotations.addLink(place, { page }).dict.set("Dest", name(i));
+      addLink(page, place, { page }).dict.set("Dest", name(i));
     }
 
-    const again = PdfDocument.load(pdf.save());
-    const links = [...again.pages[0].annotations] as PdfLink[];
+    const again = loadPdf(savePdf(pdf));
+    const links = getAnnotations(again.pages[0]) as PdfLink[];
 
     expect(links).toHaveLength(5000);
     expect(links.every((link, i) => link.destination?.page === again.pages[i % 10])).toBe(true);

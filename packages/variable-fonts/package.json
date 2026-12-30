@@ -46,10 +46,10 @@
     "build": "bun build src/index.ts --outdir dist --target browser --packages external --tsconfig-override ../../tsconfig.build.json --sourcemap=linked --dts"
   },
   "devDependencies": {
-    "kradat": "workspace:^"
+    "kradat": "workspace:*"
   },
   "peerDependencies": {
-    "kradat": "workspace:^"
+    "kradat": "workspace:*"
   },
   "engines": {
     "node": ">=22"

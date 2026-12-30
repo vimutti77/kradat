@@ -9,10 +9,10 @@ npm install kradat @kradat/svg
 
 ```ts
 import { drawSvg } from "@kradat/svg";
-import { PdfDocument } from "kradat";
+import { addPage, createPdf } from "kradat";
 
-const pdf = PdfDocument.create();
-const page = pdf.addPage();
+const pdf = createPdf();
+const page = addPage(pdf);
 
 drawSvg(page, svgFile, { x: 40, y: 40, width: 200 });
 ```
@@ -20,7 +20,7 @@ drawSvg(page, svgFile, { x: 40, y: 40, width: 200 });
 The file can be its bytes or the text in it. Without a `width` or a `height`, the drawing is as large as the file says,
 where 96 pixels are an inch. The function gives the box that it takes on the page.
 
-- **Often the same file?** Read it once with `Svg.load(file)`, and draw the result. On every page, such as a
+- **Often the same file?** Read it once with `loadSvg(file)`, and draw the result. On every page, such as a
   letterhead, draw it on [a stamp](../../docs/drawing.md#watermarks-logos-and-other-stamps), and the document has it
   only once.
 - **Screen readers** need words for a picture. In [documents with tags](../../docs/accessibility.md#pictures), give it

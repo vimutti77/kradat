@@ -1,7 +1,10 @@
 /** Takes parts of pages out of the document for good. */
 
-import { removeAll } from "../annotations/annotation";
+import { getAnnotations, removeAll } from "../annotations/annotation";
+import { formOf } from "../forms/form";
+import { removeFieldsAt } from "../forms/remove-field";
 import type { Color } from "../graphics/color";
+import { drawPath } from "../graphics/draw-shapes";
 import { boxFromArray, Matrix, type Point } from "../graphics/matrix";
 import { Region } from "../graphics/region";
 import { reportValue } from "../syntax/errors";
@@ -44,7 +47,7 @@ export function redact(
  * The same for one page.
  *
  * @param page The page that has the area
- * @param area A box, or what `find()` gives, or several of them
+ * @param area A box, or what `findText()` gives, or several of them
  *
  * @example
  * redact(page, { x: 400, y: 40, width: 150, height: 60 });
@@ -136,7 +139,7 @@ function redactPage(
   for (const [a, b, c, d] of quads) {
     const path = [a, b, c, d].map(({ x, y }) => `${x} ${y}`).join(" L ");
 
-    page.drawPath(`M ${path} Z`, { fill, ...(context.tags && { tag: "Artifact" as const }) });
+    drawPath(page, `M ${path} Z`, { fill, ...(context.tags && { tag: "Artifact" as const }) });
   }
 }
 
@@ -159,7 +162,7 @@ function isPlace(quad: Quad, context: PdfPage["context"]): boolean {
 
 /** Comments, links and form fields can say what was there. */
 function removeAnnotations(page: PdfPage, region: Region): void {
-  const { annotations, context, dict, matrix } = page;
+  const { context, dict, matrix } = page;
   const toPage = matrix.inverse ?? Matrix.identity;
   const isGone = (annotation: PdfDict): boolean => {
     const box = boxFromArray(annotation.numbers("Rect"));
@@ -178,7 +181,7 @@ function removeAnnotations(page: PdfPage, region: Region): void {
   // With the answers to them
   removeAll(
     page,
-    [...annotations].filter(({ dict: comment }) => isGone(comment)),
+    getAnnotations(page).filter(({ dict: comment }) => isGone(comment)),
   );
 
   const items = dict.array("Annots") ?? [];
@@ -190,7 +193,7 @@ function removeAnnotations(page: PdfPage, region: Region): void {
   );
 
   // All places of a field show the same value, so they all go
-  context.form.removeAt(widgets);
+  removeFieldsAt(formOf(context), widgets);
 
   if (widgets.size > 0) {
     // Damaged files can have some that do not belong to a field

@@ -1,4 +1,10 @@
-import type { ArchiveStandard, PdfDocument, PdfStandard, StandardCheck } from "kradat";
+import type { PdfDocument } from "kradat";
+import {
+  type ArchiveStandard,
+  claimStandards,
+  type PdfStandard,
+  type StandardCheck,
+} from "kradat/internal";
 
 import { ContentChecker } from "./pdf-a";
 import { TagChecker } from "./pdf-ua";
@@ -35,7 +41,7 @@ type OptionsFor<List extends StandardList> = StandardList extends List
  * that is a `PdfError` with the code `standard`, which lists all of it. In production, it is a
  * warning, and the document only says that it follows the standards of the result.
  *
- * `save()` looks again, because the document can have changed until then.
+ * `savePdf()` looks again, because the document can have changed until then.
  *
  * @param standards One kind of PDF/A, `PDF/UA-1`, or both. With an empty list, the document no
  * longer says that it follows any
@@ -79,5 +85,5 @@ export function verifyStandards<const List extends StandardList>(
     ];
   };
 
-  return pdf.claimStandards(standards, check);
+  return claimStandards(pdf, standards, check);
 }

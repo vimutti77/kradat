@@ -6,8 +6,11 @@
 import { PdfError } from "../syntax/errors";
 import type { ObjectStore } from "../syntax/store";
 import type { PdfDict } from "../syntax/values";
+import type { PdfDocument } from "./document";
 import type { PdfInfo } from "./info";
+import { readXmpProperties } from "./info-entries";
 import type { PageEntry } from "./page-tree";
+import { isUpdated } from "./save";
 import type { PropertySet, XmpProperty } from "./xmp";
 
 /** The kinds of PDF/A that Kradat can make */
@@ -27,7 +30,7 @@ const ACCESS: Omit<PropertySet, "values"> = {
   description: "PDF/UA Universal Accessibility Schema",
 };
 
-export const isArchive = (standard: string): boolean => standard.startsWith("PDF/A-");
+const isArchive = (standard: string): boolean => standard.startsWith("PDF/A-");
 
 /** What the rules of a standard are about */
 export interface CheckedDocument {
@@ -35,6 +38,8 @@ export interface CheckedDocument {
   catalog: PdfDict;
   info: PdfInfo;
   pages: readonly PageEntry[];
+  /** Read the properties that the metadata has for a namespace */
+  readProperties: (namespace: string) => Record<string, string>;
   /**
    * Say in the metadata what the properties are that programs have added. Gives those where that
    * cannot be said.
@@ -52,7 +57,7 @@ export type StandardCheck = (document: CheckedDocument, standard: PdfStandard) =
 /** What a file says that it follows, such as `PDF/A-1b`. */
 export function claimedStandards(info: PdfInfo): string[] {
   const archive = info.getXmp(PART);
-  const access = info.getProperties(ACCESS.namespace).part;
+  const access = info.xmp?.getAll(ACCESS.namespace).part;
 
   return [
     ...(archive ? [`PDF/A-${archive}${(info.getXmp(LEVEL) ?? "").toLowerCase()}`] : []),
@@ -60,8 +65,121 @@ export function claimedStandards(info: PdfInfo): string[] {
   ];
 }
 
+/**
+ * Say in the file which standards it follows: those that `check` finds nothing against. `savePdf()`
+ * asks it again, because the document can change until then. This is for `verifyStandards()` of
+ * `@kradat/standards`, which knows the rules.
+ *
+ * @returns Those that it says now
+ */
+export function claimStandards(
+  pdf: PdfDocument,
+  standards: readonly PdfStandard[],
+  check: StandardCheck,
+): PdfStandard[] {
+  pdf.context.settle();
+  // Otherwise nobody would look at pages that a damaged file has, but does not list
+  pdf.list.tree.repair();
+  pdf.followStandards = undefined;
+
+  const passed = checkStandards(
+    pdf,
+    standards,
+    check,
+    isUpdated(pdf),
+    "\nIt does not say that it is",
+  );
+
+  if (passed.length > 0) {
+    pdf.followStandards = incremental =>
+      checkStandards(
+        pdf,
+        passed,
+        check,
+        incremental,
+        "\nThe file was saved, but does not say that it is",
+      ).length > 0;
+  }
+
+  return [...passed];
+}
+
+/**
+ * Look which standards the document follows, and say that in its metadata.
+ *
+ * @param outcome What it means for the file if there are others
+ */
+function checkStandards(
+  pdf: PdfDocument,
+  standards: readonly PdfStandard[],
+  check: StandardCheck,
+  incremental: boolean,
+  outcome: string,
+): PdfStandard[] {
+  const { context, info, catalog, list } = pdf;
+  const document: CheckedDocument = {
+    ...{ catalog, info },
+    objects: context.objects,
+    pages: list.tree.entries,
+    readProperties: namespace => readXmpProperties(pdf, namespace),
+    describeProperties: () => info.describeProperties(),
+    takeUndescribed: () => context.tags?.takeUndescribed() ?? new Map(),
+    warn: message => context.warn(new PdfError("standard", message), [message]),
+  };
+  const broken: Array<{ standard: PdfStandard; problems: string[] }> = [];
+  const passed: PdfStandard[] = [];
+
+  for (const standard of new Set(standards)) {
+    const problems = [...problemsOfFile(pdf, standard, incremental), ...check(document, standard)];
+
+    if (problems.length > 0) {
+      broken.push({ standard, problems });
+    } else {
+      passed.push(standard);
+    }
+  }
+
+  if (broken.length > 0) {
+    const error = standardError(broken);
+
+    context.report(error, [error.message], outcome);
+  }
+
+  // Others would trust a file that says it, although it is not true
+  writeClaim(info, passed);
+
+  return passed;
+}
+
+/** What a standard does not allow in how the file is written, and not in what it has */
+function problemsOfFile(pdf: PdfDocument, standard: PdfStandard, incremental: boolean): string[] {
+  const { security, context } = pdf;
+  const problems: string[] = [];
+  const isForArchives = isArchive(standard);
+
+  if (security && isForArchives) {
+    problems.push("The document: it is protected. Remove that with unprotectPdf()");
+  } else if (security?.dict.number("R") === 6) {
+    problems.push('The document: its protection is newer than PDF/UA-1. Use "aes-128"');
+  } else if (security?.permissions.accessibility === false) {
+    problems.push("The document: its protection does not allow screen readers");
+  }
+
+  if (!incremental) {
+    if (isForArchives && pdf.isSigned && !pdf.isSigning) {
+      problems.push("The document: it is signed, and that ends when the file is written anew");
+    }
+  } else if (Number(pdf.version) > 1.7 || context.objects.source?.prefix.length) {
+    problems.push(
+      "The document: the file has to be written anew, with savePdf(pdf, { incremental: false })",
+    );
+  }
+
+  return problems;
+}
+
 /** Say which standards a document follows, and that it follows no others. */
-export function claimStandards(info: PdfInfo, standards: readonly PdfStandard[]): void {
+function writeClaim(info: PdfInfo, standards: readonly PdfStandard[]): void {
   if (standards.length === 0 && claimedStandards(info).length === 0) {
     return;
   }
@@ -82,7 +200,7 @@ export function claimStandards(info: PdfInfo, standards: readonly PdfStandard[])
 const MAX_LISTED = 20;
 
 /** An error that lists what each standard does not allow. */
-export function standardError(
+function standardError(
   broken: ReadonlyArray<{ standard: PdfStandard; problems: readonly string[] }>,
 ): PdfError {
   const lines = broken.flatMap(({ standard, problems }) => {

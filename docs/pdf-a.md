@@ -13,14 +13,14 @@ npm install kradat @kradat/standards
 
 ```ts
 import { verifyStandards } from "@kradat/standards";
-import { Font, PdfDocument } from "kradat";
+import { addPage, createPdf, drawText, loadFont, savePdf } from "kradat";
 
-const pdf = PdfDocument.create();
+const pdf = createPdf();
 
-pdf.addPage().drawText("Invoice 42", { x: 40, y: 40, font: Font.load(fontFile) });
+drawText(addPage(pdf), "Invoice 42", { x: 40, y: 40, font: loadFont(fontFile) });
 verifyStandards(pdf, ["PDF/A-3u"], { title: "Invoice 42" });
 
-const bytes = pdf.save();
+const bytes = savePdf(pdf);
 ```
 
 Call `verifyStandards()` when everything is drawn. It adds what the standard asks for. If there is something in the
@@ -32,7 +32,7 @@ you can save a file that everyone can open, but that **does not say that it is P
 office would be the first to notice. The result tells you:
 
 ```ts
-const pdf = PdfDocument.load(file, { onError: error => console.log(error.message) });
+const pdf = loadPdf(file, { onError: error => console.log(error.message) });
 const passed = verifyStandards(pdf, ["PDF/A-3u"]);
 
 if (!passed.includes("PDF/A-3u")) {
@@ -40,7 +40,7 @@ if (!passed.includes("PDF/A-3u")) {
 }
 ```
 
-What you draw after that can break a rule, too. So `save()` looks again, and the file never says too much.
+What you draw after that can break a rule, too. So `savePdf()` looks again, and the file never says too much.
 
 There are four that you can choose:
 
@@ -69,8 +69,8 @@ Such an invoice is a PDF/A-3 document with the same invoice as XML in it. The me
 ```ts
 const xml = new TextEncoder().encode("<rsm:CrossIndustryInvoice>…</rsm:CrossIndustryInvoice>");
 
-pdf.attachments.add("factur-x.xml", xml, { mimeType: "text/xml", relationship: "Alternative" });
-pdf.info.setProperties({
+addAttachment(pdf, "factur-x.xml", xml, { mimeType: "text/xml", relationship: "Alternative" });
+setXmpProperties(pdf, {
   namespace: "urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#",
   prefix: "fx",
   description: "Factur-X PDFA Extension Schema",
@@ -89,8 +89,8 @@ uses:
 ```ts
 const xml = new TextEncoder().encode("<rsm:TaxInvoice_CrossIndustryInvoice>…");
 
-pdf.attachments.add("ETDA-invoice.xml", xml, { mimeType: "text/xml", relationship: "Alternative" });
-pdf.info.setProperties({
+addAttachment(pdf, "ETDA-invoice.xml", xml, { mimeType: "text/xml", relationship: "Alternative" });
+setXmpProperties(pdf, {
   namespace: "urn:etda:uncefact:data:standard:Invoice_CrossIndustryInvoice:2#",
   prefix: "rsm",
   description: "Electronic Tax Invoice PDFA Extension Schema",
@@ -117,14 +117,14 @@ true.
 program that the file comes from has to make it anew.
 
 ```ts
-const pdf = PdfDocument.load(contractFile, {
+const pdf = loadPdf(contractFile, {
   onError: error => console.log(error.message),
 });
 
 console.log(pdf.standards);
 
 verifyStandards(pdf, ["PDF/A-2u"]);
-pdf.save({ incremental: false });
+savePdf(pdf, { incremental: false });
 ```
 
 If a file should no longer say anything, use an empty list: `verifyStandards(pdf, [])`.

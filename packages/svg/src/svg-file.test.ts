@@ -2,10 +2,10 @@ import { bytesOf } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 import { PdfError } from "kradat";
 
-import { fitInto, Svg } from "./svg-file";
+import { fitInto, loadSvg } from "./svg-file";
 
 const sizeOf = (attributes: string, css = ""): number[] => {
-  const { width, height } = Svg.load(`<svg ${attributes}><style>${css}</style></svg>`);
+  const { width, height } = loadSvg(`<svg ${attributes}><style>${css}</style></svg>`);
 
   return [width, height];
 };
@@ -16,7 +16,7 @@ describe("SVG files", () => {
     expect(sizeOf('width="2in" height="72pt"')).toEqual([144, 72]);
     expect(sizeOf('width="96" height="48"', "svg { width: 192px }")).toEqual([144, 36]);
 
-    const { width } = Svg.load(
+    const { width } = loadSvg(
       '<svg width="96" height="48"><style type="text/less">svg { width: 192px }</style></svg>',
     );
 
@@ -39,7 +39,7 @@ describe("SVG files", () => {
       `<?xml version="1.0" encoding="${encoding}"?><svg id="é"/>`;
     const wide = Array.from(`\ufeff${text("UTF-16")}`, char => char.charCodeAt(0));
     const idOf = (file: string | Uint8Array | ArrayBuffer): string | undefined =>
-      Svg.load(file).root.attributes.get("id");
+      loadSvg(file).root.attributes.get("id");
 
     expect(idOf(text("utf-8"))).toBe("é");
     expect(idOf(new TextEncoder().encode(text("utf-8")))).toBe("é");
@@ -55,7 +55,7 @@ describe("SVG files", () => {
       let error: unknown;
 
       try {
-        Svg.load(file);
+        loadSvg(file);
       } catch (thrown) {
         error = thrown;
       }
@@ -64,11 +64,11 @@ describe("SVG files", () => {
       expect((error as PdfError).code).toBe("invalid-file");
     }
 
-    expect(() => Svg.load(new Uint8Array([0x1f, 0x8b, 8, 0]))).toThrow("compressed");
+    expect(() => loadSvg(new Uint8Array([0x1f, 0x8b, 8, 0]))).toThrow("compressed");
   });
 
   it("have elements that others refer to", () => {
-    const svg = Svg.load('<svg><g id="a"/><a id="b c"/><rect id="a"/></svg>');
+    const svg = loadSvg('<svg><g id="a"/><a id="b c"/><rect id="a"/></svg>');
 
     expect(svg.find("#a")?.name).toBe("g");
     expect(svg.find("url(#a)")?.name).toBe("g");

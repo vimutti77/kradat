@@ -1,6 +1,6 @@
 import { makePdf, ONE_PAGE } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
-import { PdfDocument, PdfError } from "kradat";
+import { drawRectangle, loadPdf, type PdfDocument, PdfError, protectPdf, savePdf } from "kradat";
 
 import {
   answerAbout,
@@ -17,6 +17,7 @@ import {
   type Owner,
 } from "../fixtures/authority";
 import { octetString, oid, sequence, setOf, tagged } from "./asn1";
+import { isSameCertificate } from "./certificate";
 import { type CheckOptions, checkSignatures, type SignatureCheck } from "./check-signatures";
 import { Id } from "./cms";
 import { readStore } from "./document-store";
@@ -64,7 +65,7 @@ const server = await make("server", root, {
 });
 const trustedCertificates = [root.certificate];
 
-const load = (): PdfDocument => PdfDocument.load(makePdf({ objects: ONE_PAGE }));
+const load = (): PdfDocument => loadPdf(makePdf({ objects: ONE_PAGE }));
 
 /** What authorities answer, if nothing else is said */
 async function network(
@@ -125,7 +126,7 @@ describe("levels", () => {
     await sign(pdf, { signer, date: NOW, ...options });
 
     const store = readStore(pdf);
-    const found = await check(pdf.save(), { date });
+    const found = await check(savePdf(pdf), { date });
 
     return {
       hasEvidence: store.proofs.length > 0,
@@ -211,7 +212,7 @@ describe("levels", () => {
       "network: The document is signed, but the timestamp for all of it is missing: " +
         "The timestamp server does not answer with a timestamp",
     );
-    expect((await check(pdf.save())).map(({ isTrusted }) => isTrusted)).toEqual([true]);
+    expect((await check(savePdf(pdf))).map(({ isTrusted }) => isTrusted)).toEqual([true]);
   });
 
   it("send all requests as the caller wants", async () => {
@@ -235,7 +236,7 @@ describe("signing for a long term", () => {
   it("keeps certificates, and what authorities say about them", async () => {
     const { send, asked } = await network(NOW);
     const file = await signFor("B-LT", send);
-    const { certificates, proofs } = readStore(PdfDocument.load(file));
+    const { certificates, proofs } = readStore(loadPdf(file));
     const [found] = await check(file, { date: new Date("2027-12-01") });
 
     // The one of the office was not there, and was downloaded
@@ -343,7 +344,7 @@ describe("signing for a long term", () => {
       const certificates = [mali, other, office].map(({ certificate }) => certificate);
       const file = await signFor("B-LT", send, { signer: { ...mali, certificates } });
 
-      expect(readStore(PdfDocument.load(file)).certificates[1].equals(office.certificate)).toBe(
+      expect(isSameCertificate(readStore(loadPdf(file)).certificates[1], office.certificate)).toBe(
         true,
       );
     }
@@ -524,7 +525,7 @@ describe("extending signatures", () => {
       onError: ({ code, message }) => errors.push(`${code}: ${message}`),
     });
     const [unknown, extended, last] = await check(longer, { date: new Date("2027-12-01") });
-    const { certificates } = readStore(PdfDocument.load(longer));
+    const { certificates } = readStore(loadPdf(longer));
 
     expect(errors).toEqual([
       'invalid-use: The signature "Signature1" cannot be extended, because it cannot be trusted (unknown)',
@@ -586,7 +587,7 @@ describe("extending signatures", () => {
 
     // Anyone can say that it was there
     const stranger = await certify("stranger", { extensions: [...forTimestamps, neverRevoked] });
-    const byStranger = await addTimestamp(PdfDocument.load(file), clock(stranger, NOW));
+    const byStranger = await addTimestamp(loadPdf(file), clock(stranger, NOW));
     const attempt = () =>
       extendSignatures(byStranger, {
         trustedCertificates,
@@ -641,7 +642,7 @@ describe("extending signatures", () => {
       (await check(longer, { trustedCertificates: known })).map(({ isTrusted }) => isTrusted),
     ).toEqual([...[true, true]]);
     expect(asked).toEqual([]);
-    expect(PdfDocument.load(longer).catalog.has("DSS")).toBe(false);
+    expect(loadPdf(longer).catalog.has("DSS")).toBe(false);
   });
 
   it("does not mind later changes, and does not hide them", async () => {
@@ -649,9 +650,9 @@ describe("extending signatures", () => {
     const { send } = await network(NOW);
 
     await sign(pdf, { signer: complete, date: NOW, timestamp });
-    pdf.pages[0].drawRectangle({ x: 10, y: 10, width: 10, height: 10 });
+    drawRectangle(pdf.pages[0], { x: 10, y: 10, width: 10, height: 10 });
 
-    const longer = await extendSignatures(pdf.save({ incremental: true }), {
+    const longer = await extendSignatures(savePdf(pdf, { incremental: true }), {
       ...{ trustedCertificates, date: NOW, fetch: send },
     });
     const [found] = await check(longer);
@@ -665,7 +666,7 @@ describe("extending signatures", () => {
     const pdf = load();
     const { send } = await network(NOW);
 
-    pdf.protect({ userPassword: "secret" });
+    protectPdf(pdf, { userPassword: "secret" });
 
     const file = await sign(pdf, { signer: complete, date: NOW, timestamp });
     const password = "secret";

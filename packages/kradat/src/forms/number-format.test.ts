@@ -3,9 +3,12 @@
 import { makePdf, ONE_PAGE, textOf } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 
-import { PdfDocument } from "../document/document";
+import { loadPdf } from "../document/load";
+import { savePdf } from "../document/save";
 import { decodeStream } from "../syntax/filters";
 import { PdfStream } from "../syntax/values";
+import { fillForm, readFormValues } from "./fill-form";
+import { getField, getTextField } from "./get-fields";
 import { formatNumber } from "./number-format";
 
 const shown = (value: string, script: string) => formatNumber(value, script)?.text;
@@ -96,7 +99,7 @@ describe("The format of numbers", () => {
   it("is what a field shows, and not its value", () => {
     const widget = "/Type/Annot/Subtype/Widget/Rect[0 0 100 20]";
     const script = "/AA<</F<</S/JavaScript/JS(AFNumber_Format\\(2,0,1,0,'',true\\))>>>>";
-    const pdf = PdfDocument.load(
+    const pdf = loadPdf(
       makePdf({
         objects: {
           ...ONE_PAGE,
@@ -109,22 +112,22 @@ describe("The format of numbers", () => {
       }),
     );
     const contentOf = (name: string) => {
-      const look = pdf.form.get(name)?.places[0].dict.dict("AP")?.get("N");
+      const look = getField(pdf, name)?.places[0].dict.dict("AP")?.get("N");
 
       return look instanceof PdfStream ? textOf(decodeStream(look).data) : "";
     };
 
-    pdf.form.fill({ a: "-1234.5", b: "1234" });
-    pdf.save();
+    fillForm(pdf, { a: "-1234.5", b: "1234" });
+    savePdf(pdf);
 
-    expect(pdf.form.values).toEqual({ a: "-1234.5", b: "1234" });
+    expect(readFormValues(pdf)).toEqual({ a: "-1234.5", b: "1234" });
     expect(contentOf("a")).toContain("(1,234.50) Tj");
     expect(contentOf("a")).toContain("1 0 0 rg");
     // It is a password
     expect(contentOf("b")).toContain("(****) Tj");
 
-    pdf.form.textField("a").value = "none";
-    pdf.save();
+    getTextField(pdf, "a").value = "none";
+    savePdf(pdf);
     expect(contentOf("a")).toContain("(none) Tj");
     expect(contentOf("a")).toContain("0 g");
   });

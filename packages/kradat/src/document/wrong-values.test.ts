@@ -3,16 +3,45 @@
 import { makePng, textOf } from "@kradat/test-utils";
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 
-import type { PdfLink } from "../annotations/annotation";
+import {
+  addFileAnnotation,
+  addMarkup,
+  addNote,
+  addReply,
+  addStampAnnotation,
+  addTextBoxAnnotation,
+} from "../annotations/add-comments";
+import { addLink } from "../annotations/add-link";
+import {
+  addEllipseAnnotation,
+  addInkAnnotation,
+  addPolygonAnnotation,
+  addPolyLineAnnotation,
+  addRectangleAnnotation,
+} from "../annotations/add-shapes";
+import { getAnnotations, type PdfLink, removeAnnotation } from "../annotations/annotation";
+import { addButton, addTextField } from "../forms/add-field";
+import { setFieldStyle } from "../forms/field-look";
+import { getButton, getTextField } from "../forms/get-fields";
 import type { Canvas } from "../graphics/canvas";
-import type { Color } from "../graphics/color";
-import type { TableOptions, TableRow } from "../graphics/table";
+import { drawGroup } from "../graphics/draw-group";
+import { drawImage, drawStamp } from "../graphics/draw-image";
+import { drawEllipse, drawLine, drawPath, drawRectangle } from "../graphics/draw-shapes";
+import { drawText } from "../graphics/draw-text";
+import { createStamp } from "../graphics/stamp";
+import { drawTable, type TableOptions, type TableRow } from "../graphics/table";
 import { PdfError } from "../syntax/errors";
 import { decodeStream } from "../syntax/filters";
 import { readText } from "../text/read-text";
-import { PdfDocument } from "./document";
+import { addAttachment } from "./attachments";
+import { addBookmark, getBookmarks } from "./bookmarks";
+import { createPdf } from "./create";
+import type { PdfDocument } from "./document";
+import { loadPdf } from "./load";
 import type { PdfPage } from "./page";
 import { pageContent } from "./page-content";
+import { addPage } from "./pages";
+import { savePdf } from "./save";
 
 const BOX = { x: 10, y: 20, width: 30, height: 40 };
 const [FROM, TO] = [
@@ -37,21 +66,21 @@ interface Case {
 const COLORS: Case[] = [
   {
     name: "the text of a color",
-    draw: page => page.drawRectangle({ ...BOX, fill: "#zz" }),
+    draw: page => drawRectangle(page, { ...BOX, fill: "#zz" }),
     about: "Not a color: #zz",
     outcome: "It is black instead",
     instead: "0 0 0 rg",
   },
   {
     name: "the parts of a color",
-    draw: page => page.drawText("a", { x: 0, y: 0, color: { rgb: [255, -1, Number.NaN] } }),
+    draw: page => drawText(page, "a", { x: 0, y: 0, color: { rgb: [255, -1, Number.NaN] } }),
     about: "from 0 to 1, not 255, -1, NaN",
     outcome: "nearest ones",
     instead: "1 0 0 rg",
   },
   {
     name: "a color of a gradient",
-    draw: page => page.drawRectangle({ ...BOX, fill: { linear: ["#zz", "#fff"] } }),
+    draw: page => drawRectangle(page, { ...BOX, fill: { linear: ["#zz", "#fff"] } }),
     about: "Not a color: #zz",
     outcome: "It is black instead",
     instead: "/Sh1 sh",
@@ -61,21 +90,21 @@ const COLORS: Case[] = [
 const LINES: Case[] = [
   {
     name: "the width of a line",
-    draw: page => page.drawLine({ from: FROM, to: TO, strokeWidth: -1 }),
+    draw: page => drawLine(page, { from: FROM, to: TO, strokeWidth: -1 }),
     about: "cannot be -1 wide",
     outcome: "It is 1 wide instead",
     instead: "9 9 l",
   },
   {
     name: "the width of a line around an area",
-    draw: page => page.drawRectangle({ ...BOX, stroke: "#f00", strokeWidth: Number.NaN }),
+    draw: page => drawRectangle(page, { ...BOX, stroke: "#f00", strokeWidth: Number.NaN }),
     about: "cannot be NaN wide",
     outcome: "It is 1 wide instead",
     instead: "1 0 0 RG",
   },
   {
     name: "the dashes of a line",
-    draw: page => page.drawLine({ from: FROM, to: TO, dash: [Infinity, 1] }),
+    draw: page => drawLine(page, { from: FROM, to: TO, dash: [Infinity, 1] }),
     about: "Not lengths of dashes: Infinity, 1",
     outcome: "has no gaps",
     instead: "9 9 l",
@@ -85,7 +114,7 @@ const LINES: Case[] = [
 const PATTERNS_AND_OUTLINES: Case[] = [
   {
     name: "how far a corner goes",
-    draw: page => page.drawLine({ from: FROM, to: TO, miterLimit: 0 }),
+    draw: page => drawLine(page, { from: FROM, to: TO, miterLimit: 0 }),
     about: "is 1 or more, not 0",
     outcome: "It is 10 instead",
     instead: "9 9 l",
@@ -93,7 +122,7 @@ const PATTERNS_AND_OUTLINES: Case[] = [
   {
     name: "the size of what is repeated",
     draw: page =>
-      page.drawRectangle({
+      drawRectangle(page, {
         ...{ ...BOX, stroke: "#f00" },
         fill: { pattern: () => undefined, width: Infinity, height: 5 },
       }),
@@ -104,7 +133,7 @@ const PATTERNS_AND_OUTLINES: Case[] = [
   {
     name: "the line around letters",
     draw: page =>
-      page.drawText(["a", { text: "b", underline: true }], {
+      drawText(page, ["a", { text: "b", underline: true }], {
         ...{ x: 0, y: 0 },
         outline: { stroke: "#f00", strokeWidth: -1 },
       }),
@@ -114,7 +143,7 @@ const PATTERNS_AND_OUTLINES: Case[] = [
   },
   {
     name: "the color of the line around letters",
-    draw: page => page.drawText("a", { x: 0, y: 0, outline: { stroke: "#red" } }),
+    draw: page => drawText(page, "a", { x: 0, y: 0, outline: { stroke: "#red" } }),
     about: "Not a color: #red",
     outcome: "It is black instead",
     instead: "0 0 0 RG",
@@ -124,21 +153,21 @@ const PATTERNS_AND_OUTLINES: Case[] = [
 const TEXTS: Case[] = [
   {
     name: "the size of a text",
-    draw: page => page.drawText(["a", { text: "b", underline: true }], { x: 0, y: 0, size: 0 }),
+    draw: page => drawText(page, ["a", { text: "b", underline: true }], { x: 0, y: 0, size: 0 }),
     about: "has to be more than 0, not 0",
     outcome: "It is 12 instead",
     instead: "/F1 12 Tf",
   },
   {
     name: "the width of a text",
-    draw: page => page.drawText("a b", { x: 0, y: 0, width: -5 }),
+    draw: page => drawText(page, "a b", { x: 0, y: 0, width: -5 }),
     about: "has to be more than 0, not -5",
     outcome: "as long as they need",
     instead: "(a b) Tj",
   },
   {
     name: "the fonts of a text",
-    draw: page => page.drawText(["a", { text: "b", underline: true }], { x: 0, y: 0, font: [] }),
+    draw: page => drawText(page, ["a", { text: "b", underline: true }], { x: 0, y: 0, font: [] }),
     about: "The list of fonts is empty",
     outcome: "in Helvetica",
     instead: "/F1 12 Tf",
@@ -153,7 +182,7 @@ for (const [name, value] of [
   TEXTS.push({
     name: `the ${name} of a text`,
     draw: page =>
-      page.drawText(["a", { text: "b", underline: true }], { x: 0, y: 0, [name]: value }),
+      drawText(page, ["a", { text: "b", underline: true }], { x: 0, y: 0, [name]: value }),
     about: `The ${name} of text cannot be ${value}`,
     outcome: "as without it",
     instead: "(a) Tj",
@@ -163,11 +192,11 @@ for (const [name, value] of [
 TEXTS.push({
   name: "the height of a text on each page",
   draw: page => {
-    let { rest } = page.drawText("a\nb\nc", { x: 0, y: 0, height: 5 });
+    let { rest } = drawText(page, "a\nb\nc", { x: 0, y: 0, height: 5 });
 
     // There were new pages without an end
     while (rest) {
-      ({ rest } = page.drawText(rest, { x: 0, y: 0, height: 5 }));
+      ({ rest } = drawText(page, rest, { x: 0, y: 0, height: 5 }));
     }
   },
   about: "A height of 5 has no space for a line of the text",
@@ -181,7 +210,7 @@ const ROWS = [
 ];
 const table = (options: Partial<TableOptions>, rows: unknown = ROWS) => {
   return (page: PdfPage) =>
-    page.drawTable(rows as readonly TableRow[], { x: 10, y: 20, padding: 2, ...options });
+    drawTable(page, rows as readonly TableRow[], { x: 10, y: 20, padding: 2, ...options });
 };
 
 const TABLES: Case[] = [
@@ -323,7 +352,7 @@ const TABLES: Case[] = [
   {
     name: "a drawing in a cell",
     draw: table({}, [
-      ["d", { draw: (cell: Canvas) => cell.drawRectangle({ ...BOX, fill: "#zz" }) }],
+      ["d", { draw: (cell: Canvas) => drawRectangle(cell, { ...BOX, fill: "#zz" }) }],
     ]),
     about: "Not a color: #zz",
     outcome: "It is black instead",
@@ -334,21 +363,21 @@ const TABLES: Case[] = [
 const OTHERS: Case[] = [
   {
     name: "how much can be seen through it",
-    draw: page => page.drawRectangle({ ...BOX, opacity: -3 }),
+    draw: page => drawRectangle(page, { ...BOX, opacity: -3 }),
     about: "from 0 to 1, not -3",
     outcome: "It is 0 instead",
     instead: "/GS1 gs",
   },
   {
     name: "how much can be seen through a group",
-    draw: page => page.drawGroup({ opacity: Number.NaN }, () => page.drawRectangle(BOX)),
+    draw: page => drawGroup(page, { opacity: Number.NaN }, () => drawRectangle(page, BOX)),
     about: "from 0 to 1, not NaN",
     outcome: "It is 1 instead",
     instead: "/X1 Do",
   },
   {
     name: "the path of an SVG",
-    draw: page => page.drawPath("M 0 0 L 5 5 L 7", { stroke: "#000" }),
+    draw: page => drawPath(page, "M 0 0 L 5 5 L 7", { stroke: "#000" }),
     about: "Not a path as in SVG",
     outcome: "up to there",
     instead: "5 5 l",
@@ -356,14 +385,14 @@ const OTHERS: Case[] = [
   {
     // It is written once to know its size, and once more as a frame
     name: "the path of an SVG with a gradient",
-    draw: page => page.drawPath("M 0 0 L 5 5 L 7", { fill: RED_TO_BLUE, stroke: RED_TO_BLUE }),
+    draw: page => drawPath(page, "M 0 0 L 5 5 L 7", { fill: RED_TO_BLUE, stroke: RED_TO_BLUE }),
     about: "Not a path as in SVG",
     outcome: "up to there",
     instead: "5 5 l",
   },
   {
     name: "what a group shows, as a path",
-    draw: page => page.drawGroup({ clip: "M 0 0 L" }, () => page.drawRectangle(BOX)),
+    draw: page => drawGroup(page, { clip: "M 0 0 L" }, () => drawRectangle(page, BOX)),
     about: "Not a path as in SVG",
     outcome: "Nothing is cut off",
     instead: "10 20 30 40 re",
@@ -371,7 +400,7 @@ const OTHERS: Case[] = [
   {
     name: "what a group shows, as a box",
     draw: page =>
-      page.drawGroup({ clip: { ...BOX, x: Number.NaN } }, () => page.drawRectangle(BOX)),
+      drawGroup(page, { clip: { ...BOX, x: Number.NaN } }, () => drawRectangle(page, BOX)),
     about: "Not a position or size: NaN",
     outcome: "Nothing is cut off",
     instead: "10 20 30 40 re",
@@ -381,27 +410,28 @@ const OTHERS: Case[] = [
 const LEFT_OUT: Case[] = [
   {
     name: "the place of a shape",
-    draw: page => page.drawRectangle({ ...BOX, y: Number.NaN }),
+    draw: page => drawRectangle(page, { ...BOX, y: Number.NaN }),
     about: "Not a position or size: NaN",
     outcome: "left out",
   },
   {
     name: "the place of a text",
-    draw: page => page.drawText("a", { x: Number.NaN, y: 0, link: { url: "https://example.com" } }),
+    draw: page =>
+      drawText(page, "a", { x: Number.NaN, y: 0, link: { url: "https://example.com" } }),
     about: "Not a position or size: NaN",
     outcome: "left out",
   },
   {
     name: "the place of a stamp",
     draw: (page, pdf) =>
-      page.drawStamp(pdf.createStamp({ width: 10, height: 10 }), { x: 0, y: 0, width: Infinity }),
+      drawStamp(page, createStamp(pdf, { width: 10, height: 10 }), { x: 0, y: 0, width: Infinity }),
     about: "Not a position or size",
     outcome: "left out",
   },
   {
     name: "the size of a stamp that is distorted",
     draw: (page, pdf) =>
-      page.drawStamp(pdf.createStamp({ width: 10, height: 10 }), {
+      drawStamp(page, createStamp(pdf, { width: 10, height: 10 }), {
         ...{ ...BOX, width: Number.NaN, fit: "stretch" },
       }),
     about: "Not a position or size: NaN",
@@ -410,9 +440,9 @@ const LEFT_OUT: Case[] = [
   {
     name: "the place of a group",
     draw: page =>
-      page.drawGroup({ x: Number.NaN }, () => {
-        page.drawText("a", { x: 0, y: 0, link: { url: "https://example.com" } });
-        page.drawGroup({ opacity: 0.5 }, () => page.drawRectangle(BOX));
+      drawGroup(page, { x: Number.NaN }, () => {
+        drawText(page, "a", { x: 0, y: 0, link: { url: "https://example.com" } });
+        drawGroup(page, { opacity: 0.5 }, () => drawRectangle(page, BOX));
       }),
     about: "Not a position or size: NaN",
     outcome: "left out",
@@ -420,21 +450,21 @@ const LEFT_OUT: Case[] = [
   {
     // The error came in the middle of what the group writes, and the next drawings went on from there
     name: "the scale of a group",
-    draw: page => page.drawGroup({ scale: Infinity }, () => page.drawRectangle(BOX)),
+    draw: page => drawGroup(page, { scale: Infinity }, () => drawRectangle(page, BOX)),
     about: "Not a position or size",
     outcome: "left out",
   },
   {
     // It was a drawing that nobody could see, and nobody heard of
     name: "the scale of a path",
-    draw: page => page.drawPath("M 0 0 L 5 5", { scale: Number.NaN }),
+    draw: page => drawPath(page, "M 0 0 L 5 5", { scale: Number.NaN }),
     about: "Not a position or size: NaN",
     outcome: "left out",
   },
   {
     name: "the place of what is repeated",
     draw: page =>
-      page.drawRectangle({
+      drawRectangle(page, {
         ...BOX,
         fill: { pattern: () => undefined, width: 5, height: 5, x: Number.NaN },
       }),
@@ -443,19 +473,19 @@ const LEFT_OUT: Case[] = [
   },
   {
     name: "a circle without a radius",
-    draw: page => page.drawEllipse({ x: 0, y: 0, radiusX: 5 }),
+    draw: page => drawEllipse(page, { x: 0, y: 0, radiusX: 5 }),
     about: "needs a radius",
     outcome: "left out",
   },
   {
     name: "the file of an image",
-    draw: page => page.drawImage(DAMAGED, { x: 0, y: 0, width: 10 }),
+    draw: page => drawImage(page, DAMAGED, { x: 0, y: 0, width: 10 }),
     about: "no pixels",
     outcome: "The image is left out",
   },
   {
     name: "a file that is no image",
-    draw: page => page.drawImage(new Uint8Array(9), { x: 0, y: 0 }),
+    draw: page => drawImage(page, new Uint8Array(9), { x: 0, y: 0 }),
     about: "Not an image",
     outcome: "The image is left out",
   },
@@ -471,49 +501,48 @@ LEFT_OUT.push({
 const COMMENTS: Case[] = [
   {
     name: "the place of a note",
-    draw: page => page.annotations.addNote({ x: Number.NaN, y: 0, contents: "Here" }),
+    draw: page => addNote(page, { x: Number.NaN, y: 0, contents: "Here" }),
     about: "Not a position or size: NaN",
     outcome: "not added",
   },
   {
     name: "the place of a link",
-    draw: page =>
-      page.annotations.addLink({ ...BOX, height: Number.NaN }, { url: "https://example.com" }),
+    draw: page => addLink(page, { ...BOX, height: Number.NaN }, { url: "https://example.com" }),
     about: "Not a position or size: NaN",
     outcome: "not added",
   },
   {
     name: "a signature without a line",
-    draw: page => page.annotations.addInk([[]]),
+    draw: page => addInkAnnotation(page, [[]]),
     about: "no line with a point",
     outcome: "not added",
   },
   {
     name: "an area with two corners",
-    draw: page => page.annotations.addPolygon([FROM, TO]),
+    draw: page => addPolygonAnnotation(page, [FROM, TO]),
     about: "three corners",
     outcome: "not added",
   },
   {
     name: "a line with one point",
-    draw: page => page.annotations.addPolyLine([FROM], { end: "OpenArrow" }),
+    draw: page => addPolyLineAnnotation(page, [FROM], { end: "OpenArrow" }),
     about: "two points",
     outcome: "not added",
   },
   {
     name: "an ellipse without a radius",
-    draw: page => page.annotations.addEllipse({ x: 0, y: 0 }),
+    draw: page => addEllipseAnnotation(page, { x: 0, y: 0 }),
     about: "needs a radius",
     outcome: "not added",
   },
   {
     name: "an answer to a comment that is gone",
     draw: page => {
-      const note = page.annotations.addNote({ x: 0, y: 0, contents: "Here" });
+      const note = addNote(page, { x: 0, y: 0, contents: "Here" });
 
-      note.remove();
+      removeAnnotation(note);
 
-      return note.reply("Where?");
+      return addReply(note, "Where?");
     },
     about: "not on the page anymore",
     outcome: "not added",
@@ -542,7 +571,7 @@ const contentOf = (page: PdfPage): string[] =>
   textOf(pageContent(page.dict)).split("\n").filter(Boolean);
 
 /** The page after it was saved, which is where wrong numbers would be an error too */
-const saved = (pdf: PdfDocument): PdfPage => PdfDocument.load(pdf.save()).pages[0];
+const saved = (pdf: PdfDocument): PdfPage => loadPdf(savePdf(pdf)).pages[0];
 
 /** What each page has, and what is left of groups */
 const EMPTY = ["q", "1 0 0 -1 0 841.89 cm", "Q"];
@@ -552,8 +581,8 @@ describe("values that cannot be", () => {
     it(`are an error during development: ${name}`, () => {
       process.env.NODE_ENV = "development";
 
-      const pdf = PdfDocument.create();
-      const page = pdf.addPage();
+      const pdf = createPdf();
+      const page = addPage(pdf);
       let error: unknown;
 
       try {
@@ -565,7 +594,7 @@ describe("values that cannot be", () => {
       expect(error).toBeInstanceOf(PdfError);
       expect(String(error)).toContain(about);
       // Whoever catches it can go on
-      expect(page.annotations.size).toBe(0);
+      expect(getAnnotations(page).length).toBe(0);
 
       const content = contentOf(saved(pdf));
       const count = (operator: string) => content.filter(line => line === operator).length;
@@ -576,12 +605,12 @@ describe("values that cannot be", () => {
     it(`are a warning in production, and the rest is there: ${name}`, () => {
       process.env.NODE_ENV = "production";
 
-      const pdf = PdfDocument.create();
-      const page = pdf.addPage();
+      const pdf = createPdf();
+      const page = addPage(pdf);
 
       draw(page, pdf);
       draw(page, pdf);
-      page.drawText("After it", { x: 0, y: 0 });
+      drawText(page, "After it", { x: 0, y: 0 });
 
       expect(warnings).toHaveLength(1);
       expect(warnings[0]).toContain(about);
@@ -590,7 +619,7 @@ describe("values that cannot be", () => {
       const result = saved(pdf);
       const content = contentOf(result);
 
-      expect(result.annotations.size).toBe(0);
+      expect(getAnnotations(result).length).toBe(0);
       expect(content).toContain("(After it) Tj");
 
       if (instead) {
@@ -606,9 +635,9 @@ describe("values that cannot be", () => {
         process.env.NODE_ENV = mode;
 
         const seen: string[] = [];
-        const pdf = PdfDocument.create({ onError: error => seen.push(error.message) });
+        const pdf = createPdf({ onError: error => seen.push(error.message) });
 
-        draw(pdf.addPage(), pdf);
+        draw(addPage(pdf), pdf);
 
         expect([seen.length, warnings]).toEqual([1, []]);
         expect(seen[0]).toContain(about);
@@ -623,9 +652,9 @@ describe("dates that are none", () => {
   const wrong = new Date("yesterday");
   const written: Record<string, (pdf: PdfDocument, date: Date) => Date | undefined> = {
     "an attachment": (pdf, created) =>
-      pdf.attachments.add("a.txt", new Uint8Array(1), { created }).created,
+      addAttachment(pdf, "a.txt", new Uint8Array(1), { created }).created,
     "a file on a page": (pdf, modified) =>
-      pdf.addPage().annotations.addFile("a.txt", new Uint8Array(1), { x: 0, y: 0, modified }).file
+      addFileAnnotation(addPage(pdf), "a.txt", new Uint8Array(1), { x: 0, y: 0, modified }).file
         ?.modified,
   };
 
@@ -633,16 +662,17 @@ describe("dates that are none", () => {
     it(`are left out in production: ${name}`, () => {
       const right = new Date(Date.UTC(2026, 0, 2));
 
-      expect(() => write(PdfDocument.create(), wrong)).toThrow("Not a date");
+      expect(() => write(createPdf(), wrong)).toThrow("Not a date");
       process.env.NODE_ENV = "production";
-      expect(write(PdfDocument.create(), wrong)).toBeUndefined();
+      expect(write(createPdf(), wrong)).toBeUndefined();
       expect(warnings).toHaveLength(1);
-      expect(write(PdfDocument.create(), right)).toEqual(right);
+      expect(write(createPdf(), right)).toEqual(right);
     });
   }
 
   it("leave the date of the document as it was", () => {
-    const { info } = PdfDocument.create();
+    const again = createPdf();
+    const { info } = again;
     const date = new Date(Date.UTC(2026, 0, 2));
 
     info.modified = date;
@@ -660,23 +690,28 @@ describe("wrong values elsewhere", () => {
   const newPage = () => {
     process.env.NODE_ENV = "production";
 
-    const pdf = PdfDocument.create();
+    const pdf = createPdf();
 
-    return { pdf, page: pdf.addPage() };
+    return { pdf, page: addPage(pdf) };
   };
 
   it("have the nearest one in comments, in the file and in how they look", () => {
     const { pdf, page } = newPage();
-    const { annotations } = page;
 
-    annotations.addRectangle({
+    addRectangleAnnotation(page, {
       ...{ ...BOX, strokeWidth: -2, dash: [-1], opacity: 7 },
       stroke: "#red",
     });
-    annotations.addMarkup(BOX, { style: "highlight" as "Highlight", color: { gray: 3 } });
-    annotations.addTextBox("a", { ...BOX, size: -1, color: "#zz", fill: "#yy", strokeWidth: -7 });
+    addMarkup(page, BOX, { style: "highlight" as "Highlight", color: { gray: 3 } });
+    addTextBoxAnnotation(page, "a", {
+      ...BOX,
+      size: -1,
+      color: "#zz",
+      fill: "#yy",
+      strokeWidth: -7,
+    });
 
-    const [square, mark, text] = saved(pdf).annotations;
+    const [square, mark, text] = getAnnotations(saved(pdf));
     const lookOf = ({ dict }: typeof square) =>
       textOf(decodeStream(dict.dict("AP")!.stream("N")!).data);
 
@@ -697,7 +732,7 @@ describe("wrong values elsewhere", () => {
   it("are left out when text is read", () => {
     const { page } = newPage();
 
-    page.drawText("a", { x: 10, y: 10 });
+    drawText(page, "a", { x: 10, y: 10 });
 
     for (const searchEffortLimit of [-1, Number.NaN]) {
       expect(readText(page, { columns: { searchEffortLimit } }).text).toBe("a");
@@ -714,10 +749,10 @@ describe("wrong values elsewhere", () => {
     const { pdf, page } = newPage();
     const field = { ...{ page, ...BOX, value: "a", size: -4, strokeWidth: Number.NaN } };
 
-    pdf.form.addTextField("a", { ...field, fill: "#zz", stroke: "#yy", color: "#xx" });
-    pdf.form.textField("a").setStyle({ size: Infinity, color: { gray: -1 } });
+    addTextField(pdf, "a", { ...field, fill: "#zz", stroke: "#yy", color: "#xx" });
+    setFieldStyle(getTextField(pdf, "a"), { size: Infinity, color: { gray: -1 } });
 
-    const { dict } = PdfDocument.load(pdf.save()).form.textField("a");
+    const { dict } = getTextField(loadPdf(savePdf(pdf)), "a");
 
     expect(dict.dict("MK")?.numbers("BG")).toEqual([0, 0, 0]);
     expect(dict.dict("BS")?.number("W")).toBe(1);
@@ -730,14 +765,14 @@ describe("wrong values elsewhere", () => {
     const { pdf, page } = newPage();
     const wrong = Number.NaN;
 
-    page.annotations.addLink(BOX, { page, x: wrong, y: 40, zoom: Infinity });
-    pdf.bookmarks.add({ title: "One", page, ...BOX, height: wrong, fit: "FitR" });
-    pdf.form.addButton("b", { page, ...BOX, action: { page, y: wrong } });
+    addLink(page, BOX, { page, x: wrong, y: 40, zoom: Infinity });
+    addBookmark(pdf, { title: "One", page, ...BOX, height: wrong, fit: "FitR" });
+    addButton(pdf, "b", { page, ...BOX, action: { page, y: wrong } });
 
-    const file = PdfDocument.load(pdf.save());
-    const [link] = file.pages[0].annotations;
-    const [bookmark] = file.bookmarks;
-    const place = file.form.button("b").dict.dict("A")?.array("D");
+    const file = loadPdf(savePdf(pdf));
+    const [link] = getAnnotations(file.pages[0]);
+    const [bookmark] = getBookmarks(file);
+    const place = getButton(file, "b").dict.dict("A")?.array("D");
 
     expect((link as PdfLink).destination).toEqual({ page: file.pages[0], y: 40 });
     expect(bookmark.destination?.y).toBeCloseTo(20);
@@ -747,26 +782,26 @@ describe("wrong values elsewhere", () => {
     expect(warnings[0]).toContain("The x of a place cannot be NaN. It is as without it");
 
     process.env.NODE_ENV = "development";
-    expect(() => pdf.bookmarks.add({ title: "Two", page, y: wrong })).toThrow("The y of a place");
-    expect(pdf.bookmarks.children).toHaveLength(1);
+    expect(() => addBookmark(pdf, { title: "Two", page, y: wrong })).toThrow("The y of a place");
+    expect(getBookmarks(pdf)).toHaveLength(1);
   });
 
   it("are black for bookmarks", () => {
     const { pdf, page } = newPage();
 
-    pdf.bookmarks.add({ title: "One", page, color: "#zz" });
+    addBookmark(pdf, { title: "One", page, color: "#zz" });
 
-    expect([...PdfDocument.load(pdf.save()).bookmarks][0].color).toEqual({ rgb: [0, 0, 0] });
+    expect(getBookmarks(loadPdf(savePdf(pdf)))[0].color).toEqual({ rgb: [0, 0, 0] });
     expect(warnings).toHaveLength(1);
   });
 
   it("make a stamp that is empty, wherever it is drawn", () => {
     const { pdf, page } = newPage();
-    const stamp = pdf.createStamp({ width: Number.NaN, height: 5 });
+    const stamp = createStamp(pdf, { width: Number.NaN, height: 5 });
 
-    stamp.drawText("a", { x: 0, y: 0 });
-    page.drawStamp(stamp, { x: 0, y: 0, width: 5 });
-    page.annotations.addStamp(stamp, { x: 0, y: 0 });
+    drawText(stamp, "a", { x: 0, y: 0 });
+    drawStamp(page, stamp, { x: 0, y: 0, width: 5 });
+    addStampAnnotation(page, stamp, { x: 0, y: 0 });
     saved(pdf);
 
     expect(warnings[0]).toContain("A stamp cannot be NaN × 5");
@@ -776,7 +811,7 @@ describe("wrong values elsewhere", () => {
   it("give the space that an image would have taken", () => {
     const { page } = newPage();
     const draw = (size: { width?: number; height?: number }) =>
-      page.drawImage(DAMAGED, { x: 1, y: 2, ...size });
+      drawImage(page, DAMAGED, { x: 1, y: 2, ...size });
 
     expect(draw({ width: 5, height: 6 })).toEqual({ x: 1, y: 2, width: 5, height: 6 });
     expect(draw({ width: 5 })).toEqual({ x: 1, y: 2, width: 5, height: 5 });
@@ -796,9 +831,9 @@ describe("wrong values elsewhere", () => {
         },
       },
     };
-    const page = PdfDocument.create({ plugins: [plugin] }).addPage();
+    const page = addPage(createPdf({ plugins: [plugin] }));
 
-    page.drawImage(new Uint8Array(9), { x: 0, y: 0 });
+    drawImage(page, new Uint8Array(9), { x: 0, y: 0 });
 
     expect(warnings).toEqual([
       "kradat: The plugin webp cannot read an image: Out of bounds. The image is left out",
@@ -808,7 +843,7 @@ describe("wrong values elsewhere", () => {
   it("cut nothing off a group, and not all that is outside of half a path", () => {
     const { pdf, page } = newPage();
 
-    page.drawGroup({ clip: "M 0 0 L 5 0 L 5 5 L" }, () => page.drawRectangle(BOX));
+    drawGroup(page, { clip: "M 0 0 L 5 0 L 5 5 L" }, () => drawRectangle(page, BOX));
 
     expect(contentOf(saved(pdf))).not.toContain("W");
   });
@@ -817,8 +852,8 @@ describe("wrong values elsewhere", () => {
   it("are not there for a path that is empty, which draws nothing", () => {
     const { pdf, page } = newPage();
 
-    page.drawPath("", { fill: RED_TO_BLUE });
-    page.drawPath(" ", { stroke: "#f00" });
+    drawPath(page, "", { fill: RED_TO_BLUE });
+    drawPath(page, " ", { stroke: "#f00" });
 
     expect(contentOf(saved(pdf))).toEqual(EMPTY);
     expect(warnings).toEqual([]);
@@ -828,17 +863,17 @@ describe("wrong values elsewhere", () => {
     const { pdf, page } = newPage();
     let isCalled = false;
 
-    page.drawGroup({ x: Number.NaN }, () => {
+    drawGroup(page, { x: Number.NaN }, () => {
       isCalled = true;
     });
 
     expect(isCalled).toBe(true);
     expect(() =>
-      page.drawGroup({ x: Number.NaN }, () => {
+      drawGroup(page, { x: Number.NaN }, () => {
         throw new RangeError("mine");
       }),
     ).toThrow("mine");
-    page.drawRectangle(BOX);
+    drawRectangle(page, BOX);
     expect(contentOf(saved(pdf))).toContain("10 20 30 40 re");
   });
 });

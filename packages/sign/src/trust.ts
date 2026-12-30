@@ -3,7 +3,14 @@
 import { PdfError } from "kradat";
 
 import type { Asn1 } from "./asn1";
-import { type Certificate, comparable, type Extension, isTrue, simplify } from "./certificate";
+import {
+  type Certificate,
+  comparable,
+  type Extension,
+  isSameCertificate,
+  isTrue,
+  simplify,
+} from "./certificate";
 import { checkIssuer } from "./issuer";
 import type { Revocation } from "./revocation";
 
@@ -160,7 +167,7 @@ async function* pathsFrom(
   const { certificates } = path;
   const last = certificates[certificates.length - 1];
 
-  if (options.trustedCertificates.some(known => known.equals(last))) {
+  if (options.trustedCertificates.some(known => isSameCertificate(known, last))) {
     yield path;
 
     return;
@@ -169,7 +176,7 @@ async function* pathsFrom(
   for (const issuer of [...options.trustedCertificates, ...options.others]) {
     if (
       issuer.names.join() === last.issuerNames.join() &&
-      !certificates.some(known => known.equals(issuer)) &&
+      !certificates.some(known => isSameCertificate(known, issuer)) &&
       checks.count++ < MAX_CHECKS
     ) {
       const found = await checkIssuer(last, issuer);

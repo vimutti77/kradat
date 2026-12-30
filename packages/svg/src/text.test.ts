@@ -1,6 +1,6 @@
 import { makeTrueType } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
-import { Font } from "kradat";
+import { type Font, loadFont } from "kradat";
 
 import { drawn } from "./drawn";
 import type { SvgOptions } from "./index";
@@ -274,7 +274,7 @@ describe("Texts from the top to the bottom", () => {
   });
 
   it("stand upright in Chinese, Japanese and Korean", () => {
-    const font = Font.load(
+    const font = loadFont(
       makeTrueType([
         { name: ".notdef", width: 1000 },
         { name: "one", chars: "一", width: 1000 },
@@ -292,7 +292,7 @@ describe("Texts from the top to the bottom", () => {
 
 describe("Fonts", () => {
   const make = (chars: string): Font =>
-    Font.load(
+    loadFont(
       makeTrueType([
         { name: ".notdef", width: 500 },
         ...Array.from(chars, char => ({ name: `letter${char}`, chars: char, width: 500 })),

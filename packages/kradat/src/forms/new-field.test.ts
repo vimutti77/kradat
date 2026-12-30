@@ -3,20 +3,36 @@
 import { makeTrueType, textOf } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 
-import { PdfDocument } from "../document/document";
+import { createPdf } from "../document/create";
+import type { PdfDocument } from "../document/document";
+import { flattenPdf } from "../document/flatten";
+import { loadPdf } from "../document/load";
 import type { PdfPage } from "../document/page";
-import { Font } from "../fonts/font";
+import { addPage } from "../document/pages";
+import { savePdf } from "../document/save";
+import { loadFont } from "../fonts/font";
 import { decodeStream } from "../syntax/filters";
 import { readText } from "../text/read-text";
+import { addCheckbox, addDropdown, addListField, addRadioGroup, addTextField } from "./add-field";
 import type { PdfField } from "./field";
+import { readFormValues } from "./fill-form";
+import {
+  getDropdown,
+  getField,
+  getFields,
+  getListField,
+  getRadioGroup,
+  getTextField,
+} from "./get-fields";
 import type { TextFieldOptions } from "./new-field";
+import { removeField } from "./remove-field";
 
-const reload = (pdf: PdfDocument): PdfDocument => PdfDocument.load(pdf.save());
+const reload = (pdf: PdfDocument): PdfDocument => loadPdf(savePdf(pdf));
 
 function newPage(rotation: 0 | 90 = 0): { pdf: PdfDocument; page: PdfPage } {
-  const pdf = PdfDocument.create();
+  const pdf = createPdf();
 
-  return { pdf, page: pdf.addPage({ size: { width: 200, height: 100 }, rotation }) };
+  return { pdf, page: addPage(pdf, { size: { width: 200, height: 100 }, rotation }) };
 }
 
 const place = { x: 10, y: 20, width: 100, height: 20 };
@@ -24,7 +40,7 @@ const place = { x: 10, y: 20, width: 100, height: 20 };
 /** What draws a field, or one of its states */
 function contentOf(pdf: PdfDocument, field: PdfField, state?: string): string {
   // Fonts are complete only then
-  pdf.save();
+  savePdf(pdf);
 
   const looks = field.places[0].dict.dict("AP");
   const look = state === undefined ? looks?.stream("N") : looks?.dict("N")?.stream(state);
@@ -35,28 +51,27 @@ function contentOf(pdf: PdfDocument, field: PdfField, state?: string): string {
 describe("new fields", () => {
   it("have the same order as in the file, also after others were removed", () => {
     const { pdf, page } = newPage();
-    const { form } = pdf;
-    const names = () => [...form].map(({ name }) => name);
-    const add = (name: string) => form.addTextField(name, { page, ...place });
+    const names = () => getFields(pdf).map(({ name }) => name);
+    const add = (name: string) => addTextField(pdf, name, { page, ...place });
 
     add("a.x");
     add("b");
     // In the file, this comes before "b"
     add("a.y");
-    expect(form.size).toBe(3);
+    expect(getFields(pdf).length).toBe(3);
     expect(names()).toEqual(["a.x", "a.y", "b"]);
 
-    const removed = form.get("a.x");
+    const removed = getField(pdf, "a.x")!;
 
-    removed?.remove();
-    form.get("a.y")?.remove();
+    removeField(removed);
+    removeField(getField(pdf, "a.y")!);
     // Now that nothing is below it, the name is free
     add("a");
     // Another field has not become this one
-    removed?.remove();
+    removeField(removed);
     add("c.x");
     expect(names()).toEqual(["b", "a", "c.x"]);
-    expect([...reload(pdf).form].map(({ name }) => name)).toEqual(names());
+    expect(getFields(reload(pdf)).map(({ name }) => name)).toEqual(names());
     expect(() => add("a.x")).toThrow('has a field "a" already');
     expect(() => add("c")).toThrow('has a field "c.x" already');
     expect(names()).toHaveLength(3);
@@ -64,77 +79,78 @@ describe("new fields", () => {
 
   it("come back with their values, places and flags", () => {
     const { pdf, page } = newPage();
-    const { form } = pdf;
 
-    form.addTextField("name", {
+    addTextField(pdf, "name", {
       page,
       ...place,
       value: "Somchai",
       label: "Your name",
       required: true,
     });
-    form.addTextField("notes", { page, ...place, value: "a\nb", multiline: true, readOnly: true });
-    form.addCheckbox("agree", { page, ...place, value: true });
-    form.addRadioGroup("size", {
+    addTextField(pdf, "notes", { page, ...place, value: "a\nb", multiline: true, readOnly: true });
+    addCheckbox(pdf, "agree", { page, ...place, value: true });
+    addRadioGroup(pdf, "size", {
       options: [
         { page, ...place, value: "เล็ก" },
         { page, ...place, y: 50, value: "ใหญ่" },
       ],
       value: "ใหญ่",
     });
-    form.addDropdown("country", {
+    addDropdown(pdf, "country", {
       ...{ page, ...place, value: "TH", editable: true },
       options: [{ value: "TH", label: "Thailand" }, "Laos"],
     });
-    form.addListField("days", {
+    addListField(pdf, "days", {
       ...{ page, ...place, multiple: true },
       options: ["Mon", "Tue", "Wed"],
       value: ["Mon", "Wed"],
     });
 
-    const again = reload(pdf).form;
+    const again = reload(pdf);
 
-    expect(again.values).toEqual({
+    expect(readFormValues(again)).toEqual({
       ...{ name: "Somchai", notes: "a\nb", agree: true, size: "ใหญ่", country: "TH" },
       days: ["Mon", "Wed"],
     });
-    expect([...again].map(({ type }) => type).join(" ")).toBe(
-      "text text checkbox radio dropdown list",
-    );
-    expect(again.get("name")?.places[0].box).toEqual(place);
-    expect(again.get("name")?.label).toBe("Your name");
-    expect(again.get("name")?.required).toBe(true);
-    expect(again.textField("notes").multiline).toBe(true);
-    expect(again.textField("notes").readOnly).toBe(true);
-    expect(again.radioGroup("size").options).toEqual(["เล็ก", "ใหญ่"]);
-    expect(again.radioGroup("size").places.map(({ dict }) => dict.name("AS"))).toEqual([
+    expect(
+      getFields(again)
+        .map(({ type }) => type)
+        .join(" "),
+    ).toBe("text text checkbox radio dropdown list");
+    expect(getField(again, "name")?.places[0].box).toEqual(place);
+    expect(getField(again, "name")?.label).toBe("Your name");
+    expect(getField(again, "name")?.required).toBe(true);
+    expect(getTextField(again, "notes").multiline).toBe(true);
+    expect(getTextField(again, "notes").readOnly).toBe(true);
+    expect(getRadioGroup(again, "size").options).toEqual(["เล็ก", "ใหญ่"]);
+    expect(getRadioGroup(again, "size").places.map(({ dict }) => dict.name("AS"))).toEqual([
       "Off",
       "1",
     ]);
-    expect(again.dropdown("country").editable).toBe(true);
-    expect(again.dropdown("country").options[0]).toEqual({ value: "TH", label: "Thailand" });
-    expect(again.listField("days").multiple).toBe(true);
+    expect(getDropdown(again, "country").editable).toBe(true);
+    expect(getDropdown(again, "country").options[0]).toEqual({ value: "TH", label: "Thailand" });
+    expect(getListField(again, "days").multiple).toBe(true);
   });
 
   it("are below others if their names have dots", () => {
     const { pdf, page } = newPage();
 
-    pdf.form.addTextField("address.city", { page, ...place, value: "Trang" });
-    pdf.form.addTextField("address.home.street", { page, ...place });
-    pdf.form.addTextField("name", { page, ...place });
+    addTextField(pdf, "address.city", { page, ...place, value: "Trang" });
+    addTextField(pdf, "address.home.street", { page, ...place });
+    addTextField(pdf, "name", { page, ...place });
 
     const again = reload(pdf);
 
     expect(again.catalog.dict("AcroForm")?.array("Fields")).toHaveLength(2);
-    expect([...again.form].map(({ name }) => name)).toEqual([
+    expect(getFields(again).map(({ name }) => name)).toEqual([
       ...["address.city", "address.home.street", "name"],
     ]);
-    expect(again.form.textField("address.home.street").node.chain).toHaveLength(3);
+    expect(getTextField(again, "address.home.street").node.chain).toHaveLength(3);
   });
 
   it("look as the options say", () => {
     const { pdf, page } = newPage();
-    const field = pdf.form.addTextField("a", {
+    const field = addTextField(pdf, "a", {
       ...{ page, ...place, value: "Hi", size: 10, color: "#ff0000", align: "center" },
       ...{ fill: "#ffff00", stroke: "#0000ff", strokeWidth: 2, font: "Courier" },
     });
@@ -159,12 +175,12 @@ describe("new fields", () => {
     const { pdf, page } = newPage(90);
     const box = { x: 10, y: 20, width: 60, height: 20 };
 
-    pdf.form.addTextField("a", { page, ...box, value: "Upright", size: 10 });
+    addTextField(pdf, "a", { page, ...box, value: "Upright", size: 10 });
 
     const again = reload(pdf);
 
-    expect(again.form.textField("a").places[0].box).toEqual(box);
-    again.flatten();
+    expect(getTextField(again, "a").places[0].box).toEqual(box);
+    flattenPdf(again);
 
     const [line] = readText(reload(again).pages[0]).lines;
 
@@ -178,7 +194,7 @@ describe("new fields", () => {
     const { pdf, page } = newPage();
     const marks = ["check", "cross", "circle", "square", "diamond", "star"] as const;
     const codes = marks.map(mark => {
-      const field = pdf.form.addCheckbox(mark, { page, ...place, mark, value: true });
+      const field = addCheckbox(pdf, mark, { page, ...place, mark, value: true });
 
       expect(contentOf(pdf, field, "Yes").length).toBeGreaterThan(
         contentOf(pdf, field, "Off").length,
@@ -192,20 +208,20 @@ describe("new fields", () => {
 
   it("have cells for each character", () => {
     const { pdf, page } = newPage();
-    const field = pdf.form.addTextField("id", {
+    const field = addTextField(pdf, "id", {
       ...{ page, ...place, size: 10, stroke: "#000", maxLength: 4, comb: true, value: "123" },
     });
 
     expect(field.comb).toBe(true);
     // The lines between the cells
     expect(contentOf(pdf, field).match(/ 20 l\nS/g)).toHaveLength(3);
-    expect(() => pdf.form.addTextField("b", { page, ...place, comb: true })).toThrow(
+    expect(() => addTextField(pdf, "b", { page, ...place, comb: true })).toThrow(
       "A field with cells needs a maxLength",
     );
   });
 
   describe("with text from right to left", () => {
-    const font = Font.load(
+    const font = loadFont(
       makeTrueType([
         { name: ".notdef", width: 500 },
         ...Array.from("אבגדה12", chars => ({ chars, width: 1000 })),
@@ -215,8 +231,8 @@ describe("new fields", () => {
     const placesOf = (options: Partial<TextFieldOptions>) => {
       const { pdf, page } = newPage();
 
-      pdf.form.addTextField("a", { page, ...place, font, size: 10, ...options });
-      pdf.flatten();
+      addTextField(pdf, "a", { page, ...place, font, size: 10, ...options });
+      flattenPdf(pdf);
 
       const [{ glyphs }] = readText(reload(pdf).pages[0]).glyphLines;
 
@@ -247,7 +263,7 @@ describe("new fields", () => {
 
   it("can have a font for people who type something else", () => {
     const { pdf, page } = newPage();
-    const font = Font.load(
+    const font = loadFont(
       makeTrueType([
         { name: ".notdef", width: 500 },
         { chars: "ก", width: 600, box: [50, 0, 550, 500] },
@@ -256,22 +272,22 @@ describe("new fields", () => {
       { subset: false },
     );
 
-    pdf.form.addTextField("a", { page, ...place, font, value: "ก" });
+    addTextField(pdf, "a", { page, ...place, font, value: "ก" });
 
     // The next program finds it in the file, also for letters that nobody has used yet
     const again = reload(pdf);
 
-    again.form.textField("a").value = "ขก";
-    again.flatten();
+    getTextField(again, "a").value = "ขก";
+    flattenPdf(again);
     expect(readText(reload(again).pages[0]).text).toBe("ขก");
   });
 
   it("share a font, and find those of others", () => {
     const { pdf, page } = newPage();
 
-    pdf.form.addTextField("a", { page, ...place, value: "1" });
-    pdf.form.addTextField("b", { page, ...place, value: "1", font: "Helvetica" });
-    pdf.form.addTextField("c", { page, ...place, value: "1", font: "Times-Roman" });
+    addTextField(pdf, "a", { page, ...place, value: "1" });
+    addTextField(pdf, "b", { page, ...place, value: "1", font: "Helvetica" });
+    addTextField(pdf, "c", { page, ...place, value: "1", font: "Times-Roman" });
 
     const fonts = reload(pdf).catalog.dict("AcroForm")?.dict("DR")?.dict("Font");
 
@@ -283,50 +299,44 @@ describe("new fields", () => {
 describe("what new fields cannot be", () => {
   it("is something with a name that is taken, or none", () => {
     const { pdf, page } = newPage();
-    const { form } = pdf;
 
-    form.addTextField("a.b", { page, ...place });
+    addTextField(pdf, "a.b", { page, ...place });
 
     for (const name of ["a.b", "a", "a.b.c"]) {
-      expect(() => form.addTextField(name, { page, ...place })).toThrow(
+      expect(() => addTextField(pdf, name, { page, ...place })).toThrow(
         'The document has a field "a.b" already',
       );
     }
 
     for (const name of ["", "a.", ".a", "a..c"]) {
-      expect(() => form.addTextField(name, { page, ...place })).toThrow("Not a name for a field");
+      expect(() => addTextField(pdf, name, { page, ...place })).toThrow("Not a name for a field");
     }
 
-    form.addTextField("a.bc", { page, ...place });
-    expect(form.size).toBe(2);
+    addTextField(pdf, "a.bc", { page, ...place });
+    expect(getFields(pdf).length).toBe(2);
   });
 
   it("is on a page of another document, or without a size", () => {
     const { pdf, page } = newPage();
     const { page: other } = newPage();
 
-    expect(() => pdf.form.addTextField("a", { page: other, ...place })).toThrow(
-      "not in this document",
-    );
-    expect(() => pdf.form.addTextField("a", { page, ...place, width: 0 })).toThrow(
-      "cannot be 0 × 20",
-    );
-    expect(pdf.form.size).toBe(0);
+    expect(() => addTextField(pdf, "a", { page: other, ...place })).toThrow("not in this document");
+    expect(() => addTextField(pdf, "a", { page, ...place, width: 0 })).toThrow("cannot be 0 × 20");
+    expect(getFields(pdf).length).toBe(0);
     expect(pdf.catalog.has("AcroForm")).toBe(false);
   });
 
   it("leaves nothing behind if the value is wrong", () => {
     const { pdf, page } = newPage();
-    const { form } = pdf;
     const options = ["a", "b"];
 
-    expect(() => form.addTextField("a", { page, ...place, value: "ก" })).toThrow("no glyph for ก");
-    expect(() => form.addDropdown("a.b", { page, ...place, options, value: "c" })).toThrow(
+    expect(() => addTextField(pdf, "a", { page, ...place, value: "ก" })).toThrow("no glyph for ก");
+    expect(() => addDropdown(pdf, "a.b", { page, ...place, options, value: "c" })).toThrow(
       'has no option "c"',
     );
-    expect(() => form.addRadioGroup("a", { options: [] })).toThrow("need values that differ");
+    expect(() => addRadioGroup(pdf, "a", { options: [] })).toThrow("need values that differ");
     expect(() =>
-      form.addRadioGroup("a", {
+      addRadioGroup(pdf, "a", {
         options: [
           { page, ...place, value: "1" },
           { page, ...place, value: "1" },
@@ -334,7 +344,7 @@ describe("what new fields cannot be", () => {
       }),
     ).toThrow("need values that differ");
 
-    expect(form.size).toBe(0);
+    expect(getFields(pdf).length).toBe(0);
     expect(page.dict.has("Annots")).toBe(false);
     expect(reload(pdf).catalog.dict("AcroForm")?.array("Fields")).toEqual([]);
   });

@@ -1,6 +1,6 @@
 import { longTable } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
-import { Binary, u16 } from "kradat";
+import { Binary, u16 } from "kradat/internal";
 
 import { componentsOf } from "./components";
 import { type GlyphSource, readOutlines, type VariedGlyph, varyGlyph } from "./glyph-variations";

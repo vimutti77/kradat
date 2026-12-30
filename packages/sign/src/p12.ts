@@ -1,6 +1,7 @@
 /** Reads files with a key and its certificates: PKCS #12 (RFC 7292), as `.p12` or `.pfx`. */
 
-import { PdfError, sha1, sha256, sha384, sha512 } from "kradat";
+import { PdfError } from "kradat";
+import { sha1, sha256, sha384, sha512 } from "kradat/internal";
 
 import { Asn1, concat, sameBytes } from "./asn1";
 import { Certificate } from "./certificate";

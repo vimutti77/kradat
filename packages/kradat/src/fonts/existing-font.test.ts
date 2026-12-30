@@ -3,17 +3,17 @@
 import { makePdf, makeTrueType, ONE_PAGE, streamSource, textOf } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 
-import { PdfDocument } from "../document/document";
-import { layoutText } from "../graphics/text-layout";
+import { loadPdf } from "../document/load";
+import { layOut } from "../graphics/text-layout";
 import { PdfRef } from "../syntax/values";
-import { Font } from "./font";
+import { existingFont, findMissingLetters, type Font, getStandardFont } from "./font";
 
 const letter = (chars: string) =>
   ({ chars, width: 600, box: [0, 0, 500, 700] }) satisfies Parameters<typeof makeTrueType>[0][0];
 
 /** The font of object 10 in a document */
 function fontFrom(objects: Record<number, string>): Font | undefined {
-  const pdf = PdfDocument.load(
+  const pdf = loadPdf(
     makePdf({
       objects: {
         ...ONE_PAGE,
@@ -24,7 +24,7 @@ function fontFrom(objects: Record<number, string>): Font | undefined {
   );
   const font = pdf.catalog.raw("Font");
 
-  return font instanceof PdfRef ? Font.existing(font) : undefined;
+  return font instanceof PdfRef ? existingFont(font) : undefined;
 }
 
 describe("a font of a document", () => {
@@ -42,7 +42,7 @@ describe("a font of a document", () => {
     });
 
     expect(font?.name).toBe("Part");
-    expect(font?.missing("ABC")).toEqual(["B", "C"]);
+    expect(findMissingLetters(font!, "ABC")).toEqual(["B", "C"]);
   });
 
   it("writes codes of two bytes if the font has them", () => {
@@ -54,9 +54,9 @@ describe("a font of a document", () => {
       13: streamSource(`1 begincodespacerange <0000> <FFFF> endcodespacerange ${toUnicode}`),
     });
 
-    expect(font?.supports("ก")).toBe(true);
+    expect(findMissingLetters(font!, "ก").length === 0).toBe(true);
     // A code for several letters is none for the first of them
-    expect(font?.missing("fi")).toEqual(["f", "i"]);
+    expect(findMissingLetters(font!, "fi")).toEqual(["f", "i"]);
 
     const [glyph] = font?.shape("ก", {}) ?? [];
 
@@ -74,7 +74,7 @@ describe("a font of a document", () => {
       ),
     });
 
-    expect(font?.missing("سא")).toEqual(["س"]);
+    expect(findMissingLetters(font!, "سא")).toEqual(["س"]);
   });
 
   it("leaves letters that need a plugin to other fonts, but still has them", () => {
@@ -85,10 +85,10 @@ describe("a font of a document", () => {
         "1 begincodespacerange <0000> <FFFF> endcodespacerange 1 beginbfchar <0003> <0633> endbfchar",
       ),
     })!;
-    const lay = (stopsAtMissing: boolean) => layoutText("س", { font }, { stopsAtMissing });
+    const lay = (stopsAtMissing: boolean) => layOut("س", { font }, { stopsAtMissing });
 
     // A plugin can only use a font with a file
-    expect(font.missing("س")).toEqual(["س"]);
+    expect(findMissingLetters(font, "س")).toEqual(["س"]);
     expect(lay(false).lines[0].fragments[0].glyphs[0].glyph).not.toBe(0);
     expect(() => lay(true)).toThrow("It cannot use Arabic, so add a font from a file");
   });
@@ -98,14 +98,14 @@ describe("a font of a document", () => {
       10: "<</Type/Font/Subtype/Type1/BaseFont/Helvetica/Encoding<</Differences[65/B]>>>>",
     });
 
-    expect(font).toBe(Font.standard("Helvetica"));
+    expect(font).toBe(getStandardFont("Helvetica"));
   });
 
   it("writes from right to left", () => {
-    const glyphs = Font.standard("Helvetica").shape("a(b", {}, "rtl");
+    const glyphs = getStandardFont("Helvetica").shape("a(b", {}, "rtl");
 
     expect(glyphs.map(({ text }) => text)).toEqual(["b", "(", "a"]);
-    expect(glyphs[1].glyph).toBe(Font.standard("Helvetica").shape(")", {})[0].glyph);
+    expect(glyphs[1].glyph).toBe(getStandardFont("Helvetica").shape(")", {})[0].glyph);
   });
 
   it("is not one whose letters are drawings", () => {
