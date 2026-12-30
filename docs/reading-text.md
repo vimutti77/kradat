@@ -2,7 +2,7 @@
 
 ## All text of a page
 
-```ts
+```ts try=file
 import { loadPdf, readText } from "kradat";
 
 const pdf = loadPdf(file);
@@ -26,7 +26,7 @@ A PDF file only says where each letter is, and not what belongs together. So Kra
 both sides, it reads one column after the other, and with short texts, row by row. If you know what is on the page, you
 can say so:
 
-```ts
+```ts try=billPage
 // An invoice or a report: each row of the table is one line
 const { lines } = readText(page, { columns: false });
 ```
@@ -47,7 +47,7 @@ same. `findText()` reads pages in the usual way. To find something with other op
 
 `findText()` looks on all pages of a document, or on one page:
 
-```ts
+```ts try=bill
 import { drawRectangle, findText } from "kradat";
 
 for (const { page, text, box } of findText(pdf, "INV-001")) {
@@ -79,7 +79,7 @@ Instead of a box, you can give what `findText()` found, or a highlight that is o
 
 `readImages()` gives the images that a page shows, and `saveImage()` makes a file of one:
 
-```ts
+```ts try=billPage
 import { readImages, saveImage } from "kradat";
 import { writeFileSync } from "node:fs";
 

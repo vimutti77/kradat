@@ -85,3 +85,5 @@ jobs:
       - if: runner.os == 'macOS'
         run: sudo safaridriver --enable
       - run: bun run test:packages ${{ matrix.browsers }}
+      - run: bun run site
+      - run: bun run test:site ${{ matrix.browsers }}
