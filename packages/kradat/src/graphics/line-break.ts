@@ -160,6 +160,10 @@ function runsOf(text: string, finders: readonly WordFinder[]): Array<ScriptRun<W
   return runs;
 }
 
+/** The character in front of a place, which can take two units. Empty at the start of the text. */
+const charBefore = (text: string, end: number): string =>
+  text.slice(end - ((text.codePointAt(end - 2) ?? 0) > 0xffff ? 2 : 1), end);
+
 /**
  * Put pieces together where the rules allow no break.
  *
@@ -176,7 +180,9 @@ function joinPieces(runs: ReadonlyArray<{ pieces: string[]; areWords: boolean }>
     const before = joined.at(-1);
 
     if (before !== undefined) {
-      const [last, beforeLast = NOTHING] = Array.from(before.slice(-4), kindOf).reverse();
+      const lastChar = charBefore(before, before.length);
+      const last = kindOf(lastChar);
+      const beforeLast = kindOf(charBefore(before, before.length - lastChar.length));
       const next = kindOf(String.fromCodePoint(piece.codePointAt(0) ?? 0));
       const bothWords = isDivided || (last.needsDictionary && next.needsDictionary);
 
