@@ -94,7 +94,7 @@ describe("a file that says it follows a standard", () => {
   it("does not say it anymore with a password, if the standard does not allow one", () => {
     const pdf = open(`${THIRD} u:part="1"`);
 
-    protectPdf(pdf, { ownerPassword: "secret", algorithm: "aes-128" });
+    protectPdf(pdf, { permissions: { copy: false }, algorithm: "aes-128" });
     expect(claimsOf(savePdf(pdf))).toEqual(["PDF/UA-1"]);
     expect(warnings).toHaveLength(1);
     expect(warnings[0]).toContain("cannot be PDF/A-3u:\n- The document: it is protected");
