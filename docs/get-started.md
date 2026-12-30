@@ -21,8 +21,8 @@ import { writeFileSync } from "node:fs";
 const pdf = createPdf();
 const page = addPage(pdf);
 
-drawText(page, "Water bill", { x: 40, y: 40, font: "Helvetica-Bold", size: 24 });
-drawText(page, "Please pay $12.50 by January 31.", { x: 40, y: 80 });
+drawText(page, { text: "Water bill", x: 40, y: 40 }, { font: "Helvetica-Bold", size: 24 });
+drawText(page, { text: "Please pay $12.50 by January 31.", x: 40, y: 80 });
 
 writeFileSync("bill.pdf", savePdf(pdf));
 ```
@@ -42,7 +42,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 
 const pdf = loadPdf(readFileSync("bill.pdf"));
 
-drawText(pdf.pages[0], "Paid", { x: 40, y: 110, size: 24, color: "#0a5" });
+drawText(pdf.pages[0], { text: "Paid", x: 40, y: 110 }, { size: 24, color: "#0a5" });
 
 writeFileSync("paid.pdf", savePdf(pdf));
 ```
@@ -58,7 +58,7 @@ import { addPage, createPdf, drawText, savePdf } from "kradat";
 
 const pdf = createPdf();
 
-drawText(addPage(pdf), "Water bill", { x: 40, y: 40, size: 24 });
+drawText(addPage(pdf), { text: "Water bill", x: 40, y: 40 }, { size: 24 });
 
 const link = document.createElement("a");
 

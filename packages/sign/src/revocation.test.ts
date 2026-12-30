@@ -30,7 +30,11 @@ import {
 } from "../fixtures/authority";
 import { Asn1 } from "./asn1";
 import type { Certificate } from "./certificate";
-import { type CheckOptions, checkSignatures, type SignatureCheck } from "./check-signatures";
+import {
+  checkSignatures,
+  type CheckSignaturesOptions,
+  type SignatureCheck,
+} from "./check-signatures";
 import type { SendRequest } from "./online";
 import { sign } from "./sign";
 import { source } from "./web-crypto";
@@ -61,11 +65,11 @@ interface Store {
 async function check(
   owner: Owner,
   { answers = [], lists = [] }: Store = {},
-  options: CheckOptions & { between?: Owner[] } = {},
+  options: CheckSignaturesOptions & { between?: Owner[] } = {},
 ): Promise<SignatureCheck> {
   const { between = [], ...rest } = options;
   const certificates = [owner, ...between].map(({ certificate }) => certificate);
-  const pdf = loadPdf(await sign(load(), { signer: { ...owner, certificates } }));
+  const pdf = loadPdf(await sign(load(), { ...owner, certificates }));
   const add = (items: readonly Uint8Array[]) =>
     items.map(bytes => pdf.objects.add(new PdfStream(new PdfDict(), bytes)));
 
@@ -80,7 +84,7 @@ async function check(
   expect(found.isTrusted).toBe(found.trustProblem === undefined);
   expect(found.trustProblem === "revoked").toBe(found.revocation === "revoked");
   expect(found.isTrusted && found.revocation === "unknown").toBe(
-    rest.checkRevocation === "none" || rest.trustedCertificates?.[0] === owner.certificate,
+    rest.checkRevocation === false || rest.trustedCertificates?.[0] === owner.certificate,
   );
 
   return found;
@@ -292,16 +296,18 @@ describe("revoked certificates", () => {
 
   it("are looked for as the caller says", async () => {
     const revoked = [await answerAbout(owner.certificate, root, { revoked: BEFORE })];
-    const problemWith = async (store: Store, checkRevocation?: CheckOptions["checkRevocation"]) =>
-      (await check(owner, store, { checkRevocation })).trustProblem;
+    const problemWith = async (
+      store: Store,
+      checkRevocation?: CheckSignaturesOptions["checkRevocation"],
+    ) => (await check(owner, store, { checkRevocation })).trustProblem;
 
     // What nobody knows is not trusted, also if nobody was asked
     expect(await problemWith({})).toBe("revocation-unknown");
     expect(await problemWith({}, "offline")).toBe("revocation-unknown");
     expect(await problemWith({ answers: revoked }, "offline")).toBe("revoked");
     // The authority of a company has nobody to ask
-    expect(await problemWith({}, "none")).toBeUndefined();
-    expect(await problemWith({ answers: revoked }, "none")).toBeUndefined();
+    expect(await problemWith({}, false)).toBeUndefined();
+    expect(await problemWith({ answers: revoked }, false)).toBeUndefined();
   });
 
   it("matter for a server at the time of its timestamp", async () => {
@@ -314,7 +320,7 @@ describe("revoked certificates", () => {
 
       pdf.catalog.set("DSS", new PdfDict({ OCSPs: refs }));
 
-      const file = await sign(pdf, { signer: person, timestamp: clock(server, NOW) });
+      const file = await sign(pdf, person, { timestamp: clock(server, NOW) });
       const [found] = await checkSignatures(file, {
         ...{ trustedCertificates: [root.certificate], date: new Date("2027-06-01") },
       });
@@ -341,7 +347,7 @@ describe("revoked certificates", () => {
 
     pdf.catalog.set("DSS", new PdfDict({ OCSPs: answers }));
 
-    const file = await sign(pdf, { signer: mali, date: BEFORE });
+    const file = await sign(pdf, mali, { date: BEFORE });
     const [found] = await checkSignatures(file, {
       trustedCertificates: [root.certificate],
       date: NOW,
@@ -356,9 +362,9 @@ describe("revoked certificates", () => {
     const server = await certify("Clock", { issuer: root, extensions });
     const attributes = [saidBefore({ answers: [await answerAbout(server.certificate, root)] })];
     const timestamp = clock(server, NOW, { attributes });
-    const file = await sign(load(), { signer: mali, timestamp });
+    const file = await sign(load(), mali, { timestamp });
     const revoked = await answerAbout(server.certificate, root, { revoked: LATER, from: LATER });
-    const problemWith = async (checkRevocation: CheckOptions["checkRevocation"]) => {
+    const problemWith = async (checkRevocation: CheckSignaturesOptions["checkRevocation"]) => {
       const options = { trustedCertificates: [root.certificate], date: LATER, checkRevocation };
       const fetch = async () => new Response(source(revoked));
 
@@ -378,21 +384,18 @@ describe("revoked certificates", () => {
       saidBefore({ lists: [await listOf(root, [])] }),
     ];
 
-    await saveSignedPdf(
-      pdf,
-      {
-        size: 8000,
-        entries: { Type: PdfName.of("DocTimeStamp"), SubFilter: PdfName.of("ETSI.RFC3161") },
-      },
-      data => confirmDocument(server, NOW, data, { attributes: attributes.slice(0, 1) }),
-    );
+    await saveSignedPdf(pdf, {
+      size: 8000,
+      entries: { Type: PdfName.of("DocTimeStamp"), SubFilter: PdfName.of("ETSI.RFC3161") },
+      sign: data => confirmDocument(server, NOW, data, { attributes: attributes.slice(0, 1) }),
+    });
 
     const [own] = await checkSignatures(savePdf(pdf), {
       trustedCertificates: [root.certificate],
       date: NOW,
     });
     const timestamp = clock(server, NOW, { attributes: attributes.slice(1) });
-    const file = await sign(load(), { signer: mali, timestamp });
+    const file = await sign(load(), mali, { timestamp });
     const [found] = await checkSignatures(file, {
       trustedCertificates: [root.certificate],
       date: NOW,
@@ -425,8 +428,8 @@ describe("revoked certificates", () => {
     });
     const revoked = await answerAbout(owner.certificate, root, { revoked: NOW, from: LATER });
     const problemWith = async (timestamp?: Date) => {
-      const file = await sign(load(), {
-        ...{ signer: owner, date: BEFORE },
+      const file = await sign(load(), owner, {
+        date: BEFORE,
         timestamp: timestamp && clock(server, timestamp),
       });
       const [found] = await checkSignatures(file, {
@@ -561,9 +564,9 @@ describe("asking authorities", () => {
     const { asked, send } = serve({ [ANSWERS]: await answerAbout(owner.certificate, root) });
     const pdf = load();
 
-    await sign(pdf, { signer: owner });
+    await sign(pdf, owner);
 
-    const file = await sign(pdf, { signer: owner });
+    const file = await sign(pdf, owner);
     const found = await checkSignatures(file, {
       ...{ trustedCertificates: [root.certificate], date: NOW },
       ...online(send),

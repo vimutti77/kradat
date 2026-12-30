@@ -1,14 +1,14 @@
 import type { PdfPage } from "../document/page";
-import type { Drawable, Placement } from "../graphics/canvas";
+import type { Drawable, PictureOptions } from "../graphics/canvas";
 import { type Color, componentsOf } from "../graphics/color";
 import { drawGroup } from "../graphics/draw-group";
-import { drawObject, sizeFor } from "../graphics/draw-image";
+import { drawObject, type PlacedStamp, sizeFor } from "../graphics/draw-image";
 import { drawPath, drawRectangle } from "../graphics/draw-shapes";
-import { drawText } from "../graphics/draw-text";
+import { drawText, type PlacedText } from "../graphics/draw-text";
 import { firstColor } from "../graphics/gradient";
 import { type Box, boxAround, type Point } from "../graphics/matrix";
 import { layOut, type TextContent, type TextOptions } from "../graphics/text-layout";
-import { strokeOf } from "../graphics/values";
+import { checkPlace, strokeOf } from "../graphics/values";
 import { PdfError } from "../syntax/errors";
 import { PdfDict, PdfName, type PdfRef, toDict } from "../syntax/values";
 import { type Area, quadsOf } from "../text/page-text";
@@ -22,27 +22,31 @@ import {
 } from "./add-annotation";
 import { annotationOf, PdfAnnotation, PdfTextMarkup } from "./annotation";
 import { newAppearance } from "./appearance";
-import { type AttachOptions, newFile } from "./attached-file";
+import { type AddAttachmentOptions, type NamedFile, newFile } from "./attached-file";
 import { writeDefaultAppearance } from "./default-appearance";
 import { drawMarkup, markupColor, type MarkupStyle, markupStyleOf } from "./markup";
 import { scaleOf } from "./shapes";
 
-export interface MarkupOptions extends AnnotationOptions {
+export interface AddMarkupOptions extends AnnotationOptions {
   /** How to mark the text. Defaults to `Highlight` */
   style?: MarkupStyle;
   /** The color of the mark. Defaults to yellow for highlights, and to red for lines */
   color?: Color;
 }
 
-export interface NoteOptions extends AnnotationOptions, Point {
+/** The text of a note, and where to put its sign. */
+export interface PlacedNote extends Point {
   /** The text that viewers show for it */
   contents: string;
+}
+
+export interface AddNoteOptions extends Omit<AnnotationOptions, "contents"> {
   /** The color of the sign. Defaults to yellow */
   color?: Color;
 }
 
-export interface TextBoxAnnotationOptions
-  extends Omit<AnnotationOptions, "contents">, TextOptions, Point {
+export interface AddTextBoxAnnotationOptions
+  extends Omit<AnnotationOptions, "contents">, TextOptions {
   /** In points. Defaults to what the text needs */
   width?: number;
   /** In points. Defaults to what the text needs */
@@ -57,21 +61,23 @@ export interface TextBoxAnnotationOptions
   strokeWidth?: number;
 }
 
-/** How a file is put on a page. */
-export interface FileAnnotationOptions extends AnnotationOptions, AttachOptions, Point {
+/** A file, and where to put the sign for it. */
+export interface PlacedFile extends NamedFile, Point {}
+
+export interface AddFileAnnotationOptions extends AnnotationOptions, AddAttachmentOptions {
   /** The text that viewers show for it. Defaults to the `description`, or the name of the file */
   contents?: string;
   /** The color of the paper clip. Defaults to dark gray */
   color?: Color;
 }
 
-export interface ReplyOptions {
+export interface AddReplyOptions {
   /** Who wrote the answer */
   author?: string;
 }
 
-export interface StampAnnotationOptions
-  extends AnnotationOptions, Omit<Placement, "blend" | "rotate" | "opacity" | "tag" | "alt"> {}
+export interface AddStampAnnotationOptions
+  extends AnnotationOptions, Omit<PictureOptions, "blend" | "rotate" | "opacity" | "tag" | "alt"> {}
 
 /** Notes have the same size in all viewers */
 const NOTE_SIZE = 20;
@@ -83,7 +89,11 @@ const CLIP =
  *
  * @param area What `findText()` gives, or a box
  */
-export function addMarkup(page: PdfPage, area: Area, options: MarkupOptions = {}): PdfTextMarkup {
+export function addMarkup(
+  page: PdfPage,
+  area: Area,
+  options: AddMarkupOptions = {},
+): PdfTextMarkup {
   const { context } = page;
   const style = markupStyleOf(options.style, context);
   const { color = markupColor(style) } = options;
@@ -114,14 +124,17 @@ export function addMarkup(page: PdfPage, area: Area, options: MarkupOptions = {}
 /** Put a small sign on the page that shows a text when someone points to it. */
 export function addNote(
   page: PdfPage,
-  { x, y, color = "#ffe100", ...options }: NoteOptions,
+  note: PlacedNote,
+  { color = "#ffe100", ...options }: AddNoteOptions = {},
 ): PdfAnnotation {
+  const { contents, x, y } = note;
+
   return addComment(
     page,
     PdfAnnotation,
     "Text",
     { x, y, width: NOTE_SIZE, height: NOTE_SIZE },
-    options,
+    { ...options, contents },
     () => ({ C: [...componentsOf(color, page.context)], Name: PdfName.of("Note") }),
     (look, { annotation, opacity }) =>
       drawGroup(look, { opacity }, () => {
@@ -139,10 +152,13 @@ export function addNote(
 /** Put text on the page that people can move and change, unlike that of `drawText()`. */
 export function addTextBoxAnnotation(
   page: PdfPage,
-  content: TextContent,
-  options: TextBoxAnnotationOptions,
+  text: PlacedText,
+  options: AddTextBoxAnnotationOptions = {},
 ): PdfAnnotation {
-  const { x, y, padding = 4, fill, stroke, author, opacity, tag, ...style } = options;
+  checkPlace(page, text);
+
+  const { text: content, x, y } = text;
+  const { padding = 4, fill, stroke, author, opacity, tag, ...style } = options;
   const { context, matrix } = page;
   const { strokeWidth = 1 } = strokeOf({ strokeWidth: options.strokeWidth }, context);
   const inner = (size: number | undefined) => size && Math.max(0, size - 2 * padding);
@@ -188,34 +204,29 @@ export function addTextBoxAnnotation(
     (look, { annotation, opacity }) =>
       drawGroup(look, { opacity }, () => {
         if (fill || stroke) {
-          drawRectangle(look, {
-            x: line / 2,
-            y: line / 2,
-            width: width - line,
-            height: height - line,
-            fill: annotation.color,
-            stroke,
-            strokeWidth: line,
-          });
+          drawRectangle(
+            look,
+            { x: line / 2, y: line / 2, width: width - line, height: height - line },
+            { fill: annotation.color, stroke, strokeWidth: line },
+          );
         }
 
-        drawText(look, layout, { x: padding - left, y: padding });
+        drawText(look, { layout, x: padding - left, y: padding });
       }),
   );
 }
 
-/**
- * Put a stamp on the page that people can move and remove, unlike with `drawStamp()`.
- *
- * @param stamp What `createStamp()` has made
- */
+/** Put a stamp on the page that people can move and remove, unlike with `drawStamp()`. */
 export function addStampAnnotation(
   page: PdfPage,
-  stamp: Drawable,
-  options: StampAnnotationOptions,
+  stamp: PlacedStamp,
+  options: AddStampAnnotationOptions = {},
 ): PdfAnnotation {
-  const { x, y, fit } = options;
-  const size = sizeFor(stamp, options);
+  checkPlace(page, stamp);
+
+  const { stamp: drawing, x, y } = stamp;
+  const { fit } = options;
+  const size = sizeFor(drawing, options);
 
   return addComment(
     page,
@@ -224,24 +235,19 @@ export function addStampAnnotation(
     { x, y, ...size },
     options,
     () => ({}),
-    (look, { opacity }) => drawObject(look, stamp, { x: 0, y: 0, ...size, fit, opacity }),
+    (look, { opacity }) => drawObject(look, drawing, { x: 0, y: 0 }, { ...size, fit, opacity }),
   );
 }
 
-/**
- * Put a paper clip on the page with a file, which people can open and save.
- *
- * @param name What the file is called, such as `prices.csv`
- * @param data The bytes of the file
- */
+/** Put a paper clip on the page with a file, which people can open and save. */
 export function addFileAnnotation(
   page: PdfPage,
-  name: string,
-  data: Uint8Array,
-  { x, y, color = "#333", ...options }: FileAnnotationOptions,
+  file: PlacedFile,
+  { color = "#333", ...options }: AddFileAnnotationOptions = {},
 ): PdfAnnotation {
   const { context } = page;
-  const { contents = options.description ?? name } = options;
+  const { x, y } = file;
+  const { contents = options.description ?? file.name } = options;
 
   return addComment(
     page,
@@ -252,7 +258,7 @@ export function addFileAnnotation(
     () => ({
       C: [...componentsOf(color, context)],
       Name: PdfName.of("Paperclip"),
-      FS: context.objects.add(newFile(name, data, options, context)),
+      FS: context.objects.add(newFile(file, options, context)),
     }),
     (look, { annotation, opacity }) =>
       drawPath(look, CLIP, { stroke: annotation.color, strokeWidth: 1.5, opacity, cap: "round" }),
@@ -269,7 +275,7 @@ export function addFileAnnotation(
 export function addReply(
   comment: PdfAnnotation,
   contents: string,
-  { author }: ReplyOptions = {},
+  { author }: AddReplyOptions = {},
 ): PdfAnnotation {
   const { page, type, box } = comment;
   const { context, matrix } = page;

@@ -46,14 +46,18 @@ describe("attachments", () => {
     const pdf = withPages(1);
     const date = new Date("2026-01-02T03:04:05Z");
 
-    addAttachment(pdf, "ข้อมูล.xml", bytesOf("<xml/>"), {
-      description: "Data",
-      mimeType: "text/xml",
-      created: date,
-      modified: date,
-      relationship: "Data",
-    });
-    addAttachment(pdf, "empty", new Uint8Array(0));
+    addAttachment(
+      pdf,
+      { name: "ข้อมูล.xml", data: bytesOf("<xml/>") },
+      {
+        description: "Data",
+        mimeType: "text/xml",
+        created: date,
+        modified: date,
+        relationship: "Data",
+      },
+    );
+    addAttachment(pdf, { name: "empty", data: new Uint8Array(0) });
 
     const again = reload(pdf);
     const { catalog } = again;
@@ -71,12 +75,61 @@ describe("attachments", () => {
     expect(getAttachment(again, "other")).toBeUndefined();
   });
 
-  it("replace one with the same name, and can be removed", () => {
+  // It replaced the first one, and nobody heard of it
+  it("get a new name if another file has theirs", () => {
+    const errors: string[] = [];
+    const pdf = createPdf({ onError: ({ message }) => errors.push(message) });
+
+    addPage(pdf);
+
+    const [first, second, third] = ["1", "2", "3"].map(text =>
+      addAttachment(pdf, { name: "a.txt", data: bytesOf(text) }, { relationship: "Data" }),
+    );
+
+    expect([first.name, second.name, third.name]).toEqual(["a.txt", "a (2).txt", "a (3).txt"]);
+    expect(errors).toEqual(Array(2).fill('The document has a file "a.txt" already'));
+
+    const again = reload(pdf);
+
+    expect(getAttachments(again).map(({ data }) => textOf(data))).toEqual(["2", "3", "1"]);
+    expect(again.catalog.array("AF")).toHaveLength(3);
+    expect(() => addAttachment(again, { name: "a.txt", data: bytesOf("4") })).toThrow("already");
+    expect(getAttachments(again)).toHaveLength(3);
+  });
+
+  it("can be removed by what the list of them has, also if several have one name", () => {
+    const pdf = loadPdf(
+      makePdf({
+        objects: {
+          ...ONE_PAGE,
+          1: `<</Pages 2 0 R/Names<</EmbeddedFiles<</Names[(1)<</UF(a)/EF<</F 5 0 R>>>>(2)<</UF(a)/EF<</F 6 0 R>>>>]>>>>>>`,
+          5: streamSource("first"),
+          6: streamSource("second"),
+        },
+      }),
+    );
+    const [first, second] = getAttachments(pdf);
+
+    expect(removeAttachment(pdf, second)).toBe(true);
+    expect(removeAttachment(pdf, second)).toBe(false);
+    expect(getAttachments(reload(pdf)).map(({ data }) => textOf(data))).toEqual(["first"]);
+    // Such as one of another document
+    expect(removeAttachment(withPages(1), first)).toBe(false);
+  });
+
+  it("can be the content of an `ArrayBuffer`", () => {
+    const pdf = withPages(1);
+    const data = Uint8Array.of(1, 2, 3).buffer;
+
+    addAttachment(pdf, { name: "a", data });
+    new Uint8Array(data).fill(0);
+    expect([...getAttachment(reload(pdf), "a")!.data]).toEqual([1, 2, 3]);
+  });
+
+  it("can be removed", () => {
     const pdf = withPages(1);
 
-    addAttachment(pdf, "a", bytesOf("1"), { relationship: "Data" });
-    addAttachment(pdf, "a", bytesOf("2"), { relationship: "Data" });
-    expect(textOf(getAttachment(pdf, "a")?.data ?? new Uint8Array(0))).toBe("2");
+    addAttachment(pdf, { name: "a", data: bytesOf("1") }, { relationship: "Data" });
     expect(pdf.catalog.array("AF")).toHaveLength(1);
 
     expect(getAttachment(pdf, "a")).toBeDefined();
@@ -95,7 +148,7 @@ describe("attachments", () => {
     const pdf = withPages(1);
     const data = bytesOf("before");
 
-    addAttachment(pdf, "a", data);
+    addAttachment(pdf, { name: "a", data });
     data.fill(0);
 
     expect(textOf(getAttachment(reload(pdf), "a")?.data ?? data)).toBe("before");
@@ -106,7 +159,7 @@ describe("attachments", () => {
     const names = Array.from({ length: 200 }, (_, i) => `file ${i}`);
 
     for (const name of names) {
-      addAttachment(pdf, name, bytesOf(name));
+      addAttachment(pdf, { name, data: bytesOf(name) });
     }
 
     const saved = reload(pdf);
@@ -161,10 +214,10 @@ describe("bookmarks", () => {
     const foreign = addPage(createPdf());
 
     // It was an error only when the document was saved, without a word about where it comes from
-    expect(() => addBookmark(pdf, { title: "Page", page: foreign })).toThrow("leads to");
-    expect(() => addLink(page, { x: 0, y: 0, width: 9, height: 9 }, { page: foreign })).toThrow(
-      "leads to",
-    );
+    expect(() => addBookmark(pdf, "Page", { page: foreign })).toThrow("leads to");
+    expect(() =>
+      addLink(page, { area: { x: 0, y: 0, width: 9, height: 9 }, target: { page: foreign } }),
+    ).toThrow("leads to");
     expect([getBookmarks(pdf).length, getAnnotations(page).length]).toEqual([0, 0]);
     savePdf(pdf);
   });
@@ -174,12 +227,12 @@ describe("bookmarks", () => {
     const [, second] = pdf.pages;
 
     second.rotation = 90;
-    addBookmark(pdf, { title: "Page", page: second });
-    addBookmark(pdf, { title: "Place", page: second, x: 10, y: 20, zoom: 2 });
-    addBookmark(pdf, { title: "Width", page: pdf.pages[0], y: 30, fit: "FitH" });
-    addBookmark(pdf, { title: "Whole", page: pdf.pages[0], fit: "Fit" });
-    addBookmark(pdf, { title: "Web", url: "https://example.com/" });
-    addBookmark(pdf, { title: "Nothing" });
+    addBookmark(pdf, "Page", { page: second });
+    addBookmark(pdf, "Place", { page: second, x: 10, y: 20, zoom: 2 });
+    addBookmark(pdf, "Width", { page: pdf.pages[0], y: 30, fit: "FitH" });
+    addBookmark(pdf, "Whole", { page: pdf.pages[0], fit: "Fit" });
+    addBookmark(pdf, "Web", { url: "https://example.com/" });
+    addBookmark(pdf, "Nothing");
 
     const saved = reload(pdf);
     const [first, last] = saved.pages;
@@ -211,7 +264,7 @@ describe("bookmarks", () => {
     ]);
 
     for (const place of places) {
-      addBookmark(pdf, { title: "x", ...place });
+      addBookmark(pdf, "x", { ...place });
     }
 
     const written = getBookmarks(pdf).map(({ dict }) =>
@@ -263,7 +316,7 @@ describe("bookmarks", () => {
 
   it("have a look", () => {
     const pdf = withPages(1);
-    const bookmark = addBookmark(pdf, { title: "x", bold: true, italic: true, color: "#f00" });
+    const bookmark = addBookmark(pdf, "x", { bold: true, italic: true, color: "#f00" });
 
     setBookmark(bookmark, { italic: false });
     bookmark.title = "หัวข้อ";
@@ -283,13 +336,13 @@ describe("bookmarks", () => {
 
   it("form a tree, with the count of those that can be seen", () => {
     const pdf = withPages(1);
-    const a = addBookmark(pdf, { title: "a" });
-    const b = addBookmark(pdf, { title: "b", open: false });
+    const a = addBookmark(pdf, "a");
+    const b = addBookmark(pdf, "b", { open: false });
 
-    addBookmark(a, { title: "a2" });
-    addBookmark(a, { title: "a1", before: a.children[0] });
-    addBookmark(addBookmark(b, { title: "b1" }), { title: "b11" });
-    addBookmark(pdf, { title: "0", before: a });
+    addBookmark(a, "a2");
+    addBookmark(a, "a1", { before: a.children[0] });
+    addBookmark(addBookmark(b, "b1"), "b11");
+    addBookmark(pdf, "0", { before: a });
 
     const count = (): number | undefined => pdf.catalog.dict("Outlines")?.number("Count");
 
@@ -303,15 +356,61 @@ describe("bookmarks", () => {
     a.open = false;
     expect(count()).toBe(5);
 
-    removeBookmark(a);
+    removeBookmark(pdf, a);
     expect(titles(getBookmarks(reload(pdf)))).toBe("0 b(b1(b11))");
     expect(count()).toBe(4);
 
-    removeBookmark(b.children[0]);
-    removeBookmark(b);
-    removeBookmark(getBookmarks(pdf)[0]);
+    removeBookmark(pdf, b.children[0]);
+    removeBookmark(pdf, b);
+    removeBookmark(pdf, getBookmarks(pdf)[0]);
     expect(titles(getBookmarks(reload(pdf)))).toBe("");
     expect(count()).toBeUndefined();
+  });
+
+  // It took those beside it out of the list as well, and counted what nobody saw anymore
+  it("can be removed again without a change, but only from their own document", () => {
+    const pdf = withPages(1);
+    const [a, b, c] = ["a", "b", "c"].map(title => addBookmark(pdf, title));
+    const inside = addBookmark(b, "b1");
+    const tree = () => titles(getBookmarks(reload(pdf)));
+    const count = (): number | undefined => pdf.catalog.dict("Outlines")?.number("Count");
+
+    removeBookmark(pdf, b);
+    addBookmark(pdf, "d", { before: c });
+    expect([tree(), count()]).toEqual(["a d c", 3]);
+
+    removeBookmark(pdf, b);
+    removeBookmark(pdf, inside);
+    addBookmark(b, "b2");
+    b.open = false;
+    expect([tree(), count()]).toEqual(["a d c", 3]);
+
+    const other = withPages(1);
+
+    addBookmark(other, "a");
+    expect(() => removeBookmark(other, a)).toThrow("belongs to another document");
+    expect(titles(getBookmarks(other))).toBe("a");
+    expect(tree()).toBe("a d c");
+  });
+
+  // Those in front of it were gone as well
+  it("can be removed if the file does not say what is in front of them", () => {
+    const pdf = loadPdf(
+      makePdf({
+        objects: {
+          ...ONE_PAGE,
+          1: "<</Pages 2 0 R/Outlines 4 0 R>>",
+          4: "<</First 5 0 R/Last 7 0 R/Count 3>>",
+          5: "<</Title(a)/Next 6 0 R>>",
+          6: "<</Title(b)/Next 7 0 R>>",
+          7: "<</Title(c)>>",
+        },
+      }),
+    );
+
+    removeBookmark(pdf, getBookmarks(pdf)[1]);
+    expect(titles(getBookmarks(reload(pdf)))).toBe("a c");
+    expect(pdf.catalog.dict("Outlines")?.number("Count")).toBe(2);
   });
 
   it("are only in the first list that has them", () => {
@@ -343,9 +442,9 @@ describe("bookmarks", () => {
 
   it("are where they are now when they are read again", () => {
     const pdf = withPages(1);
-    const [a, b] = ["a", "b"].map(title => addBookmark(pdf, { title }));
+    const [a, b] = ["a", "b"].map(title => addBookmark(pdf, title));
 
-    addBookmark(a, { title: "x" });
+    addBookmark(a, "x");
     expect(titles(getBookmarks(pdf))).toBe("a(x) b");
 
     // By hand, because there is no function for it
@@ -489,15 +588,15 @@ describe("layers", () => {
     const layer = addLayer(source, "draft", { visible: false, print: true });
 
     addLayer(source, "not used");
-    drawGroup(first, { layer }, group => drawText(group, "draft", { x: 0, y: 20 }));
-    drawPage(second, first, { x: 0, y: 0 });
+    drawGroup(first, { layer }, group => drawText(group, { text: "draft", x: 0, y: 20 }));
+    drawPage(second, { page: first, x: 0, y: 0 });
 
     const pdf = createPdf();
     const page = addPage(pdf);
 
-    drawPage(page, first, { x: 0, y: 0 });
-    drawPage(page, first, { x: 0, y: 200 });
-    drawPage(page, second, { x: 0, y: 400 });
+    drawPage(page, { page: first, x: 0, y: 0 });
+    drawPage(page, { page: first, x: 0, y: 200 });
+    drawPage(page, { page: second, x: 0, y: 400 });
 
     expect(
       getLayers(reload(pdf)).map(({ name, visible, print }) => [name, visible, print]),
@@ -529,44 +628,49 @@ describe("attachments whose keys are other names", () => {
   it("are not replaced by a file with the name of the key", () => {
     const pdf = withFiles({ "a.txt": "b.txt" });
 
-    addAttachment(pdf, "a.txt", added);
+    addAttachment(pdf, { name: "a.txt", data: added });
     expect(textOf(getAttachment(pdf, "a.txt")!.data)).toBe("added");
     expect(textOf(getAttachment(pdf, "b.txt")!.data)).toBe("before");
     expect(filesIn(pdf)).toEqual(["a.txt: added", "b.txt: before"]);
   });
 
   // There were two of them
-  it("are replaced by a file with the same name", () => {
+  it("keep their name for themselves", () => {
     const pdf = withFiles({ 1: "a.txt", 2: "b.txt" });
 
-    addAttachment(pdf, "a.txt", added);
-    expect(filesIn(pdf)).toEqual(["a.txt: added", "b.txt: before"]);
+    expect(() => addAttachment(pdf, { name: "a.txt", data: added })).toThrow("already");
+    expect(removeAttachment(pdf, "a.txt")).toBe(true);
+    addAttachment(pdf, { name: "a.txt", data: added });
+    expect(filesIn(pdf)).toEqual(["b.txt: before", "a.txt: added"]);
   });
 
   it("are the first one if several have the name, before and after the file is written", () => {
     const pdf = withFiles({ 1: "a.txt", 2: "a.txt" });
+    const [first] = getAttachments(pdf);
 
-    addAttachment(pdf, "a.txt", added);
-    expect(textOf(getAttachment(pdf, "a.txt")!.data)).toBe("added");
-    expect(textOf(getAttachment(reload(pdf), "a.txt")!.data)).toBe("added");
+    expect(getAttachment(pdf, "a.txt")?.dict).toBe(first.dict);
+    first.dict.set("Desc", PdfString.ofText("first"));
+    expect(getAttachment(reload(pdf), "a.txt")?.description).toBe("first");
     expect(removeAttachment(pdf, "a.txt")).toBe(true);
+    expect(getAttachment(pdf, "a.txt")?.description).toBeUndefined();
     expect(filesIn(pdf)).toEqual(["a.txt: before"]);
   });
 
   it("have the name that a caller gives them in their dictionary", () => {
     const pdf = withPages(1);
 
-    addAttachment(pdf, "a.txt", added).dict.set("UF", PdfString.ofText("b.txt"));
+    addAttachment(pdf, { name: "a.txt", data: added }).dict.set("UF", PdfString.ofText("b.txt"));
     expect(getAttachment(pdf, "b.txt")?.name).toBe("b.txt");
-    addAttachment(pdf, "b.txt", bytesOf("new"));
-    expect(filesIn(pdf)).toEqual(["b.txt: new"]);
+    expect(() => addAttachment(pdf, { name: "b.txt", data: added })).toThrow("already");
+    addAttachment(pdf, { name: "a.txt", data: bytesOf("new") });
+    expect(filesIn(pdf)).toEqual(["a.txt: new", "b.txt: added"]);
   });
 
   // Both were called "a.txt" after that, so nobody could tell them apart
   it("have the new name when documents are merged", () => {
     const pdf = withPages(1);
 
-    addAttachment(pdf, "a.txt", added);
+    addAttachment(pdf, { name: "a.txt", data: added });
 
     const { renamedAttachments } = addPagesFrom(pdf, withFiles({ 1: "a.txt", 2: "a.txt" }));
 
@@ -583,13 +687,13 @@ describe("addPagesFrom", () => {
 
     addLayer(pdf, "not used");
     first.dict.dict("Resources")?.set("Properties", new PdfDict({ L: layer.ref }));
-    addAttachment(pdf, "data.xml", bytesOf("data"));
+    addAttachment(pdf, { name: "data.xml", data: bytesOf("data") });
 
-    const chapter = addBookmark(pdf, { title: "1", page: first, bold: true });
+    const chapter = addBookmark(pdf, "1", { page: first, bold: true });
 
-    addBookmark(chapter, { title: "1.1", page: second, y: 50 });
-    addBookmark(addBookmark(pdf, { title: "2", open: false }), { title: "2.1", page: third });
-    addBookmark(pdf, { title: "web", url: "https://example.com/" });
+    addBookmark(chapter, "1.1", { page: second, y: 50 });
+    addBookmark(addBookmark(pdf, "2", { open: false }), "2.1", { page: third });
+    addBookmark(pdf, "web", { url: "https://example.com/" });
 
     // A link by name
     pdf.catalog.set(
@@ -609,8 +713,8 @@ describe("addPagesFrom", () => {
     const other = withPages(1);
     const place = { page: other.pages[0], x: 10, y: 20, width: 30, height: 40 };
 
-    addBookmark(other, { title: "area", ...place, fit: "FitR" });
-    addBookmark(other, { title: "height", page: other.pages[0], x: 10, fit: "FitV" });
+    addBookmark(other, "area", { ...place, fit: "FitR" });
+    addBookmark(other, "height", { page: other.pages[0], x: 10, fit: "FitV" });
 
     const pdf = createPdf();
 
@@ -627,8 +731,8 @@ describe("addPagesFrom", () => {
   it("brings everything of a whole document", () => {
     const pdf = withPages(1);
 
-    addAttachment(pdf, "data.xml", bytesOf("mine"));
-    addBookmark(pdf, { title: "0", page: pdf.pages[0] });
+    addAttachment(pdf, { name: "data.xml", data: bytesOf("mine") });
+    addBookmark(pdf, "0", { page: pdf.pages[0] });
 
     const { pages, renamedAttachments } = addPagesFrom(pdf, source());
     const saved = reload(pdf);

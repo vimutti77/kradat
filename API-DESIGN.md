@@ -66,7 +66,7 @@ option of `drawText()`, which does not. `structure.test.ts` checks all of this.
   document.
 - `keep…` is for what stays, instead of being left out or converted: `keepTags`, `keepPageLabels`.
 - The type of the options has the name of the function: `AddPageOptions` for `addPage()`. Types that several functions
-  share say what they are, such as `Placement`.
+  share say what they are, such as `PictureOptions`.
 - Every function that takes bytes takes `Uint8Array | ArrayBuffer`.
 
 ## Reading and writing

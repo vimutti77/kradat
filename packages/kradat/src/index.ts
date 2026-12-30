@@ -1,6 +1,11 @@
 /** The public API of kradat. */
 
-export { addLink, type LinkOptions, setLinkTarget } from "./annotations/add-link";
+export {
+  addLink,
+  type AddLinkOptions,
+  type LinkOnPage,
+  setLinkTarget,
+} from "./annotations/add-link";
 export type { AnnotationOptions } from "./annotations/add-annotation";
 export {
   addFileAnnotation,
@@ -9,12 +14,14 @@ export {
   addReply,
   addStampAnnotation,
   addTextBoxAnnotation,
-  type FileAnnotationOptions,
-  type MarkupOptions,
-  type NoteOptions,
-  type ReplyOptions,
-  type StampAnnotationOptions,
-  type TextBoxAnnotationOptions,
+  type AddFileAnnotationOptions,
+  type AddMarkupOptions,
+  type AddNoteOptions,
+  type AddReplyOptions,
+  type AddStampAnnotationOptions,
+  type AddTextBoxAnnotationOptions,
+  type PlacedFile,
+  type PlacedNote,
 } from "./annotations/add-comments";
 export {
   addEllipseAnnotation,
@@ -26,7 +33,6 @@ export {
   type LineAnnotationOptions,
   type LineEnd,
   type OutlineOptions,
-  type PolyLineAnnotationOptions,
   type ShapeAnnotationOptions,
 } from "./annotations/add-shapes";
 export {
@@ -38,14 +44,20 @@ export {
   removeAnnotation,
 } from "./annotations/annotation";
 export { flattenAnnotation, flattenAnnotations } from "./annotations/flatten-annotations";
-export type { AttachOptions, PdfAttachment, Relationship } from "./annotations/attached-file";
+export type {
+  AddAttachmentOptions,
+  NamedFile,
+  PdfAttachment,
+  Relationship,
+} from "./annotations/attached-file";
 export type { Destination, DestinationFit } from "./annotations/destination";
 export type { MarkupStyle } from "./annotations/markup";
 export type { LinkTarget } from "./annotations/target";
 export {
   type AllowedChanges,
   saveSignedPdf,
-  type SignatureOptions,
+  type SaveSignedPdfOptions,
+  type SignatureParts,
   type SignBytes,
 } from "./document/save-signed";
 export { type AddedPages, addPagesFrom, type AddPagesFromOptions } from "./document/add-pages-from";
@@ -59,39 +71,53 @@ export type { PdfInfo } from "./document/info";
 export {
   addXmp,
   getInfoEntry,
+  type InfoEntry,
   readXmpProperties,
   setInfoEntry,
   setXmpProperties,
 } from "./document/info-entries";
 export type { PropertySet } from "./document/xmp";
 export { flattenLayers, type FlattenLayersOptions } from "./document/flatten-layers";
-export { addLayer, getLayer, getLayers, type LayerOptions, type PdfLayer } from "./document/layers";
+export {
+  addLayer,
+  getLayer,
+  getLayers,
+  type AddLayerOptions,
+  type PdfLayer,
+} from "./document/layers";
 export { type AreaOnPage, redact, type RedactOptions } from "./document/redact";
 export {
   addBookmark,
-  type BookmarkOptions,
+  type AddBookmarkOptions,
   getBookmarks,
   type PdfBookmark,
   removeBookmark,
   setBookmark,
+  type SetBookmarkOptions,
 } from "./document/bookmarks";
 export type { PdfPage, Rotation } from "./document/page";
 export type { PageLabels, PageLabelStyle } from "./document/page-labels";
 export { inch, mm, type PageSize, type PageSizeName } from "./document/page-size";
 export type { PdfDocument, Protection } from "./document/document";
-export { createPdf, type CreateOptions } from "./document/create";
-export { type LoadOptions, loadPdf } from "./document/load";
+export { createPdf, type CreatePdfOptions } from "./document/create";
+export { type LoadPdfOptions, loadPdf } from "./document/load";
 export {
   extractPages,
   type ExtractPagesOptions,
-  type MergeOptions,
+  type MergePdfsOptions,
   mergePdfs,
 } from "./document/merge";
-export { addPage, type AddPageOptions, movePage, removePage } from "./document/pages";
-export { drawPage } from "./document/draw-page";
+export {
+  addPage,
+  type AddPageOptions,
+  movePage,
+  type PageMove,
+  removePage,
+} from "./document/pages";
+export { drawPage, type PlacedPage } from "./document/draw-page";
 export { flattenPdf } from "./document/flatten";
 export { protectPdf, unprotectPdf } from "./document/protect";
-export { savePdf, type SaveOptions } from "./document/save";
+export { savePdf, type SavePdfOptions } from "./document/save";
 export type {
   ButtonAction,
   PrintAction,
@@ -130,15 +156,19 @@ export {
 } from "./forms/get-fields";
 export { removeField } from "./forms/remove-field";
 export type {
-  ButtonOptions,
-  CheckboxOptions,
-  DropdownOptions,
+  AddButtonOptions,
+  AddCheckboxOptions,
+  AddDropdownOptions,
+  AddListFieldOptions,
+  AddRadioGroupOptions,
+  AddSignatureFieldOptions,
+  AddTextFieldOptions,
+  FieldOnPage,
   FieldOptions,
-  FieldPosition,
-  ListFieldOptions,
-  RadioGroupOptions,
-  SignatureFieldOptions,
-  TextFieldOptions,
+  NamedRadioGroup,
+  PlacedChoiceField,
+  PlacedField,
+  RadioButton,
 } from "./forms/new-field";
 export type { PdfPushButton } from "./forms/push-button";
 export type { PdfSignatureField } from "./forms/signature-field";
@@ -148,7 +178,7 @@ export type { MarkStyle } from "./forms/marks";
 export {
   findMissingLetters,
   type Font,
-  type FontOptions,
+  type LoadFontOptions,
   getStandardFont,
   loadFont,
 } from "./fonts/font";
@@ -158,39 +188,48 @@ export type { FontFeatures, ShapedGlyph, TextAround, TextShaper } from "./fonts/
 export type { StandardFontName } from "./fonts/standard-14";
 export type {
   Canvas,
+  DrawGroupOptions,
+  DrawLayoutOptions,
+  DrawLineOptions,
   DrawOptions,
-  EllipseOptions,
-  GroupOptions,
-  LineOptions,
-  PathOptions,
-  Placement,
-  RectangleOptions,
+  DrawPathOptions,
+  DrawRectangleOptions,
+  Ellipse,
+  Line,
+  PictureOptions,
+  Place,
   ShapeOptions,
   StrokeOptions,
-  TextPlacement,
 } from "./graphics/canvas";
 export type { Color } from "./graphics/color";
 export type { BlendMode } from "./graphics/content";
 export type { Gradient, GradientStop, LinearGradient, RadialGradient } from "./graphics/gradient";
 export type { Pattern } from "./graphics/pattern";
 export { loadImage, type PdfImage } from "./graphics/image";
-export type { ImageFile, ImageFileOptions } from "./graphics/image-file";
+export type { ImageFile, SaveImageOptions } from "./graphics/image-file";
 export { type PageImage, readImages } from "./graphics/page-image";
 export { saveImage } from "./graphics/save-image";
 export { type Box, Matrix, type Point } from "./graphics/matrix";
 export { createStamp, type PdfStamp } from "./graphics/stamp";
 export { drawGroup } from "./graphics/draw-group";
-export { drawImage, drawStamp } from "./graphics/draw-image";
+export { drawImage, drawStamp, type PlacedImage, type PlacedStamp } from "./graphics/draw-image";
 export { drawEllipse, drawLine, drawPath, drawRectangle } from "./graphics/draw-shapes";
-export { drawText, layoutText } from "./graphics/draw-text";
-export { reportError, reportWarning } from "./graphics/report";
+export {
+  drawText,
+  type DrawTextOptions,
+  layoutText,
+  type PlacedLayout,
+  type PlacedText,
+} from "./graphics/draw-text";
+export { reportError, type ReportOptions, reportWarning } from "./graphics/report";
 export {
   type CellStyle,
   drawTable,
   type TableCell,
   type TableColumn,
   type TableLayout,
-  type TableOptions,
+  type DrawTableOptions,
+  type PlacedTable,
   type TableRest,
   type TableRow,
   type TableText,
@@ -202,7 +241,7 @@ export {
   type Tag,
   type TaggedOptions,
   type TagName,
-  type TagOptions,
+  type TagDetails,
 } from "./graphics/tags";
 export type {
   FontChoice,
@@ -217,8 +256,8 @@ export type {
 } from "./graphics/text-layout";
 export type { DecodedImage, ImageDecoder, PdfPlugin } from "./plugins/plugins";
 export { PdfError, type PdfErrorCode, type PdfErrorOptions } from "./syntax/errors";
-export { type DecodedStream, decodeStream } from "./syntax/filters";
-export type { EncryptionAlgorithm, EncryptOptions, Permissions } from "./syntax/security";
+export { type DecodedStream, decodeStream, type DecodeStreamOptions } from "./syntax/filters";
+export type { EncryptionAlgorithm, ProtectPdfOptions, Permissions } from "./syntax/security";
 export type { ObjectStore } from "./syntax/store";
 export {
   type PdfArray,
@@ -229,7 +268,7 @@ export {
   PdfString,
   type PdfValue,
 } from "./syntax/values";
-export type { FindOptions } from "./text/find-text";
+export type { FindTextOptions } from "./text/find-text";
 export {
   type Area,
   getTextIn,

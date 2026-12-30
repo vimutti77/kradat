@@ -1,3 +1,7 @@
 /** Makes documents that follow standards. */
 
-export { type StandardList, type StandardOptions, verifyStandards } from "./verify-standards";
+export {
+  type StandardList,
+  verifyStandards,
+  type VerifyStandardsOptions,
+} from "./verify-standards";

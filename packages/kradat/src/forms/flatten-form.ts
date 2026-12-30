@@ -7,7 +7,7 @@ import type { FieldPlace, PdfField } from "./field";
 import type { AnyField } from "./fields";
 import { formOf } from "./form";
 import { getFields } from "./get-fields";
-import { removeField } from "./remove-field";
+import { isInForm, takeOut } from "./remove-field";
 
 /** What fields are that nobody can fill in any more. All others show a text (Table 348) */
 const ROLES: Record<string, string> = { button: "pb", checkbox: "cb", radio: "rb" };
@@ -45,18 +45,27 @@ export function flattenForm(pdf: PdfDocument): void {
     }
   }
 
-  fields.forEach(removeField);
+  fields.forEach(takeOut);
   form.objects.catalog?.delete("AcroForm");
   form.changedAll();
 }
 
-/** Make what the field looks like a part of the page, and remove the field. */
-export function flattenField(field: PdfField): void {
+/**
+ * Make what the field looks like a part of the page, and remove the field. Nothing happens if it is not in
+ * the document anymore.
+ *
+ * @param field One of this document, such as from `getField()`
+ */
+export function flattenField(pdf: PdfDocument, field: PdfField): void {
+  if (!isInForm(pdf, field)) {
+    return;
+  }
+
   for (const { page, dict } of finish(field)) {
     drawAppearance(page, dict, () => flatTag(field, dict));
   }
 
-  removeField(field);
+  takeOut(field);
 }
 
 /** Make sure that the file says how a field looks, also without a form. Gives where it is. */

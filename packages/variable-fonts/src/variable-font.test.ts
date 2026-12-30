@@ -81,7 +81,7 @@ const makeVariable = ({
 /** The first distance for hints is 10 more for bold letters */
 const HINTS = makeCvar([{ peak: [1], x: [10] }]);
 
-const load = (file: Uint8Array | ArrayBuffer, axes?: AxisValues) =>
+const load = (file: Uint8Array | ArrayBuffer, axes: AxisValues = {}) =>
   loadFont(createStaticFont(file, axes));
 
 /** The file of a font, which has the numbers that end up in a document */
@@ -506,7 +506,7 @@ describe("Variable fonts", () => {
 
     const pdf = createPdf();
 
-    drawText(addPage(pdf), "H H", { x: 10, y: 50, font });
+    drawText(addPage(pdf), { text: "H H", x: 10, y: 50 }, { font });
 
     const [page] = loadPdf(savePdf(pdf)).pages;
     const [{ text, box }] = readText(page).lines;
@@ -549,7 +549,7 @@ describe("Variable fonts", () => {
   it("have to be font files", () => {
     const text = new TextEncoder().encode("This is a text, and not a font");
 
-    for (const read of [readAxes, createStaticFont]) {
+    for (const read of [readAxes, (file: Uint8Array) => createStaticFont(file, {})]) {
       expect(errorOf(() => read(text))).toBe(
         "invalid-file: Not a font file in the format TTF, OTF, TTC or WOFF",
       );

@@ -3,10 +3,10 @@ import { describe, expect, it } from "bun:test";
 import { type Font, loadFont } from "kradat";
 
 import { drawn } from "./drawn";
-import type { SvgOptions } from "./index";
+import type { DrawSvgOptions } from "./index";
 
 /** The parts of a text and where they are, such as `10 20 Hello`. Those in another direction have it first */
-function placesIn(inside: string, options?: Partial<SvgOptions>): string[] {
+function placesIn(inside: string, options?: DrawSvgOptions): string[] {
   const places: string[] = [];
   let place = "";
   let turned = "";
@@ -26,7 +26,7 @@ function placesIn(inside: string, options?: Partial<SvgOptions>): string[] {
 }
 
 /** The fonts of a text, with their sizes */
-const fontsIn = (inside: string, options?: Partial<SvgOptions>): string[] =>
+const fontsIn = (inside: string, options?: DrawSvgOptions): string[] =>
   drawn(inside, options).filter(line => /^[^( ]+ [\d.]+$/.test(line));
 
 // The letters "a" and "b" are 8.896 pixels wide in Helvetica with a size of 16, and "c" is 8

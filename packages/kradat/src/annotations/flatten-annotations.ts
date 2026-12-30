@@ -3,20 +3,29 @@ import type { Canvas } from "../graphics/canvas";
 import { drawGroup } from "../graphics/draw-group";
 import type { Tag } from "../graphics/tags";
 import { PdfName } from "../syntax/values";
-import { getAnnotations, type PdfAnnotation, PdfTextMarkup, removeAll } from "./annotation";
+import {
+  getAnnotations,
+  isOnPage,
+  type PdfAnnotation,
+  PdfTextMarkup,
+  removeAll,
+} from "./annotation";
 import { drawAppearance } from "./appearance";
 import { drawMarkup } from "./markup";
 import { shapeOf } from "./shapes";
 
 /**
  * Make what an annotation looks like a part of the page, and remove it with its answers, and with its
- * file if it has one. Gives false, and changes nothing, if nobody can say how it looks.
+ * file if it has one. Gives false, and changes nothing, if nobody can say how it looks, or if it is not on
+ * the page anymore.
+ *
+ * @param annotation One of this page, such as from `getAnnotations()`
  */
-export function flattenAnnotation(annotation: PdfAnnotation): boolean {
-  const isDrawn = draw(annotation);
+export function flattenAnnotation(page: PdfPage, annotation: PdfAnnotation): boolean {
+  const isDrawn = isOnPage(page, annotation) && draw(annotation);
 
   if (isDrawn) {
-    removeAll(annotation.page, [annotation]);
+    removeAll(page, [annotation]);
   }
 
   return isDrawn;

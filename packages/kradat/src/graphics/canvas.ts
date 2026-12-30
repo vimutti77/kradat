@@ -54,28 +54,37 @@ export interface ShapeOptions extends DrawOptions, StrokeOptions {
   fill?: Color | Gradient | Pattern;
 }
 
-export interface RectangleOptions extends Box, ShapeOptions {
+export interface DrawRectangleOptions extends ShapeOptions {
   /** How round the corners are, in points. Defaults to 0 */
   radius?: number;
 }
 
-export interface EllipseOptions extends Point, ShapeOptions {
-  /** For a circle. `x` and `y` are its middle. An ellipse has `radiusX` and `radiusY` instead */
-  radius?: number;
-  /** Half of the width. Defaults to `radius` */
-  radiusX?: number;
-  /** Half of the height. Defaults to `radius` */
-  radiusY?: number;
-}
+/** A circle has a `radius` around `x` and `y`, and an ellipse has one for each direction. */
+export type Ellipse = Point &
+  (
+    | {
+        /** For a circle, in points */
+        radius: number;
+      }
+    | {
+        /** Half of the width, in points */
+        radiusX: number;
+        /** Half of the height, in points */
+        radiusY: number;
+      }
+  );
 
-export interface LineOptions extends Omit<DrawOptions, "rotate">, StrokeOptions {
+/** The ends of a line. */
+export interface Line {
   /** Where the line starts */
   from: Point;
   /** Where the line ends */
   to: Point;
 }
 
-export interface PathOptions extends ShapeOptions {
+export interface DrawLineOptions extends Omit<DrawOptions, "rotate">, StrokeOptions {}
+
+export interface DrawPathOptions extends ShapeOptions {
   /** Where the 0 of the path is, from the left edge. Defaults to 0 */
   x?: number;
   /** Where the 0 of the path is, from the top edge. Defaults to 0 */
@@ -86,7 +95,19 @@ export interface PathOptions extends ShapeOptions {
   fillRule?: "nonzero" | "evenodd";
 }
 
-export interface TextPlacement extends DrawOptions, Point {
+/**
+ * Where something is that has a size of its own. A `width` or a `height` is an option for it, so a box does not
+ * fit: its size would do nothing here.
+ */
+export interface Place extends Point {
+  /** Only the options have that */
+  width?: never;
+  /** Only the options have that */
+  height?: never;
+}
+
+/** What to do with text that is laid out already. */
+export interface DrawLayoutOptions extends DrawOptions {
   /**
    * Whether `y` is where the letters of the first line stand, instead of the top of the text.
    * Defaults to false
@@ -94,8 +115,8 @@ export interface TextPlacement extends DrawOptions, Point {
   baseline?: boolean;
 }
 
-/** Where to put an image. */
-export interface Placement extends DrawOptions, Point {
+/** What images, stamps, pages and SVG files have in common. */
+export interface PictureOptions extends DrawOptions {
   /**
    * In points. Without it, it follows from `height` and the proportions. Without both, it has its
    * own size, which is one point for each pixel of an image
@@ -110,7 +131,7 @@ export interface Placement extends DrawOptions, Point {
   fit?: "contain" | "cover" | "stretch";
 }
 
-export interface GroupOptions extends DrawOptions {
+export interface DrawGroupOptions extends DrawOptions {
   /** Where positions in the group count from, as seen from the left edge. Defaults to 0 */
   x?: number;
   /** Where positions in the group count from, as seen from the top edge. Defaults to 0 */

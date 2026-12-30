@@ -10,9 +10,10 @@ import { Region } from "../graphics/region";
 import { PdfError } from "../syntax/errors";
 import { PdfDict, PdfStream, toDict } from "../syntax/values";
 import { type Area, type Quad, quadsOf } from "../text/page-text";
+import type { PdfDocument } from "./document";
 import { type AreaChanges, AreaEditor } from "./edit-area";
 import { forgetCopies, forgetObjects } from "./forget-objects";
-import type { PdfPage } from "./page";
+import { PdfPage } from "./page";
 import { pageContent, pageResources } from "./page-content";
 import { changeTags } from "./redact-tags";
 
@@ -34,15 +35,16 @@ const MARGIN = 0.15;
  * and the pixels of images, with the comments, links and form fields there. Nobody can find it in the
  * file after that. It does not look at the title, bookmarks and attachments.
  *
- * An area without a place, such as with `NaN`, is always an error, and nothing is removed then: otherwise
- * the file could have something that everyone believes is gone.
+ * An area without a place, such as with `NaN`, or on a page of another document, is always an error, and
+ * nothing is removed then: otherwise the file could have something that everyone believes is gone.
  *
  * @param areas What `findText()` gives, or boxes that say on which `page` they are
  *
  * @example
- * redact(findText(pdf, /\d{3}-\d{2}-\d{4}/));
+ * redact(pdf, findText(pdf, /\d{3}-\d{2}-\d{4}/));
  */
 export function redact(
+  pdf: PdfDocument,
   areas: AreaOnPage | readonly AreaOnPage[] | undefined,
   options?: RedactOptions,
 ): void;
@@ -50,7 +52,7 @@ export function redact(
  * The same for one page.
  *
  * @param page The page that has the area
- * @param area A box, or what `findText()` gives, or several of them
+ * @param area A box, or what `findText()` gives for this page, or several of them
  *
  * @example
  * redact(page, { x: 400, y: 40, width: 150, height: 60 });
@@ -60,29 +62,31 @@ export function redact(
   area: Area | readonly Area[] | undefined,
   options?: RedactOptions,
 ): void;
-export function redact(...parameters: ForPage | ForPages): void {
-  if (isForPage(parameters)) {
-    const [page, area, options] = parameters;
-
-    const quads = placesOf([area ?? []].flat());
-
-    redactPage(page, quads, options);
-
-    return;
+export function redact(
+  target: PdfDocument | PdfPage,
+  areas: Area | readonly Area[] | undefined,
+  options: RedactOptions = {},
+): void {
+  // Without TypeScript, it could be the areas, and then nobody would know that nothing was removed
+  if (!target?.context) {
+    throw new PdfError(
+      "invalid-use",
+      "redact() needs the document or the page first. Nothing was removed",
+    );
   }
 
-  const [areas, options] = parameters;
   const pages = new Map<PdfPage, Quad[]>();
 
   // Without an area, nothing was found
   for (const area of [areas ?? []].flat()) {
-    const quads = placesOf([area]);
-    const known = pages.get(area.page);
+    const page = pageOf(target, area);
+    const quads = placesOf(area);
+    const known = pages.get(page);
 
     if (known) {
       known.push(...quads);
     } else {
-      pages.set(area.page, quads);
+      pages.set(page, quads);
     }
   }
 
@@ -90,17 +94,32 @@ export function redact(...parameters: ForPage | ForPages): void {
   pages.forEach((quads, page) => redactPage(page, quads, options));
 }
 
-type ForPage = [page: PdfPage, area: Area | readonly Area[] | undefined, options?: RedactOptions];
-type ForPages = [areas: AreaOnPage | readonly AreaOnPage[] | undefined, options?: RedactOptions];
+/**
+ * The page that an area is on. If it says another one than the caller, nobody knows which of them has what
+ * has to go.
+ */
+function pageOf(target: PdfDocument | PdfPage, area: Area): PdfPage {
+  const own = "page" in area && area.page instanceof PdfPage ? area.page : undefined;
+  const page = target instanceof PdfPage ? target : own;
 
-const isForPage = (parameters: ForPage | ForPages): parameters is ForPage =>
-  parameters[0] !== undefined && "context" in parameters[0];
+  if (!page) {
+    throw new PdfError(
+      "invalid-use",
+      "The area does not say on which page it is. Nothing was removed",
+    );
+  }
 
-function redactPage(
-  page: PdfPage,
-  quads: readonly Quad[],
-  { fill = "#000" }: RedactOptions = {},
-): void {
+  if ((own && own !== page) || page.context !== target.context) {
+    throw new PdfError(
+      "foreign-object",
+      `The area is on ${own === page ? "a page of another document" : "another page"}. Nothing was removed`,
+    );
+  }
+
+  return page;
+}
+
+function redactPage(page: PdfPage, quads: readonly Quad[], { fill = "#000" }: RedactOptions): void {
   const { context, dict, entry } = page;
 
   if (quads.length === 0) {
@@ -149,9 +168,9 @@ function redactPage(
   }
 }
 
-/** Where the areas are. If one is nowhere, nobody knows what to remove. */
-function placesOf(areas: readonly Area[]): Quad[] {
-  const quads = areas.flatMap(quadsOf);
+/** Where an area is. If it is nowhere, nobody knows what to remove. */
+function placesOf(area: Area): Quad[] {
+  const quads = [...quadsOf(area)];
 
   for (const quad of quads) {
     const numbers = quad.flatMap(({ x, y }) => [x, y]);

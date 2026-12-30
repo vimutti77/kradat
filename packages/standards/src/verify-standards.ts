@@ -18,20 +18,13 @@ export type StandardList =
   | readonly [ArchiveStandard, "PDF/UA-1"]
   | readonly ["PDF/UA-1", ArchiveStandard];
 
-/** What a document has to say about itself. PDF/UA needs both, and PDF/A can do without */
-export interface StandardOptions {
-  /** The title of the document, which becomes `pdf.info.title` */
-  title: string;
-  /** The code of the language that it is in, such as `en`, which becomes `pdf.language` */
-  language: string;
+/** What a document says about itself. PDF/UA needs both, and PDF/A can do without */
+export interface VerifyStandardsOptions {
+  /** The title of the document. Defaults to `pdf.info.title`, and is written there */
+  title?: string;
+  /** The code of the language that it is in, such as `en`. Defaults to `pdf.language`, and is written there */
+  language?: string;
 }
-
-/** With a list that is wrong, all options are optional, so that the error is about the list */
-type OptionsFor<List extends StandardList> = StandardList extends List
-  ? [options?: Partial<StandardOptions>]
-  : "PDF/UA-1" extends List[number]
-    ? [options: StandardOptions]
-    : [options?: Partial<StandardOptions>];
 
 /**
  * Make a document follow standards: PDF/A, for documents that are kept for years, and PDF/UA, for
@@ -50,12 +43,11 @@ type OptionsFor<List extends StandardList> = StandardList extends List
  * @example
  * const passed = verifyStandards(pdf, ["PDF/A-3a", "PDF/UA-1"], { title: "Bill", language: "en" });
  */
-export function verifyStandards<const List extends StandardList>(
+export function verifyStandards(
   pdf: PdfDocument,
-  standards: List,
-  ...[options]: OptionsFor<List>
+  standards: StandardList,
+  { title, language }: VerifyStandardsOptions = {},
 ): PdfStandard[] {
-  const { title, language } = options ?? {};
   const [archive] = standards.filter(name => rulesOf(name)?.archive);
 
   // It can have a title for each of several languages, which stay if it is one of them
