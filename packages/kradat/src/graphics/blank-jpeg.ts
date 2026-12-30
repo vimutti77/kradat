@@ -64,13 +64,22 @@ function blankBlock(
   table: Uint16Array,
   isGone: (x: number, y: number) => boolean,
 ): void {
-  const gone = Array.from({ length: BLOCK }, (_, i) => isGone(i & 7, i >> 3));
+  // Large pictures have thousands of blocks, and most of them stay or go as a whole
+  const gone = new Uint8Array(BLOCK);
+  let count = 0;
 
-  if (gone.every(Boolean)) {
+  for (let i = 0; i < BLOCK; i++) {
+    if (isGone(i & 7, i >> 3)) {
+      gone[i] = 1;
+      count++;
+    }
+  }
+
+  if (count === BLOCK) {
     numbers.fill(0);
   }
 
-  if (!gone.some(Boolean) || gone.every(Boolean)) {
+  if (count === 0 || count === BLOCK) {
     return;
   }
 

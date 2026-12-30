@@ -87,11 +87,19 @@ export interface TextMatch {
   readonly quads: readonly Quad[];
 }
 
+/** A letter with its signs */
+interface Letter {
+  readonly glyphs: readonly LineGlyph[];
+  /** The middle of the letter, without its signs. A space that is only a gap has none */
+  readonly middle: Point | undefined;
+}
+
 /** The text that a page shows, in the order that people read it. */
 export class PageText {
   /** @internal */
   readonly glyphLines: readonly GlyphLine[];
   private lazyLines: readonly PageTextLine[] | undefined;
+  private lazyLetters: ReadonlyArray<readonly Letter[]> | undefined;
 
   /** @internal */
   constructor(glyphs: readonly PlacedGlyph[], options: LinesOptions) {
@@ -112,6 +120,18 @@ export class PageText {
       spans: spansOf(glyphs),
     })));
   }
+
+  /**
+   * The letters of each line. They are kept, because apps can ask for the text in hundreds of areas,
+   * such as the cells of a table.
+   *
+   * @internal
+   */
+  get letterLines(): ReadonlyArray<readonly Letter[]> {
+    return (this.lazyLetters ??= this.glyphLines.map(({ glyphs }) =>
+      clustersOf(glyphs).map(letter => ({ glyphs: letter, middle: middleOf(letter[0]) })),
+    ));
+  }
 }
 
 /**
@@ -127,13 +147,13 @@ export function getTextIn(text: PageText, area: Area): string {
     reportValue(reporterOf(), "Not an area of a page", ". There is no text in it");
   }
 
-  return text.glyphLines
-    .map(({ glyphs }) =>
+  return text.letterLines
+    .map(letters =>
       textOf(
-        // Signs on a letter can stand out of it, and belong to it anyway
-        clustersOf(glyphs)
-          .filter(([letter]) => quads.some(quad => isIn(quad, letter)))
-          .flat(),
+        letters
+          // Signs on a letter can stand out of it, and belong to it anyway. Gaps go along with others
+          .filter(({ middle }) => !middle || quads.some(quad => isIn(quad, middle)))
+          .flatMap(({ glyphs }) => glyphs),
       ),
     )
     .filter(Boolean)
@@ -154,22 +174,30 @@ export const matchesIn = (
 
 const textOf = (glyphs: readonly LineGlyph[]): string => cleanText(joinText(glyphs)).trim();
 
-/** Whether the middle of a letter is in an area. Spaces without a glyph go along with others */
-function isIn(quad: Quad, item: LineGlyph): boolean {
+function middleOf(item: LineGlyph): Point | undefined {
   if (!item.glyph) {
-    return true;
+    return undefined;
   }
 
   const [a, , c] = quadOf([item]);
-  const [x, y] = [(a.x + c.x) / 2, (a.y + c.y) / 2];
-  // It is on the same side of all edges
-  const sides = quad.map((from, i) => {
-    const to = quad[(i + 1) % 4];
 
-    return (to.x - from.x) * (y - from.y) - (to.y - from.y) * (x - from.x);
-  });
+  return { x: (a.x + c.x) / 2, y: (a.y + c.y) / 2 };
+}
 
-  return sides.every(side => side >= 0) || sides.every(side => side <= 0);
+/** Whether a point is on the same side of all edges of an area. */
+function isIn(quad: Quad, { x, y }: Point): boolean {
+  let isLeft = true;
+  let isRight = true;
+
+  for (let i = 0; i < 4; i++) {
+    const [from, to] = [quad[i], quad[(i + 1) % 4]];
+    const side = (to.x - from.x) * (y - from.y) - (to.y - from.y) * (x - from.x);
+
+    isLeft &&= side >= 0;
+    isRight &&= side <= 0;
+  }
+
+  return isLeft || isRight;
 }
 
 function placeOf(glyphs: readonly LineGlyph[]): { box: Box; quad: Quad } {

@@ -1,3 +1,4 @@
+import { countCalls } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 
 import { addTextField } from "../forms/add-field";
@@ -20,30 +21,6 @@ function withFields(...names: string[]): PdfDocument {
   names.forEach(name => addTextField(pdf, { name, page, ...place }));
 
   return pdf;
-}
-
-/** How often a method is called meanwhile. Times would differ from one computer to the next */
-function countCalls(prototype: object, name: string, run: () => unknown): number {
-  const before = Object.getOwnPropertyDescriptor(prototype, name)!;
-  const method = before.value as (...values: unknown[]) => unknown;
-  let count = 0;
-
-  Object.defineProperty(prototype, name, {
-    ...before,
-    value(...values: unknown[]) {
-      count++;
-
-      return method.apply(this, values);
-    },
-  });
-
-  try {
-    run();
-  } finally {
-    Object.defineProperty(prototype, name, before);
-  }
-
-  return count;
 }
 
 const namesIn = (pdf: PdfDocument) => getFields(pdf).map(({ name }) => name);
