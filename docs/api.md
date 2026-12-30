@@ -413,7 +413,7 @@ Each kind has a type of its own, and some have more:
 | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
 | `PdfTextField`      | `multiline`, `maxLength`, `comb`                                                                                                       |
 | `PdfCheckbox`       | Nothing                                                                                                                                |
-| `PdfRadioGroup`     | `options`: a list of values                                                                                                            |
+| `PdfRadioGroup`     | `options`: a list with a `value`. Where the buttons are is in `places`                                                                 |
 | `PdfDropdown`       | `options`: a list with a `value` and a `label`. `editable`                                                                             |
 | `PdfListBox`        | `options`: as for dropdowns. `multiple`                                                                                                |
 | `PdfButton`         | `text` ✎. `setButtonAction(field, action)` changes what it does, and `setFieldStamp(field, stamp)` shows a drawing instead of the text |

@@ -234,11 +234,7 @@ export const referencePages: ReferencePage[] = [
 ];
 
 /** What is public, but only for Kradat itself. */
-const notDocumented = new Set([
-  // From `pdf.objects.ref()`, which has only one for each object
-  ...["PdfRef.constructor", "PdfRef.document"],
-  "PdfError.name",
-]);
+const notDocumented = new Set(["PdfError.name"]);
 
 /** What a type means for callers, who do not know it. */
 const shownAs: Record<string, string> = {

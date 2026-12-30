@@ -80,6 +80,8 @@ option of `drawText()`, which does not. `structure.test.ts` checks all of this.
 
 - What can be read has the same name and form as what is written. Text is drawn with a `fontSize`, and has a `fontSize` when
   it is read.
+- What can be read can be less than what was written, but not something else: `options` are objects with a `value` for all
+  fields that have them. Where a field is, is only in its `places`, because a value can be at several of them, or on no page.
 - What was read can be written back, and that changes nothing. The other way round is no promise: an empty text field
   gives `""`, also if it was set to `undefined`.
 - What is in the document is the same object each time that it is read, and the one that `add…` gave. So

@@ -234,9 +234,9 @@ export class PdfRadioGroup extends ToggleField {
     return String(this.node.widgets.indexOf(widget));
   }
 
-  /** The values of the buttons, in the order of the file. */
-  get options(): readonly string[] {
-    return this.states;
+  /** What people can choose from, in the order of the file. Where the buttons are is in `places`. */
+  get options(): ReadonlyArray<{ readonly value: string }> {
+    return this.states.map(value => ({ value }));
   }
 
   /** The value of the button that is on. */
@@ -265,7 +265,7 @@ export class PdfRadioGroup extends ToggleField {
       widgets.find(item => this.stateOf(item) === value);
 
     if (!widget) {
-      const names = this.options.map(option => `"${option}"`);
+      const names = this.states.map(option => `"${option}"`);
 
       throw new PdfError(
         "invalid-use",

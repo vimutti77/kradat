@@ -187,7 +187,8 @@ describe("another place for a field", () => {
 
     const again = getRadioGroup(reload(pdf), "delivery");
 
-    expect([again.options, again.value]).toEqual([["post", "pickup"], "pickup"]);
+    expect(again.options).toEqual([{ value: "post" }, { value: "pickup" }]);
+    expect(again.value).toBe("pickup");
     expect(statesOf(again)).toEqual(["Off", "1", "1", "Off"]);
     again.value = "post";
     expect(statesOf(again)).toEqual(["0", "Off", "Off", "0"]);

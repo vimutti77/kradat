@@ -40,7 +40,7 @@ them in again later.
 | ----------- | ------------------------------ | ------------------------------------------------------ |
 | `text`      | `getTextField(pdf, name)`      | A text, empty if nobody filled it in                   |
 | `checkbox`  | `getCheckbox(pdf, name)`       | `true` or `false`                                      |
-| `radio`     | `getRadioGroup(pdf, name)`     | One of the texts in `options`, or `undefined`          |
+| `radio`     | `getRadioGroup(pdf, name)`     | The `value` of one of `options`, or `undefined`        |
 | `dropdown`  | `getDropdown(pdf, name)`       | The `value` of one of `options`, or `undefined`        |
 | `list`      | `getListBox(pdf, name)`        | A list with the `value` of each chosen option          |
 | `button`    | `getButton(pdf, name)`         | None. `button.text` is what is written on it           |

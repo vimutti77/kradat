@@ -47,11 +47,13 @@ options. Merging, tables and PNG files are faster, too.
   | `addPagesFrom(pdf, other, { bookmarks: false })`          | `addPagesFrom(pdf, other, { keepBookmarks: false })`                                      |
   | `if (removeAttachment(pdf, name))`                        | `if (getAttachment(pdf, name))`, and then `removeAttachment(pdf, name)`                   |
 
+- The `options` of a radio group are objects with a `value`, as those of dropdowns and list boxes, and as `addRadioGroup()`
+  takes them. They were texts: `group.options.map(({ value }) => value)` gives these.
 - What is only a copy is read-only for TypeScript, such as `page.mediaBox`, `annotation.box`, `pdf.info.keywords` and
   `field.options`. Code like `page.mediaBox.width = 100` did nothing. Set all of it instead:
   `page.mediaBox = { ...page.mediaBox, width: 100 }`. If you need a list that you can change, make one: `[...pdf.info.keywords]`.
 - `pdf.objects` has only what [the documentation](docs/api.md#the-objects-of-a-file) tells about. The types also had functions
-  that only Kradat needs, such as `rebase()` and `tidy()`.
+  that only Kradat needs, such as `rebase()` and `tidy()`. Get a `PdfRef` from `pdf.objects.ref()`, and not with `new`.
 - `addXmp()` and `saveSignedPdf()` are gone. `setTargetStandards()` and `setXmpProperties()` add XMP metadata, and `sign()` takes
   a `Signer` of your own. If you need one of them for something else, please
   [write an issue](https://github.com/vimutti77/kradat/issues).
