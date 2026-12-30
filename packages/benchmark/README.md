@@ -77,7 +77,7 @@ Chrome 159. The sizes of the code are from 30 December 2026. Less is better. "â€
 | ------------------------ | -----: | -----: | ------: | --------------: | -----: | ----: | -----: |
 | All of it                |    324 |   1021 |    1176 |             975 |    597 |   412 |   1675 |
 | Compressed with gzip     |    119 |    259 |     502 |             399 |    229 |   131 |    504 |
-| With all functions       |    354 |    266 |     505 |             403 |    229 |   131 |    505 |
+| With all functions       |    355 |    266 |     505 |             403 |    229 |   131 |    505 |
 
 The versions are in [package.json](package.json).
 

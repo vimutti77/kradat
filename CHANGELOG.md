@@ -3,24 +3,25 @@
 What is new in each version, for all packages. They always have the same version. Until version 1.0, the API can
 still change, and this says what you have to change then.
 
-## Unreleased
+## 0.3.0
 
 `kradat` has everything now, also signatures, PDF/A and PDF/UA, SVG files, variable fonts and WOFF2. Only the plugins are
 packages of their own. So there is one thing to install, and `k.` shows all functions. Apps do not get larger: bundlers
-leave out what they do not use.
+leave out what they do not use. Without a bundler, browsers load all of it, which is 355 KB with gzip now.
 
 ### What you have to change
 
 - Remove `@kradat/sign`, `@kradat/standards`, `@kradat/svg`, `@kradat/variable-fonts` and `@kradat/woff2`. There will be no
-  new versions of them. Import from `kradat` what you have from them:
+  new versions of them. Import from `kradat` what you have from them. With `import * as k from "kradat"`,
+  they are `k.sign`, `k.drawSvg` and so on:
 
-  | Before                                                      | Now                                                                           |
-  | ----------------------------------------------------------- | ----------------------------------------------------------------------------- |
-  | `import { readP12, sign } from "@kradat/sign"`              | `import { loadP12, sign } from "kradat"`, or `k.loadP12(file)`, `k.sign(pdf)` |
-  | `import { verifyStandards } from "@kradat/standards"`       | `import { setTargetStandards } from "kradat"`. See below                      |
-  | `import { drawSvg } from "@kradat/svg"`                     | `import { drawSvg } from "kradat"`, or `k.drawSvg(page)`                      |
-  | `import { createStaticFont } from "@kradat/variable-fonts"` | `import { extractStaticFont } from "kradat"`, or `k.extractStaticFont(file)`  |
-  | `import { readWoff2 } from "@kradat/woff2"`                 | `import { decompressWoff2 } from "kradat"`, or `k.decompressWoff2(file)`      |
+  | Before                                                      | Now                                           |
+  | ----------------------------------------------------------- | --------------------------------------------- |
+  | `import { readP12, sign } from "@kradat/sign"`              | `import { loadP12, sign } from "kradat"`      |
+  | `import { verifyStandards } from "@kradat/standards"`       | `import { setTargetStandards } from "kradat"` |
+  | `import { drawSvg } from "@kradat/svg"`                     | `import { drawSvg } from "kradat"`            |
+  | `import { createStaticFont } from "@kradat/variable-fonts"` | `import { extractStaticFont } from "kradat"`  |
+  | `import { readWoff2 } from "@kradat/woff2"`                 | `import { decompressWoff2 } from "kradat"`    |
 
 - Some functions have a new name, which says better what they give. All others are called as before, except for
   `verifyStandards()`:
