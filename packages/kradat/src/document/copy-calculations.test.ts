@@ -4,7 +4,7 @@ import { makePdf, ONE_PAGE } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 
 import { addTextField } from "../forms/add-field";
-import { readFormValues } from "../forms/fill-form";
+import { getFormValues } from "../forms/fill-form";
 import { getField, getFields } from "../forms/get-fields";
 import { deref, PdfDict, PdfName, PdfString, type PdfValue } from "../syntax/values";
 import { addPagesFrom } from "./add-pages-from";
@@ -106,7 +106,7 @@ describe("fields that are calculated", () => {
       const pdf = createPdf({ onWarning });
 
       addPagesFrom(pdf, order(SUM, { pages: 2 }), { pages: [1] });
-      expect(readFormValues(pdf)).toEqual({ total: "3" });
+      expect(getFormValues(pdf)).toEqual({ total: "3" });
 
       return pdf;
     });
@@ -245,7 +245,7 @@ describe("fields that are calculated and become one", () => {
       total: SUM,
       "total (2)": 'AFSimple_Calculate("SUM", new Array("a (2)", "b.c"));',
     });
-    expect(readFormValues(pdf)).toEqual({
+    expect(getFormValues(pdf)).toEqual({
       ...{ a: "1", "b.c": "2", total: "3", "a (2)": "7", "total (2)": "3" },
     });
     expect(warnings).toEqual([cannotBeOne("a", DIFFERENT), cannotBeOne("total")]);
@@ -289,7 +289,7 @@ describe("fields that are calculated and become one", () => {
     // Nothing gets into the first group that does not belong there
     expect(warnings).toEqual([cannotBeOne("n.b", DIFFERENT), cannotBeOne("total")]);
     expect(fields).toEqual({ total: sumOf("n"), "total (2)": sumOf("n.a", "n (2).b") });
-    expect(readFormValues(pdf)).toEqual({
+    expect(getFormValues(pdf)).toEqual({
       ...{ "n.a": "1", "n.b": "2", total: "", "n (2).b": "3", "total (2)": "", "n.c": "4" },
     });
 

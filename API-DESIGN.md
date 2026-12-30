@@ -72,7 +72,8 @@ option of `drawText()`, which does not. `structure.test.ts` checks all of this.
   share say what they are, such as `PictureOptions`.
 - An option that exists elsewhere has the same name, the same kind of value and the same default. One that does something
   is a verb and a noun: `splitRows`, `repeatFoot`, `mergeFields`.
-- Every function that takes bytes takes `Uint8Array | ArrayBuffer`.
+- Every function that takes bytes takes `Uint8Array | ArrayBuffer`. What is neither, such as the name of a file or a
+  `Promise`, is an error that says so. `given-files.test.ts` tries all of them.
 
 ## Reading and writing
 
@@ -112,37 +113,39 @@ option of `drawText()`, which does not. `structure.test.ts` checks all of this.
 
 ## Names
 
-| Verb            | For                                            | Such as                                  |
-| --------------- | ---------------------------------------------- | ---------------------------------------- |
-| `create`        | Something new                                  | `createPdf()`, `createStamp(pdf, size)`  |
-| `load`, `save`  | From bytes to something to work with, and back | `loadPdf(file)`, `savePdf(pdf)`          |
-| `get`           | What is there, to go on with it                | `getField(pdf, name)`                    |
-| `read`          | What is in a document or a file, as plain data | `readText(page)`, `readFdf(file)`        |
-| `decompress`    | From a packed file to one for other functions  | `decompressWoff2(file)`                  |
-| `extract`       | A part, as the same kind of thing              | `extractPages(pdf, [0, 2])`              |
-| `find`          | Search                                         | `findText(pdf, query)`                   |
-| `add`, `remove` | Parts of the document                          | `addPage(pdf)`, `removePage(pdf, page)`  |
-| `set`           | Several values, or what cannot be read again   | `setFieldStyle(field, style)`            |
-| `draw`          | On a page, a group or a stamp                  | `drawTable(page, { rows, x, y })`        |
-| `flatten`       | Make it a part of the page                     | `flattenForm(pdf)`, `flattenLayers(pdf)` |
-| `is`            | Yes or no                                      | `isSameCertificate(one, other)`          |
+| Verb            | For                                            | Such as                                          |
+| --------------- | ---------------------------------------------- | ------------------------------------------------ |
+| `create`        | Something new                                  | `createPdf()`, `createStamp(pdf, size)`          |
+| `load`, `save`  | From bytes to something to work with, and back | `loadPdf(file)`, `savePdf(pdf)`                  |
+| `parse`         | All of a file, as data                         | `parseFdf(file)`                                 |
+| `extract`       | A part of what is inside, apart from it        | `extractText(page)`, `extractPages(pdf, [0, 2])` |
+| `get`           | What can be changed in the document            | `getField(pdf, name)`                            |
+| `decompress`    | From a packed file to one for other functions  | `decompressWoff2(file)`                          |
+| `find`          | Search                                         | `findText(pdf, query)`                           |
+| `add`, `remove` | Parts of the document                          | `addPage(pdf)`, `removePage(pdf, page)`          |
+| `set`           | Several values, or what cannot be read again   | `setFieldStyle(field, style)`                    |
+| `draw`          | On a page, a group or a stamp                  | `drawTable(page, { rows, x, y })`                |
+| `flatten`       | Make it a part of the page                     | `flattenForm(pdf)`, `flattenLayers(pdf)`         |
+| `is`            | Yes or no                                      | `isSameCertificate(one, other)`                  |
 
-What a function gives decides its verb, and not how it works, because most of them read bytes somewhere.
-`structure.test.ts` checks these:
+What a function gives decides its verb, and not how it works, because most of them go through bytes somewhere.
+`structure.test.ts` checks this, but for what `extract` says:
 
-- `read` gives only data: no file, and nothing that can do something. So it is `loadP12(file)`, because a `Signer` signs.
-- `load` and `create` give something to work with, and never the bytes of a file. So it is `extractStaticFont(file, axes)`,
-  which gets a font file and gives one.
+- `load` and `create` give something to work with, and never the bytes of a file.
+- `parse` gives only data: no file, and nothing that can do something. So it is `loadP12(file)`, because a `Signer` signs.
+- `extract` leaves the source as it is, and what it gives has nothing to do with it anymore. So it is `extractText(page)`,
+  because nobody can change the text of the page with it, and `extractStaticFont(file, axes)`, which gives another file.
+- `get` has another function that begins with `add`, `set`, `remove` or `fill` and changes the same thing: `getField()` and
+  `removeField()`, `getFormValues()` and `fillForm()`. Only `getStandardFont()` has none: it is in no document or file.
 - `decompress` gives the bytes of a file. So it is `loadFont(decompressWoff2(file))`.
 
-If there is a `set…`, what gives the same back is called `get…`, and not `read…`, also if it is only data:
-`getXmpProperties()` and `setXmpProperties()`. `structure.test.ts` checks this too.
+No function is called `read…`: in JavaScript, that opens a file, as `readFile()` does. Kradat only gets bytes.
 
 What a function gives has the name of the function: `getButton()` and `addButton()` give a `PdfButton`. That name is what the
 PDF standard or the web calls the thing, such as a list box or a dropdown, and not a word of our own.
 
 A verb that is not in the table is for what none of these says, such as `sign()` and `mergePdfs()`. A new one is a
-decision. All of this is for what callers see. Inside, `read` is also for what takes bytes apart, such as `readPng()`.
+decision. All of this is for what callers see. Inside, `read` is for what takes bytes apart, such as `readPng()`.
 
 What lies on top of a page is an annotation, as in PDF files, such as a comment or a link. `addNote()`, `addMarkup()` and
 `addLink()` say enough. The others end with it, because they would be mistaken for drawings: `addLineAnnotation()`.

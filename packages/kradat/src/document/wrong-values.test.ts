@@ -36,7 +36,7 @@ import { createStamp } from "../graphics/stamp";
 import { drawTable, type DrawTableOptions, type TableRow } from "../graphics/table";
 import { PdfError } from "../syntax/errors";
 import { decodeStream } from "../syntax/filters";
-import { readText } from "../text/read-text";
+import { extractText } from "../text/extract-text";
 import { addAttachment } from "./attachments";
 import { addBookmark, getBookmarks } from "./bookmarks";
 import { createPdf } from "./create";

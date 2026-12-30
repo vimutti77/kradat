@@ -16,8 +16,8 @@ import { createStamp } from "../graphics/stamp";
 import { PdfError } from "../syntax/errors";
 import { decodeStream } from "../syntax/filters";
 import { PdfDict, PdfName, PdfStream } from "../syntax/values";
-import { getTextIn } from "../text/page-text";
-import { findText, readText } from "../text/read-text";
+import { extractText, findText } from "../text/extract-text";
+import { extractTextIn } from "../text/page-text";
 import {
   addFileAnnotation,
   addMarkup,
@@ -242,7 +242,7 @@ describe("adding annotations", () => {
     expect(contents).toBe("Really");
     expect(quads).toHaveLength(2);
     expect(rounded(box)).toEqual(rounded(match.box));
-    expect(getTextIn(readText(page), { quads })).toBe("this\nand");
+    expect(extractTextIn(extractText(page), { quads })).toBe("this\nand");
   });
 
   it("writes the corners in the order that programs expect", () => {
@@ -1021,7 +1021,7 @@ describe("text boxes that do not say how they look", () => {
 
     expect(flattenAnnotations(pdf.pages[0])).toEqual([]);
 
-    return readText(loadPdf(savePdf(pdf)).pages[0]).lines.map(line => ({
+    return extractText(loadPdf(savePdf(pdf)).pages[0]).lines.map(line => ({
       text: line.text,
       x: Math.round(line.box.x),
       y: Math.round(line.box.y),
@@ -1213,12 +1213,12 @@ describe("text in an area", () => {
 
     drawText(page, { text: "Name: Somchai\nCity: Trang", x: 40, y: 40 });
 
-    const text = readText(page);
+    const text = extractText(page);
     const [{ box }] = findText(text, "Trang");
 
-    expect(getTextIn(text, box)).toBe("Trang");
-    expect(getTextIn(text, { ...box, y: 40, height: 40 })).toBe("e: Som\nTrang");
-    expect(getTextIn(text, { x: 0, y: 0, width: 10, height: 10 })).toBe("");
+    expect(extractTextIn(text, box)).toBe("Trang");
+    expect(extractTextIn(text, { ...box, y: 40, height: 40 })).toBe("e: Som\nTrang");
+    expect(extractTextIn(text, { x: 0, y: 0, width: 10, height: 10 })).toBe("");
   });
 
   it("has a space between words that are apart", () => {
@@ -1228,10 +1228,10 @@ describe("text in an area", () => {
     drawText(page, { text: "Name", x: 40, y: 40 });
     drawText(page, { text: "Somchai", x: 90, y: 40 });
 
-    const text = readText(page);
+    const text = extractText(page);
 
-    expect(getTextIn(text, { x: 40, y: 40, width: 200, height: 20 })).toBe("Name Somchai");
-    expect(getTextIn(text, { x: 90, y: 40, width: 200, height: 20 })).toBe("Somchai");
+    expect(extractTextIn(text, { x: 40, y: 40, width: 200, height: 20 })).toBe("Name Somchai");
+    expect(extractTextIn(text, { x: 90, y: 40, width: 200, height: 20 })).toBe("Somchai");
   });
 
   it("can have any angle, and its corners in both directions", () => {
@@ -1239,7 +1239,7 @@ describe("text in an area", () => {
 
     drawText(page, { text: "Name: Somchai\nCity: Trang", x: 40, y: 40 });
 
-    const text = readText(page);
+    const text = extractText(page);
     const [{ box }] = findText(text, "Trang");
     const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
     // A square that stands on a corner
@@ -1252,9 +1252,11 @@ describe("text in an area", () => {
       { x: x - 18, y },
     ];
 
-    expect(getTextIn(text, { x: x - 18, y: y - 18, width: 36, height: 36 })).toBe("e: Som\nTrang");
-    expect(getTextIn(text, { quads: [[top, right, bottom, left]] })).toBe("S\nTrang");
-    expect(getTextIn(text, { quads: [[left, bottom, right, top]] })).toBe("S\nTrang");
+    expect(extractTextIn(text, { x: x - 18, y: y - 18, width: 36, height: 36 })).toBe(
+      "e: Som\nTrang",
+    );
+    expect(extractTextIn(text, { quads: [[top, right, bottom, left]] })).toBe("S\nTrang");
+    expect(extractTextIn(text, { quads: [[left, bottom, right, top]] })).toBe("S\nTrang");
   });
 
   // Each area needed the place of every letter again, so 1000 areas of a page took a second
@@ -1263,7 +1265,7 @@ describe("text in an area", () => {
 
     drawText(page, { text: "Name: Somchai", x: 40, y: 40 });
 
-    const text = readText(page);
+    const text = extractText(page);
     let count = 0;
 
     for (const { glyph } of text.glyphLines[0].glyphs) {
@@ -1272,12 +1274,12 @@ describe("text in an area", () => {
       Object.defineProperty(glyph, "x", { get: () => (count++, x) });
     }
 
-    expect(getTextIn(text, { x: 40, y: 40, width: 200, height: 20 })).toBe("Name: Somchai");
+    expect(extractTextIn(text, { x: 40, y: 40, width: 200, height: 20 })).toBe("Name: Somchai");
 
     const once = count;
 
     expect(once).toBeGreaterThan(0);
-    expect(getTextIn(text, { x: 40, y: 40, width: 30, height: 20 })).toBe("Name");
+    expect(extractTextIn(text, { x: 40, y: 40, width: 30, height: 20 })).toBe("Name");
     expect(count).toBe(once);
   });
 });

@@ -6,7 +6,7 @@
 import * as k from "kradat";
 
 const pdf = k.loadPdf(file);
-const { text, lines } = k.readText(pdf.pages[0]);
+const { text, lines } = k.extractText(pdf.pages[0]);
 
 console.log(text);
 
@@ -28,21 +28,21 @@ can say so:
 
 ```ts try=billPage
 // An invoice or a report: each row of the table is one line
-const { lines } = k.readText(page, { detectColumns: false });
+const { lines } = k.extractText(page, { detectColumns: false });
 ```
 
 This is also the fastest. A page with a very large table can have so many gaps that it would take minutes to look at all
 of them. Then Kradat stops, reads the rest row by row, and there is a warning.
 
 `findText()` reads pages in the usual way. To find something with other options, give it the text that you have read, as in
-`findText(readText(page, { detectColumns: false }), "Total")`.
+`findText(extractText(page, { detectColumns: false }), "Total")`.
 
 ### The cells of a line
 
 A wide gap in a line divides it into `spans`, and so does another font or size. So these are often the cells of a table:
 
 ```ts
-for (const { spans } of k.readText(page).lines) {
+for (const { spans } of k.extractText(page).lines) {
   // ["Rice", "2 bags", "240.00"]
   console.log(spans.map(({ text }) => text));
 }
@@ -68,7 +68,7 @@ const numbers = k.findText(pdf, /INV-\d+/).map(match => match.text);
 
 - A text is found also where a line ends in the middle of it.
 - Capital and small letters are the same, unless you set `matchCase`. `wholeWords` leaves out parts of words.
-- A regular expression sees the text as `readText()` gives it, with line breaks between the lines.
+- A regular expression sees the text as `extractText()` gives it, with line breaks between the lines.
 - A match can go over several lines. `quads` has one part for each of them, and `box` is around all of it.
 
 To highlight what you found so that people can remove it again, or to make a link of it, see
@@ -78,20 +78,20 @@ To highlight what you found so that people can remove it again, or to make a lin
 ## The text in an area
 
 ```ts
-const total = k.getTextIn(k.readText(page), { x: 400, y: 0, width: 200, height: 100 });
+const total = k.extractTextIn(k.extractText(page), { x: 400, y: 0, width: 200, height: 100 });
 ```
 
 Instead of a box, you can give what `findText()` found, or a highlight that is on the page.
 
 ## Images
 
-`readImages()` gives the images that a page shows, and `saveImage()` makes a file of one:
+`extractImages()` gives the images that a page shows, and `saveImage()` makes a file of one:
 
 ```ts try=billPage
 import * as k from "kradat";
 import { writeFileSync } from "node:fs";
 
-for (const [index, image] of k.readImages(page).entries()) {
+for (const [index, image] of k.extractImages(page).entries()) {
   const file = k.saveImage(image);
 
   console.log(image.width, image.height, image.box);
@@ -149,7 +149,7 @@ images.
 ### The original files
 
 ```ts
-const files = k.readImages(page).map(image => k.saveImage(image, { keepOriginal: true }));
+const files = k.extractImages(page).map(image => k.saveImage(image, { keepOriginal: true }));
 ```
 
 With `keepOriginal: true`, JPEG and JPEG 2000 files are byte for byte those of the document. That is the fastest way,
@@ -170,7 +170,7 @@ printing often have more than 500 KB, and are in each file. `attachColorProfile`
 
 ```ts
 const files = k
-  .readImages(page)
+  .extractImages(page)
   .map(image => k.saveImage(image, { attachColorProfile: "compact" }));
 ```
 
@@ -187,7 +187,7 @@ A logo on every page comes once for each of them. Its `ref` tells that it is the
 ```ts
 const files = new Map();
 
-for (const image of pdf.pages.flatMap(page => k.readImages(page))) {
+for (const image of pdf.pages.flatMap(page => k.extractImages(page))) {
   // Small images that are inside of the content of a page have no "ref"
   const id = image.ref ?? image;
 

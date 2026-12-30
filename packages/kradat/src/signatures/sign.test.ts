@@ -254,6 +254,25 @@ describe("createSigner", () => {
     );
   });
 
+  // All other functions took an `ArrayBuffer`, which is what `exportKey()` gives. Here, it was an error of JavaScript
+  it("takes the bytes of a key, also in an ArrayBuffer", async () => {
+    const { certificates } = await signerFrom("rsa");
+    const algorithm = { name: "ECDSA", namedCurve: "P-256" };
+    const keys = await subtle.generateKey(algorithm, true, ["sign", "verify"]);
+    const exported = await subtle.exportKey("pkcs8", keys.privateKey);
+    const data = Uint8Array.of(1, 2, 3);
+
+    for (const key of [exported, new Uint8Array(exported)]) {
+      const signer = await createSigner({ key, certificates });
+      const signature = source(await signer.sign(data));
+
+      expect(signer.algorithm as unknown).toEqual({ name: "ECDSA", hash: "SHA-256" });
+      expect(
+        await subtle.verify({ name: "ECDSA", hash: "SHA-256" }, keys.publicKey, signature, data),
+      ).toBe(true);
+    }
+  });
+
   // It was the error of the platform, which is another one everywhere
   it("says that a key is damaged", async () => {
     const { certificates } = await signerFrom("rsa");

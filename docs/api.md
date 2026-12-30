@@ -295,9 +295,9 @@ Guide: [Reading text](reading-text.md)
 
 |                                 | What it does                                                                                                            |
 | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `readText(page, options)`       | Read the text of a page: a `PageText`. Option: `detectColumns`                                                          |
+| `extractText(page, options)`    | Extract the text of a page: a `PageText`. Option: `detectColumns`                                                       |
 | `findText(pdf, query, options)` | Find a text or a regular expression on all pages, on one `page`, or in a `PageText`. Options: `matchCase`, `wholeWords` |
-| `getTextIn(text, area)`         | The text of a `PageText` in a box, or in a match                                                                        |
+| `extractTextIn(text, area)`     | The text of a `PageText` in a box, or in a match                                                                        |
 
 A match has its `text`, a `box`, and `quads` for each line. Those in a document or on a page also have the `page`.
 
@@ -314,7 +314,7 @@ A `box` has `x`, `y`, `width` and `height`. A `quad` has four corners, for text 
 
 ### Reading images
 
-`readImages(page)` gives a list of `PageImage`. Guide: [Images](reading-text.md#images)
+`extractImages(page)` gives a list of `PageImage`. Guide: [Images](reading-text.md#images)
 
 |                             | What it is                                                                         |
 | --------------------------- | ---------------------------------------------------------------------------------- |
@@ -362,22 +362,22 @@ is a `PdfTextMarkup`. Guide: [Links and comments](annotations.md)
 Comments also take `author` and `opacity`, and all but text boxes take `contents`. In documents with
 [tags](accessibility.md), the `tag` is the one to put them in.
 
-|                                       | What it is                                                                                            |
-| ------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `annotation.type`                     | Such as `Link`, `Highlight`, `StrikeOut` or `Stamp`, `Text` for a note, and `FreeText` for a text box |
-| `annotation.contents` ✎               | The text of a comment                                                                                 |
-| `annotation.author` ✎                 | Who wrote it                                                                                          |
-| `annotation.visible` ✎                | Whether viewers show it                                                                               |
-| `annotation.box`                      | Where it is on its `page`                                                                             |
-| `annotation.quads`                    | Its parts, with one for each line of marked text. So it is an area for `getTextIn()` and `redact()`   |
-| `annotation.created`                  | Also `modified` and `color`                                                                           |
-| `annotation.replies`                  | The answers to it. `replyTo` is the comment that it answers                                           |
-| `addReply(annotation, text, options)` | Add an answer. Options: `author`                                                                      |
-| `annotation.file`                     | Its `name` and `data`. Only for files                                                                 |
-| `annotation.url`                      | Where it leads to, or a `destination` in the document. Only for links                                 |
-| `setLinkTarget(annotation, target)`   | Let it lead to somewhere else. Only for links                                                         |
-| `removeAnnotation(page, annotation)`  | Remove it                                                                                             |
-| `flattenAnnotation(page, annotation)` | Make it a part of the page. Gives `false` if it could not                                             |
+|                                       | What it is                                                                                              |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `annotation.type`                     | Such as `Link`, `Highlight`, `StrikeOut` or `Stamp`, `Text` for a note, and `FreeText` for a text box   |
+| `annotation.contents` ✎               | The text of a comment                                                                                   |
+| `annotation.author` ✎                 | Who wrote it                                                                                            |
+| `annotation.visible` ✎                | Whether viewers show it                                                                                 |
+| `annotation.box`                      | Where it is on its `page`                                                                               |
+| `annotation.quads`                    | Its parts, with one for each line of marked text. So it is an area for `extractTextIn()` and `redact()` |
+| `annotation.created`                  | Also `modified` and `color`                                                                             |
+| `annotation.replies`                  | The answers to it. `replyTo` is the comment that it answers                                             |
+| `addReply(annotation, text, options)` | Add an answer. Options: `author`                                                                        |
+| `annotation.file`                     | Its `name` and `data`. Only for files                                                                   |
+| `annotation.url`                      | Where it leads to, or a `destination` in the document. Only for links                                   |
+| `setLinkTarget(annotation, target)`   | Let it lead to somewhere else. Only for links                                                           |
+| `removeAnnotation(page, annotation)`  | Remove it                                                                                               |
+| `flattenAnnotation(page, annotation)` | Make it a part of the page. Gives `false` if it could not                                               |
 
 ## Form
 
@@ -387,12 +387,12 @@ The fields of a document. Guide: [Forms](forms.md)
 | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `getFields(pdf)`           | A list of all fields                                                                                                                                 |
 | `fillForm(pdf, values)`    | Fill in several fields by their names                                                                                                                |
-| `readFormValues(pdf)`      | The values of all fields, by their names                                                                                                             |
+| `getFormValues(pdf)`       | The values of all fields, by their names                                                                                                             |
 | `setFormFonts(pdf, fonts)` | Set the fonts to use if that of a field does not have a letter                                                                                       |
 | `getField(pdf, name)`      | A field of any kind, or `undefined`                                                                                                                  |
 | `getTextField(pdf, name)`  | A field of this kind, or an error. Also `getCheckbox()`, `getRadioGroup()`, `getDropdown()`, `getListBox()`, `getButton()` and `getSignatureField()` |
 | `flattenForm(pdf)`         | Make all fields a part of the pages                                                                                                                  |
-| `readFdf(file)`            | The values that a [button](forms.md#get-what-people-send) has sent, for `fillForm()`                                                                 |
+| `parseFdf(file)`           | The values that a [button](forms.md#get-what-people-send) has sent, for `fillForm()`                                                                 |
 
 ### Fields
 
@@ -500,13 +500,13 @@ Guide: [Signatures](signatures.md)
 | `extendSignatures(file, trustedCertificates, options)` | Keep signatures [checkable for years](signatures.md#keep-signatures-checkable-for-years). Options: `timestamp`, `level`, `date`, `password`, `fetch`, `onWarning`                                     |
 | `loadP12(file, password)`                              | Make a signer from a `.p12` or `.pfx` file                                                                                                                                                            |
 | `createSigner({ key, certificates })`                  | Make a signer from a key of Web Crypto, or from its bytes                                                                                                                                             |
-| `readCertificates(file)`                               | Read a file with certificates                                                                                                                                                                         |
+| `parseCertificates(file)`                              | Parse a file with certificates                                                                                                                                                                        |
 
 A `Certificate` has `name`, `issuerName`, `validFrom`, `validTo`, `serialNumber` and `bytes`, and
 `isSameCertificate(one, other)` compares two of them. A `Signer` has `certificates`, an `algorithm` and `sign(data)`, so you can also
 write your own.
 
-The functions of this package are asynchronous, but for `readCertificates()`. Nothing else in Kradat is,
+The functions of this package are asynchronous, but for `parseCertificates()`. Nothing else in Kradat is,
 except for `saveSignedPdf()`.
 
 ### Checking signatures
@@ -586,7 +586,7 @@ For fonts with many looks in one file. Guide: [One file for many looks](drawing.
 |                                          | What it does                                                                                                            |
 | ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | `extractStaticFont(file, axes, options)` | Extract one look as a font file, as in `loadFont(extractStaticFont(file, { wght: 700 }))`. Option: `face` in a TTC file |
-| `readAxes(file, options)`                | What can be changed: a list with `tag`, `name`, `min`, `default` and `max` for each. Option: `face`                     |
+| `extractFontAxes(file, options)`         | The axes, which say what can be changed: a list with `tag`, `name`, `min`, `default` and `max` for each. Option: `face` |
 
 ## WOFF2 fonts
 

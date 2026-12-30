@@ -17,7 +17,7 @@ import { addPage } from "../../document/pages";
 import { savePdf } from "../../document/save";
 import { drawText } from "../../graphics/draw-text";
 import type { PdfError } from "../../syntax/errors";
-import { readText } from "../../text/read-text";
+import { extractText } from "../../text/extract-text";
 import { u16, u32 } from "../binary";
 import { DictOp } from "../cff";
 import { loadFont } from "../font";
@@ -381,7 +381,7 @@ describe("CFF2 fonts", () => {
       { font: loadFont(extractStaticFont(file, { wght: 100 })) },
     );
 
-    const [{ text, box }] = readText(loadPdf(savePdf(pdf)).pages[0]).lines;
+    const [{ text, box }] = extractText(loadPdf(savePdf(pdf)).pages[0]).lines;
 
     expect(text).toBe("A");
     expect(box.width).toBeCloseTo((501 * 12) / 1000);

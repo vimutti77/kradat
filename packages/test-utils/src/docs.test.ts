@@ -98,7 +98,7 @@ const k = {
   loadP12: (file: Uint8Array) => kradat.loadP12(file, "secret"),
   // As if the certificates were for the keys of the examples
   createSigner: () => kradat.loadP12(p12File, "secret"),
-  readCertificates: () => signer.certificates,
+  parseCertificates: () => signer.certificates,
   // The file is read, but it has only a few letters, and the examples need more
   decompressWoff2: (file: Uint8Array) => kradat.decompressWoff2(file) && fontFile,
 };

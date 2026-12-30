@@ -100,10 +100,10 @@ These are the most common things that can be changed, which are called axes. Fon
 | `ital` | If it is italic     | 1 for italic letters, 0 for others                                         |
 | `opsz` | What size it is for | The size of the text in points. Letters for small sizes are easier to read |
 
-`readAxes()` lists what a font has, with the smallest, the usual and the largest value:
+`extractFontAxes()` lists what a font has, with the smallest, the usual and the largest value:
 
 ```ts
-for (const { tag, name, min, default: usual, max } of k.readAxes(variableFontFile)) {
+for (const { tag, name, min, default: usual, max } of k.extractFontAxes(variableFontFile)) {
   console.log(`${tag} (${name}): from ${min} to ${max}, usually ${usual}`);
 }
 ```

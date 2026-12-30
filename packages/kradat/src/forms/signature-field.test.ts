@@ -6,10 +6,10 @@ import { loadPdf } from "../document/load";
 import { savePdf } from "../document/save";
 import { drawText } from "../graphics/draw-text";
 import { createStamp } from "../graphics/stamp";
-import { readText } from "../text/read-text";
+import { extractText } from "../text/extract-text";
 import { addSignatureField } from "./add-field";
 import { setFieldStamp } from "./field-look";
-import { fillForm, readFormValues } from "./fill-form";
+import { fillForm, getFormValues } from "./fill-form";
 import { flattenForm } from "./flatten-form";
 import { getSignatureField } from "./get-fields";
 
@@ -35,7 +35,7 @@ describe("PdfSignatureField", () => {
     expect(field.signature).toBeUndefined();
     expect(field.value).toBeUndefined();
     expect(again.isSigned).toBe(false);
-    expect(readFormValues(again)).toEqual({});
+    expect(getFormValues(again)).toEqual({});
   });
 
   it("shows a drawing", () => {
@@ -55,7 +55,7 @@ describe("PdfSignatureField", () => {
 
     flattenForm(again);
 
-    const [line] = readText(again.pages[0]).lines;
+    const [line] = extractText(again.pages[0]).lines;
 
     expect(line.text).toBe("Signed");
     // Half as large as the drawing

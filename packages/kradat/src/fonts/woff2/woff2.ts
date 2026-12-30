@@ -1,5 +1,6 @@
 /** Reads WOFF2 (https://www.w3.org/TR/WOFF2/), and writes the font that is in it as TTF, OTF or TTC. */
 
+import { plainBytes } from "../../syntax/bytes";
 import { PdfError } from "../../syntax/errors";
 import { unpackBrotli } from "./brotli";
 import { ByteReader, ByteWriter } from "./bytes";
@@ -55,7 +56,7 @@ interface PackedFont extends FontTables {
  * const font = k.loadFont(decompressWoff2(file));
  */
 export function decompressWoff2(file: Uint8Array | ArrayBuffer): Uint8Array<ArrayBuffer> {
-  const bytes = file instanceof Uint8Array ? file : new Uint8Array(file);
+  const bytes = plainBytes(file);
 
   if (bytes.length < HEADER_SIZE || new ByteReader(bytes).u32() !== SIGNATURE) {
     throw new PdfError("invalid-file", "Not a font file in the format WOFF2");

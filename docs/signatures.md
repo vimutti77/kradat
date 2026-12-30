@@ -109,7 +109,7 @@ The levels are those of PAdES, the standard of the EU:
 For files that are signed already, and for contracts that have to last even longer, there is `extendSignatures()`:
 
 ```ts
-const bytes = await k.extendSignatures(contractFile, k.readCertificates(authoritiesFile), {
+const bytes = await k.extendSignatures(contractFile, k.parseCertificates(authoritiesFile), {
   timestamp: "http://timestamp.digicert.com",
   level: "B-LTA",
 });
@@ -191,7 +191,7 @@ trust, and `isTrusted` tells if one of them knows who has signed, and has not [r
 
 ```ts
 const signatures = await k.checkSignatures(contractFile, {
-  trustedCertificates: k.readCertificates(authoritiesFile),
+  trustedCertificates: k.parseCertificates(authoritiesFile),
   checkRevocation: "online",
 });
 
@@ -212,7 +212,7 @@ EU, publish theirs. Most authorities have their certificates on their website.
 You can also trust a single person. This is only true if the signature is from the certificate that you got from them:
 
 ```ts
-const [seller] = k.readCertificates(certificateFile);
+const [seller] = k.parseCertificates(certificateFile);
 const signatures = await k.checkSignatures(contractFile, { trustedCertificates: [seller] });
 const hasSellerSigned = signatures.some(({ isTrusted }) => isTrusted);
 ```
@@ -247,7 +247,7 @@ If somebody has stolen a key, the authority revokes its certificate. **What nobo
 
 ```ts
 const signatures = await k.checkSignatures(contractFile, {
-  trustedCertificates: k.readCertificates(authoritiesFile),
+  trustedCertificates: k.parseCertificates(authoritiesFile),
   checkRevocation: false,
 });
 ```
@@ -271,7 +271,7 @@ only to authorities that you know, so that nobody can use it for something else:
 
 ```ts
 const signatures = await k.checkSignatures(contractFile, {
-  trustedCertificates: k.readCertificates(authoritiesFile),
+  trustedCertificates: k.parseCertificates(authoritiesFile),
   checkRevocation: "online",
   fetch: async request =>
     fetch(`/api/authorities?url=${encodeURIComponent(request.url)}`, {
@@ -296,7 +296,7 @@ signed, for example because you have got it then, say so:
 
 ```ts
 const [signature] = await k.checkSignatures(contractFile, {
-  trustedCertificates: k.readCertificates(authoritiesFile),
+  trustedCertificates: k.parseCertificates(authoritiesFile),
   date: new Date("2026-03-01"),
 });
 ```
@@ -363,7 +363,7 @@ const { privateKey } = await crypto.subtle.generateKey(
   false,
   ["sign", "verify"],
 );
-const certificates = k.readCertificates(certificateFile);
+const certificates = k.parseCertificates(certificateFile);
 const signer = await k.createSigner({ key: privateKey, certificates });
 ```
 
@@ -377,7 +377,7 @@ the service wants a hash:
 
 ```ts
 const bytes = await k.sign(pdf, {
-  certificates: k.readCertificates(certificateFile),
+  certificates: k.parseCertificates(certificateFile),
   algorithm: { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
   sign: async data => cloud.sign(data),
 });

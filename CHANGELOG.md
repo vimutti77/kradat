@@ -5,6 +5,33 @@ still change, and this says what you have to change then.
 
 ## Unreleased
 
+### What you have to change
+
+- No function begins with `read` anymore. `parse` gives all of a file as data, `extract` a part of a page or a file, and `get`
+  what can also be changed. What the functions do is the same:
+
+  | Before               | Now                   |
+  | -------------------- | --------------------- |
+  | `readText()`         | `extractText()`       |
+  | `getTextIn()`        | `extractTextIn()`     |
+  | `readImages()`       | `extractImages()`     |
+  | `readAxes()`         | `extractFontAxes()`   |
+  | `readFdf()`          | `parseFdf()`          |
+  | `readCertificates()` | `parseCertificates()` |
+  | `readFormValues()`   | `getFormValues()`     |
+  | `ReadTextOptions`    | `ExtractTextOptions`  |
+
+### Fixed
+
+- The name of a file in place of its bytes, as in `loadPdf("a.pdf")`, is an error that says so, with the code `invalid-use`.
+  It said that the file is damaged, with the code `invalid-file`.
+- A `Promise` in place of bytes is an error too. `addAttachment()` made an empty file of it, and nobody heard of it.
+- `createSigner()` does not repeat a private key in its error anymore, if the key is a text. It takes the bytes of a key in an
+  `ArrayBuffer` now, too.
+- `extractStaticFont()` changed the font file that it was given, if that is an `ArrayBuffer`. Then other looks of the same file
+  could be wrong.
+- `checkSignatures()` and `extendSignatures()` could see changes that were made to the file while they wait.
+
 ### Faster
 
 - Merging many files of the same form, whose fields need other names in each. 400 files with 50 fields took 3 seconds, and
@@ -14,7 +41,7 @@ still change, and this says what you have to change then.
 - PNG files with an alpha channel, such as screenshots, take about a third to half less time on Bun, and a tenth to a
   quarter less on Node.js and in browsers. The same goes for redacting a part of a PNG file. The files are the same as
   before.
-- `getTextIn()` for many areas of a page, such as the cells of a table: 500 areas take a fifth of the time or less.
+- `extractTextIn()` for many areas of a page, such as the cells of a table: 500 areas take a fifth of the time or less.
 - Tables with an embedded font, and redacting a part of a JPEG file.
 
 ## 0.3.0

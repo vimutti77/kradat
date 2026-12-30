@@ -29,13 +29,13 @@ import { addPage } from "../../document/pages";
 import { savePdf } from "../../document/save";
 import { drawText } from "../../graphics/draw-text";
 import type { PdfError } from "../../syntax/errors";
-import { readText } from "../../text/read-text";
+import { extractText } from "../../text/extract-text";
 import { Binary, u16, u32 } from "../binary";
 import { type Font, loadFont } from "../font";
 import { TrueTypeFont } from "../truetype";
 import { componentsOf } from "./components";
 import { readOutlines } from "./glyph-variations";
-import { extractStaticFont, readAxes } from "./variable-font";
+import { extractFontAxes, extractStaticFont } from "./variable-font";
 import type { AxisValues } from "./variations";
 
 const WEIGHT: AxisSource = { tag: "wght", min: 100, usual: 400, max: 900, name: 256 };
@@ -117,12 +117,12 @@ describe("Variable fonts", () => {
   it("tell what can be changed", () => {
     const tables = { name: makeNames({ 6: "Test-Regular", 256: "Weight" }) };
 
-    expect(readAxes(makeVariable({ axes: [WEIGHT, WIDTH], tables, changes: [] }))).toEqual([
+    expect(extractFontAxes(makeVariable({ axes: [WEIGHT, WIDTH], tables, changes: [] }))).toEqual([
       { tag: "wght", name: "Weight", min: 100, max: 900, default: 400 },
       // Not all of them have a name for people
       { tag: "wdth", name: "wdth", min: 75, max: 100, default: 100 },
     ]);
-    expect(readAxes(joinTables(trueTypeTables(GLYPHS)))).toEqual([]);
+    expect(extractFontAxes(joinTables(trueTypeTables(GLYPHS)))).toEqual([]);
   });
 
   it("have the usual look if nobody asks for another one", () => {
@@ -500,14 +500,14 @@ describe("Variable fonts", () => {
     const file = extractStaticFont(makeVariable(), { wght: 900 });
     const font = loadFont(file);
 
-    expect(readAxes(file)).toEqual([]);
+    expect(extractFontAxes(file)).toEqual([]);
 
     const pdf = createPdf();
 
     drawText(addPage(pdf), { text: "H H", x: 10, y: 50 }, { font });
 
     const [page] = loadPdf(savePdf(pdf)).pages;
-    const [{ text, box }] = readText(page).lines;
+    const [{ text, box }] = extractText(page).lines;
 
     expect(text).toBe("H H");
     // Two letters and a space, in 12 points
@@ -525,7 +525,7 @@ describe("Variable fonts", () => {
   it("can be in a collection", () => {
     const collection = makeCollection(makeVariable());
 
-    expect(readAxes(collection, { face: 1 })).toHaveLength(1);
+    expect(extractFontAxes(collection, { face: 1 })).toHaveLength(1);
     expect(loadFont(extractStaticFont(collection, { wght: 900 }, { face: 1 })).name).toBe(
       "TestFont_900wght",
     );
@@ -544,10 +544,20 @@ describe("Variable fonts", () => {
     );
   });
 
+  // An `ArrayBuffer` was taken as it is, so the numbers changed in the file of the caller
+  it("leave the file as it is, also in an ArrayBuffer", () => {
+    const file = new Uint8Array(makeVariable({ tables: { cvar: HINTS } })).buffer;
+    const before = file.slice(0);
+
+    load(file, { wght: 900 });
+
+    expect(new Uint8Array(file)).toEqual(new Uint8Array(before));
+  });
+
   it("have to be font files", () => {
     const text = new TextEncoder().encode("This is a text, and not a font");
 
-    for (const read of [readAxes, (file: Uint8Array) => extractStaticFont(file, {})]) {
+    for (const read of [extractFontAxes, (file: Uint8Array) => extractStaticFont(file, {})]) {
       expect(errorOf(() => read(text))).toBe(
         "invalid-file: Not a font file in the format TTF, OTF, TTC or WOFF",
       );

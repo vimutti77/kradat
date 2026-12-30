@@ -28,13 +28,13 @@ const {
   drawImage,
   drawRectangle,
   drawText,
+  extractText,
   fillForm,
   findText,
   flattenPdf,
   loadFont,
   loadPdf,
   mergePdfs,
-  readText,
   savePdf,
 } = {
   addPage: (pdf: any) => pdf.addPage(),
@@ -44,13 +44,14 @@ const {
   drawRectangle: (page: any, box: any, options: any) => page.drawRectangle({ ...box, ...options }),
   drawText: (page: any, { text, ...place }: any, options: any) =>
     page.drawText(text, { ...place, ...options }),
+  // It was `readText()` in 0.2 and 0.3
+  extractText: (page: any) => (known.readText ? known.readText(page) : page.readText()),
   fillForm: (pdf: any, values: any) => pdf.form.fill(values),
   findText: (pdf: any, word: any) => pdf.find(word),
   flattenPdf: (pdf: any) => pdf.flatten(),
   loadFont: (file: any) => known.Font.load(file),
   loadPdf: (file: any, options: any) => known.PdfDocument.load(file, options),
   mergePdfs: (files: any) => known.PdfDocument.merge(files),
-  readText: (page: any) => page.readText(),
   savePdf: (pdf: any) => pdf.save(),
   ...known,
 } as typeof library;
@@ -133,7 +134,7 @@ export const kradat: Library = {
     },
     "Read the text of 20 pages": () =>
       loadPdf(article())
-        .pages.map(page => readText(page).text)
+        .pages.map(page => extractText(page).text)
         .join("\n"),
     "Find a word on 20 pages": () => findText(loadPdf(article()), WORD).length,
   }),

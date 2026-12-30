@@ -101,7 +101,7 @@ const bytes = k.savePdf(pdf);
 import * as k from "kradat";
 
 for (const page of k.loadPdf(file).pages) {
-  console.log(k.readText(page).text);
+  console.log(k.extractText(page).text);
 }
 ```
 

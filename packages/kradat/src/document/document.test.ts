@@ -5,7 +5,7 @@ import { addMarkup } from "../annotations/add-comments";
 import { drawText } from "../graphics/draw-text";
 import type { PdfError } from "../syntax/errors";
 import { PdfDict, PdfRef, PdfStream } from "../syntax/values";
-import { readText } from "../text/read-text";
+import { extractText } from "../text/extract-text";
 import { addPagesFrom } from "./add-pages-from";
 import { createPdf } from "./create";
 import type { PdfDocument } from "./document";
@@ -477,8 +477,8 @@ describe("a page", () => {
     });
 
     for (const page of [plan, usual, copy]) {
-      const [{ box, spans }] = readText(page).lines;
-      const [door] = readText(usual).lines;
+      const [{ box, spans }] = extractText(page).lines;
+      const [door] = extractText(usual).lines;
 
       expect(spans[0].fontSize).toBeCloseTo(12);
       expect(box.x).toBeCloseTo(72);

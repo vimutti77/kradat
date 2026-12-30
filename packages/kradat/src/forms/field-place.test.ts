@@ -14,7 +14,7 @@ import { drawRectangle } from "../graphics/draw-shapes";
 import { createStamp } from "../graphics/stamp";
 import { decodeStream } from "../syntax/filters";
 import { PdfDict, PdfName, PdfString } from "../syntax/values";
-import { readText } from "../text/read-text";
+import { extractText } from "../text/extract-text";
 import {
   addButton,
   addCheckbox,
@@ -27,7 +27,7 @@ import {
 import type { FieldPlace, PdfField } from "./field";
 import { setFieldStamp } from "./field-look";
 import { addFieldPlace } from "./field-place";
-import { fillForm, readFormValues } from "./fill-form";
+import { fillForm, getFormValues } from "./fill-form";
 import {
   getButton,
   getCheckbox,
@@ -145,7 +145,7 @@ describe("another place for a field", () => {
 
     const again = reload(pdf);
 
-    expect(readFormValues(again)).toEqual({ city: "b", list: ["a"], agree: true, news: false });
+    expect(getFormValues(again)).toEqual({ city: "b", list: ["a"], agree: true, news: false });
     expect(getFields(again).map(({ places }) => places.length)).toEqual([2, 2, 2, 2, 2]);
     expect(textsIn(getField(again, "city")!)).toEqual(["Bangkok", "Bangkok"]);
     expect(textsIn(getField(again, "print")!)).toEqual(["Print", "Print"]);
@@ -248,13 +248,13 @@ describe("another place for a field", () => {
     const flat = reload(pdf);
 
     flattenPdf(flat);
-    expect(flat.pages.map(item => readText(item).text.trim())).toEqual(["Mali", "Mali"]);
+    expect(flat.pages.map(item => extractText(item).text.trim())).toEqual(["Mali", "Mali"]);
     removePage(pdf, page);
     expect(field.places.map(item => item.page)).toEqual([next]);
 
     const again = reload(pdf);
 
-    expect(readFormValues(again)).toEqual({ a: "Mali" });
+    expect(getFormValues(again)).toEqual({ a: "Mali" });
     expect(again.pages[0].dict.array("Annots")).toHaveLength(1);
   });
 
@@ -342,7 +342,7 @@ describe("another place for a field", () => {
     const [page] = pdf.pages;
     const values = { a: "1", "a.x": "2", b: "3", c: "4" };
 
-    expect(readFormValues(pdf)).toEqual(values);
+    expect(getFormValues(pdf)).toEqual(values);
 
     for (const name of Object.keys(values)) {
       addFieldPlace(getTextField(pdf, name), { ...WIDE, page });
@@ -356,7 +356,7 @@ describe("another place for a field", () => {
     expect(getField(again, "a.x")?.dict.dict("Parent")).toBe(getField(again, "a")!.dict);
     // Other viewers find only what is in the list
     expect(topFields(again)).toHaveLength(3);
-    expect(readFormValues(again)).toEqual(values);
+    expect(getFormValues(again)).toEqual(values);
     expect(Object.keys(values).map(name => [name, textsIn(getField(again, name)!).at(-1)])).toEqual(
       Object.entries(values),
     );

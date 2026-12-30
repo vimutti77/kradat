@@ -89,8 +89,8 @@ export const referencePages: ReferencePage[] = [
   {
     id: "reading",
     order: [
-      ...["readText", "findText", "getTextIn", "PageText"],
-      ...["readImages", "saveImage", "PageImage"],
+      ...["extractText", "findText", "extractTextIn", "PageText"],
+      ...["extractImages", "saveImage", "PageImage"],
     ],
     name: "Reading",
     files: [
@@ -99,7 +99,7 @@ export const referencePages: ReferencePage[] = [
       "kradat/graphics/image-file",
       "kradat/graphics/save-image",
     ],
-    title: "readText, findText and readImages: extract text and images from PDF pages",
+    title: "extractText, findText and extractImages: extract text and images from PDF pages",
     description:
       "Every function and option for reading PDF pages, with types and defaults: text, lines, positions, fonts, search, and images as files.",
     intro:
@@ -126,7 +126,7 @@ export const referencePages: ReferencePage[] = [
   {
     id: "forms",
     order: [
-      ...["fillForm", "readFormValues", "setFormFonts", "flattenForm", "readFdf"],
+      ...["fillForm", "getFormValues", "setFormFonts", "flattenForm", "parseFdf"],
       ...["getFields", "getField", "getTextField", "getCheckbox", "getRadioGroup"],
       ...["getDropdown", "getListBox", "getButton", "getSignatureField"],
       ...["addTextField", "addCheckbox", "addRadioGroup"],
@@ -152,7 +152,7 @@ export const referencePages: ReferencePage[] = [
     id: "fonts",
     order: [
       ...["loadFont", "getStandardFont", "findMissingLetters", "Font"],
-      ...["decompressWoff2", "extractStaticFont", "readAxes"],
+      ...["decompressWoff2", "extractStaticFont", "extractFontAxes"],
     ],
     name: "Fonts",
     files: ["kradat/fonts/"],
@@ -177,7 +177,7 @@ export const referencePages: ReferencePage[] = [
       "sign",
       "loadP12",
       "createSigner",
-      "readCertificates",
+      "parseCertificates",
       "checkSignatures",
       "isSameCertificate",
       "Certificate",

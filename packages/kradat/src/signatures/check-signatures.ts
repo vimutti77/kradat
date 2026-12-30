@@ -5,6 +5,7 @@ import { loadPdf, type LoadPdfOptions } from "../document/load";
 import type { AllowedChanges } from "../document/save-signed";
 import { getField, getFields } from "../forms/get-fields";
 import type { PdfSignatureField } from "../forms/signature-field";
+import { copyOfBytes } from "../syntax/bytes";
 import { needWord, PdfError } from "../syntax/errors";
 import { strictOptionsOf } from "../syntax/options";
 import { PdfDict, PdfString, type PdfValue } from "../syntax/values";
@@ -171,7 +172,7 @@ export async function examine(
   }
 
   // A copy, because the caller could change the array while this is waiting
-  const bytes = new Uint8Array(file);
+  const bytes = copyOfBytes(file);
   const pdf = loadPdf(bytes, options);
   const checks: SignatureCheck[] = [];
   const store = readStore(pdf);

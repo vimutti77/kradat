@@ -54,14 +54,17 @@ import {
   drawTable,
   drawText,
   extendSignatures,
+  extractFontAxes,
+  extractImages,
   extractPages,
   extractStaticFont,
+  extractText,
+  extractTextIn,
   fillForm,
   findMissingLetters,
   findText,
   flattenLayers,
   getStandardFont,
-  getTextIn,
   inch,
   layoutText,
   loadFont,
@@ -71,6 +74,7 @@ import {
   mergePdfs,
   mm,
   movePage,
+  parseCertificates,
   PdfDict,
   type PdfDocument,
   PdfError,
@@ -79,10 +83,6 @@ import {
   type PdfStamp,
   PdfStream,
   protectPdf,
-  readAxes,
-  readCertificates,
-  readImages,
-  readText,
   redact,
   removeAttachment,
   reportError,
@@ -337,7 +337,7 @@ const PARAMETERS: Record<string, Call | readonly Call[]> = {
 
     drawImage(addPage(pdf), { image: PICTURE, ...AT });
 
-    return saveImage(readImages(loadPdf(savePdf(pdf)).pages[0])[0], change({}));
+    return saveImage(extractImages(loadPdf(savePdf(pdf)).pages[0])[0], change({}));
   },
   "createStamp(size)": (page, pdf, change) =>
     drawStamp(page, { stamp: createStamp(pdf, change(SIZE)), ...AT }),
@@ -353,11 +353,11 @@ const PARAMETERS: Record<string, Call | readonly Call[]> = {
   },
   "decodeStream(options)": (_, _pdf, change) =>
     decodeStream(new PdfStream(new PdfDict({}), DATA), change({})),
-  "getTextIn(area)": [
-    (page, _, change) => getTextIn(readText(page), change(BOX)),
-    (page, _, change) => getTextIn(readText(page), change({ quads: [QUAD] })),
+  "extractTextIn(area)": [
+    (page, _, change) => extractTextIn(extractText(page), change(BOX)),
+    (page, _, change) => extractTextIn(extractText(page), change({ quads: [QUAD] })),
   ],
-  "readText(options)": (page, _, change) => readText(page, change({})),
+  "extractText(options)": (page, _, change) => extractText(page, change({})),
   "findText(options)": (page, _, change) => findText(page, "a", change({})),
   "thaiBreak(options)": (_, _pdf, change) => thaiBreak(change({})),
   "checkSignatures(options)": (_, _pdf, change) => checkSignatures(SIGNED, change({})),
@@ -374,7 +374,7 @@ const PARAMETERS: Record<string, Call | readonly Call[]> = {
     setTargetStandards(pdf, ["PDF/A-2b"], change({})),
   "drawSvg(svg)": (page, _, change) => drawSvg(page, change({ svg: SVG, ...AT })),
   "drawSvg(options)": (page, _, change) => drawSvg(page, { svg: SVG, ...AT }, change({})),
-  "readAxes(options)": (_, _pdf, change) => readAxes(VARIABLE_FONT, change({})),
+  "extractFontAxes(options)": (_, _pdf, change) => extractFontAxes(VARIABLE_FONT, change({})),
   "extractStaticFont(options)": (_, _pdf, change) =>
     extractStaticFont(VARIABLE_FONT, {}, change({})),
 };
@@ -495,7 +495,7 @@ const ALONE: Record<string, (value: never, page: PdfPage, pdf: PdfDocument) => u
   "loadSvg(file)": file => loadSvg(file),
   "mergePdfs(sources)": sources => mergePdfs(sources),
   "mm(value)": (value, page) => drawText(page, { text: "a", x: mm(value), y: 0 }),
-  "readCertificates(file)": file => readCertificates(file),
+  "parseCertificates(file)": file => parseCertificates(file),
   "loadP12(password)": password =>
     loadP12(readFileSync("packages/kradat/fixtures/signatures/rsa.p12"), password),
   "redact(area)": (area, page) => redact(page, area),

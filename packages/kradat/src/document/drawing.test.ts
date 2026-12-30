@@ -15,7 +15,7 @@ import { readContent } from "../graphics/read-content";
 import { createStamp } from "../graphics/stamp";
 import { decodeStream } from "../syntax/filters";
 import { type PdfDict, PdfName, PdfStream, PdfString, type PdfValue } from "../syntax/values";
-import { readText } from "../text/read-text";
+import { extractText } from "../text/extract-text";
 import { addPagesFrom } from "./add-pages-from";
 import { createPdf } from "./create";
 import { drawPage } from "./draw-page";
@@ -836,7 +836,7 @@ describe("Text on a page", () => {
     expect(
       resource(page, "ExtGState", "GS1")?.dict("SMask")?.stream("G")?.dict.numbers("Matrix"),
     ).toEqual([0, 9.25, -9.25, 0, 26.4, 21.125]);
-    expect(readText(page).text).toBe("abcdef");
+    expect(extractText(page).text).toBe("abcdef");
   });
 
   it("can have letters that fade in a turned group, and in a stamp", () => {
@@ -865,7 +865,7 @@ describe("Text on a page", () => {
       [-10, -50, 90, 50],
     ]);
     expect(
-      readText(page)
+      extractText(page)
         .lines.map(({ text }) => text)
         .sort(),
     ).toEqual(["ab", "cd"]);
@@ -1266,7 +1266,7 @@ describe("Stamps", () => {
     savePdf(pdf);
     drawText(stamp, { text: "and more", x: 0, y: 20 }, { size: 4 });
 
-    expect(readText(loadPdf(savePdf(pdf)).pages[0]).text).toBe(
+    expect(extractText(loadPdf(savePdf(pdf)).pages[0]).text).toBe(
       "The same words, the same words, the same words\nand more",
     );
   });

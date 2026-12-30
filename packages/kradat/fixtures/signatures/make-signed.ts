@@ -12,7 +12,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 
 import { octetString } from "../../src/signatures/asn1";
-import { readCertificates } from "../../src/signatures/certificate";
+import { parseCertificates } from "../../src/signatures/certificate";
 import { loadP12 } from "../../src/signatures/p12";
 import { sign } from "../../src/signatures/sign";
 
@@ -161,7 +161,7 @@ try {
 
       return octetString(readFileSync(`${TMP}/signature`));
     },
-    { Cert: new PdfString(readCertificates(readFileSync(`${TMP}/crt`))[0].bytes) },
+    { Cert: new PdfString(parseCertificates(readFileSync(`${TMP}/crt`))[0].bytes) },
   );
 
   // The hash of the document is signed as if it were the document

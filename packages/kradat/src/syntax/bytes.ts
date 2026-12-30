@@ -10,12 +10,42 @@ import { PdfError } from "./errors";
  */
 export function plainBytes(file: Uint8Array | ArrayBuffer): Uint8Array<ArrayBuffer> {
   if (!(file instanceof Uint8Array) || !isOwn(file)) {
+    needBytes(file);
+
     return new Uint8Array(file);
   }
 
   return file.constructor === Uint8Array
     ? file
     : new Uint8Array(file.buffer, file.byteOffset, file.length);
+}
+
+/** The same, for what goes on changing its bytes, or needs them as they are now. */
+export const copyOfBytes = (file: Uint8Array | ArrayBuffer): Uint8Array<ArrayBuffer> =>
+  plainBytes(file).slice();
+
+/**
+ * Make sure that these are bytes. `new Uint8Array()` takes everything, and gives no bytes for the name of a file, or
+ * for a `Promise` that nobody has waited for. Then the file seemed to be damaged, or an attachment was empty.
+ *
+ * It goes by the name of the type, because what comes from another window is no instance of the types here.
+ */
+function needBytes(file: unknown): void {
+  const [, type] = /^\[object (.+)\]$/.exec(Object.prototype.toString.call(file)) ?? [];
+
+  if (!/^(?:Uint8Array|Uint8ClampedArray|ArrayBuffer|SharedArrayBuffer|Array)$/.test(type ?? "")) {
+    const given =
+      file === undefined || file === null
+        ? String(file)
+        : typeof file === "string"
+          ? "a text, such as its name"
+          : `of the type ${type}`;
+
+    throw new PdfError(
+      "invalid-use",
+      `A file has to be its bytes, in a Uint8Array or an ArrayBuffer, and cannot be ${given}`,
+    );
+  }
 }
 
 const isOwn = (bytes: Uint8Array): bytes is Uint8Array<ArrayBuffer> =>

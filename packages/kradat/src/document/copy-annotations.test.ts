@@ -4,7 +4,7 @@ import { makePdf, ONE_PAGE, streamSource, textOf } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 
 import { addButton, addTextField } from "../forms/add-field";
-import { readFormValues } from "../forms/fill-form";
+import { getFormValues } from "../forms/fill-form";
 import { getButton, getField, getFields, getTextField } from "../forms/get-fields";
 import { decodeStream } from "../syntax/filters";
 import { deref, PdfDict, PdfName, PdfStream, PdfString, type PdfValue } from "../syntax/values";
@@ -90,13 +90,13 @@ describe("adding the pages of a document with a form", () => {
 
     const again = reload(pdf);
 
-    expect(readFormValues(again)).toEqual({
+    expect(getFormValues(again)).toEqual({
       ...{ name: "0", "address.city": "1" },
       ...{ "address (2).street": "0", "address (2).city": "new", phone: "2" },
     });
     expect(namesOn(again, again.pages[3])).toEqual(["address (2).city"]);
     // The other document stays as it was
-    expect(readFormValues(other)).toEqual({
+    expect(getFormValues(other)).toEqual({
       ...{ "address.street": "0", "address.city": "1", phone: "2" },
     });
   });
@@ -109,7 +109,7 @@ describe("adding the pages of a document with a form", () => {
 
     const again = reload(pdf);
 
-    expect(readFormValues(again)).toEqual({ "a.y": "1", b: "2" });
+    expect(getFormValues(again)).toEqual({ "a.y": "1", b: "2" });
     expect(namesOn(again, again.pages[0])).toEqual(["b"]);
 
     const [top] = again.catalog.dict("AcroForm")?.array("Fields") ?? [];
@@ -188,9 +188,9 @@ describe("adding the pages of a document with a form", () => {
 
     expect(renamedFields).toEqual([{ from: "a", to: "a (2)" }]);
     getTextField(pdf, "a").value = "first";
-    expect(readFormValues(reload(pdf))).toEqual({ a: "first", "a (2)": "0" });
+    expect(getFormValues(reload(pdf))).toEqual({ a: "first", "a (2)": "0" });
     removePage(pdf, pdf.pages[0]);
-    expect(readFormValues(reload(pdf))).toEqual({ "a (2)": "0" });
+    expect(getFormValues(reload(pdf))).toEqual({ "a (2)": "0" });
   });
 
   it("lets the buttons of each copy change the fields on their own page", () => {
@@ -238,7 +238,7 @@ describe("adding the pages of a document with a form", () => {
 
     addPagesFrom(all, source);
     addPagesFrom(some, source, { pages: [0] });
-    expect(readFormValues(reload(all))).toEqual({ total: "12" });
+    expect(getFormValues(reload(all))).toEqual({ total: "12" });
     expect(getFields(some).length).toBe(0);
   });
 

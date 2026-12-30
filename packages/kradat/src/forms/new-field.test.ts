@@ -12,7 +12,7 @@ import { addPage } from "../document/pages";
 import { savePdf } from "../document/save";
 import { loadFont } from "../fonts/font";
 import { decodeStream } from "../syntax/filters";
-import { readText } from "../text/read-text";
+import { extractText } from "../text/extract-text";
 import {
   addButton,
   addCheckbox,
@@ -23,7 +23,7 @@ import {
   addTextField,
 } from "./add-field";
 import type { PdfField } from "./field";
-import { readFormValues } from "./fill-form";
+import { getFormValues } from "./fill-form";
 import {
   getDropdown,
   getField,
@@ -123,7 +123,7 @@ describe("new fields", () => {
 
     const again = reload(pdf);
 
-    expect(readFormValues(again)).toEqual({
+    expect(getFormValues(again)).toEqual({
       ...{ name: "Somchai", notes: "a\nb", agree: true, size: "ใหญ่", country: "TH" },
       days: ["Mon", "Wed"],
     });
@@ -207,7 +207,7 @@ describe("new fields", () => {
     expect(getTextField(again, "a").places[0].box).toEqual(box);
     flattenPdf(again);
 
-    const [line] = readText(reload(again).pages[0]).lines;
+    const [line] = extractText(reload(again).pages[0]).lines;
 
     expect(line.text).toBe("Upright");
     expect(line.box.x).toBeGreaterThan(10);
@@ -261,7 +261,7 @@ describe("new fields", () => {
       addTextField(pdf, { name: "a", page, ...place, width }, { font, size: 10, ...options });
       flattenPdf(pdf);
 
-      const [{ glyphs }] = readText(reload(pdf).pages[0]).glyphLines;
+      const [{ glyphs }] = extractText(reload(pdf).pages[0]).glyphLines;
 
       return glyphs
         .filter(({ glyph }) => glyph)
@@ -306,7 +306,7 @@ describe("new fields", () => {
 
     getTextField(again, "a").value = "ขก";
     flattenPdf(again);
-    expect(readText(reload(again).pages[0]).text).toBe("ขก");
+    expect(extractText(reload(again).pages[0]).text).toBe("ขก");
   });
 
   it("share a font, and find those of others", () => {

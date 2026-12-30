@@ -7,7 +7,7 @@ import { addTextField } from "../forms/add-field";
 import { flattenForm } from "../forms/flatten-form";
 import { getTextField } from "../forms/get-fields";
 import { deref, type PdfDict, PdfStream } from "../syntax/values";
-import { readText } from "../text/read-text";
+import { extractText } from "../text/extract-text";
 import { addPagesFrom } from "./add-pages-from";
 import { createPdf } from "./create";
 import type { PdfDocument } from "./document";
@@ -72,7 +72,7 @@ describe("What documents have in common", () => {
       "The outlines of all letters",
       "abcdef",
     ]);
-    expect(saved.pages.map(page => readText(page).text)).toEqual(
+    expect(saved.pages.map(page => extractText(page).text)).toEqual(
       [1, 2, 3, 4].map(id => `Invoice ${id}`),
     );
   });
@@ -186,7 +186,7 @@ describe("What documents have in common", () => {
     expect(new Set(looks().slice(1)).size).toBe(1);
     getTextField(pdf, "name").value = "Ben";
     flattenForm(pdf);
-    expect(pdf.pages.map(page => readText(page).text)).toEqual(["Ben", "Anna", "Anna"]);
+    expect(pdf.pages.map(page => extractText(page).text)).toEqual(["Ben", "Anna", "Anna"]);
   });
 
   it("stays as it was if it changes in one of them later", () => {

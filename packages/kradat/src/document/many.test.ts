@@ -20,7 +20,7 @@ import { drawText, layoutText } from "../graphics/draw-text";
 import { createStamp } from "../graphics/stamp";
 import type { TextContent, TextLayout } from "../graphics/text-layout";
 import { PdfDict, PdfName, PdfString, toDict } from "../syntax/values";
-import { readText, type ReadTextOptions } from "../text/read-text";
+import { extractText, type ExtractTextOptions } from "../text/extract-text";
 import { addAttachment, getAttachment, getAttachments } from "./attachments";
 import { createPdf } from "./create";
 import type { PdfDocument } from "./document";
@@ -53,7 +53,7 @@ function readPage(content: string): string {
     }),
   );
 
-  return readText(pdf.pages[0]).text;
+  return extractText(pdf.pages[0]).text;
 }
 
 /**
@@ -300,7 +300,7 @@ describe("many", () => {
     );
 
     drawText(pdf.pages[0], { text: `a${signs}`, x: 10, y: 10 }, { font });
-    expect(readText(loadPdf(savePdf(pdf)).pages[0]).text.normalize("NFD")).toBe(`a${signs}`);
+    expect(extractText(loadPdf(savePdf(pdf)).pages[0]).text.normalize("NFD")).toBe(`a${signs}`);
   });
 
   it("links in a text", () => {
@@ -360,7 +360,7 @@ describe("many", () => {
     ]);
 
     // The text is between the areas, so all of it stays
-    expect(readText(page).text.match(/some text/g)).toHaveLength(900);
+    expect(extractText(page).text.match(/some text/g)).toHaveLength(900);
   });
 
   it("pages with the same stamp to redact", () => {

@@ -14,7 +14,7 @@ import {
 } from "../forms/add-field";
 import type { PdfField } from "../forms/field";
 import { addFieldPlace } from "../forms/field-place";
-import { fillForm, readFormValues } from "../forms/fill-form";
+import { fillForm, getFormValues } from "../forms/fill-form";
 import { getButton, getField, getFields, getRadioGroup, getTextField } from "../forms/get-fields";
 import type { AddTextFieldOptions, PlacedField } from "../forms/new-field";
 import { decodeStream } from "../syntax/filters";
@@ -82,7 +82,7 @@ describe("fields with the same name", () => {
     const field = getTextField(pdf, "name");
 
     expect(warnings).toEqual([]);
-    expect(readFormValues(pdf)).toEqual({ name: "Mali", only: "1", other: "2" });
+    expect(getFormValues(pdf)).toEqual({ name: "Mali", only: "1", other: "2" });
     expect(topNames(pdf)).toEqual(["name", "only", "other"]);
     expect(field.places.map(({ page }) => page)).toEqual([...pdf.pages]);
     expect(shownBy(field)).toEqual(["Mali", "Mali", "Mali"]);
@@ -106,7 +106,7 @@ describe("fields with the same name", () => {
     expect(addPagesFrom(pdf, texts({ name: "Mali" })).renamedFields).toEqual([
       { from: "name", to: "name (2)" },
     ]);
-    expect(readFormValues(pdf)).toEqual({ name: "Mali", "name (2)": "Mali" });
+    expect(getFormValues(pdf)).toEqual({ name: "Mali", "name (2)": "Mali" });
   });
 
   it("have the value of the one that is filled in", () => {
@@ -117,7 +117,7 @@ describe("fields with the same name", () => {
       const { pdf, warnings } = merge(...documents);
 
       expect(warnings).toEqual([]);
-      expect(readFormValues(pdf)).toEqual({ a: "Mali" });
+      expect(getFormValues(pdf)).toEqual({ a: "Mali" });
       expect(shownBy(getField(pdf, "a"))).toEqual(["Mali", "Mali", "Mali"]);
       // They go back to it when somebody empties the form
       expect(getField(pdf, "a")?.dict.text("DV")).toBe("Mali");
@@ -171,12 +171,12 @@ describe("fields with the same name", () => {
       texts({ "a.b.c": "2", "a.d": "3" }),
     ).pdf;
 
-    expect(readFormValues(deep)).toEqual({ "a.b.c": "1", "a (2).b.c": "2", "a.d": "3" });
-    expect(readFormValues(merge(deep, texts({ "a.b.c": "2", "a.e": "4" })).pdf)).toEqual({
+    expect(getFormValues(deep)).toEqual({ "a.b.c": "1", "a (2).b.c": "2", "a.d": "3" });
+    expect(getFormValues(merge(deep, texts({ "a.b.c": "2", "a.e": "4" })).pdf)).toEqual({
       ...{ "a.b.c": "1", "a (2).b.c": "2", "a (3).b.c": "2", "a.d": "3", "a.e": "4" },
     });
     expect(topNames(again)).toEqual(["address", "name", "address (2)"]);
-    expect(readFormValues(again)).toEqual({
+    expect(getFormValues(again)).toEqual({
       ...{ "address.city": "Krabi", "address.street": "Rama IV", name: "Mali" },
       ...{ "address (2).city": "Trang", "address.zip": "92000" },
     });
@@ -265,7 +265,7 @@ describe("fields with the same name", () => {
       const { pdf, warnings } = merge(...documents);
 
       expect(warnings).toEqual([]);
-      expect(readFormValues(pdf)).toEqual(values);
+      expect(getFormValues(pdf)).toEqual(values);
       expect(shownBy(getField(pdf, "city"))).toEqual(["Bangkok", "Bangkok"]);
       expect(shownBy(getField(pdf, "agree"))).toEqual(["Yes", "Yes"]);
       expect(getField(pdf, "list")?.dict.array("I")).toEqual([0, 1]);
@@ -467,7 +467,7 @@ describe("files of other programs", () => {
       const { pdf, warnings } = merge(one, other);
 
       expect(warnings).toEqual([]);
-      expect(readFormValues(pdf)).toEqual({ a: "ก" });
+      expect(getFormValues(pdf)).toEqual({ a: "ก" });
       expect(getField(pdf, "a")?.places).toHaveLength(2);
       expect(isLeft(pdf)).toBe(true);
     }
@@ -531,13 +531,13 @@ describe("files of other programs", () => {
       const { pdf, warnings } = merge(one, other);
 
       expect(warnings).toEqual([]);
-      expect(readFormValues(pdf)).toEqual({ a: "gone" });
+      expect(getFormValues(pdf)).toEqual({ a: "gone" });
       expect(shownBy(getField(pdf, "a"))).toHaveLength(2);
     }
 
     const { pdf } = merge(buttons(["a", "b"]), buttons(["a", "b"], { on: "gone" }));
 
-    expect(readFormValues(pdf)).toEqual({ x: "gone" });
+    expect(getFormValues(pdf)).toEqual({ x: "gone" });
     expect(shownBy(getField(pdf, "x"))).toEqual(["Off", "Off", "Off", "Off"]);
   });
 
@@ -609,11 +609,11 @@ describe("files of other programs", () => {
     expect(warnings).toEqual([
       'The fields with the name "a" cannot be one, because one of them has others below it',
     ]);
-    expect(readFormValues(pdf)).toEqual({ a: "1", "a.x": "2", "a (2)": "1" });
+    expect(getFormValues(pdf)).toEqual({ a: "1", "a.x": "2", "a (2)": "1" });
     expect(getField(pdf, "a.x")?.places).toHaveLength(2);
 
     // It can get another place, but not lose what is below it
-    expect(readFormValues(merge(damaged(), texts({ a: "1" })).pdf)).toEqual({ a: "1", "a.x": "2" });
+    expect(getFormValues(merge(damaged(), texts({ a: "1" })).pdf)).toEqual({ a: "1", "a.x": "2" });
   });
 
   it("can have a value that is on no page", () => {
@@ -668,7 +668,7 @@ describe("what belongs to the fields", () => {
       action?.array("Fields")?.map(item => (item instanceof PdfString ? item.text : ""));
 
     expect(warnings).toHaveLength(1);
-    expect(Object.keys(readFormValues(pdf))).toEqual(["a", "b", "c.d", "b (2)"]);
+    expect(Object.keys(getFormValues(pdf))).toEqual(["a", "b", "c.d", "b (2)"]);
     // Each button empties those of its own page
     expect(getButton(pdf, "reset").places.map(({ dict }) => fieldsOf(dict.dict("A")))).toEqual([
       ["a", "b", "c"],
@@ -708,7 +708,7 @@ describe("what belongs to the fields", () => {
     // Only "n.b" cannot be one
     const { pdf } = merge(texts({ "n.a": "1", "n.b": "7" }), source);
 
-    expect(Object.keys(readFormValues(pdf))).toEqual(["n.a", "n.b", "n (2).b"]);
+    expect(Object.keys(getFormValues(pdf))).toEqual(["n.a", "n.b", "n (2).b"]);
     expect(namesIn(actionsIn(pdf, "byName")?.raw("T"))).toEqual(["n.a", "n (2).b"]);
     expect(namesIn(actionsIn(pdf, "byObject")?.raw("Fields"))).toEqual(["n.a", "n (2).b", "n.a"]);
     expect(namesIn(actionsIn(pdf, "itself")?.raw("T"))).toEqual(["itself"]);
@@ -770,7 +770,7 @@ describe("what belongs to the fields", () => {
     const fresh = createPdf();
 
     addPagesFrom(fresh, texts({ a: "1", "b.c": "2" }), { pages: [0, 0], mergeFields });
-    expect(readFormValues(reload(fresh))).toEqual({ a: "1", "b.c": "2" });
+    expect(getFormValues(reload(fresh))).toEqual({ a: "1", "b.c": "2" });
     expect(getFields(fresh).map(({ places }) => places.length)).toEqual([2, 2]);
   });
 

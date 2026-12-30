@@ -22,7 +22,7 @@ const NO_COLOR = "\nThe file of the picture is black";
  * stay as they are then. If a part of an image is damaged, there is a warning, and a file with the
  * rest.
  *
- * @param image One of those that `readImages()` gives
+ * @param image One of those that `extractImages()` gives
  */
 export function saveImage(image: PageImage, options: SaveImageOptions = {}): ImageFile | undefined {
   options = optionsOf(options, image.context);

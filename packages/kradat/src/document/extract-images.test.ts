@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { drawGroup } from "../graphics/draw-group";
 import { drawImage } from "../graphics/draw-image";
 import type { Box } from "../graphics/matrix";
-import { type PageImage, readImages } from "../graphics/page-image";
+import { extractImages, type PageImage } from "../graphics/page-image";
 import { saveImage } from "../graphics/save-image";
 import { writePng } from "../graphics/write-png";
 import type { PdfError } from "../syntax/errors";
@@ -63,7 +63,7 @@ function pageOf(
 
 /** The only gray pixel of each image */
 const graysOf = (page: PdfPage): number[] =>
-  readImages(page).map(image => readPngFile(saveImage(image)!.data).rows[0][0]);
+  extractImages(page).map(image => readPngFile(saveImage(image)!.data).rows[0][0]);
 
 const rounded = ({ x, y, width, height }: Box): number[] =>
   [x, y, width, height].map(value => Number(value.toFixed(3)));
@@ -79,7 +79,7 @@ describe("Images of a page", () => {
     drawImage(page, { image: PNG, x: 10, y: 20 }, { width: 40 });
     drawImage(page, { image: JPEG, x: 100, y: 50 }, { width: 60 });
 
-    const images = readImages(loadPdf(savePdf(pdf)).pages[0]);
+    const images = extractImages(loadPdf(savePdf(pdf)).pages[0]);
     const [first, second] = images;
 
     expect(images).toHaveLength(2);
@@ -94,7 +94,7 @@ describe("Images of a page", () => {
       dict({ Subtype: name("Image"), Filter: name("JPXDecode") }),
       Uint8Array.of(9),
     );
-    const [found] = readImages(pageOf("/C Do", { C: image }));
+    const [found] = extractImages(pageOf("/C Do", { C: image }));
 
     expect(saveImage(found, { keepOriginal: true })).toEqual({
       data: Uint8Array.of(9),
@@ -108,7 +108,7 @@ describe("Images of a page", () => {
 
     drawImage(page, { image: JPEG, x: 100, y: 10 }, { width: 30, rotate: 90 });
 
-    const [image] = readImages(page);
+    const [image] = extractImages(page);
 
     // The top left corner of the picture stays, and the top right one is below of it
     expect(cornersOf(image)).toEqual([
@@ -126,7 +126,7 @@ describe("Images of a page", () => {
     page.rotation = 90;
 
     // The bottom left corner of the content is the top left one now
-    expect(rounded(readImages(page)[0].box)).toEqual([0, 0, 10, 20]);
+    expect(rounded(extractImages(page)[0].box)).toEqual([0, 0, 10, 20]);
   });
 
   it("tell which of them are the same", () => {
@@ -136,7 +136,7 @@ describe("Images of a page", () => {
     drawImage(page, { image: JPEG, x: 50, y: 0 }, { width: 30 });
     drawImage(page, { image: PNG, x: 100, y: 0 }, { width: 30 });
 
-    const [first, second, third] = readImages(page);
+    const [first, second, third] = extractImages(page);
 
     expect(first.ref).toBeDefined();
     expect(second.ref).toBe(first.ref);
@@ -158,8 +158,8 @@ describe("Images of a page", () => {
     );
 
     expect(graysOf(page)).toEqual([1, 3, 4]);
-    expect(rounded(readImages(page)[1].box)).toEqual([50, 90, 10, 10]);
-    expect(readImages(page)[2].ref).toBeUndefined();
+    expect(rounded(extractImages(page)[1].box)).toEqual([50, 90, 10, 10]);
+    expect(extractImages(page)[2].ref).toBeUndefined();
   });
 
   it("have short names inside of the content, which count more than long ones", () => {
@@ -167,7 +167,7 @@ describe("Images of a page", () => {
       "BI /Width 9 /W 1 /H 1 /Height 9 /CS /G /BPC 8 /D [1 0] /Decode [0 1] ID \x04 EI",
     );
 
-    expect(readImages(page).map(({ width, height }) => [width, height])).toEqual([[1, 1]]);
+    expect(extractImages(page).map(({ width, height }) => [width, height])).toEqual([[1, 1]]);
     expect(graysOf(page)).toEqual([251]);
   });
 
@@ -184,7 +184,7 @@ describe("Images of a page", () => {
     );
     drawImage(page, { image: JPEG, x: 300, y: 0 }, { width: 30 });
 
-    expect(readImages(page).map(image => image.box.x)).toEqual([0]);
+    expect(extractImages(page).map(image => image.box.x)).toEqual([0]);
   });
 
   it("are left out if a rule about layers hides them", () => {
@@ -216,7 +216,7 @@ describe("Images of a page", () => {
 
     expect(graysOf(page)).toEqual([1]);
 
-    const broken = readImages(
+    const broken = extractImages(
       pageOf("/E Do /A Do", {
         E: new PdfStream(dict({ Subtype: name("Image") }), new Uint8Array(0)),
       }),
@@ -234,7 +234,7 @@ describe("Images of a page", () => {
       );
     /** Red, green and blue of what each stencil draws */
     const colorsOf = (page: PdfPage): number[][] =>
-      readImages(page).map(image => readPngFile(saveImage(image)!.data).chunks.PLTE.slice(0, 3));
+      extractImages(page).map(image => readPngFile(saveImage(image)!.data).chunks.PLTE.slice(0, 3));
     const tint = [
       name("Separation"),
       name("Spot"),
@@ -290,12 +290,12 @@ describe("Images of a page", () => {
         { S: stencil() },
         { ColorSpace: dict({ Exact: [name("ICCBased"), profile] }) },
       );
-      const { chunks } = readPngFile(saveImage(readImages(page)[0])!.data);
+      const { chunks } = readPngFile(saveImage(extractImages(page)[0])!.data);
 
       expect(chunks.PLTE.slice(0, 3)).toEqual([255, 0, 0]);
       expect(chunks.iCCP).toBeDefined();
       expect(
-        readPngFile(saveImage(readImages(page)[0], { attachColorProfile: false })!.data).chunks
+        readPngFile(saveImage(extractImages(page)[0], { attachColorProfile: false })!.data).chunks
           .iCCP,
       ).toBeUndefined();
     });
@@ -330,13 +330,13 @@ describe("Images of a page", () => {
     const pageWith = (content: string, pattern = tile(), objects: DictEntries = {}): PdfPage =>
       pageOf(content, objects, { Pattern: dict({ P: pattern }) });
     const boxesOf = (page: PdfPage): number[][] =>
-      readImages(page).map(image => rounded(image.box));
+      extractImages(page).map(image => rounded(image.box));
 
     it("are found once for each shape, in the middle of it", () => {
       const page = pageWith(
         "/Pattern cs /P scn 20 20 50 50 re f 100 0 m 130 0 l 130 30 l 100 30 l b* 0 g 0 0 9 9 re f",
       );
-      const images = readImages(page);
+      const images = extractImages(page);
 
       expect(boxesOf(page)).toEqual([
         [40, 55, 5, 5],
@@ -451,7 +451,7 @@ describe("Images of a page", () => {
           },
         );
 
-        return readImages(page).map(image =>
+        return extractImages(page).map(image =>
           readPngFile(saveImage(image)!.data).chunks.PLTE.slice(0, 3),
         );
       };
@@ -468,7 +468,7 @@ describe("Images of a page", () => {
       const page = pageWith(
         "/Pattern cs /P scn q 10 0 0 10 50 50 cm BI /W 8 /H 1 /IM true ID \x0f EI Q",
       );
-      const [stencil, image] = readImages(page);
+      const [stencil, image] = extractImages(page);
 
       expect([rounded(stencil.box), rounded(image.box)]).toEqual([
         [50, 40, 10, 10],
@@ -491,7 +491,7 @@ describe("Images of a page", () => {
       const own = tile({}, `/A Do ${fill}`);
 
       own.dict.dict("Resources")?.set("Pattern", dict({ P: own }));
-      expect(readImages(pageWith(fill, own)).length).toBeLessThan(100);
+      expect(extractImages(pageWith(fill, own)).length).toBeLessThan(100);
     });
 
     // A page reads only so much of them. Each shape counted again, and what came later was lost
@@ -532,7 +532,7 @@ describe("Images of a page", () => {
       return pageOf("/S Do /P Do /A Do", { S: scan, P: photo }, {}, options);
     };
     const read = (page: PdfPage) =>
-      readImages(page).map(image => {
+      extractImages(page).map(image => {
         const file = saveImage(image);
 
         return file && readPngFile(file.data).rows[0];
