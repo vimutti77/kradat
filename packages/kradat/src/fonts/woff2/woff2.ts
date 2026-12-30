@@ -47,11 +47,10 @@ interface PackedFont extends FontTables {
 }
 
 /**
- * Turn a font in the format WOFF2 into one that `loadFont()` reads: TTF or OTF, or TTC if there
- * are several fonts in it.
+ * Convert a WOFF2 font into a format that `loadFont()` reads: TTF or OTF, or TTC if the file
+ * contains several fonts.
  *
  * @param file The bytes of the file
- *
  * @example
  * const font = k.loadFont(k.decompressWoff2(woff2File));
  */
@@ -59,7 +58,7 @@ export function decompressWoff2(file: Uint8Array | ArrayBuffer): Uint8Array<Arra
   const bytes = plainBytes(file);
 
   if (bytes.length < HEADER_SIZE || new ByteReader(bytes).u32() !== SIGNATURE) {
-    throw new PdfError("invalid-file", "Not a font file in the format WOFF2");
+    throw new PdfError("invalid-file", "This is not a font file in the format WOFF2");
   }
 
   const reader = new ByteReader(bytes);
@@ -108,10 +107,7 @@ function readEntry(reader: ByteReader): Table {
   const isChanged = tag === "glyf" || tag === "loca" ? change !== 3 : change !== 0;
 
   if (isChanged && change !== (tag === "hmtx" ? 1 : 0)) {
-    throw new PdfError(
-      "unsupported",
-      "The WOFF2 font has a table that was packed in an unknown way",
-    );
+    throw new PdfError("unsupported", "The WOFF2 font has a table with an unknown compression");
   }
 
   return { tag, isChanged, size: isChanged ? reader.long() : size, data: new Uint8Array(0) };

@@ -34,7 +34,7 @@ const FITS: Words<NonNullable<PictureOptions["fit"]>> = {
   stretch: true,
 };
 
-/** What is inside where outlines are in each other */
+/** The rule for which parts are inside if outlines overlap */
 export const fillRuleOf = (
   rule: DrawPathOptions["fillRule"],
   name: "fillRule" | "clipRule",
@@ -49,7 +49,8 @@ export const fitOf = (
   canvas: Canvas,
   fit: PictureOptions["fit"],
 ): NonNullable<PictureOptions["fit"]> =>
-  wordOf(FITS, fit, "fit of a picture", canvas.context, ". It is contain instead") ?? "contain";
+  wordOf(FITS, fit, "fit of an image", canvas.context, ". Kradat uses contain instead") ??
+  "contain";
 
 export const alignOf = (align: TextOptions["align"], reporter: Reporter): TextOptions["align"] =>
   wordOf(ALIGNS, align, "align of a text", reporter);
@@ -85,15 +86,15 @@ export function textStyleOf<T extends TextStyle>(given: T, reporter: Reporter): 
  * and TypeScript does not say that to everybody.
  */
 export function checkPlace(canvas: Canvas, place: Place): void {
-  needKind(place, "object", "thing to draw, with its place,");
+  needKind(place, "object", "drawing with its x and y");
 
   const sizes = (["width", "height"] as const).filter(name => place[name] !== undefined);
 
   if (sizes.length > 0) {
     reportValue(
       canvas.context,
-      `Give the ${sizes.join(" and the ")} in the options, and not with x and y`,
-      ". It does nothing there",
+      `Pass the ${sizes.join(" and the ")} in the options, and not together with x and y`,
+      ". Kradat ignores it there",
     );
   }
 }
@@ -118,7 +119,7 @@ export function linkStyleOf(
   reportValue(
     reporter,
     `The linkStyle cannot be ${JSON.stringify(given)}, only "auto", false, or an object with a look`,
-    ". It is as without it",
+    ". Kradat ignores it",
   );
 
   return undefined;
@@ -133,8 +134,8 @@ export function opacityOf(opacity: number | undefined, reporter: Reporter): numb
 
   reportValue(
     reporter,
-    `The opacity goes from 0 to 1, not ${opacity}`,
-    `. It is ${nearest} instead`,
+    `The opacity goes from 0 to 1, and cannot be ${opacity}`,
+    `. Kradat uses ${nearest} instead`,
   );
 
   return nearest;
@@ -153,15 +154,19 @@ export function strokeOf<T extends StrokeOptions>(given: T, reporter: Reporter, 
   let result = cap === options.cap && join === options.join ? options : { ...options, cap, join };
 
   if (!(strokeWidth >= 0)) {
-    reportValue(reporter, `A line cannot be ${strokeWidth} wide`, `. It is ${usual} wide instead`);
+    reportValue(
+      reporter,
+      `The strokeWidth of a line cannot be ${strokeWidth}`,
+      `. Kradat uses ${usual} instead`,
+    );
     result = { ...result, strokeWidth: usual };
   }
 
   if (!(miterLimit >= 1 && miterLimit < Infinity)) {
     reportValue(
       reporter,
-      `The limit of a miter is 1 or more, not ${miterLimit}`,
-      ". It is 10 instead",
+      `The miterLimit of a line is 1 or more, and cannot be ${miterLimit}`,
+      ". Kradat uses 10 instead",
     );
     result = { ...result, miterLimit: undefined };
   }
@@ -169,8 +174,8 @@ export function strokeOf<T extends StrokeOptions>(given: T, reporter: Reporter, 
   if (!Number.isFinite(dashOffset)) {
     reportValue(
       reporter,
-      `A line cannot start ${dashOffset} into its dashes`,
-      ". It starts with the first one",
+      `The dashOffset of a line cannot be ${dashOffset}`,
+      ". Kradat starts with the first dash",
     );
     result = { ...result, dashOffset: undefined };
   }
@@ -178,8 +183,8 @@ export function strokeOf<T extends StrokeOptions>(given: T, reporter: Reporter, 
   if (dash !== undefined && !areDashes(dash)) {
     reportValue(
       reporter,
-      `Not lengths of dashes: ${Array.isArray(dash) ? dash.join(", ") : whatIs(dash)}`,
-      ". The line has no gaps",
+      `The dash of a line has to be a list of lengths, and cannot be ${Array.isArray(dash) ? dash.join(", ") : whatIs(dash)}`,
+      ". Kradat draws a solid line",
     );
     result = { ...result, dash: undefined };
   }
@@ -202,7 +207,7 @@ export function cornerRadiusOf(radius: number | undefined, reporter: Reporter): 
   reportValue(
     reporter,
     `The radius of a corner cannot be ${radius}`,
-    ". There are no round corners",
+    ". Kradat draws no round corners",
   );
 
   return undefined;
@@ -219,7 +224,7 @@ export function textNumberOf(
     return value;
   }
 
-  reportValue(reporter, `The ${name} of text cannot be ${value}`, ". It is as without it");
+  reportValue(reporter, `The ${name} of text cannot be ${value}`, ". Kradat ignores it");
 
   return undefined;
 }
@@ -228,7 +233,7 @@ export function textNumberOf(
 export function targetOf(
   target: LinkTarget,
   reporter: Reporter,
-  outcome = ". It is as without it",
+  outcome = ". Kradat ignores it",
 ): LinkTarget | undefined {
   // Without TypeScript, it can be anything. An empty address would be a link that does nothing
   const { url, ...place }: { url?: unknown } & Destination = Object(target);
@@ -247,8 +252,8 @@ export function targetOf(
   reportValue(
     reporter,
     hasUrl && hasPage
-      ? "Nothing can lead to a web address and to a page at the same time"
-      : 'Not a place to lead to: it has to be like { url: "https://…" } or { page: pdf.pages[0] }',
+      ? "A target cannot have both a url and a page"
+      : 'This is not a target. Use { url: "https://…" } or { page: pdf.pages[0] }',
     outcome,
   );
 
@@ -263,7 +268,7 @@ export const linkOf = (link: LinkTarget | undefined, reporter: Reporter): LinkTa
 export function dateOf(
   date: Date | undefined,
   reporter: Reporter,
-  outcome = ". It is as without it",
+  outcome = ". Kradat ignores it",
 ): Date | undefined {
   // Without TypeScript, it can be anything, and dates of another window are no `Date` here
   if (
@@ -273,7 +278,7 @@ export function dateOf(
     return date;
   }
 
-  reportValue(reporter, "Not a date: it does not say when that is", outcome);
+  reportValue(reporter, "This is not a valid date", outcome);
 
   return undefined;
 }
@@ -284,13 +289,13 @@ export function dateOf(
  * @param instead What it is without one that can be. 0 is that of form fields that find it themselves
  */
 export const textSizeOf = (size: number, reporter: Reporter, instead = 12): number =>
-  validSize(size, reporter, `. It is ${instead || "auto"} instead`) ?? instead;
+  validSize(size, reporter, `. Kradat uses ${instead || "auto"} instead`) ?? instead;
 
 /** Undefined for what is no size, which is told. */
 export function validSize(
   size: number | undefined,
   reporter: Reporter,
-  outcome = ". It is as without it",
+  outcome = ". Kradat ignores it",
 ): number | undefined {
   if (size === undefined || (typeof size === "number" && size > 0 && size < Infinity)) {
     return size;
@@ -298,7 +303,7 @@ export function validSize(
 
   reportValue(
     reporter,
-    `The size of text has to be more than 0, not ${typeof size === "number" ? size : whatIs(size)}`,
+    `The fontSize has to be more than 0, and cannot be ${typeof size === "number" ? size : whatIs(size)}`,
     outcome,
   );
 

@@ -16,16 +16,16 @@ import {
   withoutMarksInside,
 } from "./page-content";
 
-/** A page, and where to draw it. */
+/** A page, and where to draw it */
 export interface PlacedPage extends Place {
   /** A page of this document, or of another one */
   page: PdfPage;
 }
 
 /**
- * Draw a page of this document or of another one, as it looks now. Links, form fields and comments are on
- * top of a page, and do not come along: `flattenPdf()` makes what people see of them a part of it. Without a
- * size, it is as large as it is itself. Gives the box that it takes.
+ * Draw a page of this document or of another one, as it looks now. Links, form fields and comments
+ * lie on top of a page, and are left out. To include what people see of them, call `flattenPdf()`
+ * first. Without a size, the page keeps its own size. Returns the box that it takes.
  *
  * @example
  * k.drawPage(cover, { page: other.pages[0], x: 40, y: 40 }, { width: 200 });
@@ -116,9 +116,9 @@ function warnOfFieldsOn(page: PdfPage, target: DocumentContext): void {
   const messages = [
     // The last one is only the window that shows the text of a comment
     kinds.some(kind => kind !== undefined && kind !== "Link" && kind !== "Popup") &&
-      "drawPage() draws a page without its form fields and comments. If people should see them, flattenPdf() makes them a part of the page before that, except for files",
+      "drawPage() draws a page without its form fields and comments. To draw them too, call flattenPdf() first. It turns them into page content, except for attached files",
     kinds.includes("Link") &&
-      "drawPage() draws a page without its links, so that nothing happens with a click on them. addLink() adds them again",
+      "drawPage() draws a page without its links, so nothing happens when somebody clicks on them. To add them again, use addLink()",
   ];
 
   for (const message of messages) {

@@ -55,7 +55,7 @@ export class MissingLetters {
           `The writing system of ${listOf(withoutRules)} needs a plugin that shapes text: ` +
             "@kradat/plugin-harfbuzz" +
             (withoutFile.size > 0
-              ? `. It cannot use ${[...withoutFile].join(", ")}, so add a font from a file as well`
+              ? `. The plugin cannot use ${[...withoutFile].join(", ")}, so add a font from a file as well`
               : ""),
           { text: [...withoutRules].join("") },
         ),
@@ -69,7 +69,7 @@ export class MissingLetters {
         new PdfError(
           "missing-glyph",
           `${[...fontNames].join(", ")} ${fontNames.size > 1 ? "have" : "has"} no glyph for ` +
-            `${listOf(withoutGlyph)}. Add a font with them, as in font: [first, second]`,
+            `${listOf(withoutGlyph)}. Add a font that has them, as in font: [first, second]`,
           { text: [...withoutGlyph].join("") },
         ),
       );

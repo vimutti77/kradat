@@ -8,8 +8,8 @@ import type { SendRequest } from "./online";
 import { digest, source } from "./web-crypto";
 
 /**
- * Where timestamps come from: the address of a server, or a function that sends a request to one
- * and gives the answer, for servers that need a password.
+ * The source of a timestamp: the address of a server, or a function that sends a request to a
+ * server and returns the answer, for servers that need a password.
  */
 export type TimestampSource =
   string | URL | ((request: Uint8Array<ArrayBuffer>) => Promise<Uint8Array | ArrayBuffer>);
@@ -67,7 +67,7 @@ async function post(
   }
 
   if (!response.ok) {
-    throw wrongAnswer(`answers with the error ${response.status}`);
+    throw wrongAnswer(`returned the error ${response.status}`);
   }
 
   return new Uint8Array(await response.arrayBuffer());
@@ -87,12 +87,12 @@ function readAnswer(answer: Uint8Array, hash: Uint8Array, nonce: Uint8Array): Ui
     // What is signed is inside: a content of `SignedData`
     parts = token ? Asn1.read(token.at(1).at(0).at(2).at(1).at(0).octets).items : [];
   } catch (cause) {
-    throw wrongAnswer("does not answer with a timestamp", { cause });
+    throw wrongAnswer("did not return a timestamp", { cause });
   }
 
   // 0 is granted, and 1 is granted with changes
   if (!token || status > 1) {
-    throw wrongAnswer(`has refused (${status})`);
+    throw wrongAnswer(`refused the request (${status})`);
   }
 
   const isOurs =
@@ -100,7 +100,7 @@ function readAnswer(answer: Uint8Array, hash: Uint8Array, nonce: Uint8Array): Ui
     parts.slice(3).some(({ tag, bytes }) => tag === Tag.integer && sameBytes(bytes, nonce));
 
   if (!isOurs) {
-    throw wrongAnswer("has sent a timestamp for something else");
+    throw wrongAnswer("returned a timestamp for something else");
   }
 
   return token.bytes;

@@ -3,47 +3,46 @@
 import { mirrorOf, type TextDirection } from "./bidi";
 import type { FontFile } from "./font-file";
 
-/** A glyph with its place. All measures are in thousandths of the font size. */
+/** A glyph with its position. All measures are in thousandths of the font size. */
 export interface ShapedGlyph {
-  /** Its number in the font file */
+  /** The number of the glyph in the font file */
   glyph: number;
   /**
-   * The part of the text it stands for. The texts of all glyphs together are the text that was
-   * shaped, from the last glyph to the first if it goes from right to left. Empty for a glyph
-   * that only adds to another one
+   * The part of the text that the glyph stands for. The texts of all glyphs together are the text
+   * that was shaped. For right-to-left text, they run from the last glyph to the first. Empty for a
+   * glyph that only adds to another one
    */
   text: string;
-  /** How far it moves the text on */
+  /** The advance width: how far the next glyph is from this one */
   advance: number;
-  /** How far to the right it is moved from its usual place. Defaults to 0 */
+  /** How far the glyph moves to the right from its usual position. Defaults to 0 */
   x?: number;
-  /** How far up it is moved from its usual place. Defaults to 0 */
+  /** How far the glyph moves up from its usual position. Defaults to 0 */
   y?: number;
 }
 
 /**
- * Features of a font to turn on or off, by their four letters, such as `{ tnum: true }` for
- * digits of the same width.
- * https://learn.microsoft.com/typography/opentype/spec/featurelist
+ * The OpenType features of a font to turn on or off, by their four letters, such as `{ tnum: true
+ * }` for digits of the same width. https://learn.microsoft.com/typography/opentype/spec/featurelist
  */
 export type FontFeatures = Readonly<Record<string, boolean | undefined>>;
 
-/** What is next to a text, and joined to it. Empty for what is not */
+/** The letters that are next to a text, and joined to it. Empty if there are none */
 export interface TextAround {
-  /** The letters in front of it */
+  /** The letters before the text */
   before: string;
-  /** The letters behind it */
+  /** The letters after the text */
   after: string;
 }
 
-/** Turns a piece of text into glyphs, by the rules of a writing system. */
+/** Turns text into glyphs, by the rules of a writing system */
 export interface TextShaper {
   /**
-   * Shape text that goes in one direction. The glyphs come in the order that they are drawn,
-   * which is always from left to right. Brackets have to be mirrored if the text is `rtl`.
+   * Shape text that runs in one direction. Return the glyphs in the order that they are drawn,
+   * which is always from left to right. If the text is `rtl`, use the mirrored glyphs for brackets.
    *
-   * @param around Letters of the same word that look different or go to the next line. They
-   * change the look of those that are joined to them, but get no glyphs here
+   * @param around Letters of the same word that have another look, or are on another line. They
+   * change the look of the letters that are joined to them, but get no glyphs here
    */
   shape(
     text: string,

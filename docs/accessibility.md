@@ -276,7 +276,7 @@ there is a warning that lists these pages. `addPagesFrom()` does the same. The w
 
 ```ts
 const pdf = k.mergePdfs([file, otherFile], {
-  // Pages 3 to 5 have no tags, so that screen readers leave them out
+  // Pages 3 to 5 have no tags, so screen readers skip them
   onWarning: warning => console.log(warning.message),
 });
 ```

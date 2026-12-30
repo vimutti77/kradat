@@ -167,6 +167,8 @@ describe("Lists of changes", () => {
     expect(read([0x00, 0x09, ...list.slice(2)], { size: 1 }).length).toBeLessThan(10);
     expect(read(list.slice(0, 10), { size: 1 })[0].deltas).toEqual([[0]]);
     expect(read([], { size: 1 })).toEqual([]);
-    expect(() => read([0x0f, 0xff, 0, 4], { size: 1 << 20 })).toThrow("more to read");
+    expect(() => read([0x0f, 0xff, 0, 4], { size: 1 << 20 })).toThrow(
+      "more data than a font can have",
+    );
   });
 });

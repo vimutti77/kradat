@@ -73,7 +73,7 @@ export function readJpeg(file: Uint8Array): ImageData {
       if (!colorSpace || bits !== 8) {
         throw new PdfError(
           "unsupported",
-          `JPEG with ${components} components of ${bits} bits cannot be in a PDF`,
+          `A JPEG file with ${components} components of ${bits} bits cannot be in a PDF`,
         );
       }
 
@@ -114,7 +114,7 @@ export function readJpeg(file: Uint8Array): ImageData {
     }
   }
 
-  throw new PdfError("invalid-file", "The JPEG file is damaged: it does not tell its size");
+  throw new PdfError("invalid-file", "The JPEG file is damaged: its size is missing");
 }
 
 /**

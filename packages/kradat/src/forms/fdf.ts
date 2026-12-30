@@ -10,20 +10,20 @@ import { textOf } from "./field";
 /** Files can have fields that contain themselves */
 const MAX_DEPTH = 32;
 
-/** What an FDF file has. */
+/** The content of an FDF file */
 export interface FdfData {
   /**
-   * The values, by the names of the fields. `fillForm()` takes them. All of them are texts, also those of check boxes.
-   * Fields without a value have `null`
+   * The values, by the names of the fields, for `fillForm()`. All of them are strings, including
+   * those of checkboxes. Fields without a value have `null`
    */
   readonly values: Readonly<Record<string, string | readonly string[] | null>>;
 }
 
 /**
- * Parse what a form has sent as FDF: the values of its fields. Comments, which such a file can have as well, are not read.
+ * Parse the values that a form sent as FDF. An FDF file can also contain comments, which are
+ * ignored.
  *
- * @param file What the browser has sent, such as the body of the request
- *
+ * @param file The bytes that the viewer sent, such as the body of the request
  * @example
  * k.fillForm(pdf, k.parseFdf(fdfFile).values);
  */

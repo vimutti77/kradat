@@ -12,21 +12,22 @@ import { type PdfArray, PdfDict, PdfStream } from "../syntax/values";
 import { hasOnlyNewTags, pairTags } from "./later-tags";
 import { dictsIn, match, valueOf, Versions } from "./versions";
 
-/** Something that was changed after a signature. */
+/** A change after a signature */
 export type LaterChange =
-  /** Someone else has signed, or a server has confirmed the date of the document */
+  /** Somebody else signed, or a server confirmed the date of the document */
   | { readonly type: "signature" | "timestamp"; readonly field: string }
   /** A field was filled in, or looks different now */
   | { readonly type: "field"; readonly field: string }
   /** A comment or a link was added, changed or removed. The first page is 0 */
   | { readonly type: "comment"; readonly page: number }
-  /** What is on a page. Also for pages that were added, moved or removed */
+  /** The content of a page changed, or a page was added, moved or removed */
   | { readonly type: "page"; readonly page: number }
-  /** What the document says about itself, such as its title and when it was changed */
+  /** Information about the document, such as its title, or the date of the last change */
   | { readonly type: "info" }
   /**
-   * Anything else. The entry is that of the catalog, such as `Names` for attachments and scripts.
-   * It is missing if the file is damaged, so that programs can show different things
+   * Anything else. `entry` is the name of the changed entry in the catalog, such as `Names` for
+   * attachments and scripts. It is missing if the file is damaged, so that programs can show
+   * different things
    */
   | { readonly type: "other"; readonly entry?: string };
 

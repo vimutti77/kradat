@@ -1,4 +1,4 @@
-/** The images that a page shows. */
+/** The images that a page shows */
 
 import type { PdfPage } from "../document/page";
 import { type PdfDict, type PdfRef, PdfStream, type PdfValue } from "../syntax/values";
@@ -8,20 +8,23 @@ import { BLACK, chooseFill, type Fill, fillOfPattern } from "./fill";
 import { type Box, boxAround, boxFromArray, intersect, Matrix, type Point } from "./matrix";
 import { ContentWalker, ownMatrix, type WalkOptions } from "./walk-content";
 
-/** An image on a page. */
+/** An image on a page */
 export class PageImage {
-  /** The box around it, from the top left corner of the page */
+  /** The box around the image, from the top left corner of the page */
   readonly box: Readonly<Box>;
   /**
-   * Its corners: where the top left one of the picture is, then the top right, bottom right and
-   * bottom left one. They tell how it is turned.
+   * The corners of the image, which show how it is rotated: its own top left corner first, then the
+   * top right, bottom right and bottom left corner.
    */
   readonly quad: Quad;
-  /** In pixels, as it is stored */
+  /** The width in pixels, as the document stores it */
   readonly width: number;
-  /** In pixels, as it is stored */
+  /** The height in pixels, as the document stores it */
   readonly height: number;
-  /** The same for all places that show the same image. Images inside of the content have none */
+  /**
+   * The same in every place that shows this image. Undefined for images that are stored inside the
+   * page content
+   */
   readonly ref: PdfRef | undefined;
 
   /** @internal */
@@ -255,8 +258,8 @@ const tileStart = (point: number, step: number): number =>
   step === 0 ? 0 : Math.floor(point / Math.abs(step)) * Math.abs(step);
 
 /**
- * Extract the images that a page shows, as it is now, in the order that it draws them. Images in
- * hidden layers and in annotations are not part of them.
+ * Extract the images that a page shows, in the order that it draws them. This includes images that
+ * you have just drawn. Images in hidden layers and in annotations are left out.
  *
  * @param page A page of a document, such as `pdf.pages[0]`
  */

@@ -13,12 +13,15 @@ import {
 import { checkIssuer } from "./issuer";
 import { digest } from "./web-crypto";
 
-/** What authorities say about a certificate. They revoke it, for example, if somebody has stolen its key. */
+/**
+ * Whether a certificate was revoked. An authority revokes a certificate if, for example, its key
+ * was stolen.
+ */
 export type Revocation =
-  /** It was not revoked at that time */
+  /** The certificate was not revoked at that time */
   | "good"
   | "revoked"
-  /** Nobody has said it, or not for that time */
+  /** There is no information, or none for that time */
   | "unknown";
 
 /** What an authority has said about a certificate */

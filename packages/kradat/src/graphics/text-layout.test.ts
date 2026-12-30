@@ -358,7 +358,7 @@ describe("layOut", () => {
     });
     expect(lay("a\nb", { maxLines: 0 })).toEqual({
       pages: [[], ["a"], ["b"]],
-      errors: ["A text cannot go on with 0 lines"],
+      errors: ["The maxLines of text cannot be 0"],
     });
     expect(lay([""], { height: 5 }).pages).toEqual([[], [""]]);
     // Nothing is wrong with these
@@ -378,7 +378,7 @@ describe("layOut", () => {
 
   it("does not let missing letters pass", () => {
     expect(() => layout("abc ก ข ก", {}, { stopsAtMissing: true })).toThrow(
-      "TestFont has no glyph for ก (U+0E01), ข (U+0E02). Add a font with them",
+      "TestFont has no glyph for ก (U+0E01), ข (U+0E02). Add a font that has them",
     );
     expect(layout("ก", {}, { stopsAtMissing: false }).lines[0].fragments[0].glyphs[0].glyph).toBe(
       0,

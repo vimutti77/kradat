@@ -11,33 +11,33 @@ import { type PageSize, sizeOf } from "./page-size";
 
 export interface AddPageOptions {
   /**
-   * The size of the paper: a name, or a width and a height in points. With a `rotation`, it is the size before the
-   * page is turned. Defaults to `a4`
+   * The paper size: a name, or a width and a height in points. With a `rotation`, this is the size
+   * before the page is rotated. Defaults to `a4`
    */
   size?: PageSize;
   /** Whether the longer side is at the top. Defaults to false */
   landscape?: boolean;
-  /** How far viewers turn the page, clockwise, in degrees. Defaults to 0 */
+  /** How far viewers rotate the page, clockwise, in degrees. Defaults to 0 */
   rotation?: Rotation;
-  /** Where to put the page: 0 makes it the first one. Defaults to the end */
+  /** The index of the new page: 0 makes it the first one. Defaults to the end */
   at?: number;
   /**
-   * Whether the numbers that viewers show for the pages behind it go up by one: the page takes the
-   * number of the one that was there. Defaults to false: all other pages keep their numbers, and the
-   * new one goes on from the page in front of it, such as "iv" after "iii". If the pages are only
-   * counted 1, 2, 3, that goes on, too
+   * Whether to increase the numbers that viewers show for all pages after the new one. The new page
+   * then takes the number of the page that was there. Defaults to false: all other pages keep their
+   * numbers, and the new page continues from the page before it, such as "iv" after "iii". Without
+   * page labels, pages are always numbered 1, 2, 3
    */
   shiftPageLabels?: boolean;
 }
 
-/** Add an empty page. */
+/** Add an empty page */
 export function addPage(pdf: PdfDocument, options: AddPageOptions = {}): PdfPage {
   options = optionsOf(options, pdf.context, { size: "not renamed" });
 
   const { context, list } = pdf;
   const { at = list.pages.length } = options;
   const { width, height } = sizeOf(options.size, options.landscape, context);
-  const rotation = isRotation(options.rotation ?? 0, context, ". It is not turned")
+  const rotation = isRotation(options.rotation ?? 0, context, ". Kradat does not rotate it")
     ? options.rotation
     : undefined;
   const dict = new PdfDict({
@@ -62,11 +62,11 @@ export function addPage(pdf: PdfDocument, options: AddPageOptions = {}): PdfPage
 }
 
 /**
- * Remove a page. What only this page used is left out when the document is saved. Links, buttons and bookmarks that
- * lead to it stay, and do nothing: `savePdf()` gives a warning for them. Nothing happens if the page is not in the
- * document anymore.
+ * Remove a page. When you save the document, everything that only this page used is left out.
+ * Links, buttons and bookmarks that lead to the page stay, but do nothing, and `savePdf()` gives a
+ * warning for them. Nothing happens if the page is not in the document anymore.
  *
- * @param page One of this document, such as `pdf.pages[0]`
+ * @param page A page of this document, such as `pdf.pages[0]`
  */
 export function removePage(pdf: PdfDocument, page: PdfPage): void {
   checkOwner(pdf, page);
@@ -99,17 +99,17 @@ export function removePage(pdf: PdfDocument, page: PdfPage): void {
   }
 }
 
-/** A page, and where to move it. */
+/** A page, and its new position */
 export interface PageMove {
-  /** One of this document, such as `pdf.pages[0]` */
+  /** A page of this document, such as `pdf.pages[0]` */
   page: PdfPage;
-  /** The place that it has afterwards: 0 is the first one */
+  /** The index of the page after the move: 0 is the first page */
   to: number;
 }
 
 /**
- * Move a page. Screen readers read it there, too: its tags go with it, except for what goes on from one
- * page to another, such as a table.
+ * Move a page. Its tags move with it, so screen readers read it in the new place. Tags that
+ * continue over several pages, such as those of a table, stay where they are.
  *
  * @example
  * k.movePage(pdf, { page: pdf.pages[3], to: 0 });

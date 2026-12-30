@@ -178,6 +178,6 @@ describe("reading FDF", () => {
       expect(box.value).toBe(isOn);
     }
 
-    expect(() => fillForm(pdf, { a: "1" })).toThrow("give it true or false");
+    expect(() => fillForm(pdf, { a: "1" })).toThrow("has to be true or false");
   });
 });

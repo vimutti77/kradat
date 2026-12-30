@@ -115,7 +115,7 @@ function checkStandards(
   if (broken.length > 0) {
     const error = standardError(broken);
 
-    context.report(error, [error.message], "\nThe file was saved, but does not say that it is");
+    context.report(error, [error.message], "\nThe file does not say that it does");
   }
 
   // Others would trust a file that says it, although it is not true
@@ -131,7 +131,7 @@ export function problemsOfFile(pdf: PdfDocument, standard: string, incremental: 
   const isForArchives = isArchive(standard);
 
   if (security && isForArchives) {
-    problems.push("The document: it is protected. Remove that with unprotectPdf()");
+    problems.push("The document: it is protected. Remove the protection with unprotectPdf()");
   } else if (security?.dict.number("R") === 6 && standard === "PDF/UA-1") {
     problems.push('The document: its protection is newer than PDF/UA-1. Use "aes-128"');
   } else if (security?.permissions.accessibility === false) {
@@ -139,7 +139,7 @@ export function problemsOfFile(pdf: PdfDocument, standard: string, incremental: 
   }
 
   if (!incremental && isForArchives && pdf.isSigned && !pdf.isSigning) {
-    problems.push("The document: it is signed, and that ends when the file is written anew");
+    problems.push("The document: it is signed, and a new file would make the signatures invalid");
   }
 
   return problems;
@@ -148,7 +148,7 @@ export function problemsOfFile(pdf: PdfDocument, standard: string, incremental: 
 /** What only a file that is written anew can put right */
 const problemsOfUpdate = (pdf: PdfDocument, incremental: boolean): string[] =>
   incremental && (Number(pdf.version) > 1.7 || pdf.context.objects.source?.prefix.length)
-    ? ["The document: the file has to be written anew, with savePdf(pdf, { incremental: false })"]
+    ? ["The document: it has to be saved as a new file, with savePdf(pdf, { incremental: false })"]
     : [];
 
 /** Take away that a file says it follows some standards. */
@@ -196,7 +196,7 @@ export function standardError(
     const more = problems.length - MAX_LISTED;
 
     return [
-      `The document cannot be ${standard}:`,
+      `The document does not follow ${standard}:`,
       ...problems.slice(0, MAX_LISTED).map(problem => `- ${problem}`),
       ...(more > 0 ? [`- and ${more} more`] : []),
     ];

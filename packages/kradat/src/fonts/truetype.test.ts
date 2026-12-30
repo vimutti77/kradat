@@ -193,9 +193,9 @@ describe("TrueType fonts", () => {
 
     expect(checkWith({ CFF2: [2, 0] })).toThrow("loadFont(extractStaticFont(file, ");
 
-    expect(checkWith({})).toThrow("has no complete table glyf");
+    expect(checkWith({})).toThrow("missing or too short: glyf");
     // Writing the document failed only at the end, because the numbers to change were not there
-    expect(checkWith({ glyf: [0], head: tables.head.slice(0, 40) })).toThrow("table head");
+    expect(checkWith({ glyf: [0], head: tables.head.slice(0, 40) })).toThrow("too short: head");
   });
 });
 

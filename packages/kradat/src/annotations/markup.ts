@@ -7,15 +7,15 @@ import type { Point } from "../graphics/matrix";
 import { type Reporter, wordOf, type Words } from "../syntax/errors";
 import type { Quad } from "../text/page-text";
 
-/** How text is marked. The names are those of PDF files (ISO 32000-1, 12.5.6.10). */
+/** The way that text is marked. The names are those of PDF files (ISO 32000-1, 12.5.6.10). */
 export type MarkupStyle =
-  /** With a color behind the letters */
+  /** A color behind the letters */
   | "Highlight"
-  /** With a line below */
+  /** A line below the letters */
   | "Underline"
-  /** With a line through the letters */
+  /** A line through the letters */
   | "StrikeOut"
-  /** With a line below that goes up and down, as for spelling mistakes */
+  /** A wavy line below the letters, as for spelling mistakes */
   | "Squiggly";
 
 const STYLES: Words<MarkupStyle> = {
@@ -26,7 +26,8 @@ const STYLES: Words<MarkupStyle> = {
 };
 
 export const markupStyleOf = (style: MarkupStyle | undefined, reporter: Reporter): MarkupStyle =>
-  wordOf(STYLES, style, "style of a mark", reporter, ". It is Highlight instead") ?? "Highlight";
+  wordOf(STYLES, style, "style of a mark", reporter, ". Kradat uses Highlight instead") ??
+  "Highlight";
 
 export interface MarkupLook {
   style: string;

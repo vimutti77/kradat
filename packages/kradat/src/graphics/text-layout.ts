@@ -36,65 +36,71 @@ export type FontChoice = Font | StandardFontName;
 
 export interface TextStyle {
   /**
-   * The font. With several, each character is written with the first one that has it.
-   * Defaults to Helvetica.
+   * The font. If you pass several fonts, Kradat writes each character with the first font that has
+   * it. Defaults to Helvetica.
    */
   font?: FontChoice | readonly FontChoice[];
-  /** In points. Defaults to 12 */
+  /** The font size in points. Defaults to 12 */
   fontSize?: number;
   /** Defaults to black. A gradient goes over all of the text, or over the part that has it */
   color?: Color | Gradient;
-  /** Draw a line under the text. Defaults to false, and to true for links */
+  /** Whether to draw a line under the text. Defaults to false, and to true for links */
   underline?: boolean;
-  /** Draw a line through the text. Defaults to false */
+  /** Whether to draw a line through the text. Defaults to false */
   strikethrough?: boolean;
   /**
-   * A line around the letters, with the same options as for shapes. Half of its width is in them.
-   * With `hollow`, only this line is drawn. Without `outline`, there is none
+   * A line around the letters, with the same options as for shapes. Half of its width is inside the
+   * letters. With `hollow`, only this line is drawn. Without `outline`, there is none
    */
   outline?: StrokeOptions & { hollow?: boolean };
-  /** Space to add between letters, in points. Defaults to 0 */
+  /** The space to add between letters, in points. Defaults to 0 */
   letterSpacing?: number;
-  /** How far to move the text up from its line, in points, for superscripts. Defaults to 0 */
+  /**
+   * How far to move the text up from its baseline, in points, for example for superscripts.
+   * Defaults to 0
+   */
   rise?: number;
   /**
-   * What fonts can do on demand, by its four letters, such as `{ tnum: true }` for digits of the
-   * same width, or `{ liga: false }` for no ligatures. Without it, there is what the font does by itself, such as ligatures
+   * The OpenType features to turn on or off, by their four letters, such as `{ tnum: true }` for
+   * digits of the same width, or `{ liga: false }` for no ligatures. Without it, the font uses its
+   * default features, such as ligatures
    */
   features?: FontFeatures;
   /**
-   * Where a click on it leads to: `{ url }`, or a place in the document, such as `{ page }`. The
-   * text is blue and underlined then, if nothing else is said here or in `linkStyle`. Without it, it is no link
+   * Makes the text a link to `{ url }`, or to a place in the document, such as `{ page }`. The text
+   * is then blue and underlined, unless you set another look here or in `linkStyle`. Without it,
+   * the text is not a link
    */
   link?: LinkTarget;
 }
 
 /**
- * How text with a link looks: blue and underlined for `auto`, like any other text for `false`, or
- * only as you say: `{ color: "#c00" }` has no line under it. What a text or a part of it says for itself comes first.
+ * The look of links: `auto` for blue and underlined, `false` for the look of other text, or your
+ * own look. `{ color: "#c00" }` has no underline. The settings of a text, or of a part of it, take
+ * precedence.
  */
 export type TextLinkStyle = "auto" | false | Omit<TextStyle, "link">;
 
-/** A part of a text with a look of its own. What it leaves out is as for the whole text. */
+/** A part of a text with its own look. Settings that you leave out come from the whole text. */
 export interface TextRun extends TextStyle {
-  /** The words of this part */
+  /** The text of this part */
   text: string;
 }
 
-/** A text, or a list with parts that look different. */
+/** A text, or a list with parts that look different */
 export type TextContent = string | ReadonlyArray<string | TextRun>;
 
 export interface TextOptions extends TextStyle {
-  /** Where lines have to end. Without it, only line breaks in the text end them */
+  /** The width at which lines break. Without it, lines only break at line breaks in the text */
   width?: number;
   /**
-   * What does not fit into it is left out, and given back as `rest`. Without it, nothing is left
-   * out
+   * The space for the text. The part that does not fit comes back as `rest`. Without it, all lines
+   * are drawn
    */
   height?: number;
   /**
-   * What comes after so many lines is left out, and given back as `rest`. Without it, nothing is
-   * left out
+   * The maximum number of lines. The text after them comes back as `rest`. Without it, there is no
+   * limit
    */
   maxLines?: number;
   /**
@@ -104,15 +110,18 @@ export interface TextOptions extends TextStyle {
    */
   align?: "left" | "center" | "right" | "justify";
   /**
-   * Whether the text goes from left to right or from right to left. By default, the first letter
-   * of each paragraph decides. Words of other languages keep their own direction.
+   * Whether the text runs from left to right, or from right to left. By default, the first letter
+   * of each paragraph decides. Words in other languages keep their own direction.
    */
   direction?: TextDirection;
-  /** From one line to the next, as a multiple of the size. Defaults to what the font asks for */
+  /**
+   * The distance between lines, as a multiple of the font size. Defaults to the line height of the
+   * font
+   */
   lineHeight?: number;
-  /** End the text with "…" if some of it is left out. Defaults to false */
+  /** Whether to end the text with "…" if it does not fit. Defaults to false */
   ellipsis?: boolean;
-  /** How the parts with a `link` look. Defaults to the `linkStyle` of the document */
+  /** The look of the parts with a `link`. Defaults to the `linkStyle` of the document */
   linkStyle?: TextLinkStyle;
 }
 
@@ -124,57 +133,57 @@ export interface TextContext extends Partial<Reporter> {
   readonly linkStyle?: TextLinkStyle | undefined;
 }
 
-/** Glyphs next to each other with the same look. */
+/** Glyphs next to each other that have the same look */
 export interface TextFragment {
-  /** The words */
+  /** The text of this fragment */
   readonly text: string;
   /** The font that has these letters */
   readonly font: Font;
-  /** How it looks, with the defaults for all that the options leave out */
+  /** The look, including the defaults of all options */
   readonly style: Readonly<ResolvedStyle>;
   readonly direction: TextDirection;
-  /** In the order that they are drawn, which is always from left to right */
+  /** The glyphs in the order that they are drawn, which is always from left to right */
   readonly glyphs: readonly ShapedGlyph[];
-  /** From the left end of the line */
+  /** The distance from the left end of the line */
   readonly x: number;
-  /** In points */
+  /** The width in points */
   readonly width: number;
 }
 
-/** A line of a text. */
+/** A line of a text */
 export interface TextLine {
-  /** The words in it */
+  /** The text in this line */
   readonly text: string;
-  /** The left end, from that of the text */
+  /** The left end of the line, from the left edge of the text */
   readonly x: number;
-  /** The top, from that of the text */
+  /** The top of the line, from the top of the text */
   readonly y: number;
-  /** In points */
+  /** The width in points */
   readonly width: number;
-  /** In points, with the space between the lines */
+  /** The height in points, including the space between lines */
   readonly height: number;
-  /** Where the letters stand, from the top of the text */
+  /** The baseline, from the top of the text */
   readonly baseline: number;
-  /** From left to right */
+  /** The parts of the line with the same look, from left to right */
   readonly fragments: readonly TextFragment[];
 }
 
-/** Text that is divided into lines, and ready to be drawn. */
+/** A text that is split into lines, and ready to be drawn */
 export interface TextLayout {
-  /** In points: the `width` of the options, or that of the widest line */
+  /** The `width` of the options in points, or the width of the longest line */
   readonly width: number;
-  /** Of all lines together, in points */
+  /** The height of all lines together, in points */
   readonly height: number;
-  /** The lines, from the top to the bottom */
+  /** The lines, from top to bottom */
   readonly lines: readonly TextLine[];
-  /** What did not fit. Lay it out again for the next column or page */
+  /** The text that did not fit. Lay it out again for the next column or page */
   readonly rest: readonly TextRun[] | undefined;
   /** @internal To tell about it when the text is drawn */
   readonly missing: readonly PdfError[];
 }
 
 export interface ResolvedStyle {
-  /** Each character is written with the first one that has it */
+  /** The fonts of the text. Kradat writes each character with the first font that has it */
   font: readonly Font[];
   fontSize: number;
   /** A gradient is the same object for everything that it goes over together */
@@ -406,8 +415,8 @@ function wordsFrom(given: unknown, reporter: Reporter): string {
 
   reportValue(
     reporter,
-    `A text to write cannot be ${whatIs(given)}`,
-    written === undefined ? ". It is empty instead" : `. It is written as ${written}`,
+    `A text cannot be ${whatIs(given)}`,
+    written === undefined ? ". Kradat writes nothing" : `. Kradat writes ${written}`,
   );
 
   return written ?? "";
@@ -473,7 +482,7 @@ class Layout {
     for (const name of ["height", "maxLines"] as const) {
       // Less than nothing can come from a calculation: there is no space for any line then
       if (Number.isNaN(options[name])) {
-        reportValue(this.reporter, `The ${name} of text cannot be NaN`, ". It is as without it");
+        reportValue(this.reporter, `The ${name} of text cannot be NaN`, ". Kradat ignores it");
         options = { ...options, [name]: undefined };
       }
     }
@@ -542,7 +551,7 @@ class Layout {
     reportValue(
       this.reporter,
       `The width of text has to be more than 0, not ${width}`,
-      ". Its lines are as long as they need",
+      ". Kradat does not break the lines",
     );
 
     return undefined;
@@ -556,9 +565,9 @@ class Layout {
       reportValue(
         this.reporter,
         maxLines < 1
-          ? `A text cannot go on with ${maxLines} lines`
+          ? `The maxLines of text cannot be ${maxLines}`
           : `A height of ${height} has no space for a line of the text`,
-        ". One is drawn, and goes further down",
+        ". Kradat draws one line anyway",
       );
     }
 

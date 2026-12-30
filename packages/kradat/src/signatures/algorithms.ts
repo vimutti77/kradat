@@ -5,10 +5,10 @@ import { needKind } from "../syntax/options";
 import { Asn1, concat, integer, NULL, oid, sequence, Tag, tagged } from "./asn1";
 import { type AnyHash, type HashName, source, subtle } from "./web-crypto";
 
-/** How a signature is made, with the names of Web Crypto. */
+/** The algorithm of a signature, with the names of Web Crypto */
 export type SignatureAlgorithm =
   | { name: "RSASSA-PKCS1-v1_5" | "RSA-PSS" | "ECDSA"; hash: HashName }
-  /** Few programs for PDF files know it yet */
+  /** Few PDF viewers support it yet */
   | { name: "Ed25519" };
 
 /** SHA-1 is not one of them: others can make a document with the same hash */

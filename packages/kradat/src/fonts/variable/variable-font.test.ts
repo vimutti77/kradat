@@ -320,7 +320,7 @@ describe("Variable fonts", () => {
     );
     expect(errorOf(() => load(file, { wght: Number.NaN }))).toContain("cannot be NaN");
     expect(errorOf(() => load(joinTables(trueTypeTables(GLYPHS)), { wght: 700 }))).toBe(
-      "invalid-use: The font has only one look, so wght cannot be 700. Load a variable font",
+      "invalid-use: This is not a variable font, so wght cannot be 700",
     );
     // An option that is not there
     expect(load(file, { wght: undefined }).name).toBe("TestFont");
@@ -350,10 +350,10 @@ describe("Variable fonts", () => {
 
     expect(warnings).toHaveLength(5);
     expect(warnings[0]).toBe(
-      "kradat: In this font, wght goes from 100 to 900, so it cannot be 1000. It is 900 instead",
+      "kradat: In this font, wght goes from 100 to 900, so it cannot be 1000. Kradat uses 900 instead",
     );
     expect(warnings[3]).toContain("The font has no axis wgth");
-    expect(warnings[3]).toContain(". It looks as without it");
+    expect(warnings[3]).toContain(". Kradat ignores it");
   });
 
   it("have a name for each look", () => {
@@ -559,9 +559,9 @@ describe("Variable fonts", () => {
 
     for (const read of [extractFontAxes, (file: Uint8Array) => extractStaticFont(file, {})]) {
       expect(errorOf(() => read(text))).toBe(
-        "invalid-file: Not a font file in the format TTF, OTF, TTC or WOFF",
+        "invalid-file: This is not a font file in the format TTF, OTF, TTC or WOFF",
       );
-      expect(errorOf(() => read(new Uint8Array(0)))).toContain("Not a font file");
+      expect(errorOf(() => read(new Uint8Array(0)))).toContain("This is not a font file");
     }
   });
 
@@ -587,6 +587,6 @@ describe("Variable fonts", () => {
       },
     });
 
-    expect(errorOf(() => load(long, { wght: 900 }))).toContain("more to read");
+    expect(errorOf(() => load(long, { wght: 900 }))).toContain("more data than a font can have");
   });
 });

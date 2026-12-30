@@ -110,8 +110,8 @@ describe("Color spaces", () => {
 
     own.push(own, 1, new PdfString(new Uint8Array(6)));
 
-    expect(() => readColorSpace(own, undefined)).toThrow("does not tell the colors");
-    expect(() => readColorSpace(undefined, undefined)).toThrow("does not tell the colors");
+    expect(() => readColorSpace(own, undefined)).toThrow("does not define the colors");
+    expect(() => readColorSpace(undefined, undefined)).toThrow("does not define the colors");
     expect(() => readColorSpace([name("Pattern")], undefined)).toThrow("Pattern");
   });
 });

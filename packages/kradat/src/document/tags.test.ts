@@ -571,11 +571,11 @@ describe("Tags of drawings", () => {
     expect(cell.dict.dict("A")?.has("RowSpan")).toBe(false);
     expect(list.dict.dict("A")?.name("ListNumbering")).toBe("Disc");
     expect(errors).toEqual([
-      "A cell cannot take 0 columns",
-      "A cell cannot take NaN rows",
+      "A cell cannot span 0 columns",
+      "A cell cannot span NaN rows",
       'The scope of a cell cannot be "row", only "Column", "Row", "Both"',
       'The numbering of a list cannot be "decimal", only "None", "Disc", "Circle", "Square", "Decimal", "UpperRoman", "LowerRoman", "UpperAlpha", "LowerAlpha"',
-      "A cell cannot take 1.5 columns",
+      "A cell cannot span 1.5 columns",
     ]);
   });
 
@@ -1522,7 +1522,7 @@ describe("Tags of pages that are copied", () => {
 
     expect(tagsOf(pdf, [2])).toEqual(["H1 A1", "P Text"]);
     expect(warnings.map(({ code, message }) => [code, message])).toEqual([
-      ["tags", "Pages 1, 4 to 6, 8 have no tags, so that screen readers leave them out"],
+      ["tags", "Pages 1, 4 to 6, 8 have no tags, so screen readers skip them"],
     ]);
 
     // Nothing is missing here
@@ -1551,9 +1551,9 @@ describe("Tags of pages that are copied", () => {
 
     addPagesFrom(pdf, mergePdfs(Array.from({ length: 12 }, () => plain(1))));
     expect(warnings).toEqual([
-      "Page 1 has no tags, so that screen readers leave it out",
-      "Page 4 has no tags, so that screen readers leave it out",
-      "Pages 17, 19, 21, 23, 25, 27, 29, 31, 33, 35 and others have no tags, so that screen readers leave them out",
+      "Page 1 has no tags, so screen readers skip it",
+      "Page 4 has no tags, so screen readers skip it",
+      "Pages 17, 19, 21, 23, 25, 27, 29, 31, 33, 35 and others have no tags, so screen readers skip them",
     ]);
   });
 
@@ -1571,7 +1571,7 @@ describe("Tags of pages that are copied", () => {
       console.warn = warn;
     }
 
-    expect(warnings).toEqual(["kradat: Page 1 has no tags, so that screen readers leave it out"]);
+    expect(warnings).toEqual(["kradat: Page 1 has no tags, so screen readers skip it"]);
   });
 
   it("say so if they are in another language", () => {

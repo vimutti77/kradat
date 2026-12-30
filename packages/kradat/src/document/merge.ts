@@ -19,38 +19,38 @@ export interface MergePdfsOptions
     Pick<AddPagesFromOptions, "continuePageLabels" | "mergeFields">,
     Omit<CreatePdfOptions, "tagged"> {
   /**
-   * Whether the tags for screen readers come along. Defaults to true. With `false`, the file is
+   * Whether to keep the tags for screen readers. Defaults to true. With `false`, the file is
    * smaller
    */
   keepTags?: boolean;
 }
 
-/** What `createPdf()` takes as well is as for the document that the pages come from, if it is not given. */
+/** The options of `createPdf()` default to those of the document that the pages come from */
 export interface ExtractPagesOptions extends Omit<CreatePdfOptions, "tagged"> {
   /**
-   * Whether viewers show the same numbers as before for the pages, if the document has others than 1, 2, 3. Defaults to
-   * true
+   * Whether the pages keep the numbers that viewers show, if the document has page labels. Defaults
+   * to true
    */
   keepPageLabels?: boolean;
   /**
-   * Whether the tags for screen readers come along. Defaults to true. With `false`, the file is
+   * Whether to keep the tags for screen readers. Defaults to true. With `false`, the file is
    * smaller
    */
   keepTags?: boolean;
 }
 
 /**
- * Make one document of several. Each keeps the numbers that viewers show for its pages, if one of
- * them has others than 1, 2, 3. With `continuePageLabels`, the others go on with those of the
- * first. Pictures and fonts that are the same in several of them are in it only once.
+ * Merge several documents into one.
  *
- * If one of them has tags for screen readers, the document has them too. Pages without any are left
- * out by screen readers, so there is a warning that says which.
+ * - **Page numbers:** if one of the documents has page labels, all pages keep the numbers that
+ *   viewers show. With `continuePageLabels`, they continue the numbers of the first document.
+ * - **Pictures and fonts** that several documents contain are stored only once.
+ * - **Tags:** if one of the documents has tags for screen readers, the merged document has them
+ *   too. Screen readers skip pages without tags, so there is a warning that lists these pages.
+ * - **Form fields and attachments** get another name if theirs is already taken, with a warning.
+ *   With `mergeFields`, fields with the same name become one field.
  *
- * Form fields and attachments get another name if theirs is taken, and there is a warning too. With `mergeFields`,
- * fields with the same name become one.
- *
- * @param sources Files, or documents that are open, in this order
+ * @param sources Files, or open documents, in this order
  */
 export function mergePdfs(
   sources: ReadonlyArray<PdfDocument | Uint8Array | ArrayBuffer>,
@@ -89,7 +89,7 @@ export function mergePdfs(
 
     updatePdf(pdf, { direction });
   } else if (directions.has("rtl")) {
-    warnOfDifferent(pdf, "direction", "none, which is from left to right");
+    warnOfDifferent(pdf, "direction", "none, which means left to right");
   }
 
   const added = documents.map((document, i) =>
@@ -109,13 +109,13 @@ export function mergePdfs(
 }
 
 /**
- * Make a new document from some of the pages. Page 5 of a book with numbers of its own stays page
+ * Make a new document from some of the pages. If the document has page labels, page 5 is still page
  * 5 for viewers. With `keepPageLabels: false`, it is page 1.
  *
- * Passwords do not come along: give the new document its own with `protectPdf()`. The `info` with the title does
- * not either, because that is about all of the pages.
+ * The new document has no password, so protect it with `protectPdf()` if you need one. It also has
+ * no `info` such as the title, because that is about the whole document.
  *
- * @param pages The places of the pages to take, in this order: 0 is the first one
+ * @param pages The indexes of the pages, in this order. The first page is 0
  */
 export function extractPages(
   pdf: PdfDocument,
@@ -151,7 +151,7 @@ export function extractPages(
 
 /** Tell that nothing says it for all pages of the new document, because the others do not say the same. */
 function warnOfDifferent(pdf: PdfDocument, what: "language" | "direction", instead: string): void {
-  const message = `The documents do not have the same ${what}, so the new one has ${instead}. If one fits all pages, set it with updatePdf()`;
+  const message = `The documents do not have the same ${what}, so the new document has ${instead}. To set one for all pages, use updatePdf()`;
 
   pdf.context.warn(new PdfError("invalid-use", message), [message]);
 }

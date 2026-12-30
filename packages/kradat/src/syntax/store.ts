@@ -47,9 +47,12 @@ interface OpenOptions {
   password?: string;
 }
 
-/** All objects of a document, by their numbers. */
+/** All objects of a document, by their numbers */
 export class ObjectStore implements RefTarget {
-  /** `Root`, `Info` and `ID`. The rest of the trailer is made when the file is written */
+  /**
+   * The entries `Root`, `Info` and `ID` of the trailer. Kradat creates the other entries when it
+   * writes the file
+   */
   readonly trailer = new PdfDict();
   /** @internal */
   source?: SourceFile;
@@ -93,7 +96,7 @@ export class ObjectStore implements RefTarget {
     return store;
   }
 
-  /** The reference to an object. There is only one for each number */
+  /** Get the reference to an object. There is only one reference for each number */
   readonly ref = (num: number): PdfRef => {
     let ref = this.refs.get(num);
 
@@ -141,7 +144,7 @@ export class ObjectStore implements RefTarget {
     }
   }
 
-  /** Add an object, and give the reference to it. */
+  /** Add an object. Returns its reference. */
   add(value: PdfValue): PdfRef {
     const ref = this.ref(this.nextNum++);
 
@@ -152,7 +155,7 @@ export class ObjectStore implements RefTarget {
   }
 
   /**
-   * Put another value in the place of an object.
+   * Replace the value of an object.
    *
    * @param ref The reference to the object, from `ref()`, `refOf()` or `add()`
    */
@@ -173,12 +176,12 @@ export class ObjectStore implements RefTarget {
     return this.added.has(num);
   }
 
-  /** Remove an object. References to it lead to null after that. */
+  /** Remove an object. References to it then lead to null. */
   remove(ref: PdfRef): void {
     this.set(ref, null);
   }
 
-  /** The reference to a value that is an object of its own, or undefined. */
+  /** The reference to a value, or undefined if the value is not an object with its own number */
   refOf(value: PdfValue): PdfRef | undefined {
     const ref = isContainer(value) ? this.refOfValue.get(value) : undefined;
 
@@ -191,7 +194,7 @@ export class ObjectStore implements RefTarget {
     return this.nextNum;
   }
 
-  /** The numbers of all objects, whether they are used or not. */
+  /** The numbers of all objects, including unused ones */
   numbers(): number[] {
     const numbers = new Set(this.loaded.keys());
 

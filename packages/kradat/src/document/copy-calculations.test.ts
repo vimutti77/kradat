@@ -65,12 +65,12 @@ function withWarnings(run: (onWarning: (error: Error) => void) => PdfDocument) {
 
   return {
     fields: calculated(pdf),
-    warnings: warnings.filter(message => !message.includes("got other names")),
+    warnings: warnings.filter(message => !message.includes("have new names")),
   };
 }
 
 const warningFor = (name: string): string =>
-  `Viewers no longer calculate "${name}": the scripts can need something that is not in this document, or has another name here`;
+  `Viewers no longer calculate "${name}": the scripts can need something that is not in this document, or that has another name here`;
 
 describe("fields that are calculated", () => {
   it("still are after merging", () => {
@@ -214,8 +214,8 @@ function sums(fields: Record<string, string | [value: string, ...of: string[]]>)
 const sumOf = (...names: string[]): string =>
   `AFSimple_Calculate("SUM", new Array(${names.map(name => `"${name}"`).join(", ")}));`;
 
-const cannotBeOne = (name: string, why = "they are calculated from others that are not one") =>
-  `The fields with the name "${name}" cannot be one, because ${why}`;
+const cannotBeOne = (name: string, why = "they are calculated from fields that were not merged") =>
+  `The fields with the name "${name}" cannot be merged, because ${why}`;
 
 const DIFFERENT = "they have different values";
 

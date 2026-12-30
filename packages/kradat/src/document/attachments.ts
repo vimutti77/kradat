@@ -205,7 +205,7 @@ export class AttachedFiles {
 export const filesOf = (pdf: PdfDocument): AttachedFiles =>
   (pdf.context.files ??= new AttachedFiles(pdf.context, pdf.catalog));
 
-/** The files that are attached to a document, in the order of their names. */
+/** The attached files of a document, sorted by name */
 export function getAttachments(pdf: PdfDocument): PdfAttachment[] {
   const files = filesOf(pdf);
 
@@ -216,7 +216,8 @@ export function getAttachments(pdf: PdfDocument): PdfAttachment[] {
 }
 
 /**
- * The file with this name, or undefined. If several have it, that is one of them.
+ * The attached file with this name, or undefined. If several files have the name, you get one of
+ * them.
  *
  * @param name The name of the file, such as `invoice.xml`
  */
@@ -224,8 +225,9 @@ export const getAttachment = (pdf: PdfDocument, name: string): PdfAttachment | u
   filesOf(pdf).get(name);
 
 /**
- * Attach a file. If the document has one with the same name, that is an error during development, and
- * otherwise the new one gets a name such as `invoice (2).xml`. To replace a file, remove it first.
+ * Attach a file. If the name is already taken, there is an error during development. In production,
+ * there is a warning, and the file gets a name such as `invoice (2).xml`. To replace a file, remove
+ * the old one first.
  *
  * @example
  * k.addAttachment(pdf, { name: "invoice.xml", data: xmlFile }, { relationship: "Alternative" });
@@ -244,8 +246,8 @@ export function addAttachment(
   if (name !== file.name) {
     reportValue(
       context,
-      `The document has a file "${file.name}" already`,
-      `. The new one is called "${name}"`,
+      `The document already has a file "${file.name}"`,
+      `. The new file is called "${name}"`,
     );
   }
 
@@ -253,10 +255,10 @@ export function addAttachment(
 }
 
 /**
- * Remove an attached file. Nothing happens if it is not in the document anymore.
+ * Remove an attached file. Nothing happens if the file is not in the document anymore.
  *
- * @param file The name of the file, such as `invoice.xml`, or what `getAttachments()` gives. That finds the
- * right one if several have the same name
+ * @param file The name of the file, such as `invoice.xml`, or an attachment from
+ * `getAttachments()`, which is exact even if several files have the same name
  */
 export function removeAttachment(pdf: PdfDocument, file: string | PdfAttachment): void {
   if (typeof file !== "string") {

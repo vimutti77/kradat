@@ -518,8 +518,8 @@ describe("Links to what is no place", () => {
 
         expect(call).toThrow(
           isNothing
-            ? "Only undefined means that it is not given"
-            : 'like { url: "https://…" } or { page: pdf.pages[0] }',
+            ? "To leave it out, use undefined"
+            : 'Use { url: "https://…" } or { page: pdf.pages[0] }',
         );
       }
     }
@@ -545,7 +545,7 @@ describe("Links to what is no place", () => {
     );
     expect(boxesOn(page)).toEqual([[0, 0, 25, 10]]);
     expect(warnings).toHaveLength(WRONG.length + 1);
-    expect(warnings[0]).toContain("It is as without it");
+    expect(warnings[0]).toContain("Kradat ignores it");
   });
 
   it("are told once for a text, and for a cell", () => {

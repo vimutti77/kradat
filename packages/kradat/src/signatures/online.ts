@@ -6,7 +6,7 @@ import type { Certificate } from "./certificate";
 import { listsOf, type Proof, type Statement, statementIn } from "./revocation";
 import { digest, source } from "./web-crypto";
 
-/** Sends a request to an authority or a timestamp server, as `fetch()` does. */
+/** Sends a request to an authority or a timestamp server, as `fetch()` does */
 export type SendRequest = (request: Request) => Promise<Response>;
 
 /** Where to find out more about a certificate (RFC 5280, 4.2.2.1), and the two things that can be there */
@@ -83,7 +83,7 @@ export async function firstOf<S extends Source, T>(
 
       problem = new PdfError(
         "network",
-        `${item.url} has nothing about "${name}" that can be trusted`,
+        `${item.url} did not return a trusted answer about "${name}"`,
       );
     } catch (error) {
       if (!(error instanceof PdfError)) {
@@ -142,7 +142,7 @@ async function download({ url, init }: Source, send: SendRequest): Promise<Uint8
     );
 
     if (!response.ok) {
-      throw new Error(`The server answers with the error ${response.status}`);
+      throw new Error(`The server returned the error ${response.status}`);
     }
 
     return await readAll(response);

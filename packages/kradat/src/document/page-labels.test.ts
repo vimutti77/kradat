@@ -113,13 +113,13 @@ describe("labels of pages", () => {
     const pdf = book();
 
     for (const [labels, message] of [
-      [[{ from: 6 }], "There is no page 6"],
-      [[{ from: -1 }], "There is no page -1"],
-      [[{ from: 0.5 }], "There is no page 0.5"],
-      [[{ from: 0, start: 0 }], "start at 1 or later, not at 0"],
+      [[{ from: 6 }], "a range from page 6, which does not exist"],
+      [[{ from: -1 }], "a range from page -1, which does not exist"],
+      [[{ from: 0.5 }], "a range from page 0.5, which does not exist"],
+      [[{ from: 0, start: 0 }], "start at 1 or later, and not at 0"],
       [[{ from: 0, start: 1.5 }], "not at 1.5"],
-      [[{ from: 1 }, { from: 1 }], "Page 1 can only be numbered in one way"],
-      [[{ from: 0, prefix: 5 as never }], "What is in front of the number of a page is a text"],
+      [[{ from: 1 }, { from: 1 }], "The pageLabels have two ranges from page 1"],
+      [[{ from: 0, prefix: 5 as never }], "The prefix of a page number has to be a text"],
       [[{ from: 0, style: "roman" as "None" }], 'cannot be "roman", only "Decimal"'],
       [[{ from: 0, style: "toString" as "None" }], 'cannot be "toString", only "Decimal"'],
     ] as const) {

@@ -4,26 +4,30 @@ import { type ChangeKind, changesOf } from "../syntax/options";
 import { isRotation, type PdfPage, type Rotation } from "./page";
 
 /**
- * What to change of a page. What you leave out stays as it is.
+ * The changes to a page. Properties that you leave out stay as they are.
  *
- * The boxes use the coordinates of PDF files: they count from the bottom left corner, with `y` going up.
+ * The boxes use the coordinates of PDF files: they are measured from the bottom left corner, with
+ * `y` going up.
  */
 export interface PageChanges {
-  /** How far viewers turn it, clockwise: 0, 90, 180 or 270 degrees */
+  /** How far viewers rotate the page, clockwise: 0, 90, 180 or 270 degrees */
   rotation?: Rotation | undefined;
-  /** The sheet that the page is printed on */
+  /** The sheet of paper that the page is printed on */
   mediaBox?: Box | undefined;
-  /** The part that viewers show. With `null`, that is all of the `mediaBox` */
+  /** The visible part of the page. With `null`, this is the whole `mediaBox` */
   cropBox?: Box | null | undefined;
-  /** What to print, with a margin for cutting. With `null`, that is the `cropBox` */
+  /**
+   * The part to print, including the margin that is cut off (the bleed). With `null`, this is the
+   * `cropBox`
+   */
   bleedBox?: Box | null | undefined;
-  /** The size after cutting. With `null`, that is the `cropBox` */
+  /** The size of the page after cutting. With `null`, this is the `cropBox` */
   trimBox?: Box | null | undefined;
-  /** The part with content that matters. With `null`, that is the `cropBox` */
+  /** The part with the meaningful content. With `null`, this is the `cropBox` */
   artBox?: Box | null | undefined;
 }
 
-const AS_BEFORE = ". It stays as it was";
+const AS_BEFORE = ". Kradat keeps the old value";
 
 const KINDS: { readonly [name in keyof PageChanges]-?: ChangeKind } = {
   ...{ rotation: "any", mediaBox: "any", cropBox: "any or nothing" },
@@ -40,8 +44,8 @@ const BOXES = [
 ] as const;
 
 /**
- * Change how a page is turned, and which part of it viewers show. What you leave out stays as it is, and `null` takes
- * a box away.
+ * Change the rotation of a page, and its boxes, such as the visible part. Properties that you leave
+ * out stay as they are, and `null` removes a box.
  *
  * @example
  * k.updatePage(pdf.pages[0], { rotation: 90 });
@@ -102,7 +106,7 @@ function canBe(box: Box, name: string, reporter: Reporter, sheet?: Box): boolean
     reportValue(
       reporter,
       isBox
-        ? `The ${name} of a page has to be on its mediaBox, and cannot be beside it`
+        ? `The ${name} of a page has to overlap the mediaBox of the page`
         : `The ${name} of a page cannot be ${width} × ${height} at ${x}, ${y}`,
       AS_BEFORE,
     );

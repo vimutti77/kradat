@@ -16,54 +16,59 @@ import { decodeJpeg, negativeJpeg } from "./jpeg-pixels";
 import { type DecodedImage, decodeJpeg2000 } from "./jpeg2000/jpeg2000";
 import { type PngPixels, writePng } from "./write-png";
 
-/** How to make a file of an image. */
+/** The options for turning an image into a file */
 export interface SaveImageOptions {
   /**
-   * How much of its color profile is in the file. The profile says exactly what the colors are, and
-   * those for printing are often longer than the picture: 500 KB and more.
+   * How much of the color profile the file contains. The profile defines exactly how the colors
+   * look. Profiles for printing are often larger than the image: 500 KB and more.
    *
-   * - `full`: all of it
-   * - `compact`: only what programs need to show the picture, in the same colors. Of those for
-   *   printing, 15 to 40 % are left. What is not there is how to make the inks of other colors
-   * - `false`: nothing. The colors are different then, in each program in its own way
+   * - `full`: the whole profile
+   * - `compact`: only what programs need to show the image in the same colors. For a printing
+   *   profile, 15 to 40 % remain. It leaves out how to convert other colors to the same inks
+   * - `false`: no profile. Each program then shows the colors in its own way
    *
    * Defaults to `"full"`.
    */
   attachColorProfile?: "full" | "compact" | false;
   /**
-   * Give JPEG and JPEG 2000 images exactly as they are in the document. That is faster, and nothing is
-   * lost. But such a file can look different from the page: its `mask` is a second file, it can be
-   * the other way round (`isInverted`), and only the document may say what its colors are.
-   * `attachColorProfile` does not change it. Few programs open JPEG 2000 files. All other images, and
-   * stencils, become PNG files in any case. Defaults to false.
+   * Whether to keep JPEG and JPEG 2000 images exactly as they are in the document. This is faster,
+   * and nothing is lost. But the file can look different from the page:
+   *
+   * - The transparency is in a second file, `mask`
+   * - The colors can be inverted, see `isInverted`
+   * - Other programs can show wrong colors if only the document defines them
+   *
+   * `attachColorProfile` has no effect on these files. Few programs open JPEG 2000 files. All other
+   * images, and stencils, always become PNG files. Defaults to false.
    */
   keepOriginal?: boolean;
   /**
-   * How many pixels an image can have. Each takes up to 20 bytes of memory while the file is made. Images
-   * with more pixels are reported, as those that cannot be read. JPEG files that look as on the page
-   * have no limit, because they stay as they are. Without it, that is 67 million pixels or more,
-   * depending on the colors and the format, which take 1 to 2 GB.
+   * The maximum number of pixels of an image. While Kradat makes the file, each pixel needs up to
+   * 20 bytes of memory. An image with more pixels is reported, like an image that Kradat cannot
+   * read. JPEG files that stay as they are have no limit. Without this option, the limit is 67
+   * million pixels or more, depending on the colors and the format, which needs 1 to 2 GB of
+   * memory.
    */
   maxPixels?: number;
 }
 
-/** An image as a file of its own. */
+/** An image as a file */
 export interface ImageFile {
   /** The bytes of the file */
   readonly data: Uint8Array<ArrayBuffer>;
-  /** What kind of file it is */
+  /** The type of the file */
   readonly type: "image/jpeg" | "image/png" | "image/jp2";
-  /** The usual ending of its name */
+  /** The usual file extension */
   readonly extension: "jpg" | "png" | "jp2";
   /**
-   * What can be seen of the picture, if `data` does not say it: a gray image, where white is what can be
-   * seen and black is what cannot. That is so with `keepOriginal`, or if one file for both would be too
-   * large. It can have another number of pixels.
+   * The transparency of the image, if `data` does not contain it: a gray image, where white is
+   * visible and black is transparent. You get it with `keepOriginal`, or if a single file would be
+   * too large. It can have a different number of pixels.
    */
   readonly mask?: ImageFile;
   /**
-   * Whether programs show the file as the negative of what the page shows. Some JPEG files are the
-   * other way round, and the document says so, but not the file. Only with `keepOriginal`, or if
+   * Whether other programs show the file as a negative. The colors of some JPEG files are inverted,
+   * and only the document says so, not the file. This is only possible with `keepOriginal`, or if
    * Kradat cannot read the file.
    */
   readonly isInverted?: boolean;
@@ -77,12 +82,12 @@ export interface ImageFile {
  */
 export type ReportImage = (error: PdfError, outcome: string, isWarning?: boolean) => void;
 
-const NO_FILE = "\nThere is no file of it: saveImage() gives undefined";
-const NO_OPACITY = "\nThe file of the picture does not have what is transparent";
-const TWO_FILES = "\nThe opacity is a second file";
-const NOT_WHOLE = "\nThe file has the rest of the picture";
-const WHOLE_PROFILE = "\nThe file has all of the profile";
-const USUAL_LIMIT = "\nPictures can be as large as usual";
+const NO_FILE = "\nsaveImage() returns undefined for this image";
+const NO_OPACITY = "\nThe file does not contain the transparency of the image";
+const TWO_FILES = "\nThe transparency is a second file, in `mask`";
+const NOT_WHOLE = "\nThe file contains the rest of the image";
+const WHOLE_PROFILE = "\nThe file contains the full profile";
+const USUAL_LIMIT = "\nKradat uses the usual limit";
 
 /** Data can end too early, but then most often the size is wrong if more than this is not there */
 const MAX_LOST_BYTES = 1 << 26;
@@ -173,7 +178,7 @@ export function attempt<T>(read: () => T, report?: (error: PdfError) => void): T
     // That is how lists tell that they do not fit into the memory
     const problem =
       error instanceof RangeError
-        ? new PdfError("too-large", `A picture takes too much memory: ${error.message}`, {
+        ? new PdfError("too-large", `An image needs too much memory: ${error.message}`, {
             cause: error,
           })
         : error;
@@ -313,8 +318,8 @@ export function imageFile(
       report(
         new PdfError(
           "too-large",
-          `A picture has ${size.width} × ${size.height} pixels together with its opacity. ` +
-            "A larger `maxPixels` allows it",
+          `An image has ${size.width} × ${size.height} pixels together with its transparency. ` +
+            "To allow it, use a larger `maxPixels`",
         ),
         TWO_FILES,
         true,
@@ -341,7 +346,7 @@ export function imageFile(
 const NAMES = { "image/jpeg": "JPEG", "image/jp2": "JPEG 2000", "image/png": "PNG" };
 
 const asStored = ({ type }: ImageFile): string =>
-  `\nThe picture stays as it is in the document: a ${NAMES[type]} file`;
+  `\nThe file is the one from the document, without changes: a ${NAMES[type]} file`;
 
 function limitsFor(maxPixels: number | undefined, report: ReportImage): Limits {
   if (maxPixels !== undefined && !(maxPixels > 0)) {
@@ -426,7 +431,7 @@ function openJpeg(
 }
 
 const endsEarly = (): PdfError =>
-  new PdfError("invalid-file", "A picture of the PDF file ends too early");
+  new PdfError("invalid-file", "An image in the PDF file ends too early");
 
 /** What the document says that the colors of a JPEG file are. Damaged ones tell those of others */
 function spaceOf(own: ImageData, given: ColorSpace | undefined): ColorSpace {
@@ -613,7 +618,7 @@ function stencilFile(dict: PdfDict, source: Source, ink: Ink, shorten: Shorten):
 /** What a mask in gray lets see of its image */
 function opacityOf(mask: Picture): Opacity {
   if (mask.space.plain !== "gray") {
-    throw new PdfError("unsupported", "The opacity of a picture is in color, and not in gray");
+    throw new PdfError("unsupported", "The transparency of an image is in color, and not in gray");
   }
 
   return { ...mask.samples, data: toBytes(mask) };
@@ -632,7 +637,7 @@ function checkPixels(width: number, height: number, { pixels }: Limits): void {
   if (pixels !== undefined && width * height > pixels) {
     throw new PdfError(
       "too-large",
-      `A picture has ${width} × ${height} pixels. A larger \`maxPixels\` allows it`,
+      `An image has ${width} × ${height} pixels. To allow it, use a larger \`maxPixels\``,
     );
   }
 }
@@ -641,7 +646,7 @@ function checkSize(size: number, maxBytes: number): void {
   if (size > maxBytes) {
     throw new PdfError(
       "too-large",
-      `A picture has ${size} bytes. A larger \`maxPixels\` allows more`,
+      `An image has ${size} bytes. To allow more, use a larger \`maxPixels\``,
     );
   }
 }
@@ -831,7 +836,7 @@ export function readSamples(dict: PdfDict, source: Source, components: number): 
     !(Number.isInteger(width) && Number.isInteger(height)) ||
     ![1, 2, 4, 8, 16].includes(bits)
   ) {
-    throw new PdfError("invalid-file", "A picture of the PDF file does not tell its size");
+    throw new PdfError("invalid-file", "An image in the PDF file has no valid size");
   }
 
   checkPixels(width, height, limits);
@@ -847,7 +852,7 @@ export function readSamples(dict: PdfDict, source: Source, components: number): 
     samples = placeFor(rowSize(columns, 1) * height, maxBytes).fill(0xff);
 
     if (!decodeFax(data, filter.params, columns, samples).isWhole) {
-      problems.push(new PdfError("invalid-file", "Rows of a fax picture are damaged or missing"));
+      problems.push(new PdfError("invalid-file", "Rows of a fax image are damaged or missing"));
     }
 
     if (rowSize(columns, 1) !== rowSize(width, 1)) {
@@ -866,11 +871,14 @@ export function readSamples(dict: PdfDict, source: Source, components: number): 
       problems.push(problem);
     }
   } else if (filter) {
-    throw new PdfError("unsupported", `Pictures with ${filter.name} cannot be read`);
+    throw new PdfError(
+      "unsupported",
+      `Kradat cannot read images with the compression ${filter.name}`,
+    );
   }
 
   if (samples.length === 0 || size - samples.length > MAX_LOST_BYTES) {
-    throw new PdfError("invalid-file", "A picture of the PDF file has no pixels");
+    throw new PdfError("invalid-file", "An image in the PDF file has no pixels");
   }
 
   if (samples.length < size) {

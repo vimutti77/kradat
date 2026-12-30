@@ -80,8 +80,8 @@ export function linesOfCell(
   if (typeof given !== "boolean" && (typeof given !== "object" || given === null)) {
     reportValue(
       reporter,
-      `The lines of a cell are true, false, or an object such as { bottom: true }, and not ${JSON.stringify(given)}`,
-      ". They are as without it",
+      `The lines of a cell have to be true, false, or an object such as { bottom: true }, and cannot be ${JSON.stringify(given)}`,
+      ". Kradat ignores them",
     );
 
     return undefined;
@@ -138,7 +138,8 @@ export function drawLines(
   const across = isMirrored ? columns.toReversed() : columns;
   const cells = isMirrored ? areas.map(row => row.toReversed()) : areas;
   const lines =
-    wordOrFalseOf(LINES, wanted, "lines of a table", reporter, ". They are grid instead") ?? "grid";
+    wordOrFalseOf(LINES, wanted, "lines of a table", reporter, ". Kradat uses grid instead") ??
+    "grid";
   const isGrid = lines === "grid";
   const last = { row: rows.length, column: columns.length };
   const looks = [usual];

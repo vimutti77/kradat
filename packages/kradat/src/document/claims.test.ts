@@ -88,9 +88,9 @@ describe("a file that says it follows a standard", () => {
     drawText(pdf.pages[0], { text: "Hello", ...AT });
     expect(claimsOf(savePdf(pdf))).toEqual([]);
     expect(warnings).toEqual([
-      "kradat: The document cannot be PDF/A-3u:\n- The font Helvetica is not in the file\n" +
-        "The document cannot be PDF/UA-1:\n- The font Helvetica is not in the file\n" +
-        "The file does not say that it is anymore",
+      "kradat: The document does not follow PDF/A-3u:\n- The font Helvetica is not embedded\n" +
+        "The document does not follow PDF/UA-1:\n- The font Helvetica is not embedded\n" +
+        "The file no longer says that it does",
     ]);
   });
 
@@ -100,7 +100,7 @@ describe("a file that says it follows a standard", () => {
     protectPdf(pdf, { permissions: { copy: false }, algorithm: "aes-128" });
     expect(claimsOf(savePdf(pdf))).toEqual(["PDF/UA-1"]);
     expect(warnings).toHaveLength(1);
-    expect(warnings[0]).toContain("cannot be PDF/A-3u:\n- The document: it is protected");
+    expect(warnings[0]).toContain("does not follow PDF/A-3u:\n- The document: it is protected");
   });
 
   it("is told about everything else that is new", () => {
@@ -125,8 +125,8 @@ describe("a file that says it follows a standard", () => {
       expect([name, warnings]).toEqual([
         name,
         [
-          "kradat: The file says that it is PDF/A-3u, but nobody has checked what is new in it. " +
-            "Have it checked with setTargetStandards(), or give that an empty list, so that the file says nothing",
+          "kradat: The file says that it follows PDF/A-3u, but nobody has checked the new content. " +
+            "Check it with setTargetStandards(), or pass an empty list to it, so that the file no longer says this",
         ],
       ]);
     }
@@ -167,7 +167,7 @@ describe("a file that says it follows a standard", () => {
     fillForm(pdf, { name: "Zoo" });
     expect(claimsOf(savePdf(pdf))).toEqual([]);
     expect(warnings).toHaveLength(1);
-    expect(warnings[0]).toContain("The font Helvetica is not in the file");
+    expect(warnings[0]).toContain("The font Helvetica is not embedded");
   });
 
   it("is written without object streams if it is PDF/A-1", () => {
@@ -186,6 +186,6 @@ describe("a file that says it follows a standard", () => {
     expect(has(packed)).toBe(true);
     expect(claimsOf(packed)).toEqual([]);
     expect(warnings).toHaveLength(1);
-    expect(warnings[0]).toContain("it is written with objectStreams");
+    expect(warnings[0]).toContain("it is saved with objectStreams");
   });
 });

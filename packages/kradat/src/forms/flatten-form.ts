@@ -14,8 +14,8 @@ import { checkOwner, takeOut } from "./remove-field";
 const ROLES: Record<string, string> = { button: "pb", checkbox: "cb", radio: "rb" };
 
 /**
- * Make what the fields look like a part of the pages, so that nobody can change them. After that,
- * the document has no form.
+ * Turn all fields into page content, so that nobody can change them. After that, the document has
+ * no form.
  */
 export function flattenForm(pdf: PdfDocument): void {
   const form = formOf(pdf.context);
@@ -56,10 +56,10 @@ export function flattenForm(pdf: PdfDocument): void {
 }
 
 /**
- * Make what the field looks like a part of the page, and remove the field. Nothing happens if it is not in
- * the document anymore.
+ * Turn a field into page content, and remove the field. Nothing happens if it is not in the
+ * document anymore.
  *
- * @param field One of this document, such as from `getField()`
+ * @param field A field of this document, such as from `getField()`
  */
 export function flattenField(pdf: PdfDocument, field: PdfField): void {
   checkOwner(pdf, field);

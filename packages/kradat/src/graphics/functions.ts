@@ -39,14 +39,14 @@ export function readFunction(
   const range = dict?.numbers("Range");
 
   if (!dict || !domain || domain.length < 2) {
-    throw damaged("it does not tell what it takes");
+    throw damaged("its domain is missing");
   }
 
   if (known.has(dict)) {
     const found = known.get(dict);
 
     if (!found) {
-      throw damaged("it is a part of itself");
+      throw damaged("it contains itself");
     }
 
     return found;
@@ -143,7 +143,7 @@ function readSamples(
 
   // Every input doubles the number of points around a color
   if (size.length !== inputs || inputs > 8 || !(bits >= 1 && bits <= 32)) {
-    throw damaged("it does not tell the size of its samples");
+    throw damaged("the size of its samples is missing or wrong");
   }
 
   const sample = (index: number): number => {

@@ -332,7 +332,7 @@ describe("Damaged JPEG 2000 images", () => {
     "too-large": [["more pixels than there is memory", 0x51, 6, [0x7f, 0, 0, 0]]],
     unsupported: [
       ["too many components", 0x51, 38, [0x40, 0]],
-      ["the coding for a high throughput", 0x52, 12, [0x40]],
+      ["high-throughput coding", 0x52, 12, [0x40]],
     ],
   };
 
@@ -357,8 +357,8 @@ describe("Damaged JPEG 2000 images", () => {
       }
     };
 
-    expect(read()).toContain("20000 × 20000 pixels. A larger `maxPixels` allows it");
-    expect(read(399_999_999)).toContain("allows it");
+    expect(read()).toContain("20000 × 20000 pixels. To allow it, use a larger `maxPixels`");
+    expect(read(399_999_999)).toContain("To allow it");
     expect(read(400_000_000)).toContain("is damaged");
     expect(readPicture(load("bypass.j2k"), 45 * 37).width).toBe(45);
     expect(() => readPicture(load("bypass.j2k"), 45 * 37 - 1)).toThrow("45 × 37 pixels");

@@ -18,13 +18,13 @@ export const PAGE_SIZES = {
   tabloid: [792, 1224],
 } as const;
 
-/** The name of a size of paper. */
+/** The name of a paper size */
 export type PageSizeName = keyof typeof PAGE_SIZES;
 
 /** The size of a page: a name, or its width and height in points. */
 export type PageSize = PageSizeName | { width: number; height: number };
 
-const INSTEAD = ". It has the size a4 instead";
+const INSTEAD = ". Kradat uses a4 instead";
 
 /** The size of a new page: a4 if nobody said anything else that can be. */
 export function sizeOf(
@@ -59,15 +59,15 @@ function numbersOf(
 }
 
 /**
- * Turn millimeters into points, which all sizes and positions are in.
+ * Convert millimeters into points, the unit of all sizes and positions.
  *
- * @param value How many millimeters
+ * @param value The length in millimeters
  */
 export const mm = (value: number): number => (toNumber(value) * 72) / 25.4;
 
 /**
- * Turn inches into points, which all sizes and positions are in.
+ * Convert inches into points, the unit of all sizes and positions.
  *
- * @param value How many inches
+ * @param value The length in inches
  */
 export const inch = (value: number): number => toNumber(value) * 72;

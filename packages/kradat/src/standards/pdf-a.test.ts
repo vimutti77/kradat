@@ -110,11 +110,11 @@ describe("PDF/A", () => {
   it("can be only what Kradat knows", () => {
     // @ts-expect-error JavaScript has no types
     expect(() => setTargetStandards(create(), ["PDF/A-1b"])).toThrow(
-      "cannot be PDF/A-1b:\n- Kradat can only make PDF/A-2a, PDF/A-2b, PDF/A-2u, PDF/A-3a",
+      "does not follow PDF/A-1b:\n- Kradat can only create PDF/A-2a, PDF/A-2b, PDF/A-2u, PDF/A-3a",
     );
     // @ts-expect-error The types ask for more
     expect(() => setTargetStandards(create(), ["PDF/A-2u", "PDF/A-3u"])).toThrow(
-      "cannot be PDF/A-3u:\n- A document can only be one kind of PDF/A, and PDF/A-2u comes first",
+      "does not follow PDF/A-3u:\n- A document can only follow one version of PDF/A, and the list already has PDF/A-2u",
     );
   });
 
@@ -144,7 +144,7 @@ describe("PDF/A", () => {
 
     drawText(page, { text: "Hello", x: 10, y: 50 });
     expect(problemsOf(pdf)).toEqual([
-      "- Page 1: the font Helvetica is not in the file. Draw the text with one that loadFont() gives",
+      "- Page 1: the font Helvetica is not embedded. Draw the text with a font from loadFont()",
     ]);
   });
 
@@ -284,7 +284,7 @@ describe("PDF/A", () => {
 
     protectPdf(pdf, { userPassword: "a", ownerPassword: "b" });
     expect(problemsOf(pdf)).toEqual([
-      "- The document: it is protected. Remove that with unprotectPdf()",
+      "- The document: it is protected. Remove the protection with unprotectPdf()",
     ]);
     unprotectPdf(pdf);
     expect(problemsOf(pdf)).toEqual([]);
@@ -379,7 +379,7 @@ describe("PDF/A", () => {
     drawText(pdf.pages[0], { text: "Hello", x: 10, y: 10 }, { font });
     savePdf(pdf);
     expect(warnings).toHaveLength(1);
-    expect(warnings[0]).toContain("The file says that it is PDF/A-3u, but nobody has checked");
+    expect(warnings[0]).toContain("The file says that it follows PDF/A-3u, but nobody has checked");
 
     setTargetStandards(pdf, ["PDF/A-3u"]);
     expect(reload(pdf).standards).toEqual(["PDF/A-3u"]);
@@ -392,7 +392,7 @@ describe("PDF/A", () => {
   describe("in a document that cannot be it", () => {
     const { warn } = console;
     const { NODE_ENV } = process.env;
-    const problem = "the font Helvetica is not in the file";
+    const problem = "the font Helvetica is not embedded";
     let warnings: string[] = [];
 
     beforeEach(() => {
@@ -430,7 +430,7 @@ describe("PDF/A", () => {
       savePdf(pdf);
       expect(warnings).toHaveLength(1);
       expect(warnings[0]).toContain(problem);
-      expect(warnings[0]).toContain("The file was saved, but does not say that it is");
+      expect(warnings[0]).toContain("The file does not say that it does");
     });
 
     it("lets the caller decide, wherever it runs", () => {
@@ -616,10 +616,10 @@ describe("PDF/A", () => {
 
     it("finds widths that differ from the font, and unusual encodings", () => {
       expect(problemsOf(withFont(32, "/Encoding/WinAnsiEncoding/Widths[700]", letters))).toEqual([
-        "- Page 1: the font Test has other widths than the file says",
+        "- Page 1: the font Test has other widths in the font file than in the document",
       ]);
       expect(problemsOf(withFont(32, "/Widths[600]", letters))).toEqual([
-        "- Page 1: the font Test says in an unusual way which letters its codes are",
+        "- Page 1: the font Test has an unusual encoding",
       ]);
     });
 
@@ -659,7 +659,7 @@ describe("PDF/A", () => {
         pdf.objects.add(metadata('<pdfx:A rdf:parseType="Resource"><pdfx:B>1</pdfx:B></pdfx:A>')),
       );
       expect(problemsOf(pdf)).toEqual([
-        "- The document: its metadata has pdfx:A, and does not say what that is",
+        "- The document: its metadata has pdfx:A, but no description of that property",
       ]);
     });
 
@@ -708,9 +708,8 @@ describe("PDF/A", () => {
         "- The document: it has an action of the type JavaScript": withPage(
           "/Annots[<</Subtype/Link/Rect[0 0 9 9]/A<</S/JavaScript/JS(a)>>>>]",
         ),
-        "- The document: it does something by itself, such as when a page is opened": withPage(
-          "/AA<</O<</S/URI/URI(a)>>>>",
-        ),
+        "- The document: it has an action that runs by itself, such as when a page is opened":
+          withPage("/AA<</O<</S/URI/URI(a)>>>>"),
       };
 
       for (const [problem, pdf] of Object.entries(cases)) {

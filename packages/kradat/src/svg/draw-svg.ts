@@ -20,7 +20,7 @@ const namedFonts = (fonts: NamedFonts, reporter: Reporter): NamedFonts =>
         reportValue(
           reporter,
           `The font "${name}" cannot be ${whatIs(font)}`,
-          ". It is as without it",
+          ". Kradat ignores it",
         );
       }
 
@@ -28,34 +28,33 @@ const namedFonts = (fonts: NamedFonts, reporter: Reporter): NamedFonts =>
     }),
   );
 
-/** An SVG file, and where to draw it. */
+/** An SVG file, and where to draw it */
 export interface PlacedSvg extends Place {
-  /** The bytes of the file, the text in it, or what `loadSvg()` has given */
+  /** The bytes of the file, its text, or a drawing from `loadSvg()` */
   svg: Svg | string | Uint8Array | ArrayBuffer;
 }
 
 export interface DrawSvgOptions extends PictureOptions {
   /**
-   * The font for texts. With several, each letter is written with the first one that has it.
-   * Without it, that is one of the fonts that every PDF viewer has
+   * The font for text. If you pass several fonts, Kradat writes each letter with the first font
+   * that has it. Without it, Kradat uses one of the standard fonts
    */
   font?: FontChoice | readonly FontChoice[];
   /**
-   * Fonts by the names that the file has for them, such as `{ Inter: regular, "Inter bold": bold }`. Texts in all others
-   * have the `font`, and without it, all texts do
+   * Fonts by the names that the file uses, such as `{ Inter: regular, "Inter bold": bold }`. Text
+   * with any other font uses the option `font`, and so does all text without this option
    */
   fonts?: Readonly<Record<string, FontChoice | readonly FontChoice[]>>;
-  /** For `currentColor`, which many icons have. Defaults to black */
+  /** The color for `currentColor`, which many icons use. Defaults to black */
   color?: Color;
 }
 
 /**
- * Draw an SVG file. Without a size, it is as large as the file says, where 96 pixels are an inch.
- * Gives the box that it takes. A file that cannot be read is left out in production, as with
- * `drawImage()`. For parts that cannot be drawn, such as shadows, there is a warning.
+ * Draw an SVG file. Without a size, it has the size that the file defines, where 96 pixels are an
+ * inch. Returns the box that it takes. If Kradat cannot read a file, it is left out in production,
+ * as with `drawImage()`. For parts that Kradat cannot draw, such as shadows, there is a warning.
  *
- * @param canvas A page, a stamp, or what the function for `drawGroup()` gets
- *
+ * @param canvas A page, a stamp, or the canvas of `drawGroup()`
  * @example
  * k.drawSvg(page, { svg: svgFile, x: 40, y: 40 }, { width: 120 });
  */
@@ -120,7 +119,7 @@ export function drawSvg(canvas: Canvas, svg: PlacedSvg, options: DrawSvgOptions 
             throw error;
           }
 
-          reportError(canvas, error, { outcome: ". It is drawn up to there" });
+          reportError(canvas, error, { outcome: ". Kradat draws the image up to there" });
         }
       });
     },
@@ -133,9 +132,9 @@ export function drawSvg(canvas: Canvas, svg: PlacedSvg, options: DrawSvgOptions 
       canvas,
       new PdfError(
         "unsupported",
-        `An SVG file has parts that cannot be drawn: ${parts.join(", ")}`,
+        `An SVG file has parts that Kradat cannot draw: ${parts.join(", ")}`,
       ),
-      { outcome: ". It is drawn without them" },
+      { outcome: ". Kradat draws the image without them" },
     );
   }
 
@@ -151,7 +150,7 @@ function load(canvas: Canvas, file: string | Uint8Array | ArrayBuffer): Svg | un
       throw error;
     }
 
-    reportError(canvas, error, { outcome: ". The picture is left out" });
+    reportError(canvas, error, { outcome: ". Kradat leaves the image out" });
 
     return undefined;
   }

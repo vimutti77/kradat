@@ -4,11 +4,11 @@ import { cleanText, clustersOf, isBlank, joinText } from "./letters";
 import type { GlyphLine, LineGlyph } from "./text-lines";
 
 export interface FindTextOptions {
-  /** Whether capital and small letters are different. Defaults to false */
+  /** Whether the search is case-sensitive. Defaults to false */
   matchCase?: boolean;
   /**
-   * Whether it may not be a part of a longer word. This is for languages that have spaces between
-   * their words. Defaults to false
+   * Whether to leave out matches inside longer words. This is for languages with spaces between
+   * words. Defaults to false
    */
   wholeWords?: boolean;
 }

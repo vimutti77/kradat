@@ -63,7 +63,7 @@ describe("Font", () => {
   });
 
   it("refuses what is not a font", () => {
-    expect(() => loadFont(new Uint8Array(10))).toThrow("Not a font file");
+    expect(() => loadFont(new Uint8Array(10))).toThrow("This is not a font file");
   });
 
   it("is the same one for each standard name", () => {

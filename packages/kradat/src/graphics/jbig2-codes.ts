@@ -3,7 +3,7 @@
 import { PdfError } from "../syntax/errors";
 
 const isDamaged = (): PdfError =>
-  new PdfError("invalid-file", "A JBIG2 picture is damaged: it has a code that means nothing");
+  new PdfError("invalid-file", "A JBIG2 image is damaged: it has an unknown code");
 
 /** Reads bits, the highest one of each byte first. */
 export class BitReader {
@@ -21,7 +21,7 @@ export class BitReader {
     const { data, at } = this;
 
     if (at >= data.length * 8) {
-      throw new PdfError("invalid-file", "A JBIG2 picture is damaged: it ends too early");
+      throw new PdfError("invalid-file", "A JBIG2 image is damaged: it ends too early");
     }
 
     this.at++;

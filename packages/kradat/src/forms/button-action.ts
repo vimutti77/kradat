@@ -6,18 +6,18 @@ import { reportValue, wordOf, type Words } from "../syntax/errors";
 import { PdfDict, PdfName, PdfString, type PdfValue } from "../syntax/values";
 
 /**
- * - `FDF`: the names and the values in a format of PDF, which `parseFdf()` reads
+ * - `FDF`: the names and the values in a format for PDF forms, which `parseFdf()` reads
  * - `XFDF`: the same as XML
- * - `HTML`: as web pages send their forms
+ * - `HTML`: the format that forms on web pages use
  * - `PDF`: the whole document
  */
 export type SubmitFormat = "FDF" | "XFDF" | "HTML" | "PDF";
 
-/** Send what is filled in, if nothing is missing that is `required`. */
+/** Send the form. Nothing is sent if a `required` field is empty. */
 export interface SubmitFormAction {
-  /** The name of this action in the standard */
+  /** The name of this action in the PDF standard */
   type: "SubmitForm";
-  /** The web address that gets it, with the method POST */
+  /** The web address that gets the values, with a POST request */
   url: string;
   /** Defaults to `"FDF"`. Chrome and Edge send that in any case */
   format?: SubmitFormat;
@@ -25,21 +25,24 @@ export interface SubmitFormAction {
   fields?: readonly string[];
 }
 
-/** Give fields the value again that they had when they were added, or none. */
+/** Reset fields to the value that they had when they were added, or make them empty */
 export interface ResetFormAction {
-  /** The name of this action in the standard */
+  /** The name of this action in the PDF standard */
   type: "ResetForm";
   /** The names of the fields. Defaults to all of them */
   fields?: readonly string[];
 }
 
-/** Let the viewer ask how to print the document. */
+/** Open the print dialog of the viewer */
 export interface PrintAction {
-  /** This name is not in the standard, but common viewers know it */
+  /** This name is not in the PDF standard, but common viewers know it */
   type: "Print";
 }
 
-/** What a button does. It can lead to a web page or a place in the document, as links do. */
+/**
+ * What happens when people click a button. It can also open a web page or a place in the document,
+ * as links do.
+ */
 export type ButtonAction = LinkTarget | SubmitFormAction | ResetFormAction | PrintAction;
 
 /** Bits of `/Flags` for sending (Table 237) */
@@ -73,12 +76,12 @@ const newAction = (type: string, entries: Record<string, PdfValue | undefined>):
 export function writeAction(
   action: ButtonAction,
   context: DocumentContext,
-  outcome = ". Nothing happens when somebody presses it",
+  outcome = ". Nothing happens when somebody presses the button",
 ): PdfDict | undefined {
   if (typeof action !== "object" || action === null) {
     reportValue(
       context,
-      'An action of a button is an object, such as { url: "https://…" }',
+      'The action of a button has to be an object, such as { url: "https://…" }',
       outcome,
     );
 
@@ -91,7 +94,7 @@ export function writeAction(
 
   // Without its type, an address to send a form to would look like a link
   if (action.type === undefined) {
-    reportValue(context, "An action of a button cannot have undefined as its type", outcome);
+    reportValue(context, "The type of an action cannot be undefined", outcome);
 
     return undefined;
   }
@@ -107,7 +110,7 @@ export function writeAction(
 
   // Without names it is for all fields, and so would send or empty more than somebody wanted
   if (!areNames(action.fields)) {
-    reportValue(context, `The fields of "${action.type}" are a list of their names`, outcome);
+    reportValue(context, `The fields of "${action.type}" have to be a list of names`, outcome);
 
     return undefined;
   }
@@ -119,13 +122,14 @@ export function writeAction(
   const { url, fields } = action;
 
   if (typeof url !== "string" || url === "") {
-    reportValue(context, 'The url of "SubmitForm" is a text, such as "https://…"', outcome);
+    reportValue(context, 'The url of "SubmitForm" has to be a text, such as "https://…"', outcome);
 
     return undefined;
   }
 
   const format =
-    wordOf(FORMATS, action.format, "format of a form", context, ". It is FDF instead") ?? "FDF";
+    wordOf(FORMATS, action.format, "format of a form", context, ". Kradat uses FDF instead") ??
+    "FDF";
 
   return newAction("SubmitForm", {
     F: new PdfDict({ FS: PdfName.of("URL"), F: PdfString.ofText(plainUrl(url)) }),

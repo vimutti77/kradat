@@ -31,7 +31,7 @@ import { type PdfButton, textOn } from "./push-button";
 import type { PdfSignatureField } from "./signature-field";
 import { setLook } from "./widget-look";
 
-/** The kind of a field, as its `type` says it */
+/** The type of a field, as in its property `type` */
 export type FieldType = AnyField["type"];
 
 /** What the value of each kind can be. `null` is for nothing */
@@ -52,48 +52,59 @@ type ValueFor<T extends FieldType> = (
   ? V
   : never;
 
-/** What to change of a field. What you leave out stays as it is. */
+/** The changes to a field. Properties that you leave out stay as they are. */
 export interface FieldChanges<T extends FieldType = FieldType> {
   /**
-   * What is filled in, or chosen: a text, `true` or `false` for a check box, or the value of an option. A list with several
-   * is for list boxes. With `null`, the field is empty. Buttons and fields for a signature have none
+   * The value: a text, `true` or `false` for a checkbox, or the value of an option. For a list box,
+   * it can be a list of several values. With `null`, the field is empty. Buttons and signature
+   * fields have no value
    */
   value?: ValueFor<T> | undefined;
-  /** The name that people see, and hear from a screen reader. With `null`, that is the name of the field */
+  /**
+   * The name that viewers show and screen readers read. With `null`, viewers use the name of the
+   * field
+   */
   label?: string | null | undefined;
-  /** Whether viewers let nobody change the value. You still can */
+  /** Whether viewers prevent people from changing the value. Your code can still change it */
   readOnly?: boolean | undefined;
-  /** Whether the form can only be sent with a value */
+  /** Whether people can only send the form if this field has a value */
   required?: boolean | undefined;
-  /** The font of the text. With several, each letter is written with the first one that has it. Check boxes and radio buttons have none */
+  /**
+   * The font of the text. If you pass several fonts, Kradat writes each letter with the first font
+   * that has it. Checkboxes and radio buttons have no font
+   */
   font?:
     | OnlyFor<"text" | "dropdown" | "list" | "button", T, FontChoice | readonly FontChoice[]>
     | undefined;
-  /** In points, or `auto` to choose it so that the text or the sign fits. Not for a signature */
+  /**
+   * The font size in points, or `auto` for the largest size that fits. Signature fields have none
+   */
   fontSize?: OnlyFor<Exclude<FieldType, "signature">, T, number | "auto"> | undefined;
-  /** The color of the text or the sign. Not for a signature */
+  /** The color of the text or the mark. Signature fields have none */
   color?: OnlyFor<Exclude<FieldType, "signature">, T, Color> | undefined;
-  /** The side that the text is at, in fields for text and with options */
+  /** The alignment of the text, for text fields and fields with options */
   align?: OnlyFor<"text" | "dropdown" | "list", T, FieldAlign> | undefined;
   /**
-   * What is written on a button. It takes the place of a drawing, but not if it is written there already. If screen
-   * readers say the same as is written there, they go on to do so: the `label` changes too
+   * The text on a button. A new text replaces a drawing on the button. If the `label` for screen
+   * readers was the same as the old text, it changes too
    */
   text?: OnlyFor<"button", T, string> | undefined;
   /**
-   * What happens when somebody presses a button, such as `{ type: "SubmitForm", url: "https://…" }`. With `null`, nothing
-   * does. One that Kradat does not know is reported, and changes nothing
+   * What happens when people click a button, such as `{ type: "SubmitForm", url: "https://…" }`.
+   * With `null`, nothing happens. An action that Kradat does not know is reported, and changes
+   * nothing
    */
   action?: OnlyFor<"button", T, ButtonAction | null> | undefined;
   /**
-   * A drawing of `createStamp()` to show on a button instead of its text, or in a field for a signature before it is
-   * signed. It becomes as large as the field is. With `null`, a button shows its text again, and a field for a signature
-   * nothing. A button cannot get a drawing and a `text` at the same time
+   * A stamp of `createStamp()`, which a button shows instead of its text, and a signature field
+   * shows before it is signed. It becomes as large as the field. With `null`, a button shows its
+   * text again, and a signature field is empty. You cannot set a `stamp` and a `text` at the same
+   * time
    */
   stamp?: OnlyFor<"button" | "signature", T, PdfStamp | null> | undefined;
 }
 
-const AS_BEFORE = ". It stays as it was";
+const AS_BEFORE = ". Kradat keeps the old value";
 
 /** The same without the types, for all kinds. The value is apart, because a wrong one is an error in any case */
 interface Changes {
@@ -129,11 +140,12 @@ const ONLY_FOR: ReadonlyArray<readonly [name: keyof Changes, kinds: readonly Fie
 ];
 
 /**
- * Change a field: its value, how it looks, and what a button does. What you leave out stays as it is, and `null` takes
- * something away. If the value cannot be, that is an error, and nothing changes.
+ * Change a field: its value, its look, and the action of a button. Properties that you leave out
+ * stay as they are, and `null` removes a value. If the value is invalid, there is an error, and
+ * nothing changes.
  *
- * @param field One of any kind, such as from `getField()` or `getTextField()`. Its `type` says what it can have
- *
+ * @param field A field of any type, such as from `getField()` or `getTextField()`. The changes that
+ * it allows depend on its `type`
  * @example
  * k.updateField(k.getTextField(pdf, "name"), { value: "Mali", readOnly: true });
  */
@@ -166,7 +178,7 @@ function withoutWrong(field: AnyField, changes: Changes): Changes {
   for (const [name, kinds] of ONLY_FOR) {
     if (changes[name] !== undefined && !kinds.includes(field.type)) {
       const hint =
-        name === "text" && WITH_TEXT.includes(field.type) ? '. Its text is its "value"' : "";
+        name === "text" && WITH_TEXT.includes(field.type) ? '. Set its text with "value"' : "";
 
       reportValue(
         context,
@@ -178,12 +190,12 @@ function withoutWrong(field: AnyField, changes: Changes): Changes {
   }
 
   if (stamp !== undefined && field.type === "signature" && field.isSigned) {
-    reportValue(context, `The field "${field.name}" is signed already`, AS_BEFORE);
+    reportValue(context, `The field "${field.name}" is already signed`, AS_BEFORE);
     delete changes.stamp;
   } else if (stamp && changes.text !== undefined) {
     reportValue(
       context,
-      `The button "${field.name}" can show a text or a stamp, and not both`,
+      `The button "${field.name}" can show either a text or a stamp, and not both`,
       AS_BEFORE,
     );
     delete changes.text;
@@ -311,7 +323,7 @@ function stampFrom(
 
   // Without TypeScript, it can be anything
   if (!(stamp instanceof PdfStamp)) {
-    reportValue(context, "Not a stamp: make one with createStamp()", AS_BEFORE);
+    reportValue(context, "This is not a stamp. Create one with createStamp()", AS_BEFORE);
 
     return undefined;
   }
@@ -342,11 +354,11 @@ function prepareStamp(field: PdfButton | PdfSignatureField, stamp: PdfStamp): ()
   };
 }
 
-/** What happens when somebody presses a button. */
+/** What happens when people click a button */
 function prepareAction(field: AnyField, action: ButtonAction | null | undefined): Steps {
   const { form, node } = field;
   const entry = madeOf(action, wanted =>
-    writeAction(wanted, form.objects.context, ". It does what it did before"),
+    writeAction(wanted, form.objects.context, ". Kradat keeps the old action"),
   );
 
   return entry === undefined

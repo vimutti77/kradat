@@ -36,15 +36,15 @@ export function readTables(bytes: Uint8Array, face = 0): Tables {
   if (!Number.isInteger(face)) {
     throw new PdfError(
       "invalid-use",
-      `The fonts of a collection have the numbers 0, 1, 2, not ${face}`,
+      `The face of a font collection has to be a whole number, such as 0 or 1, and cannot be ${face}`,
     );
   }
 
   if (kind === "wOF2") {
     throw new PdfError(
       "unsupported",
-      "WOFF2 fonts have to be unpacked first, as in loadFont(decompressWoff2(file)). " +
-        "TTF, OTF and WOFF files do not",
+      "WOFF2 fonts have to be decompressed first, as in loadFont(decompressWoff2(file)). " +
+        "TTF, OTF and WOFF files do not need this",
     );
   }
 
@@ -56,7 +56,10 @@ export function readTables(bytes: Uint8Array, face = 0): Tables {
     const count = file.u32(8);
 
     if (face < 0 || face >= count) {
-      throw new PdfError("invalid-use", `The font collection has ${count} fonts, not ${face + 1}`);
+      throw new PdfError(
+        "invalid-use",
+        `The font collection has ${count} fonts, so there is no face ${face}. The first one is 0`,
+      );
     }
 
     return readDirectory(file, file.u32(12 + face * 4));

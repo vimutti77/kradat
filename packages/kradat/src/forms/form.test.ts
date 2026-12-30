@@ -352,10 +352,12 @@ describe("filling in text", () => {
     fillForm(pdf, { a: null, b: null, c: null });
     expect(getFormValues(pdf)).toEqual({ a: "", b: false, c: [] });
 
-    expect(() => fillForm(pdf, { a: true })).toThrow('The field "a" is a text: give it a text');
-    expect(() => fillForm(pdf, { b: 1 })).toThrow("give it true or false");
-    expect(() => fillForm(pdf, { b: "yes" })).toThrow("give it true or false");
-    expect(() => fillForm(pdf, { c: true })).toThrow("give it a text, or a list of them");
+    expect(() => fillForm(pdf, { a: true })).toThrow(
+      'The field "a" is a text. Its value has to be a text',
+    );
+    expect(() => fillForm(pdf, { b: 1 })).toThrow("has to be true or false");
+    expect(() => fillForm(pdf, { b: "yes" })).toThrow("has to be true or false");
+    expect(() => fillForm(pdf, { c: true })).toThrow("has to be a text or a list of texts");
     expect(() => fillForm(pdf, { d: "1" })).toThrow('The field "d" cannot have a value');
   });
 
@@ -864,7 +866,7 @@ describe("filling in choices", () => {
       expect(contentOf(pdf, name)).toBe("0 0 1 1 re f");
     }
 
-    expect(() => fillForm(pdf, { long: "1234" })).toThrow("has room for 3 characters");
+    expect(() => fillForm(pdf, { long: "1234" })).toThrow("can have up to 3 characters");
     expect(() => fillForm(pdf, { list: ["y", "x"] })).toThrow("can have only one option");
   });
 
@@ -979,7 +981,7 @@ describe("limits and flags", () => {
 
     expect(() => {
       updateField(getTextField(pdf, "a"), { value: "1234" });
-    }).toThrow('The field "a" has room for 3 characters, not 4');
+    }).toThrow('The field "a" can have up to 3 characters, not 4');
     expect(getTextField(pdf, "a").value).toBe("old");
   });
 

@@ -90,7 +90,7 @@ describe("a font of a document", () => {
     // A plugin can only use a font with a file
     expect(findMissingLetters(font, "س")).toEqual(["س"]);
     expect(lay(false).lines[0].fragments[0].glyphs[0].glyph).not.toBe(0);
-    expect(() => lay(true)).toThrow("It cannot use Arabic, so add a font from a file");
+    expect(() => lay(true)).toThrow("The plugin cannot use Arabic, so add a font from a file");
   });
 
   it("is written anew if every viewer has it, with all of its letters", () => {

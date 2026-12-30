@@ -123,11 +123,11 @@ describe("Functions", () => {
       });
     }
 
-    expect(() => readFunction(own)).toThrow("a part of itself");
+    expect(() => readFunction(own)).toThrow("contains itself");
     expect(run(many, 0)).toEqual([0]);
     expect(() => run(program(`{ ${"dup 50 copy ".repeat(60)} }`), 1)).toThrow("too many values");
     expect(() => run(program("{ jump }"), 1)).toThrow("no operator jump");
     expect(() => readFunction(dict({ FunctionType: 9, Domain: UNIT }))).toThrow("no type 9");
-    expect(() => readFunction(null)).toThrow("what it takes");
+    expect(() => readFunction(null)).toThrow("domain is missing");
   });
 });

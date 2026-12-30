@@ -99,7 +99,7 @@ export class TagChecker {
     }
 
     if (!root) {
-      this.report("The document", "it has no tags. Make it with createPdf({ tagged: true })");
+      this.report("The document", "it has no tags. Create it with createPdf({ tagged: true })");
 
       return [...this.problems];
     }
@@ -213,9 +213,12 @@ export class TagChecker {
     const name = element.name("S") ?? "";
 
     if (this.typeOf(element) === undefined) {
-      this.report(this.placeOf(element), `nothing says what the tag "${name}" is`);
+      this.report(
+        this.placeOf(element),
+        `the tag "${name}" is not a standard one, and the document does not say what it means`,
+      );
     } else if (isStandardType(name) && this.root?.dict("RoleMap")?.has(name)) {
-      this.report("The document", `it says that the tag "${name}" is another one`);
+      this.report("The document", `it gives the standard tag "${name}" another meaning`);
     }
   }
 
@@ -237,8 +240,8 @@ export class TagChecker {
     this.report(
       this.placeOf(element),
       type === "Figure"
-        ? 'it has a picture without words for it. Say what it shows with an "alt", or that it is decoration, with alt: ""'
-        : 'it has a formula without words for it. Give it an "alt"',
+        ? 'it has an image without alternative text. Describe the image with "alt", or use alt: "" for decoration'
+        : 'it has a formula without alternative text. Describe the formula with "alt"',
     );
   }
 
@@ -260,7 +263,7 @@ export class TagChecker {
     }
 
     if (types.filter(kid => kid === "H").length > 1) {
-      report("a part of it has more than one title without a level");
+      report("a part of it has more than one heading without a level");
     }
 
     switch (type) {
@@ -270,7 +273,7 @@ export class TagChecker {
       case "L":
       case "TOC":
         if (types.lastIndexOf("Caption") > 0) {
-          report("the title of a list is not the first thing in it");
+          report("the caption of a list is not at its beginning");
         }
 
         break;
@@ -312,7 +315,7 @@ export class TagChecker {
 
     if (titles.some(({ level }) => level === 0)) {
       if (titles.some(({ level }) => level > 0)) {
-        this.report("The document", "only some of its titles have a level");
+        this.report("The document", "only some of its headings have a level");
       }
 
       return;
@@ -325,8 +328,8 @@ export class TagChecker {
         this.report(
           this.placeOf(element),
           last === 0
-            ? `the first title is an "H${level}", and not an "H1"`
-            : `there is an "H${level}" after an "H${last}". A level is left out`,
+            ? `the first heading is an "H${level}", and not an "H1"`
+            : `there is an "H${level}" after an "H${last}", so a level is missing`,
         );
       }
 
@@ -344,11 +347,11 @@ export class TagChecker {
     const caption = types.indexOf("Caption");
 
     if (count("THead") > 1 || count("TFoot") > 1 || count("Caption") > 1) {
-      report("a table has two heads, two feet or two titles");
+      report("a table has more than one head, foot or caption");
     }
 
     if (caption > 0 && caption < types.length - 1) {
-      report("the title of a table is in the middle of it");
+      report("the caption of a table is not at its beginning or end");
     }
 
     if (count("TBody") === 0 && count("THead") + count("TFoot") > 0) {
@@ -374,7 +377,7 @@ export class TagChecker {
       needsScope &&
       cells.some(cell => this.typeOf(cell) === "TH" && !this.attribute(cell, "Scope"))
     ) {
-      report("the titles in a table do not say if they are for a row or for a column");
+      report("the header cells of a table do not say if they are for a row or for a column");
     }
   }
 
@@ -528,7 +531,7 @@ export class TagChecker {
       }
 
       if (!words && !element?.text("Alt")) {
-        this.report(place, 'it has a comment without words. Set its "contents"');
+        this.report(place, 'it has a comment without a text. Set its "contents"');
       }
     }
   }
@@ -554,7 +557,10 @@ export class TagChecker {
     };
     const draw = (): void => {
       if (!marks.some(Boolean)) {
-        this.report(place, 'some of it has no tag. Draw it again, or make it an "Artifact"');
+        this.report(
+          place,
+          'some of its content has no tag. Draw it again, or mark it as an "Artifact"',
+        );
       }
     };
 
@@ -563,7 +569,7 @@ export class TagChecker {
         const kind = kindOf(operands);
 
         if (kind && marks.some(mark => mark && mark !== kind)) {
-          this.report(place, "it has decoration in a tag, or a tag in decoration");
+          this.report(place, "it has an artifact inside a tag, or a tag inside an artifact");
         }
 
         marks.push(kind);
@@ -595,7 +601,7 @@ export class TagChecker {
 
     // An element has its content only once (7.20)
     if (known !== undefined && dict.has("StructParents")) {
-      this.report(place, "it has something with tags that is drawn more than once");
+      this.report(place, "it has tagged content that is drawn more than once");
     }
 
     this.forms.set(dict, known || !isMarked);

@@ -8,16 +8,19 @@ import { isName, PdfDict, PdfName, PdfStream, PdfString, type PdfValue } from ".
 
 type Method = "none" | "rc4" | "aes-128" | "aes-256";
 
-/** How a document is encrypted. */
+/** The algorithm that encrypts a document */
 export type EncryptionAlgorithm = "aes-256" | "aes-128" | "rc4-128";
 
-/** What people who open the document with the user password may do. All default to true. */
+/**
+ * What people may do if they open the document with the user password. All permissions default to
+ * true.
+ */
 export interface Permissions {
   /** Print, at least in low quality. Defaults to true */
   print?: boolean;
   /** Print in full quality. Defaults to true */
   printHighQuality?: boolean;
-  /** Change the document in ways the other permissions do not cover. Defaults to true */
+  /** Change the document in ways that the other permissions do not cover. Defaults to true */
   modify?: boolean;
   /** Copy text and pictures. Defaults to true */
   copy?: boolean;
@@ -47,18 +50,29 @@ const REVISIONS = { "aes-256": 6, "aes-128": 4, "rc4-128": 3 } satisfies Words<E
 
 export interface ProtectPdfOptions {
   /**
-   * Needed to open the document. Without it, everyone can open it, with the `permissions`. If it is there, but empty or
-   * `undefined`, that is an error, such as for a setting that is missing
+   * The password to open the document. Without it, everyone can open the document, with the
+   * `permissions`. If you pass the option with an empty or `undefined` value, there is an error,
+   * because a missing setting would leave the document open
    */
   userPassword?: string;
-  /** Opens the document with all permissions. Without it, nobody can have them, because it is a random one */
+  /**
+   * The password that opens the document with all permissions. Without it, Kradat uses a random
+   * password, so nobody can do this
+   */
   ownerPassword?: string;
-  /** What people may do who open it with the user password. Without it, they may do everything */
+  /**
+   * What people may do if they open the document with the user password. Without it, everything is
+   * allowed
+   */
   permissions?: Permissions;
-  /** How to encrypt it. The others are only for readers from before 2008. Defaults to `aes-256` */
+  /**
+   * The encryption algorithm. Only use the others for viewers from before 2008. Defaults to
+   * `aes-256`
+   */
   algorithm?: EncryptionAlgorithm;
   /**
-   * Leave the metadata readable for search engines, which `rc4-128` cannot do. Defaults to false
+   * Whether to leave the metadata readable for search engines, which `rc4-128` does not support.
+   * Defaults to false
    */
   plainMetadata?: boolean;
 }
@@ -78,7 +92,7 @@ function writePermissions(permissions: Permissions = {}): number {
     if (isAllowed === false) {
       bits &= ~bit;
     } else if (isAllowed !== true && isAllowed !== undefined) {
-      throw new PdfError("invalid-use", `The permission "${name}" is either true or false`);
+      throw new PdfError("invalid-use", `The permission "${name}" has to be true or false`);
     }
   }
 
@@ -355,7 +369,7 @@ export class Security {
     if (dict.name("Filter") !== "Standard" || version < 1 || version > 5 || revision > 6) {
       throw new PdfError(
         "unsupported",
-        `The document is protected in a way that kradat does not know: ${dict.name("Filter")}, version ${version}`,
+        `The document has a protection that Kradat does not support: ${dict.name("Filter")}, version ${version}`,
       );
     }
 
@@ -420,7 +434,7 @@ export class Security {
     if (!hasUser && permissions === writePermissions()) {
       throw new PdfError(
         "invalid-use",
-        "Everyone could open the document and do everything with it. It needs a userPassword, or permissions that are false",
+        "This would not protect the document, because everybody could open and change it. Use a userPassword, or set permissions to false",
       );
     }
 

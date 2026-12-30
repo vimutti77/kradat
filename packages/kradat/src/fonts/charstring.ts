@@ -120,7 +120,10 @@ export function flattenCharstring(charstring: Uint8Array, subrs: Subroutines): F
         const subr = list[(stack.pop() ?? 0) + bias(list.length)];
 
         if (numberAt < 0) {
-          throw new PdfError("unsupported", "The font calculates which subroutine to call");
+          throw new PdfError(
+            "unsupported",
+            "Kradat cannot read a font that calculates which subroutine to call",
+          );
         }
 
         out.length = numberAt;

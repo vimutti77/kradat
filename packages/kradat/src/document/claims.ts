@@ -43,14 +43,14 @@ export function followClaims(
   const claims = claimedStandards(info);
   // It is based on PDF 1.4, which does not have them (ISO 19005-1, 6.1.4)
   const isWithoutStreams = (claim: string) => claim.startsWith("PDF/A-1");
-  const fonts = context.fonts.missing.map(name => `The font ${name} is not in the file`);
+  const fonts = context.fonts.missing.map(name => `The font ${name} is not embedded`);
   const broken = claims
     .map(standard => ({
       standard,
       problems: [
         ...problemsOfFile(pdf, standard, incremental),
         ...(isWithoutStreams(standard) && objectStreams && !incremental
-          ? ["The document: it is written with objectStreams"]
+          ? ["The document: it is saved with objectStreams"]
           : []),
         ...fonts,
       ],
@@ -62,8 +62,8 @@ export function followClaims(
     const names = left.join(" and ");
     const error = new PdfError(
       "standard",
-      `The file says that it is ${names}, but nobody has checked what is new in it. Have it checked with ` +
-        "setTargetStandards(), or give that an empty list, so that the file says nothing",
+      `The file says that it follows ${names}, but nobody has checked the new content. Check it with ` +
+        "setTargetStandards(), or pass an empty list to it, so that the file no longer says this",
     );
 
     context.warn(error, [error.message]);
@@ -73,7 +73,7 @@ export function followClaims(
     const error = standardError(broken);
 
     // Nobody has asked for the standard here, so this is no mistake
-    context.warn(error, [error.message], "\nThe file does not say that it is anymore");
+    context.warn(error, [error.message], "\nThe file no longer says that it does");
     removeClaims(
       info,
       broken.map(({ standard }) => standard),

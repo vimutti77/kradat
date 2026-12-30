@@ -134,8 +134,8 @@ Limits that a format has, or that only stop damaged files from going on forever,
 ## Writing the documentation
 
 These rules are for everything that users read: `README.md`, `docs/`, the readmes of the plugins, the texts of the site,
-new entries of `CHANGELOG.md`, and the comments of everything public. Most readers search for one answer, and English is
-not their first language.
+new entries of `CHANGELOG.md`, the comments of everything public, and the messages of errors and warnings. Most readers
+search for one answer, and English is not their first language.
 
 - **Known words first, then the explanation.** Use the word that developers search for, such as "bundler", "alternative
   text", "redact" or "baseline", and explain it in the same sentence if it is not obvious. A description without the word
@@ -173,11 +173,27 @@ Some words have one that says it better:
 | vouch for somebody, who it was     | confirm a certificate, who signed  |
 | make it a part of the page         | turn it into page content          |
 
-`docs.test.ts` checks that pages begin with what they cover, and finds the words that are always wrong. The rules follow
-the guides of [Google](https://developers.google.com/style/highlights),
+Errors and warnings need a few more rules:
+
+- **The message says what is wrong, with the name and the value.** If the caller knows an option by its name, use that:
+  "The strokeWidth of a line cannot be -1".
+- **The next sentence says how to fix it**, if that is not obvious: "This is not a stamp. Create one with createStamp()".
+- **The outcome says what Kradat does in production**, and begins with "Kradat" if Kradat does it: ". Kradat uses black
+  instead", ". Kradat ignores it", ". Kradat keeps the old value". `report()` gets it apart from the message.
+- **The same problem always has the same words:**
+  - "The … cannot be …", or "The … has to be …, and cannot be …"
+  - "This is not a …"
+  - "The … was removed from the document"
+  - "The … belongs to another document"
+- **No period at the end**, because the outcome follows.
+
+`docs.test.ts` checks that pages begin with what they cover, and finds the words that are always wrong, also in messages.
+`bun run site` finds them in comments. The rules follow the guides of [Google](https://developers.google.com/style/highlights),
 [Microsoft](https://learn.microsoft.com/en-us/style-guide/top-10-tips-style-voice) and
-[Digital.gov](https://digital.gov/guides/plain-language/writing/clear-short). Look there for what is not here, and add
-the answer to this list.
+[Digital.gov](https://digital.gov/guides/plain-language/writing/clear-short), and those of
+[Google](https://developers.google.com/tech-writing/error-messages) and
+[Microsoft](https://learn.microsoft.com/en-us/windows/win32/uxguide/mess-error) for error messages. Look there for what
+is not here, and add the answer to this list.
 
 ## Rules
 

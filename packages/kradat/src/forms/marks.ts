@@ -6,7 +6,7 @@ import { drawEllipse, drawPath } from "../graphics/draw-shapes";
 import { type Reporter, wordOf } from "../syntax/errors";
 import { drawFrame, type Frame, innerBox } from "./frame";
 
-/** The sign of a button that is on. */
+/** The mark in a checkbox or a radio button that is on */
 export type MarkStyle = "check" | "cross" | "circle" | "square" | "diamond" | "star";
 
 /**

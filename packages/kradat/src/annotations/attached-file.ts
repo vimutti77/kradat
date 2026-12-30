@@ -10,7 +10,7 @@ import { decodeStream } from "../syntax/filters";
 import { textFrom } from "../syntax/options";
 import { PdfDict, PdfName, PdfStream, PdfString } from "../syntax/values";
 
-/** What the file is to the document (ISO 32000-2, 7.11.3). PDF/A-3 asks for it. */
+/** The relationship of the file to the document (ISO 32000-2, 7.11.3). PDF/A-3 requires it. */
 export type Relationship = "Source" | "Data" | "Alternative" | "Supplement" | "Unspecified";
 
 const RELATIONSHIPS: Words<Relationship> = {
@@ -21,34 +21,34 @@ const RELATIONSHIPS: Words<Relationship> = {
   Unspecified: true,
 };
 
-/** A file with its name. */
+/** A file with its name */
 export interface NamedFile {
-  /** What the file is called, such as `invoice.xml` */
+  /** The name of the file, such as `invoice.xml` */
   name: string;
   /** The bytes of the file */
   data: Uint8Array | ArrayBuffer;
 }
 
 export interface AddAttachmentOptions {
-  /** What the file is, for people. Without it, viewers only show the name */
+  /** A description of the file, for people. Without it, viewers only show the name */
   description?: string;
   /**
-   * What kind of file it is, such as `text/xml`. Without it, programs go by the end of the name, and PDF/A-3 files say
-   * `application/octet-stream`
+   * The type of the file, such as `text/xml`. Without it, programs use the ending of the name, and
+   * PDF/A-3 files contain `application/octet-stream`
    */
   mimeType?: string;
-  /** When the file was made. Without it, the document does not say it */
+  /** The date when the file was created. Without it, the document contains no date */
   created?: Date;
-  /** When the file was changed for the last time. Without it, the document does not say it */
+  /** The date when the file was last changed. Without it, the document contains no date */
   modified?: Date;
   /**
-   * What the file is to the document. An invoice as XML is an `Alternative`. Without it, the document does not say it, and
-   * PDF/A-3 files say `Unspecified`
+   * The relationship of the file to the document. For an invoice as XML, use `Alternative`. Without
+   * it, the document does not define it, and PDF/A-3 files contain `Unspecified`
    */
   relationship?: Relationship;
 }
 
-/** A file inside of the document. */
+/** A file that is attached to the document */
 export class PdfAttachment {
   /** @internal */
   constructor(
@@ -60,39 +60,39 @@ export class PdfAttachment {
     readonly context: DrawingContext,
   ) {}
 
-  /** The name of the file, such as `invoice.xml`. */
+  /** The name of the file, such as `invoice.xml` */
   get name(): string {
     return nameIn(this.dict) ?? this.key;
   }
 
-  /** The bytes of the file. */
+  /** The bytes of the file */
   get data(): Uint8Array<ArrayBuffer> {
     const { stream } = this;
 
     return plainBytes(stream ? decodeStream(stream).data : new Uint8Array(0));
   }
 
-  /** What the file is, for people. */
+  /** The description of the file, for people */
   get description(): string | undefined {
     return this.dict.text("Desc");
   }
 
-  /** What kind of file it is, such as `text/xml`. */
+  /** The type of the file, such as `text/xml` */
   get mimeType(): string | undefined {
     return this.stream?.dict.name("Subtype");
   }
 
-  /** When the file was made. */
+  /** The date when the file was created */
   get created(): Date | undefined {
     return parseDate(this.stream?.dict.dict("Params")?.text("CreationDate"));
   }
 
-  /** When the file was changed for the last time. */
+  /** The date when the file was last changed */
   get modified(): Date | undefined {
     return parseDate(this.stream?.dict.dict("Params")?.text("ModDate"));
   }
 
-  /** What the file is to the document, such as `Alternative`. */
+  /** The relationship of the file to the document, such as `Alternative` */
   get relationship(): string | undefined {
     return this.dict.name("AFRelationship");
   }

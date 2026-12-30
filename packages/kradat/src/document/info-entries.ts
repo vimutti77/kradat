@@ -7,24 +7,25 @@ import { isKnownPrefix, type PropertySet, type XmpValue } from "./xmp";
 const XML_NAME = /^[\p{L}_][\p{L}\p{N}._-]*$/u;
 
 /**
- * Get any entry of the information about a document, also one that a program made up. What all documents
- * can have is in `pdf.info`.
+ * Get any entry of the information about a document, including those that a program made up. The
+ * entries that all documents can have are in `pdf.info`.
  *
  * @param name The name of the entry, such as `Department`
  */
 export const getInfoEntry = (pdf: PdfDocument, name: string): string | undefined =>
   pdf.info.get(name);
 
-/** An entry of the information about a document. */
+/** An entry of the information about a document */
 export interface InfoEntry {
-  /** What it is called in the file, such as `Department` */
+  /** The name of the entry in the file, such as `Department` */
   name: string;
-  /** The text, or `null` to take the entry away */
+  /** The text, or `null` to remove the entry */
   value: string | null;
 }
 
 /**
- * Set any entry of the information about a document. For its title and the like, there is `updateInfo()`.
+ * Set any entry of the information about a document. For the title and other common entries, use
+ * `updateInfo()`.
  *
  * @example
  * k.setInfoEntry(pdf, { name: "Department", value: "Sales" });
@@ -40,25 +41,25 @@ export function setInfoEntry(pdf: PdfDocument, entry: InfoEntry): void {
 }
 
 /**
- * Get the properties that a standard has for its files, by its namespace. For example, those of
- * Factur-X say what kind of invoice is attached. What has a text for each language gives that of the default one.
- * Properties that are more than texts, such as the history of a file, are left out, with a warning.
+ * Get the XMP properties of a standard, by its namespace. For example, the properties of Factur-X
+ * say what kind of invoice is attached. If a property has a text for each language, you get the
+ * default one. Properties that are more than texts, such as the history of a file, are left out
+ * with a warning.
  *
  * @param namespace Such as `urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#`
  */
 export const getXmpProperties = (pdf: PdfDocument, namespace: string): Record<string, XmpValue> =>
   pdf.info.xmp?.getAll(namespace, name => {
-    const message = `The property "${name}" of the metadata is more than a text or a list of texts`;
+    const message = `The property "${name}" of the metadata is more complex than a text or a list of texts`;
 
-    pdf.context.warn(new PdfError("unsupported", message), [message], ". It is left out");
+    pdf.context.warn(new PdfError("unsupported", message), [message], ". Kradat leaves it out");
   }) ?? {};
 
 /**
- * Change some of the properties that a standard has for its files. Others that the file has stay as they are, and
- * `null` takes one away.
+ * Change some of the XMP properties of a standard. Properties that you leave out stay as they are,
+ * and `null` removes one.
  *
- * @param properties Which standard, and the values
- *
+ * @param properties The standard, and the new values
  * @example
  * k.updateXmpProperties(pdf, {
  *   namespace: "urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#",
@@ -97,7 +98,7 @@ export function updateXmpProperties(pdf: PdfDocument, properties: PropertySet): 
       "invalid-use",
       namespace === ""
         ? "The properties need a namespace"
-        : `The prefix ${prefix} belongs to the properties that every file can have`,
+        : `The prefix ${prefix} is reserved for the standard properties of a file`,
     );
   }
 

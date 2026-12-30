@@ -475,12 +475,12 @@ export class AreaEditor extends ContentEditor<AreaMark> {
 
     if (!canDivide || distance === undefined) {
       if (canDivide) {
-        const message = "A text that cuts off what comes after it cannot be divided";
+        const message = "Kradat cannot split a text that is used as a clip";
 
         context.warn(
           new PdfError("tags", message),
           [message],
-          ". Screen readers read what is written on an area behind all of it",
+          ". Screen readers read the text on the redacted area after the whole text",
         );
       }
 
@@ -1190,7 +1190,7 @@ export class AreaEditor extends ContentEditor<AreaMark> {
         rows: region.rowsOf(matrix),
         add: mask => context.objects.add(mask),
         warn: problem =>
-          context.warn(problem, [problem.message], ". What is left has the rest of it"),
+          context.warn(problem, [problem.message], ". Kradat keeps the rest of the image"),
       });
     } catch (error) {
       if (!(error instanceof PdfError)) {
@@ -1200,13 +1200,13 @@ export class AreaEditor extends ContentEditor<AreaMark> {
       // Files of pictures can have more pixels with `maxPixels`, but there is no such option here
       const problem =
         error.code === "too-large"
-          ? new PdfError("too-large", "A picture is too large to remove only a part of it", {
+          ? new PdfError("too-large", "An image is too large to remove only a part of it", {
               cause: error,
             })
           : error;
 
       // Nothing of what is in the area can stay
-      context.report(problem, [problem.message], ". All of it is removed");
+      context.report(problem, [problem.message], ". Kradat removes the whole image");
 
       return undefined;
     }
@@ -1307,7 +1307,11 @@ export class AreaEditor extends ContentEditor<AreaMark> {
         const message = "The page draws the same things too often";
 
         shared.isTold = true;
-        area.context.report(new PdfError("too-large", message), [message], ". Some are removed");
+        area.context.report(
+          new PdfError("too-large", message),
+          [message],
+          ". Kradat removes some of them",
+        );
       }
 
       return undefined;

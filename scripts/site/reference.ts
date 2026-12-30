@@ -648,10 +648,10 @@ export class Reference {
     return [
       heading(2, name, code(name)),
       explain(comment.text),
-      ...known.map(parent => `<p>It also has everything that ${this.typeHtml(parent)} has.</p>`),
+      ...known.map(parent => `<p>It also includes everything from ${this.typeHtml(parent)}.</p>`),
       ...(items
         ? [
-            `<p>Go through it with <code>for … of</code>. That gives ${this.typeHtml(items.returns.replace(/^Iterator<(.*)>$/, "$1"))}.</p>`,
+            `<p>To go through all entries, use <code>for … of</code>. Each entry is ${this.typeHtml(items.returns.replace(/^Iterator<(.*)>$/, "$1"))}.</p>`,
           ]
         : []),
       // Many properties can be in front of them
@@ -739,7 +739,7 @@ export class Reference {
       ...(returns === "void"
         ? []
         : [
-            `<div class="returns">Gives ${this.typeHtml(returns)}${comment.returns ? explain(comment.returns) : ""}</div>`,
+            `<div class="returns">Returns ${this.typeHtml(returns)}${comment.returns ? explain(comment.returns) : ""}</div>`,
           ]),
     ].join("\n");
   }
