@@ -113,11 +113,17 @@ export interface RefTarget {
  * It knows its document, and a document has only one for each object, so `===` works.
  */
 export class PdfRef {
-  constructor(
+  private constructor(
+    /** @internal */
     readonly document: RefTarget,
     /** The number of the object */
     readonly num: number,
   ) {}
+
+  /** @internal Callers get theirs from `pdf.objects.ref()`, which has only one for each object. */
+  static to(document: RefTarget, num: number): PdfRef {
+    return new PdfRef(document, num);
+  }
 
   /** The object, or null if there is none. */
   get value(): Exclude<PdfValue, PdfRef> {

@@ -98,7 +98,7 @@ export class ObjectStore implements RefTarget {
     let ref = this.refs.get(num);
 
     if (!ref) {
-      ref = new PdfRef(this, num);
+      ref = PdfRef.to(this, num);
       this.refs.set(num, ref);
     }
 

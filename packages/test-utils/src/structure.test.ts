@@ -295,6 +295,11 @@ describe("published packages", () => {
 
     expect(told).toContain("add");
     expect(store.members.map(({ name }) => name).toSorted()).toEqual(told.toSorted());
+
+    // The object that a reference belongs to was there, and `new PdfRef()`, which made a second one for an object
+    const ref = exported.find(({ name }) => name === "PdfRef")!;
+
+    expect(ref.members.map(({ name }) => name).toSorted()).toEqual(["num", "toString", "value"]);
   }, 60_000);
 
   // See "Parameters and options" in API-DESIGN.md

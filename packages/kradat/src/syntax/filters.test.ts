@@ -33,8 +33,8 @@ describe("filters", () => {
   it("can be references, or have short names", () => {
     const target = { get: (num: number) => (num === 1 ? name("AHx") : null) };
 
-    expect(asText(decode("4869>", { Filter: new PdfRef(target, 1) }))).toBe("Hi");
-    expect(asText(decode("4869>", { Filter: [new PdfRef(target, 1)] }))).toBe("Hi");
+    expect(asText(decode("4869>", { Filter: PdfRef.to(target, 1) }))).toBe("Hi");
+    expect(asText(decode("4869>", { Filter: [PdfRef.to(target, 1)] }))).toBe("Hi");
   });
 
   it("find their parameters as a dictionary, in an array, or missing", () => {

@@ -54,7 +54,7 @@ describe("values", () => {
         3,
         PdfString.ofText("x"),
         4,
-        new PdfDict({ B: 1, C: PdfName.of("D"), E: [new PdfRef(ObjectStore.create(), 7)] }),
+        new PdfDict({ B: 1, C: PdfName.of("D"), E: [PdfRef.to(ObjectStore.create(), 7)] }),
       ]),
     ).toBe("[1 2 true null/A 3(x)4<</B 1/C/D/E[7 0 R]>>]");
   });

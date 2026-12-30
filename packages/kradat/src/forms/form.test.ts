@@ -762,7 +762,7 @@ describe("filling in choices", () => {
     const pdf = radio();
     const field = getRadioGroup(pdf, "a");
 
-    expect(field.options).toEqual(["0", "1"]);
+    expect(field.options).toEqual([{ value: "0" }, { value: "1" }]);
     expect(field.value).toBeUndefined();
     field.value = "1";
     expect(statesOf(field)).toEqual(["Off", "1"]);
@@ -780,7 +780,7 @@ describe("filling in choices", () => {
     const pdf = radio("/Opt[(Small)(Large)]/V/1");
     const field = getRadioGroup(pdf, "a");
 
-    expect(field.options).toEqual(["Small", "Large"]);
+    expect(field.options).toEqual([{ value: "Small" }, { value: "Large" }]);
     expect(field.value).toBe("Large");
     field.value = "Small";
     expect(field.dict.name("V")).toBe("0");
