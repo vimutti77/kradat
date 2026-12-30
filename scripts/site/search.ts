@@ -43,12 +43,13 @@ export function sectionsOf(html: string, { path, page, title }: Omit<Section, "t
   ];
 }
 
+const IN_WORDS = new Set(["a", "b", "code", "em", "i", "span", "strong"]);
+
 function textOf(html: string): string {
   return (
     html
-      // These can be in the middle of a word
-      .replace(/<\/?(?:a|b|code|em|i|span|strong)\b[^>]*>/g, "")
-      .replace(/<[^>]*>/g, " ")
+      // All at once, so that what is left never becomes another tag. Some can be in the middle of a word
+      .replace(/<\/?([a-z]*)[^>]*>/g, (_, name: string) => (IN_WORDS.has(name) ? "" : " "))
       .replaceAll("&lt;", "<")
       .replaceAll("&gt;", ">")
       .replaceAll("&quot;", '"')

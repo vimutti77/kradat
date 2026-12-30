@@ -38,6 +38,15 @@ describe("sectionsOf", () => {
   });
 });
 
+describe("texts of sections", () => {
+  it("have no tag that was not there before", () => {
+    // In two steps, what is around the first tag became the second one
+    const [{ text }] = sectionsOf("<p>1</p> <<b>iframe 2", { path: "", page: "", title: "" });
+
+    expect(text).not.toContain("<iframe");
+  });
+});
+
 describe("find", () => {
   it("needs all words, wherever they are", () => {
     const sections = [
