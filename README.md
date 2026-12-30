@@ -142,13 +142,10 @@ it, or only through its low-level objects.
 | PDF/A                              | ✓       | –                | –                  | ✓                         | ✓                  | –              |
 | Tagged PDF, PDF/UA                 | ✓       | –                | –                  | –                         | ✓                  | –              |
 | Redaction                          | ✓       | –                | –                  | –                         | –                  | –              |
-| Code left after tree shaking       | 34 %    | 97 %             | 99 %               | 99 %                      | 100 %              | 100 %          |
 | Dependencies                       | 0       | 12               | 4                  | 5                         | 11                 | 22             |
 
 Compared in December 2026, with LibPDF 0.5.4, pdf-lib 1.17.1, @cantoo/pdf-lib 2.11.1, PDFKit 0.21.0 and jsPDF 4.2.1.
-Redaction removes the content from the file, and does not only cover it. With tree shaking, bundlers leave out
-what an app does not use. The numbers are for one that only writes text:
-[the sizes, and how they are measured](packages/benchmark/README.md#what-is-measured). The dependencies are all packages
+Redaction removes the content from the file, and does not only cover it. The dependencies are all packages
 that npm installs besides. Font files take one more with the two pdf-libs, and Arabic takes `@kradat/plugin-harfbuzz`
 with Kradat.
 Is something wrong or out of date? [Tell us](https://github.com/vimutti77/kradat/issues).
