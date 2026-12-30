@@ -506,7 +506,7 @@ describe("Variable fonts", () => {
 
     const pdf = createPdf();
 
-    drawText(addPage(pdf), "H H", { x: 10, y: 50, font });
+    drawText(addPage(pdf), { text: "H H", x: 10, y: 50 }, { font });
 
     const [page] = loadPdf(savePdf(pdf)).pages;
     const [{ text, box }] = readText(page).lines;

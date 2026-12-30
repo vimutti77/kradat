@@ -6,10 +6,10 @@ import {
   type Canvas,
   type Color,
   drawGroup,
+  type DrawGroupOptions,
   drawImage,
   drawPath,
   drawRectangle,
-  type GroupOptions,
   loadImage,
   Matrix,
   PdfError,
@@ -63,7 +63,7 @@ export type Fill =
     };
 
 /** Something that cuts off a part of a drawing: a path, or a drawing where that part is black */
-type Cut = Pick<GroupOptions, "clip" | "clipRule"> | { mask: () => void };
+type Cut = Pick<DrawGroupOptions, "clip" | "clipRule"> | { mask: () => void };
 
 /**
  * How many elements and parts of lines can be drawn again. A few lines of a file can ask for
@@ -336,7 +336,7 @@ export class Painter {
   }
 
   /** Draw a group, but only if that makes a difference. */
-  group(options: GroupOptions, draw: () => void): void {
+  group(options: DrawGroupOptions, draw: () => void): void {
     const { transform, opacity, blend, clip, mask, isolate } = options;
     const isMoved = transform?.toArray().some((value, i) => value !== Matrix.identity.toArray()[i]);
     const { place } = this;
@@ -741,7 +741,7 @@ export class Painter {
    * @param area What has to be full
    */
   fillArea(
-    frame: Pick<GroupOptions, "clip" | "clipRule" | "mask">,
+    frame: Pick<DrawGroupOptions, "clip" | "clipRule" | "mask">,
     fill: Exclude<Fill, Paint>,
     { box, area }: { box: Box; area: Box },
     style: Style,
@@ -782,7 +782,7 @@ export class Painter {
     if (!matrix) {
       // Without a size, all of it is behind the end
       drawGroup(this.canvas, { ...frame, opacity: opacity * last.opacity }, canvas => {
-        drawRectangle(canvas, { ...area, fill: last.color });
+        drawRectangle(canvas, area, { fill: last.color });
       });
 
       return;
@@ -862,8 +862,7 @@ export class Painter {
     this.within(owner, () => {
       this.around = {};
       this.group({ transform: own }, () => {
-        drawRectangle(this.canvas, {
-          ...covered,
+        drawRectangle(this.canvas, covered, {
           fill: {
             pattern: () => {
               this.group({ transform: inner }, () => this.drawChildren(owner, style, viewport));
@@ -1094,7 +1093,7 @@ export class Painter {
       if (image instanceof Svg) {
         new Painter(this.canvas, image, this.settings, this.leftOut).drawRoot(whole);
       } else {
-        drawImage(this.canvas, image, { x: 0, y: 0 });
+        drawImage(this.canvas, { image, x: 0, y: 0 });
       }
     });
   }

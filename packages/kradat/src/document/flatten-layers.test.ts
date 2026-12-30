@@ -199,14 +199,16 @@ describe("Flattening layers", () => {
     const shown = addLayer(pdf, "Shown");
     const hidden = addLayer(pdf, "Hidden", { visible: false });
 
-    drawText(page, "Before", AT);
+    drawText(page, { text: "Before", ...AT });
     drawGroup(page, { layer: hidden }, group => {
-      drawText(group, "Secret", { ...AT, tag: "H1" });
-      drawImage(group, IMAGE, { ...AT, alt: "Secret picture" });
-      drawGroup(group, { opacity: 0.5 }, inner => drawText(inner, "Secret inside", AT));
+      drawText(group, { text: "Secret", ...AT }, { tag: "H1" });
+      drawImage(group, { image: IMAGE, ...AT }, { alt: "Secret picture" });
+      drawGroup(group, { opacity: 0.5 }, inner =>
+        drawText(inner, { text: "Secret inside", ...AT }),
+      );
     });
-    drawGroup(page, { layer: shown }, group => drawText(group, "Shown", AT));
-    drawPage(other, page, { x: 0, y: 0, width: 100 });
+    drawGroup(page, { layer: shown }, group => drawText(group, { text: "Shown", ...AT }));
+    drawPage(other, { page, x: 0, y: 0 }, { width: 100 });
 
     const text = readText(page).text;
 
@@ -320,8 +322,8 @@ describe("Flattening layers", () => {
 
     addNote(page, { ...AT, contents: "Secret" }).dict.set("OC", hidden.ref);
     addNote(page, { ...AT, contents: "Shown" }).dict.set("OC", shown.ref);
-    addTextField(pdf, "secret", { ...place, label: "Secret", value: "Secret" });
-    addTextField(pdf, "shown", { ...place, label: "Shown", value: "Shown" });
+    addTextField(pdf, { name: "secret", ...place }, { label: "Secret", value: "Secret" });
+    addTextField(pdf, { name: "shown", ...place }, { label: "Shown", value: "Shown" });
 
     for (const annotation of page.dict.array("Annots") ?? []) {
       const dict = (annotation as { value?: unknown }).value;
@@ -347,10 +349,10 @@ describe("Flattening layers", () => {
     const page = addPage(pdf, { size: SIZE });
     const layer = addLayer(pdf, "Hidden", { visible: false });
 
-    drawText(page, "One", AT);
-    drawGroup(page, { layer }, group => drawText(group, "Secret", AT));
+    drawText(page, { text: "One", ...AT });
+    drawGroup(page, { layer }, group => drawText(group, { text: "Secret", ...AT }));
     flattenLayers(pdf);
-    drawText(page, "Two", { x: 10, y: 60 });
+    drawText(page, { text: "Two", x: 10, y: 60 });
 
     const saved = loadPdf(savePdf(pdf));
 
@@ -378,18 +380,18 @@ describe("Flattening layers", () => {
       const layer = addLayer(pdf, "Hidden", { visible: false });
       const stamp = createStamp(pdf, SIZE);
 
-      drawGroup(stamp, { layer }, group => drawText(group, "Secret", { x: 0, y: 0 }));
-      drawText(stamp, "Open", { x: 0, y: 40 });
+      drawGroup(stamp, { layer }, group => drawText(group, { text: "Secret", x: 0, y: 0 }));
+      drawText(stamp, { text: "Open", x: 0, y: 40 });
 
       if (isDrawn) {
-        drawStamp(page, stamp, { x: 0, y: 0 });
+        drawStamp(page, { stamp, x: 0, y: 0 });
       }
 
       flattenLayers(pdf);
-      drawText(stamp, "Later", { x: 0, y: 60 });
+      drawText(stamp, { text: "Later", x: 0, y: 60 });
 
       if (!isDrawn) {
-        drawStamp(page, stamp, { x: 0, y: 0 });
+        drawStamp(page, { stamp, x: 0, y: 0 });
       }
 
       expect(readText(loadPdf(savePdf(pdf)).pages[0]).text).toBe("Open\nLater");
@@ -474,9 +476,9 @@ describe("Flattening layers", () => {
     const layer = addLayer(pdf, "Hidden", { visible: false });
 
     flattenLayers(pdf);
-    expect(() => drawGroup(page, { layer }, group => drawText(group, "Secret", AT))).toThrow(
-      "not in the document anymore",
-    );
+    expect(() =>
+      drawGroup(page, { layer }, group => drawText(group, { text: "Secret", ...AT })),
+    ).toThrow("not in the document anymore");
 
     for (const key of ["visible", "print", "locked"] as const) {
       expect(() => {
@@ -492,11 +494,12 @@ describe("Flattening layers", () => {
     const pdf = createPdf({ onError: ({ message }) => messages.push(message) });
     const page = addPage(pdf, { size: SIZE });
     const [gone, other] = [addLayer(pdf, "Gone", { visible: false }), addLayer(pdf, "Other")];
-    const drawGone = () => drawGroup(page, { layer: gone }, group => drawText(group, "Secret", AT));
+    const drawGone = () =>
+      drawGroup(page, { layer: gone }, group => drawText(group, { text: "Secret", ...AT }));
 
     flattenLayers(pdf, { layers: [gone] });
     drawGone();
-    drawText(page, "Open", AT);
+    drawText(page, { text: "Open", ...AT });
     gone.visible = true;
     gone.print = true;
     gone.locked = true;
@@ -518,14 +521,14 @@ describe("Flattening layers", () => {
 
     const stamp = createStamp(pdf, SIZE);
 
-    drawGroup(first, { layer }, group => drawImage(group, IMAGE, AT));
-    drawImage(second, IMAGE, AT);
-    drawImage(stamp, IMAGE, AT);
-    drawStamp(first, stamp, { x: 0, y: 0 });
+    drawGroup(first, { layer }, group => drawImage(group, { image: IMAGE, ...AT }));
+    drawImage(second, { image: IMAGE, ...AT });
+    drawImage(stamp, { image: IMAGE, ...AT });
+    drawStamp(first, { stamp, x: 0, y: 0 });
     flattenLayers(pdf);
     savePdf(pdf);
-    drawText(second, "New", { x: 10, y: 60 });
-    drawText(stamp, "New", { x: 10, y: 60 });
+    drawText(second, { text: "New", x: 10, y: 60 });
+    drawText(stamp, { text: "New", x: 10, y: 60 });
 
     const saved = loadPdf(savePdf(pdf));
     const [{ dict }, other] = saved.pages;
@@ -759,8 +762,10 @@ describe("Flattening layers", () => {
     const page = addPage(pdf, { size: SIZE });
     const layer = addLayer(pdf, "Hidden", { visible: false });
 
-    drawText(page, "Open", AT);
-    drawGroup(page, { layer }, group => drawImage(group, IMAGE, { ...AT, alt: "Secret" }));
+    drawText(page, { text: "Open", ...AT });
+    drawGroup(page, { layer }, group =>
+      drawImage(group, { image: IMAGE, ...AT }, { alt: "Secret" }),
+    );
     expect(everythingIn(extractPages(pdf, [0]))).toContain("Secret");
     flattenLayers(pdf);
     expect(everythingIn(extractPages(pdf, [0]))).not.toContain("Secret");
@@ -778,7 +783,7 @@ describe("Flattening layers", () => {
       ];
 
       layers.forEach((layer, i) =>
-        drawGroup(page, { layer }, group => drawText(group, layer.name, { x: 0, y: 20 * i })),
+        drawGroup(page, { layer }, group => drawText(group, { text: layer.name, x: 0, y: 20 * i })),
       );
 
       return pdf;

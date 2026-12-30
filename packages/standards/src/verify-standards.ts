@@ -19,7 +19,7 @@ export type StandardList =
   | readonly ["PDF/UA-1", ArchiveStandard];
 
 /** What a document has to say about itself. PDF/UA needs both, and PDF/A can do without */
-export interface StandardOptions {
+export interface VerifyStandardsOptions {
   /** The title of the document, which becomes `pdf.info.title` */
   title: string;
   /** The code of the language that it is in, such as `en`, which becomes `pdf.language` */
@@ -28,10 +28,10 @@ export interface StandardOptions {
 
 /** With a list that is wrong, all options are optional, so that the error is about the list */
 type OptionsFor<List extends StandardList> = StandardList extends List
-  ? [options?: Partial<StandardOptions>]
+  ? [options?: Partial<VerifyStandardsOptions>]
   : "PDF/UA-1" extends List[number]
-    ? [options: StandardOptions]
-    : [options?: Partial<StandardOptions>];
+    ? [options: VerifyStandardsOptions]
+    : [options?: Partial<VerifyStandardsOptions>];
 
 /**
  * Make a document follow standards: PDF/A, for documents that are kept for years, and PDF/UA, for
