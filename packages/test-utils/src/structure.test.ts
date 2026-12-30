@@ -429,7 +429,7 @@ describe("published packages", () => {
       functions.map(({ name }) => name),
     );
     const changed = names.flatMap(
-      name => /^(?:add|set|remove|fill)([A-Z].*)/.exec(name)?.[1] ?? [],
+      name => /^(?:add|update|set|remove|fill)([A-Z].*)/.exec(name)?.[1] ?? [],
     );
     const isChanged = (name: string) => changed.some(thing => name.startsWith(`get${thing}`));
 

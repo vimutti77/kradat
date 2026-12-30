@@ -16,6 +16,7 @@ import {
 } from "../annotations/annotation";
 import { addListBox, addTextField } from "../forms/add-field";
 import { getFields } from "../forms/get-fields";
+import { updateField } from "../forms/update-field";
 import { drawText } from "../graphics/draw-text";
 import type { TextContent } from "../graphics/text-layout";
 import { PdfDict, PdfName, PdfString } from "../syntax/values";
@@ -80,7 +81,7 @@ describe("dividing a document into its pages", () => {
       for (const { pages } of parts) {
         const [link] = getAnnotations(pages[0]) as PdfLink[];
 
-        expect(link.destination?.page).toBe(pages[0]);
+        expect(link.target?.page).toBe(pages[0]);
       }
 
       return calls;
@@ -112,7 +113,7 @@ describe("dividing a document into its pages", () => {
     let parent: Parameters<typeof addBookmark>[0] = pdf;
 
     for (const [i, page] of pdf.pages.entries()) {
-      const bookmark = addBookmark(parent, `${i}`, { page });
+      const bookmark = addBookmark(parent, `${i}`, { target: { page } });
 
       parent = i % 10 === 9 ? pdf : bookmark;
     }
@@ -196,7 +197,7 @@ describe("forms with many fields", () => {
       { multiple: true },
     );
     const values = options.map(({ value }) => value);
-    const calls = countCalls(PdfDict.prototype, "get", () => (list.value = values));
+    const calls = countCalls(PdfDict.prototype, "get", () => updateField(list, { value: values }));
 
     expect(list.value).toEqual(values);
     expect(calls).toBeLessThan(100);

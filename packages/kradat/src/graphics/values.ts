@@ -286,7 +286,8 @@ export function dateOf(
 export const textSizeOf = (size: number, reporter: Reporter, instead = 12): number =>
   validSize(size, reporter, `. It is ${instead || "auto"} instead`) ?? instead;
 
-function validSize(
+/** Undefined for what is no size, which is told. */
+export function validSize(
   size: number | undefined,
   reporter: Reporter,
   outcome = ". It is as without it",

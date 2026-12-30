@@ -12,6 +12,7 @@ import {
   drawTable,
   drawText,
   savePdf,
+  updateInfo,
 } from "kradat";
 import { deflateSync } from "node:zlib";
 
@@ -81,7 +82,7 @@ function isInDrop(x: number, y: number): boolean {
 function makeBill(logo: Uint8Array): Uint8Array {
   const pdf = createPdf();
 
-  pdf.info.title = "Water bill";
+  updateInfo(pdf, { title: "Water bill" });
 
   const page = addPage(pdf, { size: "a4" });
 
@@ -130,7 +131,7 @@ function makeBill(logo: Uint8Array): Uint8Array {
 function makePrices(): Uint8Array {
   const pdf = createPdf();
 
-  pdf.info.title = "Prices";
+  updateInfo(pdf, { title: "Prices" });
 
   const page = addPage(pdf, { size: "a4" });
 
@@ -154,7 +155,7 @@ function makePrices(): Uint8Array {
 function makeForm(): Uint8Array {
   const pdf = createPdf();
 
-  pdf.info.title = "Order";
+  updateInfo(pdf, { title: "Order" });
 
   const page = addPage(pdf, { size: "a4" });
   const field = { page, x: 140, width: 220, height: 22 };

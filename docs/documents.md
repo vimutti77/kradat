@@ -16,8 +16,8 @@ import * as k from "kradat";
 
 const pdf = k.loadPdf(file);
 
-pdf.info.title = "Water bill";
-pdf.language = "en";
+k.updateInfo(pdf, { title: "Water bill" });
+k.updatePdf(pdf, { language: "en" });
 
 const bytes = k.savePdf(pdf);
 ```
@@ -45,7 +45,7 @@ k.addPage(pdf, { size: { width: k.mm(80), height: k.mm(200) }, at: 0 });
 
 k.movePage(pdf, { page: pdf.pages[0], to: 2 });
 k.removePage(pdf, pdf.pages[1]);
-pdf.pages[0].rotation = 90;
+k.updatePage(pdf.pages[0], { rotation: 90 });
 ```
 
 All measures are in points of 1/72 inch. `mm()` and `inch()` turn others into them.
@@ -66,11 +66,13 @@ for (let i = 0; i < 8; i++) {
   k.addPage(pdf);
 }
 
-pdf.pageLabels = [
-  { from: 0, style: "LowerRoman" }, // i, ii, iii
-  { from: 3 }, // 1, 2, 3
-  { from: 6, prefix: "A-" }, // A-1, A-2
-];
+k.updatePdf(pdf, {
+  pageLabels: [
+    { from: 0, style: "LowerRoman" }, // i, ii, iii
+    { from: 3 }, // 1, 2, 3
+    { from: 6, prefix: "A-" }, // A-1, A-2
+  ],
+});
 
 pdf.pages.map(page => page.label); // ["i", "ii", "iii", "1", "2", "3", "A-1", "A-2"]
 ```
@@ -85,7 +87,9 @@ The pages have to exist. If you do not know how many there will be, start each p
 const pdf = k.loadPdf(file);
 const first = k.addPage(pdf);
 
-pdf.pageLabels = [...pdf.pageLabels, { from: pdf.pages.indexOf(first), prefix: "B-" }]; // …, B-1
+k.updatePdf(pdf, {
+  pageLabels: [...pdf.pageLabels, { from: pdf.pages.indexOf(first), prefix: "B-" }],
+}); // …, B-1
 ```
 
 When you add a page, all others keep their numbers, because these can be printed on them. The new page goes on from the one
@@ -94,7 +98,7 @@ in front of it. With `shiftPageLabels`, it takes the number of the page that was
 ```ts
 const pdf = k.loadPdf(file);
 
-pdf.pageLabels = [{ from: 0, style: "LowerRoman" }, { from: 1 }]; // i, 1, 2
+k.updatePdf(pdf, { pageLabels: [{ from: 0, style: "LowerRoman" }, { from: 1 }] }); // i, 1, 2
 
 k.addPage(pdf, { at: 1 }); // i, ii, 1, 2
 k.addPage(pdf, { at: 3, shiftPageLabels: true }); // i, ii, 1, 2, 3
@@ -111,10 +115,12 @@ const pdf = k.loadPdf(file);
 
 k.addPage(pdf, { at: 0 });
 
-pdf.pageLabels = [
-  { from: 0, style: "None", prefix: "Cover" },
-  { from: 1, style: "LowerRoman" }, // i, ii, iii, …
-];
+k.updatePdf(pdf, {
+  pageLabels: [
+    { from: 0, style: "None", prefix: "Cover" },
+    { from: 1, style: "LowerRoman" }, // i, ii, iii, …
+  ],
+});
 ```
 
 Pages of another document keep the numbers that they had there, if one of the two documents has others than
@@ -123,7 +129,7 @@ Pages of another document keep the numbers that they had there, if one of the tw
 ```ts
 const book = k.loadPdf(file);
 
-book.pageLabels = [{ from: 0, style: "LowerRoman" }, { from: 1 }]; // i, 1, 2
+k.updatePdf(book, { pageLabels: [{ from: 0, style: "LowerRoman" }, { from: 1 }] }); // i, 1, 2
 
 k.mergePdfs([book, otherFile]); // i, 1, 2, 1, 2, …
 k.mergePdfs([book, otherFile], { continuePageLabels: true }); // i, 1, 2, 3, 4, …
@@ -305,10 +311,10 @@ is full, or has a drawing of its own for it: `redact()` writes the text once, an
 ## Bookmarks
 
 ```ts try=bill
-const chapter = k.addBookmark(pdf, "Chapter 1", { page: pdf.pages[0] });
+const chapter = k.addBookmark(pdf, "Chapter 1", { target: { page: pdf.pages[0] } });
 
-k.addBookmark(chapter, "Section 1.1", { page: pdf.pages[0], y: 300 });
-k.addBookmark(chapter, "Website", { url: "https://example.com" });
+k.addBookmark(chapter, "Section 1.1", { target: { page: pdf.pages[0], y: 300 } });
+k.addBookmark(chapter, "Website", { target: { url: "https://example.com" } });
 
 for (const bookmark of k.getBookmarks(pdf)) {
   console.log(bookmark.title, bookmark.destination?.page, bookmark.children.length);
@@ -319,10 +325,10 @@ The `title`, `bold`, `italic`, `color` and `open` of a bookmark can be changed, 
 somewhere else:
 
 ```ts
-const bookmark = k.addBookmark(pdf, "Chapter 2", { page: pdf.pages[0] });
+const bookmark = k.addBookmark(pdf, "Chapter 2", { target: { page: pdf.pages[0] } });
 
-bookmark.bold = true;
-k.setBookmarkTarget(bookmark, { page: pdf.pages[0], y: 100 });
+k.updateBookmark(bookmark, { bold: true });
+k.updateBookmark(bookmark, { target: { page: pdf.pages[0], y: 100 } });
 ```
 
 Bookmarks and [links](annotations.md#add-links) can also say how much of the page to show. `zoom: 1.5` is 150%. With `fit`
@@ -331,8 +337,10 @@ in place of it, the viewer zooms until something fits into its window:
 ```ts
 const [page] = pdf.pages;
 
-k.addBookmark(pdf, "Overview", { page, fit: "Fit" });
-k.addBookmark(pdf, "Map", { page, fit: "FitR", x: 40, y: 200, width: 300, height: 200 });
+k.addBookmark(pdf, "Overview", { target: { page, fit: "Fit" } });
+k.addBookmark(pdf, "Map", {
+  target: { page, fit: "FitR", x: 40, y: 200, width: 300, height: 200 },
+});
 ```
 
 | `fit`                          | What fits into the window                                     |

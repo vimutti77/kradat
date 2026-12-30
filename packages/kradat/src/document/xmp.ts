@@ -54,9 +54,9 @@ export interface PropertySet {
   description: string;
   /**
    * The properties by their names, such as `{ DocumentType: "INVOICE" }`. Each is a text, or a list of texts. What is
-   * `undefined` stays as it is
+   * `undefined` stays as it is, and `null` takes it away
    */
-  values: Readonly<Record<string, XmpValue | undefined>>;
+  values: Readonly<Record<string, XmpValue | null | undefined>>;
 }
 
 /** The namespaces that are declared on an element, by prefix */
@@ -349,7 +349,7 @@ export class Xmp {
   }
 
   /** Set some properties of a namespace, and say in the file what they are. */
-  setAll(set: PropertySet & { values: Readonly<Record<string, XmpValue>> }): void {
+  setAll(set: PropertySet & { values: Readonly<Record<string, XmpValue | null>> }): void {
     const { namespace, prefix, description, values } = set;
     const before = this.contentsIn(namespace);
 
@@ -363,10 +363,10 @@ export class Xmp {
       this.set(
         {
           name: `${prefix}:${name}`,
-          kind: typeof value === "string" ? "text" : known?.type === "bag Text" ? "Bag" : "Seq",
+          kind: Array.isArray(value) ? (known?.type === "bag Text" ? "Bag" : "Seq") : "text",
           namespace,
         },
-        typeof value === "string" ? [value] : [...value],
+        value === null ? undefined : [value].flat(),
       );
     }
 

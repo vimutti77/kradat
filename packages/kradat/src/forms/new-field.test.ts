@@ -34,6 +34,7 @@ import {
 } from "./get-fields";
 import type { AddTextFieldOptions } from "./new-field";
 import { removeField } from "./remove-field";
+import { updateField } from "./update-field";
 
 const reload = (pdf: PdfDocument): PdfDocument => loadPdf(savePdf(pdf));
 
@@ -343,7 +344,7 @@ describe("new fields", () => {
     // The next program finds it in the file, also for letters that nobody has used yet
     const again = reload(pdf);
 
-    getTextField(again, "a").value = "ขก";
+    updateField(getTextField(again, "a"), { value: "ขก" });
     flattenPdf(again);
     expect(extractText(reload(again).pages[0]).text).toBe("ขก");
   });

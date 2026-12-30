@@ -2,7 +2,7 @@ import type { PdfDocument } from "../document/document";
 import { PdfError } from "../syntax/errors";
 import { needKind } from "../syntax/options";
 import type { FieldValue } from "./field";
-import { prepareValue } from "./fields";
+import { prepareValue } from "./field-value";
 import { getField, getFields, unknownField } from "./get-fields";
 
 /**
@@ -41,15 +41,9 @@ export function fillForm(
 
   const given = Object.entries(values).filter(([, value]) => value !== undefined);
   // Before anything is filled in, so that nothing is if one of them is wrong
-  const changes = given.map(([name, value]) => {
-    const field = getField(pdf, name) ?? unknownField(pdf, name);
-
-    if (typeof value === "number" && !Number.isFinite(value)) {
-      throw new PdfError("invalid-use", `The field "${name}" cannot be ${value}`);
-    }
-
-    return prepareValue(field, value ?? undefined);
-  });
+  const changes = given.map(([name, value]) =>
+    prepareValue(getField(pdf, name) ?? unknownField(pdf, name), value ?? undefined),
+  );
 
   changes.forEach(change => change());
 }

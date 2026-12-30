@@ -34,7 +34,6 @@ import {
   addTag,
   addTextBoxAnnotation,
   addTextField,
-  type ButtonAction,
   type Canvas,
   checkSignatures,
   createPdf,
@@ -74,6 +73,7 @@ import {
   mm,
   movePage,
   parseCertificates,
+  type PdfButton,
   PdfDict,
   type PdfDocument,
   PdfError,
@@ -88,17 +88,20 @@ import {
   reportWarning,
   saveImage,
   savePdf,
-  setBookmarkTarget,
-  setButtonAction,
-  setFieldStyle,
   setFormFonts,
   setInfoEntry,
-  setLinkTarget,
   setTargetStandards,
-  setXmpProperties,
   sign,
   type Signer,
   timestampPdf,
+  updateAnnotation,
+  updateBookmark,
+  updateField,
+  updateInfo,
+  updateLayer,
+  updatePage,
+  updatePdf,
+  updateXmpProperties,
 } from "kradat";
 import { readFileSync } from "node:fs";
 import { deflateSync } from "node:zlib";
@@ -117,13 +120,8 @@ const QUAD = [AT, { x: 40, y: 20 }, { x: 40, y: 60 }, { x: 10, y: 60 }] as const
 const POINTS = [LINE.from, LINE.to, { x: 0, y: 9 }];
 const SMALL = { x: 0, y: 0, width: 5, height: 5 };
 const DATA = new Uint8Array(1);
-const URL_ACTION = { type: "SubmitForm", url: "https://example.com" } as const;
-const ACTIONS: ReadonlyArray<(page: PdfPage) => ButtonAction> = [
-  () => URL_ACTION,
-  () => ({ type: "ResetForm" }),
-  () => ({ url: "https://example.com" }),
-  page => ({ page }),
-];
+const URL = "https://example.com";
+const URL_ACTION = { type: "SubmitForm", url: URL } as const;
 const SVG = "<svg width='9' height='9'><text>a</text></svg>";
 const PICTURE = makePng({
   ...{ width: 1, height: 1, bits: 8, type: 0, data: deflateSync(new Uint8Array(2)) },
@@ -147,8 +145,8 @@ const textOf = (bytes: Uint8Array): string => Buffer.from(bytes).toString("latin
 const field = (page: PdfPage) => ({ name: "a", page, ...BOX });
 const signer = (): Promise<Signer> =>
   loadP12(readFileSync("packages/kradat/fixtures/signatures/rsa.p12"), "secret");
-const newLink = (page: PdfPage): PdfLink =>
-  addLink(page, { area: BOX, target: { url: "https://example.com" } });
+const newLink = (page: PdfPage): PdfLink => addLink(page, { area: BOX, target: { url: URL } });
+const newButton = (page: PdfPage, pdf: PdfDocument): PdfButton => addButton(pdf, field(page));
 const newFile = (): Uint8Array<ArrayBuffer> => {
   const pdf = createPdf();
 
@@ -194,14 +192,6 @@ const PARAMETERS: Record<string, Call | readonly Call[]> = {
     addLink(page, change({ area: BOX, target: { url: "https://example.com" } })),
   "addLink(options)": (page, _, change) =>
     addLink(page, { area: BOX, target: { url: "https://example.com" } }, change({})),
-  "setBookmarkTarget(target)": [
-    (page, pdf, change) => setBookmarkTarget(addBookmark(pdf, "a"), change({ page })),
-    (_, pdf, change) => setBookmarkTarget(addBookmark(pdf, "a"), change({ url: "https://a.b" })),
-  ],
-  "setLinkTarget(target)": [
-    (page, _, change) => setLinkTarget(newLink(page), change({ page })),
-    (page, _, change) => setLinkTarget(newLink(page), change({ url: "https://example.org" })),
-  ],
   "addLineAnnotation(line)": (page, _, change) => addLineAnnotation(page, change(LINE)),
   "addLineAnnotation(options)": (page, _, change) => addLineAnnotation(page, LINE, change({})),
   "addPolyLineAnnotation(options)": (page, _, change) =>
@@ -236,8 +226,8 @@ const PARAMETERS: Record<string, Call | readonly Call[]> = {
     drawPage(page, { page: loadPdf(newFile()).pages[0], ...AT }, change({})),
   "flattenLayers(options)": (_, pdf, change) => flattenLayers(pdf, change({})),
   "setInfoEntry(entry)": (_, pdf, change) => setInfoEntry(pdf, change({ name: "a", value: "b" })),
-  "setXmpProperties(properties)": (_, pdf, change) =>
-    setXmpProperties(
+  "updateXmpProperties(properties)": (_, pdf, change) =>
+    updateXmpProperties(
       pdf,
       change({
         ...{ namespace: "https://example.com/", prefix: "a", description: "b" },
@@ -285,13 +275,70 @@ const PARAMETERS: Record<string, Call | readonly Call[]> = {
     addSignatureField(pdf, change({ name: "a", page })),
   "addSignatureField(options)": (page, pdf, change) =>
     addSignatureField(pdf, { name: "a", page }, change({})),
-  "setFieldStyle(style)": (page, pdf, change) =>
-    setFieldStyle(addTextField(pdf, field(page), { value: "b" }), change({})),
-  "setButtonAction(action)": ACTIONS.map(
-    (action): Call =>
-      (page, pdf, change) =>
-        setButtonAction(addButton(pdf, field(page)), change(action(page))),
-  ),
+  "updateAnnotation(changes)": [
+    (page, _, change) => {
+      const link = newLink(page);
+
+      updateAnnotation(link, { contents: "a", author: "b", visible: false });
+      updateAnnotation(link, change({}));
+    },
+    // Only links lead to something
+    (page, _, change) => updateAnnotation(addNote(page, { contents: "a", ...AT }), change({})),
+  ],
+  "updateBookmark(changes)": (page, pdf, change) => {
+    const bookmark = addBookmark(pdf, "a", { target: { page }, bold: true, color: "#f00" });
+
+    updateBookmark(bookmark, { italic: true, open: false });
+    updateBookmark(bookmark, change({}));
+  },
+  "updateField(changes)": [
+    (page, pdf, change) => {
+      const style = { fontSize: 9, color: "#f00", align: "right" } as const;
+      const text = addTextField(pdf, field(page), { value: "b", label: "c", ...style });
+
+      updateField(text, { readOnly: true, required: true });
+      updateField(text, change({}));
+    },
+    (page, pdf, change) =>
+      updateField(addCheckbox(pdf, field(page), { value: true, color: "#f00" }), change({})),
+    (page, pdf, change) => {
+      const options = [{ page, ...BOX, value: "b" }];
+
+      updateField(addRadioGroup(pdf, { name: "a", options }, { value: "b" }), change({}));
+    },
+    (page, pdf, change) =>
+      updateField(addDropdown(pdf, { ...field(page), options: ["b"] }, { value: "b" }), change({})),
+    (page, pdf, change) =>
+      updateField(
+        addListBox(pdf, { ...field(page), options: ["b", "c"] }, { value: ["b"] }),
+        change({}),
+      ),
+    (page, pdf, change) =>
+      updateField(addButton(pdf, field(page), { text: "b", action: URL_ACTION }), change({})),
+    (page, pdf, change) => updateField(addSignatureField(pdf, { name: "a", page }), change({})),
+  ],
+  "updateInfo(changes)": (_, pdf, change) => {
+    const date = new Date(0);
+
+    updateInfo(pdf, { title: "a", author: "b", subject: "c", keywords: ["d", "e"] });
+    updateInfo(pdf, { creator: "f", producer: "g", created: date, modified: date });
+    updateInfo(pdf, change({}));
+  },
+  "updateLayer(changes)": (_, pdf, change) => {
+    const layer = addLayer(pdf, "a", { visible: false, print: true, locked: true });
+
+    updateLayer(layer, change({}));
+  },
+  "updatePage(changes)": (page, _, change) => {
+    const boxes = { cropBox: BOX, bleedBox: BOX, trimBox: BOX, artBox: BOX };
+
+    updatePage(page, { rotation: 90, mediaBox: { x: 0, y: 0, width: 99, height: 98 }, ...boxes });
+    updatePage(page, change({}));
+  },
+  "updatePdf(changes)": (_, pdf, change) => {
+    updatePdf(pdf, { language: "en", direction: "rtl", pageLabels: [{ from: 0, prefix: "a" }] });
+    updatePdf(pdf, change({}));
+  },
   "addFieldPlace(place)": [
     (page, pdf, change) => addFieldPlace(addTextField(pdf, field(page)), change({ page, ...BOX })),
     (page, pdf, change) =>
@@ -398,9 +445,22 @@ const PARTS: Record<string, Call | readonly Call[]> = {
   Point: (page, _, change) => addPolygonAnnotation(page, [change(AT), ...POINTS]),
   "{ stroke, strokeWidth, dash, dashOffset, cap, join, miterLimit, hollow }": (page, _, change) =>
     drawText(page, { text: "a", ...AT }, { outline: change({ stroke: "#000" }) }),
-  Destination: (page, _, change) => addLink(page, { area: BOX, target: change({ page }) }),
-  "{ url }": (page, _, change) =>
-    addLink(page, { area: BOX, target: change({ url: "https://example.com" }) }),
+  Destination: [
+    (page, _, change) => addLink(page, { area: BOX, target: change({ page }) }),
+    (page, _, change) => updateAnnotation(newLink(page), { target: change({ page }) }),
+    (page, pdf, change) => addBookmark(pdf, "a", { target: change({ page }) }),
+    (page, pdf, change) => updateBookmark(addBookmark(pdf, "a"), { target: change({ page }) }),
+    (page, pdf, change) => addButton(pdf, field(page), { action: change({ page }) }),
+    (page, pdf, change) => updateField(newButton(page, pdf), { action: change({ page }) }),
+  ],
+  "{ url }": [
+    (page, _, change) => addLink(page, { area: BOX, target: change({ url: URL }) }),
+    (page, _, change) => updateAnnotation(newLink(page), { target: change({ url: URL }) }),
+    (_, pdf, change) => addBookmark(pdf, "a", { target: change({ url: URL }) }),
+    (_, pdf, change) => updateBookmark(addBookmark(pdf, "a"), { target: change({ url: URL }) }),
+    (page, pdf, change) => addButton(pdf, field(page), { action: change({ url: URL }) }),
+    (page, pdf, change) => updateField(newButton(page, pdf), { action: change({ url: URL }) }),
+  ],
   Box: (page, _, change) => drawGroup(page, { clip: change(BOX) }, () => {}),
   "{ width, height }": (_, pdf, change) => addPage(pdf, { size: change(SIZE) }),
   "{ width, height, x, y, radius }": (page, _, change) =>
@@ -420,12 +480,19 @@ const PARTS: Record<string, Call | readonly Call[]> = {
     addRadioGroup(pdf, { name: "a", options: [change({ page, ...BOX, value: "b" })] }),
   FieldOption: (page, pdf, change) =>
     addDropdown(pdf, { ...field(page), options: [change({ value: "b", label: "c" })] }),
-  SubmitFormAction: (page, pdf, change) =>
-    addButton(pdf, field(page), { action: change(URL_ACTION) }),
-  ResetFormAction: (page, pdf, change) =>
-    addButton(pdf, field(page), { action: change({ type: "ResetForm" }) }),
-  PrintAction: (page, pdf, change) =>
-    addButton(pdf, field(page), { action: change({ type: "Print" }) }),
+  SubmitFormAction: [
+    (page, pdf, change) => addButton(pdf, field(page), { action: change(URL_ACTION) }),
+    (page, pdf, change) => updateField(newButton(page, pdf), { action: change(URL_ACTION) }),
+  ],
+  ResetFormAction: [
+    (page, pdf, change) => addButton(pdf, field(page), { action: change({ type: "ResetForm" }) }),
+    (page, pdf, change) =>
+      updateField(newButton(page, pdf), { action: change({ type: "ResetForm" }) }),
+  ],
+  PrintAction: [
+    (page, pdf, change) => addButton(pdf, field(page), { action: change({ type: "Print" }) }),
+    (page, pdf, change) => updateField(newButton(page, pdf), { action: change({ type: "Print" }) }),
+  ],
   'Omit<TextStyle, "link">': (page, _, change) =>
     drawText(
       page,
@@ -471,7 +538,7 @@ const PARTS: Record<string, Call | readonly Call[]> = {
     return sign(pdf, { ...who, algorithm: change({ name: "Ed25519" }) });
   },
   PageLabels: (_, pdf, change) => {
-    pdf.pageLabels = [change({ from: 0 })];
+    updatePdf(pdf, { pageLabels: [change({ from: 0 })] });
   },
 };
 
@@ -507,25 +574,6 @@ const ALONE: Record<string, (value: never, page: PdfPage, pdf: PdfDocument) => u
   "timestampPdf(timestamp)": (timestamp, _, pdf) => timestampPdf(pdf, timestamp),
 };
 
-/** One object for each class with properties that callers can set */
-const OBJECTS: Record<string, (page: PdfPage, pdf: PdfDocument) => object> = {
-  PdfAnnotation: page => addMarkup(page, BOX, { contents: "a", author: "b" }),
-  PdfBookmark: (_, pdf) => addBookmark(pdf, "a"),
-  PdfButton: (page, pdf) => addButton(pdf, field(page), { text: "b" }),
-  PdfCheckbox: (page, pdf) => addCheckbox(pdf, field(page)),
-  PdfDocument: (_, pdf) => pdf,
-  PdfDropdown: (page, pdf) => addDropdown(pdf, { ...field(page), options: ["b"] }),
-  PdfField: (page, pdf) => addTextField(pdf, field(page), { label: "b" }),
-  PdfInfo: (_, pdf) => pdf.info,
-  PdfLayer: (_, pdf) => addLayer(pdf, "a"),
-  PdfListBox: (page, pdf) => addListBox(pdf, { ...field(page), options: ["b"] }),
-  PdfPage: page => page,
-  PdfRadioGroup: (page, pdf) =>
-    addRadioGroup(pdf, { name: "a", options: [{ page, ...BOX, value: "b" }] }),
-  PdfSignatureField: (page, pdf) => addSignatureField(pdf, { name: "a", page }),
-  PdfTextField: (page, pdf) => addTextField(pdf, field(page), { value: "b" }),
-};
-
 /** Nobody may go on without a value there, so these stop production too */
 const STOPS = [
   ...["checkSignatures(options)", "extendSignatures(options)", "flattenLayers(options)"],
@@ -539,7 +587,6 @@ const NOT_AS_WITHOUT = [
   "drawGroup(options).layer",
   "ResetFormAction.fields",
   "SubmitFormAction.fields",
-  "setButtonAction(action).fields",
 ];
 
 /** They tell something anyway: they are for that, or the signature of the file cannot be trusted */
@@ -550,8 +597,9 @@ const RESULTS = [...["ResolvedStyle", "ShapedGlyph", "TextFragment", "TextLayout
 
 /** Where an empty text is a text like all others, by the name of the option */
 const TEXTS = [
-  ...["alt", "author", "contact", "contents", "description", "label", "language", "location"],
-  ...["name", "outcome", "password", "prefix", "reason", "text", "value"],
+  ...["alt", "author", "contact", "contents", "creator", "description", "label", "language"],
+  ...["location", "name", "outcome", "password", "prefix", "producer", "reason", "subject"],
+  ...["text", "title", "value"],
 ];
 
 interface Outcome {
@@ -601,12 +649,16 @@ interface Given {
 type Members = Array<{ name: string; type: string; isOptional: boolean }>;
 
 const namesOf = (members: Members): string => members.map(({ name }) => name).join(", ");
-const nameOf = (type: string, members: Members): string =>
-  /^\w+$|^Omit</.test(type) ? type : `{ ${namesOf(members)} }`;
+const nameOf = (type: string, members: Members): string => {
+  // Such as `Destination & { url?: undefined }`, which is a `Destination`
+  const name = type.replace(/ & \{ \w+\?: undefined;? \}$/, "");
 
-/** Everything with members that the parameters of functions and the properties of documents take. */
+  return /^\w+$|^Omit</.test(name) ? name : `{ ${namesOf(members)} }`;
+};
+
+/** Everything with members that the parameters of functions take. */
 function givenObjects(): { parameters: Given[]; parts: Given[] } {
-  const { functions, setters, types } = TYPES;
+  const { functions, types } = TYPES;
   const parameters = new Map<string, Members[]>();
   const parts = new Map<string, Members[]>();
 
@@ -709,8 +761,6 @@ function givenObjects(): { parameters: Given[]; parts: Given[] } {
     }
   }
 
-  setters.forEach(({ type }) => visit(type, addPart));
-
   return {
     parameters: [...parameters].map(([name, alternatives]) => ({ name, alternatives })),
     parts: [...parts].map(([name, alternatives]) => ({ name, alternatives })),
@@ -797,9 +847,6 @@ describe("what is no value", () => {
 
   it("is tried for all that stands alone", () => {
     expect(Object.keys(ALONE).toSorted()).toEqual([...new Set(alone)].toSorted());
-    expect(Object.keys(OBJECTS)).toEqual(
-      [...new Set(TYPES.setters.map(({ name }) => name.split(".")[0]))].toSorted(),
-    );
   });
 
   for (const [name, call] of Object.entries(ALONE)) {
@@ -811,46 +858,6 @@ describe("what is no value", () => {
 
       expect(error === undefined || error instanceof PdfError ? undefined : error).toBeUndefined();
       expect(error !== undefined || warnings.length > 0).toBe(true);
-    });
-  }
-
-  for (const { name, type } of TYPES.setters) {
-    const [owner, property] = name.split(".");
-
-    it(`leaves ${name} as it was`, () => {
-      for (const wrong of [null, "", "false", "5", NaN]) {
-        if (
-          typeof wrong === "number"
-            ? !allows(type, "number")
-            : wrong !== null && (allows(type, "string") || (wrong !== "" && isText(type)))
-        ) {
-          continue;
-        }
-
-        const pdf = createPdf();
-        const object = OBJECTS[owner](addPage(pdf), pdf) as Record<string, unknown>;
-        const before = JSON.stringify(object[property]);
-        let error: unknown;
-
-        warnings = [];
-
-        try {
-          object[property] = wrong;
-        } catch (caught) {
-          error = caught;
-        }
-
-        expect(object[property] === undefined ? undefined : JSON.stringify(object[property])).toBe(
-          before,
-        );
-
-        // Nobody would see in time that the value of a field is not there
-        if (property === "value") {
-          expect(error).toBeInstanceOf(PdfError);
-        } else {
-          expect([error, warnings.length]).toEqual([undefined, 1]);
-        }
-      }
     });
   }
 
@@ -923,7 +930,9 @@ describe("what is no value", () => {
               isOptional &&
               (error !== undefined) !== STOPS.includes(name) &&
               // Nobody would see in time that the value of a field is not there
-              !(name === "addCheckbox(options)" && member === "value")
+              !(
+                /^(?:addCheckbox\(options|updateField\(changes)\)$/.test(name) && member === "value"
+              )
             ) {
               problems.push(error ? `${about} stops production` : `${about} does not stop`);
             } else if (

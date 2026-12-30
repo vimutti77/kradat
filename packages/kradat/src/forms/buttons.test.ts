@@ -25,12 +25,12 @@ import {
 } from "./add-field";
 import type { ButtonAction } from "./button-action";
 import { textOf as valueText } from "./field";
-import { setButtonAction, setFieldStamp, setFieldStyle } from "./field-look";
 import { fillForm, getFormValues } from "./fill-form";
 import { flattenForm } from "./flatten-form";
 import { getButton, getFields, getRadioGroup } from "./get-fields";
 import type { AddButtonOptions } from "./new-field";
 import type { PdfButton } from "./push-button";
+import { updateField } from "./update-field";
 
 const reload = (pdf: PdfDocument): PdfDocument => loadPdf(savePdf(pdf));
 
@@ -146,7 +146,7 @@ describe("new buttons", () => {
     const labels = [{ text: "Send" }, { text: ">", label: "Next page" }].map((options, i) => {
       const button = addButton(pdf, { name: `b${i}`, page, ...place }, options);
 
-      button.text = "New";
+      updateField(button, { text: "New" });
 
       return button.label;
     });
@@ -180,7 +180,7 @@ describe("pressing a button", () => {
   const button = addButton(pdf, { name: "b", page, ...place });
   /** What the file says about an action */
   const written = (action: ButtonAction) => {
-    setButtonAction(button, action);
+    updateField(button, { action });
 
     const dict = button.dict.dict("A");
 
@@ -238,8 +238,8 @@ describe("pressing a button", () => {
   });
 
   it("does nothing any more", () => {
-    setButtonAction(button, { type: "Print" });
-    setButtonAction(button, undefined);
+    updateField(button, { action: { type: "Print" } });
+    updateField(button, { action: null });
     expect(button.dict.has("A")).toBe(false);
   });
 });
@@ -252,16 +252,16 @@ describe("buttons of files", () => {
     const button = getButton(pdf, "b");
 
     expect(button.text).toBe("old");
-    button.text = "new";
+    updateField(button, { text: "new" });
     expect(button.text).toBe("new");
     expect(button.dict.dict("MK")?.keys()).toEqual(["CA"]);
     expect(button.dict.dict("AP")?.keys()).toEqual(["N"]);
     expect(sizeIn(contentOf(pdf, button))).toBe(9);
     expect(button.dict.dict("A")?.name("S")).toBe("URI");
 
-    setFieldStyle(button, { fontSize: 7 });
+    updateField(button, { fontSize: 7 });
     expect(sizeIn(contentOf(pdf, button))).toBe(7);
-    button.text = "";
+    updateField(button, { text: "" });
     expect(button.dict.dict("MK")?.keys()).toEqual([]);
     expect(contentOf(pdf, button).includes("Tj")).toBe(false);
   });
@@ -270,8 +270,8 @@ describe("buttons of files", () => {
     const pdf = withButton("/AP<</N 11 0 R>>", "/NeedAppearances true");
     const button = getButton(pdf, "b");
 
-    setFieldStyle(button, { fontSize: 7 });
-    setButtonAction(button, { type: "Print" });
+    updateField(button, { fontSize: 7 });
+    updateField(button, { action: { type: "Print" } });
     expect(contentOf(pdf, button)).toBe("% as in the file");
   });
 
@@ -286,9 +286,11 @@ describe("buttons of files", () => {
     };
 
     expect(change(() => undefined)).toBe(true);
-    expect(change(button => setButtonAction(button, { type: "Print" }))).toBe(false);
+    expect(change(button => updateField(button, { action: { type: "Print" } }))).toBe(false);
     expect(
-      change((button, pdf) => setFieldStamp(button, createStamp(pdf, { width: 1, height: 1 }))),
+      change((button, pdf) =>
+        updateField(button, { stamp: createStamp(pdf, { width: 1, height: 1 }) }),
+      ),
     ).toBe(false);
   });
 
@@ -312,7 +314,7 @@ describe("buttons of files", () => {
     const stamp = createStamp(pdf, { width: 50, height: 15 });
 
     drawRectangle(stamp, { x: 0, y: 0, width: 10, height: 10 }, { fill: "#00f" });
-    setFieldStamp(button, stamp);
+    updateField(button, { stamp });
 
     const content = contentOf(pdf, button);
     const look = button.dict.dict("MK");
@@ -326,10 +328,10 @@ describe("buttons of files", () => {
     // Its name stays for screen readers
     expect(button.label).toBe("Send");
 
-    setFieldStyle(button, { fontSize: 7 });
+    updateField(button, { fontSize: 7 });
     expect(contentOf(pdf, button)).toBe(content);
 
-    button.text = "Send it";
+    updateField(button, { text: "Send it" });
     expect(contentOf(pdf, button)).toContain("Tj");
     expect([look?.has("TP"), look?.has("I")]).toEqual([false, false]);
   });
@@ -407,8 +409,8 @@ describe("radio buttons on several pages", () => {
         expect(group.options.map(({ value }) => value)).toEqual(["green", "blue"]);
         expect(group.value).toBe("blue");
         expect(group.places.map(({ dict }) => dict.name("AS") !== "Off")).toEqual([false, true]);
-        expect(() => (group.value = "red")).toThrow('only "green", "blue"');
-        group.value = "green";
+        expect(() => updateField(group, { value: "red" })).toThrow('only "green", "blue"');
+        updateField(group, { value: "green" });
         expect(group.places.map(({ dict }) => dict.name("AS") !== "Off")).toEqual([true, false]);
       }
     });

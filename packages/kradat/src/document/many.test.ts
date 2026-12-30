@@ -30,6 +30,7 @@ import { mergePdfs } from "./merge";
 import { addPage, removePage } from "./pages";
 import { redact } from "./redact";
 import { savePdf } from "./save";
+import { updatePdf } from "./update-pdf";
 
 const COLORS = ["#000", "#c00"] as const;
 
@@ -97,7 +98,7 @@ describe("many", () => {
   it("pages with numbers of their own", () => {
     const pdf = withPages(5000);
 
-    pdf.pageLabels = numbers(5000).map(from => ({ from, prefix: `${from}-` }));
+    updatePdf(pdf, { pageLabels: numbers(5000).map(from => ({ from, prefix: `${from}-` })) });
 
     for (let i = 0; i < 3000; i++) {
       addPage(pdf);
@@ -335,7 +336,7 @@ describe("many", () => {
     const links = getAnnotations(again.pages[0]) as PdfLink[];
 
     expect(links).toHaveLength(5000);
-    expect(links.every((link, i) => link.destination?.page === again.pages[i % 10])).toBe(true);
+    expect(links.every((link, i) => link.target?.page === again.pages[i % 10])).toBe(true);
   });
 
   it("areas of a page to redact", () => {

@@ -55,6 +55,7 @@ import type { PdfPage } from "./page";
 import { pageContent } from "./page-content";
 import { addPage, movePage, removePage } from "./pages";
 import { savePdf } from "./save";
+import { updatePdf } from "./update-pdf";
 
 const IMAGE = makeJpeg({ width: 30, height: 20, components: 3 });
 const SIZE = { width: 200, height: 100 };
@@ -1426,7 +1427,7 @@ describe("Tags of pages that are copied", () => {
   function chapters(name: string, count: number, language?: string): PdfDocument {
     const pdf = createPdf({ tagged: true });
 
-    pdf.language = language;
+    updatePdf(pdf, { language });
 
     for (let i = 1; i <= count; i++) {
       const page = addPage(pdf, { size: SIZE });
@@ -1605,7 +1606,7 @@ describe("Tags of pages that are copied", () => {
     const inLanguage = (language?: string) => {
       const pdf = plain(1);
 
-      pdf.language = language;
+      updatePdf(pdf, { language });
 
       return pdf;
     };
@@ -1628,7 +1629,7 @@ describe("Tags of pages that are copied", () => {
       const pdf = createPdf();
 
       addPage(pdf);
-      pdf.direction = direction;
+      updatePdf(pdf, { direction });
 
       return pdf;
     };
@@ -2158,7 +2159,7 @@ describe("Tags of pages that are copied", () => {
       [0, 1, 2, 3].map(i => `/A <</MCID ${i}>> BDC 0 0 9 9 re f EMC`).join(" "),
     );
 
-    source.language = "en";
+    updatePdf(source, { language: "en" });
 
     const pdf = mergePdfs([source]);
     const parts = kidsOf(element(pdf, "Document")).map(deref) as PdfDict[];

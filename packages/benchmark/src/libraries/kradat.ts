@@ -36,6 +36,7 @@ const {
   loadPdf,
   mergePdfs,
   savePdf,
+  updateInfo,
 } = {
   addPage: (pdf: any) => pdf.addPage(),
   createPdf: (options: any) => known.PdfDocument.create(options),
@@ -53,6 +54,8 @@ const {
   loadPdf: (file: any, options: any) => known.PdfDocument.load(file, options),
   mergePdfs: (files: any) => known.PdfDocument.merge(files),
   savePdf: (pdf: any) => pdf.save(),
+  // It was `pdf.info.title = …` until 0.4
+  updateInfo: (pdf: any, changes: any) => Object.assign(pdf.info, changes),
   ...known,
 } as typeof library;
 const { x, y, width: textWidth, lineHeight } = TEXT;
@@ -128,7 +131,7 @@ export const kradat: Library = {
     "Change the title of 100 pages": () => {
       const pdf = loadPdf(report());
 
-      pdf.info.title = TITLE;
+      updateInfo(pdf, { title: TITLE });
 
       return savePdf(pdf);
     },

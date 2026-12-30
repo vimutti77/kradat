@@ -1,9 +1,8 @@
 /** The numbers that viewers show for pages, such as "iv" or "A-3" (ISO 32000-1, 12.4.2). */
 
-import { type Reporter, reportValue, whatIs, wordOf, type Words } from "../syntax/errors";
+import type { Words } from "../syntax/errors";
 import { firstIndex } from "../syntax/name-tree";
 import { visitNumberTree, writeNumberTree } from "../syntax/number-tree";
-import { optionsOf } from "../syntax/options";
 import { PdfDict, PdfName, PdfString, toDict } from "../syntax/values";
 
 /** The same names as for the numbers of lists. After "z" comes "aa" here, and then "bb". */
@@ -22,12 +21,13 @@ export interface PageLabels {
   start?: number;
 }
 
-type Labels = Required<PageLabels>;
+export type Labels = Required<PageLabels>;
 
 /** The number of a single page */
 type PageNumber = Omit<Labels, "from" | "start"> & { number: number };
 
-const NAMES = {
+/** What files have for them (Table 159) */
+export const LABEL_STYLES = {
   Decimal: "D",
   LowerRoman: "r",
   UpperRoman: "R",
@@ -35,9 +35,9 @@ const NAMES = {
   UpperAlpha: "A",
   None: undefined,
 } satisfies Words<PageLabelStyle>;
-const isStyle = (style: string): style is PageLabelStyle => Object.hasOwn(NAMES, style);
+const isStyle = (style: string): style is PageLabelStyle => Object.hasOwn(LABEL_STYLES, style);
 const STYLES = new Map(
-  Object.entries(NAMES).flatMap(([style, name]) =>
+  Object.entries(LABEL_STYLES).flatMap(([style, name]) =>
     isStyle(style) ? [[name, style] as const] : [],
   ),
 );
@@ -81,59 +81,11 @@ export class PageNumbers {
     private readonly catalog: PdfDict,
     /** How many pages there are */
     private readonly count: () => number,
-    private readonly reporter: Reporter,
   ) {}
 
   /** All of them, in order. Empty if there is nothing to say about it. */
   get all(): Labels[] {
     return withFirst(this.existing());
-  }
-
-  set all(value: readonly PageLabels[]) {
-    if (!Array.isArray(value)) {
-      reportValue(
-        this.reporter,
-        `The numbers of pages are a list, and cannot be ${whatIs(value)}`,
-        ". They stay as they were",
-      );
-
-      return;
-    }
-
-    const labels = new Map<number, Labels>();
-    const report = (message: string, outcome: string) =>
-      reportValue(this.reporter, message, outcome);
-
-    for (const item of value) {
-      const { from, style, prefix = "", start = 1 } = optionsOf(item, this.reporter);
-
-      if (!Number.isInteger(from) || from < 0 || from >= this.count()) {
-        report(
-          `There is no page ${from} to number from. Add the pages before you number them`,
-          ". The others have their numbers",
-        );
-        continue;
-      }
-
-      if (labels.has(from)) {
-        report(`Page ${from} can only be numbered in one way`, ". It is the first one");
-        continue;
-      }
-
-      const own: Labels = {
-        ...{ from, prefix, start },
-        style: wordOf(NAMES, style, "style of page numbers", this.reporter) ?? "Decimal",
-      };
-
-      if (!Number.isInteger(start) || start < 1) {
-        report(`Numbers of pages start at 1 or later, not at ${start}`, ". They start at 1");
-        own.start = 1;
-      }
-
-      labels.set(from, own);
-    }
-
-    this.write([...labels.values()].toSorted((a, b) => a.from - b.from));
   }
 
   /**
@@ -274,8 +226,8 @@ export class PageNumbers {
     this.write([...labels.values()].toSorted((a, b) => a.from - b.from));
   }
 
-  /** They have to be in order. */
-  private write(labels: Labels[]): void {
+  /** Number them anew. They have to be in order. */
+  write(labels: Labels[]): void {
     const entries = withFirst(labels).map(own => [own.from, dictOf(own)] as const);
 
     this.catalog.set("PageLabels", entries.length > 0 ? writeNumberTree(entries) : undefined);
@@ -304,7 +256,7 @@ const labelsFrom = (from: number, dict: PdfDict): Labels => ({
 });
 
 function dictOf({ style, prefix, start }: Labels): PdfDict {
-  const name = NAMES[style];
+  const name = LABEL_STYLES[style];
 
   return new PdfDict({
     S: name ? PdfName.of(name) : undefined,

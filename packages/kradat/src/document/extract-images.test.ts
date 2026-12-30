@@ -15,6 +15,7 @@ import { loadPdf } from "./load";
 import type { PdfPage } from "./page";
 import { addPage } from "./pages";
 import { savePdf } from "./save";
+import { updatePage } from "./update-page";
 
 const name = (text: string): PdfName => PdfName.of(text);
 const dict = (entries: DictEntries): PdfDict => new PdfDict(entries);
@@ -123,7 +124,7 @@ describe("Images of a page", () => {
   it("are where people see them if the page is turned", () => {
     const page = pageOf("20 0 0 10 0 0 cm /A Do");
 
-    page.rotation = 90;
+    updatePage(page, { rotation: 90 });
 
     // The bottom left corner of the content is the top left one now
     expect(rounded(extractImages(page)[0].box)).toEqual([0, 0, 10, 20]);

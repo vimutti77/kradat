@@ -6,6 +6,7 @@ import { describe, expect, it } from "bun:test";
 import { addTextField } from "../forms/add-field";
 import { flattenForm } from "../forms/flatten-form";
 import { getTextField } from "../forms/get-fields";
+import { updateField } from "../forms/update-field";
 import { deref, type PdfDict, PdfStream } from "../syntax/values";
 import { extractText } from "../text/extract-text";
 import { addPagesFrom } from "./add-pages-from";
@@ -184,7 +185,7 @@ describe("What documents have in common", () => {
 
     // That of an open document is not compressed yet
     expect(new Set(looks().slice(1)).size).toBe(1);
-    getTextField(pdf, "name").value = "Ben";
+    updateField(getTextField(pdf, "name"), { value: "Ben" });
     flattenForm(pdf);
     expect(pdf.pages.map(page => extractText(page).text)).toEqual(["Ben", "Anna", "Anna"]);
   });

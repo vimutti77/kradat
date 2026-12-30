@@ -3,17 +3,14 @@ import { type Color, colorFrom } from "../graphics/color";
 import { type Box, boxFromArray, type Point } from "../graphics/matrix";
 import { parseDate } from "../syntax/date";
 import { PdfError, reportValue } from "../syntax/errors";
-import { canSet } from "../syntax/options";
 import { deref, PdfDict, PdfRef, PdfString, type PdfValue, toDict } from "../syntax/values";
 import { type Quad, quadsOf } from "../text/page-text";
 import { HIDDEN, NO_VIEW } from "./appearance";
 import { attachmentOf, type PdfAttachment } from "./attached-file";
 import { readGivenLook } from "./default-appearance";
-import type { Destination } from "./destination";
 import { type MarkupStyle } from "./markup";
 import { innerBoxOf, lookOf } from "./shapes";
-import { destinationOf, urlOf } from "./target";
-import { redrawTextBox } from "./text-box";
+import { type LinkTarget, targetIn } from "./target";
 
 /** What an annotation is. The names are those of PDF files (ISO 32000-1, table 169) */
 export type AnnotationType =
@@ -115,49 +112,9 @@ export class PdfAnnotation {
     return this.dict.text("Contents");
   }
 
-  set contents(value: string | undefined) {
-    const { context } = this.page;
-
-    if (!canSet(value, "text or nothing", "contents of a comment", context)) {
-      return;
-    }
-
-    this.checkThere();
-
-    // What was read can be written back, also if that is a text box that no font here can write
-    if (value === this.contents) {
-      return;
-    }
-
-    // Its text is on the page as well. This is first, so that nothing changes if there is an error
-    if (this.type === "FreeText") {
-      (this.redraw ?? context.redrawTextBox)?.(this, value ?? "");
-    }
-
-    this.dict.set("Contents", value === undefined ? undefined : PdfString.ofText(value));
-    // The same text with its formatting, which viewers would go on to show
-    this.dict.delete("RC");
-    this.touch();
-  }
-
   /** Who wrote it. */
   get author(): string | undefined {
     return this.dict.text("T");
-  }
-
-  set author(value: string | undefined) {
-    if (!canSet(value, "text or nothing", "author of a comment", this.page.context)) {
-      return;
-    }
-
-    this.checkThere();
-
-    if (value === this.author) {
-      return;
-    }
-
-    this.dict.set("T", value === undefined ? undefined : PdfString.ofText(value));
-    this.touch();
   }
 
   /** When it was made, if the file says so. */
@@ -198,16 +155,7 @@ export class PdfAnnotation {
 
   /** Whether viewers show it. */
   get visible(): boolean {
-    return (this.flags & (HIDDEN | NO_VIEW)) === 0;
-  }
-
-  set visible(value: boolean) {
-    if (!canSet(value, "no text", "visible of a comment", this.page.context)) {
-      return;
-    }
-
-    this.checkThere();
-    this.dict.set("F", value ? this.flags & ~(HIDDEN | NO_VIEW) : this.flags | HIDDEN);
+    return ((this.dict.number("F") ?? 0) & (HIDDEN | NO_VIEW)) === 0;
   }
 
   /** The comment that this one is an answer to. */
@@ -229,43 +177,14 @@ export class PdfAnnotation {
     return file?.has("EF") ? attachmentOf(file, this.page.context, undefined) : undefined;
   }
 
-  /** The web address that it leads to, if it is a link to one. */
-  get url(): string | undefined {
-    return this.type === "Link" ? urlOf(this.dict) : undefined;
-  }
-
-  /** Where it leads to in this document, if it is a link to that. */
-  get destination(): Readonly<Destination> | undefined {
-    const { objects, list } = this.page.context;
-    const catalog = this.type === "Link" ? objects.trailer.dict("Root") : undefined;
-
-    return catalog && destinationOf(this.dict, catalog, list);
+  /** Where it leads to, if it is a link: a `page` with the rest of a place, or a `url`. */
+  get target(): Readonly<LinkTarget> | undefined {
+    return this.type === "Link" ? targetIn(this.dict, this.page.context) : undefined;
   }
 
   /** @internal */
   get opacity(): number {
     return Math.min(1, Math.max(0, this.dict.number("CA") ?? 1));
-  }
-
-  /** @internal Tell that nobody will see a change, because the annotation or its page was removed. */
-  checkThere(): void {
-    const { page, dict } = this;
-
-    if (page.isRemoved || !annotationOf(page, dict)) {
-      reportValue(
-        page.context,
-        `The ${this.type} is not on a page of the document`,
-        ". Nobody will see the change",
-      );
-    }
-  }
-
-  private get flags(): number {
-    return this.dict.number("F") ?? 0;
-  }
-
-  private touch(): void {
-    this.dict.set("M", PdfString.ofDate(new Date()));
   }
 }
 
@@ -351,12 +270,8 @@ const answeredBy = (dict: PdfDict): PdfDict | undefined =>
   dict.name("RT") === "Group" ? undefined : dict.dict("IRT");
 
 /** Links and comments on a page. Form fields are not among them: get them with `getFields()`. */
-export function getAnnotations(page: PdfPage): PdfAnnotation[] {
-  // Only for those who can change them, because it takes all that draws text
-  page.context.redrawTextBox = redrawTextBox;
-
-  return annotationsWhere(page, () => true);
-}
+export const getAnnotations = (page: PdfPage): PdfAnnotation[] =>
+  annotationsWhere(page, () => true);
 
 /**
  * Remove an annotation from its page, with the answers to it. Nothing happens if it is not there anymore.

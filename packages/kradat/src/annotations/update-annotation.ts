@@ -1,0 +1,116 @@
+import { reportValue } from "../syntax/errors";
+import { type ChangeKind, changesOf } from "../syntax/options";
+import { PdfString } from "../syntax/values";
+import { annotationOf, type PdfAnnotation } from "./annotation";
+import { HIDDEN, NO_VIEW } from "./appearance";
+import { type LinkTarget, prepareTarget, urlOf } from "./target";
+import { redrawTextBox } from "./text-box";
+
+/** What to change of a link or a comment. What you leave out stays as it is. */
+export interface AnnotationChanges {
+  /**
+   * The text of a comment, or a description of anything else. A text box shows it. With `null`, there is none
+   */
+  contents?: string | null | undefined;
+  /** Who wrote it. With `null`, nobody is named */
+  author?: string | null | undefined;
+  /** Whether viewers show it */
+  visible?: boolean | undefined;
+  /** Where a link leads to: a web address as `{ url }`, or a `page` with the rest of a place. Only links have it */
+  target?: LinkTarget | undefined;
+}
+
+const AS_BEFORE = ". It stays as it was";
+
+const KINDS: { readonly [name in keyof AnnotationChanges]-?: ChangeKind } = {
+  contents: "text or nothing",
+  author: "text or nothing",
+  visible: "no text",
+  target: "any",
+};
+
+/**
+ * Change a link or a comment. What you leave out stays as it is, and `null` takes something away.
+ *
+ * @param annotation Such as one of `getAnnotations()`, or what `addNote()` has given
+ *
+ * @example
+ * k.updateAnnotation(link, { target: { url: "https://example.com" } });
+ */
+export function updateAnnotation(annotation: PdfAnnotation, changes: AnnotationChanges): void {
+  const { dict, page, type } = annotation;
+  const { context } = page;
+  const { contents, author, visible, target } = changesOf(changes, KINDS, `a ${type}`, context);
+  const setTarget = target && prepareLink(annotation, target);
+
+  if ([contents, author, visible, setTarget].every(change => change === undefined)) {
+    return;
+  }
+
+  checkThere(annotation);
+
+  let isTouched = false;
+
+  // What was read can be written back, also if that is a text box that no font here can write
+  if (contents !== undefined && (contents ?? undefined) !== annotation.contents) {
+    // Its text is on the page as well. This is first, so that nothing changes if there is an error
+    if (type === "FreeText") {
+      (annotation.redraw ?? redrawTextBox)(annotation, contents ?? "");
+    }
+
+    dict.set("Contents", contents === null ? undefined : PdfString.ofText(contents));
+    // The same text with its formatting, which viewers would go on to show
+    dict.delete("RC");
+    isTouched = true;
+  }
+
+  if (author !== undefined && (author ?? undefined) !== annotation.author) {
+    dict.set("T", author === null ? undefined : PdfString.ofText(author));
+    isTouched = true;
+  }
+
+  if (visible !== undefined) {
+    const flags = dict.number("F") ?? 0;
+
+    dict.set("F", visible ? flags & ~(HIDDEN | NO_VIEW) : flags | HIDDEN);
+  }
+
+  if (setTarget) {
+    const before = urlOf(dict);
+
+    setTarget(dict);
+
+    // It says the address to screen readers, as `addLink()` has written it
+    if (contents === undefined && before !== undefined && annotation.contents === before) {
+      const url = urlOf(dict);
+
+      dict.set("Contents", url === undefined ? undefined : PdfString.ofText(url));
+    }
+  }
+
+  if (isTouched) {
+    dict.set("M", PdfString.ofDate(new Date()));
+  }
+}
+
+/** Get what lets a link lead to somewhere else. Undefined for what is no link, or no place. */
+function prepareLink({ type, page }: PdfAnnotation, target: LinkTarget) {
+  if (type === "Link") {
+    return prepareTarget(target, page.context, AS_BEFORE);
+  }
+
+  reportValue(page.context, `Only a link can lead to somewhere, not a ${type}`, AS_BEFORE);
+
+  return undefined;
+}
+
+/** Tell that nobody will see a change, because the annotation or its page was removed. */
+function checkThere({ dict, page, type }: PdfAnnotation): void {
+  if (page.isRemoved || !annotationOf(page, dict)) {
+    reportValue(
+      page.context,
+      `The ${type} is not on a page of the document`,
+      ". Nobody will see the change",
+    );
+  }
+}

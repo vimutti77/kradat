@@ -1,11 +1,6 @@
 /** The public API of kradat. */
 
-export {
-  addLink,
-  type AddLinkOptions,
-  type LinkOnPage,
-  setLinkTarget,
-} from "./annotations/add-link";
+export { addLink, type AddLinkOptions, type LinkOnPage } from "./annotations/add-link";
 export type { AnnotationOptions } from "./annotations/add-annotation";
 export {
   addFileAnnotation,
@@ -43,6 +38,7 @@ export {
   type PdfTextMarkup,
   removeAnnotation,
 } from "./annotations/annotation";
+export { type AnnotationChanges, updateAnnotation } from "./annotations/update-annotation";
 export { flattenAnnotation, flattenAnnotations } from "./annotations/flatten-annotations";
 export type {
   AddAttachmentOptions,
@@ -62,12 +58,13 @@ export {
   removeAttachment,
 } from "./document/attachments";
 export type { PdfInfo } from "./document/info";
+export { type InfoChanges, updateInfo } from "./document/update-info";
 export {
   getInfoEntry,
   type InfoEntry,
   getXmpProperties,
   setInfoEntry,
-  setXmpProperties,
+  updateXmpProperties,
 } from "./document/info-entries";
 export type { PropertySet, XmpValue } from "./document/xmp";
 export { flattenLayers, type FlattenLayersOptions } from "./document/flatten-layers";
@@ -76,21 +73,26 @@ export {
   getLayer,
   getLayers,
   type AddLayerOptions,
+  type LayerChanges,
   type PdfLayer,
+  updateLayer,
 } from "./document/layers";
 export { type AreaOnPage, redact, type RedactOptions } from "./document/redact";
 export {
   addBookmark,
   type AddBookmarkOptions,
+  type BookmarkChanges,
   getBookmarks,
   type PdfBookmark,
   removeBookmark,
-  setBookmarkTarget,
+  updateBookmark,
 } from "./document/bookmarks";
 export type { PdfPage, Rotation } from "./document/page";
+export { type PageChanges, updatePage } from "./document/update-page";
 export type { PageLabels, PageLabelStyle } from "./document/page-labels";
 export { inch, mm, type PageSize, type PageSizeName } from "./document/page-size";
 export type { PdfDocument, Protection } from "./document/document";
+export { type PdfChanges, updatePdf } from "./document/update-pdf";
 export { createPdf, type CreatePdfOptions } from "./document/create";
 export { type LoadPdfOptions, loadPdf } from "./document/load";
 export {
@@ -131,7 +133,7 @@ export {
   addSignatureField,
   addTextField,
 } from "./forms/add-field";
-export { setButtonAction, setFieldStamp, setFieldStyle } from "./forms/field-look";
+export { type FieldChanges, type FieldType, updateField } from "./forms/update-field";
 export {
   addFieldPlace,
   type AddFieldPlaceOptions,

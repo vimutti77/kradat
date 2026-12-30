@@ -27,7 +27,7 @@ import {
   addStampAnnotation,
   addTextBoxAnnotation,
 } from "./add-comments";
-import { addLink, setLinkTarget } from "./add-link";
+import { addLink } from "./add-link";
 import {
   addEllipseAnnotation,
   addInkAnnotation,
@@ -45,6 +45,7 @@ import {
   removeAnnotation,
 } from "./annotation";
 import { flattenAnnotation, flattenAnnotations } from "./flatten-annotations";
+import { updateAnnotation } from "./update-annotation";
 
 /** A page of 200 × 100 with annotations, which are the objects from 10 on */
 function withAnnotations(
@@ -153,15 +154,15 @@ describe("reading annotations", () => {
     const links = getAnnotations(pdf.pages[0]) as PdfLink[];
     const [page] = pdf.pages;
 
-    expect(links.map(({ url }) => url)).toEqual([
+    expect(links.map(({ target }) => target?.url)).toEqual([
       "https://example.com/",
       undefined,
       undefined,
       undefined,
     ]);
-    expect(links[1].destination).toEqual({ page, x: 0, y: 30 });
-    expect(links[2].destination).toEqual({ page, fit: "Fit" });
-    expect(links[3].destination).toBeUndefined();
+    expect(links[1].target).toEqual({ page, x: 0, y: 30 });
+    expect(links[2].target).toEqual({ page, fit: "Fit" });
+    expect(links[3].target).toBeUndefined();
   });
 
   it("finds the corners of marked text in any order", () => {
@@ -200,17 +201,16 @@ describe("adding annotations", () => {
       target: { page, y: 40 },
     });
 
-    expect(web.url).toBe("https://example.com/");
+    expect(web.target).toEqual({ url: "https://example.com/" });
     expect(web.dict.numbers("Rect")).toEqual([10, 70, 60, 90]);
     // Viewers draw a frame if this is missing
     expect(web.dict.numbers("Border")).toEqual([0, 0, 0]);
-    expect(place.destination).toEqual({ page, y: 40 });
+    expect(place.target).toEqual({ page, y: 40 });
     expect(getAnnotations(page).length).toBe(2);
 
-    setLinkTarget(place, { url: "https://example.org/" });
+    updateAnnotation(place, { target: { url: "https://example.org/" } });
 
-    expect(place.destination).toBeUndefined();
-    expect(place.url).toBe("https://example.org/");
+    expect(place.target).toEqual({ url: "https://example.org/" });
   });
 
   // Screen readers went on to say the old one
@@ -221,10 +221,12 @@ describe("adding annotations", () => {
       addLink(page, { area, target: { url: "https://example.com/" } }),
     );
 
-    own.contents = "Our shop";
-    [link, own].forEach(item => setLinkTarget(item, { url: "https://example.org/" }));
+    updateAnnotation(own, { contents: "Our shop" });
+    [link, own].forEach(item =>
+      updateAnnotation(item, { target: { url: "https://example.org/" } }),
+    );
     expect([link.contents, own.contents]).toEqual(["https://example.org/", "Our shop"]);
-    [link, own].forEach(item => setLinkTarget(item, { page }));
+    [link, own].forEach(item => updateAnnotation(item, { target: { page } }));
     expect([link.contents, own.contents]).toEqual([undefined, "Our shop"]);
   });
 
@@ -237,9 +239,11 @@ describe("adding annotations", () => {
     addLink(page, { area, target: { url: "https://old.example" } });
     addLink(page, { area, target: { page, y: 40 } });
     addNote(page, { x: 1, y: 1, contents: "Hi" });
-    getAnnotations(page).forEach(item => setLinkTarget(item, { url: "https://example.com" }));
+    getAnnotations(page).forEach(item =>
+      updateAnnotation(item, { target: { url: "https://example.com" } }),
+    );
     expect(told).toEqual(["Only a link can lead to somewhere, not a Text"]);
-    expect(getAnnotations(page).map(({ url, destination }) => url ?? destination)).toEqual([
+    expect(getAnnotations(page).map(({ target }) => target?.url)).toEqual([
       ...["https://example.com", "https://example.com", undefined],
     ]);
     expect(getAnnotations(page)[2].dict.has("A")).toBe(false);
@@ -416,7 +420,7 @@ describe("text boxes", () => {
       const page = addPage(pdf, { rotation });
       const own = addTextBoxAnnotation(page, { text: "Hello", ...PLACE }, LOOK);
 
-      own.contents = "World";
+      updateAnnotation(own, { contents: "World" });
       expect(own.contents).toBe("World");
 
       const again = loadPdf(savePdf(pdf));
@@ -426,7 +430,7 @@ describe("text boxes", () => {
       expect(look).toContain("1 0 0 RG");
       expect(look).toContain("0 0 1 rg");
 
-      only(again).contents = "Other";
+      updateAnnotation(only(again), { contents: "Other" });
       expect(drawnIn(again)).toBe("Other");
       expect(drawnIn(pdf)).toBe("World");
     }
@@ -442,7 +446,7 @@ describe("text boxes", () => {
     const again = loadPdf(savePdf(pdf), { onError: error => told.push(error.message) });
     const box = only(again);
 
-    box.contents = "มะลิ";
+    updateAnnotation(box, { contents: "มะลิ" });
     expect(told).toHaveLength(1);
     expect(told[0]).toContain("Helvetica has no glyph for ม");
     expect([box.contents, drawnIn(again)]).toEqual(["มะลิ", "มะลิ"]);
@@ -450,8 +454,8 @@ describe("text boxes", () => {
     // Nothing changes if somebody stops there
     const [own, other] = [pdf, loadPdf(savePdf(pdf))].map(only);
 
-    expect(() => (own.contents = "มะลิ")).toThrow("has no glyph");
-    expect(() => (other.contents = "มะลิ")).toThrow("has no glyph");
+    expect(() => updateAnnotation(own, { contents: "มะลิ" })).toThrow("has no glyph");
+    expect(() => updateAnnotation(other, { contents: "มะลิ" })).toThrow("has no glyph");
     expect([own.contents, other.contents]).toEqual(["Hello", "Hello"]);
   });
 
@@ -474,7 +478,7 @@ describe("text boxes", () => {
 
     const again = loadPdf(savePdf(pdf), { onWarning: ({ message }) => told.push(message) });
 
-    only(again).contents = "ก One";
+    updateAnnotation(only(again), { contents: "ก One" });
     expect(told).toEqual([]);
     expect(drawnIn(again)).toBe("ก One");
   });
@@ -491,8 +495,8 @@ describe("text boxes", () => {
     });
 
     // Also if it changes twice before the file is written
-    only(pdf).contents = "Bye";
-    only(pdf).contents = "Hi";
+    updateAnnotation(only(pdf), { contents: "Bye" });
+    updateAnnotation(only(pdf), { contents: "Hi" });
     savePdf(pdf);
     expect(textOf(decodeStream(only(pdf).dict.dict("AP")!.stream("N")!).data)).toContain(
       "0 0 1 RG",
@@ -506,10 +510,10 @@ describe("text boxes", () => {
     ]);
     const box = only(pdf);
 
-    box.contents = "สว";
-    box.author = "Ann";
+    updateAnnotation(box, { contents: "สว" });
+    updateAnnotation(box, { author: "Ann" });
     expect(["RC", "M"].map(key => box.dict.text(key))).toEqual(["bold", "old"]);
-    box.author = "Bea";
+    updateAnnotation(box, { author: "Bea" });
     expect(box.dict.text("M")).not.toBe("old");
   });
 
@@ -539,9 +543,9 @@ describe("text boxes", () => {
     };
 
     expect(bold.dict.text("DA")).toContain("/TiBo 12 Tf");
-    thai.contents = "ขก";
-    thai.contents = "ขน";
-    bold.contents = "Two";
+    updateAnnotation(thai, { contents: "ขก" });
+    updateAnnotation(thai, { contents: "ขน" });
+    updateAnnotation(bold, { contents: "Two" });
     savePdf(again);
 
     for (const { dict } of [thai, bold]) {
@@ -552,7 +556,7 @@ describe("text boxes", () => {
     expect(told).toEqual([]);
 
     // The font has none of these letters
-    thai.contents = "No";
+    updateAnnotation(thai, { contents: "No" });
     expect(told).toEqual([
       "A text box has another font now, because the one in the file does not have all letters for it",
     ]);
@@ -566,20 +570,22 @@ describe("text boxes", () => {
     const text = ["One ", { text: "two", font: "Helvetica-Bold" }] as const;
     const box = addTextBoxAnnotation(addPage(pdf), { text, ...PLACE });
 
-    box.contents = "One two";
+    updateAnnotation(box, { contents: "One two" });
     expect(told).toEqual([]);
-    box.contents = "Two one";
+    updateAnnotation(box, { contents: "Two one" });
     expect(told).toEqual([
       "All words of a text box have the same look now, because nobody can say which of the new ones had another one",
     ]);
-    box.contents = "One";
+    updateAnnotation(box, { contents: "One" });
     expect(told).toHaveLength(1);
 
-    only(loadPdf(savePdf(pdf), listeners)).contents = "Two";
+    updateAnnotation(only(loadPdf(savePdf(pdf), listeners)), { contents: "Two" });
     expect(told).toHaveLength(1);
 
     addTextBoxAnnotation(pdf.pages[0], { text, ...PLACE });
-    getAnnotations(loadPdf(savePdf(pdf), listeners).pages[0])[1].contents = "Two";
+    updateAnnotation(getAnnotations(loadPdf(savePdf(pdf), listeners).pages[0])[1], {
+      contents: "Two",
+    });
     expect(told).toHaveLength(2);
   });
 
@@ -593,20 +599,22 @@ describe("text boxes", () => {
     const before = box.box;
 
     // Nobody said how large it is
-    box.contents = long;
+    updateAnnotation(box, { contents: long });
     expect(box.box.width).toBeGreaterThan(before.width);
     expect(rounded({ ...box.box, width: 0 })).toEqual(rounded({ ...before, width: 0 }));
     expect(told).toEqual([]);
 
-    addTextBoxAnnotation(page, { text: "Hello", ...PLACE }, { width: 45, height: 25 }).contents =
-      long;
+    updateAnnotation(
+      addTextBoxAnnotation(page, { text: "Hello", ...PLACE }, { width: 45, height: 25 }),
+      { contents: long },
+    );
     expect(told).toHaveLength(1);
     addTextBoxAnnotation(page, { text: long, ...PLACE }, { width: 40, height: 20 });
     expect(told).toHaveLength(2);
 
     const again = loadPdf(savePdf(pdf), listeners);
 
-    getAnnotations(again.pages[0])[1].contents = `${long}, and longer`;
+    updateAnnotation(getAnnotations(again.pages[0])[1], { contents: `${long}, and longer` });
     expect(told).toHaveLength(3);
     expect(told[2]).toBe(
       "A text box is too small for its text, so that viewers do not show the end",
@@ -1072,8 +1080,8 @@ describe("changing annotations", () => {
       withAnnotations(["/Subtype/Text/Rect[0 0 9 9]/Contents(Old)/RC(<p>Old</p>)"]),
     );
 
-    annotation.contents = "ใหม่";
-    annotation.author = "Mali";
+    updateAnnotation(annotation, { contents: "ใหม่" });
+    updateAnnotation(annotation, { author: "Mali" });
 
     expect(annotation.contents).toBe("ใหม่");
     expect(annotation.author).toBe("Mali");
@@ -1085,9 +1093,9 @@ describe("changing annotations", () => {
     const annotation = only(withAnnotations(["/Subtype/Text/Rect[0 0 9 9]/F 36"]));
 
     expect(annotation.visible).toBe(false);
-    annotation.visible = true;
+    updateAnnotation(annotation, { visible: true });
     expect(annotation.dict.number("F")).toBe(4);
-    annotation.visible = false;
+    updateAnnotation(annotation, { visible: false });
     expect(annotation.visible).toBe(false);
   });
 
@@ -1597,8 +1605,12 @@ describe("text in an area", () => {
 it("writes the addresses of bookmarks in ASCII", () => {
   // They were written as UTF-16, which viewers do not expect in an address
   const pdf = createPdf();
-  const { dict, url } = addBookmark(pdf, "Map", { url: "https://example.com/แผนที่" });
+  const { dict, target } = addBookmark(pdf, "Map", {
+    target: { url: "https://example.com/แผนที่" },
+  });
 
-  expect(url).toBe("https://example.com/%E0%B9%81%E0%B8%9C%E0%B8%99%E0%B8%97%E0%B8%B5%E0%B9%88");
+  expect(target?.url).toBe(
+    "https://example.com/%E0%B9%81%E0%B8%9C%E0%B8%99%E0%B8%97%E0%B8%B5%E0%B9%88",
+  );
   expect(dict.dict("A")).toBeInstanceOf(PdfDict);
 });

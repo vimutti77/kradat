@@ -175,7 +175,7 @@ k.drawText(
 Without a `direction`, the first letter of each paragraph decides. Without a `width`, `x` is on the left also here:
 with `align: "right"`, it is where the text begins.
 
-If most of the document goes from right to left, say so with `pdf.direction = "rtl"`. Viewers then show two pages side
+If most of the document goes from right to left, say so with `updatePdf(pdf, { direction: "rtl" })`. Viewers then show two pages side
 by side in that order, and Chrome copies the words in the right order.
 
 ### Letters that are missing
@@ -526,7 +526,7 @@ import * as k from "kradat";
 const prices = k.getLayer(pdf, "Prices");
 
 if (prices) {
-  prices.visible = false;
+  k.updateLayer(prices, { visible: false });
 }
 
 k.flattenLayers(pdf);

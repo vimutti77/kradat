@@ -64,8 +64,7 @@ export function createPdf(options: CreatePdfOptions = {}): PdfDocument {
 
   const pdf = new PdfDocument(new DocumentContext(objects, others));
 
-  pdf.info.producer = "kradat";
-  pdf.info.created = new Date();
+  pdf.info.write({ Producer: "kradat", CreationDate: new Date() });
 
   return pdf;
 }

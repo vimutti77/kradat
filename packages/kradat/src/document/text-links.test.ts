@@ -2,9 +2,10 @@ import { makeTrueType, textOf } from "@kradat/test-utils";
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 
 import { addStampAnnotation, addTextBoxAnnotation } from "../annotations/add-comments";
-import { addLink, setLinkTarget } from "../annotations/add-link";
+import { addLink } from "../annotations/add-link";
 import { getAnnotations, type PdfLink } from "../annotations/annotation";
 import type { LinkTarget } from "../annotations/target";
+import { updateAnnotation } from "../annotations/update-annotation";
 import { type Font, loadFont } from "../fonts/font";
 import { addButton } from "../forms/add-field";
 import type { Canvas } from "../graphics/canvas";
@@ -20,13 +21,14 @@ import { deref, PdfDict } from "../syntax/values";
 import { extractText } from "../text/extract-text";
 import { extractTextIn } from "../text/page-text";
 import { addPagesFrom } from "./add-pages-from";
-import { addBookmark, getBookmarks, setBookmarkTarget } from "./bookmarks";
+import { addBookmark, getBookmarks, updateBookmark } from "./bookmarks";
 import { createPdf, type CreatePdfOptions } from "./create";
 import { addLayer, getLayer } from "./layers";
 import { loadPdf } from "./load";
 import type { PdfPage } from "./page";
 import { addPage } from "./pages";
 import { savePdf } from "./save";
+import { updatePage } from "./update-page";
 
 /** All letters are half as wide as high */
 const fontOf = (chars: string): Font =>
@@ -53,7 +55,7 @@ describe("Links in text", () => {
     const [first] = getAnnotations(page);
 
     expect(boxesOn(page)).toEqual([[30, 20, 15, 10]]);
-    expect(first.url).toBe(link.url);
+    expect(first.target?.url).toBe(link.url);
     expect(extractTextIn(extractText(page), first.box)).toBe("abc");
   });
 
@@ -66,7 +68,7 @@ describe("Links in text", () => {
     const [first] = getAnnotations(loadPdf(savePdf(pdf)).pages[0]);
 
     expect(rounded(first.box)).toEqual([10, 20, 15, 10]);
-    expect(first.destination?.page.width).toBe(other.width);
+    expect(first.target?.page?.width).toBe(other.width);
   });
 
   it("have an area for each line, without what is between them", () => {
@@ -131,7 +133,7 @@ describe("Links in text", () => {
   it("are where people see the text if the page is turned", () => {
     const page = newPage();
 
-    page.rotation = 90;
+    updatePage(page, { rotation: 90 });
     drawText(page, { text: [linked("ab")], x: 10, y: 20 }, style);
 
     expect(boxesOn(page)).toEqual([[10, 20, 10, 10]]);
@@ -508,7 +510,7 @@ describe("Links to what is no place", () => {
         () => drawTable(page, { rows: [[{ text: "ab", link: wrong }]], x: 0, y: 0 }),
         () => addLink(page, { area: box, target: wrong }),
         () => addLink(page, { area: box, target: undefined as unknown as LinkTarget }),
-        () => addBookmark(pdf, "ab", { page: 1 as unknown as PdfPage }),
+        () => addBookmark(pdf, "ab", { target: { page: 1 as unknown as PdfPage } }),
       ];
 
       for (const [i, call] of calls.entries()) {
@@ -562,13 +564,13 @@ describe("Links to what is no place", () => {
     const pdf = createPdf();
     const page = addPage(pdf);
     const first = addLink(page, { area: { x: 1, y: 2, width: 3, height: 4 }, target: link });
-    const bookmark = addBookmark(pdf, "ab", { url: link.url });
+    const bookmark = addBookmark(pdf, "ab", { target: { url: link.url } });
     const wrong = 1 as unknown as PdfPage;
 
-    setLinkTarget(first, WRONG[0]);
-    setBookmarkTarget(bookmark, { page: wrong });
+    updateAnnotation(first, { target: WRONG[0] });
+    updateBookmark(bookmark, { target: { page: wrong } });
 
-    expect([first.url, bookmark.url]).toEqual([link.url, link.url]);
+    expect([first.target, bookmark.target]).toEqual([link, link]);
 
     // New ones lead nowhere
     const second = addLink(page, { area: { x: 1, y: 2, width: 3, height: 4 }, target: WRONG[0] });
@@ -580,12 +582,12 @@ describe("Links to what is no place", () => {
 
     const button = page.dict.array("Annots")?.map(deref).at(-1);
 
-    expect([second.url, second.destination]).toEqual([undefined, undefined]);
+    expect(second.target).toBeUndefined();
     expect(button instanceof PdfDict && [button.name("Subtype"), button.get("A")]).toEqual([
       "Widget",
       undefined,
     ]);
-    expect(addBookmark(pdf, "cd", { page: wrong }).destination).toBe(undefined);
+    expect(addBookmark(pdf, "cd", { target: { page: wrong } }).target).toBe(undefined);
     savePdf(pdf);
   });
 });

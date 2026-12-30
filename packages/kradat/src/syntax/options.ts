@@ -58,6 +58,9 @@ const NO_TEXTS: ReadonlySet<string> = new Set([
 const newNameOf = (name: string): string | undefined =>
   name === "size" ? "fontSize" : name === "bookmarks" ? "keepBookmarks" : undefined;
 
+const tellNewName = (name: string, newName: string, reporter: Reporter): void =>
+  reportValue(reporter, `"${name}" is called "${newName}" now`, ". It does nothing");
+
 /**
  * What a caller gave, without what is no value. Only `undefined` says that something is not given: with `null` or
  * an empty text, somebody meant something, and it is not there.
@@ -92,7 +95,7 @@ export function optionsOf<T extends object>(
     const newName = newNameOf(name);
 
     if (newName !== undefined && value !== undefined && special[name] !== "not renamed") {
-      reportValue(reporter, `"${name}" is called "${newName}" now`, ". It does nothing");
+      tellNewName(name, newName, reporter);
     }
 
     // This runs for each call, so what is right costs as little as it can
@@ -170,21 +173,57 @@ const isWritable = (value: unknown): value is { toString(): string } =>
   (typeof value !== "object" || "toString" in value) &&
   (typeof value !== "number" || Number.isFinite(value));
 
+/** What a value can be, or `any` for everything that is something. `no text` is for true and false: `"false"` is true */
+type ValueKind = "text" | "no text" | "any";
+
+/** The same for one that somebody changes. With `or nothing`, `null` takes it away */
+export type ChangeKind = ValueKind | `${ValueKind} or nothing`;
+
 /**
- * Whether a property can have this value. If not, that is told, and the property has to stay as it was.
+ * What to change of something, for functions such as `updatePage()`. What is `undefined` stays as it is, and so does what
+ * cannot be, which is told. Look at all of it with this before you change the first one: during development, nothing
+ * changes then if one of them is wrong.
  *
- * @param kind What it is, or `any` for everything that is something. `no text` is for true and false: `"false"` is true
+ * @param kinds What can be changed. What else is given counts for nothing, as in options
+ * @param of What it belongs to, such as "a page"
  */
-export function canSet(
-  given: unknown,
-  kind: "text" | "text or nothing" | "no text" | "any",
-  name: string,
+export function changesOf<T extends object>(
+  given: T,
+  kinds: { readonly [name in keyof T]-?: ChangeKind },
+  of: string,
   reporter: Reporter,
-): boolean {
+): T {
+  needKind(given, "object", `changes of ${of}`);
+
+  const changes: Partial<T> = {};
+
+  for (const name in given) {
+    const newName = newNameOf(name);
+
+    if (newName !== undefined && newName in kinds && given[name] !== undefined) {
+      tellNewName(name, newName, reporter);
+    }
+  }
+
+  for (const name in kinds) {
+    const value: unknown = given[name];
+    const [kind, orNothing] = kinds[name].split(" or ") as [ValueKind, "nothing"?];
+    const isNothing = value === null && orNothing !== undefined;
+
+    if (value !== undefined && (isNothing || canSet(value, kind, `${name} of ${of}`, reporter))) {
+      changes[name] = given[name];
+    }
+  }
+
+  return changes as T;
+}
+
+/** Whether something can have this value. If not, that is told, and it has to stay as it was. */
+export function canSet(given: unknown, kind: ValueKind, name: string, reporter: Reporter): boolean {
   const isRight =
-    kind === "any" || kind === "no text"
-      ? given !== null && given !== "" && (kind === "any" || typeof given !== "string")
-      : typeof given === "string" || (kind === "text or nothing" && given === undefined);
+    kind === "text"
+      ? typeof given === "string"
+      : given !== null && given !== "" && (kind === "any" || typeof given !== "string");
 
   if (!isRight) {
     reportValue(reporter, `The ${name} cannot be ${whatIs(given)}`, ". It stays as it was");

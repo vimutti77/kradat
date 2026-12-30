@@ -1,5 +1,6 @@
 /** What bookmarks and links lead to: a place, or a web address (ISO 32000-1, 12.3.2 and 12.6). */
 
+import type { DocumentContext } from "../document/context";
 import type { PdfPage } from "../document/page";
 import type { PageList } from "../document/page-list";
 import type { DrawingContext } from "../graphics/context";
@@ -20,8 +21,8 @@ type Context = Pick<DrawingContext, "objects" | "report" | "warn">;
 
 const NUMBERS = ["x", "y", "width", "height", "zoom"] as const;
 
-/** A place in the same document, or a web address. */
-export type LinkTarget = Destination | { url: string };
+/** A place in the same document, or a web address as `{ url }`. */
+export type LinkTarget = (Destination & { url?: undefined }) | { url: string; page?: undefined };
 
 const actionOf = (dict: PdfDict, type: string): PdfDict | undefined => {
   const action = dict.dict("A");
@@ -34,12 +35,19 @@ export const urlOf = (dict: PdfDict): string | undefined => actionOf(dict, "URI"
 const placeIn = (dict: PdfDict, catalog: PdfDict): PdfArray | undefined =>
   findDestination(dict.raw("Dest") ?? actionOf(dict, "GoTo")?.raw("D"), catalog);
 
-export function destinationOf(
+/** Where a link or a bookmark leads to. If a damaged file says both, viewers follow the address. */
+export function targetIn(
   dict: PdfDict,
-  catalog: PdfDict,
-  list: PageList,
-): Destination | undefined {
-  const place = placeIn(dict, catalog);
+  { objects, list }: Pick<DocumentContext, "objects" | "list">,
+): LinkTarget | undefined {
+  const url = urlOf(dict);
+
+  if (url !== undefined) {
+    return { url };
+  }
+
+  const catalog = objects.trailer.dict("Root");
+  const place = catalog && placeIn(dict, catalog);
 
   return place && readDestination(place, list);
 }
@@ -66,26 +74,35 @@ export function actionTo(
     return undefined;
   }
 
-  return "url" in usable
+  return usable.url !== undefined
     ? urlAction(usable.url)
     : new PdfDict({ S: PdfName.of("GoTo"), D: writePlace(usable, context) });
 }
 
-/** Let a link or a bookmark lead to a target. It stays as it is with what is no target. */
-export function setTarget(dict: PdfDict, target: LinkTarget, context: Context): void {
-  const usable = usableTarget(target, context);
+/**
+ * Get what lets a link or a bookmark lead to a target. Undefined for what is no target.
+ *
+ * @param outcome What happens then, to tell it
+ */
+export function prepareTarget(
+  target: LinkTarget,
+  context: Context,
+  outcome?: string,
+): ((dict: PdfDict) => void) | undefined {
+  const usable = usableTarget(target, context, outcome);
 
   if (!usable) {
-    return;
+    return undefined;
   }
 
-  if ("url" in usable) {
-    dict.set("A", urlAction(usable.url));
-    dict.delete("Dest");
-  } else {
-    dict.set("Dest", writePlace(usable, context));
-    dict.delete("A");
-  }
+  const { url } = usable;
+  const action = url === undefined ? undefined : urlAction(url);
+  const place = usable.url === undefined ? writePlace(usable, context) : undefined;
+
+  return dict => {
+    dict.set("A", action);
+    dict.set("Dest", place);
+  };
 }
 
 /** A target that is there. Undefined for others. */
@@ -96,7 +113,7 @@ function usableTarget(
 ): LinkTarget | undefined {
   const usable = targetOf(target, context, outcome);
 
-  if (!usable || "url" in usable) {
+  if (!usable || usable.url !== undefined) {
     return usable;
   }
 

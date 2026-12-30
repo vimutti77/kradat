@@ -6,7 +6,7 @@ import { describe, expect, it } from "bun:test";
 import { addFileAnnotation } from "../annotations/add-comments";
 import { addLink } from "../annotations/add-link";
 import { getAnnotations, type PdfLink } from "../annotations/annotation";
-import type { Destination } from "../annotations/destination";
+import type { LinkTarget } from "../annotations/target";
 import { addSignatureField, addTextField } from "../forms/add-field";
 import { getFields } from "../forms/get-fields";
 import { drawGroup } from "../graphics/draw-group";
@@ -21,17 +21,18 @@ import {
   getBookmarks,
   type PdfBookmark,
   removeBookmark,
-  setBookmarkTarget,
+  updateBookmark,
 } from "./bookmarks";
 import { createPdf, type CreatePdfOptions } from "./create";
 import type { PdfDocument } from "./document";
 import { drawPage } from "./draw-page";
-import { addLayer, getLayer, getLayers, type PdfLayer } from "./layers";
+import { addLayer, getLayer, getLayers, type PdfLayer, updateLayer } from "./layers";
 import { loadPdf } from "./load";
 import { extractPages, mergePdfs } from "./merge";
 import { pageContent } from "./page-content";
 import { addPage, movePage } from "./pages";
 import { savePdf } from "./save";
+import { updatePage } from "./update-page";
 
 const reload = (pdf: PdfDocument): PdfDocument => loadPdf(savePdf(pdf));
 
@@ -265,7 +266,7 @@ const titles = (list: readonly PdfBookmark[]): string =>
     .join(" ");
 
 describe("bookmarks", () => {
-  // It led to the page, and setBookmarkTarget() to the web address. Without its page, a place was nothing at all
+  // It led to the page, or to the web address after a change. Without its page, a place was nothing at all
   it("lead to one thing, and say what is none", () => {
     const told: string[] = [];
     const pdf = withPages(2, { onError: ({ message }) => told.push(message) });
@@ -273,35 +274,50 @@ describe("bookmarks", () => {
     const url = "https://example.com";
     const BOTH = "Nothing can lead to a web address and to a page at the same time";
     const NONE = "Not a place to lead to: it has to be like";
-    const wrong: Array<[options: object, message: string]> = [
+    const wrong: Array<[target: object, message: string]> = [
       [{ url, page }, BOTH],
       [{ y: 20, zoom: 2 }, NONE],
       [page, NONE],
     ];
 
-    for (const [options, message] of wrong) {
+    for (const [target, message] of wrong) {
       told.length = 0;
 
-      const bookmark = addBookmark(pdf, "One", options);
+      const bookmark = addBookmark(pdf, "One", { target: target as LinkTarget });
 
       expect(told).toHaveLength(1);
       expect(told[0]).toContain(message);
-      expect([bookmark.destination, bookmark.url]).toEqual([undefined, undefined]);
+      expect(bookmark.target).toBeUndefined();
     }
 
     told.length = 0;
 
-    const both = { url, page } as Destination;
+    const both = { url, page } as unknown as LinkTarget;
 
-    setBookmarkTarget(addBookmark(pdf, "Two"), both);
+    updateBookmark(addBookmark(pdf, "Two"), { target: both });
     expect(told).toEqual([BOTH]);
 
     // Only undefined says that something is not given
     told.length = 0;
-    expect(addBookmark(pdf, "Three", { page, url: undefined }).destination?.page).toBe(page);
-    expect(addBookmark(pdf, "Four", { page: undefined, url }).url).toBe(url);
-    expect(addBookmark(pdf, "Five", { bold: true }).destination).toBeUndefined();
+    expect(addBookmark(pdf, "Three", { target: { page, url: undefined } }).target?.page).toBe(page);
+    expect(addBookmark(pdf, "Four", { target: { page: undefined, url } }).target?.url).toBe(url);
+    expect(addBookmark(pdf, "Five", { bold: true }).target).toBeUndefined();
     expect(told).toEqual([]);
+  });
+
+  // TypeScript does not look at options that come in a variable, and the bookmark would lead to nowhere
+  it("say where their page belongs, if it is where version 0.4 had it", () => {
+    const told: string[] = [];
+    const pdf = withPages(1, { onError: ({ message }) => told.push(message) });
+    const [page] = pdf.pages;
+
+    addBookmark(pdf, "One", { page, y: 5 } as object);
+    addBookmark(pdf, "Two", { url: "https://example.com" } as object);
+    addBookmark(pdf, "Three", { page: undefined } as object);
+    expect(told).toEqual([
+      'The "page" of a bookmark belongs in its "target", such as { target: { page } }',
+      'The "url" of a bookmark belongs in its "target", such as { target: { url } }',
+    ]);
   });
 
   it("cannot lead to pages of other documents", () => {
@@ -310,7 +326,7 @@ describe("bookmarks", () => {
     const foreign = addPage(createPdf());
 
     // It was an error only when the document was saved, without a word about where it comes from
-    expect(() => addBookmark(pdf, "Page", { page: foreign })).toThrow("leads to");
+    expect(() => addBookmark(pdf, "Page", { target: { page: foreign } })).toThrow("leads to");
     expect(() =>
       addLink(page, { area: { x: 0, y: 0, width: 9, height: 9 }, target: { page: foreign } }),
     ).toThrow("leads to");
@@ -331,25 +347,24 @@ describe("bookmarks", () => {
     const pdf = withPages(2);
     const [, second] = pdf.pages;
 
-    second.rotation = 90;
-    addBookmark(pdf, "Page", { page: second });
-    addBookmark(pdf, "Place", { page: second, x: 10, y: 20, zoom: 2 });
-    addBookmark(pdf, "Width", { page: pdf.pages[0], y: 30, fit: "FitH" });
-    addBookmark(pdf, "Whole", { page: pdf.pages[0], fit: "Fit" });
-    addBookmark(pdf, "Web", { url: "https://example.com/" });
+    updatePage(second, { rotation: 90 });
+    addBookmark(pdf, "Page", { target: { page: second } });
+    addBookmark(pdf, "Place", { target: { page: second, x: 10, y: 20, zoom: 2 } });
+    addBookmark(pdf, "Width", { target: { page: pdf.pages[0], y: 30, fit: "FitH" } });
+    addBookmark(pdf, "Whole", { target: { page: pdf.pages[0], fit: "Fit" } });
+    addBookmark(pdf, "Web", { target: { url: "https://example.com/" } });
     addBookmark(pdf, "Nothing");
 
     const saved = reload(pdf);
     const [first, last] = saved.pages;
     const [page, place, width, whole, web, nothing] = getBookmarks(saved);
 
-    expect(page.destination).toEqual({ page: last, y: 0 });
-    expect(place.destination).toEqual({ page: last, x: 10, y: 20, zoom: 2 });
-    expect(width.destination).toEqual({ page: first, y: 30, fit: "FitH" });
-    expect(whole.destination).toEqual({ page: first, fit: "Fit" });
-    expect(web.url).toBe("https://example.com/");
-    expect(web.destination).toBeUndefined();
-    expect(nothing.destination).toBeUndefined();
+    expect(page.target).toEqual({ page: last, y: 0 });
+    expect(place.target).toEqual({ page: last, x: 10, y: 20, zoom: 2 });
+    expect(width.target).toEqual({ page: first, y: 30, fit: "FitH" });
+    expect(whole.target).toEqual({ page: first, fit: "Fit" });
+    expect(web.target).toEqual({ url: "https://example.com/" });
+    expect(nothing.target).toBeUndefined();
   });
 
   it("can fit all kinds of parts into the window", () => {
@@ -357,9 +372,9 @@ describe("bookmarks", () => {
     const [straight, turned] = pdf.pages;
     const area = { x: 10, y: 20, width: 30, height: 40 };
 
-    turned.rotation = 90;
+    updatePage(turned, { rotation: 90 });
 
-    const places: Destination[] = [straight, turned].flatMap(page => [
+    const places: LinkTarget[] = [straight, turned].flatMap(page => [
       { page, fit: "FitB" as const },
       { page, y: 30, x: page === turned ? 5 : undefined, fit: "FitBH" as const },
       { page, x: 10, y: page === turned ? 5 : undefined, fit: "FitV" as const },
@@ -369,7 +384,7 @@ describe("bookmarks", () => {
     ]);
 
     for (const place of places) {
-      addBookmark(pdf, "x", { ...place });
+      addBookmark(pdf, "x", { target: place });
     }
 
     const written = getBookmarks(pdf).map(({ dict }) =>
@@ -377,8 +392,8 @@ describe("bookmarks", () => {
         .slice(1)
         .map(value => (value instanceof PdfName ? value.text : value)),
     );
-    const read = getBookmarks(reload(pdf)).map(({ destination }) => {
-      const { page, ...place } = destination!;
+    const read = getBookmarks(reload(pdf)).map(({ target }) => {
+      const { page, ...place } = target!;
 
       return place;
     });
@@ -426,9 +441,9 @@ describe("bookmarks", () => {
       onWarning: ({ message }) => warnings.push(message),
     });
     const [page, turned] = pdf.pages;
-    const add = (place: Destination) => addBookmark(pdf, "x", place).destination;
+    const add = (target: LinkTarget) => addBookmark(pdf, "x", { target }).target;
 
-    turned.rotation = 270;
+    updatePage(turned, { rotation: 270 });
     // All of the width can be seen anyway, so nothing is lost
     expect(add({ page, x: 10, y: 20, fit: "FitH" })).toEqual({ page, y: 20, fit: "FitH" });
     expect(add({ page: turned, x: 10, fit: "FitH" })).toEqual({ page: turned, x: 10, fit: "FitH" });
@@ -454,8 +469,8 @@ describe("bookmarks", () => {
     const pdf = withPages(1);
     const bookmark = addBookmark(pdf, "x", { bold: true, italic: true, color: "#f00" });
 
-    bookmark.italic = false;
-    bookmark.title = "หัวข้อ";
+    updateBookmark(bookmark, { italic: false });
+    updateBookmark(bookmark, { title: "หัวข้อ" });
 
     const [saved] = getBookmarks(reload(pdf));
 
@@ -465,16 +480,16 @@ describe("bookmarks", () => {
     // TypeScript takes for granted that a property is what was written to it
     const color = (): unknown => bookmark.color;
 
-    bookmark.color = { gray: 0.5 };
+    updateBookmark(bookmark, { color: { gray: 0.5 } });
     expect(color()).toEqual({ rgb: [0.5, 0.5, 0.5] });
-    bookmark.color = { cmyk: [1, 0, 0, 0] };
+    updateBookmark(bookmark, { color: { cmyk: [1, 0, 0, 0] } });
     expect(color()).toEqual({ rgb: [0, 1, 1] });
-    expect(() => (bookmark.color = "#12")).toThrow("Not a color");
+    expect(() => updateBookmark(bookmark, { color: "#12" })).toThrow("Not a color");
     expect(color()).toEqual({ rgb: [0, 1, 1] });
-    expect(() => (bookmark.color = { gray: 2 })).toThrow("from 0 to 1");
+    expect(() => updateBookmark(bookmark, { color: { gray: 2 } })).toThrow("from 0 to 1");
 
-    bookmark.color = undefined;
-    bookmark.bold = false;
+    updateBookmark(bookmark, { color: null });
+    updateBookmark(bookmark, { bold: false });
     expect([color(), bookmark.bold, bookmark.italic]).toEqual([undefined, false, false]);
     // Nothing is left of it in the file
     expect(["F", "C"].filter(key => bookmark.dict.has(key))).toEqual([]);
@@ -485,22 +500,21 @@ describe("bookmarks", () => {
     const pdf = createPdf({ onError: ({ message }) => errors.push(message) });
     const bookmark = addBookmark(pdf, "x", { color: "#f00" });
 
-    bookmark.color = "#12";
+    updateBookmark(bookmark, { color: "#12" });
     expect(getBookmarks(pdf)[0].color).toEqual({ rgb: [1, 0, 0] });
     expect(errors).toEqual(["Not a color: #12. Write #rgb or #rrggbb"]);
   });
 
   it("can lead to somewhere else later", () => {
     const pdf = withPages(2);
-    const bookmark = addBookmark(pdf, "x", { url: "https://example.com/" });
+    const bookmark = addBookmark(pdf, "x", { target: { url: "https://example.com/" } });
 
-    setBookmarkTarget(bookmark, { page: pdf.pages[1], y: 20 });
-    expect([bookmark.url, bookmark.destination]).toEqual([
-      undefined,
-      { page: pdf.pages[1], y: 20 },
-    ]);
-    setBookmarkTarget(bookmark, { url: "https://example.org/" });
-    expect([bookmark.url, bookmark.destination]).toEqual(["https://example.org/", undefined]);
+    updateBookmark(bookmark, { target: { page: pdf.pages[1], y: 20 } });
+    expect(bookmark.target).toEqual({ page: pdf.pages[1], y: 20 });
+    updateBookmark(bookmark, { target: { url: "https://example.org/" } });
+    expect(bookmark.target).toEqual({ url: "https://example.org/" });
+    updateBookmark(bookmark, { target: null });
+    expect(getBookmarks(reload(pdf))[0].target).toBeUndefined();
   });
 
   // Each call made new ones, although fields and comments were always the same
@@ -536,10 +550,10 @@ describe("bookmarks", () => {
     expect(count()).toBe(5);
     expect(b.dict.number("Count")).toBe(-2);
 
-    b.open = true;
+    updateBookmark(b, { open: true });
     expect(count()).toBe(7);
 
-    a.open = false;
+    updateBookmark(a, { open: false });
     expect(count()).toBe(5);
 
     removeBookmark(pdf, a);
@@ -569,7 +583,7 @@ describe("bookmarks", () => {
     removeBookmark(pdf, b);
     removeBookmark(pdf, inside);
     addBookmark(b, "b2");
-    b.open = false;
+    updateBookmark(b, { open: false });
     expect([tree(), count()]).toEqual(["a d c", 3]);
     expect(told).toEqual([
       '"b" is not in the document anymore, so nothing can be below it',
@@ -693,7 +707,7 @@ describe("bookmarks", () => {
     );
     const [page] = pdf.pages;
 
-    expect(getBookmarks(pdf).map(({ title, destination }) => [title, destination])).toEqual([
+    expect(getBookmarks(pdf).map(({ title, target }) => [title, target])).toEqual([
       ["action", { page, y: 10 }],
       ["string", { page, x: 0, y: 0 }],
       ["name", { page, fit: "Fit" }],
@@ -765,10 +779,10 @@ describe("layers", () => {
     expect(catalog.dict("OCProperties")?.dict("D")?.array("Order")).toHaveLength(2);
 
     if (hidden) {
-      hidden.visible = true;
-      hidden.locked = false;
-      hidden.print = undefined;
-      hidden.name = "renamed";
+      updateLayer(hidden, { visible: true });
+      updateLayer(hidden, { locked: false });
+      updateLayer(hidden, { print: null });
+      updateLayer(hidden, { name: "renamed" });
     }
 
     expect(getLayers(again).length).toBe(2);
@@ -802,7 +816,7 @@ describe("layers", () => {
     expect(visible(load(event("Print")))).toEqual([false, false]);
 
     for (const layer of getLayers(pdf)) {
-      layer.visible = !layer.visible;
+      updateLayer(layer, { visible: !layer.visible });
     }
 
     expect(visible(pdf)).toEqual([true, false]);
@@ -826,7 +840,7 @@ describe("layers", () => {
     expect(visible()).toEqual([false, true]);
 
     for (const layer of getLayers(pdf)) {
-      layer.visible = !layer.visible;
+      updateLayer(layer, { visible: !layer.visible });
     }
 
     expect(visible()).toEqual([true, false]);
@@ -940,11 +954,11 @@ describe("addPagesFrom", () => {
     first.dict.dict("Resources")?.set("Properties", new PdfDict({ L: layer.ref }));
     addAttachment(pdf, { name: "data.xml", data: bytesOf("data") });
 
-    const chapter = addBookmark(pdf, "1", { page: first, bold: true });
+    const chapter = addBookmark(pdf, "1", { target: { page: first }, bold: true });
 
-    addBookmark(chapter, "1.1", { page: second, y: 50 });
-    addBookmark(addBookmark(pdf, "2", { open: false }), "2.1", { page: third });
-    addBookmark(pdf, "web", { url: "https://example.com/" });
+    addBookmark(chapter, "1.1", { target: { page: second, y: 50 } });
+    addBookmark(addBookmark(pdf, "2", { open: false }), "2.1", { target: { page: third } });
+    addBookmark(pdf, "web", { target: { url: "https://example.com/" } });
 
     // A link by name
     pdf.catalog.set(
@@ -1016,8 +1030,8 @@ describe("addPagesFrom", () => {
     const other = withPages(1);
     const place = { page: other.pages[0], x: 10, y: 20, width: 30, height: 40 };
 
-    addBookmark(other, "area", { ...place, fit: "FitR" });
-    addBookmark(other, "height", { page: other.pages[0], x: 10, fit: "FitV" });
+    addBookmark(other, "area", { target: { ...place, fit: "FitR" } });
+    addBookmark(other, "height", { target: { page: other.pages[0], x: 10, fit: "FitV" } });
 
     const pdf = createPdf();
 
@@ -1025,7 +1039,7 @@ describe("addPagesFrom", () => {
 
     const [page] = pdf.pages;
 
-    expect(getBookmarks(pdf).map(({ destination }) => destination)).toEqual([
+    expect(getBookmarks(pdf).map(({ target }) => target)).toEqual([
       { ...place, page, fit: "FitR" },
       { page, x: 10, fit: "FitV" },
     ]);
@@ -1035,7 +1049,7 @@ describe("addPagesFrom", () => {
     const pdf = withPages(1);
 
     addAttachment(pdf, { name: "data.xml", data: bytesOf("mine") });
-    addBookmark(pdf, "0", { page: pdf.pages[0] });
+    addBookmark(pdf, "0", { target: { page: pdf.pages[0] } });
 
     const { pages, renamedAttachments } = addPagesFrom(pdf, source());
     const saved = reload(pdf);
@@ -1043,7 +1057,7 @@ describe("addPagesFrom", () => {
 
     expect(pages).toHaveLength(3);
     expect(titles(getBookmarks(saved))).toBe("0 1(1.1) 2[2.1] web");
-    expect(getBookmarks(saved)[1].children[0].destination).toEqual({ page: second, y: 50 });
+    expect(getBookmarks(saved)[1].children[0].target).toEqual({ page: second, y: 50 });
     expect(getBookmarks(saved)[1].bold).toBe(true);
     expect(getLayer(saved, "layer")?.visible).toBe(false);
     expect(getLayer(saved, "layer")?.ref).toBe(
@@ -1104,7 +1118,7 @@ describe("extractPages", () => {
       area: { x: 1, y: 1, width: 9, height: 9 },
       target: { page: first },
     });
-    const bookmark = addBookmark(pdf, "bookmark", { page: first });
+    const bookmark = addBookmark(pdf, "bookmark", { target: { page: first } });
     const marks = () => titles(getBookmarks(extractPages(pdf, [1])));
 
     expect(names()).toEqual(["a"]);
@@ -1117,12 +1131,12 @@ describe("extractPages", () => {
 
     // A page in front of the others, so that all of them have another number
     movePage(pdf, { page: third, to: 0 });
-    expect(link.destination?.page).toBe(first);
+    expect(link.target?.page).toBe(first);
 
     const { pages } = extractPages(pdf, [1, 2]);
     const [copy] = getAnnotations(pages[1]) as PdfLink[];
 
-    expect(copy.destination?.page).toBe(pages[0]);
+    expect(copy.target?.page).toBe(pages[0]);
   });
 });
 

@@ -1,17 +1,18 @@
-import type { Destination } from "../annotations/destination";
-import { destinationOf, type LinkTarget, pageLedTo, setTarget, urlOf } from "../annotations/target";
+import { type LinkTarget, pageLedTo, prepareTarget, targetIn } from "../annotations/target";
 import { type Color, colorFrom, colorOf, componentsOf } from "../graphics/color";
 import { PdfError, reportValue } from "../syntax/errors";
-import { canSet, optionsOf, textFrom } from "../syntax/options";
+import { type ChangeKind, changesOf, optionsOf, textFrom } from "../syntax/options";
 import { PdfDict, PdfName, PdfString } from "../syntax/values";
 import type { DocumentContext } from "./context";
 import type { PdfDocument } from "./document";
 import type { PdfPage } from "./page";
 
-/** A bookmark leads to a place in the document, or to a web address. */
-export interface AddBookmarkOptions extends Partial<Destination> {
-  /** The web address that it leads to, if it is not a `page` of the document */
-  url?: string;
+export interface AddBookmarkOptions {
+  /**
+   * Where it leads to: a `page` with the rest of a place, or a web address as `{ url }`. Without it, it is a heading for
+   * those below it
+   */
+  target?: LinkTarget;
   /** Whether the text is bold. Defaults to false for new ones */
   bold?: boolean;
   /** Whether the text is italic. Defaults to false for new ones */
@@ -53,13 +54,13 @@ export const getBookmarks = (pdf: PdfDocument): PdfBookmark[] =>
   pdf.catalog.dict("Outlines") ? childrenOf(topOf(pdf)) : [];
 
 /**
- * Add a bookmark. It leads to a `page`, or to a `url`.
+ * Add a bookmark, which people see beside the pages.
  *
  * @param parent The document, or the bookmark that it is below
  * @param title The text that viewers show
  *
  * @example
- * k.addBookmark(pdf, "Introduction", { page: pdf.pages[0] });
+ * k.addBookmark(pdf, "Introduction", { target: { page: pdf.pages[0] } });
  */
 export function addBookmark(
   parent: PdfDocument | PdfBookmark,
@@ -76,7 +77,7 @@ export function addBookmark(
 
   const level = parent instanceof PdfBookmark ? levelOf(parent) : topOf(parent);
   const { context, dict } = level;
-  const { before, open = true, bold, italic, color, ...target } = optionsOf(options, context);
+  const { before, open = true, bold, italic, color, target } = optionsOf(options, context);
   const { objects } = context;
 
   if (before && before.context !== context) {
@@ -90,9 +91,11 @@ export function addBookmark(
   const item = new PdfDict({ Title: PdfString.ofText(words), Parent: objects.refOf(dict) });
   const bookmark = bookmarkOf(level, item, open);
 
-  // First, so that nothing is left of it if there is an error. A place without its page is one
-  if (Object.values(target).some(value => value !== undefined)) {
-    setTarget(item, target as LinkTarget, context);
+  tellOldTarget(options, context);
+
+  // First, so that nothing is left of it if there is an error
+  if (target) {
+    prepareTarget(target, context)?.(item);
   }
 
   item.set("F", (bold ? BOLD : 0) | (italic ? ITALIC : 0) || undefined);
@@ -121,14 +124,93 @@ export function addBookmark(
   return bookmark;
 }
 
+/** What to change of a bookmark. What you leave out stays as it is. */
+export interface BookmarkChanges {
+  /** The text that viewers show */
+  title?: string | undefined;
+  /** Where it leads to: a `page` with the rest of a place, or a web address as `{ url }`. With `null`, to nowhere */
+  target?: LinkTarget | null | undefined;
+  /** Whether the text is bold */
+  bold?: boolean | undefined;
+  /** Whether the text is italic */
+  italic?: boolean | undefined;
+  /** The color of the text. Files have it in RGB. With `null`, viewers use their own */
+  color?: Color | null | undefined;
+  /** Whether to show the bookmarks below this one */
+  open?: boolean | undefined;
+}
+
+const KINDS: { readonly [name in keyof BookmarkChanges]-?: ChangeKind } = {
+  ...{ title: "text", target: "any or nothing", bold: "no text" },
+  ...{ italic: "no text", color: "any or nothing", open: "no text" },
+};
+
 /**
- * Let a bookmark lead to somewhere else.
+ * Change a bookmark. What you leave out stays as it is, and `null` takes something away.
  *
- * @param target A web address as `{ url }`, or a place in the document, such as `{ page }`
+ * @param bookmark Such as one of `getBookmarks()`, or what `addBookmark()` has given
+ *
+ * @example
+ * k.updateBookmark(bookmark, { bold: true, target: { page: pdf.pages[2] } });
  */
-export function setBookmarkTarget(bookmark: PdfBookmark, target: LinkTarget): void {
-  checkThere(bookmark);
-  setTarget(bookmark.dict, target, bookmark.context);
+export function updateBookmark(bookmark: PdfBookmark, changes: BookmarkChanges): void {
+  const { context, dict } = bookmark;
+  const { title, target, bold, italic, color, open } = changesOf(
+    changes,
+    KINDS,
+    "a bookmark",
+    context,
+  );
+  // Everything that can be wrong comes first, so that nothing changes then
+  const setTarget = target ? prepareTarget(target, context, AS_BEFORE) : undefined;
+  const shown = color ? colorOf(color, context, AS_BEFORE) : undefined;
+  const rgb = shown && rgbOf(shown, context);
+  const steps = [
+    ...(title === undefined ? [] : [() => dict.set("Title", PdfString.ofText(title))]),
+    ...(setTarget ? [() => setTarget(dict)] : []),
+    ...(target === null ? [() => ["A", "Dest"].forEach(key => dict.delete(key))] : []),
+    ...(rgb || color === null ? [() => dict.set("C", rgb)] : []),
+    ...(bold === undefined ? [] : [() => setStyle(dict, BOLD, bold)]),
+    ...(italic === undefined ? [] : [() => setStyle(dict, ITALIC, italic)]),
+    ...(open === undefined ? [] : [() => setOpen(bookmark, open)]),
+  ];
+
+  if (steps.length > 0) {
+    checkThere(bookmark);
+    steps.forEach(step => step());
+  }
+}
+
+const setStyle = (dict: PdfDict, style: number, value: boolean) =>
+  dict.set("F", ((dict.number("F") ?? 0) & ~style) | (value ? style : 0) || undefined);
+
+function setOpen(bookmark: PdfBookmark, value: boolean): void {
+  const { dict } = bookmark;
+  const count = dict.number("Count") ?? 0;
+
+  bookmark.opensLater = value;
+
+  if (count !== 0 && value !== count > 0) {
+    dict.set("Count", -count);
+    // Those below appear above, or disappear
+    changeAbove(bookmark, -count);
+  }
+}
+
+/** Before 0.5, where it leads to was among the other options. They would do nothing without a word. */
+function tellOldTarget(
+  options: AddBookmarkOptions & { page?: unknown; url?: unknown },
+  context: DocumentContext,
+): void {
+  const name = (["page", "url"] as const).find(old => options[old] !== undefined);
+
+  if (name !== undefined) {
+    reportValue(
+      context,
+      `The "${name}" of a bookmark belongs in its "target", such as { target: { ${name} } }`,
+      ". It leads to nowhere",
+    );
+  }
 }
 
 /**
@@ -362,8 +444,8 @@ export class PdfBookmark {
     public parent: Level,
     /** The object of the bookmark, for what the functions do not cover */
     readonly dict: PdfDict,
-    /** Whether to open it when it gets children. The file says so only when there are any */
-    private opensLater = true,
+    /** @internal Whether to open it when it gets children. The file says so only when there are any */
+    public opensLater = true,
   ) {}
 
   /** The bookmarks below it. */
@@ -376,26 +458,9 @@ export class PdfBookmark {
     return this.dict.text("Title") ?? "";
   }
 
-  set title(value: string) {
-    if (!canSet(value, "text", "title of a bookmark", this.context)) {
-      return;
-    }
-
-    checkThere(this);
-    this.dict.set("Title", PdfString.ofText(value));
-  }
-
-  /** Where it leads to in this document. */
-  get destination(): Readonly<Destination> | undefined {
-    const { objects, list } = this.context;
-    const catalog = objects.trailer.dict("Root");
-
-    return catalog && destinationOf(this.dict, catalog, list);
-  }
-
-  /** The web address that it leads to. */
-  get url(): string | undefined {
-    return urlOf(this.dict);
+  /** Where it leads to: a `page` with the rest of a place, or a `url`. Undefined if that is nowhere. */
+  get target(): Readonly<LinkTarget> | undefined {
+    return targetIn(this.dict, this.context);
   }
 
   /** Whether the text is bold. */
@@ -403,21 +468,9 @@ export class PdfBookmark {
     return this.hasStyle(BOLD);
   }
 
-  set bold(value: boolean) {
-    if (canSet(value, "no text", "bold of a bookmark", this.context)) {
-      this.setStyle(BOLD, value);
-    }
-  }
-
   /** Whether the text is italic. */
   get italic(): boolean {
     return this.hasStyle(ITALIC);
-  }
-
-  set italic(value: boolean) {
-    if (canSet(value, "no text", "italic of a bookmark", this.context)) {
-      this.setStyle(ITALIC, value);
-    }
   }
 
   /** The color of the text in RGB, if the file says one. Viewers use their own if it is undefined. */
@@ -425,28 +478,8 @@ export class PdfBookmark {
     return colorFrom(this.dict.numbers("C"));
   }
 
-  set color(value: Color | undefined) {
-    if (!canSet(value, "any", "color of a bookmark", this.context)) {
-      return;
-    }
-
-    const color = value === undefined ? undefined : colorOf(value, this.context, AS_BEFORE);
-
-    if (color !== undefined || value === undefined) {
-      checkThere(this);
-      this.dict.set("C", color && rgbOf(color, this.context));
-    }
-  }
-
   private hasStyle(style: number): boolean {
     return ((this.dict.number("F") ?? 0) & style) !== 0;
-  }
-
-  private setStyle(style: number, value: boolean): void {
-    const others = (this.dict.number("F") ?? 0) & ~style;
-
-    checkThere(this);
-    this.dict.set("F", others | (value ? style : 0) || undefined);
   }
 
   /** Whether the bookmarks below are shown. */
@@ -454,23 +487,6 @@ export class PdfBookmark {
     const count = this.dict.number("Count") ?? 0;
 
     return count === 0 ? this.opensLater : count > 0;
-  }
-
-  set open(value: boolean) {
-    if (!canSet(value, "no text", "open of a bookmark", this.context)) {
-      return;
-    }
-
-    const count = this.dict.number("Count") ?? 0;
-
-    checkThere(this);
-    this.opensLater = value;
-
-    if (count !== 0 && value !== count > 0) {
-      this.dict.set("Count", -count);
-      // Those below appear above, or disappear
-      changeAbove(this, -count);
-    }
   }
 }
 

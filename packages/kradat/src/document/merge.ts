@@ -12,6 +12,7 @@ import { createPdf, type CreatePdfOptions } from "./create";
 import { PdfDocument } from "./document";
 import { namesForCopies } from "./free-names";
 import { loadPdf } from "./load";
+import { updatePdf } from "./update-pdf";
 
 export interface MergePdfsOptions
   extends
@@ -76,7 +77,7 @@ export function mergePdfs(
 
   // Tags can say that a part is in another language
   if (tagged || languages.size === 1) {
-    pdf.language = [...languages].find(language => language !== undefined);
+    updatePdf(pdf, { language: [...languages].find(language => language !== undefined) });
   } else if (languages.size > 1) {
     warnOfDifferent(pdf, "language", "none");
   }
@@ -84,7 +85,9 @@ export function mergePdfs(
   const directions = new Set(documents.map(({ direction }) => direction));
 
   if (directions.size === 1) {
-    [pdf.direction] = directions;
+    const [direction] = directions;
+
+    updatePdf(pdf, { direction });
   } else if (directions.has("rtl")) {
     warnOfDifferent(pdf, "direction", "none, which is from left to right");
   }
@@ -136,8 +139,7 @@ export function extractPages(
     tagged: keepTags && pdf.tagged,
   });
 
-  extract.language = mainLanguageOf(pdf);
-  extract.direction = pdf.direction;
+  updatePdf(extract, { language: mainLanguageOf(pdf), direction: pdf.direction });
 
   // Nothing is in front of them, so that going on means to begin with 1
   const added = addPagesFrom(extract, pdf, { pages, continuePageLabels: !keepPageLabels });
@@ -149,7 +151,7 @@ export function extractPages(
 
 /** Tell that nothing says it for all pages of the new document, because the others do not say the same. */
 function warnOfDifferent(pdf: PdfDocument, what: "language" | "direction", instead: string): void {
-  const message = `The documents do not have the same ${what}, so the new one has ${instead}. Set pdf.${what} if one fits all pages`;
+  const message = `The documents do not have the same ${what}, so the new one has ${instead}. If one fits all pages, set it with updatePdf()`;
 
   pdf.context.warn(new PdfError("invalid-use", message), [message]);
 }

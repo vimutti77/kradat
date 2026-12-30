@@ -38,7 +38,7 @@ k.drawText(
   { font, fontSize: 12 },
 );
 k.drawImage(look, { image: logo, x: 0, y: 0 }, { height: 50 });
-k.setFieldStamp(field, look);
+k.updateField(field, { stamp: look });
 
 const bytes = await k.sign(pdf, signer, { date, field: "manager" });
 ```

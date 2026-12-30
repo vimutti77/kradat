@@ -20,11 +20,12 @@ import {
   addRectangleAnnotation,
 } from "../annotations/add-shapes";
 import { getAnnotations, type PdfLink, removeAnnotation } from "../annotations/annotation";
+import type { Destination } from "../annotations/destination";
 import type { TextDirection } from "../fonts/bidi";
 import { addButton, addTextField } from "../forms/add-field";
 import type { ButtonAction } from "../forms/button-action";
-import { setButtonAction, setFieldStyle } from "../forms/field-look";
 import { getButton, getTextField } from "../forms/get-fields";
+import { updateField } from "../forms/update-field";
 import type { Canvas, Place } from "../graphics/canvas";
 import type { Color } from "../graphics/color";
 import { drawGroup } from "../graphics/draw-group";
@@ -49,6 +50,9 @@ import { pageContent } from "./page-content";
 import { addPage } from "./pages";
 import { redact } from "./redact";
 import { savePdf } from "./save";
+import { updateInfo } from "./update-info";
+import { updatePage } from "./update-page";
+import { updatePdf } from "./update-pdf";
 
 const AT = { x: 10, y: 20 };
 const BOX = { ...AT, width: 30, height: 40 };
@@ -890,13 +894,13 @@ describe("dates that are none", () => {
     const { info } = again;
     const date = new Date(Date.UTC(2026, 0, 2));
 
-    info.modified = date;
-    expect(() => (info.modified = wrong)).toThrow("Not a date");
+    updateInfo(again, { modified: date });
+    expect(() => updateInfo(again, { modified: wrong })).toThrow("Not a date");
     process.env.NODE_ENV = "production";
-    info.modified = wrong;
+    updateInfo(again, { modified: wrong });
     expect(info.modified).toEqual(date);
     expect(warnings).toHaveLength(1);
-    info.modified = undefined;
+    updateInfo(again, { modified: null });
     expect(info.modified).toBeUndefined();
   });
 });
@@ -956,7 +960,7 @@ describe("wrong values elsewhere", () => {
       page => drawTable(page, { rows: [[{ text: "a", ...old }]], ...AT }),
       page => redact(page, BOX, { text: "a", ...old }),
       (page, pdf) => addTextField(pdf, { name: "a", page, ...BOX }, old),
-      (page, pdf) => setFieldStyle(addTextField(pdf, { name: "a", page, ...BOX }), old),
+      (page, pdf) => updateField(addTextField(pdf, { name: "a", page, ...BOX }), old),
     ];
 
     for (const call of calls) {
@@ -974,7 +978,7 @@ describe("wrong values elsewhere", () => {
 
     const other = newPage();
 
-    addBookmark(other.pdf, "A", { page: other.page });
+    addBookmark(other.pdf, "A", { target: { page: other.page } });
     warnings = [];
     addPagesFrom(pdf, other.pdf, { bookmarks: false } as object);
     expect(warnings).toEqual([
@@ -995,7 +999,7 @@ describe("wrong values elsewhere", () => {
       { name: "a", page, ...BOX },
       { value: "a", fontSize: -4, strokeWidth: Number.NaN, ...look },
     );
-    setFieldStyle(getTextField(pdf, "a"), { fontSize: Infinity, color: { gray: -1 } });
+    updateField(getTextField(pdf, "a"), { fontSize: Infinity, color: { gray: -1 } });
 
     const { dict } = getTextField(loadPdf(savePdf(pdf)), "a");
 
@@ -1004,7 +1008,8 @@ describe("wrong values elsewhere", () => {
     // As without a size, which is not 12 for a field
     expect(textOf(dict.string("DA")!.bytes)).toBe("/Helv 0 Tf 0 g");
     expect(warnings).toHaveLength(7);
-    expect(warnings.filter(text => text.includes("It is auto instead"))).toHaveLength(2);
+    expect(warnings.filter(text => text.includes("It is auto instead"))).toHaveLength(1);
+    expect(warnings.filter(text => text.includes("It stays as it was"))).toHaveLength(1);
   });
 
   // Nobody could save the document
@@ -1013,7 +1018,7 @@ describe("wrong values elsewhere", () => {
     const wrong = Number.NaN;
 
     addLink(page, { area: BOX, target: { page, x: wrong, y: 40, zoom: Infinity } });
-    addBookmark(pdf, "One", { page, ...BOX, height: wrong, fit: "FitR" });
+    addBookmark(pdf, "One", { target: { page, ...BOX, height: wrong, fit: "FitR" } });
     addButton(pdf, { name: "b", page, ...BOX }, { action: { page, y: wrong } });
 
     const file = loadPdf(savePdf(pdf));
@@ -1021,15 +1026,19 @@ describe("wrong values elsewhere", () => {
     const [bookmark] = getBookmarks(file);
     const place = getButton(file, "b").dict.dict("A")?.array("D");
 
-    expect(link.destination).toEqual({ page: file.pages[0], y: 40 });
-    expect(bookmark.destination?.y).toBeCloseTo(20);
-    expect(bookmark.destination?.height).toBeCloseTo(page.height - 20);
+    expect(link.target).toEqual({ page: file.pages[0], y: 40 });
+    const { y, height } = bookmark.target as Destination;
+
+    expect(y).toBeCloseTo(20);
+    expect(height).toBeCloseTo(page.height - 20);
     expect(place?.[3]).toBeCloseTo(page.height);
     expect(warnings).toHaveLength(4);
     expect(warnings[0]).toContain("The x of a place cannot be NaN. It is as without it");
 
     process.env.NODE_ENV = "development";
-    expect(() => addBookmark(pdf, "Two", { page, y: wrong })).toThrow("The y of a place");
+    expect(() => addBookmark(pdf, "Two", { target: { page, y: wrong } })).toThrow(
+      "The y of a place",
+    );
     expect(getBookmarks(pdf)).toHaveLength(1);
   });
 
@@ -1038,23 +1047,23 @@ describe("wrong values elsewhere", () => {
     const { pdf, page } = newPage();
     const box = { x: 0, y: 0, width: 50, height: 60 };
 
-    page.rotation = 90;
-    page.mediaBox = box;
+    updatePage(page, { rotation: 90 });
+    updatePage(page, { mediaBox: box });
 
     for (const wrong of [45, Number.NaN, "90"]) {
-      page.rotation = wrong as Rotation;
+      updatePage(page, { rotation: wrong as Rotation });
       expect(page.rotation).toBe(90);
     }
 
     for (const key of ["mediaBox", "cropBox", "bleedBox", "trimBox", "artBox"] as const) {
-      page[key] = { ...BOX, width: Number.NaN };
+      updatePage(page, { [key]: { ...BOX, width: Number.NaN } });
       expect(page[key]).toEqual(box);
     }
 
-    pdf.direction = "rtl";
-    pdf.direction = "left" as TextDirection;
+    updatePdf(pdf, { direction: "rtl" });
+    updatePdf(pdf, { direction: "left" as TextDirection });
     expect(pdf.direction).toBe("rtl");
-    pdf.direction = undefined;
+    updatePdf(pdf, { direction: null });
     expect(pdf.direction).toBeUndefined();
     expect(warnings).toHaveLength(9);
     expect(warnings[0]).toContain(
@@ -1083,7 +1092,7 @@ describe("wrong values elsewhere", () => {
         on(target => drawTable(target, { rows: [[text]], ...AT })),
         addNote(page, { ...AT, contents: text }).contents ?? "?",
         addTextBoxAnnotation(page, { ...AT, text }).contents ?? "?",
-        addBookmark(pdf, text, { page }).title,
+        addBookmark(pdf, text, { target: { page } }).title,
       ];
     };
 
@@ -1128,9 +1137,9 @@ describe("wrong values elsewhere", () => {
     const button = addButton(pdf, { name: "b", page, ...BOX }, { action: { type: "Print" } });
     const wrong = "https://example.com" as unknown as ButtonAction;
 
-    setButtonAction(button, wrong);
+    updateField(button, { action: wrong });
     expect(button.dict.dict("A")?.name("N")).toBe("Print");
-    setButtonAction(button, undefined);
+    updateField(button, { action: null });
     expect(button.dict.has("A")).toBe(false);
     expect(addButton(pdf, { name: "c", page, ...BOX }, { action: wrong }).dict.has("A")).toBe(
       false,
@@ -1151,7 +1160,7 @@ describe("wrong values elsewhere", () => {
       { type: "SubmitForm", url, fields: "a" },
       { type: "ResetForm", fields: [button] },
     ].entries()) {
-      setButtonAction(button, action as unknown as ButtonAction);
+      updateField(button, { action: action as unknown as ButtonAction });
       expect(button.dict.has("A")).toBe(false);
       expect(warnings).toHaveLength(i + 1);
     }
@@ -1172,7 +1181,7 @@ describe("wrong values elsewhere", () => {
   it("are black for bookmarks", () => {
     const { pdf, page } = newPage();
 
-    addBookmark(pdf, "One", { page, color: "#zz" });
+    addBookmark(pdf, "One", { target: { page }, color: "#zz" });
 
     expect(getBookmarks(loadPdf(savePdf(pdf)))[0].color).toEqual({ rgb: [0, 0, 0] });
     expect(warnings).toHaveLength(1);

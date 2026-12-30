@@ -297,7 +297,7 @@ export function seenArea(canvas: Canvas): Box {
   return inverse.applyToBox(group?.area ?? { x: 0, y: 0, width, height });
 }
 
-export function checkObject({ context }: Canvas, ref: PdfRef): void {
+export function checkObject({ context }: Pick<Canvas, "context">, ref: PdfRef): void {
   if (ref.document !== context.objects) {
     throw new PdfError("foreign-object", "This belongs to another document");
   }

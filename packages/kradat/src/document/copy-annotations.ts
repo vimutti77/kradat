@@ -1,8 +1,9 @@
 /** Copies what lies on pages from one document to another, with the form fields. */
 
 import { readDefaultAppearance } from "../annotations/default-appearance";
+import { changeForm, drawCopied, redrawAll } from "../forms/draw-field";
 import { separate } from "../forms/field-place";
-import { type AnyField, changeForm, drawCopied, redrawAll, toField } from "../forms/fields";
+import { type AnyField, toField } from "../forms/fields";
 import { type Form, type Lookup, lookupOf, nodesAt } from "../forms/form";
 import {
   chainOf,

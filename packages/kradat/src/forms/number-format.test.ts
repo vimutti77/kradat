@@ -10,6 +10,7 @@ import { PdfStream } from "../syntax/values";
 import { fillForm, getFormValues } from "./fill-form";
 import { getField, getTextField } from "./get-fields";
 import { formatNumber, plainNumber } from "./number-format";
+import { updateField } from "./update-field";
 
 const shown = (value: string, script: string) => formatNumber(value, script)?.text;
 
@@ -166,7 +167,7 @@ describe("The format of numbers", () => {
     // It is a password
     expect(contentOf("b")).toContain("(****) Tj");
 
-    getTextField(pdf, "a").value = "none";
+    updateField(getTextField(pdf, "a"), { value: "none" });
     savePdf(pdf);
     expect(contentOf("a")).toContain("(none) Tj");
     expect(contentOf("a")).toContain("0 g");

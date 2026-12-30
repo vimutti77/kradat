@@ -47,10 +47,6 @@ export class Form {
   isOutdated = false;
   /** The fields as callers have them, so that a field is always the same object */
   readonly fields = new WeakMap<FieldNode, AnyField>();
-  /** Draws all fields again. `fields.ts` sets it, because the form does not know how */
-  redraw = (): void => {
-    throw new Error("The form changes without the code of its fields");
-  };
   /** Whether fields are drawn for the viewer, which changes them */
   isRedrawing = false;
   private known: Index | undefined;
@@ -146,13 +142,17 @@ export class Form {
     }
   }
 
-  /** Called by fields before something changes. Without a field, it is `changeForm()`. */
-  change(): void {
+  /**
+   * What `changeForm()` does, which everything calls before it changes something.
+   *
+   * @param redraw Draws all fields again. The form does not know how
+   */
+  change(redraw: () => void): void {
     this.objects.dropXfa();
 
     // Viewers would draw all fields again, with fonts of their own
     if (!this.isRedrawing && this.objects.isLeftToViewer) {
-      this.redraw();
+      redraw();
     }
   }
 

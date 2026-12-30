@@ -19,12 +19,12 @@ export const getInfoEntry = (pdf: PdfDocument, name: string): string | undefined
 export interface InfoEntry {
   /** What it is called in the file, such as `Department` */
   name: string;
-  /** The text, or undefined to remove the entry */
-  value: string | undefined;
+  /** The text, or `null` to take the entry away */
+  value: string | null;
 }
 
 /**
- * Set any entry of the information about a document.
+ * Set any entry of the information about a document. For its title and the like, there is `updateInfo()`.
  *
  * @example
  * k.setInfoEntry(pdf, { name: "Department", value: "Sales" });
@@ -34,7 +34,9 @@ export function setInfoEntry(pdf: PdfDocument, entry: InfoEntry): void {
 
   needKind(name, "text", "name of an entry");
 
-  pdf.info.set(name, value);
+  if (value === null || canSet(value, "text", `value of "${name}"`, pdf.context)) {
+    pdf.info.write({ [name]: value ?? undefined });
+  }
 }
 
 /**
@@ -51,8 +53,21 @@ export const getXmpProperties = (pdf: PdfDocument, namespace: string): Record<st
     pdf.context.warn(new PdfError("unsupported", message), [message], ". It is left out");
   }) ?? {};
 
-/** Set some of the properties of a standard. Others that it has stay as they are. */
-export function setXmpProperties(pdf: PdfDocument, properties: PropertySet): void {
+/**
+ * Change some of the properties that a standard has for its files. Others that the file has stay as they are, and
+ * `null` takes one away.
+ *
+ * @param properties Which standard, and the values
+ *
+ * @example
+ * k.updateXmpProperties(pdf, {
+ *   namespace: "urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#",
+ *   prefix: "fx",
+ *   description: "Factur-X",
+ *   values: { DocumentType: "INVOICE" },
+ * });
+ */
+export function updateXmpProperties(pdf: PdfDocument, properties: PropertySet): void {
   const { namespace, prefix, description, values: given } = properties;
 
   needKind(namespace, "text", "namespace of properties");
@@ -64,10 +79,10 @@ export function setXmpProperties(pdf: PdfDocument, properties: PropertySet): voi
     (Array.isArray(value) ? value : [value]).every(text =>
       canSet(text, "text", `value of "${name}"`, pdf.context),
     );
-  // What is not given stays as it is, as in `fillForm()`. And so does what is wrong, as in `pdf.info`
+  // What is not given stays as it is, as in `fillForm()`. And so does what is wrong
   const values = Object.fromEntries(
     Object.entries(given).flatMap(([name, value]) =>
-      value !== undefined && canBe(name, value) ? [[name, value] as const] : [],
+      value === null || (value !== undefined && canBe(name, value)) ? [[name, value] as const] : [],
     ),
   );
 

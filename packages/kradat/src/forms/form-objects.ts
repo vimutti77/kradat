@@ -1,10 +1,8 @@
 /** The objects behind the form fields of a document (ISO 32000-1, 12.7). */
 
 import { readDefaultAppearance } from "../annotations/default-appearance";
-import { fontNamed, rememberFont, USUAL_NAMES } from "../annotations/named-fonts";
 import type { DocumentContext } from "../document/context";
 import type { PdfPage } from "../document/page";
-import type { Font } from "../fonts/font";
 import { PdfError } from "../syntax/errors";
 import {
   deref,
@@ -221,30 +219,6 @@ export class FormObjects {
     }
 
     return this.places;
-  }
-
-  /** The font that a name in `/DA` stands for. */
-  fontNamed(name: string | undefined, widget: PdfDict): Font | undefined {
-    const look = widget.dict("AP")?.get("N");
-    // The form should list it. If it does not, what the field looks like now can know it
-    const holders = [this.dict?.dict("DR"), look instanceof PdfStream ? look.dict : undefined];
-
-    return fontNamed(name, holders, this.context);
-  }
-
-  /** The name of a font for `/DA`. The form gets the font if it does not have it. */
-  nameOfFont(font: Font): string {
-    const { ref } = this.context.fonts.get(font);
-    const usual = Object.keys(USUAL_NAMES).find(key => USUAL_NAMES[key] === font.name);
-
-    this.context.changed(this.context.fonts);
-
-    if (ref.value instanceof PdfDict) {
-      // It cannot be read before it is complete
-      rememberFont(ref.value, font);
-    }
-
-    return this.addFont(usual ?? (font.name.replace(/[^\w-]/g, "") || "F"), ref);
   }
 
   /** Put a font into the form, with a certain name if that is possible. Gives the name. */

@@ -3,6 +3,7 @@ import type { PdfDocument } from "../document/document";
 import type { PdfPage } from "../document/page";
 import type { Tag } from "../graphics/tags";
 import { deref, PdfDict, PdfName, PdfStream, PdfString } from "../syntax/values";
+import { changeForm, redraw } from "./draw-field";
 import type { FieldPlace, PdfField } from "./field";
 import type { AnyField } from "./fields";
 import { formOf } from "./form";
@@ -75,11 +76,11 @@ export function flattenField(pdf: PdfDocument, field: PdfField): void {
 function finish(field: PdfField): readonly FieldPlace[] {
   const { form, node } = field;
 
-  form.change();
+  changeForm(form);
 
   // Some files leave it to the viewer how they look
   if (node.widgets.some(widget => !widget.dict("AP"))) {
-    field.redraw();
+    redraw(field);
   }
 
   const resources = form.objects.dict?.raw("DR");

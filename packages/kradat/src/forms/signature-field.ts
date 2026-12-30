@@ -1,4 +1,3 @@
-import { PdfError } from "../syntax/errors";
 import { PdfDict } from "../syntax/values";
 import { PdfField } from "./field";
 
@@ -11,10 +10,6 @@ export class PdfSignatureField extends PdfField {
     return undefined;
   }
 
-  set value(_value: undefined) {
-    throw new PdfError("invalid-use", `The field "${this.name}" can only be signed`);
-  }
-
   /** Whether somebody has signed in it. `checkSignatures()` says who, and if the signature is good. */
   get isSigned(): boolean {
     return this.signature !== undefined;
@@ -25,15 +20,5 @@ export class PdfSignatureField extends PdfField {
     const value = this.entry("V");
 
     return value instanceof PdfDict && value.has("Contents") ? value : undefined;
-  }
-
-  /** @internal */
-  redraw(): void {
-    // Its look is all that there is
-  }
-
-  /** @internal */
-  drawAt(): void {
-    // It has no other places
   }
 }

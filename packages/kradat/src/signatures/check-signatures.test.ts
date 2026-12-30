@@ -7,6 +7,7 @@ import { loadPdf } from "../document/load";
 import { protectPdf } from "../document/protect";
 import { savePdf } from "../document/save";
 import { saveSignedPdf } from "../document/save-signed";
+import { updateInfo } from "../document/update-info";
 import { addSignatureField } from "../forms/add-field";
 import { getSignatureField } from "../forms/get-fields";
 import { drawText } from "../graphics/draw-text";
@@ -359,7 +360,7 @@ describe("checkSignatures", () => {
 
     protectPdf(pdf, { userPassword: "secret" });
     await sign(pdf, rsa, { field: "seller", reason: "Agreed" });
-    pdf.info.title = "New";
+    updateInfo(pdf, { title: "New" });
 
     const file = savePdf(pdf);
     const [check] = await checkSignatures(file, { password: "secret" });

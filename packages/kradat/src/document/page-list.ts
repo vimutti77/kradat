@@ -16,7 +16,7 @@ export class PageList {
   constructor(context: DocumentContext, catalog: PdfDict) {
     this.tree = new PageTree(context.objects, catalog);
     this.items = this.tree.entries.map(entry => new PdfPage(context, entry));
-    this.numbers = new PageNumbers(catalog, () => this.items.length, context);
+    this.numbers = new PageNumbers(catalog, () => this.items.length);
   }
 
   /** The pages, for whoever does not keep the list. */

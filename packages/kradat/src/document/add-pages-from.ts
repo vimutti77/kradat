@@ -125,7 +125,7 @@ export function copyPages(
     },
   );
 
-  list.numbers.all = labels;
+  list.numbers.write(labels);
   lost.uncalculated.push(...uncalculated);
   lost.links += links;
   lost.hasFiles ||= hasFiles;
@@ -343,8 +343,8 @@ function countLostLinks(copied: ReadonlyMap<PdfPage, PdfPage>): number {
   let count = 0;
 
   for (const page of copied.keys()) {
-    for (const { destination } of annotationsWhere(page, dict => dict.name("Subtype") === "Link")) {
-      if (destination && !copied.has(destination.page)) {
+    for (const { target } of annotationsWhere(page, dict => dict.name("Subtype") === "Link")) {
+      if (target?.page && !copied.has(target.page)) {
         count++;
       }
     }
@@ -425,11 +425,11 @@ function copyBookmarks(
       continue;
     }
 
-    const { title, destination, url, bold, italic, color, open, children } = bookmark;
-    const page = destination && pages.get(destination.page);
+    const { title, target, bold, italic, color, open, children } = bookmark;
+    const page = target?.page && pages.get(target.page);
     const copy = addBookmark(parent, title, {
-      ...(page && { ...destination, page }),
-      ...{ url, bold, italic, color, open },
+      target: target?.url === undefined ? page && { ...target, page } : target,
+      ...{ bold, italic, color, open },
     });
 
     if (depth < MAX_DEPTH) {

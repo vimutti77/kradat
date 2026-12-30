@@ -154,15 +154,15 @@ export class TagChecker {
     dictIn(catalog, "ViewerPreferences").set("DisplayDocTitle", true);
 
     if (!title) {
-      this.report("The document", "it has no title. Set pdf.info.title");
+      this.report("The document", "it has no title. Set it with updateInfo()");
     } else if (!document.readProperties(DUBLIN_CORE).title) {
-      info.title = title;
+      info.write({ Title: title });
     }
 
     if (!catalog.text("Lang")) {
       this.report(
         "The document",
-        'it does not say which language it is in. Set pdf.language, such as to "en"',
+        'it does not say which language it is in. Set it with updatePdf(), such as to "en"',
       );
     }
 

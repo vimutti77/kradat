@@ -7,8 +7,17 @@ import { type Box, toBox } from "../graphics/matrix";
 import type { PdfTag } from "../graphics/tags";
 import { PdfError } from "../syntax/errors";
 import { needKind, optionsOf } from "../syntax/options";
-import { PdfDict, type PdfRef, type PdfValue, toDict } from "../syntax/values";
-import { type FieldPlace, fieldSizeOf, type FieldStyle, placeOf, quaddingOf } from "./field";
+import { PdfDict, PdfName, type PdfRef, type PdfValue, toDict } from "../syntax/values";
+import { drawAt } from "./draw-field";
+import {
+  type FieldPlace,
+  fieldSizeOf,
+  type FieldStyle,
+  Flag,
+  placeOf,
+  quaddingOf,
+  setFlag,
+} from "./field";
 import type { FieldAlign } from "./field-text";
 import type { AnyField } from "./fields";
 import type { Form } from "./form";
@@ -111,14 +120,17 @@ export function addFieldPlace(
   copyLook(form, node, first, widget, options);
 
   if (field instanceof ToggleField) {
-    field.copyState(widget, first);
+    const state = first ? field.stateOf(first) : field.state;
+
+    // It is on whenever the other one is
+    widget.set("AS", state === undefined ? undefined : PdfName.of(state));
   }
 
   // Before anything is added, because a letter without a font can be a reason to stop
-  field.drawAt(widget);
+  drawAt(field, widget);
 
   if (field instanceof ToggleField && first) {
-    field.addState(first);
+    addState(field, first);
   }
 
   const ref = context.objects.add(widget);
@@ -129,6 +141,22 @@ export function addFieldPlace(
   context.tags?.addAnnotation(widget, page, tag);
 
   return placeOf(form.objects, widget, page);
+}
+
+/** Write down that there is one more place with the state of another one. */
+export function addState(field: ToggleField, from: PdfDict): void {
+  const { widgets } = field.node;
+  const options = field.entry("Opt");
+
+  // It has a value for each place, in the same order
+  if (Array.isArray(options) && options.length === widgets.length) {
+    field.dict.set("Opt", [...options, options[widgets.indexOf(from)]]);
+  }
+
+  // Without it, only one of them could be on
+  if (field.has(Flag.radio)) {
+    setFlag(field, Flag.inUnison, true);
+  }
 }
 
 /** Put another place below a field, which is an object of its own then. */

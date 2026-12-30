@@ -1,7 +1,7 @@
 import { addLink } from "../annotations/add-link";
 import type { PdfAnnotation } from "../annotations/annotation";
 import { Canvas, type DrawingTarget, type PlacedLink } from "../graphics/canvas";
-import { type Box, boxFromArray, boxToArray, intersect, Matrix, toBox } from "../graphics/matrix";
+import { type Box, boxFromArray, intersect, Matrix } from "../graphics/matrix";
 import type { WalkOptions } from "../graphics/walk-content";
 import { PdfError, type Reporter, reportValue } from "../syntax/errors";
 import { PdfDict, PdfName, type PdfRef } from "../syntax/values";
@@ -15,8 +15,6 @@ import type { PageEntry } from "./page-tree";
 
 /** How far viewers turn a page, clockwise, in degrees. */
 export type Rotation = 0 | 90 | 180 | 270;
-
-const AS_BEFORE = ". It stays as it was";
 
 /** Whether viewers can turn a page by so much (Table 30). Others show it in ways of their own. */
 export function isRotation(degrees: number, reporter: Reporter, outcome: string): boolean {
@@ -101,13 +99,6 @@ export class PdfPage extends Canvas {
     return ([0, 90, 180, 270] as const)[turns];
   }
 
-  set rotation(degrees: Rotation) {
-    if (isRotation(degrees, this.context, AS_BEFORE)) {
-      this.checkThere();
-      this.dict.set("Rotate", degrees);
-    }
-  }
-
   /** The sheet that the page is printed on. */
   get mediaBox(): Readonly<Box> {
     const box = boxFromArray(this.attribute("MediaBox").numbers("MediaBox"));
@@ -122,10 +113,6 @@ export class PdfPage extends Canvas {
     return { x: 0, y: 0, width, height };
   }
 
-  set mediaBox(box: Box) {
-    this.setBox("MediaBox", box);
-  }
-
   /** The part that viewers show. */
   get cropBox(): Readonly<Box> {
     const box = boxFromArray(this.attribute("CropBox").numbers("CropBox"));
@@ -133,17 +120,9 @@ export class PdfPage extends Canvas {
     return (box && intersect(box, this.mediaBox)) ?? this.mediaBox;
   }
 
-  set cropBox(box: Box) {
-    this.setBox("CropBox", box);
-  }
-
   /** What to print, with a margin for cutting. */
   get bleedBox(): Readonly<Box> {
     return boxFromArray(this.dict.numbers("BleedBox")) ?? this.cropBox;
-  }
-
-  set bleedBox(box: Box) {
-    this.setBox("BleedBox", box);
   }
 
   /** The size after cutting. */
@@ -151,17 +130,9 @@ export class PdfPage extends Canvas {
     return boxFromArray(this.dict.numbers("TrimBox")) ?? this.cropBox;
   }
 
-  set trimBox(box: Box) {
-    this.setBox("TrimBox", box);
-  }
-
   /** The part with content that matters. */
   get artBox(): Readonly<Box> {
     return boxFromArray(this.dict.numbers("ArtBox")) ?? this.cropBox;
-  }
-
-  set artBox(box: Box) {
-    this.setBox("ArtBox", box);
   }
 
   /** Turns positions on the page into the coordinates of the PDF file. */
@@ -261,10 +232,10 @@ export class PdfPage extends Canvas {
   }
 
   /**
-   * Tell once that a change is not in the document, because the page was removed. This can be meant so:
+   * @internal Tell once that a change is not in the document, because the page was removed. This can be meant so:
    * `drawPage()` draws it on other pages, with what is changed and drawn now.
    */
-  private checkThere(): void {
+  checkThere(): void {
     if (this.isRemoved && !this.isTold) {
       const message =
         "The page is not in the document anymore, so changes to it are only seen where drawPage() draws the page";
@@ -286,22 +257,6 @@ export class PdfPage extends Canvas {
     const [width, height] = [cropBox.width * unit, cropBox.height * unit];
 
     return this.rotation % 180 === 0 ? { width, height } : { width: height, height: width };
-  }
-
-  /** No document can be saved with numbers that are none. */
-  private setBox(key: string, box: Box): void {
-    const { x, y, width, height } = toBox(box);
-
-    if ([x, y, width, height].every(value => Number.isFinite(value))) {
-      this.checkThere();
-      this.dict.set(key, boxToArray(box));
-    } else {
-      reportValue(
-        this.context,
-        `The ${key} of a page cannot be ${width} × ${height} at ${x}, ${y}`,
-        AS_BEFORE,
-      );
-    }
   }
 
   /** The dictionary that has an entry: that of the page, or what it takes from above. */

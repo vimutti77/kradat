@@ -12,11 +12,13 @@ import { loadPdf } from "../document/load";
 import { addPage, removePage } from "../document/pages";
 import { savePdf } from "../document/save";
 import { type AllowedChanges, saveSignedPdf } from "../document/save-signed";
+import { updateInfo } from "../document/update-info";
+import { updatePdf } from "../document/update-pdf";
 import { addSignatureField, addTextField } from "../forms/add-field";
-import { setFieldStamp } from "../forms/field-look";
 import { fillForm } from "../forms/fill-form";
 import { getField, getSignatureField, getTextField } from "../forms/get-fields";
 import { removeField } from "../forms/remove-field";
+import { updateField } from "../forms/update-field";
 import { drawText } from "../graphics/draw-text";
 import { createStamp } from "../graphics/stamp";
 import {
@@ -101,7 +103,7 @@ describe("later changes", () => {
   it("are found wherever they are", async () => {
     const cases: [string[], (pdf: PdfDocument) => unknown][] = [
       [[], () => undefined],
-      [["info"], pdf => (pdf.info.title = "Another title")],
+      [["info"], pdf => updateInfo(pdf, { title: "Another title" })],
       [["field name"], pdf => fillForm(pdf, { name: "Mali" })],
       [["field address.city"], pdf => fillForm(pdf, { "address.city": "Chiang Mai" })],
       [["comment 1"], pdf => addNote(pdf.pages[1], { x: 0, y: 0, contents: "New" })],
@@ -110,9 +112,9 @@ describe("later changes", () => {
       [["page 1"], pdf => drawText(pdf.pages[1], { text: "not", x: 60, y: 80 })],
       [["other Pages", "page 2"], pdf => addPage(pdf)],
       [["other Pages", "page 1"], pdf => removePage(pdf, pdf.pages[1])],
-      [["other Outlines"], pdf => addBookmark(pdf, "New", { page: pdf.pages[0] })],
+      [["other Outlines"], pdf => addBookmark(pdf, "New", { target: { page: pdf.pages[0] } })],
       [["other Names"], pdf => addAttachment(pdf, { name: "new.txt", data: new Uint8Array(1) })],
-      [["other Lang"], pdf => (pdf.language = "th")],
+      [["other Lang"], pdf => updatePdf(pdf, { language: "th" })],
       // To another page, which itself is the same
       [
         ["other OpenAction"],
@@ -158,7 +160,7 @@ describe("later changes", () => {
     const added = await changed(pdf => signAs(pdf, "witness"));
     const below = await changed(pdf => signAs(pdf, "witnesses.first"));
     const looks = await changed(pdf => {
-      setFieldStamp(getSignatureField(pdf, "buyer"), stampOf(pdf, "Signed"));
+      updateField(getSignatureField(pdf, "buyer"), { stamp: stampOf(pdf, "Signed") });
 
       return signAs(pdf, "buyer");
     });
@@ -267,7 +269,7 @@ describe("later changes", () => {
 
   it("are fine if the signature allows them", async () => {
     const changes: [AllowedChanges[], (pdf: PdfDocument) => unknown][] = [
-      [["nothing", "forms", "comments"], pdf => (pdf.info.title = "Another title")],
+      [["nothing", "forms", "comments"], pdf => updateInfo(pdf, { title: "Another title" })],
       [["forms", "comments"], pdf => fillForm(pdf, { name: "Mali" })],
       [["comments"], pdf => addNote(pdf.pages[0], { x: 0, y: 0, contents: "New" })],
       [[], pdf => drawText(pdf.pages[0], { text: "not", x: 60, y: 80 })],
@@ -348,7 +350,7 @@ describe("later changes", () => {
       const form = pdf.catalog.dict("AcroForm");
       const fonts = form?.dict("DR")?.dict("Font");
 
-      getTextField(pdf, "name").readOnly = true;
+      updateField(getTextField(pdf, "name"), { readOnly: true });
       fonts?.set("New", fonts.raw(fonts.keys()[0]));
       form?.set("NeedAppearances", true);
       await signAs(pdf, "buyer");
@@ -531,7 +533,7 @@ describe("later changes", () => {
     const file = await sign(makeForm(), signer, { field: "seller" });
     const pdf = loadPdf(file);
 
-    pdf.info.title = "Another title";
+    updateInfo(pdf, { title: "Another title" });
 
     const text = textOf(savePdf(pdf));
     // Every program has its own way to find the objects now

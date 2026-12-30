@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 
 import { addFileAnnotation, addMarkup, addNote, addReply } from "../annotations/add-comments";
 import { addLink } from "../annotations/add-link";
+import { updateAnnotation } from "../annotations/update-annotation";
 import { addAttachment, getAttachments } from "../document/attachments";
 import { createPdf, type CreatePdfOptions } from "../document/create";
 import type { PdfDocument } from "../document/document";
@@ -316,7 +317,7 @@ describe("PDF/A", () => {
     addMarkup(page, { x: 1, y: 1, width: 9, height: 9 });
     expect(problemsOf(pdf)).toEqual([]);
 
-    addNote(page, { x: 50, y: 50, contents: "a" }).visible = false;
+    updateAnnotation(addNote(page, { x: 50, y: 50, contents: "a" }), { visible: false });
     expect(problemsOf(pdf)).toEqual(["- Page 1: it has a hidden comment"]);
   });
 

@@ -17,6 +17,7 @@ import { addFieldPlace } from "../forms/field-place";
 import { fillForm, getFormValues } from "../forms/fill-form";
 import { getButton, getField, getFields, getRadioGroup, getTextField } from "../forms/get-fields";
 import type { AddTextFieldOptions, PlacedField } from "../forms/new-field";
+import { updateField } from "../forms/update-field";
 import { decodeStream } from "../syntax/filters";
 import { deref, PdfDict, PdfName, PdfStream, PdfString, type PdfValue } from "../syntax/values";
 import { addPagesFrom } from "./add-pages-from";
@@ -358,7 +359,7 @@ describe("buttons with the same name", () => {
     expect((group.dict.number("Ff") ?? 0) & (1 << 25)).toBe(1 << 25);
     expect(group.dict.array("Opt")).toHaveLength(6);
 
-    group.value = "pickup";
+    updateField(group, { value: "pickup" });
     expect(shownBy(getField(reload(pdf), "x"))).toEqual(["Off", "1", "1", "Off", "1", "Off"]);
 
     // Nothing is drawn or switched if both are the same
@@ -792,7 +793,7 @@ describe("what belongs to the fields", () => {
     const field = getTextField(pdf, "a");
 
     expect(field.places.map(({ page }) => page)).toEqual([...pdf.pages]);
-    field.value = "2";
+    updateField(field, { value: "2" });
     expect(filled.value).toBe("2");
     expect(shownBy(getField(reload(pdf), "a"))).toEqual(["2", "2", "2"]);
 

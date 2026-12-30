@@ -56,8 +56,8 @@ const pdf = k.loadPdf(formFile);
 const type = k.getDropdown(pdf, "customer.type");
 
 console.log(type.options.map(({ label }) => label));
-type.value = type.options[0].value;
-type.readOnly = true;
+k.updateField(type, { value: type.options[0].value });
+k.updateField(type, { readOnly: true });
 ```
 
 ## Fill in other letters than Latin ones
@@ -70,8 +70,8 @@ const pdf = k.loadPdf(formFile);
 const name = k.getTextField(pdf, "customer.name");
 
 k.setFormFonts(pdf, [font]);
-name.value = "Νίκος Παπαδόπουλος";
-k.setFieldStyle(name, { fontSize: 10, color: "#003366", align: "right" });
+k.updateField(name, { value: "Νίκος Παπαδόπουλος" });
+k.updateField(name, { fontSize: 10, color: "#003366", align: "right" });
 ```
 
 If no font has a letter, [the same happens as in drawings](drawing.md#letters-that-are-missing): an error during
@@ -154,7 +154,7 @@ const next = k.addPage(pdf);
 k.addFieldPlace(customer, { page: next, x: 40, y: 40, width: 200, height: 22 });
 k.addFieldPlace(customer, { page: next, x: 40, y: 80, width: 120, height: 14 }, { fontSize: 9 });
 
-customer.value = "Mali"; // At all three places
+k.updateField(customer, { value: "Mali" }); // At all three places
 ```
 
 - The new place looks like the first one. `fontSize`, `color` and `align` of its text can be others.
@@ -176,7 +176,7 @@ const field = k.addSignatureField(
 const look = k.createStamp(pdf, { width: 160, height: 50 });
 
 k.drawImage(look, { image: logo, x: 0, y: 0 }, { height: 50 });
-k.setFieldStamp(field, look);
+k.updateField(field, { stamp: look });
 ```
 
 ### A button

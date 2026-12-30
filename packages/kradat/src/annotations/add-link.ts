@@ -7,7 +7,7 @@ import { PdfString } from "../syntax/values";
 import { type Area, checkArea, quadsOf } from "../text/page-text";
 import { addAnnotation, assign, quadPoints } from "./add-annotation";
 import { type PdfAnnotation, PdfLink } from "./annotation";
-import { type LinkTarget, setTarget, urlOf } from "./target";
+import { type LinkTarget, prepareTarget, urlOf } from "./target";
 
 /** What a link is made of. */
 export interface LinkOnPage {
@@ -40,7 +40,7 @@ export function addLink(page: PdfPage, link: LinkOnPage, options: AddLinkOptions
   const quads = quadsOf(area);
 
   return addAnnotation(page, PdfLink, "Link", boxAround(quads.flat()), tag, ({ dict }) => {
-    setTarget(dict, target, context);
+    prepareTarget(target, context)?.(dict);
 
     const words = contents ?? (context.tags && urlOf(dict));
 
@@ -51,37 +51,4 @@ export function addLink(page: PdfPage, link: LinkOnPage, options: AddLinkOptions
       Contents: words === undefined ? undefined : PdfString.ofText(words),
     });
   });
-}
-
-/**
- * Let a link lead to somewhere else.
- *
- * @param link What `addLink()` has given, or one of `getAnnotations()` with the type `Link`
- * @param target A web address as `{ url }`, or a place in the document, such as `{ page }`
- */
-export function setLinkTarget(link: PdfAnnotation, target: LinkTarget): void {
-  const { type, dict, page } = link;
-
-  if (type !== "Link") {
-    reportValue(
-      page.context,
-      `Only a link can lead to somewhere, not a ${type}`,
-      ". It stays as it is",
-    );
-
-    return;
-  }
-
-  link.checkThere();
-
-  const before = urlOf(dict);
-
-  setTarget(dict, target, page.context);
-
-  // It says the address to screen readers, as `addLink()` has written it
-  if (before !== undefined && link.contents === before) {
-    const url = urlOf(dict);
-
-    dict.set("Contents", url === undefined ? undefined : PdfString.ofText(url));
-  }
 }

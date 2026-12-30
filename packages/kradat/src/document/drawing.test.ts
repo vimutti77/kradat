@@ -3,6 +3,7 @@ import { describe, expect, it } from "bun:test";
 
 import { addNote } from "../annotations/add-comments";
 import { addLink } from "../annotations/add-link";
+import { updateAnnotation } from "../annotations/update-annotation";
 import { getStandardFont, loadFont } from "../fonts/font";
 import { readFont } from "../fonts/read-font";
 import { addSignatureField, addTextField } from "../forms/add-field";
@@ -23,12 +24,13 @@ import { addPagesFrom } from "./add-pages-from";
 import { createPdf } from "./create";
 import { drawPage } from "./draw-page";
 import { flattenPdf } from "./flatten";
-import { addLayer } from "./layers";
+import { addLayer, updateLayer } from "./layers";
 import { loadPdf } from "./load";
 import type { PdfPage } from "./page";
 import { pageContent } from "./page-content";
 import { addPage } from "./pages";
 import { savePdf } from "./save";
+import { updatePage } from "./update-page";
 
 const IMAGE = makeJpeg({ width: 30, height: 20, components: 3 });
 
@@ -1356,7 +1358,7 @@ describe("Pages that have content", () => {
 
     expect([page.width, page.height]).toEqual([60, 100]);
     mark(page);
-    page.rotation = 0;
+    updatePage(page, { rotation: 0 });
     mark(page);
 
     const places = contentOf(page).filter(line => line.endsWith("cm"));
@@ -1417,7 +1419,7 @@ describe("Drawing pages", () => {
 
     addLink(page, { area: AT, target: { url: "https://example.com" } });
     addSignatureField(source, { name: "nobody sees it", page });
-    addNote(page, { x: 0, y: 0, contents: "Hidden" }).visible = false;
+    updateAnnotation(addNote(page, { x: 0, y: 0, contents: "Hidden" }), { visible: false });
     draw();
     draw();
     // Its area is there, and nobody would find out why a click does nothing

@@ -15,6 +15,7 @@ import { addPage } from "./pages";
 import { protectPdf } from "./protect";
 import { savePdf } from "./save";
 import { saveSignedPdf, type SaveSignedPdfOptions, type SignatureParts } from "./save-signed";
+import { updateInfo } from "./update-info";
 
 const ENTRIES = {
   Filter: PdfName.of("Adobe.PPKLite"),
@@ -103,7 +104,7 @@ describe("saveSigned", () => {
 
     expect(savePdf(pdf)).toEqual(first);
 
-    pdf.info.title = "Later";
+    updateInfo(pdf, { title: "Later" });
 
     const later = savePdf(pdf);
 
@@ -128,7 +129,7 @@ describe("saveSigned", () => {
 
     const { file } = await sign(pdf);
 
-    pdf.info.title = "Later";
+    updateInfo(pdf, { title: "Later" });
 
     expect(idOf(savePdf(pdf))).toBe(idOf(file));
   });
@@ -156,7 +157,7 @@ describe("saveSigned", () => {
         entries: { ...ENTRIES, Reason: PdfString.ofText("Agreed") },
       });
 
-      pdf.info.title = "Later";
+      updateInfo(pdf, { title: "Later" });
 
       const later = loadPdf(savePdf(pdf), { password: "secret" });
       const signature = getSignatureField(later, "Signature1").signature;

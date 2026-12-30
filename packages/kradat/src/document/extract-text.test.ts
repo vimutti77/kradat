@@ -8,12 +8,13 @@ import { type DictEntries, PdfDict, PdfName, PdfStream, type PdfValue } from "..
 import { extractText, findText } from "../text/extract-text";
 import { extractTextIn } from "../text/page-text";
 import { createPdf } from "./create";
-import { addLayer } from "./layers";
+import { addLayer, updateLayer } from "./layers";
 import { loadPdf } from "./load";
 import type { PdfPage } from "./page";
 import { addPage } from "./pages";
 import { redact } from "./redact";
 import { savePdf } from "./save";
+import { updatePage } from "./update-page";
 
 const name = (text: string): PdfName => PdfName.of(text);
 const dict = (entries: DictEntries): PdfDict => new PdfDict(entries);
@@ -300,10 +301,10 @@ describe("positions", () => {
   it("follow the rotation and the cropping of the page", () => {
     const page = pageOf(`BT /F 10 Tf ${at(10, 100, "word")} ${at(10, 180, "outside")} ET`);
 
-    page.cropBox = { x: 5, y: 50, width: 200, height: 100 };
+    updatePage(page, { cropBox: { x: 5, y: 50, width: 200, height: 100 } });
     expect(extractText(page).text).toBe("word");
     expect(extractText(page).lines[0].box.x).toBe(5);
-    page.rotation = 90;
+    updatePage(page, { rotation: 90 });
     expect(rounded([extractText(page).lines[0].quad[0]])[0][1]).toBe(5);
   });
 
@@ -796,7 +797,7 @@ describe("content", () => {
     );
 
     expect(extractText(page).text).toBe("on\nany\nend");
-    off.visible = true;
+    updateLayer(off, { visible: true });
     expect(extractText(page).text).toBe("on\noff\noff\nany\nall\nend\nform");
   });
 

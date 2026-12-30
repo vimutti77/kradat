@@ -1,13 +1,17 @@
-import type { DrawingContext } from "../graphics/context";
-import { dateOf } from "../graphics/values";
 import { sameBytes } from "../syntax/bytes";
 import { formatDate, formatXmpDate, parseDate } from "../syntax/date";
-import { PdfError, reportValue, whatIs } from "../syntax/errors";
 import { decodeStream } from "../syntax/filters";
-import { canSet } from "../syntax/options";
 import type { ObjectStore } from "../syntax/store";
 import { PdfDict, PdfName, PdfStream, PdfString } from "../syntax/values";
 import { Xmp, type XmpProperty } from "./xmp";
+
+/** What to write, or to take away with undefined */
+interface Entry {
+  name: string;
+  value: string | undefined;
+  /** What XMP has for it, where dates look different */
+  xmpValue: string | undefined;
+}
 
 const XMP_PROPERTIES: Record<string, XmpProperty> = {
   Title: { name: "dc:title", kind: "Alt" },
@@ -21,11 +25,11 @@ const XMP_PROPERTIES: Record<string, XmpProperty> = {
 };
 
 /**
- * What a document says about itself. Set a property to undefined to remove it.
+ * What a document says about itself. Change it with `updateInfo()`. For other entries, there are `getInfoEntry()`
+ * and `setInfoEntry()`.
  *
  * PDF files have this in two places, the information dictionary and XMP metadata.
- * Changes go to both, if the document has both. For other entries, there are `getInfoEntry()` and
- * `setInfoEntry()`.
+ * Changes go to both, if the document has both.
  */
 export class PdfInfo {
   /** What was read last, and from what. To read it takes long if a program has kept a history in it */
@@ -35,7 +39,6 @@ export class PdfInfo {
   constructor(
     private readonly objects: ObjectStore,
     private readonly catalog: PdfDict,
-    private readonly reporter: Pick<DrawingContext, "report" | "warn">,
   ) {}
 
   /** The title of the document, which viewers can show instead of the name of the file. */
@@ -43,26 +46,14 @@ export class PdfInfo {
     return this.get("Title");
   }
 
-  set title(value: string | undefined) {
-    this.set("Title", value);
-  }
-
   /** Who wrote it. */
   get author(): string | undefined {
     return this.get("Author");
   }
 
-  set author(value: string | undefined) {
-    this.set("Author", value);
-  }
-
   /** What it is about. */
   get subject(): string | undefined {
     return this.get("Subject");
-  }
-
-  set subject(value: string | undefined) {
-    this.set("Subject", value);
   }
 
   /** Words to find it by. Files have them as one text, so none of them can have a comma or a semicolon. */
@@ -75,35 +66,9 @@ export class PdfInfo {
       .filter(keyword => keyword !== "");
   }
 
-  set keywords(value: readonly string[] | undefined) {
-    if (value !== undefined && !Array.isArray(value)) {
-      reportValue(
-        this.reporter,
-        `The keywords of a document are a list, and cannot be ${whatIs(value)}`,
-        ". They stay as they were",
-      );
-
-      return;
-    }
-
-    const several = value?.find(keyword => /[,;]/.test(keyword));
-
-    if (several !== undefined) {
-      const message = `The keyword "${several}" is several ones in a file, because a comma or a semicolon is between them`;
-
-      this.reporter.warn(new PdfError("unsupported", message), [message]);
-    }
-
-    this.set("Keywords", value?.length ? value.join(", ") : undefined);
-  }
-
   /** The program that the content was made with. */
   get creator(): string | undefined {
     return this.get("Creator");
-  }
-
-  set creator(value: string | undefined) {
-    this.set("Creator", value);
   }
 
   /** The program that made the PDF out of it. */
@@ -111,26 +76,14 @@ export class PdfInfo {
     return this.get("Producer");
   }
 
-  set producer(value: string | undefined) {
-    this.set("Producer", value);
-  }
-
   /** When the document was made. */
   get created(): Date | undefined {
     return this.date("CreationDate");
   }
 
-  set created(value: Date | undefined) {
-    this.setDate("CreationDate", value);
-  }
-
   /** When the document was changed for the last time. Saving it does not change that. */
   get modified(): Date | undefined {
     return this.date("ModDate");
-  }
-
-  set modified(value: Date | undefined) {
-    this.setDate("ModDate", value);
   }
 
   /** @internal See `getInfoEntry()`. */
@@ -141,13 +94,6 @@ export class PdfInfo {
     return (
       dict?.text(name) ?? dict?.name(name) ?? (property && this.xmp?.get(property)?.join(", "))
     );
-  }
-
-  /** @internal See `setInfoEntry()`. */
-  set(name: string, value: string | undefined): void {
-    if (canSet(value, "text or nothing", `value of "${name}"`, this.reporter)) {
-      this.write(name, value, value);
-    }
   }
 
   private date(name: string): Date | undefined {
@@ -163,15 +109,19 @@ export class PdfInfo {
     return Number.isNaN(date.getTime()) ? undefined : date;
   }
 
-  private setDate(name: string, value: Date | undefined): void {
-    const date = dateOf(value, this.reporter, ". The date stays as it was");
-
-    if (date || value === undefined) {
-      this.write(name, date && formatDate(date), date && formatXmpDate(date));
-    }
+  /** @internal Write entries of any name, or take them away with undefined. */
+  write(entries: Readonly<Record<string, string | Date | undefined>>): void {
+    this.writeAll(
+      Object.entries(entries).map(([name, value]) => ({
+        name,
+        value: value instanceof Date ? formatDate(value) : value,
+        xmpValue: value instanceof Date ? formatXmpDate(value) : value,
+      })),
+    );
   }
 
-  private write(name: string, value: string | undefined, xmpValue: string | undefined): void {
+  /** All at once, because a program can have kept hundreds of KB in the XMP metadata. */
+  private writeAll(entries: readonly Entry[]): void {
     let dict = this.objects.trailer.dict("Info");
 
     if (!dict) {
@@ -179,17 +129,24 @@ export class PdfInfo {
       this.objects.trailer.set("Info", this.objects.add(dict));
     }
 
-    dict.set(name, value === undefined ? undefined : PdfString.ofText(value));
+    for (const { name, value } of entries) {
+      dict.set(name, value === undefined ? undefined : PdfString.ofText(value));
+    }
 
     const { xmp } = this;
-    const property = XMP_PROPERTIES[name] as XmpProperty | undefined;
+    const changes = entries.flatMap(({ name, xmpValue }) => {
+      const property = XMP_PROPERTIES[name] as XmpProperty | undefined;
+      // Those in other languages say the same, so they stay as long as this one does
+      const isSame = property?.kind === "Alt" && xmp?.get(property)?.[0] === xmpValue;
 
-    // Those in other languages say the same, so they stay as long as this one does
-    const isSame = property?.kind === "Alt" && xmp?.get(property)?.[0] === xmpValue;
+      return property && !isSame ? [{ property, xmpValue }] : [];
+    });
 
-    if (xmp && property && !isSame) {
+    if (xmp && changes.length > 0) {
       this.editXmp(xmp, () => {
-        xmp.set(property, xmpValue === undefined ? undefined : [xmpValue]);
+        for (const { property, xmpValue } of changes) {
+          xmp.set(property, xmpValue === undefined ? undefined : [xmpValue]);
+        }
       });
     }
   }
@@ -268,17 +225,18 @@ export class PdfInfo {
       new PdfDict({ Type: PdfName.of("Metadata"), Subtype: PdfName.of("XML") }),
       new TextEncoder().encode(Xmp.parse("").toString()),
     );
-    const values = Object.keys(XMP_PROPERTIES).map(name => [name, this.get(name)] as const);
+    const entries = Object.keys(XMP_PROPERTIES).flatMap(name => {
+      const value = this.get(name);
+      const date = name.endsWith("Date") ? parseDate(value) : undefined;
+
+      return value === undefined
+        ? []
+        : [{ name, value, xmpValue: date ? formatXmpDate(date) : value }];
+    });
 
     this.catalog.set("Metadata", this.objects.add(stream));
 
-    for (const [name, value] of values) {
-      const date = name.endsWith("Date") ? parseDate(value) : undefined;
-
-      if (value !== undefined) {
-        this.write(name, value, date ? formatXmpDate(date) : value);
-      }
-    }
+    this.writeAll(entries);
   }
 }
 

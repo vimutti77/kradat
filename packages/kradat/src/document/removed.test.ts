@@ -4,8 +4,9 @@ import { makePdf, ONE_PAGE, streamSource, textOf } from "@kradat/test-utils";
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 
 import { addNote } from "../annotations/add-comments";
-import { addLink, setLinkTarget } from "../annotations/add-link";
+import { addLink } from "../annotations/add-link";
 import { getAnnotations, removeAnnotation } from "../annotations/annotation";
+import { updateAnnotation } from "../annotations/update-annotation";
 import {
   addButton,
   addCheckbox,
@@ -14,10 +15,10 @@ import {
   addRadioGroup,
   addTextField,
 } from "../forms/add-field";
-import { setButtonAction, setFieldStamp, setFieldStyle } from "../forms/field-look";
 import { flattenField, flattenForm } from "../forms/flatten-form";
 import { getSignatureField } from "../forms/get-fields";
 import { removeField } from "../forms/remove-field";
+import { updateField } from "../forms/update-field";
 import { drawRectangle } from "../graphics/draw-shapes";
 import { drawText } from "../graphics/draw-text";
 import { createStamp } from "../graphics/stamp";
@@ -28,19 +29,20 @@ import {
   getBookmarks,
   type PdfBookmark,
   removeBookmark,
-  setBookmarkTarget,
+  updateBookmark,
 } from "./bookmarks";
 import { createPdf, type CreatePdfOptions } from "./create";
 import type { PdfDocument } from "./document";
 import { drawPage } from "./draw-page";
 import { flattenPdf } from "./flatten";
 import { flattenLayers } from "./flatten-layers";
-import { addLayer } from "./layers";
+import { addLayer, updateLayer } from "./layers";
 import { loadPdf } from "./load";
 import type { PdfPage } from "./page";
 import { addPage, removePage } from "./pages";
 import { redact } from "./redact";
 import { savePdf } from "./save";
+import { updatePage } from "./update-page";
 
 const AREA = { x: 10, y: 10, width: 20, height: 10 };
 const PAGE_GONE = "The page is not in the document anymore, so nothing can be on it";
@@ -103,8 +105,12 @@ describe("a page that was removed", () => {
     const { pdf, page } = withRemoved();
     const [other] = pdf.pages;
 
-    expectMistake(() => addBookmark(pdf, "Gone", { page }), TARGET_GONE, ". It is as without it");
-    expect(getBookmarks(pdf).map(({ destination }) => destination)).toEqual([undefined]);
+    expectMistake(
+      () => addBookmark(pdf, "Gone", { target: { page } }),
+      TARGET_GONE,
+      ". It is as without it",
+    );
+    expect(getBookmarks(pdf).map(({ target }) => target)).toEqual([undefined]);
     expect(() => addLink(other, { area: AREA, target: { page } })).not.toThrow();
     expect(getAnnotations(other).map(({ dict }) => dict.has("Dest"))).toEqual([false]);
   });
@@ -133,8 +139,8 @@ describe("a page that was removed", () => {
 
   it("can be turned and cut for drawPage() as well", () => {
     for (const change of [
-      (page: PdfPage) => (page.rotation = 90),
-      (page: PdfPage) => (page.cropBox = AREA),
+      (page: PdfPage) => updatePage(page, { rotation: 90 }),
+      (page: PdfPage) => updatePage(page, { cropBox: AREA }),
     ]) {
       const { pdf, page } = withRemoved();
 
@@ -309,12 +315,12 @@ describe("a change to what was removed", () => {
     for (const bookmark of [chapter, part]) {
       expectLost(
         [
-          () => (bookmark.title = "New"),
-          () => (bookmark.bold = true),
-          () => (bookmark.italic = true),
-          () => (bookmark.color = "#f00"),
-          () => (bookmark.open = false),
-          () => setBookmarkTarget(bookmark, { page }),
+          () => updateBookmark(bookmark, { title: "New" }),
+          () => updateBookmark(bookmark, { bold: true }),
+          () => updateBookmark(bookmark, { italic: true }),
+          () => updateBookmark(bookmark, { color: "#f00" }),
+          () => updateBookmark(bookmark, { open: false }),
+          () => updateBookmark(bookmark, { target: { page } }),
         ],
         () => removeBookmark(pdf, bookmark),
         '"New" is not in the document anymore',
@@ -333,10 +339,10 @@ describe("a change to what was removed", () => {
 
       expectLost(
         [
-          () => setLinkTarget(link, target),
-          () => (link.contents = "Words"),
-          () => (link.author = "Ann"),
-          () => (link.visible = true),
+          () => updateAnnotation(link, { target }),
+          () => updateAnnotation(link, { contents: "Words" }),
+          () => updateAnnotation(link, { author: "Ann" }),
+          () => updateAnnotation(link, { visible: true }),
         ],
         // With its page, it is gone as well
         () => (from === page ? removeAnnotation(from, link) : removePage(pdf, from)),
@@ -349,10 +355,10 @@ describe("a change to what was removed", () => {
     const { pdf } = withRemoved();
     const layer = addLayer(pdf, "Prices");
 
-    layer.name = "Costs";
+    updateLayer(layer, { name: "Costs" });
     flattenLayers(pdf);
     expectMistake(
-      () => (layer.name = "Prices"),
+      () => updateLayer(layer, { name: "Prices" }),
       "The layer is not in the document anymore",
       ". Nothing is changed",
     );
@@ -365,7 +371,7 @@ describe("a change to what was removed", () => {
 
     removeField(pdf, field);
     expectMistake(
-      () => (field.value = "New"),
+      () => updateField(field, { value: "New" }),
       'The field "field" is not in the document anymore',
       ". Nobody will see the change",
     );
@@ -383,11 +389,11 @@ describe("a change to what was removed", () => {
 
       expectLost(
         [
-          () => (text.value = "New"),
-          () => (text.label = "Label"),
-          () => (text.readOnly = false),
-          () => (text.required = true),
-          () => setFieldStyle(text, { fontSize: 8 }),
+          () => updateField(text, { value: "New" }),
+          () => updateField(text, { label: "Label" }),
+          () => updateField(text, { readOnly: false }),
+          () => updateField(text, { required: true }),
+          () => updateField(text, { fontSize: 8 }),
         ],
         () => remove(pdf, text),
         'The field "field" is not in the document anymore',
@@ -402,9 +408,9 @@ describe("a change to what was removed", () => {
 
       expectLost(
         [
-          () => (button.text = "New"),
-          () => setFieldStamp(button, stamp),
-          () => setButtonAction(button, undefined),
+          () => updateField(button, { text: "New" }),
+          () => updateField(button, { stamp }),
+          () => updateField(button, { action: null }),
         ],
         () => remove(pdf, button),
         'The field "button" is not in the document anymore',
@@ -423,7 +429,7 @@ describe("a change to what was removed", () => {
         ],
       ] as const) {
         expectLost(
-          [() => (field.value = value as never)],
+          [() => updateField(field, { value: value as never })],
           () => remove(pdf, field),
           `The field "${field.name}" is not in the document anymore`,
         );

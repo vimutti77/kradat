@@ -168,9 +168,12 @@ function readParameter(source: string): Parameter {
   };
 }
 
+/** Types that mean nothing without what is in their brackets. Our own have a default for it */
+const NEEDS_BRACKETS = /^(?:Iterable|Iterator|Partial|Promise|Readonly|ReadonlyArray)$/;
+
 /**
  * Read `(a: string): number`, or the same with an arrow. Undefined if it is something else. For readers,
- * `<T extends Canvas>(canvas: T)` is `(canvas: Canvas)`.
+ * `<T extends Canvas>(canvas: T)` is `(canvas: Canvas)`, and `FieldChanges<T>` is `FieldChanges`.
  */
 function readSignature(code: string): Signature | undefined {
   if (code.startsWith("<")) {
@@ -180,7 +183,12 @@ function readSignature(code: string): Signature | undefined {
       split(names, ",").reduce((all, item) => {
         const [, name, limit = "unknown"] = /^(\w+)(?: extends ([^]+))?$/.exec(item)!;
 
-        return all.replaceAll(new RegExp(`\\b${name}\\b`, "g"), () => limit);
+        return all
+          .replaceAll(new RegExp(`\\bExtract<(\\w+), \\{[^{}]*\\b${name};? \\}>`, "g"), "$1")
+          .replaceAll(new RegExp(`\\b(\\w+)<${name}>`, "g"), (match, type: string) =>
+            NEEDS_BRACKETS.test(type) ? match : type,
+          )
+          .replaceAll(new RegExp(`\\b${name}\\b`, "g"), () => limit);
       }, rest),
     );
   }
@@ -194,6 +202,16 @@ function readSignature(code: string): Signature | undefined {
 
   return returns ? { parameters: split(parameters, ",").map(readParameter), returns } : undefined;
 }
+
+/**
+ * What callers can give for something that can be left out. That it can be `undefined` too says nothing new, and which
+ * kinds of fields have it is in its comment. See `FieldChanges`
+ */
+const typeOfOption = (type: string): string =>
+  type
+    .replace(/\s*\| undefined$/, "")
+    .replace(/^OnlyFor<[^]*, T, ([^]*)>$/, "$1")
+    .replace(/^ValueFor<T>$/, "string | boolean | readonly string[] | null");
 
 function readMember(source: string): Member | undefined {
   const [comment, code] = takeComment(source);
@@ -226,9 +244,17 @@ function readMember(source: string): Member | undefined {
 
   const signature = readSignature(name === "constructor" ? `${rest}: void` : rest);
 
-  return signature
-    ? { ...common, canChange: false, signature }
-    : { ...common, canChange: !has("readonly"), type: rest.replace(/^\s*[:=]\s*/, "") };
+  if (signature) {
+    return { ...common, canChange: false, signature };
+  }
+
+  const type = rest.replace(/^\s*[:=]\s*/, "").replace(/^\|\s*/, "");
+
+  return {
+    ...common,
+    canChange: !has("readonly"),
+    type: common.isOptional ? typeOfOption(type) : type,
+  };
 }
 
 /** Read what is in the braces of a class, an interface or a type. */
@@ -238,8 +264,8 @@ function readMembers(body: string, owner?: string): Member[] {
   for (const source of split(body, ";")) {
     const found = readMember(source);
 
-    // What is `never` cannot be given. It only tells types apart
-    if (!found || found.type === "never") {
+    // What is `never` or `undefined` cannot be given. It only tells types apart
+    if (!found || found.type === "never" || found.type === "undefined") {
       continue;
     }
 

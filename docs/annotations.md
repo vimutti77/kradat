@@ -135,7 +135,7 @@ for (const annotation of k.getAnnotations(page)) {
 
   if (annotation.type === "Highlight") {
     console.log(k.extractTextIn(text, annotation));
-    annotation.contents = "Done";
+    k.updateAnnotation(annotation, { contents: "Done" });
   } else {
     k.removeAnnotation(annotation.page, annotation);
   }

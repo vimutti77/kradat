@@ -17,6 +17,8 @@ import { protectPdf } from "../document/protect";
 import { savePdf } from "../document/save";
 import { saveSignedPdf } from "../document/save-signed";
 import type { PdfStandard } from "../document/standards";
+import { updateInfo } from "../document/update-info";
+import { updatePdf } from "../document/update-pdf";
 import { loadFont } from "../fonts/font";
 import { addTextField } from "../forms/add-field";
 import type { Canvas } from "../graphics/canvas";
@@ -47,8 +49,8 @@ const DC = "http://purl.org/dc/elements/1.1/";
 function create(): { pdf: PdfDocument; page: PdfPage } {
   const pdf = createPdf({ tagged: true });
 
-  pdf.info.title = "Hello";
-  pdf.language = "en";
+  updateInfo(pdf, { title: "Hello" });
+  updatePdf(pdf, { language: "en" });
 
   return { pdf, page: addPage(pdf, { size: { width: 200, height: 100 } }) };
 }
@@ -59,8 +61,8 @@ function follow(
   standards: StandardList,
   { title = pdf.info.title, language = pdf.language }: Partial<typeof WORDS> = {},
 ): readonly string[] {
-  pdf.info.title = title;
-  pdf.language = language;
+  updateInfo(pdf, { title });
+  updatePdf(pdf, { language });
   setTargetStandards(pdf, standards);
   savePdf(pdf);
 
@@ -158,7 +160,7 @@ describe("PDF/UA", () => {
 
     for (const i of pdf.pages.keys()) {
       expect(problemsOf(extractPages(pdf, [i]))).toEqual([
-        "The document: it has no title. Set pdf.info.title",
+        "The document: it has no title. Set it with updateInfo()",
       ]);
     }
 
@@ -235,14 +237,14 @@ describe("PDF/UA", () => {
 
   it("needs tags, a title and a language", () => {
     expect(problemsOf(createPdf())).toEqual([
-      "The document: it has no title. Set pdf.info.title",
-      'The document: it does not say which language it is in. Set pdf.language, such as to "en"',
+      "The document: it has no title. Set it with updateInfo()",
+      'The document: it does not say which language it is in. Set it with updatePdf(), such as to "en"',
       "The document: it has no tags. Make it with createPdf({ tagged: true })",
     ]);
 
     const { pdf } = create();
 
-    pdf.language = "English (US)";
+    updatePdf(pdf, { language: "English (US)" });
     expect(problemsOf(pdf)).toEqual([
       'The document: "English (US)" is not the code of a language, such as "en" or "pt-BR"',
     ]);
@@ -253,10 +255,10 @@ describe("PDF/UA", () => {
 
     addPage(pdf);
     setTargetStandards(pdf, ["PDF/UA-1"]);
-    expect(() => savePdf(pdf)).toThrow("Set pdf.info.title");
-    pdf.info.title = "Bill";
-    expect(() => savePdf(pdf)).toThrow("Set pdf.language");
-    pdf.language = "th";
+    expect(() => savePdf(pdf)).toThrow("Set it with updateInfo()");
+    updateInfo(pdf, { title: "Bill" });
+    expect(() => savePdf(pdf)).toThrow("Set it with updatePdf()");
+    updatePdf(pdf, { language: "th" });
     savePdf(pdf);
     expect(pdf.standards).toEqual(["PDF/UA-1"]);
   });
@@ -289,7 +291,7 @@ describe("PDF/UA", () => {
     follow(pdf, ["PDF/UA-1"], { ...WORDS, title: "Bye" });
     expect(xml()).not.toContain("สวัสดี");
     expect(problemsOf(withTags("7 0 R", { 9: "<</Title( )>>" }))).toEqual([
-      "The document: it has no title. Set pdf.info.title",
+      "The document: it has no title. Set it with updateInfo()",
     ]);
   });
 
@@ -875,7 +877,7 @@ describe('PDF/A with the level "a"', () => {
   it("does not ask for a title, as PDF/UA does", () => {
     const { pdf } = create();
 
-    pdf.info.title = undefined;
+    updateInfo(pdf, { title: null });
     expect(problemsOf(pdf, "PDF/A-2a")).toEqual([]);
     expect(problemsOf(pdf)).toHaveLength(1);
   });

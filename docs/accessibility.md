@@ -18,8 +18,8 @@ import * as k from "kradat";
 const pdf = k.createPdf({ tagged: true });
 const page = k.addPage(pdf);
 
-pdf.info.title = "Water bill";
-pdf.language = "en";
+k.updateInfo(pdf, { title: "Water bill" });
+k.updatePdf(pdf, { language: "en" });
 
 k.drawText(page, { text: "Water bill", x: 40, y: 40 }, { fontSize: 24, font, tag: "H1" });
 k.drawText(page, { text: "Please pay by 31 January.", x: 40, y: 80 }, { font });
@@ -291,8 +291,8 @@ const pdf = k.createPdf({
 });
 const page = k.addPage(pdf);
 
-pdf.info.title = "Water bill";
-pdf.language = "en";
+k.updateInfo(pdf, { title: "Water bill" });
+k.updatePdf(pdf, { language: "en" });
 k.setTargetStandards(pdf, ["PDF/UA-1"]);
 k.drawText(page, { text: "Water bill", x: 40, y: 40 }, { font, tag: "H1" });
 k.addTextField(pdf, { name: "name", page, x: 40, y: 80, width: 200, height: 20 }, { font });

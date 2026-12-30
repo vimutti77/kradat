@@ -7,10 +7,13 @@ import { needKind, optionsOf } from "../syntax/options";
 import { type DictEntries, PdfDict, PdfName, PdfString } from "../syntax/values";
 import { writeAction } from "./button-action";
 import type { PdfDropdown, PdfListBox } from "./choice-fields";
+import { prepareText } from "./draw-field";
 import { fieldSizeOf, type FieldStyle, type FieldValue, quaddingOf } from "./field";
-import { prepareValue, toField } from "./fields";
+import { nameOfFont } from "./field-fonts";
+import { prepareValue } from "./field-value";
+import { toField } from "./fields";
 import { type Form, formOf } from "./form";
-import { chainOf } from "./form-objects";
+import { chainOf, valueIn } from "./form-objects";
 import {
   getButton,
   getCheckbox,
@@ -307,13 +310,21 @@ function add(
   const dict = isGroup ? new PdfDict() : widgets[0];
   const above = objects.parentFor(parts.slice(0, -1));
   const ref = context.objects.add(dict);
+  // What fields above it and the form say counts for all below, unless they say something else
+  const others = [...(above ? chainOf(above) : []), objects.require()];
+  const zeroFor = (key: string): 0 | undefined =>
+    valueIn(others, key) === undefined ? undefined : 0;
+  const { Q: side = zeroFor("Q") } = text;
 
   for (const [key, entry] of Object.entries({
     ...entries,
     ...text,
+    Q: side,
     T: PdfString.ofText(parts[parts.length - 1]),
     TU: options.label === undefined ? undefined : PdfString.ofText(options.label),
-    Ff: flagsOf({ readOnly: options.readOnly, required: options.required, ...flags }),
+    Ff:
+      flagsOf({ readOnly: options.readOnly, required: options.required, ...flags }) ??
+      zeroFor("Ff"),
     Parent: above && context.objects.refOf(above),
   })) {
     dict.set(key, entry);
@@ -345,10 +356,10 @@ function add(
   }
 
   try {
-    field.useFonts(fonts);
+    field.fonts = fonts.length > 0 ? fonts : undefined;
 
     if (field.type === "button") {
-      field.text = String(value);
+      prepareText(field, { text: String(value) })();
     } else {
       prepareValue(field, value)();
       // What it goes back to when somebody empties the form
@@ -368,7 +379,7 @@ function textEntries({ objects }: Form, font: Font, style: FieldStyle): DictEntr
 
   return {
     DA: writeDefaultAppearance(
-      { font: objects.nameOfFont(font), size: fieldSizeOf(size, context), color },
+      { font: nameOfFont(objects, font), size: fieldSizeOf(size, context), color },
       context,
     ),
     Q: quaddingOf(align, context) || undefined,

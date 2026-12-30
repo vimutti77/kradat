@@ -26,15 +26,15 @@ export type StandardList =
  * is something, that is a `PdfError` with the code `standard`, which lists all of it. In production, it
  * is a warning, and the file only says that it follows the others. `pdf.standards` tells which.
  *
- * PDF/UA needs `pdf.info.title` and `pdf.language` as well.
+ * PDF/UA needs the `title` of `updateInfo()` and the `language` of `updatePdf()` as well.
  *
  * @param standards One kind of PDF/A, `PDF/UA-1`, or both. With an empty list, the file no longer
  * says that it follows any
  *
  * @example
- * pdf.info.title = "Bill";
- * pdf.language = "en";
- * setTargetStandards(pdf, ["PDF/A-3a", "PDF/UA-1"]);
+ * k.updateInfo(pdf, { title: "Bill" });
+ * k.updatePdf(pdf, { language: "en" });
+ * k.setTargetStandards(pdf, ["PDF/A-3a", "PDF/UA-1"]);
  */
 export function setTargetStandards(pdf: PdfDocument, standards: StandardList): void {
   needKind(standards, "list", "standards");
