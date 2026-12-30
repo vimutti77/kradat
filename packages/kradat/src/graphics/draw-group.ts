@@ -1,6 +1,6 @@
 import { PdfError } from "../syntax/errors";
 import { PdfName } from "../syntax/values";
-import type { Canvas, GroupOptions } from "./canvas";
+import type { Canvas, DrawGroupOptions } from "./canvas";
 import { ContentWriter, findNoPlace, PlaceError } from "./content";
 import { hasLayer } from "./layer-rules";
 import { type Box, intersect, Matrix } from "./matrix";
@@ -25,7 +25,7 @@ import { PathWriter } from "./path";
  */
 export function drawGroup<T extends Canvas>(
   canvas: T,
-  options: GroupOptions,
+  options: DrawGroupOptions,
   draw: (canvas: T) => void,
 ): void {
   const { context } = canvas;
@@ -147,7 +147,7 @@ function frameOf({ group }: Canvas, box: Box): Box {
 /** The outline of what a group shows. Undefined for all of it, if nobody can say what the outline is. */
 function clipOf(
   { context }: Canvas,
-  clip: NonNullable<GroupOptions["clip"]>,
+  clip: NonNullable<DrawGroupOptions["clip"]>,
 ): { outline: Uint8Array; box: Box } | undefined {
   const out = new ContentWriter();
   const path = new PathWriter(out);

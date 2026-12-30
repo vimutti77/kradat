@@ -45,7 +45,7 @@ of them. Then Kradat stops, reads the rest row by row, and there is a warning.
 import { drawRectangle, findText } from "kradat";
 
 for (const { page, text, box } of findText(pdf, "INV-001")) {
-  drawRectangle(page, { ...box, fill: "#ff0", blend: "Multiply" });
+  drawRectangle(page, box, { fill: "#ff0", blend: "Multiply" });
 }
 
 // All invoice numbers, such as INV-001

@@ -2,14 +2,14 @@ import { bytesOf, makePdf, ONE_PAGE, streamSource, textOf } from "@kradat/test-u
 import { describe, expect, it } from "bun:test";
 
 import type { PdfError } from "./errors";
-import { type EncryptionAlgorithm, type EncryptOptions, rc4, Security } from "./security";
+import { type EncryptionAlgorithm, type ProtectPdfOptions, rc4, Security } from "./security";
 import { ObjectStore } from "./store";
 import { PdfDict, PdfName, PdfStream, PdfString } from "./values";
 import { writeFile, writeUpdate } from "./writer";
 
 const ID = Uint8Array.of(1, 2, 3, 4);
 
-function encrypt(options: EncryptOptions, objectStreams = false): Uint8Array {
+function encrypt(options: ProtectPdfOptions, objectStreams = false): Uint8Array {
   const store = ObjectStore.open(
     makePdf({
       objects: {

@@ -74,7 +74,7 @@ describe("sign", () => {
   for (const [name, { password, hash, algorithm }] of Object.entries(CASES)) {
     it(`signs with ${name}.p12`, async () => {
       const signer = await signerFrom(name, password);
-      const file = await sign(load(), { signer });
+      const file = await sign(load(), signer);
       const parts = read(file);
       const [own] = signer.certificates;
       const certificate = attribute(parts.signed, "1.2.840.113549.1.9.16.2.47")?.at(0).at(0);
@@ -95,7 +95,7 @@ describe("sign", () => {
   // `sign()` compares the signature with the certificate by itself, and this is not that code
   it("makes signatures that Web Crypto accepts", async () => {
     const signer = await signerFrom("rsa");
-    const { signed, signature } = read(await sign(load(), { signer }));
+    const { signed, signature } = read(await sign(load(), signer));
     const key = await subtle.importKey(
       "spki",
       source(signer.certificates[0].publicKey.bytes),
@@ -110,8 +110,7 @@ describe("sign", () => {
   });
 
   it("says who has signed, when, where and why", async () => {
-    const file = await sign(load(), {
-      signer: await signerFrom("rsa"),
+    const file = await sign(load(), await signerFrom("rsa"), {
       reason: "ตรวจรับงานแล้ว",
       location: "กรุงเทพฯ",
       contact: "02 123 4567",
@@ -131,12 +130,14 @@ describe("sign", () => {
   it("lets several people sign", async () => {
     const pdf = load();
 
-    addSignatureField(pdf, "buyer", {
-      ...{ page: pdf.pages[0], x: 10, y: 10, width: 80, height: 30 },
-    });
+    addSignatureField(
+      pdf,
+      { name: "buyer", page: pdf.pages[0] },
+      { x: 10, y: 10, width: 80, height: 30 },
+    );
 
-    const first = await sign(pdf, { signer: await signerFrom("rsa"), field: "buyer" });
-    const second = await sign(loadPdf(first), { signer: await signerFrom("p256-3des") });
+    const first = await sign(pdf, await signerFrom("rsa"), { field: "buyer" });
+    const second = await sign(loadPdf(first), await signerFrom("p256-3des"));
 
     expect(second.subarray(0, first.length)).toEqual(first);
     expect(read(second, "buyer").data).toEqual(read(first, "buyer").data);
@@ -148,7 +149,7 @@ describe("sign", () => {
 
     protectPdf(pdf, { userPassword: "secret" });
 
-    const file = await sign(pdf, { signer: await signerFrom("rsa"), reason: "Agreed" });
+    const file = await sign(pdf, await signerFrom("rsa"), { reason: "Agreed" });
     const again = loadPdf(file, { password: "secret" });
     const { signature } = getSignatureField(again, "Signature1");
 
@@ -175,7 +176,7 @@ describe("sign", () => {
       publicKey: { value: Asn1.read(new Uint8Array(await subtle.exportKey("spki", publicKey))) },
     });
     const signer = await createSigner({ key: privateKey, certificates: [own] });
-    const { signed, signature, algorithm } = read(await sign(load(), { signer }));
+    const { signed, signature, algorithm } = read(await sign(load(), signer));
     const params = { name: "RSA-PSS", saltLength: 64 };
 
     expect(signer.algorithm as unknown).toEqual({ name: "RSA-PSS", hash: "SHA-512" });
@@ -200,7 +201,7 @@ describe("sign", () => {
 
     // Each number has a zero at the start, or is shorter, in some of them
     for (let i = 0; i < 20; i++) {
-      const { signature } = read(await sign(load(), { signer: service }));
+      const { signature } = read(await sign(load(), service));
 
       expect(signature).toEqual(made);
     }
@@ -212,7 +213,7 @@ describe("sign", () => {
     const original = makePdf({ objects: ONE_PAGE });
     const pdf = loadPdf(original);
     const attempt = (changes: Partial<Signer>): Promise<PdfError> =>
-      failure(sign(pdf, { signer: { ...signer, ...changes } }));
+      failure(sign(pdf, { ...signer, ...changes }));
     // What services that want a hash do with one
     const hashed = await attempt({
       sign: async data => signer.sign(new Uint8Array(await subtle.digest("SHA-256", source(data)))),
@@ -293,7 +294,7 @@ describe("timestamps", () => {
     };
 
   const signWith = async (timestamp: SignOptions["timestamp"]): Promise<Uint8Array> =>
-    sign(load(), { signer: await signerFrom("rsa"), timestamp });
+    sign(load(), await signerFrom("rsa"), { timestamp });
 
   it("are put next to the signature that they are for", async () => {
     let imprint: Uint8Array | undefined;

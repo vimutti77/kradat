@@ -1,9 +1,15 @@
 import type { PdfFont } from "../fonts/read-font";
 import { type Box, boxAround, type Point } from "../graphics/matrix";
-import { findInLines, type FindOptions } from "./find-text";
+import { findInLines, type FindTextOptions } from "./find-text";
 import { cleanText, clustersOf, isBlank, joinText } from "./letters";
 import { type PlacedGlyph, sizeOf } from "./read-glyphs";
-import { type GlyphLine, LARGE_GAP, type LineGlyph, type LineOptions, linesOf } from "./text-lines";
+import {
+  type DrawLineOptions,
+  type GlyphLine,
+  LARGE_GAP,
+  type LineGlyph,
+  linesOf,
+} from "./text-lines";
 
 /** The corners of text at any angle: top left, top right, bottom right and bottom left */
 export type Quad = readonly [Point, Point, Point, Point];
@@ -71,7 +77,7 @@ export class PageText {
   private lazyLines: readonly PageTextLine[] | undefined;
 
   /** @internal */
-  constructor(glyphs: readonly PlacedGlyph[], options: LineOptions) {
+  constructor(glyphs: readonly PlacedGlyph[], options: DrawLineOptions) {
     this.glyphLines = linesOf(glyphs, options);
   }
 
@@ -116,7 +122,7 @@ export function getTextIn(text: PageText, area: Area): string {
 export const matchesIn = (
   text: PageText,
   query: string | RegExp,
-  options: FindOptions = {},
+  options: FindTextOptions = {},
 ): TextMatch[] =>
   findInLines(text.glyphLines, query, options).map(parts => ({
     text: parts.map(textOf).join("\n"),

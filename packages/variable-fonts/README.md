@@ -15,11 +15,11 @@ const pdf = createPdf();
 const regular = loadFont(createStaticFont(variableFontFile, { wght: 400 }));
 const bold = loadFont(createStaticFont(variableFontFile, { wght: 700 }));
 
-drawText(addPage(pdf), [{ text: "Total: ", font: bold }, "120.00"], {
-  x: 40,
-  y: 40,
-  font: regular,
-});
+drawText(
+  addPage(pdf),
+  { text: [{ text: "Total: ", font: bold }, "120.00"], x: 40, y: 40 },
+  { font: regular },
+);
 ```
 
 `createStaticFont()` makes a TTF or OTF file that has only this look. It takes TTF, OTF, TTC and WOFF files. For a TTC file,

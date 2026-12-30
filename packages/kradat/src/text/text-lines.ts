@@ -30,7 +30,7 @@ export const LARGE_GAP = 1;
 /** A smaller gap is no space between words. The usual one is about 0.25 */
 const SPACE = 0.17;
 
-export interface LineOptions {
+export interface DrawLineOptions {
   /** Without it, all text at the same height is one line */
   detectColumns: boolean;
   /** Hears that there was too much to do to look for columns everywhere */
@@ -38,7 +38,7 @@ export interface LineOptions {
 }
 
 /** Put glyphs together to lines. */
-export function linesOf(glyphs: readonly PlacedGlyph[], options: LineOptions): GlyphLine[] {
+export function linesOf(glyphs: readonly PlacedGlyph[], options: DrawLineOptions): GlyphLine[] {
   // Text of different angles has nothing to do with each other
   const angles = new Map<number, GlyphLine[]>();
 
@@ -262,7 +262,7 @@ function withoutCopies(fragments: GlyphLine[]): GlyphLine[] {
 
 type Row = GlyphLine[];
 
-function inReadingOrder(fragments: GlyphLine[], options: LineOptions): Row[] {
+function inReadingOrder(fragments: GlyphLine[], options: DrawLineOptions): Row[] {
   const rows = rowsOf(fragments);
   const columns = options.detectColumns
     ? findColumns(rows, new ColumnSearch(options.onLimit))
@@ -386,7 +386,7 @@ class ColumnSearch {
   private readonly results = new Map<string, boolean>();
   private left = EFFORT_LIMIT;
 
-  constructor(private readonly onLimit: LineOptions["onLimit"]) {}
+  constructor(private readonly onLimit: DrawLineOptions["onLimit"]) {}
 
   /** Go on with the next row of the page. */
   refill(row: Row): void {

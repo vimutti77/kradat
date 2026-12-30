@@ -20,14 +20,11 @@ describe("PdfSignatureField", () => {
     const pdf = load();
     const [page] = pdf.pages;
 
-    addSignatureField(pdf, "ceo", {
-      page,
-      x: 10,
-      y: 20,
-      width: 90,
-      height: 30,
-      label: "The CEO",
-    });
+    addSignatureField(
+      pdf,
+      { name: "ceo", page },
+      { x: 10, y: 20, width: 90, height: 30, label: "The CEO" },
+    );
 
     const again = loadPdf(savePdf(pdf));
     const field = getSignatureField(again, "ceo");
@@ -44,10 +41,14 @@ describe("PdfSignatureField", () => {
   it("shows a drawing", () => {
     const pdf = load();
     const [page] = pdf.pages;
-    const field = addSignatureField(pdf, "s", { page, x: 10, y: 20, width: 90, height: 30 });
+    const field = addSignatureField(
+      pdf,
+      { name: "s", page },
+      { x: 10, y: 20, width: 90, height: 30 },
+    );
     const stamp = createStamp(pdf, { width: 180, height: 60 });
 
-    drawText(stamp, "Signed", { x: 20, y: 20, size: 20 });
+    drawText(stamp, { text: "Signed", x: 20, y: 20 }, { size: 20 });
     setFieldLook(field, stamp);
 
     const again = loadPdf(savePdf(pdf));
@@ -62,7 +63,7 @@ describe("PdfSignatureField", () => {
     expect(line.box.height).toBeLessThan(15);
 
     // Nobody can see this one, whatever it shows
-    const hidden = addSignatureField(pdf, "hidden", { page: pdf.pages[0] });
+    const hidden = addSignatureField(pdf, { name: "hidden", page: pdf.pages[0] });
 
     setFieldLook(hidden, stamp);
     expect(hidden.dict.has("AP")).toBe(false);
@@ -70,7 +71,7 @@ describe("PdfSignatureField", () => {
 
   it("cannot be filled", () => {
     const pdf = load();
-    const field = addSignatureField(pdf, "s", { page: pdf.pages[0] });
+    const field = addSignatureField(pdf, { name: "s", page: pdf.pages[0] });
 
     expect(() => fillForm(pdf, { s: "x" })).toThrow('"s" can only be signed');
     expect(field.places[0].box.width).toBe(0);
@@ -80,6 +81,8 @@ describe("PdfSignatureField", () => {
     const pdf = load();
     const [page] = pdf.pages;
 
-    expect(() => addSignatureField(pdf, "s", { page, x: 0, y: 0, width: 10 })).toThrow("10 × 0");
+    expect(() => addSignatureField(pdf, { name: "s", page }, { x: 0, y: 0, width: 10 })).toThrow(
+      "10 × 0",
+    );
   });
 });

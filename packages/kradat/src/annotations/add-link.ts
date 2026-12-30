@@ -7,7 +7,7 @@ import { addAnnotation, assign, quadPoints } from "./add-annotation";
 import { PdfLink } from "./annotation";
 import { type LinkTarget, setTarget, urlOf } from "./target";
 
-export interface LinkOptions {
+export interface AddLinkOptions {
   /** Where it leads to, in words. In documents with tags, it is the web address by default */
   contents?: string;
   /** The tag of the text of the link, or the one to put the link in */
@@ -24,7 +24,7 @@ export function addLink(
   page: PdfPage,
   area: Area,
   target: LinkTarget,
-  { contents, tag }: LinkOptions = {},
+  { contents, tag }: AddLinkOptions = {},
 ): PdfLink {
   const { context } = page;
   const quads = quadsOf(area);

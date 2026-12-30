@@ -82,7 +82,7 @@ describe("What documents have in common", () => {
     const page = addPage(pdf);
 
     for (const id of [1, 2]) {
-      drawPage(page, loadPdf(invoice(id)).pages[0], { x: 0, y: id * 100 });
+      drawPage(page, { page: loadPdf(invoice(id)).pages[0], x: 0, y: id * 100 });
     }
 
     const logos = pdf.objects.numbers().filter(num => {
@@ -172,7 +172,7 @@ describe("What documents have in common", () => {
     const form = createPdf();
     const place = { x: 10, y: 10, width: 100, height: 20 };
 
-    addTextField(form, "name", { page: addPage(form), ...place, value: "Anna" });
+    addTextField(form, { name: "name", page: addPage(form), ...place }, { value: "Anna" });
 
     const pdf = mergePdfs([form, savePdf(form), savePdf(form)]);
     const looks = () =>

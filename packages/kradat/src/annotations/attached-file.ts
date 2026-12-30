@@ -11,7 +11,7 @@ import { PdfDict, PdfName, PdfStream, PdfString } from "../syntax/values";
 /** What the file is to the document (ISO 32000-2, 7.11.3). PDF/A-3 asks for it. */
 export type Relationship = "Source" | "Data" | "Alternative" | "Supplement" | "Unspecified";
 
-export interface AttachOptions {
+export interface AddAttachmentOptions {
   /** What the file is, for people */
   description?: string;
   /** What kind of file it is, such as `text/xml` */
@@ -79,7 +79,7 @@ export class PdfAttachment {
 export function newFile(
   name: string,
   data: Uint8Array,
-  options: AttachOptions,
+  options: AddAttachmentOptions,
   context: DrawingContext,
 ): PdfDict {
   const { relationship } = options;
