@@ -140,6 +140,12 @@ export {
   addTextField,
 } from "./forms/add-field";
 export { setButtonAction, setFieldLook, setFieldStyle } from "./forms/field-look";
+export {
+  addFieldPlace,
+  type AddFieldPlaceOptions,
+  type NewFieldPlace,
+  type NewRadioPlace,
+} from "./forms/field-place";
 export { fillForm, readFormValues } from "./forms/fill-form";
 export { flattenField, flattenForm } from "./forms/flatten-form";
 export { setFormFonts } from "./forms/form";
@@ -228,6 +234,7 @@ export {
   type TableCell,
   type TableColumn,
   type TableLayout,
+  type TableLine,
   type DrawTableOptions,
   type PlacedTable,
   type TableRest,

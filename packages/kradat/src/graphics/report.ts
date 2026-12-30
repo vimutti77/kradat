@@ -19,7 +19,7 @@ export function reportError(canvas: Canvas, error: PdfError, options: ReportOpti
 
 /**
  * The same as `reportError()` for what is no mistake, but can look a little different: a warning
- * during development too, and never an error.
+ * during development too, and never an error. It goes to `onWarning`, or to the console.
  *
  * @param error What is different
  */

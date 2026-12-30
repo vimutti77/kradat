@@ -226,11 +226,11 @@ describe("Tags of drawings", () => {
     expect(artifactsOf(pdf)).toEqual(["7"]);
   });
 
-  it("leave out pictures and shapes without a text for them", () => {
+  it("leave out decoration", () => {
     const { pdf, page } = newDocument();
 
     drawImage(page, { image: IMAGE, ...AT }, { width: 30, alt: "A cat" });
-    drawImage(page, { image: IMAGE, ...AT });
+    drawImage(page, { image: IMAGE, ...AT }, { alt: "" });
     drawRectangle(page, { ...AT, ...SIZE });
     drawEllipse(page, { ...AT, radius: 5 }, { alt: "A dot" });
 
@@ -401,7 +401,7 @@ describe("Tags of drawings", () => {
 
     drawText(stamp, { text: "Logo", x: 0, y: 0 }, { tag: "H1" });
     drawStamp(page, { stamp, ...AT }, { alt: "Our logo" });
-    drawStamp(page, { stamp, ...AT });
+    drawStamp(page, { stamp, ...AT }, { alt: "" });
     drawText(page, { text: "One", ...AT });
 
     const other = addPage(pdf, { size: SIZE });
@@ -491,8 +491,91 @@ describe("Tags of drawings", () => {
 
     expect(tagsOf(pdf)).toEqual(["TD Cell", "Table", "  P Text", "Table", "  Annot (Text)"]);
     expect(errors.map(({ code }) => code)).toEqual(["tags", "tags", "tags"]);
-    // Nobody could go on with these
-    expect(() => addTag(pdf.tags, "title" as "H1")).toThrow("There is no tag");
+  });
+
+  it("show that a picture has no words", () => {
+    const { pdf, page } = newDocument();
+    const stamp = createStamp(pdf, { width: 20, height: 20 });
+    const row = addTag(addTag(pdf.tags, "Table"), "TR");
+
+    // They were decoration, so nobody could find out that somebody forgot the words
+    drawImage(page, { image: IMAGE, ...AT });
+    drawStamp(page, { stamp, ...AT });
+    drawGroup(page, { tag: "P" }, group => drawImage(group, { image: IMAGE, ...AT }));
+    drawGroup(page, { tag: row }, group => drawImage(group, { image: IMAGE, ...AT }));
+
+    expect(tagsOf(pdf)).toEqual([
+      ...["Table", "  TR", "    TD", "      Figure (picture)"],
+      ...["Figure (picture)", "Figure (picture)", "P", "  Figure (picture)"],
+    ]);
+    expect(element(pdf, "Figure").has("Alt")).toBe(false);
+  });
+
+  it("are one for pictures in a picture", () => {
+    const { pdf, page } = newDocument();
+
+    drawGroup(page, { alt: "A house" }, house => {
+      drawImage(house, { image: IMAGE, ...AT });
+      drawGroup(house, { opacity: 0.5 }, group => drawImage(group, { image: IMAGE, ...AT }));
+    });
+    drawGroup(page, { tag: "Artifact" }, group => drawImage(group, { image: IMAGE, ...AT }));
+
+    expect(tagsOf(pdf)).toEqual(["Figure (picture) (picture)"]);
+  });
+
+  it("are found for a picture in damaged files where a tag is in itself", () => {
+    const { pdf, page } = newDocument();
+    const tag = addTag(pdf.tags, "Div");
+
+    tag.dict.set("P", tag.ref);
+    drawGroup(page, { tag }, group => drawImage(group, { image: IMAGE, ...AT }));
+
+    expect(tag.dict.array("K")).toHaveLength(1);
+  });
+
+  it("are as nobody gave them if there are none with their name", () => {
+    const errors: PdfError[] = [];
+    const pdf = createPdf({ tagged: true, onError: error => errors.push(error) });
+    const page = addPage(pdf, { size: SIZE });
+
+    // These stopped the program, also in production
+    drawText(page, { text: "Title", ...AT }, { tag: "title" as "H1" });
+    drawText(page, { text: "Text", ...AT }, { tag: { name: "H7" as "H1" } });
+    drawImage(page, { image: IMAGE, ...AT }, { tag: "img" as "Figure", alt: "A cat" });
+    drawRectangle(page, { ...AT, ...SIZE }, { tag: "line" as "Figure" });
+    drawTable(page, { rows: [["Cell"]], ...AT }, { tag: "table" as "Table" });
+    expect(addTag(pdf.tags, "toString" as "H1")).toBe(pdf.tags);
+
+    expect(tagsOf(pdf)).toEqual([
+      ...["P Title", "P Text", "Figure (picture)"],
+      ...["Table", "  TR", "    TD Cell"],
+    ]);
+    expect(errors.map(({ code, message }) => `${code}: ${message}`)).toEqual(
+      ["title", "H7", "img", "line", "table", "toString"].map(
+        name => `invalid-use: There is no tag "${name}"`,
+      ),
+    );
+  });
+
+  it("have the usual values instead of wrong ones", () => {
+    const errors: string[] = [];
+    const pdf = createPdf({ tagged: true, onError: ({ message }) => errors.push(message) });
+    const row = addTag(addTag(pdf.tags, "Table"), "TR");
+    const cell = addTag(row, { name: "TH", colSpan: 0, rowSpan: NaN, scope: "row" as "Row" });
+    const list = addTag(pdf.tags, { name: "L", numbering: "decimal" as "Decimal" });
+
+    expect(addTag(row, { name: "TD", colSpan: 1.5 }).dict.has("A")).toBe(false);
+    expect(cell.dict.dict("A")?.name("Scope")).toBe("Column");
+    expect(cell.dict.dict("A")?.has("ColSpan")).toBe(false);
+    expect(cell.dict.dict("A")?.has("RowSpan")).toBe(false);
+    expect(list.dict.dict("A")?.name("ListNumbering")).toBe("Disc");
+    expect(errors).toEqual([
+      "A cell cannot take 0 columns",
+      "A cell cannot take NaN rows",
+      'The scope of a cell cannot be "row", only "Column", "Row", "Both"',
+      'The numbering of a list cannot be "decimal", only "None", "Disc", "Circle", "Square", "Decimal", "UpperRoman", "LowerRoman", "UpperAlpha", "LowerAlpha"',
+      "A cell cannot take 1.5 columns",
+    ]);
   });
 
   it("get an item or a cell of their own in a list or a row", () => {
@@ -800,7 +883,7 @@ describe("Tags of tables", () => {
         ],
         ...AT,
       },
-      { lines: "none" },
+      { lines: false },
     );
 
     // Once, although they were drawn before to know how high they are
@@ -817,7 +900,7 @@ describe("Tags of tables", () => {
 
   it("go on on the next page, where nobody hears the head again", () => {
     const { pdf, page } = newDocument();
-    const options = { width: 60, height: 60, head: [["Name"]], lines: "none" as const };
+    const options = { width: 60, height: 60, head: [["Name"]], lines: false as const };
     let { rest } = drawTable(
       page,
       { rows: [["One two three four five six seven"], ["End"]], ...AT },
@@ -855,7 +938,7 @@ describe("Tags of tables", () => {
       },
       {
         ...options,
-        lines: "none",
+        lines: false,
       },
     );
 
@@ -864,7 +947,7 @@ describe("Tags of tables", () => {
       { rows: table.rest!, ...AT },
       {
         ...options,
-        lines: "none",
+        lines: false,
       },
     );
 
@@ -879,7 +962,7 @@ describe("Tags of tables", () => {
 
   it("stay the same if there is a page without space in the middle of a row", () => {
     const { pdf, page } = newDocument();
-    const options = { size: 10, lineHeight: 1, padding: 0, lines: "none" } as const;
+    const options = { size: 10, lineHeight: 1, padding: 0, lines: false } as const;
     let { rest } = drawTable(
       page,
       { rows: [["a\nb\nc", "d"], ["e"]], ...AT },
@@ -924,18 +1007,14 @@ describe("Tags of tables", () => {
 
     drawGroup(page, { tag: "Table" }, group => {
       drawText(group, { text: "Prices", ...AT }, { tag: "Caption" });
-      drawTable(group, { rows: [["Tea"]], ...AT }, { lines: "none" });
+      drawTable(group, { rows: [["Tea"]], ...AT }, { lines: false });
     });
     drawTable(
       page,
       { rows: [["Cake"]], ...AT },
-      { tag: addTag(addTag(pdf.tags, "Sect"), "Table"), lines: "none" },
+      { tag: addTag(addTag(pdf.tags, "Sect"), "Table"), lines: false },
     );
-    drawTable(
-      page,
-      { rows: [["Only to have a place"]], ...AT },
-      { tag: "Artifact", lines: "none" },
-    );
+    drawTable(page, { rows: [["Only to have a place"]], ...AT }, { tag: "Artifact", lines: false });
     drawTable(createStamp(pdf, SIZE), { rows: [["Stamp"]], ...AT });
 
     expect(tagsOf(pdf)).toEqual([
@@ -1081,8 +1160,8 @@ describe("Tags of annotations", () => {
     const stamp = createStamp(pdf, { width: 100, height: 20 });
 
     drawText(stamp, { text: "Our site", x: 0, y: 0 }, { link: { url: "https://example.com" } });
-    drawStamp(page, { stamp, ...AT });
-    drawStamp(addPage(pdf, { size: SIZE }), { stamp, ...AT });
+    drawStamp(page, { stamp, ...AT }, { alt: "" });
+    drawStamp(addPage(pdf, { size: SIZE }), { stamp, ...AT }, { alt: "" });
 
     expect(tagsOf(pdf)).toEqual(["Link (Link)", "Link (Link)"]);
     expect(getAnnotations(page)[0].contents).toBe("https://example.com");
@@ -1434,29 +1513,29 @@ describe("Tags of pages that are copied", () => {
   });
 
   it("are there if only some files have them, with a warning about the other pages", () => {
-    const errors: PdfError[] = [];
-    const onError = (error: PdfError) => errors.push(error);
+    const warnings: PdfError[] = [];
+    const onWarning = (warning: PdfError) => warnings.push(warning);
     const pdf = mergePdfs([plain(1), chapters("A", 1), plain(3), plain(1), plain(0)], {
-      onError,
+      onWarning,
     });
 
     expect(tagsOf(pdf, [2])).toEqual(["H1 A1", "P Text"]);
-    expect(errors.map(({ code, message }) => [code, message])).toEqual([
+    expect(warnings.map(({ code, message }) => [code, message])).toEqual([
       ["tags", "Pages 1, 4 to 6, 8 have no tags, so that screen readers leave them out"],
     ]);
 
     // Nothing is missing here
-    mergePdfs([plain(1), plain(1)], { onError });
-    mergePdfs([plain(1), chapters("A", 1)], { onError, keepTags: false });
-    mergePdfs([chapters("A", 1), chapters("B", 1)], { onError });
-    expect(errors).toHaveLength(1);
+    mergePdfs([plain(1), plain(1)], { onWarning });
+    mergePdfs([plain(1), chapters("A", 1)], { onWarning, keepTags: false });
+    mergePdfs([chapters("A", 1), chapters("B", 1)], { onWarning });
+    expect(warnings).toHaveLength(1);
   });
 
   it("are missing for pages of a file without tags, which is a warning", () => {
-    const errors: string[] = [];
+    const warnings: string[] = [];
     const pdf = createPdf({
       tagged: true,
-      onError: ({ message }) => errors.push(message),
+      onWarning: ({ message }) => warnings.push(message),
     });
     const fields = createPdf();
 
@@ -1470,7 +1549,7 @@ describe("Tags of pages that are copied", () => {
     }
 
     addPagesFrom(pdf, mergePdfs(Array.from({ length: 12 }, () => plain(1))));
-    expect(errors).toEqual([
+    expect(warnings).toEqual([
       "Page 1 has no tags, so that screen readers leave it out",
       "Page 4 has no tags, so that screen readers leave it out",
       "Pages 17, 19, 21, 23, 25, 27, 29, 31, 33, 35 and others have no tags, so that screen readers leave them out",

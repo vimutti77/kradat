@@ -42,16 +42,19 @@ if (!passed.includes("PDF/A-3u")) {
 
 What you draw after that can break a rule, too. So `savePdf()` looks again, and the file never says too much.
 
-There are four that you can choose:
+There are six that you can choose:
 
-|                        | Attachments                       |
-| ---------------------- | --------------------------------- |
-| `PDF/A-2u`, `PDF/A-2a` | Only files that are PDF/A as well |
-| `PDF/A-3u`, `PDF/A-3a` | Files of any kind                 |
+|                                    | Attachments                       |
+| ---------------------------------- | --------------------------------- |
+| `PDF/A-2b`, `PDF/A-2u`, `PDF/A-2a` | Only files that are PDF/A as well |
+| `PDF/A-3b`, `PDF/A-3u`, `PDF/A-3a` | Files of any kind                 |
 
-The "u" means that all text can be copied and searched. Such a file also fulfils the level "b", which many
-offices ask for. The "a" also asks for [tags](accessibility.md). For a document that people can read with a screen reader,
-add [PDF/UA](accessibility.md#pdfua-check-it), which asks for more: `["PDF/A-3a", "PDF/UA-1"]`.
+The "u" means that all text can be copied and searched. Take it for documents that you make: such a file also fulfils the
+level "b", which many offices ask for. The "b" itself is for files of others, such as scans, where nobody can say which
+letters are shown. The "a" also asks for [tags](accessibility.md), and Kradat for
+[words for each picture](accessibility.md#pictures), which the standard only recommends. For a document that people can
+read with a screen reader, add [PDF/UA](accessibility.md#pdfua-check-it), which asks for more:
+`["PDF/A-3a", "PDF/UA-1"]`.
 
 ## What does not work
 
@@ -151,6 +154,16 @@ savePdf(pdf, { incremental: false });
 ```
 
 If a file should no longer say anything, use an empty list: `verifyStandards(pdf, [])`.
+
+When you change a file that says it is PDF/A, and do not call `verifyStandards()`, `savePdf()` does what it can without the
+rules:
+
+- With a password, or with text in a font that is not in the file, it cannot be PDF/A anymore. So it does not say that
+  anymore, and there is a warning.
+- With anything else that is new, such as a drawing or an attachment, there is a warning that nobody has checked it. The
+  file still says that it is PDF/A.
+- If you only [fill in](forms.md) or [sign](signatures.md) it, turn or move its pages, or change its title, nothing
+  happens.
 
 Kradat knows what its own documents can have, and what is usual in other files. It does not know every rule of the
 standard, for example about JPEG 2000 and inks for printing. To be sure about files from other programs, check them

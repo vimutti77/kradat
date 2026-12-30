@@ -69,7 +69,7 @@ const areNames = (fields: readonly string[] = []): boolean =>
 const newAction = (type: string, entries: Record<string, PdfValue | undefined>): PdfDict =>
   new PdfDict({ S: PdfName.of(type), ...entries });
 
-/** An action for the file. Undefined for one that nobody knows. */
+/** An action for the file. Undefined for one that nobody knows, or that leads to no place. */
 export function writeAction(
   action: ButtonAction,
   context: DocumentContext,
@@ -86,7 +86,7 @@ export function writeAction(
   }
 
   if (!("type" in action)) {
-    return actionTo(action, context);
+    return actionTo(action, context, outcome);
   }
 
   // Without its type, an address to send a form to would look like a link

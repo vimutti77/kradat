@@ -36,6 +36,14 @@ export class PdfPushButton extends PdfField {
   }
 
   /** @internal */
+  drawAt(widget: PdfDict): void {
+    // It has a picture otherwise
+    if (!widget.dict("AP")) {
+      this.drawText([widget]);
+    }
+  }
+
+  /** @internal */
   override restyle(): void {
     this.redraw();
     this.drawText(this.node.widgets.filter(textOn));

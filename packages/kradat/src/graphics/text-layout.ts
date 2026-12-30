@@ -27,7 +27,7 @@ import type { Color } from "./color";
 import { type Gradient, isGradient } from "./gradient";
 import { breakLinesInParts, charactersOf } from "./line-break";
 import { MissingLetters } from "./missing-text";
-import { linkStyleOf, strokeOf, textNumberOf, textSizeOf } from "./values";
+import { alignOf, linkStyleOf, textNumberOf, textStyleOf } from "./values";
 
 /** A font, or the name of one of the 14 standard fonts */
 export type FontChoice = Font | StandardFontName;
@@ -255,13 +255,6 @@ const DIRECTION_MARKS: Record<TextDirection, string> = { ltr: "\u200e", rtl: "\u
 /** Dark enough to read it on white, and not only the color says that it is a link */
 const LINK_STYLE: TextStyle = { color: "#06c", underline: true };
 
-const ALIGNS: Words<NonNullable<TextOptions["align"]>> = {
-  left: true,
-  center: true,
-  right: true,
-  justify: true,
-};
-
 /** The fonts of a text or a part of it, or else those of links if it is one. None if there are no others */
 function ownFonts(
   { font, link }: TextStyle,
@@ -274,7 +267,7 @@ function ownFonts(
 }
 
 /**
- * What a part of a text looks like.
+ * What a part of a text looks like. All styles have only values that can be.
  *
  * @param links How links look. That comes before what is said for the whole text, but not if all of it
  *   is one link
@@ -293,13 +286,12 @@ function resolveStyle(
     base[key] ??
     (base.link ? links[key] : undefined);
   const own = style.color ?? (style.link ? links.color : undefined);
-  const line = get("outline");
-  const outline = line && strokeOf(line, reporter);
+  const outline = get("outline");
   const fonts = ownFonts(style, links, reporter);
 
   return {
     fonts: fonts.length > 0 ? fonts : usual,
-    size: textSizeOf(get("size") ?? 12, reporter),
+    size: get("size") ?? 12,
     // A copy, because a gradient goes over all that has the same one
     color: own && isGradient(own) ? { ...own } : (get("color") ?? "#000"),
     underline: get("underline") ?? false,
@@ -308,8 +300,8 @@ function resolveStyle(
       style.outline && outline?.stroke && isGradient(outline.stroke)
         ? { ...outline, stroke: { ...outline.stroke } }
         : outline,
-    letterSpacing: textNumberOf(get("letterSpacing"), "letterSpacing", reporter) ?? 0,
-    rise: textNumberOf(get("rise"), "rise", reporter) ?? 0,
+    letterSpacing: get("letterSpacing") ?? 0,
+    rise: get("rise") ?? 0,
     features: get("features") ?? {},
     link: get("link"),
   };
@@ -393,16 +385,18 @@ class Layout {
     };
 
     const linkStyle = linkStyleOf(options.linkStyle, this.reporter) ?? context.linkStyle ?? "auto";
-    const links = linkStyle === "auto" ? LINK_STYLE : linkStyle || {};
+    const links =
+      linkStyle === "auto" ? LINK_STYLE : textStyleOf<TextStyle>(linkStyle || {}, this.reporter);
+    const base = textStyleOf(options, this.reporter);
 
     const chosen = ownFonts(options, links, this.reporter);
     const usual = chosen.length > 0 ? chosen : [getStandardFont("Helvetica")];
 
-    this.style = resolveStyle({}, options, links, usual, this.reporter);
+    this.style = resolveStyle({}, base, links, usual, this.reporter);
 
     this.width = this.widthOf(options);
     this.lineHeight = textNumberOf(options.lineHeight, "lineHeight", this.reporter, 0);
-    this.align = wordOf(ALIGNS, options.align, "align of a text", this.reporter);
+    this.align = alignOf(options.align, this.reporter);
     this.direction = wordOf(
       DIRECTION_MARKS,
       options.direction,
@@ -410,18 +404,16 @@ class Layout {
       this.reporter,
     );
 
-    // Whoever heard that they are wrong does not have to hear it again for each part
-    const { size, outline, letterSpacing, rise } = this.style;
-    const base = { ...options, size, outline, letterSpacing, rise };
-
     let text = "";
 
     for (const item of typeof content === "string" ? [content] : content) {
-      const { text: source, ...style } = typeof item === "string" ? { text: item } : item;
+      const { text: source, ...given } = typeof item === "string" ? { text: item } : item;
       // Fonts have a glyph for "é", but seldom for the accent alone
       const run = source.normalize("NFC").replace(LINE_BREAK, "\n").replaceAll("\t", "    ");
 
       if (run) {
+        const style = textStyleOf<TextStyle>(given, this.reporter);
+
         this.runs.push({
           text: run,
           start: text.length,

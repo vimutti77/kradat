@@ -191,6 +191,13 @@ export interface Drawable {
   forEachLink?(place: (link: PlacedLink) => void): void;
 }
 
+/** A box that cuts off what is outside of it */
+export interface Clip {
+  box: Box;
+  /** From the units of the box to those of the canvas */
+  matrix: Matrix;
+}
+
 /** What is drawn together */
 export interface Group {
   target: DrawingTarget;
@@ -204,8 +211,10 @@ export interface Group {
   area: Box | undefined;
   /** For drawings that nobody sees: how far they go */
   extent: Extent | undefined;
-  /** What is outside of it cannot be seen. In the units of the canvas, and only with an extent */
-  frame: Box | undefined;
+  /** What is outside of any of them cannot be seen */
+  clips: readonly Clip[];
+  /** For what is drawn in a cell: how wide that is, in the units of a group with this matrix */
+  space: { matrix: Matrix; width: number } | undefined;
 }
 
 /** How far drawings go to the right and to the bottom */

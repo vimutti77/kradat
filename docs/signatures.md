@@ -122,7 +122,7 @@ the certificate of that timestamp is valid, which is often ten years. Do the sam
 the next ten. Without a `timestamp`, the level is `B-LT`.
 
 Signatures that [cannot be trusted](#find-out-who-it-was) stay as they are. For each of them, there is a warning in
-the console, or `onError(error)` gets it if you have that option. If there is no other signature, you get an error. And
+the console, or `onWarning(warning)` gets it if you have that option. If there is no other signature, you get an error. And
 if an authority does not answer, you get one with the code `network`, so that nothing is missing in the new file.
 
 ## Sign more than once

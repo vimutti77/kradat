@@ -25,18 +25,19 @@ drawText(page, { text: "Page 1", x: 40, y: 800 }, { font, tag: "Artifact" });
 ```
 
 Text without a `tag` is a paragraph. An `Artifact` is something that nobody has to hear, such as the number of the
-page. Lines, areas and pictures are that by default.
+page. Lines and areas are that by default.
 
 Screen readers say the title first, and need the language to pronounce the text. A `tag` can have a language of its
 own: `{ name: "P", language: "th" }`.
 
 ## Pictures
 
-Say with `alt` what a picture shows. You do not have to: without it, or with `alt: ""` as in HTML, screen readers leave
-the picture out, which is right for decoration:
+Say with `alt` what a picture shows. If it is only decoration, write `alt: ""` as in HTML, and screen readers leave it
+out:
 
 ```ts
 drawImage(page, { image: logo, x: 40, y: 40 }, { height: 40, alt: "Water works of Chiang Mai" });
+drawImage(page, { image: flowers, x: 400, y: 40 }, { height: 40, alt: "" });
 
 // Several drawings can be one picture
 drawGroup(page, { x: 40, y: 100, alt: "You used 12 m³ in May, and 18 m³ in June" }, chart => {
@@ -45,7 +46,11 @@ drawGroup(page, { x: 40, y: 100, alt: "You used 12 m³ in May, and 18 m³ in Jun
 });
 ```
 
-For [SVG files](drawing.md#svg-files) it is the same, and without `alt` nobody hears the texts in them either.
+Without `alt`, screen readers only say that there is a picture, and [the check for PDF/UA](#pdfua-check-it) finds it. So
+you notice if you forgot one. In a group with an `alt`, pictures do not need their own.
+
+[Stamps](drawing.md#watermarks-logos-and-other-stamps), pages of other files and [SVG files](drawing.md#svg-files) are
+pictures too, and nobody hears the texts in them. A watermark on every page is decoration: `alt: ""`.
 
 ## Tables
 
@@ -249,12 +254,12 @@ movePage(all, { page: all.pages[1], to: 0 });
 
 If only some files have tags, the merged document has those. But screen readers leave out pages without any, so there is a
 warning that says which pages these are. It is the same for `addPagesFrom()`. The warning goes to the console, or to
-`onError`:
+`onWarning`:
 
 ```ts
 const pdf = mergePdfs([file, otherFile], {
   // Pages 3 to 5 have no tags, so that screen readers leave them out
-  onError: error => console.log(error.message),
+  onWarning: warning => console.log(warning.message),
 });
 ```
 
@@ -296,8 +301,7 @@ Kradat looks for:
 - **The document**: a title, a language, and tags for everything that is not decoration.
 - **Tags**: titles without gaps between their levels, tables with the same number of cells in all rows, and lists and
   tables with only what belongs in them.
-- **Words**: for figures, links, comments and form fields. A picture without `alt` is decoration, which is allowed. But
-  maybe you forgot it, so that is a warning. With `alt: ""`, there is none.
+- **Words**: for pictures, links, comments and form fields. A picture that is only decoration needs `alt: ""`.
 - **Fonts** that are in the file. Take a [font file](drawing.md#font-files), and not a standard font.
 - **Passwords**: only with the `algorithm` `aes-128`, because `aes-256` is newer than the standard, and only if screen
   readers may read the document. If you need `aes-256`, protect the document with it, and leave PDF/UA out. The tags stay in

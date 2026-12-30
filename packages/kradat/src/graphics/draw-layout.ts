@@ -2,25 +2,63 @@
 
 import type { LinkTarget } from "../annotations/target";
 import { directionOf } from "../fonts/bidi";
-import type { DocumentFonts } from "../fonts/document-font";
 import { isInvisible, type ShapedGlyph } from "../fonts/shaping";
 import { type PdfArray, PdfDict, PdfName, type PdfRef, PdfString } from "../syntax/values";
-import type { StrokeOptions } from "./canvas";
+import type { Canvas, DrawingTarget } from "./canvas";
 import type { Color } from "./color";
 import type { ContentWriter, Resources } from "./content";
-import { type Gradient, isGradient } from "./gradient";
+import { type Gradient, isGradient, PlacedGradient } from "./gradient";
 import { type Box, boxAround, type Point } from "./matrix";
-import type { TextFragment, TextLayout, TextLine, TextStyle } from "./text-layout";
+import { addGroup, contentToCanvas, newTarget } from "./paint";
+import { fadeAs, setColor, setStroke } from "./stroke";
+import type { ResolvedStyle, TextFragment, TextLayout, TextLine, TextStyle } from "./text-layout";
 
 /** Below the letters and thick enough for all fonts, as parts of the size */
 const UNDERLINE = { y: 0.1, height: 0.06 };
 /** Through the middle of small letters */
 const STRIKETHROUGH = { y: -0.28, height: 0.06 };
 
-/** Writes what makes the next letters look as they should */
-interface TextPaint {
-  color(color: Color | Gradient): void;
-  outline(options: StrokeOptions): void;
+/** The gradients of a text, where they are. Those without colors are undefined */
+export type TextGradients = Map<Gradient, PlacedGradient | undefined>;
+
+/** What letters are drawn with */
+interface TextInk {
+  /** The gradient that all of the letter fades as */
+  fade?: PlacedGradient;
+  fill: Color | PlacedGradient;
+  /** For the line around them */
+  stroke: Color | PlacedGradient;
+}
+
+// Without colors, a text can still be read
+const placedOf = (color: Color | Gradient | undefined, gradients: TextGradients) =>
+  (color && isGradient(color) ? gradients.get(color) : color) ?? "#000";
+
+function inkOf(
+  { context }: Canvas,
+  { color, outline }: ResolvedStyle,
+  gradients: TextGradients,
+): TextInk {
+  const [fill, stroke] = [color, outline?.stroke].map(item => placedOf(item, gradients));
+
+  if (!outline || outline.hollow) {
+    // Only one of them is there, so nothing else fades. MuPDF cannot draw letters with a pattern that does
+    const only = outline ? stroke : fill;
+
+    if (only instanceof PlacedGradient && only.mask) {
+      return { fade: only, fill: only.opaque, stroke: only.opaque };
+    }
+  } else if (stroke instanceof PlacedGradient && !(fill instanceof PlacedGradient)) {
+    // Chrome draws a line with a gradient below the letter, but not if that has one as well
+    const same = context.gradients.place(
+      { linear: [fill, fill] },
+      { x: 0, y: 0, width: 1, height: 1 },
+    );
+
+    return { fill: same ?? fill, stroke };
+  }
+
+  return { fill, stroke };
 }
 
 /**
@@ -71,44 +109,63 @@ export function gradientBoxes(
 
 /** Draws text with its top left corner at a position, with y going down. */
 export function drawLayout(
-  target: { out: ContentWriter; resources: Resources },
-  fonts: DocumentFonts,
+  canvas: Canvas,
+  target: DrawingTarget,
   layout: TextLayout,
   x: number,
   y: number,
-  paint: TextPaint,
+  gradients: TextGradients,
 ): void {
-  const { out } = target;
+  const { out, resources } = target;
   let writer: TextWriter | undefined;
   let outline: TextStyle["outline"];
+  let fade: PlacedGradient | undefined;
+  /** Letters that fade are a drawing of their own. Chrome would let each of them fade twice */
+  let inside = target;
   const end = (): void => {
     if (writer) {
-      out.op("ET");
+      inside.out.op("ET");
     }
 
     if (outline) {
-      out.op("Q");
+      inside.out.op("Q");
+    }
+
+    if (fade) {
+      const group = addGroup(canvas, inside, target.matrix.then(contentToCanvas(canvas)));
+
+      out.op("Do", `/${resources.nameOf("XObject", group)}`).op("Q");
     }
   };
 
   for (const line of layout.lines) {
     for (const fragment of line.fragments) {
-      if (!writer || fragment.style.outline !== outline) {
+      const ink = inkOf(canvas, fragment.style, gradients);
+
+      if (!writer || fragment.style.outline !== outline || ink.fade !== fade) {
         end();
         outline = fragment.style.outline;
+        fade = ink.fade;
 
-        if (outline) {
+        inside = fade ? newTarget() : target;
+
+        if (fade) {
           out.op("q");
-          paint.outline(outline);
-          // Only the line, or the letters with it (table 106)
-          out.op("Tr", outline.hollow ? 1 : 2);
+          fadeAs(canvas, target, fade);
         }
 
-        out.op("BT");
-        writer = new TextWriter(target, fonts, paint);
+        if (outline) {
+          inside.out.op("q");
+          setStroke(canvas, inside, outline, ink.stroke);
+          // Only the line, or the letters with it (table 106)
+          inside.out.op("Tr", outline.hollow ? 1 : 2);
+        }
+
+        inside.out.op("BT");
+        writer = new TextWriter(canvas, inside);
       }
 
-      writer.show(fragment, x + line.x + fragment.x, y + line.baseline);
+      writer.show(fragment, ink.fill, x + line.x + fragment.x, y + line.baseline);
     }
   }
 
@@ -120,7 +177,7 @@ export function drawLayout(
         ...(style.underline ? [UNDERLINE] : []),
         ...(style.strikethrough ? [STRIKETHROUGH] : []),
       ]) {
-        paint.color(style.color);
+        setColor(canvas, target, placedOf(style.color, gradients), "fill");
         out
           .op(
             "re",
@@ -285,20 +342,25 @@ class TextWriter {
   private place = 0;
 
   constructor(
-    target: { out: ContentWriter; resources: Resources },
-    private readonly fonts: DocumentFonts,
-    private readonly paint: TextPaint,
+    private readonly canvas: Canvas,
+    private readonly target: DrawingTarget,
   ) {
     this.out = target.out;
     this.resources = target.resources;
   }
 
-  show({ glyphs, font, style, direction }: TextFragment, x: number, y: number): void {
+  /** @param fill What to draw the letters with */
+  show(
+    { glyphs, font, style, direction }: TextFragment,
+    fill: TextInk["fill"],
+    x: number,
+    y: number,
+  ): void {
     const { out } = this;
-    const documentFont = this.fonts.get(font);
+    const documentFont = this.canvas.context.fonts.get(font);
 
     if (style.color !== this.color) {
-      this.paint.color(style.color);
+      setColor(this.canvas, this.target, fill, "fill");
       this.color = style.color;
     }
 

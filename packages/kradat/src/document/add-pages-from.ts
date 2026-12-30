@@ -27,6 +27,13 @@ export interface AddPagesFromOptions {
    * keep their numbers, if one of the documents has others than 1, 2, 3
    */
   continuePageLabels?: boolean;
+  /**
+   * Whether form fields with the same name become one field, which shows its value at all of its places.
+   * If only one of them is filled in, that is the value. Everything else is as in this document, with a
+   * warning if the other field had more to say. Defaults to false: those that are added get another name.
+   * Fields of different kinds, or with different values, get one in any case, and there is a warning
+   */
+  mergeFields?: boolean;
 }
 
 export interface AddedPages {
@@ -54,20 +61,28 @@ export function addPagesFrom(
   source: PdfDocument,
   options: AddPagesFromOptions = {},
 ): AddedPages {
-  const untagged: number[] = [];
-  const added = copyPages(pdf, source, options, untagged);
+  const lost: Lost = { untagged: [], uncalculated: [] };
+  const added = copyPages(pdf, source, options, lost);
 
-  warnOfUntagged(pdf, untagged);
+  warnOfLost(pdf, lost);
 
   return added;
 }
 
-/** @param untagged Gets the places of pages that need tags here, and have none */
+/** What does not work in the copies, although nothing is wrong. There is one warning for all of it */
+export interface Lost {
+  /** The places of pages that need tags here, and have none */
+  untagged: number[];
+  /** The names of fields that viewers do not calculate anymore */
+  uncalculated: string[];
+}
+
+/** @param lost Gets what this copy adds to it */
 export function copyPages(
   target: PdfDocument,
   source: PdfDocument,
   options: AddPagesFromOptions,
-  untagged: number[],
+  lost: Lost,
 ): AddedPages {
   const { context, list } = target;
   const from = source.list.pages;
@@ -78,16 +93,17 @@ export function copyPages(
 
   // From before, because a document can also get its own pages once more
   const labels = list.numbers.with(source.list.numbers, places, at, options.continuePageLabels);
-  const added = copyAll(source, target, context.copierFrom(source.context), {
+  const { uncalculated, ...added } = copyAll(source, target, context.copierFrom(source.context), {
     ...options,
     ...{ places, at },
   });
 
   list.numbers.all = labels;
+  lost.uncalculated.push(...uncalculated);
 
   if (target.tagged && !source.tagged) {
     // Nobody misses anything on an empty page
-    untagged.push(
+    lost.untagged.push(
       ...added.pages.flatMap(({ dict }, i) =>
         dict.has("Contents") || dict.has("Annots") ? [at + i] : [],
       ),
@@ -97,16 +113,31 @@ export function copyPages(
   return added;
 }
 
-export function warnOfUntagged(pdf: PdfDocument, pages: readonly number[]): void {
-  if (pages.length > 0) {
-    const [have, them] = pages.length === 1 ? ["has", "it"] : ["have", "them"];
+export function warnOfLost(pdf: PdfDocument, { untagged, uncalculated }: Lost): void {
+  if (untagged.length > 0) {
+    const [have, them] = untagged.length === 1 ? ["has", "it"] : ["have", "them"];
 
     pdf.context.warn(
       new PdfError(
         "tags",
-        `${listPages(pages)} ${have} no tags, so that screen readers leave ${them} out`,
+        `${listPages(untagged)} ${have} no tags, so that screen readers leave ${them} out`,
       ),
       ["pages without tags"],
+    );
+  }
+
+  if (uncalculated.length > 0) {
+    // Fields that became one can be in several documents
+    const all = [...new Set(uncalculated)];
+    const names = all.slice(0, MAX_PARTS).map(name => `"${name}"`);
+    const more = all.length > MAX_PARTS ? " and others" : "";
+
+    pdf.context.warn(
+      new PdfError(
+        "unsupported",
+        `Viewers no longer calculate ${names.join(", ")}${more}: the scripts can need something that is not in this document, or has another name here`,
+      ),
+      all.map(name => `calculation of ${name}`),
     );
   }
 }
@@ -138,7 +169,7 @@ function copyAll(
   target: PdfDocument,
   copier: ObjectCopier,
   options: AddPagesFromOptions & { places: readonly number[]; at: number },
-): AddedPages {
+): AddedPages & Pick<Lost, "uncalculated"> {
   const { places: numbers, at } = options;
   const { context, list } = target;
   const form = formOf(context);
@@ -162,9 +193,14 @@ function copyAll(
     ...{ from: page.dict, dict, ref },
     number: numbers[i],
   }));
-  const renamedFields = copyAnnotations(
+  const { renamed: renamedFields, uncalculated } = copyAnnotations(
     pageCopies,
-    { source: formOf(source.context).objects, target: form, copier },
+    {
+      source: formOf(source.context),
+      target: form,
+      copier,
+      mergeFields: options.mergeFields ?? false,
+    },
     options.pages === undefined,
   );
   const copiedPages = new Map<PdfPage, PdfPage>();
@@ -199,7 +235,7 @@ function copyAll(
     }
   }
 
-  form.changedAll();
+  form.objects.moved();
   copyLayers(source.context, target.context, copier);
 
   if (options.bookmarks ?? true) {
@@ -214,7 +250,7 @@ function copyAll(
   const renamedAttachments =
     options.pages === undefined ? copyAttachments(source, target, copier) : [];
 
-  return { pages, renamedAttachments, renamedFields };
+  return { pages, renamedAttachments, renamedFields, uncalculated };
 }
 
 function copyPage(page: PdfPage, dict: PdfDict, copier: ObjectCopier): void {

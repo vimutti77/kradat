@@ -1,11 +1,15 @@
 /** Copies what lies on pages from one document to another, with the form fields. */
 
 import { readDefaultAppearance } from "../annotations/default-appearance";
-import { changeForm, drawCopied } from "../forms/fields";
+import { separate } from "../forms/field-place";
+import { type AnyField, changeForm, drawCopied, redrawAll, toField } from "../forms/fields";
 import type { Form } from "../forms/form";
-import type { FieldNode, FormObjects } from "../forms/form-objects";
+import { chainOf, type FieldNode, type FormObjects, nameOf, valueIn } from "../forms/form-objects";
+import { mergeFields } from "../forms/merge-fields";
 import type { ObjectCopier } from "../syntax/copy";
-import { deref, PdfDict, PdfName, type PdfRef, PdfString, type PdfValue } from "../syntax/values";
+import { deref, PdfDict, PdfName, PdfRef, PdfString, type PdfValue } from "../syntax/values";
+import { copyCalculations, type FieldsByName, indexOf, namesFor } from "./copy-calculations";
+import { SameFields } from "./same-fields";
 
 /** A page that was copied. The same one can be copied several times */
 export interface PageCopy {
@@ -19,6 +23,13 @@ export interface Renamed {
   to: string;
 }
 
+/** What is not the same for the copies of fields */
+interface CopiedFields {
+  renamed: Renamed[];
+  /** The names of fields that viewers calculated before, and do not anymore */
+  uncalculated: string[];
+}
+
 interface AnnotationCopy {
   from: PdfDict;
   dict: PdfDict;
@@ -26,18 +37,41 @@ interface AnnotationCopy {
   page: PageCopy;
 }
 
+interface CopyOptions {
+  source: Form;
+  target: Form;
+  copier: ObjectCopier;
+  /** Whether fields with the same name become one */
+  mergeFields: boolean;
+}
+
 /**
  * Copy the annotations of pages. Every page gets its own: two pages must not share one.
  *
- * Gives the fields that had to get another name, because the target has some with theirs.
+ * Gives the fields that had to get another name, because the target has some with theirs, and the
+ * names of those that viewers do not calculate anymore.
  */
 export function copyAnnotations(
   copies: readonly PageCopy[],
-  { source, target, copier }: { source: FormObjects; target: Form; copier: ObjectCopier },
+  options: CopyOptions,
   isComplete: boolean,
-): Renamed[] {
-  const nodes = source.nodes();
-  const renamed: Renamed[] = [];
+): CopiedFields {
+  const { source } = options;
+
+  if (options.mergeFields && source === options.target) {
+    const pages = new Set(copies.map(({ from }) => from));
+
+    // Before anything is copied, because this changes what there is to copy
+    for (const node of source.nodes) {
+      if (node.widgets.some(widget => pages.has(source.objects.pageOf(widget)?.dict ?? widget))) {
+        separate(source, node);
+      }
+    }
+  }
+
+  const nodes = source.objects.nodes();
+  const byName = indexOf(nodes);
+  const all: CopiedFields = { renamed: [], uncalculated: [] };
 
   // Each copy of a page has fields of its own
   for (let left = copies; left.length > 0;) {
@@ -46,26 +80,44 @@ export function copyAnnotations(
     const isFirst = left === copies;
 
     left = left.filter(copy => !round.includes(copy));
-    renamed.push(
-      ...new AnnotationCopier(source, target, copier).copy(round, nodes, isComplete && isFirst),
-    );
+
+    const copier = new AnnotationCopier(options, nodes, byName);
+    const { renamed, uncalculated } = copier.copy(round, isComplete && isFirst);
+
+    all.renamed.push(...renamed);
+    all.uncalculated.push(...uncalculated);
   }
 
-  return renamed;
+  return all;
 }
 
 class AnnotationCopier {
   private readonly annotations = new Map<PdfDict, AnnotationCopy>();
   private readonly fields = new Map<PdfDict, PdfDict>();
-  private readonly tops: PdfDict[] = [];
+  /** Copies that have nothing above them, by their originals */
+  private readonly tops = new Map<PdfDict, PdfDict>();
+  /** What an object in the target was in the source */
+  private readonly originals = new Map<PdfValue, PdfDict>();
+  /** Copies that are below a field that was there before */
+  private readonly below: PdfDict[] = [];
+  private readonly source: FormObjects;
+  private readonly target: Form;
+  private readonly copier: ObjectCopier;
 
   constructor(
-    private readonly source: FormObjects,
-    private readonly target: Form,
-    private readonly copier: ObjectCopier,
-  ) {}
+    private readonly options: CopyOptions,
+    /** All fields of the source, also those that stay there */
+    private readonly nodes: readonly FieldNode[],
+    private readonly byName: FieldsByName,
+  ) {
+    this.source = options.source.objects;
+    this.target = options.target;
+    this.copier = options.copier;
+  }
 
-  copy(pages: readonly PageCopy[], nodes: readonly FieldNode[], isComplete: boolean): Renamed[] {
+  copy(pages: readonly PageCopy[], isComplete: boolean): CopiedFields {
+    const { nodes, byName, source, target } = this;
+
     // First give everything its place, because annotations can refer to each other
     for (const page of pages) {
       const list = (page.from.array("Annots") ?? []).flatMap(item => {
@@ -81,11 +133,25 @@ class AnnotationCopier {
       ({ widgets }) =>
         widgets.some(widget => this.annotations.has(widget)) ||
         // A field that is on no page, and only there to keep a value
-        (isComplete && !widgets.some(widget => this.source.pageOf(widget))),
+        (isComplete && !widgets.some(widget => source.pageOf(widget))),
     );
+    const same = this.options.mergeFields
+      ? new SameFields({
+          source: this.options.source,
+          target,
+          nodes: used,
+          all: nodes,
+          byName,
+        })
+      : undefined;
+    const others = used.filter(node => !same?.merged.has(node));
 
-    for (const { chain } of used) {
-      this.fieldFor(chain);
+    for (const [node, field] of same?.merged ?? []) {
+      this.lead(node, field);
+    }
+
+    for (const node of others) {
+      this.fieldFor(node.chain, chain => same?.groupFor(node, chain));
     }
 
     for (const { from, dict, page } of this.annotations.values()) {
@@ -93,7 +159,7 @@ class AnnotationCopier {
       dict.set("P", page.ref);
     }
 
-    for (const { chain, widgets } of used) {
+    for (const { chain, widgets } of others) {
       for (const widget of widgets) {
         const copy = this.annotations.get(widget);
 
@@ -103,25 +169,82 @@ class AnnotationCopier {
       }
     }
 
-    return this.tops.length > 0 ? this.finishForm(used) : [];
+    if (this.fields.size > 0) {
+      this.finishForm(others);
+    }
+
+    for (const [node, field] of same?.merged ?? []) {
+      this.merge(node, field);
+      this.fields.set(node.chain[0], field.dict);
+    }
+
+    return this.finishNames(used);
+  }
+
+  /** Let what leads to a field, or to those above it, lead to the one that it becomes. */
+  private lead({ chain }: FieldNode, { node }: AnyField): void {
+    const others = chainOf(separate(this.target, node));
+
+    for (const [i, from] of chain.entries()) {
+      if (others[i] && !this.annotations.has(from)) {
+        this.assign(from, this.copier.to.refOf(others[i]));
+      }
+    }
+  }
+
+  private assign(from: PdfDict, ref: PdfRef | undefined): void {
+    const old = this.copier.from.refOf(from);
+
+    if (old && ref) {
+      this.copier.assign(old, ref);
+      this.originals.set(ref, from);
+    }
+  }
+
+  /** Put the places of a field below another one. */
+  private merge(node: FieldNode, field: AnyField): void {
+    const { source, target } = this;
+    const places = node.widgets.flatMap(widget => this.annotations.get(widget) ?? []);
+
+    changeForm(target);
+
+    for (const { from, dict } of places) {
+      const chain = from === node.chain[0] ? node.chain : [from, ...node.chain];
+
+      // How the text looks is said for the field, or for the whole form
+      for (const key of ["DA", "Q"]) {
+        const value = valueIn(chain, key) ?? source.dict?.get(key);
+
+        dict.set(key, value && this.copier.copy(value));
+      }
+
+      this.keepFont(dict);
+    }
+
+    mergeFields(field, toField(this.options.source, node), places, !source.isLeftToViewer, value =>
+      this.copier.copy(value),
+    );
   }
 
   private place(from: PdfDict, page: PageCopy): PdfRef {
     const dict = new PdfDict();
     const ref = this.copier.to.add(dict);
-    const old = this.copier.from.refOf(from);
 
     this.annotations.set(from, { from, dict, ref, page });
-
-    if (old) {
-      this.copier.assign(old, ref);
-    }
+    this.assign(from, ref);
 
     return ref;
   }
 
-  /** The copy of a field, below copies of the ones above it. */
-  private fieldFor([from, ...above]: readonly PdfDict[]): PdfDict {
+  /**
+   * The copy of a field, below copies of the ones above it.
+   *
+   * @param groupFor A field of the target that it can be below instead
+   */
+  private fieldFor(
+    [from, ...above]: readonly PdfDict[],
+    groupFor: (chain: readonly PdfDict[]) => PdfDict | undefined,
+  ): PdfDict {
     const known = this.fields.get(from);
 
     if (known) {
@@ -131,15 +254,12 @@ class AnnotationCopier {
     const annotation = this.annotations.get(from);
     const dict = annotation?.dict ?? new PdfDict();
     const ref = annotation?.ref ?? this.copier.to.add(dict);
-    const old = this.copier.from.refOf(from);
 
     this.fields.set(from, dict);
+    this.assign(from, ref);
 
-    if (old) {
-      this.copier.assign(old, ref);
-    }
-
-    const parent = above.length > 0 ? this.fieldFor(above) : undefined;
+    const group = above.length > 0 ? groupFor(above) : undefined;
+    const parent = group ?? (above.length > 0 ? this.fieldFor(above, groupFor) : undefined);
 
     if (!annotation) {
       this.fill(from, dict);
@@ -147,8 +267,13 @@ class AnnotationCopier {
 
     if (parent) {
       this.putBelow(dict, ref, parent);
-    } else {
-      this.tops.push(dict);
+    }
+
+    if (group) {
+      this.assign(above[0], this.copier.to.refOf(group));
+      this.below.push(dict);
+    } else if (!parent) {
+      this.tops.set(from, dict);
     }
 
     return dict;
@@ -177,7 +302,7 @@ class AnnotationCopier {
     }
   }
 
-  private finishForm(nodes: readonly FieldNode[]): Renamed[] {
+  private finishForm(nodes: readonly FieldNode[]): void {
     const { source, target, copier } = this;
     const { dict: old, isLeftToViewer } = source;
     const isFirst = target.objects.dict === undefined;
@@ -191,30 +316,30 @@ class AnnotationCopier {
     }
 
     const form = target.objects.require();
-    const names = new Set(
+    const taken = new Set(
       (form.array("Fields") ?? []).map(item => {
         const field = deref(item);
 
         return field instanceof PdfDict ? field.text("T") : undefined;
       }),
     );
-    const newNames = new Map<PdfDict, Renamed>();
 
-    for (const top of this.tops) {
+    for (const top of this.tops.values()) {
       const from = top.text("T") ?? "";
       let to = from;
 
-      for (let i = 2; names.has(to); i++) {
+      for (let i = 2; taken.has(to); i++) {
         to = `${from} (${i})`;
       }
 
-      names.add(to);
-      newNames.set(top, { from, to });
+      taken.add(to);
 
       if (to !== from) {
         top.set("T", PdfString.ofText(to));
       }
+    }
 
+    for (const top of [...this.tops.values(), ...this.below]) {
       // What the form says for all fields can be something else in the other document
       for (const key of ["DA", "Q"]) {
         if (!top.has(key) && old?.has(key)) {
@@ -222,8 +347,6 @@ class AnnotationCopier {
         }
       }
     }
-
-    this.renameInActions([...newNames.values()]);
 
     for (const dict of new Set([
       ...this.fields.values(),
@@ -236,54 +359,146 @@ class AnnotationCopier {
 
     form.set("Fields", [
       ...(form.array("Fields") ?? []),
-      ...this.tops.map((top): PdfValue => copier.to.refOf(top) ?? top),
+      ...[...this.tops.values()].map((top): PdfValue => copier.to.refOf(top) ?? top),
     ]);
+
+    target.changedAll();
 
     if (isLeftToViewer && isFirst) {
       target.objects.isLeftToViewer = true;
     } else if (isLeftToViewer && !target.objects.isLeftToViewer) {
-      drawCopied(
-        target,
-        nodes.map(node => this.copyOf(node)),
+      drawCopied(target, () =>
+        redrawAll(
+          target,
+          nodes.map(node => this.copyOf(node)),
+        ),
       );
     }
+  }
 
-    return nodes.flatMap(({ name, chain }) => {
-      const change = newNames.get(this.fields.get(chain[chain.length - 1])!);
+  /** Let scripts and actions use the names that the fields have now. */
+  private finishNames(nodes: readonly FieldNode[]): CopiedFields {
+    const { source, byName, copier } = this;
+    const form = this.target.objects.dict;
+    const names = new Map(
+      nodes.map(node => [node, nameOf(chainOf(this.fields.get(node.chain[0])!))]),
+    );
 
-      return change && change.from !== change.to
-        ? [{ from: name, to: change.to + name.slice(change.from.length) }]
-        : [];
+    this.renameInActions(names);
+
+    const order = form?.array("CO") ?? [];
+    const { fields, leftOut } = copyCalculations({
+      ...{ source, nodes: this.nodes, byName, names },
+      copyOf: dict => this.fields.get(dict) ?? this.annotations.get(dict)?.dict,
+      known: new Set(order.map(item => deref(item))),
     });
+
+    if (fields.length > 0) {
+      form?.set("CO", [
+        ...order,
+        ...fields.map((field): PdfValue => copier.to.refOf(field) ?? field),
+      ]);
+    }
+
+    return {
+      renamed: [...names].flatMap(([{ name: from }, to]) => (from === to ? [] : [{ from, to }])),
+      uncalculated: leftOut,
+    };
   }
 
   private copyOf({ name, chain, widgets }: FieldNode): FieldNode {
     return {
       name,
-      chain: chain.map(dict => this.fields.get(dict)!),
+      chain: chainOf(this.fields.get(chain[0])!),
       widgets: widgets.flatMap(widget => this.annotations.get(widget)?.dict ?? []),
     };
   }
 
-  /** Buttons name the fields that they send or empty. Without that, they would take others. */
-  private renameInActions(renamed: readonly Renamed[]): void {
-    const names = new Map(renamed.map(({ from, to }) => [from, to]));
-    const seen = new Set<PdfDict>();
+  /**
+   * Buttons name the fields that they send, empty or hide. Without that, they would take others.
+   * Each copy of a page gets actions of its own, because it has other names than the next one.
+   */
+  private renameInActions(names: ReadonlyMap<FieldNode, string>): void {
+    const tops = new Map([...this.tops].map(([from, copy]) => [from.text("T"), copy.text("T")]));
+    const copies = new Map<PdfDict, PdfValue>();
+    const rename = (item: PdfValue): PdfValue[] => {
+      const original = this.originals.get(item);
+      const value = deref(item);
+      const name = original
+        ? nameOf(chainOf(original))
+        : value instanceof PdfString
+          ? value.text
+          : undefined;
+
+      if (name === undefined) {
+        return [item];
+      }
+
+      const { copies: found } = namesFor(name, this.byName, names);
+
+      // An object still leads to the right field, unless what was below it is in two groups now
+      if (found.length > (original ? 1 : 0)) {
+        return found.map(copy => PdfString.ofText(copy));
+      }
+
+      const [top, ...rest] = name.split(".");
+      const newTop = original ? undefined : tops.get(top);
+
+      // A field that is not on these pages, below one that has another name now
+      return [newTop === undefined ? item : PdfString.ofText([newTop, ...rest].join("."))];
+    };
+    // A field can have been its only place as well, which is below another one now
+    const fieldOf = (item: PdfValue): PdfValue => {
+      const original = this.originals.get(item);
+      const field = original && this.fields.get(original);
+
+      return (field && this.copier.to.refOf(field)) ?? item;
+    };
+    // Actions can lead to others, also in circles
+    const change = (value: PdfValue): PdfValue => {
+      const action = deref(value);
+
+      if (Array.isArray(action)) {
+        return action.map(change);
+      }
+
+      if (!(action instanceof PdfDict)) {
+        return value;
+      }
+
+      const known = copies.get(action);
+
+      if (known !== undefined) {
+        return known;
+      }
+
+      const copy = action.clone();
+      const result = value instanceof PdfRef ? this.copier.to.add(copy) : copy;
+      const next = action.raw("Next");
+      const hidden = action.name("S") === "Hide" ? action.raw("T") : undefined;
+
+      copies.set(action, result);
+      copy.set("Fields", action.array("Fields")?.flatMap(rename).map(fieldOf));
+
+      if (hidden !== undefined) {
+        const list = deref(hidden);
+        const renamed = (Array.isArray(list) ? list : [hidden]).flatMap(rename);
+
+        copy.set("T", Array.isArray(list) || renamed.length > 1 ? renamed : renamed[0]);
+      }
+
+      if (next !== undefined) {
+        copy.set("Next", change(next));
+      }
+
+      return result;
+    };
 
     for (const { dict } of this.annotations.values()) {
-      for (let action = dict.dict("A"); action && !seen.has(action); action = action.dict("Next")) {
-        seen.add(action);
+      const action = dict.raw("A");
 
-        const fields = action.array("Fields")?.map(item => {
-          const [top, ...rest] = item instanceof PdfString ? item.text.split(".") : [];
-          const name = names.get(top ?? "");
-
-          return name === undefined ? item : PdfString.ofText([name, ...rest].join("."));
-        });
-
-        if (fields) {
-          action.set("Fields", fields);
-        }
+      if (action !== undefined) {
+        dict.set("A", change(action));
       }
     }
   }

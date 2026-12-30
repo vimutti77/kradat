@@ -42,7 +42,7 @@ const WORDS = "and then the river goes on through the hills";
 const numbers = (count: number): number[] => Array.from({ length: count }, (_, i) => i);
 
 /** The text of a very wide page */
-function readPage(content: string, options?: ReadTextOptions): string {
+function readPage(content: string): string {
   const pdf = loadPdf(
     makePdf({
       objects: {
@@ -53,7 +53,27 @@ function readPage(content: string, options?: ReadTextOptions): string {
     }),
   );
 
-  return readText(pdf.pages[0], options).text;
+  return readText(pdf.pages[0]).text;
+}
+
+/**
+ * The same for a table with too many ways to divide it. It is right to read it row by row, but there could have been
+ * columns that nobody looked for.
+ */
+function readTable(content: string): string {
+  const { warn } = console;
+  const warnings: string[] = [];
+
+  console.warn = (text: string) => warnings.push(text);
+
+  try {
+    return readPage(content);
+  } finally {
+    console.warn = warn;
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain("too many gaps in its text to look for columns in all of them");
+    expect(warnings[0]).toContain("detectColumns: false");
+  }
 }
 
 function withPages(count: number): PdfDocument {
@@ -226,9 +246,7 @@ describe("many", () => {
     const text = lines.map(() => cells.join(" ")).join("\n");
 
     // The time doubled with each column
-    expect(readPage(content)).toBe(text);
-    // Also without a limit, because the same parts of it are only looked at once
-    expect(readPage(content, { columns: { searchEffortLimit: Infinity } })).toBe(text);
+    expect(readTable(content)).toBe(text);
   });
 
   it("columns of a table with empty cells", () => {
@@ -242,7 +260,7 @@ describe("many", () => {
       row.map(({ column, text }) => `1 0 0 1 ${column * 200} ${900 - i * 15} Tm (${text}) Tj`),
     );
 
-    expect(readPage(`BT /F 7 Tf ${cells.join(" ")} ET`)).toBe(
+    expect(readTable(`BT /F 7 Tf ${cells.join(" ")} ET`)).toBe(
       rows.map(row => row.map(({ text }) => text).join(" ")).join("\n"),
     );
   });

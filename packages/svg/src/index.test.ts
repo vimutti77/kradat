@@ -75,10 +75,10 @@ describe("Files that cannot be drawn", () => {
 });
 
 describe("Parts that cannot be drawn", () => {
-  /** What `onError` hears of a file with this in it */
+  /** What `onWarning` hears of a file with this in it */
   function toldAbout(content: string, root = NS): string[] {
-    const errors: PdfError[] = [];
-    const pdf = createPdf({ onError: error => errors.push(error) });
+    const warnings: PdfError[] = [];
+    const pdf = createPdf({ onWarning: warning => warnings.push(warning) });
 
     drawSvg(addPage(pdf), {
       svg: `<svg ${root} width="80" height="40">${content}</svg>`,
@@ -86,7 +86,7 @@ describe("Parts that cannot be drawn", () => {
       y: 0,
     });
 
-    return errors.map(({ code, message }) =>
+    return warnings.map(({ code, message }) =>
       `${code}: ${message}`.replace(
         "unsupported: An SVG file has parts that cannot be drawn: ",
         "",
@@ -277,8 +277,10 @@ describe("drawSvg", () => {
     // Not a picture with a paragraph next to it
     expect(tagsOf({ alt: "The total" })).toEqual(["Figure The total 2"]);
     expect(tagsOf({ tag: "Div" })).toEqual(["Div undefined 1"]);
-    // Without words, it is decoration
-    expect(tagsOf({})).toEqual([]);
+    expect(tagsOf({ alt: "" })).toEqual([]);
+    expect(tagsOf({ tag: "Artifact" })).toEqual([]);
+    // It was decoration, as if nobody could have forgotten the words
+    expect(tagsOf({})).toEqual(["Figure undefined 2"]);
   });
 
   it("draws in groups and on stamps", () => {

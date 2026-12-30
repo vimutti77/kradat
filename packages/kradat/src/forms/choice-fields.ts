@@ -102,6 +102,11 @@ export class PdfDropdown extends ChoiceField {
     this.write(value, this.contentFor(this.value));
   }
 
+  /** @internal */
+  drawAt(widget: PdfDict): void {
+    this.draw(this.contentFor(this.value), { widgets: [widget] });
+  }
+
   private contentFor(value: string | undefined) {
     const { context } = this.form.objects;
     const text = value === undefined ? "" : (this.find(value)?.label ?? value);
@@ -152,6 +157,11 @@ export class PdfListField extends ChoiceField {
     const value = this.entry("V");
 
     this.write(value, this.contentFor(this.chosen));
+  }
+
+  /** @internal */
+  drawAt(widget: PdfDict): void {
+    this.draw(this.contentFor(this.chosen), { widgets: [widget] });
   }
 
   private contentFor(chosen: readonly string[]) {

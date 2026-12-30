@@ -2,7 +2,7 @@
 
 ## All text of a page
 
-```ts
+```ts try=file
 import { loadPdf, readText } from "kradat";
 
 const pdf = loadPdf(file);
@@ -26,22 +26,16 @@ A PDF file only says where each letter is, and not what belongs together. So Kra
 both sides, it reads one column after the other, and with short texts, row by row. If you know what is on the page, you
 can say so:
 
-```ts
+```ts try=billPage
 // An invoice or a report: each row of the table is one line
-const { lines } = readText(page, { columns: false });
+const { lines } = readText(page, { detectColumns: false });
 ```
 
-This is also the fastest. The other way round, a page with a very large table can have so many gaps that it would take
-minutes to look at all of them. So there is a limit, and what is left then is read as a table. It is 50,000, which is
-enough for nearly all pages. If text in many columns is still read row by row, set a higher one:
+This is also the fastest. A page with a very large table can have so many gaps that it would take minutes to look at all
+of them. Then Kradat stops, reads the rest row by row, and there is a warning.
 
-```ts
-const { text } = readText(page, { columns: { searchEffortLimit: 500_000 } });
-```
-
-The limit counts the pieces of text that Kradat looks at, and not the time, so that slow and fast computers read the
-same. `findText()` reads pages in the usual way. To find something with other options, give it the text that you have read, as in
-`findText(readText(page, { columns: false }), "Total")`.
+`findText()` reads pages in the usual way. To find something with other options, give it the text that you have read, as in
+`findText(readText(page, { detectColumns: false }), "Total")`.
 
 ### The cells of a line
 
@@ -61,7 +55,7 @@ in which column it is. For a table that always looks the same, it is safer to re
 
 `findText()` looks on all pages of a document, or on one page:
 
-```ts
+```ts try=bill
 import { drawRectangle, findText } from "kradat";
 
 for (const { page, text, box } of findText(pdf, "INV-001")) {
@@ -93,7 +87,7 @@ Instead of a box, you can give what `findText()` found, or a highlight that is o
 
 `readImages()` gives the images that a page shows, and `saveImage()` makes a file of one:
 
-```ts
+```ts try=billPage
 import { readImages, saveImage } from "kradat";
 import { writeFileSync } from "node:fs";
 
@@ -108,20 +102,20 @@ for (const [index, image] of readImages(page).entries()) {
 }
 ```
 
+- Each file looks as the image does on the page.
 - Most photos are JPEG files, which come out as they were put in, without losing quality. Others become PNG files, also
   black and white scans with JBIG2 or from fax machines.
+- A JPEG file becomes a PNG file if it cannot look like the page: if a part of the image is transparent, or has colors that
+  only the document knows, such as those of a special ink. These files are often larger. If only the document says that
+  the colors are the other way round, the file is turned around, and stays a JPEG file of the same quality.
 - JPEG 2000 files also become PNG files, because few programs open them. This can take a while: about half a second for
-  a scan of a page, A4 in color with 200 dots per inch. With `saveImage(image, { keepJpeg2000: true })`, you get the `.jp2` file
-  that is in the document. It is smaller, but other programs can show wrong colors if only the document says what
-  they are.
+  a scan of a page, A4 in color with 200 dots per inch.
+- To get JPEG and JPEG 2000 files [exactly as they are in the document](#the-original-files), use `keepOriginal`.
 - Files have the color profile of the image. If only the document has it, a JPEG file gets it, so that it shows the same
   colors in other programs. You can [choose how much of it](#color-profiles).
 - An image that is on the page more than once is there as often, and all of them have the same `ref`.
-- Images have their own size in pixels, and `box` and `quad` say where they are on the page.
-- PNG files are as transparent as the image. JPEG files cannot be, and have a background instead, which is often black
-  or white. To remove it, there is a second file: `opacity`, a gray image where white is what one can see.
-- A few JPEG files look like a negative, because only the document says that their colors are the other way round.
-  `isInverted` tells you, so that you can turn them around with an image program.
+- Images have their own size in pixels, and `box` and `quad` say where they are on the page, and how they are turned
+  there. JPEG files of cameras can also say themselves which side is up. PNG files that are made of them do not.
 - Stencils only say where ink goes. They have the color that the page draws them with, on a transparent ground, so the
   same `ref` can come in more than one color. They are black where the page fills them with a pattern or a gradient.
 - An image in a pattern is there once for each shape that the pattern fills, and not for each tile. Its `box` is in the
@@ -129,16 +123,45 @@ for (const [index, image] of readImages(page).entries()) {
 - In PNG files, colors for printing become those of screens. This is close, but not exact.
 
 Some images are too damaged to read. That is [no reason to stop](documents.md#what-is-no-reason-to-stop): an error
-during development, and a warning in production, where `saveImage()` gives `undefined`. A JPEG 2000 file that it cannot
-read comes out as it is in the document, as a `.jp2` file. If only the opacity cannot be read, you get the file without
-it. If only a part of an image is missing, you get the rest of it, with a warning during development as well.
+during development, and a warning in production, where `saveImage()` gives `undefined`. JPEG and JPEG 2000 files that it
+would have to change, but cannot read, come out [as they are in the document](#the-original-files). If only the
+opacity cannot be read, you get the file without it. If only a part of an image is missing, you get the rest of it,
+with a warning during development as well.
 
-Large images take much memory: up to 20 bytes for each pixel. That is why there is a limit, which is 67 million pixels
-or more, depending on the colors and the format. An image above it counts as one that cannot be read. For maps and
-plans, allow more with `saveImage(image, { maxPixels: 300_000_000 })`, or fewer if many people send you files at the same time.
+Large images take much memory: up to 20 bytes for each pixel. That is why there is a limit. An image above it counts as
+one that cannot be read:
+
+| Image                                           | Pixels without `maxPixels`                     |
+| ----------------------------------------------- | ---------------------------------------------- |
+| A JPEG file that stays one                      | No limit                                       |
+| Black and white                                 | 1 billion or more                              |
+| Gray or in color                                | 134 to 536 million, or half of it with 16 bits |
+| JPEG 2000, and JPEG files that become PNG files | 67 million or more, depending on the colors    |
+| An image together with its opacity              | 67 million. Above that, there are two files    |
+
+`saveImage(image, { maxPixels: 600_000_000 })` sets the same limit for all of them. A plan of the size A0 with 600 dots
+per inch has 558 million pixels, so with a smaller number you would not get one in black and white anymore. Take a
+small number if many people send you files at the same time.
 
 What looks like an image can also be drawn with lines and text, such as many logos and charts. That is not one of the
 images.
+
+### The original files
+
+```ts
+const files = readImages(page).map(image => saveImage(image, { keepOriginal: true }));
+```
+
+With `keepOriginal: true`, JPEG and JPEG 2000 files are byte for byte those of the document. That is the fastest way,
+and nothing is lost. But such a file can look different from the page, and it is up to you to do something about it:
+
+- What is transparent is a second file: `mask`, a gray image where white is what one can see. The file itself has a
+  background there, which is often black or white.
+- With `isInverted`, other programs show it as a negative, because only the document says that its colors are the
+  other way round.
+- The colors can be wrong if only the document says what they are, also because it has the color profile.
+
+All other images are PNG files, as without the option.
 
 ### Color profiles
 
@@ -172,7 +195,8 @@ for (const image of pdf.pages.flatMap(page => readImages(page))) {
 }
 ```
 
-Some programs put a new copy of the picture into the file for each page. Those have different refs, but the same bytes.
+- Some programs put a new copy of the picture into the file for each page. Those have different refs, but the same bytes.
+- A stencil can be on the pages in several colors, with the same `ref`. Here you get it only in the first one.
 
 ## What is not in the text
 

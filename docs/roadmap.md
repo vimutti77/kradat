@@ -14,7 +14,8 @@ What is done and what comes next, in this order.
 - [x] Taking what is in an area out of a page, so that nobody can find it anymore, such as names and numbers
 - [x] Better line endings in Thai: `@kradat/plugin-thai-break`
 - [x] Annotations: links, highlights, notes and answers to them, text boxes, stamps, lines and shapes, files
-- [x] Forms: read, fill, create, flatten and merge fields, and buttons that send, empty or print a form
+- [x] Forms: read, fill, create, flatten and merge fields, one field at several places, and buttons that send, empty or
+      print a form
 - [x] Signatures: `@kradat/sign`, with timestamps
 - [x] Checking signatures: who signed, if somebody trusted vouches for them, and if the document was changed after that
 - [x] Signatures for years: ask if a certificate was revoked, and keep what others need to check that later
@@ -24,6 +25,8 @@ What is done and what comes next, in this order.
 - [x] [Tags](accessibility.md), so that screen readers can read what Kradat draws, and PDF/UA, the standard for that.
       Pages take them along when they are copied and merged
 - [x] Release: the packages are on npm, and tested in Bun, Node.js and browsers
+- [x] Examples that people can change and run on the [web site](https://vimutti77.github.io/kradat/), without installing
+      anything
 
 ## Next
 
@@ -36,7 +39,6 @@ Not decided yet:
 - Images: the exact colors when those for printing become those of screens, with their color profile
 - Images: draw WebP files. Until then, that takes a plugin
 - Images: make those in a document smaller, for files that are too large to send
-- Drawing: gradients with colors that can be seen through more and more
 - Forms: add up the fields that a total is made of. Until then, you have to fill in the total as well
 - Documents: say which page viewers show first, and how large
 - Documents: open files that are protected with a certificate, and not with a password

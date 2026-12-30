@@ -11,11 +11,13 @@ import {
   addBookmark,
   addButton,
   addCheckbox,
+  addFieldPlace,
   addLineAnnotation,
   addMarkup,
   addPage,
   addPolyLineAnnotation,
   addRadioGroup,
+  addTag,
   addTextField,
   createPdf,
   drawGroup,
@@ -64,8 +66,14 @@ const SIGNED = readFileSync("packages/sign/fixtures/sha1.pdf");
 
 type Try = (page: PdfPage, pdf: PdfDocument, word: never) => unknown;
 
+/** The page of a document in which tags are looked at */
+const taggedPage = (): PdfPage => addPage(createPdf({ tagged: true }));
+
 /** Production goes on without them */
 const GOES_ON: Record<string, Try | Record<string, Try>> = {
+  "PageLabels.style": (_, pdf, style) => {
+    pdf.pageLabels = [{ from: 0, style }];
+  },
   "AddPageOptions.size": (_, pdf, size) => addPage(pdf, { size }),
   "AddAttachmentOptions.relationship": (_, pdf, relationship) =>
     addAttachment(pdf, { name: "a", data: new Uint8Array(1) }, { relationship }),
@@ -108,6 +116,18 @@ const GOES_ON: Record<string, Try | Record<string, Try>> = {
       setFieldStyle(addTextField(pdf, { name: "a", page, ...BOX }), { font }),
     "of a form": (_, pdf, font) => setFormFonts(pdf, [font]),
   },
+  "AddFieldPlaceOptions.align": (page, pdf, align) =>
+    addFieldPlace(
+      addTextField(pdf, { name: "a", page, ...BOX }, { value: "a" }),
+      { page, ...BOX },
+      { align },
+    ),
+  "AddFieldPlaceOptions.size": (page, pdf, size) =>
+    addFieldPlace(
+      addTextField(pdf, { name: "a", page, ...BOX }, { value: "a" }),
+      { page, ...BOX },
+      { size },
+    ),
   "FieldStyle.size": (page, pdf, size) => addTextField(pdf, { name: "a", page, ...BOX }, { size }),
   "DrawGroupOptions.clipRule": (page, _, clipRule) =>
     drawGroup(page, { clip: BOX, clipRule }, () => drawRectangle(page, BOX)),
@@ -159,8 +179,26 @@ const GOES_ON: Record<string, Try | Record<string, Try>> = {
       { svg: "<svg width='9' height='9'><text>a</text></svg>", ...AT },
       { ...SIZE, font },
     ),
+  "DrawTableOptions.tag": (_, _pdf, tag) =>
+    drawTable(taggedPage(), { rows: [["a"]], ...AT }, { ...SIZE, tag }),
+  "TableCell.tag": (_, _pdf, tag) =>
+    drawTable(taggedPage(), { rows: [[{ text: "a", tag }]], ...AT }, SIZE),
+  "TableColumn.tag": (_, _pdf, tag) =>
+    drawTable(taggedPage(), { rows: [["a"]], ...AT }, { ...SIZE, columns: [{ tag }] }),
+  "TagDetails.name": (_, _pdf, name) =>
+    drawText(taggedPage(), { text: "a", ...AT }, { tag: { name } }),
+  "TagDetails.numbering": (_, _pdf, numbering) =>
+    drawGroup(taggedPage(), { tag: { name: "L", numbering } }, () => {}),
+  "TagDetails.scope": (_, _pdf, scope) => {
+    const table = addTag(createPdf({ tagged: true }).tags, "Table");
+
+    addTag(addTag(table, "TR"), { name: "TH", scope });
+  },
+  "TaggedOptions.tag": (_, _pdf, tag) => drawText(taggedPage(), { text: "a", ...AT }, { tag }),
   "TextOptions.align": (page, _, align) =>
     drawText(page, { text: "a b", ...AT }, { ...SIZE, align }),
+  "DrawTableOptions.lines": (page, _, lines) =>
+    drawTable(page, { rows: [["a"], ["b"]], ...AT }, { ...SIZE, lines }),
   "TextOptions.direction": (page, _, direction) =>
     drawText(page, { text: "a b", ...AT }, { ...SIZE, direction }),
   "TextOptions.linkStyle": (page, _, linkStyle) =>
@@ -211,13 +249,6 @@ const SAME = ["PrintAction.type", "ResetFormAction.type"];
 const RESULTS = [
   ...["SignatureCheck.allowedChanges", "SignatureCheck.type", "TimestampCheck.problems"],
   ...["TimestampCheck.revocation", "TimestampCheck.trustProblem"],
-];
-
-/** They stop production or say nothing, which has to change as well */
-const OPEN = [
-  ...["PageLabels.style", "TableCell.tag", "TableColumn.tag", "DrawTableOptions.lines"],
-  ...["DrawTableOptions.tag", "TagDetails.name", "TagDetails.numbering", "TagDetails.scope"],
-  "TaggedOptions.tag",
 ];
 
 /** The file that a call makes, without what differs each time */
@@ -373,7 +404,7 @@ describe("options with words", () => {
       name => !name.includes("("),
     );
 
-    expect([...tried, ...SAME, ...RESULTS, ...OPEN].toSorted()).toEqual(placesOfWords());
+    expect([...tried, ...SAME, ...RESULTS].toSorted()).toEqual(placesOfWords());
   });
 
   for (const [name, tries] of Object.entries(GOES_ON)) {

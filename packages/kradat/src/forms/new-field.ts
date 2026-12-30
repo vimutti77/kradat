@@ -6,10 +6,12 @@ import { type Color, componentsOf } from "../graphics/color";
 import { type Box, boxToArray } from "../graphics/matrix";
 import type { PdfTag } from "../graphics/tags";
 import { strokeOf } from "../graphics/values";
+import { PdfError } from "../syntax/errors";
 import { type DictEntries, PdfDict, PdfName, PdfString, type PdfValue } from "../syntax/values";
 import type { ButtonAction } from "./button-action";
 import type { FieldOption } from "./choice-fields";
 import { type FieldStyle, Flag } from "./field";
+import type { Form } from "./form";
 import { codeOfMark, type MarkStyle } from "./marks";
 
 /** What all new fields can have. */
@@ -200,4 +202,23 @@ export function newWidget(
     }),
     BS: new PdfDict({ W: strokeWidth }),
   });
+}
+
+/** Make sure that a field can be there. */
+export function checkPosition(
+  { objects: { context } }: Form,
+  { page, width, height, tag }: FieldPosition,
+  canBeEmpty = false,
+): void {
+  if (!context.list.pages.includes(page)) {
+    throw new PdfError("foreign-object", "The page is not in this document");
+  }
+
+  if (!(width > 0 && height > 0) && !(canBeEmpty && width === 0 && height === 0)) {
+    throw new PdfError("invalid-use", `A field cannot be ${width} × ${height}`);
+  }
+
+  if (tag) {
+    context.tags?.checkAnnotation(tag);
+  }
 }

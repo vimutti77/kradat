@@ -1,13 +1,15 @@
 /** The cells of a table: which columns and rows they take, how they look, and how much space they need. */
 
 import { fontsFrom } from "../fonts/font";
-import { type PdfError, type Reporter, reportValue, wordOf, type Words } from "../syntax/errors";
+import { PdfError, type Reporter, reportValue, wordOf, type Words } from "../syntax/errors";
 import type { Canvas } from "./canvas";
-import { type Color, colorOf } from "./color";
+import type { Color } from "./color";
 import { type Gradient, isGradient } from "./gradient";
 import type { Point } from "./matrix";
-import { measure } from "./paint";
+import { measure, spaceRightOf } from "./paint";
 import type { CellStyle, DrawTableOptions, TableCell, TableRow, TableText } from "./table";
+import { type CellLines, type LineLook, lineOfTable, linesOfCell } from "./table-lines";
+import type { TablePart } from "./table-look";
 import {
   fitText,
   type TextContent,
@@ -16,7 +18,7 @@ import {
   type TextStyle,
   widthOfText,
 } from "./text-layout";
-import { textSizeOf } from "./values";
+import { alignOf, fillOf, linkOf, textStyleOf } from "./values";
 
 /** A cell in its place. Each column of a row has one, also where the table says nothing. */
 export interface PlacedCell {
@@ -31,6 +33,7 @@ export interface PlacedCell {
 export interface CellContent extends PlacedCell {
   tag: "TH" | "TD";
   fill: Color | Gradient | undefined;
+  lines: CellLines | undefined;
   verticalAlign: CellStyle["verticalAlign"];
   layout: TextLayout;
   drawing: { draw: NonNullable<TableCell["draw"]>; width: number; height: number } | undefined;
@@ -45,7 +48,9 @@ export interface CellContent extends PlacedCell {
 }
 
 type Report = Parameters<Reporter["report"]>;
-type Look = CellStyle & { tag: "TH" | "TD" };
+/** A style in which everything can be */
+type ValidStyle = Omit<CellStyle, "lines"> & { lines?: CellLines };
+type Look = ValidStyle & { tag: "TH" | "TD" };
 
 /** As many as in HTML. More are a mistake in the data, and would only take time */
 const MAX_SPAN = 1000;
@@ -199,6 +204,17 @@ function textOf(text: unknown, reporter: Reporter): TextContent {
   return written;
 }
 
+/** One look above others. A side of a cell for which the one above has no line is as in the one below. */
+function mergeLooks<T extends ValidStyle>(
+  first: T,
+  ...styles: ReadonlyArray<Partial<T> | undefined>
+): T {
+  const all = [first, ...styles].map(style => style?.lines);
+  const lines = all.some(item => item !== undefined) ? merge<CellLines>({}, ...all) : undefined;
+
+  return { ...merge<T>(first, ...styles), lines };
+}
+
 /** One style above others. What is undefined does not count, as for the parts of a text. */
 function merge<T extends object>(first: T, ...styles: ReadonlyArray<Partial<T> | undefined>): T {
   const merged = { ...first };
@@ -214,7 +230,7 @@ function merge<T extends object>(first: T, ...styles: ReadonlyArray<Partial<T> |
   return merged;
 }
 
-const textStyleOf = (style: CellStyle): TextStyle => {
+const textPartOf = (style: Omit<CellStyle, "lines">): TextStyle => {
   const { font, size, color, underline, strikethrough, letterSpacing, rise, features } = style;
 
   return { font, size, color, underline, strikethrough, letterSpacing, rise, features };
@@ -224,23 +240,25 @@ const textStyleOf = (style: CellStyle): TextStyle => {
 export class Cells {
   /** The space around what is in a cell */
   readonly padding: Point;
+  /** How the lines of the table look */
+  readonly line: LineLook;
   widths: readonly number[] = [];
-  private readonly table: CellStyle;
+  private readonly table: ValidStyle;
   /** The look of cells that say nothing about it, for each column */
-  private readonly looks = { head: [] as Look[], body: [] as Look[] };
+  private readonly looks: Record<TablePart, Look[]> = { head: [], body: [], foot: [] };
 
   constructor(
     private readonly canvas: Canvas,
+    /** Where the table begins */
+    private readonly start: number,
     private readonly options: DrawTableOptions,
     private readonly reporter: Reporter,
   ) {
-    const { size = 12, verticalAlign, minHeight, padding = {} } = options;
+    const { verticalAlign, minHeight, padding = {} } = options;
     const { x = 6, y = 4 } = typeof padding === "number" ? { x: padding, y: padding } : padding;
 
-    this.table = this.valid({
-      ...{ ...textStyleOf(options), size: textSizeOf(size, reporter) },
-      ...{ verticalAlign, minHeight },
-    });
+    this.line = lineOfTable(options, reporter);
+    this.table = this.valid({ ...textPartOf(options), verticalAlign, minHeight });
     this.padding = { x: this.paddingOf(x), y: this.paddingOf(y) };
   }
 
@@ -263,14 +281,14 @@ export class Cells {
    * @param space How much there is from its top to the end of the page
    * @param maxLines There is always space for a drawing and as many lines as this
    */
-  layOut(place: PlacedCell, isHead: boolean, space = Infinity, maxLines?: number): CellContent {
+  layOut(place: PlacedCell, part: TablePart, space = Infinity, maxLines?: number): CellContent {
     const { cell, column, colSpan, rowSpan } = place;
     const { draw } = cell;
     const { padding, widths } = this;
     const reports: Report[] = [];
     const reporter: Reporter = { report: (...report) => reports.push(report) };
-    const look = this.lookOf(place, isHead, reporter);
-    const { align, fill, minHeight = 0, tag, verticalAlign } = look;
+    const look = this.lookOf(place, part, reporter);
+    const { align, fill, lines, minHeight = 0, tag, verticalAlign } = look;
     const width = sum(widths.slice(column, column + colSpan)) - 2 * padding.x;
     const height = maxLines === undefined ? space - 2 * padding.y + TOLERANCE : Infinity;
     const text = this.contentOf(cell, reporter);
@@ -282,27 +300,38 @@ export class Cells {
     const drawn = draw && {
       draw,
       width,
-      height: measure(this.canvas, on => draw(on, width)).height,
+      height: measure(this.canvas, on => draw(on, width), width).height,
     };
     const drawing = drawn && drawn.height <= height ? drawn : undefined;
-    const lines = draw && isEmpty(text) ? 0 : layout.height;
-    const needed = Math.max(lines, drawing?.height ?? 0) + 2 * padding.y;
+    const textHeight = draw && isEmpty(text) ? 0 : layout.height;
+    const needed = Math.max(textHeight, drawing?.height ?? 0) + 2 * padding.y;
 
     return {
-      ...{ cell, column, colSpan, rowSpan, tag, fill, verticalAlign },
+      ...{ cell, column, colSpan, rowSpan, tag, fill, lines, verticalAlign },
       ...{ layout, drawing, needed, reports },
       height: Math.max(needed, minHeight),
       isCut: layout.rest !== undefined || drawn !== drawing,
     };
   }
 
+  /**
+   * How much space there is for a table without a width: up to the right side of the page. Infinite if
+   * nobody knows it, or if the table begins beyond it
+   */
+  get room(): number {
+    const room = spaceRightOf(this.canvas, this.start);
+
+    return room > 0 ? room : Infinity;
+  }
+
   /** How wide the columns have to be for these rows. */
-  widthsOf(head: readonly TableRow[], body: readonly TableRow[]): number[] {
+  widthsOf(parts: Record<TablePart, readonly TableRow[]>): number[] {
     const { columns = [], width } = this.options;
     const { reporter } = this;
-    const count = Math.max(columns.length, this.countOf(head), this.countOf(body));
-    const cells = [head, body].flatMap(rows =>
-      [...placeRows(rows, count, NOBODY)].flat().map(place => ({ place, isHead: rows === head })),
+    const names = ["head", "body", "foot"] as const;
+    const count = Math.max(columns.length, ...names.map(part => this.countOf(parts[part])));
+    const cells = names.flatMap(part =>
+      [...placeRows(parts[part], count, NOBODY)].flat().map(place => ({ place, part })),
     );
     /** Enough for a letter */
     const least = 2 * this.padding.x + (this.table.size ?? 12);
@@ -311,22 +340,29 @@ export class Cells {
     );
     const most = this.needs(cells, fixed, "lines");
 
-    if (width === undefined) {
-      return most;
-    }
+    const { room } = this;
+    const isWide = width !== undefined && width > 0 && width < Infinity;
 
-    if (!(width > 0 && width < Infinity)) {
+    if (width !== undefined && !isWide) {
       reportValue(
         reporter,
         `The width of a table has to be more than 0, not ${width}`,
         ". It is as wide as its cells need",
       );
+    }
 
+    if (isWide && width > room + TOLERANCE) {
+      this.warnOfSpace(width, room);
+    }
+
+    // As wide as it needs to be, but not wider than the page
+    if (!isWide && sum(most) <= room + TOLERANCE) {
       return most;
     }
 
+    const wanted = isWide ? width : room;
     const isOpen = fixed.map(width => width === undefined);
-    const left = width - sum(fixed.map(width => width ?? 0));
+    const left = wanted - sum(fixed.map(width => width ?? 0));
     const total = sum(most.filter((_, i) => isOpen[i]));
 
     if (total <= left) {
@@ -335,28 +371,39 @@ export class Cells {
 
     const words = this.needs(cells, fixed, "words");
 
-    if (sum(words) <= width) {
-      return share(width, words, most);
+    if (sum(words) <= wanted) {
+      return share(wanted, words, most);
     }
 
     const letters = words.map((needed, i) => (isOpen[i] ? Math.min(needed, least) : needed));
 
-    if (sum(letters) <= width) {
-      return share(width, letters, words);
+    if (sum(letters) <= wanted) {
+      return share(wanted, letters, words);
     }
 
-    reportValue(
-      reporter,
-      `A table with these columns has to be at least ${Math.ceil(sum(letters))} wide, not ${width}`,
-      ". It is wider than it should be",
-    );
+    if (isWide) {
+      reportValue(
+        reporter,
+        `A table with these columns has to be at least ${Math.ceil(sum(letters))} wide, not ${width}`,
+        ". It is wider than it should be",
+      );
+    } else {
+      this.warnOfSpace(sum(letters), room);
+    }
 
     return letters;
   }
 
+  /** Tell that a part of the table cannot be seen, because the widths that somebody wants need more space. */
+  private warnOfSpace(width: number, room: number): void {
+    const message = `The table is ${Math.ceil(width)} wide, and there are only ${Math.floor(room)} to the right side of the page`;
+
+    this.canvas.context.warn(new PdfError("invalid-use", message), [message]);
+  }
+
   /** What columns need to have all of a text on one line, or to have each word on one line. */
   private needs(
-    cells: ReadonlyArray<{ place: PlacedCell; isHead: boolean }>,
+    cells: ReadonlyArray<{ place: PlacedCell; part: TablePart }>,
     fixed: ReadonlyArray<number | undefined>,
     by: "lines" | "words",
   ): number[] {
@@ -364,7 +411,7 @@ export class Cells {
     /** Cells that take several columns, which can be wide enough already */
     const wide: Array<{ open: number[]; missing: () => number }> = [];
 
-    for (const { place, isHead } of cells) {
+    for (const { place, part } of cells) {
       const { column, colSpan } = place;
       const taken = Array.from({ length: colSpan }, (_, i) => column + i);
       const open = taken.filter(i => fixed[i] === undefined);
@@ -373,7 +420,7 @@ export class Cells {
         continue;
       }
 
-      const needed = this.widthOf(place, isHead, by) + 2 * this.padding.x + TOLERANCE;
+      const needed = this.widthOf(place, part, by) + 2 * this.padding.x + TOLERANCE;
 
       if (colSpan === 1) {
         widths[column] = Math.max(widths[column], needed);
@@ -393,10 +440,10 @@ export class Cells {
     return widths;
   }
 
-  private widthOf(place: PlacedCell, isHead: boolean, by: "lines" | "words"): number {
+  private widthOf(place: PlacedCell, part: TablePart, by: "lines" | "words"): number {
     const { cell } = place;
     const { draw } = cell;
-    const options = this.textOptions(this.lookOf(place, isHead, NOBODY));
+    const options = this.textOptions(this.lookOf(place, part, NOBODY));
     const text = this.contentOf(cell, NOBODY);
 
     return Math.max(
@@ -432,9 +479,8 @@ export class Cells {
     return 0;
   }
 
-  private lookOf({ cell, column }: PlacedCell, isHead: boolean, reporter: Reporter): Look {
-    const looks = isHead ? this.looks.head : this.looks.body;
-    const look = (looks[column] ??= this.lookOfColumn(column, isHead));
+  private lookOf({ cell, column }: PlacedCell, part: TablePart, reporter: Reporter): Look {
+    const look = (this.looks[part][column] ??= this.lookOfColumn(column, part));
     const {
       text: _,
       draw: _draw,
@@ -444,29 +490,34 @@ export class Cells {
       ...own
     } = cell;
 
-    return Object.keys(own).length > 0 ? merge<Look>(look, this.valid(own, reporter)) : look;
+    return Object.keys(own).length > 0 ? mergeLooks<Look>(look, this.valid(own, reporter)) : look;
   }
 
-  private lookOfColumn(column: number, isHead: boolean): Look {
-    const { columns, headStyle } = this.options;
+  private lookOfColumn(column: number, part: TablePart): Look {
+    const { columns, footStyle, headStyle } = this.options;
     const { width: _, tag = "TD", ...own } = columns?.[column] ?? {};
-    const look = merge<CellStyle>(this.table, this.valid(own));
+    const look = mergeLooks<ValidStyle>(this.table, this.valid(own));
 
-    if (!isHead) {
+    if (part === "body") {
       return { ...look, tag };
     }
 
+    const style = part === "head" ? headStyle : footStyle;
     // Nobody knows which font is the bold one of another
-    const bold: CellStyle = look.font ? {} : { font: "Helvetica-Bold" };
+    const bold: ValidStyle = look.font ? {} : { font: "Helvetica-Bold" };
 
-    return { ...merge<CellStyle>(look, bold, headStyle && this.valid(headStyle)), tag: "TH" };
+    return {
+      ...mergeLooks<ValidStyle>(look, bold, style && this.valid(style)),
+      tag: part === "head" ? "TH" : tag,
+    };
   }
 
-  /** A style without what cannot be. */
-  private valid<T extends CellStyle>(style: T, reporter = this.reporter): T {
-    const { color, fill, minHeight } = style;
-    const colorFor = (color: Color | Gradient | undefined) =>
-      color && !isGradient(color) ? colorOf(color, reporter) : color;
+  /** A style without what cannot be, so that the one of the column or the table counts for that. */
+  private valid<T extends CellStyle>(
+    style: T,
+    reporter = this.reporter,
+  ): Omit<T, "lines"> & { lines?: CellLines } {
+    const { align, fill, minHeight } = style;
     const verticalAlign = wordOf(
       VERTICAL_ALIGNS,
       style.verticalAlign,
@@ -475,26 +526,24 @@ export class Cells {
     );
     const fonts = fontsFrom(style.font, reporter);
     const valid = {
-      ...{ ...style, color: colorFor(color), fill: colorFor(fill), verticalAlign },
+      ...{ ...textStyleOf(style, reporter), fill: fillOf(fill, reporter), verticalAlign },
+      align: alignOf(align, reporter),
       // Without one, the head has another font than the rows
       font: fonts.length > 0 ? fonts : undefined,
+      lines: linesOfCell(style.lines, this.line, reporter),
     };
 
     if (minHeight === undefined || (minHeight >= 0 && minHeight < Infinity)) {
       return valid;
     }
 
-    reportValue(
-      reporter,
-      `A row of a table cannot be ${minHeight} high`,
-      ". It is as high as its cells need",
-    );
+    reportValue(reporter, `A row of a table cannot be ${minHeight} high`, ". It is as without it");
 
     return { ...valid, minHeight: undefined };
   }
 
   private contentOf(cell: TableCell, reporter: Reporter): TextContent {
-    const { link } = cell;
+    const link = linkOf(cell.link, reporter);
     const text = textOf(cell.text, reporter);
 
     if (!link) {
@@ -502,17 +551,17 @@ export class Cells {
     }
 
     // The look of links comes before that of the table, but not before that of the cell
-    const own = { ...textStyleOf(this.valid(cell, reporter)), link };
+    const own = { ...textPartOf(this.valid(cell, reporter)), link };
 
     return (typeof text === "string" ? [text] : text).map(run =>
       typeof run === "string" ? { ...own, text: run } : merge({ ...own, text: run.text }, run),
     );
   }
 
-  private textOptions(look: CellStyle) {
+  private textOptions(look: ValidStyle) {
     const { lineHeight, direction, linkStyle } = this.options;
 
-    return { ...textStyleOf(look), lineHeight, direction, linkStyle };
+    return { ...textPartOf(look), lineHeight, direction, linkStyle };
   }
 
   private contextFor(reporter: Reporter): TextContext {

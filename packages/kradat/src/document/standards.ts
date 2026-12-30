@@ -14,11 +14,12 @@ import { isUpdated } from "./save";
 import type { PropertySet, XmpProperty } from "./xmp";
 
 /** The kinds of PDF/A that Kradat can make */
-export type ArchiveStandard = "PDF/A-2a" | "PDF/A-2u" | "PDF/A-3a" | "PDF/A-3u";
+export type ArchiveStandard =
+  "PDF/A-2a" | "PDF/A-2b" | "PDF/A-2u" | "PDF/A-3a" | "PDF/A-3b" | "PDF/A-3u";
 
 /**
- * Standards that Kradat can follow. In those of PDF/A, all text can be copied and searched, which the
- * "u" is for. The "a" asks for tags, too.
+ * Standards that Kradat can follow. In those of PDF/A, the "b" is for documents that look the same
+ * everywhere. With the "u", all text can also be copied and searched, and the "a" asks for tags, too.
  */
 export type PdfStandard = ArchiveStandard | "PDF/UA-1";
 
@@ -45,10 +46,6 @@ export interface CheckedDocument {
    * cannot be said.
    */
   describeProperties: () => string[];
-  /** How many pictures were drawn without `alt`, by page. Gives each of them only once */
-  takeUndescribed: () => ReadonlyMap<PdfDict, number>;
-  /** Tell about something that is allowed, but that could be a mistake */
-  warn: (message: string) => void;
 }
 
 /** Adds what a standard asks for, and gives what it does not allow. */
@@ -91,14 +88,13 @@ export function claimStandards(
   );
 
   if (passed.length > 0) {
-    pdf.followStandards = incremental =>
-      checkStandards(
-        pdf,
-        passed,
-        check,
-        incremental,
-        "\nThe file was saved, but does not say that it is",
-      ).length > 0;
+    pdf.followStandards = ({ incremental = false }) => {
+      const outcome = "\nThe file was saved, but does not say that it is";
+      const isFollowed = checkStandards(pdf, passed, check, incremental, outcome).length > 0;
+
+      // PDF/A-2 and 3 are based on this version. Files that say 2.0 seldom use anything of it
+      return { version: isFollowed ? "1.7" : undefined };
+    };
   }
 
   return [...passed];
@@ -123,14 +119,16 @@ function checkStandards(
     pages: list.tree.entries,
     readProperties: namespace => readXmpProperties(pdf, namespace),
     describeProperties: () => info.describeProperties(),
-    takeUndescribed: () => context.tags?.takeUndescribed() ?? new Map(),
-    warn: message => context.warn(new PdfError("standard", message), [message]),
   };
   const broken: Array<{ standard: PdfStandard; problems: string[] }> = [];
   const passed: PdfStandard[] = [];
 
   for (const standard of new Set(standards)) {
-    const problems = [...problemsOfFile(pdf, standard, incremental), ...check(document, standard)];
+    const problems = [
+      ...problemsOfFile(pdf, standard, incremental),
+      ...problemsOfUpdate(pdf, incremental),
+      ...check(document, standard),
+    ];
 
     if (problems.length > 0) {
       broken.push({ standard, problems });
@@ -152,30 +150,44 @@ function checkStandards(
 }
 
 /** What a standard does not allow in how the file is written, and not in what it has */
-function problemsOfFile(pdf: PdfDocument, standard: PdfStandard, incremental: boolean): string[] {
-  const { security, context } = pdf;
+export function problemsOfFile(pdf: PdfDocument, standard: string, incremental: boolean): string[] {
+  const { security } = pdf;
   const problems: string[] = [];
   const isForArchives = isArchive(standard);
 
   if (security && isForArchives) {
     problems.push("The document: it is protected. Remove that with unprotectPdf()");
-  } else if (security?.dict.number("R") === 6) {
+  } else if (security?.dict.number("R") === 6 && standard === "PDF/UA-1") {
     problems.push('The document: its protection is newer than PDF/UA-1. Use "aes-128"');
   } else if (security?.permissions.accessibility === false) {
     problems.push("The document: its protection does not allow screen readers");
   }
 
-  if (!incremental) {
-    if (isForArchives && pdf.isSigned && !pdf.isSigning) {
-      problems.push("The document: it is signed, and that ends when the file is written anew");
-    }
-  } else if (Number(pdf.version) > 1.7 || context.objects.source?.prefix.length) {
-    problems.push(
-      "The document: the file has to be written anew, with savePdf(pdf, { incremental: false })",
-    );
+  if (!incremental && isForArchives && pdf.isSigned && !pdf.isSigning) {
+    problems.push("The document: it is signed, and that ends when the file is written anew");
   }
 
   return problems;
+}
+
+/** What only a file that is written anew can put right */
+const problemsOfUpdate = (pdf: PdfDocument, incremental: boolean): string[] =>
+  incremental && (Number(pdf.version) > 1.7 || pdf.context.objects.source?.prefix.length)
+    ? ["The document: the file has to be written anew, with savePdf(pdf, { incremental: false })"]
+    : [];
+
+/** Take away that a file says it follows some standards. */
+export function removeClaims(info: PdfInfo, standards: readonly string[]): void {
+  info.changeXmp(xmp => {
+    if (standards.some(isArchive)) {
+      xmp.set(PART, undefined);
+      xmp.set(LEVEL, undefined);
+    }
+
+    if (!standards.every(isArchive)) {
+      xmp.removeAll(ACCESS.namespace);
+    }
+  });
 }
 
 /** Say which standards a document follows, and that it follows no others. */
@@ -200,8 +212,8 @@ function writeClaim(info: PdfInfo, standards: readonly PdfStandard[]): void {
 const MAX_LISTED = 20;
 
 /** An error that lists what each standard does not allow. */
-function standardError(
-  broken: ReadonlyArray<{ standard: PdfStandard; problems: readonly string[] }>,
+export function standardError(
+  broken: ReadonlyArray<{ standard: string; problems: readonly string[] }>,
 ): PdfError {
   const lines = broken.flatMap(({ standard, problems }) => {
     const more = problems.length - MAX_LISTED;

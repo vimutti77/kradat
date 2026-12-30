@@ -13,6 +13,7 @@ import {
 import { drawAppearance } from "./appearance";
 import { drawMarkup } from "./markup";
 import { shapeOf } from "./shapes";
+import { textBoxOf } from "./text-box";
 
 /**
  * Make what an annotation looks like a part of the page, and remove it with its answers, and with its
@@ -33,8 +34,9 @@ export function flattenAnnotation(page: PdfPage, annotation: PdfAnnotation): boo
 
 /**
  * Make what the annotations of a page look like a part of it, so that nobody can change them. Links and
- * files stay, because nobody could open them after that. So does what the file does not say the look
- * of: the result has those. Answers go or stay with their comment.
+ * files stay, because nobody could open them after that. The result has what else is left, because the
+ * file does not say how it looks, and Kradat cannot draw it as viewers do: such as a note, or a text box
+ * with letters that no font of the file has. Answers go or stay with their comment.
  */
 export function flattenAnnotations(page: PdfPage): PdfAnnotation[] {
   const annotations = getAnnotations(page).filter(({ type, file }) => type !== "Link" && !file);
@@ -93,7 +95,8 @@ function tagFor({ page, type, contents, dict }: PdfAnnotation): Tag {
 
 /** How viewers draw it if the file does not say how it looks. */
 function usualLook(annotation: PdfAnnotation): ((canvas: Canvas) => void) | undefined {
-  const { page, dict, opacity } = annotation;
+  const { page, dict, type, opacity } = annotation;
+  const { inverse } = page.matrix;
 
   if (annotation instanceof PdfTextMarkup) {
     const { type: style, color, quads } = annotation;
@@ -103,7 +106,9 @@ function usualLook(annotation: PdfAnnotation): ((canvas: Canvas) => void) | unde
     };
   }
 
-  const shape = page.matrix.inverse && shapeOf(dict, page.matrix.inverse);
+  const shape =
+    inverse &&
+    (type === "FreeText" ? textBoxOf(dict, inverse, page.context) : shapeOf(dict, inverse));
 
   return shape && (canvas => drawGroup(canvas, { opacity }, shape));
 }
