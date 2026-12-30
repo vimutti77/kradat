@@ -18,6 +18,7 @@
     "test:packages": "bun scripts/packages/test.ts",
     "bench": "bun packages/benchmark/src/bench.ts",
     "site": "bun scripts/site/build.ts",
+    "test:site": "bun scripts/site/test.ts",
     "sponsors": "bun scripts/sponsors/update.ts"
   },
   "devDependencies": {

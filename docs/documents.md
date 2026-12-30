@@ -11,7 +11,7 @@ Bun, Node.js and browsers each do that in their own way:
 | Node.js | `readFileSync("in.pdf")`             | `writeFileSync("out.pdf", bytes)`   |
 | Browser | `await input.files[0].arrayBuffer()` | A `Blob`, to download or upload     |
 
-```ts
+```ts try=file
 import { loadPdf, savePdf } from "kradat";
 
 const pdf = loadPdf(file);
@@ -140,7 +140,7 @@ A field or an attachment gets another name if there is one with its name already
 
 ## Protect with a password
 
-```ts
+```ts try=bill
 protectPdf(pdf, {
   userPassword: "to open it",
   ownerPassword: "to change it",
@@ -166,7 +166,7 @@ not all of them respect it.
 A black box over a name hides nothing: the text below it can still be copied. `redact()` takes everything out of parts
 of pages, and covers them after that:
 
-```ts
+```ts try=bill
 import { findText, redact, savePdf } from "kradat";
 
 // On all pages
@@ -209,7 +209,7 @@ The file has to be written anew after that, because the original would still be 
 
 ## Bookmarks
 
-```ts
+```ts try=bill
 const chapter = addBookmark(pdf, "Chapter 1", { page: pdf.pages[0] });
 
 addBookmark(chapter, "Section 1.1", { page: pdf.pages[0], y: 300 });

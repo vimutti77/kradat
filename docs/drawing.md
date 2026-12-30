@@ -6,7 +6,7 @@ All functions that draw also take `page.background`, for what lies behind it.
 
 ## Text
 
-```ts
+```ts try=page
 drawText(page, { text: "Water bill", x: 40, y: 40 });
 drawText(page, { text: "Paid", x: 40, y: 80 }, { font: "Helvetica-Bold", size: 24, color: "#0a5" });
 ```
@@ -177,7 +177,7 @@ left, to the right, in the center, or on both sides (`justify`).
 
 What does not fit into `height` comes back as `rest`, so a long text can go on with the next page:
 
-```ts
+```ts try=page,font,longText
 const place = { x: 40, y: 40 };
 const options = { width: 200, height: 60, font };
 let { rest } = drawText(page, { ...place, text: longText }, options);
@@ -199,7 +199,7 @@ Thai and Lao come from the dictionary of the platform, which lacks many loanword
 
 To know how much space a text takes before you draw it, use `layoutText()`:
 
-```ts
+```ts try=page
 const layout = layoutText(pdf, "Paid", { size: 30 });
 const { width, height } = layout;
 
@@ -214,7 +214,7 @@ drawText(page, { layout, x: 40, y: 40 });
 
 Give a list, with an object for each part that looks different:
 
-```ts
+```ts try=page
 drawText(page, {
   text: ["Due in ", { text: "7 days", font: "Helvetica-Bold", color: "#c00" }],
   x: 40,
@@ -226,7 +226,7 @@ A part can also have a [`link`](annotations.md#add-links), and is blue and under
 
 ## Shapes
 
-```ts
+```ts try=page
 drawRectangle(page, { x: 40, y: 40, width: 100, height: 50 }, { radius: 8, fill: "#eee" });
 drawEllipse(page, { x: 200, y: 65, radius: 25 }, { stroke: "#06c", strokeWidth: 2 });
 drawLine(page, { from: { x: 40, y: 120 }, to: { x: 300, y: 120 } }, { dash: [4, 2] });
@@ -243,7 +243,7 @@ an `opacity` and a `blend` mode such as `"Multiply"`, and everything but lines c
 
 Areas, lines and text can have colors that go over into others, two or more of them:
 
-```ts
+```ts try=page
 const box = { y: 220, width: 80, height: 60 };
 
 drawRectangle(page, { ...box, x: 40 }, { fill: { linear: ["#06c", "#0cf"] } });
@@ -282,7 +282,7 @@ different from the same color elsewhere. That is why there is a warning then, bu
 
 An area can also be full of a small drawing, which is repeated:
 
-```ts
+```ts try=page
 const stripes = {
   width: 8,
   height: 8,
@@ -306,7 +306,7 @@ filled, or `x` and `y` away from it.
 
 ## Images
 
-```ts
+```ts try=page,logo
 drawImage(page, { image: logo, x: 40, y: 40 }, { width: 120 });
 drawImage(page, { image: logo, x: 40, y: 200 }, { width: 100, height: 100, fit: "cover" });
 ```
@@ -322,7 +322,7 @@ If you draw an image often, read it once with `loadImage()`, and draw the result
 
 [`@kradat/svg`](../packages/svg/README.md) draws them as shapes and texts, so they stay sharp at every size:
 
-```ts
+```ts try=page
 import { drawSvg } from "@kradat/svg";
 
 const picture = `
@@ -353,7 +353,7 @@ It takes the bytes of a file as well. Its texts need fonts like any other text:
 
 A stamp is a drawing to use many times. The file has it only once.
 
-```ts
+```ts try=bill
 const stamp = createStamp(pdf, { width: 200, height: 40 });
 
 drawText(stamp, { text: "DRAFT", x: 100, y: 0 }, { size: 32, align: "center", color: "#c00" });
@@ -369,7 +369,7 @@ for (const page of pdf.pages) {
 
 ## Groups and layers
 
-```ts
+```ts try=page
 const draft = addLayer(pdf, "Draft", { print: false });
 
 drawGroup(page, { x: 100, y: 100, rotate: 45, layer: draft }, group => {
@@ -384,7 +384,7 @@ a `blend` in the group mixes only with the rest of the group, and not with what 
 A `mask` can do that softly. What is white in it can be seen, what is black or empty cannot, and gray is in
 between:
 
-```ts
+```ts try=page,logo
 const box = { x: 40, y: 40, width: 200, height: 120 };
 
 drawGroup(
@@ -426,7 +426,7 @@ they open the file as any other PDF.
 `drawTable()` takes rows of texts and numbers. Its columns are as wide as they need to be, and share the `width` that
 you give:
 
-```ts
+```ts try=page
 drawTable(
   page,
   {
@@ -468,7 +468,7 @@ Numbers are as JavaScript writes them. `Intl.NumberFormat` makes `"1,234.50"` of
 `colSpan` says how many columns a cell takes, and `rowSpan` how many rows. Leave out what is under it, as in HTML. The
 `head` is a list of rows too, so it can have groups of columns:
 
-```ts
+```ts try=page
 drawTable(
   page,
   {
@@ -501,7 +501,7 @@ drawTable(
 A cell with `draw` can have everything that you can draw on a page. Positions count from its corner, and `width` is the
 space that it has. The row gets as high as the drawing:
 
-```ts
+```ts try=page,logo
 drawTable(
   page,
   {
@@ -539,7 +539,7 @@ should do nothing but draw.
 Rows that do not fit into `height` come back as `rest`, as with long texts. The columns stay as wide as they are, and
 each page has the head again:
 
-```ts
+```ts try=page,manyRows
 const place = { x: 40, y: 40 };
 const options = { width: 515, height: 700, head: [["Item", "Count", "Amount"]] };
 let { rest } = drawTable(page, { ...place, rows: manyRows }, options);
@@ -560,7 +560,7 @@ else you want to put there. In TypeScript, what has a name needs its type if it 
 
 This is a whole program for Bun and Node.js, which needs only a `logo.png`:
 
-```ts
+```ts try
 import { addPage, createPdf, drawImage, drawRectangle, drawTable, drawText, savePdf } from "kradat";
 import { readFileSync, writeFileSync } from "node:fs";
 
