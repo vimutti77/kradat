@@ -160,15 +160,14 @@ tags yourself, and draw into them:
 const pdf = createPdf({ tagged: true });
 const contents = addTag(pdf.tags, "Sect");
 const paragraph = addTag(pdf.tags, "P");
-let rest = longText;
+const place = { x: 40, y: 40 };
+const options = { width: 200, height: 100, font, tag: paragraph };
 
 // It goes on on the next page, but is one paragraph
+let { rest } = drawText(addPage(pdf), { ...place, text: longText }, options);
+
 while (rest) {
-  ({ rest } = drawText(
-    addPage(pdf),
-    { text: rest, x: 40, y: 40 },
-    { width: 200, height: 100, font, tag: paragraph },
-  ));
+  ({ rest } = drawText(addPage(pdf), { ...place, text: rest }, options));
 }
 
 // It is drawn last, but read first

@@ -427,18 +427,20 @@ they open the file as any other PDF.
 you give:
 
 ```ts
-const rows = [
-  ["Drinking water", 12, "54.00"],
-  ["Cups", 200, "8.00"],
-  [
-    { text: "Total", colSpan: 2 },
-    { text: "62.00", font: "Helvetica-Bold", fill: "#fe9" },
-  ],
-];
-
 drawTable(
   page,
-  { rows, x: 40, y: 40 },
+  {
+    rows: [
+      ["Drinking water", 12, "54.00"],
+      ["Cups", 200, "8.00"],
+      [
+        { text: "Total", colSpan: 2 },
+        { text: "62.00", font: "Helvetica-Bold", fill: "#fe9" },
+      ],
+    ],
+    x: 40,
+    y: 40,
+  },
   {
     width: 300,
     head: [["Item", "Count", "Amount"]],
@@ -551,8 +553,8 @@ A row that does not fit goes to the next page as a whole, and so do rows that sh
 page is divided. With `splitRows: true`, rows are divided wherever the page ends, which leaves no empty space.
 
 `drawTable()` also gives the `height` of what it drew, and the places of its `rows` and `columns`, for whatever
-else you want to put there. In TypeScript, options that have a name need their type, as in
-`const options: DrawTableOptions = { … }`.
+else you want to put there. In TypeScript, what has a name needs its type if it has words or colors in it, as in
+`const options: DrawTableOptions = { … }` and `const rows: TableRow[] = [ … ]`.
 
 ## Example: an invoice with a table
 

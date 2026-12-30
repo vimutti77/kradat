@@ -17,15 +17,19 @@ export function removeField(pdf: PdfDocument, field: PdfField): void {
 }
 
 /** Whether a field is still in its form. An error if that is not of the document that the caller names. */
-export function isInForm({ context }: PdfDocument, { form, node }: PdfField): boolean {
-  if (form.objects.context !== context) {
+export function isInForm(pdf: PdfDocument, field: PdfField): boolean {
+  const { form, node } = field;
+
+  if (form.objects.context !== pdf.context) {
     throw new PdfError("foreign-object", "The field belongs to another document");
   }
 
   return form.index.nodes.has(node);
 }
 
-export function takeOut({ form, node }: PdfField): void {
+export function takeOut(field: PdfField): void {
+  const { form, node } = field;
+
   form.change();
   form.objects.remove(node);
   form.removed(node);

@@ -152,22 +152,26 @@ setFieldLook(field, look);
 
 ```ts
 const place = { page, y: 350, width: 90, height: 24 };
-const look = { fill: "#1a5fb4", color: "#fff" };
 
 addButton(
   pdf,
   { ...place, name: "send", x: 40 },
-  { ...look, text: "Send", action: { type: "SubmitForm", url: "https://example.com/form" } },
+  {
+    text: "Send",
+    fill: "#1a5fb4",
+    color: "#fff",
+    action: { type: "SubmitForm", url: "https://example.com/form" },
+  },
 );
 addButton(
   pdf,
   { ...place, name: "reset", x: 140 },
-  { ...look, text: "Start over", action: { type: "ResetForm" } },
+  { text: "Start over", stroke: "#1a5fb4", action: { type: "ResetForm" } },
 );
 addButton(
   pdf,
   { ...place, name: "print", x: 240 },
-  { ...look, text: "Print", action: { type: "Print" }, print: false },
+  { text: "Print", stroke: "#1a5fb4", action: { type: "Print" }, print: false },
 );
 ```
 
