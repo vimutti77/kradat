@@ -4,7 +4,7 @@ import type { Canvas } from "../graphics/canvas";
 import type { Color } from "../graphics/color";
 import { drawLine, drawPath } from "../graphics/draw-shapes";
 import type { Point } from "../graphics/matrix";
-import { type Reporter, reportValue } from "../syntax/errors";
+import { type Reporter, wordOf, type Words } from "../syntax/errors";
 import type { Quad } from "../text/page-text";
 
 /** How text is marked. The names are those of PDF files (ISO 32000-1, 12.5.6.10). */
@@ -18,26 +18,15 @@ export type MarkupStyle =
   /** With a line below that goes up and down, as for spelling mistakes */
   | "Squiggly";
 
-const STYLES: readonly string[] = [
-  "Highlight",
-  "Underline",
-  "StrikeOut",
-  "Squiggly",
-] satisfies MarkupStyle[];
+const STYLES: Words<MarkupStyle> = {
+  Highlight: true,
+  Underline: true,
+  StrikeOut: true,
+  Squiggly: true,
+};
 
-export function markupStyleOf(style: MarkupStyle = "Highlight", reporter: Reporter): MarkupStyle {
-  if (STYLES.includes(style)) {
-    return style;
-  }
-
-  reportValue(
-    reporter,
-    `There is no style "${style}", only ${STYLES.join(", ")}`,
-    ". It is Highlight instead",
-  );
-
-  return "Highlight";
-}
+export const markupStyleOf = (style: MarkupStyle | undefined, reporter: Reporter): MarkupStyle =>
+  wordOf(STYLES, style, "style of a mark", reporter, ". It is Highlight instead") ?? "Highlight";
 
 export interface MarkupLook {
   style: string;

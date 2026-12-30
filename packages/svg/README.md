@@ -24,7 +24,8 @@ where 96 pixels are an inch. The function gives the box that it takes on the pag
   letterhead, draw it on [a stamp](../../docs/drawing.md#watermarks-logos-and-other-stamps), and the document has it
   only once.
 - **Screen readers** need words for a picture. In [documents with tags](../../docs/accessibility.md#pictures), give it
-  an `alt`, such as `alt: "Water works of Chiang Mai"`. Without that they leave it out, with the texts in it.
+  an `alt`, such as `alt: "Water works of Chiang Mai"`. They do not read the texts in it.
+  If it is only decoration, write `alt: ""`.
 - **Icons** often have no color of their own: `color: "#06c"` says what `currentColor` is.
 - **Fonts** are not in the file. Give those that it asks for, by their names:
   `fonts: { Inter: regular, "Inter bold": bold }`. All other texts are written with `font`. Without that, they are in
@@ -45,7 +46,7 @@ What it leaves out:
 - Letters with several colors, such as emoji.
 
 If a file has filters, HTML, or pictures and copies that would have to be loaded, there is a warning in the console that
-names them. It is no error, because the rest is drawn as usual. With `onError`, you get it instead of the console, with
+names them. It is no error, because the rest is drawn as usual. With `onWarning`, you get it instead of the console, with
 the code `unsupported`.
 
 Files that end with `.svgz` have to be unpacked first, such as with `gunzipSync()` of `node:zlib`.

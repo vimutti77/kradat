@@ -1,6 +1,5 @@
 [test]
 root = "packages"
-timeout = 15000
 coverageSkipTestFiles = true
 
 [fmt]

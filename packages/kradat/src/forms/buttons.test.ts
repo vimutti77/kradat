@@ -149,11 +149,11 @@ describe("new buttons", () => {
   it("are not there if something about them is wrong", () => {
     const { pdf, page } = newPage();
     const { page: other } = newPage();
-    const add = (options: Partial<AddButtonOptions>) =>
-      addButton(pdf, { name: "b", page, ...place }, options);
+    const add = (options: AddButtonOptions, on = page) =>
+      addButton(pdf, { name: "b", page: on, ...place }, options);
 
     expect(() => add({ action: { page: other } })).toThrow("belongs to another document");
-    expect(() => add({ page: other })).toThrow("not in this document");
+    expect(() => add({}, other)).toThrow("not in this document");
     expect(() => add({ text: "ก" })).toThrow("ก");
     expect(getFields(pdf).length).toBe(0);
     expect(page.dict.has("Annots")).toBe(false);

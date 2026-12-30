@@ -1,15 +1,20 @@
 import type { TextDirection } from "../fonts/bidi";
 import type { PdfTag } from "../graphics/tags";
-import { PdfError } from "../syntax/errors";
+import { PdfError, wordOf, type Words } from "../syntax/errors";
 import type { Permissions, Security } from "../syntax/security";
 import type { ObjectStore } from "../syntax/store";
 import { PdfDict, PdfName, PdfString, type PdfValue, toDict } from "../syntax/values";
+import type { WriteOptions } from "../syntax/writer";
 import type { DocumentContext } from "./context";
 import { PdfInfo } from "./info";
 import type { PdfPage } from "./page";
 import type { PageLabels } from "./page-labels";
 import { PageList } from "./page-list";
+import type { SavePdfOptions } from "./save";
 import { claimedStandards } from "./standards";
+
+/** What files have for them (Table 150) */
+const DIRECTIONS = { ltr: "L2R", rtl: "R2L" } satisfies Words<TextDirection>;
 
 /** How a document is protected. */
 export interface Protection {
@@ -28,10 +33,10 @@ export class PdfDocument {
   /** @internal Differs from that of the file after `protectPdf()` and `unprotectPdf()` */
   security: Security | undefined;
   /**
-   * @internal Looks once more whether the document follows the standards that it says it does. Gives
-   * whether it does. Undefined if it says nothing
+   * @internal Looks whether the document still follows the standards that it says it does. Gives how
+   * it has to be written for that. Undefined if it says nothing
    */
-  followStandards: ((incremental: boolean) => boolean) | undefined;
+  followStandards: ((options: SavePdfOptions) => WriteOptions) | undefined;
   /** @internal Whether a signature is being made, which the file is waiting for */
   isSigning = false;
 
@@ -97,11 +102,19 @@ export class PdfDocument {
   }
 
   set direction(value: TextDirection | undefined) {
+    const name = "direction of a document";
+    const direction = wordOf(DIRECTIONS, value, name, this.context, ". It stays as it was");
+
+    // Nothing takes it away, and a word that is none does not
+    if (direction === undefined && (value ?? undefined) !== undefined) {
+      return;
+    }
+
     const preferences = this.catalog.dict("ViewerPreferences") ?? new PdfDict();
 
-    preferences.set("Direction", value && PdfName.of(value === "rtl" ? "R2L" : "L2R"));
+    preferences.set("Direction", direction && PdfName.of(DIRECTIONS[direction]));
 
-    if (!this.catalog.has("ViewerPreferences") && value) {
+    if (!this.catalog.has("ViewerPreferences") && direction) {
       this.catalog.set("ViewerPreferences", preferences);
     }
   }

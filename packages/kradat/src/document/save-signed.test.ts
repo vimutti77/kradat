@@ -14,7 +14,7 @@ import { loadPdf } from "./load";
 import { addPage } from "./pages";
 import { protectPdf } from "./protect";
 import { savePdf } from "./save";
-import { saveSignedPdf, type SignatureOptions } from "./save-signed";
+import { saveSignedPdf, type SaveSignedPdfOptions, type SignatureParts } from "./save-signed";
 
 const ENTRIES = {
   Filter: PdfName.of("Adobe.PPKLite"),
@@ -24,21 +24,25 @@ const ENTRIES = {
 /** Sign with something that shows which bytes were signed. */
 async function sign(
   pdf: PdfDocument,
-  options: Partial<SignatureOptions> = {},
+  {
+    entries = ENTRIES,
+    size = 100,
+    ...options
+  }: Partial<SignatureParts> & SaveSignedPdfOptions = {},
 ): Promise<Record<"file" | "data", Uint8Array<ArrayBuffer>>> {
   let data = new Uint8Array(0);
   const file = await saveSignedPdf(
     pdf,
     {
-      entries: ENTRIES,
-      size: 100,
+      entries,
+      size,
       sign: async bytes => {
         data = bytes;
 
         return bytesOf("signature");
       },
     },
-    { ...options },
+    options,
   );
 
   return { file, data };
