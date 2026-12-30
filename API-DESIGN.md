@@ -101,6 +101,7 @@ option of `drawText()`, which does not. `structure.test.ts` checks all of this.
 | `get…` with a kind, such as `getTextField()`     | It throws, because it promises that kind                                |
 | `add…` gets a name that is taken                 | An error in development. In production a warning, and a new name for it |
 | `remove…` gets what is not there anymore         | Nothing. That is no mistake                                             |
+| Something is added to what was removed           | `reportValue()`, because it is lost. `warn()` if it can still be used   |
 
 - Nothing is silent. If the result is not what the caller gave or what the file says, because something was left out,
   converted, guessed or stopped at a limit, there is a warning, or it is in what the function gives back.

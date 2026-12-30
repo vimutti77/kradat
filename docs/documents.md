@@ -426,8 +426,9 @@ const pdf = k.loadPdf(formFile, {
 ```
 
 `onWarning` gets the warnings, so that you can send them to your log. Some of them are about no mistake at all, but about what
-can be different from what you expect, such as a shadow in an SVG file that Kradat cannot draw, or pages without tags. These
-are warnings while you develop as well, and never go to `onError`. Without `onWarning`, all warnings go to the console.
+can be different from what you expect, such as a shadow in an SVG file that Kradat cannot draw, pages without tags, or
+drawings on a page that was removed, which only [`drawPage()`](drawing.md#watermarks-logos-and-other-stamps) can still show.
+These are warnings while you develop as well, and never go to `onError`. Without `onWarning`, all warnings go to the console.
 
 `createPdf()`, `mergePdfs()` and `extractPages()` have the same options.
 
@@ -455,6 +456,9 @@ of one that cannot be:
 | The `rotation` of a page, or a box such as its `cropBox`            | It stays as it was                     |
 | The size of the text in a form field                                | As without it                          |
 | What a button does                                                  | Nothing, or what it did before         |
+| A comment or a link on a page that was removed                      | It is left out                         |
+| A link or a bookmark that leads to a page that was removed          | As without the page                    |
+| A bookmark below one that was removed                               | It is not in the document either       |
 | The name of a new field or attachment, if it is taken               | One with a number, such as `a (2).txt` |
 | `null`, or an empty text where no text belongs, such as `link: ""`  | As without it                          |
 | A text to write that is none, such as `null` or a number            | None, or the number as a text          |
