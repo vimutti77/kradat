@@ -74,10 +74,11 @@ function makeForm(): Uint8Array {
   const pdf = createPdf();
   const place = { page: addPage(pdf), x: 40, y: 40, width: 200, height: 20 };
 
-  addTextField(pdf, "customer.name", place);
-  addDropdown(pdf, "customer.type", { ...place, options: ["Person", "Company"] });
-  addCheckbox(pdf, "agree", place);
-  addRadioGroup(pdf, "delivery", {
+  addTextField(pdf, { name: "customer.name", ...place });
+  addDropdown(pdf, { name: "customer.type", ...place, options: ["Person", "Company"] });
+  addCheckbox(pdf, { name: "agree", ...place });
+  addRadioGroup(pdf, {
+    name: "delivery",
     options: [
       { ...place, value: "post" },
       { ...place, value: "pickup" },
@@ -119,10 +120,10 @@ const { certificates } = signer;
 const contractFile = await (async () => {
   const pdf = loadPdf(makeForm());
 
-  await signing.sign(pdf, { signer });
+  await signing.sign(pdf, signer);
   fillForm(pdf, { agree: true });
 
-  return signing.sign(pdf, { signer });
+  return signing.sign(pdf, signer);
 })();
 
 const logo = makePng({
@@ -174,11 +175,11 @@ function samples(): Record<string, unknown> {
   const pdf = createPdf();
   const page = addPage(pdf);
 
-  drawText(page, "Water bill INV-001", { x: 40, y: 40 });
+  drawText(page, { text: "Water bill INV-001", x: 40, y: 40 });
 
   const other = createPdf();
 
-  drawText(addPage(other), "Water bill INV-001", { x: 40, y: 40 });
+  drawText(addPage(other), { text: "Water bill INV-001", x: 40, y: 40 });
   addPage(other);
   addPage(other);
 

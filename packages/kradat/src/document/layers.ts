@@ -3,7 +3,7 @@ import type { ObjectCopier } from "../syntax/copy";
 import { deref, PdfDict, PdfName, PdfRef, PdfString } from "../syntax/values";
 import type { PdfDocument } from "./document";
 
-export interface LayerOptions {
+export interface AddLayerOptions {
   /** Whether it is shown when the document is opened. Defaults to true */
   visible?: boolean;
   /** Whether to print it. Defaults to what is visible at that time */
@@ -155,7 +155,7 @@ export const getLayer = (pdf: PdfDocument, name: string): PdfLayer | undefined =
  *
  * @param name The name that viewers show
  */
-export function addLayer(pdf: PdfDocument, name: string, options: LayerOptions = {}): PdfLayer {
+export function addLayer(pdf: PdfDocument, name: string, options: AddLayerOptions = {}): PdfLayer {
   const { context } = pdf;
   const dict = new PdfDict({ Type: PdfName.of("OCG"), Name: PdfString.ofText(name) });
 
@@ -192,7 +192,7 @@ function register(
   context: LayerContext,
   ref: PdfRef,
   dict: PdfDict,
-  options: LayerOptions,
+  options: AddLayerOptions,
 ): PdfLayer {
   const layer = new PdfLayer(context, ref, dict);
   const properties = propertiesOf(context);

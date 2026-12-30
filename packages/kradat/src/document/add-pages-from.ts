@@ -287,8 +287,7 @@ function copyBookmark(
     return;
   }
 
-  const copy = addBookmark(parent, {
-    title,
+  const copy = addBookmark(parent, title, {
     ...(page && { ...destination, page }),
     url,
     bold,

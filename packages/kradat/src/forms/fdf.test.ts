@@ -104,16 +104,16 @@ describe("reading FDF", () => {
     const options = ["a", "b"];
     const radio = options.map(value => ({ ...field, value }));
 
-    addTextField(pdf, "text", field);
-    addCheckbox(pdf, "on", field);
-    addCheckbox(pdf, "off", { ...field, value: true });
-    addDropdown(pdf, "dropdown", { ...field, options });
-    addDropdown(pdf, "none", { ...field, options, value: "a" });
-    addListField(pdf, "list", { ...field, options, multiple: true });
-    addRadioGroup(pdf, "radio", { options: radio });
-    addRadioGroup(pdf, "open", { options: radio, value: "a" });
-    addButton(pdf, "send", { ...field, text: "Send" });
-    addSignatureField(pdf, "signature", { page });
+    addTextField(pdf, { name: "text", ...field });
+    addCheckbox(pdf, { name: "on", ...field });
+    addCheckbox(pdf, { name: "off", ...field }, { value: true });
+    addDropdown(pdf, { name: "dropdown", ...field, options });
+    addDropdown(pdf, { name: "none", ...field, options }, { value: "a" });
+    addListField(pdf, { name: "list", ...field, options }, { multiple: true });
+    addRadioGroup(pdf, { name: "radio", options: radio });
+    addRadioGroup(pdf, { name: "open", options: radio }, { value: "a" });
+    addButton(pdf, { name: "send", ...field }, { text: "Send" });
+    addSignatureField(pdf, { name: "signature", page });
 
     fillForm(
       pdf,
@@ -146,11 +146,12 @@ describe("reading FDF", () => {
       { value: "a", label: "A" },
     ];
 
-    addDropdown(pdf, "dropdown", { ...field, options, value: "a" });
-    addListField(pdf, "list", { ...field, options, value: "a" });
-    addDropdown(pdf, "switch", { ...field, options: ["On", "Off"] });
-    addDropdown(pdf, "typed", { ...field, options: ["On"], editable: true });
-    addRadioGroup(pdf, "radio", {
+    addDropdown(pdf, { name: "dropdown", ...field, options }, { value: "a" });
+    addListField(pdf, { name: "list", ...field, options }, { value: "a" });
+    addDropdown(pdf, { name: "switch", ...field, options: ["On", "Off"] });
+    addDropdown(pdf, { name: "typed", ...field, options: ["On"] }, { editable: true });
+    addRadioGroup(pdf, {
+      name: "radio",
       options: ["On", "Off"].map(value => ({ ...field, value })),
     });
 
@@ -163,7 +164,7 @@ describe("reading FDF", () => {
   it("knows a check box by its state, and by the value that the file has for it", () => {
     const pdf = createPdf();
     const page = addPage(pdf);
-    const box = addCheckbox(pdf, "a", { page, x: 10, y: 10, width: 10, height: 10 });
+    const box = addCheckbox(pdf, { name: "a", page, x: 10, y: 10, width: 10, height: 10 });
 
     // Names of states are not always readable
     box.dict.set("Opt", [PdfString.ofText("ตกลง")]);

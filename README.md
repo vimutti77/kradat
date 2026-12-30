@@ -39,15 +39,15 @@ import { addPage, createPdf, drawImage, drawText, savePdf } from "kradat";
 const pdf = createPdf();
 const page = addPage(pdf, { size: "a4" });
 
-drawImage(page, logo, { x: 40, y: 40, height: 40 });
-drawText(page, "Invoice", { x: 40, y: 110, font: "Helvetica-Bold", size: 24 });
+drawImage(page, { image: logo, x: 40, y: 40 }, { height: 40 });
+drawText(page, { text: "Invoice", x: 40, y: 110 }, { font: "Helvetica-Bold", size: 24 });
 
 // With a width, lines end between words
-drawText(page, "Thank you for your order. Please pay within 30 days.", {
-  x: 40,
-  y: 150,
-  width: 200,
-});
+drawText(
+  page,
+  { text: "Thank you for your order. Please pay within 30 days.", x: 40, y: 150 },
+  { width: 200 },
+);
 
 const bytes = savePdf(pdf);
 ```
@@ -64,11 +64,11 @@ For other letters than Latin ones,
 const pdf = loadPdf(file);
 
 for (const [index, page] of pdf.pages.entries()) {
-  drawText(page, `Page ${index + 1} of ${pdf.pages.length}`, {
-    x: page.width / 2,
-    y: page.height - 30,
-    align: "center",
-  });
+  drawText(
+    page,
+    { text: `Page ${index + 1} of ${pdf.pages.length}`, x: page.width / 2, y: page.height - 30 },
+    { align: "center" },
+  );
 }
 
 const bytes = savePdf(pdf);

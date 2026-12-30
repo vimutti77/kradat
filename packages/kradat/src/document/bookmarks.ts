@@ -6,7 +6,7 @@ import type { DocumentContext } from "./context";
 import type { PdfDocument } from "./document";
 
 /** A bookmark leads to a place in the document, or to a web address. */
-export interface BookmarkOptions extends Partial<Destination> {
+export interface AddBookmarkOptions extends Partial<Destination> {
   /** The text that viewers show */
   title: string;
   /** The web address that it leads to, if it is not a `page` of the document */
@@ -54,7 +54,7 @@ export const getBookmarks = (pdf: PdfDocument): PdfBookmark[] =>
  */
 export function addBookmark(
   parent: PdfDocument | PdfBookmark,
-  { title, before, open = true, ...options }: BookmarkOptions,
+  { title, before, open = true, ...options }: AddBookmarkOptions,
 ): PdfBookmark {
   const level = parent instanceof PdfBookmark ? parent : topOf(parent);
   const { context, dict } = level;
@@ -81,7 +81,7 @@ export function addBookmark(
 /** Change where a bookmark leads to, or how it looks. What you leave out stays as it is. */
 export function setBookmark(
   bookmark: PdfBookmark,
-  options: Omit<BookmarkOptions, "title" | "before" | "open">,
+  options: Omit<AddBookmarkOptions, "title" | "before" | "open">,
 ): void {
   const { page, x, y, width, height, fit, zoom, url, color } = options;
   const { dict, context } = bookmark;

@@ -20,12 +20,11 @@ const pdf = createPdf({
   plugins: [thaiBreak({ words: ["บางน้ำเปรี้ยว", "รัตนกาญจนาพร"] })],
 });
 
-drawText(addPage(pdf), "สั่งครัวซองต์ไปส่งที่อำเภอบางน้ำเปรี้ยว", {
-  x: 40,
-  y: 40,
-  width: 120,
-  font: loadFont(fontFile),
-});
+drawText(
+  addPage(pdf),
+  { text: "สั่งครัวซองต์ไปส่งที่อำเภอบางน้ำเปรี้ยว", x: 40, y: 40 },
+  { width: 120, font: loadFont(fontFile) },
+);
 ```
 
 `loadPdf()` takes `plugins` as well, for text that you add to a file or fill into its form.

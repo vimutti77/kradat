@@ -273,18 +273,18 @@ describe("labels of pages that change", () => {
     const pdf = book();
     const [, , , chapter, second] = pdf.pages;
 
-    removePage(pdf.pages[1]);
+    removePage(pdf, pdf.pages[1]);
     expect(labelsOf(pdf)).toBe("i ii 1 2 3");
-    removePage(chapter);
+    removePage(pdf, chapter);
     expect(second.label).toBe("1");
     expect(chapter.label).toBe("");
-    removePage(pdf.pages[0]);
-    removePage(pdf.pages[0]);
+    removePage(pdf, pdf.pages[0]);
+    removePage(pdf, pdf.pages[0]);
     // Nothing is left of the pages in front
     expect(labelsOf(pdf)).toBe("1 2");
     expect(pdf.pageLabels).toHaveLength(1);
-    removePage(pdf.pages[0]);
-    removePage(pdf.pages[0]);
+    removePage(pdf, pdf.pages[0]);
+    removePage(pdf, pdf.pages[0]);
     expect(pdf.catalog.has("PageLabels")).toBe(false);
   });
 
@@ -293,7 +293,7 @@ describe("labels of pages that change", () => {
       const pdf = book();
       const names = new Map(pdf.pages.map((page, i) => [page, "abcDEF"[i]]));
 
-      movePage(pdf.pages[from], to);
+      movePage(pdf, { page: pdf.pages[from], to });
 
       return pdf.pages.map(page => `${names.get(page)}${page.label}`).join(" ");
     };
@@ -329,22 +329,36 @@ describe("labels of pages that change", () => {
       return labelsOf(reload(pdf));
     };
 
-    expect(changed(pdf => movePage(pdf.pages[3], 3))).toBe("Cover i ii Map 1 Back");
-    expect(changed(pdf => removePage(pdf.pages[3]))).toBe("Cover i ii 1 Back");
-    expect(changed(pdf => removePage(pdf.pages[5]))).toBe("Cover i ii Map 1");
+    expect(changed(pdf => movePage(pdf, { page: pdf.pages[3], to: 3 }))).toBe(
+      "Cover i ii Map 1 Back",
+    );
+    expect(changed(pdf => removePage(pdf, pdf.pages[3]))).toBe("Cover i ii 1 Back");
+    expect(changed(pdf => removePage(pdf, pdf.pages[5]))).toBe("Cover i ii Map 1");
     expect(
       changed(pdf => {
-        removePage(pdf.pages[5]);
+        removePage(pdf, pdf.pages[5]);
         addPage(pdf);
       }),
     ).toBe("Cover i ii Map 1 2");
     // It goes on from the page in front, also if that one has no number
-    expect(changed(pdf => movePage(pdf.pages[3], 1))).toBe("Cover Cover i ii 1 Back");
-    expect(changed(pdf => movePage(pdf.pages[3], 2))).toBe("Cover i ii iii 1 Back");
-    expect(changed(pdf => movePage(pdf.pages[5], 4))).toBe("Cover i ii Map Map 1");
-    expect(changed(pdf => movePage(pdf.pages[3], 4))).toBe("Cover i ii 1 2 Back");
-    expect(changed(pdf => movePage(pdf.pages[5], 2))).toBe("Cover i ii iii Map 1");
-    expect(changed(pdf => movePage(pdf.pages[0], 5))).toBe("i ii Map 1 Back Back");
+    expect(changed(pdf => movePage(pdf, { page: pdf.pages[3], to: 1 }))).toBe(
+      "Cover Cover i ii 1 Back",
+    );
+    expect(changed(pdf => movePage(pdf, { page: pdf.pages[3], to: 2 }))).toBe(
+      "Cover i ii iii 1 Back",
+    );
+    expect(changed(pdf => movePage(pdf, { page: pdf.pages[5], to: 4 }))).toBe(
+      "Cover i ii Map Map 1",
+    );
+    expect(changed(pdf => movePage(pdf, { page: pdf.pages[3], to: 4 }))).toBe(
+      "Cover i ii 1 2 Back",
+    );
+    expect(changed(pdf => movePage(pdf, { page: pdf.pages[5], to: 2 }))).toBe(
+      "Cover i ii iii Map 1",
+    );
+    expect(changed(pdf => movePage(pdf, { page: pdf.pages[0], to: 5 }))).toBe(
+      "i ii Map 1 Back Back",
+    );
   });
 
   it("can go on in the pages of another document", () => {

@@ -48,7 +48,7 @@ export function setLook(
 
   const look = drawWidget(context, frame, stamp => {
     background?.(stamp, frame);
-    drawStamp(stamp, drawing, { x: 0, y: 0, width, height });
+    drawStamp(stamp, { stamp: drawing, x: 0, y: 0 }, { width, height });
   });
 
   widget.set("AP", new PdfDict({ N: look }));
