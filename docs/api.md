@@ -69,7 +69,7 @@ The `permissions` are `print`, `printHighQuality`, `modify`, `copy`, `annotate`,
 | `redact(findText(pdf, query))`        | [Take it out](documents.md#black-out-names-and-numbers) of the file for good. Options: `fill` |
 | `layoutText(pdf, text)`               | Measure text before you draw it. Options: those of [text](#options-for-text)                  |
 | `createStamp(pdf, { width, height })` | Make a drawing to use many times. [Draw](#drawing) on it as on a page                         |
-| `flattenPdf(pdf)`                     | Make form fields and annotations a part of the pages, but not links and files                 |
+| `flattenPdf(pdf)`                     | Make form fields and annotations a part of the pages, not links and files. Gives what is left |
 
 `addPagesFrom()` gives the new `pages`, and what got another name: `renamedFields` and
 `renamedAttachments`, each with `from` and `to`.

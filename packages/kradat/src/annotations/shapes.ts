@@ -4,8 +4,8 @@ import type { Canvas, StrokeOptions } from "../graphics/canvas";
 import { type Color, colorFrom } from "../graphics/color";
 import { drawGroup } from "../graphics/draw-group";
 import { drawPath } from "../graphics/draw-shapes";
-import { boxFromArray, type Matrix, type Point } from "../graphics/matrix";
-import { deref, type PdfDict, PdfName, toNumbers } from "../syntax/values";
+import { type Box, boxFromArray, type Matrix, type Point } from "../graphics/matrix";
+import { deref, type PdfDict, PdfName, type PdfValue, toNumbers } from "../syntax/values";
 import { pathOf } from "./markup";
 
 /** What can be at the end of a line (table 176), for one that is 1 wide and comes from the left */
@@ -24,7 +24,7 @@ const ENDS: Record<
   Slash: { path: "M 2 -3.5 L -2 3.5" },
 };
 
-interface Look {
+export interface Look {
   stroke: Color | undefined;
   strokeWidth: number;
   dash: readonly number[] | undefined;
@@ -37,10 +37,8 @@ interface Look {
  */
 export function shapeOf(dict: PdfDict, toPage: Matrix): ((canvas: Canvas) => void) | undefined {
   const look = lookOf(dict, scaleOf(toPage));
-  const points = (numbers: readonly number[] | undefined): Point[] =>
-    Array.from({ length: Math.floor((numbers?.length ?? 0) / 2) }, (_, i) =>
-      toPage.apply({ x: numbers?.[i * 2] ?? 0, y: numbers?.[i * 2 + 1] ?? 0 }),
-    );
+  const points = (numbers: readonly number[] | undefined) => pointsOf(numbers, toPage);
+  const ends = () => dict.array("LE")?.map(deref) ?? [];
 
   switch (dict.name("Subtype")) {
     case "Square":
@@ -49,11 +47,11 @@ export function shapeOf(dict: PdfDict, toPage: Matrix): ((canvas: Canvas) => voi
     case "Polygon":
       return canvas => draw(canvas, `${pathOf(points(dict.numbers("Vertices")))} Z`, look);
     case "PolyLine":
-      return canvas => drawLine(canvas, points(dict.numbers("Vertices")), dict, look);
+      return canvas => drawLine(canvas, points(dict.numbers("Vertices")), ends(), look);
     case "Line":
       return dict.number("LL") || dict.get("Cap") === true
         ? undefined
-        : canvas => drawLine(canvas, points(dict.numbers("L")?.slice(0, 4)), dict, look);
+        : canvas => drawLine(canvas, points(dict.numbers("L")?.slice(0, 4)), ends(), look);
     case "Ink":
       return canvas => {
         for (const line of dict.array("InkList") ?? []) {
@@ -70,10 +68,16 @@ export function shapeOf(dict: PdfDict, toPage: Matrix): ((canvas: Canvas) => voi
   }
 }
 
+/** Points of a file, which are two numbers each, on the page. */
+export const pointsOf = (numbers: readonly number[] | undefined, toPage: Matrix): Point[] =>
+  Array.from({ length: Math.floor((numbers?.length ?? 0) / 2) }, (_, i) =>
+    toPage.apply({ x: numbers?.[i * 2] ?? 0, y: numbers?.[i * 2 + 1] ?? 0 }),
+  );
+
 /** By how much a matrix makes lengths longer, if it does the same in all directions */
 export const scaleOf = ({ a, b }: Matrix): number => Math.hypot(a, b);
 
-function lookOf(dict: PdfDict, scale: number): Look {
+export function lookOf(dict: PdfDict, scale: number): Look {
   const color = dict.numbers("C");
   const style = dict.dict("BS");
   const border = dict.array("Border")?.map(deref);
@@ -106,23 +110,37 @@ function draw(canvas: Canvas, path: string, look: Look, options: StrokeOptions =
   }
 }
 
-function drawBox(canvas: Canvas, dict: PdfDict, toPage: Matrix, look: Look): void {
+/**
+ * The box that an annotation is in, which can be smaller than `/Rect`. Undefined if there is nothing of it.
+ *
+ * @param edge How much more to leave out on each side
+ */
+export function innerBoxOf(dict: PdfDict, edge = 0): Box | undefined {
   const rect = boxFromArray(dict.numbers("Rect"));
+  // The standard has the top before the right side, and the bottom last (table 174). But Poppler, MuPDF
+  // and PDFBox all read them in the order of `/Rect`
+  const [left, bottom, right, top] = [0, 1, 2, 3].map(i => (dict.numbers("RD")?.[i] ?? 0) + edge);
 
-  if (!rect) {
-    return;
+  if (!rect || rect.width <= left + right || rect.height <= bottom + top) {
+    return undefined;
   }
 
+  return {
+    x: rect.x + left,
+    y: rect.y + bottom,
+    width: rect.width - left - right,
+    height: rect.height - bottom - top,
+  };
+}
+
+function drawBox(canvas: Canvas, dict: PdfDict, toPage: Matrix, look: Look): void {
   const half = Math.max(0, look.strokeWidth) / scaleOf(toPage) / 2;
-  const [left = 0, top = 0, right = 0, bottom = 0] = dict.numbers("RD") ?? [];
-  const width = rect.width - left - right - 2 * half;
-  const height = rect.height - bottom - top - 2 * half;
+  const box = innerBoxOf(dict, half);
 
-  if (width <= 0 || height <= 0) {
+  if (!box) {
     return;
   }
 
-  const box = { x: rect.x + left + half, y: rect.y + bottom + half, width, height };
   const { x, y, width: w, height: h } = toPage.applyToBox(box);
   const path =
     dict.name("Subtype") === "Square"
@@ -132,15 +150,23 @@ function drawBox(canvas: Canvas, dict: PdfDict, toPage: Matrix, look: Look): voi
   draw(canvas, path, look);
 }
 
-/** Draw a line with what it has at its ends. */
-function drawLine(canvas: Canvas, points: Point[], dict: PdfDict, look: Look): void {
+/**
+ * Draw a line with what it has at its ends.
+ *
+ * @param names What the file calls the first and the last end
+ */
+export function drawLine(
+  canvas: Canvas,
+  points: readonly Point[],
+  names: ReadonlyArray<PdfValue | undefined>,
+  look: Look,
+): void {
   const { strokeWidth } = look;
 
   if (points.length < 2 || strokeWidth <= 0) {
     return;
   }
 
-  const names = dict.array("LE")?.map(deref) ?? [];
   const last = points.length - 1;
   const line = [...points];
 

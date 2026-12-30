@@ -929,8 +929,25 @@ describe("flattening annotations", () => {
       objects: { 20: SQUARE },
     });
 
-    flattenPdf(pdf);
+    expect(flattenPdf(pdf)).toEqual([]);
     expect(getAnnotations(pdf.pages[0]).length).toBe(0);
+  });
+
+  // It gave nothing, so that nobody knew that something is left
+  it("tells what is left on all pages", () => {
+    const pdf = createPdf();
+
+    for (const contents of ["One", "Two"]) {
+      const page = addPage(pdf);
+
+      addNote(page, { x: 0, y: 0, contents }).dict.delete("AP");
+      addNote(page, { x: 0, y: 0, contents: "Drawn" });
+    }
+
+    expect(flattenPdf(pdf).map(({ page, contents }) => [page, contents])).toEqual([
+      [pdf.pages[0], "One"],
+      [pdf.pages[1], "Two"],
+    ]);
   });
 
   it("keeps links, and gives back what it cannot draw", () => {
@@ -955,6 +972,125 @@ describe("flattening annotations", () => {
   });
 });
 
+// Chrome, Firefox and MuPDF show them, but they stayed comments, and flattenPdf() did not tell it
+describe("text boxes that do not say how they look", () => {
+  const BOX = "/Subtype/FreeText/Rect[20 30 120 80]/Contents(Hello)/DA(/Helv 10 Tf 1 0 0 rg)";
+  const NO_LINE = "/Border[0 0 0]";
+  const contentOf = (source: string, page?: string): string =>
+    flattened(withAnnotations([source], { page })).join(" ");
+  /** Where the text is, and which one, as people see the page */
+  const textsOf = (source: string) => {
+    const pdf = withAnnotations([source]);
+
+    expect(flattenAnnotations(pdf.pages[0])).toEqual([]);
+
+    return readText(loadPdf(savePdf(pdf)).pages[0]).lines.map(line => ({
+      text: line.text,
+      x: Math.round(line.box.x),
+      y: Math.round(line.box.y),
+      width: line.box.width,
+    }));
+  };
+
+  it("are their text, on their color, with a line around them", () => {
+    const content = contentOf(`${BOX}/C[1 1 0]/BS<</W 2/S/D/D[4 2]>>`);
+
+    expect(content).toContain("1 1 0 rg 1 0 0 RG 2 w [4 2] 0 d");
+    expect(content).toContain("1 1 98 48 re B");
+    // Below the upper side, and to the right of the left one
+    expect(textsOf(BOX + NO_LINE).map(({ text, x, y }) => [text, x, y])).toEqual([
+      ["Hello", 22, 23],
+    ]);
+    // Without a color and a line, there is only the text. It was on a black area
+    expect(contentOf(BOX + NO_LINE)).not.toContain(" re ");
+    // The usual line is 1 wide
+    expect(contentOf(BOX)).toContain("1 0 0 RG 0.5 0.5 99 49 re S");
+  });
+
+  it("have as many lines as they need, at the side that the file says", () => {
+    const words = "/Contents(Hello all of the beautiful world\\rBye)";
+    const box = `/Subtype/FreeText/Rect[20 30 120 90]/DA(/Helv 10 Tf)${words}${NO_LINE}`;
+    const lines = textsOf(box);
+    const right = textsOf(`${box}/Q 2`);
+
+    expect(lines.map(({ text }) => text)).toEqual(["Hello all of the", "beautiful world", "Bye"]);
+    expect(right.map(({ x, width }) => Math.round(x + width))).toEqual([118, 118, 118]);
+  });
+
+  it("are 12 high, and cut off, if the file leaves that to viewers", () => {
+    const box = "/Subtype/FreeText/Rect[20 30 120 40]/Contents(One\\nTwo)/DA(/Helv 0 Tf 0 g)";
+
+    expect(contentOf(box + NO_LINE)).toMatch(/0 0 100 10 re W n .*\/F1 12 Tf/);
+    expect(contentOf(BOX + NO_LINE)).not.toContain(" W n ");
+  });
+
+  it("can be turned, and so can their page", () => {
+    // The first letter is at the lower left corner, the lower right one, and the upper right one
+    expect(textsOf(`${BOX}${NO_LINE}/Rotate 90`).map(({ x, y }) => [x, y])).toEqual([[23, 45]]);
+    expect(contentOf(`${BOX}${NO_LINE}/Rotate 90`)).toContain("0 -1 1 0 20 70 cm");
+    expect(contentOf(`${BOX}${NO_LINE}/Rotate 180`)).toContain("-1 0 0 -1 120 70 cm");
+    expect(contentOf(`${BOX}${NO_LINE}/Rotate -90`)).toContain("0 1 -1 0 120 20 cm");
+    // As on paper that someone turns
+    expect(contentOf(BOX + NO_LINE, "/Rotate 90")).toContain("0 1 -1 0 80 20 cm");
+  });
+
+  it("have a line to what they are about", () => {
+    const content = contentOf(
+      `${BOX}/IT/FreeTextCallout/RD[40 10 0 20]/CL[25 35 40 60 60 60]/LE/OpenArrow`,
+    );
+
+    // From (25, 35) on, and the arrow is there
+    expect(content).toContain("25 65 m 40 40 l 60 40 l");
+    expect(content).toContain("-8 -4.6 m 0 0 l -8 4.6 l");
+    // 40 less at the left side, 10 at the bottom, and 20 at the top
+    expect(content).toContain("1 0 0 1 60 40 cm q 1 0 0 RG 0.5 0.5 59 19 re S");
+  });
+
+  it("have the font that the form has for the name", () => {
+    const font = "/F9<</Type/Font/Subtype/Type1/BaseFont/Courier-Bold>>";
+    const box = `/Subtype/FreeText/Rect[20 30 120 80]/Contents(Hello)/DA(/F9 10 Tf)${NO_LINE}`;
+    const pdf = withAnnotations([box]);
+
+    pdf.objects.trailer
+      .dict("Root")
+      ?.set(
+        "AcroForm",
+        loadPdf(
+          makePdf({ objects: { ...ONE_PAGE, 9: `<</DR<</Font<<${font}>>>>>>` } }),
+        ).objects.get(9),
+      );
+    flattened(pdf);
+
+    const fonts = pdf.pages[0].dict.dict("Resources")?.dict("Font");
+
+    expect(fonts?.dict("F1")?.name("BaseFont")).toBe("Courier-Bold");
+  });
+
+  // Nothing would be left of the text
+  it("stay if no font has their letters, without an error", () => {
+    const thai = "/Subtype/FreeText/Rect[20 30 120 80]/DA(/Helv 10 Tf)/Contents<FEFF0E2A0E27>";
+    const pdf = withAnnotations([thai, BOX]);
+
+    const told: PdfError[] = [];
+    // As in production, where letters without a font are not an error
+    const other = loadPdf(savePdf(pdf), { onError: error => told.push(error) });
+
+    for (const document of [pdf, other]) {
+      expect(flattenPdf(document).map(({ contents }) => contents)).toEqual(["สว"]);
+      expect(getAnnotations(document.pages[0])).toHaveLength(1);
+    }
+
+    expect(told).toEqual([]);
+  });
+
+  it("are gone if nobody can see them", () => {
+    const pdf = withAnnotations([`${BOX}/F 2`, "/Subtype/FreeText/Rect[5 5 5 5]/Contents(A)"]);
+
+    expect(flattened(pdf).join(" ")).not.toMatch(/BT|re/);
+    expect(getAnnotations(pdf.pages[0])).toEqual([]);
+  });
+});
+
 describe("shapes that do not say how they look", () => {
   /** What is drawn for one, without what is around it */
   const drawn = (source: string): string[] =>
@@ -966,15 +1102,16 @@ describe("shapes that do not say how they look", () => {
 
     expect(drawn(`/Subtype/Square${box}`)).toEqual([
       ...look,
-      // From 11 to 57, and from 24 to 38, less half of the edge on all sides
-      ...["12 63 m", "56 63 l", "56 75 l", "12 75 l", "h", "B"],
+      // From 11 to 57, and from 22 to 36, less half of the edge on all sides. The numbers of `/RD` are
+      // left, bottom, right and top in other programs, and not as the standard says
+      ...["12 65 m", "56 65 l", "56 77 l", "12 77 l", "h", "B"],
     ]);
 
     const circle = drawn(`/Subtype/Circle${box}`);
 
-    expect(circle.slice(0, 5)).toEqual([...look, "12 69 m"]);
+    expect(circle.slice(0, 5)).toEqual([...look, "12 71 m"]);
     expect(circle.filter(line => line.endsWith(" c")).map(line => line.slice(-7))).toEqual([
-      ...["34 63 c", "56 69 c", "34 75 c", "12 69 c"],
+      ...["34 65 c", "56 71 c", "34 77 c", "12 71 c"],
     ]);
     expect(drawn("/Subtype/Square/Rect[10 20 60 40]/C[]")).toEqual([]);
     expect(drawn("/Subtype/Square/Rect[10 20 11 21]/BS<</W 9>>")).toEqual([]);

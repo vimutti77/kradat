@@ -135,8 +135,10 @@ still change, and this says what you have to change then.
   less than zero.
 - The text of form fields is where Acrobat puts it, and as large. Before, there was less room for it, so that some texts of
   several lines went on in the next line earlier.
-- Flattening also draws lines, shapes, arrows and handwriting of files that do not say how they look. Highlights like
-  that are no longer drawn if they are hidden, and a color that does not exist is not an error anymore.
+- `flattenPdf()` gives [the comments that are left](docs/annotations.md#flatten-make-them-a-part-of-the-page), because
+  nobody can say how they look.
+- Flattening also draws text boxes, lines, shapes, arrows and handwriting of files that do not say how they look.
+  Highlights like that are no longer drawn if they are hidden, and a color that does not exist is not an error anymore.
 - New: `flattenLayers(pdf)` [removes hidden layers](docs/drawing.md#remove-hidden-layers) from the file for good, all of
   them or only some.
 - New: `redact()` [takes names and numbers out](docs/documents.md#black-out-names-and-numbers) of pages for good: text,
