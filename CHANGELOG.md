@@ -6,7 +6,7 @@ still change, and this says what you have to change then.
 ## Unreleased
 
 - **To change:** all methods are functions now, which you import from `kradat`. Bundlers leave out those that an app does
-  not use, so an app that only writes text loads 112 KB with gzip, and not the 205 KB of all of it. What was in front of
+  not use, so an app that only writes text loads 113 KB with gzip, and not the 208 KB of all of it. What was in front of
   the dot comes first: `pdf.addPagesFrom(other)` is `addPagesFrom(pdf, other)`. With `import * as pdf from "kradat"`,
   editors still suggest all of them after the dot. Properties are what they were, such as `page.rotation = 90`. These have
   a new name as well:
