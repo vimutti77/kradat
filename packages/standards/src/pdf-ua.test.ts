@@ -294,7 +294,7 @@ describe("PDF/UA", () => {
 
   it("can have a password, if screen readers can read it", () => {
     const { pdf } = create();
-    const secret = { ownerPassword: "secret" };
+    const secret = { userPassword: "secret" };
 
     protectPdf(pdf, { ...secret, algorithm: "aes-128", permissions: { copy: false } });
     expect(problemsOf(pdf)).toEqual([]);

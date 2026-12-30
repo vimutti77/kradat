@@ -51,6 +51,8 @@ export class PdfAttachment {
     readonly name: string,
     /** The file specification (7.11.3) */
     readonly dict: PdfDict,
+    /** @internal The document that it is in */
+    readonly context: DrawingContext,
   ) {}
 
   /** The bytes of the file. */

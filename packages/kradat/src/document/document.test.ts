@@ -641,7 +641,10 @@ describe("protection", () => {
     const pdf = loadTree();
 
     expect(pdf.canSaveIncrementally).toBe(true);
-    protectPdf(pdf, {});
+    // It protects nothing, and so changes nothing
+    expect(() => protectPdf(pdf)).toThrow("needs a userPassword");
+    expect(pdf.canSaveIncrementally).toBe(true);
+    protectPdf(pdf, { userPassword: "secret" });
     expect(pdf.canSaveIncrementally).toBe(false);
     expect(() => savePdf(pdf, { incremental: true })).toThrow("protection has changed");
   });

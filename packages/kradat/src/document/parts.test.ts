@@ -113,8 +113,9 @@ describe("attachments", () => {
     expect(removeAttachment(pdf, second)).toBe(true);
     expect(removeAttachment(pdf, second)).toBe(false);
     expect(getAttachments(reload(pdf)).map(({ data }) => textOf(data))).toEqual(["first"]);
-    // Such as one of another document
-    expect(removeAttachment(withPages(1), first)).toBe(false);
+    // The caller would believe that the file is gone
+    expect(() => removeAttachment(withPages(1), first)).toThrow("belongs to another document");
+    expect(getAttachments(pdf)).toHaveLength(1);
   });
 
   it("can be the content of an `ArrayBuffer`", () => {

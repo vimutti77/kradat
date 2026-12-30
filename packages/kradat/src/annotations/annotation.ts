@@ -136,7 +136,9 @@ export class PdfAnnotation {
   get file(): PdfAttachment | undefined {
     const file = this.type === "FileAttachment" ? this.dict.dict("FS") : undefined;
 
-    return file?.has("EF") ? new PdfAttachment(fileName("", file), file) : undefined;
+    return file?.has("EF")
+      ? new PdfAttachment(fileName("", file), file, this.page.context)
+      : undefined;
   }
 
   /** @internal */

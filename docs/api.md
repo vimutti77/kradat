@@ -127,7 +127,7 @@ Each is a `PdfAttachment`.
 | `getAttachments(pdf)`                         | A list of the attached files, in the order of their names                                                                         |
 | `addAttachment(pdf, { name, data }, options)` | Attach a file. If the name is taken, it gets a new one. Options: `mimeType`, `description`, `relationship`, `created`, `modified` |
 | `getAttachment(pdf, name)`                    | The one with this `name`, or `undefined`. If several have it, that is one of them                                                 |
-| `removeAttachment(pdf, file)`                 | Remove one, by its name or as `getAttachments()` gives it. Gives whether there was one                                            |
+| `removeAttachment(pdf, file)`                 | Remove one, by its name or as `getAttachments()` gives it. Gives whether it was there                                             |
 | `attachment.data`                             | The bytes. It also has its `name`, and the options from above                                                                     |
 
 ### Layers

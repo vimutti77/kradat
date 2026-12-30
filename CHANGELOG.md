@@ -86,6 +86,9 @@ still change, and this says what you have to change then.
   saying so, and others stopped your program.
 - **To change:** `redact()` with a place that is none, such as with `NaN` as its `x`, is an error in production too, and
   removes nothing. Before, there was only a warning, and what should be gone was still in the file.
+- **To change:** `protectPdf()` is an error if it protects nothing, such as without a password and `permissions`, or if a
+  password is there but empty or undefined. Everyone could open such a document, and with an empty `ownerPassword` also
+  do everything with it, whatever the `userPassword` was.
 - **To change:** `protectPdf()` does not take `permissions` or an `algorithm` that it does not know. Before, a wrong
   spelling such as `printing: false` allowed what you wanted to forbid.
 - **To change:** `getAttachment()` and `removeAttachment()` take the `name` that the attachment has. Some programs keep

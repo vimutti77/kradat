@@ -5,18 +5,21 @@ import type { PdfDocument } from "./document";
 
 /**
  * Protect the document, from the next time it is saved. Without a `userPassword`, everyone can open it, with
- * the `permissions` that it gives.
+ * the `permissions` that it gives. It is an error, also in production, if that protects nothing.
+ *
+ * @example
+ * protectPdf(pdf, { userPassword: "to open it", permissions: { print: false } });
  */
 export function protectPdf(pdf: PdfDocument, options: ProtectPdfOptions = {}): void {
   const { trailer } = pdf.context.objects;
-  let id = deref(trailer.array("ID")?.[0]);
-
-  if (!(id instanceof PdfString)) {
-    id = new PdfString(randomBytes(16), true);
-    trailer.set("ID", [id, id]);
-  }
+  const known = deref(trailer.array("ID")?.[0]);
+  const id = known instanceof PdfString ? known : new PdfString(randomBytes(16), true);
 
   pdf.security = Security.create(options, id.bytes);
+
+  if (id !== known) {
+    trailer.set("ID", [id, id]);
+  }
 }
 
 /** Save the document without protection from now on. */

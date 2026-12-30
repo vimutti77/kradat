@@ -6,7 +6,7 @@ import {
   newFile,
   PdfAttachment,
 } from "../annotations/attached-file";
-import { reportValue } from "../syntax/errors";
+import { PdfError, reportValue } from "../syntax/errors";
 import { readNameTree, writeNameTree } from "../syntax/name-tree";
 import { deref, PdfDict, type PdfValue } from "../syntax/values";
 import type { DocumentContext } from "./context";
@@ -101,7 +101,15 @@ export class AttachedFiles {
     const { entries } = this;
     const key = this.keyOf(name, entries) ?? name;
 
-    return toAttachment(key, entries.get(key));
+    return this.toAttachment(key, entries.get(key));
+  }
+
+  toAttachment(key: string, value: PdfValue | undefined): PdfAttachment | undefined {
+    const dict = deref(value);
+
+    return dict instanceof PdfDict
+      ? new PdfAttachment(fileName(key, dict), dict, this.context)
+      : undefined;
   }
 
   /** Attach a file by its specification, which has its name. No other file has that. */
@@ -119,7 +127,7 @@ export class AttachedFiles {
       catalog.set("AF", [...(catalog.array("AF") ?? []), ref]);
     }
 
-    return new PdfAttachment(name, dict);
+    return new PdfAttachment(name, dict, this.context);
   }
 
   /**
@@ -203,7 +211,7 @@ export function getAttachments(pdf: PdfDocument): PdfAttachment[] {
   // That sorts them
   files.write();
 
-  return [...files.entries].flatMap(([key, value]) => toAttachment(key, value) ?? []);
+  return [...files.entries].flatMap(([key, value]) => files.toAttachment(key, value) ?? []);
 }
 
 /**
@@ -247,11 +255,10 @@ export function addAttachment(
  * @param file The name of the file, such as `invoice.xml`, or what `getAttachments()` gives. That finds the
  * right one if several have the same name
  */
-export const removeAttachment = (pdf: PdfDocument, file: string | PdfAttachment): boolean =>
-  filesOf(pdf).remove(file);
+export function removeAttachment(pdf: PdfDocument, file: string | PdfAttachment): boolean {
+  if (typeof file !== "string" && file.context !== pdf.context) {
+    throw new PdfError("foreign-object", "The file belongs to another document");
+  }
 
-function toAttachment(key: string, value: PdfValue | undefined): PdfAttachment | undefined {
-  const dict = deref(value);
-
-  return dict instanceof PdfDict ? new PdfAttachment(fileName(key, dict), dict) : undefined;
+  return filesOf(pdf).remove(file);
 }

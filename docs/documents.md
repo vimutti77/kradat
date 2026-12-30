@@ -154,6 +154,10 @@ copy.protection; // { permissions: { copy: false, … }, isOwner: false }
 
 `unprotectPdf()` takes the protection away.
 
+If a password is empty, everyone can open the document. So it is an error, also in production, if a password is there but
+has no value, such as `userPassword: process.env.PDF_PASSWORD` without that setting, or if neither a password nor the
+`permissions` keep anybody from anything. To let everyone open it, leave the `userPassword` out.
+
 Only the user password keeps people from reading a document. Permissions are a request to viewers, and
 not all of them respect it.
 
@@ -346,7 +350,7 @@ of one that cannot be:
 | The name of a new field or attachment, if it is taken               | One with a number, such as `a (2).txt` |
 
 Some mistakes are always an error, because nobody would see in time what went wrong: a place for
-[`redact()`](#black-out-names-and-numbers) that is none, the `algorithm` and the `permissions` of `protectPdf()`, the
+[`redact()`](#black-out-names-and-numbers) that is none, passwords, `permissions` and the `algorithm` of `protectPdf()`, the
 `as` of [`flattenLayers()`](drawing.md#remove-hidden-layers), what [signatures](signatures.md) allow and how they are
 checked, and values for form fields.
 

@@ -46,9 +46,12 @@ const PERMISSION_BITS: ReadonlyArray<readonly [keyof Permissions, bit: number]> 
 const REVISIONS = { "aes-256": 6, "aes-128": 4, "rc4-128": 3 } satisfies Words<EncryptionAlgorithm>;
 
 export interface ProtectPdfOptions {
-  /** Needed to open the document. Without it, everyone can, with the permissions below */
+  /**
+   * Needed to open the document. Leave it out if everyone can open it, with the permissions below. If it is there,
+   * but empty or undefined, that is an error, such as for a setting that is missing
+   */
   userPassword?: string;
-  /** Gives all permissions. Without it, nobody can have them, because it is a random one */
+  /** Opens the document with all permissions. Without it, nobody can have them, because it is a random one */
   ownerPassword?: string;
   /** What people may do who open it with the user password. Without it, they may do everything */
   permissions?: Permissions;
@@ -274,6 +277,23 @@ function passwordBytes(password: string, revision: number): Uint8Array[] {
 }
 
 /**
+ * A password for a new file. Everyone could open it with an empty one, also if the other password is a good
+ * one, and nobody would notice. Some become empty here, such as one of only invisible characters.
+ */
+function newPassword(password: unknown, revision: number, name: string): Uint8Array {
+  const [bytes] = typeof password === "string" ? passwordBytes(password, revision) : [];
+
+  if (!bytes?.length) {
+    throw new PdfError(
+      "invalid-use",
+      `The ${name} has to be a text that is not empty. The document is not protected`,
+    );
+  }
+
+  return bytes;
+}
+
+/**
  * The encryption dictionary with everything that it refers to in it. Other objects can be encrypted
  * themselves, and then nobody could find out how to read them.
  *
@@ -381,13 +401,23 @@ export class Security {
       "algorithm of a protected document",
     );
     const revision = REVISIONS[algorithm];
-    const [user] = passwordBytes(options.userPassword ?? "", revision);
-    const [owner] =
+    // One that is undefined can be a setting that is missing, and is not the same as none
+    const hasUser = "userPassword" in options;
+    const user = hasUser
+      ? newPassword(options.userPassword, revision, "userPassword")
+      : new Uint8Array(0);
+    const owner =
       options.ownerPassword === undefined
-        ? [randomBytes(32)]
-        : passwordBytes(options.ownerPassword, revision);
-
+        ? randomBytes(32)
+        : newPassword(options.ownerPassword, revision, "ownerPassword");
     const permissions = writePermissions(options.permissions);
+
+    if (!hasUser && permissions === writePermissions()) {
+      throw new PdfError(
+        "invalid-use",
+        "Everyone could open the document and do everything with it. It needs a userPassword, or permissions that are false",
+      );
+    }
 
     const dict = new PdfDict({
       Filter: PdfName.of("Standard"),
