@@ -13,6 +13,13 @@ https://vimutti77.github.io/kradat/. To do so in between, run it by hand: `gh wo
 
 npm takes the packages from this workflow without a password, because it is their trusted publisher there. For
 a new package, that can only be set after a person has published it once, with
-`npm publish ./output/packages/<name>.tgz`.
+`npm publish ./output/packages/<name>.tgz`. npm asks that person for a second factor.
+
+A new trusted publisher is void if it has published nothing
+[within 2 days](https://docs.npmjs.com/trusted-publishers), so set it right before the tag. This takes npm 11.15 or later:
+
+```sh
+npx npm@latest trust github <name> --file release.yml --repo vimutti77/kradat --allow-publish
+```
 
 In the repository, all packages are `private`, so that none of them is published without its readme and license.

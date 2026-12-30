@@ -11,6 +11,7 @@ What is done and what comes next, in this order.
 - [x] SVG files: `@kradat/svg`
 - [x] Layers, also to remove the hidden ones for good
 - [x] Reading and finding text
+- [x] Getting images out of documents, also scans
 - [x] Taking what is in an area out of a page, so that nobody can find it anymore, such as names and numbers
 - [x] Better line endings in Thai: `@kradat/plugin-thai-break`
 - [x] Annotations: links, highlights, notes and answers to them, text boxes, stamps, lines and shapes, files

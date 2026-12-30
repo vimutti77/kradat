@@ -445,7 +445,8 @@ of one that cannot be:
 | A property such as `pdf.info.title`                                 | It stays as it was                     |
 
 Only `undefined` means that something is not given. Data from a database often has `null` instead, so write
-`color: customer.color ?? undefined` if that is no mistake. Cells of tables can be `null`, and are empty then.
+`color: customer.color ?? undefined` if that is no mistake. Cells of tables and the values of `fillForm()` can be `null`, and are
+empty then.
 
 In a part of a text, or in a cell of a table, it is as in what is around it: a part with the color `#red` has that of the
 whole text, and a cell that of its column or of the table.
@@ -453,7 +454,8 @@ whole text, and a cell that of its column or of the table.
 Some mistakes are always an error, because nobody would see in time what went wrong: a place for
 [`redact()`](#black-out-names-and-numbers) that is none, passwords, `permissions` and the `algorithm` of `protectPdf()`, the
 `as` of [`flattenLayers()`](drawing.md#remove-hidden-layers), what [signatures](signatures.md) allow and how they are
-checked, and values for form fields.
+checked, values for form fields, and the `data` of an attachment that is no file. It is the same for what a function cannot
+go on without, such as the files of `mergePdfs()`, the options of a dropdown, or the stamp of `drawStamp()`.
 
 ## Show it on a web page
 

@@ -24,7 +24,8 @@ Objects are data, and functions do things with them: `page.rotation = 90`, but
 needs, and then the options, which can be left out. If a function needs only one thing, it takes that as it is, such as
 `addLayer(pdf, "Notes")`. Bundlers leave out the functions that an app does not use.
 
-In the tables, `options` are only there if a function has some.
+In the tables, `options` are only there if a function has some. Leave out what you do not need, or give `undefined`:
+`null` is [a wrong value](documents.md#what-is-no-reason-to-stop).
 
 Names without `()` are properties. Those marked with ✎ can be changed.
 
@@ -343,11 +344,11 @@ is a `PdfTextMarkup`. Guide: [Links and comments](annotations.md)
 | `addNote(page, { contents, x, y }, options)`                     | Add a small sign that shows a text. Options: `color`                                                                                    |
 | `addFileAnnotation(page, { name, data, x, y }, options)`         | Add a file as a paper clip. Options: `color`, and `mimeType`, `description` and others as for [attachments](#attachments)               |
 | `addTextBoxAnnotation(page, { text, x, y }, options)`            | Add a text on the page. Options: `width`, `height`, `padding`, `fill`, `stroke`, `strokeWidth`, and those for [text](#options-for-text) |
-| `addLineAnnotation(page, { from, to }, options)`                 | Add a line. Options: `start` and `end`, `stroke`, `strokeWidth`, `dash`, and a `fill` for its ends                                      |
-| `addRectangleAnnotation(page, { x, y, width, height }, options)` | Add a shape. Options: `stroke`, `strokeWidth`, `dash`, `fill`                                                                           |
-| `addEllipseAnnotation(page, { x, y, radius }, options)`          | The same around `x` and `y`. Also with `radiusX` and `radiusY`                                                                          |
-| `addPolyLineAnnotation(page, points, options)`                   | The same with corners in between                                                                                                        |
-| `addPolygonAnnotation(page, points, options)`                    | Add an area with these corners                                                                                                          |
+| `addLineAnnotation(page, { from, to }, options)`                 | Add a line. Options: `start` and `end`, such as arrows, `stroke`, `strokeWidth`, `dash`, and a `fill` for these ends                    |
+| `addRectangleAnnotation(page, { x, y, width, height }, options)` | Add a rectangle. Options: `stroke`, `strokeWidth`, `dash`, `fill`                                                                       |
+| `addEllipseAnnotation(page, { x, y, radius }, options)`          | Add a circle or an ellipse around `x` and `y`, with a `radius`, or `radiusX` and `radiusY`. Options as for a rectangle                  |
+| `addPolyLineAnnotation(page, points, options)`                   | Add a line that goes through all these points. Options as for `addLineAnnotation()`                                                     |
+| `addPolygonAnnotation(page, points, options)`                    | Add an area with these corners. Options as for a rectangle                                                                              |
 | `addInkAnnotation(page, lines, options)`                         | Add lines that somebody drew, each as a list of points                                                                                  |
 | `addStampAnnotation(page, { stamp, x, y }, options)`             | Add what `createStamp()` made. Options: `width`, `height`, `fit`                                                                        |
 | `flattenAnnotations(page)`                                       | Make them a part of the page, but not links and files. Gives those that it could not                                                    |
@@ -478,9 +479,9 @@ What a caller can cause is a `PdfError`. Its `code` tells the cases apart:
 
 A `missing-glyph` has the letters as its `text`, and so has an `unsupported` for letters that need a plugin. These two,
 `standard`, `tags`, links in comments, most wrong values, and all errors of `saveImage()` are
-[no reason to stop](documents.md#what-is-no-reason-to-stop) in production. The option `onError(error)` of
-`loadPdf()` and `createPdf()` decides about them: throw the error, or go on. `onWarning(warning)` gets the warnings, which go to the
-console without it.
+[no reason to stop](documents.md#what-is-no-reason-to-stop) in production. The option `onError(error)` of `loadPdf()`,
+`createPdf()`, `mergePdfs()` and `extractPages()` decides about them: throw the error, or go on. `onWarning(warning)` gets the
+warnings, which go to the console without it.
 
 ## Signing
 
@@ -543,8 +544,9 @@ The `standards` are a list of one kind of PDF/A, which is `PDF/A-2a`, `PDF/A-2b`
 `loadPdf()` and `createPdf()` take a list of `plugins`:
 
 - [`@kradat/plugin-harfbuzz`](../packages/plugin-harfbuzz/README.md) writes Arabic, Khmer, Burmese, the scripts of
-  India and others
-- [`@kradat/plugin-thai-break`](../packages/plugin-thai-break/README.md) makes line endings in Thai better
+  India and others: `await harfbuzz()`
+- [`@kradat/plugin-thai-break`](../packages/plugin-thai-break/README.md) makes line endings in Thai better:
+  `thaiBreak(options)`, with more words to keep whole as the option `words`
 
 A plugin of your own is an object with a `name`, and any of these:
 
@@ -556,7 +558,8 @@ A plugin of your own is an object with a `name`, and any of these:
 | `imageDecoder`       | Read other image formats, with `canDecode(file)` and `decode(file)`        |
 
 Packages that draw tell about wrong values with `reportError(canvas, error)`: an error during development, and a warning in
-production. What is no mistake, but can look a little different, goes to `reportWarning(canvas, error)`, which is always a warning.
+production. What is no mistake, but can look a little different, goes to `reportWarning(canvas, error)`, which is always a
+warning. The option `outcome` of both says in the warning how it went on, such as `". It is left out"`.
 
 ## SVG files
 
@@ -578,7 +581,7 @@ for them, and `color` for icons that have none.
 |                                         | What it does                                                                                                          |
 | --------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
 | `createStaticFont(file, axes, options)` | Make a font file with one look, as in `loadFont(createStaticFont(file, { wght: 700 }))`. Option: `face` in a TTC file |
-| `readAxes(file, options)`               | What can be changed: a list with `tag`, `name`, `min`, `default` and `max` for each                                   |
+| `readAxes(file, options)`               | What can be changed: a list with `tag`, `name`, `min`, `default` and `max` for each. Option: `face`                   |
 
 ## WOFF2 fonts
 
@@ -601,7 +604,7 @@ For what the functions above do not cover. You need to know how PDF files are ma
 | `PdfDict`     | A dictionary: `get()`, `set()`, `has()`, `delete()`, and `name()`, `text()`, `number()`, `dict()`, `array()` and others for one kind of value |
 | `PdfName`     | A name, from `PdfName.of("Page")`                                                                                                             |
 | `PdfString`   | A string, from `PdfString.ofText()` or `PdfString.ofDate()`. Read it with `text` or `date`                                                    |
-| `PdfStream`   | A `dict` with `data`. `decodeStream(stream)` unpacks it                                                                                       |
+| `PdfStream`   | A `dict` with `data`. `decodeStream(stream, options)` unpacks it. Option: `maxSize`, in bytes                                                 |
 | `PdfRef`      | A reference. Its `value` is the object                                                                                                        |
 
 Null, booleans, numbers and arrays are those of JavaScript.
