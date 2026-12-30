@@ -27,7 +27,8 @@ still change, and this says what you have to change then.
   | `setXmpProperties(pdf, properties)`          | `updateXmpProperties(pdf, properties)`                                         |
 
   What you do not name stays as it is, and so does what is `undefined`. `null` takes something away, such as `{ title: null }`, which was
-  `undefined` before. In JavaScript without TypeScript, setting a property is an error now.
+  `undefined` before. TypeScript shows all of the places. Without it, setting a property is a `TypeError` in modules, and does nothing
+  in scripts without `"use strict"`.
 
 - Where a bookmark or a link leads to is its `target`, for writing and for reading:
 
