@@ -11,8 +11,10 @@ import { join, posix } from "node:path";
 
 import { makeFiles } from "./examples/files.ts";
 import { examplesOf } from "./examples/program.ts";
+import { pdfjs, resultOf } from "./examples/results.ts";
 import { highlight } from "./highlight.ts";
 import { Reference, referencePages } from "./reference.ts";
+import { sectionsOf } from "./sections.ts";
 
 const root = join(import.meta.dir, "../..");
 const output = join(root, "output/site");
@@ -184,7 +186,11 @@ async function htmlOf(source: string): Promise<string> {
   }
 
   const markdown = await Bun.file(join(root, source)).text();
-  const html = withExamples(source, markdown, Bun.markdown.html(markdown, { headings: true }));
+  const html = await withExamples(
+    source,
+    markdown,
+    Bun.markdown.html(markdown, { headings: true }),
+  );
 
   if (source !== "docs/api.md") {
     return html;
@@ -198,16 +204,43 @@ async function htmlOf(source: string): Promise<string> {
   });
 }
 
+/** What the examples show from the start, for the comments that `withExamples()` leaves */
+const results = new Map<string, string>();
+/** The pictures of the results */
+const pictures = new Map<string, Uint8Array>();
+
 /** Marks the examples that people can try, for `examples/client.ts`. */
-function withExamples(source: string, markdown: string, html: string): string {
+async function withExamples(source: string, markdown: string, html: string): Promise<string> {
   const examples = examplesOf(markdown);
+  const { path } = pageOf.get(source)!;
+  // The picture behind an example is there for GitHub, and shows its result as well
+  const codes =
+    /(<pre><code class="language-ts">[^]*?<\/pre>)(?:\s*(?:<p>)?<img [^>]*alt="([^"]*)"[^>]*>(?:<\/p>)?)?/g;
+  const parts: string[] = [];
   let index = 0;
+  let end = 0;
 
-  const result = html.replace(/<pre><code class="language-ts">[^]*?<\/pre>/g, code => {
-    const setups = examples[index++]?.setups;
+  for (const match of html.matchAll(codes)) {
+    const [all, code, description] = match;
+    const example = examples[index++];
 
-    return setups ? `<div class="example" data-setups="${setups.join(",")}">${code}</div>` : code;
-  });
+    if (!example?.setups) {
+      continue;
+    }
+
+    const comment = `<!--result of ${source} ${index}-->`;
+    const result = await resultOf(example, description && unescape(description), name =>
+      linkTo(`examples/${name}`, { path }),
+    );
+
+    results.set(comment, result.html);
+    result.files.forEach((content, name) => pictures.set(name, content));
+    parts.push(
+      html.slice(end, match.index),
+      `<div class="example" data-setups="${example.setups.join(",")}">${comment}${code}</div>`,
+    );
+    end = match.index + all.length;
+  }
 
   if (index !== examples.length) {
     problems.push(
@@ -215,7 +248,7 @@ function withExamples(source: string, markdown: string, html: string): string {
     );
   }
 
-  return result;
+  return [...parts, html.slice(end)].join("");
 }
 
 const contents = new Map(
@@ -232,8 +265,9 @@ const contents = new Map(
 problems.push(...reference.problems);
 
 /** The address of a file of the site, as seen from a page. That way, the site works in every folder. */
-const linkTo = (path: string, { path: from }: Pick<Page, "path">): string =>
-  (from.includes("/") ? "../" : "") + path || "./";
+function linkTo(path: string, { path: from }: Pick<Page, "path">): string {
+  return (from.includes("/") ? "../" : "") + path || "./";
+}
 
 /** The file behind an address of the site, as a link in the repository. The readmes lead to the site. */
 function withoutAddress(link: string, source: string): string {
@@ -304,7 +338,7 @@ async function contentOf(page: Page): Promise<string> {
     .replaceAll("<table>", '<div class="table"><table>')
     .replaceAll("</table>", "</table></div>");
 
-  return new HTMLRewriter()
+  const linked = await new HTMLRewriter()
     .on("a[href]", {
       async element(link) {
         link.setAttribute("href", await resolveLink(link.getAttribute("href")!, page));
@@ -317,6 +351,52 @@ async function contentOf(page: Page): Promise<string> {
     })
     .transform(new Response(html))
     .text();
+
+  return linked.replace(/<!--result of [^>]*-->/g, comment => results.get(comment)!);
+}
+
+interface Heading {
+  level: number;
+  link: string;
+}
+
+/** The parts of a page and their parts. */
+function headingsOf({ source }: Page): Heading[] {
+  const headings = [
+    ...contents.get(source)!.html.matchAll(/<h([23]) id="([^"]+)"><a [^>]*>(.*?)<\/a><\/h\1>/g),
+  ].map(([, level, id, title]) => ({
+    level: Number(level),
+    id,
+    // The name of a function is enough, without what it takes
+    title: title.replace(/^(<code>[^(]+\().*(\)<\/code>)$/, "$1$2"),
+  }));
+
+  return (
+    headings
+      // A function that can be called in two ways has two headings
+      .filter(({ title }, i) => title !== headings[i - 1]?.title)
+      .map(({ level, id, title }) => ({ level, link: `<a href="#${id}">${title}</a>` }))
+  );
+}
+
+/** What is on a page, beside it. `page.ts` marks there where somebody is. */
+function contentsOf(page: Page): string {
+  const headings = headingsOf(page);
+
+  if (headings.length < 2) {
+    return "";
+  }
+
+  const items = headings.map(
+    ({ level, link }) => `<li${level === 3 ? ' class="part"' : ""}>${link}</li>`,
+  );
+
+  return `<nav class="contents" aria-label="On this page">
+<p>On this page</p>
+<ul>
+${items.join("\n")}
+</ul>
+</nav>`;
 }
 
 /** The list of pages, with the parts of the one that is open. */
@@ -328,11 +408,12 @@ function navigationOf(page: Page): string {
       return `<li>${link}</li>`;
     }
 
-    const parts = contents
-      .get(page.source)!
-      .html.matchAll(/<h2 id="[^"]+">(<a href="#[^"]+">.*?<\/a>)<\/h2>/g);
+    // Where there is no room for `contentsOf()`
+    const parts = headingsOf(page)
+      .filter(({ level }) => level === 2)
+      .map(({ link }) => `<li>${link}</li>`);
 
-    return `<li>${link}<ul>${[...parts].map(([, part]) => `<li>${part}</li>`).join("")}</ul></li>`;
+    return `<li>${link}<ul>${parts.join("")}</ul></li>`;
   };
 
   const parts: Array<{ group?: string; items: string[] }> = [];
@@ -357,7 +438,7 @@ function navigationOf(page: Page): string {
 
 /** Keeps the parts of the list closed that somebody has closed, also on the next page. */
 const rememberClosed = `<script>
-for (const group of document.querySelectorAll("nav details")) {
+for (const group of document.querySelectorAll(".menu details")) {
   const summary = group.querySelector("summary");
   const key = "kradat closed " + summary.textContent;
 
@@ -369,35 +450,54 @@ for (const group of document.querySelectorAll("nav details")) {
 }
 </script>`;
 
+/**
+ * Makes files for browsers. Gives them, and the name of the file for each source. A new content has a new name, so that
+ * browsers take no older one.
+ */
+async function bundle(entrypoints: string[], define: Record<string, string>) {
+  const { outputs, metafile } = await Bun.build({
+    entrypoints,
+    define,
+    ...{ target: "browser", splitting: true, minify: true, metafile: true },
+    naming: { entry: "[name]-[hash].[ext]" },
+  });
+  const files = await Promise.all(
+    outputs.map(
+      async output =>
+        [posix.basename(output.path.replaceAll("\\", "/")), await output.text()] as const,
+    ),
+  );
+  const names = new Map(
+    Object.entries(metafile!.outputs).flatMap(([path, { entryPoint }]) =>
+      entryPoint ? [[join(process.cwd(), entryPoint), posix.basename(path)]] : [],
+    ),
+  );
+
+  return { files, names };
+}
+
 /** The examples that people can try: the packages, what runs them, and the files that they open. */
 async function buildExamples(): Promise<{
   files: Map<string, Uint8Array | string>;
   client: string;
 }> {
   const folder = join(import.meta.dir, "examples");
-  const files = new Map<string, Uint8Array | string>(Object.entries(makeFiles()));
+  const files = new Map<string, Uint8Array | string>([...Object.entries(makeFiles()), ...pictures]);
+  const sources = new Map<string, string>();
 
-  /** Gives the name of the file for each source. A new content has a new name, so browsers take no older one. */
-  const bundle = async (entrypoints: string[], define: Record<string, string>) => {
-    const { outputs, metafile } = await Bun.build({
-      entrypoints,
-      define,
-      ...{ target: "browser", splitting: true, minify: true, metafile: true },
-      naming: { entry: "[name]-[hash].[ext]" },
-    });
+  /** PDF.js needs these only if somebody runs an example */
+  const addPdfjs = async (): Promise<{ worker: string; fonts: string }> => {
+    const worker = await Bun.file(join(pdfjs, "legacy/build/pdf.worker.min.mjs")).text();
+    const name = `pdfjs-${Bun.hash(worker).toString(36)}.js`;
 
-    for (const output of outputs) {
-      files.set(posix.basename(output.path.replaceAll("\\", "/")), await output.text());
+    files.set(name, worker);
+
+    for (const font of new Bun.Glob("*").scanSync(join(pdfjs, "standard_fonts"))) {
+      files.set(`fonts/${font}`, await Bun.file(join(pdfjs, "standard_fonts", font)).bytes());
     }
 
-    return new Map(
-      Object.entries(metafile!.outputs).flatMap(([path, { entryPoint }]) =>
-        entryPoint ? [[join(process.cwd(), entryPoint), posix.basename(path)]] : [],
-      ),
-    );
+    return { worker: name, fonts: "fonts/" };
   };
-
-  const sources = new Map<string, string>();
 
   for (const manifest of new Bun.Glob("packages/*/package.json").scanSync(root)) {
     const { name, version } = await Bun.file(join(root, manifest)).json();
@@ -411,7 +511,7 @@ async function buildExamples(): Promise<{
 
   const worker = join(folder, "worker.ts");
   const client = join(folder, "client.ts");
-  const names = await bundle([...sources.values(), worker], {
+  const { files: programs, names } = await bundle([...sources.values(), worker], {
     // Mistakes are errors here, and not only warnings
     "process.env.NODE_ENV": '"development"',
   });
@@ -426,18 +526,45 @@ async function buildExamples(): Promise<{
   const clients = await bundle([client], {
     PACKAGES: JSON.stringify(packages),
     WORKER: JSON.stringify(names.get(worker)),
+    PDFJS: JSON.stringify(await addPdfjs()),
   });
 
-  // The packages contain data of others, who want to be named
+  for (const [name, content] of [...programs, ...clients.files]) {
+    files.set(name, content);
+  }
+
+  // The packages contain data of others, who want to be named. The fonts have their own files
   const notices = [...new Bun.Glob("packages/*/NOTICE").scanSync(root)].sort();
-  const texts = ["LICENSE.md", ...notices].map(file => Bun.file(join(root, file)).text());
+  const texts = [
+    ...["LICENSE.md", ...notices].map(file => join(root, file)),
+    join(pdfjs, "LICENSE"),
+  ].map(file => Bun.file(file).text());
 
   files.set("LICENSE.txt", (await Promise.all(texts)).join("\n\n"));
 
-  return { files, client: clients.get(client)! };
+  return { files, client: clients.names.get(client)! };
 }
 
 const examples = await buildExamples();
+
+/** What all pages can do, with the texts that people can search. */
+async function buildPageScript(): Promise<{
+  files: Array<readonly [string, string]>;
+  name: string;
+}> {
+  const script = join(import.meta.dir, "page.ts");
+  const sections = JSON.stringify(
+    pages.flatMap(({ source, path, name, group }) =>
+      sectionsOf(contents.get(source)!.html, { path, page: group ? `${group} › ${name}` : name }),
+    ),
+  );
+  const list = `search-${Bun.hash(sections).toString(36)}.json`;
+  const { files, names } = await bundle([script], { SECTIONS: JSON.stringify(list) });
+
+  return { files: [...files, [list, sections]], name: names.get(script)! };
+}
+
+const pageScript = await buildPageScript();
 
 async function render(page: Page): Promise<string> {
   const title = Bun.escapeHTML(page.title);
@@ -459,7 +586,8 @@ async function render(page: Page): Promise<string> {
 <meta name="color-scheme" content="light dark">
 <meta name="google-site-verification" content="${googleVerification}">
 <link rel="icon" href="${linkTo("icon.svg", page)}">
-<link rel="stylesheet" href="${linkTo("style.css", page)}">${
+<link rel="stylesheet" href="${linkTo("style.css", page)}">
+<script type="module" src="${linkTo(pageScript.name, page)}"></script>${
     contents.get(page.source)!.html.includes('<div class="example"')
       ? `\n<script type="module" src="${linkTo(`examples/${examples.client}`, page)}"></script>`
       : ""
@@ -468,16 +596,20 @@ async function render(page: Page): Promise<string> {
 <body>
 <header>
 <a class="home" href="${linkTo("", page)}">Kradat</a>
+<button type="button" class="search">Search <kbd></kbd></button>
 <a href="https://www.npmjs.com/package/kradat">npm</a>
 <a href="${repository}">GitHub</a>
 </header>
-<nav aria-label="Pages">
+<div class="page">
+<nav class="menu" aria-label="Pages">
 ${navigationOf(page)}
 </nav>
 ${rememberClosed}
 <main>
 ${await contentOf(page)}
 </main>
+${contentsOf(page)}
+</div>
 </body>
 </html>
 `;
@@ -510,9 +642,12 @@ await Promise.all(
   ["style.css", "icon.svg"].map(name => cp(join(import.meta.dir, name), join(output, name))),
 );
 await Promise.all(files.map(({ name, html }) => Bun.write(join(output, name), html)));
-await Promise.all(
-  [...examples.files].map(([name, content]) => Bun.write(join(output, "examples", name), content)),
-);
+await Promise.all([
+  ...[...examples.files].map(([name, content]) =>
+    Bun.write(join(output, "examples", name), content),
+  ),
+  ...pageScript.files.map(([name, content]) => Bun.write(join(output, name), content)),
+]);
 // GitHub Pages cannot do this in another way. Search engines take it as well
 await Promise.all(
   [...moved].map(([from, to]) =>

@@ -1,10 +1,11 @@
 /**
  * Lets people change and run the examples of the guides, right where they are.
  *
- * Without this, the page has the code and a picture of the result, as on GitHub. The library is only loaded when
- * somebody runs an example.
+ * Without this, the page has the code and what it makes. The library is only loaded when somebody runs an example, and
+ * so is PDF.js.
  */
 
+import { make } from "../dom.ts";
 import { tokensOf } from "../highlight.ts";
 import type { Answer, Order } from "./messages.ts";
 import { joinProgram, programOf } from "./program.ts";
@@ -12,6 +13,7 @@ import { joinProgram, programOf } from "./program.ts";
 /** What `build.ts` puts here: the names that each package exports, and its file. All files are beside this one */
 declare const PACKAGES: Record<string, { file: string; names: string[] }>;
 declare const WORKER: string;
+declare const PDFJS: { worker: string; fonts: string };
 
 /** Nobody can tell whether a program ends at all, and one that does not would fill the memory */
 const MAX_SECONDS = 10;
@@ -29,18 +31,6 @@ for (const example of document.querySelectorAll<HTMLElement>(".example")) {
   prepare(example);
 }
 
-function make<K extends keyof HTMLElementTagNameMap>(
-  name: K,
-  properties: Partial<HTMLElementTagNameMap[K]> = {},
-  ...children: Array<Node | string>
-): HTMLElementTagNameMap[K] {
-  const element = Object.assign(document.createElement(name), properties);
-
-  element.append(...children);
-
-  return element;
-}
-
 /** As `highlight()`, but what people write never becomes HTML. */
 function colorsOf(code: string): Array<Node | string> {
   return tokensOf(code).map(({ kind, text }) =>
@@ -48,15 +38,49 @@ function colorsOf(code: string): Array<Node | string> {
   );
 }
 
+/** The files that people can see, and not only download */
+const TYPES: Record<string, string> = { ".pdf": "application/pdf", ".png": "image/png" };
+
+interface Written {
+  name: string;
+  data: Uint8Array<ArrayBuffer>;
+}
+
+const loadPages = () => import("./pages.ts");
+
+async function drawFile(
+  name: string,
+  data: Uint8Array,
+): Promise<{ drawn: HTMLElement[]; note?: string }> {
+  try {
+    const { drawPages } = await loadPages();
+    const { pages, note } = await drawPages(data, {
+      fonts: new URL(PDFJS.fonts, import.meta.url).href,
+      worker: new URL(PDFJS.worker, import.meta.url).href,
+    });
+    const drawn = pages.map(({ canvas, width }, i) => {
+      canvas.style.width = `${width}px`;
+      canvas.role = "img";
+      canvas.ariaLabel = `Page ${i + 1} of ${name}`;
+
+      return canvas;
+    });
+
+    return { drawn, note };
+  } catch (error) {
+    // People can still download the file
+    return { drawn: [], note: `The pages of ${name} cannot be shown here: ${String(error)}` };
+  }
+}
+
 function prepare(example: HTMLElement): void {
-  const shown = example.querySelector("pre")!;
+  const shown = example.querySelector(":scope > pre")!;
   const colored = shown.querySelector("code")!;
   const original = colored.textContent.trimEnd();
   const setups = example.dataset.setups!.split(",").filter(Boolean);
-  /** What the guide shows until somebody runs the example */
-  const picture = example.nextElementSibling?.matches("img, :has(> img:only-child)")
-    ? (example.nextElementSibling as HTMLElement)
-    : undefined;
+  const result = example.querySelector(".result")!;
+  /** What the example shows until somebody runs it */
+  const first = [...result.childNodes];
 
   const input = make("textarea", {
     value: original,
@@ -74,18 +98,15 @@ function prepare(example: HTMLElement): void {
   const expand = make("button", { type: "button" });
   const copy = make("button", { type: "button", textContent: "Copy" });
   const reset = make("button", { type: "button", textContent: "Reset", hidden: true });
-  const status = make("p", { className: "status", role: "status" });
-  const log = make("pre", { className: "log", hidden: true });
-  const view = make("div", { className: "view", hidden: true });
-  const files = make("p", { className: "files" });
+  const status = make("span", { className: "status", role: "status" });
+  const problem = make("p", { className: "problem", role: "alert", hidden: true });
 
   // Screen readers read the text that can be changed
   shown.ariaHidden = "true";
   shown.replaceWith(editor);
   editor.append(shown, input);
-  example.prepend(rest[0]);
-  example.append(rest[1], make("div", { className: "tools" }, run, expand, copy, reset));
-  example.after(make("div", { className: "result" }, status, log, view, files));
+  editor.before(make("div", { className: "tools" }, run, status, expand, copy, reset), rest[0]);
+  editor.after(rest[1], problem);
 
   /** Whether people see all of the program */
   let whole = false;
@@ -106,90 +127,96 @@ function prepare(example: HTMLElement): void {
 
   let worker: Worker | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  /** Counts what was started, so that nothing older comes after it */
+  let current = 0;
   /** The addresses of the files that are there, to give their memory back */
   let addresses: string[] = [];
 
   const stop = () => {
+    current++;
     clearTimeout(timer);
     worker?.terminate();
     worker = undefined;
   };
 
-  const isPdf = (name: string): boolean => name.endsWith(".pdf");
+  const showResult = (elements: Node[], newAddresses: string[] = []) => {
+    // All at once, so that nothing flickers
+    result.replaceChildren(...elements);
 
-  const showFiles = (written: Array<{ name: string; data: Uint8Array<ArrayBuffer> }>) => {
-    const old = addresses;
+    for (const address of addresses) {
+      URL.revokeObjectURL(address);
+    }
 
-    addresses = [];
-    files.replaceChildren();
+    addresses = newAddresses;
+  };
+
+  /** Shows what the program has made, as `results.ts` does it when the site is made. */
+  const showWritten = async (written: Written[], lines: string[]) => {
+    const own = current;
+    const elements: HTMLElement[] = [];
+    const pages = make("div", { className: "pages" });
+    const files = make("p", { className: "files" });
+    const newAddresses: string[] = [];
 
     for (const { name, data } of written) {
-      const blob = new Blob([data], isPdf(name) ? { type: "application/pdf" } : {});
-      const href = URL.createObjectURL(blob);
+      const type = TYPES[name.slice(name.lastIndexOf("."))] as string | undefined;
+      const href = URL.createObjectURL(new Blob([data], { type }));
 
-      addresses.push(href);
+      newAddresses.push(href);
       files.append(
         make("a", { href, download: name, textContent: `Download ${name}` }),
         ` ${Math.ceil(data.length / 1024)} KB `,
       );
-    }
 
-    const first = written.findIndex(({ name }) => isPdf(name));
+      if (type === "application/pdf") {
+        const { note, drawn } = await drawFile(name, data);
 
-    if (first >= 0 && navigator.pdfViewerEnabled) {
-      showPdf(addresses[first], written[first].name);
-    } else {
-      // Nothing of an older program stays
-      view.replaceChildren();
-      view.hidden = true;
-    }
-
-    for (const address of old) {
-      URL.revokeObjectURL(address);
-    }
-  };
-
-  const showPdf = (href: string, title: string) => {
-    const previous = [...view.children];
-    // Without the buttons of the viewer, and as wide as the page. Those that do not know these words leave them out
-    const frame = make("iframe", { title, src: `${href}#toolbar=0&navpanes=0&view=FitH` });
-
-    // The old one stays until the new one is there, so that nothing flickers
-    frame.onload = () => {
-      for (const element of previous) {
-        element.remove();
+        pages.append(...drawn);
+        elements.push(...(note ? [make("p", { className: "note", textContent: note })] : []));
+      } else if (type) {
+        pages.append(make("img", { src: href, alt: name }));
       }
-    };
-    view.append(frame);
-    view.hidden = false;
+    }
 
-    if (picture) {
-      picture.hidden = true;
+    if (pages.childElementCount > 0) {
+      elements.unshift(pages);
+    }
+
+    if (lines.length > 0) {
+      elements.push(make("pre", { className: "log", textContent: lines.join("\n") }));
+    }
+
+    if (own === current) {
+      showResult([...elements, files], newAddresses);
+      status.textContent = "";
+    } else {
+      newAddresses.forEach(address => URL.revokeObjectURL(address));
     }
   };
 
   const start = () => {
     stop();
+    // Together with the packages. If it does not work, `drawFile()` says so
+    loadPages().catch(() => {});
 
     const parts = program();
     const lines: string[] = [];
-    const written: Array<{ name: string; data: Uint8Array<ArrayBuffer> }> = [];
+    const written: Written[] = [];
     const order: Order = { code: joinProgram(parts, input.value), places };
 
     const end = (error?: string) => {
       stop();
-      status.textContent = error ?? "";
-      status.classList.toggle("problem", error !== undefined);
-      log.textContent = lines.join("\n");
-      log.hidden = lines.length === 0;
+      problem.textContent = error ?? "";
+      problem.hidden = error === undefined;
 
       // After a mistake, the last result stays
       if (error === undefined) {
-        showFiles(written);
+        void showWritten(written, lines);
+      } else {
+        status.textContent = "";
       }
     };
 
-    status.classList.remove("problem");
     status.textContent = "Loading …";
     worker = new Worker(new URL(WORKER, import.meta.url), { type: "module" });
     worker.onerror = ({ message }) => end(message || "The example could not be loaded");
@@ -256,13 +283,8 @@ function prepare(example: HTMLElement): void {
     input.value = original;
     reset.hidden = true;
     status.textContent = "";
-    log.hidden = true;
-    showFiles([]);
-
-    if (picture) {
-      picture.hidden = false;
-    }
-
+    problem.hidden = true;
+    showResult(first);
     show();
     input.focus();
   });
