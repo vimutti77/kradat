@@ -14,8 +14,8 @@ in Bun, Node.js and browsers.
   readers expect it, also in Chinese, Japanese and Thai, which have no spaces between words. Hebrew and Arabic
   go from right to left. Arabic, Khmer and the scripts of India take
   [a plugin](https://vimutti77.github.io/kradat/guides/drawing.html#languages).
-- **Small, and no dependencies.** `npm install kradat` gets one package, and your app loads only the functions that it uses.
-  Signatures, PDF/A, SVG files and a few others are [packages of their own](#packages).
+- **Tree-shakeable, and no dependencies.** `npm install kradat` gets one package with everything, also signatures, PDF/A
+  and SVG files. Your app loads only the functions that it uses.
 
 ## Install
 
@@ -141,13 +141,14 @@ it, or only through its low-level objects.
 | Draw HTML                         | –       | –                | –                  | –                         | –                  | in browsers    |
 | PDF/A                             | ✓       | –                | –                  | ✓                         | ✓                  | –              |
 | Tags for screen readers           | ✓       | –                | –                  | –                         | ✓                  | –              |
-| Size in browsers, with fonts      | 117 KB  | 259 KB           | 502 KB             | 399 KB                    | 229 KB             | 131 KB         |
+| Black out parts for good          | ✓       | –                | –                  | –                         | –                  | –              |
+| Apps load only what they use      | ✓       | –                | –                  | –                         | –                  | –              |
+| Dependencies                      | 0       | 12               | 4                  | 5                         | 11                 | 22             |
 
 Compared in December 2026, with LibPDF 0.5.4, pdf-lib 1.17.1, @cantoo/pdf-lib 2.11.1, PDFKit 0.21.0 and jsPDF 4.2.1.
-The size is that of the code for writing with a font file, minified and compressed with gzip. Kradat needs 10 KB more to
-read text, and 36 KB more to get images out.
-With Kradat, signatures take `@kradat/sign`, PDF/A takes `@kradat/standards`, SVG files take `@kradat/svg`, WOFF2 fonts
-take `@kradat/woff2`, and Arabic takes `@kradat/plugin-harfbuzz`. Font files take one more package with the two pdf-libs.
+"Apps load only what they use" is about bundlers. In an app that only writes text, there is a third of Kradat, and at least 97 %
+of each of the others: [how this is measured](packages/benchmark/README.md). The dependencies are all packages that npm
+installs besides. Font files take one more with the two pdf-libs, and Arabic takes `@kradat/plugin-harfbuzz` with Kradat.
 Is something wrong or out of date? [Tell us](https://github.com/vimutti77/kradat/issues).
 
 [libpdf]: https://github.com/LibPDF-js/core
@@ -175,16 +176,11 @@ Guides:
 
 ### Packages
 
-| Package                                                             | What it is for                 |
-| ------------------------------------------------------------------- | ------------------------------ |
-| `kradat`                                                            | Everything but the seven below |
-| [`@kradat/sign`](packages/sign/README.md)                           | Digital signatures             |
-| [`@kradat/standards`](packages/standards/README.md)                 | PDF/A and PDF/UA               |
-| [`@kradat/svg`](packages/svg/README.md)                             | SVG files, such as logos       |
-| [`@kradat/variable-fonts`](packages/variable-fonts/README.md)       | One font file for many looks   |
-| [`@kradat/woff2`](packages/woff2/README.md)                         | Fonts in the format WOFF2      |
-| [`@kradat/plugin-harfbuzz`](packages/plugin-harfbuzz/README.md)     | Arabic, Khmer, Hindi and more  |
-| [`@kradat/plugin-thai-break`](packages/plugin-thai-break/README.md) | Better line endings in Thai    |
+| Package                                                             | What it is for                |
+| ------------------------------------------------------------------- | ----------------------------- |
+| `kradat`                                                            | Everything but the two below  |
+| [`@kradat/plugin-harfbuzz`](packages/plugin-harfbuzz/README.md)     | Arabic, Khmer, Hindi and more |
+| [`@kradat/plugin-thai-break`](packages/plugin-thai-break/README.md) | Better line endings in Thai   |
 
 To work on Kradat itself, see [CONTRIBUTING.md](CONTRIBUTING.md) and the [roadmap](docs/roadmap.md).
 

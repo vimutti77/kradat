@@ -1,0 +1,114 @@
+import { PdfError } from "../syntax/errors";
+import { needKind } from "../syntax/options";
+import { curveIn, CURVES, KEY_TYPES, paramsOf, type SignatureAlgorithm } from "./algorithms";
+import { Asn1 } from "./asn1";
+import type { Certificate } from "./certificate";
+import { source, subtle } from "./web-crypto";
+
+/**
+ * Who signs: a certificate, and something that can use its key. Make one of your own if the key is
+ * in a service or a device that does not give it away.
+ */
+export interface Signer {
+  /** The certificate of the key comes first, and after it those that vouch for it */
+  readonly certificates: readonly Certificate[];
+  /** How it signs, with the names of Web Crypto */
+  readonly algorithm: SignatureAlgorithm;
+  /**
+   * Sign bytes. They are not a hash yet, so take one first if the service or the device wants that.
+   * For ECDSA, both usual formats of a signature are fine.
+   */
+  sign(data: Uint8Array<ArrayBuffer>): Promise<Uint8Array>;
+}
+
+/** A key, and the certificate that says whose it is. */
+export interface CertifiedKey {
+  /**
+   * The key from `crypto.subtle`, which does not have to be exportable, or its bytes in the format
+   * PKCS #8
+   */
+  key: CryptoKey | Uint8Array;
+  /** The certificate of the key first, and after it those that vouch for it */
+  certificates: readonly Certificate[];
+}
+
+/** Without TypeScript, it can be anything. */
+export function checkCertificates(certificates: readonly Certificate[]): void {
+  needKind(certificates, "list", "certificates");
+  certificates.forEach(certificate => needKind(certificate, "object", "certificate"));
+}
+
+/** Sign with a key and its certificate. */
+export async function createSigner({ key, certificates }: CertifiedKey): Promise<Signer> {
+  needKind(key, "object", "key");
+  checkCertificates(certificates);
+
+  if (certificates.length === 0) {
+    throw new PdfError("invalid-use", "A signature needs the certificate of its key");
+  }
+
+  const known = key instanceof Uint8Array ? await importKey(key) : key;
+  const algorithm = algorithmOf(known);
+
+  return {
+    certificates,
+    algorithm,
+    sign: async data => new Uint8Array(await subtle().sign(paramsOf(algorithm), known, data)),
+  };
+}
+
+const HASH_NAMES = ["SHA-256", "SHA-384", "SHA-512"] as const;
+
+async function importKey(bytes: Uint8Array): Promise<CryptoKey> {
+  const id = Asn1.read(bytes).at(1);
+  const type = id.at(0).oid;
+  const curve = curveIn(id);
+  const algorithm = KEY_TYPES["RSASSA-PKCS1-v1_5"].includes(type)
+    ? { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }
+    : curve
+      ? { name: "ECDSA", namedCurve: curve.name }
+      : KEY_TYPES.Ed25519.includes(type)
+        ? { name: "Ed25519" }
+        : undefined;
+
+  if (!algorithm) {
+    throw new PdfError("unsupported", `This kind of key cannot sign here (${type})`);
+  }
+
+  try {
+    return await subtle().importKey("pkcs8", source(bytes), algorithm, false, ["sign"]);
+  } catch (cause) {
+    // Each platform has errors of its own for this
+    throw new PdfError("invalid-file", "The key is damaged", { cause });
+  }
+}
+
+function algorithmOf({ algorithm }: CryptoKey): SignatureAlgorithm {
+  const { name } = algorithm;
+
+  if (name === "Ed25519") {
+    return { name };
+  }
+
+  if (name === "ECDSA" && "namedCurve" in algorithm) {
+    const curve = Object.values(CURVES).find(({ name }) => name === algorithm.namedCurve);
+
+    if (curve) {
+      return { name, hash: curve.hash };
+    }
+  }
+
+  if ((name === "RSASSA-PKCS1-v1_5" || name === "RSA-PSS") && "hash" in algorithm) {
+    const used = Object(algorithm.hash).name;
+    const hash = HASH_NAMES.find(known => known === used);
+
+    if (hash) {
+      return { name, hash };
+    }
+
+    // SHA-1, which can be forged
+    throw new PdfError("unsupported", `Signatures with ${used} are not safe`);
+  }
+
+  throw new PdfError("unsupported", `A key for ${name} cannot sign here`);
+}

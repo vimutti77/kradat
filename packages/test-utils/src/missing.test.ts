@@ -5,19 +5,6 @@
  */
 
 import { thaiBreak } from "@kradat/plugin-thai-break";
-import {
-  addTimestamp,
-  checkSignatures,
-  createSigner,
-  extendSignatures,
-  readCertificates,
-  readP12,
-  sign,
-  type Signer,
-} from "@kradat/sign";
-import { verifyStandards } from "@kradat/standards";
-import { drawSvg, loadSvg } from "@kradat/svg";
-import { createStaticFont, readAxes } from "@kradat/variable-fonts";
 import { afterEach, beforeEach, describe, expect, it, setSystemTime } from "bun:test";
 import {
   addAttachment,
@@ -47,10 +34,14 @@ import {
   addTag,
   addTextBoxAnnotation,
   addTextField,
+  addTimestamp,
   type ButtonAction,
   type Canvas,
+  checkSignatures,
   createPdf,
+  createSigner,
   createStamp,
+  createStaticFont,
   decodeStream,
   drawEllipse,
   drawGroup,
@@ -60,8 +51,10 @@ import {
   drawPath,
   drawRectangle,
   drawStamp,
+  drawSvg,
   drawTable,
   drawText,
+  extendSignatures,
   extractPages,
   fillForm,
   findMissingLetters,
@@ -73,6 +66,7 @@ import {
   layoutText,
   loadFont,
   loadPdf,
+  loadSvg,
   mergePdfs,
   mm,
   movePage,
@@ -84,7 +78,10 @@ import {
   type PdfStamp,
   PdfStream,
   protectPdf,
+  readAxes,
+  readCertificates,
   readImages,
+  readP12,
   readText,
   redact,
   removeAttachment,
@@ -100,6 +97,9 @@ import {
   setInfoEntry,
   setLinkTarget,
   setXmpProperties,
+  sign,
+  type Signer,
+  verifyStandards,
 } from "kradat";
 import { readFileSync } from "node:fs";
 import { deflateSync } from "node:zlib";
@@ -138,7 +138,7 @@ const VARIABLE_FONT = joinTables({
   ...trueTypeTables(GLYPHS),
   fvar: makeFvar([{ tag: "wght", min: 100, usual: 400, max: 900 }]),
 });
-const SIGNED = readFileSync("packages/sign/fixtures/sha1.pdf");
+const SIGNED = readFileSync("packages/kradat/fixtures/signatures/sha1.pdf");
 
 /** Gives the object of a call as it is tried: with a value that is none, or without the option */
 type Change = <T extends object>(value: T) => T;
@@ -147,7 +147,7 @@ type Call = (page: PdfPage, pdf: PdfDocument, change: Change) => unknown;
 const textOf = (bytes: Uint8Array): string => Buffer.from(bytes).toString("latin1");
 const field = (page: PdfPage) => ({ name: "a", page, ...BOX });
 const signer = (): Promise<Signer> =>
-  readP12(readFileSync("packages/sign/fixtures/rsa.p12"), "secret");
+  readP12(readFileSync("packages/kradat/fixtures/signatures/rsa.p12"), "secret");
 const newLink = (page: PdfPage): PdfLink =>
   addLink(page, { area: BOX, target: { url: "https://example.com" } });
 const newFile = (): Uint8Array<ArrayBuffer> => {
@@ -459,7 +459,10 @@ const PARTS: Record<string, Call | readonly Call[]> = {
     });
   },
   "{ name }": async (_, pdf, change) => {
-    const who = await readP12(readFileSync("packages/sign/fixtures/ed25519-empty.p12"), "");
+    const who = await readP12(
+      readFileSync("packages/kradat/fixtures/signatures/ed25519-empty.p12"),
+      "",
+    );
 
     return sign(pdf, { ...who, algorithm: change({ name: "Ed25519" }) });
   },
@@ -492,7 +495,7 @@ const ALONE: Record<string, (value: never, page: PdfPage, pdf: PdfDocument) => u
   "mm(value)": (value, page) => drawText(page, { text: "a", x: mm(value), y: 0 }),
   "readCertificates(file)": file => readCertificates(file),
   "readP12(password)": password =>
-    readP12(readFileSync("packages/sign/fixtures/rsa.p12"), password),
+    readP12(readFileSync("packages/kradat/fixtures/signatures/rsa.p12"), password),
   "redact(area)": (area, page) => redact(page, area),
   "redact(areas)": (areas, _, pdf) => redact(pdf, areas),
   "removeAttachment(file)": (file, _, pdf) => removeAttachment(pdf, file),

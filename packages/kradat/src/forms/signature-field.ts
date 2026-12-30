@@ -2,7 +2,7 @@ import { PdfError } from "../syntax/errors";
 import { PdfDict } from "../syntax/values";
 import { PdfField } from "./field";
 
-/** A field for a signature. To sign it, use `@kradat/sign`. */
+/** A field for a signature. To sign it, use `sign()`. */
 export class PdfSignatureField extends PdfField {
   readonly type = "signature";
 

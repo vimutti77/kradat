@@ -65,7 +65,7 @@ export class TrueTypeFont implements FontFile {
     if (this.tables.has("CFF2")) {
       throw new PdfError(
         "unsupported",
-        "This font has many looks, in the format CFF2. It needs the package @kradat/variable-fonts, " +
+        "This font has many looks, in the format CFF2. Choose one of them first, " +
           "as in loadFont(createStaticFont(file, { wght: 700 }))",
       );
     }

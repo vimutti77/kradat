@@ -5,17 +5,15 @@
 
 import { harfbuzz } from "@kradat/plugin-harfbuzz";
 import { thaiBreak } from "@kradat/plugin-thai-break";
-import { checkSignatures, readP12, sign } from "@kradat/sign";
-import { verifyStandards } from "@kradat/standards";
-import { drawSvg } from "@kradat/svg";
-import { createStaticFont, readAxes } from "@kradat/variable-fonts";
-import { readWoff2 } from "@kradat/woff2";
 import {
   addAttachment,
   addPage,
   addTextField,
+  checkSignatures,
   createPdf,
+  createStaticFont,
   drawImage,
+  drawSvg,
   drawText,
   fillForm,
   findMissingLetters,
@@ -27,10 +25,15 @@ import {
   mergePdfs,
   PdfError,
   protectPdf,
+  readAxes,
+  readP12,
   readText,
+  readWoff2,
   savePdf,
   setFormFonts,
+  sign,
   unprotectPdf,
+  verifyStandards,
 } from "kradat";
 
 /** @param {(name: string) => Promise<Uint8Array | ArrayBuffer>} load Gives the bytes of a file */

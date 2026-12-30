@@ -41,8 +41,8 @@ Take the first that fits:
 - Functions are synchronous, unless they have to wait for the network or Web Crypto.
 
 All examples write `import * as k from "kradat"`, and `k.drawText(…)`: editors suggest all functions after `k.` then, and
-bundlers leave out as much as with names. The name is `k` because `pdf` is what examples call a document. What comes from
-other packages is imported by name, such as `sign`. Texts, tables and error messages have the names alone: `drawText()`.
+bundlers leave out as much as with names. The name is `k` because `pdf` is what examples call a document. Plugins are
+imported by name, such as `harfbuzz`. Texts, tables and error messages have the names alone: `drawText()`.
 
 ## Parameters and options
 
@@ -133,22 +133,26 @@ written into the file as they are have the name of the PDF standard, such as `ta
 
 ## Which package it belongs to
 
-| What it is                                                                    | Package                 |
-| ----------------------------------------------------------------------------- | ----------------------- |
-| A function for many apps                                                      | `kradat`                |
-| A function with a dependency, for a special topic, or of over 50 KB with gzip | `@kradat/<name>`        |
-| A plugin, always                                                              | `@kradat/plugin-<name>` |
+| What it is       | Package                 |
+| ---------------- | ----------------------- |
+| A function       | `kradat`                |
+| A plugin, always | `@kradat/plugin-<name>` |
 
-So nobody installs what they do not use, and `kradat` has no dependencies.
+Every function belongs to `kradat`, also if it is large or for a special topic, such as signing. There is one thing to
+install, and `k.` shows all of it. That not everybody uses something is no reason for a package, because bundlers leave out
+functions. If one needs a dependency, ask first: `kradat` has none.
 
-A special topic is one that nothing else in `kradat` needs, such as signing. Annotations stay in `kradat`, although many
-apps never add one: form fields, bookmarks, `redact()` and copied pages need their code. That not everybody uses something
-is no reason for a package, because bundlers leave out functions. If in doubt, it stays in `kradat`: it can still get a
-package of its own when it grows.
+Bundlers only leave out what they know to do nothing else. That is not so for a constant that is calculated, such as
+`new Set("a b".split(" "))`, so it would be in every app. In parts that most apps do not need, such as `svg/` and
+`signatures/`, it is written as `/* @__PURE__ */ (() => new Set("a b".split(" ")))()`. `structure.test.ts` says which part has
+one without the mark.
 
-What only our own packages need from `kradat`, such as `Binary` and `readPath`, belongs to `kradat/internal`, and not to
-`index.ts`. It is not in the documentation and can change at any time, so our packages ask for exactly the same version
-of `kradat` as their own. Plugins do not use it, because others who write one cannot either.
+What large functions read is given to them, and they are not called by others that find out what a file is: `loadFont()`
+does not read WOFF2 fonts, and its error says to use `loadFont(readWoff2(file))`. Otherwise, every app with a font would
+have the code for them.
+
+What only `kradat` itself needs, such as `Binary`, is not in `index.ts`. Plugins do not use it either, because others who
+write one cannot.
 
 ## Behind the functions
 

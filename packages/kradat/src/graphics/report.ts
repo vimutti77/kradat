@@ -1,13 +1,6 @@
-import type { PdfDocument } from "../document/document";
-import type { PdfError, Reporter } from "../syntax/errors";
+import type { PdfError } from "../syntax/errors";
 import { optionsOf } from "../syntax/options";
 import type { Canvas } from "./canvas";
-
-/**
- * Who hears of what is wrong in a document or on a page. This is for our other packages: the types that are
- * published do not have `context`.
- */
-export const reporterIn = (target: Canvas | PdfDocument): Reporter => target.context;
 
 export interface ReportOptions {
   /** What the warning says besides, about how it went on, such as ". It is left out". Without it, that is nothing */

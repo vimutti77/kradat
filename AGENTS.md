@@ -29,26 +29,24 @@ bun run sponsors        # puts the names and logos of sponsors into README.md. T
 
 ```
 packages/
-  kradat/            the library. fixtures/jpeg2000/make.ts makes images for its tests, with OpenJPEG
+  kradat/            the library. fixtures/ has files for its tests: images from OpenJPEG, keys and signed files
+                     from OpenSSL, and WOFF2 fonts from Google's program. The scripts there make them again
     src/
       syntax/      bytes ↔ objects: reader, filters, cross-references, encryption, writer
-      fonts/       font files, encodings, embedding
+      fonts/       font files, encodings, embedding. variable/ makes a font file with one look of a variable
+                   font, and woff2/ reads WOFF2 fonts, with our own Brotli for browsers
       plugins/     what other packages can add
       graphics/    page content, colors, images
+      svg/         draws SVG files
       text/        extraction and search
       annotations/ links, comments, and where they lead to
       forms/       fields: reading, filling, adding, flattening
       document/    PDF, pages, metadata, bookmarks, attachments, layers
+      standards/   the rules of standards that documents can follow: PDF/A and PDF/UA
+      signatures/  makes and checks digital signatures
       index.ts     the public API, and nothing else
-      internal.ts  what only our own packages need
   plugin-harfbuzz/   writes Arabic, Khmer, the scripts of India and others
   plugin-thai-break/ finds more Thai words than the platform
-  sign/              digital signatures. fixtures/make.sh makes the keys for its tests, and
-                     make-signed.ts the signed files
-  standards/         the rules of standards that documents can follow: PDF/A and PDF/UA
-  svg/               draws SVG files
-  variable-fonts/    makes a font file with one look of a variable font
-  woff2/             reads WOFF2 fonts, with our own Brotli for browsers
   test-utils/        helpers for tests, not published
   benchmark/         measures Kradat and other libraries, not published. Its readme has the results
 docs/              for the people who use Kradat. roadmap.md is for us too
@@ -66,7 +64,7 @@ types can come from anywhere (`import type`).
 
 - Published code imports nothing from `node:` and nothing that its `package.json` does not list.
   What Node.js and Bun do better comes from `process.getBuiltinModule`, with our own code for browsers:
-  `syntax/zlib.ts`, `syntax/crypto.ts`, and `brotli.ts` of `woff2`.
+  `syntax/zlib.ts`, `syntax/crypto.ts` and `fonts/woff2/brotli.ts`.
 - Relative imports stay in their package. Other packages are imported by name.
 
 ## The API
@@ -74,8 +72,8 @@ types can come from anywhere (`import type`).
 Objects are data, and functions do things: `page.rotation = 90`, but `drawText(page, { text: "Hi", x: 50, y: 50 })`. Bundlers
 leave out functions that an app does not use, but not methods.
 
-Read [API-DESIGN.md](API-DESIGN.md) before you propose or add anything to the API: names, parameters, and which package it
-belongs to.
+Read [API-DESIGN.md](API-DESIGN.md) before you propose or add anything to the API: names, parameters, and where it
+belongs.
 
 ## Before you start
 

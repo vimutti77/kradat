@@ -2,7 +2,15 @@
 
 import { describe, expect, it } from "bun:test";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 
@@ -14,18 +22,20 @@ import {
   Types,
 } from "../../../scripts/site/declarations.ts";
 
-/** Folders of the core, lowest first. A folder may import from itself and from those before it. */
+/** Folders of `kradat`, lowest first. A folder may import from itself and from those before it. */
 const LAYERS = [
   "syntax",
   "fonts",
   "plugins",
   "graphics",
+  "svg",
   "text",
   "annotations",
   "forms",
   "document",
+  "standards",
+  "signatures",
   "index.ts",
-  "internal.ts",
 ];
 
 /** Only these have methods and can be made with `new`: basic values, as `Map` and `Array`, and errors */
@@ -163,13 +173,11 @@ describe("published packages", () => {
       expect(missing).toEqual([]);
     });
 
-    it(`${folder} asks for exactly its own version of kradat if it uses what can change`, () => {
-      const usesInternals = imports.some(({ from }) => from === "kradat/internal");
-
-      // Others who write a plugin cannot use it either
-      expect(usesInternals && folder.startsWith("plugin-")).toBe(false);
+    // See "Which package it belongs to" in API-DESIGN.md
+    it(`${folder} is a plugin, or has all the rest`, () => {
+      expect(folder).toMatch(/^(?:kradat|plugin-.+)$/);
       expect(manifest.peerDependencies?.kradat).toBe(
-        folder === "kradat" ? undefined : usesInternals ? "workspace:*" : "workspace:^",
+        folder === "kradat" ? undefined : "workspace:^",
       );
     });
 
@@ -182,7 +190,7 @@ describe("published packages", () => {
       expect(outside).toEqual([]);
     });
 
-    // With the paths of tsconfig.json, @kradat/sign had all of kradat in it. Its classes were not
+    // With the paths of tsconfig.json, another package had all of kradat in it. Its classes were not
     // those of the documents that people gave it
     it(`${folder} is built from its own files only`, () => {
       const code = withBuild(folder, outdir =>
@@ -215,7 +223,7 @@ describe("published packages", () => {
     // It would not see anything if the bundler wrote types in another way
     expect(classes.find(({ name }) => name === "Matrix")?.methods).toContain("Matrix.apply");
     expect(classes.map(({ name }) => name)).toContain("PdfField");
-    expect(found.get("svg")?.classes.map(({ name }) => name)).toContain("Svg");
+    expect(classes.map(({ name }) => name)).toContain("Svg");
 
     for (const [folder, { classes, values }] of found) {
       const isBasic = (name: string) => folder === "kradat" && BASIC_VALUES.includes(name);
@@ -233,7 +241,10 @@ describe("published packages", () => {
     const all = [...publicTypes().values()];
     const everything = all.flatMap(({ declarations }) => declarations);
     const functions = all.flatMap(({ functions }) => functions);
-    const types = new Types(everything);
+    const types = new Types(
+      all.flatMap(({ exported }) => exported),
+      everything,
+    );
     const wrong = (signature: string) =>
       problemsOf(readDeclarations(`declare function f${signature}: void;`)[0].signature!, types);
 
@@ -251,9 +262,9 @@ describe("published packages", () => {
     expect(wrong("(page: PdfPage, options?: { x: number; })")).toHaveLength(2);
 
     expect(
-      all.flatMap(({ declarations, functions }) => {
-        // Packages can have different types with the same name
-        const own = new Types(declarations, everything);
+      all.flatMap(({ declarations, exported, functions }) => {
+        // Files can have different types with the same name
+        const own = new Types(exported, [...declarations, ...everything]);
 
         return functions.flatMap(({ name, signature }) =>
           problemsOf(signature, own).map(problem => `${name}(): ${problem}`),
@@ -271,27 +282,42 @@ interface PublicFunction {
 interface PublicTypes extends PublicClasses {
   /** All types and functions, also those that callers do not see by their names */
   declarations: Declaration[];
+  /** Those of them that callers see */
+  exported: Declaration[];
   functions: PublicFunction[];
 }
 
-function declarationsIn(outdir: string): Pick<PublicTypes, "declarations" | "functions"> {
+/** The files with types, and in which of them each exported name is. Another file can have the same name */
+function homesIn(outdir: string): { files: string[]; homes: Map<string, string> } {
   const files = readdirSync(outdir, { recursive: true, encoding: "utf8" })
     .map(slashes)
     .filter(file => file.endsWith(".d.ts"));
   const index = readFileSync(join(outdir, "index.d.ts"), "utf8");
   const homes = new Map(
-    [...index.matchAll(/^export \{([^}]*)\} from "\.\/([^"]+?)(?:\.js)?"/gm)].flatMap(
-      ([, names, from]) => names.split(",").map(name => [name.trim(), `${from}.d.ts`] as const),
+    [...index.matchAll(/^export (?:type )?\{([^}]*)\} from "\.\/([^"]+?)(?:\.js)?"/gm)].flatMap(
+      ([, names, from]) =>
+        names.split(",").map(name => [name.replace("type ", "").trim(), `${from}.d.ts`] as const),
     ),
   );
+
+  return { files, homes };
+}
+
+function declarationsIn(
+  outdir: string,
+): Pick<PublicTypes, "declarations" | "exported" | "functions"> {
+  const { files, homes } = homesIn(outdir);
   const declarations = files.flatMap(file =>
     readDeclarations(readFileSync(join(outdir, file), "utf8")).map(item => ({ ...item, file })),
   );
-  const functions = declarations.flatMap(({ name, signature, file }): PublicFunction[] =>
-    signature && (homes.get(name) ?? "index.d.ts") === file ? [{ name, signature }] : [],
+  const exported = declarations.filter(
+    ({ name, file }) => (homes.get(name) ?? "index.d.ts") === file,
+  );
+  const functions = exported.flatMap(({ name, signature }): PublicFunction[] =>
+    signature ? [{ name, signature }] : [],
   );
 
-  return { declarations, functions };
+  return { declarations, exported, functions };
 }
 
 /** What is not as API-DESIGN.md says about the parameters of a function. */
@@ -348,9 +374,7 @@ interface PublicClasses {
 }
 
 function classesIn(outdir: string): PublicClasses {
-  const files = readdirSync(outdir, { recursive: true, encoding: "utf8" }).filter(file =>
-    file.endsWith(".d.ts"),
-  );
+  const { files, homes } = homesIn(outdir);
   const bodies = new Map<string, { above: string | undefined; body: string }>();
 
   for (const file of files) {
@@ -359,7 +383,10 @@ function classesIn(outdir: string): PublicClasses {
     for (const [, name, above, body] of text.matchAll(
       /^(?:export )?declare (?:abstract )?class (\w+)(?:<[^{]*?>)?(?: extends (\w+))?[^{]*\{(.*?)^\}/gms,
     )) {
-      bodies.set(name, { above, body });
+      // Something else that is exported can have the name of a class that is not
+      if ((homes.get(name) ?? file) === file) {
+        bodies.set(name, { above, body });
+      }
     }
   }
 
@@ -413,6 +440,24 @@ function bundleFor(imports: string): string {
   });
 }
 
+/** The files of `kradat` of which a bundler puts something into an app with these names */
+function filesFor(imports: string): string[] {
+  return withFolder(folder => {
+    // Without package.json, bundlers know as little about each file as about the published code
+    cpSync(join(root, "kradat/src"), join(folder, "src"), { recursive: true });
+    writeFileSync(join(folder, "app.ts"), `export { ${imports} } from "./src/index";`);
+
+    const code = execFileSync(
+      "bun",
+      ["build", "app.ts", "--target", "browser", "--minify-syntax", "--minify-identifiers"],
+      { cwd: folder, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] },
+    );
+
+    // The bundler names each file above its code
+    return [...code.matchAll(/^\/\/ (\S+\.ts)$/gm)].map(([, file]) => file);
+  });
+}
+
 describe("the core", () => {
   // As methods, these were in all apps, also in those that only write
   it("leaves the code for reading pages out of apps that do not need it", () => {
@@ -438,6 +483,31 @@ describe("the core", () => {
     // They are still called that
     expect(parts.filter(part => !all.includes(part))).toEqual([]);
   });
+
+  // Bundlers keep a constant like `new Set("a b".split(" "))`, because the call could do something else as well. The
+  // published code is one file, so `sideEffects` in package.json does not help. Without a mark, as in
+  // `/* @__PURE__ */ (() => new Set("a b".split(" ")))()`, each app got 4 KB of what it does not use
+  it("leaves large parts out of apps that do not need them", () => {
+    const parts = ["fonts/variable", "fonts/woff2", "signatures", "standards", "svg"];
+    const partsOf = (imports: string) => {
+      const files = filesFor(imports);
+
+      expect(files).toContain("src/syntax/values.ts");
+
+      return parts.filter(part => files.some(file => file.startsWith(`src/${part}/`)));
+    };
+
+    expect(
+      partsOf(
+        "addPage, addSignatureField, createPdf, drawText, loadFont, loadPdf, readText, savePdf",
+      ),
+    ).toEqual([]);
+    expect(partsOf("createStaticFont")).toEqual(["fonts/variable"]);
+    expect(partsOf("readWoff2")).toEqual(["fonts/woff2"]);
+    expect(partsOf("checkSignatures, sign")).toEqual(["signatures"]);
+    expect(partsOf("verifyStandards")).toEqual(["standards"]);
+    expect(partsOf("drawSvg")).toEqual(["svg"]);
+  }, 60_000);
 
   it("imports only from lower layers", () => {
     const layerOf = (path: string): number => LAYERS.indexOf(path.split("/")[0]);

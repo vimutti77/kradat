@@ -84,10 +84,7 @@ async function pack(manifest: Manifest): Promise<void> {
   await Bun.write(join(target, "README.md"), withFullLinks(readme, repository, directory));
 
   const { private: _, scripts, devDependencies, ...published } = manifest;
-  const text = JSON.stringify(published, undefined, 2)
-    .replaceAll('"workspace:^"', `"^${version}"`)
-    // Those that use `kradat/internal`, which can be different in every version
-    .replaceAll('"workspace:*"', `"${version}"`);
+  const text = JSON.stringify(published, undefined, 2).replaceAll('"workspace:^"', `"^${version}"`);
 
   await Bun.write(join(target, "package.json"), `${text}\n`);
   await run(["bun", "pm", "pack", "--quiet", "--filename", tarballOf(manifest)], target);

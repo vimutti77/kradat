@@ -68,9 +68,9 @@ const SIGNATURES_EXIST = 1;
 const APPEND_ONLY = 2;
 
 /**
- * Save the document with a signature. This is what packages such as `@kradat/sign` build on: they
- * make the signature from the bytes that they get. The document goes on from the signed file, so
- * later changes and more signatures are added behind it.
+ * Save the document with a signature that you make yourself, from the bytes that you get. `sign()` does all of
+ * that with a certificate. The document goes on from the signed file, so later changes and more signatures are
+ * added behind it.
  */
 export async function saveSignedPdf(
   pdf: PdfDocument,
