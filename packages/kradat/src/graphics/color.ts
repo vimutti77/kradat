@@ -14,8 +14,6 @@ export type Color =
 /**
  * The components of a color: one for gray, three for RGB, four for CMYK. Colors often come from data, so
  * one that cannot be is no reason to stop.
- *
- * @param instead What it is if nobody can say which color is meant. Without it, that is black
  */
 export function componentsOf(color: Color, reporter: Reporter): readonly number[] {
   return validComponents(color, reporter, ". It is black instead") ?? [0, 0, 0];

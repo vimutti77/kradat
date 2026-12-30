@@ -1504,7 +1504,7 @@ describe("Writing on parts that are taken out", () => {
   it("tells if nobody could read it, because there is no space", () => {
     const messages: string[] = [];
     const { pdf, page } = write(["Al and Bo"], {
-      onError: ({ message }) => messages.push(message),
+      onWarning: ({ message }) => messages.push(message),
     });
 
     redact(page, findText(page, /Al|Bo/), { text: "[Somebody]" });
