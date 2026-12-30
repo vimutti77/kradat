@@ -48,13 +48,18 @@ export interface AddAttachmentOptions {
 export class PdfAttachment {
   /** @internal */
   constructor(
-    /** The name of the file, such as `invoice.xml` */
-    readonly name: string,
+    /** @internal What it is in the list of files, for those that have no name */
+    public key: string,
     /** The file specification (7.11.3) */
     readonly dict: PdfDict,
     /** @internal The document that it is in */
     readonly context: DrawingContext,
   ) {}
+
+  /** The name of the file, such as `invoice.xml`. */
+  get name(): string {
+    return nameIn(this.dict) ?? this.key;
+  }
 
   /** The bytes of the file. */
   get data(): Uint8Array<ArrayBuffer> {
@@ -93,6 +98,31 @@ export class PdfAttachment {
 
     return files?.stream("UF") ?? files?.stream("F");
   }
+}
+
+/** So that callers get the same object each time, and can look for one in the list */
+const known = new WeakMap<PdfDict, PdfAttachment>();
+
+/**
+ * The file with a specification.
+ *
+ * @param key What it is in the list of files. Comments can have a file that is not there
+ */
+export function attachmentOf(
+  dict: PdfDict,
+  context: DrawingContext,
+  key: string | undefined,
+): PdfAttachment {
+  let file = known.get(dict);
+
+  if (!file) {
+    file = new PdfAttachment(key ?? "", dict, context);
+    known.set(dict, file);
+  }
+
+  file.key = key ?? file.key;
+
+  return file;
 }
 
 /** The specification of a new file (7.11.3). */
@@ -144,6 +174,4 @@ export function setFileName(dict: PdfDict, name: string): void {
 }
 
 /** What a file is called. The names in the list of the document are only keys, and some programs use numbers. */
-export const fileName = (key: string, dict: PdfDict): string => nameIn(dict) ?? key;
-
 export const nameIn = (dict: PdfDict): string | undefined => dict.text("UF") ?? dict.text("F");

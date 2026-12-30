@@ -21,6 +21,27 @@ still change, and this says what you have to change then.
   | `readFormValues()`   | `getFormValues()`     |
   | `ReadTextOptions`    | `ExtractTextOptions`  |
 
+- These are different, so that everything of a kind works in the same way:
+
+  | Before                                                    | Now                                                                                       |
+  | --------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+  | `addTimestamp(pdf, server)`                               | `timestampPdf(pdf, server)`                                                               |
+  | `setTargetStandards(pdf, standards, { title, language })` | `pdf.info.title = title`, `pdf.language = language`, `setTargetStandards(pdf, standards)` |
+  | `setBookmark(bookmark, { bold, italic, color })`          | `bookmark.bold = bold`, `bookmark.italic = italic`, `bookmark.color = color`              |
+  | `setBookmark(bookmark, { page, y })` or `{ url }`         | `setBookmarkTarget(bookmark, { page, y })` or `{ url }`                                   |
+  | `addPagesFrom(pdf, other, { bookmarks: false })`          | `addPagesFrom(pdf, other, { keepBookmarks: false })`                                      |
+  | `if (removeAttachment(pdf, name))`                        | `if (getAttachment(pdf, name))`, and then `removeAttachment(pdf, name)`                   |
+
+- `addXmp()` and `saveSignedPdf()` are gone. `setTargetStandards()` and `setXmpProperties()` add XMP metadata, and `sign()` takes
+  a `Signer` of your own. If you need one of them for something else, please
+  [write an issue](https://github.com/vimutti77/kradat/issues).
+
+### New
+
+- `getLayers()`, `getBookmarks()`, `getAttachments()` and `annotation.file` give the same objects each time, as `getFields()` and
+  `getAnnotations()` do. So `getLayers(pdf).includes(layer)` works.
+- `mergePdfs()` and `extractPages()` warn if form fields or attachments get another name, because theirs is taken.
+
 ### Fixed
 
 - The name of a file in place of its bytes, as in `loadPdf("a.pdf")`, is an error that says so, with the code `invalid-use`.
@@ -31,6 +52,7 @@ still change, and this says what you have to change then.
 - `extractStaticFont()` changed the font file that it was given, if that is an `ArrayBuffer`. Then other looks of the same file
   could be wrong.
 - `checkSignatures()` and `extendSignatures()` could see changes that were made to the file while they wait.
+- A title in several languages lost the other ones if `pdf.info.title` was set to what it is already.
 
 ### Faster
 

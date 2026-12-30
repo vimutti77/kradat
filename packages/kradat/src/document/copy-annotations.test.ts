@@ -9,10 +9,11 @@ import { getButton, getField, getFields, getTextField } from "../forms/get-field
 import { decodeStream } from "../syntax/filters";
 import { deref, PdfDict, PdfName, PdfStream, PdfString, type PdfValue } from "../syntax/values";
 import { addPagesFrom } from "./add-pages-from";
+import { addAttachment } from "./attachments";
 import { createPdf } from "./create";
 import type { PdfDocument } from "./document";
 import { loadPdf } from "./load";
-import { mergePdfs } from "./merge";
+import { extractPages, mergePdfs } from "./merge";
 import type { PdfPage } from "./page";
 import { addPage, removePage } from "./pages";
 import { savePdf } from "./save";
@@ -179,6 +180,38 @@ describe("adding the pages of a document with a form", () => {
 
     // "address.zip" would be a field of the first document, if that had one
     expect(names).toEqual(["address (2).city", "address (2).zip", "phone"]);
+  });
+
+  // Only `addPagesFrom()` told it, because it gives the new names
+  it("tells the new names where only the document is given", () => {
+    const warnings: string[] = [];
+    const onWarning = (error: Error) => warnings.push(error.message);
+    const names = Array.from({ length: 12 }, (_, i) => `f${i}`);
+    const withFile = (name: string): PdfDocument => {
+      const pdf = withFields();
+
+      addAttachment(pdf, { name, data: new Uint8Array(1) });
+
+      return pdf;
+    };
+
+    mergePdfs([withFields("a"), withFields("b"), withFile("c.txt")], { onWarning });
+    expect(warnings).toEqual([]);
+
+    mergePdfs([withFields("a", "b"), withFields("b"), withFields("b")], { onWarning });
+    mergePdfs([withFile("a.txt"), withFile("a.txt")], { onWarning });
+    mergePdfs([withFields(...names), withFields(...names)], { onWarning });
+    extractPages(withFields("a"), [0, 0], { onWarning });
+
+    expect(warnings).toEqual([
+      'Form fields got other names, because theirs were taken: "b". The first one is "b (2)" now',
+      'Attachments got other names, because theirs were taken: "a.txt". The first one is "a (2).txt" now',
+      `Form fields got other names, because theirs were taken: ${names
+        .slice(0, 10)
+        .map(name => `"${name}"`)
+        .join(", ")} and others. The first one is "f0 (2)" now`,
+      'Form fields got other names, because theirs were taken: "a". The first one is "a (2)" now',
+    ]);
   });
 
   it("gives two copies of a page fields of their own", () => {

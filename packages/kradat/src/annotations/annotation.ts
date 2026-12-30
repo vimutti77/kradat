@@ -7,7 +7,7 @@ import { canSet } from "../syntax/options";
 import { deref, PdfDict, PdfRef, PdfString, type PdfValue, toDict } from "../syntax/values";
 import { type Quad, quadsOf } from "../text/page-text";
 import { HIDDEN, NO_VIEW } from "./appearance";
-import { fileName, PdfAttachment } from "./attached-file";
+import { attachmentOf, type PdfAttachment } from "./attached-file";
 import type { Destination } from "./destination";
 import { type MarkupStyle } from "./markup";
 import { destinationOf, urlOf } from "./target";
@@ -168,9 +168,7 @@ export class PdfAnnotation {
   get file(): PdfAttachment | undefined {
     const file = this.type === "FileAttachment" ? this.dict.dict("FS") : undefined;
 
-    return file?.has("EF")
-      ? new PdfAttachment(fileName("", file), file, this.page.context)
-      : undefined;
+    return file?.has("EF") ? attachmentOf(file, this.page.context, undefined) : undefined;
   }
 
   /** @internal */

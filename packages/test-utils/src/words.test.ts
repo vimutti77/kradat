@@ -39,7 +39,6 @@ import {
   redact,
   saveImage,
   savePdf,
-  saveSignedPdf,
   setButtonAction,
   setFieldStyle,
   setFormFonts,
@@ -234,12 +233,6 @@ const STOPS: Record<string, Try> = {
   "SignOptions.allowedChanges": async (_, pdf, allowedChanges) =>
     sign(pdf, await signer(), { allowedChanges }),
   "SignOptions.level": async (_, pdf, level) => sign(pdf, await signer(), { level }),
-  "SaveSignedPdfOptions.allowedChanges": (_, pdf, allowedChanges) =>
-    saveSignedPdf(
-      pdf,
-      { entries: {}, size: 9, sign: async () => new Uint8Array(9) },
-      { allowedChanges },
-    ),
   // There is nothing else that it could give
   "getStandardFont(name)": (_, _pdf, name) => getStandardFont(name),
 };

@@ -10,7 +10,8 @@ import * as k from "kradat";
 
 const pdf = k.createPdf();
 
-k.setTargetStandards(pdf, ["PDF/A-3u"], { title: "Invoice 42" });
+pdf.info.title = "Invoice 42";
+k.setTargetStandards(pdf, ["PDF/A-3u"]);
 k.drawText(k.addPage(pdf), { text: "Invoice 42", x: 40, y: 40 }, { font: k.loadFont(fontFile) });
 
 const bytes = k.savePdf(pdf);

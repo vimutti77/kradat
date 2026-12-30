@@ -89,7 +89,9 @@ export async function run(load) {
   const attachment = getAttachment(merged, "bill.xml")?.data ?? new Uint8Array(0);
   const archive = createPdf({ tagged: true });
 
-  setTargetStandards(archive, ["PDF/A-3a", "PDF/UA-1"], { title: "Invoice", language: "en" });
+  archive.info.title = "Invoice";
+  archive.language = "en";
+  setTargetStandards(archive, ["PDF/A-3a", "PDF/UA-1"]);
   drawText(addPage(archive), { text: "Invoice", x: 40, y: 40 }, { font });
 
   const kept = loadPdf(savePdf(archive)).standards;

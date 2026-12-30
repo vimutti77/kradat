@@ -1,6 +1,6 @@
 import type { Destination } from "../annotations/destination";
-import { destinationOf, setTarget, urlOf } from "../annotations/target";
-import { type Color, colorFrom, componentsOf } from "../graphics/color";
+import { destinationOf, type LinkTarget, setTarget, urlOf } from "../annotations/target";
+import { type Color, colorFrom, colorOf, componentsOf } from "../graphics/color";
 import { PdfError, reportValue } from "../syntax/errors";
 import { canSet, optionsOf, textFrom } from "../syntax/options";
 import { PdfDict, PdfName, PdfString } from "../syntax/values";
@@ -23,18 +23,18 @@ export interface AddBookmarkOptions extends Partial<Destination> {
   before?: PdfBookmark;
 }
 
-/** What can be changed later. The `title` and `open` of a bookmark can be set as they are. */
-export type SetBookmarkOptions = Omit<AddBookmarkOptions, "before" | "open">;
-
-/** What bookmarks hang on: the document, or another bookmark (12.3.3) */
+/**
+ * What bookmarks hang on: the document, or another bookmark (12.3.3). It never changes, so that the way up always comes
+ * to an end. A bookmark gets a new one when it is found in another place
+ */
 interface Level {
   readonly context: DocumentContext;
   /** The dictionary with the first and the last of them */
   readonly dict: PdfDict;
   /** What is above. Undefined for the document */
   readonly parent: Level | undefined;
-  /** Whether those in it are shown */
-  readonly open: boolean;
+  /** The bookmark. Undefined for the document */
+  readonly bookmark: PdfBookmark | undefined;
   /**
    * What each bookmark is in, as far as they were read. Lists of damaged files can have the same
    * bookmarks, or even themselves. To go through all of them would then never end
@@ -44,6 +44,7 @@ interface Level {
 
 const ITALIC = 1;
 const BOLD = 2;
+const AS_BEFORE = ". It stays as it was";
 
 /** The bookmarks of a document. Each can have others in `children`. */
 export const getBookmarks = (pdf: PdfDocument): PdfBookmark[] =>
@@ -64,20 +65,36 @@ export function addBookmark(
   title: string,
   options: AddBookmarkOptions = {},
 ): PdfBookmark {
-  const level = parent instanceof PdfBookmark ? parent : topOf(parent);
+  const level = parent instanceof PdfBookmark ? levelOf(parent) : topOf(parent);
   const { context, dict } = level;
-  const { before, open = true, ...look } = optionsOf(options, context);
+  const {
+    before,
+    open = true,
+    bold,
+    italic,
+    color,
+    url,
+    page,
+    ...place
+  } = optionsOf(options, context);
   const { objects } = context;
   const words = textFrom(title, "title of a bookmark", context);
   const item = new PdfDict({ Title: PdfString.ofText(words), Parent: objects.refOf(dict) });
-  const bookmark = new PdfBookmark(context, level, item, open);
+  const bookmark = bookmarkOf(level, item, open);
 
   // First, so that nothing is left of it if there is an error
-  setBookmark(bookmark, look);
+  if (page) {
+    setBookmarkTarget(bookmark, { ...place, page });
+  } else if (url !== undefined) {
+    setBookmarkTarget(bookmark, { url });
+  }
 
-  const place = before && placeOf(before.dict, dict);
+  item.set("F", (bold ? BOLD : 0) | (italic ? ITALIC : 0) || undefined);
+  item.set("C", color && rgbOf(color, context));
 
-  if (before && !place) {
+  const spot = before && placeOf(before.dict, dict);
+
+  if (before && !spot) {
     reportValue(
       context,
       `"${before.title}" is not one of the bookmarks here, so nothing can be in front of it`,
@@ -86,8 +103,8 @@ export function addBookmark(
   }
 
   const ref = objects.add(item);
-  const next = place && before?.dict;
-  const previous = place ? place.previous : dict.dict("Last");
+  const next = spot && before?.dict;
+  const previous = spot ? spot.previous : dict.dict("Last");
 
   item.set("Prev", previous && objects.refOf(previous));
   item.set("Next", next && objects.refOf(next));
@@ -98,31 +115,13 @@ export function addBookmark(
   return bookmark;
 }
 
-/** Change where a bookmark leads to, or how it looks. What you leave out stays as it is. */
-export function setBookmark(bookmark: PdfBookmark, options: SetBookmarkOptions = {}): void {
-  options = optionsOf(options, bookmark.context);
-
-  const { page, x, y, width, height, fit, zoom, url, color } = options;
-  const { dict, context } = bookmark;
-
-  if (page) {
-    setTarget(dict, { page, x, y, width, height, fit, zoom }, context);
-  } else if (url !== undefined) {
-    setTarget(dict, { url }, context);
-  }
-
-  if (options.bold !== undefined || options.italic !== undefined) {
-    const { bold = bookmark.bold, italic = bookmark.italic } = options;
-
-    dict.set("F", (bold ? BOLD : 0) | (italic ? ITALIC : 0) || undefined);
-  }
-
-  if (color !== undefined) {
-    const components = componentsOf(color, context);
-
-    // Only RGB is possible here
-    dict.set("C", components.length === 3 ? [...components] : toRgb(components));
-  }
+/**
+ * Let a bookmark lead to somewhere else.
+ *
+ * @param target A web address as `{ url }`, or a place in the document, such as `{ page }`
+ */
+export function setBookmarkTarget(bookmark: PdfBookmark, target: LinkTarget): void {
+  setTarget(bookmark.dict, target, bookmark.context);
 }
 
 /**
@@ -162,11 +161,21 @@ function topOf({ catalog, context }: PdfDocument): Level {
   }
 
   // Whoever starts from here sees everything as it is now
-  return { context, dict, parent: undefined, open: true, owners: new WeakMap([[dict, dict]]) };
+  return {
+    ...{ context, dict, parent: undefined, bookmark: undefined },
+    owners: new WeakMap([[dict, dict]]),
+  };
 }
 
+/** What the bookmarks below another one hang on. */
+const levelOf = (bookmark: PdfBookmark): Level => {
+  const { context, dict, parent } = bookmark;
+
+  return { context, dict, parent, bookmark, owners: parent.owners };
+};
+
 function childrenOf(level: Level): PdfBookmark[] {
-  const { context, dict, owners } = level;
+  const { dict, owners } = level;
   const found = new Set<PdfDict>();
 
   for (let item = dict.dict("First"); item && !found.has(item); item = item.dict("Next")) {
@@ -178,7 +187,28 @@ function childrenOf(level: Level): PdfBookmark[] {
     found.add(item);
   }
 
-  return [...found].map(item => new PdfBookmark(context, level, item));
+  return [...found].map(item => bookmarkOf(level, item));
+}
+
+/** So that callers get the same object each time, and can look for one in the list */
+const known = new WeakMap<PdfDict, PdfBookmark>();
+
+/**
+ * The bookmark with a dictionary.
+ *
+ * @param level Where it was found. That can be another place than before, if somebody has changed the dictionaries
+ */
+function bookmarkOf(level: Level, item: PdfDict, opensLater?: boolean): PdfBookmark {
+  let bookmark = known.get(item);
+
+  if (bookmark) {
+    bookmark.parent = level;
+  } else {
+    bookmark = new PdfBookmark(level.context, level, item, opensLater);
+    known.set(item, bookmark);
+  }
+
+  return bookmark;
 }
 
 /**
@@ -210,7 +240,8 @@ function placeOf(item: PdfDict, list: PdfDict): { previous: PdfDict | undefined 
 
 /** Keep the number of bookmarks that can be seen, here and above (Table 152). */
 function changeCount(level: Level, change: number): void {
-  const { dict, open } = level;
+  const { dict, bookmark } = level;
+  const open = bookmark?.open ?? true;
   const count = Math.abs(dict.number("Count") ?? 0) + change;
 
   // Negative if this one is closed: then nothing changes above
@@ -222,7 +253,7 @@ function changeCount(level: Level, change: number): void {
 }
 
 /** The same for what is above. Nothing there changes with a bookmark that was removed. */
-function changeAbove({ dict, parent }: Level, change: number): void {
+function changeAbove({ dict, parent }: Pick<Level, "dict" | "parent">, change: number): void {
   if (parent && placeOf(dict, parent.dict)) {
     changeCount(parent, change);
   }
@@ -231,25 +262,20 @@ function changeAbove({ dict, parent }: Level, change: number): void {
 /** A bookmark. It can have others below it. */
 export class PdfBookmark {
   /** @internal */
-  readonly owners: WeakMap<PdfDict, PdfDict>;
-
-  /** @internal */
   constructor(
     /** @internal */
     readonly context: DocumentContext,
     /** @internal */
-    readonly parent: Level,
+    public parent: Level,
     /** The object of the bookmark, for what the functions do not cover */
     readonly dict: PdfDict,
     /** Whether to open it when it gets children. The file says so only when there are any */
     private opensLater = true,
-  ) {
-    this.owners = parent.owners;
-  }
+  ) {}
 
   /** The bookmarks below it. */
   get children(): PdfBookmark[] {
-    return childrenOf(this);
+    return childrenOf(levelOf(this));
   }
 
   /** The text that viewers show. */
@@ -278,19 +304,53 @@ export class PdfBookmark {
     return urlOf(this.dict);
   }
 
-  /** Whether the text is bold. Change it with `setBookmark()`. */
+  /** Whether the text is bold. */
   get bold(): boolean {
-    return ((this.dict.number("F") ?? 0) & BOLD) !== 0;
+    return this.hasStyle(BOLD);
   }
 
-  /** Whether the text is italic. Change it with `setBookmark()`. */
+  set bold(value: boolean) {
+    if (canSet(value, "any", "bold of a bookmark", this.context)) {
+      this.setStyle(BOLD, value);
+    }
+  }
+
+  /** Whether the text is italic. */
   get italic(): boolean {
-    return ((this.dict.number("F") ?? 0) & ITALIC) !== 0;
+    return this.hasStyle(ITALIC);
   }
 
-  /** The color of the text, if the file says one. Change it with `setBookmark()`. */
+  set italic(value: boolean) {
+    if (canSet(value, "any", "italic of a bookmark", this.context)) {
+      this.setStyle(ITALIC, value);
+    }
+  }
+
+  /** The color of the text, if the file says one. Viewers use their own if it is undefined. */
   get color(): Color | undefined {
     return colorFrom(this.dict.numbers("C"));
+  }
+
+  set color(value: Color | undefined) {
+    if (!canSet(value, "any", "color of a bookmark", this.context)) {
+      return;
+    }
+
+    const color = value === undefined ? undefined : colorOf(value, this.context, AS_BEFORE);
+
+    if (color !== undefined || value === undefined) {
+      this.dict.set("C", color && rgbOf(color, this.context));
+    }
+  }
+
+  private hasStyle(style: number): boolean {
+    return ((this.dict.number("F") ?? 0) & style) !== 0;
+  }
+
+  private setStyle(style: number, value: boolean): void {
+    const others = (this.dict.number("F") ?? 0) & ~style;
+
+    this.dict.set("F", others | (value ? style : 0) || undefined);
   }
 
   /** Whether the bookmarks below are shown. */
@@ -315,6 +375,13 @@ export class PdfBookmark {
       changeAbove(this, -count);
     }
   }
+}
+
+/** Only RGB is possible here. */
+function rgbOf(color: Color, context: DocumentContext): number[] {
+  const components = componentsOf(color, context);
+
+  return components.length === 3 ? [...components] : toRgb(components);
 }
 
 /** Gray and CMYK in RGB, in the simple way that viewers do it as well (10.3). */

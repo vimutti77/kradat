@@ -53,13 +53,7 @@ export type {
 export type { Destination, DestinationFit } from "./annotations/destination";
 export type { MarkupStyle } from "./annotations/markup";
 export type { LinkTarget } from "./annotations/target";
-export {
-  type AllowedChanges,
-  saveSignedPdf,
-  type SaveSignedPdfOptions,
-  type SignatureParts,
-  type SignBytes,
-} from "./document/save-signed";
+export type { AllowedChanges } from "./document/save-signed";
 export { type AddedPages, addPagesFrom, type AddPagesFromOptions } from "./document/add-pages-from";
 export {
   addAttachment,
@@ -69,7 +63,6 @@ export {
 } from "./document/attachments";
 export type { PdfInfo } from "./document/info";
 export {
-  addXmp,
   getInfoEntry,
   type InfoEntry,
   getXmpProperties,
@@ -92,8 +85,7 @@ export {
   getBookmarks,
   type PdfBookmark,
   removeBookmark,
-  setBookmark,
-  type SetBookmarkOptions,
+  setBookmarkTarget,
 } from "./document/bookmarks";
 export type { PdfPage, Rotation } from "./document/page";
 export type { PageLabels, PageLabelStyle } from "./document/page-labels";
@@ -280,10 +272,10 @@ export {
 } from "./signatures/check-signatures";
 export type { LaterChange } from "./signatures/later-changes";
 export {
-  addTimestamp,
   extendSignatures,
   type ExtendSignaturesOptions,
   type SignatureLevel,
+  timestampPdf,
 } from "./signatures/long-term";
 export type { SendRequest } from "./signatures/online";
 export { loadP12 } from "./signatures/p12";
@@ -293,11 +285,7 @@ export type { SignatureProblem } from "./signatures/signed-data";
 export { type CertifiedKey, createSigner, type Signer } from "./signatures/signer";
 export type { TimestampSource } from "./signatures/timestamp";
 export type { TrustProblem } from "./signatures/trust";
-export {
-  setTargetStandards,
-  type SetTargetStandardsOptions,
-  type StandardList,
-} from "./standards/target-standards";
+export { setTargetStandards, type StandardList } from "./standards/target-standards";
 export { drawSvg, type DrawSvgOptions, type PlacedSvg } from "./svg/draw-svg";
 export { loadSvg, type Svg } from "./svg/svg-file";
 export { PdfError, type PdfErrorCode, type PdfErrorOptions } from "./syntax/errors";

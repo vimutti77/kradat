@@ -72,7 +72,7 @@ const MAX_ISSUERS = 10;
  * @param pdf The document, with all changes that belong to it
  * @param timestamp The address of the server, or a function that asks it
  */
-export const addTimestamp = (
+export const timestampPdf = (
   pdf: PdfDocument,
   timestamp: TimestampSource,
 ): Promise<Uint8Array<ArrayBuffer>> =>

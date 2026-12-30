@@ -7,7 +7,7 @@ import { addLink } from "../annotations/add-link";
 import { addAttachment } from "../document/attachments";
 import { createPdf } from "../document/create";
 import type { PdfDocument } from "../document/document";
-import { addXmp, getXmpProperties } from "../document/info-entries";
+import { getXmpProperties } from "../document/info-entries";
 import { loadPdf } from "../document/load";
 import { extractPages, mergePdfs } from "../document/merge";
 import type { PdfPage } from "../document/page";
@@ -30,11 +30,7 @@ import { addTag } from "../graphics/tags";
 import type { PdfError } from "../syntax/errors";
 import { decodeStream } from "../syntax/filters";
 import { type PdfDict, PdfName, type PdfRef, type PdfStream, PdfString } from "../syntax/values";
-import {
-  setTargetStandards,
-  type SetTargetStandardsOptions,
-  type StandardList,
-} from "./target-standards";
+import { setTargetStandards, type StandardList } from "./target-standards";
 
 const font = loadFont(
   makeTrueType([
@@ -61,9 +57,11 @@ function create(): { pdf: PdfDocument; page: PdfPage } {
 function follow(
   pdf: PdfDocument,
   standards: StandardList,
-  options?: SetTargetStandardsOptions,
+  { title = pdf.info.title, language = pdf.language }: Partial<typeof WORDS> = {},
 ): string[] {
-  setTargetStandards(pdf, standards, options);
+  pdf.info.title = title;
+  pdf.language = language;
+  setTargetStandards(pdf, standards);
   savePdf(pdf);
 
   return pdf.standards;
@@ -72,10 +70,7 @@ function follow(
 /** What Kradat says about a document that cannot follow a standard */
 function problemsOf(pdf: PdfDocument, standard: PdfStandard = "PDF/UA-1"): string[] {
   try {
-    setTargetStandards(pdf, [standard], {
-      title: pdf.info.title ?? "",
-      language: pdf.language ?? "",
-    });
+    setTargetStandards(pdf, [standard]);
     savePdf(pdf, { incremental: false });
   } catch (error) {
     expect((error as PdfError).code).toBe("standard");
@@ -163,7 +158,7 @@ describe("PDF/UA", () => {
 
     for (const i of pdf.pages.keys()) {
       expect(problemsOf(extractPages(pdf, [i]))).toEqual([
-        'The document: it has no title. Give it a "title"',
+        "The document: it has no title. Set pdf.info.title",
       ]);
     }
 
@@ -240,8 +235,8 @@ describe("PDF/UA", () => {
 
   it("needs tags, a title and a language", () => {
     expect(problemsOf(createPdf())).toEqual([
-      'The document: it has no title. Give it a "title"',
-      'The document: it does not say which language it is in. Give it a "language", such as "en"',
+      "The document: it has no title. Set pdf.info.title",
+      'The document: it does not say which language it is in. Set pdf.language, such as to "en"',
       "The document: it has no tags. Make it with createPdf({ tagged: true })",
     ]);
 
@@ -253,23 +248,23 @@ describe("PDF/UA", () => {
     ]);
   });
 
-  it("takes the title and the language, if the document does not have them", () => {
+  it("needs a title and a language, also if they come later", () => {
     const pdf = createPdf({ tagged: true });
 
     addPage(pdf);
-    expect(() => follow(pdf, ["PDF/UA-1"])).toThrow('Give it a "title"');
-    expect(() => follow(pdf, ["PDF/UA-1"], { title: "Bill" })).toThrow("language");
-    setTargetStandards(pdf, ["PDF/UA-1"], { title: "Bill", language: "th" });
-    expect([pdf.info.title, pdf.language]).toEqual(["Bill", "th"]);
-
-    // What the document has already is enough
-    expect(follow(pdf, ["PDF/UA-1"])).toEqual(["PDF/UA-1"]);
+    setTargetStandards(pdf, ["PDF/UA-1"]);
+    expect(() => savePdf(pdf)).toThrow("Set pdf.info.title");
+    pdf.info.title = "Bill";
+    expect(() => savePdf(pdf)).toThrow("Set pdf.language");
+    pdf.language = "th";
+    savePdf(pdf);
+    expect(pdf.standards).toEqual(["PDF/UA-1"]);
   });
 
   it("keeps titles in several languages", () => {
     const pdf = withTags("7 0 R");
 
-    addXmp(pdf);
+    pdf.info.createXmp();
 
     const stream = pdf.catalog.stream("Metadata")!;
     const xml = (): string => new TextDecoder().decode(decodeStream(stream).data);
@@ -294,7 +289,7 @@ describe("PDF/UA", () => {
     follow(pdf, ["PDF/UA-1"], { ...WORDS, title: "Bye" });
     expect(xml()).not.toContain("สวัสดี");
     expect(problemsOf(withTags("7 0 R", { 9: "<</Title( )>>" }))).toEqual([
-      'The document: it has no title. Give it a "title"',
+      "The document: it has no title. Set pdf.info.title",
     ]);
   });
 
@@ -724,7 +719,7 @@ describe("a document that follows only some of the standards", () => {
     };
 
     drawText(page, { text: "Hello", ...AT }, { font });
-    setTargetStandards(pdf, ["PDF/A-3a", "PDF/UA-1"], WORDS);
+    setTargetStandards(pdf, ["PDF/A-3a", "PDF/UA-1"]);
 
     const signed = await saveSignedPdf(pdf, parts);
 

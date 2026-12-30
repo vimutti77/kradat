@@ -5,7 +5,7 @@ import { isDevelopment, PdfError, type Reporter, reportValue, whatIs } from "./e
 /** Options in which a text belongs, which can also be empty. In all others, that is no value */
 const TEXTS: ReadonlySet<string> = new Set([
   ...["alt", "author", "contact", "contents", "description", "label", "language"],
-  ...["location", "outcome", "ownerPassword", "password", "prefix", "reason", "text", "title"],
+  ...["location", "outcome", "ownerPassword", "password", "prefix", "reason", "text"],
   ...["userPassword", "value"],
 ]);
 

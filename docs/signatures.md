@@ -73,11 +73,11 @@ const bytes = await k.sign(pdf, signer, {
 
 An error with the code `network` says that the server did not answer as it should.
 
-To confirm only that a document was there at this time, without a signature of yours, use `addTimestamp()`. It gives
+To confirm only that a document was there at this time, without a signature of yours, use `timestampPdf()`. It gives
 you the file, as `sign()` does:
 
 ```ts
-const bytes = await k.addTimestamp(pdf, "http://timestamp.digicert.com");
+const bytes = await k.timestampPdf(pdf, "http://timestamp.digicert.com");
 ```
 
 ## Keep signatures checkable for years

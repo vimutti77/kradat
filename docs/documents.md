@@ -155,8 +155,9 @@ Pictures and fonts that are the same in several of the documents, such as a logo
 single file smaller if a program has put the same picture into it for each page: `mergePdfs([file])` has it only once. But
 that is a new document, without the signatures, the password, and the `info` such as the title.
 
-A field or an attachment gets another name if there is one with its name already. `renamedFields` and
-`renamedAttachments` list them.
+A field or an attachment gets another name if there is one with its name already, such as `name (2)`. `addPagesFrom()` lists
+them in `renamedFields` and `renamedAttachments`. The others give only a document, so there is a
+[warning](#what-is-no-reason-to-stop).
 
 If fields with the same name are meant to be the same, such as the customer in a contract and in the letter with it, make
 them one. Then it is enough to fill it in once:
@@ -302,6 +303,16 @@ for (const bookmark of k.getBookmarks(pdf)) {
 }
 ```
 
+The `title`, `bold`, `italic`, `color` and `open` of a bookmark can be changed, and `setBookmarkTarget()` lets it lead to
+somewhere else:
+
+```ts
+const bookmark = k.addBookmark(pdf, "Chapter 2", { page: pdf.pages[0] });
+
+bookmark.bold = true;
+k.setBookmarkTarget(bookmark, { page: pdf.pages[0], y: 100 });
+```
+
 Bookmarks and [links](annotations.md#add-links) can also say how much of the page to show. `zoom: 1.5` is 150%, and with `fit`,
 the viewer zooms until something fits into its window:
 
@@ -343,7 +354,7 @@ k.removeAttachment(pdf, "data.xml");
 k.addAttachment(pdf, { name: "data.xml", data: new TextEncoder().encode("<b/>") });
 ```
 
-`removeAttachment()` also takes what `getAttachments()` gives, and tells whether there was one.
+`removeAttachment()` also takes what `getAttachments()` gives. Nothing happens if there is no such file.
 
 Those are for the whole document. Files can also be [on a page](annotations.md#highlight-and-comment), as a comment. This gets all of
 them:

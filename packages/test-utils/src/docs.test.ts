@@ -93,7 +93,7 @@ const k = {
   // Examples have servers on the internet
   sign: (pdf: kradat.PdfDocument, by: kradat.Signer, options: kradat.SignOptions = {}) =>
     kradat.sign(pdf, by, { ...options, timestamp: undefined, level: undefined }),
-  addTimestamp: (pdf: kradat.PdfDocument) => savePdf(pdf),
+  timestampPdf: (pdf: kradat.PdfDocument) => savePdf(pdf),
   extendSignatures: (file: Uint8Array) => file,
   loadP12: (file: Uint8Array) => kradat.loadP12(file, "secret"),
   // As if the certificates were for the keys of the examples

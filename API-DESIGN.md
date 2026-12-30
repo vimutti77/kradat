@@ -36,7 +36,8 @@ Take the first that fits:
   documentation, not "functional", which promises that nothing is changed.
 - Names are a verb and a noun, because there is no `page.` in front that would explain them. Only words that say
   everything stay alone, such as `sign` and `redact`, and the units `mm` and `inch`.
-- There is one way to do a thing. No method next to a function, and no second name.
+- There is one way to do a thing. No method next to a function, no second name, and no option for what is a property already:
+  `pdf.info.title` and `pdf.language` are no options of `setTargetStandards()`.
 - Nobody has to remember to call a function last. What can only be known when everything is drawn is set at any time, and
   `savePdf()` does it, as for `setTargetStandards()`. What was reached is a property, such as `pdf.standards`.
 - Nothing is global: no `extend()`, and importing something changes nothing.
@@ -81,6 +82,10 @@ option of `drawText()`, which does not. `structure.test.ts` checks all of this.
   when it is read.
 - What was read can be written back, and that changes nothing. The other way round is no promise: an empty text field
   gives `""`, also if it was set to `undefined`.
+- What is in the document is the same object each time that it is read, and the one that `add…` gave. So
+  `getLayers(pdf).includes(layer)` says whether it is still there.
+- What can be read as a property is set as a property: `bookmark.bold = true`. A function sets what has several parts, such as
+  `setBookmarkTarget(bookmark, { page, y })`.
 - What is only a copy is `Readonly`. Otherwise `page.mediaBox.width = 100` looks right, and does nothing.
 
 ## What is wrong, missing, or there already
@@ -138,6 +143,8 @@ What a function gives decides its verb, and not how it works, because most of th
 - `get` has another function that begins with `add`, `set`, `remove` or `fill` and changes the same thing: `getField()` and
   `removeField()`, `getFormValues()` and `fillForm()`. Only `getStandardFont()` has none: it is in no document or file.
 - `decompress` gives the bytes of a file. So it is `loadFont(decompressWoff2(file))`.
+- `add` gives what was added, and `remove` gives nothing. What gives the file has a verb of its own, as `sign()` and
+  `timestampPdf()`.
 
 No function is called `read…`: in JavaScript, that opens a file, as `readFile()` does. Kradat only gets bytes.
 

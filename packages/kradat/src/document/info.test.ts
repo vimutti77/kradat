@@ -5,13 +5,7 @@ import { formatDate, parseDate } from "../syntax/date";
 import { decodeStream } from "../syntax/filters";
 import { createPdf } from "./create";
 import type { PdfDocument } from "./document";
-import {
-  addXmp,
-  getInfoEntry,
-  getXmpProperties,
-  setInfoEntry,
-  setXmpProperties,
-} from "./info-entries";
+import { getInfoEntry, getXmpProperties, setInfoEntry, setXmpProperties } from "./info-entries";
 import { loadPdf } from "./load";
 import { savePdf } from "./save";
 
@@ -133,7 +127,7 @@ describe("info", () => {
 
     pdf.info.title = "ก";
     pdf.info.created = new Date("2026-01-02T03:04:05Z");
-    addXmp(pdf);
+    pdf.info.createXmp();
     pdf.info.author = "Later";
 
     const saved = reload(pdf);
@@ -142,6 +136,28 @@ describe("info", () => {
     expect(saved.info.title).toBe("ก");
     expect(saved.info.author).toBe("Later");
     expect(saved.info.created).toEqual(new Date("2026-01-02T03:04:05Z"));
+  });
+
+  // What is read can be written back, and that changes nothing. It lost the titles in other languages
+  it("keeps a title in several languages if it is set to what it is", () => {
+    const pdf = createPdf();
+
+    pdf.info.title = "Hello";
+    pdf.info.createXmp();
+
+    const stream = pdf.catalog.stream("Metadata")!;
+    const xml = (): string => textOf(decodeStream(stream).data);
+
+    stream.setData(
+      new TextEncoder().encode(
+        xml().replace("Hello</rdf:li>", 'Hello</rdf:li><rdf:li xml:lang="de">Hallo</rdf:li>'),
+      ),
+    );
+    pdf.info.title = "Hello";
+    expect(xml()).toContain("Hallo");
+    pdf.info.title = "Bye";
+    expect(xml()).not.toContain("Hallo");
+    expect(pdf.info.title).toBe("Bye");
   });
 
   it("can have the properties of a standard", () => {

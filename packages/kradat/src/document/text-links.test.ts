@@ -20,7 +20,7 @@ import { deref, PdfDict } from "../syntax/values";
 import { extractText } from "../text/extract-text";
 import { extractTextIn } from "../text/page-text";
 import { addPagesFrom } from "./add-pages-from";
-import { addBookmark, getBookmarks, setBookmark } from "./bookmarks";
+import { addBookmark, getBookmarks, setBookmarkTarget } from "./bookmarks";
 import { createPdf, type CreatePdfOptions } from "./create";
 import { addLayer, getLayer } from "./layers";
 import { loadPdf } from "./load";
@@ -566,7 +566,7 @@ describe("Links to what is no place", () => {
     const wrong = 1 as unknown as PdfPage;
 
     setLinkTarget(first, WRONG[0]);
-    setBookmark(bookmark, { page: wrong });
+    setBookmarkTarget(bookmark, { page: wrong });
 
     expect([first.url, bookmark.url]).toEqual([link.url, link.url]);
 

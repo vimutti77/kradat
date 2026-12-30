@@ -37,11 +37,6 @@ export function setInfoEntry(pdf: PdfDocument, entry: InfoEntry): void {
   pdf.info.set(name, value);
 }
 
-/** Give a document XMP metadata if it has none. Standards such as PDF/A ask for it. */
-export function addXmp(pdf: PdfDocument): void {
-  pdf.info.createXmp();
-}
-
 /**
  * Get the properties that a standard has for its files, by its namespace. For example, those of
  * Factur-X say what kind of invoice is attached.

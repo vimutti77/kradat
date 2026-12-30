@@ -47,20 +47,19 @@ A `PdfDocument`, which most functions call `pdf`. Guide: [Documents and pages](d
 
 ### Open and save
 
-|                                                        | What it does                                                                                                                                 |
-| ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `loadPdf(file, options)`                               | Open a file. Options: `password`, `autoTag`, `linkStyle`, `plugins`, [`onError`, `onWarning`](#errors)                                       |
-| `createPdf(options)`                                   | Start a document without pages. Options: `tagged`, `autoTag`, `linkStyle`, `plugins`, [`onError`, `onWarning`](#errors)                      |
-| `mergePdfs(files, options)`                            | Make one document of several files or documents. Options: `continuePageLabels`, `mergeFields`, `keepTags`, [`onError`, `onWarning`](#errors) |
-| `savePdf(pdf, options)`                                | Give the bytes of the file. Options: `incremental`, `objectStreams`                                                                          |
-| `pdf.canSaveIncrementally`                             | Whether changes can be added behind the original file                                                                                        |
-| `protectPdf(pdf, options)`                             | Set `userPassword`, `ownerPassword`, `permissions`, `algorithm`, `plainMetadata`                                                             |
-| `unprotectPdf(pdf)`                                    | Take the protection away                                                                                                                     |
-| `pdf.protection`                                       | The `permissions`, and `isOwner`. `undefined` without protection                                                                             |
-| `pdf.isSigned`                                         | Whether the document has a signature                                                                                                         |
-| `saveSignedPdf(pdf, { entries, size, sign }, options)` | Save with a signature that you make. [`sign()`](#signing) does that for you. Options: `field`, `allowedChanges`                              |
-| `pdf.version`                                          | The version of PDF that the file has                                                                                                         |
-| `pdf.standards`                                        | What the file says that it follows, such as `PDF/A-3u`. [`setTargetStandards()`](#standards) has that checked                                |
+|                             | What it does                                                                                                                                 |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `loadPdf(file, options)`    | Open a file. Options: `password`, `autoTag`, `linkStyle`, `plugins`, [`onError`, `onWarning`](#errors)                                       |
+| `createPdf(options)`        | Start a document without pages. Options: `tagged`, `autoTag`, `linkStyle`, `plugins`, [`onError`, `onWarning`](#errors)                      |
+| `mergePdfs(files, options)` | Make one document of several files or documents. Options: `continuePageLabels`, `mergeFields`, `keepTags`, [`onError`, `onWarning`](#errors) |
+| `savePdf(pdf, options)`     | Give the bytes of the file. Options: `incremental`, `objectStreams`                                                                          |
+| `pdf.canSaveIncrementally`  | Whether changes can be added behind the original file                                                                                        |
+| `protectPdf(pdf, options)`  | Set `userPassword`, `ownerPassword`, `permissions`, `algorithm`, `plainMetadata`                                                             |
+| `unprotectPdf(pdf)`         | Take the protection away                                                                                                                     |
+| `pdf.protection`            | The `permissions`, and `isOwner`. `undefined` without protection                                                                             |
+| `pdf.isSigned`              | Whether the document has a signature                                                                                                         |
+| `pdf.version`               | The version of PDF that the file has                                                                                                         |
+| `pdf.standards`             | What the file says that it follows, such as `PDF/A-3u`. [`setTargetStandards()`](#standards) has that checked                                |
 
 The `permissions` are `print`, `printHighQuality`, `modify`, `copy`, `annotate`, `fillForms`,
 `accessibility` and `assemble`. The `algorithm` is `aes-256`, `aes-128` or `rc4-128`.
@@ -73,7 +72,7 @@ The `permissions` are `print`, `printHighQuality`, `modify`, `copy`, `annotate`,
 | `addPage(pdf, options)`               | Add an empty page. Options: `size`, `landscape`, `rotation`, `at`, `shiftPageLabels`                                                                  |
 | `removePage(pdf, page)`               | Remove a page                                                                                                                                         |
 | `movePage(pdf, { page, to })`         | Move a page. `to` is its new place in `pdf.pages`                                                                                                     |
-| `addPagesFrom(pdf, other, options)`   | Copy pages of another document. Options: `pages`, `at`, `bookmarks`, `continuePageLabels`, `mergeFields`                                              |
+| `addPagesFrom(pdf, other, options)`   | Copy pages of another document. Options: `pages`, `at`, `keepBookmarks`, `continuePageLabels`, `mergeFields`                                          |
 | `extractPages(pdf, [0, 1], options)`  | Make a new document from some of the pages. Options: `keepPageLabels`, `keepTags`, [`onError`, `onWarning`](#errors)                                  |
 | `pdf.pageLabels` ✎                    | [How viewers number pages](documents.md#number-the-pages): `from`, `style`, `prefix`, `start`                                                         |
 | `redact(pdf, areas, options)`         | [Take out](documents.md#black-out-names-and-numbers) what `findText()` has found, for good. Options: `fill`, `text`, `font`, `size`, `color`, `align` |
@@ -82,7 +81,7 @@ The `permissions` are `print`, `printHighQuality`, `modify`, `copy`, `annotate`,
 | `flattenPdf(pdf)`                     | Make form fields and annotations a part of the pages, not links and files. Gives what is left                                                         |
 
 `addPagesFrom()` gives the new `pages`, and what got another name: `renamedFields` and
-`renamedAttachments`, each with `from` and `to`. With `mergeFields: true`, fields with the same name
+`renamedAttachments`, each with `from` and `to`. `mergePdfs()` and `extractPages()` tell it with a warning. With `mergeFields: true`, fields with the same name
 [become one](documents.md#merge-and-split) instead, if their values and kinds do not differ.
 
 The `style` of numbers is `Decimal`, `LowerRoman`, `UpperRoman`, `LowerAlpha`, `UpperAlpha` or `None`. With
@@ -102,7 +101,6 @@ A `size` is `a0` to `a6`, `b4`, `b5`, `letter`, `legal`, `tabloid`, or `{ width,
 | `pdf.info.title` ✎                  | Also `author`, `subject`, `keywords`, `creator` and `producer`                              |
 | `pdf.info.created` ✎                | A `Date`. Also `modified`                                                                   |
 | `getInfoEntry(pdf, name)`           | Any other entry. `setInfoEntry(pdf, { name, value })` changes it                            |
-| `addXmp(pdf)`                       | Add metadata in the format XMP, if the document has none                                    |
 | `getXmpProperties(pdf, namespace)`  | The properties of a standard such as [Factur-X](pdf-a.md#invoices-for-people-and-computers) |
 | `setXmpProperties(pdf, properties)` | Set them: `namespace`, `prefix`, `description`, `values`                                    |
 
@@ -110,18 +108,18 @@ A `size` is `a0` to `a6`, `b4`, `b5`, `letter`, `legal`, `tabloid`, or `{ width,
 
 Each is a `PdfBookmark`.
 
-|                                    | What it does                                                           |
-| ---------------------------------- | ---------------------------------------------------------------------- |
-| `getBookmarks(pdf)`                | A list of the bookmarks at the top                                     |
-| `addBookmark(pdf, title, options)` | Add one at the top. With a bookmark instead of `pdf`, add one below it |
-| `bookmark.children`                | A list of those below it                                               |
-| `bookmark.title` ✎                 | The text                                                               |
-| `bookmark.open` ✎                  | Whether those below it are shown                                       |
-| `bookmark.destination`             | The place that it leads to: `page`, `x`, `y`, `fit`, `zoom`            |
-| `bookmark.url`                     | The web address that it leads to                                       |
-| `bookmark.bold`                    | Also `italic` and `color`                                              |
-| `setBookmark(bookmark, options)`   | Change where it leads to, or how it looks                              |
-| `removeBookmark(pdf, bookmark)`    | Remove it, with those below it                                         |
+|                                       | What it does                                                                     |
+| ------------------------------------- | -------------------------------------------------------------------------------- |
+| `getBookmarks(pdf)`                   | A list of the bookmarks at the top                                               |
+| `addBookmark(pdf, title, options)`    | Add one at the top. With a bookmark instead of `pdf`, add one below it           |
+| `bookmark.children`                   | A list of those below it                                                         |
+| `bookmark.title` ✎                    | The text                                                                         |
+| `bookmark.open` ✎                     | Whether those below it are shown                                                 |
+| `bookmark.destination`                | The place that it leads to: `page`, `x`, `y`, `fit`, `zoom`                      |
+| `bookmark.url`                        | The web address that it leads to                                                 |
+| `bookmark.bold` ✎                     | Also `italic` ✎ and `color` ✎                                                    |
+| `setBookmarkTarget(bookmark, target)` | Let it lead to somewhere else: `{ url }`, or `{ page }` with the rest of a place |
+| `removeBookmark(pdf, bookmark)`       | Remove it, with those below it                                                   |
 
 Options of `addBookmark()`: `open`, `before`, `bold`, `italic`, `color`, and where it leads to: `url`, or
 `page` with `x`, `y`, [`fit`](documents.md#bookmarks) and `zoom`.
@@ -135,7 +133,7 @@ Each is a `PdfAttachment`.
 | `getAttachments(pdf)`                         | A list of the attached files, in the order of their names                                                                         |
 | `addAttachment(pdf, { name, data }, options)` | Attach a file. If the name is taken, it gets a new one. Options: `mimeType`, `description`, `relationship`, `created`, `modified` |
 | `getAttachment(pdf, name)`                    | The one with this `name`, or `undefined`. If several have it, that is one of them                                                 |
-| `removeAttachment(pdf, file)`                 | Remove one, by its name or as `getAttachments()` gives it. Gives whether it was there                                             |
+| `removeAttachment(pdf, file)`                 | Remove one, by its name or as `getAttachments()` gives it                                                                         |
 | `attachment.data`                             | The bytes. It also has its `name`, and the options from above                                                                     |
 
 ### Layers
@@ -496,7 +494,7 @@ Guide: [Signatures](signatures.md)
 |                                                        | What it does                                                                                                                                                                                          |
 | ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `sign(pdf, signer, options)`                           | Sign, and give the bytes of the file. Options: `field`, `reason`, `location`, `contact`, `date`, `timestamp`, [`level`](signatures.md#keep-signatures-checkable-for-years), `allowedChanges`, `fetch` |
-| `addTimestamp(pdf, timestamp)`                         | Let a server confirm that the document was there at this time, and give the bytes of the file                                                                                                         |
+| `timestampPdf(pdf, timestamp)`                         | Let a server confirm that the document was there at this time, and give the bytes of the file                                                                                                         |
 | `extendSignatures(file, trustedCertificates, options)` | Keep signatures [checkable for years](signatures.md#keep-signatures-checkable-for-years). Options: `timestamp`, `level`, `date`, `password`, `fetch`, `onWarning`                                     |
 | `loadP12(file, password)`                              | Make a signer from a `.p12` or `.pfx` file                                                                                                                                                            |
 | `createSigner({ key, certificates })`                  | Make a signer from a key of Web Crypto, or from its bytes                                                                                                                                             |
@@ -506,8 +504,7 @@ A `Certificate` has `name`, `issuerName`, `validFrom`, `validTo`, `serialNumber`
 `isSameCertificate(one, other)` compares two of them. A `Signer` has `certificates`, an `algorithm` and `sign(data)`, so you can also
 write your own.
 
-The functions of this package are asynchronous, but for `parseCertificates()`. Nothing else in Kradat is,
-except for `saveSignedPdf()`.
+The functions of this package are asynchronous, but for `parseCertificates()`. Nothing else in Kradat is.
 
 ### Checking signatures
 
@@ -538,12 +535,13 @@ signature has:
 
 Guides: [PDF/A](pdf-a.md) and [PDF/UA](accessibility.md#pdfua-check-it)
 
-|                                               | What it does                                                                                                                  |
-| --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `setTargetStandards(pdf, standards, options)` | Have `savePdf()` add what they ask for, and look for what they do not allow. `pdf.standards` has those that were reached then |
+|                                      | What it does                                                                                                                  |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
+| `setTargetStandards(pdf, standards)` | Have `savePdf()` add what they ask for, and look for what they do not allow. `pdf.standards` has those that were reached then |
 
 The `standards` are a list of one kind of PDF/A, which is `PDF/A-2a`, `PDF/A-2b`, `PDF/A-2u`, `PDF/A-3a`, `PDF/A-3b` or
-`PDF/A-3u`, and `PDF/UA-1`, or one of the two. The options are `title` and `language`, which `PDF/UA-1` needs.
+`PDF/A-3u`, and `PDF/UA-1`, or one of the two. `PDF/UA-1` also needs `pdf.info.title`
+and `pdf.language`.
 
 ## Plugins
 
