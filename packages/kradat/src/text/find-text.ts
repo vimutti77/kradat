@@ -51,6 +51,9 @@ const WORD_END = "\r";
 const WITHOUT_HYPHEN =
   /[\p{scx=Thai}\p{scx=Laoo}\p{scx=Khmr}\p{scx=Mymr}\p{scx=Tibt}\p{scx=Hani}\p{scx=Hira}\p{scx=Kana}\p{scx=Bopo}\p{scx=Hang}\p{scx=Yiii}]/u;
 
+/** Two signs next to each other in a number or a time */
+const IN_NUMBER = /^(?:\p{Nd}[.,:]|[.,:]\p{Nd})$/u;
+
 /**
  * Get what finds a text that can go on in another line. The page does not say if the end of a line is a space, or
  * nothing: `well-` and `known` can be "wellknown" and "well-known". So each of them is found, because nobody would
@@ -80,8 +83,12 @@ function patternOf(query: string): RegExp {
     const isWord =
       isLetter(char) && isLetter(next) && !WITHOUT_HYPHEN.test(char) && !WITHOUT_HYPHEN.test(next);
 
-    // Addresses go on after a sign such as `/`
-    pattern += isWord ? `(?:-?${WORD_END})?` : `[${END}${WORD_END}]?`;
+    if (isWord) {
+      pattern += `(?:-?${WORD_END})?`;
+    } else {
+      // Addresses go on after a sign such as `/`, but "It costs 3." and "50 people" are not 3.50
+      pattern += IN_NUMBER.test(char + next) ? `${WORD_END}?` : `[${END}${WORD_END}]?`;
+    }
   }
 
   return new RegExp(pattern, "gu");

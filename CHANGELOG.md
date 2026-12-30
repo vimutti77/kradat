@@ -13,7 +13,8 @@ still change, and this says what you have to change then.
   and `xHeight`. The others were for the file that Kradat writes: `bbox`, `italicAngle`, `stemV` and `fixedPitch`.
 - In `fillForm()`, `undefined` leaves a field as it is, and `null` clears it. Both cleared it. So `getFormValues()` gives `null` where
   nothing is chosen, which also stays in JSON.
-- `parseFdf(file)` gives an object with the `values`, so that there can be more of the file later:
+- `parseFdf(file)` gives an object with the `values`, so that there can be more of the file later. They have `null` where nothing is
+  chosen, too:
 
   | Before                          | Now                                    |
   | ------------------------------- | -------------------------------------- |

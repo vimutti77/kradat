@@ -117,6 +117,7 @@ option of `drawText()`, which does not. `structure.test.ts` checks all of this.
 | `add…` gets a name that is taken                 | An error in development. In production a warning, and a new name for it |
 | `remove…` gets what is not there anymore         | Nothing. That is no mistake                                             |
 | What was removed gets something, or is changed   | `reportValue()`, because it is lost. `warn()` if it can still be used   |
+| Something else goes with it, such as a signature | `warn()`, because the caller did not ask for that                       |
 | Something is of another document or page         | It throws, with the code `foreign-object`                               |
 
 - Nothing is silent. If the result is not what the caller gave or what the file says, because something was left out,
@@ -131,6 +132,10 @@ option of `drawText()`, which does not. `structure.test.ts` checks all of this.
 - A number outside of a range with two ends, such as 0 to 1, becomes the nearest one. All other wrong numbers are as if
   they were not given. Both are told.
 - If two values exclude each other, such as the `url` and the `page` of a bookmark, none of them counts, and that is told.
+- A function that changes several things looks at all values before it changes the first one. So `fillForm()` and `redact()` do
+  all of it, or nothing.
+- If a file can mean two things, a search finds both. The hyphen at the end of a line can belong to the word or not, so
+  `findText()` finds "well-known" and "wellknown". Nobody would know what was not found, and `redact()` would leave it there.
 - If a function needs the value, there is nothing to go on without. A place that is no number is left out, a text or a
   list that is none is empty, and all of that is told. For everything else, it is a `PdfError`.
 - A property that is set to a wrong value stays as it was. That is told too.

@@ -983,6 +983,7 @@ describe("find()", () => {
     it("does not make one word of two", () => {
       expect(countIn(["in the", "rapist"], "therapist", "the rapist")).toEqual([0, 1]);
       expect(countIn(["a well-", "known fact"], "known", "well known")).toEqual([1, 0]);
+      expect(countIn(["Costs 3.", "50 came"], "3.50", "3. 50")).toEqual([0, 1]);
     });
 
     it("leaves nothing of them in the document", () => {
