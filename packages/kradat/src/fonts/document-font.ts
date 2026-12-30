@@ -21,7 +21,7 @@ import { namedEncoding } from "./encodings";
 import { ExistingFont } from "./existing-font";
 import type { Font } from "./font";
 import { nameOfChar } from "./glyph-names";
-import type { FontMetrics } from "./metrics";
+import type { FileMetrics } from "./metrics";
 import { widthWithoutGlyph } from "./shaping";
 import { StandardFont } from "./standard-14";
 import { writeToUnicode } from "./to-unicode";
@@ -99,7 +99,7 @@ function isInFile(font: PdfValue): boolean {
 }
 
 /** What a font looks like, for viewers that have to show another one (9.8) */
-function describe(fontName: string, metrics: FontMetrics, flags: number): PdfDict {
+function describe(fontName: string, metrics: FileMetrics, flags: number): PdfDict {
   const round = (value: number) => Math.round(value);
 
   return new PdfDict({

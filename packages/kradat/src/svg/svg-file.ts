@@ -98,7 +98,7 @@ export class Svg {
  * @param file The bytes of the file, or the text in it
  *
  * @example
- * const logo = loadSvg(file);
+ * const logo = k.loadSvg(svgFile);
  */
 export function loadSvg(file: string | Uint8Array | ArrayBuffer): Svg {
   const text = typeof file === "string" ? file : decode(file);
@@ -153,8 +153,8 @@ export function fitInto(viewBox: Box, area: Box, align = "xMidYMid"): Matrix {
   const [width, height] = isStretched ? [scaleX, scaleY] : [scale, scale];
 
   return Matrix.translate(-viewBox.x, -viewBox.y)
-    .then(Matrix.scale(width, height))
-    .then(
+    .andThen(Matrix.scale(width, height))
+    .andThen(
       Matrix.translate(
         area.x + (area.width - viewBox.width * width) * shares[x],
         area.y + (area.height - viewBox.height * height) * shares[y],

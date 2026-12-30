@@ -1,11 +1,6 @@
 /** The public API of kradat. */
 
-export {
-  addLink,
-  type AddLinkOptions,
-  type LinkOnPage,
-  setLinkTarget,
-} from "./annotations/add-link";
+export { addLink, type AddLinkOptions, type LinkOnPage } from "./annotations/add-link";
 export type { AnnotationOptions } from "./annotations/add-annotation";
 export {
   addFileAnnotation,
@@ -37,12 +32,14 @@ export {
 } from "./annotations/add-shapes";
 export {
   type AnnotationType,
+  type AnyAnnotation,
   getAnnotations,
   type PdfAnnotation,
   type PdfLink,
   type PdfTextMarkup,
   removeAnnotation,
 } from "./annotations/annotation";
+export { type AnnotationChanges, updateAnnotation } from "./annotations/update-annotation";
 export { flattenAnnotation, flattenAnnotations } from "./annotations/flatten-annotations";
 export type {
   AddAttachmentOptions,
@@ -62,35 +59,41 @@ export {
   removeAttachment,
 } from "./document/attachments";
 export type { PdfInfo } from "./document/info";
+export { type InfoChanges, updateInfo } from "./document/update-info";
 export {
   getInfoEntry,
   type InfoEntry,
   getXmpProperties,
   setInfoEntry,
-  setXmpProperties,
+  updateXmpProperties,
 } from "./document/info-entries";
-export type { PropertySet } from "./document/xmp";
+export type { PropertySet, XmpValue } from "./document/xmp";
 export { flattenLayers, type FlattenLayersOptions } from "./document/flatten-layers";
 export {
   addLayer,
   getLayer,
   getLayers,
   type AddLayerOptions,
+  type LayerChanges,
   type PdfLayer,
+  updateLayer,
 } from "./document/layers";
 export { type AreaOnPage, redact, type RedactOptions } from "./document/redact";
 export {
   addBookmark,
   type AddBookmarkOptions,
+  type BookmarkChanges,
   getBookmarks,
   type PdfBookmark,
   removeBookmark,
-  setBookmarkTarget,
+  updateBookmark,
 } from "./document/bookmarks";
 export type { PdfPage, Rotation } from "./document/page";
+export { type PageChanges, updatePage } from "./document/update-page";
 export type { PageLabels, PageLabelStyle } from "./document/page-labels";
 export { inch, mm, type PageSize, type PageSizeName } from "./document/page-size";
 export type { PdfDocument, Protection } from "./document/document";
+export { type PdfChanges, updatePdf } from "./document/update-pdf";
 export { createPdf, type CreatePdfOptions } from "./document/create";
 export { type LoadPdfOptions, loadPdf } from "./document/load";
 export {
@@ -117,7 +120,7 @@ export type {
   SubmitFormAction,
   SubmitFormat,
 } from "./forms/button-action";
-export { parseFdf } from "./forms/fdf";
+export { type FdfData, parseFdf } from "./forms/fdf";
 export type { FieldAlign } from "./forms/field-text";
 export type { FieldOption, PdfDropdown, PdfListBox } from "./forms/choice-fields";
 export type { FieldPlace, FieldStyle, FieldValue, PdfField } from "./forms/field";
@@ -131,7 +134,7 @@ export {
   addSignatureField,
   addTextField,
 } from "./forms/add-field";
-export { setButtonAction, setFieldStamp, setFieldStyle } from "./forms/field-look";
+export { type FieldChanges, type FieldType, updateField } from "./forms/update-field";
 export {
   addFieldPlace,
   type AddFieldPlaceOptions,
@@ -234,6 +237,7 @@ export {
   type TableColumn,
   type TableLayout,
   type TableLine,
+  type TableLineStyle,
   type DrawTableOptions,
   type PlacedTable,
   type TableRest,

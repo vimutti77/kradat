@@ -34,6 +34,8 @@ import {
   setTargetStandards,
   sign,
   unprotectPdf,
+  updateInfo,
+  updatePdf,
 } from "kradat";
 
 /** @param {(name: string) => Promise<Uint8Array | ArrayBuffer>} load Gives the bytes of a file */
@@ -46,7 +48,7 @@ export async function run(load) {
   const pdf = createPdf({ plugins });
   const page = addPage(pdf);
 
-  pdf.info.title = "Water bill";
+  updateInfo(pdf, { title: "Water bill" });
   drawImage(page, { image: logo, x: 40, y: 20 }, { width: 20 });
   drawText(page, { text: "Invoice INV-001", x: 40, y: 60 }, { font: "Helvetica-Bold" });
 
@@ -89,8 +91,8 @@ export async function run(load) {
   const attachment = getAttachment(merged, "bill.xml")?.data ?? new Uint8Array(0);
   const archive = createPdf({ tagged: true });
 
-  archive.info.title = "Invoice";
-  archive.language = "en";
+  updateInfo(archive, { title: "Invoice" });
+  updatePdf(archive, { language: "en" });
   setTargetStandards(archive, ["PDF/A-3a", "PDF/UA-1"]);
   drawText(addPage(archive), { text: "Invoice", x: 40, y: 40 }, { font });
 

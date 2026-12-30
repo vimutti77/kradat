@@ -5,10 +5,28 @@ import { type Box, Matrix, toPoint } from "../graphics/matrix";
 import { reportError, reportWarning } from "../graphics/report";
 import type { FontChoice } from "../graphics/text-layout";
 import { checkPlace, fitOf } from "../graphics/values";
-import { PdfError } from "../syntax/errors";
+import { PdfError, type Reporter, reportValue, whatIs } from "../syntax/errors";
 import { optionsOf } from "../syntax/options";
 import { Painter } from "./draw";
 import { loadSvg, Svg } from "./svg-file";
+
+type NamedFonts = NonNullable<DrawSvgOptions["fonts"]>;
+
+/** The fonts without what is none. `optionsOf()` is not for them: files can call a font as an option is called */
+const namedFonts = (fonts: NamedFonts, reporter: Reporter): NamedFonts =>
+  Object.fromEntries(
+    Object.entries(fonts).filter(([name, font]: [string, unknown]) => {
+      if (font === null || font === "") {
+        reportValue(
+          reporter,
+          `The font "${name}" cannot be ${whatIs(font)}`,
+          ". It is as without it",
+        );
+      }
+
+      return font !== null && font !== "" && font !== undefined;
+    }),
+  );
 
 /** An SVG file, and where to draw it. */
 export interface PlacedSvg extends Place {
@@ -22,7 +40,10 @@ export interface DrawSvgOptions extends PictureOptions {
    * Without it, that is one of the fonts that every PDF viewer has
    */
   font?: FontChoice | readonly FontChoice[];
-  /** Fonts by the names that the file has for them, such as `{ Inter: regular, "Inter bold": bold }` */
+  /**
+   * Fonts by the names that the file has for them, such as `{ Inter: regular, "Inter bold": bold }`. Texts in all others
+   * have the `font`, and without it, all texts do
+   */
   fonts?: Readonly<Record<string, FontChoice | readonly FontChoice[]>>;
   /** For `currentColor`, which many icons have. Defaults to black */
   color?: Color;
@@ -33,10 +54,10 @@ export interface DrawSvgOptions extends PictureOptions {
  * Gives the box that it takes. A file that cannot be read is left out in production, as with
  * `drawImage()`. For parts that cannot be drawn, such as shadows, there is a warning.
  *
- * @param canvas A page, a stamp, or what `drawGroup()` gives
+ * @param canvas A page, a stamp, or what the function for `drawGroup()` gets
  *
  * @example
- * drawSvg(page, { svg: logo, x: 40, y: 40 }, { width: 120 });
+ * k.drawSvg(page, { svg: svgFile, x: 40, y: 40 }, { width: 120 });
  */
 export function drawSvg(canvas: Canvas, svg: PlacedSvg, options: DrawSvgOptions = {}): Box {
   options = optionsOf(options, canvas.context);
@@ -80,7 +101,7 @@ export function drawSvg(canvas: Canvas, svg: PlacedSvg, options: DrawSvgOptions 
     },
     group => {
       const { size } = file;
-      const transform = Matrix.scale(box.width / size.width, box.height / size.height).then(
+      const transform = Matrix.scale(box.width / size.width, box.height / size.height).andThen(
         Matrix.translate(box.x - x, box.y - y),
       );
 
@@ -88,7 +109,7 @@ export function drawSvg(canvas: Canvas, svg: PlacedSvg, options: DrawSvgOptions 
         const painter = new Painter(
           canvas,
           file,
-          { color, fonts: { usual: font, named: optionsOf(fonts, canvas.context) } },
+          { color, fonts: { usual: font, named: namedFonts(fonts, canvas.context) } },
           leftOut,
         );
 

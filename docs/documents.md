@@ -16,8 +16,8 @@ import * as k from "kradat";
 
 const pdf = k.loadPdf(file);
 
-pdf.info.title = "Water bill";
-pdf.language = "en";
+k.updateInfo(pdf, { title: "Water bill" });
+k.updatePdf(pdf, { language: "en" });
 
 const bytes = k.savePdf(pdf);
 ```
@@ -45,7 +45,7 @@ k.addPage(pdf, { size: { width: k.mm(80), height: k.mm(200) }, at: 0 });
 
 k.movePage(pdf, { page: pdf.pages[0], to: 2 });
 k.removePage(pdf, pdf.pages[1]);
-pdf.pages[0].rotation = 90;
+k.updatePage(pdf.pages[0], { rotation: 90 });
 ```
 
 All measures are in points of 1/72 inch. `mm()` and `inch()` turn others into them.
@@ -66,11 +66,13 @@ for (let i = 0; i < 8; i++) {
   k.addPage(pdf);
 }
 
-pdf.pageLabels = [
-  { from: 0, style: "LowerRoman" }, // i, ii, iii
-  { from: 3 }, // 1, 2, 3
-  { from: 6, prefix: "A-" }, // A-1, A-2
-];
+k.updatePdf(pdf, {
+  pageLabels: [
+    { from: 0, style: "LowerRoman" }, // i, ii, iii
+    { from: 3 }, // 1, 2, 3
+    { from: 6, prefix: "A-" }, // A-1, A-2
+  ],
+});
 
 pdf.pages.map(page => page.label); // ["i", "ii", "iii", "1", "2", "3", "A-1", "A-2"]
 ```
@@ -85,7 +87,9 @@ The pages have to exist. If you do not know how many there will be, start each p
 const pdf = k.loadPdf(file);
 const first = k.addPage(pdf);
 
-pdf.pageLabels = [...pdf.pageLabels, { from: pdf.pages.indexOf(first), prefix: "B-" }]; // …, B-1
+k.updatePdf(pdf, {
+  pageLabels: [...pdf.pageLabels, { from: pdf.pages.indexOf(first), prefix: "B-" }],
+}); // …, B-1
 ```
 
 When you add a page, all others keep their numbers, because these can be printed on them. The new page goes on from the one
@@ -94,7 +98,7 @@ in front of it. With `shiftPageLabels`, it takes the number of the page that was
 ```ts
 const pdf = k.loadPdf(file);
 
-pdf.pageLabels = [{ from: 0, style: "LowerRoman" }, { from: 1 }]; // i, 1, 2
+k.updatePdf(pdf, { pageLabels: [{ from: 0, style: "LowerRoman" }, { from: 1 }] }); // i, 1, 2
 
 k.addPage(pdf, { at: 1 }); // i, ii, 1, 2
 k.addPage(pdf, { at: 3, shiftPageLabels: true }); // i, ii, 1, 2, 3
@@ -111,10 +115,12 @@ const pdf = k.loadPdf(file);
 
 k.addPage(pdf, { at: 0 });
 
-pdf.pageLabels = [
-  { from: 0, style: "None", prefix: "Cover" },
-  { from: 1, style: "LowerRoman" }, // i, ii, iii, …
-];
+k.updatePdf(pdf, {
+  pageLabels: [
+    { from: 0, style: "None", prefix: "Cover" },
+    { from: 1, style: "LowerRoman" }, // i, ii, iii, …
+  ],
+});
 ```
 
 Pages of another document keep the numbers that they had there, if one of the two documents has others than
@@ -123,7 +129,7 @@ Pages of another document keep the numbers that they had there, if one of the tw
 ```ts
 const book = k.loadPdf(file);
 
-book.pageLabels = [{ from: 0, style: "LowerRoman" }, { from: 1 }]; // i, 1, 2
+k.updatePdf(book, { pageLabels: [{ from: 0, style: "LowerRoman" }, { from: 1 }] }); // i, 1, 2
 
 k.mergePdfs([book, otherFile]); // i, 1, 2, 1, 2, …
 k.mergePdfs([book, otherFile], { continuePageLabels: true }); // i, 1, 2, 3, 4, …
@@ -144,12 +150,15 @@ const { pages, renamedFields } = k.addPagesFrom(pdf, k.loadPdf(file), { pages: [
 const part = k.extractPages(pdf, [0]);
 ```
 
+A page can be there twice, as with `[0, 1, 0]`. The number of a page that does not exist is an error, also in production.
+
 What comes along with the pages:
 
-- Links, comments, form fields, layers, and the bookmarks that lead to the pages
+- Links, comments, form fields, layers, and the bookmarks that lead to the pages. If a link leads to a page that is left out,
+  nothing happens with a click on it, and there is a warning
 - [Tags](accessibility.md#merge-and-split) for screen readers, except with `keepTags: false`
-- Attachments, if you take all pages
-- Not [signatures](signatures.md): they are only valid in the document that was signed
+- Attachments, if you take all pages, in any order. Otherwise they stay behind, and there is a warning
+- Not [signatures](signatures.md): they are only valid in the document that was signed. There is a warning for that, too
 
 Pictures and fonts that are the same in several of the documents, such as a logo, are in the file only once. This also makes a
 single file smaller if a program has put the same picture into it for each page: `mergePdfs([file])` has it only once. But
@@ -188,9 +197,10 @@ copy.protection; // { permissions: { copy: false, … }, isOwner: false }
 
 `unprotectPdf()` takes the protection away.
 
-If a password is empty, everyone can open the document. So it is an error, also in production, if a password is there but
+If a password is empty, everyone can open the document. So it is an error, also in production, if the `userPassword` is there but
 has no value, such as `userPassword: process.env.PDF_PASSWORD` without that setting, or if neither a password nor the
-`permissions` keep anybody from anything. To let everyone open it, leave the `userPassword` out.
+`permissions` keep anybody from anything. To let everyone open it, leave the `userPassword` out. Without an `ownerPassword`,
+nobody has one.
 
 Only the user password keeps people from reading a document. Permissions are a request to viewers, and
 not all of them respect it.
@@ -239,8 +249,11 @@ This is gone from the file for good:
 - Text that nobody sees, such as the one that a scanner puts behind its picture, and what is in hidden layers.
 - What other programs keep in the file: small pictures of its pages, the original of the program that made it, and the
   second version that some forms have for old programs (XFA).
-- Lines and shapes, and the pixels of pictures. The rest of a picture stays as sharp as it is.
-- Comments and links in the area, and the words that [tags](accessibility.md) have for it.
+- The part of a line or a shape that is in the area, if it begins, ends or has a corner there. What only goes through the area
+  stays whole, because it tells nothing about what was there.
+- The pixels of pictures. The rest of a picture stays as sharp as it is.
+- Comments and links in the area, and the words that [tags](accessibility.md) have for it. One that only touches the edge of the
+  area stays, because the box of a comment is a little larger than what it shows.
 - Form fields, as a whole: also their other places, because these have the same value.
 
 Look at the result before you send it to somebody, and think of these:
@@ -286,7 +299,7 @@ for (const page of checked.pages) {
     .getAnnotations(page)
     .filter(({ type, contents }) => type === "Redact" || contents === "Remove this");
 
-  k.redact(pdf, marks, { text: "[Number]" });
+  k.redact(checked, marks, { text: "[Number]" });
 }
 ```
 
@@ -298,34 +311,35 @@ is full, or has a drawing of its own for it: `redact()` writes the text once, an
 ## Bookmarks
 
 ```ts try=bill
-const chapter = k.addBookmark(pdf, "Chapter 1", { page: pdf.pages[0] });
+const chapter = k.addBookmark(pdf, "Chapter 1", { target: { page: pdf.pages[0] } });
 
-k.addBookmark(chapter, "Section 1.1", { page: pdf.pages[0], y: 300 });
-k.addBookmark(chapter, "Website", { url: "https://example.com" });
+k.addBookmark(chapter, "Section 1.1", { target: { page: pdf.pages[0], y: 300 } });
+k.addBookmark(chapter, "Website", { target: { url: "https://example.com" } });
 
 for (const bookmark of k.getBookmarks(pdf)) {
-  console.log(bookmark.title, bookmark.destination?.page, bookmark.children.length);
+  console.log(bookmark.title, bookmark.target?.page, bookmark.children.length);
 }
 ```
 
-The `title`, `bold`, `italic`, `color` and `open` of a bookmark can be changed, and `setBookmarkTarget()` lets it lead to
-somewhere else:
+`updateBookmark()` changes the `title`, `target`, `bold`, `italic`, `color` and `open` of a bookmark. With `null` as its
+`target`, it leads to nowhere:
 
 ```ts
-const bookmark = k.addBookmark(pdf, "Chapter 2", { page: pdf.pages[0] });
+const bookmark = k.addBookmark(pdf, "Chapter 2", { target: { page: pdf.pages[0] } });
 
-bookmark.bold = true;
-k.setBookmarkTarget(bookmark, { page: pdf.pages[0], y: 100 });
+k.updateBookmark(bookmark, { bold: true, target: { page: pdf.pages[0], y: 100 } });
 ```
 
-Bookmarks and [links](annotations.md#add-links) can also say how much of the page to show. `zoom: 1.5` is 150%, and with `fit`,
-the viewer zooms until something fits into its window:
+Bookmarks and [links](annotations.md#add-links) can also say how much of the page to show. `zoom: 1.5` is 150%. With `fit`
+in place of it, the viewer zooms until something fits into its window:
 
 ```ts
 const [page] = pdf.pages;
 
-k.addBookmark(pdf, "Overview", { page, fit: "Fit" });
-k.addBookmark(pdf, "Map", { page, fit: "FitR", x: 40, y: 200, width: 300, height: 200 });
+k.addBookmark(pdf, "Overview", { target: { page, fit: "Fit" } });
+k.addBookmark(pdf, "Map", {
+  target: { page, fit: "FitR", x: 40, y: 200, width: 300, height: 200 },
+});
 ```
 
 | `fit`                          | What fits into the window                                     |
@@ -335,6 +349,8 @@ k.addBookmark(pdf, "Map", { page, fit: "FitR", x: 40, y: 200, width: 300, height
 | `"FitV"`                       | Its height, with `x` at the left edge                         |
 | `"FitR"`                       | The area of `x`, `y`, `width` and `height`                    |
 | `"FitB"`, `"FitBH"`, `"FitBV"` | As the first three, but without the empty margins of the page |
+
+If a page is turned by 90 or 270 degrees, files cannot say a `y` with `FitH`, or an `x` with `FitV`.
 
 ## Attachments
 
@@ -430,7 +446,8 @@ can be different from what you expect, such as a shadow in an SVG file that Krad
 drawings on a page that was removed, which only [`drawPage()`](drawing.md#watermarks-logos-and-other-stamps) can still show.
 These are warnings while you develop as well, and never go to `onError`. Without `onWarning`, all warnings go to the console.
 
-`createPdf()`, `mergePdfs()` and `extractPages()` have the same options.
+`createPdf()`, `mergePdfs()` and `extractPages()` have the same options. What `extractPages()` gives goes on with those of the
+document that the pages come from, if you do not say something else.
 
 Many values come from data, such as the color of a customer, or a photo that someone uploaded. This is what takes the place
 of one that cannot be:
@@ -451,22 +468,25 @@ of one that cannot be:
 | An image or an [SVG file](drawing.md#svg-files) that is damaged     | An empty space                         |
 | The size of a [pattern](drawing.md#patterns)                        | An area without it                     |
 | A position that is no number, or a shape without enough points      | It is left out                         |
-| Numbers for a page that does not exist, or for the same one twice   | They are left out                      |
+| `pdf.pageLabels` from a page that does not exist, or two from one   | They are left out                      |
 | The `size` of a new page                                            | `a4`                                   |
-| The `rotation` of a page, or a box such as its `cropBox`            | It stays as it was                     |
+| The `rotation` of a page                                            | It stays as it was                     |
+| A box such as the `cropBox`, also without an area or off the paper  | It stays as it was                     |
+| A `text` and a `stamp` for the same button                          | Both stay as they were                 |
 | The size of the text in a form field                                | As without it                          |
 | What a button does                                                  | Nothing, or what it did before         |
 | A comment or a link on a page that was removed                      | It is left out                         |
+| A change to a field, a bookmark or a comment that was removed       | Nobody will see it                     |
 | A link or a bookmark that leads to a page that was removed          | As without the page                    |
 | A bookmark below one that was removed                               | It is not in the document either       |
 | The name of a new field or attachment, if it is taken               | One with a number, such as `a (2).txt` |
 | `null`, or an empty text where no text belongs, such as `link: ""`  | As without it                          |
-| A text to write that is none, such as `null` or a number            | None, or the number as a text          |
-| A property such as `pdf.info.title`                                 | It stays as it was                     |
+| A text that is none, such as a number, `null` or `NaN`              | The number as a text, or none          |
+| A property such as `pdf.info.title`, or one of the XMP metadata     | It stays as it was                     |
 
 Only `undefined` means that something is not given. Data from a database often has `null` instead, so write
 `color: customer.color ?? undefined` if that is no mistake. Cells of tables and the values of `fillForm()` can be `null`, and are
-empty then.
+empty then. In the [functions with `update`](api.md#change-what-is-there), it takes something away. A text is no number, and not `true` or `false` either: `width: "200"` and `bold: "false"` are as without them.
 
 In a part of a text, or in a cell of a table, it is as in what is around it: a part with the color `#red` has that of the
 whole text, and a cell that of its column or of the table.

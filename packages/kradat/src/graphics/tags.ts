@@ -94,7 +94,10 @@ export interface TagDetails {
 export type Tag = TagName | "Artifact" | TagDetails | PdfTag;
 
 export interface TaggedOptions {
-  /** What it is for screen readers. Only documents with tags have that */
+  /**
+   * What it is for screen readers. Without it, a text is a paragraph, and a picture is one that has to have an `alt`. Lines
+   * and areas are decoration. Only documents with tags have that
+   */
   tag?: Tag;
   /**
    * What a picture shows, in words. With an empty text, it is decoration, which screen readers leave
@@ -700,6 +703,14 @@ export class TagTree implements Pending {
 
   /** Make sure that a tag belongs to this document. */
   own(tag: PdfTag): PdfTag {
+    // Drawings can have the name of one as well, but links and comments cannot
+    if (!(tag instanceof PdfTag)) {
+      throw new PdfError(
+        "invalid-use",
+        `The tag has to be one of addTag(), and cannot be ${whatIs(tag)}`,
+      );
+    }
+
     if (tag.tree !== this) {
       throw new PdfError("foreign-object", "The tag belongs to another document");
     }

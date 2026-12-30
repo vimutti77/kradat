@@ -1,7 +1,7 @@
 import { addLink } from "../annotations/add-link";
-import type { PdfAnnotation } from "../annotations/annotation";
+import type { AnyAnnotation } from "../annotations/annotation";
 import { Canvas, type DrawingTarget, type PlacedLink } from "../graphics/canvas";
-import { type Box, boxFromArray, boxToArray, intersect, Matrix, toBox } from "../graphics/matrix";
+import { type Box, boxFromArray, intersect, Matrix } from "../graphics/matrix";
 import type { WalkOptions } from "../graphics/walk-content";
 import { PdfError, type Reporter, reportValue } from "../syntax/errors";
 import { PdfDict, PdfName, type PdfRef } from "../syntax/values";
@@ -15,8 +15,6 @@ import type { PageEntry } from "./page-tree";
 
 /** How far viewers turn a page, clockwise, in degrees. */
 export type Rotation = 0 | 90 | 180 | 270;
-
-const AS_BEFORE = ". It stays as it was";
 
 /** Whether viewers can turn a page by so much (Table 30). Others show it in ways of their own. */
 export function isRotation(degrees: number, reporter: Reporter, outcome: string): boolean {
@@ -46,8 +44,8 @@ export class PdfPage extends Canvas {
   content: PageContent | undefined;
   private back: Canvas | undefined;
   /** @internal The annotations as callers have them, so that each is always the same object */
-  readonly known = new WeakMap<PdfDict, PdfAnnotation>();
-  /** Whether somebody heard that nobody sees what is drawn on it */
+  readonly known = new WeakMap<PdfDict, AnyAnnotation>();
+  /** Whether somebody heard that it is not in the document anymore */
   private isTold = false;
   /** @internal This page as an object in documents that it was drawn in */
   forms = new WeakMap<DocumentContext, { ref: PdfRef; revision: number }>();
@@ -101,12 +99,6 @@ export class PdfPage extends Canvas {
     return ([0, 90, 180, 270] as const)[turns];
   }
 
-  set rotation(degrees: Rotation) {
-    if (isRotation(degrees, this.context, AS_BEFORE)) {
-      this.dict.set("Rotate", degrees);
-    }
-  }
-
   /** The sheet that the page is printed on. */
   get mediaBox(): Readonly<Box> {
     const box = boxFromArray(this.attribute("MediaBox").numbers("MediaBox"));
@@ -121,10 +113,6 @@ export class PdfPage extends Canvas {
     return { x: 0, y: 0, width, height };
   }
 
-  set mediaBox(box: Box) {
-    this.setBox("MediaBox", box);
-  }
-
   /** The part that viewers show. */
   get cropBox(): Readonly<Box> {
     const box = boxFromArray(this.attribute("CropBox").numbers("CropBox"));
@@ -132,17 +120,9 @@ export class PdfPage extends Canvas {
     return (box && intersect(box, this.mediaBox)) ?? this.mediaBox;
   }
 
-  set cropBox(box: Box) {
-    this.setBox("CropBox", box);
-  }
-
   /** What to print, with a margin for cutting. */
   get bleedBox(): Readonly<Box> {
     return boxFromArray(this.dict.numbers("BleedBox")) ?? this.cropBox;
-  }
-
-  set bleedBox(box: Box) {
-    this.setBox("BleedBox", box);
   }
 
   /** The size after cutting. */
@@ -150,17 +130,9 @@ export class PdfPage extends Canvas {
     return boxFromArray(this.dict.numbers("TrimBox")) ?? this.cropBox;
   }
 
-  set trimBox(box: Box) {
-    this.setBox("TrimBox", box);
-  }
-
   /** The part with content that matters. */
   get artBox(): Readonly<Box> {
     return boxFromArray(this.dict.numbers("ArtBox")) ?? this.cropBox;
-  }
-
-  set artBox(box: Box) {
-    this.setBox("ArtBox", box);
   }
 
   /** Turns positions on the page into the coordinates of the PDF file. */
@@ -244,8 +216,11 @@ export class PdfPage extends Canvas {
   /** @internal */
   targetOn(side: "front" | "back"): DrawingTarget {
     if (this.isRemoved) {
-      this.tellRemoved();
+      // Tags lead to pages of the document, and would stay without what they are for
+      this.context.tags?.removed();
     }
+
+    this.checkThere();
 
     return (this.content ??= new PageContent(this.entry, this.context)).target(side, this.matrix);
   }
@@ -256,19 +231,17 @@ export class PdfPage extends Canvas {
     this.forms = new WeakMap();
   }
 
-  /** This can be meant so: `drawPage()` draws it on other pages, with what is drawn on it now. */
-  private tellRemoved(): void {
-    const { context } = this;
-
-    // Tags lead to pages of the document, and would stay without what they are for
-    context.tags?.removed();
-
-    if (!this.isTold) {
+  /**
+   * @internal Tell once that a change is not in the document, because the page was removed. This can be meant so:
+   * `drawPage()` draws it on other pages, with what is changed and drawn now.
+   */
+  checkThere(): void {
+    if (this.isRemoved && !this.isTold) {
       const message =
-        "The page is not in the document anymore, so what is drawn on it is only where drawPage() draws the page";
+        "The page is not in the document anymore, so changes to it are only seen where drawPage() draws the page";
 
       this.isTold = true;
-      context.warn(new PdfError("invalid-use", message), [message]);
+      this.context.warn(new PdfError("invalid-use", message), [message]);
     }
   }
 
@@ -284,21 +257,6 @@ export class PdfPage extends Canvas {
     const [width, height] = [cropBox.width * unit, cropBox.height * unit];
 
     return this.rotation % 180 === 0 ? { width, height } : { width: height, height: width };
-  }
-
-  /** No document can be saved with numbers that are none. */
-  private setBox(key: string, box: Box): void {
-    const { x, y, width, height } = toBox(box);
-
-    if ([x, y, width, height].every(value => Number.isFinite(value))) {
-      this.dict.set(key, boxToArray(box));
-    } else {
-      reportValue(
-        this.context,
-        `The ${key} of a page cannot be ${width} × ${height} at ${x}, ${y}`,
-        AS_BEFORE,
-      );
-    }
   }
 
   /** The dictionary that has an entry: that of the page, or what it takes from above. */

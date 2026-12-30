@@ -1,7 +1,6 @@
 import { DocumentFonts } from "../fonts/document-font";
-import { type PdfPlugin, PluginSet } from "../plugins/plugins";
+import { type PdfPlugin, PluginSet, pluginsOf } from "../plugins/plugins";
 import { isDevelopment, type PdfError } from "../syntax/errors";
-import { optionsOf } from "../syntax/options";
 import type { ObjectStore } from "../syntax/store";
 import type { PdfDict } from "../syntax/values";
 import { DrawingStates } from "./content";
@@ -51,15 +50,18 @@ export class DrawingContext implements TextContext, TagContext {
 
   constructor(
     readonly objects: ObjectStore,
-    { plugins, onError, onWarning, autoTag = true, linkStyle }: ContextOptions = {},
+    /** What the caller has said, for documents that are made of this one */
+    readonly given: ContextOptions = {},
   ) {
+    const { plugins, onError, onWarning, autoTag = true, linkStyle } = given;
+
     this.fonts = new DocumentFonts(objects);
     this.images = new DocumentImages(objects);
     this.states = new DrawingStates(objects);
     this.gradients = new DocumentGradients(this);
     this.onError = onError;
     this.onWarning = onWarning;
-    this.plugins = new PluginSet(plugins?.map(plugin => optionsOf(plugin, this)));
+    this.plugins = new PluginSet(plugins && pluginsOf(plugins, this));
     this.autoTag = autoTag;
     this.linkStyle = linkStyleOf(linkStyle, this);
   }

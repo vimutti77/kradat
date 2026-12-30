@@ -39,10 +39,10 @@ import {
   redact,
   saveImage,
   savePdf,
-  setButtonAction,
-  setFieldStyle,
   setFormFonts,
   sign,
+  updateField,
+  updatePdf,
 } from "kradat";
 import { readFileSync } from "node:fs";
 import { deflateSync } from "node:zlib";
@@ -70,7 +70,7 @@ const taggedPage = (): PdfPage => addPage(createPdf({ tagged: true }));
 /** Production goes on without them */
 const GOES_ON: Record<string, Try | Record<string, Try>> = {
   "PageLabels.style": (_, pdf, style) => {
-    pdf.pageLabels = [{ from: 0, style }];
+    updatePdf(pdf, { pageLabels: [{ from: 0, style }] });
   },
   "AddPageOptions.size": (_, pdf, size) => addPage(pdf, { size }),
   "AddAttachmentOptions.relationship": (_, pdf, relationship) =>
@@ -94,7 +94,7 @@ const GOES_ON: Record<string, Try | Record<string, Try>> = {
   "Destination.fit": {
     "of a link": (page, _, fit) =>
       drawText(page, { text: [{ text: "a", link: { page, fit } }], x: 0, y: 0 }),
-    "of a bookmark": (page, pdf, fit) => addBookmark(pdf, "a", { page, fit }),
+    "of a bookmark": (page, pdf, fit) => addBookmark(pdf, "a", { target: { page, fit } }),
   },
   "DrawOptions.blend": {
     "of a drawing": (page, _, blend) => drawRectangle(page, BOX, { blend }),
@@ -102,16 +102,16 @@ const GOES_ON: Record<string, Try | Record<string, Try>> = {
     "of a group that is mixed": (page, _, blend) =>
       drawGroup(page, { blend, opacity: 0.5 }, () => drawRectangle(page, BOX)),
   },
-  "FieldStyle.align": {
-    "of a new field": (page, pdf, align) =>
-      addTextField(pdf, { name: "a", page, ...BOX }, { align }),
-    "of a field": (page, pdf, align) =>
-      setFieldStyle(addTextField(pdf, { name: "a", page, ...BOX }), { align }),
-  },
+  "FieldStyle.align": (page, pdf, align) =>
+    addTextField(pdf, { name: "a", page, ...BOX }, { align }),
+  "FieldChanges.align": (page, pdf, align) =>
+    updateField(addTextField(pdf, { name: "a", page, ...BOX }), { align }),
+  "FieldChanges.font": (page, pdf, font) =>
+    updateField(addTextField(pdf, { name: "a", page, ...BOX }), { font }),
+  "FieldChanges.fontSize": (page, pdf, fontSize) =>
+    updateField(addTextField(pdf, { name: "a", page, ...BOX }), { fontSize }),
   "FieldStyle.font": {
     "of a new field": (page, pdf, font) => addTextField(pdf, { name: "a", page, ...BOX }, { font }),
-    "of a field": (page, pdf, font) =>
-      setFieldStyle(addTextField(pdf, { name: "a", page, ...BOX }), { font }),
     "of a form": (_, pdf, font) => setFormFonts(pdf, [font]),
   },
   "AddFieldPlaceOptions.align": (page, pdf, align) =>
@@ -140,8 +140,8 @@ const GOES_ON: Record<string, Try | Record<string, Try>> = {
   "AddMarkupOptions.style": (page, _, style) => addMarkup(page, BOX, { style }),
   "DrawPathOptions.fillRule": (page, _, fillRule) =>
     drawPath(page, "M 0 0 H 9 V 9 Z", { fillRule }),
-  "PdfDocument.direction": (_, pdf, word) => {
-    pdf.direction = word;
+  "PdfChanges.direction": (_, pdf, word) => {
+    updatePdf(pdf, { direction: word });
   },
   "PictureOptions.fit": {
     "of an image": (page, _, fit) => drawImage(page, { image: PICTURE, ...AT }, { ...SIZE, fit }),
@@ -173,7 +173,7 @@ const GOES_ON: Record<string, Try | Record<string, Try>> = {
     "of a new button": (page, pdf, type) =>
       addButton(pdf, { name: "a", page, ...BOX }, { action: { type, url: "https://example.com" } }),
     "of a button": (page, pdf, type) =>
-      setButtonAction(addButton(pdf, { name: "a", page, ...BOX }), { type }),
+      updateField(addButton(pdf, { name: "a", page, ...BOX }), { action: { type } }),
   },
   "DrawSvgOptions.font": (page, _, font) =>
     drawSvg(
@@ -241,12 +241,6 @@ const STOPS: Record<string, Try> = {
 /** They have the same check as the type of another action */
 const SAME = ["PrintAction.type", "ResetFormAction.type"];
 
-/** Only Kradat chooses the word, and callers read it */
-const RESULTS = [
-  ...["SignatureCheck.allowedChanges", "SignatureCheck.type", "TimestampCheck.problems"],
-  ...["TimestampCheck.revocation", "TimestampCheck.trustProblem"],
-];
-
 /** The file that a call makes, without what differs each time */
 function fileOf(use: Try, word: string | undefined): string {
   // Documents and comments say when they were made, and a second can end between two of them
@@ -267,9 +261,9 @@ function fileOf(use: Try, word: string | undefined): string {
 
 const signer = () => loadP12(readFileSync("packages/kradat/fixtures/signatures/rsa.p12"), "secret");
 
-/** All options and properties for which a caller chooses a word. */
+/** All options for which a caller chooses a word. */
 function placesOfWords(): string[] {
-  const { known, setters, types } = readTypes();
+  const { known, types } = readTypes();
   const places = new Set<string>();
   const seen = new Set<string>();
 
@@ -313,14 +307,6 @@ function placesOfWords(): string[] {
 
   known.forEach(({ name }) => visit(name));
 
-  for (const { name, type } of setters) {
-    visit(type);
-
-    if (hasWords(type)) {
-      places.add(name);
-    }
-  }
-
   return [...places].toSorted();
 }
 
@@ -346,7 +332,7 @@ describe("options with words", () => {
       name => !name.includes("("),
     );
 
-    expect([...tried, ...SAME, ...RESULTS].toSorted()).toEqual(placesOfWords());
+    expect([...tried, ...SAME].toSorted()).toEqual(placesOfWords());
   });
 
   for (const [name, tries] of Object.entries(GOES_ON)) {

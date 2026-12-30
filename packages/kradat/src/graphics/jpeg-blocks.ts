@@ -597,7 +597,11 @@ class ScanReader {
 /** What is written: a code of a table, and bits after it */
 type Emit = (table: number, symbol: number, size: number, value: number) => void;
 
-export function writeBlocks({ frame, tables, kept }: Omit<JpegBlocks, "isWhole">): Uint8Array {
+export function writeBlocks({
+  frame,
+  tables,
+  kept,
+}: Omit<JpegBlocks, "isWhole">): Uint8Array<ArrayBuffer> {
   const { width, height, components } = frame;
   const out = new ByteBuffer();
   const segment = (marker: number, ...data: number[]) =>

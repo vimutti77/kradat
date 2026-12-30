@@ -15,6 +15,7 @@ import { addPage } from "./pages";
 import { protectPdf } from "./protect";
 import { savePdf } from "./save";
 import { saveSignedPdf, type SaveSignedPdfOptions, type SignatureParts } from "./save-signed";
+import { updateInfo } from "./update-info";
 
 const ENTRIES = {
   Filter: PdfName.of("Adobe.PPKLite"),
@@ -103,7 +104,7 @@ describe("saveSigned", () => {
 
     expect(savePdf(pdf)).toEqual(first);
 
-    pdf.info.title = "Later";
+    updateInfo(pdf, { title: "Later" });
 
     const later = savePdf(pdf);
 
@@ -128,7 +129,7 @@ describe("saveSigned", () => {
 
     const { file } = await sign(pdf);
 
-    pdf.info.title = "Later";
+    updateInfo(pdf, { title: "Later" });
 
     expect(idOf(savePdf(pdf))).toBe(idOf(file));
   });
@@ -156,7 +157,7 @@ describe("saveSigned", () => {
         entries: { ...ENTRIES, Reason: PdfString.ofText("Agreed") },
       });
 
-      pdf.info.title = "Later";
+      updateInfo(pdf, { title: "Later" });
 
       const later = loadPdf(savePdf(pdf), { password: "secret" });
       const signature = getSignatureField(later, "Signature1").signature;
@@ -187,6 +188,7 @@ describe("saveSigned", () => {
     const { file } = await sign(pdf, { field: "seller" });
     const signed = loadPdf(file);
 
+    expect(field.isSigned).toBe(true);
     expect(field.signature).toBeInstanceOf(PdfDict);
     expect(getFields(signed).map(({ name }) => name)).toEqual(["buyer", "seller"]);
     expect(getSignatureField(signed, "buyer").places[0].box.width).toBe(80);
@@ -318,6 +320,20 @@ describe("saveSigned", () => {
 
     protectPdf(changed, { userPassword: "secret" });
     expect((await failure(sign(changed))).message).toContain("would break the signatures");
+  });
+
+  // Nobody heard that viewers show the signature as broken after that
+  it("is not valid anymore if all of the file is written anew", async () => {
+    const told: string[] = [];
+    const { file } = await sign(load());
+    const pdf = loadPdf(file, { onWarning: ({ message }) => told.push(message) });
+
+    savePdf(pdf);
+    expect(told).toEqual([]);
+    savePdf(pdf, { incremental: false });
+    expect(told).toEqual([
+      "The signatures of the document are not valid anymore, because all of it is written anew",
+    ]);
   });
 
   // Positions are counted from the header, and by some viewers from the start

@@ -6,12 +6,15 @@ import { drawText, layoutText } from "../graphics/draw-text";
 import type { Point } from "../graphics/matrix";
 import { type DictEntries, PdfDict, PdfName, PdfStream, type PdfValue } from "../syntax/values";
 import { extractText, findText } from "../text/extract-text";
+import { extractTextIn } from "../text/page-text";
 import { createPdf } from "./create";
-import { addLayer } from "./layers";
+import { addLayer, updateLayer } from "./layers";
 import { loadPdf } from "./load";
 import type { PdfPage } from "./page";
 import { addPage } from "./pages";
+import { redact } from "./redact";
 import { savePdf } from "./save";
+import { updatePage } from "./update-page";
 
 const name = (text: string): PdfName => PdfName.of(text);
 const dict = (entries: DictEntries): PdfDict => new PdfDict(entries);
@@ -298,10 +301,10 @@ describe("positions", () => {
   it("follow the rotation and the cropping of the page", () => {
     const page = pageOf(`BT /F 10 Tf ${at(10, 100, "word")} ${at(10, 180, "outside")} ET`);
 
-    page.cropBox = { x: 5, y: 50, width: 200, height: 100 };
+    updatePage(page, { cropBox: { x: 5, y: 50, width: 200, height: 100 } });
     expect(extractText(page).text).toBe("word");
     expect(extractText(page).lines[0].box.x).toBe(5);
-    page.rotation = 90;
+    updatePage(page, { rotation: 90 });
     expect(rounded([extractText(page).lines[0].quad[0]])[0][1]).toBe(5);
   });
 
@@ -794,7 +797,7 @@ describe("content", () => {
     );
 
     expect(extractText(page).text).toBe("on\nany\nend");
-    off.visible = true;
+    updateLayer(off, { visible: true });
     expect(extractText(page).text).toBe("on\noff\noff\nany\nall\nend\nform");
   });
 
@@ -936,7 +939,141 @@ describe("find()", () => {
     expect(match.quads).toHaveLength(2);
     expect(match.quads.map(([corner]) => corner.x)).toEqual([30, 10]);
     expect(findText(text, "America")).toHaveLength(1);
-    expect(findText(text, "Ameri-")).toHaveLength(0);
+    // Nobody can see if that hyphen is there only because the line ends
+    expect(findText(text, "Ameri-")).toHaveLength(1);
+  });
+
+  // They were not found, and nobody can see that: a name that has to go stayed in the document
+  describe("in words that go on in the next line", () => {
+    const linesOf = (...lines: string[]) => {
+      const chars = [...new Set(lines.join(""))].join("");
+
+      return read(lines.map((line, i) => at(10, 100 - 12 * i, line, chars)).join(" "), chars);
+    };
+    const countIn = (lines: readonly string[], ...queries: string[]) =>
+      queries.map(query => findText(linesOf(...lines), query).length);
+
+    it("finds them with and without the hyphen", () => {
+      expect(countIn(["a well-", "known fact"], "well-known", "wellknown", "well")).toEqual([
+        1, 1, 1,
+      ]);
+      expect(countIn(["a well\u00ad", "known fact"], "wellknown")).toEqual([1]);
+      expect(countIn(["for Jean-", "Paul in 2025-", "2026"], "Jean-Paul", "2025-2026")).toEqual([
+        1, 1,
+      ]);
+      // An uppercase letter begins a word, and numbers have no hyphen
+      expect(countIn(["for Jean-", "Paul in 2025-", "2026"], "JeanPaul", "20252026")).toEqual([
+        0, 0,
+      ]);
+      expect(findText(linesOf("a well-", "known fact"), "wellknown")[0].text).toBe("well-\nknown");
+    });
+
+    it("finds them in writing systems that have no hyphen", () => {
+      expect(countIn(["ไป กรุง", "เทพ นะ"], "กรุงเทพ", "กรุง เทพ")).toEqual([1, 1]);
+      expect(countIn(["在 東京都千", "代田区 丸"], "千代田区")).toEqual([1]);
+      expect(countIn(["중구 서울특", "별시 종로"], "서울특별시")).toEqual([1]);
+    });
+
+    it("finds addresses that go on behind a sign", () => {
+      expect(countIn(["see example.com/a/", "very/long"], "example.com/a/very/long")).toEqual([1]);
+    });
+
+    it("does not make one word of two", () => {
+      expect(countIn(["in the", "rapist"], "therapist", "the rapist")).toEqual([0, 1]);
+      expect(countIn(["a well-", "known fact"], "known", "well known")).toEqual([1, 0]);
+      expect(countIn(["Costs 3.", "50 came"], "3.50", "3. 50")).toEqual([0, 1]);
+      // Such as the numbers beside a chart, and the cells of a table
+      expect(
+        countIn(["20", "0", "Off", "Ice", "at 10:", "30 men"], "200", "office", "10:30"),
+      ).toEqual([0, 0, 0]);
+    });
+
+    // It cannot say that itself, so `redact()` left what the text for it would have taken out
+    it("finds them with a regular expression, too", () => {
+      const found = (lines: readonly string[], query: RegExp) =>
+        findText(linesOf(...lines), query).map(({ text }) => text);
+      const lines = ["Her id is 123-45-", "6789 or 987-65-4321, by", "Anna Muster-", "frau."];
+
+      expect(found(lines, /\d{3}-\d{2}-\d{4}/)).toEqual(["123-45-\n6789", "987-65-4321"]);
+      expect(found(lines, /anna musterfrau/i)).toEqual(["Anna Muster-\nfrau"]);
+      expect(found(["ไป กรุง", "เทพ นะ"], /กรุงเทพ/)).toEqual(["กรุง\nเทพ"]);
+    });
+
+    // Only the end of the line was found, or only what is behind it, and `redact()` left the other part
+    it("finds all of what a regular expression matches there", () => {
+      const found = (lines: readonly string[], query: RegExp) =>
+        findText(linesOf(...lines), query).map(({ text }) => text);
+
+      for (const [lines, query] of [
+        [["to anna@exam-", "ple.com"], /\S+@\S+/],
+        [["to anna.mus-", "terfrau@example.com"], /\S+@\S+/],
+        [["by Max Muster-", "mann"], /Max \w+/],
+        [["to DE12-3456-", "7890-12"], /[A-Z]{2}\d\d(-\d+)+/],
+        [["card 1234-", "5678-", "9012-3456"], /(?:\d{4}-?){2,4}/],
+        [["at 55-", "0199-123"], /[\d-]{4,}/],
+      ] as const) {
+        expect(found(lines, query)).toEqual([lines.join("\n").replace(/^\w+ /, "")]);
+      }
+
+      expect(found(["no INV-", "0012"], /(?<=INV-)\d+/)).toEqual(["0012"]);
+      // All of it is found, so nothing is found twice
+      expect(found(["one two-", "three four"], /\S+/)).toEqual(["one", "two-", "three", "four"]);
+      // Two that begin in one another, each in its own way to read the hyphen
+      expect(found(["a-b-", "cd-e"], /a-b-c|bcd-e/)).toEqual(["a-b-\nc", "b-\ncd-e"]);
+    });
+
+    // An expression took the hyphen out of numbers and names, and only an expression found Thai words with one
+    it("finds the same with a text and with a regular expression", () => {
+      const both = (lines: readonly string[], query: string) => [
+        ...countIn(lines, query),
+        findText(linesOf(...lines), new RegExp(query)).length,
+      ];
+
+      expect(both(["10-", "20"], "1020")).toEqual([0, 0]);
+      expect(both(["10-", "20"], "10-20")).toEqual([1, 1]);
+      expect(both(["for Jean-", "Paul"], "JeanPaul")).toEqual([0, 0]);
+      expect(both(["ไปประ-", "เทศไทย"], "ประเทศ")).toEqual([1, 1]);
+      // It has no lowercase letters, but hyphens
+      expect(both(["एक विद्या-", "लय है"], "विद्यालय")).toEqual([1, 1]);
+    });
+
+    it("finds the same as before with an expression that has found something there", () => {
+      const found = (lines: readonly string[], query: RegExp) =>
+        findText(linesOf(...lines), query).map(({ text }) => text);
+
+      expect(found(["a well-", "known fact"], /\w+/)).toEqual(["a", "well", "known", "fact"]);
+      expect(found(["a well-", "known fact"], /-$/m)).toEqual(["-"]);
+      expect(found(["a well-", "known fact"], /-\n/)).toHaveLength(1);
+      // Two lines of a form in Thai are not one word
+      expect(found(["ชื่อ มะลิ", "ที่อยู่ ตรัง"], /[ก-๙]+/)).toEqual([
+        "ชื่อ",
+        "มะลิ",
+        "ที่อยู่",
+        "ตรัง",
+      ]);
+      expect(found(["20", "0"], /\d+/)).toEqual(["20", "0"]);
+    });
+
+    it("can be a very long text", () => {
+      const words = "lorem ipsum ".repeat(1000).trim();
+      const pdf = createPdf();
+
+      drawText(
+        addPage(pdf, { size: { width: 600, height: 3000 } }),
+        { text: words, x: 0, y: 0 },
+        { width: 600 },
+      );
+      // A regular expression of it was too large for Node.js
+      expect(findText(pdf, words)).toHaveLength(1);
+    });
+
+    it("leaves nothing of them in the document", () => {
+      const pdf = createPdf();
+
+      drawText(addPage(pdf), { text: "signed by Anna-\nLena Mus-\nterfrau today", x: 10, y: 20 });
+      redact(pdf, findText(pdf, "Anna-Lena Musterfrau"));
+      expect(extractText(loadPdf(savePdf(pdf)).pages[0]).text).toBe("signed by\ntoday");
+    });
   });
 
   it("does not care about how a character is written", () => {
@@ -968,6 +1105,20 @@ describe("find()", () => {
     expect(findText(read(at(10, 100, "a b")), " ")).toEqual([]);
     expect(findText(extractText(pageOf("")), "a")).toEqual([]);
     expect(extractText(pageOf("")).text).toBe("");
+  });
+
+  // A number of an app was "another page", and JSON.stringify() came to the page, which contains itself
+  it("gives data that apps can use as theirs", () => {
+    const page = pageOf(`BT /F 10 Tf ${at(10, 100, "one two")} ET`);
+    const text = extractText(page);
+    const [match] = findText(page, "two");
+    const area = { ...match.box, page: 1 };
+    const elsewhere = { ...match.box, page: pageOf("") };
+
+    expect(extractTextIn(text, area)).toBe("two");
+    expect(extractTextIn(text, match)).toBe("two");
+    expect(() => extractTextIn(text, elsewhere)).toThrow("another page");
+    expect(JSON.stringify(text)).toContain("glyphLines");
   });
 
   it("goes through all pages of a document", () => {

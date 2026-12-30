@@ -20,20 +20,22 @@ import {
   addRectangleAnnotation,
 } from "../annotations/add-shapes";
 import { getAnnotations, type PdfLink, removeAnnotation } from "../annotations/annotation";
+import type { Destination } from "../annotations/destination";
 import type { TextDirection } from "../fonts/bidi";
 import { addButton, addTextField } from "../forms/add-field";
 import type { ButtonAction } from "../forms/button-action";
-import { setButtonAction, setFieldStyle } from "../forms/field-look";
 import { getButton, getTextField } from "../forms/get-fields";
+import { updateField } from "../forms/update-field";
 import type { Canvas, Place } from "../graphics/canvas";
 import type { Color } from "../graphics/color";
 import { drawGroup } from "../graphics/draw-group";
 import { drawImage, drawStamp } from "../graphics/draw-image";
 import { drawEllipse, drawLine, drawPath, drawRectangle } from "../graphics/draw-shapes";
 import { drawText } from "../graphics/draw-text";
-import type { Point } from "../graphics/matrix";
+import type { Matrix, Point } from "../graphics/matrix";
 import { createStamp } from "../graphics/stamp";
 import { drawTable, type DrawTableOptions, type TableRow } from "../graphics/table";
+import type { PdfTag } from "../graphics/tags";
 import { PdfError } from "../syntax/errors";
 import { decodeStream } from "../syntax/filters";
 import { extractText } from "../text/extract-text";
@@ -48,6 +50,9 @@ import { pageContent } from "./page-content";
 import { addPage } from "./pages";
 import { redact } from "./redact";
 import { savePdf } from "./save";
+import { updateInfo } from "./update-info";
+import { updatePage } from "./update-page";
+import { updatePdf } from "./update-pdf";
 
 const AT = { x: 10, y: 20 };
 const BOX = { ...AT, width: 30, height: 40 };
@@ -293,6 +298,14 @@ const TABLES: Case[] = [
     instead: "(d) Tj",
   },
   {
+    // Such as a price times a quantity that is missing. It was on the bill
+    name: "a cell with a number that is none",
+    draw: table({}, [["a", Number.NaN, "d"]]),
+    about: "A cell of a table cannot say NaN",
+    outcome: "It is empty",
+    instead: "(d) Tj",
+  },
+  {
     name: "the height of a table",
     draw: table({ height: Number.NaN }),
     about: "The height of a table cannot be NaN",
@@ -437,6 +450,17 @@ const OTHERS: Case[] = [
       drawGroup(page, { clip: { ...BOX, x: Number.NaN } }, () => drawRectangle(page, BOX)),
     about: "Not a position or size: NaN",
     outcome: "Nothing is cut off",
+    instead: "10 20 30 40 re",
+  },
+  {
+    // It stopped with an error that said nothing about it
+    name: "how a group is moved, as files have it",
+    draw: page =>
+      drawGroup(page, { transform: [2, 0, 0, 2, 0, 0] as unknown as Matrix }, () =>
+        drawRectangle(page, BOX),
+      ),
+    about: "The transform has to be a Matrix",
+    outcome: "as without it",
     instead: "10 20 30 40 re",
   },
 ];
@@ -870,13 +894,13 @@ describe("dates that are none", () => {
     const { info } = again;
     const date = new Date(Date.UTC(2026, 0, 2));
 
-    info.modified = date;
-    expect(() => (info.modified = wrong)).toThrow("Not a date");
+    updateInfo(again, { modified: date });
+    expect(() => updateInfo(again, { modified: wrong })).toThrow("Not a date");
     process.env.NODE_ENV = "production";
-    info.modified = wrong;
+    updateInfo(again, { modified: wrong });
     expect(info.modified).toEqual(date);
     expect(warnings).toHaveLength(1);
-    info.modified = undefined;
+    updateInfo(again, { modified: null });
     expect(info.modified).toBeUndefined();
   });
 });
@@ -916,7 +940,7 @@ describe("wrong values elsewhere", () => {
     expect(square.dict.number("CA")).toBe(1);
     expect(square.dict.dict("BS")?.number("W")).toBe(1);
     expect(square.dict.dict("BS")?.has("D")).toBe(false);
-    expect(square.box).toEqual({ x: 9.5, y: 19.5, width: 31, height: 41 });
+    expect(square.box).toEqual({ x: 10, y: 20, width: 30, height: 40 });
     expect(lookOf(square)).toContain("0 0 0 RG");
     expect([mark.type, mark.color]).toEqual(["Highlight", { gray: 1 }]);
     expect(lookOf(mark)).toContain("1 g");
@@ -936,7 +960,7 @@ describe("wrong values elsewhere", () => {
       page => drawTable(page, { rows: [[{ text: "a", ...old }]], ...AT }),
       page => redact(page, BOX, { text: "a", ...old }),
       (page, pdf) => addTextField(pdf, { name: "a", page, ...BOX }, old),
-      (page, pdf) => setFieldStyle(addTextField(pdf, { name: "a", page, ...BOX }), old),
+      (page, pdf) => updateField(addTextField(pdf, { name: "a", page, ...BOX }), old),
     ];
 
     for (const call of calls) {
@@ -954,7 +978,7 @@ describe("wrong values elsewhere", () => {
 
     const other = newPage();
 
-    addBookmark(other.pdf, "A", { page: other.page });
+    addBookmark(other.pdf, "A", { target: { page: other.page } });
     warnings = [];
     addPagesFrom(pdf, other.pdf, { bookmarks: false } as object);
     expect(warnings).toEqual([
@@ -975,7 +999,7 @@ describe("wrong values elsewhere", () => {
       { name: "a", page, ...BOX },
       { value: "a", fontSize: -4, strokeWidth: Number.NaN, ...look },
     );
-    setFieldStyle(getTextField(pdf, "a"), { fontSize: Infinity, color: { gray: -1 } });
+    updateField(getTextField(pdf, "a"), { fontSize: Infinity, color: { gray: -1 } });
 
     const { dict } = getTextField(loadPdf(savePdf(pdf)), "a");
 
@@ -984,7 +1008,8 @@ describe("wrong values elsewhere", () => {
     // As without a size, which is not 12 for a field
     expect(textOf(dict.string("DA")!.bytes)).toBe("/Helv 0 Tf 0 g");
     expect(warnings).toHaveLength(7);
-    expect(warnings.filter(text => text.includes("It is auto instead"))).toHaveLength(2);
+    expect(warnings.filter(text => text.includes("It is auto instead"))).toHaveLength(1);
+    expect(warnings.filter(text => text.includes("It stays as it was"))).toHaveLength(1);
   });
 
   // Nobody could save the document
@@ -993,7 +1018,7 @@ describe("wrong values elsewhere", () => {
     const wrong = Number.NaN;
 
     addLink(page, { area: BOX, target: { page, x: wrong, y: 40, zoom: Infinity } });
-    addBookmark(pdf, "One", { page, ...BOX, height: wrong, fit: "FitR" });
+    addBookmark(pdf, "One", { target: { page, ...BOX, height: wrong, fit: "FitR" } });
     addButton(pdf, { name: "b", page, ...BOX }, { action: { page, y: wrong } });
 
     const file = loadPdf(savePdf(pdf));
@@ -1001,15 +1026,19 @@ describe("wrong values elsewhere", () => {
     const [bookmark] = getBookmarks(file);
     const place = getButton(file, "b").dict.dict("A")?.array("D");
 
-    expect((link as PdfLink).destination).toEqual({ page: file.pages[0], y: 40 });
-    expect(bookmark.destination?.y).toBeCloseTo(20);
-    expect(bookmark.destination?.height).toBeCloseTo(page.height - 20);
+    expect(link.target).toEqual({ page: file.pages[0], y: 40 });
+    const { y, height } = bookmark.target as Destination;
+
+    expect(y).toBeCloseTo(20);
+    expect(height).toBeCloseTo(page.height - 20);
     expect(place?.[3]).toBeCloseTo(page.height);
     expect(warnings).toHaveLength(4);
     expect(warnings[0]).toContain("The x of a place cannot be NaN. It is as without it");
 
     process.env.NODE_ENV = "development";
-    expect(() => addBookmark(pdf, "Two", { page, y: wrong })).toThrow("The y of a place");
+    expect(() => addBookmark(pdf, "Two", { target: { page, y: wrong } })).toThrow(
+      "The y of a place",
+    );
     expect(getBookmarks(pdf)).toHaveLength(1);
   });
 
@@ -1018,29 +1047,68 @@ describe("wrong values elsewhere", () => {
     const { pdf, page } = newPage();
     const box = { x: 0, y: 0, width: 50, height: 60 };
 
-    page.rotation = 90;
-    page.mediaBox = box;
+    updatePage(page, { rotation: 90 });
+    updatePage(page, { mediaBox: box });
 
     for (const wrong of [45, Number.NaN, "90"]) {
-      page.rotation = wrong as Rotation;
+      updatePage(page, { rotation: wrong as Rotation });
       expect(page.rotation).toBe(90);
     }
 
     for (const key of ["mediaBox", "cropBox", "bleedBox", "trimBox", "artBox"] as const) {
-      page[key] = { ...BOX, width: Number.NaN };
+      updatePage(page, { [key]: { ...BOX, width: Number.NaN } });
       expect(page[key]).toEqual(box);
     }
 
-    pdf.direction = "rtl";
-    pdf.direction = "left" as TextDirection;
+    updatePdf(pdf, { direction: "rtl" });
+    updatePdf(pdf, { direction: "left" as TextDirection });
     expect(pdf.direction).toBe("rtl");
-    pdf.direction = undefined;
+    updatePdf(pdf, { direction: null });
     expect(pdf.direction).toBeUndefined();
     expect(warnings).toHaveLength(9);
     expect(warnings[0]).toContain(
       "by 0, 90, 180 or 270 degrees, and not by 45. It stays as it was",
     );
     expect(saved(pdf).mediaBox).toEqual(box);
+  });
+
+  // A title could say "NaN" or "[object Object]", and a number was a text here and nothing there
+  it("are the same text everywhere", () => {
+    const { pdf, page } = newPage();
+    const day = new Date(0);
+    const textsOf = (wrong: unknown): string[] => {
+      const text = wrong as string;
+      const on = (draw: (target: PdfPage) => unknown): string => {
+        const target = addPage(pdf);
+
+        draw(target);
+
+        return extractText(target).text;
+      };
+
+      return [
+        on(target => drawText(target, { text, ...AT })),
+        on(target => drawText(target, { text: [{ text }], ...AT })),
+        on(target => drawTable(target, { rows: [[text]], ...AT })),
+        addNote(page, { ...AT, contents: text }).contents ?? "?",
+        addTextBoxAnnotation(page, { ...AT, text }).contents ?? "?",
+        addBookmark(pdf, text, { target: { page } }).title,
+      ];
+    };
+
+    for (const [wrong, written] of [
+      [5, "5"],
+      [12n, "12"],
+      [true, "true"],
+      [day, day.toString()],
+      [null, ""],
+      [Number.NaN, ""],
+      [Infinity, ""],
+      [new Map(), ""],
+      [() => "a", ""],
+    ] as const) {
+      expect(new Set(textsOf(wrong))).toEqual(new Set([written]));
+    }
   });
 
   it("make pages of a4, which are not turned", () => {
@@ -1069,9 +1137,9 @@ describe("wrong values elsewhere", () => {
     const button = addButton(pdf, { name: "b", page, ...BOX }, { action: { type: "Print" } });
     const wrong = "https://example.com" as unknown as ButtonAction;
 
-    setButtonAction(button, wrong);
+    updateField(button, { action: wrong });
     expect(button.dict.dict("A")?.name("N")).toBe("Print");
-    setButtonAction(button, undefined);
+    updateField(button, { action: null });
     expect(button.dict.has("A")).toBe(false);
     expect(addButton(pdf, { name: "c", page, ...BOX }, { action: wrong }).dict.has("A")).toBe(
       false,
@@ -1092,7 +1160,7 @@ describe("wrong values elsewhere", () => {
       { type: "SubmitForm", url, fields: "a" },
       { type: "ResetForm", fields: [button] },
     ].entries()) {
-      setButtonAction(button, action as unknown as ButtonAction);
+      updateField(button, { action: action as unknown as ButtonAction });
       expect(button.dict.has("A")).toBe(false);
       expect(warnings).toHaveLength(i + 1);
     }
@@ -1113,7 +1181,7 @@ describe("wrong values elsewhere", () => {
   it("are black for bookmarks", () => {
     const { pdf, page } = newPage();
 
-    addBookmark(pdf, "One", { page, color: "#zz" });
+    addBookmark(pdf, "One", { target: { page }, color: "#zz" });
 
     expect(getBookmarks(loadPdf(savePdf(pdf)))[0].color).toEqual({ rgb: [0, 0, 0] });
     expect(warnings).toHaveLength(1);
@@ -1162,6 +1230,41 @@ describe("wrong values elsewhere", () => {
     expect(warnings).toEqual([
       "kradat: The plugin webp cannot read an image: Out of bounds. The image is left out",
     ]);
+  });
+
+  // The rest came later, outside of the group: with another opacity, and without its layer
+  it("say that what draws cannot be async", () => {
+    // The linter finds it where TypeScript does not
+    const wait = ((): unknown => Promise.resolve()) as () => void;
+    const draws: Array<(page: PdfPage) => unknown> = [
+      page => drawGroup(page, {}, wait),
+      page => drawGroup(page, { x: Number.NaN }, wait),
+      page => drawGroup(page, { mask: wait }, () => {}),
+      page => drawRectangle(page, BOX, { fill: { pattern: wait, width: 5, height: 5 } }),
+      page => drawTable(page, { rows: [[{ draw: wait }]], x: 0, y: 0 }),
+    ];
+
+    for (const draw of draws) {
+      const told: string[] = [];
+
+      draw(addPage(createPdf({ onError: ({ message }) => told.push(message) })));
+      expect(told).toContain("What draws cannot be async: load everything first, and then draw");
+    }
+  });
+
+  // Drawings take the name of a tag as well, so it was "tag.dict is undefined"
+  it("say that the tag of a link or a comment is none that a text can be", () => {
+    const page = addPage(createPdf({ tagged: true }));
+    const tag = "Link" as unknown as PdfTag;
+
+    for (const add of [
+      () => addLink(page, { area: BOX, target: { url: "https://example.com" } }, { tag }),
+      () => addNote(page, { ...AT, contents: "a" }, { tag }),
+    ]) {
+      expect(add).toThrow('The tag has to be one of addTag(), and cannot be "Link"');
+    }
+
+    expect(getAnnotations(page)).toEqual([]);
   });
 
   it("cut nothing off a group, and not all that is outside of half a path", () => {

@@ -53,7 +53,7 @@ interface PackedFont extends FontTables {
  * @param file The bytes of the file
  *
  * @example
- * const font = k.loadFont(decompressWoff2(file));
+ * const font = k.loadFont(k.decompressWoff2(woff2File));
  */
 export function decompressWoff2(file: Uint8Array | ArrayBuffer): Uint8Array<ArrayBuffer> {
   const bytes = plainBytes(file);

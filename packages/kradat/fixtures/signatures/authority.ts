@@ -6,6 +6,7 @@ import { Certificate } from "../../src/signatures/certificate";
 import { Id } from "../../src/signatures/cms";
 import type { Signer } from "../../src/signatures/signer";
 import { digest, source } from "../../src/signatures/web-crypto";
+import { plainBytes } from "../../src/syntax/bytes";
 
 /** Somebody with a certificate and its key */
 export interface Owner extends Signer {
@@ -321,7 +322,7 @@ async function confirm(
             ...[integer(1), sequence(own.issuer, own.serial), hash],
             encode(0xa0, Asn1.read(setOf(...attributes)).content),
             sequence(oid("1.2.840.10045.4.3.2")),
-            octetString(await sign(source(setOf(...attributes)))),
+            octetString(plainBytes(await sign(source(setOf(...attributes))))),
           ),
         ),
       ),

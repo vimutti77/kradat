@@ -1,16 +1,19 @@
 import { writeDefaultAppearance } from "../annotations/default-appearance";
 import type { PdfDocument } from "../document/document";
 import { type Font, fontsFrom, getStandardFont } from "../fonts/font";
-import { toPoint } from "../graphics/matrix";
-import { PdfError, reportValue, whatIs } from "../syntax/errors";
+import { toBox } from "../graphics/matrix";
+import { PdfError, type Reporter, reportValue, whatIs } from "../syntax/errors";
 import { needKind, optionsOf } from "../syntax/options";
 import { type DictEntries, PdfDict, PdfName, PdfString } from "../syntax/values";
 import { writeAction } from "./button-action";
 import type { PdfDropdown, PdfListBox } from "./choice-fields";
+import { prepareText } from "./draw-field";
 import { fieldSizeOf, type FieldStyle, type FieldValue, quaddingOf } from "./field";
-import { setValue, toField } from "./fields";
+import { nameOfFont } from "./field-fonts";
+import { prepareValue } from "./field-value";
+import { toField } from "./fields";
 import { type Form, formOf } from "./form";
-import { chainOf } from "./form-objects";
+import { chainOf, valueIn } from "./form-objects";
 import {
   getButton,
   getCheckbox,
@@ -63,10 +66,22 @@ export function addTextField(
 ): PdfTextField {
   options = optionsOf(options, pdf.context, { password: "no text" });
 
-  const { value = "", multiline, password, maxLength, comb } = options;
+  const { value = "", multiline, password } = options;
+  const maxLength = lengthOf(options.maxLength, pdf.context);
+  let { comb } = options;
 
   if (comb && maxLength === undefined) {
     throw new PdfError("invalid-use", "A field with cells needs a maxLength");
+  }
+
+  // Viewers take no notice of it then (table 228)
+  if (comb && (multiline || password)) {
+    comb = false;
+    reportValue(
+      pdf.context,
+      `A field with "${multiline ? "multiline" : "password"}" cannot have cells`,
+      ". It has none",
+    );
   }
 
   const name = add(pdf, field.name, options, value, {
@@ -76,6 +91,21 @@ export function addTextField(
   });
 
   return getTextField(pdf, name);
+}
+
+/** How many characters a field can have. Undefined for what is no such number. */
+function lengthOf(length: number | undefined, reporter: Reporter): number | undefined {
+  if (length === undefined || (Number.isInteger(length) && length > 0)) {
+    return length;
+  }
+
+  reportValue(
+    reporter,
+    `The maxLength of a field is 1 or more, and a whole number, not ${length}`,
+    ". It can have any number of characters",
+  );
+
+  return undefined;
 }
 
 /**
@@ -89,7 +119,7 @@ export function addCheckbox(
   field: PlacedField,
   options: AddCheckboxOptions = {},
 ): PdfCheckbox {
-  options = optionsOf(options, pdf.context, { value: "no text" });
+  options = optionsOf(options, pdf.context, { value: "not empty" });
 
   const { value = false } = options;
   const mark = markStyleOf(options.mark, pdf.context) ?? "check";
@@ -235,6 +265,15 @@ export function addSignatureField(
 
   const { x = 0, y = 0, width = 0, height = 0, label, tag } = options;
 
+  // All other fields have it there, and TypeScript takes it as well if it comes in a variable
+  if (("width" in field || "height" in field) && !(width || height)) {
+    reportValue(
+      pdf.context,
+      "The place of a signature field belongs in its options, because it can have none",
+      ". Nobody can see the field",
+    );
+  }
+
   const name = add(pdf, field.name, { label }, undefined, {
     isEmpty: true,
     positions: [{ page: field.page, x, y, width, height, tag }],
@@ -257,7 +296,7 @@ function add(
   const { objects } = form;
   const name = nameFor(form, wanted);
   const parts = name.split(".");
-  const positions = given.map(place => ({ ...place, ...toPoint(place) }));
+  const positions = given.map(place => ({ ...place, ...toBox(place) }));
 
   positions.forEach(place => checkPosition(form, place, isEmpty));
 
@@ -271,13 +310,21 @@ function add(
   const dict = isGroup ? new PdfDict() : widgets[0];
   const above = objects.parentFor(parts.slice(0, -1));
   const ref = context.objects.add(dict);
+  // What fields above it and the form say counts for all below, unless they say something else
+  const others = [...(above ? chainOf(above) : []), objects.require()];
+  const zeroFor = (key: string): 0 | undefined =>
+    valueIn(others, key) === undefined ? undefined : 0;
+  const { Q: side = zeroFor("Q") } = text;
 
   for (const [key, entry] of Object.entries({
     ...entries,
     ...text,
+    Q: side,
     T: PdfString.ofText(parts[parts.length - 1]),
     TU: options.label === undefined ? undefined : PdfString.ofText(options.label),
-    Ff: flagsOf({ readOnly: options.readOnly, required: options.required, ...flags }),
+    Ff:
+      flagsOf({ readOnly: options.readOnly, required: options.required, ...flags }) ??
+      zeroFor("Ff"),
     Parent: above && context.objects.refOf(above),
   })) {
     dict.set(key, entry);
@@ -309,12 +356,12 @@ function add(
   }
 
   try {
-    field.useFonts(fonts);
+    field.fonts = fonts.length > 0 ? fonts : undefined;
 
     if (field.type === "button") {
-      field.text = String(value);
+      prepareText(field, { text: String(value) })();
     } else {
-      setValue(field, value);
+      prepareValue(field, value)();
       // What it goes back to when somebody empties the form
       dict.set("DV", value ? dict.get("V") : undefined);
     }
@@ -332,7 +379,7 @@ function textEntries({ objects }: Form, font: Font, style: FieldStyle): DictEntr
 
   return {
     DA: writeDefaultAppearance(
-      { font: objects.nameOfFont(font), size: fieldSizeOf(size, context), color },
+      { font: nameOfFont(objects, font), size: fieldSizeOf(size, context), color },
       context,
     ),
     Q: quaddingOf(align, context) || undefined,

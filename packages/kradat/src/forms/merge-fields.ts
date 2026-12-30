@@ -1,10 +1,12 @@
 /** Makes one field of two with the same name, one of which comes from another document. */
 
 import { type PdfDict, type PdfRef, type PdfValue, toDict } from "../syntax/values";
+import { drawAt, drawCopied, drawForViewer } from "./draw-field";
 import { type FieldValue, Flag, type PdfField, textOf } from "./field";
-import { addWidget, VALUE_SCRIPTS, withoutField } from "./field-place";
-import { type AnyField, drawCopied, drawForViewer } from "./fields";
-import { valueIn } from "./form-objects";
+import { addState, addWidget, VALUE_SCRIPTS, withoutField } from "./field-place";
+import { takeValue } from "./field-value";
+import type { AnyField } from "./fields";
+import { renameState, valueIn } from "./form-objects";
 import { ToggleField } from "./toggle-fields";
 
 /** The copy of a place where the other field is */
@@ -74,8 +76,8 @@ const takesResetValue = (one: PdfField, other: PdfField): boolean =>
  * @param copy Copies what belongs to the other document
  */
 export function mergeFields(
-  field: PdfField,
-  other: PdfField,
+  field: AnyField,
+  other: AnyField,
   places: readonly CopiedPlace[],
   isDrawn: boolean,
   copy: (value: PdfValue) => PdfValue,
@@ -89,7 +91,7 @@ export function mergeFields(
     withoutField(dict);
 
     if (field instanceof ToggleField && other instanceof ToggleField) {
-      field.takeOver(dict, other, from);
+      takeOver(field, dict, other, from);
     }
 
     addWidget(form, node, dict, ref);
@@ -97,12 +99,12 @@ export function mergeFields(
 
   const drawPlaces = () => {
     for (const { dict } of places) {
-      field.drawAt(dict);
+      drawAt(field, dict);
     }
   };
 
   if (isNew) {
-    drawForViewer(form, () => field.takeValue(other, copy));
+    drawForViewer(form, () => takeValue(field, other, copy));
   }
 
   if (isReset) {
@@ -113,6 +115,16 @@ export function mergeFields(
     drawCopied(form, drawPlaces);
   } else if (hasOld) {
     drawForViewer(form, drawPlaces);
+  }
+}
+
+/** Let the copy of a place of another field, which has the same states, be one of this field. */
+function takeOver(field: ToggleField, widget: PdfDict, other: ToggleField, from: PdfDict): void {
+  const own = field.sameAs(from, other);
+
+  if (own) {
+    renameState(widget, other.stateOf(from), field.stateOf(own));
+    addState(field, own);
   }
 }
 

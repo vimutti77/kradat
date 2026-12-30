@@ -1,15 +1,11 @@
-import { READ_ONLY } from "../annotations/appearance";
-import { chooseFonts } from "../annotations/named-fonts";
 import type { PdfPage } from "../document/page";
-import { findMissingLetters, type Font, getStandardFont } from "../fonts/font";
-import { standardFontName } from "../fonts/standard-14";
+import type { Font } from "../fonts/font";
 import type { Color } from "../graphics/color";
 import { type Box, boxFromArray } from "../graphics/matrix";
 import type { FontChoice } from "../graphics/text-layout";
 import { textSizeOf } from "../graphics/values";
-import { type Reporter, wordOf, type Words } from "../syntax/errors";
+import { type Reporter, reportValue, wordOf, type Words } from "../syntax/errors";
 import { decodeStream } from "../syntax/filters";
-import { canSet } from "../syntax/options";
 import { decodeText } from "../syntax/text-string";
 import {
   deref,
@@ -19,11 +15,9 @@ import {
   PdfString,
   type PdfValue,
 } from "../syntax/values";
-import type { Drawing, FieldAlign, FieldTextLook } from "./field-text";
+import type { FieldAlign } from "./field-text";
 import type { Form } from "./form";
 import { type FieldNode, type FormObjects, valueIn } from "./form-objects";
-import { type Frame, readFrame } from "./frame";
-import { setContent } from "./widget-look";
 
 /** What a field can have as its value, see the classes of the fields. */
 export type FieldValue = string | boolean | readonly string[] | undefined;
@@ -101,13 +95,18 @@ export const Flag = {
   inUnison: 1 << 25,
 } as const;
 
-const ALIGNS = ["left", "center", "right"] as const;
+/** The side that text is at, as files have it (12.7.3.3) */
+export const QUADDING = { left: 0, center: 1, right: 2 } satisfies Words<FieldAlign>;
 
-const QUADDING = { left: 0, center: 1, right: 2 } satisfies Words<FieldAlign>;
+/** Undefined if nobody says a side, or one that there is not. */
+export const alignOf = (
+  align: FieldAlign | undefined,
+  reporter: Reporter,
+  outcome?: string,
+): FieldAlign | undefined => wordOf(QUADDING, align, "align of a field", reporter, outcome);
 
-/** The side that text is at, as files have it (12.7.3.3). Undefined if nobody says it, or not a side. */
 export function quaddingOf(align: FieldAlign | undefined, reporter: Reporter): number | undefined {
-  const side = wordOf(QUADDING, align, "align of a field", reporter);
+  const side = alignOf(align, reporter);
 
   return side && QUADDING[side];
 }
@@ -135,10 +134,10 @@ export function textOf(value: PdfValue | undefined): string | undefined {
 export abstract class PdfField {
   /** What kind of field it is */
   abstract readonly type: string;
-  /** What people filled in, or chose. Setting it changes what the field looks like. */
-  abstract value: FieldValue;
-
-  private override: readonly Font[] | undefined;
+  /** What people filled in, or chose. */
+  abstract readonly value: FieldValue;
+  /** @internal All fonts to write with. The file knows only the first one. Undefined for that one alone */
+  fonts: readonly Font[] | undefined;
 
   /** @internal */
   constructor(
@@ -171,15 +170,7 @@ export abstract class PdfField {
 
   /** The name that people see, and hear from a screen reader. */
   get label(): string | undefined {
-    return textOf(this.entry("TU"));
-  }
-
-  set label(value: string | undefined) {
-    if (!canSet(value, "text or nothing", "label of a field", this.form.objects.context)) {
-      return;
-    }
-
-    this.dict.set("TU", value === undefined ? undefined : PdfString.ofText(value));
+    return textOf(this.entry("TU")) || undefined;
   }
 
   /** Whether viewers let nobody change the value. You still can. */
@@ -187,54 +178,9 @@ export abstract class PdfField {
     return this.has(Flag.readOnly);
   }
 
-  set readOnly(value: boolean) {
-    if (!canSet(value, "any", "readOnly of a field", this.form.objects.context)) {
-      return;
-    }
-
-    this.setFlag(Flag.readOnly, value);
-
-    for (const widget of this.node.widgets) {
-      // Some viewers look only at this one
-      if (!value && ((widget.number("F") ?? 0) & READ_ONLY) !== 0) {
-        widget.set("F", (widget.number("F") ?? 0) & ~READ_ONLY);
-      }
-    }
-  }
-
   /** Whether the form can only be sent with a value. */
   get required(): boolean {
     return this.has(Flag.required);
-  }
-
-  set required(value: boolean) {
-    if (!canSet(value, "any", "required of a field", this.form.objects.context)) {
-      return;
-    }
-
-    this.setFlag(Flag.required, value);
-  }
-
-  /** @internal Write with these fonts, of which the file knows only the first one. */
-  useFonts(fonts: readonly Font[]): void {
-    this.override = fonts.length > 0 ? fonts : undefined;
-  }
-
-  /** @internal Draw it with the value that it has. */
-  abstract redraw(): void;
-
-  /** @internal The same at one place only, which the field does not have to know yet. */
-  abstract drawAt(widget: PdfDict): void;
-
-  /** @internal Take the value of another field, also if it is none that somebody could choose here. */
-  takeValue({ node }: PdfField, copy: (value: PdfValue) => PdfValue): void {
-    for (const key of ["V", "I"]) {
-      const value = valueIn(node.chain, key);
-
-      this.dict.set(key, value === undefined ? undefined : copy(value));
-    }
-
-    this.redraw();
   }
 
   /** @internal What it goes back to when somebody empties the form. Undefined for nothing */
@@ -249,83 +195,60 @@ export abstract class PdfField {
     return JSON.stringify(plainOf(this.entry("V"))) === JSON.stringify(plainOf(this.entry("DV")));
   }
 
-  /** @internal Draw it after it got another style. */
-  restyle(): void {
-    this.redraw();
-  }
-
   /** @internal An entry of the field, which can be in a field above it. */
-  protected entry(key: string) {
+  entry(key: string) {
     return valueIn(this.node.chain, key);
   }
 
   /** @internal */
-  protected has(flag: number): boolean {
+  has(flag: number): boolean {
     return (this.flags & flag) !== 0;
   }
 
   /** @internal */
-  protected setFlag(flag: number, value: boolean): void {
-    this.dict.set("Ff", (value ? this.flags | flag : this.flags & ~flag) || undefined);
-  }
-
-  /** @internal Set the value and draw the field, or do nothing of that if it cannot be drawn. */
-  protected write(
-    value: PdfValue | undefined,
-    content: (frame: Frame, widget: PdfDict) => Drawing,
-  ) {
-    this.draw(content, {
-      change: () => {
-        this.dict.set("V", value);
-        // The same text with its formatting, which viewers would go on to show
-        this.dict.delete("RV");
-      },
-    });
-  }
-
-  /** @internal Change something and draw the field, or do nothing of that if it cannot be drawn. */
-  protected draw(
-    content: (frame: Frame, widget: PdfDict) => Drawing,
-    { change, widgets = this.node.widgets }: { change?: () => void; widgets?: readonly PdfDict[] },
-  ) {
-    const { context } = this.form.objects;
-    const drawings = widgets.map(widget => {
-      const frame = readFrame(widget);
-
-      return { widget, frame, content: content(frame, widget) };
-    });
-
-    this.form.change();
-    change?.();
-
-    for (const { widget, frame, content } of drawings) {
-      setContent(context, widget, frame, content, !this.form.isOutdated);
-    }
-  }
-
-  /** @internal How to write a text in one of the places. */
-  protected lookFor(text: string, widget: PdfDict): FieldTextLook {
-    const { objects, fonts } = this.form;
-    const chain = widget === this.dict ? this.node.chain : [widget, ...this.node.chain];
-    const { font, size, color } = objects.textStyleOf(chain);
-    const align = valueIn(chain, "Q") ?? objects.dict?.number("Q");
-    const own =
-      this.override ?? [objects.fontNamed(font, widget)].filter(item => item !== undefined);
-
-    return {
-      fonts: chooseFonts(text, own, fonts),
-      size,
-      color,
-      align: ALIGNS[typeof align === "number" ? align : 0] ?? "left",
-    };
-  }
-
-  private get flags(): number {
+  get flags(): number {
     const flags = this.entry("Ff");
 
     return typeof flags === "number" ? flags : 0;
   }
 }
+
+/** Tell that nobody will see a change, because the field was removed. */
+export function checkThere(field: PdfField): void {
+  // Not in the parameters: `form` and `node` are not in the published types, and TypeScript would look for them there
+  const { form, node, name } = field;
+  const { index, objects } = form;
+
+  if (!index.nodes.has(node)) {
+    reportValue(
+      objects.context,
+      `The field "${name}" is not in the document anymore`,
+      ". Nobody will see the change",
+    );
+  }
+}
+
+/**
+ * Set an entry of a field, or take it away. The one above it can have the same, which counts for all below (12.7.3.1), so
+ * that the field has to say that it has nothing.
+ *
+ * @param nothing What says that
+ */
+export function setEntry(
+  field: PdfField,
+  key: string,
+  value: PdfValue | undefined,
+  nothing: PdfValue,
+): void {
+  field.dict.set(key, value);
+
+  if (value === undefined && field.entry(key) !== undefined) {
+    field.dict.set(key, nothing);
+  }
+}
+
+export const setFlag = (field: PdfField, flag: number, value: boolean): void =>
+  setEntry(field, "Ff", (value ? field.flags | flag : field.flags & ~flag) || undefined, 0);
 
 /**
  * The size of the text in a field as files have it: 0 to choose one that fits (12.7.3.3).

@@ -1,6 +1,7 @@
 import type { PdfDocument } from "../document/document";
 import { PdfError } from "../syntax/errors";
 import type { PdfDict } from "../syntax/values";
+import { changeForm } from "./draw-field";
 import type { PdfField } from "./field";
 import { toField } from "./fields";
 import type { Form } from "./form";
@@ -25,7 +26,7 @@ export function checkOwner(pdf: PdfDocument, field: PdfField): void {
 export function takeOut(field: PdfField): void {
   const { form, node } = field;
 
-  form.change();
+  changeForm(form);
   form.objects.remove(node);
   form.removed(node);
 }
@@ -40,6 +41,7 @@ export function removeFieldsAt(form: Form, places: ReadonlySet<PdfDict>): void {
 
   for (const node of places.size > 0 ? form.nodes : []) {
     if (node.widgets.some(widget => places.has(widget))) {
+      form.tellSigned(node);
       takeOut(toField(form, node));
     }
   }

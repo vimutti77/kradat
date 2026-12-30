@@ -1,0 +1,340 @@
+/** What is on one page, and belongs to others: it must not come along, get lost, or lead somewhere else. */
+
+import { makePdf } from "@kradat/test-utils";
+import { describe, expect, it } from "bun:test";
+
+import { getAnnotations } from "../annotations/annotation";
+import { getFormValues } from "../forms/fill-form";
+import { getFields, getTextField } from "../forms/get-fields";
+import { updateField } from "../forms/update-field";
+import { deref, PdfDict } from "../syntax/values";
+import { addPagesFrom } from "./add-pages-from";
+import { getBookmarks } from "./bookmarks";
+import { createPdf } from "./create";
+import type { PdfDocument } from "./document";
+import { loadPdf } from "./load";
+import { extractPages } from "./merge";
+import { addPage, movePage, removePage } from "./pages";
+import { savePdf } from "./save";
+
+const ON_PAGE = "/Type/Annot/Rect[10 10 90 30]";
+const WIDGET = `/Subtype/Widget${ON_PAGE}`;
+
+interface Parts {
+  /** What the catalog has as well */
+  catalog?: string;
+  /** What each page has as well */
+  pages: readonly string[];
+  /** Objects from 20 on */
+  objects?: Record<number, string>;
+}
+
+/** A document whose pages are as wide as 100, 101, 102 and so on, to know them again */
+const withPages = ({ catalog = "", pages, objects = {} }: Parts): Uint8Array =>
+  makePdf({
+    objects: {
+      1: `<</Type/Catalog/Pages 2 0 R${catalog}>>`,
+      2: `<</Type/Pages/Count ${pages.length}/Kids[${pages.map((_, i) => `${i + 3} 0 R`).join(" ")}]>>`,
+      ...Object.fromEntries(
+        pages.map((page, i) => [
+          i + 3,
+          `<</Type/Page/Parent 2 0 R/MediaBox[0 0 ${100 + i} 100]${page}>>`,
+        ]),
+      ),
+      ...objects,
+    },
+  });
+
+const textIn = (pdf: PdfDocument): string =>
+  new TextDecoder("latin1").decode(savePdf(pdf, { objectStreams: false }));
+
+describe("what is on a page that is not taken", () => {
+  const FORM = "/AcroForm<</Fields[20 0 R 21 0 R]/CO[21 0 R]>>";
+  const field = `<<${WIDGET}/FT/Tx/T(salary)/V(SECRET)/P 4 0 R>>`;
+  const note = `<<${ON_PAGE}/Subtype/Text/Contents(SECRET)/P 4 0 R>>`;
+  const button = (actions: string): string => `<<${WIDGET}/FT/Btn/Ff 65536/T(button)${actions}>>`;
+  const both = { catalog: FORM, pages: ["/Annots[20 0 R]", "/Annots[21 0 R]"] };
+
+  // The value of the field was in the new file: whoever got only the first page could read it. And comments that had an
+  // answer on the other page were still in the document after the page was removed
+  for (const [name, parts] of Object.entries<Parts>({
+    "a field that a button empties": {
+      ...both,
+      objects: { 20: button("/A<</S/ResetForm/Fields[21 0 R]>>"), 21: field },
+    },
+    "a field that a button sends after something else": {
+      ...both,
+      objects: {
+        20: button("/A<</S/Named/N/Print/Next[<</S/SubmitForm/F(x)/Fields[21 0 R]>>]>>"),
+        21: field,
+      },
+    },
+    "a field that a button hides when the mouse is on it": {
+      ...both,
+      objects: { 20: button("/AA<</E<</S/Hide/T 21 0 R>>>>"), 21: field },
+    },
+    "a field that the page empties when it opens": {
+      ...both,
+      pages: ["/AA<</O<</S/ResetForm/Fields[21 0 R]>>>>", "/Annots[21 0 R]"],
+      objects: { 20: button(""), 21: field },
+    },
+    "the group of a field that a button empties": {
+      catalog: "/AcroForm<</Fields[20 0 R 22 0 R]>>",
+      pages: both.pages,
+      objects: {
+        20: button("/A<</S/ResetForm/Fields[22 0 R]>>"),
+        21: `<<${WIDGET}/FT/Tx/T(salary)/V(SECRET)/Parent 22 0 R>>`,
+        22: "<</T(group)/Kids[21 0 R]>>",
+      },
+    },
+    "a comment that a button hides": {
+      catalog: "/AcroForm<</Fields[20 0 R]>>",
+      pages: both.pages,
+      objects: { 20: button("/A<</S/Hide/T 21 0 R>>"), 21: note },
+    },
+    "a comment that another one answers": {
+      pages: both.pages,
+      objects: { 20: `<<${ON_PAGE}/Subtype/Text/IRT 21 0 R>>`, 21: note },
+    },
+    "a comment with its window on this page": {
+      pages: both.pages,
+      objects: { 20: `<<${ON_PAGE}/Subtype/Popup/Parent 21 0 R>>`, 21: note },
+    },
+  })) {
+    it(`does not come along: ${name}`, () => {
+      const file = withPages(parts);
+
+      expect(textIn(loadPdf(file))).toContain("SECRET");
+      expect(textIn(extractPages(loadPdf(file), [0]))).not.toContain("SECRET");
+    });
+
+    it(`does not stay when its page is removed: ${name}`, () => {
+      const pdf = loadPdf(withPages(parts));
+
+      removePage(pdf, pdf.pages[1]);
+      expect(textIn(pdf)).not.toContain("SECRET");
+      expect(textIn(loadPdf(savePdf(pdf)))).not.toContain("SECRET");
+    });
+  }
+
+  it("is still what a button empties, by its name", () => {
+    const file = withPages({
+      ...both,
+      objects: { 20: button("/A<</S/ResetForm/Fields[21 0 R 20 0 R]>>"), 21: field },
+    });
+    const fieldsOf = (pdf: PdfDocument) =>
+      getFields(pdf)
+        .find(({ name }) => name === "button")!
+        .dict.dict("A")!
+        .array("Fields")!
+        .map(item => {
+          const value = deref(item);
+
+          return value instanceof PdfDict ? value.text("T") : (value as { text: string }).text;
+        });
+
+    expect(fieldsOf(extractPages(loadPdf(file), [0]))).toEqual(["salary", "button"]);
+
+    // The other page can come later
+    const pdf = createPdf();
+    const source = loadPdf(file);
+
+    addPagesFrom(pdf, source, { pages: [0] });
+    addPagesFrom(pdf, source, { pages: [1] });
+    expect(getFormValues(loadPdf(savePdf(pdf)))).toEqual({ salary: "SECRET" });
+  });
+
+  it("stays if it is on another page as well", () => {
+    const pdf = loadPdf(
+      withPages({ pages: ["/Annots[20 0 R]", "/Annots[20 0 R]"], objects: { 20: note } }),
+    );
+
+    removePage(pdf, pdf.pages[1]);
+    expect(getAnnotations(loadPdf(savePdf(pdf)).pages[0]).map(a => a.contents)).toEqual(["SECRET"]);
+  });
+});
+
+// It went with the last one below it, and its value too
+it("a field of a damaged file stays without those below it if it is on a page itself", () => {
+  const pdf = loadPdf(
+    withPages({
+      catalog: "/AcroForm<</Fields[20 0 R]>>",
+      pages: ["/Annots[20 0 R]", "/Annots[21 0 R]"],
+      objects: {
+        20: `<<${WIDGET}/FT/Tx/T(top)/V(Jane)/Kids[21 0 R]>>`,
+        21: `<<${WIDGET}/FT/Tx/T(below)/V(Joe)/Parent 20 0 R>>`,
+      },
+    }),
+  );
+
+  expect(getFormValues(pdf)).toEqual({ top: "Jane", "top.below": "Joe" });
+  removePage(pdf, pdf.pages[1]);
+  expect(getFormValues(pdf)).toEqual({ top: "Jane" });
+  expect(getFormValues(loadPdf(savePdf(pdf)))).toEqual({ top: "Jane" });
+});
+
+// Only the last of the pages had them in the new file. The others had empty dictionaries in their place
+describe("what several pages have together", () => {
+  const annotationsOf = (pdf: PdfDocument) =>
+    loadPdf(savePdf(pdf)).pages.map(page => [
+      ...getAnnotations(page).map(({ contents }) => contents),
+      ...(page.dict.array("Annots") ?? []).flatMap(item => {
+        const dict = deref(item) as PdfDict;
+
+        return dict.name("Subtype") === "Widget"
+          ? [dict.text("T")]
+          : dict.size > 0
+            ? []
+            : ["empty"];
+      }),
+    ]);
+
+  const files: Record<string, Parts> = {
+    "the same annotations": {
+      catalog: "/AcroForm<</Fields[21 0 R]>>",
+      pages: Array(3).fill("/Annots[20 0 R 21 0 R]"),
+    },
+    "the same list": {
+      catalog: "/AcroForm<</Fields[21 0 R]>>",
+      pages: Array(3).fill("/Annots 22 0 R"),
+    },
+  };
+
+  for (const [name, parts] of Object.entries(files)) {
+    it(`is on all copies of them: ${name}`, () => {
+      const pdf = loadPdf(
+        withPages({
+          ...parts,
+          objects: {
+            20: `<<${ON_PAGE}/Subtype/Text/Contents(Draft)>>`,
+            21: `<<${WIDGET}/FT/Tx/T(name)/V(Jane)>>`,
+            22: "[20 0 R 21 0 R]",
+          },
+        }),
+      );
+      const all = ["Draft", "name"];
+
+      expect(annotationsOf(extractPages(pdf, [0, 1, 2]))).toEqual([all, all, all]);
+
+      const some = extractPages(pdf, [0, 2]);
+
+      expect(annotationsOf(some)).toEqual([all, all]);
+      expect(getFormValues(some)).toEqual({ name: "Jane" });
+      updateField(getTextField(some, "name"), { value: "Joe" });
+      expect(getFormValues(loadPdf(savePdf(some)))).toEqual({ name: "Joe" });
+
+      // A page that is there twice still has fields of its own
+      expect(getFormValues(extractPages(pdf, [0, 0]))).toEqual({
+        name: "Jane",
+        "name (2)": "Jane",
+      });
+    });
+  }
+});
+
+// ISO 32000-1 allows it only for links to other files, but viewers follow it. After a page was added, moved or removed in
+// front of the one that they lead to, they led to another one. Copies led to a page of the other document with that number
+describe("links with the number of a page", () => {
+  const file = withPages({
+    catalog: "/OpenAction[2/Fit]/Outlines 30 0 R/Dests<</old[2/Fit]>>/Names<</Dests 32 0 R>>",
+    pages: ["/Annots[20 0 R 21 0 R 22 0 R 23 0 R 24 0 R]", "", "", ""],
+    objects: {
+      20: `<<${ON_PAGE}/Subtype/Link/Dest[2/Fit]>>`,
+      21: `<<${ON_PAGE}/Subtype/Link/A<</S/GoTo/D[2/XYZ 0 100 0]>>>>`,
+      22: `<<${ON_PAGE}/Subtype/Link/Dest(new)>>`,
+      23: `<<${ON_PAGE}/Subtype/Link/Dest/old>>`,
+      // The other file has pages of its own
+      24: `<<${ON_PAGE}/Subtype/Link/A<</S/GoToR/F(other.pdf)/D[2/Fit]>>>>`,
+      30: "<</First 31 0 R/Last 31 0 R/Count 1>>",
+      31: "<</Title(Two)/Parent 30 0 R/Dest[2/Fit]>>",
+      32: "<</Names[(new)<</D[2/Fit]>>]>>",
+    },
+  });
+  /** How wide the pages are that links and bookmarks lead to */
+  const targetsIn = (pdf: PdfDocument) =>
+    [
+      ...pdf.pages.flatMap(page => getAnnotations(page).map(({ target }) => target)),
+      ...getBookmarks(pdf).map(({ target }) => target),
+    ].map(target => target?.page?.width);
+  const RIGHT = [102, 102, 102, 102, undefined, 102];
+
+  for (const [name, change, wanted] of [
+    ["was added", (pdf: PdfDocument) => addPage(pdf, { at: 0 }), RIGHT],
+    ["was added at the end", (pdf: PdfDocument) => addPage(pdf), RIGHT],
+    ["was removed", (pdf: PdfDocument) => removePage(pdf, pdf.pages[1]), RIGHT],
+    ["was moved", (pdf: PdfDocument) => movePage(pdf, { page: pdf.pages[2], to: 0 }), RIGHT],
+    [
+      "came from another document",
+      (pdf: PdfDocument) => addPagesFrom(pdf, loadPdf(withPages({ pages: ["", ""] })), { at: 1 }),
+      RIGHT,
+    ],
+    [
+      "was removed that they lead to",
+      (pdf: PdfDocument) => removePage(pdf, pdf.pages[2]),
+      Array(6).fill(undefined),
+    ],
+  ] as const) {
+    it(`lead to the same one after a page ${name}`, () => {
+      for (const incremental of [false, true]) {
+        const pdf = loadPdf(file, { onWarning: () => {} });
+
+        change(pdf);
+        expect(targetsIn(pdf)).toEqual([...wanted]);
+
+        const saved = savePdf(pdf, { incremental });
+        const again = loadPdf(saved, { onWarning: () => {} });
+
+        expect(targetsIn(again)).toEqual([...wanted]);
+
+        const opened = deref(again.catalog.array("OpenAction")![0]);
+        const first = typeof opened === "number" ? again.pages[opened].dict : opened;
+
+        expect((first as PdfDict | null)?.array("MediaBox")?.[2]).toBe(wanted[0]);
+        expect(
+          getAnnotations(again.pages.find(page => page.width === 100)!)[4]
+            .dict.dict("A")!
+            .array("D")![0],
+        ).toBe(2);
+
+        // It can go on after it was saved
+        addPage(pdf, { at: 0 });
+        expect(targetsIn(pdf)).toEqual([...wanted]);
+        expect(targetsIn(loadPdf(savePdf(pdf)))).toEqual([...wanted]);
+      }
+    });
+  }
+
+  it("lead to the same one in another document", () => {
+    const pdf = createPdf({ onWarning: () => {} });
+
+    addPage(pdf);
+    addPagesFrom(pdf, loadPdf(file), { pages: [2, 0] });
+    expect(targetsIn(loadPdf(savePdf(pdf)))).toEqual(RIGHT);
+
+    const warnings: string[] = [];
+    const without = extractPages(loadPdf(file), [0, 1], {
+      onWarning: w => warnings.push(w.message),
+    });
+
+    expect(targetsIn(loadPdf(savePdf(without)))).toEqual(Array(5).fill(undefined));
+    expect(warnings).toEqual([
+      "4 links lead to pages that did not come along, so that nothing happens with a click on them",
+    ]);
+  });
+
+  it("keeps what comes after a click, also by a name", () => {
+    const pdf = loadPdf(
+      withPages({
+        catalog: "/Names<</Dests<</Names[(new)[4 0 R/Fit]]>>>>",
+        pages: ["/Annots[20 0 R]", ""],
+        objects: {
+          20: `<<${ON_PAGE}/Subtype/Link/A<</S/Named/N/Print/Next<</S/GoTo/D(new)>>>>>>`,
+        },
+      }),
+    );
+    const again = loadPdf(savePdf(extractPages(pdf, [0, 1])));
+    const next = getAnnotations(again.pages[0])[0].dict.dict("A")!.dict("Next")!;
+
+    expect(next.array("D")![0]).toBe(again.pages[1].ref);
+  });
+});

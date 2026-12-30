@@ -5,7 +5,7 @@ import { decodeStream } from "../syntax/filters";
 import { PdfDict, PdfName, type PdfRef, PdfStream } from "../syntax/values";
 import { Canvas, type Drawable, type DrawingTarget, type PlacedLink } from "./canvas";
 import { ContentWriter, findNoPlace, Resources } from "./content";
-import { Matrix } from "./matrix";
+import { Matrix, toNumber } from "./matrix";
 
 /**
  * Make a drawing that can be used on many pages, such as a logo or a watermark.
@@ -22,7 +22,7 @@ export function createStamp(
   },
 ): PdfStamp {
   const { context } = pdf;
-  const { width, height } = size;
+  const [width, height] = [size.width, size.height].map(toNumber);
 
   if (!(width > 0 && height > 0 && findNoPlace([width, height]) === undefined)) {
     reportValue(context, `A stamp cannot be ${width} × ${height}`, ". It is empty");

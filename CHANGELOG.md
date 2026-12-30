@@ -5,16 +5,189 @@ still change, and this says what you have to change then.
 
 ## Unreleased
 
+### What you have to change
+
+- Properties are only for reading. What they say is [changed with a function](docs/api.md#change-what-is-there), one for each kind of
+  object, by the same names:
+
+  | Before                                       | Now                                                                            |
+  | -------------------------------------------- | ------------------------------------------------------------------------------ |
+  | `pdf.language = "en"`                        | `updatePdf(pdf, { language: "en" })`, also `direction` and `pageLabels`        |
+  | `pdf.info.title = "Bill"`                    | `updateInfo(pdf, { title: "Bill" })`                                           |
+  | `page.rotation = 90`                         | `updatePage(page, { rotation: 90 })`                                           |
+  | `bookmark.bold = true`                       | `updateBookmark(bookmark, { bold: true })`                                     |
+  | `layer.visible = false`                      | `updateLayer(layer, { visible: false })`                                       |
+  | `annotation.contents = "Done"`               | `updateAnnotation(annotation, { contents: "Done" })`                           |
+  | `field.value = "Mali"`, `button.text = "Go"` | `updateField(field, { value: "Mali" })`, `updateField(button, { text: "Go" })` |
+  | `setBookmarkTarget(bookmark, target)`        | `updateBookmark(bookmark, { target })`                                         |
+  | `setLinkTarget(annotation, target)`          | `updateAnnotation(annotation, { target })`                                     |
+  | `setFieldStyle(field, { fontSize, color })`  | `updateField(field, { fontSize, color })`                                      |
+  | `setButtonAction(button, action)`            | `updateField(button, { action })`. Without one, it is `action: null`           |
+  | `setFieldStamp(field, stamp)`                | `updateField(field, { stamp })`                                                |
+  | `setXmpProperties(pdf, properties)`          | `updateXmpProperties(pdf, properties)`                                         |
+
+  What you do not name stays as it is, and so does what is `undefined`. `null` takes something away, such as `{ title: null }`, which was
+  `undefined` before. TypeScript shows all of the places. Without it, setting a property is a `TypeError` in modules, and does nothing
+  in scripts without `"use strict"`.
+
+- Where a bookmark or a link leads to is its `target`, for writing and for reading:
+
+  | Before                                       | Now                                                |
+  | -------------------------------------------- | -------------------------------------------------- |
+  | `addBookmark(pdf, "One", { page, y })`       | `addBookmark(pdf, "One", { target: { page, y } })` |
+  | `addBookmark(pdf, "Web", { url })`           | `addBookmark(pdf, "Web", { target: { url } })`     |
+  | `bookmark.destination?.page`, `bookmark.url` | `bookmark.target?.page`, `bookmark.target?.url`    |
+  | `annotation.destination`, `annotation.url`   | `annotation.target`                                |
+
+- `setInfoEntry(pdf, { name, value: null })` takes an entry away. With `undefined`, it did.
+- `matrix.then(next)` is `matrix.andThen(next)`. Because of the old name, `await` took a `Matrix` for a promise, so an async
+  function that gives `page.matrix` never came to an end.
+- `font.metrics` has only what [the documentation](docs/api.md#fonts-images-and-measures) tells about: `ascent`, `descent`, `lineGap`, `capHeight`
+  and `xHeight`. The others were for the file that Kradat writes: `bbox`, `italicAngle`, `stemV` and `fixedPitch`.
+- In `fillForm()`, `undefined` leaves a field as it is, and `null` clears it. Both cleared it. So `getFormValues()` gives `null` where
+  nothing is chosen, which also stays in JSON.
+- `parseFdf(file)` gives an object with the `values`, so that there can be more of the file later. They have `null` where nothing is
+  chosen, too:
+
+  | Before                          | Now                                    |
+  | ------------------------------- | -------------------------------------- |
+  | `fillForm(pdf, parseFdf(file))` | `fillForm(pdf, parseFdf(file).values)` |
+
+- For TypeScript, `annotation.type` is one of the kinds that PDF files have, and not any text. So `annotation.type === "Link"` tells that
+  it is a `PdfLink`, and only one of these has a `target` to change. `getAnnotations()` gives a list of `AnyAnnotation`, which fits
+  where a list of `PdfAnnotation` was.
+- `annotation.color` is the color of a sign, a mark or a text. Lines and shapes have a `stroke` and a `fill`, as the functions that add
+  them. For a text box, it was the color of the area, which is `fill` now.
+- `annotation.box` of a rectangle or an ellipse is what it was drawn around, without the outer half of its line.
+- What `drawGroup(page, options, draw)` gives to `draw` is a `Canvas` for TypeScript, and not a page. Comments, links and form fields
+  do not go into a group: they were beside it. Use the `page` for them.
+- A page of another document has the error code `foreign-object` everywhere, and what was removed has `invalid-use`. For form fields, it
+  was the other way round.
+- `field.signature` of a signature field is `field.isSigned`, which is `true` or `false`, as `pdf.isSigned` is. The object is
+  `field.dict.dict("V")`. What it says is in the result of `checkSignatures()`.
+- `getXmpProperties()` gives a list for a property that is one, such as `["Doe, Jane", "Roe"]` for authors. It was one text,
+  `"Doe, Jane, Roe"`. For a text in several languages, it is that of the default one, and not all of them with commas.
+  `updateXmpProperties()` takes lists as well.
+- The style of a fragment of text has its fonts in `font`, as the options have, and not in `fonts`. So `fragment.style` can be
+  used as options again.
+- `sign()` of a `Signer` can give an `ArrayBuffer`, as Web Crypto does. If you call the `sign()` of one yourself, put
+  `new Uint8Array(…)` around the result.
+- For TypeScript, what `checkSignatures()`, `addPagesFrom()` and `extractFontAxes()` give is read-only, as all other results are, and the
+  `layer` of `drawGroup()` is a `PdfLayer`. A stamp or a page looked right there as well.
+- If a bookmark or a link has both a `url` and a `page`, it leads nowhere, and Kradat tells you. It was one of them. With both a `fit`
+  and a `zoom`, neither counts.
+- `findText()` finds more: words that go on in the next line behind a hyphen, also with a regular expression, addresses that go on
+  behind a sign, and words in Thai, Chinese, Japanese and Korean. So `redact()` with what it gives takes more out, which was left
+  before.
+- A text where a number, `true` or `false` belongs does not count, and Kradat tells you. `visible: "false"` was visible, and
+  `width: "20"` made a wrong file. The same goes for `NaN` as a number, and a cell of a table does not say "NaN" anymore.
+- A value that is no text is the same everywhere: a number is written, and `NaN` or `{}` is not. `drawText()` wrote "NaN", and the title of a
+  bookmark was empty for `5`. In `updateXmpProperties()`, a wrong value stays as it was, and does not stop the program in
+  production.
+- `addMarkup()`, `addLink()` and `extractTextIn()` do not take what `findText()` has found on another page: that is an error, also in
+  production. They took the same place on the wrong page.
+- `fillForm()` fills in nothing if one of the values cannot be. The fields before it were filled in.
+- A text box shows its new text if you change its `contents`, as people see it then in all viewers. The file only had the new
+  text, and viewers went on to show the old one.
+
+### New
+
+- `updatePdf()`, `updateInfo()`, `updatePage()`, `updateBookmark()`, `updateLayer()`, `updateAnnotation()` and `updateField()` change
+  several values at once. All of them are looked at first: during development, nothing changes if one is wrong.
+- `null` takes away what could only be replaced: the `cropBox`, `bleedBox`, `trimBox` and `artBox` of a page, the `color` and the `target`
+  of a bookmark, and the `contents` and the `author` of a comment.
+- `updateField(button, { stamp: null })` takes a drawing away, so that a button shows its text again. A field for a signature
+  is empty then.
+- `annotation.target` is there for all annotations of `getAnnotations()`. TypeScript only knew where they lead to for what `addLink()`
+  gives.
+- Apps that read annotations or form fields, but do not change them, are smaller. To load a file, read its
+  comments and save it, a browser gets 100 KB instead of 129, and with form fields 105 instead of 139 (gzip).
+- [The reference](https://vimutti77.github.io/kradat/api/) says for each name what happens without it, and what `null` does. The names of
+  options lead to it.
+- `extractPages()` goes on with the `plugins`, `onError`, `onWarning`, `autoTag` and `linkStyle` of the document that the pages
+  come from. It has these options now, and so has `mergePdfs()`.
+- `extractPages()` keeps the `direction` of the document, so that viewers show the pages of a book in Arabic side by side in the
+  right order. `mergePdfs()` does it if all documents have the same one. If not, there is a warning, and also if they have no tags
+  and not the same `language`.
+- Attachments, and fields that are on no page, come along with `addPagesFrom()` and `extractPages()` also if you list all pages, such
+  as to turn their order around.
+- The `data` of an image file can be given to `new Blob()` in TypeScript without a copy.
+
 ### Fixed
 
+- Kradat tells you about more that did nothing, or something else, without a word:
+  - functions that draw and are `async`, as for `drawGroup()`, cells and patterns: what they drew later was outside of the group
+  - a `layer` that is none, such as a stamp: everyone could see what should be hidden
+  - a `target` for what is no link, and a place of a bookmark without its `page`
+  - the size of a signature field that is not in the options, where it belongs: nobody could see the field
+  - a plugin without `await`, a function that makes one but was not called, plugins that are not in a list, and those that are
+    `async` where they cannot be
+  - a signature that goes with its page or its form, as in `removePage()`, `flattenPdf()` and `redact()`
+  - a `transform` that is no `Matrix`, a `maxLength` that is no length, and `comb` for a field with several lines
+  - changes to a field, a bookmark, a comment, a layer or a page that was removed
+  - `savePdf()` if it breaks the signatures of the document, because all of it is written anew
+  - links and buttons that lead to a page that is left out by `extractPages()` or `addPagesFrom()`, and attachments and signatures
+    that do not come along
+  - links, buttons and bookmarks that lead to a page that was removed, when the document is saved
+  - form fields, comments and links that `drawPage()` leaves out
+  - keywords with a comma, which are several ones in the file, and places that files cannot say for pages that are turned
+- Apps with `exactOptionalPropertyTypes`, but without `skipLibCheck`, do not get errors in the types of Kradat anymore.
+- `fillForm()` with `FormData`, a `Map` or a list did nothing. It is an error now that says what to do.
+- A button with a new `text` has that for screen readers too, if they said the old one.
+- A text box that you add without a size grows with its text. It could be too small for the end of it, and then viewers do not show it.
+- What was read can be written back, and changes nothing. `fillForm(pdf, getFormValues(pdf))` was an error for values that are none
+  of the options, longer than the field allows, or in letters that no font has. For a text box, the same `contents` as before lost its
+  look, and `setXmpProperties()` lost the history of a file. It also leaves a value as it is with `undefined` now, as `fillForm()` does.
+- Parts of XMP metadata that are written as attributes, as Adobe does it, are not taken for empty texts, and addresses in
+  `rdf:resource` are found.
+- If you change where a link leads to, screen readers do not say the old address anymore.
+- `addBookmark()` does not put a bookmark in front of one of another document.
+- The color and the size of the sign of a check box or a radio button change what people see. Only viewers that draw it themselves took
+  notice.
+- The color of a field that is at several places changes at all of them, and their sizes and sides stay. All places took them from the
+  first one.
+- A new field is on the left and can be filled in, if you do not say something else. It was as the form or the group in the file said, and
+  `align: "left"` did nothing then.
+- A text box of a file keeps the size and the color that people saw if its text changes. Other programs often leave another one in the
+  file, which it had then.
+- Keywords that are no texts, such as `null`, are told, and the old ones stay. They were written as an empty text.
+- The `rest` of a text with an `ellipsis` does not begin with an empty line.
+- `drawSvg()` takes `fonts` with a name such as "script", which was an error.
+- A plugin whose `script` has the flag `g` or `y` shaped only every second text.
+- PDF/A allows lists in the metadata that programs have added, and Kradat says in the file what they are.
 - Kradat says so if something is lost because a page or a bookmark was removed before: comments and links on such a page,
   links and bookmarks that lead to it, and bookmarks below a removed one. That was silent. These are errors in development, and
   warnings in production. Drawings on such a page are always only a warning, because `drawPage()` can still draw the page.
+- `addAttachment(other, attachment)` puts a file of one document into another. It said that the file has no bytes.
 - What is drawn with a tag on a page that was removed leaves no empty tag in the document anymore.
+- Radio buttons on several pages keep their values if one of the pages is removed or left out, as in `removePage()` and
+  `extractPages()`. The values of the first ones were given to those that stayed, so "blue" became "green". If the chosen button
+  itself goes, the group has no value anymore, and there is a warning.
 - Radio buttons on a page that was removed do not count anymore when documents are merged with `mergeFields`. Two groups
   became one, although one of them had lost a button.
 - A form field that a damaged file has on two pages stays when one of them is removed.
 - A field is not lost anymore if one of its places gets a name of its own in its dictionary.
+- **`extractPages()` and `addPagesFrom()` do not take anything along from pages that are left out.** If a button of the first page
+  emptied or hid a field of the second one, this field was in the new file with its value, although nobody saw it. The
+  same goes for comments. The button knows the field by its name now.
+- Comments of a page that was removed are not in the file anymore if an answer on another page led to them.
+- An annotation that a file has on two pages is on both of them in the copy as well.
+- Links that have the number of a page, as some programs write them, lead to the same page after others were added, moved or
+  removed, and in a copy.
+- Links that do more than one thing keep the rest of it when pages are copied, also if the place has a name.
+- Radio buttons keep their numbers in line with their values when some of them are removed. Viewers sent another value than the
+  one that people had chosen.
+- Options with the same `value`, but another `label`, are shown as they were chosen.
+- A new text or color for a button of a file does not change others that share these colors in the file.
+- What a field has from the group above it can be taken away, such as its `value` or `readOnly`. It came back from there.
+- Forms that are in the old XFA format too lose it with each change, and not only with a new value. Some viewers show only that
+  format, so nobody saw the change.
+- `text` and `stamp` for one button stop the program only in development.
+- `direction` can be changed if a damaged file has something else in its place.
+- Bookmarks of files that do not say how many are below them can be opened and closed.
+- A `cropBox` without an area or beside the `mediaBox`, and a `zoom` of 0 or less, are told.
+- `false` or an empty text where only `null` takes something away is told. It did nothing.
+- Several authors stay several ones in the metadata if you write back what `pdf.info.author` says.
 
 ### Changed
 
@@ -33,6 +206,7 @@ Much of this took four times as long for twice as many, and does not anymore.
 - Adding many fields with names such as `rows.r1.name`: 4000 took more than a second, and take an eighth of that now.
 - Removing the pages of a form one by one, choosing many options of a list, and removing a comment with a long chain of
   answers.
+- Setting many properties of XMP metadata at once, and changing bookmarks of files that do not say what is in front of them.
 
 ## 0.4.0
 

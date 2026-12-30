@@ -8,7 +8,7 @@ import { DocumentContext } from "./context";
 import { PdfDocument } from "./document";
 
 export interface CreatePdfOptions {
-  /** What other packages add, such as writing systems and image formats */
+  /** What other packages add, such as writing systems and image formats. Without it, there is only what Kradat can do */
   plugins?: readonly PdfPlugin[];
   /**
    * Decides about what is not as you want it, but is no reason to stop for Kradat: letters that no
@@ -64,8 +64,7 @@ export function createPdf(options: CreatePdfOptions = {}): PdfDocument {
 
   const pdf = new PdfDocument(new DocumentContext(objects, others));
 
-  pdf.info.producer = "kradat";
-  pdf.info.created = new Date();
+  pdf.info.write({ Producer: "kradat", CreationDate: new Date() });
 
   return pdf;
 }

@@ -1,6 +1,6 @@
-import { PdfError } from "../syntax/errors";
+import { PdfError, type Reporter, reportValue } from "../syntax/errors";
 import { optionsOf } from "../syntax/options";
-import { PdfName } from "../syntax/values";
+import { PdfName, type PdfRef } from "../syntax/values";
 import type { Canvas, DrawGroupOptions } from "./canvas";
 import { ContentWriter, findNoPlace, PlaceError } from "./content";
 import { hasLayer } from "./layer-rules";
@@ -14,51 +14,70 @@ import {
   leaveOut,
   LEFT_OUT,
   newTarget,
+  runDraw,
   setState,
   tagFor,
 } from "./paint";
 import { PathWriter } from "./path";
-import type { DrawingKind } from "./tags";
-import { fillRuleOf } from "./values";
+import type { DrawingKind, TaggedOptions } from "./tags";
+import { cornerRadiusOf, fillRuleOf } from "./values";
+
+/** Files also have rules about layers there, such as that another one is hidden (8.11.2.2) */
+interface GroupOptions extends Omit<DrawGroupOptions, "layer"> {
+  layer?: { readonly ref: PdfRef };
+}
 
 /**
  * Draw several things with something in common, such as a layer, or a turn.
  *
+ * Links of texts go with the group. Everything else that lies on top of a page does not, such as comments, form fields
+ * and `addLink()`: these take the page, and count from its corner.
+ *
  * @param draw Gets what to draw on. Its positions count from the `x` and `y` of the group
  */
-export function drawGroup<T extends Canvas>(
-  canvas: T,
+export function drawGroup(
+  canvas: Canvas,
   options: DrawGroupOptions,
-  draw: (canvas: T) => void,
+  draw: (canvas: Canvas) => void,
 ): void {
   drawAs("group", canvas, options, draw);
 }
 
 /** The same for a group that is a picture as a whole, such as an SVG file, so that it needs an `alt`. */
-export function drawPicture<T extends Canvas>(
-  canvas: T,
+export function drawPicture(
+  canvas: Canvas,
   options: DrawGroupOptions,
-  draw: (canvas: T) => void,
+  draw: (canvas: Canvas) => void,
 ): void {
   drawAs("picture", canvas, options, draw);
 }
 
-function drawAs<T extends Canvas>(
+/** The same for something that a file has on a layer already, or shows by a rule about layers. */
+export function drawOnLayer(
+  canvas: Canvas,
+  layer: PdfRef | undefined,
+  options: TaggedOptions,
+  draw: (canvas: Canvas) => void,
+): void {
+  drawAs("group", canvas, { ...options, layer: layer && { ref: layer } }, draw);
+}
+
+function drawAs(
   kind: DrawingKind,
-  canvas: T,
-  options: DrawGroupOptions,
-  draw: (canvas: T) => void,
+  canvas: Canvas,
+  options: GroupOptions,
+  draw: (canvas: Canvas) => void,
 ): void {
   const { context } = canvas;
 
   options = optionsOf(options, context);
 
-  const { x = 0, y = 0, rotate = 0, scale = 1, transform, opacity } = options;
+  const { x = 0, y = 0, rotate = 0, scale = 1, opacity } = options;
   const { clip, mask, isolate = false, layer } = options;
-  const matrix = (transform ?? Matrix.identity)
-    .then(Matrix.scale(scale))
-    .then(Matrix.rotate(rotate))
-    .then(Matrix.translate(x, y));
+  const matrix = matrixOf(options.transform, context)
+    .andThen(Matrix.scale(scale))
+    .andThen(Matrix.rotate(rotate))
+    .andThen(Matrix.translate(x, y));
   const noPlace = findNoPlace(matrix.toArray());
 
   if (noPlace !== undefined) {
@@ -81,7 +100,7 @@ function drawAs<T extends Canvas>(
   const above = canvas.group;
   const target = canvas.current;
   const { out, resources } = target;
-  const inner = matrix.then(above?.matrix ?? Matrix.identity);
+  const inner = matrix.andThen(above?.matrix ?? Matrix.identity);
   const tag = tagFor(canvas, kind, target, options);
   const extent = above?.extent;
   // It is mixed as a whole, not each part of it with the ones below
@@ -108,7 +127,7 @@ function drawAs<T extends Canvas>(
 
   const inside = isMixed
     ? { ...newTarget(), marks: target.marks?.inside() }
-    : { ...target, matrix: matrix.then(target.matrix) };
+    : { ...target, matrix: matrix.andThen(target.matrix) };
 
   const links = isMixed ? [] : above?.links;
 
@@ -125,14 +144,14 @@ function drawAs<T extends Canvas>(
   };
 
   try {
-    draw(canvas);
+    runDraw(canvas, draw);
 
     if (isMixed) {
       const shown = mask && newTarget();
 
       if (shown) {
         canvas.group = decoration(shown, inner, above?.area);
-        mask(canvas);
+        runDraw(canvas, mask);
       }
 
       setState(canvas, target, {
@@ -166,6 +185,21 @@ function drawAs<T extends Canvas>(
   }
 }
 
+/** A list of six numbers looks right as well, because PDF files have it like that. */
+function matrixOf(transform: Matrix | undefined, reporter: Reporter): Matrix {
+  if (transform === undefined || transform instanceof Matrix) {
+    return transform ?? Matrix.identity;
+  }
+
+  reportValue(
+    reporter,
+    "The transform has to be a Matrix, such as Matrix.scale(2, 1), or Matrix.from() for a list of six numbers",
+    ". It is as without it",
+  );
+
+  return Matrix.identity;
+}
+
 /** The outline of what a group shows. Undefined for all of it, if nobody can say what the outline is. */
 function clipOf(
   { context }: Canvas,
@@ -180,7 +214,9 @@ function clipOf(
     } else {
       const { x, y, width, height } = toBox(clip);
 
-      path.rectangle(x, y, width, height, optionsOf({ radius: clip.radius }, context).radius);
+      const { radius } = optionsOf({ radius: clip.radius }, context);
+
+      path.rectangle(x, y, width, height, cornerRadiusOf(radius, context));
     }
   } catch (error) {
     if (!(error instanceof PdfError)) {

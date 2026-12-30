@@ -58,9 +58,9 @@ export function filtersOf(dict: PdfDict): Filter[] {
 /** The data of a stream, without its filters. */
 export interface DecodedStream {
   /** The bytes */
-  data: Uint8Array;
+  readonly data: Uint8Array;
   /** The filter of an image format that is still on the data, such as `DCTDecode` */
-  imageFilter?: Filter;
+  readonly imageFilter?: Filter;
 }
 
 export interface DecodeStreamOptions {
@@ -79,6 +79,11 @@ export interface DecodeStreamOptions {
 export function decodeStream(stream: PdfStream, options: DecodeStreamOptions = {}): DecodedStream {
   const { maxSize = DEFAULT_MAX_DECODED_SIZE } = optionsOf(options, reporterOf());
   let { data } = stream;
+
+  // There would be no limit
+  if (Number.isNaN(maxSize)) {
+    throw new PdfError("invalid-use", "The maxSize of a stream cannot be NaN");
+  }
 
   for (const filter of filtersOf(stream.dict)) {
     const decoder = DECODERS[filter.name];

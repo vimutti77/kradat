@@ -1,8 +1,12 @@
 import { bytesOf, makeJpeg, makePdf, makeTrueType, streamSource, textOf } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 
+import { addNote } from "../annotations/add-comments";
+import { addLink } from "../annotations/add-link";
+import { updateAnnotation } from "../annotations/update-annotation";
 import { getStandardFont, loadFont } from "../fonts/font";
 import { readFont } from "../fonts/read-font";
+import { addSignatureField, addTextField } from "../forms/add-field";
 import type { Canvas } from "../graphics/canvas";
 import type { Color } from "../graphics/color";
 import { drawGroup } from "../graphics/draw-group";
@@ -19,12 +23,14 @@ import { extractText } from "../text/extract-text";
 import { addPagesFrom } from "./add-pages-from";
 import { createPdf } from "./create";
 import { drawPage } from "./draw-page";
-import { addLayer } from "./layers";
+import { flattenPdf } from "./flatten";
+import { addLayer, updateLayer } from "./layers";
 import { loadPdf } from "./load";
 import type { PdfPage } from "./page";
 import { pageContent } from "./page-content";
 import { addPage } from "./pages";
 import { savePdf } from "./save";
+import { updatePage } from "./update-page";
 
 const IMAGE = makeJpeg({ width: 30, height: 20, components: 3 });
 
@@ -89,7 +95,7 @@ const FADING: Gradient = { linear: ["#f00", { color: "#f00", opacity: 0 }] };
  */
 function endsIn(resources: PdfDict | undefined, start: Matrix): number[] {
   const pattern = resources?.dict("Pattern")?.dict("P1");
-  const matrix = Matrix.from(pattern?.numbers("Matrix"))?.then(start.inverse!);
+  const matrix = Matrix.from(pattern?.numbers("Matrix"))?.andThen(start.inverse!);
 
   return [0, 1]
     .map(x => matrix!.apply({ x, y: 0 }))
@@ -1352,7 +1358,7 @@ describe("Pages that have content", () => {
 
     expect([page.width, page.height]).toEqual([60, 100]);
     mark(page);
-    page.rotation = 0;
+    updatePage(page, { rotation: 0 });
     mark(page);
 
     const places = contentOf(page).filter(line => line.endsWith("cm"));
@@ -1399,6 +1405,41 @@ describe("Drawing pages", () => {
     expect(objects?.stream("X1")?.dict.numbers("BBox")).toEqual([0, 0, 100, 200]);
     expect(objects?.stream("X1")?.dict.dict("Resources")?.dict("Font")?.size).toBe(1);
     expect(contentOf(saved)[3]).toBe("0 0.5 0.5 0 0 0 cm");
+  });
+
+  // Nobody heard that a form was drawn without what people had filled in
+  it("tells once that form fields and comments do not come along", () => {
+    const told: string[] = [];
+    const source = createPdf();
+    const page = addPage(source);
+    const pdf = createPdf({ onWarning: ({ message }) => told.push(message) });
+    const sheet = addPage(pdf);
+    const AT = { x: 10, y: 10, width: 50, height: 20 };
+    const draw = () => drawPage(sheet, { page, x: 0, y: 0 });
+
+    addLink(page, { area: AT, target: { url: "https://example.com" } });
+    addSignatureField(source, { name: "nobody sees it", page });
+    updateAnnotation(addNote(page, { x: 0, y: 0, contents: "Hidden" }), { visible: false });
+    draw();
+    draw();
+    // Its area is there, and nobody would find out why a click does nothing
+    expect(told.splice(0)).toEqual([
+      "drawPage() draws a page without its links, so that nothing happens with a click on them. addLink() adds them again",
+    ]);
+
+    const again = addPage(source);
+
+    addTextField(source, { name: "city", page: again, ...AT }, { value: "Rome" });
+    drawPage(sheet, { page: again, x: 0, y: 0 });
+    drawPage(sheet, { page: again, x: 0, y: 0 });
+    expect(told).toEqual([
+      "drawPage() draws a page without its form fields and comments. If people should see them, flattenPdf() makes them a part of the page before that, except for files",
+    ]);
+
+    flattenPdf(source);
+    drawPage(sheet, { page: again, x: 0, y: 0 });
+    expect(told).toHaveLength(1);
+    expect(extractText(loadPdf(savePdf(pdf)).pages[0]).text).toBe("Rome");
   });
 
   it("shows a page as it is at that time", () => {

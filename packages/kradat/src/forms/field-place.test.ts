@@ -11,6 +11,7 @@ import { loadPdf } from "../document/load";
 import type { PdfPage } from "../document/page";
 import { addPage, removePage } from "../document/pages";
 import { savePdf } from "../document/save";
+import { updatePage } from "../document/update-page";
 import { drawRectangle } from "../graphics/draw-shapes";
 import { createStamp } from "../graphics/stamp";
 import { decodeStream } from "../syntax/filters";
@@ -26,7 +27,6 @@ import {
   addTextField,
 } from "./add-field";
 import type { FieldPlace, PdfField } from "./field";
-import { setFieldStamp } from "./field-look";
 import { addFieldPlace } from "./field-place";
 import { fillForm, getFormValues } from "./fill-form";
 import {
@@ -38,6 +38,7 @@ import {
   getTextField,
 } from "./get-fields";
 import { removeField } from "./remove-field";
+import { updateField } from "./update-field";
 
 const reload = (pdf: PdfDocument): PdfDocument => loadPdf(savePdf(pdf));
 const BOX = { x: 10, y: 20, width: 100, height: 20 };
@@ -119,7 +120,7 @@ describe("another place for a field", () => {
 
     addFieldPlace(field, { ...WIDE, page: next }, { fontSize: 16, color: "#0f0", align: "center" });
     addFieldPlace(field, { ...WIDE, page: next, y: 5 }, { fontSize: "auto" });
-    getTextField(pdf, "a").value = "Malee";
+    updateField(getTextField(pdf, "a"), { value: "Malee" });
 
     const [first, second, third] = getTextField(reload(pdf), "a").places.map(item =>
       contentOf(item),
@@ -157,8 +158,8 @@ describe("another place for a field", () => {
     expect(statesOf(getField(again, "agree")!)).toEqual(["Yes", "Yes"]);
     expect(statesOf(getField(again, "news")!)).toEqual(["Off", "Off"]);
 
-    getCheckbox(again, "agree").value = false;
-    getCheckbox(again, "news").value = true;
+    updateField(getCheckbox(again, "agree"), { value: false });
+    updateField(getCheckbox(again, "news"), { value: true });
     expect(statesOf(getField(again, "agree")!)).toEqual(["Off", "Off"]);
     expect(statesOf(getField(again, "news")!)).toEqual(["Yes", "Yes"]);
 
@@ -191,7 +192,7 @@ describe("another place for a field", () => {
     expect(again.options).toEqual([{ value: "post" }, { value: "pickup" }]);
     expect(again.value).toBe("pickup");
     expect(statesOf(again)).toEqual(["Off", "1", "1", "Off"]);
-    again.value = "post";
+    updateField(again, { value: "post" });
     expect(statesOf(again)).toEqual(["0", "Off", "Off", "0"]);
     // Viewers would switch the other button with the same value off
     expect((again.dict.number("Ff") ?? 0) & (1 << 25)).toBe(1 << 25);
@@ -208,7 +209,7 @@ describe("another place for a field", () => {
     const picture = createStamp(pdf, { width: 10, height: 10 });
 
     drawRectangle(picture, { x: 0, y: 0, width: 5, height: 5 }, { fill: "#f00" });
-    setFieldStamp(button, picture);
+    updateField(button, { stamp: picture });
     addFieldPlace(button, { ...BOX, page: turned });
 
     const again = getButton(reload(pdf), "logo");
@@ -227,7 +228,7 @@ describe("another place for a field", () => {
     // The other way round, the drawing of the first place is a turned one
     const other = addButton(pdf, { name: "other", ...BOX, page: turned });
 
-    setFieldStamp(other, picture);
+    updateField(other, { stamp: picture });
 
     const { dict } = addFieldPlace(other, { ...BOX, page });
     const [, a, b, c, d] =
@@ -308,7 +309,7 @@ describe("another place for a field", () => {
     // Not with toEqual(), which takes other objects with the same content as well
     expect(field.places.map(item => [first, place].indexOf(item))).toEqual([0, 1]);
 
-    next.rotation = 180;
+    updatePage(next, { rotation: 180 });
     expect(place.box).toEqual({ x: 30, y: 20, width: 150, height: 30 });
     removePage(pdf, next);
     expect(field.places).toEqual([first]);
@@ -376,7 +377,7 @@ describe("another place for a field", () => {
     expect(() => addFieldPlace(signature as unknown as typeof field, place)).toThrow("one place");
     expect(() => addFieldPlace(field, { ...place, width: 0 })).toThrow("cannot be 0 × 30");
     expect(() => addFieldPlace(field, { ...place, page: twoPages().page })).toThrow(
-      "not in this document",
+      "belongs to another document",
     );
     before.set("V", PdfString.ofText("水"));
     expect(() => addFieldPlace(field, place)).toThrow("水");

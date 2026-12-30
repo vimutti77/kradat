@@ -157,16 +157,20 @@ describe("Fonts in documents", () => {
   // They are the same for all documents, so whoever changed one made the lines of all others higher
   it("let nobody change the metrics of a font", () => {
     for (const font of [getStandardFont("Helvetica"), loadFont(file)]) {
-      const { ascent, bbox } = font.metrics;
-      const [left] = bbox;
+      const { ascent } = font.metrics;
 
       expect(() => {
         (font.metrics as { ascent: number }).ascent = 5000;
       }).toThrow(TypeError);
-      expect(() => {
-        (font.metrics.bbox as unknown as number[])[0] = 5000;
-      }).toThrow(TypeError);
-      expect([font.metrics.ascent, font.metrics.bbox[0]]).toEqual([ascent, left]);
+      expect(font.metrics.ascent).toBe(ascent);
+      // The others are only for the file
+      expect(Object.keys(font.metrics)).toEqual([
+        "ascent",
+        "descent",
+        "lineGap",
+        "capHeight",
+        "xHeight",
+      ]);
     }
   });
 

@@ -18,8 +18,8 @@ import * as k from "kradat";
 const pdf = k.createPdf({ tagged: true });
 const page = k.addPage(pdf);
 
-pdf.info.title = "Water bill";
-pdf.language = "en";
+k.updateInfo(pdf, { title: "Water bill" });
+k.updatePdf(pdf, { language: "en" });
 
 k.drawText(page, { text: "Water bill", x: 40, y: 40 }, { fontSize: 24, font, tag: "H1" });
 k.drawText(page, { text: "Please pay by 31 January.", x: 40, y: 80 }, { font });
@@ -270,7 +270,7 @@ const pdf = k.mergePdfs([file, otherFile], {
 ```
 
 - **Languages**: `pdf.language` is that of the first file that says one. If another file has a different one, its part says
-  so.
+  so. Without tags, nothing could say that, so there is only a `pdf.language` if it is the same in all files, and a warning if not.
 - **What goes on from one page to the next**, such as a paragraph or a table, is divided where you divide the pages. With
   `movePage()`, it stays where it is.
 - **Without tags**, files are smaller. If nobody needs them, use `keepTags: false` for `mergePdfs()` and `extractPages()`.
@@ -291,8 +291,8 @@ const pdf = k.createPdf({
 });
 const page = k.addPage(pdf);
 
-pdf.info.title = "Water bill";
-pdf.language = "en";
+k.updateInfo(pdf, { title: "Water bill" });
+k.updatePdf(pdf, { language: "en" });
 k.setTargetStandards(pdf, ["PDF/UA-1"]);
 k.drawText(page, { text: "Water bill", x: 40, y: 40 }, { font, tag: "H1" });
 k.addTextField(pdf, { name: "name", page, x: 40, y: 80, width: 200, height: 20 }, { font });
@@ -300,7 +300,7 @@ k.addTextField(pdf, { name: "name", page, x: 40, y: 80, width: 200, height: 20 }
 const bytes = k.savePdf(pdf);
 ```
 
-The `title` and the `language` become `pdf.info.title` and `pdf.language`. If nothing is missing, the file says that it is
+If nothing is missing, the file says that it is
 PDF/UA, and `pdf.standards` has `"PDF/UA-1"` in it. If something is missing, that is
 [no reason to stop](documents.md#what-is-no-reason-to-stop) in production, but the file does not say it.
 
@@ -311,7 +311,7 @@ Kradat looks for:
   tables with only what belongs in them.
 - **Words**: for pictures, links, comments and form fields. A picture that is only decoration needs `alt: ""`.
 - **Fonts** that are in the file. Take a [font file](drawing.md#font-files), and not a standard font.
-- **Passwords**: only with the `algorithm` `aes-128`, because `aes-256` is newer than the standard, and only if screen
+- **Passwords**: only with the `algorithm` `aes-128` or `rc4-128`, because `aes-256` is newer than the standard, and only if screen
   readers may read the document. If you need `aes-256`, protect the document with it, and leave PDF/UA out. The tags stay in
   it, so screen readers read it as well. It only does not say that it is PDF/UA.
 

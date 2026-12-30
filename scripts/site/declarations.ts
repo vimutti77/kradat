@@ -35,12 +35,10 @@ export interface Member {
   comment: Comment;
   isStatic: boolean;
   isOptional: boolean;
-  /** Whether a caller can set it */
+  /** Whether TypeScript lets callers set it. Nothing public should, see `structure.test.ts` */
   canChange: boolean;
   /** Of a property. Undefined for methods */
   type?: string;
-  /** What a property takes, if that is something else than what it gives */
-  takes?: string;
   /** Of a method. Undefined for properties */
   signature?: Signature;
 }
@@ -168,9 +166,12 @@ function readParameter(source: string): Parameter {
   };
 }
 
+/** Types that mean nothing without what is in their brackets. Our own have a default for it */
+const NEEDS_BRACKETS = /^(?:Iterable|Iterator|Partial|Promise|Readonly|ReadonlyArray)$/;
+
 /**
  * Read `(a: string): number`, or the same with an arrow. Undefined if it is something else. For readers,
- * `<T extends Canvas>(canvas: T)` is `(canvas: Canvas)`.
+ * `<T extends Canvas>(canvas: T)` is `(canvas: Canvas)`, and `FieldChanges<T>` is `FieldChanges`.
  */
 function readSignature(code: string): Signature | undefined {
   if (code.startsWith("<")) {
@@ -180,7 +181,12 @@ function readSignature(code: string): Signature | undefined {
       split(names, ",").reduce((all, item) => {
         const [, name, limit = "unknown"] = /^(\w+)(?: extends ([^]+))?$/.exec(item)!;
 
-        return all.replaceAll(new RegExp(`\\b${name}\\b`, "g"), () => limit);
+        return all
+          .replaceAll(new RegExp(`\\bExtract<(\\w+), \\{[^{}]*\\b${name};?\\s*\\}>`, "g"), "$1")
+          .replaceAll(new RegExp(`\\b(\\w+)<${name}>`, "g"), (match, type: string) =>
+            NEEDS_BRACKETS.test(type) ? match : type,
+          )
+          .replaceAll(new RegExp(`\\b${name}\\b`, "g"), () => limit);
       }, rest),
     );
   }
@@ -194,6 +200,16 @@ function readSignature(code: string): Signature | undefined {
 
   return returns ? { parameters: split(parameters, ",").map(readParameter), returns } : undefined;
 }
+
+/**
+ * What callers can give for something that can be left out. That it can be `undefined` too says nothing new, and which
+ * kinds of fields have it is in its comment. See `FieldChanges`
+ */
+const typeOfOption = (type: string): string =>
+  type
+    .replace(/\s*\| undefined$/, "")
+    .replace(/^OnlyFor<[^]*, T, ([^]*)>$/, "$1")
+    .replace(/^ValueFor<T>$/, "string | boolean | readonly string[] | null");
 
 function readMember(source: string): Member | undefined {
   const [comment, code] = takeComment(source);
@@ -226,9 +242,17 @@ function readMember(source: string): Member | undefined {
 
   const signature = readSignature(name === "constructor" ? `${rest}: void` : rest);
 
-  return signature
-    ? { ...common, canChange: false, signature }
-    : { ...common, canChange: !has("readonly"), type: rest.replace(/^\s*[:=]\s*/, "") };
+  if (signature) {
+    return { ...common, canChange: false, signature };
+  }
+
+  const type = rest.replace(/^\s*[:=]\s*/, "").replace(/^\|\s*/, "");
+
+  return {
+    ...common,
+    canChange: !has("readonly"),
+    type: common.isOptional ? typeOfOption(type) : type,
+  };
 }
 
 /** Read what is in the braces of a class, an interface or a type. */
@@ -238,14 +262,14 @@ function readMembers(body: string, owner?: string): Member[] {
   for (const source of split(body, ";")) {
     const found = readMember(source);
 
-    // What is `never` cannot be given. It only tells types apart
-    if (!found || found.type === "never") {
+    // What is `never` or `undefined` cannot be given. It only tells types apart
+    if (!found || found.type === "never" || found.type === "undefined") {
       continue;
     }
 
     const member = { ...found, owner };
 
-    // A property that can be read and set in ways of its own is there twice
+    // A property with code for reading and for setting it is there twice
     const other = members.find(
       ({ name, type, isStatic }) =>
         name === member.name && type && member.type && isStatic === member.isStatic,
@@ -253,7 +277,6 @@ function readMembers(body: string, owner?: string): Member[] {
 
     if (other) {
       other.canChange ||= member.canChange;
-      other.takes = member.type === other.type ? undefined : member.type;
     } else {
       members.push(member);
     }
@@ -273,16 +296,36 @@ export function readDeclarations(file: string): Declaration[] {
   );
 
   return [...starts].map(({ 0: start, 1: source, 2: kind, 3: name, index }): Declaration => {
-    const rest = code.slice(index + start.length);
+    const isObject = kind === "class" || kind === "interface";
+    const after = code.slice(index + start.length);
+    const [parameters, rest] = isObject && after.startsWith("<") ? unwrap(after, ">") : ["", after];
     const common = { name, comment: readComment(source), parents: [], members: [], type: "" };
 
-    if (kind === "class" || kind === "interface") {
+    if (isObject) {
       const [open] = placesOf("{", rest);
       const [body] = unwrap(rest.slice(open), "}");
       const [, parents = ""] =
         /\bextends ([^]+?)(?: implements |$)/.exec(rest.slice(0, open).trim()) ?? [];
 
-      return { ...common, kind, parents: split(parents, ","), members: readMembers(body, name) };
+      // The `T` of a class says nothing to readers. It can be all that it is limited to
+      const limits = new Map(
+        split(parameters, ",").map(item => {
+          const [, parameter, limit = "unknown"] = /^(\w+)(?: extends ([^=]+))?/.exec(item)!;
+
+          return [parameter, limit.trim()];
+        }),
+      );
+      const members = readMembers(body, name).map(member => ({
+        ...member,
+        type: member.type?.replace(/\b[A-Z]\w*\b/g, word => limits.get(word) ?? word),
+      }));
+
+      // `PdfLink` extends `PdfAnnotation<"Link">`, which is that class for readers
+      const names = split(parents, ",").map(parent =>
+        kind === "class" ? parent.replace(/<[^]*>$/, "") : parent,
+      );
+
+      return { ...common, kind, parents: names, members };
     }
 
     const [end] = placesOf(";", rest);

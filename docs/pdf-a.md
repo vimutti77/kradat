@@ -10,7 +10,7 @@ import * as k from "kradat";
 
 const pdf = k.createPdf();
 
-pdf.info.title = "Invoice 42";
+k.updateInfo(pdf, { title: "Invoice 42" });
 k.setTargetStandards(pdf, ["PDF/A-3u"]);
 k.drawText(k.addPage(pdf), { text: "Invoice 42", x: 40, y: 40 }, { font: k.loadFont(fontFile) });
 
@@ -75,7 +75,7 @@ k.addAttachment(
   { name: "factur-x.xml", data: xml },
   { mimeType: "text/xml", relationship: "Alternative" },
 );
-k.setXmpProperties(pdf, {
+k.updateXmpProperties(pdf, {
   namespace: "urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#",
   prefix: "fx",
   description: "Factur-X PDFA Extension Schema",
@@ -114,7 +114,7 @@ k.addAttachment(
   { name: "ETDA-invoice.xml", data: xml },
   { mimeType: "text/xml", relationship: "Alternative" },
 );
-k.setXmpProperties(pdf, {
+k.updateXmpProperties(pdf, {
   namespace: "urn:etda:uncefact:data:standard:Invoice_CrossIndustryInvoice:2#",
   prefix: "rsm",
   description: "Electronic Tax Invoice PDFA Extension Schema",

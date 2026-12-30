@@ -10,13 +10,15 @@ export class PageList {
   readonly tree: PageTree;
   readonly numbers: PageNumbers;
   private items: PdfPage[];
+  /** What the numbers of pages in the file mean, from before the first change. Undefined if that is still so */
+  private counted: readonly PdfPage[] | undefined;
   /** Whether a caller has the list. It has to stay as it is for them, who can be going through it */
   private isShared = false;
 
   constructor(context: DocumentContext, catalog: PdfDict) {
     this.tree = new PageTree(context.objects, catalog);
     this.items = this.tree.entries.map(entry => new PdfPage(context, entry));
-    this.numbers = new PageNumbers(catalog, () => this.items.length, context);
+    this.numbers = new PageNumbers(catalog, () => this.items.length);
   }
 
   /** The pages, for whoever does not keep the list. */
@@ -36,6 +38,21 @@ export class PageList {
     const index = this.tree.indexOf(ref);
 
     return index === undefined ? undefined : this.items[index];
+  }
+
+  /** The page that a number in the file means. It can have been removed. */
+  numbered(number: number): PdfPage | undefined {
+    return (this.counted ?? this.items)[number];
+  }
+
+  /** Whether numbers in the file mean other pages now. */
+  get isReordered(): boolean {
+    return this.counted?.some((page, i) => page !== this.items[i]) ?? false;
+  }
+
+  /** Forget what numbers in the file have meant, because it has none anymore. */
+  nowNumbered(): void {
+    this.counted = undefined;
   }
 
   /** Put a page into the list. Its number is not changed. */
@@ -63,15 +80,19 @@ export class PageList {
     const index = this.items.indexOf(page);
 
     if (index < 0) {
-      throw new PdfError("invalid-use", "The page is not in this document");
+      throw new PdfError("invalid-use", "The page is not in the document anymore");
     }
 
     return index;
   }
 
-  /** The list, to change it. It is only copied if a caller has it. */
+  /** The list, to change it. It is only copied if a caller has it, or for `numbered()`. */
   private own(): PdfPage[] {
-    if (this.isShared) {
+    const isFirst = this.counted === undefined;
+
+    this.counted ??= this.items;
+
+    if (this.isShared || isFirst) {
       this.items = [...this.items];
       this.isShared = false;
     }

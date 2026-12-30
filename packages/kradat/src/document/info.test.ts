@@ -7,9 +7,10 @@ import { PdfDict, PdfName, PdfStream } from "../syntax/values";
 import { deflate } from "../syntax/zlib";
 import { createPdf } from "./create";
 import type { PdfDocument } from "./document";
-import { getInfoEntry, getXmpProperties, setInfoEntry, setXmpProperties } from "./info-entries";
+import { getInfoEntry, getXmpProperties, setInfoEntry, updateXmpProperties } from "./info-entries";
 import { loadPdf } from "./load";
 import { savePdf } from "./save";
+import { updateInfo } from "./update-info";
 import { Xmp } from "./xmp";
 
 const reload = (pdf: PdfDocument): PdfDocument => loadPdf(savePdf(pdf));
@@ -51,12 +52,12 @@ describe("info", () => {
     const pdf = createPdf();
     const date = new Date("2026-12-28T10:30:00Z");
 
-    pdf.info.title = "ใบกำกับภาษี";
-    pdf.info.author = "Someone";
-    pdf.info.subject = "About";
-    pdf.info.keywords = ["one", "two words"];
-    pdf.info.creator = "Test";
-    pdf.info.modified = date;
+    updateInfo(pdf, { title: "ใบกำกับภาษี" });
+    updateInfo(pdf, { author: "Someone" });
+    updateInfo(pdf, { subject: "About" });
+    updateInfo(pdf, { keywords: ["one", "two words"] });
+    updateInfo(pdf, { creator: "Test" });
+    updateInfo(pdf, { modified: date });
     setInfoEntry(pdf, { name: "Own", value: "value" });
 
     const again = reload(pdf);
@@ -72,13 +73,25 @@ describe("info", () => {
     expect(getInfoEntry(again, "Own")).toBe("value");
   });
 
-  it("is removed by undefined", () => {
+  it("tells that a keyword with a comma is several ones", () => {
+    const told: string[] = [];
+    const pdf = createPdf({ onWarning: ({ message }) => told.push(message) });
+
+    updateInfo(pdf, { keywords: ["one", "two words"] });
+    expect(told).toEqual([]);
+
+    updateInfo(pdf, { keywords: ["one", "Doe, Jane"] });
+    expect(pdf.info.keywords).toEqual(["one", "Doe", "Jane"]);
+    expect(told).toEqual([
+      'The keyword "Doe, Jane" is several ones in a file, because a comma or a semicolon is between them',
+    ]);
+  });
+
+  it("is removed by null", () => {
     const pdf = createPdf();
 
-    pdf.info.title = "x";
-    pdf.info.title = undefined;
-    pdf.info.keywords = [];
-    pdf.info.created = undefined;
+    updateInfo(pdf, { title: "x" });
+    updateInfo(pdf, { title: null, keywords: [], created: null });
 
     const again = reload(pdf);
     const { info } = again;
@@ -86,6 +99,38 @@ describe("info", () => {
     expect(info.title).toBeUndefined();
     expect(info.keywords).toEqual([]);
     expect(info.created).toBeUndefined();
+  });
+
+  it("can be that of another document", () => {
+    const pdf = createPdf();
+    const other = createPdf();
+
+    updateInfo(other, { title: "Bill", keywords: ["one"], created: new Date(0) });
+    updateInfo(pdf, { title: "x", subject: "y" });
+    updateInfo(pdf, other.info);
+
+    const { info } = reload(pdf);
+
+    expect([info.title, info.keywords, info.created]).toEqual(["Bill", ["one"], new Date(0)]);
+    // The other one does not have it, so it stays
+    expect(info.subject).toBe("y");
+  });
+
+  it("does not have keywords that are no texts", () => {
+    const told: string[] = [];
+    const pdf = createPdf({ onError: ({ message }) => told.push(message) });
+
+    updateInfo(pdf, { keywords: ["one"] });
+
+    for (const keywords of [["two", null], ["two", 5], "two", {}]) {
+      updateInfo(pdf, { keywords: keywords as string[] });
+    }
+
+    expect(pdf.info.keywords).toEqual(["one"]);
+    expect(told).toHaveLength(4);
+    expect(new Set(told)).toEqual(
+      new Set(["The keywords of a document have to be a list of texts"]),
+    );
   });
 
   it("comes from the XMP metadata if the dictionary does not have it", () => {
@@ -102,10 +147,10 @@ describe("info", () => {
   it("changes the XMP metadata as well, and keeps the rest of it", () => {
     const pdf = withXmp();
 
-    pdf.info.title = "New & <better>";
-    pdf.info.producer = "Me";
-    pdf.info.author = undefined;
-    pdf.info.modified = new Date("2026-01-02T03:04:05.678Z");
+    updateInfo(pdf, { title: "New & <better>" });
+    updateInfo(pdf, { producer: "Me" });
+    updateInfo(pdf, { author: null });
+    updateInfo(pdf, { modified: new Date("2026-01-02T03:04:05.678Z") });
 
     const saved = reload(pdf);
     const xmp = xmpOf(saved);
@@ -128,10 +173,10 @@ describe("info", () => {
   it("can make XMP metadata of what is there", () => {
     const pdf = createPdf();
 
-    pdf.info.title = "ก";
-    pdf.info.created = new Date("2026-01-02T03:04:05Z");
+    updateInfo(pdf, { title: "ก" });
+    updateInfo(pdf, { created: new Date("2026-01-02T03:04:05Z") });
     pdf.info.createXmp();
-    pdf.info.author = "Later";
+    updateInfo(pdf, { author: "Later" });
 
     const saved = reload(pdf);
 
@@ -145,7 +190,7 @@ describe("info", () => {
   it("keeps a title in several languages if it is set to what it is", () => {
     const pdf = createPdf();
 
-    pdf.info.title = "Hello";
+    updateInfo(pdf, { title: "Hello" });
     pdf.info.createXmp();
 
     const stream = pdf.catalog.stream("Metadata")!;
@@ -156,18 +201,40 @@ describe("info", () => {
         xml().replace("Hello</rdf:li>", 'Hello</rdf:li><rdf:li xml:lang="de">Hallo</rdf:li>'),
       ),
     );
-    pdf.info.title = "Hello";
+    updateInfo(pdf, { title: "Hello" });
     expect(xml()).toContain("Hallo");
-    pdf.info.title = "Bye";
+    updateInfo(pdf, { title: "Bye" });
     expect(xml()).not.toContain("Hallo");
     expect(pdf.info.title).toBe("Bye");
+  });
+
+  // The metadata has each author apart, and the property all of them in one text. They became one author
+  it("keeps several authors if they are set to what they are", () => {
+    const pdf = createPdf();
+
+    updateInfo(pdf, { author: "Mali" });
+    pdf.info.createXmp();
+
+    const stream = pdf.catalog.stream("Metadata")!;
+    const xml = (): string => textOf(decodeStream(stream).data);
+
+    stream.setData(
+      new TextEncoder().encode(
+        xml().replace("Mali</rdf:li>", "Mali</rdf:li><rdf:li>Jane</rdf:li>"),
+      ),
+    );
+    pdf.catalog.dict("Info");
+    updateInfo(pdf, { author: "Mali, Jane" });
+    expect(xml()).toContain("<rdf:li>Jane</rdf:li>");
+    updateInfo(pdf, { author: "Jane" });
+    expect(xml()).not.toContain("Mali");
   });
 
   it("can have the properties of a standard", () => {
     const pdf = createPdf();
     const namespace = "urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#";
     const set = (values: Record<string, string>) =>
-      setXmpProperties(pdf, { namespace, prefix: "fx", description: "Factur-X <1>", values });
+      updateXmpProperties(pdf, { namespace, prefix: "fx", description: "Factur-X <1>", values });
 
     expect(getXmpProperties(pdf, namespace)).toEqual({});
     set({ DocumentType: "INVOICE", Version: "1.0" });
@@ -191,11 +258,141 @@ describe("info", () => {
     ).toEqual(["DocumentType", "Version"]);
   });
 
+  // "Doe, Jane" and "Roe" were one text, as if there were three, and two languages were "Hello, Hallo"
+  it("has lists of texts, and the text of the usual language", () => {
+    const warnings: string[] = [];
+    const pdf = createPdf({ onWarning: ({ message }) => warnings.push(message) });
+    const namespace = "urn:own";
+    const own = { namespace, prefix: "own", description: "Own" };
+    const list = (kind: string, ...items: string[]) =>
+      `<rdf:${kind}>${items.join("")}</rdf:${kind}>`;
+    const set = (properties: string): void => {
+      pdf.info.createXmp();
+      pdf.catalog
+        .stream("Metadata")!
+        .setData(
+          new TextEncoder().encode(
+            `<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description xmlns:o="${namespace}" o:Short="1">${properties}</rdf:Description></rdf:RDF>`,
+          ),
+        );
+    };
+    const greetings = list(
+      "Alt",
+      '<rdf:li xml:lang="de">Hallo</rdf:li>',
+      '<rdf:li xml:lang="x-default">Hello</rdf:li>',
+    );
+
+    set(
+      [
+        `<o:Authors>${list("Seq", "<rdf:li>Doe, Jane</rdf:li>", "<rdf:li>Roe</rdf:li>")}</o:Authors>`,
+        `<o:Words>${list("Bag", "<rdf:li>one</rdf:li>")}</o:Words>`,
+        `<o:Greeting>${greetings}</o:Greeting>`,
+        '<o:Size rdf:parseType="Resource"><o:Width>1</o:Width><o:Height>2</o:Height></o:Size>',
+        `<o:History>${list("Seq", '<rdf:li rdf:parseType="Resource"><o:When>1</o:When></rdf:li>')}</o:History>`,
+      ].join(""),
+    );
+
+    const values = getXmpProperties(pdf, namespace);
+
+    expect(values).toEqual({
+      ...{ Short: "1", Authors: ["Doe, Jane", "Roe"], Words: ["one"], Greeting: "Hello" },
+    });
+    expect(warnings).toEqual(
+      ["Size", "History"].map(
+        name => `The property "${name}" of the metadata is more than a text or a list of texts`,
+      ),
+    );
+
+    // What was read can be written back, and that changes nothing
+    updateXmpProperties(pdf, { ...own, values });
+    expect(getXmpProperties(reload(pdf), namespace)).toEqual(values);
+
+    const xmp = xmpOf(reload(pdf));
+
+    expect(xmp).toContain("Hallo");
+    expect(xmp).toContain("<o:Width>1</o:Width>");
+    expect([...xmp.matchAll(/pdfaProperty:valueType>([^<]+)</g)].map(([, type]) => type)).toEqual([
+      ...["seq Text", "bag Text", "Lang Alt", "Text", "Text", "Text"],
+    ]);
+
+    updateXmpProperties(pdf, { ...own, values: { Greeting: "Bye", Words: [], Authors: ["Me"] } });
+    expect(getXmpProperties(reload(pdf), namespace)).toEqual({
+      ...{ Short: "1", Authors: ["Me"], Words: [], Greeting: "Bye" },
+    });
+  });
+
+  // It stopped the program in production, although a wrong `pdf.info.title` does not
+  it("leaves a property as it is that is set to something wrong", () => {
+    const told: string[] = [];
+    const pdf = createPdf({ onError: ({ message }) => told.push(message) });
+    const own = { namespace: "urn:own", prefix: "own", description: "Own" };
+    const wrong = { A: ["a", 1], B: 6, C: 5 } as unknown as Record<string, string>;
+
+    updateXmpProperties(pdf, { ...own, values: { A: "1", B: "2" } });
+    updateXmpProperties(pdf, { ...own, values: { ...wrong, D: "4" } });
+    expect(getXmpProperties(pdf, own.namespace)).toEqual({ A: "1", B: "2", D: "4" });
+    expect(told).toEqual([
+      'The value of "A" cannot be of the type number',
+      'The value of "B" cannot be of the type number',
+      'The value of "C" cannot be of the type number',
+    ]);
+    // During development, nothing is set
+    expect(() =>
+      updateXmpProperties(createPdf(), { ...own, values: { A: ["a", 1 as unknown as string] } }),
+    ).toThrow('The value of "A" cannot be');
+  });
+
+  // Each part of a structure can be an attribute, as Adobe writes the history of a file. They were empty texts, which
+  // took the place of the history when somebody wrote them back
+  it("does not take structures for texts, and knows addresses", () => {
+    const told: string[] = [];
+    const pdf = createPdf({ onWarning: ({ message }) => told.push(message) });
+    const own = { namespace: "urn:own", prefix: "own", description: "Own" };
+    const source = [
+      '<o:History><rdf:Seq><rdf:li o:action="saved" o:when="today"/></rdf:Seq></o:History>',
+      '<o:Size o:width="1" o:height="2"/>',
+      '<o:Site rdf:resource="https://example.com/a"/>',
+      '<o:Sites><rdf:Bag><rdf:li rdf:resource="https://example.com/b"/></rdf:Bag></o:Sites>',
+      '<o:Empty xml:lang="en"/>',
+      '<o:Text o:note="1">words</o:Text>',
+      '<o:Word xml:lang="de">Hallo</o:Word>',
+    ];
+
+    pdf.info.createXmp();
+    pdf.catalog
+      .stream("Metadata")!
+      .setData(
+        new TextEncoder().encode(
+          `<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description xmlns:o="urn:own">${source.join("")}</rdf:Description></rdf:RDF>`,
+        ),
+      );
+
+    const values = getXmpProperties(pdf, "urn:own");
+
+    expect(values).toEqual({
+      ...{ Site: "https://example.com/a", Sites: ["https://example.com/b"] },
+      ...{ Empty: "", Text: "words", Word: "Hallo" },
+    });
+    expect(told).toHaveLength(2);
+
+    updateXmpProperties(pdf, { ...own, values });
+
+    const xmp = xmpOf(reload(pdf));
+
+    for (const kept of source.filter((_, i) => i !== 5)) {
+      expect(xmp).toContain(kept);
+    }
+
+    // As in `fillForm()`, and not an error
+    updateXmpProperties(pdf, { ...own, values: { Text: undefined, Word: "Hi" } });
+    expect(getXmpProperties(pdf, "urn:own")).toEqual({ ...values, Word: "Hi" });
+  });
+
   // They came to the end each time, so a signed file got new metadata although it says the same
   it("stays in its order if a property is set again", () => {
     const pdf = createPdf();
     const setFor = (name: string, value = "1"): void =>
-      setXmpProperties(pdf, {
+      updateXmpProperties(pdf, {
         namespace: `urn:${name}`,
         prefix: name,
         description: name,
@@ -234,10 +431,12 @@ describe("info", () => {
     const pdf = createPdf();
     const properties = { namespace: "a:b", prefix: "p", description: "", values: {} };
 
-    expect(() => setXmpProperties(pdf, { ...properties, prefix: "a b" })).toThrow("a b");
-    expect(() => setXmpProperties(pdf, { ...properties, values: { "<a>": "" } })).toThrow("<a>");
-    expect(() => setXmpProperties(pdf, { ...properties, prefix: "dc" })).toThrow("dc belongs to");
-    expect(() => setXmpProperties(pdf, { ...properties, namespace: "" })).toThrow("a namespace");
+    expect(() => updateXmpProperties(pdf, { ...properties, prefix: "a b" })).toThrow("a b");
+    expect(() => updateXmpProperties(pdf, { ...properties, values: { "<a>": "" } })).toThrow("<a>");
+    expect(() => updateXmpProperties(pdf, { ...properties, prefix: "dc" })).toThrow(
+      "dc belongs to",
+    );
+    expect(() => updateXmpProperties(pdf, { ...properties, namespace: "" })).toThrow("a namespace");
   });
 
   it("survives metadata that is not XML", () => {
@@ -252,7 +451,7 @@ describe("info", () => {
     );
 
     expect(pdf.info.title).toBeUndefined();
-    pdf.info.title = "New";
+    updateInfo(pdf, { title: "New" });
     expect(reload(pdf).info.title).toBe("New");
   });
 
@@ -262,9 +461,13 @@ describe("info", () => {
     const { info } = pdf;
     const reads = countCalls(Xmp, "parse", () => {
       expect([info.title, info.author, info.producer]).toEqual(["Title <1>", "One, Two", "A & B"]);
-      info.title = "New";
-      info.author = "Three";
-      setXmpProperties(pdf, { namespace: "a:b", prefix: "p", description: "", values: { A: "1" } });
+      updateInfo(pdf, { title: "New", author: "Three" });
+      updateXmpProperties(pdf, {
+        namespace: "a:b",
+        prefix: "p",
+        description: "",
+        values: { A: "1" },
+      });
       expect(getXmpProperties(pdf, "a:b")).toEqual({ A: "1" });
     });
 
@@ -317,7 +520,7 @@ describe("XMP metadata that was read already", () => {
     const pdf = withXmp();
     const get = (from: PdfDocument) => getXmpProperties(from, "a:b");
 
-    setXmpProperties(pdf, {
+    updateXmpProperties(pdf, {
       ...{ namespace: "a:b", prefix: "p", description: "" },
       values: { Whole: "😀", Half: "😀".slice(0, 1) },
     });

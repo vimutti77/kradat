@@ -1,14 +1,17 @@
 /** Copies what lies on pages from one document to another, with the form fields. */
 
+import { actionsIn } from "../annotations/actions";
 import { readDefaultAppearance } from "../annotations/default-appearance";
+import { changeForm, drawCopied, redrawAll } from "../forms/draw-field";
 import { separate } from "../forms/field-place";
-import { type AnyField, changeForm, drawCopied, redrawAll, toField } from "../forms/fields";
+import { type AnyField, toField } from "../forms/fields";
 import { type Form, type Lookup, lookupOf, nodesAt } from "../forms/form";
 import {
   chainOf,
   dictsIn,
   type FieldNode,
   type FormObjects,
+  keepPlaces,
   nameOf,
   valueIn,
 } from "../forms/form-objects";
@@ -27,8 +30,8 @@ export interface PageCopy {
 }
 
 export interface Renamed {
-  from: string;
-  to: string;
+  readonly from: string;
+  readonly to: string;
 }
 
 /** What is not the same for the copies of fields */
@@ -56,7 +59,7 @@ interface CopyOptions {
 }
 
 /**
- * Copy the annotations of pages. Every page gets its own: two pages must not share one.
+ * Copy the annotations of pages. Every copy of a page gets its own.
  *
  * Gives the fields that had to get another name, because the target has some with theirs, and the
  * names of those that viewers do not calculate anymore.
@@ -176,14 +179,24 @@ class AnnotationCopier {
       dict.set("P", page.ref);
     }
 
-    for (const { chain, widgets } of others) {
+    for (const { name, chain, widgets } of others) {
+      const field = this.fields.get(chain[0])!;
+
       for (const widget of widgets) {
         const copy = this.annotations.get(widget);
 
         if (copy && widget !== chain[0]) {
-          this.putBelow(copy.dict, copy.ref, this.fields.get(chain[0]));
+          this.putBelow(copy.dict, copy.ref, field);
         }
       }
+
+      // Other pages can have more of them
+      keepPlaces(
+        { name, chain: chainOf(field) },
+        widgets,
+        widget => this.annotations.get(widget)?.dict,
+        target.objects.context,
+      );
     }
 
     if (this.fields.size > 0) {
@@ -195,7 +208,7 @@ class AnnotationCopier {
       this.fields.set(node.chain[0], field.dict);
     }
 
-    return this.finishNames(used);
+    return this.finishNames(used, pages);
   }
 
   /** Let what leads to a field, or to those above it, lead to the one that it becomes. */
@@ -244,6 +257,13 @@ class AnnotationCopier {
   }
 
   private place(from: PdfDict, page: PageCopy): PdfRef {
+    const known = this.annotations.get(from);
+
+    // Some files have one on several pages, such as a field that is the same on all of them
+    if (known) {
+      return known.ref;
+    }
+
     const dict = new PdfDict();
     const ref = this.copier.to.add(dict);
 
@@ -381,14 +401,14 @@ class AnnotationCopier {
   }
 
   /** Let scripts and actions use the names that the fields have now. */
-  private finishNames(nodes: readonly FieldNode[]): CopiedFields {
+  private finishNames(nodes: readonly FieldNode[], pages: readonly PageCopy[]): CopiedFields {
     const { source, lookup, copier } = this;
     const form = this.target.objects.dict;
     const names = new Map(
       nodes.map(node => [node, nameOf(chainOf(this.fields.get(node.chain[0])!))]),
     );
 
-    this.renameInActions(names);
+    this.renameInActions(names, pages);
 
     const order = form?.array("CO") ?? [];
     const { fields, leftOut } = copyCalculations({
@@ -419,10 +439,10 @@ class AnnotationCopier {
   }
 
   /**
-   * Buttons name the fields that they send, empty or hide. Without that, they would take others.
-   * Each copy of a page gets actions of its own, because it has other names than the next one.
+   * Buttons name the fields that they send, empty or hide, and pages can do that as well. Without that, they would take
+   * others. Each copy of a page gets actions of its own, because it has other names than the next one.
    */
-  private renameInActions(names: ReadonlyMap<FieldNode, string>): void {
+  private renameInActions(names: ReadonlyMap<FieldNode, string>, pages: readonly PageCopy[]): void {
     const tops = new Map([...this.tops].map(([from, copy]) => [from.text("T"), copy.text("T")]));
     const copies = new Map<PdfDict, PdfValue>();
     const rename = (item: PdfValue): PdfValue[] => {
@@ -498,11 +518,28 @@ class AnnotationCopier {
       return result;
     };
 
-    for (const { dict } of this.annotations.values()) {
+    for (const dict of new Set([
+      ...[...this.annotations.values(), ...pages].map(copy => copy.dict),
+      ...this.fields.values(),
+    ])) {
+      const actions = [...actionsIn(dict)];
+
+      if (!actions.some(action => action.has("Fields") || action.name("S") === "Hide")) {
+        continue;
+      }
+
       const action = dict.raw("A");
+      const events = dict.dict("AA")?.entries();
 
       if (action !== undefined) {
         dict.set("A", change(action));
+      }
+
+      if (events) {
+        dict.set(
+          "AA",
+          new PdfDict(Object.fromEntries(events.map(([key, item]) => [key, change(item)]))),
+        );
       }
     }
   }

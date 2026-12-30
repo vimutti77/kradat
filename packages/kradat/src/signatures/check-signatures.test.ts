@@ -7,9 +7,11 @@ import { loadPdf } from "../document/load";
 import { protectPdf } from "../document/protect";
 import { savePdf } from "../document/save";
 import { saveSignedPdf } from "../document/save-signed";
+import { updateInfo } from "../document/update-info";
 import { addSignatureField } from "../forms/add-field";
 import { getSignatureField } from "../forms/get-fields";
 import { drawText } from "../graphics/draw-text";
+import { plainBytes } from "../syntax/bytes";
 import type { PdfError } from "../syntax/errors";
 import { PdfName } from "../syntax/values";
 import { curveIn, toFileFormat } from "./algorithms";
@@ -95,7 +97,7 @@ async function forge(forgery: Forgery, signer = rsa): Promise<Uint8Array> {
   const file = text.replace(room, [0, from, to, length, more].join(" ").padEnd(room.length));
   const data = bytesOf(file.slice(0, from) + file.slice(to, to + length));
   const attributes = await (forgery.attributes?.(data) ?? signedAttributes(data, signer));
-  const signature = await signer.sign(source(attributes));
+  const signature = plainBytes(await signer.sign(source(attributes)));
   const curve = curveIn(signer.certificates[0].publicKey.at(0));
   const made = change(
     signedData({
@@ -358,7 +360,7 @@ describe("checkSignatures", () => {
 
     protectPdf(pdf, { userPassword: "secret" });
     await sign(pdf, rsa, { field: "seller", reason: "Agreed" });
-    pdf.info.title = "New";
+    updateInfo(pdf, { title: "New" });
 
     const file = savePdf(pdf);
     const [check] = await checkSignatures(file, { password: "secret" });
@@ -509,7 +511,7 @@ describe("checkSignatures", () => {
         return signedData({
           signer: rsa,
           attributes,
-          signature: await rsa.sign(source(attributes)),
+          signature: plainBytes(await rsa.sign(source(attributes))),
         });
       },
     });

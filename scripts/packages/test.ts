@@ -98,6 +98,8 @@ async function makeProject(): Promise<void> {
       include: ["app.js"],
       compilerOptions: {
         ...{ strict: true, checkJs: true, noEmit: true, skipLibCheck: false },
+        // Apps can have this, which finds more in the types of packages as well
+        exactOptionalPropertyTypes: true,
         ...{ target: "ES2023", lib: ["ES2023", "DOM"], module: "NodeNext", types: [] },
       },
     }),

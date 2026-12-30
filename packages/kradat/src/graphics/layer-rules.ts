@@ -1,6 +1,6 @@
 /** What layers and rules about layers show and hide (ISO 32000-1, 8.11.2). */
 
-import { PdfError, type Reporter } from "../syntax/errors";
+import { PdfError, type Reporter, reportValue } from "../syntax/errors";
 import type { ObjectStore } from "../syntax/store";
 import {
   deref,
@@ -39,6 +39,12 @@ export function hasLayer(
   context: LayerContext,
   outcome: string,
 ): boolean {
+  if (!isLayer(ref)) {
+    reportValue(context, "Not a layer: it has to be what addLayer() or getLayer() gives", outcome);
+
+    return false;
+  }
+
   if (ref.document !== context.objects) {
     throw new PdfError("foreign-object", "The layer belongs to another document");
   }
@@ -51,6 +57,21 @@ export function hasLayer(
   }
 
   return ref.value !== null;
+}
+
+/** Whether something is a layer, or was one. Pages and stamps have a `ref` as well, and viewers ignore them here. */
+function isLayer(ref: unknown): ref is PdfRef {
+  if (!(ref instanceof PdfRef)) {
+    return false;
+  }
+
+  const { value } = ref;
+
+  // Rules about layers count as well. Damaged files do not say what it is
+  return (
+    value === null ||
+    (value instanceof PdfDict && ["OCG", "OCMD", undefined].includes(value.name("Type")))
+  );
 }
 
 export class LayerRules {

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 
 import { addFileAnnotation, addMarkup, addNote, addReply } from "../annotations/add-comments";
 import { addLink } from "../annotations/add-link";
+import { updateAnnotation } from "../annotations/update-annotation";
 import { addAttachment, getAttachments } from "../document/attachments";
 import { createPdf, type CreatePdfOptions } from "../document/create";
 import type { PdfDocument } from "../document/document";
@@ -316,7 +317,7 @@ describe("PDF/A", () => {
     addMarkup(page, { x: 1, y: 1, width: 9, height: 9 });
     expect(problemsOf(pdf)).toEqual([]);
 
-    addNote(page, { x: 50, y: 50, contents: "a" }).visible = false;
+    updateAnnotation(addNote(page, { x: 50, y: 50, contents: "a" }), { visible: false });
     expect(problemsOf(pdf)).toEqual(["- Page 1: it has a hidden comment"]);
   });
 
@@ -647,6 +648,15 @@ describe("PDF/A", () => {
       pdf.catalog.set(
         "Metadata",
         pdf.objects.add(metadata("<pdfx:A><rdf:Bag><rdf:li>1</rdf:li></rdf:Bag></pdfx:A>")),
+      );
+      expect(problemsOf(pdf)).toEqual([]);
+      expect(textOf(decodeStream(pdf.catalog.stream("Metadata")!).data)).toContain(
+        "<pdfaProperty:valueType>bag Text</pdfaProperty:valueType>",
+      );
+
+      pdf.catalog.set(
+        "Metadata",
+        pdf.objects.add(metadata('<pdfx:A rdf:parseType="Resource"><pdfx:B>1</pdfx:B></pdfx:A>')),
       );
       expect(problemsOf(pdf)).toEqual([
         "- The document: its metadata has pdfx:A, and does not say what that is",

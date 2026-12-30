@@ -229,7 +229,7 @@ export function transformOf(text: string, context: LengthContext): Matrix | unde
     }
 
     // The last one is the first to be done
-    matrix = step.then(matrix);
+    matrix = step.andThen(matrix);
     end = next.lastIndex;
   }
 
@@ -268,8 +268,8 @@ function transformStep(name: string, inside: string, context: LengthContext): Ma
       const [, x = 0, y = 0] = numbers;
 
       return Matrix.translate(-x, -y)
-        .then(Matrix.rotate(angleOf(first)))
-        .then(Matrix.translate(x, y));
+        .andThen(Matrix.rotate(angleOf(first)))
+        .andThen(Matrix.translate(x, y));
     }
     case "skewx":
       return new Matrix(1, 0, Math.tan((angleOf(first) * Math.PI) / 180), 1, 0, 0);
@@ -339,5 +339,5 @@ export function transformAround(
   const matrix = transformOf(text ?? "", context) ?? Matrix.identity;
   const [x, y] = origin ? originOf(origin, context) : [0, 0];
 
-  return Matrix.translate(-x, -y).then(matrix).then(Matrix.translate(x, y));
+  return Matrix.translate(-x, -y).andThen(matrix).andThen(Matrix.translate(x, y));
 }

@@ -23,6 +23,13 @@ export const USUAL_NAMES: Record<string, StandardFontName> = {
   ZaDb: "ZapfDingbats",
 };
 
+/** The short name of a font that all programs know, for `/DA`. Undefined for all others */
+export function usualNameOf({ name }: Font): string | undefined {
+  const standard = standardFontName(name);
+
+  return Object.keys(USUAL_NAMES).find(short => USUAL_NAMES[short] === standard);
+}
+
 /** The fonts of files, by their dictionaries. Undefined for those that cannot write */
 const known = new WeakMap<PdfDict, { font: Font | undefined }>();
 
@@ -75,16 +82,18 @@ function fontOf(
   return found.font;
 }
 
+/** Whether fonts have all letters of a text, each at least in one of them. */
+export const canWrite = (fonts: readonly Font[], text: string): boolean =>
+  fonts.length > 0 &&
+  Array.from(text).every(char => fonts.some(font => findMissingLetters(font, char).length === 0));
+
 /** The fonts for a text: those that it should have, then others for what these do not have. */
 export function chooseFonts(
   text: string,
   own: readonly Font[],
   others: readonly Font[],
 ): readonly Font[] {
-  if (
-    own.length > 0 &&
-    Array.from(text).every(char => own.some(font => findMissingLetters(font, char).length === 0))
-  ) {
+  if (canWrite(own, text)) {
     return own;
   }
 

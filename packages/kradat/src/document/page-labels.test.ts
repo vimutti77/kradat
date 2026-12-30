@@ -12,6 +12,7 @@ import { extractPages, mergePdfs } from "./merge";
 import type { PageLabels } from "./page-labels";
 import { addPage, movePage, removePage } from "./pages";
 import { savePdf } from "./save";
+import { updatePdf } from "./update-pdf";
 
 const reload = (pdf: PdfDocument): PdfDocument => loadPdf(savePdf(pdf));
 
@@ -24,7 +25,7 @@ function withPages(count: number, labels: readonly PageLabels[] = []): PdfDocume
     addPage(pdf, { size: { width: 200, height: 100 } });
   }
 
-  pdf.pageLabels = labels;
+  updatePdf(pdf, { pageLabels: labels });
 
   return pdf;
 }
@@ -77,7 +78,7 @@ describe("labels of pages", () => {
       { from: 5, style: "UpperAlpha", prefix: "A-", start: 3 },
     ]);
 
-    pdf.pageLabels = [];
+    updatePdf(pdf, { pageLabels: [] });
     expect(labelsOf(reload(pdf))).toBe("1 2 3 4 5 6 7");
   });
 
@@ -118,10 +119,11 @@ describe("labels of pages", () => {
       [[{ from: 0, start: 0 }], "start at 1 or later, not at 0"],
       [[{ from: 0, start: 1.5 }], "not at 1.5"],
       [[{ from: 1 }, { from: 1 }], "Page 1 can only be numbered in one way"],
+      [[{ from: 0, prefix: 5 as never }], "What is in front of the number of a page is a text"],
       [[{ from: 0, style: "roman" as "None" }], 'cannot be "roman", only "Decimal"'],
       [[{ from: 0, style: "toString" as "None" }], 'cannot be "toString", only "Decimal"'],
     ] as const) {
-      expect(() => (pdf.pageLabels = labels)).toThrow(message);
+      expect(() => updatePdf(pdf, { pageLabels: labels })).toThrow(message);
       expect(labelsOf(pdf)).toBe("i ii iii 1 2 3");
     }
   });
@@ -135,13 +137,15 @@ describe("labels of pages", () => {
       addPage(pdf);
     }
 
-    pdf.pageLabels = [
-      { from: 0, style: "roman" as "None", start: 5 },
-      { from: 2, prefix: "A-", start: 0 },
-      { from: 2, prefix: "B-" },
-      { from: 6, prefix: "C-" },
-      { from: 4, style: "LowerRoman" },
-    ];
+    updatePdf(pdf, {
+      pageLabels: [
+        { from: 0, style: "roman" as "None", start: 5 },
+        { from: 2, prefix: "A-", start: 0 },
+        { from: 2, prefix: "B-" },
+        { from: 6, prefix: "C-" },
+        { from: 4, style: "LowerRoman" },
+      ],
+    });
 
     expect(labelsOf(reload(pdf))).toBe("5 6 A-1 A-2 i ii");
     expect(errors.map(({ code }) => code)).toEqual(Array(4).fill("invalid-use"));
@@ -173,7 +177,7 @@ describe("labels in files", () => {
     expect(pdf.pageLabels.map(({ from }) => from)).toEqual([0, 1, 2]);
 
     // What was read can be written
-    pdf.pageLabels = [...pdf.pageLabels];
+    updatePdf(pdf, { pageLabels: [...pdf.pageLabels] });
     expect(labelsOf(reload(pdf))).toBe("1 5 i ii");
     expect(labelsOf(withTree(2, "[1 2]"))).toBe("1 2");
   });
@@ -392,7 +396,9 @@ describe("labels of pages that change", () => {
       const first = addPage(pdf);
       const prefix = `${pdf.pageLabels.length + 1}-`;
 
-      pdf.pageLabels = [...pdf.pageLabels, { from: pdf.pages.indexOf(first), prefix }];
+      updatePdf(pdf, {
+        pageLabels: [...pdf.pageLabels, { from: pdf.pages.indexOf(first), prefix }],
+      });
 
       for (let i = 1; i < length; i++) {
         addPage(pdf);

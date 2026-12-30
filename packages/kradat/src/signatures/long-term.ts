@@ -40,7 +40,10 @@ export interface ExtendSignaturesOptions
   extends
     Omit<CheckSignaturesOptions, "checkRevocation" | "trustedCertificates">,
     Pick<LoadPdfOptions, "onWarning"> {
-  /** Where the timestamp for the whole document comes from, which `B-LTA` needs */
+  /**
+   * Where the timestamp for the whole document comes from, which `B-LTA` needs: the address of a server, or a function that
+   * asks one. Without it, there is none
+   */
   timestamp?: TimestampSource;
   /**
    * What the signatures should have after that. `B-LTA` adds a `timestamp` for the whole document,

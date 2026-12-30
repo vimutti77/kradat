@@ -10,24 +10,69 @@ const TEXTS: ReadonlySet<string> = new Set([
 ]);
 
 /**
+ * Options that are never a text. In JavaScript, a wrong one does not show: `"false"` is true, and `"20" + 5` is
+ * `"205"`. `missing.test.ts` finds what is not here
+ */
+const NO_TEXTS: ReadonlySet<string> = new Set([
+  // Numbers
+  ...["angle", "at", "bottom", "colSpan", "dashOffset", "face", "height", "left", "letterSpacing"],
+  ...["lineHeight", "maxLength", "maxLines", "maxPixels", "maxSize", "minHeight", "miterLimit"],
+  ...["opacity", "padding", "radius", "right", "rise", "rotate", "rotation", "rowSpan", "scale"],
+  ...["strokeWidth", "top", "width", "x", "y", "zoom"],
+  // True or false
+  ...["accessibility", "annotate", "assemble", "autoTag", "baseline", "bold", "comb"],
+  ...["continuePageLabels", "copy", "detectColumns", "editable", "ellipsis", "fillForms", "hollow"],
+  ...["incremental", "isolate", "italic", "keepBookmarks", "keepOriginal", "keepPageLabels"],
+  ...["keepTags", "landscape", "locked", "matchCase", "mergeFields", "modify", "multiline"],
+  ...[
+    "multiple",
+    "objectStreams",
+    "open",
+    "plainMetadata",
+    "print",
+    "printHighQuality",
+    "readOnly",
+  ],
+  ...[
+    "repeatFoot",
+    "required",
+    "shiftPageLabels",
+    "splitRows",
+    "strikethrough",
+    "subset",
+    "tagged",
+  ],
+  ...["underline", "visible", "wholeWords"],
+  // Lists, functions and objects. What tells more about a text itself is not here, such as `link`
+  ...["before", "columns", "createShaper", "created", "dash", "date", "draw", "features"],
+  ...["fetch", "fields", "findWords", "focus", "fonts", "foot", "footStyle", "head", "headStyle"],
+  ...["imageDecoder", "layers", "mask", "modified", "onError", "onWarning"],
+  ...["outline", "page", "pages", "permissions", "plugins", "script", "transform"],
+  ...["trustedCertificates", "words"],
+]);
+
+/**
  * The name that an option has now, if it had this one in version 0.3. It would do nothing without a word, because
  * TypeScript does not look at options that come in a variable. Version 1.0 does not need this anymore.
  */
 const newNameOf = (name: string): string | undefined =>
   name === "size" ? "fontSize" : name === "bookmarks" ? "keepBookmarks" : undefined;
 
+const tellNewName = (name: string, newName: string, reporter: Reporter): void =>
+  reportValue(reporter, `"${name}" is called "${newName}" now`, ". It does nothing");
+
 /**
  * What a caller gave, without what is no value. Only `undefined` says that something is not given: with `null` or
  * an empty text, somebody meant something, and it is not there.
  *
- * @param special An option of these for which something else counts: `null` is something as well, or an empty text is
- *   wrong, although other options with its name are texts. Or the function has an option with a name that others
+ * @param special An option of these for which something else counts: `null` is something as well, or it is no text or
+ *   not an empty one, although other options with its name are. Or the function has an option with a name that others
  *   had in version 0.3
  */
 export function optionsOf<T extends object>(
   given: T | undefined,
   reporter: Reporter,
-  special: { [name in keyof T]?: "nullable" | "no text" | "not renamed" } = {},
+  special: { [name in keyof T]?: "nullable" | "no text" | "not empty" | "not renamed" } = {},
 ): T {
   if (given === undefined) {
     return {} as T;
@@ -50,23 +95,27 @@ export function optionsOf<T extends object>(
     const newName = newNameOf(name);
 
     if (newName !== undefined && value !== undefined && special[name] !== "not renamed") {
-      reportValue(reporter, `"${name}" is called "${newName}" now`, ". It does nothing");
+      tellNewName(name, newName, reporter);
     }
 
     // This runs for each call, so what is right costs as little as it can
-    if (value !== null && value !== "") {
+    if (value !== null && typeof value !== "string") {
       continue;
     }
 
-    const kind = special[name] ?? (TEXTS.has(name) ? "text" : "no text");
+    const kind = special[name] ?? (NO_TEXTS.has(name) ? "no text" : undefined);
 
-    if (value === null ? kind === "nullable" : kind !== "no text") {
+    if (
+      value === null
+        ? kind === "nullable"
+        : kind !== "no text" && (value !== "" || (kind !== "not empty" && TEXTS.has(name)))
+    ) {
       continue;
     }
 
     reportValue(
       reporter,
-      `"${name}" cannot be ${value === null ? "null" : "an empty text"}. Only undefined means that it is not given`,
+      `"${name}" cannot be ${value ? `the text "${value}"` : `${value === null ? "null" : "an empty text"}. Only undefined means that it is not given`}`,
       ". It is as without it",
     );
     options = { ...options, [name]: undefined };
@@ -90,36 +139,115 @@ export function listFrom<T>(given: readonly T[], name: string, reporter: Reporte
   return [];
 }
 
-/** A text that a function needs. Empty if it is none. */
+/** A text that a function needs. If it is none, it is what can be written of it, or empty. */
 export function textFrom(given: string, name: string, reporter: Reporter): string {
   if (typeof given === "string") {
     return given;
   }
 
+  const written = writtenAs(given);
+
   reportValue(
     reporter,
     `The ${name} has to be a text, and cannot be ${whatIs(given)}`,
-    ". It is empty instead",
+    written === undefined ? ". It is empty instead" : `. It is "${written}" instead`,
   );
 
-  return "";
+  return written ?? "";
 }
 
 /**
- * Whether a property can have this value. If not, that is told, and the property has to stay as it was.
- *
- * @param kind What it is, or `any` for everything that is something
+ * What to write for a value that is no text, such as a number or a date. Undefined if people could not read it: nobody
+ * should get a bill with "NaN" or "[object Object]" on it.
  */
-export function canSet(
-  given: unknown,
-  kind: "text" | "text or nothing" | "any",
-  name: string,
+export function writtenAs(value: unknown): string | undefined {
+  const written = isWritable(value) ? value.toString() : undefined;
+
+  return written?.startsWith("[object ") ? undefined : written;
+}
+
+const isWritable = (value: unknown): value is { toString(): string } =>
+  value !== undefined &&
+  value !== null &&
+  typeof value !== "function" &&
+  (typeof value !== "object" || "toString" in value) &&
+  (typeof value !== "number" || Number.isFinite(value));
+
+/** What a value can be, or `any` for everything that is something. `no text` is for true and false: `"false"` is true */
+type ValueKind = "text" | "no text" | "any";
+
+/** The same for one that somebody changes. With `or nothing`, `null` takes it away */
+export type ChangeKind = keyof typeof KINDS;
+
+const KINDS = {
+  text: { kind: "text", canBeNothing: false },
+  "no text": { kind: "no text", canBeNothing: false },
+  any: { kind: "any", canBeNothing: false },
+  "text or nothing": { kind: "text", canBeNothing: true },
+  "no text or nothing": { kind: "no text", canBeNothing: true },
+  "any or nothing": { kind: "any", canBeNothing: true },
+} as const satisfies Record<string, { kind: ValueKind; canBeNothing: boolean }>;
+
+/**
+ * What to change of something, for functions such as `updatePage()`. What is `undefined` stays as it is, and so does what
+ * cannot be, which is told. Look at all of it with this before you change the first one: during development, nothing
+ * changes then if one of them is wrong.
+ *
+ * @param kinds What can be changed. What else is given counts for nothing, as in options
+ * @param of What it belongs to, such as "a page"
+ */
+export function changesOf<T extends object>(
+  given: T,
+  kinds: { readonly [name in keyof T]-?: ChangeKind },
+  of: string,
   reporter: Reporter,
-): boolean {
+): Partial<T> {
+  needNames(given, `changes of ${of}`);
+
+  const changes: Partial<T> = {};
+
+  for (const name in given) {
+    const newName = newNameOf(name);
+
+    if (newName !== undefined && newName in kinds && given[name] !== undefined) {
+      tellNewName(name, newName, reporter);
+    }
+  }
+
+  for (const name in kinds) {
+    const value: unknown = given[name];
+    const { kind, canBeNothing } = KINDS[kinds[name]];
+    const isNothing = value === null && canBeNothing;
+
+    if (value !== undefined && (isNothing || canSet(value, kind, `${name} of ${of}`, reporter))) {
+      changes[name] = given[name];
+    }
+  }
+
+  return changes;
+}
+
+/** What only some kinds of a thing have, such as the `align` of a field. Nobody can give it for the others */
+export type OnlyFor<Kinds, T, Value> = [T] extends [Kinds] ? Value : never;
+
+/** What to make of a value that somebody has named. `null` stays, because it takes something away. */
+export function madeOf<T, R>(
+  value: T | null | undefined,
+  make: (value: T) => R,
+): R | null | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+
+  return value === null ? null : make(value);
+}
+
+/** Whether something can have this value. If not, that is told, and it has to stay as it was. */
+export function canSet(given: unknown, kind: ValueKind, name: string, reporter: Reporter): boolean {
   const isRight =
-    kind === "any"
-      ? given !== null && given !== ""
-      : typeof given === "string" || (kind === "text or nothing" && given === undefined);
+    kind === "text"
+      ? typeof given === "string"
+      : given !== null && given !== "" && (kind === "any" || typeof given !== "string");
 
   if (!isRight) {
     reportValue(reporter, `The ${name} cannot be ${whatIs(given)}`, ". It stays as it was");
@@ -149,6 +277,21 @@ export function needKind(
   }
 }
 
+/**
+ * Make sure that there is an object with values by their names. A `Map` or `FormData` looks like one, but has no
+ * properties, so nothing would happen.
+ */
+export function needNames(given: object, name: string): void {
+  needKind(given, "object", name);
+
+  if (Symbol.iterator in given) {
+    throw new PdfError(
+      "invalid-use",
+      `The ${name} have to be an object with their names. Make one with Object.fromEntries() of a Map, FormData or URLSearchParams`,
+    );
+  }
+}
+
 /** The same where nobody may go on without a value: something would be less safe than it seems, or gone for good. */
 export const strictOptionsOf = <T extends object>(given: T | undefined): T =>
   optionsOf(given, STRICT);
@@ -167,12 +310,15 @@ interface Listeners {
 /** Who hears of what is wrong, while there is no document that knows it. It is the same as with one. */
 export const reporterOf = (listeners?: Listeners): Reporter => ({
   report(error, _, outcome = "") {
-    if (listeners?.onError) {
-      listeners.onError(error);
+    // They can be what is wrong
+    const { onError, onWarning }: Listeners = Object(listeners);
+
+    if (typeof onError === "function") {
+      onError(error);
     } else if (isDevelopment()) {
       throw error;
-    } else if (listeners?.onWarning) {
-      listeners.onWarning(error);
+    } else if (typeof onWarning === "function") {
+      onWarning(error);
     } else {
       console.warn(`kradat: ${error.message}${outcome}`);
     }

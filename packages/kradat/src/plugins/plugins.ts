@@ -2,7 +2,8 @@
 
 import type { Font } from "../fonts/font";
 import type { TextShaper } from "../fonts/shaping";
-import { PdfError } from "../syntax/errors";
+import { PdfError, type Reporter, reportValue } from "../syntax/errors";
+import { listFrom, optionsOf } from "../syntax/options";
 
 /** The pixels of an image. */
 export interface DecodedImage {
@@ -41,10 +42,10 @@ export interface PdfPlugin {
   readonly findWords?: (text: string) => string[];
   /**
    * Make what turns text into glyphs, for a font file in the format TTF or OTF. Called once for
-   * each font. Spaces, digits and signs go along with the letters before them.
+   * each font. Spaces, digits and signs go along with the letters before them. Without it, Kradat does that.
    */
   readonly createShaper?: (font: Uint8Array) => TextShaper;
-  /** Read images in a format that Kradat does not know */
+  /** Read images in a format that Kradat does not know. Without it, the plugin is not for images */
   readonly imageDecoder?: ImageDecoder;
 }
 
@@ -94,10 +95,35 @@ export function splitByScript<T extends { readonly script?: RegExp }>(
   return runs;
 }
 
+/** The plugins that a caller gave, without what is none. */
+export const pluginsOf = (given: readonly PdfPlugin[], reporter: Reporter): PdfPlugin[] =>
+  listFrom(given, "plugins", reporter).flatMap(plugin => {
+    // Everything would go on without it, until an error says that a plugin is missing
+    const missing = isPromise(plugin)
+      ? "put await before what makes it, such as harfbuzz()"
+      : typeof plugin === "function"
+        ? "call the function that makes it, such as thaiBreak()"
+        : undefined;
+
+    if (missing !== undefined) {
+      reportValue(reporter, `Not a plugin yet: ${missing}`, ". It is left out");
+
+      return [];
+    }
+
+    return [optionsOf(plugin, reporter)];
+  });
+
+const isPromise = (value: unknown): boolean => typeof Object(value).then === "function";
+
+const isSize = (value: unknown): boolean => Number.isInteger(value) && Number(value) > 0;
+
 /** Decoders have errors of their own for files that are damaged. */
 function decodeWith(name: string, decode: () => DecodedImage): DecodedImage {
+  let image: DecodedImage;
+
   try {
-    return decode();
+    image = decode();
   } catch (cause) {
     const why = cause instanceof Error ? cause.message : String(cause);
 
@@ -105,7 +131,49 @@ function decodeWith(name: string, decode: () => DecodedImage): DecodedImage {
       cause,
     });
   }
+
+  if (isPromise(image)) {
+    throw new PdfError(
+      "invalid-use",
+      `The decode() of the plugin ${name} cannot be async: it has to give the pixels at once`,
+    );
+  }
+
+  const { width, height, rgba }: Partial<DecodedImage> = Object(image);
+
+  if (!isSize(width) || !isSize(height) || rgba?.length === undefined) {
+    throw new PdfError(
+      "invalid-use",
+      `The plugin ${name} gave no image: it needs a width, a height and the rgba of its pixels`,
+    );
+  }
+
+  if (rgba.length !== image.width * image.height * 4) {
+    throw new PdfError(
+      "invalid-use",
+      `The plugin ${name} gave ${rgba.length} bytes for an image of ` +
+        `${width} × ${height} pixels`,
+    );
+  }
+
+  return image;
 }
+
+/** Give what a plugin has made, if it is a list. */
+function listOf<T>(made: T[], name: string, of: string): T[] {
+  if (!Array.isArray(made)) {
+    throw new PdfError(
+      "invalid-use",
+      `The plugin ${name} has to give a list of ${of}${isPromise(made) ? ", and cannot be async" : ""}`,
+    );
+  }
+
+  return made;
+}
+
+/** With the flags `g` and `y`, it goes on after what it has found, and would miss every other letter. */
+const scriptOf = ({ script }: PdfPlugin): RegExp | undefined =>
+  script && new RegExp(script.source, script.flags.replace(/[gy]/g, ""));
 
 export class PluginSet {
   /** The one that is asked first comes first */
@@ -116,13 +184,15 @@ export class PluginSet {
 
   constructor(plugins: readonly PdfPlugin[] = []) {
     this.plugins = [...plugins].reverse();
-    this.wordFinders = this.plugins.flatMap(({ name, script = /./su, findWords }) =>
-      findWords
+    this.wordFinders = this.plugins.flatMap(plugin =>
+      plugin.findWords
         ? [
             {
-              script,
+              script: scriptOf(plugin) ?? /./su,
               findWords: (text: string) => {
-                const words = findWords(text);
+                const { name } = plugin;
+                // It can use `this`, as a class or an object with more in it does
+                const words = listOf(plugin.findWords!(text), name, "words");
 
                 if (words.join("") !== text) {
                   throw new PdfError(
@@ -148,7 +218,21 @@ export class PluginSet {
       const file = makers.length > 0 ? font.plainFile : undefined;
 
       owners = file
-        ? makers.map(({ script, createShaper }) => ({ script, shaper: createShaper!(file) }))
+        ? makers.map(plugin => {
+            const shaper = plugin.createShaper!(file);
+
+            if (typeof Object(shaper).shape !== "function") {
+              throw new PdfError(
+                "invalid-use",
+                `The createShaper() of the plugin ${plugin.name} has to give an object with shape()${isPromise(shaper) ? ", and cannot be async" : ""}`,
+              );
+            }
+
+            const shape: TextShaper["shape"] = (...given) =>
+              listOf(shaper.shape(...given), plugin.name, "glyphs");
+
+            return { script: scriptOf(plugin), shaper: { shape } };
+          })
         : [];
       this.shapers.set(font, owners);
     }
@@ -159,18 +243,18 @@ export class PluginSet {
   /** Decode an image, or give undefined if no plugin can. */
   decodeImage(file: Uint8Array): DecodedImage | undefined {
     for (const { name, imageDecoder } of this.plugins) {
-      if (imageDecoder?.canDecode(file)) {
-        const image = decodeWith(name, () => imageDecoder.decode(file));
+      const canDecode: unknown = imageDecoder?.canDecode(file);
 
-        if (image.rgba.length !== image.width * image.height * 4) {
-          throw new PdfError(
-            "invalid-use",
-            `The plugin ${name} gave ${image.rgba.length} bytes for an image of ` +
-              `${image.width} × ${image.height} pixels`,
-          );
-        }
+      // It would count as yes for every image
+      if (isPromise(canDecode)) {
+        throw new PdfError(
+          "invalid-use",
+          `The canDecode() of the plugin ${name} cannot be async: it has to say at once if it knows an image`,
+        );
+      }
 
-        return image;
+      if (imageDecoder && canDecode) {
+        return decodeWith(name, () => imageDecoder.decode(file));
       }
     }
 

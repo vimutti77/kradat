@@ -1,8 +1,10 @@
+import { appearanceOf, HIDDEN, NO_VIEW } from "../annotations/appearance";
 import type { Canvas, PictureOptions, Place } from "../graphics/canvas";
 import { drawObject } from "../graphics/draw-image";
-import { type Box, boxToArray, Matrix } from "../graphics/matrix";
+import { type Box, boxFromArray, boxToArray, Matrix } from "../graphics/matrix";
+import { PdfError } from "../syntax/errors";
 import { needKind } from "../syntax/options";
-import { PdfDict, PdfName, type PdfRef, PdfStream, type PdfValue } from "../syntax/values";
+import { deref, PdfDict, PdfName, type PdfRef, PdfStream, type PdfValue } from "../syntax/values";
 import type { DocumentContext } from "./context";
 import { copyLayers } from "./layers";
 import type { PdfPage } from "./page";
@@ -21,9 +23,9 @@ export interface PlacedPage extends Place {
 }
 
 /**
- * Draw a page of this document or of another one, as it looks now. Links, form fields and other
- * annotations do not come along. Without a size, it is as large as it is itself. Gives the box that it
- * takes.
+ * Draw a page of this document or of another one, as it looks now. Links, form fields and comments are on
+ * top of a page, and do not come along: `flattenPdf()` makes what people see of them a part of it. Without a
+ * size, it is as large as it is itself. Gives the box that it takes.
  *
  * @example
  * k.drawPage(cover, { page: other.pages[0], x: 40, y: 40 }, { width: 200 });
@@ -41,7 +43,7 @@ export function drawPage(canvas: Canvas, page: PlacedPage, options: PictureOptio
       ref: formIn(canvas.context, source),
       width,
       height,
-      toUnit: (matrix.inverse ?? Matrix.identity).then(Matrix.scale(1 / width, 1 / height)),
+      toUnit: (matrix.inverse ?? Matrix.identity).andThen(Matrix.scale(1 / width, 1 / height)),
     },
     page,
     options,
@@ -60,6 +62,10 @@ function formIn(target: DocumentContext, page: PdfPage): PdfRef {
 
   if (known?.revision === revision) {
     return known.ref;
+  }
+
+  if (!known) {
+    warnOfFieldsOn(page, target);
   }
 
   const copy =
@@ -89,4 +95,35 @@ function formIn(target: DocumentContext, page: PdfPage): PdfRef {
   forms.set(target, { ref, revision });
 
   return ref;
+}
+
+/** People see them on the page, or click on them, and so would miss them. */
+function warnOfFieldsOn(page: PdfPage, target: DocumentContext): void {
+  const kinds = (page.dict.array("Annots") ?? []).flatMap(item => {
+    const dict = deref(item);
+
+    if (!(dict instanceof PdfDict) || ((dict.number("F") ?? 0) & (HIDDEN | NO_VIEW)) !== 0) {
+      return [];
+    }
+
+    const box = boxFromArray(dict.numbers("Rect"));
+
+    return box && box.width > 0 && box.height > 0 && appearanceOf(dict) !== null
+      ? [dict.name("Subtype")]
+      : [];
+  });
+
+  const messages = [
+    // The last one is only the window that shows the text of a comment
+    kinds.some(kind => kind !== undefined && kind !== "Link" && kind !== "Popup") &&
+      "drawPage() draws a page without its form fields and comments. If people should see them, flattenPdf() makes them a part of the page before that, except for files",
+    kinds.includes("Link") &&
+      "drawPage() draws a page without its links, so that nothing happens with a click on them. addLink() adds them again",
+  ];
+
+  for (const message of messages) {
+    if (message !== false) {
+      target.warn(new PdfError("invalid-use", message), [message]);
+    }
+  }
 }

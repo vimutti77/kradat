@@ -52,7 +52,7 @@ export function makeJpeg({
   components,
   bits = 8,
   segments = [],
-}: JpegSource): Uint8Array {
+}: JpegSource): Uint8Array<ArrayBuffer> {
   const segment = (marker: number, data: number[]) => [
     0xff,
     marker,

@@ -237,11 +237,25 @@ describe("published packages", () => {
     // It checks the types of all packages
   }, 60_000);
 
+  // See "Changing something" in API-DESIGN.md. With `pdf.objects.ref = …`, one could break all documents of an app
+  it("have no properties that can be set", () => {
+    for (const { exported } of publicTypes().values()) {
+      expect(
+        exported
+          .filter(({ kind }) => kind === "class")
+          .flatMap(({ name, members }) =>
+            members.filter(({ canChange }) => canChange).map(member => `${name}.${member.name}`),
+          ),
+      ).toEqual([]);
+    }
+  }, 60_000);
+
   // `page.mediaBox.width = 100` looked right, and did nothing
   it("have no properties whose parts can be set, if that changes nothing", () => {
     for (const [folder, { declarations, exported }] of publicTypes()) {
       const types = new Types(exported, declarations);
-      const isClass = (name: string) => types.get(name)?.kind === "class";
+      // Also with the kind of it, such as `PdfAnnotation<"Text">`
+      const isClass = (type: string) => types.get(type.replace(/<[^]*>$/, ""))?.kind === "class";
 
       /** Bytes are the only copies for which TypeScript has no type that is read-only */
       const isFixed = (type: string): boolean =>
@@ -282,6 +296,44 @@ describe("published packages", () => {
           ),
       ).toEqual([]);
     }
+  }, 60_000);
+
+  // `check.isTrusted` and the pages of `addPagesFrom()` could be set. After version 1.0, that could not change anymore
+  it("have results that say nothing else later", () => {
+    const { declarations, exported } = publicTypes().get("kradat")!;
+    const types = new Types(exported, declarations);
+    /** What people also make themselves, and give to other functions */
+    const given = ["Box", "PdfPlugin", "ShapedGlyph", "Signer", "TextRun"];
+    const results = new Set<string>();
+
+    const addResults = (type: string): void => {
+      for (const { type: one } of alternativesOf(type.replace(/^Promise<(.*)>$/s, "$1"))) {
+        const name = one.replace(/^readonly /, "").replace(/\[\]$/, "");
+
+        if (["interface", "type"].includes(types.get(name)?.kind ?? "") && !results.has(name)) {
+          results.add(name);
+          types.membersOf(name)?.forEach(member => addResults(member.type ?? ""));
+        }
+      }
+    };
+
+    for (const { signature } of exported) {
+      addResults(signature?.returns ?? "");
+    }
+
+    // It would not see anything if the types were read in another way, or only the outer ones
+    expect(["AddedPages", "Renamed", "TimestampCheck"].filter(name => !results.has(name))).toEqual(
+      [],
+    );
+    expect(
+      [...results]
+        .filter(name => !given.includes(name))
+        .flatMap(name =>
+          (types.membersOf(name) ?? [])
+            .filter(({ canChange, type }) => canChange || /^(?!readonly ).*\[\]$/.test(type ?? ""))
+            .map(member => `${name}.${member.name}`),
+        ),
+    ).toEqual([]);
   }, 60_000);
 
   // What only Kradat needs was there as well, such as `rebase()`, and could never change after version 1.0
@@ -391,7 +443,7 @@ describe("published packages", () => {
       functions.map(({ name }) => name),
     );
     const changed = names.flatMap(
-      name => /^(?:add|set|remove|fill)([A-Z].*)/.exec(name)?.[1] ?? [],
+      name => /^(?:add|update|set|remove|fill)([A-Z].*)/.exec(name)?.[1] ?? [],
     );
     const isChanged = (name: string) => changed.some(thing => name.startsWith(`get${thing}`));
 

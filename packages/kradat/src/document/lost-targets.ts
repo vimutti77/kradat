@@ -1,0 +1,101 @@
+/** Tells of links, buttons and bookmarks that lead to pages which are not there. Viewers do nothing then, without a word. */
+
+import { placeIn, urlOf } from "../annotations/target";
+import { PdfError } from "../syntax/errors";
+import { deref, PdfDict, PdfRef, type PdfValue, toDict } from "../syntax/values";
+import { eachBookmark } from "./bookmarks";
+import type { DocumentContext } from "./context";
+import type { PdfDocument } from "./document";
+import type { PdfPage } from "./page";
+
+/** How many there are of each kind */
+export interface LostTargets {
+  links: number;
+  buttons: number;
+  bookmarks: number;
+}
+
+const annotationsOf = (page: PdfPage): readonly PdfValue[] => page.dict.array("Annots") ?? [];
+
+/**
+ * Find the links and buttons on pages that lead to what is lost.
+ *
+ * @param isLost Whether that is so for one of them. If a damaged file has a web address as well, viewers follow that
+ */
+export function countLostTargets(
+  pages: Iterable<PdfPage>,
+  isLost: (dict: PdfDict) => boolean,
+): LostTargets {
+  const count = { links: 0, buttons: 0, bookmarks: 0 };
+
+  for (const page of pages) {
+    for (const item of annotationsOf(page)) {
+      const dict = deref(item);
+      const kind = dict instanceof PdfDict ? dict.name("Subtype") : undefined;
+
+      if (dict instanceof PdfDict && (kind === "Link" || kind === "Widget") && isLost(dict)) {
+        count[kind === "Link" ? "links" : "buttons"]++;
+      }
+    }
+  }
+
+  return count;
+}
+
+/**
+ * Tell it.
+ *
+ * @param what What happened to the pages, such as "were removed"
+ */
+export function warnOfLostTargets(
+  context: DocumentContext,
+  { links, buttons, bookmarks }: LostTargets,
+  what: string,
+): void {
+  const all = [
+    [links, "link"],
+    [buttons, "button"],
+    [bookmarks, "bookmark"],
+  ] as const;
+  const parts = all.flatMap(([count, name]) =>
+    count > 0 ? [`${count} ${name}${count > 1 ? "s" : ""}`] : [],
+  );
+
+  if (parts.length > 0) {
+    const [lead, them] = links + buttons + bookmarks === 1 ? ["leads", "it"] : ["lead", "them"];
+    const names = parts.join(", ").replace(/, (?=[^,]*$)/, " and ");
+    const message = `${names} ${lead} to pages that ${what}, so that nothing happens with a click on ${them}`;
+
+    context.warn(new PdfError("invalid-use", message), [message]);
+  }
+}
+
+/**
+ * Leave out what is still in the document of the pages that `removePage()` has removed, and tell what leads to them. What
+ * led to nowhere before is not its fault.
+ */
+export function finishRemoval(pdf: PdfDocument): void {
+  const { catalog, context, list, removedPages } = pdf;
+  const removed = [...removedPages.values()].flatMap(page => page.dict.array("Annots") ?? []);
+  const left = new Set(removed.length > 0 ? list.pages.flatMap(annotationsOf) : []);
+
+  for (const item of removed) {
+    // Comments on other pages can answer one of these. Fields are gone already, or have other places
+    if (item instanceof PdfRef && !left.has(item) && toDict(item)?.name("Subtype") !== "Widget") {
+      context.objects.remove(item);
+    }
+  }
+
+  const isLost = (dict: PdfDict): boolean =>
+    removedPages.has(placeIn(dict, catalog)?.[0]) && urlOf(dict) === undefined;
+
+  const lost = countLostTargets(list.pages, isLost);
+
+  eachBookmark(catalog, bookmark => {
+    if (isLost(bookmark)) {
+      lost.bookmarks++;
+    }
+  });
+
+  warnOfLostTargets(context, lost, "were removed");
+}

@@ -1,5 +1,6 @@
 /** What takes the place of values that cannot be. They often come from data, so production goes on. */
 
+import type { Destination } from "../annotations/destination";
 import type { LinkTarget } from "../annotations/target";
 import { type Reporter, reportValue, whatIs, wordOf, type Words } from "../syntax/errors";
 import { needKind, optionsOf } from "../syntax/options";
@@ -146,7 +147,7 @@ export function opacityOf(opacity: number | undefined, reporter: Reporter): numb
  */
 export function strokeOf<T extends StrokeOptions>(given: T, reporter: Reporter, usual = 1): T {
   const options = optionsOf(given, reporter);
-  const { strokeWidth = 1, miterLimit = 10, dash } = options;
+  const { strokeWidth = 1, miterLimit = 10, dash, dashOffset = 0 } = options;
   const cap = wordOf(CAPS, options.cap, "cap of a line", reporter);
   const join = wordOf(JOINS, options.join, "join of a line", reporter);
   let result = cap === options.cap && join === options.join ? options : { ...options, cap, join };
@@ -163,6 +164,15 @@ export function strokeOf<T extends StrokeOptions>(given: T, reporter: Reporter, 
       ". It is 10 instead",
     );
     result = { ...result, miterLimit: undefined };
+  }
+
+  if (!Number.isFinite(dashOffset)) {
+    reportValue(
+      reporter,
+      `A line cannot start ${dashOffset} into its dashes`,
+      ". It starts with the first one",
+    );
+    result = { ...result, dashOffset: undefined };
   }
 
   if (dash !== undefined && !areDashes(dash)) {
@@ -182,6 +192,21 @@ const areDashes = (dash: readonly number[]): boolean =>
   Array.isArray(dash) &&
   dash.every(item => typeof item === "number" && item >= 0 && item < Infinity) &&
   (dash.length === 0 || dash.some(item => item > 0));
+
+/** How round corners are. Any number that is too large makes them as round as they can be */
+export function cornerRadiusOf(radius: number | undefined, reporter: Reporter): number | undefined {
+  if (radius === undefined || radius >= 0) {
+    return radius;
+  }
+
+  reportValue(
+    reporter,
+    `The radius of a corner cannot be ${radius}`,
+    ". There are no round corners",
+  );
+
+  return undefined;
+}
 
 /** A number for the look of a text. Without it if it cannot be. */
 export function textNumberOf(
@@ -205,13 +230,25 @@ export function targetOf(
   reporter: Reporter,
   outcome = ". It is as without it",
 ): LinkTarget | undefined {
-  if (isTarget(target)) {
+  // Without TypeScript, it can be anything. An empty address would be a link that does nothing
+  const { url, ...place }: { url?: unknown } & Destination = Object(target);
+  const hasUrl = typeof url === "string" && url !== "";
+  const hasPage = place.page?.ref instanceof PdfRef;
+
+  if (hasUrl && place.page === undefined) {
     return target;
+  }
+
+  if (hasPage && url === undefined) {
+    // The others ask whether there is a `url`, also if it is undefined
+    return "url" in target ? place : target;
   }
 
   reportValue(
     reporter,
-    'Not a place to lead to: it has to be like { url: "https://…" } or { page: pdf.pages[0] }',
+    hasUrl && hasPage
+      ? "Nothing can lead to a web address and to a page at the same time"
+      : 'Not a place to lead to: it has to be like { url: "https://…" } or { page: pdf.pages[0] }',
     outcome,
   );
 
@@ -221,14 +258,6 @@ export function targetOf(
 /** The same for a text, which does not need a link. Only `undefined` says that it has none. */
 export const linkOf = (link: LinkTarget | undefined, reporter: Reporter): LinkTarget | undefined =>
   link === undefined ? undefined : targetOf(link, reporter);
-
-/** Without TypeScript, it can be anything. An empty address would be a link that does nothing */
-const isTarget = (target: LinkTarget): boolean =>
-  !!target &&
-  typeof target === "object" &&
-  ("url" in target
-    ? typeof target.url === "string" && target.url !== ""
-    : target.page?.ref instanceof PdfRef);
 
 /** A date that can be written. `new Date("")` is none. */
 export function dateOf(
@@ -257,16 +286,21 @@ export function dateOf(
 export const textSizeOf = (size: number, reporter: Reporter, instead = 12): number =>
   validSize(size, reporter, `. It is ${instead || "auto"} instead`) ?? instead;
 
-function validSize(
+/** Undefined for what is no size, which is told. */
+export function validSize(
   size: number | undefined,
   reporter: Reporter,
   outcome = ". It is as without it",
 ): number | undefined {
-  if (size === undefined || (size > 0 && size < Infinity)) {
+  if (size === undefined || (typeof size === "number" && size > 0 && size < Infinity)) {
     return size;
   }
 
-  reportValue(reporter, `The size of text has to be more than 0, not ${size}`, outcome);
+  reportValue(
+    reporter,
+    `The size of text has to be more than 0, not ${typeof size === "number" ? size : whatIs(size)}`,
+    outcome,
+  );
 
   return undefined;
 }

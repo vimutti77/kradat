@@ -73,6 +73,21 @@ export declare class Page extends Base implements Iterable<Point> {
 export declare const double: (value: number) => number;
 export declare function mix([red, green]: readonly number[], part: number): number[];
 export declare function group<T extends Page, U>(on: T, more: U, draw: (on: T) => void): void;
+export interface Changes<T extends Side = Side> {
+    value?: ValueFor<T>;
+    comb?: OnlyFor<"left" | "right", T, boolean | null>;
+    size?: number | undefined;
+    linear?: undefined;
+}
+export declare class Kind<T extends Side = Side> {
+    get side(): T;
+    get other(): Kind<Exclude<Side, "left">> | undefined;
+}
+export declare class Left extends Kind<"left"> {
+}
+export declare function change<T extends Side>(field: Extract<Fields, {
+    type: T;
+}>, changes: Changes<T>): Promise<T>;
 export {};
 `;
 
@@ -106,6 +121,10 @@ describe("types for the reference", () => {
       "function double",
       "function mix",
       "function group",
+      "interface Changes",
+      "class Kind",
+      "class Left",
+      "function change",
     ]);
     expect(get("Size").comment.text).toBe('How large something is, such as "a; b" or { c }.');
     // The comment of the one before it is not its own
@@ -126,7 +145,7 @@ describe("types for the reference", () => {
     const [number, text] = get("Page").members;
 
     expect(number.canChange).toBe(false);
-    expect([text.type, text.takes, text.canChange]).toEqual(["string", "string | undefined", true]);
+    expect([text.type, text.canChange]).toEqual(["string", true]);
   });
 
   it("reads parameters, also those that are taken apart", () => {
@@ -152,6 +171,31 @@ describe("types for the reference", () => {
       ["more", "unknown"],
       ["draw", "(on: Page) => void"],
     ]);
+  });
+
+  // The names of `FieldChanges<T>` were not on the web site, and `Extract<…>` tells readers nothing
+  it("shows types that depend on what is given as people can give them", () => {
+    const { parameters, returns } = get("change").signature!;
+
+    expect([...parameters.map(({ type }) => type), returns]).toEqual([
+      "Fields",
+      "Changes",
+      "Promise<Side>",
+    ]);
+    expect(types.membersOf("Changes")!.map(({ name, type }) => [name, type])).toEqual([
+      ["value", "string | boolean | readonly string[] | null"],
+      ["comb", "boolean | null"],
+      ["size", "number"],
+    ]);
+  });
+
+  // `annotation.type` was a `T`, and `PdfLink` extended nothing that the web site knows
+  it("shows what the type of a class can be", () => {
+    expect(get("Kind").members.map(({ type }) => type)).toEqual([
+      "Side",
+      'Kind<Exclude<Side, "left">> | undefined',
+    ]);
+    expect([get("Kind").parents, get("Left").parents]).toEqual([[], ["Kind"]]);
   });
 
   it("reads parameters that are lists, and are taken apart", () => {

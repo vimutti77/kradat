@@ -124,7 +124,7 @@ export function acceptText(canvas: Canvas, layout: TextLayout): void {
 
 function checkLinks(canvas: Canvas, links: readonly TextLink[]): void {
   for (const { link } of links) {
-    if ("page" in link) {
+    if (link.page) {
       checkObject(canvas, link.page.ref);
     }
   }

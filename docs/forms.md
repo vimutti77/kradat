@@ -19,7 +19,7 @@ k.fillForm(pdf, {
 const bytes = k.savePdf(pdf);
 ```
 
-A text or an option can also be a number, and `undefined` or `null` clears a field.
+A text or an option can also be a number. `null` clears a field, and `undefined` leaves it as it is.
 
 If the form does not have a name or a value, you get an error that says which ones there are.
 
@@ -31,20 +31,20 @@ for (const field of k.getFields(k.loadPdf(formFile))) {
 }
 ```
 
-`getFormValues(pdf)` gives only the names and the values, as `fillForm()` takes them. You can save them, and fill
-them in again later.
+`getFormValues(pdf)` gives only the names and the values, as `fillForm()` takes them, with `null` where nothing is chosen. You can
+save them, also as JSON, and fill them in again later.
 
 ## Kinds of fields
 
-| `type`      | Get it with                    | `value`                                                |
-| ----------- | ------------------------------ | ------------------------------------------------------ |
-| `text`      | `getTextField(pdf, name)`      | A text, empty if nobody filled it in                   |
-| `checkbox`  | `getCheckbox(pdf, name)`       | `true` or `false`                                      |
-| `radio`     | `getRadioGroup(pdf, name)`     | The `value` of one of `options`, or `undefined`        |
-| `dropdown`  | `getDropdown(pdf, name)`       | The `value` of one of `options`, or `undefined`        |
-| `list`      | `getListBox(pdf, name)`        | A list with the `value` of each chosen option          |
-| `button`    | `getButton(pdf, name)`         | None. `button.text` is what is written on it           |
-| `signature` | `getSignatureField(pdf, name)` | None, but `field.signature` says if someone has signed |
+| `type`      | Get it with                    | `value`                                               |
+| ----------- | ------------------------------ | ----------------------------------------------------- |
+| `text`      | `getTextField(pdf, name)`      | A text, empty if nobody filled it in                  |
+| `checkbox`  | `getCheckbox(pdf, name)`       | `true` or `false`                                     |
+| `radio`     | `getRadioGroup(pdf, name)`     | The `value` of one of `options`, or `undefined`       |
+| `dropdown`  | `getDropdown(pdf, name)`       | The `value` of one of `options`, or `undefined`       |
+| `list`      | `getListBox(pdf, name)`        | A list with the `value` of each chosen option         |
+| `button`    | `getButton(pdf, name)`         | None. `button.text` is what is written on it          |
+| `signature` | `getSignatureField(pdf, name)` | None, but `field.isSigned` says if someone has signed |
 
 If a field has options, you can also give the text that people see, such as "Japan" for "JP".
 
@@ -56,9 +56,11 @@ const pdf = k.loadPdf(formFile);
 const type = k.getDropdown(pdf, "customer.type");
 
 console.log(type.options.map(({ label }) => label));
-type.value = type.options[0].value;
-type.readOnly = true;
+k.updateField(type, { value: type.options[0].value, readOnly: true });
 ```
+
+`updateField()` changes the value, the look, and what the field says about itself. [What each kind has](api.md#change-a-field)
+is in the API. What you leave out stays as it is, and `null` as the `value` clears the field.
 
 ## Fill in other letters than Latin ones
 
@@ -70,15 +72,19 @@ const pdf = k.loadPdf(formFile);
 const name = k.getTextField(pdf, "customer.name");
 
 k.setFormFonts(pdf, [font]);
-name.value = "Νίκος Παπαδόπουλος";
-k.setFieldStyle(name, { fontSize: 10, color: "#003366", align: "right" });
+k.updateField(name, {
+  value: "Νίκος Παπαδόπουλος",
+  fontSize: 10,
+  color: "#003366",
+  align: "right",
+});
 ```
 
 If no font has a letter, [the same happens as in drawings](drawing.md#letters-that-are-missing): an error during
 development, which leaves the field as it was, and a box with a warning in production. Or `onError` decides.
 
 Arabic, Khmer and the scripts of India need [a plugin](drawing.md#languages) as well, which `loadPdf()` takes.
-Fields begin on the left, so give those for Arabic and Hebrew the style `align: "right"`.
+Fields begin on the left, so give those for Arabic and Hebrew `align: "right"`.
 
 ## Add fields
 
@@ -136,7 +142,7 @@ k.addRadioGroup(
 - A dot in a name makes a group: `customer.name` and `customer.address` belong together.
 - If a name is taken, that is [an error during development](documents.md#what-is-no-reason-to-stop). In production there is
   a warning, and the field gets another name, such as `taxId (2)`. `field.name` tells which one.
-- Without a `fontSize`, the text gets the largest one that fits.
+- Without a `fontSize`, the text gets the largest one that fits, and at most 12 if the field has several lines.
 - `addListBox()` adds a field that shows its options as a list.
 
 ### One field at several places
@@ -154,7 +160,7 @@ const next = k.addPage(pdf);
 k.addFieldPlace(customer, { page: next, x: 40, y: 40, width: 200, height: 22 });
 k.addFieldPlace(customer, { page: next, x: 40, y: 80, width: 120, height: 14 }, { fontSize: 9 });
 
-customer.value = "Mali"; // At all three places
+k.updateField(customer, { value: "Mali" }); // At all three places
 ```
 
 - The new place looks like the first one. `fontSize`, `color` and `align` of its text can be others.
@@ -164,7 +170,7 @@ customer.value = "Mali"; // At all three places
 
 ### A field for a signature
 
-`addSignatureField()` adds a field to [sign](signatures.md) later. `setFieldStamp()` shows a drawing in it, such as a
+`addSignatureField()` adds a field to [sign](signatures.md) later. A `stamp` shows a drawing in it, such as a
 signature by hand:
 
 ```ts try=page,logo
@@ -176,8 +182,10 @@ const field = k.addSignatureField(
 const look = k.createStamp(pdf, { width: 160, height: 50 });
 
 k.drawImage(look, { image: logo, x: 0, y: 0 }, { height: 50 });
-k.setFieldStamp(field, look);
+k.updateField(field, { stamp: look });
 ```
+
+With `stamp: null`, the field is empty again.
 
 ### A button
 
@@ -216,17 +224,18 @@ k.addButton(
 - With `print: false`, the button is not on paper, where nobody can press it.
 - Without a `fontSize`, the text has 12 points, or less if it does not fit.
 - Screen readers say the text, unless there is a `label`. A button with only a sign on it needs one.
-- `setFieldStamp()` shows a drawing on it instead of the text, as for signatures.
-- `getButton(pdf, "send")` gets a button of a file. You can change its `text`, and what it does with `setButtonAction()`.
+- `updateField(button, { stamp })` shows a drawing on it instead of the text, as for signatures. With `stamp: null`, or another
+  `text`, it shows a text again.
+- `getButton(pdf, "send")` gets a button of a file. `updateField()` changes its `text`, and its `action`, which is what it does.
 - Kradat adds no scripts, and [PDF/A](pdf-a.md) allows no actions at all.
 
 ## Get what people send
 
-The button sends a POST request with the names and values in the format FDF. `parseFdf()` takes them apart on the server, and
-`fillForm()` takes them:
+The button sends a POST request with the names and values in the format FDF. `parseFdf()` takes that apart on the server, and
+`fillForm()` takes the values:
 
 ```ts
-const values = k.parseFdf(await request.arrayBuffer());
+const { values } = k.parseFdf(await request.arrayBuffer());
 const pdf = k.loadPdf(formFile);
 
 k.fillForm(pdf, values);

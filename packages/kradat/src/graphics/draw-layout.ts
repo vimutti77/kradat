@@ -132,7 +132,7 @@ export function drawLayout(
     }
 
     if (fade) {
-      const group = addGroup(canvas, inside, target.matrix.then(contentToCanvas(canvas)));
+      const group = addGroup(canvas, inside, target.matrix.andThen(contentToCanvas(canvas)));
 
       out.op("Do", `/${resources.nameOf("XObject", group)}`).op("Q");
     }

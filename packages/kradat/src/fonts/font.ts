@@ -59,13 +59,10 @@ export class Font {
 
   /** Measures of the font, in thousandths of the font size. */
   get metrics(): FontMetrics {
-    const { metrics } = this.file;
+    const { ascent, descent, lineGap, capHeight, xHeight } = this.file.metrics;
 
     // All documents have the same standard fonts, so nobody may change how large the letters are
-    return (this.measures ??= Object.freeze({
-      ...metrics,
-      bbox: Object.freeze<FontMetrics["bbox"]>([...metrics.bbox]),
-    }));
+    return (this.measures ??= Object.freeze({ ascent, descent, lineGap, capHeight, xHeight }));
   }
 
   /**
@@ -206,7 +203,8 @@ export function existingFont(ref: PdfRef): Font | undefined {
 }
 
 /**
- * Find the letters of a text that a font does not have. If there are none, it can show all of it.
+ * Find the letters of a text that a font does not have. If there are none, it can show all of it. Some writing systems,
+ * such as Arabic and Khmer, also need a plugin for that.
  *
  * @param text What you want to write
  */

@@ -337,6 +337,13 @@ describe("Fonts", () => {
     expect(font('font-family="Inter" font-style="italic"')).toEqual(["Courier 16"]);
     expect(font('font-family="Unknown, Other"')).toEqual(["Times-Roman 16"]);
     expect(font('font-family="serif"')).toEqual(["Helvetica 16"]);
+
+    // "script" is also a name of an option, which cannot be a text. So there was an error for a font that is fine
+    for (const name of ["script", "size", "Fields"]) {
+      expect(
+        fontsIn(`<text font-family="${name}">a</text>`, { fonts: { [name]: "Courier" } }),
+      ).toEqual(["Courier 16"]);
+    }
   });
 
   it("stand in for each other, letter by letter", () => {

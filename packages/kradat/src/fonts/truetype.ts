@@ -10,7 +10,7 @@ import { CmapTable } from "./cmap-table";
 import { macGlyphOrder } from "./encodings";
 import type { FontFile } from "./font-file";
 import { GlyphIndex } from "./glyph-index";
-import type { FontMetrics } from "./metrics";
+import type { FileMetrics } from "./metrics";
 import { readTables, type Tables } from "./sfnt";
 
 const EMPTY = new Binary(new Uint8Array(0));
@@ -26,7 +26,7 @@ export class TrueTypeFont implements FontFile {
 
   private readonly wideMetrics: number;
   private readonly longOffsets: boolean;
-  private lazyMetrics?: FontMetrics;
+  private lazyMetrics?: FileMetrics;
   private lazyGlyphs?: GlyphIndex;
   private lazyTexts?: Map<number, string>;
 
@@ -116,11 +116,11 @@ export class TrueTypeFont implements FontFile {
     return best;
   }
 
-  get metrics(): FontMetrics {
+  get metrics(): FileMetrics {
     return (this.lazyMetrics ??= this.readMetrics());
   }
 
-  private readMetrics(): FontMetrics {
+  private readMetrics(): FileMetrics {
     const head = this.table("head");
     const hhea = this.table("hhea");
     const os2 = this.table("OS/2");

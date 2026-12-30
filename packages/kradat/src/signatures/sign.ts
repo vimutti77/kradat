@@ -1,6 +1,7 @@
 import type { PdfDocument } from "../document/document";
 import { savePdf } from "../document/save";
 import { type AllowedChanges, saveSignedPdf } from "../document/save-signed";
+import { plainBytes } from "../syntax/bytes";
 import { PdfError } from "../syntax/errors";
 import { strictOptionsOf } from "../syntax/options";
 import { PdfName, PdfString } from "../syntax/values";
@@ -25,11 +26,11 @@ export interface SignOptions {
    * seen. Defaults to a new name.
    */
   field?: string;
-  /** Why it is signed */
+  /** Why it is signed. Without it, the signature does not say it */
   reason?: string;
-  /** Where it is signed, such as a city */
+  /** Where it is signed, such as a city. Without it, the signature does not say it */
   location?: string;
-  /** How to reach the one who signs, such as a phone number */
+  /** How to reach the one who signs, such as a phone number. Without it, the signature does not say it */
   contact?: string;
   /** When it is signed, as the computer knows it. Defaults to now */
   date?: Date;
@@ -61,14 +62,15 @@ export interface SignOptions {
 const LEVELS: readonly SignatureLevel[] = ["B-B", "B-T", "B-LT", "B-LTA"];
 
 /**
- * Sign a document. Gives the signed file, as `savePdf()` does. The document goes on from there, so
- * more signatures and later changes keep this one valid.
+ * Sign a document. Gives the signed file, as `savePdf()` does. The document goes on from there, so that later changes and
+ * more signatures are written behind this one, and leave what it was made for as it is. Whether they are fine is up to
+ * `allowedChanges`, and to whoever checks it.
  *
  * @param pdf The document, with all changes that belong to it
  * @param signer Who signs, such as what `loadP12()` gives
  *
  * @example
- * const file = await sign(pdf, await loadP12(p12, "password"), { reason: "I agree" });
+ * const file = await k.sign(pdf, await k.loadP12(p12File, "password"), { reason: "I agree" });
  */
 export async function sign(
   pdf: PdfDocument,
@@ -181,7 +183,7 @@ export async function sign(
 /** Sign, and see if the signature is good. Others would only find out when they open the file. */
 async function makeSignature(data: Uint8Array, signer: Signer): Promise<Uint8Array> {
   const { publicKey, name } = signer.certificates[0];
-  const made = await signer.sign(source(data));
+  const made = plainBytes(await signer.sign(source(data)));
   const curve = curveIn(publicKey.at(0));
   const signature = curve ? toFileFormat(made, curve) : made;
 

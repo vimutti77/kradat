@@ -1,8 +1,5 @@
-import { PdfError } from "../syntax/errors";
-import { deref, type PdfDict, PdfString } from "../syntax/values";
+import { deref } from "../syntax/values";
 import { Flag, PdfField, textOf } from "./field";
-import { type Drawing, fitLine, fitList } from "./field-text";
-import type { Frame } from "./frame";
 
 export interface FieldOption {
   /** What the field has as its value if this is chosen */
@@ -32,33 +29,34 @@ abstract class ChoiceField extends PdfField {
     });
   }
 
-  /** @internal The option for a text, which is its value or what people see. */
-  protected find(text: string): Readonly<FieldOption> | undefined {
-    const { options } = this;
-
-    return (
-      options.find(({ value }) => value === text) ?? options.find(({ label }) => label === text)
-    );
-  }
-
-  /** @internal The options for texts. A list can have thousands of both. */
-  protected findAll(texts: readonly string[]): Array<Readonly<FieldOption> | undefined> {
+  /**
+   * @internal Where the options with these texts are, which are their values or what people see. -1 for one that there
+   * is not. A list can have thousands of both.
+   */
+  placesOf(texts: readonly string[]): number[] {
     // The first one counts, if several have the same text
-    const options = [...this.options].reverse();
-    const byLabel = new Map(options.map(option => [option.label, option]));
-    const byValue = new Map(options.map(option => [option.value, option]));
+    const options = [...this.options.entries()].reverse();
+    const byLabel = new Map(options.map(([at, { label }]) => [label, at]));
+    const byValue = new Map(options.map(([at, { value }]) => [value, at]));
 
-    return texts.map(text => byValue.get(text) ?? byLabel.get(text));
+    return texts.map(text => byValue.get(text) ?? byLabel.get(text) ?? -1);
   }
 
-  /** @internal */
-  protected unknown(text: string): PdfError {
-    const names = this.options.map(({ value }) => `"${value}"`);
+  /**
+   * @internal Where the options are that are chosen. Those with the same value are only known apart by their numbers
+   * (Table 231). Not all programs change these with the value, so they count only if they fit
+   */
+  get chosenPlaces(): number[] {
+    const { options } = this;
+    const values = new Set(this.chosen);
+    const places = [...options.keys()].filter(at => values.has(options[at].value));
+    const numbers = this.entry("I");
+    const said = new Set(Array.isArray(numbers) ? numbers.map(item => deref(item)) : []);
+    const isSaid = new Set(places.filter(at => said.has(at)).map(at => options[at].value));
 
-    return new PdfError(
-      "invalid-use",
-      `The field "${this.name}" has no option "${text}", only ${names.join(", ") || "none at all"}`,
-    );
+    return places.every(at => isSaid.has(options[at].value))
+      ? places.filter(at => said.has(at))
+      : places;
   }
 
   /** @internal The values that are chosen, in the order of the file. */
@@ -68,14 +66,6 @@ abstract class ChoiceField extends PdfField {
     return (Array.isArray(value) ? value : [value ?? null])
       .map(textOf)
       .filter(text => text !== undefined);
-  }
-
-  /** @internal Viewers find options with the same value apart by their numbers (Table 231) */
-  protected setNumbers(chosen: readonly string[]): void {
-    const values = new Set(chosen);
-    const numbers = this.options.flatMap(({ value }, i) => (values.has(value) ? [i] : []));
-
-    this.dict.set("I", numbers.length > 0 ? numbers : undefined);
   }
 }
 
@@ -88,42 +78,17 @@ export class PdfDropdown extends ChoiceField {
     return this.chosen[0];
   }
 
-  set value(text: string | undefined) {
-    const option = text === undefined ? undefined : this.find(text);
-
-    if (text !== undefined && !option && !this.editable) {
-      throw this.unknown(text);
-    }
-
-    const value = option?.value ?? text;
-
-    this.write(value === undefined ? undefined : PdfString.ofText(value), this.contentFor(value));
-    this.setNumbers(value === undefined ? [] : [value]);
-  }
-
   /** Whether people can type something else than the options. */
   get editable(): boolean {
     return this.has(Flag.editable);
   }
 
-  /** @internal */
-  redraw(): void {
-    const value = this.entry("V");
+  /** @internal What people see. */
+  get shown(): string {
+    const { options, value } = this;
+    const [at] = value === undefined ? [] : [...this.chosenPlaces, ...this.placesOf([value])];
 
-    this.write(value, this.contentFor(this.value));
-  }
-
-  /** @internal */
-  drawAt(widget: PdfDict): void {
-    this.draw(this.contentFor(this.value), { widgets: [widget] });
-  }
-
-  private contentFor(value: string | undefined) {
-    const { context } = this.form.objects;
-    const text = value === undefined ? "" : (this.find(value)?.label ?? value);
-
-    return (frame: Frame, widget: PdfDict): Drawing =>
-      fitLine(text, frame, this.lookFor(text, widget), context);
+    return options[at]?.label ?? value ?? "";
   }
 }
 
@@ -136,62 +101,8 @@ export class PdfListBox extends ChoiceField {
     return this.chosen;
   }
 
-  set value(value: string | readonly string[] | undefined) {
-    // Without TypeScript, it can be anything, and then no option is called like that
-    const texts: readonly string[] =
-      value === undefined ? [] : Array.isArray(value) ? value : [value as string];
-
-    if (texts.length > 1 && !this.multiple) {
-      throw new PdfError("invalid-use", `The field "${this.name}" can have only one option`);
-    }
-
-    const chosen = this.findAll(texts).map((option, i) => {
-      if (!option) {
-        throw this.unknown(texts[i]);
-      }
-
-      return option.value;
-    });
-    const values = chosen.map(text => PdfString.ofText(text));
-
-    this.write(values.length > 1 ? values : values[0], this.contentFor(chosen));
-    this.setNumbers(chosen);
-  }
-
   /** Whether several options can be chosen. */
   get multiple(): boolean {
     return this.has(Flag.multiple);
-  }
-
-  /** @internal */
-  redraw(): void {
-    const value = this.entry("V");
-
-    this.write(value, this.contentFor(this.chosen));
-  }
-
-  /** @internal */
-  drawAt(widget: PdfDict): void {
-    this.draw(this.contentFor(this.chosen), { widgets: [widget] });
-  }
-
-  private contentFor(chosen: readonly string[]) {
-    const { context } = this.form.objects;
-    const values = new Set(chosen);
-    const options = this.options.map(({ value, label }) => ({
-      label,
-      isChosen: values.has(value),
-    }));
-    const text = options.map(({ label }) => label).join("");
-    const top = this.entry("TI");
-
-    return (frame: Frame, widget: PdfDict): Drawing =>
-      fitList(
-        options,
-        typeof top === "number" ? Math.max(0, top) : 0,
-        frame,
-        this.lookFor(text, widget),
-        context,
-      );
   }
 }

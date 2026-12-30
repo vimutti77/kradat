@@ -15,11 +15,11 @@ import type { Color } from "./color";
 import { ContentWriter, PlaceError } from "./content";
 import { type Gradient, isGradient, PlacedGradient } from "./gradient";
 import { type Box, boxAround, Matrix, type Point, toBox, toLength, toPoint } from "./matrix";
-import { decoration, LEFT_OUT, newTarget, paint } from "./paint";
+import { decoration, LEFT_OUT, newTarget, paint, runDraw } from "./paint";
 import { PathWriter } from "./path";
 import { isPattern, type Pattern, patternDict } from "./pattern";
 import { fadeAs, setColor, setStroke } from "./stroke";
-import { fillRuleOf, strokeOf } from "./values";
+import { cornerRadiusOf, fillRuleOf, strokeOf } from "./values";
 
 export const NO_RADIUS = "An ellipse needs a radius, or both radiusX and radiusY";
 
@@ -32,8 +32,9 @@ export const NO_RADIUS = "An ellipse needs a radius, or both radiusX and radiusY
  * k.drawRectangle(page, { x: 40, y: 40, width: 200, height: 80 }, { fill: "#eee" });
  */
 export function drawRectangle(canvas: Canvas, box: Box, options: DrawRectangleOptions = {}): void {
-  const { radius, ...look } = optionsOf(options, canvas.context);
+  const { radius: wanted, ...look } = optionsOf(options, canvas.context);
   const { x, y, width, height } = toBox(box);
+  const radius = cornerRadiusOf(wanted, canvas.context);
 
   paint(canvas, "shape", { x, y, ...look }, target =>
     drawShape(canvas, target, look, path => path.rectangle(x, y, width, height, radius)),
@@ -126,13 +127,13 @@ export function drawPath(canvas: Canvas, path: string, options: DrawPathOptions 
   const outline = outlineOf(canvas, textFrom(path, "path of a shape", canvas.context));
 
   paint(canvas, "shape", { ...options, x, y }, target => {
-    const matrix = Matrix.scale(scale).then(Matrix.translate(x, y));
+    const matrix = Matrix.scale(scale).andThen(Matrix.translate(x, y));
 
     if (x !== 0 || y !== 0 || scale !== 1) {
       target.out.transform(matrix);
     }
 
-    const inside = { ...target, matrix: matrix.then(target.matrix) };
+    const inside = { ...target, matrix: matrix.andThen(target.matrix) };
     const box = drawShape(canvas, inside, options, outline);
 
     return box && matrix.applyToBox(box);
@@ -275,7 +276,7 @@ function addPattern(
     return undefined;
   }
 
-  const matrix = Matrix.translate(shape.x + x, shape.y + y).then(toContent);
+  const matrix = Matrix.translate(shape.x + x, shape.y + y).andThen(toContent);
   const target = newTarget();
   const dict = patternDict(pattern, matrix, target.resources.dict);
   const above = canvas.group;
@@ -284,7 +285,7 @@ function addPattern(
   canvas.group = decoration(target, Matrix.identity, { x: 0, y: 0, width, height });
 
   try {
-    draw(canvas);
+    runDraw(canvas, draw);
   } finally {
     canvas.group = above;
   }

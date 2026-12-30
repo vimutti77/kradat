@@ -1,7 +1,10 @@
 /** Copies pages from one document to another, with what belongs to them. */
 
+import { placesIn } from "../annotations/actions";
 import { nameIn, setFileName } from "../annotations/attached-file";
+import { pageLedTo, urlOf } from "../annotations/target";
 import { formOf } from "../forms/form";
+import { dictsIn } from "../forms/form-objects";
 import type { ObjectCopier } from "../syntax/copy";
 import { PdfError } from "../syntax/errors";
 import { findInNameTree, readNameTree } from "../syntax/name-tree";
@@ -14,6 +17,7 @@ import { copyTags } from "./copy-tags";
 import type { PdfDocument } from "./document";
 import { type FreeNames, type NamesForCopies, namesForCopies } from "./free-names";
 import { copyLayers } from "./layers";
+import { countLostTargets, type LostTargets, warnOfLostTargets } from "./lost-targets";
 import { PdfPage } from "./page";
 import { checkIndex } from "./page-list";
 
@@ -40,11 +44,11 @@ export interface AddPagesFromOptions {
 
 export interface AddedPages {
   /** The copies, which are pages of this document now */
-  pages: PdfPage[];
+  readonly pages: readonly PdfPage[];
   /** Attachments that had to get another name, because there was one with theirs */
-  renamedAttachments: Renamed[];
+  readonly renamedAttachments: readonly Renamed[];
   /** Form fields that had to get another name, because there was one with theirs */
-  renamedFields: Renamed[];
+  readonly renamedFields: readonly Renamed[];
 }
 
 /** Deeper than the bookmarks of any document. Those of damaged files can be in each other without an end */
@@ -67,7 +71,7 @@ export function addPagesFrom(
 ): AddedPages {
   options = optionsOf(options, pdf.context);
 
-  const lost: Lost = { untagged: [], uncalculated: [] };
+  const lost = nothingLost();
   const added = copyPages(pdf, source, options, lost);
 
   warnOfLost(pdf, lost);
@@ -81,7 +85,18 @@ export interface Lost {
   untagged: number[];
   /** The names of fields that viewers do not calculate anymore */
   uncalculated: string[];
+  /** What leads to pages that did not come along */
+  targets: LostTargets;
+  /** Whether there are attachments, which belong to all pages together */
+  hasFiles: boolean;
+  /** Whether somebody has signed a document that the pages come from */
+  isSigned: boolean;
 }
+
+export const nothingLost = (): Lost => ({
+  ...{ untagged: [], uncalculated: [], targets: { links: 0, buttons: 0, bookmarks: 0 } },
+  ...{ hasFiles: false, isSigned: false },
+});
 
 /**
  * @param lost Gets what this copy adds to it
@@ -103,13 +118,22 @@ export function copyPages(
 
   // From before, because a document can also get its own pages once more
   const labels = list.numbers.with(source.list.numbers, places, at, options.continuePageLabels);
-  const { uncalculated, ...added } = copyAll(source, target, context.copierFrom(source.context), {
-    ...options,
-    ...{ places, at, names },
-  });
+  const { uncalculated, targets, hasFiles, ...added } = copyAll(
+    source,
+    target,
+    context.copierFrom(source.context),
+    {
+      ...options,
+      ...{ places, at, names },
+    },
+  );
 
-  list.numbers.all = labels;
+  list.numbers.write(labels);
   lost.uncalculated.push(...uncalculated);
+  lost.targets.links += targets.links;
+  lost.targets.buttons += targets.buttons;
+  lost.hasFiles ||= hasFiles;
+  lost.isSigned ||= source.isSigned;
 
   if (target.tagged && !source.tagged) {
     // Nobody misses anything on an empty page
@@ -123,7 +147,9 @@ export function copyPages(
   return added;
 }
 
-export function warnOfLost(pdf: PdfDocument, { untagged, uncalculated }: Lost): void {
+export function warnOfLost(pdf: PdfDocument, lost: Lost): void {
+  const { untagged, uncalculated, targets, hasFiles, isSigned } = lost;
+
   if (untagged.length > 0) {
     const [have, them] = untagged.length === 1 ? ["has", "it"] : ["have", "them"];
 
@@ -149,6 +175,22 @@ export function warnOfLost(pdf: PdfDocument, { untagged, uncalculated }: Lost): 
       ),
       all.map(name => `calculation of ${name}`),
     );
+  }
+
+  warnOfLostTargets(pdf.context, targets, "did not come along");
+
+  if (hasFiles) {
+    const message =
+      "Attachments only come along if all pages do. To have them anyway, give those of getAttachments() to addAttachment()";
+
+    pdf.context.warn(new PdfError("invalid-use", message), [message]);
+  }
+
+  if (isSigned) {
+    const message =
+      "Signatures do not come along with pages, because they are only valid in the document that was signed";
+
+    pdf.context.warn(new PdfError("invalid-use", message), [message]);
   }
 }
 
@@ -199,11 +241,13 @@ function copyAll(
   target: PdfDocument,
   copier: ObjectCopier,
   options: AddPagesFromOptions & { places: readonly number[]; at: number; names: NamesForCopies },
-): AddedPages & Pick<Lost, "uncalculated"> {
+): AddedPages & Pick<Lost, "uncalculated" | "targets" | "hasFiles"> {
   const { places: numbers, at, names } = options;
   const { context, list } = target;
   const form = formOf(context);
   const originals = source.list.pages;
+  // Also if somebody has listed all of them
+  const isComplete = new Set(numbers).size === originals.length;
   const copies = numbers.map(number => {
     const dict = new PdfDict();
 
@@ -232,11 +276,11 @@ function copyAll(
       mergeFields: options.mergeFields ?? false,
       names: names.fields,
     },
-    options.pages === undefined,
+    isComplete,
   );
   const copiedPages = new Map<PdfPage, PdfPage>();
   const pages = copies.map(({ page, dict, ref }, i) => {
-    resolveNames(dict, source, copier);
+    resolvePlaces(dict, source, copier);
 
     const copy = new PdfPage(context, { ref, dict, inherited: new PdfDict() });
 
@@ -270,7 +314,7 @@ function copyAll(
   copyLayers(source.context, target.context, copier);
 
   if (options.keepBookmarks ?? true) {
-    const kept = options.pages && bookmarksTo(source, copiedPages);
+    const kept = isComplete ? undefined : bookmarksTo(source, copiedPages);
 
     // Most pages of a book have none, or only one
     if (kept?.size !== 0) {
@@ -279,10 +323,17 @@ function copyAll(
   }
 
   // Files belong to the document, not to its pages
-  const renamedAttachments =
-    options.pages === undefined ? copyAttachments(source, target, copier, names.files) : [];
+  const renamedAttachments = isComplete ? copyAttachments(source, target, copier, names.files) : [];
 
-  return { pages, renamedAttachments, renamedFields, uncalculated };
+  return {
+    ...{ pages, renamedAttachments, renamedFields, uncalculated },
+    targets: countLostTargets(isComplete ? [] : copiedPages.keys(), dict => {
+      const page = pageLedTo(dict, source.catalog, source.list);
+
+      return page !== undefined && !copiedPages.has(page) && urlOf(dict) === undefined;
+    }),
+    hasFiles: !isComplete && getAttachments(source).length > 0,
+  };
 }
 
 function copyPage(page: PdfPage, dict: PdfDict, copier: ObjectCopier): void {
@@ -296,45 +347,36 @@ function copyPage(page: PdfPage, dict: PdfDict, copier: ObjectCopier): void {
   }
 }
 
-/** Let links lead to places instead of names, which mean something else in another document. */
-function resolveNames(page: PdfDict, source: PdfDocument, copier: ObjectCopier): void {
+/** Let links lead to places instead of names and numbers of pages, which mean something else in another document. */
+function resolvePlaces(page: PdfDict, source: PdfDocument, copier: ObjectCopier): void {
   const dests = source.catalog.dict("Names")?.dict("Dests");
   let names: Map<string, PdfValue> | undefined;
 
-  const resolve = (value: PdfValue | undefined): PdfValue | undefined => {
-    const name = deref(value);
+  const withName = (name: PdfName | PdfString): PdfValue | undefined =>
+    name instanceof PdfName
+      ? source.catalog.dict("Dests")?.raw(name.text)
+      : findInNameTree(dests, name, () => (names ??= readNameTree(dests)));
 
-    if (name instanceof PdfName) {
-      return source.catalog.dict("Dests")?.raw(name.text) ?? null;
-    }
+  for (const from of [page, ...dictsIn(page.array("Annots"))]) {
+    for (const [dict, key] of placesIn(from)) {
+      let place = dict.get(key);
+      const isNamed = place instanceof PdfName || place instanceof PdfString;
 
-    if (!(name instanceof PdfString)) {
-      return undefined;
-    }
+      if (place instanceof PdfName || place instanceof PdfString) {
+        place = deref(withName(place)) ?? undefined;
+        // It can be in a dictionary
+        place = place instanceof PdfDict ? place.get("D") : place;
+      }
 
-    return findInNameTree(dests, name, () => (names ??= readNameTree(dests))) ?? null;
-  };
+      const number = Array.isArray(place) ? place[0] : undefined;
 
-  for (const item of page.array("Annots") ?? []) {
-    const annotation = deref(item);
+      if (Array.isArray(place) && typeof number === "number") {
+        place = [source.list.numbered(number)?.ref ?? null, ...place.slice(1)];
+      }
 
-    if (!(annotation instanceof PdfDict)) {
-      continue;
-    }
-
-    const action = annotation.dict("A");
-
-    for (const [dict, key] of [
-      [annotation, "Dest"],
-      [action?.name("S") === "GoTo" ? action : undefined, "D"],
-    ] as const) {
-      const place = resolve(dict?.raw(key));
-
-      if (dict && place !== undefined) {
-        const target = deref(place);
-
-        // Named ones can be in a dictionary
-        dict.set(key, copier.copy(target instanceof PdfDict ? (target.get("D") ?? null) : target));
+      // Everything else leads to the copy of its page already
+      if (isNamed || typeof number === "number") {
+        dict.set(key, copier.copy(place ?? null));
       }
     }
   }
@@ -357,11 +399,11 @@ function copyBookmarks(
       continue;
     }
 
-    const { title, destination, url, bold, italic, color, open, children } = bookmark;
-    const page = destination && pages.get(destination.page);
+    const { title, target, bold, italic, color, open, children } = bookmark;
+    const page = target?.page && pages.get(target.page);
     const copy = addBookmark(parent, title, {
-      ...(page && { ...destination, page }),
-      ...{ url, bold, italic, color, open },
+      target: target?.url === undefined ? page && { ...target, page } : target,
+      ...{ bold, italic, color, open },
     });
 
     if (depth < MAX_DEPTH) {
@@ -377,7 +419,7 @@ function copyAttachments(
   names: FreeNames,
 ): AddedPages["renamedAttachments"] {
   const files = filesOf(target);
-  const renamed: AddedPages["renamedAttachments"] = [];
+  const renamed: Renamed[] = [];
 
   for (const { name, dict } of getAttachments(source)) {
     const to = names.take(name);

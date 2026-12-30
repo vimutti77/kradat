@@ -8,10 +8,10 @@ import { drawText } from "../graphics/draw-text";
 import { createStamp } from "../graphics/stamp";
 import { extractText } from "../text/extract-text";
 import { addSignatureField } from "./add-field";
-import { setFieldStamp } from "./field-look";
 import { fillForm, getFormValues } from "./fill-form";
 import { flattenForm } from "./flatten-form";
 import { getSignatureField } from "./get-fields";
+import { updateField } from "./update-field";
 
 const load = (): PdfDocument => loadPdf(makePdf({ objects: ONE_PAGE }));
 
@@ -32,10 +32,25 @@ describe("PdfSignatureField", () => {
     expect(field.label).toBe("The CEO");
     expect(field.places[0].page).toBe(again.pages[0]);
     expect(field.places[0].box).toEqual({ x: 10, y: 20, width: 90, height: 30 });
-    expect(field.signature).toBeUndefined();
+    expect(field.isSigned).toBe(false);
     expect(field.value).toBeUndefined();
     expect(again.isSigned).toBe(false);
     expect(getFormValues(again)).toEqual({});
+  });
+
+  // TypeScript takes it, and nobody could see the field
+  it("says that its place is in its options", () => {
+    const pdf = load();
+    const [page] = pdf.pages;
+    const place = { page, x: 10, y: 20, width: 90, height: 30 };
+
+    expect(() => addSignatureField(pdf, { ...place, name: "s" })).toThrow("belongs in its options");
+    addSignatureField(pdf, { name: "s", page });
+    // Whoever has it in both has it where it belongs
+    addSignatureField(pdf, { ...place, name: "both" }, place);
+    expect(getSignatureField(pdf, "both").places[0].box).toEqual({
+      ...{ x: 10, y: 20, width: 90, height: 30 },
+    });
   });
 
   it("shows a drawing", () => {
@@ -49,7 +64,7 @@ describe("PdfSignatureField", () => {
     const stamp = createStamp(pdf, { width: 180, height: 60 });
 
     drawText(stamp, { text: "Signed", x: 20, y: 20 }, { fontSize: 20 });
-    setFieldStamp(field, stamp);
+    updateField(field, { stamp });
 
     const again = loadPdf(savePdf(pdf));
 
@@ -65,7 +80,7 @@ describe("PdfSignatureField", () => {
     // Nobody can see this one, whatever it shows
     const hidden = addSignatureField(pdf, { name: "hidden", page: pdf.pages[0] });
 
-    setFieldStamp(hidden, stamp);
+    updateField(hidden, { stamp });
     expect(hidden.dict.has("AP")).toBe(false);
   });
 

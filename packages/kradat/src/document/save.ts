@@ -6,7 +6,7 @@ import type { PdfDocument } from "./document";
 export interface SavePdfOptions {
   /**
    * Write the changes behind the original file, which stays as it is. That is fast, and
-   * signatures stay valid. Without it, everything is written anew, and what nothing
+   * leaves what somebody has signed as it is. Without it, everything is written anew, and what nothing
    * refers to is left out.
    *
    * Defaults to true for documents with a signature, and to false for others.
@@ -26,6 +26,14 @@ export function savePdf(pdf: PdfDocument, options: SavePdfOptions = {}): Uint8Ar
   const { incremental = isUpdated(pdf), objectStreams } = options;
 
   checkSigning(pdf);
+
+  // There can be no other way, such as after `redact()`, and viewers show it to everybody. So it is no error
+  if (!incremental && pdf.isSigned) {
+    const message =
+      "The signatures of the document are not valid anymore, because all of it is written anew";
+
+    pdf.context.warn(new PdfError("invalid-use", message), [message]);
+  }
 
   return writePdf(pdf, incremental, objectStreams).bytes;
 }
@@ -49,6 +57,13 @@ export function writePdf(
   const { objects } = context;
 
   context.finish();
+
+  if (pdf.list.isReordered) {
+    pdf.nameNumberedPages?.(pdf);
+    pdf.list.nowNumbered();
+  }
+
+  pdf.finishRemoval?.(pdf);
 
   if (!incremental) {
     pdf.list.tree.repair();

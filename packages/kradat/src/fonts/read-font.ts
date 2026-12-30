@@ -11,7 +11,7 @@ import { type Encoding, namedEncoding, readEncoding } from "./encodings";
 import type { FontFile } from "./font-file";
 import { textOfName } from "./glyph-names";
 import { textOfIbmName } from "./ibm-names";
-import type { FontMetrics } from "./metrics";
+import type { FileMetrics } from "./metrics";
 import { textsOfNumbers } from "./numbered-names";
 import { readCMap } from "./read-cmap";
 import { isSfnt } from "./sfnt";
@@ -40,7 +40,7 @@ export interface PdfFont {
   /** The name of the font, without the letters that tell subsets apart */
   readonly name: string;
   readonly vertical: boolean;
-  readonly metrics: FontMetrics;
+  readonly metrics: FileMetrics;
   /** How large the font really is at a size of 1. Fonts that the file draws can have any size */
   readonly scale: number;
   /** The font file, if it is in the PDF and can be read */
@@ -65,7 +65,7 @@ const cleanName = (name: string | undefined): string => (name ?? "").replace(/^[
 const FIXED_PITCH = 1;
 const SYMBOLIC = 4;
 
-function readMetrics(descriptor: PdfDict | undefined, fallback: FontMetrics): FontMetrics {
+function readMetrics(descriptor: PdfDict | undefined, fallback: FileMetrics): FileMetrics {
   if (!descriptor) {
     return fallback;
   }
@@ -73,7 +73,7 @@ function readMetrics(descriptor: PdfDict | undefined, fallback: FontMetrics): Fo
   // Many files have a 0 where they do not know the value, or the descent without its sign
   const value = (key: string, other: number) => descriptor.number(key) || other;
   const box = descriptor.numbers("FontBBox");
-  const bbox: FontMetrics["bbox"] =
+  const bbox: FileMetrics["bbox"] =
     box?.length === 4 && box.some(Boolean) ? [box[0], box[1], box[2], box[3]] : fallback.bbox;
 
   return {
@@ -125,7 +125,7 @@ const isTold = (cmap: CMap | undefined, code: number, size: number): boolean =>
 class SimpleFont implements PdfFont {
   readonly name: string;
   readonly vertical = false;
-  readonly metrics: FontMetrics;
+  readonly metrics: FileMetrics;
   readonly scale: number;
   readonly file: FontFile | undefined;
 
@@ -430,7 +430,7 @@ const UNKNOWN = -1;
 class CompositeFont implements PdfFont {
   readonly name: string;
   readonly vertical: boolean;
-  readonly metrics: FontMetrics;
+  readonly metrics: FileMetrics;
   readonly scale = 1;
   readonly file: FontFile | undefined;
 

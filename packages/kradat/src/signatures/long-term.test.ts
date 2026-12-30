@@ -19,6 +19,7 @@ import type { PdfDocument } from "../document/document";
 import { loadPdf } from "../document/load";
 import { protectPdf } from "../document/protect";
 import { savePdf } from "../document/save";
+import { updateInfo } from "../document/update-info";
 import { drawRectangle } from "../graphics/draw-shapes";
 import { PdfError } from "../syntax/errors";
 import { octetString, oid, sequence, setOf, tagged } from "./asn1";
@@ -271,7 +272,7 @@ describe("signing for a long term", () => {
     const { send } = await network(NOW);
 
     await sign(pdf, signer, { date: NOW, timestamp, level: "B-LT", fetch: send });
-    pdf.info.title = "Later";
+    updateInfo(pdf, { title: "Later" });
 
     const found = await check(
       await sign(pdf, signer, { date: NOW, timestamp, level: "B-LT", fetch: send }),

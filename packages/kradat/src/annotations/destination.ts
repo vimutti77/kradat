@@ -23,6 +23,8 @@ import {
  * - `FitV`: its height, with `x` at the left edge
  * - `FitR`: the area of `x`, `y`, `width` and `height`
  * - `FitB`, `FitBH`, `FitBV`: as the first three, but without the empty margins of the page
+ *
+ * If a page is turned by 90 or 270 degrees, files can only say its `x` with `FitH`, and its `y` with `FitV`.
  */
 export type DestinationFit = "Fit" | "FitH" | "FitV" | "FitR" | "FitB" | "FitBH" | "FitBV";
 
@@ -51,7 +53,10 @@ export interface Destination {
   width?: number;
   /** Only for `FitR`. Defaults to what is below of `y` */
   height?: number;
-  /** Zoom so that the page fits into the window, or a part of it. Without it, `zoom` decides */
+  /**
+   * Zoom so that the page fits into the window, or a part of it. It cannot have a `zoom` as well. Without both, the zoom
+   * stays as it is
+   */
   fit?: DestinationFit;
   /** Such as 1.5 for 150%. Without it, viewers keep the zoom that they have */
   zoom?: number;
@@ -113,11 +118,9 @@ export function findDestination(
 /** The page of a destination. */
 export function pageOf([first]: PdfArray, list: PageList): PdfPage | undefined {
   // Links to other files count the pages, and so do some that should not
-  return typeof first === "number"
-    ? list.pages[first]
-    : first instanceof PdfRef
-      ? list.withRef(first)
-      : undefined;
+  const ref = typeof first === "number" ? list.numbered(first)?.ref : first;
+
+  return ref instanceof PdfRef ? list.withRef(ref) : undefined;
 }
 
 export function readDestination(target: PdfArray, list: PageList): Destination | undefined {

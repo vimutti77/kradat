@@ -129,14 +129,14 @@ export class Gradient {
     } else {
       const radius = Math.max(0, length("r", "diagonal", "50%"));
 
-      own = Matrix.scale(radius).then(
+      own = Matrix.scale(radius).andThen(
         Matrix.translate(length("cx", "width", "50%"), length("cy", "height", "50%")),
       );
     }
 
     const matrix = own
-      .then(this.template.transform("gradientTransform", units))
-      .then(
+      .andThen(this.template.transform("gradientTransform", units))
+      .andThen(
         isInUserSpace ? Matrix.identity : new Matrix(box.width, 0, 0, box.height, box.x, box.y),
       );
 

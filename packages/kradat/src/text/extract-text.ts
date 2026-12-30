@@ -35,6 +35,7 @@ export function extractText(page: PdfPage, options: ExtractTextOptions = {}): Pa
   const { detectColumns = true } = optionsOf(options, context);
   let isComplete = true;
   const text = new PageText(
+    page,
     joinAccents(readGlyphs(page.shownContent, { ...page.walkOptions, fonts: context.fontCache })),
     {
       detectColumns,
@@ -60,9 +61,10 @@ export function extractText(page: PdfPage, options: ExtractTextOptions = {}): Pa
 /**
  * Find a text, or all that a regular expression matches: on all pages of a document, or on one page.
  *
- * A text is also found if it goes on in the next line, and with other quotation marks or dashes.
- * Capital letters make no difference, unless `matchCase` is set. A regular expression sees the
- * text as in the `text` of `extractText()`, with the line breaks.
+ * A text is also found if it goes on in the next line, with or without a hyphen, and with other quotation marks or
+ * dashes. Capital letters make no difference, unless `matchCase` is set. A regular expression sees the
+ * text as in the `text` of `extractText()`, with the line breaks, and also finds words that go on in the next line. It has
+ * a flag for capital letters itself.
  *
  * @param from The document, or a page of it
  * @param query The text, or a regular expression

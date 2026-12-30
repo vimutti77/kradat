@@ -17,7 +17,7 @@ import { createPdf } from "./create";
 import type { PdfDocument } from "./document";
 import { drawPage } from "./draw-page";
 import { flattenLayers } from "./flatten-layers";
-import { addLayer, getLayer, getLayers } from "./layers";
+import { addLayer, getLayer, getLayers, updateLayer } from "./layers";
 import { loadPdf } from "./load";
 import { extractPages } from "./merge";
 import { pageContent } from "./page-content";
@@ -481,9 +481,7 @@ describe("Flattening layers", () => {
     ).toThrow("not in the document anymore");
 
     for (const key of ["visible", "print", "locked"] as const) {
-      expect(() => {
-        layer[key] = true;
-      }).toThrow("not in the document anymore");
+      expect(() => updateLayer(layer, { [key]: true })).toThrow("not in the document anymore");
     }
 
     expect(everythingIn(pdf)).not.toMatch(/OC|BDC|Secret/);
@@ -500,9 +498,9 @@ describe("Flattening layers", () => {
     flattenLayers(pdf, { layers: [gone] });
     drawGone();
     drawText(page, { text: "Open", ...AT });
-    gone.visible = true;
-    gone.print = true;
-    gone.locked = true;
+    updateLayer(gone, { visible: true });
+    updateLayer(gone, { print: true });
+    updateLayer(gone, { locked: true });
     expect(messages).toEqual(Array(4).fill("The layer is not in the document anymore"));
 
     // The others are flattened anyway
@@ -827,7 +825,7 @@ describe("Flattening layers", () => {
 
       expect(getLayers(saved).map(({ name }) => name)).toEqual(["Open"]);
       expect(extractText(saved.pages[0]).text).toBe("One\nThree");
-      getLayer(saved, "Open")!.visible = false;
+      updateLayer(getLayer(saved, "Open")!, { visible: false });
       expect(extractText(saved.pages[0]).text).toBe("One");
     });
 
@@ -859,7 +857,7 @@ describe("Flattening layers", () => {
               expect(everythingIn(pdf)).not.toMatch(/Shown|Hidden/);
             }
 
-            getLayer(pdf, "Open")!.visible = isOpen;
+            updateLayer(getLayer(pdf, "Open")!, { visible: isOpen });
 
             return `${rule} ${isOpen}: ${extractText(loadPdf(savePdf(pdf)).pages[0]).text}`;
           };

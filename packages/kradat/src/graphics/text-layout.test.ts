@@ -195,6 +195,15 @@ describe("layOut", () => {
     expect(spaces.map(({ advance }) => advance)).toEqual([1000, 1000, 500]);
   });
 
+  // The fonts had another name than the option, so the text was in Helvetica
+  it("has a style that can be used again", () => {
+    const [{ fragments }] = layout("AB", { font: capitals, fontSize: 9, rise: 2 }).lines;
+    const [{ style }] = layOut("AB", fragments[0].style).lines[0].fragments;
+
+    expect(style).toEqual(fragments[0].style);
+    expect(style.font).toEqual([capitals]);
+  });
+
   it("puts words with the same look together", () => {
     const { lines } = layout(["aa bb ", { text: "cc", fontSize: 20 }, " dd"]);
 
@@ -280,6 +289,18 @@ describe("layOut", () => {
     expect(lines[0].width).toBe(45);
     expect(rest?.map(({ text }) => text).join("")).toBe("b cc");
     expect(linesOf("aa", { width: 45, maxLines: 1, ellipsis: true })).toEqual(["aa"]);
+  });
+
+  // It began with the line break, so that there was an empty line at the top of the next page
+  it("gives back the next line if the dots stand behind a whole one", () => {
+    const options = { width: 45, maxLines: 1, ellipsis: true };
+
+    for (const text of ["aa\nbb cc", "aa \nbb cc", "aa\r\nbb cc"]) {
+      const { lines, rest } = layout(text, options);
+
+      expect(lines[0].text.replace(" ", "")).toBe("aa…");
+      expect(rest?.map(({ text }) => text).join("")).toBe("bb cc");
+    }
   });
 
   it("shows a hyphen where a word is broken", () => {

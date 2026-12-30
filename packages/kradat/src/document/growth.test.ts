@@ -16,12 +16,14 @@ import {
 } from "../annotations/annotation";
 import { addListBox, addTextField } from "../forms/add-field";
 import { getFields } from "../forms/get-fields";
+import { updateField } from "../forms/update-field";
 import { drawText } from "../graphics/draw-text";
 import type { TextContent } from "../graphics/text-layout";
 import { PdfDict, PdfName, PdfString } from "../syntax/values";
-import { addBookmark } from "./bookmarks";
+import { addBookmark, getBookmarks, updateBookmark } from "./bookmarks";
 import { createPdf } from "./create";
 import type { PdfDocument } from "./document";
+import { getXmpProperties, updateXmpProperties } from "./info-entries";
 import { loadPdf } from "./load";
 import { extractPages } from "./merge";
 import { addPage, removePage } from "./pages";
@@ -80,7 +82,7 @@ describe("dividing a document into its pages", () => {
       for (const { pages } of parts) {
         const [link] = getAnnotations(pages[0]) as PdfLink[];
 
-        expect(link.destination?.page).toBe(pages[0]);
+        expect(link.target?.page).toBe(pages[0]);
       }
 
       return calls;
@@ -112,7 +114,7 @@ describe("dividing a document into its pages", () => {
     let parent: Parameters<typeof addBookmark>[0] = pdf;
 
     for (const [i, page] of pdf.pages.entries()) {
-      const bookmark = addBookmark(parent, `${i}`, { page });
+      const bookmark = addBookmark(parent, `${i}`, { target: { page } });
 
       parent = i % 10 === 9 ? pdf : bookmark;
     }
@@ -196,10 +198,51 @@ describe("forms with many fields", () => {
       { multiple: true },
     );
     const values = options.map(({ value }) => value);
-    const calls = countCalls(PdfDict.prototype, "get", () => (list.value = values));
+    const calls = countCalls(PdfDict.prototype, "get", () => updateField(list, { value: values }));
 
     expect(list.value).toEqual(values);
     expect(calls).toBeLessThan(100);
+  });
+});
+
+describe("many changes one by one", () => {
+  // The list was read from its start for each of them. 8000 took 2 seconds
+  it("find bookmarks that do not say what is in front of them", () => {
+    const callsFor = (count: number): number => {
+      const pdf = withPages(1);
+
+      numbers(count).forEach(i => addBookmark(pdf, String(i)).dict.delete("Prev"));
+
+      return countCalls(PdfDict.prototype, "dict", () => {
+        for (const bookmark of getBookmarks(pdf)) {
+          updateBookmark(bookmark, { bold: true });
+        }
+      });
+    };
+
+    expect(growth(callsFor)).toBeLessThan(2.1);
+  });
+
+  // All of the metadata was read again for each property. 8000 took 20 seconds
+  it("set properties of the metadata all at once", () => {
+    const callsFor = (count: number): number => {
+      const pdf = withPages(1);
+      const values = Object.fromEntries(numbers(count).map(i => [`p${i}`, "a"]));
+      const set = { namespace: "urn:example", prefix: "ex", description: "Example" };
+
+      updateXmpProperties(pdf, { ...set, values });
+
+      const changed = Object.fromEntries(numbers(count).map(i => [`p${i}`, "b"]));
+      const calls = countCalls(String.prototype, "split", () =>
+        updateXmpProperties(pdf, { ...set, values: changed }),
+      );
+
+      expect(getXmpProperties(pdf, set.namespace)).toEqual(changed);
+
+      return calls;
+    };
+
+    expect(growth(callsFor)).toBeLessThan(2.1);
   });
 });
 

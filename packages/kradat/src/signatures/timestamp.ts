@@ -1,5 +1,6 @@
 /** Asks a server to confirm when something was there (RFC 3161). */
 
+import { plainBytes } from "../syntax/bytes";
 import { PdfError } from "../syntax/errors";
 import { hashId } from "./algorithms";
 import { Asn1, encode, integer, octetString, sameBytes, sequence, Tag } from "./asn1";
@@ -11,7 +12,7 @@ import { digest, source } from "./web-crypto";
  * and gives the answer, for servers that need a password.
  */
 export type TimestampSource =
-  string | URL | ((request: Uint8Array<ArrayBuffer>) => Promise<Uint8Array>);
+  string | URL | ((request: Uint8Array<ArrayBuffer>) => Promise<Uint8Array | ArrayBuffer>);
 
 const TIMEOUT = 30_000;
 
@@ -38,7 +39,9 @@ export async function requestTimestamp(
   );
   const request = source(query);
   const answer =
-    typeof server === "function" ? await server(request) : await post(server, request, send);
+    typeof server === "function"
+      ? plainBytes(await server(request))
+      : await post(server, request, send);
 
   return readAnswer(answer, hash, nonce);
 }

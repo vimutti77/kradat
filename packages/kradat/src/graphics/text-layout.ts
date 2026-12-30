@@ -23,7 +23,7 @@ import {
   wordOf,
   type Words,
 } from "../syntax/errors";
-import { optionsOf } from "../syntax/options";
+import { optionsOf, writtenAs } from "../syntax/options";
 import type { StrokeOptions } from "./canvas";
 import type { Color } from "./color";
 import { type Gradient, isGradient } from "./gradient";
@@ -59,19 +59,19 @@ export interface TextStyle {
   rise?: number;
   /**
    * What fonts can do on demand, by its four letters, such as `{ tnum: true }` for digits of the
-   * same width, or `{ liga: false }` for no ligatures
+   * same width, or `{ liga: false }` for no ligatures. Without it, there is what the font does by itself, such as ligatures
    */
   features?: FontFeatures;
   /**
    * Where a click on it leads to: `{ url }`, or a place in the document, such as `{ page }`. The
-   * text is blue and underlined then, if nothing else is said here or in `linkStyle`
+   * text is blue and underlined then, if nothing else is said here or in `linkStyle`. Without it, it is no link
    */
   link?: LinkTarget;
 }
 
 /**
  * How text with a link looks: blue and underlined for `auto`, like any other text for `false`, or
- * as you say. What a text or a part of it says for itself comes first.
+ * only as you say: `{ color: "#c00" }` has no line under it. What a text or a part of it says for itself comes first.
  */
 export type TextLinkStyle = "auto" | false | Omit<TextStyle, "link">;
 
@@ -121,7 +121,7 @@ export interface TextContext extends Partial<Reporter> {
   readonly plugins?: PluginSet;
   /** Whether letters that cannot be written as they should be are an error here, or when drawn */
   readonly stopsAtMissing?: boolean;
-  readonly linkStyle?: TextLinkStyle;
+  readonly linkStyle?: TextLinkStyle | undefined;
 }
 
 /** Glyphs next to each other with the same look. */
@@ -174,7 +174,8 @@ export interface TextLayout {
 }
 
 export interface ResolvedStyle {
-  fonts: readonly Font[];
+  /** Each character is written with the first one that has it */
+  font: readonly Font[];
   fontSize: number;
   /** A gradient is the same object for everything that it goes over together */
   color: Color | Gradient;
@@ -326,7 +327,7 @@ function resolveStyle(
   const fonts = ownFonts(style, links, reporter);
 
   return {
-    fonts: fonts.length > 0 ? fonts : usual,
+    font: fonts.length > 0 ? fonts : usual,
     fontSize: get("fontSize") ?? 12,
     // A copy, because a gradient goes over all that has the same one
     color: own && isGradient(own) ? { ...own } : (get("color") ?? "#000"),
@@ -400,12 +401,8 @@ export function contentFrom(content: TextContent, reporter: Reporter): TextConte
       );
 }
 
-/** Whether there is something that a text can be made of */
-export const isWritable = (value: unknown): value is { toString(): string } =>
-  value !== undefined && value !== null;
-
 function wordsFrom(given: unknown, reporter: Reporter): string {
-  const written = isWritable(given) ? given.toString() : undefined;
+  const written = writtenAs(given);
 
   reportValue(
     reporter,
@@ -471,7 +468,15 @@ class Layout {
       },
     };
 
-    const options = optionsOf(given, this.reporter);
+    let options = optionsOf(given, this.reporter);
+
+    for (const name of ["height", "maxLines"] as const) {
+      // Less than nothing can come from a calculation: there is no space for any line then
+      if (Number.isNaN(options[name])) {
+        reportValue(this.reporter, `The ${name} of text cannot be NaN`, ". It is as without it");
+        options = { ...options, [name]: undefined };
+      }
+    }
 
     this.options = options;
 
@@ -600,8 +605,9 @@ class Layout {
       const shown = isCut && options.ellipsis ? this.addEllipsis(line) : line;
 
       if (isCut) {
+        // The dots can stand behind all words of the line, and what comes next is not the end of that line
         rest =
-          shown === line
+          this.text.slice(shown.end, next.start).trim() === ""
             ? this.contentFrom(next.start, next.paragraph)
             : this.contentFrom(shown.end, line.paragraph);
 
@@ -927,7 +933,10 @@ class Layout {
   }
 
   /** The parts of the text with the font for each: the first one that has all of a character. */
-  private divideByFont(text: string, { fonts }: ResolvedStyle): Array<[text: string, font: Font]> {
+  private divideByFont(
+    text: string,
+    { font: fonts }: ResolvedStyle,
+  ): Array<[text: string, font: Font]> {
     const [first] = fonts;
 
     if (fonts.length === 1 || findMissingLetters(first, text).length === 0) {
@@ -1014,7 +1023,7 @@ class Layout {
   /** What is not as it should be. Throws an error for it if that is what the caller wants. */
   private findMissing(): PdfError[] {
     const missing = this.missing.list(() =>
-      this.runs.flatMap(({ look }) => look.style.fonts.map(({ name }) => name)),
+      this.runs.flatMap(({ look }) => look.style.font.map(({ name }) => name)),
     );
 
     if (missing.length > 0 && (this.context.stopsAtMissing ?? isDevelopment())) {
@@ -1030,12 +1039,12 @@ class Layout {
     const fallback = this.runAt(start);
     const items = fragments.length
       ? fragments
-      : [{ font: fallback.look.style.fonts[0], style: fallback.look.style }];
+      : [{ font: fallback.look.style.font[0], style: fallback.look.style }];
     let [above, below] = [0, 0];
 
     for (const { font, style } of items) {
       // With a fixed height, other fonts for some letters must not move the line
-      const { ascent, descent, lineGap } = (lineHeight === undefined ? font : style.fonts[0])
+      const { ascent, descent, lineGap } = (lineHeight === undefined ? font : style.font[0])
         .metrics;
       const scale = style.fontSize / 1000;
       const content = (ascent - descent) * scale;

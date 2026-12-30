@@ -1,12 +1,13 @@
 import type { PdfPage } from "../document/page";
 import { boxAround } from "../graphics/matrix";
 import type { PdfTag } from "../graphics/tags";
+import { reportValue } from "../syntax/errors";
 import { optionsOf } from "../syntax/options";
 import { PdfString } from "../syntax/values";
-import { type Area, quadsOf } from "../text/page-text";
+import { type Area, checkArea, quadsOf } from "../text/page-text";
 import { addAnnotation, assign, quadPoints } from "./add-annotation";
 import { PdfLink } from "./annotation";
-import { type LinkTarget, setTarget, urlOf } from "./target";
+import { type LinkTarget, prepareTarget, urlOf } from "./target";
 
 /** What a link is made of. */
 export interface LinkOnPage {
@@ -17,9 +18,12 @@ export interface LinkOnPage {
 }
 
 export interface AddLinkOptions {
-  /** Where it leads to, in words. In documents with tags, it is the web address by default */
+  /** Where it leads to, in words. Defaults to the web address in documents with tags, and to nothing in others */
   contents?: string;
-  /** The tag of the text of the link, or the one to put the link in */
+  /**
+   * The tag of the text of the link, or the one to put the link in, for screen readers. Without it, it comes behind
+   * everything that is in `pdf.tags` by then. Only documents with tags have that
+   */
   tag?: PdfTag;
 }
 
@@ -33,10 +37,13 @@ export function addLink(page: PdfPage, link: LinkOnPage, options: AddLinkOptions
   const { context } = page;
   const { contents, tag } = optionsOf(options, context);
   const { area, target } = link;
+
+  checkArea(page, area);
+
   const quads = quadsOf(area);
 
   return addAnnotation(page, PdfLink, "Link", boxAround(quads.flat()), tag, ({ dict }) => {
-    setTarget(dict, target, context);
+    prepareTarget(target, context)?.(dict);
 
     const words = contents ?? (context.tags && urlOf(dict));
 
@@ -47,13 +54,4 @@ export function addLink(page: PdfPage, link: LinkOnPage, options: AddLinkOptions
       Contents: words === undefined ? undefined : PdfString.ofText(words),
     });
   });
-}
-
-/**
- * Let a link lead to somewhere else.
- *
- * @param target A web address as `{ url }`, or a place in the document, such as `{ page }`
- */
-export function setLinkTarget(link: PdfLink, target: LinkTarget): void {
-  setTarget(link.dict, target, link.page.context);
 }

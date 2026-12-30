@@ -6,6 +6,7 @@ import { describe, expect, it } from "bun:test";
 import { addButton, addTextField } from "../forms/add-field";
 import { getFormValues } from "../forms/fill-form";
 import { getButton, getField, getFields, getTextField } from "../forms/get-fields";
+import { updateField } from "../forms/update-field";
 import { decodeStream } from "../syntax/filters";
 import { deref, PdfDict, PdfName, PdfStream, PdfString, type PdfValue } from "../syntax/values";
 import { addPagesFrom } from "./add-pages-from";
@@ -87,7 +88,7 @@ describe("adding the pages of a document with a form", () => {
       { from: "address.city", to: "address (2).city" },
     ]);
 
-    getTextField(pdf, "address (2).city").value = "new";
+    updateField(getTextField(pdf, "address (2).city"), { value: "new" });
 
     const again = reload(pdf);
 
@@ -220,7 +221,7 @@ describe("adding the pages of a document with a form", () => {
     const { renamedFields } = addPagesFrom(pdf, withFields("a"), { pages: [0, 0] });
 
     expect(renamedFields).toEqual([{ from: "a", to: "a (2)" }]);
-    getTextField(pdf, "a").value = "first";
+    updateField(getTextField(pdf, "a"), { value: "first" });
     expect(getFormValues(reload(pdf))).toEqual({ a: "first", "a (2)": "0" });
     removePage(pdf, pdf.pages[0]);
     expect(getFormValues(reload(pdf))).toEqual({ "a (2)": "0" });
@@ -267,11 +268,14 @@ describe("adding the pages of a document with a form", () => {
         },
       }),
     );
-    const [all, some] = [createPdf(), createPdf()];
+    const [all, listed, some] = [createPdf(), createPdf(), createPdf()];
 
+    addPage(source);
     addPagesFrom(all, source);
+    addPagesFrom(listed, source, { pages: [1, 0] });
     addPagesFrom(some, source, { pages: [0] });
     expect(getFormValues(reload(all))).toEqual({ total: "12" });
+    expect(getFormValues(reload(listed))).toEqual({ total: "12" });
     expect(getFields(some).length).toBe(0);
   });
 
@@ -312,7 +316,7 @@ describe("adding the pages of a document with a form", () => {
     expect(shownIn(pdf)).toEqual(["red old", "b", "red old"]);
 
     // It still counts what the file draws around the text
-    getTextField(pdf, "a").value = "new";
+    updateField(getTextField(pdf, "a"), { value: "new" });
     expect(shownIn(pdf)).toEqual(["red new", "b", "red old"]);
 
     const merged = mergePdfs([outdated("a", LEFT), outdated("b", LEFT), outdated("c")]);

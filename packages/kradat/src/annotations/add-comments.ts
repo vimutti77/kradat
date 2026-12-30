@@ -6,13 +6,27 @@ import { drawObject, type PlacedStamp, sizeFor } from "../graphics/draw-image";
 import { drawPath, drawRectangle } from "../graphics/draw-shapes";
 import { drawText, type PlacedText } from "../graphics/draw-text";
 import { firstColor } from "../graphics/gradient";
-import { type Box, boxAround, type Point, toPoint } from "../graphics/matrix";
-import { contentFrom, layOut, type TextContent, type TextOptions } from "../graphics/text-layout";
+import {
+  type Box,
+  boxAround,
+  boxFromArray,
+  boxToArray,
+  type Point,
+  toPoint,
+} from "../graphics/matrix";
+import type { PdfStamp } from "../graphics/stamp";
+import {
+  contentFrom,
+  layOut,
+  type TextContent,
+  type TextLayout,
+  type TextOptions,
+} from "../graphics/text-layout";
 import { checkPlace, strokeOf } from "../graphics/values";
 import { PdfError } from "../syntax/errors";
 import { needKind, optionsOf, textFrom } from "../syntax/options";
 import { PdfDict, PdfName, type PdfRef, toDict } from "../syntax/values";
-import { type Area, quadsOf } from "../text/page-text";
+import { type Area, checkArea, quadsOf } from "../text/page-text";
 import {
   addAnnotation,
   addComment,
@@ -26,7 +40,9 @@ import { newAppearance } from "./appearance";
 import { type AddAttachmentOptions, type NamedFile, newFile } from "./attached-file";
 import { writeDefaultAppearance } from "./default-appearance";
 import { drawMarkup, markupColor, type MarkupStyle, markupStyleOf } from "./markup";
+import { usualNameOf } from "./named-fonts";
 import { scaleOf } from "./shapes";
+import { tellOneLook, tellTooSmall } from "./text-box";
 
 export interface AddMarkupOptions extends AnnotationOptions {
   /** How to mark the text. Defaults to `Highlight` */
@@ -48,9 +64,9 @@ export interface AddNoteOptions extends Omit<AnnotationOptions, "contents"> {
 
 export interface AddTextBoxAnnotationOptions
   extends Omit<AnnotationOptions, "contents">, TextOptions {
-  /** In points. Defaults to what the text needs */
+  /** In points. Defaults to what the text needs, also if it gets other `contents` before the document is saved */
   width?: number;
-  /** In points. Defaults to what the text needs */
+  /** In points. Defaults to what the text needs, as for `width` */
   height?: number;
   /** Space between the text and the edge, in points. Defaults to 4 */
   padding?: number;
@@ -73,7 +89,7 @@ export interface AddFileAnnotationOptions extends AnnotationOptions, AddAttachme
 }
 
 export interface AddReplyOptions {
-  /** Who wrote the answer */
+  /** Who wrote the answer. Without it, nobody is named */
   author?: string;
 }
 
@@ -96,6 +112,8 @@ export function addMarkup(
   options: AddMarkupOptions = {},
 ): PdfTextMarkup {
   options = optionsOf(options, page.context);
+
+  checkArea(page, area);
 
   const { context } = page;
   const style = markupStyleOf(options.style, context);
@@ -129,7 +147,7 @@ export function addNote(
   page: PdfPage,
   note: PlacedNote,
   options: AddNoteOptions = {},
-): PdfAnnotation {
+): PdfAnnotation<"Text"> {
   options = optionsOf(options, page.context);
 
   const { color = "#ffe100" } = options;
@@ -138,7 +156,7 @@ export function addNote(
 
   return addComment(
     page,
-    PdfAnnotation,
+    PdfAnnotation<"Text">,
     "Text",
     { x, y, width: NOTE_SIZE, height: NOTE_SIZE },
     { ...options, contents },
@@ -161,7 +179,7 @@ export function addTextBoxAnnotation(
   page: PdfPage,
   text: PlacedText,
   options: AddTextBoxAnnotationOptions = {},
-): PdfAnnotation {
+): PdfAnnotation<"FreeText"> {
   options = optionsOf(options, page.context);
 
   checkPlace(page, text);
@@ -172,26 +190,53 @@ export function addTextBoxAnnotation(
   const content = contentFrom(text.text, context);
   const { strokeWidth = 1 } = strokeOf({ strokeWidth: options.strokeWidth }, context);
   const inner = (size: number | undefined) => size && Math.max(0, size - 2 * padding);
-  const layout = layOut(
-    content,
-    // Nothing in it can have a link, so nothing should look like one
-    { ...style, width: inner(options.width), height: inner(options.height), linkStyle: false },
-    context,
-  );
-  const width = options.width ?? layout.width + 2 * padding;
-  const height = options.height ?? layout.height + 2 * padding;
+  const boxFor = (text: TextContent): { layout: TextLayout; width: number; height: number } => {
+    const layout = layOut(
+      text,
+      // Nothing in it can have a link, so nothing should look like one
+      { ...style, width: inner(options.width), height: inner(options.height), linkStyle: false },
+      context,
+    );
+
+    if (layout.rest !== undefined) {
+      tellTooSmall(context);
+    }
+
+    return {
+      layout,
+      width: options.width ?? layout.width + 2 * padding,
+      height: options.height ?? layout.height + 2 * padding,
+    };
+  };
+  const { layout, width, height } = boxFor(content);
   const line = stroke ? strokeWidth : 0;
-  // A text without a width is aligned to its position, and can be to the left of it
-  const left = Math.min(0, ...layout.lines.map(line => line.x));
   const { fontSize: size = 12 } = style;
+  const font = layout.lines[0]?.fragments[0]?.font;
   const contents =
     typeof content === "string"
       ? content
       : content.map(run => (typeof run === "string" ? run : run.text)).join("");
+  const draw = (look: PdfStamp, layout: TextLayout, opacity: number | undefined) =>
+    drawGroup(look, { opacity }, () => {
+      const box = {
+        x: line / 2,
+        y: line / 2,
+        width: look.width - line,
+        height: look.height - line,
+      };
+      // A text without a width is aligned to its position, and can be to the left of it
+      const left = Math.min(0, ...layout.lines.map(({ x }) => x));
 
-  return addComment(
+      if (fill || stroke) {
+        drawRectangle(look, box, { fill, stroke, strokeWidth: line });
+      }
+
+      drawText(look, { layout, x: padding - left, y: padding });
+    });
+
+  const annotation = addComment(
     page,
-    PdfAnnotation,
+    PdfAnnotation<"FreeText">,
     "FreeText",
     { x, y, width, height },
     { contents, author, opacity, tag },
@@ -199,8 +244,8 @@ export function addTextBoxAnnotation(
       // Which font it is written with again when someone changes it (12.5.6.6)
       DA: writeDefaultAppearance(
         {
-          font: undefined,
-          size: (size > 0 ? size : 12) * scaleOf(matrix),
+          font: font && usualNameOf(font),
+          size: (typeof size === "number" && size > 0 ? size : 12) * scaleOf(matrix),
           // That cannot be a gradient
           color: firstColor(style.color) ?? "#000",
         },
@@ -210,20 +255,38 @@ export function addTextBoxAnnotation(
       Q: ["left", "center", "right"].indexOf(style.align ?? "left") || undefined,
       C: fill && [...componentsOf(fill, context)],
       BS: new PdfDict({ W: line * scaleOf(matrix) }),
+      // Not in the standard, but programs that draw it again look for it (see `frameOf()`)
+      Rotate: page.rotation || undefined,
     }),
-    (look, { annotation, opacity }) =>
-      drawGroup(look, { opacity }, () => {
-        if (fill || stroke) {
-          drawRectangle(
-            look,
-            { x: line / 2, y: line / 2, width: width - line, height: height - line },
-            { fill: annotation.color, stroke, strokeWidth: line },
-          );
-        }
-
-        drawText(look, { layout, x: padding - left, y: padding });
-      }),
+    (look, comment) => draw(look, layout, comment.opacity),
   );
+
+  // Words that have a look of their own
+  let others =
+    typeof content === "string"
+      ? []
+      : content.filter(run => typeof run !== "string" && Object.keys(run).length > 1);
+
+  // The file does not say all of how it looks, such as the font
+  annotation.redraw = ({ box, dict, opacity }, words) => {
+    const { layout, ...size } = boxFor(words);
+
+    if (others.length > 0) {
+      tellOneLook(context);
+      others = [];
+    }
+
+    // Somebody can have turned the page since then, with everything that is on it
+    const look = newAppearance(context, size, matrix);
+    const rect = boxFromArray(dict.numbers("Rect"));
+    const { x, y } = (rect && matrix.inverse?.applyToBox(rect)) ?? box;
+
+    draw(look, layout, opacity);
+    dict.set("AP", new PdfDict({ N: look.ref }));
+    dict.set("Rect", boxToArray(matrix.applyToBox({ x, y, ...size })));
+  };
+
+  return annotation;
 }
 
 /** Put a stamp on the page that people can move and remove, unlike with `drawStamp()`. */
@@ -231,7 +294,7 @@ export function addStampAnnotation(
   page: PdfPage,
   stamp: PlacedStamp,
   options: AddStampAnnotationOptions = {},
-): PdfAnnotation {
+): PdfAnnotation<"Stamp"> {
   options = optionsOf(options, page.context);
 
   checkPlace(page, stamp);
@@ -246,7 +309,7 @@ export function addStampAnnotation(
 
   return addComment(
     page,
-    PdfAnnotation,
+    PdfAnnotation<"Stamp">,
     "Stamp",
     { x, y, ...size },
     options,
@@ -260,7 +323,7 @@ export function addFileAnnotation(
   page: PdfPage,
   file: PlacedFile,
   options: AddFileAnnotationOptions = {},
-): PdfAnnotation {
+): PdfAnnotation<"FileAttachment"> {
   options = optionsOf(options, page.context);
 
   const { color = "#333" } = options;
@@ -271,14 +334,14 @@ export function addFileAnnotation(
 
   return addComment(
     page,
-    PdfAnnotation,
+    PdfAnnotation<"FileAttachment">,
     "FileAttachment",
     { x, y, width: NOTE_SIZE, height: NOTE_SIZE },
     { ...options, contents },
     () => ({
       C: [...componentsOf(color, context)],
       Name: PdfName.of("Paperclip"),
-      FS: context.objects.add(newFile({ ...file, name }, options, context)),
+      FS: context.objects.add(newFile({ name, data: file.data }, options, context)),
     }),
     (look, { annotation, opacity }) =>
       drawPath(look, CLIP, { stroke: annotation.color, strokeWidth: 1.5, opacity, cap: "round" }),
@@ -296,7 +359,7 @@ export function addReply(
   comment: PdfAnnotation,
   contents: string,
   options: AddReplyOptions = {},
-): PdfAnnotation {
+): PdfAnnotation<"Text"> {
   const { page, type, box } = comment;
   const { author } = optionsOf(options, page.context);
 
@@ -316,7 +379,7 @@ export function addReply(
 
   return addAnnotation(
     page,
-    PdfAnnotation,
+    PdfAnnotation<"Text">,
     "Text",
     problem
       ? new PdfError("invalid-use", problem)

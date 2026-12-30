@@ -1,6 +1,7 @@
+import type { PdfPage } from "../document/page";
 import type { PdfFont } from "../fonts/read-font";
 import { type Box, boxAround, type Point, toBox } from "../graphics/matrix";
-import { reportValue } from "../syntax/errors";
+import { PdfError, reportValue } from "../syntax/errors";
 import { reporterOf } from "../syntax/options";
 import { findInLines, type FindTextOptions } from "./find-text";
 import { cleanText, clustersOf, isBlank, joinText } from "./letters";
@@ -51,6 +52,16 @@ export const quadsOf = (area: Area): readonly Quad[] => {
   ];
 };
 
+/** Make sure that an area is not from another page, such as what `findText()` has found there. */
+export function checkArea(page: PdfPage | undefined, area: Area): void {
+  const { page: own }: { page?: unknown } = Object(area);
+
+  // Data of apps often has a number there, which says nothing to Kradat
+  if (own instanceof Object && own !== page) {
+    throw new PdfError("foreign-object", "The area is on another page");
+  }
+}
+
 /** A part of a line with the same look, and without large gaps, such as those of a table. */
 export interface PageTextSpan {
   /** The words in it */
@@ -73,7 +84,7 @@ export interface PageTextLine {
   readonly box: Readonly<Box>;
   /** Its corners, for text that is turned */
   readonly quad: Quad;
-  /** Its parts, each with one look, from left to right */
+  /** Its parts, each with one look, in the order that people read them */
   readonly spans: readonly PageTextSpan[];
 }
 
@@ -94,6 +105,12 @@ interface Letter {
   readonly middle: Point | undefined;
 }
 
+/**
+ * The pages that texts are from. Not a property, and weak: apps keep the texts of many files, which would keep all of
+ * these files in memory
+ */
+const pages = new WeakMap<PageText, WeakRef<PdfPage>>();
+
 /** The text that a page shows, in the order that people read it. */
 export class PageText {
   /** @internal */
@@ -102,8 +119,9 @@ export class PageText {
   private lazyLetters: ReadonlyArray<readonly Letter[]> | undefined;
 
   /** @internal */
-  constructor(glyphs: readonly PlacedGlyph[], options: LinesOptions) {
+  constructor(page: PdfPage, glyphs: readonly PlacedGlyph[], options: LinesOptions) {
     this.glyphLines = linesOf(glyphs, options);
+    pages.set(this, new WeakRef(page));
   }
 
   /** All of the text, with a line break between the lines. */
@@ -140,6 +158,8 @@ export class PageText {
  * @param area A box, or what `findText()` and `quads` of a highlight give
  */
 export function extractTextIn(text: PageText, area: Area): string {
+  checkArea(pages.get(text)?.deref(), area);
+
   const quads = quadsOf(area);
   const isNowhere = quads.flat().some(({ x, y }) => Number.isNaN(x + y));
 

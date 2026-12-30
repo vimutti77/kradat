@@ -3,8 +3,15 @@ import { describe, expect, it } from "bun:test";
 import { boxAround, boxFromArray, boxToArray, intersect, Matrix } from "./matrix";
 
 describe("Matrix", () => {
+  // It had a method `then`, so promises took it for one of their own, and waited for it for ever
+  it("can be what an async function gives", async () => {
+    const matrix = Matrix.scale(2);
+
+    expect(await Promise.resolve(matrix)).toBe(matrix);
+  });
+
   it("does one transformation after the other", () => {
-    const matrix = Matrix.scale(2).then(Matrix.translate(10, 0)).then(Matrix.rotate(90));
+    const matrix = Matrix.scale(2).andThen(Matrix.translate(10, 0)).andThen(Matrix.rotate(90));
 
     expect(matrix.apply({ x: 1, y: 3 })).toEqual({ x: -6, y: 12 });
   });

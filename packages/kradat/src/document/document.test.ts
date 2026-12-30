@@ -17,6 +17,8 @@ import { inch, mm } from "./page-size";
 import { addPage, movePage, removePage } from "./pages";
 import { protectPdf, unprotectPdf } from "./protect";
 import { savePdf } from "./save";
+import { updatePage } from "./update-page";
+import { updatePdf } from "./update-pdf";
 
 const reload = (pdf: PdfDocument): PdfDocument => loadPdf(savePdf(pdf));
 
@@ -83,28 +85,33 @@ describe("PdfDocument", () => {
     const pdf = createPdf();
 
     expect(pdf.direction).toBeUndefined();
-    pdf.direction = undefined;
+    updatePdf(pdf, { direction: null });
     expect(pdf.catalog.has("ViewerPreferences")).toBe(false);
 
-    pdf.direction = "rtl";
+    updatePdf(pdf, { direction: "rtl" });
     expect(reload(pdf).direction).toBe("rtl");
     // As viewers expect it (12.2)
     expect(reload(pdf).catalog.dict("ViewerPreferences")?.name("Direction")).toBe("R2L");
 
-    pdf.direction = "ltr";
+    updatePdf(pdf, { direction: "ltr" });
     expect(reload(pdf).direction).toBe("ltr");
 
-    pdf.direction = undefined;
+    updatePdf(pdf, { direction: null });
     expect(reload(pdf).direction).toBeUndefined();
+
+    // Damaged files can have something else there, and then nothing happened
+    pdf.catalog.set("ViewerPreferences", 5);
+    updatePdf(pdf, { direction: "rtl" });
+    expect(reload(pdf).direction).toBe("rtl");
   });
 
   it("has a language", () => {
     const pdf = createPdf();
 
-    pdf.language = "th";
+    updatePdf(pdf, { language: "th" });
     expect(reload(pdf).language).toBe("th");
 
-    pdf.language = undefined;
+    updatePdf(pdf, { language: null });
     expect(reload(pdf).language).toBeUndefined();
   });
 
@@ -426,14 +433,58 @@ describe("a page", () => {
     const pdf = createPdf();
     const added = addPage(pdf);
 
-    added.mediaBox = { x: 0, y: 0, width: 300, height: 200 };
-    added.cropBox = { x: 10, y: 10, width: 100, height: 50 };
-    added.rotation = 270;
+    updatePage(added, { mediaBox: { x: 0, y: 0, width: 300, height: 200 } });
+    updatePage(added, { cropBox: { x: 10, y: 10, width: 100, height: 50 } });
+    updatePage(added, { rotation: 270 });
 
     const [saved] = reload(pdf).pages;
 
     expect([saved.width, saved.height, saved.rotation]).toEqual([50, 100, 270]);
     expect(saved.mediaBox.width).toBe(300);
+  });
+
+  // Viewers showed all of the page, or nothing
+  it("has no box without an area, or beside the paper", () => {
+    const pdf = createPdf();
+    const added = addPage(pdf, { size: { width: 200, height: 100 } });
+    const box = { x: 10, y: 10, width: 50, height: 50 };
+
+    updatePage(added, { cropBox: box });
+
+    for (const [changes, message] of [
+      [{ mediaBox: { ...box, width: 0 } }, "The mediaBox of a page cannot be 0 × 50 at 10, 10"],
+      [{ cropBox: { ...box, height: -5 } }, "The cropBox of a page cannot be 50 × -5 at 10, 10"],
+      [{ cropBox: { ...box, x: 300 } }, "The cropBox of a page has to be on its mediaBox"],
+      [
+        { mediaBox: { ...box, width: 20 }, trimBox: { ...box, x: 40 } },
+        "The trimBox of a page has to be on its mediaBox",
+      ],
+      [{ cropBox: 5 as never }, "The cropBox of a page cannot be"],
+    ] as const) {
+      expect(() => updatePage(added, changes)).toThrow(message);
+      expect([added.mediaBox.width, added.cropBox]).toEqual([200, box]);
+    }
+
+    // Both at once
+    updatePage(added, { cropBox: { ...box, x: 300 }, mediaBox: { ...box, x: 290 } });
+    expect(reload(pdf).pages[0].cropBox.x).toBe(300);
+  });
+
+  // Without an entry of its own, it had the part of the pages above again
+  it("shows everything without a crop box, also if there is one for several pages", () => {
+    const tree = { ...TREE, 3: TREE[3].replace("/Rotate 90", "/CropBox[1 1 2 2]") };
+    const pdf = loadPdf(makePdf({ objects: { ...tree, 4: page(20, 3), 5: page(30, 3) } }));
+    const [first, second] = pdf.pages;
+
+    expect([first.cropBox.width, second.cropBox.width]).toEqual([1, 1]);
+    updatePage(first, { cropBox: null });
+
+    const again = reload(pdf);
+
+    expect(again.pages.map(({ cropBox }) => cropBox.width).slice(0, 2)).toEqual([20, 1]);
+    // It can get another one at the same time
+    updatePage(second, { mediaBox: { x: 0, y: 0, width: 7, height: 8 }, cropBox: null });
+    expect(second.cropBox).toEqual({ x: 0, y: 0, width: 7, height: 8 });
   });
 
   it("counts from the top left corner that viewers show", () => {
@@ -655,7 +706,7 @@ describe("save", () => {
     const file = makePdf({ objects: TREE });
     const pdf = loadPdf(file);
 
-    pdf.pages[0].rotation = 180;
+    updatePage(pdf.pages[0], { rotation: 180 });
 
     const saved = savePdf(pdf, { incremental: true });
 
@@ -685,7 +736,7 @@ describe("save", () => {
     });
     const pdf = loadPdf(signed);
 
-    pdf.pages[0].rotation = 90;
+    updatePage(pdf.pages[0], { rotation: 90 });
 
     expect(pdf.isSigned).toBe(true);
     expect(savePdf(pdf).subarray(0, signed.length)).toEqual(signed);

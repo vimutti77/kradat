@@ -1,9 +1,10 @@
+import { PdfError } from "../syntax/errors";
 import { needKind, optionsOf, reporterOf } from "../syntax/options";
 import {
   addPagesFrom,
   type AddPagesFromOptions,
   copyPages,
-  type Lost,
+  nothingLost,
   warnOfLost,
   warnOfRenamed,
 } from "./add-pages-from";
@@ -11,11 +12,12 @@ import { createPdf, type CreatePdfOptions } from "./create";
 import { PdfDocument } from "./document";
 import { namesForCopies } from "./free-names";
 import { loadPdf } from "./load";
+import { updatePdf } from "./update-pdf";
 
 export interface MergePdfsOptions
   extends
     Pick<AddPagesFromOptions, "continuePageLabels" | "mergeFields">,
-    Pick<CreatePdfOptions, "onError" | "onWarning"> {
+    Omit<CreatePdfOptions, "tagged"> {
   /**
    * Whether the tags for screen readers come along. Defaults to true. With `false`, the file is
    * smaller
@@ -23,8 +25,12 @@ export interface MergePdfsOptions
   keepTags?: boolean;
 }
 
-export interface ExtractPagesOptions extends Pick<CreatePdfOptions, "onError" | "onWarning"> {
-  /** Whether viewers show the same numbers as before for the pages. Defaults to true */
+/** What `createPdf()` takes as well is as for the document that the pages come from, if it is not given. */
+export interface ExtractPagesOptions extends Omit<CreatePdfOptions, "tagged"> {
+  /**
+   * Whether viewers show the same numbers as before for the pages, if the document has others than 1, 2, 3. Defaults to
+   * true
+   */
   keepPageLabels?: boolean;
   /**
    * Whether the tags for screen readers come along. Defaults to true. With `false`, the file is
@@ -54,23 +60,36 @@ export function mergePdfs(
     continuePageLabels = false,
     mergeFields,
     keepTags = true,
-    onError,
-    onWarning,
+    ...settings
   } = optionsOf(options, reporterOf(options));
+  const { onError, onWarning } = settings;
+
   needKind(sources, "list", "documents to merge");
 
   const documents = sources.map(source =>
-    source instanceof PdfDocument ? source : loadPdf(source),
+    source instanceof PdfDocument ? source : loadPdf(source, { onError, onWarning }),
   );
   const tagged = keepTags && documents.some(document => document.tagged);
   const languages = new Set(documents.map(mainLanguageOf));
-  const pdf = createPdf({ tagged, onError, onWarning });
-  const lost: Lost = { untagged: [], uncalculated: [] };
+  const pdf = createPdf({ ...settings, tagged });
+  const lost = nothingLost();
   const names = namesForCopies(pdf);
 
   // Tags can say that a part is in another language
   if (tagged || languages.size === 1) {
-    pdf.language = [...languages].find(language => language !== undefined);
+    updatePdf(pdf, { language: [...languages].find(language => language !== undefined) });
+  } else if (languages.size > 1) {
+    warnOfDifferent(pdf, "language", "none");
+  }
+
+  const directions = new Set(documents.map(({ direction }) => direction));
+
+  if (directions.size === 1) {
+    const [direction] = directions;
+
+    updatePdf(pdf, { direction });
+  } else if (directions.has("rtl")) {
+    warnOfDifferent(pdf, "direction", "none, which is from left to right");
   }
 
   const added = documents.map((document, i) =>
@@ -93,6 +112,9 @@ export function mergePdfs(
  * Make a new document from some of the pages. Page 5 of a book with numbers of its own stays page
  * 5 for viewers. With `keepPageLabels: false`, it is page 1.
  *
+ * Passwords do not come along: give the new document its own with `protectPdf()`. The `info` with the title does
+ * not either, because that is about all of the pages.
+ *
  * @param pages The places of the pages to take, in this order: 0 is the first one
  */
 export function extractPages(
@@ -100,17 +122,24 @@ export function extractPages(
   pages: readonly number[],
   options: ExtractPagesOptions = {},
 ): PdfDocument {
+  const { given } = pdf.context;
   const {
     keepPageLabels = true,
     keepTags = true,
-    onError,
-    onWarning,
-  } = optionsOf(options, reporterOf(options));
+    plugins = given.plugins,
+    onError = given.onError,
+    onWarning = given.onWarning,
+    autoTag = given.autoTag,
+    linkStyle = given.linkStyle,
+  } = optionsOf(options, reporterOf({ ...given, ...options }));
   needKind(pages, "list", "pages to extract");
 
-  const extract = createPdf({ tagged: keepTags && pdf.tagged, onError, onWarning });
+  const extract = createPdf({
+    ...{ plugins, onError, onWarning, autoTag, linkStyle },
+    tagged: keepTags && pdf.tagged,
+  });
 
-  extract.language = mainLanguageOf(pdf);
+  updatePdf(extract, { language: mainLanguageOf(pdf), direction: pdf.direction });
 
   // Nothing is in front of them, so that going on means to begin with 1
   const added = addPagesFrom(extract, pdf, { pages, continuePageLabels: !keepPageLabels });
@@ -118,6 +147,13 @@ export function extractPages(
   warnOfRenamed(extract, [added]);
 
   return extract;
+}
+
+/** Tell that nothing says it for all pages of the new document, because the others do not say the same. */
+function warnOfDifferent(pdf: PdfDocument, what: "language" | "direction", instead: string): void {
+  const message = `The documents do not have the same ${what}, so the new one has ${instead}. If one fits all pages, set it with updatePdf()`;
+
+  pdf.context.warn(new PdfError("invalid-use", message), [message]);
 }
 
 /** The language of a document, or that of all of its tags */

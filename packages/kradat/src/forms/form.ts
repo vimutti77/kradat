@@ -2,10 +2,11 @@ import type { DocumentContext } from "../document/context";
 import type { PdfDocument } from "../document/document";
 import { type Font, fontFrom } from "../fonts/font";
 import type { FontChoice } from "../graphics/text-layout";
+import { PdfError } from "../syntax/errors";
 import { listFrom } from "../syntax/options";
 import { deref, PdfDict } from "../syntax/values";
 import type { AnyField } from "./fields";
-import { chainOf, type FieldNode, FormObjects, nameOf } from "./form-objects";
+import { chainOf, type FieldNode, FormObjects, keepPlaces, nameOf, valueIn } from "./form-objects";
 
 /** What the form knows of its fields. It is made once, and then goes along with the changes */
 interface Index {
@@ -46,10 +47,6 @@ export class Form {
   isOutdated = false;
   /** The fields as callers have them, so that a field is always the same object */
   readonly fields = new WeakMap<FieldNode, AnyField>();
-  /** Draws all fields again. `fields.ts` sets it, because the form does not know how */
-  redraw = (): void => {
-    throw new Error("The form changes without the code of its fields");
-  };
   /** Whether fields are drawn for the viewer, which changes them */
   isRedrawing = false;
   private known: Index | undefined;
@@ -145,13 +142,17 @@ export class Form {
     }
   }
 
-  /** Called by fields before something changes. Without a field, it is `changeForm()`. */
-  change(): void {
+  /**
+   * What `changeForm()` does, which everything calls before it changes something.
+   *
+   * @param redraw Draws all fields again. The form does not know how
+   */
+  change(redraw: () => void): void {
     this.objects.dropXfa();
 
     // Viewers would draw all fields again, with fonts of their own
     if (!this.isRedrawing && this.objects.isLeftToViewer) {
-      this.redraw();
+      redraw();
     }
   }
 
@@ -182,6 +183,20 @@ export class Form {
     }
   }
 
+  /**
+   * Tell that a signature goes with its field, if there is one. Whoever takes away a page or the form did not ask for
+   * that, and cannot see it: most signatures have nothing to see, and are on the first page.
+   */
+  tellSigned({ chain, name }: FieldNode): void {
+    const value = valueIn(chain, "V");
+
+    if (value instanceof PdfDict && value.has("Contents")) {
+      const message = `The signature in the field "${name}" is gone, because the field is`;
+
+      this.objects.context.warn(new PdfError("invalid-use", message), [message]);
+    }
+  }
+
   /** Take places of fields out of the form. A field goes with the last one. */
   leave(gone: ReadonlySet<PdfDict>): void {
     const { places } = this.index;
@@ -191,9 +206,13 @@ export class Form {
       const left = node.widgets.filter(widget => !gone.has(widget));
 
       if (left.length === 0) {
+        this.tellSigned(node);
         this.objects.remove(node);
         this.removed(node);
       } else {
+        const { context } = this.objects;
+
+        keepPlaces(node, node.widgets, widget => (gone.has(widget) ? undefined : widget), context);
         const kids = node.chain[0].array("Kids") ?? [];
 
         node.chain[0].set(

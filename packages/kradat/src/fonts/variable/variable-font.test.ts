@@ -417,7 +417,7 @@ describe("Variable fonts", () => {
       changes: [],
       tables,
     });
-    const { metrics } = load(slanted, { wght: 900, slnt: -7.5 });
+    const { metrics } = load(slanted, { wght: 900, slnt: -7.5 }).file;
 
     expect(load(slanted).metrics.ascent).toBe(800);
     expect(metrics.ascent).toBe(900);
@@ -426,7 +426,7 @@ describe("Variable fonts", () => {
     expect(metrics.xHeight).toBe(20);
     expect(metrics.capHeight).toBe(30);
     expect(metrics.italicAngle).toBe(-7.5);
-    expect(metrics.stemV).toBeGreaterThan(load(slanted).metrics.stemV);
+    expect(metrics.stemV).toBeGreaterThan(load(slanted).file.metrics.stemV);
   });
 
   it("have other forms of letters in a part of the axes", () => {

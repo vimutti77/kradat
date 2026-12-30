@@ -79,7 +79,7 @@ const adobe = (transform: number): number[] => [
  * A JPEG file of 16 by 8 pixels, with a color on its left side and another one on its right side. They
  * are stored as they are, without light apart from color.
  */
-const jpegOf = (left: number[], right: number[], kept = adobe(0)): Uint8Array =>
+const jpegOf = (left: number[], right: number[], kept = adobe(0)): Uint8Array<ArrayBuffer> =>
   writeBlocks({
     frame: {
       ...{ width: 16, height: 8, isProgressive: false, maxAcross: 1, maxDown: 1 },

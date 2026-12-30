@@ -15,7 +15,16 @@ export interface DefaultAppearance {
 }
 
 export function readDefaultAppearance(source: PdfString | undefined): DefaultAppearance {
-  const look: DefaultAppearance = { font: undefined, size: 0, color: "#000" };
+  const { color = "#000", ...look } = readGivenLook(source);
+
+  return { ...look, color };
+}
+
+/** The same, but without a color if the file says none. */
+export function readGivenLook(
+  source: PdfString | undefined,
+): Omit<DefaultAppearance, "color"> & { color?: Color } {
+  const look: ReturnType<typeof readGivenLook> = { font: undefined, size: 0 };
 
   readContent(source?.bytes ?? new Uint8Array(0), (operator, operands) => {
     const numbers = operands.filter(operand => typeof operand === "number");

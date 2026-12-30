@@ -2,7 +2,7 @@
 
 import type { DocumentContext } from "../document/context";
 import type { PdfPage } from "../document/page";
-import { drawGroup } from "../graphics/draw-group";
+import { drawOnLayer } from "../graphics/draw-group";
 import { drawObject } from "../graphics/draw-image";
 import { boxFromArray, Matrix } from "../graphics/matrix";
 import { PdfStamp } from "../graphics/stamp";
@@ -43,7 +43,7 @@ export function newAppearance(
 ): PdfStamp {
   const stamp = new PdfStamp(context, size.width, size.height, true);
   // Only the direction matters: viewers move it to where the annotation is, and stretch it
-  const { a, b, c, d } = Matrix.scale(1, -1).then(Matrix.rotate(turn)).then(page);
+  const { a, b, c, d } = Matrix.scale(1, -1).andThen(Matrix.rotate(turn)).andThen(page);
 
   if (a !== 1 || b !== 0 || c !== 0 || d !== 1) {
     stamp.dict.set("Matrix", new Matrix(a, b, c, d, 0, 0).toArray());
@@ -87,13 +87,12 @@ export function drawAppearance(page: PdfPage, dict: PdfDict, tag: () => Tag): bo
     width: 1,
     height: 1,
     toUnit: Matrix.translate(-turned.x, -turned.y)
-      .then(Matrix.scale(rect.width / turned.width, rect.height / turned.height))
-      .then(Matrix.translate(rect.x, rect.y))
-      .then(inverse),
+      .andThen(Matrix.scale(rect.width / turned.width, rect.height / turned.height))
+      .andThen(Matrix.translate(rect.x, rect.y))
+      .andThen(inverse),
   };
-  const layer = dict.ref("OC");
 
-  drawGroup(page, layer ? { layer: { ref: layer } } : {}, group =>
+  drawOnLayer(page, dict.ref("OC"), {}, group =>
     drawObject(group, drawing, { x: 0, y: 0 }, { tag: tag() }),
   );
 

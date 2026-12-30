@@ -18,6 +18,9 @@ import { addPage, movePage, removePage } from "./pages";
 import { protectPdf } from "./protect";
 import { savePdf } from "./save";
 import { saveSignedPdf } from "./save-signed";
+import { updateInfo } from "./update-info";
+import { updatePage } from "./update-page";
+import { updatePdf } from "./update-pdf";
 
 const SIZE = { width: 200, height: 100 };
 const AT = { x: 10, y: 10 };
@@ -132,10 +135,10 @@ describe("a file that says it follows a standard", () => {
   it("stays what it is without new content", () => {
     const pdf = open(THIRD);
 
-    pdf.info.title = "Contract";
-    pdf.language = "en";
-    pdf.pageLabels = [{ from: 0, style: "LowerRoman" }];
-    pdf.pages[0].rotation = 90;
+    updateInfo(pdf, { title: "Contract" });
+    updatePdf(pdf, { language: "en" });
+    updatePdf(pdf, { pageLabels: [{ from: 0, style: "LowerRoman" }] });
+    updatePage(pdf.pages[0], { rotation: 90 });
     movePage(pdf, { page: pdf.pages[1], to: 0 });
     removePage(pdf, pdf.pages[0]);
 

@@ -175,7 +175,7 @@ k.drawText(
 Without a `direction`, the first letter of each paragraph decides. Without a `width`, `x` is on the left also here:
 with `align: "right"`, it is where the text begins.
 
-If most of the document goes from right to left, say so with `pdf.direction = "rtl"`. Viewers then show two pages side
+If most of the document goes from right to left, say so with `updatePdf(pdf, { direction: "rtl" })`. Viewers then show two pages side
 by side in that order, and Chrome copies the words in the right order.
 
 ### Letters that are missing
@@ -340,20 +340,31 @@ different from the same color elsewhere. That is why there is a warning then, bu
 An area can also be full of a small drawing, which is repeated:
 
 ```ts try=page
-const stripes = {
-  width: 8,
-  height: 8,
-  pattern: canvas =>
-    k.drawPath(canvas, "M 0 8 L 8 0 M -2 2 L 2 -2 M 6 10 L 10 6", { stroke: "#06c" }),
-};
-const dots = {
-  width: 10,
-  height: 10,
-  pattern: canvas => k.drawEllipse(canvas, { x: 5, y: 5, radius: 2 }, { fill: "#c00" }),
-};
-
-k.drawRectangle(page, { x: 40, y: 320, width: 180, height: 60 }, { fill: stripes, stroke: "#06c" });
-k.drawRectangle(page, { x: 240, y: 320, width: 180, height: 60 }, { radius: 30, fill: dots });
+k.drawRectangle(
+  page,
+  { x: 40, y: 320, width: 180, height: 60 },
+  {
+    fill: {
+      width: 8,
+      height: 8,
+      pattern: canvas =>
+        k.drawPath(canvas, "M 0 8 L 8 0 M -2 2 L 2 -2 M 6 10 L 10 6", { stroke: "#06c" }),
+    },
+    stroke: "#06c",
+  },
+);
+k.drawRectangle(
+  page,
+  { x: 240, y: 320, width: 180, height: 60 },
+  {
+    radius: 30,
+    fill: {
+      width: 10,
+      height: 10,
+      pattern: canvas => k.drawEllipse(canvas, { x: 5, y: 5, radius: 2 }, { fill: "#c00" }),
+    },
+  },
+);
 ```
 
 <img src="images/patterns.png" width="630" alt="A rectangle with blue stripes, and one with round corners and red dots">
@@ -482,7 +493,9 @@ for (const page of pdf.pages) {
 
 <img src="images/watermark.png" width="595" alt="An invoice with DRAFT across it">
 
-`drawPage(page, { page: other, x, y }, { width })` draws a whole page in the same way, also one of another document.
+`drawPage(page, { page: other, x, y }, { width })` draws a whole page in the same way, also one of another document. Its form
+fields, comments and links are not a part of it, so they are left out, with a warning. `flattenPdf()` makes what people see of
+them a part of it.
 
 ## Groups and layers
 
@@ -494,6 +507,8 @@ k.drawGroup(page, { x: 100, y: 100, rotate: 45, layer: draft }, group => {
   k.drawText(group, { text: "Turned together", x: 0, y: 60 });
 });
 ```
+
+Links in a text go with the group. Comments, form fields and `addLink()` belong to the page, and count from its corner.
 
 Groups can also have an `opacity`, a `scale`, and a `clip` that cuts off what is outside of it. With `isolate: true`,
 a `blend` in the group mixes only with the rest of the group, and not with what is behind it.
@@ -522,7 +537,7 @@ import * as k from "kradat";
 const prices = k.getLayer(pdf, "Prices");
 
 if (prices) {
-  prices.visible = false;
+  k.updateLayer(prices, { visible: false });
 }
 
 k.flattenLayers(pdf);
@@ -541,7 +556,7 @@ they open the file as any other PDF.
 ## Tables
 
 `drawTable()` takes rows of texts and numbers. Its columns are as wide as they need to be, and share the `width` that
-you give. Without one, the table can go up to the right side of the page:
+you give, except for those with a `width` of their own. Without one, the table can go up to the right side of the page:
 
 ```ts try=page
 k.drawTable(

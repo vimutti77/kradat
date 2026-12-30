@@ -30,16 +30,20 @@ export interface NamedFile {
 }
 
 export interface AddAttachmentOptions {
-  /** What the file is, for people */
+  /** What the file is, for people. Without it, viewers only show the name */
   description?: string;
-  /** What kind of file it is, such as `text/xml` */
+  /**
+   * What kind of file it is, such as `text/xml`. Without it, programs go by the end of the name, and PDF/A-3 files say
+   * `application/octet-stream`
+   */
   mimeType?: string;
-  /** When the file was made */
+  /** When the file was made. Without it, the document does not say it */
   created?: Date;
-  /** When the file was changed for the last time */
+  /** When the file was changed for the last time. Without it, the document does not say it */
   modified?: Date;
   /**
-   * What the file is to the document. PDF/A-3 asks for it. An invoice as XML is an `Alternative`
+   * What the file is to the document. An invoice as XML is an `Alternative`. Without it, the document does not say it, and
+   * PDF/A-3 files say `Unspecified`
    */
   relationship?: Relationship;
 }

@@ -1,9 +1,10 @@
 import type { PdfPage } from "../document/page";
 import type { Canvas } from "../graphics/canvas";
-import { drawGroup } from "../graphics/draw-group";
+import { drawGroup, drawOnLayer } from "../graphics/draw-group";
 import type { Tag } from "../graphics/tags";
 import { PdfName } from "../syntax/values";
 import {
+  type AnyAnnotation,
   getAnnotations,
   isOnPage,
   type PdfAnnotation,
@@ -38,7 +39,7 @@ export function flattenAnnotation(page: PdfPage, annotation: PdfAnnotation): boo
  * file does not say how it looks, and Kradat cannot draw it as viewers do: such as a note, or a text box
  * with letters that no font of the file has. Answers go or stay with their comment.
  */
-export function flattenAnnotations(page: PdfPage): PdfAnnotation[] {
+export function flattenAnnotations(page: PdfPage): AnyAnnotation[] {
   const annotations = getAnnotations(page).filter(({ type, file }) => type !== "Link" && !file);
   const drawn = new Set(annotations.filter(draw));
   const left = annotations.filter(annotation => !drawn.has(annotation) && !annotation.replyTo);
@@ -65,9 +66,7 @@ function draw(annotation: PdfAnnotation): boolean {
   const look = usualLook(annotation);
 
   if (look && visible) {
-    const layer = dict.ref("OC");
-
-    drawGroup(page, { layer: layer && { ref: layer }, tag: tagFor(annotation) }, look);
+    drawOnLayer(page, dict.ref("OC"), { tag: tagFor(annotation) }, look);
   }
 
   return look !== undefined;

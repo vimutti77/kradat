@@ -55,6 +55,7 @@ import type { PdfPage } from "./page";
 import { pageContent } from "./page-content";
 import { addPage, movePage, removePage } from "./pages";
 import { savePdf } from "./save";
+import { updatePdf } from "./update-pdf";
 
 const IMAGE = makeJpeg({ width: 30, height: 20, components: 3 });
 const SIZE = { width: 200, height: 100 };
@@ -1426,7 +1427,7 @@ describe("Tags of pages that are copied", () => {
   function chapters(name: string, count: number, language?: string): PdfDocument {
     const pdf = createPdf({ tagged: true });
 
-    pdf.language = language;
+    updatePdf(pdf, { language });
 
     for (let i = 1; i <= count; i++) {
       const page = addPage(pdf, { size: SIZE });
@@ -1593,11 +1594,19 @@ describe("Tags of pages that are copied", () => {
     expect(mergePdfs([chapters("A", 1), chapters("B", 1, "th")]).language).toBe("th");
   });
 
+  const toldBy = (...documents: PdfDocument[]): string[] => {
+    const told: string[] = [];
+
+    mergePdfs(documents, { onWarning: ({ message }) => told.push(message) });
+
+    return told.map(message => message.replace(/, so .*/, ""));
+  };
+
   it("keep the language of a document without tags only if all have the same", () => {
     const inLanguage = (language?: string) => {
       const pdf = plain(1);
 
-      pdf.language = language;
+      updatePdf(pdf, { language });
 
       return pdf;
     };
@@ -1606,7 +1615,36 @@ describe("Tags of pages that are copied", () => {
     expect(mergePdfs([inLanguage("th"), inLanguage("en")]).language).toBeUndefined();
     expect(mergePdfs([inLanguage(), inLanguage("en")]).language).toBeUndefined();
     expect(mergePdfs([]).language).toBeUndefined();
+    // It was gone without a word
+    expect(toldBy(inLanguage("th"), inLanguage("en"))).toEqual([
+      "The documents do not have the same language",
+    ]);
+    expect(toldBy(inLanguage("th"), inLanguage("th"))).toEqual([]);
     expect(extractPages(inLanguage("th"), [0]).language).toBe("th");
+  });
+
+  // Pages of a book in Arabic were side by side in the wrong order after that
+  it("keep the direction in the same way", () => {
+    const inDirection = (direction?: "ltr" | "rtl") => {
+      const pdf = createPdf();
+
+      addPage(pdf);
+      updatePdf(pdf, { direction });
+
+      return pdf;
+    };
+
+    expect(mergePdfs([inDirection("rtl"), inDirection("rtl")]).direction).toBe("rtl");
+    expect(mergePdfs([inDirection("rtl"), inDirection("ltr")]).direction).toBeUndefined();
+    expect(mergePdfs([inDirection(), inDirection("rtl")]).direction).toBeUndefined();
+    expect(mergePdfs([]).direction).toBeUndefined();
+    expect(toldBy(inDirection("rtl"), inDirection())).toEqual([
+      "The documents do not have the same direction",
+    ]);
+    // Both are from left to right
+    expect(toldBy(inDirection("ltr"), inDirection())).toEqual([]);
+    expect(extractPages(inDirection("rtl"), [0]).direction).toBe("rtl");
+    expect(extractPages(inDirection(), [0]).catalog.has("ViewerPreferences")).toBe(false);
   });
 
   it("are in the order of the pages", () => {
@@ -2121,7 +2159,7 @@ describe("Tags of pages that are copied", () => {
       [0, 1, 2, 3].map(i => `/A <</MCID ${i}>> BDC 0 0 9 9 re f EMC`).join(" "),
     );
 
-    source.language = "en";
+    updatePdf(source, { language: "en" });
 
     const pdf = mergePdfs([source]);
     const parts = kidsOf(element(pdf, "Document")).map(deref) as PdfDict[];

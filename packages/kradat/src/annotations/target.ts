@@ -1,10 +1,11 @@
 /** What bookmarks and links lead to: a place, or a web address (ISO 32000-1, 12.3.2 and 12.6). */
 
+import type { DocumentContext } from "../document/context";
 import type { PdfPage } from "../document/page";
 import type { PageList } from "../document/page-list";
+import type { DrawingContext } from "../graphics/context";
 import { targetOf } from "../graphics/values";
-import { PdfError, type Reporter, reportValue, wordOf } from "../syntax/errors";
-import type { ObjectStore } from "../syntax/store";
+import { PdfError, reportValue, wordOf } from "../syntax/errors";
 import { type PdfArray, PdfDict, PdfName, PdfString, type PdfValue } from "../syntax/values";
 import {
   type Destination,
@@ -16,14 +17,12 @@ import {
 } from "./destination";
 
 /** What targets need to know of their document */
-interface Context extends Reporter {
-  objects: ObjectStore;
-}
+type Context = Pick<DrawingContext, "objects" | "report" | "warn">;
 
 const NUMBERS = ["x", "y", "width", "height", "zoom"] as const;
 
-/** A place in the same document, or a web address. */
-export type LinkTarget = Destination | { url: string };
+/** A place in the same document, or a web address as `{ url }`. */
+export type LinkTarget = (Destination & { url?: undefined }) | { url: string; page?: undefined };
 
 const actionOf = (dict: PdfDict, type: string): PdfDict | undefined => {
   const action = dict.dict("A");
@@ -33,15 +32,23 @@ const actionOf = (dict: PdfDict, type: string): PdfDict | undefined => {
 
 export const urlOf = (dict: PdfDict): string | undefined => actionOf(dict, "URI")?.text("URI");
 
-const placeIn = (dict: PdfDict, catalog: PdfDict): PdfArray | undefined =>
+/** The place that a link, a button or a bookmark leads to, as the file has it. The page of it can be gone. */
+export const placeIn = (dict: PdfDict, catalog: PdfDict): PdfArray | undefined =>
   findDestination(dict.raw("Dest") ?? actionOf(dict, "GoTo")?.raw("D"), catalog);
 
-export function destinationOf(
+/** Where a link or a bookmark leads to. If a damaged file says both, viewers follow the address. */
+export function targetIn(
   dict: PdfDict,
-  catalog: PdfDict,
-  list: PageList,
-): Destination | undefined {
-  const place = placeIn(dict, catalog);
+  { objects, list }: Pick<DocumentContext, "objects" | "list">,
+): LinkTarget | undefined {
+  const url = urlOf(dict);
+
+  if (url !== undefined) {
+    return { url };
+  }
+
+  const catalog = objects.trailer.dict("Root");
+  const place = catalog && placeIn(dict, catalog);
 
   return place && readDestination(place, list);
 }
@@ -68,26 +75,35 @@ export function actionTo(
     return undefined;
   }
 
-  return "url" in usable
+  return usable.url !== undefined
     ? urlAction(usable.url)
     : new PdfDict({ S: PdfName.of("GoTo"), D: writePlace(usable, context) });
 }
 
-/** Let a link or a bookmark lead to a target. It stays as it is with what is no target. */
-export function setTarget(dict: PdfDict, target: LinkTarget, context: Context): void {
-  const usable = usableTarget(target, context);
+/**
+ * Get what lets a link or a bookmark lead to a target. Undefined for what is no target.
+ *
+ * @param outcome What happens then, to tell it
+ */
+export function prepareTarget(
+  target: LinkTarget,
+  context: Context,
+  outcome?: string,
+): ((dict: PdfDict) => void) | undefined {
+  const usable = usableTarget(target, context, outcome);
 
   if (!usable) {
-    return;
+    return undefined;
   }
 
-  if ("url" in usable) {
-    dict.set("A", urlAction(usable.url));
-    dict.delete("Dest");
-  } else {
-    dict.set("Dest", writePlace(usable, context));
-    dict.delete("A");
-  }
+  const { url } = usable;
+  const action = url === undefined ? undefined : urlAction(url);
+  const place = usable.url === undefined ? writePlace(usable, context) : undefined;
+
+  return dict => {
+    dict.set("A", action);
+    dict.set("Dest", place);
+  };
 }
 
 /** A target that is there. Undefined for others. */
@@ -98,7 +114,7 @@ function usableTarget(
 ): LinkTarget | undefined {
   const usable = targetOf(target, context, outcome);
 
-  if (!usable || "url" in usable) {
+  if (!usable || usable.url !== undefined) {
     return usable;
   }
 
@@ -119,18 +135,50 @@ function usableTarget(
 
 /** What cannot be is left out: no document with such numbers can be saved. */
 function writePlace(place: Destination, context: Context): PdfValue[] {
-  const usable = { ...place, fit: wordOf(FITS, place.fit, "fit of a place", context) };
+  const { page, zoom } = place;
+  const fit = wordOf(FITS, place.fit, "fit of a place", context);
+  const usable = { ...place, fit };
 
   for (const name of NUMBERS) {
     const value = place[name];
 
-    if (value !== undefined && !Number.isFinite(value)) {
+    if (value !== undefined && (!Number.isFinite(value) || (name === "zoom" && value <= 0))) {
       reportValue(context, `The ${name} of a place cannot be ${value}`, ". It is as without it");
       usable[name] = undefined;
     }
   }
 
+  if (fit !== undefined && zoom !== undefined) {
+    reportValue(
+      context,
+      `A place cannot have the fit "${fit}" and a zoom at the same time`,
+      ". Viewers keep the zoom that they have",
+    );
+    usable.fit = undefined;
+    usable.zoom = undefined;
+  } else {
+    checkTurned(usable, page.rotation, context);
+  }
+
   return writeDestination(usable);
+}
+
+/** The numbers of these two count from the page as it is before viewers turn it (Table 151). */
+function checkTurned({ fit, x, y }: Destination, rotation: number, context: Context): void {
+  const isWide = fit === "FitH" || fit === "FitBH";
+  const isTold = isWide ? y === undefined : (fit !== "FitV" && fit !== "FitBV") || x === undefined;
+
+  if (rotation % 180 === 0 || isTold) {
+    return;
+  }
+
+  const message = `On a page that is turned by ${rotation} degrees, a place with the fit "${fit}" cannot have ${isWide ? "a y" : "an x"}`;
+
+  context.warn(
+    new PdfError("unsupported", message),
+    [message],
+    `. Viewers go to the ${isWide ? "top" : "left edge"} of the page`,
+  );
 }
 
 /** Addresses in PDF files have to be in ASCII (12.6.4.7). */

@@ -36,7 +36,10 @@ export interface FieldOptions extends FieldStyle {
 
 /** What all new fields but radio groups can have, whose buttons each have a tag. */
 interface TaggedFieldOptions extends FieldOptions {
-  /** The tag to put it in, for screen readers. Only documents with tags have that */
+  /**
+   * The tag to put it in, for screen readers. Without it, it comes behind everything that is in `pdf.tags` by then. Only
+   * documents with tags have that
+   */
   tag?: PdfTag;
 }
 
@@ -66,7 +69,10 @@ export interface RadioButton extends Box {
   value: string;
   /** The page to put it on */
   page: PdfPage;
-  /** The tag to put it in, for screen readers. Only documents with tags have that */
+  /**
+   * The tag to put it in, for screen readers. Without it, it comes behind everything that is in `pdf.tags` by then. Only
+   * documents with tags have that
+   */
   tag?: PdfTag;
 }
 
@@ -123,7 +129,7 @@ export interface AddListBoxOptions extends TaggedFieldOptions {
 }
 
 export interface AddButtonOptions extends Omit<TaggedFieldOptions, "align" | "required"> {
-  /** What is written on it. Screen readers say it if there is no `label` */
+  /** What is written on it. Screen readers say it if there is no `label`. Without it, the button is empty */
   text?: string;
   /** What happens when somebody presses it. Without it, nothing does */
   action?: ButtonAction;
@@ -140,9 +146,12 @@ export interface AddSignatureFieldOptions {
   width?: number;
   /** In points. Defaults to 0 */
   height?: number;
-  /** The name that people see, and hear from a screen reader */
+  /** The name that people see, and hear from a screen reader. Without it, that is the name of the field */
   label?: string;
-  /** The tag to put it in, for screen readers. Only documents with tags have that */
+  /**
+   * The tag to put it in, for screen readers. Without it, it comes behind everything that is in `pdf.tags` by then. Only
+   * documents with tags have that
+   */
   tag?: PdfTag;
 }
 
@@ -220,7 +229,9 @@ export function checkPosition(
   canBeEmpty = false,
 ): void {
   if (!context.list.pages.includes(page)) {
-    throw new PdfError("foreign-object", "The page is not in this document");
+    throw page instanceof Object && page.context !== context
+      ? new PdfError("foreign-object", "The page belongs to another document")
+      : new PdfError("invalid-use", "The page is not in the document anymore");
   }
 
   if (!(width > 0 && height > 0) && !(canBeEmpty && width === 0 && height === 0)) {

@@ -135,12 +135,17 @@ for (const annotation of k.getAnnotations(page)) {
 
   if (annotation.type === "Highlight") {
     console.log(k.extractTextIn(text, annotation));
-    annotation.contents = "Done";
+    k.updateAnnotation(annotation, { contents: "Done" });
   } else {
     k.removeAnnotation(annotation.page, annotation);
   }
 }
 ```
+
+A text box shows its new `contents` right away, in one look for all words. The font stays. If it does not have all of the
+letters, the text gets one that all viewers have, and there is a warning. If that does not have them either, what
+happens is [the same as for other text](drawing.md#letters-that-are-missing). To write them, remove the box, and add another
+one with a `font`. The size of the box stays as well, but one that you have just added without a `height` grows with the text.
 
 The `type` has the name that it has in PDF files. Most say what they are, but some differ from the functions that add them:
 
@@ -172,7 +177,8 @@ right after the comment.
 const left = k.flattenAnnotations(page);
 ```
 
-After that, nobody can move or remove them. The answers to a comment go with it. These stay as they are:
+After that, nobody can move or remove them. The answers to a comment go with it, and so do hidden comments. These stay as they
+are:
 
 - Links and files, because nobody could open them after that. `removeAnnotation()` takes one away, and
   `flattenAnnotation()` leaves only the paper clip of a file.

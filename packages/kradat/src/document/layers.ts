@@ -1,6 +1,6 @@
 import { hasLayer, type LayerContext } from "../graphics/layer-rules";
 import type { ObjectCopier } from "../syntax/copy";
-import { canSet, optionsOf, textFrom } from "../syntax/options";
+import { type ChangeKind, changesOf, optionsOf, textFrom } from "../syntax/options";
 import { deref, PdfDict, PdfName, PdfRef, PdfString } from "../syntax/values";
 import type { PdfDocument } from "./document";
 
@@ -19,7 +19,8 @@ type LayerEvent = "View" | "Print";
 export class PdfLayer {
   /** @internal */
   constructor(
-    private readonly context: LayerContext,
+    /** @internal */
+    readonly context: LayerContext,
     /** The reference to its object */
     readonly ref: PdfRef,
     /** The object of the layer, for what the functions do not cover */
@@ -31,18 +32,10 @@ export class PdfLayer {
     return this.dict.text("Name") ?? "";
   }
 
-  set name(value: string) {
-    if (!canSet(value, "text", "name of a layer", this.context)) {
-      return;
-    }
-
-    this.dict.set("Name", PdfString.ofText(value));
-  }
-
   /** Whether it is shown when the document is opened. */
   get visible(): boolean {
     const config = configOf(this.context);
-    const state = this.usage("View");
+    const state = usageOf(this.dict, "View");
 
     // Browsers hide what is only for printing, also if the configuration does not ask for that
     if (state === "OFF") {
@@ -59,100 +52,16 @@ export class PdfLayer {
       : !contains(config, "OFF", this.ref);
   }
 
-  set visible(value: boolean) {
-    if (!canSet(value, "any", "visible of a layer", this.context)) {
-      return;
-    }
-
-    const { config } = this;
-
-    if (!config) {
-      return;
-    }
-
-    toggle(config, "OFF", this.ref, !value);
-    toggle(config, "ON", this.ref, value && config.name("BaseState") === "OFF");
-
-    if (this.usage("View") !== undefined) {
-      this.setUsage("View", value);
-    }
-  }
-
   /** Whether people cannot show or hide it in the viewer. */
   get locked(): boolean {
     return contains(configOf(this.context), "Locked", this.ref);
   }
 
-  set locked(value: boolean) {
-    if (!canSet(value, "any", "locked of a layer", this.context)) {
-      return;
-    }
-
-    const { config } = this;
-
-    if (config) {
-      toggle(config, "Locked", this.ref, value);
-    }
-  }
-
   /** Whether it is printed. Undefined if that is the same as whether it is visible. */
   get print(): boolean | undefined {
-    const state = this.usage("Print");
+    const state = usageOf(this.dict, "Print");
 
     return state === undefined ? undefined : state === "ON";
-  }
-
-  set print(value: boolean | undefined) {
-    if (!canSet(value, "any", "print of a layer", this.context)) {
-      return;
-    }
-
-    const { config } = this;
-
-    if (!config) {
-      return;
-    }
-
-    this.setUsage("Print", value);
-
-    // Viewers look at the usage only if the configuration says so
-    let [printing] = eventsOf(config, "Print");
-
-    if (!printing) {
-      printing = new PdfDict({
-        Event: PdfName.of("Print"),
-        Category: [PdfName.of("Print")],
-        OCGs: [],
-      });
-      config.set("AS", [...(config.array("AS") ?? []), printing]);
-    }
-
-    toggle(printing, "OCGs", this.ref, value !== undefined);
-  }
-
-  /** What says how it is shown, to change that. Undefined if the layer is gone */
-  private get config(): PdfDict | undefined {
-    return hasLayer(this, this.context, ". Nothing is changed")
-      ? propertiesOf(this.context).dict("D")
-      : undefined;
-  }
-
-  /** What it says itself about when to show it (8.11.4.4) */
-  private usage(event: LayerEvent): string | undefined {
-    return this.dict.dict("Usage")?.dict(event)?.name(`${event}State`);
-  }
-
-  private setUsage(event: LayerEvent, value: boolean | undefined): void {
-    // Layers can share it
-    const usage = this.dict.dict("Usage")?.clone() ?? new PdfDict();
-
-    usage.set(
-      event,
-      value === undefined
-        ? undefined
-        : new PdfDict({ [`${event}State`]: PdfName.of(value ? "ON" : "OFF") }),
-    );
-    this.dict.set("Usage", usage.size > 0 ? usage : undefined);
   }
 }
 
@@ -182,6 +91,99 @@ export function addLayer(pdf: PdfDocument, name: string, options: AddLayerOption
   });
 
   return register(context, context.objects.add(dict), dict, options);
+}
+
+/** What to change of a layer. What you leave out stays as it is. */
+export interface LayerChanges {
+  /** The name that viewers show */
+  name?: string | undefined;
+  /** Whether it is shown when the document is opened */
+  visible?: boolean | undefined;
+  /** Whether to print it. With `null`, that is the same as whether it is visible */
+  print?: boolean | null | undefined;
+  /** Keep people from showing or hiding it in the viewer */
+  locked?: boolean | undefined;
+}
+
+const KINDS: { readonly [name in keyof LayerChanges]-?: ChangeKind } = {
+  ...{ name: "text", visible: "no text", print: "no text or nothing", locked: "no text" },
+};
+
+/**
+ * Change a layer. What you leave out stays as it is.
+ *
+ * @param layer Such as one of `getLayers()`, or what `addLayer()` has given
+ *
+ * @example
+ * k.updateLayer(layer, { visible: false, print: true });
+ */
+export function updateLayer(layer: PdfLayer, changes: LayerChanges): void {
+  const { context } = layer;
+  const given = changesOf(changes, KINDS, "a layer", context);
+
+  // Without one, the layer is gone, and there is nothing to change
+  if (Object.keys(given).length > 0 && hasLayer(layer, context, ". Nothing is changed")) {
+    change(layer, propertiesOf(context).dict("D")!, given);
+  }
+}
+
+/** @param config What says how the layers are when the document is opened */
+function change(
+  { dict, ref }: PdfLayer,
+  config: PdfDict,
+  { name, visible, print, locked }: LayerChanges,
+): void {
+  if (name !== undefined) {
+    dict.set("Name", PdfString.ofText(name));
+  }
+
+  if (visible !== undefined) {
+    toggle(config, "OFF", ref, !visible);
+    toggle(config, "ON", ref, visible && config.name("BaseState") === "OFF");
+
+    if (usageOf(dict, "View") !== undefined) {
+      setUsage(dict, "View", visible);
+    }
+  }
+
+  if (locked !== undefined) {
+    toggle(config, "Locked", ref, locked);
+  }
+
+  if (print !== undefined) {
+    setUsage(dict, "Print", print);
+
+    // Viewers look at the usage only if the configuration says so
+    let [printing] = eventsOf(config, "Print");
+
+    if (!printing) {
+      printing = new PdfDict({
+        Event: PdfName.of("Print"),
+        Category: [PdfName.of("Print")],
+        OCGs: [],
+      });
+      config.set("AS", [...(config.array("AS") ?? []), printing]);
+    }
+
+    toggle(printing, "OCGs", ref, print !== null);
+  }
+}
+
+/** What a layer says itself about when to show it (8.11.4.4) */
+const usageOf = (dict: PdfDict, event: LayerEvent): string | undefined =>
+  dict.dict("Usage")?.dict(event)?.name(`${event}State`);
+
+function setUsage(dict: PdfDict, event: LayerEvent, value: boolean | null): void {
+  // Layers can share it
+  const usage = dict.dict("Usage")?.clone() ?? new PdfDict();
+
+  usage.set(
+    event,
+    value === null
+      ? undefined
+      : new PdfDict({ [`${event}State`]: PdfName.of(value ? "ON" : "OFF") }),
+  );
+  dict.set("Usage", usage.size > 0 ? usage : undefined);
 }
 
 /** The same as `getLayers()`, for what does not have the document. */
@@ -237,12 +239,9 @@ function register(
   // Viewers list only layers that have a place here
   toggle(properties.dict("D")!, "Order", ref, true);
 
-  layer.visible = options.visible ?? true;
-  layer.locked = options.locked ?? false;
+  const { visible = true, locked = false, print } = options;
 
-  if (options.print !== undefined) {
-    layer.print = options.print;
-  }
+  change(layer, properties.dict("D")!, { visible, locked, print });
 
   return layer;
 }

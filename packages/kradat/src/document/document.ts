@@ -1,10 +1,9 @@
 import type { TextDirection } from "../fonts/bidi";
 import type { PdfTag } from "../graphics/tags";
-import { PdfError, wordOf, type Words } from "../syntax/errors";
-import { canSet } from "../syntax/options";
+import { PdfError } from "../syntax/errors";
 import type { Permissions, Security } from "../syntax/security";
 import type { ObjectStore } from "../syntax/store";
-import { PdfDict, PdfName, PdfString, type PdfValue, toDict } from "../syntax/values";
+import { type PdfDict, type PdfValue, toDict } from "../syntax/values";
 import type { WriteOptions } from "../syntax/writer";
 import type { DocumentContext } from "./context";
 import { PdfInfo } from "./info";
@@ -14,13 +13,10 @@ import { PageList } from "./page-list";
 import type { SavePdfOptions } from "./save";
 import { claimedStandards } from "./standards";
 
-/** What files have for them (Table 150) */
-const DIRECTIONS = { ltr: "L2R", rtl: "R2L" } satisfies Words<TextDirection>;
-
 /** How a document is protected. */
 export interface Protection {
   /** What everyone may do who does not know the owner password */
-  readonly permissions: Readonly<Permissions>;
+  readonly permissions: Readonly<Required<Permissions>>;
   /** Whether the document was opened with the owner password */
   readonly isOwner: boolean;
 }
@@ -38,6 +34,15 @@ export class PdfDocument {
    * it has to be written for that. Undefined if it says nothing
    */
   followStandards: ((options: SavePdfOptions) => WriteOptions) | undefined;
+  /** @internal The pages that `removePage()` has removed, by their references */
+  readonly removedPages = new Map<PdfValue | undefined, PdfPage>();
+  /**
+   * @internal Leaves out what is left of them when the document is saved, and tells what leads to them, because an app can
+   * still change that until then. Only `removePage()` brings it, so that apps without it are smaller
+   */
+  finishRemoval: ((pdf: PdfDocument) => void) | undefined;
+  /** @internal Lets links with the number of a page lead to the page. Only files that were loaded can have some */
+  nameNumberedPages: ((pdf: PdfDocument) => void) | undefined;
   /** @internal Whether a signature is being made, which the file is waiting for */
   isSigning = false;
 
@@ -49,7 +54,7 @@ export class PdfDocument {
     const { catalog } = this;
     const { objects } = context;
 
-    this.info = new PdfInfo(objects, catalog, context);
+    this.info = new PdfInfo(objects, catalog);
     this.security = objects.security;
     this.list = new PageList(context, catalog);
     context.list = this.list;
@@ -87,14 +92,6 @@ export class PdfDocument {
     return this.catalog.text("Lang");
   }
 
-  set language(value: string | undefined) {
-    if (!canSet(value, "text or nothing", "language of a document", this.context)) {
-      return;
-    }
-
-    this.catalog.set("Lang", value === undefined ? undefined : PdfString.ofText(value));
-  }
-
   /**
    * Whether most of the text is read from left to right, or from right to left. Viewers show
    * pages side by side in that order, and Chrome needs it to copy Arabic and Hebrew. Lines of
@@ -106,24 +103,6 @@ export class PdfDocument {
     return direction === "R2L" ? "rtl" : direction === "L2R" ? "ltr" : undefined;
   }
 
-  set direction(value: TextDirection | undefined) {
-    const name = "direction of a document";
-    const direction = wordOf(DIRECTIONS, value, name, this.context, ". It stays as it was");
-
-    // Nothing takes it away, and a word that is none does not
-    if (direction === undefined && value !== undefined) {
-      return;
-    }
-
-    const preferences = this.catalog.dict("ViewerPreferences") ?? new PdfDict();
-
-    preferences.set("Direction", direction && PdfName.of(DIRECTIONS[direction]));
-
-    if (!this.catalog.has("ViewerPreferences") && direction) {
-      this.catalog.set("ViewerPreferences", preferences);
-    }
-  }
-
   /**
    * How viewers number the pages, such as with "i, ii, iii" in front of the first chapter. Empty
    * if they count from 1. A page has its number as `label`.
@@ -132,10 +111,6 @@ export class PdfDocument {
    */
   get pageLabels(): ReadonlyArray<Readonly<Required<PageLabels>>> {
     return this.list.numbers.all;
-  }
-
-  set pageLabels(labels: readonly PageLabels[]) {
-    this.list.numbers.all = labels;
   }
 
   /**

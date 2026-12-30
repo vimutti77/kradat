@@ -2,19 +2,32 @@
 
 import { writeDefaultAppearance } from "../annotations/default-appearance";
 import type { PdfPage } from "../document/page";
-import { toPoint } from "../graphics/matrix";
-import type { Box } from "../graphics/matrix";
+import type { Color } from "../graphics/color";
+import { type Box, toBox } from "../graphics/matrix";
 import type { PdfTag } from "../graphics/tags";
 import { PdfError } from "../syntax/errors";
 import { needKind, optionsOf } from "../syntax/options";
-import { PdfDict, type PdfRef, type PdfValue, toDict } from "../syntax/values";
-import { type FieldPlace, fieldSizeOf, type FieldStyle, placeOf, quaddingOf } from "./field";
+import { PdfDict, PdfName, type PdfRef, type PdfValue, toDict } from "../syntax/values";
+import type { PdfDropdown, PdfListBox } from "./choice-fields";
+import { drawAt } from "./draw-field";
+import {
+  type FieldPlace,
+  fieldSizeOf,
+  type FieldStyle,
+  Flag,
+  placeOf,
+  quaddingOf,
+  setFlag,
+} from "./field";
+import type { FieldAlign } from "./field-text";
 import type { AnyField } from "./fields";
 import type { Form } from "./form";
 import type { FieldNode } from "./form-objects";
 import { addTo, checkPosition, newWidget } from "./new-field";
+import type { PdfButton } from "./push-button";
 import type { PdfSignatureField } from "./signature-field";
-import { type PdfRadioGroup, ToggleField } from "./toggle-fields";
+import type { PdfTextField } from "./text-field";
+import { type PdfCheckbox, type PdfRadioGroup, ToggleField } from "./toggle-fields";
 import { copyPicture } from "./widget-look";
 
 /** Another place for a field. */
@@ -34,10 +47,13 @@ export interface AddFieldPlaceOptions extends Omit<FieldStyle, "font"> {
   /** In points, or `auto` to choose it so that the text fits. Defaults to that of the first place */
   fontSize?: number | "auto";
   /** The color of the text. Defaults to that of the first place */
-  color?: FieldStyle["color"];
+  color?: Color;
   /** The side that the text is at. Defaults to that of the first place */
-  align?: FieldStyle["align"];
-  /** The tag to put it in, for screen readers. Only documents with tags have that */
+  align?: FieldAlign;
+  /**
+   * The tag to put it in, for screen readers. Without it, it comes behind everything that is in `pdf.tags` by then. Only
+   * documents with tags have that
+   */
   tag?: PdfTag;
 }
 
@@ -60,7 +76,7 @@ const LOOK = ["F", "BS", "Border", "H", "A"];
  * @param field Any but those for a signature, which can only be at one place
  */
 export function addFieldPlace(
-  field: Exclude<AnyField, PdfRadioGroup | PdfSignatureField>,
+  field: PdfTextField | PdfCheckbox | PdfDropdown | PdfListBox | PdfButton,
   place: NewFieldPlace,
   options?: AddFieldPlaceOptions,
 ): FieldPlace;
@@ -82,8 +98,9 @@ export function addFieldPlace(
 ): FieldPlace {
   const { form, node } = field;
   const { context } = form.objects;
-  const { page, width, height } = place;
-  const { x, y } = toPoint(place);
+  const { page } = place;
+  const { x, y, width, height } = toBox(place);
+
   options = optionsOf(options, context);
 
   const { tag } = options;
@@ -94,7 +111,7 @@ export function addFieldPlace(
   }
 
   if (!form.index.nodes.has(node)) {
-    throw new PdfError("foreign-object", `The field "${field.name}" was removed`);
+    throw new PdfError("invalid-use", `The field "${field.name}" was removed`);
   }
 
   checkPosition(form, { page, x, y, width, height, tag });
@@ -109,14 +126,17 @@ export function addFieldPlace(
   copyLook(form, node, first, widget, options);
 
   if (field instanceof ToggleField) {
-    field.copyState(widget, first);
+    const state = first ? field.stateOf(first) : field.state;
+
+    // It is on whenever the other one is
+    widget.set("AS", state === undefined ? undefined : PdfName.of(state));
   }
 
   // Before anything is added, because a letter without a font can be a reason to stop
-  field.drawAt(widget);
+  drawAt(field, widget);
 
   if (field instanceof ToggleField && first) {
-    field.addState(first);
+    addState(field, first);
   }
 
   const ref = context.objects.add(widget);
@@ -127,6 +147,22 @@ export function addFieldPlace(
   context.tags?.addAnnotation(widget, page, tag);
 
   return placeOf(form.objects, widget, page);
+}
+
+/** Write down that there is one more place with the state of another one. */
+export function addState(field: ToggleField, from: PdfDict): void {
+  const { widgets } = field.node;
+  const options = field.entry("Opt");
+
+  // It has a value for each place, in the same order
+  if (Array.isArray(options) && options.length === widgets.length) {
+    field.dict.set("Opt", [...options, options[widgets.indexOf(from)]]);
+  }
+
+  // Without it, only one of them could be on
+  if (field.has(Flag.radio)) {
+    setFlag(field, Flag.inUnison, true);
+  }
 }
 
 /** Put another place below a field, which is an object of its own then. */

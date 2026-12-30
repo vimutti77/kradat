@@ -38,7 +38,7 @@ k.drawText(
   { font, fontSize: 12 },
 );
 k.drawImage(look, { image: logo, x: 0, y: 0 }, { height: 50 });
-k.setFieldStamp(field, look);
+k.updateField(field, { stamp: look });
 
 const bytes = await k.sign(pdf, signer, { date, field: "manager" });
 ```
@@ -142,7 +142,7 @@ const bytes = await k.sign(pdf, signer, { field: "buyer" });
 
 | `allowedChanges` | What others may do                |
 | ---------------- | --------------------------------- |
-| `nothing`        | Nothing                           |
+| `nothing`        | Nothing that people see           |
 | `forms`          | Fill in the form and sign         |
 | `comments`       | The same, and comment on the text |
 
@@ -151,8 +151,8 @@ Without it, others may sign, but programs do not agree on what else is fine.
 ### When signatures would break
 
 If the file is damaged, or if you call `protectPdf()`, Kradat cannot add changes behind the file, and has to
-write it anew. That breaks the signatures that it has. `sign()` throws an error then, but `savePdf()` does
-not, so check it before:
+write it anew. That breaks the signatures that it has. `sign()` throws an error then. `savePdf()` only gives a
+[warning](documents.md#what-is-no-reason-to-stop), because there can be no other way, so check it before:
 
 ```ts
 if (pdf.isSigned && !pdf.canSaveIncrementally) {
@@ -383,7 +383,7 @@ const bytes = await k.sign(pdf, {
 });
 ```
 
-Kradat checks that the signature fits the certificate. If the service has used another key, or has signed
+The signature can be a `Uint8Array` or an `ArrayBuffer`. Kradat checks that it fits the certificate. If the service has used another key, or has signed
 something else, you get an error, and not a file that nobody accepts.
 
 ## Good to know

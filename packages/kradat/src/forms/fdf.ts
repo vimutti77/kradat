@@ -10,16 +10,24 @@ import { textOf } from "./field";
 /** Files can have fields that contain themselves */
 const MAX_DEPTH = 32;
 
+/** What an FDF file has. */
+export interface FdfData {
+  /**
+   * The values, by the names of the fields. `fillForm()` takes them. All of them are texts, also those of check boxes.
+   * Fields without a value have `null`
+   */
+  readonly values: Readonly<Record<string, string | readonly string[] | null>>;
+}
+
 /**
- * Parse what a form has sent as FDF: the values, by the names of the fields. `fillForm()` takes them.
- *
- * All of them are texts, also those of check boxes. Fields without a value have `undefined`.
+ * Parse what a form has sent as FDF: the values of its fields. Comments, which such a file can have as well, are not read.
  *
  * @param file What the browser has sent, such as the body of the request
+ *
+ * @example
+ * k.fillForm(pdf, k.parseFdf(fdfFile).values);
  */
-export function parseFdf(
-  file: Uint8Array | ArrayBuffer,
-): Record<string, string | string[] | undefined> {
+export function parseFdf(file: Uint8Array | ArrayBuffer): FdfData {
   const bytes = plainBytes(file);
   const known = new Map<number, PdfValue>();
   const document = { get: (num: number) => known.get(num) ?? null };
@@ -37,7 +45,7 @@ export function parseFdf(
     throw new PdfError("invalid-file", "This is not FDF, or it is too damaged to read");
   }
 
-  const values = new Map<string, string | string[] | undefined>();
+  const values = new Map<string, string | string[] | null>();
   const seen = new Set<PdfDict>();
 
   const visit = (fields: readonly PdfValue[], above: string, depth: number): void => {
@@ -60,7 +68,7 @@ export function parseFdf(
           name,
           Array.isArray(value)
             ? value.map(textOf).filter(text => text !== undefined)
-            : textOf(value),
+            : (textOf(value) ?? null),
         );
       }
 
@@ -70,5 +78,5 @@ export function parseFdf(
 
   visit(data.array("Fields") ?? [], "", 0);
 
-  return Object.fromEntries(values);
+  return { values: Object.fromEntries(values) };
 }

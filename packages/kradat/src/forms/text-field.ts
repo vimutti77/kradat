@@ -1,9 +1,5 @@
-import { PdfError } from "../syntax/errors";
-import { type PdfDict, PdfString } from "../syntax/values";
+import type { PdfDict } from "../syntax/values";
 import { Flag, PdfField, textOf } from "./field";
-import { type Drawing, fitCells, fitLine, fitLines } from "./field-text";
-import type { Frame } from "./frame";
-import { formatNumber, plainNumber } from "./number-format";
 
 /** A field for text. */
 export class PdfTextField extends PdfField {
@@ -15,25 +11,6 @@ export class PdfTextField extends PdfField {
    */
   get value(): string {
     return textOf(this.entry("V")) ?? "";
-  }
-
-  set value(value: string) {
-    const { maxLength } = this;
-
-    if (typeof value !== "string") {
-      throw new PdfError("invalid-use", `The value of the field "${this.name}" has to be a text`);
-    }
-
-    const text = this.toStored(value);
-
-    if (maxLength !== undefined && Array.from(text).length > maxLength) {
-      throw new PdfError(
-        "invalid-use",
-        `The field "${this.name}" has room for ${maxLength} characters, not ${Array.from(text).length}`,
-      );
-    }
-
-    this.write(text === "" ? undefined : PdfString.ofText(text), this.contentFor(text));
   }
 
   /** Whether it can have several lines. */
@@ -58,59 +35,13 @@ export class PdfTextField extends PdfField {
     );
   }
 
-  /** @internal */
-  redraw(): void {
-    const value = this.entry("V");
-
-    this.write(value, this.contentFor(this.value));
+  /** @internal Whether it shows stars. */
+  get isPassword(): boolean {
+    return this.has(Flag.password);
   }
 
-  /** @internal */
-  drawAt(widget: PdfDict): void {
-    this.draw(this.contentFor(this.value), { widgets: [widget] });
-  }
-
-  private toStored(value: string): string {
-    const { chain, widgets } = this.node;
-
-    if (this.has(Flag.password)) {
-      return value;
-    }
-
-    for (const widget of [...widgets, chain[0]]) {
-      const number = plainNumber(value, this.scriptOf(widget));
-
-      if (number !== undefined) {
-        return number;
-      }
-    }
-
-    return value;
-  }
-
-  private contentFor(text: string) {
-    const { context } = this.form.objects;
-
-    return (frame: Frame, widget: PdfDict): Drawing => {
-      const { text: shown, isRed } = this.has(Flag.password)
-        ? { text: "*".repeat(Array.from(text).length), isRed: false }
-        : (formatNumber(text, this.scriptOf(widget)) ?? { text, isRed: false });
-      const look = this.lookFor(shown, widget);
-
-      if (isRed) {
-        look.color = { rgb: [1, 0, 0] };
-      }
-
-      return this.comb
-        ? fitCells(shown, this.maxLength ?? 1, frame, look, context)
-        : this.multiline
-          ? fitLines(shown, frame, look, context)
-          : fitLine(shown, frame, look, context);
-    };
-  }
-
-  /** The script that says how the value is shown (12.6.3), or an empty text. */
-  private scriptOf(widget: PdfDict): string {
+  /** @internal The script that says how the value is shown (12.6.3), or an empty text. */
+  scriptOf(widget: PdfDict): string {
     for (const dict of [widget, ...this.node.chain]) {
       const script = textOf(dict.dict("AA")?.dict("F")?.get("JS"));
 

@@ -122,11 +122,11 @@ export function drawTextElement(
 
 /** Makes something wider in the direction that it is written in. */
 function stretched(times: number, { x, y, rotate }: Pick<Place, "x" | "y" | "rotate">): Matrix {
-  const place = Matrix.rotate(rotate).then(Matrix.translate(x, y));
+  const place = Matrix.rotate(rotate).andThen(Matrix.translate(x, y));
 
   return times === 1 || !place.inverse
     ? Matrix.identity
-    : place.inverse.then(Matrix.scale(times, 1)).then(place);
+    : place.inverse.andThen(Matrix.scale(times, 1)).andThen(place);
 }
 
 /** The box around a text, by the size of its fonts. */
@@ -250,7 +250,7 @@ function placeAlong(
     // There is no more room for the others
     if (point) {
       const corner = Matrix.rotate(point.angle)
-        .then(Matrix.translate(point.x, point.y))
+        .andThen(Matrix.translate(point.x, point.y))
         .apply({ x: -width / 2, y: down - rise });
 
       places.push({ piece, ...corner, rotate: point.angle + piece.rotate });
@@ -266,7 +266,7 @@ function boxAround(places: readonly Place[]): Box | undefined {
   for (const { piece, x, y, rotate } of places) {
     const { fontSize } = piece.style;
     const box = Matrix.rotate(rotate)
-      .then(Matrix.translate(x, y))
+      .andThen(Matrix.translate(x, y))
       .applyToBox({ x: 0, y: -fontSize, width: piece.width, height: fontSize * 1.3 });
 
     left = Math.min(left, box.x);

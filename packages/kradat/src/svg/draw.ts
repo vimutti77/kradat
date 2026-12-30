@@ -276,7 +276,7 @@ export class Painter {
         ? middleOf(box)
         : [0, 0];
     const [dx, dy] = isBox ? [box.x + x, box.y + y] : [x, y];
-    const placed = Matrix.translate(-dx, -dy).then(matrix).then(Matrix.translate(dx, dy));
+    const placed = Matrix.translate(-dx, -dy).andThen(matrix).andThen(Matrix.translate(dx, dy));
 
     return placed.inverse && placed;
   }
@@ -341,7 +341,7 @@ export class Painter {
       return;
     }
 
-    this.place = isMoved && transform ? transform.then(place) : place;
+    this.place = isMoved && transform ? transform.andThen(place) : place;
 
     if (isMoved || (opacity ?? 1) !== 1 || blend || clip !== undefined || mask || isolate) {
       drawGroup(this.canvas, options, draw);
@@ -417,7 +417,7 @@ export class Painter {
 
     const own = this.svg.styles.inFile(clipPath);
     const outer = this.matrixOf(clipPath, own, viewport);
-    const matrix = outer && (box ? toBox(box).then(outer) : outer);
+    const matrix = outer && (box ? toBox(box).andThen(outer) : outer);
     let cuts: Cut[] | undefined;
 
     this.within(clipPath, () => {
@@ -743,7 +743,7 @@ export class Painter {
     const context = style.context(viewport);
 
     if (from) {
-      const matrix = this.place.inverse && from.place.then(this.place.inverse);
+      const matrix = this.place.inverse && from.place.andThen(this.place.inverse);
       const whole = matrix?.inverse?.applyToBox(area);
 
       if (whole) {
@@ -998,10 +998,10 @@ export class Painter {
       this.group(
         {
           transform: inner
-            .then(Matrix.translate(-reference.x, -reference.y))
-            .then(Matrix.scale(scale))
-            .then(Matrix.rotate(turn))
-            .then(place),
+            .andThen(Matrix.translate(-reference.x, -reference.y))
+            .andThen(Matrix.scale(scale))
+            .andThen(Matrix.rotate(turn))
+            .andThen(place),
           clip: isCut ? inner.inverse?.applyToBox(size) : undefined,
         },
         () => this.drawChildren(marker, style, viewBox ?? size),

@@ -109,7 +109,7 @@ export abstract class ContentWalker<State extends { matrix: Matrix }> {
         this.state = this.saved.pop() ?? this.state;
         break;
       case "cm":
-        this.state.matrix = matrixOf(operands).then(this.state.matrix);
+        this.state.matrix = matrixOf(operands).andThen(this.state.matrix);
         break;
       case "BMC":
       case "BDC":
@@ -164,7 +164,7 @@ export abstract class ContentWalker<State extends { matrix: Matrix }> {
 
     switch (object.dict.name("Subtype")) {
       case "Form":
-        this.readPart(object, resources, ownMatrix(object).then(this.state.matrix));
+        this.readPart(object, resources, ownMatrix(object).andThen(this.state.matrix));
         break;
       case "Image":
         this.onImage(object, value instanceof PdfRef ? value : undefined, resources);
