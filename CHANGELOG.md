@@ -93,7 +93,8 @@ still change, and this says what you have to change then.
   text belongs, such as `link: ""`. Before, `x: null` drew something at the left side of the page, `title: null` stopped
   your program, and most others did nothing, all without a word. Now it is an error during development, and a warning in
   production. For data with `null` in it, write `color: customer.color ?? undefined`. Cells of tables and the values of
-  `fillForm()` can still be `null`.
+  `fillForm()` can still be `null`. A place or size that is a text, such as `x: "50"`, is no number, so the drawing is left
+  out.
 - **To change:** some values that Kradat cannot go on without are an error in production too: the `data` of
   `addAttachment()` that is no file, which was attached as an empty one, the `value` of a checkbox that is not
   `true` or `false`, and texts or lists that signatures, forms and `mergePdfs()` need. `setButtonAction(button, null)`
