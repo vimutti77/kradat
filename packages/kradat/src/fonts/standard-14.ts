@@ -24,7 +24,7 @@ type Values = [
 const LINE_HEIGHT = 1150;
 
 /** From Adobe's metrics files. Symbol and ZapfDingbats have only the box and the stem there. */
-const FONTS = {
+export const FONTS = {
   Courier: [629, -157, 562, 426, 51, 0, [-23, -250, 715, 805]],
   "Courier-Bold": [629, -157, 562, 439, 106, 0, [-113, -250, 749, 801]],
   "Courier-Oblique": [629, -157, 562, 426, 51, -12, [-27, -250, 849, 805]],

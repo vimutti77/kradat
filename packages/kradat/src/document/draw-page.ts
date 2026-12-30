@@ -1,4 +1,4 @@
-import type { Canvas, Placement } from "../graphics/canvas";
+import type { Canvas, PictureOptions, Place } from "../graphics/canvas";
 import { drawObject } from "../graphics/draw-image";
 import { type Box, boxToArray, Matrix } from "../graphics/matrix";
 import { PdfDict, PdfName, type PdfRef, PdfStream, type PdfValue } from "../syntax/values";
@@ -13,24 +13,34 @@ import {
   withoutMarksInside,
 } from "./page-content";
 
+/** A page, and where to draw it. */
+export interface PlacedPage extends Place {
+  /** A page of this document, or of another one */
+  page: PdfPage;
+}
+
 /**
  * Draw a page of this document or of another one, as it looks now. Links, form fields and other
- * annotations do not come along. Gives the box that it takes.
+ * annotations do not come along. Without a size, it is as large as it is itself. Gives the box that it
+ * takes.
  *
- * @param page The page to draw. Without a size, it is as large as it is itself
+ * @example
+ * drawPage(cover, { page: other.pages[0], x: 40, y: 40 }, { width: 200 });
  */
-export function drawPage(canvas: Canvas, page: PdfPage, placement: Placement): Box {
-  const { width, height, matrix } = page;
+export function drawPage(canvas: Canvas, page: PlacedPage, options: PictureOptions = {}): Box {
+  const { page: source } = page;
+  const { width, height, matrix } = source;
 
   return drawObject(
     canvas,
     {
-      ref: formIn(canvas.context, page),
+      ref: formIn(canvas.context, source),
       width,
       height,
       toUnit: (matrix.inverse ?? Matrix.identity).then(Matrix.scale(1 / width, 1 / height)),
     },
-    placement,
+    page,
+    options,
   );
 }
 

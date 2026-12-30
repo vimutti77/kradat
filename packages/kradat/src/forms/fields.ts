@@ -1,4 +1,5 @@
 import { PdfError } from "../syntax/errors";
+import { formatNumber } from "../syntax/serialize";
 import { PdfName } from "../syntax/values";
 import { PdfDropdown, PdfListField } from "./choice-fields";
 import { type FieldValue, Flag } from "./field";
@@ -121,12 +122,19 @@ const hasOption = ({ options }: PdfRadioGroup | PdfDropdown | PdfListField, valu
  * Set a value of any type, and complain if it is not one for the field. What viewers and web pages
  * send is also one: "Off" or an empty text if nothing is chosen, and the state of a check box.
  */
-export function setValue(field: AnyField, value: FieldValue): void {
+export function setValue(field: AnyField, value: FieldValue | number): void {
   const wrong = (expected: string) =>
     new PdfError(
       "invalid-use",
       `The field "${field.name}" is a ${field.type}: give it ${expected}`,
     );
+
+  // Check boxes have none, although their value in the file can be `1`
+  if (typeof value === "number" && field.type !== "checkbox") {
+    setValue(field, formatNumber(value));
+
+    return;
+  }
 
   switch (field.type) {
     case "checkbox":
@@ -142,7 +150,7 @@ export function setValue(field: AnyField, value: FieldValue): void {
 
       break;
     case "list":
-      if (typeof value === "boolean") {
+      if (typeof value === "boolean" || typeof value === "number") {
         throw wrong("a text, or a list of them");
       }
 

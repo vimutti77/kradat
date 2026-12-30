@@ -1,5 +1,6 @@
+import type { FontChoice } from "../graphics/text-layout";
 import { plainBytes } from "../syntax/bytes";
-import { PdfError } from "../syntax/errors";
+import { needWord, PdfError, type Reporter, reportValue, wordOf } from "../syntax/errors";
 import { PdfDict, type PdfRef } from "../syntax/values";
 import type { TextDirection } from "./bidi";
 import { ExistingFont } from "./existing-font";
@@ -16,7 +17,7 @@ import {
   type ShapedGlyph,
   shapeSimply,
 } from "./shaping";
-import { standardFont, type StandardFontName, standardFontName } from "./standard-14";
+import { FONTS, standardFont, type StandardFontName, standardFontName } from "./standard-14";
 import { TrueTypeFont } from "./truetype";
 
 export interface LoadFontOptions {
@@ -106,16 +107,71 @@ export function loadFont(file: Uint8Array | ArrayBuffer, options: LoadFontOption
   return new Font(font, bytes, options.subset ?? true);
 }
 
+const FONT_NAME = "name of a standard font";
+
 /** Get one of the fonts that every PDF viewer has. */
 export function getStandardFont(name: StandardFontName): Font {
   let font = standardFonts.get(name);
 
   if (!font) {
-    font = new Font(standardFont(name), undefined, true);
+    font = new Font(standardFont(needWord(FONTS, name, FONT_NAME)), undefined, true);
     standardFonts.set(name, font);
   }
 
   return font;
+}
+
+/**
+ * The font that somebody chose. Undefined for what is none: names often come from data, and the bytes
+ * of a file have to be read first.
+ */
+export function fontFrom(
+  choice: FontChoice,
+  reporter: Reporter,
+  outcome = ". It is as without it",
+): Font | undefined {
+  if (choice instanceof Font) {
+    return choice;
+  }
+
+  if (typeof choice === "string") {
+    const name = wordOf(FONTS, choice, FONT_NAME, reporter, outcome);
+
+    return name && getStandardFont(name);
+  }
+
+  reportValue(
+    reporter,
+    "Not a font. loadFont() makes one of the bytes of a file, and standard fonts have names",
+    outcome,
+  );
+
+  return undefined;
+}
+
+const isList = (font: FontChoice | readonly FontChoice[]): font is readonly FontChoice[] =>
+  Array.isArray(font);
+
+/** The fonts of a style, of which there can be one or several. None if it does not say any that can be. */
+export function fontsFrom(
+  font: FontChoice | readonly FontChoice[] | undefined,
+  reporter: Reporter,
+): readonly Font[] {
+  const choice = font ?? undefined;
+
+  if (choice === undefined) {
+    return [];
+  }
+
+  if (!isList(choice)) {
+    return [fontFrom(choice, reporter) ?? []].flat();
+  }
+
+  if (choice.length === 0) {
+    reportValue(reporter, "The list of fonts is empty", ". It is as without it");
+  }
+
+  return choice.flatMap(item => fontFrom(item, reporter, ". The others are used") ?? []);
 }
 
 /** A font of a document, to write more with it. Undefined if that is not possible. */

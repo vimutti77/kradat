@@ -5,14 +5,19 @@ import { type Color, colorFrom } from "../graphics/color";
 import { drawGroup } from "../graphics/draw-group";
 import { drawPath } from "../graphics/draw-shapes";
 import { type Box, boxFromArray, type Matrix, type Point } from "../graphics/matrix";
+import type { Words } from "../syntax/errors";
 import { deref, type PdfDict, PdfName, type PdfValue, toNumbers } from "../syntax/values";
+import type { LineEnd } from "./add-shapes";
 import { pathOf } from "./markup";
 
+interface End {
+  path: string;
+  /** How much of the line it covers */
+  length?: number;
+}
+
 /** What can be at the end of a line (table 176), for one that is 1 wide and comes from the left */
-const ENDS: Record<
-  string,
-  { path: string; /** How much of the line it covers */ length?: number }
-> = {
+export const LINE_ENDS: Words<LineEnd> & Readonly<Record<LineEnd, End>> = {
   Square: { path: "M -3 -3 H 3 V 3 H -3 Z", length: 3 },
   Circle: { path: "M -3 0 A 3 3 0 0 1 3 0 A 3 3 0 0 1 -3 0 Z", length: 3 },
   Diamond: { path: "M -4 0 L 0 -4 L 4 0 L 0 4 Z", length: 4 },
@@ -23,6 +28,12 @@ const ENDS: Record<
   Butt: { path: "M 0 -4 V 4" },
   Slash: { path: "M 2 -3.5 L -2 3.5" },
 };
+
+const isLineEnd = (name: string): name is LineEnd => Object.hasOwn(LINE_ENDS, name);
+
+/** What a file has at the end of a line, which can be any name */
+const endOf = (name: PdfValue | undefined): End | undefined =>
+  name instanceof PdfName && isLineEnd(name.text) ? LINE_ENDS[name.text] : undefined;
 
 export interface Look {
   stroke: Color | undefined;
@@ -174,7 +185,7 @@ export function drawLine(
     { at: 0, from: 1, name: names[0] },
     { at: last, from: last - 1, name: names[1] },
   ].map(({ at, from, name }) => {
-    const end = ENDS[name instanceof PdfName ? name.text : ""];
+    const end = endOf(name);
     const [tip, before] = [points[at], points[from]];
     const [dx, dy] = [tip.x - before.x, tip.y - before.y];
     // The line would be seen in an arrow that is not filled, and beside its tip

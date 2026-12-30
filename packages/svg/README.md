@@ -45,7 +45,7 @@ What it leaves out:
 - Letters with several colors, such as emoji.
 
 If a file has filters, HTML, or pictures and copies that would have to be loaded, there is a warning in the console that
-names them. It is no error, because the rest is drawn as usual. With `onError`, you get it instead of the console, with
+names them. It is no error, because the rest is drawn as usual. With `onWarning`, you get it instead of the console, with
 the code `unsupported`.
 
 Files that end with `.svgz` have to be unpacked first, such as with `gunzipSync()` of `node:zlib`.

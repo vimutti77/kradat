@@ -1,6 +1,11 @@
 /** The public API of kradat. */
 
-export { addLink, type AddLinkOptions, setLinkTarget } from "./annotations/add-link";
+export {
+  addLink,
+  type AddLinkOptions,
+  type LinkOnPage,
+  setLinkTarget,
+} from "./annotations/add-link";
 export type { AnnotationOptions } from "./annotations/add-annotation";
 export {
   addFileAnnotation,
@@ -15,6 +20,8 @@ export {
   type AddReplyOptions,
   type AddStampAnnotationOptions,
   type AddTextBoxAnnotationOptions,
+  type PlacedFile,
+  type PlacedNote,
 } from "./annotations/add-comments";
 export {
   addEllipseAnnotation,
@@ -26,7 +33,6 @@ export {
   type LineAnnotationOptions,
   type LineEnd,
   type OutlineOptions,
-  type PolyLineAnnotationOptions,
   type ShapeAnnotationOptions,
 } from "./annotations/add-shapes";
 export {
@@ -40,6 +46,7 @@ export {
 export { flattenAnnotation, flattenAnnotations } from "./annotations/flatten-annotations";
 export type {
   AddAttachmentOptions,
+  NamedFile,
   PdfAttachment,
   Relationship,
 } from "./annotations/attached-file";
@@ -49,7 +56,8 @@ export type { LinkTarget } from "./annotations/target";
 export {
   type AllowedChanges,
   saveSignedPdf,
-  type SignatureOptions,
+  type SaveSignedPdfOptions,
+  type SignatureParts,
   type SignBytes,
 } from "./document/save-signed";
 export { type AddedPages, addPagesFrom, type AddPagesFromOptions } from "./document/add-pages-from";
@@ -63,6 +71,7 @@ export type { PdfInfo } from "./document/info";
 export {
   addXmp,
   getInfoEntry,
+  type InfoEntry,
   readXmpProperties,
   setInfoEntry,
   setXmpProperties,
@@ -84,6 +93,7 @@ export {
   type PdfBookmark,
   removeBookmark,
   setBookmark,
+  type SetBookmarkOptions,
 } from "./document/bookmarks";
 export type { PdfPage, Rotation } from "./document/page";
 export type { PageLabels, PageLabelStyle } from "./document/page-labels";
@@ -97,8 +107,14 @@ export {
   type MergePdfsOptions,
   mergePdfs,
 } from "./document/merge";
-export { addPage, type AddPageOptions, movePage, removePage } from "./document/pages";
-export { drawPage } from "./document/draw-page";
+export {
+  addPage,
+  type AddPageOptions,
+  movePage,
+  type PageMove,
+  removePage,
+} from "./document/pages";
+export { drawPage, type PlacedPage } from "./document/draw-page";
 export { flattenPdf } from "./document/flatten";
 export { protectPdf, unprotectPdf } from "./document/protect";
 export { savePdf, type SavePdfOptions } from "./document/save";
@@ -143,12 +159,16 @@ export type {
   AddButtonOptions,
   AddCheckboxOptions,
   AddDropdownOptions,
-  FieldOptions,
-  FieldPosition,
   AddListFieldOptions,
   AddRadioGroupOptions,
   AddSignatureFieldOptions,
   AddTextFieldOptions,
+  FieldOnPage,
+  FieldOptions,
+  NamedRadioGroup,
+  PlacedChoiceField,
+  PlacedField,
+  RadioButton,
 } from "./forms/new-field";
 export type { PdfPushButton } from "./forms/push-button";
 export type { PdfSignatureField } from "./forms/signature-field";
@@ -168,16 +188,18 @@ export type { FontFeatures, ShapedGlyph, TextAround, TextShaper } from "./fonts/
 export type { StandardFontName } from "./fonts/standard-14";
 export type {
   Canvas,
-  DrawOptions,
-  EllipseOptions,
   DrawGroupOptions,
+  DrawLayoutOptions,
   DrawLineOptions,
+  DrawOptions,
   DrawPathOptions,
-  Placement,
   DrawRectangleOptions,
+  Ellipse,
+  Line,
+  PictureOptions,
+  Place,
   ShapeOptions,
   StrokeOptions,
-  TextPlacement,
 } from "./graphics/canvas";
 export type { Color } from "./graphics/color";
 export type { BlendMode } from "./graphics/content";
@@ -190,10 +212,16 @@ export { saveImage } from "./graphics/save-image";
 export { type Box, Matrix, type Point } from "./graphics/matrix";
 export { createStamp, type PdfStamp } from "./graphics/stamp";
 export { drawGroup } from "./graphics/draw-group";
-export { drawImage, drawStamp } from "./graphics/draw-image";
+export { drawImage, drawStamp, type PlacedImage, type PlacedStamp } from "./graphics/draw-image";
 export { drawEllipse, drawLine, drawPath, drawRectangle } from "./graphics/draw-shapes";
-export { drawText, layoutText } from "./graphics/draw-text";
-export { reportError, reportWarning } from "./graphics/report";
+export {
+  drawText,
+  type DrawTextOptions,
+  layoutText,
+  type PlacedLayout,
+  type PlacedText,
+} from "./graphics/draw-text";
+export { reportError, type ReportOptions, reportWarning } from "./graphics/report";
 export {
   type CellStyle,
   drawTable,
@@ -201,6 +229,7 @@ export {
   type TableColumn,
   type TableLayout,
   type DrawTableOptions,
+  type PlacedTable,
   type TableRest,
   type TableRow,
   type TableText,
@@ -227,7 +256,7 @@ export type {
 } from "./graphics/text-layout";
 export type { DecodedImage, ImageDecoder, PdfPlugin } from "./plugins/plugins";
 export { PdfError, type PdfErrorCode, type PdfErrorOptions } from "./syntax/errors";
-export { type DecodedStream, decodeStream } from "./syntax/filters";
+export { type DecodedStream, decodeStream, type DecodeStreamOptions } from "./syntax/filters";
 export type { EncryptionAlgorithm, ProtectPdfOptions, Permissions } from "./syntax/security";
 export type { ObjectStore } from "./syntax/store";
 export {

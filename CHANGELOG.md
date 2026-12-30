@@ -6,52 +6,103 @@ still change, and this says what you have to change then.
 ## Unreleased
 
 - **To change:** all methods are functions now, which you import from `kradat`. Bundlers leave out those that an app does
-  not use, so an app that only writes text loads 112 KB with gzip, and not the 205 KB of all of it. What was in front of
-  the dot comes first, and everything else stays as it was: `page.drawText("Hi", options)` is
-  `drawText(page, "Hi", options)`, and `pdf.addPagesFrom(other)` is `addPagesFrom(pdf, other)`. With
-  `import * as pdf from "kradat"`, editors still suggest all of them after the dot. Properties are what they were, such as
-  `page.rotation = 90`. These have a new name as well:
+  not use, so an app that only writes text loads 113 KB with gzip, and not the 208 KB of all of it. What was in front of
+  the dot comes first: `pdf.addPagesFrom(other)` is `addPagesFrom(pdf, other)`. With `import * as pdf from "kradat"`,
+  editors still suggest all of them after the dot. Properties are what they were, such as `page.rotation = 90`. These have
+  a new name as well:
 
-  | Before                                                               | Now                                                                                                    |
-  | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-  | `PdfDocument.create()`, `.load(file)`, `.merge(files)`               | `createPdf()`, `loadPdf(file)`, `mergePdfs(files)`                                                     |
-  | `pdf.save()`, `pdf.saveSigned()`                                     | `savePdf(pdf)`, `saveSignedPdf(pdf)`                                                                   |
-  | `pdf.protect()`, `pdf.unprotect()`, `pdf.flatten()`                  | `protectPdf(pdf)`, `unprotectPdf(pdf)`, `flattenPdf(pdf)`                                              |
-  | `pdf.removePage(page)`, `pdf.movePage(page, to)`                     | `removePage(page)`, `movePage(page, to)`. With a number: `removePage(pdf.pages[0])`                    |
-  | `pdf.info.get(name)`, `.set(name, value)`, `.createXmp()`            | `getInfoEntry(pdf, name)`, `setInfoEntry(pdf, name, value)`, `addXmp(pdf)`                             |
-  | `pdf.bookmarks`, `pdf.bookmarks.add()`, `bookmark.add()`             | `getBookmarks(pdf)`, `addBookmark(pdf)`, `addBookmark(bookmark)`                                       |
-  | `bookmark.set()`, `bookmark.remove()`                                | `setBookmark(bookmark)`, `removeBookmark(bookmark)`                                                    |
-  | `pdf.attachments`, with `add()`, `get()`, `has()`, `remove()`        | `getAttachments(pdf)`, `addAttachment(pdf)`, `getAttachment(pdf, name)`, `removeAttachment(pdf, name)` |
-  | `pdf.layers`, with `add()` and `get()`                               | `getLayers(pdf)`, `addLayer(pdf, name)`, `getLayer(pdf, name)`                                         |
-  | `page.readText()`, `pdf.find(query)`, `text.find(query)`             | `readText(page)`, `findText(pdf, query)`, `findText(text, query)`                                      |
-  | `text.textIn(area)`, `String(text)`                                  | `getTextIn(text, area)`, `text.text`                                                                   |
-  | `page.annotations`                                                   | `getAnnotations(page)`                                                                                 |
-  | `page.annotations.addTextBox()`, `.addStamp()`                       | `addTextBoxAnnotation(page)`, `addStampAnnotation(page)`                                               |
-  | `page.annotations.flatten()`                                         | `flattenAnnotations(page)`                                                                             |
-  | `annotation.setTarget()`, `.remove()`, `.flatten()`                  | `setLinkTarget(annotation)`, `removeAnnotation(annotation)`, `flattenAnnotation(annotation)`           |
-  | `pdf.form`, `pdf.form.get(name)`, `pdf.form.has(name)`               | `getFields(pdf)`, and `getField(pdf, name)`, which gives `undefined` if there is none                  |
-  | `pdf.form.textField(name)` and others                                | `getTextField(pdf, name)` and others                                                                   |
-  | `pdf.form.fill(values)`, `pdf.form.values`, `pdf.form.fonts = fonts` | `fillForm(pdf, values)`, `readFormValues(pdf)`, `setFormFonts(pdf, fonts)`                             |
-  | `pdf.form.flatten()`                                                 | `flattenForm(pdf)`                                                                                     |
-  | `field.setStyle()`, `.flatten()`, `.remove()`                        | `setFieldStyle(field)`, `flattenField(field)`, `removeField(field)`                                    |
-  | `Font.load(file)`, `Font.standard(name)`                             | `loadFont(file)`, `getStandardFont(name)`                                                              |
-  | `font.supports(text)`                                                | `findMissingLetters(font, text).length === 0`                                                          |
-  | `PdfImage.load(file)`                                                | `loadImage(file)`                                                                                      |
+  | Before                                                               | Now                                                                                                                    |
+  | -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+  | `PdfDocument.create()`, `.load(file)`, `.merge(files)`               | `createPdf()`, `loadPdf(file)`, `mergePdfs(files)`                                                                     |
+  | `pdf.save()`, `pdf.saveSigned()`                                     | `savePdf(pdf)`, `saveSignedPdf(pdf)`                                                                                   |
+  | `pdf.protect()`, `pdf.unprotect()`, `pdf.flatten()`                  | `protectPdf(pdf)`, `unprotectPdf(pdf)`, `flattenPdf(pdf)`                                                              |
+  | `pdf.removePage(page)`, `pdf.movePage(page, to)`                     | `removePage(pdf, page)`, `movePage(pdf, { page, to })`. With a number: `removePage(pdf, pdf.pages[0])`                 |
+  | `pdf.info.get(name)`, `.set(name, value)`, `.createXmp()`            | `getInfoEntry(pdf, name)`, `setInfoEntry(pdf, { name, value })`, `addXmp(pdf)`                                         |
+  | `pdf.bookmarks`, `pdf.bookmarks.add()`, `bookmark.add()`             | `getBookmarks(pdf)`, `addBookmark(pdf, title)`, `addBookmark(bookmark, title)`                                         |
+  | `bookmark.set()`, `bookmark.remove()`                                | `setBookmark(bookmark)`, `removeBookmark(pdf, bookmark)`                                                               |
+  | `pdf.attachments`, with `add()`, `get()`, `has()`, `remove()`        | `getAttachments(pdf)`, `addAttachment(pdf, { name, data })`, `getAttachment(pdf, name)`, `removeAttachment(pdf, name)` |
+  | `pdf.layers`, with `add()` and `get()`                               | `getLayers(pdf)`, `addLayer(pdf, name)`, `getLayer(pdf, name)`                                                         |
+  | `page.readText()`, `pdf.find(query)`, `text.find(query)`             | `readText(page)`, `findText(pdf, query)`, `findText(text, query)`                                                      |
+  | `text.textIn(area)`, `String(text)`                                  | `getTextIn(text, area)`, `text.text`                                                                                   |
+  | `page.annotations`                                                   | `getAnnotations(page)`                                                                                                 |
+  | `page.annotations.addTextBox()`, `.addStamp()`                       | `addTextBoxAnnotation(page)`, `addStampAnnotation(page)`                                                               |
+  | `page.annotations.flatten()`                                         | `flattenAnnotations(page)`                                                                                             |
+  | `annotation.setTarget()`, `.remove()`, `.flatten()`                  | `setLinkTarget(annotation, target)`, `removeAnnotation(page, annotation)`, `flattenAnnotation(page, annotation)`       |
+  | `pdf.form`, `pdf.form.get(name)`, `pdf.form.has(name)`               | `getFields(pdf)`, and `getField(pdf, name)`, which gives `undefined` if there is none                                  |
+  | `pdf.form.textField(name)` and others                                | `getTextField(pdf, name)` and others                                                                                   |
+  | `pdf.form.fill(values)`, `pdf.form.values`, `pdf.form.fonts = fonts` | `fillForm(pdf, values)`, `readFormValues(pdf)`, `setFormFonts(pdf, fonts)`                                             |
+  | `pdf.form.flatten()`                                                 | `flattenForm(pdf)`                                                                                                     |
+  | `field.setStyle()`, `.flatten()`, `.remove()`                        | `setFieldStyle(field, style)`, `flattenField(pdf, field)`, `removeField(pdf, field)`                                   |
+  | `Font.load(file)`, `Font.standard(name)`                             | `loadFont(file)`, `getStandardFont(name)`                                                                              |
+  | `font.supports(text)`                                                | `findMissingLetters(font, text).length === 0`                                                                          |
+  | `PdfImage.load(file)`                                                | `loadImage(file)`                                                                                                      |
 
+- **To change:** options are only what can be left out. What a function needs comes before them. If that is one thing, it is
+  given as it is, such as `addLayer(pdf, "Notes")`. If it is more, it is an object with a name for each:
+
+  | Before                                                              | Now                                                                         |
+  | ------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+  | `page.drawText("Hi", { x, y, size })`                               | `drawText(page, { text: "Hi", x, y }, { size })`                            |
+  | `page.drawText(layout, { x, y })`                                   | `drawText(page, { layout, x, y })`                                          |
+  | `page.drawImage(image, { x, y, width })`                            | `drawImage(page, { image, x, y }, { width })`                               |
+  | `page.drawStamp(stamp, { x, y })`, `page.drawPage(other, { x, y })` | `drawStamp(page, { stamp, x, y })`, `drawPage(page, { page: other, x, y })` |
+  | `page.drawRectangle({ x, y, width, height, fill })`                 | `drawRectangle(page, { x, y, width, height }, { fill })`                    |
+  | `page.drawEllipse({ x, y, radius, fill })`                          | `drawEllipse(page, { x, y, radius }, { fill })`                             |
+  | `page.drawLine({ from, to, stroke })`                               | `drawLine(page, { from, to }, { stroke })`                                  |
+  | `page.annotations.addLink(area, target)`                            | `addLink(page, { area, target })`                                           |
+  | `page.annotations.addNote({ x, y, contents, color })`               | `addNote(page, { contents, x, y }, { color })`                              |
+  | `page.annotations.addTextBox(text, { x, y, width })`                | `addTextBoxAnnotation(page, { text, x, y }, { width })`                     |
+  | `page.annotations.addStamp(stamp, { x, y, width })`                 | `addStampAnnotation(page, { stamp, x, y }, { width })`                      |
+  | `pdf.bookmarks.add({ title, page })`                                | `addBookmark(pdf, title, { page })`                                         |
+  | `pdf.attachments.add(name, bytes, { mimeType })`                    | `addAttachment(pdf, { name, data: bytes }, { mimeType })`                   |
+  | `pdf.form.addTextField(name, { page, x, y, width, height, font })`  | `addTextField(pdf, { name, page, x, y, width, height }, { font })`          |
+  | `pdf.form.addDropdown(name, { options, page, … })`                  | `addDropdown(pdf, { name, options, page, … })`                              |
+  | `pdf.form.addRadioGroup(name, { options, mark })`                   | `addRadioGroup(pdf, { name, options }, { mark })`                           |
+  | `pdf.form.addSignatureField(name, { page, x, y, … })`               | `addSignatureField(pdf, { name, page }, { x, y, … })`                       |
+  | `pdf.saveSigned({ entries, size, field }, sign)`                    | `saveSignedPdf(pdf, { entries, size, sign }, { field })`                    |
+  | `sign(pdf, { signer, reason })`                                     | `sign(pdf, signer, { reason })`                                             |
+
+  The types of options have the name of the function, such as `AddTextFieldOptions` instead of `TextFieldOptions`. What
+  `createSigner()` takes is a `CertifiedKey`, and not `SignerOptions`.
+
+- **To change:** `addAttachment()` with a name that is taken does not replace the file anymore, so that nothing gets lost
+  without anybody asking for it. That is an error during development, and the new file has another name in production, with
+  a warning. To replace a file, use `removeAttachment()` first. For the name of a new form field, it is the same.
 - **To change:** `onError` takes the place of the options `missing` and `onMissing` of `createPdf()` and `loadPdf()`. It gets a `PdfError` with the `code`, the `message`, and the letters as its `text`. Throw it
   instead of `missing: "throw"`, and do not throw it instead of `missing: "box"`. A single text has no option
   `missing` anymore. Without `onError`, nothing is different.
+- New: `onWarning` gets the warnings of `createPdf()`, `loadPdf()`, `mergePdfs()` and `extractPages()`, such as for your
+  log. `onError` only gets what is an error during development, so that you can throw all of it. `extendSignatures()` has
+  `onWarning` for signatures that it cannot extend.
 - **To change:** `annotation.type` and the `style` of `addMarkup()` have the names of PDF files, as tags and
   attachments do: `Highlight`, `Underline`, `StrikeOut`, `Squiggly`, `Link` and `Stamp` instead of the same with a small
   first letter, `Text` instead of `note`, and `FreeText` instead of `textBox`.
 - **To change:** `blend` and the `fit` of links and bookmarks have the names of PDF files as well: `Multiply` instead of
   `multiply`, `ColorDodge` instead of `color-dodge`, `Fit` instead of `page`, and `FitH` instead of `width`. The `fit` of
   images stays as it is.
-- **To change:** wrong values for drawings and comments, such as the color `#red`, an `opacity` of 2, or an image that is
-  damaged, are no longer an error in production, but [a warning](docs/documents.md#what-is-no-reason-to-stop), and
-  something else takes their place. Throw them in `onError` if they have to stop your program.
+- **To change:** wrong values for drawings, comments, pages and form fields, such as the color `#red`, an `opacity` of 2,
+  the page size `A4`, or an image that is damaged, are no longer an error in production, but
+  [a warning](docs/documents.md#what-is-no-reason-to-stop), and something else takes their place. Throw them in
+  `onError` if they have to stop your program.
+- **To change:** a word that an option does not know, such as `align: "middle"`, is an error during development, and a
+  warning in production, which goes on as without the option. Some of them did nothing, or something else, without
+  saying so, and others stopped your program.
+- **To change:** `redact()` with a place that is none, such as with `NaN` as its `x`, is an error in production too, and
+  removes nothing. Before, there was only a warning, and what should be gone was still in the file.
+- **To change:** `protectPdf()` is an error if it protects nothing, such as without a password and `permissions`, or if a
+  password is there but empty or undefined. Everyone could open such a document, and with an empty `ownerPassword` also
+  do everything with it, whatever the `userPassword` was.
+- **To change:** `protectPdf()` does not take `permissions` or an `algorithm` that it does not know. Before, a wrong
+  spelling such as `printing: false` allowed what you wanted to forbid.
+- **To change:** `getAttachment()` and `removeAttachment()` take the `name` that the attachment has. Some programs keep
+  files under another one, so that Kradat did not find them, or `addAttachment()` replaced a file with another name.
+  Attachments that get a new name because two merged documents have the same one now show it in viewers, too.
 - New: [PDF/A](docs/pdf-a.md), for documents that are kept for years, and for invoices with XML such as Factur-X. The
   new package `@kradat/standards` makes them with `verifyStandards(pdf, ["PDF/A-3u"])`, and says what is not allowed.
+  `PDF/A-2b` and `PDF/A-3b` are for files where nobody knows the letters, such as scans.
+- Fixed: a file that says it is PDF/A does not say it anymore [when you change it](docs/pdf-a.md#files-that-you-have) and
+  it cannot be PDF/A, such as with a password or with Helvetica. If something else is new, there is a warning that nobody
+  has checked it. PDF/A-1 files are saved without `objectStreams`, which they cannot have.
 - New: [PDF/UA](docs/accessibility.md#pdfua-check-it), the standard for documents that everyone can read. With `PDF/UA-1`,
   `verifyStandards()` says what is missing, such as the label of a form field.
 - New: [tags for screen readers](docs/accessibility.md). `createPdf({ tagged: true })` makes documents that
@@ -69,7 +120,8 @@ still change, and this says what you have to change then.
 - What you draw on a file of Acrobat that has tags is read after the rest of it, and not in a second document next to it.
 - Pages and pictures from a file with tags no longer lead to the tags of something else in another document.
 - New: [numbers of pages](docs/documents.md#number-the-pages) such as "iv" or "A-3", for viewers. Merged pages keep those
-  that they had, or go on with the others with `continuePageLabels: true`.
+  that they had, or go on with the others with `continuePageLabels: true`. If you add a page, the others keep theirs, or go
+  up by one with `shiftPageLabels: true`.
 - New: [`readImages(page)`](docs/reading-text.md#images) gets the images out of a document, as JPEG and PNG files. It
   reads scans of all kinds, also those with JBIG2, and makes PNG files of JPEG 2000 images as well, which few programs
   open. If a part of an image is missing, there is a warning, and `maxPixels` allows larger ones.
@@ -77,7 +129,7 @@ still change, and this says what you have to change then.
   links look.
 - New: shapes, lines and text can have [gradients](docs/drawing.md#gradients), such as
   `fill: { linear: ["#06c", "#0cf"] }`, or `radial`.
-- New: SVG files, with the new package `@kradat/svg`: `drawSvg(page, file, { x: 40, y: 40, width: 200 })`.
+- New: SVG files, with the new package `@kradat/svg`: `drawSvg(page, { svg: file, x: 40, y: 40 }, { width: 200 })`.
 - New: shapes can be full of [a drawing that is repeated](docs/drawing.md#patterns): `fill: { pattern, width, height }`.
 - New: letters can have a line around them, with `outline`.
 - New: groups have a `mask`, which shows some parts of them more than others. With `isolate`, what is in them does not
@@ -103,8 +155,7 @@ still change, and this says what you have to change then.
 - WOFF2 fonts, with the new package `@kradat/woff2`: `loadFont(readWoff2(file))`.
 - What documents have in common, such as a logo or a font, is in the file only once after merging them: 300 invoices
   with the same logo were 43 MB, and are 0.3 MB now.
-- New: `readText(page, { columns: false })` reads [row by row](docs/reading-text.md#columns-and-tables), for tables.
-  `columns: { searchEffortLimit }` says how much to do to find columns.
+- New: `readText(page, { detectColumns: false })` reads [row by row](docs/reading-text.md#columns-and-tables), for tables.
 - Reading the text of a page with a wide table no longer takes minutes. It took 19 seconds for 20 columns, and almost
   twice as long for each column more, and takes 0.02 now. Neither do pages with the same letter at thousands of places,
   and texts with thousands of lines, or of accents on one letter.
@@ -129,10 +180,16 @@ still change, and this says what you have to change then.
 - Some protected files could not be opened anymore after they were saved, and some damaged ones could not be saved.
 - Lines under a text no longer go on below the space where the text goes on in the next line.
 - A link or a bookmark to a page of another document is an error at once, and not when the document is saved.
+- To remove or flatten something twice does nothing the second time. A bookmark that was removed twice took others with it.
 - `flattenPdf()` leaves form fields above the comments, as viewers show them, and draws the boxes around the check marks
   of files made with TCPDF.
 - Fields for numbers show them as the form asks for it, such as "1,234.50" for the value "1234.5", or in red if they are
-  less than zero.
+  less than zero. If you give them "1,234.50", the value is "1234.50" now, because viewers took it for 1.234.
+- `fillForm()` also takes numbers for texts and options, and `null` to clear a field.
+- Viewers go on calculating the totals of a form after `mergePdfs()`, `addPagesFrom()` and `extractPages()`, from the fields
+  of the same form. If that is not possible, there is a warning.
+- If a page with buttons is copied twice, those that empty or hide fields change the ones on their own page. Buttons
+  that hide fields also know their new names.
 - The text of form fields is where Acrobat puts it, and as large. Before, there was less room for it, so that some texts of
   several lines went on in the next line earlier.
 - `flattenPdf()` gives [the comments that are left](docs/annotations.md#flatten-make-them-a-part-of-the-page), because

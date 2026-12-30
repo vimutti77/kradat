@@ -1,13 +1,13 @@
 import { READ_ONLY } from "../annotations/appearance";
 import { chooseFonts } from "../annotations/named-fonts";
 import type { PdfPage } from "../document/page";
-import { findMissingLetters, Font, getStandardFont } from "../fonts/font";
+import { findMissingLetters, type Font, getStandardFont } from "../fonts/font";
 import { standardFontName } from "../fonts/standard-14";
 import type { Color } from "../graphics/color";
 import { type Box, boxFromArray } from "../graphics/matrix";
 import type { FontChoice } from "../graphics/text-layout";
 import { textSizeOf } from "../graphics/values";
-import type { Reporter } from "../syntax/errors";
+import { type Reporter, wordOf, type Words } from "../syntax/errors";
 import { decodeStream } from "../syntax/filters";
 import { decodeText } from "../syntax/text-string";
 import {
@@ -67,14 +67,16 @@ export const Flag = {
   comb: 1 << 24,
 } as const;
 
-export const ALIGNS = ["left", "center", "right"] as const;
+const ALIGNS = ["left", "center", "right"] as const;
 
-const toFont = (font: FontChoice): Font =>
-  typeof font === "string" ? getStandardFont(font) : font;
+const QUADDING = { left: 0, center: 1, right: 2 } satisfies Words<FieldAlign>;
 
-/** The fonts of a style, of which there can be one or several. */
-export const fontsOf = ({ font = [] }: FieldStyle): readonly Font[] =>
-  typeof font === "string" || font instanceof Font ? [toFont(font)] : font.map(toFont);
+/** The side that text is at, as files have it (12.7.3.3). Undefined if nobody says it, or not a side. */
+export function quaddingOf(align: FieldAlign | undefined, reporter: Reporter): number | undefined {
+  const side = wordOf(QUADDING, align, "align of a field", reporter);
+
+  return side && QUADDING[side];
+}
 
 /** A text in any of the ways that files have it. */
 export function textOf(value: PdfValue | undefined): string | undefined {
@@ -235,7 +237,7 @@ export abstract class PdfField {
       this.override ?? [objects.fontNamed(font, widget)].filter(item => item !== undefined);
 
     return {
-      fonts: chooseFonts(text, own, fonts.map(toFont)),
+      fonts: chooseFonts(text, own, fonts),
       size,
       color,
       align: ALIGNS[typeof align === "number" ? align : 0] ?? "left",
@@ -249,6 +251,21 @@ export abstract class PdfField {
   }
 }
 
-/** The size of the text in a field as files have it: 0 to choose one that fits (12.7.3.3) */
-export const fieldSizeOf = (size: number | "auto", reporter: Reporter): number =>
-  size === "auto" || size === 0 ? 0 : textSizeOf(size, reporter);
+/**
+ * The size of the text in a field as files have it: 0 to choose one that fits (12.7.3.3).
+ *
+ * @param instead What it is if nobody has said something that can be
+ */
+export function fieldSizeOf(
+  size: number | "auto" | undefined,
+  reporter: Reporter,
+  instead = 0,
+): number {
+  const given = size ?? undefined;
+
+  if (given === undefined) {
+    return instead;
+  }
+
+  return given === "auto" || given === 0 ? 0 : textSizeOf(given, reporter, instead);
+}
