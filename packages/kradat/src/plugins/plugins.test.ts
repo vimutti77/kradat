@@ -104,6 +104,25 @@ describe("PluginSet", () => {
     );
   });
 
+  // The first was an error of JavaScript, and the second one said that it knows every image
+  it("says so if a plugin is async where it cannot be", () => {
+    const font = loadFont(makeTrueType([{ name: ".notdef", width: 0 }]));
+
+    for (const made of [undefined, Promise.resolve({ shape: () => [] })]) {
+      const plugins = new PluginSet([{ name: "bad one", createShaper: () => made as never }]);
+
+      expect(() => plugins.shaperRuns("a", font)).toThrow(
+        "The createShaper() of the plugin bad one has to give an object with shape()",
+      );
+    }
+
+    const decoder = { canDecode: () => Promise.resolve(false) as never, decode: image.decode };
+
+    expect(() =>
+      new PluginSet([{ name: "bad one", imageDecoder: decoder }]).decodeImage(new Uint8Array(1)),
+    ).toThrow("The canDecode() of the plugin bad one cannot be async");
+  });
+
   // With `g`, a RegExp goes on after what it has found, so the plugin got every other letter
   it("asks for all letters of a script, whatever the flags of its RegExp are", () => {
     for (const flags of ["u", "gu", "yu"]) {

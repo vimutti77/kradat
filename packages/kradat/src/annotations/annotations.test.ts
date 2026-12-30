@@ -432,7 +432,8 @@ describe("text boxes", () => {
     }
   });
 
-  it("stay as they are if no font has the letters", () => {
+  // Those of a file kept the old text, and those that were just added did not, as form fields and all others
+  it("take letters that no font has, as everything else", () => {
     const told: string[] = [];
     const pdf = createPdf();
 
@@ -443,8 +444,59 @@ describe("text boxes", () => {
 
     box.contents = "มะลิ";
     expect(told).toHaveLength(1);
-    expect(told[0]).toContain("No font of the document has all letters");
-    expect([box.contents, drawnIn(again)]).toEqual(["Hello", "Hello"]);
+    expect(told[0]).toContain("Helvetica has no glyph for ม");
+    expect([box.contents, drawnIn(again)]).toEqual(["มะลิ", "มะลิ"]);
+
+    // Nothing changes if somebody stops there
+    const [own, other] = [pdf, loadPdf(savePdf(pdf))].map(only);
+
+    expect(() => (own.contents = "มะลิ")).toThrow("has no glyph");
+    expect(() => (other.contents = "มะลิ")).toThrow("has no glyph");
+    expect([own.contents, other.contents]).toEqual(["Hello", "Hello"]);
+  });
+
+  // Each font counted as a look, and each way to write a color
+  it("do not have several looks because of letters that only one font has", () => {
+    const told: string[] = [];
+    const thai = loadFont(
+      makeTrueType([
+        { name: ".notdef", width: 500 },
+        { chars: "ก", width: 600, box: [50, 0, 550, 500] },
+      ]),
+    );
+    const pdf = createPdf();
+
+    addTextBoxAnnotation(
+      addPage(pdf),
+      { text: "One ก", ...PLACE },
+      { font: ["Helvetica", thai], color: { gray: 0 } },
+    );
+
+    const again = loadPdf(savePdf(pdf), { onWarning: ({ message }) => told.push(message) });
+
+    only(again).contents = "ก One";
+    expect(told).toEqual([]);
+    expect(drawnIn(again)).toBe("ก One");
+  });
+
+  it("have the color of their line, and not one that was only for something else", () => {
+    const box =
+      "/Subtype/FreeText/Rect[20 30 120 80]/DA(/Helv 10 Tf)/Contents(Hello)/AP<</N 5 0 R>>";
+    // It contains itself as well
+    const look = "q 1 0 0 RG 0 0 1 1 re Q /Me Do 0 0 1 RG 0 0 9 9 re S /Me Do";
+    const pdf = withAnnotations([box], {
+      objects: {
+        5: streamSource(look, "/Subtype/Form/BBox[0 0 100 50]/Resources<</XObject<</Me 5 0 R>>>>"),
+      },
+    });
+
+    // Also if it changes twice before the file is written
+    only(pdf).contents = "Bye";
+    only(pdf).contents = "Hi";
+    savePdf(pdf);
+    expect(textOf(decodeStream(only(pdf).dict.dict("AP")!.stream("N")!).data)).toContain(
+      "0 0 1 RG",
+    );
   });
 
   // Copying all comments, or saving a window without a change, was an error, and lost words in bold
@@ -487,6 +539,7 @@ describe("text boxes", () => {
     };
 
     expect(bold.dict.text("DA")).toContain("/TiBo 12 Tf");
+    thai.contents = "ขก";
     thai.contents = "ขน";
     bold.contents = "Two";
     savePdf(again);

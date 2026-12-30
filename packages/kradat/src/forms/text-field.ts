@@ -40,15 +40,11 @@ export class PdfTextField extends PdfField {
       );
     }
 
-    return () => {
-      this.checkThere();
+    this.checkThere();
 
-      if (isSame && !this.has(Flag.password) && this.isOnlyInFile(text)) {
-        return;
-      }
-
-      this.write(text === "" ? undefined : PdfString.ofText(text), this.contentFor(text));
-    };
+    return isSame && !this.has(Flag.password) && this.isOnlyInFile(text)
+      ? () => {}
+      : this.prepareWrite(text === "" ? undefined : PdfString.ofText(text), this.contentFor(text));
   }
 
   /** Whether it can have several lines. */
@@ -77,12 +73,12 @@ export class PdfTextField extends PdfField {
   redraw(): void {
     const value = this.entry("V");
 
-    this.write(value, this.contentFor(this.value));
+    this.prepareWrite(value, this.contentFor(this.value))();
   }
 
   /** @internal */
   drawAt(widget: PdfDict): void {
-    this.draw(this.contentFor(this.value), { widgets: [widget] });
+    this.prepareDrawing(this.contentFor(this.value), { widgets: [widget] })();
   }
 
   private toStored(value: string): string {

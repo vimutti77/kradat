@@ -483,7 +483,8 @@ for (const page of pdf.pages) {
 <img src="images/watermark.png" width="595" alt="An invoice with DRAFT across it">
 
 `drawPage(page, { page: other, x, y }, { width })` draws a whole page in the same way, also one of another document. Its form
-fields, comments and links are not a part of it, so they are left out. `flattenPdf()` makes what people see of them a part of it.
+fields, comments and links are not a part of it, so they are left out, with a warning. `flattenPdf()` makes what people see of
+them a part of it.
 
 ## Groups and layers
 

@@ -284,6 +284,7 @@ describe("info", () => {
       '<o:Sites><rdf:Bag><rdf:li rdf:resource="https://example.com/b"/></rdf:Bag></o:Sites>',
       '<o:Empty xml:lang="en"/>',
       '<o:Text o:note="1">words</o:Text>',
+      '<o:Word xml:lang="de">Hallo</o:Word>',
     ];
 
     pdf.info.createXmp();
@@ -299,7 +300,7 @@ describe("info", () => {
 
     expect(values).toEqual({
       ...{ Site: "https://example.com/a", Sites: ["https://example.com/b"] },
-      ...{ Empty: "", Text: "words" },
+      ...{ Empty: "", Text: "words", Word: "Hallo" },
     });
     expect(told).toHaveLength(2);
 
@@ -307,9 +308,13 @@ describe("info", () => {
 
     const xmp = xmpOf(reload(pdf));
 
-    for (const kept of source.slice(0, 4)) {
+    for (const kept of source.filter((_, i) => i !== 5)) {
       expect(xmp).toContain(kept);
     }
+
+    // As in `fillForm()`, and not an error
+    setXmpProperties(pdf, { ...own, values: { Text: undefined, Word: "Hi" } });
+    expect(getXmpProperties(pdf, "urn:own")).toEqual({ ...values, Word: "Hi" });
   });
 
   // They came to the end each time, so a signed file got new metadata although it says the same

@@ -67,7 +67,7 @@ export class PdfButton extends PdfField {
   private drawText(widgets: readonly PdfDict[], text?: string): void {
     const { context } = this.form.objects;
 
-    this.draw(
+    this.prepareDrawing(
       (frame, widget) => {
         const shown = text ?? textOn(widget);
 
@@ -85,7 +85,7 @@ export class PdfButton extends PdfField {
           }
         },
       },
-    );
+    )();
   }
 }
 

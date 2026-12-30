@@ -143,9 +143,9 @@ for (const annotation of k.getAnnotations(page)) {
 ```
 
 A text box shows its new `contents` right away, in one look for all words. The font stays. If it does not have all of the
-letters, the text gets one that all viewers have, and there is a warning. If that does not have them either, the text stays as
-it was, and it is [an error during development](documents.md#what-is-no-reason-to-stop). The size of the box stays as well, but
-one that you have just added without a `height` grows with the text.
+letters, the text gets one that all viewers have, and there is a warning. If that does not have them either, it is
+[as for any other text](documents.md#what-is-no-reason-to-stop): remove the box, and add another one with a `font`. The size of
+the box stays as well, but one that you have just added without a `height` grows with the text.
 
 The `type` has the name that it has in PDF files. Most say what they are, but some differ from the functions that add them:
 

@@ -1419,7 +1419,11 @@ describe("Drawing pages", () => {
     addSignatureField(source, { name: "nobody sees it", page });
     addNote(page, { x: 0, y: 0, contents: "Hidden" }).visible = false;
     draw();
-    expect(told).toEqual([]);
+    draw();
+    // Its area is there, and nobody would find out why a click does nothing
+    expect(told.splice(0)).toEqual([
+      "drawPage() draws a page without its links, so that nothing happens with a click on them. addLink() adds them again",
+    ]);
 
     const again = addPage(source);
 

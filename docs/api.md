@@ -510,7 +510,8 @@ A `Certificate` has `name`, `issuerName`, `validFrom`, `validTo`, `serialNumber`
 `isSameCertificate(one, other)` compares two of them. A `Signer` has `certificates`, an `algorithm` and `sign(data)`, so you can also
 write your own.
 
-These functions are asynchronous, except for `parseCertificates()` and `isSameCertificate()`. Nothing else in Kradat is.
+All functions for signatures are asynchronous, also `checkSignatures()`, except for `parseCertificates()` and `isSameCertificate()`.
+Nothing else in Kradat is.
 
 ### Checking signatures
 

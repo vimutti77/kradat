@@ -7,6 +7,7 @@ import { addFileAnnotation } from "../annotations/add-comments";
 import { addLink } from "../annotations/add-link";
 import { getAnnotations } from "../annotations/annotation";
 import type { Destination } from "../annotations/destination";
+import { addSignatureField } from "../forms/add-field";
 import { drawGroup } from "../graphics/draw-group";
 import { drawText } from "../graphics/draw-text";
 import { createStamp } from "../graphics/stamp";
@@ -985,6 +986,28 @@ describe("addPagesFrom", () => {
       "1 link leads to pages that did not come along, so that nothing happens with a click on it",
       "2 links lead to pages that did not come along, so that nothing happens with a click on them",
     ]);
+  });
+
+  it("tells that attachments and signatures stay behind", () => {
+    const told: string[] = [];
+    const onWarning = ({ message }: PdfError) => told.push(message.slice(0, 11));
+    const pdf = withPages(2);
+
+    extractPages(pdf, [0], { onWarning });
+    addAttachment(pdf, { name: "data.xml", data: bytesOf("mine") });
+    extractPages(pdf, [0, 1], { onWarning });
+    expect(told).toEqual([]);
+    extractPages(pdf, [0], { onWarning });
+    expect(told.splice(0)).toEqual(["Attachments"]);
+
+    addSignatureField(pdf, { name: "ceo", page: pdf.pages[0] }).dict.set(
+      "V",
+      new PdfDict({ ByteRange: [0, 1, 2, 3], Contents: PdfString.ofText("signed") }),
+    );
+    pdf.catalog.dict("AcroForm")!.set("SigFlags", 1);
+    mergePdfs([pdf, pdf], { onWarning });
+    // Once for both, and the others are about the names
+    expect(told).toEqual(["Signatures ", "Form fields", "Attachments"]);
   });
 
   // Bookmarks to an area of a page showed the whole page after documents were merged

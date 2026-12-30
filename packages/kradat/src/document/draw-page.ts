@@ -97,31 +97,33 @@ function formIn(target: DocumentContext, page: PdfPage): PdfRef {
   return ref;
 }
 
-/** People see them on the page, and so would miss them. */
+/** People see them on the page, or click on them, and so would miss them. */
 function warnOfFieldsOn(page: PdfPage, target: DocumentContext): void {
-  const isSeen = (item: PdfValue): boolean => {
+  const kinds = (page.dict.array("Annots") ?? []).flatMap(item => {
     const dict = deref(item);
 
     if (!(dict instanceof PdfDict) || ((dict.number("F") ?? 0) & (HIDDEN | NO_VIEW)) !== 0) {
-      return false;
+      return [];
     }
 
     const box = boxFromArray(dict.numbers("Rect"));
 
+    return box && box.width > 0 && box.height > 0 && appearanceOf(dict) !== null
+      ? [dict.name("Subtype")]
+      : [];
+  });
+
+  const messages = [
     // The last one is only the window that shows the text of a comment
-    return (
-      !["Link", "Popup"].includes(dict.name("Subtype") ?? "Link") &&
-      appearanceOf(dict) !== null &&
-      box !== undefined &&
-      box.width > 0 &&
-      box.height > 0
-    );
-  };
+    kinds.some(kind => kind !== undefined && kind !== "Link" && kind !== "Popup") &&
+      "drawPage() draws a page without its form fields and comments. If people should see them, flattenPdf() makes them a part of the page before that, except for files",
+    kinds.includes("Link") &&
+      "drawPage() draws a page without its links, so that nothing happens with a click on them. addLink() adds them again",
+  ];
 
-  if (page.dict.array("Annots")?.some(isSeen)) {
-    const message =
-      "drawPage() draws a page without its form fields and comments. If people should see them, flattenPdf() makes them a part of the page before that, except for files";
-
-    target.warn(new PdfError("invalid-use", message), [message]);
+  for (const message of messages) {
+    if (message !== false) {
+      target.warn(new PdfError("invalid-use", message), [message]);
+    }
   }
 }

@@ -151,8 +151,8 @@ What comes along with the pages:
 - Links, comments, form fields, layers, and the bookmarks that lead to the pages. If a link leads to a page that is left out,
   nothing happens with a click on it, and there is a warning
 - [Tags](accessibility.md#merge-and-split) for screen readers, except with `keepTags: false`
-- Attachments, if you take all pages, in any order
-- Not [signatures](signatures.md): they are only valid in the document that was signed
+- Attachments, if you take all pages, in any order. Otherwise they stay behind, and there is a warning
+- Not [signatures](signatures.md): they are only valid in the document that was signed. There is a warning for that, too
 
 Pictures and fonts that are the same in several of the documents, such as a logo, are in the file only once. This also makes a
 single file smaller if a program has put the same picture into it for each page: `mergePdfs([file])` has it only once. But
@@ -243,8 +243,8 @@ This is gone from the file for good:
 - Text that nobody sees, such as the one that a scanner puts behind its picture, and what is in hidden layers.
 - What other programs keep in the file: small pictures of its pages, the original of the program that made it, and the
   second version that some forms have for old programs (XFA).
-- Lines and shapes that begin, end or have a corner in the area. What only goes through it stays whole, because it tells nothing
-  about what was there.
+- The part of a line or a shape that is in the area, if it begins, ends or has a corner there. What only goes through the area
+  stays whole, because it tells nothing about what was there.
 - The pixels of pictures. The rest of a picture stays as sharp as it is.
 - Comments and links in the area, and the words that [tags](accessibility.md) have for it. One that only touches the edge of the
   area stays, because the box of a comment is a little larger than what it shows.

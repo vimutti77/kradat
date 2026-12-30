@@ -19,6 +19,8 @@ interface Source {
   letters: Array<LineGlyph[] | undefined>;
   /** The line of each character */
   lines: number[];
+  /** What was added last. To look for it in a long text that grows takes the time of copying it */
+  last: string;
 }
 
 /** For each place where the text is: the glyphs, by lines. */
@@ -43,7 +45,7 @@ export function findInLines(
 
 type Place = [start: number, end: number];
 
-/** The end of a line in `foldedSource()`. After the second one, the word before it can go on */
+/** The ends of lines in `foldedSource()`. Behind the second one, a word goes on that ends with a hyphen */
 const END = "\n";
 const WORD_END = "\r";
 
@@ -55,62 +57,171 @@ const WITHOUT_HYPHEN =
 const IN_NUMBER = /^(?:\p{Nd}[.,:]|[.,:]\p{Nd})$/u;
 
 /**
- * Get what finds a text that can go on in another line. The page does not say if the end of a line is a space, or
- * nothing: `well-` and `known` can be "wellknown" and "well-known". So each of them is found, because nobody would
- * know what was not, such as a name that has to go.
+ * What can be between two characters of a text that somebody looks for, if a line ends there. The page does not say if
+ * that is a space, or nothing: `well-` and `known` can be "wellknown" and "well-known". So each of them is found,
+ * because nobody would know what was not, such as a name that has to go.
  *
- * Two lines are only one word without a hyphen if there is a reason for it. Otherwise, "therapist" would be in "the
- * rapist".
+ * Without a hyphen, two lines are never one word or one number: the numbers of a chart are below each other as well.
  */
-function patternOf(query: string): RegExp {
-  const chars = Array.from(query);
-  let pattern = "";
+function gapBetween(char: string, next: string): "word" | "line" | "none" {
+  if (WITHOUT_HYPHEN.test(char) || WITHOUT_HYPHEN.test(next)) {
+    return "line";
+  }
 
-  for (const [i, char] of chars.entries()) {
+  if (isLetter(char) && isLetter(next)) {
+    return "word";
+  }
+
+  // Addresses go on after a sign such as `/`, but "It costs 3." and "50 people" are not 3.50
+  return IN_NUMBER.test(char + next) ? "none" : "line";
+}
+
+const isEnd = (char: string | undefined): boolean => char === END || char === WORD_END;
+
+/** Not a regular expression: they cannot be as long as a text can. */
+function* placesOf(text: string, query: string): Generator<Place> {
+  const chars = Array.from(query);
+  const gaps = chars.map((char, i) => {
     const next = chars[i + 1] ?? " ";
 
-    if (char === " ") {
-      pattern += `[ ${END}${WORD_END}]+`;
-      continue;
+    return char === " " || next === " " ? "none" : gapBetween(char, next);
+  });
+
+  /** Where the text ends that begins at a place. Undefined if another one is there */
+  const endOf = (start: number): number | undefined => {
+    let at = start;
+
+    for (const [i, char] of chars.entries()) {
+      if (char === " ") {
+        const first = at;
+
+        while (text[at] === " " || isEnd(text[at])) {
+          at++;
+        }
+
+        if (at === first) {
+          return undefined;
+        }
+
+        continue;
+      }
+
+      if (!text.startsWith(char, at)) {
+        return undefined;
+      }
+
+      at += char.length;
+
+      if (gaps[i] === "line" && isEnd(text[at])) {
+        at++;
+      } else if (gaps[i] === "word") {
+        // A soft hyphen is not in the text anymore
+        at += text.startsWith(`-${WORD_END}`, at) ? 2 : text[at] === WORD_END ? 1 : 0;
+      }
     }
 
-    pattern += `\\u{${char.codePointAt(0)!.toString(16)}}`;
+    return at;
+  };
 
-    if (next === " ") {
-      continue;
+  let start = query === "" ? -1 : text.indexOf(chars[0]);
+
+  while (start >= 0) {
+    const end = endOf(start);
+
+    if (end !== undefined) {
+      yield [start, end];
     }
 
-    const isWord =
-      isLetter(char) && isLetter(next) && !WITHOUT_HYPHEN.test(char) && !WITHOUT_HYPHEN.test(next);
-
-    if (isWord) {
-      pattern += `(?:-?${WORD_END})?`;
-    } else {
-      // Addresses go on after a sign such as `/`, but "It costs 3." and "50 people" are not 3.50
-      pattern += IN_NUMBER.test(char + next) ? `${WORD_END}?` : `[${END}${WORD_END}]?`;
-    }
+    start = text.indexOf(chars[0], end ?? start + 1);
   }
-
-  return new RegExp(pattern, "gu");
 }
 
-function* placesOf(text: string, query: string): Generator<Place> {
-  if (query === "") {
-    return;
-  }
-
-  for (const match of text.matchAll(patternOf(query))) {
-    yield [match.index, match.index + match[0].length];
-  }
+/** A text with words that are whole again, which were in two lines */
+interface Joined {
+  text: string;
+  /** Where each character was before */
+  from: number[];
+  /** Behind which character two lines are one now */
+  joints: number[];
 }
 
-function* placesOfPattern(text: string, query: RegExp): Generator<Place> {
-  const flags = query.flags.replace(/[gy]/g, "");
+/** What a word at the end of a line can end with, and the next line begins with */
+const HYPHEN = /[\p{L}\p{M}\p{N}][-\u2010\u00ad]\n(?=[\p{L}\p{N}])/gu;
+const WITHIN_WORD = new RegExp(
+  `(?<=${WITHOUT_HYPHEN.source}\\p{M}*)\\n(?=${WITHOUT_HYPHEN.source})`,
+  "gu",
+);
 
+/** Take the line breaks out of a text that match, and with `isLonger` also the hyphen in front of them. */
+function join(text: string, breaks: RegExp, withoutHyphen: boolean): Joined | undefined {
+  const joined: Joined = { text: "", from: [], joints: [] };
+  let last = 0;
+
+  const take = (start: number, end: number) => {
+    joined.text += text.slice(start, end);
+
+    for (let i = start; i < end; i++) {
+      joined.from.push(i);
+    }
+  };
+
+  for (const { index, 0: found } of text.matchAll(breaks)) {
+    const end = index + found.length;
+
+    take(last, end - (withoutHyphen ? 2 : 1));
+    joined.joints.push(joined.from.length);
+    last = end;
+  }
+
+  if (last === 0) {
+    return undefined;
+  }
+
+  take(last, text.length);
+
+  return joined;
+}
+
+/**
+ * Where an expression matches, also in words that go on in the next line. An expression cannot say that itself, and
+ * nobody would know what was not found, such as a number that has to go.
+ */
+function placesOfPattern(text: string, query: RegExp): Place[] {
   // A copy, because the search is remembered in the expression itself
-  for (const match of text.matchAll(new RegExp(query.source, `${flags}g`))) {
-    yield [match.index, match.index + match[0].length];
+  const pattern = new RegExp(query.source, `${query.flags.replace(/[gy]/g, "")}g`);
+  const matchesIn = (where: string): Place[] =>
+    [...where.matchAll(pattern)].map(({ index, 0: found }) => [index, index + found.length]);
+
+  let places = matchesIn(text);
+
+  for (const [breaks, withoutHyphen] of [
+    [HYPHEN, false],
+    [HYPHEN, true],
+    [WITHIN_WORD, false],
+  ] as const) {
+    const joined = join(text, breaks, withoutHyphen);
+
+    for (const [first, end] of joined ? matchesIn(joined.text) : []) {
+      if (!joined?.joints.some(joint => first < joint && joint < end)) {
+        continue;
+      }
+
+      const place: Place = [joined.from[first], joined.from[end - 1] + 1];
+      const others = places.filter(([start, stop]) => start < place[1] && place[0] < stop);
+      // It stopped only because the line does. Without a hyphen, the word could also end there
+      const goesOn =
+        breaks === HYPHEN &&
+        others[0]?.[0] === place[0] &&
+        text[others[0][1]] === "\n" &&
+        others.every(([, stop]) => stop <= place[1]);
+
+      if (others.length === 0 || goesOn) {
+        places = [...places.filter(other => !others.includes(other)), place];
+      }
+    }
   }
+
+  return places.toSorted(([a], [b]) => a - b);
 }
 
 const isLetter = (char: string | undefined): boolean => /[\p{L}\p{M}\p{N}_]/u.test(char ?? "");
@@ -136,6 +247,7 @@ function foldText(text: string, matchCase: boolean): string {
 
 function add(source: Source, text: string, letter: LineGlyph[] | undefined, line: number): void {
   source.text += text;
+  source.last = text || source.last;
 
   for (let i = 0; i < text.length; i++) {
     source.letters.push(letter);
@@ -145,7 +257,7 @@ function add(source: Source, text: string, letter: LineGlyph[] | undefined, line
 
 /** The text as `PageText` gives it. */
 function plainSource(lines: readonly GlyphLine[]): Source {
-  const source: Source = { text: "", letters: [], lines: [] };
+  const source: Source = { text: "", letters: [], lines: [], last: "." };
 
   for (const [index, { glyphs }] of lines.entries()) {
     if (index > 0) {
@@ -161,14 +273,9 @@ function plainSource(lines: readonly GlyphLine[]): Source {
 }
 
 /**
- * Whether a word can go on in the next line: behind a hyphen, or if it is longer than the line, such as an address. Then
- * nothing else is in that line. An uppercase letter after a small one begins another word
+ * Whether a word goes on in the next line, behind a hyphen. An uppercase letter after a small one begins another word
  */
 function isDivided(before: readonly LineGlyph[], after: readonly LineGlyph[]): boolean {
-  if (!before.some(({ text }) => isBlank(text))) {
-    return true;
-  }
-
   const [, last] = /(\p{L})\p{M}*[-\u2010\u00ad]\s*$/u.exec(joinText(before.slice(-5))) ?? [];
 
   return (
@@ -178,7 +285,7 @@ function isDivided(before: readonly LineGlyph[], after: readonly LineGlyph[]): b
 
 /** The text without differences that do not matter, and with other signs for the ends of lines. */
 function foldedSource(lines: readonly GlyphLine[], fold: (text: string) => string): Source {
-  const source: Source = { text: "", letters: [], lines: [] };
+  const source: Source = { text: "", letters: [], lines: [], last: "." };
   // A page has the same few letters again and again
   const known = new Map<string, string>();
 
@@ -196,7 +303,7 @@ function foldedSource(lines: readonly GlyphLine[], fold: (text: string) => strin
         known.set(original, text);
       }
 
-      if (text !== " " || !/\s$/.test(source.text)) {
+      if (text !== " " || !isBlank(source.last)) {
         add(source, text, letter, index);
       }
     }

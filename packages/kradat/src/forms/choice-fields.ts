@@ -92,14 +92,19 @@ export class PdfDropdown extends ChoiceField {
 
     const value = option?.value ?? text;
 
+    this.checkThere();
+
+    if (text !== undefined && text === this.value && this.isOnlyInFile(this.labelOf(text))) {
+      return () => {};
+    }
+
+    const write = this.prepareWrite(
+      value === undefined ? undefined : PdfString.ofText(value),
+      this.contentFor(value),
+    );
+
     return () => {
-      this.checkThere();
-
-      if (text !== undefined && text === this.value && this.isOnlyInFile(this.labelOf(text))) {
-        return;
-      }
-
-      this.write(value === undefined ? undefined : PdfString.ofText(value), this.contentFor(value));
+      write();
       this.setNumbers(value === undefined ? [] : [value]);
     };
   }
@@ -113,12 +118,12 @@ export class PdfDropdown extends ChoiceField {
   redraw(): void {
     const value = this.entry("V");
 
-    this.write(value, this.contentFor(this.value));
+    this.prepareWrite(value, this.contentFor(this.value))();
   }
 
   /** @internal */
   drawAt(widget: PdfDict): void {
-    this.draw(this.contentFor(this.value), { widgets: [widget] });
+    this.prepareDrawing(this.contentFor(this.value), { widgets: [widget] })();
   }
 
   private labelOf(value: string): string {
@@ -173,14 +178,19 @@ export class PdfListBox extends ChoiceField {
     });
     const values = chosen.map(text => PdfString.ofText(text));
 
+    this.checkThere();
+
+    if (isSame && this.isOnlyInFile(this.options.map(({ label }) => label).join(""))) {
+      return () => {};
+    }
+
+    const write = this.prepareWrite(
+      values.length > 1 ? values : values[0],
+      this.contentFor(chosen),
+    );
+
     return () => {
-      this.checkThere();
-
-      if (isSame && this.isOnlyInFile(this.options.map(({ label }) => label).join(""))) {
-        return;
-      }
-
-      this.write(values.length > 1 ? values : values[0], this.contentFor(chosen));
+      write();
       this.setNumbers(chosen);
     };
   }
@@ -194,12 +204,12 @@ export class PdfListBox extends ChoiceField {
   redraw(): void {
     const value = this.entry("V");
 
-    this.write(value, this.contentFor(this.chosen));
+    this.prepareWrite(value, this.contentFor(this.chosen))();
   }
 
   /** @internal */
   drawAt(widget: PdfDict): void {
-    this.draw(this.contentFor(this.chosen), { widgets: [widget] });
+    this.prepareDrawing(this.contentFor(this.chosen), { widgets: [widget] })();
   }
 
   private contentFor(chosen: readonly string[]) {

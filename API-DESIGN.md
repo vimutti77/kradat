@@ -126,7 +126,8 @@ option of `drawText()`, which does not. `structure.test.ts` checks all of this.
   options that come in a variable. `optionsOf()` knows the old names.
 - Only `undefined` means that something is not given. `null` is a wrong value, and so is `""` where no text belongs, such
   as `link: ""`. Where the type has `null`, as for cells of tables, it is what the type says: in `fillForm()`, `null` clears a
-  field, and `undefined` leaves it as it is.
+  field, and `undefined` leaves it as it is, as in all sets of values that somebody else names, such as those of
+  `setXmpProperties()`.
 - A text is a wrong value where a number, `true` or `false`, a list or an object belongs: in JavaScript, `"false"` is true, and
   `"20" + 5` is `"205"`. `optionsOf()` tells it for the names in `NO_TEXTS`, and `missing.test.ts` finds those that are not there.
 - A number outside of a range with two ends, such as 0 to 1, becomes the nearest one. All other wrong numbers are as if

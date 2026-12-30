@@ -285,12 +285,12 @@ export abstract class PdfField {
     this.dict.set("Ff", (value ? this.flags | flag : this.flags & ~flag) || undefined);
   }
 
-  /** @internal Set the value and draw the field, or do nothing of that if it cannot be drawn. */
-  protected write(
+  /** @internal Get what sets the value and draws the field. If it cannot be drawn, there is an error before that. */
+  protected prepareWrite(
     value: PdfValue | undefined,
     content: (frame: Frame, widget: PdfDict) => Drawing,
-  ) {
-    this.draw(content, {
+  ): () => void {
+    return this.prepareDrawing(content, {
       change: () => {
         this.dict.set("V", value);
         // The same text with its formatting, which viewers would go on to show
@@ -299,11 +299,11 @@ export abstract class PdfField {
     });
   }
 
-  /** @internal Change something and draw the field, or do nothing of that if it cannot be drawn. */
-  protected draw(
+  /** @internal Get what changes something and draws the field. */
+  protected prepareDrawing(
     content: (frame: Frame, widget: PdfDict) => Drawing,
     { change, widgets = this.node.widgets }: { change?: () => void; widgets?: readonly PdfDict[] },
-  ) {
+  ): () => void {
     const { context } = this.form.objects;
     const drawings = widgets.map(widget => {
       const frame = readFrame(widget);
@@ -311,17 +311,19 @@ export abstract class PdfField {
       return { widget, frame, content: content(frame, widget) };
     });
 
-    this.form.change();
-    change?.();
+    return () => {
+      this.form.change();
+      change?.();
 
-    for (const { widget, frame, content } of drawings) {
-      setContent(context, widget, frame, content, !this.form.isOutdated);
-    }
+      for (const { widget, frame, content } of drawings) {
+        setContent(context, widget, frame, content, !this.form.isOutdated);
+      }
+    };
   }
 
   /**
-   * @internal Whether viewers show the text that it has in letters that no font here has. What was read can be written
-   * back, and drawing it again would lose them.
+   * @internal Whether viewers show the text that it has with a formatting, or in letters that no font here has. What was
+   * read can be written back, and drawing it again would lose that.
    */
   protected isOnlyInFile(text: string): boolean {
     const { widgets } = this.node;
@@ -329,7 +331,8 @@ export abstract class PdfField {
     return (
       widgets.length > 0 &&
       widgets.every(widget => widget.dict("AP")) &&
-      widgets.some(widget => !canWrite(this.lookFor(text, widget).fonts, text))
+      (this.entry("RV") !== undefined ||
+        widgets.some(widget => !canWrite(this.lookFor(text, widget).fonts, text)))
     );
   }
 

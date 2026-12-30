@@ -40,15 +40,16 @@ still change, and this says what you have to change then.
   `layer` of `drawGroup()` is a `PdfLayer`. A stamp or a page looked right there as well.
 - If a bookmark or a link has both a `url` and a `page`, it leads nowhere, and Kradat tells you. It was one of them. With both a `fit`
   and a `zoom`, neither counts.
-- `findText()` finds more: words that go on in the next line, with and without a hyphen, in Thai, Chinese, Japanese and Korean, and
-  addresses that are longer than their line. So `redact()` with what it gives takes more out, which was left before.
+- `findText()` finds more: words that go on in the next line behind a hyphen, also with a regular expression, addresses that go on
+  behind a sign, and words in Thai, Chinese, Japanese and Korean. So `redact()` with what it gives takes more out, which was left
+  before.
 - A text where a number, `true` or `false` belongs does not count, and Kradat tells you. `visible: "false"` was visible, and
   `width: "20"` made a wrong file. The same goes for `NaN` as a number, and a cell of a table does not say "NaN" anymore.
 - `addMarkup()`, `addLink()` and `extractTextIn()` do not take what `findText()` has found on another page: that is an error, also in
   production. They took the same place on the wrong page.
 - `fillForm()` fills in nothing if one of the values cannot be. The fields before it were filled in.
-- A text box shows its new text if you set its `contents`, as people see it then in all viewers. If no font has the letters, it
-  keeps the old one. The file only had the new text, and viewers went on to show the old one.
+- A text box shows its new text if you set its `contents`, as people see it then in all viewers. The file only had the new
+  text, and viewers went on to show the old one.
 
 ### New
 
@@ -69,13 +70,15 @@ still change, and this says what you have to change then.
   - a `layer` that is none, such as a stamp: everyone could see what should be hidden
   - `setLinkTarget()` for what is no link, and a place of a bookmark without its `page`
   - the size of a signature field that is not in the options, where it belongs: nobody could see the field
-  - a plugin without `await`, a function that makes one but was not called, and plugins that are not in a list
+  - a plugin without `await`, a function that makes one but was not called, plugins that are not in a list, and those that are
+    `async` where they cannot be
   - a signature that goes with its page or its form, as in `removePage()`, `flattenPdf()` and `redact()`
   - a `transform` that is no `Matrix`, a `maxLength` that is no length, and `comb` for a field with several lines
   - changes to a field, a bookmark, a comment, a layer or a page that was removed
   - `savePdf()` if it breaks the signatures of the document, because all of it is written anew
-  - links that lead to a page that is left out by `extractPages()` or `addPagesFrom()`
-  - form fields and comments that `drawPage()` leaves out
+  - links that lead to a page that is left out by `extractPages()` or `addPagesFrom()`, and attachments and signatures that do not
+    come along
+  - form fields, comments and links that `drawPage()` leaves out
   - keywords with a comma, which are several ones in the file, and places that files cannot say for pages that are turned
 - Apps with `exactOptionalPropertyTypes`, but without `skipLibCheck`, do not get errors in the types of Kradat anymore.
 - `fillForm()` with `FormData`, a `Map` or a list did nothing. It is an error now that says what to do.
@@ -83,7 +86,7 @@ still change, and this says what you have to change then.
 - A text box that you add without a size grows with its text. It could be too small for the end of it, and then viewers do not show it.
 - What was read can be written back, and changes nothing. `fillForm(pdf, getFormValues(pdf))` was an error for values that are none
   of the options, longer than the field allows, or in letters that no font has. For a text box, `box.contents = box.contents` lost its
-  look, and `setXmpProperties()` lost the history of a file.
+  look, and `setXmpProperties()` lost the history of a file. It also leaves a value as it is with `undefined` now, as `fillForm()` does.
 - Parts of XMP metadata that are written as attributes, as Adobe does it, are not taken for empty texts, and addresses in
   `rdf:resource` are found.
 - If you change where a link leads to, screen readers do not say the old address anymore.

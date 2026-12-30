@@ -220,6 +220,14 @@ export class PluginSet {
       owners = file
         ? makers.map(plugin => {
             const shaper = plugin.createShaper!(file);
+
+            if (typeof Object(shaper).shape !== "function") {
+              throw new PdfError(
+                "invalid-use",
+                `The createShaper() of the plugin ${plugin.name} has to give an object with shape()${isPromise(shaper) ? ", and cannot be async" : ""}`,
+              );
+            }
+
             const shape: TextShaper["shape"] = (...given) =>
               listOf(shaper.shape(...given), plugin.name, "glyphs");
 
@@ -235,7 +243,17 @@ export class PluginSet {
   /** Decode an image, or give undefined if no plugin can. */
   decodeImage(file: Uint8Array): DecodedImage | undefined {
     for (const { name, imageDecoder } of this.plugins) {
-      if (imageDecoder?.canDecode(file)) {
+      const canDecode: unknown = imageDecoder?.canDecode(file);
+
+      // It would count as yes for every image
+      if (isPromise(canDecode)) {
+        throw new PdfError(
+          "invalid-use",
+          `The canDecode() of the plugin ${name} cannot be async: it has to say at once if it knows an image`,
+        );
+      }
+
+      if (imageDecoder && canDecode) {
         return decodeWith(name, () => imageDecoder.decode(file));
       }
     }

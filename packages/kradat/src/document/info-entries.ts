@@ -53,12 +53,19 @@ export const getXmpProperties = (pdf: PdfDocument, namespace: string): Record<st
 
 /** Set some of the properties of a standard. Others that it has stay as they are. */
 export function setXmpProperties(pdf: PdfDocument, properties: PropertySet): void {
-  const { namespace, prefix, description, values } = properties;
+  const { namespace, prefix, description, values: given } = properties;
 
   needKind(namespace, "text", "namespace of properties");
   needKind(prefix, "text", "prefix of properties");
   needKind(description, "text", "description of properties");
-  needKind(values, "object", "values of properties");
+  needKind(given, "object", "values of properties");
+
+  // As in `fillForm()`: what is not given stays as it is
+  const values = Object.fromEntries(
+    Object.entries(given).flatMap(([name, value]) =>
+      value === undefined ? [] : [[name, value] as const],
+    ),
+  );
 
   for (const [name, value] of Object.entries(values)) {
     const texts: readonly unknown[] = Array.isArray(value) ? value : [value];
@@ -81,5 +88,5 @@ export function setXmpProperties(pdf: PdfDocument, properties: PropertySet): voi
     );
   }
 
-  pdf.info.changeXmp(xmp => xmp.setAll(properties));
+  pdf.info.changeXmp(xmp => xmp.setAll({ namespace, prefix, description, values }));
 }

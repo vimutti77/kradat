@@ -52,8 +52,11 @@ export interface PropertySet {
   prefix: string;
   /** What they are for. PDF/A asks for it */
   description: string;
-  /** The properties by their names, such as `{ DocumentType: "INVOICE" }`. Each is a text, or a list of texts */
-  values: Readonly<Record<string, XmpValue>>;
+  /**
+   * The properties by their names, such as `{ DocumentType: "INVOICE" }`. Each is a text, or a list of texts. What is
+   * `undefined` stays as it is
+   */
+  values: Readonly<Record<string, XmpValue | undefined>>;
 }
 
 /** The namespaces that are declared on an element, by prefix */
@@ -92,7 +95,7 @@ interface Content {
   /** What PDF/A calls it (ISO 19005-3, 6.6.2.3.3) */
   type?: "Text" | "seq Text" | "bag Text" | "Lang Alt";
   value?: XmpValue;
-  /** Whether the file says more, which would be gone: the same text in other languages, or that it is an address */
+  /** Whether the file says more, which would be gone: its language, the same in others, or that it is an address */
   hasMore?: boolean;
 }
 
@@ -121,6 +124,9 @@ function simpleText(node: XmlElement, scope: Scope): string | undefined {
 const linkIn = ({ attributes }: XmlElement, scope: Scope): string | undefined =>
   [...attributes].find(([name]) => isNamed(name, scope, "rdf:resource"))?.[1];
 
+const saysMore = (node: XmlElement, scope: Scope): boolean =>
+  linkIn(node, scope) !== undefined || node.attributes.has("xml:lang");
+
 /** What an element says: a text, or a list, or a text in several languages. */
 function contentOf(property: XmlElement, scope: Scope): Content {
   const [list, ...others] = elementsIn(property);
@@ -130,7 +136,7 @@ function contentOf(property: XmlElement, scope: Scope): Content {
 
     return text === undefined
       ? {}
-      : { type: "Text", value: text.trim(), hasMore: linkIn(property, scope) !== undefined };
+      : { type: "Text", value: text.trim(), hasMore: saysMore(property, scope) };
   }
 
   const inner = scopeOf(list, scope);
@@ -154,7 +160,7 @@ function contentOf(property: XmlElement, scope: Scope): Content {
   return {
     type: kind === "Seq" ? "seq Text" : "bag Text",
     value: texts,
-    hasMore: items.some(item => linkIn(item, scopeOf(item, inner)) !== undefined),
+    hasMore: items.some(item => saysMore(item, scopeOf(item, inner))),
   };
 }
 
@@ -343,7 +349,8 @@ export class Xmp {
   }
 
   /** Set some properties of a namespace, and say in the file what they are. */
-  setAll({ namespace, prefix, description, values }: PropertySet): void {
+  setAll(set: PropertySet & { values: Readonly<Record<string, XmpValue>> }): void {
+    const { namespace, prefix, description, values } = set;
     const before = this.contentsIn(namespace);
 
     for (const [name, value] of Object.entries(values)) {

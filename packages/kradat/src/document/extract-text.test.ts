@@ -973,10 +973,7 @@ describe("find()", () => {
       expect(countIn(["중구 서울특", "별시 종로"], "서울특별시")).toEqual([1]);
     });
 
-    it("finds what is longer than its line, and has a line for itself", () => {
-      const address = ["see", "example.com/a/very/lo", "ng/path for more"];
-
-      expect(countIn(address, "example.com/a/very/long/path")).toEqual([1]);
+    it("finds addresses that go on behind a sign", () => {
       expect(countIn(["see example.com/a/", "very/long"], "example.com/a/very/long")).toEqual([1]);
     });
 
@@ -984,6 +981,54 @@ describe("find()", () => {
       expect(countIn(["in the", "rapist"], "therapist", "the rapist")).toEqual([0, 1]);
       expect(countIn(["a well-", "known fact"], "known", "well known")).toEqual([1, 0]);
       expect(countIn(["Costs 3.", "50 came"], "3.50", "3. 50")).toEqual([0, 1]);
+      // Such as the numbers beside a chart, and the cells of a table
+      expect(
+        countIn(["20", "0", "Off", "Ice", "at 10:", "30 men"], "200", "office", "10:30"),
+      ).toEqual([0, 0, 0]);
+    });
+
+    // It cannot say that itself, so `redact()` left what the text for it would have taken out
+    it("finds them with a regular expression, too", () => {
+      const found = (lines: readonly string[], query: RegExp) =>
+        findText(linesOf(...lines), query).map(({ text }) => text);
+      const lines = ["Her id is 123-45-", "6789 or 987-65-4321, by", "Anna Muster-", "frau."];
+
+      expect(found(lines, /\d{3}-\d{2}-\d{4}/)).toEqual(["123-45-\n6789", "987-65-4321"]);
+      expect(found(lines, /anna musterfrau/i)).toEqual(["Anna Muster-\nfrau"]);
+      expect(found(["ไป กรุง", "เทพ นะ"], /กรุงเทพ/)).toEqual(["กรุง\nเทพ"]);
+      // It goes on where only the line has ended it
+      expect(found(["to anna@exam-", "ple.com now"], /\S+@\S+/)).toEqual(["anna@exam-\nple.com"]);
+      expect(found(["one two-", "three four"], /\S+/)).toEqual(["one", "two-\nthree", "four"]);
+    });
+
+    it("finds the same as before with an expression that has found something there", () => {
+      const found = (lines: readonly string[], query: RegExp) =>
+        findText(linesOf(...lines), query).map(({ text }) => text);
+
+      expect(found(["a well-", "known fact"], /\w+/)).toEqual(["a", "well", "known", "fact"]);
+      expect(found(["a well-", "known fact"], /-$/m)).toEqual(["-"]);
+      expect(found(["a well-", "known fact"], /-\n/)).toHaveLength(1);
+      // Two lines of a form in Thai are not one word
+      expect(found(["ชื่อ มะลิ", "ที่อยู่ ตรัง"], /[ก-๙]+/)).toEqual([
+        "ชื่อ",
+        "มะลิ",
+        "ที่อยู่",
+        "ตรัง",
+      ]);
+      expect(found(["20", "0"], /\d+/)).toEqual(["20", "0"]);
+    });
+
+    it("can be a very long text", () => {
+      const words = "lorem ipsum ".repeat(1000).trim();
+      const pdf = createPdf();
+
+      drawText(
+        addPage(pdf, { size: { width: 600, height: 3000 } }),
+        { text: words, x: 0, y: 0 },
+        { width: 600 },
+      );
+      // A regular expression of it was too large for Node.js
+      expect(findText(pdf, words)).toHaveLength(1);
     });
 
     it("leaves nothing of them in the document", () => {

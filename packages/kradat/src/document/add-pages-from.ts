@@ -82,9 +82,16 @@ export interface Lost {
   uncalculated: string[];
   /** How many links lead to pages that did not come along */
   links: number;
+  /** Whether there are attachments, which belong to all pages together */
+  hasFiles: boolean;
+  /** Whether somebody has signed a document that the pages come from */
+  isSigned: boolean;
 }
 
-export const nothingLost = (): Lost => ({ untagged: [], uncalculated: [], links: 0 });
+export const nothingLost = (): Lost => ({
+  ...{ untagged: [], uncalculated: [], links: 0 },
+  ...{ hasFiles: false, isSigned: false },
+});
 
 /**
  * @param lost Gets what this copy adds to it
@@ -106,7 +113,7 @@ export function copyPages(
 
   // From before, because a document can also get its own pages once more
   const labels = list.numbers.with(source.list.numbers, places, at, options.continuePageLabels);
-  const { uncalculated, links, ...added } = copyAll(
+  const { uncalculated, links, hasFiles, ...added } = copyAll(
     source,
     target,
     context.copierFrom(source.context),
@@ -119,6 +126,8 @@ export function copyPages(
   list.numbers.all = labels;
   lost.uncalculated.push(...uncalculated);
   lost.links += links;
+  lost.hasFiles ||= hasFiles;
+  lost.isSigned ||= source.isSigned;
 
   if (target.tagged && !source.tagged) {
     // Nobody misses anything on an empty page
@@ -132,7 +141,9 @@ export function copyPages(
   return added;
 }
 
-export function warnOfLost(pdf: PdfDocument, { untagged, uncalculated, links }: Lost): void {
+export function warnOfLost(pdf: PdfDocument, lost: Lost): void {
+  const { untagged, uncalculated, links, hasFiles, isSigned } = lost;
+
   if (untagged.length > 0) {
     const [have, them] = untagged.length === 1 ? ["has", "it"] : ["have", "them"];
 
@@ -170,6 +181,20 @@ export function warnOfLost(pdf: PdfDocument, { untagged, uncalculated, links }: 
       ),
       ["links without a page"],
     );
+  }
+
+  if (hasFiles) {
+    const message =
+      "Attachments only come along if all pages do. To have them anyway, give those of getAttachments() to addAttachment()";
+
+    pdf.context.warn(new PdfError("invalid-use", message), [message]);
+  }
+
+  if (isSigned) {
+    const message =
+      "Signatures do not come along with pages, because they are only valid in the document that was signed";
+
+    pdf.context.warn(new PdfError("invalid-use", message), [message]);
   }
 }
 
@@ -220,7 +245,7 @@ function copyAll(
   target: PdfDocument,
   copier: ObjectCopier,
   options: AddPagesFromOptions & { places: readonly number[]; at: number; names: NamesForCopies },
-): AddedPages & Pick<Lost, "uncalculated" | "links"> {
+): AddedPages & Pick<Lost, "uncalculated" | "links" | "hasFiles"> {
   const { places: numbers, at, names } = options;
   const { context, list } = target;
   const form = formOf(context);
@@ -304,6 +329,7 @@ function copyAll(
   return {
     ...{ pages, renamedAttachments, renamedFields, uncalculated },
     links: isComplete ? 0 : countLostLinks(copiedPages),
+    hasFiles: !isComplete && getAttachments(source).length > 0,
   };
 }
 

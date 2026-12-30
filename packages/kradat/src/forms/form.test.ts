@@ -342,6 +342,29 @@ describe("filling in text", () => {
     expect(() => fillForm(pdf, { d: "1" })).toThrow('The field "d" cannot have a value');
   });
 
+  // The letters were only looked at when a field was drawn, and those before it had their new values then
+  it("fills in nothing if the caller stops at letters without a font", () => {
+    const pdf = withFields(["a", "b", "c"].map(name => `/T(${name})/FT/Tx/V(old)${WIDGET}`));
+
+    expect(() => fillForm(pdf, { a: "one", b: "ไทย", c: "3" })).toThrow("no glyph");
+    expect(getFormValues(pdf)).toEqual({ a: "old", b: "old", c: "old" });
+    expect(contentOf(pdf, "a")).toBe("");
+  });
+
+  // Whoever copied all values lost what was bold
+  it("keeps the formatting of a text that stays the same", () => {
+    const pdf = withFields(
+      [`/T(a)/FT/Tx/Ff 33554432/V(old)/RV(<b>old</b>)${WIDGET}/AP<</N 5 0 R>>`],
+      { objects: { 5: streamSource("0 0 1 1 re f", "/Subtype/Form/BBox[0 0 100 20]") } },
+    );
+
+    fillForm(pdf, getFormValues(pdf));
+    expect(getTextField(pdf, "a").dict.text("RV")).toBe("<b>old</b>");
+    expect(contentOf(pdf, "a")).toBe("0 0 1 1 re f");
+    fillForm(pdf, { a: "new" });
+    expect(getTextField(pdf, "a").dict.has("RV")).toBe(false);
+  });
+
   it("does not take what only looks like an object with values", () => {
     const pdf = withFields([`/T(a)/FT/Tx${WIDGET}`]);
     const data = new FormData();

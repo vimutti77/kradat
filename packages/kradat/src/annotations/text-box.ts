@@ -1,6 +1,7 @@
 /** Text boxes of which the file does not say how they look (ISO 32000-1, 12.5.6.6). */
 
 import type { DocumentContext } from "../document/context";
+import { ExistingFont } from "../fonts/existing-font";
 import type { Font } from "../fonts/font";
 import type { Canvas } from "../graphics/canvas";
 import { type Color, colorFrom } from "../graphics/color";
@@ -12,7 +13,7 @@ import { readContent } from "../graphics/read-content";
 import { layOut, type TextLayout } from "../graphics/text-layout";
 import { PdfError } from "../syntax/errors";
 import { decodeStream } from "../syntax/filters";
-import { PdfDict, PdfName, type PdfStream, PdfString } from "../syntax/values";
+import { PdfDict, PdfName, PdfRef, type PdfStream, PdfString } from "../syntax/values";
 import type { PdfAnnotation } from "./annotation";
 import { newAppearance } from "./appearance";
 import { readDefaultAppearance } from "./default-appearance";
@@ -26,15 +27,14 @@ const USUAL_SIZE = 12;
  * Get what draws a text box as viewers do it: the text in one look, also if the file has another
  * one for some words of it. Undefined if its text needs letters that no font here has.
  *
- * @param before How it looked with another text, if that says more than the rest of the file
- * @param tellCut Called if viewers cut off the end of the text
+ * @param before How it looked before somebody gave it this text. Then it is drawn in any case, and what is not as it
+ *   should be is told, as for all texts that somebody writes
  */
 export function textBoxOf(
   dict: PdfDict,
   toPage: Matrix,
   context: DocumentContext,
-  before: Shown = NOTHING_SHOWN,
-  tellCut?: () => void,
+  before?: Shown,
 ): ((canvas: Canvas) => void) | undefined {
   const box = innerBoxOf(dict);
 
@@ -48,15 +48,15 @@ export function textBoxOf(
   const { strokeWidth, dash } = lookOf(dict, 1);
   const { font, size, color } = readDefaultAppearance(dict.string("DA"));
   const fill = colorFrom(dict.numbers("C"));
-  const stroke = before.stroke ?? color;
+  const stroke = before?.stroke ?? color;
   const line = strokeWidth > 0 ? { stroke, strokeWidth, dash } : undefined;
   const text = (dict.text("Contents") ?? "").replace(/\r\n?/g, "\n");
   // As in form fields, where Acrobat has it like that
   const side = 2 * Math.max(1, strokeWidth);
   const form = context.objects.trailer.dict("Root")?.dict("AcroForm");
   const named = fontNamed(font, [form?.dict("DR")], context);
-  const own = canWrite(before.fonts, text) ? before.fonts : named ? [named] : [];
-  const layout = tryToLayOut(() =>
+  const own = before && canWrite(before.fonts, text) ? before.fonts : named ? [named] : [];
+  const lay = () =>
     layOut(
       text,
       {
@@ -67,8 +67,15 @@ export function textBoxOf(
         width: Math.max(1, width - 2 * side),
       },
       context,
-    ),
-  );
+    );
+  const layout = before ? lay() : tryToLayOut(lay);
+
+  if (before && before.fonts.length > 0 && own !== before.fonts && layout?.missing.length === 0) {
+    tell(
+      context,
+      "A text box has another font now, because the one in the file does not have all letters for it",
+    );
+  }
 
   return (
     layout &&
@@ -97,8 +104,8 @@ export function textBoxOf(
         const clip = { x: 0, y: 0, width, height };
         const isCut = layout.height > height - 2 * side;
 
-        if (isCut) {
-          tellCut?.();
+        if (isCut && before) {
+          tellTooSmall(context);
         }
 
         // Viewers cut off what has no place
@@ -115,65 +122,87 @@ interface Shown {
   readonly fonts: readonly Font[];
   /** Of the line around it */
   readonly stroke?: Color;
-  /** How many different looks its words have */
-  readonly looks: number;
+  /** Whether some of its words look different from others */
+  readonly hasLooks: boolean;
 }
 
-const NOTHING_SHOWN: Shown = { fonts: [], looks: 0 };
-
-/** Drawings can be in each other, and in damaged files also in themselves */
-const MAX_DEPTH = 5;
+/** What was drawn here, by its place in the file. The drawing itself is only written when the document is saved */
+const drawn = new WeakMap<PdfRef, Shown>();
 
 /** What else than `/DA` a text box needs to look as before: `/DA` has no color for the line, and often another font. */
-function shownIn(look: PdfStream | undefined, context: DocumentContext): Shown {
+function shownIn(look: PdfStream | undefined, text: string, context: DocumentContext): Shown {
   const fonts = new Set<Font>();
   const looks = new Set<string>();
+  // Damaged files can have drawings that contain themselves, and nothing new is in the second one
+  const seen = new Set<PdfStream>();
   let stroke: Color | undefined;
 
-  const read = (drawing: PdfStream, depth: number): void => {
-    let [font, fill] = ["", ""];
-    let line: Color | undefined = "#000";
+  const read = (drawing: PdfStream): void => {
+    seen.add(drawing);
+
+    let state: { font?: Font; size: string; fill: string; line?: Color } = {
+      ...{ size: "", fill: "0,0,0", line: "#000" },
+    };
+    const outer: Array<typeof state> = [];
 
     readContent(decodeStream(drawing).data, (operator, operands) => {
       const [first] = operands;
       const numbers = operands.filter(operand => typeof operand === "number");
 
-      if (operator === "Tf" && first instanceof PdfName) {
-        const found = fontNamed(first.text, [drawing.dict], context);
+      if (operator === "q") {
+        outer.push(state);
+      } else if (operator === "Q") {
+        state = outer.pop() ?? state;
+      } else if (operator === "Tf" && first instanceof PdfName) {
+        const font = fontNamed(first.text, [drawing.dict], context);
 
-        font = `${first.text} ${numbers.join()}`;
-
-        if (found) {
-          fonts.add(found);
-        }
+        state = { ...state, font, size: numbers.join() };
       } else if (["Tj", "TJ", "'", '"'].includes(operator)) {
-        looks.add(`${font} ${fill}`);
-      } else if (["g", "rg", "k", "sc", "scn"].includes(operator)) {
-        fill = numbers.join();
+        looks.add(`${state.size} ${state.fill}`);
+
+        if (state.font) {
+          fonts.add(state.font);
+        }
+      } else if (operator === "g") {
+        // The same as with three numbers
+        state = { ...state, fill: [...numbers, ...numbers, ...numbers].join() };
+      } else if (["rg", "k", "sc", "scn"].includes(operator)) {
+        state = { ...state, fill: numbers.join() };
       } else if (["G", "RG", "K"].includes(operator)) {
-        line = colorFrom(numbers);
+        state = { ...state, line: colorFrom(numbers) };
       } else if (["CS", "SC", "SCN"].includes(operator)) {
         // Such as a gradient
-        line = undefined;
+        state = { ...state, line: undefined };
       } else if (["S", "s", "B", "B*", "b", "b*"].includes(operator)) {
         // Later ones can be below words
-        stroke ??= looks.size === 0 ? line : undefined;
-      } else if (operator === "Do" && first instanceof PdfName && depth < MAX_DEPTH) {
+        stroke ??= looks.size === 0 ? state.line : undefined;
+      } else if (operator === "Do" && first instanceof PdfName) {
         const inner = drawing.dict.dict("Resources")?.dict("XObject")?.stream(first.text);
 
-        if (inner?.dict.name("Subtype") === "Form") {
-          read(inner, depth + 1);
+        if (inner?.dict.name("Subtype") === "Form" && !seen.has(inner)) {
+          read(inner);
         }
       }
     });
   };
 
   if (look) {
-    read(look, 0);
+    read(look);
   }
 
-  return { fonts: [...fonts], stroke, looks: looks.size };
+  const all = [...fonts];
+  const isChosen = all.some((_, i) => i > 0 && !isNeeded(all.slice(0, i), text));
+
+  return { fonts: isChosen ? all.slice(0, 1) : all, stroke, hasLooks: isChosen || looks.size > 1 };
 }
+
+/**
+ * Whether a text needs one more font, because those before it do not have all of its letters. Nobody can say that of
+ * fonts of which the file has only a part.
+ */
+const isNeeded = (before: readonly Font[], text: string): boolean =>
+  !before.some(({ file }) => file instanceof ExistingFont && file.isSubset) &&
+  !canWrite(before, text);
 
 const tell = (context: DocumentContext, message: string): void =>
   context.warn(new PdfError("invalid-use", message), [message]);
@@ -188,33 +217,32 @@ export const tellOneLook = (context: DocumentContext): void =>
     "All words of a text box have the same look now, because nobody can say which of the new ones had another one",
   );
 
-/** Draw a text box with another text, in the look that the file says. False if it needs letters that no font here has. */
-export function redrawTextBox({ page, dict, opacity, box }: PdfAnnotation, text: string): boolean {
+/** Draw a text box with another text, in the look that the file says. */
+export function redrawTextBox({ page, dict, opacity, box }: PdfAnnotation, text: string): void {
   const { context, matrix } = page;
   const toLook = matrix.inverse?.andThen(Matrix.translate(-box.x, -box.y));
   const changed = dict.clone().set("Contents", PdfString.ofText(text));
-  const before = shownIn(dict.dict("AP")?.stream("N"), context);
-  const draw = toLook && textBoxOf(changed, toLook, context, before, () => tellTooSmall(context));
+  const look = dict.dict("AP");
+  const ref = look?.raw("N");
+  const before =
+    (ref instanceof PdfRef ? drawn.get(ref) : undefined) ??
+    shownIn(look?.stream("N"), dict.text("Contents") ?? "", context);
+  const draw = toLook && textBoxOf(changed, toLook, context, before);
 
   if (!draw) {
-    return false;
+    // Nobody can see anything on a page like that
+    return;
   }
 
-  if (before.looks > 1) {
+  const next = newAppearance(context, box, matrix);
+
+  drawGroup(next, { opacity }, draw);
+  dict.set("AP", new PdfDict({ N: next.ref }));
+  drawn.set(next.ref, { ...before, hasLooks: false });
+
+  if (before.hasLooks) {
     tellOneLook(context);
-  } else if (before.fonts.length > 0 && !canWrite(before.fonts, text)) {
-    tell(
-      context,
-      "A text box has another font now, because the one in the file does not have all letters for it",
-    );
   }
-
-  const look = newAppearance(context, box, matrix);
-
-  drawGroup(look, { opacity }, draw);
-  dict.set("AP", new PdfDict({ N: look.ref }));
-
-  return true;
 }
 
 /** Lay out a text, if there are fonts for all of its letters. */

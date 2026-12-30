@@ -47,7 +47,7 @@ export type AnnotationType =
   | (string & Record<never, never>);
 
 /** Draws a text box with another text. Gives false if there are no letters for it */
-export type RedrawTextBox = (annotation: PdfAnnotation, text: string) => boolean;
+export type RedrawTextBox = (annotation: PdfAnnotation, text: string) => void;
 
 /**
  * Something on top of a page that is not a part of it, such as a link or a comment. Get them with
@@ -129,17 +129,9 @@ export class PdfAnnotation {
       return;
     }
 
-    const redraw = this.redraw ?? context.redrawTextBox;
-
-    // Its text is on the page as well
-    if (this.type === "FreeText" && redraw?.(this, value ?? "") === false) {
-      reportValue(
-        context,
-        "No font of the document has all letters for the text box. Remove it, and add another one with a font",
-        ". It stays as it was",
-      );
-
-      return;
+    // Its text is on the page as well. This is first, so that nothing changes if there is an error
+    if (this.type === "FreeText") {
+      (this.redraw ?? context.redrawTextBox)?.(this, value ?? "");
     }
 
     this.dict.set("Contents", value === undefined ? undefined : PdfString.ofText(value));

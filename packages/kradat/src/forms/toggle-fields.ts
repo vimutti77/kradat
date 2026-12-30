@@ -211,8 +211,9 @@ export class PdfCheckbox extends ToggleField {
 
     const [widget = this.dict] = this.node.widgets;
 
+    this.checkThere();
+
     return () => {
-      this.checkThere();
       this.setState(isOn ? this.stateOf(widget) : undefined);
     };
   }
@@ -269,8 +270,9 @@ export class PdfRadioGroup extends ToggleField {
           ? this.state
           : this.stateOf(this.buttonFor(value));
 
+    this.checkThere();
+
     return () => {
-      this.checkThere();
       this.setState(state);
     };
   }

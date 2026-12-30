@@ -274,8 +274,6 @@ export function addTextBoxAnnotation(
     draw(look, layout, opacity);
     dict.set("AP", new PdfDict({ N: look.ref }));
     dict.set("Rect", boxToArray(page.matrix.applyToBox({ x: box.x, y: box.y, ...size })));
-
-    return true;
   };
 
   return annotation;
