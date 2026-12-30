@@ -13,6 +13,7 @@ import {
   PdfString,
   type PdfValue,
 } from "kradat";
+import { needWord } from "kradat/internal";
 
 import { fitsKey } from "./algorithms";
 import { Asn1, concat, sameBytes } from "./asn1";
@@ -122,6 +123,12 @@ export interface SignatureCheck extends TimestampCheck {
   signedFile: Uint8Array<ArrayBuffer>;
 }
 
+const WAYS: Record<NonNullable<CheckOptions["checkRevocation"]>, true> = {
+  online: true,
+  offline: true,
+  none: true,
+};
+
 /** `/P` in who certifies a document (Table 254) */
 const ALLOWED_CHANGES: readonly (AllowedChanges | undefined)[] = [
   undefined,
@@ -166,6 +173,10 @@ export async function examine(
   options: CheckOptions,
   found?: Map<Certificate, Evidence>,
 ): Promise<SignatureCheck[]> {
+  if (options.checkRevocation !== undefined) {
+    needWord(WAYS, options.checkRevocation, "`checkRevocation` of signatures");
+  }
+
   // A copy, because the caller could change the array while this is waiting
   const bytes = new Uint8Array(file);
   const pdf = loadPdf(bytes, options);

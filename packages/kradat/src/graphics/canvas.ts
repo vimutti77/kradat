@@ -12,7 +12,7 @@ import type { PdfTag, TaggedContent, TaggedOptions } from "./tags";
 export interface DrawOptions extends TaggedOptions {
   /** From 0 for invisible to 1. Defaults to 1 */
   opacity?: number;
-  /** How colors mix with what is behind them, as in CSS. Defaults to `normal` */
+  /** How colors mix with what is behind them, as in CSS. Defaults to `Normal` */
   blend?: BlendMode;
   /** Degrees to turn it by, clockwise, around its `x` and `y`. Defaults to 0 */
   rotate?: number;

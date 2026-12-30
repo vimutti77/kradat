@@ -1,6 +1,7 @@
 /** The cells of a table: which columns and rows they take, how they look, and how much space they need. */
 
-import { type PdfError, type Reporter, reportValue } from "../syntax/errors";
+import { fontsFrom } from "../fonts/font";
+import { type PdfError, type Reporter, reportValue, wordOf, type Words } from "../syntax/errors";
 import type { Canvas } from "./canvas";
 import { type Color, colorOf } from "./color";
 import { type Gradient, isGradient } from "./gradient";
@@ -54,6 +55,12 @@ const TRIAL_WIDTH = 72;
 
 /** Numbers are rounded, and that must not divide a line or a row */
 export const TOLERANCE = 0.01;
+
+const VERTICAL_ALIGNS: Words<NonNullable<CellStyle["verticalAlign"]>> = {
+  top: true,
+  middle: true,
+  bottom: true,
+};
 
 const NOBODY: Reporter = { report: () => undefined };
 
@@ -460,9 +467,21 @@ export class Cells {
     const { color, fill, minHeight } = style;
     const colorFor = (color: Color | Gradient | undefined) =>
       color && !isGradient(color) ? colorOf(color, reporter) : color;
+    const verticalAlign = wordOf(
+      VERTICAL_ALIGNS,
+      style.verticalAlign,
+      "verticalAlign of a cell",
+      reporter,
+    );
+    const fonts = fontsFrom(style.font, reporter);
+    const valid = {
+      ...{ ...style, color: colorFor(color), fill: colorFor(fill), verticalAlign },
+      // Without one, the head has another font than the rows
+      font: fonts.length > 0 ? fonts : undefined,
+    };
 
     if (minHeight === undefined || (minHeight >= 0 && minHeight < Infinity)) {
-      return { ...style, color: colorFor(color), fill: colorFor(fill) };
+      return valid;
     }
 
     reportValue(
@@ -471,7 +490,7 @@ export class Cells {
       ". It is as high as its cells need",
     );
 
-    return { ...style, color: colorFor(color), fill: colorFor(fill), minHeight: undefined };
+    return { ...valid, minHeight: undefined };
   }
 
   private contentOf(cell: TableCell, reporter: Reporter): TextContent {

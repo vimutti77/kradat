@@ -1330,18 +1330,39 @@ describe("Pages with parts that are taken out", () => {
     expect(pdf.pages.map(page => readText(page).text)).toEqual(["One", "", "Three  and"]);
   });
 
-  it("are not at places that cannot be", () => {
+  // It was only a warning, and the text stayed in a file that was believed to be without it
+  it("stay as they are if one place cannot be, also in production", () => {
+    const { NODE_ENV } = process.env;
     const messages: string[] = [];
     const pdf = load(TEXT, "", {}, { onError: ({ message }) => messages.push(message) });
+    const [page] = pdf.pages;
     const area = { x: Number.NaN, y: 0, width: 10, height: 10 };
+    const right = at(44, 40, 18, 20);
+    const before = contentOf(pdf);
 
-    redact(pdf.pages[0], area);
-    expect(pdf.canSaveIncrementally).toBe(true);
-    // The others are
-    redact(pdf.pages[0], [area, at(44, 40, 18, 20)], { fill: false });
-    expect(contentOf(pdf)).toBe("BT /F 10 Tf 20 50 Td [(One )-1800] TJ ET");
-    expect(messages).toHaveLength(2);
-    expect(code(() => redact(load(TEXT).pages[0], area))).toBe("invalid-use");
+    process.env.NODE_ENV = "production";
+
+    try {
+      for (const wrong of [
+        () => redact(page, area),
+        () => redact(page, [right, area]),
+        // Those of other pages come first
+        () =>
+          redact([
+            { page, ...right },
+            { page: addPage(pdf), ...area },
+          ]),
+      ]) {
+        expect(code(wrong)).toBe("invalid-use");
+        expect(contentOf(pdf)).toBe(before);
+        expect(pdf.canSaveIncrementally).toBe(true);
+      }
+    } finally {
+      process.env.NODE_ENV = NODE_ENV;
+    }
+
+    // Nobody can decide to go on
+    expect(messages).toEqual([]);
   });
 
   it("have to be written anew", () => {

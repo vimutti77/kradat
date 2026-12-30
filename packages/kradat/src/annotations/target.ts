@@ -1,10 +1,10 @@
 /** What bookmarks and links lead to: a place, or a web address (ISO 32000-1, 12.3.2 and 12.6). */
 
 import type { PdfPage } from "../document/page";
-import { PdfError, type Reporter, reportValue } from "../syntax/errors";
+import { PdfError, type Reporter, reportValue, wordOf } from "../syntax/errors";
 import type { ObjectStore } from "../syntax/store";
 import { PdfDict, PdfName, PdfString, type PdfValue } from "../syntax/values";
-import { type Destination, readDestination, writeDestination } from "./destination";
+import { type Destination, FITS, readDestination, writeDestination } from "./destination";
 
 /** What targets need to know of their document */
 interface Context extends Reporter {
@@ -49,13 +49,13 @@ export function setTarget(dict: PdfDict, target: LinkTarget, context: Context): 
   }
 }
 
-/** Numbers that cannot be are left out, because no document with them can be saved. */
+/** What cannot be is left out: no document with such numbers can be saved. */
 function writePlace(place: Destination, context: Context): PdfValue[] {
   if (place.page.ref.document !== context.objects) {
     throw new PdfError("foreign-object", "The page that it leads to belongs to another document");
   }
 
-  const usable = { ...place };
+  const usable = { ...place, fit: wordOf(FITS, place.fit, "fit of a place", context) };
 
   for (const name of NUMBERS) {
     const value = place[name];

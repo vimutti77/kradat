@@ -123,7 +123,7 @@ Each is a `PdfAttachment`.
 | --------------------------------- | ---------------------------------------------------------------------------------------- |
 | `getAttachments(pdf)`             | A list of the attached files, in the order of their names                                |
 | `addAttachment(pdf, name, bytes)` | Attach a file. Options: `mimeType`, `description`, `relationship`, `created`, `modified` |
-| `getAttachment(pdf, name)`        | One of them, or `undefined`                                                              |
+| `getAttachment(pdf, name)`        | The one with this `name`, or `undefined`. If several have it, that is one of them        |
 | `removeAttachment(pdf, name)`     | Remove one. Gives whether there was one                                                  |
 | `attachment.data`                 | The bytes. It also has its `name`, and the options from above                            |
 
@@ -463,7 +463,7 @@ What a caller can cause is a `PdfError`. Its `code` tells the cases apart:
 | `network`        | A server did not answer as it should                          |
 
 A `missing-glyph` has the letters as its `text`, and so has an `unsupported` for letters that need a plugin. These two,
-`standard`, `tags`, links in comments, wrong values for drawings, and all errors of `saveImage()` are
+`standard`, `tags`, links in comments, most wrong values, and all errors of `saveImage()` are
 [no reason to stop](documents.md#what-is-no-reason-to-stop) in production. The option `onError(error)` of
 `loadPdf()` and `createPdf()` decides about them: throw the error, or go on.
 

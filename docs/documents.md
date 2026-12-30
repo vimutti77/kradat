@@ -195,8 +195,8 @@ Look at the result before you send it to somebody, and think of these:
 - Pictures with JPEG 2000 or JBIG2 have other data after that, which often takes more space. They look the same.
 - Pictures that Kradat cannot read, such as damaged ones, can only go as a whole. If a part of one is in the area, that is
   a `PdfError` during development, and nothing changes. In production, all of the picture goes, with a warning.
-- An area that cannot be, such as with `NaN` as its `x`, is an error during development, too. In production, nothing is
-  removed there, with a warning. With [`onError`](#what-is-no-reason-to-stop), you decide yourself, such as to stop.
+- An area that cannot be, such as with `NaN` as its `x`, is always an error, also in production, and nothing is removed.
+  Otherwise a name could stay in a file that you send away.
 - In documents with [tags](accessibility.md), the words for a picture are gone if a part of it is, because they can tell
   what was there. [`verifyStandards()`](accessibility.md#pdfua-check-it) says which pictures have none.
 
@@ -284,8 +284,8 @@ try {
 Kradat can go on without some things: [letters that no font has](drawing.md#letters-that-are-missing), what
 [standards](#documents-that-follow-standards) do not allow, [tags](accessibility.md#the-tags) in the wrong place,
 [images](reading-text.md#images) that it cannot read, [links](annotations.md#add-links) in comments, and wrong values for
-[what you draw](drawing.md) and for comments. That should show up while you develop, and not stop your program later.
-So it depends on `NODE_ENV` what happens:
+[what you draw](drawing.md), pages, comments, form fields and attachments. That should show up while you develop, and not
+stop your program later. So it depends on `NODE_ENV` what happens:
 
 - With `development` or `test`, they are an error.
 - With `production`, or if it is not set, there is a warning in the console. In a browser without a bundler, there is
@@ -311,20 +311,31 @@ const pdf = loadPdf(formFile, {
 Many values come from data, such as the color of a customer, or a photo that someone uploaded. This is what takes the place
 of one that cannot be:
 
-| Wrong                                                               | Instead                                 |
-| ------------------------------------------------------------------- | --------------------------------------- |
-| A color that is none, such as `#red`                                | Black                                   |
-| Parts of a color, or an `opacity`, that do not go from 0 to 1       | The nearest number                      |
-| The width of a line, or its dashes                                  | A line that is 1 wide, or without gaps  |
-| The size of a text, its fonts, or a `width` below 0                 | 12, Helvetica, or lines that do not end |
-| The `width` of a table or a column that is no number, or too small  | As wide as the cells need               |
-| A `height` without space for a line or a row, also on the next page | One is drawn, and goes further down     |
-| The path of an SVG                                                  | As much of it as can be read            |
-| A `clip`                                                            | Nothing is cut off                      |
-| An image or an [SVG file](drawing.md#svg-files) that is damaged     | An empty space                          |
-| The size of a [pattern](drawing.md#patterns)                        | An area without it                      |
-| A position that is no number, or a shape without enough points      | It is left out                          |
-| The `searchEffortLimit` for columns                                 | 50,000                                  |
+| Wrong                                                               | Instead                                |
+| ------------------------------------------------------------------- | -------------------------------------- |
+| A color that is none, such as `#red`                                | Black                                  |
+| Parts of a color, or an `opacity`, that do not go from 0 to 1       | The nearest number                     |
+| The width of a line, or its dashes                                  | A line that is 1 wide, or without gaps |
+| A word that an option does not know, such as `align: "middle"`      | As without this option                 |
+| The size of a text, or a `width` below 0                            | 12, or lines that do not end           |
+| A font that is none                                                 | As without it                          |
+| The `width` of a table or a column that is no number, or too small  | As wide as the cells need              |
+| A `height` without space for a line or a row, also on the next page | One is drawn, and goes further down    |
+| The path of an SVG                                                  | As much of it as can be read           |
+| A `clip`                                                            | Nothing is cut off                     |
+| An image or an [SVG file](drawing.md#svg-files) that is damaged     | An empty space                         |
+| The size of a [pattern](drawing.md#patterns)                        | An area without it                     |
+| A position that is no number, or a shape without enough points      | It is left out                         |
+| The `searchEffortLimit` for columns                                 | 50,000                                 |
+| The `size` of a new page                                            | `a4`                                   |
+| The `rotation` of a page, or a box such as its `cropBox`            | It stays as it was                     |
+| The size of the text in a form field                                | As without it                          |
+| What a button does                                                  | Nothing, or what it did before         |
+
+Some mistakes are always an error, because nobody would see in time what went wrong: a place for
+[`redact()`](#black-out-names-and-numbers) that is none, the `algorithm` and the `permissions` of `protectPdf()`, the
+`as` of [`flattenLayers()`](drawing.md#remove-hidden-layers), what [signatures](signatures.md) allow and how they are
+checked, and values for form fields.
 
 ## Show it on a web page
 

@@ -6,7 +6,7 @@ import { getField } from "../forms/get-fields";
 import { removeField } from "../forms/remove-field";
 import type { PdfSignatureField } from "../forms/signature-field";
 import { ascii, find } from "../syntax/bytes";
-import { PdfError } from "../syntax/errors";
+import { needWord, PdfError } from "../syntax/errors";
 import {
   deref,
   type DictEntries,
@@ -232,6 +232,11 @@ function checkPermission(
   { catalog, isSigned }: PdfDocument,
   { entries, allowedChanges }: SignatureOptions,
 ): void {
+  if (allowedChanges !== undefined) {
+    // Without it, viewers would allow something else than the one who signs
+    needWord(PERMISSIONS, allowedChanges, "`allowedChanges` of a signature");
+  }
+
   if (allowedChanges !== undefined && isSigned) {
     throw new PdfError("invalid-use", "Only the first signature can certify a document");
   }

@@ -2,6 +2,7 @@
 
 import type { PdfPage } from "../document/page";
 import { boxFromArray } from "../graphics/matrix";
+import type { Words } from "../syntax/errors";
 import { findInNameTree } from "../syntax/name-tree";
 import { deref, PdfDict, PdfName, PdfString, type PdfValue } from "../syntax/values";
 
@@ -15,6 +16,16 @@ import { deref, PdfDict, PdfName, PdfString, type PdfValue } from "../syntax/val
  * - `FitB`, `FitBH`, `FitBV`: as the first three, but without the empty margins of the page
  */
 export type DestinationFit = "Fit" | "FitH" | "FitV" | "FitR" | "FitB" | "FitBH" | "FitBV";
+
+export const FITS: Words<DestinationFit> = {
+  Fit: true,
+  FitH: true,
+  FitV: true,
+  FitR: true,
+  FitB: true,
+  FitBH: true,
+  FitBV: true,
+};
 
 /** A place in the document. */
 export interface Destination {

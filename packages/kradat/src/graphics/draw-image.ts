@@ -4,6 +4,7 @@ import { imageFrom, PdfImage } from "./image";
 import { type Box, Matrix } from "./matrix";
 import { checkObject, paint, placeLink } from "./paint";
 import type { PdfStamp } from "./stamp";
+import { fitOf } from "./values";
 
 /**
  * Draw an image. Without a size, each pixel is a point wide. Gives the box that the image takes.
@@ -60,7 +61,8 @@ function tryToLoad({ context }: Canvas, file: Uint8Array | ArrayBuffer): PdfImag
 
 /** Draw an object, and give the box that it takes. */
 export function drawObject(canvas: Canvas, object: Drawable, placement: Placement): Box {
-  const { x, y, fit = "contain" } = placement;
+  const { x, y } = placement;
+  const fit = fitOf(canvas, placement.fit);
   const ratio = object.width / object.height;
   const { width, height } = sizeFor(object, placement);
   const isWider = ratio > width / height;

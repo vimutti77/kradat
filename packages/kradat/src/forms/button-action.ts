@@ -2,6 +2,7 @@
 
 import { actionTo, type LinkTarget, plainUrl } from "../annotations/target";
 import type { DocumentContext } from "../document/context";
+import { reportValue, wordOf, type Words } from "../syntax/errors";
 import { PdfDict, PdfName, PdfString, type PdfValue } from "../syntax/values";
 
 /**
@@ -44,12 +45,18 @@ export type ButtonAction = LinkTarget | SubmitFormAction | ResetFormAction | Pri
 /** Bits of `/Flags` for sending (Table 237) */
 const WITHOUT_VALUE = 1 << 1;
 const WITHOUT_PATH = 1 << 11;
-const FORMATS: Record<SubmitFormat, number> = {
+const FORMATS: Words<SubmitFormat> & Readonly<Record<SubmitFormat, number>> = {
   // Where the file is on the computer of somebody is not for others
   FDF: WITHOUT_VALUE | WITHOUT_PATH,
   XFDF: WITHOUT_VALUE | (1 << 5),
   HTML: WITHOUT_VALUE | (1 << 2),
   PDF: 1 << 8,
+};
+
+const TYPES: Words<Extract<ButtonAction, { type: string }>["type"]> = {
+  SubmitForm: true,
+  ResetForm: true,
+  Print: true,
 };
 
 /** With names and not references: Chrome knows only these */
@@ -59,9 +66,29 @@ const namesOf = (fields: readonly string[] | undefined): PdfValue | undefined =>
 const newAction = (type: string, entries: Record<string, PdfValue | undefined>): PdfDict =>
   new PdfDict({ S: PdfName.of(type), ...entries });
 
-export function writeAction(action: ButtonAction, context: DocumentContext): PdfDict {
+/** An action for the file. Undefined for one that nobody knows. */
+export function writeAction(
+  action: ButtonAction,
+  context: DocumentContext,
+  outcome = ". Nothing happens when somebody presses it",
+): PdfDict | undefined {
+  if (typeof action !== "object") {
+    reportValue(
+      context,
+      'An action of a button is an object, such as { url: "https://…" }',
+      outcome,
+    );
+
+    return undefined;
+  }
+
   if (!("type" in action)) {
     return actionTo(action, context);
+  }
+
+  // Without its type, an address to send a form to would look like a link
+  if (!wordOf(TYPES, action.type, "type of an action", context, outcome)) {
+    return undefined;
   }
 
   if (action.type === "Print") {
@@ -73,7 +100,9 @@ export function writeAction(action: ButtonAction, context: DocumentContext): Pdf
     return newAction("ResetForm", { Fields: namesOf(action.fields) });
   }
 
-  const { url, format = "FDF", fields } = action;
+  const { url, fields } = action;
+  const format =
+    wordOf(FORMATS, action.format, "format of a form", context, ". It is FDF instead") ?? "FDF";
 
   return newAction("SubmitForm", {
     F: new PdfDict({ FS: PdfName.of("URL"), F: PdfString.ofText(plainUrl(url)) }),
