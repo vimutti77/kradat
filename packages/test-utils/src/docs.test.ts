@@ -156,6 +156,11 @@ interface SampleCanvas {
   onclick?: (event: { offsetX: number; offsetY: number }) => Promise<void>;
 }
 
+class SampleOffscreenCanvas {
+  getContext = () => ({ drawImage: () => undefined });
+  convertToBlob = async () => new Blob([logo.slice()]);
+}
+
 /** What the examples use of PDF.js. It gets a document that can be read, and never draws */
 const pdfjs = {
   GlobalWorkerOptions: {},
@@ -230,6 +235,10 @@ function samples(): Record<string, unknown> {
       body: { append: () => undefined },
     },
     canvas: {},
+    // Browsers make a PNG file of the picture. Bun and Node.js do not have that
+    createImageBitmap: async () => ({ width: 1, height: 1 }),
+    OffscreenCanvas: SampleOffscreenCanvas,
+    webpFile: new Blob([]),
     scale: 1.5,
     show: async () => undefined,
     ...pdfjs,

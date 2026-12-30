@@ -2,7 +2,11 @@
 
 A page of a PDF file has only letters, lines and pictures at their positions. Tags say what they are: a title, a
 paragraph, a cell of a table. Screen readers need that to read a document aloud, and so do programs that show its text
-in another way, such as on a small screen. In many countries, documents of public offices have to have tags.
+in another way, such as on a small screen. In many countries, documents of public offices have to have tags. In the
+European Union, many companies have to make what they offer accessible too, since June 2025: the
+[European Accessibility Act](https://commission.europa.eu/strategy-and-policy/policies/justice-and-fundamental-rights/disability/european-accessibility-act-eaa_en)
+names online shops, banks, e-books, and travel by plane, bus, train and ship, for example. Services of very small companies
+are an exception.
 
 ## Make a document with tags
 
@@ -300,7 +304,8 @@ Kradat looks for:
 - **Words**: for pictures, links, comments and form fields. A picture that is only decoration needs `alt: ""`.
 - **Fonts** that are in the file. Take a [font file](drawing.md#font-files), and not a standard font.
 - **Passwords**: only with the `algorithm` `aes-128`, because `aes-256` is newer than the standard, and only if screen
-  readers may read the document.
+  readers may read the document. If you need `aes-256`, protect the document with it, and leave PDF/UA out. The tags stay in
+  it, so screen readers read it as well. It only does not say that it is PDF/UA.
 
 For archives and offices, a document can follow [PDF/A](pdf-a.md) as well: `["PDF/A-3a", "PDF/UA-1"]`. If it breaks the rules
 of only one of them, it says that it follows the other one.

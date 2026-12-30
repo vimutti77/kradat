@@ -90,6 +90,21 @@ setXmpProperties(pdf, {
 });
 ```
 
+`ConformanceLevel` is how much of the invoice the XML has: `MINIMUM`, `BASIC WL`, `BASIC`, `EN 16931`, `EXTENDED` or
+`XRECHNUNG`, exactly as they are here. It has to be the same as what the XML says about itself. The `relationship` depends on
+it:
+
+| `relationship`  | When                                                                                              |
+| --------------- | ------------------------------------------------------------------------------------------------- |
+| `"Alternative"` | The XML has all that the pages have. In Germany, all levels from `BASIC` on have to have this one |
+| `"Data"`        | The pages have more than the XML, as with `MINIMUM` and `BASIC WL`                                |
+| `"Source"`      | The pages were made from the XML. Only for France                                                 |
+
+With `XRECHNUNG`, the file is called `xrechnung.xml`, also as the `DocumentFileName`.
+
+[Mustang](https://www.mustangproject.org/commandline/) is a free program that checks the finished file, both the XML and
+PDF/A: `java -jar Mustang-CLI.jar --action validate --source invoice.pdf`.
+
 For the e-Tax invoice of Thailand, with the names that [the program of ETDA](https://github.com/ETDA/PdfAConverter)
 uses:
 
