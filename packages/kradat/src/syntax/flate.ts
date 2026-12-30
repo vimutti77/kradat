@@ -656,19 +656,21 @@ class Deflater {
     const findMatch = (at: number, candidate: number, atLeast: number): number => {
       const longest = Math.min(MAX_MATCH, data.length - at);
       const chain = atLeast < FAIR_MATCH ? MAX_CHAIN : SHORT_CHAIN;
+      const first = Math.max(0, at - WINDOW);
       let bestLength = atLeast;
       let bestDistance = 0;
 
-      for (let i = 0, place = candidate; i < chain; i++) {
-        if (place < 0 || at - place > WINDOW || bestLength >= longest) {
-          break;
-        }
+      if (bestLength >= longest) {
+        return 0;
+      }
 
+      // What a longer match has at its end. All candidates are compared with it, which is most of the work
+      let end = data[at + bestLength];
+      let beforeEnd = data[at + bestLength - 1];
+
+      for (let i = 0, place = candidate; i < chain && place >= first; i++) {
         // Most places are no better, and nearly all of those differ here
-        if (
-          data[place + bestLength] === data[at + bestLength] &&
-          data[place + bestLength - 1] === data[at + bestLength - 1]
-        ) {
+        if (data[place + bestLength] === end && data[place + bestLength - 1] === beforeEnd) {
           let length = 0;
 
           while (length < longest && data[place + length] === data[at + length]) {
@@ -679,9 +681,12 @@ class Deflater {
             bestLength = length;
             bestDistance = at - place;
 
-            if (length >= GOOD_MATCH) {
+            if (length >= GOOD_MATCH || length === longest) {
               break;
             }
+
+            end = data[at + length];
+            beforeEnd = data[at + length - 1];
           }
         }
 

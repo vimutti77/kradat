@@ -203,13 +203,28 @@ function readPixels(
     throw damaged("it has fewer pixels than it says");
   }
 
-  const pixels = new Uint8Array(size * height);
-  const passes = interlaced ? PASSES : [[0, 0, 1, 1]];
   // One more byte for each row says which predictor it has
   const raw = inflate(data, (size + 8) * (height + 8) * 2);
+
+  if (!interlaced) {
+    const rows = undoPngPredictor(raw.subarray(0, (size + 1) * height), size, pixelSize);
+
+    if (rows.length === size * height) {
+      return rows;
+    }
+
+    // The file is damaged, and what is missing at its end stays 0
+    const pixels = new Uint8Array(size * height);
+
+    pixels.set(rows);
+
+    return pixels;
+  }
+
+  const pixels = new Uint8Array(size * height);
   let at = 0;
 
-  for (const [firstX, firstY, stepX, stepY] of passes) {
+  for (const [firstX, firstY, stepX, stepY] of PASSES) {
     const columns = Math.ceil((width - firstX) / stepX);
     const rows = Math.ceil((height - firstY) / stepY);
 
@@ -225,11 +240,6 @@ function readPixels(
     );
 
     at += (passSize + 1) * rows;
-
-    if (!interlaced) {
-      pixels.set(pass.subarray(0, pixels.length));
-      break;
-    }
 
     for (let row = 0; row < rows; row++) {
       const target = (firstY + row * stepY) * size;

@@ -210,6 +210,36 @@ describe("PNG files", () => {
     expect(pixels).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
   });
 
+  it("are black where the file ends too early", () => {
+    const { pixels, mask } = embed(
+      png({
+        ...{ width: 2, height: 3, bits: 8, type: 4 },
+        rows: [
+          [0, 10, 255, 20, 255],
+          [2, 1, 0],
+        ],
+      }),
+    );
+
+    expect(pixels).toEqual([10, 20, 11, 0, 0, 0]);
+    expect(mask).toEqual([255, 255, 255, 0, 0, 0]);
+
+    // The first color of the palette
+    const withPalette = embed(
+      png({
+        ...{ width: 2, height: 3, bits: 8, type: 3 },
+        chunks: { PLTE: [0, 0, 0, 9, 9, 9], tRNS: [50] },
+        rows: [
+          [0, 1, 1],
+          [0, 1],
+        ],
+      }),
+    );
+
+    expect(withPalette.pixels).toEqual([1, 1, 1, 0, 0, 0]);
+    expect(withPalette.mask).toEqual([255, 255, 255, 50, 50, 50]);
+  });
+
   it("keep their color profile, once for all images", () => {
     const profile = Uint8Array.from(makeProfile("RGB "));
     const file = (value: number, space = profile) =>

@@ -60,6 +60,11 @@ still change, and this says what you have to change then.
   take half a second now.
 - Merging other files takes about a quarter less time, and changing one about a third. Line endings in Thai are found
   faster too.
+- PNG files with an alpha channel, such as screenshots, take about a third to half less time on Bun, and a tenth to a
+  quarter less on Node.js and in browsers. The same goes for redacting a part of a PNG file. The files are the same as
+  before.
+- `extractTextIn()` for many areas of a page, such as the cells of a table: 500 areas take a fifth of the time or less.
+- Tables with an embedded font, and redacting a part of a JPEG file.
 
 ## 0.3.0
 

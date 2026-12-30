@@ -1,4 +1,5 @@
 import {
+  countCalls,
   coverage,
   type GlyphSource,
   joinTables,
@@ -9,9 +10,9 @@ import {
 } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 
-import { u16 } from "./binary";
+import { Binary, u16 } from "./binary";
 import { OpenTypeShaper } from "./open-type";
-import { needsPlugin } from "./shaping";
+import { type FontFeatures, needsPlugin } from "./shaping";
 import { TrueTypeFont } from "./truetype";
 
 const GLYPHS: GlyphSource[] = [
@@ -335,6 +336,40 @@ describe("Damaged tables", () => {
     };
 
     expect(shape({ gsub: [longer, longer, longer] }, "a")).toHaveLength(40);
+  });
+});
+
+describe("Features", () => {
+  const glyphs = (shaper: OpenTypeShaper, features?: FontFeatures) =>
+    shaper.shape("a", features).map(({ glyph }) => glyph);
+
+  it("are those of each text, and not of the one before", () => {
+    const shaper = shaperOf({ gsub: [SINGLE], feature: "smcp" });
+    const features: Record<string, boolean> = { smcp: true };
+
+    expect(glyphs(shaper)).toEqual([A]);
+    expect(glyphs(shaper, features)).toEqual([ALT]);
+    features.smcp = false;
+    expect(glyphs(shaper, features)).toEqual([A]);
+    expect(glyphs(shaper, { smcp: undefined })).toEqual([A]);
+    expect(glyphs(shaper, { liga: false, smcp: true })).toEqual([ALT]);
+  });
+
+  // It was taken for the two features, and then they did nothing
+  it("are not confused by a name that is none", () => {
+    const shaper = shaperOf({ gsub: [SINGLE], feature: "smcp" });
+
+    expect(glyphs(shaper, { "smcp tnum": true })).toEqual([A]);
+    expect(glyphs(shaper, { smcp: true, tnum: true })).toEqual([ALT]);
+  });
+
+  it("are looked up in the font only once", () => {
+    const shaper = shaperOf({ gsub: [SINGLE], gpos: [], feature: "smcp" });
+    const shapeAll = () => [glyphs(shaper), glyphs(shaper, { smcp: true }), glyphs(shaper, {})];
+
+    // The names of features are text in the tables
+    expect(countCalls(Binary.prototype, "text", shapeAll)).toBeGreaterThan(0);
+    expect(countCalls(Binary.prototype, "text", shapeAll)).toBe(0);
   });
 });
 
