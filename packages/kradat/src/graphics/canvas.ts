@@ -54,26 +54,35 @@ export interface ShapeOptions extends DrawOptions, StrokeOptions {
   fill?: Color | Gradient | Pattern;
 }
 
-export interface DrawRectangleOptions extends Box, ShapeOptions {
+export interface DrawRectangleOptions extends ShapeOptions {
   /** How round the corners are, in points. Defaults to 0 */
   radius?: number;
 }
 
-export interface EllipseOptions extends Point, ShapeOptions {
-  /** For a circle. `x` and `y` are its middle. An ellipse has `radiusX` and `radiusY` instead */
-  radius?: number;
-  /** Half of the width. Defaults to `radius` */
-  radiusX?: number;
-  /** Half of the height. Defaults to `radius` */
-  radiusY?: number;
-}
+/** A circle has a `radius` around `x` and `y`, and an ellipse has one for each direction. */
+export type Ellipse = Point &
+  (
+    | {
+        /** For a circle, in points */
+        radius: number;
+      }
+    | {
+        /** Half of the width, in points */
+        radiusX: number;
+        /** Half of the height, in points */
+        radiusY: number;
+      }
+  );
 
-export interface DrawLineOptions extends Omit<DrawOptions, "rotate">, StrokeOptions {
+/** The ends of a line. */
+export interface Line {
   /** Where the line starts */
   from: Point;
   /** Where the line ends */
   to: Point;
 }
+
+export interface DrawLineOptions extends Omit<DrawOptions, "rotate">, StrokeOptions {}
 
 export interface DrawPathOptions extends ShapeOptions {
   /** Where the 0 of the path is, from the left edge. Defaults to 0 */
@@ -86,7 +95,19 @@ export interface DrawPathOptions extends ShapeOptions {
   fillRule?: "nonzero" | "evenodd";
 }
 
-export interface TextPlacement extends DrawOptions, Point {
+/**
+ * Where something is that has a size of its own. A `width` or a `height` is an option for it, so a box does not
+ * fit: its size would do nothing here.
+ */
+export interface Place extends Point {
+  /** Only the options have that */
+  width?: never;
+  /** Only the options have that */
+  height?: never;
+}
+
+/** What to do with text that is laid out already. */
+export interface DrawLayoutOptions extends DrawOptions {
   /**
    * Whether `y` is where the letters of the first line stand, instead of the top of the text.
    * Defaults to false
@@ -94,8 +115,8 @@ export interface TextPlacement extends DrawOptions, Point {
   baseline?: boolean;
 }
 
-/** Where to put an image. */
-export interface Placement extends DrawOptions, Point {
+/** What images, stamps, pages and SVG files have in common. */
+export interface PictureOptions extends DrawOptions {
   /**
    * In points. Without it, it follows from `height` and the proportions. Without both, it has its
    * own size, which is one point for each pixel of an image
@@ -170,6 +191,13 @@ export interface Drawable {
   forEachLink?(place: (link: PlacedLink) => void): void;
 }
 
+/** A box that cuts off what is outside of it */
+export interface Clip {
+  box: Box;
+  /** From the units of the box to those of the canvas */
+  matrix: Matrix;
+}
+
 /** What is drawn together */
 export interface Group {
   target: DrawingTarget;
@@ -183,8 +211,10 @@ export interface Group {
   area: Box | undefined;
   /** For drawings that nobody sees: how far they go */
   extent: Extent | undefined;
-  /** What is outside of it cannot be seen. In the units of the canvas, and only with an extent */
-  frame: Box | undefined;
+  /** What is outside of any of them cannot be seen */
+  clips: readonly Clip[];
+  /** For what is drawn in a cell: how wide that is, in the units of a group with this matrix */
+  space: { matrix: Matrix; width: number } | undefined;
 }
 
 /** How far drawings go to the right and to the bottom */

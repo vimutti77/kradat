@@ -2,7 +2,7 @@
 
 import { PdfError, wordOf } from "../syntax/errors";
 import { PdfDict, PdfName, type PdfRef, PdfStream } from "../syntax/values";
-import type { Canvas, DrawingTarget, DrawOptions, Extent, Group, PlacedLink } from "./canvas";
+import type { Canvas, Clip, DrawingTarget, DrawOptions, Extent, Group, PlacedLink } from "./canvas";
 import {
   BLEND_MODES,
   type BlendMode,
@@ -17,7 +17,7 @@ import { opacityOf } from "./values";
 
 export const LEFT_OUT = ". The drawing is left out";
 
-export const NOWHERE: Box = { x: 0, y: 0, width: 0, height: 0 };
+const NOWHERE: Box = { x: 0, y: 0, width: 0, height: 0 };
 
 export const newTarget = (): DrawingTarget => ({
   out: new ContentWriter(),
@@ -32,7 +32,8 @@ export const decoration = (
   area: Box | undefined,
 ): Group => ({
   ...{ target, matrix, area },
-  ...{ tag: undefined, layers: [], links: [], extent: undefined, frame: undefined },
+  ...{ tag: undefined, layers: [], links: [], extent: undefined, clips: [] },
+  space: undefined,
 });
 
 /**
@@ -102,21 +103,67 @@ export function takeSpace({ group }: Canvas, box: Box, matrix = group?.matrix): 
     return;
   }
 
-  const { extent, frame } = group;
-  const placed = matrix.applyToBox(box);
-  const { x, y, width, height } = (frame ? intersect(placed, frame) : placed) ?? NOWHERE;
+  const { extent, clips } = group;
+  const { x, y, width, height } =
+    visiblePart(matrix.applyToBox(box), Matrix.identity, clips) ?? NOWHERE;
 
   extent.width = Math.max(extent.width, x + width);
   extent.height = Math.max(extent.height, y + height);
 }
 
-/** How far a drawing goes, without a trace of it. */
-export function measure<T extends Canvas>(canvas: T, draw: (canvas: T) => void): Extent {
+/**
+ * How far a drawing goes, without a trace of it.
+ *
+ * @param width How wide the cell is that it is for, if somebody knows it already
+ */
+export function measure<T extends Canvas>(
+  canvas: T,
+  draw: (canvas: T) => void,
+  width?: number,
+): Extent {
   const extent = { width: 0, height: 0 };
 
-  canvas.context.try(() => drawNowhere(canvas, draw, extent));
+  canvas.context.try(() =>
+    drawNowhere(
+      canvas,
+      on => (width === undefined ? draw(on) : drawInside(on, width, draw)),
+      extent,
+    ),
+  );
 
   return extent;
+}
+
+/** Draw in a cell, so that everything knows how wide it is. */
+export function drawInside<T extends Canvas>(
+  canvas: T,
+  width: number,
+  draw: (canvas: T) => void,
+): void {
+  const { group } = canvas;
+
+  if (group) {
+    canvas.group = { ...group, space: { matrix: group.matrix, width } };
+  }
+
+  try {
+    draw(canvas);
+  } finally {
+    canvas.group = group;
+  }
+}
+
+/** How much space there is from a position to the right side of the page, or of the cell. Infinite if it is turned. */
+export function spaceRightOf({ group, width }: Canvas, x: number): number {
+  const space = group?.space ?? { matrix: Matrix.identity, width };
+  const toSpace = space.matrix.inverse;
+  const matrix = toSpace && (group?.matrix ?? Matrix.identity).then(toSpace);
+
+  if (!matrix || !(matrix.a > 0) || Math.abs(matrix.b) > 1e-9 || Math.abs(matrix.c) > 1e-9) {
+    return Infinity;
+  }
+
+  return (space.width - matrix.e) / matrix.a - x;
 }
 
 /** Run what draws a group that has no place, or none yet, because it can do more than that. */
@@ -153,21 +200,8 @@ export function tagFor(
   options: TaggedOptions,
 ): PdfTag | undefined {
   const above = group ? group.tag : context.tags?.root;
-  const tag = marks && above?.tagFor(options, kind);
 
-  // Nobody said anything about it, so it is decoration. With `autoTag: false`, somebody did
-  if (
-    kind === "picture" &&
-    above &&
-    !tag &&
-    options.tag === undefined &&
-    options.alt === undefined &&
-    context.autoTag
-  ) {
-    marks?.addUndescribed();
-  }
-
-  return tag;
+  return marks && above?.tagFor(options, kind);
 }
 
 /** How colors mix. The names are those of PDF files, and not those of CSS, which many know better */
@@ -190,13 +224,59 @@ export function setState(
   }
 }
 
+/**
+ * What can be seen of a box, in its own units. Undefined if nothing can. It can be a little more than that if the box
+ * is turned and what cuts it off is not, or if that is the box around a path.
+ */
+function visiblePart(box: Box, matrix: Matrix, clips: readonly Clip[]): Box | undefined {
+  let part: Box | undefined = box;
+
+  for (const clip of clips) {
+    part =
+      part &&
+      matrix.inverse &&
+      intersect(part, clip.matrix.then(matrix.inverse).applyToBox(clip.box));
+  }
+
+  return part;
+}
+
+/**
+ * Add a link where it can be seen: viewers cut off its text, but would still let people click where nothing is.
+ *
+ * @param clips What cuts it off. Defaults to that of the group
+ */
+export function placeLink(
+  canvas: Canvas,
+  link: PlacedLink,
+  clips: readonly Clip[] = canvas.group?.clips ?? [],
+): void {
+  const box = visiblePart(link.box, link.matrix, clips);
+
+  if (box) {
+    keepLink(canvas, { ...link, box });
+  }
+}
+
 /** Add a link, or keep it until the group that it is in is there. */
-export function placeLink(canvas: Canvas, link: PlacedLink): void {
+export function keepLink(canvas: Canvas, link: PlacedLink): void {
   if (canvas.group?.links) {
     canvas.group.links.push(link);
   } else {
     canvas.addTextLink(link);
   }
+}
+
+/** From the units that the content which is written now starts with to those of the canvas. */
+export const contentToCanvas = ({ group, current }: Canvas): Matrix =>
+  (current.matrix.inverse ?? Matrix.identity).then(group?.matrix ?? Matrix.identity);
+
+/** What can be seen of a canvas, in the units that the content which is written now starts with. */
+export function seenArea(canvas: Canvas): Box {
+  const { group, width, height } = canvas;
+  const { inverse = Matrix.identity } = contentToCanvas(canvas);
+
+  return inverse.applyToBox(group?.area ?? { x: 0, y: 0, width, height });
 }
 
 export function checkObject({ context }: Canvas, ref: PdfRef): void {

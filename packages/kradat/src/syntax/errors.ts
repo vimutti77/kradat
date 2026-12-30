@@ -123,9 +123,14 @@ export function wordOrFalseOf<T extends string>(
  * The same as `wordOf()` where nobody may go on with something else, because the file would not be protected, or
  * something would be gone for good.
  */
-export function needWord<T extends string>(words: Words<T>, word: T, name: string): T {
+export function needWord<T extends string>(
+  words: Words<T>,
+  word: T,
+  name: string,
+  others: readonly string[] = [],
+): T {
   if (!isWord(words, word)) {
-    throw new PdfError("invalid-use", notAWord(words, word, name));
+    throw new PdfError("invalid-use", notAWord(words, word, name, others));
   }
 
   return word;

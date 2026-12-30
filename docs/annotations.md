@@ -15,7 +15,8 @@ drawText(page, { text: ["Read more on ", { text: "our site", link }, "."], x: 40
 ```
 
 The link goes with the text to the next line, and into groups. A [stamp](drawing.md#watermarks-logos-and-other-stamps) has its links on each page that
-you draw it on, such as the address of your site in a letterhead. Text in comments and form fields cannot have links.
+you draw it on, such as the address of your site in a letterhead. Where a [`clip`](drawing.md#groups-and-layers) or the
+edge of a stamp cuts off the text, nobody can click on it. Text in comments and form fields cannot have links.
 
 Links are blue and underlined, unless the part has a `color` or an `underline` of its own. `linkStyle` is for all of them:
 for those of a document, or of one text, such as a table of contents:
@@ -169,10 +170,16 @@ After that, nobody can move or remove them. The answers to a comment go with it.
 
 - Links and files, because nobody could open them after that. `removeAnnotation()` takes one away, and
   `flattenAnnotation()` leaves only the paper clip of a file.
-- Comments of which nobody can say what they look like, such as a note without an icon in the file. You get them back,
-  to decide what to do.
+- Comments of which nobody can say what they look like, such as a note without an icon in the file, or a text box with
+  letters that no font of the file has. You get them back, to decide what to do.
 
-`flattenPdf()` does it on all pages, and for the form as well.
+`flattenPdf()` does it on all pages, and for the form as well. It gives you what is left on any of them:
+
+```ts
+for (const { page, type, contents } of flattenPdf(pdf)) {
+  console.log(pdf.pages.indexOf(page) + 1, type, contents);
+}
+```
 
 ## In the API
 

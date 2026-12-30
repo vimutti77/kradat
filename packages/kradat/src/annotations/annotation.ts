@@ -2,6 +2,7 @@ import type { PdfPage } from "../document/page";
 import { type Color, colorFrom } from "../graphics/color";
 import { type Box, boxFromArray, type Point } from "../graphics/matrix";
 import { parseDate } from "../syntax/date";
+import { PdfError } from "../syntax/errors";
 import { deref, PdfDict, PdfRef, PdfString, type PdfValue, toDict } from "../syntax/values";
 import { type Quad, quadsOf } from "../text/page-text";
 import { HIDDEN, NO_VIEW } from "./appearance";
@@ -154,7 +155,9 @@ export class PdfAnnotation {
   get file(): PdfAttachment | undefined {
     const file = this.type === "FileAttachment" ? this.dict.dict("FS") : undefined;
 
-    return file?.has("EF") ? new PdfAttachment(fileName("", file), file) : undefined;
+    return file?.has("EF")
+      ? new PdfAttachment(fileName("", file), file, this.page.context)
+      : undefined;
   }
 
   /** @internal */
@@ -254,9 +257,24 @@ const answeredBy = (dict: PdfDict): PdfDict | undefined =>
 export const getAnnotations = (page: PdfPage): PdfAnnotation[] =>
   annotationsWhere(page, () => true);
 
-/** Remove an annotation from its page, with the answers to it. */
-export function removeAnnotation(annotation: PdfAnnotation): void {
-  removeAll(annotation.page, [annotation]);
+/**
+ * Remove an annotation from its page, with the answers to it. Nothing happens if it is not there anymore.
+ *
+ * @param annotation One of this page, such as from `getAnnotations()`
+ */
+export function removeAnnotation(page: PdfPage, annotation: PdfAnnotation): void {
+  if (isOnPage(page, annotation)) {
+    removeAll(page, [annotation]);
+  }
+}
+
+/** Whether an annotation is still on its page. An error if that is not the page that the caller names. */
+export function isOnPage(page: PdfPage, annotation: PdfAnnotation): boolean {
+  if (annotation.page !== page) {
+    throw new PdfError("foreign-object", "The annotation is on another page");
+  }
+
+  return annotationOf(page, annotation.dict) !== undefined;
 }
 
 /** The annotation with this dictionary, if it is on the page. */

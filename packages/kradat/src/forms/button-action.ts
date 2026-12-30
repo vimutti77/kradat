@@ -63,10 +63,13 @@ const TYPES: Words<Extract<ButtonAction, { type: string }>["type"]> = {
 const namesOf = (fields: readonly string[] | undefined): PdfValue | undefined =>
   fields?.map(name => PdfString.ofText(name));
 
+const areNames = (fields: readonly string[] = []): boolean =>
+  Array.isArray(fields) && fields.every(name => typeof name === "string");
+
 const newAction = (type: string, entries: Record<string, PdfValue | undefined>): PdfDict =>
   new PdfDict({ S: PdfName.of(type), ...entries });
 
-/** An action for the file. Undefined for one that nobody knows. */
+/** An action for the file. Undefined for one that nobody knows, or that leads to no place. */
 export function writeAction(
   action: ButtonAction,
   context: DocumentContext,
@@ -83,7 +86,7 @@ export function writeAction(
   }
 
   if (!("type" in action)) {
-    return actionTo(action, context);
+    return actionTo(action, context, outcome);
   }
 
   // Without its type, an address to send a form to would look like a link
@@ -96,11 +99,25 @@ export function writeAction(
     return newAction("Named", { N: PdfName.of("Print") });
   }
 
+  // Without names it is for all fields, and so would send or empty more than somebody wanted
+  if (!areNames(action.fields)) {
+    reportValue(context, `The fields of "${action.type}" are a list of their names`, outcome);
+
+    return undefined;
+  }
+
   if (action.type === "ResetForm") {
     return newAction("ResetForm", { Fields: namesOf(action.fields) });
   }
 
   const { url, fields } = action;
+
+  if (typeof url !== "string") {
+    reportValue(context, 'The url of "SubmitForm" is a text, such as "https://…"', outcome);
+
+    return undefined;
+  }
+
   const format =
     wordOf(FORMATS, action.format, "format of a form", context, ". It is FDF instead") ?? "FDF";
 

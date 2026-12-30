@@ -50,7 +50,7 @@ export function labelOf(
     {
       font,
       size: wanted || SIZE,
-      color: color === undefined ? usual : colorOf(color, context, usual),
+      color: color === undefined ? usual : (colorOf(color, context) ?? usual),
       align: "center",
     },
     context,

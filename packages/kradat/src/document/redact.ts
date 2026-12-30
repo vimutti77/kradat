@@ -13,9 +13,10 @@ import type { FontChoice } from "../graphics/text-layout";
 import { PdfError } from "../syntax/errors";
 import { PdfDict, PdfStream, toDict } from "../syntax/values";
 import { type Area, type Quad, quadsOf } from "../text/page-text";
+import type { PdfDocument } from "./document";
 import { type AreaChanges, AreaEditor } from "./edit-area";
 import { forgetCopies, forgetObjects } from "./forget-objects";
-import type { PdfPage } from "./page";
+import { PdfPage } from "./page";
 import { pageContent, pageResources } from "./page-content";
 import { drawLabel, type Label, labelOf } from "./redact-label";
 import { changeTags } from "./redact-tags";
@@ -55,15 +56,16 @@ const MARGIN = 0.15;
  * and the pixels of images, with the comments, links and form fields there. Nobody can find it in the
  * file after that. It does not look at the title, bookmarks and attachments.
  *
- * An area without a place, such as with `NaN`, is always an error, and nothing is removed then: otherwise
- * the file could have something that everyone believes is gone.
+ * An area without a place, such as with `NaN`, or on a page of another document, is always an error, and
+ * nothing is removed then: otherwise the file could have something that everyone believes is gone.
  *
  * @param areas What `findText()` gives, or boxes that say on which `page` they are
  *
  * @example
- * redact(findText(pdf, /\d{3}-\d{2}-\d{4}/));
+ * redact(pdf, findText(pdf, /\d{3}-\d{2}-\d{4}/));
  */
 export function redact(
+  pdf: PdfDocument,
   areas: AreaOnPage | readonly AreaOnPage[] | undefined,
   options?: RedactOptions,
 ): void;
@@ -71,7 +73,7 @@ export function redact(
  * The same for one page.
  *
  * @param page The page that has the area
- * @param area A box, or what `findText()` gives, or several of them
+ * @param area A box, or what `findText()` gives for this page, or several of them
  *
  * @example
  * redact(page, { x: 400, y: 40, width: 150, height: 60 });
@@ -81,10 +83,24 @@ export function redact(
   area: Area | readonly Area[] | undefined,
   options?: RedactOptions,
 ): void;
-export function redact(...parameters: ForPage | ForPages): void {
+export function redact(
+  target: PdfDocument | PdfPage,
+  areas: Area | readonly Area[] | undefined,
+  options: RedactOptions = {},
+): void {
+  // Without TypeScript, it could be the areas, and then nobody would know that nothing was removed
+  if (!target?.context) {
+    throw new PdfError(
+      "invalid-use",
+      "redact() needs the document or the page first. Nothing was removed",
+    );
+  }
+
   const pages = new Map<PdfPage, Place[]>();
-  const covers = new Map<DrawingContext, Cover>();
-  const add = (page: PdfPage, area: Area): void => {
+
+  // Without an area, nothing was found
+  for (const area of [areas ?? []].flat()) {
+    const page = pageOf(target, area);
     const place = placeOf(area);
     const known = pages.get(page);
 
@@ -93,31 +109,17 @@ export function redact(...parameters: ForPage | ForPages): void {
     } else {
       pages.set(page, [place]);
     }
-  };
-  let options: RedactOptions | undefined;
+  }
 
-  // Without an area, nothing was found
-  if (isForPage(parameters)) {
-    const [page, area] = parameters;
-
-    options = parameters[2];
-    [area ?? []].flat().forEach(part => add(page, part));
-  } else {
-    const [areas] = parameters;
-
-    options = parameters[1];
-    [areas ?? []].flat().forEach(area => add(area.page, area));
+  if (pages.size === 0) {
+    return;
   }
 
   // Before anything is removed, so that nothing is left half done if there is an error
-  for (const { context } of pages.keys()) {
-    if (!covers.has(context)) {
-      covers.set(context, coverOf(options, context));
-    }
-  }
+  const cover = coverOf(options, target.context);
 
   // All of them have a place, also those on the last page
-  pages.forEach((places, page) => redactPage(page, places, covers.get(page.context)!));
+  pages.forEach((places, page) => redactPage(page, places, cover));
 }
 
 /** The parts of an area, such as one for each line of a text */
@@ -129,18 +131,37 @@ interface Cover {
   label: Label | undefined;
 }
 
-function coverOf(options: RedactOptions = {}, context: DrawingContext): Cover {
+function coverOf(options: RedactOptions, context: DrawingContext): Cover {
   const { fill = "#000" } = options;
-  const color = fill === false ? fill : colorOf(fill, context);
+  const color = fill === false ? fill : (colorOf(fill, context) ?? "#000");
 
   return { fill: color, label: labelOf(options, color, context) };
 }
 
-type ForPage = [page: PdfPage, area: Area | readonly Area[] | undefined, options?: RedactOptions];
-type ForPages = [areas: AreaOnPage | readonly AreaOnPage[] | undefined, options?: RedactOptions];
+/**
+ * The page that an area is on. If it says another one than the caller, nobody knows which of them has what
+ * has to go.
+ */
+function pageOf(target: PdfDocument | PdfPage, area: Area): PdfPage {
+  const own = "page" in area && area.page instanceof PdfPage ? area.page : undefined;
+  const page = target instanceof PdfPage ? target : own;
 
-const isForPage = (parameters: ForPage | ForPages): parameters is ForPage =>
-  parameters[0] !== undefined && "context" in parameters[0];
+  if (!page) {
+    throw new PdfError(
+      "invalid-use",
+      "The area does not say on which page it is. Nothing was removed",
+    );
+  }
+
+  if ((own && own !== page) || page.context !== target.context) {
+    throw new PdfError(
+      "foreign-object",
+      `The area is on ${own === page ? "a page of another document" : "another page"}. Nothing was removed`,
+    );
+  }
+
+  return page;
+}
 
 function redactPage(page: PdfPage, places: readonly Place[], { fill, label }: Cover): void {
   const { context, dict, entry } = page;

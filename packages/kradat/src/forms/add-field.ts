@@ -1,7 +1,7 @@
 import { writeDefaultAppearance } from "../annotations/default-appearance";
 import type { PdfDocument } from "../document/document";
 import { type Font, fontsFrom, getStandardFont } from "../fonts/font";
-import { PdfError } from "../syntax/errors";
+import { PdfError, reportValue } from "../syntax/errors";
 import { type DictEntries, PdfDict, PdfName, PdfString } from "../syntax/values";
 import { writeAction } from "./button-action";
 import type { PdfDropdown, PdfListField } from "./choice-fields";
@@ -28,11 +28,15 @@ import {
   type AddSignatureFieldOptions,
   type AddTextFieldOptions,
   addTo,
+  type FieldOnPage,
   type FieldOptions,
   type FieldPosition,
   flagsOf,
+  type NamedRadioGroup,
   type NewField,
   newWidget,
+  type PlacedChoiceField,
+  type PlacedField,
   writeOptions,
 } from "./new-field";
 import type { PdfPushButton } from "./push-button";
@@ -44,13 +48,16 @@ import type { PdfCheckbox, PdfRadioGroup } from "./toggle-fields";
 /**
  * Add a field for text.
  *
- * @param name What the field is called in the values of the form. A dot puts it below another one, as
- * in `address.city`
+ * If the document has a field with the same name, that is an error during development, and otherwise the
+ * new one gets a name such as `city (2)`. All functions that add fields do that.
+ *
+ * @example
+ * addTextField(pdf, { name: "address.city", page, x: 40, y: 40, width: 200, height: 20 }, { value: "Rome" });
  */
 export function addTextField(
   pdf: PdfDocument,
-  name: string,
-  options: AddTextFieldOptions,
+  field: PlacedField,
+  options: AddTextFieldOptions = {},
 ): PdfTextField {
   const { value = "", multiline, password, maxLength, comb } = options;
 
@@ -58,8 +65,8 @@ export function addTextField(
     throw new PdfError("invalid-use", "A field with cells needs a maxLength");
   }
 
-  add(pdf, name, options, value, {
-    positions: [options],
+  const name = add(pdf, field.name, options, value, {
+    positions: [{ ...field, tag: options.tag }],
     flags: { multiline, password, comb },
     entries: { FT: PdfName.of("Tx"), MaxLen: maxLength },
   });
@@ -70,18 +77,19 @@ export function addTextField(
 /**
  * Add a box that people can check.
  *
- * @param name What the field is called in the values of the form, such as `address.city`
+ * @example
+ * addCheckbox(pdf, { name: "news", page, x: 40, y: 40, width: 12, height: 12 }, { value: true });
  */
 export function addCheckbox(
   pdf: PdfDocument,
-  name: string,
-  options: AddCheckboxOptions,
+  field: PlacedField,
+  options: AddCheckboxOptions = {},
 ): PdfCheckbox {
   const { value = false } = options;
   const mark = markStyleOf(options.mark, pdf.context) ?? "check";
 
-  add(pdf, name, options, value, {
-    positions: [options],
+  const name = add(pdf, field.name, options, value, {
+    positions: [{ ...field, tag: options.tag }],
     mark,
     entries: { FT: PdfName.of("Btn") },
   });
@@ -92,24 +100,24 @@ export function addCheckbox(
 /**
  * Add buttons of which only one can be on.
  *
- * @param name What the field is called in the values of the form, such as `address.city`
+ * @param group The name of the field, and its buttons
  */
 export function addRadioGroup(
   pdf: PdfDocument,
-  name: string,
-  options: AddRadioGroupOptions,
+  group: NamedRadioGroup,
+  options: AddRadioGroupOptions = {},
 ): PdfRadioGroup {
   const { value } = options;
   const mark = markStyleOf(options.mark, pdf.context) ?? "circle";
-  const values = options.options.map(option => option.value);
+  const values = group.options.map(option => option.value);
 
   if (new Set(values).size !== values.length || values.length === 0) {
     throw new PdfError("invalid-use", "Radio buttons need values that differ from each other");
   }
 
-  add(pdf, name, options, value, {
+  const name = add(pdf, group.name, options, value, {
     isGroup: true,
-    positions: options.options,
+    positions: group.options,
     mark,
     flags: { radio: true, staysOn: true },
     entries: {
@@ -125,65 +133,58 @@ export function addRadioGroup(
 /**
  * Add a field that opens a list to choose one option from.
  *
- * @param name What the field is called in the values of the form, such as `address.city`
+ * @example
+ * addDropdown(pdf, { name: "size", options: ["S", "M", "L"], page, x: 40, y: 40, width: 80, height: 20 });
  */
 export function addDropdown(
   pdf: PdfDocument,
-  name: string,
-  options: AddDropdownOptions,
+  field: PlacedChoiceField,
+  options: AddDropdownOptions = {},
 ): PdfDropdown {
   const { value, editable } = options;
 
-  add(pdf, name, options, value, {
-    positions: [options],
+  const name = add(pdf, field.name, options, value, {
+    positions: [{ ...field, tag: options.tag }],
     flags: { dropdown: true, editable },
     entries: {
       FT: PdfName.of("Ch"),
-      Opt: writeOptions(options.options),
+      Opt: writeOptions(field.options),
     },
   });
 
   return getDropdown(pdf, name);
 }
 
-/**
- * Add a field that shows its options as a list.
- *
- * @param name What the field is called in the values of the form, such as `address.city`
- */
+/** Add a field that shows its options as a list. */
 export function addListField(
   pdf: PdfDocument,
-  name: string,
-  options: AddListFieldOptions,
+  field: PlacedChoiceField,
+  options: AddListFieldOptions = {},
 ): PdfListField {
   const { value, multiple } = options;
 
-  add(pdf, name, options, value, {
-    positions: [options],
+  const name = add(pdf, field.name, options, value, {
+    positions: [{ ...field, tag: options.tag }],
     flags: { multiple },
     entries: {
       FT: PdfName.of("Ch"),
-      Opt: writeOptions(options.options),
+      Opt: writeOptions(field.options),
     },
   });
 
   return getListField(pdf, name);
 }
 
-/**
- * Add a button that does something, such as sending the form.
- *
- * @param name What the field is called in the values of the form, such as `address.city`
- */
+/** Add a button that does something, such as sending the form. */
 export function addButton(
   pdf: PdfDocument,
-  name: string,
-  options: AddButtonOptions,
+  field: PlacedField,
+  options: AddButtonOptions = {},
 ): PdfPushButton {
   const { text = "", label = text || undefined, action, print = true } = options;
 
-  add(pdf, name, { ...options, label }, text, {
-    positions: [options],
+  const name = add(pdf, field.name, { ...options, label }, text, {
+    positions: [{ ...field, tag: options.tag }],
     flags: { pushButton: true },
     entries: {
       FT: PdfName.of("Btn"),
@@ -198,39 +199,41 @@ export function addButton(
 }
 
 /**
- * Add a field to sign the document in, now or later.
+ * Add a field to sign the document in, now or later. Without a `width` and a `height`, nobody can see it.
  *
- * @param name What the field is called in the values of the form, such as `address.city`
+ * @example
+ * addSignatureField(pdf, { name: "approval", page }, { x: 40, y: 700, width: 200, height: 60 });
  */
 export function addSignatureField(
   pdf: PdfDocument,
-  name: string,
-  options: AddSignatureFieldOptions,
+  field: FieldOnPage,
+  options: AddSignatureFieldOptions = {},
 ): PdfSignatureField {
-  const { x = 0, y = 0, width = 0, height = 0, page, label, tag } = options;
+  const { x = 0, y = 0, width = 0, height = 0, label, tag } = options;
 
-  add(pdf, name, { label }, undefined, {
+  const name = add(pdf, field.name, { label }, undefined, {
     isEmpty: true,
-    positions: [{ page, x, y, width, height, tag }],
+    positions: [{ page: field.page, x, y, width, height, tag }],
     entries: { FT: PdfName.of("Sig") },
   });
 
   return getSignatureField(pdf, name);
 }
 
-/** Put a new field into the form, and on its pages. */
+/** Put a new field into the form, and on its pages. Gives the name that it has. */
 function add(
-  { context }: PdfDocument,
-  name: string,
+  pdf: PdfDocument,
+  wanted: string,
   options: FieldOptions,
   value: FieldValue,
   { positions, isGroup, isEmpty, mark, flags = {}, entries }: NewField,
-): void {
+): string {
+  const { context } = pdf;
   const form = formOf(context);
   const { objects } = form;
+  const name = nameFor(form, wanted);
   const parts = name.split(".");
 
-  checkName(form, name);
   positions.forEach(place => checkPosition(form, place, isEmpty));
 
   // Before anything is added, because all of this can be a reason to stop
@@ -277,7 +280,7 @@ function add(
   const field = toField(form, form.added({ name, chain: chainOf(dict), widgets }));
 
   if (isEmpty) {
-    return;
+    return name;
   }
 
   try {
@@ -291,9 +294,11 @@ function add(
       dict.set("DV", value ? dict.get("V") : undefined);
     }
   } catch (error) {
-    removeField(field);
+    removeField(pdf, field);
     throw error;
   }
+
+  return name;
 }
 
 function textEntries({ objects }: Form, font: Font, style: FieldStyle): DictEntries {
@@ -309,25 +314,51 @@ function textEntries({ objects }: Form, font: Font, style: FieldStyle): DictEntr
   };
 }
 
-function checkName({ index }: Form, name: string): void {
-  if (name.split(".").includes("")) {
-    throw new PdfError("invalid-use", `Not a name for a field: "${name}"`);
+/**
+ * The name that a new field gets: the one that the caller wants, or one with a number if that is taken. A
+ * field with a value cannot have others below it, so `a.b` is taken by `a` as well.
+ */
+function nameFor({ objects, index }: Form, wanted: string): string {
+  const parts = wanted.split(".");
+
+  if (parts.includes("")) {
+    throw new PdfError("invalid-use", `Not a name for a field: "${wanted}"`);
   }
 
   const { nodes, byName, parents } = index;
-  const above = name.split(".").map((_, i, parts) => parts.slice(0, i + 1).join("."));
+  let taken: string | undefined;
+  let name = "";
 
-  // Most names are good, and that is quick to see
-  if (!parents.has(name) && !above.some(other => byName.has(other))) {
-    return;
-  }
+  for (const [i, part] of parts.entries()) {
+    const isTaken = (known: string): boolean => {
+      // Some of the names above others can be gone, and most new names are none of them
+      const isAbove = i === parts.length - 1 && parents.has(known);
+      const other = byName.has(known)
+        ? known
+        : isAbove && [...nodes].find(node => node.name.startsWith(`${known}.`))?.name;
 
-  for (const { name: other } of nodes) {
-    // A field with a value cannot have others below it
-    if (`${other}.`.startsWith(`${name}.`) || `${name}.`.startsWith(`${other}.`)) {
-      throw new PdfError("invalid-use", `The document has a field "${other}" already`);
+      taken ??= other || undefined;
+
+      return Boolean(other);
+    };
+    const full = i === 0 ? part : `${name}.${part}`;
+
+    name = full;
+
+    for (let number = 2; isTaken(name); number++) {
+      name = `${full} (${number})`;
     }
   }
+
+  if (taken !== undefined) {
+    reportValue(
+      objects.context,
+      `The document has a field "${taken}" already`,
+      `. The new one is called "${name}"`,
+    );
+  }
+
+  return name;
 }
 
 function checkPosition(

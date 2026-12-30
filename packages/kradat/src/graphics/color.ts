@@ -17,22 +17,49 @@ export type Color =
  *
  * @param instead What it is if nobody can say which color is meant. Without it, that is black
  */
-export function componentsOf(color: Color, reporter: Reporter, instead?: Color): readonly number[] {
-  if (typeof color === "string") {
-    const components = parseHex(color);
+export function componentsOf(color: Color, reporter: Reporter): readonly number[] {
+  return validComponents(color, reporter, ". It is black instead") ?? [0, 0, 0];
+}
 
-    if (!components) {
-      reportValue(
-        reporter,
-        `Not a color: ${color}. Write #rgb or #rrggbb`,
-        instead === undefined ? ". It is black instead" : ". It is as without it",
-      );
-    }
+/**
+ * The same color, or the nearest one that there is. Undefined if nobody can say which one is meant, so
+ * that the color around it counts.
+ */
+export function colorOf(color: Color, reporter: Reporter): Color | undefined {
+  let isWrong = false;
 
-    return components ?? (instead === undefined ? [0, 0, 0] : componentsOf(instead, reporter));
+  const components = validComponents(
+    color,
+    {
+      report: (...report) => {
+        isWrong = true;
+        reporter.report(...report);
+      },
+    },
+    ". It is as without it",
+  );
+
+  return isWrong ? colorFrom(components) : color;
+}
+
+/**
+ * @param color Without TypeScript, it can be anything
+ * @param outcome What happens if it is none, to tell it
+ */
+function validComponents(
+  color: unknown,
+  reporter: Reporter,
+  outcome: string,
+): readonly number[] | undefined {
+  const components = typeof color === "string" ? parseHex(color) : partsOf(color);
+
+  if (!components) {
+    const given = typeof color === "string" ? color : JSON.stringify(color);
+
+    reportValue(reporter, `Not a color: ${given}. Write #rgb or #rrggbb`, outcome);
+
+    return undefined;
   }
-
-  const components = "gray" in color ? [color.gray] : "rgb" in color ? color.rgb : color.cmyk;
 
   if (components.every(value => value >= 0 && value <= 1)) {
     return components;
@@ -47,22 +74,17 @@ export function componentsOf(color: Color, reporter: Reporter, instead?: Color):
   return components.map(nearest);
 }
 
-/** The same color, or what takes its place if there is no such color. */
-export function colorOf(color: Color, reporter: Reporter, instead?: Color): Color {
-  let isWrong = false;
+/** The components of an object. Undefined if it is none, or has too few or too many of them. */
+function partsOf(color: unknown): readonly number[] | undefined {
+  const { gray, rgb, cmyk } = (color ?? {}) as Partial<Record<"gray" | "rgb" | "cmyk", unknown>>;
+  const [parts, count] =
+    gray === undefined ? (rgb === undefined ? [cmyk, 4] : [rgb, 3]) : [[gray], 1];
 
-  const components = componentsOf(
-    color,
-    {
-      report: (...report) => {
-        isWrong = true;
-        reporter.report(...report);
-      },
-    },
-    instead,
-  );
-
-  return isWrong ? (colorFrom(components) ?? "#000") : color;
+  return Array.isArray(parts) &&
+    parts.length === count &&
+    parts.every((part): part is number => typeof part === "number")
+    ? parts
+    : undefined;
 }
 
 /** Whether white is easier to read on a color than black. */

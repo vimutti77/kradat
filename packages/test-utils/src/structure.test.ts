@@ -6,6 +6,14 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 
+import {
+  type Declaration,
+  type Parameter,
+  readDeclarations,
+  type Signature,
+  Types,
+} from "../../../scripts/site/declarations.ts";
+
 /** Folders of the core, lowest first. A folder may import from itself and from those before it. */
 const LAYERS = [
   "syntax",
@@ -102,9 +110,11 @@ const withBuild = <T>(folder: string, use: (outdir: string) => T): T =>
     return use(outdir);
   });
 
-/** What callers see of the types of each package. */
-function publicClasses(): Map<string, PublicClasses> {
-  return withFolder(outdir => {
+let known: Map<string, PublicTypes> | undefined;
+
+/** The types of each package, as callers see them. It takes some seconds, so they are only made once. */
+const publicTypes = (): Map<string, PublicTypes> =>
+  (known ??= withFolder(outdir => {
     const config = join(outdir, "tsconfig.json");
     const compilerOptions = {
       // As in tsconfig.build.json, but with the paths to the sources, so that nothing has to be built first
@@ -127,9 +137,14 @@ function publicClasses(): Map<string, PublicClasses> {
       { cwd: root, stdio: "ignore" },
     );
 
-    return new Map(published.map(folder => [folder, classesIn(join(outdir, folder, "src"))]));
-  });
-}
+    return new Map(
+      published.map(folder => {
+        const types = join(outdir, folder, "src");
+
+        return [folder, { ...classesIn(types), ...declarationsIn(types) }];
+      }),
+    );
+  }));
 
 describe("published packages", () => {
   for (const folder of published) {
@@ -194,7 +209,7 @@ describe("published packages", () => {
 
   // Bundlers leave out functions that an app does not use, but not methods
   it("have functions, and no classes with methods", () => {
-    const found = publicClasses();
+    const found = publicTypes();
     const { classes } = found.get("kradat")!;
 
     // It would not see anything if the bundler wrote types in another way
@@ -212,7 +227,113 @@ describe("published packages", () => {
     }
     // It checks the types of all packages
   }, 60_000);
+
+  // See "Parameters and options" in API-DESIGN.md
+  it("have functions that take what they need first, and options last", () => {
+    const all = [...publicTypes().values()];
+    const everything = all.flatMap(({ declarations }) => declarations);
+    const functions = all.flatMap(({ functions }) => functions);
+    const types = new Types(everything);
+    const wrong = (signature: string) =>
+      problemsOf(readDeclarations(`declare function f${signature}: void;`)[0].signature!, types);
+
+    // It would not see anything if the bundler wrote types in another way
+    expect(functions.map(({ name }) => name)).toContain("drawGroup");
+    expect(functions.length).toBeGreaterThan(80);
+    expect(wrong("(canvas: Canvas, text: PlacedText, options?: DrawTextOptions)")).toEqual([]);
+    expect(wrong("(canvas: Canvas, options: DrawGroupOptions, draw: () => void)")).toEqual([]);
+    expect(
+      wrong("(pdf: PdfDocument, name: string, data: Uint8Array, options?: AddAttachmentOptions)"),
+    ).toHaveLength(1);
+    expect(wrong("(pdf: PdfDocument, maxSize?: number)")).toHaveLength(1);
+    expect(wrong("(pdf: PdfDocument, options: AddPageOptions)")).toHaveLength(1);
+    expect(wrong("(page: PdfPage, note: { x: number; tag?: Tag; })")).toHaveLength(1);
+    expect(wrong("(page: PdfPage, options?: { x: number; })")).toHaveLength(2);
+
+    expect(
+      all.flatMap(({ declarations, functions }) => {
+        // Packages can have different types with the same name
+        const own = new Types(declarations, everything);
+
+        return functions.flatMap(({ name, signature }) =>
+          problemsOf(signature, own).map(problem => `${name}(): ${problem}`),
+        );
+      }),
+    ).toEqual([]);
+  }, 60_000);
 });
+
+interface PublicFunction {
+  name: string;
+  signature: Signature;
+}
+
+interface PublicTypes extends PublicClasses {
+  /** All types and functions, also those that callers do not see by their names */
+  declarations: Declaration[];
+  functions: PublicFunction[];
+}
+
+function declarationsIn(outdir: string): Pick<PublicTypes, "declarations" | "functions"> {
+  const files = readdirSync(outdir, { recursive: true, encoding: "utf8" })
+    .map(slashes)
+    .filter(file => file.endsWith(".d.ts"));
+  const index = readFileSync(join(outdir, "index.d.ts"), "utf8");
+  const homes = new Map(
+    [...index.matchAll(/^export \{([^}]*)\} from "\.\/([^"]+?)(?:\.js)?"/gm)].flatMap(
+      ([, names, from]) => names.split(",").map(name => [name.trim(), `${from}.d.ts`] as const),
+    ),
+  );
+  const declarations = files.flatMap(file =>
+    readDeclarations(readFileSync(join(outdir, file), "utf8")).map(item => ({ ...item, file })),
+  );
+  const functions = declarations.flatMap(({ name, signature, file }): PublicFunction[] =>
+    signature && (homes.get(name) ?? "index.d.ts") === file ? [{ name, signature }] : [],
+  );
+
+  return { declarations, functions };
+}
+
+/** What is not as API-DESIGN.md says about the parameters of a function. */
+function problemsOf({ parameters }: Signature, types: Types): string[] {
+  // Such as what `drawGroup()` draws, which would hide options behind it
+  const hasCallback = parameters.at(-1)?.type.includes("=>") === true;
+  const values = hasCallback ? parameters.slice(0, -1) : parameters;
+  const isOptions = ({ type }: Parameter) => /Options$/.test(type);
+  const membersOf = ({ type }: Parameter) =>
+    // Something else with a name, such as a tag, is one thing that is given as it is
+    (types.membersOf(type) ?? []).filter(member => member.type !== "never");
+  const problems = values.length > 3 ? ["has more than three parameters"] : [];
+
+  for (const [i, value] of values.entries()) {
+    const { name, isOptional } = value;
+    const [needed, others] = [true, false].map(isNeeded =>
+      membersOf(value).filter(member => member.isOptional !== isNeeded),
+    );
+
+    if (isOptional && !isOptions(value)) {
+      problems.push(`"${name}" can be left out, so it belongs into options`);
+    }
+
+    if (isOptions(value) && !isOptional && !hasCallback) {
+      problems.push(`"${name}" has to be possible to leave out`);
+    }
+
+    if (
+      isOptions(value) || isOptional ? needed.length > 0 : needed.length > 0 && others.length > 0
+    ) {
+      problems.push(
+        `"${name}" has what is needed (${needed.map(member => member.name).join(", ")}) with options`,
+      );
+    }
+
+    if (isOptions(value) && i < values.length - 1) {
+      problems.push(`"${name}" is not the last one`);
+    }
+  }
+
+  return problems;
+}
 
 interface PublicClass {
   name: string;

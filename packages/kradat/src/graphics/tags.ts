@@ -3,7 +3,7 @@
  * them, and programs that show the text in another way (ISO 32000-1, 14.7 and 14.8).
  */
 
-import { PdfError } from "../syntax/errors";
+import { PdfError, type Reporter, reportValue, wordOf, type Words } from "../syntax/errors";
 import { readNameTree, writeNameTree } from "../syntax/name-tree";
 import { visitNumberTree } from "../syntax/number-tree";
 import type { ObjectStore } from "../syntax/store";
@@ -95,7 +95,11 @@ export type Tag = TagName | "Artifact" | TagDetails | PdfTag;
 export interface TaggedOptions {
   /** What it is for screen readers. Only documents with tags have that */
   tag?: Tag;
-  /** What a picture shows, in words. Without it, or if it is empty, screen readers leave it out */
+  /**
+   * What a picture shows, in words. With an empty text, it is decoration, which screen readers leave
+   * out. Without it, they only say that there is a picture, and the document cannot be PDF/UA, for
+   * which every picture needs one of the two. Lines and areas are decoration without it
+   */
   alt?: string;
 }
 
@@ -242,7 +246,10 @@ export class PdfTag {
   }
 
   /** @internal The tag for something that is drawn in this one. Undefined for decoration. */
-  tagFor({ tag, alt }: TaggedOptions, kind: DrawingKind): PdfTag | undefined {
+  tagFor(options: TaggedOptions, kind: DrawingKind): PdfTag | undefined {
+    const { alt } = options;
+    const tag = this.tree.known(options.tag);
+
     // An empty text says that a picture is decoration, as in HTML
     if (tag === "Artifact" || (tag === undefined && alt === "" && kind !== "text")) {
       return undefined;
@@ -251,7 +258,7 @@ export class PdfTag {
     const own =
       tag instanceof PdfTag
         ? this.tree.own(tag)
-        : tag !== undefined || alt
+        : tag !== undefined || alt || (kind === "picture" && this.needsWords(alt))
           ? addTag(this, tag ?? "Figure")
           : undefined;
 
@@ -295,11 +302,38 @@ export class PdfTag {
     }
   }
 
+  /**
+   * Whether somebody forgot to say what a picture shows. If that were decoration, nobody would find
+   * out, no person and no program. In a picture, it is a part of that one.
+   */
+  private needsWords(alt: string | undefined): boolean {
+    if (alt !== undefined || !this.tree.context.autoTag) {
+      return false;
+    }
+
+    // In damaged files, an element can be in itself
+    const seen = new Set<PdfDict>();
+
+    for (
+      let above: PdfDict | undefined = this.dict;
+      above && !seen.has(above);
+      above = above.dict("P")
+    ) {
+      if (above.name("S") === "Figure") {
+        return false;
+      }
+
+      seen.add(above);
+    }
+
+    return true;
+  }
+
   /** Whether something is decoration if nobody says what it is */
   private leavesOut(kind: DrawingKind): boolean {
     return kind === "text"
       ? !this.tree.context.autoTag && this === this.tree.root
-      : // Pictures and lines say nothing without words
+      : // Lines say nothing without words
         kind !== "group" && this.name !== "Figure";
   }
 
@@ -329,7 +363,8 @@ export class PdfTag {
 
 /**
  * Add a tag inside of another one, behind those that it has. In a list, a row or a table of contents,
- * everything else gets an item or a cell of its own.
+ * everything else gets an item or a cell of its own. In production, a tag that does not exist gives the
+ * one that it should be in.
  *
  * @param tag Its name, or an object with the name and more about it
  */
@@ -337,8 +372,9 @@ export function addTag(parent: PdfTag, tag: TagName | TagDetails): PdfTag {
   const options = typeof tag === "string" ? { name: tag } : tag;
   const { name, language } = options;
 
-  if (!isTagName(name)) {
-    throw new PdfError("invalid-use", `There is no tag "${String(name)}"`);
+  // Without it, everything is in the one above
+  if (!parent.tree.hasTag(name)) {
+    return parent;
   }
 
   const { inside } = KINDS[name];
@@ -361,7 +397,7 @@ export function addTag(parent: PdfTag, tag: TagName | TagDetails): PdfTag {
     return addTag(addTag(parent, KINDS[parent.name].text!), options);
   }
 
-  const A = attributesOf(options);
+  const A = attributesOf(options, parent.tree.context);
 
   if (inside && !inside.some(other => other === parent.name)) {
     parent.tree.misplaced(`The tag "${name}" has to be in ${listOf(inside)}`);
@@ -386,11 +422,20 @@ const listOf = (names: readonly string[]): string =>
     .join(", ")
     .replace(/, ([^,]*)$/, " or $1");
 
+const NUMBERINGS: Words<NonNullable<TagDetails["numbering"]>> = {
+  ...{ None: true, Disc: true, Circle: true, Square: true, Decimal: true },
+  ...{ UpperRoman: true, LowerRoman: true, UpperAlpha: true, LowerAlpha: true },
+};
+const SCOPES: Words<NonNullable<TagDetails["scope"]>> = { Column: true, Row: true, Both: true };
+
 /** What only some tags have (14.8.5) */
-function attributesOf(options: TagDetails): PdfDict | undefined {
-  const { name, numbering = "Disc", scope = "Column", colSpan = 1, rowSpan = 1 } = options;
+function attributesOf(options: TagDetails, reporter: Reporter): PdfDict | undefined {
+  const { name } = options;
 
   if (name === "L") {
+    const numbering =
+      wordOf(NUMBERINGS, options.numbering, "numbering of a list", reporter) ?? "Disc";
+
     return new PdfDict({ O: PdfName.of("List"), ListNumbering: PdfName.of(numbering) });
   }
 
@@ -398,11 +443,8 @@ function attributesOf(options: TagDetails): PdfDict | undefined {
     return undefined;
   }
 
-  for (const span of [colSpan, rowSpan]) {
-    if (!Number.isInteger(span) || span < 1) {
-      throw new PdfError("invalid-use", `A cell cannot take ${span} columns or rows`);
-    }
-  }
+  const colSpan = spanOf(options.colSpan, "columns", reporter);
+  const rowSpan = spanOf(options.rowSpan, "rows", reporter);
 
   if (name === "TD" && colSpan === 1 && rowSpan === 1) {
     return undefined;
@@ -410,10 +452,25 @@ function attributesOf(options: TagDetails): PdfDict | undefined {
 
   return new PdfDict({
     O: PdfName.of("Table"),
-    Scope: name === "TH" ? PdfName.of(scope) : undefined,
+    Scope:
+      name === "TH"
+        ? PdfName.of(wordOf(SCOPES, options.scope, "scope of a cell", reporter) ?? "Column")
+        : undefined,
     ColSpan: colSpan === 1 ? undefined : colSpan,
     RowSpan: rowSpan === 1 ? undefined : rowSpan,
   });
+}
+
+function spanOf(span: number | undefined, what: string, reporter: Reporter): number {
+  const given = span ?? 1;
+
+  if (Number.isInteger(given) && given >= 1) {
+    return given;
+  }
+
+  reportValue(reporter, `A cell cannot take ${given} ${what}`, ". It takes 1 instead");
+
+  return 1;
 }
 
 /** Marks the parts of a page that have a tag, or those of an object on it (14.7.4.2). */
@@ -444,11 +501,6 @@ export class TaggedContent {
     this.objects.push(inside);
 
     return inside;
-  }
-
-  /** Remember a picture on the page that nobody said anything about. */
-  addUndescribed(): void {
-    this.tree.addUndescribed(this.page.dict);
   }
 
   /** Begin a part, which ends with `EMC`. Without a tag, screen readers leave it out. */
@@ -577,8 +629,6 @@ export class TagTree implements Pending {
   readonly objects: ObjectStore;
   /** Pictures with parts on several pages */
   readonly onManyPages = new WeakSet<PdfDict>();
-  /** How many pictures were drawn without a word about what they show, for each page */
-  private undescribed = new Map<PdfDict, number>();
   private lazyRoot: PdfTag | undefined;
   /** What the numbers of pages, objects and annotations lead to (14.7.4.4) */
   private lazyNumbers: Map<number, PdfValue> | undefined;
@@ -649,18 +699,31 @@ export class TagTree implements Pending {
     return tag;
   }
 
-  /** Remember a picture that is decoration, or for which somebody forgot the `alt`. */
-  addUndescribed(page: PdfDict): void {
-    this.undescribed.set(page, (this.undescribed.get(page) ?? 0) + 1);
+  /** A tag, or undefined if there is none with its name, which is as if nobody gave one. */
+  known(given: Tag | undefined): Tag | undefined {
+    // Data has null for what nobody has said
+    const tag = given ?? undefined;
+
+    return tag === undefined ||
+      tag === "Artifact" ||
+      tag instanceof PdfTag ||
+      this.hasTag(typeof tag === "string" ? tag : tag.name)
+      ? tag
+      : undefined;
   }
 
-  /** The pictures without words for them, for each page. After that, only new ones count. */
-  takeUndescribed(): ReadonlyMap<PdfDict, number> {
-    const { undescribed } = this;
+  /** Whether there is a tag with this name. Tells about it if not. */
+  hasTag(name: string): name is TagName {
+    if (isTagName(name)) {
+      return true;
+    }
 
-    this.undescribed = new Map();
+    // Without TypeScript, it can be anything
+    const given = typeof name === "string" ? `"${name}"` : `of the type ${typeof name}`;
 
-    return undescribed;
+    reportValue(this.context, `There is no tag ${given}`, ". It is as without it");
+
+    return false;
   }
 
   /** Tell about a tag that is in the wrong place. It stays there if that is no reason to stop. */

@@ -5,7 +5,7 @@
 
 import { checkSignatures, extendSignatures, readP12, sign } from "@kradat/sign";
 import { drawSvg } from "@kradat/svg";
-import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, setSystemTime } from "bun:test";
 import {
   addAttachment,
   addBookmark,
@@ -16,6 +16,7 @@ import {
   addPage,
   addPolyLineAnnotation,
   addRadioGroup,
+  addTag,
   addTextField,
   createPdf,
   drawGroup,
@@ -53,7 +54,9 @@ import {
 import { makePng } from "./make-image";
 
 const WRONG = "no such word";
-const BOX = { x: 10, y: 20, width: 30, height: 40 };
+const AT = { x: 10, y: 20 };
+const SIZE = { width: 30, height: 40 };
+const BOX = { ...AT, ...SIZE };
 const POINTS = { from: { x: 0, y: 0 }, to: { x: 9, y: 9 } };
 const PICTURE = makePng({
   ...{ width: 1, height: 1, bits: 8, type: 0, data: deflateSync(new Uint8Array(2)) },
@@ -63,47 +66,33 @@ const SIGNED = readFileSync("packages/sign/fixtures/sha1.pdf");
 
 type Try = (page: PdfPage, pdf: PdfDocument, word: never) => unknown;
 
+/** The page of a document in which tags are looked at */
+const taggedPage = (): PdfPage => addPage(createPdf({ tagged: true }));
+
 /** Production goes on without them */
 const GOES_ON: Record<string, Try | Record<string, Try>> = {
+  "PageLabels.style": (_, pdf, style) => {
+    pdf.pageLabels = [{ from: 0, style }];
+  },
   "AddPageOptions.size": (_, pdf, size) => addPage(pdf, { size }),
   "AddAttachmentOptions.relationship": (_, pdf, relationship) =>
     addAttachment(pdf, { name: "a", data: new Uint8Array(1) }, { relationship }),
   "CellStyle.align": {
     "of a cell": (page, _, align) =>
-      drawTable(
-        page,
-        { rows: [[{ text: "a", align }]], x: BOX.x, y: BOX.y },
-        { width: BOX.width, height: BOX.height },
-      ),
+      drawTable(page, { rows: [[{ text: "a", align }]], ...AT }, SIZE),
     "of a column": (page, _, align) =>
-      drawTable(
-        page,
-        { rows: [["a"], ["b"]], x: BOX.x, y: BOX.y },
-        { width: BOX.width, height: BOX.height, columns: [{ align }] },
-      ),
+      drawTable(page, { rows: [["a"], ["b"]], ...AT }, { ...SIZE, columns: [{ align }] }),
   },
   "CellStyle.verticalAlign": {
     "of a cell": (page, _, verticalAlign) =>
-      drawTable(
-        page,
-        { rows: [[{ text: "a", verticalAlign }]], x: BOX.x, y: BOX.y },
-        { width: BOX.width, height: BOX.height },
-      ),
+      drawTable(page, { rows: [[{ text: "a", verticalAlign }]], ...AT }, SIZE),
     "of a table": (page, _, verticalAlign) =>
-      drawTable(
-        page,
-        { rows: [["a"], ["b"]], x: BOX.x, y: BOX.y },
-        { width: BOX.width, height: BOX.height, verticalAlign },
-      ),
+      drawTable(page, { rows: [["a"], ["b"]], ...AT }, { ...SIZE, verticalAlign }),
   },
   "AddCheckboxOptions.mark": (page, pdf, mark) =>
     addCheckbox(pdf, { name: "a", page, ...BOX }, { mark }),
   "CreatePdfOptions.linkStyle": (_, _pdf, linkStyle) =>
-    drawText(
-      addPage(createPdf({ linkStyle })),
-      { text: LINK, x: BOX.x, y: BOX.y },
-      { width: BOX.width, height: BOX.height },
-    ),
+    drawText(addPage(createPdf({ linkStyle })), { text: LINK, ...AT }, SIZE),
   "Destination.fit": {
     "of a link": (page, _, fit) =>
       drawText(page, { text: [{ text: "a", link: { page, fit } }], x: 0, y: 0 }),
@@ -131,11 +120,7 @@ const GOES_ON: Record<string, Try | Record<string, Try>> = {
   "DrawGroupOptions.clipRule": (page, _, clipRule) =>
     drawGroup(page, { clip: BOX, clipRule }, () => drawRectangle(page, BOX)),
   "SaveImageOptions.attachColorProfile": (page, pdf, attachColorProfile) => {
-    drawImage(
-      page,
-      { image: PICTURE, x: BOX.x, y: BOX.y },
-      { width: BOX.width, height: BOX.height },
-    );
+    drawImage(page, { image: PICTURE, ...AT }, SIZE);
 
     const [image] = readImages(loadPdf(savePdf(pdf)).pages[0]);
 
@@ -147,22 +132,12 @@ const GOES_ON: Record<string, Try | Record<string, Try>> = {
   "PdfDocument.direction": (_, pdf, word) => {
     pdf.direction = word;
   },
-  "Placement.fit": {
-    "of an image": (page, _, fit) =>
-      drawImage(
-        page,
-        { image: PICTURE, x: BOX.x, y: BOX.y },
-        { width: BOX.width, height: BOX.height, fit },
-      ),
-    "of an SVG": (page, _, fit) =>
-      drawSvg(
-        page,
-        { svg: "<svg/>", x: BOX.x, y: BOX.y },
-        { width: BOX.width, height: BOX.height, fit },
-      ),
+  "PictureOptions.fit": {
+    "of an image": (page, _, fit) => drawImage(page, { image: PICTURE, ...AT }, { ...SIZE, fit }),
+    "of an SVG": (page, _, fit) => drawSvg(page, { svg: "<svg/>", ...AT }, { ...SIZE, fit }),
   },
-  "PolyLineAnnotationOptions.end": (page, _, end) => addLineAnnotation(page, POINTS, { end }),
-  "PolyLineAnnotationOptions.start": (page, _, start) =>
+  "LineAnnotationOptions.end": (page, _, end) => addLineAnnotation(page, POINTS, { end }),
+  "LineAnnotationOptions.start": (page, _, start) =>
     addPolyLineAnnotation(page, [POINTS.from, POINTS.to], { start }),
   "RadialGradient.to": (page, _, to) =>
     drawRectangle(page, BOX, { fill: { radial: ["#fff", "#000"], to } }),
@@ -191,27 +166,33 @@ const GOES_ON: Record<string, Try | Record<string, Try>> = {
   "DrawSvgOptions.font": (page, _, font) =>
     drawSvg(
       page,
-      { svg: "<svg width='9' height='9'><text>a</text></svg>", x: BOX.x, y: BOX.y },
-      { width: BOX.width, height: BOX.height, font },
+      { svg: "<svg width='9' height='9'><text>a</text></svg>", ...AT },
+      { ...SIZE, font },
     ),
+  "DrawTableOptions.tag": (_, _pdf, tag) =>
+    drawTable(taggedPage(), { rows: [["a"]], ...AT }, { ...SIZE, tag }),
+  "TableCell.tag": (_, _pdf, tag) =>
+    drawTable(taggedPage(), { rows: [[{ text: "a", tag }]], ...AT }, SIZE),
+  "TableColumn.tag": (_, _pdf, tag) =>
+    drawTable(taggedPage(), { rows: [["a"]], ...AT }, { ...SIZE, columns: [{ tag }] }),
+  "TagDetails.name": (_, _pdf, name) =>
+    drawText(taggedPage(), { text: "a", ...AT }, { tag: { name } }),
+  "TagDetails.numbering": (_, _pdf, numbering) =>
+    drawGroup(taggedPage(), { tag: { name: "L", numbering } }, () => {}),
+  "TagDetails.scope": (_, _pdf, scope) => {
+    const table = addTag(createPdf({ tagged: true }).tags, "Table");
+
+    addTag(addTag(table, "TR"), { name: "TH", scope });
+  },
+  "TaggedOptions.tag": (_, _pdf, tag) => drawText(taggedPage(), { text: "a", ...AT }, { tag }),
   "TextOptions.align": (page, _, align) =>
-    drawText(
-      page,
-      { text: "a b", x: BOX.x, y: BOX.y },
-      { width: BOX.width, height: BOX.height, align },
-    ),
+    drawText(page, { text: "a b", ...AT }, { ...SIZE, align }),
+  "DrawTableOptions.lines": (page, _, lines) =>
+    drawTable(page, { rows: [["a"], ["b"]], ...AT }, { ...SIZE, lines }),
   "TextOptions.direction": (page, _, direction) =>
-    drawText(
-      page,
-      { text: "a b", x: BOX.x, y: BOX.y },
-      { width: BOX.width, height: BOX.height, direction },
-    ),
+    drawText(page, { text: "a b", ...AT }, { ...SIZE, direction }),
   "TextOptions.linkStyle": (page, _, linkStyle) =>
-    drawText(
-      page,
-      { text: LINK, x: BOX.x, y: BOX.y },
-      { width: BOX.width, height: BOX.height, linkStyle },
-    ),
+    drawText(page, { text: LINK, ...AT }, { ...SIZE, linkStyle }),
   "TextStyle.font": {
     "of a text": (page, _, font) => drawText(page, { text: "a", x: 0, y: 0 }, { font }),
     "one of several": (page, _, font) =>
@@ -221,11 +202,7 @@ const GOES_ON: Record<string, Try | Record<string, Try>> = {
     "of links": (page, _, font) =>
       drawText(page, { text: LINK, x: 0, y: 0 }, { linkStyle: { font } }),
     "of a table": (page, _, font) =>
-      drawTable(
-        page,
-        { rows: [["a"], ["b"]], x: BOX.x, y: BOX.y },
-        { width: BOX.width, height: BOX.height, font, head: [["c"]] },
-      ),
+      drawTable(page, { rows: [["a"], ["b"]], ...AT }, { ...SIZE, font, head: [["c"]] }),
   },
 };
 
@@ -245,7 +222,7 @@ const STOPS: Record<string, Try> = {
   "SignOptions.allowedChanges": async (_, pdf, allowedChanges) =>
     sign(pdf, await signer(), { allowedChanges }),
   "SignOptions.level": async (_, pdf, level) => sign(pdf, await signer(), { level }),
-  "SignatureOptions.allowedChanges": (_, pdf, allowedChanges) =>
+  "SaveSignedPdfOptions.allowedChanges": (_, pdf, allowedChanges) =>
     saveSignedPdf(
       pdf,
       { entries: {}, size: 9, sign: async () => new Uint8Array(9) },
@@ -264,23 +241,22 @@ const RESULTS = [
   ...["TimestampCheck.revocation", "TimestampCheck.trustProblem"],
 ];
 
-/** They stop production or say nothing, which has to change as well */
-const OPEN = [
-  ...["PageLabels.style", "TableCell.tag", "TableColumn.tag", "DrawTableOptions.lines"],
-  ...["DrawTableOptions.tag", "TagDetails.name", "TagDetails.numbering", "TagDetails.scope"],
-  "TaggedOptions.tag",
-];
-
 /** The file that a call makes, without what differs each time */
 function fileOf(use: Try, word: string | undefined): string {
-  const pdf = createPdf();
+  // Documents and comments say when they were made, and a second can end between two of them
+  setSystemTime(new Date(0));
 
-  pdf.info.created = undefined;
-  use(addPage(pdf), pdf, word as never);
+  try {
+    const pdf = createPdf();
 
-  return Buffer.from(savePdf(pdf))
-    .toString("latin1")
-    .replace(/\/ID ?\[.*?\]/s, "");
+    use(addPage(pdf), pdf, word as never);
+
+    return Buffer.from(savePdf(pdf))
+      .toString("latin1")
+      .replace(/\/ID ?\[.*?\]/s, "");
+  } finally {
+    setSystemTime();
+  }
 }
 
 const signer = () => readP12(readFileSync("packages/sign/fixtures/rsa.p12"), "secret");
@@ -418,7 +394,7 @@ describe("options with words", () => {
       name => !name.includes("("),
     );
 
-    expect([...tried, ...SAME, ...RESULTS, ...OPEN].toSorted()).toEqual(placesOfWords());
+    expect([...tried, ...SAME, ...RESULTS].toSorted()).toEqual(placesOfWords());
   });
 
   for (const [name, tries] of Object.entries(GOES_ON)) {

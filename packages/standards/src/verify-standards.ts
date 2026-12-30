@@ -8,7 +8,7 @@ import {
 
 import { ContentChecker } from "./pdf-a";
 import { TagChecker } from "./pdf-ua";
-import { rulesOf } from "./rules";
+import { rulesOf, STANDARDS } from "./rules";
 
 /** The standards for a document: one kind of PDF/A, PDF/UA, or both. An empty list is for none */
 export type StandardList =
@@ -18,20 +18,13 @@ export type StandardList =
   | readonly [ArchiveStandard, "PDF/UA-1"]
   | readonly ["PDF/UA-1", ArchiveStandard];
 
-/** What a document has to say about itself. PDF/UA needs both, and PDF/A can do without */
+/** What a document says about itself. PDF/UA needs both, and PDF/A can do without */
 export interface VerifyStandardsOptions {
-  /** The title of the document, which becomes `pdf.info.title` */
-  title: string;
-  /** The code of the language that it is in, such as `en`, which becomes `pdf.language` */
-  language: string;
+  /** The title of the document. Defaults to `pdf.info.title`, and is written there */
+  title?: string;
+  /** The code of the language that it is in, such as `en`. Defaults to `pdf.language`, and is written there */
+  language?: string;
 }
-
-/** With a list that is wrong, all options are optional, so that the error is about the list */
-type OptionsFor<List extends StandardList> = StandardList extends List
-  ? [options?: Partial<VerifyStandardsOptions>]
-  : "PDF/UA-1" extends List[number]
-    ? [options: VerifyStandardsOptions]
-    : [options?: Partial<VerifyStandardsOptions>];
 
 /**
  * Make a document follow standards: PDF/A, for documents that are kept for years, and PDF/UA, for
@@ -50,12 +43,11 @@ type OptionsFor<List extends StandardList> = StandardList extends List
  * @example
  * const passed = verifyStandards(pdf, ["PDF/A-3a", "PDF/UA-1"], { title: "Bill", language: "en" });
  */
-export function verifyStandards<const List extends StandardList>(
+export function verifyStandards(
   pdf: PdfDocument,
-  standards: List,
-  ...[options]: OptionsFor<List>
+  standards: StandardList,
+  { title, language }: VerifyStandardsOptions = {},
 ): PdfStandard[] {
-  const { title, language } = options ?? {};
   const [archive] = standards.filter(name => rulesOf(name)?.archive);
 
   // It can have a title for each of several languages, which stay if it is one of them
@@ -72,7 +64,7 @@ export function verifyStandards<const List extends StandardList>(
 
     // Types keep these two out, but JavaScript has none
     if (!rules) {
-      return ["Kradat can make PDF/A-2a, PDF/A-2u, PDF/A-3a, PDF/A-3u and PDF/UA-1, but not this"];
+      return [`Kradat can only make ${STANDARDS.join(", ")}`];
     }
 
     if (rules.archive && standard !== archive) {

@@ -168,8 +168,23 @@ function readParameter(source: string): Parameter {
   };
 }
 
-/** Read `(a: string): number`, or the same with an arrow. Undefined if it is something else. */
+/**
+ * Read `(a: string): number`, or the same with an arrow. Undefined if it is something else. For readers,
+ * `<T extends Canvas>(canvas: T)` is `(canvas: Canvas)`.
+ */
 function readSignature(code: string): Signature | undefined {
+  if (code.startsWith("<")) {
+    const [names, rest] = unwrap(code, ">");
+
+    return readSignature(
+      split(names, ",").reduce((all, item) => {
+        const [, name, limit = "unknown"] = /^(\w+)(?: extends ([^]+))?$/.exec(item)!;
+
+        return all.replaceAll(new RegExp(`\\b${name}\\b`, "g"), () => limit);
+      }, rest),
+    );
+  }
+
   if (!code.startsWith("(")) {
     return undefined;
   }

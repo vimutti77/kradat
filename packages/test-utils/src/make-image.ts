@@ -81,6 +81,20 @@ export const exifOf = (orientation: number): number[] => [
   ...[0, 0, 0, 0],
 ];
 
+/** The Exif data of a camera that says how many pixels it has for a length: 2 for an inch, 3 for a cm */
+export const exifOfResolution = (x: number, y: number, unit: number): number[] => [
+  ...text("Exif\0\0"),
+  // Big endian this time
+  ...[0x4d, 0x4d, 0, 42, ...u32(8)],
+  ...u16(3),
+  // A number like these is one divided by another, behind the directory
+  ...[...u16(0x011a), ...u16(5), ...u32(1), ...u32(50)],
+  ...[...u16(0x011b), ...u16(5), ...u32(1), ...u32(58)],
+  ...[...u16(0x0128), ...u16(3), ...u32(1), ...u16(unit), 0, 0],
+  ...u32(0),
+  ...[x * 10, 10, y * 10, 10].flatMap(u32),
+];
+
 /**
  * An ICC profile with nothing but what tells its kind: `RGB `, `GRAY` or `CMYK`.
  *

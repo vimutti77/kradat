@@ -23,6 +23,8 @@ export interface ImageData {
   profile?: Uint8Array;
   /** How to turn it, as the camera stored it: 1 to 8, as in Exif */
   orientation?: number;
+  /** Pixels per inch, if the file says so */
+  dpi?: number;
 }
 
 /**
@@ -43,6 +45,15 @@ export class PdfImage {
   /** Height in pixels, as shown. */
   get height(): number {
     return this.isTurned ? this.image.width : this.image.height;
+  }
+
+  /**
+   * How many pixels per inch it has, as its file says. Scans have the size of the paper with it. Many
+   * programs write 72 without a reason, so `drawImage()` does not use it. Undefined if the file does not say
+   * it, or if it is another number in each direction.
+   */
+  get dpi(): number | undefined {
+    return this.image.dpi;
   }
 
   /** @internal From the square that PDF draws images into to the one that is shown */
@@ -90,6 +101,14 @@ const TURNS = [
   new Matrix(0, -1, -1, 0, 1, 1),
   new Matrix(0, -1, 1, 0, 0, 1),
 ];
+
+/** Pixels per inch from those for another length, if they are the same in both directions */
+export function dpiOf(x: number, y: number, perInch: number): number | undefined {
+  // Files with whole numbers for a meter mean 300, and not 299.9994
+  const [dpi, other] = [x, y].map(value => Math.round(value * perInch * 10) / 10);
+
+  return dpi === other && dpi > 0 && Number.isFinite(dpi) ? dpi : undefined;
+}
 
 function readImage(bytes: Uint8Array, plugins: PluginSet | undefined): ImageData {
   if (bytes[0] === 0xff && bytes[1] === 0xd8) {
