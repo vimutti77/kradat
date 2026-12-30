@@ -7,6 +7,7 @@ import { type Box, boxToArray } from "../graphics/matrix";
 import type { PdfTag } from "../graphics/tags";
 import { strokeOf } from "../graphics/values";
 import { PdfError } from "../syntax/errors";
+import { needKind } from "../syntax/options";
 import { type DictEntries, PdfDict, PdfName, PdfString, type PdfValue } from "../syntax/values";
 import type { ButtonAction } from "./button-action";
 import type { FieldOption } from "./choice-fields";
@@ -172,12 +173,20 @@ export const flagsOf = (flags: Partial<Record<keyof typeof Flag, boolean>>): num
     .filter(isFlag)
     .reduce((all, name) => (flags[name] ? all | Flag[name] : all), 0) || undefined;
 
-export const writeOptions = (options: ReadonlyArray<string | FieldOption>): PdfValue[] =>
-  options.map(option =>
-    typeof option === "string"
-      ? PdfString.ofText(option)
-      : [PdfString.ofText(option.value), PdfString.ofText(option.label)],
-  );
+export function writeOptions(options: ReadonlyArray<string | FieldOption>): PdfValue[] {
+  needKind(options, "list", "options of a field");
+
+  return options.map(option => {
+    if (typeof option === "string") {
+      return PdfString.ofText(option);
+    }
+
+    needKind(option?.value, "text", "value of an option");
+    needKind(option.label, "text", "label of an option");
+
+    return [PdfString.ofText(option.value), PdfString.ofText(option.label)];
+  });
+}
 
 export function newWidget(
   { page, x, y, width, height }: FieldPosition,

@@ -75,7 +75,7 @@ export function writeAction(
   context: DocumentContext,
   outcome = ". Nothing happens when somebody presses it",
 ): PdfDict | undefined {
-  if (typeof action !== "object") {
+  if (typeof action !== "object" || action === null) {
     reportValue(
       context,
       'An action of a button is an object, such as { url: "https://…" }',
@@ -90,6 +90,12 @@ export function writeAction(
   }
 
   // Without its type, an address to send a form to would look like a link
+  if (action.type === undefined) {
+    reportValue(context, "An action of a button cannot have undefined as its type", outcome);
+
+    return undefined;
+  }
+
   if (!wordOf(TYPES, action.type, "type of an action", context, outcome)) {
     return undefined;
   }
@@ -112,7 +118,7 @@ export function writeAction(
 
   const { url, fields } = action;
 
-  if (typeof url !== "string") {
+  if (typeof url !== "string" || url === "") {
     reportValue(context, 'The url of "SubmitForm" is a text, such as "https://…"', outcome);
 
     return undefined;

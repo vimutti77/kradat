@@ -1,5 +1,6 @@
 import { formOf } from "../forms/form";
 import { PdfError, reportValue } from "../syntax/errors";
+import { needKind, optionsOf } from "../syntax/options";
 import { deref, PdfDict, PdfName } from "../syntax/values";
 import type { PdfDocument } from "./document";
 import { moveTags } from "./order-tags";
@@ -27,6 +28,8 @@ export interface AddPageOptions {
 
 /** Add an empty page. */
 export function addPage(pdf: PdfDocument, options: AddPageOptions = {}): PdfPage {
+  options = optionsOf(options, pdf.context);
+
   const { context, list } = pdf;
   const { at = list.pages.length } = options;
   const { width, height } = sizeOf(options.size, options.landscape, context);
@@ -123,6 +126,8 @@ export function movePage(pdf: PdfDocument, move: PageMove): void {
 
 /** Nothing in the document that a caller names would change with a page of another one. */
 function checkOwner(pdf: PdfDocument, page: PdfPage): void {
+  needKind(page, "object", "page");
+
   if (page.context !== pdf.context) {
     throw new PdfError("foreign-object", "The page belongs to another document");
   }

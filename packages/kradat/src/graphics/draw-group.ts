@@ -1,9 +1,10 @@
 import { PdfError } from "../syntax/errors";
+import { optionsOf } from "../syntax/options";
 import { PdfName } from "../syntax/values";
 import type { Canvas, DrawGroupOptions } from "./canvas";
 import { ContentWriter, findNoPlace, PlaceError } from "./content";
 import { hasLayer } from "./layer-rules";
-import { type Box, Matrix } from "./matrix";
+import { type Box, Matrix, toBox } from "./matrix";
 import {
   addGroup,
   blendOf,
@@ -49,6 +50,9 @@ function drawAs<T extends Canvas>(
   draw: (canvas: T) => void,
 ): void {
   const { context } = canvas;
+
+  options = optionsOf(options, context);
+
   const { x = 0, y = 0, rotate = 0, scale = 1, transform, opacity } = options;
   const { clip, mask, isolate = false, layer } = options;
   const matrix = (transform ?? Matrix.identity)
@@ -174,7 +178,9 @@ function clipOf(
     if (typeof clip === "string") {
       path.svg(clip);
     } else {
-      path.rectangle(clip.x, clip.y, clip.width, clip.height, clip.radius);
+      const { x, y, width, height } = toBox(clip);
+
+      path.rectangle(x, y, width, height, optionsOf({ radius: clip.radius }, context).radius);
     }
   } catch (error) {
     if (!(error instanceof PdfError)) {

@@ -67,6 +67,8 @@ option of `drawText()`, which does not. `structure.test.ts` checks all of this.
 - `keep…` is for what stays, instead of being left out or converted: `keepTags`, `keepPageLabels`.
 - The type of the options has the name of the function: `AddPageOptions` for `addPage()`. Types that several functions
   share say what they are, such as `PictureOptions`.
+- An option that exists elsewhere has the same name, the same kind of value and the same default. One that does something
+  is a verb and a noun: `splitRows`, `repeatFoot`, `mergeFields`.
 - Every function that takes bytes takes `Uint8Array | ArrayBuffer`.
 
 ## Reading and writing
@@ -79,15 +81,24 @@ option of `drawText()`, which does not. `structure.test.ts` checks all of this.
 
 ## What is wrong, missing, or there already
 
-| What happens                                       | What the function does                                                  |
-| -------------------------------------------------- | ----------------------------------------------------------------------- |
-| A value is wrong, such as `align: "middle"` or NaN | `reportValue()`, and then it goes on as if the value was not given      |
-| The same, but it would be dangerous to go on       | It throws a `PdfError`, in production too                               |
-| `get…` finds nothing                               | It gives `undefined`                                                    |
-| `get…` with a kind, such as `getTextField()`       | It throws, because it promises that kind                                |
-| `add…` gets a name that is taken                   | An error in development. In production a warning, and a new name for it |
-| `remove…` gets what is not there anymore           | Nothing. That is no mistake                                             |
+| What happens                                     | What the function does                                                  |
+| ------------------------------------------------ | ----------------------------------------------------------------------- |
+| A value is wrong: `align: "middle"`, NaN, `null` | `reportValue()`, and then it goes on as if the value was not given      |
+| The same, but it would be dangerous to go on     | It throws a `PdfError`, in production too                               |
+| `get…` finds nothing                             | It gives `undefined`                                                    |
+| `get…` with a kind, such as `getTextField()`     | It throws, because it promises that kind                                |
+| `add…` gets a name that is taken                 | An error in development. In production a warning, and a new name for it |
+| `remove…` gets what is not there anymore         | Nothing. That is no mistake                                             |
 
+- Nothing is silent. If the result is not what the caller gave or what the file says, because something was left out,
+  converted, guessed or stopped at a limit, there is a warning, or it is in what the function gives back.
+- Only `undefined` means that something is not given. `null` is a wrong value, and so is `""` where no text belongs, such
+  as `link: ""`. Where the type has `null`, as for cells of tables, it is what the type says.
+- A number outside of a range with two ends, such as 0 to 1, becomes the nearest one. All other wrong numbers are as if
+  they were not given. Both are told.
+- If a function needs the value, there is nothing to go on without. A place that is no number is left out, a text or a
+  list that is none is empty, and all of that is told. For everything else, it is a `PdfError`.
+- A property that is set to a wrong value stays as it was. That is told too.
 - Every value that has to be one of several words is checked. TypeScript does not see what comes from data, and a wrong
   word must not get into the file.
 - It is dangerous to go on if the file is less safe than the caller thinks, or if data is lost: passwords, signatures,
@@ -140,6 +151,10 @@ of `kradat` as their own. Plugins do not use it, because others who write one ca
 
 ## Behind the functions
 
+- Every function begins with `optionsOf()` for its options, and for objects in them, which leaves out what is no value
+  and tells it. Where going on is dangerous, it is `strictOptionsOf()`. For what a function needs, there are
+  `toPoint()`, `toBox()`, `textFrom()`, `listFrom()` and `needKind()`, and for properties `canSet()`.
+  `missing.test.ts` tries `null` and `""` for all that callers can give, and says if something new is not in its lists.
 - What functions need of an object is a member with `@internal`, which the published types do not have. So a public
   function does not name it in its parameters: `(text: PageText)`, and not `({ glyphLines }: PageText)`.
 - What every app has, such as `PdfDocument`, `PdfPage` and `savePdf()`, imports no code of a feature. The feature

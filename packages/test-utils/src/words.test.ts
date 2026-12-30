@@ -42,17 +42,12 @@ import {
   setFieldStyle,
   setFormFonts,
 } from "kradat";
-import { readdirSync, readFileSync } from "node:fs";
-import { join, posix } from "node:path";
+import { readFileSync } from "node:fs";
 import { deflateSync } from "node:zlib";
 
-import {
-  alternativesOf,
-  type Declaration,
-  readDeclarations,
-  Types,
-} from "../../../scripts/site/declarations.ts";
+import { alternativesOf } from "../../../scripts/site/declarations.ts";
 import { makePng } from "./make-image";
+import { readTypes } from "./public-types";
 
 const WRONG = "no such word";
 const AT = { x: 10, y: 20 };
@@ -274,60 +269,6 @@ function fileOf(use: Try, word: string | undefined): string {
 }
 
 const signer = () => readP12(readFileSync("packages/sign/fixtures/rsa.p12"), "secret");
-
-/** A statement at the start of a line, with its comment */
-const STATEMENT =
-  /^(?=\/\*\*|(?:import|export|declare|const|let|function|async|abstract|class|interface|type)\b)/m;
-
-/** All types that callers see, and the properties that they can set. */
-function readTypes() {
-  const known: Declaration[] = [];
-  const others: Declaration[] = [];
-  const setters: Array<{ name: string; type: string }> = [];
-
-  for (const folder of readdirSync("packages")) {
-    const source = join("packages", folder, "src");
-
-    if (!JSON.parse(readFileSync(join("packages", folder, "package.json"), "utf8")).version) {
-      continue;
-    }
-
-    const index = readFileSync(join(source, "index.ts"), "utf8");
-    /** Where each exported name comes from. Other files can have the same name for something else */
-    const homes = new Map(
-      [...index.matchAll(/^export (?:type )?\{([^}]*)\}(?: from "([^"]+)")?/gm)].flatMap(
-        ([, names, from = "./index"]) =>
-          names
-            .split(",")
-            .map(item => [item.replace("type ", "").trim(), posix.join(from)] as const),
-      ),
-    );
-    const files = readdirSync(source, { recursive: true, encoding: "utf8" })
-      .map(file => file.replaceAll("\\", "/"))
-      .filter(file => /(?<!\.test|\.generated)\.ts$/.test(file));
-
-    for (const file of files) {
-      const home = file.replace(/\.ts$/, "");
-      const code = readFileSync(join(source, file), "utf8").replaceAll("\r\n", "\n");
-
-      for (const statement of code.split(STATEMENT)) {
-        const [, kind, name] =
-          /^export (?:abstract )?(class|interface|type) (\w+)/.exec(statement) ?? [];
-        const isKnown = home === "index" || homes.get(name) === home;
-
-        if (kind === "class") {
-          for (const [, member, type] of statement.matchAll(/^ {2}set (\w+)\(\w+: ([^)]+)\)/gm)) {
-            setters.push(...(isKnown ? [{ name: `${name}.${member}`, type }] : []));
-          }
-        } else if (/^(?:export )?(?:interface|type) \w/.test(statement)) {
-          (isKnown ? known : others).push(...readDeclarations(statement));
-        }
-      }
-    }
-  }
-
-  return { known, setters, types: new Types(known, others) };
-}
 
 /** All options and properties for which a caller chooses a word. */
 function placesOfWords(): string[] {

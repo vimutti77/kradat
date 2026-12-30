@@ -1,5 +1,6 @@
 import type { PdfDocument } from "../document/document";
 import { PdfError } from "../syntax/errors";
+import { needKind } from "../syntax/options";
 import type { FieldValue } from "./field";
 import { setValue } from "./fields";
 import { getField, getFields, unknownField } from "./get-fields";
@@ -24,6 +25,8 @@ export function fillForm(
   pdf: PdfDocument,
   values: Readonly<Record<string, FieldValue | number | null>>,
 ): void {
+  needKind(values, "object", "values of a form");
+
   // Before anything is filled in, so that nothing is if one of them is unknown, or no number
   const fields = Object.entries(values).map(([name, value]) => {
     const field = getField(pdf, name) ?? unknownField(pdf, name);

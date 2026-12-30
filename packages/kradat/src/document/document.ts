@@ -1,6 +1,7 @@
 import type { TextDirection } from "../fonts/bidi";
 import type { PdfTag } from "../graphics/tags";
 import { PdfError, wordOf, type Words } from "../syntax/errors";
+import { canSet } from "../syntax/options";
 import type { Permissions, Security } from "../syntax/security";
 import type { ObjectStore } from "../syntax/store";
 import { PdfDict, PdfName, PdfString, type PdfValue, toDict } from "../syntax/values";
@@ -87,6 +88,10 @@ export class PdfDocument {
   }
 
   set language(value: string | undefined) {
+    if (!canSet(value, "text or nothing", "language of a document", this.context)) {
+      return;
+    }
+
     this.catalog.set("Lang", value === undefined ? undefined : PdfString.ofText(value));
   }
 
@@ -106,7 +111,7 @@ export class PdfDocument {
     const direction = wordOf(DIRECTIONS, value, name, this.context, ". It stays as it was");
 
     // Nothing takes it away, and a word that is none does not
-    if (direction === undefined && (value ?? undefined) !== undefined) {
+    if (direction === undefined && value !== undefined) {
       return;
     }
 

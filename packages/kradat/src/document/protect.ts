@@ -1,4 +1,5 @@
 import { randomBytes } from "../syntax/bytes";
+import { strictOptionsOf } from "../syntax/options";
 import { type ProtectPdfOptions, Security } from "../syntax/security";
 import { deref, PdfString } from "../syntax/values";
 import type { PdfDocument } from "./document";
@@ -11,6 +12,8 @@ import type { PdfDocument } from "./document";
  * protectPdf(pdf, { userPassword: "to open it", permissions: { print: false } });
  */
 export function protectPdf(pdf: PdfDocument, options: ProtectPdfOptions = {}): void {
+  options = strictOptionsOf(options);
+
   const { trailer } = pdf.context.objects;
   const known = deref(trailer.array("ID")?.[0]);
   const id = known instanceof PdfString ? known : new PdfString(randomBytes(16), true);

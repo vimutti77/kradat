@@ -1,6 +1,7 @@
 import type { TextLinkStyle } from "../graphics/text-layout";
 import type { PdfPlugin } from "../plugins/plugins";
 import type { PdfError } from "../syntax/errors";
+import { optionsOf, reporterOf } from "../syntax/options";
 import { ObjectStore } from "../syntax/store";
 import { PdfDict, PdfName } from "../syntax/values";
 import { DocumentContext } from "./context";
@@ -46,7 +47,8 @@ export interface CreatePdfOptions {
 }
 
 /** Start a new document, without any page. */
-export function createPdf({ tagged, ...options }: CreatePdfOptions = {}): PdfDocument {
+export function createPdf(options: CreatePdfOptions = {}): PdfDocument {
+  const { tagged, ...others } = optionsOf(options, reporterOf(options));
   const objects = ObjectStore.create();
   const catalog = new PdfDict({ Type: PdfName.of("Catalog") });
 
@@ -60,7 +62,7 @@ export function createPdf({ tagged, ...options }: CreatePdfOptions = {}): PdfDoc
       .set("ViewerPreferences", new PdfDict({ DisplayDocTitle: true }));
   }
 
-  const pdf = new PdfDocument(new DocumentContext(objects, options));
+  const pdf = new PdfDocument(new DocumentContext(objects, others));
 
   pdf.info.producer = "kradat";
   pdf.info.created = new Date();

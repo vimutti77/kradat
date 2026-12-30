@@ -252,7 +252,7 @@ const TABLES: Case[] = [
     name: "the space in the cells of a table",
     draw: table({ padding: { x: -1, y: 3 } }),
     about: "The padding of a table cannot be -1",
-    outcome: "It is 0 instead",
+    outcome: "It is 6 instead",
     instead: "(d) Tj",
   },
   {
@@ -349,8 +349,8 @@ const TABLES: Case[] = [
   },
   {
     name: "how many rows a cell takes",
-    draw: table({}, [[{ text: "a", rowSpan: 1.5 }, "b"], ["d"]]),
-    about: "A cell cannot take 1.5 rows",
+    draw: table({}, [[{ text: "a", rowSpan: 2.5 }, "b"], ["d"]]),
+    about: "A cell cannot take 2.5 rows",
     outcome: "It takes 1 instead",
     instead: "(d) Tj",
   },

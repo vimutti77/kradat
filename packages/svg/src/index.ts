@@ -11,7 +11,7 @@ import {
   reportError,
   reportWarning,
 } from "kradat";
-import { checkPlace, drawPicture, fitOf } from "kradat/internal";
+import { checkPlace, drawPicture, fitOf, optionsOf, reporterIn, toPoint } from "kradat/internal";
 
 import { Painter } from "./draw";
 import { loadSvg, Svg } from "./svg-file";
@@ -46,14 +46,15 @@ export interface DrawSvgOptions extends PictureOptions {
  * @example
  * drawSvg(page, { svg: logo, x: 40, y: 40 }, { width: 120 });
  */
-export function drawSvg(
-  canvas: Canvas,
-  svg: PlacedSvg,
-  { font, fonts = {}, color = "#000", ...options }: DrawSvgOptions = {},
-): Box {
+export function drawSvg(canvas: Canvas, svg: PlacedSvg, options: DrawSvgOptions = {}): Box {
+  options = optionsOf(options, reporterIn(canvas));
+
+  const { font, fonts = {}, color = "#000" } = options;
+
   checkPlace(canvas, svg);
 
-  const { svg: source, x, y } = svg;
+  const { svg: source } = svg;
+  const { x, y } = toPoint(svg);
   const { rotate, opacity, blend, alt, tag } = options;
   const file = source instanceof Svg ? source : load(canvas, source);
 
@@ -95,7 +96,7 @@ export function drawSvg(
         const painter = new Painter(
           canvas,
           file,
-          { color, fonts: { usual: font, named: fonts } },
+          { color, fonts: { usual: font, named: optionsOf(fonts, reporterIn(canvas)) } },
           leftOut,
         );
 

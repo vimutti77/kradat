@@ -1,4 +1,5 @@
 import { PdfError } from "kradat";
+import { needKind } from "kradat/internal";
 
 import { curveIn, CURVES, KEY_TYPES, paramsOf, type SignatureAlgorithm } from "./algorithms";
 import { Asn1 } from "./asn1";
@@ -32,8 +33,17 @@ export interface CertifiedKey {
   certificates: readonly Certificate[];
 }
 
+/** Without TypeScript, it can be anything. */
+export function checkCertificates(certificates: readonly Certificate[]): void {
+  needKind(certificates, "list", "certificates");
+  certificates.forEach(certificate => needKind(certificate, "object", "certificate"));
+}
+
 /** Sign with a key and its certificate. */
 export async function createSigner({ key, certificates }: CertifiedKey): Promise<Signer> {
+  needKind(key, "object", "key");
+  checkCertificates(certificates);
+
   if (certificates.length === 0) {
     throw new PdfError("invalid-use", "A signature needs the certificate of its key");
   }

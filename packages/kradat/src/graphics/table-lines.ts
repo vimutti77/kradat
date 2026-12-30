@@ -1,6 +1,7 @@
 /** Finds out where a table has lines, and draws them. */
 
 import { type Reporter, reportValue, wordOrFalseOf, type Words } from "../syntax/errors";
+import { optionsOf } from "../syntax/options";
 import type { Canvas, StrokeOptions } from "./canvas";
 import type { Color } from "./color";
 import { drawPath } from "./draw-shapes";
@@ -70,13 +71,13 @@ export function linesOfCell(
   reporter: Reporter,
 ): CellLines | undefined {
   // Without TypeScript, it can be anything
-  const given: unknown = lines ?? undefined;
+  const given: unknown = lines;
 
   if (given === undefined) {
     return undefined;
   }
 
-  if (typeof given !== "boolean" && typeof given !== "object") {
+  if (typeof given !== "boolean" && (typeof given !== "object" || given === null)) {
     reportValue(
       reporter,
       `The lines of a cell are true, false, or an object such as { bottom: true }, and not ${JSON.stringify(given)}`,
@@ -86,10 +87,14 @@ export function linesOfCell(
     return undefined;
   }
 
+  const sides: Partial<Record<(typeof SIDES)[number], TableLine>> =
+    typeof lines === "object"
+      ? optionsOf(lines, reporter)
+      : { top: lines, right: lines, bottom: lines, left: lines };
   const result: CellLines = {};
 
   for (const side of SIDES) {
-    const line = typeof lines === "object" ? (lines[side] ?? undefined) : lines;
+    const line = sides[side];
 
     if (line !== undefined) {
       result[side] = lineOf(line, usual, reporter);
@@ -104,7 +109,11 @@ function lineOf(line: TableLine, usual: LineLook, reporter: Reporter): LineLook 
     return line ? usual : NONE;
   }
 
-  const { stroke, dash, strokeWidth = usual.strokeWidth }: StrokeOptions = line;
+  const {
+    stroke,
+    dash,
+    strokeWidth = usual.strokeWidth,
+  }: StrokeOptions = optionsOf(line, reporter);
   const valid = strokeOf({ dash, strokeWidth }, reporter, usual.strokeWidth);
 
   return {

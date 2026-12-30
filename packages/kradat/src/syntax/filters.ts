@@ -3,6 +3,7 @@
 import { ByteBuffer } from "./bytes";
 import { CHAR_CLASS, HEX_VALUE, SPACE } from "./chars";
 import { PdfError } from "./errors";
+import { optionsOf, reporterOf } from "./options";
 import { deref, type PdfDict, PdfName, type PdfStream, toDict } from "./values";
 import { inflate } from "./zlib";
 
@@ -75,10 +76,8 @@ export interface DecodeStreamOptions {
  *
  * @param stream Such as the content of a page
  */
-export function decodeStream(
-  stream: PdfStream,
-  { maxSize = DEFAULT_MAX_DECODED_SIZE }: DecodeStreamOptions = {},
-): DecodedStream {
+export function decodeStream(stream: PdfStream, options: DecodeStreamOptions = {}): DecodedStream {
+  const { maxSize = DEFAULT_MAX_DECODED_SIZE } = optionsOf(options, reporterOf());
   let { data } = stream;
 
   for (const filter of filtersOf(stream.dict)) {

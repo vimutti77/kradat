@@ -1,5 +1,7 @@
 import type { PdfFont } from "../fonts/read-font";
-import { type Box, boxAround, type Point } from "../graphics/matrix";
+import { type Box, boxAround, type Point, toBox } from "../graphics/matrix";
+import { reportValue } from "../syntax/errors";
+import { reporterOf } from "../syntax/options";
 import { findInLines, type FindTextOptions } from "./find-text";
 import { cleanText, clustersOf, isBlank, joinText } from "./letters";
 import { type PlacedGlyph, sizeOf } from "./read-glyphs";
@@ -17,12 +19,27 @@ export type Quad = readonly [Point, Point, Point, Point];
 /** A part of a page: a box, or what `findText()` gives */
 export type Area = Box | { readonly quads: readonly Quad[] };
 
+const NOWHERE: Box = { x: NaN, y: NaN, width: NaN, height: NaN };
+
+/** Without TypeScript, it can be anything */
+const isQuads = (given: unknown): given is readonly Quad[] =>
+  Array.isArray(given) &&
+  given.every(
+    quad =>
+      Array.isArray(quad) &&
+      quad.length === 4 &&
+      quad.every(point => typeof point?.x === "number" && typeof point.y === "number"),
+  );
+
+/** The corners of an area. One that is none has a place that is none, which its caller tells about. */
 export const quadsOf = (area: Area): readonly Quad[] => {
-  if ("quads" in area) {
+  const isBox = typeof area !== "object" || area === null || !("quads" in area);
+
+  if (!isBox && isQuads(area.quads)) {
     return area.quads;
   }
 
-  const { x, y, width, height } = area;
+  const { x, y, width, height } = toBox(isBox ? area : NOWHERE);
 
   return [
     [
@@ -104,6 +121,11 @@ export class PageText {
  */
 export function getTextIn(text: PageText, area: Area): string {
   const quads = quadsOf(area);
+  const isNowhere = quads.flat().some(({ x, y }) => Number.isNaN(x + y));
+
+  if (isNowhere) {
+    reportValue(reporterOf(), "Not an area of a page", ". There is no text in it");
+  }
 
   return text.glyphLines
     .map(({ glyphs }) =>

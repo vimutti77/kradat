@@ -9,6 +9,7 @@ import type { FontChoice } from "../graphics/text-layout";
 import { textSizeOf } from "../graphics/values";
 import { type Reporter, wordOf, type Words } from "../syntax/errors";
 import { decodeStream } from "../syntax/filters";
+import { canSet } from "../syntax/options";
 import { decodeText } from "../syntax/text-string";
 import {
   deref,
@@ -143,6 +144,10 @@ export abstract class PdfField {
   }
 
   set label(value: string | undefined) {
+    if (!canSet(value, "text or nothing", "label of a field", this.form.objects.context)) {
+      return;
+    }
+
     this.dict.set("TU", value === undefined ? undefined : PdfString.ofText(value));
   }
 
@@ -152,6 +157,10 @@ export abstract class PdfField {
   }
 
   set readOnly(value: boolean) {
+    if (!canSet(value, "any", "readOnly of a field", this.form.objects.context)) {
+      return;
+    }
+
     this.setFlag(Flag.readOnly, value);
 
     for (const widget of this.node.widgets) {
@@ -168,6 +177,10 @@ export abstract class PdfField {
   }
 
   set required(value: boolean) {
+    if (!canSet(value, "any", "required of a field", this.form.objects.context)) {
+      return;
+    }
+
     this.setFlag(Flag.required, value);
   }
 
@@ -293,11 +306,9 @@ export function fieldSizeOf(
   reporter: Reporter,
   instead = 0,
 ): number {
-  const given = size ?? undefined;
-
-  if (given === undefined) {
+  if (size === undefined) {
     return instead;
   }
 
-  return given === "auto" || given === 0 ? 0 : textSizeOf(given, reporter, instead);
+  return size === "auto" || size === 0 ? 0 : textSizeOf(size, reporter, instead);
 }

@@ -1,6 +1,7 @@
 /** The algorithms of signatures: what they are called in files, and how to check with them. */
 
 import { PdfError } from "kradat";
+import { needKind, needWord } from "kradat/internal";
 
 import { Asn1, concat, integer, NULL, oid, sequence, Tag, tagged } from "./asn1";
 import { type AnyHash, type HashName, source, subtle } from "./web-crypto";
@@ -10,6 +11,19 @@ export type SignatureAlgorithm =
   | { name: "RSASSA-PKCS1-v1_5" | "RSA-PSS" | "ECDSA"; hash: HashName }
   /** Few programs for PDF files know it yet */
   | { name: "Ed25519" };
+
+/** SHA-1 is not one of them: others can make a document with the same hash */
+const SAFE_HASHES: Record<HashName, true> = { "SHA-256": true, "SHA-384": true, "SHA-512": true };
+
+/** Without TypeScript, it can be anything. */
+export function checkAlgorithm(algorithm: SignatureAlgorithm): void {
+  needKind(algorithm, "object", "algorithm of a signer");
+  needWord(KEY_TYPES, algorithm.name, "algorithm of a signer");
+
+  if (algorithm.name !== "Ed25519") {
+    needWord(SAFE_HASHES, algorithm.hash, "hash of a signer");
+  }
+}
 
 /** How others have made a signature */
 export type UsedAlgorithm =

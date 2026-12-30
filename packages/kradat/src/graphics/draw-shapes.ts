@@ -1,4 +1,5 @@
 import { PdfError, reportValue } from "../syntax/errors";
+import { optionsOf, textFrom } from "../syntax/options";
 import { type PdfRef, PdfStream } from "../syntax/values";
 import type {
   Canvas,
@@ -13,7 +14,7 @@ import type {
 import type { Color } from "./color";
 import { ContentWriter, PlaceError } from "./content";
 import { type Gradient, isGradient, PlacedGradient } from "./gradient";
-import { type Box, boxAround, Matrix, type Point } from "./matrix";
+import { type Box, boxAround, Matrix, type Point, toBox, toLength, toPoint } from "./matrix";
 import { decoration, LEFT_OUT, newTarget, paint } from "./paint";
 import { PathWriter } from "./path";
 import { isPattern, type Pattern, patternDict } from "./pattern";
@@ -30,25 +31,24 @@ export const NO_RADIUS = "An ellipse needs a radius, or both radiusX and radiusY
  * @example
  * drawRectangle(page, { x: 40, y: 40, width: 200, height: 80 }, { fill: "#eee" });
  */
-export function drawRectangle(
-  canvas: Canvas,
-  box: Box,
-  { radius, ...options }: DrawRectangleOptions = {},
-): void {
-  const { x, y, width, height } = box;
+export function drawRectangle(canvas: Canvas, box: Box, options: DrawRectangleOptions = {}): void {
+  const { radius, ...look } = optionsOf(options, canvas.context);
+  const { x, y, width, height } = toBox(box);
 
-  paint(canvas, "shape", { x, y, ...options }, target =>
-    drawShape(canvas, target, options, path => path.rectangle(x, y, width, height, radius)),
+  paint(canvas, "shape", { x, y, ...look }, target =>
+    drawShape(canvas, target, look, path => path.rectangle(x, y, width, height, radius)),
   );
 }
 
 /** The box around an ellipse. Undefined without a radius: TypeScript does not say that to everybody. */
 export function boxOfEllipse(ellipse: Ellipse): Box | undefined {
-  const { x, y, radius, radiusX = radius, radiusY = radius }: Point & EllipseRadius = ellipse;
+  const { x, y } = toPoint(ellipse);
+  const { radius, radiusX = radius, radiusY = radius }: EllipseRadius = ellipse;
+  const [across, down] = [toLength(radiusX), toLength(radiusY)];
 
-  return radiusX === undefined || radiusY === undefined
+  return across === undefined || down === undefined
     ? undefined
-    : { x: x - radiusX, y: y - radiusY, width: 2 * radiusX, height: 2 * radiusY };
+    : { x: x - across, y: y - down, width: 2 * across, height: 2 * down };
 }
 
 interface EllipseRadius {
@@ -66,6 +66,8 @@ interface EllipseRadius {
  * drawEllipse(page, { x: 100, y: 100, radius: 40 }, { fill: "#eee" });
  */
 export function drawEllipse(canvas: Canvas, ellipse: Ellipse, options: ShapeOptions = {}): void {
+  options = optionsOf(options, canvas.context);
+
   const box = boxOfEllipse(ellipse);
 
   if (!box) {
@@ -74,7 +76,7 @@ export function drawEllipse(canvas: Canvas, ellipse: Ellipse, options: ShapeOpti
     return;
   }
 
-  const { x, y } = ellipse;
+  const { x, y } = toPoint(ellipse);
 
   paint(canvas, "shape", { x, y, ...options }, target =>
     drawShape(canvas, target, options, path => path.ellipse(x, y, box.width / 2, box.height / 2)),
@@ -88,8 +90,10 @@ export function drawEllipse(canvas: Canvas, ellipse: Ellipse, options: ShapeOpti
  * drawLine(page, { from: { x: 40, y: 90 }, to: { x: 240, y: 90 } }, { stroke: "#999" });
  */
 export function drawLine(canvas: Canvas, line: Line, options: DrawLineOptions = {}): void {
+  options = optionsOf(options, canvas.context);
+
   const { context } = canvas;
-  const { from, to } = line;
+  const [from, to] = [toPoint(line.from), toPoint(line.to)];
 
   paint(canvas, "shape", options, target => {
     const known = strokeOf(options, context);
@@ -116,8 +120,10 @@ export function drawLine(canvas: Canvas, line: Line, options: DrawLineOptions = 
  * @param path What the attribute `d` of a `<path>` has
  */
 export function drawPath(canvas: Canvas, path: string, options: DrawPathOptions = {}): void {
+  options = optionsOf(options, canvas.context);
+
   const { x = 0, y = 0, scale = 1 } = options;
-  const outline = outlineOf(canvas, path);
+  const outline = outlineOf(canvas, textFrom(path, "path of a shape", canvas.context));
 
   paint(canvas, "shape", { ...options, x, y }, target => {
     const matrix = Matrix.scale(scale).then(Matrix.translate(x, y));
@@ -164,7 +170,7 @@ function drawShape(
   const { out, resources } = target;
   const { context } = canvas;
   const { gradients } = context;
-  const options = given.stroke ? strokeOf(given, context) : given;
+  const options = strokeOf(given, context);
   const { strokeWidth } = options;
   const evenOdd = fillRuleOf(options.fillRule, "fillRule", context) === "evenodd" ? "*" : "";
   // Colors come before the outline, and a gradient has to know where that is
@@ -248,7 +254,13 @@ function addPattern(
   shape: Box,
 ): PdfRef | undefined {
   const { context } = canvas;
-  const { pattern: draw, width, height, x = 0, y = 0 } = pattern;
+  const { pattern: draw, width, height, x = 0, y = 0 } = optionsOf(pattern, context);
+
+  if (typeof draw !== "function") {
+    reportValue(context, "A pattern needs a function that draws it", ". It is left out");
+
+    return undefined;
+  }
 
   if (!(width > 0 && height > 0 && width < Infinity && height < Infinity)) {
     const message = `A pattern cannot be ${width} × ${height} large`;

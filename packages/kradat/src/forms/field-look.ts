@@ -2,6 +2,7 @@ import { writeDefaultAppearance } from "../annotations/default-appearance";
 import { fontsFrom } from "../fonts/font";
 import type { PdfStamp } from "../graphics/stamp";
 import { PdfError } from "../syntax/errors";
+import { optionsOf } from "../syntax/options";
 import { type ButtonAction, writeAction } from "./button-action";
 import { fieldSizeOf, type FieldStyle, type PdfField, quaddingOf } from "./field";
 import { drawFrame } from "./frame";
@@ -13,6 +14,9 @@ import { setLook } from "./widget-look";
 export function setFieldStyle(field: PdfField, style: FieldStyle): void {
   const { form, node, dict } = field;
   const { objects } = form;
+
+  style = optionsOf(style, objects.context);
+
   const { size, color } = style;
   const fonts = fontsFrom(style.font, objects.context);
   const align = quaddingOf(style.align, objects.context);
@@ -82,9 +86,12 @@ export function setFieldLook(field: PdfPushButton | PdfSignatureField, stamp: Pd
  */
 export function setButtonAction(button: PdfPushButton, action: ButtonAction | undefined): void {
   const { form, node } = button;
-  const entry = action && writeAction(action, form.objects.context, ". It does what it did before");
+  const entry =
+    action === undefined
+      ? undefined
+      : writeAction(action, form.objects.context, ". It does what it did before");
 
-  if (action && !entry) {
+  if (action !== undefined && !entry) {
     return;
   }
 

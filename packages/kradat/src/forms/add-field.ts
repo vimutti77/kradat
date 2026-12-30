@@ -1,7 +1,9 @@
 import { writeDefaultAppearance } from "../annotations/default-appearance";
 import type { PdfDocument } from "../document/document";
 import { type Font, fontsFrom, getStandardFont } from "../fonts/font";
-import { PdfError, reportValue } from "../syntax/errors";
+import { toPoint } from "../graphics/matrix";
+import { PdfError, reportValue, whatIs } from "../syntax/errors";
+import { needKind, optionsOf } from "../syntax/options";
 import { type DictEntries, PdfDict, PdfName, PdfString } from "../syntax/values";
 import { writeAction } from "./button-action";
 import type { PdfDropdown, PdfListField } from "./choice-fields";
@@ -59,6 +61,8 @@ export function addTextField(
   field: PlacedField,
   options: AddTextFieldOptions = {},
 ): PdfTextField {
+  options = optionsOf(options, pdf.context, { password: "no text" });
+
   const { value = "", multiline, password, maxLength, comb } = options;
 
   if (comb && maxLength === undefined) {
@@ -85,6 +89,8 @@ export function addCheckbox(
   field: PlacedField,
   options: AddCheckboxOptions = {},
 ): PdfCheckbox {
+  options = optionsOf(options, pdf.context, { value: "no text" });
+
   const { value = false } = options;
   const mark = markStyleOf(options.mark, pdf.context) ?? "check";
 
@@ -107,9 +113,19 @@ export function addRadioGroup(
   group: NamedRadioGroup,
   options: AddRadioGroupOptions = {},
 ): PdfRadioGroup {
+  options = optionsOf(options, pdf.context);
+
   const { value } = options;
   const mark = markStyleOf(options.mark, pdf.context) ?? "circle";
-  const values = group.options.map(option => option.value);
+
+  needKind(group.options, "list", "options of a radio group");
+
+  const buttons = group.options.map(button => {
+    needKind(button?.value, "text", "value of a radio button");
+
+    return optionsOf(button, pdf.context);
+  });
+  const values = buttons.map(button => button.value);
 
   if (new Set(values).size !== values.length || values.length === 0) {
     throw new PdfError("invalid-use", "Radio buttons need values that differ from each other");
@@ -117,7 +133,7 @@ export function addRadioGroup(
 
   const name = add(pdf, group.name, options, value, {
     isGroup: true,
-    positions: group.options,
+    positions: buttons,
     mark,
     flags: { radio: true, staysOn: true },
     entries: {
@@ -141,6 +157,8 @@ export function addDropdown(
   field: PlacedChoiceField,
   options: AddDropdownOptions = {},
 ): PdfDropdown {
+  options = optionsOf(options, pdf.context);
+
   const { value, editable } = options;
 
   const name = add(pdf, field.name, options, value, {
@@ -161,6 +179,8 @@ export function addListField(
   field: PlacedChoiceField,
   options: AddListFieldOptions = {},
 ): PdfListField {
+  options = optionsOf(options, pdf.context);
+
   const { value, multiple } = options;
 
   const name = add(pdf, field.name, options, value, {
@@ -181,6 +201,8 @@ export function addButton(
   field: PlacedField,
   options: AddButtonOptions = {},
 ): PdfPushButton {
+  options = optionsOf(options, pdf.context);
+
   const { text = "", label = text || undefined, action, print = true } = options;
 
   const name = add(pdf, field.name, { ...options, label }, text, {
@@ -209,6 +231,8 @@ export function addSignatureField(
   field: FieldOnPage,
   options: AddSignatureFieldOptions = {},
 ): PdfSignatureField {
+  options = optionsOf(options, pdf.context);
+
   const { x = 0, y = 0, width = 0, height = 0, label, tag } = options;
 
   const name = add(pdf, field.name, { label }, undefined, {
@@ -226,13 +250,14 @@ function add(
   wanted: string,
   options: FieldOptions,
   value: FieldValue,
-  { positions, isGroup, isEmpty, mark, flags = {}, entries }: NewField,
+  { positions: given, isGroup, isEmpty, mark, flags = {}, entries }: NewField,
 ): string {
   const { context } = pdf;
   const form = formOf(context);
   const { objects } = form;
   const name = nameFor(form, wanted);
   const parts = name.split(".");
+  const positions = given.map(place => ({ ...place, ...toPoint(place) }));
 
   positions.forEach(place => checkPosition(form, place, isEmpty));
 
@@ -319,10 +344,10 @@ function textEntries({ objects }: Form, font: Font, style: FieldStyle): DictEntr
  * field with a value cannot have others below it, so `a.b` is taken by `a` as well.
  */
 function nameFor({ objects, index }: Form, wanted: string): string {
-  const parts = wanted.split(".");
+  const parts = typeof wanted === "string" ? wanted.split(".") : [""];
 
   if (parts.includes("")) {
-    throw new PdfError("invalid-use", `Not a name for a field: "${wanted}"`);
+    throw new PdfError("invalid-use", `Not a name for a field: ${whatIs(wanted)}`);
   }
 
   const { nodes, byName, parents } = index;

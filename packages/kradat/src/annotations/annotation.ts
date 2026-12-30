@@ -3,6 +3,7 @@ import { type Color, colorFrom } from "../graphics/color";
 import { type Box, boxFromArray, type Point } from "../graphics/matrix";
 import { parseDate } from "../syntax/date";
 import { PdfError } from "../syntax/errors";
+import { canSet } from "../syntax/options";
 import { deref, PdfDict, PdfRef, PdfString, type PdfValue, toDict } from "../syntax/values";
 import { type Quad, quadsOf } from "../text/page-text";
 import { HIDDEN, NO_VIEW } from "./appearance";
@@ -99,6 +100,10 @@ export class PdfAnnotation {
   }
 
   set contents(value: string | undefined) {
+    if (!canSet(value, "text or nothing", "contents of a comment", this.page.context)) {
+      return;
+    }
+
     this.dict.set("Contents", value === undefined ? undefined : PdfString.ofText(value));
     // The same text with its formatting, which viewers would go on to show
     this.dict.delete("RC");
@@ -111,6 +116,10 @@ export class PdfAnnotation {
   }
 
   set author(value: string | undefined) {
+    if (!canSet(value, "text or nothing", "author of a comment", this.page.context)) {
+      return;
+    }
+
     this.dict.set("T", value === undefined ? undefined : PdfString.ofText(value));
     this.touch();
   }
@@ -136,6 +145,10 @@ export class PdfAnnotation {
   }
 
   set visible(value: boolean) {
+    if (!canSet(value, "any", "visible of a comment", this.page.context)) {
+      return;
+    }
+
     this.dict.set("F", value ? this.flags & ~(HIDDEN | NO_VIEW) : this.flags | HIDDEN);
   }
 

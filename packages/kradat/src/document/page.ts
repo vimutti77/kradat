@@ -1,7 +1,7 @@
 import { addLink } from "../annotations/add-link";
 import type { PdfAnnotation } from "../annotations/annotation";
 import { Canvas, type DrawingTarget, type PlacedLink } from "../graphics/canvas";
-import { type Box, boxFromArray, boxToArray, intersect, Matrix } from "../graphics/matrix";
+import { type Box, boxFromArray, boxToArray, intersect, Matrix, toBox } from "../graphics/matrix";
 import type { WalkOptions } from "../graphics/walk-content";
 import { type Reporter, reportValue } from "../syntax/errors";
 import { PdfDict, PdfName, type PdfRef } from "../syntax/values";
@@ -261,7 +261,7 @@ export class PdfPage extends Canvas {
 
   /** No document can be saved with numbers that are none. */
   private setBox(key: string, box: Box): void {
-    const { x, y, width, height } = box;
+    const { x, y, width, height } = toBox(box);
 
     if ([x, y, width, height].every(value => Number.isFinite(value))) {
       this.dict.set(key, boxToArray(box));

@@ -1,7 +1,7 @@
 /** Reads files with a key and its certificates: PKCS #12 (RFC 7292), as `.p12` or `.pfx`. */
 
 import { PdfError } from "kradat";
-import { sha1, sha256, sha384, sha512 } from "kradat/internal";
+import { needKind, sha1, sha256, sha384, sha512 } from "kradat/internal";
 
 import { Asn1, concat, sameBytes } from "./asn1";
 import { Certificate } from "./certificate";
@@ -92,6 +92,8 @@ interface Content {
  * @param password The one that the file was made with. It can be empty
  */
 export async function readP12(file: Uint8Array | ArrayBuffer, password: string): Promise<Signer> {
+  needKind(password, "text", "password");
+
   const root = Asn1.read(new Uint8Array(file));
   const safe = root.at(1);
 

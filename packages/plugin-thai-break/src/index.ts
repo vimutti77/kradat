@@ -1,6 +1,6 @@
 /** Finds the words of Thai with the dictionary of thai-break. */
 
-import type { PdfPlugin } from "kradat";
+import { PdfError, type PdfPlugin } from "kradat";
 // The main file of the package needs `fs`, which browsers do not have
 import { Tokenizer } from "thai-break/dist/tokenizer.js";
 import { ThaiTrie } from "thai-break/dist/trie.js";
@@ -19,7 +19,20 @@ export interface ThaiBreakOptions {
  * const pdf = createPdf({ plugins: [thaiBreak({ words: ["บางน้ำเปรี้ยว"] })] });
  */
 export function thaiBreak({ words = [] }: ThaiBreakOptions = {}): PdfPlugin {
+  // Without TypeScript, it can be anything, and a text would be a list of its letters
+  if (typeof words !== "object" || words === null) {
+    throw new PdfError(
+      "invalid-use",
+      `The words have to be a list, and not ${JSON.stringify(words)}`,
+    );
+  }
+
   const more = [...words];
+
+  if (!more.every(word => typeof word === "string")) {
+    throw new PdfError("invalid-use", "Only texts can be words");
+  }
+
   let tokenizer: Tokenizer | undefined;
 
   return {

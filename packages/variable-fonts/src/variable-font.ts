@@ -4,6 +4,9 @@ import { PdfError } from "kradat";
 import {
   Binary,
   ByteBuffer,
+  needKind,
+  optionsOf,
+  reporterOf,
   subsetCff,
   TrueTypeFont,
   u16,
@@ -87,6 +90,8 @@ export function createStaticFont(
   axes: AxisValues,
   options: FontFileOptions = {},
 ): Uint8Array<ArrayBuffer> {
+  needKind(axes, "object", "value for each axis");
+
   const font = read(file, options);
   const all = axesOf(font);
   const values = valuesFor(all, axes);
@@ -94,7 +99,8 @@ export function createStaticFont(
   return writeTables(new Look(font, all, values).tables());
 }
 
-function read(file: Uint8Array | ArrayBuffer, { face }: FontFileOptions): TrueTypeFont {
+function read(file: Uint8Array | ArrayBuffer, options: FontFileOptions): TrueTypeFont {
+  const { face } = optionsOf(options, reporterOf());
   // A copy, because numbers in it change
   const font = TrueTypeFont.read(new Uint8Array(file), face);
 

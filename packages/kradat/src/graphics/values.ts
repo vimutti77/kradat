@@ -1,7 +1,8 @@
 /** What takes the place of values that cannot be. They often come from data, so production goes on. */
 
 import type { LinkTarget } from "../annotations/target";
-import { type Reporter, reportValue, wordOf, type Words } from "../syntax/errors";
+import { type Reporter, reportValue, whatIs, wordOf, type Words } from "../syntax/errors";
+import { needKind, optionsOf } from "../syntax/options";
 import { PdfRef } from "../syntax/values";
 import type { Canvas, DrawPathOptions, PictureOptions, Place, StrokeOptions } from "./canvas";
 import { type Color, colorOf } from "./color";
@@ -57,31 +58,34 @@ export function fillOf(
   fill: Color | Gradient | undefined,
   reporter: Reporter,
 ): Color | Gradient | undefined {
-  // Without TypeScript, it can be null. An empty text is a color that is none, as from an empty field
-  const given = fill ?? undefined;
-
-  return given === undefined || isGradient(given) ? given : colorOf(given, reporter);
+  return fill === undefined || (fill !== null && isGradient(fill)) ? fill : colorOf(fill, reporter);
 }
 
 /**
  * How a text or a part of it looks, without the values that cannot be. What is around it counts for them,
  * as if nobody had given any.
  */
-export const textStyleOf = <T extends TextStyle>(style: T, reporter: Reporter): T => ({
-  ...style,
-  size: validSize(style.size ?? undefined, reporter),
-  color: fillOf(style.color, reporter),
-  outline: style.outline && strokeOf(style.outline, reporter),
-  letterSpacing: textNumberOf(style.letterSpacing, "letterSpacing", reporter),
-  rise: textNumberOf(style.rise, "rise", reporter),
-  link: linkOf(style.link, reporter),
-});
+export function textStyleOf<T extends TextStyle>(given: T, reporter: Reporter): T {
+  const style = optionsOf(given, reporter);
+
+  return {
+    ...style,
+    size: validSize(style.size, reporter),
+    color: fillOf(style.color, reporter),
+    outline: style.outline && strokeOf(style.outline, reporter),
+    letterSpacing: textNumberOf(style.letterSpacing, "letterSpacing", reporter),
+    rise: textNumberOf(style.rise, "rise", reporter),
+    link: linkOf(style.link, reporter),
+  };
+}
 
 /**
  * Tell about a size that is with the place of something, where nothing looks at it. It is an option there,
  * and TypeScript does not say that to everybody.
  */
 export function checkPlace(canvas: Canvas, place: Place): void {
+  needKind(place, "object", "thing to draw, with its place,");
+
   const sizes = (["width", "height"] as const).filter(name => place[name] !== undefined);
 
   if (sizes.length > 0) {
@@ -99,10 +103,15 @@ export function linkStyleOf(
   reporter: Reporter,
 ): TextLinkStyle | undefined {
   // Without TypeScript, it can be anything
-  const given: unknown = style ?? undefined;
+  const given: unknown = style;
 
-  if (given === undefined || given === "auto" || given === false || typeof given === "object") {
-    return style ?? undefined;
+  if (
+    given === undefined ||
+    given === "auto" ||
+    given === false ||
+    (typeof given === "object" && given !== null)
+  ) {
+    return style;
   }
 
   reportValue(
@@ -135,7 +144,8 @@ export function opacityOf(opacity: number | undefined, reporter: Reporter): numb
  *
  * @param usual How wide it is without a width that can be
  */
-export function strokeOf<T extends StrokeOptions>(options: T, reporter: Reporter, usual = 1): T {
+export function strokeOf<T extends StrokeOptions>(given: T, reporter: Reporter, usual = 1): T {
+  const options = optionsOf(given, reporter);
   const { strokeWidth = 1, miterLimit = 10, dash } = options;
   const cap = wordOf(CAPS, options.cap, "cap of a line", reporter);
   const join = wordOf(JOINS, options.join, "join of a line", reporter);
@@ -155,16 +165,23 @@ export function strokeOf<T extends StrokeOptions>(options: T, reporter: Reporter
     result = { ...result, miterLimit: undefined };
   }
 
-  if (
-    dash?.length &&
-    (dash.some(item => !(item >= 0 && item < Infinity)) || dash.every(item => item === 0))
-  ) {
-    reportValue(reporter, `Not lengths of dashes: ${dash.join(", ")}`, ". The line has no gaps");
+  if (dash !== undefined && !areDashes(dash)) {
+    reportValue(
+      reporter,
+      `Not lengths of dashes: ${Array.isArray(dash) ? dash.join(", ") : whatIs(dash)}`,
+      ". The line has no gaps",
+    );
     result = { ...result, dash: undefined };
   }
 
   return result;
 }
+
+/** Without TypeScript, it can be anything */
+const areDashes = (dash: readonly number[]): boolean =>
+  Array.isArray(dash) &&
+  dash.every(item => typeof item === "number" && item >= 0 && item < Infinity) &&
+  (dash.length === 0 || dash.some(item => item > 0));
 
 /** A number for the look of a text. Without it if it cannot be. */
 export function textNumberOf(
@@ -219,7 +236,11 @@ export function dateOf(
   reporter: Reporter,
   outcome = ". It is as without it",
 ): Date | undefined {
-  if (date === undefined || !Number.isNaN(date.getTime())) {
+  // Without TypeScript, it can be anything, and dates of another window are no `Date` here
+  if (
+    date === undefined ||
+    (typeof date?.getTime === "function" && !Number.isNaN(date.getTime()))
+  ) {
     return date;
   }
 

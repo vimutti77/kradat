@@ -6,7 +6,8 @@ import { getField } from "../forms/get-fields";
 import { removeField } from "../forms/remove-field";
 import type { PdfSignatureField } from "../forms/signature-field";
 import { ascii, find } from "../syntax/bytes";
-import { needWord, PdfError } from "../syntax/errors";
+import { needWord, PdfError, whatIs } from "../syntax/errors";
+import { needKind, strictOptionsOf } from "../syntax/options";
 import {
   deref,
   type DictEntries,
@@ -76,9 +77,19 @@ export async function saveSignedPdf(
   parts: SignatureParts,
   options: SaveSignedPdfOptions = {},
 ): Promise<Uint8Array<ArrayBuffer>> {
+  options = strictOptionsOf(options);
+
   checkSigning(pdf);
 
-  const { size, sign } = parts;
+  const { entries, size, sign } = parts;
+
+  needKind(entries, "object", "entries of a signature");
+  needKind(sign, "function", "sign of a signature");
+
+  if (!(Number.isInteger(size) && size > 0)) {
+    throw new PdfError("invalid-use", `A signature cannot have ${whatIs(size)} bytes`);
+  }
+
   const { objects } = pdf.context;
   // Something in front of the file would be signed as well, and some viewers count without it
   const incremental =

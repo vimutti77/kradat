@@ -13,7 +13,7 @@ import {
   PdfString,
   type PdfValue,
 } from "kradat";
-import { needWord } from "kradat/internal";
+import { needWord, strictOptionsOf } from "kradat/internal";
 
 import { fitsKey } from "./algorithms";
 import { Asn1, concat, sameBytes } from "./asn1";
@@ -38,6 +38,7 @@ import {
   readSignature,
   type SignatureProblem,
 } from "./signed-data";
+import { checkCertificates } from "./signer";
 import { judge, type TrustOptions, type TrustProblem } from "./trust";
 import { digest } from "./web-crypto";
 
@@ -169,6 +170,9 @@ export async function examine(
   options: CheckSignaturesOptions,
   found?: Map<Certificate, Evidence>,
 ): Promise<SignatureCheck[]> {
+  options = strictOptionsOf(options);
+  checkCertificates(options.trustedCertificates ?? []);
+
   if (options.checkRevocation !== undefined && options.checkRevocation !== false) {
     needWord(WAYS, options.checkRevocation, "`checkRevocation` of signatures", ["false"]);
   }

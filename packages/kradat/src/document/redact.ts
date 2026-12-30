@@ -10,7 +10,8 @@ import { boxFromArray, Matrix, type Point } from "../graphics/matrix";
 import { Region } from "../graphics/region";
 import type { PdfTag } from "../graphics/tags";
 import type { FontChoice } from "../graphics/text-layout";
-import { PdfError } from "../syntax/errors";
+import { PdfError, whatIs } from "../syntax/errors";
+import { optionsOf } from "../syntax/options";
 import { PdfDict, PdfStream, toDict } from "../syntax/values";
 import { type Area, type Quad, quadsOf } from "../text/page-text";
 import type { PdfDocument } from "./document";
@@ -95,6 +96,8 @@ export function redact(
   areas: Area | readonly Area[] | undefined,
   options: RedactOptions = {},
 ): void {
+  options = optionsOf(options, target.context);
+
   // Without TypeScript, it could be the areas, and then nobody would know that nothing was removed
   if (!target?.context) {
     throw new PdfError(
@@ -107,7 +110,7 @@ export function redact(
   let usual: Cover | undefined;
 
   // Without an area, nothing was found
-  for (const area of [areas ?? []].flat()) {
+  for (const area of areas === undefined ? [] : [areas].flat()) {
     const page = pageOf(target, area);
     const place = placeOf(area);
     // All this is before anything is removed, so that nothing is left half done if there is an error
@@ -151,6 +154,13 @@ function coverOf(options: RedactOptions, context: DrawingContext): Cover {
  * has to go.
  */
 function pageOf(target: PdfDocument | PdfPage, area: Area): PdfPage {
+  if (typeof area !== "object" || area === null) {
+    throw new PdfError(
+      "invalid-use",
+      `Not an area of a page: ${whatIs(area)}. Nothing was removed`,
+    );
+  }
+
   const own = "page" in area && area.page instanceof PdfPage ? area.page : undefined;
   const page = target instanceof PdfPage ? target : own;
 

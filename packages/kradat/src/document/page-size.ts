@@ -1,5 +1,6 @@
 /** Sizes of paper, in points: 1/72 of an inch. */
 
+import { toNumber } from "../graphics/matrix";
 import { type Reporter, reportValue, wordOf } from "../syntax/errors";
 
 export const PAGE_SIZES = {
@@ -62,11 +63,11 @@ function numbersOf(
  *
  * @param value How many millimeters
  */
-export const mm = (value: number): number => (value * 72) / 25.4;
+export const mm = (value: number): number => (toNumber(value) * 72) / 25.4;
 
 /**
  * Turn inches into points, which all sizes and positions are in.
  *
  * @param value How many inches
  */
-export const inch = (value: number): number => value * 72;
+export const inch = (value: number): number => toNumber(value) * 72;

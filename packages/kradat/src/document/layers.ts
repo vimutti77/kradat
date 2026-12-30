@@ -1,5 +1,6 @@
 import { hasLayer, type LayerContext } from "../graphics/layer-rules";
 import type { ObjectCopier } from "../syntax/copy";
+import { canSet, optionsOf, textFrom } from "../syntax/options";
 import { deref, PdfDict, PdfName, PdfRef, PdfString } from "../syntax/values";
 import type { PdfDocument } from "./document";
 
@@ -31,6 +32,10 @@ export class PdfLayer {
   }
 
   set name(value: string) {
+    if (!canSet(value, "text", "name of a layer", this.context)) {
+      return;
+    }
+
     this.dict.set("Name", PdfString.ofText(value));
   }
 
@@ -55,6 +60,10 @@ export class PdfLayer {
   }
 
   set visible(value: boolean) {
+    if (!canSet(value, "any", "visible of a layer", this.context)) {
+      return;
+    }
+
     const { config } = this;
 
     if (!config) {
@@ -75,6 +84,10 @@ export class PdfLayer {
   }
 
   set locked(value: boolean) {
+    if (!canSet(value, "any", "locked of a layer", this.context)) {
+      return;
+    }
+
     const { config } = this;
 
     if (config) {
@@ -90,6 +103,10 @@ export class PdfLayer {
   }
 
   set print(value: boolean | undefined) {
+    if (!canSet(value, "any", "print of a layer", this.context)) {
+      return;
+    }
+
     const { config } = this;
 
     if (!config) {
@@ -156,8 +173,13 @@ export const getLayer = (pdf: PdfDocument, name: string): PdfLayer | undefined =
  * @param name The name that viewers show
  */
 export function addLayer(pdf: PdfDocument, name: string, options: AddLayerOptions = {}): PdfLayer {
+  options = optionsOf(options, pdf.context);
+
   const { context } = pdf;
-  const dict = new PdfDict({ Type: PdfName.of("OCG"), Name: PdfString.ofText(name) });
+  const dict = new PdfDict({
+    Type: PdfName.of("OCG"),
+    Name: PdfString.ofText(textFrom(name, "name of a layer", context)),
+  });
 
   return register(context, context.objects.add(dict), dict, options);
 }

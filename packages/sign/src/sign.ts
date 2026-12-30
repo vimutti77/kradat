@@ -7,8 +7,9 @@ import {
   savePdf,
   saveSignedPdf,
 } from "kradat";
+import { strictOptionsOf } from "kradat/internal";
 
-import { curveIn, fitsKey, KEY_TYPES, toFileFormat } from "./algorithms";
+import { checkAlgorithm, curveIn, fitsKey, KEY_TYPES, toFileFormat } from "./algorithms";
 import { signedAttributes, signedData } from "./cms";
 import { addToStore } from "./document-store";
 import {
@@ -19,7 +20,7 @@ import {
 } from "./long-term";
 import type { SendRequest } from "./online";
 import type { Evidence } from "./revocation";
-import type { Signer } from "./signer";
+import { checkCertificates, type Signer } from "./signer";
 import { requestTimestamp, TIMESTAMP_SIZE, type TimestampSource } from "./timestamp";
 import { source } from "./web-crypto";
 
@@ -79,10 +80,16 @@ export async function sign(
   signer: Signer,
   options: SignOptions = {},
 ): Promise<Uint8Array<ArrayBuffer>> {
+  options = strictOptionsOf(options);
+
   const { field, allowedChanges, timestamp, date = new Date() } = options;
   const { level = timestamp === undefined ? "B-B" : "B-T", fetch: send = fetch } = options;
   const isLongTerm = level === "B-LT" || level === "B-LTA";
   const evidence: Evidence[] = [];
+
+  checkCertificates(signer.certificates);
+  checkAlgorithm(signer.algorithm);
+
   const [certificate] = signer.certificates;
   const text = (value: string | undefined) =>
     value === undefined ? undefined : PdfString.ofText(value);

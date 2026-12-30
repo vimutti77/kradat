@@ -6,10 +6,11 @@ import { drawObject, type PlacedStamp, sizeFor } from "../graphics/draw-image";
 import { drawPath, drawRectangle } from "../graphics/draw-shapes";
 import { drawText, type PlacedText } from "../graphics/draw-text";
 import { firstColor } from "../graphics/gradient";
-import { type Box, boxAround, type Point } from "../graphics/matrix";
-import { layOut, type TextContent, type TextOptions } from "../graphics/text-layout";
+import { type Box, boxAround, type Point, toPoint } from "../graphics/matrix";
+import { contentFrom, layOut, type TextContent, type TextOptions } from "../graphics/text-layout";
 import { checkPlace, strokeOf } from "../graphics/values";
 import { PdfError } from "../syntax/errors";
+import { needKind, optionsOf, textFrom } from "../syntax/options";
 import { PdfDict, PdfName, type PdfRef, toDict } from "../syntax/values";
 import { type Area, quadsOf } from "../text/page-text";
 import {
@@ -94,6 +95,8 @@ export function addMarkup(
   area: Area,
   options: AddMarkupOptions = {},
 ): PdfTextMarkup {
+  options = optionsOf(options, page.context);
+
   const { context } = page;
   const style = markupStyleOf(options.style, context);
   const { color = markupColor(style) } = options;
@@ -125,9 +128,13 @@ export function addMarkup(
 export function addNote(
   page: PdfPage,
   note: PlacedNote,
-  { color = "#ffe100", ...options }: AddNoteOptions = {},
+  options: AddNoteOptions = {},
 ): PdfAnnotation {
-  const { contents, x, y } = note;
+  options = optionsOf(options, page.context);
+
+  const { color = "#ffe100" } = options;
+  const contents = textFrom(note.contents, "contents of a note", page.context);
+  const { x, y } = toPoint(note);
 
   return addComment(
     page,
@@ -155,11 +162,14 @@ export function addTextBoxAnnotation(
   text: PlacedText,
   options: AddTextBoxAnnotationOptions = {},
 ): PdfAnnotation {
+  options = optionsOf(options, page.context);
+
   checkPlace(page, text);
 
-  const { text: content, x, y } = text;
+  const { x, y } = toPoint(text);
   const { padding = 4, fill, stroke, author, opacity, tag, ...style } = options;
   const { context, matrix } = page;
+  const content = contentFrom(text.text, context);
   const { strokeWidth = 1 } = strokeOf({ strokeWidth: options.strokeWidth }, context);
   const inner = (size: number | undefined) => size && Math.max(0, size - 2 * padding);
   const layout = layOut(
@@ -222,9 +232,15 @@ export function addStampAnnotation(
   stamp: PlacedStamp,
   options: AddStampAnnotationOptions = {},
 ): PdfAnnotation {
+  options = optionsOf(options, page.context);
+
   checkPlace(page, stamp);
 
-  const { stamp: drawing, x, y } = stamp;
+  const { stamp: drawing } = stamp;
+  const { x, y } = toPoint(stamp);
+
+  needKind(drawing, "object", "stamp");
+
   const { fit } = options;
   const size = sizeFor(drawing, options);
 
@@ -243,11 +259,15 @@ export function addStampAnnotation(
 export function addFileAnnotation(
   page: PdfPage,
   file: PlacedFile,
-  { color = "#333", ...options }: AddFileAnnotationOptions = {},
+  options: AddFileAnnotationOptions = {},
 ): PdfAnnotation {
+  options = optionsOf(options, page.context);
+
+  const { color = "#333" } = options;
   const { context } = page;
-  const { x, y } = file;
-  const { contents = options.description ?? file.name } = options;
+  const { x, y } = toPoint(file);
+  const name = textFrom(file.name, "name of a file", context);
+  const { contents = options.description ?? name } = options;
 
   return addComment(
     page,
@@ -258,7 +278,7 @@ export function addFileAnnotation(
     () => ({
       C: [...componentsOf(color, context)],
       Name: PdfName.of("Paperclip"),
-      FS: context.objects.add(newFile(file, options, context)),
+      FS: context.objects.add(newFile({ ...file, name }, options, context)),
     }),
     (look, { annotation, opacity }) =>
       drawPath(look, CLIP, { stroke: annotation.color, strokeWidth: 1.5, opacity, cap: "round" }),
@@ -275,9 +295,13 @@ export function addFileAnnotation(
 export function addReply(
   comment: PdfAnnotation,
   contents: string,
-  { author }: AddReplyOptions = {},
+  options: AddReplyOptions = {},
 ): PdfAnnotation {
   const { page, type, box } = comment;
+  const { author } = optionsOf(options, page.context);
+
+  contents = textFrom(contents, "contents of an answer", page.context);
+
   const { context, matrix } = page;
   const items = page.dict.array("Annots") ?? [];
   // Viewers look for the answers to a group at its first comment (12.5.6.2)
