@@ -1514,7 +1514,7 @@ describe("Writing on parts that are taken out", () => {
   const middleOf = ({ x, y, width, height }: Box) =>
     [x + width / 2, y + height / 2].map(Math.round);
 
-  it("puts a text in the middle that fills them, in a color that can be read", () => {
+  it("puts a text at the left that fills them, in a color that can be read", () => {
     for (const [fill, color] of [
       [undefined, "1 1 1"],
       ["#c00000", "1 1 1"],
@@ -1531,10 +1531,11 @@ describe("Writing on parts that are taken out", () => {
 
       const [label] = labelsOf(pdf);
 
-      expect(middleOf(label.box)).toEqual(middleOf(match.box));
+      expect(middleOf(label.box)[1]).toBe(middleOf(match.box)[1]);
+      expect(label.box.x - match.box.x).toBeCloseTo(0.65, 1);
       // Nearly as large as the text that was there
       expect(label.fontSize).toBeCloseTo(8.6, 1);
-      expect(contentOf(pdf)).toContain(`BT ${color} rg 1 0 0 -1 -19.338`);
+      expect(contentOf(pdf)).toContain(`BT ${color} rg 1 0 0 -1 0 3.066`);
     }
   });
 
@@ -1559,10 +1560,42 @@ describe("Writing on parts that are taken out", () => {
     }
   });
 
+  it("puts it at the side that somebody wants, also if the text is turned", () => {
+    for (const rotate of [0, 90, 180]) {
+      const spaces = (["left", "center", "right"] as const).map(align => {
+        const pdf = createPdf();
+        const page = addPage(pdf, { size: SIZE });
+
+        drawText(page, { text: "Johnathan Smith", x: 200, y: 100 }, { size: 10, rotate });
+
+        const [match] = findText(page, "Johnathan Smith");
+        const [[start, end]] = match.quads;
+
+        redact(page, match, { text: "[N]", align });
+
+        const [[from, to]] = labelsOf(pdf, "[N]").map(({ quad }) => quad);
+        const between = (a: typeof from, b: typeof from) => Math.hypot(b.x - a.x, b.y - a.y);
+
+        return [between(start, from), between(to, end)];
+      });
+      const [[left, far], [half, otherHalf], [alsoFar, right]] = spaces;
+
+      expect(left).toBeLessThan(1);
+      expect(right).toBeCloseTo(left, 1);
+      expect(alsoFar).toBeCloseTo(far, 1);
+      expect(half).toBeCloseTo(otherHalf, 1);
+      expect(half).toBeGreaterThan(20);
+    }
+  });
+
   it("is in the middle of what can be seen of an area", () => {
     const { pdf, page } = write(["Dear Johnathan"]);
 
-    redact(page, { x: 200, y: -50, width: 9000, height: 100 }, { text: "[Name]", size: 10 });
+    redact(
+      page,
+      { x: 200, y: -50, width: 9000, height: 100 },
+      { text: "[Name]", size: 10, align: "center" },
+    );
     expect(middleOf(labelsOf(pdf)[0].box)).toEqual([300, 25]);
 
     // Nothing of it is on the page
@@ -1605,7 +1638,7 @@ describe("Writing on parts that are taken out", () => {
       const [match] = findText(page, /\w+\s\w+$/);
 
       expect(match.quads).toHaveLength(2);
-      redact(pdf, match, { text: "[Name]" });
+      redact(pdf, match, { text: "[Name]", align: "center" });
 
       const labels = labelsOf(pdf);
       const [from, , to] = match.quads[line];
@@ -1870,7 +1903,7 @@ describe("Writing on parts that are taken out", () => {
 
 describe("Taking out what somebody marked", () => {
   /** A page of 200 × 100 points with two lines, and marks for the end of the first and the start of the second */
-  const load = (entries: string) =>
+  const load = (entries: string, onWarning?: (error: PdfError) => void) =>
     loadPdf(
       makePdf({
         objects: {
@@ -1879,9 +1912,11 @@ describe("Taking out what somebody marked", () => {
           4: streamSource(
             "BT /F 10 Tf 10 60 Td (Our new neighbors are called Jo) Tj 0 -15 Td (Li and come from the old town) Tj ET",
           ),
-          5: `<</Type/Annot/Subtype/Redact${entries}>>`,
+          5: `<</Type/Annot${entries.includes("/Subtype") ? "" : "/Subtype/Redact"}${entries}>>`,
+          6: streamSource("0 0 9 9 re f", "/Type/XObject/Subtype/Form/BBox[0 0 9 9]"),
         },
       }),
+      { onWarning },
     );
   // The corners as Acrobat has them: both ends of the top, and then of the bottom
   const QUADS =
@@ -1916,13 +1951,69 @@ describe("Taking out what somebody marked", () => {
     );
   });
 
-  it("can write what the mark says", () => {
-    const pdf = load(`${QUADS}/OverlayText(Name)`);
+  /** What is on the page after that: the texts with their sizes, and how it is drawn */
+  const redacted = (entries: string, options: Parameters<typeof redact>[2] = {}) => {
+    const messages: string[] = [];
+    const pdf = load(`/Rect[70 57 196 70]${entries}`, ({ message }) => messages.push(message));
 
-    for (const mark of getAnnotations(pdf.pages[0])) {
-      redact(pdf, mark, { text: mark.dict.text("OverlayText") });
-    }
+    redact(pdf, getAnnotations(pdf.pages[0]), options);
 
-    expect(readText(pdf.pages[0]).text).toContain("Name");
+    const label = readText(loadPdf(savePdf(pdf)).pages[0])
+      .lines.flatMap(({ spans }) => spans)
+      .find(({ text }) => !/^(?:Our new|Li and)/.test(text));
+
+    return { label, messages, content: contentOf(pdf) };
+  };
+  const LOOK = "/OverlayText(Name)/IC[1 1 0]/DA(0 0 1 rg /HeBo 6 Tf)/Q 2";
+
+  // It was black, with no text
+  it("looks as the mark says", () => {
+    const { label, messages, content } = redacted(LOOK);
+
+    expect(label).toMatchObject({ text: "Name", fontSize: 6 });
+    expect(label?.fontName).toBe("Helvetica-Bold");
+    // At the right
+    expect(label!.box.x + label!.box.width).toBeGreaterThan(194);
+    expect(content).toContain("1 1 0 rg 70 30 m");
+    expect(content).toContain("BT 0 0 1 rg");
+    expect(messages).toEqual([]);
+  });
+
+  it("has nothing on it if the mark has no color and no text", () => {
+    const { label, content } = redacted("");
+
+    expect(label).toBeUndefined();
+    expect(content).not.toContain(" rg ");
+    // Only this type of mark is made for it
+    expect(redacted("/Subtype/Highlight").content).toContain("0 0 0 rg 70 30 m");
+  });
+
+  it("looks as the caller says, if both do", () => {
+    const { label, content } = redacted(LOOK, { text: "[N]", size: 5, align: "left" });
+
+    expect(label).toMatchObject({ text: "[N]", fontSize: 5 });
+    expect(label!.box.x).toBeLessThan(72);
+    expect(content).toContain("BT 0 0 1 rg");
+    expect(redacted(LOOK, { text: false }).label).toBeUndefined();
+    expect(redacted(LOOK, { text: "" }).label).toBeUndefined();
+
+    // The color of its text is for its own color
+    expect(redacted(LOOK, { fill: "#000" }).content).toContain("BT 1 1 1 rg");
+    expect(redacted(LOOK, { fill: "#000", color: "#f00" }).content).toContain("BT 1 0 0 rg");
+  });
+
+  it("tells what a mark wants that it does not do", () => {
+    const REPEATED = "The text of a mark is meant to fill its area again and again";
+    const DRAWN = "A mark has a drawing to cover its area with, which redact() does not use";
+
+    expect(redacted(`${LOOK}/Repeat true`).messages).toEqual([REPEATED]);
+    expect(redacted(`${LOOK}/Repeat true`, { text: "[N]" }).messages).toEqual([]);
+
+    const { messages, content } = redacted("/RO 6 0 R");
+
+    expect(messages).toEqual([DRAWN]);
+    // Nobody would see that something is gone
+    expect(content).toContain("0 0 0 rg 70 30 m");
+    expect(redacted("/RO 6 0 R", { fill: "#fff" }).messages).toEqual([]);
   });
 });

@@ -8,15 +8,21 @@ import { drawText } from "../graphics/draw-text";
 import type { Point } from "../graphics/matrix";
 import type { PdfTag } from "../graphics/tags";
 import { layOut, type TextLayout } from "../graphics/text-layout";
-import { PdfError } from "../syntax/errors";
+import { PdfError, wordOf, type Words } from "../syntax/errors";
 import type { Quad } from "../text/page-text";
 import type { PdfPage } from "./page";
 import type { RedactOptions } from "./redact";
+
+type Side = NonNullable<RedactOptions["align"]>;
+
+/** Where the text is on the way from the left end of an area to the right one */
+const SIDES = { left: 0, center: 0.5, right: 1 } satisfies Words<Side>;
 
 /** A text that is ready to be written on areas of any size */
 export interface Label {
   text: string;
   layout: TextLayout;
+  align: Side;
   size: number;
   /** Whether it can be larger than that */
   canGrow: boolean;
@@ -34,7 +40,7 @@ const MIN_SIZE = 4;
 
 /** Prepare the text, and tell what is wrong with it. Do that before anything is removed. */
 export function labelOf(
-  { text, font, size, color }: RedactOptions,
+  { text, font, size, color, align }: RedactOptions,
   fill: Color | false,
   context: DrawingContext,
 ): Label | undefined {
@@ -45,13 +51,14 @@ export function labelOf(
   const wanted = fieldSizeOf(size, context);
   // Nobody knows what is behind it without a color
   const usual = fill !== false && isDark(fill, context) ? "#fff" : "#000";
+  const side = wordOf(SIDES, align, "align of a text", context) ?? "left";
   const layout = layOut(
     text,
     {
       font,
       size: wanted || SIZE,
       color: color === undefined ? usual : (colorOf(color, context) ?? usual),
-      align: "center",
+      align: side,
     },
     context,
   );
@@ -69,7 +76,7 @@ export function labelOf(
   const height = Math.max(...ends.map(([, low]) => low)) - top;
 
   return ends.length > 0 && layout.width > 0 && height > 0
-    ? { text, layout, size: wanted || SIZE, canGrow: wanted === 0, top, height }
+    ? { text, layout, align: side, size: wanted || SIZE, canGrow: wanted === 0, top, height }
     : undefined;
 }
 
@@ -77,7 +84,7 @@ export function labelOf(
 export function drawLabel(
   page: PdfPage,
   quads: readonly Quad[],
-  { text, layout, size, canGrow, top, height }: Label,
+  { text, layout, align, size, canGrow, top, height }: Label,
   tag: PdfTag | undefined,
 ): void {
   const places = quads.map(area => {
@@ -91,7 +98,7 @@ export function drawLabel(
     return { quad, scale: canGrow ? scale : Math.min(scale, 1) };
   });
   const [{ quad, scale }] = places.sort((a, b) => b.scale - a.scale);
-  const [a, b] = quad;
+  const [a, b, c, d] = quad;
 
   // An area without a width or a height, on which nothing can be seen
   if (!(scale > 0)) {
@@ -104,16 +111,23 @@ export function drawLabel(
     page.context.warn(new PdfError("invalid-use", message), [text], ". It can be hard to read");
   }
 
+  // As much space at the side as above and below, but not more than there is
+  const space = Math.min(
+    ((1 - ROOM.width) / 2) * distance(a, b),
+    ((1 - ROOM.height) / 2) * distance(a, d),
+  );
+  const at = SIDES[align] + (1 - 2 * SIDES[align]) * (space / distance(a, b));
+  const [start, end] = [between(a, d, 0.5), between(b, c, 0.5)];
+
   drawGroup(
     page,
     {
-      x: quad.reduce((sum, { x }) => sum + x, 0) / 4,
-      y: quad.reduce((sum, { y }) => sum + y, 0) / 4,
+      ...between(start, end, at),
       rotate: (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI,
       scale,
     },
     group =>
-      // The middle of the lines is at `x`, because there is no `width`
+      // That side of the lines is at `x`, because there is no `width`
       drawText(group, { layout, x: 0, y: -top - height / 2 }, tag && { tag }),
   );
 }
@@ -129,5 +143,11 @@ function onPage(quad: Quad, { width, height }: PdfPage): Quad {
   // Text that is turned is as far on the page as the one that was there
   return a.y === b.y && a.x === d.x ? [inside(a), inside(b), inside(c), inside(d)] : quad;
 }
+
+/** A point on the way from one to another, from 0 to 1. */
+export const between = (from: Point, to: Point, part: number): Point => ({
+  x: from.x + (to.x - from.x) * part,
+  y: from.y + (to.y - from.y) * part,
+});
 
 const distance = (a: Point, b: Point): number => Math.hypot(b.x - a.x, b.y - a.y);

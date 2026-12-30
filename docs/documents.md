@@ -219,10 +219,11 @@ redact(pdf, findText(pdf, "Mali Jaidee"), { text: "[Name]" });
 redact(pdf, findText(pdf, /\S+@\S+/), { text: "[Mail]", fill: "#eee", color: "#c00", size: 8 });
 ```
 
-The text is in the middle of the area, and fills it if you set no `size`. If it does not fit, it is smaller, so that it
-never covers what is next to it. Below 4 points there is a warning. For a name on two lines, it is on one of them. Without a
-`color`, it is white or black, whichever is easier to read. It takes a `font` as [other text](api.md#options-for-text) does.
-In documents with [tags](accessibility.md), screen readers read it behind the part of the text that had the name.
+The text is at the left of the area, or where `align` says, and fills its height if you set no `size`. If it does not fit,
+it is smaller, so that it never covers what is next to it. Below 4 points there is a warning. For a name on two lines, it is
+on one of them. Without a `color`, it is white or black, whichever is easier to read. It takes a `font` as
+[other text](api.md#options-for-text) does. In documents with [tags](accessibility.md), screen readers read it where the
+name was, also in the middle of a sentence.
 
 This is gone from the file for good:
 
@@ -281,7 +282,10 @@ for (const page of checked.pages) {
 }
 ```
 
-The marks are gone after that. What a mark of Acrobat has as its own text is `mark.dict.text("OverlayText")`.
+The marks are gone after that. Marks of the type `Redact` can say how their area looks then: the color, the text and its
+font, size, color and side. `redact()` does that, with your options instead of it if you give some. Such a mark without a
+color leaves the area empty, as in other programs. There is a warning if a mark wants its text to be repeated until the area
+is full, or has a drawing of its own for it: `redact()` writes the text once, and does not use the drawing.
 
 ## Bookmarks
 

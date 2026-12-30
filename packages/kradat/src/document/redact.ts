@@ -1,6 +1,6 @@
 /** Takes parts of pages out of the document for good. */
 
-import { getAnnotations, removeAll } from "../annotations/annotation";
+import { getAnnotations, PdfAnnotation, removeAll } from "../annotations/annotation";
 import { formOf } from "../forms/form";
 import { removeFieldsAt } from "../forms/remove-field";
 import { type Color, colorOf } from "../graphics/color";
@@ -18,17 +18,22 @@ import { type AreaChanges, AreaEditor, type Place } from "./edit-area";
 import { forgetCopies, forgetObjects } from "./forget-objects";
 import { PdfPage } from "./page";
 import { pageContent, pageResources } from "./page-content";
-import { drawLabel, type Label, labelOf } from "./redact-label";
+import { between, drawLabel, type Label, labelOf } from "./redact-label";
+import { optionsForMark } from "./redact-mark";
 import { changeTags } from "./redact-tags";
 
+/**
+ * How an area looks after everything in it is gone. An annotation of the type `Redact`, with which somebody has
+ * marked the area in a viewer, can say all of that itself. Then this is only for what you want in another way.
+ */
 export interface RedactOptions {
   /** The color that covers the area, or `false` for none. Defaults to black */
   fill?: Color | false;
   /**
-   * What to write on each area, such as `[Name]`. It gets smaller if there is not enough space for it.
-   * Without it, there is only the color
+   * What to write on each area, such as `[Name]`, or `false` for nothing. It gets smaller if there is not
+   * enough space for it. Without it, there is only the color
    */
-  text?: string;
+  text?: string | false;
   /**
    * The font of the text. With several, each letter is written with the first one that has it.
    * Defaults to Helvetica
@@ -41,6 +46,8 @@ export interface RedactOptions {
   size?: number | "auto";
   /** The color of the text. Defaults to white or black, whichever is easier to read on `fill` */
   color?: Color;
+  /** The side of the area that the text is at. Defaults to `left` */
+  align?: "left" | "center" | "right";
 }
 
 /** A part of one of the pages, such as what `findText()` gives */
@@ -96,30 +103,34 @@ export function redact(
     );
   }
 
-  const pages = new Map<PdfPage, Place[]>();
+  const pages = new Map<PdfPage, CoveredPlace[]>();
+  let usual: Cover | undefined;
 
   // Without an area, nothing was found
   for (const area of [areas ?? []].flat()) {
     const page = pageOf(target, area);
     const place = placeOf(area);
+    // All this is before anything is removed, so that nothing is left half done if there is an error
+    const cover =
+      area instanceof PdfAnnotation && area.type === "Redact"
+        ? coverOf(optionsForMark(area, options), target.context)
+        : (usual ??= coverOf(options, target.context));
+
     const known = pages.get(page);
 
     if (known) {
-      known.push(place);
+      known.push({ place, cover });
     } else {
-      pages.set(page, [place]);
+      pages.set(page, [{ place, cover }]);
     }
   }
 
-  if (pages.size === 0) {
-    return;
-  }
+  pages.forEach((places, page) => redactPage(page, places));
+}
 
-  // Before anything is removed, so that nothing is left half done if there is an error
-  const cover = coverOf(options, target.context);
-
-  // All of them have a place, also those on the last page
-  pages.forEach((places, page) => redactPage(page, places, cover));
+interface CoveredPlace {
+  place: Place;
+  cover: Cover;
 }
 
 /** What is drawn on the areas */
@@ -160,9 +171,12 @@ function pageOf(target: PdfDocument | PdfPage, area: Area): PdfPage {
   return page;
 }
 
-function redactPage(page: PdfPage, places: readonly Place[], { fill, label }: Cover): void {
+function redactPage(page: PdfPage, places: readonly CoveredPlace[]): void {
   const { context, dict, entry } = page;
-  const quads = places.flat();
+  const quads = places.flatMap(({ place }) => place);
+  const labeled = places.flatMap(({ place, cover: { label } }) =>
+    label && place.length > 0 ? [{ place, label }] : [],
+  );
 
   if (quads.length === 0) {
     return;
@@ -180,7 +194,10 @@ function redactPage(page: PdfPage, places: readonly Place[], { fill, label }: Co
     resources: pageResources(entry),
     ...{ width: page.width, height: page.height, matrix: Matrix.identity },
     fonts: context.fontCache,
-    labels: label && new Map(places.flatMap(place => place.map(quad => [quad, place]))),
+    labels:
+      labeled.length > 0
+        ? new Map(labeled.flatMap(({ place }) => place.map(quad => [quad, place])))
+        : undefined,
   });
   // This can fail, so nothing is changed before it
   const left = editor.apply(pageContent(dict), page.matrix.inverse ?? Matrix.identity, dict);
@@ -203,21 +220,24 @@ function redactPage(page: PdfPage, places: readonly Place[], { fill, label }: Co
   context.revision++;
   context.isCleaned = true;
 
-  if (fill !== false) {
-    for (const [a, b, c, d] of quads) {
+  for (const { place, cover } of places) {
+    const { fill } = cover;
+
+    for (const [a, b, c, d] of place) {
+      if (fill === false) {
+        break;
+      }
+
       const path = [a, b, c, d].map(({ x, y }) => `${x} ${y}`).join(" L ");
 
       drawPath(page, `M ${path} Z`, { fill, ...(context.tags && { tag: "Artifact" as const }) });
     }
   }
 
-  if (label) {
-    const labeled = places.filter(place => place.length > 0);
-    // Each goes right behind what it is about, so the last one is the first
-    const tags = labeled.toReversed().map(place => tagIn(page, place, changes));
+  // Each goes right behind what it is about, so the last one is the first
+  const tags = labeled.toReversed().map(({ place }) => tagIn(page, place, changes));
 
-    labeled.forEach((place, i) => drawLabel(page, place, label, tags.at(-1 - i)));
-  }
+  labeled.forEach(({ place, label }, i) => drawLabel(page, place, label, tags.at(-1 - i)));
 }
 
 /** A tag for the text on an area, where screen readers had what is gone. Undefined for one at the end of all. */
@@ -287,8 +307,3 @@ function removeAnnotations(page: PdfPage, region: Region): void {
     dict.set("Annots", left.length > 0 ? left : undefined);
   }
 }
-
-const between = (from: Point, to: Point, part: number): Point => ({
-  x: from.x + (to.x - from.x) * part,
-  y: from.y + (to.y - from.y) * part,
-});
