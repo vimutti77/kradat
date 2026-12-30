@@ -6,7 +6,7 @@ import { undoPngPredictor } from "../syntax/filters";
 import { PdfDict, PdfName, PdfString } from "../syntax/values";
 import { inflate } from "../syntax/zlib";
 import { compressPixels, predictorParameters, rowSize } from "./compress-pixels";
-import type { ImageData } from "./image";
+import { dpiOf, type ImageData } from "./image";
 
 const ColorType = {
   Gray: 0,
@@ -49,7 +49,7 @@ const damaged = (what: string): PdfError =>
   new PdfError("invalid-file", `The PNG file is damaged: ${what}`);
 
 export function readPng(file: Uint8Array): ImageData {
-  const { header, data, palette, transparency, profile } = readChunks(file);
+  const { header, data, palette, transparency, profile, dpi } = readChunks(file);
   const { width, height, bits, type, interlaced } = header;
   const hasAlpha = type === ColorType.GrayAlpha || type === ColorType.ColorAlpha;
   const isGray = type === ColorType.Gray || type === ColorType.GrayAlpha;
@@ -79,7 +79,7 @@ export function readPng(file: Uint8Array): ImageData {
 
   // PDF has the same compression and the same predictors
   if (!interlaced && !hasAlpha && !(palette && transparency)) {
-    return { width, height, dict, data, profile };
+    return { width, height, dict, data, profile, dpi };
   }
 
   const pixels = readPixels(data, header);
@@ -94,6 +94,7 @@ export function readPng(file: Uint8Array): ImageData {
       data: compressPixels(parts.colors, width, height, colors * bits),
       mask: parts.mask && { bits: 8, data: parts.mask },
       profile,
+      dpi,
     };
   }
 
@@ -107,6 +108,7 @@ export function readPng(file: Uint8Array): ImageData {
         ? { bits: 8, data: paletteAlpha(pixels, header, transparency) }
         : undefined,
     profile,
+    dpi,
   };
 }
 
@@ -117,6 +119,8 @@ interface Chunks {
   transparency?: Uint8Array;
   /** An ICC profile */
   profile?: Uint8Array;
+  /** Pixels per inch */
+  dpi?: number;
 }
 
 function readChunks(file: Uint8Array): Chunks {
@@ -126,6 +130,7 @@ function readChunks(file: Uint8Array): Chunks {
   let palette: Uint8Array | undefined;
   let transparency: Uint8Array | undefined;
   let profile: Uint8Array | undefined;
+  let dpi: number | undefined;
 
   for (let at = 8; at + 8 <= file.length;) {
     const size = view.getUint32(at);
@@ -147,6 +152,9 @@ function readChunks(file: Uint8Array): Chunks {
     } else if (type === "iCCP") {
       // Behind its name and the number of the compression, which is always the same
       profile = inflate(chunk.subarray(chunk.indexOf(0) + 2), 1 << 24);
+    } else if (type === "pHYs" && chunk.length >= 9 && chunk[8] === 1) {
+      // For a meter. With another unit, it only tells the proportions of a pixel (11.3.4.3)
+      dpi = dpiOf(view.getUint32(at + 8), view.getUint32(at + 12), 0.0254);
     } else if (type === "IDAT") {
       data.append(chunk);
     } else if (type === "IEND") {
@@ -175,7 +183,7 @@ function readChunks(file: Uint8Array): Chunks {
     throw damaged("it has no palette");
   }
 
-  return { header, data: data.finish(), palette, transparency, profile };
+  return { header, data: data.finish(), palette, transparency, profile, dpi };
 }
 
 /** Deflate cannot make data smaller than by this factor */

@@ -116,12 +116,13 @@ const bytes = await extendSignatures(contractFile, readCertificates(authoritiesF
 });
 ```
 
-It adds what is missing, and a timestamp for the whole document. The signatures can be checked for as long as
+The certificates are those of [the authorities that you trust](#find-out-who-it-was). It adds what is missing, and a
+timestamp for the whole document. The signatures can be checked for as long as
 the certificate of that timestamp is valid, which is often ten years. Do the same again before it expires, and you get
 the next ten. Without a `timestamp`, the level is `B-LT`.
 
 Signatures that [cannot be trusted](#find-out-who-it-was) stay as they are. For each of them, there is a warning in
-the console, or `onError(error)` gets it if you have that option. If there is no other signature, you get an error. And
+the console, or `onWarning(warning)` gets it if you have that option. If there is no other signature, you get an error. And
 if an authority does not answer, you get one with the code `network`, so that nothing is missing in the new file.
 
 ## Sign more than once
@@ -239,16 +240,16 @@ If somebody has stolen a key, the authority revokes its certificate. **What nobo
 | ----------------- | ----------------------------------------------------------------------------------------------- |
 | `online`          | It asks the authorities about what the file does not say                                        |
 | `offline`         | It makes no requests, and only looks into the file. This is the default                         |
-| `none`            | It does not look for it at all, so `isTrusted` can be `true` for a certificate that was revoked |
+| `false`           | It does not look for it at all, so `isTrusted` can be `true` for a certificate that was revoked |
 
 - `offline` is enough for signatures that [last for years](#keep-signatures-checkable-for-years), since what the
   authorities have said is in the file. Most other files do not have that, and so `isTrusted` is `false`.
-- `none` is for companies that make their own certificates, if nobody can be asked about them:
+- `false` is for companies that make their own certificates, if nobody can be asked about them:
 
 ```ts
 const signatures = await checkSignatures(contractFile, {
   trustedCertificates: readCertificates(authoritiesFile),
-  checkRevocation: "none",
+  checkRevocation: false,
 });
 ```
 

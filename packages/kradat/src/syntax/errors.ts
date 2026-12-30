@@ -57,6 +57,85 @@ export function reportValue(reporter: Reporter, message: string, outcome: string
   reporter.report(new PdfError("invalid-use", message), [message], outcome);
 }
 
+/** All words that an option can be. As a record, so that TypeScript asks for a new one here too. */
+export type Words<T extends string> = Readonly<Record<T, unknown>>;
+
+const isWord = <T extends string>(words: Words<T>, word: unknown): word is T =>
+  typeof word === "string" && Object.hasOwn(words, word);
+
+function notAWord(
+  words: Words<string>,
+  word: unknown,
+  name: string,
+  others: readonly string[] = [],
+): string {
+  const known = [...Object.keys(words).map(item => `"${item}"`), ...others];
+  // Without TypeScript, it can be anything, also an object that has no text
+  const given = typeof word === "string" ? `"${word}"` : `of the type ${typeof word}`;
+
+  return `The ${name} cannot be ${given}, only ${known.join(", ")}`;
+}
+
+/**
+ * A word that an option can be. Undefined for others, so that it is as if nobody had said anything.
+ *
+ * @param name What it is for, such as "cap of a line"
+ */
+export function wordOf<T extends string>(
+  words: Words<T>,
+  word: T | undefined,
+  name: string,
+  reporter: Reporter,
+  outcome = ". It is as without it",
+): T | undefined {
+  // Data has null for what nobody has said
+  const given = word ?? undefined;
+
+  if (given === undefined || isWord(words, given)) {
+    return given;
+  }
+
+  reportValue(reporter, notAWord(words, word, name), outcome);
+
+  return undefined;
+}
+
+/** The same for what `false` turns off. */
+export function wordOrFalseOf<T extends string>(
+  words: Words<T>,
+  word: T | false | undefined,
+  name: string,
+  reporter: Reporter,
+  outcome = ". It is as without it",
+): T | false | undefined {
+  const given = word ?? undefined;
+
+  if (given === undefined || given === false || isWord(words, given)) {
+    return given;
+  }
+
+  reportValue(reporter, notAWord(words, given, name, ["false"]), outcome);
+
+  return undefined;
+}
+
+/**
+ * The same as `wordOf()` where nobody may go on with something else, because the file would not be protected, or
+ * something would be gone for good.
+ */
+export function needWord<T extends string>(
+  words: Words<T>,
+  word: T,
+  name: string,
+  others: readonly string[] = [],
+): T {
+  if (!isWord(words, word)) {
+    throw new PdfError("invalid-use", notAWord(words, word, name, others));
+  }
+
+  return word;
+}
+
 /**
  * Mistakes are to be found during development, and must not stop what people use. Many servers do
  * not say what they are, so only those count as development that say so.

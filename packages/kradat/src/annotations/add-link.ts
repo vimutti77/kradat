@@ -7,6 +7,14 @@ import { addAnnotation, assign, quadPoints } from "./add-annotation";
 import { PdfLink } from "./annotation";
 import { type LinkTarget, setTarget, urlOf } from "./target";
 
+/** What a link is made of. */
+export interface LinkOnPage {
+  /** A box, or what `findText()` gives, to make a link of text */
+  area: Area;
+  /** A web address as `{ url }`, or a place in the document, such as `{ page }` */
+  target: LinkTarget;
+}
+
 export interface AddLinkOptions {
   /** Where it leads to, in words. In documents with tags, it is the web address by default */
   contents?: string;
@@ -17,16 +25,16 @@ export interface AddLinkOptions {
 /**
  * Let an area of a page lead to a web address, or to a place in the document.
  *
- * @param area A box, or what `findText()` gives, to make a link of text
- * @param target A web address as `{ url }`, or a place in the document, such as `{ page }`
+ * @example
+ * addLink(page, { area: match, target: { url: "https://example.com" } });
  */
 export function addLink(
   page: PdfPage,
-  area: Area,
-  target: LinkTarget,
+  link: LinkOnPage,
   { contents, tag }: AddLinkOptions = {},
 ): PdfLink {
   const { context } = page;
+  const { area, target } = link;
   const quads = quadsOf(area);
 
   return addAnnotation(page, PdfLink, "Link", boxAround(quads.flat()), tag, ({ dict }) => {

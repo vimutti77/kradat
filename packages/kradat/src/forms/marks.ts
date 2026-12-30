@@ -3,6 +3,7 @@
 import type { Canvas } from "../graphics/canvas";
 import type { Color } from "../graphics/color";
 import { drawEllipse, drawPath } from "../graphics/draw-shapes";
+import { type Reporter, wordOf } from "../syntax/errors";
 import { drawFrame, type Frame, innerBox } from "./frame";
 
 /** The sign of a button that is on. */
@@ -22,6 +23,12 @@ const SIGNS: Record<MarkStyle, readonly [code: string, path: string]> = {
 };
 
 const isStyle = (name: string): name is MarkStyle => Object.hasOwn(SIGNS, name);
+
+/** The sign that somebody wants. Undefined for one that there is not */
+export const markStyleOf = (
+  style: MarkStyle | undefined,
+  reporter: Reporter,
+): MarkStyle | undefined => wordOf(SIGNS, style, "mark of a field", reporter);
 
 export const codeOfMark = (style: MarkStyle): string => SIGNS[style][0];
 

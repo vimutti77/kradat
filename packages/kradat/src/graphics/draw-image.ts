@@ -1,28 +1,46 @@
 import { PdfError } from "../syntax/errors";
-import type { Canvas, Drawable, Placement } from "./canvas";
+import type { Canvas, Drawable, PictureOptions, Place } from "./canvas";
 import { imageFrom, PdfImage } from "./image";
 import { type Box, Matrix } from "./matrix";
 import { checkObject, paint, placeLink } from "./paint";
 import type { PdfStamp } from "./stamp";
+import { checkPlace, fitOf } from "./values";
+
+/** An image, and where to draw it. */
+export interface PlacedImage extends Place {
+  /**
+   * The bytes of a JPEG or PNG file, or of another one that a plugin can decode, or what `loadImage()`
+   * gives
+   */
+  image: PdfImage | Uint8Array | ArrayBuffer;
+}
+
+/** A stamp, and where to draw it. */
+export interface PlacedStamp extends Place {
+  /** What `createStamp()` has made */
+  stamp: PdfStamp;
+}
 
 /**
  * Draw an image. Without a size, each pixel is a point wide. Gives the box that the image takes.
  *
- * @param image The bytes of a JPEG or PNG file, or of another one that a plugin can decode, or
- * what `loadImage()` gives
+ * @example
+ * drawImage(page, { image: file, x: 40, y: 40 }, { width: 200 });
  */
-export function drawImage(
-  canvas: Canvas,
-  image: PdfImage | Uint8Array | ArrayBuffer,
-  placement: Placement,
-): Box {
-  const loaded = image instanceof PdfImage ? image : tryToLoad(canvas, image);
+export function drawImage(canvas: Canvas, image: PlacedImage, options: PictureOptions = {}): Box {
+  const { image: file, x, y } = image;
+  const loaded = file instanceof PdfImage ? file : tryToLoad(canvas, file);
 
   if (!loaded) {
-    const { x, y, width, height } = placement;
+    const { width, height } = options;
 
     // The space for it stays as empty as it can be known
-    return { x, y, width: width ?? height ?? 0, height: height ?? width ?? 0 };
+    return {
+      x,
+      y,
+      width: width ?? height ?? 0,
+      height: height ?? width ?? 0,
+    };
   }
 
   const { width, height, toUnit } = loaded;
@@ -30,17 +48,14 @@ export function drawImage(
   return drawObject(
     canvas,
     { ref: canvas.context.images.get(loaded), width, height, toUnit },
-    placement,
+    image,
+    options,
   );
 }
 
-/**
- * Draw a stamp of this document. Gives the box that it takes.
- *
- * @param stamp What `createStamp()` has made
- */
-export function drawStamp(canvas: Canvas, stamp: PdfStamp, placement: Placement): Box {
-  return drawObject(canvas, stamp, placement);
+/** Draw a stamp of this document. Gives the box that it takes. */
+export function drawStamp(canvas: Canvas, stamp: PlacedStamp, options: PictureOptions = {}): Box {
+  return drawObject(canvas, stamp.stamp, stamp, options);
 }
 
 /** Read an image. Many come from users, so one that is damaged is no reason to stop. */
@@ -59,10 +74,18 @@ function tryToLoad({ context }: Canvas, file: Uint8Array | ArrayBuffer): PdfImag
 }
 
 /** Draw an object, and give the box that it takes. */
-export function drawObject(canvas: Canvas, object: Drawable, placement: Placement): Box {
-  const { x, y, fit = "contain" } = placement;
+export function drawObject(
+  canvas: Canvas,
+  object: Drawable,
+  place: Place,
+  options: PictureOptions = {},
+): Box {
+  checkPlace(canvas, place);
+
+  const { x, y } = place;
+  const fit = fitOf(canvas, options.fit);
   const ratio = object.width / object.height;
-  const { width, height } = sizeFor(object, placement);
+  const { width, height } = sizeFor(object, options);
   const isWider = ratio > width / height;
   const box =
     fit === "stretch" || width / height === ratio
@@ -75,7 +98,7 @@ export function drawObject(canvas: Canvas, object: Drawable, placement: Placemen
 
   checkObject(canvas, object.ref);
 
-  const matrix = paint(canvas, "picture", placement, ({ out, resources }) => {
+  const matrix = paint(canvas, "picture", { ...options, x, y }, ({ out, resources }) => {
     if (fit === "cover") {
       out.op("re", x, y, width, height).op("W").op("n");
     }
@@ -118,13 +141,13 @@ export function drawObject(canvas: Canvas, object: Drawable, placement: Placemen
   return shown;
 }
 
-/** The size that a placement gives to something. */
+/** The size that something gets with these options. */
 export function sizeFor(
   object: { width: number; height: number },
-  placement: { width?: number; height?: number },
+  options: { width?: number; height?: number },
 ): { width: number; height: number } {
   const ratio = object.width / object.height;
-  const width = placement.width ?? (placement.height ?? object.height) * ratio;
+  const width = options.width ?? (options.height ?? object.height) * ratio;
 
-  return { width, height: placement.height ?? width / ratio };
+  return { width, height: options.height ?? width / ratio };
 }

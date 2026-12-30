@@ -1,9 +1,16 @@
 /** What all functions that draw have in common. */
 
-import { PdfError } from "../syntax/errors";
+import { PdfError, wordOf } from "../syntax/errors";
 import { PdfDict, PdfName, type PdfRef, PdfStream } from "../syntax/values";
 import type { Canvas, Clip, DrawingTarget, DrawOptions, Extent, Group, PlacedLink } from "./canvas";
-import { ContentWriter, type DrawingState, PlaceError, Resources } from "./content";
+import {
+  BLEND_MODES,
+  type BlendMode,
+  ContentWriter,
+  type DrawingState,
+  PlaceError,
+  Resources,
+} from "./content";
 import { type Box, intersect, Matrix, type Point } from "./matrix";
 import type { DrawingKind, PdfTag, TaggedOptions } from "./tags";
 import { opacityOf } from "./values";
@@ -26,6 +33,7 @@ export const decoration = (
 ): Group => ({
   ...{ target, matrix, area },
   ...{ tag: undefined, layers: [], links: [], extent: undefined, clips: [] },
+  space: undefined,
 });
 
 /**
@@ -103,13 +111,59 @@ export function takeSpace({ group }: Canvas, box: Box, matrix = group?.matrix): 
   extent.height = Math.max(extent.height, y + height);
 }
 
-/** How far a drawing goes, without a trace of it. */
-export function measure<T extends Canvas>(canvas: T, draw: (canvas: T) => void): Extent {
+/**
+ * How far a drawing goes, without a trace of it.
+ *
+ * @param width How wide the cell is that it is for, if somebody knows it already
+ */
+export function measure<T extends Canvas>(
+  canvas: T,
+  draw: (canvas: T) => void,
+  width?: number,
+): Extent {
   const extent = { width: 0, height: 0 };
 
-  canvas.context.try(() => drawNowhere(canvas, draw, extent));
+  canvas.context.try(() =>
+    drawNowhere(
+      canvas,
+      on => (width === undefined ? draw(on) : drawInside(on, width, draw)),
+      extent,
+    ),
+  );
 
   return extent;
+}
+
+/** Draw in a cell, so that everything knows how wide it is. */
+export function drawInside<T extends Canvas>(
+  canvas: T,
+  width: number,
+  draw: (canvas: T) => void,
+): void {
+  const { group } = canvas;
+
+  if (group) {
+    canvas.group = { ...group, space: { matrix: group.matrix, width } };
+  }
+
+  try {
+    draw(canvas);
+  } finally {
+    canvas.group = group;
+  }
+}
+
+/** How much space there is from a position to the right side of the page, or of the cell. Infinite if it is turned. */
+export function spaceRightOf({ group, width }: Canvas, x: number): number {
+  const space = group?.space ?? { matrix: Matrix.identity, width };
+  const toSpace = space.matrix.inverse;
+  const matrix = toSpace && (group?.matrix ?? Matrix.identity).then(toSpace);
+
+  if (!matrix || !(matrix.a > 0) || Math.abs(matrix.b) > 1e-9 || Math.abs(matrix.c) > 1e-9) {
+    return Infinity;
+  }
+
+  return (space.width - matrix.e) / matrix.a - x;
 }
 
 /** Run what draws a group that has no place, or none yet, because it can do more than that. */
@@ -146,29 +200,22 @@ export function tagFor(
   options: TaggedOptions,
 ): PdfTag | undefined {
   const above = group ? group.tag : context.tags?.root;
-  const tag = marks && above?.tagFor(options, kind);
 
-  // Nobody said anything about it, so it is decoration. With `autoTag: false`, somebody did
-  if (
-    kind === "picture" &&
-    above &&
-    !tag &&
-    options.tag === undefined &&
-    options.alt === undefined &&
-    context.autoTag
-  ) {
-    marks?.addUndescribed();
-  }
-
-  return tag;
+  return marks && above?.tagFor(options, kind);
 }
 
+/** How colors mix. The names are those of PDF files, and not those of CSS, which many know better */
+export const blendOf = (blend: BlendMode | undefined, { context }: Canvas): BlendMode | undefined =>
+  wordOf(BLEND_MODES, blend, "blend of a drawing", context);
+
 export function setState(
-  { context }: Canvas,
+  canvas: Canvas,
   { out, resources }: DrawingTarget,
-  { blend, mask, ...state }: DrawingState,
+  { mask, ...state }: DrawingState,
 ): void {
+  const { context } = canvas;
   const opacity = opacityOf(state.opacity, context);
+  const blend = blendOf(state.blend, canvas);
 
   if ((opacity ?? 1) !== 1 || (blend ?? "Normal") !== "Normal" || mask) {
     const ref = context.states.get({ opacity, blend, mask });
@@ -218,6 +265,18 @@ export function keepLink(canvas: Canvas, link: PlacedLink): void {
   } else {
     canvas.addTextLink(link);
   }
+}
+
+/** From the units that the content which is written now starts with to those of the canvas. */
+export const contentToCanvas = ({ group, current }: Canvas): Matrix =>
+  (current.matrix.inverse ?? Matrix.identity).then(group?.matrix ?? Matrix.identity);
+
+/** What can be seen of a canvas, in the units that the content which is written now starts with. */
+export function seenArea(canvas: Canvas): Box {
+  const { group, width, height } = canvas;
+  const { inverse = Matrix.identity } = contentToCanvas(canvas);
+
+  return inverse.applyToBox(group?.area ?? { x: 0, y: 0, width, height });
 }
 
 export function checkObject({ context }: Canvas, ref: PdfRef): void {

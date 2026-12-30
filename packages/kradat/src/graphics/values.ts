@@ -1,9 +1,118 @@
 /** What takes the place of values that cannot be. They often come from data, so production goes on. */
 
 import type { LinkTarget } from "../annotations/target";
-import { type Reporter, reportValue } from "../syntax/errors";
+import { type Reporter, reportValue, wordOf, type Words } from "../syntax/errors";
 import { PdfRef } from "../syntax/values";
-import type { StrokeOptions } from "./canvas";
+import type { Canvas, DrawPathOptions, PictureOptions, Place, StrokeOptions } from "./canvas";
+import { type Color, colorOf } from "./color";
+import { type Gradient, isGradient } from "./gradient";
+import type { TextLinkStyle, TextOptions, TextStyle } from "./text-layout";
+
+/** The numbers that files have for them (tables 54 and 55) */
+export const CAPS = { butt: 0, round: 1, square: 2 } satisfies Words<
+  NonNullable<StrokeOptions["cap"]>
+>;
+export const JOINS = { miter: 0, round: 1, bevel: 2 } satisfies Words<
+  NonNullable<StrokeOptions["join"]>
+>;
+
+const FILL_RULES: Words<NonNullable<DrawPathOptions["fillRule"]>> = {
+  nonzero: true,
+  evenodd: true,
+};
+const ALIGNS: Words<NonNullable<TextOptions["align"]>> = {
+  left: true,
+  center: true,
+  right: true,
+  justify: true,
+};
+const FITS: Words<NonNullable<PictureOptions["fit"]>> = {
+  contain: true,
+  cover: true,
+  stretch: true,
+};
+
+/** What is inside where outlines are in each other */
+export const fillRuleOf = (
+  rule: DrawPathOptions["fillRule"],
+  name: "fillRule" | "clipRule",
+  reporter: Reporter,
+): DrawPathOptions["fillRule"] => wordOf(FILL_RULES, rule, name, reporter);
+
+/**
+ * What to do with a picture that has other proportions than its place. It takes the canvas, because the
+ * package for SVG files does not see the context of it.
+ */
+export const fitOf = (
+  canvas: Canvas,
+  fit: PictureOptions["fit"],
+): NonNullable<PictureOptions["fit"]> =>
+  wordOf(FITS, fit, "fit of a picture", canvas.context, ". It is contain instead") ?? "contain";
+
+export const alignOf = (align: TextOptions["align"], reporter: Reporter): TextOptions["align"] =>
+  wordOf(ALIGNS, align, "align of a text", reporter);
+
+/** A color or a gradient. Undefined for what is none, so that what is around it counts. */
+export function fillOf(
+  fill: Color | Gradient | undefined,
+  reporter: Reporter,
+): Color | Gradient | undefined {
+  // Without TypeScript, it can be null. An empty text is a color that is none, as from an empty field
+  const given = fill ?? undefined;
+
+  return given === undefined || isGradient(given) ? given : colorOf(given, reporter);
+}
+
+/**
+ * How a text or a part of it looks, without the values that cannot be. What is around it counts for them,
+ * as if nobody had given any.
+ */
+export const textStyleOf = <T extends TextStyle>(style: T, reporter: Reporter): T => ({
+  ...style,
+  size: validSize(style.size ?? undefined, reporter),
+  color: fillOf(style.color, reporter),
+  outline: style.outline && strokeOf(style.outline, reporter),
+  letterSpacing: textNumberOf(style.letterSpacing, "letterSpacing", reporter),
+  rise: textNumberOf(style.rise, "rise", reporter),
+  link: linkOf(style.link, reporter),
+});
+
+/**
+ * Tell about a size that is with the place of something, where nothing looks at it. It is an option there,
+ * and TypeScript does not say that to everybody.
+ */
+export function checkPlace(canvas: Canvas, place: Place): void {
+  const sizes = (["width", "height"] as const).filter(name => place[name] !== undefined);
+
+  if (sizes.length > 0) {
+    reportValue(
+      canvas.context,
+      `Give the ${sizes.join(" and the ")} in the options, and not with x and y`,
+      ". It does nothing there",
+    );
+  }
+}
+
+/** How links look. Undefined for what is no style, as if nobody had said anything. */
+export function linkStyleOf(
+  style: TextLinkStyle | undefined,
+  reporter: Reporter,
+): TextLinkStyle | undefined {
+  // Without TypeScript, it can be anything
+  const given: unknown = style ?? undefined;
+
+  if (given === undefined || given === "auto" || given === false || typeof given === "object") {
+    return style ?? undefined;
+  }
+
+  reportValue(
+    reporter,
+    `The linkStyle cannot be ${JSON.stringify(given)}, only "auto", false, or an object with a look`,
+    ". It is as without it",
+  );
+
+  return undefined;
+}
 
 export function opacityOf(opacity: number | undefined, reporter: Reporter): number | undefined {
   if (opacity === undefined || (opacity >= 0 && opacity <= 1)) {
@@ -21,14 +130,20 @@ export function opacityOf(opacity: number | undefined, reporter: Reporter): numb
   return nearest;
 }
 
-/** The options for a line, with a width and dashes that viewers can draw. */
-export function strokeOf<T extends StrokeOptions>(options: T, reporter: Reporter): T {
+/**
+ * The options for a line, with a width and dashes that viewers can draw.
+ *
+ * @param usual How wide it is without a width that can be
+ */
+export function strokeOf<T extends StrokeOptions>(options: T, reporter: Reporter, usual = 1): T {
   const { strokeWidth = 1, miterLimit = 10, dash } = options;
-  let result = options;
+  const cap = wordOf(CAPS, options.cap, "cap of a line", reporter);
+  const join = wordOf(JOINS, options.join, "join of a line", reporter);
+  let result = cap === options.cap && join === options.join ? options : { ...options, cap, join };
 
   if (!(strokeWidth >= 0)) {
-    reportValue(reporter, `A line cannot be ${strokeWidth} wide`, ". It is 1 wide instead");
-    result = { ...result, strokeWidth: 1 };
+    reportValue(reporter, `A line cannot be ${strokeWidth} wide`, `. It is ${usual} wide instead`);
+    result = { ...result, strokeWidth: usual };
   }
 
   if (!(miterLimit >= 1 && miterLimit < Infinity)) {
@@ -68,7 +183,11 @@ export function textNumberOf(
 }
 
 /** Where something leads to. Undefined for what is no such place, such as the address alone. */
-export function targetOf(target: LinkTarget, reporter: Reporter): LinkTarget | undefined {
+export function targetOf(
+  target: LinkTarget,
+  reporter: Reporter,
+  outcome = ". It is as without it",
+): LinkTarget | undefined {
   if (isTarget(target)) {
     return target;
   }
@@ -76,7 +195,7 @@ export function targetOf(target: LinkTarget, reporter: Reporter): LinkTarget | u
   reportValue(
     reporter,
     'Not a place to lead to: it has to be like { url: "https://…" } or { page: pdf.pages[0] }',
-    ". It is as without it",
+    outcome,
   );
 
   return undefined;
@@ -106,17 +225,24 @@ export function dateOf(
   return undefined;
 }
 
-/** The size of a text */
-export function textSizeOf(size: number, reporter: Reporter): number {
-  if (size > 0 && size < Infinity) {
+/**
+ * The size of a text.
+ *
+ * @param instead What it is without one that can be. 0 is that of form fields that find it themselves
+ */
+export const textSizeOf = (size: number, reporter: Reporter, instead = 12): number =>
+  validSize(size, reporter, `. It is ${instead || "auto"} instead`) ?? instead;
+
+function validSize(
+  size: number | undefined,
+  reporter: Reporter,
+  outcome = ". It is as without it",
+): number | undefined {
+  if (size === undefined || (size > 0 && size < Infinity)) {
     return size;
   }
 
-  reportValue(
-    reporter,
-    `The size of text has to be more than 0, not ${size}`,
-    ". It is 12 instead",
-  );
+  reportValue(reporter, `The size of text has to be more than 0, not ${size}`, outcome);
 
-  return 12;
+  return undefined;
 }

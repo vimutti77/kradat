@@ -139,27 +139,22 @@ describe("Links in text", () => {
 
   it("stay with the text that is left for the next page", () => {
     const pages = [newPage(), newPage()];
-    const options = { ...style, x: 10, y: 20, width: 20 };
+    const place = { x: 10, y: 20 };
+    const options = { ...style, width: 20 };
     const { rest = [] } = drawText(
       pages[0],
-      { text: [linked("aaa bbb")], x: options.x, y: options.y },
+      { text: [linked("aaa bbb")], ...place },
       {
-        width: options.width,
-        font: options.font,
-        size: options.size,
-        lineHeight: options.lineHeight,
+        ...options,
         height: 10,
       },
     );
 
     drawText(
       pages[1],
-      { text: rest, x: options.x, y: options.y },
+      { text: rest, ...place },
       {
-        width: options.width,
-        font: options.font,
-        size: options.size,
-        lineHeight: options.lineHeight,
+        ...options,
       },
     );
 

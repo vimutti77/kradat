@@ -1,4 +1,5 @@
 import type { PdfDocument } from "../document/document";
+import { PdfError } from "../syntax/errors";
 import type { FieldValue } from "./field";
 import { setValue } from "./fields";
 import { getField, getFields, unknownField } from "./get-fields";
@@ -14,16 +15,25 @@ export function readFormValues(pdf: PdfDocument): Record<string, FieldValue> {
 
 /**
  * Fill in several fields by their names: texts, `true` and `false` for check boxes, the value of
- * an option for fields with options, and `undefined` to clear a field.
+ * an option for fields with options, and `undefined` or `null` to clear a field. Texts and options can
+ * also be numbers.
  *
- * @param values Such as `{ name: "Mali", agree: true }`
+ * @param values Such as `{ name: "Mali", age: 42, agree: true }`
  */
-export function fillForm(pdf: PdfDocument, values: Readonly<Record<string, FieldValue>>): void {
-  // Before anything is filled in, so that nothing is if one of them is unknown
-  const fields = Object.entries(values).map(([name, value]) => ({
-    field: getField(pdf, name) ?? unknownField(pdf, name),
-    value,
-  }));
+export function fillForm(
+  pdf: PdfDocument,
+  values: Readonly<Record<string, FieldValue | number | null>>,
+): void {
+  // Before anything is filled in, so that nothing is if one of them is unknown, or no number
+  const fields = Object.entries(values).map(([name, value]) => {
+    const field = getField(pdf, name) ?? unknownField(pdf, name);
+
+    if (typeof value === "number" && !Number.isFinite(value)) {
+      throw new PdfError("invalid-use", `The field "${name}" cannot be ${value}`);
+    }
+
+    return { field, value: value ?? undefined };
+  });
 
   for (const { field, value } of fields) {
     setValue(field, value);

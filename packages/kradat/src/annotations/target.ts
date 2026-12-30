@@ -2,10 +2,10 @@
 
 import type { PdfPage } from "../document/page";
 import { targetOf } from "../graphics/values";
-import { PdfError, type Reporter, reportValue } from "../syntax/errors";
+import { PdfError, type Reporter, reportValue, wordOf } from "../syntax/errors";
 import type { ObjectStore } from "../syntax/store";
 import { PdfDict, PdfName, PdfString, type PdfValue } from "../syntax/values";
-import { type Destination, readDestination, writeDestination } from "./destination";
+import { type Destination, FITS, readDestination, writeDestination } from "./destination";
 
 /** What targets need to know of their document */
 interface Context extends Reporter {
@@ -36,8 +36,12 @@ const urlAction = (url: string): PdfDict =>
   new PdfDict({ S: PdfName.of("URI"), URI: PdfString.ofText(plainUrl(url)) });
 
 /** What leads to a target when somebody clicks on something. Undefined for what is no target. */
-export function actionTo(target: LinkTarget, context: Context): PdfDict | undefined {
-  const usable = targetOf(target, context);
+export function actionTo(
+  target: LinkTarget,
+  context: Context,
+  outcome?: string,
+): PdfDict | undefined {
+  const usable = targetOf(target, context, outcome);
 
   if (!usable) {
     return undefined;
@@ -65,13 +69,13 @@ export function setTarget(dict: PdfDict, target: LinkTarget, context: Context): 
   }
 }
 
-/** Numbers that cannot be are left out, because no document with them can be saved. */
+/** What cannot be is left out: no document with such numbers can be saved. */
 function writePlace(place: Destination, context: Context): PdfValue[] {
   if (place.page.ref.document !== context.objects) {
     throw new PdfError("foreign-object", "The page that it leads to belongs to another document");
   }
 
-  const usable = { ...place };
+  const usable = { ...place, fit: wordOf(FITS, place.fit, "fit of a place", context) };
 
   for (const name of NUMBERS) {
     const value = place[name];
