@@ -136,7 +136,7 @@ k.addRadioGroup(
 - A dot in a name makes a group: `customer.name` and `customer.address` belong together.
 - If a name is taken, that is [an error during development](documents.md#what-is-no-reason-to-stop). In production there is
   a warning, and the field gets another name, such as `taxId (2)`. `field.name` tells which one.
-- Without a `fontSize`, the text gets the largest one that fits.
+- Without a `fontSize`, the text gets the largest one that fits, and at most 12 if the field has several lines.
 - `addListBox()` adds a field that shows its options as a list.
 
 ### One field at several places

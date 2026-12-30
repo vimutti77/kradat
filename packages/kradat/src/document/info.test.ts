@@ -271,6 +271,47 @@ describe("info", () => {
     ).toThrow('value of "A" has to be a text');
   });
 
+  // Each part of a structure can be an attribute, as Adobe writes the history of a file. They were empty texts, which
+  // took the place of the history when somebody wrote them back
+  it("does not take structures for texts, and knows addresses", () => {
+    const told: string[] = [];
+    const pdf = createPdf({ onWarning: ({ message }) => told.push(message) });
+    const own = { namespace: "urn:own", prefix: "own", description: "Own" };
+    const source = [
+      '<o:History><rdf:Seq><rdf:li o:action="saved" o:when="today"/></rdf:Seq></o:History>',
+      '<o:Size o:width="1" o:height="2"/>',
+      '<o:Site rdf:resource="https://example.com/a"/>',
+      '<o:Sites><rdf:Bag><rdf:li rdf:resource="https://example.com/b"/></rdf:Bag></o:Sites>',
+      '<o:Empty xml:lang="en"/>',
+      '<o:Text o:note="1">words</o:Text>',
+    ];
+
+    pdf.info.createXmp();
+    pdf.catalog
+      .stream("Metadata")!
+      .setData(
+        new TextEncoder().encode(
+          `<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description xmlns:o="urn:own">${source.join("")}</rdf:Description></rdf:RDF>`,
+        ),
+      );
+
+    const values = getXmpProperties(pdf, "urn:own");
+
+    expect(values).toEqual({
+      ...{ Site: "https://example.com/a", Sites: ["https://example.com/b"] },
+      ...{ Empty: "", Text: "words" },
+    });
+    expect(told).toHaveLength(2);
+
+    setXmpProperties(pdf, { ...own, values });
+
+    const xmp = xmpOf(reload(pdf));
+
+    for (const kept of source.slice(0, 4)) {
+      expect(xmp).toContain(kept);
+    }
+  });
+
   // They came to the end each time, so a signed file got new metadata although it says the same
   it("stays in its order if a property is set again", () => {
     const pdf = createPdf();

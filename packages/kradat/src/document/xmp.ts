@@ -92,14 +92,45 @@ interface Content {
   /** What PDF/A calls it (ISO 19005-3, 6.6.2.3.3) */
   type?: "Text" | "seq Text" | "bag Text" | "Lang Alt";
   value?: XmpValue;
+  /** Whether the file says more, which would be gone: the same text in other languages, or that it is an address */
+  hasMore?: boolean;
 }
+
+/**
+ * The text of an element, or undefined if it is more than that. The parts of a structure can be attributes, as Adobe
+ * writes them: `<rdf:li stEvt:action="saved"/>`. An address can be one too (XMP Specification, part 1, 7.5 and 7.9.2)
+ */
+function simpleText(node: XmlElement, scope: Scope): string | undefined {
+  // What says something about the text itself, such as its language
+  const isAbout = (name: string) =>
+    /^xml(?:ns)?(?::|$)/.test(name) || (scope.get(name.split(":")[0]) ?? "") === RDF;
+
+  const text = textOf(node);
+
+  if (
+    elementsIn(node).length > 0 ||
+    (text.trim() === "" && ![...node.attributes.keys()].every(isAbout))
+  ) {
+    return undefined;
+  }
+
+  return linkIn(node, scope) ?? text;
+}
+
+/** An address that is the value of a property. */
+const linkIn = ({ attributes }: XmlElement, scope: Scope): string | undefined =>
+  [...attributes].find(([name]) => isNamed(name, scope, "rdf:resource"))?.[1];
 
 /** What an element says: a text, or a list, or a text in several languages. */
 function contentOf(property: XmlElement, scope: Scope): Content {
   const [list, ...others] = elementsIn(property);
 
   if (!list) {
-    return { type: "Text", value: textOf(property).trim() };
+    const text = simpleText(property, scope);
+
+    return text === undefined
+      ? {}
+      : { type: "Text", value: text.trim(), hasMore: linkIn(property, scope) !== undefined };
   }
 
   const inner = scopeOf(list, scope);
@@ -107,19 +138,24 @@ function contentOf(property: XmlElement, scope: Scope): Content {
     isNamed(list.name, inner, `rdf:${name}`),
   );
   const items = elementsIn(list);
+  const texts = items.flatMap(item => simpleText(item, scopeOf(item, inner)) ?? []);
 
-  if (!kind || others.length > 0 || items.some(item => elementsIn(item).length > 0)) {
+  if (!kind || others.length > 0 || texts.length < items.length) {
     return {};
   }
 
   if (kind === "Alt") {
     // The default language, if there are several
-    const main = items.find(item => item.attributes.get("xml:lang") === "x-default") ?? items[0];
+    const main = items.findIndex(item => item.attributes.get("xml:lang") === "x-default");
 
-    return { type: "Lang Alt", value: main ? textOf(main) : "" };
+    return { type: "Lang Alt", value: texts[Math.max(0, main)] ?? "", hasMore: true };
   }
 
-  return { type: kind === "Seq" ? "seq Text" : "bag Text", value: items.map(textOf) };
+  return {
+    type: kind === "Seq" ? "seq Text" : "bag Text",
+    value: texts,
+    hasMore: items.some(item => linkIn(item, scopeOf(item, inner)) !== undefined),
+  };
 }
 
 interface Description {
@@ -313,8 +349,7 @@ export class Xmp {
     for (const [name, value] of Object.entries(values)) {
       const known = before.get(name);
 
-      // Those in other languages say the same, so they stay as long as this one does
-      if (known?.type === "Lang Alt" && known.value === value) {
+      if (known?.hasMore && JSON.stringify(known.value) === JSON.stringify(value)) {
         continue;
       }
 

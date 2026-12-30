@@ -237,6 +237,18 @@ describe("layOut", () => {
     expect(linesOf("aa", { width: 45, maxLines: 1, ellipsis: true })).toEqual(["aa"]);
   });
 
+  // It began with the line break, so that there was an empty line at the top of the next page
+  it("gives back the next line if the dots stand behind a whole one", () => {
+    const options = { width: 45, maxLines: 1, ellipsis: true };
+
+    for (const text of ["aa\nbb cc", "aa \nbb cc", "aa\r\nbb cc"]) {
+      const { lines, rest } = layout(text, options);
+
+      expect(lines[0].text.replace(" ", "")).toBe("aa…");
+      expect(rest?.map(({ text }) => text).join("")).toBe("bb cc");
+    }
+  });
+
   it("shows a hyphen where a word is broken", () => {
     const { lines } = layout("abc\u00addef", { width: 45 });
 

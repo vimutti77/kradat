@@ -1,4 +1,4 @@
-import { makePdf, ONE_PAGE, streamSource, textOf } from "@kradat/test-utils";
+import { makePdf, makeTrueType, ONE_PAGE, streamSource, textOf } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 
 import { getAttachments } from "../document/attachments";
@@ -10,6 +10,7 @@ import { loadPdf } from "../document/load";
 import { pageContent } from "../document/page-content";
 import { addPage } from "../document/pages";
 import { savePdf } from "../document/save";
+import { loadFont } from "../fonts/font";
 import { drawText, layoutText } from "../graphics/draw-text";
 import { type Box, Matrix } from "../graphics/matrix";
 import { createStamp } from "../graphics/stamp";
@@ -210,6 +211,21 @@ describe("adding annotations", () => {
 
     expect(place.destination).toBeUndefined();
     expect(place.url).toBe("https://example.org/");
+  });
+
+  // Screen readers went on to say the old one
+  it("say their address in words, but not instead of the words of the file", () => {
+    const page = addPage(createPdf({ tagged: true }));
+    const area = { x: 10, y: 10, width: 50, height: 20 };
+    const [link, own] = [1, 2].map(() =>
+      addLink(page, { area, target: { url: "https://example.com/" } }),
+    );
+
+    own.contents = "Our shop";
+    [link, own].forEach(item => setLinkTarget(item, { url: "https://example.org/" }));
+    expect([link.contents, own.contents]).toEqual(["https://example.org/", "Our shop"]);
+    [link, own].forEach(item => setLinkTarget(item, { page }));
+    expect([link.contents, own.contents]).toEqual([undefined, "Our shop"]);
   });
 
   // Only what addLink() gives had them, and a note got an address that no viewer opens
@@ -429,6 +445,89 @@ describe("text boxes", () => {
     expect(told).toHaveLength(1);
     expect(told[0]).toContain("No font of the document has all letters");
     expect([box.contents, drawnIn(again)]).toEqual(["Hello", "Hello"]);
+  });
+
+  // Copying all comments, or saving a window without a change, was an error, and lost words in bold
+  it("stay as they are with the same text", () => {
+    const pdf = withAnnotations([
+      "/Subtype/FreeText/Rect[20 30 120 80]/DA(/Helv 10 Tf)/Contents<FEFF0E2A0E27>/T(Ann)/RC(bold)/M(old)",
+    ]);
+    const box = only(pdf);
+
+    box.contents = "สว";
+    box.author = "Ann";
+    expect(["RC", "M"].map(key => box.dict.text(key))).toEqual(["bold", "old"]);
+    box.author = "Bea";
+    expect(box.dict.text("M")).not.toBe("old");
+  });
+
+  // They became Helvetica, with a line in the color of the text, and text in Thai was an error
+  it("keep their font and the color of their line in a file", () => {
+    const font = loadFont(
+      makeTrueType([
+        { name: ".notdef", width: 500 },
+        { chars: "ก", width: 600, box: [50, 0, 550, 500] },
+        { chars: "ข", width: 600, box: [50, 0, 550, 500] },
+        { chars: "น", width: 600, box: [50, 0, 550, 500] },
+      ]),
+    );
+    const told: string[] = [];
+    const pdf = createPdf();
+    const page = addPage(pdf);
+
+    addTextBoxAnnotation(page, { text: "กขน", ...PLACE }, { ...LOOK, font });
+    addTextBoxAnnotation(page, { text: "One", ...PLACE }, { ...LOOK, font: "Times-Bold" });
+
+    const again = loadPdf(savePdf(pdf), { onWarning: ({ message }) => told.push(message) });
+    const [thai, bold] = getAnnotations(again.pages[0]);
+    const namesOf = ({ dict }: PdfAnnotation) => {
+      const fonts = dict.dict("AP")?.stream("N")?.dict.dict("Resources")?.dict("Font");
+
+      return fonts?.keys().map(key => fonts.dict(key)?.name("BaseFont")?.replace(/^.*\+/, ""));
+    };
+
+    expect(bold.dict.text("DA")).toContain("/TiBo 12 Tf");
+    thai.contents = "ขน";
+    bold.contents = "Two";
+    savePdf(again);
+
+    for (const { dict } of [thai, bold]) {
+      expect(textOf(decodeStream(dict.dict("AP")!.stream("N")!).data)).toContain("1 0 0 RG");
+    }
+
+    expect([thai, bold].map(namesOf)).toEqual([[font.name], ["Times-Bold"]]);
+    expect(told).toEqual([]);
+
+    // The font has none of these letters
+    thai.contents = "No";
+    expect(told).toEqual([
+      "A text box has another font now, because the one in the file does not have all letters for it",
+    ]);
+    expect(drawnIn(again)).toContain("No");
+  });
+
+  it("tell if their words had several looks", () => {
+    const told: string[] = [];
+    const listeners = { onWarning: ({ message }: PdfError) => told.push(message) };
+    const pdf = createPdf(listeners);
+    const text = ["One ", { text: "two", font: "Helvetica-Bold" }] as const;
+    const box = addTextBoxAnnotation(addPage(pdf), { text, ...PLACE });
+
+    box.contents = "One two";
+    expect(told).toEqual([]);
+    box.contents = "Two one";
+    expect(told).toEqual([
+      "All words of a text box have the same look now, because nobody can say which of the new ones had another one",
+    ]);
+    box.contents = "One";
+    expect(told).toHaveLength(1);
+
+    only(loadPdf(savePdf(pdf), listeners)).contents = "Two";
+    expect(told).toHaveLength(1);
+
+    addTextBoxAnnotation(pdf.pages[0], { text, ...PLACE });
+    getAnnotations(loadPdf(savePdf(pdf), listeners).pages[0])[1].contents = "Two";
+    expect(told).toHaveLength(2);
   });
 
   it("tell if their end cannot be seen", () => {

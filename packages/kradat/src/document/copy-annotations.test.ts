@@ -267,11 +267,14 @@ describe("adding the pages of a document with a form", () => {
         },
       }),
     );
-    const [all, some] = [createPdf(), createPdf()];
+    const [all, listed, some] = [createPdf(), createPdf(), createPdf()];
 
+    addPage(source);
     addPagesFrom(all, source);
+    addPagesFrom(listed, source, { pages: [1, 0] });
     addPagesFrom(some, source, { pages: [0] });
     expect(getFormValues(reload(all))).toEqual({ total: "12" });
+    expect(getFormValues(reload(listed))).toEqual({ total: "12" });
     expect(getFields(some).length).toBe(0);
   });
 

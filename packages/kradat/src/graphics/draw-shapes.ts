@@ -19,7 +19,7 @@ import { decoration, LEFT_OUT, newTarget, paint, runDraw } from "./paint";
 import { PathWriter } from "./path";
 import { isPattern, type Pattern, patternDict } from "./pattern";
 import { fadeAs, setColor, setStroke } from "./stroke";
-import { fillRuleOf, strokeOf } from "./values";
+import { cornerRadiusOf, fillRuleOf, strokeOf } from "./values";
 
 export const NO_RADIUS = "An ellipse needs a radius, or both radiusX and radiusY";
 
@@ -32,8 +32,9 @@ export const NO_RADIUS = "An ellipse needs a radius, or both radiusX and radiusY
  * k.drawRectangle(page, { x: 40, y: 40, width: 200, height: 80 }, { fill: "#eee" });
  */
 export function drawRectangle(canvas: Canvas, box: Box, options: DrawRectangleOptions = {}): void {
-  const { radius, ...look } = optionsOf(options, canvas.context);
+  const { radius: wanted, ...look } = optionsOf(options, canvas.context);
   const { x, y, width, height } = toBox(box);
+  const radius = cornerRadiusOf(wanted, canvas.context);
 
   paint(canvas, "shape", { x, y, ...look }, target =>
     drawShape(canvas, target, look, path => path.rectangle(x, y, width, height, radius)),

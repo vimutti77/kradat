@@ -316,6 +316,15 @@ describe("bookmarks", () => {
     savePdf(pdf);
   });
 
+  // It came into the list of the other document, without a word
+  it("cannot be in front of those of other documents", () => {
+    const [pdf, other] = [createPdf(), createPdf()];
+    const before = addBookmark(other, "Other");
+
+    expect(() => addBookmark(pdf, "Mine", { before })).toThrow("is of another document");
+    expect([titles(getBookmarks(pdf)), titles(getBookmarks(other))]).toEqual(["", "Other"]);
+  });
+
   it("lead to places and web addresses", () => {
     const pdf = withPages(2);
     const [, second] = pdf.pages;
@@ -1030,6 +1039,16 @@ describe("addPagesFrom", () => {
     expect(titles(getBookmarks(saved))).toBe("2[2.1]");
     expect(getLayers(saved).length).toBe(0);
     expect(getAttachments(saved).length).toBe(0);
+  });
+
+  // The files were lost if somebody had listed all pages, such as to turn their order around
+  it("brings everything as well if all pages are listed", () => {
+    const all = reload(extractPages(source(), [2, 1, 0]));
+
+    expect(titles(getBookmarks(all))).toBe(titles(getBookmarks(source())));
+    expect(getAttachments(all).map(({ name }) => name)).toEqual(["data.xml"]);
+    // A page that is there twice is not another one
+    expect(getAttachments(extractPages(source(), [0, 1, 1]))).toEqual([]);
   });
 
   it("can leave out the bookmarks", () => {

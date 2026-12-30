@@ -147,7 +147,7 @@ export function opacityOf(opacity: number | undefined, reporter: Reporter): numb
  */
 export function strokeOf<T extends StrokeOptions>(given: T, reporter: Reporter, usual = 1): T {
   const options = optionsOf(given, reporter);
-  const { strokeWidth = 1, miterLimit = 10, dash } = options;
+  const { strokeWidth = 1, miterLimit = 10, dash, dashOffset = 0 } = options;
   const cap = wordOf(CAPS, options.cap, "cap of a line", reporter);
   const join = wordOf(JOINS, options.join, "join of a line", reporter);
   let result = cap === options.cap && join === options.join ? options : { ...options, cap, join };
@@ -164,6 +164,15 @@ export function strokeOf<T extends StrokeOptions>(given: T, reporter: Reporter, 
       ". It is 10 instead",
     );
     result = { ...result, miterLimit: undefined };
+  }
+
+  if (!Number.isFinite(dashOffset)) {
+    reportValue(
+      reporter,
+      `A line cannot start ${dashOffset} into its dashes`,
+      ". It starts with the first one",
+    );
+    result = { ...result, dashOffset: undefined };
   }
 
   if (dash !== undefined && !areDashes(dash)) {
@@ -183,6 +192,21 @@ const areDashes = (dash: readonly number[]): boolean =>
   Array.isArray(dash) &&
   dash.every(item => typeof item === "number" && item >= 0 && item < Infinity) &&
   (dash.length === 0 || dash.some(item => item > 0));
+
+/** How round corners are. Any number that is too large makes them as round as they can be */
+export function cornerRadiusOf(radius: number | undefined, reporter: Reporter): number | undefined {
+  if (radius === undefined || radius >= 0) {
+    return radius;
+  }
+
+  reportValue(
+    reporter,
+    `The radius of a corner cannot be ${radius}`,
+    ". There are no round corners",
+  );
+
+  return undefined;
+}
 
 /** A number for the look of a text. Without it if it cannot be. */
 export function textNumberOf(

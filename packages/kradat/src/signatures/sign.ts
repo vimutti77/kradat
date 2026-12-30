@@ -62,8 +62,9 @@ export interface SignOptions {
 const LEVELS: readonly SignatureLevel[] = ["B-B", "B-T", "B-LT", "B-LTA"];
 
 /**
- * Sign a document. Gives the signed file, as `savePdf()` does. The document goes on from there, so
- * more signatures and later changes keep this one valid.
+ * Sign a document. Gives the signed file, as `savePdf()` does. The document goes on from there, so that later changes and
+ * more signatures are written behind this one, and leave what it was made for as it is. Whether they are fine is up to
+ * `allowedChanges`, and to whoever checks it.
  *
  * @param pdf The document, with all changes that belong to it
  * @param signer Who signs, such as what `loadP12()` gives

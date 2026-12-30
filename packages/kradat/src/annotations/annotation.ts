@@ -8,6 +8,7 @@ import { deref, PdfDict, PdfRef, PdfString, type PdfValue, toDict } from "../syn
 import { type Quad, quadsOf } from "../text/page-text";
 import { HIDDEN, NO_VIEW } from "./appearance";
 import { attachmentOf, type PdfAttachment } from "./attached-file";
+import { readGivenLook } from "./default-appearance";
 import type { Destination } from "./destination";
 import { type MarkupStyle } from "./markup";
 import { innerBoxOf, lookOf } from "./shapes";
@@ -121,9 +122,15 @@ export class PdfAnnotation {
       return;
     }
 
+    this.checkThere();
+
+    // What was read can be written back, also if that is a text box that no font here can write
+    if (value === this.contents) {
+      return;
+    }
+
     const redraw = this.redraw ?? context.redrawTextBox;
 
-    this.checkThere();
     // Its text is on the page as well
     if (this.type === "FreeText" && redraw?.(this, value ?? "") === false) {
       reportValue(
@@ -152,6 +159,11 @@ export class PdfAnnotation {
     }
 
     this.checkThere();
+
+    if (value === this.author) {
+      return;
+    }
+
     this.dict.set("T", value === undefined ? undefined : PdfString.ofText(value));
     this.touch();
   }
@@ -172,7 +184,7 @@ export class PdfAnnotation {
    */
   get color(): Color | undefined {
     if (this.type === "FreeText") {
-      return textColorIn(this.dict);
+      return readGivenLook(this.dict.string("DA")).color;
     }
 
     return SHAPES.has(this.type) ? undefined : colorFrom(this.dict.numbers("C"));
@@ -269,14 +281,6 @@ export class PdfAnnotation {
 const SHAPES: ReadonlySet<string> = new Set([
   ...["Line", "Square", "Circle", "Polygon", "PolyLine", "Ink"],
 ]);
-
-/** What `/DA` says about the color: the last one counts. Undefined if it says nothing. */
-function textColorIn(dict: PdfDict): Color | undefined {
-  const source = String.fromCharCode(...(dict.string("DA")?.bytes ?? []));
-  const last = [...source.matchAll(/((?:[-+.\d]+\s+)+)(?:rg|g|k)(?=\s|$)/g)].at(-1);
-
-  return colorFrom(last?.[1].trim().split(/\s+/).map(Number));
-}
 
 /** An area that leads to another place when someone clicks on it. */
 export class PdfLink extends PdfAnnotation {}

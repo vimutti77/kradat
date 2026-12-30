@@ -483,7 +483,7 @@ for (const page of pdf.pages) {
 <img src="images/watermark.png" width="595" alt="An invoice with DRAFT across it">
 
 `drawPage(page, { page: other, x, y }, { width })` draws a whole page in the same way, also one of another document. Its form
-fields and comments are not a part of it, so they are left out. `flattenPdf()` makes what people see of them a part of it.
+fields, comments and links are not a part of it, so they are left out. `flattenPdf()` makes what people see of them a part of it.
 
 ## Groups and layers
 
@@ -544,7 +544,7 @@ they open the file as any other PDF.
 ## Tables
 
 `drawTable()` takes rows of texts and numbers. Its columns are as wide as they need to be, and share the `width` that
-you give. Without one, the table can go up to the right side of the page:
+you give, except for those with a `width` of their own. Without one, the table can go up to the right side of the page:
 
 ```ts try=page
 k.drawTable(

@@ -142,7 +142,7 @@ const bytes = await k.sign(pdf, signer, { field: "buyer" });
 
 | `allowedChanges` | What others may do                |
 | ---------------- | --------------------------------- |
-| `nothing`        | Nothing                           |
+| `nothing`        | Nothing that people see           |
 | `forms`          | Fill in the form and sign         |
 | `comments`       | The same, and comment on the text |
 

@@ -78,6 +78,11 @@ export class PdfDropdown extends ChoiceField {
   }
 
   set value(text: string | undefined) {
+    this.prepare(text)();
+  }
+
+  /** @internal See `prepareValue()` */
+  prepare(text: string | undefined): () => void {
     const option = text === undefined ? undefined : this.find(text);
 
     // Files can have a value that is none of the options. It can be written back
@@ -87,9 +92,16 @@ export class PdfDropdown extends ChoiceField {
 
     const value = option?.value ?? text;
 
-    this.checkThere();
-    this.write(value === undefined ? undefined : PdfString.ofText(value), this.contentFor(value));
-    this.setNumbers(value === undefined ? [] : [value]);
+    return () => {
+      this.checkThere();
+
+      if (text !== undefined && text === this.value && this.isOnlyInFile(this.labelOf(text))) {
+        return;
+      }
+
+      this.write(value === undefined ? undefined : PdfString.ofText(value), this.contentFor(value));
+      this.setNumbers(value === undefined ? [] : [value]);
+    };
   }
 
   /** Whether people can type something else than the options. */
@@ -109,9 +121,13 @@ export class PdfDropdown extends ChoiceField {
     this.draw(this.contentFor(this.value), { widgets: [widget] });
   }
 
+  private labelOf(value: string): string {
+    return this.find(value)?.label ?? value;
+  }
+
   private contentFor(value: string | undefined) {
     const { context } = this.form.objects;
-    const text = value === undefined ? "" : (this.find(value)?.label ?? value);
+    const text = value === undefined ? "" : this.labelOf(value);
 
     return (frame: Frame, widget: PdfDict): Drawing =>
       fitLine(text, frame, this.lookFor(text, widget), context);
@@ -128,15 +144,23 @@ export class PdfListBox extends ChoiceField {
   }
 
   set value(value: string | readonly string[] | undefined) {
+    this.prepare(value)();
+  }
+
+  /** @internal See `prepareValue()` */
+  prepare(value: string | readonly string[] | undefined): () => void {
     // Without TypeScript, it can be anything, and then no option is called like that
     const texts: readonly string[] =
       value === undefined ? [] : Array.isArray(value) ? value : [value as string];
 
-    if (texts.length > 1 && !this.multiple) {
+    const before = this.chosen;
+    const isSame = texts.length === before.length && texts.every((text, i) => text === before[i]);
+
+    // Files can have more, which can be written back
+    if (!isSame && texts.length > 1 && !this.multiple) {
       throw new PdfError("invalid-use", `The field "${this.name}" can have only one option`);
     }
 
-    const before = this.chosen;
     const chosen = texts.map(text => {
       const option = this.find(text);
 
@@ -149,9 +173,16 @@ export class PdfListBox extends ChoiceField {
     });
     const values = chosen.map(text => PdfString.ofText(text));
 
-    this.checkThere();
-    this.write(values.length > 1 ? values : values[0], this.contentFor(chosen));
-    this.setNumbers(chosen);
+    return () => {
+      this.checkThere();
+
+      if (isSame && this.isOnlyInFile(this.options.map(({ label }) => label).join(""))) {
+        return;
+      }
+
+      this.write(values.length > 1 ? values : values[0], this.contentFor(chosen));
+      this.setNumbers(chosen);
+    };
   }
 
   /** Whether several options can be chosen. */

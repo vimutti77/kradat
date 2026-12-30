@@ -191,6 +191,13 @@ function textOf(text: unknown, reporter: Reporter): TextContent {
     return "";
   }
 
+  // From a calculation with something that is missing. Nobody should get a bill with "NaN" on it
+  if (typeof text === "number" && !Number.isFinite(text)) {
+    reportValue(reporter, `A cell of a table cannot say ${text}`, ". It is empty");
+
+    return "";
+  }
+
   const written = text.toString();
 
   if (typeof text !== "number" && typeof text !== "bigint") {

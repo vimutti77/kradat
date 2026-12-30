@@ -5,7 +5,8 @@ import type { PdfDocument } from "./document";
 
 /**
  * Make form fields and comments a part of the pages, so that nobody can change them. Links and
- * files stay. The result has what else is left, of all pages, because nobody can say how it looks.
+ * files stay, and comments that are hidden go. The result has what else is left, of all pages, because nobody can say
+ * how it looks.
  */
 export function flattenPdf(pdf: PdfDocument): PdfAnnotation[] {
   const left = pdf.list.pages.flatMap(flattenAnnotations);

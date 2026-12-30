@@ -2,10 +2,11 @@ import type { DocumentContext } from "../document/context";
 import type { PdfDocument } from "../document/document";
 import { type Font, fontFrom } from "../fonts/font";
 import type { FontChoice } from "../graphics/text-layout";
+import { PdfError } from "../syntax/errors";
 import { listFrom } from "../syntax/options";
 import { deref, PdfDict } from "../syntax/values";
 import type { AnyField } from "./fields";
-import { type FieldNode, FormObjects } from "./form-objects";
+import { type FieldNode, FormObjects, valueIn } from "./form-objects";
 
 /** What the form knows of its fields. It is made once, and then goes along with the changes */
 interface Index {
@@ -119,6 +120,20 @@ export class Form {
     }
   }
 
+  /**
+   * Tell that a signature goes with its field, if there is one. Whoever takes away a page or the form did not ask for
+   * that, and cannot see it: most signatures have nothing to see, and are on the first page.
+   */
+  tellSigned({ chain, name }: FieldNode): void {
+    const value = valueIn(chain, "V");
+
+    if (value instanceof PdfDict && value.has("Contents")) {
+      const message = `The signature in the field "${name}" is gone, because the field is`;
+
+      this.objects.context.warn(new PdfError("invalid-use", message), [message]);
+    }
+  }
+
   /** Take places of fields out of the form. A field goes with the last one. */
   leave(isGone: (widget: PdfDict) => boolean): void {
     for (const node of [...this.index.nodes]) {
@@ -129,6 +144,7 @@ export class Form {
       }
 
       if (left.length === 0) {
+        this.tellSigned(node);
         this.objects.remove(node);
         this.removed(node);
       } else {

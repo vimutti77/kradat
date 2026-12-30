@@ -46,6 +46,11 @@ describe("PdfSignatureField", () => {
 
     expect(() => addSignatureField(pdf, { ...place, name: "s" })).toThrow("belongs in its options");
     addSignatureField(pdf, { name: "s", page });
+    // Whoever has it in both has it where it belongs
+    addSignatureField(pdf, { ...place, name: "both" }, place);
+    expect(getSignatureField(pdf, "both").places[0].box).toEqual({
+      ...{ x: 10, y: 20, width: 90, height: 30 },
+    });
   });
 
   it("shows a drawing", () => {

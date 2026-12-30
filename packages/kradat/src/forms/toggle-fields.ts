@@ -197,6 +197,11 @@ export class PdfCheckbox extends ToggleField {
   }
 
   set value(isOn: boolean) {
+    this.prepare(isOn)();
+  }
+
+  /** @internal See `prepareValue()` */
+  prepare(isOn: boolean): () => void {
     if (typeof isOn !== "boolean") {
       throw new PdfError(
         "invalid-use",
@@ -206,8 +211,10 @@ export class PdfCheckbox extends ToggleField {
 
     const [widget = this.dict] = this.node.widgets;
 
-    this.checkThere();
-    this.setState(isOn ? this.stateOf(widget) : undefined);
+    return () => {
+      this.checkThere();
+      this.setState(isOn ? this.stateOf(widget) : undefined);
+    };
   }
 
   /** @internal Whether a text is what viewers send if it is checked. */
@@ -249,6 +256,11 @@ export class PdfRadioGroup extends ToggleField {
   }
 
   set value(value: string | undefined) {
+    this.prepare(value)();
+  }
+
+  /** @internal See `prepareValue()` */
+  prepare(value: string | undefined): () => void {
     // Files can have a value that no button has. It can be written back
     const state =
       value === undefined
@@ -257,8 +269,10 @@ export class PdfRadioGroup extends ToggleField {
           ? this.state
           : this.stateOf(this.buttonFor(value));
 
-    this.checkThere();
-    this.setState(state);
+    return () => {
+      this.checkThere();
+      this.setState(state);
+    };
   }
 
   /** @internal The first button with a value. */

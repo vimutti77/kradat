@@ -77,6 +77,14 @@ export function addBookmark(
   const { context, dict } = level;
   const { before, open = true, bold, italic, color, ...target } = optionsOf(options, context);
   const { objects } = context;
+
+  if (before && before.context !== context) {
+    throw new PdfError(
+      "foreign-object",
+      "The bookmark to put it in front of is of another document",
+    );
+  }
+
   const words = textFrom(title, "title of a bookmark", context);
   const item = new PdfDict({ Title: PdfString.ofText(words), Parent: objects.refOf(dict) });
   const bookmark = bookmarkOf(level, item, open);

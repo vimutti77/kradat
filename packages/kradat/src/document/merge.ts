@@ -25,7 +25,10 @@ export interface MergePdfsOptions
 
 /** What `createPdf()` takes as well is as for the document that the pages come from, if it is not given. */
 export interface ExtractPagesOptions extends Omit<CreatePdfOptions, "tagged"> {
-  /** Whether viewers show the same numbers as before for the pages. Defaults to true */
+  /**
+   * Whether viewers show the same numbers as before for the pages, if the document has others than 1, 2, 3. Defaults to
+   * true
+   */
   keepPageLabels?: boolean;
   /**
    * Whether the tags for screen readers come along. Defaults to true. With `false`, the file is

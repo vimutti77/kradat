@@ -40,6 +40,7 @@ export function removeFieldsAt(form: Form, places: ReadonlySet<PdfDict>): void {
 
   for (const node of places.size > 0 ? form.nodes : []) {
     if (node.widgets.some(widget => places.has(widget))) {
+      form.tellSigned(node);
       takeOut(toField(form, node));
     }
   }

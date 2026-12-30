@@ -1427,7 +1427,7 @@ describe("Drawing pages", () => {
     drawPage(sheet, { page: again, x: 0, y: 0 });
     drawPage(sheet, { page: again, x: 0, y: 0 });
     expect(told).toEqual([
-      "drawPage() draws a page without its form fields and comments. If people should see them, flattenPdf() makes them a part of the page before that",
+      "drawPage() draws a page without its form fields and comments. If people should see them, flattenPdf() makes them a part of the page before that, except for files",
     ]);
 
     flattenPdf(source);

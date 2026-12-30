@@ -12,6 +12,7 @@ import { pageContent } from "../document/page-content";
 import { addPage, removePage } from "../document/pages";
 import { savePdf } from "../document/save";
 import { loadFont } from "../fonts/font";
+import { PdfError } from "../syntax/errors";
 import { decodeStream } from "../syntax/filters";
 import { PdfName, PdfStream, PdfString } from "../syntax/values";
 import { extractText } from "../text/extract-text";
@@ -318,6 +319,12 @@ describe("filling in text", () => {
 
     expect(() => fillForm(pdf, { a: "1", e: "2" })).toThrow('There is no field "e"');
     expect(getTextField(pdf, "a").value).toBe("");
+
+    // The fields in front of the wrong one were filled in
+    for (const wrong of [{ b: "yes" }, { c: "z" }, { c: ["x", "y"] }, { d: "1" }]) {
+      expect(() => fillForm(pdf, { a: "1", ...wrong })).toThrow(PdfError);
+      expect(getFormValues(pdf)).toEqual({ a: "", b: false, c: ["x"] });
+    }
 
     fillForm(pdf, { a: "1", b: true, c: ["y"] });
     expect(getFormValues(pdf)).toEqual({ a: "1", b: true, c: ["y"] });
@@ -790,6 +797,37 @@ describe("filling in choices", () => {
   });
 
   // What was read can be written back. It was an error, so nobody could copy the values of such a file
+  // Copying a form with `fillForm(pdf, getFormValues(pdf))` was an error, or lost what people saw
+  it("takes back all that a file has, also what nobody could fill in", () => {
+    const thaiText = "<FEFF0E2A0E27>";
+    const look = "/AP<</N 5 0 R>>";
+    const pdf = withFields(
+      [
+        `/T(long)/FT/Tx/MaxLen 3/V(12345)${WIDGET}`,
+        `/T(list)/FT/Ch/Opt[(x)(y)]/V[(x)(y)]${WIDGET}`,
+        `/T(text)/FT/Tx/V${thaiText}${WIDGET}${look}`,
+        `/T(one)/FT/Ch/Ff 131072/Opt[${thaiText}]/V${thaiText}${WIDGET}${look}`,
+        `/T(many)/FT/Ch/Opt[${thaiText}]/V${thaiText}${WIDGET}${look}`,
+      ],
+      { objects: { 5: streamSource("0 0 1 1 re f", "/Subtype/Form/BBox[0 0 100 20]") } },
+    );
+    const values = getFormValues(pdf);
+
+    expect(values).toEqual({
+      ...{ long: "12345", list: ["x", "y"], text: "สว", one: "สว", many: ["สว"] },
+    });
+    fillForm(pdf, values);
+    expect(getFormValues(reload(pdf))).toEqual(values);
+    expect(shownIn(pdf)).toContain("12345");
+
+    for (const name of ["text", "one", "many"]) {
+      expect(contentOf(pdf, name)).toBe("0 0 1 1 re f");
+    }
+
+    expect(() => fillForm(pdf, { long: "1234" })).toThrow("has room for 3 characters");
+    expect(() => fillForm(pdf, { list: ["y", "x"] })).toThrow("can have only one option");
+  });
+
   it("keeps a value that is none of the options, but takes no other", () => {
     const pdf = createPdf();
     const page = addPage(pdf);

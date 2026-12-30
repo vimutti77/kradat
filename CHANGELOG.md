@@ -39,6 +39,15 @@ still change, and this says what you have to change then.
   `layer` of `drawGroup()` is a `PdfLayer`. A stamp or a page looked right there as well.
 - If a bookmark or a link has both a `url` and a `page`, it leads nowhere, and Kradat tells you. It was one of them. With both a `fit`
   and a `zoom`, neither counts.
+- `findText()` finds more: words that go on in the next line, with and without a hyphen, in Thai, Chinese, Japanese and Korean, and
+  addresses that are longer than their line. So `redact()` with what it gives takes more out, which was left before.
+- A text where a number, `true` or `false` belongs does not count, and Kradat tells you. `visible: "false"` was visible, and
+  `width: "20"` made a wrong file. The same goes for `NaN` as a number, and a cell of a table does not say "NaN" anymore.
+- `addMarkup()`, `addLink()` and `extractTextIn()` do not take what `findText()` has found on another page: that is an error, also in
+  production. They took the same place on the wrong page.
+- `fillForm()` fills in nothing if one of the values cannot be. The fields before it were filled in.
+- A text box shows its new text if you set its `contents`, as people see it then in all viewers. If no font has the letters, it
+  keeps the old one. The file only had the new text, and viewers went on to show the old one.
 
 ### New
 
@@ -46,9 +55,10 @@ still change, and this says what you have to change then.
   takes them. TypeScript only knew them for what `addLink()` gives.
 - `extractPages()` goes on with the `plugins`, `onError`, `onWarning`, `autoTag` and `linkStyle` of the document that the pages
   come from. It has these options now, and so has `mergePdfs()`.
-- A text box shows its new text if you set its `contents`. Viewers still showed the old one.
-- `extractPages()` and `mergePdfs()` keep the `direction` of the documents, so that viewers show the pages of a book in Arabic side by
-  side in the right order.
+- `extractPages()` keeps the `direction` of the document, so that viewers show the pages of a book in Arabic side by side in the
+  right order. `mergePdfs()` does it if all documents have the same one.
+- Attachments, and fields that are on no page, come along with `addPagesFrom()` and `extractPages()` also if you list all pages, such
+  as to turn their order around.
 - The `data` of an image file can be given to `new Blob()` in TypeScript without a copy.
 
 ### Fixed
@@ -58,8 +68,8 @@ still change, and this says what you have to change then.
   - a `layer` that is none, such as a stamp: everyone could see what should be hidden
   - `setLinkTarget()` for what is no link, and a place of a bookmark without its `page`
   - the size of a signature field that is not in the options, where it belongs: nobody could see the field
-  - a text where a number, `true` or `false` belongs. `visible: "false"` was visible, and `width: "20"` made a wrong file or an error
-    that said nothing about it
+  - a plugin without `await`, a function that makes one but was not called, and plugins that are not in a list
+  - a signature that goes with its page or its form, as in `removePage()`, `flattenPdf()` and `redact()`
   - a `transform` that is no `Matrix`, a `maxLength` that is no length, and `comb` for a field with several lines
   - changes to a field, a bookmark, a comment, a layer or a page that was removed
   - `savePdf()` if it breaks the signatures of the document, because all of it is written anew
@@ -68,12 +78,18 @@ still change, and this says what you have to change then.
   - keywords with a comma, which are several ones in the file, and places that files cannot say for pages that are turned
 - Apps with `exactOptionalPropertyTypes`, but without `skipLibCheck`, do not get errors in the types of Kradat anymore.
 - `fillForm()` with `FormData`, a `Map` or a list did nothing. It is an error now that says what to do.
-- `extractTextIn()` does not take an area of another page. It gave the text that is at the same place on the wrong one.
 - A button with a new `text` has that for screen readers too, if they said the old one.
 - A text box that you add without a size grows with its text. It could be too small for the end of it, and then viewers do not show it.
-- `addMarkup()` and `addLink()` do not take what `findText()` has found on another page. They marked the same place on the wrong
-  page.
-- `fillForm(pdf, getFormValues(pdf))` works if a dropdown, a list or a radio button has a value that is none of its options.
+- What was read can be written back, and changes nothing. `fillForm(pdf, getFormValues(pdf))` was an error for values that are none
+  of the options, longer than the field allows, or in letters that no font has. For a text box, `box.contents = box.contents` lost its
+  look, and `setXmpProperties()` lost the history of a file.
+- Parts of XMP metadata that are written as attributes, as Adobe does it, are not taken for empty texts, and addresses in
+  `rdf:resource` are found.
+- If you change where a link leads to, screen readers do not say the old address anymore.
+- `addBookmark()` does not put a bookmark in front of one of another document.
+- The `rest` of a text with an `ellipsis` does not begin with an empty line.
+- `drawSvg()` takes `fonts` with a name such as "script", which was an error.
+- A plugin whose `script` has the flag `g` or `y` shaped only every second text.
 - PDF/A allows lists in the metadata that programs have added, and Kradat says in the file what they are.
 - Kradat says so if something is lost because a page or a bookmark was removed before: comments and links on such a page,
   links and bookmarks that lead to it, and bookmarks below a removed one. That was silent. These are errors in development, and

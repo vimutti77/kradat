@@ -144,12 +144,14 @@ const { pages, renamedFields } = k.addPagesFrom(pdf, k.loadPdf(file), { pages: [
 const part = k.extractPages(pdf, [0]);
 ```
 
+A page can be there twice, as with `[0, 1, 0]`. The number of a page that does not exist is an error, also in production.
+
 What comes along with the pages:
 
 - Links, comments, form fields, layers, and the bookmarks that lead to the pages. If a link leads to a page that is left out,
   nothing happens with a click on it, and there is a warning
 - [Tags](accessibility.md#merge-and-split) for screen readers, except with `keepTags: false`
-- Attachments, if you take all pages
+- Attachments, if you take all pages, in any order
 - Not [signatures](signatures.md): they are only valid in the document that was signed
 
 Pictures and fonts that are the same in several of the documents, such as a logo, are in the file only once. This also makes a
@@ -189,9 +191,10 @@ copy.protection; // { permissions: { copy: false, … }, isOwner: false }
 
 `unprotectPdf()` takes the protection away.
 
-If a password is empty, everyone can open the document. So it is an error, also in production, if a password is there but
+If a password is empty, everyone can open the document. So it is an error, also in production, if the `userPassword` is there but
 has no value, such as `userPassword: process.env.PDF_PASSWORD` without that setting, or if neither a password nor the
-`permissions` keep anybody from anything. To let everyone open it, leave the `userPassword` out.
+`permissions` keep anybody from anything. To let everyone open it, leave the `userPassword` out. Without an `ownerPassword`,
+nobody has one.
 
 Only the user password keeps people from reading a document. Permissions are a request to viewers, and
 not all of them respect it.
@@ -240,8 +243,11 @@ This is gone from the file for good:
 - Text that nobody sees, such as the one that a scanner puts behind its picture, and what is in hidden layers.
 - What other programs keep in the file: small pictures of its pages, the original of the program that made it, and the
   second version that some forms have for old programs (XFA).
-- Lines and shapes, and the pixels of pictures. The rest of a picture stays as sharp as it is.
-- Comments and links in the area, and the words that [tags](accessibility.md) have for it.
+- Lines and shapes that begin, end or have a corner in the area. What only goes through it stays whole, because it tells nothing
+  about what was there.
+- The pixels of pictures. The rest of a picture stays as sharp as it is.
+- Comments and links in the area, and the words that [tags](accessibility.md) have for it. One that only touches the edge of the
+  area stays, because the box of a comment is a little larger than what it shows.
 - Form fields, as a whole: also their other places, because these have the same value.
 
 Look at the result before you send it to somebody, and think of these:
@@ -455,7 +461,7 @@ of one that cannot be:
 | An image or an [SVG file](drawing.md#svg-files) that is damaged     | An empty space                         |
 | The size of a [pattern](drawing.md#patterns)                        | An area without it                     |
 | A position that is no number, or a shape without enough points      | It is left out                         |
-| Numbers for a page that does not exist, or for the same one twice   | They are left out                      |
+| `pdf.pageLabels` from a page that does not exist, or two from one   | They are left out                      |
 | The `size` of a new page                                            | `a4`                                   |
 | The `rotation` of a page, or a box such as its `cropBox`            | It stays as it was                     |
 | The size of the text in a form field                                | As without it                          |

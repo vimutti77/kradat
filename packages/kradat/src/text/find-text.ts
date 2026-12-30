@@ -1,6 +1,6 @@
 /** Finds text on a page. */
 
-import { cleanText, clustersOf, joinText } from "./letters";
+import { cleanText, clustersOf, isBlank, joinText } from "./letters";
 import type { GlyphLine, LineGlyph } from "./text-lines";
 
 export interface FindTextOptions {
@@ -43,13 +43,57 @@ export function findInLines(
 
 type Place = [start: number, end: number];
 
+/** The end of a line in `foldedSource()`. After the second one, the word before it can go on */
+const END = "\n";
+const WORD_END = "\r";
+
+/** Letters of writing systems whose lines can end within a word, and without a sign for it */
+const WITHOUT_HYPHEN =
+  /[\p{scx=Thai}\p{scx=Laoo}\p{scx=Khmr}\p{scx=Mymr}\p{scx=Tibt}\p{scx=Hani}\p{scx=Hira}\p{scx=Kana}\p{scx=Bopo}\p{scx=Hang}\p{scx=Yiii}]/u;
+
+/**
+ * Get what finds a text that can go on in another line. The page does not say if the end of a line is a space, or
+ * nothing: `well-` and `known` can be "wellknown" and "well-known". So each of them is found, because nobody would
+ * know what was not, such as a name that has to go.
+ *
+ * Two lines are only one word without a hyphen if there is a reason for it. Otherwise, "therapist" would be in "the
+ * rapist".
+ */
+function patternOf(query: string): RegExp {
+  const chars = Array.from(query);
+  let pattern = "";
+
+  for (const [i, char] of chars.entries()) {
+    const next = chars[i + 1] ?? " ";
+
+    if (char === " ") {
+      pattern += `[ ${END}${WORD_END}]+`;
+      continue;
+    }
+
+    pattern += `\\u{${char.codePointAt(0)!.toString(16)}}`;
+
+    if (next === " ") {
+      continue;
+    }
+
+    const isWord =
+      isLetter(char) && isLetter(next) && !WITHOUT_HYPHEN.test(char) && !WITHOUT_HYPHEN.test(next);
+
+    // Addresses go on after a sign such as `/`
+    pattern += isWord ? `(?:-?${WORD_END})?` : `[${END}${WORD_END}]?`;
+  }
+
+  return new RegExp(pattern, "gu");
+}
+
 function* placesOf(text: string, query: string): Generator<Place> {
   if (query === "") {
     return;
   }
 
-  for (let at = text.indexOf(query); at >= 0; at = text.indexOf(query, at + query.length)) {
-    yield [at, at + query.length];
+  for (const match of text.matchAll(patternOf(query))) {
+    yield [match.index, match.index + match[0].length];
   }
 }
 
@@ -109,20 +153,31 @@ function plainSource(lines: readonly GlyphLine[]): Source {
   return source;
 }
 
-/** The text without differences that do not matter, and without the ends of lines. */
+/**
+ * Whether a word can go on in the next line: behind a hyphen, or if it is longer than the line, such as an address. Then
+ * nothing else is in that line. An uppercase letter after a small one begins another word
+ */
+function isDivided(before: readonly LineGlyph[], after: readonly LineGlyph[]): boolean {
+  if (!before.some(({ text }) => isBlank(text))) {
+    return true;
+  }
+
+  const [, last] = /(\p{L})\p{M}*[-\u2010\u00ad]\s*$/u.exec(joinText(before.slice(-5))) ?? [];
+
+  return (
+    last !== undefined && (/\p{Lu}/u.test(last) ? /^\p{L}/u : /^\p{Ll}/u).test(after[0]?.text ?? "")
+  );
+}
+
+/** The text without differences that do not matter, and with other signs for the ends of lines. */
 function foldedSource(lines: readonly GlyphLine[], fold: (text: string) => string): Source {
   const source: Source = { text: "", letters: [], lines: [] };
   // A page has the same few letters again and again
   const known = new Map<string, string>();
 
   for (const [index, { glyphs }] of lines.entries()) {
-    // A word can go on behind a hyphen
-    if (/\p{L}-$/u.test(source.text) && /^\p{Ll}/u.test(glyphs[0].text)) {
-      source.text = source.text.slice(0, -1);
-      source.letters.pop();
-      source.lines.pop();
-    } else if (index > 0) {
-      add(source, " ", undefined, index);
+    if (index > 0) {
+      add(source, isDivided(lines[index - 1].glyphs, glyphs) ? WORD_END : END, undefined, index);
     }
 
     for (const letter of clustersOf(glyphs)) {
@@ -134,7 +189,7 @@ function foldedSource(lines: readonly GlyphLine[], fold: (text: string) => strin
         known.set(original, text);
       }
 
-      if (text !== " " || !source.text.endsWith(" ")) {
+      if (text !== " " || !/\s$/.test(source.text)) {
         add(source, text, letter, index);
       }
     }

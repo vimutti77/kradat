@@ -1,5 +1,5 @@
 import { READ_ONLY } from "../annotations/appearance";
-import { chooseFonts } from "../annotations/named-fonts";
+import { canWrite, chooseFonts } from "../annotations/named-fonts";
 import type { PdfPage } from "../document/page";
 import { findMissingLetters, type Font, getStandardFont } from "../fonts/font";
 import { standardFontName } from "../fonts/standard-14";
@@ -317,6 +317,20 @@ export abstract class PdfField {
     for (const { widget, frame, content } of drawings) {
       setContent(context, widget, frame, content, !this.form.isOutdated);
     }
+  }
+
+  /**
+   * @internal Whether viewers show the text that it has in letters that no font here has. What was read can be written
+   * back, and drawing it again would lose them.
+   */
+  protected isOnlyInFile(text: string): boolean {
+    const { widgets } = this.node;
+
+    return (
+      widgets.length > 0 &&
+      widgets.every(widget => widget.dict("AP")) &&
+      widgets.some(widget => !canWrite(this.lookFor(text, widget).fonts, text))
+    );
   }
 
   /** @internal How to write a text in one of the places. */

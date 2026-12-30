@@ -221,25 +221,25 @@ function that gets something to draw on, like that of `drawGroup()`.
 
 ### Options for text
 
-| Option                       | What it does                                                                            |
-| ---------------------------- | --------------------------------------------------------------------------------------- |
-| `baseline`                   | With `true`, `y` is where the letters of the first line stand                           |
-| `font`                       | A `Font`, the name of a standard font, or a list of them. Defaults to `"Helvetica"`     |
-| `fontSize`                   | In points. Defaults to 12                                                               |
-| `color`                      | A color or a gradient. Defaults to black                                                |
-| `width`                      | Where lines have to end                                                                 |
-| `height`, `maxLines`         | How much is drawn. What is left comes back as `rest`                                    |
-| `ellipsis`                   | End the text with "…" if some of it is left                                             |
-| `align`                      | `left`, `center`, `right` or `justify`. With a `width`, `rtl` text defaults to `right`  |
-| `direction`                  | `ltr` or `rtl`. By default, the first letter of each paragraph decides                  |
-| `lineHeight`                 | From one line to the next, as a multiple of the size                                    |
-| `letterSpacing`              | Space to add between letters, in points                                                 |
-| `underline`, `strikethrough` | Lines under and through the text                                                        |
-| `outline`                    | A line around the letters, with the options for lines. With `hollow`, only the line     |
-| `rise`                       | How far to move the text up, in points                                                  |
-| `features`                   | What the font can do on demand, such as `{ tnum: true }` for digits of the same width   |
-| `link`                       | Where a click on it leads to: `{ url }`, or `{ page }` with `x`, `y`, `fit` or `zoom`   |
-| `linkStyle`                  | How links look: `"auto"` for blue and underlined, `false`, or `{ color, underline, … }` |
+| Option                       | What it does                                                                                                                  |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `baseline`                   | With `true`, `y` is where the letters of the first line stand                                                                 |
+| `font`                       | A `Font`, the name of a standard font, or a list of them. Defaults to `"Helvetica"`                                           |
+| `fontSize`                   | In points. Defaults to 12                                                                                                     |
+| `color`                      | A color or a gradient. Defaults to black                                                                                      |
+| `width`                      | Where lines have to end                                                                                                       |
+| `height`, `maxLines`         | How much is drawn. What is left comes back as `rest`                                                                          |
+| `ellipsis`                   | End the text with "…" if some of it is left                                                                                   |
+| `align`                      | `left`, `center`, `right` or `justify`. With a `width`, `rtl` text defaults to `right`                                        |
+| `direction`                  | `ltr` or `rtl`. By default, the first letter of each paragraph decides                                                        |
+| `lineHeight`                 | From one line to the next, as a multiple of the size                                                                          |
+| `letterSpacing`              | Space to add between letters, in points                                                                                       |
+| `underline`, `strikethrough` | Lines under and through the text                                                                                              |
+| `outline`                    | A line around the letters, with the options for lines. With `hollow`, only the line                                           |
+| `rise`                       | How far to move the text up, in points                                                                                        |
+| `features`                   | What the font can do on demand, such as `{ tnum: true }` for digits of the same width                                         |
+| `link`                       | Where a click on it leads to: `{ url }`, or `{ page }` with `x`, `y`, `fit` or `zoom`                                         |
+| `linkStyle`                  | How links look: `"auto"` for blue and underlined, `false` as other text, or only what you say, such as `{ color, underline }` |
 
 A text can be a list, with `{ text, … }` for parts that look different. They take `font`, `fontSize`, `color`,
 `underline`, `strikethrough`, `letterSpacing`, `outline`, `rise`, `features` and `link`.
@@ -283,7 +283,7 @@ A cell is a text, a number, `null` for an empty one, or an object:
 | `colSpan`, `rowSpan`                       | How many columns and rows it takes                                                                                                            |
 | `link`                                     | Where a click on the text leads to                                                                                                            |
 | `tag`                                      | `TH` or `TD`, for screen readers                                                                                                              |
-| `align`, `verticalAlign`                   | Where the text is. Defaults to `left` and `top`                                                                                               |
+| `align`, `verticalAlign`                   | Where the text is. Defaults to `left`, or `right` for text from right to left, and `top`                                                      |
 | `fill`                                     | The color of the area, or a gradient                                                                                                          |
 | `minHeight`                                | How high its row is at least                                                                                                                  |
 | `lines`                                    | [Which sides have a line](drawing.md#lines-and-totals), as `true`, `false`, or `{ top, right, bottom, left }`. Defaults to those of the table |
@@ -510,7 +510,7 @@ A `Certificate` has `name`, `issuerName`, `validFrom`, `validTo`, `serialNumber`
 `isSameCertificate(one, other)` compares two of them. A `Signer` has `certificates`, an `algorithm` and `sign(data)`, so you can also
 write your own.
 
-The functions of this package are asynchronous, but for `parseCertificates()`. Nothing else in Kradat is.
+These functions are asynchronous, except for `parseCertificates()` and `isSameCertificate()`. Nothing else in Kradat is.
 
 ### Checking signatures
 

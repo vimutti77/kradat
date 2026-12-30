@@ -66,9 +66,12 @@ for (const { page, text, box } of k.findText(pdf, "INV-001")) {
 const numbers = k.findText(pdf, /INV-\d+/).map(match => match.text);
 ```
 
-- A text is found also where a line ends in the middle of it.
+- A text is found also where a line ends in the middle of it, or in the middle of a word. A page does not say if the hyphen at
+  the end of a line belongs to the word, so `well-known` and `wellknown` are both found in "well-" and "known". Thai, Chinese,
+  Japanese and Korean words have no hyphen there, and are found as well.
 - Capital and small letters are the same, unless you set `matchCase`. `wholeWords` leaves out parts of words.
-- A regular expression sees the text as `extractText()` gives it, with line breaks between the lines.
+- A regular expression sees the text as `extractText()` gives it, with line breaks between the lines. Whether capital letters are
+  different is up to it, as in `/total/i`.
 - A match can go over several lines. `quads` has one part for each of them, and `box` is around all of it.
 
 To highlight what you found so that people can remove it again, or to make a link of it, see

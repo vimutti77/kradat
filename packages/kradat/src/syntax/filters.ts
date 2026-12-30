@@ -80,6 +80,11 @@ export function decodeStream(stream: PdfStream, options: DecodeStreamOptions = {
   const { maxSize = DEFAULT_MAX_DECODED_SIZE } = optionsOf(options, reporterOf());
   let { data } = stream;
 
+  // There would be no limit
+  if (Number.isNaN(maxSize)) {
+    throw new PdfError("invalid-use", "The maxSize of a stream cannot be NaN");
+  }
+
   for (const filter of filtersOf(stream.dict)) {
     const decoder = DECODERS[filter.name];
 

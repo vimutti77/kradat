@@ -1,6 +1,6 @@
 /** What is added to things that are not in the document anymore, and changed on them. Nobody heard that it was lost. */
 
-import { makePdf, textOf } from "@kradat/test-utils";
+import { makePdf, ONE_PAGE, streamSource, textOf } from "@kradat/test-utils";
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 
 import { addNote } from "../annotations/add-comments";
@@ -15,7 +15,8 @@ import {
   addTextField,
 } from "../forms/add-field";
 import { setButtonAction, setFieldStamp, setFieldStyle } from "../forms/field-look";
-import { flattenForm } from "../forms/flatten-form";
+import { flattenField, flattenForm } from "../forms/flatten-form";
+import { getSignatureField } from "../forms/get-fields";
 import { removeField } from "../forms/remove-field";
 import { drawRectangle } from "../graphics/draw-shapes";
 import { drawText } from "../graphics/draw-text";
@@ -32,11 +33,13 @@ import {
 import { createPdf, type CreatePdfOptions } from "./create";
 import type { PdfDocument } from "./document";
 import { drawPage } from "./draw-page";
+import { flattenPdf } from "./flatten";
 import { flattenLayers } from "./flatten-layers";
 import { addLayer } from "./layers";
 import { loadPdf } from "./load";
 import type { PdfPage } from "./page";
 import { addPage, removePage } from "./pages";
+import { redact } from "./redact";
 import { savePdf } from "./save";
 
 const AREA = { x: 10, y: 10, width: 20, height: 10 };
@@ -227,6 +230,54 @@ describe("a bookmark that was removed", () => {
     // All of them can be taken away like this, too
     pdf.catalog.set("Outlines", undefined);
     expect(() => addBookmark(chapter, "Lost")).toThrow("not in the document anymore");
+  });
+});
+
+// Most signatures have nothing to see, and are on the first page: nobody knew that they went along
+describe("a signature", () => {
+  const FIELD = "/Type/Annot/Subtype/Widget/FT/Sig/T(ceo)/Rect[10 10 60 30]/P 3 0 R/AP<</N 5 0 R>>";
+
+  /** What is told if something happens to a document with a signature field */
+  function toldBy(act: (pdf: PdfDocument) => void, value = "/V<</Contents<00>>>"): string[] {
+    const told: string[] = [];
+    const objects = {
+      ...ONE_PAGE,
+      1: "<</Type/Catalog/Pages 2 0 R/AcroForm<</Fields[4 0 R]>>>>",
+      3: "<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 100]/Annots[4 0 R]>>",
+      4: `<<${FIELD}${value}>>`,
+      5: streamSource("", "/Subtype/Form/BBox[0 0 50 20]"),
+    };
+
+    act(loadPdf(makePdf({ objects }), { onWarning: ({ message }) => told.push(message) }));
+
+    return told;
+  }
+
+  const removeOthers = [
+    (pdf: PdfDocument) => {
+      addPage(pdf);
+      removePage(pdf, pdf.pages[0]);
+    },
+    flattenForm,
+    (pdf: PdfDocument) => flattenPdf(pdf),
+    (pdf: PdfDocument) => flattenField(pdf, getSignatureField(pdf, "ceo")),
+    (pdf: PdfDocument) => redact(pdf.pages[0], { x: 0, y: 60, width: 100, height: 40 }),
+  ];
+
+  it("is told if it goes with something else", () => {
+    for (const remove of removeOthers) {
+      expect(toldBy(remove)).toEqual([
+        'The signature in the field "ceo" is gone, because the field is',
+      ]);
+    }
+  });
+
+  it("is not told if there is none, or if somebody removes the field itself", () => {
+    for (const remove of removeOthers) {
+      expect(toldBy(remove, "")).toEqual([]);
+    }
+
+    expect(toldBy(pdf => removeField(pdf, getSignatureField(pdf, "ceo")))).toEqual([]);
   });
 });
 

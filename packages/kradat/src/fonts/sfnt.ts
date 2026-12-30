@@ -33,6 +33,13 @@ export function readTables(bytes: Uint8Array, face = 0): Tables {
   const file = new Binary(bytes);
   const kind = file.text(0, 4);
 
+  if (!Number.isInteger(face)) {
+    throw new PdfError(
+      "invalid-use",
+      `The fonts of a collection have the numbers 0, 1, 2, not ${face}`,
+    );
+  }
+
   if (kind === "wOF2") {
     throw new PdfError(
       "unsupported",

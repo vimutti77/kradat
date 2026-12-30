@@ -33,8 +33,9 @@ import { newAppearance } from "./appearance";
 import { type AddAttachmentOptions, type NamedFile, newFile } from "./attached-file";
 import { writeDefaultAppearance } from "./default-appearance";
 import { drawMarkup, markupColor, type MarkupStyle, markupStyleOf } from "./markup";
+import { usualNameOf } from "./named-fonts";
 import { scaleOf } from "./shapes";
-import { tellTooSmall } from "./text-box";
+import { tellOneLook, tellTooSmall } from "./text-box";
 
 export interface AddMarkupOptions extends AnnotationOptions {
   /** How to mark the text. Defaults to `Highlight` */
@@ -203,6 +204,7 @@ export function addTextBoxAnnotation(
   const { layout, width, height } = boxFor(content);
   const line = stroke ? strokeWidth : 0;
   const { fontSize: size = 12 } = style;
+  const font = layout.lines[0]?.fragments[0]?.font;
   const contents =
     typeof content === "string"
       ? content
@@ -235,7 +237,7 @@ export function addTextBoxAnnotation(
       // Which font it is written with again when someone changes it (12.5.6.6)
       DA: writeDefaultAppearance(
         {
-          font: undefined,
+          font: font && usualNameOf(font),
           size: (typeof size === "number" && size > 0 ? size : 12) * scaleOf(matrix),
           // That cannot be a gradient
           color: firstColor(style.color) ?? "#000",
@@ -252,9 +254,21 @@ export function addTextBoxAnnotation(
     (look, comment) => draw(look, layout, comment.opacity),
   );
 
+  // Words that have a look of their own
+  let others =
+    typeof content === "string"
+      ? []
+      : content.filter(run => typeof run !== "string" && Object.keys(run).length > 1);
+
   // The file does not say all of how it looks, such as the font
   annotation.redraw = ({ box, dict, opacity }, words) => {
     const { layout, ...size } = boxFor(words);
+
+    if (others.length > 0) {
+      tellOneLook(context);
+      others = [];
+    }
+
     const look = newAppearance(context, size, page.matrix);
 
     draw(look, layout, opacity);

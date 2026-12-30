@@ -18,6 +18,11 @@ export class PdfTextField extends PdfField {
   }
 
   set value(value: string) {
+    this.prepare(value)();
+  }
+
+  /** @internal See `prepareValue()` */
+  prepare(value: string): () => void {
     const { maxLength } = this;
 
     if (typeof value !== "string") {
@@ -25,16 +30,25 @@ export class PdfTextField extends PdfField {
     }
 
     const text = this.toStored(value);
+    const isSame = value === this.value;
 
-    if (maxLength !== undefined && Array.from(text).length > maxLength) {
+    // Files can have a longer one, which can be written back
+    if (!isSame && maxLength !== undefined && Array.from(text).length > maxLength) {
       throw new PdfError(
         "invalid-use",
         `The field "${this.name}" has room for ${maxLength} characters, not ${Array.from(text).length}`,
       );
     }
 
-    this.checkThere();
-    this.write(text === "" ? undefined : PdfString.ofText(text), this.contentFor(text));
+    return () => {
+      this.checkThere();
+
+      if (isSame && !this.has(Flag.password) && this.isOnlyInFile(text)) {
+        return;
+      }
+
+      this.write(text === "" ? undefined : PdfString.ofText(text), this.contentFor(text));
+    };
   }
 
   /** Whether it can have several lines. */

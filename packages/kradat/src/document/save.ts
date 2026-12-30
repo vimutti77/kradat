@@ -6,7 +6,7 @@ import type { PdfDocument } from "./document";
 export interface SavePdfOptions {
   /**
    * Write the changes behind the original file, which stays as it is. That is fast, and
-   * signatures stay valid. Without it, everything is written anew, and what nothing
+   * leaves what somebody has signed as it is. Without it, everything is written anew, and what nothing
    * refers to is left out.
    *
    * Defaults to true for documents with a signature, and to false for others.

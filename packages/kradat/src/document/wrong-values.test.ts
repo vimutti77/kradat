@@ -294,6 +294,14 @@ const TABLES: Case[] = [
     instead: "(d) Tj",
   },
   {
+    // Such as a price times a quantity that is missing. It was on the bill
+    name: "a cell with a number that is none",
+    draw: table({}, [["a", Number.NaN, "d"]]),
+    about: "A cell of a table cannot say NaN",
+    outcome: "It is empty",
+    instead: "(d) Tj",
+  },
+  {
     name: "the height of a table",
     draw: table({ height: Number.NaN }),
     about: "The height of a table cannot be NaN",

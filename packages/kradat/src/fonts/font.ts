@@ -203,7 +203,8 @@ export function existingFont(ref: PdfRef): Font | undefined {
 }
 
 /**
- * Find the letters of a text that a font does not have. If there are none, it can show all of it.
+ * Find the letters of a text that a font does not have. If there are none, it can show all of it. Some writing systems,
+ * such as Arabic and Khmer, also need a plugin for that.
  *
  * @param text What you want to write
  */

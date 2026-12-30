@@ -123,10 +123,10 @@ const hasOption = ({ options }: PdfRadioGroup | PdfDropdown | PdfListBox, value:
   options.some(option => (typeof option === "string" ? option : option.value) === value);
 
 /**
- * Set a value of any type, and complain if it is not one for the field. What viewers and web pages
- * send is also one: "Off" or an empty text if nothing is chosen, and the state of a check box.
+ * Get what sets a value of any type, and complain if it is not one for the field, before anything changes. What
+ * viewers and web pages send is also one: "Off" or an empty text if nothing is chosen, and the state of a check box.
  */
-export function setValue(field: AnyField, value: FieldValue | number): void {
+export function prepareValue(field: AnyField, value: FieldValue | number): () => void {
   const wrong = (expected: string) =>
     new PdfError(
       "invalid-use",
@@ -135,31 +135,30 @@ export function setValue(field: AnyField, value: FieldValue | number): void {
 
   // Check boxes have none, although their value in the file can be `1`
   if (typeof value === "number" && field.type !== "checkbox") {
-    setValue(field, formatNumber(value));
-
-    return;
+    return prepareValue(field, formatNumber(value));
   }
 
   switch (field.type) {
     case "checkbox":
       if (typeof value === "boolean") {
-        field.value = value;
-      } else if (value === undefined || value === "" || value === "Off") {
-        field.value = false;
-      } else if (typeof value === "string" && field.isOn(value)) {
-        field.value = true;
-      } else {
-        throw wrong("true or false");
+        return field.prepare(value);
       }
 
-      break;
+      if (value === undefined || value === "" || value === "Off") {
+        return field.prepare(false);
+      }
+
+      if (typeof value === "string" && field.isOn(value)) {
+        return field.prepare(true);
+      }
+
+      throw wrong("true or false");
     case "list":
       if (typeof value === "boolean" || typeof value === "number") {
         throw wrong("a text, or a list of them");
       }
 
-      field.value = value === "" && !hasOption(field, value) ? undefined : value;
-      break;
+      return field.prepare(value === "" && !hasOption(field, value) ? undefined : value);
     case "text":
     case "radio":
     case "dropdown":
@@ -168,18 +167,20 @@ export function setValue(field: AnyField, value: FieldValue | number): void {
       }
 
       if (field.type === "text") {
-        field.value = value ?? "";
-      } else {
-        const isNothing = value === "" || (value === "Off" && field.type === "radio");
-
-        field.value = isNothing && !hasOption(field, value) ? undefined : value;
+        return field.prepare(value ?? "");
       }
 
-      break;
+      return field.prepare(
+        (value === "" || (value === "Off" && field.type === "radio")) && !hasOption(field, value)
+          ? undefined
+          : value,
+      );
     default:
       if (value !== undefined && value !== "") {
         // Says why it cannot have one
         field.value = undefined;
       }
+
+      return () => {};
   }
 }

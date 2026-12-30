@@ -8,7 +8,7 @@ import { type DictEntries, PdfDict, PdfName, PdfString } from "../syntax/values"
 import { writeAction } from "./button-action";
 import type { PdfDropdown, PdfListBox } from "./choice-fields";
 import { fieldSizeOf, type FieldStyle, type FieldValue, quaddingOf } from "./field";
-import { setValue, toField } from "./fields";
+import { prepareValue, toField } from "./fields";
 import { type Form, formOf } from "./form";
 import { chainOf } from "./form-objects";
 import {
@@ -263,7 +263,7 @@ export function addSignatureField(
   const { x = 0, y = 0, width = 0, height = 0, label, tag } = options;
 
   // All other fields have it there, and TypeScript takes it as well if it comes in a variable
-  if ("width" in field || "height" in field) {
+  if (("width" in field || "height" in field) && !(width || height)) {
     reportValue(
       pdf.context,
       "The place of a signature field belongs in its options, because it can have none",
@@ -350,7 +350,7 @@ function add(
     if (field.type === "button") {
       field.text = String(value);
     } else {
-      setValue(field, value);
+      prepareValue(field, value)();
       // What it goes back to when somebody empties the form
       dict.set("DV", value ? dict.get("V") : undefined);
     }

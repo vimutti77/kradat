@@ -225,6 +225,8 @@ function copyAll(
   const { context, list } = target;
   const form = formOf(context);
   const originals = source.list.pages;
+  // Also if somebody has listed all of them
+  const isComplete = new Set(numbers).size === originals.length;
   const copies = numbers.map(number => {
     const dict = new PdfDict();
 
@@ -253,7 +255,7 @@ function copyAll(
       mergeFields: options.mergeFields ?? false,
       names: names.fields,
     },
-    options.pages === undefined,
+    isComplete,
   );
   const copiedPages = new Map<PdfPage, PdfPage>();
   const pages = copies.map(({ page, dict, ref }, i) => {
@@ -291,20 +293,17 @@ function copyAll(
   copyLayers(source.context, target.context, copier);
 
   if (options.keepBookmarks ?? true) {
-    const isComplete = options.pages === undefined;
-
     for (const bookmark of getBookmarks(source)) {
       copyBookmark(bookmark, target, copiedPages, isComplete);
     }
   }
 
   // Files belong to the document, not to its pages
-  const renamedAttachments =
-    options.pages === undefined ? copyAttachments(source, target, copier, names.files) : [];
+  const renamedAttachments = isComplete ? copyAttachments(source, target, copier, names.files) : [];
 
   return {
     ...{ pages, renamedAttachments, renamedFields, uncalculated },
-    links: options.pages === undefined ? 0 : countLostLinks(copiedPages),
+    links: isComplete ? 0 : countLostLinks(copiedPages),
   };
 }
 

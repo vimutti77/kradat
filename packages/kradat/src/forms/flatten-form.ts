@@ -45,7 +45,11 @@ export function flattenForm(pdf: PdfDocument): void {
     }
   }
 
-  fields.forEach(takeOut);
+  for (const field of fields) {
+    form.tellSigned(field.node);
+    takeOut(field);
+  }
+
   form.objects.catalog?.delete("AcroForm");
   form.changedAll();
 }
@@ -63,6 +67,7 @@ export function flattenField(pdf: PdfDocument, field: PdfField): void {
     drawAppearance(page, dict, () => flatTag(field, dict));
   }
 
+  field.form.tellSigned(field.node);
   takeOut(field);
 }
 

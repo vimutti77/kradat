@@ -20,7 +20,7 @@ import {
 } from "./paint";
 import { PathWriter } from "./path";
 import type { DrawingKind, TaggedOptions } from "./tags";
-import { fillRuleOf } from "./values";
+import { cornerRadiusOf, fillRuleOf } from "./values";
 
 /** Files also have rules about layers there, such as that another one is hidden (8.11.2.2) */
 interface GroupOptions extends Omit<DrawGroupOptions, "layer"> {
@@ -214,7 +214,9 @@ function clipOf(
     } else {
       const { x, y, width, height } = toBox(clip);
 
-      path.rectangle(x, y, width, height, optionsOf({ radius: clip.radius }, context).radius);
+      const { radius } = optionsOf({ radius: clip.radius }, context);
+
+      path.rectangle(x, y, width, height, cornerRadiusOf(radius, context));
     }
   } catch (error) {
     if (!(error instanceof PdfError)) {

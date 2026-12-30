@@ -345,7 +345,9 @@ const PARAMETERS: Record<string, Call | readonly Call[]> = {
   "addTag(tag)": (_, _pdf, change) => {
     const pdf = createPdf({ tagged: true });
 
-    drawText(addPage(pdf), { text: "a", ...AT }, { tag: addTag(pdf.tags, change({ name: "P" })) });
+    const row = addTag(addTag(pdf.tags, "Table"), "TR");
+
+    drawText(addPage(pdf), { text: "a", ...AT }, { tag: addTag(row, change({ name: "TH" })) });
 
     return savePdf(pdf);
   },
@@ -406,7 +408,11 @@ const PARTS: Record<string, Call | readonly Call[]> = {
   TagDetails: (_, _pdf, change) => {
     const pdf = createPdf({ tagged: true });
 
-    drawText(addPage(pdf), { text: "a", ...AT }, { tag: change({ name: "P" }) });
+    drawGroup(addPage(pdf), { tag: "Table" }, table =>
+      drawGroup(table, { tag: "TR" }, row =>
+        drawText(row, { text: "a", ...AT }, { tag: change({ name: "TH" }) }),
+      ),
+    );
 
     return savePdf(pdf);
   },
@@ -812,8 +818,12 @@ describe("what is no value", () => {
     const [owner, property] = name.split(".");
 
     it(`leaves ${name} as it was`, () => {
-      for (const wrong of [null, "", "false", "5"]) {
-        if (wrong !== null && (allows(type, "string") || (wrong !== "" && isText(type)))) {
+      for (const wrong of [null, "", "false", "5", NaN]) {
+        if (
+          typeof wrong === "number"
+            ? !allows(type, "number")
+            : wrong !== null && (allows(type, "string") || (wrong !== "" && isText(type)))
+        ) {
           continue;
         }
 
@@ -885,13 +895,15 @@ describe("what is no value", () => {
             ...(isText(type) ? [] : ["false", "5"]),
             ...(isOptional ? [] : [undefined]),
             ...(isList(type) ? [[null]] : []),
+            // As from a calculation with something that is missing
+            ...(allows(type, "number") ? [NaN] : []),
           ]) {
             if (allows(type, String(wrong)) || (wrong === undefined && name === "PdfPlugin")) {
               continue;
             }
 
             const { error, warnings, file } = await attempt(call, having(member, wrong));
-            const about = `${member}: ${JSON.stringify(wrong)}`;
+            const about = `${member}: ${Number.isNaN(wrong) ? "NaN" : JSON.stringify(wrong)}`;
 
             if (error !== undefined && !(error instanceof PdfError)) {
               problems.push(`${about} is ${String(error)}`);
@@ -904,8 +916,8 @@ describe("what is no value", () => {
               } else {
                 problems.push(`${about} is silent`);
               }
-            } else if (Array.isArray(wrong)) {
-              // The others that are in the list count
+            } else if (Array.isArray(wrong) || Number.isNaN(wrong)) {
+              // The others that are in the list count. Without a place, a drawing is left out
               continue;
             } else if (
               isOptional &&

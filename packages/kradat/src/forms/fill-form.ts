@@ -2,7 +2,7 @@ import type { PdfDocument } from "../document/document";
 import { PdfError } from "../syntax/errors";
 import { needKind } from "../syntax/options";
 import type { FieldValue } from "./field";
-import { setValue } from "./fields";
+import { prepareValue } from "./fields";
 import { getField, getFields, unknownField } from "./get-fields";
 
 /**
@@ -20,7 +20,8 @@ export function getFormValues(pdf: PdfDocument): Record<string, NonNullable<Fiel
 /**
  * Fill in several fields by their names: texts, `true` and `false` for check boxes, the value of
  * an option for fields with options, and `null` to clear a field. Texts and options can also be numbers.
- * Fields that are not in the values stay as they are, and so do those with `undefined`.
+ * Fields that are not in the values stay as they are, and so do those with `undefined`. If one of the values cannot
+ * be, that is an error, and nothing is filled in.
  *
  * @param values Such as `{ name: "Mali", age: 42, agree: true }`
  */
@@ -39,18 +40,16 @@ export function fillForm(
   }
 
   const given = Object.entries(values).filter(([, value]) => value !== undefined);
-  // Before anything is filled in, so that nothing is if one of them is unknown, or no number
-  const fields = given.map(([name, value]) => {
+  // Before anything is filled in, so that nothing is if one of them is wrong
+  const changes = given.map(([name, value]) => {
     const field = getField(pdf, name) ?? unknownField(pdf, name);
 
     if (typeof value === "number" && !Number.isFinite(value)) {
       throw new PdfError("invalid-use", `The field "${name}" cannot be ${value}`);
     }
 
-    return { field, value: value ?? undefined };
+    return prepareValue(field, value ?? undefined);
   });
 
-  for (const { field, value } of fields) {
-    setValue(field, value);
-  }
+  changes.forEach(change => change());
 }

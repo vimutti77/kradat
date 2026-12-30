@@ -73,5 +73,15 @@ export function setLinkTarget(link: PdfAnnotation, target: LinkTarget): void {
   }
 
   link.checkThere();
+
+  const before = urlOf(dict);
+
   setTarget(dict, target, page.context);
+
+  // It says the address to screen readers, as `addLink()` has written it
+  if (before !== undefined && link.contents === before) {
+    const url = urlOf(dict);
+
+    dict.set("Contents", url === undefined ? undefined : PdfString.ofText(url));
+  }
 }

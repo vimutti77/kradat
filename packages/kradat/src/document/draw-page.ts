@@ -120,7 +120,7 @@ function warnOfFieldsOn(page: PdfPage, target: DocumentContext): void {
 
   if (page.dict.array("Annots")?.some(isSeen)) {
     const message =
-      "drawPage() draws a page without its form fields and comments. If people should see them, flattenPdf() makes them a part of the page before that";
+      "drawPage() draws a page without its form fields and comments. If people should see them, flattenPdf() makes them a part of the page before that, except for files";
 
     target.warn(new PdfError("invalid-use", message), [message]);
   }

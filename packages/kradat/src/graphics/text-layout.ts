@@ -71,7 +71,7 @@ export interface TextStyle {
 
 /**
  * How text with a link looks: blue and underlined for `auto`, like any other text for `false`, or
- * as you say. What a text or a part of it says for itself comes first.
+ * only as you say: `{ color: "#c00" }` has no line under it. What a text or a part of it says for itself comes first.
  */
 export type TextLinkStyle = "auto" | false | Omit<TextStyle, "link">;
 
@@ -432,7 +432,15 @@ class Layout {
       },
     };
 
-    const options = optionsOf(given, this.reporter);
+    let options = optionsOf(given, this.reporter);
+
+    for (const name of ["height", "maxLines"] as const) {
+      // Less than nothing can come from a calculation: there is no space for any line then
+      if (Number.isNaN(options[name])) {
+        reportValue(this.reporter, `The ${name} of text cannot be NaN`, ". It is as without it");
+        options = { ...options, [name]: undefined };
+      }
+    }
 
     this.options = options;
 
@@ -555,8 +563,9 @@ class Layout {
       const shown = isCut && options.ellipsis ? this.addEllipsis(line) : line;
 
       if (isCut) {
+        // The dots can stand behind all words of the line, and what comes next is not the end of that line
         rest =
-          shown === line
+          this.text.slice(shown.end, next.start).trim() === ""
             ? this.contentFrom(next.start, next.paragraph)
             : this.contentFrom(shown.end, line.paragraph);
 
