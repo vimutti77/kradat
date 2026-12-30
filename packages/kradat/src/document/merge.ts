@@ -5,12 +5,12 @@ import {
   type Lost,
   warnOfLost,
 } from "./add-pages-from";
-import { type CreateOptions, createPdf } from "./create";
+import { createPdf, type CreatePdfOptions } from "./create";
 import { PdfDocument } from "./document";
 import { loadPdf } from "./load";
 
-export interface MergeOptions
-  extends Pick<AddPagesFromOptions, "continuePageLabels">, Pick<CreateOptions, "onError"> {
+export interface MergePdfsOptions
+  extends Pick<AddPagesFromOptions, "continuePageLabels">, Pick<CreatePdfOptions, "onError"> {
   /**
    * Whether the tags for screen readers come along. Defaults to true. With `false`, the file is
    * smaller
@@ -40,7 +40,7 @@ export interface ExtractPagesOptions {
  */
 export function mergePdfs(
   sources: ReadonlyArray<PdfDocument | Uint8Array | ArrayBuffer>,
-  { continuePageLabels = false, keepTags = true, onError }: MergeOptions = {},
+  { continuePageLabels = false, keepTags = true, onError }: MergePdfsOptions = {},
 ): PdfDocument {
   const documents = sources.map(source =>
     source instanceof PdfDocument ? source : loadPdf(source),

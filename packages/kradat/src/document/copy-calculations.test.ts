@@ -160,8 +160,8 @@ describe("fields that are calculated", () => {
     const script = `AFSimple_Calculate('AVG', ["b", "x", 'a']);`;
     const other = createPdf();
 
-    addTextField(other, "x", { page: addPage(other), x: 0, y: 0, width: 50, height: 20 });
-    addTextField(other, "b", { page: other.pages[0], x: 0, y: 30, width: 50, height: 20 });
+    addTextField(other, { name: "x", page: addPage(other), x: 0, y: 0, width: 50, height: 20 });
+    addTextField(other, { name: "b", page: other.pages[0], x: 0, y: 30, width: 50, height: 20 });
 
     // Viewers skip "x", but here it is a field of the other document
     expect(calculated(mergePdfs([other, order(script)]))).toEqual({

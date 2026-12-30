@@ -3,7 +3,7 @@
 import { cleanText, clustersOf, joinText } from "./letters";
 import type { GlyphLine, LineGlyph } from "./text-lines";
 
-export interface FindOptions {
+export interface FindTextOptions {
   /** Whether capital and small letters are different. Defaults to false */
   matchCase?: boolean;
   /**
@@ -25,7 +25,7 @@ interface Source {
 export function findInLines(
   lines: readonly GlyphLine[],
   query: string | RegExp,
-  { matchCase = false, wholeWords = false }: FindOptions,
+  { matchCase = false, wholeWords = false }: FindTextOptions,
 ): LineGlyph[][][] {
   const isText = typeof query === "string";
   const source = isText

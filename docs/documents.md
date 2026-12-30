@@ -43,8 +43,8 @@ addPage(pdf); // A4
 addPage(pdf, { size: "letter", landscape: true });
 addPage(pdf, { size: { width: mm(80), height: mm(200) }, at: 0 });
 
-movePage(pdf.pages[0], 2);
-removePage(pdf.pages[1]);
+movePage(pdf, { page: pdf.pages[0], to: 2 });
+removePage(pdf, pdf.pages[1]);
 pdf.pages[0].rotation = 90;
 ```
 
@@ -166,7 +166,7 @@ of pages, and covers them after that:
 import { findText, redact, savePdf } from "kradat";
 
 // On all pages
-redact(findText(pdf, /\d{3}-\d{2}-\d{4}/));
+redact(pdf, findText(pdf, /\d{3}-\d{2}-\d{4}/));
 
 // A box on one page, in points, such as on a page that is only a picture
 redact(pdf.pages[0], { x: 400, y: 40, width: 150, height: 60 }, { fill: "#fff" });
@@ -206,10 +206,10 @@ The file has to be written anew after that, because the original would still be 
 ## Bookmarks
 
 ```ts
-const chapter = addBookmark(pdf, { title: "Chapter 1", page: pdf.pages[0] });
+const chapter = addBookmark(pdf, "Chapter 1", { page: pdf.pages[0] });
 
-addBookmark(chapter, { title: "Section 1.1", page: pdf.pages[0], y: 300 });
-addBookmark(chapter, { title: "Website", url: "https://example.com" });
+addBookmark(chapter, "Section 1.1", { page: pdf.pages[0], y: 300 });
+addBookmark(chapter, "Website", { url: "https://example.com" });
 
 for (const bookmark of getBookmarks(pdf)) {
   console.log(bookmark.title, bookmark.destination?.page, bookmark.children.length);
@@ -222,8 +222,8 @@ the viewer zooms until something fits into its window:
 ```ts
 const [page] = pdf.pages;
 
-addBookmark(pdf, { title: "Overview", page, fit: "Fit" });
-addBookmark(pdf, { title: "Map", page, fit: "FitR", x: 40, y: 200, width: 300, height: 200 });
+addBookmark(pdf, "Overview", { page, fit: "Fit" });
+addBookmark(pdf, "Map", { page, fit: "FitR", x: 40, y: 200, width: 300, height: 200 });
 ```
 
 | `fit`                          | What fits into the window                                     |
@@ -237,10 +237,11 @@ addBookmark(pdf, { title: "Map", page, fit: "FitR", x: 40, y: 200, width: 300, h
 ## Attachments
 
 ```ts
-addAttachment(pdf, "data.xml", new TextEncoder().encode("<a/>"), {
-  mimeType: "text/xml",
-  relationship: "Data",
-});
+addAttachment(
+  pdf,
+  { name: "data.xml", data: new TextEncoder().encode("<a/>") },
+  { mimeType: "text/xml", relationship: "Data" },
+);
 
 for (const { name, data } of getAttachments(pdf)) {
   console.log(name, data.length);
@@ -372,7 +373,7 @@ the page again:
 
 ```ts
 canvas.onclick = async ({ offsetX, offsetY }) => {
-  drawText(pdf.pages[0], "Approved", { x: offsetX / scale, y: offsetY / scale });
+  drawText(pdf.pages[0], { text: "Approved", x: offsetX / scale, y: offsetY / scale });
   await show();
 };
 ```

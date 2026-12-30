@@ -18,13 +18,17 @@ import {
 } from "../fixtures/authority";
 import { octetString, oid, sequence, setOf, tagged } from "./asn1";
 import { isSameCertificate } from "./certificate";
-import { type CheckOptions, checkSignatures, type SignatureCheck } from "./check-signatures";
+import {
+  checkSignatures,
+  type CheckSignaturesOptions,
+  type SignatureCheck,
+} from "./check-signatures";
 import { Id } from "./cms";
 import { readStore } from "./document-store";
 import {
   addTimestamp,
-  type ExtendOptions,
   extendSignatures,
+  type ExtendSignaturesOptions,
   type SignatureLevel,
 } from "./long-term";
 import type { SendRequest } from "./online";
@@ -104,7 +108,7 @@ const signFor = async (
   send?: SendRequest,
   options: Partial<SignOptions> = {},
 ): Promise<Uint8Array<ArrayBuffer>> =>
-  sign(load(), { signer, date: NOW, timestamp, level, fetch: send, ...options });
+  sign(load(), signer, { date: NOW, timestamp, level, fetch: send, ...options });
 
 const problem = async (run: () => Promise<unknown>): Promise<string> => {
   try {
@@ -116,14 +120,14 @@ const problem = async (run: () => Promise<unknown>): Promise<string> => {
   return "";
 };
 
-const check = (file: Uint8Array, options: CheckOptions = {}): Promise<SignatureCheck[]> =>
+const check = (file: Uint8Array, options: CheckSignaturesOptions = {}): Promise<SignatureCheck[]> =>
   checkSignatures(file, { trustedCertificates, date: NOW, ...options });
 
 describe("levels", () => {
   const levelsOf = async (options: Partial<SignOptions>, date = NOW) => {
     const pdf = load();
 
-    await sign(pdf, { signer, date: NOW, ...options });
+    await sign(pdf, signer, { date: NOW, ...options });
 
     const store = readStore(pdf);
     const found = await check(savePdf(pdf), { date });
@@ -157,7 +161,7 @@ describe("levels", () => {
   it("have to fit the timestamp", async () => {
     const pdf = load();
     const attempt = (options: Partial<SignOptions>) =>
-      problem(() => sign(pdf, { signer, ...options }));
+      problem(() => sign(pdf, signer, { ...options }));
 
     expect(await attempt({ level: "B-T" })).toContain("level B-T needs a timestamp");
     expect(await attempt({ level: "B-LTA" })).toContain("level B-LTA needs a timestamp");
@@ -181,9 +185,10 @@ describe("levels", () => {
     const servers = [server, later].map(({ certificate, ...owner }) =>
       clock({ ...owner, certificates: [certificate, root.certificate] }, NOW),
     );
-    const file = await sign(load(), {
-      ...{ signer, date: NOW, level: "B-LTA", fetch: send },
-      // The second one is for the document
+    const file = await sign(load(), signer, {
+      date: NOW,
+      level: "B-LTA",
+      fetch: send, // The second one is for the document
       timestamp: request => (servers.shift() ?? timestamp)(source(request)),
     });
     const found = await check(file, { date: IN_2029 });
@@ -202,8 +207,10 @@ describe("levels", () => {
     const { send } = await network(NOW);
     const sources = [timestamp];
     const attempt = () =>
-      sign(pdf, {
-        ...{ signer, date: NOW, level: "B-LTA", fetch: send },
+      sign(pdf, signer, {
+        date: NOW,
+        level: "B-LTA",
+        fetch: send,
         timestamp: async request => sources.pop()?.(request) ?? new Uint8Array(0),
       });
 
@@ -222,8 +229,11 @@ describe("levels", () => {
       request.url === url
         ? new Response(source(await timestamp(new Uint8Array(await request.arrayBuffer()))))
         : send(request);
-    const file = await sign(load(), {
-      ...{ signer, date: NOW, level: "B-LTA", timestamp: url, fetch: viaServer },
+    const file = await sign(load(), signer, {
+      date: NOW,
+      level: "B-LTA",
+      timestamp: url,
+      fetch: viaServer,
     });
 
     expect((await check(file)).map(({ isTrusted }) => isTrusted)).toEqual([true, true]);
@@ -255,11 +265,11 @@ describe("signing for a long term", () => {
     const pdf = load();
     const { send } = await network(NOW);
 
-    await sign(pdf, { signer, date: NOW, timestamp, level: "B-LT", fetch: send });
+    await sign(pdf, signer, { date: NOW, timestamp, level: "B-LT", fetch: send });
     pdf.info.title = "Later";
 
     const found = await check(
-      await sign(pdf, { signer, date: NOW, timestamp, level: "B-LT", fetch: send }),
+      await sign(pdf, signer, { date: NOW, timestamp, level: "B-LT", fetch: send }),
     );
     const { certificates, proofs } = readStore(pdf);
 
@@ -401,7 +411,7 @@ describe("timestamps for documents", () => {
   it("do not break signatures, also if these allow nothing", async () => {
     const pdf = load();
 
-    await sign(pdf, { signer, allowedChanges: "nothing" });
+    await sign(pdf, signer, { allowedChanges: "nothing" });
 
     const [first, second] = await check(await addTimestamp(pdf, timestamp));
 
@@ -414,8 +424,7 @@ describe("extending signatures", () => {
   it("adds what was missing, so that they can be checked after certificates have expired", async () => {
     const { send } = await network(NOW);
     const file = await signFor("B-T", undefined, { signer: complete });
-    const longer = await extendSignatures(file, {
-      trustedCertificates,
+    const longer = await extendSignatures(file, trustedCertificates, {
       date: NOW,
       fetch: send,
       timestamp,
@@ -441,8 +450,9 @@ describe("extending signatures", () => {
       [laterAt]: await answerAbout(later.certificate, root, { from: NOW }),
     });
     const signed = await signFor("B-LT", send);
-    const first = await extendSignatures(signed, {
-      ...{ trustedCertificates, date: NOW, fetch: send },
+    const first = await extendSignatures(signed, trustedCertificates, {
+      date: NOW,
+      fetch: send,
       timestamp: clock({ ...later, certificates: [later.certificate] }, NOW),
     });
 
@@ -458,8 +468,9 @@ describe("extending signatures", () => {
     const { send: sendLater } = await network(IN_2029, {
       [laterAt]: await answerAbout(later.certificate, root, { from: IN_2029 }),
     });
-    const second = await extendSignatures(first, {
-      ...{ trustedCertificates, date: IN_2029, fetch: sendLater },
+    const second = await extendSignatures(first, trustedCertificates, {
+      date: IN_2029,
+      fetch: sendLater,
       timestamp: clock({ ...last, certificates: [last.certificate] }, IN_2029),
     });
     const found = await check(second, { date: IN_2040 });
@@ -473,9 +484,9 @@ describe("extending signatures", () => {
 
   it("needs a signature that is fine", async () => {
     const { send } = await network(NOW);
-    const extend = (file: Uint8Array, options: Partial<ExtendOptions> = {}) =>
+    const extend = (file: Uint8Array, options: Partial<ExtendSignaturesOptions> = {}) =>
       problem(() =>
-        extendSignatures(file, { trustedCertificates, date: NOW, fetch: send, ...options }),
+        extendSignatures(file, trustedCertificates, { date: NOW, fetch: send, ...options }),
       );
     const file = await signFor("B-T", undefined, { signer: complete });
     const broken = file.slice();
@@ -515,13 +526,15 @@ describe("extending signatures", () => {
     const stranger = await certify("stranger", { extensions: [may.sign, neverRevoked] });
     const { send } = await network(NOW);
 
-    await sign(pdf, { signer: stranger, timestamp });
+    await sign(pdf, stranger, { timestamp });
 
-    const file = await sign(pdf, { signer: complete, date: NOW, timestamp });
+    const file = await sign(pdf, complete, { date: NOW, timestamp });
     const errors: string[] = [];
     const options = { trustedCertificates, date: NOW, fetch: send, timestamp };
-    const longer = await extendSignatures(file, {
-      ...options,
+    const longer = await extendSignatures(file, options.trustedCertificates, {
+      date: options.date,
+      fetch: options.fetch,
+      timestamp: options.timestamp,
       onError: ({ code, message }) => errors.push(`${code}: ${message}`),
     });
     const [unknown, extended, last] = await check(longer, { date: new Date("2027-12-01") });
@@ -556,8 +569,10 @@ describe("extending signatures", () => {
     ]);
     expect(
       await problem(() =>
-        extendSignatures(file, {
-          ...options,
+        extendSignatures(file, options.trustedCertificates, {
+          date: options.date,
+          fetch: options.fetch,
+          timestamp: options.timestamp,
           onError: error => {
             throw error;
           },
@@ -569,8 +584,7 @@ describe("extending signatures", () => {
   it("extends signatures without a timestamp with one for the document", async () => {
     const { send } = await network(NOW);
     const file = await signFor("B-B", undefined, { signer: complete, timestamp: undefined });
-    const longer = await extendSignatures(file, {
-      trustedCertificates,
+    const longer = await extendSignatures(file, trustedCertificates, {
       date: NOW,
       fetch: send,
       timestamp,
@@ -581,7 +595,7 @@ describe("extending signatures", () => {
     // There is a date now, so what comes later needs no other one
     expect(
       await problem(() =>
-        extendSignatures(longer, { trustedCertificates, date: NOW, fetch: send }),
+        extendSignatures(longer, trustedCertificates, { date: NOW, fetch: send }),
       ),
     ).toBe("");
 
@@ -589,8 +603,7 @@ describe("extending signatures", () => {
     const stranger = await certify("stranger", { extensions: [...forTimestamps, neverRevoked] });
     const byStranger = await addTimestamp(loadPdf(file), clock(stranger, NOW));
     const attempt = () =>
-      extendSignatures(byStranger, {
-        trustedCertificates,
+      extendSignatures(byStranger, trustedCertificates, {
         date: NOW,
         fetch: send,
         onError: () => {},
@@ -634,8 +647,10 @@ describe("extending signatures", () => {
     const ownTimestamp = clock({ ...own, certificates: [own.certificate] }, NOW);
     const { send, asked } = await network(NOW);
     const file = await signFor("B-T", undefined, { timestamp: ownTimestamp });
-    const longer = await extendSignatures(file, {
-      ...{ trustedCertificates: known, date: NOW, fetch: send, timestamp: ownTimestamp },
+    const longer = await extendSignatures(file, known, {
+      date: NOW,
+      fetch: send,
+      timestamp: ownTimestamp,
     });
 
     expect(
@@ -649,12 +664,14 @@ describe("extending signatures", () => {
     const pdf = load();
     const { send } = await network(NOW);
 
-    await sign(pdf, { signer: complete, date: NOW, timestamp });
+    await sign(pdf, complete, { date: NOW, timestamp });
     drawRectangle(pdf.pages[0], { x: 10, y: 10, width: 10, height: 10 });
 
-    const longer = await extendSignatures(savePdf(pdf, { incremental: true }), {
-      ...{ trustedCertificates, date: NOW, fetch: send },
-    });
+    const longer = await extendSignatures(
+      savePdf(pdf, { incremental: true }),
+      trustedCertificates,
+      { date: NOW, fetch: send },
+    );
     const [found] = await check(longer);
 
     expect(found.revocation).toBe("good");
@@ -668,10 +685,9 @@ describe("extending signatures", () => {
 
     protectPdf(pdf, { userPassword: "secret" });
 
-    const file = await sign(pdf, { signer: complete, date: NOW, timestamp });
+    const file = await sign(pdf, complete, { date: NOW, timestamp });
     const password = "secret";
-    const longer = await extendSignatures(file, {
-      trustedCertificates,
+    const longer = await extendSignatures(file, trustedCertificates, {
       date: NOW,
       fetch: send,
       password,
