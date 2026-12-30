@@ -122,16 +122,12 @@ async function make(
   makeSignature: (data: Uint8Array) => Uint8Array,
   entries: Record<string, PdfString | PdfName> = {},
 ): Promise<void> {
-  const file = await saveSignedPdf(loadPdf(makePdf({ objects: ONE_PAGE })), {
-      size: SIZE,
-      entries: {
+  const file = await saveSignedPdf(loadPdf(makePdf({ objects: ONE_PAGE })), { size: SIZE, entries: {
         Filter: PdfName.of("Adobe.PPKLite"),
         SubFilter: PdfName.of(format),
         M: PdfString.ofDate(new Date("2026-12-28T12:00:00Z")),
         ...entries,
-      },
-    },
-    data => Promise.resolve(makeSignature(data)));
+      }, sign: data => Promise.resolve(makeSignature(data)) });
 
   writeFileSync(`${HERE}/${name}.pdf`, file);
 }
@@ -172,23 +168,16 @@ try {
 
   writeFileSync(
     `${HERE}/hash-inside.pdf`,
-    await saveSignedPdf(document, {
-        size: SIZE,
-        entries: { Filter: PdfName.of("Adobe.PPKLite"), SubFilter: PdfName.of("adbe.pkcs7.sha1") },
-      },
-      async data => {
+    await saveSignedPdf(document, { size: SIZE, entries: { Filter: PdfName.of("Adobe.PPKLite"), SubFilter: PdfName.of("adbe.pkcs7.sha1") }, sign: async data => {
         hash = Uint8Array.from(await hashOf("SHA-1", data));
 
         return cms(hash, "crt", "-md", "sha256", "-nodetach");
-      }),
+      } }),
   );
 
   writeFileSync(
     `${HERE}/with-timestamp.pdf`,
-    await sign(loadPdf(makePdf({ objects: ONE_PAGE })), {
-      signer: await readP12(readFileSync(`${HERE}/rsa.p12`), "secret"),
-      date: new Date("2026-12-28T12:00:00Z"),
-      timestamp: request => {
+    await sign(loadPdf(makePdf({ objects: ONE_PAGE })), await readP12(readFileSync(`${HERE}/rsa.p12`), "secret"), { date: new Date("2026-12-28T12:00:00Z"), timestamp: request => {
         writeFileSync(`${TMP}/query`, request);
         openssl(
           "ts",
@@ -204,8 +193,7 @@ try {
         );
 
         return Promise.resolve(readFileSync(`${TMP}/reply`));
-      },
-    }),
+      } }),
   );
 } finally {
   rmSync(TMP, { recursive: true });

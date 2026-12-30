@@ -285,9 +285,9 @@ describe("positions", () => {
     const pdf = createPdf();
     const page = addPage(pdf);
 
-    drawText(page, "one", { x: 10, y: 10 });
+    drawText(page, { text: "one", x: 10, y: 10 });
     expect(readText(page).text).toBe("one");
-    drawText(page, "two", { x: 10, y: 40 });
+    drawText(page, { text: "two", x: 10, y: 40 });
     expect(readText(page).text).toBe("one\ntwo");
   });
 
@@ -708,10 +708,10 @@ describe("Thai", () => {
     );
     const page = addPage(createPdf());
 
-    drawText(page, text, { x: 20, y: 20, font });
+    drawText(page, { text, x: 20, y: 20 }, { font });
     expect(readText(page).text).toBe(text);
     // What is drawn later is there as well, with the letters that the font has now
-    drawText(page, "ซื้อปั๊ม", { x: 20, y: 60, font });
+    drawText(page, { text: "ซื้อปั๊ม", x: 20, y: 60 }, { font });
     expect(readText(page).text).toBe(`${text}\nซื้อปั๊ม`);
   });
 });
@@ -982,7 +982,7 @@ describe("find()", () => {
     const pdf = createPdf();
 
     for (const text of ["first page", "second", "last page"]) {
-      drawText(addPage(pdf), text, { x: 10, y: 10 });
+      drawText(addPage(pdf), { text, x: 10, y: 10 });
     }
 
     expect(findText(pdf, "PAGE").map(({ page }) => pdf.pages.indexOf(page))).toEqual([0, 2]);
@@ -999,7 +999,7 @@ describe("text that was drawn", () => {
       { width: 200, align: "justify" },
     );
 
-    drawText(page, layout, { x: 30, y: 40 });
+    drawText(page, { layout, x: 30, y: 40 });
 
     const text = readText(loadPdf(savePdf(pdf)).pages[0]);
 

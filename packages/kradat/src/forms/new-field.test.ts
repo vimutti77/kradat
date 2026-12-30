@@ -24,7 +24,7 @@ import {
   getRadioGroup,
   getTextField,
 } from "./get-fields";
-import type { TextFieldOptions } from "./new-field";
+import type { AddTextFieldOptions } from "./new-field";
 import { removeField } from "./remove-field";
 
 const reload = (pdf: PdfDocument): PdfDocument => loadPdf(savePdf(pdf));
@@ -52,7 +52,7 @@ describe("new fields", () => {
   it("have the same order as in the file, also after others were removed", () => {
     const { pdf, page } = newPage();
     const names = () => getFields(pdf).map(({ name }) => name);
-    const add = (name: string) => addTextField(pdf, name, { page, ...place });
+    const add = (name: string) => addTextField(pdf, { name, page, ...place });
 
     add("a.x");
     add("b");
@@ -63,12 +63,12 @@ describe("new fields", () => {
 
     const removed = getField(pdf, "a.x")!;
 
-    removeField(removed);
-    removeField(getField(pdf, "a.y")!);
+    removeField(pdf, removed);
+    removeField(pdf, getField(pdf, "a.y")!);
     // Now that nothing is below it, the name is free
     add("a");
     // Another field has not become this one
-    removeField(removed);
+    removeField(pdf, removed);
     add("c.x");
     expect(names()).toEqual(["b", "a", "c.x"]);
     expect(getFields(reload(pdf)).map(({ name }) => name)).toEqual(names());
@@ -80,31 +80,38 @@ describe("new fields", () => {
   it("come back with their values, places and flags", () => {
     const { pdf, page } = newPage();
 
-    addTextField(pdf, "name", {
-      page,
-      ...place,
-      value: "Somchai",
-      label: "Your name",
-      required: true,
-    });
-    addTextField(pdf, "notes", { page, ...place, value: "a\nb", multiline: true, readOnly: true });
-    addCheckbox(pdf, "agree", { page, ...place, value: true });
-    addRadioGroup(pdf, "size", {
-      options: [
-        { page, ...place, value: "เล็ก" },
-        { page, ...place, y: 50, value: "ใหญ่" },
-      ],
-      value: "ใหญ่",
-    });
-    addDropdown(pdf, "country", {
-      ...{ page, ...place, value: "TH", editable: true },
-      options: [{ value: "TH", label: "Thailand" }, "Laos"],
-    });
-    addListField(pdf, "days", {
-      ...{ page, ...place, multiple: true },
-      options: ["Mon", "Tue", "Wed"],
-      value: ["Mon", "Wed"],
-    });
+    addTextField(
+      pdf,
+      { name: "name", page, ...place },
+      { value: "Somchai", label: "Your name", required: true },
+    );
+    addTextField(
+      pdf,
+      { name: "notes", page, ...place },
+      { value: "a\nb", multiline: true, readOnly: true },
+    );
+    addCheckbox(pdf, { name: "agree", page, ...place }, { value: true });
+    addRadioGroup(
+      pdf,
+      {
+        name: "size",
+        options: [
+          { page, ...place, value: "เล็ก" },
+          { page, ...place, y: 50, value: "ใหญ่" },
+        ],
+      },
+      { value: "ใหญ่" },
+    );
+    addDropdown(
+      pdf,
+      { name: "country", page, ...place, options: [{ value: "TH", label: "Thailand" }, "Laos"] },
+      { value: "TH", editable: true },
+    );
+    addListField(
+      pdf,
+      { name: "days", page, ...place, options: ["Mon", "Tue", "Wed"] },
+      { multiple: true, value: ["Mon", "Wed"] },
+    );
 
     const again = reload(pdf);
 
@@ -135,9 +142,9 @@ describe("new fields", () => {
   it("are below others if their names have dots", () => {
     const { pdf, page } = newPage();
 
-    addTextField(pdf, "address.city", { page, ...place, value: "Trang" });
-    addTextField(pdf, "address.home.street", { page, ...place });
-    addTextField(pdf, "name", { page, ...place });
+    addTextField(pdf, { name: "address.city", page, ...place }, { value: "Trang" });
+    addTextField(pdf, { name: "address.home.street", page, ...place });
+    addTextField(pdf, { name: "name", page, ...place });
 
     const again = reload(pdf);
 
@@ -150,10 +157,20 @@ describe("new fields", () => {
 
   it("look as the options say", () => {
     const { pdf, page } = newPage();
-    const field = addTextField(pdf, "a", {
-      ...{ page, ...place, value: "Hi", size: 10, color: "#ff0000", align: "center" },
-      ...{ fill: "#ffff00", stroke: "#0000ff", strokeWidth: 2, font: "Courier" },
-    });
+    const field = addTextField(
+      pdf,
+      { name: "a", page, ...place },
+      {
+        value: "Hi",
+        size: 10,
+        color: "#ff0000",
+        align: "center",
+        fill: "#ffff00",
+        stroke: "#0000ff",
+        strokeWidth: 2,
+        font: "Courier",
+      },
+    );
     const content = contentOf(pdf, field);
 
     expect(content).toContain("1 1 0 rg\n0 0 100 20 re\nf");
@@ -175,7 +192,7 @@ describe("new fields", () => {
     const { pdf, page } = newPage(90);
     const box = { x: 10, y: 20, width: 60, height: 20 };
 
-    addTextField(pdf, "a", { page, ...box, value: "Upright", size: 10 });
+    addTextField(pdf, { name: "a", page, ...box }, { value: "Upright", size: 10 });
 
     const again = reload(pdf);
 
@@ -194,7 +211,7 @@ describe("new fields", () => {
     const { pdf, page } = newPage();
     const marks = ["check", "cross", "circle", "square", "diamond", "star"] as const;
     const codes = marks.map(mark => {
-      const field = addCheckbox(pdf, mark, { page, ...place, mark, value: true });
+      const field = addCheckbox(pdf, { name: mark, page, ...place }, { mark, value: true });
 
       expect(contentOf(pdf, field, "Yes").length).toBeGreaterThan(
         contentOf(pdf, field, "Off").length,
@@ -208,14 +225,16 @@ describe("new fields", () => {
 
   it("have cells for each character", () => {
     const { pdf, page } = newPage();
-    const field = addTextField(pdf, "id", {
-      ...{ page, ...place, size: 10, stroke: "#000", maxLength: 4, comb: true, value: "123" },
-    });
+    const field = addTextField(
+      pdf,
+      { name: "id", page, ...place },
+      { size: 10, stroke: "#000", maxLength: 4, comb: true, value: "123" },
+    );
 
     expect(field.comb).toBe(true);
     // The lines between the cells
     expect(contentOf(pdf, field).match(/ 20 l\nS/g)).toHaveLength(3);
-    expect(() => addTextField(pdf, "b", { page, ...place, comb: true })).toThrow(
+    expect(() => addTextField(pdf, { name: "b", page, ...place }, { comb: true })).toThrow(
       "A field with cells needs a maxLength",
     );
   });
@@ -228,10 +247,10 @@ describe("new fields", () => {
       ]),
     );
     /** Where each glyph starts, with the letters that they stand for */
-    const placesOf = (options: Partial<TextFieldOptions>) => {
+    const placesOf = (options: Partial<AddTextFieldOptions>) => {
       const { pdf, page } = newPage();
 
-      addTextField(pdf, "a", { page, ...place, font, size: 10, ...options });
+      addTextField(pdf, { name: "a", page, ...place }, { font, size: 10, ...options });
       flattenPdf(pdf);
 
       const [{ glyphs }] = readText(reload(pdf).pages[0]).glyphLines;
@@ -272,7 +291,7 @@ describe("new fields", () => {
       { subset: false },
     );
 
-    addTextField(pdf, "a", { page, ...place, font, value: "ก" });
+    addTextField(pdf, { name: "a", page, ...place }, { font, value: "ก" });
 
     // The next program finds it in the file, also for letters that nobody has used yet
     const again = reload(pdf);
@@ -285,9 +304,9 @@ describe("new fields", () => {
   it("share a font, and find those of others", () => {
     const { pdf, page } = newPage();
 
-    addTextField(pdf, "a", { page, ...place, value: "1" });
-    addTextField(pdf, "b", { page, ...place, value: "1", font: "Helvetica" });
-    addTextField(pdf, "c", { page, ...place, value: "1", font: "Times-Roman" });
+    addTextField(pdf, { name: "a", page, ...place }, { value: "1" });
+    addTextField(pdf, { name: "b", page, ...place }, { value: "1", font: "Helvetica" });
+    addTextField(pdf, { name: "c", page, ...place }, { value: "1", font: "Times-Roman" });
 
     const fonts = reload(pdf).catalog.dict("AcroForm")?.dict("DR")?.dict("Font");
 
@@ -300,19 +319,19 @@ describe("what new fields cannot be", () => {
   it("is something with a name that is taken, or none", () => {
     const { pdf, page } = newPage();
 
-    addTextField(pdf, "a.b", { page, ...place });
+    addTextField(pdf, { name: "a.b", page, ...place });
 
     for (const name of ["a.b", "a", "a.b.c"]) {
-      expect(() => addTextField(pdf, name, { page, ...place })).toThrow(
+      expect(() => addTextField(pdf, { name, page, ...place })).toThrow(
         'The document has a field "a.b" already',
       );
     }
 
     for (const name of ["", "a.", ".a", "a..c"]) {
-      expect(() => addTextField(pdf, name, { page, ...place })).toThrow("Not a name for a field");
+      expect(() => addTextField(pdf, { name, page, ...place })).toThrow("Not a name for a field");
     }
 
-    addTextField(pdf, "a.bc", { page, ...place });
+    addTextField(pdf, { name: "a.bc", page, ...place });
     expect(getFields(pdf).length).toBe(2);
   });
 
@@ -320,8 +339,12 @@ describe("what new fields cannot be", () => {
     const { pdf, page } = newPage();
     const { page: other } = newPage();
 
-    expect(() => addTextField(pdf, "a", { page: other, ...place })).toThrow("not in this document");
-    expect(() => addTextField(pdf, "a", { page, ...place, width: 0 })).toThrow("cannot be 0 × 20");
+    expect(() => addTextField(pdf, { name: "a", page: other, ...place })).toThrow(
+      "not in this document",
+    );
+    expect(() => addTextField(pdf, { name: "a", page, ...place, width: 0 })).toThrow(
+      "cannot be 0 × 20",
+    );
     expect(getFields(pdf).length).toBe(0);
     expect(pdf.catalog.has("AcroForm")).toBe(false);
   });
@@ -330,13 +353,16 @@ describe("what new fields cannot be", () => {
     const { pdf, page } = newPage();
     const options = ["a", "b"];
 
-    expect(() => addTextField(pdf, "a", { page, ...place, value: "ก" })).toThrow("no glyph for ก");
-    expect(() => addDropdown(pdf, "a.b", { page, ...place, options, value: "c" })).toThrow(
-      'has no option "c"',
+    expect(() => addTextField(pdf, { name: "a", page, ...place }, { value: "ก" })).toThrow(
+      "no glyph for ก",
     );
-    expect(() => addRadioGroup(pdf, "a", { options: [] })).toThrow("need values that differ");
     expect(() =>
-      addRadioGroup(pdf, "a", {
+      addDropdown(pdf, { name: "a.b", page, ...place, options }, { value: "c" }),
+    ).toThrow('has no option "c"');
+    expect(() => addRadioGroup(pdf, { name: "a", options: [] })).toThrow("need values that differ");
+    expect(() =>
+      addRadioGroup(pdf, {
+        name: "a",
         options: [
           { page, ...place, value: "1" },
           { page, ...place, value: "1" },

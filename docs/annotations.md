@@ -11,7 +11,7 @@ A link leads to a web address, or to a place in the document. A text can have on
 ```ts
 const link = { url: "https://example.com" };
 
-drawText(page, ["Read more on ", { text: "our site", link }, "."], { x: 40, y: 700 });
+drawText(page, { text: ["Read more on ", { text: "our site", link }, "."], x: 40, y: 700 });
 ```
 
 The link goes with the text to the next line, and into groups. A [stamp](drawing.md#watermarks-logos-and-other-stamps) has its links on each page that
@@ -24,11 +24,11 @@ for those of a document, or of one text, such as a table of contents:
 const pdf = createPdf({ linkStyle: { color: "#c00", underline: true } });
 const [contents, chapter] = [addPage(pdf), addPage(pdf)];
 
-drawText(contents, [{ text: "1  Introduction", link: { page: chapter } }], {
-  x: 40,
-  y: 40,
-  linkStyle: false,
-});
+drawText(
+  contents,
+  { text: [{ text: "1  Introduction", link: { page: chapter } }], x: 40, y: 40 },
+  { linkStyle: false },
+);
 ```
 
 With `false`, links look like the other text, and with `"auto"` as they do by default.
@@ -38,11 +38,14 @@ Anything else on a page can have a link too:
 ```ts
 import { addLink, findText } from "kradat";
 
-addLink(page, { x: 40, y: 40, width: 100, height: 20 }, { url: "https://example.com" });
+addLink(page, {
+  area: { x: 40, y: 40, width: 100, height: 20 },
+  target: { url: "https://example.com" },
+});
 
 // All text that was found leads to a place in the document
 for (const match of findText(page, "INV-001")) {
-  addLink(page, match, { page: pdf.pages[0], y: 300 });
+  addLink(page, { area: match, target: { page: pdf.pages[0], y: 300 } });
 }
 ```
 
@@ -54,7 +57,7 @@ const [match] = findText(page, "Water bill");
 addMarkup(page, match, { contents: "Is this right?", author: "Mali" });
 addMarkup(page, match, { style: "Underline", color: "#00f" });
 addNote(page, { x: 300, y: 40, contents: "Call them" });
-addTextBoxAnnotation(page, "Checked", { x: 40, y: 100, stroke: "#c00" });
+addTextBoxAnnotation(page, { text: "Checked", x: 40, y: 100 }, { stroke: "#c00" });
 ```
 
 The `style` of `addMarkup()` is `Highlight`, `Underline`, `StrikeOut` or `Squiggly`. `addNote()` puts a small
@@ -63,23 +66,17 @@ sign on the page that shows its text, and `addTextBoxAnnotation()` the text itse
 Lines and shapes point to something, or go around it:
 
 ```ts
-addLineAnnotation(page, { from: { x: 200, y: 90 }, to: { x: 260, y: 60 }, end: "ClosedArrow" });
-addRectangleAnnotation(page, {
-  x: 260,
-  y: 40,
-  width: 80,
-  height: 24,
-  strokeWidth: 2,
-  contents: "Too much?",
-});
-addEllipseAnnotation(page, {
-  x: 100,
-  y: 200,
-  radius: 20,
-  stroke: "#06c",
-  fill: "#cdf",
-  opacity: 0.5,
-});
+addLineAnnotation(page, { from: { x: 200, y: 90 }, to: { x: 260, y: 60 } }, { end: "ClosedArrow" });
+addRectangleAnnotation(
+  page,
+  { x: 260, y: 40, width: 80, height: 24 },
+  { strokeWidth: 2, contents: "Too much?" },
+);
+addEllipseAnnotation(
+  page,
+  { x: 100, y: 200, radius: 20 },
+  { stroke: "#06c", fill: "#cdf", opacity: 0.5 },
+);
 ```
 
 They have a red line if you do not give a color. `addPolygonAnnotation()` takes the corners of an area,
@@ -104,19 +101,18 @@ A comment can also look like anything that you can [draw](drawing.md):
 ```ts
 const stamp = createStamp(pdf, { width: 120, height: 30 });
 
-drawText(stamp, "APPROVED", { x: 8, y: 5, size: 18, color: "#080" });
-addStampAnnotation(page, stamp, { x: 400, y: 40, width: 120, author: "Mali" });
+drawText(stamp, { text: "APPROVED", x: 8, y: 5 }, { size: 18, color: "#080" });
+addStampAnnotation(page, { stamp, x: 400, y: 40 }, { width: 120, author: "Mali" });
 ```
 
 Files can be on a page as well, as a paper clip that people open:
 
 ```ts
-addFileAnnotation(page, "prices.csv", new TextEncoder().encode("Tea,20"), {
-  x: 300,
-  y: 80,
-  mimeType: "text/csv",
-  contents: "The prices of last year",
-});
+addFileAnnotation(
+  page,
+  { name: "prices.csv", data: new TextEncoder().encode("Tea,20"), x: 300, y: 80 },
+  { mimeType: "text/csv", contents: "The prices of last year" },
+);
 ```
 
 `annotation.file` has the `name` and the `data` of it. `getAttachments()` does not give these files, but only
@@ -134,7 +130,7 @@ for (const annotation of getAnnotations(page)) {
     console.log(getTextIn(text, annotation));
     annotation.contents = "Done";
   } else {
-    removeAnnotation(annotation);
+    removeAnnotation(annotation.page, annotation);
   }
 }
 ```

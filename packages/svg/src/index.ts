@@ -17,7 +17,7 @@ import { loadSvg, Svg } from "./svg-file";
 
 export { loadSvg, type Svg } from "./svg-file";
 
-export interface SvgOptions extends Placement {
+export interface DrawSvgOptions extends Placement {
   /**
    * The font for texts. With several, each letter is written with the first one that has it.
    * Without it, that is one of the fonts that every PDF viewer has
@@ -43,7 +43,7 @@ export interface SvgOptions extends Placement {
 export function drawSvg(
   canvas: Canvas,
   file: Svg | string | Uint8Array | ArrayBuffer,
-  { font, fonts = {}, color = "#000", ...placement }: SvgOptions,
+  { font, fonts = {}, color = "#000", ...placement }: DrawSvgOptions,
 ): Box {
   const { x, y, rotate, opacity, blend, alt } = placement;
   const svg = file instanceof Svg ? file : load(canvas, file);
@@ -99,7 +99,7 @@ export function drawSvg(
             throw error;
           }
 
-          reportError(canvas, error, ". It is drawn up to there");
+          reportError(canvas, error, { outcome: ". It is drawn up to there" });
         }
       });
     },
@@ -114,7 +114,7 @@ export function drawSvg(
         "unsupported",
         `An SVG file has parts that cannot be drawn: ${parts.join(", ")}`,
       ),
-      ". It is drawn without them",
+      { outcome: ". It is drawn without them" },
     );
   }
 
@@ -130,7 +130,7 @@ function load(canvas: Canvas, file: string | Uint8Array | ArrayBuffer): Svg | un
       throw error;
     }
 
-    reportError(canvas, error, ". The picture is left out");
+    reportError(canvas, error, { outcome: ". The picture is left out" });
 
     return undefined;
   }

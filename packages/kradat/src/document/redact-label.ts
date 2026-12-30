@@ -114,7 +114,7 @@ export function drawLabel(
     },
     group =>
       // The middle of the lines is at `x`, because there is no `width`
-      drawText(group, layout, { x: 0, y: -top - height / 2, ...(tag && { tag }) }),
+      drawText(group, { layout, x: 0, y: -top - height / 2 }, tag && { tag }),
   );
 }
 
