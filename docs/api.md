@@ -60,7 +60,7 @@ A `PdfDocument`, which most functions call `pdf`. Guide: [Documents and pages](d
 | `pdf.isSigned`                                         | Whether the document has a signature                                                                                                         |
 | `saveSignedPdf(pdf, { entries, size, sign }, options)` | Save with a signature that you make. [`sign()`](#signing) does that for you. Options: `field`, `allowedChanges`                              |
 | `pdf.version`                                          | The version of PDF that the file has                                                                                                         |
-| `pdf.standards`                                        | What the file says that it follows, such as `PDF/A-3u`. [`verifyStandards()`](#standards) checks that                                        |
+| `pdf.standards`                                        | What the file says that it follows, such as `PDF/A-3u`. [`setTargetStandards()`](#standards) has that checked                                |
 
 The `permissions` are `print`, `printHighQuality`, `modify`, `copy`, `annotate`, `fillForms`,
 `accessibility` and `assemble`. The `algorithm` is `aes-256`, `aes-128` or `rc4-128`.
@@ -538,9 +538,9 @@ signature has:
 
 Guides: [PDF/A](pdf-a.md) and [PDF/UA](accessibility.md#pdfua-check-it)
 
-|                                            | What it does                                                                                     |
-| ------------------------------------------ | ------------------------------------------------------------------------------------------------ |
-| `verifyStandards(pdf, standards, options)` | Add what they ask for, look for what they do not allow, and give those that the document follows |
+|                                               | What it does                                                                                                                  |
+| --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `setTargetStandards(pdf, standards, options)` | Have `savePdf()` add what they ask for, and look for what they do not allow. `pdf.standards` has those that were reached then |
 
 The `standards` are a list of one kind of PDF/A, which is `PDF/A-2a`, `PDF/A-2b`, `PDF/A-2u`, `PDF/A-3a`, `PDF/A-3b` or
 `PDF/A-3u`, and `PDF/UA-1`, or one of the two. The options are `title` and `language`, which `PDF/UA-1` needs.

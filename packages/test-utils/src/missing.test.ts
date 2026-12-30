@@ -96,10 +96,10 @@ import {
   setFormFonts,
   setInfoEntry,
   setLinkTarget,
+  setTargetStandards,
   setXmpProperties,
   sign,
   type Signer,
-  verifyStandards,
 } from "kradat";
 import { readFileSync } from "node:fs";
 import { deflateSync } from "node:zlib";
@@ -370,7 +370,8 @@ const PARAMETERS: Record<string, Call | readonly Call[]> = {
 
     return createSigner(change({ key: privateKey, certificates }));
   },
-  "verifyStandards(options)": (_, pdf, change) => verifyStandards(pdf, ["PDF/A-2b"], change({})),
+  "setTargetStandards(options)": (_, pdf, change) =>
+    setTargetStandards(pdf, ["PDF/A-2b"], change({})),
   "drawSvg(svg)": (page, _, change) => drawSvg(page, change({ svg: SVG, ...AT })),
   "drawSvg(options)": (page, _, change) => drawSvg(page, { svg: SVG, ...AT }, change({})),
   "readAxes(options)": (_, _pdf, change) => readAxes(VARIABLE_FONT, change({})),
@@ -500,7 +501,7 @@ const ALONE: Record<string, (value: never, page: PdfPage, pdf: PdfDocument) => u
   "redact(areas)": (areas, _, pdf) => redact(pdf, areas),
   "removeAttachment(file)": (file, _, pdf) => removeAttachment(pdf, file),
   "setFormFonts(fonts)": (fonts, _, pdf) => setFormFonts(pdf, fonts),
-  "verifyStandards(standards)": (standards, _, pdf) => verifyStandards(pdf, standards),
+  "setTargetStandards(standards)": (standards, _, pdf) => setTargetStandards(pdf, standards),
 };
 
 /** One object for each class with properties that callers can set */

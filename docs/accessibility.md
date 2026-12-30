@@ -278,8 +278,8 @@ const pdf = k.mergePdfs([file, otherFile], {
 
 ## PDF/UA: check it
 
-The standard for such documents is PDF/UA (ISO 14289-1). `verifyStandards()` knows its rules, and tells you what is
-missing:
+The standard for such documents is PDF/UA (ISO 14289-1). With `setTargetStandards()`, `savePdf()` knows its rules, and tells
+you what is missing:
 
 ```ts
 import * as k from "kradat";
@@ -291,14 +291,15 @@ const pdf = k.createPdf({
 });
 const page = k.addPage(pdf);
 
+k.setTargetStandards(pdf, ["PDF/UA-1"], { title: "Water bill", language: "en" });
 k.drawText(page, { text: "Water bill", x: 40, y: 40 }, { font, tag: "H1" });
 k.addTextField(pdf, { name: "name", page, x: 40, y: 80, width: 200, height: 20 }, { font });
 
-const passed = k.verifyStandards(pdf, ["PDF/UA-1"], { title: "Water bill", language: "en" });
+const bytes = k.savePdf(pdf);
 ```
 
 The `title` and the `language` become `pdf.info.title` and `pdf.language`. If nothing is missing, the file says that it is
-PDF/UA, and `passed` has `"PDF/UA-1"` in it. If something is missing, that is
+PDF/UA, and `pdf.standards` has `"PDF/UA-1"` in it. If something is missing, that is
 [no reason to stop](documents.md#what-is-no-reason-to-stop) in production, but the file does not say it.
 
 Kradat looks for:
