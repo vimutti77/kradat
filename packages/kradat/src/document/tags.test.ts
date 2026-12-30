@@ -817,19 +817,15 @@ describe("Tags of tables", () => {
 
   it("go on on the next page, where nobody hears the head again", () => {
     const { pdf, page } = newDocument();
-    const options = { ...AT, width: 60, height: 60, head: [["Name"]], lines: "none" as const };
+    const options = { width: 60, height: 60, head: [["Name"]], lines: "none" as const };
     let { rest } = drawTable(
       page,
-      { rows: [["One two three four five six seven"], ["End"]], x: options.x, y: options.y },
-      { width: options.width, height: options.height, head: options.head, lines: options.lines },
+      { rows: [["One two three four five six seven"], ["End"]], ...AT },
+      options,
     );
 
     while (rest) {
-      ({ rest } = drawTable(
-        addPage(pdf, { size: SIZE }),
-        { rows: rest, x: options.x, y: options.y },
-        { width: options.width, height: options.height, head: options.head, lines: options.lines },
-      ));
+      ({ rest } = drawTable(addPage(pdf, { size: SIZE }), { rows: rest, ...AT }, options));
     }
 
     expect(tagsOf(pdf)).toEqual([
@@ -847,7 +843,7 @@ describe("Tags of tables", () => {
 
   it("stay the same for a cell of several rows that goes on on the next page", () => {
     const { pdf, page } = newDocument();
-    const options = { ...AT, size: 10, lineHeight: 1, padding: 0, height: 60 } as const;
+    const options = { size: 10, lineHeight: 1, padding: 0, height: 60 } as const;
     const table = drawTable(
       page,
       {
@@ -855,26 +851,19 @@ describe("Tags of tables", () => {
           [{ text: Array.from({ length: 9 }, (_, i) => `a${i}`).join("\n"), rowSpan: 8 }, "0"],
           ...Array.from({ length: 7 }, (_, i) => [`${i + 1}`]),
         ],
-        x: options.x,
-        y: options.y,
+        ...AT,
       },
       {
-        size: options.size,
-        lineHeight: options.lineHeight,
-        padding: options.padding,
-        height: options.height,
+        ...options,
         lines: "none",
       },
     );
 
     drawTable(
       addPage(pdf, { size: SIZE }),
-      { rows: table.rest!, x: options.x, y: options.y },
+      { rows: table.rest!, ...AT },
       {
-        size: options.size,
-        lineHeight: options.lineHeight,
-        padding: options.padding,
-        height: options.height,
+        ...options,
         lines: "none",
       },
     );
@@ -890,15 +879,12 @@ describe("Tags of tables", () => {
 
   it("stay the same if there is a page without space in the middle of a row", () => {
     const { pdf, page } = newDocument();
-    const options = { ...AT, size: 10, lineHeight: 1, padding: 0, lines: "none" } as const;
+    const options = { size: 10, lineHeight: 1, padding: 0, lines: "none" } as const;
     let { rest } = drawTable(
       page,
-      { rows: [["a\nb\nc", "d"], ["e"]], x: options.x, y: options.y },
+      { rows: [["a\nb\nc", "d"], ["e"]], ...AT },
       {
-        size: options.size,
-        lineHeight: options.lineHeight,
-        padding: options.padding,
-        lines: options.lines,
+        ...options,
         height: 25,
         splitRows: true,
       },
@@ -907,12 +893,9 @@ describe("Tags of tables", () => {
     for (const height of [5, 100]) {
       ({ rest } = drawTable(
         addPage(pdf, { size: SIZE }),
-        { rows: rest!, x: options.x, y: options.y },
+        { rows: rest!, ...AT },
         {
-          size: options.size,
-          lineHeight: options.lineHeight,
-          padding: options.padding,
-          lines: options.lines,
+          ...options,
           height,
         },
       ));
@@ -1119,27 +1102,24 @@ describe("Tags of annotations", () => {
 
   it("are there for fields, but not for signatures that nobody can see", () => {
     const { pdf, page } = newDocument();
-    const place = { page, ...AT, width: 50, height: 10 };
+    const box = { ...AT, width: 50, height: 10 };
     const cell = addTag(addTag(addTag(pdf.tags, "Table"), "TR"), "TD");
 
-    addTextField(pdf, { name: "text", ...place }, { tag: cell });
+    addTextField(pdf, { name: "text", page, ...box }, { tag: cell });
     addSignatureField(pdf, { name: "hidden", page });
     addSignatureField(
       pdf,
-      { name: "shown", page: place.page },
+      { name: "shown", page },
       {
-        width: place.width,
-        height: place.height,
-        x: place.x,
-        y: place.y,
+        ...box,
         tag: addTag(addTag(pdf.tags, "L"), "LI"),
       },
     );
     addRadioGroup(pdf, {
       name: "radio",
       options: [
-        { ...place, value: "a" },
-        { ...place, value: "b" },
+        { page, ...box, value: "a" },
+        { page, ...box, value: "b" },
       ],
     });
 
@@ -1156,35 +1136,18 @@ describe("Tags of annotations", () => {
       "Form (Widget)",
     ]);
     expect(() =>
-      addTextField(pdf, { name: "no", ...place }, { tag: newDocument().pdf.tags }),
+      addTextField(pdf, { name: "no", page, ...box }, { tag: newDocument().pdf.tags }),
     ).toThrow("another document");
   });
 
   it("are checked before anything changes", () => {
     const { pdf, page } = newDocument();
-    const options = { page, ...AT, width: 50, height: 10, tag: addTag(pdf.tags, "Table") };
+    const tag = addTag(pdf.tags, "Table");
 
     expect(() =>
-      addTextField(
-        pdf,
-        {
-          name: "name",
-          width: options.width,
-          height: options.height,
-          x: options.x,
-          y: options.y,
-          page: options.page,
-        },
-        { tag: options.tag },
-      ),
+      addTextField(pdf, { name: "name", page, ...AT, width: 50, height: 10 }, { tag }),
     ).toThrow("and not links, fields or");
-    expect(() =>
-      addNote(
-        page,
-        { x: options.x, y: options.y, contents: "Hi" },
-        { width: options.width, height: options.height, tag: options.tag, page: options.page },
-      ),
-    ).toThrow('in "Table"');
+    expect(() => addNote(page, { ...AT, contents: "Hi" }, { tag })).toThrow('in "Table"');
     expect(getFields(pdf)).toHaveLength(0);
     expect(page.dict.has("Annots")).toBe(false);
   });

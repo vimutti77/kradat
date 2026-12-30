@@ -443,8 +443,8 @@ export class ObjectStore implements RefTarget {
     }
   }
 
-  /** Read an object from the file, as it was before any change. */
-  private read(num: number): PdfValue {
+  /** @internal Read an object from the file, as it was before any change. */
+  read(num: number): PdfValue {
     const entry = this.source?.entries.get(num);
 
     if (!entry || entry.type === "free") {

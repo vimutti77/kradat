@@ -8,6 +8,7 @@ import { DocumentGradients } from "./gradient";
 import { DocumentImages } from "./image";
 import { type TagContext, TagTree } from "./tags";
 import type { TextContext, TextLayout, TextLinkStyle } from "./text-layout";
+import { linkStyleOf } from "./values";
 
 /** Something that still has to be put into the objects of the document */
 export interface Pending {
@@ -59,7 +60,7 @@ export class DrawingContext implements TextContext, TagContext {
     this.onError = onError;
     this.onWarning = onWarning;
     this.autoTag = autoTag;
-    this.linkStyle = linkStyle;
+    this.linkStyle = linkStyleOf(linkStyle, this);
   }
 
   /** The tags of the document. Undefined if it has none. */

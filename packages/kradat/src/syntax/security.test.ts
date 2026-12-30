@@ -9,6 +9,9 @@ import { writeFile, writeUpdate } from "./writer";
 
 const ID = Uint8Array.of(1, 2, 3, 4);
 
+/** Everyone can open it */
+const OPEN: ProtectPdfOptions = { permissions: { print: false } };
+
 function encrypt(options: ProtectPdfOptions, objectStreams = false): Uint8Array {
   const store = ObjectStore.open(
     makePdf({
@@ -58,8 +61,46 @@ describe("rc4", () => {
   });
 });
 
+// Whoever protects a document would not know that it still allows everything
+describe("permissions that cannot be", () => {
+  for (const permissions of [{ printing: false }, { print: "no" }, { print: 0 }, { print: null }]) {
+    it(`are an error, also in production: ${JSON.stringify(permissions)}`, () => {
+      const options = { permissions } as unknown as ProtectPdfOptions;
+
+      expect(errorCode(() => Security.create(options, ID))).toBe("invalid-use");
+    });
+  }
+
+  it("are not those that nobody says anything about", () => {
+    const { permissions } = Security.create({ permissions: { print: undefined, copy: false } }, ID);
+
+    expect(permissions.print).toBe(true);
+  });
+});
+
 for (const algorithm of ["aes-256", "aes-128", "rc4-128"] satisfies EncryptionAlgorithm[]) {
   describe(algorithm, () => {
+    // Everyone could open the document, and nobody was told
+    it("is an error if it protects nothing", () => {
+      for (const options of [
+        {},
+        { permissions: { print: true, copy: undefined } },
+        // It gives all permissions, which everyone has already
+        { ownerPassword: "owner" },
+        // Such as a setting that is missing
+        { userPassword: undefined, permissions: { print: false } },
+        { userPassword: "" },
+        { userPassword: 1234 },
+        // This one opened the document with all permissions, whatever the other password was
+        { userPassword: "user", ownerPassword: "" },
+        { userPassword: "user", ownerPassword: 1234 },
+      ]) {
+        const all = { ...options, algorithm } as unknown as ProtectPdfOptions;
+
+        expect(errorCode(() => Security.create(all, ID))).toBe("invalid-use");
+      }
+    });
+
     const file = encrypt({ algorithm, userPassword: "user", ownerPassword: "owner" });
 
     it("hides everything but the signature", () => {
@@ -173,7 +214,7 @@ for (const algorithm of ["aes-256", "aes-128", "rc4-128"] satisfies EncryptionAl
 
     it("works when the table is gone", () => {
       const damaged = bytesOf(
-        textOf(encrypt({ algorithm }, true)).replace("startxref", "startxxxx"),
+        textOf(encrypt({ ...OPEN, algorithm }, true)).replace("startxref", "startxxxx"),
       );
 
       expect(secrets(ObjectStore.open(damaged))).toEqual(PLAIN);
@@ -191,6 +232,13 @@ describe("Security", () => {
     }
   });
 
+  it("does not take a password without a letter that somebody can see", () => {
+    // Nothing is left of it, because these do not count
+    for (const userPassword of ["\u200b", "\u00ad\u2060"]) {
+      expect(errorCode(() => Security.create({ userPassword }, ID))).toBe("invalid-use");
+    }
+  });
+
   it("treats passwords that look the same as the same", () => {
     // é as one character and as two, and a no-break space
     const file = encrypt({ userPassword: "caf\u00e9 1" });
@@ -199,7 +247,7 @@ describe("Security", () => {
   });
 
   it("leaves streams alone that say so", () => {
-    const security = Security.create({}, ID);
+    const security = Security.create(OPEN, ID);
     const stream = new PdfStream(
       new PdfDict({ Filter: [PdfName.of("Crypt")] }),
       bytesOf("not a secret"),
@@ -209,7 +257,7 @@ describe("Security", () => {
   });
 
   it("survives data that is not a multiple of 16 bytes, or empty", () => {
-    const security = Security.create({}, ID);
+    const security = Security.create(OPEN, ID);
     const { data } = security.encrypt(
       new PdfStream(new PdfDict(), bytesOf("a".repeat(40))),
       1,
@@ -225,7 +273,7 @@ describe("Security", () => {
   });
 
   it("uses the method for attachments, if there is one", () => {
-    const { dict } = Security.create({}, ID);
+    const { dict } = Security.create(OPEN, ID);
 
     // Like "encrypt only file attachments" in Acrobat
     dict.set("StmF", PdfName.of("Identity")).set("StrF", PdfName.of("Identity"));
@@ -245,7 +293,7 @@ describe("Security", () => {
   // The whole page got into the dictionary, with streams, which cannot be written there
   it("takes only what belongs to it from damaged files", () => {
     for (const number of [3, 4]) {
-      const file = textOf(encrypt({ algorithm: "aes-128" })).replace(
+      const file = textOf(encrypt({ ...OPEN, algorithm: "aes-128" })).replace(
         /\/Length (128|16)\b/g,
         `/Length ${number} 0 R`,
       );

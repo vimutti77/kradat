@@ -99,8 +99,8 @@ const p12File = readFileSync("packages/sign/fixtures/rsa.p12");
 const signingSamples = {
   ...signing,
   // Examples have servers on the internet, which tests should not need
-  sign: (pdf: kradat.PdfDocument, options: signing.SignOptions) =>
-    signing.sign(pdf, { ...options, timestamp: undefined, level: undefined }),
+  sign: (pdf: kradat.PdfDocument, by: signing.Signer, options: signing.SignOptions = {}) =>
+    signing.sign(pdf, by, { ...options, timestamp: undefined, level: undefined }),
   addTimestamp: (pdf: kradat.PdfDocument) => savePdf(pdf),
   extendSignatures: (file: Uint8Array) => file,
   readP12: (file: Uint8Array) => signing.readP12(file, "secret"),

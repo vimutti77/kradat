@@ -17,6 +17,8 @@ fillForm(pdf, {
 const bytes = savePdf(pdf);
 ```
 
+A text or an option can also be a number, and `undefined` or `null` clears a field.
+
 If the form does not have a name or a value, you get an error that says which ones there are.
 
 ## See what a form has
@@ -81,45 +83,35 @@ Fields begin on the left, so give those for Arabic and Hebrew the style `align: 
 ```ts
 // People can type every letter of the font, so the document needs all of it
 const font = loadFont(fontFile, { subset: false });
-const field = { page, x: 40, width: 200, height: 22, font };
+const place = { page, x: 40, width: 200, height: 22 };
 
 addTextField(
   pdf,
-  {
-    name: "customer.name",
-    page: field.page,
-    x: field.x,
-    width: field.width,
-    height: field.height,
-    y: 40,
-  },
-  { font: field.font, stroke: "#888", label: "Name of the customer" },
+  { ...place, name: "customer.name", y: 40 },
+  { font, stroke: "#888", label: "Name of the customer" },
 );
 addTextField(
   pdf,
-  { name: "customer.address", page: field.page, x: field.x, width: field.width, y: 70, height: 60 },
-  { font: field.font, fill: "#eef", multiline: true },
+  { ...place, name: "customer.address", y: 70, height: 60 },
+  { font, fill: "#eef", multiline: true },
 );
 addTextField(
   pdf,
-  { name: "taxId", page: field.page, x: field.x, width: field.width, height: field.height, y: 140 },
-  { font: field.font, maxLength: 13, comb: true, value: "0105536000001" },
+  { ...place, name: "taxId", y: 140 },
+  { font, maxLength: 13, comb: true, value: "0105536000001" },
 );
 addDropdown(
   pdf,
   {
+    ...place,
     name: "country",
-    page: field.page,
-    x: field.x,
-    width: field.width,
-    height: field.height,
     y: 170,
     options: [
       { value: "JP", label: "日本" },
       { value: "DE", label: "Deutschland" },
     ],
   },
-  { font: field.font, value: "JP" },
+  { font, value: "JP" },
 );
 addCheckbox(pdf, { name: "agree", page, x: 40, y: 200, width: 14, height: 14 }, { stroke: "#888" });
 addRadioGroup(
@@ -136,6 +128,8 @@ addRadioGroup(
 ```
 
 - A dot in a name makes a group: `customer.name` and `customer.address` belong together.
+- If a name is taken, that is [an error during development](documents.md#what-is-no-reason-to-stop). In production there is
+  a warning, and the field gets another name, such as `taxId (2)`. `field.name` tells which one.
 - Without a `size`, the text gets the largest one that fits.
 - `addListField()` adds a field that shows its options as a list.
 
@@ -159,54 +153,27 @@ setFieldLook(field, look);
 ### A button
 
 ```ts
-const button = { page, y: 350, width: 90, height: 24, fill: "#1a5fb4", color: "#fff" };
+const place = { page, y: 350, width: 90, height: 24 };
 
 addButton(
   pdf,
+  { ...place, name: "send", x: 40 },
   {
-    name: "send",
-    page: button.page,
-    y: button.y,
-    width: button.width,
-    height: button.height,
-    x: 40,
-  },
-  {
-    fill: button.fill,
-    color: button.color,
     text: "Send",
+    fill: "#1a5fb4",
+    color: "#fff",
     action: { type: "SubmitForm", url: "https://example.com/form" },
   },
 );
 addButton(
   pdf,
-  {
-    name: "reset",
-    page: button.page,
-    y: button.y,
-    width: button.width,
-    height: button.height,
-    x: 140,
-  },
-  { fill: button.fill, color: button.color, text: "Start over", action: { type: "ResetForm" } },
+  { ...place, name: "reset", x: 140 },
+  { text: "Start over", stroke: "#1a5fb4", action: { type: "ResetForm" } },
 );
 addButton(
   pdf,
-  {
-    name: "print",
-    page: button.page,
-    y: button.y,
-    width: button.width,
-    height: button.height,
-    x: 240,
-  },
-  {
-    fill: button.fill,
-    color: button.color,
-    text: "Print",
-    action: { type: "Print" },
-    print: false,
-  },
+  { ...place, name: "print", x: 240 },
+  { text: "Print", stroke: "#1a5fb4", action: { type: "Print" }, print: false },
 );
 ```
 
@@ -256,19 +223,22 @@ fillForm(pdf, { "customer.name": "Mali" });
 flattenForm(pdf);
 ```
 
-After that, nobody can change what is filled in. `flattenField(field)` does it for one field, and
+After that, nobody can change what is filled in. `flattenField(pdf, field)` does it for one field, and
 `flattenPdf(pdf)` for the form and the comments together. Buttons stay as pictures of themselves. If you do not
-want that, take them out with `removeField(field)` before.
+want that, take them out with `removeField(pdf, field)` before.
 
 ## Good to know
 
 - Scripts in a document are not run. If it adds up numbers with them, fill in the total as well.
-- Fields show numbers and percentages as the form asks for it: `1,234.50` for the value `"1234.5"`, or `1.234,50`. The
-  value stays as you gave it. For dates, give the text that people should see.
+- Fields show numbers and percentages as the form asks for it: `1,234.50` for the value `1234.5`, or `1.234,50`. In such
+  a field, `"1,234.50"` becomes `"1234.50"`, because viewers calculate with the value, and would take it for 1.234. For
+  dates, give the text that people should see.
 - Some files have their form twice, the second time in an old format (XFA). That one is removed as soon
   as you change something, because it would still have the old values.
 - When you [merge documents](documents.md#merge-and-split), a field gets another name if there is one with its
-  name already.
+  name already. Viewers go on calculating a total from the fields of its own form. Only if a script does more than to
+  add up fields, or if one of the fields is on a page that you did not take, the total keeps its value, and there is a
+  warning.
 
 ## In the API
 

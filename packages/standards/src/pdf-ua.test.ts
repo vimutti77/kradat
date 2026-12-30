@@ -31,6 +31,7 @@ import {
   type PdfRef,
   type PdfStream,
   PdfString,
+  type PlacedTable,
   protectPdf,
   readXmpProperties,
   removePage,
@@ -127,7 +128,7 @@ describe("PDF/UA", () => {
   it("is still right after documents were merged and divided, and pages moved", () => {
     const { pdf, page } = create();
     const size = { width: 200, height: 100 };
-    let rest: Parameters<typeof drawTable>[1] | undefined = [
+    let rest: PlacedTable["rows"] | undefined = [
       ["Hello", { text: "Helo".repeat(12), rowSpan: 2 }],
       ["Hello"],
       ["Helo".repeat(9), "Hello"],
@@ -247,18 +248,15 @@ describe("PDF/UA", () => {
     ]);
   });
 
-  it("takes the title and the language, which types ask for", () => {
+  it("takes the title and the language, if the document does not have them", () => {
     const pdf = createPdf({ tagged: true });
 
-    // @ts-expect-error It needs both
     expect(() => verifyStandards(pdf, ["PDF/UA-1"])).toThrow('Give it a "title"');
-    // @ts-expect-error The types ask for more
     expect(() => verifyStandards(pdf, ["PDF/UA-1"], { title: "Bill" })).toThrow("language");
     verifyStandards(pdf, ["PDF/UA-1"], { title: "Bill", language: "th" });
     expect([pdf.info.title, pdf.language]).toEqual(["Bill", "th"]);
 
-    // What the document has already is enough where types do not help
-    // @ts-expect-error The types ask for more
+    // What the document has already is enough
     expect(verifyStandards(pdf, ["PDF/UA-1"])).toEqual(["PDF/UA-1"]);
   });
 
@@ -296,7 +294,7 @@ describe("PDF/UA", () => {
 
   it("can have a password, if screen readers can read it", () => {
     const { pdf } = create();
-    const secret = { ownerPassword: "secret" };
+    const secret = { userPassword: "secret" };
 
     protectPdf(pdf, { ...secret, algorithm: "aes-128", permissions: { copy: false } });
     expect(problemsOf(pdf)).toEqual([]);
@@ -713,8 +711,12 @@ describe("a document that follows only some of the standards", () => {
 
   it("depends on how a signed file is saved", async () => {
     const { pdf } = create();
-    const options = { entries: { Filter: PdfName.of("Adobe.PPKLite") }, size: 9 };
-    const signed = await saveSignedPdf(pdf, options, async () => new Uint8Array(9));
+    const parts = {
+      entries: { Filter: PdfName.of("Adobe.PPKLite") },
+      size: 9,
+      sign: async () => new Uint8Array(9),
+    };
+    const signed = await saveSignedPdf(pdf, parts);
     const again = loadPdf(signed);
 
     expect(verifyStandards(again, ["PDF/A-3a", "PDF/UA-1"], WORDS)).toHaveLength(2);

@@ -1,9 +1,16 @@
 /** What all functions that draw have in common. */
 
-import { PdfError } from "../syntax/errors";
+import { PdfError, wordOf } from "../syntax/errors";
 import { PdfDict, PdfName, type PdfRef, PdfStream } from "../syntax/values";
 import type { Canvas, DrawingTarget, DrawOptions, Extent, Group, PlacedLink } from "./canvas";
-import { ContentWriter, type DrawingState, PlaceError, Resources } from "./content";
+import {
+  BLEND_MODES,
+  type BlendMode,
+  ContentWriter,
+  type DrawingState,
+  PlaceError,
+  Resources,
+} from "./content";
 import { type Box, intersect, Matrix, type Point } from "./matrix";
 import type { DrawingKind, PdfTag, TaggedOptions } from "./tags";
 import { opacityOf } from "./values";
@@ -163,12 +170,18 @@ export function tagFor(
   return tag;
 }
 
+/** How colors mix. The names are those of PDF files, and not those of CSS, which many know better */
+export const blendOf = (blend: BlendMode | undefined, { context }: Canvas): BlendMode | undefined =>
+  wordOf(BLEND_MODES, blend, "blend of a drawing", context);
+
 export function setState(
-  { context }: Canvas,
+  canvas: Canvas,
   { out, resources }: DrawingTarget,
-  { blend, mask, ...state }: DrawingState,
+  { mask, ...state }: DrawingState,
 ): void {
+  const { context } = canvas;
   const opacity = opacityOf(state.opacity, context);
+  const blend = blendOf(state.blend, canvas);
 
   if ((opacity ?? 1) !== 1 || (blend ?? "Normal") !== "Normal" || mask) {
     const ref = context.states.get({ opacity, blend, mask });

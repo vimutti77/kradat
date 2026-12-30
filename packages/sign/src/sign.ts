@@ -24,8 +24,6 @@ import { requestTimestamp, TIMESTAMP_SIZE, type TimestampSource } from "./timest
 import { source } from "./web-crypto";
 
 export interface SignOptions {
-  /** Who signs, such as what `readP12()` gives */
-  signer: Signer;
   /**
    * The name of the field to sign. If there is none with the name, it is added, but cannot be
    * seen. Defaults to a new name.
@@ -71,12 +69,17 @@ const LEVELS: readonly SignatureLevel[] = ["B-B", "B-T", "B-LT", "B-LTA"];
  * more signatures and later changes keep this one valid.
  *
  * @param pdf The document, with all changes that belong to it
+ * @param signer Who signs, such as what `readP12()` gives
+ *
+ * @example
+ * const file = await sign(pdf, await readP12(p12, "password"), { reason: "I agree" });
  */
 export async function sign(
   pdf: PdfDocument,
-  options: SignOptions,
+  signer: Signer,
+  options: SignOptions = {},
 ): Promise<Uint8Array<ArrayBuffer>> {
-  const { signer, field, allowedChanges, timestamp, date = new Date() } = options;
+  const { field, allowedChanges, timestamp, date = new Date() } = options;
   const { level = timestamp === undefined ? "B-B" : "B-T", fetch: send = fetch } = options;
   const isLongTerm = level === "B-LT" || level === "B-LTA";
   const evidence: Evidence[] = [];
