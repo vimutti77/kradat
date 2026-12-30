@@ -481,6 +481,10 @@ describe("Links to what is no place", () => {
 
   const WRONG = [
     "https://example.com",
+    // From data that has no address. Nobody would know that the link is missing
+    null,
+    "",
+    { url: "" },
     { url: undefined },
     { url: new URL("https://example.com") },
     { page: 1 },
@@ -530,8 +534,6 @@ describe("Links to what is no place", () => {
       { ...style, link },
     );
     expect(boxesOn(page)).toEqual([[0, 0, 25, 10]]);
-    // Data has null for what is not there
-    drawText(page, { text: "ab", x: 0, y: 0 }, { link: null as unknown as undefined });
     expect(warnings).toHaveLength(WRONG.length + 1);
     expect(warnings[0]).toContain("It is as without it");
   });

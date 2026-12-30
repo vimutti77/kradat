@@ -141,7 +141,7 @@ const files = readImages(page).map(image => saveImage(image, { keepOriginal: tru
 With `keepOriginal: true`, JPEG and JPEG 2000 files are byte for byte those of the document. That is the fastest way,
 and nothing is lost. But such a file can look different from the page, and it is up to you to do something about it:
 
-- What is transparent is a second file: `opacity`, a gray image where white is what one can see. The file itself has a
+- What is transparent is a second file: `mask`, a gray image where white is what one can see. The file itself has a
   background there, which is often black or white.
 - With `isInverted`, other programs show it as a negative, because only the document says that its colors are the
   other way round.
