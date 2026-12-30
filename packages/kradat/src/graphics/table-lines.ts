@@ -2,12 +2,12 @@
 
 import { type Reporter, reportValue, wordOrFalseOf, type Words } from "../syntax/errors";
 import type { Canvas, StrokeOptions } from "./canvas";
-import { type Color, colorOf } from "./color";
+import type { Color } from "./color";
 import { drawPath } from "./draw-shapes";
 import { type Gradient, isGradient } from "./gradient";
 import type { CellStyle, TableLayout, TableLine, TableOptions } from "./table";
 import type { DrawnRow } from "./table-look";
-import { strokeOf } from "./values";
+import { fillOf, strokeOf } from "./values";
 
 /** How a line looks */
 export interface Line {
@@ -47,20 +47,19 @@ const LINES: Words<Exclude<TableOptions["lines"], false | undefined>> = {
   rows: true,
   head: true,
 };
+const USUAL: Line = { stroke: "#ccc", strokeWidth: 0.5 };
+
 /** Less than the thinnest line, which has a width of 0 (8.4.3.2) */
 const NONE: Line = { stroke: "#000", strokeWidth: -1 };
 
-const colorFor = (color: Color | Gradient, reporter: Reporter): Color | Gradient =>
-  isGradient(color) ? color : colorOf(color, reporter);
-
 /** The lines that a table has if its cells say nothing else. */
 export function lineOfTable(
-  { stroke = "#ccc", strokeWidth = 0.5 }: TableOptions,
+  { stroke, strokeWidth = USUAL.strokeWidth }: TableOptions,
   reporter: Reporter,
 ): Line {
   return {
-    stroke: colorFor(stroke, reporter),
-    strokeWidth: strokeOf({ strokeWidth }, reporter).strokeWidth,
+    stroke: fillOf(stroke, reporter) ?? USUAL.stroke,
+    strokeWidth: strokeOf({ strokeWidth }, reporter, USUAL.strokeWidth).strokeWidth,
   };
 }
 
@@ -106,10 +105,10 @@ function lineOf(line: TableLine, usual: Line, reporter: Reporter): Line {
   }
 
   const { stroke, dash, strokeWidth = usual.strokeWidth }: StrokeOptions = line;
-  const valid = strokeOf({ dash, strokeWidth }, reporter);
+  const valid = strokeOf({ dash, strokeWidth }, reporter, usual.strokeWidth);
 
   return {
-    stroke: stroke === undefined ? usual.stroke : colorFor(stroke, reporter),
+    stroke: fillOf(stroke, reporter) ?? usual.stroke,
     strokeWidth: valid.strokeWidth,
     dash: valid.dash,
   };

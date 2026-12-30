@@ -51,6 +51,8 @@ still change, and this says what you have to change then.
   the page size `A4`, or an image that is damaged, are no longer an error in production, but
   [a warning](docs/documents.md#what-is-no-reason-to-stop), and something else takes their place. Throw them in
   `onError` if they have to stop your program.
+- A wrong value in a part of a text, or in a cell of a table, does not make it black or 12 points large anymore. It looks
+  like what is around it. A color such as `{ rgb: [1, 0] }`, which has too few parts, is told and does not damage the page.
 - **To change:** a word that an option does not know, such as `align: "middle"`, is an error during development, and a
   warning in production, which goes on as without the option. Some of them did nothing, or something else, without
   saying so, and others stopped your program.

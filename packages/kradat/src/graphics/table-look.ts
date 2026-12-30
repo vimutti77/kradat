@@ -2,7 +2,7 @@
 
 import type { Reporter } from "../syntax/errors";
 import type { Canvas } from "./canvas";
-import { type Color, colorOf } from "./color";
+import type { Color } from "./color";
 import { drawGroup } from "./draw-group";
 import { drawRectangle } from "./draw-shapes";
 import { drawText } from "./draw-text";
@@ -13,6 +13,7 @@ import type { TableLayout, TableOptions } from "./table";
 import { type CellContent, type Cells, sum } from "./table-cells";
 import { drawLines } from "./table-lines";
 import type { PdfTag, Tag } from "./tags";
+import { fillOf } from "./values";
 
 /** A row that has its place */
 export interface DrawnRow {
@@ -55,9 +56,7 @@ export function drawRows(
     return;
   }
 
-  const { stripe: given } = options;
-  const stripe = given && !isGradient(given) ? colorOf(given, reporter) : given;
-  const areas = areasOf(rows, columns.length, stripe);
+  const areas = areasOf(rows, columns.length, fillOf(options.stripe, reporter));
 
   drawFills(canvas, areas, rows, columns);
 
