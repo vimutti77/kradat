@@ -284,6 +284,44 @@ describe("published packages", () => {
     }
   }, 60_000);
 
+  // `check.isTrusted` and the pages of `addPagesFrom()` could be set. After version 1.0, that could not change anymore
+  it("have results that say nothing else later", () => {
+    const { declarations, exported } = publicTypes().get("kradat")!;
+    const types = new Types(exported, declarations);
+    /** What people also make themselves, and give to other functions */
+    const given = ["Box", "PdfPlugin", "ShapedGlyph", "Signer", "TextRun"];
+    const results = new Set<string>();
+
+    const addResults = (type: string): void => {
+      for (const { type: one } of alternativesOf(type.replace(/^Promise<(.*)>$/s, "$1"))) {
+        const name = one.replace(/^readonly /, "").replace(/\[\]$/, "");
+
+        if (["interface", "type"].includes(types.get(name)?.kind ?? "") && !results.has(name)) {
+          results.add(name);
+          types.membersOf(name)?.forEach(member => addResults(member.type ?? ""));
+        }
+      }
+    };
+
+    for (const { signature } of exported) {
+      addResults(signature?.returns ?? "");
+    }
+
+    // It would not see anything if the types were read in another way, or only the outer ones
+    expect(["AddedPages", "Renamed", "TimestampCheck"].filter(name => !results.has(name))).toEqual(
+      [],
+    );
+    expect(
+      [...results]
+        .filter(name => !given.includes(name))
+        .flatMap(name =>
+          (types.membersOf(name) ?? [])
+            .filter(({ canChange, type }) => canChange || /^(?!readonly ).*\[\]$/.test(type ?? ""))
+            .map(member => `${name}.${member.name}`),
+        ),
+    ).toEqual([]);
+  }, 60_000);
+
   // What only Kradat needs was there as well, such as `rebase()`, and could never change after version 1.0
   it("have only those objects of a file that the documentation tells about", () => {
     const { exported } = publicTypes().get("kradat")!;

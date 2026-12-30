@@ -103,7 +103,8 @@ option of `drawText()`, which does not. `structure.test.ts` checks all of this.
 - What can be read as a property is set as a property: `bookmark.bold = true`. A function sets what has several parts, such as
   `setBookmarkTarget(bookmark, { page, y })`.
 - What is only a copy is `Readonly`, also each list. Otherwise `page.mediaBox.width = 100` looks right, and does nothing.
-  `structure.test.ts` checks the properties. What several documents share is frozen as well, such as `font.metrics`.
+  `structure.test.ts` checks the properties, and the objects that functions give. Lists that functions give are new each
+  time, so callers can sort them. What several documents share is frozen as well, such as `font.metrics`.
 
 ## What is wrong, missing, or there already
 

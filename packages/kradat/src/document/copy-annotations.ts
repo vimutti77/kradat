@@ -20,8 +20,8 @@ export interface PageCopy {
 }
 
 export interface Renamed {
-  from: string;
-  to: string;
+  readonly from: string;
+  readonly to: string;
 }
 
 /** What is not the same for the copies of fields */

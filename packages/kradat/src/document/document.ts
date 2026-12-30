@@ -20,7 +20,7 @@ const DIRECTIONS = { ltr: "L2R", rtl: "R2L" } satisfies Words<TextDirection>;
 /** How a document is protected. */
 export interface Protection {
   /** What everyone may do who does not know the owner password */
-  readonly permissions: Readonly<Permissions>;
+  readonly permissions: Readonly<Required<Permissions>>;
   /** Whether the document was opened with the owner password */
   readonly isOwner: boolean;
 }

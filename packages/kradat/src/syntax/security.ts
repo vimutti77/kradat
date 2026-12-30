@@ -32,16 +32,16 @@ export interface Permissions {
 }
 
 /** What a bit has to be set for (Table 22) */
-const PERMISSION_BITS: ReadonlyArray<readonly [keyof Permissions, bit: number]> = [
-  ["print", 1 << 2],
-  ["modify", 1 << 3],
-  ["copy", 1 << 4],
-  ["annotate", 1 << 5],
-  ["fillForms", 1 << 8],
-  ["accessibility", 1 << 9],
-  ["assemble", 1 << 10],
-  ["printHighQuality", 1 << 11],
-];
+const PERMISSION_BITS: Readonly<Record<keyof Permissions, number>> = {
+  print: 1 << 2,
+  modify: 1 << 3,
+  copy: 1 << 4,
+  annotate: 1 << 5,
+  fillForms: 1 << 8,
+  accessibility: 1 << 9,
+  assemble: 1 << 10,
+  printHighQuality: 1 << 11,
+};
 
 const REVISIONS = { "aes-256": 6, "aes-128": 4, "rc4-128": 3 } satisfies Words<EncryptionAlgorithm>;
 
@@ -68,7 +68,7 @@ export interface ProtectPdfOptions {
  * and whoever protects a document would not know.
  */
 function writePermissions(permissions: Permissions = {}): number {
-  const known = Object.fromEntries(PERMISSION_BITS);
+  const known: Readonly<Record<string, number>> = PERMISSION_BITS;
   // Bits that have no meaning have to be 1, except for the first two
   let bits = -4;
 
@@ -330,15 +330,20 @@ export class Security {
   ) {}
 
   /** What the document allows without the owner password. */
-  get permissions(): Permissions {
+  get permissions(): Required<Permissions> {
     const bits = this.dict.number("P") ?? -1;
-    const permissions: Permissions = {};
+    const allows = (name: keyof Permissions): boolean => (bits & PERMISSION_BITS[name]) !== 0;
 
-    for (const [name, bit] of PERMISSION_BITS) {
-      permissions[name] = (bits & bit) !== 0;
-    }
-
-    return permissions;
+    return {
+      print: allows("print"),
+      printHighQuality: allows("printHighQuality"),
+      modify: allows("modify"),
+      copy: allows("copy"),
+      annotate: allows("annotate"),
+      fillForms: allows("fillForms"),
+      accessibility: allows("accessibility"),
+      assemble: allows("assemble"),
+    };
   }
 
   /** Read an encryption dictionary. Throws `password` if the password is not right. */

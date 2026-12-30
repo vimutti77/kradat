@@ -35,6 +35,8 @@ still change, and this says what you have to change then.
   used as options again.
 - `sign()` of a `Signer` can give an `ArrayBuffer`, as Web Crypto does. If you call the `sign()` of one yourself, put
   `new Uint8Array(…)` around the result.
+- For TypeScript, what `checkSignatures()`, `addPagesFrom()` and `extractFontAxes()` give is read-only, as all other results are, and the
+  `layer` of `drawGroup()` is a `PdfLayer`. A stamp or a page looked right there as well.
 - If a bookmark or a link has both a `url` and a `page`, it leads nowhere, and Kradat tells you. It was one of them. With both a `fit`
   and a `zoom`, neither counts.
 
@@ -64,6 +66,7 @@ still change, and this says what you have to change then.
   - links that lead to a page that is left out by `extractPages()` or `addPagesFrom()`
   - form fields and comments that `drawPage()` leaves out
   - keywords with a comma, which are several ones in the file, and places that files cannot say for pages that are turned
+- Apps with `exactOptionalPropertyTypes`, but without `skipLibCheck`, do not get errors in the types of Kradat anymore.
 - `fillForm()` with `FormData`, a `Map` or a list did nothing. It is an error now that says what to do.
 - `extractTextIn()` does not take an area of another page. It gave the text that is at the same place on the wrong one.
 - A button with a new `text` has that for screen readers too, if they said the old one.

@@ -1,14 +1,14 @@
 /** What went wrong. */
 export type PdfErrorCode =
-  /** The bytes are not a PDF, or too damaged to open */
+  /** The bytes are not a file of this kind, such as a PDF, a font or an image, or too damaged to read */
   | "invalid-file"
-  /** The document needs a password, or the given one is wrong */
+  /** The document or the .p12 file needs a password, or the given one is wrong */
   | "password"
-  /** The document uses something kradat cannot handle */
+  /** Something that Kradat cannot do, that the platform does not have, or that no PDF file can say */
   | "unsupported"
-  /** A stream decodes to more bytes than allowed */
+  /** Something is larger than allowed, such as what a small file unpacks to */
   | "too-large"
-  /** An object of one document was put into another */
+  /** A page, a field or something else belongs to another document, or an area to another page */
   | "foreign-object"
   /** The fonts do not have all characters of a text */
   | "missing-glyph"

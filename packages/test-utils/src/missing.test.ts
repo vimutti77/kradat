@@ -433,7 +433,7 @@ const PARTS: Record<string, Call | readonly Call[]> = {
     drawTable(page, { rows: [["a"], ["b"]], ...AT }, { head: [["c"]], headStyle: change({}) }),
   "{ top, right, bottom, left }": (page, _, change) =>
     drawTable(page, { rows: [[{ text: "a", lines: change({}) }]], ...AT }),
-  "{ stroke, strokeWidth, dash }": (page, _, change) =>
+  TableLineStyle: (page, _, change) =>
     drawTable(page, { rows: [[{ text: "a", lines: { top: change({ stroke: "#000" }) } }]], ...AT }),
   Pattern: (page, _, change) =>
     drawRectangle(page, BOX, {
@@ -540,9 +540,7 @@ const NOT_AS_WITHOUT = [
 const TELLS = ["extendSignatures(options)", "reportError(options)", "reportWarning(options)"];
 
 /** Only Kradat makes these, and callers give them back */
-const RESULTS = [
-  ...["{ ref }", "ResolvedStyle", "ShapedGlyph", "TextFragment", "TextLayout", "TextLine"],
-];
+const RESULTS = [...["ResolvedStyle", "ShapedGlyph", "TextFragment", "TextLayout", "TextLine"]];
 
 /** Where an empty text is a text like all others, by the name of the option */
 const TEXTS = [

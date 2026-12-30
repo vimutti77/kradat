@@ -234,6 +234,7 @@ export {
   type TableColumn,
   type TableLayout,
   type TableLine,
+  type TableLineStyle,
   type DrawTableOptions,
   type PlacedTable,
   type TableRest,

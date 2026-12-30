@@ -24,7 +24,7 @@ import {
 import { createPdf, type CreatePdfOptions } from "./create";
 import type { PdfDocument } from "./document";
 import { drawPage } from "./draw-page";
-import { addLayer, getLayer, getLayers } from "./layers";
+import { addLayer, getLayer, getLayers, type PdfLayer } from "./layers";
 import { loadPdf } from "./load";
 import { extractPages, mergePdfs } from "./merge";
 import { pageContent } from "./page-content";
@@ -707,9 +707,7 @@ describe("layers", () => {
       new PdfDict({ Type: PdfName.of("OCMD"), OCGs: [layer.ref], P: PdfName.of("AllOff") }),
     );
     const draw = (given: unknown, text: string): void =>
-      drawGroup(page, { layer: given as { ref: PdfRef } }, () =>
-        drawText(page, { text, x: 10, y: 10 }),
-      );
+      drawGroup(page, { layer: given as PdfLayer }, () => drawText(page, { text, x: 10, y: 10 }));
 
     [page, createStamp(pdf, pageSize), "Notes", {}].forEach(given => draw(given, "hidden"));
     expect(told).toHaveLength(4);

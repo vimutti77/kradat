@@ -121,7 +121,7 @@ export interface TextContext extends Partial<Reporter> {
   readonly plugins?: PluginSet;
   /** Whether letters that cannot be written as they should be are an error here, or when drawn */
   readonly stopsAtMissing?: boolean;
-  readonly linkStyle?: TextLinkStyle;
+  readonly linkStyle?: TextLinkStyle | undefined;
 }
 
 /** Glyphs next to each other with the same look. */

@@ -1,6 +1,6 @@
 import { PdfError, type Reporter, reportValue } from "../syntax/errors";
 import { optionsOf } from "../syntax/options";
-import { PdfName } from "../syntax/values";
+import { PdfName, type PdfRef } from "../syntax/values";
 import type { Canvas, DrawGroupOptions } from "./canvas";
 import { ContentWriter, findNoPlace, PlaceError } from "./content";
 import { hasLayer } from "./layer-rules";
@@ -19,8 +19,13 @@ import {
   tagFor,
 } from "./paint";
 import { PathWriter } from "./path";
-import type { DrawingKind } from "./tags";
+import type { DrawingKind, TaggedOptions } from "./tags";
 import { fillRuleOf } from "./values";
+
+/** Files also have rules about layers there, such as that another one is hidden (8.11.2.2) */
+interface GroupOptions extends Omit<DrawGroupOptions, "layer"> {
+  layer?: { readonly ref: PdfRef };
+}
 
 /**
  * Draw several things with something in common, such as a layer, or a turn.
@@ -47,10 +52,20 @@ export function drawPicture(
   drawAs("picture", canvas, options, draw);
 }
 
+/** The same for something that a file has on a layer already, or shows by a rule about layers. */
+export function drawOnLayer(
+  canvas: Canvas,
+  layer: PdfRef | undefined,
+  options: TaggedOptions,
+  draw: (canvas: Canvas) => void,
+): void {
+  drawAs("group", canvas, { ...options, layer: layer && { ref: layer } }, draw);
+}
+
 function drawAs(
   kind: DrawingKind,
   canvas: Canvas,
-  options: DrawGroupOptions,
+  options: GroupOptions,
   draw: (canvas: Canvas) => void,
 ): void {
   const { context } = canvas;

@@ -17,5 +17,5 @@ export interface FontFile {
   /** The text a glyph stands for, as far as the font knows */
   textOf(glyph: number): string | undefined;
   /** What the 256 codes of a simple font mean, if the file says it */
-  readonly encoding?: Encoding;
+  readonly encoding?: Encoding | undefined;
 }

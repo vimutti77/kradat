@@ -2,7 +2,7 @@
 
 import type { DocumentContext } from "../document/context";
 import type { PdfPage } from "../document/page";
-import { drawGroup } from "../graphics/draw-group";
+import { drawOnLayer } from "../graphics/draw-group";
 import { drawObject } from "../graphics/draw-image";
 import { boxFromArray, Matrix } from "../graphics/matrix";
 import { PdfStamp } from "../graphics/stamp";
@@ -91,9 +91,8 @@ export function drawAppearance(page: PdfPage, dict: PdfDict, tag: () => Tag): bo
       .andThen(Matrix.translate(rect.x, rect.y))
       .andThen(inverse),
   };
-  const layer = dict.ref("OC");
 
-  drawGroup(page, layer ? { layer: { ref: layer } } : {}, group =>
+  drawOnLayer(page, dict.ref("OC"), {}, group =>
     drawObject(group, drawing, { x: 0, y: 0 }, { tag: tag() }),
   );
 

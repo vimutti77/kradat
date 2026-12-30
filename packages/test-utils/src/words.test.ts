@@ -241,12 +241,6 @@ const STOPS: Record<string, Try> = {
 /** They have the same check as the type of another action */
 const SAME = ["PrintAction.type", "ResetFormAction.type"];
 
-/** Only Kradat chooses the word, and callers read it */
-const RESULTS = [
-  ...["SignatureCheck.allowedChanges", "SignatureCheck.type", "TimestampCheck.problems"],
-  ...["TimestampCheck.revocation", "TimestampCheck.trustProblem"],
-];
-
 /** The file that a call makes, without what differs each time */
 function fileOf(use: Try, word: string | undefined): string {
   // Documents and comments say when they were made, and a second can end between two of them
@@ -346,7 +340,7 @@ describe("options with words", () => {
       name => !name.includes("("),
     );
 
-    expect([...tried, ...SAME, ...RESULTS].toSorted()).toEqual(placesOfWords());
+    expect([...tried, ...SAME].toSorted()).toEqual(placesOfWords());
   });
 
   for (const [name, tries] of Object.entries(GOES_ON)) {

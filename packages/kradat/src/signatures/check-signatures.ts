@@ -70,52 +70,52 @@ export interface CheckSignaturesOptions extends Pick<LoadPdfOptions, "password">
 /** What signatures and timestamps have in common. */
 export interface TimestampCheck {
   /** Whether nothing is wrong. This does not say if the certificate can be trusted */
-  isIntact: boolean;
+  readonly isIntact: boolean;
   /**
    * Whether nothing is wrong, somebody that you trust says whose certificate it is, and nobody has
    * revoked it. With `checkRevocation` you say how to find out the last one
    */
-  isTrusted: boolean;
+  readonly isTrusted: boolean;
   /** Why the certificate cannot be trusted. Without the option `trustedCertificates`, it is always `unknown` */
-  trustProblem?: TrustProblem;
+  readonly trustProblem?: TrustProblem;
   /**
    * What the authorities say about the certificate, and about those that vouch for it. It is
    * `unknown` if they were not asked, or did not answer, and for certificates that are in `trustedCertificates`
    * themselves
    */
-  revocation: Revocation;
+  readonly revocation: Revocation;
   /** What is wrong, if anything is */
-  problems: readonly SignatureProblem[];
+  readonly problems: readonly SignatureProblem[];
   /**
    * Whose key it was made with. Anyone can make a certificate with any name, so do not rely on that
    * before `isTrusted` says so
    */
-  certificate?: Certificate;
+  readonly certificate?: Certificate;
   /** All certificates that came with it, its own first */
-  certificates: readonly Certificate[];
+  readonly certificates: readonly Certificate[];
   /** When it was made. For a signature, that is only what the computer of the signer said */
-  date?: Date;
+  readonly date?: Date;
 }
 
 export interface SignatureCheck extends TimestampCheck {
   /** `timestamp` is not from a person, but from a server that confirms the date of the document */
-  type: "signature" | "timestamp";
+  readonly type: "signature" | "timestamp";
   /** The name of the field that it is in */
-  field: string;
+  readonly field: string;
   /** The date that a server has confirmed for the signature */
-  timestamp?: TimestampCheck;
+  readonly timestamp?: TimestampCheck;
   /** Why it was signed, as the signer says */
-  reason?: string;
+  readonly reason?: string;
   /** Where it was signed, as the signer says */
-  location?: string;
+  readonly location?: string;
   /** How to reach the signer, as the signer says */
-  contact?: string;
+  readonly contact?: string;
   /** Which later changes the signature allows, if it says so */
-  allowedChanges?: AllowedChanges;
+  readonly allowedChanges?: AllowedChanges;
   /** What was changed after it. Other signatures are changes as well */
-  laterChanges: readonly LaterChange[];
+  readonly laterChanges: readonly LaterChange[];
   /** The file as it was signed, without what was added to it later */
-  signedFile: Uint8Array<ArrayBuffer>;
+  readonly signedFile: Uint8Array<ArrayBuffer>;
 }
 
 const WAYS = { online: true, offline: true };

@@ -2,12 +2,14 @@
 
 import { writeDefaultAppearance } from "../annotations/default-appearance";
 import type { PdfPage } from "../document/page";
+import type { Color } from "../graphics/color";
 import { type Box, toBox } from "../graphics/matrix";
 import type { PdfTag } from "../graphics/tags";
 import { PdfError } from "../syntax/errors";
 import { needKind, optionsOf } from "../syntax/options";
 import { PdfDict, type PdfRef, type PdfValue, toDict } from "../syntax/values";
 import { type FieldPlace, fieldSizeOf, type FieldStyle, placeOf, quaddingOf } from "./field";
+import type { FieldAlign } from "./field-text";
 import type { AnyField } from "./fields";
 import type { Form } from "./form";
 import type { FieldNode } from "./form-objects";
@@ -33,9 +35,9 @@ export interface AddFieldPlaceOptions extends Omit<FieldStyle, "font"> {
   /** In points, or `auto` to choose it so that the text fits. Defaults to that of the first place */
   fontSize?: number | "auto";
   /** The color of the text. Defaults to that of the first place */
-  color?: FieldStyle["color"];
+  color?: Color;
   /** The side that the text is at. Defaults to that of the first place */
-  align?: FieldStyle["align"];
+  align?: FieldAlign;
   /** The tag to put it in, for screen readers. Only documents with tags have that */
   tag?: PdfTag;
 }

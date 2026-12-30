@@ -41,11 +41,11 @@ export interface AddPagesFromOptions {
 
 export interface AddedPages {
   /** The copies, which are pages of this document now */
-  pages: PdfPage[];
+  readonly pages: readonly PdfPage[];
   /** Attachments that had to get another name, because there was one with theirs */
-  renamedAttachments: Renamed[];
+  readonly renamedAttachments: readonly Renamed[];
   /** Form fields that had to get another name, because there was one with theirs */
-  renamedFields: Renamed[];
+  readonly renamedFields: readonly Renamed[];
 }
 
 /** More are too many for a message */
@@ -422,7 +422,7 @@ function copyAttachments(
   names: FreeNames,
 ): AddedPages["renamedAttachments"] {
   const files = filesOf(target);
-  const renamed: AddedPages["renamedAttachments"] = [];
+  const renamed: Renamed[] = [];
 
   for (const { name, dict } of getAttachments(source)) {
     const to = names.take(name);

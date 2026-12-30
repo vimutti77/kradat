@@ -1,8 +1,9 @@
 /** Draws tables, and divides them into pages. */
 
+import type { LinkTarget } from "../annotations/target";
 import { reportValue } from "../syntax/errors";
 import { listFrom, optionsOf } from "../syntax/options";
-import type { Canvas, Place, StrokeOptions } from "./canvas";
+import type { Canvas, Place } from "./canvas";
 import type { Color } from "./color";
 import { findNoPlace, PlaceError } from "./content";
 import { acceptText } from "./draw-text";
@@ -27,18 +28,31 @@ import { checkPlace } from "./values";
 /** What a cell says. Without a text, it is empty. Numbers are as `String()` writes them */
 export type TableText = TextContent | number | bigint | null | undefined;
 
+/** How a line of a table looks. */
+export interface TableLineStyle {
+  /** The color of the line, or colors that go over into others. Defaults to that of the table */
+  stroke?: Color | Gradient;
+  /** How wide the line is, in points. Defaults to that of the table */
+  strokeWidth?: number;
+  /** Lengths of dashes and of the gaps between them, as for `drawLine()`. Without it, the line has no gaps */
+  dash?: readonly number[];
+}
+
 /**
  * A line of a table: with `true` as the table has them, with `false` none, or one with a look of its
- * own. What that leaves out is as in the table
+ * own.
  */
-export type TableLine = boolean | Pick<StrokeOptions, "stroke" | "strokeWidth" | "dash">;
+export type TableLine = boolean | TableLineStyle;
 
-/** How a cell looks, or all cells of a column, or those of the head or the foot. */
+/**
+ * How a cell looks, or all cells of a column, or those of the head or the foot. What it leaves out is as in what
+ * is around it: a cell is as its column, the head or the foot, and these are as the table.
+ */
 export interface CellStyle extends Omit<TextStyle, "link"> {
   /**
    * Where the lines of the text are. Defaults to `left`, or to `right` for text from right to left
    */
-  align?: TextOptions["align"];
+  align?: "left" | "center" | "right" | "justify";
   /** Where the text or the drawing is if the row is higher. Defaults to `top` */
   verticalAlign?: "top" | "middle" | "bottom";
   /**
@@ -61,7 +75,7 @@ export interface TableCell extends CellStyle {
   /** What it says. Without it, the cell is empty */
   text?: TableText;
   /** Where a click on the text leads to, as for `drawText()`. Without it, it is no link */
-  link?: TextStyle["link"];
+  link?: LinkTarget;
   /**
    * Draws something in the cell, such as a picture. Positions count from the corner of the cell inside of
    * its padding, and `width` is the space from there to the other side. The row gets as high as the

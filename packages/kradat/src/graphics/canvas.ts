@@ -1,4 +1,5 @@
 import type { DocumentContext } from "../document/context";
+import type { PdfLayer } from "../document/layers";
 import type { PdfRef } from "../syntax/values";
 import type { Color } from "./color";
 import type { BlendMode, ContentWriter, Resources } from "./content";
@@ -158,7 +159,7 @@ export interface DrawGroupOptions extends DrawOptions {
    */
   isolate?: boolean;
   /** The layer that it belongs to, from `addLayer()` or `getLayer()`. Without it, it can always be seen */
-  layer?: { readonly ref: PdfRef };
+  layer?: PdfLayer;
 }
 
 /** Content that is being written, and what it refers to */

@@ -58,9 +58,9 @@ export function filtersOf(dict: PdfDict): Filter[] {
 /** The data of a stream, without its filters. */
 export interface DecodedStream {
   /** The bytes */
-  data: Uint8Array;
+  readonly data: Uint8Array;
   /** The filter of an image format that is still on the data, such as `DCTDecode` */
-  imageFilter?: Filter;
+  readonly imageFilter?: Filter;
 }
 
 export interface DecodeStreamOptions {

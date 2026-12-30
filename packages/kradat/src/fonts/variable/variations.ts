@@ -11,15 +11,15 @@ import { reportValue } from "./errors";
 /** Something that can be changed in a variable font */
 export interface FontAxis {
   /** Its four letters, such as "wght" for the weight, and "wdth" for the width */
-  tag: string;
+  readonly tag: string;
   /** What people call it, such as "Weight" */
-  name: string;
+  readonly name: string;
   /** The smallest value that it can have */
-  min: number;
+  readonly min: number;
   /** The largest value that it can have */
-  max: number;
+  readonly max: number;
   /** The value of the usual look */
-  default: number;
+  readonly default: number;
 }
 
 /** Values for some of the axes of a font, such as `{ wght: 700 }` */

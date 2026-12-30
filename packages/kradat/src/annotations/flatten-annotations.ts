@@ -1,6 +1,6 @@
 import type { PdfPage } from "../document/page";
 import type { Canvas } from "../graphics/canvas";
-import { drawGroup } from "../graphics/draw-group";
+import { drawGroup, drawOnLayer } from "../graphics/draw-group";
 import type { Tag } from "../graphics/tags";
 import { PdfName } from "../syntax/values";
 import {
@@ -65,9 +65,7 @@ function draw(annotation: PdfAnnotation): boolean {
   const look = usualLook(annotation);
 
   if (look && visible) {
-    const layer = dict.ref("OC");
-
-    drawGroup(page, { layer: layer && { ref: layer }, tag: tagFor(annotation) }, look);
+    drawOnLayer(page, dict.ref("OC"), { tag: tagFor(annotation) }, look);
   }
 
   return look !== undefined;

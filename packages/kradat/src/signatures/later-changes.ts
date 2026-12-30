@@ -15,20 +15,20 @@ import { dictsIn, match, valueOf, Versions } from "./versions";
 /** Something that was changed after a signature. */
 export type LaterChange =
   /** Someone else has signed, or a server has confirmed the date of the document */
-  | { type: "signature" | "timestamp"; field: string }
+  | { readonly type: "signature" | "timestamp"; readonly field: string }
   /** A field was filled in, or looks different now */
-  | { type: "field"; field: string }
+  | { readonly type: "field"; readonly field: string }
   /** A comment or a link was added, changed or removed. The first page is 0 */
-  | { type: "comment"; page: number }
+  | { readonly type: "comment"; readonly page: number }
   /** What is on a page. Also for pages that were added, moved or removed */
-  | { type: "page"; page: number }
+  | { readonly type: "page"; readonly page: number }
   /** What the document says about itself, such as its title and when it was changed */
-  | { type: "info" }
+  | { readonly type: "info" }
   /**
    * Anything else. The entry is that of the catalog, such as `Names` for attachments and scripts.
    * It is missing if the file is damaged, so that programs can show different things
    */
-  | { type: "other"; entry?: string };
+  | { readonly type: "other"; readonly entry?: string };
 
 /** A field, or a place where it is on a page, in both versions */
 interface FieldPair {

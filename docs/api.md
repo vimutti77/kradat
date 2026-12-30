@@ -476,15 +476,15 @@ What a caller can cause is a `PdfError`. Its `code` tells the cases apart:
 
 | `code`           | What happened                                                 |
 | ---------------- | ------------------------------------------------------------- |
-| `invalid-file`   | The bytes are not a file of this kind, or too damaged to open |
+| `invalid-file`   | The bytes are not a file of this kind, or too damaged to read |
 | `password`       | The file needs a password, or that one is wrong               |
-| `unsupported`    | The file or the text needs something that Kradat cannot do    |
+| `unsupported`    | Something that Kradat, the platform or PDF files cannot do    |
 | `missing-glyph`  | The fonts do not have all letters of a text                   |
 | `invalid-use`    | The call is not possible now, or not with these arguments     |
 | `standard`       | The document does not follow a [standard](#standards)         |
 | `tags`           | A [tag](accessibility.md) is where it cannot be               |
-| `foreign-object` | An object of one document was put into another                |
-| `too-large`      | Unpacked data is larger than allowed                          |
+| `foreign-object` | Something belongs to another document, or to another page     |
+| `too-large`      | Something is larger than allowed, such as unpacked data       |
 | `network`        | A server did not answer as it should                          |
 
 A `missing-glyph` has the letters as its `text`, and so has an `unsupported` for letters that need a plugin. These two,
