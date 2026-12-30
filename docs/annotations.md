@@ -1,12 +1,15 @@
 # Links and comments
 
-Links and comments lie on top of a page, and are not a part of it: people can click on them, change them
-and remove them. PDF files call them annotations, and `getAnnotations(page)` gives those of a page.
-[Form fields](forms.md) are not among them.
+This guide shows how to add links, highlights, comments, shapes and files to a page, and how to read, change, remove and
+flatten them.
+
+Links and comments lie on top of the page, and are not part of its content. People can click on them, and change or
+remove comments. PDF files call all of them annotations, and `getAnnotations(page)` returns those of a page. [Form
+fields](forms.md) are not included.
 
 ## Add links
 
-A link leads to a web address, or to a place in the document. A text can have one, or a part of it:
+A link opens a web address, or a place in the document. A whole text can be a link, or only a part of it:
 
 ```ts try=page
 import * as k from "kradat";
@@ -16,12 +19,13 @@ const link = { url: "https://example.com" };
 k.drawText(page, { text: ["Read more on ", { text: "our site", link }, "."], x: 40, y: 700 });
 ```
 
-The link goes with the text to the next line, and into groups. A [stamp](drawing.md#watermarks-logos-and-other-stamps) has its links on each page that
-you draw it on, such as the address of your site in a letterhead. Where a [`clip`](drawing.md#groups-and-layers) or the
-edge of a stamp cuts off the text, nobody can click on it. Text in comments and form fields cannot have links.
+The link follows the text to the next line, and into groups. A [stamp](drawing.md#watermarks-logos-and-other-stamps)
+keeps its links on each page that you draw it on, such as the address of your site in a letterhead. Where a
+[`clip`](drawing.md#groups-and-layers) or the edge of a stamp cuts off the text, the link does not work either. Text in
+comments and form fields cannot have links.
 
-Links are blue and underlined, unless the part has a `color` or an `underline` of its own. `linkStyle` is for all of them:
-for those of a document, or of one text, such as a table of contents:
+Links are blue and underlined, unless that part of the text has its own `color` or `underline`. `linkStyle` changes the
+look of all links, in a document or in one text, such as a table of contents:
 
 ```ts try
 const pdf = k.createPdf({ linkStyle: { color: "#c00", underline: true } });
@@ -34,9 +38,9 @@ k.drawText(
 );
 ```
 
-With `false`, links look like the other text, and with `"auto"` as they do by default.
+With `false`, links look like the rest of the text. With `"auto"`, they have the default look.
 
-Anything else on a page can have a link too:
+Any other area of a page can be a link too:
 
 ```ts try=billPage
 import * as k from "kradat";
@@ -46,7 +50,7 @@ k.addLink(page, {
   target: { url: "https://example.com" },
 });
 
-// All text that was found leads to a place in the document
+// Turn every match into a link to a place in the document
 for (const match of k.findText(page, "INV-001")) {
   k.addLink(page, { area: match, target: { page: pdf.pages[0], y: 300 } });
 }
@@ -63,10 +67,10 @@ k.addNote(page, { x: 300, y: 40, contents: "Call them" });
 k.addTextBoxAnnotation(page, { text: "Checked", x: 40, y: 100 }, { stroke: "#c00" });
 ```
 
-The `style` of `addMarkup()` is `Highlight`, `Underline`, `StrikeOut` or `Squiggly`. `addNote()` puts a small
-sign on the page that shows its text, and `addTextBoxAnnotation()` the text itself.
+The `style` of `addMarkup()` is `Highlight`, `Underline`, `StrikeOut` or `Squiggly`. `addNote()` adds an icon that opens
+the text of the note. `addTextBoxAnnotation()` shows its text directly on the page.
 
-Lines and shapes point to something, or go around it:
+Use lines and shapes to point to something, or to circle it:
 
 ```ts try=billPage
 k.addLineAnnotation(
@@ -86,8 +90,9 @@ k.addEllipseAnnotation(
 );
 ```
 
-They have a red line if you do not give a color. `addPolygonAnnotation()` takes the corners of an area,
-`addPolyLineAnnotation()` those of a line, and `addInkAnnotation()` the points of lines that somebody drew by hand:
+Without a color, they have a red line. There are also functions for free shapes: `addPolygonAnnotation()` takes the
+corners of an area, `addPolyLineAnnotation()` takes the points of a line with several parts, and `addInkAnnotation()`
+takes the points of lines drawn by hand:
 
 ```ts try=billPage
 const corners = [
@@ -100,10 +105,11 @@ k.addPolyLineAnnotation(page, corners, { start: "Circle", end: "OpenArrow", fill
 k.addInkAnnotation(page, [corners], { stroke: "#00f", strokeWidth: 2 });
 ```
 
-A line can start and end with `OpenArrow`, `ClosedArrow`, `ROpenArrow` and `RClosedArrow` for the same the other way
-round, `Circle`, `Square`, `Diamond`, `Butt` or `Slash`. Closed ones have the color of the line inside, or that of `fill`.
+The `start` and the `end` of a line can be `OpenArrow`, `ClosedArrow`, `Circle`, `Square`, `Diamond`, `Butt` or `Slash`.
+`ROpenArrow` and `RClosedArrow` are arrows that point the other way. Closed shapes are filled with the color of the
+line, or with `fill`.
 
-A comment can also look like anything that you can [draw](drawing.md):
+A comment can also show anything that you can [draw](drawing.md), such as a rubber stamp:
 
 ```ts try=billPage
 const stamp = k.createStamp(pdf, { width: 120, height: 30 });
@@ -112,7 +118,7 @@ k.drawText(stamp, { text: "APPROVED", x: 8, y: 5 }, { fontSize: 18, color: "#080
 k.addStampAnnotation(page, { stamp, x: 400, y: 40 }, { width: 120, author: "Mali" });
 ```
 
-Files can be on a page as well, as a paper clip that people open:
+You can also attach a file to a place on the page. It appears as a paper clip that people can open:
 
 ```ts try=billPage
 k.addFileAnnotation(
@@ -122,7 +128,7 @@ k.addFileAnnotation(
 );
 ```
 
-`annotation.file` has the `name` and the `data` of it. `getAttachments()` does not give these files, but only
+`annotation.file` has the `name` and the `data` of the file. `getAttachments()` does not return these files, but only
 [those of the whole document](documents.md#attachments), although viewers such as Acrobat list both together.
 
 ## Read, change and remove
@@ -142,12 +148,15 @@ for (const annotation of k.getAnnotations(page)) {
 }
 ```
 
-A text box shows its new `contents` right away, in one look for all words. The font stays. If it does not have all of the
-letters, the text gets one that all viewers have, and there is a warning. If that does not have them either, what
-happens is [the same as for other text](drawing.md#letters-that-are-missing). To write them, remove the box, and add another
-one with a `font`. The size of the box stays as well, but one that you have just added without a `height` grows with the text.
+When you change the `contents` of a text box, it shows the new text right away:
 
-The `type` has the name that it has in PDF files. Most say what they are, but some differ from the functions that add them:
+- **Look:** all of the text gets the same look, in the font of the box.
+- **Missing letters:** if the font does not have all of the letters, Kradat uses a font that all viewers have, and gives
+  a warning. If that font does not have them either, [the same happens as with other
+  text](drawing.md#letters-that-are-missing). To write such letters, remove the box, and add a new one with a `font`.
+- **Size:** the box keeps its size. Only a box that you have just added without a `height` grows with its text.
+
+`type` is the name that PDF files use. Some of these names differ from the functions that add the annotations:
 
 | Added with                 | `type`                                              |
 | -------------------------- | --------------------------------------------------- |
@@ -158,8 +167,8 @@ The `type` has the name that it has in PDF files. Most say what they are, but so
 | `addMarkup()`              | Its `style`: `Highlight`, or `StrikeOut`, and so on |
 | `addFileAnnotation()`      | `FileAttachment`                                    |
 
-Comments can be answers to others. `annotation.replies` has the answers to one, and `annotation.replyTo` is the
-comment that one answers. `addReply()` adds an answer:
+People can reply to a comment. `annotation.replies` has the replies to a comment, and `annotation.replyTo` is the
+comment that a reply belongs to. `addReply()` adds a reply:
 
 ```ts try=billPage
 const note = k.addNote(page, { x: 300, y: 120, contents: "Is this right?" });
@@ -167,9 +176,9 @@ const note = k.addNote(page, { x: 300, y: 120, contents: "Is this right?" });
 k.addReply(note, "Yes, I have asked them", { author: "Mali" });
 ```
 
-Programs for reviews, such as Acrobat, list the answers with the comment. Nothing of them is on the page itself, and
-some viewers, such as those of browsers, do not show them. In documents with [tags](accessibility.md), they are read
-right after the comment.
+Programs for reviews, such as Acrobat, list the replies with the comment. The page itself does not show them, and some
+viewers, such as those in browsers, do not show them at all. In documents with [tags](accessibility.md), screen readers
+read them right after the comment.
 
 ## Flatten: make them a part of the page
 
@@ -177,15 +186,15 @@ right after the comment.
 const left = k.flattenAnnotations(page);
 ```
 
-After that, nobody can move or remove them. The answers to a comment go with it, and so do hidden comments. These stay as they
-are:
+After that, nobody can move or remove the comments. Their replies and hidden comments are removed.
+`flattenAnnotations()` returns the annotations that it leaves as they are:
 
-- Links and files, because nobody could open them after that. `removeAnnotation()` takes one away, and
-  `flattenAnnotation()` leaves only the paper clip of a file.
-- Comments of which nobody can say what they look like, such as a note without an icon in the file, or a text box with
-  letters that no font of the file has. You get them back, to decide what to do.
+- **Links and files**, because nobody could open them anymore. To remove one, use `removeAnnotation()`. For a file,
+  `flattenAnnotation()` keeps only the picture of the paper clip.
+- **Comments without a known look**, such as a note that has no icon in the file, or a text box with letters that no
+  font in the file has. You can decide what to do with them.
 
-`flattenPdf()` does it on all pages, and for the form as well. It gives you what is left on any of them:
+`flattenPdf()` flattens the comments on all pages, and the form as well. It returns everything that is left on any page:
 
 ```ts
 for (const { page, type, contents } of k.flattenPdf(pdf)) {

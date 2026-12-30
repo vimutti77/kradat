@@ -93,7 +93,7 @@ const pages: Page[] = [
     "reading-text",
     "Reading text",
     "Extract and find text in PDF files with TypeScript",
-    "How to extract the text of a PDF file, and find words with their positions on the page, in Bun, Node.js and browsers.",
+    "How to extract the text and the images of a PDF file, and find words with their positions on the page, in Bun, Node.js and browsers.",
   ),
   doc(
     "Guides",
@@ -107,28 +107,28 @@ const pages: Page[] = [
     "forms",
     "Forms",
     "Fill in, create and flatten PDF forms in TypeScript",
-    "How to fill in a PDF form with code, read its fields, add new ones and flatten them, in Bun, Node.js and browsers.",
+    "How to fill in a PDF form with code, read its fields, add fields and buttons, and flatten them, in Bun, Node.js and browsers.",
   ),
   doc(
     "Guides",
     "accessibility",
     "Tags for screen readers",
     "Make accessible PDF files with tags in TypeScript",
-    "How to make a PDF file that screen readers can read: tags for titles, lists, tables and links, texts for pictures, and the order of reading.",
+    "How to make a PDF file that screen readers can read: tags for headings, lists, tables and links, alternative text for pictures, reading order, and a check for PDF/UA.",
   ),
   doc(
     "Guides",
     "signatures",
     "Signatures",
     "Sign PDF files and check their signatures in TypeScript",
-    "How to sign a PDF file with a certificate from a P12 file, a cloud service or a card, add a timestamp, and check who has signed.",
+    "How to sign a PDF file with a certificate from a P12 file, a cloud service or a card, add a timestamp, and check who signed a file.",
   ),
   doc(
     "Guides",
     "pdf-a",
     "PDF/A",
     "Make PDF/A documents and Factur-X invoices in TypeScript",
-    "How to make a PDF/A file for archives with code, attach the XML of an invoice such as Factur-X, ZUGFeRD or the e-Tax invoice of Thailand, and find out what is not allowed.",
+    "How to make a PDF/A file for archives with code, attach the XML of an invoice such as Factur-X, ZUGFeRD or the e-Tax invoice of Thailand, and convert existing files.",
   ),
   doc(
     "API",
@@ -279,7 +279,7 @@ function withDetails(row: string, owner: string | undefined): string {
 
       return call
         ? cell.replace(
-            /(<a [^]*?<\/a>)|(but )?<code>(\w+)<\/code>/g,
+            /(<a [^]*?<\/a>)|(except )?<code>(\w+)<\/code>/g,
             (code: string, link: string | undefined, not: string | undefined, name: string) => {
               const details = link || not ? undefined : reference.linkForInput(call, name);
 

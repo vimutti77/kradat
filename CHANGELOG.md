@@ -443,7 +443,7 @@ signatures that can be checked for years. Four packages are new: `@kradat/standa
   are what they were: an error during development, and a box with a warning in production.
 - Wrong values for drawings, comments, pages and form fields, such as the color `#red`, an `opacity` of 2, the page size
   `A4`, or an image that is damaged, are no longer an error in production, but
-  [a warning](docs/documents.md#what-is-no-reason-to-stop), and something else takes their place. In a part of a text, that
+  [a warning](docs/documents.md#errors-in-development-and-production), and something else takes their place. In a part of a text, that
   is the look of what is around it. Throw them in `onError` if they have to stop your program.
 - A word that an option does not know, such as `align: "middle"`, is an error during development, and a warning in
   production, which goes on as without the option. Some of them did nothing, or something else, without saying so, and
@@ -476,7 +476,7 @@ Documents and pages:
   `PDF/A-2b` and `PDF/A-3b` are for files where nobody knows the letters, such as scans.
 - [Tags for screen readers](docs/accessibility.md). `createPdf({ tagged: true })` makes documents that have them, and `tag`
   and `alt` say what a drawing is. There are also tags for tables of contents and footnotes.
-- [PDF/UA](docs/accessibility.md#pdfua-check-it), the standard for documents that everyone can read. With `PDF/UA-1`,
+- [PDF/UA](docs/accessibility.md#check-a-document-for-pdfua), the standard for documents that everyone can read. With `PDF/UA-1`,
   `verifyStandards()` says what is missing, such as the label of a form field.
 - What is drawn on a file that has tags gets one too, so that screen readers find it.
   `loadPdf(file, { autoTag: false })` leaves that to you.
@@ -486,7 +486,7 @@ Documents and pages:
 - [Numbers of pages](docs/documents.md#number-the-pages) such as "iv" or "A-3", for viewers. Merged pages keep those that
   they had, or go on with the others with `continuePageLabels: true`. If you add a page, the others keep theirs, or go up
   by one with `shiftPageLabels: true`.
-- `redact()` [takes names and numbers out](docs/documents.md#black-out-names-and-numbers) of pages for good: text, lines, the
+- `redact()` [takes names and numbers out](docs/documents.md#redact-black-out-names-and-numbers) of pages for good: text, lines, the
   pixels of pictures, comments, links and form fields. With `text: "[Name]"`, it says what was there, for screen readers
   too. It also takes [what somebody has marked](docs/documents.md#let-somebody-check-it-first), such as in Acrobat, and
   covers it as the mark says.
@@ -502,7 +502,7 @@ Drawing and reading:
 - [`drawTable()`](docs/drawing.md#tables) draws tables, also over several pages, with cells over several columns and rows,
   pictures in them, a `foot` for totals, and lines for each side of a cell. Screen readers know what the cells are.
 - SVG files, with the new package `@kradat/svg`: `drawSvg(page, { svg: file, x: 40, y: 40 }, { width: 200 })`.
-- [Bold, narrow and other looks of variable fonts](docs/drawing.md#one-file-for-many-looks), such as most of Google Fonts,
+- [Bold, narrow and other looks of variable fonts](docs/drawing.md#variable-fonts), such as most of Google Fonts,
   with the new package `@kradat/variable-fonts`: `loadFont(createStaticFont(file, { wght: 700 }))`.
 - WOFF2 fonts, with the new package `@kradat/woff2`: `loadFont(readWoff2(file))`.
 - Shapes, lines and text can have [gradients](docs/drawing.md#gradients), such as `fill: { linear: ["#06c", "#0cf"] }`, or
@@ -527,15 +527,15 @@ Comments, forms and signatures:
   `addLineAnnotation()` and others.
 - Comments can have [answers](docs/annotations.md#read-change-and-remove) with `addReply()`, and `annotation.replies` has
   them. `addFileAnnotation()` puts a file on a page, and `annotation.file` reads one.
-- [Buttons in forms](docs/forms.md#a-button) that send, empty or print a form, or open a page. `readFdf()` reads on the server
+- [Buttons in forms](docs/forms.md#add-a-button) that send, empty or print a form, or open a page. `readFdf()` reads on the server
   what they send.
-- A form field can be [at several places](docs/forms.md#one-field-at-several-places), with `addFieldPlace()`, such as the name
+- A form field can be [at several places](docs/forms.md#show-one-field-in-several-places), with `addFieldPlace()`, such as the name
   of a customer on each page. With `mergeFields: true`, fields with the same name become one when documents are merged.
   Without it, they still get different names.
-- `checkSignatures()` finds out if [somebody that you trust](docs/signatures.md#find-out-who-it-was) vouches for who has
+- `checkSignatures()` finds out if [somebody that you trust](docs/signatures.md#check-who-signed) vouches for who has
   signed, with the option `trustedCertificates`. `checkRevocation` says how to find out if they have
   [revoked the certificate](docs/signatures.md#revoked-certificates), and what nobody knows is not trusted.
-- Signatures that can be [checked for years](docs/signatures.md#keep-signatures-checkable-for-years), also after the
+- Signatures that can be [checked for years](docs/signatures.md#long-term-signatures), also after the
   certificates have expired: the `level` `B-LT` or `B-LTA` for `sign()`, and `extendSignatures()` for files that are signed
   already. `addTimestamp()` confirms when a document was there.
 
@@ -563,7 +563,7 @@ Editors show the same.
 
 Documents and pages:
 
-- A file that says it is PDF/A does not say it anymore [when you change it](docs/pdf-a.md#files-that-you-have) and it cannot
+- A file that says it is PDF/A does not say it anymore [when you change it](docs/pdf-a.md#existing-files) and it cannot
   be PDF/A, such as with a password or with Helvetica. If something else is new, there is a warning that nobody has checked
   it. PDF/A-1 files are saved without `objectStreams`, which they cannot have.
 - Documents from `extractPages()` keep the `language`, and those from `mergePdfs()` do if all files have the same one, or if

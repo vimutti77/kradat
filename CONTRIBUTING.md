@@ -24,6 +24,7 @@ bun run lint:fix
 
 - [AGENTS.md](AGENTS.md) says how the code is organized and what the rules are, for people as well as for programs.
   [API-DESIGN.md](API-DESIGN.md) is about names and parameters.
+- [Writing the documentation](AGENTS.md#writing-the-documentation) has the rules for texts that users read.
 - Every bug gets a test that fails without the fix.
 - What changes for users changes in `docs/` and [CHANGELOG.md](CHANGELOG.md) too. The tests run all examples of the
   documentation.
