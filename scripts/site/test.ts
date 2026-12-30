@@ -83,12 +83,36 @@ async function tryAll(pages: string[]): Promise<{ count: number; problems: strin
     }
   };
 
+  /**
+   * The text that people change lies on the colored one. The lines of the colored one were once higher, so that people
+   * saw their cursor and what they selected in another line.
+   */
+  const checkLayers = (example: Element, name: string) => {
+    const input = example.querySelector("textarea")!;
+    const colored = example.querySelector<HTMLElement>(".editor pre")!;
+
+    // Only as large as their text
+    input.style.cssText = "padding: 0; width: 0; min-width: 0; height: 0";
+    colored.style.cssText = "padding: 0; width: max-content; align-self: start";
+
+    const { width, height } = colored.getBoundingClientRect();
+    const sizes = `${input.scrollWidth} × ${input.scrollHeight} and ${width} × ${height}`;
+    // Browsers round the size of the input
+    const isSame =
+      Math.abs(input.scrollWidth - width) < 2 && Math.abs(input.scrollHeight - height) < 2;
+
+    input.style.cssText = "";
+    colored.style.cssText = "";
+    check(isSame, `${name}: the text and its colors have different sizes, ${sizes}`);
+  };
+
   /** One after the other, as people do it */
   const runPage = async (address: string) => {
     for (const example of await openPage(address)) {
       const { input, run, status, problem, files, log } = partsOf(example);
       const name = `${address}: ${input.value.split("\n", 1)[0]}`;
 
+      checkLayers(example, name);
       count++;
       run.click();
       await until(() => status() === "" || problem() !== undefined, name);
