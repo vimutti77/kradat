@@ -17,12 +17,13 @@ leave out what they do not use.
   | Before                                                      | Now                                                                           |
   | ----------------------------------------------------------- | ----------------------------------------------------------------------------- |
   | `import { readP12, sign } from "@kradat/sign"`              | `import { loadP12, sign } from "kradat"`, or `k.loadP12(file)`, `k.sign(pdf)` |
-  | `import { verifyStandards } from "@kradat/standards"`       | `import { verifyStandards } from "kradat"`, or `k.verifyStandards(pdf)`       |
+  | `import { verifyStandards } from "@kradat/standards"`       | `import { setTargetStandards } from "kradat"`. See below                      |
   | `import { drawSvg } from "@kradat/svg"`                     | `import { drawSvg } from "kradat"`, or `k.drawSvg(page)`                      |
   | `import { createStaticFont } from "@kradat/variable-fonts"` | `import { extractStaticFont } from "kradat"`, or `k.extractStaticFont(file)`  |
   | `import { readWoff2 } from "@kradat/woff2"`                 | `import { decompressWoff2 } from "kradat"`, or `k.decompressWoff2(file)`      |
 
-- Some functions have a new name, which says better what they give. All others are called as before:
+- Some functions have a new name, which says better what they give. All others are called as before, except for
+  `verifyStandards()`:
 
   | Before                             | Now                            | Why                                                                             |
   | ---------------------------------- | ------------------------------ | ------------------------------------------------------------------------------- |
@@ -33,6 +34,23 @@ leave out what they do not use.
   | `setFieldLook()`                   | `setFieldStamp()`              | It shows a stamp. `setFieldStyle()` is for the text                             |
   | `addListField()`, `getListField()` | `addListBox()`, `getListBox()` | That is what others call it. The types are `PdfListBox` and `AddListBoxOptions` |
   | The type `PdfPushButton`           | `PdfButton`                    | It is what `getButton()` gives                                                  |
+
+- `verifyStandards()` is `setTargetStandards()`, which you can call at any time, and not only when everything is drawn.
+  `savePdf()` does the rest, and `pdf.standards` tells after that which standards the document follows:
+
+  ```ts
+  // Before
+  const passed = verifyStandards(pdf, ["PDF/A-3u"]);
+  const bytes = savePdf(pdf);
+
+  // Now
+  setTargetStandards(pdf, ["PDF/A-3u"]);
+
+  const bytes = savePdf(pdf);
+  const passed = pdf.standards;
+  ```
+
+  A standard that the document does not follow yet stays the target. It was forgotten before, until the next call.
 
 - `kradat/internal` is gone. It was only for these packages.
 

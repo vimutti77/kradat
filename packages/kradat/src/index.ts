@@ -290,10 +290,10 @@ export { type CertifiedKey, createSigner, type Signer } from "./signatures/signe
 export type { TimestampSource } from "./signatures/timestamp";
 export type { TrustProblem } from "./signatures/trust";
 export {
+  setTargetStandards,
+  type SetTargetStandardsOptions,
   type StandardList,
-  verifyStandards,
-  type VerifyStandardsOptions,
-} from "./standards/verify-standards";
+} from "./standards/target-standards";
 export { drawSvg, type DrawSvgOptions, type PlacedSvg } from "./svg/draw-svg";
 export { loadSvg, type Svg } from "./svg/svg-file";
 export { PdfError, type PdfErrorCode, type PdfErrorOptions } from "./syntax/errors";

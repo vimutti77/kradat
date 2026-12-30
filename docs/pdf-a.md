@@ -10,30 +10,34 @@ import * as k from "kradat";
 
 const pdf = k.createPdf();
 
+k.setTargetStandards(pdf, ["PDF/A-3u"], { title: "Invoice 42" });
 k.drawText(k.addPage(pdf), { text: "Invoice 42", x: 40, y: 40 }, { font: k.loadFont(fontFile) });
-k.verifyStandards(pdf, ["PDF/A-3u"], { title: "Invoice 42" });
 
 const bytes = k.savePdf(pdf);
 ```
 
-Call `verifyStandards()` when everything is drawn. It adds what the standard asks for. If there is something in the
-document that it does not allow, that is a `PdfError` with the code `standard`. Its message lists what that is, and on
-which page.
+It does not matter if you call `setTargetStandards()` before or after you draw. `savePdf()` adds what the standard asks for.
+If there is something in the document that it does not allow, that is a `PdfError` with the code `standard`. Its message
+lists what that is, and on which page.
 
 In production, that [is no reason to stop](documents.md#what-is-no-reason-to-stop): there is a warning in the console, and
 you can save a file that everyone can open, but that **does not say that it is PDF/A**. Otherwise, an archive or a tax
-office would be the first to notice. The result tells you:
+office would be the first to notice. `pdf.standards` tells you after you have saved:
 
 ```ts
 const pdf = k.loadPdf(file, { onError: error => console.log(error.message) });
-const passed = k.verifyStandards(pdf, ["PDF/A-3u"]);
 
-if (!passed.includes("PDF/A-3u")) {
+k.setTargetStandards(pdf, ["PDF/A-3u"]);
+
+const bytes = k.savePdf(pdf);
+
+if (!pdf.standards.includes("PDF/A-3u")) {
   console.log("This invoice is not for the archive");
 }
 ```
 
-What you draw after that can break a rule, too. So `savePdf()` looks again, and the file never says too much.
+The target belongs to the document, and is looked at each time that you save. `mergePdfs()` and `extractPages()` make another
+document, so set it there.
 
 There are six that you can choose:
 
@@ -121,18 +125,18 @@ k.setXmpProperties(pdf, {
 });
 ```
 
-Kradat does not make the XML, and does not check it. Call `verifyStandards(pdf, ["PDF/A-3u"])` for these documents, too.
+Kradat does not make the XML, and does not check it. Call `setTargetStandards(pdf, ["PDF/A-3u"])` for these documents, too.
 
 ## Sign one
 
-Call `verifyStandards()` first, and then [sign](signatures.md). The signed file is PDF/A as well.
+Call `setTargetStandards()` first, and then [sign](signatures.md). The signed file is PDF/A as well.
 
 ## Files that you have
 
 `pdf.standards` is what a file says about itself. That can be any of them, such as `PDF/A-1b`, and does not mean that it is
 true.
 
-`verifyStandards()` puts right what nobody sees in the file, and lists the rest. If a font is missing in the file, the
+With `setTargetStandards()`, `savePdf()` puts right what nobody sees in the file, and lists the rest. If a font is missing in the file, the
 program that the file comes from has to make it anew.
 
 ```ts
@@ -142,13 +146,13 @@ const pdf = k.loadPdf(contractFile, {
 
 console.log(pdf.standards);
 
-k.verifyStandards(pdf, ["PDF/A-2u"]);
+k.setTargetStandards(pdf, ["PDF/A-2u"]);
 k.savePdf(pdf, { incremental: false });
 ```
 
-If a file should no longer say anything, use an empty list: `verifyStandards(pdf, [])`.
+If a file should no longer say anything, use an empty list: `setTargetStandards(pdf, [])`.
 
-When you change a file that says it is PDF/A, and do not call `verifyStandards()`, `savePdf()` does what it can without the
+When you change a file that says it is PDF/A, and do not call `setTargetStandards()`, `savePdf()` does what it can without the
 rules:
 
 - With a password, or with text in a font that is not in the file, it cannot be PDF/A anymore. So it does not say that

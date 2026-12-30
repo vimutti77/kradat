@@ -172,6 +172,36 @@ describe("info", () => {
     ).toEqual(["DocumentType", "Version"]);
   });
 
+  // They came to the end each time, so a signed file got new metadata although it says the same
+  it("stays in its order if a property is set again", () => {
+    const pdf = createPdf();
+    const setFor = (name: string, value = "1"): void =>
+      setXmpProperties(pdf, {
+        namespace: `urn:${name}`,
+        prefix: name,
+        description: name,
+        values: { Kind: value },
+      });
+
+    setFor("a");
+    setFor("b");
+
+    const before = xmpOf(pdf);
+
+    setFor("a");
+    expect(xmpOf(pdf)).toBe(before);
+    setFor("a", "2");
+    expect(xmpOf(pdf)).toBe(before.replace(">1</a:Kind>", ">2</a:Kind>"));
+
+    // Damaged files can have it twice, and only one is left
+    const twice = before.replace(/<a:Kind.*?<\/a:Kind>/, all => all + all);
+
+    pdf.catalog.stream("Metadata")!.setData(new TextEncoder().encode(twice));
+    expect(xmpOf(pdf)).not.toBe(before);
+    setFor("a");
+    expect(xmpOf(pdf)).toBe(before);
+  });
+
   it("finds the properties of a standard whatever their prefix is", () => {
     const pdf = withXmp();
 

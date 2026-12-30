@@ -10,7 +10,6 @@ import type { PdfDocument } from "./document";
 import type { PdfInfo } from "./info";
 import { getXmpProperties } from "./info-entries";
 import type { PageEntry } from "./page-tree";
-import { isUpdated } from "./save";
 import type { PropertySet, XmpProperty } from "./xmp";
 
 /** The kinds of PDF/A that Kradat can make */
@@ -63,54 +62,31 @@ export function claimedStandards(info: PdfInfo): string[] {
 }
 
 /**
- * Say in the file which standards it follows: those that `check` finds nothing against. `savePdf()`
- * asks it again, because the document can change until then. This is for `verifyStandards()`,
- * which knows the rules.
- *
- * @returns Those that it says now
+ * Have `savePdf()` say in the file which of these standards it follows: those that `check` finds nothing
+ * against. This is for `setTargetStandards()`, which knows the rules.
  */
-export function claimStandards(
+export function checkOnSave(
   pdf: PdfDocument,
   standards: readonly PdfStandard[],
   check: StandardCheck,
-): PdfStandard[] {
-  pdf.context.settle();
-  // Otherwise nobody would look at pages that a damaged file has, but does not list
-  pdf.list.tree.repair();
-  pdf.followStandards = undefined;
+): void {
+  pdf.followStandards = ({ incremental = false }) => {
+    // Otherwise nobody would look at pages that a damaged file has, but does not list
+    pdf.list.tree.repair();
 
-  const passed = checkStandards(
-    pdf,
-    standards,
-    check,
-    isUpdated(pdf),
-    "\nIt does not say that it is",
-  );
+    const passed = checkStandards(pdf, standards, check, incremental);
 
-  if (passed.length > 0) {
-    pdf.followStandards = ({ incremental = false }) => {
-      const outcome = "\nThe file was saved, but does not say that it is";
-      const isFollowed = checkStandards(pdf, passed, check, incremental, outcome).length > 0;
-
-      // PDF/A-2 and 3 are based on this version. Files that say 2.0 seldom use anything of it
-      return { version: isFollowed ? "1.7" : undefined };
-    };
-  }
-
-  return [...passed];
+    // PDF/A-2 and 3 are based on this version. Files that say 2.0 seldom use anything of it
+    return { version: passed.length > 0 ? "1.7" : undefined };
+  };
 }
 
-/**
- * Look which standards the document follows, and say that in its metadata.
- *
- * @param outcome What it means for the file if there are others
- */
+/** Look which standards the document follows, and say that in its metadata. */
 function checkStandards(
   pdf: PdfDocument,
   standards: readonly PdfStandard[],
   check: StandardCheck,
   incremental: boolean,
-  outcome: string,
 ): PdfStandard[] {
   const { context, info, catalog, list } = pdf;
   const document: CheckedDocument = {
@@ -140,7 +116,7 @@ function checkStandards(
   if (broken.length > 0) {
     const error = standardError(broken);
 
-    context.report(error, [error.message], outcome);
+    context.report(error, [error.message], "\nThe file was saved, but does not say that it is");
   }
 
   // Others would trust a file that says it, although it is not true
@@ -201,10 +177,12 @@ function writeClaim(info: PdfInfo, standards: readonly PdfStandard[]): void {
   info.changeXmp(xmp => {
     xmp.set(PART, part ? [part] : undefined);
     xmp.set(LEVEL, level ? [level.toUpperCase()] : undefined);
-    xmp.removeAll(ACCESS.namespace);
 
     if (standards.includes("PDF/UA-1")) {
+      xmp.removeAll(ACCESS.namespace, ["part"]);
       xmp.setAll({ ...ACCESS, values: { part: "1" } });
+    } else {
+      xmp.removeAll(ACCESS.namespace);
     }
   });
 }

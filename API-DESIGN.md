@@ -37,6 +37,8 @@ Take the first that fits:
 - Names are a verb and a noun, because there is no `page.` in front that would explain them. Only words that say
   everything stay alone, such as `sign` and `redact`, and the units `mm` and `inch`.
 - There is one way to do a thing. No method next to a function, and no second name.
+- Nobody has to remember to call a function last. What can only be known when everything is drawn is set at any time, and
+  `savePdf()` does it, as for `setTargetStandards()`. What was reached is a property, such as `pdf.standards`.
 - Nothing is global: no `extend()`, and importing something changes nothing.
 - Functions are synchronous, unless they have to wait for the network or Web Crypto.
 

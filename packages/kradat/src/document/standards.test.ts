@@ -1,4 +1,4 @@
-/** What documents know about standards without `verifyStandards()`, which has their rules. */
+/** What documents know about standards without `setTargetStandards()`, which has their rules. */
 
 import { bytesOf } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
@@ -10,7 +10,7 @@ import type { LoadPdfOptions } from "./load";
 import { loadPdf } from "./load";
 import { addPage } from "./pages";
 import { savePdf } from "./save";
-import { claimStandards } from "./standards";
+import { checkOnSave } from "./standards";
 
 /** A file that says it is PDF/A */
 const archive = (options: LoadPdfOptions = {}): PdfDocument => {
@@ -43,30 +43,33 @@ describe("standards", () => {
     const strict = archive();
     const pdf = archive({ onError: () => undefined });
     const seen: string[] = [];
-    const claimFor = (document: PdfDocument): string[] =>
-      claimStandards(document, ["PDF/A-3u", "PDF/UA-1", "PDF/UA-1"], (_, standard) => {
+    const saveFor = (document: PdfDocument): Uint8Array => {
+      checkOnSave(document, ["PDF/A-3u", "PDF/UA-1", "PDF/UA-1"], (_, standard) => {
         seen.push(standard);
 
         return standard === "PDF/UA-1" ? ["Page 1: it is wrong"] : [];
       });
 
-    expect(() => claimFor(strict)).toThrow(
+      return savePdf(document);
+    };
+
+    expect(() => saveFor(strict)).toThrow(
       "The document cannot be PDF/UA-1:\n- Page 1: it is wrong",
     );
     // Nothing of it was done
     expect(strict.standards).toEqual(["PDF/A-1b"]);
     seen.length = 0;
-    expect(claimFor(pdf)).toEqual(["PDF/A-3u"]);
-    expect(loadPdf(savePdf(pdf)).standards).toEqual(["PDF/A-3u"]);
-    // When it is saved, only those count that the file says
-    expect(seen).toEqual(["PDF/A-3u", "PDF/UA-1", "PDF/A-3u"]);
+    expect(loadPdf(saveFor(pdf)).standards).toEqual(["PDF/A-3u"]);
+    expect(pdf.standards).toEqual(["PDF/A-3u"]);
+    // Each of them once
+    expect(seen).toEqual(["PDF/A-3u", "PDF/UA-1"]);
   });
 
   it("add nothing to documents that follow none", () => {
     const pdf = createPdf();
 
     addPage(pdf);
-    claimStandards(pdf, [], () => []);
+    checkOnSave(pdf, [], () => []);
 
     const { catalog } = loadPdf(savePdf(pdf));
 

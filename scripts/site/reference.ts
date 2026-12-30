@@ -192,12 +192,12 @@ export const referencePages: ReferencePage[] = [
   },
   {
     id: "standards",
-    order: ["verifyStandards"],
+    order: ["setTargetStandards"],
     name: "Standards",
     files: ["kradat/standards/"],
-    title: "verifyStandards: make PDF/A and PDF/UA documents",
+    title: "setTargetStandards: make PDF/A and PDF/UA documents",
     description:
-      "The function verifyStandards(), with types and options: make PDF/A and PDF/UA files, and find out what they do not allow.",
+      "The function setTargetStandards(), with types and options: make PDF/A and PDF/UA files, and find out what they do not allow.",
     intro:
       "Documents that follow PDF/A or PDF/UA. Guides: [PDF/A](../docs/pdf-a.md) and [Tags for screen readers](../docs/accessibility.md)",
   },

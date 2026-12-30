@@ -145,8 +145,24 @@ export class Xmp {
     return undefined;
   }
 
-  /** Set the values of a property, or remove it. */
+  /**
+   * Set the values of a property, or remove it. It stays in its place, so that nothing changes in the file if the
+   * values are the same.
+   */
   set({ name, kind, namespace }: XmpProperty, values: string[] | undefined): void {
+    const [prefix] = name.split(":");
+    const items = values?.map(value =>
+      element("rdf:li", kind === "Alt" ? { "xml:lang": "x-default" } : {}, [value]),
+    );
+    // With its own namespaces, so that it means the same wherever it stands
+    let added =
+      items &&
+      element(
+        name,
+        { [`xmlns:${prefix}`]: namespace ?? NAMESPACES[prefix] },
+        kind === "text" ? values! : [element(`rdf:${kind}`, { "xmlns:rdf": RDF }, items)],
+      );
+
     for (const { node, scope } of this.descriptions()) {
       for (const key of [...node.attributes.keys()]) {
         if (isNamed(key, scope, name, namespace)) {
@@ -154,28 +170,26 @@ export class Xmp {
         }
       }
 
-      node.children = node.children.filter(
-        child =>
-          typeof child === "string" || !isNamed(child.name, scopeOf(child, scope), name, namespace),
-      );
+      node.children = node.children.flatMap(child => {
+        if (
+          typeof child === "string" ||
+          !isNamed(child.name, scopeOf(child, scope), name, namespace)
+        ) {
+          return [child];
+        }
+
+        // Damaged files can have it several times
+        const next = added ? [added] : [];
+
+        added = undefined;
+
+        return next;
+      });
     }
 
-    if (values === undefined) {
-      return;
+    if (added) {
+      this.add(added);
     }
-
-    const [prefix] = name.split(":");
-    const items = values.map(value =>
-      element("rdf:li", kind === "Alt" ? { "xml:lang": "x-default" } : {}, [value]),
-    );
-    // With its own namespaces, so that it means the same wherever it stands
-    this.add(
-      element(
-        name,
-        { [`xmlns:${prefix}`]: namespace ?? NAMESPACES[prefix] },
-        kind === "text" ? values : [element(`rdf:${kind}`, { "xmlns:rdf": RDF }, items)],
-      ),
-    );
   }
 
   /** All properties of a namespace. */
@@ -203,11 +217,15 @@ export class Xmp {
     return found;
   }
 
-  /** Remove all properties of a namespace, and what the file says about them. */
-  removeAll(namespace: string): void {
-    const names = Object.keys(this.getAll(namespace));
+  /**
+   * Remove all properties of a namespace, and what the file says about them.
+   *
+   * @param kept Names of those that stay
+   */
+  removeAll(namespace: string, kept: readonly string[] = []): void {
+    const names = Object.keys(this.getAll(namespace)).filter(name => !kept.includes(name));
 
-    if (names.length > 0) {
+    if (names.length > 0 && kept.length === 0) {
       const list = this.schemas();
 
       list.children = list.children.filter(
@@ -312,11 +330,13 @@ export class Xmp {
     schema.attributes.set("xmlns:rdf", RDF);
 
     const list = this.schemas();
+    const isOld = (item: XmlElement | string) =>
+      typeof item !== "string" && describes(item, namespace);
+    const at = list.children.findIndex(isOld);
 
-    list.children = list.children.filter(
-      item => typeof item === "string" || !describes(item, namespace),
-    );
-    list.children.push(schema);
+    // In its place, as in `set()`
+    list.children = list.children.filter(item => !isOld(item));
+    list.children.splice(at === -1 ? list.children.length : at, 0, schema);
   }
 
   /** The list of what the file says about its properties. A file can have only one */
