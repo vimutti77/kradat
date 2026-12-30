@@ -5,16 +5,18 @@
 ## Fill in a form
 
 ```ts try=formFile
-const pdf = loadPdf(formFile);
+import * as k from "kradat";
 
-fillForm(pdf, {
+const pdf = k.loadPdf(formFile);
+
+k.fillForm(pdf, {
   "customer.name": "Mali",
   "customer.type": "Company",
   delivery: "post",
   agree: true,
 });
 
-const bytes = savePdf(pdf);
+const bytes = k.savePdf(pdf);
 ```
 
 A text or an option can also be a number, and `undefined` or `null` clears a field.
@@ -24,7 +26,7 @@ If the form does not have a name or a value, you get an error that says which on
 ## See what a form has
 
 ```ts try=formFile
-for (const field of getFields(loadPdf(formFile))) {
+for (const field of k.getFields(k.loadPdf(formFile))) {
   console.log(field.name, field.type, field.label, field.value, field.places);
 }
 ```
@@ -50,8 +52,8 @@ If a field has options, you can also give the text that people see, such as "Jap
 such field.
 
 ```ts try=formFile
-const pdf = loadPdf(formFile);
-const type = getDropdown(pdf, "customer.type");
+const pdf = k.loadPdf(formFile);
+const type = k.getDropdown(pdf, "customer.type");
 
 console.log(type.options.map(({ label }) => label));
 type.value = type.options[0].value;
@@ -64,12 +66,12 @@ Each field has a font in the form, and many of them have only Latin letters. Say
 others, before you fill it in. [Fonts](drawing.md#fonts) shows how to load one.
 
 ```ts
-const pdf = loadPdf(formFile);
-const name = getTextField(pdf, "customer.name");
+const pdf = k.loadPdf(formFile);
+const name = k.getTextField(pdf, "customer.name");
 
-setFormFonts(pdf, [font]);
+k.setFormFonts(pdf, [font]);
 name.value = "Νίκος Παπαδόπουλος";
-setFieldStyle(name, { size: 10, color: "#003366", align: "right" });
+k.setFieldStyle(name, { size: 10, color: "#003366", align: "right" });
 ```
 
 If no font has a letter, [the same happens as in drawings](drawing.md#letters-that-are-missing): an error during
@@ -82,25 +84,25 @@ Fields begin on the left, so give those for Arabic and Hebrew the style `align: 
 
 ```ts
 // People can type every letter of the font, so the document needs all of it
-const font = loadFont(fontFile, { subset: false });
+const font = k.loadFont(fontFile, { subset: false });
 const place = { page, x: 40, width: 200, height: 22 };
 
-addTextField(
+k.addTextField(
   pdf,
   { ...place, name: "customer.name", y: 40 },
   { font, stroke: "#888", label: "Name of the customer" },
 );
-addTextField(
+k.addTextField(
   pdf,
   { ...place, name: "customer.address", y: 70, height: 60 },
   { font, fill: "#eef", multiline: true },
 );
-addTextField(
+k.addTextField(
   pdf,
   { ...place, name: "taxId", y: 140 },
   { font, maxLength: 13, comb: true, value: "0105536000001" },
 );
-addDropdown(
+k.addDropdown(
   pdf,
   {
     ...place,
@@ -113,8 +115,12 @@ addDropdown(
   },
   { font, value: "JP" },
 );
-addCheckbox(pdf, { name: "agree", page, x: 40, y: 200, width: 14, height: 14 }, { stroke: "#888" });
-addRadioGroup(
+k.addCheckbox(
+  pdf,
+  { name: "agree", page, x: 40, y: 200, width: 14, height: 14 },
+  { stroke: "#888" },
+);
+k.addRadioGroup(
   pdf,
   {
     name: "delivery",
@@ -138,15 +144,15 @@ addRadioGroup(
 A name that is on each page of a contract has to be typed only once:
 
 ```ts
-const customer = addTextField(
+const customer = k.addTextField(
   pdf,
   { name: "customer", page, x: 40, y: 310, width: 200, height: 22 },
   { stroke: "#888", label: "Name of the customer" },
 );
-const next = addPage(pdf);
+const next = k.addPage(pdf);
 
-addFieldPlace(customer, { page: next, x: 40, y: 40, width: 200, height: 22 });
-addFieldPlace(customer, { page: next, x: 40, y: 80, width: 120, height: 14 }, { size: 9 });
+k.addFieldPlace(customer, { page: next, x: 40, y: 40, width: 200, height: 22 });
+k.addFieldPlace(customer, { page: next, x: 40, y: 80, width: 120, height: 14 }, { size: 9 });
 
 customer.value = "Mali"; // At all three places
 ```
@@ -162,15 +168,15 @@ customer.value = "Mali"; // At all three places
 signature by hand:
 
 ```ts try=page,logo
-const field = addSignatureField(
+const field = k.addSignatureField(
   pdf,
   { name: "manager", page },
   { x: 40, y: 280, width: 160, height: 50 },
 );
-const look = createStamp(pdf, { width: 160, height: 50 });
+const look = k.createStamp(pdf, { width: 160, height: 50 });
 
-drawImage(look, { image: logo, x: 0, y: 0 }, { height: 50 });
-setFieldLook(field, look);
+k.drawImage(look, { image: logo, x: 0, y: 0 }, { height: 50 });
+k.setFieldLook(field, look);
 ```
 
 ### A button
@@ -178,7 +184,7 @@ setFieldLook(field, look);
 ```ts try=page
 const place = { page, y: 350, width: 90, height: 24 };
 
-addButton(
+k.addButton(
   pdf,
   { ...place, name: "send", x: 40 },
   {
@@ -188,12 +194,12 @@ addButton(
     action: { type: "SubmitForm", url: "https://example.com/form" },
   },
 );
-addButton(
+k.addButton(
   pdf,
   { ...place, name: "reset", x: 140 },
   { text: "Start over", stroke: "#1a5fb4", action: { type: "ResetForm" } },
 );
-addButton(
+k.addButton(
   pdf,
   { ...place, name: "print", x: 240 },
   { text: "Print", stroke: "#1a5fb4", action: { type: "Print" }, print: false },
@@ -220,10 +226,10 @@ The button sends a POST request with the names and values in the format FDF. `re
 `fillForm()` takes them:
 
 ```ts
-const values = readFdf(await request.arrayBuffer());
-const pdf = loadPdf(formFile);
+const values = k.readFdf(await request.arrayBuffer());
+const pdf = k.loadPdf(formFile);
 
-fillForm(pdf, values);
+k.fillForm(pdf, values);
 ```
 
 As with all forms on the web, anybody can send anything. So check the values before you use them, also those of fields
@@ -241,10 +247,10 @@ that are `readOnly`.
 ## Flatten: make them a part of the page
 
 ```ts try=formFile
-const pdf = loadPdf(formFile);
+const pdf = k.loadPdf(formFile);
 
-fillForm(pdf, { "customer.name": "Mali" });
-flattenForm(pdf);
+k.fillForm(pdf, { "customer.name": "Mali" });
+k.flattenForm(pdf);
 ```
 
 After that, nobody can change what is filled in. `flattenField(pdf, field)` does it for one field, and

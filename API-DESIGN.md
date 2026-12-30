@@ -40,8 +40,9 @@ Take the first that fits:
 - Nothing is global: no `extend()`, and importing something changes nothing.
 - Functions are synchronous, unless they have to wait for the network or Web Crypto.
 
-The documentation also shows `import * as pdf from "kradat"`: editors suggest all functions after `pdf.` then, and
-bundlers leave out as much as with names.
+All examples write `import * as k from "kradat"`, and `k.drawText(…)`: editors suggest all functions after `k.` then, and
+bundlers leave out as much as with names. The name is `k` because `pdf` is what examples call a document. What comes from
+other packages is imported by name, such as `sign`. Texts, tables and error messages have the names alone: `drawText()`.
 
 ## Parameters and options
 

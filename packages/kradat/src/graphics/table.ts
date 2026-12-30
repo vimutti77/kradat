@@ -278,7 +278,7 @@ class RowStack {
  * `height`.
  *
  * @example
- * drawTable(page, { rows: [["Tea", 2.5], ["Cake", 4]], x: 40, y: 40 }, { head: [["", "Price"]] });
+ * k.drawTable(page, { rows: [["Tea", 2.5], ["Cake", 4]], x: 40, y: 40 }, { head: [["", "Price"]] });
  */
 export function drawTable(
   canvas: Canvas,

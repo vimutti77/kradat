@@ -15,19 +15,23 @@ With Bun, it is `bun add kradat`. You need Bun, or Node.js 22 or later.
 Save this as `bill.mjs`:
 
 ```ts try
-import { addPage, createPdf, drawText, savePdf } from "kradat";
+import * as k from "kradat";
 import { writeFileSync } from "node:fs";
 
-const pdf = createPdf();
-const page = addPage(pdf);
+const pdf = k.createPdf();
+const page = k.addPage(pdf);
 
-drawText(page, { text: "Water bill", x: 40, y: 40 }, { font: "Helvetica-Bold", size: 24 });
-drawText(page, { text: "Please pay $12.50 by January 31.", x: 40, y: 80 });
+k.drawText(page, { text: "Water bill", x: 40, y: 40 }, { font: "Helvetica-Bold", size: 24 });
+k.drawText(page, { text: "Please pay $12.50 by January 31.", x: 40, y: 80 });
 
-writeFileSync("bill.pdf", savePdf(pdf));
+writeFileSync("bill.pdf", k.savePdf(pdf));
 ```
 
 Run it with `node bill.mjs` or `bun bill.mjs`, and open `bill.pdf`.
+
+`k` has all that Kradat can do: type `k.`, and your editor suggests it. Tools that make one file of your app leave out
+what you do not use, just as with `import { drawText } from "kradat"`, which works as well. The guides call the functions
+`drawText()`, without the `k.`.
 
 `x` and `y` say where the top left corner of the text is, counted from the top left corner of the page. They are in
 points, and 72 of them are an inch.
@@ -37,14 +41,14 @@ points, and 72 of them are an inch.
 This opens the bill, writes on it, and saves it under another name. Save it as `pay.mjs`, and run it in the same way:
 
 ```ts try
-import { drawText, loadPdf, savePdf } from "kradat";
+import * as k from "kradat";
 import { readFileSync, writeFileSync } from "node:fs";
 
-const pdf = loadPdf(readFileSync("bill.pdf"));
+const pdf = k.loadPdf(readFileSync("bill.pdf"));
 
-drawText(pdf.pages[0], { text: "Paid", x: 40, y: 110 }, { size: 24, color: "#0a5" });
+k.drawText(pdf.pages[0], { text: "Paid", x: 40, y: 110 }, { size: 24, color: "#0a5" });
 
-writeFileSync("paid.pdf", savePdf(pdf));
+writeFileSync("paid.pdf", k.savePdf(pdf));
 ```
 
 It works with your own files too: put one next to `pay.mjs`, and write its name instead of `bill.pdf`.
@@ -54,15 +58,15 @@ It works with your own files too: put one next to `pay.mjs`, and write its name 
 A web page cannot write files, but people can download them. Only the end is different:
 
 ```ts
-import { addPage, createPdf, drawText, savePdf } from "kradat";
+import * as k from "kradat";
 
-const pdf = createPdf();
+const pdf = k.createPdf();
 
-drawText(addPage(pdf), { text: "Water bill", x: 40, y: 40 }, { size: 24 });
+k.drawText(k.addPage(pdf), { text: "Water bill", x: 40, y: 40 }, { size: 24 });
 
 const link = document.createElement("a");
 
-link.href = URL.createObjectURL(new Blob([savePdf(pdf)], { type: "application/pdf" }));
+link.href = URL.createObjectURL(new Blob([k.savePdf(pdf)], { type: "application/pdf" }));
 link.download = "bill.pdf";
 link.click();
 ```

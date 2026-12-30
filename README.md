@@ -14,7 +14,8 @@ in Bun, Node.js and browsers.
   readers expect it, also in Chinese, Japanese and Thai, which have no spaces between words. Hebrew and Arabic
   go from right to left. Arabic, Khmer and the scripts of India take
   [a plugin](https://vimutti77.github.io/kradat/guides/drawing.html#languages).
-- **No dependencies.** `npm install` gets one package.
+- **Small, and no dependencies.** `npm install kradat` gets one package, and your app loads only the functions that it uses.
+  Signatures, PDF/A, SVG files and a few others are [packages of their own](#packages).
 
 ## Install
 
@@ -36,23 +37,25 @@ Kradat takes the bytes of a file and gives bytes back.
 ### Create a document
 
 ```ts try=logo
-import { addPage, createPdf, drawImage, drawText, savePdf } from "kradat";
+import * as k from "kradat";
 
-const pdf = createPdf();
-const page = addPage(pdf, { size: "a4" });
+const pdf = k.createPdf();
+const page = k.addPage(pdf, { size: "a4" });
 
-drawImage(page, { image: logo, x: 40, y: 40 }, { height: 40 });
-drawText(page, { text: "Invoice", x: 40, y: 110 }, { font: "Helvetica-Bold", size: 24 });
+k.drawImage(page, { image: logo, x: 40, y: 40 }, { height: 40 });
+k.drawText(page, { text: "Invoice", x: 40, y: 110 }, { font: "Helvetica-Bold", size: 24 });
 
 // With a width, lines end between words
-drawText(
+k.drawText(
   page,
   { text: "Thank you for your order. Please pay within 30 days.", x: 40, y: 150 },
   { width: 200 },
 );
 
-const bytes = savePdf(pdf);
+const bytes = k.savePdf(pdf);
 ```
+
+Your editor suggests all functions after `k.`. `import { drawText } from "kradat"` works as well.
 
 For other letters than Latin ones,
 [load a font](https://vimutti77.github.io/kradat/guides/drawing.html#font-files). A longer example is
@@ -63,42 +66,42 @@ For other letters than Latin ones,
 ### Change a file, such as to add page numbers
 
 ```ts try=file
-const pdf = loadPdf(file);
+const pdf = k.loadPdf(file);
 
 for (const [index, page] of pdf.pages.entries()) {
-  drawText(
+  k.drawText(
     page,
     { text: `Page ${index + 1} of ${pdf.pages.length}`, x: page.width / 2, y: page.height - 30 },
     { align: "center" },
   );
 }
 
-const bytes = savePdf(pdf);
+const bytes = k.savePdf(pdf);
 ```
 
 ### Merge files
 
 ```ts try=file,otherFile
-const bytes = savePdf(mergePdfs([file, otherFile]));
+const bytes = k.savePdf(k.mergePdfs([file, otherFile]));
 ```
 
 ### Fill in a form
 
 ```ts try=formFile
-const pdf = loadPdf(formFile);
+const pdf = k.loadPdf(formFile);
 
-fillForm(pdf, { "customer.name": "Mali", delivery: "post", agree: true });
+k.fillForm(pdf, { "customer.name": "Mali", delivery: "post", agree: true });
 
-const bytes = savePdf(pdf);
+const bytes = k.savePdf(pdf);
 ```
 
 ### Read the text
 
 ```ts try=file
-import { loadPdf, readText } from "kradat";
+import * as k from "kradat";
 
-for (const page of loadPdf(file).pages) {
-  console.log(readText(page).text);
+for (const page of k.loadPdf(file).pages) {
+  console.log(k.readText(page).text);
 }
 ```
 
@@ -169,6 +172,8 @@ Guides:
 - [Tags for screen readers](https://vimutti77.github.io/kradat/guides/accessibility.html): say what is a title, a list or a table, and check it with PDF/UA
 - [Signatures](https://vimutti77.github.io/kradat/guides/signatures.html): sign with a certificate, and check who has signed
 - [PDF/A](https://vimutti77.github.io/kradat/guides/pdf-a.html): documents to keep, and invoices for people and computers
+
+### Packages
 
 | Package                                                             | What it is for                 |
 | ------------------------------------------------------------------- | ------------------------------ |

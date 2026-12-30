@@ -9,12 +9,12 @@ npm install kradat @kradat/woff2
 
 ```ts
 import { readWoff2 } from "@kradat/woff2";
-import { addPage, createPdf, drawText, loadFont } from "kradat";
+import * as k from "kradat";
 
-const pdf = createPdf();
-const font = loadFont(readWoff2(woff2File));
+const pdf = k.createPdf();
+const font = k.loadFont(readWoff2(woff2File));
 
-drawText(addPage(pdf), { text: "Invoice", x: 40, y: 40 }, { font });
+k.drawText(k.addPage(pdf), { text: "Invoice", x: 40, y: 40 }, { font });
 ```
 
 - `readWoff2()` takes the bytes of the file, and gives those of a TTF or OTF file. If there are several fonts in it,

@@ -15,7 +15,7 @@ signatures that can be checked for years. Four packages are new: `@kradat/standa
 - All packages need Node.js 22 or later. Node.js 20 has not had any security fixes since April 2026.
 - All methods are functions, which you import from `kradat`. Bundlers leave out those that an app does not use, so an app
   that only writes text loads 117 KB with gzip, and not the 227 KB of all of it. What was in front of the dot comes first:
-  `pdf.addPagesFrom(other)` is `addPagesFrom(pdf, other)`. With `import * as pdf from "kradat"`, editors still suggest all
+  `pdf.addPagesFrom(other)` is `addPagesFrom(pdf, other)`. With `import * as k from "kradat"`, editors still suggest all
   of them after the dot. Properties are what they were, such as `page.rotation = 90`. These have a new name as well:
 
   | Before                                                               | Now                                                                                                                    |

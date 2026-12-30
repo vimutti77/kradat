@@ -49,7 +49,7 @@ export function layoutText(
  * What does not fit into `height` is in `rest` of the result.
  *
  * @example
- * drawText(page, { text: "Hello", x: 40, y: 40 }, { size: 24, width: 300 });
+ * k.drawText(page, { text: "Hello", x: 40, y: 40 }, { size: 24, width: 300 });
  */
 export function drawText(canvas: Canvas, text: PlacedText, options?: DrawTextOptions): TextLayout;
 /** Draw text that is laid out already. It has a size and fonts, so these are no options here. */

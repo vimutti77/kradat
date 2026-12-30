@@ -106,7 +106,7 @@ export interface PageMove {
  * page to another, such as a table.
  *
  * @example
- * movePage(pdf, { page: pdf.pages[3], to: 0 });
+ * k.movePage(pdf, { page: pdf.pages[3], to: 0 });
  */
 export function movePage(pdf: PdfDocument, move: PageMove): void {
   const { page, to } = move;

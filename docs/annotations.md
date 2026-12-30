@@ -9,9 +9,11 @@ and remove them. PDF files call them annotations, and `getAnnotations(page)` giv
 A link leads to a web address, or to a place in the document. A text can have one, or a part of it:
 
 ```ts try=page
+import * as k from "kradat";
+
 const link = { url: "https://example.com" };
 
-drawText(page, { text: ["Read more on ", { text: "our site", link }, "."], x: 40, y: 700 });
+k.drawText(page, { text: ["Read more on ", { text: "our site", link }, "."], x: 40, y: 700 });
 ```
 
 The link goes with the text to the next line, and into groups. A [stamp](drawing.md#watermarks-logos-and-other-stamps) has its links on each page that
@@ -22,10 +24,10 @@ Links are blue and underlined, unless the part has a `color` or an `underline` o
 for those of a document, or of one text, such as a table of contents:
 
 ```ts try
-const pdf = createPdf({ linkStyle: { color: "#c00", underline: true } });
-const [contents, chapter] = [addPage(pdf), addPage(pdf)];
+const pdf = k.createPdf({ linkStyle: { color: "#c00", underline: true } });
+const [contents, chapter] = [k.addPage(pdf), k.addPage(pdf)];
 
-drawText(
+k.drawText(
   contents,
   { text: [{ text: "1  Introduction", link: { page: chapter } }], x: 40, y: 40 },
   { linkStyle: false },
@@ -37,28 +39,28 @@ With `false`, links look like the other text, and with `"auto"` as they do by de
 Anything else on a page can have a link too:
 
 ```ts try=billPage
-import { addLink, findText } from "kradat";
+import * as k from "kradat";
 
-addLink(page, {
+k.addLink(page, {
   area: { x: 40, y: 40, width: 100, height: 20 },
   target: { url: "https://example.com" },
 });
 
 // All text that was found leads to a place in the document
-for (const match of findText(page, "INV-001")) {
-  addLink(page, { area: match, target: { page: pdf.pages[0], y: 300 } });
+for (const match of k.findText(page, "INV-001")) {
+  k.addLink(page, { area: match, target: { page: pdf.pages[0], y: 300 } });
 }
 ```
 
 ## Highlight and comment
 
 ```ts try=billPage
-const [match] = findText(page, "Water bill");
+const [match] = k.findText(page, "Water bill");
 
-addMarkup(page, match, { contents: "Is this right?", author: "Mali" });
-addMarkup(page, match, { style: "Underline", color: "#00f" });
-addNote(page, { x: 300, y: 40, contents: "Call them" });
-addTextBoxAnnotation(page, { text: "Checked", x: 40, y: 100 }, { stroke: "#c00" });
+k.addMarkup(page, match, { contents: "Is this right?", author: "Mali" });
+k.addMarkup(page, match, { style: "Underline", color: "#00f" });
+k.addNote(page, { x: 300, y: 40, contents: "Call them" });
+k.addTextBoxAnnotation(page, { text: "Checked", x: 40, y: 100 }, { stroke: "#c00" });
 ```
 
 The `style` of `addMarkup()` is `Highlight`, `Underline`, `StrikeOut` or `Squiggly`. `addNote()` puts a small
@@ -67,13 +69,17 @@ sign on the page that shows its text, and `addTextBoxAnnotation()` the text itse
 Lines and shapes point to something, or go around it:
 
 ```ts try=billPage
-addLineAnnotation(page, { from: { x: 200, y: 90 }, to: { x: 260, y: 60 } }, { end: "ClosedArrow" });
-addRectangleAnnotation(
+k.addLineAnnotation(
+  page,
+  { from: { x: 200, y: 90 }, to: { x: 260, y: 60 } },
+  { end: "ClosedArrow" },
+);
+k.addRectangleAnnotation(
   page,
   { x: 260, y: 40, width: 80, height: 24 },
   { strokeWidth: 2, contents: "Too much?" },
 );
-addEllipseAnnotation(
+k.addEllipseAnnotation(
   page,
   { x: 100, y: 200, radius: 20 },
   { stroke: "#06c", fill: "#cdf", opacity: 0.5 },
@@ -90,8 +96,8 @@ const corners = [
   { x: 140, y: 120 },
 ];
 
-addPolyLineAnnotation(page, corners, { start: "Circle", end: "OpenArrow", fill: "#fff" });
-addInkAnnotation(page, [corners], { stroke: "#00f", strokeWidth: 2 });
+k.addPolyLineAnnotation(page, corners, { start: "Circle", end: "OpenArrow", fill: "#fff" });
+k.addInkAnnotation(page, [corners], { stroke: "#00f", strokeWidth: 2 });
 ```
 
 A line can start and end with `OpenArrow`, `ClosedArrow`, `ROpenArrow` and `RClosedArrow` for the same the other way
@@ -100,16 +106,16 @@ round, `Circle`, `Square`, `Diamond`, `Butt` or `Slash`. Closed ones have the co
 A comment can also look like anything that you can [draw](drawing.md):
 
 ```ts try=billPage
-const stamp = createStamp(pdf, { width: 120, height: 30 });
+const stamp = k.createStamp(pdf, { width: 120, height: 30 });
 
-drawText(stamp, { text: "APPROVED", x: 8, y: 5 }, { size: 18, color: "#080" });
-addStampAnnotation(page, { stamp, x: 400, y: 40 }, { width: 120, author: "Mali" });
+k.drawText(stamp, { text: "APPROVED", x: 8, y: 5 }, { size: 18, color: "#080" });
+k.addStampAnnotation(page, { stamp, x: 400, y: 40 }, { width: 120, author: "Mali" });
 ```
 
 Files can be on a page as well, as a paper clip that people open:
 
 ```ts try=billPage
-addFileAnnotation(
+k.addFileAnnotation(
   page,
   { name: "prices.csv", data: new TextEncoder().encode("Tea,20"), x: 300, y: 80 },
   { mimeType: "text/csv", contents: "The prices of last year" },
@@ -122,16 +128,16 @@ addFileAnnotation(
 ## Read, change and remove
 
 ```ts
-const text = readText(page);
+const text = k.readText(page);
 
-for (const annotation of getAnnotations(page)) {
+for (const annotation of k.getAnnotations(page)) {
   console.log(annotation.type, annotation.author, annotation.contents, annotation.box);
 
   if (annotation.type === "Highlight") {
-    console.log(getTextIn(text, annotation));
+    console.log(k.getTextIn(text, annotation));
     annotation.contents = "Done";
   } else {
-    removeAnnotation(annotation.page, annotation);
+    k.removeAnnotation(annotation.page, annotation);
   }
 }
 ```
@@ -151,9 +157,9 @@ Comments can be answers to others. `annotation.replies` has the answers to one, 
 comment that one answers. `addReply()` adds an answer:
 
 ```ts try=billPage
-const note = addNote(page, { x: 300, y: 120, contents: "Is this right?" });
+const note = k.addNote(page, { x: 300, y: 120, contents: "Is this right?" });
 
-addReply(note, "Yes, I have asked them", { author: "Mali" });
+k.addReply(note, "Yes, I have asked them", { author: "Mali" });
 ```
 
 Programs for reviews, such as Acrobat, list the answers with the comment. Nothing of them is on the page itself, and
@@ -163,7 +169,7 @@ right after the comment.
 ## Flatten: make them a part of the page
 
 ```ts
-const left = flattenAnnotations(page);
+const left = k.flattenAnnotations(page);
 ```
 
 After that, nobody can move or remove them. The answers to a comment go with it. These stay as they are:
@@ -176,7 +182,7 @@ After that, nobody can move or remove them. The answers to a comment go with it.
 `flattenPdf()` does it on all pages, and for the form as well. It gives you what is left on any of them:
 
 ```ts
-for (const { page, type, contents } of flattenPdf(pdf)) {
+for (const { page, type, contents } of k.flattenPdf(pdf)) {
   console.log(pdf.pages.indexOf(page) + 1, type, contents);
 }
 ```

@@ -9,7 +9,7 @@ import type { PdfDocument } from "./document";
  * the `permissions` that it gives. It is an error, also in production, if that protects nothing.
  *
  * @example
- * protectPdf(pdf, { userPassword: "to open it", permissions: { print: false } });
+ * k.protectPdf(pdf, { userPassword: "to open it", permissions: { print: false } });
  */
 export function protectPdf(pdf: PdfDocument, options: ProtectPdfOptions = {}): void {
   options = strictOptionsOf(options);

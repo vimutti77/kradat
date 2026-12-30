@@ -29,7 +29,7 @@ export const NO_RADIUS = "An ellipse needs a radius, or both radiusX and radiusY
  * @param box Where it is, and how large
  *
  * @example
- * drawRectangle(page, { x: 40, y: 40, width: 200, height: 80 }, { fill: "#eee" });
+ * k.drawRectangle(page, { x: 40, y: 40, width: 200, height: 80 }, { fill: "#eee" });
  */
 export function drawRectangle(canvas: Canvas, box: Box, options: DrawRectangleOptions = {}): void {
   const { radius, ...look } = optionsOf(options, canvas.context);
@@ -63,7 +63,7 @@ interface EllipseRadius {
  * @param ellipse Its middle, and its `radius`, or its `radiusX` and `radiusY`
  *
  * @example
- * drawEllipse(page, { x: 100, y: 100, radius: 40 }, { fill: "#eee" });
+ * k.drawEllipse(page, { x: 100, y: 100, radius: 40 }, { fill: "#eee" });
  */
 export function drawEllipse(canvas: Canvas, ellipse: Ellipse, options: ShapeOptions = {}): void {
   options = optionsOf(options, canvas.context);
@@ -87,7 +87,7 @@ export function drawEllipse(canvas: Canvas, ellipse: Ellipse, options: ShapeOpti
  * Draw a line from one point to another.
  *
  * @example
- * drawLine(page, { from: { x: 40, y: 90 }, to: { x: 240, y: 90 } }, { stroke: "#999" });
+ * k.drawLine(page, { from: { x: 40, y: 90 }, to: { x: 240, y: 90 } }, { stroke: "#999" });
  */
 export function drawLine(canvas: Canvas, line: Line, options: DrawLineOptions = {}): void {
   options = optionsOf(options, canvas.context);

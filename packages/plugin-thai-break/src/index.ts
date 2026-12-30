@@ -16,7 +16,7 @@ export interface ThaiBreakOptions {
  * Let lines end between the words that thai-break knows, instead of those of the platform.
  *
  * @example
- * const pdf = createPdf({ plugins: [thaiBreak({ words: ["บางน้ำเปรี้ยว"] })] });
+ * const pdf = k.createPdf({ plugins: [thaiBreak({ words: ["บางน้ำเปรี้ยว"] })] });
  */
 export function thaiBreak({ words = [] }: ThaiBreakOptions = {}): PdfPlugin {
   // Without TypeScript, it can be anything, and a text would be a list of its letters

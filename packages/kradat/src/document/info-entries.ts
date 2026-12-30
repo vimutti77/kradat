@@ -27,7 +27,7 @@ export interface InfoEntry {
  * Set any entry of the information about a document.
  *
  * @example
- * setInfoEntry(pdf, { name: "Department", value: "Sales" });
+ * k.setInfoEntry(pdf, { name: "Department", value: "Sales" });
  */
 export function setInfoEntry(pdf: PdfDocument, entry: InfoEntry): void {
   const { name, value } = entry;

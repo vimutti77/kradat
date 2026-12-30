@@ -193,7 +193,8 @@ function samples(): Record<string, unknown> {
   protectPdf(other, { userPassword: "secret" });
 
   return {
-    ...kradat,
+    // Only like this, so that all examples have the same way to import it
+    k: kradat,
     harfbuzz,
     thaiBreak,
     verifyStandards,

@@ -70,7 +70,7 @@ const MARGIN = 0.15;
  * @param areas What `findText()` gives, or boxes that say on which `page` they are
  *
  * @example
- * redact(pdf, findText(pdf, /\d{3}-\d{2}-\d{4}/));
+ * k.redact(pdf, k.findText(pdf, /\d{3}-\d{2}-\d{4}/));
  */
 export function redact(
   pdf: PdfDocument,
@@ -84,7 +84,7 @@ export function redact(
  * @param area A box, or what `findText()` gives for this page, or several of them
  *
  * @example
- * redact(page, { x: 400, y: 40, width: 150, height: 60 });
+ * k.redact(page, { x: 400, y: 40, width: 150, height: 60 });
  */
 export function redact(
   page: PdfPage,

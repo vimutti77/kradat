@@ -9,14 +9,14 @@ npm install kradat @kradat/variable-fonts
 
 ```ts
 import { createStaticFont } from "@kradat/variable-fonts";
-import { addPage, createPdf, drawText, loadFont } from "kradat";
+import * as k from "kradat";
 
-const pdf = createPdf();
-const regular = loadFont(createStaticFont(variableFontFile, { wght: 400 }));
-const bold = loadFont(createStaticFont(variableFontFile, { wght: 700 }));
+const pdf = k.createPdf();
+const regular = k.loadFont(createStaticFont(variableFontFile, { wght: 400 }));
+const bold = k.loadFont(createStaticFont(variableFontFile, { wght: 700 }));
 
-drawText(
-  addPage(pdf),
+k.drawText(
+  k.addPage(pdf),
   { text: [{ text: "Total: ", font: bold }, "120.00"], x: 40, y: 40 },
   { font: regular },
 );
