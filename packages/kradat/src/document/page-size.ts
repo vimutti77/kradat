@@ -1,8 +1,8 @@
 /** Sizes of paper, in points: 1/72 of an inch. */
 
-import { PdfError } from "../syntax/errors";
+import { type Reporter, reportValue, wordOf } from "../syntax/errors";
 
-const PAGE_SIZES = {
+export const PAGE_SIZES = {
   a0: [2383.94, 3370.39],
   a1: [1683.78, 2383.94],
   a2: [1190.55, 1683.78],
@@ -23,16 +23,38 @@ export type PageSizeName = keyof typeof PAGE_SIZES;
 /** The size of a page: a name, or its width and height in points. */
 export type PageSize = PageSizeName | { width: number; height: number };
 
-export function sizeOf(size: PageSize, landscape = false): { width: number; height: number } {
-  const [width, height] = typeof size === "string" ? PAGE_SIZES[size] : [size.width, size.height];
+const INSTEAD = ". It has the size a4 instead";
 
-  if (!(width > 0 && height > 0)) {
-    throw new PdfError("invalid-use", `A page cannot be ${width} × ${height}`);
-  }
+/** The size of a new page: a4 if nobody said anything else that can be. */
+export function sizeOf(
+  size: PageSize | undefined,
+  landscape: boolean | undefined,
+  reporter: Reporter,
+): { width: number; height: number } {
+  const [width, height] = numbersOf(size, reporter);
 
   return landscape
     ? { width: Math.max(width, height), height: Math.min(width, height) }
     : { width, height };
+}
+
+function numbersOf(
+  size: PageSize | undefined,
+  reporter: Reporter,
+): readonly [width: number, height: number] {
+  if (typeof size !== "object" || size === null) {
+    return PAGE_SIZES[wordOf(PAGE_SIZES, size, "size of a page", reporter, INSTEAD) ?? "a4"];
+  }
+
+  const { width, height } = size;
+
+  if (width > 0 && height > 0 && width < Infinity && height < Infinity) {
+    return [width, height];
+  }
+
+  reportValue(reporter, `A page cannot be ${width} × ${height}`, INSTEAD);
+
+  return PAGE_SIZES.a4;
 }
 
 /**

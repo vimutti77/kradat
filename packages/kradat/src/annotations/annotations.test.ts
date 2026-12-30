@@ -1020,6 +1020,8 @@ describe("shapes that do not say how they look", () => {
       "0 -1 1 0 60 40 cm",
     );
     expect(drawn(`${LINE}/LE[/Circle/Unknown]`)).toContain("13 50 m");
+    // Every object of JavaScript has something with this name
+    expect(drawn(`${LINE}/LE[/Circle/constructor]`)).toContain("13 50 m");
   });
 
   it("may have more color than there is", () => {

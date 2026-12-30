@@ -2,7 +2,7 @@
 
 import { ascii, randomBytes, sameBytes } from "./bytes";
 import { decryptCbc, encryptCbc, md5, sha256, sha384, sha512 } from "./crypto";
-import { PdfError } from "./errors";
+import { needWord, PdfError, type Words } from "./errors";
 import { encodeText } from "./text-string";
 import { isName, PdfDict, PdfName, PdfStream, PdfString, type PdfValue } from "./values";
 
@@ -43,6 +43,8 @@ const PERMISSION_BITS: ReadonlyArray<readonly [keyof Permissions, bit: number]> 
   ["printHighQuality", 1 << 11],
 ];
 
+const REVISIONS = { "aes-256": 6, "aes-128": 4, "rc4-128": 3 } satisfies Words<EncryptionAlgorithm>;
+
 export interface EncryptOptions {
   /** Needed to open the document. Without it, everyone can, with the permissions below */
   userPassword?: string;
@@ -56,6 +58,28 @@ export interface EncryptOptions {
    * Leave the metadata readable for search engines, which `rc4-128` cannot do. Defaults to false
    */
   plainMetadata?: boolean;
+}
+
+/**
+ * What a document allows, as a number. Something that is not known has to stop: it would be allowed,
+ * and whoever protects a document would not know.
+ */
+function writePermissions(permissions: Permissions = {}): number {
+  const known = Object.fromEntries(PERMISSION_BITS);
+  // Bits that have no meaning have to be 1, except for the first two
+  let bits = -4;
+
+  for (const [name, isAllowed] of Object.entries(permissions)) {
+    const bit = known[needWord(known, name, "name of a permission")];
+
+    if (isAllowed === false) {
+      bits &= ~bit;
+    } else if (isAllowed !== true && isAllowed !== undefined) {
+      throw new PdfError("invalid-use", `The permission "${name}" is either true or false`);
+    }
+  }
+
+  return bits;
 }
 
 /** Fills passwords up to 32 bytes (Algorithm 2) */
@@ -349,22 +373,21 @@ export class Security {
 
   /** Protect a document. */
   static create(options: EncryptOptions, id: Uint8Array): Security {
-    const { algorithm = "aes-256", plainMetadata = false } = options;
-    const revision = { "aes-256": 6, "aes-128": 4, "rc4-128": 3 }[algorithm];
+    const { plainMetadata = false } = options;
+    // Nobody could open the document, or everyone could
+    const algorithm = needWord(
+      REVISIONS,
+      options.algorithm ?? "aes-256",
+      "algorithm of a protected document",
+    );
+    const revision = REVISIONS[algorithm];
     const [user] = passwordBytes(options.userPassword ?? "", revision);
     const [owner] =
       options.ownerPassword === undefined
         ? [randomBytes(32)]
         : passwordBytes(options.ownerPassword, revision);
 
-    // Bits that have no meaning have to be 1, except for the first two
-    let permissions = -4;
-
-    for (const [name, bit] of PERMISSION_BITS) {
-      if (options.permissions?.[name] === false) {
-        permissions &= ~bit;
-      }
-    }
+    const permissions = writePermissions(options.permissions);
 
     const dict = new PdfDict({
       Filter: PdfName.of("Standard"),

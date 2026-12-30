@@ -10,6 +10,7 @@ import {
   reportError,
   reportWarning,
 } from "kradat";
+import { fitOf } from "kradat/internal";
 
 import { Painter } from "./draw";
 import { loadSvg, Svg } from "./svg-file";
@@ -44,7 +45,7 @@ export function drawSvg(
   file: Svg | string | Uint8Array | ArrayBuffer,
   { font, fonts = {}, color = "#000", ...placement }: SvgOptions,
 ): Box {
-  const { x, y, rotate, opacity, blend, alt, fit = "contain" } = placement;
+  const { x, y, rotate, opacity, blend, alt } = placement;
   const svg = file instanceof Svg ? file : load(canvas, file);
 
   if (!svg) {
@@ -55,6 +56,7 @@ export function drawSvg(
   }
 
   const leftOut = new Map<string, string>();
+  const fit = fitOf(canvas, placement.fit);
   const ratio = svg.width / svg.height;
   const width = placement.width ?? (placement.height ?? svg.height) * ratio;
   const height = placement.height ?? width / ratio;

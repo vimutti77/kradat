@@ -4,6 +4,7 @@
  * It has the matchers the tests use, and no others: add one here when a test needs it.
  */
 
+import { mock } from "node:test";
 import { isDeepStrictEqual } from "node:util";
 
 export {
@@ -15,6 +16,15 @@ export {
   it,
   test,
 } from "node:test";
+
+/** Stops the clock at a time. Without one, it goes on as usual */
+export function setSystemTime(now?: Date): void {
+  mock.timers.reset();
+
+  if (now) {
+    mock.timers.enable({ apis: ["Date"], now });
+  }
+}
 
 type Check = (...args: any[]) => boolean;
 

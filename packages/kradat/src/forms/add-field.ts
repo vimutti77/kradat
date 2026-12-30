@@ -1,11 +1,11 @@
 import { writeDefaultAppearance } from "../annotations/default-appearance";
 import type { PdfDocument } from "../document/document";
-import { getStandardFont } from "../fonts/font";
+import { type Font, fontsFrom, getStandardFont } from "../fonts/font";
 import { PdfError } from "../syntax/errors";
 import { type DictEntries, PdfDict, PdfName, PdfString } from "../syntax/values";
 import { writeAction } from "./button-action";
 import type { PdfDropdown, PdfListField } from "./choice-fields";
-import { fieldSizeOf, type FieldStyle, type FieldValue, fontsOf } from "./field";
+import { fieldSizeOf, type FieldStyle, type FieldValue, quaddingOf } from "./field";
 import { setValue, toField } from "./fields";
 import { type Form, formOf } from "./form";
 import { chainOf } from "./form-objects";
@@ -18,6 +18,7 @@ import {
   getSignatureField,
   getTextField,
 } from "./get-fields";
+import { markStyleOf } from "./marks";
 import {
   addTo,
   type ButtonOptions,
@@ -72,7 +73,8 @@ export function addTextField(
  * @param name What the field is called in the values of the form, such as `address.city`
  */
 export function addCheckbox(pdf: PdfDocument, name: string, options: CheckboxOptions): PdfCheckbox {
-  const { value = false, mark = "check" } = options;
+  const { value = false } = options;
+  const mark = markStyleOf(options.mark, pdf.context) ?? "check";
 
   add(pdf, name, options, value, {
     positions: [options],
@@ -93,7 +95,8 @@ export function addRadioGroup(
   name: string,
   options: RadioGroupOptions,
 ): PdfRadioGroup {
-  const { value, mark = "circle" } = options;
+  const { value } = options;
+  const mark = markStyleOf(options.mark, pdf.context) ?? "circle";
   const values = options.options.map(option => option.value);
 
   if (new Set(values).size !== values.length || values.length === 0) {
@@ -218,7 +221,12 @@ function add(
   checkName(form, name);
   positions.forEach(place => checkPosition(form, place, isEmpty));
 
+  // Before anything is added, because all of this can be a reason to stop
   const widgets = positions.map(place => newWidget(place, options, mark));
+  const fonts = isEmpty ? [] : fontsFrom(options.font, context);
+  // The sign of a button is a letter of this font
+  const [first = getStandardFont("Helvetica")] = mark ? [getStandardFont("ZapfDingbats")] : fonts;
+  const text = isEmpty ? {} : textEntries(form, first, options);
   // Buttons that belong together are below their field. Others are the field themselves
   const dict = isGroup ? new PdfDict() : widgets[0];
   const above = objects.parentFor(parts.slice(0, -1));
@@ -226,8 +234,7 @@ function add(
 
   for (const [key, entry] of Object.entries({
     ...entries,
-    // The sign of a button is a letter of this font
-    ...(!isEmpty && textEntries(form, mark ? { ...options, font: "ZapfDingbats" } : options)),
+    ...text,
     T: PdfString.ofText(parts[parts.length - 1]),
     TU: options.label === undefined ? undefined : PdfString.ofText(options.label),
     Ff: flagsOf({ readOnly: options.readOnly, required: options.required, ...flags }),
@@ -262,7 +269,7 @@ function add(
   }
 
   try {
-    field.useFonts(fontsOf(options));
+    field.useFonts(fonts);
 
     if (field.type === "button") {
       field.text = String(value);
@@ -277,17 +284,16 @@ function add(
   }
 }
 
-function textEntries({ objects }: Form, style: FieldStyle): DictEntries {
-  const { size = "auto", color = "#000", align } = style;
+function textEntries({ objects }: Form, font: Font, style: FieldStyle): DictEntries {
+  const { size, color = "#000", align } = style;
   const { context } = objects;
-  const [first = getStandardFont("Helvetica")] = fontsOf(style);
 
   return {
     DA: writeDefaultAppearance(
-      { font: objects.nameOfFont(first), size: fieldSizeOf(size, context), color },
+      { font: objects.nameOfFont(font), size: fieldSizeOf(size, context), color },
       context,
     ),
-    Q: { left: undefined, center: 1, right: 2 }[align ?? "left"],
+    Q: quaddingOf(align, context) || undefined,
   };
 }
 

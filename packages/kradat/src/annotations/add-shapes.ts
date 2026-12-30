@@ -5,12 +5,12 @@ import { drawGroup } from "../graphics/draw-group";
 import { NO_RADIUS } from "../graphics/draw-shapes";
 import { type Box, boxAround, Matrix, type Point } from "../graphics/matrix";
 import { strokeOf } from "../graphics/values";
-import { PdfError } from "../syntax/errors";
+import { PdfError, wordOf } from "../syntax/errors";
 import { type DictEntries, PdfDict, PdfName } from "../syntax/values";
 import { addComment, type AnnotationOptions, numbersOf } from "./add-annotation";
 import { PdfAnnotation } from "./annotation";
 import { markupColor } from "./markup";
-import { scaleOf, shapeOf } from "./shapes";
+import { LINE_ENDS, scaleOf, shapeOf } from "./shapes";
 
 /** What is at an end of a line. The names are those of PDF files (ISO 32000-1, table 176). */
 export type LineEnd =
@@ -181,9 +181,11 @@ function addOpenLine(
   page: PdfPage,
   type: "Line" | "PolyLine",
   points: readonly Point[] | PdfError,
-  { start, end, fill, ...options }: PolyLineAnnotationOptions,
+  { fill, ...options }: PolyLineAnnotationOptions,
 ): PdfAnnotation {
   const { stroke = LINE_COLOR } = options;
+  const start = wordOf(LINE_ENDS, options.start, "start of a line", page.context);
+  const end = wordOf(LINE_ENDS, options.end, "end of a line", page.context);
   const hasEnds = start !== undefined || end !== undefined;
 
   return addShape(

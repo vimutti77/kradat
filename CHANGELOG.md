@@ -47,9 +47,20 @@ still change, and this says what you have to change then.
 - **To change:** `blend` and the `fit` of links and bookmarks have the names of PDF files as well: `Multiply` instead of
   `multiply`, `ColorDodge` instead of `color-dodge`, `Fit` instead of `page`, and `FitH` instead of `width`. The `fit` of
   images stays as it is.
-- **To change:** wrong values for drawings and comments, such as the color `#red`, an `opacity` of 2, or an image that is
-  damaged, are no longer an error in production, but [a warning](docs/documents.md#what-is-no-reason-to-stop), and
-  something else takes their place. Throw them in `onError` if they have to stop your program.
+- **To change:** wrong values for drawings, comments, pages and form fields, such as the color `#red`, an `opacity` of 2,
+  the page size `A4`, or an image that is damaged, are no longer an error in production, but
+  [a warning](docs/documents.md#what-is-no-reason-to-stop), and something else takes their place. Throw them in
+  `onError` if they have to stop your program.
+- **To change:** a word that an option does not know, such as `align: "middle"`, is an error during development, and a
+  warning in production, which goes on as without the option. Some of them did nothing, or something else, without
+  saying so, and others stopped your program.
+- **To change:** `redact()` with a place that is none, such as with `NaN` as its `x`, is an error in production too, and
+  removes nothing. Before, there was only a warning, and what should be gone was still in the file.
+- **To change:** `protectPdf()` does not take `permissions` or an `algorithm` that it does not know. Before, a wrong
+  spelling such as `printing: false` allowed what you wanted to forbid.
+- **To change:** `getAttachment()` and `removeAttachment()` take the `name` that the attachment has. Some programs keep
+  files under another one, so that Kradat did not find them, or `addAttachment()` replaced a file with another name.
+  Attachments that get a new name because two merged documents have the same one now show it in viewers, too.
 - New: [PDF/A](docs/pdf-a.md), for documents that are kept for years, and for invoices with XML such as Factur-X. The
   new package `@kradat/standards` makes them with `verifyStandards(pdf, ["PDF/A-3u"])`, and says what is not allowed.
 - New: [PDF/UA](docs/accessibility.md#pdfua-check-it), the standard for documents that everyone can read. With `PDF/UA-1`,

@@ -17,7 +17,7 @@ import { decoration, LEFT_OUT, newTarget, paint } from "./paint";
 import { PathWriter } from "./path";
 import { isPattern, type Pattern, patternDict } from "./pattern";
 import { setColor, setStroke } from "./stroke";
-import { strokeOf } from "./values";
+import { fillRuleOf, strokeOf } from "./values";
 
 export const NO_RADIUS = "An ellipse needs a radius, or both radiusX and radiusY";
 
@@ -122,8 +122,8 @@ function drawShape(
   const { context } = canvas;
   const { gradients } = context;
   const options = given.stroke ? strokeOf(given, context) : given;
-  const { strokeWidth, fillRule } = options;
-  const evenOdd = fillRule === "evenodd" ? "*" : "";
+  const { strokeWidth } = options;
+  const evenOdd = fillRuleOf(options.fillRule, "fillRule", context) === "evenodd" ? "*" : "";
   // Colors come before the outline, and a gradient has to know where that is
   const placeIn = (color: Color | Gradient | undefined, line = 0) =>
     color && isGradient(color) ? gradients.place(color, grow(boxOf(outline), line)) : color;

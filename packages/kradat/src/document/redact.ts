@@ -7,7 +7,7 @@ import type { Color } from "../graphics/color";
 import { drawPath } from "../graphics/draw-shapes";
 import { boxFromArray, Matrix, type Point } from "../graphics/matrix";
 import { Region } from "../graphics/region";
-import { reportValue } from "../syntax/errors";
+import { PdfError } from "../syntax/errors";
 import { PdfDict, PdfStream, toDict } from "../syntax/values";
 import { type Area, type Quad, quadsOf } from "../text/page-text";
 import { type AreaChanges, AreaEditor } from "./edit-area";
@@ -33,6 +33,9 @@ const MARGIN = 0.15;
  * Remove everything in some parts of pages, and cover them: text, also if nobody can see it, lines,
  * and the pixels of images, with the comments, links and form fields there. Nobody can find it in the
  * file after that. It does not look at the title, bookmarks and attachments.
+ *
+ * An area without a place, such as with `NaN`, is always an error, and nothing is removed then: otherwise
+ * the file could have something that everyone believes is gone.
  *
  * @param areas What `findText()` gives, or boxes that say on which `page` they are
  *
@@ -61,26 +64,30 @@ export function redact(...parameters: ForPage | ForPages): void {
   if (isForPage(parameters)) {
     const [page, area, options] = parameters;
 
-    redactPage(page, [area ?? []].flat(), options);
+    const quads = placesOf([area ?? []].flat());
+
+    redactPage(page, quads, options);
 
     return;
   }
 
   const [areas, options] = parameters;
-  const pages = new Map<PdfPage, AreaOnPage[]>();
+  const pages = new Map<PdfPage, Quad[]>();
 
   // Without an area, nothing was found
   for (const area of [areas ?? []].flat()) {
+    const quads = placesOf([area]);
     const known = pages.get(area.page);
 
     if (known) {
-      known.push(area);
+      known.push(...quads);
     } else {
-      pages.set(area.page, [area]);
+      pages.set(area.page, quads);
     }
   }
 
-  pages.forEach((onPage, page) => redactPage(page, onPage, options));
+  // All of them have a place, also those on the last page
+  pages.forEach((quads, page) => redactPage(page, quads, options));
 }
 
 type ForPage = [page: PdfPage, area: Area | readonly Area[] | undefined, options?: RedactOptions];
@@ -91,11 +98,10 @@ const isForPage = (parameters: ForPage | ForPages): parameters is ForPage =>
 
 function redactPage(
   page: PdfPage,
-  areas: readonly Area[],
+  quads: readonly Quad[],
   { fill = "#000" }: RedactOptions = {},
 ): void {
   const { context, dict, entry } = page;
-  const quads = areas.flatMap(quadsOf).filter(quad => isPlace(quad, context));
 
   if (quads.length === 0) {
     return;
@@ -143,21 +149,22 @@ function redactPage(
   }
 }
 
-/** Whether something can be there. If not, nobody knows what to remove. */
-function isPlace(quad: Quad, context: PdfPage["context"]): boolean {
-  const numbers = quad.flatMap(({ x, y }) => [x, y]);
+/** Where the areas are. If one is nowhere, nobody knows what to remove. */
+function placesOf(areas: readonly Area[]): Quad[] {
+  const quads = areas.flatMap(quadsOf);
 
-  if (numbers.every(number => Number.isFinite(number))) {
-    return true;
+  for (const quad of quads) {
+    const numbers = quad.flatMap(({ x, y }) => [x, y]);
+
+    if (!numbers.every(number => Number.isFinite(number))) {
+      throw new PdfError(
+        "invalid-use",
+        `Not an area of a page, with the corners ${numbers.join(" ")}. Nothing was removed`,
+      );
+    }
   }
 
-  reportValue(
-    context,
-    `Not an area of a page, with the corners ${numbers.join(" ")}`,
-    ". Nothing is removed there",
-  );
-
-  return false;
+  return quads;
 }
 
 /** Comments, links and form fields can say what was there. */

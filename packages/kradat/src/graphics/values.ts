@@ -1,7 +1,54 @@
 /** What takes the place of values that cannot be. They often come from data, so production goes on. */
 
-import { type Reporter, reportValue } from "../syntax/errors";
-import type { StrokeOptions } from "./canvas";
+import { type Reporter, reportValue, wordOf, type Words } from "../syntax/errors";
+import type { Canvas, PathOptions, Placement, StrokeOptions } from "./canvas";
+import type { TextLinkStyle } from "./text-layout";
+
+/** The numbers that files have for them (tables 54 and 55) */
+export const CAPS = { butt: 0, round: 1, square: 2 } satisfies Words<
+  NonNullable<StrokeOptions["cap"]>
+>;
+export const JOINS = { miter: 0, round: 1, bevel: 2 } satisfies Words<
+  NonNullable<StrokeOptions["join"]>
+>;
+
+const FILL_RULES: Words<NonNullable<PathOptions["fillRule"]>> = { nonzero: true, evenodd: true };
+const FITS: Words<NonNullable<Placement["fit"]>> = { contain: true, cover: true, stretch: true };
+
+/** What is inside where outlines are in each other */
+export const fillRuleOf = (
+  rule: PathOptions["fillRule"],
+  name: "fillRule" | "clipRule",
+  reporter: Reporter,
+): PathOptions["fillRule"] => wordOf(FILL_RULES, rule, name, reporter);
+
+/**
+ * What to do with a picture that has other proportions than its place. It takes the canvas, because the
+ * package for SVG files does not see the context of it.
+ */
+export const fitOf = (canvas: Canvas, fit: Placement["fit"]): NonNullable<Placement["fit"]> =>
+  wordOf(FITS, fit, "fit of a picture", canvas.context, ". It is contain instead") ?? "contain";
+
+/** How links look. Undefined for what is no style, as if nobody had said anything. */
+export function linkStyleOf(
+  style: TextLinkStyle | undefined,
+  reporter: Reporter,
+): TextLinkStyle | undefined {
+  // Without TypeScript, it can be anything
+  const given: unknown = style ?? undefined;
+
+  if (given === undefined || given === "auto" || given === false || typeof given === "object") {
+    return style ?? undefined;
+  }
+
+  reportValue(
+    reporter,
+    `The linkStyle cannot be ${JSON.stringify(given)}, only "auto", false, or an object with a look`,
+    ". It is as without it",
+  );
+
+  return undefined;
+}
 
 export function opacityOf(opacity: number | undefined, reporter: Reporter): number | undefined {
   if (opacity === undefined || (opacity >= 0 && opacity <= 1)) {
@@ -22,7 +69,9 @@ export function opacityOf(opacity: number | undefined, reporter: Reporter): numb
 /** The options for a line, with a width and dashes that viewers can draw. */
 export function strokeOf<T extends StrokeOptions>(options: T, reporter: Reporter): T {
   const { strokeWidth = 1, miterLimit = 10, dash } = options;
-  let result = options;
+  const cap = wordOf(CAPS, options.cap, "cap of a line", reporter);
+  const join = wordOf(JOINS, options.join, "join of a line", reporter);
+  let result = cap === options.cap && join === options.join ? options : { ...options, cap, join };
 
   if (!(strokeWidth >= 0)) {
     reportValue(reporter, `A line cannot be ${strokeWidth} wide`, ". It is 1 wide instead");
@@ -80,8 +129,12 @@ export function dateOf(
   return undefined;
 }
 
-/** The size of a text */
-export function textSizeOf(size: number, reporter: Reporter): number {
+/**
+ * The size of a text.
+ *
+ * @param instead What it is without one that can be. 0 is that of form fields that find it themselves
+ */
+export function textSizeOf(size: number, reporter: Reporter, instead = 12): number {
   if (size > 0 && size < Infinity) {
     return size;
   }
@@ -89,8 +142,8 @@ export function textSizeOf(size: number, reporter: Reporter): number {
   reportValue(
     reporter,
     `The size of text has to be more than 0, not ${size}`,
-    ". It is 12 instead",
+    `. It is ${instead || "auto"} instead`,
   );
 
-  return 12;
+  return instead;
 }

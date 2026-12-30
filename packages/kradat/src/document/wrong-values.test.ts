@@ -20,8 +20,10 @@ import {
   addRectangleAnnotation,
 } from "../annotations/add-shapes";
 import { getAnnotations, type PdfLink, removeAnnotation } from "../annotations/annotation";
+import type { TextDirection } from "../fonts/bidi";
 import { addButton, addTextField } from "../forms/add-field";
-import { setFieldStyle } from "../forms/field-look";
+import type { ButtonAction } from "../forms/button-action";
+import { setButtonAction, setFieldStyle } from "../forms/field-look";
 import { getButton, getTextField } from "../forms/get-fields";
 import type { Canvas } from "../graphics/canvas";
 import { drawGroup } from "../graphics/draw-group";
@@ -38,7 +40,7 @@ import { addBookmark, getBookmarks } from "./bookmarks";
 import { createPdf } from "./create";
 import type { PdfDocument } from "./document";
 import { loadPdf } from "./load";
-import type { PdfPage } from "./page";
+import type { PdfPage, Rotation } from "./page";
 import { pageContent } from "./page-content";
 import { addPage } from "./pages";
 import { savePdf } from "./save";
@@ -169,7 +171,7 @@ const TEXTS: Case[] = [
     name: "the fonts of a text",
     draw: page => drawText(page, ["a", { text: "b", underline: true }], { x: 0, y: 0, font: [] }),
     about: "The list of fonts is empty",
-    outcome: "in Helvetica",
+    outcome: "as without it",
     instead: "/F1 12 Tf",
   },
 ];
@@ -756,8 +758,10 @@ describe("wrong values elsewhere", () => {
 
     expect(dict.dict("MK")?.numbers("BG")).toEqual([0, 0, 0]);
     expect(dict.dict("BS")?.number("W")).toBe(1);
-    expect(textOf(dict.string("DA")!.bytes)).toBe("/Helv 12 Tf 0 g");
+    // As without a size, which is not 12 for a field
+    expect(textOf(dict.string("DA")!.bytes)).toBe("/Helv 0 Tf 0 g");
     expect(warnings).toHaveLength(7);
+    expect(warnings.filter(text => text.includes("It is auto instead"))).toHaveLength(2);
   });
 
   // Nobody could save the document
@@ -784,6 +788,101 @@ describe("wrong values elsewhere", () => {
     process.env.NODE_ENV = "development";
     expect(() => addBookmark(pdf, { title: "Two", page, y: wrong })).toThrow("The y of a place");
     expect(getBookmarks(pdf)).toHaveLength(1);
+  });
+
+  // The file had what no viewer knows, or nobody could save it
+  it("leave pages as they were", () => {
+    const { pdf, page } = newPage();
+    const box = { x: 0, y: 0, width: 50, height: 60 };
+
+    page.rotation = 90;
+    page.mediaBox = box;
+
+    for (const wrong of [45, Number.NaN, "90"]) {
+      page.rotation = wrong as Rotation;
+      expect(page.rotation).toBe(90);
+    }
+
+    for (const key of ["mediaBox", "cropBox", "bleedBox", "trimBox", "artBox"] as const) {
+      page[key] = { ...BOX, width: Number.NaN };
+      expect(page[key]).toEqual(box);
+    }
+
+    pdf.direction = "rtl";
+    pdf.direction = "left" as TextDirection;
+    expect(pdf.direction).toBe("rtl");
+    pdf.direction = undefined;
+    expect(pdf.direction).toBeUndefined();
+    expect(warnings).toHaveLength(9);
+    expect(warnings[0]).toContain(
+      "by 0, 90, 180 or 270 degrees, and not by 45. It stays as it was",
+    );
+    expect(saved(pdf).mediaBox).toEqual(box);
+  });
+
+  it("make pages of a4, which are not turned", () => {
+    const { pdf } = newPage();
+    const [a4] = pdf.pages;
+
+    for (const size of [
+      "A4",
+      { width: Number.NaN, height: 5 },
+      { width: Infinity, height: 5 },
+      7,
+    ]) {
+      const { width, height } = addPage(pdf, { size: size as "a4" });
+
+      expect([width, height]).toEqual([a4.width, a4.height]);
+    }
+
+    expect(addPage(pdf, { size: "a4", landscape: true }).width).toBe(a4.height);
+    expect(addPage(pdf, { rotation: 45 as Rotation }).dict.has("Rotate")).toBe(false);
+    expect(warnings).toHaveLength(5);
+    expect(saved(pdf)).toBeDefined();
+  });
+
+  it("leave a button as it was, or without an action", () => {
+    const { pdf, page } = newPage();
+    const button = addButton(pdf, "b", { page, ...BOX, action: { type: "Print" } });
+    const wrong = "https://example.com" as unknown as ButtonAction;
+
+    setButtonAction(button, wrong);
+    expect(button.dict.dict("A")?.name("N")).toBe("Print");
+    setButtonAction(button, undefined);
+    expect(button.dict.has("A")).toBe(false);
+    expect(addButton(pdf, "c", { page, ...BOX, action: wrong }).dict.has("A")).toBe(false);
+    // The console hears of the same thing once
+    expect(warnings).toHaveLength(1);
+  });
+
+  it("let a button do nothing without its address, or with fields that are no names", () => {
+    const { pdf, page } = newPage();
+    const button = addButton(pdf, "b", { page, ...BOX });
+    const url = "https://example.com/form";
+
+    for (const [i, action] of [
+      // Such as an address from a setting that is missing. This was a TypeError
+      { type: "SubmitForm", url: undefined },
+      // Without names it would send all fields, or empty all of them
+      { type: "SubmitForm", url, fields: "a" },
+      { type: "ResetForm", fields: [button] },
+    ].entries()) {
+      setButtonAction(button, action as unknown as ButtonAction);
+      expect(button.dict.has("A")).toBe(false);
+      expect(warnings).toHaveLength(i + 1);
+    }
+
+    expect(saved(pdf)).toBeDefined();
+  });
+
+  it("leave out what is no font, such as the bytes of a file", () => {
+    const { page } = newPage();
+    const font = new Uint8Array(9) as unknown as "Courier";
+    const { lines } = drawText(page, "a", { x: 0, y: 0, font: [font, "Courier"] });
+
+    expect(lines[0].fragments[0].font.name).toBe("Courier");
+    expect(warnings[0]).toContain("loadFont() makes one of the bytes of a file");
+    expect(warnings[0]).toContain("The others are used");
   });
 
   it("are black for bookmarks", () => {

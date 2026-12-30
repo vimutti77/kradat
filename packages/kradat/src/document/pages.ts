@@ -1,8 +1,9 @@
 import { formOf } from "../forms/form";
+import { reportValue } from "../syntax/errors";
 import { deref, PdfDict, PdfName } from "../syntax/values";
 import type { PdfDocument } from "./document";
 import { moveTags } from "./order-tags";
-import { PdfPage, type Rotation } from "./page";
+import { isRotation, PdfPage, type Rotation } from "./page";
 import { checkIndex } from "./page-list";
 import { type PageSize, sizeOf } from "./page-size";
 
@@ -26,12 +27,15 @@ export interface AddPageOptions {
 export function addPage(pdf: PdfDocument, options: AddPageOptions = {}): PdfPage {
   const { context, list } = pdf;
   const { at = list.pages.length } = options;
-  const { width, height } = sizeOf(options.size ?? "a4", options.landscape);
+  const { width, height } = sizeOf(options.size, options.landscape, context);
+  const rotation = isRotation(options.rotation ?? 0, context, ". It is not turned")
+    ? options.rotation
+    : undefined;
   const dict = new PdfDict({
     Type: PdfName.of("Page"),
     MediaBox: [0, 0, width, height],
     Resources: new PdfDict(),
-    Rotate: options.rotation || undefined,
+    Rotate: rotation || undefined,
   });
 
   checkIndex(at, list.pages.length);

@@ -58,6 +58,23 @@ describe("rc4", () => {
   });
 });
 
+// Whoever protects a document would not know that it still allows everything
+describe("permissions that cannot be", () => {
+  for (const permissions of [{ printing: false }, { print: "no" }, { print: 0 }, { print: null }]) {
+    it(`are an error, also in production: ${JSON.stringify(permissions)}`, () => {
+      const options = { permissions } as unknown as EncryptOptions;
+
+      expect(errorCode(() => Security.create(options, ID))).toBe("invalid-use");
+    });
+  }
+
+  it("are not those that nobody says anything about", () => {
+    const { permissions } = Security.create({ permissions: { print: undefined } }, ID);
+
+    expect(permissions.print).toBe(true);
+  });
+});
+
 for (const algorithm of ["aes-256", "aes-128", "rc4-128"] satisfies EncryptionAlgorithm[]) {
   describe(algorithm, () => {
     const file = encrypt({ algorithm, userPassword: "user", ownerPassword: "owner" });

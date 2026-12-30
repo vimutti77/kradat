@@ -133,6 +133,14 @@ describe("attachments", () => {
     expect(getAttachments(pdf).map(({ name, data }) => [name, textOf(data)])).toEqual([
       ["new.txt", "data"],
     ]);
+    // Nobody found it by the name that it has
+    expect(textOf(getAttachment(pdf, "new.txt")!.data)).toBe("data");
+    expect(getAttachment(pdf, "old.txt")).toBeUndefined();
+    // By the key as well, if no file is called that
+    expect(getAttachment(pdf, "1")?.name).toBe("new.txt");
+    expect(removeAttachment(pdf, "new.txt")).toBe(true);
+    expect(removeAttachment(pdf, "new.txt")).toBe(false);
+    expect(getAttachments(pdf)).toEqual([]);
   });
 });
 
@@ -496,6 +504,74 @@ describe("layers", () => {
     ).toEqual([["draft", false, true]]);
     // The page that is already in the document has them there
     expect(getLayers(source).length).toBe(2);
+  });
+});
+
+describe("attachments whose keys are other names", () => {
+  /** The key of each file, with its name */
+  const withFiles = (files: Record<string, string>): PdfDocument =>
+    loadPdf(
+      makePdf({
+        objects: {
+          ...ONE_PAGE,
+          1: `<</Pages 2 0 R/Names<</EmbeddedFiles<</Names[${Object.entries(files)
+            .map(([key, name]) => `(${key})<</UF(${name})/EF<</F 5 0 R>>>>`)
+            .join("")}]>>>>>>`,
+          5: streamSource("before"),
+        },
+      }),
+    );
+  const filesIn = (pdf: PdfDocument): string[] =>
+    getAttachments(reload(pdf)).map(({ name, data }) => `${name}: ${textOf(data)}`);
+  const added = bytesOf("added");
+
+  // It took the place of the other one, which was gone
+  it("are not replaced by a file with the name of the key", () => {
+    const pdf = withFiles({ "a.txt": "b.txt" });
+
+    addAttachment(pdf, "a.txt", added);
+    expect(textOf(getAttachment(pdf, "a.txt")!.data)).toBe("added");
+    expect(textOf(getAttachment(pdf, "b.txt")!.data)).toBe("before");
+    expect(filesIn(pdf)).toEqual(["a.txt: added", "b.txt: before"]);
+  });
+
+  // There were two of them
+  it("are replaced by a file with the same name", () => {
+    const pdf = withFiles({ 1: "a.txt", 2: "b.txt" });
+
+    addAttachment(pdf, "a.txt", added);
+    expect(filesIn(pdf)).toEqual(["a.txt: added", "b.txt: before"]);
+  });
+
+  it("are the first one if several have the name, before and after the file is written", () => {
+    const pdf = withFiles({ 1: "a.txt", 2: "a.txt" });
+
+    addAttachment(pdf, "a.txt", added);
+    expect(textOf(getAttachment(pdf, "a.txt")!.data)).toBe("added");
+    expect(textOf(getAttachment(reload(pdf), "a.txt")!.data)).toBe("added");
+    expect(removeAttachment(pdf, "a.txt")).toBe(true);
+    expect(filesIn(pdf)).toEqual(["a.txt: before"]);
+  });
+
+  it("have the name that a caller gives them in their dictionary", () => {
+    const pdf = withPages(1);
+
+    addAttachment(pdf, "a.txt", added).dict.set("UF", PdfString.ofText("b.txt"));
+    expect(getAttachment(pdf, "b.txt")?.name).toBe("b.txt");
+    addAttachment(pdf, "b.txt", bytesOf("new"));
+    expect(filesIn(pdf)).toEqual(["b.txt: new"]);
+  });
+
+  // Both were called "a.txt" after that, so nobody could tell them apart
+  it("have the new name when documents are merged", () => {
+    const pdf = withPages(1);
+
+    addAttachment(pdf, "a.txt", added);
+
+    const { renamedAttachments } = addPagesFrom(pdf, withFiles({ 1: "a.txt", 2: "a.txt" }));
+
+    expect(renamedAttachments.map(({ to }) => to)).toEqual(["a (2).txt", "a (3).txt"]);
+    expect(filesIn(pdf)).toEqual(["a (2).txt: before", "a (3).txt: before", "a.txt: added"]);
   });
 });
 

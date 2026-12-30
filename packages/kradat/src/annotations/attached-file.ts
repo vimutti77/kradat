@@ -5,11 +5,20 @@ import { dateOf } from "../graphics/values";
 import { plainBytes } from "../syntax/bytes";
 import { md5 } from "../syntax/crypto";
 import { parseDate } from "../syntax/date";
+import { wordOf, type Words } from "../syntax/errors";
 import { decodeStream } from "../syntax/filters";
 import { PdfDict, PdfName, PdfStream, PdfString } from "../syntax/values";
 
 /** What the file is to the document (ISO 32000-2, 7.11.3). PDF/A-3 asks for it. */
 export type Relationship = "Source" | "Data" | "Alternative" | "Supplement" | "Unspecified";
+
+const RELATIONSHIPS: Words<Relationship> = {
+  Source: true,
+  Data: true,
+  Alternative: true,
+  Supplement: true,
+  Unspecified: true,
+};
 
 export interface AttachOptions {
   /** What the file is, for people */
@@ -82,7 +91,12 @@ export function newFile(
   options: AttachOptions,
   context: DrawingContext,
 ): PdfDict {
-  const { relationship } = options;
+  const relationship = wordOf(
+    RELATIONSHIPS,
+    options.relationship,
+    "relationship of a file",
+    context,
+  );
   const created = dateOf(options.created, context);
   const modified = dateOf(options.modified, context);
 
@@ -102,16 +116,23 @@ export function newFile(
   );
   const file = context.objects.add(stream);
 
-  return new PdfDict({
+  const dict = new PdfDict({
     Type: PdfName.of("Filespec"),
-    F: PdfString.ofText(name),
-    UF: PdfString.ofText(name),
     Desc: options.description === undefined ? undefined : PdfString.ofText(options.description),
     EF: new PdfDict({ F: file, UF: file }),
     AFRelationship: relationship && PdfName.of(relationship),
   });
+
+  setFileName(dict, name);
+
+  return dict;
+}
+
+export function setFileName(dict: PdfDict, name: string): void {
+  dict.set("F", PdfString.ofText(name)).set("UF", PdfString.ofText(name));
 }
 
 /** What a file is called. The names in the list of the document are only keys, and some programs use numbers. */
-export const fileName = (key: string, dict: PdfDict): string =>
-  dict.text("UF") ?? dict.text("F") ?? key;
+export const fileName = (key: string, dict: PdfDict): string => nameIn(dict) ?? key;
+
+export const nameIn = (dict: PdfDict): string | undefined => dict.text("UF") ?? dict.text("F");
