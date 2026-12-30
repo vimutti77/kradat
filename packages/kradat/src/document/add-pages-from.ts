@@ -7,12 +7,12 @@ import { PdfError } from "../syntax/errors";
 import { readNameTree } from "../syntax/name-tree";
 import { optionsOf } from "../syntax/options";
 import { deref, PdfDict, PdfName, PdfString, type PdfValue } from "../syntax/values";
-import { filesOf, freeName, getAttachments } from "./attachments";
+import { filesOf, getAttachments } from "./attachments";
 import { addBookmark, getBookmarks, type PdfBookmark } from "./bookmarks";
 import { copyAnnotations, type Renamed } from "./copy-annotations";
 import { copyTags } from "./copy-tags";
 import type { PdfDocument } from "./document";
-import { FreeNames } from "./free-names";
+import { type FreeNames, type NamesForCopies, namesForCopies } from "./free-names";
 import { copyLayers } from "./layers";
 import { PdfPage } from "./page";
 import { checkIndex } from "./page-list";
@@ -83,14 +83,14 @@ export interface Lost {
 
 /**
  * @param lost Gets what this copy adds to it
- * @param names The same one for several copies, if nothing else can change the form between them
+ * @param names The same ones for several copies, if nothing else can change the document between them
  */
 export function copyPages(
   target: PdfDocument,
   source: PdfDocument,
   options: AddPagesFromOptions,
   lost: Lost,
-  names = new FreeNames(formOf(target.context).objects),
+  names = namesForCopies(target),
 ): AddedPages {
   const { context, list } = target;
   const from = source.list.pages;
@@ -196,7 +196,7 @@ function copyAll(
   source: PdfDocument,
   target: PdfDocument,
   copier: ObjectCopier,
-  options: AddPagesFromOptions & { places: readonly number[]; at: number; names: FreeNames },
+  options: AddPagesFromOptions & { places: readonly number[]; at: number; names: NamesForCopies },
 ): AddedPages & Pick<Lost, "uncalculated"> {
   const { places: numbers, at, names } = options;
   const { context, list } = target;
@@ -228,7 +228,7 @@ function copyAll(
       target: form,
       copier,
       mergeFields: options.mergeFields ?? false,
-      names,
+      names: names.fields,
     },
     options.pages === undefined,
   );
@@ -277,7 +277,7 @@ function copyAll(
 
   // Files belong to the document, not to its pages
   const renamedAttachments =
-    options.pages === undefined ? copyAttachments(source, target, copier) : [];
+    options.pages === undefined ? copyAttachments(source, target, copier, names.files) : [];
 
   return { pages, renamedAttachments, renamedFields, uncalculated };
 }
@@ -378,12 +378,13 @@ function copyAttachments(
   source: PdfDocument,
   target: PdfDocument,
   copier: ObjectCopier,
+  names: FreeNames,
 ): AddedPages["renamedAttachments"] {
   const files = filesOf(target);
   const renamed: AddedPages["renamedAttachments"] = [];
 
   for (const { name, dict } of getAttachments(source)) {
-    const to = freeName(name, other => files.has(other));
+    const to = names.take(name);
     const copy = copier.copy(dict);
 
     if (to !== name) {

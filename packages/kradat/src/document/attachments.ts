@@ -20,12 +20,16 @@ interface ReadName {
   name: string | undefined;
 }
 
-/** "data.xml" becomes "data (2).xml" if there is one already */
-export function freeName(name: string, isTaken: (name: string) => boolean): string {
+/** "data.xml" becomes "data (2).xml". */
+export const withNumber = (name: string, number: number): string =>
+  name.replace(/(?=\.[^.]*$)|$/, ` (${number})`);
+
+/** The name, or the first one with a number that is free. */
+function freeName(name: string, isTaken: (name: string) => boolean): string {
   let free = name;
 
   for (let i = 2; isTaken(free); i++) {
-    free = name.replace(/(?=\.[^.]*$)|$/, ` (${i})`);
+    free = withNumber(name, i);
   }
 
   return free;
@@ -53,6 +57,11 @@ export class AttachedFiles {
 
   get entries(): ReadonlyMap<string, PdfValue> {
     return this.changed ?? this.read();
+  }
+
+  /** What all files are called, for those who need a free name more than once. */
+  get allNames(): string[] {
+    return [...this.entries].map(([key, value]) => this.nameOf(key, value));
   }
 
   /** Whether a file has this name. */

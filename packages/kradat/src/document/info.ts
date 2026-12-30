@@ -1,4 +1,5 @@
 import { dateOf } from "../graphics/values";
+import { sameBytes } from "../syntax/bytes";
 import { formatDate, formatXmpDate, parseDate } from "../syntax/date";
 import { type Reporter, reportValue, whatIs } from "../syntax/errors";
 import { decodeStream } from "../syntax/filters";
@@ -26,6 +27,9 @@ const XMP_PROPERTIES: Record<string, XmpProperty> = {
  * `setInfoEntry()`.
  */
 export class PdfInfo {
+  /** What was read last, and from what. To read it takes long if a program has kept a history in it */
+  private read: { data: Uint8Array; xmp: Xmp } | undefined;
+
   /** @internal */
   constructor(
     private readonly objects: ObjectStore,
@@ -175,8 +179,9 @@ export class PdfInfo {
     const isSame = property?.kind === "Alt" && xmp?.get(property)?.[0] === xmpValue;
 
     if (xmp && property && !isSame) {
-      xmp.set(property, xmpValue === undefined ? undefined : [xmpValue]);
-      this.writeXmp(xmp);
+      this.editXmp(xmp, () => {
+        xmp.set(property, xmpValue === undefined ? undefined : [xmpValue]);
+      });
     }
   }
 
@@ -187,8 +192,7 @@ export class PdfInfo {
     const { xmp } = this;
 
     if (xmp) {
-      change(xmp);
-      this.writeXmp(xmp);
+      this.editXmp(xmp, change);
     }
   }
 
@@ -211,15 +215,38 @@ export class PdfInfo {
     return this.xmp?.get(property)?.[0];
   }
 
-  private writeXmp(xmp: Xmp): void {
-    this.catalog.stream("Metadata")?.setData(new TextEncoder().encode(xmp.toString()));
+  private editXmp(xmp: Xmp, change: (xmp: Xmp) => void): void {
+    // If there is an error meanwhile, the file still has what it had before
+    this.read = undefined;
+    change(xmp);
+
+    const text = xmp.toString();
+    const data = new TextEncoder().encode(text);
+
+    this.catalog.stream("Metadata")?.setData(data);
+
+    // Half of a character is another one in the file, so that has to be read again
+    if (!/\p{Surrogate}/u.test(text)) {
+      this.read = { data, xmp };
+    }
   }
 
   /** @internal */
   get xmp(): Xmp | undefined {
     const stream = this.catalog.stream("Metadata");
 
-    return stream && Xmp.parse(decodeXml(decodeStream(stream).data));
+    if (!stream) {
+      return undefined;
+    }
+
+    const { data } = decodeStream(stream);
+
+    // Callers have the stream as well, and can give it other data
+    if (!this.read || !sameBytes(this.read.data, data)) {
+      this.read = { data, xmp: Xmp.parse(decodeXml(data)) };
+    }
+
+    return this.read.xmp;
   }
 
   /** @internal Make XMP metadata of what is there, if the document has none. PDF/A asks for it. */
