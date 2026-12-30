@@ -9,7 +9,7 @@ import { decodeStream } from "../syntax/filters";
 import { PdfStream } from "../syntax/values";
 import { fillForm, readFormValues } from "./fill-form";
 import { getField, getTextField } from "./get-fields";
-import { formatNumber } from "./number-format";
+import { formatNumber, plainNumber } from "./number-format";
 
 const shown = (value: string, script: string) => formatNumber(value, script)?.text;
 
@@ -96,6 +96,40 @@ describe("The format of numbers", () => {
     expect(performance.now() - start).toBeLessThan(1000);
   });
 
+  it("is stored as the scripts of viewers read it", () => {
+    const commas = 'AFNumber_Format(2, 0, 0, 0, "", true)';
+    const points = 'AFNumber_Format(2, 2, 0, 0, "", true)';
+    const plain = (script: string, ...values: string[]) =>
+      values.map(value => plainNumber(value, script));
+
+    expect(plain(commas, "1,234.50", "1 234", "+5", "-1'234,5")).toEqual([
+      "1234.50",
+      "1234",
+      "5",
+      "-1234.5",
+    ]);
+    expect(plain(points, "1.234,50", "1.234.567", "1.234")).toEqual([
+      "1234.50",
+      "1234567",
+      "1.234",
+    ]);
+    expect(plain("AFPercent_Format(1, 2)", "0,125")).toEqual(["0.125"]);
+    expect(plain(commas, "about 5", "5 THB", "")).toEqual([undefined, undefined, undefined]);
+    expect(plain('AFDate_FormatEx("d/m/yy")', "1,234")).toEqual([undefined]);
+
+    // What is stored is read again, and has to stay the same number, also in a field with little room
+    for (const script of [commas, points]) {
+      for (const value of ["1,234.50", "1.234,50", "1.234", ",5", "007", "5.", "-.5", "12,345"]) {
+        const stored = plainNumber(value, script) ?? "";
+
+        expect(plainNumber(stored, script)).toBe(stored);
+        expect(shown(stored, script)).toBe(shown(value, script));
+        expect(stored.length).toBeLessThan(value.length + 1);
+        expect(Number.isNaN(Number(stored))).toBe(false);
+      }
+    }
+  });
+
   it("is what a field shows, and not its value", () => {
     const widget = "/Type/Annot/Subtype/Widget/Rect[0 0 100 20]";
     const script = "/AA<</F<</S/JavaScript/JS(AFNumber_Format\\(2,0,1,0,'',true\\))>>>>";
@@ -121,6 +155,12 @@ describe("The format of numbers", () => {
     savePdf(pdf);
 
     expect(readFormValues(pdf)).toEqual({ a: "-1234.5", b: "1234" });
+
+    // Viewers read this as 1.234, show it as 1.23, and add that up
+    fillForm(pdf, { a: "-1,234.50", b: "1,23" });
+    savePdf(pdf);
+    // Nobody sees what a password is, so that it stays as it was given
+    expect(readFormValues(pdf)).toEqual({ a: "-1234.50", b: "1,23" });
     expect(contentOf("a")).toContain("(1,234.50) Tj");
     expect(contentOf("a")).toContain("1 0 0 rg");
     // It is a password

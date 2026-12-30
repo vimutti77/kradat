@@ -3,17 +3,35 @@ import type { PdfAnnotation } from "../annotations/annotation";
 import { Canvas, type DrawingTarget, type PlacedLink } from "../graphics/canvas";
 import { type Box, boxFromArray, boxToArray, intersect, Matrix } from "../graphics/matrix";
 import type { WalkOptions } from "../graphics/walk-content";
+import { type Reporter, reportValue } from "../syntax/errors";
 import { PdfDict, PdfName, type PdfRef } from "../syntax/values";
 import { quadsOf } from "../text/page-text";
 import type { DocumentContext } from "./context";
 import { layersOf } from "./layers";
 import { PageContent, pageContent, pageResources } from "./page-content";
 import { labelAt } from "./page-labels";
-import { sizeOf } from "./page-size";
+import { PAGE_SIZES } from "./page-size";
 import type { PageEntry } from "./page-tree";
 
 /** How far viewers turn a page, clockwise, in degrees. */
 export type Rotation = 0 | 90 | 180 | 270;
+
+const AS_BEFORE = ". It stays as it was";
+
+/** Whether viewers can turn a page by so much (Table 30). Others show it in ways of their own. */
+export function isRotation(degrees: number, reporter: Reporter, outcome: string): boolean {
+  if (Number.isInteger(degrees) && degrees % 90 === 0) {
+    return true;
+  }
+
+  reportValue(
+    reporter,
+    `A page is turned by 0, 90, 180 or 270 degrees, and not by ${degrees}`,
+    outcome,
+  );
+
+  return false;
+}
 
 /**
  * A page. What you draw on it goes in front of what it has, and in `background` behind it.
@@ -82,7 +100,9 @@ export class PdfPage extends Canvas {
   }
 
   set rotation(degrees: Rotation) {
-    this.dict.set("Rotate", degrees);
+    if (isRotation(degrees, this.context, AS_BEFORE)) {
+      this.dict.set("Rotate", degrees);
+    }
   }
 
   /** The sheet that the page is printed on. */
@@ -90,11 +110,17 @@ export class PdfPage extends Canvas {
     const box = boxFromArray(this.attribute("MediaBox").numbers("MediaBox"));
 
     // The most common size where the page does not have any that makes sense
-    return box && box.width > 0 && box.height > 0 ? box : { x: 0, y: 0, ...sizeOf("letter") };
+    if (box && box.width > 0 && box.height > 0) {
+      return box;
+    }
+
+    const [width, height] = PAGE_SIZES.letter;
+
+    return { x: 0, y: 0, width, height };
   }
 
   set mediaBox(box: Box) {
-    this.dict.set("MediaBox", boxToArray(box));
+    this.setBox("MediaBox", box);
   }
 
   /** The part that viewers show. */
@@ -105,7 +131,7 @@ export class PdfPage extends Canvas {
   }
 
   set cropBox(box: Box) {
-    this.dict.set("CropBox", boxToArray(box));
+    this.setBox("CropBox", box);
   }
 
   /** What to print, with a margin for cutting. */
@@ -114,7 +140,7 @@ export class PdfPage extends Canvas {
   }
 
   set bleedBox(box: Box) {
-    this.dict.set("BleedBox", boxToArray(box));
+    this.setBox("BleedBox", box);
   }
 
   /** The size after cutting. */
@@ -123,7 +149,7 @@ export class PdfPage extends Canvas {
   }
 
   set trimBox(box: Box) {
-    this.dict.set("TrimBox", boxToArray(box));
+    this.setBox("TrimBox", box);
   }
 
   /** The part with content that matters. */
@@ -132,7 +158,7 @@ export class PdfPage extends Canvas {
   }
 
   set artBox(box: Box) {
-    this.dict.set("ArtBox", boxToArray(box));
+    this.setBox("ArtBox", box);
   }
 
   /** Turns positions on the page into the coordinates of the PDF file. */
@@ -231,6 +257,21 @@ export class PdfPage extends Canvas {
     const [width, height] = [cropBox.width * unit, cropBox.height * unit];
 
     return this.rotation % 180 === 0 ? { width, height } : { width: height, height: width };
+  }
+
+  /** No document can be saved with numbers that are none. */
+  private setBox(key: string, box: Box): void {
+    const { x, y, width, height } = box;
+
+    if ([x, y, width, height].every(value => Number.isFinite(value))) {
+      this.dict.set(key, boxToArray(box));
+    } else {
+      reportValue(
+        this.context,
+        `The ${key} of a page cannot be ${width} × ${height} at ${x}, ${y}`,
+        AS_BEFORE,
+      );
+    }
   }
 
   /** The dictionary that has an entry: that of the page, or what it takes from above. */

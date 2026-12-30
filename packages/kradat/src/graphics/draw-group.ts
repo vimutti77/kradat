@@ -6,6 +6,7 @@ import { hasLayer } from "./layer-rules";
 import { type Box, intersect, Matrix } from "./matrix";
 import {
   addGroup,
+  blendOf,
   decoration,
   drawNowhere,
   leaveOut,
@@ -17,6 +18,8 @@ import {
   tagFor,
 } from "./paint";
 import { PathWriter } from "./path";
+import type { DrawingKind } from "./tags";
+import { fillRuleOf } from "./values";
 
 /**
  * Draw several things with something in common, such as a layer, or a turn.
@@ -28,9 +31,27 @@ export function drawGroup<T extends Canvas>(
   options: DrawGroupOptions,
   draw: (canvas: T) => void,
 ): void {
+  drawAs("group", canvas, options, draw);
+}
+
+/** The same for a group that is a picture as a whole, such as an SVG file, so that it needs an `alt`. */
+export function drawPicture<T extends Canvas>(
+  canvas: T,
+  options: DrawGroupOptions,
+  draw: (canvas: T) => void,
+): void {
+  drawAs("picture", canvas, options, draw);
+}
+
+function drawAs<T extends Canvas>(
+  kind: DrawingKind,
+  canvas: T,
+  options: DrawGroupOptions,
+  draw: (canvas: T) => void,
+): void {
   const { context } = canvas;
-  const { x = 0, y = 0, rotate = 0, scale = 1, transform, opacity, blend } = options;
-  const { clip, clipRule, mask, isolate = false, layer } = options;
+  const { x = 0, y = 0, rotate = 0, scale = 1, transform, opacity } = options;
+  const { clip, mask, isolate = false, layer } = options;
   const matrix = (transform ?? Matrix.identity)
     .then(Matrix.scale(scale))
     .then(Matrix.rotate(rotate))
@@ -51,12 +72,14 @@ export function drawGroup<T extends Canvas>(
     return;
   }
 
+  const blend = blendOf(options.blend, canvas);
+  const clipRule = fillRuleOf(options.clipRule, "clipRule", context);
   const frame = clip === undefined ? undefined : clipOf(canvas, clip);
   const above = canvas.group;
   const target = canvas.current;
   const { out, resources } = target;
   const inner = matrix.then(above?.matrix ?? Matrix.identity);
-  const tag = tagFor(canvas, "group", target, options);
+  const tag = tagFor(canvas, kind, target, options);
   const extent = above?.extent;
   // It is mixed as a whole, not each part of it with the ones below
   const isMixed =
@@ -95,6 +118,7 @@ export function drawGroup<T extends Canvas>(
     area: above?.area,
     extent,
     frame: extent && frame ? frameOf(canvas, inner.applyToBox(frame.box)) : above?.frame,
+    space: above?.space,
   };
 
   try {

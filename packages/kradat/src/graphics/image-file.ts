@@ -1,7 +1,7 @@
 /** Makes files of the images in PDF files (ISO 32000-1, 8.9). */
 
 import { sameBytes } from "../syntax/bytes";
-import { PdfError } from "../syntax/errors";
+import { PdfError, wordOrFalseOf, type Words } from "../syntax/errors";
 import { type DecodedStream, decodeStream, DEFAULT_MAX_DECODED_SIZE } from "../syntax/filters";
 import type { PdfDict, PdfStream } from "../syntax/values";
 import { compactProfile } from "./color-profile";
@@ -80,6 +80,7 @@ const NO_FILE = "\nThere is no file of it: saveImage() gives undefined";
 const NO_OPACITY = "\nThe file of the picture does not have what is transparent";
 const TWO_FILES = "\nThe opacity is a second file";
 const NOT_WHOLE = "\nThe file has the rest of the picture";
+const WHOLE_PROFILE = "\nThe file has all of the profile";
 const USUAL_LIMIT = "\nPictures can be as large as usual";
 
 /** Data can end too early, but then most often the size is wrong if more than this is not there */
@@ -90,6 +91,8 @@ const MAX_KEY_COMPONENTS = 6;
 const MAX_JOINED_PIXELS = 1 << 26;
 /** The parts of PNG files cannot be longer than 2 GB */
 const MAX_BYTES = 2_000_000_000;
+
+const PROFILES: Words<"full" | "compact"> = { full: true, compact: true };
 
 /** What pictures can take */
 interface Limits {
@@ -197,13 +200,16 @@ export function imageFile(
   { attachColorProfile, keepOriginal = false, maxPixels }: SaveImageOptions = {},
 ): ImageFile | undefined {
   const { dict } = image;
+  const kept = wordOrFalseOf(
+    PROFILES,
+    attachColorProfile,
+    "attachColorProfile",
+    { report: (error, _, outcome = "") => report(error, outcome) },
+    WHOLE_PROFILE,
+  );
   const limits = limitsFor(maxPixels, report);
   const shorten: Shorten = profile =>
-    attachColorProfile === "compact"
-      ? compactProfile(profile)
-      : attachColorProfile === false
-        ? undefined
-        : profile;
+    kept === "compact" ? compactProfile(profile) : kept === false ? undefined : profile;
   // Not inside of each other: what `report` throws would be reported again
   const tryTo = <T>(read: () => T, outcome: string): T | undefined =>
     attempt(read, error => report(error, outcome));

@@ -8,6 +8,7 @@ import { DocumentGradients } from "./gradient";
 import { DocumentImages } from "./image";
 import { type TagContext, TagTree } from "./tags";
 import type { TextContext, TextLayout, TextLinkStyle } from "./text-layout";
+import { linkStyleOf } from "./values";
 
 /** Something that still has to be put into the objects of the document */
 export interface Pending {
@@ -18,6 +19,7 @@ export interface Pending {
 export interface ContextOptions {
   plugins?: readonly PdfPlugin[];
   onError?: (error: PdfError) => void;
+  onWarning?: (warning: PdfError) => void;
   autoTag?: boolean;
   linkStyle?: TextLinkStyle;
 }
@@ -36,6 +38,7 @@ export class DrawingContext implements TextContext, TagContext {
   /** Whether something is drawn that nobody sees, and that comes again */
   private isTrial = false;
   private readonly onError: ((error: PdfError) => void) | undefined;
+  private readonly onWarning: ((warning: PdfError) => void) | undefined;
   /** What the console was told about */
   private readonly told = new Set<string>();
   /** Texts whose missing letters the caller knows, and goes on without them */
@@ -47,7 +50,7 @@ export class DrawingContext implements TextContext, TagContext {
 
   constructor(
     readonly objects: ObjectStore,
-    { plugins, onError, autoTag = true, linkStyle }: ContextOptions = {},
+    { plugins, onError, onWarning, autoTag = true, linkStyle }: ContextOptions = {},
   ) {
     this.fonts = new DocumentFonts(objects);
     this.images = new DocumentImages(objects);
@@ -55,8 +58,9 @@ export class DrawingContext implements TextContext, TagContext {
     this.gradients = new DocumentGradients(this);
     this.plugins = new PluginSet(plugins);
     this.onError = onError;
+    this.onWarning = onWarning;
     this.autoTag = autoTag;
-    this.linkStyle = linkStyle;
+    this.linkStyle = linkStyleOf(linkStyle, this);
   }
 
   /** The tags of the document. Undefined if it has none. */
@@ -83,26 +87,34 @@ export class DrawingContext implements TextContext, TagContext {
 
   /**
    * Tell about something that is not as the caller wants it. This throws if it is a reason to stop.
+   * If nobody decides about that, it is an error during development, and otherwise a warning.
    *
    * @param about What the console hears of only once
    * @param outcome What it hears besides, about how it went on
    */
   report(error: PdfError, about: readonly string[], outcome = ""): void {
-    if (!this.onError && isDevelopment()) {
-      throw error;
-    }
+    if (!this.onError) {
+      if (isDevelopment()) {
+        throw error;
+      }
 
-    this.warn(error, about, outcome);
+      this.warn(error, about, outcome);
+    } else if (!this.isTrial) {
+      this.onError(error);
+    }
   }
 
-  /** The same for what is no mistake, but can look a little different: a warning in development too. */
+  /**
+   * The same for what is no mistake, but can look a little different: a warning in development too.
+   * `onError` does not hear of it, so that those who throw there only stop at mistakes.
+   */
   warn(error: PdfError, about: readonly string[], outcome = ""): void {
     if (this.isTrial) {
       return;
     }
 
-    if (this.onError) {
-      this.onError(error);
+    if (this.onWarning) {
+      this.onWarning(error);
     } else if (about.some(item => !this.told.has(item))) {
       console.warn(`kradat: ${error.message}${outcome}`);
     }

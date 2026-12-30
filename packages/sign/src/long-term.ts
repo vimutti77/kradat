@@ -41,9 +41,9 @@ export type SignatureLevel =
   | "B-LTA";
 
 export interface ExtendSignaturesOptions
-  extends Omit<CheckSignaturesOptions, "checkRevocation">, Pick<LoadPdfOptions, "onError"> {
-  /** Those that you trust. Only signatures that they vouch for are extended */
-  trustedCertificates: readonly Certificate[];
+  extends
+    Omit<CheckSignaturesOptions, "checkRevocation" | "trustedCertificates">,
+    Pick<LoadPdfOptions, "onWarning"> {
   /** Where the timestamp for the whole document comes from, which `B-LTA` needs */
   timestamp?: TimestampSource;
   /**
@@ -58,10 +58,10 @@ export interface ExtendSignaturesOptions
    */
   fetch?: SendRequest;
   /**
-   * Decides about each signature that cannot be extended, because nobody that you trust vouches for
-   * it, for example. Throw the error to stop. Without it, that is a warning in the console
+   * Gets a warning for each signature that cannot be extended, because nobody that you trust vouches
+   * for it, for example. Throw it to stop. Without it, that goes to the console
    */
-  onError?: (error: PdfError) => void;
+  onWarning?: (warning: PdfError) => void;
 }
 
 const LONG_TERM: readonly SignatureLevel[] = ["B-LT", "B-LTA"];
@@ -120,16 +120,18 @@ export async function addProtectedTimestamp(
  * trusted stay as they are. If that is so for all of them, it is an error.
  *
  * @param file The bytes of the file
+ * @param trustedCertificates Those that you trust. Only signatures that they vouch for are extended
  */
 export async function extendSignatures(
   file: Uint8Array | ArrayBuffer,
+  trustedCertificates: readonly Certificate[],
   {
     timestamp,
     level = timestamp === undefined ? "B-LT" : "B-LTA",
     fetch: send = fetch,
-    onError = ({ message }) => console.warn(`kradat: ${message}`),
+    onWarning = ({ message }) => console.warn(`kradat: ${message}`),
     ...options
-  }: ExtendSignaturesOptions,
+  }: ExtendSignaturesOptions = {},
 ): Promise<Uint8Array<ArrayBuffer>> {
   if (!LONG_TERM.includes(level)) {
     throw new PdfError("invalid-use", `Signatures cannot be extended to the level "${level}"`);
@@ -145,7 +147,11 @@ export async function extendSignatures(
   }
 
   const found = new Map<Certificate, Evidence>();
-  const checks = await examine(file, { ...options, checkRevocation: "online", fetch: send }, found);
+  const checks = await examine(
+    file,
+    { ...options, trustedCertificates, checkRevocation: "online", fetch: send },
+    found,
+  );
   const evidence: Evidence[] = [];
   const problems: PdfError[] = [];
 
@@ -175,7 +181,7 @@ export async function extendSignatures(
     throw problems[0];
   }
 
-  problems.forEach(problem => onError(problem));
+  problems.forEach(problem => onWarning(problem));
 
   const pdf = loadPdf(new Uint8Array(file), options);
 
@@ -183,7 +189,7 @@ export async function extendSignatures(
 
   return timestamp === undefined
     ? savePdf(pdf, { incremental: true })
-    : addProtectedTimestamp(pdf, timestamp, send, options.trustedCertificates);
+    : addProtectedTimestamp(pdf, timestamp, send, trustedCertificates);
 }
 
 /**

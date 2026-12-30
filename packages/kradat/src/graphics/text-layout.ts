@@ -2,7 +2,7 @@
 
 import type { LinkTarget } from "../annotations/target";
 import { directionOf, levelsOf, type TextDirection, visualOrder } from "../fonts/bidi";
-import { findMissingLetters, Font, getStandardFont } from "../fonts/font";
+import { findMissingLetters, type Font, fontsFrom, getStandardFont } from "../fonts/font";
 import {
   type FontFeatures,
   isInvisible,
@@ -14,13 +14,20 @@ import {
 } from "../fonts/shaping";
 import type { StandardFontName } from "../fonts/standard-14";
 import { type PluginSet, splitByScript } from "../plugins/plugins";
-import { isDevelopment, type PdfError, type Reporter, reportValue } from "../syntax/errors";
+import {
+  isDevelopment,
+  type PdfError,
+  type Reporter,
+  reportValue,
+  wordOf,
+  type Words,
+} from "../syntax/errors";
 import type { StrokeOptions } from "./canvas";
 import type { Color } from "./color";
 import { type Gradient, isGradient } from "./gradient";
 import { breakLinesInParts, charactersOf } from "./line-break";
 import { MissingLetters } from "./missing-text";
-import { strokeOf, textNumberOf, textSizeOf } from "./values";
+import { alignOf, linkStyleOf, textNumberOf, textStyleOf } from "./values";
 
 /** A font, or the name of one of the 14 standard fonts */
 export type FontChoice = Font | StandardFontName;
@@ -248,18 +255,29 @@ const DIRECTION_MARKS: Record<TextDirection, string> = { ltr: "\u200e", rtl: "\u
 /** Dark enough to read it on white, and not only the color says that it is a link */
 const LINK_STYLE: TextStyle = { color: "#06c", underline: true };
 
-const toFont = (font: FontChoice): Font => (font instanceof Font ? font : getStandardFont(font));
+/** The fonts of a text or a part of it, or else those of links if it is one. None if there are no others */
+function ownFonts(
+  { font, link }: TextStyle,
+  links: TextStyle,
+  reporter: Reporter,
+): readonly Font[] {
+  const fonts = fontsFrom(font, reporter);
+
+  return fonts.length > 0 || !link ? fonts : fontsFrom(links.font, reporter);
+}
 
 /**
- * What a part of a text looks like.
+ * What a part of a text looks like. All styles have only values that can be.
  *
  * @param links How links look. That comes before what is said for the whole text, but not if all of it
  *   is one link
+ * @param usual The fonts of what has none of its own
  */
 function resolveStyle(
   style: TextStyle,
   base: TextStyle,
   links: TextStyle,
+  usual: readonly Font[],
   reporter: Reporter,
 ): ResolvedStyle {
   const get = <K extends keyof TextStyle>(key: K): TextStyle[K] =>
@@ -267,20 +285,13 @@ function resolveStyle(
     (style.link ? links[key] : undefined) ??
     base[key] ??
     (base.link ? links[key] : undefined);
-  const font = get("font") ?? "Helvetica";
-  const fonts = (font instanceof Font || typeof font === "string" ? [font] : font).map(toFont);
   const own = style.color ?? (style.link ? links.color : undefined);
-  const line = get("outline");
-  const outline = line && strokeOf(line, reporter);
-
-  if (fonts.length === 0) {
-    reportValue(reporter, "The list of fonts is empty", ". The text is in Helvetica");
-    fonts.push(toFont("Helvetica"));
-  }
+  const outline = get("outline");
+  const fonts = ownFonts(style, links, reporter);
 
   return {
-    fonts,
-    size: textSizeOf(get("size") ?? 12, reporter),
+    fonts: fonts.length > 0 ? fonts : usual,
+    size: get("size") ?? 12,
     // A copy, because a gradient goes over all that has the same one
     color: own && isGradient(own) ? { ...own } : (get("color") ?? "#000"),
     underline: get("underline") ?? false,
@@ -289,8 +300,8 @@ function resolveStyle(
       style.outline && outline?.stroke && isGradient(outline.stroke)
         ? { ...outline, stroke: { ...outline.stroke } }
         : outline,
-    letterSpacing: textNumberOf(get("letterSpacing"), "letterSpacing", reporter) ?? 0,
-    rise: textNumberOf(get("rise"), "rise", reporter) ?? 0,
+    letterSpacing: get("letterSpacing") ?? 0,
+    rise: get("rise") ?? 0,
     features: get("features") ?? {},
     link: get("link"),
   };
@@ -354,6 +365,8 @@ class Layout {
   /** Where lines have to end */
   private readonly width: number | undefined;
   private readonly lineHeight: number | undefined;
+  private readonly align: TextOptions["align"];
+  private readonly direction: TextDirection | undefined;
 
   constructor(
     content: TextContent,
@@ -371,31 +384,43 @@ class Layout {
       },
     };
 
-    const linkStyle = options.linkStyle ?? context.linkStyle ?? "auto";
-    const links = linkStyle === "auto" ? LINK_STYLE : linkStyle || {};
+    const linkStyle = linkStyleOf(options.linkStyle, this.reporter) ?? context.linkStyle ?? "auto";
+    const links =
+      linkStyle === "auto" ? LINK_STYLE : textStyleOf<TextStyle>(linkStyle || {}, this.reporter);
+    const base = textStyleOf(options, this.reporter);
 
-    this.style = resolveStyle({}, options, links, this.reporter);
+    const chosen = ownFonts(options, links, this.reporter);
+    const usual = chosen.length > 0 ? chosen : [getStandardFont("Helvetica")];
+
+    this.style = resolveStyle({}, base, links, usual, this.reporter);
 
     this.width = this.widthOf(options);
     this.lineHeight = textNumberOf(options.lineHeight, "lineHeight", this.reporter, 0);
-
-    // Whoever heard that they are wrong does not have to hear it again for each part
-    const { fonts: font, size, outline, letterSpacing, rise } = this.style;
-    const base = { ...options, font, size, outline, letterSpacing, rise };
+    this.align = alignOf(options.align, this.reporter);
+    this.direction = wordOf(
+      DIRECTION_MARKS,
+      options.direction,
+      "direction of a text",
+      this.reporter,
+    );
 
     let text = "";
 
     for (const item of typeof content === "string" ? [content] : content) {
-      const { text: source, ...style } = typeof item === "string" ? { text: item } : item;
+      const { text: source, ...given } = typeof item === "string" ? { text: item } : item;
       // Fonts have a glyph for "é", but seldom for the accent alone
       const run = source.normalize("NFC").replace(LINE_BREAK, "\n").replaceAll("\t", "    ");
 
       if (run) {
+        const style = textStyleOf<TextStyle>(given, this.reporter);
+
         this.runs.push({
           text: run,
           start: text.length,
           style:
-            typeof item === "string" ? this.style : resolveStyle(style, base, links, this.reporter),
+            typeof item === "string"
+              ? this.style
+              : resolveStyle(style, base, links, usual, this.reporter),
           source: style,
         });
         text += run;
@@ -533,7 +558,7 @@ class Layout {
     let start = 0;
 
     for (const text of this.text.split("\n")) {
-      const direction = this.options.direction ?? directionOf(text) ?? "ltr";
+      const direction = this.direction ?? directionOf(text) ?? "ltr";
 
       yield* this.breakParagraph({
         start,
@@ -936,7 +961,7 @@ class Layout {
   private place(line: Line): Pick<TextLine, "x" | "width" | "text" | "fragments"> {
     const { width } = this;
     const isTurned = line.paragraph.direction === "rtl";
-    const { align = isTurned && width !== undefined ? "right" : "left" } = this.options;
+    const { align = isTurned && width !== undefined ? "right" : "left" } = this;
     // The spaces at the end are outside of the line, and always go the way of the paragraph (L1)
     const { words, spaces } = splitSpaces(line.fragments);
     const base = isTurned ? 1 : 0;
@@ -1036,7 +1061,7 @@ class Layout {
       .filter(run => run.start + run.text.length > start)
       .map(run => ({ ...run.source, text: run.text.slice(Math.max(start - run.start, 0)) }));
 
-    if (this.options.direction === undefined && rest.length > 0) {
+    if (this.direction === undefined && rest.length > 0) {
       const { direction, end } = paragraph;
 
       // The letter that has decided about the direction may be gone

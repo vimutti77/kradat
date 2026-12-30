@@ -28,20 +28,14 @@ can say so:
 
 ```ts
 // An invoice or a report: each row of the table is one line
-const { lines } = readText(page, { columns: false });
+const { lines } = readText(page, { detectColumns: false });
 ```
 
-This is also the fastest. The other way round, a page with a very large table can have so many gaps that it would take
-minutes to look at all of them. So there is a limit, and what is left then is read as a table. It is 50,000, which is
-enough for nearly all pages. If text in many columns is still read row by row, set a higher one:
+This is also the fastest. A page with a very large table can have so many gaps that it would take minutes to look at all
+of them. Then Kradat stops, reads the rest row by row, and there is a warning.
 
-```ts
-const { text } = readText(page, { columns: { searchEffortLimit: 500_000 } });
-```
-
-The limit counts the pieces of text that Kradat looks at, and not the time, so that slow and fast computers read the
-same. `findText()` reads pages in the usual way. To find something with other options, give it the text that you have read, as in
-`findText(readText(page, { columns: false }), "Total")`.
+`findText()` reads pages in the usual way. To find something with other options, give it the text that you have read, as in
+`findText(readText(page, { detectColumns: false }), "Total")`.
 
 ## Find text
 

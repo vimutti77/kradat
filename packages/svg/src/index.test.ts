@@ -10,6 +10,7 @@ import {
   drawText,
   loadPdf,
   type PdfError,
+  type Place,
   readText,
   savePdf,
 } from "kradat";
@@ -23,10 +24,10 @@ const NS = 'xmlns="http://www.w3.org/2000/svg"';
 /** Twice as wide as high: 80 × 40 pixels, or 60 × 30 points */
 const LOGO = '<svg width="80" height="40"><rect width="80" height="40"/></svg>';
 
-function placed(options: DrawSvgOptions): string[] {
+function placed(place: Place, options: DrawSvgOptions = {}): string[] {
   const page = newPage();
 
-  drawSvg(page, LOGO, options);
+  drawSvg(page, { svg: LOGO, ...place }, options);
 
   return contentOf(page);
 }
@@ -74,10 +75,10 @@ describe("Files that cannot be drawn", () => {
 });
 
 describe("Parts that cannot be drawn", () => {
-  /** What `onError` hears of a file with this in it */
+  /** What `onWarning` hears of a file with this in it */
   function toldAbout(content: string, root = NS): string[] {
-    const errors: PdfError[] = [];
-    const pdf = createPdf({ onError: error => errors.push(error) });
+    const warnings: PdfError[] = [];
+    const pdf = createPdf({ onWarning: warning => warnings.push(warning) });
 
     drawSvg(addPage(pdf), {
       svg: `<svg ${root} width="80" height="40">${content}</svg>`,
@@ -85,7 +86,7 @@ describe("Parts that cannot be drawn", () => {
       y: 0,
     });
 
-    return errors.map(({ code, message }) =>
+    return warnings.map(({ code, message }) =>
       `${code}: ${message}`.replace(
         "unsupported: An SVG file has parts that cannot be drawn: ",
         "",
@@ -195,7 +196,7 @@ describe("drawSvg", () => {
   });
 
   it("can make it larger", () => {
-    const boxOf = (options: Partial<DrawSvgOptions>) =>
+    const boxOf = (options: DrawSvgOptions) =>
       drawSvg(newPage(), { svg: LOGO, x: 10, y: 20 }, options);
 
     expect(boxOf({ width: 40 })).toEqual({ x: 10, y: 20, width: 40, height: 20 });
@@ -208,18 +209,20 @@ describe("drawSvg", () => {
     expect(boxOf({ width: 40, height: 40, fit: "cover" })).toEqual({
       ...{ x: 10, y: 20, width: 40, height: 40 },
     });
-    expect(placed({ x: 10, y: 20, width: 40, height: 40, fit: "stretch" }).slice(0, 2)).toEqual([
-      ...["1 0 0 1 10 20 cm", "0.5 0 0 1 0 0 cm"],
-    ]);
-    expect(placed({ x: 10, y: 20, width: 40, height: 40, fit: "cover" }).slice(0, 3)).toEqual([
+    expect(placed({ x: 10, y: 20 }, { width: 40, height: 40, fit: "stretch" }).slice(0, 2)).toEqual(
+      [...["1 0 0 1 10 20 cm", "0.5 0 0 1 0 0 cm"]],
+    );
+    expect(placed({ x: 10, y: 20 }, { width: 40, height: 40, fit: "cover" }).slice(0, 3)).toEqual([
       ...["1 0 0 1 10 20 cm", "[0 0 40 40] W", "1 0 0 1 -20 0 cm"],
     ]);
   });
 
   it("can turn it, and let what is behind it through", () => {
-    expect(placed({ x: 5, y: 6, rotate: 90, opacity: 0.5, blend: "Multiply" }).slice(0, 5)).toEqual(
-      [...["0 1 -1 0 5 6 cm", "opacity 0.5", "blend Multiply", "group (", "0.75 0 0 0.75 0 0 cm"]],
-    );
+    expect(
+      placed({ x: 5, y: 6 }, { rotate: 90, opacity: 0.5, blend: "Multiply" }).slice(0, 5),
+    ).toEqual([
+      ...["0 1 -1 0 5 6 cm", "opacity 0.5", "blend Multiply", "group (", "0.75 0 0 0.75 0 0 cm"],
+    ]);
   });
 
   it("takes bytes, texts, or what was read before", () => {
@@ -257,7 +260,7 @@ describe("drawSvg", () => {
 
   it("is one picture for screen readers", () => {
     const text = svgOf('<rect width="5" height="5"/><text x="5">Total</text>');
-    const tagsOf = (options: Partial<DrawSvgOptions>): Array<string | undefined> => {
+    const tagsOf = (options: DrawSvgOptions): Array<string | undefined> => {
       const pdf = createPdf({ tagged: true });
 
       drawSvg(addPage(pdf), { svg: text, x: 0, y: 0 }, options);
@@ -274,8 +277,10 @@ describe("drawSvg", () => {
     // Not a picture with a paragraph next to it
     expect(tagsOf({ alt: "The total" })).toEqual(["Figure The total 2"]);
     expect(tagsOf({ tag: "Div" })).toEqual(["Div undefined 1"]);
-    // Without words, it is decoration
-    expect(tagsOf({})).toEqual([]);
+    expect(tagsOf({ alt: "" })).toEqual([]);
+    expect(tagsOf({ tag: "Artifact" })).toEqual([]);
+    // It was decoration, as if nobody could have forgotten the words
+    expect(tagsOf({})).toEqual(["Figure undefined 2"]);
   });
 
   it("draws in groups and on stamps", () => {
