@@ -4,6 +4,7 @@ import {
   encodeGeneric,
   jbig2,
   makePdf,
+  makePng,
   ONE_PAGE,
   readPngFile,
   streamSource,
@@ -11,6 +12,7 @@ import {
 } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 import { readFileSync } from "node:fs";
+import { deflateSync } from "node:zlib";
 
 import { sampleAt, WIDTH } from "../../fixtures/jpeg2000/picture";
 import { addFileAnnotation, addNote, addReply } from "../annotations/add-comments";
@@ -18,9 +20,11 @@ import { addLink } from "../annotations/add-link";
 import { getAnnotations } from "../annotations/annotation";
 import { addTextField } from "../forms/add-field";
 import { readFormValues } from "../forms/fill-form";
+import type { Color } from "../graphics/color";
 import { drawGroup } from "../graphics/draw-group";
-import { drawStamp } from "../graphics/draw-image";
+import { drawImage, drawStamp } from "../graphics/draw-image";
 import { drawText } from "../graphics/draw-text";
+import type { Box } from "../graphics/matrix";
 import { readImages } from "../graphics/page-image";
 import { saveImage } from "../graphics/save-image";
 import { createStamp } from "../graphics/stamp";
@@ -1387,5 +1391,264 @@ describe("Pages with parts that are taken out", () => {
 
     expect(readText(loadPdf(savePdf(pdf)).pages[0]).text).toBe("Public");
     expect(everythingIn(pdf)).not.toContain("Secret");
+  });
+});
+
+describe("Writing on parts that are taken out", () => {
+  const SIZE = { width: 400, height: 200 };
+
+  /** A page with texts, each on a line of its own */
+  const write = (texts: readonly string[], options: Parameters<typeof createPdf>[0] = {}) => {
+    const pdf = createPdf(options);
+    const page = addPage(pdf, { size: SIZE });
+
+    texts.forEach((text, i) => drawText(page, text, { x: 20, y: 20 + i * 20, size: 10 }));
+
+    return { pdf, page };
+  };
+  const labelsOf = (pdf: PdfDocument, text = "[Name]") =>
+    readText(loadPdf(savePdf(pdf)).pages[0])
+      .lines.flatMap(line => line.spans)
+      .filter(span => span.text === text);
+  const middleOf = ({ x, y, width, height }: Box) =>
+    [x + width / 2, y + height / 2].map(Math.round);
+
+  it("puts a text in the middle that fills them, in a color that can be read", () => {
+    for (const [fill, color] of [
+      [undefined, "1 1 1"],
+      ["#c00000", "1 1 1"],
+      ["#ffd400", "0 0 0"],
+      [{ gray: 0.2 }, "1 1 1"],
+      [{ cmyk: [0, 0, 0, 1] }, "1 1 1"],
+      [{ cmyk: [0, 0, 1, 0] }, "0 0 0"],
+      [false, "0 0 0"],
+    ] as Array<[Color | false | undefined, string]>) {
+      const { pdf, page } = write(["Dear Johnathan Smith,"]);
+      const [match] = findText(page, "Johnathan Smith");
+
+      redact(match, { text: "[Name]", fill });
+
+      const [label] = labelsOf(pdf);
+
+      expect(middleOf(label.box)).toEqual(middleOf(match.box));
+      // Nearly as large as the text that was there
+      expect(label.fontSize).toBeCloseTo(8.6, 1);
+      expect(contentOf(pdf)).toContain(`BT ${color} rg 1 0 0 -1 -19.338`);
+    }
+  });
+
+  it("makes the text smaller if it does not fit, and never larger than somebody wants it", () => {
+    for (const [size, name, expected] of [
+      [6, "Johnathan Smith", 6],
+      [20, "Johnathan Smith", 8.6],
+      ["auto", "John", 6.3],
+      [6, "John", 6],
+      [8, "John", 6.3],
+    ] as Array<[number | "auto", string, number]>) {
+      const { pdf, page } = write([`Dear ${name},`]);
+      const [match] = findText(page, name);
+
+      redact(match, { text: "[Name]", size });
+
+      const [{ box, fontSize }] = labelsOf(pdf);
+
+      expect(fontSize).toBeCloseTo(expected, 1);
+      expect(box.x).toBeGreaterThan(match.box.x);
+      expect(box.x + box.width).toBeLessThan(match.box.x + match.box.width);
+    }
+  });
+
+  it("is in the middle of what can be seen of an area", () => {
+    const { pdf, page } = write(["Dear Johnathan"]);
+
+    redact(page, { x: 200, y: -50, width: 9000, height: 100 }, { text: "[Name]", size: 10 });
+    expect(middleOf(labelsOf(pdf)[0].box)).toEqual([300, 25]);
+
+    // Nothing of it is on the page
+    redact(page, { x: 500, y: 0, width: 50, height: 50 }, { text: "[None]" });
+    expect(labelsOf(pdf, "[None]")).toEqual([]);
+  });
+
+  it("tells if nobody could read it, because there is no space", () => {
+    const messages: string[] = [];
+    const { pdf, page } = write(["Al and Bo"], {
+      onError: ({ message }) => messages.push(message),
+    });
+
+    redact(findText(page, /Al|Bo/), { text: "[Somebody]" });
+    expect(labelsOf(pdf, "[Somebody]")).toHaveLength(2);
+    expect(messages[0]).toBe('There is only space for "[Somebody]" in a size of 1.6');
+  });
+
+  it("turns the text as what was there", () => {
+    const pdf = createPdf();
+    const page = addPage(pdf, { size: SIZE });
+
+    drawText(page, "Johnathan", { x: 100, y: 20, size: 10, rotate: 90 });
+    drawText(page, "Johnathan", { x: 150, y: 180, size: 10, rotate: -90 });
+    redact(findText(page, "Johnathan"), { text: "[Name]" });
+
+    // From the left end of the top to the right end of it
+    const ways = labelsOf(pdf).map(({ quad: [from, to] }) => Math.round(to.y - from.y));
+
+    expect(ways.map(Math.sign)).toEqual([1, -1]);
+  });
+
+  it("writes once on what goes over several lines, where there is the most space", () => {
+    for (const [content, line] of [
+      ["To Al\nJohnathan", 1],
+      ["To Johnathan\nAl", 0],
+      ["To Johnathan\nJohnathan", 0],
+    ] as Array<[string, number]>) {
+      const { pdf, page } = write([content]);
+      const [match] = findText(page, /\w+\s\w+$/);
+
+      expect(match.quads).toHaveLength(2);
+      redact(match, { text: "[Name]" });
+
+      const labels = labelsOf(pdf);
+      const [from, , to] = match.quads[line];
+
+      expect(labels).toHaveLength(1);
+      expect(middleOf(labels[0].box)).toEqual(
+        [(from.x + to.x) / 2, (from.y + to.y) / 2].map(Math.round),
+      );
+    }
+  });
+
+  it("lets screen readers read it where the text was", () => {
+    const { pdf, page } = write(["Before", "Johnathan", "Dear Johnathan Smith,", "After"], {
+      tagged: true,
+    });
+
+    redact(findText(page, /Johnathan( Smith)?/), { text: "[Name]" });
+
+    const { catalog } = loadPdf(savePdf(pdf));
+    const paragraphs = toDict(catalog.dict("StructTreeRoot")?.array("K")?.[0])?.array("K");
+
+    // Those of the page and the new ones. The second one lost all that it had
+    expect(tagsOf(pdf)).toBe("Document(P P(Span) P(Span) P)");
+    expect(
+      paragraphs?.map(kid =>
+        toDict(kid)
+          ?.array("K")
+          ?.map(part => toDict(part)?.array("K") ?? part),
+      ),
+    ).toEqual([[0], [[4]], [2, [5]], [3]]);
+  });
+
+  it("puts it next to a picture, and into the text around a drawing", () => {
+    const { pdf, page } = write(["Before"], { tagged: true });
+    const stamp = createStamp(pdf, { width: 100, height: 40 });
+    const pixels = deflateSync(new Uint8Array(6));
+    const png = makePng({ width: 2, height: 2, bits: 8, type: 0, data: pixels });
+
+    drawImage(page, png, { x: 20, y: 60, width: 50, height: 50, alt: "Johnathan" });
+    drawText(stamp, "Johnathan", { x: 0, y: 5, size: 10 });
+    drawStamp(page, stamp, { x: 100, y: 60, tag: "P" });
+    drawText(page, "After", { x: 20, y: 150, size: 10 });
+    redact(page, [{ x: 20, y: 60, width: 50, height: 20 }, ...findText(page, "Johnathan")], {
+      text: "[Name]",
+    });
+    expect(tagsOf(pdf)).toBe("Document(P Figure P P(Span) P)");
+  });
+
+  it("changes nothing if there is an error in how it looks", () => {
+    const onError = (error: PdfError) => {
+      throw error;
+    };
+
+    for (const settings of [{}, { onError }]) {
+      const { pdf, page } = write(["Dear Johnathan"], settings);
+      const matches = findText(page, "Johnathan");
+
+      savePdf(pdf);
+
+      const before = contentOf(pdf);
+
+      for (const options of [
+        { text: "[ชื่อ]" },
+        { text: "[Name]", color: "red" as "#f00" },
+        { text: "[Name]", size: -1 },
+        { fill: "red" as "#f00" },
+      ]) {
+        expect(() => redact(matches, options)).toThrow();
+        expect(contentOf(pdf)).toBe(before);
+      }
+    }
+  });
+
+  // Black on black
+  it("has the usual look if the wanted one cannot be, in production", () => {
+    const messages: string[] = [];
+    const { pdf, page } = write(["Dear Johnathan"], {
+      onError: ({ message }) => messages.push(message),
+    });
+
+    redact(findText(page, "Johnathan"), {
+      ...{ text: "[Name]", size: Number.NaN },
+      color: "red" as "#f00",
+    });
+    expect(messages).toHaveLength(2);
+    expect(labelsOf(pdf)[0].fontSize).toBeCloseTo(8.6, 1);
+    expect(contentOf(pdf)).toContain("BT 1 1 1 rg");
+  });
+});
+
+describe("Taking out what somebody marked", () => {
+  /** A page of 200 × 100 points with two lines, and marks for the end of the first and the start of the second */
+  const load = (entries: string) =>
+    loadPdf(
+      makePdf({
+        objects: {
+          ...ONE_PAGE,
+          3: `<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 100]/Contents 4 0 R/Annots[5 0 R]/Resources<<${FONTS}>>>>`,
+          4: streamSource(
+            "BT /F 10 Tf 10 60 Td (Our new neighbors are called Jo) Tj 0 -15 Td (Li and come from the old town) Tj ET",
+          ),
+          5: `<</Type/Annot/Subtype/Redact${entries}>>`,
+        },
+      }),
+    );
+  // The corners as Acrobat has them: both ends of the top, and then of the bottom
+  const QUADS =
+    "/Rect[10 42 196 70]/QuadPoints[184 70 196 70 184 57 196 57 10 55 22 55 10 42 22 42]";
+
+  // Everything in the box around both was taken out. The middle of that has nothing of them, so the mark stayed
+  it("takes only the marked parts of lines, and the mark", () => {
+    const pdf = load(QUADS);
+    const [mark] = getAnnotations(pdf.pages[0]);
+
+    expect(mark.quads.map(([{ x, y }]) => [x, y])).toEqual([
+      [184, 30],
+      [10, 45],
+    ]);
+    redact(
+      getAnnotations(pdf.pages[0]).filter(({ type }) => type === "Redact"),
+      { fill: false },
+    );
+    expect(readText(pdf.pages[0]).text).toBe(
+      "Our new neighbors are called\nand come from the old town",
+    );
+    expect(getAnnotations(pdf.pages[0])).toEqual([]);
+  });
+
+  it("takes the box of a mark that says nothing else", () => {
+    const pdf = load("/Rect[184 57 196 70]");
+
+    redact(getAnnotations(pdf.pages[0]), { fill: false });
+    expect(readText(pdf.pages[0]).text).toBe(
+      "Our new neighbors are called\nLi and come from the old town",
+    );
+  });
+
+  it("can write what the mark says", () => {
+    const pdf = load(`${QUADS}/OverlayText(Name)`);
+
+    for (const mark of getAnnotations(pdf.pages[0])) {
+      redact(mark, { text: mark.dict.text("OverlayText") });
+    }
+
+    expect(readText(pdf.pages[0]).text).toContain("Name");
   });
 });

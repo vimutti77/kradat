@@ -131,7 +131,7 @@ for (const annotation of getAnnotations(page)) {
   console.log(annotation.type, annotation.author, annotation.contents, annotation.box);
 
   if (annotation.type === "Highlight") {
-    console.log(getTextIn(text, annotation.box));
+    console.log(getTextIn(text, annotation));
     annotation.contents = "Done";
   } else {
     removeAnnotation(annotation);

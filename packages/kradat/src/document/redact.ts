@@ -3,10 +3,13 @@
 import { getAnnotations, removeAll } from "../annotations/annotation";
 import { formOf } from "../forms/form";
 import { removeFieldsAt } from "../forms/remove-field";
-import type { Color } from "../graphics/color";
+import { type Color, colorOf } from "../graphics/color";
+import type { DrawingContext } from "../graphics/context";
 import { drawPath } from "../graphics/draw-shapes";
 import { boxFromArray, Matrix, type Point } from "../graphics/matrix";
 import { Region } from "../graphics/region";
+import type { PdfTag } from "../graphics/tags";
+import type { FontChoice } from "../graphics/text-layout";
 import { PdfError } from "../syntax/errors";
 import { PdfDict, PdfStream, toDict } from "../syntax/values";
 import { type Area, type Quad, quadsOf } from "../text/page-text";
@@ -14,11 +17,29 @@ import { type AreaChanges, AreaEditor } from "./edit-area";
 import { forgetCopies, forgetObjects } from "./forget-objects";
 import type { PdfPage } from "./page";
 import { pageContent, pageResources } from "./page-content";
+import { drawLabel, type Label, labelOf } from "./redact-label";
 import { changeTags } from "./redact-tags";
 
 export interface RedactOptions {
   /** The color that covers the area, or `false` for none. Defaults to black */
   fill?: Color | false;
+  /**
+   * What to write on each area, such as `[Name]`. It gets smaller if there is not enough space for it.
+   * Without it, there is only the color
+   */
+  text?: string;
+  /**
+   * The font of the text. With several, each letter is written with the first one that has it.
+   * Defaults to Helvetica
+   */
+  font?: FontChoice | readonly FontChoice[];
+  /**
+   * The size of the text in points, or `auto` for one that fills the area. If it does not fit, the text is
+   * smaller. Defaults to `auto`
+   */
+  size?: number | "auto";
+  /** The color of the text. Defaults to white or black, whichever is easier to read on `fill` */
+  color?: Color;
 }
 
 /** A part of one of the pages, such as what `findText()` gives */
@@ -61,33 +82,58 @@ export function redact(
   options?: RedactOptions,
 ): void;
 export function redact(...parameters: ForPage | ForPages): void {
-  if (isForPage(parameters)) {
-    const [page, area, options] = parameters;
-
-    const quads = placesOf([area ?? []].flat());
-
-    redactPage(page, quads, options);
-
-    return;
-  }
-
-  const [areas, options] = parameters;
-  const pages = new Map<PdfPage, Quad[]>();
-
-  // Without an area, nothing was found
-  for (const area of [areas ?? []].flat()) {
-    const quads = placesOf([area]);
-    const known = pages.get(area.page);
+  const pages = new Map<PdfPage, Place[]>();
+  const covers = new Map<DrawingContext, Cover>();
+  const add = (page: PdfPage, area: Area): void => {
+    const place = placeOf(area);
+    const known = pages.get(page);
 
     if (known) {
-      known.push(...quads);
+      known.push(place);
     } else {
-      pages.set(area.page, quads);
+      pages.set(page, [place]);
+    }
+  };
+  let options: RedactOptions | undefined;
+
+  // Without an area, nothing was found
+  if (isForPage(parameters)) {
+    const [page, area] = parameters;
+
+    options = parameters[2];
+    [area ?? []].flat().forEach(part => add(page, part));
+  } else {
+    const [areas] = parameters;
+
+    options = parameters[1];
+    [areas ?? []].flat().forEach(area => add(area.page, area));
+  }
+
+  // Before anything is removed, so that nothing is left half done if there is an error
+  for (const { context } of pages.keys()) {
+    if (!covers.has(context)) {
+      covers.set(context, coverOf(options, context));
     }
   }
 
   // All of them have a place, also those on the last page
-  pages.forEach((quads, page) => redactPage(page, quads, options));
+  pages.forEach((places, page) => redactPage(page, places, covers.get(page.context)!));
+}
+
+/** The parts of an area, such as one for each line of a text */
+type Place = readonly Quad[];
+
+/** What is drawn on the areas */
+interface Cover {
+  fill: Color | false;
+  label: Label | undefined;
+}
+
+function coverOf(options: RedactOptions = {}, context: DrawingContext): Cover {
+  const { fill = "#000" } = options;
+  const color = fill === false ? fill : colorOf(fill, context);
+
+  return { fill: color, label: labelOf(options, color, context) };
 }
 
 type ForPage = [page: PdfPage, area: Area | readonly Area[] | undefined, options?: RedactOptions];
@@ -96,12 +142,9 @@ type ForPages = [areas: AreaOnPage | readonly AreaOnPage[] | undefined, options?
 const isForPage = (parameters: ForPage | ForPages): parameters is ForPage =>
   parameters[0] !== undefined && "context" in parameters[0];
 
-function redactPage(
-  page: PdfPage,
-  quads: readonly Quad[],
-  { fill = "#000" }: RedactOptions = {},
-): void {
+function redactPage(page: PdfPage, places: readonly Place[], { fill, label }: Cover): void {
   const { context, dict, entry } = page;
+  const quads = places.flat();
 
   if (quads.length === 0) {
     return;
@@ -110,7 +153,10 @@ function redactPage(
   context.settle();
 
   const region = new Region(quads);
-  const changes: AreaChanges = { replaced: new Map(), words: new Set(), parts: [] };
+  const changes: AreaChanges = {
+    ...{ replaced: new Map(), words: new Set(), parts: [] },
+    places: new Map(),
+  };
   const editor = new AreaEditor({
     ...{ region, changes, context },
     resources: pageResources(entry),
@@ -138,20 +184,34 @@ function redactPage(
   context.revision++;
   context.isCleaned = true;
 
-  if (fill === false) {
-    return;
+  if (fill !== false) {
+    for (const [a, b, c, d] of quads) {
+      const path = [a, b, c, d].map(({ x, y }) => `${x} ${y}`).join(" L ");
+
+      drawPath(page, `M ${path} Z`, { fill, ...(context.tags && { tag: "Artifact" as const }) });
+    }
   }
 
-  for (const [a, b, c, d] of quads) {
-    const path = [a, b, c, d].map(({ x, y }) => `${x} ${y}`).join(" L ");
+  if (label) {
+    const labeled = places.filter(place => place.length > 0);
+    // Each goes right behind what it is about, so the last one is the first
+    const tags = labeled.toReversed().map(place => tagIn(page, place, changes));
 
-    drawPath(page, `M ${path} Z`, { fill, ...(context.tags && { tag: "Artifact" as const }) });
+    labeled.forEach((place, i) => drawLabel(page, place, label, tags.at(-1 - i)));
   }
 }
 
-/** Where the areas are. If one is nowhere, nobody knows what to remove. */
-function placesOf(areas: readonly Area[]): Quad[] {
-  const quads = areas.flatMap(quadsOf);
+/** A tag for the text on an area, where screen readers had what is gone. Undefined for one at the end of all. */
+function tagIn({ context }: PdfPage, place: Place, changes: AreaChanges): PdfTag | undefined {
+  const parts = place.flatMap(quad => changes.places.get(quad) ?? []);
+  const part = parts.find(({ isText }) => isText) ?? parts.at(0);
+
+  return part && context.tags?.addInPlaceOf(part, toDict(changes.replaced.get(part.owner)));
+}
+
+/** Where an area is. If it is nowhere, nobody knows what to remove. */
+function placeOf(area: Area): Place {
+  const quads = quadsOf(area);
 
   for (const quad of quads) {
     const numbers = quad.flatMap(({ x, y }) => [x, y]);
@@ -174,12 +234,10 @@ function removeAnnotations(page: PdfPage, region: Region): void {
   const isGone = (annotation: PdfDict): boolean => {
     const box = boxFromArray(annotation.numbers("Rect"));
 
-    if (!box) {
-      return false;
-    }
-
-    const at = (x: number, y: number): Point =>
-      toPage.apply({ x: box.x + box.width * x, y: box.y + box.height * y });
+    return box !== undefined && isIn(quadsOf(toPage.applyToBox(box))[0]);
+  };
+  const isIn = ([a, b, c, d]: Quad): boolean => {
+    const at = (x: number, y: number): Point => between(between(a, b, x), between(d, c, x), y);
     const far = 1 - MARGIN;
 
     return region.touches([at(MARGIN, MARGIN), at(far, MARGIN), at(far, far), at(MARGIN, far)]);
@@ -188,7 +246,8 @@ function removeAnnotations(page: PdfPage, region: Region): void {
   // With the answers to them
   removeAll(
     page,
-    getAnnotations(page).filter(({ dict: comment }) => isGone(comment)),
+    // What marks the end of a line and the start of the next has a box around both of them
+    getAnnotations(page).filter(({ dict: comment, quads }) => isGone(comment) || quads.some(isIn)),
   );
 
   const items = dict.array("Annots") ?? [];
@@ -209,3 +268,8 @@ function removeAnnotations(page: PdfPage, region: Region): void {
     dict.set("Annots", left.length > 0 ? left : undefined);
   }
 }
+
+const between = (from: Point, to: Point, part: number): Point => ({
+  x: from.x + (to.x - from.x) * part,
+  y: from.y + (to.y - from.y) * part,
+});

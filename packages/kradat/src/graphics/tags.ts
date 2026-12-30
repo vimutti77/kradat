@@ -158,6 +158,13 @@ const TYPES = new Set(
 
 const isTagName = (name: string): name is TagName => Object.hasOwn(KINDS, name);
 
+/** Elements that only have others in them (14.8.4.2), besides those of `KINDS` */
+const GROUPS = new Set(["Document", "Part", "Art", "NonStruct", "Private"]);
+
+/** The type of an element for a text that is put into another one, by the type of that */
+const textIn = (type = "Document"): string =>
+  GROUPS.has(type) ? "P" : (isTagName(type) && KINDS[type].text) || "Span";
+
 /** What has only the tags that name it in `inside` */
 const STRICT: ReadonlySet<TagName | undefined> = new Set<TagName>(ROWS);
 
@@ -176,6 +183,9 @@ export const WORDS = ["AF", "ActualText", "Alt", "E", "Phoneme"];
 
 /** Elements that are nothing without their annotation */
 const FOR_ANNOTATIONS = new Set(["Annot", "Form", "Link"]);
+
+/** Elements that are about one thing, such as a picture */
+const WHOLE = new Set([...FOR_ANNOTATIONS, "Figure", "Formula"]);
 
 /** Tags that others have to be beside. Without one of them, those behind it are in the wrong column */
 const TABLE_PARTS = new Set(["TD", "TH", "TR", "THead", "TBody", "TFoot"]);
@@ -838,17 +848,60 @@ export class TagTree implements Pending {
     }
   }
 
-  /** Add an element behind another one. Undefined if nothing says where that is. */
-  private addNextTo(sibling: PdfDict, type: string): PdfTag | undefined {
-    const parent = sibling.dict("P");
-    const at = [parent?.get("K") ?? []].flat().findIndex(kid => toDict(kid) === sibling);
+  /**
+   * Add an element for a text that comes in the place of something, to be read where that was. Undefined if
+   * nothing says where that is.
+   *
+   * @param heir What is on the page now instead of the owner of the part, if that is another object
+   */
+  addInPlaceOf(
+    { owner, number }: { owner: PdfDict; number: number },
+    heir: PdfDict | undefined,
+  ): PdfTag | undefined {
+    const element = toDict(this.knownParentsOf(owner)?.[number]);
+    const above = element?.dict("P");
 
-    if (!parent || at < 0) {
+    if (!element || !above) {
       return undefined;
     }
 
-    const above = new PdfTag(this, parent, sibling.ref("P") ?? this.objects.add(parent));
-    const tag = above.addElement(type);
+    // Pictures and links have nothing next to what they are about
+    if (WHOLE.has(this.typeOf(element) ?? "")) {
+      return this.addNextTo(element, textIn(this.typeOf(above)));
+    }
+
+    const type = textIn(this.typeOf(element));
+    const isPart = (kid: PdfValue): boolean => {
+      const dict = toDict(kid);
+      const place = toDict(dict?.get("Stm") ?? dict?.get("Pg") ?? element.get("Pg"));
+
+      return (
+        (dict ? dict.number("MCID") : deref(kid)) === number && (place === owner || place === heir)
+      );
+    };
+
+    return this.addAfter(element, isPart, type) ?? this.toTag(element).addElement(type);
+  }
+
+  /** Add an element behind another one. Undefined if nothing says where that is. */
+  private addNextTo(sibling: PdfDict, type: string): PdfTag | undefined {
+    const parent = sibling.dict("P");
+
+    return parent && this.addAfter(parent, kid => toDict(kid) === sibling, type);
+  }
+
+  private addAfter(
+    parent: PdfDict,
+    isBefore: (kid: PdfValue) => boolean,
+    type: string,
+  ): PdfTag | undefined {
+    const at = kidsOf(parent).findIndex(isBefore);
+
+    if (at < 0) {
+      return undefined;
+    }
+
+    const tag = this.toTag(parent).addElement(type);
     const kids = parent.array("K")!;
 
     kids.splice(at + 1, 0, ...kids.splice(-1));
@@ -856,13 +909,15 @@ export class TagTree implements Pending {
     return tag;
   }
 
+  private toTag(element: PdfDict): PdfTag {
+    return new PdfTag(this, element, this.objects.refOf(element) ?? this.objects.add(element));
+  }
+
   /** The tag of an annotation. If it has none, it gets one. */
   tagOf(annotation: PdfDict): PdfTag {
     const dict = toDict(this.parentOf(annotation));
 
-    return dict
-      ? new PdfTag(this, dict, this.objects.refOf(dict) ?? this.objects.add(dict))
-      : this.root.forAnnotation(annotation.name("Subtype") ?? "");
+    return dict ? this.toTag(dict) : this.root.forAnnotation(annotation.name("Subtype") ?? "");
   }
 
   /** Forget parts of a page or of an object that are gone, or the whole object. */

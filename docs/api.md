@@ -57,19 +57,19 @@ The `permissions` are `print`, `printHighQuality`, `modify`, `copy`, `annotate`,
 
 ### Pages
 
-|                                       | What it does                                                                                  |
-| ------------------------------------- | --------------------------------------------------------------------------------------------- |
-| `pdf.pages`                           | All pages                                                                                     |
-| `addPage(pdf)`                        | Add an empty page. Options: `size`, `landscape`, `rotation`, `at`, `continuePageLabels`       |
-| `removePage(page)`                    | Remove a page                                                                                 |
-| `movePage(page, to)`                  | Move a page. `to` is its new place in `pdf.pages`                                             |
-| `addPagesFrom(pdf, other)`            | Copy pages of another document. Options: `pages`, `at`, `bookmarks`, `continuePageLabels`     |
-| `extractPages(pdf, [0, 1])`           | Make a new document from some of the pages. Options: `keepPageLabels`, `keepTags`             |
-| `pdf.pageLabels` ✎                    | [How viewers number pages](documents.md#number-the-pages): `from`, `style`, `prefix`, `start` |
-| `redact(findText(pdf, query))`        | [Take it out](documents.md#black-out-names-and-numbers) of the file for good. Options: `fill` |
-| `layoutText(pdf, text)`               | Measure text before you draw it. Options: those of [text](#options-for-text)                  |
-| `createStamp(pdf, { width, height })` | Make a drawing to use many times. [Draw](#drawing) on it as on a page                         |
-| `flattenPdf(pdf)`                     | Make form fields and annotations a part of the pages, but not links and files                 |
+|                                       | What it does                                                                                                                   |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `pdf.pages`                           | All pages                                                                                                                      |
+| `addPage(pdf)`                        | Add an empty page. Options: `size`, `landscape`, `rotation`, `at`, `continuePageLabels`                                        |
+| `removePage(page)`                    | Remove a page                                                                                                                  |
+| `movePage(page, to)`                  | Move a page. `to` is its new place in `pdf.pages`                                                                              |
+| `addPagesFrom(pdf, other)`            | Copy pages of another document. Options: `pages`, `at`, `bookmarks`, `continuePageLabels`                                      |
+| `extractPages(pdf, [0, 1])`           | Make a new document from some of the pages. Options: `keepPageLabels`, `keepTags`                                              |
+| `pdf.pageLabels` ✎                    | [How viewers number pages](documents.md#number-the-pages): `from`, `style`, `prefix`, `start`                                  |
+| `redact(findText(pdf, query))`        | [Take it out](documents.md#black-out-names-and-numbers) of the file for good. Options: `fill`, `text`, `font`, `size`, `color` |
+| `layoutText(pdf, text)`               | Measure text before you draw it. Options: those of [text](#options-for-text)                                                   |
+| `createStamp(pdf, { width, height })` | Make a drawing to use many times. [Draw](#drawing) on it as on a page                                                          |
+| `flattenPdf(pdf)`                     | Make form fields and annotations a part of the pages, but not links and files                                                  |
 
 `addPagesFrom()` gives the new `pages`, and what got another name: `renamedFields` and
 `renamedAttachments`, each with `from` and `to`.
@@ -157,15 +157,15 @@ Options of a tag: `language`, `numbering` for `L`, `scope` for `TH`, and `colSpa
 A `PdfPage`, from `pdf.pages` or `addPage(pdf)`. Positions count from the top left corner of what people
 see, in points of 1/72 inch.
 
-|                      | What it is                                                                                             |
-| -------------------- | ------------------------------------------------------------------------------------------------------ |
-| `page.width`         | As people see it. Also `height`                                                                        |
-| `page.label`         | The number that viewers show for it, such as `iv`. Set it with `pdf.pageLabels`                        |
-| `page.rotation` ✎    | `0`, `90`, `180` or `270`                                                                              |
-| `page.background`    | What to draw on for something behind what the page has                                                 |
-| `redact(page, area)` | [Take everything out](documents.md#black-out-names-and-numbers) of an area for good. Options: `fill`   |
-| `page.cropBox` ✎     | The part that viewers show. Also `mediaBox`, `bleedBox`, `trimBox` and `artBox`, all with `y` going up |
-| `page.matrix`        | Turns positions into the coordinates of the PDF file                                                   |
+|                      | What it is                                                                                                                            |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `page.width`         | As people see it. Also `height`                                                                                                       |
+| `page.label`         | The number that viewers show for it, such as `iv`. Set it with `pdf.pageLabels`                                                       |
+| `page.rotation` ✎    | `0`, `90`, `180` or `270`                                                                                                             |
+| `page.background`    | What to draw on for something behind what the page has                                                                                |
+| `redact(page, area)` | [Take everything out](documents.md#black-out-names-and-numbers) of an area for good. Options: `fill`, `text`, `font`, `size`, `color` |
+| `page.cropBox` ✎     | The part that viewers show. Also `mediaBox`, `bleedBox`, `trimBox` and `artBox`, all with `y` going up                                |
+| `page.matrix`        | Turns positions into the coordinates of the PDF file                                                                                  |
 
 ### Drawing
 
@@ -354,11 +354,11 @@ Comments also take `author` and `opacity`, and all but text boxes take `contents
 | `annotation.author` ✎               | Who wrote it                                                                                          |
 | `annotation.visible` ✎              | Whether viewers show it                                                                               |
 | `annotation.box`                    | Where it is on its `page`                                                                             |
+| `annotation.quads`                  | Its parts, with one for each line of marked text. So it is an area for `getTextIn()` and `redact()`   |
 | `annotation.created`                | Also `modified` and `color`                                                                           |
 | `annotation.replies`                | The answers to it. `replyTo` is the comment that it answers                                           |
 | `addReply(annotation, text)`        | Add an answer. Options: `author`                                                                      |
 | `annotation.file`                   | Its `name` and `data`. Only for files                                                                 |
-| `annotation.quads`                  | The marked parts. Only for marked text                                                                |
 | `annotation.url`                    | Where it leads to, or a `destination` in the document. Only for links                                 |
 | `setLinkTarget(annotation, target)` | Let it lead to somewhere else. Only for links                                                         |
 | `removeAnnotation(annotation)`      | Remove it                                                                                             |

@@ -177,6 +177,18 @@ const file = savePdf(pdf);
 The areas are black if you set no other `fill`. With `fill: false` nothing covers them. Then you see what `redact()` leaves
 there: the color or the gradient behind the text. In a picture, the pixels that are gone are black, or gray in a JPEG.
 
+With `text`, everybody sees what was there:
+
+```ts
+redact(findText(pdf, "Mali Jaidee"), { text: "[Name]" });
+redact(findText(pdf, /\S+@\S+/), { text: "[Mail]", fill: "#eee", color: "#c00", size: 8 });
+```
+
+The text is in the middle of the area, and fills it if you set no `size`. If it does not fit, it is smaller, so that it
+never covers what is next to it. Below 4 points there is a warning. For a name on two lines, it is on one of them. Without a
+`color`, it is white or black, whichever is easier to read. It takes a `font` as [other text](api.md#options-for-text) does.
+In documents with [tags](accessibility.md), screen readers read it behind the part of the text that had the name.
+
 This is gone from the file for good:
 
 - Letters that are in the area with a part of them. All others stay where they are.
@@ -189,9 +201,12 @@ This is gone from the file for good:
 
 Look at the result before you send it to somebody, and think of these:
 
-- Only these parts of these pages are taken out. The same name can be in `pdf.info`, in bookmarks, in attachments, in the
-  words for a picture elsewhere, and in the name of the file. `findText()` finds no text that is part of a picture.
-- The space that is left tells how long the text was.
+- Only these parts of these pages are taken out. The same name can be in `pdf.info`, in `getBookmarks(pdf)`, in
+  `getAttachments(pdf)`, in the words for a picture elsewhere, and in the name of the file. `findText()` finds no text that
+  is part of a picture.
+- The space that is left tells how wide the text was, also with a `text` on it. Whoever has a list of names can find out
+  which of them fit, as [a study](https://petsymposium.org/popets/2023/popets-2023-0069.pdf) shows. If that is a
+  danger, make a new document with other words instead.
 - Pictures with JPEG 2000 or JBIG2 have other data after that, which often takes more space. They look the same.
 - Pictures that Kradat cannot read, such as damaged ones, can only go as a whole. If a part of one is in the area, that is
   a `PdfError` during development, and nothing changes. In production, all of the picture goes, with a warning.
@@ -202,6 +217,36 @@ Look at the result before you send it to somebody, and think of these:
 
 The file has to be written anew after that, because the original would still be in it: `pdf.canSaveIncrementally` is
 `false`, and earlier signatures end.
+
+### Let somebody check it first
+
+A program finds too much, or not all of it. So mark what it finds, and let somebody look at the file, in any viewer that
+can add and remove highlights:
+
+```ts
+for (const match of findText(pdf, /\d{3}-\d{2}-\d{4}/)) {
+  addMarkup(match.page, match, { contents: "Remove this" });
+}
+
+const toCheck = savePdf(pdf);
+```
+
+When the file is back, take out what is marked. Some viewers have marks only for this, such as Acrobat, with the type
+`Redact`:
+
+```ts
+const checked = loadPdf(file);
+
+for (const page of checked.pages) {
+  const marks = getAnnotations(page).filter(
+    ({ type, contents }) => type === "Redact" || contents === "Remove this",
+  );
+
+  redact(marks, { text: "[Number]" });
+}
+```
+
+The marks are gone after that. What a mark of Acrobat has as its own text is `mark.dict.text("OverlayText")`.
 
 ## Bookmarks
 

@@ -24,6 +24,7 @@ import {
 } from "../syntax/values";
 import { ContentEditor, type OpenMark, spacingOf } from "../text/edit-content";
 import { isBlank, isMark } from "../text/letters";
+import type { Quad } from "../text/page-text";
 import { type FontCache, type PlacedGlyph, type ReadOptions, sizeOf } from "../text/read-glyphs";
 import { markOf } from "./page-content";
 import { usedResources } from "./used-resources";
@@ -36,6 +37,14 @@ export interface AreaChanges {
   readonly words: Set<PdfDict>;
   /** Of the page and of objects: the numbers of parts with tags that have less now, or nothing */
   readonly parts: Array<{ owner: PdfDict; cut: Set<number>; lost: Set<number> }>;
+  /** What was in each area, if it had a tag. Text says more about it than a picture behind it */
+  readonly places: Map<Quad, TaggedPart & { isText: boolean }>;
+}
+
+/** A part of a page or of an object that has a tag */
+export interface TaggedPart {
+  owner: PdfDict;
+  number: number;
 }
 
 /** What is left of some content */
@@ -49,6 +58,8 @@ interface AreaOptions extends ReadOptions {
   region: Region;
   context: DrawingContext;
   changes: AreaChanges;
+  /** For an object: the part that it is drawn in */
+  part?: TaggedPart;
 }
 
 /** A mark, and where the operator is that begins it */
@@ -168,6 +179,8 @@ export class AreaEditor extends ContentEditor<AreaMark> {
   private readonly cutPatterns = new Map<string, string | undefined>();
   /** From the content to the page, before it changes that itself */
   private base = Matrix.identity;
+  /** The page, or the object that is edited */
+  private owner = new PdfDict();
   private readonly own: PdfDict;
   private readonly names: Resources;
 
@@ -197,6 +210,7 @@ export class AreaEditor extends ContentEditor<AreaMark> {
   /** Take the parts out. Gives nothing if there is nothing in them. */
   apply(content: Uint8Array, matrix: Matrix, owner: PdfDict): AreaContent | undefined {
     this.base = matrix;
+    this.owner = owner;
 
     const left = this.edit(content, this.area.resources, matrix);
 
@@ -341,6 +355,29 @@ export class AreaEditor extends ContentEditor<AreaMark> {
     this.tellMark(stays, true);
   }
 
+  /** The innermost part with a tag */
+  private get part(): TaggedPart | undefined {
+    const number = this.openMarks.findLast(mark => mark.number !== undefined)?.number;
+
+    return number === undefined ? this.area.part : { owner: this.owner, number };
+  }
+
+  /** Remember which part with a tag had something that is gone. */
+  private tellPlace(shape: readonly Point[], isText: boolean): void {
+    const { region, changes, context } = this.area;
+    const part = context.tags && this.part;
+
+    if (!part) {
+      return;
+    }
+
+    for (const quad of region.partsAt(shape)) {
+      if (!changes.places.has(quad) || (isText && !changes.places.get(quad)!.isText)) {
+        changes.places.set(quad, { ...part, isText });
+      }
+    }
+  }
+
   private beginMark(
     operator: string,
     operands: PdfValue[],
@@ -481,6 +518,7 @@ export class AreaEditor extends ContentEditor<AreaMark> {
       const isDrawn = left.length > 0 && operator !== "n";
 
       this.change(isDrawn);
+      this.tellPlace(cornersAround(steps, matrix), false);
       out.raw("\n");
 
       if (isDrawn) {
@@ -716,7 +754,12 @@ export class AreaEditor extends ContentEditor<AreaMark> {
       y: y + along * alongY - up * alongX,
     });
     const [bottom, top] = [low * size, high * size];
-    const isGone = region.touches([at(from, bottom), at(to, bottom), at(to, top), at(from, top)]);
+    const core = [at(from, bottom), at(to, bottom), at(to, top), at(from, top)];
+    const isGone = region.touches(core);
+
+    if (isGone) {
+      this.tellPlace(core, true);
+    }
 
     if (hasWidth) {
       this.last = { x: x + dx, y: y + dy, isGone };
@@ -834,6 +877,8 @@ export class AreaEditor extends ContentEditor<AreaMark> {
       return "same";
     }
 
+    this.tellPlace(corners, false);
+
     if (region.contains(corners)) {
       return undefined;
     }
@@ -897,7 +942,7 @@ export class AreaEditor extends ContentEditor<AreaMark> {
     const edit = (data: Uint8Array): AreaContent | "same" | "empty" => {
       const editor = new AreaEditor(
         // Old files have forms that use what the page has (7.8.3)
-        { ...area, resources: dict.dict("Resources") ?? resources },
+        { ...area, part: this.part, resources: dict.dict("Resources") ?? resources },
         level + 1,
         shared,
       );

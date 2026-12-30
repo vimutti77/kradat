@@ -32,6 +32,7 @@ import {
   type PdfPage,
   protectPdf,
   readImages,
+  redact,
   saveImage,
   savePdf,
   saveSignedPdf,
@@ -128,6 +129,8 @@ const GOES_ON: Record<string, Try | Record<string, Try>> = {
     drawRectangle(page, { ...BOX, fill: { radial: ["#fff", "#000"], to } }),
   "RadioGroupOptions.mark": (page, pdf, mark) =>
     addRadioGroup(pdf, "a", { options: [{ page, ...BOX, value: "1" }], mark }),
+  "RedactOptions.font": (page, _, font) => redact(page, BOX, { text: "a", font }),
+  "RedactOptions.size": (page, _, size) => redact(page, BOX, { text: "a", size }),
   "StrokeOptions.cap": {
     "of a shape": (page, _, cap) => drawRectangle(page, { ...BOX, stroke: "#000", cap }),
     "of letters": (page, _, cap) =>

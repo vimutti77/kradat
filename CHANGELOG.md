@@ -151,7 +151,10 @@ still change, and this says what you have to change then.
 - New: `flattenLayers(pdf)` [removes hidden layers](docs/drawing.md#remove-hidden-layers) from the file for good, all of
   them or only some.
 - New: `redact()` [takes names and numbers out](docs/documents.md#black-out-names-and-numbers) of pages for good: text,
-  lines, the pixels of pictures, comments, links and form fields.
+  lines, the pixels of pictures, comments, links and form fields. With `text: "[Name]"`, it says what was there. It also
+  takes [what somebody has marked](docs/documents.md#let-somebody-check-it-first), such as in Acrobat.
+- All annotations have `quads`, and not only marked text. So `getTextIn(text, annotation)` gives the words of a highlight
+  over several lines, and not all in the box around them.
 - Merging with a document that leaves it to the viewer how its form fields look no longer changes the look of all other
   fields. Kradat draws the fields of that document now.
 - `drawPage()` with a page of another document leaves hidden layers hidden.

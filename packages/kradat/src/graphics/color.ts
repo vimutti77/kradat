@@ -14,8 +14,10 @@ export type Color =
 /**
  * The components of a color: one for gray, three for RGB, four for CMYK. Colors often come from data, so
  * one that cannot be is no reason to stop.
+ *
+ * @param instead What it is if nobody can say which color is meant. Without it, that is black
  */
-export function componentsOf(color: Color, reporter: Reporter): readonly number[] {
+export function componentsOf(color: Color, reporter: Reporter, instead?: Color): readonly number[] {
   if (typeof color === "string") {
     const components = parseHex(color);
 
@@ -23,11 +25,11 @@ export function componentsOf(color: Color, reporter: Reporter): readonly number[
       reportValue(
         reporter,
         `Not a color: ${color}. Write #rgb or #rrggbb`,
-        ". It is black instead",
+        instead === undefined ? ". It is black instead" : ". It is as without it",
       );
     }
 
-    return components ?? [0, 0, 0];
+    return components ?? (instead === undefined ? [0, 0, 0] : componentsOf(instead, reporter));
   }
 
   const components = "gray" in color ? [color.gray] : "rgb" in color ? color.rgb : color.cmyk;
@@ -46,17 +48,34 @@ export function componentsOf(color: Color, reporter: Reporter): readonly number[
 }
 
 /** The same color, or what takes its place if there is no such color. */
-export function colorOf(color: Color, reporter: Reporter): Color {
+export function colorOf(color: Color, reporter: Reporter, instead?: Color): Color {
   let isWrong = false;
 
-  const components = componentsOf(color, {
-    report: (...report) => {
-      isWrong = true;
-      reporter.report(...report);
+  const components = componentsOf(
+    color,
+    {
+      report: (...report) => {
+        isWrong = true;
+        reporter.report(...report);
+      },
     },
-  });
+    instead,
+  );
 
   return isWrong ? (colorFrom(components) ?? "#000") : color;
+}
+
+/** Whether white is easier to read on a color than black. */
+export function isDark(color: Color, reporter: Reporter): boolean {
+  const components = componentsOf(color, reporter);
+  // The light that the inks leave (10.3.5)
+  const [red, green = red, blue = red] =
+    components.length === 4
+      ? components.slice(0, 3).map(ink => 1 - Math.min(1, ink + components[3]))
+      : components;
+
+  // How bright it is as gray (10.3.3)
+  return 0.3 * red + 0.59 * green + 0.11 * blue < 0.5;
 }
 
 /** The components of gray or RGB as those of CMYK, with as much black ink as possible (10.3.3 and 10.3.4). */
