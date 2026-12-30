@@ -196,9 +196,10 @@ function isThere(bookmark: PdfBookmark): boolean {
  * between two calls.
  */
 export function bookmarksTo(
-  { catalog, list }: PdfDocument,
+  pdf: PdfDocument,
   pages: { has(page: PdfPage): boolean },
 ): ReadonlySet<PdfDict> {
+  const { catalog, list } = pdf;
   const found = new Set<PdfDict>();
   /** What each bookmark is below. In damaged files, one can be in several lists, or below itself */
   const above = new Map<PdfDict, PdfDict>();
