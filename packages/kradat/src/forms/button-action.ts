@@ -6,7 +6,7 @@ import { reportValue, wordOf, type Words } from "../syntax/errors";
 import { PdfDict, PdfName, PdfString, type PdfValue } from "../syntax/values";
 
 /**
- * - `FDF`: the names and the values in a format of PDF, which `readFdf()` reads
+ * - `FDF`: the names and the values in a format of PDF, which `parseFdf()` reads
  * - `XFDF`: the same as XML
  * - `HTML`: as web pages send their forms
  * - `PDF`: the whole document

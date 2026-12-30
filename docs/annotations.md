@@ -128,13 +128,13 @@ k.addFileAnnotation(
 ## Read, change and remove
 
 ```ts
-const text = k.readText(page);
+const text = k.extractText(page);
 
 for (const annotation of k.getAnnotations(page)) {
   console.log(annotation.type, annotation.author, annotation.contents, annotation.box);
 
   if (annotation.type === "Highlight") {
-    console.log(k.getTextIn(text, annotation));
+    console.log(k.extractTextIn(text, annotation));
     annotation.contents = "Done";
   } else {
     k.removeAnnotation(annotation.page, annotation);

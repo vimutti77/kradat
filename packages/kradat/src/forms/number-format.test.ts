@@ -7,7 +7,7 @@ import { loadPdf } from "../document/load";
 import { savePdf } from "../document/save";
 import { decodeStream } from "../syntax/filters";
 import { PdfStream } from "../syntax/values";
-import { fillForm, readFormValues } from "./fill-form";
+import { fillForm, getFormValues } from "./fill-form";
 import { getField, getTextField } from "./get-fields";
 import { formatNumber, plainNumber } from "./number-format";
 
@@ -154,13 +154,13 @@ describe("The format of numbers", () => {
     fillForm(pdf, { a: "-1234.5", b: "1234" });
     savePdf(pdf);
 
-    expect(readFormValues(pdf)).toEqual({ a: "-1234.5", b: "1234" });
+    expect(getFormValues(pdf)).toEqual({ a: "-1234.5", b: "1234" });
 
     // Viewers read this as 1.234, show it as 1.23, and add that up
     fillForm(pdf, { a: "-1,234.50", b: "1,23" });
     savePdf(pdf);
     // Nobody sees what a password is, so that it stays as it was given
-    expect(readFormValues(pdf)).toEqual({ a: "-1234.50", b: "1,23" });
+    expect(getFormValues(pdf)).toEqual({ a: "-1234.50", b: "1,23" });
     expect(contentOf("a")).toContain("(1,234.50) Tj");
     expect(contentOf("a")).toContain("1 0 0 rg");
     // It is a password

@@ -14,7 +14,7 @@ import { drawText } from "../graphics/draw-text";
 import { createStamp } from "../graphics/stamp";
 import type { PdfError } from "../syntax/errors";
 import { toDict } from "../syntax/values";
-import { readText } from "../text/read-text";
+import { extractText } from "../text/extract-text";
 import { drawSvg, type DrawSvgOptions } from "./draw-svg";
 import { loadSvg } from "./svg-file";
 
@@ -66,7 +66,7 @@ describe("Files that cannot be drawn", () => {
 
     drawText(other, { text: "After it", ...at });
 
-    const [line] = readText(loadPdf(savePdf(pdf)).pages[1]).lines;
+    const [line] = extractText(loadPdf(savePdf(pdf)).pages[1]).lines;
 
     expect([line.text, Math.round(line.box.x)]).toEqual(["After it", at.x]);
   });

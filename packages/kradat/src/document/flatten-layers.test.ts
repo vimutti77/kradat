@@ -4,15 +4,15 @@ import { describe, expect, it } from "bun:test";
 import { addNote } from "../annotations/add-comments";
 import { getAnnotations } from "../annotations/annotation";
 import { addTextField } from "../forms/add-field";
-import { readFormValues } from "../forms/fill-form";
+import { getFormValues } from "../forms/fill-form";
 import { drawGroup } from "../graphics/draw-group";
 import { drawImage, drawStamp } from "../graphics/draw-image";
 import { drawText } from "../graphics/draw-text";
-import { readImages } from "../graphics/page-image";
+import { extractImages } from "../graphics/page-image";
 import { createStamp } from "../graphics/stamp";
 import { decodeStream } from "../syntax/filters";
 import { deref, PdfDict, PdfRef, PdfStream, PdfString, type PdfValue } from "../syntax/values";
-import { findText, readText } from "../text/read-text";
+import { extractText, findText } from "../text/extract-text";
 import { createPdf } from "./create";
 import type { PdfDocument } from "./document";
 import { drawPage } from "./draw-page";
@@ -210,13 +210,13 @@ describe("Flattening layers", () => {
     drawGroup(page, { layer: shown }, group => drawText(group, { text: "Shown", ...AT }));
     drawPage(other, { page, x: 0, y: 0 }, { width: 100 });
 
-    const text = readText(page).text;
+    const text = extractText(page).text;
 
     flattenLayers(pdf);
 
     const file = everythingIn(pdf);
 
-    expect(readText(page).text).toBe(text);
+    expect(extractText(page).text).toBe(text);
     expect(file).not.toMatch(/Secret|Hidden|OCG|DCTDecode/);
     expect(file).toContain("Shown");
     expect(getLayers(pdf).length).toBe(0);
@@ -340,7 +340,7 @@ describe("Flattening layers", () => {
 
     expect(everythingIn(pdf)).not.toMatch(/secret|\/OC/i);
     expect(getAnnotations(saved.pages[0]).map(({ contents }) => contents)).toEqual(["Shown"]);
-    expect(readFormValues(saved)).toEqual({ shown: "Shown" });
+    expect(getFormValues(saved)).toEqual({ shown: "Shown" });
     expect(dict.array("Annots")).toHaveLength(2);
   });
 
@@ -356,7 +356,7 @@ describe("Flattening layers", () => {
 
     const saved = loadPdf(savePdf(pdf));
 
-    expect(readText(saved.pages[0]).text).toBe("One\nTwo");
+    expect(extractText(saved.pages[0]).text).toBe("One\nTwo");
     // Without layers there is nothing to do
     flattenLayers(saved);
     expect(saved.canSaveIncrementally).toBe(true);
@@ -394,7 +394,7 @@ describe("Flattening layers", () => {
         drawStamp(page, { stamp, x: 0, y: 0 });
       }
 
-      expect(readText(loadPdf(savePdf(pdf)).pages[0]).text).toBe("Open\nLater");
+      expect(extractText(loadPdf(savePdf(pdf)).pages[0]).text).toBe("Open\nLater");
       expect(everythingIn(pdf)).not.toMatch(/Secret|OCG/);
     }
   });
@@ -509,7 +509,7 @@ describe("Flattening layers", () => {
     flattenLayers(pdf, { layers: [gone, other] });
     expect(messages).toHaveLength(5);
     expect(getLayers(pdf).length).toBe(0);
-    expect(readText(loadPdf(savePdf(pdf)).pages[0]).text).toBe("Open");
+    expect(extractText(loadPdf(savePdf(pdf)).pages[0]).text).toBe("Open");
     expect(everythingIn(pdf)).not.toMatch(/OC|BDC|Secret|Gone/);
   });
 
@@ -537,8 +537,8 @@ describe("Flattening layers", () => {
       dict.dict("Resources")?.dict("XObject")?.stream("X2")?.dict.dict("Resources"),
     ];
 
-    expect(saved.pages.map(page => readText(page).text)).toEqual(["New", "New"]);
-    expect(saved.pages.map(page => readImages(page).length)).toEqual([1, 1]);
+    expect(saved.pages.map(page => extractText(page).text)).toEqual(["New", "New"]);
+    expect(saved.pages.map(page => extractImages(page).length)).toEqual([1, 1]);
     expect(drawn.map(resources => resources?.dict("Font")?.size)).toEqual([1, 1]);
   });
 
@@ -793,8 +793,8 @@ describe("Flattening layers", () => {
     flattenLayers(screen);
     flattenLayers(paper, { as: "print" });
 
-    expect(readText(screen.pages[0]).text).toBe("Both\nScreen");
-    expect(readText(paper.pages[0]).text).toBe("Both\nPaper");
+    expect(extractText(screen.pages[0]).text).toBe("Both\nScreen");
+    expect(extractText(paper.pages[0]).text).toBe("Both\nPaper");
     expect(everythingIn(paper)).not.toMatch(/Screen|Neither/);
   });
 
@@ -826,9 +826,9 @@ describe("Flattening layers", () => {
       const saved = loadPdf(savePdf(pdf));
 
       expect(getLayers(saved).map(({ name }) => name)).toEqual(["Open"]);
-      expect(readText(saved.pages[0]).text).toBe("One\nThree");
+      expect(extractText(saved.pages[0]).text).toBe("One\nThree");
       getLayer(saved, "Open")!.visible = false;
-      expect(readText(saved.pages[0]).text).toBe("One");
+      expect(extractText(saved.pages[0]).text).toBe("One");
     });
 
     it("keeps what the rules of the others mean", () => {
@@ -861,7 +861,7 @@ describe("Flattening layers", () => {
 
             getLayer(pdf, "Open")!.visible = isOpen;
 
-            return `${rule} ${isOpen}: ${readText(loadPdf(savePdf(pdf)).pages[0]).text}`;
+            return `${rule} ${isOpen}: ${extractText(loadPdf(savePdf(pdf)).pages[0]).text}`;
           };
 
           expect(shownIn(true)).toBe(shownIn(false));

@@ -115,11 +115,11 @@ export class PageText {
 }
 
 /**
- * Get the text in a part of the page. What has its middle in there belongs to it.
+ * Extract the text in a part of the page. What has its middle in there belongs to it.
  *
  * @param area A box, or what `findText()` and `quads` of a highlight give
  */
-export function getTextIn(text: PageText, area: Area): string {
+export function extractTextIn(text: PageText, area: Area): string {
   const quads = quadsOf(area);
   const isNowhere = quads.flat().some(({ x, y }) => Number.isNaN(x + y));
 

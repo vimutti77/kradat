@@ -5,8 +5,8 @@ import type { FieldValue } from "./field";
 import { setValue } from "./fields";
 import { getField, getFields, unknownField } from "./get-fields";
 
-/** The values of all fields that can have one, by their names. */
-export function readFormValues(pdf: PdfDocument): Record<string, FieldValue> {
+/** Get the values of all fields that can have one, by their names. */
+export function getFormValues(pdf: PdfDocument): Record<string, FieldValue> {
   return Object.fromEntries(
     getFields(pdf)
       .filter(({ type }) => type !== "button" && type !== "signature")

@@ -27,6 +27,7 @@ import {
   drawTable,
   drawText,
   extendSignatures,
+  extractImages,
   flattenLayers,
   getStandardFont,
   loadP12,
@@ -35,7 +36,6 @@ import {
   PdfError,
   type PdfPage,
   protectPdf,
-  readImages,
   redact,
   saveImage,
   savePdf,
@@ -133,7 +133,7 @@ const GOES_ON: Record<string, Try | Record<string, Try>> = {
   "SaveImageOptions.attachColorProfile": (page, pdf, attachColorProfile) => {
     drawImage(page, { image: PICTURE, ...AT }, SIZE);
 
-    const [image] = readImages(loadPdf(savePdf(pdf)).pages[0]);
+    const [image] = extractImages(loadPdf(savePdf(pdf)).pages[0]);
 
     return saveImage(image, { attachColorProfile });
   },

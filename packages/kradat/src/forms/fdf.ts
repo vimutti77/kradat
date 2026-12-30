@@ -1,4 +1,4 @@
-/** Reads what viewers send when somebody presses a button for that (ISO 32000-1, 12.7.7). */
+/** Parses what viewers send when somebody presses a button for that (ISO 32000-1, 12.7.7). */
 
 import { plainBytes } from "../syntax/bytes";
 import { PdfError } from "../syntax/errors";
@@ -11,13 +11,13 @@ import { textOf } from "./field";
 const MAX_DEPTH = 32;
 
 /**
- * Read the values that a form has sent as FDF, by the names of the fields. `fillForm()` takes them.
+ * Parse what a form has sent as FDF: the values, by the names of the fields. `fillForm()` takes them.
  *
  * All of them are texts, also those of check boxes. Fields without a value have `undefined`.
  *
  * @param file What the browser has sent, such as the body of the request
  */
-export function readFdf(
+export function parseFdf(
   file: Uint8Array | ArrayBuffer,
 ): Record<string, string | string[] | undefined> {
   const bytes = plainBytes(file);

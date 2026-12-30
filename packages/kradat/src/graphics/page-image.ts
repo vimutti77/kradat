@@ -255,12 +255,12 @@ const tileStart = (point: number, step: number): number =>
   step === 0 ? 0 : Math.floor(point / Math.abs(step)) * Math.abs(step);
 
 /**
- * Read the images that a page shows, as it is now, in the order that it draws them. Images in
+ * Extract the images that a page shows, as it is now, in the order that it draws them. Images in
  * hidden layers and in annotations are not part of them.
  *
  * @param page A page of a document, such as `pdf.pages[0]`
  */
-export function readImages(page: PdfPage): PageImage[] {
+export function extractImages(page: PdfPage): PageImage[] {
   const { shownContent, walkOptions } = page;
   const reader = new ImageReader(page.context, walkOptions);
 

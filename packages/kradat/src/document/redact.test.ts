@@ -19,13 +19,13 @@ import { addFileAnnotation, addNote, addReply } from "../annotations/add-comment
 import { addLink } from "../annotations/add-link";
 import { getAnnotations } from "../annotations/annotation";
 import { addTextField } from "../forms/add-field";
-import { readFormValues } from "../forms/fill-form";
+import { getFormValues } from "../forms/fill-form";
 import type { Color } from "../graphics/color";
 import { drawGroup } from "../graphics/draw-group";
 import { drawImage, drawStamp } from "../graphics/draw-image";
 import { drawText } from "../graphics/draw-text";
 import type { Box } from "../graphics/matrix";
-import { readImages } from "../graphics/page-image";
+import { extractImages } from "../graphics/page-image";
 import { readContent } from "../graphics/read-content";
 import { saveImage } from "../graphics/save-image";
 import { createStamp } from "../graphics/stamp";
@@ -33,8 +33,8 @@ import { drawTable } from "../graphics/table";
 import { PdfError } from "../syntax/errors";
 import { decodeStream } from "../syntax/filters";
 import { deref, type PdfArray, type PdfDict, PdfStream, PdfString, toDict } from "../syntax/values";
+import { extractText, findText } from "../text/extract-text";
 import type { Area } from "../text/page-text";
-import { findText, readText } from "../text/read-text";
 import { addPagesFrom } from "./add-pages-from";
 import { createPdf } from "./create";
 import type { PdfDocument } from "./document";
@@ -170,7 +170,7 @@ describe("Taking text out of a page", () => {
 
     redact(page, findText(page, "Gone"));
 
-    expect(readText(page).text).toBe("Above\nBelow");
+    expect(extractText(page).text).toBe("Above\nBelow");
   });
 
   it("takes several areas out, also what goes over two lines", () => {
@@ -179,7 +179,7 @@ describe("Taking text out of a page", () => {
 
     redact(page, [...findText(page, "is 1234"), ...findText(page, "5678")]);
 
-    expect(readText(page).text).toBe("The number\nand");
+    expect(extractText(page).text).toBe("The number\nand");
     expect(everythingIn(pdf)).not.toMatch(/1234|5678/);
   });
 
@@ -207,7 +207,7 @@ describe("Taking text out of a page", () => {
 
       redact(thai.pages[0], area);
 
-      return readText(thai.pages[0]).text;
+      return extractText(thai.pages[0]).text;
     };
 
     expect(after(at(20, 48, 6, 10))).toBe("ขี");
@@ -303,7 +303,7 @@ describe("Taking text out of a page", () => {
 
   // All that was read after that had a font, also in other documents
   it("changes nothing for texts without a font elsewhere", () => {
-    const read = () => readText(load("BT 20 50 Td (No font) Tj ET").pages[0]).text;
+    const read = () => extractText(load("BT 20 50 Td (No font) Tj ET").pages[0]).text;
 
     expect(read()).toBe("");
     left("BT 20 50 Td (Secret) Tj ET", at(10, 40, 100, 20));
@@ -564,7 +564,7 @@ describe("Taking pictures out of a page", () => {
   const image = (data: string, entries = GRAY, [width, height] = [4, 2]) =>
     streamSource(data, `/Type/XObject/Subtype/Image/Width ${width}/Height ${height}${entries}`);
   const pixelsOf = (pdf: PdfDocument): number[][] =>
-    readPngFile(saveImage(readImages(pdf.pages[0])[0])!.data).rows.map(row => [...row]);
+    readPngFile(saveImage(extractImages(pdf.pages[0])[0])!.data).rows.map(row => [...row]);
   // Its right half
   const half = at(30, 5, 30, 30);
 
@@ -690,7 +690,7 @@ describe("Taking pictures out of a page", () => {
 
       redact(pdf.pages[0], at(5, 5, 25, 30));
 
-      const png = readPngFile(saveImage(readImages(loadPdf(savePdf(pdf)).pages[0])[0])!.data);
+      const png = readPngFile(saveImage(extractImages(loadPdf(savePdf(pdf)).pages[0])[0])!.data);
       const count = png.rows[0].length / png.width;
       const pixel = (x: number, y: number) => [...png.rows[y].slice(x * count, (x + 1) * count)];
 
@@ -804,7 +804,7 @@ describe("Taking pictures out of a page", () => {
 
     // But all of it can go
     redact(page, at(5, 5, 60, 30));
-    expect(readImages(page)).toHaveLength(0);
+    expect(extractImages(page)).toHaveLength(0);
   });
 
   it("does not ask for an option that it does not have if a picture is too large", () => {
@@ -869,10 +869,10 @@ describe("Taking parts of drawings out that are used again", () => {
 
     redact(page, at(44, 15, 30, 20));
 
-    expect(readText(page).text).toBe("One two\nOne");
+    expect(extractText(page).text).toBe("One two\nOne");
   });
 
-  // Nobody sees it, but `readText()` finds it there, and it can be copied
+  // Nobody sees it, but `extractText()` finds it there, and it can be copied
   it("takes text out that is outside of the box of its drawing", () => {
     const pdf = load("/X Do", "/XObject<</X 5 0 R>>", {
       5: streamSource(
@@ -943,7 +943,7 @@ describe("Taking parts of drawings out that are used again", () => {
     redact(pdf.pages[0], at(0, 0, 200, 100));
 
     expect(everythingIn(pdf)).not.toContain("Secret");
-    expect(readText(loadPdf(savePdf(pdf)).pages[1]).text).toBe("Shown");
+    expect(extractText(loadPdf(savePdf(pdf)).pages[1]).text).toBe("Shown");
   });
 
   it("does not leave it in the resources of objects, and not in copies of a page", () => {
@@ -1085,7 +1085,7 @@ describe("What belongs to the text of a page", () => {
 
     expect(everythingIn(pdf)).not.toMatch(/secret/i);
     expect(getAnnotations(saved.pages[0]).map(({ contents }) => contents)).toEqual(["Shown"]);
-    expect(readFormValues(saved)).toEqual({ shown: "Shown" });
+    expect(getFormValues(saved)).toEqual({ shown: "Shown" });
   });
 
   it("goes with it: tags that say it in other words", () => {
@@ -1100,7 +1100,7 @@ describe("What belongs to the text of a page", () => {
 
     // The text is gone with its element. What is left of it must not look like a text without a tag
     expect(contentOf(pdf)).toMatch(/\/Artifact BMC q BT [^()<>]* TJ ET Q EMC \/P <<\/MCID 1>> BDC/);
-    expect(readText(loadPdf(savePdf(pdf)).pages[0]).text).toBe("Shown");
+    expect(extractText(loadPdf(savePdf(pdf)).pages[0]).text).toBe("Shown");
   });
 
   // The words stayed in the list of the other page
@@ -1126,7 +1126,7 @@ describe("What belongs to the text of a page", () => {
 
       expect(tagsOf(pdf)).toBe("Document(Figure)");
       expect(everythingIn(pdf)).not.toMatch(/Secret/);
-      expect(readText(pdf.pages[0]).text).toBe("Shown");
+      expect(extractText(pdf.pages[0]).text).toBe("Shown");
     }
   });
 
@@ -1175,7 +1175,7 @@ describe("What belongs to the text of a page", () => {
     expect(numberOf(whole, "StructParent")).toBeGreaterThan(0);
     expect(everythingIn(whole)).not.toMatch(/Alt ?\(Secret\)/);
     // The part leads to what is on the page now
-    expect(loadPdf(savePdf(whole)).pages.map(page => readText(page).text)).toEqual([
+    expect(loadPdf(savePdf(whole)).pages.map(page => extractText(page).text)).toEqual([
       "Shown",
       "Secret\nShown",
     ]);
@@ -1318,7 +1318,7 @@ describe("Pages with parts that are taken out", () => {
 
     expect(contentOf(pdf)).toContain("0 0 0 rg 20 40 m 38 40 l 38 60 l 20 60 l h f");
     expect(contentOf(pdf)).toContain("1 0 0 rg 44 40 m 62 40 l 62 60 l 44 60 l h f");
-    expect(readText(page).text).toBe("");
+    expect(extractText(page).text).toBe("");
   });
 
   it("can stay without a color", () => {
@@ -1342,7 +1342,7 @@ describe("Pages with parts that are taken out", () => {
     redact(pdf, findText(pdf, "Four").at(0));
     redact(pdf.pages[2], undefined);
 
-    expect(pdf.pages.map(page => readText(page).text)).toEqual(["One", "", "Three  and"]);
+    expect(pdf.pages.map(page => extractText(page).text)).toEqual(["One", "", "Three  and"]);
   });
 
   // It was taken out of the page that the caller named, and the text stayed where it was found
@@ -1410,7 +1410,7 @@ describe("Pages with parts that are taken out", () => {
 
     redact(pdf.pages[0], at(20, 40, 40, 20));
     expect(everythingIn(pdf)).not.toContain("Secret");
-    expect(readText(pdf.pages[0]).text).toBe("Public");
+    expect(extractText(pdf.pages[0]).text).toBe("Public");
   });
 
   it("have to be written anew", () => {
@@ -1433,7 +1433,7 @@ describe("Pages with parts that are taken out", () => {
     redact(page, { x: 0, y: 10, width: 100, height: 40 });
     drawText(page, { text: "Public", x: 10, y: 20 });
 
-    expect(readText(loadPdf(savePdf(pdf)).pages[0]).text).toBe("Public");
+    expect(extractText(loadPdf(savePdf(pdf)).pages[0]).text).toBe("Public");
     expect(everythingIn(pdf)).not.toContain("Secret");
   });
 });
@@ -1451,7 +1451,7 @@ describe("Writing on parts that are taken out", () => {
     return { pdf, page };
   };
   const labelsOf = (pdf: PdfDocument, text = "[Name]") =>
-    readText(loadPdf(savePdf(pdf)).pages[0])
+    extractText(loadPdf(savePdf(pdf)).pages[0])
       .lines.flatMap(line => line.spans)
       .filter(span => span.text === text);
   /** What screen readers read of each paragraph: the texts of the parts, in the order of the tags */
@@ -1802,7 +1802,7 @@ describe("Writing on parts that are taken out", () => {
           },
         );
         const placesIn = (document: PdfDocument) =>
-          readText(loadPdf(savePdf(document)).pages[0]).lines.map(({ text, box }) => [
+          extractText(loadPdf(savePdf(document)).pages[0]).lines.map(({ text, box }) => [
             text,
             ...[box.x, box.y, box.width].map(value => value.toFixed(2)),
           ]);
@@ -1936,7 +1936,7 @@ describe("Taking out what somebody marked", () => {
       getAnnotations(pdf.pages[0]).filter(({ type }) => type === "Redact"),
       { fill: false },
     );
-    expect(readText(pdf.pages[0]).text).toBe(
+    expect(extractText(pdf.pages[0]).text).toBe(
       "Our new neighbors are called\nand come from the old town",
     );
     expect(getAnnotations(pdf.pages[0])).toEqual([]);
@@ -1946,7 +1946,7 @@ describe("Taking out what somebody marked", () => {
     const pdf = load("/Rect[184 57 196 70]");
 
     redact(pdf, getAnnotations(pdf.pages[0]), { fill: false });
-    expect(readText(pdf.pages[0]).text).toBe(
+    expect(extractText(pdf.pages[0]).text).toBe(
       "Our new neighbors are called\nLi and come from the old town",
     );
   });
@@ -1958,7 +1958,7 @@ describe("Taking out what somebody marked", () => {
 
     redact(pdf, getAnnotations(pdf.pages[0]), options);
 
-    const label = readText(loadPdf(savePdf(pdf)).pages[0])
+    const label = extractText(loadPdf(savePdf(pdf)).pages[0])
       .lines.flatMap(({ spans }) => spans)
       .find(({ text }) => !/^(?:Our new|Li and)/.test(text));
 

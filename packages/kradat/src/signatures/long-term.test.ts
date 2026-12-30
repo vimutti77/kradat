@@ -427,6 +427,21 @@ describe("timestamps for documents", () => {
 });
 
 describe("extending signatures", () => {
+  // What was checked and what was extended could be two different files
+  it("takes the file as it was given, also if it changes while this waits", async () => {
+    const file = await signFor("B-T", undefined, { by: complete });
+    const { send } = await network(NOW);
+    const given = file.slice();
+    const extended = extendSignatures(given, trustedCertificates, { date: NOW, fetch: send });
+
+    given.fill(0);
+
+    const longer = await extended;
+
+    expect(longer.slice(0, file.length)).toEqual(file);
+    expect((await check(longer)).map(({ isTrusted }) => isTrusted)).toEqual([true]);
+  });
+
   it("adds what was missing, so that they can be checked after certificates have expired", async () => {
     const { send } = await network(NOW);
     const file = await signFor("B-T", undefined, { by: complete });

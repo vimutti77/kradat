@@ -26,7 +26,7 @@ import { createStamp } from "../graphics/stamp";
 import type { PdfError } from "../syntax/errors";
 import { decodeStream } from "../syntax/filters";
 import { PdfDict, PdfName, type PdfRef, PdfStream } from "../syntax/values";
-import { readText } from "../text/read-text";
+import { extractText } from "../text/extract-text";
 import {
   setTargetStandards,
   type SetTargetStandardsOptions,
@@ -147,7 +147,7 @@ describe("PDF/A", () => {
     const [page] = pdf.pages;
 
     drawText(page, { text: "Hello", x: 10, y: 10 }, { font });
-    expect(readText(reload(pdf).pages[0]).text).toBe("Hello");
+    expect(extractText(reload(pdf).pages[0]).text).toBe("Hello");
 
     drawText(page, { text: "Hello", x: 10, y: 50 });
     expect(problemsOf(pdf)).toEqual([
@@ -433,7 +433,7 @@ describe("PDF/A", () => {
       const saved = reload(pdf);
 
       expect(saved.standards).toEqual([]);
-      expect(readText(saved.pages[0]).text).toBe("Hello");
+      expect(extractText(saved.pages[0]).text).toBe("Hello");
       savePdf(pdf);
       expect(warnings).toHaveLength(1);
       expect(warnings[0]).toContain(problem);

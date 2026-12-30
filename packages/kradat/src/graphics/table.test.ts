@@ -7,7 +7,7 @@ import type { PdfPage } from "../document/page";
 import { pageContent } from "../document/page-content";
 import { addPage } from "../document/pages";
 import { PdfStream } from "../syntax/values";
-import { findText, readText } from "../text/read-text";
+import { extractText, findText } from "../text/extract-text";
 import type { Canvas } from "./canvas";
 import { drawGroup } from "./draw-group";
 import { drawImage, drawStamp } from "./draw-image";
@@ -34,7 +34,7 @@ const PAGED = { ...PLAIN, width: 200, lines: false } as const;
 const newPage = (options?: CreatePdfOptions): PdfPage =>
   addPage(createPdf(options), { size: SIZE });
 
-const linesOf = (page: PdfPage): string[] => readText(page).lines.map(({ text }) => text);
+const linesOf = (page: PdfPage): string[] => extractText(page).lines.map(({ text }) => text);
 const wordsOf = (page: PdfPage): string => linesOf(page).join(" ").replace(/\s+/g, " ").trim();
 const widthsOf = ({ columns }: TableLayout): number[] =>
   columns.map(({ width }) => Math.round(width));
@@ -105,7 +105,7 @@ describe("the columns of a table", () => {
     expect(table.height).toBeCloseTo(2 * (height + 6), 5);
     expect(table.rest).toBeUndefined();
     // On one line each, although the columns are not wider than that
-    expect(readText(page).lines).toHaveLength(2);
+    expect(extractText(page).lines).toHaveLength(2);
     expect(boxOf(page, "Hello").x).toBeCloseTo(table.columns[1].x + 5, 1);
   });
 
@@ -118,7 +118,7 @@ describe("the columns of a table", () => {
 
     expect(table.width).toBeCloseTo(200, 5);
     expect(widthsOf(table)).toEqual([19, 141, 41]);
-    expect(readText(page).lines.length).toBeGreaterThan(2);
+    expect(extractText(page).lines.length).toBeGreaterThan(2);
     expect(
       widthsOf(drawTable(page, { rows, ...AT }, { width: 200, columns: [{ width: 50 }] })),
     ).toEqual([50, 109, 41]);
@@ -180,7 +180,7 @@ describe("the columns of a table", () => {
 
     expect(table.columns).toHaveLength(3);
     expect(table.width).toBeCloseTo(widthOf("All of them together") + 12, 1);
-    expect(readText(page).lines).toHaveLength(3);
+    expect(extractText(page).lines).toHaveLength(3);
 
     const total = boxOf(page, "Total");
 
@@ -706,7 +706,7 @@ describe("the look of a table", () => {
       },
     );
 
-    const sizes = readText(page)
+    const sizes = extractText(page)
       .lines.flatMap(({ spans }) => spans)
       .map(({ text, fontSize }) => [text.trim(), fontSize]);
 
@@ -729,7 +729,7 @@ describe("the look of a table", () => {
       },
     );
 
-    expect(readText(page).lines[0].spans[0].fontSize).toBe(20);
+    expect(extractText(page).lines[0].spans[0].fontSize).toBe(20);
     expect(shapesOf(page).filter(line => line.endsWith(" rg"))).toEqual(["0 1 0 rg", "1 0 0 rg"]);
   });
 
@@ -739,7 +739,7 @@ describe("the look of a table", () => {
 
       drawTable(page, { rows: [], ...AT }, { head: [["Head"]], ...options });
 
-      return readText(page).lines[0].spans.at(-1)?.fontName;
+      return extractText(page).lines[0].spans.at(-1)?.fontName;
     };
 
     expect(fontOf({})).toBe("Helvetica-Bold");
@@ -1111,7 +1111,7 @@ describe("a table over several pages", () => {
 
     expect([table.height, table.rows.length, table.rest?.rows.length]).toEqual([0, 0, 1]);
     // A head alone would say nothing
-    expect(readText(page).text).toBe("");
+    expect(extractText(page).text).toBe("");
   });
 
   it("divides a row that is too high for a page", () => {
@@ -1439,7 +1439,7 @@ describe("the foot of a table", () => {
     expect(table.height).toBe(20);
     expect(table.rows).toHaveLength(1);
     // As the head: bold, and at the side of its column
-    expect(readText(page).lines[1].spans[0].fontName).toContain("Bold");
+    expect(extractText(page).lines[1].spans[0].fontName).toContain("Bold");
     expect(boxOf(page, "1").x + boxOf(page, "1").width).toBeCloseTo(
       boxOf(page, "A long total").x + boxOf(page, "A long total").width,
       1,

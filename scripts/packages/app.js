@@ -15,7 +15,9 @@ import {
   drawImage,
   drawSvg,
   drawText,
+  extractFontAxes,
   extractStaticFont,
+  extractText,
   fillForm,
   findMissingLetters,
   findText,
@@ -27,8 +29,6 @@ import {
   mergePdfs,
   PdfError,
   protectPdf,
-  readAxes,
-  readText,
   savePdf,
   setFormFonts,
   setTargetStandards,
@@ -114,7 +114,7 @@ export async function run(load) {
   return {
     error,
     title: copy.info.title,
-    text: readText(merged.pages[0]).text,
+    text: extractText(merged.pages[0]).text,
     found: findText(merged, "INV-001").map(({ box }) => [box.x, box.y].map(Math.round)),
     lines: lines.map(({ text }) => text),
     name: getTextField(merged, "name").value,
@@ -123,7 +123,7 @@ export async function run(load) {
     isComplete: blob.size === file.length + 2 * signed.length + attachment.length,
     standards: [kept, refused, notKept],
     webFont: [findMissingLetters(loadFont(webFont), "AB"), webFont.join()],
-    look: [readAxes(variableFile), bold.name, width],
+    look: [extractFontAxes(variableFile), bold.name, width],
     signature: [check.isTrusted, check.reason, check.certificate?.name],
   };
 }

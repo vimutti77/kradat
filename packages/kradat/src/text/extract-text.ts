@@ -1,4 +1,4 @@
-/** Reads the text of pages, and searches in it. */
+/** Extracts the text of pages, and searches in it. */
 
 import type { PdfDocument } from "../document/document";
 import type { PdfPage } from "../document/page";
@@ -9,8 +9,8 @@ import type { FindTextOptions } from "./find-text";
 import { matchesIn, PageText, type TextMatch } from "./page-text";
 import { readGlyphs } from "./read-glyphs";
 
-/** Options of `readText()`. */
-export interface ReadTextOptions {
+/** Options of `extractText()`. */
+export interface ExtractTextOptions {
   /**
    * Whether to look for columns of text, and to read one after the other. With `false`, all text at
    * the same height is one line, which is right for tables and takes the least time. Defaults to true
@@ -25,12 +25,12 @@ export interface PageMatch extends TextMatch {
 }
 
 /**
- * Read the text that a page shows, as it is now, with the positions of all of it. Text
+ * Extract the text that a page shows, as it is now, with the positions of all of it. Text
  * in hidden layers, form fields and other annotations is not part of it.
  *
  * @param page A page of a document, such as `pdf.pages[0]`
  */
-export function readText(page: PdfPage, options: ReadTextOptions = {}): PageText {
+export function extractText(page: PdfPage, options: ExtractTextOptions = {}): PageText {
   const { context } = page;
   const { detectColumns = true } = optionsOf(options, context);
   let isComplete = true;
@@ -62,7 +62,7 @@ export function readText(page: PdfPage, options: ReadTextOptions = {}): PageText
  *
  * A text is also found if it goes on in the next line, and with other quotation marks or dashes.
  * Capital letters make no difference, unless `matchCase` is set. A regular expression sees the
- * text as in the `text` of `readText()`, with the line breaks.
+ * text as in the `text` of `extractText()`, with the line breaks.
  *
  * @param from The document, or a page of it
  * @param query The text, or a regular expression
@@ -76,7 +76,7 @@ export function findText(
  * Find something in a text that was read already, such as to look for several things, or to read it
  * with options.
  *
- * @param from What `readText()` has given
+ * @param from What `extractText()` has given
  * @param query The text, or a regular expression
  */
 export function findText(
@@ -106,6 +106,6 @@ export function findText(
   options = optionsOf(options, from.context);
 
   return ("pages" in from ? from.pages : [from]).flatMap(page =>
-    matchesIn(readText(page), query, options).map(match => ({ ...match, page })),
+    matchesIn(extractText(page), query, options).map(match => ({ ...match, page })),
   );
 }

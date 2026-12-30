@@ -4,6 +4,7 @@ import type { PdfDocument } from "../document/document";
 import { loadPdf, type LoadPdfOptions } from "../document/load";
 import { savePdf } from "../document/save";
 import { saveSignedPdf, type SignBytes } from "../document/save-signed";
+import { copyOfBytes } from "../syntax/bytes";
 import { PdfError } from "../syntax/errors";
 import { strictOptionsOf } from "../syntax/options";
 import { PdfName } from "../syntax/values";
@@ -143,9 +144,11 @@ export async function extendSignatures(
     );
   }
 
+  // A copy, because the caller could change the array while this is waiting
+  const bytes = copyOfBytes(file);
   const found = new Map<Certificate, Evidence>();
   const checks = await examine(
-    file,
+    bytes,
     { ...others, trustedCertificates, checkRevocation: "online", fetch: send },
     found,
   );
@@ -180,7 +183,7 @@ export async function extendSignatures(
 
   problems.forEach(problem => onWarning(problem));
 
-  const pdf = loadPdf(new Uint8Array(file), options);
+  const pdf = loadPdf(bytes, options);
 
   addToStore(pdf, evidence);
 

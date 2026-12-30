@@ -1,3 +1,4 @@
+import { plainBytes } from "../syntax/bytes";
 import { PdfError } from "../syntax/errors";
 import { needKind } from "../syntax/options";
 import { curveIn, CURVES, KEY_TYPES, paramsOf, type SignatureAlgorithm } from "./algorithms";
@@ -27,7 +28,7 @@ export interface CertifiedKey {
    * The key from `crypto.subtle`, which does not have to be exportable, or its bytes in the format
    * PKCS #8
    */
-  key: CryptoKey | Uint8Array;
+  key: CryptoKey | Uint8Array | ArrayBuffer;
   /** The certificate of the key first, and after it those that vouch for it */
   certificates: readonly Certificate[];
 }
@@ -40,14 +41,15 @@ export function checkCertificates(certificates: readonly Certificate[]): void {
 
 /** Sign with a key and its certificate. */
 export async function createSigner({ key, certificates }: CertifiedKey): Promise<Signer> {
-  needKind(key, "object", "key");
+  // What is neither is an error of `plainBytes()`, which does not repeat a key that is given as a text
+  const known = isCryptoKey(key) ? key : await importKey(plainBytes(key));
+
   checkCertificates(certificates);
 
   if (certificates.length === 0) {
     throw new PdfError("invalid-use", "A signature needs the certificate of its key");
   }
 
-  const known = key instanceof Uint8Array ? await importKey(key) : key;
   const algorithm = algorithmOf(known);
 
   return {
@@ -56,6 +58,9 @@ export async function createSigner({ key, certificates }: CertifiedKey): Promise
     sign: async data => new Uint8Array(await subtle().sign(paramsOf(algorithm), known, data)),
   };
 }
+
+/** By what it has, because a key from another window is no instance of the type here. */
+const isCryptoKey = (key: unknown): key is CryptoKey => Object(key).algorithm !== undefined;
 
 const HASH_NAMES = ["SHA-256", "SHA-384", "SHA-512"] as const;
 

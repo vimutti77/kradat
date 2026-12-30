@@ -479,6 +479,22 @@ describe("checkSignatures", () => {
     expect(await checkSignatures(source(makePdf({ objects: ONE_PAGE })).buffer)).toEqual([]);
   });
 
+  // An `ArrayBuffer` was not copied, so a change in the meantime could be checked as well
+  it("checks the file as it was given, also if it changes while this waits", async () => {
+    const file = await sign(load(), rsa);
+
+    for (const given of [file.slice(), file.slice().buffer]) {
+      const checks = checkSignatures(given);
+
+      new Uint8Array(given instanceof ArrayBuffer ? given : given.buffer).fill(0);
+
+      const [{ isIntact, signedFile }] = await checks;
+
+      expect(isIntact).toBe(true);
+      expect(signedFile).toEqual(file);
+    }
+  });
+
   it("knows formats that only have another name", async () => {
     const file = await sign(load(), rsa);
     const pdf = load();

@@ -17,8 +17,8 @@ import { drawTable } from "../graphics/table";
 import type { TextContent, TextOptions, TextRun } from "../graphics/text-layout";
 import { decodeStream } from "../syntax/filters";
 import { deref, PdfDict } from "../syntax/values";
-import { getTextIn } from "../text/page-text";
-import { readText } from "../text/read-text";
+import { extractText } from "../text/extract-text";
+import { extractTextIn } from "../text/page-text";
 import { addPagesFrom } from "./add-pages-from";
 import { addBookmark, getBookmarks, setBookmark } from "./bookmarks";
 import { createPdf, type CreatePdfOptions } from "./create";
@@ -54,7 +54,7 @@ describe("Links in text", () => {
 
     expect(boxesOn(page)).toEqual([[30, 20, 15, 10]]);
     expect((first as PdfLink).url).toBe(link.url);
-    expect(getTextIn(readText(page), first.box)).toBe("abc");
+    expect(extractTextIn(extractText(page), first.box)).toBe("abc");
   });
 
   it("can be on all of a text, and lead to a page", () => {
@@ -168,7 +168,7 @@ describe("Links in text", () => {
     expect(() => drawText(page, { text: ["see ", foreign], x: 0, y: 0 })).toThrow(
       "another document",
     );
-    expect(readText(page).text).toBe("");
+    expect(extractText(page).text).toBe("");
   });
 
   // Three links were hard to go through with the keyboard, and to hear
@@ -353,7 +353,9 @@ describe("Links on stamps", () => {
       ],
     ]);
     // Where the text is
-    expect(getTextIn(readText(pages[1]), { x: 160, y: 240, width: 20, height: 20 })).toBe("ab");
+    expect(extractTextIn(extractText(pages[1]), { x: 160, y: 240, width: 20, height: 20 })).toBe(
+      "ab",
+    );
   });
 
   it("are there also if they were drawn after the stamp, as its other text is", () => {

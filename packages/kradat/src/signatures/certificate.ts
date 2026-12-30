@@ -1,3 +1,4 @@
+import { copyOfBytes } from "../syntax/bytes";
 import { PdfError } from "../syntax/errors";
 import { Asn1, sameBytes } from "./asn1";
 
@@ -123,12 +124,12 @@ export function certificatesIn(bytes: Uint8Array): Certificate[] {
 }
 
 /**
- * Read a file with certificates: a single one (DER), or any number of them as text (PEM).
+ * Parse a file with certificates: a single one (DER), or any number of them as text (PEM).
  *
  * @param file The bytes of the file, or its text
  */
-export function readCertificates(file: Uint8Array | ArrayBuffer | string): Certificate[] {
-  const bytes = typeof file === "string" ? undefined : new Uint8Array(file);
+export function parseCertificates(file: Uint8Array | ArrayBuffer | string): Certificate[] {
+  const bytes = typeof file === "string" ? undefined : copyOfBytes(file);
   const text = typeof file === "string" ? file : new TextDecoder().decode(bytes);
   const parts = [
     ...text.matchAll(/-----BEGIN CERTIFICATE-----([\sA-Za-z0-9+/=]+)-----END CERTIFICATE-----/g),
@@ -136,7 +137,10 @@ export function readCertificates(file: Uint8Array | ArrayBuffer | string): Certi
 
   if (parts.length === 0) {
     if (!bytes) {
-      throw new PdfError("invalid-file", "The text has no certificate");
+      throw new PdfError(
+        "invalid-file",
+        `The text has no certificate${text.includes("-----BEGIN") ? "" : ". It has to be what is in the file, and not its name"}`,
+      );
     }
 
     return [new Certificate(bytes)];

@@ -125,7 +125,7 @@ export type {
   SubmitFormAction,
   SubmitFormat,
 } from "./forms/button-action";
-export { readFdf } from "./forms/fdf";
+export { parseFdf } from "./forms/fdf";
 export type { FieldAlign } from "./forms/field-text";
 export type { FieldOption, PdfDropdown, PdfListBox } from "./forms/choice-fields";
 export type { FieldPlace, FieldStyle, FieldValue, PdfField } from "./forms/field";
@@ -146,7 +146,7 @@ export {
   type NewFieldPlace,
   type NewRadioPlace,
 } from "./forms/field-place";
-export { fillForm, readFormValues } from "./forms/fill-form";
+export { fillForm, getFormValues } from "./forms/fill-form";
 export { flattenField, flattenForm } from "./forms/flatten-form";
 export { setFormFonts } from "./forms/form";
 export {
@@ -192,7 +192,11 @@ export type { FontMetrics } from "./fonts/metrics";
 export type { TextDirection } from "./fonts/bidi";
 export type { FontFeatures, ShapedGlyph, TextAround, TextShaper } from "./fonts/shaping";
 export type { StandardFontName } from "./fonts/standard-14";
-export { extractStaticFont, type FontFileOptions, readAxes } from "./fonts/variable/variable-font";
+export {
+  extractStaticFont,
+  type FontFileOptions,
+  extractFontAxes,
+} from "./fonts/variable/variable-font";
 export type { AxisValues, FontAxis } from "./fonts/variable/variations";
 export { decompressWoff2 } from "./fonts/woff2/woff2";
 export type {
@@ -216,7 +220,7 @@ export type { Gradient, GradientStop, LinearGradient, RadialGradient } from "./g
 export type { Pattern } from "./graphics/pattern";
 export { loadImage, type PdfImage } from "./graphics/image";
 export type { ImageFile, SaveImageOptions } from "./graphics/image-file";
-export { type PageImage, readImages } from "./graphics/page-image";
+export { type PageImage, extractImages } from "./graphics/page-image";
 export { saveImage } from "./graphics/save-image";
 export { type Box, Matrix, type Point } from "./graphics/matrix";
 export { createStamp, type PdfStamp } from "./graphics/stamp";
@@ -267,7 +271,7 @@ export type {
 export type { DecodedImage, ImageDecoder, PdfPlugin } from "./plugins/plugins";
 export type { HashName } from "./signatures/web-crypto";
 export type { SignatureAlgorithm } from "./signatures/algorithms";
-export { type Certificate, isSameCertificate, readCertificates } from "./signatures/certificate";
+export { type Certificate, isSameCertificate, parseCertificates } from "./signatures/certificate";
 export {
   type CheckSignaturesOptions,
   checkSignatures,
@@ -312,11 +316,16 @@ export {
 export type { FindTextOptions } from "./text/find-text";
 export {
   type Area,
-  getTextIn,
+  extractTextIn,
   type PageText,
   type PageTextLine,
   type PageTextSpan,
   type Quad,
   type TextMatch,
 } from "./text/page-text";
-export { findText, type PageMatch, readText, type ReadTextOptions } from "./text/read-text";
+export {
+  findText,
+  type PageMatch,
+  extractText,
+  type ExtractTextOptions,
+} from "./text/extract-text";

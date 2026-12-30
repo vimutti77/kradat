@@ -1,5 +1,6 @@
 /** Reads files with a key and its certificates: PKCS #12 (RFC 7292), as `.p12` or `.pfx`. */
 
+import { plainBytes } from "../syntax/bytes";
 import { PdfError } from "../syntax/errors";
 import { sha1, sha256, sha384, sha512 } from "../syntax/hashes";
 import { needKind } from "../syntax/options";
@@ -93,7 +94,7 @@ interface Content {
 export async function loadP12(file: Uint8Array | ArrayBuffer, password: string): Promise<Signer> {
   needKind(password, "text", "password");
 
-  const root = Asn1.read(new Uint8Array(file));
+  const root = Asn1.read(plainBytes(file));
   const safe = root.at(1);
 
   if (safe.at(0).oid !== DATA) {

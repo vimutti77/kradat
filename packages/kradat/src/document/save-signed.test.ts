@@ -7,7 +7,7 @@ import { drawText } from "../graphics/draw-text";
 import { createStamp } from "../graphics/stamp";
 import type { PdfError } from "../syntax/errors";
 import { PdfDict, PdfName, PdfString } from "../syntax/values";
-import { readText } from "../text/read-text";
+import { extractText } from "../text/extract-text";
 import { createPdf } from "./create";
 import type { PdfDocument } from "./document";
 import { loadPdf } from "./load";
@@ -249,7 +249,7 @@ describe("saveSigned", () => {
 
       expect(later.subarray(0, file.length)).toEqual(file);
       expect(loadPdf(later).pages).toHaveLength(length + 1);
-      expect(readText(loadPdf(later).pages[length]).text).toBe("Later");
+      expect(extractText(loadPdf(later).pages[length]).text).toBe("Later");
     }
   });
 

@@ -12,7 +12,7 @@ import { addPage } from "../document/pages";
 import { savePdf } from "../document/save";
 import { getStandardFont, loadFont } from "../fonts/font";
 import { isDevelopment, type PdfError } from "../syntax/errors";
-import { readText } from "../text/read-text";
+import { extractText } from "../text/extract-text";
 import { drawText, layoutText } from "./draw-text";
 import { layOut } from "./text-layout";
 
@@ -79,7 +79,7 @@ describe("what a document does with missing letters", () => {
 
   const draw = (pdf: PdfDocument, text: string) =>
     drawText(addPage(pdf), { text, x: 0, y: 0 }, { font });
-  const contentOf = (pdf: PdfDocument) => readText(pdf.pages[0]).text;
+  const contentOf = (pdf: PdfDocument) => extractText(pdf.pages[0]).text;
 
   it("depends on where it runs, and goes on if nobody says", () => {
     process.env.NODE_ENV = "development";
@@ -110,7 +110,7 @@ describe("what a document does with missing letters", () => {
     expect(width).toBeCloseTo(7.5 + 7.5 + 6 + 2.78 + 10 + 6 + 0 + 0 + 5);
 
     const again = loadPdf(savePdf(pdf)).pages[0];
-    const [line] = readText(again).lines;
+    const [line] = extractText(again).lines;
     const fonts = again.dict.dict("Resources")?.dict("Font");
     const [foreign, latin] = fonts?.keys().map(key => fonts.dict(key)) ?? [];
 

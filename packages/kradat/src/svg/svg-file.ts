@@ -1,6 +1,7 @@
 /** An SVG file with what its elements refer to. */
 
 import { type Box, Matrix } from "../graphics/matrix";
+import { plainBytes } from "../syntax/bytes";
 import { PdfError } from "../syntax/errors";
 import { StyleSheet } from "./css";
 import { Styles } from "./style";
@@ -100,17 +101,21 @@ export class Svg {
  * const logo = loadSvg(file);
  */
 export function loadSvg(file: string | Uint8Array | ArrayBuffer): Svg {
-  const root = parseXml(typeof file === "string" ? file : decode(file));
+  const text = typeof file === "string" ? file : decode(file);
+  const root = parseXml(text);
 
   if (root?.name !== "svg") {
-    throw new PdfError("invalid-file", "Not an SVG file");
+    throw new PdfError(
+      "invalid-file",
+      `Not an SVG file${text.includes("<") ? "" : ". It needs what is in the file, and not its name"}`,
+    );
   }
 
   return new Svg(root);
 }
 
 function decode(file: Uint8Array | ArrayBuffer): string {
-  const bytes = new Uint8Array(file instanceof Uint8Array ? file : new Uint8Array(file));
+  const bytes = plainBytes(file);
 
   if (bytes[0] === 0x1f && bytes[1] === 0x8b) {
     throw new PdfError("invalid-file", "The SVG file is compressed (.svgz). Unpack it first");

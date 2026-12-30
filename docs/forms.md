@@ -31,7 +31,7 @@ for (const field of k.getFields(k.loadPdf(formFile))) {
 }
 ```
 
-`readFormValues(pdf)` gives only the names and the values, as `fillForm()` takes them. You can save them, and fill
+`getFormValues(pdf)` gives only the names and the values, as `fillForm()` takes them. You can save them, and fill
 them in again later.
 
 ## Kinds of fields
@@ -222,11 +222,11 @@ k.addButton(
 
 ## Get what people send
 
-The button sends a POST request with the names and values in the format FDF. `readFdf()` reads them on the server, and
+The button sends a POST request with the names and values in the format FDF. `parseFdf()` takes them apart on the server, and
 `fillForm()` takes them:
 
 ```ts
-const values = k.readFdf(await request.arrayBuffer());
+const values = k.parseFdf(await request.arrayBuffer());
 const pdf = k.loadPdf(formFile);
 
 k.fillForm(pdf, values);

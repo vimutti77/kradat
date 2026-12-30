@@ -16,8 +16,8 @@ import { createStamp } from "../graphics/stamp";
 import { PdfError } from "../syntax/errors";
 import { decodeStream } from "../syntax/filters";
 import { PdfDict, PdfName, PdfStream } from "../syntax/values";
-import { getTextIn } from "../text/page-text";
-import { findText, readText } from "../text/read-text";
+import { extractText, findText } from "../text/extract-text";
+import { extractTextIn } from "../text/page-text";
 import {
   addFileAnnotation,
   addMarkup,
@@ -242,7 +242,7 @@ describe("adding annotations", () => {
     expect(contents).toBe("Really");
     expect(quads).toHaveLength(2);
     expect(rounded(box)).toEqual(rounded(match.box));
-    expect(getTextIn(readText(page), { quads })).toBe("this\nand");
+    expect(extractTextIn(extractText(page), { quads })).toBe("this\nand");
   });
 
   it("writes the corners in the order that programs expect", () => {
@@ -1021,7 +1021,7 @@ describe("text boxes that do not say how they look", () => {
 
     expect(flattenAnnotations(pdf.pages[0])).toEqual([]);
 
-    return readText(loadPdf(savePdf(pdf)).pages[0]).lines.map(line => ({
+    return extractText(loadPdf(savePdf(pdf)).pages[0]).lines.map(line => ({
       text: line.text,
       x: Math.round(line.box.x),
       y: Math.round(line.box.y),
@@ -1213,12 +1213,12 @@ describe("text in an area", () => {
 
     drawText(page, { text: "Name: Somchai\nCity: Trang", x: 40, y: 40 });
 
-    const text = readText(page);
+    const text = extractText(page);
     const [{ box }] = findText(text, "Trang");
 
-    expect(getTextIn(text, box)).toBe("Trang");
-    expect(getTextIn(text, { ...box, y: 40, height: 40 })).toBe("e: Som\nTrang");
-    expect(getTextIn(text, { x: 0, y: 0, width: 10, height: 10 })).toBe("");
+    expect(extractTextIn(text, box)).toBe("Trang");
+    expect(extractTextIn(text, { ...box, y: 40, height: 40 })).toBe("e: Som\nTrang");
+    expect(extractTextIn(text, { x: 0, y: 0, width: 10, height: 10 })).toBe("");
   });
 });
 

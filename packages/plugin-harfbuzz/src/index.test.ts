@@ -11,12 +11,12 @@ import {
   addPage,
   createPdf,
   drawText,
+  extractText,
   findText,
   type Font,
   layoutText,
   loadFont,
   loadPdf,
-  readText,
   savePdf,
   type TextContent,
   type TextOptions,
@@ -134,7 +134,7 @@ describe("Arabic", () => {
 
     drawText(addPage(pdf), { text, x: 40, y: 40 }, { font: arabic });
 
-    const page = readText(loadPdf(savePdf(pdf)).pages[0]);
+    const page = extractText(loadPdf(savePdf(pdf)).pages[0]);
 
     expect(page.text).toBe(text);
     expect(findText(page, "الا")).toHaveLength(1);
@@ -178,7 +178,7 @@ describe("Other writing systems", () => {
 
       // The first glyph is another letter, but stands for the text of both
       expect(glyph.text.startsWith(first)).toBe(true);
-      expect(readText(loadPdf(savePdf(pdf)).pages[0]).text).toBe(text.normalize("NFC"));
+      expect(extractText(loadPdf(savePdf(pdf)).pages[0]).text).toBe(text.normalize("NFC"));
     }
   });
 
@@ -215,7 +215,7 @@ describe("Other writing systems", () => {
     const pdf = createPdf({ plugins: [plugin] });
 
     drawText(addPage(pdf), { text, x: 40, y: 40 }, { font });
-    expect(readText(loadPdf(savePdf(pdf)).pages[0]).text).toBe(text);
+    expect(extractText(loadPdf(savePdf(pdf)).pages[0]).text).toBe(text);
   });
 
   it("are left to Kradat if it knows them", () => {

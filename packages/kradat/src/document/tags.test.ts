@@ -43,7 +43,7 @@ import {
   type PdfValue,
   toDict,
 } from "../syntax/values";
-import { readText } from "../text/read-text";
+import { extractText } from "../text/extract-text";
 import { addPagesFrom } from "./add-pages-from";
 import { createPdf } from "./create";
 import type { PdfDocument } from "./document";
@@ -2535,7 +2535,7 @@ describe("Documents that were loaded", () => {
       { alt: "The first page" },
     );
 
-    expect(readText(saved(pdf).pages[1]).text).toBe("Real");
+    expect(extractText(saved(pdf).pages[1]).text).toBe("Real");
   });
 
   it("can have any number of elements in each other", () => {

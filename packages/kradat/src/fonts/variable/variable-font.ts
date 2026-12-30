@@ -1,6 +1,6 @@
 /** Makes a font file with only one of the looks of a variable font. */
 
-import { ByteBuffer } from "../../syntax/bytes";
+import { ByteBuffer, copyOfBytes } from "../../syntax/bytes";
 import { PdfError } from "../../syntax/errors";
 import { needKind, optionsOf, reporterOf } from "../../syntax/options";
 import { Binary, u16, u32 } from "../binary";
@@ -62,11 +62,11 @@ const VARIATION_TABLES = [
 const MAX_DEPTH = 32;
 
 /**
- * What can be changed in a variable font. Fonts with only one look give an empty list.
+ * Extract the axes of a variable font, which say what can be changed in it. Fonts with only one look give an empty list.
  *
  * @param file The bytes of the font: TTF, OTF, TTC or WOFF
  */
-export const readAxes = (
+export const extractFontAxes = (
   file: Uint8Array | ArrayBuffer,
   options: FontFileOptions = {},
 ): FontAxis[] => axesOf(read(file, options));
@@ -75,7 +75,7 @@ export const readAxes = (
  * Extract one look of a variable font, as a font file of its own for `loadFont()`.
  *
  * @param file The bytes of the font: TTF, OTF, TTC or WOFF
- * @param axes Such as `{ wght: 700 }` for bold letters. `readAxes()` tells what can be changed. What is
+ * @param axes Such as `{ wght: 700 }` for bold letters. `extractFontAxes()` tells what can be changed. What is
  * left out has its usual value, and `{}` is the usual look
  */
 export function extractStaticFont(
@@ -95,7 +95,7 @@ export function extractStaticFont(
 function read(file: Uint8Array | ArrayBuffer, options: FontFileOptions): TrueTypeFont {
   const { face } = optionsOf(options, reporterOf());
   // A copy, because numbers in it change
-  const font = TrueTypeFont.read(new Uint8Array(file), face);
+  const font = TrueTypeFont.read(copyOfBytes(file), face);
 
   if (!font.tables.has("head")) {
     throw new PdfError("invalid-file", "Not a font file in the format TTF, OTF, TTC or WOFF");

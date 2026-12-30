@@ -284,10 +284,11 @@ describe("published packages", () => {
     );
     const isWrong = (name: string, returns: string) => !hasRightVerb(name, returns, types);
 
-    expect(isWrong("readFont", "Uint8Array<ArrayBuffer>")).toBe(true);
-    expect(isWrong("readKey", "Promise<Signer>")).toBe(true);
-    expect(isWrong("readKeys", "readonly Signer[] | undefined")).toBe(true);
-    expect(isWrong("readNames", "Record<string, string>")).toBe(false);
+    expect(isWrong("parseFont", "Uint8Array<ArrayBuffer>")).toBe(true);
+    expect(isWrong("parseKey", "Promise<Signer>")).toBe(true);
+    expect(isWrong("parseKeys", "readonly Signer[] | undefined")).toBe(true);
+    expect(isWrong("parseNames", "Record<string, string>")).toBe(false);
+    expect(isWrong("readNames", "Record<string, string>")).toBe(true);
     expect(isWrong("loadFont", "Uint8Array<ArrayBuffer>")).toBe(true);
     expect(isWrong("loadKey", "Promise<Signer>")).toBe(false);
     expect(isWrong("decompressFont", "Font")).toBe(true);
@@ -315,17 +316,32 @@ describe("published packages", () => {
     expect(wrong).toEqual([]);
   }, 60_000);
 
-  // See "Names" in API-DESIGN.md. It was `readXmpProperties()`, but `getInfoEntry()`
-  it("have functions with get, and not read, for what others set", () => {
+  // See "Names" in API-DESIGN.md. It was `getTextIn()`, and `readFormValues()` for what `fillForm()` changes
+  it("have functions with get for what others change", () => {
     const names = [...publicTypes().values()].flatMap(({ functions }) =>
       functions.map(({ name }) => name),
     );
-    const changed = names.filter(name => /^set[A-Z]/.test(name)).map(name => name.slice(3));
-
-    expect(changed).toContain("InfoEntry");
-    expect(names.filter(name => changed.some(thing => name.startsWith(`read${thing}`)))).toEqual(
-      [],
+    const changed = names.flatMap(
+      name => /^(?:add|set|remove|fill)([A-Z].*)/.exec(name)?.[1] ?? [],
     );
+    const isChanged = (name: string) => changed.some(thing => name.startsWith(`get${thing}`));
+
+    expect(isChanged("getFormValues")).toBe(true);
+    expect(isChanged("getTextIn")).toBe(false);
+    expect(names.filter(name => /^get[A-Z]/.test(name) && !isChanged(name))).toEqual([
+      "getStandardFont",
+    ]);
+  }, 60_000);
+
+  // See "Names" in API-DESIGN.md
+  it("have functions with load and parse that take a file", () => {
+    const functions = [...publicTypes().values()].flatMap(({ functions }) => functions);
+    const wrong = functions.filter(
+      ({ name, signature }) =>
+        /^(?:load|parse)[A-Z]/.test(name) && !signature.parameters[0]?.type.includes("Uint8Array"),
+    );
+
+    expect(wrong.map(({ name }) => name)).toEqual([]);
   }, 60_000);
 });
 
@@ -339,7 +355,10 @@ function hasRightVerb(name: string, returns: string, types: Types): boolean {
   );
 
   switch (/^[a-z]+/.exec(name)?.[0]) {
+    // In JavaScript, that opens a file
     case "read":
+      return false;
+    case "parse":
       return !isFile && !canDoSomething;
     case "load":
     case "create":
@@ -545,7 +564,7 @@ describe("the core", () => {
     expect(writing).not.toContain(text);
     expect(writing).not.toContain(images);
 
-    const reading = bundleFor("loadPdf, readImages, readText");
+    const reading = bundleFor("loadPdf, extractImages, extractText");
 
     expect(reading).toContain(text);
     expect(reading).toContain(images);
@@ -576,7 +595,7 @@ describe("the core", () => {
 
     expect(
       partsOf(
-        "addPage, addSignatureField, createPdf, drawText, loadFont, loadPdf, readText, savePdf",
+        "addPage, addSignatureField, createPdf, drawText, loadFont, loadPdf, extractText, savePdf",
       ),
     ).toEqual([]);
     expect(partsOf("extractStaticFont")).toEqual(["fonts/variable"]);

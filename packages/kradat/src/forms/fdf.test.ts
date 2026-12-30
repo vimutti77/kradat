@@ -16,8 +16,8 @@ import {
   addSignatureField,
   addTextField,
 } from "./add-field";
-import { readFdf } from "./fdf";
-import { fillForm, readFormValues } from "./fill-form";
+import { parseFdf } from "./fdf";
+import { fillForm, getFormValues } from "./fill-form";
 
 /** FDF with fields, and more objects from 2 on */
 const fdf = (fields: string, ...objects: string[]): string =>
@@ -25,7 +25,7 @@ const fdf = (fields: string, ...objects: string[]): string =>
     .map((source, i) => `${i + 2} 0 obj\n${source}\nendobj\n`)
     .join("")}trailer\n<</Root 1 0 R>>\n%%EOF\n`;
 
-const valuesIn = (text: string) => readFdf(bytesOf(text));
+const valuesIn = (text: string) => parseFdf(bytesOf(text));
 
 describe("reading FDF", () => {
   it("finds what Chrome sends", () => {
@@ -94,7 +94,7 @@ describe("reading FDF", () => {
 
     const { buffer } = savePdf(createPdf());
 
-    expect(() => readFdf(buffer)).toThrow("This is not FDF");
+    expect(() => parseFdf(buffer)).toThrow("This is not FDF");
   });
 
   it("fills the form that it comes from", () => {
@@ -124,14 +124,14 @@ describe("reading FDF", () => {
         ),
       ),
     );
-    expect(readFormValues(pdf)).toEqual({
+    expect(getFormValues(pdf)).toEqual({
       ...{ text: "Mali", on: true, off: false, dropdown: "b", none: undefined },
       ...{ list: ["a", "b"], radio: "b", open: undefined },
     });
 
     // Radio buttons also by their state, and nothing as web pages send it
     fillForm(pdf, { on: "", radio: "0", open: "", dropdown: "", none: "", list: "", send: "" });
-    expect(readFormValues(pdf)).toEqual({
+    expect(getFormValues(pdf)).toEqual({
       ...{ text: "Mali", on: false, off: false, dropdown: undefined, none: undefined },
       ...{ list: [], radio: "a", open: undefined },
     });
@@ -158,7 +158,7 @@ describe("reading FDF", () => {
     const values = { dropdown: "", list: "", switch: "Off", typed: "Off", radio: "Off" };
 
     fillForm(pdf, values);
-    expect(readFormValues(pdf)).toEqual({ ...values, list: [""] });
+    expect(getFormValues(pdf)).toEqual({ ...values, list: [""] });
   });
 
   it("knows a check box by its state, and by the value that the file has for it", () => {

@@ -77,7 +77,7 @@ export class PdfAnnotation {
 
   /**
    * The parts of the page that it is about, with one for each line of marked text. If the file does not
-   * say them, it is the `box`. So functions such as `getTextIn()` and `redact()` take it as an area.
+   * say them, it is the `box`. So functions such as `extractTextIn()` and `redact()` take it as an area.
    */
   get quads(): Quad[] {
     const { inverse } = this.page.matrix;
