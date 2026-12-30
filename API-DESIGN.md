@@ -148,7 +148,7 @@ Bundlers only leave out what they know to do nothing else. That is not so for a 
 one without the mark.
 
 What large functions read is given to them, and they are not called by others that find out what a file is: `loadFont()`
-does not read WOFF2 fonts, and its error says to use `loadFont(readWoff2(file))`. Otherwise, every app with a font would
+does not read WOFF2 fonts, and its error says to use `loadFont(decompressWoff2(file))`. Otherwise, every app with a font would
 have the code for them.
 
 What only `kradat` itself needs, such as `Binary`, is not in `index.ts`. Plugins do not use it either, because others who

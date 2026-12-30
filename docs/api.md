@@ -592,9 +592,9 @@ For fonts with many looks in one file. Guide: [One file for many looks](drawing.
 
 Guide: [Fonts of web pages](drawing.md#fonts-of-web-pages)
 
-|                   | What it does                                                                   |
-| ----------------- | ------------------------------------------------------------------------------ |
-| `readWoff2(file)` | Turn a WOFF2 file into one for `loadFont()`, as in `loadFont(readWoff2(file))` |
+|                         | What it does                                                                         |
+| ----------------------- | ------------------------------------------------------------------------------------ |
+| `decompressWoff2(file)` | Turn a WOFF2 file into one for `loadFont()`, as in `loadFont(decompressWoff2(file))` |
 
 ## The objects of a file
 

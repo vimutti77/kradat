@@ -20,7 +20,7 @@ leave out what they do not use.
   | `import { verifyStandards } from "@kradat/standards"`       | `import { verifyStandards } from "kradat"`, or `k.verifyStandards(pdf)`       |
   | `import { drawSvg } from "@kradat/svg"`                     | `import { drawSvg } from "kradat"`, or `k.drawSvg(page)`                      |
   | `import { createStaticFont } from "@kradat/variable-fonts"` | `import { createStaticFont } from "kradat"`, or `k.createStaticFont(file)`    |
-  | `import { readWoff2 } from "@kradat/woff2"`                 | `import { readWoff2 } from "kradat"`, or `k.readWoff2(file)`                  |
+  | `import { readWoff2 } from "@kradat/woff2"`                 | `import { decompressWoff2 } from "kradat"`, or `k.decompressWoff2(file)`      |
 
 - `kradat/internal` is gone. It was only for these packages.
 

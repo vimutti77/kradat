@@ -503,7 +503,7 @@ describe("the core", () => {
       ),
     ).toEqual([]);
     expect(partsOf("createStaticFont")).toEqual(["fonts/variable"]);
-    expect(partsOf("readWoff2")).toEqual(["fonts/woff2"]);
+    expect(partsOf("decompressWoff2")).toEqual(["fonts/woff2"]);
     expect(partsOf("checkSignatures, sign")).toEqual(["signatures"]);
     expect(partsOf("verifyStandards")).toEqual(["standards"]);
     expect(partsOf("drawSvg")).toEqual(["svg"]);

@@ -194,7 +194,7 @@ export type { FontFeatures, ShapedGlyph, TextAround, TextShaper } from "./fonts/
 export type { StandardFontName } from "./fonts/standard-14";
 export { createStaticFont, type FontFileOptions, readAxes } from "./fonts/variable/variable-font";
 export type { AxisValues, FontAxis } from "./fonts/variable/variations";
-export { readWoff2 } from "./fonts/woff2/woff2";
+export { decompressWoff2 } from "./fonts/woff2/woff2";
 export type {
   Canvas,
   DrawGroupOptions,

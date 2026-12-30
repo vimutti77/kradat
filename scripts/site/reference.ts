@@ -152,7 +152,7 @@ export const referencePages: ReferencePage[] = [
     id: "fonts",
     order: [
       ...["loadFont", "getStandardFont", "findMissingLetters", "Font"],
-      ...["readWoff2", "createStaticFont", "readAxes"],
+      ...["decompressWoff2", "createStaticFont", "readAxes"],
     ],
     name: "Fonts",
     files: ["kradat/fonts/"],

@@ -116,10 +116,10 @@ for (const { tag, name, min, default: usual, max } of k.readAxes(variableFontFil
 
 #### Fonts of web pages
 
-Most of them are in the format WOFF2. `readWoff2()` makes a TTF or OTF file of it:
+Most of them are in the format WOFF2. `decompressWoff2()` makes a TTF or OTF file of it:
 
 ```ts
-const font = k.loadFont(k.readWoff2(woff2File));
+const font = k.loadFont(k.decompressWoff2(woff2File));
 
 k.drawText(page, { text: "Invoice", x: 40, y: 40 }, { font });
 ```

@@ -8,7 +8,7 @@ import { addPage } from "../../document/pages";
 import { drawText } from "../../graphics/draw-text";
 import { PdfError } from "../../syntax/errors";
 import { loadFont } from "../font";
-import { readWoff2 } from "./woff2";
+import { decompressWoff2 } from "./woff2";
 
 const fixture = (name: string): Uint8Array =>
   new Uint8Array(readFileSync(`packages/kradat/fixtures/woff2/${name}.woff2`));
@@ -172,7 +172,7 @@ function pack(
 
 const problem = (file: Uint8Array): string => {
   try {
-    readWoff2(file);
+    decompressWoff2(file);
   } catch (error) {
     return error instanceof PdfError ? `${error.code}: ${error.message}` : String(error);
   }
@@ -191,16 +191,16 @@ const changedOutlines = (
   ...lists.flat(),
 ];
 
-describe("readWoff2", () => {
+describe("decompressWoff2", () => {
   it("reads what Google's program has packed", () => {
-    const file = readWoff2(fixture("outlines"));
+    const file = decompressWoff2(fixture("outlines"));
 
     checkTables(readTables(file), OUTLINES);
     expect(sumOf(file)).toBe(0xb1b0afba);
   });
 
   it("reads several fonts in a file", () => {
-    const file = readWoff2(fixture("collection").buffer as ArrayBuffer);
+    const file = decompressWoff2(fixture("collection").buffer as ArrayBuffer);
     const view = viewOf(file);
     const [first, second] = [12, 16].map(at => readTables(file, view.getUint32(at)));
 
@@ -218,7 +218,7 @@ describe("readWoff2", () => {
       drawText(
         page,
         { text, x: 0, y: 0 },
-        { size: 1000, font: loadFont(readWoff2(fixture(name)), { face }) },
+        { size: 1000, font: loadFont(decompressWoff2(fixture(name)), { face }) },
       ).width;
 
     expect(widthOf("A", "outlines")).toBe(501);
@@ -230,7 +230,7 @@ describe("readWoff2", () => {
       ...{ tag, data },
       change: tag === "glyf" || tag === "loca" ? 3 : 0,
     }));
-    const tables = readTables(readWoff2(pack(entries)));
+    const tables = readTables(decompressWoff2(pack(entries)));
 
     for (const [name, data] of Object.entries(OUTLINES)) {
       if (name !== "head") {
@@ -284,7 +284,7 @@ describe("readWoff2", () => {
     const lists = [u16(1, 1), [2, 2], [0, 0, 0, 0], [...[0, 0, 0, 0], 0, ...[0, 0, 0, 0], 0]];
     const data = [...changedOutlines(2, [...lists, [], [0, 0, 0, 0], []], { options: 1 }), 0x40];
     const tables = readTables(
-      readWoff2(
+      decompressWoff2(
         pack([
           { tag: "glyf", data },
           { tag: "loca", data: [] },
@@ -302,7 +302,7 @@ describe("readWoff2", () => {
     const lists = [u16(1, 1), [1, 1], [0, 0], [0, 0, 0, 0], [], [0, 0, 0, 0], []];
     const [short, long] = [false, true].map(isLong =>
       readTables(
-        readWoff2(
+        decompressWoff2(
           pack([
             { tag: "glyf", data: changedOutlines(2, lists, { isLong }) },
             { tag: "loca", data: [] },
@@ -335,7 +335,7 @@ describe("readWoff2", () => {
       const instructions = Array.from({ length: size }, (_, i) => i & 0xff);
       const lists = [u16(1), [1], [0], [0, ...bytes], [], [0, 0, 0, 0], instructions];
       const tables = readTables(
-        readWoff2(
+        decompressWoff2(
           pack([
             { tag: "glyf", data: changedOutlines(1, lists) },
             { tag: "loca", data: [] },
@@ -368,7 +368,7 @@ describe("readWoff2", () => {
           { tag: "hmtx", data, change: 1 },
         ],
       ]);
-    const widthsOf = (file: Uint8Array) => [...readTables(readWoff2(file)).hmtx];
+    const widthsOf = (file: Uint8Array) => [...readTables(decompressWoff2(file)).hmtx];
 
     // Without the first ones, without those that have no width of their own, and without both
     expect(widthsOf(read([1, ...widths, ...rest]))).toEqual(hmtx);

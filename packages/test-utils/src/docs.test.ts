@@ -100,7 +100,7 @@ const k = {
   createSigner: () => kradat.readP12(p12File, "secret"),
   readCertificates: () => signer.certificates,
   // The file is read, but it has only a few letters, and the examples need more
-  readWoff2: (file: Uint8Array) => kradat.readWoff2(file) && fontFile,
+  decompressWoff2: (file: Uint8Array) => kradat.decompressWoff2(file) && fontFile,
 };
 
 /** Signed by two people, with changes in between. */
