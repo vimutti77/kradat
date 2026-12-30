@@ -209,7 +209,8 @@ that are `readOnly`.
 - Chrome and Edge send only FDF, and show nothing of what the server answers. On `localhost`, they need the
   permission for local networks.
 - Acrobat knows more: with `format: "HTML"` it sends the same as web pages, with `"XFDF"` XML, and with `"PDF"`
-  the whole document.
+  the whole document. With a `url` such as `mailto:forms@example.com`, it sends an e-mail. If your server answers with FDF,
+  Acrobat asks for `#FDF` at the end of the `url`.
 - Firefox does not send forms, and some other viewers do not either. Say on the page where else people can send the file.
 
 ## Flatten: make them a part of the page

@@ -22,9 +22,10 @@ in Bun, Node.js and browsers.
 npm install kradat
 ```
 
-It needs Bun, Node.js 22 or a browser from the middle of 2023, or later ones. The types are for TypeScript 5.7
-or later. Until version 1.0, the API can still change. The
-[roadmap](https://vimutti77.github.io/kradat/roadmap.html) says what comes next.
+It needs Bun, Node.js 22 or a browser from the middle of 2023, or later ones. A version of Node.js works for as long as
+[Node.js itself supports it](https://nodejs.org/en/about/previous-releases). The types are for TypeScript 5.7 or later.
+Until version 1.0, the API can still change. The [roadmap](https://vimutti77.github.io/kradat/roadmap.html) says what
+comes next.
 
 ## Examples
 
@@ -179,7 +180,7 @@ Guides:
 | [`@kradat/plugin-harfbuzz`](packages/plugin-harfbuzz/README.md)     | Arabic, Khmer, Hindi and more  |
 | [`@kradat/plugin-thai-break`](packages/plugin-thai-break/README.md) | Better line endings in Thai    |
 
-To work on Kradat itself, see [AGENTS.md](AGENTS.md) and the [roadmap](docs/roadmap.md).
+To work on Kradat itself, see [CONTRIBUTING.md](CONTRIBUTING.md) and the [roadmap](docs/roadmap.md).
 
 <!-- sponsors, written by `bun run sponsors` -->
 <!-- end of sponsors -->

@@ -43,6 +43,20 @@ The limit counts the pieces of text that Kradat looks at, and not the time, so t
 same. `findText()` reads pages in the usual way. To find something with other options, give it the text that you have read, as in
 `findText(readText(page, { columns: false }), "Total")`.
 
+### The cells of a line
+
+A wide gap in a line divides it into `spans`, and so does another font or size. So these are often the cells of a table:
+
+```ts
+for (const { spans } of readText(page).lines) {
+  // ["Rice", "2 bags", "240.00"]
+  console.log(spans.map(({ text }) => text));
+}
+```
+
+A gap is wide if it is larger than the size of the letters. An empty cell leaves nothing behind: the `box` of each span says
+in which column it is. For a table that always looks the same, it is safer to read [each area](#the-text-in-an-area).
+
 ## Find text
 
 `findText()` looks on all pages of a document, or on one page:
@@ -140,6 +154,25 @@ const files = readImages(page).map(image => saveImage(image, { attachColorProfil
   not there is how to make other colors with the same inks. Take `"full"` for images that people change and print again.
 - `false` makes the smallest files, but then each program has to guess the colors. For photos of phones and cameras, that
   is often close. For those for printing, everybody can see it.
+
+### Each image only once
+
+A logo on every page comes once for each of them. Its `ref` tells that it is the same:
+
+```ts
+const files = new Map();
+
+for (const image of pdf.pages.flatMap(page => readImages(page))) {
+  // Small images that are inside of the content of a page have no "ref"
+  const id = image.ref ?? image;
+
+  if (!files.has(id)) {
+    files.set(id, saveImage(image));
+  }
+}
+```
+
+Some programs put a new copy of the picture into the file for each page. Those have different refs, but the same bytes.
 
 ## What is not in the text
 
