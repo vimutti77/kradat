@@ -2,13 +2,13 @@ import { countCalls } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 
 import { addTextField } from "../forms/add-field";
-import { formOf } from "../forms/form";
 import { getFields } from "../forms/get-fields";
 import { PdfDict, PdfString } from "../syntax/values";
 import { addPagesFrom } from "./add-pages-from";
+import { addAttachment, getAttachments } from "./attachments";
 import { createPdf } from "./create";
 import type { PdfDocument } from "./document";
-import { FreeNames } from "./free-names";
+import { namesForCopies } from "./free-names";
 import { mergePdfs } from "./merge";
 import { addPage } from "./pages";
 
@@ -23,11 +23,20 @@ function withFields(...names: string[]): PdfDocument {
   return pdf;
 }
 
+function withFiles(...names: string[]): PdfDocument {
+  const pdf = createPdf();
+
+  addPage(pdf);
+  names.forEach(name => addAttachment(pdf, { name, data: Uint8Array.of(1) }));
+
+  return pdf;
+}
+
 const namesIn = (pdf: PdfDocument) => getFields(pdf).map(({ name }) => name);
 
 describe("names for fields from other documents", () => {
   it("get the first number that is free", () => {
-    const names = new FreeNames(formOf(withFields("a", "a (3)", "b.c").context).objects);
+    const { fields: names } = namesForCopies(withFields("a", "a (3)", "b.c"));
 
     expect(["a", "a", "a", "b", "c", "c"].map(name => names.take(name))).toEqual(
       // Others can have a name that looks like one of these
@@ -37,7 +46,7 @@ describe("names for fields from other documents", () => {
   });
 
   it("are found without trying all numbers again, however many have the same", () => {
-    const names = new FreeNames(formOf(createPdf().context).objects);
+    const { fields: names } = namesForCopies(createPdf());
     const looks = countCalls(Set.prototype, "has", () => {
       for (let i = 1; i < 1000; i++) {
         names.take("a");
@@ -87,5 +96,52 @@ describe("merging many forms", () => {
         ?.array("Fields")
         ?.map(item => (item as { value: PdfDict }).value.text("T")),
     ).toEqual(["b", "a (2)", "a", "b (2)"]);
+  });
+});
+
+describe("names for files from other documents", () => {
+  it("get the first number that is free, in front of what kind of file it is", () => {
+    const { files: names } = namesForCopies(withFiles("a.xml", "a (3).xml", "b"));
+
+    expect(["a.xml", "a.xml", "b", "c.xml", "c.xml"].map(name => names.take(name))).toEqual(
+      // As `addAttachment()` does it
+      ["a (2).xml", "a (4).xml", "b (2)", "c.xml", "c (2).xml"],
+    );
+  });
+
+  it("are unique in merged documents, also if one is there several times", () => {
+    const again = withFiles("a.xml", "a (2).xml");
+    const files = getAttachments(mergePdfs([again, withFiles("a.xml"), again]));
+
+    expect(files.map(({ name }) => name).sort()).toEqual(
+      ["a (2) (2).xml", "a (2).xml", "a (3).xml", "a (4).xml", "a.xml"].sort(),
+    );
+    expect(new Set(files.map(({ dict }) => dict)).size).toBe(5);
+  });
+
+  // Invoices have a file "factur-x.xml" each. To merge 2000 of them took a second
+  it("are found without looking at all files again for each document", () => {
+    const readsFor = (documents: number): number => {
+      const sources = Array.from({ length: documents }, () => withFiles("a.xml"));
+
+      return countCalls(PdfDict.prototype, "get", () => mergePdfs(sources));
+    };
+
+    expect(readsFor(80) / readsFor(40)).toBeLessThan(2.1);
+  });
+
+  it("are those that an app has changed between two calls", () => {
+    const pdf = withFiles("a.xml");
+    const [{ dict }] = getAttachments(pdf);
+
+    addPagesFrom(pdf, withFiles("a.xml"));
+    dict.set("UF", PdfString.ofText("b.xml")).set("F", PdfString.ofText("b.xml"));
+    addPagesFrom(pdf, withFiles("a.xml", "b.xml"));
+
+    expect(
+      getAttachments(pdf)
+        .map(({ name }) => name)
+        .sort(),
+    ).toEqual(["a (2).xml", "a.xml", "b (2).xml", "b.xml"]);
   });
 });

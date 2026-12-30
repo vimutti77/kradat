@@ -64,6 +64,10 @@ still change, and this says what you have to change then.
   quarter less on Node.js and in browsers. The same goes for redacting a part of a PNG file. The files are the same as
   before.
 - `extractTextIn()` for many areas of a page, such as the cells of a table: 500 areas take a fifth of the time or less.
+- Merging many files whose attachments have the same name, such as invoices with `factur-x.xml`. 2000 of them took more than
+  a second, and take a seventh of that now.
+- Reading and changing `pdf.info` in files with much XMP metadata, such as those of design programs. It is read once now, and
+  not again for each value.
 - Tables with an embedded font, and redacting a part of a JPEG file.
 
 ## 0.3.0
