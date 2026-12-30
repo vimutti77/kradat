@@ -3,8 +3,13 @@
 Read this before you propose or add anything that people can import. `packages/test-utils/src/structure.test.ts` checks
 the rules that a program can check.
 
-Objects are data, and functions do things: `page.rotation = 90`, but `drawText(page, "Hi", { x: 50, y: 50 })`. Bundlers
-leave out functions that an app does not use, but not methods.
+Objects are data, and functions do things: `page.rotation = 90`, but `drawText(page, { text: "Hi", x: 50, y: 50 })`.
+Bundlers leave out functions that an app does not use, but not methods.
+
+## Before you add something
+
+Look for the function that is most like it, and do the same: the parameters, the names of the options, what it gives,
+and what happens if something is wrong or missing. Say in the pull request where it differs, and why.
 
 ## Where something new belongs
 
@@ -19,8 +24,12 @@ Take the first that fits:
 - Callers see no methods, and no `new`. Only basic values have methods, as `Map` and `Array` do: `Matrix`, `PdfDict`,
   `PdfName`, `PdfString`, `PdfStream`, `PdfRef` and `ObjectStore`. `PdfError` is a class because of `instanceof`. Ask
   before adding to this list. What callers write themselves, such as a plugin or a `Signer`, can have functions.
-- Parameters: what it is done to, then the main value, then the options, and a callback at the very end.
-  `drawText(page, "Hi", options)`, `drawGroup(page, options, draw)`.
+- What a function changes is one of its parameters. It is `removePage(pdf, page)`, because the document has one page less
+  then. `removePage(page)` would change something that nobody sees in the call. So `add…` and `remove…` begin with the
+  same: `addNote(page, …)` and `removeAnnotation(page, annotation)`. What only changes itself needs nothing else:
+  `setFieldStyle(field, style)`.
+- Parameters: what it is done to, then what the function needs, then the options.
+  `drawText(page, { text, x, y }, { size })`. [More about them](#parameters-and-options).
 - This is not functional programming. A function changes the document that it gets, and does not give a changed copy. It
   gives what is new or what was found: `addPage()` the page, `drawText()` the layout with the `rest`. Only `createPdf`,
   `loadPdf`, `mergePdfs` and `extractPages` make another document. So call it "tree-shakeable functions" in the
@@ -34,6 +43,59 @@ Take the first that fits:
 The documentation also shows `import * as pdf from "kradat"`: editors suggest all functions after `pdf.` then, and
 bundlers leave out as much as with names.
 
+## Parameters and options
+
+1. **What it is done to** is what changes: the document, a page, or one thing. For what is below something else, it is
+   that: `addReply(comment, …)`, `addBookmark(bookmark, …)`. If what comes next belongs to another document, that is a
+   `PdfError`.
+2. **The main value** is everything that the function needs, and nothing else. One thing is given as it is:
+   `addLayer(pdf, "Notes")`, `redact(page, area)`. Several are an object with a name for each:
+   `drawText(page, { text, x, y })`, `addAttachment(pdf, { name, data })`.
+3. **The options** are everything that can be left out, and nothing else. They are always an object, also if there is
+   only one.
+
+So no function has more than three parameters, except for a callback at the very end, as in
+`drawGroup(page, options, draw)`. A `width` is a part of the main value of `drawRectangle()`, which needs it, and an
+option of `drawText()`, which does not. `structure.test.ts` checks all of this.
+
+- Things are given as objects. A name does as well where it says which one, as in `removeAttachment(pdf, "a.txt")`, where
+  it is data, as the keys of `fillForm()`, or where the thing may not be there yet, as the `field` of `sign()`. To choose
+  several pages, there are numbers: `extractPages(pdf, [0, 2])`. The first is always 0.
+- `false` turns an option off: `linkStyle: false`. Not `"none"` or `"never"`, unless it is a word of the PDF standard,
+  such as `style: "None"` for numbers of pages. `allowedChanges: "nothing"` does not turn anything off: it certifies the
+  document.
+- `keep…` is for what stays, instead of being left out or converted: `keepTags`, `keepPageLabels`.
+- The type of the options has the name of the function: `AddPageOptions` for `addPage()`. Types that several functions
+  share say what they are, such as `PictureOptions`.
+- Every function that takes bytes takes `Uint8Array | ArrayBuffer`.
+
+## Reading and writing
+
+- What can be read has the same name and form as what is written. If a text is drawn with `size`, it is not `fontSize`
+  when it is read.
+- What was read can be written back, and that changes nothing. The other way round is no promise: an empty text field
+  gives `""`, also if it was set to `undefined`.
+- What is only a copy is `Readonly`. Otherwise `page.mediaBox.width = 100` looks right, and does nothing.
+
+## What is wrong, missing, or there already
+
+| What happens                                       | What the function does                                                  |
+| -------------------------------------------------- | ----------------------------------------------------------------------- |
+| A value is wrong, such as `align: "middle"` or NaN | `reportValue()`, and then it goes on as if the value was not given      |
+| The same, but it would be dangerous to go on       | It throws a `PdfError`, in production too                               |
+| `get…` finds nothing                               | It gives `undefined`                                                    |
+| `get…` with a kind, such as `getTextField()`       | It throws, because it promises that kind                                |
+| `add…` gets a name that is taken                   | An error in development. In production a warning, and a new name for it |
+| `remove…` gets what is not there anymore           | Nothing. That is no mistake                                             |
+
+- Every value that has to be one of several words is checked. TypeScript does not see what comes from data, and a wrong
+  word must not get into the file.
+- It is dangerous to go on if the file is less safe than the caller thinks, or if data is lost: passwords, signatures,
+  `redact()`, and the values of form fields. It is also an error if there is no way to go on, such as with a page of
+  another document.
+- A new name is `a (2).txt`, as `addPagesFrom()` does it. So nothing is replaced, and `name` of the result says what it is
+  called. Whoever wants to replace something removes it first. Layers can have the same name, which is only a label.
+
 ## Names
 
 | Verb            | For                                            | Such as                                  |
@@ -41,11 +103,11 @@ bundlers leave out as much as with names.
 | `create`        | Something new                                  | `createPdf()`, `createStamp(pdf, size)`  |
 | `load`, `save`  | From bytes to something to work with, and back | `loadPdf(file)`, `savePdf(pdf)`          |
 | `get`           | What is there, to go on with it                | `getField(pdf, name)`                    |
-| `read`          | What is there, as plain data                   | `readText(page)`, `readImages(page)`     |
+| `read`          | What is in a document or a file, as plain data | `readText(page)`, `readFdf(file)`        |
 | `find`          | Search                                         | `findText(pdf, query)`                   |
-| `add`, `remove` | Parts of the document                          | `addPage(pdf)`, `removeField(field)`     |
+| `add`, `remove` | Parts of the document                          | `addPage(pdf)`, `removePage(pdf, page)`  |
 | `set`           | Several values, or what cannot be read again   | `setFieldStyle(field, style)`            |
-| `draw`          | On a page, a group or a stamp                  | `drawTable(page, rows, options)`         |
+| `draw`          | On a page, a group or a stamp                  | `drawTable(page, { rows, x, y })`        |
 | `flatten`       | Make it a part of the page                     | `flattenForm(pdf)`, `flattenLayers(pdf)` |
 | `is`            | Yes or no                                      | `isSameCertificate(one, other)`          |
 

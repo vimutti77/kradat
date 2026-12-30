@@ -33,10 +33,10 @@ import { findText, readText } from "../text/read-text";
 import { addPagesFrom } from "./add-pages-from";
 import { createPdf } from "./create";
 import type { PdfDocument } from "./document";
-import { type LoadOptions, loadPdf } from "./load";
+import { loadPdf, type LoadPdfOptions } from "./load";
 import { pageContent } from "./page-content";
 import { addPage } from "./pages";
-import { redact } from "./redact";
+import { type AreaOnPage, redact } from "./redact";
 import { savePdf } from "./save";
 
 /** Everything in a file as text, also what is packed */
@@ -62,7 +62,7 @@ const load = (
   content: string,
   resources = "",
   more: Record<number, string> = {},
-  options: LoadOptions = {},
+  options: LoadPdfOptions = {},
 ) =>
   loadPdf(
     makePdf({
@@ -183,7 +183,7 @@ describe("Taking text out of a page", () => {
     const page = addPage(pdf);
     const options = { size: 20, font: "Courier" } as const;
 
-    drawText(page, "ab", { x: 20, y: 20, ...options });
+    drawText(page, { text: "ab", x: 20, y: 20 }, options);
     savePdf(pdf);
     // A sign has no width, and stands where its letter ends
     const signs = `/Font<</T<</Type/Font/Subtype/Type1/BaseFont/X/FirstChar 97/LastChar 99/Widths[600 0 600]
@@ -680,7 +680,7 @@ describe("Taking pictures out of a page", () => {
     const read = (file: string): string =>
       String.fromCharCode(...readFileSync(`packages/kradat/fixtures/jpeg2000/${file}`));
     /** Without its left half */
-    const cut = (data: string, entries = "", options?: LoadOptions) => {
+    const cut = (data: string, entries = "", options?: LoadPdfOptions) => {
       const pdf = load(DRAWN, NAMES, { 5: image(data, `/Filter/JPXDecode${entries}`) }, options);
 
       redact(pdf.pages[0], at(5, 5, 25, 30));
@@ -830,13 +830,20 @@ describe("Taking pictures out of a page", () => {
 describe("Taking files out of a page", () => {
   it("takes the file out with its paper clip, and the answers to it", () => {
     const pdf = load("");
-    const file = addFileAnnotation(pdf.pages[0], "Secret.txt", bytesOf("Secret text"), {
+    const file = addFileAnnotation(pdf.pages[0], {
+      name: "Secret.txt",
+      data: bytesOf("Secret text"),
       x: 20,
       y: 20,
     });
 
     addReply(file, "Secret answer");
-    addFileAnnotation(pdf.pages[0], "other.txt", bytesOf("Other text"), { x: 120, y: 20 });
+    addFileAnnotation(pdf.pages[0], {
+      name: "other.txt",
+      data: bytesOf("Other text"),
+      x: 120,
+      y: 20,
+    });
     redact(pdf.pages[0], { x: 0, y: 0, width: 60, height: 60 });
 
     expect(getAnnotations(pdf.pages[0]).map(left => left.file?.name)).toEqual(["other.txt"]);
@@ -869,7 +876,7 @@ describe("Taking parts of drawings out that are used again", () => {
       ),
     });
 
-    redact(findText(pdf, "Secret"));
+    redact(pdf, findText(pdf, "Secret"));
 
     expect(everythingIn(pdf)).not.toContain("Secret");
   });
@@ -1058,11 +1065,14 @@ describe("What belongs to the text of a page", () => {
 
     addNote(page, { x: 20, y: 25, contents: "Secret" });
     addNote(page, { x: 120, y: 25, contents: "Shown" });
-    drawText(page, "Mail", { x: 15, y: 25 });
-    addLink(page, { x: 15, y: 25, width: 20, height: 10 }, { url: "mailto:secret@example.com" });
-    addTextField(pdf, "secret", { page, ...PLACE, value: "Secret" });
-    addTextField(pdf, "shown", { page, ...PLACE, y: 60, value: "Shown" });
-    drawText(other, "Shown", { x: 10, y: 10 });
+    drawText(page, { text: "Mail", x: 15, y: 25 });
+    addLink(page, {
+      area: { x: 15, y: 25, width: 20, height: 10 },
+      target: { url: "mailto:secret@example.com" },
+    });
+    addTextField(pdf, { name: "secret", page, ...PLACE }, { value: "Secret" });
+    addTextField(pdf, { name: "shown", page, ...PLACE, y: 60 }, { value: "Shown" });
+    drawText(other, { text: "Shown", x: 10, y: 10 });
 
     redact(page, PLACE);
 
@@ -1077,8 +1087,8 @@ describe("What belongs to the text of a page", () => {
     const pdf = createPdf({ tagged: true });
     const page = addPage(pdf, { size: SIZE });
 
-    drawText(page, "Secret", { x: 10, y: 20, tag: "P", alt: "Secret" });
-    drawText(page, "Shown", { x: 10, y: 60, tag: "P", alt: "Shown" });
+    drawText(page, { text: "Secret", x: 10, y: 20 }, { tag: "P", alt: "Secret" });
+    drawText(page, { text: "Shown", x: 10, y: 60 }, { tag: "P", alt: "Shown" });
     redact(page, PLACE);
     savePdf(pdf);
     expect(everythingIn(pdf)).not.toContain("Secret");
@@ -1095,15 +1105,15 @@ describe("What belongs to the text of a page", () => {
       const page = addPage(pdf, { size: SIZE });
       const stamp = createStamp(pdf, { width: 100, height: 40 });
 
-      drawText(stamp, "Secret", { x: 0, y: 5, size: 10 });
-      drawText(stamp, "Shown", { x: 0, y: 25, size: 10 });
+      drawText(stamp, { text: "Secret", x: 0, y: 5 }, { size: 10 });
+      drawText(stamp, { text: "Shown", x: 0, y: 25 }, { size: 10 });
 
       if (isDrawing) {
-        drawStamp(page, stamp, { x: 10, y: 10, alt: "Secret and shown" });
+        drawStamp(page, { stamp, x: 10, y: 10 }, { alt: "Secret and shown" });
       } else {
         drawGroup(page, { alt: "Secret and shown" }, group => {
-          drawText(group, "Secret", { x: 10, y: 15, size: 10 });
-          drawText(group, "Shown", { x: 10, y: 35, size: 10 });
+          drawText(group, { text: "Secret", x: 10, y: 15 }, { size: 10 });
+          drawText(group, { text: "Shown", x: 10, y: 35 }, { size: 10 });
         });
       }
 
@@ -1222,7 +1232,7 @@ describe("What belongs to the text of a page", () => {
     const page = addPage(pdf, { size: SIZE });
     const head = [["Name", "Price"]];
 
-    drawTable(page, [["Secret", "7"]], { x: 10, y: 10, width: 180, size: 10, head });
+    drawTable(page, { rows: [["Secret", "7"]], x: 10, y: 10 }, { width: 180, size: 10, head });
     redact(page, findText(page, "Secret"));
 
     const table = "Table(TR(TH TH) TR(TD TD))";
@@ -1317,17 +1327,39 @@ describe("Pages with parts that are taken out", () => {
     const pdf = createPdf();
 
     for (const text of ["One 11", "Two", "Three 22 and 33"]) {
-      drawText(addPage(pdf, { size: { width: 200, height: 100 } }), text, { x: 10, y: 20 });
+      drawText(addPage(pdf, { size: { width: 200, height: 100 } }), { text, x: 10, y: 20 });
     }
 
-    redact(findText(pdf, /\d\d/));
-    redact({ page: pdf.pages[1], x: 0, y: 0, width: 200, height: 100 }, { fill: false });
+    redact(pdf, findText(pdf, /\d\d/));
+    redact(pdf, { page: pdf.pages[1], x: 0, y: 0, width: 200, height: 100 }, { fill: false });
     // Nothing was found
-    redact(findText(pdf, "Four"));
-    redact(findText(pdf, "Four").at(0));
+    redact(pdf, findText(pdf, "Four"));
+    redact(pdf, findText(pdf, "Four").at(0));
     redact(pdf.pages[2], undefined);
 
     expect(pdf.pages.map(page => readText(page).text)).toEqual(["One", "", "Three  and"]);
+  });
+
+  // It was taken out of the page that the caller named, and the text stayed where it was found
+  it("stay as they are if an area is on another page than the caller says", () => {
+    const [pdf, other] = [load(TEXT), load(TEXT)];
+    const [page] = pdf.pages;
+    const second = addPage(pdf);
+    const [match] = findText(pdf, /\w+/);
+    const [foreign] = findText(other, /\w+/);
+    const before = contentOf(pdf);
+
+    expect(code(() => redact(second, match))).toBe("foreign-object");
+    expect(code(() => redact(page, foreign))).toBe("foreign-object");
+    expect(code(() => redact(pdf, [match, foreign]))).toBe("foreign-object");
+    // Without TypeScript, nothing says that a page is missing, or the document
+    expect(code(() => redact(pdf, at(0, 0, 9, 9) as AreaOnPage))).toBe("invalid-use");
+    expect(code(() => redact([match] as unknown as PdfDocument, undefined))).toBe("invalid-use");
+    expect([contentOf(pdf), contentOf(other)]).toEqual([before, before]);
+    expect(pdf.canSaveIncrementally).toBe(true);
+
+    redact(page, match);
+    expect(contentOf(pdf)).not.toBe(before);
   });
 
   // It was only a warning, and the text stayed in a file that was believed to be without it
@@ -1348,7 +1380,7 @@ describe("Pages with parts that are taken out", () => {
         () => redact(page, [right, area]),
         // Those of other pages come first
         () =>
-          redact([
+          redact(pdf, [
             { page, ...right },
             { page: addPage(pdf), ...area },
           ]),
@@ -1381,9 +1413,9 @@ describe("Pages with parts that are taken out", () => {
     const pdf = createPdf();
     const page = addPage(pdf, { size: { width: 200, height: 100 } });
 
-    drawText(page, "Secret", { x: 10, y: 20 });
+    drawText(page, { text: "Secret", x: 10, y: 20 });
     redact(page, { x: 0, y: 10, width: 100, height: 40 });
-    drawText(page, "Public", { x: 10, y: 20 });
+    drawText(page, { text: "Public", x: 10, y: 20 });
 
     expect(readText(loadPdf(savePdf(pdf)).pages[0]).text).toBe("Public");
     expect(everythingIn(pdf)).not.toContain("Secret");

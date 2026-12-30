@@ -1,10 +1,12 @@
 import {
-  type AttachOptions,
+  type AddAttachmentOptions,
   fileName,
+  type NamedFile,
   nameIn,
   newFile,
   PdfAttachment,
 } from "../annotations/attached-file";
+import { PdfError, reportValue } from "../syntax/errors";
 import { readNameTree, writeNameTree } from "../syntax/name-tree";
 import { deref, PdfDict, type PdfValue } from "../syntax/values";
 import type { DocumentContext } from "./context";
@@ -99,57 +101,48 @@ export class AttachedFiles {
     const { entries } = this;
     const key = this.keyOf(name, entries) ?? name;
 
-    return toAttachment(key, entries.get(key));
+    return this.toAttachment(key, entries.get(key));
   }
 
-  /** Attach a file by its specification, which has its name. It replaces one with the same name. */
-  replace(name: string, dict: PdfDict): PdfAttachment {
-    const entries = this.change();
-    const key = this.keyOf(name, entries);
+  toAttachment(key: string, value: PdfValue | undefined): PdfAttachment | undefined {
+    const dict = deref(value);
 
-    if (key === undefined) {
-      return this.add(name, dict);
-    }
-
-    this.dissociate(entries.get(key));
-
-    // In the same place, so that it is still the one that is found if several have the name
-    return this.put(key, name, dict);
+    return dict instanceof PdfDict
+      ? new PdfAttachment(fileName(key, dict), dict, this.context)
+      : undefined;
   }
 
-  /** The same for a name that no file has. */
+  /** Attach a file by its specification, which has its name. No other file has that. */
   add(name: string, dict: PdfDict): PdfAttachment {
-    const entries = this.change();
-
-    // The name can be the key of a file that is called something else
-    return this.put(
-      freeName(name, key => entries.has(key)),
-      name,
-      dict,
-    );
-  }
-
-  private put(key: string, name: string, dict: PdfDict): PdfAttachment {
     const { catalog } = this;
     const { objects } = this.context;
+    const entries = this.change();
     const ref = objects.refOf(dict) ?? objects.add(dict);
+    // The name can be the key of a file that is called something else
+    const key = freeName(name, other => entries.has(other));
 
-    this.change().set(key, ref);
+    entries.set(key, ref);
 
     if (dict.has("AFRelationship")) {
       catalog.set("AF", [...(catalog.array("AF") ?? []), ref]);
     }
 
-    return new PdfAttachment(name, dict);
+    return new PdfAttachment(name, dict, this.context);
   }
 
-  /** Remove the file with a name, or with a key if none has the name. Gives whether there was one. */
-  remove(name: string): boolean {
+  /**
+   * Remove a file, or the one with a name, or with a key if none has the name. Gives whether there was
+   * one.
+   */
+  remove(file: string | PdfAttachment): boolean {
     const { entries } = this;
-    const key = this.keyOf(name, entries) ?? name;
-    const value = entries.get(key);
+    const key =
+      typeof file === "string"
+        ? (this.keyOf(file, entries) ?? file)
+        : [...entries.keys()].find(other => deref(entries.get(other)) === file.dict);
+    const value = key === undefined ? undefined : entries.get(key);
 
-    if (value === undefined) {
+    if (key === undefined || value === undefined) {
       return false;
     }
 
@@ -218,7 +211,7 @@ export function getAttachments(pdf: PdfDocument): PdfAttachment[] {
   // That sorts them
   files.write();
 
-  return [...files.entries].flatMap(([key, value]) => toAttachment(key, value) ?? []);
+  return [...files.entries].flatMap(([key, value]) => files.toAttachment(key, value) ?? []);
 }
 
 /**
@@ -230,30 +223,42 @@ export const getAttachment = (pdf: PdfDocument, name: string): PdfAttachment | u
   filesOf(pdf).get(name);
 
 /**
- * Attach a file. It replaces one with the same name.
+ * Attach a file. If the document has one with the same name, that is an error during development, and
+ * otherwise the new one gets a name such as `invoice (2).xml`. To replace a file, remove it first.
  *
- * @param name The name of the file, such as `invoice.xml`
- * @param data The bytes of the file
+ * @example
+ * addAttachment(pdf, { name: "invoice.xml", data: xml }, { relationship: "Alternative" });
  */
 export function addAttachment(
   pdf: PdfDocument,
-  name: string,
-  data: Uint8Array,
-  options: AttachOptions = {},
+  file: NamedFile,
+  options: AddAttachmentOptions = {},
 ): PdfAttachment {
-  return filesOf(pdf).replace(name, newFile(name, data, options, pdf.context));
+  const { context } = pdf;
+  const files = filesOf(pdf);
+  const name = freeName(file.name, other => files.has(other));
+
+  if (name !== file.name) {
+    reportValue(
+      context,
+      `The document has a file "${file.name}" already`,
+      `. The new one is called "${name}"`,
+    );
+  }
+
+  return files.add(name, newFile({ ...file, name }, options, context));
 }
 
 /**
- * Remove an attached file. Gives whether there was one with this name.
+ * Remove an attached file. Gives whether there was one.
  *
- * @param name The name of the file, such as `invoice.xml`
+ * @param file The name of the file, such as `invoice.xml`, or what `getAttachments()` gives. That finds the
+ * right one if several have the same name
  */
-export const removeAttachment = (pdf: PdfDocument, name: string): boolean =>
-  filesOf(pdf).remove(name);
+export function removeAttachment(pdf: PdfDocument, file: string | PdfAttachment): boolean {
+  if (typeof file !== "string" && file.context !== pdf.context) {
+    throw new PdfError("foreign-object", "The file belongs to another document");
+  }
 
-function toAttachment(key: string, value: PdfValue | undefined): PdfAttachment | undefined {
-  const dict = deref(value);
-
-  return dict instanceof PdfDict ? new PdfAttachment(fileName(key, dict), dict) : undefined;
+  return filesOf(pdf).remove(file);
 }

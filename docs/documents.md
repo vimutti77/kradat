@@ -43,8 +43,8 @@ addPage(pdf); // A4
 addPage(pdf, { size: "letter", landscape: true });
 addPage(pdf, { size: { width: mm(80), height: mm(200) }, at: 0 });
 
-movePage(pdf.pages[0], 2);
-removePage(pdf.pages[1]);
+movePage(pdf, { page: pdf.pages[0], to: 2 });
+removePage(pdf, pdf.pages[1]);
 pdf.pages[0].rotation = 90;
 ```
 
@@ -154,6 +154,10 @@ copy.protection; // { permissions: { copy: false, … }, isOwner: false }
 
 `unprotectPdf()` takes the protection away.
 
+If a password is empty, everyone can open the document. So it is an error, also in production, if a password is there but
+has no value, such as `userPassword: process.env.PDF_PASSWORD` without that setting, or if neither a password nor the
+`permissions` keep anybody from anything. To let everyone open it, leave the `userPassword` out.
+
 Only the user password keeps people from reading a document. Permissions are a request to viewers, and
 not all of them respect it.
 
@@ -166,7 +170,7 @@ of pages, and covers them after that:
 import { findText, redact, savePdf } from "kradat";
 
 // On all pages
-redact(findText(pdf, /\d{3}-\d{2}-\d{4}/));
+redact(pdf, findText(pdf, /\d{3}-\d{2}-\d{4}/));
 
 // A box on one page, in points, such as on a page that is only a picture
 redact(pdf.pages[0], { x: 400, y: 40, width: 150, height: 60 }, { fill: "#fff" });
@@ -206,10 +210,10 @@ The file has to be written anew after that, because the original would still be 
 ## Bookmarks
 
 ```ts
-const chapter = addBookmark(pdf, { title: "Chapter 1", page: pdf.pages[0] });
+const chapter = addBookmark(pdf, "Chapter 1", { page: pdf.pages[0] });
 
-addBookmark(chapter, { title: "Section 1.1", page: pdf.pages[0], y: 300 });
-addBookmark(chapter, { title: "Website", url: "https://example.com" });
+addBookmark(chapter, "Section 1.1", { page: pdf.pages[0], y: 300 });
+addBookmark(chapter, "Website", { url: "https://example.com" });
 
 for (const bookmark of getBookmarks(pdf)) {
   console.log(bookmark.title, bookmark.destination?.page, bookmark.children.length);
@@ -222,8 +226,8 @@ the viewer zooms until something fits into its window:
 ```ts
 const [page] = pdf.pages;
 
-addBookmark(pdf, { title: "Overview", page, fit: "Fit" });
-addBookmark(pdf, { title: "Map", page, fit: "FitR", x: 40, y: 200, width: 300, height: 200 });
+addBookmark(pdf, "Overview", { page, fit: "Fit" });
+addBookmark(pdf, "Map", { page, fit: "FitR", x: 40, y: 200, width: 300, height: 200 });
 ```
 
 | `fit`                          | What fits into the window                                     |
@@ -237,15 +241,27 @@ addBookmark(pdf, { title: "Map", page, fit: "FitR", x: 40, y: 200, width: 300, h
 ## Attachments
 
 ```ts
-addAttachment(pdf, "data.xml", new TextEncoder().encode("<a/>"), {
-  mimeType: "text/xml",
-  relationship: "Data",
-});
+addAttachment(
+  pdf,
+  { name: "data.xml", data: new TextEncoder().encode("<a/>") },
+  { mimeType: "text/xml", relationship: "Data" },
+);
 
 for (const { name, data } of getAttachments(pdf)) {
   console.log(name, data.length);
 }
 ```
+
+Each file has a name of its own. If it is taken, that is [an error during development](#what-is-no-reason-to-stop). In
+production there is a warning, and the new file gets another one, such as `data (2).xml`. To replace a file, remove the
+old one first:
+
+```ts
+removeAttachment(pdf, "data.xml");
+addAttachment(pdf, { name: "data.xml", data: new TextEncoder().encode("<b/>") });
+```
+
+`removeAttachment()` also takes what `getAttachments()` gives, and tells whether there was one.
 
 Those are for the whole document. Files can also be [on a page](annotations.md#highlight-and-comment), as a comment. This gets all of
 them:
@@ -331,9 +347,10 @@ of one that cannot be:
 | The `rotation` of a page, or a box such as its `cropBox`            | It stays as it was                     |
 | The size of the text in a form field                                | As without it                          |
 | What a button does                                                  | Nothing, or what it did before         |
+| The name of a new field or attachment, if it is taken               | One with a number, such as `a (2).txt` |
 
 Some mistakes are always an error, because nobody would see in time what went wrong: a place for
-[`redact()`](#black-out-names-and-numbers) that is none, the `algorithm` and the `permissions` of `protectPdf()`, the
+[`redact()`](#black-out-names-and-numbers) that is none, passwords, `permissions` and the `algorithm` of `protectPdf()`, the
 `as` of [`flattenLayers()`](drawing.md#remove-hidden-layers), what [signatures](signatures.md) allow and how they are
 checked, and values for form fields.
 
@@ -383,7 +400,7 @@ the page again:
 
 ```ts
 canvas.onclick = async ({ offsetX, offsetY }) => {
-  drawText(pdf.pages[0], "Approved", { x: offsetX / scale, y: offsetY / scale });
+  drawText(pdf.pages[0], { text: "Approved", x: offsetX / scale, y: offsetY / scale });
   await show();
 };
 ```

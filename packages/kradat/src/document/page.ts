@@ -215,9 +215,7 @@ export class PdfPage extends Canvas {
 
     const { dict } = addLink(
       this,
-      isUpright ? matrix.applyToBox(box) : { quads: [[a, b, c, d]] },
-      link,
-      // Screen readers need words for a place
+      { area: isUpright ? matrix.applyToBox(box) : { quads: [[a, b, c, d]] }, target: link },
       { tag, contents: this.context.tags && "page" in link ? text : undefined },
     );
     const [layer, ...others] = new Set(layers);

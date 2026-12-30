@@ -14,7 +14,7 @@ import { loadPdf } from "./load";
 import { addPage } from "./pages";
 import { protectPdf } from "./protect";
 import { savePdf } from "./save";
-import { saveSignedPdf, type SignatureOptions } from "./save-signed";
+import { saveSignedPdf, type SaveSignedPdfOptions, type SignatureParts } from "./save-signed";
 
 const ENTRIES = {
   Filter: PdfName.of("Adobe.PPKLite"),
@@ -24,17 +24,25 @@ const ENTRIES = {
 /** Sign with something that shows which bytes were signed. */
 async function sign(
   pdf: PdfDocument,
-  options: Partial<SignatureOptions> = {},
+  {
+    entries = ENTRIES,
+    size = 100,
+    ...options
+  }: Partial<SignatureParts> & SaveSignedPdfOptions = {},
 ): Promise<Record<"file" | "data", Uint8Array<ArrayBuffer>>> {
   let data = new Uint8Array(0);
   const file = await saveSignedPdf(
     pdf,
-    { entries: ENTRIES, size: 100, ...options },
-    async bytes => {
-      data = bytes;
+    {
+      entries,
+      size,
+      sign: async bytes => {
+        data = bytes;
 
-      return bytesOf("signature");
+        return bytesOf("signature");
+      },
     },
+    options,
   );
 
   return { file, data };
@@ -131,7 +139,7 @@ describe("saveSigned", () => {
     const pdf = createPdf();
 
     addPage(pdf);
-    drawText(createStamp(pdf, { width: 10, height: 10 }), "Not used", { x: 0, y: 5 });
+    drawText(createStamp(pdf, { width: 10, height: 10 }), { text: "Not used", x: 0, y: 5 });
 
     const { file } = await sign(pdf);
 
@@ -168,9 +176,11 @@ describe("saveSigned", () => {
 
   it("signs a field that is there, or adds one with a name", async () => {
     const pdf = load();
-    const field = addSignatureField(pdf, "buyer", {
-      ...{ page: pdf.pages[0], x: 10, y: 20, width: 80, height: 30 },
-    });
+    const field = addSignatureField(
+      pdf,
+      { name: "buyer", page: pdf.pages[0] },
+      { x: 10, y: 20, width: 80, height: 30 },
+    );
 
     await sign(pdf, { field: "buyer" });
 
@@ -187,7 +197,7 @@ describe("saveSigned", () => {
   it("does not sign a field twice, nor other fields", async () => {
     const pdf = load();
 
-    addTextField(pdf, "text", { page: pdf.pages[0], x: 0, y: 0, width: 80, height: 30 });
+    addTextField(pdf, { name: "text", page: pdf.pages[0], x: 0, y: 0, width: 80, height: 30 });
     await sign(pdf, { field: "once" });
 
     expect((await failure(sign(pdf, { field: "once" }))).message).toContain("signed already");
@@ -198,9 +208,11 @@ describe("saveSigned", () => {
   it("changes nothing if there is no signature in the end", async () => {
     const original = makePdf({ objects: ONE_PAGE });
     const pdf = loadPdf(original);
-    const refused = saveSignedPdf(pdf, { entries: ENTRIES, size: 10 }, () =>
-      Promise.reject(new Error("No card in the reader")),
-    );
+    const refused = saveSignedPdf(pdf, {
+      entries: ENTRIES,
+      size: 10,
+      sign: () => Promise.reject(new Error("No card in the reader")),
+    });
 
     expect((await failure(refused)).message).toBe("No card in the reader");
 
@@ -219,10 +231,18 @@ describe("saveSigned", () => {
     for (const pdf of [load(), createPdf()]) {
       addPage(pdf, { size: { width: 50, height: 50 } });
 
-      const file = await saveSignedPdf(pdf, { entries: ENTRIES, size: 10 }, async () => {
-        drawText(addPage(pdf, { size: { width: 70, height: 70 } }), "Later", { x: 0, y: 9 });
+      const file = await saveSignedPdf(pdf, {
+        entries: ENTRIES,
+        size: 10,
+        sign: async () => {
+          drawText(addPage(pdf, { size: { width: 70, height: 70 } }), {
+            text: "Later",
+            x: 0,
+            y: 9,
+          });
 
-        return bytesOf("signature");
+          return bytesOf("signature");
+        },
       });
       const { length } = loadPdf(file).pages;
       const later = savePdf(pdf);
@@ -239,7 +259,7 @@ describe("saveSigned", () => {
     const waiting = new Promise<Uint8Array>(resolve => {
       finish = resolve;
     });
-    const first = saveSignedPdf(pdf, { entries: ENTRIES, size: 10 }, () => waiting);
+    const first = saveSignedPdf(pdf, { entries: ENTRIES, size: 10, sign: () => waiting });
 
     expect((await failure(sign(pdf))).message).toContain("is being signed");
     expect(() => savePdf(pdf)).toThrow("is being signed");

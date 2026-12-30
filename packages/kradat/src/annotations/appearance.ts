@@ -94,7 +94,7 @@ export function drawAppearance(page: PdfPage, dict: PdfDict, tag: () => Tag): bo
   const layer = dict.ref("OC");
 
   drawGroup(page, layer ? { layer: { ref: layer } } : {}, group =>
-    drawObject(group, drawing, { x: 0, y: 0, tag: tag() }),
+    drawObject(group, drawing, { x: 0, y: 0 }, { tag: tag() }),
   );
 
   return true;

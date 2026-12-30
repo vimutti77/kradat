@@ -69,7 +69,7 @@ types can come from anywhere (`import type`).
 
 ## The API
 
-Objects are data, and functions do things: `page.rotation = 90`, but `drawText(page, "Hi", { x: 50, y: 50 })`. Bundlers
+Objects are data, and functions do things: `page.rotation = 90`, but `drawText(page, { text: "Hi", x: 50, y: 50 })`. Bundlers
 leave out functions that an app does not use, but not methods.
 
 Read [API-DESIGN.md](API-DESIGN.md) before you propose or add anything to the API: names, parameters, and which package it

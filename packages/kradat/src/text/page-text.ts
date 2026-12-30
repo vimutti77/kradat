@@ -1,6 +1,6 @@
 import type { PdfFont } from "../fonts/read-font";
 import { type Box, boxAround, type Point } from "../graphics/matrix";
-import { findInLines, type FindOptions } from "./find-text";
+import { findInLines, type FindTextOptions } from "./find-text";
 import { cleanText, clustersOf, isBlank, joinText } from "./letters";
 import { type PlacedGlyph, sizeOf } from "./read-glyphs";
 import { type GlyphLine, LARGE_GAP, type LineGlyph, linesOf } from "./text-lines";
@@ -116,7 +116,7 @@ export function getTextIn(text: PageText, area: Area): string {
 export const matchesIn = (
   text: PageText,
   query: string | RegExp,
-  options: FindOptions = {},
+  options: FindTextOptions = {},
 ): TextMatch[] =>
   findInLines(text.glyphLines, query, options).map(parts => ({
     text: parts.map(textOf).join("\n"),

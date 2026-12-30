@@ -10,23 +10,24 @@ import {
   drawText,
   loadPdf,
   type PdfError,
+  type Place,
   readText,
   savePdf,
 } from "kradat";
 import { toDict } from "kradat/internal";
 
 import { contentOf, newPage, svgOf } from "./drawn";
-import { drawSvg, type SvgOptions } from "./index";
+import { drawSvg, type DrawSvgOptions } from "./index";
 import { loadSvg } from "./svg-file";
 
 const NS = 'xmlns="http://www.w3.org/2000/svg"';
 /** Twice as wide as high: 80 × 40 pixels, or 60 × 30 points */
 const LOGO = '<svg width="80" height="40"><rect width="80" height="40"/></svg>';
 
-function placed(options: SvgOptions): string[] {
+function placed(place: Place, options: DrawSvgOptions = {}): string[] {
   const page = newPage();
 
-  drawSvg(page, LOGO, options);
+  drawSvg(page, { svg: LOGO, ...place }, options);
 
   return contentOf(page);
 }
@@ -44,8 +45,8 @@ describe("Files that cannot be drawn", () => {
 
   it("are an error during development", () => {
     // Tests count as that
-    expect(() => drawSvg(newPage(), "<html/>", { x: 0, y: 0 })).toThrow("Not an SVG file");
-    expect(() => drawSvg(newPage(), MANY, { x: 0, y: 0 })).toThrow("too many copies");
+    expect(() => drawSvg(newPage(), { svg: "<html/>", x: 0, y: 0 })).toThrow("Not an SVG file");
+    expect(() => drawSvg(newPage(), { svg: MANY, x: 0, y: 0 })).toThrow("too many copies");
   });
 
   it("are left out otherwise, as far as they cannot be drawn", () => {
@@ -53,19 +54,19 @@ describe("Files that cannot be drawn", () => {
     const pdf = createPdf({ onError: error => errors.push(error) });
     const [page, other] = [addPage(pdf), addPage(pdf)];
 
-    expect(drawSvg(page, "<html/>", { x: 5, y: 6, width: 7 })).toEqual({
+    expect(drawSvg(page, { svg: "<html/>", x: 5, y: 6 }, { width: 7 })).toEqual({
       ...{ x: 5, y: 6, width: 7, height: 7 },
     });
     expect(contentOf(page)).toEqual([]);
 
-    drawSvg(other, MANY, { x: 0, y: 0 });
+    drawSvg(other, { svg: MANY, x: 0, y: 0 });
     expect(contentOf(other)).toContain("[0 0 7 8] f");
     expect(errors.map(({ code }) => code)).toEqual(["invalid-file", "too-large"]);
 
     // What comes after it is where it should be
     const at = { x: 20, y: 30 };
 
-    drawText(other, "After it", at);
+    drawText(other, { text: "After it", ...at });
 
     const [line] = readText(loadPdf(savePdf(pdf)).pages[1]).lines;
 
@@ -79,7 +80,11 @@ describe("Parts that cannot be drawn", () => {
     const errors: PdfError[] = [];
     const pdf = createPdf({ onError: error => errors.push(error) });
 
-    drawSvg(addPage(pdf), `<svg ${root} width="80" height="40">${content}</svg>`, { x: 0, y: 0 });
+    drawSvg(addPage(pdf), {
+      svg: `<svg ${root} width="80" height="40">${content}</svg>`,
+      x: 0,
+      y: 0,
+    });
 
     return errors.map(({ code, message }) =>
       `${code}: ${message}`.replace(
@@ -103,8 +108,8 @@ describe("Parts that cannot be drawn", () => {
       const page = newPage();
       const file = `<svg ${NS}>${BLUR}<g filter="url(#blur)">${RECT}</g>${HTML}</svg>`;
 
-      drawSvg(page, file, { x: 0, y: 0 });
-      drawSvg(page, file, { x: 0, y: 50 });
+      drawSvg(page, { svg: file, x: 0, y: 0 });
+      drawSvg(page, { svg: file, x: 0, y: 50 });
 
       // The rest is there
       expect(contentOf(page).filter(line => line.includes("[0 0 9 9] f"))).toHaveLength(2);
@@ -183,7 +188,7 @@ describe("drawSvg", () => {
   it("draws a file at a place, as large as it says", () => {
     const page = newPage();
 
-    expect(drawSvg(page, LOGO, { x: 5, y: 6 })).toEqual({ x: 5, y: 6, width: 60, height: 30 });
+    expect(drawSvg(page, { svg: LOGO, x: 5, y: 6 })).toEqual({ x: 5, y: 6, width: 60, height: 30 });
     expect(contentOf(page)).toEqual([
       ...["1 0 0 1 5 6 cm", "0.75 0 0 0.75 0 0 cm", "[0 0 80 40] W"],
       ...["0 0 0 rg", "[0 0 80 40] f"],
@@ -191,8 +196,8 @@ describe("drawSvg", () => {
   });
 
   it("can make it larger", () => {
-    const boxOf = (options: Partial<SvgOptions>) =>
-      drawSvg(newPage(), LOGO, { x: 10, y: 20, ...options });
+    const boxOf = (options: DrawSvgOptions) =>
+      drawSvg(newPage(), { svg: LOGO, x: 10, y: 20 }, options);
 
     expect(boxOf({ width: 40 })).toEqual({ x: 10, y: 20, width: 40, height: 20 });
     expect(boxOf({ height: 20 })).toEqual({ x: 10, y: 20, width: 40, height: 20 });
@@ -204,18 +209,20 @@ describe("drawSvg", () => {
     expect(boxOf({ width: 40, height: 40, fit: "cover" })).toEqual({
       ...{ x: 10, y: 20, width: 40, height: 40 },
     });
-    expect(placed({ x: 10, y: 20, width: 40, height: 40, fit: "stretch" }).slice(0, 2)).toEqual([
-      ...["1 0 0 1 10 20 cm", "0.5 0 0 1 0 0 cm"],
-    ]);
-    expect(placed({ x: 10, y: 20, width: 40, height: 40, fit: "cover" }).slice(0, 3)).toEqual([
+    expect(placed({ x: 10, y: 20 }, { width: 40, height: 40, fit: "stretch" }).slice(0, 2)).toEqual(
+      [...["1 0 0 1 10 20 cm", "0.5 0 0 1 0 0 cm"]],
+    );
+    expect(placed({ x: 10, y: 20 }, { width: 40, height: 40, fit: "cover" }).slice(0, 3)).toEqual([
       ...["1 0 0 1 10 20 cm", "[0 0 40 40] W", "1 0 0 1 -20 0 cm"],
     ]);
   });
 
   it("can turn it, and let what is behind it through", () => {
-    expect(placed({ x: 5, y: 6, rotate: 90, opacity: 0.5, blend: "Multiply" }).slice(0, 5)).toEqual(
-      [...["0 1 -1 0 5 6 cm", "opacity 0.5", "blend Multiply", "group (", "0.75 0 0 0.75 0 0 cm"]],
-    );
+    expect(
+      placed({ x: 5, y: 6 }, { rotate: 90, opacity: 0.5, blend: "Multiply" }).slice(0, 5),
+    ).toEqual([
+      ...["0 1 -1 0 5 6 cm", "opacity 0.5", "blend Multiply", "group (", "0.75 0 0 0.75 0 0 cm"],
+    ]);
   });
 
   it("takes bytes, texts, or what was read before", () => {
@@ -224,22 +231,24 @@ describe("drawSvg", () => {
     const drawings = all.map(file => {
       const page = newPage();
 
-      drawSvg(page, file, { x: 0, y: 0 });
+      drawSvg(page, { svg: file, x: 0, y: 0 });
 
       return contentOf(page).join("\n");
     });
 
     expect(new Set(drawings).size).toBe(1);
-    expect(() => drawSvg(newPage(), "Hello", { x: 0, y: 0 })).toThrow("Not an SVG file");
+    expect(() => drawSvg(newPage(), { svg: "Hello", x: 0, y: 0 })).toThrow("Not an SVG file");
   });
 
   it("has a color for icons that have none", () => {
     const icon = (style: string, color?: Color): string[] => {
       const page = newPage();
 
-      drawSvg(page, svgOf('<rect width="9" height="9" fill="currentColor"/>', style), {
-        ...{ x: 0, y: 0, color },
-      });
+      drawSvg(
+        page,
+        { svg: svgOf('<rect width="9" height="9" fill="currentColor"/>', style), x: 0, y: 0 },
+        { color },
+      );
 
       return contentOf(page).slice(-2, -1);
     };
@@ -251,10 +260,10 @@ describe("drawSvg", () => {
 
   it("is one picture for screen readers", () => {
     const text = svgOf('<rect width="5" height="5"/><text x="5">Total</text>');
-    const tagsOf = (options: Partial<SvgOptions>): Array<string | undefined> => {
+    const tagsOf = (options: DrawSvgOptions): Array<string | undefined> => {
       const pdf = createPdf({ tagged: true });
 
-      drawSvg(addPage(pdf), text, { x: 0, y: 0, ...options });
+      drawSvg(addPage(pdf), { svg: text, x: 0, y: 0 }, options);
 
       return (
         pdf.tags.dict.array("K")?.map(kid => {
@@ -276,13 +285,13 @@ describe("drawSvg", () => {
     const pdf = createPdf();
     const stamp = createStamp(pdf, { width: 60, height: 30 });
 
-    drawSvg(stamp, LOGO, { x: 0, y: 0 });
+    drawSvg(stamp, { svg: LOGO, x: 0, y: 0 });
 
     const page = addPage(pdf, { size: { width: 75, height: 75 } });
 
-    drawStamp(page, stamp, { x: 0, y: 0 });
+    drawStamp(page, { stamp, x: 0, y: 0 });
     drawGroup(page, { x: 10 }, group => {
-      drawSvg(group, LOGO, { x: 0, y: 0 });
+      drawSvg(group, { svg: LOGO, x: 0, y: 0 });
     });
 
     expect(contentOf(page).filter(line => line === "[0 0 80 40] f")).toHaveLength(2);

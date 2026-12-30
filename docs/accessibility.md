@@ -15,9 +15,9 @@ const page = addPage(pdf);
 pdf.info.title = "Water bill";
 pdf.language = "en";
 
-drawText(page, "Water bill", { x: 40, y: 40, size: 24, font, tag: "H1" });
-drawText(page, "Please pay by 31 January.", { x: 40, y: 80, font });
-drawText(page, "Page 1", { x: 40, y: 800, font, tag: "Artifact" });
+drawText(page, { text: "Water bill", x: 40, y: 40 }, { size: 24, font, tag: "H1" });
+drawText(page, { text: "Please pay by 31 January.", x: 40, y: 80 }, { font });
+drawText(page, { text: "Page 1", x: 40, y: 800 }, { font, tag: "Artifact" });
 ```
 
 Text without a `tag` is a paragraph. An `Artifact` is something that nobody has to hear, such as the number of the
@@ -32,7 +32,7 @@ Say with `alt` what a picture shows. You do not have to: without it, or with `al
 the picture out, which is right for decoration:
 
 ```ts
-drawImage(page, logo, { x: 40, y: 40, height: 40, alt: "Water works of Chiang Mai" });
+drawImage(page, { image: logo, x: 40, y: 40 }, { height: 40, alt: "Water works of Chiang Mai" });
 
 // Several drawings can be one picture
 drawGroup(page, { x: 40, y: 100, alt: "You used 12 m³ in May, and 18 m³ in June" }, chart => {
@@ -51,11 +51,15 @@ page. Only say it if the cells of a column are the titles of their rows:
 ```ts
 drawTable(
   page,
-  [
-    ["Water", "12 m³", "240.00"],
-    ["Service", null, "30.00"],
-  ],
-  { x: 40, y: 40, font, head: [["", "Used", "Price"]], columns: [{ tag: "TH" }] },
+  {
+    rows: [
+      ["Water", "12 m³", "240.00"],
+      ["Service", null, "30.00"],
+    ],
+    x: 40,
+    y: 40,
+  },
+  { font, head: [["", "Used", "Price"]], columns: [{ tag: "TH" }] },
 );
 ```
 
@@ -73,8 +77,8 @@ In a list, everything that is not an item gets one of its own. In front of an it
 drawGroup(page, { x: 40, y: 200, tag: "L" }, list => {
   for (const [i, text] of ["Cash", "Bank transfer"].entries()) {
     drawGroup(list, { y: i * 16, tag: "LI" }, item => {
-      drawText(item, "•", { x: 0, y: 0, font, tag: "Lbl" });
-      drawText(item, text, { x: 12, y: 0, font });
+      drawText(item, { text: "•", x: 0, y: 0 }, { font, tag: "Lbl" });
+      drawText(item, { text, x: 12, y: 0 }, { font });
     });
   }
 });
@@ -96,8 +100,8 @@ const chapters = [
 drawGroup(first, { x: 40, y: 40, tag: "TOC" }, contents => {
   for (const [i, { title, page }] of chapters.entries()) {
     drawGroup(contents, { y: i * 20, tag: "TOCI" }, item => {
-      drawText(item, [{ text: title, link: { page } }], { x: 0, y: 0, font });
-      drawText(item, `${pdf.pages.indexOf(page) + 1}`, { x: 200, y: 0, font });
+      drawText(item, { text: [{ text: title, link: { page } }], x: 0, y: 0 }, { font });
+      drawText(item, { text: `${pdf.pages.indexOf(page) + 1}`, x: 200, y: 0 }, { font });
     });
   }
 });
@@ -109,10 +113,18 @@ A footnote is a `Note`. It is at the end of the page, but belongs to its paragra
 const pdf = createPdf({ tagged: true });
 const page = addPage(pdf);
 const price = addTag(pdf.tags, "P");
-const { width } = drawText(page, "It costs 120 baht", { x: 40, y: 40, font, tag: price });
+const { width } = drawText(page, { text: "It costs 120 baht", x: 40, y: 40 }, { font, tag: price });
 
-drawText(page, "1", { x: 40 + width, y: 38, size: 7, font, tag: addTag(price, "Reference") });
-drawText(page, "1 With tax", { x: 40, y: 780, size: 8, font, tag: addTag(price, "Note") });
+drawText(
+  page,
+  { text: "1", x: 40 + width, y: 38 },
+  { size: 7, font, tag: addTag(price, "Reference") },
+);
+drawText(
+  page,
+  { text: "1 With tax", x: 40, y: 780 },
+  { size: 8, font, tag: addTag(price, "Note") },
+);
 ```
 
 ## The tags
@@ -148,17 +160,22 @@ tags yourself, and draw into them:
 const pdf = createPdf({ tagged: true });
 const contents = addTag(pdf.tags, "Sect");
 const paragraph = addTag(pdf.tags, "P");
-let rest = longText;
+const place = { x: 40, y: 40 };
+const options = { width: 200, height: 100, font, tag: paragraph };
 
 // It goes on on the next page, but is one paragraph
-while (rest) {
-  const box = { x: 40, y: 40, width: 200, height: 100 };
+let { rest } = drawText(addPage(pdf), { ...place, text: longText }, options);
 
-  ({ rest } = drawText(addPage(pdf), rest, { ...box, font, tag: paragraph }));
+while (rest) {
+  ({ rest } = drawText(addPage(pdf), { ...place, text: rest }, options));
 }
 
 // It is drawn last, but read first
-drawText(addPage(pdf, { at: 0 }), "Contents", { x: 40, y: 40, font, tag: addTag(contents, "H1") });
+drawText(
+  addPage(pdf, { at: 0 }),
+  { text: "Contents", x: 40, y: 40 },
+  { font, tag: addTag(contents, "H1") },
+);
 ```
 
 `pdf.tags` is what all tags are in. `addTag(tag, name)` adds one inside of another.
@@ -172,12 +189,12 @@ const pdf = createPdf({ tagged: true });
 const page = addPage(pdf);
 const link = { url: "https://example.com/pay" };
 
-drawText(page, ["Pay on ", { text: "our page", link }], { x: 40, y: 40, font });
-addTextField(pdf, "name", {
-  ...{ page, x: 40, y: 80, width: 200, height: 20 },
-  label: "Your name",
-  tag: addTag(pdf.tags, "P"),
-});
+drawText(page, { text: ["Pay on ", { text: "our page", link }], x: 40, y: 40 }, { font });
+addTextField(
+  pdf,
+  { name: "name", page, x: 40, y: 80, width: 200, height: 20 },
+  { label: "Your name", tag: addTag(pdf.tags, "P") },
+);
 ```
 
 Something else that leads somewhere, such as a picture, is in a tag that you add:
@@ -186,10 +203,13 @@ Something else that leads somewhere, such as a picture, is in a tag that you add
 const pdf = createPdf({ tagged: true });
 const page = addPage(pdf);
 const tag = addTag(pdf.tags, "Link");
-const place = { x: 40, y: 40, width: 60 };
-const box = drawImage(page, logo, { ...place, tag: addTag(tag, "Figure"), alt: "Our company" });
+const box = drawImage(
+  page,
+  { image: logo, x: 40, y: 40 },
+  { width: 60, tag: addTag(tag, "Figure"), alt: "Our company" },
+);
 
-addLink(page, box, { url: "https://example.com" }, { tag });
+addLink(page, { area: box, target: { url: "https://example.com" } }, { tag });
 ```
 
 The `contents` of a link say where it leads to. By default, that is the web address, or the text that leads to a page.
@@ -206,7 +226,7 @@ if you do not say what it is. Otherwise, nobody would hear it. With `autoTag: fa
 ```ts
 const pdf = loadPdf(file, { autoTag: false });
 
-drawText(pdf.pages[0], "Copy", { x: 40, y: 40, size: 60, opacity: 0.2, font });
+drawText(pdf.pages[0], { text: "Copy", x: 40, y: 40 }, { size: 60, opacity: 0.2, font });
 ```
 
 A document without tags stays without them. Kradat cannot give it any, because only people know what is what. If only
@@ -220,7 +240,7 @@ Pages take their tags along, also into another document. They are read in the or
 const all = mergePdfs([file, otherFile]);
 const part = extractPages(all, [1, 0]); // Page 2 is read first
 
-movePage(all.pages[1], 0);
+movePage(all, { page: all.pages[1], to: 0 });
 ```
 
 If only some files have tags, the merged document has those. But screen readers leave out pages without any, so there is a
@@ -257,8 +277,8 @@ const pdf = createPdf({
 });
 const page = addPage(pdf);
 
-drawText(page, "Water bill", { x: 40, y: 40, font, tag: "H1" });
-addTextField(pdf, "name", { page, x: 40, y: 80, width: 200, height: 20, font });
+drawText(page, { text: "Water bill", x: 40, y: 40 }, { font, tag: "H1" });
+addTextField(pdf, { name: "name", page, x: 40, y: 80, width: 200, height: 20 }, { font });
 
 const passed = verifyStandards(pdf, ["PDF/UA-1"], { title: "Water bill", language: "en" });
 ```

@@ -151,10 +151,10 @@ describe("pages", () => {
   it("can be removed, and leave empty nodes behind neither", () => {
     const pdf = loadTree();
 
-    removePage(pdf.pages[0]);
+    removePage(pdf, pdf.pages[0]);
     expect(widths(reload(pdf))).toEqual([2, 3]);
 
-    removePage(pdf.pages[0]);
+    removePage(pdf, pdf.pages[0]);
 
     const saved = reload(pdf);
 
@@ -162,7 +162,7 @@ describe("pages", () => {
     expect(saved.catalog.dict("Pages")?.array("Kids")).toHaveLength(1);
     expect(saved.catalog.dict("Pages")?.number("Count")).toBe(1);
 
-    removePage(pdf.pages[0]);
+    removePage(pdf, pdf.pages[0]);
     expect(widths(reload(pdf))).toEqual([]);
 
     addPage(pdf, { size: { width: 9, height: 9 } });
@@ -179,7 +179,7 @@ describe("pages", () => {
       const pdf = loadTree();
       const moved = pdf.pages[from];
 
-      movePage(moved, to);
+      movePage(pdf, { page: moved, to });
 
       expect(pdf.pages[to]).toBe(moved);
       expect(widths(reload(pdf))).toEqual([...expected]);
@@ -191,7 +191,7 @@ describe("pages", () => {
     const { pages } = pdf;
 
     for (const own of pages) {
-      removePage(own);
+      removePage(pdf, own);
     }
 
     expect(pdf.pages).toHaveLength(0);
@@ -215,7 +215,7 @@ describe("pages", () => {
       }),
     );
 
-    movePage(pdf.pages[0], 2);
+    movePage(pdf, { page: pdf.pages[0], to: 2 });
 
     const moved = reload(pdf).pages[2];
 
@@ -238,14 +238,13 @@ describe("pages", () => {
     const pdf = loadTree();
     const removed = pdf.pages[2];
 
-    removePage(removed);
+    removePage(pdf, removed);
 
     const calls: Array<() => void> = [
-      () => removePage(removed),
-      () => movePage(removed, 0),
-      () => movePage(pdf.pages[0], 2),
-      () => movePage(pdf.pages[0], -1),
-      () => movePage(pdf.pages[0], 0.5),
+      () => movePage(pdf, { page: removed, to: 0 }),
+      () => movePage(pdf, { page: pdf.pages[0], to: 2 }),
+      () => movePage(pdf, { page: pdf.pages[0], to: -1 }),
+      () => movePage(pdf, { page: pdf.pages[0], to: 0.5 }),
       () => void addPage(pdf, { at: 3 }),
     ];
 
@@ -262,6 +261,26 @@ describe("pages", () => {
     }
 
     expect(widths(pdf)).toEqual([1, 2]);
+  });
+
+  it("can be removed again without a change, but only from their own document", () => {
+    const [pdf, other] = [loadTree(), loadTree()];
+    const [first] = pdf.pages;
+
+    removePage(pdf, first);
+    removePage(pdf, first);
+    expect(widths(pdf)).toEqual([2, 3]);
+
+    // It was removed from the other document, which the caller did not name
+    for (const change of [
+      removePage,
+      (_: PdfDocument, page: PdfPage) => movePage(pdf, { page, to: 0 }),
+    ]) {
+      expect(() => change(pdf, other.pages[0])).toThrow("belongs to another document");
+    }
+
+    expect(widths(other)).toEqual([1, 2, 3]);
+    expect(widths(pdf)).toEqual([2, 3]);
   });
 
   describe("in damaged trees", () => {
@@ -318,7 +337,7 @@ describe("pages", () => {
 
         expect(widths(saved)).toEqual(expected.toSpliced(1, 0, 50));
 
-        removePage(saved.pages[1]);
+        removePage(saved, saved.pages[1]);
         expect(widths(reload(saved))).toEqual(expected);
       });
 
@@ -340,7 +359,7 @@ describe("pages", () => {
     const pdf = loadPdf(makePdf({ objects: TREE }));
 
     for (let i = 0; i < 3; i++) {
-      removePage(pdf.pages[0]);
+      removePage(pdf, pdf.pages[0]);
     }
 
     expect(loadPdf(savePdf(pdf, { incremental: true })).pages).toHaveLength(0);
@@ -358,7 +377,7 @@ describe("pages", () => {
       }),
     );
 
-    removePage(pdf.pages[2]);
+    removePage(pdf, pdf.pages[2]);
 
     expect(textOf(savePdf(pdf, { objectStreams: false }))).not.toContain("secret");
   });
@@ -447,10 +466,15 @@ describe("a page", () => {
     const markup = { x: 72, y: 36, width: 36, height: 18 };
     const at = { x: 72, y: 36 };
 
-    drawText(plan, "Door", at);
-    drawText(usual, "Door", at);
+    drawText(plan, { text: "Door", ...at });
+    drawText(usual, { text: "Door", ...at });
 
-    expect(drawPage(copy, plan, { x: 0, y: 0 })).toEqual({ x: 0, y: 0, width: 216, height: 144 });
+    expect(drawPage(copy, { page: plan, x: 0, y: 0 })).toEqual({
+      x: 0,
+      y: 0,
+      width: 216,
+      height: 144,
+    });
 
     for (const page of [plan, usual, copy]) {
       const [{ box, spans }] = readText(page).lines;
@@ -617,7 +641,10 @@ describe("protection", () => {
     const pdf = loadTree();
 
     expect(pdf.canSaveIncrementally).toBe(true);
-    protectPdf(pdf, {});
+    // It protects nothing, and so changes nothing
+    expect(() => protectPdf(pdf)).toThrow("needs a userPassword");
+    expect(pdf.canSaveIncrementally).toBe(true);
+    protectPdf(pdf, { userPassword: "secret" });
     expect(pdf.canSaveIncrementally).toBe(false);
     expect(() => savePdf(pdf, { incremental: true })).toThrow("protection has changed");
   });

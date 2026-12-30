@@ -31,15 +31,51 @@ export interface FieldOptions extends FieldStyle {
   strokeWidth?: number;
 }
 
-/** Where to put a new field. */
-export interface FieldPosition extends Box {
+/** What all new fields but radio groups can have, whose buttons each have a tag. */
+interface TaggedFieldOptions extends FieldOptions {
+  /** The tag to put it in, for screen readers. Only documents with tags have that */
+  tag?: PdfTag;
+}
+
+/** A new field, and the page that has it. */
+export interface FieldOnPage {
+  /**
+   * What the field is called in the values of the form. A dot puts it below another one, as in
+   * `address.city`
+   */
+  name: string;
+  /** The page to put it on */
+  page: PdfPage;
+}
+
+/** A new field, and where to put it. */
+export interface PlacedField extends FieldOnPage, Box {}
+
+/** A new field with options to choose from, and where to put it. */
+export interface PlacedChoiceField extends PlacedField {
+  /** Texts, or texts that differ from the value that the field gets */
+  options: ReadonlyArray<string | FieldOption>;
+}
+
+/** One of several buttons of which only one can be on. */
+export interface RadioButton extends Box {
+  /** The value that the field has if this button is on */
+  value: string;
   /** The page to put it on */
   page: PdfPage;
   /** The tag to put it in, for screen readers. Only documents with tags have that */
   tag?: PdfTag;
 }
 
-export interface TextFieldOptions extends FieldOptions, FieldPosition {
+/** Buttons of which only one can be on, with the name of their field. */
+export interface NamedRadioGroup {
+  /** What the field is called in the values of the form, such as `address.city` */
+  name: string;
+  /** The buttons: where each of them is, and the value that the field has if it is on */
+  options: readonly RadioButton[];
+}
+
+export interface AddTextFieldOptions extends TaggedFieldOptions {
   /** The text to fill in. Without it, the field is empty */
   value?: string;
   /** Whether it can have several lines. Defaults to false */
@@ -55,41 +91,35 @@ export interface TextFieldOptions extends FieldOptions, FieldPosition {
   comb?: boolean;
 }
 
-export interface CheckboxOptions extends Omit<FieldOptions, "font" | "align">, FieldPosition {
+export interface AddCheckboxOptions extends Omit<TaggedFieldOptions, "font" | "align"> {
   /** Whether it is checked. Defaults to false */
   value?: boolean;
   /** The sign for a checked box. Defaults to `check` */
   mark?: MarkStyle;
 }
 
-export interface RadioGroupOptions extends Omit<FieldOptions, "font" | "align"> {
-  /** The buttons: where each of them is, and the value that the field has if it is on */
-  options: ReadonlyArray<FieldPosition & { value: string }>;
+export interface AddRadioGroupOptions extends Omit<FieldOptions, "font" | "align"> {
   /** The value of the button that is on. Without it, none is */
   value?: string;
   /** The sign for the button that is on. Defaults to `circle` */
   mark?: MarkStyle;
 }
 
-export interface DropdownOptions extends FieldOptions, FieldPosition {
-  /** Texts, or texts that differ from the value that the field gets */
-  options: ReadonlyArray<string | FieldOption>;
+export interface AddDropdownOptions extends TaggedFieldOptions {
   /** The value of the option that is chosen. Without it, none is */
   value?: string;
   /** Whether people can type something else. Defaults to false */
   editable?: boolean;
 }
 
-export interface ListFieldOptions extends FieldOptions, FieldPosition {
-  /** Texts, or texts that differ from the value that the field gets */
-  options: ReadonlyArray<string | FieldOption>;
+export interface AddListFieldOptions extends TaggedFieldOptions {
   /** The values of the options that are chosen. Without it, none is */
   value?: string | readonly string[];
   /** Whether several options can be chosen. Defaults to false */
   multiple?: boolean;
 }
 
-export interface ButtonOptions extends Omit<FieldOptions, "align" | "required">, FieldPosition {
+export interface AddButtonOptions extends Omit<TaggedFieldOptions, "align" | "required"> {
   /** What is written on it. Screen readers say it if there is no `label` */
   text?: string;
   /** What happens when somebody presses it. Without it, nothing does */
@@ -98,22 +128,23 @@ export interface ButtonOptions extends Omit<FieldOptions, "align" | "required">,
   print?: boolean;
 }
 
-export interface SignatureFieldOptions {
+export interface AddSignatureFieldOptions {
   /** From the left edge, in points. Defaults to 0 */
   x?: number;
   /** From the top edge, in points. Defaults to 0 */
   y?: number;
-  /** In points. Defaults to 0 */
+  /** In points. Defaults to 0. Without a size, nobody can see the field on the page */
   width?: number;
   /** In points. Defaults to 0 */
   height?: number;
-  /** Without a size, nobody can see the field on the page */
-  page: PdfPage;
   /** The name that people see, and hear from a screen reader */
   label?: string;
   /** The tag to put it in, for screen readers. Only documents with tags have that */
   tag?: PdfTag;
 }
+
+/** Where a new field is, or one of its buttons */
+export type FieldPosition = Omit<RadioButton, "value">;
 
 /** What makes the kinds of new fields different */
 export interface NewField {

@@ -81,42 +81,53 @@ Fields begin on the left, so give those for Arabic and Hebrew the style `align: 
 ```ts
 // People can type every letter of the font, so the document needs all of it
 const font = loadFont(fontFile, { subset: false });
-const field = { page, x: 40, width: 200, height: 22, font };
+const place = { page, x: 40, width: 200, height: 22 };
 
-addTextField(pdf, "customer.name", {
-  ...field,
-  y: 40,
-  stroke: "#888",
-  label: "Name of the customer",
-});
-addTextField(pdf, "customer.address", {
-  ...field,
-  y: 70,
-  height: 60,
-  fill: "#eef",
-  multiline: true,
-});
-addTextField(pdf, "taxId", { ...field, y: 140, maxLength: 13, comb: true, value: "0105536000001" });
-addDropdown(pdf, "country", {
-  ...field,
-  y: 170,
-  options: [
-    { value: "JP", label: "日本" },
-    { value: "DE", label: "Deutschland" },
-  ],
-  value: "JP",
-});
-addCheckbox(pdf, "agree", { page, x: 40, y: 200, width: 14, height: 14, stroke: "#888" });
-addRadioGroup(pdf, "delivery", {
-  stroke: "#888",
-  options: [
-    { page, x: 40, y: 230, width: 14, height: 14, value: "post" },
-    { page, x: 40, y: 250, width: 14, height: 14, value: "pickup" },
-  ],
-});
+addTextField(
+  pdf,
+  { ...place, name: "customer.name", y: 40 },
+  { font, stroke: "#888", label: "Name of the customer" },
+);
+addTextField(
+  pdf,
+  { ...place, name: "customer.address", y: 70, height: 60 },
+  { font, fill: "#eef", multiline: true },
+);
+addTextField(
+  pdf,
+  { ...place, name: "taxId", y: 140 },
+  { font, maxLength: 13, comb: true, value: "0105536000001" },
+);
+addDropdown(
+  pdf,
+  {
+    ...place,
+    name: "country",
+    y: 170,
+    options: [
+      { value: "JP", label: "日本" },
+      { value: "DE", label: "Deutschland" },
+    ],
+  },
+  { font, value: "JP" },
+);
+addCheckbox(pdf, { name: "agree", page, x: 40, y: 200, width: 14, height: 14 }, { stroke: "#888" });
+addRadioGroup(
+  pdf,
+  {
+    name: "delivery",
+    options: [
+      { page, x: 40, y: 230, width: 14, height: 14, value: "post" },
+      { page, x: 40, y: 250, width: 14, height: 14, value: "pickup" },
+    ],
+  },
+  { stroke: "#888" },
+);
 ```
 
 - A dot in a name makes a group: `customer.name` and `customer.address` belong together.
+- If a name is taken, that is [an error during development](documents.md#what-is-no-reason-to-stop). In production there is
+  a warning, and the field gets another name, such as `taxId (2)`. `field.name` tells which one.
 - Without a `size`, the text gets the largest one that fits.
 - `addListField()` adds a field that shows its options as a list.
 
@@ -126,43 +137,42 @@ addRadioGroup(pdf, "delivery", {
 signature by hand:
 
 ```ts
-const field = addSignatureField(pdf, "manager", {
-  page,
-  x: 40,
-  y: 280,
-  width: 160,
-  height: 50,
-});
+const field = addSignatureField(
+  pdf,
+  { name: "manager", page },
+  { x: 40, y: 280, width: 160, height: 50 },
+);
 const look = createStamp(pdf, { width: 160, height: 50 });
 
-drawImage(look, logo, { x: 0, y: 0, height: 50 });
+drawImage(look, { image: logo, x: 0, y: 0 }, { height: 50 });
 setFieldLook(field, look);
 ```
 
 ### A button
 
 ```ts
-const button = { page, y: 350, width: 90, height: 24, fill: "#1a5fb4", color: "#fff" };
+const place = { page, y: 350, width: 90, height: 24 };
 
-addButton(pdf, "send", {
-  ...button,
-  x: 40,
-  text: "Send",
-  action: { type: "SubmitForm", url: "https://example.com/form" },
-});
-addButton(pdf, "reset", {
-  ...button,
-  x: 140,
-  text: "Start over",
-  action: { type: "ResetForm" },
-});
-addButton(pdf, "print", {
-  ...button,
-  x: 240,
-  text: "Print",
-  action: { type: "Print" },
-  print: false,
-});
+addButton(
+  pdf,
+  { ...place, name: "send", x: 40 },
+  {
+    text: "Send",
+    fill: "#1a5fb4",
+    color: "#fff",
+    action: { type: "SubmitForm", url: "https://example.com/form" },
+  },
+);
+addButton(
+  pdf,
+  { ...place, name: "reset", x: 140 },
+  { text: "Start over", stroke: "#1a5fb4", action: { type: "ResetForm" } },
+);
+addButton(
+  pdf,
+  { ...place, name: "print", x: 240 },
+  { text: "Print", stroke: "#1a5fb4", action: { type: "Print" }, print: false },
+);
 ```
 
 | `action`                      | What happens when somebody presses it                                                  |
@@ -211,9 +221,9 @@ fillForm(pdf, { "customer.name": "Mali" });
 flattenForm(pdf);
 ```
 
-After that, nobody can change what is filled in. `flattenField(field)` does it for one field, and
+After that, nobody can change what is filled in. `flattenField(pdf, field)` does it for one field, and
 `flattenPdf(pdf)` for the form and the comments together. Buttons stay as pictures of themselves. If you do not
-want that, take them out with `removeField(field)` before.
+want that, take them out with `removeField(pdf, field)` before.
 
 ## Good to know
 

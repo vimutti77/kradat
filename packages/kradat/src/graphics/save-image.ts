@@ -3,8 +3,8 @@ import {
   attempt,
   type ImageFile,
   imageFile,
-  type ImageFileOptions,
   type ReportImage,
+  type SaveImageOptions,
 } from "./image-file";
 import type { PageImage } from "./page-image";
 
@@ -21,7 +21,7 @@ const NO_COLOR = "\nThe file of the picture is black";
  *
  * @param image One of those that `readImages()` gives
  */
-export function saveImage(image: PageImage, options: ImageFileOptions = {}): ImageFile | undefined {
+export function saveImage(image: PageImage, options: SaveImageOptions = {}): ImageFile | undefined {
   const { context, image: drawn, resources, fill } = image;
   const report: ReportImage = (error, outcome, isWarning) =>
     context[isWarning ? "warn" : "report"](error, [error.message + outcome], outcome);

@@ -7,7 +7,7 @@ import { addPagesFrom } from "../document/add-pages-from";
 import { createPdf } from "../document/create";
 import type { PdfDocument } from "../document/document";
 import { flattenPdf } from "../document/flatten";
-import { type LoadOptions, loadPdf } from "../document/load";
+import { loadPdf, type LoadPdfOptions } from "../document/load";
 import { pageContent } from "../document/page-content";
 import { removePage } from "../document/pages";
 import { savePdf } from "../document/save";
@@ -52,7 +52,7 @@ interface FormSource {
   /** More entries for the page */
   page?: string;
   objects?: Record<number, string>;
-  load?: LoadOptions;
+  load?: LoadPdfOptions;
 }
 
 /** A page of 200 × 100 with a form. Its fields are the objects from 10 on */
@@ -222,7 +222,7 @@ describe("reading a form", () => {
     addPagesFrom(copy, pdf);
     expect(readFormValues(reload(copy))).toEqual(expected);
 
-    removeField(getField(pdf, "a.c")!);
+    removeField(pdf, getField(pdf, "a.c")!);
     expect(readFormValues(reload(pdf))).toEqual({ a: "1", b: "2" });
 
     const flat = load();
@@ -881,7 +881,7 @@ describe("removing and flattening", () => {
       objects: { 20: `<</T(c)/Parent 10 0 R/FT/Tx${WIDGET}>>` },
     });
 
-    removeField(getTextField(pdf, "a.c"));
+    removeField(pdf, getTextField(pdf, "a.c"));
     expect(readFormValues(pdf)).toEqual({ b: "" });
 
     const form = reload(pdf).catalog.dict("AcroForm");
@@ -982,9 +982,28 @@ describe("removing and flattening", () => {
       `/T(b)/FT/Tx/V(free)${WIDGET.replace("60 110 80", "20 110 40")}`,
     ]);
 
-    flattenField(getTextField(pdf, "a"));
+    flattenField(pdf, getTextField(pdf, "a"));
     expect(readFormValues(pdf)).toEqual({ b: "free" });
     expect(readText(reload(pdf).pages[0]).text).toBe("fixed");
+  });
+
+  it("removes and flattens a field once, and only in its own document", () => {
+    const load = () => withFields([`/T(a)/FT/Tx/V(fixed)${WIDGET}`]);
+    const [pdf, other] = [load(), load()];
+    const field = getTextField(pdf, "a");
+
+    for (const change of [removeField, flattenField]) {
+      // It was gone from its own document, which the caller did not name
+      expect(() => change(other, field)).toThrow("belongs to another document");
+      expect(readFormValues(pdf)).toEqual({ a: "fixed" });
+    }
+
+    flattenField(pdf, field);
+    // Nothing is left to draw or to remove
+    flattenField(pdf, field);
+    removeField(pdf, field);
+    expect(readText(reload(pdf).pages[0]).lines.map(({ text }) => text)).toEqual(["fixed"]);
+    expect(textOf(pageContent(pdf.pages[0].dict)).match(/ Do$/gm)).toHaveLength(1);
   });
 
   it("takes the fields of a removed page out of the form", () => {
@@ -1000,11 +1019,11 @@ describe("removing and flattening", () => {
     const field = getTextField(pdf, "a");
 
     expect(field.places).toHaveLength(2);
-    removePage(pdf.pages[0]);
+    removePage(pdf, pdf.pages[0]);
     expect(readFormValues(pdf)).toEqual({ a: "both" });
     expect(field.places).toHaveLength(1);
     expect(getTextField(reload(pdf), "a").dict.array("Kids")).toHaveLength(1);
-    removePage(pdf.pages[0]);
+    removePage(pdf, pdf.pages[0]);
     expect(getFields(pdf).length).toBe(0);
   });
 });

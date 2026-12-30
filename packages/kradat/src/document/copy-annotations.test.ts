@@ -28,7 +28,7 @@ function withFields(...names: string[]): PdfDocument {
   for (const [i, name] of names.entries()) {
     const page = addPage(pdf, { size: { width: 200, height: 100 } });
 
-    addTextField(pdf, name, { page, ...place, value: String(i) });
+    addTextField(pdf, { name, page, ...place }, { value: String(i) });
   }
 
   return pdf;
@@ -123,16 +123,21 @@ describe("adding the pages of a document with a form", () => {
     const place = { page: other.pages[0], x: 10, y: 50, width: 50, height: 20 };
     const names = ["name", "address.city", "address", "phone", "addressee"];
     const submit = { type: "SubmitForm", url: "https://example.com" } as const;
-    const first = addButton(other, "send", { ...place, action: { ...submit, fields: names } });
-    const second = addButton(other, "reset", {
-      ...place,
-      action: { type: "ResetForm", fields: ["name"] },
-    });
+    const first = addButton(
+      other,
+      { name: "send", ...place },
+      { action: { ...submit, fields: names } },
+    );
+    const second = addButton(
+      other,
+      { name: "reset", ...place },
+      { action: { type: "ResetForm", fields: ["name"] } },
+    );
     const action = first.dict.dict("A")!;
 
-    addButton(other, "all", { ...place, action: { type: "ResetForm" } });
+    addButton(other, { name: "all", ...place }, { action: { type: "ResetForm" } });
     // Several buttons can do the same, and more than one thing
-    addButton(other, "same", place).dict.set("A", other.objects.add(action));
+    addButton(other, { name: "same", ...place }).dict.set("A", other.objects.add(action));
     first.dict.set("A", other.objects.refOf(action));
     action.set("Next", second.dict.raw("A"));
     // Some go in circles
@@ -164,7 +169,7 @@ describe("adding the pages of a document with a form", () => {
     expect(renamedFields).toEqual([{ from: "a", to: "a (2)" }]);
     getTextField(pdf, "a").value = "first";
     expect(readFormValues(reload(pdf))).toEqual({ a: "first", "a (2)": "0" });
-    removePage(pdf.pages[0]);
+    removePage(pdf, pdf.pages[0]);
     expect(readFormValues(reload(pdf))).toEqual({ "a (2)": "0" });
   });
 

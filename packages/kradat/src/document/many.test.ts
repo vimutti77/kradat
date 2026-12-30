@@ -97,7 +97,7 @@ describe("many", () => {
   it("files that have an attachment with the same name", () => {
     const invoice = withPages(1);
 
-    addAttachment(invoice, "invoice.xml", new Uint8Array(10));
+    addAttachment(invoice, { name: "invoice.xml", data: new Uint8Array(10) });
 
     const file = savePdf(invoice);
     const pdf = mergePdfs(numbers(300).map(() => file));
@@ -113,16 +113,16 @@ describe("many", () => {
     const names = numbers(3000).map(i => `row${i % 1000}.${i}`);
 
     for (const [i, name] of names.entries()) {
-      addTextField(pdf, name, { page: pdf.pages[i % 40], ...place });
+      addTextField(pdf, { name, page: pdf.pages[i % 40], ...place });
     }
 
     expect(getFields(pdf).length).toBe(3000);
 
     for (const name of names.slice(0, 1500)) {
-      removeField(getField(pdf, name)!);
+      removeField(pdf, getField(pdf, name)!);
     }
 
-    removePage(pdf.pages[0]);
+    removePage(pdf, pdf.pages[0]);
     expect(getFields(pdf).length).toBe(1500 - 37);
     flattenPdf(pdf);
     expect(getFields(pdf).length).toBe(0);
@@ -209,7 +209,9 @@ describe("many", () => {
     const pdf = withPages(1);
     const value = `a${" ".repeat(200_000)}b`;
 
-    expect(addTextField(pdf, "a", { page: pdf.pages[0], ...place, value }).value).toBe(value);
+    expect(addTextField(pdf, { name: "a", page: pdf.pages[0], ...place }, { value }).value).toBe(
+      value,
+    );
   });
 
   it("columns of a table", () => {
@@ -279,7 +281,7 @@ describe("many", () => {
       makeTrueType([{ width: 500 }, { chars: "a", width: 500 }, { chars: "\u0301", width: 0 }]),
     );
 
-    drawText(pdf.pages[0], `a${signs}`, { x: 10, y: 10, font });
+    drawText(pdf.pages[0], { text: `a${signs}`, x: 10, y: 10 }, { font });
     expect(readText(loadPdf(savePdf(pdf)).pages[0]).text.normalize("NFD")).toBe(`a${signs}`);
   });
 
@@ -287,7 +289,7 @@ describe("many", () => {
     const page = addPage(createPdf({ tagged: true }));
     const content = numbers(8000).map(i => ({ text: `w${i} `, link: { url: `#${i}` } }));
 
-    drawText(page, content, { x: 0, y: 0, width: 500 });
+    drawText(page, { text: content, x: 0, y: 0 }, { width: 500 });
 
     expect(getAnnotations(page).length).toBe(8000);
   });
@@ -308,7 +310,7 @@ describe("many", () => {
     const [page] = pdf.pages;
 
     for (const i of numbers(5000)) {
-      addLink(page, place, { page }).dict.set("Dest", name(i));
+      addLink(page, { area: place, target: { page } }).dict.set("Dest", name(i));
     }
 
     const again = loadPdf(savePdf(pdf));
@@ -347,9 +349,9 @@ describe("many", () => {
     const pdf = withPages(1500);
     const stamp = createStamp(pdf, { width: 50, height: 50 });
 
-    drawRectangle(stamp, { x: 0, y: 0, width: 10, height: 10, fill: "#000" });
-    drawRectangle(stamp, { x: 30, y: 30, width: 10, height: 10, fill: "#000" });
-    pdf.pages.forEach(page => drawStamp(page, stamp, { x: 0, y: 0 }));
+    drawRectangle(stamp, { x: 0, y: 0, width: 10, height: 10 }, { fill: "#000" });
+    drawRectangle(stamp, { x: 30, y: 30, width: 10, height: 10 }, { fill: "#000" });
+    pdf.pages.forEach(page => drawStamp(page, { stamp, x: 0, y: 0 }));
 
     for (const page of pdf.pages) {
       redact(page, { x: 0, y: 0, width: 20, height: 20 });

@@ -3,14 +3,14 @@ import { describe, expect, it } from "bun:test";
 
 import { getStandardFont, loadFont } from "../fonts/font";
 import { readFont } from "../fonts/read-font";
-import type { Canvas, RectangleOptions } from "../graphics/canvas";
+import type { Canvas } from "../graphics/canvas";
 import type { Color } from "../graphics/color";
 import { drawGroup } from "../graphics/draw-group";
 import { drawImage, drawStamp } from "../graphics/draw-image";
 import { drawEllipse, drawLine, drawPath, drawRectangle } from "../graphics/draw-shapes";
 import { drawText, layoutText } from "../graphics/draw-text";
 import type { Gradient } from "../graphics/gradient";
-import { Matrix } from "../graphics/matrix";
+import { Matrix, type Point } from "../graphics/matrix";
 import { readContent } from "../graphics/read-content";
 import { createStamp } from "../graphics/stamp";
 import { type PdfDict, PdfName, PdfStream, PdfString, type PdfValue } from "../syntax/values";
@@ -114,19 +114,20 @@ describe("Shapes", () => {
 
   it("have an area and a line", () => {
     const lines = drawn(page =>
-      drawEllipse(page, {
-        x: 50,
-        y: 50,
-        radius: 10,
-        fill: "#f00",
-        stroke: { gray: 0.5 },
-        strokeWidth: 2,
-        dash: [3, 1],
-        dashOffset: 1,
-        miterLimit: 4,
-        cap: "round",
-        join: "bevel",
-      }),
+      drawEllipse(
+        page,
+        { x: 50, y: 50, radius: 10 },
+        {
+          fill: "#f00",
+          stroke: { gray: 0.5 },
+          strokeWidth: 2,
+          dash: [3, 1],
+          dashOffset: 1,
+          miterLimit: 4,
+          cap: "round",
+          join: "bevel",
+        },
+      ),
     );
 
     expect(lines.slice(0, 8)).toEqual([
@@ -141,9 +142,9 @@ describe("Shapes", () => {
     ]);
     expect(lines.at(-1)).toBe("B");
     expect(
-      drawn(page => drawRectangle(page, { x: 0, y: 0, width: 1, height: 1, stroke: "#000" })).at(
-        -1,
-      ),
+      drawn(page =>
+        drawRectangle(page, { x: 0, y: 0, width: 1, height: 1 }, { stroke: "#000" }),
+      ).at(-1),
     ).toBe("S");
   });
 
@@ -166,7 +167,7 @@ describe("Shapes", () => {
     const linear: Color[] = ["#f00", "#00f"];
     const page = newPage();
 
-    drawRectangle(page, { x: 10, y: 20, width: 30, height: 40, fill: { linear } });
+    drawRectangle(page, { x: 10, y: 20, width: 30, height: 40 }, { fill: { linear } });
 
     expect(contentOf(page).slice(3, -2)).toEqual([
       "q",
@@ -188,15 +189,11 @@ describe("Shapes", () => {
   it("have their line over the gradient, and all of it", () => {
     expect(
       drawn(page =>
-        drawRectangle(page, {
-          x: 0,
-          y: 0,
-          width: 10,
-          height: 10,
-          fill: { linear: ["#f00", "#00f"], angle: 90 },
-          stroke: "#000",
-          strokeWidth: 4,
-        }),
+        drawRectangle(
+          page,
+          { x: 0, y: 0, width: 10, height: 10 },
+          { fill: { linear: ["#f00", "#00f"], angle: 90 }, stroke: "#000", strokeWidth: 4 },
+        ),
       ).slice(5),
     ).toEqual(["/Sh1 sh", "Q", "0 0 0 RG", "4 w", "0 0 10 10 re", "S"]);
   });
@@ -206,12 +203,12 @@ describe("Shapes", () => {
     const page = addPage(pdf);
     const stamp = createStamp(pdf, { width: 10, height: 10 });
     const fill = { linear: ["#f00", "#00f"] } as const;
-    const box: RectangleOptions = { x: 0, y: 0, width: 10, height: 10, fill };
+    const box = { x: 0, y: 0, width: 10, height: 10 };
 
-    drawRectangle(stamp, box);
-    drawStamp(page, stamp, { x: 0, y: 0 });
-    drawGroup(page, { x: 50, y: 50, opacity: 0.5 }, group => drawRectangle(group, box));
-    drawRectangle(page, { ...box, fill: { ...fill, angle: 45 } });
+    drawRectangle(stamp, box, { fill });
+    drawStamp(page, { stamp, x: 0, y: 0 });
+    drawGroup(page, { x: 50, y: 50, opacity: 0.5 }, group => drawRectangle(group, box, { fill }));
+    drawRectangle(page, box, { fill: { ...fill, angle: 45 } });
     savePdf(pdf);
 
     const forms = page.dict.dict("Resources")?.dict("XObject");
@@ -228,7 +225,7 @@ describe("Shapes", () => {
     const box = { x: 10, y: 20, width: 30, height: 40 };
     const page = newPage();
 
-    drawRectangle(page, { ...box, stroke: RED_TO_BLUE, strokeWidth: 4, fill: "#fff" });
+    drawRectangle(page, box, { stroke: RED_TO_BLUE, strokeWidth: 4, fill: "#fff" });
     expect(contentOf(page).slice(3, -2)).toEqual([
       "1 1 1 rg",
       "/Pattern CS",
@@ -239,30 +236,29 @@ describe("Shapes", () => {
     ]);
     expect(resource(page, "Pattern", "P1")?.number("PatternType")).toBe(2);
     expect(
-      endsOf(canvas => drawRectangle(canvas, { ...box, stroke: RED_TO_BLUE, strokeWidth: 4 })),
+      endsOf(canvas => drawRectangle(canvas, box, { stroke: RED_TO_BLUE, strokeWidth: 4 })),
     ).toEqual([25, 18, 25, 62]);
 
     // A line is flat, but not its width
     expect(
       endsOf(canvas =>
-        drawLine(canvas, {
-          from: { x: 5, y: 9 },
-          to: { x: 25, y: 9 },
-          stroke: RED_TO_BLUE,
-          strokeWidth: 4,
-        }),
+        drawLine(
+          canvas,
+          { from: { x: 5, y: 9 }, to: { x: 25, y: 9 } },
+          { stroke: RED_TO_BLUE, strokeWidth: 4 },
+        ),
       ),
     ).toEqual([15, 7, 15, 11]);
   });
 
   it("have the gradient of their line where they are", () => {
     const box = { x: 9, y: 9, width: 2, height: 2 };
-    const draw = (canvas: Canvas, more?: Partial<RectangleOptions>) =>
-      drawRectangle(canvas, { ...box, stroke: RED_TO_BLUE, strokeWidth: 2, ...more });
+    const draw = (canvas: Canvas, place: Partial<Point> = {}, rotate = 0) =>
+      drawRectangle(canvas, { ...box, ...place }, { stroke: RED_TO_BLUE, strokeWidth: 2, rotate });
 
     expect(endsOf(draw)).toEqual([10, 8, 10, 12]);
     // Patterns stay where the page has them, whatever moves the drawing (8.7.3.1)
-    expect(endsOf(canvas => draw(canvas, { x: 10, y: 10, rotate: 180 }))).toEqual([9, 11, 9, 7]);
+    expect(endsOf(canvas => draw(canvas, { x: 10, y: 10 }, 180))).toEqual([9, 11, 9, 7]);
     expect(
       endsOf(canvas => drawGroup(canvas, { x: 20, y: 30, scale: 2 }, group => draw(group))),
     ).toEqual([40, 46, 40, 54]);
@@ -297,7 +293,7 @@ describe("Shapes", () => {
     const stamp = createStamp(pdf, { width: 50, height: 70 });
 
     draw(stamp);
-    drawStamp(addPage(pdf), stamp, { x: 90, y: 0 });
+    drawStamp(addPage(pdf), { stamp, x: 90, y: 0 });
     expect(endsIn(stamp.dict.dict("Resources"), new Matrix(1, 0, 0, -1, 0, 70))).toEqual([
       10, 8, 10, 12,
     ]);
@@ -310,12 +306,12 @@ describe("Shapes", () => {
     const box = { x: 0, y: 0, width: 10, height: 10 };
     const none = { linear: [] };
 
-    drawRectangle(page, { ...box, fill: none });
-    drawRectangle(page, { ...box, fill: none, stroke: "#f00" });
-    drawRectangle(page, { ...box, fill: "#f00", stroke: none });
+    drawRectangle(page, box, { fill: none });
+    drawRectangle(page, box, { fill: none, stroke: "#f00" });
+    drawRectangle(page, box, { fill: "#f00", stroke: none });
     // These would not make sense without a color
-    drawLine(page, { from: { x: 0, y: 0 }, to: { x: 9, y: 9 }, stroke: none });
-    drawText(page, "a", { x: 0, y: 0, color: none });
+    drawLine(page, { from: { x: 0, y: 0 }, to: { x: 9, y: 9 } }, { stroke: none });
+    drawText(page, { text: "a", x: 0, y: 0 }, { color: none });
 
     const lines = contentOf(page);
 
@@ -338,7 +334,7 @@ describe("Shapes", () => {
     const page = addPage(pdf);
     const from = { x: Number.NaN, y: 0 };
 
-    expect(() => drawLine(page, { from, to: { x: 9, y: 9 }, stroke: RED_TO_BLUE })).toThrow(
+    expect(() => drawLine(page, { from, to: { x: 9, y: 9 } }, { stroke: RED_TO_BLUE })).toThrow(
       "Not a position",
     );
     expect(() => savePdf(pdf)).not.toThrow();
@@ -348,10 +344,10 @@ describe("Shapes", () => {
     const page = newPage();
     const fill = {
       ...{ width: 4, height: 5, x: 1 },
-      pattern: (dot: Canvas) => drawEllipse(dot, { x: 2, y: 2, radius: 1, fill: "#f00" }),
+      pattern: (dot: Canvas) => drawEllipse(dot, { x: 2, y: 2, radius: 1 }, { fill: "#f00" }),
     };
 
-    drawRectangle(page, { x: 10, y: 20, width: 30, height: 40, fill, stroke: "#00f" });
+    drawRectangle(page, { x: 10, y: 20, width: 30, height: 40 }, { fill, stroke: "#00f" });
     expect(contentOf(page).slice(3, -2)).toEqual([
       ...["/Pattern cs", "/P1 scn", "0 0 1 RG", "10 20 30 40 re", "B"],
     ]);
@@ -369,12 +365,12 @@ describe("Shapes", () => {
   // A pattern goes by where the content starts that it is in, and not by what has moved it since (8.7.3.1)
   it("have such a drawing in the right place, wherever they are", () => {
     const fill = { width: 4, height: 5, pattern: () => {} };
-    const box = { x: 1, y: 2, width: 30, height: 40, fill };
+    const box = { x: 1, y: 2, width: 30, height: 40 };
     const matrixOf = (dict: PdfDict | undefined): readonly number[] | undefined =>
       dict?.dict("Resources")?.dict("Pattern")?.stream("P1")?.dict.numbers("Matrix");
     const page = newPage();
 
-    drawGroup(page, { x: 10, scale: 2 }, group => drawRectangle(group, { ...box, rotate: 90 }));
+    drawGroup(page, { x: 10, scale: 2 }, group => drawRectangle(group, box, { fill, rotate: 90 }));
     expect(matrixOf(page.dict)).toEqual([0, -2, -2, 0, 12, 96]);
 
     const moved = newPage();
@@ -384,27 +380,30 @@ describe("Shapes", () => {
 
     const mixed = newPage();
 
-    drawGroup(mixed, { x: 10, opacity: 0.5 }, group => drawRectangle(group, box));
+    drawGroup(mixed, { x: 10, opacity: 0.5 }, group => drawRectangle(group, box, { fill }));
     expect(matrixOf(resource(mixed, "XObject", "X1"))).toEqual([1, 0, 0, 1, 1, 2]);
 
     const stamp = createStamp(createPdf(), { width: 50, height: 50 });
 
-    drawRectangle(stamp, box);
+    drawRectangle(stamp, box, { fill });
     expect(matrixOf(stamp.dict)).toEqual([1, 0, 0, -1, 1, 48]);
   });
 
   it("show all of such a drawing, also if the first one is not on the page", () => {
     const page = newPage();
 
-    drawRectangle(page, {
-      ...{ x: -500, y: 0, width: 600, height: 10 },
-      fill: {
-        ...{ width: 4, height: 5 },
-        pattern: canvas => {
-          drawGroup(canvas, { opacity: 0.5 }, () => drawText(canvas, "a", { x: 0, y: 0 }));
+    drawRectangle(
+      page,
+      { x: -500, y: 0, width: 600, height: 10 },
+      {
+        fill: {
+          ...{ width: 4, height: 5 },
+          pattern: canvas => {
+            drawGroup(canvas, { opacity: 0.5 }, () => drawText(canvas, { text: "a", x: 0, y: 0 }));
+          },
         },
       },
-    });
+    );
 
     const pattern = page.dict.dict("Resources")?.dict("Pattern")?.stream("P1");
     const group = pattern?.dict.dict("Resources")?.dict("XObject")?.stream("X1");
@@ -415,14 +414,17 @@ describe("Shapes", () => {
   it("have gradients in such a drawing that stay in it", () => {
     const page = newPage();
 
-    drawRectangle(page, {
-      ...{ x: 50, y: 50, width: 60, height: 10 },
-      fill: {
-        ...{ width: 4, height: 6 },
-        pattern: canvas =>
-          drawRectangle(canvas, { ...AT, width: 4, height: 6, stroke: RED_TO_BLUE }),
+    drawRectangle(
+      page,
+      { x: 50, y: 50, width: 60, height: 10 },
+      {
+        fill: {
+          ...{ width: 4, height: 6 },
+          pattern: canvas =>
+            drawRectangle(canvas, { ...AT, width: 4, height: 6 }, { stroke: RED_TO_BLUE }),
+        },
       },
-    });
+    );
 
     const pattern = page.dict.dict("Resources")?.dict("Pattern")?.stream("P1");
 
@@ -436,31 +438,38 @@ describe("Shapes", () => {
     const box = { ...AT, width: 5, height: 5 };
     const fill = { width: 0, height: 5, pattern: () => errors.push("drawn") };
 
-    drawRectangle(page, { ...box, fill });
-    drawRectangle(page, { ...box, fill, stroke: "#f00" });
+    drawRectangle(page, box, { fill });
+    drawRectangle(page, box, { fill, stroke: "#f00" });
 
     const lines = contentOf(page);
 
     expect(errors).toEqual(["A pattern cannot be 0 × 5 large", "A pattern cannot be 0 × 5 large"]);
     expect(lines.filter(line => /^([BSf]|.*(scn|RG))$/.test(line))).toEqual(["1 0 0 RG", "S"]);
-    expect(() => drawRectangle(newPage(), { ...box, fill })).toThrow("A pattern cannot be");
+    expect(() => drawRectangle(newPage(), box, { fill })).toThrow("A pattern cannot be");
   });
 
   it("do not take links along that are in such a drawing", () => {
     const page = newPage();
     const link = { url: "https://example.com" };
 
-    drawRectangle(page, {
-      ...{ ...AT, width: 50, height: 50 },
-      fill: { width: 20, height: 20, pattern: canvas => drawText(canvas, "a", { ...AT, link }) },
-    });
-    drawGroup(page, { mask: mask => drawText(mask, "a", { ...AT, link }) }, () => {});
+    drawRectangle(
+      page,
+      { ...AT, width: 50, height: 50 },
+      {
+        fill: {
+          width: 20,
+          height: 20,
+          pattern: canvas => drawText(canvas, { text: "a", ...AT }, { link }),
+        },
+      },
+    );
+    drawGroup(page, { mask: mask => drawText(mask, { text: "a", ...AT }, { link }) }, () => {});
     expect(page.dict.has("Annots")).toBe(false);
   });
 
   it("turn around their position", () => {
     const [turn] = drawn(page =>
-      drawRectangle(page, { x: 10, y: 20, width: 5, height: 5, rotate: 90 }),
+      drawRectangle(page, { x: 10, y: 20, width: 5, height: 5 }, { rotate: 90 }),
     );
 
     // (10, 20) stays where it is, and what is to the right of it gets below it
@@ -471,9 +480,9 @@ describe("Shapes", () => {
     const page = newPage();
     const box = { x: 0, y: 0, width: 1, height: 1 };
 
-    drawRectangle(page, { ...box, opacity: 0.5 });
-    drawRectangle(page, { ...box, opacity: 0.5 });
-    drawRectangle(page, { ...box, blend: "ColorDodge" });
+    drawRectangle(page, box, { opacity: 0.5 });
+    drawRectangle(page, box, { opacity: 0.5 });
+    drawRectangle(page, box, { blend: "ColorDodge" });
 
     const states = contentOf(page).filter(line => line.endsWith("gs"));
 
@@ -486,13 +495,14 @@ describe("Shapes", () => {
     const page = newPage();
 
     expect(() => drawPath(page, "M0 0 L5", {})).toThrow("Not a path");
-    expect(() => drawRectangle(page, { x: 0, y: 0, width: 1, height: 1, opacity: 2 })).toThrow(
+    expect(() => drawRectangle(page, { x: 0, y: 0, width: 1, height: 1 }, { opacity: 2 })).toThrow(
       "opacity",
     );
+    // @ts-expect-error It needs both, or a radius
     expect(() => drawEllipse(page, { x: 0, y: 0, radiusX: 1 })).toThrow("radius");
-    expect(() => drawEllipse(page, { x: 0, y: 0, radius: 1, fill: { radial: ["#f00"] } })).toThrow(
-      "two colors",
-    );
+    expect(() =>
+      drawEllipse(page, { x: 0, y: 0, radius: 1 }, { fill: { radial: ["#f00"] } }),
+    ).toThrow("two colors");
     expect(() =>
       drawPath(page, "M0 0 L5", { fill: { linear: ["#f00", "#00f"], angle: 90 } }),
     ).toThrow("Not a path");
@@ -501,7 +511,7 @@ describe("Shapes", () => {
     ).toThrow("Not a position");
     expect(() => drawPath(page, "M0 0H1V1", { stroke: "#000", miterLimit: 0 })).toThrow("miter");
     expect(() =>
-      drawLine(page, { from: { x: 0, y: 0 }, to: { x: 1, y: 1 }, dash: [0, 0] }),
+      drawLine(page, { from: { x: 0, y: 0 }, to: { x: 1, y: 1 } }, { dash: [0, 0] }),
     ).toThrow("dashes");
     expect(contentOf(page)).toEqual(["q", "1 0 0 -1 0 100 cm", "Q"]);
   });
@@ -510,8 +520,8 @@ describe("Shapes", () => {
 describe("Text on a page", () => {
   it("starts at the top, or stands on a line", () => {
     const place = (baseline: boolean) =>
-      drawn(page => drawText(page, "Hi", { x: 10, y: 20, size: 10, baseline })).find(line =>
-        line.endsWith("Tm"),
+      drawn(page => drawText(page, { text: "Hi", x: 10, y: 20 }, { size: 10, baseline })).find(
+        line => line.endsWith("Tm"),
       );
 
     expect(place(true)).toBe("1 0 0 -1 10 20 Tm");
@@ -522,13 +532,12 @@ describe("Text on a page", () => {
     const lines = drawn(page =>
       drawText(
         page,
-        ["one ", { text: "two", color: "#f00" }, { text: "three", size: 6, rise: 2 }],
         {
+          text: ["one ", { text: "two", color: "#f00" }, { text: "three", size: 6, rise: 2 }],
           x: 0,
           y: 0,
-          size: 10,
-          baseline: true,
         },
+        { size: 10, baseline: true },
       ),
     );
 
@@ -552,7 +561,7 @@ describe("Text on a page", () => {
 
   it("moves glyphs that are not where the font has them", () => {
     const lines = drawn(page =>
-      drawText(page, "a b c", { x: 0, y: 0, size: 10, width: 40, letterSpacing: 1 }),
+      drawText(page, { text: "a b c", x: 0, y: 0 }, { size: 10, width: 40, letterSpacing: 1 }),
     );
 
     // 1 point is a tenth of the size. Numbers move to the left
@@ -577,7 +586,7 @@ describe("Text on a page", () => {
     );
     const page = addPage(createPdf({ plugins }));
 
-    drawText(page, "a".repeat(10), { x: 0, y: 0, font });
+    drawText(page, { text: "a".repeat(10), x: 0, y: 0 }, { font });
 
     // Each glyph is moved by 0.4, which makes 4 in the end
     const shown = contentOf(page).find(line => line.endsWith("TJ")) ?? "";
@@ -606,7 +615,7 @@ describe("Text on a page", () => {
     );
     const page = addPage(createPdf({ plugins }));
 
-    drawText(page, "aa", { x: 0, y: 0, font, size: 10 });
+    drawText(page, { text: "aa", x: 0, y: 0 }, { font, size: 10 });
 
     const lines = contentOf(page);
 
@@ -644,7 +653,7 @@ describe("Text on a page", () => {
     );
     const page = addPage(createPdf({ plugins }));
 
-    drawText(page, "aa ab aa", { x: 0, y: 0, font });
+    drawText(page, { text: "aa ab aa", x: 0, y: 0 }, { font });
 
     expect(contentOf(page).filter(line => line.includes("Span"))).toEqual([
       "/Span <</ActualText(ab )>> BDC",
@@ -670,7 +679,7 @@ describe("Text on a page", () => {
     );
     const page = addPage(createPdf({ plugins }));
 
-    drawText(page, "אב", { x: 0, y: 0, font });
+    drawText(page, { text: "אב", x: 0, y: 0 }, { font });
     expect(contentOf(page).filter(line => line.includes("Span"))).toEqual([]);
     expect(textIn(page)).toBe("בא");
   });
@@ -699,7 +708,7 @@ describe("Text on a page", () => {
     );
     const page = addPage(createPdf({ plugins }));
 
-    drawText(page, "א\u200cב", { x: 0, y: 0, font });
+    drawText(page, { text: "א\u200cב", x: 0, y: 0 }, { font });
     expect(contentOf(page).filter(line => line.endsWith("TJ"))).toEqual([
       "[<0001>100<0002>100<0003>] TJ",
     ]);
@@ -707,14 +716,11 @@ describe("Text on a page", () => {
 
   it("has lines below it and through it", () => {
     const lines = drawn(page =>
-      drawText(page, "Hi", {
-        x: 0,
-        y: 0,
-        size: 10,
-        baseline: true,
-        underline: true,
-        strikethrough: true,
-      }),
+      drawText(
+        page,
+        { text: "Hi", x: 0, y: 0 },
+        { size: 10, baseline: true, underline: true, strikethrough: true },
+      ),
     );
 
     expect(lines.filter(line => line.endsWith("re"))).toEqual([
@@ -726,9 +732,11 @@ describe("Text on a page", () => {
   it("can have a line around its letters, alone or with their color", () => {
     const outline = { stroke: "#00f", strokeWidth: 2, join: "round" } as const;
     const lines = drawn(page =>
-      drawText(page, ["a", { text: "b", outline }, { text: "c", outline: { hollow: true } }], {
-        ...{ ...AT, size: 10, color: "#f00" },
-      }),
+      drawText(
+        page,
+        { text: ["a", { text: "b", outline }, { text: "c", outline: { hollow: true } }], ...AT },
+        { size: 10, color: "#f00" },
+      ),
     ).filter(line => !/(?:Tf|Tm)$/.test(line));
 
     expect(lines).toEqual([
@@ -736,15 +744,19 @@ describe("Text on a page", () => {
       ...["q", "0 0 1 RG", "2 w", "1 j", "2 Tr", "BT", "1 0 0 rg", "(b) Tj", "ET", "Q"],
       ...["q", "0 0 0 RG", "1 Tr", "BT", "1 0 0 rg", "(c) Tj", "ET", "Q"],
     ]);
-    expect(() => drawText(newPage(), "a", { ...AT, outline: { strokeWidth: -1 } })).toThrow("wide");
+    expect(() =>
+      drawText(newPage(), { text: "a", ...AT }, { outline: { strokeWidth: -1 } }),
+    ).toThrow("wide");
   });
 
   it("can have a gradient as the line around its letters", () => {
-    const place = { x: 10, y: 20, size: 10 };
+    const place = { x: 10, y: 20 };
     const outline = { stroke: RED_TO_BLUE, strokeWidth: 4, hollow: true };
-    const [x, top, , bottom] = endsOf(canvas => drawText(canvas, "a", { ...place, outline }));
+    const [x, top, , bottom] = endsOf(canvas =>
+      drawText(canvas, { text: "a", ...place }, { size: 10, outline }),
+    );
     const [, first, , last] = endsOf(canvas =>
-      drawText(canvas, "a", { ...place, color: RED_TO_BLUE }),
+      drawText(canvas, { text: "a", ...place }, { size: 10, color: RED_TO_BLUE }),
     );
 
     // Half of the line is around the letters
@@ -754,14 +766,18 @@ describe("Text on a page", () => {
     // Parts that have it for themselves do not share it, as with colors
     const page = newPage();
 
-    drawText(page, [{ text: "a", outline }, "b", { text: "c", outline }], place);
+    drawText(
+      page,
+      { text: [{ text: "a", outline }, "b", { text: "c", outline }], ...place },
+      { size: 10 },
+    );
     expect(page.dict.dict("Resources")?.dict("Pattern")?.size).toBe(2);
   });
 
   it("has no line below the space where it goes on in the next line", () => {
     const boxes = (options: object) =>
       drawn(page =>
-        drawText(page, "aa bb  ", { x: 0, y: 0, size: 10, underline: true, ...options }),
+        drawText(page, { text: "aa bb  ", x: 0, y: 0 }, { size: 10, underline: true, ...options }),
       )
         .filter(line => line.endsWith("re"))
         .map(line => Number(line.split(" ")[2]));
@@ -774,7 +790,8 @@ describe("Text on a page", () => {
 
   describe("with a gradient", () => {
     // All letters of Courier are 0.6 wide
-    const at = { x: 10, y: 20, font: "Courier", size: 10 } as const;
+    const at = { x: 10, y: 20 };
+    const style = { font: "Courier", size: 10 } as const;
     const color: Gradient = { linear: ["#f00", "#00f"], angle: 90 };
 
     /** From where to where each gradient of a page goes, from left to right */
@@ -791,17 +808,25 @@ describe("Text on a page", () => {
     }
 
     it("has it over all of its lines", () => {
-      expect(widthsOf(page => drawText(page, "ab\nabcd", { ...at, color }))).toEqual([[10, 34]]);
       expect(
-        widthsOf(page => drawText(page, "ab\nabcd", { ...at, color, align: "right" })),
+        widthsOf(page => drawText(page, { text: "ab\nabcd", ...at }, { ...style, color })),
+      ).toEqual([[10, 34]]);
+      expect(
+        widthsOf(page =>
+          drawText(page, { text: "ab\nabcd", ...at }, { ...style, color, align: "right" }),
+        ),
       ).toEqual([[-14, 10]]);
       // Also over parts that only look different otherwise
       expect(
         widthsOf(page =>
-          drawText(page, ["ab", { text: "cd", font: "Courier-Bold", underline: true }], {
-            ...at,
-            color,
-          }),
+          drawText(
+            page,
+            {
+              text: ["ab", { text: "cd", font: "Courier-Bold", underline: true }],
+              ...at,
+            },
+            { ...style, color },
+          ),
         ),
       ).toEqual([[10, 34]]);
     });
@@ -809,7 +834,9 @@ describe("Text on a page", () => {
     it("has all of it in each part that asks for it", () => {
       const part = { text: "bb", color };
 
-      expect(widthsOf(page => drawText(page, ["a ", part, " ", part], at))).toEqual([
+      expect(
+        widthsOf(page => drawText(page, { text: ["a ", part, " ", part], ...at }, { ...style })),
+      ).toEqual([
         [22, 34],
         [40, 52],
       ]);
@@ -817,7 +844,11 @@ describe("Text on a page", () => {
       const link = { url: "https://example.com" };
       const links = [{ text: "ab", link }, " ", { text: "cd", link }];
 
-      expect(widthsOf(page => drawText(page, links, { ...at, linkStyle: { color } }))).toEqual([
+      expect(
+        widthsOf(page =>
+          drawText(page, { text: links, ...at }, { ...style, linkStyle: { color } }),
+        ),
+      ).toEqual([
         [10, 22],
         [28, 40],
       ]);
@@ -830,7 +861,11 @@ describe("Text on a page", () => {
       expect(
         widthsOf(
           () =>
-            drawText(page, ["ab", { text: "cd", link }, "ef"], { ...at, color, linkStyle: false }),
+            drawText(
+              page,
+              { text: ["ab", { text: "cd", link }, "ef"], ...at },
+              { ...style, color, linkStyle: false },
+            ),
           page,
         ),
       ).toEqual([[10, 46]]);
@@ -841,11 +876,14 @@ describe("Text on a page", () => {
       const { ascent, descent } = getStandardFont("Courier").metrics;
       const layout = drawText(
         page,
-        [
-          { text: "a", size: 40 },
-          { text: "b", color: RED_TO_BLUE, rise: 3 },
-        ],
-        at,
+        {
+          text: [
+            { text: "a", size: 40 },
+            { text: "b", color: RED_TO_BLUE, rise: 3 },
+          ],
+          ...at,
+        },
+        { ...style },
       );
       // And not from where the line starts, which is much higher
       const bottom = 20 + layout.lines[0].baseline - 3;
@@ -857,7 +895,11 @@ describe("Text on a page", () => {
 
     it("has it in its lines too, and other colors after it", () => {
       const lines = drawn(page =>
-        drawText(page, [{ text: "ab", color, underline: true }, "c"], at),
+        drawText(
+          page,
+          { text: [{ text: "ab", color, underline: true }, "c"], ...at },
+          { ...style },
+        ),
       );
 
       expect(lines.filter(line => /(cs|scn|rg|Tj|^f)$/.test(line))).toEqual([
@@ -879,7 +921,7 @@ describe("Text on a page", () => {
     const layout = layoutText(pdf, "some text", { width: 30 });
 
     expect(layout.lines).toHaveLength(2);
-    expect(drawText(page, layout, { x: 0, y: 0 })).toBe(layout);
+    expect(drawText(page, { layout, x: 0, y: 0 })).toBe(layout);
     expect(textIn(page)).toBe("some text");
     // For those who only have something to draw on
     expect(layoutText(page, "some text", { width: 30 })).toEqual(layout);
@@ -888,7 +930,7 @@ describe("Text on a page", () => {
 
 describe("Images on a page", () => {
   const place = (options: object): string[] =>
-    drawn(page => drawImage(page, IMAGE, { x: 10, y: 20, ...options }));
+    drawn(page => drawImage(page, { image: IMAGE, x: 10, y: 20 }, options));
 
   it("have a point for each pixel without a size", () => {
     expect(place({})).toEqual(["30 0 0 -20 10 40 cm", "/X1 Do"]);
@@ -916,7 +958,7 @@ describe("Images on a page", () => {
   it("tell where they are", () => {
     const page = newPage();
 
-    expect(drawImage(page, IMAGE, { x: 0, y: 0, width: 60, height: 20 })).toEqual({
+    expect(drawImage(page, { image: IMAGE, x: 0, y: 0 }, { width: 60, height: 20 })).toEqual({
       x: 15,
       y: 0,
       width: 30,
@@ -958,13 +1000,13 @@ describe("Groups", () => {
       {
         ...{ x: 10, opacity: 0.5 },
         mask: mask => {
-          drawRectangle(mask, { ...box, fill: "#fff" });
-          drawText(mask, "M", AT);
+          drawRectangle(mask, box, { fill: "#fff" });
+          drawText(mask, { text: "M", ...AT });
         },
       },
       group => drawRectangle(group, box),
     );
-    drawRectangle(page, { ...box, opacity: 0.5 });
+    drawRectangle(page, box, { opacity: 0.5 });
 
     const resources = page.dict.dict("Resources");
     const state = resources?.dict("ExtGState")?.dict("GS1");
@@ -986,7 +1028,7 @@ describe("Groups", () => {
 
     drawGroup(page, { opacity: 0.5, x: 10 }, group => {
       drawRectangle(group, { x: 0, y: 0, width: 1, height: 1 });
-      drawText(group, "in here", { x: 0, y: 0 });
+      drawText(group, { text: "in here", x: 0, y: 0 });
     });
 
     const form = page.dict.dict("Resources")?.dict("XObject")?.stream("X1");
@@ -1003,7 +1045,7 @@ describe("Groups", () => {
     const page = newPage();
 
     drawGroup(page, { isolate: true }, group => {
-      drawRectangle(group, { ...AT, width: 1, height: 1, blend: "Multiply" });
+      drawRectangle(group, { ...AT, width: 1, height: 1 }, { blend: "Multiply" });
     });
 
     const form = page.dict.dict("Resources")?.dict("XObject")?.stream("X1");
@@ -1017,7 +1059,7 @@ describe("Groups", () => {
     const page = addPage(pdf);
     const layer = addLayer(pdf, "Notes");
 
-    drawGroup(page, { layer }, () => drawText(page, "note", { x: 0, y: 0 }));
+    drawGroup(page, { layer }, () => drawText(page, { text: "note", x: 0, y: 0 }));
 
     const lines = contentOf(page);
 
@@ -1036,7 +1078,7 @@ describe("Groups", () => {
         throw new Error("mine");
       }),
     ).toThrow("mine");
-    drawText(page, "after", { x: 5, y: 5, baseline: true });
+    drawText(page, { text: "after", x: 5, y: 5 }, { baseline: true });
 
     expect(contentOf(page).slice(2, 6)).toEqual(["q", "1 0 0 1 1 0 cm", "Q", "q"]);
   });
@@ -1047,10 +1089,10 @@ describe("Stamps", () => {
     const pdf = createPdf();
     const stamp = createStamp(pdf, { width: 100, height: 50 });
 
-    drawText(stamp, "Paid", { x: 0, y: 0 });
+    drawText(stamp, { text: "Paid", x: 0, y: 0 });
 
     for (let i = 0; i < 3; i++) {
-      drawStamp(addPage(pdf, { size: "a4" }), stamp, { x: 10, y: 20, width: 200 });
+      drawStamp(addPage(pdf, { size: "a4" }), { stamp, x: 10, y: 20 }, { width: 200 });
     }
 
     const saved = loadPdf(savePdf(pdf));
@@ -1065,7 +1107,7 @@ describe("Stamps", () => {
     const pdf = createPdf();
     const stamp = createStamp(pdf, { width: 100, height: 50 });
 
-    drawStamp(addPage(pdf), stamp, { x: 0, y: 0 });
+    drawStamp(addPage(pdf), { stamp, x: 0, y: 0 });
     drawRectangle(stamp, { x: 0, y: 0, width: 9, height: 9 });
     pdf.objects.numbers();
 
@@ -1079,10 +1121,14 @@ describe("Stamps", () => {
     const page = addPage(pdf);
     const stamp = createStamp(pdf, { width: 100, height: 50 });
 
-    drawStamp(page, stamp, { x: 0, y: 0 });
-    drawText(stamp, "The same words, the same words, the same words", { x: 0, y: 0, size: 4 });
+    drawStamp(page, { stamp, x: 0, y: 0 });
+    drawText(
+      stamp,
+      { text: "The same words, the same words, the same words", x: 0, y: 0 },
+      { size: 4 },
+    );
     savePdf(pdf);
-    drawText(stamp, "and more", { x: 0, y: 20, size: 4 });
+    drawText(stamp, { text: "and more", x: 0, y: 20 }, { size: 4 });
 
     expect(readText(loadPdf(savePdf(pdf)).pages[0]).text).toBe(
       "The same words, the same words, the same words\nand more",
@@ -1092,7 +1138,7 @@ describe("Stamps", () => {
   it("stay in their document", () => {
     const stamp = createStamp(createPdf(), { width: 1, height: 1 });
 
-    expect(() => drawStamp(newPage(), stamp, { x: 0, y: 0 })).toThrow("another document");
+    expect(() => drawStamp(newPage(), { stamp, x: 0, y: 0 })).toThrow("another document");
   });
 });
 
@@ -1147,7 +1193,7 @@ describe("Pages that have content", () => {
     const page = load("BT /F1 9 Tf (x) Tj ET");
     const shared = page.entry.inherited.dict("Resources");
 
-    drawText(page, "new", { x: 0, y: 0 });
+    drawText(page, { text: "new", x: 0, y: 0 });
 
     expect(page.dict.dict("Resources")?.dict("Font")?.keys()).toEqual(["F1", "F2"]);
     expect(shared?.dict("Font")?.keys()).toEqual(["F1"]);
@@ -1157,7 +1203,7 @@ describe("Pages that have content", () => {
   it("can use names that they do not explain", () => {
     const page = load("BT /F2 9 Tf (x) Tj ET");
 
-    drawText(page, "new", { x: 0, y: 0 });
+    drawText(page, { text: "new", x: 0, y: 0 });
     expect(page.dict.dict("Resources")?.dict("Font")?.keys()).toEqual(["F1", "F3"]);
   });
 
@@ -1180,9 +1226,9 @@ describe("Pages that have content", () => {
     const [copy] = addPagesFrom(pdf, createPdf()).pages;
 
     expect(copy).toBeUndefined();
-    drawText(page, "one", { x: 0, y: 0 });
+    drawText(page, { text: "one", x: 0, y: 0 });
     page.context.settle();
-    drawText(page, "two", { x: 0, y: 0 });
+    drawText(page, { text: "two", x: 0, y: 0 });
     expect(textIn(page)).toBe("onetwo");
   });
 });
@@ -1193,18 +1239,18 @@ describe("Drawing pages", () => {
     const target = createPdf();
     const page = addPage(source, { size: { width: 100, height: 200 }, rotation: 90 });
 
-    drawText(page, "source", { x: 0, y: 0 });
+    drawText(page, { text: "source", x: 0, y: 0 });
 
     const sheet = addPage(target, { size: { width: 100, height: 100 } });
 
     // It is 200 wide as shown
-    expect(drawPage(sheet, page, { x: 0, y: 0, width: 100 })).toEqual({
+    expect(drawPage(sheet, { page, x: 0, y: 0 }, { width: 100 })).toEqual({
       x: 0,
       y: 0,
       width: 100,
       height: 50,
     });
-    drawPage(sheet, page, { x: 0, y: 50, width: 100 });
+    drawPage(sheet, { page, x: 0, y: 50 }, { width: 100 });
 
     const saved = loadPdf(savePdf(target)).pages[0];
     const objects = saved.dict.dict("Resources")?.dict("XObject");
@@ -1218,12 +1264,12 @@ describe("Drawing pages", () => {
   it("shows a page as it is at that time", () => {
     const pdf = createPdf();
     const [first, second] = [addPage(pdf), addPage(pdf)];
-    const draw = () => drawPage(second, first, { x: 0, y: 0 });
+    const draw = () => drawPage(second, { page: first, x: 0, y: 0 });
 
-    drawText(first, "one", { x: 0, y: 0 });
+    drawText(first, { text: "one", x: 0, y: 0 });
     draw();
     draw();
-    drawText(first, "two", { x: 0, y: 0 });
+    drawText(first, { text: "two", x: 0, y: 0 });
     draw();
 
     expect(contentOf(second).filter(line => line.endsWith("Do"))).toEqual([
@@ -1246,10 +1292,10 @@ describe("Documents with drawings", () => {
     const source = createPdf();
     const target = createPdf();
 
-    drawText(addPage(source), "a", { x: 0, y: 0, font });
+    drawText(addPage(source), { text: "a", x: 0, y: 0 }, { font });
     addPagesFrom(target, source);
     // The copy of the font had only the letters of the first page
-    drawText(addPage(source), "b", { x: 0, y: 0, font });
+    drawText(addPage(source), { text: "b", x: 0, y: 0 }, { font });
     addPagesFrom(target, source, { pages: [1] });
 
     expect(loadPdf(savePdf(target)).pages.map(textIn)).toEqual(["a", "b"]);
@@ -1265,7 +1311,7 @@ describe("Documents with drawings", () => {
     });
     const pdf = loadPdf(original);
 
-    drawText(pdf.pages[0], "new", { x: 0, y: 0 });
+    drawText(pdf.pages[0], { text: "new", x: 0, y: 0 });
 
     const saved = savePdf(pdf, { incremental: true });
 

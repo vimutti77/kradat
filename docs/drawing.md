@@ -7,8 +7,8 @@ All functions that draw also take `page.background`, for what lies behind it.
 ## Text
 
 ```ts
-drawText(page, "Water bill", { x: 40, y: 40 });
-drawText(page, "Paid", { x: 40, y: 80, font: "Helvetica-Bold", size: 24, color: "#0a5" });
+drawText(page, { text: "Water bill", x: 40, y: 40 });
+drawText(page, { text: "Paid", x: 40, y: 80 }, { font: "Helvetica-Bold", size: 24, color: "#0a5" });
 ```
 
 `x` and `y` are the top left corner of the text. With `baseline: true`, `y` is where the letters of
@@ -57,8 +57,8 @@ import { drawText, loadFont } from "kradat";
 
 const japaneseFont = loadFont(fontFile);
 
-drawText(page, "合計", { x: 40, y: 40, font: japaneseFont });
-drawText(page, "Total 合計", { x: 40, y: 80, font: ["Helvetica", japaneseFont] });
+drawText(page, { text: "合計", x: 40, y: 40 }, { font: japaneseFont });
+drawText(page, { text: "Total 合計", x: 40, y: 80 }, { font: ["Helvetica", japaneseFont] });
 ```
 
 - Load a font once, and use it in as many documents as you like. Each gets only the letters that it uses.
@@ -80,7 +80,7 @@ import { drawText, loadFont } from "kradat";
 const regular = loadFont(createStaticFont(variableFontFile, { wght: 400 }));
 const bold = loadFont(createStaticFont(variableFontFile, { wght: 700 }));
 
-drawText(page, "Total", { x: 40, y: 40, font: bold });
+drawText(page, { text: "Total", x: 40, y: 40 }, { font: bold });
 ```
 
 <img src="images/variable-fonts.png" width="840" alt="Texts in five weights, with five slants, and in four widths">
@@ -94,7 +94,7 @@ Latin, Greek, Cyrillic and Hebrew letters work, and so do Chinese, Japanese, Kor
 has them:
 
 ```ts
-drawText(page, "Xin chào, Привет, Γειά σου", { x: 40, y: 120, font });
+drawText(page, { text: "Xin chào, Привет, Γειά σου", x: 40, y: 120 }, { font });
 ```
 
 <img src="images/languages.png" width="840" alt="Greetings in Vietnamese, Russian, Greek, Thai, Japanese, Korean and Chinese">
@@ -108,7 +108,7 @@ import { addPage, createPdf, drawText } from "kradat";
 
 const pdf = createPdf({ plugins: [await harfbuzz()] });
 
-drawText(addPage(pdf), "नमस्ते, សួស្តី", { x: 40, y: 40, font });
+drawText(addPage(pdf), { text: "नमस्ते, សួស្តី", x: 40, y: 40 }, { font });
 ```
 
 <img src="images/more-languages.png" width="840" alt="Greetings in Arabic, Hebrew, Hindi, Bengali, Tamil, Khmer and Burmese">
@@ -121,10 +121,14 @@ Arabic and Hebrew go from right to left, and words of other languages and number
 Kradat puts all of them in their places. With a `width`, such a text begins on the right:
 
 ```ts
-drawText(page, "חשבונית INV-001 לתשלום", { x: 40, y: 40, width: 515, font });
+drawText(page, { text: "חשבונית INV-001 לתשלום", x: 40, y: 40 }, { width: 515, font });
 
 // It begins with a Latin letter, so say that it goes from right to left
-drawText(page, "PDF הוא סוג של קובץ", { x: 40, y: 80, width: 515, direction: "rtl", font });
+drawText(
+  page,
+  { text: "PDF הוא סוג של קובץ", x: 40, y: 80 },
+  { width: 515, direction: "rtl", font },
+);
 ```
 
 Without a `direction`, the first letter of each paragraph decides. Without a `width`, `x` is on the left also here:
@@ -174,11 +178,12 @@ left, to the right, in the center, or on both sides (`justify`).
 What does not fit into `height` comes back as `rest`, so a long text can go on with the next page:
 
 ```ts
-const options = { x: 40, y: 40, width: 200, height: 60, font };
-let { rest } = drawText(page, longText, options);
+const place = { x: 40, y: 40 };
+const options = { width: 200, height: 60, font };
+let { rest } = drawText(page, { ...place, text: longText }, options);
 
 while (rest) {
-  ({ rest } = drawText(addPage(pdf), rest, options));
+  ({ rest } = drawText(addPage(pdf), { ...place, text: rest }, options));
 }
 ```
 
@@ -196,17 +201,22 @@ To know how much space a text takes before you draw it, use `layoutText()`:
 
 ```ts
 const layout = layoutText(pdf, "Paid", { size: 30 });
+const { width, height } = layout;
 
-drawRectangle(page, { x: 40, y: 40, width: layout.width, height: layout.height, fill: "#fd0" });
-drawText(page, layout, { x: 40, y: 40 });
+drawRectangle(page, { x: 40, y: 40, width, height }, { fill: "#fd0" });
+drawText(page, { layout, x: 40, y: 40 });
 ```
+
+`drawText()` takes the `layout` instead of a `text`. It has its size and look already, so options such as `size` and
+`width` belong to `layoutText()`.
 
 ### Different looks in one text
 
 Give a list, with an object for each part that looks different:
 
 ```ts
-drawText(page, ["Due in ", { text: "7 days", font: "Helvetica-Bold", color: "#c00" }], {
+drawText(page, {
+  text: ["Due in ", { text: "7 days", font: "Helvetica-Bold", color: "#c00" }],
   x: 40,
   y: 40,
 });
@@ -217,9 +227,9 @@ A part can also have a [`link`](annotations.md#add-links), and is blue and under
 ## Shapes
 
 ```ts
-drawRectangle(page, { x: 40, y: 40, width: 100, height: 50, radius: 8, fill: "#eee" });
-drawEllipse(page, { x: 200, y: 65, radius: 25, stroke: "#06c", strokeWidth: 2 });
-drawLine(page, { from: { x: 40, y: 120 }, to: { x: 300, y: 120 }, dash: [4, 2] });
+drawRectangle(page, { x: 40, y: 40, width: 100, height: 50 }, { radius: 8, fill: "#eee" });
+drawEllipse(page, { x: 200, y: 65, radius: 25 }, { stroke: "#06c", strokeWidth: 2 });
+drawLine(page, { from: { x: 40, y: 120 }, to: { x: 300, y: 120 } }, { dash: [4, 2] });
 drawPath(page, "M 0 0 L 20 0 L 10 16 Z", { x: 40, y: 140, scale: 2, fill: "#c00" });
 ```
 
@@ -236,29 +246,24 @@ Areas, lines and text can have colors that go over into others, two or more of t
 ```ts
 const box = { y: 220, width: 80, height: 60 };
 
-drawRectangle(page, { ...box, x: 40, fill: { linear: ["#06c", "#0cf"] } });
-drawRectangle(page, { ...box, x: 140, fill: { linear: ["#c00", "#fc0"], angle: 90 } });
-drawEllipse(page, { x: 270, y: 250, radius: 30, fill: { radial: ["#fff", "#c00"] } });
-drawRectangle(page, {
-  ...box,
-  x: 320,
-  fill: { linear: ["#060", { color: "#6c6", at: 0.8 }, "#fff"], angle: 45 },
-});
-drawText(page, "Summer Sale", {
-  x: 40,
-  y: 300,
-  size: 40,
-  color: { linear: ["#c00", "#fa0", "#06c"], angle: 90 },
-});
-drawRectangle(page, {
-  x: 320,
-  y: 305,
-  width: 80,
-  height: 40,
-  radius: 8,
-  stroke: { linear: ["#06c", "#0cf"] },
-  strokeWidth: 6,
-});
+drawRectangle(page, { ...box, x: 40 }, { fill: { linear: ["#06c", "#0cf"] } });
+drawRectangle(page, { ...box, x: 140 }, { fill: { linear: ["#c00", "#fc0"], angle: 90 } });
+drawEllipse(page, { x: 270, y: 250, radius: 30 }, { fill: { radial: ["#fff", "#c00"] } });
+drawRectangle(
+  page,
+  { ...box, x: 320 },
+  { fill: { linear: ["#060", { color: "#6c6", at: 0.8 }, "#fff"], angle: 45 } },
+);
+drawText(
+  page,
+  { text: "Summer Sale", x: 40, y: 300 },
+  { size: 40, color: { linear: ["#c00", "#fa0", "#06c"], angle: 90 } },
+);
+drawRectangle(
+  page,
+  { x: 320, y: 305, width: 80, height: 40 },
+  { radius: 8, stroke: { linear: ["#06c", "#0cf"] }, strokeWidth: 6 },
+);
 ```
 
 <img src="images/gradients.png" width="660" alt="A rectangle that goes from blue at the top to light blue, one from red on the left to yellow, a circle that is white in the middle and red outside, and a rectangle from green in the bottom left corner to white. Below them, a text that goes from red to orange and blue, and a frame that goes from blue to light blue">
@@ -287,11 +292,11 @@ const stripes = {
 const dots = {
   width: 10,
   height: 10,
-  pattern: canvas => drawEllipse(canvas, { x: 5, y: 5, radius: 2, fill: "#c00" }),
+  pattern: canvas => drawEllipse(canvas, { x: 5, y: 5, radius: 2 }, { fill: "#c00" }),
 };
 
-drawRectangle(page, { x: 40, y: 320, width: 180, height: 60, fill: stripes, stroke: "#06c" });
-drawRectangle(page, { x: 240, y: 320, width: 180, height: 60, radius: 30, fill: dots });
+drawRectangle(page, { x: 40, y: 320, width: 180, height: 60 }, { fill: stripes, stroke: "#06c" });
+drawRectangle(page, { x: 240, y: 320, width: 180, height: 60 }, { radius: 30, fill: dots });
 ```
 
 <img src="images/patterns.png" width="630" alt="A rectangle with blue stripes, and one with round corners and red dots">
@@ -302,8 +307,8 @@ filled, or `x` and `y` away from it.
 ## Images
 
 ```ts
-drawImage(page, logo, { x: 40, y: 40, width: 120 });
-drawImage(page, logo, { x: 40, y: 200, width: 100, height: 100, fit: "cover" });
+drawImage(page, { image: logo, x: 40, y: 40 }, { width: 120 });
+drawImage(page, { image: logo, x: 40, y: 200 }, { width: 100, height: 100, fit: "cover" });
 ```
 
 The bytes can be those of a JPEG or PNG file. With only a `width` or a `height`, the image keeps its
@@ -334,14 +339,14 @@ const picture = `
     <text x="100" y="92" fill="#fff" font-size="12" text-anchor="middle">North Ridge</text>
   </svg>`;
 
-drawSvg(page, picture, { x: 40, y: 40, width: 200 });
-drawSvg(page, picture, { x: 260, y: 40, width: 80, rotate: 10 });
+drawSvg(page, { svg: picture, x: 40, y: 40 }, { width: 200 });
+drawSvg(page, { svg: picture, x: 260, y: 40 }, { width: 80, rotate: 10 });
 ```
 
 <img src="images/svg.png" width="510" alt="A picture of mountains with a name, and a small one that is turned">
 
 It takes the bytes of a file as well. Its texts need fonts like any other text:
-`drawSvg(page, svgFile, { x, y, font: thaiFont })`. The page of the package says
+`drawSvg(page, { svg: svgFile, x, y }, { font: thaiFont })`. The page of the package says
 [what it leaves out](../packages/svg/README.md#what-it-draws), such as shadows. There is a warning if a file has them.
 
 ## Watermarks, logos and other stamps
@@ -351,16 +356,16 @@ A stamp is a drawing to use many times. The file has it only once.
 ```ts
 const stamp = createStamp(pdf, { width: 200, height: 40 });
 
-drawText(stamp, "DRAFT", { x: 100, y: 0, size: 32, align: "center", color: "#c00" });
+drawText(stamp, { text: "DRAFT", x: 100, y: 0 }, { size: 32, align: "center", color: "#c00" });
 
 for (const page of pdf.pages) {
-  drawStamp(page, stamp, { x: 200, y: 300, rotate: -30, opacity: 0.3 });
+  drawStamp(page, { stamp, x: 200, y: 300 }, { rotate: -30, opacity: 0.3 });
 }
 ```
 
 <img src="images/watermark.png" width="595" alt="An invoice with DRAFT across it">
 
-`drawPage(page, other, { x, y, width })` draws a whole page in the same way, also one of another document.
+`drawPage(page, { page: other, x, y }, { width })` draws a whole page in the same way, also one of another document.
 
 ## Groups and layers
 
@@ -369,7 +374,7 @@ const draft = addLayer(pdf, "Draft", { print: false });
 
 drawGroup(page, { x: 100, y: 100, rotate: 45, layer: draft }, group => {
   drawRectangle(group, { x: 0, y: 0, width: 50, height: 50 });
-  drawText(group, "Turned together", { x: 0, y: 60 });
+  drawText(group, { text: "Turned together", x: 0, y: 60 });
 });
 ```
 
@@ -380,12 +385,12 @@ A `mask` can do that softly. What is white in it can be seen, what is black or e
 between:
 
 ```ts
-const place = { x: 40, y: 40, width: 200, height: 120 };
+const box = { x: 40, y: 40, width: 200, height: 120 };
 
 drawGroup(
   page,
-  { mask: mask => drawRectangle(mask, { ...place, fill: { linear: ["#fff", "#000"] } }) },
-  group => drawImage(group, logo, place),
+  { mask: mask => drawRectangle(mask, box, { fill: { linear: ["#fff", "#000"] } }) },
+  group => drawImage(group, { image: logo, x: 40, y: 40 }, { width: 200, height: 120 }),
 );
 ```
 
@@ -422,23 +427,27 @@ they open the file as any other PDF.
 you give:
 
 ```ts
-const rows = [
-  ["Drinking water", 12, "54.00"],
-  ["Cups", 200, "8.00"],
-  [
-    { text: "Total", colSpan: 2 },
-    { text: "62.00", font: "Helvetica-Bold", fill: "#fe9" },
-  ],
-];
-
-drawTable(page, rows, {
-  x: 40,
-  y: 40,
-  width: 300,
-  head: [["Item", "Count", "Amount"]],
-  headStyle: { fill: "#06c", color: "#fff" },
-  columns: [{}, { align: "right" }, { width: 80, align: "right" }],
-});
+drawTable(
+  page,
+  {
+    rows: [
+      ["Drinking water", 12, "54.00"],
+      ["Cups", 200, "8.00"],
+      [
+        { text: "Total", colSpan: 2 },
+        { text: "62.00", font: "Helvetica-Bold", fill: "#fe9" },
+      ],
+    ],
+    x: 40,
+    y: 40,
+  },
+  {
+    width: 300,
+    head: [["Item", "Count", "Amount"]],
+    headStyle: { fill: "#06c", color: "#fff" },
+    columns: [{}, { align: "right" }, { width: 80, align: "right" }],
+  },
+);
 ```
 
 <img src="images/table.png" width="420" alt="A table with a blue head, and a yellow cell with the total">
@@ -462,14 +471,16 @@ Numbers are as JavaScript writes them. `Intl.NumberFormat` makes `"1,234.50"` of
 ```ts
 drawTable(
   page,
-  [
-    [{ text: "North", rowSpan: 2, verticalAlign: "middle" }, "Chiang Mai", 120, 135],
-    ["Lamphun", 64, 60],
-    ["South", "Krabi", 88, null],
-  ],
   {
+    rows: [
+      [{ text: "North", rowSpan: 2, verticalAlign: "middle" }, "Chiang Mai", 120, 135],
+      ["Lamphun", 64, 60],
+      ["South", "Krabi", 88, null],
+    ],
     x: 40,
     y: 40,
+  },
+  {
     head: [
       [
         { text: "Region", rowSpan: 2 },
@@ -493,21 +504,28 @@ space that it has. The row gets as high as the drawing:
 ```ts
 drawTable(
   page,
-  [
-    [{ draw: cell => drawImage(cell, logo, { x: 0, y: 0, width: 40 }) }, "Drinking water"],
-    [
-      {
-        draw: (cell, width) => {
-          const bar = { x: 0, y: 0, height: 6, radius: 3 };
+  {
+    rows: [
+      [
+        { draw: cell => drawImage(cell, { image: logo, x: 0, y: 0 }, { width: 40 }) },
+        "Drinking water",
+      ],
+      [
+        {
+          draw: (cell, width) => {
+            const bar = { x: 0, y: 0, width, height: 6 };
 
-          drawRectangle(cell, { ...bar, width, fill: "#eee" });
-          drawRectangle(cell, { ...bar, width: width * 0.7, fill: "#06c" });
+            drawRectangle(cell, bar, { radius: 3, fill: "#eee" });
+            drawRectangle(cell, { ...bar, width: width * 0.7 }, { radius: 3, fill: "#06c" });
+          },
         },
-      },
-      "70 % of the cups are sold",
+        "70 % of the cups are sold",
+      ],
     ],
-  ],
-  { x: 40, y: 40, columns: [{ width: 80 }], verticalAlign: "middle" },
+    x: 40,
+    y: 40,
+  },
+  { columns: [{ width: 80 }], verticalAlign: "middle" },
 );
 ```
 
@@ -522,11 +540,12 @@ Rows that do not fit into `height` come back as `rest`, as with long texts. The 
 each page has the head again:
 
 ```ts
-const options = { x: 40, y: 40, width: 515, height: 700, head: [["Item", "Count", "Amount"]] };
-let { rest } = drawTable(page, manyRows, options);
+const place = { x: 40, y: 40 };
+const options = { width: 515, height: 700, head: [["Item", "Count", "Amount"]] };
+let { rest } = drawTable(page, { ...place, rows: manyRows }, options);
 
 while (rest) {
-  ({ rest } = drawTable(addPage(pdf), rest, options));
+  ({ rest } = drawTable(addPage(pdf), { ...place, rows: rest }, options));
 }
 ```
 
@@ -534,8 +553,8 @@ A row that does not fit goes to the next page as a whole, and so do rows that sh
 page is divided. With `splitRows: true`, rows are divided wherever the page ends, which leaves no empty space.
 
 `drawTable()` also gives the `height` of what it drew, and the places of its `rows` and `columns`, for whatever
-else you want to put there. In TypeScript, options that have a name need their type, as in
-`const options: TableOptions = { … }`.
+else you want to put there. In TypeScript, what has a name needs its type if it has words or colors in it, as in
+`const options: DrawTableOptions = { … }` and `const rows: TableRow[] = [ … ]`.
 
 ## Example: an invoice with a table
 
@@ -556,9 +575,13 @@ const bold = "Helvetica-Bold";
 const pdf = createPdf();
 const page = addPage(pdf, { size: "a4" });
 
-drawImage(page, readFileSync("logo.png"), { x: 40, y: 40, height: 50 });
-drawText(page, "Invoice INV-001", { x: 555, y: 40, font: bold, size: 22, align: "right" });
-drawText(page, "Mali Jaidee\n12 River Road\nBangkok", { x: 40, y: 115 });
+drawImage(page, { image: readFileSync("logo.png"), x: 40, y: 40 }, { height: 50 });
+drawText(
+  page,
+  { text: "Invoice INV-001", x: 555, y: 40 },
+  { font: bold, size: 22, align: "right" },
+);
+drawText(page, { text: "Mali Jaidee\n12 River Road\nBangkok", x: 40, y: 115 });
 
 const rows = items.map(({ name, count, price }) => [
   name,
@@ -568,28 +591,29 @@ const rows = items.map(({ name, count, price }) => [
 ]);
 
 // For more items than one page can have, go on with `table.rest` as above
-const table = drawTable(page, rows, {
-  x: 40,
-  y: 192,
-  width: 515,
-  head: [["Item", "Count", "Price", "Amount"]],
-  columns: [
-    {},
-    { width: 90, align: "right" },
-    { width: 90, align: "right" },
-    { width: 95, align: "right" },
-  ],
-  lines: "rows",
-  // The texts begin and end where those above do
-  padding: { x: 0, y: 8 },
-});
+const table = drawTable(
+  page,
+  { rows, x: 40, y: 192 },
+  {
+    width: 515,
+    head: [["Item", "Count", "Price", "Amount"]],
+    columns: [
+      {},
+      { width: 90, align: "right" },
+      { width: 90, align: "right" },
+      { width: 95, align: "right" },
+    ],
+    lines: "rows", // The texts begin and end where those above do
+    padding: { x: 0, y: 8 },
+  },
+);
 
 const y = 200 + table.height;
 const total = items.reduce((sum, { count, price }) => sum + count * price, 0);
 
-drawRectangle(page, { x: 350, y, width: 215, height: 30, radius: 4, fill: "#e6f4f1" });
-drawText(page, "Total", { x: 360, y: y + 8, font: bold });
-drawText(page, money.format(total), { x: 555, y: y + 8, font: bold, align: "right" });
+drawRectangle(page, { x: 350, y, width: 215, height: 30 }, { radius: 4, fill: "#e6f4f1" });
+drawText(page, { text: "Total", x: 360, y: y + 8 }, { font: bold });
+drawText(page, { text: money.format(total), x: 555, y: y + 8 }, { font: bold, align: "right" });
 
 writeFileSync("invoice.pdf", savePdf(pdf));
 ```
