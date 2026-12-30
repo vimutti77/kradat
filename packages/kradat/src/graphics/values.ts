@@ -1,6 +1,8 @@
 /** What takes the place of values that cannot be. They often come from data, so production goes on. */
 
+import type { LinkTarget } from "../annotations/target";
 import { type Reporter, reportValue } from "../syntax/errors";
+import { PdfRef } from "../syntax/values";
 import type { StrokeOptions } from "./canvas";
 
 export function opacityOf(opacity: number | undefined, reporter: Reporter): number | undefined {
@@ -64,6 +66,30 @@ export function textNumberOf(
 
   return undefined;
 }
+
+/** Where something leads to. Undefined for what is no such place, such as the address alone. */
+export function targetOf(target: LinkTarget, reporter: Reporter): LinkTarget | undefined {
+  if (isTarget(target)) {
+    return target;
+  }
+
+  reportValue(
+    reporter,
+    'Not a place to lead to: it has to be like { url: "https://…" } or { page: pdf.pages[0] }',
+    ". It is as without it",
+  );
+
+  return undefined;
+}
+
+/** The same for a text, which does not need a link. In data, that can be null or an empty text */
+export const linkOf = (link: LinkTarget | undefined, reporter: Reporter): LinkTarget | undefined =>
+  link ? targetOf(link, reporter) : undefined;
+
+const isTarget = (target: LinkTarget | undefined): boolean =>
+  !!target &&
+  typeof target === "object" &&
+  ("url" in target ? typeof target.url === "string" : target.page?.ref instanceof PdfRef);
 
 /** A date that can be written. `new Date("")` is none. */
 export function dateOf(

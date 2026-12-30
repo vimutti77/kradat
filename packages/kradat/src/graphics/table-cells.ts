@@ -15,7 +15,7 @@ import {
   type TextStyle,
   widthOfText,
 } from "./text-layout";
-import { textSizeOf } from "./values";
+import { linkOf, textSizeOf } from "./values";
 
 /** A cell in its place. Each column of a row has one, also where the table says nothing. */
 export interface PlacedCell {
@@ -475,7 +475,7 @@ export class Cells {
   }
 
   private contentOf(cell: TableCell, reporter: Reporter): TextContent {
-    const { link } = cell;
+    const link = linkOf(cell.link, reporter);
     const text = textOf(cell.text, reporter);
 
     if (!link) {

@@ -1,6 +1,7 @@
 /** What bookmarks and links lead to: a place, or a web address (ISO 32000-1, 12.3.2 and 12.6). */
 
 import type { PdfPage } from "../document/page";
+import { targetOf } from "../graphics/values";
 import { PdfError, type Reporter, reportValue } from "../syntax/errors";
 import type { ObjectStore } from "../syntax/store";
 import { PdfDict, PdfName, PdfString, type PdfValue } from "../syntax/values";
@@ -31,20 +32,35 @@ export const destinationOf = (
 ): Destination | undefined =>
   readDestination(dict.raw("Dest") ?? actionOf(dict, "GoTo")?.raw("D"), catalog, pages);
 
-/** What leads to a target when somebody clicks on something. */
-export const actionTo = (target: LinkTarget, context: Context): PdfDict =>
-  new PdfDict(
-    "url" in target
-      ? { S: PdfName.of("URI"), URI: PdfString.ofText(plainUrl(target.url)) }
-      : { S: PdfName.of("GoTo"), D: writePlace(target, context) },
-  );
+const urlAction = (url: string): PdfDict =>
+  new PdfDict({ S: PdfName.of("URI"), URI: PdfString.ofText(plainUrl(url)) });
 
+/** What leads to a target when somebody clicks on something. Undefined for what is no target. */
+export function actionTo(target: LinkTarget, context: Context): PdfDict | undefined {
+  const usable = targetOf(target, context);
+
+  if (!usable) {
+    return undefined;
+  }
+
+  return "url" in usable
+    ? urlAction(usable.url)
+    : new PdfDict({ S: PdfName.of("GoTo"), D: writePlace(usable, context) });
+}
+
+/** Let a link or a bookmark lead to a target. It stays as it is with what is no target. */
 export function setTarget(dict: PdfDict, target: LinkTarget, context: Context): void {
-  if ("url" in target) {
-    dict.set("A", actionTo(target, context));
+  const usable = targetOf(target, context);
+
+  if (!usable) {
+    return;
+  }
+
+  if ("url" in usable) {
+    dict.set("A", urlAction(usable.url));
     dict.delete("Dest");
   } else {
-    dict.set("Dest", writePlace(target, context));
+    dict.set("Dest", writePlace(usable, context));
     dict.delete("A");
   }
 }

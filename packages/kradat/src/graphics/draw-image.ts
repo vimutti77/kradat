@@ -96,12 +96,23 @@ export function drawObject(canvas: Canvas, object: Drawable, placement: Placemen
     .then(Matrix.translate(box.x, box.y))
     .then(matrix);
 
+  // Now, because the group is another one when a stamp gets links later
+  const clips = [
+    ...(canvas.group?.clips ?? []),
+    ...(fit === "cover" ? [{ box: shown, matrix }] : []),
+    { box: { x: 0, y: 0, width: object.width, height: object.height }, matrix: toCanvas },
+  ];
+
   object.forEachLink?.(link =>
-    placeLink(canvas, {
-      ...link,
-      matrix: link.matrix.then(toCanvas),
-      layers: [...layers, ...link.layers],
-    }),
+    placeLink(
+      canvas,
+      {
+        ...link,
+        matrix: link.matrix.then(toCanvas),
+        layers: [...layers, ...link.layers],
+      },
+      clips,
+    ),
   );
 
   return shown;

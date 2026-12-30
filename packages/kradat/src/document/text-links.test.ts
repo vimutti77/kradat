@@ -2,18 +2,25 @@ import { makeTrueType, textOf } from "@kradat/test-utils";
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 
 import { addStampAnnotation, addTextBoxAnnotation } from "../annotations/add-comments";
+import { addLink, setLinkTarget } from "../annotations/add-link";
 import { getAnnotations, type PdfLink } from "../annotations/annotation";
+import type { LinkTarget } from "../annotations/target";
 import { type Font, loadFont } from "../fonts/font";
+import { addButton } from "../forms/add-field";
+import type { Canvas } from "../graphics/canvas";
 import { drawGroup } from "../graphics/draw-group";
 import { drawStamp } from "../graphics/draw-image";
 import { drawText, layoutText } from "../graphics/draw-text";
 import type { Box } from "../graphics/matrix";
 import { createStamp } from "../graphics/stamp";
+import { drawTable } from "../graphics/table";
 import type { TextContent, TextOptions, TextRun } from "../graphics/text-layout";
 import { decodeStream } from "../syntax/filters";
+import { deref, PdfDict } from "../syntax/values";
 import { getTextIn } from "../text/page-text";
 import { readText } from "../text/read-text";
 import { addPagesFrom } from "./add-pages-from";
+import { addBookmark, getBookmarks, setBookmark } from "./bookmarks";
 import { type CreateOptions, createPdf } from "./create";
 import { addLayer, getLayer } from "./layers";
 import { loadPdf } from "./load";
@@ -234,6 +241,70 @@ describe("Links in text", () => {
   });
 });
 
+// Viewers cut off the text, but people could still click where they saw nothing
+describe("Links that are cut off", () => {
+  const draw = (canvas: Canvas) => drawText(canvas, "abcd", { ...style, x: 10, y: 20, link });
+
+  it("are only where the text can be seen", () => {
+    const page = newPage();
+    const clip = { x: 0, y: 0, width: 20, height: 25 };
+
+    drawGroup(page, { clip }, draw);
+    // Mixed as a whole, so that its links wait until it is there
+    drawGroup(page, { clip, opacity: 0.5, x: 100, scale: 2 }, draw);
+    drawGroup(page, { clip }, () => drawGroup(page, { clip, x: 5, y: -10 }, draw));
+    // Nothing is left of it
+    drawGroup(page, { clip, y: 10 }, () => drawGroup(page, { clip, y: -40 }, draw));
+    drawGroup(page, { clip: "M 0 0 H 20 L 15 25 Z" }, draw);
+
+    expect(boxesOn(page)).toEqual([
+      [10, 20, 10, 5],
+      [120, 40, 20, 10],
+      [15, 10, 5, 5],
+      [10, 20, 10, 5],
+    ]);
+  });
+
+  it("are cut as they are turned", () => {
+    const page = newPage();
+    const clip = { x: 0, y: 0, width: 20, height: 25 };
+
+    drawGroup(page, { clip, rotate: 45, x: 100 }, draw);
+
+    // From (10, 20) to (20, 25) in the group, with one corner straight below where it is turned
+    expect(boxesOn(page)).toEqual([[89.393, 21.213, 10.607, 10.607]]);
+  });
+
+  it("end where a stamp ends, or what is shown of it", () => {
+    const pdf = createPdf();
+    const page = addPage(pdf);
+    const stamp = createStamp(pdf, { width: 25, height: 50 });
+
+    draw(stamp);
+    drawStamp(page, stamp, { x: 100, y: 0 });
+    // Twice as large, and 25 are cut off at the top and at the bottom
+    drawStamp(page, stamp, { x: 200, y: 0, width: 50, height: 50, fit: "cover" });
+    drawGroup(page, { clip: { x: 0, y: 0, width: 15, height: 25 } }, () =>
+      drawStamp(page, stamp, { x: 0, y: 0 }),
+    );
+
+    const cut = [
+      [110, 20, 15, 10],
+      [220, 15, 30, 20],
+      [10, 20, 5, 5],
+    ];
+
+    expect(boxesOn(page)).toEqual(cut);
+
+    // What comes later is cut in the same way, and not by a group that has nothing to do with it
+    drawGroup(page, { clip: { x: 0, y: 0, width: 1, height: 1 } }, () =>
+      drawGroup(page, { opacity: 0.5 }, () => draw(stamp)),
+    );
+
+    expect(boxesOn(page)).toEqual([...cut, ...cut]);
+  });
+});
+
 describe("Links on stamps", () => {
   it("are on each page that the stamp is on, as large as it is there", () => {
     const pdf = createPdf();
@@ -359,6 +430,123 @@ describe("Links in comments", () => {
       addTextBox(page);
       expect([seen, getAnnotations(page).length, warnings]).toEqual([["invalid-use"], 1, []]);
     }
+  });
+});
+
+// Other libraries take the address alone, so this is easy to get wrong. It was a TypeError, also in production
+describe("Links to what is no place", () => {
+  const { NODE_ENV } = process.env;
+  const { warn } = console;
+  let warnings: string[] = [];
+
+  beforeEach(() => {
+    warnings = [];
+    console.warn = (text: string) => warnings.push(text);
+    process.env.NODE_ENV = "production";
+  });
+
+  afterEach(() => {
+    console.warn = warn;
+    process.env.NODE_ENV = NODE_ENV;
+  });
+
+  const WRONG = [
+    "https://example.com",
+    { url: undefined },
+    { url: new URL("https://example.com") },
+    { page: 1 },
+    {},
+    5,
+  ] as unknown[] as LinkTarget[];
+
+  it("say how to write it during development", () => {
+    process.env.NODE_ENV = "development";
+
+    const pdf = createPdf();
+    const page = addPage(pdf);
+    const box = { x: 1, y: 2, width: 3, height: 4 };
+
+    for (const wrong of WRONG) {
+      const calls = [
+        () => drawText(page, [{ text: "ab", link: wrong }], { x: 0, y: 0 }),
+        () => drawText(page, "ab", { x: 0, y: 0, link: wrong }),
+        () => drawTable(page, [[{ text: "ab", link: wrong }]], { x: 0, y: 0 }),
+        () => addLink(page, box, wrong),
+        () => addLink(page, box, undefined as unknown as LinkTarget),
+        () => addBookmark(pdf, { title: "ab", page: 1 as unknown as PdfPage }),
+      ];
+
+      for (const call of calls) {
+        expect(call).toThrow('like { url: "https://…" } or { page: pdf.pages[0] }');
+      }
+    }
+
+    expect([getAnnotations(page), getBookmarks(pdf)]).toEqual([[], []]);
+  });
+
+  it("are text like any other in production", () => {
+    for (const wrong of WRONG) {
+      const { style: look } = layoutText(createPdf(), [{ text: "ab", link: wrong }]).lines[0]
+        .fragments[0];
+
+      expect([look.link, look.underline, look.color]).toEqual([undefined, false, "#000"]);
+    }
+
+    const page = newPage();
+
+    // The link of the whole text is there for it, as for a part that says nothing
+    drawText(page, ["ab ", { text: "cd", link: WRONG[0] }], { ...style, x: 0, y: 0, link });
+    expect(boxesOn(page)).toEqual([[0, 0, 25, 10]]);
+    // Data has null for what is not there
+    drawText(page, "ab", { x: 0, y: 0, link: null as unknown as undefined });
+    expect(warnings).toHaveLength(WRONG.length + 1);
+    expect(warnings[0]).toContain("It is as without it");
+  });
+
+  it("are told once for a text, and for a cell", () => {
+    const told: string[] = [];
+    const page = addPage(createPdf({ onError: ({ message }) => told.push(message) }));
+    const text = ["ab", { text: "cd", size: 5 }];
+
+    drawText(page, text, { x: 0, y: 0, link: WRONG[0] });
+    drawTable(page, [[{ text, link: WRONG[0] }]], { x: 0, y: 0 });
+
+    expect(told).toHaveLength(2);
+    expect(getAnnotations(page)).toEqual([]);
+  });
+
+  it("change nothing for links, bookmarks and buttons that are there", () => {
+    const pdf = createPdf();
+    const page = addPage(pdf);
+    const first = addLink(page, { x: 1, y: 2, width: 3, height: 4 }, link);
+    const bookmark = addBookmark(pdf, { title: "ab", url: link.url });
+    const wrong = 1 as unknown as PdfPage;
+
+    setLinkTarget(first, WRONG[0]);
+    setBookmark(bookmark, { page: wrong });
+
+    expect([first.url, bookmark.url]).toEqual([link.url, link.url]);
+
+    // New ones lead nowhere
+    const second = addLink(page, { x: 1, y: 2, width: 3, height: 4 }, WRONG[0]);
+    addButton(pdf, "a", {
+      page,
+      x: 0,
+      y: 0,
+      width: 9,
+      height: 9,
+      action: { page: wrong },
+    });
+
+    const button = page.dict.array("Annots")?.map(deref).at(-1);
+
+    expect([second.url, second.destination]).toEqual([undefined, undefined]);
+    expect(button instanceof PdfDict && [button.name("Subtype"), button.get("A")]).toEqual([
+      "Widget",
+      undefined,
+    ]);
+    expect(addBookmark(pdf, { title: "cd", page: wrong }).destination).toBe(undefined);
+    savePdf(pdf);
   });
 });
 

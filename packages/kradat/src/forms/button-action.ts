@@ -59,7 +59,8 @@ const namesOf = (fields: readonly string[] | undefined): PdfValue | undefined =>
 const newAction = (type: string, entries: Record<string, PdfValue | undefined>): PdfDict =>
   new PdfDict({ S: PdfName.of(type), ...entries });
 
-export function writeAction(action: ButtonAction, context: DocumentContext): PdfDict {
+/** An action for the file. Undefined for one that leads to no place. */
+export function writeAction(action: ButtonAction, context: DocumentContext): PdfDict | undefined {
   if (!("type" in action)) {
     return actionTo(action, context);
   }

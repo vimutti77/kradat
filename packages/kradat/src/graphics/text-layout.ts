@@ -20,7 +20,7 @@ import type { Color } from "./color";
 import { type Gradient, isGradient } from "./gradient";
 import { breakLinesInParts, charactersOf } from "./line-break";
 import { MissingLetters } from "./missing-text";
-import { strokeOf, textNumberOf, textSizeOf } from "./values";
+import { linkOf, strokeOf, textNumberOf, textSizeOf } from "./values";
 
 /** A font, or the name of one of the 14 standard fonts */
 export type FontChoice = Font | StandardFontName;
@@ -262,14 +262,15 @@ function resolveStyle(
   links: TextStyle,
   reporter: Reporter,
 ): ResolvedStyle {
+  const link = linkOf(style.link, reporter);
   const get = <K extends keyof TextStyle>(key: K): TextStyle[K] =>
     style[key] ??
-    (style.link ? links[key] : undefined) ??
+    (link ? links[key] : undefined) ??
     base[key] ??
     (base.link ? links[key] : undefined);
   const font = get("font") ?? "Helvetica";
   const fonts = (font instanceof Font || typeof font === "string" ? [font] : font).map(toFont);
-  const own = style.color ?? (style.link ? links.color : undefined);
+  const own = style.color ?? (link ? links.color : undefined);
   const line = get("outline");
   const outline = line && strokeOf(line, reporter);
 
@@ -292,7 +293,7 @@ function resolveStyle(
     letterSpacing: textNumberOf(get("letterSpacing"), "letterSpacing", reporter) ?? 0,
     rise: textNumberOf(get("rise"), "rise", reporter) ?? 0,
     features: get("features") ?? {},
-    link: get("link"),
+    link: link ?? base.link,
   };
 }
 
@@ -374,14 +375,16 @@ class Layout {
     const linkStyle = options.linkStyle ?? context.linkStyle ?? "auto";
     const links = linkStyle === "auto" ? LINK_STYLE : linkStyle || {};
 
-    this.style = resolveStyle({}, options, links, this.reporter);
+    const whole = { ...options, link: linkOf(options.link, this.reporter) };
+
+    this.style = resolveStyle({}, whole, links, this.reporter);
 
     this.width = this.widthOf(options);
     this.lineHeight = textNumberOf(options.lineHeight, "lineHeight", this.reporter, 0);
 
     // Whoever heard that they are wrong does not have to hear it again for each part
     const { fonts: font, size, outline, letterSpacing, rise } = this.style;
-    const base = { ...options, font, size, outline, letterSpacing, rise };
+    const base = { ...whole, font, size, outline, letterSpacing, rise };
 
     let text = "";
 
