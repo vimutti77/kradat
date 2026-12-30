@@ -154,6 +154,22 @@ describe("Fonts in documents", () => {
     expect(roundTrip(getStandardFont("ZapfDingbats"), "✓✈").text).toBe("✓✈");
   });
 
+  // They are the same for all documents, so whoever changed one made the lines of all others higher
+  it("let nobody change the metrics of a font", () => {
+    for (const font of [getStandardFont("Helvetica"), loadFont(file)]) {
+      const { ascent, bbox } = font.metrics;
+      const [left] = bbox;
+
+      expect(() => {
+        (font.metrics as { ascent: number }).ascent = 5000;
+      }).toThrow(TypeError);
+      expect(() => {
+        (font.metrics.bbox as unknown as number[])[0] = 5000;
+      }).toThrow(TypeError);
+      expect([font.metrics.ascent, font.metrics.bbox[0]]).toEqual([ascent, left]);
+    }
+  });
+
   // Letters without a code became bullets
   it("write a standard font twice if it has more glyphs than codes", () => {
     const text = "ĀĂĄĆČĎĐĒĖĘĚĞĢĪĮİĶĹĻĽŃŅŇŌŐŔŖŘŚŞŢŤŪŮŰŲŹŻāăąćčďđēėęěğģīįķĺļľńņňōőŕŗřśşţťūůűųźż";

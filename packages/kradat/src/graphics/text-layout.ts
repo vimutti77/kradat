@@ -131,14 +131,14 @@ export interface TextFragment {
   /** The font that has these letters */
   readonly font: Font;
   /** How it looks, with the defaults for all that the options leave out */
-  readonly style: ResolvedStyle;
+  readonly style: Readonly<ResolvedStyle>;
   readonly direction: TextDirection;
   /** In the order that they are drawn, which is always from left to right */
-  glyphs: readonly ShapedGlyph[];
+  readonly glyphs: readonly ShapedGlyph[];
   /** From the left end of the line */
-  x: number;
+  readonly x: number;
   /** In points */
-  width: number;
+  readonly width: number;
 }
 
 /** A line of a text. */
@@ -205,7 +205,10 @@ interface Paragraph {
 }
 
 /** A fragment in the order of the text */
-interface Part extends TextFragment {
+interface Part extends Omit<TextFragment, "glyphs" | "x" | "width"> {
+  glyphs: readonly ShapedGlyph[];
+  x: number;
+  width: number;
   /** Odd for text from right to left */
   level: number;
 }

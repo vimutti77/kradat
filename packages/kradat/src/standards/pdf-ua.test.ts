@@ -58,7 +58,7 @@ function follow(
   pdf: PdfDocument,
   standards: StandardList,
   { title = pdf.info.title, language = pdf.language }: Partial<typeof WORDS> = {},
-): string[] {
+): readonly string[] {
   pdf.info.title = title;
   pdf.language = language;
   setTargetStandards(pdf, standards);
@@ -672,7 +672,7 @@ describe("a document that follows only some of the standards", () => {
     process.env.NODE_ENV = NODE_ENV;
   });
 
-  const standardsOf = (pdf: PdfDocument): string[] => loadPdf(savePdf(pdf)).standards;
+  const standardsOf = (pdf: PdfDocument): readonly string[] => loadPdf(savePdf(pdf)).standards;
 
   it("says so in the file, and in the document that was saved", () => {
     const { pdf, page } = create();

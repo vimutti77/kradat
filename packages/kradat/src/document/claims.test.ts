@@ -65,7 +65,7 @@ function open(claims: string, { tagged = false } = {}): PdfDocument {
 }
 
 const THIRD = 'a:part="3" a:conformance="U"';
-const claimsOf = (file: Uint8Array): string[] => loadPdf(file).standards;
+const claimsOf = (file: Uint8Array): readonly string[] => loadPdf(file).standards;
 const sign = (pdf: PdfDocument, field?: string) =>
   saveSignedPdf(
     pdf,

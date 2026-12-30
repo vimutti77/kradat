@@ -51,7 +51,9 @@ interface OpenOptions {
 export class ObjectStore implements RefTarget {
   /** `Root`, `Info` and `ID`. The rest of the trailer is made when the file is written */
   readonly trailer = new PdfDict();
+  /** @internal */
   source?: SourceFile;
+  /** @internal */
   security?: Security;
 
   /** Objects that were read, changed or added. A removed one is null */
@@ -69,11 +71,12 @@ export class ObjectStore implements RefTarget {
   /** All objects in the file, looked for when a position is wrong */
   private found?: FoundObjects;
 
+  /** @internal */
   static create(): ObjectStore {
     return new ObjectStore();
   }
 
-  /** Open a file. Throws `invalid-file` or `password` if that is not possible. */
+  /** @internal Open a file. Throws `invalid-file` or `password` if that is not possible. */
   static open(file: Uint8Array, { password }: OpenOptions = {}): ObjectStore {
     const store = new ObjectStore();
     const header = Math.max(0, find(file, ascii("%PDF-"), 0, 1024 + 5));
@@ -165,7 +168,7 @@ export class ObjectStore implements RefTarget {
     }
   }
 
-  /** Whether an object was added, so that nothing in the file can refer to it. */
+  /** @internal Whether an object was added, so that nothing in the file can refer to it. */
   isNew(num: number): boolean {
     return this.added.has(num);
   }
@@ -183,7 +186,7 @@ export class ObjectStore implements RefTarget {
     return ref && this.loaded.get(ref.num) === value ? ref : undefined;
   }
 
-  /** One more than the highest number in use. */
+  /** @internal One more than the highest number in use. */
   get size(): number {
     return this.nextNum;
   }
@@ -201,7 +204,7 @@ export class ObjectStore implements RefTarget {
     return [...numbers].filter(num => this.loaded.get(num) !== null).sort((a, b) => a - b);
   }
 
-  /** The objects that differ from the file, by number. A removed one is null. */
+  /** @internal The objects that differ from the file, by number. A removed one is null. */
   changes(): Map<number, PdfValue> {
     const changes = new Map<number, PdfValue>();
 
@@ -220,7 +223,7 @@ export class ObjectStore implements RefTarget {
   }
 
   /**
-   * Make references of what is inside of a value but is an object of its own, and
+   * @internal Make references of what is inside of a value but is an object of its own, and
    * objects of streams, which cannot be inside of anything.
    */
   tidy(value: PdfValue, depth = 0): void {
@@ -253,14 +256,14 @@ export class ObjectStore implements RefTarget {
     }
   }
 
-  /** The generation of an object in the file. New objects have 0. */
+  /** @internal The generation of an object in the file. New objects have 0. */
   generation(num: number): number {
     const entry = this.source?.entries.get(num);
 
     return entry?.type === "plain" ? entry.gen : 0;
   }
 
-  /** Go on with another file, which has the same objects. */
+  /** @internal Go on with another file, which has the same objects. */
   rebase(source: SourceFile): void {
     this.source = { ...source, trailer: copyOf(source.trailer) };
     this.found = undefined;
@@ -269,7 +272,7 @@ export class ObjectStore implements RefTarget {
     this.useSize(this.nextNum);
   }
 
-  /** Give new objects no numbers that a file has for what is not in the document. */
+  /** @internal Give new objects no numbers that a file has for what is not in the document. */
   reserve({ entries }: SourceFile): void {
     this.nextNum = Math.max(this.nextNum, highestKey(entries) + 1);
   }

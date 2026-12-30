@@ -8,7 +8,7 @@ import type { PdfTag } from "../graphics/tags";
 import { PdfError } from "../syntax/errors";
 import { needKind, optionsOf } from "../syntax/options";
 import { PdfDict, type PdfRef, type PdfValue, toDict } from "../syntax/values";
-import { type FieldPlace, fieldSizeOf, type FieldStyle, quaddingOf } from "./field";
+import { type FieldPlace, fieldSizeOf, type FieldStyle, placeOf, quaddingOf } from "./field";
 import type { AnyField } from "./fields";
 import type { Form } from "./form";
 import type { FieldNode } from "./form-objects";
@@ -126,7 +126,7 @@ export function addFieldPlace(
   form.objects.placed(widget, page);
   context.tags?.addAnnotation(widget, page, tag);
 
-  return { page, box: { x, y, width, height }, dict: widget };
+  return placeOf(form.objects, widget, page);
 }
 
 /** Put another place below a field, which is an object of its own then. */

@@ -235,11 +235,6 @@ export const referencePages: ReferencePage[] = [
 
 /** What is public, but only for Kradat itself. */
 const notDocumented = new Set([
-  // The parts of it that keep the file and its objects together
-  ...["source", "security", "create", "open", "isNew", "size", "changes", "tidy", "generation"].map(
-    name => `ObjectStore.${name}`,
-  ),
-  ...["ObjectStore.rebase", "ObjectStore.reserve"],
   // From `pdf.objects.ref()`, which has only one for each object
   ...["PdfRef.constructor", "PdfRef.document"],
   "PdfError.name",

@@ -237,6 +237,66 @@ describe("published packages", () => {
     // It checks the types of all packages
   }, 60_000);
 
+  // `page.mediaBox.width = 100` looked right, and did nothing
+  it("have no properties whose parts can be set, if that changes nothing", () => {
+    for (const [folder, { declarations, exported }] of publicTypes()) {
+      const types = new Types(exported, declarations);
+      const isClass = (name: string) => types.get(name)?.kind === "class";
+
+      /** Bytes are the only copies for which TypeScript has no type that is read-only */
+      const isFixed = (type: string): boolean =>
+        alternativesOf(type).every(({ type: one }) => {
+          if (/^(?:string|number|boolean|undefined|Date|Uint8Array\b.*|"[^"]*"|\d+)$/.test(one)) {
+            return true;
+          }
+
+          // The last one is any text, for a type that suggests some of them
+          if (/^(?:readonly |Readonly<|ReadonlyArray<|`|\(?string & )/.test(one) || isClass(one)) {
+            return true;
+          }
+
+          const known = one.startsWith("{") ? undefined : types.get(one);
+
+          return known?.kind === "type"
+            ? isFixed(known.type)
+            : types.membersOf(one)?.every(({ canChange }) => !canChange) === true;
+        });
+
+      if (folder === "kradat") {
+        // It would not see anything if the types were read in another way
+        expect(["Box", "Box | undefined", "string[]", "{ gray: number }"].some(isFixed)).toBe(
+          false,
+        );
+        expect(["Color", "Quad", "Readonly<Box>", "FontMetrics", "PdfPage"].every(isFixed)).toBe(
+          true,
+        );
+      }
+
+      expect(
+        exported
+          .filter(({ kind, name }) => kind === "class" && !BASIC_VALUES.includes(name))
+          .flatMap(({ name, members }) =>
+            members
+              .filter(({ type }) => type !== undefined && !isFixed(type))
+              .map(member => `${name}.${member.name}: ${member.type}`),
+          ),
+      ).toEqual([]);
+    }
+  }, 60_000);
+
+  // What only Kradat needs was there as well, such as `rebase()`, and could never change after version 1.0
+  it("have only those objects of a file that the documentation tells about", () => {
+    const { exported } = publicTypes().get("kradat")!;
+    const store = exported.find(({ name }) => name === "ObjectStore")!;
+    const [row] = /^\| `pdf\.objects` .*$/m.exec(
+      readFileSync(join(root, "../docs/api.md"), "utf8"),
+    )!;
+    const told = [...row.matchAll(/`(\w+)(?:\(\))?`/g)].map(([, name]) => name);
+
+    expect(told).toContain("add");
+    expect(store.members.map(({ name }) => name).toSorted()).toEqual(told.toSorted());
+  }, 60_000);
+
   // See "Parameters and options" in API-DESIGN.md
   it("have functions that take what they need first, and options last", () => {
     const all = [...publicTypes().values()];

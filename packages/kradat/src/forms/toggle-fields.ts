@@ -235,7 +235,7 @@ export class PdfRadioGroup extends ToggleField {
   }
 
   /** The values of the buttons, in the order of the file. */
-  get options(): string[] {
+  get options(): readonly string[] {
     return this.states;
   }
 

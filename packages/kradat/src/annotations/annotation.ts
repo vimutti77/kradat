@@ -67,7 +67,7 @@ export class PdfAnnotation {
   }
 
   /** Where it is on the page. */
-  get box(): Box {
+  get box(): Readonly<Box> {
     const rect = boxFromArray(this.dict.numbers("Rect"));
 
     return (
@@ -79,7 +79,7 @@ export class PdfAnnotation {
    * The parts of the page that it is about, with one for each line of marked text. If the file does not
    * say them, it is the `box`. So functions such as `extractTextIn()` and `redact()` take it as an area.
    */
-  get quads(): Quad[] {
+  get quads(): readonly Quad[] {
     const { inverse } = this.page.matrix;
     const numbers = this.dict.numbers("QuadPoints") ?? [];
     const quads: Quad[] = [];
@@ -160,7 +160,7 @@ export class PdfAnnotation {
   }
 
   /** The answers to this comment, but not the answers to those. */
-  get replies(): PdfAnnotation[] {
+  get replies(): readonly PdfAnnotation[] {
     return annotationsWhere(this.page, dict => answeredBy(dict) === this.dict);
   }
 
@@ -193,7 +193,7 @@ export class PdfLink extends PdfAnnotation {
   }
 
   /** Where it leads to in this document. */
-  get destination(): Destination | undefined {
+  get destination(): Readonly<Destination> | undefined {
     const { objects, list } = this.page.context;
     const catalog = objects.trailer.dict("Root");
 

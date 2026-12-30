@@ -67,7 +67,7 @@ export function flattenField(pdf: PdfDocument, field: PdfField): void {
 }
 
 /** Make sure that the file says how a field looks, also without a form. Gives where it is. */
-function finish(field: PdfField): FieldPlace[] {
+function finish(field: PdfField): readonly FieldPlace[] {
   const { form, node } = field;
 
   form.change();

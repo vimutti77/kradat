@@ -274,7 +274,7 @@ export class PdfBookmark {
   ) {}
 
   /** The bookmarks below it. */
-  get children(): PdfBookmark[] {
+  get children(): readonly PdfBookmark[] {
     return childrenOf(levelOf(this));
   }
 
@@ -292,7 +292,7 @@ export class PdfBookmark {
   }
 
   /** Where it leads to in this document. */
-  get destination(): Destination | undefined {
+  get destination(): Readonly<Destination> | undefined {
     const { objects, list } = this.context;
     const catalog = objects.trailer.dict("Root");
 

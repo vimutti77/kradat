@@ -11,7 +11,7 @@ import { ContentWalker, ownMatrix, type WalkOptions } from "./walk-content";
 /** An image on a page. */
 export class PageImage {
   /** The box around it, from the top left corner of the page */
-  readonly box: Box;
+  readonly box: Readonly<Box>;
   /**
    * Its corners: where the top left one of the picture is, then the top right, bottom right and
    * bottom left one. They tell how it is turned.

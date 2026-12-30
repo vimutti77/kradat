@@ -61,7 +61,7 @@ export class PdfInfo {
   }
 
   /** Words to find it by. */
-  get keywords(): string[] {
+  get keywords(): readonly string[] {
     const text = this.get("Keywords") ?? "";
 
     return text

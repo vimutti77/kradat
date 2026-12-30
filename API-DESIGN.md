@@ -78,15 +78,16 @@ option of `drawText()`, which does not. `structure.test.ts` checks all of this.
 
 ## Reading and writing
 
-- What can be read has the same name and form as what is written. If a text is drawn with `size`, it is not `fontSize`
-  when it is read.
+- What can be read has the same name and form as what is written. Text is drawn with a `fontSize`, and has a `fontSize` when
+  it is read.
 - What was read can be written back, and that changes nothing. The other way round is no promise: an empty text field
   gives `""`, also if it was set to `undefined`.
 - What is in the document is the same object each time that it is read, and the one that `add…` gave. So
   `getLayers(pdf).includes(layer)` says whether it is still there.
 - What can be read as a property is set as a property: `bookmark.bold = true`. A function sets what has several parts, such as
   `setBookmarkTarget(bookmark, { page, y })`.
-- What is only a copy is `Readonly`. Otherwise `page.mediaBox.width = 100` looks right, and does nothing.
+- What is only a copy is `Readonly`, also each list. Otherwise `page.mediaBox.width = 100` looks right, and does nothing.
+  `structure.test.ts` checks the properties. What several documents share is frozen as well, such as `font.metrics`.
 
 ## What is wrong, missing, or there already
 
@@ -101,6 +102,8 @@ option of `drawText()`, which does not. `structure.test.ts` checks all of this.
 
 - Nothing is silent. If the result is not what the caller gave or what the file says, because something was left out,
   converted, guessed or stopped at a limit, there is a warning, or it is in what the function gives back.
+- If an option gets another name, whoever still uses the old one is told, until version 1.0. TypeScript does not see it in
+  options that come in a variable. `optionsOf()` knows the old names.
 - Only `undefined` means that something is not given. `null` is a wrong value, and so is `""` where no text belongs, such
   as `link: ""`. Where the type has `null`, as for cells of tables, it is what the type says.
 - A number outside of a range with two ends, such as 0 to 1, becomes the nearest one. All other wrong numbers are as if
@@ -157,7 +160,7 @@ decision. All of this is for what callers see. Inside, `read` is for what takes 
 What lies on top of a page is an annotation, as in PDF files, such as a comment or a link. `addNote()`, `addMarkup()` and
 `addLink()` say enough. The others end with it, because they would be mistaken for drawings: `addLineAnnotation()`.
 
-Options and properties are written as in JavaScript and on the web, such as `url` and `fillRule`. Values that are
+Options and properties are written as in JavaScript and on the web, such as `url`, `fillRule` and `fontSize`. Values that are
 written into the file as they are have the name of the PDF standard, such as `tag: "H1"`, `type: "SubmitForm"` and
 `blend: "Multiply"`. Values that Kradat translates are words of CSS or plain ones, such as `color: "#fff"` and
 `align: "left"`. Page labels are `LowerRoman`, although the file only has `r` for that.

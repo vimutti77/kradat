@@ -258,6 +258,30 @@ describe("another place for a field", () => {
     expect(again.pages[0].dict.array("Annots")).toHaveLength(1);
   });
 
+  // It was another object each time, so nobody could find one in the list
+  it("is the same object each time, and says where it is now", () => {
+    const { pdf, page, next } = twoPages();
+    const field = addTextField(pdf, { name: "a", ...BOX, page });
+    const first = field.places[0];
+    const place = addFieldPlace(field, { ...WIDE, page: next });
+
+    expect(place).toEqual({ page: next, box: WIDE, dict: place.dict });
+    // Not with toEqual(), which takes other objects with the same content as well
+    expect(field.places.map(item => [first, place].indexOf(item))).toEqual([0, 1]);
+
+    next.rotation = 180;
+    expect(place.box).toEqual({ x: 30, y: 20, width: 150, height: 30 });
+    removePage(pdf, next);
+    expect(field.places).toEqual([first]);
+    expect(field.places.includes(place)).toBe(false);
+    // Whoever still has it can ask where it was
+    expect(place.page).toBe(next);
+
+    const again = getField(reload(pdf), "a")!;
+
+    expect(again.places[0]).toBe(again.places[0]);
+  });
+
   it("is in the tags of its page", () => {
     const { pdf, page, next } = twoPages(true);
     const field = addTextField(pdf, { name: "a", ...BOX, page }, { label: "Name" });
