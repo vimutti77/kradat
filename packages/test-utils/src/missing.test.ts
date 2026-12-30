@@ -766,7 +766,7 @@ describe("what is no value", () => {
 
   const alone = TYPES.functions.flatMap(({ name, signature }) =>
     // Nothing is called like what cannot be, so there is nothing to find for it
-    /^get|^readXmpProperties$/.test(name)
+    /^get|^getXmpProperties$/.test(name)
       ? []
       : signature!.parameters
           .filter(

@@ -22,8 +22,9 @@ leave out what they do not use.
   | `import { createStaticFont } from "@kradat/variable-fonts"` | `import { createStaticFont } from "kradat"`, or `k.createStaticFont(file)`    |
   | `import { readWoff2 } from "@kradat/woff2"`                 | `import { decompressWoff2 } from "kradat"`, or `k.decompressWoff2(file)`      |
 
-- Two functions have a new name, which says what they give: `readWoff2()` is `decompressWoff2()`, because it gives another
-  font file, and `readP12()` is `loadP12()`, because it gives something that signs. All others are called as before.
+- Three functions have a new name: `readWoff2()` is `decompressWoff2()`, because it gives another font file, `readP12()` is
+  `loadP12()`, because it gives something that signs, and `readXmpProperties()` is `getXmpProperties()`, because there is
+  `setXmpProperties()`. All others are called as before.
 - `kradat/internal` is gone. It was only for these packages.
 
 ## 0.2.0

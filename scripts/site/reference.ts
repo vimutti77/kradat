@@ -41,7 +41,7 @@ export const referencePages: ReferencePage[] = [
       ...["createPdf", "loadPdf", "savePdf", "mergePdfs", "extractPages", "addPagesFrom"],
       ...["protectPdf", "unprotectPdf", "flattenPdf", "redact", "saveSignedPdf", "PdfDocument"],
       ...["PdfInfo", "getInfoEntry", "setInfoEntry"],
-      ...["addXmp", "readXmpProperties", "setXmpProperties"],
+      ...["addXmp", "getXmpProperties", "setXmpProperties"],
       ...["getBookmarks", "addBookmark", "setBookmark", "removeBookmark", "PdfBookmark"],
       ...["getAttachments", "getAttachment", "addAttachment", "removeAttachment", "PdfAttachment"],
       ...["getLayers", "getLayer", "addLayer", "flattenLayers", "PdfLayer"],

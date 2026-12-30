@@ -43,12 +43,12 @@ export function addXmp(pdf: PdfDocument): void {
 }
 
 /**
- * Read the properties that a standard has for its files, by its namespace. For example, those of
+ * Get the properties that a standard has for its files, by its namespace. For example, those of
  * Factur-X say what kind of invoice is attached.
  *
  * @param namespace Such as `urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#`
  */
-export const readXmpProperties = (pdf: PdfDocument, namespace: string): Record<string, string> =>
+export const getXmpProperties = (pdf: PdfDocument, namespace: string): Record<string, string> =>
   pdf.info.xmp?.getAll(namespace) ?? {};
 
 /** Set some of the properties of a standard. Others that it has stay as they are. */

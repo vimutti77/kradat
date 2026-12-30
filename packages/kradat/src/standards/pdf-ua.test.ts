@@ -7,7 +7,7 @@ import { addLink } from "../annotations/add-link";
 import { addAttachment } from "../document/attachments";
 import { createPdf } from "../document/create";
 import type { PdfDocument } from "../document/document";
-import { addXmp, readXmpProperties } from "../document/info-entries";
+import { addXmp, getXmpProperties } from "../document/info-entries";
 import { loadPdf } from "../document/load";
 import { extractPages, mergePdfs } from "../document/merge";
 import type { PdfPage } from "../document/page";
@@ -107,10 +107,10 @@ describe("PDF/UA", () => {
     const saved = loadPdf(savePdf(pdf));
 
     expect(saved.standards).toEqual(["PDF/A-3a", "PDF/UA-1"]);
-    expect(readXmpProperties(saved, "http://www.aiim.org/pdfua/ns/id/")).toEqual({ part: "1" });
+    expect(getXmpProperties(saved, "http://www.aiim.org/pdfua/ns/id/")).toEqual({ part: "1" });
     verifyStandards(saved, ["PDF/A-2u"]);
     expect(loadPdf(savePdf(saved)).standards).toEqual(["PDF/A-2u"]);
-    expect(readXmpProperties(saved, "http://www.aiim.org/pdfua/ns/id/")).toEqual({});
+    expect(getXmpProperties(saved, "http://www.aiim.org/pdfua/ns/id/")).toEqual({});
     expect(textOf(decodeStream(saved.catalog.stream("Metadata")!).data)).not.toContain("pdfua");
   });
 
@@ -267,7 +267,7 @@ describe("PDF/UA", () => {
     // Only the older place has it
     describe("");
     verifyStandards(pdf, ["PDF/UA-1"], WORDS);
-    expect(readXmpProperties(pdf, DC).title).toBe("Hello");
+    expect(getXmpProperties(pdf, DC).title).toBe("Hello");
 
     describe(
       '<dc:title><rdf:Alt><rdf:li xml:lang="x-default">Hello</rdf:li><rdf:li xml:lang="th">สวัสดี</rdf:li></rdf:Alt></dc:title>',
@@ -617,7 +617,7 @@ describe("PDF/UA", () => {
 
     expect(catalog.dict("MarkInfo")?.bool("Marked")).toBe(true);
     expect(catalog.dict("ViewerPreferences")?.bool("DisplayDocTitle")).toBe(true);
-    expect(readXmpProperties(again, DC).title).toBe("Hello");
+    expect(getXmpProperties(again, DC).title).toBe("Hello");
     // The one that the element is in
     expect((pdf.objects.ref(7).value as PdfDict).dict("P")?.name("S")).toBe("Document");
     expect(pages[0].dict.name("Tabs")).toBe("S");

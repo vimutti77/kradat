@@ -103,7 +103,7 @@ A `size` is `a0` to `a6`, `b4`, `b5`, `letter`, `legal`, `tabloid`, or `{ width,
 | `pdf.info.created` ✎                | A `Date`. Also `modified`                                                                   |
 | `getInfoEntry(pdf, name)`           | Any other entry. `setInfoEntry(pdf, { name, value })` changes it                            |
 | `addXmp(pdf)`                       | Add metadata in the format XMP, if the document has none                                    |
-| `readXmpProperties(pdf, namespace)` | The properties of a standard such as [Factur-X](pdf-a.md#invoices-for-people-and-computers) |
+| `getXmpProperties(pdf, namespace)`  | The properties of a standard such as [Factur-X](pdf-a.md#invoices-for-people-and-computers) |
 | `setXmpProperties(pdf, properties)` | Set them: `namespace`, `prefix`, `description`, `values`                                    |
 
 ### Bookmarks

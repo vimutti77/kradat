@@ -86,7 +86,7 @@ option of `drawText()`, which does not. `structure.test.ts` checks all of this.
 | ------------------------------------------------ | ----------------------------------------------------------------------- |
 | A value is wrong: `align: "middle"`, NaN, `null` | `reportValue()`, and then it goes on as if the value was not given      |
 | The same, but it would be dangerous to go on     | It throws a `PdfError`, in production too                               |
-| `get…` finds nothing                             | It gives `undefined`                                                    |
+| `get…` finds nothing                             | It gives `undefined`. If it gives several: an empty list or object      |
 | `get…` with a kind, such as `getTextField()`     | It throws, because it promises that kind                                |
 | `add…` gets a name that is taken                 | An error in development. In production a warning, and a new name for it |
 | `remove…` gets what is not there anymore         | Nothing. That is no mistake                                             |
@@ -130,6 +130,9 @@ What a function gives decides its verb, and not how it works, because most of th
 - `read` gives only data: no file, and nothing that can do something. So it is `loadP12(file)`, because a `Signer` signs.
 - `load` gives something to work with, and never the bytes of a file.
 - `decompress` gives the bytes of a file. So it is `loadFont(decompressWoff2(file))`.
+
+If there is a `set…`, what gives the same back is called `get…`, and not `read…`, also if it is only data:
+`getXmpProperties()` and `setXmpProperties()`. `structure.test.ts` checks this too.
 
 A verb that is not in the table is for what none of these says, such as `sign()` and `mergePdfs()`. A new one is a
 decision. All of this is for what callers see. Inside, `read` is also for what takes bytes apart, such as `readPng()`.

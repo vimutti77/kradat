@@ -298,6 +298,19 @@ describe("published packages", () => {
         .map(({ name, signature }) => `${name}(): ${signature.returns}`),
     ).toEqual([]);
   }, 60_000);
+
+  // See "Names" in API-DESIGN.md. It was `readXmpProperties()`, but `getInfoEntry()`
+  it("have functions with get, and not read, for what others set", () => {
+    const names = [...publicTypes().values()].flatMap(({ functions }) =>
+      functions.map(({ name }) => name),
+    );
+    const changed = names.filter(name => /^set[A-Z]/.test(name)).map(name => name.slice(3));
+
+    expect(changed).toContain("InfoEntry");
+    expect(names.filter(name => changed.some(thing => name.startsWith(`read${thing}`)))).toEqual(
+      [],
+    );
+  }, 60_000);
 });
 
 /** Whether a function gives what its verb promises. Other verbs than these say nothing about it. */

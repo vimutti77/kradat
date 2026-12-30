@@ -72,7 +72,7 @@ export {
   addXmp,
   getInfoEntry,
   type InfoEntry,
-  readXmpProperties,
+  getXmpProperties,
   setInfoEntry,
   setXmpProperties,
 } from "./document/info-entries";
