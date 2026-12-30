@@ -123,7 +123,7 @@ describe("a file that says it follows a standard", () => {
         name,
         [
           "kradat: The file says that it is PDF/A-3u, but nobody has checked what is new in it. " +
-            "Do that with verifyStandards(), or give it an empty list, so that the file says nothing",
+            "Have it checked with setTargetStandards(), or give that an empty list, so that the file says nothing",
         ],
       ]);
     }

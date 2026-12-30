@@ -66,7 +66,7 @@ export class TrueTypeFont implements FontFile {
       throw new PdfError(
         "unsupported",
         "This font has many looks, in the format CFF2. Choose one of them first, " +
-          "as in loadFont(createStaticFont(file, { wght: 700 }))",
+          "as in loadFont(extractStaticFont(file, { wght: 700 }))",
       );
     }
 

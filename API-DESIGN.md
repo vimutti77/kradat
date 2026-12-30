@@ -37,6 +37,8 @@ Take the first that fits:
 - Names are a verb and a noun, because there is no `page.` in front that would explain them. Only words that say
   everything stay alone, such as `sign` and `redact`, and the units `mm` and `inch`.
 - There is one way to do a thing. No method next to a function, and no second name.
+- Nobody has to remember to call a function last. What can only be known when everything is drawn is set at any time, and
+  `savePdf()` does it, as for `setTargetStandards()`. What was reached is a property, such as `pdf.standards`.
 - Nothing is global: no `extend()`, and importing something changes nothing.
 - Functions are synchronous, unless they have to wait for the network or Web Crypto.
 
@@ -117,6 +119,7 @@ option of `drawText()`, which does not. `structure.test.ts` checks all of this.
 | `get`           | What is there, to go on with it                | `getField(pdf, name)`                    |
 | `read`          | What is in a document or a file, as plain data | `readText(page)`, `readFdf(file)`        |
 | `decompress`    | From a packed file to one for other functions  | `decompressWoff2(file)`                  |
+| `extract`       | A part, as the same kind of thing              | `extractPages(pdf, [0, 2])`              |
 | `find`          | Search                                         | `findText(pdf, query)`                   |
 | `add`, `remove` | Parts of the document                          | `addPage(pdf)`, `removePage(pdf, page)`  |
 | `set`           | Several values, or what cannot be read again   | `setFieldStyle(field, style)`            |
@@ -125,14 +128,18 @@ option of `drawText()`, which does not. `structure.test.ts` checks all of this.
 | `is`            | Yes or no                                      | `isSameCertificate(one, other)`          |
 
 What a function gives decides its verb, and not how it works, because most of them read bytes somewhere.
-`structure.test.ts` checks these three:
+`structure.test.ts` checks these:
 
 - `read` gives only data: no file, and nothing that can do something. So it is `loadP12(file)`, because a `Signer` signs.
-- `load` gives something to work with, and never the bytes of a file.
+- `load` and `create` give something to work with, and never the bytes of a file. So it is `extractStaticFont(file, axes)`,
+  which gets a font file and gives one.
 - `decompress` gives the bytes of a file. So it is `loadFont(decompressWoff2(file))`.
 
 If there is a `set…`, what gives the same back is called `get…`, and not `read…`, also if it is only data:
 `getXmpProperties()` and `setXmpProperties()`. `structure.test.ts` checks this too.
+
+What a function gives has the name of the function: `getButton()` and `addButton()` give a `PdfButton`. That name is what the
+PDF standard or the web calls the thing, such as a list box or a dropdown, and not a word of our own.
 
 A verb that is not in the table is for what none of these says, such as `sign()` and `mergePdfs()`. A new one is a
 decision. All of this is for what callers see. Inside, `read` is also for what takes bytes apart, such as `readPng()`.

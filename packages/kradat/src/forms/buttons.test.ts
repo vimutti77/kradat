@@ -18,18 +18,18 @@ import {
   addButton,
   addCheckbox,
   addDropdown,
-  addListField,
+  addListBox,
   addRadioGroup,
   addTextField,
 } from "./add-field";
 import type { ButtonAction } from "./button-action";
 import { textOf as valueText } from "./field";
-import { setButtonAction, setFieldLook, setFieldStyle } from "./field-look";
+import { setButtonAction, setFieldStamp, setFieldStyle } from "./field-look";
 import { fillForm } from "./fill-form";
 import { flattenForm } from "./flatten-form";
 import { getButton, getFields } from "./get-fields";
 import type { AddButtonOptions } from "./new-field";
-import type { PdfPushButton } from "./push-button";
+import type { PdfButton } from "./push-button";
 
 const reload = (pdf: PdfDocument): PdfDocument => loadPdf(savePdf(pdf));
 
@@ -42,7 +42,7 @@ function newPage(options?: CreatePdfOptions): { pdf: PdfDocument; page: PdfPage 
 const place = { x: 10, y: 20, width: 100, height: 30 };
 
 /** What draws a button */
-function contentOf(pdf: PdfDocument, { places: [{ dict }] }: PdfPushButton): string {
+function contentOf(pdf: PdfDocument, { places: [{ dict }] }: PdfButton): string {
   // Fonts are complete only then
   savePdf(pdf);
 
@@ -262,7 +262,7 @@ describe("buttons of files", () => {
 
   it("are not shown as an old form has them after a change", () => {
     // Some viewers prefer the form in the format XFA
-    const change = (what: (button: PdfPushButton, pdf: PdfDocument) => void) => {
+    const change = (what: (button: PdfButton, pdf: PdfDocument) => void) => {
       const pdf = withButton("", "/XFA(old)");
 
       what(getButton(pdf, "b"), pdf);
@@ -273,7 +273,7 @@ describe("buttons of files", () => {
     expect(change(() => undefined)).toBe(true);
     expect(change(button => setButtonAction(button, { type: "Print" }))).toBe(false);
     expect(
-      change((button, pdf) => setFieldLook(button, createStamp(pdf, { width: 1, height: 1 }))),
+      change((button, pdf) => setFieldStamp(button, createStamp(pdf, { width: 1, height: 1 }))),
     ).toBe(false);
   });
 
@@ -297,7 +297,7 @@ describe("buttons of files", () => {
     const stamp = createStamp(pdf, { width: 50, height: 15 });
 
     drawRectangle(stamp, { x: 0, y: 0, width: 10, height: 10 }, { fill: "#00f" });
-    setFieldLook(button, stamp);
+    setFieldStamp(button, stamp);
 
     const content = contentOf(pdf, button);
     const look = button.dict.dict("MK");
@@ -331,7 +331,7 @@ describe("emptying a form", () => {
     addCheckbox(pdf, { name: "checked", ...field }, { value: true });
     addCheckbox(pdf, { name: "open", ...field });
     addDropdown(pdf, { name: "dropdown", ...field, options }, { value: "b" });
-    addListField(pdf, { name: "list", ...field, options }, { value: options, multiple: true });
+    addListBox(pdf, { name: "list", ...field, options }, { value: options, multiple: true });
     addRadioGroup(
       pdf,
       { name: "radio", options: options.map(value => ({ ...field, value })) },

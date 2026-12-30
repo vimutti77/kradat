@@ -7,7 +7,7 @@ import { fitLine, USUAL } from "./field-text";
 const textOn = (widget: PdfDict): string => widget.dict("MK")?.text("CA") ?? "";
 
 /** A button that does something, such as sending the form. It has no value. */
-export class PdfPushButton extends PdfField {
+export class PdfButton extends PdfField {
   readonly type = "button";
 
   /** Always undefined, because buttons have no value. */

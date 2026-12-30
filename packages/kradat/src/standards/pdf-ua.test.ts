@@ -30,7 +30,11 @@ import { addTag } from "../graphics/tags";
 import type { PdfError } from "../syntax/errors";
 import { decodeStream } from "../syntax/filters";
 import { type PdfDict, PdfName, type PdfRef, type PdfStream, PdfString } from "../syntax/values";
-import { verifyStandards } from "./verify-standards";
+import {
+  setTargetStandards,
+  type SetTargetStandardsOptions,
+  type StandardList,
+} from "./target-standards";
 
 const font = loadFont(
   makeTrueType([
@@ -53,10 +57,25 @@ function create(): { pdf: PdfDocument; page: PdfPage } {
   return { pdf, page: addPage(pdf, { size: { width: 200, height: 100 } }) };
 }
 
+/** Save a document with these standards as its target, and give those that it has reached */
+function follow(
+  pdf: PdfDocument,
+  standards: StandardList,
+  options?: SetTargetStandardsOptions,
+): string[] {
+  setTargetStandards(pdf, standards, options);
+  savePdf(pdf);
+
+  return pdf.standards;
+}
+
 /** What Kradat says about a document that cannot follow a standard */
 function problemsOf(pdf: PdfDocument, standard: PdfStandard = "PDF/UA-1"): string[] {
   try {
-    verifyStandards(pdf, [standard], { title: pdf.info.title ?? "", language: pdf.language ?? "" });
+    setTargetStandards(pdf, [standard], {
+      title: pdf.info.title ?? "",
+      language: pdf.language ?? "",
+    });
     savePdf(pdf, { incremental: false });
   } catch (error) {
     expect((error as PdfError).code).toBe("standard");
@@ -102,13 +121,13 @@ describe("PDF/UA", () => {
     const { pdf, page } = create();
 
     drawText(page, { text: "Hello", ...AT }, { font });
-    expect(verifyStandards(pdf, ["PDF/A-3a", "PDF/UA-1"], WORDS)).toEqual(["PDF/A-3a", "PDF/UA-1"]);
+    expect(follow(pdf, ["PDF/A-3a", "PDF/UA-1"], WORDS)).toEqual(["PDF/A-3a", "PDF/UA-1"]);
 
     const saved = loadPdf(savePdf(pdf));
 
     expect(saved.standards).toEqual(["PDF/A-3a", "PDF/UA-1"]);
     expect(getXmpProperties(saved, "http://www.aiim.org/pdfua/ns/id/")).toEqual({ part: "1" });
-    verifyStandards(saved, ["PDF/A-2u"]);
+    setTargetStandards(saved, ["PDF/A-2u"]);
     expect(loadPdf(savePdf(saved)).standards).toEqual(["PDF/A-2u"]);
     expect(getXmpProperties(saved, "http://www.aiim.org/pdfua/ns/id/")).toEqual({});
     expect(textOf(decodeStream(saved.catalog.stream("Metadata")!).data)).not.toContain("pdfua");
@@ -151,10 +170,7 @@ describe("PDF/UA", () => {
     const merged = mergePdfs([pdf, savePdf(pdf), extractPages(pdf, [2, 0, 0])]);
 
     movePage(merged, { page: merged.pages[merged.pages.length - 1], to: 0 });
-    expect(verifyStandards(merged, ["PDF/A-3a", "PDF/UA-1"], WORDS)).toEqual([
-      "PDF/A-3a",
-      "PDF/UA-1",
-    ]);
+    expect(follow(merged, ["PDF/A-3a", "PDF/UA-1"], WORDS)).toEqual(["PDF/A-3a", "PDF/UA-1"]);
   });
 
   it("does not ask for what only archives need", () => {
@@ -240,13 +256,14 @@ describe("PDF/UA", () => {
   it("takes the title and the language, if the document does not have them", () => {
     const pdf = createPdf({ tagged: true });
 
-    expect(() => verifyStandards(pdf, ["PDF/UA-1"])).toThrow('Give it a "title"');
-    expect(() => verifyStandards(pdf, ["PDF/UA-1"], { title: "Bill" })).toThrow("language");
-    verifyStandards(pdf, ["PDF/UA-1"], { title: "Bill", language: "th" });
+    addPage(pdf);
+    expect(() => follow(pdf, ["PDF/UA-1"])).toThrow('Give it a "title"');
+    expect(() => follow(pdf, ["PDF/UA-1"], { title: "Bill" })).toThrow("language");
+    setTargetStandards(pdf, ["PDF/UA-1"], { title: "Bill", language: "th" });
     expect([pdf.info.title, pdf.language]).toEqual(["Bill", "th"]);
 
     // What the document has already is enough
-    expect(verifyStandards(pdf, ["PDF/UA-1"])).toEqual(["PDF/UA-1"]);
+    expect(follow(pdf, ["PDF/UA-1"])).toEqual(["PDF/UA-1"]);
   });
 
   it("keeps titles in several languages", () => {
@@ -266,15 +283,15 @@ describe("PDF/UA", () => {
 
     // Only the older place has it
     describe("");
-    verifyStandards(pdf, ["PDF/UA-1"], WORDS);
+    follow(pdf, ["PDF/UA-1"], WORDS);
     expect(getXmpProperties(pdf, DC).title).toBe("Hello");
 
     describe(
       '<dc:title><rdf:Alt><rdf:li xml:lang="x-default">Hello</rdf:li><rdf:li xml:lang="th">สวัสดี</rdf:li></rdf:Alt></dc:title>',
     );
-    verifyStandards(pdf, ["PDF/UA-1"], WORDS);
+    follow(pdf, ["PDF/UA-1"], WORDS);
     expect(xml()).toContain("สวัสดี");
-    verifyStandards(pdf, ["PDF/UA-1"], { ...WORDS, title: "Bye" });
+    follow(pdf, ["PDF/UA-1"], { ...WORDS, title: "Bye" });
     expect(xml()).not.toContain("สวัสดี");
     expect(problemsOf(withTags("7 0 R", { 9: "<</Title( )>>" }))).toEqual([
       'The document: it has no title. Give it a "title"',
@@ -662,17 +679,16 @@ describe("a document that follows only some of the standards", () => {
 
   const standardsOf = (pdf: PdfDocument): string[] => loadPdf(savePdf(pdf)).standards;
 
-  it("says so in the file, and as the result", () => {
+  it("says so in the file, and in the document that was saved", () => {
     const { pdf, page } = create();
 
     addNote(page, { ...AT, contents: "" });
-    expect(verifyStandards(pdf, ["PDF/A-3a", "PDF/UA-1"], WORDS)).toEqual(["PDF/A-3a"]);
-    expect(pdf.standards).toEqual(["PDF/A-3a"]);
+    expect(follow(pdf, ["PDF/A-3a", "PDF/UA-1"], WORDS)).toEqual(["PDF/A-3a"]);
     expect(standardsOf(pdf)).toEqual(["PDF/A-3a"]);
     expect(warnings).toEqual([
       "kradat: The document cannot be PDF/UA-1:\n" +
         '- Page 1: it has a comment without words. Set its "contents"\n' +
-        "It does not say that it is",
+        "The file was saved, but does not say that it is",
     ]);
   });
 
@@ -680,7 +696,7 @@ describe("a document that follows only some of the standards", () => {
     const { pdf, page } = create();
 
     drawText(page, { text: "Hello", ...AT }, { tag: "H2" });
-    expect(verifyStandards(pdf, ["PDF/A-3a", "PDF/UA-1"], WORDS)).toEqual([]);
+    expect(follow(pdf, ["PDF/A-3a", "PDF/UA-1"], WORDS)).toEqual([]);
     expect(standardsOf(pdf)).toEqual([]);
     expect(warnings[0].match(/^(?:kradat: )?The document cannot .*$/gm)).toEqual([
       "kradat: The document cannot be PDF/A-3a:",
@@ -688,14 +704,32 @@ describe("a document that follows only some of the standards", () => {
     ]);
   });
 
-  it("is looked at again when it is saved", () => {
+  it("is looked at each time that it is saved", () => {
     const { pdf, page } = create();
 
-    expect(verifyStandards(pdf, ["PDF/A-3a", "PDF/UA-1"], WORDS)).toHaveLength(2);
+    expect(follow(pdf, ["PDF/A-3a", "PDF/UA-1"], WORDS)).toHaveLength(2);
     drawRectangle(page, BOX, { fill: { cmyk: [1, 0, 0, 0] } });
     expect(standardsOf(pdf)).toEqual(["PDF/UA-1"]);
     expect(warnings).toHaveLength(1);
     expect(warnings[0]).toContain("The file was saved, but does not say that it is");
+  });
+
+  // The metadata had another order after the second time, which was a change behind the signature
+  it("changes nothing in a signed file that is saved again", async () => {
+    const { pdf, page } = create();
+    const parts = {
+      entries: { Filter: PdfName.of("Adobe.PPKLite") },
+      size: 9,
+      sign: async () => new Uint8Array(9),
+    };
+
+    drawText(page, { text: "Hello", ...AT }, { font });
+    setTargetStandards(pdf, ["PDF/A-3a", "PDF/UA-1"], WORDS);
+
+    const signed = await saveSignedPdf(pdf, parts);
+
+    expect(pdf.standards).toEqual(["PDF/A-3a", "PDF/UA-1"]);
+    expect(savePdf(pdf)).toEqual(signed);
   });
 
   it("depends on how a signed file is saved", async () => {
@@ -708,31 +742,33 @@ describe("a document that follows only some of the standards", () => {
     const signed = await saveSignedPdf(pdf, parts);
     const again = loadPdf(signed);
 
-    expect(verifyStandards(again, ["PDF/A-3a", "PDF/UA-1"], WORDS)).toHaveLength(2);
+    expect(follow(again, ["PDF/A-3a", "PDF/UA-1"], WORDS)).toHaveLength(2);
     // Only an archive needs signatures that are still right
     expect(loadPdf(savePdf(again, { incremental: false })).standards).toEqual(["PDF/UA-1"]);
 
     // Changes come behind a signed file, which keeps its version then
     const newer = loadPdf(bytesOf(textOf(signed).replace("%PDF-1.7", "%PDF-2.0")));
 
-    expect(verifyStandards(newer, ["PDF/UA-1"], WORDS)).toEqual([]);
+    expect(follow(newer, ["PDF/UA-1"], WORDS)).toEqual([]);
   });
 
   it("goes on with wrong names", () => {
     const { pdf } = create();
 
     // @ts-expect-error No such list
-    expect(verifyStandards(pdf, ["PDF/A-1b", "PDF/UA-1"], WORDS)).toEqual(["PDF/UA-1"]);
+    expect(follow(pdf, ["PDF/A-1b", "PDF/UA-1"], WORDS)).toEqual(["PDF/UA-1"]);
     // @ts-expect-error No such list
-    expect(verifyStandards(pdf, ["PDF/A-2a", "PDF/A-3u"], WORDS)).toEqual(["PDF/A-2a"]);
+    expect(follow(pdf, ["PDF/A-2a", "PDF/A-3u"], WORDS)).toEqual(["PDF/A-2a"]);
     expect(warnings).toHaveLength(2);
+    expect(warnings[0]).toContain("Kradat can only make");
+    expect(warnings[0]).toContain("The file will not say that it is");
   });
 
   it("can stop to say it", () => {
     const { pdf } = create();
 
-    verifyStandards(pdf, ["PDF/UA-1"], WORDS);
-    expect(verifyStandards(pdf, [])).toEqual([]);
+    follow(pdf, ["PDF/UA-1"], WORDS);
+    expect(follow(pdf, [])).toEqual([]);
     expect(standardsOf(pdf)).toEqual([]);
     expect(warnings).toEqual([]);
   });

@@ -60,7 +60,7 @@ A `PdfDocument`, which most functions call `pdf`. Guide: [Documents and pages](d
 | `pdf.isSigned`                                         | Whether the document has a signature                                                                                                         |
 | `saveSignedPdf(pdf, { entries, size, sign }, options)` | Save with a signature that you make. [`sign()`](#signing) does that for you. Options: `field`, `allowedChanges`                              |
 | `pdf.version`                                          | The version of PDF that the file has                                                                                                         |
-| `pdf.standards`                                        | What the file says that it follows, such as `PDF/A-3u`. [`verifyStandards()`](#standards) checks that                                        |
+| `pdf.standards`                                        | What the file says that it follows, such as `PDF/A-3u`. [`setTargetStandards()`](#standards) has that checked                                |
 
 The `permissions` are `print`, `printHighQuality`, `modify`, `copy`, `annotate`, `fillForms`,
 `accessibility` and `assemble`. The `algorithm` is `aes-256`, `aes-128` or `rc4-128`.
@@ -383,16 +383,16 @@ Comments also take `author` and `opacity`, and all but text boxes take `contents
 
 The fields of a document. Guide: [Forms](forms.md)
 
-|                            | What it does                                                                                                                                           |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `getFields(pdf)`           | A list of all fields                                                                                                                                   |
-| `fillForm(pdf, values)`    | Fill in several fields by their names                                                                                                                  |
-| `readFormValues(pdf)`      | The values of all fields, by their names                                                                                                               |
-| `setFormFonts(pdf, fonts)` | Set the fonts to use if that of a field does not have a letter                                                                                         |
-| `getField(pdf, name)`      | A field of any kind, or `undefined`                                                                                                                    |
-| `getTextField(pdf, name)`  | A field of this kind, or an error. Also `getCheckbox()`, `getRadioGroup()`, `getDropdown()`, `getListField()`, `getButton()` and `getSignatureField()` |
-| `flattenForm(pdf)`         | Make all fields a part of the pages                                                                                                                    |
-| `readFdf(file)`            | The values that a [button](forms.md#get-what-people-send) has sent, for `fillForm()`                                                                   |
+|                            | What it does                                                                                                                                         |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `getFields(pdf)`           | A list of all fields                                                                                                                                 |
+| `fillForm(pdf, values)`    | Fill in several fields by their names                                                                                                                |
+| `readFormValues(pdf)`      | The values of all fields, by their names                                                                                                             |
+| `setFormFonts(pdf, fonts)` | Set the fonts to use if that of a field does not have a letter                                                                                       |
+| `getField(pdf, name)`      | A field of any kind, or `undefined`                                                                                                                  |
+| `getTextField(pdf, name)`  | A field of this kind, or an error. Also `getCheckbox()`, `getRadioGroup()`, `getDropdown()`, `getListBox()`, `getButton()` and `getSignatureField()` |
+| `flattenForm(pdf)`         | Make all fields a part of the pages                                                                                                                  |
+| `readFdf(file)`            | The values that a [button](forms.md#get-what-people-send) has sent, for `fillForm()`                                                                 |
 
 ### Fields
 
@@ -411,27 +411,27 @@ The fields of a document. Guide: [Forms](forms.md)
 
 Each kind has a type of its own, and some have more:
 
-| Type                | What else it has                                                                                                                      |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `PdfTextField`      | `multiline`, `maxLength`, `comb`                                                                                                      |
-| `PdfCheckbox`       | Nothing                                                                                                                               |
-| `PdfRadioGroup`     | `options`: a list of values                                                                                                           |
-| `PdfDropdown`       | `options`: a list with a `value` and a `label`. `editable`                                                                            |
-| `PdfListField`      | `options`: as for dropdowns. `multiple`                                                                                               |
-| `PdfPushButton`     | `text` ✎. `setButtonAction(field, action)` changes what it does, and `setFieldLook(field, stamp)` shows a drawing instead of the text |
-| `PdfSignatureField` | `signature`: `undefined` if nobody has signed. `setFieldLook(field, stamp)` shows a drawing in the field                              |
+| Type                | What else it has                                                                                                                       |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `PdfTextField`      | `multiline`, `maxLength`, `comb`                                                                                                       |
+| `PdfCheckbox`       | Nothing                                                                                                                                |
+| `PdfRadioGroup`     | `options`: a list of values                                                                                                            |
+| `PdfDropdown`       | `options`: a list with a `value` and a `label`. `editable`                                                                             |
+| `PdfListBox`        | `options`: as for dropdowns. `multiple`                                                                                                |
+| `PdfButton`         | `text` ✎. `setButtonAction(field, action)` changes what it does, and `setFieldStamp(field, stamp)` shows a drawing instead of the text |
+| `PdfSignatureField` | `signature`: `undefined` if nobody has signed. `setFieldStamp(field, stamp)` shows a drawing in the field                              |
 
 ### Adding fields
 
-|                                                                            | Options of its own                                                                  |
-| -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| `addTextField(pdf, { name, page, x, y, width, height }, options)`          | `multiline`, `password`, `maxLength`, `comb`                                        |
-| `addCheckbox(pdf, { name, page, x, y, width, height }, options)`           | `mark`                                                                              |
-| `addRadioGroup(pdf, { name, options }, options)`                           | `mark`                                                                              |
-| `addDropdown(pdf, { name, options, page, x, y, width, height }, options)`  | `editable`                                                                          |
-| `addListField(pdf, { name, options, page, x, y, width, height }, options)` | `multiple`                                                                          |
-| `addButton(pdf, { name, page, x, y, width, height }, options)`             | `text`, `action`, `print`                                                           |
-| `addSignatureField(pdf, { name, page }, options)`                          | `x`, `y`, `width` and `height`, without which nobody sees it, and `label` and `tag` |
+|                                                                           | Options of its own                                                                  |
+| ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `addTextField(pdf, { name, page, x, y, width, height }, options)`         | `multiline`, `password`, `maxLength`, `comb`                                        |
+| `addCheckbox(pdf, { name, page, x, y, width, height }, options)`          | `mark`                                                                              |
+| `addRadioGroup(pdf, { name, options }, options)`                          | `mark`                                                                              |
+| `addDropdown(pdf, { name, options, page, x, y, width, height }, options)` | `editable`                                                                          |
+| `addListBox(pdf, { name, options, page, x, y, width, height }, options)`  | `multiple`                                                                          |
+| `addButton(pdf, { name, page, x, y, width, height }, options)`            | `text`, `action`, `print`                                                           |
+| `addSignatureField(pdf, { name, page }, options)`                         | `x`, `y`, `width` and `height`, without which nobody sees it, and `label` and `tag` |
 
 `addFieldPlace(field, { page, x, y, width, height }, options)` puts a field [at another place as
 well](forms.md#one-field-at-several-places), and gives that place. For a radio group, it needs the `value` of one of the
@@ -538,9 +538,9 @@ signature has:
 
 Guides: [PDF/A](pdf-a.md) and [PDF/UA](accessibility.md#pdfua-check-it)
 
-|                                            | What it does                                                                                     |
-| ------------------------------------------ | ------------------------------------------------------------------------------------------------ |
-| `verifyStandards(pdf, standards, options)` | Add what they ask for, look for what they do not allow, and give those that the document follows |
+|                                               | What it does                                                                                                                  |
+| --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `setTargetStandards(pdf, standards, options)` | Have `savePdf()` add what they ask for, and look for what they do not allow. `pdf.standards` has those that were reached then |
 
 The `standards` are a list of one kind of PDF/A, which is `PDF/A-2a`, `PDF/A-2b`, `PDF/A-2u`, `PDF/A-3a`, `PDF/A-3b` or
 `PDF/A-3u`, and `PDF/UA-1`, or one of the two. The options are `title` and `language`, which `PDF/UA-1` needs.
@@ -583,10 +583,10 @@ for them, and `color` for icons that have none.
 
 For fonts with many looks in one file. Guide: [One file for many looks](drawing.md#one-file-for-many-looks)
 
-|                                         | What it does                                                                                                          |
-| --------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `createStaticFont(file, axes, options)` | Make a font file with one look, as in `loadFont(createStaticFont(file, { wght: 700 }))`. Option: `face` in a TTC file |
-| `readAxes(file, options)`               | What can be changed: a list with `tag`, `name`, `min`, `default` and `max` for each. Option: `face`                   |
+|                                          | What it does                                                                                                            |
+| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `extractStaticFont(file, axes, options)` | Extract one look as a font file, as in `loadFont(extractStaticFont(file, { wght: 700 }))`. Option: `face` in a TTC file |
+| `readAxes(file, options)`                | What can be changed: a list with `tag`, `name`, `min`, `default` and `max` for each. Option: `face`                     |
 
 ## WOFF2 fonts
 

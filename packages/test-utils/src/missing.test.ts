@@ -19,7 +19,7 @@ import {
   addLayer,
   addLineAnnotation,
   addLink,
-  addListField,
+  addListBox,
   addMarkup,
   addNote,
   addPage,
@@ -41,7 +41,6 @@ import {
   createPdf,
   createSigner,
   createStamp,
-  createStaticFont,
   decodeStream,
   drawEllipse,
   drawGroup,
@@ -56,6 +55,7 @@ import {
   drawText,
   extendSignatures,
   extractPages,
+  extractStaticFont,
   fillForm,
   findMissingLetters,
   findText,
@@ -96,10 +96,10 @@ import {
   setFormFonts,
   setInfoEntry,
   setLinkTarget,
+  setTargetStandards,
   setXmpProperties,
   sign,
   type Signer,
-  verifyStandards,
 } from "kradat";
 import { readFileSync } from "node:fs";
 import { deflateSync } from "node:zlib";
@@ -277,10 +277,10 @@ const PARAMETERS: Record<string, Call | readonly Call[]> = {
     addDropdown(pdf, change({ ...field(page), options: ["b"] })),
   "addDropdown(options)": (page, pdf, change) =>
     addDropdown(pdf, { ...field(page), options: ["b"] }, change({})),
-  "addListField(field)": (page, pdf, change) =>
-    addListField(pdf, change({ ...field(page), options: ["b"] })),
-  "addListField(options)": (page, pdf, change) =>
-    addListField(pdf, { ...field(page), options: ["b"] }, change({})),
+  "addListBox(field)": (page, pdf, change) =>
+    addListBox(pdf, change({ ...field(page), options: ["b"] })),
+  "addListBox(options)": (page, pdf, change) =>
+    addListBox(pdf, { ...field(page), options: ["b"] }, change({})),
   "addButton(field)": (page, pdf, change) => addButton(pdf, change(field(page))),
   "addButton(options)": (page, pdf, change) => addButton(pdf, field(page), change({})),
   "addSignatureField(field)": (page, pdf, change) =>
@@ -370,11 +370,13 @@ const PARAMETERS: Record<string, Call | readonly Call[]> = {
 
     return createSigner(change({ key: privateKey, certificates }));
   },
-  "verifyStandards(options)": (_, pdf, change) => verifyStandards(pdf, ["PDF/A-2b"], change({})),
+  "setTargetStandards(options)": (_, pdf, change) =>
+    setTargetStandards(pdf, ["PDF/A-2b"], change({})),
   "drawSvg(svg)": (page, _, change) => drawSvg(page, change({ svg: SVG, ...AT })),
   "drawSvg(options)": (page, _, change) => drawSvg(page, { svg: SVG, ...AT }, change({})),
   "readAxes(options)": (_, _pdf, change) => readAxes(VARIABLE_FONT, change({})),
-  "createStaticFont(options)": (_, _pdf, change) => createStaticFont(VARIABLE_FONT, {}, change({})),
+  "extractStaticFont(options)": (_, _pdf, change) =>
+    extractStaticFont(VARIABLE_FONT, {}, change({})),
 };
 
 /** One for each object that is a part of another one, by the name of its type or else those of its members */
@@ -481,7 +483,7 @@ const ALONE: Record<string, (value: never, page: PdfPage, pdf: PdfDocument) => u
   "addReply(contents)": (contents, page) => addReply(addMarkup(page, BOX), contents),
   "addTag(tag)": tag => addTag(createPdf({ tagged: true }).tags, tag),
   "addTimestamp(timestamp)": (timestamp, _, pdf) => addTimestamp(pdf, timestamp),
-  "createStaticFont(axes)": axes => createStaticFont(VARIABLE_FONT, axes),
+  "extractStaticFont(axes)": axes => extractStaticFont(VARIABLE_FONT, axes),
   "drawPath(path)": (path, page) => drawPath(page, path),
   "extendSignatures(trustedCertificates)": certificates => extendSignatures(SIGNED, certificates),
   "extractPages(pages)": (pages, _, pdf) => extractPages(pdf, pages),
@@ -500,22 +502,22 @@ const ALONE: Record<string, (value: never, page: PdfPage, pdf: PdfDocument) => u
   "redact(areas)": (areas, _, pdf) => redact(pdf, areas),
   "removeAttachment(file)": (file, _, pdf) => removeAttachment(pdf, file),
   "setFormFonts(fonts)": (fonts, _, pdf) => setFormFonts(pdf, fonts),
-  "verifyStandards(standards)": (standards, _, pdf) => verifyStandards(pdf, standards),
+  "setTargetStandards(standards)": (standards, _, pdf) => setTargetStandards(pdf, standards),
 };
 
 /** One object for each class with properties that callers can set */
 const OBJECTS: Record<string, (page: PdfPage, pdf: PdfDocument) => object> = {
   PdfAnnotation: page => addMarkup(page, BOX, { contents: "a", author: "b" }),
   PdfBookmark: (_, pdf) => addBookmark(pdf, "a"),
+  PdfButton: (page, pdf) => addButton(pdf, field(page), { text: "b" }),
   PdfCheckbox: (page, pdf) => addCheckbox(pdf, field(page)),
   PdfDocument: (_, pdf) => pdf,
   PdfDropdown: (page, pdf) => addDropdown(pdf, { ...field(page), options: ["b"] }),
   PdfField: (page, pdf) => addTextField(pdf, field(page), { label: "b" }),
   PdfInfo: (_, pdf) => pdf.info,
   PdfLayer: (_, pdf) => addLayer(pdf, "a"),
-  PdfListField: (page, pdf) => addListField(pdf, { ...field(page), options: ["b"] }),
+  PdfListBox: (page, pdf) => addListBox(pdf, { ...field(page), options: ["b"] }),
   PdfPage: page => page,
-  PdfPushButton: (page, pdf) => addButton(pdf, field(page), { text: "b" }),
   PdfRadioGroup: (page, pdf) =>
     addRadioGroup(pdf, { name: "a", options: [{ page, ...BOX, value: "b" }] }),
   PdfSignatureField: (page, pdf) => addSignatureField(pdf, { name: "a", page }),

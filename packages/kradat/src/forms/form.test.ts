@@ -24,7 +24,7 @@ import {
   getDropdown,
   getField,
   getFields,
-  getListField,
+  getListBox,
   getRadioGroup,
   getTextField,
 } from "./get-fields";
@@ -255,7 +255,7 @@ describe("reading a form", () => {
     expect(readFormValues(pdf)).toEqual({
       ...{ stream: "Long text", name: "Hello", number: "12", unicode: "ก", choice: ["1", "3"] },
     });
-    expect(getListField(pdf, "choice").options).toEqual([
+    expect(getListBox(pdf, "choice").options).toEqual([
       { value: "1", label: "One" },
       { value: "2", label: "Two" },
       { value: "3", label: "3" },

@@ -11,11 +11,11 @@ import {
   addTextField,
   checkSignatures,
   createPdf,
-  createStaticFont,
   decompressWoff2,
   drawImage,
   drawSvg,
   drawText,
+  extractStaticFont,
   fillForm,
   findMissingLetters,
   findText,
@@ -31,9 +31,9 @@ import {
   readText,
   savePdf,
   setFormFonts,
+  setTargetStandards,
   sign,
   unprotectPdf,
-  verifyStandards,
 } from "kradat";
 
 /** @param {(name: string) => Promise<Uint8Array | ArrayBuffer>} load Gives the bytes of a file */
@@ -89,8 +89,8 @@ export async function run(load) {
   const attachment = getAttachment(merged, "bill.xml")?.data ?? new Uint8Array(0);
   const archive = createPdf({ tagged: true });
 
+  setTargetStandards(archive, ["PDF/A-3a", "PDF/UA-1"], { title: "Invoice", language: "en" });
   drawText(addPage(archive), { text: "Invoice", x: 40, y: 40 }, { font });
-  verifyStandards(archive, ["PDF/A-3a", "PDF/UA-1"], { title: "Invoice", language: "en" });
 
   const kept = loadPdf(savePdf(archive)).standards;
   let refused = "";
@@ -101,12 +101,12 @@ export async function run(load) {
   });
 
   drawText(addPage(wrong), { text: "Invoice", x: 40, y: 40 });
-  verifyStandards(wrong, ["PDF/A-3u"]);
+  setTargetStandards(wrong, ["PDF/A-3u"]);
 
   const notKept = loadPdf(savePdf(wrong)).standards;
   // Browsers unpack it with code of Kradat, and the others with their own
   const webFont = decompressWoff2(woff2File);
-  const bold = loadFont(createStaticFont(variableFile, { wght: 900 }));
+  const bold = loadFont(extractStaticFont(variableFile, { wght: 900 }));
   const { width } = drawText(addPage(pdf), { text: "A", x: 40, y: 40 }, { size: 10, font: bold });
   // The types say that this is possible, which is not so for all arrays of bytes
   const blob = new Blob([file, signed, attachment, check.signedFile]);

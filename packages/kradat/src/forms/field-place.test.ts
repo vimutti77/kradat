@@ -19,13 +19,13 @@ import {
   addButton,
   addCheckbox,
   addDropdown,
-  addListField,
+  addListBox,
   addRadioGroup,
   addSignatureField,
   addTextField,
 } from "./add-field";
 import type { FieldPlace, PdfField } from "./field";
-import { setFieldLook } from "./field-look";
+import { setFieldStamp } from "./field-look";
 import { addFieldPlace } from "./field-place";
 import { fillForm, readFormValues } from "./fill-form";
 import {
@@ -135,10 +135,7 @@ describe("another place for a field", () => {
     const options = ["a", { value: "b", label: "Bangkok" }];
 
     addFieldPlace(addDropdown(pdf, { name: "city", ...BOX, page, options }, { value: "b" }), place);
-    addFieldPlace(
-      addListField(pdf, { name: "list", ...BOX, page, options }, { value: "a" }),
-      place,
-    );
+    addFieldPlace(addListBox(pdf, { name: "list", ...BOX, page, options }, { value: "a" }), place);
     addFieldPlace(addCheckbox(pdf, { name: "agree", ...BOX, page }, { value: true }), place);
     addFieldPlace(addCheckbox(pdf, { name: "news", ...BOX, page }), place);
     addFieldPlace(
@@ -209,7 +206,7 @@ describe("another place for a field", () => {
     const picture = createStamp(pdf, { width: 10, height: 10 });
 
     drawRectangle(picture, { x: 0, y: 0, width: 5, height: 5 }, { fill: "#f00" });
-    setFieldLook(button, picture);
+    setFieldStamp(button, picture);
     addFieldPlace(button, { ...BOX, page: turned });
 
     const again = getButton(reload(pdf), "logo");
@@ -228,7 +225,7 @@ describe("another place for a field", () => {
     // The other way round, the drawing of the first place is a turned one
     const other = addButton(pdf, { name: "other", ...BOX, page: turned });
 
-    setFieldLook(other, picture);
+    setFieldStamp(other, picture);
 
     const { dict } = addFieldPlace(other, { ...BOX, page });
     const [, a, b, c, d] =

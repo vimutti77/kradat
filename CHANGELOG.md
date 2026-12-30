@@ -7,7 +7,7 @@ still change, and this says what you have to change then.
 
 `kradat` has everything now, also signatures, PDF/A and PDF/UA, SVG files, variable fonts and WOFF2. Only the plugins are
 packages of their own. So there is one thing to install, and `k.` shows all functions. Apps do not get larger: bundlers
-leave out what they do not use. Without a bundler, browsers load all of it, which is 354 KB with gzip now.
+leave out what they do not use. Without a bundler, browsers load all of it, which is 355 KB with gzip now.
 
 ### What you have to change
 
@@ -15,17 +15,44 @@ leave out what they do not use. Without a bundler, browsers load all of it, whic
   new versions of them. Import from `kradat` what you have from them. With `import * as k from "kradat"`,
   they are `k.sign`, `k.drawSvg` and so on:
 
-  | Before                                                      | Now                                         |
-  | ----------------------------------------------------------- | ------------------------------------------- |
-  | `import { readP12, sign } from "@kradat/sign"`              | `import { loadP12, sign } from "kradat"`    |
-  | `import { verifyStandards } from "@kradat/standards"`       | `import { verifyStandards } from "kradat"`  |
-  | `import { drawSvg } from "@kradat/svg"`                     | `import { drawSvg } from "kradat"`          |
-  | `import { createStaticFont } from "@kradat/variable-fonts"` | `import { createStaticFont } from "kradat"` |
-  | `import { readWoff2 } from "@kradat/woff2"`                 | `import { decompressWoff2 } from "kradat"`  |
+  | Before                                                      | Now                                           |
+  | ----------------------------------------------------------- | --------------------------------------------- |
+  | `import { readP12, sign } from "@kradat/sign"`              | `import { loadP12, sign } from "kradat"`      |
+  | `import { verifyStandards } from "@kradat/standards"`       | `import { setTargetStandards } from "kradat"` |
+  | `import { drawSvg } from "@kradat/svg"`                     | `import { drawSvg } from "kradat"`            |
+  | `import { createStaticFont } from "@kradat/variable-fonts"` | `import { extractStaticFont } from "kradat"`  |
+  | `import { readWoff2 } from "@kradat/woff2"`                 | `import { decompressWoff2 } from "kradat"`    |
 
-- Three functions have a new name: `readWoff2()` is `decompressWoff2()`, because it gives another font file, `readP12()` is
-  `loadP12()`, because it gives something that signs, and `readXmpProperties()` is `getXmpProperties()`, because there is
-  `setXmpProperties()`. All others are called as before.
+- Some functions have a new name, which says better what they give. All others are called as before, except for
+  `verifyStandards()`:
+
+  | Before                             | Now                            | Why                                                                             |
+  | ---------------------------------- | ------------------------------ | ------------------------------------------------------------------------------- |
+  | `readWoff2()`                      | `decompressWoff2()`            | It gives another font file                                                      |
+  | `createStaticFont()`               | `extractStaticFont()`          | It gives a font file too, with a part of what was in the first                  |
+  | `readP12()`                        | `loadP12()`                    | It gives something that signs                                                   |
+  | `readXmpProperties()`              | `getXmpProperties()`           | There is `setXmpProperties()`                                                   |
+  | `setFieldLook()`                   | `setFieldStamp()`              | It shows a stamp. `setFieldStyle()` is for the text                             |
+  | `addListField()`, `getListField()` | `addListBox()`, `getListBox()` | That is what others call it. The types are `PdfListBox` and `AddListBoxOptions` |
+  | The type `PdfPushButton`           | `PdfButton`                    | It is what `getButton()` gives                                                  |
+
+- `verifyStandards()` is `setTargetStandards()`, which you can call at any time, and not only when everything is drawn.
+  `savePdf()` does the rest, and `pdf.standards` tells after that which standards the document follows:
+
+  ```ts
+  // Before
+  const passed = verifyStandards(pdf, ["PDF/A-3u"]);
+  const bytes = savePdf(pdf);
+
+  // Now
+  setTargetStandards(pdf, ["PDF/A-3u"]);
+
+  const bytes = savePdf(pdf);
+  const passed = pdf.standards;
+  ```
+
+  A standard that the document does not follow yet stays the target. It was forgotten before, until the next call.
+
 - `kradat/internal` is gone. It was only for these packages.
 
 ## 0.2.0

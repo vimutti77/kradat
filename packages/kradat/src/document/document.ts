@@ -164,10 +164,11 @@ export class PdfDocument {
   }
 
   /**
-   * The standards that the document says it follows, such as `PDF/A-3u`. For a file that you have
+   * The standards that the file says it follows, such as `PDF/A-3u`. For a file that you have
    * opened, that does not mean that it is true.
    *
-   * `verifyStandards()` makes documents that follow them.
+   * `setTargetStandards()` makes documents that follow them. After `savePdf()`, this has those that the
+   * document has reached.
    */
   get standards(): string[] {
     return claimedStandards(this.info);

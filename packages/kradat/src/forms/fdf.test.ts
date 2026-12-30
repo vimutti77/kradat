@@ -11,7 +11,7 @@ import {
   addButton,
   addCheckbox,
   addDropdown,
-  addListField,
+  addListBox,
   addRadioGroup,
   addSignatureField,
   addTextField,
@@ -109,7 +109,7 @@ describe("reading FDF", () => {
     addCheckbox(pdf, { name: "off", ...field }, { value: true });
     addDropdown(pdf, { name: "dropdown", ...field, options });
     addDropdown(pdf, { name: "none", ...field, options }, { value: "a" });
-    addListField(pdf, { name: "list", ...field, options }, { multiple: true });
+    addListBox(pdf, { name: "list", ...field, options }, { multiple: true });
     addRadioGroup(pdf, { name: "radio", options: radio });
     addRadioGroup(pdf, { name: "open", options: radio }, { value: "a" });
     addButton(pdf, { name: "send", ...field }, { text: "Send" });
@@ -147,7 +147,7 @@ describe("reading FDF", () => {
     ];
 
     addDropdown(pdf, { name: "dropdown", ...field, options }, { value: "a" });
-    addListField(pdf, { name: "list", ...field, options }, { value: "a" });
+    addListBox(pdf, { name: "list", ...field, options }, { value: "a" });
     addDropdown(pdf, { name: "switch", ...field, options: ["On", "Off"] });
     addDropdown(pdf, { name: "typed", ...field, options: ["On"] }, { editable: true });
     addRadioGroup(pdf, {

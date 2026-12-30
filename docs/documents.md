@@ -251,7 +251,7 @@ Look at the result before you send it to somebody, and think of these:
 - An area that cannot be, such as with `NaN` as its `x`, is always an error, also in production, and nothing is removed.
   Otherwise a name could stay in a file that you send away.
 - In documents with [tags](accessibility.md), the words for a picture are gone if a part of it is, because they can tell
-  what was there. [`verifyStandards()`](accessibility.md#pdfua-check-it) says which pictures have none.
+  what was there. [`setTargetStandards()`](accessibility.md#pdfua-check-it) finds pictures that have none.
 
 The file has to be written anew after that, because the original would still be in it: `pdf.canSaveIncrementally` is
 `false`, and earlier signatures end.
@@ -359,10 +359,10 @@ you save the files of other people.
 
 ## Documents that follow standards
 
-`verifyStandards(pdf, ["PDF/A-3u"])` makes documents for archives, and `PDF/UA-1` is for those that
+`setTargetStandards(pdf, ["PDF/A-3u"])` makes documents for archives, and `PDF/UA-1` is for those that
 everyone can read. The guides for [PDF/A](pdf-a.md) and [screen readers](accessibility.md#pdfua-check-it) say what they
 need. `pdf.standards` is what a file says that it follows. If you
-[change such a file](pdf-a.md#files-that-you-have), check it again.
+[change such a file](pdf-a.md#files-that-you-have), have it checked again.
 
 ## Errors
 

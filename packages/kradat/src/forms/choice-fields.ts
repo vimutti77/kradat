@@ -117,7 +117,7 @@ export class PdfDropdown extends ChoiceField {
 }
 
 /** A field that shows its options as a list, to choose one or several. */
-export class PdfListField extends ChoiceField {
+export class PdfListBox extends ChoiceField {
   readonly type = "list";
 
   /** The values of the options that are chosen. */
