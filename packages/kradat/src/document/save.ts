@@ -5,21 +5,21 @@ import type { PdfDocument } from "./document";
 
 export interface SavePdfOptions {
   /**
-   * Write the changes behind the original file, which stays as it is. That is fast, and
-   * leaves what somebody has signed as it is. Without it, everything is written anew, and what nothing
-   * refers to is left out.
+   * Add the changes at the end of the original file, which stays as it is. This is fast, and keeps
+   * signatures valid. With `false`, Kradat writes a new file, and leaves out everything that the
+   * document no longer uses.
    *
    * Defaults to true for documents with a signature, and to false for others.
    */
   incremental?: boolean;
   /**
-   * Pack objects together, for much smaller files. PDF 1.4 needs false. Defaults to true, and to
-   * false for a file that says it is PDF/A-1, which does not allow it
+   * Pack objects together, which makes the file much smaller. PDF 1.4 needs false. Defaults to
+   * true, and to false for a file that declares PDF/A-1, which does not allow it
    */
   objectStreams?: boolean;
 }
 
-/** The document as a file. */
+/** Get the document as the bytes of a file */
 export function savePdf(pdf: PdfDocument, options: SavePdfOptions = {}): Uint8Array<ArrayBuffer> {
   options = optionsOf(options, pdf.context);
 

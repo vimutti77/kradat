@@ -309,10 +309,10 @@ function isAsBefore(widget: PdfDict, node: FieldNode | undefined): boolean {
 export const formOf = (context: DocumentContext): Form => (context.form ??= new Form(context));
 
 /**
- * Set fonts for letters that the font of a field does not have. Do it before you fill in a form with
- * Thai, for example, whose fields are for Latin letters only.
+ * Set fonts for letters that the font of a field does not have. Call this before you fill in a
+ * form, for example with Thai text if its fields only have Latin letters.
  *
- * @param fonts In the order to try them
+ * @param fonts The fonts, in the order that Kradat tries them
  */
 export function setFormFonts(pdf: PdfDocument, fonts: readonly FontChoice[]): void {
   const { context } = pdf;

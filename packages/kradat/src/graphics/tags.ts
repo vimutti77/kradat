@@ -24,8 +24,8 @@ import type { Pending } from "./context";
 import { type Box, boxAround, boxFromArray, boxToArray, Matrix } from "./matrix";
 
 /**
- * The names are those of PDF files (14.8.4). `Lbl` is what stands in front of an item of a list, and
- * `TOC` is a table of contents.
+ * The names of tags are those of PDF files (14.8.4). `Lbl` is the bullet or number in front of an
+ * item of a list, and `TOC` is a table of contents.
  */
 export type TagName =
   | "Sect"
@@ -59,7 +59,7 @@ export type TagName =
   | "Link"
   | "Code";
 
-/** What is in front of the items of a list (Table 347) */
+/** The bullets or numbers in front of the items of a list (Table 347) */
 export type ListNumbering =
   | "None"
   | "Disc"
@@ -71,38 +71,39 @@ export type ListNumbering =
   | "UpperAlpha"
   | "LowerAlpha";
 
-/** A tag with more than its name. */
+/** A tag with more settings than its name */
 export interface TagDetails {
-  /** What it is, such as `H1` for a title */
+  /** The name of the tag, such as `H1` for a heading */
   name: TagName;
-  /** Such as `th`. Defaults to the one of the document */
+  /** The language of the text, such as `th`. Defaults to the one of the document */
   language?: string;
-  /** For `L`: what is in front of its items. Defaults to `Disc` */
+  /** For `L`: the bullets or numbers of its items. Defaults to `Disc` */
   numbering?: ListNumbering;
-  /** For `TH`: what it is the title of. Defaults to `Column` */
+  /** For `TH`: whether it is the header of a column, a row, or both. Defaults to `Column` */
   scope?: "Column" | "Row" | "Both";
-  /** For `TH` and `TD`: how many columns they take. Defaults to 1 */
+  /** For `TH` and `TD`: the number of columns that the cell covers. Defaults to 1 */
   colSpan?: number;
-  /** For `TH` and `TD`: how many rows they take. Defaults to 1 */
+  /** For `TH` and `TD`: the number of rows that the cell covers. Defaults to 1 */
   rowSpan?: number;
 }
 
 /**
- * What a drawing is. An `Artifact` is something that screen readers leave out, such as a line or
- * the number of the page. Use a `PdfTag` for what is drawn in several parts, or on several pages.
+ * The tag of a drawing. Screen readers skip an `Artifact`, such as a line or a page number. To draw
+ * one thing in several parts, or on several pages, use a `PdfTag`.
  */
 export type Tag = TagName | "Artifact" | TagDetails | PdfTag;
 
 export interface TaggedOptions {
   /**
-   * What it is for screen readers. Without it, a text is a paragraph, and a picture is one that has to have an `alt`. Lines
-   * and areas are decoration. Only documents with tags have that
+   * The tag for screen readers. Without it, a text is a paragraph, and a picture needs an `alt`.
+   * Lines and areas are decoration. Only documents with tags have this option
    */
   tag?: Tag;
   /**
-   * What a picture shows, in words. With an empty text, it is decoration, which screen readers leave
-   * out. Without it, they only say that there is a picture, and the document cannot be PDF/UA, for
-   * which every picture needs one of the two. Lines and areas are decoration without it
+   * The alternative text: a description of the picture for screen readers. An empty text means that
+   * the picture is decoration, and screen readers skip it. Without it, they only say that there is
+   * a picture, and the document cannot be PDF/UA, which requires an `alt` for every picture. Lines
+   * and areas do not need one, because they are decoration
    */
   alt?: string;
 }
@@ -210,7 +211,7 @@ const TABLE_PARTS = new Set(["TD", "TH", "TR", "THead", "TBody", "TFoot"]);
 /** Why an element goes: its page is gone, or what it had there, or only its annotation */
 type Reason = "page" | "part" | "annotation";
 
-/** A part of the structure of a document. */
+/** A tag of a document, which can contain other tags */
 export class PdfTag {
   /** What an item says, without its label (14.8.4.3.3), or where one of a table of contents leads to */
   private lazyBody: PdfTag | undefined;
@@ -219,11 +220,11 @@ export class PdfTag {
   constructor(
     /** @internal */
     readonly tree: TagTree,
-    /** The object of the tag, for what the functions do not cover */
+    /** The raw object of the tag, for everything that the functions do not cover */
     readonly dict: PdfDict,
-    /** The reference to its object */
+    /** The reference to the raw object */
     readonly ref: PdfRef,
-    /** Undefined for the document itself */
+    /** The name of the tag. Undefined for the document itself */
     readonly name?: TagName,
   ) {}
 
@@ -375,11 +376,11 @@ export class PdfTag {
 }
 
 /**
- * Add a tag inside of another one, behind those that it has. In a list, a row or a table of contents,
- * everything else gets an item or a cell of its own. In production, a tag that does not exist gives the
- * one that it should be in.
+ * Add a tag inside another one, after the tags that it already contains. In a list, a row or a
+ * table of contents, tags that do not belong there get their own item or cell. In production, a tag
+ * that does not exist is left out, and you get the tag that it would be in.
  *
- * @param tag Its name, or an object with the name and more about it
+ * @param tag The name of the tag, or an object with the name and other settings
  */
 export function addTag(parent: PdfTag, tag: TagName | TagDetails): PdfTag {
   const options = typeof tag === "string" ? { name: tag } : optionsOf(tag, parent.tree.context);

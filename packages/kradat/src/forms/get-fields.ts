@@ -14,7 +14,7 @@ type Kind<T extends AnyField> = abstract new (...args: never[]) => T;
 /** More are too many for a message */
 const MAX_NAMES = 20;
 
-/** All fields of the form, in the order of the file. */
+/** Get all fields of the form, in the order of the file */
 export function getFields(pdf: PdfDocument): AnyField[] {
   const form = formOf(pdf.context);
 
@@ -22,7 +22,7 @@ export function getFields(pdf: PdfDocument): AnyField[] {
 }
 
 /**
- * The field with a name, or undefined.
+ * Get the field with this name, or undefined.
  *
  * @param name The full name, with a dot between its parts, such as `address.city`
  */
@@ -34,7 +34,8 @@ export function getField(pdf: PdfDocument, name: string): AnyField | undefined {
 }
 
 /**
- * The text field with a name. Like the functions for other kinds, it throws if there is none.
+ * Get the text field with this name. Throws an error if there is none, like the functions for the
+ * other types.
  *
  * @param name The full name, such as `address.city`
  */
@@ -42,7 +43,7 @@ export const getTextField = (pdf: PdfDocument, name: string): PdfTextField =>
   need(pdf, name, "text", PdfTextField);
 
 /**
- * The check box with a name. An error if there is none.
+ * Get the checkbox with this name. Throws an error if there is none.
  *
  * @param name The full name, such as `address.city`
  */
@@ -50,7 +51,7 @@ export const getCheckbox = (pdf: PdfDocument, name: string): PdfCheckbox =>
   need(pdf, name, "checkbox", PdfCheckbox);
 
 /**
- * The radio buttons with a name. An error if there are none.
+ * Get the radio group with this name. Throws an error if there is none.
  *
  * @param name The full name, such as `address.city`
  */
@@ -58,7 +59,7 @@ export const getRadioGroup = (pdf: PdfDocument, name: string): PdfRadioGroup =>
   need(pdf, name, "radio", PdfRadioGroup);
 
 /**
- * The dropdown with a name. An error if there is none.
+ * Get the dropdown with this name. Throws an error if there is none.
  *
  * @param name The full name, such as `address.city`
  */
@@ -66,7 +67,7 @@ export const getDropdown = (pdf: PdfDocument, name: string): PdfDropdown =>
   need(pdf, name, "dropdown", PdfDropdown);
 
 /**
- * The list with a name. An error if there is none.
+ * Get the list box with this name. Throws an error if there is none.
  *
  * @param name The full name, such as `address.city`
  */
@@ -74,7 +75,7 @@ export const getListBox = (pdf: PdfDocument, name: string): PdfListBox =>
   need(pdf, name, "list", PdfListBox);
 
 /**
- * The button with a name. An error if there is none.
+ * Get the button with this name. Throws an error if there is none.
  *
  * @param name The full name, such as `address.city`
  */
@@ -82,7 +83,7 @@ export const getButton = (pdf: PdfDocument, name: string): PdfButton =>
   need(pdf, name, "button", PdfButton);
 
 /**
- * The field for a signature with a name. An error if there is none.
+ * Get the signature field with this name. Throws an error if there is none.
  *
  * @param name The full name, such as `address.city`
  */

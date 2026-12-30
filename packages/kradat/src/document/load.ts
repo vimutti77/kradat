@@ -8,18 +8,18 @@ import { PdfDocument } from "./document";
 import { nameNumberedPages } from "./numbered-pages";
 
 export interface LoadPdfOptions extends Omit<CreatePdfOptions, "tagged"> {
-  /** The user or the owner password. A file that needs one does not open without it */
+  /** The user password or the owner password. A protected file does not open without it */
   password?: string;
 }
 
 /**
  * Open a document.
  *
- * Throws a `PdfError` with the code `password` if it needs one, or another one than was given,
- * and with `invalid-file` if the file is not a PDF.
+ * Throws a `PdfError` with the code `password` if the file needs a password, or if the password is
+ * wrong. The code is `invalid-file` if the file is not a PDF.
  *
- * @param file The bytes of a PDF file. Most of it is only read when it is needed, so do not change them while you use
- *   the document
+ * @param file The bytes of a PDF file. Kradat reads most of them only when it needs them, so do not
+ * change them while you use the document
  */
 export function loadPdf(file: Uint8Array | ArrayBuffer, options: LoadPdfOptions = {}): PdfDocument {
   options = optionsOf(options, reporterOf(options));

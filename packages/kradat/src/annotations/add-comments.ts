@@ -51,45 +51,50 @@ export interface AddMarkupOptions extends AnnotationOptions {
   color?: Color;
 }
 
-/** The text of a note, and where to put its sign. */
+/** The text of a note, and where to put its icon */
 export interface PlacedNote extends Point {
-  /** The text that viewers show for it */
+  /** The text that viewers show for the note */
   contents: string;
 }
 
 export interface AddNoteOptions extends Omit<AnnotationOptions, "contents"> {
-  /** The color of the sign. Defaults to yellow */
+  /** The color of the icon. Defaults to yellow */
   color?: Color;
 }
 
 export interface AddTextBoxAnnotationOptions
   extends Omit<AnnotationOptions, "contents">, TextOptions {
-  /** In points. Defaults to what the text needs, also if it gets other `contents` before the document is saved */
+  /**
+   * The width in points. Defaults to what the text needs, even if you change the `contents` before
+   * you save the document
+   */
   width?: number;
-  /** In points. Defaults to what the text needs, as for `width` */
+  /** The height in points. Defaults to what the text needs, as for `width` */
   height?: number;
-  /** Space between the text and the edge, in points. Defaults to 4 */
+  /** The space between the text and the border, in points. Defaults to 4 */
   padding?: number;
-  /** The color of the area. Without it, people see the page behind the text */
+  /** The color of the area. Without it, the area is transparent */
   fill?: Color;
-  /** The color of the edge. Without it, there is none */
+  /** The color of the border. Without it, there is no border */
   stroke?: Color;
-  /** How wide the edge is, in points. Defaults to 1 */
+  /** The width of the border, in points. Defaults to 1 */
   strokeWidth?: number;
 }
 
-/** A file, and where to put the sign for it. */
+/** A file, and where to put its icon */
 export interface PlacedFile extends NamedFile, Point {}
 
 export interface AddFileAnnotationOptions extends AnnotationOptions, AddAttachmentOptions {
-  /** The text that viewers show for it. Defaults to the `description`, or the name of the file */
+  /**
+   * The text that viewers show for the file. Defaults to the `description`, or the name of the file
+   */
   contents?: string;
   /** The color of the paper clip. Defaults to dark gray */
   color?: Color;
 }
 
 export interface AddReplyOptions {
-  /** Who wrote the answer. Without it, nobody is named */
+  /** The author of the reply. Without it, there is no name */
   author?: string;
 }
 
@@ -104,7 +109,7 @@ const CLIP =
 /**
  * Highlight, underline or cross out text.
  *
- * @param area What `findText()` gives, or a box
+ * @param area A match of `findText()`, or a box
  */
 export function addMarkup(
   page: PdfPage,
@@ -142,7 +147,7 @@ export function addMarkup(
   );
 }
 
-/** Put a small sign on the page that shows a text when someone points to it. */
+/** Add a note to a page: an icon that shows a text when people point to it. */
 export function addNote(
   page: PdfPage,
   note: PlacedNote,
@@ -174,7 +179,7 @@ export function addNote(
   );
 }
 
-/** Put text on the page that people can move and change, unlike that of `drawText()`. */
+/** Add a text box to a page. People can move and change it, unlike the text of `drawText()`. */
 export function addTextBoxAnnotation(
   page: PdfPage,
   text: PlacedText,
@@ -289,7 +294,7 @@ export function addTextBoxAnnotation(
   return annotation;
 }
 
-/** Put a stamp on the page that people can move and remove, unlike with `drawStamp()`. */
+/** Add a stamp to a page. People can move and remove it, unlike a stamp of `drawStamp()`. */
 export function addStampAnnotation(
   page: PdfPage,
   stamp: PlacedStamp,
@@ -318,7 +323,7 @@ export function addStampAnnotation(
   );
 }
 
-/** Put a paper clip on the page with a file, which people can open and save. */
+/** Add a file to a page. It appears as a paper clip, and people can open and save the file. */
 export function addFileAnnotation(
   page: PdfPage,
   file: PlacedFile,
@@ -349,11 +354,11 @@ export function addFileAnnotation(
 }
 
 /**
- * Answer a comment. Viewers list the answers with it, and show nothing of them on the page. If the
- * comment belongs together with another one, such as a line through a text with the text that takes
- * its place, the answer can be for the other one, which viewers look at.
+ * Reply to a comment. Viewers list the replies with the comment, and show nothing on the page. If
+ * the comment belongs to another one, the reply can go to that one, because viewers look there. An
+ * example is a line through a text that belongs to the new text.
  *
- * @param contents The text of the answer
+ * @param contents The text of the reply
  */
 export function addReply(
   comment: PdfAnnotation,

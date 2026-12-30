@@ -17,11 +17,11 @@ import { shapeOf } from "./shapes";
 import { textBoxOf } from "./text-box";
 
 /**
- * Make what an annotation looks like a part of the page, and remove it with its answers, and with its
- * file if it has one. Gives false, and changes nothing, if nobody can say how it looks, or if it is not on
- * the page anymore.
+ * Turn an annotation into page content, and remove it with its replies and its file. Returns false,
+ * and changes nothing, if Kradat cannot know how the annotation looks, or if it is not on the page
+ * anymore.
  *
- * @param annotation One of this page, such as from `getAnnotations()`
+ * @param annotation An annotation of this page, such as from `getAnnotations()`
  */
 export function flattenAnnotation(page: PdfPage, annotation: PdfAnnotation): boolean {
   const isDrawn = isOnPage(page, annotation) && draw(annotation);
@@ -34,10 +34,12 @@ export function flattenAnnotation(page: PdfPage, annotation: PdfAnnotation): boo
 }
 
 /**
- * Make what the annotations of a page look like a part of it, so that nobody can change them. Links and
- * files stay, because nobody could open them after that. The result has what else is left, because the
- * file does not say how it looks, and Kradat cannot draw it as viewers do: such as a note, or a text box
- * with letters that no font of the file has. Answers go or stay with their comment.
+ * Turn the annotations of a page into page content, so that nobody can change them. Links and files
+ * stay, because nobody could open them after that.
+ *
+ * Returns the other annotations that are left. For these, the file does not say how they look, and
+ * Kradat cannot draw them as viewers do. Examples are a note without an icon, or a text box with
+ * letters that no font of the file has. Replies are removed with their comment, or stay with it.
  */
 export function flattenAnnotations(page: PdfPage): AnyAnnotation[] {
   const annotations = getAnnotations(page).filter(({ type, file }) => type !== "Link" && !file);

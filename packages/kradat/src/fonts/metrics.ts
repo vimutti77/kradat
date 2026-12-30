@@ -1,14 +1,14 @@
-/** Measures of a whole font, in thousandths of the font size. */
+/** The metrics of a font, in thousandths of the font size */
 export interface FontMetrics {
-  /** How far letters such as "h" reach above the baseline */
+  /** The ascender: how far letters such as "h" reach above the baseline */
   readonly ascent: number;
-  /** How far letters such as "g" reach below the baseline: a negative number */
+  /** The descender: how far letters such as "g" reach below the baseline, as a negative number */
   readonly descent: number;
-  /** Extra space between two lines */
+  /** The extra space between two lines */
   readonly lineGap: number;
-  /** How high capital letters such as "H" are */
+  /** The height of capital letters such as "H" */
   readonly capHeight: number;
-  /** How high small letters such as "x" are */
+  /** The height of small letters such as "x" */
   readonly xHeight: number;
 }
 

@@ -38,84 +38,94 @@ import { digest } from "./web-crypto";
 
 export interface CheckSignaturesOptions extends Pick<LoadPdfOptions, "password"> {
   /**
-   * Certificates of those that you trust: authorities that find out who somebody is before they
-   * issue a certificate, or people that you know. Without it, nobody is trusted: `isTrusted` is false then, but
-   * `isIntact` still says whether the file was changed
+   * The certificates that you trust: authorities that check who somebody is before they issue a
+   * certificate, or people that you know. Without it, `isTrusted` is always false. `isIntact` still
+   * says whether the file was changed
    */
   trustedCertificates?: readonly Certificate[];
   /**
-   * When certificates have to be valid, if no server has confirmed the date. Defaults to now,
-   * because signers can say any date
+   * The date when certificates have to be valid, if no server has confirmed the date of the
+   * signature. Defaults to now, because signers can use any date
    */
   date?: Date;
   /**
-   * How to find out if somebody has revoked a certificate, for example after its key was stolen. If
-   * nobody knows, it cannot be trusted:
+   * How to find out whether a certificate was revoked, for example after its key was stolen. If
+   * there is no information, the certificate is not trusted:
    *
-   * - `online` asks the authorities about what the file does not say. Only those are asked that
-   *   `trustedCertificates` has, or vouches for
-   * - `offline` only looks into the file
-   * - `false` does not look for it at all. That is for certificates of a company that nobody can be
-   *   asked about
+   * - `online` looks in the file, and asks the authorities about the rest. Kradat only asks
+   *   authorities that are in `trustedCertificates`, or that one of these has confirmed
+   * - `offline` only looks in the file
+   * - `false` does not check this at all. Use it for certificates of a company that has no server
+   *   to ask
    *
    * Defaults to `offline`
    */
   checkRevocation?: "online" | "offline" | false;
   /**
-   * How to send requests to authorities with `online`, for example over a server of yours: a page in
-   * a browser cannot reach most of them. Defaults to `fetch()`
+   * Sends the requests to the authorities with `online`, for example through your own server,
+   * because web pages cannot reach most authorities. Defaults to `fetch()`
    */
   fetch?: SendRequest;
 }
 
-/** What signatures and timestamps have in common. */
+/** The properties that signatures and timestamps have in common */
 export interface TimestampCheck {
-  /** Whether nothing is wrong. This does not say if the certificate can be trusted */
+  /**
+   * Whether the signature has no `problems`. This does not mean that the certificate can be trusted
+   */
   readonly isIntact: boolean;
   /**
-   * Whether nothing is wrong, somebody that you trust says whose certificate it is, and nobody has
-   * revoked it. With `checkRevocation` you say how to find out the last one
+   * Whether the signature has no `problems`, and its certificate is confirmed by one that you
+   * trust, and not revoked. `checkRevocation` sets how Kradat finds out about revoked certificates
    */
   readonly isTrusted: boolean;
-  /** Why the certificate cannot be trusted. Without the option `trustedCertificates`, it is always `unknown` */
+  /**
+   * Why the certificate cannot be trusted. Without the option `trustedCertificates`, this is always
+   * `unknown`
+   */
   readonly trustProblem?: TrustProblem;
   /**
-   * What the authorities say about the certificate, and about those that vouch for it. It is
-   * `unknown` if they were not asked, or did not answer, and for certificates that are in `trustedCertificates`
-   * themselves
+   * Whether the certificate, or one above it, was revoked, according to the authorities. It is
+   * `unknown` if Kradat did not ask them, or if they did not answer. It is also `unknown` for
+   * certificates that are in `trustedCertificates` themselves
    */
   readonly revocation: Revocation;
-  /** What is wrong, if anything is */
+  /** The problems of the signature. Empty if there are none */
   readonly problems: readonly SignatureProblem[];
   /**
-   * Whose key it was made with. Anyone can make a certificate with any name, so do not rely on that
-   * before `isTrusted` says so
+   * The certificate of the signer. Anyone can make a certificate with any name, so do not rely on
+   * the name unless `isTrusted` is true
    */
   readonly certificate?: Certificate;
-  /** All certificates that came with it, its own first */
+  /** All certificates in the signature. The certificate of the signer comes first */
   readonly certificates: readonly Certificate[];
-  /** When it was made. For a signature, that is only what the computer of the signer said */
+  /**
+   * The date of the signature. For a signature by a person, this is only the date of their computer
+   */
   readonly date?: Date;
 }
 
 export interface SignatureCheck extends TimestampCheck {
-  /** `timestamp` is not from a person, but from a server that confirms the date of the document */
+  /**
+   * `signature`, or `timestamp` if it is not from a person, but from a server that confirms the
+   * date of the document
+   */
   readonly type: "signature" | "timestamp";
-  /** The name of the field that it is in */
+  /** The name of the signature field */
   readonly field: string;
-  /** The date that a server has confirmed for the signature */
+  /** The timestamp of a server, which confirms the date of the signature */
   readonly timestamp?: TimestampCheck;
-  /** Why it was signed, as the signer says */
+  /** The reason for signing, according to the signer */
   readonly reason?: string;
-  /** Where it was signed, as the signer says */
+  /** The place of signing, according to the signer */
   readonly location?: string;
-  /** How to reach the signer, as the signer says */
+  /** How to contact the signer, according to the signer */
   readonly contact?: string;
-  /** Which later changes the signature allows, if it says so */
+  /** The later changes that the signature allows, if the signer set them */
   readonly allowedChanges?: AllowedChanges;
-  /** What was changed after it. Other signatures are changes as well */
+  /** The changes after this signature, including other signatures */
   readonly laterChanges: readonly LaterChange[];
-  /** The file as it was signed, without what was added to it later */
+  /** The file as it was when it was signed, without later changes */
   readonly signedFile: Uint8Array<ArrayBuffer>;
 }
 
@@ -145,8 +155,8 @@ interface Signed {
 }
 
 /**
- * Check all signatures of a file, the oldest one first. That needs the file as it is: a document
- * that was opened has to be saved first, incrementally.
+ * Check all signatures of a file, the oldest one first. This needs the bytes of the file. If you
+ * have opened the document, save it first with `incremental: true`.
  *
  * @param file The bytes of the file
  */

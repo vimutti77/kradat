@@ -1,4 +1,4 @@
-/** Colors that go over into others (ISO 32000-1, 8.7.4.5). */
+/** The type of a gradient (ISO 32000-1, 8.7.4.5) */
 
 import { PdfError, type Reporter, reportValue, wordOf, type Words } from "../syntax/errors";
 import { optionsOf } from "../syntax/options";
@@ -9,7 +9,7 @@ import { ContentWriter, roundMatrix } from "./content";
 import { type Box, boxToArray, Matrix, type Point } from "./matrix";
 import { opacityOf } from "./values";
 
-/** A color of a gradient, or more about it */
+/** A color of a gradient, or a color with its position and opacity */
 export type GradientStop =
   | Color
   | {
@@ -20,30 +20,37 @@ export type GradientStop =
       opacity?: number;
     };
 
-/** Colors along a line, as in CSS */
+/** A gradient along a line, as in CSS */
 export interface LinearGradient {
   /** The colors, from the start to the end */
   linear: readonly GradientStop[];
-  /** Where it goes to, in degrees clockwise: 0 is up, 90 to the right. Defaults to 180, which is down */
+  /**
+   * The direction in degrees, clockwise: 0 is up, and 90 is to the right. Defaults to 180, which is
+   * down
+   */
   angle?: number;
   radial?: never;
 }
 
-/** Colors from the middle outwards */
+/** A gradient from the center outwards */
 export interface RadialGradient {
-  /** The colors, from the middle to the outside */
+  /** The colors, from the center to the outside */
   radial: readonly GradientStop[];
   /**
-   * Where the last color is. With `sides`, the corners have it too. With `corners`, a rectangle has it
-   * only there, as in CSS, and a circle does not get to it. Defaults to `sides`
+   * The place where the last color is reached. With `sides`, the corners have the last color too.
+   * With `corners`, a rectangle only has it in the corners, as in CSS, and a circle never reaches
+   * it. Defaults to `sides`
    */
   to?: "sides" | "corners";
-  /** Where the first color is: an `x` and a `y` from -1 for the left or the top to 1. Defaults to the middle, which is 0 */
+  /**
+   * The place of the first color: an `x` and a `y`, from -1 for the left or the top to 1 for the
+   * right or the bottom. Defaults to the center, which is 0
+   */
   focus?: Point;
   linear?: never;
 }
 
-/** Colors that go over into others, along a line or from the middle outwards */
+/** A gradient: colors that change gradually, along a line or from the center outwards */
 export type Gradient = LinearGradient | RadialGradient;
 
 interface Stop {

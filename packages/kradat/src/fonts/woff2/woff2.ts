@@ -47,11 +47,10 @@ interface PackedFont extends FontTables {
 }
 
 /**
- * Turn a font in the format WOFF2 into one that `loadFont()` reads: TTF or OTF, or TTC if there
- * are several fonts in it.
+ * Convert a WOFF2 font into a format that `loadFont()` reads: TTF or OTF, or TTC if the file
+ * contains several fonts.
  *
  * @param file The bytes of the file
- *
  * @example
  * const font = k.loadFont(k.decompressWoff2(woff2File));
  */

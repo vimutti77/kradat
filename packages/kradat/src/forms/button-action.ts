@@ -6,18 +6,18 @@ import { reportValue, wordOf, type Words } from "../syntax/errors";
 import { PdfDict, PdfName, PdfString, type PdfValue } from "../syntax/values";
 
 /**
- * - `FDF`: the names and the values in a format of PDF, which `parseFdf()` reads
+ * - `FDF`: the names and the values in a format for PDF forms, which `parseFdf()` reads
  * - `XFDF`: the same as XML
- * - `HTML`: as web pages send their forms
+ * - `HTML`: the format that forms on web pages use
  * - `PDF`: the whole document
  */
 export type SubmitFormat = "FDF" | "XFDF" | "HTML" | "PDF";
 
-/** Send what is filled in, if nothing is missing that is `required`. */
+/** Send the form. Nothing is sent if a `required` field is empty. */
 export interface SubmitFormAction {
-  /** The name of this action in the standard */
+  /** The name of this action in the PDF standard */
   type: "SubmitForm";
-  /** The web address that gets it, with the method POST */
+  /** The web address that gets the values, with a POST request */
   url: string;
   /** Defaults to `"FDF"`. Chrome and Edge send that in any case */
   format?: SubmitFormat;
@@ -25,21 +25,24 @@ export interface SubmitFormAction {
   fields?: readonly string[];
 }
 
-/** Give fields the value again that they had when they were added, or none. */
+/** Reset fields to the value that they had when they were added, or make them empty */
 export interface ResetFormAction {
-  /** The name of this action in the standard */
+  /** The name of this action in the PDF standard */
   type: "ResetForm";
   /** The names of the fields. Defaults to all of them */
   fields?: readonly string[];
 }
 
-/** Let the viewer ask how to print the document. */
+/** Open the print dialog of the viewer */
 export interface PrintAction {
-  /** This name is not in the standard, but common viewers know it */
+  /** This name is not in the PDF standard, but common viewers know it */
   type: "Print";
 }
 
-/** What a button does. It can lead to a web page or a place in the document, as links do. */
+/**
+ * What happens when people click a button. It can also open a web page or a place in the document,
+ * as links do.
+ */
 export type ButtonAction = LinkTarget | SubmitFormAction | ResetFormAction | PrintAction;
 
 /** Bits of `/Flags` for sending (Table 237) */

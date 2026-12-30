@@ -25,9 +25,9 @@ import {
 import { varyFeatures, varyPositions } from "./vary-layout";
 import { WorkLimit } from "./work-limit";
 
-/** For all functions here that read a font file. */
+/** The options of all functions here that read a font file */
 export interface FontFileOptions {
-  /** Which font of a collection (.ttc) to use. Defaults to 0, the first one */
+  /** The index of the font in a font collection (.ttc). Defaults to 0, the first one */
   face?: number;
 }
 
@@ -62,7 +62,8 @@ const VARIATION_TABLES = [
 const MAX_DEPTH = 32;
 
 /**
- * Extract the axes of a variable font, which say what can be changed in it. Fonts with only one look give an empty list.
+ * Extract the axes of a variable font, which are the properties that you can change. For a font
+ * with only one look, the list is empty.
  *
  * @param file The bytes of the font: TTF, OTF, TTC or WOFF
  */
@@ -72,11 +73,11 @@ export const extractFontAxes = (
 ): FontAxis[] => axesOf(read(file, options));
 
 /**
- * Extract one look of a variable font, as a font file of its own for `loadFont()`.
+ * Extract one look of a variable font as its own font file, for `loadFont()`.
  *
  * @param file The bytes of the font: TTF, OTF, TTC or WOFF
- * @param axes Such as `{ wght: 700 }` for bold letters. `extractFontAxes()` tells what can be changed. What is
- * left out has its usual value, and `{}` is the usual look
+ * @param axes The values of the axes, such as `{ wght: 700 }` for bold letters. `extractFontAxes()`
+ * lists the axes. An axis that you leave out has its default value, and `{}` is the default look
  */
 export function extractStaticFont(
   file: Uint8Array | ArrayBuffer,

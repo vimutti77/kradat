@@ -8,19 +8,19 @@ import { Id } from "./cms";
 import type { Proof } from "./revocation";
 import { digest } from "./web-crypto";
 
-/** Why a signature says nothing about a document. */
+/** A problem of a signature */
 export type SignatureProblem =
-  /** It cannot be read, or is not for the whole document */
+  /** Kradat cannot read the signature, or it does not cover the whole document */
   | "damaged"
-  /** The bytes that were signed have changed */
+  /** The signed content is no longer the same */
   | "changed"
-  /** It was not made with the key of the certificate that comes with it */
+  /** The signature was not made with the key of its certificate */
   | "wrong-certificate"
-  /** Something was changed after it that the signature does not allow, see `laterChanges` */
+  /** Something was changed later that the signature does not allow, see `laterChanges` */
   | "later-changes"
-  /** It uses SHA-1 or a short RSA key, so that others could make one that looks the same */
+  /** The signature uses SHA-1 or a short RSA key, so somebody could have forged it */
   | "weak"
-  /** The platform does not know how it was made, so nobody can tell */
+  /** The platform does not support the algorithm, so nobody can check it */
   | "unsupported";
 
 /** What was found out about a signature. */

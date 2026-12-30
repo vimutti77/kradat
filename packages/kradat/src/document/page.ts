@@ -13,7 +13,7 @@ import { labelAt } from "./page-labels";
 import { PAGE_SIZES } from "./page-size";
 import type { PageEntry } from "./page-tree";
 
-/** How far viewers turn a page, clockwise, in degrees. */
+/** How far viewers rotate a page, clockwise, in degrees */
 export type Rotation = 0 | 90 | 180 | 270;
 
 /** Whether viewers can turn a page by so much (Table 30). Others show it in ways of their own. */
@@ -32,11 +32,11 @@ export function isRotation(degrees: number, reporter: Reporter, outcome: string)
 }
 
 /**
- * A page. What you draw on it goes in front of what it has, and in `background` behind it.
+ * A page. New drawings go in front of the content that it has. To draw behind it, use `background`.
  *
- * Positions on it count from the top left corner of what a viewer shows, with y going
- * down. Cropping and rotation are taken care of. Only the boxes are different: they are
- * what defines the page, and use the coordinates of PDF files, with y going up.
+ * Positions are measured from the top left corner of the visible page, with y going down. This
+ * includes cropping and rotation. Only the boxes are different: they define the page itself, and
+ * use the coordinates of PDF files, with y going up.
  */
 export class PdfPage extends Canvas {
   declare protected readonly kind: "page";
@@ -59,39 +59,39 @@ export class PdfPage extends Canvas {
     super(context);
   }
 
-  /** To draw behind what the page has. */
+  /** A canvas behind the page content */
   get background(): Canvas {
     return (this.back ??= new Background(this));
   }
 
-  /** The object of the page, for what the functions do not cover. */
+  /** The raw object of the page, for everything that the functions do not cover */
   get dict(): PdfDict {
     return this.entry.dict;
   }
 
-  /** The reference to the object of the page. */
+  /** The reference to the raw object of the page */
   get ref(): PdfRef {
     return this.entry.ref;
   }
 
-  /** The number that viewers show for the page, such as "iv". See `pageLabels` of the document. */
+  /** The page number that viewers show, such as "iv". See `pageLabels` of the document. */
   get label(): string {
     const { objects, list } = this.context;
 
     return labelAt(objects.trailer.dict("Root"), list.pages.indexOf(this));
   }
 
-  /** Width as shown, after cropping and rotation. */
+  /** The visible width, after cropping and rotation */
   get width(): number {
     return this.visibleSize.width;
   }
 
-  /** Height as shown, after cropping and rotation. */
+  /** The visible height, after cropping and rotation */
   get height(): number {
     return this.visibleSize.height;
   }
 
-  /** How far a viewer turns the page, clockwise. */
+  /** How far viewers rotate the page, clockwise, in degrees */
   get rotation(): Rotation {
     const degrees = this.attribute("Rotate").number("Rotate") ?? 0;
     const turns = ((Math.round(degrees / 90) % 4) + 4) % 4;
@@ -99,7 +99,7 @@ export class PdfPage extends Canvas {
     return ([0, 90, 180, 270] as const)[turns];
   }
 
-  /** The sheet that the page is printed on. */
+  /** The sheet of paper that the page is printed on */
   get mediaBox(): Readonly<Box> {
     const box = boxFromArray(this.attribute("MediaBox").numbers("MediaBox"));
 
@@ -113,29 +113,29 @@ export class PdfPage extends Canvas {
     return { x: 0, y: 0, width, height };
   }
 
-  /** The part that viewers show. */
+  /** The visible part of the page */
   get cropBox(): Readonly<Box> {
     const box = boxFromArray(this.attribute("CropBox").numbers("CropBox"));
 
     return (box && intersect(box, this.mediaBox)) ?? this.mediaBox;
   }
 
-  /** What to print, with a margin for cutting. */
+  /** The part to print, including the margin that is cut off (the bleed) */
   get bleedBox(): Readonly<Box> {
     return boxFromArray(this.dict.numbers("BleedBox")) ?? this.cropBox;
   }
 
-  /** The size after cutting. */
+  /** The size of the page after cutting */
   get trimBox(): Readonly<Box> {
     return boxFromArray(this.dict.numbers("TrimBox")) ?? this.cropBox;
   }
 
-  /** The part with content that matters. */
+  /** The part with the meaningful content */
   get artBox(): Readonly<Box> {
     return boxFromArray(this.dict.numbers("ArtBox")) ?? this.cropBox;
   }
 
-  /** Turns positions on the page into the coordinates of the PDF file. */
+  /** Converts positions on the page into the coordinates of the PDF file */
   get matrix(): Matrix {
     const { x, y, width, height } = this.cropBox;
     const point = 1 / this.unit;

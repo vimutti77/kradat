@@ -5,34 +5,34 @@ import { deref, PdfDict, PdfName, PdfRef, PdfString } from "../syntax/values";
 import type { PdfDocument } from "./document";
 
 export interface AddLayerOptions {
-  /** Whether it is shown when the document is opened. Defaults to true */
+  /** Whether viewers show the layer when they open the document. Defaults to true */
   visible?: boolean;
-  /** Whether to print it. Defaults to what is visible at that time */
+  /** Whether to print the layer. Defaults to its visibility at that time */
   print?: boolean;
-  /** Keep people from showing or hiding it in the viewer. Defaults to false */
+  /** Whether to prevent people from showing or hiding the layer in the viewer. Defaults to false */
   locked?: boolean;
 }
 
 type LayerEvent = "View" | "Print";
 
-/** Content that can be shown and hidden: an optional content group (ISO 32000-1, 8.11). */
+/** A layer, which people can show and hide: an optional content group (ISO 32000-1, 8.11). */
 export class PdfLayer {
   /** @internal */
   constructor(
     /** @internal */
     readonly context: LayerContext,
-    /** The reference to its object */
+    /** The reference to the raw object of the layer */
     readonly ref: PdfRef,
-    /** The object of the layer, for what the functions do not cover */
+    /** The raw object of the layer, for everything that the functions do not cover */
     readonly dict: PdfDict,
   ) {}
 
-  /** The name that viewers show. */
+  /** The name that viewers show */
   get name(): string {
     return this.dict.text("Name") ?? "";
   }
 
-  /** Whether it is shown when the document is opened. */
+  /** Whether viewers show the layer when they open the document */
   get visible(): boolean {
     const config = configOf(this.context);
     const state = usageOf(this.dict, "View");
@@ -52,12 +52,12 @@ export class PdfLayer {
       : !contains(config, "OFF", this.ref);
   }
 
-  /** Whether people cannot show or hide it in the viewer. */
+  /** Whether people cannot show or hide the layer in the viewer */
   get locked(): boolean {
     return contains(configOf(this.context), "Locked", this.ref);
   }
 
-  /** Whether it is printed. Undefined if that is the same as whether it is visible. */
+  /** Whether the layer is printed. Undefined if this depends on its visibility. */
   get print(): boolean | undefined {
     const state = usageOf(this.dict, "Print");
 
@@ -65,7 +65,7 @@ export class PdfLayer {
   }
 }
 
-/** The layers of a document, in their order. */
+/** The layers of a document, in their order */
 export const getLayers = (pdf: PdfDocument): PdfLayer[] => layersOf(pdf.context);
 
 /**
@@ -77,7 +77,7 @@ export const getLayer = (pdf: PdfDocument, name: string): PdfLayer | undefined =
   getLayers(pdf).find(layer => layer.name === name);
 
 /**
- * Add a layer to a document. Draw on it with the option `layer` of `drawGroup()`.
+ * Add a layer to a document. To draw on it, use the option `layer` of `drawGroup()`.
  *
  * @param name The name that viewers show
  */
@@ -93,15 +93,15 @@ export function addLayer(pdf: PdfDocument, name: string, options: AddLayerOption
   return register(context, context.objects.add(dict), dict, options);
 }
 
-/** What to change of a layer. What you leave out stays as it is. */
+/** The changes to a layer. Properties that you leave out stay as they are. */
 export interface LayerChanges {
   /** The name that viewers show */
   name?: string | undefined;
-  /** Whether it is shown when the document is opened */
+  /** Whether viewers show the layer when they open the document */
   visible?: boolean | undefined;
-  /** Whether to print it. With `null`, that is the same as whether it is visible */
+  /** Whether to print the layer. With `null`, this depends on its visibility */
   print?: boolean | null | undefined;
-  /** Keep people from showing or hiding it in the viewer */
+  /** Whether to prevent people from showing or hiding the layer in the viewer */
   locked?: boolean | undefined;
 }
 
@@ -110,10 +110,9 @@ const KINDS: { readonly [name in keyof LayerChanges]-?: ChangeKind } = {
 };
 
 /**
- * Change a layer. What you leave out stays as it is.
+ * Change a layer. Properties that you leave out stay as they are.
  *
- * @param layer Such as one of `getLayers()`, or what `addLayer()` has given
- *
+ * @param layer A layer from `getLayers()` or `addLayer()`
  * @example
  * k.updateLayer(layer, { visible: false, print: true });
  */

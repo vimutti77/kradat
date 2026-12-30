@@ -41,7 +41,7 @@ export const FONTS = {
   ZapfDingbats: [820, -143, 692, 450, 90, 0, [-1, -143, 981, 820]],
 } satisfies Record<string, Values>;
 
-/** The fonts that every PDF viewer has, so that they need no file. */
+/** The names of the 14 standard fonts, which every PDF viewer has. They need no font file. */
 export type StandardFontName = keyof typeof FONTS;
 
 /** Names that other programs use for the same fonts */

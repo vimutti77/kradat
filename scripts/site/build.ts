@@ -17,6 +17,7 @@ import { highlight } from "./highlight.ts";
 import { Reference, referencePages } from "./reference.ts";
 import { sectionsOf } from "./sections.ts";
 import { shareImage, size as shareSize } from "./share.ts";
+import { wrongWordsOf } from "./writing.ts";
 
 const root = join(import.meta.dir, "../..");
 const output = join(root, "output/site");
@@ -363,6 +364,21 @@ contents.set(missing.source, {
 });
 
 problems.push(...reference.problems);
+
+// `docs.test.ts` checks the other pages
+for (const page of referencePages) {
+  // Comments are between two tags here, and examples can say what they want
+  const text = reference
+    .render(page)
+    .replace(/<pre[^]*?<\/pre>/g, "")
+    .replace(/<[^>]+>/g, " ");
+
+  problems.push(
+    ...wrongWordsOf(text).map(
+      word => `A comment on the page ${page.id} says "${word}". AGENTS.md has a better word`,
+    ),
+  );
+}
 
 /** The address of a file of the site, as seen from a page. That way, the site works in every folder. */
 function linkTo(path: string, { path: from }: Pick<Page, "path">): string {

@@ -51,10 +51,11 @@ import type { PdfTextField } from "./text-field";
 import type { PdfCheckbox, PdfRadioGroup } from "./toggle-fields";
 
 /**
- * Add a field for text.
+ * Add a text field.
  *
- * If the document has a field with the same name, that is an error during development, and otherwise the
- * new one gets a name such as `city (2)`. All functions that add fields do that.
+ * If the document already has a field with the same name, there is an error during development. In
+ * production, there is a warning, and the new field gets a name such as `city (2)`. This applies to
+ * all functions that add fields.
  *
  * @example
  * k.addTextField(pdf, { name: "address.city", page, x: 40, y: 40, width: 200, height: 20 }, { value: "Rome" });
@@ -109,7 +110,7 @@ function lengthOf(length: number | undefined, reporter: Reporter): number | unde
 }
 
 /**
- * Add a box that people can check.
+ * Add a checkbox.
  *
  * @example
  * k.addCheckbox(pdf, { name: "news", page, x: 40, y: 40, width: 12, height: 12 }, { value: true });
@@ -134,7 +135,7 @@ export function addCheckbox(
 }
 
 /**
- * Add buttons of which only one can be on.
+ * Add a radio group: buttons of which only one can be on.
  *
  * @param group The name of the field, and its buttons
  */
@@ -177,7 +178,7 @@ export function addRadioGroup(
 }
 
 /**
- * Add a field that opens a list to choose one option from.
+ * Add a dropdown: a field that opens a list to choose one option from.
  *
  * @example
  * k.addDropdown(pdf, { name: "size", options: ["S", "M", "L"], page, x: 40, y: 40, width: 80, height: 20 });
@@ -203,7 +204,7 @@ export function addDropdown(
   return getDropdown(pdf, name);
 }
 
-/** Add a field that shows its options as a list. */
+/** Add a list box: a field that shows its options as a list. */
 export function addListBox(
   pdf: PdfDocument,
   field: PlacedChoiceField,
@@ -225,7 +226,7 @@ export function addListBox(
   return getListBox(pdf, name);
 }
 
-/** Add a button that does something, such as sending the form. */
+/** Add a button that does something, such as sending the form */
 export function addButton(
   pdf: PdfDocument,
   field: PlacedField,
@@ -251,7 +252,8 @@ export function addButton(
 }
 
 /**
- * Add a field to sign the document in, now or later. Without a `width` and a `height`, nobody can see it.
+ * Add a signature field, to sign the document now or later. Without a `width` and a `height`, the
+ * field is not visible.
  *
  * @example
  * k.addSignatureField(pdf, { name: "approval", page }, { x: 40, y: 700, width: 200, height: 60 });

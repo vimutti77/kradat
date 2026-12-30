@@ -3,26 +3,34 @@ import { PdfError, reportValue, whatIs } from "../syntax/errors";
 import { type ChangeKind, changesOf, madeOf } from "../syntax/options";
 import type { PdfDocument } from "./document";
 
-/** What to change of the information about a document. What you leave out stays as it is, and `null` takes it away. */
+/**
+ * The changes to the information about a document. Properties that you leave out stay as they are,
+ * and `null` removes one.
+ */
 export interface InfoChanges {
-  /** The title of the document, which viewers can show instead of the name of the file. With `null`, it has none */
+  /**
+   * The title of the document, which viewers can show instead of the file name. `null` removes it
+   */
   title?: string | null | undefined;
-  /** Who wrote it. With `null`, nobody is named */
+  /** The author of the document. `null` removes it */
   author?: string | null | undefined;
-  /** What it is about, in a few words. With `null`, it does not say it */
+  /** What the document is about, in a few words. `null` removes it */
   subject?: string | null | undefined;
   /**
-   * Words to find it by, which take the place of the old ones. Files have them as one text, so none of them can have a
-   * comma or a semicolon. With `null` or an empty list, there are none
+   * Keywords for searching, which replace the old ones. Files store them as one text, so a keyword
+   * cannot contain a comma or a semicolon. `null` or an empty list removes them
    */
   keywords?: readonly string[] | null | undefined;
-  /** The program that the content was made with. With `null`, the document does not say it */
+  /** The program that created the content. `null` removes it */
   creator?: string | null | undefined;
-  /** The program that made the PDF out of it. `createPdf()` says `kradat`. With `null`, the document does not say it */
+  /**
+   * The program that created the PDF file from the content. `createPdf()` sets it to `kradat`.
+   * `null` removes it
+   */
   producer?: string | null | undefined;
-  /** When the document was made. `createPdf()` says when that was. With `null`, the document does not say it */
+  /** The date when the document was created. `createPdf()` sets it. `null` removes it */
   created?: Date | null | undefined;
-  /** When the document was changed for the last time. `savePdf()` does not set it. With `null`, the document does not say it */
+  /** The date of the last change. `savePdf()` does not set it. `null` removes it */
   modified?: Date | null | undefined;
 }
 
@@ -45,8 +53,8 @@ const NAMES = [
 ] as const;
 
 /**
- * Change what a document says about itself, such as its title. What you leave out stays as it is, and `null` takes
- * something away. For other entries, there is `setInfoEntry()`.
+ * Change the information about a document, such as its title. Properties that you leave out stay as
+ * they are, and `null` removes one. For other entries, use `setInfoEntry()`.
  *
  * @example
  * k.updateInfo(pdf, { title: "Water bill", author: "City works" });

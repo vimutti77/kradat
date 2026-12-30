@@ -25,11 +25,11 @@ const XMP_PROPERTIES: Record<string, XmpProperty> = {
 };
 
 /**
- * What a document says about itself. Change it with `updateInfo()`. For other entries, there are `getInfoEntry()`
- * and `setInfoEntry()`.
+ * Information about a document. Change it with `updateInfo()`. For other entries, use
+ * `getInfoEntry()` and `setInfoEntry()`.
  *
- * PDF files have this in two places, the information dictionary and XMP metadata.
- * Changes go to both, if the document has both.
+ * PDF files store this in two places, the information dictionary and the XMP metadata. If a
+ * document has both, changes go to both.
  */
 export class PdfInfo {
   /** What was read last, and from what. To read it takes long if a program has kept a history in it */
@@ -41,22 +41,25 @@ export class PdfInfo {
     private readonly catalog: PdfDict,
   ) {}
 
-  /** The title of the document, which viewers can show instead of the name of the file. */
+  /** The title of the document, which viewers can show instead of the file name */
   get title(): string | undefined {
     return this.get("Title");
   }
 
-  /** Who wrote it. */
+  /** The author of the document */
   get author(): string | undefined {
     return this.get("Author");
   }
 
-  /** What it is about. */
+  /** What the document is about */
   get subject(): string | undefined {
     return this.get("Subject");
   }
 
-  /** Words to find it by. Files have them as one text, so none of them can have a comma or a semicolon. */
+  /**
+   * Keywords for searching. Files store them as one text, so a keyword cannot contain a comma or a
+   * semicolon.
+   */
   get keywords(): readonly string[] {
     const text = this.get("Keywords") ?? "";
 
@@ -66,22 +69,22 @@ export class PdfInfo {
       .filter(keyword => keyword !== "");
   }
 
-  /** The program that the content was made with. */
+  /** The program that created the content */
   get creator(): string | undefined {
     return this.get("Creator");
   }
 
-  /** The program that made the PDF out of it. */
+  /** The program that created the PDF file from the content */
   get producer(): string | undefined {
     return this.get("Producer");
   }
 
-  /** When the document was made. */
+  /** The date when the document was created */
   get created(): Date | undefined {
     return this.date("CreationDate");
   }
 
-  /** When the document was changed for the last time. Saving it does not change that. */
+  /** The date of the last change. Saving the document does not update it. */
   get modified(): Date | undefined {
     return this.date("ModDate");
   }

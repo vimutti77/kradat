@@ -25,88 +25,107 @@ import { addTag, type PdfTag, type Tag } from "./tags";
 import type { TextContent, TextOptions, TextStyle } from "./text-layout";
 import { checkPlace } from "./values";
 
-/** What a cell says. Without a text, it is empty. Numbers are as `String()` writes them */
+/**
+ * The content of a cell. Without a text, the cell is empty. Numbers appear as `String()` writes
+ * them
+ */
 export type TableText = TextContent | number | bigint | null | undefined;
 
-/** How a line of a table looks. */
+/** The look of a line of a table */
 export interface TableLineStyle {
-  /** The color of the line, or colors that go over into others. Defaults to that of the table */
+  /** The color of the line, or a gradient. Defaults to that of the table */
   stroke?: Color | Gradient;
-  /** How wide the line is, in points. Defaults to that of the table */
+  /** The width of the line, in points. Defaults to that of the table */
   strokeWidth?: number;
-  /** Lengths of dashes and of the gaps between them, as for `drawLine()`. Without it, the line has no gaps */
+  /**
+   * The dash pattern: the lengths of dashes and gaps in turns, as for `drawLine()`. Without it, the
+   * line is solid
+   */
   dash?: readonly number[];
 }
 
 /**
- * A line of a table: with `true` as the table has them, with `false` none, or one with a look of its
- * own.
+ * A line of a table: `true` for the look that the table sets, `false` for no line, or an object
+ * with its own look.
  */
 export type TableLine = boolean | TableLineStyle;
 
 /**
- * How a cell looks, or all cells of a column, or those of the head or the foot. What it leaves out is as in what
- * is around it: a cell is as its column, the head or the foot, and these are as the table.
+ * The look of a cell, or of all cells in a column, the head or the foot. A cell takes the settings
+ * that you leave out from its column, the head or the foot, and these take them from the table.
  */
 export interface CellStyle extends Omit<TextStyle, "link"> {
   /**
-   * Where the lines of the text are. Defaults to `left`, or to `right` for text from right to left
+   * The horizontal alignment of the text. Defaults to `left`, or to `right` for right-to-left text
    */
   align?: "left" | "center" | "right" | "justify";
-  /** Where the text or the drawing is if the row is higher. Defaults to `top` */
+  /** The vertical alignment of the text or the drawing, if the row is higher. Defaults to `top` */
   verticalAlign?: "top" | "middle" | "bottom";
   /**
-   * The color of the area. A gradient goes over all cells next to each other that have it. Without it,
-   * the cell has the `stripe` of its row, or none
+   * The color of the area. A gradient covers all cells next to each other that have it. Without it,
+   * the cell has the `stripe` of its row, or no color
    */
   fill?: Color | Gradient;
-  /** How high the row is at least, in points. Defaults to one line of text with its `padding` */
+  /** The minimum height of the row, in points. Defaults to one line of text with its `padding` */
   minHeight?: number;
   /**
-   * Which sides have a line, such as `{ bottom: true }`, or `true` or `false` for all of them. Cells next to
-   * each other share a line: if both say something about it, it is the wider one. Without it, the lines
-   * are those of the table
+   * The sides that have a line, such as `{ bottom: true }`. Use `true` or `false` for all sides.
+   * Cells next to each other share a line: if both set it, the wider one is drawn. Without it, the
+   * cell has the lines of the table
    */
   lines?: boolean | { top?: TableLine; right?: TableLine; bottom?: TableLine; left?: TableLine };
 }
 
-/** A cell with a look of its own. */
+/** A cell with its own look */
 export interface TableCell extends CellStyle {
-  /** What it says. Without it, the cell is empty */
+  /** The text of the cell. Without it, the cell is empty */
   text?: TableText;
-  /** Where a click on the text leads to, as for `drawText()`. Without it, it is no link */
+  /** Makes the text a link, as for `drawText()`. Without it, the text is not a link */
   link?: LinkTarget;
   /**
-   * Draws something in the cell, such as a picture. Positions count from the corner of the cell inside of
-   * its padding, and `width` is the space from there to the other side. The row gets as high as the
-   * drawing. For that, this is called more than once, so it should do nothing but draw on `cell`. Without it, there is only
-   * the `text`
+   * Draws the content of the cell, such as a picture. Positions are measured from the corner of the
+   * cell, inside its padding, and `width` is the space inside it. The row becomes as high as the
+   * drawing. Kradat calls this function more than once, so it should only draw on `cell`, and
+   * change nothing else. Without it, there is only the `text`
    */
   draw?: (cell: Canvas, width: number) => void;
-  /** How many columns it takes. Defaults to 1. With `Infinity`, it takes all that there are */
+  /**
+   * The number of columns that the cell covers. Defaults to 1. With `Infinity`, it covers all
+   * remaining columns
+   */
   colSpan?: number;
-  /** How many rows it takes. The rows below leave it out. Defaults to 1 */
+  /** The number of rows that the cell covers. Leave it out in the rows below. Defaults to 1 */
   rowSpan?: number;
-  /** What it is for screen readers. Defaults to `TH` in the head, and to that of its column elsewhere */
+  /**
+   * The tag for screen readers. Defaults to `TH` in the head, and to the tag of its column
+   * elsewhere
+   */
   tag?: "TH" | "TD";
 }
 
-/** The cells of a row, from the first column to the last one. Those at the end can be missing. */
+/**
+ * The cells of a row, from the first column to the last. You can leave out empty cells at the end.
+ */
 export type TableRow = ReadonlyArray<TableText | TableCell>;
 
-/** A column, with the look of its cells. */
+/** A column, with the look of its cells */
 export interface TableColumn extends CellStyle {
-  /** In points. Defaults to what its cells need, or to its part of the width of the table */
+  /**
+   * The width in points. Defaults to what its cells need, or to its share of the width of the table
+   */
   width?: number;
-  /** `TH` if its cells are the titles of their rows, for screen readers. Defaults to `TD` */
+  /**
+   * The tag for screen readers. Use `TH` if the cells are the headers of their rows. Defaults to
+   * `TD`
+   */
   tag?: "TH" | "TD";
 }
 
-/** A table, and where to draw it. */
+/** A table, and where to draw it */
 export interface PlacedTable extends Place {
   /**
-   * Lists of cells: texts, numbers, or objects for cells with a look of their own. Or the `rest` of a table
-   * on another page
+   * The rows, as lists of cells: texts, numbers, or objects for cells with their own look. To
+   * continue a table on another page, pass its `rest`
    */
   rows: readonly TableRow[] | TableRest;
 }
@@ -116,78 +135,86 @@ export interface DrawTableOptions
     Omit<TextStyle, "link">,
     Pick<CellStyle, "verticalAlign" | "minHeight">,
     Pick<TextOptions, "lineHeight" | "direction" | "linkStyle"> {
-  /** In points. Defaults to what the cells need, but not more than there is to the right side of the page */
+  /** The width in points. Defaults to what the cells need, up to the right side of the page */
   width?: number;
   /**
-   * Rows that do not fit into it are left out, and given back as `rest`. Without it, all rows are drawn,
-   * also below the end of the page
+   * The space for the table. Rows that do not fit come back as `rest`. Without it, all rows are
+   * drawn, even beyond the end of the page
    */
   height?: number;
-  /** The width of each column, and how its cells look. Defaults to columns that need no more */
+  /**
+   * The width of each column, and the look of its cells. Defaults to columns that are as wide as
+   * their content
+   */
   columns?: readonly TableColumn[];
-  /** The rows above the others, on each page. Without it, there are none */
+  /** The header rows, which are repeated on each page. Without it, there are none */
   head?: readonly TableRow[];
   /**
-   * How the cells of the head look. Without it, their text is bold if neither the table nor the column
-   * has a `font`
+   * The look of the head. Without it, the text is bold if neither the table nor the column has a
+   * `font`
    */
   headStyle?: CellStyle;
   /**
-   * The rows below all others, such as a total. They are there once, at the end. If they go to another
-   * page, the last of the others goes with them, unless it is the only one on its page. Without it, there
+   * The rows at the end of the table, such as a total. They appear once. If they move to another
+   * page, the last row moves with them, unless it is the only one on its page. Without it, there
    * are none
    */
   foot?: readonly TableRow[];
   /**
-   * How the cells of the foot look. Without it, their text is bold if neither the table nor the column
-   * has a `font`
+   * The look of the foot. Without it, the text is bold if neither the table nor the column has a
+   * `font`
    */
   footStyle?: CellStyle;
-  /** Whether the foot is at the end of each page, as the head is above each. Defaults to false */
+  /**
+   * Whether to repeat the foot at the end of each page, as the head is repeated at the top.
+   * Defaults to false
+   */
   repeatFoot?: boolean;
-  /** The space around what is in a cell, in points. Defaults to `{ x: 6, y: 4 }` */
+  /** The space around the content of a cell, in points. Defaults to `{ x: 6, y: 4 }` */
   padding?: number | Partial<Point>;
-  /** The color of every other row. Without it, they have none */
+  /** The color of every other row. Without it, there is none */
   stripe?: Color | Gradient;
   /**
-   * Where to draw lines: around all cells, only between the rows, only below the head, or nowhere with
-   * `false`. Cells can have others. Defaults to `grid`
+   * The lines of the table: `grid` for lines around all cells, `rows` for lines between the rows,
+   * `head` for a single line below the head, or `false` for none. Cells can have their own lines.
+   * Defaults to `grid`
    */
   lines?: "grid" | "rows" | "head" | false;
   /** The color of the lines. Defaults to a light gray */
   stroke?: Color | Gradient;
-  /** How wide the lines are, in points. Defaults to 0.5 */
+  /** The width of the lines, in points. Defaults to 0.5 */
   strokeWidth?: number;
   /**
-   * Whether the end of a page can divide a row, or rows that share a cell. Defaults to false: only what is
-   * too high for a page is divided, and everything else goes to the next page as a whole
+   * Whether to split rows at the end of a page. Defaults to false: a row moves to the next page as
+   * a whole, together with rows that share a cell with it. Only rows that are too high for a page
+   * are split
    */
   splitRows?: boolean;
   /**
-   * What the table is for screen readers. Defaults to `Table`. With `Artifact`, nobody hears any of it
+   * The tag for screen readers. Defaults to `Table`. With `Artifact`, screen readers skip the table
    */
   tag?: Tag;
 }
 
-/** What was drawn, and where. */
+/** The part of the table that was drawn, and its positions */
 export interface TableLayout {
-  /** In points */
+  /** The width in points */
   readonly width: number;
-  /** Of the rows on this page, the head and the foot, in points */
+  /** The height of the rows on this page with the head and the foot, in points */
   readonly height: number;
-  /** Where the columns are */
+  /** The positions of the columns */
   readonly columns: ReadonlyArray<{ readonly x: number; readonly width: number }>;
-  /** Where the rows are, without those of the head and the foot */
+  /** The positions of the rows, without the head and the foot */
   readonly rows: ReadonlyArray<{ readonly y: number; readonly height: number }>;
-  /** What did not fit. Draw it on the next page. Undefined if that was all */
+  /** The rows that did not fit. Draw them on the next page. Undefined if all rows are drawn */
   readonly rest: TableRest | undefined;
 }
 
-/** The rows of a table that did not fit. `drawTable()` goes on with them. */
+/** The rows of a table that did not fit. Pass them to `drawTable()` to continue the table. */
 export class TableRest {
   /** @internal */
   constructor(
-    /** What is left. The first row can be what is left of one */
+    /** The rows that are left. The first one can be the rest of a row that was split */
     readonly rows: readonly TableRow[],
     /** @internal */
     readonly state: TableState,
@@ -289,7 +316,7 @@ class RowStack {
 }
 
 /**
- * Draw a table. Gives where its rows and columns are, and the `rest` that did not fit into
+ * Draw a table. Returns the positions of its rows and columns, and the `rest` that did not fit into
  * `height`.
  *
  * @example

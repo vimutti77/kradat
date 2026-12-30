@@ -8,8 +8,8 @@ import type { SendRequest } from "./online";
 import { digest, source } from "./web-crypto";
 
 /**
- * Where timestamps come from: the address of a server, or a function that sends a request to one
- * and gives the answer, for servers that need a password.
+ * The source of a timestamp: the address of a server, or a function that sends a request to a
+ * server and returns the answer, for servers that need a password.
  */
 export type TimestampSource =
   string | URL | ((request: Uint8Array<ArrayBuffer>) => Promise<Uint8Array | ArrayBuffer>);

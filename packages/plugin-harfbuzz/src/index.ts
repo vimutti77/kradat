@@ -30,8 +30,9 @@ const WITHOUT_LOOK = /^(?![\u200c\u200d])\p{Default_Ignorable_Code_Point}+$/u;
 let engine: Promise<HarfBuzz> | undefined;
 
 /**
- * Write Arabic, Khmer, Burmese, the scripts of India and all others that Kradat does not know by
- * itself. HarfBuzz is a part of the package, and only has to be started.
+ * Create a plugin that adds Arabic, Khmer, Burmese, the scripts of India and all others that Kradat
+ * does not support by itself. HarfBuzz is included in the package, and starts when you call this
+ * function.
  *
  * @example
  * const pdf = k.createPdf({ plugins: [await harfbuzz()] });

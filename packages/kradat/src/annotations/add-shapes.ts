@@ -21,50 +21,50 @@ import { PdfAnnotation } from "./annotation";
 import { markupColor } from "./markup";
 import { LINE_ENDS, scaleOf, shapeOf } from "./shapes";
 
-/** What is at an end of a line. The names are those of PDF files (ISO 32000-1, table 176). */
+/** The shape at an end of a line. The names are those of PDF files (ISO 32000-1, table 176). */
 export type LineEnd =
-  /** Two lines that meet at the end */
+  /** An open arrow: two lines that meet at the end */
   | "OpenArrow"
-  /** A triangle with its tip at the end */
+  /** A closed arrow: a triangle with its tip at the end */
   | "ClosedArrow"
-  /** An open arrow the other way round, whose tip is towards the line */
+  /** A reversed open arrow, whose tip points towards the line */
   | "ROpenArrow"
-  /** A closed arrow the other way round, whose tip is towards the line */
+  /** A reversed closed arrow, whose tip points towards the line */
   | "RClosedArrow"
   /** A circle around the end */
   | "Circle"
   /** A square around the end */
   | "Square"
-  /** A square that stands on a corner, around the end */
+  /** A diamond around the end */
   | "Diamond"
   /** A short line across the end */
   | "Butt"
-  /** A short line across the end that leans to one side */
+  /** A short, slanted line across the end */
   | "Slash";
 
 export interface OutlineOptions extends AnnotationOptions {
   /** The color of the line. Defaults to red, or to no line for an area with a `fill` */
   stroke?: Color;
-  /** How wide the line is, in points. Defaults to 1 */
+  /** The width of the line, in points. Defaults to 1 */
   strokeWidth?: number;
   /**
-   * Lengths of dashes and of the gaps between them, in turns, such as `[4, 2]`. Without it, the
-   * line has no gaps
+   * The dash pattern: the lengths of dashes and gaps in turns, such as `[4, 2]`. Without it, the
+   * line is solid
    */
   dash?: readonly number[];
 }
 
 export interface LineAnnotationOptions extends OutlineOptions {
-  /** What is where the line starts, such as `Circle`. Without it, there is nothing */
+  /** The shape at the start of the line, such as `Circle`. Without it, there is none */
   start?: LineEnd;
-  /** What is where the line ends, such as `ClosedArrow`. Without it, there is nothing */
+  /** The shape at the end of the line, such as `ClosedArrow`. Without it, there is none */
   end?: LineEnd;
-  /** The color inside of a closed `start` or `end`. Defaults to that of the line */
+  /** The color inside a closed `start` or `end`. Defaults to the color of the line */
   fill?: Color;
 }
 
 export interface ShapeAnnotationOptions extends OutlineOptions {
-  /** The color of the area. Without it, people see the page inside of the line */
+  /** The color of the area. Without it, the area is transparent */
   fill?: Color;
 }
 
@@ -77,7 +77,7 @@ const CORNERS = 5;
 /** Arrows are as large as the line is wide, and those at the end of a short one go beyond its start */
 const ENDS = 10.5;
 
-/** Draw a line that people can move and remove, unlike that of `drawLine()`. */
+/** Add a line that people can move and remove, unlike a line of `drawLine()` */
 export function addLineAnnotation(
   page: PdfPage,
   line: Line,
@@ -89,9 +89,9 @@ export function addLineAnnotation(
 }
 
 /**
- * Draw a line with corners that people can move and remove, such as an arrow around something.
+ * Add a line with several parts that people can move and remove, such as an arrow around something.
  *
- * @param points Where the line starts, its corners, and where it ends
+ * @param points The start of the line, its corners, and its end
  */
 export function addPolyLineAnnotation(
   page: PdfPage,
@@ -110,9 +110,9 @@ export function addPolyLineAnnotation(
 }
 
 /**
- * Draw a rectangle that people can move and remove, unlike that of `drawRectangle()`.
+ * Add a rectangle that people can move and remove, unlike a rectangle of `drawRectangle()`.
  *
- * @param box Where it is, and how large
+ * @param box The position and the size of the rectangle
  */
 export function addRectangleAnnotation(
   page: PdfPage,
@@ -125,9 +125,9 @@ export function addRectangleAnnotation(
 }
 
 /**
- * Draw a circle or an ellipse that people can move and remove.
+ * Add a circle or an ellipse that people can move and remove.
  *
- * @param ellipse Its middle, and its `radius`, or its `radiusX` and `radiusY`
+ * @param ellipse The center, and the `radius`, or `radiusX` and `radiusY`
  */
 export function addEllipseAnnotation(
   page: PdfPage,
@@ -148,9 +148,9 @@ export function addEllipseAnnotation(
 }
 
 /**
- * Draw an area with any number of corners that people can move and remove.
+ * Add a polygon that people can move and remove: an area with any number of corners.
  *
- * @param points Its corners, three or more
+ * @param points The corners, three or more
  */
 export function addPolygonAnnotation(
   page: PdfPage,
@@ -171,9 +171,10 @@ export function addPolygonAnnotation(
 }
 
 /**
- * Draw what somebody wrote or drew by hand, which people can move and remove.
+ * Add lines that somebody wrote or drew by hand. People can move and remove them.
  *
- * @param lines The points of each line. One with a single point is a dot, and one without is left out
+ * @param lines The points of each line. A line with a single point is a dot, and a line without
+ * points is left out
  */
 export function addInkAnnotation(
   page: PdfPage,

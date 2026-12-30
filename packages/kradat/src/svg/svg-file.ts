@@ -14,11 +14,11 @@ const POINTS = 72 / 96;
 /** What browsers take if a file does not say how large it is */
 const DEFAULT_SIZE = { width: 300, height: 150 };
 
-/** A drawing from an SVG file, to use as often as you like. */
+/** A drawing from an SVG file. You can use it as often as you like. */
 export class Svg {
-  /** How wide it is, in points. The file says that, or how wide the area is that it draws on */
+  /** The width in points, according to the file, or to the width of its drawing area */
   readonly width: number;
-  /** How high it is, in points. The file says that, or how high the area is that it draws on */
+  /** The height in points, according to the file, or to the height of its drawing area */
   readonly height: number;
   /** @internal */
   readonly root: XmlElement;
@@ -93,10 +93,9 @@ export class Svg {
 }
 
 /**
- * Read an SVG file, to draw it several times with `drawSvg()`.
+ * Load an SVG file, to draw it several times with `drawSvg()`.
  *
- * @param file The bytes of the file, or the text in it
- *
+ * @param file The bytes of the file, or its text
  * @example
  * const logo = k.loadSvg(svgFile);
  */

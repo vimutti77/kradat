@@ -8,16 +8,16 @@ import { ContentWriter, findNoPlace, Resources } from "./content";
 import { Matrix, toNumber } from "./matrix";
 
 /**
- * Make a drawing that can be used on many pages, such as a logo or a watermark.
+ * Create a stamp: a drawing that you can use on many pages, such as a logo or a watermark.
  *
- * @param size How large it is, before `drawStamp()` makes it larger or smaller
+ * @param size The size of the stamp. `drawStamp()` can draw it larger or smaller
  */
 export function createStamp(
   pdf: PdfDocument,
   size: {
-    /** In points */
+    /** The width in points */
     width: number;
-    /** In points */
+    /** The height in points */
     height: number;
   },
 ): PdfStamp {
@@ -34,12 +34,12 @@ export function createStamp(
 }
 
 /**
- * A drawing to use as often as you like: a form XObject (ISO 32000-1, 8.10). It is in the file
- * only once.
+ * A drawing that you can use as often as you like: a form XObject (ISO 32000-1, 8.10). The file
+ * stores it only once.
  */
 export class PdfStamp extends Canvas implements Drawable {
   declare protected readonly kind: "stamp";
-  /** The reference to its object */
+  /** The reference to the raw object of the stamp */
   readonly ref: PdfRef;
   private readonly stream: PdfStream;
   private drawing: DrawingTarget;

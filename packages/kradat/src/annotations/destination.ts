@@ -16,15 +16,16 @@ import {
 } from "../syntax/values";
 
 /**
- * What of a page fits into the window (Table 151):
+ * The part of a page that fits into the window (Table 151):
  *
  * - `Fit`: the whole page
  * - `FitH`: its width, with `y` at the top
  * - `FitV`: its height, with `x` at the left edge
  * - `FitR`: the area of `x`, `y`, `width` and `height`
- * - `FitB`, `FitBH`, `FitBV`: as the first three, but without the empty margins of the page
+ * - `FitB`, `FitBH`, `FitBV`: like the first three, but without the empty margins of the page
  *
- * If a page is turned by 90 or 270 degrees, files can only say its `x` with `FitH`, and its `y` with `FitV`.
+ * PDF files have a limit here: for a page that is rotated by 90 or 270 degrees, they can only store
+ * its `x` with `FitH`, and its `y` with `FitV`.
  */
 export type DestinationFit = "Fit" | "FitH" | "FitV" | "FitR" | "FitB" | "FitBH" | "FitBV";
 
@@ -38,27 +39,26 @@ export const FITS: Words<DestinationFit> = {
   FitBV: true,
 };
 
-/** A place in the document. */
+/** A place in the document */
 export interface Destination {
   /** The page to show */
   page: PdfPage;
   /**
-   * What to show at the left edge, as a position on the page. Without it, viewers do not move to
-   * the side
+   * The position on the page to show at the left edge. Without it, viewers do not scroll sideways
    */
   x?: number;
-  /** What to show at the top. Defaults to the top of the page */
+  /** The position on the page to show at the top. Defaults to the top of the page */
   y?: number;
-  /** Only for `FitR`. Defaults to what is to the right of `x` */
+  /** Only for `FitR`. Defaults to the space to the right of `x` */
   width?: number;
-  /** Only for `FitR`. Defaults to what is below of `y` */
+  /** Only for `FitR`. Defaults to the space below `y` */
   height?: number;
   /**
-   * Zoom so that the page fits into the window, or a part of it. It cannot have a `zoom` as well. Without both, the zoom
-   * stays as it is
+   * Fit the page, or a part of it, into the window. You cannot combine this with `zoom`. Without
+   * both, viewers keep the current zoom
    */
   fit?: DestinationFit;
-  /** Such as 1.5 for 150%. Without it, viewers keep the zoom that they have */
+  /** The zoom, such as 1.5 for 150%. Without it, viewers keep the current zoom */
   zoom?: number;
 }
 

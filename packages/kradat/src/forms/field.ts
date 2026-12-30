@@ -19,16 +19,18 @@ import type { FieldAlign } from "./field-text";
 import type { Form } from "./form";
 import { type FieldNode, type FormObjects, valueIn } from "./form-objects";
 
-/** What a field can have as its value, see the classes of the fields. */
+/**
+ * The value of a field. Its type depends on the type of the field, see the classes of the fields.
+ */
 export type FieldValue = string | boolean | readonly string[] | undefined;
 
-/** A place where a field is on a page. The same field can be in several places. */
+/** A place of a field on a page. The same field can be in several places. */
 export interface FieldPlace {
-  /** The page that it is on */
+  /** The page of this place */
   readonly page: PdfPage;
-  /** Where it is on the page */
+  /** The position on the page */
   readonly box: Readonly<Box>;
-  /** The object of the place, for what this does not cover */
+  /** The raw object of the place, for everything that the functions do not cover */
   readonly dict: PdfDict;
 }
 
@@ -63,18 +65,21 @@ function boxOn(page: PdfPage, dict: PdfDict): Box | undefined {
   return rect && page.matrix.inverse?.applyToBox(rect);
 }
 
-/** How the text of a field looks. */
+/** The look of the text in a field */
 export interface FieldStyle {
   /**
-   * With several, each letter is written with the first one that has it. Defaults to Helvetica for
-   * new fields
+   * The font of the text. If you pass several fonts, Kradat writes each letter with the first font
+   * that has it. Defaults to Helvetica for new fields
    */
   font?: FontChoice | readonly FontChoice[];
-  /** In points, or `auto` to choose it so that the text fits. Defaults to `auto` for new fields */
+  /**
+   * The font size in points, or `auto` for the largest size that fits. Defaults to `auto` for new
+   * fields
+   */
   fontSize?: number | "auto";
   /** The color of the text. Defaults to black for new fields */
   color?: Color;
-  /** The side that the text is at. Defaults to `left` for new fields */
+  /** The alignment of the text. Defaults to `left` for new fields */
   align?: FieldAlign;
 }
 
@@ -130,11 +135,11 @@ export function textOf(value: PdfValue | undefined): string | undefined {
   return typeof target === "number" ? String(target) : undefined;
 }
 
-/** A field of a form. */
+/** A field of a form */
 export abstract class PdfField {
-  /** What kind of field it is */
+  /** The type of the field */
   abstract readonly type: string;
-  /** What people filled in, or chose. */
+  /** The value that people filled in or chose */
   abstract readonly value: FieldValue;
   /** @internal All fonts to write with. The file knows only the first one. Undefined for that one alone */
   fonts: readonly Font[] | undefined;
@@ -147,17 +152,17 @@ export abstract class PdfField {
     readonly node: FieldNode,
   ) {}
 
-  /** The full name, with a dot between its parts, such as `address.city`. */
+  /** The full name, with a dot between its parts, such as `address.city` */
   get name(): string {
     return this.node.name;
   }
 
-  /** The object of the field, for what the functions do not cover. */
+  /** The raw object of the field, for everything that the functions do not cover */
   get dict(): PdfDict {
     return this.node.chain[0];
   }
 
-  /** Where it is. Empty for a field that is on no page. */
+  /** The places of the field. Empty if it is not on any page. */
   get places(): readonly FieldPlace[] {
     const { objects } = this.form;
 
@@ -168,17 +173,17 @@ export abstract class PdfField {
     });
   }
 
-  /** The name that people see, and hear from a screen reader. */
+  /** The name that viewers show and screen readers read */
   get label(): string | undefined {
     return textOf(this.entry("TU")) || undefined;
   }
 
-  /** Whether viewers let nobody change the value. You still can. */
+  /** Whether viewers prevent people from changing the value. Your code can still change it. */
   get readOnly(): boolean {
     return this.has(Flag.readOnly);
   }
 
-  /** Whether the form can only be sent with a value. */
+  /** Whether people can only send the form if this field has a value */
   get required(): boolean {
     return this.has(Flag.required);
   }

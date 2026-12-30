@@ -24,10 +24,9 @@ import { cornerRadiusOf, fillRuleOf, strokeOf } from "./values";
 export const NO_RADIUS = "An ellipse needs a radius, or both radiusX and radiusY";
 
 /**
- * Draw a rectangle, also one with round corners.
+ * Draw a rectangle, which can have rounded corners.
  *
- * @param box Where it is, and how large
- *
+ * @param box The position and the size of the rectangle
  * @example
  * k.drawRectangle(page, { x: 40, y: 40, width: 200, height: 80 }, { fill: "#eee" });
  */
@@ -61,8 +60,7 @@ interface EllipseRadius {
 /**
  * Draw a circle or an ellipse.
  *
- * @param ellipse Its middle, and its `radius`, or its `radiusX` and `radiusY`
- *
+ * @param ellipse The center, and the `radius`, or `radiusX` and `radiusY`
  * @example
  * k.drawEllipse(page, { x: 100, y: 100, radius: 40 }, { fill: "#eee" });
  */
@@ -116,9 +114,9 @@ export function drawLine(canvas: Canvas, line: Line, options: DrawLineOptions = 
 }
 
 /**
- * Draw the path of an SVG, such as `M 0 0 L 10 0 L 5 8 Z`.
+ * Draw an SVG path, such as `M 0 0 L 10 0 L 5 8 Z`.
  *
- * @param path What the attribute `d` of a `<path>` has
+ * @param path The value of the attribute `d` of a `<path>`
  */
 export function drawPath(canvas: Canvas, path: string, options: DrawPathOptions = {}): void {
   options = optionsOf(options, canvas.context);

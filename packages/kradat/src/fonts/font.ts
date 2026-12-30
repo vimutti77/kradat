@@ -22,21 +22,22 @@ import { FONTS, standardFont, type StandardFontName, standardFontName } from "./
 import { TrueTypeFont } from "./truetype";
 
 export interface LoadFontOptions {
-  /** Which font of a collection (.ttc) to use. Defaults to 0, the first one */
+  /** The index of the font in a font collection (.ttc). Defaults to 0, the first one */
   face?: number;
   /**
-   * Put only the glyphs into documents that they use, which makes files much smaller.
-   * Defaults to true. A form that people fill in with a viewer needs false for its fonts.
+   * Whether documents contain only the glyphs that they use, which makes files much smaller.
+   * Defaults to true. Use false for the fonts of a form that people fill in with a viewer.
    */
   subset?: boolean;
 }
 
 /**
- * A font to write with. It belongs to no document: use it in as many as you like.
+ * A font for text. It does not belong to a document, so you can use it in as many documents as you
+ * like.
  *
- * The 14 standard fonts, such as `Helvetica`, need no file. But they look a bit different in each
- * viewer, and are for Latin letters only. Not every viewer shows more of them than those of
- * Western Europe, so load a font for the others.
+ * The 14 standard fonts, such as `Helvetica`, need no font file. They look a little different in
+ * each viewer, and only have Latin letters. Some viewers only show the letters of Western Europe,
+ * so load a font file for all others.
  */
 export class Font {
   private shaper: OpenTypeShaper | undefined;
@@ -48,16 +49,16 @@ export class Font {
     readonly file: FontFile,
     /** The font file, or undefined for a standard font */
     readonly bytes: Uint8Array | undefined,
-    /** Whether documents get only the glyphs that they use */
+    /** Whether documents contain only the glyphs that they use */
     readonly subset: boolean,
   ) {}
 
-  /** The name of the font, such as "NotoSans-Bold". */
+  /** The name of the font, such as "NotoSans-Bold" */
   get name(): string {
     return this.file.name;
   }
 
-  /** Measures of the font, in thousandths of the font size. */
+  /** The metrics of the font, in thousandths of the font size */
   get metrics(): FontMetrics {
     const { ascent, descent, lineGap, capHeight, xHeight } = this.file.metrics;
 
@@ -93,8 +94,8 @@ export class Font {
 const standardFonts = new Map<StandardFontName, Font>();
 
 /**
- * Read a font file: TTF, OTF, TTC or WOFF. For WOFF2, there is `decompressWoff2()`, and for the looks of
- * variable fonts `extractStaticFont()`.
+ * Load a font file: TTF, OTF, TTC or WOFF. For a WOFF2 file, use `decompressWoff2()` first. For a
+ * look of a variable font, use `extractStaticFont()`.
  *
  * @param file The bytes of the file
  */
@@ -116,7 +117,7 @@ export function loadFont(file: Uint8Array | ArrayBuffer, options: LoadFontOption
 
 const FONT_NAME = "name of a standard font";
 
-/** Get one of the fonts that every PDF viewer has. */
+/** Get one of the 14 standard fonts, which every PDF viewer has */
 export function getStandardFont(name: StandardFontName): Font {
   let font = standardFonts.get(name);
 
@@ -203,10 +204,10 @@ export function existingFont(ref: PdfRef): Font | undefined {
 }
 
 /**
- * Find the letters of a text that a font does not have. If there are none, it can show all of it. Some writing systems,
- * such as Arabic and Khmer, also need a plugin for that.
+ * Find the letters of a text that a font does not have. If the result is empty, the font has all of
+ * them. Some writing systems, such as Arabic and Khmer, also need a plugin.
  *
- * @param text What you want to write
+ * @param text The text that you want to write
  */
 export function findMissingLetters(font: Font, text: string): string[] {
   const { bytes, file } = font;

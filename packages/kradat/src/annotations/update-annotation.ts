@@ -6,17 +6,20 @@ import { HIDDEN, NO_VIEW } from "./appearance";
 import { type LinkTarget, prepareTarget, urlOf } from "./target";
 import { redrawTextBox } from "./text-box";
 
-/** What to change of a link or a comment. What you leave out stays as it is. */
+/** The changes to a link or a comment. Properties that you leave out stay as they are. */
 export interface AnnotationChanges<T extends AnnotationType = AnnotationType> {
   /**
-   * The text of a comment, or a description of anything else. A text box shows it. With `null`, there is none
+   * The text of a comment, or a description of any other annotation. A text box shows it on the
+   * page. `null` removes it
    */
   contents?: string | null | undefined;
-  /** Who wrote it. With `null`, nobody is named */
+  /** The author. `null` removes the name */
   author?: string | null | undefined;
   /** Whether viewers show it */
   visible?: boolean | undefined;
-  /** Where a link leads to: a web address as `{ url }`, or a `page` with the rest of a place. Only links have it */
+  /**
+   * What a link opens: a web address as `{ url }`, or a place with its `page`. Only links have it
+   */
   target?: OnlyFor<"Link", T, LinkTarget> | undefined;
 }
 
@@ -30,10 +33,10 @@ const KINDS: { readonly [name in keyof AnnotationChanges]-?: ChangeKind } = {
 };
 
 /**
- * Change a link or a comment. What you leave out stays as it is, and `null` takes something away.
+ * Change a link or a comment. Properties that you leave out stay as they are, and `null` removes a
+ * value.
  *
- * @param annotation Such as one of `getAnnotations()`, or what `addNote()` has given
- *
+ * @param annotation An annotation, such as from `getAnnotations()` or `addNote()`
  * @example
  * k.updateAnnotation(link, { target: { url: "https://example.com" } });
  */

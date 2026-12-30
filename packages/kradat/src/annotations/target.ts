@@ -21,7 +21,7 @@ type Context = Pick<DrawingContext, "objects" | "report" | "warn">;
 
 const NUMBERS = ["x", "y", "width", "height", "zoom"] as const;
 
-/** A place in the same document, or a web address as `{ url }`. */
+/** A place in the same document, or a web address as `{ url }` */
 export type LinkTarget = (Destination & { url?: undefined }) | { url: string; page?: undefined };
 
 const actionOf = (dict: PdfDict, type: string): PdfDict | undefined => {

@@ -20,7 +20,7 @@ import type { WrittenFile } from "../syntax/writer";
 import type { PdfDocument } from "./document";
 import { checkSigning, writePdf } from "./save";
 
-/** What may change in a document that is certified. */
+/** The changes that a certified document allows */
 export type AllowedChanges = "nothing" | "forms" | "comments";
 
 /** Makes a signature from all bytes of a file but those of the signature itself. */
@@ -44,14 +44,14 @@ export interface SignatureParts {
 
 export interface SaveSignedPdfOptions {
   /**
-   * The name of the field to sign. If there is none with the name, it is added, but cannot be
-   * seen. Defaults to a new name.
+   * The name of the field to sign. If the document has no field with this name, Kradat adds one
+   * that is not visible. Defaults to a new name.
    */
   field?: string;
   /**
-   * Certify the document: say for all later versions of it which changes are allowed. Only the
-   * first signature can do that. `forms` is filling in and signing, `comments` is that as well.
-   * Without it, the signature does not say anything about changes
+   * Certify the document, which sets the changes that are allowed in all later versions. Only the
+   * first signature can do this. `forms` allows filling in the form and signing, and `comments`
+   * also allows comments. Without it, the signature does not say which changes are allowed
    */
   allowedChanges?: AllowedChanges;
 }

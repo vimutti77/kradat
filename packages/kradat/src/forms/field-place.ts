@@ -30,29 +30,33 @@ import type { PdfTextField } from "./text-field";
 import { type PdfCheckbox, type PdfRadioGroup, ToggleField } from "./toggle-fields";
 import { copyPicture } from "./widget-look";
 
-/** Another place for a field. */
+/** Another place for a field */
 export interface NewFieldPlace extends Box {
-  /** The page to put it on */
+  /** The page of the new place */
   page: PdfPage;
 }
 
-/** Another place for one of the buttons of a radio group. */
+/** Another place for one of the buttons of a radio group */
 export interface NewRadioPlace extends NewFieldPlace {
-  /** The value of the button. The group has to have one with it already */
+  /** The value of the button. The group must already have a button with this value */
   value: string;
 }
 
-/** How a place differs from the first one of its field. */
+/** The differences between a place and the first place of its field */
 export interface AddFieldPlaceOptions extends Omit<FieldStyle, "font"> {
-  /** In points, or `auto` to choose it so that the text fits. Defaults to that of the first place */
+  /**
+   * The font size in points, or `auto` for the largest size that fits. Defaults to that of the
+   * first place
+   */
   fontSize?: number | "auto";
   /** The color of the text. Defaults to that of the first place */
   color?: Color;
-  /** The side that the text is at. Defaults to that of the first place */
+  /** The alignment of the text. Defaults to that of the first place */
   align?: FieldAlign;
   /**
-   * The tag to put it in, for screen readers. Without it, it comes behind everything that is in `pdf.tags` by then. Only
-   * documents with tags have that
+   * The tag that the place belongs to, for screen readers. Only documents with tags have this
+   * option. Without it, screen readers read the field after everything that is already in
+   * `pdf.tags`
    */
   tag?: PdfTag;
 }
@@ -70,10 +74,11 @@ export const VALUE_SCRIPTS = new Set(["K", "F", "V", "C"]);
 const LOOK = ["F", "BS", "Border", "H", "A"];
 
 /**
- * Put a field at another place as well, such as the name of a customer on each page. All places show the
- * same value, and whoever changes it at one changes it at all. The new one looks like the first.
+ * Show a field in another place as well, such as the name of a customer on each page. All places
+ * show the same value, and people can change it in any of them. The new place looks like the first
+ * one.
  *
- * @param field Any but those for a signature, which can only be at one place
+ * @param field Any field except a signature field, which can only be in one place
  */
 export function addFieldPlace(
   field: PdfTextField | PdfCheckbox | PdfDropdown | PdfListBox | PdfButton,
@@ -81,8 +86,8 @@ export function addFieldPlace(
   options?: AddFieldPlaceOptions,
 ): FieldPlace;
 /**
- * Put one of the buttons of a radio group at another place as well. Those with the same value go on and
- * off together. The new one looks like the first with its value.
+ * Show one of the buttons of a radio group in another place as well. Buttons with the same value
+ * are always on and off together. The new button looks like the first one with this value.
  *
  * @param field The radio group
  */

@@ -173,7 +173,8 @@ Some words have one that says it better:
 | vouch for somebody, who it was     | confirm a certificate, who signed  |
 | make it a part of the page         | turn it into page content          |
 
-`docs.test.ts` checks that pages begin with what they cover, and finds the words that are always wrong. The rules follow
+`docs.test.ts` checks that pages begin with what they cover, and finds the words that are always wrong. `bun run site`
+finds them in comments. The rules follow
 the guides of [Google](https://developers.google.com/style/highlights),
 [Microsoft](https://learn.microsoft.com/en-us/style-guide/top-10-tips-style-voice) and
 [Digital.gov](https://digital.gov/guides/plain-language/writing/clear-short). Look there for what is not here, and add

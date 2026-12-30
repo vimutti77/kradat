@@ -185,14 +185,14 @@ const plain = (text: string): string => (text.includes("e") ? "0" : text);
 
 /** Parameters that only a dictionary can set (8.4.5). */
 export interface DrawingState {
-  /** 0 for invisible to 1 */
+  /** The opacity, from 0 for invisible to 1 for solid */
   opacity?: number;
   blend?: BlendMode;
   /** A group whose brightness says how much can be seen (11.6.5.3) */
   mask?: PdfRef;
 }
 
-/** How colors mix with what is behind them (ISO 32000-1, tables 136 and 137) */
+/** How colors mix with the colors behind them (ISO 32000-1, tables 136 and 137) */
 export type BlendMode =
   | "Normal"
   | "Multiply"

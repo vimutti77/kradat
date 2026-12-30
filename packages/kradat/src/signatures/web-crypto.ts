@@ -2,7 +2,7 @@
 
 import { PdfError } from "../syntax/errors";
 
-/** The hash that is signed. */
+/** The hash algorithm of a signature */
 export type HashName = "SHA-256" | "SHA-384" | "SHA-512";
 /** Old signatures have SHA-1, which nobody should use for new ones */
 export type AnyHash = HashName | "SHA-1";

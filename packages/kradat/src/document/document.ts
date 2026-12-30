@@ -13,17 +13,17 @@ import { PageList } from "./page-list";
 import type { SavePdfOptions } from "./save";
 import { claimedStandards } from "./standards";
 
-/** How a document is protected. */
+/** The protection of a document */
 export interface Protection {
-  /** What everyone may do who does not know the owner password */
+  /** What people may do without the owner password */
   readonly permissions: Readonly<Required<Permissions>>;
   /** Whether the document was opened with the owner password */
   readonly isOwner: boolean;
 }
 
-/** A PDF document. */
+/** A PDF document */
 export class PdfDocument {
-  /** What the document says about itself, such as its title */
+  /** Information about the document, such as its title */
   readonly info: PdfInfo;
   /** @internal */
   readonly list: PageList;
@@ -62,8 +62,8 @@ export class PdfDocument {
   }
 
   /**
-   * All objects of the document, for what Kradat does not cover. After you have drawn something, get
-   * it again: that brings the objects up to date.
+   * All raw objects of the document, for everything that Kradat does not cover. After you draw
+   * something, read this property again, which updates the objects.
    */
   get objects(): ObjectStore {
     this.context.settle();
@@ -71,7 +71,7 @@ export class PdfDocument {
     return this.context.objects;
   }
 
-  /** The dictionary that everything else in the document hangs on. */
+  /** The dictionary at the root of the document */
   get catalog(): PdfDict {
     const catalog = this.context.objects.trailer.dict("Root");
 
@@ -82,20 +82,25 @@ export class PdfDocument {
     return catalog;
   }
 
-  /** All pages, in their order. Change it with `addPage()`, `movePage()` and `removePage()`. */
+  /**
+   * All pages, in their order. To change them, use `addPage()`, `movePage()` and `removePage()`.
+   */
   get pages(): readonly PdfPage[] {
     return this.list.share();
   }
 
-  /** The language of the text, such as `th` or `en-US`. Screen readers need it. */
+  /**
+   * The language of the text, such as `th` or `en-US`. Screen readers need it to pronounce the
+   * text.
+   */
   get language(): string | undefined {
     return this.catalog.text("Lang");
   }
 
   /**
-   * Whether most of the text is read from left to right, or from right to left. Viewers show
-   * pages side by side in that order, and Chrome needs it to copy Arabic and Hebrew. Lines of
-   * text find their direction without it.
+   * Whether most of the text runs from left to right, or from right to left. Viewers use it to show
+   * pages side by side, and Chrome needs it to copy Arabic and Hebrew. Lines of text find their own
+   * direction.
    */
   get direction(): TextDirection | undefined {
     const direction = this.catalog.dict("ViewerPreferences")?.name("Direction");
@@ -104,26 +109,26 @@ export class PdfDocument {
   }
 
   /**
-   * How viewers number the pages, such as with "i, ii, iii" in front of the first chapter. Empty
-   * if they count from 1. A page has its number as `label`.
+   * The page labels: how viewers number the pages, such as "i, ii, iii" before the first chapter.
+   * Empty if the numbers start at 1. The number of a single page is its `label`.
    *
-   * They stay right when pages are added, moved or removed.
+   * The labels stay correct when you add, move or remove pages.
    */
   get pageLabels(): ReadonlyArray<Readonly<Required<PageLabels>>> {
     return this.list.numbers.all;
   }
 
   /**
-   * Whether the document has tags. Then what is drawn on its pages gets one too, also if the
-   * document was loaded.
+   * Whether the document has tags. If it does, everything that you draw on its pages gets a tag
+   * too, even if you opened the document from a file.
    */
   get tagged(): boolean {
     return this.context.tags !== undefined;
   }
 
   /**
-   * What all tags are in. Add some yourself for what is drawn in several parts, and if it should be
-   * read in another order than it is drawn in.
+   * The tag that contains all others. Add your own tags to draw one paragraph in several parts, or
+   * to change the reading order.
    */
   get tags(): PdfTag {
     const { tags } = this.context;
@@ -139,24 +144,24 @@ export class PdfDocument {
   }
 
   /**
-   * The standards that the file says it follows, such as `PDF/A-3u`. For a file that you have
-   * opened, that does not mean that it is true.
+   * The standards that the file declares, such as `PDF/A-3u`. For a file that you opened, this does
+   * not prove that the file follows them.
    *
-   * `setTargetStandards()` makes documents that follow them. After `savePdf()`, this has those that the
-   * document has reached.
+   * To make a document that follows a standard, use `setTargetStandards()`. After `savePdf()`, this
+   * lists the standards that the document follows.
    */
   get standards(): readonly string[] {
     return claimedStandards(this.info);
   }
 
-  /** Whether and how the document is protected with passwords. */
+  /** The protection of the document with passwords. Undefined if it has none. */
   get protection(): Protection | undefined {
     return (
       this.security && { permissions: this.security.permissions, isOwner: this.security.isOwner }
     );
   }
 
-  /** Whether the document has a signature, which a complete rewrite would break. */
+  /** Whether the document has a signature. Writing a completely new file would break it. */
   get isSigned(): boolean {
     // Every signature is in a field, and this is said here for all of them (12.7.2)
     const form = this.catalog.dict("AcroForm");
@@ -164,7 +169,10 @@ export class PdfDocument {
     return ((form?.number("SigFlags") ?? 0) & 1) === 1 && hasSignature(form?.array("Fields") ?? []);
   }
 
-  /** Whether `savePdf()` can write the changes behind the original file, with `incremental: true`. */
+  /**
+   * Whether `savePdf()` can add the changes at the end of the original file, with `incremental:
+   * true`.
+   */
   get canSaveIncrementally(): boolean {
     const { isCleaned, objects } = this.context;
 
@@ -173,7 +181,7 @@ export class PdfDocument {
     );
   }
 
-  /** The version of PDF that the file says it has. */
+  /** The PDF version of the file, such as `1.7` */
   get version(): string {
     const { source } = this.objects;
     const header = source

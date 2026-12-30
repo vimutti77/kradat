@@ -1,26 +1,24 @@
 /** Points, boxes and the transformations between coordinate systems. */
 
-/** A place, such as one on a page. */
+/** A position, such as a position on a page */
 export interface Point {
-  /** From the left edge, in points of 1/72 inch */
+  /** The distance from the left edge, in points of 1/72 inch */
   x: number;
-  /** From the top edge, in points */
+  /** The distance from the top edge, in points */
   y: number;
 }
 
-/** A rectangle by one corner and its size. */
+/** A rectangle, with one corner and its size */
 export interface Box extends Point {
-  /** In points */
+  /** The width in points */
   width: number;
-  /** In points */
+  /** The height in points */
   height: number;
 }
 
-/**
- * A transformation: `x' = a·x + c·y + e`, `y' = b·x + d·y + f` (ISO 32000-1, 8.3.3).
- */
+/** A transformation: `x' = a·x + c·y + e`, `y' = b·x + d·y + f` (ISO 32000-1, 8.3.3). */
 export class Matrix {
-  /** Leaves everything as it is. */
+  /** The transformation that changes nothing */
   static readonly identity = new Matrix(1, 0, 0, 1, 0, 0);
 
   constructor(
@@ -32,16 +30,17 @@ export class Matrix {
     readonly c: number,
     /** How much of `y` goes into the new `y` */
     readonly d: number,
-    /** How far to move to the right */
+    /** The distance to move to the right */
     readonly e: number,
-    /** How far to move along the y axis */
+    /** The distance to move along the y axis */
     readonly f: number,
   ) {}
 
   /**
-   * From an array as PDF files have it. Undefined if that is not six numbers.
+   * Create a matrix from an array, as PDF files store it. Undefined if the array does not contain
+   * six numbers.
    *
-   * @param values From `a` to `f`
+   * @param values The numbers from `a` to `f`
    */
   static from(values: readonly number[] | undefined): Matrix | undefined {
     if (values?.length !== 6) {
@@ -56,27 +55,27 @@ export class Matrix {
   /**
    * Move by a distance.
    *
-   * @param x How far to the right
-   * @param y How far along the y axis, which is down on a page
+   * @param x The distance to the right
+   * @param y The distance along the y axis, which is down on a page
    */
   static translate(x: number, y: number): Matrix {
     return new Matrix(1, 0, 0, 1, x, y);
   }
 
   /**
-   * Make everything larger or smaller, from the point 0, 0.
+   * Scale from the point 0, 0.
    *
-   * @param x How many times as wide, such as 2, or 0.5 for half
-   * @param y How many times as high. Defaults to `x`
+   * @param x The horizontal scale, such as 2 for twice as wide, or 0.5 for half
+   * @param y The vertical scale. Defaults to `x`
    */
   static scale(x: number, y = x): Matrix {
     return new Matrix(x, 0, 0, y, 0, 0);
   }
 
   /**
-   * Turn around the point 0, 0.
+   * Rotate around the point 0, 0.
    *
-   * @param degrees From the x axis towards the y axis, which is clockwise on a page
+   * @param degrees The angle from the x axis towards the y axis, which is clockwise on a page
    */
   static rotate(degrees: number): Matrix {
     // Exact for right angles, which are by far the most common
@@ -94,9 +93,9 @@ export class Matrix {
   }
 
   /**
-   * The transformation that does this one first, and then the other.
+   * Combine two transformations: first this one, and then the other.
    *
-   * @param next What to do after this one
+   * @param next The transformation to apply after this one
    */
   andThen(next: Matrix): Matrix {
     return new Matrix(
@@ -109,7 +108,7 @@ export class Matrix {
     );
   }
 
-  /** The transformation back, or undefined if this one flattens everything to a line. */
+  /** The inverse transformation, or undefined if this one flattens everything to a line */
   get inverse(): Matrix | undefined {
     const { a, b, c, d, e, f } = this;
     const determinant = a * d - b * c;
@@ -126,12 +125,12 @@ export class Matrix {
         );
   }
 
-  /** Where a point comes to. */
+  /** Transform a point */
   apply({ x, y }: Point): Point {
     return { x: this.a * x + this.c * y + this.e, y: this.b * x + this.d * y + this.f };
   }
 
-  /** The smallest upright box around the transformed one. */
+  /** Transform a box. Returns the smallest upright box around the result. */
   applyToBox({ x, y, width, height }: Box): Box {
     return boxAround(
       [
@@ -143,7 +142,7 @@ export class Matrix {
     );
   }
 
-  /** The six numbers from `a` to `f`, as PDF files have them. */
+  /** The six numbers from `a` to `f`, as PDF files store them */
   toArray(): number[] {
     return [this.a, this.b, this.c, this.d, this.e, this.f];
   }

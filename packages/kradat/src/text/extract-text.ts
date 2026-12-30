@@ -9,24 +9,24 @@ import type { FindTextOptions } from "./find-text";
 import { matchesIn, PageText, type TextMatch } from "./page-text";
 import { readGlyphs } from "./read-glyphs";
 
-/** Options of `extractText()`. */
+/** The options of `extractText()` */
 export interface ExtractTextOptions {
   /**
-   * Whether to look for columns of text, and to read one after the other. With `false`, all text at
-   * the same height is one line, which is right for tables and takes the least time. Defaults to true
+   * Whether to detect columns, and to read one after the other. With `false`, all text at the same
+   * height is one line, which is right for tables, and the fastest way. Defaults to true
    */
   detectColumns?: boolean;
 }
 
-/** Text that was found, and its page. */
+/** A match, and its page */
 export interface PageMatch extends TextMatch {
-  /** Where it was found */
+  /** The page of the match */
   readonly page: PdfPage;
 }
 
 /**
- * Extract the text that a page shows, as it is now, with the positions of all of it. Text
- * in hidden layers, form fields and other annotations is not part of it.
+ * Extract the text that a page shows, with its positions. This includes text that you have just
+ * drawn. Text in hidden layers, form fields and other annotations is left out.
  *
  * @param page A page of a document, such as `pdf.pages[0]`
  */
@@ -59,12 +59,13 @@ export function extractText(page: PdfPage, options: ExtractTextOptions = {}): Pa
 }
 
 /**
- * Find a text, or all that a regular expression matches: on all pages of a document, or on one page.
+ * Find a text, or all matches of a regular expression, in a document or on one page.
  *
- * A text is also found if it goes on in the next line, with or without a hyphen, and with other quotation marks or
- * dashes. Capital letters make no difference, unless `matchCase` is set. A regular expression sees the
- * text as in the `text` of `extractText()`, with the line breaks, and also finds words that go on in the next line. It has
- * a flag for capital letters itself.
+ * The search also finds text that continues on the next line, with or without a hyphen, and text
+ * with other quotation marks or dashes. It ignores case, unless you set `matchCase`.
+ *
+ * A regular expression searches the `text` of `extractText()`, with its line breaks. It also finds
+ * words that continue on the next line. To ignore case, use its flag `i`.
  *
  * @param from The document, or a page of it
  * @param query The text, or a regular expression
@@ -75,10 +76,10 @@ export function findText(
   options?: FindTextOptions,
 ): PageMatch[];
 /**
- * Find something in a text that was read already, such as to look for several things, or to read it
- * with options.
+ * Search in text that you have already extracted, for example to search for several things, or to
+ * use other options.
  *
- * @param from What `extractText()` has given
+ * @param from The result of `extractText()`
  * @param query The text, or a regular expression
  */
 export function findText(

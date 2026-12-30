@@ -1,38 +1,41 @@
-/** What went wrong. */
+/** The code of an error, which tells you what went wrong */
 export type PdfErrorCode =
-  /** The bytes are not a file of this kind, such as a PDF, a font or an image, or too damaged to read */
+  /**
+   * The bytes are not a file of this type, such as a PDF, a font or an image, or are too damaged to
+   * read
+   */
   | "invalid-file"
-  /** The document or the .p12 file needs a password, or the given one is wrong */
+  /** The document or the .p12 file needs a password, or the password is wrong */
   | "password"
-  /** Something that Kradat cannot do, that the platform does not have, or that no PDF file can say */
+  /** Kradat, the platform or the PDF format does not support this */
   | "unsupported"
-  /** Something is larger than allowed, such as what a small file unpacks to */
+  /** Something is larger than allowed, such as the unpacked data of a small file */
   | "too-large"
   /** A page, a field or something else belongs to another document, or an area to another page */
   | "foreign-object"
   /** The fonts do not have all characters of a text */
   | "missing-glyph"
-  /** A server did not answer, or not as it should */
+  /** A server did not answer, or not as expected */
   | "network"
-  /** The document has something that the standard it follows does not allow */
+  /** The document contains something that its target standard does not allow */
   | "standard"
-  /** A tag for screen readers is where it cannot be, such as a cell outside of a row */
+  /** A tag for screen readers is in the wrong place, such as a cell outside of a row */
   | "tags"
   /** The call is not possible in this state, or with these arguments */
   | "invalid-use";
 
 export interface PdfErrorOptions extends ErrorOptions {
-  /** The letters that the error is about. Without it, it is about no letters */
+  /** The letters that the error is about. Without it, the error is not about letters */
   text?: string;
 }
 
-/** Every error that kradat throws on purpose. */
+/** Every error that Kradat throws on purpose */
 export class PdfError extends Error {
   override readonly name = "PdfError";
-  /** The letters that `missing-glyph` and `unsupported` are about, each of them once */
+  /** The letters that a `missing-glyph` or `unsupported` error is about, each of them once */
   readonly text: string | undefined;
 
-  /** @param message What is wrong, for developers */
+  /** @param message A description of the problem, for developers */
   constructor(
     readonly code: PdfErrorCode,
     message: string,

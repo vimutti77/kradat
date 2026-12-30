@@ -34,7 +34,7 @@ const FITS: Words<NonNullable<PictureOptions["fit"]>> = {
   stretch: true,
 };
 
-/** What is inside where outlines are in each other */
+/** The rule for which parts are inside if outlines overlap */
 export const fillRuleOf = (
   rule: DrawPathOptions["fillRule"],
   name: "fillRule" | "clipRule",

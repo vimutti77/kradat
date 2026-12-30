@@ -6,7 +6,7 @@ import type { Certificate } from "./certificate";
 import { listsOf, type Proof, type Statement, statementIn } from "./revocation";
 import { digest, source } from "./web-crypto";
 
-/** Sends a request to an authority or a timestamp server, as `fetch()` does. */
+/** Sends a request to an authority or a timestamp server, as `fetch()` does */
 export type SendRequest = (request: Request) => Promise<Response>;
 
 /** Where to find out more about a certificate (RFC 5280, 4.2.2.1), and the two things that can be there */

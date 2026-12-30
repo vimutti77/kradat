@@ -8,12 +8,16 @@ import { ThaiTrie } from "thai-break/dist/trie.js";
 import { WORDS } from "./words.generated";
 
 export interface ThaiBreakOptions {
-  /** More words to keep whole, such as names of people, places and products. Without it, there are only those of the plugin */
+  /**
+   * More words to keep in one piece, such as names of people, places and products. Without it, the
+   * plugin only uses its own words
+   */
   words?: Iterable<string>;
 }
 
 /**
- * Let lines end between the words that thai-break knows, instead of those of the platform.
+ * Create a plugin that breaks lines in Thai text between the words of thai-break, and not between
+ * those of the platform.
  *
  * @example
  * const pdf = k.createPdf({ plugins: [thaiBreak({ words: ["บางน้ำเปรี้ยว"] })] });

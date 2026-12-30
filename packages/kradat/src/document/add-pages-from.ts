@@ -22,32 +22,32 @@ import { PdfPage } from "./page";
 import { checkIndex } from "./page-list";
 
 export interface AddPagesFromOptions {
-  /** Numbers of the pages to take, counted from 0, in this order. Defaults to all */
+  /** The indexes of the pages to copy, in this order. The first page is 0. Defaults to all */
   pages?: readonly number[];
-  /** Where to put them. Defaults to the end */
+  /** Where to insert the pages, as an index. Defaults to the end */
   at?: number;
-  /** Whether the bookmarks that lead to these pages come along. Defaults to true */
+  /** Whether to copy the bookmarks that lead to these pages. Defaults to true */
   keepBookmarks?: boolean;
   /**
-   * Whether viewers go on counting from the page in front of them. Defaults to false: the pages
-   * keep their numbers, if one of the documents has others than 1, 2, 3
+   * Whether the page numbers continue from the page before. Defaults to false: the pages keep their
+   * numbers, if one of the documents has page labels
    */
   continuePageLabels?: boolean;
   /**
-   * Whether form fields with the same name become one field, which shows its value at all of its places.
-   * If only one of them is filled in, that is the value. Everything else is as in this document, with a
-   * warning if the other field had more to say. Defaults to false: those that are added get another name.
-   * Fields of different kinds, or with different values, get one in any case, and there is a warning
+   * Whether form fields with the same name become one field, which shows its value in all of its
+   * places. If only one of them is filled in, its value stays. All other settings come from this
+   * document, with a warning if the other field had more. Defaults to false: the added fields get
+   * another name. Fields with different types or values always get another name, with a warning
    */
   mergeFields?: boolean;
 }
 
 export interface AddedPages {
-  /** The copies, which are pages of this document now */
+  /** The copied pages, which are part of this document now */
   readonly pages: readonly PdfPage[];
-  /** Attachments that had to get another name, because there was one with theirs */
+  /** Attachments that got another name, because their name was already taken */
   readonly renamedAttachments: readonly Renamed[];
-  /** Form fields that had to get another name, because there was one with theirs */
+  /** Form fields that got another name, because their name was already taken */
   readonly renamedFields: readonly Renamed[];
 }
 
@@ -57,12 +57,11 @@ const MAX_DEPTH = 100;
 const MAX_PARTS = 10;
 
 /**
- * Copy the pages of another document to this one, with their links, comments, form fields,
- * layers, bookmarks and numbers. Their tags come along if this document has tags, and the
- * attachments if all pages do. Signatures do not, because they are only valid in the document that
- * was signed.
+ * Copy pages of another document into this one, with their links, comments, form fields, layers,
+ * bookmarks and numbers. Tags are copied if this document has tags, and attachments if you copy all
+ * pages. Signatures are left out, because they are only valid in the document that was signed.
  *
- * @param source The document to copy from, which stays as it is
+ * @param source The document to copy from. It does not change
  */
 export function addPagesFrom(
   pdf: PdfDocument,

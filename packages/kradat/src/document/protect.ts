@@ -5,8 +5,9 @@ import { deref, PdfString } from "../syntax/values";
 import type { PdfDocument } from "./document";
 
 /**
- * Protect the document, from the next time it is saved. Without a `userPassword`, everyone can open it, with
- * the `permissions` that it gives. It is an error, also in production, if that protects nothing.
+ * Protect the document with a password. This applies from the next time that you save it. Without a
+ * `userPassword`, everyone can open the document, with the `permissions` that you set. If the
+ * options do not protect anything, there is always an error, also in production.
  *
  * @example
  * k.protectPdf(pdf, { userPassword: "to open it", permissions: { print: false } });
@@ -25,7 +26,7 @@ export function protectPdf(pdf: PdfDocument, options: ProtectPdfOptions = {}): v
   }
 }
 
-/** Save the document without protection from now on. */
+/** Remove the protection. This applies from the next time that you save the document. */
 export function unprotectPdf(pdf: PdfDocument): void {
   pdf.security = undefined;
 }

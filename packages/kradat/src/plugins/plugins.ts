@@ -5,47 +5,54 @@ import type { TextShaper } from "../fonts/shaping";
 import { PdfError, type Reporter, reportValue } from "../syntax/errors";
 import { listFrom, optionsOf } from "../syntax/options";
 
-/** The pixels of an image. */
+/** The pixels of an image */
 export interface DecodedImage {
-  /** In pixels */
+  /** The width in pixels */
   width: number;
-  /** In pixels */
+  /** The height in pixels */
   height: number;
-  /** Red, green, blue and opacity of each pixel, row by row from the top */
+  /** The red, green, blue and opacity values of each pixel, row by row from the top */
   rgba: Uint8Array;
 }
 
-/** Reads images in a format that kradat does not know. */
+/** Reads images in a format that Kradat does not support */
 export interface ImageDecoder {
   /**
-   * Whether a file has this format. Look only at its first bytes, because all images are asked
-   * about
+   * Whether a file has this format. Kradat calls this for every image, so only look at the first
+   * bytes
    */
   canDecode(file: Uint8Array): boolean;
-  /** Read the pixels of a file. */
+  /** Read the pixels of a file */
   decode(file: Uint8Array): DecodedImage;
 }
 
-/** Fills any number of these places. Of plugins that do the same, the last one is asked. */
+/**
+ * A plugin: an object with any of these functions. If several plugins do the same, Kradat uses the
+ * last one.
+ */
 export interface PdfPlugin {
-  /** For error messages */
+  /** The name of the plugin, for error messages */
   readonly name: string;
   /**
-   * Matches one letter of the writing system that `findWords` and `createShaper` are for,
-   * such as `/\p{Script=Thai}/u`. Without it, the plugin is for all letters.
+   * Matches one letter of the writing system that `findWords` and `createShaper` are for, such as
+   * `/\p{Script=Thai}/u`. Without it, the plugin is for all letters.
    */
   readonly script?: RegExp;
   /**
-   * Divide letters into words, for writing systems without spaces between them. A line can end
-   * after each. The text has no spaces and signs. Together the words have to be the text again.
+   * Split text into words, for writing systems without spaces between them. A line can break after
+   * each word. The text contains only letters, without spaces and punctuation. All words together
+   * must be the same as the text.
    */
   readonly findWords?: (text: string) => string[];
   /**
-   * Make what turns text into glyphs, for a font file in the format TTF or OTF. Called once for
-   * each font. Spaces, digits and signs go along with the letters before them. Without it, Kradat does that.
+   * Create a shaper, which turns text into glyphs, for a font file in the format TTF or OTF. Kradat
+   * calls this once for each font. Spaces, digits and punctuation are shaped together with the
+   * letters before them. Without it, Kradat shapes the text itself.
    */
   readonly createShaper?: (font: Uint8Array) => TextShaper;
-  /** Read images in a format that Kradat does not know. Without it, the plugin is not for images */
+  /**
+   * Reads images in a format that Kradat does not support. Without it, the plugin is not for images
+   */
   readonly imageDecoder?: ImageDecoder;
 }
 

@@ -15,142 +15,148 @@ import { type FieldStyle, Flag } from "./field";
 import type { Form } from "./form";
 import { codeOfMark, type MarkStyle } from "./marks";
 
-/** What all new fields can have. */
+/** The options that all new fields have */
 export interface FieldOptions extends FieldStyle {
   /**
-   * The name that people see, and hear from a screen reader. Without it, that is the name of the
+   * The name that viewers show and screen readers read. Without it, viewers use the name of the
    * field
    */
   label?: string;
-  /** Whether viewers let nobody change it. You still can. Defaults to false */
+  /**
+   * Whether viewers prevent people from changing the value. Your code can still change it. Defaults
+   * to false
+   */
   readOnly?: boolean;
-  /** Whether the form can only be sent with a value. Defaults to false */
+  /** Whether people can only send the form if this field has a value. Defaults to false */
   required?: boolean;
-  /** The color of the area. Without it, people see the page behind the field */
+  /** The color of the area. Without it, the area is transparent */
   fill?: Color;
-  /** The color of the edge. Without it, there is none */
+  /** The color of the border. Without it, there is no border */
   stroke?: Color;
-  /** How wide the edge is, in points. Defaults to 1 */
+  /** The width of the border, in points. Defaults to 1 */
   strokeWidth?: number;
 }
 
 /** What all new fields but radio groups can have, whose buttons each have a tag. */
 interface TaggedFieldOptions extends FieldOptions {
   /**
-   * The tag to put it in, for screen readers. Without it, it comes behind everything that is in `pdf.tags` by then. Only
-   * documents with tags have that
+   * The tag that the field belongs to, for screen readers. Only documents with tags have this
+   * option. Without it, screen readers read the field after everything that is already in
+   * `pdf.tags`
    */
   tag?: PdfTag;
 }
 
-/** A new field, and the page that has it. */
+/** A new field, and its page */
 export interface FieldOnPage {
-  /**
-   * What the field is called in the values of the form. A dot puts it below another one, as in
-   * `address.city`
-   */
+  /** The name of the field in the values of the form. A dot makes a group, as in `address.city` */
   name: string;
-  /** The page to put it on */
+  /** The page of the field */
   page: PdfPage;
 }
 
-/** A new field, and where to put it. */
+/** A new field, and where to put it */
 export interface PlacedField extends FieldOnPage, Box {}
 
-/** A new field with options to choose from, and where to put it. */
+/** A new field with options to choose from, and where to put it */
 export interface PlacedChoiceField extends PlacedField {
-  /** Texts, or texts that differ from the value that the field gets */
+  /** The options: strings, or objects if people should see another text than the value */
   options: ReadonlyArray<string | FieldOption>;
 }
 
-/** One of several buttons of which only one can be on. */
+/** One of the buttons of a radio group */
 export interface RadioButton extends Box {
-  /** The value that the field has if this button is on */
+  /** The value of the field if this button is on */
   value: string;
-  /** The page to put it on */
+  /** The page of the button */
   page: PdfPage;
   /**
-   * The tag to put it in, for screen readers. Without it, it comes behind everything that is in `pdf.tags` by then. Only
-   * documents with tags have that
+   * The tag that the button belongs to, for screen readers. Only documents with tags have this
+   * option. Without it, screen readers read the button after everything that is already in
+   * `pdf.tags`
    */
   tag?: PdfTag;
 }
 
 /** Buttons of which only one can be on, with the name of their field. */
 export interface NamedRadioGroup {
-  /** What the field is called in the values of the form, such as `address.city` */
+  /** The name of the field in the values of the form, such as `address.city` */
   name: string;
-  /** The buttons: where each of them is, and the value that the field has if it is on */
+  /** The buttons, each with its place, and the value of the field if the button is on */
   options: readonly RadioButton[];
 }
 
 export interface AddTextFieldOptions extends TaggedFieldOptions {
-  /** The text to fill in. Without it, the field is empty */
+  /** The text in the field. Without it, the field is empty */
   value?: string;
-  /** Whether it can have several lines. Defaults to false */
+  /** Whether the field can have several lines. Defaults to false */
   multiline?: boolean;
-  /** Show stars instead of what somebody types. Defaults to false */
+  /** Whether to show stars instead of the text, as for passwords. Defaults to false */
   password?: boolean;
-  /** How many characters it can have. Without it, any number */
+  /** The maximum number of characters. Without it, there is no limit */
   maxLength?: number;
-  /**
-   * Make a cell for each of the characters that `maxLength` allows, which it needs then. Defaults
-   * to false
-   */
+  /** Whether to show a cell for each character. This needs a `maxLength`. Defaults to false */
   comb?: boolean;
 }
 
 export interface AddCheckboxOptions extends Omit<TaggedFieldOptions, "font" | "align"> {
-  /** Whether it is checked. Defaults to false */
+  /** Whether the box is checked. Defaults to false */
   value?: boolean;
-  /** The sign for a checked box. Defaults to `check` */
+  /** The mark in a checked box. Defaults to `check` */
   mark?: MarkStyle;
 }
 
 export interface AddRadioGroupOptions extends Omit<FieldOptions, "font" | "align"> {
-  /** The value of the button that is on. Without it, none is */
+  /** The value of the button that is on. Without it, all buttons are off */
   value?: string;
-  /** The sign for the button that is on. Defaults to `circle` */
+  /** The mark in the button that is on. Defaults to `circle` */
   mark?: MarkStyle;
 }
 
 export interface AddDropdownOptions extends TaggedFieldOptions {
-  /** The value of the option that is chosen. Without it, none is */
+  /** The value of the chosen option. Without it, nothing is chosen */
   value?: string;
-  /** Whether people can type something else. Defaults to false */
+  /** Whether people can also type a text that is not an option. Defaults to false */
   editable?: boolean;
 }
 
 export interface AddListBoxOptions extends TaggedFieldOptions {
-  /** The values of the options that are chosen. Without it, none is */
+  /** The values of the chosen options. Without it, nothing is chosen */
   value?: string | readonly string[];
-  /** Whether several options can be chosen. Defaults to false */
+  /** Whether people can choose several options. Defaults to false */
   multiple?: boolean;
 }
 
 export interface AddButtonOptions extends Omit<TaggedFieldOptions, "align" | "required"> {
-  /** What is written on it. Screen readers say it if there is no `label`. Without it, the button is empty */
+  /**
+   * The text on the button. Screen readers read it if there is no `label`. Without it, the button
+   * is empty
+   */
   text?: string;
-  /** What happens when somebody presses it. Without it, nothing does */
+  /** What happens when people click the button. Without it, nothing happens */
   action?: ButtonAction;
-  /** Whether it is on printed pages, where nobody can press it. Defaults to true */
+  /** Whether the button also appears on paper, where nobody can click it. Defaults to true */
   print?: boolean;
 }
 
 export interface AddSignatureFieldOptions {
-  /** From the left edge, in points. Defaults to 0 */
+  /** The distance from the left edge of the page, in points. Defaults to 0 */
   x?: number;
-  /** From the top edge, in points. Defaults to 0 */
+  /** The distance from the top edge of the page, in points. Defaults to 0 */
   y?: number;
-  /** In points. Defaults to 0. Without a size, nobody can see the field on the page */
+  /** The width in points. Defaults to 0. Without a size, the field is not visible on the page */
   width?: number;
-  /** In points. Defaults to 0 */
+  /** The height in points. Defaults to 0 */
   height?: number;
-  /** The name that people see, and hear from a screen reader. Without it, that is the name of the field */
+  /**
+   * The name that viewers show and screen readers read. Without it, viewers use the name of the
+   * field
+   */
   label?: string;
   /**
-   * The tag to put it in, for screen readers. Without it, it comes behind everything that is in `pdf.tags` by then. Only
-   * documents with tags have that
+   * The tag that the field belongs to, for screen readers. Only documents with tags have this
+   * option. Without it, screen readers read the field after everything that is already in
+   * `pdf.tags`
    */
   tag?: PdfTag;
 }

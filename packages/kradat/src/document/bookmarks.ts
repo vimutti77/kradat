@@ -9,19 +9,19 @@ import type { PdfPage } from "./page";
 
 export interface AddBookmarkOptions {
   /**
-   * Where it leads to: a `page` with the rest of a place, or a web address as `{ url }`. Without it, it is a heading for
-   * those below it
+   * What the bookmark opens: a place with its `page`, or a web address as `{ url }`. Without it,
+   * the bookmark is a heading for the bookmarks below it
    */
   target?: LinkTarget;
-  /** Whether the text is bold. Defaults to false for new ones */
+  /** Whether the text is bold. Defaults to false for new bookmarks */
   bold?: boolean;
-  /** Whether the text is italic. Defaults to false for new ones */
+  /** Whether the text is italic. Defaults to false for new bookmarks */
   italic?: boolean;
-  /** The color of the text. Files have it in RGB. Without it, viewers use their own */
+  /** The color of the text, which files store as RGB. Without it, viewers use their own color */
   color?: Color;
-  /** Whether to show the bookmarks below this one. Defaults to true */
+  /** Whether viewers show the bookmarks below this one. Defaults to true */
   open?: boolean;
-  /** Put it in front of this one. Without it, it comes to the end */
+  /** The bookmark to insert this one before. Without it, the new bookmark comes last */
   before?: PdfBookmark;
 }
 
@@ -48,17 +48,16 @@ const ITALIC = 1;
 const BOLD = 2;
 const AS_BEFORE = ". It stays as it was";
 
-/** The bookmarks of a document. Each can have others in `children`. */
+/** The bookmarks at the top level of a document. The bookmarks below them are in `children`. */
 export const getBookmarks = (pdf: PdfDocument): PdfBookmark[] =>
   // Reading should not add anything to the document
   pdf.catalog.dict("Outlines") ? childrenOf(topOf(pdf)) : [];
 
 /**
- * Add a bookmark, which people see beside the pages.
+ * Add a bookmark, which viewers list beside the pages.
  *
- * @param parent The document, or the bookmark that it is below
+ * @param parent The document, or the bookmark to add this one to
  * @param title The text that viewers show
- *
  * @example
  * k.addBookmark(pdf, "Introduction", { target: { page: pdf.pages[0] } });
  */
@@ -124,19 +123,22 @@ export function addBookmark(
   return bookmark;
 }
 
-/** What to change of a bookmark. What you leave out stays as it is. */
+/** The changes to a bookmark. Properties that you leave out stay as they are. */
 export interface BookmarkChanges {
   /** The text that viewers show */
   title?: string | undefined;
-  /** Where it leads to: a `page` with the rest of a place, or a web address as `{ url }`. With `null`, to nowhere */
+  /**
+   * What the bookmark opens: a place with its `page`, or a web address as `{ url }`. With `null`,
+   * it leads nowhere
+   */
   target?: LinkTarget | null | undefined;
   /** Whether the text is bold */
   bold?: boolean | undefined;
   /** Whether the text is italic */
   italic?: boolean | undefined;
-  /** The color of the text. Files have it in RGB. With `null`, viewers use their own */
+  /** The color of the text, which files store as RGB. With `null`, viewers use their own color */
   color?: Color | null | undefined;
-  /** Whether to show the bookmarks below this one */
+  /** Whether viewers show the bookmarks below this one */
   open?: boolean | undefined;
 }
 
@@ -146,10 +148,9 @@ const KINDS: { readonly [name in keyof BookmarkChanges]-?: ChangeKind } = {
 };
 
 /**
- * Change a bookmark. What you leave out stays as it is, and `null` takes something away.
+ * Change a bookmark. Properties that you leave out stay as they are, and `null` removes a value.
  *
- * @param bookmark Such as one of `getBookmarks()`, or what `addBookmark()` has given
- *
+ * @param bookmark A bookmark from `getBookmarks()` or `addBookmark()`
  * @example
  * k.updateBookmark(bookmark, { bold: true, target: { page: pdf.pages[2] } });
  */
@@ -219,9 +220,10 @@ function tellOldTarget(
 }
 
 /**
- * Remove a bookmark, with those below it. Nothing happens if it is not in the document anymore.
+ * Remove a bookmark, and all bookmarks below it. Nothing happens if the bookmark is not in the
+ * document anymore.
  *
- * @param bookmark One of this document, such as from `getBookmarks()`
+ * @param bookmark A bookmark of this document, such as from `getBookmarks()`
  */
 export function removeBookmark(pdf: PdfDocument, bookmark: PdfBookmark): void {
   const { dict, parent } = bookmark;
@@ -459,7 +461,7 @@ function changeAbove({ dict, parent }: Pick<Level, "dict" | "parent">, change: n
   }
 }
 
-/** A bookmark. It can have others below it. */
+/** A bookmark, which can have other bookmarks below it */
 export class PdfBookmark {
   /** @internal */
   constructor(
@@ -467,38 +469,42 @@ export class PdfBookmark {
     readonly context: DocumentContext,
     /** @internal */
     public parent: Level,
-    /** The object of the bookmark, for what the functions do not cover */
+    /** The raw object of the bookmark, for everything that the functions do not cover */
     readonly dict: PdfDict,
     /** @internal Whether to open it when it gets children. The file says so only when there are any */
     public opensLater = true,
   ) {}
 
-  /** The bookmarks below it. */
+  /** The bookmarks below this one */
   get children(): readonly PdfBookmark[] {
     return childrenOf(levelOf(this));
   }
 
-  /** The text that viewers show. */
+  /** The text that viewers show */
   get title(): string {
     return this.dict.text("Title") ?? "";
   }
 
-  /** Where it leads to: a `page` with the rest of a place, or a `url`. Undefined if that is nowhere. */
+  /**
+   * What the bookmark opens: a place with its `page`, or a `url`. Undefined if it leads nowhere.
+   */
   get target(): Readonly<LinkTarget> | undefined {
     return targetIn(this.dict, this.context);
   }
 
-  /** Whether the text is bold. */
+  /** Whether the text is bold */
   get bold(): boolean {
     return this.hasStyle(BOLD);
   }
 
-  /** Whether the text is italic. */
+  /** Whether the text is italic */
   get italic(): boolean {
     return this.hasStyle(ITALIC);
   }
 
-  /** The color of the text in RGB, if the file says one. Viewers use their own if it is undefined. */
+  /**
+   * The color of the text in RGB. Undefined if the file has none, and viewers use their own color.
+   */
   get color(): Color | undefined {
     return colorFrom(this.dict.numbers("C"));
   }
@@ -507,7 +513,7 @@ export class PdfBookmark {
     return ((this.dict.number("F") ?? 0) & style) !== 0;
   }
 
-  /** Whether the bookmarks below are shown. */
+  /** Whether viewers show the bookmarks below this one */
   get open(): boolean {
     const count = this.dict.number("Count") ?? 0;
 

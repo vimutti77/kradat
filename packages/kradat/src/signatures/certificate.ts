@@ -16,17 +16,17 @@ export interface Extension {
   value: Uint8Array;
 }
 
-/** A certificate says whose key it is, and who vouches for that (RFC 5280). */
+/** A certificate says who owns a key, and which authority has confirmed this (RFC 5280) */
 export class Certificate {
-  /** Whose certificate it is, such as "Mali Jaidee" or "Example Co., Ltd." */
+  /** The owner of the certificate, such as "Mali Jaidee" or "Example Co., Ltd." */
   readonly name: string;
-  /** Who has issued it */
+  /** The authority that issued the certificate */
   readonly issuerName: string;
-  /** The first moment that it is for */
+  /** The start of its validity */
   readonly validFrom: Date;
-  /** The last moment that it is for */
+  /** The end of its validity */
   readonly validTo: Date;
-  /** The number that its issuer has given to it, as hexadecimal digits */
+  /** The serial number from the issuer, as hexadecimal digits */
   readonly serialNumber: string;
   /** @internal The number as it is in the certificate */
   readonly serial: Uint8Array;
@@ -99,10 +99,10 @@ export class Certificate {
 }
 
 /**
- * Whether two certificates are the same, to find out if someone you know has signed. Names and
- * serial numbers do not tell: anyone can make a certificate that has the same ones.
+ * Compare two certificates, for example to find out whether somebody you know signed a document. Do
+ * not compare names or serial numbers, because anyone can make a certificate with the same ones.
  *
- * @param one Such as that of a signature. Without one, they are not the same
+ * @param one A certificate, such as from a signature. If it is undefined, the result is false
  * @param other The certificate that you know
  */
 export const isSameCertificate = (

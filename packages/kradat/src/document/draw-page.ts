@@ -16,16 +16,16 @@ import {
   withoutMarksInside,
 } from "./page-content";
 
-/** A page, and where to draw it. */
+/** A page, and where to draw it */
 export interface PlacedPage extends Place {
   /** A page of this document, or of another one */
   page: PdfPage;
 }
 
 /**
- * Draw a page of this document or of another one, as it looks now. Links, form fields and comments are on
- * top of a page, and do not come along: `flattenPdf()` makes what people see of them a part of it. Without a
- * size, it is as large as it is itself. Gives the box that it takes.
+ * Draw a page of this document or of another one, as it looks now. Links, form fields and comments
+ * lie on top of a page, and are left out. To include what people see of them, call `flattenPdf()`
+ * first. Without a size, the page keeps its own size. Returns the box that it takes.
  *
  * @example
  * k.drawPage(cover, { page: other.pages[0], x: 40, y: 40 }, { width: 200 });

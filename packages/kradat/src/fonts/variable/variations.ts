@@ -8,17 +8,17 @@ import { Binary } from "../binary";
 import type { TrueTypeFont } from "../truetype";
 import { reportValue } from "./errors";
 
-/** Something that can be changed in a variable font */
+/** An axis of a variable font: a property that you can change */
 export interface FontAxis {
-  /** Its four letters, such as "wght" for the weight, and "wdth" for the width */
+  /** The four letters of the axis, such as "wght" for the weight, and "wdth" for the width */
   readonly tag: string;
-  /** What people call it, such as "Weight" */
+  /** The name for people, such as "Weight" */
   readonly name: string;
-  /** The smallest value that it can have */
+  /** The smallest value */
   readonly min: number;
-  /** The largest value that it can have */
+  /** The largest value */
   readonly max: number;
-  /** The value of the usual look */
+  /** The value of the default look */
   readonly default: number;
 }
 

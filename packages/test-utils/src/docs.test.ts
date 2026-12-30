@@ -25,6 +25,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { join } from "node:path";
 import { deflateSync } from "node:zlib";
 
+import { wrongWordsOf } from "../../../scripts/site/writing.ts";
 import { type GlyphSource, joinTables, makeTrueType, trueTypeTables } from "./make-font";
 import { makePng } from "./make-image";
 import { bytesOf } from "./make-pdf";
@@ -342,11 +343,9 @@ for (const { file, text } of docs) {
 }
 
 // All guides were rewritten once, because each had its own way to say things. AGENTS.md has the rules, and these are the
-// ones that a program can check
+// ones that a program can check. `bun run site` finds the same words in the comments that the reference shows
 describe("the writing", () => {
   const isPage = (file: string): boolean => file.startsWith("docs") && !file.endsWith("roadmap.md");
-  const wrongWords =
-    /\b(?:anew|for good|vouch\w*|no reason to stop|goes on|go on|take away|takes away|take out|takes out|simply)\b|\b\w+n't\b/gi;
 
   for (const { file, text } of docs) {
     if (isPage(file)) {
@@ -357,7 +356,7 @@ describe("the writing", () => {
 
     if (!file.endsWith("roadmap.md")) {
       it(`${file.replaceAll("\\", "/")} has none of the words that AGENTS.md replaces`, () => {
-        expect(text.match(wrongWords) ?? []).toEqual([]);
+        expect(wrongWordsOf(text)).toEqual([]);
       });
     }
   }
