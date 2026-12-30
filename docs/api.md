@@ -22,7 +22,7 @@ types and defaults. Your editor shows the same.
 - [Types](#types)
 
 Objects are data, and functions do things with them: `page.rotation = 90`, but
-`drawText(page, { text: "Hi", x: 50, y: 50 }, { size: 24 })`. What something is done to comes first, then what the function
+`drawText(page, { text: "Hi", x: 50, y: 50 }, { fontSize: 24 })`. What something is done to comes first, then what the function
 needs, and then the options, which can be left out. If a function needs only one thing, it takes that as it is, such as
 `addLayer(pdf, "Notes")`. Bundlers leave out the functions that an app does not use.
 
@@ -66,19 +66,19 @@ The `permissions` are `print`, `printHighQuality`, `modify`, `copy`, `annotate`,
 
 ### Pages
 
-|                                       | What it does                                                                                                                                          |
-| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pdf.pages`                           | All pages                                                                                                                                             |
-| `addPage(pdf, options)`               | Add an empty page. Options: `size`, `landscape`, `rotation`, `at`, `shiftPageLabels`                                                                  |
-| `removePage(pdf, page)`               | Remove a page                                                                                                                                         |
-| `movePage(pdf, { page, to })`         | Move a page. `to` is its new place in `pdf.pages`                                                                                                     |
-| `addPagesFrom(pdf, other, options)`   | Copy pages of another document. Options: `pages`, `at`, `keepBookmarks`, `continuePageLabels`, `mergeFields`                                          |
-| `extractPages(pdf, [0, 1], options)`  | Make a new document from some of the pages. Options: `keepPageLabels`, `keepTags`, [`onError`, `onWarning`](#errors)                                  |
-| `pdf.pageLabels` ✎                    | [How viewers number pages](documents.md#number-the-pages): `from`, `style`, `prefix`, `start`                                                         |
-| `redact(pdf, areas, options)`         | [Take out](documents.md#black-out-names-and-numbers) what `findText()` has found, for good. Options: `fill`, `text`, `font`, `size`, `color`, `align` |
-| `layoutText(pdf, text, options)`      | Measure text before you draw it. Options: those of [text](#options-for-text)                                                                          |
-| `createStamp(pdf, { width, height })` | Make a drawing to use many times. [Draw](#drawing) on it as on a page                                                                                 |
-| `flattenPdf(pdf)`                     | Make form fields and annotations a part of the pages, not links and files. Gives what is left                                                         |
+|                                       | What it does                                                                                                                                              |
+| ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pdf.pages`                           | All pages                                                                                                                                                 |
+| `addPage(pdf, options)`               | Add an empty page. Options: `size`, `landscape`, `rotation`, `at`, `shiftPageLabels`                                                                      |
+| `removePage(pdf, page)`               | Remove a page                                                                                                                                             |
+| `movePage(pdf, { page, to })`         | Move a page. `to` is its new place in `pdf.pages`                                                                                                         |
+| `addPagesFrom(pdf, other, options)`   | Copy pages of another document. Options: `pages`, `at`, `keepBookmarks`, `continuePageLabels`, `mergeFields`                                              |
+| `extractPages(pdf, [0, 1], options)`  | Make a new document from some of the pages. Options: `keepPageLabels`, `keepTags`, [`onError`, `onWarning`](#errors)                                      |
+| `pdf.pageLabels` ✎                    | [How viewers number pages](documents.md#number-the-pages): `from`, `style`, `prefix`, `start`                                                             |
+| `redact(pdf, areas, options)`         | [Take out](documents.md#black-out-names-and-numbers) what `findText()` has found, for good. Options: `fill`, `text`, `font`, `fontSize`, `color`, `align` |
+| `layoutText(pdf, text, options)`      | Measure text before you draw it. Options: those of [text](#options-for-text)                                                                              |
+| `createStamp(pdf, { width, height })` | Make a drawing to use many times. [Draw](#drawing) on it as on a page                                                                                     |
+| `flattenPdf(pdf)`                     | Make form fields and annotations a part of the pages, not links and files. Gives what is left                                                             |
 
 `addPagesFrom()` gives the new `pages`, and what got another name: `renamedFields` and
 `renamedAttachments`, each with `from` and `to`. `mergePdfs()` and `extractPages()` tell it with a warning. With `mergeFields: true`, fields with the same name
@@ -166,15 +166,15 @@ Options of a tag: `language`, `numbering` for `L`, `scope` for `TH`, and `colSpa
 A `PdfPage`, from `pdf.pages` or `addPage(pdf)`. Positions count from the top left corner of what people
 see, in points of 1/72 inch.
 
-|                               | What it is                                                                                                                                     |
-| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `page.width`                  | As people see it. Also `height`                                                                                                                |
-| `page.label`                  | The number that viewers show for it, such as `iv`. Set it with `pdf.pageLabels`                                                                |
-| `page.rotation` ✎             | `0`, `90`, `180` or `270`                                                                                                                      |
-| `page.background`             | What to draw on for something behind what the page has                                                                                         |
-| `redact(page, area, options)` | [Take everything out](documents.md#black-out-names-and-numbers) of an area for good. Options: `fill`, `text`, `font`, `size`, `color`, `align` |
-| `page.cropBox` ✎              | The part that viewers show. Also `mediaBox`, `bleedBox`, `trimBox` and `artBox`, all with `y` going up                                         |
-| `page.matrix`                 | Turns positions into the coordinates of the PDF file                                                                                           |
+|                               | What it is                                                                                                                                         |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `page.width`                  | As people see it. Also `height`                                                                                                                    |
+| `page.label`                  | The number that viewers show for it, such as `iv`. Set it with `pdf.pageLabels`                                                                    |
+| `page.rotation` ✎             | `0`, `90`, `180` or `270`                                                                                                                          |
+| `page.background`             | What to draw on for something behind what the page has                                                                                             |
+| `redact(page, area, options)` | [Take everything out](documents.md#black-out-names-and-numbers) of an area for good. Options: `fill`, `text`, `font`, `fontSize`, `color`, `align` |
+| `page.cropBox` ✎              | The part that viewers show. Also `mediaBox`, `bleedBox`, `trimBox` and `artBox`, all with `y` going up                                             |
+| `page.matrix`                 | Turns positions into the coordinates of the PDF file                                                                                               |
 
 ### Drawing
 
@@ -221,7 +221,7 @@ function that gets something to draw on, like that of `drawGroup()`.
 | ---------------------------- | --------------------------------------------------------------------------------------- |
 | `baseline`                   | With `true`, `y` is where the letters of the first line stand                           |
 | `font`                       | A `Font`, the name of a standard font, or a list of them. Defaults to `"Helvetica"`     |
-| `size`                       | In points. Defaults to 12                                                               |
+| `fontSize`                   | In points. Defaults to 12                                                               |
 | `color`                      | A color or a gradient. Defaults to black                                                |
 | `width`                      | Where lines have to end                                                                 |
 | `height`, `maxLines`         | How much is drawn. What is left comes back as `rest`                                    |
@@ -237,7 +237,7 @@ function that gets something to draw on, like that of `drawGroup()`.
 | `link`                       | Where a click on it leads to: `{ url }`, or `{ page }` with `x`, `y`, `fit` or `zoom`   |
 | `linkStyle`                  | How links look: `"auto"` for blue and underlined, `false`, or `{ color, underline, … }` |
 
-A text can be a list, with `{ text, … }` for parts that look different. They take `font`, `size`, `color`,
+A text can be a list, with `{ text, … }` for parts that look different. They take `font`, `fontSize`, `color`,
 `underline`, `strikethrough`, `letterSpacing`, `outline`, `rise`, `features` and `link`.
 
 `drawText()` and `layoutText()` give the `width`, `height`, `lines` and `rest` of the text. A line has its
@@ -245,25 +245,25 @@ A text can be a list, with `{ text, … }` for parts that look different. They t
 
 ### Options for tables
 
-| Option                    | What it does                                                                                            |
-| ------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `width`                   | Defaults to what the cells need, but not more than there is to the right side of the page               |
-| `height`                  | Rows that do not fit into it come back as `rest`                                                        |
-| `columns`                 | For each column a `width`, a `tag`, and [how its cells look](#cells-of-a-table)                         |
-| `head`                    | The rows above the others, on each page                                                                 |
-| `headStyle`               | How the cells of the head look. They are bold if there is no `font` for them and for the table          |
-| `foot`                    | The rows below all others, such as a total. They are there once, at the end                             |
-| `footStyle`               | How the cells of the foot look. They are bold as those of the head are                                  |
-| `repeatFoot`              | Whether the foot is at the end of each page. Defaults to `false`                                        |
-| `padding`                 | The space around what is in a cell, as a number or as `{ x, y }`. Defaults to `{ x: 6, y: 4 }`          |
-| `verticalAlign`           | Where texts and drawings are in higher rows: `top`, which is the default, `middle` or `bottom`          |
-| `minHeight`               | How high each row is at least. Defaults to one line of text                                             |
-| `stripe`                  | The color of every other row, or a gradient                                                             |
-| `lines`                   | `grid`, `rows`, `head` for only the one below the head, or `false`. Defaults to `grid`                  |
-| `stroke`, `strokeWidth`   | The color of the lines, and how wide they are. Defaults to `#ccc` and 0.5                               |
-| `splitRows`               | Whether the end of a page can divide a row. Defaults to `false`: only if it is too high for a page      |
-| `tag`                     | What it is [for screen readers](accessibility.md#tables). Defaults to `Table`                           |
-| `font`, `size`, `color` … | The look of all texts, with `lineHeight`, `direction` and `linkStyle`, [as for text](#options-for-text) |
+| Option                        | What it does                                                                                            |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `width`                       | Defaults to what the cells need, but not more than there is to the right side of the page               |
+| `height`                      | Rows that do not fit into it come back as `rest`                                                        |
+| `columns`                     | For each column a `width`, a `tag`, and [how its cells look](#cells-of-a-table)                         |
+| `head`                        | The rows above the others, on each page                                                                 |
+| `headStyle`                   | How the cells of the head look. They are bold if there is no `font` for them and for the table          |
+| `foot`                        | The rows below all others, such as a total. They are there once, at the end                             |
+| `footStyle`                   | How the cells of the foot look. They are bold as those of the head are                                  |
+| `repeatFoot`                  | Whether the foot is at the end of each page. Defaults to `false`                                        |
+| `padding`                     | The space around what is in a cell, as a number or as `{ x, y }`. Defaults to `{ x: 6, y: 4 }`          |
+| `verticalAlign`               | Where texts and drawings are in higher rows: `top`, which is the default, `middle` or `bottom`          |
+| `minHeight`                   | How high each row is at least. Defaults to one line of text                                             |
+| `stripe`                      | The color of every other row, or a gradient                                                             |
+| `lines`                       | `grid`, `rows`, `head` for only the one below the head, or `false`. Defaults to `grid`                  |
+| `stroke`, `strokeWidth`       | The color of the lines, and how wide they are. Defaults to `#ccc` and 0.5                               |
+| `splitRows`                   | Whether the end of a page can divide a row. Defaults to `false`: only if it is too high for a page      |
+| `tag`                         | What it is [for screen readers](accessibility.md#tables). Defaults to `Table`                           |
+| `font`, `fontSize`, `color` … | The look of all texts, with `lineHeight`, `direction` and `linkStyle`, [as for text](#options-for-text) |
 
 `drawTable()` gives the `width` and `height` of the table, its `columns` with `x` and `width`, its `rows` with `y` and
 `height`, and the `rest`.
@@ -272,18 +272,18 @@ A text can be a list, with `{ text, … }` for parts that look different. They t
 
 A cell is a text, a number, `null` for an empty one, or an object:
 
-| Option                                 | What it does                                                                                                                                  |
-| -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `text`                                 | A text as for `drawText()`, or a number                                                                                                       |
-| `draw`                                 | `(cell, width) => …` draws something in it. The row gets as high as that                                                                      |
-| `colSpan`, `rowSpan`                   | How many columns and rows it takes                                                                                                            |
-| `link`                                 | Where a click on the text leads to                                                                                                            |
-| `tag`                                  | `TH` or `TD`, for screen readers                                                                                                              |
-| `align`, `verticalAlign`               | Where the text is. Defaults to `left` and `top`                                                                                               |
-| `fill`                                 | The color of the area, or a gradient                                                                                                          |
-| `minHeight`                            | How high its row is at least                                                                                                                  |
-| `lines`                                | [Which sides have a line](drawing.md#lines-and-totals), as `true`, `false`, or `{ top, right, bottom, left }`. Defaults to those of the table |
-| `font`, `size`, `color`, `underline` … | The look of its text, [as for parts of a text](#options-for-text)                                                                             |
+| Option                                     | What it does                                                                                                                                  |
+| ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `text`                                     | A text as for `drawText()`, or a number                                                                                                       |
+| `draw`                                     | `(cell, width) => …` draws something in it. The row gets as high as that                                                                      |
+| `colSpan`, `rowSpan`                       | How many columns and rows it takes                                                                                                            |
+| `link`                                     | Where a click on the text leads to                                                                                                            |
+| `tag`                                      | `TH` or `TD`, for screen readers                                                                                                              |
+| `align`, `verticalAlign`                   | Where the text is. Defaults to `left` and `top`                                                                                               |
+| `fill`                                     | The color of the area, or a gradient                                                                                                          |
+| `minHeight`                                | How high its row is at least                                                                                                                  |
+| `lines`                                    | [Which sides have a line](drawing.md#lines-and-totals), as `true`, `false`, or `{ top, right, bottom, left }`. Defaults to those of the table |
+| `font`, `fontSize`, `color`, `underline` … | The look of its text, [as for parts of a text](#options-for-text)                                                                             |
 
 Those from `align` on are also for `columns`, `headStyle` and `footStyle`.
 
@@ -403,7 +403,7 @@ The fields of a document. Guide: [Forms](forms.md)
 | `field.readOnly` ✎            | Whether viewers let nobody change it                                     |
 | `field.required` ✎            | Whether it has to be filled in                                           |
 | `field.places`                | Where it is: a list with a `page` and a `box`                            |
-| `setFieldStyle(field, style)` | Change `font`, `size`, `color` and `align` of its text                   |
+| `setFieldStyle(field, style)` | Change `font`, `fontSize`, `color` and `align` of its text               |
 | `flattenField(pdf, field)`    | Make it a part of the page                                               |
 | `removeField(pdf, field)`     | Remove it                                                                |
 
@@ -433,13 +433,13 @@ Each kind has a type of its own, and some have more:
 
 `addFieldPlace(field, { page, x, y, width, height }, options)` puts a field [at another place as
 well](forms.md#one-field-at-several-places), and gives that place. For a radio group, it needs the `value` of one of the
-buttons too. Options: `size`, `color`, `align` and `tag`.
+buttons too. Options: `fontSize`, `color`, `align` and `tag`.
 
 - The first `options` are what people can choose from. For dropdowns and lists, each is a text or `{ value, label }`. For a
   radio group, each has a `value` and its place: `page`, `x`, `y`, `width` and `height`
 - In documents with [tags](accessibility.md), the `tag` is the one to put the field in. Each option of a radio group has its
   own
-- For all but signature fields: `value`, `label`, `readOnly`, `required`, `size`, `color`, `fill`, `stroke`
+- For all but signature fields: `value`, `label`, `readOnly`, `required`, `fontSize`, `color`, `fill`, `stroke`
   and `strokeWidth`
 - For fields with text: `font` and `align`
 - A `mark` is `check`, `cross`, `circle`, `square`, `diamond` or `star`

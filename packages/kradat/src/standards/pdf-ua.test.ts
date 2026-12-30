@@ -149,7 +149,7 @@ describe("PDF/UA", () => {
       ({ rest } = drawTable(
         addPage(pdf, { size }),
         { rows: rest, ...AT },
-        { width: 90, height: 70, font, size: 12, splitRows: true },
+        { width: 90, height: 70, font, fontSize: 12, splitRows: true },
       ));
     }
 

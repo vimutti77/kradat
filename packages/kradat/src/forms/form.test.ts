@@ -689,7 +689,7 @@ describe("the font of a field", () => {
 
     setFieldStyle(getTextField(pdf, "a"), {
       font: "Courier",
-      size: 8,
+      fontSize: 8,
       color: "#ff0000",
       align: "right",
     });
@@ -705,7 +705,7 @@ describe("the font of a field", () => {
     expect(getTextField(again, "a").dict.number("Q")).toBe(2);
     expect(fontsOf(again, "a")).toEqual(["Courier"]);
 
-    setFieldStyle(getTextField(again, "a"), { size: "auto" });
+    setFieldStyle(getTextField(again, "a"), { fontSize: "auto" });
     expect(getTextField(again, "a").dict.text("DA")).toBe("/Cour 0 Tf 1 0 0 rg");
   });
 });

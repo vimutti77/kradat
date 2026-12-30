@@ -120,13 +120,14 @@ const GOES_ON: Record<string, Try | Record<string, Try>> = {
       { page, ...BOX },
       { align },
     ),
-  "AddFieldPlaceOptions.size": (page, pdf, size) =>
+  "AddFieldPlaceOptions.fontSize": (page, pdf, size) =>
     addFieldPlace(
       addTextField(pdf, { name: "a", page, ...BOX }, { value: "a" }),
       { page, ...BOX },
-      { size },
+      { fontSize: size },
     ),
-  "FieldStyle.size": (page, pdf, size) => addTextField(pdf, { name: "a", page, ...BOX }, { size }),
+  "FieldStyle.fontSize": (page, pdf, size) =>
+    addTextField(pdf, { name: "a", page, ...BOX }, { fontSize: size }),
   "DrawGroupOptions.clipRule": (page, _, clipRule) =>
     drawGroup(page, { clip: BOX, clipRule }, () => drawRectangle(page, BOX)),
   "SaveImageOptions.attachColorProfile": (page, pdf, attachColorProfile) => {
@@ -155,7 +156,7 @@ const GOES_ON: Record<string, Try | Record<string, Try>> = {
     addRadioGroup(pdf, { name: "a", options: [{ page, ...BOX, value: "1" }] }, { mark }),
   "RedactOptions.align": (page, _, align) => redact(page, BOX, { text: "a", align }),
   "RedactOptions.font": (page, _, font) => redact(page, BOX, { text: "a", font }),
-  "RedactOptions.size": (page, _, size) => redact(page, BOX, { text: "a", size }),
+  "RedactOptions.fontSize": (page, _, size) => redact(page, BOX, { text: "a", fontSize: size }),
   "StrokeOptions.cap": {
     "of a shape": (page, _, cap) => drawRectangle(page, BOX, { stroke: "#000", cap }),
     "of letters": (page, _, cap) =>

@@ -54,7 +54,7 @@ export function fitLine(
   const width = frame.width - 2 * side;
   // Spaces first, and then those with the end of a line: the other way takes minutes for many spaces
   const line = text.replace(/\s+/g, gap => (/[\r\n]/.test(gap) ? " " : gap));
-  const lay = (size: number) => layOut(line, { font: fonts, size, color }, context);
+  const lay = (size: number) => layOut(line, { font: fonts, fontSize: size, color }, context);
   let { size } = look;
 
   if (size === 0) {
@@ -97,7 +97,7 @@ export function fitLines(
   const lay = (size: number) =>
     layOut(
       text,
-      { font: fonts, size, color, align, width: Math.max(1, frame.width - 2 * side) },
+      { font: fonts, fontSize: size, color, align, width: Math.max(1, frame.width - 2 * side) },
       context,
     );
   let layout = lay(look.size || USUAL);
@@ -133,7 +133,7 @@ export function fitCells(
   const cell = frame.width / cells;
   const lay = (size: number) =>
     letters.map(({ letter, direction }) =>
-      layOut(letter, { font: fonts, size, color, direction }, context),
+      layOut(letter, { font: fonts, fontSize: size, color, direction }, context),
     );
   let { size } = look;
 
@@ -216,7 +216,7 @@ export function fitList(
       break;
     }
 
-    const layout = layOut(label || " ", { font: fonts, size, color }, context);
+    const layout = layOut(label || " ", { font: fonts, fontSize: size, color }, context);
 
     context.accept(layout);
 
@@ -272,8 +272,8 @@ function baselineOf(layout: TextLayout, frame: Frame, font: Font, size: number):
   let [above, below] = [0, 0];
 
   for (const { font: used, style } of layout.lines[0]?.fragments ?? []) {
-    above = Math.max(above, (used.metrics.ascent * style.size) / 1000);
-    below = Math.max(below, (-used.metrics.descent * style.size) / 1000);
+    above = Math.max(above, (used.metrics.ascent * style.fontSize) / 1000);
+    below = Math.max(below, (-used.metrics.descent * style.fontSize) / 1000);
   }
 
   if (above + below > height) {

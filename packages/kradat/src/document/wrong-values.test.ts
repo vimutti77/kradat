@@ -37,6 +37,7 @@ import { drawTable, type DrawTableOptions, type TableRow } from "../graphics/tab
 import { PdfError } from "../syntax/errors";
 import { decodeStream } from "../syntax/filters";
 import { extractText } from "../text/extract-text";
+import { addPagesFrom } from "./add-pages-from";
 import { addAttachment } from "./attachments";
 import { addBookmark, getBookmarks } from "./bookmarks";
 import { createPdf } from "./create";
@@ -45,6 +46,7 @@ import { loadPdf } from "./load";
 import type { PdfPage, Rotation } from "./page";
 import { pageContent } from "./page-content";
 import { addPage } from "./pages";
+import { redact } from "./redact";
 import { savePdf } from "./save";
 
 const AT = { x: 10, y: 20 };
@@ -178,7 +180,7 @@ const TEXTS: Case[] = [
   {
     name: "the size of a text",
     draw: page =>
-      drawText(page, { text: ["a", { text: "b", underline: true }], x: 0, y: 0 }, { size: 0 }),
+      drawText(page, { text: ["a", { text: "b", underline: true }], x: 0, y: 0 }, { fontSize: 0 }),
     about: "has to be more than 0, not 0",
     outcome: "as without it",
     instead: "/F1 12 Tf",
@@ -307,14 +309,14 @@ const TABLES: Case[] = [
   {
     // Each of the cells said it, and once more for each time that it was measured
     name: "the size of the text in a table",
-    draw: table({ size: -1, head: [["e", "f"]] }),
+    draw: table({ fontSize: -1, head: [["e", "f"]] }),
     about: "The size of text has to be more than 0, not -1",
     outcome: "as without it",
     instead: "/F1 12 Tf",
   },
   {
     name: "the size of the text in a column",
-    draw: table({ columns: [{ size: 0 }] }),
+    draw: table({ columns: [{ fontSize: 0 }] }),
     about: "The size of text has to be more than 0, not 0",
     outcome: "as without it",
     instead: "/F1 12 Tf",
@@ -753,9 +755,9 @@ describe("values that cannot be", () => {
 
 // It was black, or had a size of 12, whatever the rest looked like. Black cells hid their texts
 describe("values that cannot be, in a part", () => {
-  const LOOK = { color: "#f00", size: 20, letterSpacing: 1, rise: 2 } as const;
+  const LOOK = { color: "#f00", fontSize: 20, letterSpacing: 1, rise: 2 } as const;
   const WRONG_LOOK: Record<string, unknown> = {
-    ...{ color: "#zz", size: 0, letterSpacing: Number.NaN, rise: Infinity },
+    ...{ color: "#zz", fontSize: 0, letterSpacing: Number.NaN, rise: Infinity },
   };
   const WRONG_CELL = {
     ...WRONG_LOOK,
@@ -899,7 +901,7 @@ describe("wrong values elsewhere", () => {
       {
         width: BOX.width,
         height: BOX.height,
-        size: -1,
+        fontSize: -1,
         color: "#zz",
         fill: "#yy",
         strokeWidth: -7,
@@ -924,6 +926,46 @@ describe("wrong values elsewhere", () => {
     expect(warnings).toHaveLength(10);
   });
 
+  // TypeScript says nothing about an option that nobody knows if it comes in a variable
+  it("are told if an option has its name from version 0.3, and do nothing", () => {
+    const old = { size: 40, color: "#f00" } as const;
+    const calls: Array<(page: PdfPage, pdf: PdfDocument) => unknown> = [
+      page => drawText(page, { text: "a", ...AT }, old),
+      page => drawText(page, { text: [{ text: "a", ...old }], ...AT }),
+      page => drawTable(page, { rows: [["a"]], ...AT }, old),
+      page => drawTable(page, { rows: [[{ text: "a", ...old }]], ...AT }),
+      page => redact(page, BOX, { text: "a", ...old }),
+      (page, pdf) => addTextField(pdf, { name: "a", page, ...BOX }, old),
+      (page, pdf) => setFieldStyle(addTextField(pdf, { name: "a", page, ...BOX }), old),
+    ];
+
+    for (const call of calls) {
+      const { pdf, page } = newPage();
+
+      warnings = [];
+      call(page, pdf);
+      expect(warnings).toEqual(['kradat: "size" is called "fontSize" now. It does nothing']);
+    }
+
+    const { pdf, page } = newPage();
+    const { lines } = drawText(page, { text: "a", ...AT }, old);
+
+    expect(lines[0].fragments[0].style.fontSize).toBe(12);
+
+    const other = newPage();
+
+    addBookmark(other.pdf, "A", { page: other.page });
+    warnings = [];
+    addPagesFrom(pdf, other.pdf, { bookmarks: false } as object);
+    expect(warnings).toEqual([
+      'kradat: "bookmarks" is called "keepBookmarks" now. It does nothing',
+    ]);
+    expect(getBookmarks(pdf)).toHaveLength(1);
+    // Pages have a size, and that is still what it is called
+    addPage(pdf, { size: "a5" });
+    expect(warnings).toHaveLength(1);
+  });
+
   it("have the nearest one in form fields", () => {
     const { pdf, page } = newPage();
     const look = { fill: "#zz", stroke: "#yy", color: "#xx" } as const;
@@ -931,9 +973,9 @@ describe("wrong values elsewhere", () => {
     addTextField(
       pdf,
       { name: "a", page, ...BOX },
-      { value: "a", size: -4, strokeWidth: Number.NaN, ...look },
+      { value: "a", fontSize: -4, strokeWidth: Number.NaN, ...look },
     );
-    setFieldStyle(getTextField(pdf, "a"), { size: Infinity, color: { gray: -1 } });
+    setFieldStyle(getTextField(pdf, "a"), { fontSize: Infinity, color: { gray: -1 } });
 
     const { dict } = getTextField(loadPdf(savePdf(pdf)), "a");
 

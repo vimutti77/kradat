@@ -46,7 +46,7 @@ export interface FieldStyle {
    */
   font?: FontChoice | readonly FontChoice[];
   /** In points, or `auto` to choose it so that the text fits. Defaults to `auto` for new fields */
-  size?: number | "auto";
+  fontSize?: number | "auto";
   /** The color of the text. Defaults to black for new fields */
   color?: Color;
   /** The side that the text is at. Defaults to `left` for new fields */

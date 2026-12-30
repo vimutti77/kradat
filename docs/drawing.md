@@ -13,7 +13,7 @@ k.drawText(page, { text: "Water bill", x: 40, y: 40 });
 k.drawText(
   page,
   { text: "Paid", x: 40, y: 80 },
-  { font: "Helvetica-Bold", size: 24, color: "#0a5" },
+  { font: "Helvetica-Bold", fontSize: 24, color: "#0a5" },
 );
 ```
 
@@ -241,14 +241,14 @@ Thai and Lao come from the dictionary of the platform, which lacks many loanword
 To know how much space a text takes before you draw it, use `layoutText()`:
 
 ```ts try=page
-const layout = k.layoutText(pdf, "Paid", { size: 30 });
+const layout = k.layoutText(pdf, "Paid", { fontSize: 30 });
 const { width, height } = layout;
 
 k.drawRectangle(page, { x: 40, y: 40, width, height }, { fill: "#fd0" });
 k.drawText(page, { layout, x: 40, y: 40 });
 ```
 
-`drawText()` takes the `layout` instead of a `text`. It has its size and look already, so options such as `size` and
+`drawText()` takes the `layout` instead of a `text`. It has its size and look already, so options such as `fontSize` and
 `width` belong to `layoutText()`.
 
 ### Different looks in one text
@@ -298,7 +298,7 @@ k.drawRectangle(
 k.drawText(
   page,
   { text: "Summer Sale", x: 40, y: 300 },
-  { size: 40, color: { linear: ["#c00", "#fa0", "#06c"], angle: 90 } },
+  { fontSize: 40, color: { linear: ["#c00", "#fa0", "#06c"], angle: 90 } },
 );
 k.drawRectangle(
   page,
@@ -469,7 +469,11 @@ A stamp is a drawing to use many times. The file has it only once.
 ```ts try=bill
 const stamp = k.createStamp(pdf, { width: 200, height: 40 });
 
-k.drawText(stamp, { text: "DRAFT", x: 100, y: 0 }, { size: 32, align: "center", color: "#c00" });
+k.drawText(
+  stamp,
+  { text: "DRAFT", x: 100, y: 0 },
+  { fontSize: 32, align: "center", color: "#c00" },
+);
 
 for (const page of pdf.pages) {
   k.drawStamp(page, { stamp, x: 200, y: 300 }, { rotate: -30, opacity: 0.3 });
@@ -729,7 +733,7 @@ k.drawImage(page, { image: readFileSync("logo.png"), x: 40, y: 40 }, { height: 5
 k.drawText(
   page,
   { text: "Invoice INV-001", x: 555, y: 40 },
-  { font: bold, size: 22, align: "right" },
+  { font: bold, fontSize: 22, align: "right" },
 );
 k.drawText(page, { text: "Mali Jaidee\n12 River Road\nBangkok", x: 40, y: 115 });
 

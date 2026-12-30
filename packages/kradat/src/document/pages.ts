@@ -28,7 +28,7 @@ export interface AddPageOptions {
 
 /** Add an empty page. */
 export function addPage(pdf: PdfDocument, options: AddPageOptions = {}): PdfPage {
-  options = optionsOf(options, pdf.context);
+  options = optionsOf(options, pdf.context, { size: "not renamed" });
 
   const { context, list } = pdf;
   const { at = list.pages.length } = options;

@@ -26,7 +26,7 @@ const SIZE = { width: 300, height: 200 };
 const AT = { x: 10, y: 20 };
 const RIGHT = { align: "right" } as const;
 /** Without space around the texts, a line is as high as its size */
-const PLAIN = { padding: 0, size: 10, lineHeight: 1 };
+const PLAIN = { padding: 0, fontSize: 10, lineHeight: 1 };
 
 /** With space between the columns, and no lines */
 const PAGED = { ...PLAIN, width: 200, lines: false } as const;
@@ -160,7 +160,7 @@ describe("the columns of a table", () => {
     const table = drawTable(
       newPage(),
       { rows, ...AT },
-      { padding: PLAIN.padding, lineHeight: PLAIN.lineHeight, size: Number.NaN, width: 30 },
+      { padding: PLAIN.padding, lineHeight: PLAIN.lineHeight, fontSize: Number.NaN, width: 30 },
     );
 
     expect(widthsOf(table)).toEqual([15, 15]);
@@ -256,7 +256,9 @@ describe("a table without a width", () => {
     const page = addPage(pdf, { size: SIZE });
     const widths: number[] = [];
     const draw = (canvas: Canvas) => {
-      widths.push(Math.round(drawTable(canvas, { rows: [row], ...AT, x: 0 }, { size: 6 }).width));
+      widths.push(
+        Math.round(drawTable(canvas, { rows: [row], ...AT, x: 0 }, { fontSize: 6 }).width),
+      );
     };
 
     drawGroup(page, { x: 100 }, draw);
@@ -524,7 +526,7 @@ describe("drawings in the cells of a table", () => {
         ...AT,
       },
       {
-        size: PLAIN.size,
+        fontSize: PLAIN.fontSize,
         lineHeight: PLAIN.lineHeight,
         columns: [{ width: 100 }],
         padding: 5,
@@ -547,7 +549,9 @@ describe("drawings in the cells of a table", () => {
     const stamp = (cell: Canvas) => drawRectangle(cell, { ...box, height: 40 });
 
     expect(
-      heightOf(cell => drawText(cell, { text: "a\nb", x: 0, y: 5 }, { size: 10, lineHeight: 1 })),
+      heightOf(cell =>
+        drawText(cell, { text: "a\nb", x: 0, y: 5 }, { fontSize: 10, lineHeight: 1 }),
+      ),
     ).toBe(25);
     expect(
       heightOf(cell => drawLine(cell, { from: box, to: { x: 5, y: 9 } }, { strokeWidth: 2 })),
@@ -571,7 +575,7 @@ describe("drawings in the cells of a table", () => {
         drawTable(
           cell,
           { rows: [["a"], ["b"]], x: 0, y: 0 },
-          { size: PLAIN.size, lineHeight: PLAIN.lineHeight, padding: 3 },
+          { fontSize: PLAIN.fontSize, lineHeight: PLAIN.lineHeight, padding: 3 },
         ),
       ),
     ).toBe(32);
@@ -651,7 +655,7 @@ describe("drawings in the cells of a table", () => {
 
   it("can be tables", () => {
     const page = newPage();
-    const inner = { padding: 10, size: 10, lineHeight: 1, lines: false } as const;
+    const inner = { padding: 10, fontSize: 10, lineHeight: 1, lines: false } as const;
     const { columns, height } = drawTable(
       page,
       {
@@ -697,12 +701,12 @@ describe("the look of a table", () => {
 
     drawTable(
       page,
-      { rows: [["a", "b", { text: "c", size: 5 }]], ...AT },
+      { rows: [["a", "b", { text: "c", fontSize: 5 }]], ...AT },
       {
-        head: [["d", "e", { text: "f", size: 6 }]],
-        size: 10,
-        columns: [{}, { size: 8 }, { size: 8 }],
-        headStyle: { size: 9 },
+        head: [["d", "e", { text: "f", fontSize: 6 }]],
+        fontSize: 10,
+        columns: [{}, { fontSize: 8 }, { fontSize: 8 }],
+        headStyle: { fontSize: 9 },
       },
     );
 
@@ -719,10 +723,10 @@ describe("the look of a table", () => {
     // A color for some rows, and undefined for the others, made those black
     drawTable(
       page,
-      { rows: [[{ text: "a", color: undefined, size: undefined, fill: undefined }]], ...AT },
+      { rows: [[{ text: "a", color: undefined, fontSize: undefined, fill: undefined }]], ...AT },
       {
         color: "#f00",
-        size: 20,
+        fontSize: 20,
         lines: false,
         columns: [{ fill: "#0f0", color: undefined }],
         headStyle: undefined,
@@ -1146,7 +1150,7 @@ describe("a table over several pages", () => {
   it("does not begin a row at the end of a page if one of its cells has no space there", () => {
     const rows: TableRow[] = [
       ["1", "x"],
-      ["a\nb", { text: "Large", size: 25 }],
+      ["a\nb", { text: "Large", fontSize: 25 }],
     ];
     const { pages } = drawAll(rows, { ...PAGED, height: 30, splitRows: true });
 
@@ -1174,7 +1178,7 @@ describe("a table over several pages", () => {
   });
 
   it("divides a row as high as a cell from above needs it", () => {
-    const span = { text: count(9).join("\n"), size: 11, rowSpan: 2 };
+    const span = { text: count(9).join("\n"), fontSize: 11, rowSpan: 2 };
     const { pages, tables } = drawAll([[span, "r"], [count(9).join("\n")]], {
       ...{ ...PAGED, height: 45, splitRows: true },
     });
@@ -1265,7 +1269,7 @@ describe("a table over several pages", () => {
   it("puts each drawing on one page", () => {
     const drawing = (height: number): TableCell => ({
       draw: cell => {
-        drawText(cell, { text: `h${height}`, x: 0, y: 0 }, { size: 10, lineHeight: 1 });
+        drawText(cell, { text: `h${height}`, x: 0, y: 0 }, { fontSize: 10, lineHeight: 1 });
         drawRectangle(cell, { x: 0, y: 0, width: 5, height });
       },
     });

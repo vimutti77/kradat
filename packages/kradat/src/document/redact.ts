@@ -44,7 +44,7 @@ export interface RedactOptions {
    * The size of the text in points, or `auto` for one that fills the area. If it does not fit, the text is
    * smaller. Defaults to `auto`
    */
-  size?: number | "auto";
+  fontSize?: number | "auto";
   /** The color of the text. Defaults to white or black, whichever is easier to read on `fill` */
   color?: Color;
   /** The side of the area that the text is at. Defaults to `left` */

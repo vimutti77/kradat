@@ -219,10 +219,15 @@ With `text`, everybody sees what was there:
 
 ```ts
 k.redact(pdf, k.findText(pdf, "Mali Jaidee"), { text: "[Name]" });
-k.redact(pdf, k.findText(pdf, /\S+@\S+/), { text: "[Mail]", fill: "#eee", color: "#c00", size: 8 });
+k.redact(pdf, k.findText(pdf, /\S+@\S+/), {
+  text: "[Mail]",
+  fill: "#eee",
+  color: "#c00",
+  fontSize: 8,
+});
 ```
 
-The text is at the left of the area, or where `align` says, and fills its height if you set no `size`. If it does not fit,
+The text is at the left of the area, or where `align` says, and fills its height if you set no `fontSize`. If it does not fit,
 it is smaller, so that it never covers what is next to it. Below 4 points there is a warning. For a name on two lines, it is
 on one of them. Without a `color`, it is white or black, whichever is easier to read. It takes a `font` as
 [other text](api.md#options-for-text) does. In documents with [tags](accessibility.md), screen readers read it where the
@@ -435,7 +440,7 @@ of one that cannot be:
 | Parts of a color, or an `opacity`, that do not go from 0 to 1       | The nearest number                     |
 | The width of a line, or its dashes                                  | A line that is 1 wide, or without gaps |
 | A word that an option does not know, such as `align: "middle"`      | As without this option                 |
-| The `size`, `letterSpacing` or `rise` of a text                     | As without it                          |
+| The `fontSize`, `letterSpacing` or `rise` of a text                 | As without it                          |
 | A `width` of a text below 0                                         | Lines that do not end                  |
 | A font that is none                                                 | As without it                          |
 | The `width` of a table or a column that is no number, or too small  | As wide as the cells need              |

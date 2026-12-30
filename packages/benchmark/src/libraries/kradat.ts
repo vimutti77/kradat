@@ -55,10 +55,15 @@ const {
   savePdf: (pdf: any) => pdf.save(),
   ...known,
 } as typeof library;
-const { x, y, lineHeight, ...STYLE } = TEXT;
+const { x, y, width: textWidth, lineHeight } = TEXT;
 const { width, height, ...AT } = PICTURE;
 const SIZE = { width, height };
 const plugins = [await harfbuzz()];
+const small = { fontSize: 1 };
+/** It was `size` in 0.3 and before, where `fontSize` does nothing */
+const hasFontSize = drawText(addPage(createPdf()), { text: LINE, x, y }, small).height < 5;
+const sizeOf = (points: number): { fontSize?: number } =>
+  hasFontSize ? { fontSize: points } : ({ size: points } as object);
 
 /** From the bytes of the font on, as in an app that makes one file. */
 function write(pages: readonly string[], fontFile: Uint8Array): Uint8Array {
@@ -69,7 +74,12 @@ function write(pages: readonly string[], fontFile: Uint8Array): Uint8Array {
       throw error;
     },
   });
-  const options = { ...STYLE, lineHeight: lineHeight / TEXT.size, font: loadFont(fontFile) };
+  const options = {
+    ...sizeOf(TEXT.size),
+    width: textWidth,
+    lineHeight: lineHeight / TEXT.size,
+    font: loadFont(fontFile),
+  };
 
   for (const text of pages) {
     drawText(addPage(pdf), { text, x, y }, options);
@@ -100,7 +110,7 @@ export const kradat: Library = {
 
       for (const { text, ...cell } of CELLS) {
         drawRectangle(page, cell, { stroke: "#999" });
-        drawText(page, { text, x: cell.x + 2, y: cell.y + 2 }, { size: 8 });
+        drawText(page, { text, x: cell.x + 2, y: cell.y + 2 }, sizeOf(8));
       }
 
       return savePdf(pdf);

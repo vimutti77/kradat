@@ -48,7 +48,7 @@ describe("PdfSignatureField", () => {
     );
     const stamp = createStamp(pdf, { width: 180, height: 60 });
 
-    drawText(stamp, { text: "Signed", x: 20, y: 20 }, { size: 20 });
+    drawText(stamp, { text: "Signed", x: 20, y: 20 }, { fontSize: 20 });
     setFieldStamp(field, stamp);
 
     const again = loadPdf(savePdf(pdf));

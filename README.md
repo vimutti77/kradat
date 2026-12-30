@@ -43,7 +43,7 @@ const pdf = k.createPdf();
 const page = k.addPage(pdf, { size: "a4" });
 
 k.drawImage(page, { image: logo, x: 40, y: 40 }, { height: 40 });
-k.drawText(page, { text: "Invoice", x: 40, y: 110 }, { font: "Helvetica-Bold", size: 24 });
+k.drawText(page, { text: "Invoice", x: 40, y: 110 }, { font: "Helvetica-Bold", fontSize: 24 });
 
 // With a width, lines end between words
 k.drawText(

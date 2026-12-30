@@ -82,7 +82,7 @@ describe("new buttons", () => {
     const button = addButton(
       pdf,
       { name: "send", page, ...place },
-      { text: "Send", size: 10, fill: "#000080", color: "#fff" },
+      { text: "Send", fontSize: 10, fill: "#000080", color: "#fff" },
     );
     const content = contentOf(pdf, button);
     const [, x] = /([\d.]+) [\d.]+ Tm/.exec(content) ?? [];
@@ -244,7 +244,7 @@ describe("buttons of files", () => {
     expect(sizeIn(contentOf(pdf, button))).toBe(9);
     expect(button.dict.dict("A")?.name("S")).toBe("URI");
 
-    setFieldStyle(button, { size: 7 });
+    setFieldStyle(button, { fontSize: 7 });
     expect(sizeIn(contentOf(pdf, button))).toBe(7);
     button.text = "";
     expect(button.dict.dict("MK")?.keys()).toEqual([]);
@@ -255,7 +255,7 @@ describe("buttons of files", () => {
     const pdf = withButton("/AP<</N 11 0 R>>", "/NeedAppearances true");
     const button = getButton(pdf, "b");
 
-    setFieldStyle(button, { size: 7 });
+    setFieldStyle(button, { fontSize: 7 });
     setButtonAction(button, { type: "Print" });
     expect(contentOf(pdf, button)).toBe("% as in the file");
   });
@@ -311,7 +311,7 @@ describe("buttons of files", () => {
     // Its name stays for screen readers
     expect(button.label).toBe("Send");
 
-    setFieldStyle(button, { size: 7 });
+    setFieldStyle(button, { fontSize: 7 });
     expect(contentOf(pdf, button)).toBe(content);
 
     button.text = "Send it";

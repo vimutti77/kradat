@@ -32,7 +32,7 @@ export interface NewRadioPlace extends NewFieldPlace {
 /** How a place differs from the first one of its field. */
 export interface AddFieldPlaceOptions extends Omit<FieldStyle, "font"> {
   /** In points, or `auto` to choose it so that the text fits. Defaults to that of the first place */
-  size?: number | "auto";
+  fontSize?: number | "auto";
   /** The color of the text. Defaults to that of the first place */
   color?: FieldStyle["color"];
   /** The side that the text is at. Defaults to that of the first place */
@@ -208,7 +208,7 @@ function copyLook(
   { chain }: FieldNode,
   first: PdfDict | undefined,
   widget: PdfDict,
-  { size, color, align }: AddFieldPlaceOptions,
+  { fontSize: size, color, align }: AddFieldPlaceOptions,
 ): void {
   const { context } = objects;
   const look = objects.textStyleOf(first ? [first, ...chain] : chain);

@@ -327,7 +327,7 @@ function add(
 }
 
 function textEntries({ objects }: Form, font: Font, style: FieldStyle): DictEntries {
-  const { size, color = "#000", align } = style;
+  const { fontSize: size, color = "#000", align } = style;
   const { context } = objects;
 
   return {

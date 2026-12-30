@@ -552,7 +552,7 @@ describe("Shapes", () => {
 describe("Text on a page", () => {
   it("starts at the top, or stands on a line", () => {
     const place = (baseline: boolean) =>
-      drawn(page => drawText(page, { text: "Hi", x: 10, y: 20 }, { size: 10, baseline })).find(
+      drawn(page => drawText(page, { text: "Hi", x: 10, y: 20 }, { fontSize: 10, baseline })).find(
         line => line.endsWith("Tm"),
       );
 
@@ -565,11 +565,11 @@ describe("Text on a page", () => {
       drawText(
         page,
         {
-          text: ["one ", { text: "two", color: "#f00" }, { text: "three", size: 6, rise: 2 }],
+          text: ["one ", { text: "two", color: "#f00" }, { text: "three", fontSize: 6, rise: 2 }],
           x: 0,
           y: 0,
         },
-        { size: 10, baseline: true },
+        { fontSize: 10, baseline: true },
       ),
     );
 
@@ -593,7 +593,7 @@ describe("Text on a page", () => {
 
   it("moves glyphs that are not where the font has them", () => {
     const lines = drawn(page =>
-      drawText(page, { text: "a b c", x: 0, y: 0 }, { size: 10, width: 40, letterSpacing: 1 }),
+      drawText(page, { text: "a b c", x: 0, y: 0 }, { fontSize: 10, width: 40, letterSpacing: 1 }),
     );
 
     // 1 point is a tenth of the size. Numbers move to the left
@@ -647,7 +647,7 @@ describe("Text on a page", () => {
     );
     const page = addPage(createPdf({ plugins }));
 
-    drawText(page, { text: "aa", x: 0, y: 0 }, { font, size: 10 });
+    drawText(page, { text: "aa", x: 0, y: 0 }, { font, fontSize: 10 });
 
     const lines = contentOf(page);
 
@@ -751,7 +751,7 @@ describe("Text on a page", () => {
       drawText(
         page,
         { text: "Hi", x: 0, y: 0 },
-        { size: 10, baseline: true, underline: true, strikethrough: true },
+        { fontSize: 10, baseline: true, underline: true, strikethrough: true },
       ),
     );
 
@@ -767,7 +767,7 @@ describe("Text on a page", () => {
       drawText(
         page,
         { text: ["a", { text: "b", outline }, { text: "c", outline: { hollow: true } }], ...AT },
-        { size: 10, color: "#f00" },
+        { fontSize: 10, color: "#f00" },
       ),
     ).filter(line => !/(?:Tf|Tm)$/.test(line));
 
@@ -785,10 +785,10 @@ describe("Text on a page", () => {
     const place = { x: 10, y: 20 };
     const outline = { stroke: RED_TO_BLUE, strokeWidth: 4, hollow: true };
     const [x, top, , bottom] = endsOf(canvas =>
-      drawText(canvas, { text: "a", ...place }, { size: 10, outline }),
+      drawText(canvas, { text: "a", ...place }, { fontSize: 10, outline }),
     );
     const [, first, , last] = endsOf(canvas =>
-      drawText(canvas, { text: "a", ...place }, { size: 10, color: RED_TO_BLUE }),
+      drawText(canvas, { text: "a", ...place }, { fontSize: 10, color: RED_TO_BLUE }),
     );
 
     // Half of the line is around the letters
@@ -801,7 +801,7 @@ describe("Text on a page", () => {
     drawText(
       page,
       { text: [{ text: "a", outline }, "b", { text: "c", outline }], ...place },
-      { size: 10 },
+      { fontSize: 10 },
     );
     expect(page.dict.dict("Resources")?.dict("Pattern")?.size).toBe(2);
   });
@@ -816,7 +816,7 @@ describe("Text on a page", () => {
         x: 10,
         y: 20,
       },
-      { size: 10 },
+      { fontSize: 10 },
     );
 
     const lines = contentOf(page).slice(3, -2);
@@ -876,7 +876,7 @@ describe("Text on a page", () => {
     const page = newPage();
     const outline = { stroke: "#000" } as const;
 
-    drawText(page, { text: "a", x: 10, y: 20 }, { size: 10, color: FADING, outline });
+    drawText(page, { text: "a", x: 10, y: 20 }, { fontSize: 10, color: FADING, outline });
 
     const pattern = page.dict.dict("Resources")?.dict("Pattern")?.stream("P1");
 
@@ -913,7 +913,11 @@ describe("Text on a page", () => {
   it("has no line below the space where it goes on in the next line", () => {
     const boxes = (options: object) =>
       drawn(page =>
-        drawText(page, { text: "aa bb  ", x: 0, y: 0 }, { size: 10, underline: true, ...options }),
+        drawText(
+          page,
+          { text: "aa bb  ", x: 0, y: 0 },
+          { fontSize: 10, underline: true, ...options },
+        ),
       )
         .filter(line => line.endsWith("re"))
         .map(line => Number(line.split(" ")[2]));
@@ -927,7 +931,7 @@ describe("Text on a page", () => {
   describe("with a gradient", () => {
     // All letters of Courier are 0.6 wide
     const at = { x: 10, y: 20 };
-    const style = { font: "Courier", size: 10 } as const;
+    const style = { font: "Courier", fontSize: 10 } as const;
     const color: Gradient = { linear: ["#f00", "#00f"], angle: 90 };
 
     /** From where to where each gradient of a page goes, from left to right */
@@ -1014,7 +1018,7 @@ describe("Text on a page", () => {
         page,
         {
           text: [
-            { text: "a", size: 40 },
+            { text: "a", fontSize: 40 },
             { text: "b", color: RED_TO_BLUE, rise: 3 },
           ],
           ...at,
@@ -1261,10 +1265,10 @@ describe("Stamps", () => {
     drawText(
       stamp,
       { text: "The same words, the same words, the same words", x: 0, y: 0 },
-      { size: 4 },
+      { fontSize: 4 },
     );
     savePdf(pdf);
-    drawText(stamp, { text: "and more", x: 0, y: 20 }, { size: 4 });
+    drawText(stamp, { text: "and more", x: 0, y: 20 }, { fontSize: 4 });
 
     expect(extractText(loadPdf(savePdf(pdf)).pages[0]).text).toBe(
       "The same words, the same words, the same words\nand more",

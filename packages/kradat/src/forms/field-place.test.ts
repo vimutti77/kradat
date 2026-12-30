@@ -76,7 +76,7 @@ describe("another place for a field", () => {
       {
         value: "Mali",
         label: "Name",
-        size: 9,
+        fontSize: 9,
         color: "#f00",
         align: "right",
         fill: "#ffc",
@@ -114,10 +114,10 @@ describe("another place for a field", () => {
 
   it("can have a look of its own", () => {
     const { pdf, page, next } = twoPages();
-    const field = addTextField(pdf, { name: "a", ...BOX, page }, { value: "Mali", size: 9 });
+    const field = addTextField(pdf, { name: "a", ...BOX, page }, { value: "Mali", fontSize: 9 });
 
-    addFieldPlace(field, { ...WIDE, page: next }, { size: 16, color: "#0f0", align: "center" });
-    addFieldPlace(field, { ...WIDE, page: next, y: 5 }, { size: "auto" });
+    addFieldPlace(field, { ...WIDE, page: next }, { fontSize: 16, color: "#0f0", align: "center" });
+    addFieldPlace(field, { ...WIDE, page: next, y: 5 }, { fontSize: "auto" });
     getTextField(pdf, "a").value = "Malee";
 
     const [first, second, third] = getTextField(reload(pdf), "a").places.map(item =>

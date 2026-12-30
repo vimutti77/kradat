@@ -16,7 +16,7 @@ import {
 import { deflateSync } from "node:zlib";
 
 const bold = "Helvetica-Bold";
-const title = { font: bold, size: 16 } as const;
+const title = { font: bold, fontSize: 16 } as const;
 
 export function makeFiles(): Record<string, Uint8Array> {
   const logo = makeLogo();
@@ -86,7 +86,11 @@ function makeBill(logo: Uint8Array): Uint8Array {
   const page = addPage(pdf, { size: "a4" });
 
   drawImage(page, { image: logo, x: 40, y: 40 }, { height: 50 });
-  drawText(page, { text: "Water bill", x: 555, y: 40 }, { font: bold, size: 22, align: "right" });
+  drawText(
+    page,
+    { text: "Water bill", x: 555, y: 40 },
+    { font: bold, fontSize: 22, align: "right" },
+  );
   drawText(page, { text: "INV-001", x: 555, y: 70 }, { align: "right" });
   drawText(page, {
     text: "Mali Jaidee\n12 River Road\nBangkok\nCustomer number: 123-45-6789",

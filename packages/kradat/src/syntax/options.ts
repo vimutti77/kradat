@@ -10,16 +10,24 @@ const TEXTS: ReadonlySet<string> = new Set([
 ]);
 
 /**
+ * The name that an option has now, if it had this one in version 0.3. It would do nothing without a word, because
+ * TypeScript does not look at options that come in a variable. Version 1.0 does not need this anymore.
+ */
+const newNameOf = (name: string): string | undefined =>
+  name === "size" ? "fontSize" : name === "bookmarks" ? "keepBookmarks" : undefined;
+
+/**
  * What a caller gave, without what is no value. Only `undefined` says that something is not given: with `null` or
  * an empty text, somebody meant something, and it is not there.
  *
  * @param special An option of these for which something else counts: `null` is something as well, or an empty text is
- *   wrong, although other options with its name are texts
+ *   wrong, although other options with its name are texts. Or the function has an option with a name that others
+ *   had in version 0.3
  */
 export function optionsOf<T extends object>(
   given: T | undefined,
   reporter: Reporter,
-  special: { [name in keyof T]?: "nullable" | "no text" } = {},
+  special: { [name in keyof T]?: "nullable" | "no text" | "not renamed" } = {},
 ): T {
   if (given === undefined) {
     return {} as T;
@@ -39,6 +47,11 @@ export function optionsOf<T extends object>(
 
   for (const name in given) {
     const value: unknown = given[name];
+    const newName = newNameOf(name);
+
+    if (newName !== undefined && value !== undefined && special[name] !== "not renamed") {
+      reportValue(reporter, `"${name}" is called "${newName}" now`, ". It does nothing");
+    }
 
     // This runs for each call, so what is right costs as little as it can
     if (value !== null && value !== "") {

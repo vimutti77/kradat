@@ -24,7 +24,7 @@ const capitals = loadFont(
 );
 
 const layout = (content: TextContent, options: TextOptions = {}, context?: TextContext) =>
-  layOut(content, { font, size: 10, ...options }, context);
+  layOut(content, { font, fontSize: 10, ...options }, context);
 const linesOf = (content: TextContent, options: TextOptions = {}): string[] =>
   layout(content, options).lines.map(({ text }) => text);
 
@@ -190,7 +190,7 @@ describe("layOut", () => {
   });
 
   it("puts words with the same look together", () => {
-    const { lines } = layout(["aa bb ", { text: "cc", size: 20 }, " dd"]);
+    const { lines } = layout(["aa bb ", { text: "cc", fontSize: 20 }, " dd"]);
 
     expect(lines[0].fragments.map(({ text, x, width }) => [text, x, width])).toEqual([
       ["aa bb ", 0, 50],
@@ -202,11 +202,11 @@ describe("layOut", () => {
   });
 
   it("gives back what did not fit", () => {
-    const content = ["aa ", { text: "bb cc", size: 20 }];
+    const content = ["aa ", { text: "bb cc", fontSize: 20 }];
     const { lines, rest } = layout(content, { width: 45, maxLines: 1 });
 
     expect(lines.map(({ text }) => text)).toEqual(["aa "]);
-    expect(rest).toEqual([{ text: "bb cc", size: 20 }]);
+    expect(rest).toEqual([{ text: "bb cc", fontSize: 20 }]);
     expect(layout(content, { width: 45 }).rest).toBeUndefined();
     expect(linesOf(rest!, { width: 45 })).toEqual(["bb ", "cc"]);
   });
@@ -269,7 +269,7 @@ describe("layOut", () => {
 
       return { pages, errors };
     };
-    const large: TextContent = ["a\nb\n", { text: "c\n", size: 30 }, "d\ne\nf"];
+    const large: TextContent = ["a\nb\n", { text: "c\n", fontSize: 30 }, "d\ne\nf"];
 
     // One page can be low, because it is the end of one that has something else
     expect(lay("a\nb", { height: 5 })).toEqual({
@@ -361,7 +361,7 @@ describe("layOut", () => {
   });
 
   it("refuses sizes that make no sense", () => {
-    expect(() => layout("a", { size: 0 })).toThrow("more than 0");
+    expect(() => layout("a", { fontSize: 0 })).toThrow("more than 0");
     expect(() => layout("a", { width: Number.NaN })).toThrow("more than 0");
     expect(() => layout("a", { font: [] })).toThrow("empty");
   });
@@ -374,7 +374,7 @@ describe("layOut", () => {
         createShaper: () => ({ shape: text => [{ glyph: 2, text, advance: 700 }] }),
       },
     ]);
-    const { width, lines } = layOut("ffi", { font, size: 10 }, { plugins });
+    const { width, lines } = layOut("ffi", { font, fontSize: 10 }, { plugins });
 
     expect(width).toBe(7);
     expect(lines[0].fragments[0].glyphs).toEqual([{ glyph: 2, text: "ffi", advance: 700 }]);
@@ -394,7 +394,7 @@ describe("Text from right to left", () => {
     ]),
   );
   const lay = (content: TextContent, options: TextOptions = {}) =>
-    layOut(content, { font: twoWays, size: 10, ...options });
+    layOut(content, { font: twoWays, fontSize: 10, ...options });
   /** The glyphs of each line, from left to right */
   const seen = (content: TextContent, options: TextOptions = {}): string[] =>
     lay(content, options).lines.map(({ fragments }) =>
@@ -534,7 +534,7 @@ describe("Text from right to left", () => {
     const join = (content: TextContent, options: TextOptions = {}) => {
       asked.length = 0;
 
-      return layOut(content, { font: twoWays, size: 10, ...options }, { plugins }).lines;
+      return layOut(content, { font: twoWays, fontSize: 10, ...options }, { plugins }).lines;
     };
 
     it("tells the plugin what is around a part of a word", () => {

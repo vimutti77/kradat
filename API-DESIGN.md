@@ -29,7 +29,7 @@ Take the first that fits:
   same: `addNote(page, …)` and `removeAnnotation(page, annotation)`. What only changes itself needs nothing else:
   `setFieldStyle(field, style)`.
 - Parameters: what it is done to, then what the function needs, then the options.
-  `drawText(page, { text, x, y }, { size })`. [More about them](#parameters-and-options).
+  `drawText(page, { text, x, y }, { fontSize })`. [More about them](#parameters-and-options).
 - This is not functional programming. A function changes the document that it gets, and does not give a changed copy. It
   gives what is new or what was found: `addPage()` the page, `drawText()` the layout with the `rest`. Only `createPdf`,
   `loadPdf`, `mergePdfs` and `extractPages` make another document. So call it "tree-shakeable functions" in the

@@ -70,7 +70,7 @@ export function textStyleOf<T extends TextStyle>(given: T, reporter: Reporter): 
 
   return {
     ...style,
-    size: validSize(style.size, reporter),
+    fontSize: validSize(style.fontSize, reporter),
     color: fillOf(style.color, reporter),
     outline: style.outline && strokeOf(style.outline, reporter),
     letterSpacing: textNumberOf(style.letterSpacing, "letterSpacing", reporter),

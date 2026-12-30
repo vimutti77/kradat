@@ -39,7 +39,7 @@ export function optionsForMark(
     fill,
     text,
     font: chooseFonts(text || "", font ? [font] : [], []),
-    size: look.size || "auto",
+    fontSize: look.size || "auto",
     // It is meant for the color of the mark. On another one, maybe nobody can read it
     color: source && options.fill === undefined ? look.color : undefined,
     align: (["left", "center", "right"] as const)[dict.number("Q") ?? 0],
