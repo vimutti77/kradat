@@ -1,6 +1,6 @@
 {
   "name": "@kradat/standards",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "PDF/A and PDF/UA documents with Kradat: files to keep for years, that everyone can read, and invoices such as Factur-X.",
   "keywords": [

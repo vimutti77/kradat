@@ -1,6 +1,6 @@
 {
   "name": "@kradat/variable-fonts",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Bold, narrow and other looks of variable fonts for Kradat, in Bun, Node.js and browsers.",
   "keywords": [

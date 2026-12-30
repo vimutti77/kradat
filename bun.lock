@@ -26,11 +26,11 @@
     },
     "packages/kradat": {
       "name": "kradat",
-      "version": "0.1.0",
+      "version": "0.2.0",
     },
     "packages/plugin-harfbuzz": {
       "name": "@kradat/plugin-harfbuzz",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "devDependencies": {
         "harfbuzzjs": "1.6.4",
         "kradat": "workspace:^",
@@ -41,7 +41,7 @@
     },
     "packages/plugin-thai-break": {
       "name": "@kradat/plugin-thai-break",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "dependencies": {
         "thai-break": "~1.5.0",
       },
@@ -54,7 +54,7 @@
     },
     "packages/sign": {
       "name": "@kradat/sign",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "devDependencies": {
         "kradat": "workspace:*",
       },
@@ -64,7 +64,7 @@
     },
     "packages/standards": {
       "name": "@kradat/standards",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "devDependencies": {
         "kradat": "workspace:*",
       },
@@ -74,7 +74,7 @@
     },
     "packages/svg": {
       "name": "@kradat/svg",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "devDependencies": {
         "kradat": "workspace:*",
       },
@@ -87,7 +87,7 @@
     },
     "packages/variable-fonts": {
       "name": "@kradat/variable-fonts",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "devDependencies": {
         "kradat": "workspace:*",
       },
@@ -97,7 +97,7 @@
     },
     "packages/woff2": {
       "name": "@kradat/woff2",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "devDependencies": {
         "kradat": "workspace:^",
       },
