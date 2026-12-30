@@ -17,10 +17,12 @@ export interface AddPageOptions {
   /** Where to put the page: 0 makes it the first one. Defaults to the end */
   at?: number;
   /**
-   * Whether viewers number it like the page in front of it, such as "iv" after "iii". Defaults to
-   * false: it takes the number of the page whose place it takes, such as "1"
+   * Whether the numbers that viewers show for the pages behind it go up by one: the page takes the
+   * number of the one that was there. Defaults to false: all other pages keep their numbers, and the
+   * new one goes on from the page in front of it, such as "iv" after "iii". If the pages are only
+   * counted 1, 2, 3, that goes on, too
    */
-  continuePageLabels?: boolean;
+  shiftPageLabels?: boolean;
 }
 
 /** Add an empty page. */
@@ -39,7 +41,7 @@ export function addPage(pdf: PdfDocument, options: AddPageOptions = {}): PdfPage
   });
 
   checkIndex(at, list.pages.length);
-  list.numbers.add(at, options.continuePageLabels);
+  list.numbers.add(at, options.shiftPageLabels);
 
   const page = new PdfPage(context, {
     ref: context.objects.add(dict),

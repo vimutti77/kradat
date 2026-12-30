@@ -120,7 +120,8 @@ still change, and this says what you have to change then.
 - What you draw on a file of Acrobat that has tags is read after the rest of it, and not in a second document next to it.
 - Pages and pictures from a file with tags no longer lead to the tags of something else in another document.
 - New: [numbers of pages](docs/documents.md#number-the-pages) such as "iv" or "A-3", for viewers. Merged pages keep those
-  that they had, or go on with the others with `continuePageLabels: true`.
+  that they had, or go on with the others with `continuePageLabels: true`. If you add a page, the others keep theirs, or go
+  up by one with `shiftPageLabels: true`.
 - New: [`readImages(page)`](docs/reading-text.md#images) gets the images out of a document, as JPEG and PNG files. It
   reads scans of all kinds, also those with JBIG2, and makes PNG files of JPEG 2000 images as well, which few programs
   open. If a part of an image is missing, there is a warning, and `maxPixels` allows larger ones.
