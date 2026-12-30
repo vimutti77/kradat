@@ -366,7 +366,6 @@ of one that cannot be:
 | The size of a [pattern](drawing.md#patterns)                        | An area without it                     |
 | A position that is no number, or a shape without enough points      | It is left out                         |
 | Numbers for a page that does not exist, or for the same one twice   | They are left out                      |
-| The `searchEffortLimit` for columns                                 | 50,000                                 |
 | The `size` of a new page                                            | `a4`                                   |
 | The `rotation` of a page, or a box such as its `cropBox`            | It stays as it was                     |
 | The size of the text in a form field                                | As without it                          |

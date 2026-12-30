@@ -2,7 +2,7 @@
 
 import type { PdfDocument } from "../document/document";
 import type { PdfPage } from "../document/page";
-import { reportValue } from "../syntax/errors";
+import { PdfError } from "../syntax/errors";
 import { joinAccents } from "./accents";
 import type { FindTextOptions } from "./find-text";
 import { matchesIn, PageText, type TextMatch } from "./page-text";
@@ -12,13 +12,9 @@ import { readGlyphs } from "./read-glyphs";
 export interface ReadTextOptions {
   /**
    * Whether to look for columns of text, and to read one after the other. With `false`, all text at
-   * the same height is one line, which is right for tables and takes the least time.
-   *
-   * What takes too much effort to find out is read as a table. `searchEffortLimit` says how much that
-   * is, in pieces of text to look at. A higher one finds columns on more pages with very large tables,
-   * but can take seconds. Defaults to 50,000, which is enough for nearly all pages
+   * the same height is one line, which is right for tables and takes the least time. Defaults to true
    */
-  columns?: boolean | { searchEffortLimit?: number };
+  detectColumns?: boolean;
 }
 
 /** Text that was found, and its page. */
@@ -33,23 +29,30 @@ export interface PageMatch extends TextMatch {
  *
  * @param page A page of a document, such as `pdf.pages[0]`
  */
-export function readText(page: PdfPage, { columns = true }: ReadTextOptions = {}): PageText {
+export function readText(page: PdfPage, { detectColumns = true }: ReadTextOptions = {}): PageText {
   const { context } = page;
-  let effortLimit = typeof columns === "object" ? columns.searchEffortLimit : undefined;
+  let isComplete = true;
+  const text = new PageText(
+    joinAccents(readGlyphs(page.shownContent, { ...page.walkOptions, fonts: context.fontCache })),
+    {
+      detectColumns,
+      onLimit: () => {
+        isComplete = false;
+      },
+    },
+  );
 
-  if (effortLimit !== undefined && !(effortLimit >= 0)) {
-    reportValue(
-      context,
-      `The searchEffortLimit for columns cannot be ${effortLimit}`,
-      ". It is the usual one",
+  if (!isComplete) {
+    const message = "A page has too many gaps in its text to look for columns in all of them";
+
+    context.warn(
+      new PdfError("unsupported", message),
+      [message],
+      ". Kradat reads the rest row by row, as a table. With detectColumns: false, it does that for all of the page",
     );
-    effortLimit = undefined;
   }
 
-  return new PageText(
-    joinAccents(readGlyphs(page.shownContent, { ...page.walkOptions, fonts: context.fontCache })),
-    columns === false ? 0 : effortLimit,
-  );
+  return text;
 }
 
 /**

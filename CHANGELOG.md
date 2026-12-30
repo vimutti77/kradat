@@ -155,8 +155,7 @@ still change, and this says what you have to change then.
 - WOFF2 fonts, with the new package `@kradat/woff2`: `loadFont(readWoff2(file))`.
 - What documents have in common, such as a logo or a font, is in the file only once after merging them: 300 invoices
   with the same logo were 43 MB, and are 0.3 MB now.
-- New: `readText(page, { columns: false })` reads [row by row](docs/reading-text.md#columns-and-tables), for tables.
-  `columns: { searchEffortLimit }` says how much to do to find columns.
+- New: `readText(page, { detectColumns: false })` reads [row by row](docs/reading-text.md#columns-and-tables), for tables.
 - Reading the text of a page with a wide table no longer takes minutes. It took 19 seconds for 20 columns, and almost
   twice as long for each column more, and takes 0.02 now. Neither do pages with the same letter at thousands of places,
   and texts with thousands of lines, or of accents on one letter.
