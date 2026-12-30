@@ -101,7 +101,7 @@ still change, and this says what you have to change then.
 - `annotation.target` is there for all annotations of `getAnnotations()`. TypeScript only knew where they lead to for what `addLink()`
   gives.
 - Apps that read annotations or form fields, but do not change them, are smaller. To load a file, read its
-  comments and save it, a browser gets 99 KB instead of 129, and with form fields 104 instead of 139 (gzip).
+  comments and save it, a browser gets 100 KB instead of 129, and with form fields 105 instead of 139 (gzip).
 - [The reference](https://vimutti77.github.io/kradat/api/) says for each name what happens without it, and what `null` does. The names of
   options lead to it.
 - `extractPages()` goes on with the `plugins`, `onError`, `onWarning`, `autoTag` and `linkStyle` of the document that the pages
