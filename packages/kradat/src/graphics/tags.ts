@@ -94,7 +94,10 @@ export interface TagDetails {
 export type Tag = TagName | "Artifact" | TagDetails | PdfTag;
 
 export interface TaggedOptions {
-  /** What it is for screen readers. Only documents with tags have that */
+  /**
+   * What it is for screen readers. Without it, a text is a paragraph, and a picture is one that has to have an `alt`. Lines
+   * and areas are decoration. Only documents with tags have that
+   */
   tag?: Tag;
   /**
    * What a picture shows, in words. With an empty text, it is decoration, which screen readers leave

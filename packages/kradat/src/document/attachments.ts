@@ -228,7 +228,7 @@ export const getAttachment = (pdf: PdfDocument, name: string): PdfAttachment | u
  * otherwise the new one gets a name such as `invoice (2).xml`. To replace a file, remove it first.
  *
  * @example
- * k.addAttachment(pdf, { name: "invoice.xml", data: xml }, { relationship: "Alternative" });
+ * k.addAttachment(pdf, { name: "invoice.xml", data: xmlFile }, { relationship: "Alternative" });
  */
 export function addAttachment(
   pdf: PdfDocument,

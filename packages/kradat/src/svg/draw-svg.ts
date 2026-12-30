@@ -40,7 +40,10 @@ export interface DrawSvgOptions extends PictureOptions {
    * Without it, that is one of the fonts that every PDF viewer has
    */
   font?: FontChoice | readonly FontChoice[];
-  /** Fonts by the names that the file has for them, such as `{ Inter: regular, "Inter bold": bold }` */
+  /**
+   * Fonts by the names that the file has for them, such as `{ Inter: regular, "Inter bold": bold }`. Texts in all others
+   * have the `font`, and without it, all texts do
+   */
   fonts?: Readonly<Record<string, FontChoice | readonly FontChoice[]>>;
   /** For `currentColor`, which many icons have. Defaults to black */
   color?: Color;
@@ -54,7 +57,7 @@ export interface DrawSvgOptions extends PictureOptions {
  * @param canvas A page, a stamp, or what the function for `drawGroup()` gets
  *
  * @example
- * drawSvg(page, { svg: logo, x: 40, y: 40 }, { width: 120 });
+ * k.drawSvg(page, { svg: svgFile, x: 40, y: 40 }, { width: 120 });
  */
 export function drawSvg(canvas: Canvas, svg: PlacedSvg, options: DrawSvgOptions = {}): Box {
   options = optionsOf(options, canvas.context);

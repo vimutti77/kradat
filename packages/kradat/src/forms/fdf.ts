@@ -25,7 +25,7 @@ export interface FdfData {
  * @param file What the browser has sent, such as the body of the request
  *
  * @example
- * k.fillForm(pdf, k.parseFdf(file).values);
+ * k.fillForm(pdf, k.parseFdf(fdfFile).values);
  */
 export function parseFdf(file: Uint8Array | ArrayBuffer): FdfData {
   const bytes = plainBytes(file);

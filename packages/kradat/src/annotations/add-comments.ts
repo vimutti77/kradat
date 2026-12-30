@@ -82,7 +82,7 @@ export interface AddFileAnnotationOptions extends AnnotationOptions, AddAttachme
 }
 
 export interface AddReplyOptions {
-  /** Who wrote the answer */
+  /** Who wrote the answer. Without it, nobody is named */
   author?: string;
 }
 

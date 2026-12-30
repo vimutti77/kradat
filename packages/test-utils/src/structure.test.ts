@@ -237,6 +237,19 @@ describe("published packages", () => {
     // It checks the types of all packages
   }, 60_000);
 
+  // See "Changing something" in API-DESIGN.md. With `pdf.objects.ref = …`, one could break all documents of an app
+  it("have no properties that can be set", () => {
+    for (const { exported } of publicTypes().values()) {
+      expect(
+        exported
+          .filter(({ kind }) => kind === "class")
+          .flatMap(({ name, members }) =>
+            members.filter(({ canChange }) => canChange).map(member => `${name}.${member.name}`),
+          ),
+      ).toEqual([]);
+    }
+  }, 60_000);
+
   // `page.mediaBox.width = 100` looked right, and did nothing
   it("have no properties whose parts can be set, if that changes nothing", () => {
     for (const [folder, { declarations, exported }] of publicTypes()) {

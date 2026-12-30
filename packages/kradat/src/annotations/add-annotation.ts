@@ -14,13 +14,16 @@ import { newAppearance, PRINT } from "./appearance";
 
 /** What all comments have in common. */
 export interface AnnotationOptions {
-  /** The text that viewers show for it */
+  /** The text that viewers show for it. Without it, there is none */
   contents?: string;
-  /** Who wrote it */
+  /** Who wrote it. Without it, nobody is named */
   author?: string;
   /** From 0 for invisible to 1. Defaults to 1 */
   opacity?: number;
-  /** The tag to put it in, for screen readers. Only documents with tags have that */
+  /**
+   * The tag to put it in, for screen readers. Without it, it comes behind everything that is in `pdf.tags` by then. Only
+   * documents with tags have that
+   */
   tag?: PdfTag;
 }
 

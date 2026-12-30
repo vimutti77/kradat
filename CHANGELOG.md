@@ -7,6 +7,38 @@ still change, and this says what you have to change then.
 
 ### What you have to change
 
+- Properties are only for reading. What they say is [changed with a function](docs/api.md#change-what-is-there), one for each kind of
+  object, by the same names:
+
+  | Before                                       | Now                                                                            |
+  | -------------------------------------------- | ------------------------------------------------------------------------------ |
+  | `pdf.language = "en"`                        | `updatePdf(pdf, { language: "en" })`, also `direction` and `pageLabels`        |
+  | `pdf.info.title = "Bill"`                    | `updateInfo(pdf, { title: "Bill" })`                                           |
+  | `page.rotation = 90`                         | `updatePage(page, { rotation: 90 })`                                           |
+  | `bookmark.bold = true`                       | `updateBookmark(bookmark, { bold: true })`                                     |
+  | `layer.visible = false`                      | `updateLayer(layer, { visible: false })`                                       |
+  | `annotation.contents = "Done"`               | `updateAnnotation(annotation, { contents: "Done" })`                           |
+  | `field.value = "Mali"`, `button.text = "Go"` | `updateField(field, { value: "Mali" })`, `updateField(button, { text: "Go" })` |
+  | `setBookmarkTarget(bookmark, target)`        | `updateBookmark(bookmark, { target })`                                         |
+  | `setLinkTarget(annotation, target)`          | `updateAnnotation(annotation, { target })`                                     |
+  | `setFieldStyle(field, { fontSize, color })`  | `updateField(field, { fontSize, color })`                                      |
+  | `setButtonAction(button, action)`            | `updateField(button, { action })`. Without one, it is `action: null`           |
+  | `setFieldStamp(field, stamp)`                | `updateField(field, { stamp })`                                                |
+  | `setXmpProperties(pdf, properties)`          | `updateXmpProperties(pdf, properties)`                                         |
+
+  What you do not name stays as it is, and so does what is `undefined`. `null` takes something away, such as `{ title: null }`, which was
+  `undefined` before. In JavaScript without TypeScript, setting a property is an error now.
+
+- Where a bookmark or a link leads to is its `target`, for writing and for reading:
+
+  | Before                                       | Now                                                |
+  | -------------------------------------------- | -------------------------------------------------- |
+  | `addBookmark(pdf, "One", { page, y })`       | `addBookmark(pdf, "One", { target: { page, y } })` |
+  | `addBookmark(pdf, "Web", { url })`           | `addBookmark(pdf, "Web", { target: { url } })`     |
+  | `bookmark.destination?.page`, `bookmark.url` | `bookmark.target?.page`, `bookmark.target?.url`    |
+  | `annotation.destination`, `annotation.url`   | `annotation.target`                                |
+
+- `setInfoEntry(pdf, { name, value: null })` takes an entry away. With `undefined`, it did.
 - `matrix.then(next)` is `matrix.andThen(next)`. Because of the old name, `await` took a `Matrix` for a promise, so an async
   function that gives `page.matrix` never came to an end.
 - `font.metrics` has only what [the documentation](docs/api.md#fonts-images-and-measures) tells about: `ascent`, `descent`, `lineGap`, `capHeight`
@@ -31,7 +63,7 @@ still change, and this says what you have to change then.
   `field.dict.dict("V")`. What it says is in the result of `checkSignatures()`.
 - `getXmpProperties()` gives a list for a property that is one, such as `["Doe, Jane", "Roe"]` for authors. It was one text,
   `"Doe, Jane, Roe"`. For a text in several languages, it is that of the default one, and not all of them with commas.
-  `setXmpProperties()` takes lists as well.
+  `updateXmpProperties()` takes lists as well.
 - The style of a fragment of text has its fonts in `font`, as the options have, and not in `fonts`. So `fragment.style` can be
   used as options again.
 - `sign()` of a `Signer` can give an `ArrayBuffer`, as Web Crypto does. If you call the `sign()` of one yourself, put
@@ -46,18 +78,26 @@ still change, and this says what you have to change then.
 - A text where a number, `true` or `false` belongs does not count, and Kradat tells you. `visible: "false"` was visible, and
   `width: "20"` made a wrong file. The same goes for `NaN` as a number, and a cell of a table does not say "NaN" anymore.
 - A value that is no text is the same everywhere: a number is written, and `NaN` or `{}` is not. `drawText()` wrote "NaN", and the title of a
-  bookmark was empty for `5`. In `setXmpProperties()`, a wrong value stays as it was, as in `pdf.info`, and does not stop the program in
+  bookmark was empty for `5`. In `updateXmpProperties()`, a wrong value stays as it was, and does not stop the program in
   production.
 - `addMarkup()`, `addLink()` and `extractTextIn()` do not take what `findText()` has found on another page: that is an error, also in
   production. They took the same place on the wrong page.
 - `fillForm()` fills in nothing if one of the values cannot be. The fields before it were filled in.
-- A text box shows its new text if you set its `contents`, as people see it then in all viewers. The file only had the new
+- A text box shows its new text if you change its `contents`, as people see it then in all viewers. The file only had the new
   text, and viewers went on to show the old one.
 
 ### New
 
-- `annotation.url` and `annotation.destination` are there for all annotations of `getAnnotations()`, and `setLinkTarget()`
-  takes them. TypeScript only knew them for what `addLink()` gives.
+- `updatePdf()`, `updateInfo()`, `updatePage()`, `updateBookmark()`, `updateLayer()`, `updateAnnotation()` and `updateField()` change
+  several values at once. All of them are looked at first: during development, nothing changes if one is wrong.
+- `null` takes away what could only be replaced: the `cropBox`, `bleedBox`, `trimBox` and `artBox` of a page, the `color` and the `target`
+  of a bookmark, and the `contents` and the `author` of a comment.
+- `annotation.target` is there for all annotations of `getAnnotations()`. TypeScript only knew where they lead to for what `addLink()`
+  gives.
+- Apps that read annotations or form fields, but do not change them, are smaller. To load a file, read its
+  comments and save it, a browser gets 99 KB instead of 129, and with form fields 104 instead of 139 (gzip).
+- [The reference](https://vimutti77.github.io/kradat/api/) says for each name what happens without it, and what `null` does. The names of
+  options lead to it.
 - `extractPages()` goes on with the `plugins`, `onError`, `onWarning`, `autoTag` and `linkStyle` of the document that the pages
   come from. It has these options now, and so has `mergePdfs()`.
 - `extractPages()` keeps the `direction` of the document, so that viewers show the pages of a book in Arabic side by side in the
@@ -72,7 +112,7 @@ still change, and this says what you have to change then.
 - Kradat tells you about more that did nothing, or something else, without a word:
   - functions that draw and are `async`, as for `drawGroup()`, cells and patterns: what they drew later was outside of the group
   - a `layer` that is none, such as a stamp: everyone could see what should be hidden
-  - `setLinkTarget()` for what is no link, and a place of a bookmark without its `page`
+  - a `target` for what is no link, and a place of a bookmark without its `page`
   - the size of a signature field that is not in the options, where it belongs: nobody could see the field
   - a plugin without `await`, a function that makes one but was not called, plugins that are not in a list, and those that are
     `async` where they cannot be
@@ -89,12 +129,19 @@ still change, and this says what you have to change then.
 - A button with a new `text` has that for screen readers too, if they said the old one.
 - A text box that you add without a size grows with its text. It could be too small for the end of it, and then viewers do not show it.
 - What was read can be written back, and changes nothing. `fillForm(pdf, getFormValues(pdf))` was an error for values that are none
-  of the options, longer than the field allows, or in letters that no font has. For a text box, `box.contents = box.contents` lost its
+  of the options, longer than the field allows, or in letters that no font has. For a text box, the same `contents` as before lost its
   look, and `setXmpProperties()` lost the history of a file. It also leaves a value as it is with `undefined` now, as `fillForm()` does.
 - Parts of XMP metadata that are written as attributes, as Adobe does it, are not taken for empty texts, and addresses in
   `rdf:resource` are found.
 - If you change where a link leads to, screen readers do not say the old address anymore.
 - `addBookmark()` does not put a bookmark in front of one of another document.
+- The color and the size of the sign of a check box or a radio button change what people see. Only viewers that draw it themselves took
+  notice.
+- The color of a field that is at several places changes at all of them, and their sizes and sides stay. All places took them from the
+  first one.
+- A new field is on the left and can be filled in, if you do not say something else. It was as the form or the group in the file said, and
+  `align: "left"` did nothing then.
+- Keywords that are no texts, such as `null`, are told, and the old ones stay. They were written as an empty text.
 - The `rest` of a text with an `ellipsis` does not begin with an empty line.
 - `drawSvg()` takes `fonts` with a name such as "script", which was an error.
 - A plugin whose `script` has the flag `g` or `y` shaped only every second text.

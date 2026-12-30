@@ -177,7 +177,16 @@ const isWritable = (value: unknown): value is { toString(): string } =>
 type ValueKind = "text" | "no text" | "any";
 
 /** The same for one that somebody changes. With `or nothing`, `null` takes it away */
-export type ChangeKind = ValueKind | `${ValueKind} or nothing`;
+export type ChangeKind = keyof typeof KINDS;
+
+const KINDS = {
+  text: { kind: "text", canBeNothing: false },
+  "no text": { kind: "no text", canBeNothing: false },
+  any: { kind: "any", canBeNothing: false },
+  "text or nothing": { kind: "text", canBeNothing: true },
+  "no text or nothing": { kind: "no text", canBeNothing: true },
+  "any or nothing": { kind: "any", canBeNothing: true },
+} as const satisfies Record<string, { kind: ValueKind; canBeNothing: boolean }>;
 
 /**
  * What to change of something, for functions such as `updatePage()`. What is `undefined` stays as it is, and so does what
@@ -192,7 +201,7 @@ export function changesOf<T extends object>(
   kinds: { readonly [name in keyof T]-?: ChangeKind },
   of: string,
   reporter: Reporter,
-): T {
+): Partial<T> {
   needKind(given, "object", `changes of ${of}`);
 
   const changes: Partial<T> = {};
@@ -207,15 +216,15 @@ export function changesOf<T extends object>(
 
   for (const name in kinds) {
     const value: unknown = given[name];
-    const [kind, orNothing] = kinds[name].split(" or ") as [ValueKind, "nothing"?];
-    const isNothing = value === null && orNothing !== undefined;
+    const { kind, canBeNothing } = KINDS[kinds[name]];
+    const isNothing = value === null && canBeNothing;
 
     if (value !== undefined && (isNothing || canSet(value, kind, `${name} of ${of}`, reporter))) {
       changes[name] = given[name];
     }
   }
 
-  return changes as T;
+  return changes;
 }
 
 /** Whether something can have this value. If not, that is told, and it has to stay as it was. */

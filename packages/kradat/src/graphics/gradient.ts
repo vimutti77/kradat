@@ -38,7 +38,7 @@ export interface RadialGradient {
    * only there, as in CSS, and a circle does not get to it. Defaults to `sides`
    */
   to?: "sides" | "corners";
-  /** Where the first color is, instead of the middle: from -1 for the left or the top to 1 */
+  /** Where the first color is: an `x` and a `y` from -1 for the left or the top to 1. Defaults to the middle, which is 0 */
   focus?: Point;
   linear?: never;
 }

@@ -1,7 +1,8 @@
 /**
  * Makes the pages that say what each function takes and gives, from the types and the comments of the code.
  *
- * What has no comment is a problem, and so is an option for yes or no that does not say what it is by default.
+ * What has no comment is a problem. So is something to give that does not say what happens without it, or with `null`,
+ * and a type that leads to nothing. That way, readers find out for each name what it can be.
  */
 
 import { Glob } from "bun";
@@ -39,12 +40,12 @@ export const referencePages: ReferencePage[] = [
     id: "document",
     order: [
       ...["createPdf", "loadPdf", "savePdf", "mergePdfs", "extractPages", "addPagesFrom"],
-      ...["protectPdf", "unprotectPdf", "flattenPdf", "redact", "PdfDocument"],
-      ...["PdfInfo", "getInfoEntry", "setInfoEntry"],
-      ...["getXmpProperties", "setXmpProperties"],
-      ...["getBookmarks", "addBookmark", "setBookmarkTarget", "removeBookmark", "PdfBookmark"],
+      ...["protectPdf", "unprotectPdf", "flattenPdf", "redact", "updatePdf", "PdfDocument"],
+      ...["updateInfo", "PdfInfo", "getInfoEntry", "setInfoEntry"],
+      ...["getXmpProperties", "updateXmpProperties"],
+      ...["getBookmarks", "addBookmark", "updateBookmark", "removeBookmark", "PdfBookmark"],
       ...["getAttachments", "getAttachment", "addAttachment", "removeAttachment", "PdfAttachment"],
-      ...["getLayers", "getLayer", "addLayer", "flattenLayers", "PdfLayer"],
+      ...["getLayers", "getLayer", "addLayer", "updateLayer", "flattenLayers", "PdfLayer"],
       ...["addTag", "PdfTag"],
     ],
     name: "Document",
@@ -62,12 +63,15 @@ export const referencePages: ReferencePage[] = [
   },
   {
     id: "page",
-    order: ["addPage", "removePage", "movePage", "PdfPage", "PageLabels", "mm", "inch"],
+    order: [
+      ...["addPage", "updatePage", "movePage", "removePage", "PdfPage"],
+      ...["PageLabels", "mm", "inch"],
+    ],
     name: "Page",
     files: ["kradat/document/page"],
-    title: "addPage and PdfPage: size, rotation and boxes of PDF pages",
+    title: "addPage, updatePage and PdfPage: size, rotation and boxes of PDF pages",
     description:
-      "Every function and property of PDF pages, with types and defaults: add, move and remove pages, their size, rotation, boxes and numbers.",
+      "Every function and property of PDF pages, with types and defaults: add, change, move and remove pages, their size, rotation, boxes and numbers.",
     intro:
       "Pages are in `pdf.pages`, and `addPage()` gives a new one. Guide: [Documents and pages](../docs/documents.md)",
   },
@@ -108,7 +112,7 @@ export const referencePages: ReferencePage[] = [
   {
     id: "annotations",
     order: [
-      ...["getAnnotations", "addLink", "setLinkTarget", "addMarkup", "addNote", "addReply"],
+      ...["getAnnotations", "updateAnnotation", "addLink", "addMarkup", "addNote", "addReply"],
       ...["addTextBoxAnnotation", "addStampAnnotation", "addFileAnnotation"],
       ...["addLineAnnotation", "addPolyLineAnnotation", "addRectangleAnnotation"],
       ...["addEllipseAnnotation", "addPolygonAnnotation", "addInkAnnotation"],
@@ -131,7 +135,7 @@ export const referencePages: ReferencePage[] = [
       ...["getDropdown", "getListBox", "getButton", "getSignatureField"],
       ...["addTextField", "addCheckbox", "addRadioGroup"],
       ...["addDropdown", "addListBox", "addButton", "addSignatureField"],
-      ...["setFieldStyle", "setButtonAction", "setFieldStamp", "flattenField", "removeField"],
+      ...["updateField", "addFieldPlace", "flattenField", "removeField"],
       "PdfField",
       "PdfTextField",
       "PdfCheckbox",
@@ -265,6 +269,23 @@ const variables: Record<string, string> = {
 const variableOf = (name: string): string =>
   variables[name] ?? name.replace(/^Pdf/, "").replace(/^[A-Z]/, letter => letter.toLowerCase());
 
+/** What JavaScript, browsers and TypeScript have, so that there is no page for it */
+const WELL_KNOWN = new Set([
+  ...[
+    "Array",
+    "ArrayBuffer",
+    "CryptoKey",
+    "Date",
+    "Error",
+    "Exclude",
+    "Iterable",
+    "Iterator",
+    "Map",
+  ],
+  ...["Omit", "Partial", "Promise", "Readonly", "ReadonlyArray", "ReadonlyMap", "Record", "RegExp"],
+  ...["Request", "Required", "Response", "Set", "URL", "Uint8Array"],
+]);
+
 /** More values than that have a place of their own, and a link to it */
 const FEW_VALUES = 8;
 
@@ -346,12 +367,6 @@ export class Reference {
 
     for (const { kind, members, signature } of this.exported) {
       const signatures = kind === "class" ? members.map(({ signature }) => signature) : [signature];
-
-      if (kind === "class") {
-        members
-          .filter(({ canChange }) => canChange)
-          .forEach(({ type = "", takes = type }) => this.addInputs(takes));
-      }
 
       for (const { parameters } of signatures.filter(signature => signature !== undefined)) {
         parameters.forEach(({ type }) => this.addInputs(type));
@@ -460,6 +475,69 @@ export class Reference {
     return link;
   }
 
+  /**
+   * Where the details are for something that a function takes, such as the option `password` of `loadPdf(file, options)`.
+   * Undefined if it takes nothing with this name.
+   *
+   * @param owner The function, or the name of a type for objects of a list
+   */
+  linkForInput(owner: string, name: string): string | undefined {
+    const [, path] = /^(\w+)/.exec(owner) ?? [];
+    const ways = this.exported.filter(declaration => declaration.name === path);
+
+    for (const [i, { signature }] of ways.entries()) {
+      for (const { name: parameter, type } of signature?.parameters.toReversed() ?? []) {
+        if (this.membersFor(type)?.some(member => member.name === name)) {
+          return `${this.homes.get(path)!.id}.md#${idOf(path, i + 1)}.${parameter}.${name}`;
+        }
+      }
+
+      if (!signature && this.types.membersOf(path)?.some(member => member.name === name)) {
+        return this.homes.has(path) ? `${this.addressOf(path)}.${name}` : undefined;
+      }
+    }
+
+    return undefined;
+  }
+
+  /** The function that changes a property of docs/api.md, such as `page.rotation`. */
+  linkForChange(source: string): string | undefined {
+    const [, path, name] = /^([\w.]+)\.(\w+)$/.exec(source) ?? [];
+
+    for (const { kind, name: owner } of this.exported) {
+      const changer = kind === "class" && variableOf(owner) === path && this.changerOf(owner, name);
+
+      if (changer) {
+        return this.addressOf(changer);
+      }
+    }
+
+    return undefined;
+  }
+
+  /** The function that changes a property of an object of this class. */
+  private changerOf(owner: string, name: string): string | undefined {
+    const changer = `update${owner === "PdfDocument" ? "Pdf" : owner.replace(/^Pdf/, "")}`;
+    const { signature } = this.exported.find(declaration => declaration.name === changer) ?? {};
+
+    if (signature) {
+      const [, { type }] = signature.parameters;
+
+      return this.types.membersOf(type)?.some(member => member.name === name) ? changer : undefined;
+    }
+
+    // Such as a text field, which is a field
+    return this.types
+      .get(owner)
+      ?.parents.map(parent => this.changerOf(parent, name))
+      .find(changer => changer !== undefined);
+  }
+
+  /** What a parameter has, if that is said below it. Boxes and points are the same everywhere. */
+  private membersFor(type: string): Member[] | undefined {
+    return isPlace(type) || type in shownAs ? undefined : this.types.membersOf(type);
+  }
+
   private memberLink(owners: readonly string[], name: string): string | undefined {
     const owner = owners.find(owner => {
       const declaration = this.types.get(owner)!;
@@ -482,8 +560,9 @@ export class Reference {
 
   /** Remember what a type is made of. */
   private addInputs(type: string): void {
-    for (const [name] of type.matchAll(/\b[A-Z]\w+/g)) {
-      const declaration = this.types.get(name);
+    // A value such as `"Source"` is no name of a type
+    for (const [, name] of type.matchAll(/"[^"]*"|\b([A-Z]\w+)/g)) {
+      const declaration = name ? this.types.get(name) : undefined;
 
       if (declaration && declaration.kind !== "class" && !this.inputs.has(name)) {
         this.inputs.add(name);
@@ -588,16 +667,17 @@ export class Reference {
       ...(properties.length > 0
         ? [
             '<dl class="options">',
-            ...properties.map(member =>
-              this.renderRow({
+            ...properties.map(member => {
+              const changer = this.changerOf(name, member.name);
+
+              return this.renderRow({
                 id: `${name}.${member.name}`,
                 name: nameOf(member),
                 type: member.type!,
-                takes: member.takes,
                 comment: member.comment,
-                label: member.canChange ? CAN_CHANGE : "",
-              }),
-            ),
+                label: changer ? `✎ <a href="${this.addressOf(changer)}">${changer}()</a>` : "",
+              });
+            }),
             "</dl>",
           ]
         : []),
@@ -675,8 +755,7 @@ export class Reference {
     const { text: about, byDefault } = takeDefault(
       params.get(name) || comment.text || this.commentOf(type),
     );
-    // Boxes and points are the same everywhere
-    const members = isPlace(type) || type in shownAs ? undefined : this.types.membersOf(type);
+    const members = this.membersFor(type);
     const isFirst = members && this.homes.has(type) && !shown.has(type);
 
     if (isFirst) {
@@ -698,7 +777,11 @@ export class Reference {
         comment: { ...comment, text: about },
         ...labelOf(isOptional, byDefault),
       }),
-      ...(members ? this.renderMembers(type, members, { prefix: `${name}.`, isInput: true }) : []),
+      ...(members
+        ? this.renderMembers(type, members, {
+            ...{ prefix: `${name}.`, id: `${owner}.${name}.`, isInput: true },
+          })
+        : []),
     ].join("\n");
   }
 
@@ -769,15 +852,8 @@ export class Reference {
           const { text, byDefault } = takeDefault(comment.text || this.commentOf(shownType));
           const fullName = `${declaredBy ?? owner.replace(/\s+/g, " ")}.${name}`;
 
-          if (
-            isInput &&
-            isOptional &&
-            type === "boolean" &&
-            !/Defaults\s+to\s/.test(comment.text)
-          ) {
-            this.problems.add(
-              `${fullName} does not say what it is by default. Add "Defaults to …" to its comment`,
-            );
+          if (isInput) {
+            this.checkInput(fullName, shownType, comment, isOptional);
           }
 
           // The default alone does not say what it is
@@ -795,23 +871,46 @@ export class Reference {
     );
   }
 
+  /** Whether a comment says what somebody has to know who gives this. */
+  private checkInput(name: string, type: string, { text }: Comment, isOptional: boolean): void {
+    // What is left out of these stays as it is, which is said once for all of them
+    const isChange = /^\w+Changes\./.test(name);
+
+    if (type === "boolean" && isOptional && !isChange && !/Defaults\s+to\s/.test(text)) {
+      this.problems.add(
+        `${name} does not say what it is by default. Add "Defaults to …" to its comment`,
+      );
+    } else if (
+      isOptional &&
+      !isChange &&
+      !/Defaults\s+to\s|\b[Ww]ithout\b|\b[Bb]y default\b/.test(text)
+    ) {
+      this.problems.add(
+        `${name} does not say what happens without it. Add "Without it, …" to its comment`,
+      );
+    }
+
+    if (alternativesOf(type).some(({ type }) => type === "null") && !text.includes("`null`")) {
+      this.problems.add(`${name} does not say what \`null\` does`);
+    }
+  }
+
   private renderRow(row: {
     id?: string;
     prefix?: string;
     name?: string;
     type: string;
-    takes?: string;
     comment: Comment;
     label: string;
   }): string {
-    const { id, prefix, name, type, takes, comment, label } = row;
+    const { id, prefix, name, type, comment, label } = row;
 
     const shownName = name
       ? `<code class="name">${prefix ? `<span>${prefix}</span>` : ""}${name}</code> `
       : "";
 
     return `<dt${id ? ` id="${id}"` : ""}>${shownName}${this.typeHtml(type)}${label && ` <span class="label">${label}</span>`}</dt>
-<dd>${explain(comment.text || this.commentOf(type))}${takes ? `<p>Set it to ${this.typeHtml(takes)}</p>` : ""}</dd>`;
+<dd>${explain(comment.text || this.commentOf(type))}</dd>`;
   }
 
   /** What a type says about itself, for what has no comment of its own. */
@@ -832,10 +931,17 @@ export class Reference {
   private typeHtml(type: string): string {
     const html = this.simplify(type).replace(
       /("[^"]*"|`[^`]*`)|\b([A-Z]\w+)\b|[<>&]/g,
-      (match, text: string | undefined, name: string | undefined) =>
-        name && this.homes.has(name)
-          ? `<a href="${this.addressOf(name)}">${name}</a>`
-          : Bun.escapeHTML(text ?? match),
+      (match, text: string | undefined, name: string | undefined) => {
+        if (name && this.homes.has(name)) {
+          return `<a href="${this.addressOf(name)}">${name}</a>`;
+        }
+
+        if (name && !WELL_KNOWN.has(name)) {
+          this.problems.add(`Nobody can find out what ${name} is, because it has no page`);
+        }
+
+        return Bun.escapeHTML(text ?? match);
+      },
     );
 
     return `<code class="type">${html}</code>`;
@@ -850,6 +956,9 @@ export class Reference {
       .replaceAll("Uint8Array<ArrayBuffer>", "Uint8Array")
       // Any text, but editors suggest the others
       .replace("(string & Record<never, never>)", "string")
+      // Nobody gives these. They only tell TypeScript that it is not the other type
+      .replace(/\((\w+) & \{ \w+\?: undefined \}\)/g, "$1")
+      .replace(/; \w+\?: undefined(?= \})/g, "")
       .trim();
 
     return line.replace(
@@ -877,7 +986,7 @@ export class Reference {
           values && values.length <= FEW_VALUES
             ? values.join(" | ")
             : declaration.kind === "type" &&
-                (!this.homes.has(name) || declaration.type.startsWith("("))
+                (!this.homes.has(name) || /^\([^]*\) => /.test(declaration.type))
               ? this.simplify(declaration.type, depth + 1)
               : !this.homes.has(name) && declaration.kind === "interface"
                 ? `{ ${declaration.members.map(({ name, type, isOptional }) => `${name}${isOptional ? "?" : ""}: ${this.simplify(type ?? "() => unknown", depth + 1)}`).join("; ")} }`
@@ -896,8 +1005,6 @@ export class Reference {
     );
   }
 }
-
-const CAN_CHANGE = '<span title="You can change it">✎</span>';
 
 /** The same function can be there several times, for something else each time. */
 const idOf = (name: string, count: number): string => (count > 1 ? `${name}-${count}` : name);

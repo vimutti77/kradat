@@ -79,7 +79,8 @@ export interface TableCell extends CellStyle {
   /**
    * Draws something in the cell, such as a picture. Positions count from the corner of the cell inside of
    * its padding, and `width` is the space from there to the other side. The row gets as high as the
-   * drawing. For that, this is called more than once, so it should do nothing but draw on `cell`.
+   * drawing. For that, this is called more than once, so it should do nothing but draw on `cell`. Without it, there is only
+   * the `text`
    */
   draw?: (cell: Canvas, width: number) => void;
   /** How many columns it takes. Defaults to 1. With `Infinity`, it takes all that there are */

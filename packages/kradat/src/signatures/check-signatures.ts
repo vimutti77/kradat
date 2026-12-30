@@ -39,7 +39,8 @@ import { digest } from "./web-crypto";
 export interface CheckSignaturesOptions extends Pick<LoadPdfOptions, "password"> {
   /**
    * Certificates of those that you trust: authorities that find out who somebody is before they
-   * issue a certificate, or people that you know
+   * issue a certificate, or people that you know. Without it, nobody is trusted: `isTrusted` is false then, but
+   * `isIntact` still says whether the file was changed
    */
   trustedCertificates?: readonly Certificate[];
   /**

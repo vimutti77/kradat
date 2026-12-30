@@ -27,7 +27,7 @@ export interface PlacedStamp extends Place {
  * turned if there is a `rotate`.
  *
  * @example
- * k.drawImage(page, { image: file, x: 40, y: 40 }, { width: 200 });
+ * k.drawImage(page, { image: logo, x: 40, y: 40 }, { width: 200 });
  */
 export function drawImage(canvas: Canvas, image: PlacedImage, options: PictureOptions = {}): Box {
   options = optionsOf(options, canvas.context);

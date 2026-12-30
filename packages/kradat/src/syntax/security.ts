@@ -47,8 +47,8 @@ const REVISIONS = { "aes-256": 6, "aes-128": 4, "rc4-128": 3 } satisfies Words<E
 
 export interface ProtectPdfOptions {
   /**
-   * Needed to open the document. Leave it out if everyone can open it, with the permissions below. If it is there,
-   * but empty or undefined, that is an error, such as for a setting that is missing
+   * Needed to open the document. Without it, everyone can open it, with the `permissions`. If it is there, but empty or
+   * `undefined`, that is an error, such as for a setting that is missing
    */
   userPassword?: string;
   /** Opens the document with all permissions. Without it, nobody can have them, because it is a random one */

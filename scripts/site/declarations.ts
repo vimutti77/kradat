@@ -35,12 +35,10 @@ export interface Member {
   comment: Comment;
   isStatic: boolean;
   isOptional: boolean;
-  /** Whether a caller can set it */
+  /** Whether TypeScript lets callers set it. Nothing public should, see `structure.test.ts` */
   canChange: boolean;
   /** Of a property. Undefined for methods */
   type?: string;
-  /** What a property takes, if that is something else than what it gives */
-  takes?: string;
   /** Of a method. Undefined for properties */
   signature?: Signature;
 }
@@ -184,7 +182,7 @@ function readSignature(code: string): Signature | undefined {
         const [, name, limit = "unknown"] = /^(\w+)(?: extends ([^]+))?$/.exec(item)!;
 
         return all
-          .replaceAll(new RegExp(`\\bExtract<(\\w+), \\{[^{}]*\\b${name};? \\}>`, "g"), "$1")
+          .replaceAll(new RegExp(`\\bExtract<(\\w+), \\{[^{}]*\\b${name};?\\s*\\}>`, "g"), "$1")
           .replaceAll(new RegExp(`\\b(\\w+)<${name}>`, "g"), (match, type: string) =>
             NEEDS_BRACKETS.test(type) ? match : type,
           )
@@ -271,7 +269,7 @@ function readMembers(body: string, owner?: string): Member[] {
 
     const member = { ...found, owner };
 
-    // A property that can be read and set in ways of its own is there twice
+    // A property with code for reading and for setting it is there twice
     const other = members.find(
       ({ name, type, isStatic }) =>
         name === member.name && type && member.type && isStatic === member.isStatic,
@@ -279,7 +277,6 @@ function readMembers(body: string, owner?: string): Member[] {
 
     if (other) {
       other.canChange ||= member.canChange;
-      other.takes = member.type === other.type ? undefined : member.type;
     } else {
       members.push(member);
     }

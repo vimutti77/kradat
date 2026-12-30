@@ -87,10 +87,12 @@ export function drawForViewer(form: Form, draw: () => void): void {
   }
 }
 
+/** All fields are one of these. The class only has what they share. */
+const anyFieldOf = (field: PdfField): AnyField => field as AnyField;
+
 /** Draw a field with the value that it has. */
 export function redraw(field: PdfField): void {
-  // All fields are one of these. The class only has what they share
-  const known = field as AnyField;
+  const known = anyFieldOf(field);
 
   switch (known.type) {
     case "text":
@@ -110,7 +112,7 @@ export function redraw(field: PdfField): void {
 
 /** The same at one place only, which the field does not have to know yet. */
 export function drawAt(field: PdfField, widget: PdfDict): void {
-  const known = field as AnyField;
+  const known = anyFieldOf(field);
 
   switch (known.type) {
     case "text":

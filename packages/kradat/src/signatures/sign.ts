@@ -26,11 +26,11 @@ export interface SignOptions {
    * seen. Defaults to a new name.
    */
   field?: string;
-  /** Why it is signed */
+  /** Why it is signed. Without it, the signature does not say it */
   reason?: string;
-  /** Where it is signed, such as a city */
+  /** Where it is signed, such as a city. Without it, the signature does not say it */
   location?: string;
-  /** How to reach the one who signs, such as a phone number */
+  /** How to reach the one who signs, such as a phone number. Without it, the signature does not say it */
   contact?: string;
   /** When it is signed, as the computer knows it. Defaults to now */
   date?: Date;
@@ -70,7 +70,7 @@ const LEVELS: readonly SignatureLevel[] = ["B-B", "B-T", "B-LT", "B-LTA"];
  * @param signer Who signs, such as what `loadP12()` gives
  *
  * @example
- * const file = await sign(pdf, await loadP12(p12, "password"), { reason: "I agree" });
+ * const file = await k.sign(pdf, await k.loadP12(p12File, "password"), { reason: "I agree" });
  */
 export async function sign(
   pdf: PdfDocument,

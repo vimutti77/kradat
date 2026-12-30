@@ -8,7 +8,7 @@ import { ThaiTrie } from "thai-break/dist/trie.js";
 import { WORDS } from "./words.generated";
 
 export interface ThaiBreakOptions {
-  /** More words to keep whole, such as names of people, places and products */
+  /** More words to keep whole, such as names of people, places and products. Without it, there are only those of the plugin */
   words?: Iterable<string>;
 }
 

@@ -122,15 +122,15 @@ const KINDS: { readonly [name in keyof Changes]-?: ChangeKind } = {
 const WITH_TEXT: readonly FieldType[] = ["text", "dropdown", "list"];
 
 /** What only some kinds of fields have */
-const ONLY_FOR: { readonly [name in keyof Changes]?: readonly FieldType[] } = {
-  font: [...WITH_TEXT, "button"],
-  fontSize: [...WITH_TEXT, "button", "checkbox", "radio"],
-  color: [...WITH_TEXT, "button", "checkbox", "radio"],
-  align: WITH_TEXT,
-  text: ["button"],
-  action: ["button"],
-  stamp: ["button", "signature"],
-};
+const ONLY_FOR: ReadonlyArray<readonly [name: keyof Changes, kinds: readonly FieldType[]]> = [
+  ["font", [...WITH_TEXT, "button"]],
+  ["fontSize", [...WITH_TEXT, "button", "checkbox", "radio"]],
+  ["color", [...WITH_TEXT, "button", "checkbox", "radio"]],
+  ["align", WITH_TEXT],
+  ["text", ["button"]],
+  ["action", ["button"]],
+  ["stamp", ["button", "signature"]],
+];
 
 /**
  * Change a field: its value, how it looks, and what a button does. What you leave out stays as it is, and `null` takes
@@ -166,9 +166,7 @@ export function updateField<T extends FieldType>(
 function withoutOthers(field: AnyField, changes: Changes): Changes {
   const { context } = field.form.objects;
 
-  for (const [name, kinds] of Object.entries(ONLY_FOR) as Array<
-    [keyof Changes, readonly FieldType[]]
-  >) {
+  for (const [name, kinds] of ONLY_FOR) {
     if (changes[name] !== undefined && !kinds.includes(field.type)) {
       const hint =
         name === "text" && WITH_TEXT.includes(field.type) ? '. Its text is its "value"' : "";

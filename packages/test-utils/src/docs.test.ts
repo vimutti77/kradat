@@ -1,4 +1,4 @@
-/** Runs every example of the documentation, so that none of them can go out of date. */
+/** Runs every example of the documentation and of the comments, so that none of them can go out of date. */
 
 import { harfbuzz } from "@kradat/plugin-harfbuzz";
 import { thaiBreak } from "@kradat/plugin-thai-break";
@@ -7,6 +7,8 @@ import * as kradat from "kradat";
 import {
   addCheckbox,
   addDropdown,
+  addLink,
+  addMarkup,
   addPage,
   addRadioGroup,
   addTextField,
@@ -171,7 +173,11 @@ function samples(): Record<string, unknown> {
 
   const other = createPdf();
 
-  drawText(addPage(other), { text: "Water bill INV-001", x: 40, y: 40 });
+  const first = addPage(other);
+
+  drawText(first, { text: "Water bill INV-001", x: 40, y: 40 });
+  // As if somebody had checked what to take out
+  addMarkup(first, { x: 40, y: 40, width: 50, height: 12 }, { contents: "Remove this" });
   addPage(other);
   addPage(other);
 
@@ -232,6 +238,41 @@ function samples(): Record<string, unknown> {
   };
 }
 
+/** What the examples in comments take for granted. They are too short to make it. */
+function samplesForComments(): Record<string, unknown> {
+  const given = samples();
+  const pdf = loadPdf(given.file as Uint8Array);
+  const [page] = pdf.pages;
+
+  addPage(pdf);
+  addTextField(pdf, { name: "name", page, x: 40, y: 100, width: 200, height: 20 });
+
+  return {
+    ...given,
+    pdf,
+    page,
+    other: loadPdf(given.file as Uint8Array),
+    cover: page,
+    match: kradat.findText(page, "INV-001")[0],
+    link: addLink(page, { area: { x: 0, y: 0, width: 9, height: 9 }, target: { page } }),
+    bookmark: kradat.addBookmark(pdf, "One"),
+    layer: kradat.addLayer(pdf, "Prices"),
+    fdfFile: bytesOf(
+      "1 0 obj<</FDF<</Fields[<</T(name)/V(Mali)>>]>>>>endobj trailer<</Root 1 0 R>>",
+    ),
+    xmlFile: bytesOf("<Invoice/>"),
+  };
+}
+
+/** Run an example as if it were the program of somebody. */
+async function run(code: string, given: Record<string, unknown>): Promise<void> {
+  const body = `"use strict"; return (async () => { ${code} })()`;
+
+  // The examples are ours, and are not files that could be imported
+  // eslint-disable-next-line @typescript-eslint/no-implied-eval
+  await new Function(...Object.keys(given), body)(...Object.values(given));
+}
+
 for (const { file, text } of docs) {
   const examples = [...text.matchAll(/^```ts(?: [^\n]*)?\n(.*?)^```/gms)];
 
@@ -247,16 +288,37 @@ for (const { file, text } of docs) {
         const runnable = code
           .replace(/^import [^;]* from "(?:kradat|@kradat\/.*|node:fs|pdfjs-dist)";$/gm, "")
           .replaceAll("import.meta.url", '"file:///app.ts"');
-        const body = `"use strict"; return (async () => { ${runnable} })()`;
 
-        // The examples are ours, and are not files that could be imported
-        // eslint-disable-next-line @typescript-eslint/no-implied-eval
-        await new Function(...Object.keys(given), body)(...Object.values(given));
+        await run(runnable, given);
 
         // As if a page had sent files to the example of a worker, and somebody had clicked
         (given.self as WorkerSelf).onmessage?.({ data: [given.file, given.otherFile] });
         await (given.canvas as SampleCanvas).onclick?.({ offsetX: 60, offsetY: 60 });
       });
+    }
+  });
+}
+
+// Nobody ran these. One set a property that is only for reading, and others called functions without `k`
+for (const folder of readdirSync("packages")) {
+  const source = join("packages", folder, "src");
+  const comments = readdirSync(source, { recursive: true, encoding: "utf8" })
+    .filter(file => file.endsWith(".ts") && !file.endsWith(".test.ts"))
+    .flatMap(file => [
+      ...readFileSync(join(source, file), "utf8")
+        .replaceAll("\r\n", "\n")
+        .matchAll(/^ \* @example\n((?: \*(?! @|\/).*\n)+)/gm),
+    ]);
+
+  if (comments.length === 0) {
+    continue;
+  }
+
+  describe(`the comments of ${folder}`, () => {
+    for (const [, lines] of comments) {
+      const code = lines.replaceAll(/^ \* ?/gm, "").trim();
+
+      it(code.split("\n", 1)[0], () => run(code, samplesForComments()));
     }
   });
 }

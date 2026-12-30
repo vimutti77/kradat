@@ -7,7 +7,7 @@ import type { CreatePdfOptions } from "./create";
 import { PdfDocument } from "./document";
 
 export interface LoadPdfOptions extends Omit<CreatePdfOptions, "tagged"> {
-  /** The user or the owner password */
+  /** The user or the owner password. A file that needs one does not open without it */
   password?: string;
 }
 

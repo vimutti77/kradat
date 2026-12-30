@@ -22,7 +22,7 @@ export type PdfErrorCode =
   | "invalid-use";
 
 export interface PdfErrorOptions extends ErrorOptions {
-  /** The letters that the error is about */
+  /** The letters that the error is about. Without it, it is about no letters */
   text?: string;
 }
 

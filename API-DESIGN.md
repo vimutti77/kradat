@@ -3,8 +3,9 @@
 Read this before you propose or add anything that people can import. `packages/test-utils/src/structure.test.ts` checks
 the rules that a program can check.
 
-Objects are data, and functions do things: `page.rotation = 90`, but `drawText(page, { text: "Hi", x: 50, y: 50 })`.
-Bundlers leave out functions that an app does not use, but not methods.
+Objects say what there is, and functions do things: `page.rotation` is read, and `updatePage(page, { rotation: 90 })` changes
+it, as `drawText(page, { text: "Hi", x: 50, y: 50 })` does. Nothing is set as a property, see
+[Changing something](#changing-something). Bundlers leave out functions that an app does not use, but not methods and setters.
 
 ## Before you add something
 
@@ -16,8 +17,10 @@ and what happens if something is wrong or missing. Say in the pull request where
 Take the first that fits:
 
 1. Kradat has to call it itself, such as to shape letters: a **plugin**. Each document gets its own, in `plugins`.
-2. It says something about one object, needs no options, and does not bring in the code of another feature: a **property**.
-3. Everything else: a **function**.
+2. It says something about one object, needs no options, and does not bring in the code of another feature: a **property**, only
+   for reading.
+3. It changes what a property says: a name in the **function with `update`** for this kind of object, and no function of its own.
+4. Everything else: a **function**.
 
 ## Rules for all of them
 
@@ -27,7 +30,7 @@ Take the first that fits:
 - What a function changes is one of its parameters. It is `removePage(pdf, page)`, because the document has one page less
   then. `removePage(page)` would change something that nobody sees in the call. So `add…` and `remove…` begin with the
   same: `addNote(page, …)` and `removeAnnotation(page, annotation)`. What only changes itself needs nothing else:
-  `setFieldStyle(field, style)`.
+  `updateField(field, changes)`.
 - Parameters: what it is done to, then what the function needs, then the options.
   `drawText(page, { text, x, y }, { fontSize })`. [More about them](#parameters-and-options).
 - This is not functional programming. A function changes the document that it gets, and does not give a changed copy. It
@@ -36,8 +39,8 @@ Take the first that fits:
   documentation, not "functional", which promises that nothing is changed.
 - Names are a verb and a noun, because there is no `page.` in front that would explain them. Only words that say
   everything stay alone, such as `sign` and `redact`, and the units `mm` and `inch`.
-- There is one way to do a thing. No method next to a function, no second name, and no option for what is a property already:
-  `pdf.info.title` and `pdf.language` are no options of `setTargetStandards()`.
+- There is one way to do a thing. No method next to a function, no second name, and no option for what another function sets
+  already: the title and the language are no options of `setTargetStandards()`.
 - Nobody has to remember to call a function last. What can only be known when everything is drawn is set at any time, and
   `savePdf()` does it, as for `setTargetStandards()`. What was reached is a property, such as `pdf.standards`.
 - A document that is made of another one, as by `extractPages()`, goes on with its `plugins`, `onError` and the like, unless
@@ -95,16 +98,38 @@ option of `drawText()`, which does not. `structure.test.ts` checks all of this.
   never be something better in its place. So it is `field.isSigned`, and the object is `field.dict.dict("V")`.
 - What was read can be written back, and that changes nothing. So a value that is none of the `options` of a field stays, if the
   field has it already. The other way round is no promise: an empty text field
-  gives `""`, also if it was set to `undefined`.
+  gives `""`, also if it was set to `null`.
 - What is in the document is the same object each time that it is read, and the one that `add…` gave. So
   `getLayers(pdf).includes(layer)` says whether it is still there.
 - What a function gives is an object if there can be more of it later, also with one part: `parseFdf(file).values`. A file has
   more than its values, such as comments.
-- What can be read as a property is set as a property: `bookmark.bold = true`. A function sets what has several parts, such as
-  `setBookmarkTarget(bookmark, { page, y })`.
 - What is only a copy is `Readonly`, also each list. Otherwise `page.mediaBox.width = 100` looks right, and does nothing.
   `structure.test.ts` checks the properties, and the objects that functions give. Lists that functions give are new each
   time, so callers can sort them. What several documents share is frozen as well, such as `font.metrics`.
+
+## Changing something
+
+What can be read as a property is changed by the same name, with one function for each kind of object: `bookmark.bold`, and
+`updateBookmark(bookmark, { bold: true })`. Properties cannot be set, because one way for all is easier to remember, a change can
+have an effect on something else, several values can be looked at together, and apps that only read do not get the code that
+writes.
+
+- What is not named stays as it is, and so does what is `undefined`.
+- What is named is replaced as a whole. Nothing is added to a list, and nothing is mixed into an object: nobody could take
+  something out of it then. Whoever wants to add something gives the old ones too.
+- `null` takes something away, where that can be. The comment of each name says what is there then. If it cannot be, such as for
+  the `rotation` of a page, `null` is a wrong value.
+- All values are looked at before the first one is changed. During development, a wrong one is an error, and nothing changes. In
+  production, it stays as it was, which is told, and the others change.
+- `changesOf()` does all of this. `update.test.ts` tries it for all of them, and says if something new is not in its lists.
+- `add…` has the same names as options, with the same values: what `addBookmark(pdf, title, { target })` takes, `updateBookmark()`
+  takes too.
+- What is only for some of the kinds that a function takes is `never` for the others in TypeScript, and is told without it, such as
+  the `align` of a check box.
+- What cannot be read, because files have it in too many ways, such as the `fontSize` of a field, is changed there too.
+
+What is no property is not a part of this. `set…` replaces all of what it names, as `setInfoEntry()`, `setFormFonts()` and
+`setTargetStandards()` do. `updateXmpProperties()` leaves the properties that it does not name, so it is called like the others.
 
 ## What is wrong, missing, or there already
 
@@ -125,14 +150,13 @@ option of `drawText()`, which does not. `structure.test.ts` checks all of this.
 - If an option gets another name, whoever still uses the old one is told, until version 1.0. TypeScript does not see it in
   options that come in a variable. `optionsOf()` knows the old names.
 - Only `undefined` means that something is not given. `null` is a wrong value, and so is `""` where no text belongs, such
-  as `link: ""`. Where the type has `null`, as for cells of tables, it is what the type says: in `fillForm()`, `null` clears a
-  field, and `undefined` leaves it as it is, as in all sets of values that somebody else names, such as those of
-  `setXmpProperties()`.
+  as `link: ""`. Where the type has `null`, as for cells of tables, it is what the type says: in `fillForm()` and in
+  [all functions with `update`](#changing-something), `null` takes something away, and `undefined` leaves it as it is.
 - A text is a wrong value where a number, `true` or `false`, a list or an object belongs: in JavaScript, `"false"` is true, and
   `"20" + 5` is `"205"`. `optionsOf()` tells it for the names in `NO_TEXTS`, and `missing.test.ts` finds those that are not there.
 - A number outside of a range with two ends, such as 0 to 1, becomes the nearest one. All other wrong numbers are as if
   they were not given. Both are told.
-- If two values exclude each other, such as the `url` and the `page` of a bookmark, none of them counts, and that is told.
+- If two values exclude each other, such as the `url` and the `page` of a `target`, none of them counts, and that is told.
 - A function that changes several things looks at all values before it changes the first one. So `fillForm()` and `redact()` do
   all of it, or nothing.
 - If a file can mean two things, a search finds both. The hyphen at the end of a line can belong to the word or not, so
@@ -140,7 +164,6 @@ option of `drawText()`, which does not. `structure.test.ts` checks all of this.
 - If a function needs the value, there is nothing to go on without. A place that is no number is left out, a
   list that is none is empty, and all of that is told. A text that is none is what people can read of it: 5 is "5", but `null`, NaN
   and `{}` are empty. For everything else, it is a `PdfError`.
-- A property that is set to a wrong value stays as it was. That is told too.
 - Every value that has to be one of several words is checked. TypeScript does not see what comes from data, and a wrong
   word must not get into the file.
 - Values that say what is so anyway need no word, such as the `y` of a place that shows the whole page.
@@ -163,7 +186,8 @@ option of `drawText()`, which does not. `structure.test.ts` checks all of this.
 | `decompress`    | From a packed file to one for other functions  | `decompressWoff2(file)`                          |
 | `find`          | Search                                         | `findText(pdf, query)`                           |
 | `add`, `remove` | Parts of the document                          | `addPage(pdf)`, `removePage(pdf, page)`          |
-| `set`           | Several values, or what cannot be read again   | `setFieldStyle(field, style)`                    |
+| `update`        | What can be read, and stays if it is not named | `updatePage(page, { rotation: 90 })`             |
+| `set`           | All of something that is no property           | `setFormFonts(pdf, fonts)`                       |
 | `draw`          | On a page, a group or a stamp                  | `drawTable(page, { rows, x, y })`                |
 | `flatten`       | Make it a part of the page                     | `flattenForm(pdf)`, `flattenLayers(pdf)`         |
 | `is`            | Yes or no                                      | `isSameCertificate(one, other)`                  |
@@ -175,8 +199,8 @@ What a function gives decides its verb, and not how it works, because most of th
 - `parse` gives only data: no file, and nothing that can do something. So it is `loadP12(file)`, because a `Signer` signs.
 - `extract` leaves the source as it is, and what it gives has nothing to do with it anymore. So it is `extractText(page)`,
   because nobody can change the text of the page with it, and `extractStaticFont(file, axes)`, which gives another file.
-- `get` has another function that begins with `add`, `set`, `remove` or `fill` and changes the same thing: `getField()` and
-  `removeField()`, `getFormValues()` and `fillForm()`. Only `getStandardFont()` has none: it is in no document or file.
+- `get` has another function that begins with `add`, `update`, `set`, `remove` or `fill` and changes the same thing: `getField()`
+  and `updateField()`, `getFormValues()` and `fillForm()`. Only `getStandardFont()` has none: it is in no document or file.
 - `decompress` gives the bytes of a file. So it is `loadFont(decompressWoff2(file))`.
 - `add` gives what was added, and `remove` gives nothing. What gives the file has a verb of its own, as `sign()` and
   `timestampPdf()`.
@@ -224,11 +248,11 @@ write one cannot.
 
 - Every function begins with `optionsOf()` for its options, and for objects in them, which leaves out what is no value
   and tells it. Where going on is dangerous, it is `strictOptionsOf()`. For what a function needs, there are
-  `toPoint()`, `toBox()`, `textFrom()`, `listFrom()` and `needKind()`, and for properties `canSet()`.
+  `toPoint()`, `toBox()`, `textFrom()`, `listFrom()` and `needKind()`, and for changes `changesOf()`.
   `missing.test.ts` tries `null` and `""` for all that callers can give, and says if something new is not in its lists.
 - What functions need of an object is a member with `@internal`, which the published types do not have. So a public
   function does not name it in its parameters: `(text: PageText)`, and not `({ glyphLines }: PageText)`.
 - What every app has, such as `PdfDocument`, `PdfPage` and `savePdf()`, imports no code of a feature. The feature
-  leaves there what has to be done, as fields do with `form.redraw`. The tests say if code for reading, comments or
+  leaves there what has to be done, as text boxes do with `annotation.redraw`. The tests say if code for reading, comments or
   form fields comes into an app that only makes documents.
 - Classes are only exported as types, unless callers need them for `instanceof` or to make a basic value.

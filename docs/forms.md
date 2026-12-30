@@ -56,9 +56,11 @@ const pdf = k.loadPdf(formFile);
 const type = k.getDropdown(pdf, "customer.type");
 
 console.log(type.options.map(({ label }) => label));
-k.updateField(type, { value: type.options[0].value });
-k.updateField(type, { readOnly: true });
+k.updateField(type, { value: type.options[0].value, readOnly: true });
 ```
+
+`updateField()` changes the value, the look, and what the field says about itself. [What each kind has](api.md#change-a-field)
+is in the API. What you leave out stays as it is, and `null` as the `value` clears the field.
 
 ## Fill in other letters than Latin ones
 
@@ -70,15 +72,19 @@ const pdf = k.loadPdf(formFile);
 const name = k.getTextField(pdf, "customer.name");
 
 k.setFormFonts(pdf, [font]);
-k.updateField(name, { value: "Νίκος Παπαδόπουλος" });
-k.updateField(name, { fontSize: 10, color: "#003366", align: "right" });
+k.updateField(name, {
+  value: "Νίκος Παπαδόπουλος",
+  fontSize: 10,
+  color: "#003366",
+  align: "right",
+});
 ```
 
 If no font has a letter, [the same happens as in drawings](drawing.md#letters-that-are-missing): an error during
 development, which leaves the field as it was, and a box with a warning in production. Or `onError` decides.
 
 Arabic, Khmer and the scripts of India need [a plugin](drawing.md#languages) as well, which `loadPdf()` takes.
-Fields begin on the left, so give those for Arabic and Hebrew the style `align: "right"`.
+Fields begin on the left, so give those for Arabic and Hebrew `align: "right"`.
 
 ## Add fields
 
@@ -164,7 +170,7 @@ k.updateField(customer, { value: "Mali" }); // At all three places
 
 ### A field for a signature
 
-`addSignatureField()` adds a field to [sign](signatures.md) later. `setFieldStamp()` shows a drawing in it, such as a
+`addSignatureField()` adds a field to [sign](signatures.md) later. A `stamp` shows a drawing in it, such as a
 signature by hand:
 
 ```ts try=page,logo
@@ -216,8 +222,8 @@ k.addButton(
 - With `print: false`, the button is not on paper, where nobody can press it.
 - Without a `fontSize`, the text has 12 points, or less if it does not fit.
 - Screen readers say the text, unless there is a `label`. A button with only a sign on it needs one.
-- `setFieldStamp()` shows a drawing on it instead of the text, as for signatures.
-- `getButton(pdf, "send")` gets a button of a file. You can change its `text`, and what it does with `setButtonAction()`.
+- `updateField(button, { stamp })` shows a drawing on it instead of the text, as for signatures.
+- `getButton(pdf, "send")` gets a button of a file. `updateField()` changes its `text`, and its `action`, which is what it does.
 - Kradat adds no scripts, and [PDF/A](pdf-a.md) allows no actions at all.
 
 ## Get what people send

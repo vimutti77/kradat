@@ -53,7 +53,10 @@ export interface Destination {
   width?: number;
   /** Only for `FitR`. Defaults to what is below of `y` */
   height?: number;
-  /** Zoom so that the page fits into the window, or a part of it. It cannot have a `zoom` as well */
+  /**
+   * Zoom so that the page fits into the window, or a part of it. It cannot have a `zoom` as well. Without both, the zoom
+   * stays as it is
+   */
   fit?: DestinationFit;
   /** Such as 1.5 for 150%. Without it, viewers keep the zoom that they have */
   zoom?: number;

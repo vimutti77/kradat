@@ -98,7 +98,7 @@ export class Svg {
  * @param file The bytes of the file, or the text in it
  *
  * @example
- * const logo = loadSvg(file);
+ * const logo = k.loadSvg(svgFile);
  */
 export function loadSvg(file: string | Uint8Array | ArrayBuffer): Svg {
   const text = typeof file === "string" ? file : decode(file);

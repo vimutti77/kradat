@@ -210,12 +210,91 @@ async function htmlOf(source: string): Promise<string> {
     return html;
   }
 
-  // What a table is about leads to its details
-  return html.replace(/(?<=<td>)<code>([^<]+)<\/code>/g, (code, name: string) => {
-    const link = reference.linkFor(unescape(name));
+  return html.replace(
+    /<h[23] id="([^"]+)">|<tr>([^]*?)<\/tr>/g,
+    (part, id?: string, row?: string) => {
+      inputsOf = id === undefined ? inputsOf : INPUTS[id];
 
-    return link ? `<a href="../api/${link}">${code}</a>` : code;
-  });
+      return row === undefined ? part : `<tr>${withDetails(row, inputsOf)}</tr>`;
+    },
+  );
+}
+
+/** The tables of docs/api.md that are about the inner names of a function or a type, by their headings */
+const INPUTS: Record<string, string | undefined> = {
+  "options-for-text": "drawText",
+  "options-for-tables": "drawTable",
+  "cells-of-a-table": "TableCell",
+};
+let inputsOf: string | undefined;
+
+/**
+ * Lets the names in a row of docs/api.md lead to their details: a function, a property, and the options that a function
+ * has. What the code does not have is a problem, and so is a property that can be changed without the sign for it.
+ *
+ * @param owner What the first column has the inner names of, if it is about these
+ */
+function withDetails(row: string, owner: string | undefined): string {
+  const [first, ...others] = row.split(/(?<=<\/td>)/);
+  const [, subject = ""] = /^\s*<td><code>([^<]+)<\/code>/.exec(first) ?? [];
+  const call = /^\w+\(/.test(subject) ? unescape(subject) : undefined;
+  const linkedTo = (link: string | undefined, code: string): string =>
+    link ? `<a href="../api/${link}">${code}</a>` : code;
+
+  const start = first.replace(
+    /<code>([^<]+)<\/code>( ✎)?/g,
+    (all: string, name: string, sign: string | undefined) => {
+      const code = `<code>${name}</code>`;
+
+      if (owner) {
+        const link = reference.linkForInput(owner, name);
+
+        if (!link) {
+          problems.push(`docs/api.md has the option ${name} of ${owner}, but the code does not`);
+        }
+
+        return linkedTo(link, code);
+      }
+
+      const path = unescape(name);
+      const changer = reference.linkForChange(path);
+
+      if (Boolean(changer) !== Boolean(sign)) {
+        problems.push(
+          `docs/api.md says that ${path} can${sign ? "" : "not"} be changed, but the code does not`,
+        );
+      }
+
+      return (
+        linkedTo(reference.linkFor(path), code) + (changer ? ` ${linkedTo(changer, "✎")}` : "")
+      );
+    },
+  );
+
+  return [
+    start,
+    ...others.map(cell => {
+      // "Options: `password`, …" names only what the function has. Other names can be about anything
+      const [, options = ""] = /\bOptions?: ([^]*?)(?:\. |<\/td>)/.exec(cell) ?? [];
+
+      return call
+        ? cell.replace(
+            /(<a [^]*?<\/a>)|(but )?<code>(\w+)<\/code>/g,
+            (code: string, link: string | undefined, not: string | undefined, name: string) => {
+              const details = link || not ? undefined : reference.linkForInput(call, name);
+
+              if (!link && !not && !details && options.includes(code)) {
+                problems.push(
+                  `docs/api.md has the option ${name} for ${call}, but the code does not`,
+                );
+              }
+
+              return linkedTo(details, code);
+            },
+          )
+        : cell;
+    }),
+  ].join("");
 }
 
 /** What the examples show from the start, for the comments that `withExamples()` leaves */

@@ -8,6 +8,7 @@ import type { PdfTag } from "../graphics/tags";
 import { PdfError } from "../syntax/errors";
 import { needKind, optionsOf } from "../syntax/options";
 import { PdfDict, PdfName, type PdfRef, type PdfValue, toDict } from "../syntax/values";
+import type { PdfDropdown, PdfListBox } from "./choice-fields";
 import { drawAt } from "./draw-field";
 import {
   type FieldPlace,
@@ -23,8 +24,10 @@ import type { AnyField } from "./fields";
 import type { Form } from "./form";
 import type { FieldNode } from "./form-objects";
 import { addTo, checkPosition, newWidget } from "./new-field";
+import type { PdfButton } from "./push-button";
 import type { PdfSignatureField } from "./signature-field";
-import { type PdfRadioGroup, ToggleField } from "./toggle-fields";
+import type { PdfTextField } from "./text-field";
+import { type PdfCheckbox, type PdfRadioGroup, ToggleField } from "./toggle-fields";
 import { copyPicture } from "./widget-look";
 
 /** Another place for a field. */
@@ -47,7 +50,10 @@ export interface AddFieldPlaceOptions extends Omit<FieldStyle, "font"> {
   color?: Color;
   /** The side that the text is at. Defaults to that of the first place */
   align?: FieldAlign;
-  /** The tag to put it in, for screen readers. Only documents with tags have that */
+  /**
+   * The tag to put it in, for screen readers. Without it, it comes behind everything that is in `pdf.tags` by then. Only
+   * documents with tags have that
+   */
   tag?: PdfTag;
 }
 
@@ -70,7 +76,7 @@ const LOOK = ["F", "BS", "Border", "H", "A"];
  * @param field Any but those for a signature, which can only be at one place
  */
 export function addFieldPlace(
-  field: Exclude<AnyField, PdfRadioGroup | PdfSignatureField>,
+  field: PdfTextField | PdfCheckbox | PdfDropdown | PdfListBox | PdfButton,
   place: NewFieldPlace,
   options?: AddFieldPlaceOptions,
 ): FieldPlace;

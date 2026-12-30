@@ -9,7 +9,9 @@ import { getField, getFields, unknownField } from "./get-fields";
  * Get the values of all fields that can have one, by their names. `null` says that nothing is chosen. So all of it can
  * be saved as JSON, and given to `fillForm()` again.
  */
-export function getFormValues(pdf: PdfDocument): Record<string, NonNullable<FieldValue> | null> {
+export function getFormValues(
+  pdf: PdfDocument,
+): Record<string, string | boolean | readonly string[] | null> {
   return Object.fromEntries(
     getFields(pdf)
       .filter(({ type }) => type !== "button" && type !== "signature")

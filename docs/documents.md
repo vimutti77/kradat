@@ -299,7 +299,7 @@ for (const page of checked.pages) {
     .getAnnotations(page)
     .filter(({ type, contents }) => type === "Redact" || contents === "Remove this");
 
-  k.redact(pdf, marks, { text: "[Number]" });
+  k.redact(checked, marks, { text: "[Number]" });
 }
 ```
 
@@ -317,18 +317,17 @@ k.addBookmark(chapter, "Section 1.1", { target: { page: pdf.pages[0], y: 300 } }
 k.addBookmark(chapter, "Website", { target: { url: "https://example.com" } });
 
 for (const bookmark of k.getBookmarks(pdf)) {
-  console.log(bookmark.title, bookmark.destination?.page, bookmark.children.length);
+  console.log(bookmark.title, bookmark.target?.page, bookmark.children.length);
 }
 ```
 
-The `title`, `bold`, `italic`, `color` and `open` of a bookmark can be changed, and `setBookmarkTarget()` lets it lead to
-somewhere else:
+`updateBookmark()` changes the `title`, `target`, `bold`, `italic`, `color` and `open` of a bookmark. With `null` as its
+`target`, it leads to nowhere:
 
 ```ts
 const bookmark = k.addBookmark(pdf, "Chapter 2", { target: { page: pdf.pages[0] } });
 
-k.updateBookmark(bookmark, { bold: true });
-k.updateBookmark(bookmark, { target: { page: pdf.pages[0], y: 100 } });
+k.updateBookmark(bookmark, { bold: true, target: { page: pdf.pages[0], y: 100 } });
 ```
 
 Bookmarks and [links](annotations.md#add-links) can also say how much of the page to show. `zoom: 1.5` is 150%. With `fit`

@@ -73,6 +73,15 @@ export declare class Page extends Base implements Iterable<Point> {
 export declare const double: (value: number) => number;
 export declare function mix([red, green]: readonly number[], part: number): number[];
 export declare function group<T extends Page, U>(on: T, more: U, draw: (on: T) => void): void;
+export interface Changes<T extends Side = Side> {
+    value?: ValueFor<T>;
+    comb?: OnlyFor<"left" | "right", T, boolean | null>;
+    size?: number | undefined;
+    linear?: undefined;
+}
+export declare function change<T extends Side>(field: Extract<Fields, {
+    type: T;
+}>, changes: Changes<T>): Promise<T>;
 export {};
 `;
 
@@ -106,6 +115,8 @@ describe("types for the reference", () => {
       "function double",
       "function mix",
       "function group",
+      "interface Changes",
+      "function change",
     ]);
     expect(get("Size").comment.text).toBe('How large something is, such as "a; b" or { c }.');
     // The comment of the one before it is not its own
@@ -126,7 +137,7 @@ describe("types for the reference", () => {
     const [number, text] = get("Page").members;
 
     expect(number.canChange).toBe(false);
-    expect([text.type, text.takes, text.canChange]).toEqual(["string", "string | undefined", true]);
+    expect([text.type, text.canChange]).toEqual(["string", true]);
   });
 
   it("reads parameters, also those that are taken apart", () => {
@@ -151,6 +162,22 @@ describe("types for the reference", () => {
       ["on", "Page"],
       ["more", "unknown"],
       ["draw", "(on: Page) => void"],
+    ]);
+  });
+
+  // The names of `FieldChanges<T>` were not on the web site, and `Extract<…>` tells readers nothing
+  it("shows types that depend on what is given as people can give them", () => {
+    const { parameters, returns } = get("change").signature!;
+
+    expect([...parameters.map(({ type }) => type), returns]).toEqual([
+      "Fields",
+      "Changes",
+      "Promise<Side>",
+    ]);
+    expect(types.membersOf("Changes")!.map(({ name, type }) => [name, type])).toEqual([
+      ["value", "string | boolean | readonly string[] | null"],
+      ["comb", "boolean | null"],
+      ["size", "number"],
     ]);
   });
 

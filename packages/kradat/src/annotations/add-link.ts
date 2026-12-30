@@ -18,9 +18,12 @@ export interface LinkOnPage {
 }
 
 export interface AddLinkOptions {
-  /** Where it leads to, in words. In documents with tags, it is the web address by default */
+  /** Where it leads to, in words. Defaults to the web address in documents with tags, and to nothing in others */
   contents?: string;
-  /** The tag of the text of the link, or the one to put the link in */
+  /**
+   * The tag of the text of the link, or the one to put the link in, for screen readers. Without it, it comes behind
+   * everything that is in `pdf.tags` by then. Only documents with tags have that
+   */
   tag?: PdfTag;
 }
 

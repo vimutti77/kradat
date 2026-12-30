@@ -42,10 +42,10 @@ export interface PdfPlugin {
   readonly findWords?: (text: string) => string[];
   /**
    * Make what turns text into glyphs, for a font file in the format TTF or OTF. Called once for
-   * each font. Spaces, digits and signs go along with the letters before them.
+   * each font. Spaces, digits and signs go along with the letters before them. Without it, Kradat does that.
    */
   readonly createShaper?: (font: Uint8Array) => TextShaper;
-  /** Read images in a format that Kradat does not know */
+  /** Read images in a format that Kradat does not know. Without it, the plugin is not for images */
   readonly imageDecoder?: ImageDecoder;
 }
 

@@ -94,7 +94,7 @@ export class ObjectStore implements RefTarget {
   }
 
   /** The reference to an object. There is only one for each number */
-  ref = (num: number): PdfRef => {
+  readonly ref = (num: number): PdfRef => {
     let ref = this.refs.get(num);
 
     if (!ref) {

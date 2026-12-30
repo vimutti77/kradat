@@ -5,24 +5,24 @@ import type { PdfDocument } from "./document";
 
 /** What to change of the information about a document. What you leave out stays as it is, and `null` takes it away. */
 export interface InfoChanges {
-  /** The title of the document, which viewers can show instead of the name of the file */
+  /** The title of the document, which viewers can show instead of the name of the file. With `null`, it has none */
   title?: string | null | undefined;
-  /** Who wrote it */
+  /** Who wrote it. With `null`, nobody is named */
   author?: string | null | undefined;
-  /** What it is about */
+  /** What it is about, in a few words. With `null`, it does not say it */
   subject?: string | null | undefined;
   /**
    * Words to find it by, which take the place of the old ones. Files have them as one text, so none of them can have a
-   * comma or a semicolon
+   * comma or a semicolon. With `null` or an empty list, there are none
    */
   keywords?: readonly string[] | null | undefined;
-  /** The program that the content was made with */
+  /** The program that the content was made with. With `null`, the document does not say it */
   creator?: string | null | undefined;
-  /** The program that made the PDF out of it. `createPdf()` says `kradat` */
+  /** The program that made the PDF out of it. `createPdf()` says `kradat`. With `null`, the document does not say it */
   producer?: string | null | undefined;
-  /** When the document was made. `createPdf()` says when that was */
+  /** When the document was made. `createPdf()` says when that was. With `null`, the document does not say it */
   created?: Date | null | undefined;
-  /** When the document was changed for the last time. `savePdf()` does not set it */
+  /** When the document was changed for the last time. `savePdf()` does not set it. With `null`, the document does not say it */
   modified?: Date | null | undefined;
 }
 
@@ -33,11 +33,16 @@ const KINDS: { readonly [name in keyof InfoChanges]-?: ChangeKind } = {
 };
 
 /** What they are called in files (Table 317) */
-const NAMES = {
-  ...{ title: "Title", author: "Author", subject: "Subject", keywords: "Keywords" },
-  ...{ creator: "Creator", producer: "Producer" },
-  ...{ created: "CreationDate", modified: "ModDate" },
-} as const satisfies Record<keyof InfoChanges, string>;
+const NAMES = [
+  ["title", "Title"],
+  ["author", "Author"],
+  ["subject", "Subject"],
+  ["keywords", "Keywords"],
+  ["creator", "Creator"],
+  ["producer", "Producer"],
+  ["created", "CreationDate"],
+  ["modified", "ModDate"],
+] as const;
 
 /**
  * Change what a document says about itself, such as its title. What you leave out stays as it is, and `null` takes
@@ -61,12 +66,12 @@ export function updateInfo(pdf: PdfDocument, changes: InfoChanges): void {
     created: created ? dateOf(created, context, DATE_AS_BEFORE) : created,
     modified: modified ? dateOf(modified, context, DATE_AS_BEFORE) : modified,
   };
-  const names = (Object.keys(NAMES) as Array<keyof typeof NAMES>).filter(
-    name => given[name] !== undefined,
+  const entries = NAMES.flatMap(([name, entry]) =>
+    given[name] === undefined ? [] : [[entry, given[name] ?? undefined] as const],
   );
 
-  if (names.length > 0) {
-    info.write(Object.fromEntries(names.map(name => [NAMES[name], given[name] ?? undefined])));
+  if (entries.length > 0) {
+    info.write(Object.fromEntries(entries));
   }
 }
 

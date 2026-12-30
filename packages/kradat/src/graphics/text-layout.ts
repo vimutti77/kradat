@@ -59,12 +59,12 @@ export interface TextStyle {
   rise?: number;
   /**
    * What fonts can do on demand, by its four letters, such as `{ tnum: true }` for digits of the
-   * same width, or `{ liga: false }` for no ligatures
+   * same width, or `{ liga: false }` for no ligatures. Without it, there is what the font does by itself, such as ligatures
    */
   features?: FontFeatures;
   /**
    * Where a click on it leads to: `{ url }`, or a place in the document, such as `{ page }`. The
-   * text is blue and underlined then, if nothing else is said here or in `linkStyle`
+   * text is blue and underlined then, if nothing else is said here or in `linkStyle`. Without it, it is no link
    */
   link?: LinkTarget;
 }

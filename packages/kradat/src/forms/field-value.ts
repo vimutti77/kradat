@@ -82,7 +82,7 @@ export function prepareValue(
           : Array.isArray(value)
             ? value
             : // Without TypeScript, it can be anything, and then no option is called like that
-              [value as string],
+              [String(value)],
         look,
       );
     case "text":
