@@ -19,12 +19,21 @@ leave out what they do not use.
   | `import { readP12, sign } from "@kradat/sign"`              | `import { loadP12, sign } from "kradat"`, or `k.loadP12(file)`, `k.sign(pdf)` |
   | `import { verifyStandards } from "@kradat/standards"`       | `import { verifyStandards } from "kradat"`, or `k.verifyStandards(pdf)`       |
   | `import { drawSvg } from "@kradat/svg"`                     | `import { drawSvg } from "kradat"`, or `k.drawSvg(page)`                      |
-  | `import { createStaticFont } from "@kradat/variable-fonts"` | `import { createStaticFont } from "kradat"`, or `k.createStaticFont(file)`    |
+  | `import { createStaticFont } from "@kradat/variable-fonts"` | `import { extractStaticFont } from "kradat"`, or `k.extractStaticFont(file)`  |
   | `import { readWoff2 } from "@kradat/woff2"`                 | `import { decompressWoff2 } from "kradat"`, or `k.decompressWoff2(file)`      |
 
-- Three functions have a new name: `readWoff2()` is `decompressWoff2()`, because it gives another font file, `readP12()` is
-  `loadP12()`, because it gives something that signs, and `readXmpProperties()` is `getXmpProperties()`, because there is
-  `setXmpProperties()`. All others are called as before.
+- Some functions have a new name, which says better what they give. All others are called as before:
+
+  | Before                             | Now                            | Why                                                                             |
+  | ---------------------------------- | ------------------------------ | ------------------------------------------------------------------------------- |
+  | `readWoff2()`                      | `decompressWoff2()`            | It gives another font file                                                      |
+  | `createStaticFont()`               | `extractStaticFont()`          | It gives a font file too, with a part of what was in the first                  |
+  | `readP12()`                        | `loadP12()`                    | It gives something that signs                                                   |
+  | `readXmpProperties()`              | `getXmpProperties()`           | There is `setXmpProperties()`                                                   |
+  | `setFieldLook()`                   | `setFieldStamp()`              | It shows a stamp. `setFieldStyle()` is for the text                             |
+  | `addListField()`, `getListField()` | `addListBox()`, `getListBox()` | That is what others call it. The types are `PdfListBox` and `AddListBoxOptions` |
+  | The type `PdfPushButton`           | `PdfButton`                    | It is what `getButton()` gives                                                  |
+
 - `kradat/internal` is gone. It was only for these packages.
 
 ## 0.2.0

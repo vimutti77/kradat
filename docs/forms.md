@@ -42,7 +42,7 @@ them in again later.
 | `checkbox`  | `getCheckbox(pdf, name)`       | `true` or `false`                                      |
 | `radio`     | `getRadioGroup(pdf, name)`     | One of the texts in `options`, or `undefined`          |
 | `dropdown`  | `getDropdown(pdf, name)`       | The `value` of one of `options`, or `undefined`        |
-| `list`      | `getListField(pdf, name)`      | A list with the `value` of each chosen option          |
+| `list`      | `getListBox(pdf, name)`        | A list with the `value` of each chosen option          |
 | `button`    | `getButton(pdf, name)`         | None. `button.text` is what is written on it           |
 | `signature` | `getSignatureField(pdf, name)` | None, but `field.signature` says if someone has signed |
 
@@ -137,7 +137,7 @@ k.addRadioGroup(
 - If a name is taken, that is [an error during development](documents.md#what-is-no-reason-to-stop). In production there is
   a warning, and the field gets another name, such as `taxId (2)`. `field.name` tells which one.
 - Without a `size`, the text gets the largest one that fits.
-- `addListField()` adds a field that shows its options as a list.
+- `addListBox()` adds a field that shows its options as a list.
 
 ### One field at several places
 
@@ -164,7 +164,7 @@ customer.value = "Mali"; // At all three places
 
 ### A field for a signature
 
-`addSignatureField()` adds a field to [sign](signatures.md) later. `setFieldLook()` shows a drawing in it, such as a
+`addSignatureField()` adds a field to [sign](signatures.md) later. `setFieldStamp()` shows a drawing in it, such as a
 signature by hand:
 
 ```ts try=page,logo
@@ -176,7 +176,7 @@ const field = k.addSignatureField(
 const look = k.createStamp(pdf, { width: 160, height: 50 });
 
 k.drawImage(look, { image: logo, x: 0, y: 0 }, { height: 50 });
-k.setFieldLook(field, look);
+k.setFieldStamp(field, look);
 ```
 
 ### A button
@@ -216,7 +216,7 @@ k.addButton(
 - With `print: false`, the button is not on paper, where nobody can press it.
 - Without a `size`, the text has 12 points, or less if it does not fit.
 - Screen readers say the text, unless there is a `label`. A button with only a sign on it needs one.
-- `setFieldLook()` shows a drawing on it instead of the text, as for signatures.
+- `setFieldStamp()` shows a drawing on it instead of the text, as for signatures.
 - `getButton(pdf, "send")` gets a button of a file. You can change its `text`, and what it does with `setButtonAction()`.
 - Kradat adds no scripts, and [PDF/A](pdf-a.md) allows no actions at all.
 

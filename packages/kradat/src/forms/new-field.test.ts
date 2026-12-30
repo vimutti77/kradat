@@ -17,7 +17,7 @@ import {
   addButton,
   addCheckbox,
   addDropdown,
-  addListField,
+  addListBox,
   addRadioGroup,
   addSignatureField,
   addTextField,
@@ -28,7 +28,7 @@ import {
   getDropdown,
   getField,
   getFields,
-  getListField,
+  getListBox,
   getRadioGroup,
   getTextField,
 } from "./get-fields";
@@ -115,7 +115,7 @@ describe("new fields", () => {
       { name: "country", page, ...place, options: [{ value: "TH", label: "Thailand" }, "Laos"] },
       { value: "TH", editable: true },
     );
-    addListField(
+    addListBox(
       pdf,
       { name: "days", page, ...place, options: ["Mon", "Tue", "Wed"] },
       { multiple: true, value: ["Mon", "Wed"] },
@@ -144,7 +144,7 @@ describe("new fields", () => {
     ]);
     expect(getDropdown(again, "country").editable).toBe(true);
     expect(getDropdown(again, "country").options[0]).toEqual({ value: "TH", label: "Thailand" });
-    expect(getListField(again, "days").multiple).toBe(true);
+    expect(getListBox(again, "days").multiple).toBe(true);
   });
 
   it("are below others if their names have dots", () => {
@@ -360,7 +360,7 @@ describe("new fields with a name that is taken", () => {
       addCheckbox(pdf, field),
       addRadioGroup(pdf, { name: "a", options: [{ page, ...place, value: "1" }] }),
       addDropdown(pdf, { ...field, options }),
-      addListField(pdf, { ...field, options }),
+      addListBox(pdf, { ...field, options }),
       addButton(pdf, field),
       addSignatureField(pdf, field),
     ];

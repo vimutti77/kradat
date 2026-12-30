@@ -6,7 +6,7 @@ import { PdfError, reportValue, whatIs } from "../syntax/errors";
 import { needKind, optionsOf } from "../syntax/options";
 import { type DictEntries, PdfDict, PdfName, PdfString } from "../syntax/values";
 import { writeAction } from "./button-action";
-import type { PdfDropdown, PdfListField } from "./choice-fields";
+import type { PdfDropdown, PdfListBox } from "./choice-fields";
 import { fieldSizeOf, type FieldStyle, type FieldValue, quaddingOf } from "./field";
 import { setValue, toField } from "./fields";
 import { type Form, formOf } from "./form";
@@ -15,7 +15,7 @@ import {
   getButton,
   getCheckbox,
   getDropdown,
-  getListField,
+  getListBox,
   getRadioGroup,
   getSignatureField,
   getTextField,
@@ -25,7 +25,7 @@ import {
   type AddButtonOptions,
   type AddCheckboxOptions,
   type AddDropdownOptions,
-  type AddListFieldOptions,
+  type AddListBoxOptions,
   type AddRadioGroupOptions,
   type AddSignatureFieldOptions,
   type AddTextFieldOptions,
@@ -41,7 +41,7 @@ import {
   type PlacedField,
   writeOptions,
 } from "./new-field";
-import type { PdfPushButton } from "./push-button";
+import type { PdfButton } from "./push-button";
 import { removeField } from "./remove-field";
 import type { PdfSignatureField } from "./signature-field";
 import type { PdfTextField } from "./text-field";
@@ -174,11 +174,11 @@ export function addDropdown(
 }
 
 /** Add a field that shows its options as a list. */
-export function addListField(
+export function addListBox(
   pdf: PdfDocument,
   field: PlacedChoiceField,
-  options: AddListFieldOptions = {},
-): PdfListField {
+  options: AddListBoxOptions = {},
+): PdfListBox {
   options = optionsOf(options, pdf.context);
 
   const { value, multiple } = options;
@@ -192,7 +192,7 @@ export function addListField(
     },
   });
 
-  return getListField(pdf, name);
+  return getListBox(pdf, name);
 }
 
 /** Add a button that does something, such as sending the form. */
@@ -200,7 +200,7 @@ export function addButton(
   pdf: PdfDocument,
   field: PlacedField,
   options: AddButtonOptions = {},
-): PdfPushButton {
+): PdfButton {
   options = optionsOf(options, pdf.context);
 
   const { text = "", label = text || undefined, action, print = true } = options;

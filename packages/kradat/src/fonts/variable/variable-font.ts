@@ -72,13 +72,13 @@ export const readAxes = (
 ): FontAxis[] => axesOf(read(file, options));
 
 /**
- * Make a font file that has only one look of a variable font, for `loadFont()`.
+ * Extract one look of a variable font, as a font file of its own for `loadFont()`.
  *
  * @param file The bytes of the font: TTF, OTF, TTC or WOFF
  * @param axes Such as `{ wght: 700 }` for bold letters. `readAxes()` tells what can be changed. What is
  * left out has its usual value, and `{}` is the usual look
  */
-export function createStaticFont(
+export function extractStaticFont(
   file: Uint8Array | ArrayBuffer,
   axes: AxisValues,
   options: FontFileOptions = {},
