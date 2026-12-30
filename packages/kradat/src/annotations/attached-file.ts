@@ -5,11 +5,28 @@ import { dateOf } from "../graphics/values";
 import { plainBytes } from "../syntax/bytes";
 import { md5 } from "../syntax/crypto";
 import { parseDate } from "../syntax/date";
+import { wordOf, type Words } from "../syntax/errors";
 import { decodeStream } from "../syntax/filters";
 import { PdfDict, PdfName, PdfStream, PdfString } from "../syntax/values";
 
 /** What the file is to the document (ISO 32000-2, 7.11.3). PDF/A-3 asks for it. */
 export type Relationship = "Source" | "Data" | "Alternative" | "Supplement" | "Unspecified";
+
+const RELATIONSHIPS: Words<Relationship> = {
+  Source: true,
+  Data: true,
+  Alternative: true,
+  Supplement: true,
+  Unspecified: true,
+};
+
+/** A file with its name. */
+export interface NamedFile {
+  /** What the file is called, such as `invoice.xml` */
+  name: string;
+  /** The bytes of the file */
+  data: Uint8Array | ArrayBuffer;
+}
 
 export interface AddAttachmentOptions {
   /** What the file is, for people */
@@ -34,6 +51,8 @@ export class PdfAttachment {
     readonly name: string,
     /** The file specification (7.11.3) */
     readonly dict: PdfDict,
+    /** @internal The document that it is in */
+    readonly context: DrawingContext,
   ) {}
 
   /** The bytes of the file. */
@@ -77,41 +96,53 @@ export class PdfAttachment {
 
 /** The specification of a new file (7.11.3). */
 export function newFile(
-  name: string,
-  data: Uint8Array,
+  { name, data }: NamedFile,
   options: AddAttachmentOptions,
   context: DrawingContext,
 ): PdfDict {
-  const { relationship } = options;
+  const relationship = wordOf(
+    RELATIONSHIPS,
+    options.relationship,
+    "relationship of a file",
+    context,
+  );
   const created = dateOf(options.created, context);
   const modified = dateOf(options.modified, context);
 
+  // A copy, because the caller may use the array for something else before saving
+  const bytes = new Uint8Array(data instanceof ArrayBuffer ? data.slice(0) : data);
   const stream = new PdfStream(
     new PdfDict({
       Type: PdfName.of("EmbeddedFile"),
       Subtype: options.mimeType === undefined ? undefined : PdfName.of(options.mimeType),
       Params: new PdfDict({
-        Size: data.length,
-        CheckSum: new PdfString(md5(data), true),
+        Size: bytes.length,
+        CheckSum: new PdfString(md5(bytes), true),
         CreationDate: created && PdfString.ofDate(created),
         ModDate: modified && PdfString.ofDate(modified),
       }),
     }),
-    // A copy, because the caller may use the array for something else before saving
-    new Uint8Array(data),
+    bytes,
   );
   const file = context.objects.add(stream);
 
-  return new PdfDict({
+  const dict = new PdfDict({
     Type: PdfName.of("Filespec"),
-    F: PdfString.ofText(name),
-    UF: PdfString.ofText(name),
     Desc: options.description === undefined ? undefined : PdfString.ofText(options.description),
     EF: new PdfDict({ F: file, UF: file }),
     AFRelationship: relationship && PdfName.of(relationship),
   });
+
+  setFileName(dict, name);
+
+  return dict;
+}
+
+export function setFileName(dict: PdfDict, name: string): void {
+  dict.set("F", PdfString.ofText(name)).set("UF", PdfString.ofText(name));
 }
 
 /** What a file is called. The names in the list of the document are only keys, and some programs use numbers. */
-export const fileName = (key: string, dict: PdfDict): string =>
-  dict.text("UF") ?? dict.text("F") ?? key;
+export const fileName = (key: string, dict: PdfDict): string => nameIn(dict) ?? key;
+
+export const nameIn = (dict: PdfDict): string | undefined => dict.text("UF") ?? dict.text("F");

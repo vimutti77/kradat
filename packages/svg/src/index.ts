@@ -6,17 +6,25 @@ import {
   type FontChoice,
   Matrix,
   PdfError,
-  type Placement,
+  type PictureOptions,
+  type Place,
   reportError,
   reportWarning,
 } from "kradat";
+import { checkPlace, fitOf } from "kradat/internal";
 
 import { Painter } from "./draw";
 import { loadSvg, Svg } from "./svg-file";
 
 export { loadSvg, type Svg } from "./svg-file";
 
-export interface DrawSvgOptions extends Placement {
+/** An SVG file, and where to draw it. */
+export interface PlacedSvg extends Place {
+  /** The bytes of the file, the text in it, or what `loadSvg()` has given */
+  svg: Svg | string | Uint8Array | ArrayBuffer;
+}
+
+export interface DrawSvgOptions extends PictureOptions {
   /**
    * The font for texts. With several, each letter is written with the first one that has it.
    * Without it, that is one of the fonts that every PDF viewer has
@@ -34,34 +42,37 @@ export interface DrawSvgOptions extends Placement {
  * `drawImage()`. For parts that cannot be drawn, such as shadows, there is a warning.
  *
  * @param canvas A page, a stamp, or what `drawGroup()` gives
- * @param file The bytes of the file, the text in it, or what `loadSvg()` has given
  *
  * @example
- * drawSvg(page, logo, { x: 40, y: 40, width: 120 });
+ * drawSvg(page, { svg: logo, x: 40, y: 40 }, { width: 120 });
  */
 export function drawSvg(
   canvas: Canvas,
-  file: Svg | string | Uint8Array | ArrayBuffer,
-  { font, fonts = {}, color = "#000", ...placement }: DrawSvgOptions,
+  svg: PlacedSvg,
+  { font, fonts = {}, color = "#000", ...options }: DrawSvgOptions = {},
 ): Box {
-  const { x, y, rotate, opacity, blend, alt, fit = "contain" } = placement;
-  const svg = file instanceof Svg ? file : load(canvas, file);
+  checkPlace(canvas, svg);
 
-  if (!svg) {
-    const { width, height } = placement;
+  const { svg: source, x, y } = svg;
+  const { rotate, opacity, blend, alt } = options;
+  const file = source instanceof Svg ? source : load(canvas, source);
+
+  if (!file) {
+    const { width, height } = options;
 
     // The space for it stays as empty as it can be known
     return { x, y, width: width ?? height ?? 0, height: height ?? width ?? 0 };
   }
 
   const leftOut = new Map<string, string>();
-  const ratio = svg.width / svg.height;
-  const width = placement.width ?? (placement.height ?? svg.height) * ratio;
-  const height = placement.height ?? width / ratio;
-  const [scaleX, scaleY] = [width / svg.width, height / svg.height];
+  const fit = fitOf(canvas, options.fit);
+  const ratio = file.width / file.height;
+  const width = options.width ?? (options.height ?? file.height) * ratio;
+  const height = options.height ?? width / ratio;
+  const [scaleX, scaleY] = [width / file.width, height / file.height];
   const scale = fit === "cover" ? Math.max(scaleX, scaleY) : Math.min(scaleX, scaleY);
   const [right, down] = fit === "stretch" ? [scaleX, scaleY] : [scale, scale];
-  const inner = { width: svg.width * right, height: svg.height * down };
+  const inner = { width: file.width * right, height: file.height * down };
   const box = {
     ...{ x: x + (width - inner.width) / 2, y: y + (height - inner.height) / 2 },
     ...inner,
@@ -73,11 +84,11 @@ export function drawSvg(
     {
       ...{ x, y, rotate, opacity, blend, alt },
       // Like other pictures, it says nothing to screen readers without words
-      tag: placement.tag ?? (alt ? undefined : "Artifact"),
+      tag: options.tag ?? (alt ? undefined : "Artifact"),
       clip: fit === "cover" ? { x: 0, y: 0, width, height } : undefined,
     },
     group => {
-      const { size } = svg;
+      const { size } = file;
       const transform = Matrix.scale(box.width / size.width, box.height / size.height).then(
         Matrix.translate(box.x - x, box.y - y),
       );
@@ -85,7 +96,7 @@ export function drawSvg(
       drawGroup(group, { transform }, () => {
         const painter = new Painter(
           canvas,
-          svg,
+          file,
           { color, fonts: { usual: font, named: fonts } },
           leftOut,
         );

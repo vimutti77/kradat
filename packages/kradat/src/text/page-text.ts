@@ -4,11 +4,11 @@ import { findInLines, type FindTextOptions } from "./find-text";
 import { cleanText, clustersOf, isBlank, joinText } from "./letters";
 import { type PlacedGlyph, sizeOf } from "./read-glyphs";
 import {
-  type DrawLineOptions,
   type GlyphLine,
   LARGE_GAP,
   type LineGlyph,
   linesOf,
+  type LinesOptions,
 } from "./text-lines";
 
 /** The corners of text at any angle: top left, top right, bottom right and bottom left */
@@ -77,7 +77,7 @@ export class PageText {
   private lazyLines: readonly PageTextLine[] | undefined;
 
   /** @internal */
-  constructor(glyphs: readonly PlacedGlyph[], options: DrawLineOptions) {
+  constructor(glyphs: readonly PlacedGlyph[], options: LinesOptions) {
     this.glyphLines = linesOf(glyphs, options);
   }
 

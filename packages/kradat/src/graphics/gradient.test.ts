@@ -16,11 +16,12 @@ import { Matrix, type Point } from "./matrix";
 
 const BOX = { x: 0, y: 0, width: 10, height: 10 };
 
-const newGradients = (onError?: (error: PdfError) => void): DocumentGradients =>
-  new DrawingContext(ObjectStore.create(), { onError }).gradients;
+/** @param tell Hears of errors, and of warnings */
+const newGradients = (tell?: (error: PdfError) => void): DocumentGradients =>
+  new DrawingContext(ObjectStore.create(), { onError: tell, onWarning: tell }).gradients;
 
-const shadingOf = (gradient: Gradient, onError?: (error: PdfError) => void): PdfDict =>
-  deref(newGradients(onError).place(gradient, BOX)?.ref) as PdfDict;
+const shadingOf = (gradient: Gradient, tell?: (error: PdfError) => void): PdfDict =>
+  deref(newGradients(tell).place(gradient, BOX)?.ref) as PdfDict;
 
 interface GradientPart {
   from: number;

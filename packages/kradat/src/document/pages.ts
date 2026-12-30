@@ -1,8 +1,9 @@
 import { formOf } from "../forms/form";
+import { PdfError, reportValue } from "../syntax/errors";
 import { deref, PdfDict, PdfName } from "../syntax/values";
 import type { PdfDocument } from "./document";
 import { moveTags } from "./order-tags";
-import { PdfPage, type Rotation } from "./page";
+import { isRotation, PdfPage, type Rotation } from "./page";
 import { checkIndex } from "./page-list";
 import { type PageSize, sizeOf } from "./page-size";
 
@@ -16,26 +17,31 @@ export interface AddPageOptions {
   /** Where to put the page: 0 makes it the first one. Defaults to the end */
   at?: number;
   /**
-   * Whether viewers number it like the page in front of it, such as "iv" after "iii". Defaults to
-   * false: it takes the number of the page whose place it takes, such as "1"
+   * Whether the numbers that viewers show for the pages behind it go up by one: the page takes the
+   * number of the one that was there. Defaults to false: all other pages keep their numbers, and the
+   * new one goes on from the page in front of it, such as "iv" after "iii". If the pages are only
+   * counted 1, 2, 3, that goes on, too
    */
-  continuePageLabels?: boolean;
+  shiftPageLabels?: boolean;
 }
 
 /** Add an empty page. */
 export function addPage(pdf: PdfDocument, options: AddPageOptions = {}): PdfPage {
   const { context, list } = pdf;
   const { at = list.pages.length } = options;
-  const { width, height } = sizeOf(options.size ?? "a4", options.landscape);
+  const { width, height } = sizeOf(options.size, options.landscape, context);
+  const rotation = isRotation(options.rotation ?? 0, context, ". It is not turned")
+    ? options.rotation
+    : undefined;
   const dict = new PdfDict({
     Type: PdfName.of("Page"),
     MediaBox: [0, 0, width, height],
     Resources: new PdfDict(),
-    Rotate: options.rotation || undefined,
+    Rotate: rotation || undefined,
   });
 
   checkIndex(at, list.pages.length);
-  list.numbers.add(at, options.continuePageLabels);
+  list.numbers.add(at, options.shiftPageLabels);
 
   const page = new PdfPage(context, {
     ref: context.objects.add(dict),
@@ -49,13 +55,21 @@ export function addPage(pdf: PdfDocument, options: AddPageOptions = {}): PdfPage
 }
 
 /**
- * Remove a page from its document. What only this page used is left out when the document is saved.
+ * Remove a page. What only this page used is left out when the document is saved. Nothing happens if the
+ * page is not in the document anymore.
  *
- * @param page Such as `pdf.pages[0]`
+ * @param page One of this document, such as `pdf.pages[0]`
  */
-export function removePage(page: PdfPage): void {
+export function removePage(pdf: PdfDocument, page: PdfPage): void {
+  checkOwner(pdf, page);
+
   const { context, ref, dict } = page;
   const { list, objects, tags } = context;
+
+  if (!list.pages.includes(page)) {
+    return;
+  }
+
   const index = list.indexOf(page);
   // Damaged files can have a page twice
   const isLast = !list.pages.some((other, i) => i !== index && other.ref === ref);
@@ -76,14 +90,26 @@ export function removePage(page: PdfPage): void {
   }
 }
 
+/** A page, and where to move it. */
+export interface PageMove {
+  /** One of this document, such as `pdf.pages[0]` */
+  page: PdfPage;
+  /** The place that it has afterwards: 0 is the first one */
+  to: number;
+}
+
 /**
- * Move a page in its document. Screen readers read it there, too: its tags go with it, except for
- * what goes on from one page to another, such as a table.
+ * Move a page. Screen readers read it there, too: its tags go with it, except for what goes on from one
+ * page to another, such as a table.
  *
- * @param page Such as `pdf.pages[0]`
- * @param to The place that it has afterwards: 0 is the first one
+ * @example
+ * movePage(pdf, { page: pdf.pages[3], to: 0 });
  */
-export function movePage(page: PdfPage, to: number): void {
+export function movePage(pdf: PdfDocument, move: PageMove): void {
+  const { page, to } = move;
+
+  checkOwner(pdf, page);
+
   const { list, tags } = page.context;
   const index = list.indexOf(page);
 
@@ -92,5 +118,12 @@ export function movePage(page: PdfPage, to: number): void {
 
   if (tags && index !== to) {
     moveTags(tags, list.pages, to);
+  }
+}
+
+/** Nothing in the document that a caller names would change with a page of another one. */
+function checkOwner(pdf: PdfDocument, page: PdfPage): void {
+  if (page.context !== pdf.context) {
+    throw new PdfError("foreign-object", "The page belongs to another document");
   }
 }

@@ -1,7 +1,7 @@
 /** Writes the operators that draw a page (ISO 32000-1, 7.8.2 and Annex A). */
 
 import { ascii, ByteBuffer } from "../syntax/bytes";
-import { PdfError } from "../syntax/errors";
+import { PdfError, type Words } from "../syntax/errors";
 import { serialize } from "../syntax/serialize";
 import type { ObjectStore } from "../syntax/store";
 import { PdfDict, PdfName, PdfRef, type PdfValue } from "../syntax/values";
@@ -210,6 +210,25 @@ export type BlendMode =
   | "Saturation"
   | "Color"
   | "Luminosity";
+
+export const BLEND_MODES: Words<BlendMode> = {
+  Normal: true,
+  Multiply: true,
+  Screen: true,
+  Overlay: true,
+  Darken: true,
+  Lighten: true,
+  ColorDodge: true,
+  ColorBurn: true,
+  HardLight: true,
+  SoftLight: true,
+  Difference: true,
+  Exclusion: true,
+  Hue: true,
+  Saturation: true,
+  Color: true,
+  Luminosity: true,
+};
 
 /** The dictionaries for drawing states. A document has only one for each. */
 export class DrawingStates {
