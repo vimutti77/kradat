@@ -1,4 +1,12 @@
-import { exifOf, makeJpeg, makePng, makeProfile, type PngSource } from "@kradat/test-utils";
+import {
+  bytesOf,
+  exifOf,
+  exifOfResolution,
+  makeJpeg,
+  makePng,
+  makeProfile,
+  type PngSource,
+} from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 
 import { PluginSet } from "../plugins/plugins";
@@ -51,6 +59,28 @@ describe("PNG files", () => {
     expect(dict.number("Width")).toBe(2);
     expect(dict.dict("DecodeParms")?.number("Predictor")).toBe(15);
     expect(mask).toBeUndefined();
+  });
+
+  it("tell their pixels per inch", () => {
+    const u32 = (value: number) =>
+      [value >>> 24, value >> 16, value >> 8, value].map(v => v & 0xff);
+    const dpi = (x: number, y = x, unit = 1, type = 2) =>
+      loadImage(
+        png({
+          ...{ width: 1, height: 1, bits: 8, type, rows: [[0, 1, 2, 3, 128]] },
+          chunks: { pHYs: [...u32(x), ...u32(y), unit] },
+        }),
+      ).dpi;
+
+    // For a meter, which has no whole number for these
+    expect([2835, 3780, 11_811, 8000].map(value => dpi(value))).toEqual([72, 96, 300, 203.2]);
+    // Also with opacity
+    expect(dpi(11_811, 11_811, 1, 6)).toBe(300);
+    expect(dpi(1, 2)).toBeUndefined();
+    expect(dpi(1, 1, 0)).toBeUndefined();
+    expect(
+      loadImage(png({ width: 1, height: 1, bits: 8, type: 0, rows: [[0, 1]] })).dpi,
+    ).toBeUndefined();
   });
 
   it("have their opacity in an image of its own", () => {
@@ -266,6 +296,38 @@ describe("JPEG files", () => {
     expect([load(6).width, load(6).height]).toEqual([20, 30]);
     // Not one of the eight
     expect(corner(9)).toEqual([0, 0]);
+  });
+
+  it("tell their pixels per inch", () => {
+    const jfif = (unit: number, x: number, y = x): [number, number[]] => [
+      0xe0,
+      [...bytesOf("JFIF\0"), 1, 1, unit, x >> 8, x & 0xff, y >> 8, y & 0xff, 0, 0],
+    ];
+    const exif = (x: number, y = x, unit = 2): [number, number[]] => [
+      0xe1,
+      exifOfResolution(x, y, unit),
+    ];
+    const dpi = (...segments: Array<[number, number[]]>) =>
+      loadImage(makeJpeg({ width: 30, height: 20, components: 3, segments })).dpi;
+
+    expect(dpi()).toBeUndefined();
+    expect(dpi(jfif(1, 300))).toBe(300);
+    expect(dpi(jfif(2, 100))).toBe(254);
+    expect(dpi(exif(203.2))).toBe(203.2);
+    expect(dpi(exif(100, 100, 3))).toBe(254);
+    // The program that wrote the file knows it better than the camera, in any order
+    expect(dpi(jfif(1, 300), exif(72))).toBe(300);
+    expect(dpi(exif(72), jfif(1, 300))).toBe(300);
+    // Only the proportions of a pixel
+    expect(dpi(jfif(0, 1))).toBeUndefined();
+    expect(dpi(jfif(0, 1), exif(72))).toBe(72);
+    expect(dpi(exif(72, 72, 1))).toBeUndefined();
+    // Another number in each direction, and none
+    expect(dpi(jfif(1, 204, 98))).toBeUndefined();
+    expect(dpi(jfif(1, 0))).toBeUndefined();
+    expect(dpi([0xe1, exifOfResolution(300, 300, 2).slice(0, 60)])).toBeUndefined();
+    // Both are in the Exif data
+    expect(dpi([0xe1, exifOf(6)])).toBeUndefined();
   });
 
   it("have a color profile in several parts", () => {

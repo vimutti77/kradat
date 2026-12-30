@@ -313,6 +313,17 @@ proportions. With both, `fit` says what to do: `contain`, which is the default, 
 
 If you draw an image often, read it once with `loadImage()`, and draw the result.
 
+Without a size, a pixel is as large as a point, so that an image with 595 pixels is as wide as a page of A4. For a scan,
+`dpi` says how many pixels an inch of the paper had, if that is in the file:
+
+```ts
+const scan = loadImage(readFileSync("scan.jpg"));
+
+drawImage(page, scan, { x: 0, y: 0, width: inch(scan.width / (scan.dpi ?? 300)) });
+```
+
+Many programs write 72 into files without a reason. That is why `drawImage()` does not use it by itself.
+
 ## SVG files
 
 [`@kradat/svg`](../packages/svg/README.md) draws them as shapes and texts, so they stay sharp at every size:
