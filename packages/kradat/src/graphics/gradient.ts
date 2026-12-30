@@ -1,4 +1,4 @@
-/** Colors that go over into others (ISO 32000-1, 8.7.4.5). */
+/** The type of a gradient (ISO 32000-1, 8.7.4.5) */
 
 import { PdfError, type Reporter, reportValue, wordOf, type Words } from "../syntax/errors";
 import { optionsOf } from "../syntax/options";
@@ -9,7 +9,7 @@ import { ContentWriter, roundMatrix } from "./content";
 import { type Box, boxToArray, Matrix, type Point } from "./matrix";
 import { opacityOf } from "./values";
 
-/** A color of a gradient, or more about it */
+/** A color of a gradient, or a color with its position and opacity */
 export type GradientStop =
   | Color
   | {
@@ -20,30 +20,37 @@ export type GradientStop =
       opacity?: number;
     };
 
-/** Colors along a line, as in CSS */
+/** A gradient along a line, as in CSS */
 export interface LinearGradient {
   /** The colors, from the start to the end */
   linear: readonly GradientStop[];
-  /** Where it goes to, in degrees clockwise: 0 is up, 90 to the right. Defaults to 180, which is down */
+  /**
+   * The direction in degrees, clockwise: 0 is up, and 90 is to the right. Defaults to 180, which is
+   * down
+   */
   angle?: number;
   radial?: never;
 }
 
-/** Colors from the middle outwards */
+/** A gradient from the center outwards */
 export interface RadialGradient {
-  /** The colors, from the middle to the outside */
+  /** The colors, from the center to the outside */
   radial: readonly GradientStop[];
   /**
-   * Where the last color is. With `sides`, the corners have it too. With `corners`, a rectangle has it
-   * only there, as in CSS, and a circle does not get to it. Defaults to `sides`
+   * The place where the last color is reached. With `sides`, the corners have the last color too.
+   * With `corners`, a rectangle only has it in the corners, as in CSS, and a circle never reaches
+   * it. Defaults to `sides`
    */
   to?: "sides" | "corners";
-  /** Where the first color is: an `x` and a `y` from -1 for the left or the top to 1. Defaults to the middle, which is 0 */
+  /**
+   * The place of the first color: an `x` and a `y`, from -1 for the left or the top to 1 for the
+   * right or the bottom. Defaults to the center, which is 0
+   */
   focus?: Point;
   linear?: never;
 }
 
-/** Colors that go over into others, along a line or from the middle outwards */
+/** A gradient: colors that change gradually, along a line or from the center outwards */
 export type Gradient = LinearGradient | RadialGradient;
 
 interface Stop {
@@ -119,7 +126,13 @@ export class DocumentGradients {
     const isLinear = gradient.linear !== undefined;
 
     if (!isLinear) {
-      wordOf(REACHES, gradient.to, "`to` of a gradient", this.context, ". It is sides instead");
+      wordOf(
+        REACHES,
+        gradient.to,
+        "`to` of a gradient",
+        this.context,
+        ". Kradat uses sides instead",
+      );
     }
 
     const focus = isLinear ? undefined : this.focusOf(gradient.focus);
@@ -233,13 +246,13 @@ export class DocumentGradients {
     }
 
     // On the edge, there would be nothing on one side of it (8.7.4.5.4)
-    const message = `The focus of a gradient is inside of its circle, not at ${x}, ${y}`;
+    const message = `The focus of a gradient has to be inside its circle, and cannot be at ${x}, ${y}`;
     const scale = 0.99 / distance;
 
     this.context.report(
       new PdfError("invalid-use", message),
       [message],
-      ". It is at the next place that it can have",
+      ". Kradat uses a point inside the circle instead",
     );
 
     return Number.isFinite(scale) && scale > 0 ? [x * scale, y * scale] : [0, 0];
@@ -250,8 +263,10 @@ export class DocumentGradients {
     if (given.length < 2) {
       reportValue(
         this.context,
-        "A gradient needs two colors or more",
-        given.length === 0 ? ". It is left out" : ". It has the same color everywhere",
+        "A gradient needs at least two colors",
+        given.length === 0
+          ? ". Kradat leaves the gradient out"
+          : ". The whole area has the same color",
       );
 
       if (given.length === 0) {
@@ -289,10 +304,10 @@ export class DocumentGradients {
         this.context.report(
           new PdfError(
             "invalid-use",
-            `The places of colors go up from 0 to 1, but there is ${at} in this gradient`,
+            `The positions of the colors in a gradient go up from 0 to 1, but one of them is ${at}`,
           ),
-          ["places of colors"],
-          ". The color is at the next place that it can have",
+          ["positions of colors"],
+          ". Kradat uses the nearest possible position",
         );
       }
 
@@ -314,12 +329,12 @@ export class DocumentGradients {
 
     // Black ink alone makes the same gray
     if (count === 4 && others.some(color => color.some(value => value !== color[0]))) {
-      const message = "A gradient with colors for printing has other ones too";
+      const message = "A gradient has both CMYK colors and other colors";
 
       this.context.warn(
         new PdfError("invalid-use", message),
         [message],
-        ". They are made with ink, and can look different from the same color elsewhere",
+        ". Kradat converts the others to CMYK, so they can look different from the same color elsewhere",
       );
     }
 

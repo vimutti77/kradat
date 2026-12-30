@@ -108,7 +108,7 @@ export function decodeJbig2(
   }
 
   if (count === 0) {
-    throw damaged("nothing in it makes sense");
+    throw damaged("it has no valid data");
   }
 
   if (error && picture.isEmpty) {
@@ -611,7 +611,7 @@ function readGenericRegion(reader: BitReader, bitmap: Bitmap): void {
   const template = (flags >> 1) & 3;
 
   if (flags & 16 && !isFax && template === 0) {
-    throw new PdfError("unsupported", "JBIG2 pictures with the extended template cannot be read");
+    throw new PdfError("unsupported", "Kradat cannot read JBIG2 images with the extended template");
   }
 
   readGeneric(reader, bitmap, isFax, {

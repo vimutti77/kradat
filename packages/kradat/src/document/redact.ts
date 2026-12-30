@@ -24,34 +24,34 @@ import { optionsForMark } from "./redact-mark";
 import { changeTags } from "./redact-tags";
 
 /**
- * How an area looks after everything in it is gone. An annotation of the type `Redact`, with which somebody has
- * marked the area in a viewer, can say all of that itself. Then this is only for what you want in another way.
+ * The look of an area after its content is removed. An annotation of the type `Redact`, which marks
+ * an area in a viewer, can define all of this itself. These options then replace its settings.
  */
 export interface RedactOptions {
   /** The color that covers the area, or `false` for none. Defaults to black */
   fill?: Color | false;
   /**
-   * What to write on each area, such as `[Name]`, or `false` for nothing. It gets smaller if there is not
-   * enough space for it. Without it, there is only the color
+   * The text to write on each area, such as `[Name]`, or `false` for none. If there is not enough
+   * space, the text gets smaller. Without it, there is only the color
    */
   text?: string | false;
   /**
-   * The font of the text. With several, each letter is written with the first one that has it.
-   * Defaults to Helvetica
+   * The font of the text. If you pass several fonts, Kradat writes each letter with the first font
+   * that has it. Defaults to Helvetica
    */
   font?: FontChoice | readonly FontChoice[];
   /**
-   * The size of the text in points, or `auto` for one that fills the area. If it does not fit, the text is
+   * The size of the text in points, or `auto` to fill the area. If the text does not fit, it gets
    * smaller. Defaults to `auto`
    */
   fontSize?: number | "auto";
   /** The color of the text. Defaults to white or black, whichever is easier to read on `fill` */
   color?: Color;
-  /** The side of the area that the text is at. Defaults to `left` */
+  /** The alignment of the text in the area. Defaults to `left` */
   align?: "left" | "center" | "right";
 }
 
-/** A part of one of the pages, such as what `findText()` gives */
+/** An area of a page, such as a match of `findText()` */
 export type AreaOnPage = Area & { readonly page: PdfPage };
 
 /** What can have a picture of a page, its text once more, or the file that it was made from */
@@ -60,15 +60,15 @@ const COPIES = ["Thumb", "PieceInfo", "Metadata", "AF"];
 const MARGIN = 0.15;
 
 /**
- * Remove everything in some parts of pages, and cover them: text, also if nobody can see it, lines,
- * and the pixels of images, with the comments, links and form fields there. Nobody can find it in the
- * file after that. It does not look at the title, bookmarks and attachments.
+ * Permanently remove everything in some areas of the pages, and cover them. This includes invisible
+ * text, lines, the pixels of images, comments, links and form fields. It does not include the
+ * title, the bookmarks and the attachments.
  *
- * An area without a place, such as with `NaN`, or on a page of another document, is always an error, and
- * nothing is removed then: otherwise the file could have something that everyone believes is gone.
+ * An invalid area, such as one with `NaN` or on a page of another document, is always an error,
+ * also in production. Nothing is removed then, so that you never get a file that still contains the
+ * content.
  *
- * @param areas What `findText()` gives, or boxes that say on which `page` they are
- *
+ * @param areas Matches of `findText()`, or boxes with their `page`
  * @example
  * k.redact(pdf, k.findText(pdf, /\d{3}-\d{2}-\d{4}/));
  */
@@ -78,11 +78,10 @@ export function redact(
   options?: RedactOptions,
 ): void;
 /**
- * The same for one page.
+ * Permanently remove everything in some areas of one page.
  *
- * @param page The page that has the area
- * @param area A box, or what `findText()` gives for this page, or several of them
- *
+ * @param page The page with the area
+ * @param area A box, or matches of `findText()` for this page
  * @example
  * k.redact(page, { x: 400, y: 40, width: 150, height: 60 });
  */
@@ -102,7 +101,7 @@ export function redact(
   if (!target?.context) {
     throw new PdfError(
       "invalid-use",
-      "redact() needs the document or the page first. Nothing was removed",
+      "The first argument of redact() has to be a document or a page. Nothing was removed",
     );
   }
 
@@ -157,7 +156,7 @@ function pageOf(target: PdfDocument | PdfPage, area: Area): PdfPage {
   if (typeof area !== "object" || area === null) {
     throw new PdfError(
       "invalid-use",
-      `Not an area of a page: ${whatIs(area)}. Nothing was removed`,
+      `The area has to be an object, and cannot be ${whatIs(area)}. Nothing was removed`,
     );
   }
 
@@ -267,7 +266,7 @@ function placeOf(area: Area): Place {
     if (!numbers.every(number => Number.isFinite(number))) {
       throw new PdfError(
         "invalid-use",
-        `Not an area of a page, with the corners ${numbers.join(" ")}. Nothing was removed`,
+        `The area has invalid corners: ${numbers.join(" ")}. Nothing was removed`,
       );
     }
   }

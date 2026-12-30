@@ -165,7 +165,7 @@ function readChunks(file: Uint8Array): Chunks {
   }
 
   if (!header || header.width === 0 || header.height === 0) {
-    throw damaged("it does not tell its size");
+    throw damaged("its size is missing");
   }
 
   if (!BIT_DEPTHS[header.type]?.includes(header.bits)) {

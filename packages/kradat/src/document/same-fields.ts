@@ -44,7 +44,7 @@ export class SameFields {
 
       const field = toField(target, known);
       const reason = above.has(node.chain[0])
-        ? "one of them has others below it"
+        ? "one of them has other fields below it"
         : whyNotOne(field, toField(source, node));
 
       if (reason === undefined) {
@@ -61,7 +61,7 @@ export class SameFields {
 
       if (lost.length > 0) {
         this.warn(
-          `The field "${node.name}" stays as it was before the other one was merged into it, without ${lost.join(", ")}`,
+          `The field "${node.name}" was merged with another field of the same name, but does not have these settings of the other field: ${lost.join(", ")}`,
         );
       }
     }
@@ -105,7 +105,7 @@ export class SameFields {
   private part(node: FieldNode, reason: string): void {
     this.merged.delete(node);
     this.apart.add(node);
-    this.warn(`The fields with the name "${node.name}" cannot be one, because ${reason}`);
+    this.warn(`The fields with the name "${node.name}" cannot be merged, because ${reason}`);
   }
 
   private warn(message: string): void {
@@ -119,7 +119,7 @@ export class SameFields {
   private checkCalculations(): void {
     const { merged, apart } = this;
     const { target, nodes, all, byName } = this.copied;
-    const reason = "they are calculated from others that are not one";
+    const reason = "they are calculated from fields that were not merged";
     const copied = new Set(nodes);
     const calculated = new Set(target.objects.dict?.array("CO")?.map(item => deref(item)));
     const neededBy = new Map<FieldNode, FieldNode[]>();

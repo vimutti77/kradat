@@ -1,8 +1,11 @@
 # Drawing
 
-You can draw on every page, also on those of a file that you opened. `x` and `y` count from the top left
-corner, with `y` going down, in points of 1/72 inch. What you draw goes in front of what the page has.
-All functions that draw also take `page.background`, for what lies behind it.
+This guide shows how to draw text, shapes, images, SVG files and tables. You can draw on new pages, and on the pages of
+a file that you opened.
+
+`x` and `y` are measured from the top left corner of the page, and `y` goes down. They are in points, which are 1/72 of
+an inch. New drawings go in front of everything that is already on the page. To draw behind it, pass `page.background`
+instead of `page`.
 
 ## Text
 
@@ -17,15 +20,14 @@ k.drawText(
 );
 ```
 
-`x` and `y` are the top left corner of the text. With `baseline: true`, `y` is where the letters of
-the first line stand. There are [more options](api.md#options-for-text), such as `underline`,
-`letterSpacing`, `lineHeight`, and an `outline` around the letters.
+`x` and `y` are the top left corner of the text. With `baseline: true`, `y` is the line that the letters stand on. There
+are [more options](api.md#options-for-text), such as `underline`, `letterSpacing`, `lineHeight` and `outline`.
 
 ### Fonts
 
 #### Standard fonts
 
-These 14 fonts need no file. Give the name as `font`:
+These 14 fonts work without a font file. Pass the name as `font`:
 
 | Looks like                             | Regular        | Bold             | Italic              | Bold and italic         |
 | -------------------------------------- | -------------- | ---------------- | ------------------- | ----------------------- |
@@ -37,18 +39,18 @@ These 14 fonts need no file. Give the name as `font`:
 
 <img src="images/standard-fonts.png" width="840" alt="The standard fonts, in the order of the table">
 
-Without a `font`, the text is in `Helvetica`. The first three are for Latin letters only. Not every viewer
-shows more of them than those of Western Europe, so use a font file for Polish or Turkish, for example.
+The default is `Helvetica`. The first three rows only have Latin letters, and some viewers only show those of Western
+Europe. For Polish or Turkish, for example, use a font file.
 
 #### Font files
 
-For other letters, and to choose how the text looks, use a font file:
+For other letters or another look, use a font file:
 
-1. Get the file of a font that has your letters. [Noto](https://fonts.google.com/noto) has free ones for almost
+1. Download a font that has the letters that you need. [Noto](https://fonts.google.com/noto) has free fonts for almost
    every language.
-2. Put it into your project, such as into a folder `fonts`. In a browser, it has to be where the browser can
-   load it from, which is the folder `public` in many projects.
-3. Read its bytes, and give them to `loadFont()`:
+2. Put the file into your project, for example into a folder `fonts`. For a browser, it has to be in a folder that the
+   browser can load from, which is `public` in many projects.
+3. Read its bytes, and pass them to `loadFont()`:
 
 |         | Load a font                                                                    |
 | ------- | ------------------------------------------------------------------------------ |
@@ -56,7 +58,7 @@ For other letters, and to choose how the text looks, use a font file:
 | Node.js | `loadFont(readFileSync("fonts/NotoSansJP-Regular.ttf"))`                       |
 | Browser | `loadFont(await (await fetch("/fonts/NotoSansJP-Regular.ttf")).arrayBuffer())` |
 
-Then draw with it. If you give a list, each letter is written with the first font that has it:
+Then draw with the font. If you pass a list of fonts, Kradat writes each letter with the first font that has it:
 
 ```ts
 import * as k from "kradat";
@@ -67,17 +69,18 @@ k.drawText(page, { text: "合計", x: 40, y: 40 }, { font: japaneseFont });
 k.drawText(page, { text: "Total 合計", x: 40, y: 80 }, { font: ["Helvetica", japaneseFont] });
 ```
 
-- Load a font once, and use it in as many documents as you like. Each gets only the letters that it uses.
-- TTF, OTF, TTC and WOFF files work, and WOFF2 files [with one more step](#fonts-of-web-pages).
-- Bold and italic letters are in files of their own, such as `NotoSansJP-Bold.ttf`, or
-  [all in one file](#one-file-for-many-looks).
+- Load a font once, and use it in as many documents as you like. Each document stores only the letters that it uses.
+- TTF, OTF, TTC and WOFF files work. WOFF2 files need [one more step](#woff2-fonts).
+- Bold and italic letters have their own files, such as `NotoSansJP-Bold.ttf`, or are [all in one
+  file](#variable-fonts).
 
-#### One file for many looks
+#### Variable fonts
 
-Most fonts of Google Fonts come as one file that has all looks, from thin to black. These are called variable
-fonts, and have names such as `Inter[opsz,wght].ttf`. `loadFont()` alone uses only the usual look, which each
-font chooses for itself. **In many, that is the thinnest**, such as in Montserrat, Noto Sans JP, Outfit, Public Sans and
-Raleway. So if a text is too thin to read well, or for any other look, `extractStaticFont()` makes the one that you want:
+A variable font has all looks in one file, from thin to black. Most fonts from Google Fonts are variable, and have names
+such as `Inter[opsz,wght].ttf`.
+
+`loadFont()` alone uses the default look of the font. **In many fonts, that is the thinnest one**, such as in
+Montserrat, Noto Sans JP, Outfit, Public Sans and Raleway. To get another look, use `extractStaticFont()`:
 
 ```ts
 import * as k from "kradat";
@@ -90,17 +93,17 @@ k.drawText(page, { text: "Total", x: 40, y: 40 }, { font: bold });
 
 <img src="images/variable-fonts.png" width="840" alt="Texts in five weights, with five slants, and in four widths">
 
-These are the most common things that can be changed, which are called axes. Fonts can have others:
+The properties that you can change are called axes. These are the most common ones:
 
-| Axis   | What it changes     | Values                                                                     |
-| ------ | ------------------- | -------------------------------------------------------------------------- |
-| `wght` | How thick it is     | From 100 to 900, with 400 for regular and 700 for bold letters             |
-| `wdth` | How wide it is      | In percent, such as 75 for narrow letters                                  |
-| `slnt` | How far it leans    | In degrees. Below 0 is to the right, such as -10                           |
-| `ital` | If it is italic     | 1 for italic letters, 0 for others                                         |
-| `opsz` | What size it is for | The size of the text in points. Letters for small sizes are easier to read |
+| Axis   | What it changes      | Values                                                                     |
+| ------ | -------------------- | -------------------------------------------------------------------------- |
+| `wght` | How thick it is      | From 100 to 900, with 400 for regular and 700 for bold letters             |
+| `wdth` | How wide it is       | In percent, such as 75 for narrow letters                                  |
+| `slnt` | How far it leans     | In degrees. Below 0 is to the right, such as -10                           |
+| `ital` | Whether it is italic | 1 for italic letters, 0 for others                                         |
+| `opsz` | What size it is for  | The size of the text in points. Letters for small sizes are easier to read |
 
-`extractFontAxes()` lists what a font has, with the smallest, the usual and the largest value:
+`extractFontAxes()` lists the axes of a font, with the smallest, the default and the largest value:
 
 ```ts
 for (const { tag, name, min, default: usual, max } of k.extractFontAxes(variableFontFile)) {
@@ -108,15 +111,15 @@ for (const { tag, name, min, default: usual, max } of k.extractFontAxes(variable
 }
 ```
 
-- Axes that you leave out have their usual value. An axis or a value that the font does not have is
-  [no reason to stop](documents.md#what-is-no-reason-to-stop) in production: the font has the nearest value.
-- Make each look once, and not for every document: it takes 5 to 90 milliseconds for most fonts, and half a second for
-  one with all letters of Japanese.
-- TTF, OTF, TTC and WOFF files work. For a TTC file, the option `face` says which font of it to use.
+- An axis that you leave out keeps its default value. If the font does not have an axis or a value, you get [an error
+  during development](documents.md#errors-in-development-and-production). In production, the font gets the nearest value.
+- Make each look once, and not again for every document. It takes 5 to 90 milliseconds for most fonts, and half a second
+  for a font with all Japanese letters.
+- TTF, OTF, TTC and WOFF files work. For a TTC file, the option `face` selects the font.
 
-#### Fonts of web pages
+#### WOFF2 fonts
 
-Most of them are in the format WOFF2. `decompressWoff2()` makes a TTF or OTF file of it:
+Most fonts on web pages are WOFF2 files. `decompressWoff2()` turns one into a TTF or OTF file:
 
 ```ts
 const font = k.loadFont(k.decompressWoff2(woff2File));
@@ -124,15 +127,14 @@ const font = k.loadFont(k.decompressWoff2(woff2File));
 k.drawText(page, { text: "Invoice", x: 40, y: 40 }, { font });
 ```
 
-- These fonts are often divided into many files, such as one for Latin and one for Thai letters. Load those that you need,
-  and draw with all of them: `font: [latin, thai]`.
-- It makes an app about 65 KB larger when it is compressed. Most of that is a list of words that every program for this
-  format needs. So take a font in another format if you can choose.
+- Web fonts are often split into several files, such as one for Latin and one for Thai letters. Load the files that you
+  need, and draw with all of them: `font: [latin, thai]`.
+- `decompressWoff2()` adds about 65 KB to your app when compressed. Most of that is a dictionary that the format
+  requires. If you can choose, use a font in another format.
 
 ### Languages
 
-Latin, Greek, Cyrillic and Hebrew letters work, and so do Chinese, Japanese, Korean, Thai and Lao, if the font
-has them:
+Kradat writes Latin, Greek, Cyrillic, Hebrew, Chinese, Japanese, Korean, Thai and Lao, if the font has the letters:
 
 ```ts
 k.drawText(page, { text: "Xin chào, Привет, Γειά σου", x: 40, y: 120 }, { font });
@@ -140,7 +142,7 @@ k.drawText(page, { text: "Xin chào, Привет, Γειά σου", x: 40, y: 1
 
 <img src="images/languages.png" width="840" alt="Greetings in Vietnamese, Russian, Greek, Thai, Japanese, Korean and Chinese">
 
-Arabic, Khmer, Burmese and the scripts of India change the form and the order of letters. They need
+In Arabic, Khmer, Burmese and the scripts of India, letters change their shape and order. They need
 [`@kradat/plugin-harfbuzz`](../packages/plugin-harfbuzz/README.md), and a font that has the letters:
 
 ```ts
@@ -154,17 +156,17 @@ k.drawText(k.addPage(pdf), { text: "नमस्ते, សួស្តី", x: 
 
 <img src="images/more-languages.png" width="840" alt="Greetings in Arabic, Hebrew, Hindi, Bengali, Tamil, Khmer and Burmese">
 
-Without the plugin, [the letters are not as they should be](#letters-that-are-missing).
+Without the plugin, [these letters come out wrong](#letters-that-are-missing).
 
-#### From right to left
+#### Right-to-left text
 
-Arabic and Hebrew go from right to left, and words of other languages and numbers in them from left to right.
-Kradat puts all of them in their places. With a `width`, such a text begins on the right:
+Arabic and Hebrew run from right to left, but numbers and words of other languages in them run from left to right.
+Kradat puts everything in the correct order. With a `width`, right-to-left text starts on the right:
 
 ```ts
 k.drawText(page, { text: "חשבונית INV-001 לתשלום", x: 40, y: 40 }, { width: 515, font });
 
-// It begins with a Latin letter, so say that it goes from right to left
+// The text begins with a Latin letter, so set the direction
 k.drawText(
   page,
   { text: "PDF הוא סוג של קובץ", x: 40, y: 80 },
@@ -172,33 +174,34 @@ k.drawText(
 );
 ```
 
-Without a `direction`, the first letter of each paragraph decides. Without a `width`, `x` is on the left also here:
-with `align: "right"`, it is where the text begins.
+Without a `direction`, the first letter of each paragraph decides. Without a `width`, `x` is the left edge of the text,
+also for right-to-left text. To place the start of the text at `x`, use `align: "right"`.
 
-If most of the document goes from right to left, say so with `updatePdf(pdf, { direction: "rtl" })`. Viewers then show two pages side
-by side in that order, and Chrome copies the words in the right order.
+If most of the document runs from right to left, call `updatePdf(pdf, { direction: "rtl" })`. Viewers then show two
+pages side by side in that order, and Chrome copies the words in the right order.
 
 ### Letters that are missing
 
-What happens to letters that cannot be written as they should be
-[depends on `NODE_ENV`](documents.md#what-is-no-reason-to-stop):
+If Kradat cannot write a letter correctly, the result [depends on `NODE_ENV`](documents.md#errors-in-development-and-production):
 
-|                                   | `development` and `test`  | `production`, or not set                  |
-| --------------------------------- | ------------------------- | ----------------------------------------- |
-| No font has the letter            | The error `missing-glyph` | A box, and a warning in the console       |
-| Its writing system needs a plugin | The error `unsupported`   | Letters one by one, and a warning as well |
+|                           | `development` and `test`  | `production`, or not set                       |
+| ------------------------- | ------------------------- | ---------------------------------------------- |
+| No font has the letter    | The error `missing-glyph` | A box, and a warning in the console            |
+| Its script needs a plugin | The error `unsupported`   | Separate letters, and a warning in the console |
 
-With a standard font such as Helvetica, many viewers show the letter in a font of their own instead of the box. That is
-good for a name that nobody expected, but no two viewers show the same.
+With a standard font such as Helvetica, many viewers replace the box with the letter in one of their own fonts. That
+helps with an unexpected name, but the result looks different in each viewer.
 
-Letters one by one are not joined, and some are in the wrong place. People can guess the words, but it does not
-look right. To decide yourself, use `onError`. It hears of text that is drawn, and before anything of it is on the page.
-The `text` of the error has the letters:
+Separate letters are not joined, and some are in the wrong place. People can guess the words, but the text does not look
+right.
+
+To decide yourself, use `onError`. Kradat calls it before it draws any of the text, and the `text` of the error contains
+the letters:
 
 ```ts
 const pdf = k.createPdf({
   onError: error => {
-    // An address with a box in it is of no use
+    // An address with a missing letter is useless, so stop
     if (error.code === "missing-glyph") {
       throw error;
     }
@@ -210,13 +213,13 @@ const pdf = k.createPdf({
 
 ### Paragraphs
 
-With a `width`, lines end where readers expect it: between words, also in Thai and Lao, which have no
-spaces between them, and in Chinese and Japanese after almost every letter. `align` puts them to the
-left, to the right, in the center, or on both sides (`justify`).
+With a `width`, lines break where readers expect it: between words, also in Thai and Lao, which have no spaces between
+them, and after almost every character in Chinese and Japanese. `align` aligns the lines to the `left`, `right` or
+`center`, or to both sides with `justify`.
 
 <img src="images/align.png" width="840" alt="The same text with each value of align">
 
-What does not fit into `height` comes back as `rest`, so a long text can go on with the next page:
+Text that does not fit into `height` comes back as `rest`, so you can continue a long text on the next page:
 
 ```ts try=page,font,longText
 const place = { x: 40, y: 40 };
@@ -228,17 +231,17 @@ while (rest) {
 }
 ```
 
-This always comes to an end. If a `height` has no space for even one line, nothing is drawn, because there can be more
-space on the next page. If there is not, a line is drawn there, which goes further down than it should. That is
-[an error during development](documents.md#what-is-no-reason-to-stop), and a warning in production.
+This loop always ends. If not even one line fits into `height`, nothing is drawn, because the next page may have more
+space. If a line does not fit there either, Kradat draws one line, which goes beyond the `height`. That is [an error
+during development](documents.md#errors-in-development-and-production), and a warning in production.
 
-The text itself can say it as well: a line never ends at `\u2060`, and can end at `\u200b`. The words of
-Thai and Lao come from the dictionary of the platform, which lacks many loanwords and names. For Thai,
-[`@kradat/plugin-thai-break`](../packages/plugin-thai-break/README.md) knows more of them.
+You can also control line breaks in the text itself: a line never breaks at `\u2060`, and can break at `\u200b`. For
+Thai and Lao, Kradat finds the words with the dictionary of the platform, which lacks many loanwords and names. For
+Thai, [`@kradat/plugin-thai-break`](../packages/plugin-thai-break/README.md) knows more of them.
 
 ### Measure text
 
-To know how much space a text takes before you draw it, use `layoutText()`:
+To find out how much space a text needs before you draw it, use `layoutText()`:
 
 ```ts try=page
 const layout = k.layoutText(pdf, "Paid", { fontSize: 30 });
@@ -248,12 +251,12 @@ k.drawRectangle(page, { x: 40, y: 40, width, height }, { fill: "#fd0" });
 k.drawText(page, { layout, x: 40, y: 40 });
 ```
 
-`drawText()` takes the `layout` instead of a `text`. It has its size and look already, so options such as `fontSize` and
-`width` belong to `layoutText()`.
+`drawText()` accepts the `layout` in place of a `text`. The layout already has a size and a look, so pass options such
+as `fontSize` and `width` to `layoutText()`.
 
-### Different looks in one text
+### Style parts of a text
 
-Give a list, with an object for each part that looks different:
+Pass a list as the `text`, with an object for each part that looks different:
 
 ```ts try=page
 k.drawText(page, {
@@ -263,7 +266,7 @@ k.drawText(page, {
 });
 ```
 
-A part can also have a [`link`](annotations.md#add-links), and is blue and underlined then.
+A part can also have a [`link`](annotations.md#add-links). It is then blue and underlined.
 
 ## Shapes
 
@@ -276,13 +279,13 @@ k.drawPath(page, "M 0 0 L 20 0 L 10 16 Z", { x: 40, y: 140, scale: 2, fill: "#c0
 
 <img src="images/shapes.png" width="510" alt="A gray rectangle, a blue circle, a dashed line and a red triangle">
 
-`fill` is the color of the area, and `stroke` that of the line around it. Everything that you draw but [tables](#tables) can have
-an `opacity` and a `blend` mode such as `"Multiply"`, and everything but lines and tables can `rotate`. Colors are `#rgb`, `#rrggbb`,
-`{ gray }`, `{ rgb }`, or `{ cmyk }` for printing.
+`fill` is the color of the area, and `stroke` is the color of the line around it. Everything that you draw, except
+[tables](#tables), can have an `opacity` and a `blend` mode such as `"Multiply"`. Everything except lines and tables can also
+`rotate`. A color is `#rgb`, `#rrggbb`, `{ gray }`, `{ rgb }`, or `{ cmyk }` for printing.
 
 ### Gradients
 
-Areas, lines and text can have colors that go over into others, two or more of them:
+Areas, lines and text can have a gradient of two or more colors:
 
 ```ts try=page
 const box = { y: 220, width: 80, height: 60 };
@@ -309,14 +312,15 @@ k.drawRectangle(
 
 <img src="images/gradients.png" width="660" alt="A rectangle that goes from blue at the top to light blue, one from red on the left to yellow, a circle that is white in the middle and red outside, and a rectangle from green in the bottom left corner to white. Below them, a text that goes from red to orange and blue, and a frame that goes from blue to light blue">
 
-- `linear` goes down, or to where the `angle` says, as in CSS: 0 is up, and 90 to the right.
-- `radial` goes from the middle to the sides, or to the corners with `to: "corners"`, as `radial-gradient()` of CSS does.
-  With `focus: { x, y }`, it starts somewhere else, from -1 for the left or the top to 1.
-- The colors are spread evenly, but with `{ color, at }` they can be anywhere from 0 to 1.
-- With `{ color, opacity }`, one can see through a color: 0 is invisible, and 1 is as without it. It goes over into that of
-  the next color, so that something can fade out.
+- `linear` runs from top to bottom, or in the direction of the `angle`. As in CSS, 0 is up and 90 is to the right.
+- `radial` runs from the center to the sides, or to the corners with `to: "corners"`, like `radial-gradient()` in CSS.
+  To start somewhere else, use `focus: { x, y }`, with values from -1 for the left or the top to 1 for the right or the
+  bottom.
+- The colors are spread evenly. To place a color yourself, use `{ color, at }`, where `at` goes from 0 to 1.
+- To fade a color out, use `{ color, opacity }`, where 0 is invisible and 1 is solid. The opacity changes gradually up
+  to the next color.
 
-This makes a picture darker at the bottom, so that one can read white text there:
+This makes a picture darker at the bottom, so that white text is easy to read there:
 
 ```ts
 const photo = { x: 40, y: 40, width: 240, height: 160 };
@@ -330,14 +334,14 @@ k.drawRectangle(page, photo, { fill: { linear: [{ color: "#000", opacity: 0 }, "
 k.drawText(page, { text: "Summer in Chiang Mai", x: 52, y: 172 }, { color: "#fff" });
 ```
 
-In a text, a gradient goes over all of its lines together. If only a part of the text has it, it goes over that part.
+In a text, the gradient covers all lines together. If only a part of the text has the gradient, it covers that part.
 
-White, gray and black can be in a gradient with colors for printing. Others are made with ink there, and can look
-different from the same color elsewhere. That is why there is a warning then, but no error.
+You can combine CMYK colors with white, gray and black in one gradient. With other colors, there is a warning, because
+Kradat converts them to CMYK, and they can look different from the same color elsewhere.
 
 ### Patterns
 
-An area can also be full of a small drawing, which is repeated:
+You can also fill an area with a small drawing that repeats:
 
 ```ts try=page
 k.drawRectangle(
@@ -369,8 +373,8 @@ k.drawRectangle(
 
 <img src="images/patterns.png" width="630" alt="A rectangle with blue stripes, and one with round corners and red dots">
 
-`pattern` draws it once, in an area of that `width` and `height`. The first one starts in the top left corner of what is
-filled, or `x` and `y` away from it.
+`pattern` draws one tile, with that `width` and `height`. The first tile starts in the top left corner of the area. `x`
+and `y` move it.
 
 ## Images
 
@@ -379,15 +383,15 @@ k.drawImage(page, { image: logo, x: 40, y: 40 }, { width: 120 });
 k.drawImage(page, { image: logo, x: 40, y: 200 }, { width: 100, height: 100, fit: "cover" });
 ```
 
-The bytes can be those of a JPEG or PNG file. With only a `width` or a `height`, the image keeps its
-proportions. With both, `fit` says what to do: `contain`, which is the default, `cover` or `stretch`.
+`image` takes the bytes of a JPEG or PNG file. With only a `width` or a `height`, the image keeps its proportions. With
+both, `fit` decides how the image fits into them: `contain`, which is the default, `cover` or `stretch`.
 
 <img src="images/fit.png" width="630" alt="The same image with each value of fit">
 
-If you draw an image often, read it once with `loadImage()`, and draw the result.
+To draw the same image several times, load it once with `loadImage()`, and draw the result.
 
-Without a size, a pixel is as large as a point, so that an image with 595 pixels is as wide as a page of A4. For a scan,
-`dpi` says how many pixels an inch of the paper had, if that is in the file:
+Without a size, each pixel is one point, so an image with a width of 595 pixels is as wide as an A4 page. For a scan,
+`dpi` is the number of pixels per inch of paper, if the file contains it:
 
 ```ts
 const scan = k.loadImage(readFileSync("scan.jpg"));
@@ -395,12 +399,12 @@ const scan = k.loadImage(readFileSync("scan.jpg"));
 k.drawImage(page, { image: scan, x: 0, y: 0 }, { width: k.inch(scan.width / (scan.dpi ?? 300)) });
 ```
 
-Many programs write 72 into files without a reason. That is why `drawImage()` does not use it by itself.
+`drawImage()` does not use this value by itself, because many programs write 72 into every file.
 
 ### Other formats
 
-Kradat draws no WebP, AVIF or HEIC files, because PDF files cannot have them. In a browser, a canvas makes a PNG file of
-everything that the browser can show:
+Kradat cannot draw WebP, AVIF or HEIC files, because PDF files do not support these formats. In a browser, you can use a
+canvas to convert any image that the browser can show into a PNG file:
 
 ```ts
 // The file that somebody chose, or a Blob
@@ -414,13 +418,13 @@ const png = await canvas.convertToBlob({ type: "image/png" });
 k.drawImage(page, { image: await png.arrayBuffer(), x: 40, y: 40 }, { width: 120 });
 ```
 
-For photos, `{ type: "image/jpeg", quality: 0.9 }` makes much smaller files, but these cannot be transparent. In Bun and
-Node.js, a package such as [sharp](https://sharp.pixelplumbing.com) does the same: `await sharp(webpFile).png().toBuffer()`.
+For photos, `{ type: "image/jpeg", quality: 0.9 }` makes much smaller files, but they cannot be transparent. In Bun and
+Node.js, use a package such as [sharp](https://sharp.pixelplumbing.com): `await sharp(webpFile).png().toBuffer()`.
 
 ## SVG files
 
-`drawSvg()` draws them as shapes and texts. So logos, icons and charts stay sharp at every size, and people can select and
-find the texts in them:
+`drawSvg()` draws an SVG file as shapes and text, and not as a picture made of pixels. Logos, icons and charts stay
+sharp at every size, and people can select and search the text in them:
 
 ```ts try=page
 import * as k from "kradat";
@@ -445,37 +449,39 @@ k.drawSvg(page, { svg: picture, x: 260, y: 40 }, { width: 80, rotate: 10 });
 
 <img src="images/svg.png" width="510" alt="A picture of mountains with a name, and a small one that is turned">
 
-It takes the bytes of a file as well. Without a `width` or a `height`, the drawing is as large as the file says, where 96
-pixels are an inch. The function gives the box that it takes on the page.
+`svg` can also be the bytes of a file. Without a `width` or a `height`, the drawing has the size that the file defines,
+where 96 pixels are an inch. `drawSvg()` returns the box that the drawing takes on the page.
 
-- **Often the same file?** Read it once with `loadSvg(file)`, and draw the result. On every page, such as a letterhead,
-  draw it on [a stamp](#watermarks-logos-and-other-stamps), and the document has it only once.
-- **Screen readers** need words for a picture. In [documents with tags](accessibility.md#pictures), give it an `alt`, such
-  as `alt: "Water works of Chiang Mai"`. They do not read the texts in it. If it is only decoration, write `alt: ""`.
-- **Icons** often have no color of their own: `color: "#06c"` says what `currentColor` is.
-- **Fonts** are not in the file. Give those that it asks for, by their names:
-  `fonts: { Inter: regular, "Inter bold": bold }`. All other texts are written with `font`. Without that, they are in
-  Helvetica, Times or Courier, which have only Latin letters.
+- **To draw a file several times**, load it once with `loadSvg(file)`, and draw the result. For a drawing on every page,
+  such as a letterhead, use [a stamp](#watermarks-logos-and-other-stamps). The document then stores the drawing only
+  once.
+- **Screen readers** need alternative text. In [documents with tags](accessibility.md#alternative-text-for-pictures), add an `alt`, such as
+  `alt: "Water works of Chiang Mai"`, because they do not read the text inside the drawing. For a decorative drawing,
+  use `alt: ""`.
+- **Icons** often have no color of their own. `color: "#06c"` sets the color for `currentColor`.
+- **Fonts** are not part of an SVG file. Pass the fonts that it uses by their names:
+  `fonts: { Inter: regular, "Inter bold": bold }`. All other text uses `font`, or Helvetica, Times or Courier by
+  default, which only have Latin letters.
 
-It draws shapes, gradients, patterns, clips, masks, marks on lines, copies and symbols, style sheets with variables,
-blending, and texts, also along a line or from the top to the bottom. Pictures are drawn if they are in the file itself, as
-a PNG, JPEG or SVG. This is what it leaves out:
+`drawSvg()` supports shapes, gradients, patterns, clips, masks, markers, `<use>` and symbols, style sheets with
+variables, blending, and text, also along a path or from top to bottom. It draws embedded PNG, JPEG and SVG images. It
+leaves out:
 
-- Filters, such as shadows and blur. What they are for is drawn without them.
-- Pictures with an address, and those in other formats, such as WebP. Nothing is loaded from anywhere, so files of
-  people that you do not know are safe to draw.
+- Filters, such as shadows and blur. The shape itself is drawn without the filter.
+- Images that are not embedded in the file, and images in other formats, such as WebP. Kradat never loads anything from
+  the web, so SVG files from people that you do not know are safe to draw.
 - HTML in the file (`foreignObject`), animations and scripts.
 - Letters with several colors, such as emoji.
 
-If a file has filters, HTML, or pictures and copies that would have to be loaded, there is a warning in the console that
-names them. It is no error, because the rest is drawn as usual. With `onWarning`, you get it instead of the console, with
-the code `unsupported`.
+If a file has filters, HTML, or images and copies that would have to be loaded, there is a warning that names them. It
+is not an error, because everything else is drawn as usual. The warning goes to the console, or to `onWarning` with the
+code `unsupported`.
 
-Files that end with `.svgz` have to be unpacked first, such as with `gunzipSync()` of `node:zlib`.
+Files with the ending `.svgz` are compressed. Unpack them first, for example with `gunzipSync()` from `node:zlib`.
 
 ## Watermarks, logos and other stamps
 
-A stamp is a drawing to use many times. The file has it only once.
+A stamp is a drawing that you can use many times. The file stores it only once:
 
 ```ts try=bill
 const stamp = k.createStamp(pdf, { width: 200, height: 40 });
@@ -493,9 +499,9 @@ for (const page of pdf.pages) {
 
 <img src="images/watermark.png" width="595" alt="An invoice with DRAFT across it">
 
-`drawPage(page, { page: other, x, y }, { width })` draws a whole page in the same way, also one of another document. Its form
-fields, comments and links are not a part of it, so they are left out, with a warning. `flattenPdf()` makes what people see of
-them a part of it.
+`drawPage(page, { page: other, x, y }, { width })` draws a whole page in the same way, also from another document. It
+leaves out form fields, comments and links, with a warning, because these are not part of the page content. To include
+what people see of them, call `flattenPdf()` first.
 
 ## Groups and layers
 
@@ -508,13 +514,14 @@ k.drawGroup(page, { x: 100, y: 100, rotate: 45, layer: draft }, group => {
 });
 ```
 
-Links in a text go with the group. Comments, form fields and `addLink()` belong to the page, and count from its corner.
+Links in a text move with the group. Comments, form fields and `addLink()` belong to the page, so their positions are
+measured from the corner of the page.
 
-Groups can also have an `opacity`, a `scale`, and a `clip` that cuts off what is outside of it. With `isolate: true`,
-a `blend` in the group mixes only with the rest of the group, and not with what is behind it.
+Groups can also have an `opacity`, a `scale`, and a `clip` that cuts off everything outside of it. With `isolate: true`,
+a `blend` mode inside the group only mixes with the rest of the group, and not with what is behind the group.
 
-A `mask` can do that softly. What is white in it can be seen, what is black or empty cannot, and gray is in
-between:
+A `mask` hides parts of a group gradually. The group is visible where the mask is white, hidden where the mask is black
+or empty, and partly transparent where the mask is gray:
 
 ```ts try=page,logo
 const box = { x: 40, y: 40, width: 200, height: 120 };
@@ -528,8 +535,8 @@ k.drawGroup(
 
 ### Remove hidden layers
 
-A hidden layer is still in the file, and everyone can show it again. `flattenLayers()` removes what is hidden, and makes
-the rest a part of the pages, without layers:
+A hidden layer is still in the file, and everyone can show it again. `flattenLayers()` removes hidden layers, and turns
+the visible ones into normal page content:
 
 ```ts
 import * as k from "kradat";
@@ -543,20 +550,24 @@ if (prices) {
 k.flattenLayers(pdf);
 ```
 
-Text, pictures, comments and form fields in hidden layers are gone for good, and so are their tags.
+This permanently removes the text, pictures, comments, form fields and tags in hidden layers.
 
-- **Only some layers:** with `flattenLayers(pdf, { layers: [prices] })`, people can still show and hide the others.
-- **For printing:** what counts is which layers are `visible`. With `{ as: "print" }`, it is which ones are printed.
+- **Only some layers:** `flattenLayers(pdf, { layers: [prices] })` keeps all other layers, so people can still show and
+  hide them.
+- **For printing:** by default, a layer stays if it is `visible`. With `{ as: "print" }`, a layer stays if it is
+  printed.
 
-Nothing of what was hidden stays in the file, except that a font can still have letters which nothing shows anymore. The
-file has to be written anew for that: `pdf.canSaveIncrementally` is `false` after that, and earlier signatures end.
-Programs such as Illustrator can also keep a copy of their original in the file, with all layers. That is gone too, so
-they open the file as any other PDF.
+Nothing that was hidden stays in the file, except that a font can still contain letters that no text uses anymore.
+
+`savePdf()` has to write a new file after that, so `pdf.canSaveIncrementally` is `false`, and earlier signatures are
+lost. Programs such as Illustrator can also store a copy of their original in the file, with all layers. Kradat removes
+that copy too, so these programs then open the file like any other PDF.
 
 ## Tables
 
-`drawTable()` takes rows of texts and numbers. Its columns are as wide as they need to be, and share the `width` that
-you give, except for those with a `width` of their own. Without one, the table can go up to the right side of the page:
+`drawTable()` draws rows of text and numbers. Each column is as wide as its content needs, within the `width` of the
+table, unless you set a `width` for the column. Without a `width` for the table, the table can extend to the right side
+of the page:
 
 ```ts try=page
 k.drawTable(
@@ -586,21 +597,30 @@ k.drawTable(
 
 <img src="images/table.png" width="420" alt="A table with a blue head, and a yellow cell with the total">
 
-A cell is a text as for `drawText()`, a number, or an object with a `text` and what is different about it: `align`,
-`verticalAlign`, `fill`, `minHeight`, a `link`, and the options for the look of text. `columns`,
-`headStyle` and `footStyle` take the same for all cells of a column, of the head and of the foot. `null` and `undefined`
-are empty cells, and those at the end of a row can be missing.
+A cell is one of these:
 
-Numbers are as JavaScript writes them. `Intl.NumberFormat` makes `"1,234.50"` of them.
+- A text, as for `drawText()`
+- A number. It appears as JavaScript writes it. For `"1,234.50"`, use `Intl.NumberFormat`
+- An object with a `text` and the settings of this cell: `align`, `verticalAlign`, `fill`, `minHeight`, a `link`, and
+  the options for the look of text
+- `null` or `undefined` for an empty cell. You can leave out empty cells at the end of a row
 
-`stripe` is a color for every other row, and `padding` the space around what is in a cell. With `direction: "rtl"`, the
-first column is on the right.
+`columns`, `headStyle` and `footStyle` take the same settings, for all cells of a column, of the head and of the foot.
+
+`stripe` is a color for every other row, and `padding` is the space around the content of a cell. With
+`direction: "rtl"`, the first column is on the right.
 
 ### Lines and totals
 
-`lines` are a `grid` around all cells, only between the `rows`, only below the `head`, or not there with `false`. They
-take `stroke` and `strokeWidth`. A cell, a column, the head and the foot can say for each side what is different there,
-with `true`, `false`, or a line with a look of its own:
+`lines` sets which lines the table has:
+
+- `"grid"`: around all cells
+- `"rows"`: only between the rows
+- `"head"`: only below the head
+- `false`: none
+
+`stroke` and `strokeWidth` set the look of the lines. A cell, a column, the head and the foot can also change the line
+on each side, with `true`, `false`, or a look of its own:
 
 ```ts
 k.drawTable(
@@ -624,14 +644,14 @@ k.drawTable(
 
 <img src="images/table-lines.png" width="420" alt="A table with a line below the head and one above the total, which has a wide blue line below it">
 
-Cells next to each other share the line between them. If both say something about it, it is the wider one.
+Cells next to each other share the line between them. If both cells set this line, the wider one is drawn.
 
-The `foot` is a list of rows as the `head` is, and is bold like it if you say nothing about its font.
+Like the `head`, the `foot` is a list of rows, and is bold unless you set a font.
 
 ### Cells over several columns and rows
 
-`colSpan` says how many columns a cell takes, and `rowSpan` how many rows. Leave out what is under it, as in HTML. The
-`head` is a list of rows too, so it can have groups of columns:
+`colSpan` is the number of columns that a cell covers, and `rowSpan` is the number of rows. As in HTML, leave out the
+cells that are covered. The `head` is also a list of rows, so it can have groups of columns:
 
 ```ts try=page
 k.drawTable(
@@ -663,8 +683,8 @@ k.drawTable(
 
 ### Pictures and drawings in cells
 
-A cell with `draw` can have everything that you can draw on a page. Positions count from its corner, and `width` is the
-space that it has. The row gets as high as the drawing:
+With `draw`, a cell can contain everything that you can draw on a page. Positions are measured from the corner of the
+cell, and `width` is the space inside it. The row becomes as high as the drawing:
 
 ```ts try=page,logo
 k.drawTable(
@@ -696,13 +716,13 @@ k.drawTable(
 
 <img src="images/table-draw.png" width="360" alt="A table with a logo in a cell, and a blue bar below it">
 
-`draw` is called more than once, because the height of the row has to be known before anything is on the page. So it
-should do nothing but draw.
+Kradat calls `draw` more than once, because it needs the height of the row before it draws the table. So the function
+should only draw, and change nothing else.
 
 ### Tables over several pages
 
-Rows that do not fit into `height` come back as `rest`, as with long texts. The columns stay as wide as they are, and
-each page has the head again:
+Rows that do not fit into `height` come back as `rest`, as with long texts. On the next page, the columns keep their
+widths, and the head is repeated:
 
 ```ts try=page,manyRows
 const place = { x: 40, y: 40 };
@@ -714,20 +734,23 @@ while (rest) {
 }
 ```
 
-The `foot` is there once, below the last row. If it has no space there, the last row goes with it to the next page, so
-that a total is not alone, unless that row is the only one on its page. With `repeatFoot: true`, the foot is at the end
-of each page.
+The `foot` appears once, below the last row. If it does not fit there, the last row moves to the next page with it, so
+that a total never stands alone. The only exception is a page with just one row. With `repeatFoot: true`, the foot
+appears at the end of each page.
 
-A row that does not fit goes to the next page as a whole, and so do rows that share a cell. Only what is too high for any
-page is divided. With `splitRows: true`, rows are divided wherever the page ends, which leaves no empty space.
+A row that does not fit moves to the next page as a whole, together with all rows that share a cell with it. Only rows
+that are too high for any page are split. With `splitRows: true`, Kradat splits rows wherever the page ends, which
+leaves no empty space.
 
-`drawTable()` also gives the `height` of what it drew, and the places of its `rows` and `columns`, for whatever
-else you want to put there. In TypeScript, what has a name needs its type if it has words or colors in it, as in
+`drawTable()` also returns the `height` of the table, and the positions of its `rows` and `columns`, so that you can
+draw something next to them.
+
+In TypeScript, a variable with options or rows needs a type if it contains fixed words or colors:
 `const options: DrawTableOptions = { … }` and `const rows: TableRow[] = [ … ]`.
 
 ## Example: an invoice with a table
 
-This is a whole program for Bun and Node.js, which needs only a `logo.png`:
+This is a complete program for Bun and Node.js. It only needs a `logo.png`:
 
 ```ts try
 import * as k from "kradat";
@@ -759,7 +782,7 @@ const rows = items.map(({ name, count, price }) => [
   money.format(count * price),
 ]);
 
-// For more items than one page can have, go on with `table.rest` as above
+// If the items do not fit on one page, continue with `table.rest` as above
 const table = k.drawTable(
   page,
   { rows, x: 40, y: 192 },
@@ -772,7 +795,7 @@ const table = k.drawTable(
       { width: 90, align: "right" },
       { width: 95, align: "right" },
     ],
-    lines: "rows", // The texts begin and end where those above do
+    lines: "rows", // Aligns the text with the text above the table
     padding: { x: 0, y: 8 },
   },
 );

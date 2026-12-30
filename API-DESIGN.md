@@ -94,8 +94,8 @@ option of `drawText()`, which does not. `structure.test.ts` checks all of this.
 - What can be read can be less than what was written, but not something else: `options` are objects with a `value` for all
   fields that have them. Where a field is, is only in its `places`, because a value can be at several of them, or on no page.
 - Several texts are a list, and never one text with commas between them: nobody can take that apart again. Only `pdf.info.author` is one
-  text, because the file has one: PDF/A-1 allows a single entry in the metadata, with all names, which has to be the same
-  (ISO 19005-1, 6.7.3).
+  text, because a file has one entry for all authors. PDF/A-1 allows only a single entry in the metadata as well, and both have to be
+  the same (ISO 19005-1, 6.7.3).
 - What Kradat has no function for is in `dict`, and no other property gives an object of the PDF file. Otherwise, there could
   never be something better in its place. So it is `field.isSigned`, and the object is `field.dict.dict("V")`.
 - What was read can be written back, and that changes nothing. So a value that is none of the `options` of a field stays, if the
@@ -103,8 +103,8 @@ option of `drawText()`, which does not. `structure.test.ts` checks all of this.
   gives `""`, also if it was set to `null`.
 - What says which kind something is, such as `annotation.type`, is a list of all that the standard has, and not also any text. Otherwise,
   TypeScript cannot tell the kinds apart. Damaged files can have something else there, as the comment says.
-- Kinds that no standard ends, such as the `code` of an error or the `problems` of a signature, can get more in any version. The documentation
-  tells callers to have a `default`.
+- Lists of kinds that no standard defines, such as the `code` of an error or the `problems` of a signature, can get more kinds in any
+  version. The documentation tells callers to have a `default`.
 - What is in the document is the same object each time that it is read, and the one that `add…` gave. So
   `getLayers(pdf).includes(layer)` says whether it is still there.
 - What a function gives is an object if there can be more of it later, also with one part: `parseFdf(file).values`. A file has

@@ -1,6 +1,6 @@
 # Get started
 
-From nothing to a PDF file, and then a change to that file.
+On this page, you make a PDF file. Then you open it again and write on it.
 
 ## Install
 
@@ -8,7 +8,7 @@ From nothing to a PDF file, and then a change to that file.
 npm install kradat
 ```
 
-With Bun, it is `bun add kradat`. You need Bun, or Node.js 22 or later.
+With Bun, run `bun add kradat`. You need Bun, or Node.js 22 or later.
 
 ## Make a document
 
@@ -29,16 +29,17 @@ writeFileSync("bill.pdf", k.savePdf(pdf));
 
 Run it with `node bill.mjs` or `bun bill.mjs`, and open `bill.pdf`.
 
-`k` has all that Kradat can do: type `k.`, and your editor suggests it. Tools that make one file of your app leave out
-what you do not use, just as with `import { drawText } from "kradat"`, which works as well. The guides call the functions
-`drawText()`, without the `k.`.
+`k` contains all functions of Kradat: type `k.`, and your editor lists them. Bundlers leave out the functions that you
+do not use, just as with `import { drawText } from "kradat"`, which works as well. The guides write the functions
+without the `k.`, such as `drawText()`.
 
-`x` and `y` say where the top left corner of the text is, counted from the top left corner of the page. They are in
-points, and 72 of them are an inch.
+`x` and `y` are the top left corner of the text, measured from the top left corner of the page. They are in points, and
+an inch has 72 points.
 
 ## Change a file
 
-This opens the bill, writes on it, and saves it under another name. Save it as `pay.mjs`, and run it in the same way:
+This program opens the bill, writes on it, and saves the result under another name. Save it as `pay.mjs`, and run it in
+the same way:
 
 ```ts try
 import * as k from "kradat";
@@ -51,11 +52,11 @@ k.drawText(pdf.pages[0], { text: "Paid", x: 40, y: 110 }, { fontSize: 24, color:
 writeFileSync("paid.pdf", k.savePdf(pdf));
 ```
 
-It works with your own files too: put one next to `pay.mjs`, and write its name instead of `bill.pdf`.
+To try it with a file of your own, put the file next to `pay.mjs`, and replace `bill.pdf` with its name.
 
 ## In a browser
 
-A web page cannot write files, but people can download them. Only the end is different:
+A web page cannot write files to a disk, but it can offer them as a download. Only the last lines are different:
 
 ```ts
 import * as k from "kradat";
@@ -71,12 +72,12 @@ link.download = "bill.pdf";
 link.click();
 ```
 
-Browsers do not find `kradat` by its name. Tools such as Vite and Bun do that for them.
+Browsers cannot find a package by its name, so use a bundler such as Vite or Bun.
 
-To open a file that somebody chose, [give its bytes](documents.md#open-and-save) to `loadPdf()`. You can also
-[show the document](documents.md#show-it-on-a-web-page) on the page.
+To open a file that somebody has chosen, [pass its bytes](documents.md#open-and-save) to `loadPdf()`. You can also [show
+the document](documents.md#show-it-on-a-web-page) on the page.
 
-## What next
+## Next steps
 
 - [Draw more](drawing.md): fonts for other languages, images, shapes, and an invoice with a table
 - [Merge, split and protect files](documents.md)

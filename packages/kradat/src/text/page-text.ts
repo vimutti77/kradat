@@ -17,7 +17,7 @@ import {
 /** The corners of text at any angle: top left, top right, bottom right and bottom left */
 export type Quad = readonly [Readonly<Point>, Readonly<Point>, Readonly<Point>, Readonly<Point>];
 
-/** A part of a page: a box, or what `findText()` gives */
+/** An area of a page: a box, or a match of `findText()` */
 export type Area = Box | { readonly quads: readonly Quad[] };
 
 const NOWHERE: Box = { x: NaN, y: NaN, width: NaN, height: NaN };
@@ -62,39 +62,42 @@ export function checkArea(page: PdfPage | undefined, area: Area): void {
   }
 }
 
-/** A part of a line with the same look, and without large gaps, such as those of a table. */
+/**
+ * A part of a line with the same look, and without wide gaps such as those between the cells of a
+ * table.
+ */
 export interface PageTextSpan {
-  /** The words in it */
+  /** The text of the span */
   readonly text: string;
-  /** Where it is on the page */
+  /** The position on the page */
   readonly box: Readonly<Box>;
-  /** Its corners, for text that is turned */
+  /** The corners, for rotated text */
   readonly quad: Quad;
   /** The name of the font, such as "Arial-BoldMT" */
   readonly fontName: string;
-  /** In points, as shown */
+  /** The font size in points, as shown */
   readonly fontSize: number;
 }
 
-/** A line of the text of a page. */
+/** A line of the text of a page */
 export interface PageTextLine {
-  /** The words in it */
+  /** The text of the line */
   readonly text: string;
-  /** Where it is on the page */
+  /** The position on the page */
   readonly box: Readonly<Box>;
-  /** Its corners, for text that is turned */
+  /** The corners, for rotated text */
   readonly quad: Quad;
-  /** Its parts, each with one look, in the order that people read them */
+  /** The parts of the line with the same look, in reading order */
   readonly spans: readonly PageTextSpan[];
 }
 
-/** Text that was found. */
+/** A match: text that was found. */
 export interface TextMatch {
-  /** What was found, as it is on the page */
+  /** The text of the match, as it is on the page */
   readonly text: string;
-  /** The box around all of it */
+  /** The box around the whole match */
   readonly box: Readonly<Box>;
-  /** Where it is, with a part for each line that it is on */
+  /** The areas of the match, one for each line */
   readonly quads: readonly Quad[];
 }
 
@@ -111,7 +114,7 @@ interface Letter {
  */
 const pages = new WeakMap<PageText, WeakRef<PdfPage>>();
 
-/** The text that a page shows, in the order that people read it. */
+/** The text that a page shows, in reading order */
 export class PageText {
   /** @internal */
   readonly glyphLines: readonly GlyphLine[];
@@ -124,13 +127,13 @@ export class PageText {
     pages.set(this, new WeakRef(page));
   }
 
-  /** All of the text, with a line break between the lines. */
+  /** The whole text, with a line break between the lines */
   get text(): string {
     // Not from `lines`, which also find out where everything is
     return this.glyphLines.map(({ glyphs }) => textOf(glyphs)).join("\n");
   }
 
-  /** The lines, in the order that people read them. */
+  /** The lines, in reading order */
   get lines(): readonly PageTextLine[] {
     return (this.lazyLines ??= this.glyphLines.map(({ glyphs }) => ({
       text: textOf(glyphs),
@@ -153,9 +156,9 @@ export class PageText {
 }
 
 /**
- * Extract the text in a part of the page. What has its middle in there belongs to it.
+ * Extract the text in an area of the page. This includes all text whose middle is inside the area.
  *
- * @param area A box, or what `findText()` and `quads` of a highlight give
+ * @param area A box, a match of `findText()`, or the `quads` of a highlight
  */
 export function extractTextIn(text: PageText, area: Area): string {
   checkArea(pages.get(text)?.deref(), area);
@@ -164,7 +167,7 @@ export function extractTextIn(text: PageText, area: Area): string {
   const isNowhere = quads.flat().some(({ x, y }) => Number.isNaN(x + y));
 
   if (isNowhere) {
-    reportValue(reporterOf(), "Not an area of a page", ". There is no text in it");
+    reportValue(reporterOf(), "This is not an area of a page", ". There is no text in it");
   }
 
   return text.letterLines

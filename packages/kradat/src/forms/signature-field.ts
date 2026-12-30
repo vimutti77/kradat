@@ -1,7 +1,7 @@
 import { PdfDict } from "../syntax/values";
 import { PdfField } from "./field";
 
-/** A field for a signature. To sign it, use `sign()`. */
+/** A signature field. To sign in it, use `sign()`. */
 export class PdfSignatureField extends PdfField {
   readonly type = "signature";
 
@@ -10,7 +10,10 @@ export class PdfSignatureField extends PdfField {
     return undefined;
   }
 
-  /** Whether somebody has signed in it. `checkSignatures()` says who, and if the signature is good. */
+  /**
+   * Whether somebody signed in this field. To find out who signed, and whether the signature is
+   * valid, use `checkSignatures()`.
+   */
   get isSigned(): boolean {
     return this.signature !== undefined;
   }

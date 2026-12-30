@@ -20,7 +20,7 @@ export class PdfButton extends PdfField {
     return undefined;
   }
 
-  /** What is written on it. */
+  /** The text on the button */
   get text(): string {
     const [widget = this.dict] = this.node.widgets;
 

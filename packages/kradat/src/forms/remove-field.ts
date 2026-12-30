@@ -7,9 +7,10 @@ import { toField } from "./fields";
 import type { Form } from "./form";
 
 /**
- * Remove a field from the document, with all places where it is. Nothing happens if it is not there anymore.
+ * Remove a field from the document, in all of its places. Nothing happens if it is not in the
+ * document anymore.
  *
- * @param field One of this document, such as from `getField()`
+ * @param field A field of this document, such as from `getField()`
  */
 export function removeField(pdf: PdfDocument, field: PdfField): void {
   checkOwner(pdf, field);

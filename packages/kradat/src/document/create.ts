@@ -8,45 +8,54 @@ import { DocumentContext } from "./context";
 import { PdfDocument } from "./document";
 
 export interface CreatePdfOptions {
-  /** What other packages add, such as writing systems and image formats. Without it, there is only what Kradat can do */
+  /**
+   * Plugins from other packages, for writing systems and image formats. Without them, the document
+   * only supports what Kradat supports by itself
+   */
   plugins?: readonly PdfPlugin[];
   /**
-   * Decides about what is not as you want it, but is no reason to stop for Kradat: letters that no
-   * font has, or whose writing system needs a plugin, what a standard such as PDF/A does not allow,
-   * tags in the wrong place, images that cannot be read, and links in comments. Throw the error to
-   * stop. Otherwise, the letters are boxes, or without the rules of their writing system, the file
-   * does not say that it follows the standard, the tags stay where they are, the images have no file,
-   * and the links are only text.
+   * Decides what happens after a mistake that Kradat can work around:
    *
-   * Without it, that is an error if `NODE_ENV` is `development` or `test`, and otherwise a warning.
+   * - Letters that no font has, or that need a plugin
+   * - Something that a standard such as PDF/A does not allow
+   * - Tags in the wrong place
+   * - Images that Kradat cannot read
+   * - Links in comments
+   *
+   * Throw the error to stop. Otherwise, Kradat continues: it draws boxes or separate letters, the
+   * file does not declare the standard, the tags stay where they are, the images have no file, and
+   * the links are normal text.
+   *
+   * Without `onError`, Kradat throws the error if `NODE_ENV` is `development` or `test`, and gives
+   * a warning otherwise.
    */
   onError?: (error: PdfError) => void;
   /**
-   * Gets the warnings, such as to put them into a log: about what is no mistake, but can be different
-   * from what you expect, such as an effect of an SVG file that Kradat cannot draw. Without it, they go
-   * to the console
+   * Gets the warnings, for example to write them to a log. They are about results that you may not
+   * expect, such as an effect of an SVG file that Kradat cannot draw. Without it, they go to the
+   * console
    */
   onWarning?: (warning: PdfError) => void;
   /**
-   * Whether the document says what each part of a page is, such as a title or a paragraph, so that
-   * screen readers can read it. See `tags`. Defaults to false
+   * Whether the document has tags, which tell screen readers what each part of a page is, such as a
+   * heading or a paragraph. See `tags`. Defaults to false
    */
   tagged?: boolean;
   /**
-   * Whether what you draw on a document that has tags gets some too, also if you do not say which:
-   * text is a paragraph then. Defaults to `true`. With `false`, screen readers leave out what you
-   * draw without a `tag`. A document without tags stays without them.
+   * Whether everything that you draw on a document with tags gets a tag by itself. Text is then a
+   * paragraph. Defaults to `true`. With `false`, screen readers skip everything that you draw
+   * without a `tag`. A document without tags never gets any.
    */
   autoTag?: boolean;
   /**
-   * How text with a `link` looks. Defaults to `auto`, which is blue and underlined. With `false`, it
-   * looks like any other text, and with `{ color, underline, … }` as you say. A text or a part of it
-   * can say something else.
+   * The look of text with a `link`. Defaults to `auto`, which is blue and underlined. With `false`,
+   * links look like other text. For your own look, use `{ color, underline, … }`. Each text, and
+   * each part of it, can have another look.
    */
   linkStyle?: TextLinkStyle;
 }
 
-/** Start a new document, without any page. */
+/** Create a new document without any pages */
 export function createPdf(options: CreatePdfOptions = {}): PdfDocument {
   const { tagged, ...others } = optionsOf(options, reporterOf(options));
   const objects = ObjectStore.create();

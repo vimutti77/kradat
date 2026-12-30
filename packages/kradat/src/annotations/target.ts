@@ -21,7 +21,7 @@ type Context = Pick<DrawingContext, "objects" | "report" | "warn">;
 
 const NUMBERS = ["x", "y", "width", "height", "zoom"] as const;
 
-/** A place in the same document, or a web address as `{ url }`. */
+/** A place in the same document, or a web address as `{ url }` */
 export type LinkTarget = (Destination & { url?: undefined }) | { url: string; page?: undefined };
 
 const actionOf = (dict: PdfDict, type: string): PdfDict | undefined => {
@@ -119,9 +119,9 @@ function warnOfLostAction(dict: PdfDict, context: Context): void {
   const type = dict.dict("A")?.name("S");
 
   if (type !== undefined && type !== "URI" && type !== "GoTo") {
-    const message = `A link or a bookmark had the action "${type}", which is no "target" and cannot be put back that way`;
+    const message = `The action "${type}" of a link or a bookmark cannot be a target. To restore this action later, keep a copy of its dictionary`;
 
-    context.warn(new PdfError("unsupported", message), [message], ". It is gone now");
+    context.warn(new PdfError("unsupported", message), [message], ". Kradat removes the action");
   }
 }
 
@@ -129,7 +129,7 @@ function warnOfLostAction(dict: PdfDict, context: Context): void {
 function usableTarget(
   target: LinkTarget,
   context: Context,
-  outcome = ". It is as without it",
+  outcome = ". Kradat ignores it",
 ): LinkTarget | undefined {
   const usable = targetOf(target, context, outcome);
 
@@ -140,11 +140,11 @@ function usableTarget(
   const { page } = usable;
 
   if (page.ref.document !== context.objects) {
-    throw new PdfError("foreign-object", "The page that it leads to belongs to another document");
+    throw new PdfError("foreign-object", "The page of the target belongs to another document");
   }
 
   if (page.isRemoved) {
-    reportValue(context, "The page that it leads to is not in the document anymore", outcome);
+    reportValue(context, "The page of the target was removed from the document", outcome);
 
     return undefined;
   }
@@ -155,14 +155,14 @@ function usableTarget(
 /** What cannot be is left out: no document with such numbers can be saved. */
 function writePlace(place: Destination, context: Context): PdfValue[] {
   const { page, zoom } = place;
-  const fit = wordOf(FITS, place.fit, "fit of a place", context);
+  const fit = wordOf(FITS, place.fit, "fit of a target", context);
   const usable = { ...place, fit };
 
   for (const name of NUMBERS) {
     const value = place[name];
 
     if (value !== undefined && (!Number.isFinite(value) || (name === "zoom" && value <= 0))) {
-      reportValue(context, `The ${name} of a place cannot be ${value}`, ". It is as without it");
+      reportValue(context, `The ${name} of a target cannot be ${value}`, ". Kradat ignores it");
       usable[name] = undefined;
     }
   }
@@ -170,8 +170,8 @@ function writePlace(place: Destination, context: Context): PdfValue[] {
   if (fit !== undefined && zoom !== undefined) {
     reportValue(
       context,
-      `A place cannot have the fit "${fit}" and a zoom at the same time`,
-      ". Viewers keep the zoom that they have",
+      `A target cannot have both the fit "${fit}" and a zoom`,
+      ". Viewers keep their current zoom",
     );
     usable.fit = undefined;
     usable.zoom = undefined;
@@ -191,7 +191,7 @@ function checkTurned({ fit, x, y }: Destination, rotation: number, context: Cont
     return;
   }
 
-  const message = `On a page that is turned by ${rotation} degrees, a place with the fit "${fit}" cannot have ${isWide ? "a y" : "an x"}`;
+  const message = `On a page that is rotated by ${rotation} degrees, a target with the fit "${fit}" cannot have ${isWide ? "a y" : "an x"}`;
 
   context.warn(
     new PdfError("unsupported", message),

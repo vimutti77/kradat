@@ -373,7 +373,9 @@ describe("another place for a field", () => {
     const before = field.dict;
 
     removeField(pdf, removed);
-    expect(() => addFieldPlace(removed, place)).toThrow('The field "b" was removed');
+    expect(() => addFieldPlace(removed, place)).toThrow(
+      'The field "b" was removed from the document',
+    );
     expect(() => addFieldPlace(signature as unknown as typeof field, place)).toThrow("one place");
     expect(() => addFieldPlace(field, { ...place, width: 0 })).toThrow("cannot be 0 × 30");
     expect(() => addFieldPlace(field, { ...place, page: twoPages().page })).toThrow(

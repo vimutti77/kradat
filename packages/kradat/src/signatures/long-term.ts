@@ -23,17 +23,23 @@ import { certificatesOf, checkTimestamp } from "./signed-data";
 import { requestTimestamp, TIMESTAMP_SIZE, type TimestampSource } from "./timestamp";
 
 /**
- * How much a signature proves, and for how long: the baseline levels of PAdES (ETSI EN 319 142-1, 6). Each has what
- * the one before it has as well.
+ * How much a signature proves, and for how long: the baseline levels of PAdES (ETSI EN 319 142-1,
+ * 6). Each level includes the one before it.
  */
 export type SignatureLevel =
-  /** Who has signed what */
+  /** Who signed what */
   | "B-B"
   /** A server has confirmed the date */
   | "B-T"
-  /** The file has everything that others need to check it after the certificates have expired */
+  /**
+   * The file contains everything that others need to check the signature after the certificates
+   * have expired
+   */
   | "B-LT"
-  /** A timestamp for the whole document protects all of that. A new one can be added before it expires */
+  /**
+   * A timestamp for the whole document protects all of this. You can add a new one before it
+   * expires
+   */
   | "B-LTA";
 
 export interface ExtendSignaturesOptions
@@ -41,24 +47,24 @@ export interface ExtendSignaturesOptions
     Omit<CheckSignaturesOptions, "checkRevocation" | "trustedCertificates">,
     Pick<LoadPdfOptions, "onWarning"> {
   /**
-   * Where the timestamp for the whole document comes from, which `B-LTA` needs: the address of a server, or a function that
-   * asks one. Without it, there is none
+   * The timestamp for the whole document, which `B-LTA` needs: the address of a server, or a
+   * function that asks one. Without it, there is none
    */
   timestamp?: TimestampSource;
   /**
-   * What the signatures should have after that. `B-LTA` adds a `timestamp` for the whole document,
-   * so that they can be checked for as long as that one is valid. Defaults to `B-LTA` with a
-   * `timestamp`, and to `B-LT` without
+   * The level that the signatures should have. `B-LTA` adds a `timestamp` for the whole document,
+   * so that others can check the signatures as long as this timestamp is valid. Defaults to `B-LTA`
+   * with a `timestamp`, and to `B-LT` without
    */
   level?: "B-LT" | "B-LTA";
   /**
-   * How to send requests to authorities and to the timestamp server, for example over a server of
-   * yours: a page in a browser cannot reach most of them. Defaults to `fetch()`
+   * Sends the requests to authorities and to the timestamp server, for example through your own
+   * server, because web pages cannot reach most of them. Defaults to `fetch()`
    */
   fetch?: SendRequest;
   /**
-   * Gets a warning for each signature that cannot be extended, because nobody that you trust vouches
-   * for it, for example. Throw it to stop. Without it, that goes to the console
+   * Gets a warning for each signature that cannot be extended, for example because its certificate
+   * is not trusted. Throw the warning to stop. Without it, warnings go to the console
    */
   onWarning?: (warning: PdfError) => void;
 }
@@ -69,10 +75,10 @@ const LONG_TERM: readonly SignatureLevel[] = ["B-LT", "B-LTA"];
 const MAX_ISSUERS = 10;
 
 /**
- * Let a server confirm that the document was there at this time, as it is now. Gives the file, as
- * `sign()` does.
+ * Add a timestamp, which proves that the document existed at this time. Returns the file, like
+ * `sign()`.
  *
- * @param pdf The document, with all changes that belong to it
+ * @param pdf The document, with all its changes
  * @param timestamp The address of the server, or a function that asks it
  */
 export const timestampPdf = (
@@ -114,12 +120,14 @@ export async function addProtectedTimestamp(
 }
 
 /**
- * Keep the signatures of a file checkable for years: ask the authorities if the certificates were
- * revoked, and put their answers into the file. Gives the new file. Signatures that cannot be
- * trusted stay as they are. If that is so for all of them, it is an error.
+ * Extend the signatures of a file, so that others can check them for years. Kradat asks the
+ * authorities whether the certificates were revoked, and stores the answers in the file. Returns
+ * the new file. Signatures that cannot be trusted stay as they are. If this applies to all of them,
+ * there is an error.
  *
  * @param file The bytes of the file
- * @param trustedCertificates Those that you trust. Only signatures that they vouch for are extended
+ * @param trustedCertificates The certificates that you trust. Kradat only extends signatures that
+ * one of them has confirmed
  */
 export async function extendSignatures(
   file: Uint8Array | ArrayBuffer,
@@ -221,7 +229,7 @@ function problemWith(check: SignatureCheck, isDated: boolean): PdfError | undefi
     if (problem === "revocation-unknown") {
       throw new PdfError(
         "network",
-        `${what} cannot be extended: no authority says that the certificates were not revoked`,
+        `${what} cannot be extended, because no authority confirms that the certificates were not revoked`,
       );
     }
 
@@ -255,7 +263,7 @@ export async function evidenceForTimestamp(
   const { certificate, certificates } = await checkTimestamp(token, data);
 
   if (!certificate) {
-    throw new PdfError("network", "The timestamp server has not sent its certificate");
+    throw new PdfError("network", "The timestamp server did not send its certificate");
   }
 
   return trustedCertificates.some(known => isSameCertificate(known, certificate))
@@ -284,7 +292,10 @@ export async function collectEvidence(
     }
 
     if (certificates.length > MAX_ISSUERS) {
-      throw new PdfError("invalid-use", `Too many vouch for "${certificate.name}"`);
+      throw new PdfError(
+        "invalid-use",
+        `The chain of certificates that confirm "${certificate.name}" is too long`,
+      );
     }
 
     const issuer = await findIssuer(own, known, send);
@@ -293,7 +304,7 @@ export async function collectEvidence(
       if (own === certificate) {
         throw new PdfError(
           "invalid-use",
-          `The certificate of "${own.issuerName}" is missing, which vouches for "${own.name}"`,
+          `The certificate of "${own.issuerName}" is missing, which confirms the certificate of "${own.name}"`,
         );
       }
 
@@ -310,7 +321,7 @@ export async function collectEvidence(
           "invalid-use",
           answer
             ? `The certificate of "${own.name}" was revoked`
-            : `The certificate of "${own.name}" does not say who knows if it was revoked`,
+            : `The certificate of "${own.name}" has no address to ask if it was revoked`,
         );
       }
 

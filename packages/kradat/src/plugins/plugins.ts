@@ -5,47 +5,54 @@ import type { TextShaper } from "../fonts/shaping";
 import { PdfError, type Reporter, reportValue } from "../syntax/errors";
 import { listFrom, optionsOf } from "../syntax/options";
 
-/** The pixels of an image. */
+/** The pixels of an image */
 export interface DecodedImage {
-  /** In pixels */
+  /** The width in pixels */
   width: number;
-  /** In pixels */
+  /** The height in pixels */
   height: number;
-  /** Red, green, blue and opacity of each pixel, row by row from the top */
+  /** The red, green, blue and opacity values of each pixel, row by row from the top */
   rgba: Uint8Array;
 }
 
-/** Reads images in a format that kradat does not know. */
+/** Reads images in a format that Kradat does not support */
 export interface ImageDecoder {
   /**
-   * Whether a file has this format. Look only at its first bytes, because all images are asked
-   * about
+   * Whether a file has this format. Kradat calls this for every image, so only look at the first
+   * bytes
    */
   canDecode(file: Uint8Array): boolean;
-  /** Read the pixels of a file. */
+  /** Read the pixels of a file */
   decode(file: Uint8Array): DecodedImage;
 }
 
-/** Fills any number of these places. Of plugins that do the same, the last one is asked. */
+/**
+ * A plugin: an object with any of these functions. If several plugins do the same, Kradat uses the
+ * last one.
+ */
 export interface PdfPlugin {
-  /** For error messages */
+  /** The name of the plugin, for error messages */
   readonly name: string;
   /**
-   * Matches one letter of the writing system that `findWords` and `createShaper` are for,
-   * such as `/\p{Script=Thai}/u`. Without it, the plugin is for all letters.
+   * Matches one letter of the writing system that `findWords` and `createShaper` are for, such as
+   * `/\p{Script=Thai}/u`. Without it, the plugin is for all letters.
    */
   readonly script?: RegExp;
   /**
-   * Divide letters into words, for writing systems without spaces between them. A line can end
-   * after each. The text has no spaces and signs. Together the words have to be the text again.
+   * Split text into words, for writing systems without spaces between them. A line can break after
+   * each word. The text contains only letters, without spaces and punctuation. All words together
+   * must be the same as the text.
    */
   readonly findWords?: (text: string) => string[];
   /**
-   * Make what turns text into glyphs, for a font file in the format TTF or OTF. Called once for
-   * each font. Spaces, digits and signs go along with the letters before them. Without it, Kradat does that.
+   * Create a shaper, which turns text into glyphs, for a font file in the format TTF or OTF. Kradat
+   * calls this once for each font. Spaces, digits and punctuation are shaped together with the
+   * letters before them. Without it, Kradat shapes the text itself.
    */
   readonly createShaper?: (font: Uint8Array) => TextShaper;
-  /** Read images in a format that Kradat does not know. Without it, the plugin is not for images */
+  /**
+   * Reads images in a format that Kradat does not support. Without it, the plugin is not for images
+   */
   readonly imageDecoder?: ImageDecoder;
 }
 
@@ -100,13 +107,13 @@ export const pluginsOf = (given: readonly PdfPlugin[], reporter: Reporter): PdfP
   listFrom(given, "plugins", reporter).flatMap(plugin => {
     // Everything would go on without it, until an error says that a plugin is missing
     const missing = isPromise(plugin)
-      ? "put await before what makes it, such as harfbuzz()"
+      ? "write await before the function that makes it, as in await harfbuzz()"
       : typeof plugin === "function"
-        ? "call the function that makes it, such as thaiBreak()"
+        ? "call the function that makes it, as in thaiBreak()"
         : undefined;
 
     if (missing !== undefined) {
-      reportValue(reporter, `Not a plugin yet: ${missing}`, ". It is left out");
+      reportValue(reporter, `This is not a plugin yet: ${missing}`, ". Kradat leaves it out");
 
       return [];
     }
@@ -135,7 +142,7 @@ function decodeWith(name: string, decode: () => DecodedImage): DecodedImage {
   if (isPromise(image)) {
     throw new PdfError(
       "invalid-use",
-      `The decode() of the plugin ${name} cannot be async: it has to give the pixels at once`,
+      `The decode() of the plugin ${name} cannot be async. It has to return the pixels directly`,
     );
   }
 
@@ -144,14 +151,14 @@ function decodeWith(name: string, decode: () => DecodedImage): DecodedImage {
   if (!isSize(width) || !isSize(height) || rgba?.length === undefined) {
     throw new PdfError(
       "invalid-use",
-      `The plugin ${name} gave no image: it needs a width, a height and the rgba of its pixels`,
+      `The plugin ${name} returned no image. An image needs a width, a height and the rgba of its pixels`,
     );
   }
 
   if (rgba.length !== image.width * image.height * 4) {
     throw new PdfError(
       "invalid-use",
-      `The plugin ${name} gave ${rgba.length} bytes for an image of ` +
+      `The plugin ${name} returned ${rgba.length} bytes for an image of ` +
         `${width} × ${height} pixels`,
     );
   }
@@ -164,7 +171,7 @@ function listOf<T>(made: T[], name: string, of: string): T[] {
   if (!Array.isArray(made)) {
     throw new PdfError(
       "invalid-use",
-      `The plugin ${name} has to give a list of ${of}${isPromise(made) ? ", and cannot be async" : ""}`,
+      `The plugin ${name} has to return a list of ${of}${isPromise(made) ? ", and cannot be async" : ""}`,
     );
   }
 
@@ -197,7 +204,7 @@ export class PluginSet {
                 if (words.join("") !== text) {
                   throw new PdfError(
                     "invalid-use",
-                    `The plugin ${name} changed the text while finding its words`,
+                    `The plugin ${name} changed the text when it split it into words`,
                   );
                 }
 
@@ -224,7 +231,7 @@ export class PluginSet {
             if (typeof Object(shaper).shape !== "function") {
               throw new PdfError(
                 "invalid-use",
-                `The createShaper() of the plugin ${plugin.name} has to give an object with shape()${isPromise(shaper) ? ", and cannot be async" : ""}`,
+                `The createShaper() of the plugin ${plugin.name} has to return an object with shape()${isPromise(shaper) ? ", and cannot be async" : ""}`,
               );
             }
 
@@ -249,7 +256,7 @@ export class PluginSet {
       if (isPromise(canDecode)) {
         throw new PdfError(
           "invalid-use",
-          `The canDecode() of the plugin ${name} cannot be async: it has to say at once if it knows an image`,
+          `The canDecode() of the plugin ${name} cannot be async. It has to return true or false directly`,
         );
       }
 

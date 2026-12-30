@@ -57,7 +57,7 @@ function merge(...documents: PdfDocument[]): { pdf: PdfDocument; warnings: strin
     mergePdfs(documents, { mergeFields, onWarning: ({ message }) => warnings.push(message) }),
   );
 
-  return { pdf, warnings: warnings.filter(message => !message.includes("got other names")) };
+  return { pdf, warnings: warnings.filter(message => !message.includes("have new names")) };
 }
 
 /** What each place of a field shows */
@@ -124,7 +124,7 @@ describe("fields with the same name", () => {
       ["size (2)", 1],
     ]);
     expect(warnings).toEqual([
-      'The fields with the name "size" cannot be one, because they have different options',
+      'The fields with the name "size" cannot be merged, because they have different options',
     ]);
   });
 
@@ -164,10 +164,10 @@ describe("fields with the same name", () => {
     const plain = fields({});
     const all = fields({ label: "Name", required: true, readOnly: true }, PdfString.ofText("x"));
     const without =
-      'The field "a" stays as it was before the other one was merged into it, without';
+      'The field "a" was merged with another field of the same name, but does not have these settings of the other field:';
 
     expect(merge(plain(), all()).warnings).toEqual([
-      `${without} the label "Name", that it is required, that nobody can change it, what it goes back to when somebody empties the form`,
+      `${without} the label "Name", "required", "readOnly", the value that a reset of the form sets`,
     ]);
     expect(merge(fields({ label: "City" })(), fields({ label: "Name" })()).warnings).toEqual([
       `${without} the label "Name"`,
@@ -192,7 +192,7 @@ describe("fields with the same name", () => {
 
     expect(renamedFields).toEqual([{ from: "address.city", to: "address (2).city" }]);
     expect(warnings).toEqual([
-      'The fields with the name "address.city" cannot be one, because they have different values',
+      'The fields with the name "address.city" cannot be merged, because they have different values',
     ]);
     // Names that others are below are one as well, at every level. The others get the same name as
     // without the option, so that nothing gets into a group that did not have it
@@ -232,9 +232,9 @@ describe("fields with the same name", () => {
       addTextField(pdf, { name: "x", page, ...BOX }, more);
     const place = (page: PdfPage): PlacedField => ({ name: "x", page, ...BOX });
     const cases: Array<[why: string, ...Array<(pdf: PdfDocument, page: PdfPage) => unknown>]> = [
-      ["not of the same kind", text({}), (pdf, page) => addCheckbox(pdf, place(page))],
-      ["not of the same kind", text({}), text({ multiline: true })],
-      ["not of the same kind", text({ maxLength: 5 }), text({ maxLength: 6 })],
+      ["of different types", text({}), (pdf, page) => addCheckbox(pdf, place(page))],
+      ["of different types", text({}), text({ multiline: true })],
+      ["of different types", text({ maxLength: 5 }), text({ maxLength: 6 })],
       [
         "different options",
         (pdf, page) => addDropdown(pdf, { ...place(page), options }),
@@ -244,7 +244,7 @@ describe("fields with the same name", () => {
       ["scripts are different", script("sum of a"), script("sum of b")],
       ["different values", text({ value: "a" }), text({ value: "A" })],
       [
-        "for a signature",
+        "a signature field",
         (pdf, page) => addSignatureField(pdf, { name: "x", page }, BOX),
         (pdf, page) => addSignatureField(pdf, { name: "x", page }, BOX),
       ],
@@ -388,7 +388,7 @@ describe("buttons with the same name", () => {
     const other = (reset?: string, on?: string) =>
       group(["one", "two"], ["pickup", "post"], reset, on);
     const lost = [
-      'The field "x" stays as it was before the other one was merged into it, without what it goes back to when somebody empties the form',
+      'The field "x" was merged with another field of the same name, but does not have these settings of the other field: the value that a reset of the form sets',
     ];
 
     // Both are "post"
@@ -704,7 +704,7 @@ describe("files of other programs", () => {
 
     // What is below it can be one, but not the field itself
     expect(warnings).toEqual([
-      'The fields with the name "a" cannot be one, because one of them has others below it',
+      'The fields with the name "a" cannot be merged, because one of them has other fields below it',
     ]);
     expect(getFormValues(pdf)).toEqual({ a: "1", "a.x": "2", "a (2)": "1" });
     expect(getField(pdf, "a.x")?.places).toHaveLength(2);

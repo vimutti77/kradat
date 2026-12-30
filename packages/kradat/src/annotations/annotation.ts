@@ -13,63 +13,63 @@ import { innerBoxOf, lookOf } from "./shapes";
 import { type LinkTarget, targetIn } from "./target";
 
 /**
- * What an annotation is. The names are those of PDF files (ISO 32000-1, table 169). Damaged files can have others, which
- * TypeScript does not know
+ * The type of an annotation. The names are those of PDF files (ISO 32000-1, table 169). Damaged
+ * files can have other types, which TypeScript does not know
  */
 export type AnnotationType =
   /** A link */
   | "Link"
-  /** A note: a small sign that shows a text */
+  /** A note: an icon that shows a text */
   | "Text"
   /** A text box */
   | "FreeText"
-  /** Text that is marked */
+  /** Marked text */
   | MarkupStyle
   /** A stamp */
   | "Stamp"
   /** A line or an arrow */
   | "Line"
-  /** A rectangle, also one that is not square */
+  /** A rectangle, including those that are not square */
   | "Square"
-  /** An ellipse, also one that is not round */
+  /** An ellipse, including those that are not round */
   | "Circle"
-  /** An area with any number of corners */
+  /** A polygon: an area with any number of corners */
   | "Polygon"
   /** A line with corners */
   | "PolyLine"
-  /** What somebody wrote or drew by hand */
+  /** Lines that somebody wrote or drew by hand */
   | "Ink"
-  /** A sign for where text is to be added */
+  /** A mark for text to insert */
   | "Caret"
   /** A file that belongs to a place on the page */
   | "FileAttachment"
-  /** An area that is to be redacted */
+  /** An area to redact */
   | "Redact"
-  /** A text or a drawing that is printed at the same place whatever the size of the paper is */
+  /** A watermark, which is printed in the same place on every paper size */
   | "Watermark"
   /** A sound */
   | "Sound"
   /** A film */
   | "Movie"
-  /** An area where a film or something else is played */
+  /** An area that plays a film or other media */
   | "Screen"
-  /** A film, a sound or something else that people can use, in a newer way */
+  /** A film, a sound or other media, in a newer format */
   | "RichMedia"
-  /** Something with three dimensions */
+  /** A 3D object */
   | "3D"
-  /** What belongs to a view of that */
+  /** Data for a 3D view */
   | "Projection"
-  /** A sign for the people who print it, such as where to cut */
+  /** A printer's mark, such as where to cut */
   | "PrinterMark"
-  /** Where colors overlap in print, so that there are no gaps between them */
+  /** Overlapping colors in print, which avoid gaps between them (trapping) */
   | "TrapNet";
 
 /** Draws a text box with another text. Gives false if there are no letters for it */
 export type RedrawTextBox = (annotation: PdfAnnotation, text: string) => void;
 
 /**
- * Something on top of a page that is not a part of it, such as a link or a comment. Get them with
- * `getAnnotations()`.
+ * Something on top of a page that is not part of its content, such as a link or a comment. Get the
+ * annotations of a page with `getAnnotations()`.
  */
 export class PdfAnnotation<T extends AnnotationType = AnnotationType> {
   /** @internal For a text box that was just added, which still knows its fonts */
@@ -77,25 +77,25 @@ export class PdfAnnotation<T extends AnnotationType = AnnotationType> {
 
   /** @internal */
   constructor(
-    /** The page that it is on */
+    /** The page of the annotation */
     readonly page: PdfPage,
-    /** The object of the annotation, for what the functions do not cover */
+    /** The raw object of the annotation, for everything that the functions do not cover */
     readonly dict: PdfDict,
   ) {}
 
-  /** The reference to its object, if it has one of its own. */
+  /** The reference to the raw object, if it has one */
   get ref(): PdfRef | undefined {
     return this.page.context.objects.refOf(this.dict);
   }
 
-  /** What it is, such as `Link` or `Highlight`. */
+  /** The type, such as `Link` or `Highlight` */
   get type(): T {
     return (this.dict.name("Subtype") ?? "") as T;
   }
 
   /**
-   * Where it is on the page. For a rectangle or an ellipse, that is what it was drawn around: half of its line is
-   * outside of it
+   * The position on the page. For a rectangle or an ellipse, this is the box that it was drawn
+   * with, so half of its line is outside
    */
   get box(): Readonly<Box> {
     const { dict } = this;
@@ -110,8 +110,9 @@ export class PdfAnnotation<T extends AnnotationType = AnnotationType> {
   }
 
   /**
-   * The parts of the page that it is about, with one for each line of marked text. If the file does not
-   * say them, it is the `box`. So functions such as `extractTextIn()` and `redact()` take it as an area.
+   * The marked areas of the page, one for each line of text. If the file does not have them, this
+   * is the `box`. So you can pass an annotation as an area to functions such as `extractTextIn()`
+   * and `redact()`.
    */
   get quads(): readonly Quad[] {
     const { inverse } = this.page.matrix;
@@ -128,29 +129,29 @@ export class PdfAnnotation<T extends AnnotationType = AnnotationType> {
     return quads.length > 0 ? quads : [...quadsOf(this.box)];
   }
 
-  /** The text of a comment, or a description of anything else. */
+  /** The text of a comment, or a description of any other annotation */
   get contents(): string | undefined {
     return this.dict.text("Contents");
   }
 
-  /** Who wrote it. */
+  /** The author */
   get author(): string | undefined {
     return this.dict.text("T");
   }
 
-  /** When it was made, if the file says so. */
+  /** The date when it was created, if the file has it */
   get created(): Date | undefined {
     return parseDate(this.dict.text("CreationDate"));
   }
 
-  /** When it was changed for the last time, if the file says so. */
+  /** The date of the last change, if the file has it */
   get modified(): Date | undefined {
     return parseDate(this.dict.text("M"));
   }
 
   /**
-   * The color of a sign or a mark, or of the text in a text box, if the file says one. Lines and shapes have a
-   * `stroke` and a `fill`
+   * The color of an icon or a mark, or of the text in a text box, if the file has one. Lines and
+   * shapes have a `stroke` and a `fill` instead
    */
   get color(): Color | undefined {
     if (this.type === "FreeText") {
@@ -160,12 +161,18 @@ export class PdfAnnotation<T extends AnnotationType = AnnotationType> {
     return SHAPES.has(this.type) ? undefined : colorFrom(this.dict.numbers("C"));
   }
 
-  /** The color of a line, or of the line around a shape. Undefined for others, and if there is none. */
+  /**
+   * The color of a line, or of the line around a shape. Undefined if there is none, and for other
+   * annotations.
+   */
   get stroke(): Color | undefined {
     return SHAPES.has(this.type) ? colorFrom(this.dict.numbers("C")) : undefined;
   }
 
-  /** The color of the area of a shape or a text box, or inside of the ends of a line, if there is one. */
+  /**
+   * The color of the area of a shape or a text box, or inside the ends of a line. Undefined if
+   * there is none.
+   */
   get fill(): Color | undefined {
     return SHAPES.has(this.type)
       ? colorFrom(this.dict.numbers("IC"))
@@ -174,24 +181,27 @@ export class PdfAnnotation<T extends AnnotationType = AnnotationType> {
         : undefined;
   }
 
-  /** Whether viewers show it. */
+  /** Whether viewers show it */
   get visible(): boolean {
     return ((this.dict.number("F") ?? 0) & (HIDDEN | NO_VIEW)) === 0;
   }
 
-  /** The comment that this one is an answer to. */
+  /** The comment that this reply belongs to */
   get replyTo(): AnyAnnotation | undefined {
     const dict = answeredBy(this.dict);
 
     return dict && annotationOf(this.page, dict);
   }
 
-  /** The answers to this comment, but not the answers to those. */
+  /** The replies to this comment, without the replies to those */
   get replies(): readonly AnyAnnotation[] {
     return annotationsWhere(this.page, dict => answeredBy(dict) === this.dict);
   }
 
-  /** The file, if it has one, as `addFileAnnotation()` adds them. It is not among those of `getAttachments()`. */
+  /**
+   * The file of an annotation from `addFileAnnotation()`. `getAttachments()` does not return this
+   * file.
+   */
   get file(): PdfAttachment | undefined {
     const file = this.type === "FileAttachment" ? this.dict.dict("FS") : undefined;
 
@@ -199,8 +209,8 @@ export class PdfAnnotation<T extends AnnotationType = AnnotationType> {
   }
 
   /**
-   * Where it leads to, if it is a link: a `page` with the rest of a place, or a `url`. Undefined for something else, such as
-   * another PDF file, which is in `dict`.
+   * What a link opens: a place with its `page`, or a `url`. Undefined if the link does something else, such as opening another
+   * PDF file. The action is then in `dict`.
    */
   get target(): Readonly<LinkTarget> | undefined {
     return this.type === "Link" ? targetIn(this.dict, this.page.context) : undefined;
@@ -217,13 +227,13 @@ const SHAPES: ReadonlySet<string> = new Set([
   ...["Line", "Square", "Circle", "Polygon", "PolyLine", "Ink"],
 ]);
 
-/** An area that leads to another place when someone clicks on it. */
+/** A link: an area that opens another place when people click on it. */
 export class PdfLink extends PdfAnnotation<"Link"> {}
 
-/** Text that is highlighted, underlined or crossed out. */
+/** Text that is highlighted, underlined or crossed out */
 export class PdfTextMarkup extends PdfAnnotation<MarkupStyle> {}
 
-/** An annotation of any kind. Its `type` tells which one it is. */
+/** An annotation of any type. Its `type` tells you which one. */
 export type AnyAnnotation =
   PdfLink | PdfTextMarkup | PdfAnnotation<Exclude<AnnotationType, "Link" | MarkupStyle>>;
 
@@ -297,14 +307,17 @@ const orNothing = <T>(items: T[]): T[] | undefined => (items.length > 0 ? items 
 const answeredBy = (dict: PdfDict): PdfDict | undefined =>
   dict.name("RT") === "Group" ? undefined : dict.dict("IRT");
 
-/** Links and comments on a page. Form fields are not among them: get them with `getFields()`. */
+/**
+ * Get the links and comments of a page. Form fields are not included: get them with `getFields()`.
+ */
 export const getAnnotations = (page: PdfPage): AnyAnnotation[] =>
   annotationsWhere(page, () => true);
 
 /**
- * Remove an annotation from its page, with the answers to it. Nothing happens if it is not there anymore.
+ * Remove an annotation from its page, together with its replies. Nothing happens if it is not on
+ * the page anymore.
  *
- * @param annotation One of this page, such as from `getAnnotations()`
+ * @param annotation An annotation of this page, such as from `getAnnotations()`
  */
 export function removeAnnotation(page: PdfPage, annotation: PdfAnnotation): void {
   if (isOnPage(page, annotation)) {

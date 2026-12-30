@@ -106,7 +106,11 @@ export function* placeRows(
     const row = isRow(source) ? source : [source];
 
     if (row !== source) {
-      reportValue(reporter, "A row of a table is a list of cells", ". It is one cell instead");
+      reportValue(
+        reporter,
+        "A row of a table has to be a list of cells",
+        ". Kradat uses it as one cell",
+      );
     }
 
     const placed: PlacedCell[] = [];
@@ -159,7 +163,7 @@ function spanOf(span: number | undefined, what: string, reporter: Reporter): num
     return span ?? 1;
   }
 
-  reportValue(reporter, `A cell cannot take ${span} ${what}`, ". It takes 1 instead");
+  reportValue(reporter, `A cell cannot span ${span} ${what}`, ". Kradat uses 1 instead");
 
   return 1;
 }
@@ -193,9 +197,9 @@ function textOf(text: unknown, reporter: Reporter): TextContent {
   const written = writtenAs(text);
 
   if (written === undefined) {
-    const what = typeof text === "number" ? `say ${text}` : `be ${whatIs(text)}`;
+    const what = typeof text === "number" ? text : whatIs(text);
 
-    reportValue(reporter, `A cell of a table cannot ${what}`, ". It is empty");
+    reportValue(reporter, `A cell of a table cannot be ${what}`, ". The cell is empty");
 
     return "";
   }
@@ -203,8 +207,8 @@ function textOf(text: unknown, reporter: Reporter): TextContent {
   if (typeof text !== "number" && typeof text !== "bigint") {
     reportValue(
       reporter,
-      `A cell of a table has a text or a number, not ${written}`,
-      ". It is written like that",
+      `A cell of a table needs a text or a number, and not ${written}`,
+      ". Kradat writes it as a text",
     );
   }
 
@@ -355,7 +359,7 @@ export class Cells {
       reportValue(
         reporter,
         `The width of a table has to be more than 0, not ${width}`,
-        ". It is as wide as its cells need",
+        ". Kradat makes it as wide as its cells need",
       );
     }
 
@@ -393,7 +397,7 @@ export class Cells {
       reportValue(
         reporter,
         `A table with these columns has to be at least ${Math.ceil(sum(letters))} wide, not ${width}`,
-        ". It is wider than it should be",
+        ". Kradat makes the table wider",
       );
     } else {
       this.warnOfSpace(sum(letters), room);
@@ -404,7 +408,7 @@ export class Cells {
 
   /** Tell that a part of the table cannot be seen, because the widths that somebody wants need more space. */
   private warnOfSpace(width: number, room: number): void {
-    const message = `The table is ${Math.ceil(width)} wide, and there are only ${Math.floor(room)} to the right side of the page`;
+    const message = `The table is ${Math.ceil(width)} wide, but there is only space for ${Math.floor(room)} up to the right side of the page`;
 
     this.canvas.context.warn(new PdfError("invalid-use", message), [message]);
   }
@@ -471,7 +475,7 @@ export class Cells {
     reportValue(
       this.reporter,
       `A column of a table cannot be ${width} wide${isNarrow ? " with its padding" : ""}`,
-      isNarrow ? `. It is ${least} wide instead` : ". It is as wide as its cells need",
+      isNarrow ? `. Kradat uses ${least} instead` : ". Kradat makes it as wide as its cells need",
     );
 
     return isNarrow ? least : undefined;
@@ -485,7 +489,7 @@ export class Cells {
     reportValue(
       this.reporter,
       `The padding of a table cannot be ${padding}`,
-      `. It is ${usual} instead`,
+      `. Kradat uses ${usual} instead`,
     );
 
     return usual;
@@ -550,7 +554,11 @@ export class Cells {
       return valid;
     }
 
-    reportValue(reporter, `A row of a table cannot be ${minHeight} high`, ". It is as without it");
+    reportValue(
+      reporter,
+      `The minHeight of a table row cannot be ${minHeight}`,
+      ". Kradat ignores it",
+    );
 
     return { ...valid, minHeight: undefined };
   }

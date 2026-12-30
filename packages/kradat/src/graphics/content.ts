@@ -10,7 +10,7 @@ import type { Matrix } from "./matrix";
 /** Something has no place, usually because of a calculation with something undefined. */
 export class PlaceError extends PdfError {
   constructor(value: number) {
-    super("invalid-use", `Not a position or size: ${value}`);
+    super("invalid-use", `A position or a size cannot be ${value}`);
   }
 }
 
@@ -132,7 +132,7 @@ export class ContentWriter {
   /** Add a value, as an operand of the operator that comes next. */
   value(value: PdfValue): this {
     serialize(this.buffer, value, () => {
-      throw new TypeError("Content cannot refer to objects");
+      throw new TypeError("Page content cannot contain references to objects");
     });
     this.buffer.push(0x20);
 
@@ -185,14 +185,14 @@ const plain = (text: string): string => (text.includes("e") ? "0" : text);
 
 /** Parameters that only a dictionary can set (8.4.5). */
 export interface DrawingState {
-  /** 0 for invisible to 1 */
+  /** The opacity, from 0 for invisible to 1 for solid */
   opacity?: number;
   blend?: BlendMode;
   /** A group whose brightness says how much can be seen (11.6.5.3) */
   mask?: PdfRef;
 }
 
-/** How colors mix with what is behind them (ISO 32000-1, tables 136 and 137) */
+/** How colors mix with the colors behind them (ISO 32000-1, tables 136 and 137) */
 export type BlendMode =
   | "Normal"
   | "Multiply"

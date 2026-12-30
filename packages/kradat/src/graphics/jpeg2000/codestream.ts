@@ -290,12 +290,12 @@ function closeTile(index: number, open: OpenTile, main: Settings, size: ImageSiz
   const progressions = settings.progressions.length > 0 ? settings.progressions : main.progressions;
 
   if (!tile) {
-    throw damaged("it does not tell how it is coded");
+    throw damaged("its coding style is missing");
   }
 
   const need = <T>(value: T | undefined): T => {
     if (value === undefined) {
-      throw damaged("it does not tell how it is coded");
+      throw damaged("its coding style is missing");
     }
 
     return value;
@@ -373,7 +373,7 @@ function readSize(reader: ByteReader, maxPixels: number | undefined): ImageSize 
     tilesTop + tileHeight <= top ||
     components.some(({ bits, across, down }) => across === 0 || down === 0 || bits > 38)
   ) {
-    throw damaged("its size is not possible");
+    throw damaged("its size is invalid");
   }
 
   const [width, height] = [right - left, bottom - top];
@@ -411,7 +411,7 @@ function readHeader(reader: ByteReader, settings: Settings, headers: OpenTile["h
     }
 
     if (marker < 0xff00) {
-      throw damaged("a header has something else than markers");
+      throw damaged("a header contains data without a marker");
     }
 
     const part = segment(reader);
@@ -487,12 +487,12 @@ function readStyle(part: ByteReader, hasPrecincts: boolean): ComponentStyle {
   };
 
   if (style.levels > 32 || style.blockWidth + style.blockHeight > 12) {
-    throw damaged("its parts have a size that is not possible");
+    throw damaged("the size of its parts is invalid");
   }
 
   // The other kind of coding is in part 15 of the standard
   if (style.blockStyle & 0x40) {
-    throw unsupported("the coding for a high throughput");
+    throw unsupported("high-throughput coding");
   }
 
   if (hasPrecincts) {
@@ -509,7 +509,7 @@ function readStyle(part: ByteReader, hasPrecincts: boolean): ComponentStyle {
 
   // All but the smallest size have parts of half the size
   if (style.precincts.some(({ width, height }, i) => i > 0 && (width === 0 || height === 0))) {
-    throw damaged("its parts have a size that is not possible");
+    throw damaged("the size of its parts is invalid");
   }
 
   return style;
@@ -521,7 +521,7 @@ function readQuantization(part: ByteReader): Quantization {
   const steps: Quantization["steps"] = [];
 
   if (!kind) {
-    throw damaged("it does not tell how exact its numbers are");
+    throw damaged("its quantization is missing");
   }
 
   while (part.left >= (kind === "none" ? 1 : 2)) {
@@ -535,7 +535,7 @@ function readQuantization(part: ByteReader): Quantization {
   }
 
   if (steps.length === 0) {
-    throw damaged("it does not tell how exact its numbers are");
+    throw damaged("its quantization is missing");
   }
 
   return { kind, guardBits: flags >> 5, steps };

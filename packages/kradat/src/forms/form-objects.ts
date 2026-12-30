@@ -494,7 +494,7 @@ export function keepPlaces(
   }
 
   if (isGone("V")) {
-    const message = `The field "${name}" has no value anymore, because the button that was chosen is gone`;
+    const message = `The field "${name}" no longer has a value, because the chosen button was removed`;
 
     field.set("V", PdfName.of("Off"));
     context.warn(new PdfError("invalid-use", message), [message]);

@@ -15,7 +15,7 @@ export class WorkLimit {
     this.left -= amount;
 
     if (this.left < 0) {
-      throw damaged("it has more to read than a font can have");
+      throw damaged("it contains more data than a font can have");
     }
   }
 }

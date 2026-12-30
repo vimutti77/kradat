@@ -5,17 +5,20 @@ import { firstIndex } from "../syntax/name-tree";
 import { visitNumberTree, writeNumberTree } from "../syntax/number-tree";
 import { PdfDict, PdfName, PdfString, toDict } from "../syntax/values";
 
-/** The same names as for the numbers of lists. After "z" comes "aa" here, and then "bb". */
+/**
+ * The style of page numbers, with the same names as for numbered lists. After "z", the letters
+ * continue with "aa" and "bb".
+ */
 export type PageLabelStyle =
   "Decimal" | "LowerRoman" | "UpperRoman" | "LowerAlpha" | "UpperAlpha" | "None";
 
-/** How pages are numbered, from one of them until the next one that has another way. */
+/** The page numbers from one page up to the next page label */
 export interface PageLabels {
-  /** The first of the pages, counted from 0 */
+  /** The index of the first page with this label. The first page of the document is 0 */
   from: number;
-  /** How the numbers are written. Defaults to `Decimal` */
+  /** The style of the numbers. Defaults to `Decimal` */
   style?: PageLabelStyle;
-  /** A text in front of each number, such as `A-`. Without it, there is none */
+  /** A text before each number, such as `A-`. Without it, there is none */
   prefix?: string;
   /** The number of the first page. Defaults to 1 */
   start?: number;

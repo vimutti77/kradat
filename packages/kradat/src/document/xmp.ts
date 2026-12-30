@@ -41,20 +41,23 @@ export interface XmpProperty {
   namespace?: string;
 }
 
-/** What a property says: a text, or a list of them, such as all authors of a document. */
+/** The value of a property: a string, or a list of strings, such as all authors of a document. */
 export type XmpValue = string | readonly string[];
 
 /** Properties that are not a part of XMP, but of a standard such as Factur-X. */
 export interface PropertySet {
-  /** What tells them apart from others, such as `urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#` */
+  /**
+   * The namespace, which identifies the standard, such as
+   * `urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#`
+   */
   namespace: string;
-  /** A short name for the namespace. The standard says which one, such as `fx` */
+  /** A short name for the namespace, which the standard defines, such as `fx` */
   prefix: string;
-  /** What they are for. PDF/A asks for it */
+  /** What the properties are for. PDF/A requires this */
   description: string;
   /**
-   * The properties by their names, such as `{ DocumentType: "INVOICE" }`. Each is a text, or a list of texts. What is
-   * `undefined` stays as it is, and `null` takes it away
+   * The properties by their names, such as `{ DocumentType: "INVOICE" }`. Each is a string, or a
+   * list of strings. Properties that are `undefined` stay as they are, and `null` removes one
    */
   values: Readonly<Record<string, XmpValue | null | undefined>>;
 }

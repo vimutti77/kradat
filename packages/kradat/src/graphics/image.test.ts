@@ -434,7 +434,7 @@ describe("PdfImage", () => {
 
     expect(pixels).toEqual([1, 2, 3, 4, 5, 6]);
     expect(mask).toEqual([0, 255]);
-    expect(() => imageFrom(Uint8Array.of(8), plugins)).toThrow("no plugin knows it");
+    expect(() => imageFrom(Uint8Array.of(8), plugins)).toThrow("no plugin can read it");
   });
 
   it("is the same one for the same bytes", () => {

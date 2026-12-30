@@ -71,8 +71,8 @@ describe("Paths", () => {
 
   it("say where they are wrong", () => {
     expect(() => svg("M0 0 L5")).toThrow("position 7");
-    expect(() => svg("L5 5")).toThrow("Not a path");
-    expect(() => svg("M0 0 X1")).toThrow("Not a path");
+    expect(() => svg("L5 5")).toThrow("This is not a valid SVG path");
+    expect(() => svg("M0 0 X1")).toThrow("This is not a valid SVG path");
     expect(svg("")).toEqual([""]);
   });
 
@@ -84,7 +84,7 @@ describe("Paths", () => {
         steps.push([name, ...numbers].join(" "));
     const out = { move: add("m"), line: add("l"), curve: add("c"), close: add("h") };
 
-    expect(() => readPath("M1 2 l3 4 Z L5", out)).toThrow("Not a path");
+    expect(() => readPath("M1 2 l3 4 Z L5", out)).toThrow("This is not a valid SVG path");
     expect(steps).toEqual(["m 1 2", "l 4 6", "h"]);
   });
 
@@ -117,6 +117,6 @@ describe("Paths", () => {
   });
 
   it("do not take numbers that are none", () => {
-    expect(() => draw(path => path.move(Number.NaN, 0))).toThrow("Not a position");
+    expect(() => draw(path => path.move(Number.NaN, 0))).toThrow("A position or a size cannot be");
   });
 });

@@ -106,9 +106,13 @@ export function drawLabel(
   }
 
   if (size * scale < MIN_SIZE) {
-    const message = `There is only space for ${JSON.stringify(text)} in a size of ${(size * scale).toFixed(1)}`;
+    const message = `The text ${JSON.stringify(text)} only fits on the area with a font size of ${(size * scale).toFixed(1)}`;
 
-    page.context.warn(new PdfError("invalid-use", message), [text], ". It can be hard to read");
+    page.context.warn(
+      new PdfError("invalid-use", message),
+      [text],
+      ". The text can be hard to read",
+    );
   }
 
   // As much space at the side as above and below, but not more than there is

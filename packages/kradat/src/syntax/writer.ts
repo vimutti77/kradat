@@ -94,7 +94,7 @@ export function writeUpdate(store: ObjectStore): WrittenFile {
     throw new PdfError(
       "invalid-use",
       source
-        ? "The file is damaged, so an update of it would be too. Save the whole document instead"
+        ? "The file is damaged, so Kradat cannot add an update to it. Save the whole document instead"
         : "A new document has no file to add an update to",
     );
   }
@@ -439,7 +439,7 @@ class FileWriter {
     if (ref.document !== this.store) {
       throw new PdfError(
         "foreign-object",
-        `${ref.toString()} belongs to another document. Copy it to this one first`,
+        `${ref.toString()} belongs to another document. Copy it to this document first`,
       );
     }
 

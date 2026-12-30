@@ -6,16 +6,16 @@
 A PDF library for TypeScript: read, edit, create, fill in, sign and protect documents. The same code runs
 in Bun, Node.js and browsers.
 
-- **Works with files as they are.** Find text and get its position, fill in forms, add comments, merge
-  documents. Damaged files open, as they do in other viewers.
-- **Positions are simple.** They count from the top left corner of what people see, also on
-  cropped and rotated pages.
-- **Text in many languages.** Accents and vowel signs are where the font wants them. Lines end where
-  readers expect it, also in Chinese, Japanese and Thai, which have no spaces between words. Hebrew and Arabic
-  go from right to left. Arabic, Khmer and the scripts of India take
-  [a plugin](https://vimutti77.github.io/kradat/guides/drawing.html#languages).
-- **Tree-shakeable, and no dependencies.** `npm install kradat` gets one package with everything, also signatures, PDF/A
-  and SVG files. Your app loads only the functions that it uses.
+- **Edits existing files.** Find text and its position, fill in forms, add comments and merge documents. Damaged files
+  open too, as they do in PDF viewers.
+- **Simple coordinates.** Positions start at the top left corner of the page as people see it, even if the page is
+  cropped or rotated.
+- **Text in many languages.** Accents and vowel signs are where the font wants them. Lines break where readers expect
+  it, even in Chinese, Japanese and Thai, which have no spaces between words. Hebrew and Arabic run from right to left.
+  Arabic, Khmer and the scripts of India need [a
+  plugin](https://vimutti77.github.io/kradat/guides/drawing.html#languages).
+- **Tree-shakeable, with no dependencies.** One package includes everything, even signatures, PDF/A and SVG files. Your
+  app loads only the functions that it uses.
 
 ## Install
 
@@ -23,16 +23,18 @@ in Bun, Node.js and browsers.
 npm install kradat
 ```
 
-It needs Bun, Node.js 22 or a browser from the middle of 2023, or later ones. A version of Node.js works for as long as
-[Node.js itself supports it](https://nodejs.org/en/about/previous-releases). The types are for TypeScript 5.7 or later.
-Until version 1.0, the API can still change. The [roadmap](https://vimutti77.github.io/kradat/roadmap.html) says what
+Kradat runs in Bun, in Node.js 22 or later, and in browsers released since the middle of 2023. It supports each version
+of Node.js for as long as [Node.js itself does](https://nodejs.org/en/about/previous-releases). The types need
+TypeScript 5.7 or later.
+
+The API can still change before version 1.0. The [roadmap](https://vimutti77.github.io/kradat/roadmap.html) says what
 comes next.
 
 ## Examples
 
-Kradat takes the bytes of a file and gives bytes back.
-[Where they come from](https://vimutti77.github.io/kradat/guides/documents.html#open-and-save) is up to you.
-[On the web site](https://vimutti77.github.io/kradat/#examples), you can change and run the examples.
+Kradat takes the bytes of a file and returns bytes. You [read and write the
+files](https://vimutti77.github.io/kradat/guides/documents.html#open-and-save) yourself. On [the
+website](https://vimutti77.github.io/kradat/#examples), you can edit and run these examples.
 
 ### Create a document
 
@@ -55,15 +57,15 @@ k.drawText(
 const bytes = k.savePdf(pdf);
 ```
 
-Your editor suggests all functions after `k.`. `import { drawText } from "kradat"` works as well.
+Type `k.`, and your editor lists all functions. Named imports such as `import { drawText } from "kradat"` work as well.
 
-For other letters than Latin ones,
-[load a font](https://vimutti77.github.io/kradat/guides/drawing.html#font-files). A longer example is
-[an invoice with a table](https://vimutti77.github.io/kradat/guides/drawing.html#example-an-invoice-with-a-table):
+For text that is not in Latin letters, [load a font](https://vimutti77.github.io/kradat/guides/drawing.html#font-files).
+A longer example is [an invoice with a
+table](https://vimutti77.github.io/kradat/guides/drawing.html#example-an-invoice-with-a-table):
 
 <img src="docs/images/invoice.png" width="833" alt="An invoice with a logo, a table and a total">
 
-### Change a file, such as to add page numbers
+### Add page numbers to a file
 
 ```ts try=file
 const pdf = k.loadPdf(file);
@@ -107,10 +109,11 @@ for (const page of k.loadPdf(file).pages) {
 
 ## What it cannot do
 
-- **Make a PDF of a web page.** You say where each text and picture goes. For HTML, print it with a browser.
-- **Show pages, or turn them into pictures.** That takes a viewer.
-  [This is how with PDF.js](https://vimutti77.github.io/kradat/guides/documents.html#show-it-on-a-web-page).
-- **Read scans.** Text in a picture needs text recognition.
+- **Turn a web page into a PDF.** With Kradat, you say where each text and picture goes. To convert HTML, print it with
+  a browser.
+- **Show pages, or turn them into pictures.** Use a viewer for that, [such as
+  PDF.js](https://vimutti77.github.io/kradat/guides/documents.html#show-it-on-a-web-page).
+- **Read scans.** Text in a picture needs text recognition (OCR).
 
 ## Other libraries
 
@@ -145,10 +148,12 @@ it, or only through its low-level objects.
 | Dependencies                       | 0       | 12               | 4                  | 5                         | 11                 | 22             |
 
 Compared in December 2026, with LibPDF 0.5.4, pdf-lib 1.17.1, @cantoo/pdf-lib 2.11.1, PDFKit 0.21.0 and jsPDF 4.2.1.
-Redaction removes the content from the file, and does not only cover it. The dependencies are all packages
-that npm installs besides. Font files take one more with the two pdf-libs, and Arabic takes `@kradat/plugin-harfbuzz`
-with Kradat.
-Is something wrong or out of date? [Tell us](https://github.com/vimutti77/kradat/issues).
+
+- **Redaction** means that the content is removed from the file, and not only covered.
+- **Dependencies** are all other packages that npm installs with the library. For font files, the two pdf-libs need one
+  more. For Arabic, Kradat needs `@kradat/plugin-harfbuzz`.
+
+If something is wrong or out of date, [tell us](https://github.com/vimutti77/kradat/issues).
 
 [libpdf]: https://github.com/LibPDF-js/core
 [pdf-lib]: https://github.com/Hopding/pdf-lib
@@ -160,7 +165,7 @@ Is something wrong or out of date? [Tell us](https://github.com/vimutti77/kradat
 
 **[Get started](https://vimutti77.github.io/kradat/get-started.html)**: make your first document, step by step
 
-**[API](https://vimutti77.github.io/kradat/api/)**: everything that there is, on one page
+**[API](https://vimutti77.github.io/kradat/api/)**: all functions on one page
 
 Guides:
 
@@ -175,11 +180,11 @@ Guides:
 
 ### Packages
 
-| Package                                                             | What it is for                |
-| ------------------------------------------------------------------- | ----------------------------- |
-| `kradat`                                                            | Everything but the two below  |
-| [`@kradat/plugin-harfbuzz`](packages/plugin-harfbuzz/README.md)     | Arabic, Khmer, Hindi and more |
-| [`@kradat/plugin-thai-break`](packages/plugin-thai-break/README.md) | Better line endings in Thai   |
+| Package                                                             | What it is for                  |
+| ------------------------------------------------------------------- | ------------------------------- |
+| `kradat`                                                            | Everything except the two below |
+| [`@kradat/plugin-harfbuzz`](packages/plugin-harfbuzz/README.md)     | Arabic, Khmer, Hindi and more   |
+| [`@kradat/plugin-thai-break`](packages/plugin-thai-break/README.md) | Better line breaks in Thai text |
 
 To work on Kradat itself, see [CONTRIBUTING.md](CONTRIBUTING.md) and the [roadmap](docs/roadmap.md).
 
@@ -188,5 +193,4 @@ To work on Kradat itself, see [CONTRIBUTING.md](CONTRIBUTING.md) and the [roadma
 
 ## License
 
-[Apache-2.0](LICENSE.md). Kradat contains data of others, which is listed in
-[NOTICE](packages/kradat/NOTICE).
+[Apache-2.0](LICENSE.md). Kradat contains data from third parties, which is listed in [NOTICE](packages/kradat/NOTICE).

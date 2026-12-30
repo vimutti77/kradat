@@ -15,7 +15,7 @@ import { type Box, intersect, Matrix, type Point } from "./matrix";
 import type { DrawingKind, PdfTag, TaggedOptions } from "./tags";
 import { opacityOf } from "./values";
 
-export const LEFT_OUT = ". The drawing is left out";
+export const LEFT_OUT = ". Kradat leaves the drawing out";
 
 const NOWHERE: Box = { x: 0, y: 0, width: 0, height: 0 };
 
@@ -146,8 +146,8 @@ export function runDraw<T extends Canvas>(canvas: T, draw: (canvas: T) => void):
   if (typeof Object(result).then === "function") {
     reportValue(
       canvas.context,
-      "What draws cannot be async: load everything first, and then draw",
-      ". What it draws after waiting is not in its place",
+      "A function that draws cannot be async. Load everything first, and then draw",
+      ". What it draws after waiting is in the wrong place",
     );
   }
 }
@@ -299,7 +299,7 @@ export function seenArea(canvas: Canvas): Box {
 
 export function checkObject({ context }: Pick<Canvas, "context">, ref: PdfRef): void {
   if (ref.document !== context.objects) {
-    throw new PdfError("foreign-object", "This belongs to another document");
+    throw new PdfError("foreign-object", "The page, image or stamp belongs to another document");
   }
 }
 

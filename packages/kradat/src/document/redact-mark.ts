@@ -24,13 +24,13 @@ export function optionsForMark(
 
   if (drawing && options.fill === undefined && options.text === undefined) {
     tell(
-      "A mark has a drawing to cover its area with, which redact() does not use",
-      ". It uses the color and the text of the mark, and black if there is no color",
+      "A mark has its own drawing for the area, which redact() does not use",
+      ". Kradat uses the color and the text of the mark, or black if there is no color",
     );
   }
 
   if (own && text === own && dict.get("Repeat") === true) {
-    tell("The text of a mark is meant to fill its area again and again", ". It is there once");
+    tell("The text of a mark should repeat until it fills the area", ". Kradat writes it once");
   }
 
   const form = context.objects.trailer.dict("Root")?.dict("AcroForm");

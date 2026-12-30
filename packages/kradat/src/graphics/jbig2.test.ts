@@ -570,7 +570,7 @@ describe("Segments of JBIG2 pictures", () => {
     };
 
     expect(messageOf(width * height, true)).toBe("none");
-    expect(messageOf(width * height)).toContain("A larger `maxPixels` allows more");
+    expect(messageOf(width * height)).toContain("To allow more, use a larger `maxPixels`");
     // These would not get better with it
     expect(messageOf(64)).not.toContain("maxPixels");
     expect(messageOf(width * height, true, width * 9)).not.toContain("maxPixels");

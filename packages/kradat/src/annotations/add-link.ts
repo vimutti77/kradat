@@ -9,26 +9,30 @@ import { addAnnotation, assign, quadPoints } from "./add-annotation";
 import { PdfLink } from "./annotation";
 import { type LinkTarget, prepareTarget, urlOf } from "./target";
 
-/** What a link is made of. */
+/** The area of a link, and what it opens */
 export interface LinkOnPage {
-  /** A box, or what `findText()` gives, to make a link of text */
+  /** A box, or a match of `findText()` to turn text into a link */
   area: Area;
   /** A web address as `{ url }`, or a place in the document, such as `{ page }` */
   target: LinkTarget;
 }
 
 export interface AddLinkOptions {
-  /** Where it leads to, in words. Defaults to the web address in documents with tags, and to nothing in others */
+  /**
+   * A description of what the link opens. Defaults to the web address in documents with tags, and
+   * to nothing in others
+   */
   contents?: string;
   /**
-   * The tag of the text of the link, or the one to put the link in, for screen readers. Without it, it comes behind
-   * everything that is in `pdf.tags` by then. Only documents with tags have that
+   * The tag for screen readers: the tag of the link's text, or the tag that the link belongs to.
+   * Only documents with tags have this option. Without it, screen readers read the link after
+   * everything that is already in `pdf.tags`
    */
   tag?: PdfTag;
 }
 
 /**
- * Let an area of a page lead to a web address, or to a place in the document.
+ * Turn an area of a page into a link to a web address, or to a place in the document.
  *
  * @example
  * k.addLink(page, { area: match, target: { url: "https://example.com" } });

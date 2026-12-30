@@ -3,14 +3,17 @@ import { optionsOf } from "../syntax/options";
 import type { Canvas } from "./canvas";
 
 export interface ReportOptions {
-  /** What the warning says besides, about how it went on, such as ". It is left out". Without it, that is nothing */
+  /**
+   * A text for the end of the warning, which says what happened instead, such as ". It is left
+   * out". Without it, there is none
+   */
   outcome?: string;
 }
 
 /**
- * Tell about something that cannot be drawn as it should be, for packages that draw. This throws
- * the error during development, and otherwise is a warning. If the caller has `onError`, that
- * decides instead.
+ * Report something that cannot be drawn correctly, for packages that draw. This throws the error
+ * during development, and gives a warning otherwise. If the caller has `onError`, that decides
+ * instead.
  *
  * @param error What is wrong
  */
@@ -21,8 +24,8 @@ export function reportError(canvas: Canvas, error: PdfError, options: ReportOpti
 }
 
 /**
- * The same as `reportError()` for what is no mistake, but can look a little different: a warning
- * during development too, and never an error. It goes to `onWarning`, or to the console.
+ * Report something that is not a mistake, but can look a little different, for packages that draw.
+ * This is always a warning, also during development. It goes to `onWarning`, or to the console.
  *
  * @param error What is different
  */

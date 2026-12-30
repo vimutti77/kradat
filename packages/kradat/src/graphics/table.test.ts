@@ -302,8 +302,8 @@ describe("a table without a width", () => {
         .columns[1].width,
     ).toBe(150);
     expect(warnings).toEqual([
-      "The table is 400 wide, and there are only 290 to the right side of the page",
-      "The table is 374 wide, and there are only 290 to the right side of the page",
+      "The table is 400 wide, but there is only space for 290 up to the right side of the page",
+      "The table is 374 wide, but there is only space for 290 up to the right side of the page",
     ]);
   });
 
@@ -975,7 +975,7 @@ describe("the look of a table", () => {
     );
     expect(linesIn(page)[USUAL]).toHaveLength(4);
     expect(errors).toEqual([
-      'The lines of a cell are true, false, or an object such as { bottom: true }, and not "none"',
+      'The lines of a cell have to be true, false, or an object such as { bottom: true }, and cannot be "none"',
       'The lines of a table cannot be "none", only "grid", "rows", "head", false',
     ]);
   });
@@ -1396,7 +1396,11 @@ describe("a table over several pages", () => {
     drawAll(rows, { ...PAGED, height: 100, lines: "grid", stroke: "#yy", padding: -1 }, pdf);
     expect(pdf.pages.length).toBeGreaterThan(3);
     expect(errors.map(message => message.split(".")[0]).sort()).toEqual([
-      ...["Not a color: #yy", "Not a color: #zz", "The padding of a table cannot be -1"],
+      ...[
+        "The padding of a table cannot be -1",
+        "This is not a color: #yy",
+        "This is not a color: #zz",
+      ],
     ]);
   });
 

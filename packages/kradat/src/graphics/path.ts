@@ -203,7 +203,7 @@ class SvgPath {
   private error(): PdfError {
     return new PdfError(
       "invalid-use",
-      `Not a path as in SVG, at position ${this.pos}: ${this.text.slice(this.pos, this.pos + 20)}`,
+      `This is not a valid SVG path, from position ${this.pos}: ${this.text.slice(this.pos, this.pos + 20)}`,
     );
   }
 

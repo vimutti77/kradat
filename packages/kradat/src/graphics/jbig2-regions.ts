@@ -14,7 +14,7 @@ const SMALL = 2 ** 26;
 const MAX_PIXELS = 2 ** 30;
 
 export const damaged = (what: string): PdfError =>
-  new PdfError("invalid-file", `A JBIG2 picture is damaged: ${what}`);
+  new PdfError("invalid-file", `A JBIG2 image is damaged: ${what}`);
 
 /** Counts the pixels of all parts, so that small files cannot keep a program busy for hours. */
 export class PixelBudget {
@@ -37,9 +37,9 @@ export class PixelBudget {
     this.left -= (width + 1) * (height + 1);
 
     if (this.left < 0) {
-      const hint = this.isLimited ? ". A larger `maxPixels` allows more" : "";
+      const hint = this.isLimited ? ". To allow more, use a larger `maxPixels`" : "";
 
-      throw new PdfError("too-large", `A JBIG2 picture has parts that are too large${hint}`);
+      throw new PdfError("too-large", `A JBIG2 image has parts that are too large${hint}`);
     }
   }
 }

@@ -2,15 +2,15 @@ import { deref } from "../syntax/values";
 import { Flag, PdfField, textOf } from "./field";
 
 export interface FieldOption {
-  /** What the field has as its value if this is chosen */
+  /** The value of the field if this option is chosen */
   value: string;
-  /** What people see */
+  /** The text that people see */
   label: string;
 }
 
 /** A field with options to choose from. */
 abstract class ChoiceField extends PdfField {
-  /** What people can choose from, in the order of the file. */
+  /** The options, in the order of the file */
   get options(): ReadonlyArray<Readonly<FieldOption>> {
     const options = this.entry("Opt");
 
@@ -69,16 +69,19 @@ abstract class ChoiceField extends PdfField {
   }
 }
 
-/** A field that opens a list to choose one option from. */
+/** A dropdown: a field that opens a list to choose one option from. */
 export class PdfDropdown extends ChoiceField {
   readonly type = "dropdown";
 
-  /** The value of the option, or the text that somebody typed if the field is `editable`. */
+  /**
+   * The value of the chosen option. If the field is `editable`, it can also be a text that somebody
+   * typed.
+   */
   get value(): string | undefined {
     return this.chosen[0];
   }
 
-  /** Whether people can type something else than the options. */
+  /** Whether people can also type a text that is not an option */
   get editable(): boolean {
     return this.has(Flag.editable);
   }
@@ -92,16 +95,16 @@ export class PdfDropdown extends ChoiceField {
   }
 }
 
-/** A field that shows its options as a list, to choose one or several. */
+/** A list box: a field that shows its options as a list, to choose one or several. */
 export class PdfListBox extends ChoiceField {
   readonly type = "list";
 
-  /** The values of the options that are chosen. */
+  /** The values of the chosen options */
   get value(): readonly string[] {
     return this.chosen;
   }
 
-  /** Whether several options can be chosen. */
+  /** Whether people can choose several options */
   get multiple(): boolean {
     return this.has(Flag.multiple);
   }

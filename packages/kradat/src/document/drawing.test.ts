@@ -373,7 +373,7 @@ describe("Shapes", () => {
     const from = { x: Number.NaN, y: 0 };
 
     expect(() => drawLine(page, { from, to: { x: 9, y: 9 } }, { stroke: RED_TO_BLUE })).toThrow(
-      "Not a position",
+      "A position or a size cannot be",
     );
     expect(() => savePdf(pdf)).not.toThrow();
   });
@@ -481,7 +481,7 @@ describe("Shapes", () => {
 
     const lines = contentOf(page);
 
-    expect(errors).toEqual(["A pattern cannot be 0 × 5 large", "A pattern cannot be 0 × 5 large"]);
+    expect(errors).toEqual(["A pattern cannot be 0 × 5", "A pattern cannot be 0 × 5"]);
     expect(lines.filter(line => /^([BSf]|.*(scn|RG))$/.test(line))).toEqual(["1 0 0 RG", "S"]);
     expect(() => drawRectangle(newPage(), box, { fill })).toThrow("A pattern cannot be");
   });
@@ -532,7 +532,7 @@ describe("Shapes", () => {
   it("leave nothing behind if there is an error", () => {
     const page = newPage();
 
-    expect(() => drawPath(page, "M0 0 L5", {})).toThrow("Not a path");
+    expect(() => drawPath(page, "M0 0 L5", {})).toThrow("This is not a valid SVG path");
     expect(() => drawRectangle(page, { x: 0, y: 0, width: 1, height: 1 }, { opacity: 2 })).toThrow(
       "opacity",
     );
@@ -543,14 +543,14 @@ describe("Shapes", () => {
     ).toThrow("two colors");
     expect(() =>
       drawPath(page, "M0 0 L5", { fill: { linear: ["#f00", "#00f"], angle: 90 } }),
-    ).toThrow("Not a path");
+    ).toThrow("This is not a valid SVG path");
     expect(() =>
       drawPath(page, "M0 0 H5 V5", { fill: { linear: ["#f00", "#00f"], angle: Number.NaN } }),
-    ).toThrow("Not a position");
+    ).toThrow("A position or a size cannot be");
     expect(() => drawPath(page, "M0 0H1V1", { stroke: "#000", miterLimit: 0 })).toThrow("miter");
     expect(() =>
       drawLine(page, { from: { x: 0, y: 0 }, to: { x: 1, y: 1 } }, { dash: [0, 0] }),
-    ).toThrow("dashes");
+    ).toThrow("a list of lengths");
     expect(contentOf(page)).toEqual(["q", "1 0 0 -1 0 100 cm", "Q"]);
   });
 });
@@ -784,7 +784,7 @@ describe("Text on a page", () => {
     ]);
     expect(() =>
       drawText(newPage(), { text: "a", ...AT }, { outline: { strokeWidth: -1 } }),
-    ).toThrow("wide");
+    ).toThrow("strokeWidth");
   });
 
   it("can have a gradient as the line around its letters", () => {
@@ -1424,7 +1424,7 @@ describe("Drawing pages", () => {
     draw();
     // Its area is there, and nobody would find out why a click does nothing
     expect(told.splice(0)).toEqual([
-      "drawPage() draws a page without its links, so that nothing happens with a click on them. addLink() adds them again",
+      "drawPage() draws a page without its links, so nothing happens when somebody clicks on them. To add them again, use addLink()",
     ]);
 
     const again = addPage(source);
@@ -1433,7 +1433,7 @@ describe("Drawing pages", () => {
     drawPage(sheet, { page: again, x: 0, y: 0 });
     drawPage(sheet, { page: again, x: 0, y: 0 });
     expect(told).toEqual([
-      "drawPage() draws a page without its form fields and comments. If people should see them, flattenPdf() makes them a part of the page before that, except for files",
+      "drawPage() draws a page without its form fields and comments. To draw them too, call flattenPdf() first. It turns them into page content, except for attached files",
     ]);
 
     flattenPdf(source);

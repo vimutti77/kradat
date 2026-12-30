@@ -399,7 +399,7 @@ describe("links with the number of a page", () => {
 
     expect(targetsIn(loadPdf(savePdf(without)))).toEqual(Array(5).fill(undefined));
     expect(warnings).toEqual([
-      "4 links lead to pages that did not come along, so that nothing happens with a click on them",
+      "4 links lead to pages that were not copied, so nothing happens when somebody clicks on them",
     ]);
   });
 

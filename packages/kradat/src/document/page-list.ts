@@ -91,7 +91,7 @@ export class PageList {
     const index = this.items.indexOf(page);
 
     if (index < 0) {
-      throw new PdfError("invalid-use", "The page is not in the document anymore");
+      throw new PdfError("invalid-use", "The page was removed from the document");
     }
 
     return index;

@@ -28,12 +28,14 @@ interface GroupOptions extends Omit<DrawGroupOptions, "layer"> {
 }
 
 /**
- * Draw several things with something in common, such as a layer, or a turn.
+ * Draw several things together, for example on the same layer, or with the same rotation.
  *
- * Links of texts go with the group. Everything else that lies on top of a page does not, such as comments, form fields
- * and `addLink()`: these take the page, and count from its corner.
+ * Links in texts move with the group. Comments, form fields and `addLink()` do not, because they
+ * lie on top of the page: you add them to the page, and their positions are measured from its
+ * corner.
  *
- * @param draw Gets what to draw on. Its positions count from the `x` and `y` of the group
+ * @param draw Draws the content on the canvas that it gets. Positions are measured from the `x` and
+ * `y` of the group
  */
 export function drawGroup(
   canvas: Canvas,
@@ -193,8 +195,8 @@ function matrixOf(transform: Matrix | undefined, reporter: Reporter): Matrix {
 
   reportValue(
     reporter,
-    "The transform has to be a Matrix, such as Matrix.scale(2, 1), or Matrix.from() for a list of six numbers",
-    ". It is as without it",
+    "The transform has to be a Matrix, such as Matrix.scale(2, 1). For a list of six numbers, use Matrix.from()",
+    ". Kradat ignores it",
   );
 
   return Matrix.identity;
@@ -223,7 +225,7 @@ function clipOf(
       throw error;
     }
 
-    context.report(error, [error.message], ". Nothing is cut off");
+    context.report(error, [error.message], ". Kradat cuts nothing off");
 
     return undefined;
   }

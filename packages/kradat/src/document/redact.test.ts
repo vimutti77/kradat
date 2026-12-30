@@ -811,7 +811,7 @@ describe("Taking pictures out of a page", () => {
     const pdf = load(DRAWN, NAMES, { 5: image("....", GRAY, [1e6, 1e6]) });
 
     expect(() => redact(pdf.pages[0], half)).toThrow(
-      "A picture is too large to remove only a part of it",
+      "An image is too large to remove only a part of it",
     );
   });
 
@@ -1421,7 +1421,7 @@ describe("Pages with parts that are taken out", () => {
     expect(pdf.canSaveIncrementally).toBe(true);
     redact(pdf.pages[0], at(20, 40, 18, 20));
     expect(pdf.canSaveIncrementally).toBe(false);
-    expect(() => savePdf(pdf, { incremental: true })).toThrow("has to be written anew");
+    expect(() => savePdf(pdf, { incremental: true })).toThrow("as a new file");
     expect(everythingIn(pdf)).not.toContain("One");
   });
 
@@ -1611,7 +1611,7 @@ describe("Writing on parts that are taken out", () => {
 
     redact(page, findText(page, /Al|Bo/), { text: "[Somebody]" });
     expect(labelsOf(pdf, "[Somebody]")).toHaveLength(2);
-    expect(messages[0]).toBe('There is only space for "[Somebody]" in a size of 1.6');
+    expect(messages[0]).toBe('The text "[Somebody]" only fits on the area with a font size of 1.6');
   });
 
   it("turns the text as what was there", () => {
@@ -1845,7 +1845,7 @@ describe("Writing on parts that are taken out", () => {
 
       redact(pdf, findText(pdf, "Jo"), { text: "[N]" });
       expect(readAloud(pdf)).toEqual(["To , hi[N]"]);
-      expect(messages).toEqual(["A text that cuts off what comes after it cannot be divided"]);
+      expect(messages).toEqual(["Kradat cannot split a text that is used as a clip"]);
       expect(contentOf(pdf).match(/\bBT\b/g)).toHaveLength(2);
     });
 
@@ -2003,8 +2003,8 @@ describe("Taking out what somebody marked", () => {
   });
 
   it("tells what a mark wants that it does not do", () => {
-    const REPEATED = "The text of a mark is meant to fill its area again and again";
-    const DRAWN = "A mark has a drawing to cover its area with, which redact() does not use";
+    const REPEATED = "The text of a mark should repeat until it fills the area";
+    const DRAWN = "A mark has its own drawing for the area, which redact() does not use";
 
     expect(redacted(`${LOOK}/Repeat true`).messages).toEqual([REPEATED]);
     expect(redacted(`${LOOK}/Repeat true`, { text: "[N]" }).messages).toEqual([]);

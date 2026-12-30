@@ -191,7 +191,7 @@ export class Form {
     const value = valueIn(chain, "V");
 
     if (value instanceof PdfDict && value.has("Contents")) {
-      const message = `The signature in the field "${name}" is gone, because the field is`;
+      const message = `The signature in the field "${name}" was removed together with the field`;
 
       this.objects.context.warn(new PdfError("invalid-use", message), [message]);
     }
@@ -309,15 +309,15 @@ function isAsBefore(widget: PdfDict, node: FieldNode | undefined): boolean {
 export const formOf = (context: DocumentContext): Form => (context.form ??= new Form(context));
 
 /**
- * Set fonts for letters that the font of a field does not have. Do it before you fill in a form with
- * Thai, for example, whose fields are for Latin letters only.
+ * Set fonts for letters that the font of a field does not have. Call this before you fill in a
+ * form, for example with Thai text if its fields only have Latin letters.
  *
- * @param fonts In the order to try them
+ * @param fonts The fonts, in the order that Kradat tries them
  */
 export function setFormFonts(pdf: PdfDocument, fonts: readonly FontChoice[]): void {
   const { context } = pdf;
 
   formOf(context).fonts = listFrom(fonts, "fonts of a form", context).flatMap(
-    font => fontFrom(font, context, ". The others are used") ?? [],
+    font => fontFrom(font, context, ". Kradat uses the others") ?? [],
   );
 }

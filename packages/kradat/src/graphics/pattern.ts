@@ -7,17 +7,17 @@ import { roundMatrix } from "./content";
 import type { Gradient } from "./gradient";
 import type { Matrix } from "./matrix";
 
-/** A drawing that is repeated until the area is full */
+/** A pattern: a drawing that repeats until the area is full */
 export interface Pattern {
-  /** Draws it once, with its top left corner at 0, 0 */
+  /** Draws one tile, with its top left corner at 0, 0 */
   pattern: (canvas: Canvas) => void;
-  /** How wide one of them is. What is drawn outside of it cannot be seen */
+  /** The width of a tile. Everything outside of the tile is cut off */
   width: number;
-  /** How high one of them is */
+  /** The height of a tile */
   height: number;
-  /** Where one of them starts, as seen from the left edge of what is filled. Defaults to 0 */
+  /** The left edge of the first tile, from the left edge of the area. Defaults to 0 */
   x?: number;
-  /** Where one of them starts, as seen from the top edge of what is filled. Defaults to 0 */
+  /** The top edge of the first tile, from the top edge of the area. Defaults to 0 */
   y?: number;
 }
 

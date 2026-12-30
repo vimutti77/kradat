@@ -83,7 +83,7 @@ describe("info", () => {
     updateInfo(pdf, { keywords: ["one", "Doe, Jane"] });
     expect(pdf.info.keywords).toEqual(["one", "Doe", "Jane"]);
     expect(told).toEqual([
-      'The keyword "Doe, Jane" is several ones in a file, because a comma or a semicolon is between them',
+      'The keyword "Doe, Jane" becomes several keywords in the file, because it contains a comma or a semicolon',
     ]);
   });
 
@@ -299,7 +299,8 @@ describe("info", () => {
     });
     expect(warnings).toEqual(
       ["Size", "History"].map(
-        name => `The property "${name}" of the metadata is more than a text or a list of texts`,
+        name =>
+          `The property "${name}" of the metadata is more complex than a text or a list of texts`,
       ),
     );
 

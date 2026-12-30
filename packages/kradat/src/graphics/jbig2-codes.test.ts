@@ -100,17 +100,17 @@ describe("Codes in JBIG2 pictures", () => {
     const table = readTable(bytes([1 << 1, ...u32(0), ...u32(1)], "10 0  00  00"));
 
     expect(table.read(readerOf("00"))).toBe(0);
-    expect(() => table.read(readerOf("1".repeat(40)))).toThrow("means nothing");
+    expect(() => table.read(readerOf("1".repeat(40)))).toThrow("unknown code");
     expect(() => table.read(readerOf("1111 1111"))).toThrow("ends too early");
 
     const reader = readerOf("0000 0001");
 
     expect(reader.bits(8)).toBe(1);
     expect(() => reader.bit()).toThrow("ends too early");
-    expect(() => readTable(bytes([1, 2, 3]))).toThrow("means nothing");
+    expect(() => readTable(bytes([1, 2, 3]))).toThrow("unknown code");
     // The first letter cannot have the length of the one before
     expect(() =>
       readSymbolCodes(readerOf("0000".repeat(32) + "0001 0000 0000" + "000"), 3),
-    ).toThrow("means nothing");
+    ).toThrow("unknown code");
   });
 });

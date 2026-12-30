@@ -32,21 +32,21 @@ import { joinContent, markOf, pageContent, pageResources } from "./page-content"
 import { drawnBy, maskOf, usedResources } from "./used-resources";
 
 export interface FlattenLayersOptions {
-  /** Only these layers, so that people can still show and hide the others. Defaults to all */
+  /**
+   * Only flatten these layers, so that people can still show and hide the others. Defaults to all
+   */
   layers?: readonly PdfLayer[];
-  /** Whether what counts is how the layers are on a screen, or in print. Defaults to `"screen"` */
+  /** Whether to use what the layers show on a screen, or in print. Defaults to `"screen"` */
   as?: "screen" | "print";
 }
 
 const USES: Words<NonNullable<FlattenLayersOptions["as"]>> = { screen: true, print: true };
 
 /**
- * Make what the visible layers show a part of the pages, and remove the hidden ones with everything
- * in them: text, pictures, comments and form fields. Nobody can show that again, or find it in the
- * file.
+ * Turn the visible layers into normal page content, and permanently remove the hidden ones with
+ * everything in them: text, pictures, comments and form fields.
  *
- * @param pdf The document. Say first which of its layers are visible
- *
+ * @param pdf The document. Before you call this, set which of its layers are visible
  * @example
  * k.updateLayer(layer, { visible: false });
  * k.flattenLayers(pdf);
@@ -66,7 +66,7 @@ export function flattenLayers(pdf: PdfDocument, options: FlattenLayersOptions = 
   }
 
   for (const layer of layers ?? all) {
-    if (hasLayer(layer, context, ". The others are flattened")) {
+    if (hasLayer(layer, context, ". Kradat flattens the others")) {
       states.set(layer.ref, (as === "print" ? layer.print : undefined) ?? layer.visible);
     }
   }

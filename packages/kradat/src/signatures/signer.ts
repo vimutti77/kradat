@@ -11,25 +11,27 @@ import { source, subtle } from "./web-crypto";
  * in a service or a device that does not give it away.
  */
 export interface Signer {
-  /** The certificate of the key comes first, and after it those that vouch for it */
+  /**
+   * The certificate of the key comes first, and then the certificates of the authorities above it
+   */
   readonly certificates: readonly Certificate[];
-  /** How it signs, with the names of Web Crypto */
+  /** The algorithm of the signature, with the names of Web Crypto */
   readonly algorithm: SignatureAlgorithm;
   /**
-   * Sign bytes. They are not a hash yet, so take one first if the service or the device wants that.
-   * For ECDSA, both usual formats of a signature are fine.
+   * Sign the bytes. They are not hashed yet, so hash them first if the service or the device
+   * expects a hash. For ECDSA, both common signature formats work.
    */
   sign(data: Uint8Array<ArrayBuffer>): Promise<Uint8Array | ArrayBuffer>;
 }
 
-/** A key, and the certificate that says whose it is. */
+/** A key, and its certificate */
 export interface CertifiedKey {
   /**
    * The key from `crypto.subtle`, which does not have to be exportable, or its bytes in the format
    * PKCS #8
    */
   key: CryptoKey | Uint8Array | ArrayBuffer;
-  /** The certificate of the key first, and after it those that vouch for it */
+  /** The certificate of the key first, and then the certificates of the authorities above it */
   certificates: readonly Certificate[];
 }
 
@@ -39,7 +41,7 @@ export function checkCertificates(certificates: readonly Certificate[]): void {
   certificates.forEach(certificate => needKind(certificate, "object", "certificate"));
 }
 
-/** Sign with a key and its certificate. */
+/** Create a signer from a key and its certificate */
 export async function createSigner({ key, certificates }: CertifiedKey): Promise<Signer> {
   // What is neither is an error of `plainBytes()`, which does not repeat a key that is given as a text
   const known = isCryptoKey(key) ? key : await importKey(plainBytes(key));
@@ -77,7 +79,7 @@ async function importKey(bytes: Uint8Array): Promise<CryptoKey> {
         : undefined;
 
   if (!algorithm) {
-    throw new PdfError("unsupported", `This kind of key cannot sign here (${type})`);
+    throw new PdfError("unsupported", `Kradat cannot sign with this type of key (${type})`);
   }
 
   try {
@@ -115,5 +117,5 @@ function algorithmOf({ algorithm }: CryptoKey): SignatureAlgorithm {
     throw new PdfError("unsupported", `Signatures with ${used} are not safe`);
   }
 
-  throw new PdfError("unsupported", `A key for ${name} cannot sign here`);
+  throw new PdfError("unsupported", `Kradat cannot sign with a key for ${name}`);
 }

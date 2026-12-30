@@ -23,11 +23,11 @@ const KIND = Flag.multiline | Flag.password | Flag.comb | Flag.editable | Flag.m
 /** Why two fields cannot be one. Undefined if they can. */
 export function whyNotOne(one: AnyField, other: AnyField): string | undefined {
   if (one.type === "signature" || other.type === "signature") {
-    return "one of them is for a signature";
+    return "one of them is a signature field";
   }
 
   if (!isSame(kindOf(one), kindOf(other))) {
-    return "they are not of the same kind";
+    return "they are of different types";
   }
 
   if (!isSame(optionsOf(one), optionsOf(other))) {
@@ -50,12 +50,12 @@ export function lostOf(one: AnyField, other: AnyField): string[] {
 
   return [
     ...(label && label !== one.label ? [`the label "${label}"`] : []),
-    ...(required && !one.required ? ["that it is required"] : []),
-    ...(readOnly && !one.readOnly ? ["that nobody can change it"] : []),
+    ...(required && !one.required ? ['"required"'] : []),
+    ...(readOnly && !one.readOnly ? ['"readOnly"'] : []),
     ...(resetValue !== undefined &&
     !isSame(resetValue, one.resetValue) &&
     !takesResetValue(one, other)
-      ? ["what it goes back to when somebody empties the form"]
+      ? ["the value that a reset of the form sets"]
       : []),
   ];
 }

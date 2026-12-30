@@ -7,24 +7,23 @@ import { checkObject, paint, placeLink } from "./paint";
 import type { PdfStamp } from "./stamp";
 import { checkPlace, fitOf } from "./values";
 
-/** An image, and where to draw it. */
+/** An image, and where to draw it */
 export interface PlacedImage extends Place {
   /**
-   * The bytes of a JPEG or PNG file, or of another one that a plugin can decode, or what `loadImage()`
-   * gives
+   * The bytes of a JPEG or PNG file, or an image from `loadImage()`. Plugins can add other formats
    */
   image: PdfImage | Uint8Array | ArrayBuffer;
 }
 
-/** A stamp, and where to draw it. */
+/** A stamp, and where to draw it */
 export interface PlacedStamp extends Place {
-  /** What `createStamp()` has made */
+  /** A stamp from `createStamp()` */
   stamp: PdfStamp;
 }
 
 /**
- * Draw an image. Without a size, each pixel is a point wide. Gives the box that the image takes, before it is
- * turned if there is a `rotate`.
+ * Draw an image. Without a size, each pixel is one point wide. Returns the box that the image
+ * takes, before any `rotate`.
  *
  * @example
  * k.drawImage(page, { image: logo, x: 40, y: 40 }, { width: 200 });
@@ -58,7 +57,7 @@ export function drawImage(canvas: Canvas, image: PlacedImage, options: PictureOp
   );
 }
 
-/** Draw a stamp of this document. Gives the box that it takes. */
+/** Draw a stamp of this document. Returns the box that it takes. */
 export function drawStamp(canvas: Canvas, stamp: PlacedStamp, options: PictureOptions = {}): Box {
   needKind(stamp.stamp, "object", "stamp");
 
@@ -74,7 +73,7 @@ function tryToLoad({ context }: Canvas, file: Uint8Array | ArrayBuffer): PdfImag
       throw error;
     }
 
-    context.report(error, [error.message], ". The image is left out");
+    context.report(error, [error.message], ". Kradat leaves the image out");
 
     return undefined;
   }

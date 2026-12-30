@@ -59,7 +59,7 @@ export const referencePages: ReferencePage[] = [
     description:
       "Every function and option for whole PDF files, with types and defaults: load, save, merge, protect, bookmarks, attachments, layers and tags.",
     intro:
-      "Files, and what they have besides their pages. Guide: [Documents and pages](../docs/documents.md)",
+      "Open, save, merge and protect files, and work with bookmarks, attachments, layers and tags. Guide: [Documents and pages](../docs/documents.md)",
   },
   {
     id: "page",
@@ -73,7 +73,7 @@ export const referencePages: ReferencePage[] = [
     description:
       "Every function and property of PDF pages, with types and defaults: add, change, move and remove pages, their size, rotation, boxes and numbers.",
     intro:
-      "Pages are in `pdf.pages`, and `addPage()` gives a new one. Guide: [Documents and pages](../docs/documents.md)",
+      "The pages of a document, from `pdf.pages` or `addPage()`. Guide: [Documents and pages](../docs/documents.md)",
   },
   {
     id: "drawing",
@@ -88,7 +88,7 @@ export const referencePages: ReferencePage[] = [
     title: "drawText, drawImage and drawTable: draw on PDF pages",
     description:
       "Every function and option for drawing on PDF pages, with types and defaults: text, images, rectangles, lines, SVG paths, stamps and groups.",
-    intro: "Text, images and shapes. Guide: [Drawing](../docs/drawing.md)",
+    intro: "Draw text, tables, images and shapes. Guide: [Drawing](../docs/drawing.md)",
   },
   {
     id: "reading",
@@ -107,7 +107,7 @@ export const referencePages: ReferencePage[] = [
     description:
       "Every function and option for reading PDF pages, with types and defaults: text, lines, positions, fonts, search, and images as files.",
     intro:
-      "Text and images that pages have already. Guide: [Reading text](../docs/reading-text.md)",
+      "Extract the text and the images of a page, and search in them. Guide: [Reading text](../docs/reading-text.md)",
   },
   {
     id: "annotations",
@@ -125,7 +125,7 @@ export const referencePages: ReferencePage[] = [
     description:
       "Every function and option for annotations in PDF files, with types and defaults: links, highlights, notes, text boxes and stamps.",
     intro:
-      "What lies on top of a page, such as links and comments. Guide: [Links and comments](../docs/annotations.md)",
+      "Links, comments, and everything else that lies on top of a page. Guide: [Links and comments](../docs/annotations.md)",
   },
   {
     id: "forms",
@@ -163,7 +163,7 @@ export const referencePages: ReferencePage[] = [
     title: "loadFont: fonts for PDF files",
     description:
       "Every function and option for fonts, with types and defaults: font files, the 14 standard fonts, measures, and which letters a font has.",
-    intro: "What to write with. Guide: [Fonts](../docs/drawing.md#fonts)",
+    intro: "Load fonts, and measure text with them. Guide: [Fonts](../docs/drawing.md#fonts)",
   },
   {
     id: "errors",
@@ -173,7 +173,7 @@ export const referencePages: ReferencePage[] = [
     title: "PdfError: all error codes, and what they mean",
     description: "The codes of PdfError, such as invalid-file, password and missing-glyph.",
     intro:
-      "What a caller can cause. Guide: [What is no reason to stop](../docs/documents.md#what-is-no-reason-to-stop)",
+      "The errors that your code or a file can cause. Guide: [Errors in development and production](../docs/documents.md#errors-in-development-and-production)",
   },
   {
     id: "signing",
@@ -191,8 +191,7 @@ export const referencePages: ReferencePage[] = [
     title: "sign and checkSignatures: sign PDF files, and check signatures",
     description:
       "Every function and option for signatures in PDF files, with types and defaults: sign, checkSignatures, loadP12, createSigner and timestamps.",
-    intro:
-      "Sign documents, and find out who has signed. Guide: [Signatures](../docs/signatures.md)",
+    intro: "Sign documents, and check who signed them. Guide: [Signatures](../docs/signatures.md)",
   },
   {
     id: "standards",
@@ -201,7 +200,7 @@ export const referencePages: ReferencePage[] = [
     files: ["kradat/standards/"],
     title: "setTargetStandards: make PDF/A and PDF/UA documents",
     description:
-      "The function setTargetStandards(), with its types: make PDF/A and PDF/UA files, and find out what they do not allow.",
+      "The function setTargetStandards(), with its types: make PDF/A and PDF/UA files, and check their rules.",
     intro:
       "Documents that follow PDF/A or PDF/UA. Guides: [PDF/A](../docs/pdf-a.md) and [Tags for screen readers](../docs/accessibility.md)",
   },
@@ -212,9 +211,9 @@ export const referencePages: ReferencePage[] = [
     files: ["kradat/plugins/", "kradat/fonts/shaping", "plugin-harfbuzz/", "plugin-thai-break/"],
     title: "PdfPlugin: writing systems and image formats",
     description:
-      "The plugins of Kradat and their options, and what a plugin of your own can add: words, glyphs and image formats.",
+      "The plugins of Kradat and their options, and what your own plugin can add: words, glyphs and image formats.",
     intro:
-      "For the option `plugins` of `loadPdf()` and `createPdf()`. `harfbuzz()` is in the package `@kradat/plugin-harfbuzz`, and `thaiBreak()` in `@kradat/plugin-thai-break`. A plugin of your own is a [PdfPlugin](plugins.md#PdfPlugin).",
+      "Plugins are passed to `loadPdf()` and `createPdf()` as the option `plugins`. `harfbuzz()` is in the package `@kradat/plugin-harfbuzz`, and `thaiBreak()` in `@kradat/plugin-thai-break`. To write your own plugin, see [PdfPlugin](plugins.md#PdfPlugin).",
   },
   {
     id: "objects",
@@ -233,7 +232,7 @@ export const referencePages: ReferencePage[] = [
     description:
       "The objects that PDF files are made of, for what the functions do not cover: dictionaries, names, strings, streams and references.",
     intro:
-      "For what the functions do not cover. You need to know how PDF files are made (ISO 32000).",
+      "The raw objects of a PDF file, for everything that the functions do not cover. You need to know the structure of PDF files (ISO 32000).",
   },
 ];
 
@@ -649,10 +648,10 @@ export class Reference {
     return [
       heading(2, name, code(name)),
       explain(comment.text),
-      ...known.map(parent => `<p>It also has everything that ${this.typeHtml(parent)} has.</p>`),
+      ...known.map(parent => `<p>It also includes everything from ${this.typeHtml(parent)}.</p>`),
       ...(items
         ? [
-            `<p>Go through it with <code>for … of</code>. That gives ${this.typeHtml(items.returns.replace(/^Iterator<(.*)>$/, "$1"))}.</p>`,
+            `<p>To go through all entries, use <code>for … of</code>. Each entry is ${this.typeHtml(items.returns.replace(/^Iterator<(.*)>$/, "$1"))}.</p>`,
           ]
         : []),
       // Many properties can be in front of them
@@ -740,7 +739,7 @@ export class Reference {
       ...(returns === "void"
         ? []
         : [
-            `<div class="returns">Gives ${this.typeHtml(returns)}${comment.returns ? explain(comment.returns) : ""}</div>`,
+            `<div class="returns">Returns ${this.typeHtml(returns)}${comment.returns ? explain(comment.returns) : ""}</div>`,
           ]),
     ].join("\n");
   }

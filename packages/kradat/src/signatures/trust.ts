@@ -13,21 +13,30 @@ import {
 import { checkIssuer } from "./issuer";
 import type { Revocation } from "./revocation";
 
-/** Why a certificate cannot be trusted. */
+/** Why a certificate cannot be trusted */
 export type TrustProblem =
-  /** No certificate that you trust vouches for it */
+  /** No certificate that you trust has confirmed it */
   | "unknown"
-  /** It, or one that vouches for it, was not valid yet at that time, or not anymore */
+  /** The certificate, or one above it, was not valid yet at that time, or had expired */
   | "expired"
-  /** Who has issued it, or one that vouches for it, has revoked it, such as after its key was stolen */
+  /**
+   * The certificate, or one above it, was revoked by its issuer, for example after its key was
+   * stolen
+   */
   | "revoked"
-  /** Nobody says whether it, or one that vouches for it, was revoked. See `checkRevocation` */
+  /**
+   * There is no information on whether the certificate, or one above it, was revoked. See
+   * `checkRevocation`
+   */
   | "revocation-unknown"
-  /** It, or one that vouches for it, is only for something else, such as a web server */
+  /** The certificate, or one above it, is only for something else, such as a web server */
   | "wrong-use"
-  /** Others could have made it up, because it was signed with SHA-1 or a short RSA key */
+  /** The certificate was signed with SHA-1 or a short RSA key, so somebody could have forged it */
   | "weak"
-  /** It has rules that Kradat does not know, or was signed in a way that the platform does not know */
+  /**
+   * The certificate has rules that Kradat does not know, or the platform does not support its
+   * algorithm
+   */
   | "unsupported";
 
 export interface TrustOptions {

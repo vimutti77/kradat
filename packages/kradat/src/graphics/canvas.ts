@@ -9,58 +9,58 @@ import type { Box, Matrix, Point } from "./matrix";
 import type { Pattern } from "./pattern";
 import type { PdfTag, TaggedContent, TaggedOptions } from "./tags";
 
-/** What all drawings have in common. */
+/** The options that all drawings have */
 export interface DrawOptions extends TaggedOptions {
-  /** From 0 for invisible to 1. Defaults to 1 */
+  /** The opacity, from 0 for invisible to 1 for solid. Defaults to 1 */
   opacity?: number;
-  /** How colors mix with what is behind them, as in CSS. Defaults to `Normal` */
+  /** How the colors mix with the colors behind them, as in CSS. Defaults to `Normal` */
   blend?: BlendMode;
-  /** Degrees to turn it by, clockwise, around its `x` and `y`. Defaults to 0 */
+  /** The rotation in degrees, clockwise around `x` and `y`. Defaults to 0 */
   rotate?: number;
 }
 
-/** How a line looks. */
+/** The look of a line */
 export interface StrokeOptions {
   /**
-   * The color of the line, or colors that go over into others. Without it, `drawLine()` draws a
-   * black one, and shapes have none
+   * The color of the line, or a gradient. Without it, `drawLine()` draws a black line, and shapes
+   * have no line
    */
   stroke?: Color | Gradient;
-  /** How wide the line is, in points. Defaults to 1 */
+  /** The width of the line, in points. Defaults to 1 */
   strokeWidth?: number;
   /**
-   * Lengths of dashes and of the gaps between them, in turns, such as `[4, 2]`. Without it, the
-   * line has no gaps
+   * The dash pattern: the lengths of dashes and gaps in turns, such as `[4, 2]`. Without it, the
+   * line is solid
    */
   dash?: readonly number[];
-  /** How far into the dashes the line starts. Defaults to 0 */
+  /** The position in the dash pattern where the line starts. Defaults to 0 */
   dashOffset?: number;
-  /** How lines end. Defaults to `butt` */
+  /** The shape at the ends of lines. Defaults to `butt` */
   cap?: "butt" | "round" | "square";
-  /** How lines meet. Defaults to `miter` */
+  /** The shape of corners. Defaults to `miter` */
   join?: "miter" | "round" | "bevel";
   /**
-   * How long the tip of a `miter` can be, as a multiple of the width. Longer ones are cut off, as
-   * with `bevel`. Defaults to 10
+   * The maximum length of the tip of a `miter`, as a multiple of the line width. Longer tips are
+   * cut off, as with `bevel`. Defaults to 10
    */
   miterLimit?: number;
 }
 
-/** Without a color for the area or for the line, the area is black, as in SVG. */
+/** The look of a shape. Without a `fill` and a `stroke`, the area is black, as in SVG. */
 export interface ShapeOptions extends DrawOptions, StrokeOptions {
   /**
-   * The color of the area, colors that go over into others, or a drawing that is repeated. Without
-   * it, the area is black, or empty if there is a `stroke`
+   * The color of the area, a gradient, or a pattern. Without it, the area is black, or empty if
+   * there is a `stroke`
    */
   fill?: Color | Gradient | Pattern;
 }
 
 export interface DrawRectangleOptions extends ShapeOptions {
-  /** How round the corners are, in points. Defaults to 0 */
+  /** The radius of the corners, in points. Defaults to 0 */
   radius?: number;
 }
 
-/** A circle has a `radius` around `x` and `y`, and an ellipse has one for each direction. */
+/** The center and the size: a `radius` for a circle, or `radiusX` and `radiusY` for an ellipse. */
 export type Ellipse = Point &
   (
     | {
@@ -75,30 +75,30 @@ export type Ellipse = Point &
       }
   );
 
-/** The ends of a line. */
+/** The ends of a line */
 export interface Line {
-  /** Where the line starts */
+  /** The start of the line */
   from: Point;
-  /** Where the line ends */
+  /** The end of the line */
   to: Point;
 }
 
 export interface DrawLineOptions extends Omit<DrawOptions, "rotate">, StrokeOptions {}
 
 export interface DrawPathOptions extends ShapeOptions {
-  /** Where the 0 of the path is, from the left edge. Defaults to 0 */
+  /** The position of the point 0, 0 of the path, from the left edge. Defaults to 0 */
   x?: number;
-  /** Where the 0 of the path is, from the top edge. Defaults to 0 */
+  /** The position of the point 0, 0 of the path, from the top edge. Defaults to 0 */
   y?: number;
-  /** How much larger to draw it. Defaults to 1 */
+  /** The scale: 2 is twice as large. Defaults to 1 */
   scale?: number;
-  /** What is inside where outlines are in each other, as in SVG. Defaults to `nonzero` */
+  /** The rule for which parts are inside if outlines overlap, as in SVG. Defaults to `nonzero` */
   fillRule?: "nonzero" | "evenodd";
 }
 
 /**
- * Where something is that has a size of its own. A `width` or a `height` is an option for it, so a box does not
- * fit: its size would do nothing here.
+ * The position of something that has its own size. To change the size, use the options `width` and
+ * `height`.
  */
 export interface Place extends Point {
   /** Only the options have that */
@@ -107,58 +107,71 @@ export interface Place extends Point {
   height?: never;
 }
 
-/** What to do with text that is laid out already. */
+/** The options for text that already has a layout */
 export interface DrawLayoutOptions extends DrawOptions {
   /**
-   * Whether `y` is where the letters of the first line stand, instead of the top of the text.
-   * Defaults to false
+   * Whether `y` is the baseline of the first line, instead of the top of the text. Defaults to
+   * false
    */
   baseline?: boolean;
 }
 
-/** What images, stamps, pages and SVG files have in common. */
+/** The options that images, stamps, pages and SVG files have */
 export interface PictureOptions extends DrawOptions {
   /**
-   * In points. Without it, it follows from `height` and the proportions. Without both, it has its
-   * own size, which is one point for each pixel of an image
+   * The width in points. Without it, it follows from the `height` and the proportions. Without
+   * both, the size stays as it is, which is one point for each pixel of an image
    */
   width?: number;
-  /** In points. Without it, it follows from `width` and the proportions */
+  /** The height in points. Without it, it follows from the `width` and the proportions */
   height?: number;
   /**
-   * What to do if `width` and `height` have other proportions: keep all of it inside and in the
-   * middle, fill all the space and cut what stands out, or distort it. Defaults to `contain`.
+   * How to fit into a `width` and a `height` with other proportions: show everything and center it,
+   * fill the space and cut off the rest, or distort it. Defaults to `contain`.
    */
   fit?: "contain" | "cover" | "stretch";
 }
 
 export interface DrawGroupOptions extends DrawOptions {
-  /** Where positions in the group count from, as seen from the left edge. Defaults to 0 */
+  /**
+   * The distance of the group from the left edge. Positions in the group are measured from there.
+   * Defaults to 0
+   */
   x?: number;
-  /** Where positions in the group count from, as seen from the top edge. Defaults to 0 */
+  /**
+   * The distance of the group from the top edge. Positions in the group are measured from there.
+   * Defaults to 0
+   */
   y?: number;
-  /** How much larger to draw everything. Defaults to 1 */
+  /** The scale of the group: 2 is twice as large. Defaults to 1 */
   scale?: number;
-  /** Any other transformation, which comes before the other ones. Without it, there is none */
+  /**
+   * Any other transformation, which is applied before `scale`, `x` and `y`. Without it, there is
+   * none
+   */
   transform?: Matrix;
   /**
-   * Leave out what is outside of a box, or of the path of an SVG. In the units of the group.
-   * Without it, all of it is drawn
+   * Cut off everything outside a box, or outside an SVG path. Uses the coordinates of the group.
+   * Without it, nothing is cut off
    */
   clip?: (Box & { radius?: number }) | string;
-  /** What is inside where outlines of `clip` are in each other. Defaults to `nonzero` */
+  /** The rule for which parts are inside if outlines of `clip` overlap. Defaults to `nonzero` */
   clipRule?: "nonzero" | "evenodd";
   /**
-   * Draws what can be seen, in the units of the group: all of it where this is white, less where
-   * it is gray, and nothing where it is black or empty. Without it, all of the group can be seen
+   * Draws a mask, in the coordinates of the group. The group is visible where the mask is white,
+   * partly transparent where it is gray, and hidden where it is black or empty. Without it, the
+   * whole group is visible
    */
   mask?: (canvas: Canvas) => void;
   /**
-   * Whether a `blend` in it mixes only with what is in the group, and not with what is behind it,
-   * as with `isolation` in CSS. Defaults to false
+   * Whether a `blend` inside the group only mixes with the rest of the group, and not with what is
+   * behind it, as with `isolation` in CSS. Defaults to false
    */
   isolate?: boolean;
-  /** The layer that it belongs to, from `addLayer()` or `getLayer()`. Without it, it can always be seen */
+  /**
+   * The layer of the group, from `addLayer()` or `getLayer()`. Without it, the group is always
+   * visible
+   */
   layer?: PdfLayer;
 }
 
@@ -225,16 +238,18 @@ export interface Extent {
 }
 
 /**
- * Something to draw on: a page, its background, a stamp, or what the callback of `drawGroup()` gets.
- * Positions count from the top left corner, with y going down, in points of 1/72 inch.
+ * Something that you can draw on: a page, its background, a stamp, or the canvas that `drawGroup()`
+ * passes to your function. Positions are measured from the top left corner, with y going down, in
+ * points of 1/72 inch.
  */
 export abstract class Canvas {
   /**
-   * How wide the page or the stamp is, in points. That is so in a group, a cell or a pattern as well. A cell gets its own
-   * width besides
+   * The width of the page or the stamp, in points. In a group, a cell or a pattern, this is also
+   * the width of the page or the stamp. The function for a cell gets the width of the cell as a
+   * parameter
    */
   abstract readonly width: number;
-  /** How high the page or the stamp is, in points, also in a group, a cell or a pattern */
+  /** The height of the page or the stamp, in points, also in a group, a cell or a pattern */
   abstract readonly height: number;
   /** Only for TypeScript: not everything with a width and a height is something to draw on */
   declare protected readonly kind: "page" | "background" | "stamp";

@@ -59,7 +59,7 @@ const newNameOf = (name: string): string | undefined =>
   name === "size" ? "fontSize" : name === "bookmarks" ? "keepBookmarks" : undefined;
 
 const tellNewName = (name: string, newName: string, reporter: Reporter): void =>
-  reportValue(reporter, `"${name}" is called "${newName}" now`, ". It does nothing");
+  reportValue(reporter, `"${name}" is called "${newName}" now`, ". Kradat ignores the old name");
 
 /**
  * What a caller gave, without what is no value. Only `undefined` says that something is not given: with `null` or
@@ -82,7 +82,7 @@ export function optionsOf<T extends object>(
     reportValue(
       reporter,
       `The options have to be an object, and cannot be ${whatIs(given)}`,
-      ". It is as without them",
+      ". Kradat ignores them",
     );
 
     return {} as T;
@@ -115,8 +115,8 @@ export function optionsOf<T extends object>(
 
     reportValue(
       reporter,
-      `"${name}" cannot be ${value ? `the text "${value}"` : `${value === null ? "null" : "an empty text"}. Only undefined means that it is not given`}`,
-      ". It is as without it",
+      `"${name}" cannot be ${value ? `the text "${value}"` : `${value === null ? "null" : "an empty text"}. To leave it out, use undefined`}`,
+      ". Kradat ignores it",
     );
     options = { ...options, [name]: undefined };
   }
@@ -133,7 +133,7 @@ export function listFrom<T>(given: readonly T[], name: string, reporter: Reporte
   reportValue(
     reporter,
     `The ${name} have to be a list, and cannot be ${whatIs(given)}`,
-    ". There are none",
+    ". Kradat uses an empty list",
   );
 
   return [];
@@ -150,7 +150,7 @@ export function textFrom(given: string, name: string, reporter: Reporter): strin
   reportValue(
     reporter,
     `The ${name} has to be a text, and cannot be ${whatIs(given)}`,
-    written === undefined ? ". It is empty instead" : `. It is "${written}" instead`,
+    written === undefined ? ". Kradat uses an empty text" : `. Kradat uses "${written}" instead`,
   );
 
   return written ?? "";
@@ -250,7 +250,7 @@ export function canSet(given: unknown, kind: ValueKind, name: string, reporter: 
       : given !== null && given !== "" && (kind === "any" || typeof given !== "string");
 
   if (!isRight) {
-    reportValue(reporter, `The ${name} cannot be ${whatIs(given)}`, ". It stays as it was");
+    reportValue(reporter, `The ${name} cannot be ${whatIs(given)}`, ". Kradat keeps the old value");
   }
 
   return isRight;
@@ -287,7 +287,7 @@ export function needNames(given: object, name: string): void {
   if (Symbol.iterator in given) {
     throw new PdfError(
       "invalid-use",
-      `The ${name} have to be an object with their names. Make one with Object.fromEntries() of a Map, FormData or URLSearchParams`,
+      `The ${name} have to be an object with names and values. For a Map, FormData or URLSearchParams, use Object.fromEntries()`,
     );
   }
 }

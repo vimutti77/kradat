@@ -131,6 +131,70 @@ Limits that a format has, or that only stop damaged files from going on forever,
   to make a release.
 - The repository is public: no private paths, mail addresses or private files, also not in tests.
 
+## Writing the documentation
+
+These rules are for everything that users read: `README.md`, `docs/`, the readmes of the plugins, the texts of the site,
+new entries of `CHANGELOG.md`, the comments of everything public, and the messages of errors and warnings. Most readers
+search for one answer, and English is not their first language.
+
+- **Known words first, then the explanation.** Use the word that developers search for, such as "bundler", "alternative
+  text", "redact" or "baseline", and explain it in the same sentence if it is not obvious. A description without the word
+  cannot be found, such as "tools that make one file of your app". The same goes for lists and tables of features:
+  "Redaction", "Incremental saves".
+- **One idea per sentence.** Split a sentence of more than about 25 words, or with a second "and", "but" or "so".
+- **Name the thing.** Write "it", "that", "one" or "those" only if the sentence has a single thing that this can be.
+- **Say who does it:** Kradat, the viewer, the browser, or "you". Write "Kradat removes the form", not "the form goes".
+- **The condition or the goal comes first**, and then what to do: "To keep the original file, use `keepOriginal`."
+- **Begin each page with what it covers**, before the first heading: "This guide shows how to …".
+- **Headings say what the reader wants to do or look up**, in words that people search for: "Extract text", "Reading
+  order". They have to make sense in the menu and in search results, without the text around them. Other sites link to
+  headings, so choose well the first time, and list renamed ones in the pull request.
+- **Three or more cases are a list.** Each item begins with its case in bold if it has more than one sentence. Options
+  and values are a table.
+- **Mistakes always read the same:** "If …, there is [an error during
+  development](docs/documents.md#errors-in-development-and-production). In production, there is a warning, and …".
+- **Simple English:** short and common words, the present tense, no idioms, no contractions, and no "simply". Do
+  not call a task "easy".
+- **Changing only the words** leaves facts and examples as they are. If the old text can mean two things, look at the
+  code, and do not guess.
+
+Some words have one that says it better:
+
+| Instead of                         | Write                              |
+| ---------------------------------- | ---------------------------------- |
+| a function "gives" something       | returns                            |
+| write the file anew                | write a new file                   |
+| take out, take away, gone for good | remove, permanently                |
+| go on, goes on on the next page    | continue                           |
+| behind the file                    | at the end of the file             |
+| words for a picture                | alternative text                   |
+| a value that cannot be, or is none | an invalid value, or a wrong value |
+| no reason to stop                  | a warning in production            |
+| vouch for somebody, who it was     | confirm a certificate, who signed  |
+| make it a part of the page         | turn it into page content          |
+
+Errors and warnings need a few more rules:
+
+- **The message says what is wrong, with the name and the value.** If the caller knows an option by its name, use that:
+  "The strokeWidth of a line cannot be -1".
+- **The next sentence says how to fix it**, if that is not obvious: "This is not a stamp. Create one with createStamp()".
+- **The outcome says what Kradat does in production**, and begins with "Kradat" if Kradat does it: ". Kradat uses black
+  instead", ". Kradat ignores it", ". Kradat keeps the old value". `report()` gets it apart from the message.
+- **The same problem always has the same words:**
+  - "The … cannot be …", or "The … has to be …, and cannot be …"
+  - "This is not a …"
+  - "The … was removed from the document"
+  - "The … belongs to another document"
+- **No period at the end**, because the outcome follows.
+
+`docs.test.ts` checks that pages begin with what they cover, and finds the words that are always wrong, also in messages.
+`bun run site` finds them in comments. The rules follow the guides of [Google](https://developers.google.com/style/highlights),
+[Microsoft](https://learn.microsoft.com/en-us/style-guide/top-10-tips-style-voice) and
+[Digital.gov](https://digital.gov/guides/plain-language/writing/clear-short), and those of
+[Google](https://developers.google.com/tech-writing/error-messages) and
+[Microsoft](https://learn.microsoft.com/en-us/windows/win32/uxguide/mess-error) for error messages. Look there for what
+is not here, and add the answer to this list.
+
 ## Rules
 
 - The packages on npm have as few dependencies as possible. For `devDependencies`, a library can be better than code of
@@ -150,8 +214,6 @@ Limits that a format has, or that only stop damaged files from going on forever,
   What is no mistake, but can look a little different, goes to `warn()`: that is a warning in development too.
   Warnings go to the `onWarning` of the caller, or to the console, and never to `onError`.
 - Comments say why, or name the part of ISO 32000-1 that asks for something.
-- Lists and tables of features call them what developers search for, such as "Redaction" and "Incremental saves". The
-  text around them says in plain words what that is.
 - What changes in the API changes in `docs/` too. `docs.test.ts` runs every example there.
 - People can change and run an example on the site if it begins with ` ```ts try `. With `try=page,logo`, it takes
   `pdf`, `page` and `logo` for granted. `scripts/site/examples/program.ts` lists these words. Take it for examples that

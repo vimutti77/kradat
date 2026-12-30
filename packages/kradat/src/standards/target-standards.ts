@@ -10,7 +10,7 @@ import { ContentChecker } from "./pdf-a";
 import { TagChecker } from "./pdf-ua";
 import { rulesOf, STANDARDS } from "./rules";
 
-/** The standards for a document: one kind of PDF/A, PDF/UA, or both. An empty list is for none */
+/** The standards for a document: one version of PDF/A, PDF/UA, or both. An empty list means none */
 export type StandardList =
   | readonly []
   | readonly [ArchiveStandard]
@@ -19,18 +19,18 @@ export type StandardList =
   | readonly ["PDF/UA-1", ArchiveStandard];
 
 /**
- * Set which standards a document should follow: PDF/A, for documents that are kept for years, and
- * PDF/UA, for documents that everyone can read. It does not matter if that is before or after you draw.
+ * Set the standards that a document should follow: PDF/A for archives, and PDF/UA for accessible
+ * documents. You can call this before or after you draw.
  *
- * `savePdf()` and `sign()` add what the standards ask for, and look for what they do not allow. If there
- * is something, that is a `PdfError` with the code `standard`, which lists all of it. In production, it
- * is a warning, and the file only says that it follows the others. `pdf.standards` tells which.
+ * `savePdf()` and `sign()` then add what the standards require, and check the rest. If the document
+ * breaks a rule, there is a `PdfError` with the code `standard`, which lists all problems. In
+ * production, there is a warning, and the file only declares the other standards. `pdf.standards`
+ * lists them.
  *
- * PDF/UA needs the `title` of `updateInfo()` and the `language` of `updatePdf()` as well.
+ * PDF/UA also needs the `title` of `updateInfo()` and the `language` of `updatePdf()`.
  *
- * @param standards One kind of PDF/A, `PDF/UA-1`, or both. With an empty list, the file no longer
- * says that it follows any
- *
+ * @param standards One version of PDF/A, `PDF/UA-1`, or both. With an empty list, the file no
+ * longer declares any
  * @example
  * k.updateInfo(pdf, { title: "Bill" });
  * k.updatePdf(pdf, { language: "en" });
@@ -59,9 +59,9 @@ function knownOf(pdf: PdfDocument, standards: readonly PdfStandard[]): PdfStanda
     const rules = rulesOf(standard);
 
     if (!rules) {
-      broken.push({ standard, problems: [`Kradat can only make ${STANDARDS.join(", ")}`] });
+      broken.push({ standard, problems: [`Kradat can only create ${STANDARDS.join(", ")}`] });
     } else if (rules.archive && standard !== archive) {
-      const problem = `A document can only be one kind of PDF/A, and ${archive} comes first`;
+      const problem = `A document can only follow one version of PDF/A, and the list already has ${archive}`;
 
       broken.push({ standard, problems: [problem] });
     } else {
@@ -72,7 +72,7 @@ function knownOf(pdf: PdfDocument, standards: readonly PdfStandard[]): PdfStanda
   if (broken.length > 0) {
     const error = standardError(broken);
 
-    pdf.context.report(error, [error.message], "\nThe file will not say that it is");
+    pdf.context.report(error, [error.message], "\nThe file will not say that it does");
   }
 
   return known;

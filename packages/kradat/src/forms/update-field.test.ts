@@ -413,7 +413,7 @@ describe("what a kind of field does not have", () => {
         const hint = name === "text" && /text|dropdown|list/.test(target.type);
 
         expect(warnings.map(warning => warning.replace(/^.* is a/, "It is a"))).toContain(
-          `It is a ${target.type}, which has no "${name}"${hint ? '. Its text is its "value"' : ""}. It stays as it was`,
+          `It is a ${target.type}, which has no "${name}"${hint ? '. Set its text with "value"' : ""}. Kradat keeps the old value`,
         );
       }
     }
@@ -434,14 +434,16 @@ describe("what a kind of field does not have", () => {
     const before = lookOf(button.places[0].dict);
     const both = { text: "New", stamp: stampOf(pdf), readOnly: true };
 
-    expect(() => updateField(button, both)).toThrow("can show a text or a stamp, and not both");
+    expect(() => updateField(button, both)).toThrow(
+      "can show either a text or a stamp, and not both",
+    );
     expect(button.readOnly).toBe(false);
 
     // Production stopped there
     process.env.NODE_ENV = "production";
     updateField(button, both);
     expect(warnings).toEqual([
-      'kradat: The button "a" can show a text or a stamp, and not both. It stays as it was',
+      'kradat: The button "a" can show either a text or a stamp, and not both. Kradat keeps the old value',
     ]);
     expect([button.text, button.label, button.readOnly]).toEqual(["Send", "Send", true]);
     expect(lookOf(button.places[0].dict)).toBe(before);
@@ -460,11 +462,13 @@ describe("what a kind of field does not have", () => {
 
       field.dict.set("V", new PdfDict({ Contents: PdfString.ofText("signed") }));
       process.env.NODE_ENV = "test";
-      expect(() => updateField(field, change)).toThrow('The field "a" is signed already');
+      expect(() => updateField(field, change)).toThrow('The field "a" is already signed');
       process.env.NODE_ENV = "production";
       warnings = [];
       updateField(field, { ...change, label: "New" });
-      expect(warnings).toEqual(['kradat: The field "a" is signed already. It stays as it was']);
+      expect(warnings).toEqual([
+        'kradat: The field "a" is already signed. Kradat keeps the old value',
+      ]);
       expect(field.label).toBe("New");
       expect(lookOf(field.dict)).toBe(before);
     }

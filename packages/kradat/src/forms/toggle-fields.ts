@@ -65,13 +65,13 @@ export abstract class ToggleField extends PdfField {
   }
 }
 
-/** A box that is checked or not. */
+/** A checkbox */
 export class PdfCheckbox extends ToggleField {
   readonly type = "checkbox";
   /** @internal */
   readonly isRound = false;
 
-  /** Whether it is checked. */
+  /** Whether the box is checked */
   get value(): boolean {
     return this.state !== undefined;
   }
@@ -85,8 +85,8 @@ export class PdfCheckbox extends ToggleField {
 }
 
 /**
- * Buttons of which only one can be on. Check boxes with the same name that switch each other off
- * are the same.
+ * A radio group: buttons of which only one can be on. This includes checkboxes with the same name
+ * that switch each other off.
  */
 export class PdfRadioGroup extends ToggleField {
   readonly type = "radio";
@@ -101,12 +101,12 @@ export class PdfRadioGroup extends ToggleField {
     return String(this.node.widgets.indexOf(widget));
   }
 
-  /** What people can choose from, in the order of the file. Where the buttons are is in `places`. */
+  /** The options, in the order of the file. `places` has the positions of the buttons. */
   get options(): ReadonlyArray<{ readonly value: string }> {
     return this.states.map(value => ({ value }));
   }
 
-  /** The value of the button that is on. */
+  /** The value of the button that is on */
   get value(): string | undefined {
     const { state } = this;
     const index = this.node.widgets.findIndex(widget => this.stateOf(widget) === state);

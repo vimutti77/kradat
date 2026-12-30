@@ -167,10 +167,7 @@ class XmlParser {
             this.entityText += value?.length ?? 0;
 
             if (this.entityText > MAX_ENTITY_TEXT) {
-              throw new PdfError(
-                "too-large",
-                "The entities of the SVG file stand for too much text",
-              );
+              throw new PdfError("too-large", "The entities of the SVG file contain too much text");
             }
 
             return value ?? all;

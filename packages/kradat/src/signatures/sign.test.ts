@@ -219,9 +219,9 @@ describe("sign", () => {
     });
 
     expect(hashed.code).toBe("invalid-use");
-    expect(hashed.message).toContain('does not fit the certificate of "มะลิ ใจดี"');
+    expect(hashed.message).toContain('does not match the certificate of "มะลิ ใจดี"');
     expect((await attempt({ certificates: other.certificates })).message).toContain(
-      'The certificate of "Somchai" is not for a key for RSASSA-PKCS1-v1_5',
+      'The certificate of "Somchai" does not belong to a key for RSASSA-PKCS1-v1_5',
     );
     expect((await attempt({ certificates: [] })).message).toContain("needs the certificate");
     expect((await attempt({ sign: () => Promise.reject(new Error("Wrong PIN")) })).message).toBe(

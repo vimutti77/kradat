@@ -22,39 +22,42 @@ import { source } from "./web-crypto";
 
 export interface SignOptions {
   /**
-   * The name of the field to sign. If there is none with the name, it is added, but cannot be
-   * seen. Defaults to a new name.
+   * The name of the field to sign. If the document has no field with this name, Kradat adds one
+   * that is not visible. Defaults to a new name.
    */
   field?: string;
-  /** Why it is signed. Without it, the signature does not say it */
+  /** The reason for signing. Without it, the signature does not contain one */
   reason?: string;
-  /** Where it is signed, such as a city. Without it, the signature does not say it */
+  /** The place of signing, such as a city. Without it, the signature does not contain one */
   location?: string;
-  /** How to reach the one who signs, such as a phone number. Without it, the signature does not say it */
+  /**
+   * How to contact the signer, such as a phone number. Without it, the signature does not contain
+   * this
+   */
   contact?: string;
-  /** When it is signed, as the computer knows it. Defaults to now */
+  /** The date of the signature. Defaults to now, according to the clock of the computer */
   date?: Date;
   /**
-   * Let a server confirm the date, which nobody can change then: its address, or a function that
-   * asks it. Without it, only `date` says when it was signed
+   * The timestamp server that confirms the date, so that nobody can change it: its address, or a
+   * function that asks it. Without it, only `date` says when the document was signed
    */
   timestamp?: TimestampSource;
   /**
-   * How much the signature proves, and for how long. `B-LT` and `B-LTA` ask authorities if the
-   * certificates were revoked, and keep the answers in the file, so that others can still check it
-   * after the certificates have expired. All but `B-B` need a `timestamp`. Defaults to `B-T` with a
-   * `timestamp`, and to `B-B` without
+   * How much the signature proves, and for how long. For `B-LT` and `B-LTA`, Kradat asks the
+   * authorities whether the certificates were revoked, and stores the answers in the file. Others
+   * can then check the signature even after the certificates have expired. All levels except `B-B`
+   * need a `timestamp`. Defaults to `B-T` with a `timestamp`, and to `B-B` without
    */
   level?: SignatureLevel;
   /**
-   * How to send requests to authorities and to the timestamp server, for example over a server of
-   * yours: a page in a browser cannot reach most of them. Defaults to `fetch()`
+   * Sends the requests to authorities and to the timestamp server, for example through your own
+   * server, because web pages cannot reach most of them. Defaults to `fetch()`
    */
   fetch?: SendRequest;
   /**
-   * Certify the document: say for all later versions of it which changes are allowed. Only the
-   * first signature can do that. `forms` is filling in and signing, `comments` is that as well.
-   * Without it, the signature does not say anything about changes
+   * Certify the document, which sets the changes that are allowed in all later versions. Only the
+   * first signature can do this. `forms` allows filling in the form and signing, and `comments`
+   * also allows comments. Without it, the signature does not say which changes are allowed
    */
   allowedChanges?: AllowedChanges;
 }
@@ -62,13 +65,13 @@ export interface SignOptions {
 const LEVELS: readonly SignatureLevel[] = ["B-B", "B-T", "B-LT", "B-LTA"];
 
 /**
- * Sign a document. Gives the signed file, as `savePdf()` does. The document goes on from there, so that later changes and
- * more signatures are written behind this one, and leave what it was made for as it is. Whether they are fine is up to
- * `allowedChanges`, and to whoever checks it.
+ * Sign a document. Returns the signed file, like `savePdf()`. You can continue with the same
+ * document: later changes and signatures are added at the end of the signed file, so this signature
+ * stays intact. Whether such changes are accepted depends on `allowedChanges`, and on the program
+ * that checks the signature.
  *
- * @param pdf The document, with all changes that belong to it
- * @param signer Who signs, such as what `loadP12()` gives
- *
+ * @param pdf The document, with all its changes
+ * @param signer The signer, such as from `loadP12()`
  * @example
  * const file = await k.sign(pdf, await k.loadP12(p12File, "password"), { reason: "I agree" });
  */
@@ -98,7 +101,7 @@ export async function sign(
   if (!KEY_TYPES[signer.algorithm.name].includes(certificate.publicKey.at(0).at(0).oid)) {
     throw new PdfError(
       "invalid-use",
-      `The certificate of "${certificate.name}" is not for a key for ${signer.algorithm.name}`,
+      `The certificate of "${certificate.name}" does not belong to a key for ${signer.algorithm.name}`,
     );
   }
 
@@ -110,7 +113,7 @@ export async function sign(
     // Without one, nobody could tell later if it was made before the certificate has expired, or was revoked
     throw new PdfError(
       "invalid-use",
-      `A signature of the level ${level} ${level === "B-B" ? "has no" : "needs a"} timestamp`,
+      `A signature of the level ${level} ${level === "B-B" ? "cannot have a" : "needs a"} timestamp`,
     );
   }
 
@@ -191,8 +194,8 @@ async function makeSignature(data: Uint8Array, signer: Signer): Promise<Uint8Arr
   if ((await fitsKey(publicKey, signer.algorithm, signature, data)) === false) {
     throw new PdfError(
       "invalid-use",
-      `The signature does not fit the certificate of "${name}". It is that of another key, or ` +
-        "something else was signed, such as a hash of the bytes",
+      `The signature does not match the certificate of "${name}". It was made with another key, or for ` +
+        "something else, such as a hash of the bytes",
     );
   }
 

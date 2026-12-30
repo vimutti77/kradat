@@ -16,25 +16,25 @@ import { addTag, PdfTag } from "./tags";
 import { layOut, type TextContent, type TextLayout, type TextOptions } from "./text-layout";
 import { checkPlace } from "./values";
 
-/** A text, and where to draw it. */
+/** A text, and where to draw it */
 export interface PlacedText extends Place {
   /** A text, or a list of texts that look different */
   text: TextContent;
 }
 
-/** A text that is laid out already, and where to draw it. */
+/** A text that already has a layout, and where to draw it */
 export interface PlacedLayout extends Place {
-  /** What `layoutText()` has given */
+  /** The layout from `layoutText()` */
   layout: TextLayout;
 }
 
 export interface DrawTextOptions extends DrawLayoutOptions, TextOptions {}
 
 /**
- * Divide text into lines without drawing it, to know how much space it needs. Give the result to
- * `drawText()`.
+ * Split text into lines without drawing it, to measure how much space it needs. You can pass the
+ * result to `drawText()`.
  *
- * @param pdf The document that the text is for, or what to draw it on
+ * @param pdf The document of the text, or the canvas to draw it on
  */
 export function layoutText(
   pdf: PdfDocument | Canvas,
@@ -45,14 +45,17 @@ export function layoutText(
 }
 
 /**
- * Draw text. Lines end at line breaks, and where they are wider than `width`, if that is given.
- * What does not fit into `height` is in `rest` of the result.
+ * Draw text. Lines break at line breaks in the text, and at the `width` if there is one. The text
+ * that does not fit into `height` comes back as `rest`.
  *
  * @example
  * k.drawText(page, { text: "Hello", x: 40, y: 40 }, { fontSize: 24, width: 300 });
  */
 export function drawText(canvas: Canvas, text: PlacedText, options?: DrawTextOptions): TextLayout;
-/** Draw text that is laid out already. It has a size and fonts, so these are no options here. */
+/**
+ * Draw text that already has a layout. Its size and fonts are part of the layout, so they are not
+ * options here.
+ */
 export function drawText(
   canvas: Canvas,
   layout: PlacedLayout,

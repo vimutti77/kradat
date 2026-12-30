@@ -28,7 +28,8 @@ export interface ImageData {
 }
 
 /**
- * An image to draw. It belongs to no document: use it in as many as you like.
+ * An image to draw. It does not belong to a document, so you can use it in as many documents as you
+ * like.
  */
 export class PdfImage {
   /** @internal */
@@ -37,20 +38,20 @@ export class PdfImage {
     readonly image: ImageData,
   ) {}
 
-  /** Width in pixels, as shown. */
+  /** The width in pixels, as shown */
   get width(): number {
     return this.isTurned ? this.image.height : this.image.width;
   }
 
-  /** Height in pixels, as shown. */
+  /** The height in pixels, as shown */
   get height(): number {
     return this.isTurned ? this.image.width : this.image.height;
   }
 
   /**
-   * How many pixels per inch it has, as its file says. Scans have the size of the paper with it. Many
-   * programs write 72 without a reason, so `drawImage()` does not use it. Undefined if the file does not say
-   * it, or if it is another number in each direction.
+   * The resolution in pixels per inch, according to the file. For a scan, this gives you the size
+   * of the paper. Many programs write 72 into every file, so `drawImage()` does not use it.
+   * Undefined if the file does not contain it, or if it differs between the two directions.
    */
   get dpi(): number | undefined {
     return this.image.dpi;
@@ -71,8 +72,8 @@ export class PdfImage {
 const known = new WeakMap<Uint8Array | ArrayBuffer, PdfImage>();
 
 /**
- * Read a JPEG or PNG file, to draw it with `drawImage()`. For files in another format,
- * `drawImage()` asks the plugins of the document.
+ * Load a JPEG or PNG file, to draw it with `drawImage()`. For other formats, pass the bytes to
+ * `drawImage()`, which asks the plugins of the document.
  *
  * @param file The bytes of the file
  */
@@ -125,8 +126,8 @@ function readImage(bytes: Uint8Array, plugins: PluginSet | undefined): ImageData
     throw new PdfError(
       "unsupported",
       plugins
-        ? "Not an image in the format JPEG or PNG, and no plugin knows it"
-        : "Not an image in the format JPEG or PNG. drawImage() takes other files too, if a plugin of the document knows them",
+        ? "This is not an image in the format JPEG or PNG, and no plugin can read it"
+        : "This is not an image in the format JPEG or PNG. drawImage() can draw other formats if the document has a plugin for them",
     );
   }
 

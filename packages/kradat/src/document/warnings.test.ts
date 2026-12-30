@@ -19,7 +19,7 @@ function draw(options: CreatePdfOptions): void {
   const attempt = () => drawRectangle(page, AREA, { fill: "#zz" });
 
   if (process.env.NODE_ENV === "test" && !options.onError) {
-    expect(attempt).toThrow("Not a color");
+    expect(attempt).toThrow("This is not a color");
   } else {
     attempt();
   }
@@ -35,7 +35,7 @@ describe("What is no reason to stop", () => {
   const hear =
     (who: string) =>
     ({ message }: Pick<PdfError, "message">): void => {
-      heard.push(`${who}: ${message.replace("kradat: ", "").slice(0, 11)}`);
+      heard.push(`${who}: ${message.replace("kradat: ", "").slice(0, 19)}`);
     };
   const [onError, onWarning] = [hear("onError"), hear("onWarning")];
 
@@ -56,27 +56,27 @@ describe("What is no reason to stop", () => {
       heard = [];
 
       draw({ onError, onWarning });
-      expect(heard).toEqual(["onError: Not a color", "onWarning: A gradient "]);
+      expect(heard).toEqual(["onError: This is not a color", "onWarning: A gradient has both"]);
     }
   });
 
   it("goes to the console without onWarning", () => {
     draw({ onError });
-    expect(heard).toEqual(["onError: Not a color", "console: A gradient "]);
+    expect(heard).toEqual(["onError: This is not a color", "console: A gradient has both"]);
   });
 
   it("is a warning in production without onError, also for mistakes", () => {
     draw({ onWarning });
-    expect(heard).toEqual(["onWarning: A gradient "]);
+    expect(heard).toEqual(["onWarning: A gradient has both"]);
 
     heard = [];
     process.env.NODE_ENV = "production";
     draw({ onWarning });
-    expect(heard).toEqual(["onWarning: Not a color", "onWarning: A gradient "]);
+    expect(heard).toEqual(["onWarning: This is not a color", "onWarning: A gradient has both"]);
 
     heard = [];
     draw({});
-    expect(heard).toEqual(["console: Not a color", "console: A gradient "]);
+    expect(heard).toEqual(["console: This is not a color", "console: A gradient has both"]);
   });
 
   // Nobody heard of it anymore. In production, it was only in the console
@@ -90,7 +90,11 @@ describe("What is no reason to stop", () => {
       fill: "#zz",
     });
     extractPages(source, [0], { keepTags: null as unknown as boolean, onError: hear("own") });
-    expect(heard).toEqual(["onError: Not a color", "own: Not a color", 'own: "keepTags" ']);
+    expect(heard).toEqual([
+      "onError: This is not a color",
+      "own: This is not a color",
+      'own: "keepTags" cannot b',
+    ]);
   });
 
   it("goes to whoever merges files", () => {
@@ -119,7 +123,7 @@ describe("What is no reason to stop", () => {
       heard = [];
       drawRectangle(pdf.pages[0], AREA, { fill: "#zz" });
       drawRectangle(pdf.pages[0], AREA, { fill: { linear: ["#f80", { cmyk: [0, 0, 0, 1] }] } });
-      expect(heard).toEqual(["onError: Not a color", "onWarning: A gradient "]);
+      expect(heard).toEqual(["onError: This is not a color", "onWarning: A gradient has both"]);
     }
   });
 });

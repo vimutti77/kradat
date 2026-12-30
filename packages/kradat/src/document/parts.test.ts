@@ -104,7 +104,7 @@ describe("attachments", () => {
     );
 
     expect([first.name, second.name, third.name]).toEqual(["a.txt", "a (2).txt", "a (3).txt"]);
-    expect(errors).toEqual(Array(2).fill('The document has a file "a.txt" already'));
+    expect(errors).toEqual(Array(2).fill('The document already has a file "a.txt"'));
 
     const again = reload(pdf);
 
@@ -272,8 +272,8 @@ describe("bookmarks", () => {
     const pdf = withPages(2, { onError: ({ message }) => told.push(message) });
     const [page] = pdf.pages;
     const url = "https://example.com";
-    const BOTH = "Nothing can lead to a web address and to a page at the same time";
-    const NONE = "Not a place to lead to: it has to be like";
+    const BOTH = "A target cannot have both a url and a page";
+    const NONE = "This is not a target. Use";
     const wrong: Array<[target: object, message: string]> = [
       [{ url, page }, BOTH],
       [{ y: 20, zoom: 2 }, NONE],
@@ -326,10 +326,12 @@ describe("bookmarks", () => {
     const foreign = addPage(createPdf());
 
     // It was an error only when the document was saved, without a word about where it comes from
-    expect(() => addBookmark(pdf, "Page", { target: { page: foreign } })).toThrow("leads to");
+    expect(() => addBookmark(pdf, "Page", { target: { page: foreign } })).toThrow(
+      "The page of the target",
+    );
     expect(() =>
       addLink(page, { area: { x: 0, y: 0, width: 9, height: 9 }, target: { page: foreign } }),
-    ).toThrow("leads to");
+    ).toThrow("The page of the target");
     expect([getBookmarks(pdf).length, getAnnotations(page).length]).toEqual([0, 0]);
     savePdf(pdf);
   });
@@ -339,7 +341,7 @@ describe("bookmarks", () => {
     const [pdf, other] = [createPdf(), createPdf()];
     const before = addBookmark(other, "Other");
 
-    expect(() => addBookmark(pdf, "Mine", { before })).toThrow("is of another document");
+    expect(() => addBookmark(pdf, "Mine", { before })).toThrow("belongs to another document");
     expect([titles(getBookmarks(pdf)), titles(getBookmarks(other))]).toEqual(["", "Other"]);
   });
 
@@ -441,7 +443,7 @@ describe("bookmarks", () => {
 
     for (const zoom of [0, -1]) {
       expect(() => addBookmark(pdf, "a", { target: { page, zoom } })).toThrow(
-        `The zoom of a place cannot be ${zoom}`,
+        `The zoom of a target cannot be ${zoom}`,
       );
     }
   });
@@ -469,12 +471,12 @@ describe("bookmarks", () => {
       fit: "FitBV",
     });
     expect(warnings).toEqual([
-      'On a page that is turned by 270 degrees, a place with the fit "FitH" cannot have a y',
-      'On a page that is turned by 270 degrees, a place with the fit "FitBV" cannot have an x',
+      'On a page that is rotated by 270 degrees, a target with the fit "FitH" cannot have a y',
+      'On a page that is rotated by 270 degrees, a target with the fit "FitBV" cannot have an x',
     ]);
 
     expect(add({ page, y: 20, zoom: 2, fit: "FitH" })).toEqual({ page, y: 20 });
-    expect(errors).toEqual(['A place cannot have the fit "FitH" and a zoom at the same time']);
+    expect(errors).toEqual(['A target cannot have both the fit "FitH" and a zoom']);
   });
 
   it("have a look", () => {
@@ -496,7 +498,7 @@ describe("bookmarks", () => {
     expect(color()).toEqual({ rgb: [0.5, 0.5, 0.5] });
     updateBookmark(bookmark, { color: { cmyk: [1, 0, 0, 0] } });
     expect(color()).toEqual({ rgb: [0, 1, 1] });
-    expect(() => updateBookmark(bookmark, { color: "#12" })).toThrow("Not a color");
+    expect(() => updateBookmark(bookmark, { color: "#12" })).toThrow("This is not a color");
     expect(color()).toEqual({ rgb: [0, 1, 1] });
     expect(() => updateBookmark(bookmark, { color: { gray: 2 } })).toThrow("from 0 to 1");
 
@@ -514,7 +516,7 @@ describe("bookmarks", () => {
 
     updateBookmark(bookmark, { color: "#12" });
     expect(getBookmarks(pdf)[0].color).toEqual({ rgb: [1, 0, 0] });
-    expect(errors).toEqual(["Not a color: #12. Write #rgb or #rrggbb"]);
+    expect(errors).toEqual(["This is not a color: #12. Write #rgb or #rrggbb"]);
   });
 
   it("can lead to somewhere else later", () => {
@@ -598,8 +600,8 @@ describe("bookmarks", () => {
     updateBookmark(b, { open: false });
     expect([tree(), count()]).toEqual(["a d c", 3]);
     expect(told).toEqual([
-      '"b" is not in the document anymore, so nothing can be below it',
-      '"b" is not in the document anymore',
+      'The bookmark "b" was removed from the document, so nothing can be added below it',
+      'The bookmark "b" was removed from the document',
     ]);
 
     const other = withPages(1);
@@ -915,7 +917,7 @@ describe("layers", () => {
     [page, createStamp(pdf, pageSize), "Notes", {}].forEach(given => draw(given, "hidden"));
     expect(told).toHaveLength(4);
     expect(new Set(told)).toEqual(
-      new Set(["Not a layer: it has to be what addLayer() or getLayer() gives"]),
+      new Set(["This is not a layer. Pass what addLayer() or getLayer() returns"]),
     );
     draw(layer, "one");
     draw({ ref: rule }, "two");
@@ -1176,8 +1178,8 @@ describe("addPagesFrom", () => {
     extractPages(pdf, [0, 1], { onWarning });
     addPagesFrom(createPdf({ onWarning }), pdf, { pages: [0] });
     expect(told.filter(message => message.includes("lead"))).toEqual([
-      "1 link leads to pages that did not come along, so that nothing happens with a click on it",
-      "2 links lead to pages that did not come along, so that nothing happens with a click on them",
+      "1 link leads to pages that were not copied, so nothing happens when somebody clicks on it",
+      "2 links lead to pages that were not copied, so nothing happens when somebody clicks on them",
     ]);
 
     // The same goes for buttons, which nobody heard
@@ -1187,7 +1189,7 @@ describe("addPagesFrom", () => {
     extractPages(pdf, [0], { onWarning });
     mergePdfs([pdf], { onWarning });
     expect(told.filter(message => message.includes("lead"))).toEqual([
-      "2 links and 1 button lead to pages that did not come along, so that nothing happens with a click on them",
+      "2 links and 1 button lead to pages that were not copied, so nothing happens when somebody clicks on them",
     ]);
   });
 

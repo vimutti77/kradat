@@ -427,7 +427,7 @@ describe("radio buttons on several pages", () => {
       expect(getRadioGroup(pdf, "color").value).toBeUndefined();
       expect(getRadioGroup(pdf, "color").resetValue).toBeUndefined();
       expect(told).toEqual([
-        'The field "color" has no value anymore, because the button that was chosen is gone',
+        'The field "color" no longer has a value, because the chosen button was removed',
       ]);
     });
   }

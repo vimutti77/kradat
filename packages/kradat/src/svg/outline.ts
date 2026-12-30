@@ -55,7 +55,7 @@ export class Outline implements PathOutput {
 
   private add(command: Step["command"], ...numbers: number[]): this {
     if (!areUsable(...numbers)) {
-      throw new RangeError("Too large for a picture");
+      throw new RangeError("Too large for an image");
     }
 
     const points: Point[] = [];

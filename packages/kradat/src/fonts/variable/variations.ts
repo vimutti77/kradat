@@ -8,17 +8,17 @@ import { Binary } from "../binary";
 import type { TrueTypeFont } from "../truetype";
 import { reportValue } from "./errors";
 
-/** Something that can be changed in a variable font */
+/** An axis of a variable font: a property that you can change */
 export interface FontAxis {
-  /** Its four letters, such as "wght" for the weight, and "wdth" for the width */
+  /** The four letters of the axis, such as "wght" for the weight, and "wdth" for the width */
   readonly tag: string;
-  /** What people call it, such as "Weight" */
+  /** The name for people, such as "Weight" */
   readonly name: string;
-  /** The smallest value that it can have */
+  /** The smallest value */
   readonly min: number;
-  /** The largest value that it can have */
+  /** The largest value */
   readonly max: number;
-  /** The value of the usual look */
+  /** The value of the default look */
   readonly default: number;
 }
 
@@ -77,8 +77,8 @@ export function valuesFor(axes: readonly FontAxis[], wanted: AxisValues): number
       reportValue(
         axes.length
           ? `The font has no axis ${tag}, only ${known}`
-          : `The font has only one look, so ${tag} cannot be ${value}. Load a variable font`,
-        "It looks as without it",
+          : `This is not a variable font, so ${tag} cannot be ${value}`,
+        "Kradat ignores it",
       );
       continue;
     }
@@ -89,7 +89,7 @@ export function valuesFor(axes: readonly FontAxis[], wanted: AxisValues): number
     if (used !== value) {
       reportValue(
         `In this font, ${tag} goes from ${axis.min} to ${axis.max}, so it cannot be ${value}`,
-        `It is ${used} instead`,
+        `Kradat uses ${used} instead`,
       );
     }
 

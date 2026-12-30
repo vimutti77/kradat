@@ -12,17 +12,18 @@ import type { Quad } from "../text/page-text";
 import type { AnyAnnotation, PdfAnnotation } from "./annotation";
 import { newAppearance, PRINT } from "./appearance";
 
-/** What all comments have in common. */
+/** The options that all comments have */
 export interface AnnotationOptions {
-  /** The text that viewers show for it. Without it, there is none */
+  /** The text that viewers show for the comment. Without it, there is none */
   contents?: string;
-  /** Who wrote it. Without it, nobody is named */
+  /** The author of the comment. Without it, there is no name */
   author?: string;
-  /** From 0 for invisible to 1. Defaults to 1 */
+  /** The opacity, from 0 for invisible to 1 for solid. Defaults to 1 */
   opacity?: number;
   /**
-   * The tag to put it in, for screen readers. Without it, it comes behind everything that is in `pdf.tags` by then. Only
-   * documents with tags have that
+   * The tag that the comment belongs to, for screen readers. Only documents with tags have this
+   * option. Without it, screen readers read the comment after everything that is already in
+   * `pdf.tags`
    */
   tag?: PdfTag;
 }
@@ -50,14 +51,14 @@ export function addAnnotation<A extends PdfAnnotation>(
   const box = page.isRemoved
     ? new PdfError(
         "invalid-use",
-        "The page is not in the document anymore, so nothing can be on it",
+        "The page was removed from the document, so nothing can be added to it",
       )
     : place instanceof PdfError
       ? place
       : checkPlace(place);
 
   if (box instanceof PdfError) {
-    context.report(box, [box.message], ". It is not added to the page");
+    context.report(box, [box.message], ". Kradat leaves it out");
 
     return annotation;
   }
