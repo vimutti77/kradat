@@ -3,7 +3,16 @@
 What is new in each version, for all packages. They always have the same version. Until version 1.0, the API can
 still change, and this says what you have to change then.
 
-## Unreleased
+## 0.5.0
+
+Properties are for reading now, and functions change what they say, so that there is one way for everything before version 1.0.
+TypeScript shows nearly all of the places that you have to change.
+
+**If your app gives away single pages of a document**, with `extractPages()`, `addPagesFrom()` or `removePage()`, get this version.
+From 0.2.0 to 0.4.0, form fields and comments of the other pages could still be in the file, with what they say, although
+nobody saw them. It happened if something on the pages that you kept leads to them in the file: a button that another program made,
+which empties or hides such a field, or an answer to such a comment. Buttons of Kradat know fields by their names, so
+they took nothing along.
 
 ### What you have to change
 
@@ -167,9 +176,8 @@ still change, and this says what you have to change then.
   became one, although one of them had lost a button.
 - A form field that a damaged file has on two pages stays when one of them is removed.
 - A field is not lost anymore if one of its places gets a name of its own in its dictionary.
-- **`extractPages()` and `addPagesFrom()` do not take anything along from pages that are left out.** If a button of the first page
-  emptied or hid a field of the second one, this field was in the new file with its value, although nobody saw it. The
-  same goes for comments. The button knows the field by its name now.
+- `extractPages()` and `addPagesFrom()` do not take form fields and comments along from pages that are left out, see above. A button
+  that empties or hides such a field knows it by its name now.
 - Comments of a page that was removed are not in the file anymore if an answer on another page led to them.
 - An annotation that a file has on two pages is on both of them in the copy as well.
 - Links that have the number of a page, as some programs write them, lead to the same page after others were added, moved or
