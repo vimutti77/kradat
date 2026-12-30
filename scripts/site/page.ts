@@ -1,5 +1,9 @@
-/** What all pages can do: search, and show in their contents where somebody is. Without it, they can be read as well. */
+/**
+ * What all pages can do: search, copy code, show how to install something in other ways, and show in their contents where
+ * somebody is. Without it, they can be read as well.
+ */
 
+import { makeCopyButton } from "./buttons.ts";
 import { make } from "./dom.ts";
 import { find, type Marked, type Section } from "./search.ts";
 
@@ -9,12 +13,81 @@ declare const SECTIONS: string;
 /** Nobody reads more, but writes another word */
 const MAX_FOUND = 30;
 
+/** What people install packages with. The texts have the one of npm */
+const MANAGERS = {
+  npm: "npm install",
+  pnpm: "pnpm add",
+  Yarn: "yarn add",
+  Bun: "bun add",
+};
+
+type Manager = keyof typeof MANAGERS;
+
 markContents();
+closeWithRoom();
+addCopyButtons();
 prepareSearch();
+
+/** For all code but the examples that people can run, which have more buttons. */
+function addCopyButtons(): void {
+  for (const code of document.querySelectorAll("main pre")) {
+    if (!code.closest(".example")) {
+      const box = make("div", { className: "code" });
+
+      code.replaceWith(box);
+      box.append(
+        code,
+        makeCopyButton(() => code.textContent, { hasWords: false }),
+      );
+      addManagers(box, code.querySelector("code"));
+    }
+  }
+}
+
+/** Shows a command for npm also for others, and remembers the one that somebody has chosen. */
+function addManagers(box: HTMLElement, code: HTMLElement | null): void {
+  const names = /^npm install (.+)\n?$/.exec(code?.textContent ?? "")?.[1];
+
+  if (!code || !names) {
+    return;
+  }
+
+  const key = "kradat manager";
+  const managers = Object.keys(MANAGERS) as Manager[];
+
+  const choose = (manager: Manager) => {
+    code.textContent = `${MANAGERS[manager]} ${names}`;
+    buttons.forEach((button, i) => (button.ariaPressed = String(managers[i] === manager)));
+  };
+
+  const buttons = managers.map(manager => {
+    const button = make("button", { type: "button", textContent: manager });
+
+    button.addEventListener("click", () => {
+      choose(manager);
+      localStorage.setItem(key, manager);
+    });
+
+    return button;
+  });
+
+  box.prepend(
+    make("div", { className: "managers", role: "group", ariaLabel: "Package manager" }, ...buttons),
+  );
+  choose(managers.find(manager => manager === localStorage.getItem(key)) ?? "npm");
+}
+
+/** The menu and the contents lie on the page if there is little room, and beside it otherwise, such as after a turn. */
+function closeWithRoom(): void {
+  matchMedia("(max-width: 60rem)").addEventListener("change", () => {
+    for (const part of document.querySelectorAll<HTMLElement>("[popover]")) {
+      part.togglePopover(false);
+    }
+  });
+}
 
 function markContents(): void {
   const contents = document.querySelector<HTMLElement>(".contents");
-  const header = document.querySelector("header")!;
 
   if (!contents) {
     return;
@@ -26,10 +99,21 @@ function markContents(): void {
   }));
   let marked: HTMLAnchorElement | undefined;
 
+  /** Long contents scroll on their own */
+  const showMarked = () => {
+    const { offsetTop = 0 } = marked ?? {};
+
+    if (offsetTop < contents.scrollTop || offsetTop > contents.scrollTop + contents.clientHeight) {
+      contents.scrollTop = offsetTop - contents.clientHeight / 2;
+    }
+  };
+
   const mark = () => {
-    /** A part begins for the reader when its heading comes up to here */
-    const line = header.offsetHeight + innerHeight / 8;
     const { scrollHeight, clientHeight, scrollTop } = document.documentElement;
+    /** Browsers scroll a heading to here */
+    const top = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop);
+    /** A part begins for the reader when its heading comes up to here */
+    const line = top + innerHeight / 8;
     let current = parts.findLast(({ heading }) => heading.getBoundingClientRect().top <= line);
 
     // The last parts cannot come up there if they are short
@@ -46,18 +130,7 @@ function markContents(): void {
     marked?.removeAttribute("aria-current");
     marked = current?.link;
     marked?.setAttribute("aria-current", "true");
-
-    if (marked) {
-      const { offsetTop } = marked;
-
-      // Long contents scroll on their own
-      if (
-        offsetTop < contents.scrollTop ||
-        offsetTop > contents.scrollTop + contents.clientHeight
-      ) {
-        contents.scrollTop = offsetTop - contents.clientHeight / 2;
-      }
-    }
+    showMarked();
   };
 
   let isWaiting = false;
@@ -75,6 +148,13 @@ function markContents(): void {
   addEventListener("scroll", markSoon, { passive: true });
   addEventListener("resize", markSoon);
   addEventListener("hashchange", markSoon);
+  // Where they lie on the page, they have no size until somebody opens them
+  contents.addEventListener("toggle", showMarked);
+  contents.addEventListener("click", event => {
+    if ((event.target as Element).closest("a")) {
+      contents.togglePopover(false);
+    }
+  });
   mark();
 }
 

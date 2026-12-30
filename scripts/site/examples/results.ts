@@ -8,11 +8,17 @@ import { runExample } from "./run.ts";
 
 /** What the canvas of PDF.js can do here, but not in browsers */
 interface Canvas {
-  toBuffer(type: "image/webp", quality: number): Uint8Array;
+  toBuffer(type: "image/webp" | "image/png", quality?: number): Uint8Array;
 }
 
+export const encode = (
+  canvas: HTMLCanvasElement,
+  type: "image/webp" | "image/png",
+  quality?: number,
+): Uint8Array => (canvas as unknown as Canvas).toBuffer(type, quality);
+
 export const pdfjs = dirname(Bun.resolveSync("pdfjs-dist/package.json", import.meta.dir));
-const fonts = `${join(pdfjs, "standard_fonts").replaceAll("\\", "/")}/`;
+export const fonts = `${join(pdfjs, "standard_fonts").replaceAll("\\", "/")}/`;
 
 export interface Result {
   html: string;
@@ -50,7 +56,7 @@ export async function resultOf(
       note = drawn.note;
 
       for (const [i, { canvas, width, height }] of drawn.pages.entries()) {
-        const picture = (canvas as unknown as Canvas).toBuffer("image/webp", 90);
+        const picture = encode(canvas, "image/webp", 90);
         const alt = Bun.escapeHTML((i === 0 && description) || `Page ${i + 1} of ${name}`);
 
         pictures.push(

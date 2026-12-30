@@ -5,6 +5,7 @@
  * so is PDF.js.
  */
 
+import { makeCopyButton, setLabel } from "../buttons.ts";
 import { make } from "../dom.ts";
 import { tokensOf } from "../highlight.ts";
 import type { Answer, Order } from "./messages.ts";
@@ -94,13 +95,17 @@ function prepare(example: HTMLElement): void {
   const before = make("code");
   const after = make("code");
   const rest = [make("pre", { hidden: true }, before), make("pre", { hidden: true }, after)];
-  const run = make("button", { type: "button", textContent: "Run" });
+  const run = make("button", { type: "button" });
   const expand = make("button", { type: "button" });
-  const copy = make("button", { type: "button", textContent: "Copy" });
-  const reset = make("button", { type: "button", textContent: "Reset", hidden: true });
+  const copy = makeCopyButton(() => (whole ? joinProgram(program(), input.value) : input.value), {
+    hasWords: true,
+  });
+  const reset = make("button", { type: "button", hidden: true });
   const status = make("span", { className: "status", role: "status" });
   const problem = make("p", { className: "problem", role: "alert", hidden: true });
 
+  setLabel(run, "run", "Run");
+  setLabel(reset, "reset", "Reset");
   // Screen readers read the text that can be changed
   shown.ariaHidden = "true";
   shown.replaceWith(editor);
@@ -122,7 +127,7 @@ function prepare(example: HTMLElement): void {
     rest[1].hidden = !whole || !parts.after;
     expand.hidden = !parts.before && !parts.after;
     expand.ariaExpanded = String(whole);
-    expand.textContent = whole ? "Show less code" : "Show all code";
+    setLabel(expand, "code", whole ? "Show less code" : "Show all code");
   };
 
   let worker: Worker | undefined;
@@ -263,20 +268,6 @@ function prepare(example: HTMLElement): void {
   expand.addEventListener("click", () => {
     whole = !whole;
     show();
-  });
-  copy.addEventListener("click", () => {
-    const text = whole ? joinProgram(program(), input.value) : input.value;
-
-    const tell = (label: string) => {
-      copy.textContent = label;
-      setTimeout(() => (copy.textContent = "Copy"), 2000);
-    };
-
-    // Browsers can refuse it
-    navigator.clipboard.writeText(`${text}\n`).then(
-      () => tell("Copied"),
-      () => tell("Not copied"),
-    );
   });
   reset.addEventListener("click", () => {
     stop();
