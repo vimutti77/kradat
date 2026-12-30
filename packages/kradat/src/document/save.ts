@@ -2,7 +2,7 @@ import { PdfError } from "../syntax/errors";
 import { writeFile, writeUpdate, type WrittenFile } from "../syntax/writer";
 import type { PdfDocument } from "./document";
 
-export interface SaveOptions {
+export interface SavePdfOptions {
   /**
    * Write the changes behind the original file, which stays as it is. That is fast, and
    * signatures stay valid. Without it, everything is written anew, and what nothing
@@ -16,7 +16,7 @@ export interface SaveOptions {
 }
 
 /** The document as a file. */
-export function savePdf(pdf: PdfDocument, options: SaveOptions = {}): Uint8Array<ArrayBuffer> {
+export function savePdf(pdf: PdfDocument, options: SavePdfOptions = {}): Uint8Array<ArrayBuffer> {
   const { incremental = isUpdated(pdf), objectStreams } = options;
 
   checkSigning(pdf);

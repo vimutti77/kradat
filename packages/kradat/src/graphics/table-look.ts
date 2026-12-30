@@ -9,7 +9,7 @@ import { drawText } from "./draw-text";
 import { type Gradient, isGradient } from "./gradient";
 import type { Box, Point } from "./matrix";
 import { drawInside } from "./paint";
-import type { TableLayout, TableOptions } from "./table";
+import type { DrawTableOptions, TableLayout } from "./table";
 import { type CellContent, type Cells, sum } from "./table-cells";
 import { drawLines } from "./table-lines";
 import type { PdfTag, Tag } from "./tags";
@@ -33,7 +33,7 @@ interface Look {
   /** Those of the cells. Others are decoration */
   tags: ReadonlyMap<CellContent, PdfTag>;
   cells: Pick<Cells, "padding" | "line">;
-  options: TableOptions;
+  options: DrawTableOptions;
 }
 
 /** What is in a column of a row */
@@ -135,7 +135,7 @@ function drawFills(
       }
 
       isDrawn.slice(i, end).forEach(row => row.fill(true, from, to));
-      drawRectangle(canvas, { ...boxOf(rows.slice(i, end), taken), fill, tag: "Artifact" });
+      drawRectangle(canvas, boxOf(rows.slice(i, end), taken), { fill, tag: "Artifact" });
     }
   }
 }
@@ -152,7 +152,7 @@ function drawContent(
   const place = { x: box.x + padding.x, y: box.y + padding.y + free, tag };
 
   if (layout.lines.some(({ fragments }) => fragments.length > 0)) {
-    drawText(canvas, layout, place);
+    drawText(canvas, { layout, x: place.x, y: place.y }, { tag: place.tag });
   }
 
   if (drawing) {

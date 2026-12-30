@@ -197,10 +197,11 @@ export class Gradient {
       if (this.isLinear) {
         const [from, to] = rangeOf(x, right, spread);
 
-        drawRectangle(group, {
-          ...{ x: from, y: y - 1, width: to - from, height: height + 2 },
-          fill: { linear: this.colorsFrom(from, to, spread, colorOf), angle: 90 },
-        });
+        drawRectangle(
+          group,
+          { x: from, y: y - 1, width: to - from, height: height + 2 },
+          { fill: { linear: this.colorsFrom(from, to, spread, colorOf), angle: 90 } },
+        );
       } else {
         const reach = Math.max(...[x, y, right, bottom].map(Math.abs)) * Math.SQRT2;
         const { start, ...focus } = this.focus(context);
@@ -209,19 +210,23 @@ export class Gradient {
 
         if (spread === "pad") {
           // There is only one color around it
-          drawRectangle(group, { ...whole, fill: colorOf(this.stops[this.stops.length - 1]) });
+          drawRectangle(group, whole, { fill: colorOf(this.stops[this.stops.length - 1]) });
         } else {
           // The circles have their middle on a line that goes through the focus, so larger ones
           // reach less far on the other side of it
           [, radius] = rangeOf(0, (reach - far) / (1 - far), spread);
         }
 
-        drawRectangle(group, {
-          x: focus.x * (1 - radius) - radius,
-          y: focus.y * (1 - radius) - radius,
-          ...{ width: 2 * radius, height: 2 * radius },
-          fill: { radial: this.colorsFrom(0, radius, spread, colorOf, start), focus },
-        });
+        drawRectangle(
+          group,
+          {
+            x: focus.x * (1 - radius) - radius,
+            y: focus.y * (1 - radius) - radius,
+            width: 2 * radius,
+            height: 2 * radius,
+          },
+          { fill: { radial: this.colorsFrom(0, radius, spread, colorOf, start), focus } },
+        );
       }
     });
   }

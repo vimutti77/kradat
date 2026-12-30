@@ -127,7 +127,7 @@ describe("checkSignatures", () => {
     ];
 
     for (const [name, person, password] of cases) {
-      const file = await sign(load(), { signer: await signerFrom(name, password) });
+      const file = await sign(load(), await signerFrom(name, password));
       const check = await checkOne(file);
 
       expect(check.problems).toEqual([]);
@@ -145,10 +145,12 @@ describe("checkSignatures", () => {
   it("says what the signature says", async () => {
     const date = new Date("2026-12-31T23:59:59+07:00");
     const check = await checkOne(
-      await sign(load(), {
-        signer: rsa,
+      await sign(load(), rsa, {
         field: "seller",
-        ...{ reason: "Agreed", location: "กรุงเทพฯ", contact: "02 123 4567", date },
+        reason: "Agreed",
+        location: "กรุงเทพฯ",
+        contact: "02 123 4567",
+        date,
         allowedChanges: "forms",
       }),
     );
@@ -211,7 +213,7 @@ describe("checkSignatures", () => {
   });
 
   it("notices when what was signed has changed", async () => {
-    const file = await sign(load(), { signer: rsa, reason: "Agreed" });
+    const file = await sign(load(), rsa, { reason: "Agreed" });
     const text = textOf(file);
     const { isIntact, problems, certificate } = await checkOne(
       bytesOf(text.replace("[0 0 200 100]", "[0 0 200 900]")),
@@ -244,7 +246,7 @@ describe("checkSignatures", () => {
 
   it("compares certificates as a whole", async () => {
     const [known] = rsa.certificates;
-    const { certificate } = await checkOne(await sign(load(), { signer: rsa }));
+    const { certificate } = await checkOne(await sign(load(), rsa));
     const [one, other] = await Promise.all(
       [1, 2].map(async () => {
         const { publicKey } = await subtle.generateKey({ name: "Ed25519" }, true, [
@@ -288,8 +290,8 @@ describe("checkSignatures", () => {
   });
 
   it("notices signatures that were copied", async () => {
-    const pdf = loadPdf(await sign(load(), { signer: rsa, field: "seller" }));
-    const copy = addSignatureField(pdf, "boss", { page: pdf.pages[0] });
+    const pdf = loadPdf(await sign(load(), rsa, { field: "seller" }));
+    const copy = addSignatureField(pdf, { name: "boss", page: pdf.pages[0] });
 
     copy.dict.set("V", getSignatureField(pdf, "seller").signature?.clone());
 
@@ -302,11 +304,11 @@ describe("checkSignatures", () => {
     const pdf = load();
     const [page] = pdf.pages;
 
-    addSignatureField(pdf, "seller", { page });
-    addSignatureField(pdf, "buyer", { page });
+    addSignatureField(pdf, { name: "seller", page });
+    addSignatureField(pdf, { name: "buyer", page });
     // In the opposite order of the fields
-    await sign(pdf, { signer: rsa, field: "buyer" });
-    await sign(pdf, { signer: await signerFrom("p256-3des"), field: "seller" });
+    await sign(pdf, rsa, { field: "buyer" });
+    await sign(pdf, await signerFrom("p256-3des"), { field: "seller" });
 
     const checks = await checkSignatures(savePdf(pdf));
     const [buyer, seller] = [getSignatureField(pdf, "buyer"), getSignatureField(pdf, "seller")];
@@ -324,7 +326,7 @@ describe("checkSignatures", () => {
   });
 
   it("does not mind line ends that were added or lost", async () => {
-    const file = await sign(load(), { signer: rsa });
+    const file = await sign(load(), rsa);
     const longer = bytesOf(`${textOf(file)}\r\n\0`);
     const { isIntact, signedFile } = await checkOne(longer);
 
@@ -336,12 +338,12 @@ describe("checkSignatures", () => {
   });
 
   it("checks each signature in the version that it was made for", async () => {
-    const first = await sign(load(), { signer: rsa, field: "z" });
+    const first = await sign(load(), rsa, { field: "z" });
     const pdf = loadPdf(first);
 
-    drawText(pdf.pages[0], "Added", { x: 0, y: 0 });
+    drawText(pdf.pages[0], { text: "Added", x: 0, y: 0 });
 
-    const second = await sign(pdf, { signer: await signerFrom("p256-3des"), field: "a" });
+    const second = await sign(pdf, await signerFrom("p256-3des"), { field: "a" });
     const checks = await checkSignatures(second);
 
     // The oldest one comes first
@@ -356,7 +358,7 @@ describe("checkSignatures", () => {
     const pdf = load();
 
     protectPdf(pdf, { userPassword: "secret" });
-    await sign(pdf, { signer: rsa, field: "seller", reason: "Agreed" });
+    await sign(pdf, rsa, { field: "seller", reason: "Agreed" });
     pdf.info.title = "New";
 
     const file = savePdf(pdf);
@@ -378,7 +380,7 @@ describe("checkSignatures", () => {
 
     protectPdf(pdf, { userPassword: "secret", permissions: { print: false } });
 
-    const file = textOf(await sign(pdf, { signer: rsa }));
+    const file = textOf(await sign(pdf, rsa));
     const [encryption, num] =
       /(\d+) 0 obj\n<<(?:(?!endobj)[^])*?\/Filter\/Standard[^]*?endobj\n/.exec(file) ?? [];
     const root = /\/Root \d+ 0 R/.exec(file)?.[0];
@@ -472,21 +474,21 @@ describe("checkSignatures", () => {
   it("gives an empty list for documents without a signature", async () => {
     const pdf = load();
 
-    addSignatureField(pdf, "seller", { page: pdf.pages[0] });
+    addSignatureField(pdf, { name: "seller", page: pdf.pages[0] });
 
     expect(await checkSignatures(savePdf(pdf))).toEqual([]);
     expect(await checkSignatures(source(makePdf({ objects: ONE_PAGE })).buffer)).toEqual([]);
   });
 
   it("knows formats that only have another name", async () => {
-    const file = await sign(load(), { signer: rsa });
+    const file = await sign(load(), rsa);
     const pdf = load();
 
     // The same content, as Brazil calls it
-    await saveSignedPdf(
-      pdf,
-      { size: 5000, entries: { SubFilter: PdfName.of("PBAD.PAdES") } },
-      async data => {
+    await saveSignedPdf(pdf, {
+      size: 5000,
+      entries: { SubFilter: PdfName.of("PBAD.PAdES") },
+      sign: async data => {
         const attributes = await signedAttributes(data, rsa);
 
         return signedData({
@@ -495,7 +497,7 @@ describe("checkSignatures", () => {
           signature: await rsa.sign(source(attributes)),
         });
       },
-    );
+    });
 
     expect((await checkOne(savePdf(pdf))).isIntact).toBe(true);
     expect((await checkOne(file)).isIntact).toBe(true);

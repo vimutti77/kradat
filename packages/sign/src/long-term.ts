@@ -1,8 +1,8 @@
 /** Lets signatures be checked for years, also after certificates have expired (ETSI EN 319 142-1, 5). */
 
 import {
-  type LoadOptions,
   loadPdf,
+  type LoadPdfOptions,
   type PdfDocument,
   PdfError,
   PdfName,
@@ -14,7 +14,7 @@ import {
 import { isSameCertificate } from "./certificate";
 import type { Certificate } from "./certificate";
 import {
-  type CheckOptions,
+  type CheckSignaturesOptions,
   examine,
   type SignatureCheck,
   type TimestampCheck,
@@ -40,8 +40,8 @@ export type SignatureLevel =
   /** A timestamp for the whole document protects all of that. A new one can be added before it expires */
   | "B-LTA";
 
-export interface ExtendOptions
-  extends Omit<CheckOptions, "checkRevocation">, Pick<LoadOptions, "onError"> {
+export interface ExtendSignaturesOptions
+  extends Omit<CheckSignaturesOptions, "checkRevocation">, Pick<LoadPdfOptions, "onError"> {
   /** Those that you trust. Only signatures that they vouch for are extended */
   trustedCertificates: readonly Certificate[];
   /** Where the timestamp for the whole document comes from, which `B-LTA` needs */
@@ -83,18 +83,15 @@ export const addTimestamp = (
   saveTimestamp(pdf, data => requestTimestamp(data, timestamp));
 
 const saveTimestamp = (pdf: PdfDocument, request: SignBytes): Promise<Uint8Array<ArrayBuffer>> =>
-  saveSignedPdf(
-    pdf,
-    {
-      size: TIMESTAMP_SIZE,
-      entries: {
-        Type: PdfName.of("DocTimeStamp"),
-        Filter: PdfName.of("Adobe.PPKLite"),
-        SubFilter: PdfName.of("ETSI.RFC3161"),
-      },
+  saveSignedPdf(pdf, {
+    size: TIMESTAMP_SIZE,
+    entries: {
+      Type: PdfName.of("DocTimeStamp"),
+      Filter: PdfName.of("Adobe.PPKLite"),
+      SubFilter: PdfName.of("ETSI.RFC3161"),
     },
-    request,
-  );
+    sign: request,
+  });
 
 /** Add a timestamp for the whole document, and what others need to check that one. */
 export async function addProtectedTimestamp(
@@ -132,7 +129,7 @@ export async function extendSignatures(
     fetch: send = fetch,
     onError = ({ message }) => console.warn(`kradat: ${message}`),
     ...options
-  }: ExtendOptions,
+  }: ExtendSignaturesOptions,
 ): Promise<Uint8Array<ArrayBuffer>> {
   if (!LONG_TERM.includes(level)) {
     throw new PdfError("invalid-use", `Signatures cannot be extended to the level "${level}"`);

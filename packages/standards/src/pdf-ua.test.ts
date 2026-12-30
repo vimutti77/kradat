@@ -111,7 +111,7 @@ describe("PDF/UA", () => {
   it("is what the file says, also together with PDF/A", () => {
     const { pdf, page } = create();
 
-    drawText(page, "Hello", { ...AT, font });
+    drawText(page, { text: "Hello", ...AT }, { font });
     expect(verifyStandards(pdf, ["PDF/A-3a", "PDF/UA-1"], WORDS)).toEqual(["PDF/A-3a", "PDF/UA-1"]);
 
     const saved = loadPdf(savePdf(pdf));
@@ -133,19 +133,20 @@ describe("PDF/UA", () => {
       ["Helo".repeat(9), "Hello"],
     ];
 
-    drawText(page, "Hello", { ...AT, font, tag: "H1" });
-    addTextField(pdf, "name", { page, ...BOX, y: 50, font, label: "Hello" });
-    drawText(page, "Hello", { ...AT, y: 80, font, tag: addTag(addTag(pdf.tags, "P"), "Note") });
+    drawText(page, { text: "Hello", ...AT }, { font, tag: "H1" });
+    addTextField(pdf, { name: "name", page, ...BOX, y: 50 }, { font, label: "Hello" });
+    drawText(
+      page,
+      { text: "Hello", ...AT, y: 80 },
+      { font, tag: addTag(addTag(pdf.tags, "P"), "Note") },
+    );
 
     while (rest) {
-      ({ rest } = drawTable(addPage(pdf, { size }), rest, {
-        ...AT,
-        width: 90,
-        height: 70,
-        font,
-        size: 12,
-        splitRows: true,
-      }));
+      ({ rest } = drawTable(
+        addPage(pdf, { size }),
+        { rows: rest, ...AT },
+        { width: 90, height: 70, font, size: 12, splitRows: true },
+      ));
     }
 
     expect(pdf.pages.length).toBeGreaterThan(3);
@@ -159,7 +160,7 @@ describe("PDF/UA", () => {
 
     const merged = mergePdfs([pdf, savePdf(pdf), extractPages(pdf, [2, 0, 0])]);
 
-    movePage(merged.pages[merged.pages.length - 1], 0);
+    movePage(merged, { page: merged.pages[merged.pages.length - 1], to: 0 });
     expect(verifyStandards(merged, ["PDF/A-3a", "PDF/UA-1"], WORDS)).toEqual([
       "PDF/A-3a",
       "PDF/UA-1",
@@ -169,8 +170,8 @@ describe("PDF/UA", () => {
   it("does not ask for what only archives need", () => {
     const { pdf, page } = create();
 
-    drawRectangle(page, { ...BOX, fill: { cmyk: [1, 0, 0, 0] } });
-    addAttachment(pdf, "notes.txt", new Uint8Array(1));
+    drawRectangle(page, BOX, { fill: { cmyk: [1, 0, 0, 0] } });
+    addAttachment(pdf, { name: "notes.txt", data: new Uint8Array(1) });
 
     expect(problemsOf(pdf)).toEqual([]);
     expect(loadPdf(savePdf(pdf)).catalog.has("OutputIntents")).toBe(false);
@@ -313,7 +314,7 @@ describe("PDF/UA", () => {
   it("needs fonts in the file", () => {
     const { pdf, page } = create();
 
-    drawText(page, "Hello", AT);
+    drawText(page, { text: "Hello", ...AT });
     expect(problemsOf(pdf)).toEqual([
       "Page 1: the font Helvetica is not in the file. Draw the text with one that loadFont() gives",
     ]);
@@ -323,10 +324,10 @@ describe("PDF/UA", () => {
     const { pdf, page } = create();
     const place = { page, ...BOX };
 
-    drawRectangle(page, { ...BOX, tag: "Figure" });
+    drawRectangle(page, BOX, { tag: "Figure" });
     addNote(page, { ...AT, contents: "" });
-    addLink(page, BOX, { page });
-    addTextField(pdf, "name", { ...place, font });
+    addLink(page, { area: BOX, target: { page } });
+    addTextField(pdf, { name: "name", ...place }, { font });
 
     expect(problemsOf(pdf)).toEqual([
       'Page 1: it has a picture without words for it. Give it an "alt"',
@@ -411,7 +412,7 @@ describe("PDF/UA", () => {
     const { pdf, page } = create();
 
     for (const tag of ["H1", "H2", "H3", "H2", "H1", "H3"] as const) {
-      drawText(page, "Hello", { ...AT, font, tag });
+      drawText(page, { text: "Hello", ...AT }, { font, tag });
     }
 
     expect(problemsOf(pdf)).toEqual([
@@ -691,7 +692,7 @@ describe("a document that follows only some of the standards", () => {
   it("is told what is wrong for each of them", () => {
     const { pdf, page } = create();
 
-    drawText(page, "Hello", { ...AT, tag: "H2" });
+    drawText(page, { text: "Hello", ...AT }, { tag: "H2" });
     expect(verifyStandards(pdf, ["PDF/A-3a", "PDF/UA-1"], WORDS)).toEqual([]);
     expect(standardsOf(pdf)).toEqual([]);
     expect(warnings[0].match(/^(?:kradat: )?The document cannot .*$/gm)).toEqual([
@@ -704,7 +705,7 @@ describe("a document that follows only some of the standards", () => {
     const { pdf, page } = create();
 
     expect(verifyStandards(pdf, ["PDF/A-3a", "PDF/UA-1"], WORDS)).toHaveLength(2);
-    drawRectangle(page, { ...BOX, fill: { cmyk: [1, 0, 0, 0] } });
+    drawRectangle(page, BOX, { fill: { cmyk: [1, 0, 0, 0] } });
     expect(standardsOf(pdf)).toEqual(["PDF/UA-1"]);
     expect(warnings).toHaveLength(1);
     expect(warnings[0]).toContain("The file was saved, but does not say that it is");
@@ -767,10 +768,10 @@ describe("a picture without words", () => {
     const { pdf, page } = create();
     const other = addPage(pdf);
 
-    drawImage(page, image, AT);
-    drawImage(page, image, { ...AT, alt: "" });
-    drawImage(page, image, { ...AT, tag: "Artifact" });
-    drawImage(page, image, { ...AT, alt: "A dot" });
+    drawImage(page, { image, ...AT });
+    drawImage(page, { image, ...AT }, { alt: "" });
+    drawImage(page, { image, ...AT }, { tag: "Artifact" });
+    drawImage(page, { image, ...AT }, { alt: "A dot" });
     expect(problemsOf(pdf)).toEqual([]);
     expect(warnings).toEqual([
       'kradat: A picture has no "alt", so screen readers leave it out: page 1. ' +
@@ -778,8 +779,8 @@ describe("a picture without words", () => {
     ]);
 
     // Each of them is told once
-    drawImage(other, image, AT);
-    drawStamp(page, createStamp(pdf, { width: 9, height: 9 }), AT);
+    drawImage(other, { image, ...AT });
+    drawStamp(page, { stamp: createStamp(pdf, { width: 9, height: 9 }), ...AT });
     expect(problemsOf(pdf)).toEqual([]);
     expect(warnings).toHaveLength(2);
     expect(warnings[1]).toContain("2 pictures have");
@@ -789,11 +790,11 @@ describe("a picture without words", () => {
   it("is told with its page, but not with all of them", () => {
     const { pdf, page } = create();
 
-    drawImage(page, image, AT);
-    drawImage(page, image, AT);
+    drawImage(page, { image, ...AT });
+    drawImage(page, { image, ...AT });
 
     for (let i = 0; i < 11; i++) {
-      drawImage(addPage(pdf), image, AT);
+      drawImage(addPage(pdf), { image, ...AT });
     }
 
     expect(problemsOf(pdf)).toEqual([]);
@@ -804,24 +805,24 @@ describe("a picture without words", () => {
   it("is right in a group that has them, and where somebody says so", () => {
     const { pdf, page } = create();
 
-    drawGroup(page, { ...AT, alt: "A house" }, group => drawImage(group, image, { x: 0, y: 0 }));
-    drawGroup(page, { ...AT, tag: "Artifact" }, group => drawImage(group, image, { x: 0, y: 0 }));
+    drawGroup(page, { ...AT, alt: "A house" }, group => drawImage(group, { image, x: 0, y: 0 }));
+    drawGroup(page, { ...AT, tag: "Artifact" }, group => drawImage(group, { image, x: 0, y: 0 }));
     expect(problemsOf(pdf)).toEqual([]);
 
     const opened = loadPdf(savePdf(pdf), { autoTag: false });
 
-    drawImage(opened.pages[0], image, AT);
+    drawImage(opened.pages[0], { image, ...AT });
     expect(problemsOf(opened)).toEqual([]);
     expect(warnings).toEqual([]);
   });
 
   it("is counted once in a table, and not at all on a page that is gone", () => {
     const { pdf, page } = create();
-    const cell = { draw: (canvas: Canvas) => drawImage(canvas, image, { x: 0, y: 0 }) };
+    const cell = { draw: (canvas: Canvas) => drawImage(canvas, { image, x: 0, y: 0 }) };
 
-    drawImage(addPage(pdf), image, AT);
-    removePage(pdf.pages[1]);
-    drawTable(page, [[cell]], { ...AT, width: 100 });
+    drawImage(addPage(pdf), { image, ...AT });
+    removePage(pdf, pdf.pages[1]);
+    drawTable(page, { rows: [[cell]], ...AT }, { width: 100 });
     expect(problemsOf(pdf)).toEqual([]);
     expect(warnings).toHaveLength(1);
     expect(warnings[0]).toContain("A picture has");
@@ -830,7 +831,7 @@ describe("a picture without words", () => {
   it("is no matter for PDF/A", () => {
     const { pdf, page } = create();
 
-    drawImage(page, image, AT);
+    drawImage(page, { image, ...AT });
     expect(problemsOf(pdf, "PDF/A-3a")).toEqual([]);
     expect(warnings).toEqual([]);
   });
@@ -840,9 +841,9 @@ describe('PDF/A with the level "a"', () => {
   it("needs tags, and a text for signs that only a font knows", () => {
     const { pdf, page } = create();
 
-    drawText(page, "Hello", { ...AT, font });
+    drawText(page, { text: "Hello", ...AT }, { font });
     expect(problemsOf(pdf, "PDF/A-3a")).toEqual([]);
-    drawText(page, "\ue001", { ...AT, font });
+    drawText(page, { text: "\ue001", ...AT }, { font });
     expect(problemsOf(pdf, "PDF/A-3u")).toEqual([]);
     expect(problemsOf(pdf, "PDF/A-3a")).toHaveLength(1);
     expect(problemsOf(createPdf(), "PDF/A-3a")[0]).toContain("it has no tags");
@@ -852,7 +853,7 @@ describe('PDF/A with the level "a"', () => {
     const show = (more: string) => {
       const { pdf, page } = create();
 
-      drawText(page, "\ue001", { ...AT, font });
+      drawText(page, { text: "\ue001", ...AT }, { font });
       savePdf(pdf);
 
       const { dict } = pdf.tags;
@@ -873,7 +874,7 @@ describe('PDF/A with the level "a"', () => {
   it("finds the text for such signs in the content", () => {
     const { pdf, page } = create();
 
-    drawText(page, "\ue001", { ...AT, font });
+    drawText(page, { text: "\ue001", ...AT }, { font });
     savePdf(pdf);
 
     const read = (stream: PdfStream): string => textOf(decodeStream(stream).data);

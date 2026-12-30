@@ -1,7 +1,7 @@
 /** What takes the place of values that cannot be. They often come from data, so production goes on. */
 
 import { type Reporter, reportValue, wordOf, type Words } from "../syntax/errors";
-import type { Canvas, PathOptions, Placement, StrokeOptions } from "./canvas";
+import type { Canvas, DrawPathOptions, Placement, StrokeOptions } from "./canvas";
 import { type Color, colorOf } from "./color";
 import { type Gradient, isGradient } from "./gradient";
 import type { TextLinkStyle, TextOptions, TextStyle } from "./text-layout";
@@ -14,7 +14,10 @@ export const JOINS = { miter: 0, round: 1, bevel: 2 } satisfies Words<
   NonNullable<StrokeOptions["join"]>
 >;
 
-const FILL_RULES: Words<NonNullable<PathOptions["fillRule"]>> = { nonzero: true, evenodd: true };
+const FILL_RULES: Words<NonNullable<DrawPathOptions["fillRule"]>> = {
+  nonzero: true,
+  evenodd: true,
+};
 const ALIGNS: Words<NonNullable<TextOptions["align"]>> = {
   left: true,
   center: true,
@@ -25,10 +28,10 @@ const FITS: Words<NonNullable<Placement["fit"]>> = { contain: true, cover: true,
 
 /** What is inside where outlines are in each other */
 export const fillRuleOf = (
-  rule: PathOptions["fillRule"],
+  rule: DrawPathOptions["fillRule"],
   name: "fillRule" | "clipRule",
   reporter: Reporter,
-): PathOptions["fillRule"] => wordOf(FILL_RULES, rule, name, reporter);
+): DrawPathOptions["fillRule"] => wordOf(FILL_RULES, rule, name, reporter);
 
 /**
  * What to do with a picture that has other proportions than its place. It takes the canvas, because the

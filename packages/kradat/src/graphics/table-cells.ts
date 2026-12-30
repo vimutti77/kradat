@@ -7,8 +7,8 @@ import type { Color } from "./color";
 import { type Gradient, isGradient } from "./gradient";
 import type { Point } from "./matrix";
 import { measure, spaceRightOf } from "./paint";
-import type { CellStyle, TableCell, TableOptions, TableRow, TableText } from "./table";
-import { type CellLines, type Line, lineOfTable, linesOfCell } from "./table-lines";
+import type { CellStyle, DrawTableOptions, TableCell, TableRow, TableText } from "./table";
+import { type CellLines, type LineLook, lineOfTable, linesOfCell } from "./table-lines";
 import type { TablePart } from "./table-look";
 import {
   fitText,
@@ -241,7 +241,7 @@ export class Cells {
   /** The space around what is in a cell */
   readonly padding: Point;
   /** How the lines of the table look */
-  readonly line: Line;
+  readonly line: LineLook;
   widths: readonly number[] = [];
   private readonly table: ValidStyle;
   /** The look of cells that say nothing about it, for each column */
@@ -249,7 +249,7 @@ export class Cells {
 
   constructor(
     private readonly canvas: Canvas,
-    private readonly options: TableOptions,
+    private readonly options: DrawTableOptions,
     private readonly reporter: Reporter,
   ) {
     const { verticalAlign, minHeight, padding = {} } = options;

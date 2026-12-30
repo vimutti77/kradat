@@ -65,100 +65,170 @@ type Try = (page: PdfPage, pdf: PdfDocument, word: never) => unknown;
 /** Production goes on without them */
 const GOES_ON: Record<string, Try | Record<string, Try>> = {
   "AddPageOptions.size": (_, pdf, size) => addPage(pdf, { size }),
-  "AttachOptions.relationship": (_, pdf, relationship) =>
-    addAttachment(pdf, "a", new Uint8Array(1), { relationship }),
+  "AddAttachmentOptions.relationship": (_, pdf, relationship) =>
+    addAttachment(pdf, { name: "a", data: new Uint8Array(1) }, { relationship }),
   "CellStyle.align": {
-    "of a cell": (page, _, align) => drawTable(page, [[{ text: "a", align }]], BOX),
+    "of a cell": (page, _, align) =>
+      drawTable(
+        page,
+        { rows: [[{ text: "a", align }]], x: BOX.x, y: BOX.y },
+        { width: BOX.width, height: BOX.height },
+      ),
     "of a column": (page, _, align) =>
-      drawTable(page, [["a"], ["b"]], { ...BOX, columns: [{ align }] }),
+      drawTable(
+        page,
+        { rows: [["a"], ["b"]], x: BOX.x, y: BOX.y },
+        { width: BOX.width, height: BOX.height, columns: [{ align }] },
+      ),
   },
   "CellStyle.verticalAlign": {
-    "of a cell": (page, _, verticalAlign) => drawTable(page, [[{ text: "a", verticalAlign }]], BOX),
+    "of a cell": (page, _, verticalAlign) =>
+      drawTable(
+        page,
+        { rows: [[{ text: "a", verticalAlign }]], x: BOX.x, y: BOX.y },
+        { width: BOX.width, height: BOX.height },
+      ),
     "of a table": (page, _, verticalAlign) =>
-      drawTable(page, [["a"], ["b"]], { ...BOX, verticalAlign }),
+      drawTable(
+        page,
+        { rows: [["a"], ["b"]], x: BOX.x, y: BOX.y },
+        { width: BOX.width, height: BOX.height, verticalAlign },
+      ),
   },
-  "CheckboxOptions.mark": (page, pdf, mark) => addCheckbox(pdf, "a", { page, ...BOX, mark }),
-  "CreateOptions.linkStyle": (_, _pdf, linkStyle) =>
-    drawText(addPage(createPdf({ linkStyle })), LINK, BOX),
+  "AddCheckboxOptions.mark": (page, pdf, mark) =>
+    addCheckbox(pdf, { name: "a", page, ...BOX }, { mark }),
+  "CreatePdfOptions.linkStyle": (_, _pdf, linkStyle) =>
+    drawText(
+      addPage(createPdf({ linkStyle })),
+      { text: LINK, x: BOX.x, y: BOX.y },
+      { width: BOX.width, height: BOX.height },
+    ),
   "Destination.fit": {
     "of a link": (page, _, fit) =>
-      drawText(page, [{ text: "a", link: { page, fit } }], { x: 0, y: 0 }),
-    "of a bookmark": (page, pdf, fit) => addBookmark(pdf, { title: "a", page, fit }),
+      drawText(page, { text: [{ text: "a", link: { page, fit } }], x: 0, y: 0 }),
+    "of a bookmark": (page, pdf, fit) => addBookmark(pdf, "a", { page, fit }),
   },
   "DrawOptions.blend": {
-    "of a drawing": (page, _, blend) => drawRectangle(page, { ...BOX, blend }),
+    "of a drawing": (page, _, blend) => drawRectangle(page, BOX, { blend }),
     "of a group": (page, _, blend) => drawGroup(page, { blend }, () => drawRectangle(page, BOX)),
     "of a group that is mixed": (page, _, blend) =>
       drawGroup(page, { blend, opacity: 0.5 }, () => drawRectangle(page, BOX)),
   },
   "FieldStyle.align": {
-    "of a new field": (page, pdf, align) => addTextField(pdf, "a", { page, ...BOX, align }),
+    "of a new field": (page, pdf, align) =>
+      addTextField(pdf, { name: "a", page, ...BOX }, { align }),
     "of a field": (page, pdf, align) =>
-      setFieldStyle(addTextField(pdf, "a", { page, ...BOX }), { align }),
+      setFieldStyle(addTextField(pdf, { name: "a", page, ...BOX }), { align }),
   },
   "FieldStyle.font": {
-    "of a new field": (page, pdf, font) => addTextField(pdf, "a", { page, ...BOX, font }),
+    "of a new field": (page, pdf, font) => addTextField(pdf, { name: "a", page, ...BOX }, { font }),
     "of a field": (page, pdf, font) =>
-      setFieldStyle(addTextField(pdf, "a", { page, ...BOX }), { font }),
+      setFieldStyle(addTextField(pdf, { name: "a", page, ...BOX }), { font }),
     "of a form": (_, pdf, font) => setFormFonts(pdf, [font]),
   },
-  "FieldStyle.size": (page, pdf, size) => addTextField(pdf, "a", { page, ...BOX, size }),
-  "GroupOptions.clipRule": (page, _, clipRule) =>
+  "FieldStyle.size": (page, pdf, size) => addTextField(pdf, { name: "a", page, ...BOX }, { size }),
+  "DrawGroupOptions.clipRule": (page, _, clipRule) =>
     drawGroup(page, { clip: BOX, clipRule }, () => drawRectangle(page, BOX)),
-  "ImageFileOptions.attachColorProfile": (page, pdf, attachColorProfile) => {
-    drawImage(page, PICTURE, BOX);
+  "SaveImageOptions.attachColorProfile": (page, pdf, attachColorProfile) => {
+    drawImage(
+      page,
+      { image: PICTURE, x: BOX.x, y: BOX.y },
+      { width: BOX.width, height: BOX.height },
+    );
 
     const [image] = readImages(loadPdf(savePdf(pdf)).pages[0]);
 
     return saveImage(image, { attachColorProfile });
   },
-  "MarkupOptions.style": (page, _, style) => addMarkup(page, BOX, { style }),
-  "PathOptions.fillRule": (page, _, fillRule) => drawPath(page, "M 0 0 H 9 V 9 Z", { fillRule }),
+  "AddMarkupOptions.style": (page, _, style) => addMarkup(page, BOX, { style }),
+  "DrawPathOptions.fillRule": (page, _, fillRule) =>
+    drawPath(page, "M 0 0 H 9 V 9 Z", { fillRule }),
   "PdfDocument.direction": (_, pdf, word) => {
     pdf.direction = word;
   },
   "Placement.fit": {
-    "of an image": (page, _, fit) => drawImage(page, PICTURE, { ...BOX, fit }),
-    "of an SVG": (page, _, fit) => drawSvg(page, "<svg/>", { ...BOX, fit }),
+    "of an image": (page, _, fit) =>
+      drawImage(
+        page,
+        { image: PICTURE, x: BOX.x, y: BOX.y },
+        { width: BOX.width, height: BOX.height, fit },
+      ),
+    "of an SVG": (page, _, fit) =>
+      drawSvg(
+        page,
+        { svg: "<svg/>", x: BOX.x, y: BOX.y },
+        { width: BOX.width, height: BOX.height, fit },
+      ),
   },
-  "PolyLineAnnotationOptions.end": (page, _, end) => addLineAnnotation(page, { ...POINTS, end }),
+  "PolyLineAnnotationOptions.end": (page, _, end) => addLineAnnotation(page, POINTS, { end }),
   "PolyLineAnnotationOptions.start": (page, _, start) =>
     addPolyLineAnnotation(page, [POINTS.from, POINTS.to], { start }),
   "RadialGradient.to": (page, _, to) =>
-    drawRectangle(page, { ...BOX, fill: { radial: ["#fff", "#000"], to } }),
-  "RadioGroupOptions.mark": (page, pdf, mark) =>
-    addRadioGroup(pdf, "a", { options: [{ page, ...BOX, value: "1" }], mark }),
+    drawRectangle(page, BOX, { fill: { radial: ["#fff", "#000"], to } }),
+  "AddRadioGroupOptions.mark": (page, pdf, mark) =>
+    addRadioGroup(pdf, { name: "a", options: [{ page, ...BOX, value: "1" }] }, { mark }),
   "StrokeOptions.cap": {
-    "of a shape": (page, _, cap) => drawRectangle(page, { ...BOX, stroke: "#000", cap }),
+    "of a shape": (page, _, cap) => drawRectangle(page, BOX, { stroke: "#000", cap }),
     "of letters": (page, _, cap) =>
-      drawText(page, "a", { x: 0, y: 0, outline: { stroke: "#000", cap } }),
+      drawText(page, { text: "a", x: 0, y: 0 }, { outline: { stroke: "#000", cap } }),
   },
-  "StrokeOptions.join": (page, _, join) => drawRectangle(page, { ...BOX, stroke: "#000", join }),
+  "StrokeOptions.join": (page, _, join) => drawRectangle(page, BOX, { stroke: "#000", join }),
   "SubmitFormAction.format": (page, pdf, format) =>
-    addButton(pdf, "a", {
-      ...{ page, ...BOX },
-      action: { type: "SubmitForm", url: "https://example.com", format },
-    }),
+    addButton(
+      pdf,
+      { name: "a", page, ...BOX },
+      { action: { type: "SubmitForm", url: "https://example.com", format } },
+    ),
   "SubmitFormAction.type": {
     "of a new button": (page, pdf, type) =>
-      addButton(pdf, "a", { page, ...BOX, action: { type, url: "https://example.com" } }),
+      addButton(pdf, { name: "a", page, ...BOX }, { action: { type, url: "https://example.com" } }),
     "of a button": (page, pdf, type) =>
-      setButtonAction(addButton(pdf, "a", { page, ...BOX }), { type }),
+      setButtonAction(addButton(pdf, { name: "a", page, ...BOX }), { type }),
   },
-  "SvgOptions.font": (page, _, font) =>
-    drawSvg(page, "<svg width='9' height='9'><text>a</text></svg>", { ...BOX, font }),
-  "TextOptions.align": (page, _, align) => drawText(page, "a b", { ...BOX, align }),
-  "TableOptions.lines": (page, _, lines) => drawTable(page, [["a"], ["b"]], { ...BOX, lines }),
-  "TextOptions.direction": (page, _, direction) => drawText(page, "a b", { ...BOX, direction }),
-  "TextOptions.linkStyle": (page, _, linkStyle) => drawText(page, LINK, { ...BOX, linkStyle }),
+  "DrawSvgOptions.font": (page, _, font) =>
+    drawSvg(
+      page,
+      { svg: "<svg width='9' height='9'><text>a</text></svg>", x: BOX.x, y: BOX.y },
+      { width: BOX.width, height: BOX.height, font },
+    ),
+  "TextOptions.align": (page, _, align) =>
+    drawText(
+      page,
+      { text: "a b", x: BOX.x, y: BOX.y },
+      { width: BOX.width, height: BOX.height, align },
+    ),
+  "DrawTableOptions.lines": (page, _, lines) =>
+    drawTable(
+      page,
+      { rows: [["a"], ["b"]], x: BOX.x, y: BOX.y },
+      { width: BOX.width, height: BOX.height, lines },
+    ),
+  "TextOptions.direction": (page, _, direction) =>
+    drawText(
+      page,
+      { text: "a b", x: BOX.x, y: BOX.y },
+      { width: BOX.width, height: BOX.height, direction },
+    ),
+  "TextOptions.linkStyle": (page, _, linkStyle) =>
+    drawText(
+      page,
+      { text: LINK, x: BOX.x, y: BOX.y },
+      { width: BOX.width, height: BOX.height, linkStyle },
+    ),
   "TextStyle.font": {
-    "of a text": (page, _, font) => drawText(page, "a", { x: 0, y: 0, font }),
+    "of a text": (page, _, font) => drawText(page, { text: "a", x: 0, y: 0 }, { font }),
     "one of several": (page, _, font) =>
-      drawText(page, "a", { x: 0, y: 0, font: [font, "Courier"] }),
-    "of a part": (page, _, font) => drawText(page, ["a", { text: "b", font }], { x: 0, y: 0 }),
-    "of links": (page, _, font) => drawText(page, LINK, { x: 0, y: 0, linkStyle: { font } }),
+      drawText(page, { text: "a", x: 0, y: 0 }, { font: [font, "Courier"] }),
+    "of a part": (page, _, font) =>
+      drawText(page, { text: ["a", { text: "b", font }], x: 0, y: 0 }),
+    "of links": (page, _, font) =>
+      drawText(page, { text: LINK, x: 0, y: 0 }, { linkStyle: { font } }),
     "of a table": (page, _, font) =>
-      drawTable(page, [["a"], ["b"]], { ...BOX, font, head: [["c"]] }),
+      drawTable(
+        page,
+        { rows: [["a"], ["b"]], x: BOX.x, y: BOX.y },
+        { width: BOX.width, height: BOX.height, font, head: [["c"]] },
+      ),
   },
 };
 
@@ -170,17 +240,20 @@ const NEEDS_WORD = [
 
 /** These stop production too: a document would not be protected, or something would be gone for good */
 const STOPS: Record<string, Try> = {
-  "CheckOptions.checkRevocation": (_, _pdf, checkRevocation) =>
+  "CheckSignaturesOptions.checkRevocation": (_, _pdf, checkRevocation) =>
     checkSignatures(SIGNED, { checkRevocation }),
-  "EncryptOptions.algorithm": (_, pdf, algorithm) => protectPdf(pdf, { algorithm }),
-  "ExtendOptions.level": (_, _pdf, level) =>
-    extendSignatures(SIGNED, { level, trustedCertificates: [] }),
+  "ProtectPdfOptions.algorithm": (_, pdf, algorithm) => protectPdf(pdf, { algorithm }),
+  "ExtendSignaturesOptions.level": (_, _pdf, level) => extendSignatures(SIGNED, [], { level }),
   "FlattenLayersOptions.as": (_, pdf, as) => flattenLayers(pdf, { as }),
   "SignOptions.allowedChanges": async (_, pdf, allowedChanges) =>
-    sign(pdf, { signer: await signer(), allowedChanges }),
-  "SignOptions.level": async (_, pdf, level) => sign(pdf, { signer: await signer(), level }),
+    sign(pdf, await signer(), { allowedChanges }),
+  "SignOptions.level": async (_, pdf, level) => sign(pdf, await signer(), { level }),
   "SignatureOptions.allowedChanges": (_, pdf, allowedChanges) =>
-    saveSignedPdf(pdf, { entries: {}, size: 9, allowedChanges }, async () => new Uint8Array(9)),
+    saveSignedPdf(
+      pdf,
+      { entries: {}, size: 9, sign: async () => new Uint8Array(9) },
+      { allowedChanges },
+    ),
   // There is nothing else that it could give
   "getStandardFont(name)": (_, _pdf, name) => getStandardFont(name),
 };
@@ -197,7 +270,7 @@ const RESULTS = [
 /** They stop production or say nothing, which has to change as well */
 const OPEN = [
   ...["PageLabels.style", "TableCell.tag", "TableColumn.tag"],
-  ...["TableOptions.tag", "TagOptions.name", "TagOptions.numbering", "TagOptions.scope"],
+  ...["DrawTableOptions.tag", "TagDetails.name", "TagDetails.numbering", "TagDetails.scope"],
   "TaggedOptions.tag",
 ];
 

@@ -4,8 +4,8 @@ import {
   type AllowedChanges,
   getField,
   getFields,
-  type LoadOptions,
   loadPdf,
+  type LoadPdfOptions,
   PdfDict,
   type PdfDocument,
   PdfError,
@@ -41,7 +41,7 @@ import {
 import { judge, type TrustOptions, type TrustProblem } from "./trust";
 import { digest } from "./web-crypto";
 
-export interface CheckOptions extends Pick<LoadOptions, "password"> {
+export interface CheckSignaturesOptions extends Pick<LoadPdfOptions, "password"> {
   /**
    * Certificates of those that you trust: authorities that find out who somebody is before they
    * issue a certificate, or people that you know
@@ -123,7 +123,7 @@ export interface SignatureCheck extends TimestampCheck {
   signedFile: Uint8Array<ArrayBuffer>;
 }
 
-const WAYS: Record<NonNullable<CheckOptions["checkRevocation"]>, true> = {
+const WAYS: Record<NonNullable<CheckSignaturesOptions["checkRevocation"]>, true> = {
   online: true,
   offline: true,
   none: true,
@@ -160,7 +160,7 @@ interface Signed {
  */
 export const checkSignatures = (
   file: Uint8Array | ArrayBuffer,
-  options: CheckOptions = {},
+  options: CheckSignaturesOptions = {},
 ): Promise<SignatureCheck[]> => examine(file, options);
 
 /**
@@ -170,7 +170,7 @@ export const checkSignatures = (
  */
 export async function examine(
   file: Uint8Array | ArrayBuffer,
-  options: CheckOptions,
+  options: CheckSignaturesOptions,
   found?: Map<Certificate, Evidence>,
 ): Promise<SignatureCheck[]> {
   if (options.checkRevocation !== undefined) {
@@ -206,7 +206,7 @@ export async function examine(
 async function addTrust(
   checks: readonly SignatureCheck[],
   { certificates: stored, proofs }: Evidence,
-  options: CheckOptions,
+  options: CheckSignaturesOptions,
   found: Map<Certificate, Evidence> | undefined,
 ): Promise<SignatureCheck[]> {
   const { trustedCertificates = [], date: now = new Date(), checkRevocation = "offline" } = options;
@@ -358,7 +358,7 @@ function once<T>(
 
 async function checkOne(
   file: Uint8Array<ArrayBuffer>,
-  options: Pick<LoadOptions, "password">,
+  options: Pick<LoadPdfOptions, "password">,
   now: Signed,
   proofs: Proof[],
 ): Promise<SignatureCheck> {
@@ -489,7 +489,7 @@ const isSpace = (byte: number): boolean =>
  */
 function findSigned(
   file: Uint8Array,
-  options: Pick<LoadOptions, "password">,
+  options: Pick<LoadPdfOptions, "password">,
   { field, dict }: Signed,
 ): Signed | undefined {
   let document: PdfDocument;

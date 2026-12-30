@@ -45,7 +45,7 @@ const PERMISSION_BITS: ReadonlyArray<readonly [keyof Permissions, bit: number]> 
 
 const REVISIONS = { "aes-256": 6, "aes-128": 4, "rc4-128": 3 } satisfies Words<EncryptionAlgorithm>;
 
-export interface EncryptOptions {
+export interface ProtectPdfOptions {
   /** Needed to open the document. Without it, everyone can, with the permissions below */
   userPassword?: string;
   /** Gives all permissions. Without it, nobody can have them, because it is a random one */
@@ -372,7 +372,7 @@ export class Security {
   }
 
   /** Protect a document. */
-  static create(options: EncryptOptions, id: Uint8Array): Security {
+  static create(options: ProtectPdfOptions, id: Uint8Array): Security {
     const { plainMetadata = false } = options;
     // Nobody could open the document, or everyone could
     const algorithm = needWord(

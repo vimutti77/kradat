@@ -84,7 +84,7 @@ export interface TableColumn extends CellStyle {
   tag?: "TH" | "TD";
 }
 
-export interface TableOptions
+export interface DrawTableOptions
   extends
     Point,
     Omit<TextStyle, "link">,
@@ -272,7 +272,7 @@ class RowStack {
 export function drawTable(
   canvas: Canvas,
   rows: readonly TableRow[] | TableRest,
-  options: TableOptions,
+  options: DrawTableOptions,
 ): TableLayout {
   return new TablePage(canvas, rows, options).draw();
 }
@@ -316,7 +316,7 @@ class TablePage {
   constructor(
     private readonly canvas: Canvas,
     table: readonly TableRow[] | TableRest,
-    private readonly options: TableOptions,
+    private readonly options: DrawTableOptions,
   ) {
     const isRest = table instanceof TableRest;
     const { height = Infinity } = options;

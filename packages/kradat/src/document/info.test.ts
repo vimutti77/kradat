@@ -60,7 +60,7 @@ describe("info", () => {
     pdf.info.keywords = ["one", "two words"];
     pdf.info.creator = "Test";
     pdf.info.modified = date;
-    setInfoEntry(pdf, "Own", "value");
+    setInfoEntry(pdf, { name: "Own", value: "value" });
 
     const again = reload(pdf);
     const { info } = again;

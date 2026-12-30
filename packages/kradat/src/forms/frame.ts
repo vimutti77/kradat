@@ -79,19 +79,18 @@ export function drawFrame(canvas: Canvas, frame: Frame, isRound = false): void {
     const radius = Math.max(0, Math.min(width, height) / 2 - half);
 
     if (fill || (stroke && strokeWidth > 0)) {
-      drawEllipse(canvas, {
-        ...middle,
-        radius,
-        fill,
-        ...(strokeWidth > 0 && { stroke, strokeWidth, dash }),
-      });
+      drawEllipse(
+        canvas,
+        { ...middle, radius },
+        { fill, ...(strokeWidth > 0 && { stroke, strokeWidth, dash }) },
+      );
     }
 
     return;
   }
 
   if (fill) {
-    drawRectangle(canvas, { x: 0, y: 0, width, height, fill });
+    drawRectangle(canvas, { x: 0, y: 0, width, height }, { fill });
   }
 
   if (style === "beveled" || style === "inset") {
@@ -105,12 +104,13 @@ export function drawFrame(canvas: Canvas, frame: Frame, isRound = false): void {
   if (style === "underline") {
     const y = height - half;
 
-    drawLine(canvas, { from: { x: 0, y }, to: { x: width, y }, stroke, strokeWidth });
+    drawLine(canvas, { from: { x: 0, y }, to: { x: width, y } }, { stroke, strokeWidth });
   } else {
-    drawRectangle(canvas, {
-      ...{ x: half, y: half, width: width - strokeWidth, height: height - strokeWidth },
-      ...{ stroke, strokeWidth, dash },
-    });
+    drawRectangle(
+      canvas,
+      { x: half, y: half, width: width - strokeWidth, height: height - strokeWidth },
+      { stroke, strokeWidth, dash },
+    );
   }
 }
 

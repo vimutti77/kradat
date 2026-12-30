@@ -113,11 +113,21 @@ export function drawTextElement(
 
       if ("color" in paint) {
         painter.group({ transform }, () => {
-          drawText(painter.canvas, layout, { ...place, opacity: paint.opacity });
+          drawText(
+            painter.canvas,
+            { layout, x: place.x, y: place.y },
+            { rotate: place.rotate, baseline: place.baseline, opacity: paint.opacity },
+          );
         });
       } else {
         const mask = (canvas: Canvas): void => {
-          painter.group({ transform }, () => drawText(canvas, layout, place));
+          painter.group({ transform }, () =>
+            drawText(
+              canvas,
+              { layout, x: place.x, y: place.y },
+              { rotate: place.rotate, baseline: place.baseline },
+            ),
+          );
         };
 
         painter.fillArea({ mask }, paint, { box, area: box }, piece.style, viewport);

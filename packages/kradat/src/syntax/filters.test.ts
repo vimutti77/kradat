@@ -10,10 +10,9 @@ const hex = (text: string): Uint8Array =>
   Uint8Array.from(text.match(/[0-9a-f]{2}/gi) ?? [], pair => parseInt(pair, 16));
 
 const decode = (data: Uint8Array | string, entries: DictEntries, limit?: number): Uint8Array =>
-  decodeStream(
-    new PdfStream(new PdfDict(entries), typeof data === "string" ? ascii(data) : data),
-    limit,
-  ).data;
+  decodeStream(new PdfStream(new PdfDict(entries), typeof data === "string" ? ascii(data) : data), {
+    maxSize: limit,
+  }).data;
 
 const asText = (bytes: Uint8Array): string => String.fromCharCode(...bytes);
 

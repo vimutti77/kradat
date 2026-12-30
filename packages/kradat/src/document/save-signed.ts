@@ -300,9 +300,9 @@ function fieldFor(
     name = `Signature${i}`;
   }
 
-  const field = addSignatureField(pdf, name, { page: pages[0] });
+  const field = addSignatureField(pdf, { name, page: pages[0] });
 
-  undo.push(() => removeField(field));
+  undo.push(() => removeField(pdf, field));
 
   return field;
 }
