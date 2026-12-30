@@ -27,7 +27,11 @@ import {
   unknownRule,
 } from "../fixtures/authority";
 import { Certificate } from "./certificate";
-import { type CheckOptions, checkSignatures, type SignatureCheck } from "./check-signatures";
+import {
+  checkSignatures,
+  type CheckSignaturesOptions,
+  type SignatureCheck,
+} from "./check-signatures";
 import { sign, type SignOptions } from "./sign";
 
 const load = (): PdfDocument => loadPdf(makePdf({ objects: ONE_PAGE }));
@@ -40,10 +44,10 @@ const office = await certify("Office", { isAuthority: true, issuer: root });
 async function check(
   owner: Owner,
   { between = [], ...options }: Partial<SignOptions> & { between?: readonly Owner[] } = {},
-  trust: CheckOptions = {},
+  trust: CheckSignaturesOptions = {},
 ): Promise<SignatureCheck> {
   const certificates = [owner, ...between].map(({ certificate }) => certificate);
-  const file = await sign(load(), { signer: { ...owner, certificates }, date: NOW, ...options });
+  const file = await sign(load(), { ...owner, certificates }, { date: NOW, ...options });
   const [found] = await checkSignatures(file, {
     ...{ trustedCertificates: [root.certificate], date: NOW, checkRevocation: "none" },
     ...trust,
@@ -89,7 +93,7 @@ describe("trust", () => {
 
   it("needs a signature that is intact", async () => {
     const mali = await certify("Mali", { issuer: root });
-    const file = await sign(load(), { signer: mali });
+    const file = await sign(load(), mali);
     const options = { trustedCertificates: [root.certificate], checkRevocation: "none" } as const;
     const [before] = await checkSignatures(file, options);
 
@@ -105,7 +109,7 @@ describe("trust", () => {
 
   it("finds the ones in between that somebody has added to the document", async () => {
     const mali = await certify("Mali", { issuer: office });
-    const pdf = loadPdf(await sign(load(), { signer: mali }));
+    const pdf = loadPdf(await sign(load(), mali));
     const certs = [office.certificate.bytes, Uint8Array.of(1, 2, 3)].map(bytes =>
       pdf.objects.add(new PdfStream(new PdfDict(), bytes)),
     );
@@ -378,25 +382,22 @@ describe("trust in dates", () => {
     const mali = await certify("Mali", { issuer: root, to: new Date("2021-01-01") });
     const first = await certify("Clock", { ...forTimestamps, to: new Date("2022-01-01") });
     const second = await certify("Clock 2", forTimestamps);
-    const signed = await sign(load(), { signer: mali, timestamp: clock(first, then) });
+    const signed = await sign(load(), mali, { timestamp: clock(first, then) });
     const options = {
       trustedCertificates: [root.certificate],
       date: NOW,
       checkRevocation: "none",
     } as const;
     const confirmedBy = async (server: Owner): Promise<SignatureCheck[]> => {
-      const file = await saveSignedPdf(
-        loadPdf(signed),
-        {
-          size: 4096,
-          entries: {
-            Type: PdfName.of("DocTimeStamp"),
-            Filter: PdfName.of("Adobe.PPKLite"),
-            SubFilter: PdfName.of("ETSI.RFC3161"),
-          },
+      const file = await saveSignedPdf(loadPdf(signed), {
+        size: 4096,
+        entries: {
+          Type: PdfName.of("DocTimeStamp"),
+          Filter: PdfName.of("Adobe.PPKLite"),
+          SubFilter: PdfName.of("ETSI.RFC3161"),
         },
-        data => confirmDocument(server, new Date("2021-06-01"), data),
-      );
+        sign: data => confirmDocument(server, new Date("2021-06-01"), data),
+      });
 
       return checkSignatures(file, options);
     };
@@ -412,8 +413,8 @@ describe("trust in dates", () => {
     const [afterStranger, stranger] = await confirmedBy(
       await certify("Clock 2", { extensions: forTimestamps.extensions }),
     );
-    const byFriend = await sign(loadPdf(signed), {
-      ...{ signer: await certify("Friend", { issuer: root }), date: new Date("2021-06-01") },
+    const byFriend = await sign(loadPdf(signed), await certify("Friend", { issuer: root }), {
+      date: new Date("2021-06-01"),
     });
     const [afterFriend, friend] = await checkSignatures(byFriend, options);
 

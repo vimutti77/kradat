@@ -1,5 +1,5 @@
 import {
-  type AttachOptions,
+  type AddAttachmentOptions,
   fileName,
   nameIn,
   newFile,
@@ -239,7 +239,7 @@ export function addAttachment(
   pdf: PdfDocument,
   name: string,
   data: Uint8Array,
-  options: AttachOptions = {},
+  options: AddAttachmentOptions = {},
 ): PdfAttachment {
   return filesOf(pdf).replace(name, newFile(name, data, options, pdf.context));
 }

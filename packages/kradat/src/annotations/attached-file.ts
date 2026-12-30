@@ -20,7 +20,7 @@ const RELATIONSHIPS: Words<Relationship> = {
   Unspecified: true,
 };
 
-export interface AttachOptions {
+export interface AddAttachmentOptions {
   /** What the file is, for people */
   description?: string;
   /** What kind of file it is, such as `text/xml` */
@@ -88,7 +88,7 @@ export class PdfAttachment {
 export function newFile(
   name: string,
   data: Uint8Array,
-  options: AttachOptions,
+  options: AddAttachmentOptions,
   context: DrawingContext,
 ): PdfDict {
   const relationship = wordOf(

@@ -7,7 +7,7 @@ import { type Color, colorOf } from "./color";
 import { type Gradient, isGradient } from "./gradient";
 import type { Point } from "./matrix";
 import { measure, spaceRightOf } from "./paint";
-import type { CellStyle, TableCell, TableOptions, TableRow, TableText } from "./table";
+import type { CellStyle, DrawTableOptions, TableCell, TableRow, TableText } from "./table";
 import { type CellLines, type Line, lineOfTable, linesOfCell } from "./table-lines";
 import type { TablePart } from "./table-look";
 import {
@@ -249,7 +249,7 @@ export class Cells {
 
   constructor(
     private readonly canvas: Canvas,
-    private readonly options: TableOptions,
+    private readonly options: DrawTableOptions,
     private readonly reporter: Reporter,
   ) {
     const { size = 12, verticalAlign, minHeight, padding = {} } = options;

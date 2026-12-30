@@ -22,26 +22,26 @@ import {
 } from "./add-annotation";
 import { annotationOf, PdfAnnotation, PdfTextMarkup } from "./annotation";
 import { newAppearance } from "./appearance";
-import { type AttachOptions, newFile } from "./attached-file";
+import { type AddAttachmentOptions, newFile } from "./attached-file";
 import { writeDefaultAppearance } from "./default-appearance";
 import { drawMarkup, markupColor, type MarkupStyle, markupStyleOf } from "./markup";
 import { scaleOf } from "./shapes";
 
-export interface MarkupOptions extends AnnotationOptions {
+export interface AddMarkupOptions extends AnnotationOptions {
   /** How to mark the text. Defaults to `Highlight` */
   style?: MarkupStyle;
   /** The color of the mark. Defaults to yellow for highlights, and to red for lines */
   color?: Color;
 }
 
-export interface NoteOptions extends AnnotationOptions, Point {
+export interface AddNoteOptions extends AnnotationOptions, Point {
   /** The text that viewers show for it */
   contents: string;
   /** The color of the sign. Defaults to yellow */
   color?: Color;
 }
 
-export interface TextBoxAnnotationOptions
+export interface AddTextBoxAnnotationOptions
   extends Omit<AnnotationOptions, "contents">, TextOptions, Point {
   /** In points. Defaults to what the text needs */
   width?: number;
@@ -58,19 +58,19 @@ export interface TextBoxAnnotationOptions
 }
 
 /** How a file is put on a page. */
-export interface FileAnnotationOptions extends AnnotationOptions, AttachOptions, Point {
+export interface AddFileAnnotationOptions extends AnnotationOptions, AddAttachmentOptions, Point {
   /** The text that viewers show for it. Defaults to the `description`, or the name of the file */
   contents?: string;
   /** The color of the paper clip. Defaults to dark gray */
   color?: Color;
 }
 
-export interface ReplyOptions {
+export interface AddReplyOptions {
   /** Who wrote the answer */
   author?: string;
 }
 
-export interface StampAnnotationOptions
+export interface AddStampAnnotationOptions
   extends AnnotationOptions, Omit<Placement, "blend" | "rotate" | "opacity" | "tag" | "alt"> {}
 
 /** Notes have the same size in all viewers */
@@ -83,7 +83,11 @@ const CLIP =
  *
  * @param area What `findText()` gives, or a box
  */
-export function addMarkup(page: PdfPage, area: Area, options: MarkupOptions = {}): PdfTextMarkup {
+export function addMarkup(
+  page: PdfPage,
+  area: Area,
+  options: AddMarkupOptions = {},
+): PdfTextMarkup {
   const { context } = page;
   const style = markupStyleOf(options.style, context);
   const { color = markupColor(style) } = options;
@@ -114,7 +118,7 @@ export function addMarkup(page: PdfPage, area: Area, options: MarkupOptions = {}
 /** Put a small sign on the page that shows a text when someone points to it. */
 export function addNote(
   page: PdfPage,
-  { x, y, color = "#ffe100", ...options }: NoteOptions,
+  { x, y, color = "#ffe100", ...options }: AddNoteOptions,
 ): PdfAnnotation {
   return addComment(
     page,
@@ -140,7 +144,7 @@ export function addNote(
 export function addTextBoxAnnotation(
   page: PdfPage,
   content: TextContent,
-  options: TextBoxAnnotationOptions,
+  options: AddTextBoxAnnotationOptions,
 ): PdfAnnotation {
   const { x, y, padding = 4, fill, stroke, author, opacity, tag, ...style } = options;
   const { context, matrix } = page;
@@ -188,18 +192,14 @@ export function addTextBoxAnnotation(
     (look, { annotation, opacity }) =>
       drawGroup(look, { opacity }, () => {
         if (fill || stroke) {
-          drawRectangle(look, {
-            x: line / 2,
-            y: line / 2,
-            width: width - line,
-            height: height - line,
-            fill: annotation.color,
-            stroke,
-            strokeWidth: line,
-          });
+          drawRectangle(
+            look,
+            { x: line / 2, y: line / 2, width: width - line, height: height - line },
+            { fill: annotation.color, stroke, strokeWidth: line },
+          );
         }
 
-        drawText(look, layout, { x: padding - left, y: padding });
+        drawText(look, { layout, x: padding - left, y: padding });
       }),
   );
 }
@@ -212,7 +212,7 @@ export function addTextBoxAnnotation(
 export function addStampAnnotation(
   page: PdfPage,
   stamp: Drawable,
-  options: StampAnnotationOptions,
+  options: AddStampAnnotationOptions,
 ): PdfAnnotation {
   const { x, y, fit } = options;
   const size = sizeFor(stamp, options);
@@ -238,7 +238,7 @@ export function addFileAnnotation(
   page: PdfPage,
   name: string,
   data: Uint8Array,
-  { x, y, color = "#333", ...options }: FileAnnotationOptions,
+  { x, y, color = "#333", ...options }: AddFileAnnotationOptions,
 ): PdfAnnotation {
   const { context } = page;
   const { contents = options.description ?? name } = options;
@@ -269,7 +269,7 @@ export function addFileAnnotation(
 export function addReply(
   comment: PdfAnnotation,
   contents: string,
-  { author }: ReplyOptions = {},
+  { author }: AddReplyOptions = {},
 ): PdfAnnotation {
   const { page, type, box } = comment;
   const { context, matrix } = page;

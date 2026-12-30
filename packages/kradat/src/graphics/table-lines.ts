@@ -5,7 +5,7 @@ import type { Canvas, StrokeOptions } from "./canvas";
 import { type Color, colorOf } from "./color";
 import { drawPath } from "./draw-shapes";
 import { type Gradient, isGradient } from "./gradient";
-import type { CellStyle, TableLayout, TableLine, TableOptions } from "./table";
+import type { CellStyle, DrawTableOptions, TableLayout, TableLine } from "./table";
 import type { DrawnRow } from "./table-look";
 import { strokeOf } from "./values";
 
@@ -30,7 +30,7 @@ interface LinesOfTable {
   rows: readonly DrawnRow[];
   columns: TableLayout["columns"];
   /** Where they are if the cells say nothing about it, and how they look */
-  lines: TableOptions["lines"];
+  lines: DrawTableOptions["lines"];
   usual: Line;
 }
 
@@ -42,7 +42,7 @@ interface Run {
 }
 
 const SIDES = ["top", "right", "bottom", "left"] as const;
-const LINES: Words<Exclude<TableOptions["lines"], false | undefined>> = {
+const LINES: Words<Exclude<DrawTableOptions["lines"], false | undefined>> = {
   grid: true,
   rows: true,
   head: true,
@@ -55,7 +55,7 @@ const colorFor = (color: Color | Gradient, reporter: Reporter): Color | Gradient
 
 /** The lines that a table has if its cells say nothing else. */
 export function lineOfTable(
-  { stroke = "#ccc", strokeWidth = 0.5 }: TableOptions,
+  { stroke = "#ccc", strokeWidth = 0.5 }: DrawTableOptions,
   reporter: Reporter,
 ): Line {
   return {
@@ -110,8 +110,7 @@ function lineOf(line: TableLine, usual: Line, reporter: Reporter): Line {
 
   return {
     stroke: stroke === undefined ? usual.stroke : colorFor(stroke, reporter),
-    strokeWidth: valid.strokeWidth,
-    dash: valid.dash,
+    ...valid,
   };
 }
 
