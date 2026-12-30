@@ -3,7 +3,7 @@
 import { makePdf, ONE_PAGE, streamSource, textOf } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 
-import { type CreateOptions, createPdf } from "../document/create";
+import { createPdf, type CreatePdfOptions } from "../document/create";
 import type { PdfDocument } from "../document/document";
 import { loadPdf } from "../document/load";
 import type { PdfPage } from "../document/page";
@@ -28,12 +28,12 @@ import { setButtonAction, setFieldLook, setFieldStyle } from "./field-look";
 import { fillForm } from "./fill-form";
 import { flattenForm } from "./flatten-form";
 import { getButton, getFields } from "./get-fields";
-import type { ButtonOptions } from "./new-field";
+import type { AddButtonOptions } from "./new-field";
 import type { PdfPushButton } from "./push-button";
 
 const reload = (pdf: PdfDocument): PdfDocument => loadPdf(savePdf(pdf));
 
-function newPage(options?: CreateOptions): { pdf: PdfDocument; page: PdfPage } {
+function newPage(options?: CreatePdfOptions): { pdf: PdfDocument; page: PdfPage } {
   const pdf = createPdf(options);
 
   return { pdf, page: addPage(pdf, { size: { width: 200, height: 100 } }) };
@@ -79,14 +79,11 @@ const withButton = (source: string, form = ""): PdfDocument =>
 describe("new buttons", () => {
   it("have their text in the middle, on their area", () => {
     const { pdf, page } = newPage();
-    const button = addButton(pdf, "send", {
-      page,
-      ...place,
-      text: "Send",
-      size: 10,
-      fill: "#000080",
-      color: "#fff",
-    });
+    const button = addButton(
+      pdf,
+      { name: "send", page, ...place },
+      { text: "Send", size: 10, fill: "#000080", color: "#fff" },
+    );
     const content = contentOf(pdf, button);
     const [, x] = /([\d.]+) [\d.]+ Tm/.exec(content) ?? [];
 
@@ -114,7 +111,7 @@ describe("new buttons", () => {
 
   it("have a text of the same size, unless it is too long", () => {
     const { pdf, page } = newPage();
-    const add = (text: string) => addButton(pdf, text, { page, ...place, text });
+    const add = (text: string) => addButton(pdf, { name: text, page, ...place }, { text });
     const [short, other, long] = [add("OK"), add("Cancel"), add("Take everything out of this")];
 
     // As large as possible would be a different size on every button
@@ -126,7 +123,7 @@ describe("new buttons", () => {
   it("say their text to screen readers, or something better", () => {
     const { pdf, page } = newPage({ tagged: true });
     const labels = [{ text: "Send" }, { text: ">", label: "Next page" }, {}].map(
-      (options, i) => addButton(pdf, `b${i}`, { page, ...place, ...options }).label,
+      (options, i) => addButton(pdf, { name: `b${i}`, page, ...place }, options).label,
     );
 
     expect(labels).toEqual(["Send", "Next page", undefined]);
@@ -144,7 +141,7 @@ describe("new buttons", () => {
 
   it("can be on the screen only", () => {
     const { pdf, page } = newPage();
-    const button = addButton(pdf, "send", { page, ...place, text: "Send", print: false });
+    const button = addButton(pdf, { name: "send", page, ...place }, { text: "Send", print: false });
 
     expect(button.dict.number("F") ?? 0).toBe(0);
   });
@@ -152,8 +149,8 @@ describe("new buttons", () => {
   it("are not there if something about them is wrong", () => {
     const { pdf, page } = newPage();
     const { page: other } = newPage();
-    const add = (options: Partial<ButtonOptions>) =>
-      addButton(pdf, "b", { page, ...place, ...options });
+    const add = (options: Partial<AddButtonOptions>) =>
+      addButton(pdf, { name: "b", page, ...place }, options);
 
     expect(() => add({ action: { page: other } })).toThrow("belongs to another document");
     expect(() => add({ page: other })).toThrow("not in this document");
@@ -165,7 +162,7 @@ describe("new buttons", () => {
 
 describe("pressing a button", () => {
   const { pdf, page } = newPage();
-  const button = addButton(pdf, "b", { page, ...place });
+  const button = addButton(pdf, { name: "b", page, ...place });
   /** What the file says about an action */
   const written = (action: ButtonAction) => {
     setButtonAction(button, action);
@@ -296,10 +293,10 @@ describe("buttons of files", () => {
 
   it("show a drawing instead of a text", () => {
     const { pdf, page } = newPage();
-    const button = addButton(pdf, "b", { page, ...place, text: "Send", fill: "#f00" });
+    const button = addButton(pdf, { name: "b", page, ...place }, { text: "Send", fill: "#f00" });
     const stamp = createStamp(pdf, { width: 50, height: 15 });
 
-    drawRectangle(stamp, { x: 0, y: 0, width: 10, height: 10, fill: "#00f" });
+    drawRectangle(stamp, { x: 0, y: 0, width: 10, height: 10 }, { fill: "#00f" });
     setFieldLook(button, stamp);
 
     const content = contentOf(pdf, button);
@@ -329,16 +326,17 @@ describe("emptying a form", () => {
     const field = { page, ...place };
     const options = ["a", "b"];
 
-    addTextField(pdf, "text", { ...field, value: "Mali" });
-    addTextField(pdf, "empty", field);
-    addCheckbox(pdf, "checked", { ...field, value: true });
-    addCheckbox(pdf, "open", field);
-    addDropdown(pdf, "dropdown", { ...field, options, value: "b" });
-    addListField(pdf, "list", { ...field, options, value: options, multiple: true });
-    addRadioGroup(pdf, "radio", {
-      options: options.map(value => ({ ...field, value })),
-      value: "b",
-    });
+    addTextField(pdf, { name: "text", ...field }, { value: "Mali" });
+    addTextField(pdf, { name: "empty", ...field });
+    addCheckbox(pdf, { name: "checked", ...field }, { value: true });
+    addCheckbox(pdf, { name: "open", ...field });
+    addDropdown(pdf, { name: "dropdown", ...field, options }, { value: "b" });
+    addListField(pdf, { name: "list", ...field, options }, { value: options, multiple: true });
+    addRadioGroup(
+      pdf,
+      { name: "radio", options: options.map(value => ({ ...field, value })) },
+      { value: "b" },
+    );
     fillForm(pdf, { text: "Nok", checked: false, dropdown: "a", list: "a", radio: "a" });
 
     const values = getFields(reload(pdf)).map(({ name, dict }) => {

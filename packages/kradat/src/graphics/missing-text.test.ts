@@ -78,7 +78,7 @@ describe("what a document does with missing letters", () => {
   });
 
   const draw = (pdf: PdfDocument, text: string) =>
-    drawText(addPage(pdf), text, { x: 0, y: 0, font });
+    drawText(addPage(pdf), { text, x: 0, y: 0 }, { font });
   const contentOf = (pdf: PdfDocument) => readText(pdf.pages[0]).text;
 
   it("depends on where it runs, and goes on if nobody says", () => {
@@ -102,9 +102,9 @@ describe("what a document does with missing letters", () => {
     const pdf = createPdf();
     const page = addPage(pdf);
     const style = { size: 10, font: getStandardFont("Helvetica") };
-    const { width } = drawText(page, "СУд 漢ที่x", { x: 20, y: 20, ...style });
+    const { width } = drawText(page, { text: "СУд 漢ที่x", x: 20, y: 20 }, style);
 
-    drawText(page, "only Latin", { x: 20, y: 50, font: getStandardFont("Courier") });
+    drawText(page, { text: "only Latin", x: 20, y: 50 }, { font: getStandardFont("Courier") });
 
     // Capital letters, a small one, a space, one as wide as high, one with two marks above it, and x
     expect(width).toBeCloseTo(7.5 + 7.5 + 6 + 2.78 + 10 + 6 + 0 + 0 + 5);
@@ -172,10 +172,12 @@ describe("what a document does with missing letters", () => {
     });
 
     draw(pdf, "سa");
-    expect(() => drawText(pdf.pages[0], "bข", { x: 0, y: 50, font })).toThrow("no glyph for ข");
+    expect(() => drawText(pdf.pages[0], { text: "bข", x: 0, y: 50 }, { font })).toThrow(
+      "no glyph for ข",
+    );
     expect(contentOf(pdf)).not.toContain("b");
 
-    expect(() => addTextBoxAnnotation(pdf.pages[0], "ข", { x: 0, y: 0, font })).toThrow(
+    expect(() => addTextBoxAnnotation(pdf.pages[0], { text: "ข", x: 0, y: 0 }, { font })).toThrow(
       "no glyph for ข",
     );
     expect(getAnnotations(pdf.pages[0])).toHaveLength(0);
@@ -187,8 +189,8 @@ describe("what a document does with missing letters", () => {
     const layout = layoutText(pdf, "ข", { font });
 
     expect(seen).toEqual([]);
-    drawText(addPage(pdf), layout, { x: 0, y: 0 });
-    drawText(addPage(pdf), layout, { x: 0, y: 0 });
+    drawText(addPage(pdf), { layout, x: 0, y: 0 });
+    drawText(addPage(pdf), { layout, x: 0, y: 0 });
     expect(seen).toEqual(["ข"]);
   });
 });

@@ -200,7 +200,11 @@ describe("Areas in areas", () => {
   it("are also the file itself", () => {
     const page = newPage();
 
-    drawSvg(page, svgOf('<rect width="5" height="5"/>', 'viewBox="10 0 50 100"'), { x: 0, y: 0 });
+    drawSvg(page, {
+      svg: svgOf('<rect width="5" height="5"/>', 'viewBox="10 0 50 100"'),
+      x: 0,
+      y: 0,
+    });
     expect(contentOf(page)).toEqual([
       ...["0.75 0 0 0.75 0 0 cm", "1 0 0 1 15 0 cm", "[-15 0 85 100] W"],
       ...["0 0 0 rg", "[0 0 5 5] f"],

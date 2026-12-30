@@ -2,7 +2,7 @@
 
 export { type Certificate, isSameCertificate, readCertificates } from "./certificate";
 export {
-  type CheckOptions,
+  type CheckSignaturesOptions,
   checkSignatures,
   type SignatureCheck,
   type TimestampCheck,
@@ -16,7 +16,7 @@ export { createSigner, type Signer, type SignerOptions } from "./signer";
 export {
   addTimestamp,
   extendSignatures,
-  type ExtendOptions,
+  type ExtendSignaturesOptions,
   type SignatureLevel,
 } from "./long-term";
 export type { SendRequest } from "./online";

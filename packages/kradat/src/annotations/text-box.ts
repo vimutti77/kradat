@@ -70,21 +70,23 @@ export function textBoxOf(
 
       drawGroup(canvas, { transform: transform.then(toPage) }, group => {
         if (fill || line) {
-          drawRectangle(group, {
-            x: strokeWidth / 2,
-            y: strokeWidth / 2,
-            width: Math.max(0, width - strokeWidth),
-            height: Math.max(0, height - strokeWidth),
-            fill,
-            ...line,
-          });
+          drawRectangle(
+            group,
+            {
+              x: strokeWidth / 2,
+              y: strokeWidth / 2,
+              width: Math.max(0, width - strokeWidth),
+              height: Math.max(0, height - strokeWidth),
+            },
+            { fill, ...line },
+          );
         }
 
         const clip = { x: 0, y: 0, width, height };
 
         // Viewers cut off what has no place
         drawGroup(group, layout.height > height - 2 * side ? { clip } : {}, inner => {
-          drawText(inner, layout, { x: side, y: side });
+          drawText(inner, { layout, x: side, y: side });
         });
       });
     })

@@ -15,7 +15,7 @@ import { HEIGHT, sampleAt, WIDTH } from "../../fixtures/jpeg2000/picture";
 import { ascii } from "../syntax/bytes";
 import { PdfError } from "../syntax/errors";
 import { type DictEntries, PdfDict, PdfName, PdfStream, PdfString } from "../syntax/values";
-import { type ImageFile, imageFile, type ImageFileOptions, type ReportImage } from "./image-file";
+import { type ImageFile, imageFile, type ReportImage, type SaveImageOptions } from "./image-file";
 import { readJpeg } from "./jpeg";
 import { readPng } from "./png";
 
@@ -115,7 +115,7 @@ describe("Files of images", () => {
       name("ICCBased"),
       new PdfStream(new PdfDict({ N }), Uint8Array.from(data)),
     ];
-    const image = (data: Iterable<number>, entries: DictEntries) => (options?: ImageFileOptions) =>
+    const image = (data: Iterable<number>, entries: DictEntries) => (options?: SaveImageOptions) =>
       imageFile(
         imageOf([...data], entries),
         undefined,
@@ -157,7 +157,7 @@ describe("Files of images", () => {
 
     expect(sizes).toEqual([128 + 4 + 4 * 12 + 4 * 40, 128 + 4 + 3 * 12 + 40, undefined]);
 
-    const stencil = (options?: ImageFileOptions) =>
+    const stencil = (options?: SaveImageOptions) =>
       imageFile(
         imageOf([0], { Width: 1, Height: 1, ImageMask: true }),
         undefined,
@@ -751,7 +751,7 @@ describe("Files of JPEG 2000 images", () => {
     const profile = Uint8Array.from(makeProfile("RGB ", curves));
     const ColorSpace = [name("ICCBased"), new PdfStream(new PdfDict({ N: 3 }), profile)];
     const file = load("orders.j2k");
-    const made = (options?: ImageFileOptions) =>
+    const made = (options?: SaveImageOptions) =>
       imageFile(
         imageOf(file, { ...JPX, ColorSpace }),
         undefined,
@@ -761,7 +761,7 @@ describe("Files of JPEG 2000 images", () => {
         undefined,
         options,
       )!;
-    const lengthOf = (options?: ImageFileOptions) => readPng(made(options).data).profile?.length;
+    const lengthOf = (options?: SaveImageOptions) => readPng(made(options).data).profile?.length;
 
     expect(pixel(readPngFile(made().data), 3)).toEqual(parts.slice(0, 3));
     expect(lengthOf()).toBe(profile.length);
@@ -774,7 +774,7 @@ describe("Files of JPEG 2000 images", () => {
   it("have the rest if a part is missing, with a warning", () => {
     const file = load("orders.j2k").slice(0, 1250);
     const told: unknown[] = [];
-    const made = (entries: DictEntries, data = file, options?: ImageFileOptions) => {
+    const made = (entries: DictEntries, data = file, options?: SaveImageOptions) => {
       told.length = 0;
 
       return imageFile(
@@ -808,7 +808,7 @@ describe("Files of JPEG 2000 images", () => {
       type: "image/jp2",
       extension: "jp2",
     });
-    const kept = (data: Iterable<number>, entries: DictEntries, options?: ImageFileOptions) =>
+    const kept = (data: Iterable<number>, entries: DictEntries, options?: SaveImageOptions) =>
       imageFile(
         imageOf([...data], entries),
         undefined,

@@ -73,11 +73,11 @@ export function fitLine(
   context.accept(layout);
 
   return canvas => {
-    drawText(canvas, layout, {
-      x,
-      y: baselineOf(layout, frame, fonts[0], size),
-      baseline: true,
-    });
+    drawText(
+      canvas,
+      { layout, x, y: baselineOf(layout, frame, fonts[0], size) },
+      { baseline: true },
+    );
   };
 }
 
@@ -117,7 +117,7 @@ export function fitLines(
   const free = Math.max(0, frame.height - 2 * side - layout.height);
   const y = side + Math.min(free, height - baseline);
 
-  return canvas => drawText(canvas, layout, { x: side, y });
+  return canvas => drawText(canvas, { layout, x: side, y });
 }
 
 /** Every letter in a cell of its own, for forms with a box for each. */
@@ -156,22 +156,24 @@ export function fitCells(
   return canvas => {
     if (frame.stroke && frame.strokeWidth > 0) {
       for (let i = 1; i < cells; i++) {
-        drawLine(canvas, {
-          from: { x: i * cell, y: 0 },
-          to: { x: i * cell, y: frame.height },
-          stroke: frame.stroke,
-          strokeWidth: frame.strokeWidth,
-          dash: frame.dash,
-        });
+        drawLine(
+          canvas,
+          { from: { x: i * cell, y: 0 }, to: { x: i * cell, y: frame.height } },
+          { stroke: frame.stroke, strokeWidth: frame.strokeWidth, dash: frame.dash },
+        );
       }
     }
 
     for (const [i, layout] of layouts.entries()) {
-      drawText(canvas, layout, {
-        x: (first + i + 0.5) * cell - layout.width / 2,
-        y: baselineOf(layout, frame, fonts[0], size),
-        baseline: true,
-      });
+      drawText(
+        canvas,
+        {
+          layout,
+          x: (first + i + 0.5) * cell - layout.width / 2,
+          y: baselineOf(layout, frame, fonts[0], size),
+        },
+        { baseline: true },
+      );
     }
   };
 }
@@ -232,10 +234,10 @@ export function fitList(
       const [{ height, baseline }] = layout.lines;
 
       if (isChosen) {
-        drawRectangle(canvas, { x, y: at, width, height, fill: CHOSEN });
+        drawRectangle(canvas, { x, y: at, width, height }, { fill: CHOSEN });
       }
 
-      drawText(canvas, layout, { x: start, y: at + Math.max(0, height - baseline - below) });
+      drawText(canvas, { layout, x: start, y: at + Math.max(0, height - baseline - below) });
     }
   };
 }
