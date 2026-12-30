@@ -67,7 +67,8 @@ function openProgram(command: string[], folder: string): Close {
 
   return async () => {
     program.kill();
-    await program.exited;
+    // Windows can take a minute until a browser is really gone, and what it said is in the file already
+    program.unref();
 
     return errors.text();
   };
