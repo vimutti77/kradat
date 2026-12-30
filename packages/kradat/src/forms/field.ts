@@ -214,7 +214,9 @@ export abstract class PdfField {
 }
 
 /** Tell that nobody will see a change, because the field was removed. */
-export function checkThere({ form, node, name }: PdfField): void {
+export function checkThere(field: PdfField): void {
+  // Not in the parameters: `form` and `node` are not in the published types, and TypeScript would look for them there
+  const { form, node, name } = field;
   const { index, objects } = form;
 
   if (!index.nodes.has(node)) {
