@@ -263,6 +263,21 @@ describe("reading a form", () => {
   });
 });
 
+describe("choosing from a list", () => {
+  const list = (options: string) => withFields([`/T(a)/FT/Ch/Ff 2097152/Opt[${options}]${WIDGET}`]);
+
+  it("goes by the values first, and then by what people see", () => {
+    const pdf = list("[(1)(One)] [(2)(1)] [(3)(One)]");
+    const field = getListBox(pdf, "a");
+
+    field.value = ["One", "1", "3"];
+    expect(field.value).toEqual(["1", "1", "3"]);
+    expect(field.dict.numbers("I")).toEqual([0, 2]);
+    expect(() => (field.value = ["1", "Two"])).toThrow('no option "Two", only "1", "2", "3"');
+    expect(field.value).toEqual(["1", "1", "3"]);
+  });
+});
+
 describe("filling in text", () => {
   it("changes the value and what people see", () => {
     const pdf = withFields([`/T(a)/FT/Tx/V(before)/RV(<b>before</b>)${WIDGET}`]);

@@ -3,12 +3,19 @@
 import { readDefaultAppearance } from "../annotations/default-appearance";
 import { separate } from "../forms/field-place";
 import { type AnyField, changeForm, drawCopied, redrawAll, toField } from "../forms/fields";
-import type { Form } from "../forms/form";
-import { chainOf, type FieldNode, type FormObjects, nameOf, valueIn } from "../forms/form-objects";
+import { type Form, type Lookup, lookupOf, nodesAt } from "../forms/form";
+import {
+  chainOf,
+  dictsIn,
+  type FieldNode,
+  type FormObjects,
+  nameOf,
+  valueIn,
+} from "../forms/form-objects";
 import { mergeFields } from "../forms/merge-fields";
 import type { ObjectCopier } from "../syntax/copy";
 import { deref, PdfDict, PdfName, PdfRef, PdfString, type PdfValue } from "../syntax/values";
-import { copyCalculations, type FieldsByName, indexOf, namesFor } from "./copy-calculations";
+import { copyCalculations, namesFor } from "./copy-calculations";
 import type { FreeNames } from "./free-names";
 import { SameFields } from "./same-fields";
 
@@ -72,8 +79,10 @@ export function copyAnnotations(
     }
   }
 
-  const nodes = source.objects.nodes();
-  const byName = indexOf(nodes);
+  // All of them are read for all pages. And a document that gets its own pages once more has more fields after
+  // each round
+  const fixed =
+    isComplete || source === options.target ? lookupOf(source.objects.nodes()) : undefined;
   const all: CopiedFields = { renamed: [], uncalculated: [] };
 
   // Each copy of a page has fields of its own
@@ -81,10 +90,12 @@ export function copyAnnotations(
     const seen = new Set<PdfDict>();
     const round = left.filter(({ from }) => !seen.has(from) && seen.add(from));
     const isFirst = left === copies;
+    const taken = new Set(round);
 
-    left = left.filter(copy => !round.includes(copy));
+    left = left.filter(copy => !taken.has(copy));
 
-    const copier = new AnnotationCopier(options, nodes, byName);
+    const places = round.flatMap(({ from }) => dictsIn(from.array("Annots")));
+    const copier = new AnnotationCopier(options, fixed ?? source.lookupFor(places));
     const { renamed, uncalculated } = copier.copy(round, isComplete && isFirst);
 
     all.renamed.push(...renamed);
@@ -109,9 +120,8 @@ class AnnotationCopier {
 
   constructor(
     private readonly options: CopyOptions,
-    /** All fields of the source, also those that stay there */
-    private readonly nodes: readonly FieldNode[],
-    private readonly byName: FieldsByName,
+    /** Finds the fields of the source, also those that stay there */
+    private readonly lookup: Lookup,
   ) {
     this.source = options.source.objects;
     this.target = options.target;
@@ -119,7 +129,7 @@ class AnnotationCopier {
   }
 
   copy(pages: readonly PageCopy[], isComplete: boolean): CopiedFields {
-    const { nodes, byName, source, target } = this;
+    const { lookup, source, target } = this;
 
     // First give everything its place, because annotations can refer to each other
     for (const page of pages) {
@@ -132,19 +142,23 @@ class AnnotationCopier {
       page.dict.set("Annots", list.length > 0 ? list : undefined);
     }
 
-    const used = nodes.filter(
-      ({ widgets }) =>
-        widgets.some(widget => this.annotations.has(widget)) ||
-        // A field that is on no page, and only there to keep a value
-        (isComplete && !widgets.some(widget => source.pageOf(widget))),
-    );
+    const onPages = nodesAt(lookup, [...this.annotations.keys()]);
+    const isOnPages = new Set(onPages);
+    const used = isComplete
+      ? lookup.nodes.filter(
+          node =>
+            isOnPages.has(node) ||
+            // A field that is on no page, and only there to keep a value
+            !node.widgets.some(widget => source.pageOf(widget)),
+        )
+      : onPages;
     const same = this.options.mergeFields
       ? new SameFields({
           source: this.options.source,
           target,
           nodes: used,
-          all: nodes,
-          byName,
+          all: lookup.nodes,
+          byName: lookup.byName,
         })
       : undefined;
     const others = used.filter(node => !same?.merged.has(node));
@@ -368,7 +382,7 @@ class AnnotationCopier {
 
   /** Let scripts and actions use the names that the fields have now. */
   private finishNames(nodes: readonly FieldNode[]): CopiedFields {
-    const { source, byName, copier } = this;
+    const { source, lookup, copier } = this;
     const form = this.target.objects.dict;
     const names = new Map(
       nodes.map(node => [node, nameOf(chainOf(this.fields.get(node.chain[0])!))]),
@@ -378,7 +392,7 @@ class AnnotationCopier {
 
     const order = form?.array("CO") ?? [];
     const { fields, leftOut } = copyCalculations({
-      ...{ source, nodes: this.nodes, byName, names },
+      ...{ source, nodes: lookup.nodes, byName: lookup.byName, names },
       copyOf: dict => this.fields.get(dict) ?? this.annotations.get(dict)?.dict,
       known: new Set(order.map(item => deref(item))),
     });
@@ -424,7 +438,7 @@ class AnnotationCopier {
         return [item];
       }
 
-      const { copies: found } = namesFor(name, this.byName, names);
+      const { copies: found } = namesFor(name, this.lookup.byName, names);
 
       // An object still leads to the right field, unless what was below it is in two groups now
       if (found.length > (original ? 1 : 0)) {

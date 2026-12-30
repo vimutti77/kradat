@@ -5,8 +5,10 @@ import { describe, expect, it } from "bun:test";
 
 import { addFileAnnotation } from "../annotations/add-comments";
 import { addLink } from "../annotations/add-link";
-import { getAnnotations } from "../annotations/annotation";
+import { getAnnotations, type PdfLink } from "../annotations/annotation";
 import type { Destination } from "../annotations/destination";
+import { addTextField } from "../forms/add-field";
+import { getFields } from "../forms/get-fields";
 import { drawGroup } from "../graphics/draw-group";
 import { drawText } from "../graphics/draw-text";
 import { deref, PdfDict, PdfName, type PdfRef, PdfString } from "../syntax/values";
@@ -24,8 +26,8 @@ import type { PdfDocument } from "./document";
 import { drawPage } from "./draw-page";
 import { addLayer, getLayer, getLayers } from "./layers";
 import { loadPdf } from "./load";
-import { mergePdfs } from "./merge";
-import { addPage } from "./pages";
+import { extractPages, mergePdfs } from "./merge";
+import { addPage, movePage } from "./pages";
 import { savePdf } from "./save";
 
 const reload = (pdf: PdfDocument): PdfDocument => loadPdf(savePdf(pdf));
@@ -903,6 +905,39 @@ describe("addPagesFrom", () => {
     const link = deref(pdf.pages[2].dict.array("Annots")?.[0]) as PdfDict;
 
     expect(link.array("Dest")?.[0]).toBe(pdf.pages[1].ref);
+  });
+});
+
+// Kradat remembers where the fields and the names of a document are, because apps take all pages one by one
+describe("extractPages", () => {
+  it("sees what an app has changed since the last page", () => {
+    const pdf = withPages(3);
+    const [first, second, third] = pdf.pages;
+    const names = () => getFields(extractPages(pdf, [1])).map(({ name }) => name);
+    const field = addTextField(pdf, { name: "a", page: second, x: 1, y: 1, width: 9, height: 9 });
+    const link = addLink(second, {
+      area: { x: 1, y: 1, width: 9, height: 9 },
+      target: { page: first },
+    });
+    const bookmark = addBookmark(pdf, "bookmark", { page: first });
+    const marks = () => titles(getBookmarks(extractPages(pdf, [1])));
+
+    expect(names()).toEqual(["a"]);
+    expect(marks()).toBe("");
+
+    field.dict.set("T", PdfString.ofText("b"));
+    bookmark.dict.set("Dest", [second.ref, PdfName.of("Fit")]);
+    expect(names()).toEqual(["b"]);
+    expect(marks()).toBe("bookmark");
+
+    // A page in front of the others, so that all of them have another number
+    movePage(pdf, { page: third, to: 0 });
+    expect(link.destination?.page).toBe(first);
+
+    const { pages } = extractPages(pdf, [1, 2]);
+    const [copy] = getAnnotations(pages[1]) as PdfLink[];
+
+    expect(copy.destination?.page).toBe(pages[0]);
   });
 });
 

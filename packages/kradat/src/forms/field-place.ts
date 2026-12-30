@@ -135,7 +135,7 @@ export function addWidget(form: Form, node: FieldNode, widget: PdfDict, ref: Pdf
 
   widget.set("Parent", form.objects.context.objects.refOf(dict));
   addTo(dict, "Kids", ref);
-  node.widgets = [...node.widgets, widget];
+  form.placed(node, widget);
 }
 
 /** Take away from a place what only its field says. */

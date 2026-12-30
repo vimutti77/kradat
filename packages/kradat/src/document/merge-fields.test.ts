@@ -100,6 +100,33 @@ describe("fields with the same name", () => {
     expect(getTextField(reload(pdf), "name").places).toHaveLength(2);
   });
 
+  // The button on the page that was removed still counted, so that they became one
+  it("stay apart if one of them lost a button with its page", () => {
+    const sizes = (): PdfDocument => {
+      const pdf = createPdf();
+      const button = { x: 10, y: 20, width: 12, height: 12 };
+      const options = ["S", "L"].map(value => ({ value, page: addPage(pdf), ...button }));
+
+      addRadioGroup(pdf, { name: "size", options });
+
+      return reload(pdf);
+    };
+    const other = sizes();
+
+    expect(getFields(other)).toHaveLength(1);
+    removePage(other, other.pages[1]);
+
+    const { pdf, warnings } = merge(sizes(), other);
+
+    expect(getFields(pdf).map(({ name, places }) => [name, places.length])).toEqual([
+      ["size", 2],
+      ["size (2)", 1],
+    ]);
+    expect(warnings).toEqual([
+      'The fields with the name "size" cannot be one, because they have different options',
+    ]);
+  });
+
   it("get other names without the option", () => {
     const pdf = createPdf();
 

@@ -1,7 +1,7 @@
 import { formOf } from "../forms/form";
 import { PdfError, reportValue } from "../syntax/errors";
 import { needKind, optionsOf } from "../syntax/options";
-import { deref, PdfDict, PdfName } from "../syntax/values";
+import { PdfDict, PdfName } from "../syntax/values";
 import type { PdfDocument } from "./document";
 import { moveTags } from "./order-tags";
 import { isRotation, PdfPage, type Rotation } from "./page";
@@ -79,9 +79,8 @@ export function removePage(pdf: PdfDocument, page: PdfPage): void {
 
   if (isLast && dict.has("Annots")) {
     const form = formOf(context);
-    const onPage = new Set((dict.array("Annots") ?? []).map(deref));
 
-    form.leave(widget => onPage.has(widget) && form.objects.pageOf(widget) === page);
+    form.leave(form.objects.onlyOn(page));
   }
 
   list.remove(index);
