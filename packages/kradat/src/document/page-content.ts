@@ -300,6 +300,24 @@ class Side {
   }
 }
 
+/** One more than the number of the part that an operator begins, or 0. */
+function marksWith(operator: string, operands: readonly PdfValue[], resources: PdfDict): number {
+  const mark = operator === "BDC" ? (markOf(operands, resources) ?? -1) : -1;
+
+  return mark < MAX_MARK ? mark + 1 : 0;
+}
+
+/** One more than the highest number of a part that has a tag. */
+export function countMarks(content: Uint8Array, resources: PdfDict): number {
+  let marks = 0;
+
+  readContent(content, (operator, operands) => {
+    marks = Math.max(marks, marksWith(operator, operands, resources));
+  });
+
+  return marks;
+}
+
 interface Guard {
   before: string;
   after: string;
@@ -331,11 +349,7 @@ function guardFor(content: Uint8Array, resources: PdfDict): Guard {
       }
     }
 
-    if (operator === "BDC") {
-      const mark = propertiesOf(operands, resources)?.number("MCID") ?? -1;
-
-      marks = mark < MAX_MARK ? Math.max(marks, mark + 1) : marks;
-    }
+    marks = Math.max(marks, marksWith(operator, operands, resources));
 
     if (end) {
       open.push(end);

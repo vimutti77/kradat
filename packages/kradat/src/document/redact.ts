@@ -14,7 +14,7 @@ import { PdfError } from "../syntax/errors";
 import { PdfDict, PdfStream, toDict } from "../syntax/values";
 import { type Area, type Quad, quadsOf } from "../text/page-text";
 import type { PdfDocument } from "./document";
-import { type AreaChanges, AreaEditor } from "./edit-area";
+import { type AreaChanges, AreaEditor, type Place } from "./edit-area";
 import { forgetCopies, forgetObjects } from "./forget-objects";
 import { PdfPage } from "./page";
 import { pageContent, pageResources } from "./page-content";
@@ -122,9 +122,6 @@ export function redact(
   pages.forEach((places, page) => redactPage(page, places, cover));
 }
 
-/** The parts of an area, such as one for each line of a text */
-type Place = readonly Quad[];
-
 /** What is drawn on the areas */
 interface Cover {
   fill: Color | false;
@@ -175,14 +172,15 @@ function redactPage(page: PdfPage, places: readonly Place[], { fill, label }: Co
 
   const region = new Region(quads);
   const changes: AreaChanges = {
-    ...{ replaced: new Map(), words: new Set(), parts: [] },
-    places: new Map(),
+    ...{ replaced: new Map(), copies: new Map(), words: new Set() },
+    ...{ parts: [], added: [], places: new Map(), nextNumber: 0 },
   };
   const editor = new AreaEditor({
     ...{ region, changes, context },
     resources: pageResources(entry),
     ...{ width: page.width, height: page.height, matrix: Matrix.identity },
     fonts: context.fontCache,
+    labels: label && new Map(places.flatMap(place => place.map(quad => [quad, place]))),
   });
   // This can fail, so nothing is changed before it
   const left = editor.apply(pageContent(dict), page.matrix.inverse ?? Matrix.identity, dict);
@@ -224,8 +222,7 @@ function redactPage(page: PdfPage, places: readonly Place[], { fill, label }: Co
 
 /** A tag for the text on an area, where screen readers had what is gone. Undefined for one at the end of all. */
 function tagIn({ context }: PdfPage, place: Place, changes: AreaChanges): PdfTag | undefined {
-  const parts = place.flatMap(quad => changes.places.get(quad) ?? []);
-  const part = parts.find(({ isText }) => isText) ?? parts.at(0);
+  const part = changes.places.get(place);
 
   return part && context.tags?.addInPlaceOf(part, toDict(changes.replaced.get(part.owner)));
 }
@@ -245,7 +242,8 @@ function placeOf(area: Area): Place {
     }
   }
 
-  return quads;
+  // The same area can be there twice, and then something is written on it twice
+  return quads.map(quad => [...quad]);
 }
 
 /** Comments, links and form fields can say what was there. */

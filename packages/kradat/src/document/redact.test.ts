@@ -26,12 +26,13 @@ import { drawImage, drawStamp } from "../graphics/draw-image";
 import { drawText } from "../graphics/draw-text";
 import type { Box } from "../graphics/matrix";
 import { readImages } from "../graphics/page-image";
+import { readContent } from "../graphics/read-content";
 import { saveImage } from "../graphics/save-image";
 import { createStamp } from "../graphics/stamp";
 import { drawTable } from "../graphics/table";
 import { PdfError } from "../syntax/errors";
 import { decodeStream } from "../syntax/filters";
-import { deref, type PdfDict, PdfStream, toDict } from "../syntax/values";
+import { deref, type PdfArray, type PdfDict, PdfStream, PdfString, toDict } from "../syntax/values";
 import type { Area } from "../text/page-text";
 import { findText, readText } from "../text/read-text";
 import { addPagesFrom } from "./add-pages-from";
@@ -1401,6 +1402,17 @@ describe("Pages with parts that are taken out", () => {
     expect(messages).toEqual([]);
   });
 
+  // Its words were only looked at where a mark ends
+  it("have no words left in marks of damaged files that do not end", () => {
+    const pdf = load(
+      "/Span <</ActualText(Secret)>> BDC BT /F 10 Tf 20 50 Td (Secret) Tj 80 0 Td (Public) Tj ET",
+    );
+
+    redact(pdf.pages[0], at(20, 40, 40, 20));
+    expect(everythingIn(pdf)).not.toContain("Secret");
+    expect(readText(pdf.pages[0]).text).toBe("Public");
+  });
+
   it("have to be written anew", () => {
     const pdf = load(TEXT);
 
@@ -1442,6 +1454,63 @@ describe("Writing on parts that are taken out", () => {
     readText(loadPdf(savePdf(pdf)).pages[0])
       .lines.flatMap(line => line.spans)
       .filter(span => span.text === text);
+  /** What screen readers read of each paragraph: the texts of the parts, in the order of the tags */
+  const readAloud = (pdf: PdfDocument): string[] => {
+    const { catalog, pages } = loadPdf(savePdf(pdf));
+    const root = catalog.dict("StructTreeRoot")!;
+    const lists = root.dict("ParentTree")!.array("Nums")!;
+    const [page] = pages;
+    const textsIn = (content: Uint8Array): Map<number, string> => {
+      const open: Array<number | undefined> = [];
+      const texts = new Map<number, string>();
+
+      readContent(content, (operator, operands) => {
+        if (operator === "BMC" || operator === "BDC") {
+          open.push(toDict(operands[1])?.number("MCID"));
+        } else if (operator === "EMC") {
+          open.pop();
+        }
+
+        const number = open.findLast(item => item !== undefined);
+        const shown = operands
+          .flat()
+          .map(item => (item instanceof PdfString ? textOf(item.bytes) : ""))
+          .join("");
+
+        if (/^(?:TJ|Tj|'|")$/.test(operator) && number !== undefined) {
+          texts.set(number, (texts.get(number) ?? "") + shown);
+        }
+      });
+
+      return texts;
+    };
+    const read = (element: PdfDict): string =>
+      [element.get("K") ?? []]
+        .flat()
+        .map(kid => {
+          const dict = toDict(kid);
+
+          if (dict?.has("S")) {
+            return read(dict);
+          }
+
+          const number = dict?.number("MCID") ?? (kid as number);
+          const object = dict?.stream("Stm");
+          const content = object ? decodeStream(object).data : pageContent(page.dict);
+          const key = (object ?? page).dict.number("StructParents")!;
+          const list = deref(lists[lists.indexOf(key) + 1]) as PdfArray;
+
+          // Both ways lead to the same
+          expect(toDict(list[number])).toBe(element);
+
+          return textsIn(content).get(number) ?? "";
+        })
+        .join("");
+
+    return (toDict(root.array("K")?.[0] ?? root.get("K"))?.array("K") ?? []).map(kid =>
+      read(toDict(kid)!),
+    );
+  };
   const middleOf = ({ x, y, width, height }: Box) =>
     [x + width / 2, y + height / 2].map(Math.round);
 
@@ -1566,7 +1635,38 @@ describe("Writing on parts that are taken out", () => {
           ?.array("K")
           ?.map(part => toDict(part)?.array("K") ?? part),
       ),
-    ).toEqual([[0], [[4]], [2, [5]], [3]]);
+    ).toEqual([[0], [[6]], [2, [7], 5], [3]]);
+  });
+
+  // It was read behind the paragraph: "Dear , how are you? [Name]"
+  it("lets screen readers read it in the middle of a sentence", () => {
+    for (const [content, name, expected] of [
+      ["Dear Johnathan, how are you?", "Johnathan", "Dear [Name], how are you?"],
+      ["Johnathan is here", "Johnathan", "[Name] is here"],
+      ["This is Johnathan", "Johnathan", "This is [Name]"],
+      ["Anna met Bob, and Bob left", /Anna|Bob/, "[Name] met [Name], and [Name] left"],
+      ["To Johnathan\nSmith, who left", /J\w+\sSmith/, "To [Name], who left"],
+    ] as Array<[string, string | RegExp, string]>) {
+      const { pdf, page } = write(["Before", content, "After"], { tagged: true });
+
+      redact(page, findText(page, name), { text: "[Name]" });
+      expect(readAloud(pdf)).toEqual(["Before", expected, "After"]);
+    }
+  });
+
+  it("does that also in what a page draws as an object", () => {
+    const { pdf, page } = write(["Before"], { tagged: true });
+    const inner = createStamp(pdf, { width: 200, height: 40 });
+    const stamp = createStamp(pdf, { width: 200, height: 80 });
+
+    drawText(inner, { text: "To Johnathan, inside", x: 0, y: 5 }, { size: 10 });
+    drawText(stamp, { text: "Outside", x: 0, y: 5 }, { size: 10 });
+    drawStamp(stamp, { stamp: inner, x: 0, y: 20 });
+    drawText(stamp, { text: "Behind", x: 0, y: 60 }, { size: 10 });
+    drawStamp(page, { stamp, x: 20, y: 60 }, { tag: "P" });
+    drawText(page, { text: "After", x: 20, y: 150 }, { size: 10 });
+    redact(page, findText(page, "Johnathan"), { text: "[Name]" });
+    expect(readAloud(pdf)).toEqual(["Before", "OutsideTo [Name], insideBehind", "After"]);
   });
 
   it("puts it next to a picture, and into the text around a drawing", () => {
@@ -1583,6 +1683,147 @@ describe("Writing on parts that are taken out", () => {
       text: "[Name]",
     });
     expect(tagsOf(pdf)).toBe("Document(P Figure P P(Span) P)");
+  });
+
+  describe("In the parts of other programs", () => {
+    /** A page with one paragraph, which has the parts 0 and 1, and objects that it draws */
+    const loadTagged = (content: string, forms: Record<string, string> = {}, options = {}) => {
+      const names = Object.keys(forms);
+      const objects = `/XObject<<${names.map((name, i) => `/${name} ${20 + i} 0 R`).join("")}>>`;
+      const isUsed = (number: number) => content.includes(`/MCID ${number}>>`);
+
+      return loadPdf(
+        makePdf({
+          objects: {
+            ...ONE_PAGE,
+            1: "<</Type/Catalog/Pages 2 0 R/MarkInfo<</Marked true>>/StructTreeRoot 10 0 R>>",
+            3: `<</Type/Page/Parent 2 0 R/MediaBox[0 0 400 100]/Contents 4 0 R/StructParents 0/Resources<<${FONTS}${objects}>>>>`,
+            4: streamSource(content),
+            10: "<</Type/StructTreeRoot/K 11 0 R/ParentTree<</Nums[0[12 0 R 12 0 R]]>>>>",
+            11: "<</Type/StructElem/S/Document/P 10 0 R/K[12 0 R]>>",
+            12: `<</Type/StructElem/S/P/P 11 0 R/Pg 3 0 R/K[${[0, 1].filter(isUsed).join(" ")}]>>`,
+            ...Object.fromEntries(
+              names.map((name, i) => [
+                20 + i,
+                streamSource(
+                  forms[name],
+                  `/Type/XObject/Subtype/Form/BBox[0 0 400 100]/Resources<<${FONTS}${objects}>>`,
+                ),
+              ]),
+            ),
+          },
+        }),
+        options,
+      );
+    };
+    const PART = "/P <</MCID 0>> BDC";
+
+    it("ends and begins what is open there, and leaves the rest in its place", () => {
+      for (const [content, expected] of [
+        // The part around the text, and in it
+        [`${PART} BT /F 10 Tf 10 50 Td (To Jo, hi) Tj ET EMC`, "To [N], hi"],
+        [`BT /F 10 Tf 10 50 Td ${PART} (To Jo, hi) Tj EMC ET`, "To [N], hi"],
+        [`BT ${PART} /F 10 Tf 10 50 Td (To ) Tj (Jo) Tj (, hi) Tj EMC ET`, "To [N], hi"],
+        // Other marks around it and in it
+        [
+          `/A BMC ${PART} /B BMC BT /F 10 Tf 10 50 Td /C BMC (To Jo) Tj EMC (!) Tj ET EMC EMC EMC`,
+          "To [N]!",
+        ],
+        // Lines, moved letters, and letters of another width
+        [
+          `${PART} BT /F 10 Tf 12 TL 10 50 Td (To) Tj (Jo) ' (now) ' 0 -12 Td (!) Tj ET EMC`,
+          "To[N]now!",
+        ],
+        [
+          `${PART} BT /F 10 Tf 12 TL 10 50 Td 2 1 (To Jo, hi) " T* (now) Tj ET EMC`,
+          "To [N], hinow",
+        ],
+        [
+          `${PART} BT /F 10 Tf 80 Tz 1 0 .2 1 10 50 Tm [(To)-300( J)20(o, )50(hi)] TJ 0 -9 Td (!) Tj ET EMC`,
+          "To [N], hi!",
+        ],
+        // Two parts, and two texts in one of them
+        [
+          `${PART} BT /F 10 Tf 10 50 Td (To Jo, ) Tj ET EMC /P <</MCID 1>> BDC BT /F 10 Tf 80 50 Td (hi) Tj ET EMC`,
+          "To [N], hi",
+        ],
+        [`${PART} BT /F 10 Tf 10 50 Td (To Jo, ) Tj ET BT 80 50 Td (hi) Tj ET EMC`, "To [N], hi"],
+        // A picture in the middle of the text
+        [
+          `${PART} BT /F 10 Tf 10 50 Td (To ) Tj ET 30 45 20 10 re f BT 60 50 Td (hi) Tj ET EMC`,
+          "To [N]hi",
+        ],
+      ]) {
+        const isText = !content.includes(" re ");
+        // The same without tags, in which nothing is divided
+        const [pdf, plain] = [content, content.replaceAll(/\/P <<.*?>> BDC/g, "/P BMC")].map(
+          source => {
+            const document = loadTagged(source);
+            const [page] = document.pages;
+
+            redact(page, isText ? findText(page, "Jo") : { x: 29, y: 40, width: 26, height: 20 }, {
+              ...{ text: "[N]", fill: false },
+            });
+
+            return document;
+          },
+        );
+        const placesIn = (document: PdfDocument) =>
+          readText(loadPdf(savePdf(document)).pages[0]).lines.map(({ text, box }) => [
+            text,
+            ...[box.x, box.y, box.width].map(value => value.toFixed(2)),
+          ]);
+
+        expect(readAloud(pdf)).toEqual([expected]);
+        expect(placesIn(pdf)).toEqual(placesIn(plain));
+      }
+    });
+
+    it("finds its place where an object was of which nothing is left", () => {
+      const text = (content: string, x: number) => `BT /F 10 Tf ${x} 50 Td (${content}) Tj ET`;
+
+      for (const forms of [{ X: text("Jo", 40) }, { X: "/Y Do", Y: text("Jo", 40) }] as Array<
+        Record<string, string>
+      >) {
+        const pdf = loadTagged(`${PART} ${text("To ", 10)} /X Do ${text(", hi", 60)} EMC`, forms);
+
+        redact(pdf, findText(pdf, "Jo"), { text: "[N]" });
+        expect(readAloud(pdf)).toEqual(["To [N], hi"]);
+      }
+    });
+
+    it("can be in an object that is there twice, once in each part", () => {
+      const pdf = loadTagged(
+        `${PART} /X Do EMC /P <</MCID 1>> BDC q 1 0 0 1 150 0 cm /X Do Q EMC`,
+        { X: "BT /F 10 Tf 10 50 Td (To Jo, hi) Tj ET" },
+      );
+
+      redact(pdf, findText(pdf, "Jo"), { text: "[N]" });
+      expect(readAloud(pdf)).toEqual(["To [N], hiTo [N], hi"]);
+    });
+
+    it("is behind letters that cut off what comes after them, with a warning", () => {
+      const messages: string[] = [];
+      const pdf = loadTagged(
+        `${PART} BT /F 10 Tf 7 Tr 10 50 Td (To Jo, hi) Tj ET 0 0 200 100 re f EMC`,
+        {},
+        { onWarning: ({ message }: PdfError) => messages.push(message) },
+      );
+
+      redact(pdf, findText(pdf, "Jo"), { text: "[N]" });
+      expect(readAloud(pdf)).toEqual(["To , hi[N]"]);
+      expect(messages).toEqual(["A text that cuts off what comes after it cannot be divided"]);
+      expect(contentOf(pdf).match(/\bBT\b/g)).toHaveLength(2);
+    });
+
+    it("is not confused by damaged objects that end more than they begin", () => {
+      const pdf = loadTagged(`${PART} /X Do EMC`, {
+        X: "BT /F 10 Tf 10 50 Td (To Jo) Tj ET EMC BT /F 10 Tf 60 50 Td (and Jo, hi) Tj ET",
+      });
+
+      redact(pdf, findText(pdf, "Jo"), { text: "[N]" });
+      expect(readAloud(pdf)).toEqual(["To [N]and [N], hi"]);
+    });
   });
 
   it("changes nothing if there is an error in how it looks", () => {

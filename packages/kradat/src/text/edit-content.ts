@@ -84,12 +84,18 @@ export abstract class ContentEditor<M extends OpenMark = OpenMark> extends Glyph
     this.keptUntil = end;
   }
 
-  /** End the innermost mark. What is in it is in those around it as well. */
-  protected closeMark(start: number, end: number): M | undefined {
+  /**
+   * End the innermost mark. What is in it is in those around it as well.
+   *
+   * @param source Where the operator is that ends it. Without one, it is written anew
+   */
+  protected closeMark(source?: readonly [start: number, end: number]): M | undefined {
     const mark = this.openMarks.pop();
 
-    if (mark?.isKept ?? true) {
-      this.keep("EMC", start, end);
+    if (!source) {
+      this.out.raw("\n").op("EMC");
+    } else if (mark?.isKept ?? true) {
+      this.keep("EMC", ...source);
     }
 
     if (mark?.number !== undefined && mark.isEmpty && mark.isCut) {
