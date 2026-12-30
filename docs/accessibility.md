@@ -164,12 +164,10 @@ let rest = longText;
 
 // It goes on on the next page, but is one paragraph
 while (rest) {
-  const box = { x: 40, y: 40, width: 200, height: 100 };
-
   ({ rest } = drawText(
     addPage(pdf),
-    { text: rest, x: box.x, y: box.y },
-    { width: box.width, height: box.height, font, tag: paragraph },
+    { text: rest, x: 40, y: 40 },
+    { width: 200, height: 100, font, tag: paragraph },
   ));
 }
 
@@ -206,11 +204,10 @@ Something else that leads somewhere, such as a picture, is in a tag that you add
 const pdf = createPdf({ tagged: true });
 const page = addPage(pdf);
 const tag = addTag(pdf.tags, "Link");
-const place = { x: 40, y: 40, width: 60 };
 const box = drawImage(
   page,
-  { image: logo, x: place.x, y: place.y },
-  { width: place.width, tag: addTag(tag, "Figure"), alt: "Our company" },
+  { image: logo, x: 40, y: 40 },
+  { width: 60, tag: addTag(tag, "Figure"), alt: "Our company" },
 );
 
 addLink(page, { area: box, target: { url: "https://example.com" } }, { tag });

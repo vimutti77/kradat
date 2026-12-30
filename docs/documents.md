@@ -248,6 +248,17 @@ for (const { name, data } of getAttachments(pdf)) {
 }
 ```
 
+Each file has a name of its own. If it is taken, that is [an error during development](#what-is-no-reason-to-stop). In
+production there is a warning, and the new file gets another one, such as `data (2).xml`. To replace a file, remove the
+old one first:
+
+```ts
+removeAttachment(pdf, "data.xml");
+addAttachment(pdf, { name: "data.xml", data: new TextEncoder().encode("<b/>") });
+```
+
+`removeAttachment()` also takes what `getAttachments()` gives, and tells whether there was one.
+
 Those are for the whole document. Files can also be [on a page](annotations.md#highlight-and-comment), as a comment. This gets all of
 them:
 
@@ -332,6 +343,7 @@ of one that cannot be:
 | The `rotation` of a page, or a box such as its `cropBox`            | It stays as it was                     |
 | The size of the text in a form field                                | As without it                          |
 | What a button does                                                  | Nothing, or what it did before         |
+| The name of a new field or attachment, if it is taken               | One with a number, such as `a (2).txt` |
 
 Some mistakes are always an error, because nobody would see in time what went wrong: a place for
 [`redact()`](#black-out-names-and-numbers) that is none, the `algorithm` and the `permissions` of `protectPdf()`, the
