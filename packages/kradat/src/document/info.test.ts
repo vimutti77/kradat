@@ -1,13 +1,16 @@
-import { makePdf, ONE_PAGE, streamSource, textOf } from "@kradat/test-utils";
+import { countCalls, makePdf, ONE_PAGE, streamSource, textOf } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 
 import { formatDate, parseDate } from "../syntax/date";
 import { decodeStream } from "../syntax/filters";
+import { PdfDict, PdfName, PdfStream } from "../syntax/values";
+import { deflate } from "../syntax/zlib";
 import { createPdf } from "./create";
 import type { PdfDocument } from "./document";
 import { getInfoEntry, getXmpProperties, setInfoEntry, setXmpProperties } from "./info-entries";
 import { loadPdf } from "./load";
 import { savePdf } from "./save";
+import { Xmp } from "./xmp";
 
 const reload = (pdf: PdfDocument): PdfDocument => loadPdf(savePdf(pdf));
 
@@ -251,6 +254,75 @@ describe("info", () => {
     expect(pdf.info.title).toBeUndefined();
     pdf.info.title = "New";
     expect(reload(pdf).info.title).toBe("New");
+  });
+
+  // Design programs keep a history in it, which can be hundreds of KB. All of it was read for each value
+  it("reads the XMP metadata only once", () => {
+    const pdf = withXmp();
+    const { info } = pdf;
+    const reads = countCalls(Xmp, "parse", () => {
+      expect([info.title, info.author, info.producer]).toEqual(["Title <1>", "One, Two", "A & B"]);
+      info.title = "New";
+      info.author = "Three";
+      setXmpProperties(pdf, { namespace: "a:b", prefix: "p", description: "", values: { A: "1" } });
+      expect(getXmpProperties(pdf, "a:b")).toEqual({ A: "1" });
+    });
+
+    expect(reads).toBe(1);
+  });
+});
+
+describe("XMP metadata that was read already", () => {
+  const titled = (title: string) => new TextEncoder().encode(XMP.replace("Title &lt;1&gt;", title));
+
+  it("is read again if an app replaces it", () => {
+    const pdf = withXmp();
+    const stream = pdf.catalog.stream("Metadata")!;
+
+    expect(pdf.info.title).toBe("Title <1>");
+    // It is as long as the one before
+    stream.setData(titled("Title &lt;2&gt;"));
+    expect(pdf.info.title).toBe("Title <2>");
+    pdf.catalog.set("Metadata", new PdfStream(new PdfDict(), titled("Three")));
+    expect(pdf.info.title).toBe("Three");
+    pdf.catalog.delete("Metadata");
+    expect(pdf.info.title).toBeUndefined();
+  });
+
+  it("is read again if only its filter changes", () => {
+    const pdf = withXmp();
+    const stream = new PdfStream(new PdfDict(), deflate(titled("Packed")));
+
+    pdf.catalog.set("Metadata", stream);
+    expect(pdf.info.title).toBeUndefined();
+    stream.dict.set("Filter", PdfName.of("FlateDecode"));
+    expect(pdf.info.title).toBe("Packed");
+  });
+
+  it("is what the file has, if a change ends with an error", () => {
+    const pdf = withXmp();
+    const title = { name: "dc:title", kind: "Alt" } as const;
+
+    expect(() =>
+      pdf.info.changeXmp(xmp => {
+        xmp.set(title, ["Half done"]);
+        throw new Error("No");
+      }),
+    ).toThrow("No");
+    expect(pdf.info.title).toBe("Title <1>");
+    expect(reload(pdf).info.title).toBe("Title <1>");
+  });
+
+  it("is what the file has, if a text has half of a character", () => {
+    const pdf = withXmp();
+    const get = (from: PdfDocument) => getXmpProperties(from, "a:b");
+
+    setXmpProperties(pdf, {
+      ...{ namespace: "a:b", prefix: "p", description: "" },
+      values: { Whole: "😀", Half: "😀".slice(0, 1) },
+    });
+    expect(get(pdf)).toEqual({ Whole: "😀", Half: "\ufffd" });
+    expect(get(pdf)).toEqual(get(reload(pdf)));
   });
 });
 

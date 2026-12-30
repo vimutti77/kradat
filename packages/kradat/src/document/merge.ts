@@ -1,4 +1,3 @@
-import { formOf } from "../forms/form";
 import { needKind, optionsOf, reporterOf } from "../syntax/options";
 import {
   addPagesFrom,
@@ -10,7 +9,7 @@ import {
 } from "./add-pages-from";
 import { createPdf, type CreatePdfOptions } from "./create";
 import { PdfDocument } from "./document";
-import { FreeNames } from "./free-names";
+import { namesForCopies } from "./free-names";
 import { loadPdf } from "./load";
 
 export interface MergePdfsOptions
@@ -67,7 +66,7 @@ export function mergePdfs(
   const languages = new Set(documents.map(mainLanguageOf));
   const pdf = createPdf({ tagged, onError, onWarning });
   const lost: Lost = { untagged: [], uncalculated: [] };
-  const names = new FreeNames(formOf(pdf.context).objects);
+  const names = namesForCopies(pdf);
 
   // Tags can say that a part is in another language
   if (tagged || languages.size === 1) {
