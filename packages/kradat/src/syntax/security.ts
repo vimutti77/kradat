@@ -43,7 +43,7 @@ const PERMISSION_BITS: ReadonlyArray<readonly [keyof Permissions, bit: number]> 
   ["printHighQuality", 1 << 11],
 ];
 
-export interface EncryptOptions {
+export interface ProtectPdfOptions {
   /** Needed to open the document. Without it, everyone can, with the permissions below */
   userPassword?: string;
   /** Gives all permissions. Without it, nobody can have them, because it is a random one */
@@ -348,7 +348,7 @@ export class Security {
   }
 
   /** Protect a document. */
-  static create(options: EncryptOptions, id: Uint8Array): Security {
+  static create(options: ProtectPdfOptions, id: Uint8Array): Security {
     const { algorithm = "aes-256", plainMetadata = false } = options;
     const revision = { "aes-256": 6, "aes-128": 4, "rc4-128": 3 }[algorithm];
     const [user] = passwordBytes(options.userPassword ?? "", revision);

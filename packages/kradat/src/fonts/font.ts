@@ -19,7 +19,7 @@ import {
 import { standardFont, type StandardFontName, standardFontName } from "./standard-14";
 import { TrueTypeFont } from "./truetype";
 
-export interface FontOptions {
+export interface LoadFontOptions {
   /** Which font of a collection (.ttc) to use. Defaults to 0, the first one */
   face?: number;
   /**
@@ -92,7 +92,7 @@ const standardFonts = new Map<StandardFontName, Font>();
  *
  * @param file The bytes of the file
  */
-export function loadFont(file: Uint8Array | ArrayBuffer, options: FontOptions = {}): Font {
+export function loadFont(file: Uint8Array | ArrayBuffer, options: LoadFontOptions = {}): Font {
   const bytes = plainBytes(file);
 
   if (!isSfnt(bytes)) {

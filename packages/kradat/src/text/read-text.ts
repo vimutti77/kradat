@@ -4,7 +4,7 @@ import type { PdfDocument } from "../document/document";
 import type { PdfPage } from "../document/page";
 import { reportValue } from "../syntax/errors";
 import { joinAccents } from "./accents";
-import type { FindOptions } from "./find-text";
+import type { FindTextOptions } from "./find-text";
 import { matchesIn, PageText, type TextMatch } from "./page-text";
 import { readGlyphs } from "./read-glyphs";
 
@@ -65,7 +65,7 @@ export function readText(page: PdfPage, { columns = true }: ReadTextOptions = {}
 export function findText(
   from: PdfDocument | PdfPage,
   query: string | RegExp,
-  options?: FindOptions,
+  options?: FindTextOptions,
 ): PageMatch[];
 /**
  * Find something in a text that was read already, such as to look for several things, or to read it
@@ -77,12 +77,12 @@ export function findText(
 export function findText(
   from: PageText,
   query: string | RegExp,
-  options?: FindOptions,
+  options?: FindTextOptions,
 ): TextMatch[];
 export function findText(
   from: PdfDocument | PdfPage | PageText,
   query: string | RegExp,
-  options?: FindOptions,
+  options?: FindTextOptions,
 ): TextMatch[] {
   if (from instanceof PageText) {
     return matchesIn(from, query, options);

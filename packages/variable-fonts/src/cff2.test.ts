@@ -375,11 +375,11 @@ describe("CFF2 fonts", () => {
     const file = makeFont({ glyphs: [[], program(5, 10, 0, 1, "Blend", "HMoveTo", 9, "HLineTo")] });
     const pdf = createPdf();
 
-    drawText(addPage(pdf), "A", {
-      x: 10,
-      y: 50,
-      font: loadFont(createStaticFont(file, { wght: 100 })),
-    });
+    drawText(
+      addPage(pdf),
+      { text: "A", x: 10, y: 50 },
+      { font: loadFont(createStaticFont(file, { wght: 100 })) },
+    );
 
     const [{ text, box }] = readText(loadPdf(savePdf(pdf)).pages[0]).lines;
 

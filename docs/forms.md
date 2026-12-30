@@ -83,37 +83,56 @@ Fields begin on the left, so give those for Arabic and Hebrew the style `align: 
 const font = loadFont(fontFile, { subset: false });
 const field = { page, x: 40, width: 200, height: 22, font };
 
-addTextField(pdf, "customer.name", {
-  ...field,
-  y: 40,
-  stroke: "#888",
-  label: "Name of the customer",
-});
-addTextField(pdf, "customer.address", {
-  ...field,
-  y: 70,
-  height: 60,
-  fill: "#eef",
-  multiline: true,
-});
-addTextField(pdf, "taxId", { ...field, y: 140, maxLength: 13, comb: true, value: "0105536000001" });
-addDropdown(pdf, "country", {
-  ...field,
-  y: 170,
-  options: [
-    { value: "JP", label: "日本" },
-    { value: "DE", label: "Deutschland" },
-  ],
-  value: "JP",
-});
-addCheckbox(pdf, "agree", { page, x: 40, y: 200, width: 14, height: 14, stroke: "#888" });
-addRadioGroup(pdf, "delivery", {
-  stroke: "#888",
-  options: [
-    { page, x: 40, y: 230, width: 14, height: 14, value: "post" },
-    { page, x: 40, y: 250, width: 14, height: 14, value: "pickup" },
-  ],
-});
+addTextField(
+  pdf,
+  {
+    name: "customer.name",
+    page: field.page,
+    x: field.x,
+    width: field.width,
+    height: field.height,
+    y: 40,
+  },
+  { font: field.font, stroke: "#888", label: "Name of the customer" },
+);
+addTextField(
+  pdf,
+  { name: "customer.address", page: field.page, x: field.x, width: field.width, y: 70, height: 60 },
+  { font: field.font, fill: "#eef", multiline: true },
+);
+addTextField(
+  pdf,
+  { name: "taxId", page: field.page, x: field.x, width: field.width, height: field.height, y: 140 },
+  { font: field.font, maxLength: 13, comb: true, value: "0105536000001" },
+);
+addDropdown(
+  pdf,
+  {
+    name: "country",
+    page: field.page,
+    x: field.x,
+    width: field.width,
+    height: field.height,
+    y: 170,
+    options: [
+      { value: "JP", label: "日本" },
+      { value: "DE", label: "Deutschland" },
+    ],
+  },
+  { font: field.font, value: "JP" },
+);
+addCheckbox(pdf, { name: "agree", page, x: 40, y: 200, width: 14, height: 14 }, { stroke: "#888" });
+addRadioGroup(
+  pdf,
+  {
+    name: "delivery",
+    options: [
+      { page, x: 40, y: 230, width: 14, height: 14, value: "post" },
+      { page, x: 40, y: 250, width: 14, height: 14, value: "pickup" },
+    ],
+  },
+  { stroke: "#888" },
+);
 ```
 
 - A dot in a name makes a group: `customer.name` and `customer.address` belong together.
@@ -126,16 +145,14 @@ addRadioGroup(pdf, "delivery", {
 signature by hand:
 
 ```ts
-const field = addSignatureField(pdf, "manager", {
-  page,
-  x: 40,
-  y: 280,
-  width: 160,
-  height: 50,
-});
+const field = addSignatureField(
+  pdf,
+  { name: "manager", page },
+  { x: 40, y: 280, width: 160, height: 50 },
+);
 const look = createStamp(pdf, { width: 160, height: 50 });
 
-drawImage(look, logo, { x: 0, y: 0, height: 50 });
+drawImage(look, { image: logo, x: 0, y: 0 }, { height: 50 });
 setFieldLook(field, look);
 ```
 
@@ -144,25 +161,53 @@ setFieldLook(field, look);
 ```ts
 const button = { page, y: 350, width: 90, height: 24, fill: "#1a5fb4", color: "#fff" };
 
-addButton(pdf, "send", {
-  ...button,
-  x: 40,
-  text: "Send",
-  action: { type: "SubmitForm", url: "https://example.com/form" },
-});
-addButton(pdf, "reset", {
-  ...button,
-  x: 140,
-  text: "Start over",
-  action: { type: "ResetForm" },
-});
-addButton(pdf, "print", {
-  ...button,
-  x: 240,
-  text: "Print",
-  action: { type: "Print" },
-  print: false,
-});
+addButton(
+  pdf,
+  {
+    name: "send",
+    page: button.page,
+    y: button.y,
+    width: button.width,
+    height: button.height,
+    x: 40,
+  },
+  {
+    fill: button.fill,
+    color: button.color,
+    text: "Send",
+    action: { type: "SubmitForm", url: "https://example.com/form" },
+  },
+);
+addButton(
+  pdf,
+  {
+    name: "reset",
+    page: button.page,
+    y: button.y,
+    width: button.width,
+    height: button.height,
+    x: 140,
+  },
+  { fill: button.fill, color: button.color, text: "Start over", action: { type: "ResetForm" } },
+);
+addButton(
+  pdf,
+  {
+    name: "print",
+    page: button.page,
+    y: button.y,
+    width: button.width,
+    height: button.height,
+    x: 240,
+  },
+  {
+    fill: button.fill,
+    color: button.color,
+    text: "Print",
+    action: { type: "Print" },
+    print: false,
+  },
+);
 ```
 
 | `action`                      | What happens when somebody presses it                                                  |

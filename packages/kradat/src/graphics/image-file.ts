@@ -16,7 +16,7 @@ import { type DecodedImage, decodeJpeg2000 } from "./jpeg2000/jpeg2000";
 import { type PngPixels, writePng } from "./write-png";
 
 /** How to make a file of an image. */
-export interface ImageFileOptions {
+export interface SaveImageOptions {
   /**
    * How much of its color profile is in the file. The profile says exactly what the colors are, and
    * those for printing are often longer than the picture: 500 KB and more.
@@ -173,7 +173,7 @@ export function imageFile(
   resources: PdfDict | undefined,
   report: ReportImage,
   ink: Ink = { color: [0, 0, 0] },
-  { attachColorProfile, keepJpeg2000 = false, maxPixels }: ImageFileOptions = {},
+  { attachColorProfile, keepJpeg2000 = false, maxPixels }: SaveImageOptions = {},
 ): ImageFile | undefined {
   const { dict } = image;
   const limits = limitsFor(maxPixels, report);
@@ -192,7 +192,7 @@ export function imageFile(
     isKept: boolean,
     read: (source: Source) => Picture | ImageFile,
   ): Picture | ImageFile | undefined => {
-    const decoded = tryTo(() => decodeStream(stream, limits.bytes), outcome);
+    const decoded = tryTo(() => decodeStream(stream, { maxSize: limits.bytes }), outcome);
 
     if (!decoded) {
       return undefined;
