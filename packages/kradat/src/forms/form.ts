@@ -6,7 +6,7 @@ import { PdfError } from "../syntax/errors";
 import { listFrom } from "../syntax/options";
 import { deref, PdfDict } from "../syntax/values";
 import type { AnyField } from "./fields";
-import { chainOf, type FieldNode, FormObjects, nameOf, valueIn } from "./form-objects";
+import { chainOf, type FieldNode, FormObjects, keepPlaces, nameOf, valueIn } from "./form-objects";
 
 /** What the form knows of its fields. It is made once, and then goes along with the changes */
 interface Index {
@@ -210,6 +210,9 @@ export class Form {
         this.objects.remove(node);
         this.removed(node);
       } else {
+        const { context } = this.objects;
+
+        keepPlaces(node, node.widgets, widget => !gone.has(widget), context);
         const kids = node.chain[0].array("Kids") ?? [];
 
         node.chain[0].set(

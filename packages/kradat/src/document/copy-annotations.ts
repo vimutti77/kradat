@@ -9,6 +9,7 @@ import {
   dictsIn,
   type FieldNode,
   type FormObjects,
+  keepPlaces,
   nameOf,
   valueIn,
 } from "../forms/form-objects";
@@ -176,14 +177,24 @@ class AnnotationCopier {
       dict.set("P", page.ref);
     }
 
-    for (const { chain, widgets } of others) {
+    for (const { name, chain, widgets } of others) {
+      const field = this.fields.get(chain[0])!;
+
       for (const widget of widgets) {
         const copy = this.annotations.get(widget);
 
         if (copy && widget !== chain[0]) {
-          this.putBelow(copy.dict, copy.ref, this.fields.get(chain[0]));
+          this.putBelow(copy.dict, copy.ref, field);
         }
       }
+
+      // Other pages can have more of them
+      keepPlaces(
+        { name, chain: chainOf(field) },
+        widgets,
+        widget => this.annotations.has(widget),
+        target.objects.context,
+      );
     }
 
     if (this.fields.size > 0) {

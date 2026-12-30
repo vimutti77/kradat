@@ -996,9 +996,29 @@ describe("find()", () => {
       expect(found(lines, /\d{3}-\d{2}-\d{4}/)).toEqual(["123-45-\n6789", "987-65-4321"]);
       expect(found(lines, /anna musterfrau/i)).toEqual(["Anna Muster-\nfrau"]);
       expect(found(["ไป กรุง", "เทพ นะ"], /กรุงเทพ/)).toEqual(["กรุง\nเทพ"]);
-      // It goes on where only the line has ended it
-      expect(found(["to anna@exam-", "ple.com now"], /\S+@\S+/)).toEqual(["anna@exam-\nple.com"]);
-      expect(found(["one two-", "three four"], /\S+/)).toEqual(["one", "two-\nthree", "four"]);
+    });
+
+    // Only the end of the line was found, or only what is behind it, and `redact()` left the other part
+    it("finds all of what a regular expression matches there", () => {
+      const found = (lines: readonly string[], query: RegExp) =>
+        findText(linesOf(...lines), query).map(({ text }) => text);
+
+      for (const [lines, query] of [
+        [["to anna@exam-", "ple.com"], /\S+@\S+/],
+        [["to anna.mus-", "terfrau@example.com"], /\S+@\S+/],
+        [["by Max Muster-", "mann"], /Max \w+/],
+        [["to DE12-3456-", "7890-12"], /[A-Z]{2}\d\d(-\d+)+/],
+        [["card 1234-", "5678-", "9012-3456"], /(?:\d{4}-?){2,4}/],
+        [["at 55-", "0199-123"], /[\d-]{4,}/],
+      ] as const) {
+        expect(found(lines, query)).toEqual([lines.join("\n").replace(/^\w+ /, "")]);
+      }
+
+      expect(found(["no INV-", "0012"], /(?<=INV-)\d+/)).toEqual(["0012"]);
+      // All of it is found, so nothing is found twice
+      expect(found(["one two-", "three four"], /\S+/)).toEqual(["one", "two-", "three", "four"]);
+      // Two that begin in one another, each in its own way to read the hyphen
+      expect(found(["a-b-", "cd-e"], /a-b-c|bcd-e/)).toEqual(["a-b-\nc", "b-\ncd-e"]);
     });
 
     // An expression took the hyphen out of numbers and names, and only an expression found Thai words with one

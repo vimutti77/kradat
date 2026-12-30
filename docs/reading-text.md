@@ -73,8 +73,9 @@ const numbers = k.findText(pdf, /INV-\d+/).map(match => match.text);
 - Capital and small letters are the same, unless you set `matchCase`. `wholeWords` leaves out parts of words, but not the two
   parts around a hyphen.
 - A regular expression sees the text as `extractText()` gives it, with line breaks between the lines. It also finds words that go on
-  in the next line, as a text does: `/\d{3}-\d{4}/` finds "555-" and "0199". Whether capital letters are different is up to it, as
-  in `/total/i`.
+  in the next line, as a text does: `/\d{3}-\d{4}/` finds "555-" and "0199". If a match goes over
+  several lines with a hyphen at the end, all of the hyphens belong to the words, or none. Whether capital letters are
+  different is up to it, as in `/total/i`.
 - A match can go over several lines. `quads` has one part for each of them, and `box` is around all of it.
 
 To highlight what you found so that people can remove it again, or to make a link of it, see

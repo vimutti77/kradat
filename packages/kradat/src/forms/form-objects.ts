@@ -5,7 +5,16 @@ import { fontNamed, rememberFont, USUAL_NAMES } from "../annotations/named-fonts
 import type { DocumentContext } from "../document/context";
 import type { PdfPage } from "../document/page";
 import type { Font } from "../fonts/font";
-import { deref, PdfDict, PdfRef, PdfStream, PdfString, type PdfValue } from "../syntax/values";
+import { PdfError } from "../syntax/errors";
+import {
+  deref,
+  PdfDict,
+  PdfName,
+  PdfRef,
+  PdfStream,
+  PdfString,
+  type PdfValue,
+} from "../syntax/values";
 
 /** A field that has a value, and is not only a name for others below it. */
 export interface FieldNode {
@@ -443,6 +452,65 @@ export function valueIn(chain: readonly PdfDict[], key: string) {
   }
 
   return undefined;
+}
+
+/** The name of the state that a check box or a radio button has when it is on, if the file says it. */
+export function onStateOf(widget: PdfDict): string | undefined {
+  const states = widget.dict("AP")?.dict("N")?.keys() ?? [];
+  const current = widget.name("AS");
+
+  return states.find(state => state !== "Off") ?? (current === "Off" ? undefined : current);
+}
+
+/**
+ * Let a field say only what is still true with fewer places. Check boxes and radio buttons have a list with a value for
+ * each of them, and their own value is the state of one (12.7.4.2.3). Without this, the others would get the values of those
+ * that are gone.
+ *
+ * @param chain The field that has fewer now, and those above it
+ * @param before All places that it had
+ */
+export function keepPlaces(
+  { name, chain }: Pick<FieldNode, "name" | "chain">,
+  before: readonly PdfDict[],
+  isKept: (widget: PdfDict) => boolean,
+  context: DocumentContext,
+): void {
+  const type = valueIn(chain, "FT");
+  const left = before.filter(isKept);
+
+  if (!(type instanceof PdfName) || type.text !== "Btn" || left.length === before.length) {
+    return;
+  }
+
+  const [field] = chain;
+  const options = valueIn(chain, "Opt");
+  const isGone = (key: string): boolean => {
+    const value = valueIn(chain, key);
+    const state = value instanceof PdfName && value.text !== "Off" ? value.text : undefined;
+    const hasState = (widget: PdfDict): boolean => onStateOf(widget) === state;
+
+    return state !== undefined && before.some(hasState) && !left.some(hasState);
+  };
+
+  if (Array.isArray(options)) {
+    field.set(
+      "Opt",
+      before.flatMap((widget, i) => (isKept(widget) ? [options[i] ?? null] : [])),
+    );
+  }
+
+  // What it goes back to when somebody resets the form
+  if (isGone("DV")) {
+    field.set("DV", PdfName.of("Off"));
+  }
+
+  if (isGone("V")) {
+    const message = `The field "${name}" has no value anymore, because the button that was chosen is gone`;
+
+    field.set("V", PdfName.of("Off"));
+    context.warn(new PdfError("invalid-use", message), [message]);
+  }
 }
 
 /** A field, and all those above it. */

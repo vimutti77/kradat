@@ -6,9 +6,10 @@ import { describe, expect, it } from "bun:test";
 import { createPdf, type CreatePdfOptions } from "../document/create";
 import type { PdfDocument } from "../document/document";
 import { loadPdf } from "../document/load";
+import { extractPages } from "../document/merge";
 import type { PdfPage } from "../document/page";
 import { pageContent } from "../document/page-content";
-import { addPage } from "../document/pages";
+import { addPage, removePage } from "../document/pages";
 import { savePdf } from "../document/save";
 import { drawRectangle } from "../graphics/draw-shapes";
 import { createStamp } from "../graphics/stamp";
@@ -25,9 +26,9 @@ import {
 import type { ButtonAction } from "./button-action";
 import { textOf as valueText } from "./field";
 import { setButtonAction, setFieldStamp, setFieldStyle } from "./field-look";
-import { fillForm } from "./fill-form";
+import { fillForm, getFormValues } from "./fill-form";
 import { flattenForm } from "./flatten-form";
-import { getButton, getFields } from "./get-fields";
+import { getButton, getFields, getRadioGroup } from "./get-fields";
 import type { AddButtonOptions } from "./new-field";
 import type { PdfButton } from "./push-button";
 
@@ -368,5 +369,65 @@ describe("emptying a form", () => {
       ["list", ["a", "b"]],
       ["radio", "1"],
     ]);
+  });
+});
+
+describe("radio buttons on several pages", () => {
+  const colors = ["red", "green", "blue"];
+
+  /** Red is on the second page, and the others on the first one */
+  function withColors(value: string, told: string[] = []): PdfDocument {
+    const pdf = createPdf({ onWarning: ({ message }) => told.push(message) });
+    const [one, two] = [addPage(pdf), addPage(pdf)];
+    const options = colors.map((color, i) => ({
+      ...{ value: color, page: i === 0 ? two : one },
+      ...{ x: 10, y: 20 * i, width: 10, height: 10 },
+    }));
+
+    addRadioGroup(pdf, { name: "color", options }, { value });
+
+    return pdf;
+  }
+
+  const parts: Record<string, (pdf: PdfDocument) => PdfDocument> = {
+    "extractPages()": pdf => extractPages(pdf, [0]),
+    "removePage()": pdf => {
+      removePage(pdf, pdf.pages[1]);
+
+      return pdf;
+    },
+  };
+
+  // The file has a list with the values of all buttons in their order. It stayed as it was, so blue became green
+  it.each(Object.keys(parts))("keep their values with %s", name => {
+    for (const pdf of [parts[name](withColors("blue")), reload(parts[name](withColors("blue")))]) {
+      const group = getRadioGroup(pdf, "color");
+
+      expect(group.options.map(({ value }) => value)).toEqual(["green", "blue"]);
+      expect(group.value).toBe("blue");
+      expect(group.places.map(({ dict }) => dict.name("AS") !== "Off")).toEqual([false, true]);
+      expect(() => (group.value = "red")).toThrow('only "green", "blue"');
+      group.value = "green";
+      expect(group.places.map(({ dict }) => dict.name("AS") !== "Off")).toEqual([true, false]);
+    }
+  });
+
+  // The value was "0", which is how the file calls the button
+  it.each(Object.keys(parts))("tell with %s that the chosen one is gone", name => {
+    const told: string[] = [];
+    const pdf = parts[name](withColors("red", told));
+
+    expect(getFormValues(pdf)).toEqual({ color: null });
+    expect(getRadioGroup(pdf, "color").value).toBeUndefined();
+    expect(getRadioGroup(pdf, "color").resetValue).toBeUndefined();
+    expect(told).toEqual([
+      'The field "color" has no value anymore, because the button that was chosen is gone',
+    ]);
+  });
+
+  it("have the right values on each copy of a page", () => {
+    const values = getFormValues(extractPages(withColors("blue"), [0, 0, 1]));
+
+    expect(values).toEqual({ color: "blue", "color (2)": "blue" });
   });
 });

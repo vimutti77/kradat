@@ -149,8 +149,6 @@ interface Joined {
   text: string;
   /** Where each character was before */
   from: number[];
-  /** Behind which character two lines are one now */
-  joints: number[];
 }
 
 /** Where a line ends behind a hyphen that belongs to the word, or to the number */
@@ -162,7 +160,7 @@ const WITHIN_WORD = new RegExp(
 
 /** Take the line breaks out of a text that match, and maybe the hyphens in front of them. */
 function join(text: string, breaks: RegExp, withoutHyphen: boolean): Joined | undefined {
-  const joined: Joined = { text: "", from: [], joints: [] };
+  const joined: Joined = { text: "", from: [] };
   let last = 0;
 
   const take = (start: number, end: number) => {
@@ -177,7 +175,6 @@ function join(text: string, breaks: RegExp, withoutHyphen: boolean): Joined | un
     const end = index + found.length;
 
     take(last, end - (withoutHyphen ? 2 : 1));
-    joined.joints.push(joined.from.length);
     last = end;
   }
 
@@ -192,7 +189,10 @@ function join(text: string, breaks: RegExp, withoutHyphen: boolean): Joined | un
 
 /**
  * Where an expression matches, also in words that go on in the next line. An expression cannot say that itself, and
- * nobody would know what was not found, such as a number that has to go.
+ * nobody would know what was not found, such as a number that has to go. So the text is searched as it is, and once more
+ * for each way to read the ends of its lines. All that is in a match then is in one of these places.
+ *
+ * The hyphens of a text are all left out, or none of them. To try all combinations takes twice as long for each.
  */
 function placesOfPattern(text: string, query: RegExp): Place[] {
   // A copy, because the search is remembered in the expression itself
@@ -200,7 +200,10 @@ function placesOfPattern(text: string, query: RegExp): Place[] {
   const matchesIn = (where: string): Place[] =>
     [...where.matchAll(pattern)].map(({ index, 0: found }) => [index, index + found.length]);
 
-  let places = matchesIn(text);
+  const places = matchesIn(text);
+  const isFound = new Uint8Array(text.length);
+
+  places.forEach(([start, end]) => isFound.fill(1, start, end));
 
   for (const [breaks, withoutHyphen] of [
     [HYPHEN, false],
@@ -210,26 +213,34 @@ function placesOfPattern(text: string, query: RegExp): Place[] {
     const joined = join(text, breaks, withoutHyphen);
 
     for (const [first, end] of joined ? matchesIn(joined.text) : []) {
-      if (!joined?.joints.some(joint => first < joint && joint < end)) {
-        continue;
-      }
+      const chars = joined!.from.slice(first, end);
 
-      const place: Place = [joined.from[first], joined.from[end - 1] + 1];
-      const others = places.filter(([start, stop]) => start < place[1] && place[0] < stop);
-      // It stopped only because the line does. Without a hyphen, the word could also end there
-      const goesOn =
-        breaks !== WITHIN_WORD &&
-        others[0]?.[0] === place[0] &&
-        text[others[0][1]] === "\n" &&
-        others.every(([, stop]) => stop <= place[1]);
+      // Otherwise it is only another way to divide what was found
+      if (chars.some(char => !isFound[char] && isLetter(text[char]))) {
+        const place: Place = [chars[0], chars.at(-1)! + 1];
 
-      if (others.length === 0 || goesOn) {
-        places = [...places.filter(other => !others.includes(other)), place];
+        places.push(place);
+        isFound.fill(1, ...place);
       }
     }
   }
 
-  return places.toSorted(([a], [b]) => a - b);
+  return outermost(places);
+}
+
+/** Leave out the places that are a part of another one. */
+function outermost(places: readonly Place[]): Place[] {
+  let last = -1;
+
+  return places
+    .toSorted(([a, x], [b, y]) => a - b || y - x)
+    .filter(([, end]) => {
+      const isInside = end <= last;
+
+      last = Math.max(last, end);
+
+      return !isInside;
+    });
 }
 
 const isLetter = (char: string | undefined): boolean => /[\p{L}\p{M}\p{N}_]/u.test(char ?? "");

@@ -104,6 +104,9 @@ still change, and this says what you have to change then.
   warnings in production. Drawings on such a page are always only a warning, because `drawPage()` can still draw the page.
 - `addAttachment(other, attachment)` puts a file of one document into another. It said that the file has no bytes.
 - What is drawn with a tag on a page that was removed leaves no empty tag in the document anymore.
+- Radio buttons on several pages keep their values if one of the pages is removed or left out, as in `removePage()` and
+  `extractPages()`. The values of the first ones were given to those that stayed, so "blue" became "green". If the chosen button
+  itself goes, the group has no value anymore, and there is a warning.
 - Radio buttons on a page that was removed do not count anymore when documents are merged with `mergeFields`. Two groups
   became one, although one of them had lost a button.
 - A form field that a damaged file has on two pages stays when one of them is removed.

@@ -1,6 +1,7 @@
 import { PdfError, whatIs } from "../syntax/errors";
 import { PdfDict, PdfName } from "../syntax/values";
 import { Flag, PdfField, textOf } from "./field";
+import { onStateOf } from "./form-objects";
 import { readFrame } from "./frame";
 import { drawButton, type MarkLook, markOfCode } from "./marks";
 import { drawWidget } from "./widget-look";
@@ -12,13 +13,7 @@ export abstract class ToggleField extends PdfField {
 
   /** @internal The name of the state that a place has when it is on. "Off" is the only one with a meaning */
   protected stateOf(widget: PdfDict): string {
-    const states = widget.dict("AP")?.dict("N")?.keys() ?? [];
-    const current = widget.name("AS");
-    const other = states.find(state => state !== "Off");
-
-    return (
-      other ?? (current !== undefined && current !== "Off" ? current : this.usualState(widget))
-    );
+    return onStateOf(widget) ?? this.usualState(widget);
   }
 
   /** @internal States are often only numbers, and the real values are in a list of their own (12.7.4.2.3) */
