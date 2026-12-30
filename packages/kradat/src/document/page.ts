@@ -106,7 +106,7 @@ export class PdfPage extends Canvas {
   }
 
   /** The sheet that the page is printed on. */
-  get mediaBox(): Box {
+  get mediaBox(): Readonly<Box> {
     const box = boxFromArray(this.attribute("MediaBox").numbers("MediaBox"));
 
     // The most common size where the page does not have any that makes sense
@@ -124,7 +124,7 @@ export class PdfPage extends Canvas {
   }
 
   /** The part that viewers show. */
-  get cropBox(): Box {
+  get cropBox(): Readonly<Box> {
     const box = boxFromArray(this.attribute("CropBox").numbers("CropBox"));
 
     return (box && intersect(box, this.mediaBox)) ?? this.mediaBox;
@@ -135,7 +135,7 @@ export class PdfPage extends Canvas {
   }
 
   /** What to print, with a margin for cutting. */
-  get bleedBox(): Box {
+  get bleedBox(): Readonly<Box> {
     return boxFromArray(this.dict.numbers("BleedBox")) ?? this.cropBox;
   }
 
@@ -144,7 +144,7 @@ export class PdfPage extends Canvas {
   }
 
   /** The size after cutting. */
-  get trimBox(): Box {
+  get trimBox(): Readonly<Box> {
     return boxFromArray(this.dict.numbers("TrimBox")) ?? this.cropBox;
   }
 
@@ -153,7 +153,7 @@ export class PdfPage extends Canvas {
   }
 
   /** The part with content that matters. */
-  get artBox(): Box {
+  get artBox(): Readonly<Box> {
     return boxFromArray(this.dict.numbers("ArtBox")) ?? this.cropBox;
   }
 

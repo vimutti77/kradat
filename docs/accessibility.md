@@ -21,7 +21,7 @@ const page = k.addPage(pdf);
 pdf.info.title = "Water bill";
 pdf.language = "en";
 
-k.drawText(page, { text: "Water bill", x: 40, y: 40 }, { size: 24, font, tag: "H1" });
+k.drawText(page, { text: "Water bill", x: 40, y: 40 }, { fontSize: 24, font, tag: "H1" });
 k.drawText(page, { text: "Please pay by 31 January.", x: 40, y: 80 }, { font });
 k.drawText(page, { text: "Page 1", x: 40, y: 800 }, { font, tag: "Artifact" });
 ```
@@ -133,12 +133,12 @@ const { width } = k.drawText(
 k.drawText(
   page,
   { text: "1", x: 40 + width, y: 38 },
-  { size: 7, font, tag: k.addTag(price, "Reference") },
+  { fontSize: 7, font, tag: k.addTag(price, "Reference") },
 );
 k.drawText(
   page,
   { text: "1 With tax", x: 40, y: 780 },
-  { size: 8, font, tag: k.addTag(price, "Note") },
+  { fontSize: 8, font, tag: k.addTag(price, "Note") },
 );
 ```
 
@@ -241,7 +241,7 @@ if you do not say what it is. Otherwise, nobody would hear it. With `autoTag: fa
 ```ts
 const pdf = k.loadPdf(file, { autoTag: false });
 
-k.drawText(pdf.pages[0], { text: "Copy", x: 40, y: 40 }, { size: 60, opacity: 0.2, font });
+k.drawText(pdf.pages[0], { text: "Copy", x: 40, y: 40 }, { fontSize: 60, opacity: 0.2, font });
 ```
 
 A document without tags stays without them. Kradat cannot give it any, because only people know what is what. If only

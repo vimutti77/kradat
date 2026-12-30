@@ -137,7 +137,17 @@ describe("new fields", () => {
     expect(getField(again, "name")?.required).toBe(true);
     expect(getTextField(again, "notes").multiline).toBe(true);
     expect(getTextField(again, "notes").readOnly).toBe(true);
-    expect(getRadioGroup(again, "size").options).toEqual(["เล็ก", "ใหญ่"]);
+    // All fields with options have them in the same form, and in the one that they were made with
+    expect(getRadioGroup(again, "size").options).toEqual([{ value: "เล็ก" }, { value: "ใหญ่" }]);
+    expect(getDropdown(again, "country").options).toEqual([
+      { value: "TH", label: "Thailand" },
+      { value: "Laos", label: "Laos" },
+    ]);
+    expect(getListBox(again, "days").options.map(({ value }) => value)).toEqual([
+      "Mon",
+      "Tue",
+      "Wed",
+    ]);
     expect(getRadioGroup(again, "size").places.map(({ dict }) => dict.name("AS"))).toEqual([
       "Off",
       "1",
@@ -170,7 +180,7 @@ describe("new fields", () => {
       { name: "a", page, ...place },
       {
         value: "Hi",
-        size: 10,
+        fontSize: 10,
         color: "#ff0000",
         align: "center",
         fill: "#ffff00",
@@ -200,7 +210,7 @@ describe("new fields", () => {
     const { pdf, page } = newPage(90);
     const box = { x: 10, y: 20, width: 60, height: 20 };
 
-    addTextField(pdf, { name: "a", page, ...box }, { value: "Upright", size: 10 });
+    addTextField(pdf, { name: "a", page, ...box }, { value: "Upright", fontSize: 10 });
 
     const again = reload(pdf);
 
@@ -236,7 +246,7 @@ describe("new fields", () => {
     const field = addTextField(
       pdf,
       { name: "id", page, ...place },
-      { size: 10, stroke: "#000", maxLength: 4, comb: true, value: "123" },
+      { fontSize: 10, stroke: "#000", maxLength: 4, comb: true, value: "123" },
     );
 
     expect(field.comb).toBe(true);
@@ -258,7 +268,7 @@ describe("new fields", () => {
     const placesOf = (width: number, options: AddTextFieldOptions) => {
       const { pdf, page } = newPage();
 
-      addTextField(pdf, { name: "a", page, ...place, width }, { font, size: 10, ...options });
+      addTextField(pdf, { name: "a", page, ...place, width }, { font, fontSize: 10, ...options });
       flattenPdf(pdf);
 
       const [{ glyphs }] = extractText(reload(pdf).pages[0]).glyphLines;

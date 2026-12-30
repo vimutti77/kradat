@@ -74,7 +74,7 @@ const arabic = makeFont(ARABIC, {
 const lay = (content: TextContent, options: TextOptions = {}) =>
   layoutText(createPdf({ plugins: [plugin] }), content, {
     font: arabic,
-    size: 10,
+    fontSize: 10,
     ...options,
   });
 const nameOf = (glyph: number): string => ARABIC[glyph - 1].name!;

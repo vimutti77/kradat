@@ -49,7 +49,7 @@ export function textBoxOf(
       text,
       {
         font: chooseFonts(text, own ? [own] : [], []),
-        size: size || USUAL_SIZE,
+        fontSize: size || USUAL_SIZE,
         color,
         align: (["left", "center", "right"] as const)[dict.number("Q") ?? 0],
         width: Math.max(1, width - 2 * side),

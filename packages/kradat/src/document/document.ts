@@ -20,9 +20,9 @@ const DIRECTIONS = { ltr: "L2R", rtl: "R2L" } satisfies Words<TextDirection>;
 /** How a document is protected. */
 export interface Protection {
   /** What everyone may do who does not know the owner password */
-  permissions: Permissions;
+  readonly permissions: Readonly<Permissions>;
   /** Whether the document was opened with the owner password */
-  isOwner: boolean;
+  readonly isOwner: boolean;
 }
 
 /** A PDF document. */
@@ -170,7 +170,7 @@ export class PdfDocument {
    * `setTargetStandards()` makes documents that follow them. After `savePdf()`, this has those that the
    * document has reached.
    */
-  get standards(): string[] {
+  get standards(): readonly string[] {
     return claimedStandards(this.info);
   }
 

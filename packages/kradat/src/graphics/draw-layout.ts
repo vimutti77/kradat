@@ -74,7 +74,7 @@ export function gradientBoxes(
 
   for (const line of layout.lines) {
     for (const { style, font, x: left, width } of line.fragments) {
-      const { color, outline, size, rise } = style;
+      const { color, outline, fontSize: size, rise } = style;
 
       // Most texts have none, so this has to be quick
       if (!isGradient(color) && !outline?.stroke) {
@@ -182,9 +182,9 @@ export function drawLayout(
           .op(
             "re",
             x + line.x + left,
-            y + line.baseline - style.rise + offset * style.size,
+            y + line.baseline - style.rise + offset * style.fontSize,
             width,
-            height * style.size,
+            height * style.fontSize,
           )
           .op("f");
       }
@@ -375,7 +375,7 @@ class TextWriter {
       // Programs that go by the places would find it behind the next letter
       const right = advance === 0 && isInvisible(text) ? x - width / 2 : x;
 
-      this.use(ref, style.size, style.rise + (up * style.size) / 1000);
+      this.use(ref, style.fontSize, style.rise + (up * style.fontSize) / 1000);
 
       // Smaller differences than this cannot be seen, and do not add up
       const back = Math.round(this.pen - this.place - right);

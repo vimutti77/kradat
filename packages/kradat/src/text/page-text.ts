@@ -14,7 +14,7 @@ import {
 } from "./text-lines";
 
 /** The corners of text at any angle: top left, top right, bottom right and bottom left */
-export type Quad = readonly [Point, Point, Point, Point];
+export type Quad = readonly [Readonly<Point>, Readonly<Point>, Readonly<Point>, Readonly<Point>];
 
 /** A part of a page: a box, or what `findText()` gives */
 export type Area = Box | { readonly quads: readonly Quad[] };
@@ -56,7 +56,7 @@ export interface PageTextSpan {
   /** The words in it */
   readonly text: string;
   /** Where it is on the page */
-  readonly box: Box;
+  readonly box: Readonly<Box>;
   /** Its corners, for text that is turned */
   readonly quad: Quad;
   /** The name of the font, such as "Arial-BoldMT" */
@@ -70,7 +70,7 @@ export interface PageTextLine {
   /** The words in it */
   readonly text: string;
   /** Where it is on the page */
-  readonly box: Box;
+  readonly box: Readonly<Box>;
   /** Its corners, for text that is turned */
   readonly quad: Quad;
   /** Its parts, each with one look, from left to right */
@@ -82,7 +82,7 @@ export interface TextMatch {
   /** What was found, as it is on the page */
   readonly text: string;
   /** The box around all of it */
-  readonly box: Box;
+  readonly box: Readonly<Box>;
   /** Where it is, with a part for each line that it is on */
   readonly quads: readonly Quad[];
 }

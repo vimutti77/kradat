@@ -689,7 +689,7 @@ describe("the font of a field", () => {
 
     setFieldStyle(getTextField(pdf, "a"), {
       font: "Courier",
-      size: 8,
+      fontSize: 8,
       color: "#ff0000",
       align: "right",
     });
@@ -705,7 +705,7 @@ describe("the font of a field", () => {
     expect(getTextField(again, "a").dict.number("Q")).toBe(2);
     expect(fontsOf(again, "a")).toEqual(["Courier"]);
 
-    setFieldStyle(getTextField(again, "a"), { size: "auto" });
+    setFieldStyle(getTextField(again, "a"), { fontSize: "auto" });
     expect(getTextField(again, "a").dict.text("DA")).toBe("/Cour 0 Tf 1 0 0 rg");
   });
 });
@@ -762,7 +762,7 @@ describe("filling in choices", () => {
     const pdf = radio();
     const field = getRadioGroup(pdf, "a");
 
-    expect(field.options).toEqual(["0", "1"]);
+    expect(field.options).toEqual([{ value: "0" }, { value: "1" }]);
     expect(field.value).toBeUndefined();
     field.value = "1";
     expect(statesOf(field)).toEqual(["Off", "1"]);
@@ -780,7 +780,7 @@ describe("filling in choices", () => {
     const pdf = radio("/Opt[(Small)(Large)]/V/1");
     const field = getRadioGroup(pdf, "a");
 
-    expect(field.options).toEqual(["Small", "Large"]);
+    expect(field.options).toEqual([{ value: "Small" }, { value: "Large" }]);
     expect(field.value).toBe("Large");
     field.value = "Small";
     expect(field.dict.name("V")).toBe("0");

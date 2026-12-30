@@ -76,7 +76,7 @@ describe("another place for a field", () => {
       {
         value: "Mali",
         label: "Name",
-        size: 9,
+        fontSize: 9,
         color: "#f00",
         align: "right",
         fill: "#ffc",
@@ -114,10 +114,10 @@ describe("another place for a field", () => {
 
   it("can have a look of its own", () => {
     const { pdf, page, next } = twoPages();
-    const field = addTextField(pdf, { name: "a", ...BOX, page }, { value: "Mali", size: 9 });
+    const field = addTextField(pdf, { name: "a", ...BOX, page }, { value: "Mali", fontSize: 9 });
 
-    addFieldPlace(field, { ...WIDE, page: next }, { size: 16, color: "#0f0", align: "center" });
-    addFieldPlace(field, { ...WIDE, page: next, y: 5 }, { size: "auto" });
+    addFieldPlace(field, { ...WIDE, page: next }, { fontSize: 16, color: "#0f0", align: "center" });
+    addFieldPlace(field, { ...WIDE, page: next, y: 5 }, { fontSize: "auto" });
     getTextField(pdf, "a").value = "Malee";
 
     const [first, second, third] = getTextField(reload(pdf), "a").places.map(item =>
@@ -187,7 +187,8 @@ describe("another place for a field", () => {
 
     const again = getRadioGroup(reload(pdf), "delivery");
 
-    expect([again.options, again.value]).toEqual([["post", "pickup"], "pickup"]);
+    expect(again.options).toEqual([{ value: "post" }, { value: "pickup" }]);
+    expect(again.value).toBe("pickup");
     expect(statesOf(again)).toEqual(["Off", "1", "1", "Off"]);
     again.value = "post";
     expect(statesOf(again)).toEqual(["0", "Off", "Off", "0"]);
@@ -256,6 +257,30 @@ describe("another place for a field", () => {
 
     expect(getFormValues(again)).toEqual({ a: "Mali" });
     expect(again.pages[0].dict.array("Annots")).toHaveLength(1);
+  });
+
+  // It was another object each time, so nobody could find one in the list
+  it("is the same object each time, and says where it is now", () => {
+    const { pdf, page, next } = twoPages();
+    const field = addTextField(pdf, { name: "a", ...BOX, page });
+    const first = field.places[0];
+    const place = addFieldPlace(field, { ...WIDE, page: next });
+
+    expect(place).toEqual({ page: next, box: WIDE, dict: place.dict });
+    // Not with toEqual(), which takes other objects with the same content as well
+    expect(field.places.map(item => [first, place].indexOf(item))).toEqual([0, 1]);
+
+    next.rotation = 180;
+    expect(place.box).toEqual({ x: 30, y: 20, width: 150, height: 30 });
+    removePage(pdf, next);
+    expect(field.places).toEqual([first]);
+    expect(field.places.includes(place)).toBe(false);
+    // Whoever still has it can ask where it was
+    expect(place.page).toBe(next);
+
+    const again = getField(reload(pdf), "a")!;
+
+    expect(again.places[0]).toBe(again.places[0]);
   });
 
   it("is in the tags of its page", () => {

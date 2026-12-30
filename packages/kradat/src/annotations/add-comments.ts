@@ -183,7 +183,7 @@ export function addTextBoxAnnotation(
   const line = stroke ? strokeWidth : 0;
   // A text without a width is aligned to its position, and can be to the left of it
   const left = Math.min(0, ...layout.lines.map(line => line.x));
-  const { size = 12 } = style;
+  const { fontSize: size = 12 } = style;
   const contents =
     typeof content === "string"
       ? content

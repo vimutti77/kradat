@@ -245,7 +245,7 @@ describe("Tags of drawings", () => {
     drawGroup(page, { x: 10, y: 10, scale: 2, alt: "A chart" }, chart => {
       drawRectangle(chart, { x: 0, y: 5, width: 10, height: 15 });
       drawPath(chart, "M 0 0 H 5", { x: 20, y: 20, scale: 2, stroke: "#000", strokeWidth: 2 });
-      drawText(chart, { text: "1", x: 0, y: 20 }, { size: 5 });
+      drawText(chart, { text: "1", x: 0, y: 20 }, { fontSize: 5 });
     });
 
     expect(tagsOf(pdf)).toEqual(["Figure (shape) (shape) 1"]);
@@ -844,7 +844,7 @@ describe("Tags of tables", () => {
         ],
         ...AT,
       },
-      { size: 5 },
+      { fontSize: 5 },
     );
 
     expect(tagsOf(pdf)).toEqual([
@@ -926,7 +926,7 @@ describe("Tags of tables", () => {
 
   it("stay the same for a cell of several rows that goes on on the next page", () => {
     const { pdf, page } = newDocument();
-    const options = { size: 10, lineHeight: 1, padding: 0, height: 60 } as const;
+    const options = { fontSize: 10, lineHeight: 1, padding: 0, height: 60 } as const;
     const table = drawTable(
       page,
       {
@@ -962,7 +962,7 @@ describe("Tags of tables", () => {
 
   it("stay the same if there is a page without space in the middle of a row", () => {
     const { pdf, page } = newDocument();
-    const options = { size: 10, lineHeight: 1, padding: 0, lines: false } as const;
+    const options = { fontSize: 10, lineHeight: 1, padding: 0, lines: false } as const;
     let { rest } = drawTable(
       page,
       { rows: [["a\nb\nc", "d"], ["e"]], ...AT },

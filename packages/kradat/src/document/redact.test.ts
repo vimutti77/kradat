@@ -186,7 +186,7 @@ describe("Taking text out of a page", () => {
   it("takes signs along with their letter", () => {
     const pdf = createPdf();
     const page = addPage(pdf);
-    const options = { size: 20, font: "Courier" } as const;
+    const options = { fontSize: 20, font: "Courier" } as const;
 
     drawText(page, { text: "ab", x: 20, y: 20 }, options);
     savePdf(pdf);
@@ -1110,15 +1110,15 @@ describe("What belongs to the text of a page", () => {
       const page = addPage(pdf, { size: SIZE });
       const stamp = createStamp(pdf, { width: 100, height: 40 });
 
-      drawText(stamp, { text: "Secret", x: 0, y: 5 }, { size: 10 });
-      drawText(stamp, { text: "Shown", x: 0, y: 25 }, { size: 10 });
+      drawText(stamp, { text: "Secret", x: 0, y: 5 }, { fontSize: 10 });
+      drawText(stamp, { text: "Shown", x: 0, y: 25 }, { fontSize: 10 });
 
       if (isDrawing) {
         drawStamp(page, { stamp, x: 10, y: 10 }, { alt: "Secret and shown" });
       } else {
         drawGroup(page, { alt: "Secret and shown" }, group => {
-          drawText(group, { text: "Secret", x: 10, y: 15 }, { size: 10 });
-          drawText(group, { text: "Shown", x: 10, y: 35 }, { size: 10 });
+          drawText(group, { text: "Secret", x: 10, y: 15 }, { fontSize: 10 });
+          drawText(group, { text: "Shown", x: 10, y: 35 }, { fontSize: 10 });
         });
       }
 
@@ -1237,7 +1237,7 @@ describe("What belongs to the text of a page", () => {
     const page = addPage(pdf, { size: SIZE });
     const head = [["Name", "Price"]];
 
-    drawTable(page, { rows: [["Secret", "7"]], x: 10, y: 10 }, { width: 180, size: 10, head });
+    drawTable(page, { rows: [["Secret", "7"]], x: 10, y: 10 }, { width: 180, fontSize: 10, head });
     redact(page, findText(page, "Secret"));
 
     const table = "Table(TR(TH TH) TR(TD TD))";
@@ -1446,7 +1446,7 @@ describe("Writing on parts that are taken out", () => {
     const pdf = createPdf(options);
     const page = addPage(pdf, { size: SIZE });
 
-    texts.forEach((text, i) => drawText(page, { text, x: 20, y: 20 + i * 20 }, { size: 10 }));
+    texts.forEach((text, i) => drawText(page, { text, x: 20, y: 20 + i * 20 }, { fontSize: 10 }));
 
     return { pdf, page };
   };
@@ -1550,7 +1550,7 @@ describe("Writing on parts that are taken out", () => {
       const { pdf, page } = write([`Dear ${name},`]);
       const [match] = findText(page, name);
 
-      redact(pdf, match, { text: "[Name]", size });
+      redact(pdf, match, { text: "[Name]", fontSize: size });
 
       const [{ box, fontSize }] = labelsOf(pdf);
 
@@ -1566,7 +1566,7 @@ describe("Writing on parts that are taken out", () => {
         const pdf = createPdf();
         const page = addPage(pdf, { size: SIZE });
 
-        drawText(page, { text: "Johnathan Smith", x: 200, y: 100 }, { size: 10, rotate });
+        drawText(page, { text: "Johnathan Smith", x: 200, y: 100 }, { fontSize: 10, rotate });
 
         const [match] = findText(page, "Johnathan Smith");
         const [[start, end]] = match.quads;
@@ -1594,7 +1594,7 @@ describe("Writing on parts that are taken out", () => {
     redact(
       page,
       { x: 200, y: -50, width: 9000, height: 100 },
-      { text: "[Name]", size: 10, align: "center" },
+      { text: "[Name]", fontSize: 10, align: "center" },
     );
     expect(middleOf(labelsOf(pdf)[0].box)).toEqual([300, 25]);
 
@@ -1618,8 +1618,8 @@ describe("Writing on parts that are taken out", () => {
     const pdf = createPdf();
     const page = addPage(pdf, { size: SIZE });
 
-    drawText(page, { text: "Johnathan", x: 100, y: 20 }, { size: 10, rotate: 90 });
-    drawText(page, { text: "Johnathan", x: 150, y: 180 }, { size: 10, rotate: -90 });
+    drawText(page, { text: "Johnathan", x: 100, y: 20 }, { fontSize: 10, rotate: 90 });
+    drawText(page, { text: "Johnathan", x: 150, y: 180 }, { fontSize: 10, rotate: -90 });
     redact(page, findText(page, "Johnathan"), { text: "[Name]" });
 
     // From the left end of the top to the right end of it
@@ -1692,12 +1692,12 @@ describe("Writing on parts that are taken out", () => {
     const inner = createStamp(pdf, { width: 200, height: 40 });
     const stamp = createStamp(pdf, { width: 200, height: 80 });
 
-    drawText(inner, { text: "To Johnathan, inside", x: 0, y: 5 }, { size: 10 });
-    drawText(stamp, { text: "Outside", x: 0, y: 5 }, { size: 10 });
+    drawText(inner, { text: "To Johnathan, inside", x: 0, y: 5 }, { fontSize: 10 });
+    drawText(stamp, { text: "Outside", x: 0, y: 5 }, { fontSize: 10 });
     drawStamp(stamp, { stamp: inner, x: 0, y: 20 });
-    drawText(stamp, { text: "Behind", x: 0, y: 60 }, { size: 10 });
+    drawText(stamp, { text: "Behind", x: 0, y: 60 }, { fontSize: 10 });
     drawStamp(page, { stamp, x: 20, y: 60 }, { tag: "P" });
-    drawText(page, { text: "After", x: 20, y: 150 }, { size: 10 });
+    drawText(page, { text: "After", x: 20, y: 150 }, { fontSize: 10 });
     redact(page, findText(page, "Johnathan"), { text: "[Name]" });
     expect(readAloud(pdf)).toEqual(["Before", "OutsideTo [Name], insideBehind", "After"]);
   });
@@ -1709,9 +1709,9 @@ describe("Writing on parts that are taken out", () => {
     const png = makePng({ width: 2, height: 2, bits: 8, type: 0, data: pixels });
 
     drawImage(page, { image: png, x: 20, y: 60 }, { width: 50, height: 50, alt: "Johnathan" });
-    drawText(stamp, { text: "Johnathan", x: 0, y: 5 }, { size: 10 });
+    drawText(stamp, { text: "Johnathan", x: 0, y: 5 }, { fontSize: 10 });
     drawStamp(page, { stamp, x: 100, y: 60 }, { tag: "P" });
-    drawText(page, { text: "After", x: 20, y: 150 }, { size: 10 });
+    drawText(page, { text: "After", x: 20, y: 150 }, { fontSize: 10 });
     redact(page, [{ x: 20, y: 60, width: 50, height: 20 }, ...findText(page, "Johnathan")], {
       text: "[Name]",
     });
@@ -1875,7 +1875,7 @@ describe("Writing on parts that are taken out", () => {
       for (const options of [
         { text: "[ชื่อ]" },
         { text: "[Name]", color: "red" as "#f00" },
-        { text: "[Name]", size: -1 },
+        { text: "[Name]", fontSize: -1 },
         { fill: "red" as "#f00" },
       ]) {
         expect(() => redact(pdf, matches, options)).toThrow();
@@ -1892,7 +1892,7 @@ describe("Writing on parts that are taken out", () => {
     });
 
     redact(page, findText(page, "Johnathan"), {
-      ...{ text: "[Name]", size: Number.NaN },
+      ...{ text: "[Name]", fontSize: Number.NaN },
       color: "red" as "#f00",
     });
     expect(messages).toHaveLength(2);
@@ -1989,7 +1989,7 @@ describe("Taking out what somebody marked", () => {
   });
 
   it("looks as the caller says, if both do", () => {
-    const { label, content } = redacted(LOOK, { text: "[N]", size: 5, align: "left" });
+    const { label, content } = redacted(LOOK, { text: "[N]", fontSize: 5, align: "left" });
 
     expect([label?.text, label?.fontSize]).toEqual(["[N]", 5]);
     expect(label!.box.x).toBeLessThan(72);

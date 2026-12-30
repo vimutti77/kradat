@@ -231,9 +231,9 @@ function merge<T extends object>(first: T, ...styles: ReadonlyArray<Partial<T> |
 }
 
 const textPartOf = (style: Omit<CellStyle, "lines">): TextStyle => {
-  const { font, size, color, underline, strikethrough, letterSpacing, rise, features } = style;
+  const { font, fontSize, color, underline, strikethrough, letterSpacing, rise, features } = style;
 
-  return { font, size, color, underline, strikethrough, letterSpacing, rise, features };
+  return { font, fontSize, color, underline, strikethrough, letterSpacing, rise, features };
 };
 
 /** The cells of a table, with the widths of their columns. */
@@ -335,7 +335,7 @@ export class Cells {
       [...placeRows(parts[part], count, NOBODY)].flat().map(place => ({ place, part })),
     );
     /** Enough for a letter */
-    const least = 2 * this.padding.x + (this.table.size ?? 12);
+    const least = 2 * this.padding.x + (this.table.fontSize ?? 12);
     const fixed = Array.from({ length: count }, (_, i) =>
       this.fixedWidth(optionsOf(columns[i], this.reporter).width, least),
     );

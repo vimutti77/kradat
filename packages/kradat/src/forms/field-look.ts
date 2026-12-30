@@ -17,7 +17,7 @@ export function setFieldStyle(field: PdfField, style: FieldStyle): void {
 
   style = optionsOf(style, objects.context);
 
-  const { size, color } = style;
+  const { fontSize: size, color } = style;
   const fonts = fontsFrom(style.font, objects.context);
   const align = quaddingOf(style.align, objects.context);
   const look = objects.textStyleOf(node.chain);

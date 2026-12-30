@@ -14,7 +14,7 @@ export interface FieldOption {
 /** A field with options to choose from. */
 abstract class ChoiceField extends PdfField {
   /** What people can choose from, in the order of the file. */
-  get options(): FieldOption[] {
+  get options(): ReadonlyArray<Readonly<FieldOption>> {
     const options = this.entry("Opt");
 
     return (Array.isArray(options) ? options : []).map(item => {
@@ -33,7 +33,7 @@ abstract class ChoiceField extends PdfField {
   }
 
   /** @internal The option for a text, which is its value or what people see. */
-  protected find(text: string): FieldOption | undefined {
+  protected find(text: string): Readonly<FieldOption> | undefined {
     const { options } = this;
 
     return (

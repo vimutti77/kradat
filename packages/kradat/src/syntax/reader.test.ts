@@ -7,7 +7,7 @@ import { PdfDict, PdfName, PdfRef, PdfString, type PdfValue } from "./values";
 const target = { get: () => null };
 
 const read = (source: string): PdfValue =>
-  new Reader(ascii(source), 0, { ref: num => new PdfRef(target, num) }).value();
+  new Reader(ascii(source), 0, { ref: num => PdfRef.to(target, num) }).value();
 
 /** A value in a form that is easy to compare */
 function plain(value: PdfValue | undefined): unknown {

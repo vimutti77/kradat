@@ -187,7 +187,7 @@ describe("many", () => {
     const pdf = createPdf();
     const paragraph = "Some words that go on, and on. ".repeat(40);
     const text = Array.from({ length: 400 }, (_, i) => `${i} ${paragraph}`).join("\n");
-    const options = { width: 500, size: 10 };
+    const options = { width: 500, fontSize: 10 };
     const lines: string[] = [];
     let { rest, lines: first } = layoutText(pdf, text, { ...options, height: 700 });
 

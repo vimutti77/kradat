@@ -7,6 +7,17 @@ still change, and this says what you have to change then.
 
 ### What you have to change
 
+- The size of text is `fontSize` everywhere, as in CSS. It was `size` when you write text, but `fontSize` in what
+  `extractText()` gives. This goes for `drawText()`, `layoutText()`, `drawTable()` and its cells, `addTextBoxAnnotation()`,
+  `redact()`, form fields, `setFieldStyle()` and `addFieldPlace()`:
+
+  | Before                                         | Now                                                |
+  | ---------------------------------------------- | -------------------------------------------------- |
+  | `drawText(page, { text, x, y }, { size: 24 })` | `drawText(page, { text, x, y }, { fontSize: 24 })` |
+
+  `addPage(pdf, { size: "a4" })` stays. TypeScript does not see the old name in options that come in a variable, so Kradat
+  tells you about it: as an error in development, and as a warning in production.
+
 - No function begins with `read` anymore. `parse` gives all of a file as data, `extract` a part of a page or a file, and `get`
   what can also be changed. What the functions do is the same:
 
@@ -32,14 +43,21 @@ still change, and this says what you have to change then.
   | `addPagesFrom(pdf, other, { bookmarks: false })`          | `addPagesFrom(pdf, other, { keepBookmarks: false })`                                      |
   | `if (removeAttachment(pdf, name))`                        | `if (getAttachment(pdf, name))`, and then `removeAttachment(pdf, name)`                   |
 
+- The `options` of a radio group are objects with a `value`, as those of dropdowns and list boxes, and as `addRadioGroup()`
+  takes them. They were texts: `group.options.map(({ value }) => value)` gives these.
+- What is only a copy is read-only for TypeScript, such as `page.mediaBox`, `annotation.box`, `pdf.info.keywords` and
+  `field.options`. Code like `page.mediaBox.width = 100` did nothing. Set all of it instead:
+  `page.mediaBox = { ...page.mediaBox, width: 100 }`. If you need a list that you can change, make one: `[...pdf.info.keywords]`.
+- `pdf.objects` has only what [the documentation](docs/api.md#the-objects-of-a-file) tells about. The types also had functions
+  that only Kradat needs, such as `rebase()` and `tidy()`. Get a `PdfRef` from `pdf.objects.ref()`, and not with `new`.
 - `addXmp()` and `saveSignedPdf()` are gone. `setTargetStandards()` and `setXmpProperties()` add XMP metadata, and `sign()` takes
   a `Signer` of your own. If you need one of them for something else, please
   [write an issue](https://github.com/vimutti77/kradat/issues).
 
 ### New
 
-- `getLayers()`, `getBookmarks()`, `getAttachments()` and `annotation.file` give the same objects each time, as `getFields()` and
-  `getAnnotations()` do. So `getLayers(pdf).includes(layer)` works.
+- `getLayers()`, `getBookmarks()`, `getAttachments()`, `annotation.file` and `field.places` give the same objects each time, as
+  `getFields()` and `getAnnotations()` do. So `getLayers(pdf).includes(layer)` works.
 - `mergePdfs()` and `extractPages()` warn if form fields or attachments get another name, because theirs is taken.
 
 ### Fixed
@@ -52,6 +70,8 @@ still change, and this says what you have to change then.
 - `extractStaticFont()` changed the font file that it was given, if that is an `ArrayBuffer`. Then other looks of the same file
   could be wrong.
 - `checkSignatures()` and `extendSignatures()` could see changes that were made to the file while they wait.
+- Whoever changed the `metrics` of a standard font changed them for all documents, so that lines were higher or lower there. That
+  is an error now.
 - A title in several languages lost the other ones if `pdf.info.title` was set to what it is already.
 
 ### Faster

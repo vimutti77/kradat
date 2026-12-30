@@ -218,7 +218,7 @@ describe("decompressWoff2", () => {
       drawText(
         page,
         { text, x: 0, y: 0 },
-        { size: 1000, font: loadFont(decompressWoff2(fixture(name)), { face }) },
+        { fontSize: 1000, font: loadFont(decompressWoff2(fixture(name)), { face }) },
       ).width;
 
     expect(widthOf("A", "outlines")).toBe(501);

@@ -41,7 +41,7 @@ export interface TextStyle {
    */
   font?: FontChoice | readonly FontChoice[];
   /** In points. Defaults to 12 */
-  size?: number;
+  fontSize?: number;
   /** Defaults to black. A gradient goes over all of the text, or over the part that has it */
   color?: Color | Gradient;
   /** Draw a line under the text. Defaults to false, and to true for links */
@@ -131,14 +131,14 @@ export interface TextFragment {
   /** The font that has these letters */
   readonly font: Font;
   /** How it looks, with the defaults for all that the options leave out */
-  readonly style: ResolvedStyle;
+  readonly style: Readonly<ResolvedStyle>;
   readonly direction: TextDirection;
   /** In the order that they are drawn, which is always from left to right */
-  glyphs: readonly ShapedGlyph[];
+  readonly glyphs: readonly ShapedGlyph[];
   /** From the left end of the line */
-  x: number;
+  readonly x: number;
   /** In points */
-  width: number;
+  readonly width: number;
 }
 
 /** A line of a text. */
@@ -175,7 +175,7 @@ export interface TextLayout {
 
 export interface ResolvedStyle {
   fonts: readonly Font[];
-  size: number;
+  fontSize: number;
   /** A gradient is the same object for everything that it goes over together */
   color: Color | Gradient;
   underline: boolean;
@@ -205,7 +205,10 @@ interface Paragraph {
 }
 
 /** A fragment in the order of the text */
-interface Part extends TextFragment {
+interface Part extends Omit<TextFragment, "glyphs" | "x" | "width"> {
+  glyphs: readonly ShapedGlyph[];
+  x: number;
+  width: number;
   /** Odd for text from right to left */
   level: number;
 }
@@ -293,7 +296,7 @@ function resolveStyle(
 
   return {
     fonts: fonts.length > 0 ? fonts : usual,
-    size: get("size") ?? 12,
+    fontSize: get("fontSize") ?? 12,
     // A copy, because a gradient goes over all that has the same one
     color: own && isGradient(own) ? { ...own } : (get("color") ?? "#000"),
     underline: get("underline") ?? false,
@@ -861,7 +864,7 @@ class Layout {
             after: i === parts.length - 1 ? around.after : "",
           }),
           JOINED.test(part) ? 0 : style.letterSpacing,
-          style.size,
+          style.fontSize,
           direction,
         );
 
@@ -993,9 +996,10 @@ class Layout {
       // With a fixed height, other fonts for some letters must not move the line
       const { ascent, descent, lineGap } = (lineHeight === undefined ? font : style.fonts[0])
         .metrics;
-      const scale = style.size / 1000;
+      const scale = style.fontSize / 1000;
       const content = (ascent - descent) * scale;
-      const total = lineHeight === undefined ? content + lineGap * scale : lineHeight * style.size;
+      const total =
+        lineHeight === undefined ? content + lineGap * scale : lineHeight * style.fontSize;
       // Space is added above and below, half of it each
       const extra = (total - content) / 2;
 
@@ -1129,7 +1133,7 @@ const MAX_AROUND = 5;
 
 const isSpace = (text: string): boolean => /^[ \u1680\u2000-\u200a\u205f\u3000]+$/.test(text);
 
-const widthOf = (glyphs: readonly ShapedGlyph[], { size }: ResolvedStyle): number =>
+const widthOf = (glyphs: readonly ShapedGlyph[], { fontSize: size }: ResolvedStyle): number =>
   (glyphs.reduce((sum, { advance }) => sum + advance, 0) * size) / 1000;
 
 const widthOfAll = (fragments: readonly TextFragment[]): number =>
@@ -1213,7 +1217,7 @@ function justify(parts: readonly Part[], free: number): readonly Part[] {
   return count === 0
     ? parts
     : parts.map(part => {
-        const more = (free * 1000) / count / part.style.size;
+        const more = (free * 1000) / count / part.style.fontSize;
         const glyphs = part.glyphs.map(glyph =>
           isSpace(glyph.text) ? { ...glyph, advance: glyph.advance + more } : glyph,
         );

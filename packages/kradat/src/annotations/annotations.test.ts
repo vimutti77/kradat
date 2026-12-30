@@ -515,7 +515,7 @@ describe("comments that are lines and shapes", () => {
     const text = addTextBoxAnnotation(
       pdf.pages[0],
       { text: "Hi", x: 20, y: 30 },
-      { width: 60, height: 40, stroke: "#000", strokeWidth: 3, size: 10 },
+      { width: 60, height: 40, stroke: "#000", strokeWidth: 3, fontSize: 10 },
     );
 
     expect(square.dict.dict("BS")?.number("W")).toBe(3);

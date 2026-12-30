@@ -40,7 +40,7 @@ const MIN_SIZE = 4;
 
 /** Prepare the text, and tell what is wrong with it. Do that before anything is removed. */
 export function labelOf(
-  { text, font, size, color, align }: RedactOptions,
+  { text, font, fontSize: size, color, align }: RedactOptions,
   fill: Color | false,
   context: DrawingContext,
 ): Label | undefined {
@@ -56,7 +56,7 @@ export function labelOf(
     text,
     {
       font,
-      size: wanted || SIZE,
+      fontSize: wanted || SIZE,
       color: color === undefined ? usual : (colorOf(color, context) ?? usual),
       align: side,
     },
@@ -67,7 +67,7 @@ export function labelOf(
 
   const ends = layout.lines.flatMap(({ baseline, fragments }) =>
     fragments.map(({ font: { metrics }, style }) => {
-      const scale = style.size / 1000;
+      const scale = style.fontSize / 1000;
 
       return [baseline - metrics.ascent * scale, baseline - metrics.descent * scale] as const;
     }),

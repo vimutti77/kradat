@@ -13,7 +13,7 @@ import {
 
 const objects: Record<number, PdfValue> = { 1: 42, 3: PdfName.of("Three"), 4: [1, 2] };
 const document = { get: (num: number): PdfValue => objects[num] ?? null };
-const ref = (num: number): PdfRef => new PdfRef(document, num);
+const ref = (num: number): PdfRef => PdfRef.to(document, num);
 
 objects[2] = ref(1);
 objects[5] = [ref(1), 2];

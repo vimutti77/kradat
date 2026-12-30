@@ -35,7 +35,7 @@ const look = k.createStamp(pdf, size);
 k.drawText(
   look,
   { text: `${signer.certificates[0].name}\n${date.toLocaleDateString()}`, x: 60, y: 8 },
-  { font, size: 12 },
+  { font, fontSize: 12 },
 );
 k.drawImage(look, { image: logo, x: 0, y: 0 }, { height: 50 });
 k.setFieldStamp(field, look);

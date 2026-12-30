@@ -322,7 +322,7 @@ describe("buttons with the same name", () => {
     const group = getRadioGroup(pdf, "x");
 
     expect(warnings).toEqual([]);
-    expect([group.options, group.value]).toEqual([values, "post"]);
+    expect([group.options.map(({ value }) => value), group.value]).toEqual([values, "post"]);
     expect(shownBy(group)).toEqual(["0", "Off", "Off", "0", "Off", "0"]);
     // The drawings are those of the files
     expect(group.places.map(({ dict }) => dict.dict("AP")?.dict("N")?.keys().sort())).toEqual(

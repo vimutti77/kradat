@@ -6,10 +6,10 @@ export type Color =
   /** As in CSS: `#f00` or `#ff0000` */
   | `#${string}`
   /** From 0 for black to 1 for white */
-  | { gray: number }
-  | { rgb: readonly [red: number, green: number, blue: number] }
+  | { readonly gray: number }
+  | { readonly rgb: readonly [red: number, green: number, blue: number] }
   /** For printing: cyan, magenta, yellow and black ink */
-  | { cmyk: readonly [cyan: number, magenta: number, yellow: number, black: number] };
+  | { readonly cmyk: readonly [cyan: number, magenta: number, yellow: number, black: number] };
 
 /**
  * The components of a color: one for gray, three for RGB, four for CMYK. Colors often come from data, so

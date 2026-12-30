@@ -23,7 +23,7 @@ export function parseFdf(
   const bytes = plainBytes(file);
   const known = new Map<number, PdfValue>();
   const document = { get: (num: number) => known.get(num) ?? null };
-  const refTo = (num: number) => new PdfRef(document, num);
+  const refTo = (num: number) => PdfRef.to(document, num);
   const { objects, trailers, catalogs } = findObjects(bytes, refTo);
 
   for (const [num, { pos }] of objects) {

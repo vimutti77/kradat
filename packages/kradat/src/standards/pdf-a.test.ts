@@ -61,7 +61,7 @@ const withPage = (page: string, content = "", objects: Record<number, string> = 
 const reload = (pdf: PdfDocument): PdfDocument => loadPdf(savePdf(pdf));
 
 /** Save a document with these standards as its target, and give those that it has reached */
-function follow(pdf: PdfDocument, standards: StandardList): string[] {
+function follow(pdf: PdfDocument, standards: StandardList): readonly string[] {
   setTargetStandards(pdf, standards);
   savePdf(pdf);
 

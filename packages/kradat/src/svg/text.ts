@@ -570,7 +570,7 @@ function piecesOf(
       const options: TextOptions = {
         font: fontsOf(style, painter.settings.fonts),
         // There are no letters without a size
-        size: Math.max(0.001, fontSize),
+        fontSize: Math.max(0.001, fontSize),
         letterSpacing: isAlone ? 0 : gap,
         features: style.choice("font-kerning", "none") && { kern: false },
         direction: style.choice("direction", "rtl") ?? "ltr",

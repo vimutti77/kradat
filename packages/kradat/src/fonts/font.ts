@@ -40,6 +40,7 @@ export interface LoadFontOptions {
  */
 export class Font {
   private shaper: OpenTypeShaper | undefined;
+  private measures: FontMetrics | undefined;
 
   /** @internal */
   constructor(
@@ -58,7 +59,13 @@ export class Font {
 
   /** Measures of the font, in thousandths of the font size. */
   get metrics(): FontMetrics {
-    return this.file.metrics;
+    const { metrics } = this.file;
+
+    // All documents have the same standard fonts, so nobody may change how large the letters are
+    return (this.measures ??= Object.freeze({
+      ...metrics,
+      bbox: Object.freeze<FontMetrics["bbox"]>([...metrics.bbox]),
+    }));
   }
 
   /**

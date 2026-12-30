@@ -40,7 +40,7 @@ them in again later.
 | ----------- | ------------------------------ | ------------------------------------------------------ |
 | `text`      | `getTextField(pdf, name)`      | A text, empty if nobody filled it in                   |
 | `checkbox`  | `getCheckbox(pdf, name)`       | `true` or `false`                                      |
-| `radio`     | `getRadioGroup(pdf, name)`     | One of the texts in `options`, or `undefined`          |
+| `radio`     | `getRadioGroup(pdf, name)`     | The `value` of one of `options`, or `undefined`        |
 | `dropdown`  | `getDropdown(pdf, name)`       | The `value` of one of `options`, or `undefined`        |
 | `list`      | `getListBox(pdf, name)`        | A list with the `value` of each chosen option          |
 | `button`    | `getButton(pdf, name)`         | None. `button.text` is what is written on it           |
@@ -71,7 +71,7 @@ const name = k.getTextField(pdf, "customer.name");
 
 k.setFormFonts(pdf, [font]);
 name.value = "Νίκος Παπαδόπουλος";
-k.setFieldStyle(name, { size: 10, color: "#003366", align: "right" });
+k.setFieldStyle(name, { fontSize: 10, color: "#003366", align: "right" });
 ```
 
 If no font has a letter, [the same happens as in drawings](drawing.md#letters-that-are-missing): an error during
@@ -136,7 +136,7 @@ k.addRadioGroup(
 - A dot in a name makes a group: `customer.name` and `customer.address` belong together.
 - If a name is taken, that is [an error during development](documents.md#what-is-no-reason-to-stop). In production there is
   a warning, and the field gets another name, such as `taxId (2)`. `field.name` tells which one.
-- Without a `size`, the text gets the largest one that fits.
+- Without a `fontSize`, the text gets the largest one that fits.
 - `addListBox()` adds a field that shows its options as a list.
 
 ### One field at several places
@@ -152,12 +152,12 @@ const customer = k.addTextField(
 const next = k.addPage(pdf);
 
 k.addFieldPlace(customer, { page: next, x: 40, y: 40, width: 200, height: 22 });
-k.addFieldPlace(customer, { page: next, x: 40, y: 80, width: 120, height: 14 }, { size: 9 });
+k.addFieldPlace(customer, { page: next, x: 40, y: 80, width: 120, height: 14 }, { fontSize: 9 });
 
 customer.value = "Mali"; // At all three places
 ```
 
-- The new place looks like the first one. `size`, `color` and `align` of its text can be others.
+- The new place looks like the first one. `fontSize`, `color` and `align` of its text can be others.
 - A radio group needs the `value` of the button as well, which has to be one that the group has.
 - A field for a signature can only be at one place.
 - Fields of documents that you [merge](documents.md#merge-and-split) can become one as well, with `mergeFields: true`.
@@ -214,7 +214,7 @@ k.addButton(
 | `{ url }`, `{ page, y }`      | A web page or a place in the document opens, as with [links](annotations.md#add-links) |
 
 - With `print: false`, the button is not on paper, where nobody can press it.
-- Without a `size`, the text has 12 points, or less if it does not fit.
+- Without a `fontSize`, the text has 12 points, or less if it does not fit.
 - Screen readers say the text, unless there is a `label`. A button with only a sign on it needs one.
 - `setFieldStamp()` shows a drawing on it instead of the text, as for signatures.
 - `getButton(pdf, "send")` gets a button of a file. You can change its `text`, and what it does with `setButtonAction()`.

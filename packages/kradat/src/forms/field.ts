@@ -21,7 +21,7 @@ import {
 } from "../syntax/values";
 import type { Drawing, FieldAlign, FieldTextLook } from "./field-text";
 import type { Form } from "./form";
-import { type FieldNode, valueIn } from "./form-objects";
+import { type FieldNode, type FormObjects, valueIn } from "./form-objects";
 import { type Frame, readFrame } from "./frame";
 import { setContent } from "./widget-look";
 
@@ -33,9 +33,40 @@ export interface FieldPlace {
   /** The page that it is on */
   readonly page: PdfPage;
   /** Where it is on the page */
-  readonly box: Box;
+  readonly box: Readonly<Box>;
   /** The object of the place, for what this does not cover */
   readonly dict: PdfDict;
+}
+
+/** So that callers get the same object each time, and can look for one in the list */
+const known = new WeakMap<PdfDict, FieldPlace>();
+
+/** A place where a field is, with what the file says now: pages can be turned, and fields moved. */
+export function placeOf(objects: FormObjects, dict: PdfDict, page: PdfPage): FieldPlace {
+  let place = known.get(dict);
+
+  if (!place) {
+    place = {
+      get page() {
+        // The last one that it was on, if it was removed since
+        return (page = objects.pageOf(dict) ?? page);
+      },
+      get box() {
+        return boxOn(this.page, dict) ?? { x: 0, y: 0, width: 0, height: 0 };
+      },
+      dict,
+    };
+    known.set(dict, place);
+  }
+
+  return place;
+}
+
+/** Undefined if the file does not say where it is. */
+function boxOn(page: PdfPage, dict: PdfDict): Box | undefined {
+  const rect = boxFromArray(dict.numbers("Rect"));
+
+  return rect && page.matrix.inverse?.applyToBox(rect);
 }
 
 /** How the text of a field looks. */
@@ -46,7 +77,7 @@ export interface FieldStyle {
    */
   font?: FontChoice | readonly FontChoice[];
   /** In points, or `auto` to choose it so that the text fits. Defaults to `auto` for new fields */
-  size?: number | "auto";
+  fontSize?: number | "auto";
   /** The color of the text. Defaults to black for new fields */
   color?: Color;
   /** The side that the text is at. Defaults to `left` for new fields */
@@ -128,13 +159,13 @@ export abstract class PdfField {
   }
 
   /** Where it is. Empty for a field that is on no page. */
-  get places(): FieldPlace[] {
-    return this.node.widgets.flatMap(dict => {
-      const page = this.form.objects.pageOf(dict);
-      const rect = boxFromArray(dict.numbers("Rect"));
-      const box = rect && page?.matrix.inverse?.applyToBox(rect);
+  get places(): readonly FieldPlace[] {
+    const { objects } = this.form;
 
-      return page && box ? [{ page, box, dict }] : [];
+    return this.node.widgets.flatMap(dict => {
+      const page = objects.pageOf(dict);
+
+      return page && boxOn(page, dict) ? [placeOf(objects, dict, page)] : [];
     });
   }
 

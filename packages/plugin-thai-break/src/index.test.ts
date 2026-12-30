@@ -17,7 +17,7 @@ const font = loadFont(
 
 /** The lines of a text, for a width of some letters */
 const linesOf = (text: string, width: number): string[] =>
-  layoutText(createPdf({ plugins: [thaiBreak()] }), text, { font, size: 1, width }).lines.map(
+  layoutText(createPdf({ plugins: [thaiBreak()] }), text, { font, fontSize: 1, width }).lines.map(
     line => line.text,
   );
 

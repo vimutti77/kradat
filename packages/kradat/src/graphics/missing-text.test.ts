@@ -101,7 +101,7 @@ describe("what a document does with missing letters", () => {
 
     const pdf = createPdf();
     const page = addPage(pdf);
-    const style = { size: 10, font: getStandardFont("Helvetica") };
+    const style = { fontSize: 10, font: getStandardFont("Helvetica") };
     const { width } = drawText(page, { text: "СУд 漢ที่x", x: 20, y: 20 }, style);
 
     drawText(page, { text: "only Latin", x: 20, y: 50 }, { font: getStandardFont("Courier") });

@@ -108,7 +108,7 @@ A comment can also look like anything that you can [draw](drawing.md):
 ```ts try=billPage
 const stamp = k.createStamp(pdf, { width: 120, height: 30 });
 
-k.drawText(stamp, { text: "APPROVED", x: 8, y: 5 }, { size: 18, color: "#080" });
+k.drawText(stamp, { text: "APPROVED", x: 8, y: 5 }, { fontSize: 18, color: "#080" });
 k.addStampAnnotation(page, { stamp, x: 400, y: 40 }, { width: 120, author: "Mali" });
 ```
 

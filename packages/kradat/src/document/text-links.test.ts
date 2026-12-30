@@ -33,7 +33,7 @@ const fontOf = (chars: string): Font =>
   loadFont(makeTrueType([{ width: 500 }, { chars, width: 500 }]));
 
 const link = { url: "https://example.com/" };
-const style = { font: fontOf("abcdefghijklmnopqrstuvwxyz "), size: 10, lineHeight: 1 };
+const style = { font: fontOf("abcdefghijklmnopqrstuvwxyz "), fontSize: 10, lineHeight: 1 };
 const linked = (text: string, more: Partial<TextRun> = {}): TextRun => ({ text, link, ...more });
 
 const newPage = (): PdfPage => addPage(createPdf(), { size: { width: 200, height: 100 } });
@@ -549,7 +549,7 @@ describe("Links to what is no place", () => {
   it("are told once for a text, and for a cell", () => {
     const told: string[] = [];
     const page = addPage(createPdf({ onError: ({ message }) => told.push(message) }));
-    const text = ["ab", { text: "cd", size: 5 }];
+    const text = ["ab", { text: "cd", fontSize: 5 }];
 
     drawText(page, { text, x: 0, y: 0 }, { link: WRONG[0] });
     drawTable(page, { rows: [[{ text, link: WRONG[0] }]], x: 0, y: 0 });
