@@ -40,42 +40,43 @@ A `PdfDocument`, which most functions call `pdf`. Guide: [Documents and pages](d
 
 ### Open and save
 
-|                                                        | What it does                                                                                                                  |
-| ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
-| `loadPdf(file, options)`                               | Open a file. Options: `password`, `autoTag`, `linkStyle`, `plugins`, [`onError`, `onWarning`](#errors)                        |
-| `createPdf(options)`                                   | Start a document without pages. Options: `tagged`, `autoTag`, `linkStyle`, `plugins`, [`onError`, `onWarning`](#errors)       |
-| `mergePdfs(files, options)`                            | Make one document of several files or documents. Options: `continuePageLabels`, `keepTags`, [`onError`, `onWarning`](#errors) |
-| `savePdf(pdf, options)`                                | Give the bytes of the file. Options: `incremental`, `objectStreams`                                                           |
-| `pdf.canSaveIncrementally`                             | Whether changes can be added behind the original file                                                                         |
-| `protectPdf(pdf, options)`                             | Set `userPassword`, `ownerPassword`, `permissions`, `algorithm`, `plainMetadata`                                              |
-| `unprotectPdf(pdf)`                                    | Take the protection away                                                                                                      |
-| `pdf.protection`                                       | The `permissions`, and `isOwner`. `undefined` without protection                                                              |
-| `pdf.isSigned`                                         | Whether the document has a signature                                                                                          |
-| `saveSignedPdf(pdf, { entries, size, sign }, options)` | Save with a signature that you make. [`@kradat/sign`](#signing) does that for you. Options: `field`, `allowedChanges`         |
-| `pdf.version`                                          | The version of PDF that the file has                                                                                          |
-| `pdf.standards`                                        | What the file says that it follows, such as `PDF/A-3u`. [`@kradat/standards`](#standards) checks that                         |
+|                                                        | What it does                                                                                                                                 |
+| ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `loadPdf(file, options)`                               | Open a file. Options: `password`, `autoTag`, `linkStyle`, `plugins`, [`onError`, `onWarning`](#errors)                                       |
+| `createPdf(options)`                                   | Start a document without pages. Options: `tagged`, `autoTag`, `linkStyle`, `plugins`, [`onError`, `onWarning`](#errors)                      |
+| `mergePdfs(files, options)`                            | Make one document of several files or documents. Options: `continuePageLabels`, `mergeFields`, `keepTags`, [`onError`, `onWarning`](#errors) |
+| `savePdf(pdf, options)`                                | Give the bytes of the file. Options: `incremental`, `objectStreams`                                                                          |
+| `pdf.canSaveIncrementally`                             | Whether changes can be added behind the original file                                                                                        |
+| `protectPdf(pdf, options)`                             | Set `userPassword`, `ownerPassword`, `permissions`, `algorithm`, `plainMetadata`                                                             |
+| `unprotectPdf(pdf)`                                    | Take the protection away                                                                                                                     |
+| `pdf.protection`                                       | The `permissions`, and `isOwner`. `undefined` without protection                                                                             |
+| `pdf.isSigned`                                         | Whether the document has a signature                                                                                                         |
+| `saveSignedPdf(pdf, { entries, size, sign }, options)` | Save with a signature that you make. [`@kradat/sign`](#signing) does that for you. Options: `field`, `allowedChanges`                        |
+| `pdf.version`                                          | The version of PDF that the file has                                                                                                         |
+| `pdf.standards`                                        | What the file says that it follows, such as `PDF/A-3u`. [`@kradat/standards`](#standards) checks that                                        |
 
 The `permissions` are `print`, `printHighQuality`, `modify`, `copy`, `annotate`, `fillForms`,
 `accessibility` and `assemble`. The `algorithm` is `aes-256`, `aes-128` or `rc4-128`.
 
 ### Pages
 
-|                                       | What it does                                                                                                                                 |
-| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pdf.pages`                           | All pages                                                                                                                                    |
-| `addPage(pdf, options)`               | Add an empty page. Options: `size`, `landscape`, `rotation`, `at`, `shiftPageLabels`                                                         |
-| `removePage(pdf, page)`               | Remove a page                                                                                                                                |
-| `movePage(pdf, { page, to })`         | Move a page. `to` is its new place in `pdf.pages`                                                                                            |
-| `addPagesFrom(pdf, other, options)`   | Copy pages of another document. Options: `pages`, `at`, `bookmarks`, `continuePageLabels`                                                    |
-| `extractPages(pdf, [0, 1], options)`  | Make a new document from some of the pages. Options: `keepPageLabels`, `keepTags`, [`onError`, `onWarning`](#errors)                         |
-| `pdf.pageLabels` ✎                    | [How viewers number pages](documents.md#number-the-pages): `from`, `style`, `prefix`, `start`                                                |
-| `redact(pdf, areas, options)`         | [Take out](documents.md#black-out-names-and-numbers) what `findText()` has found, for good. Options: `fill`, `text`, `font`, `size`, `color` |
-| `layoutText(pdf, text, options)`      | Measure text before you draw it. Options: those of [text](#options-for-text)                                                                 |
-| `createStamp(pdf, { width, height })` | Make a drawing to use many times. [Draw](#drawing) on it as on a page                                                                        |
-| `flattenPdf(pdf)`                     | Make form fields and annotations a part of the pages, not links and files. Gives what is left                                                |
+|                                       | What it does                                                                                                                                          |
+| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pdf.pages`                           | All pages                                                                                                                                             |
+| `addPage(pdf, options)`               | Add an empty page. Options: `size`, `landscape`, `rotation`, `at`, `shiftPageLabels`                                                                  |
+| `removePage(pdf, page)`               | Remove a page                                                                                                                                         |
+| `movePage(pdf, { page, to })`         | Move a page. `to` is its new place in `pdf.pages`                                                                                                     |
+| `addPagesFrom(pdf, other, options)`   | Copy pages of another document. Options: `pages`, `at`, `bookmarks`, `continuePageLabels`, `mergeFields`                                              |
+| `extractPages(pdf, [0, 1], options)`  | Make a new document from some of the pages. Options: `keepPageLabels`, `keepTags`, [`onError`, `onWarning`](#errors)                                  |
+| `pdf.pageLabels` ✎                    | [How viewers number pages](documents.md#number-the-pages): `from`, `style`, `prefix`, `start`                                                         |
+| `redact(pdf, areas, options)`         | [Take out](documents.md#black-out-names-and-numbers) what `findText()` has found, for good. Options: `fill`, `text`, `font`, `size`, `color`, `align` |
+| `layoutText(pdf, text, options)`      | Measure text before you draw it. Options: those of [text](#options-for-text)                                                                          |
+| `createStamp(pdf, { width, height })` | Make a drawing to use many times. [Draw](#drawing) on it as on a page                                                                                 |
+| `flattenPdf(pdf)`                     | Make form fields and annotations a part of the pages, not links and files. Gives what is left                                                         |
 
 `addPagesFrom()` gives the new `pages`, and what got another name: `renamedFields` and
-`renamedAttachments`, each with `from` and `to`.
+`renamedAttachments`, each with `from` and `to`. With `mergeFields: true`, fields with the same name
+[become one](documents.md#merge-and-split) instead, if their values and kinds do not differ.
 
 The `style` of numbers is `Decimal`, `LowerRoman`, `UpperRoman`, `LowerAlpha`, `UpperAlpha` or `None`. With
 `continuePageLabels: true`, pages of another document go on with the number of the page in front of them. With
@@ -160,15 +161,15 @@ Options of a tag: `language`, `numbering` for `L`, `scope` for `TH`, and `colSpa
 A `PdfPage`, from `pdf.pages` or `addPage(pdf)`. Positions count from the top left corner of what people
 see, in points of 1/72 inch.
 
-|                               | What it is                                                                                                                            |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `page.width`                  | As people see it. Also `height`                                                                                                       |
-| `page.label`                  | The number that viewers show for it, such as `iv`. Set it with `pdf.pageLabels`                                                       |
-| `page.rotation` ✎             | `0`, `90`, `180` or `270`                                                                                                             |
-| `page.background`             | What to draw on for something behind what the page has                                                                                |
-| `redact(page, area, options)` | [Take everything out](documents.md#black-out-names-and-numbers) of an area for good. Options: `fill`, `text`, `font`, `size`, `color` |
-| `page.cropBox` ✎              | The part that viewers show. Also `mediaBox`, `bleedBox`, `trimBox` and `artBox`, all with `y` going up                                |
-| `page.matrix`                 | Turns positions into the coordinates of the PDF file                                                                                  |
+|                               | What it is                                                                                                                                     |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `page.width`                  | As people see it. Also `height`                                                                                                                |
+| `page.label`                  | The number that viewers show for it, such as `iv`. Set it with `pdf.pageLabels`                                                                |
+| `page.rotation` ✎             | `0`, `90`, `180` or `270`                                                                                                                      |
+| `page.background`             | What to draw on for something behind what the page has                                                                                         |
+| `redact(page, area, options)` | [Take everything out](documents.md#black-out-names-and-numbers) of an area for good. Options: `fill`, `text`, `font`, `size`, `color`, `align` |
+| `page.cropBox` ✎              | The part that viewers show. Also `mediaBox`, `bleedBox`, `trimBox` and `artBox`, all with `y` going up                                         |
+| `page.matrix`                 | Turns positions into the coordinates of the PDF file                                                                                           |
 
 ### Drawing
 
@@ -424,6 +425,10 @@ Each kind has a type of its own, and some have more:
 | `addListField(pdf, { name, options, page, x, y, width, height }, options)` | `multiple`                                                                          |
 | `addButton(pdf, { name, page, x, y, width, height }, options)`             | `text`, `action`, `print`                                                           |
 | `addSignatureField(pdf, { name, page }, options)`                          | `x`, `y`, `width` and `height`, without which nobody sees it, and `label` and `tag` |
+
+`addFieldPlace(field, { page, x, y, width, height }, options)` puts a field [at another place as
+well](forms.md#one-field-at-several-places), and gives that place. For a radio group, it needs the `value` of one of the
+buttons too. Options: `size`, `color`, `align` and `tag`.
 
 - The first `options` are what people can choose from. For dropdowns and lists, each is a text or `{ value, label }`. For a
   radio group, each has a `value` and its place: `page`, `x`, `y`, `width` and `height`

@@ -1,0 +1,233 @@
+/** One field at several places (ISO 32000-1, 12.7.3.1): each of them is an annotation below the field. */
+
+import { writeDefaultAppearance } from "../annotations/default-appearance";
+import type { PdfPage } from "../document/page";
+import type { Box } from "../graphics/matrix";
+import type { PdfTag } from "../graphics/tags";
+import { PdfError } from "../syntax/errors";
+import { PdfDict, type PdfRef, type PdfValue, toDict } from "../syntax/values";
+import { type FieldPlace, fieldSizeOf, type FieldStyle, quaddingOf } from "./field";
+import type { AnyField } from "./fields";
+import type { Form } from "./form";
+import type { FieldNode } from "./form-objects";
+import { addTo, checkPosition, newWidget } from "./new-field";
+import type { PdfSignatureField } from "./signature-field";
+import { type PdfRadioGroup, ToggleField } from "./toggle-fields";
+import { copyPicture } from "./widget-look";
+
+/** Another place for a field. */
+export interface NewFieldPlace extends Box {
+  /** The page to put it on */
+  page: PdfPage;
+}
+
+/** Another place for one of the buttons of a radio group. */
+export interface NewRadioPlace extends NewFieldPlace {
+  /** The value of the button. The group has to have one with it already */
+  value: string;
+}
+
+/** How a place differs from the first one of its field. */
+export interface AddFieldPlaceOptions extends Omit<FieldStyle, "font"> {
+  /** In points, or `auto` to choose it so that the text fits. Defaults to that of the first place */
+  size?: number | "auto";
+  /** The color of the text. Defaults to that of the first place */
+  color?: FieldStyle["color"];
+  /** The side that the text is at. Defaults to that of the first place */
+  align?: FieldStyle["align"];
+  /** The tag to put it in, for screen readers. Only documents with tags have that */
+  tag?: PdfTag;
+}
+
+/** What says something about a field, and not about one of its places (tables 220 to 232) */
+const OF_FIELD = [
+  ...["Parent", "T", "TU", "TM", "FT", "Ff", "V", "DV", "RV", "DS"],
+  ...["Opt", "MaxLen", "TI", "I", "Lock", "SV"],
+];
+
+/** Scripts for the value of a field. The others are for the place that somebody clicks (12.6.3) */
+export const VALUE_SCRIPTS = new Set(["K", "F", "V", "C"]);
+
+/** What a new place has from the first one, besides its text */
+const LOOK = ["F", "BS", "Border", "H", "A"];
+
+/**
+ * Put a field at another place as well, such as the name of a customer on each page. All places show the
+ * same value, and whoever changes it at one changes it at all. The new one looks like the first.
+ *
+ * @param field Any but those for a signature, which can only be at one place
+ */
+export function addFieldPlace(
+  field: Exclude<AnyField, PdfRadioGroup | PdfSignatureField>,
+  place: NewFieldPlace,
+  options?: AddFieldPlaceOptions,
+): FieldPlace;
+/**
+ * Put one of the buttons of a radio group at another place as well. Those with the same value go on and
+ * off together. The new one looks like the first with its value.
+ *
+ * @param field The radio group
+ */
+export function addFieldPlace(
+  field: PdfRadioGroup,
+  place: NewRadioPlace,
+  options?: AddFieldPlaceOptions,
+): FieldPlace;
+export function addFieldPlace(
+  field: AnyField,
+  place: NewFieldPlace & { value?: string },
+  options: AddFieldPlaceOptions = {},
+): FieldPlace {
+  const { form, node } = field;
+  const { context } = form.objects;
+  const { page, x, y, width, height } = place;
+  const { tag } = options;
+
+  // Each place would show that it is signed, although nobody has seen the others
+  if (field.type === "signature") {
+    throw new PdfError("invalid-use", "A field for a signature can only be at one place");
+  }
+
+  if (!form.index.nodes.has(node)) {
+    throw new PdfError("foreign-object", `The field "${field.name}" was removed`);
+  }
+
+  checkPosition(form, { page, x, y, width, height, tag });
+
+  const first = field.type === "radio" ? field.buttonFor(String(place.value)) : node.widgets.at(0);
+  const widget = newWidget({ page, x, y, width, height }, {}, undefined);
+
+  copyLook(form, node, first, widget, options);
+
+  if (field instanceof ToggleField) {
+    field.copyState(widget, first);
+  }
+
+  // Before anything is added, because a letter without a font can be a reason to stop
+  field.drawAt(widget);
+
+  if (field instanceof ToggleField && first) {
+    field.addState(first);
+  }
+
+  const ref = context.objects.add(widget);
+
+  addWidget(form, node, widget, ref);
+  addTo(page.dict, "Annots", ref);
+  form.objects.placed(widget, page);
+  context.tags?.addAnnotation(widget, page, tag);
+
+  return { page, box: { x, y, width, height }, dict: widget };
+}
+
+/** Put another place below a field, which is an object of its own then. */
+export function addWidget(form: Form, node: FieldNode, widget: PdfDict, ref: PdfRef): void {
+  const dict = separate(form, node);
+
+  widget.set("Parent", form.objects.context.objects.refOf(dict));
+  addTo(dict, "Kids", ref);
+  node.widgets = [...node.widgets, widget];
+}
+
+/** Take away from a place what only its field says. */
+export function withoutField(widget: PdfDict): void {
+  for (const key of OF_FIELD) {
+    widget.delete(key);
+  }
+
+  widget.set("AA", splitScripts(widget).ofPlace);
+}
+
+/** A field with one place is often the same object as the place. Gives the field alone. */
+export function separate(form: Form, node: FieldNode): PdfDict {
+  const [widget] = node.chain;
+  const { objects } = form;
+  const { objects: store } = objects.context;
+
+  if (!node.widgets.includes(widget)) {
+    return widget;
+  }
+
+  const field = new PdfDict();
+  const kids = widget.array("Kids") ?? [];
+
+  // What it takes from the field is there twice, because other places can need it too
+  for (const key of ["DA", "Q", ...OF_FIELD]) {
+    field.set(key, widget.raw(key));
+  }
+
+  const { ofField, ofPlace } = splitScripts(widget);
+  const ref = store.add(field);
+
+  for (const key of OF_FIELD) {
+    widget.delete(key);
+  }
+
+  objects.replace(node, ref);
+  widget.delete("Kids");
+  widget.set("Parent", ref);
+  widget.set("AA", ofPlace);
+  field.set("AA", ofField);
+  field.set("Kids", [...kids, store.refOf(widget) ?? store.add(widget)]);
+  form.separated(node, field);
+
+  // In damaged files, others can be below a field that is on a page itself
+  for (const kid of kids) {
+    toDict(kid)?.set("Parent", ref);
+  }
+
+  return field;
+}
+
+/** The scripts of a place, and those for the value, which belong to the field. */
+function splitScripts(widget: PdfDict): { ofPlace?: PdfDict; ofField?: PdfDict } {
+  const [ofPlace, ofField] = [new PdfDict(), new PdfDict()];
+
+  for (const [key, script] of widget.dict("AA")?.entries() ?? []) {
+    (VALUE_SCRIPTS.has(key) ? ofField : ofPlace).set(key, script);
+  }
+
+  return {
+    ofPlace: ofPlace.size > 0 ? ofPlace : undefined,
+    ofField: ofField.size > 0 ? ofField : undefined,
+  };
+}
+
+/** Let a new place look like the first one. */
+function copyLook(
+  { objects }: Form,
+  { chain }: FieldNode,
+  first: PdfDict | undefined,
+  widget: PdfDict,
+  { size, color, align }: AddFieldPlaceOptions,
+): void {
+  const { context } = objects;
+  const look = objects.textStyleOf(first ? [first, ...chain] : chain);
+
+  if (first) {
+    const colors = first.dict("MK")?.clone() ?? new PdfDict();
+    const picture = colors.has("I") ? first.dict("AP")?.stream("N") : undefined;
+
+    // How it is turned is for its own page
+    widget.set("MK", colors.set("R", widget.dict("MK")?.raw("R")));
+
+    for (const key of LOOK) {
+      widget.set(key, first.raw(key));
+    }
+
+    widget.set("AA", first === chain[0] ? splitScripts(first).ofPlace : first.raw("AA"));
+
+    if (picture) {
+      copyPicture(context, widget, picture);
+    }
+  }
+
+  widget.set("Q", quaddingOf(align, context) ?? first?.raw("Q"));
+  widget.set(
+    "DA",
+    writeDefaultAppearance(
+      { ...look, size: fieldSizeOf(size, context, look.size), color: color ?? look.color },
+      context,
+    ),
+  );
+}

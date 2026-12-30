@@ -145,6 +145,9 @@ still change, and this says what you have to change then.
   mix with what is behind them.
 - New: [buttons in forms](docs/forms.md#a-button) that send, empty or print a form, or open a page. `readFdf()` reads on
   the server what they send.
+- New: a form field can be [at several places](docs/forms.md#one-field-at-several-places), with `addFieldPlace()`, such as
+  the name of a customer on each page. With `mergeFields: true`, fields with the same name become one when documents are
+  merged. Without it, they still get different names.
 - Fields that are added with a value get it back when somebody empties the form.
 - New: links and bookmarks can fit [all kinds of parts](docs/documents.md#bookmarks) of a page into the window, such as an area with
   `FitR`. Bookmarks of other programs that do so no longer show the whole page after documents were merged.

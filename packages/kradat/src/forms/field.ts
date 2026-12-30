@@ -65,6 +65,8 @@ export const Flag = {
   editable: 1 << 18,
   multiple: 1 << 21,
   comb: 1 << 24,
+  /** Radio buttons with the same state go on and off together */
+  inUnison: 1 << 25,
 } as const;
 
 const ALIGNS = ["left", "center", "right"] as const;
@@ -77,6 +79,10 @@ export function quaddingOf(align: FieldAlign | undefined, reporter: Reporter): n
 
   return side && QUADDING[side];
 }
+
+/** The text of a value, or the texts of several, to compare it with others. */
+const plainOf = (value: PdfValue | undefined): unknown =>
+  Array.isArray(value) ? value.map(textOf) : textOf(value);
 
 /** A text in any of the ways that files have it. */
 export function textOf(value: PdfValue | undefined): string | undefined {
@@ -173,6 +179,32 @@ export abstract class PdfField {
   /** @internal Draw it with the value that it has. */
   abstract redraw(): void;
 
+  /** @internal The same at one place only, which the field does not have to know yet. */
+  abstract drawAt(widget: PdfDict): void;
+
+  /** @internal Take the value of another field, also if it is none that somebody could choose here. */
+  takeValue({ node }: PdfField, copy: (value: PdfValue) => PdfValue): void {
+    for (const key of ["V", "I"]) {
+      const value = valueIn(node.chain, key);
+
+      this.dict.set(key, value === undefined ? undefined : copy(value));
+    }
+
+    this.redraw();
+  }
+
+  /** @internal What it goes back to when somebody empties the form. Undefined for nothing */
+  get resetValue(): unknown {
+    const value = plainOf(this.entry("DV"));
+
+    return value === "" || (Array.isArray(value) && value.length === 0) ? undefined : value;
+  }
+
+  /** @internal Whether it goes back to the value that it has. */
+  get hasResetValue(): boolean {
+    return JSON.stringify(plainOf(this.entry("V"))) === JSON.stringify(plainOf(this.entry("DV")));
+  }
+
   /** @internal Draw it after it got another style. */
   restyle(): void {
     this.redraw();
@@ -210,7 +242,7 @@ export abstract class PdfField {
   /** @internal Change something and draw the field, or do nothing of that if it cannot be drawn. */
   protected draw(
     content: (frame: Frame, widget: PdfDict) => Drawing,
-    { change, widgets = this.node.widgets }: { change: () => void; widgets?: readonly PdfDict[] },
+    { change, widgets = this.node.widgets }: { change?: () => void; widgets?: readonly PdfDict[] },
   ) {
     const { context } = this.form.objects;
     const drawings = widgets.map(widget => {
@@ -220,7 +252,7 @@ export abstract class PdfField {
     });
 
     this.form.change();
-    change();
+    change?.();
 
     for (const { widget, frame, content } of drawings) {
       setContent(context, widget, frame, content, !this.form.isOutdated);

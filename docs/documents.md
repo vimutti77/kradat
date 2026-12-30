@@ -156,6 +156,19 @@ Pictures and fonts that are the same in several of the documents, such as a logo
 A field or an attachment gets another name if there is one with its name already. `renamedFields` and
 `renamedAttachments` list them.
 
+If fields with the same name are meant to be the same, such as the customer in a contract and in the letter with it, make
+them one. Then it is enough to fill it in once:
+
+```ts
+const pdf = mergePdfs([file, otherFile], { mergeFields: true });
+```
+
+- If only one of them is filled in, all places show that. Everything else is as in the first document, such as the
+  `label`, or whether the field is `required`. There is a warning if the other one had more to say.
+- Nothing that somebody filled in gets lost: fields with different values still get different names, and there is a warning.
+  It is the same if they are not of the same kind, have different options or scripts, or are for signatures. A total is
+  only one field if everything that it adds up is, so that each page shows its own.
+
 ## Protect with a password
 
 ```ts try=bill

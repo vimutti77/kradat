@@ -11,6 +11,7 @@ import {
   addBookmark,
   addButton,
   addCheckbox,
+  addFieldPlace,
   addLineAnnotation,
   addMarkup,
   addPage,
@@ -116,6 +117,18 @@ const GOES_ON: Record<string, Try | Record<string, Try>> = {
       setFieldStyle(addTextField(pdf, { name: "a", page, ...BOX }), { font }),
     "of a form": (_, pdf, font) => setFormFonts(pdf, [font]),
   },
+  "AddFieldPlaceOptions.align": (page, pdf, align) =>
+    addFieldPlace(
+      addTextField(pdf, { name: "a", page, ...BOX }, { value: "a" }),
+      { page, ...BOX },
+      { align },
+    ),
+  "AddFieldPlaceOptions.size": (page, pdf, size) =>
+    addFieldPlace(
+      addTextField(pdf, { name: "a", page, ...BOX }, { value: "a" }),
+      { page, ...BOX },
+      { size },
+    ),
   "FieldStyle.size": (page, pdf, size) => addTextField(pdf, { name: "a", page, ...BOX }, { size }),
   "DrawGroupOptions.clipRule": (page, _, clipRule) =>
     drawGroup(page, { clip: BOX, clipRule }, () => drawRectangle(page, BOX)),
