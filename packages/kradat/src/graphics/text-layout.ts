@@ -187,13 +187,42 @@ export interface ResolvedStyle {
   link?: LinkTarget;
 }
 
-interface Run {
-  text: string;
-  /** Where it starts in the whole text */
-  start: number;
+/** What a part of the text looks like */
+interface Look {
   style: ResolvedStyle;
   /** What the caller gave for it */
   source: TextStyle;
+}
+
+/** A part of the text. */
+class Run {
+  private known: Look | undefined;
+
+  constructor(
+    readonly text: string,
+    /** Where it starts in the whole text */
+    readonly start: number,
+    /** What the caller gave for it, as it is */
+    private readonly given: TextStyle,
+    private readonly read: (given: TextStyle) => Look,
+  ) {}
+
+  /** This is only found out when something needs it. Most of a long text comes on later pages */
+  get look(): Look {
+    return (this.known ??= this.read(this.given));
+  }
+
+  /** Find out now how it looks. */
+  check(): void {
+    this.known ??= this.read(this.given);
+  }
+
+  /** What is left of it from a place in the whole text on. */
+  from(at: number): TextRun {
+    const text = this.text.slice(Math.max(at - this.start, 0));
+
+    return { ...(this.known?.source ?? this.given), text };
+  }
 }
 
 interface Paragraph {
@@ -202,6 +231,8 @@ interface Paragraph {
   direction: TextDirection;
   /** How deep each character is in text of the other direction. Undefined if all is `ltr` */
   levels: Uint8Array | undefined;
+  /** Whether it has letters that change their look with those next to them */
+  hasJoined: boolean;
 }
 
 /** A fragment in the order of the text */
@@ -319,6 +350,12 @@ function resolveStyle(
 const hadNoSpace = new WeakMap<object, boolean>();
 
 /**
+ * The words in what is left of texts. They are normalized already, and their looks were checked. Each page of
+ * a book begins with all that comes after the page before, so to do that again takes longer than to draw it.
+ */
+const checked = new WeakMap<object, readonly string[]>();
+
+/**
  * Lay out text. The `rest` of a text gets a line at least if there was no space for it before.
  * Otherwise, going on with it would take new pages forever.
  */
@@ -333,6 +370,10 @@ export function layOut(
 
   return isTold === undefined || layout.lines.length > 0 ? layout : text.forced(isTold);
 }
+
+/** Fonts have a glyph for "é", but seldom for the accent alone. */
+const normalize = (text: string): string =>
+  text.normalize("NFC").replace(LINE_BREAK, "\n").replaceAll("\t", "    ");
 
 /** What to write. What is no text is empty, and the same as in a table if it can be written. */
 export function contentFrom(content: TextContent, reporter: Reporter): TextContent {
@@ -401,9 +442,8 @@ class Layout {
   private readonly options: TextOptions;
   private readonly runs: Run[] = [];
   private readonly text: string;
-  private readonly hasJoined: boolean;
   /** That of the parts that have none of their own */
-  private readonly style: ResolvedStyle;
+  private readonly plain: Look;
   private readonly missing = new MissingLetters();
   private readonly plugins: PluginSet | undefined;
   private readonly cache = new Map<ResolvedStyle, Map<string, Shaped>>();
@@ -443,7 +483,7 @@ class Layout {
     const chosen = ownFonts(options, links, this.reporter);
     const usual = chosen.length > 0 ? chosen : [getStandardFont("Helvetica")];
 
-    this.style = resolveStyle({}, base, links, usual, this.reporter);
+    this.plain = { style: resolveStyle({}, base, links, usual, this.reporter), source: {} };
 
     this.width = this.widthOf(options);
     this.lineHeight = textNumberOf(options.lineHeight, "lineHeight", this.reporter, 0);
@@ -456,31 +496,37 @@ class Layout {
     );
 
     const source = contentFrom(content, this.reporter);
+    const lookOf = (given: TextStyle): Look => {
+      const style = textStyleOf(given, this.reporter);
+
+      return { style: resolveStyle(style, base, links, usual, this.reporter), source: style };
+    };
+    const known = typeof content === "string" ? undefined : checked.get(content);
     let text = "";
 
-    for (const item of typeof source === "string" ? [source] : source) {
-      const { text: words, ...given } = typeof item === "string" ? { text: item } : item;
-      // Fonts have a glyph for "é", but seldom for the accent alone
-      const run = words.normalize("NFC").replace(LINE_BREAK, "\n").replaceAll("\t", "    ");
+    for (const [i, item] of (typeof source === "string" ? [source] : source).entries()) {
+      const isPlain = typeof item === "string";
+      const words = isPlain ? item : item.text;
+      // Callers can have changed it
+      const isChecked = known?.[i] === words;
+      const own = isChecked ? words : normalize(words);
 
-      if (run) {
-        const style = textStyleOf<TextStyle>(given, this.reporter);
+      if (own) {
+        const run = isPlain
+          ? new Run(own, text.length, {}, () => this.plain)
+          : new Run(own, text.length, item, lookOf);
 
-        this.runs.push({
-          text: run,
-          start: text.length,
-          style:
-            typeof item === "string"
-              ? this.style
-              : resolveStyle(style, base, links, usual, this.reporter),
-          source: style,
-        });
-        text += run;
+        this.runs.push(run);
+        text += own;
+
+        // Whatever is wrong with a text is told before anything of it is drawn
+        if (!isChecked) {
+          run.check();
+        }
       }
     }
 
     this.text = text;
-    this.hasJoined = JOINED.test(text);
   }
 
   private widthOf({ width }: TextOptions): number | undefined {
@@ -607,18 +653,19 @@ class Layout {
   }
 
   private *breakIntoLines(): Generator<Line, undefined> {
-    let start = 0;
-
-    for (const text of this.text.split("\n")) {
+    // Not all at once, because this can end long before the text does
+    for (let start = 0; start <= this.text.length;) {
+      const at = this.text.indexOf("\n", start);
+      const end = at < 0 ? this.text.length : at;
+      const text = this.text.slice(start, end);
       const direction = this.direction ?? directionOf(text) ?? "ltr";
 
       yield* this.breakParagraph({
-        start,
-        end: start + text.length,
-        direction,
+        ...{ start, end, direction },
         levels: levelsOf(text, direction),
+        hasJoined: JOINED.test(text),
       });
-      start += text.length + 1;
+      start = end + 1;
     }
   }
 
@@ -742,7 +789,7 @@ class Layout {
   private addHyphen(line: Line): void {
     if (this.text[line.end - 1] === SOFT_HYPHEN) {
       const level = this.levelAt(line.paragraph, line.end - 1);
-      const { fragments, width } = this.shape("-", this.runAt(line.end - 1).style, level);
+      const { fragments, width } = this.shape("-", this.runAt(line.end - 1).look.style, level);
 
       // The text has the character already
       line.fragments.push({
@@ -773,14 +820,7 @@ class Layout {
 
   private runAt(index: number): Run {
     // An empty text has no runs, but still the height of a line
-    return (
-      this.runs[this.indexOfRun(index)] ?? {
-        text: "",
-        start: 0,
-        style: this.style,
-        source: {},
-      }
-    );
+    return this.runs[this.indexOfRun(index)] ?? new Run("", 0, {}, () => this.plain);
   }
 
   private levelAt({ start, levels, direction }: Paragraph, at: number): number {
@@ -804,7 +844,12 @@ class Layout {
         }
 
         shaped.push(
-          this.shape(this.text.slice(at, next), run.style, level, this.joinedTo(at, next)),
+          this.shape(
+            this.text.slice(at, next),
+            run.look.style,
+            level,
+            paragraph.hasJoined ? this.joinedTo(at, next) : NOTHING_AROUND,
+          ),
         );
         at = next;
       }
@@ -822,11 +867,6 @@ class Layout {
   /** The letters around a part of the text, if they are joined to it. They change its look */
   private joinedTo(start: number, end: number): TextAround {
     const { text } = this;
-
-    if (!this.hasJoined) {
-      return NOTHING_AROUND;
-    }
-
     const isJoined = (at: number) =>
       at > 0 &&
       at < text.length &&
@@ -973,8 +1013,9 @@ class Layout {
 
   /** What is not as it should be. Throws an error for it if that is what the caller wants. */
   private findMissing(): PdfError[] {
-    const names = this.runs.flatMap(({ style }) => style.fonts.map(({ name }) => name));
-    const missing = this.missing.list(new Set(names));
+    const missing = this.missing.list(() =>
+      this.runs.flatMap(({ look }) => look.style.fonts.map(({ name }) => name)),
+    );
 
     if (missing.length > 0 && (this.context.stopsAtMissing ?? isDevelopment())) {
       throw missing[0];
@@ -989,7 +1030,7 @@ class Layout {
     const fallback = this.runAt(start);
     const items = fragments.length
       ? fragments
-      : [{ font: fallback.style.fonts[0], style: fallback.style }];
+      : [{ font: fallback.look.style.fonts[0], style: fallback.look.style }];
     let [above, below] = [0, 0];
 
     for (const { font, style } of items) {
@@ -1084,7 +1125,7 @@ class Layout {
   /** The line with dots at the end, and as much of its text as fits before them. */
   private addEllipsis(line: Line): Line {
     const { width = Infinity } = this;
-    const { style } = this.runAt(Math.max(line.end - 1, line.start));
+    const { style } = this.runAt(Math.max(line.end - 1, line.start)).look;
     const dots = this.shape("…", style, line.paragraph.direction === "rtl" ? 1 : 0);
     const dotsWidth = dots.width + dots.space;
     const chars = charactersOf(this.text.slice(line.start, line.end).trimEnd());
@@ -1112,7 +1153,7 @@ class Layout {
     const rest = this.runs
       .slice(this.indexOfRun(start))
       .filter(run => run.start + run.text.length > start)
-      .map(run => ({ ...run.source, text: run.text.slice(Math.max(start - run.start, 0)) }));
+      .map(run => run.from(start));
 
     if (this.direction === undefined && rest.length > 0) {
       const { direction, end } = paragraph;
@@ -1122,6 +1163,11 @@ class Layout {
         rest[0].text = DIRECTION_MARKS[direction] + rest[0].text;
       }
     }
+
+    checked.set(
+      rest,
+      rest.map(({ text }) => text),
+    );
 
     return rest;
   }

@@ -1,11 +1,12 @@
 import type { Destination } from "../annotations/destination";
-import { destinationOf, type LinkTarget, setTarget, urlOf } from "../annotations/target";
+import { destinationOf, type LinkTarget, pageLedTo, setTarget, urlOf } from "../annotations/target";
 import { type Color, colorFrom, colorOf, componentsOf } from "../graphics/color";
 import { PdfError, reportValue } from "../syntax/errors";
 import { canSet, optionsOf, textFrom } from "../syntax/options";
 import { PdfDict, PdfName, PdfString } from "../syntax/values";
 import type { DocumentContext } from "./context";
 import type { PdfDocument } from "./document";
+import type { PdfPage } from "./page";
 
 /** A bookmark leads to a place in the document, or to a web address. */
 export interface AddBookmarkOptions extends Partial<Destination> {
@@ -187,6 +188,52 @@ function isThere(bookmark: PdfBookmark): boolean {
   return all.has(bookmark);
 }
 
+/**
+ * The bookmarks that lead to one of these pages, and those that they are below. Books are divided into their pages
+ * one by one, and have as many bookmarks as those. So this only looks at where each of them leads to.
+ *
+ * It is still done again for each page. If it was remembered, it would miss what apps change in the dictionaries
+ * between two calls.
+ */
+export function bookmarksTo(
+  { catalog, list }: PdfDocument,
+  pages: { has(page: PdfPage): boolean },
+): ReadonlySet<PdfDict> {
+  const found = new Set<PdfDict>();
+  /** What each bookmark is below. In damaged files, one can be in several lists, or below itself */
+  const above = new Map<PdfDict, PdfDict>();
+  // Not by recursion, because damaged files can have any number of levels
+  const lists = [catalog.dict("Outlines")];
+
+  for (let parent = lists.pop(); parent; parent = lists.pop()) {
+    const parents: PdfDict[] = [];
+
+    for (let item = parent.dict("First"); item && !above.has(item); item = item.dict("Next")) {
+      const page = pageLedTo(item, catalog, list);
+
+      above.set(item, parent);
+
+      if (item.has("First")) {
+        parents.push(item);
+      }
+
+      if (page && pages.has(page)) {
+        for (let next: PdfDict | undefined = item; next && !found.has(next);) {
+          found.add(next);
+          next = above.get(next);
+        }
+      }
+    }
+
+    // The first of them comes next. What is in several lists is in the first one, as for `children`
+    for (const item of parents.reverse()) {
+      lists.push(item);
+    }
+  }
+
+  return found;
+}
+
 /** What the bookmarks of a document hang on. */
 function topOf({ catalog, context }: Pick<PdfDocument, "catalog" | "context">): Level {
   let dict = catalog.dict("Outlines");
@@ -332,7 +379,7 @@ export class PdfBookmark {
     const { objects, list } = this.context;
     const catalog = objects.trailer.dict("Root");
 
-    return catalog && destinationOf(this.dict, catalog, list.pages);
+    return catalog && destinationOf(this.dict, catalog, list);
   }
 
   /** The web address that it leads to. */

@@ -1,5 +1,5 @@
 import { PdfError } from "../syntax/errors";
-import type { PdfDict } from "../syntax/values";
+import type { PdfDict, PdfRef } from "../syntax/values";
 import type { DocumentContext } from "./context";
 import { PdfPage } from "./page";
 import { PageNumbers } from "./page-labels";
@@ -29,6 +29,13 @@ export class PageList {
     this.isShared = true;
 
     return this.items;
+  }
+
+  /** The page with a reference, if it is in the document. */
+  withRef(ref: PdfRef): PdfPage | undefined {
+    const index = this.tree.indexOf(ref);
+
+    return index === undefined ? undefined : this.items[index];
   }
 
   /** Put a page into the list. Its number is not changed. */

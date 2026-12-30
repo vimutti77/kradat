@@ -1,6 +1,7 @@
 /** Lets viewers go on calculating fields, such as a total, after they were copied to another document. */
 
 import { textOf } from "../forms/field";
+import type { FieldsByName } from "../forms/form";
 import type { FieldNode, FormObjects } from "../forms/form-objects";
 import { readCalculation, writeCalculation } from "../forms/scripts";
 import { deref, PdfDict, PdfString } from "../syntax/values";
@@ -9,7 +10,7 @@ interface CopiedForm {
   source: FormObjects;
   /** All fields of the source, also those that stay there */
   nodes: readonly FieldNode[];
-  /** The same, from `indexOf()` */
+  /** The same, by their names */
   byName: FieldsByName;
   /** The fields that were copied, with their full names in the target */
   names: ReadonlyMap<FieldNode, string>;
@@ -18,9 +19,6 @@ interface CopiedForm {
   /** What viewers calculate in the target already */
   known: ReadonlySet<unknown>;
 }
-
-/** Fields by their names, and by those of the fields above them, which stand for all below them */
-export type FieldsByName = ReadonlyMap<string, readonly FieldNode[]>;
 
 /** What viewers calculate */
 interface Calculated {
@@ -84,24 +82,6 @@ export function copyCalculations({
   }
 
   return result;
-}
-
-export function indexOf(nodes: readonly FieldNode[]): FieldsByName {
-  const index = new Map<string, FieldNode[]>();
-
-  for (const node of nodes) {
-    for (let { name } = node; name; name = name.slice(0, Math.max(name.lastIndexOf("."), 0))) {
-      const known = index.get(name);
-
-      if (known) {
-        known.push(node);
-      } else {
-        index.set(name, [node]);
-      }
-    }
-  }
-
-  return index;
 }
 
 /** The names that these fields have now. Undefined if one of them was not copied. */

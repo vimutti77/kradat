@@ -1,6 +1,7 @@
 /** The numbers that viewers show for pages, such as "iv" or "A-3" (ISO 32000-1, 12.4.2). */
 
 import { type Reporter, reportValue, whatIs, wordOf, type Words } from "../syntax/errors";
+import { firstIndex } from "../syntax/name-tree";
 import { visitNumberTree, writeNumberTree } from "../syntax/number-tree";
 import { optionsOf } from "../syntax/options";
 import { PdfDict, PdfName, PdfString, toDict } from "../syntax/values";
@@ -187,7 +188,9 @@ export class PageNumbers {
    */
   with(source: PageNumbers, numbers: readonly number[], at: number, continues = false): Labels[] {
     if (!continues && !(source.isPlain() && this.isPlain())) {
-      return labelsOf(this.ofPages().toSpliced(at, 0, ...pick(source.ofPages(), numbers)));
+      const own = Array.from({ length: this.count() }, (_, i) => i);
+
+      return labelsOf(this.numbersOf(own).toSpliced(at, 0, ...source.numbersOf(numbers)));
     }
 
     const last = continues && at > 0 ? at - 1 : at;
@@ -224,20 +227,15 @@ export class PageNumbers {
     );
   }
 
-  /** The number of each page. */
-  private ofPages(): PageNumber[] {
+  /** The numbers of some pages. Not of all, because a book can be divided into its pages one by one. */
+  private numbersOf(pages: readonly number[]): PageNumber[] {
     const labels = this.existing();
-    let current = plain();
-    let next = 0;
 
-    return Array.from({ length: this.count() }, (_, i) => {
-      if (i === labels[next]?.from) {
-        current = labels[next++];
-      }
+    return pages.map(page => {
+      const next = firstIndex(labels.length, i => labels[i].from > page);
+      const { from, style, prefix, start } = labels[next - 1] ?? plain();
 
-      const { from, style, prefix, start } = current;
-
-      return { style, prefix, number: start + i - from };
+      return { style, prefix, number: start + page - from };
     });
   }
 
@@ -318,9 +316,6 @@ function dictOf({ style, prefix, start }: Labels): PdfDict {
 /** The first page needs an entry as well. */
 const withFirst = (labels: Labels[]): Labels[] =>
   labels.length > 0 && labels[0].from > 0 ? [plain(), ...labels] : labels;
-
-const pick = <T>(items: readonly T[], numbers: readonly number[]): T[] =>
-  numbers.map(number => items[number]);
 
 /** The least that gives each page its number. */
 function labelsOf(pages: readonly PageNumber[]): Labels[] {

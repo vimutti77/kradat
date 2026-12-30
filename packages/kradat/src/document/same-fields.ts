@@ -1,12 +1,12 @@
 /** Finds out which fields of two documents can become one, because they have the same name. */
 
 import { type AnyField, toField } from "../forms/fields";
-import type { Form } from "../forms/form";
+import type { FieldsByName, Form } from "../forms/form";
 import { chainOf, type FieldNode, nameOf } from "../forms/form-objects";
 import { isEmpty, isOnlyName, lostOf, whyNotOne } from "../forms/merge-fields";
 import { PdfError } from "../syntax/errors";
 import { deref, type PdfDict } from "../syntax/values";
-import { type FieldsByName, findCalculation } from "./copy-calculations";
+import { findCalculation } from "./copy-calculations";
 
 interface Copied {
   source: Form;
