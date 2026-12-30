@@ -5,7 +5,7 @@
 
 import { checkSignatures, extendSignatures, readP12, sign } from "@kradat/sign";
 import { drawSvg } from "@kradat/svg";
-import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, setSystemTime } from "bun:test";
 import {
   addAttachment,
   addBookmark,
@@ -222,14 +222,20 @@ const OPEN = [
 
 /** The file that a call makes, without what differs each time */
 function fileOf(use: Try, word: string | undefined): string {
-  const pdf = createPdf();
+  // Documents and comments say when they were made, and a second can end between two of them
+  setSystemTime(new Date(0));
 
-  pdf.info.created = undefined;
-  use(addPage(pdf), pdf, word as never);
+  try {
+    const pdf = createPdf();
 
-  return Buffer.from(savePdf(pdf))
-    .toString("latin1")
-    .replace(/\/ID ?\[.*?\]/s, "");
+    use(addPage(pdf), pdf, word as never);
+
+    return Buffer.from(savePdf(pdf))
+      .toString("latin1")
+      .replace(/\/ID ?\[.*?\]/s, "");
+  } finally {
+    setSystemTime();
+  }
 }
 
 const signer = () => readP12(readFileSync("packages/sign/fixtures/rsa.p12"), "secret");
