@@ -359,7 +359,7 @@ you save the files of other people.
 
 ## Documents that follow standards
 
-With `@kradat/standards`, `verifyStandards(pdf, ["PDF/A-3u"])` makes documents for archives, and `PDF/UA-1` is for those that
+`verifyStandards(pdf, ["PDF/A-3u"])` makes documents for archives, and `PDF/UA-1` is for those that
 everyone can read. The guides for [PDF/A](pdf-a.md) and [screen readers](accessibility.md#pdfua-check-it) say what they
 need. `pdf.standards` is what a file says that it follows. If you
 [change such a file](pdf-a.md#files-that-you-have), check it again.

@@ -1,6 +1,6 @@
 /**
  * Standards that a document can say it follows: PDF/A (ISO 19005) and PDF/UA (ISO 14289). Their rules are in
- * `@kradat/standards`, because most documents follow none.
+ * `standards/`, so that apps without them do not have to load them.
  */
 
 import { PdfError } from "../syntax/errors";
@@ -64,8 +64,8 @@ export function claimedStandards(info: PdfInfo): string[] {
 
 /**
  * Say in the file which standards it follows: those that `check` finds nothing against. `savePdf()`
- * asks it again, because the document can change until then. This is for `verifyStandards()` of
- * `@kradat/standards`, which knows the rules.
+ * asks it again, because the document can change until then. This is for `verifyStandards()`,
+ * which knows the rules.
  *
  * @returns Those that it says now
  */

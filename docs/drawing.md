@@ -68,33 +68,66 @@ k.drawText(page, { text: "Total 合計", x: 40, y: 80 }, { font: ["Helvetica", j
 ```
 
 - Load a font once, and use it in as many documents as you like. Each gets only the letters that it uses.
-- TTF, OTF, TTC and WOFF files work. WOFF2 files need [`@kradat/woff2`](../packages/woff2/README.md):
-  `loadFont(readWoff2(file))`.
+- TTF, OTF, TTC and WOFF files work, and WOFF2 files [with one more step](#fonts-of-web-pages).
 - Bold and italic letters are in files of their own, such as `NotoSansJP-Bold.ttf`, or
   [all in one file](#one-file-for-many-looks).
 
 #### One file for many looks
 
 Most fonts of Google Fonts come as one file that has all looks, from thin to black. These are called variable
-fonts, and have names such as `Inter[opsz,wght].ttf`. Kradat alone uses only the usual look, which each
+fonts, and have names such as `Inter[opsz,wght].ttf`. `loadFont()` alone uses only the usual look, which each
 font chooses for itself. **In many, that is the thinnest**, such as in Montserrat, Noto Sans JP, Outfit, Public Sans and
-Raleway. So if a text is too thin to read well, or for any other look, make the one that you want with
-[`@kradat/variable-fonts`](../packages/variable-fonts/README.md):
+Raleway. So if a text is too thin to read well, or for any other look, `createStaticFont()` makes the one that you want:
 
 ```ts
-import { createStaticFont } from "@kradat/variable-fonts";
 import * as k from "kradat";
 
-const regular = k.loadFont(createStaticFont(variableFontFile, { wght: 400 }));
-const bold = k.loadFont(createStaticFont(variableFontFile, { wght: 700 }));
+const regular = k.loadFont(k.createStaticFont(variableFontFile, { wght: 400 }));
+const bold = k.loadFont(k.createStaticFont(variableFontFile, { wght: 700 }));
 
 k.drawText(page, { text: "Total", x: 40, y: 40 }, { font: bold });
 ```
 
 <img src="images/variable-fonts.png" width="840" alt="Texts in five weights, with five slants, and in four widths">
 
-`wght` is how thick the letters are, `wdth` how wide, and `slnt` how far they lean. `readAxes(variableFontFile)` lists
-what a font has. The [readme of the package](../packages/variable-fonts/README.md) says more about it.
+These are the most common things that can be changed, which are called axes. Fonts can have others:
+
+| Axis   | What it changes     | Values                                                                     |
+| ------ | ------------------- | -------------------------------------------------------------------------- |
+| `wght` | How thick it is     | From 100 to 900, with 400 for regular and 700 for bold letters             |
+| `wdth` | How wide it is      | In percent, such as 75 for narrow letters                                  |
+| `slnt` | How far it leans    | In degrees. Below 0 is to the right, such as -10                           |
+| `ital` | If it is italic     | 1 for italic letters, 0 for others                                         |
+| `opsz` | What size it is for | The size of the text in points. Letters for small sizes are easier to read |
+
+`readAxes()` lists what a font has, with the smallest, the usual and the largest value:
+
+```ts
+for (const { tag, name, min, default: usual, max } of k.readAxes(variableFontFile)) {
+  console.log(`${tag} (${name}): from ${min} to ${max}, usually ${usual}`);
+}
+```
+
+- Axes that you leave out have their usual value. An axis or a value that the font does not have is
+  [no reason to stop](documents.md#what-is-no-reason-to-stop) in production: the font has the nearest value.
+- Make each look once, and not for every document: it takes 5 to 90 milliseconds for most fonts, and half a second for
+  one with all letters of Japanese.
+- TTF, OTF, TTC and WOFF files work. For a TTC file, the option `face` says which font of it to use.
+
+#### Fonts of web pages
+
+Most of them are in the format WOFF2. `readWoff2()` makes a TTF or OTF file of it:
+
+```ts
+const font = k.loadFont(k.readWoff2(woff2File));
+
+k.drawText(page, { text: "Invoice", x: 40, y: 40 }, { font });
+```
+
+- These fonts are often divided into many files, such as one for Latin and one for Thai letters. Load those that you need,
+  and draw with all of them: `font: [latin, thai]`.
+- It makes an app about 65 KB larger when it is compressed. Most of that is a list of words that every program for this
+  format needs. So take a font in another format if you can choose.
 
 ### Languages
 
@@ -375,10 +408,11 @@ Node.js, a package such as [sharp](https://sharp.pixelplumbing.com) does the sam
 
 ## SVG files
 
-[`@kradat/svg`](../packages/svg/README.md) draws them as shapes and texts, so they stay sharp at every size:
+`drawSvg()` draws them as shapes and texts. So logos, icons and charts stay sharp at every size, and people can select and
+find the texts in them:
 
 ```ts try=page
-import { drawSvg } from "@kradat/svg";
+import * as k from "kradat";
 
 const picture = `
   <svg viewBox="0 0 200 100" font-family="sans-serif">
@@ -394,15 +428,39 @@ const picture = `
     <text x="100" y="92" fill="#fff" font-size="12" text-anchor="middle">North Ridge</text>
   </svg>`;
 
-drawSvg(page, { svg: picture, x: 40, y: 40 }, { width: 200 });
-drawSvg(page, { svg: picture, x: 260, y: 40 }, { width: 80, rotate: 10 });
+k.drawSvg(page, { svg: picture, x: 40, y: 40 }, { width: 200 });
+k.drawSvg(page, { svg: picture, x: 260, y: 40 }, { width: 80, rotate: 10 });
 ```
 
 <img src="images/svg.png" width="510" alt="A picture of mountains with a name, and a small one that is turned">
 
-It takes the bytes of a file as well. Its texts need fonts like any other text:
-`drawSvg(page, { svg: svgFile, x, y }, { font: thaiFont })`. The page of the package says
-[what it leaves out](../packages/svg/README.md#what-it-draws), such as shadows. There is a warning if a file has them.
+It takes the bytes of a file as well. Without a `width` or a `height`, the drawing is as large as the file says, where 96
+pixels are an inch. The function gives the box that it takes on the page.
+
+- **Often the same file?** Read it once with `loadSvg(file)`, and draw the result. On every page, such as a letterhead,
+  draw it on [a stamp](#watermarks-logos-and-other-stamps), and the document has it only once.
+- **Screen readers** need words for a picture. In [documents with tags](accessibility.md#pictures), give it an `alt`, such
+  as `alt: "Water works of Chiang Mai"`. They do not read the texts in it. If it is only decoration, write `alt: ""`.
+- **Icons** often have no color of their own: `color: "#06c"` says what `currentColor` is.
+- **Fonts** are not in the file. Give those that it asks for, by their names:
+  `fonts: { Inter: regular, "Inter bold": bold }`. All other texts are written with `font`. Without that, they are in
+  Helvetica, Times or Courier, which have only Latin letters.
+
+It draws shapes, gradients, patterns, clips, masks, marks on lines, copies and symbols, style sheets with variables,
+blending, and texts, also along a line or from the top to the bottom. Pictures are drawn if they are in the file itself, as
+a PNG, JPEG or SVG. This is what it leaves out:
+
+- Filters, such as shadows and blur. What they are for is drawn without them.
+- Pictures with an address, and those in other formats, such as WebP. Nothing is loaded from anywhere, so files of
+  people that you do not know are safe to draw.
+- HTML in the file (`foreignObject`), animations and scripts.
+- Letters with several colors, such as emoji.
+
+If a file has filters, HTML, or pictures and copies that would have to be loaded, there is a warning in the console that
+names them. It is no error, because the rest is drawn as usual. With `onWarning`, you get it instead of the console, with
+the code `unsupported`.
+
+Files that end with `.svgz` have to be unpacked first, such as with `gunzipSync()` of `node:zlib`.
 
 ## Watermarks, logos and other stamps
 

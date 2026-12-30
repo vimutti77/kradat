@@ -178,6 +178,7 @@ async function reportAll(): Promise<void> {
     toTable("Code for browsers, in KB", [
       ["All of it", ...sizes.map(({ all }) => format(all / 1000))],
       ["Compressed with gzip", ...sizes.map(({ compressed }) => format(compressed / 1000))],
+      ["With all functions", ...sizes.map(({ everything }) => format(everything / 1000))],
     ]),
   );
 }

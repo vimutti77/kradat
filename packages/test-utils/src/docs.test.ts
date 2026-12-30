@@ -2,11 +2,6 @@
 
 import { harfbuzz } from "@kradat/plugin-harfbuzz";
 import { thaiBreak } from "@kradat/plugin-thai-break";
-import * as signing from "@kradat/sign";
-import { verifyStandards } from "@kradat/standards";
-import { drawSvg, loadSvg } from "@kradat/svg";
-import * as variableFonts from "@kradat/variable-fonts";
-import { readWoff2 } from "@kradat/woff2";
 import { describe, it } from "bun:test";
 import * as kradat from "kradat";
 import {
@@ -36,11 +31,6 @@ const files = [
   "README.md",
   "packages/plugin-harfbuzz/README.md",
   "packages/plugin-thai-break/README.md",
-  "packages/sign/README.md",
-  "packages/standards/README.md",
-  "packages/svg/README.md",
-  "packages/variable-fonts/README.md",
-  "packages/woff2/README.md",
   ...readdirSync("docs")
     .filter(file => file.endsWith(".md"))
     .map(file => join("docs", file)),
@@ -93,37 +83,34 @@ const sentForm = bytesOf(
     "trailer<</Root 1 0 R>>",
 );
 
-const p12File = readFileSync("packages/sign/fixtures/rsa.p12");
+const p12File = readFileSync("packages/kradat/fixtures/signatures/rsa.p12");
+const authoritiesFile = readFileSync("packages/kradat/fixtures/signatures/ca.pem");
+const signer = await kradat.readP12(p12File, "secret");
 
-/** What the examples of signing take for granted. */
-const signingSamples = {
-  ...signing,
-  // Examples have servers on the internet, which tests should not need
-  sign: (pdf: kradat.PdfDocument, by: signing.Signer, options: signing.SignOptions = {}) =>
-    signing.sign(pdf, by, { ...options, timestamp: undefined, level: undefined }),
+/** Kradat, except for what needs something that tests do not have. */
+const k = {
+  ...kradat,
+  // Examples have servers on the internet
+  sign: (pdf: kradat.PdfDocument, by: kradat.Signer, options: kradat.SignOptions = {}) =>
+    kradat.sign(pdf, by, { ...options, timestamp: undefined, level: undefined }),
   addTimestamp: (pdf: kradat.PdfDocument) => savePdf(pdf),
   extendSignatures: (file: Uint8Array) => file,
-  readP12: (file: Uint8Array) => signing.readP12(file, "secret"),
+  readP12: (file: Uint8Array) => kradat.readP12(file, "secret"),
   // As if the certificates were for the keys of the examples
-  createSigner: () => signing.readP12(p12File, "secret"),
-  readCertificates: () => certificates,
-  cloud: { sign: (data: Uint8Array<ArrayBuffer>) => signer.sign(data) },
-  p12File,
-  certificateFile: readFileSync("packages/sign/fixtures/ca.pem"),
-  authoritiesFile: readFileSync("packages/sign/fixtures/ca.pem"),
+  createSigner: () => kradat.readP12(p12File, "secret"),
+  readCertificates: () => signer.certificates,
+  // The file is read, but it has only a few letters, and the examples need more
+  readWoff2: (file: Uint8Array) => kradat.readWoff2(file) && fontFile,
 };
-
-const signer = await signing.readP12(p12File, "secret");
-const { certificates } = signer;
 
 /** Signed by two people, with changes in between. */
 const contractFile = await (async () => {
   const pdf = loadPdf(makeForm());
 
-  await signing.sign(pdf, signer);
+  await kradat.sign(pdf, signer);
   fillForm(pdf, { agree: true });
 
-  return signing.sign(pdf, signer);
+  return kradat.sign(pdf, signer);
 })();
 
 const logo = makePng({
@@ -194,18 +181,15 @@ function samples(): Record<string, unknown> {
 
   return {
     // Only like this, so that all examples have the same way to import it
-    k: kradat,
+    k,
     harfbuzz,
     thaiBreak,
-    verifyStandards,
-    ...signingSamples,
-    drawSvg,
-    loadSvg,
+    cloud: { sign: (data: Uint8Array<ArrayBuffer>) => signer.sign(data) },
+    p12File,
+    certificateFile: authoritiesFile,
+    authoritiesFile,
     svgFile: "<svg><text>Total</text></svg>",
-    // The file is read, but it has only a few letters, and the examples need more
-    readWoff2: (file: Uint8Array) => readWoff2(file) && fontFile,
-    woff2File: readFileSync("packages/woff2/fixtures/outlines.woff2"),
-    ...variableFonts,
+    woff2File: readFileSync("packages/kradat/fixtures/woff2/outlines.woff2"),
     pdf,
     page,
     file,

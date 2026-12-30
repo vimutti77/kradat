@@ -192,6 +192,9 @@ export type { FontMetrics } from "./fonts/metrics";
 export type { TextDirection } from "./fonts/bidi";
 export type { FontFeatures, ShapedGlyph, TextAround, TextShaper } from "./fonts/shaping";
 export type { StandardFontName } from "./fonts/standard-14";
+export { createStaticFont, type FontFileOptions, readAxes } from "./fonts/variable/variable-font";
+export type { AxisValues, FontAxis } from "./fonts/variable/variations";
+export { readWoff2 } from "./fonts/woff2/woff2";
 export type {
   Canvas,
   DrawGroupOptions,
@@ -262,6 +265,37 @@ export type {
   TextStyle,
 } from "./graphics/text-layout";
 export type { DecodedImage, ImageDecoder, PdfPlugin } from "./plugins/plugins";
+export type { HashName } from "./signatures/web-crypto";
+export type { SignatureAlgorithm } from "./signatures/algorithms";
+export { type Certificate, isSameCertificate, readCertificates } from "./signatures/certificate";
+export {
+  type CheckSignaturesOptions,
+  checkSignatures,
+  type SignatureCheck,
+  type TimestampCheck,
+} from "./signatures/check-signatures";
+export type { LaterChange } from "./signatures/later-changes";
+export {
+  addTimestamp,
+  extendSignatures,
+  type ExtendSignaturesOptions,
+  type SignatureLevel,
+} from "./signatures/long-term";
+export type { SendRequest } from "./signatures/online";
+export { readP12 } from "./signatures/p12";
+export type { Revocation } from "./signatures/revocation";
+export { sign, type SignOptions } from "./signatures/sign";
+export type { SignatureProblem } from "./signatures/signed-data";
+export { type CertifiedKey, createSigner, type Signer } from "./signatures/signer";
+export type { TimestampSource } from "./signatures/timestamp";
+export type { TrustProblem } from "./signatures/trust";
+export {
+  type StandardList,
+  verifyStandards,
+  type VerifyStandardsOptions,
+} from "./standards/verify-standards";
+export { drawSvg, type DrawSvgOptions, type PlacedSvg } from "./svg/draw-svg";
+export { loadSvg, type Svg } from "./svg/svg-file";
 export { PdfError, type PdfErrorCode, type PdfErrorOptions } from "./syntax/errors";
 export { type DecodedStream, decodeStream, type DecodeStreamOptions } from "./syntax/filters";
 export type { EncryptionAlgorithm, ProtectPdfOptions, Permissions } from "./syntax/security";

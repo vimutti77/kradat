@@ -3,8 +3,6 @@
  * from apps without TypeScript, and most of them got into the file, or stopped what people use.
  */
 
-import { checkSignatures, extendSignatures, readP12, sign } from "@kradat/sign";
-import { drawSvg } from "@kradat/svg";
 import { afterEach, beforeEach, describe, expect, it, setSystemTime } from "bun:test";
 import {
   addAttachment,
@@ -19,13 +17,16 @@ import {
   addRadioGroup,
   addTag,
   addTextField,
+  checkSignatures,
   createPdf,
   drawGroup,
   drawImage,
   drawPath,
   drawRectangle,
+  drawSvg,
   drawTable,
   drawText,
+  extendSignatures,
   flattenLayers,
   getStandardFont,
   loadPdf,
@@ -34,6 +35,7 @@ import {
   type PdfPage,
   protectPdf,
   readImages,
+  readP12,
   redact,
   saveImage,
   savePdf,
@@ -41,6 +43,7 @@ import {
   setButtonAction,
   setFieldStyle,
   setFormFonts,
+  sign,
 } from "kradat";
 import { readFileSync } from "node:fs";
 import { deflateSync } from "node:zlib";
@@ -58,7 +61,7 @@ const PICTURE = makePng({
   ...{ width: 1, height: 1, bits: 8, type: 0, data: deflateSync(new Uint8Array(2)) },
 });
 const LINK = [{ text: "a", link: { url: "https://example.com" } }];
-const SIGNED = readFileSync("packages/sign/fixtures/sha1.pdf");
+const SIGNED = readFileSync("packages/kradat/fixtures/signatures/sha1.pdf");
 
 type Try = (page: PdfPage, pdf: PdfDocument, word: never) => unknown;
 
@@ -268,7 +271,7 @@ function fileOf(use: Try, word: string | undefined): string {
   }
 }
 
-const signer = () => readP12(readFileSync("packages/sign/fixtures/rsa.p12"), "secret");
+const signer = () => readP12(readFileSync("packages/kradat/fixtures/signatures/rsa.p12"), "secret");
 
 /** All options and properties for which a caller chooses a word. */
 function placesOfWords(): string[] {

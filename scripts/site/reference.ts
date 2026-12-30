@@ -80,12 +80,11 @@ export const referencePages: ReferencePage[] = [
       ...["drawSvg", "loadSvg", "Svg", "Canvas", "Matrix", "reportError", "reportWarning"],
     ],
     name: "Drawing",
-    files: ["kradat/graphics/", "kradat/document/draw-page", "svg/"],
+    files: ["kradat/graphics/", "kradat/document/draw-page", "kradat/svg/"],
     title: "drawText, drawImage and drawTable: draw on PDF pages",
     description:
       "Every function and option for drawing on PDF pages, with types and defaults: text, images, rectangles, lines, SVG paths, stamps and groups.",
-    intro:
-      "Text, images and shapes. `drawSvg()` and `loadSvg()` are in the package `@kradat/svg`. Guide: [Drawing](../docs/drawing.md)",
+    intro: "Text, images and shapes. Guide: [Drawing](../docs/drawing.md)",
   },
   {
     id: "reading",
@@ -156,12 +155,11 @@ export const referencePages: ReferencePage[] = [
       ...["readWoff2", "createStaticFont", "readAxes"],
     ],
     name: "Fonts",
-    files: ["kradat/fonts/", "woff2/", "variable-fonts/"],
+    files: ["kradat/fonts/"],
     title: "loadFont: fonts for PDF files",
     description:
       "Every function and option for fonts, with types and defaults: font files, the 14 standard fonts, measures, and which letters a font has.",
-    intro:
-      "What to write with. `readWoff2()` is in the package `@kradat/woff2`, and `createStaticFont()` and `readAxes()` are in `@kradat/variable-fonts`. Guide: [Fonts](../docs/drawing.md#fonts)",
+    intro: "What to write with. Guide: [Fonts](../docs/drawing.md#fonts)",
   },
   {
     id: "errors",
@@ -185,22 +183,23 @@ export const referencePages: ReferencePage[] = [
       "Certificate",
     ],
     name: "Signing",
-    files: ["sign/"],
-    title: "@kradat/sign: sign PDF files, and check signatures",
+    files: ["kradat/signatures/"],
+    title: "sign and checkSignatures: sign PDF files, and check signatures",
     description:
-      "Every function and option of @kradat/sign, with types and defaults: sign, checkSignatures, readP12, createSigner and timestamps.",
-    intro: "The package `@kradat/sign`. Guide: [Signatures](../docs/signatures.md)",
+      "Every function and option for signatures in PDF files, with types and defaults: sign, checkSignatures, readP12, createSigner and timestamps.",
+    intro:
+      "Sign documents, and find out who has signed. Guide: [Signatures](../docs/signatures.md)",
   },
   {
     id: "standards",
     order: ["verifyStandards"],
     name: "Standards",
-    files: ["standards/"],
-    title: "@kradat/standards: make PDF/A and PDF/UA documents",
+    files: ["kradat/standards/"],
+    title: "verifyStandards: make PDF/A and PDF/UA documents",
     description:
-      "The function verifyStandards() of @kradat/standards, with types and options: make PDF/A and PDF/UA files, and find out what they do not allow.",
+      "The function verifyStandards(), with types and options: make PDF/A and PDF/UA files, and find out what they do not allow.",
     intro:
-      "The package `@kradat/standards`. Guides: [PDF/A](../docs/pdf-a.md) and [Tags for screen readers](../docs/accessibility.md)",
+      "Documents that follow PDF/A or PDF/UA. Guides: [PDF/A](../docs/pdf-a.md) and [Tags for screen readers](../docs/accessibility.md)",
   },
   {
     id: "plugins",

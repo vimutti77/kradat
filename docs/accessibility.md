@@ -278,11 +278,10 @@ const pdf = k.mergePdfs([file, otherFile], {
 
 ## PDF/UA: check it
 
-The standard for such documents is PDF/UA (ISO 14289-1). Its rules are in `@kradat/standards`, which tells you what is
+The standard for such documents is PDF/UA (ISO 14289-1). `verifyStandards()` knows its rules, and tells you what is
 missing:
 
 ```ts
-import { verifyStandards } from "@kradat/standards";
 import * as k from "kradat";
 
 const pdf = k.createPdf({
@@ -295,7 +294,7 @@ const page = k.addPage(pdf);
 k.drawText(page, { text: "Water bill", x: 40, y: 40 }, { font, tag: "H1" });
 k.addTextField(pdf, { name: "name", page, x: 40, y: 80, width: 200, height: 20 }, { font });
 
-const passed = verifyStandards(pdf, ["PDF/UA-1"], { title: "Water bill", language: "en" });
+const passed = k.verifyStandards(pdf, ["PDF/UA-1"], { title: "Water bill", language: "en" });
 ```
 
 The `title` and the `language` become `pdf.info.title` and `pdf.language`. If nothing is missing, the file says that it is

@@ -19,7 +19,7 @@ A run with everything takes about three minutes in each place. Leave the compute
 ## Results
 
 The times are from 29 December 2026, with an Intel Core i9-12900K, Windows 11, Bun 1.5.0, Node.js 24.15.0 and
-Chrome 159. The sizes are those of Kradat 0.2.0. Less is better. "–" means that a library cannot do it, or only in pieces.
+Chrome 159. The sizes of the code are from 30 December 2026. Less is better. "–" means that a library cannot do it, or only in pieces.
 
 | Bun, in milliseconds           | Kradat | LibPDF | pdf-lib | @cantoo/pdf-lib | PDFKit | jsPDF | PDF.js |
 | ------------------------------ | -----: | -----: | ------: | --------------: | -----: | ----: | -----: |
@@ -75,8 +75,9 @@ Chrome 159. The sizes are those of Kradat 0.2.0. Less is better. "–" means tha
 
 | Code for browsers, in KB | Kradat | LibPDF | pdf-lib | @cantoo/pdf-lib | PDFKit | jsPDF | PDF.js |
 | ------------------------ | -----: | -----: | ------: | --------------: | -----: | ----: | -----: |
-| All of it                |    319 |   1021 |    1176 |             975 |    597 |   412 |   1675 |
-| Compressed with gzip     |    117 |    259 |     502 |             399 |    229 |   131 |    504 |
+| All of it                |    324 |   1021 |    1176 |             975 |    597 |   412 |   1675 |
+| Compressed with gzip     |    119 |    259 |     502 |             399 |    229 |   131 |    504 |
+| With all functions       |    354 |    266 |     505 |             403 |    229 |   131 |    505 |
 
 The versions are in [package.json](package.json).
 
@@ -92,7 +93,8 @@ The versions are in [package.json](package.json).
   all of them are bundled. Loading a library is not measured.
 - **What an app has to load.** [code-size.ts](src/code-size.ts) bundles the least that writes with a font file. The two
   pdf-libs need another package for that. PDF.js does not write, but shows files.
-  Bundlers leave out what Kradat has for reading text and images, which would be 44 KB more with gzip.
+  Kradat is measured in one file, as it is published. The last row is for an app that uses all that a library has, also
+  compressed. If that is not much more, bundlers cannot leave out what an app does not use.
 
 Each library has a process of its own. A case runs for a second first, because engines make code faster while it
 runs, and then for at least two seconds. The result is the median.

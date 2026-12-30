@@ -3,6 +3,27 @@
 What is new in each version, for all packages. They always have the same version. Until version 1.0, the API can
 still change, and this says what you have to change then.
 
+## Unreleased
+
+`kradat` has everything now, also signatures, PDF/A and PDF/UA, SVG files, variable fonts and WOFF2. Only the plugins are
+packages of their own. So there is one thing to install, and `k.` shows all functions. Apps do not get larger: bundlers
+leave out what they do not use.
+
+### What you have to change
+
+- Remove `@kradat/sign`, `@kradat/standards`, `@kradat/svg`, `@kradat/variable-fonts` and `@kradat/woff2`. There will be no
+  new versions of them. Import from `kradat` what you have from them. All names are the same:
+
+  | Before                                                      | Now                                                                           |
+  | ----------------------------------------------------------- | ----------------------------------------------------------------------------- |
+  | `import { readP12, sign } from "@kradat/sign"`              | `import { readP12, sign } from "kradat"`, or `k.readP12(file)`, `k.sign(pdf)` |
+  | `import { verifyStandards } from "@kradat/standards"`       | `import { verifyStandards } from "kradat"`, or `k.verifyStandards(pdf)`       |
+  | `import { drawSvg } from "@kradat/svg"`                     | `import { drawSvg } from "kradat"`, or `k.drawSvg(page)`                      |
+  | `import { createStaticFont } from "@kradat/variable-fonts"` | `import { createStaticFont } from "kradat"`, or `k.createStaticFont(file)`    |
+  | `import { readWoff2 } from "@kradat/woff2"`                 | `import { readWoff2 } from "kradat"`, or `k.readWoff2(file)`                  |
+
+- `kradat/internal` is gone. It was only for these packages.
+
 ## 0.2.0
 
 What was a method is a function now, so that apps load only what they use. New are tables, tags for screen readers,

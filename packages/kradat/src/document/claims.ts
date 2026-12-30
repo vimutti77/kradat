@@ -1,6 +1,6 @@
 /**
  * What an opened file says about itself, such as that it is PDF/A. That was true for what it had, but
- * whoever changes it may not even know about it, and only `@kradat/standards` has the rules. So this
+ * whoever changes it may not even know about it, and only `verifyStandards()` has the rules. So this
  * finds what breaks them for sure, and tells about all the rest that nobody has checked.
  */
 
@@ -63,7 +63,7 @@ export function followClaims(
     const error = new PdfError(
       "standard",
       `The file says that it is ${names}, but nobody has checked what is new in it. Do that with ` +
-        "verifyStandards() of @kradat/standards, or give it an empty list, so that the file says nothing",
+        "verifyStandards(), or give it an empty list, so that the file says nothing",
     );
 
     context.warn(error, [error.message]);

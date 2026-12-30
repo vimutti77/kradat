@@ -1,8 +1,5 @@
 /** Runs the examples that people can try on the site, as the whole programs that the site makes of them. */
 
-import * as sign from "@kradat/sign";
-import * as standards from "@kradat/standards";
-import * as svg from "@kradat/svg";
 import { describe, expect, it } from "bun:test";
 import * as kradat from "kradat";
 import { readdirSync, readFileSync } from "node:fs";
@@ -16,16 +13,7 @@ import {
   withImports,
 } from "../../../scripts/site/examples/program.ts";
 
-const packages: Record<string, object> = {
-  kradat,
-  "@kradat/sign": sign,
-  "@kradat/standards": standards,
-  "@kradat/svg": svg,
-};
-const names = {
-  ...Object.fromEntries(Object.entries(packages).map(([name, all]) => [name, Object.keys(all)])),
-  "node:fs": ["readFileSync", "writeFileSync"],
-};
+const names = { kradat: Object.keys(kradat), "node:fs": ["readFileSync", "writeFileSync"] };
 const files = makeFiles();
 const guides = [
   "README.md",
@@ -40,7 +28,7 @@ async function run(program: string) {
   const logged: unknown[][] = [];
   const log = (...values: unknown[]) => void logged.push(values);
   const modules: Record<string, object> = {
-    ...packages,
+    kradat,
     "node:fs": {
       readFileSync: (name: string) => files[name] ?? readFileSync(name),
       writeFileSync: (name: string, data: Uint8Array) => written.set(name, data),

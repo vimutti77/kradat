@@ -1,4 +1,4 @@
-/** What Kradat knows about standards without `@kradat/standards`, which has their rules. */
+/** What documents know about standards without `verifyStandards()`, which has their rules. */
 
 import { bytesOf } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";

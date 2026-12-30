@@ -1,7 +1,7 @@
 # Signatures
 
-A digital signature shows who has signed a document, and what has changed since. The package `@kradat/sign`
-makes signatures, and [checks them](#check-signatures).
+A digital signature shows who has signed a document, and what has changed since. Kradat makes signatures, and
+[checks them](#check-signatures).
 
 To sign, you need a certificate with its key. Most of them come as a `.p12` or `.pfx` file. If your key is
 [in a cloud service or on a card](#sign-with-a-key-in-a-cloud-service-or-on-a-card), that works as well.
@@ -9,13 +9,12 @@ To sign, you need a certificate with its key. Most of them come as a `.p12` or `
 ## Sign a document
 
 ```ts
-import { readP12, sign } from "@kradat/sign";
 import * as k from "kradat";
 
-const signer = await readP12(p12File, "password");
+const signer = await k.readP12(p12File, "password");
 const pdf = k.loadPdf(file);
 
-const bytes = await sign(pdf, signer, { reason: "Approved", location: "Bangkok" });
+const bytes = await k.sign(pdf, signer, { reason: "Approved", location: "Bangkok" });
 ```
 
 `sign()` gives you the signed file, so you do not need `savePdf()`. If the password is wrong, you get an
@@ -27,7 +26,7 @@ The example above does not change how the page looks: viewers show the signature
 it on the page too, add a field, draw what you like for it, and sign in this field:
 
 ```ts
-const signer = await readP12(p12File, "password");
+const signer = await k.readP12(p12File, "password");
 const date = new Date();
 const size = { width: 200, height: 50 };
 const field = k.addSignatureField(pdf, { name: "manager", page }, { x: 40, y: 700, ...size });
@@ -41,7 +40,7 @@ k.drawText(
 k.drawImage(look, { image: logo, x: 0, y: 0 }, { height: 50 });
 k.setFieldLook(field, look);
 
-const bytes = await sign(pdf, signer, { date, field: "manager" });
+const bytes = await k.sign(pdf, signer, { date, field: "manager" });
 ```
 
 If the document has a field for your signature already, take that one with `getSignatureField(pdf, name)`.
@@ -52,8 +51,8 @@ The date is that of the computer that signs, which can be wrong. A timestamp ser
 others can see later that the certificate was still valid then:
 
 ```ts
-const signer = await readP12(p12File, "password");
-const bytes = await sign(pdf, signer, { timestamp: "http://timestamp.digicert.com" });
+const signer = await k.readP12(p12File, "password");
+const bytes = await k.sign(pdf, signer, { timestamp: "http://timestamp.digicert.com" });
 ```
 
 The server gets only a hash of the signature, not the document.
@@ -62,8 +61,8 @@ In a browser, a page cannot reach most of these servers. In that case, or if the
 the request yourself:
 
 ```ts
-const signer = await readP12(p12File, "password");
-const bytes = await sign(pdf, signer, {
+const signer = await k.readP12(p12File, "password");
+const bytes = await k.sign(pdf, signer, {
   timestamp: async request => {
     const response = await fetch("/api/timestamp", { method: "POST", body: request });
 
@@ -78,7 +77,7 @@ To confirm only that a document was there at this time, without a signature of y
 you the file, as `sign()` does:
 
 ```ts
-const bytes = await addTimestamp(pdf, "http://timestamp.digicert.com");
+const bytes = await k.addTimestamp(pdf, "http://timestamp.digicert.com");
 ```
 
 ## Keep signatures checkable for years
@@ -87,8 +86,8 @@ Certificates expire, and authorities forget about them then. With the `level` `B
 need to check the signature after that: all certificates, and what the authorities say about them today.
 
 ```ts
-const signer = await readP12(p12File, "password");
-const bytes = await sign(pdf, signer, {
+const signer = await k.readP12(p12File, "password");
+const bytes = await k.sign(pdf, signer, {
   timestamp: "http://timestamp.digicert.com",
   level: "B-LT",
 });
@@ -110,7 +109,7 @@ The levels are those of PAdES, the standard of the EU:
 For files that are signed already, and for contracts that have to last even longer, there is `extendSignatures()`:
 
 ```ts
-const bytes = await extendSignatures(contractFile, readCertificates(authoritiesFile), {
+const bytes = await k.extendSignatures(contractFile, k.readCertificates(authoritiesFile), {
   timestamp: "http://timestamp.digicert.com",
   level: "B-LTA",
 });
@@ -133,12 +132,12 @@ that:
 
 ```ts
 const pdf = k.loadPdf(formFile);
-const signer = await readP12(p12File, "password");
+const signer = await k.readP12(p12File, "password");
 
-await sign(pdf, signer, { field: "seller", allowedChanges: "forms" });
+await k.sign(pdf, signer, { field: "seller", allowedChanges: "forms" });
 k.fillForm(pdf, { agree: true });
 
-const bytes = await sign(pdf, signer, { field: "buyer" });
+const bytes = await k.sign(pdf, signer, { field: "buyer" });
 ```
 
 | `allowedChanges` | What others may do                |
@@ -166,9 +165,9 @@ if (pdf.isSigned && !pdf.canSaveIncrementally) {
 `checkSignatures()` says who has signed a file, and if it was changed after that:
 
 ```ts
-import { checkSignatures } from "@kradat/sign";
+import * as k from "kradat";
 
-for (const signature of await checkSignatures(contractFile)) {
+for (const signature of await k.checkSignatures(contractFile)) {
   const name = signature.certificate?.name;
 
   if (signature.isIntact) {
@@ -191,8 +190,8 @@ There are authorities that find out who somebody is, and vouch for that with a c
 trust, and `isTrusted` tells if one of them knows who has signed, and has not [revoked](#revoked-certificates) that:
 
 ```ts
-const signatures = await checkSignatures(contractFile, {
-  trustedCertificates: readCertificates(authoritiesFile),
+const signatures = await k.checkSignatures(contractFile, {
+  trustedCertificates: k.readCertificates(authoritiesFile),
   checkRevocation: "online",
 });
 
@@ -213,8 +212,8 @@ EU, publish theirs. Most authorities have their certificates on their website.
 You can also trust a single person. This is only true if the signature is from the certificate that you got from them:
 
 ```ts
-const [seller] = readCertificates(certificateFile);
-const signatures = await checkSignatures(contractFile, { trustedCertificates: [seller] });
+const [seller] = k.readCertificates(certificateFile);
+const signatures = await k.checkSignatures(contractFile, { trustedCertificates: [seller] });
 const hasSellerSigned = signatures.some(({ isTrusted }) => isTrusted);
 ```
 
@@ -247,8 +246,8 @@ If somebody has stolen a key, the authority revokes its certificate. **What nobo
 - `false` is for companies that make their own certificates, if nobody can be asked about them:
 
 ```ts
-const signatures = await checkSignatures(contractFile, {
-  trustedCertificates: readCertificates(authoritiesFile),
+const signatures = await k.checkSignatures(contractFile, {
+  trustedCertificates: k.readCertificates(authoritiesFile),
   checkRevocation: false,
 });
 ```
@@ -271,8 +270,8 @@ A page in a browser cannot reach most authorities. Send the requests over a serv
 only to authorities that you know, so that nobody can use it for something else:
 
 ```ts
-const signatures = await checkSignatures(contractFile, {
-  trustedCertificates: readCertificates(authoritiesFile),
+const signatures = await k.checkSignatures(contractFile, {
+  trustedCertificates: k.readCertificates(authoritiesFile),
   checkRevocation: "online",
   fetch: async request =>
     fetch(`/api/authorities?url=${encodeURIComponent(request.url)}`, {
@@ -296,8 +295,8 @@ that a trusted server has confirmed. If there is none, it has to be valid now. I
 signed, for example because you have got it then, say so:
 
 ```ts
-const [signature] = await checkSignatures(contractFile, {
-  trustedCertificates: readCertificates(authoritiesFile),
+const [signature] = await k.checkSignatures(contractFile, {
+  trustedCertificates: k.readCertificates(authoritiesFile),
   date: new Date("2026-03-01"),
 });
 ```
@@ -325,7 +324,7 @@ a problem.
 `agree` was filled in, even if the signature does not allow it:
 
 ```ts
-const [first] = await checkSignatures(contractFile);
+const [first] = await k.checkSignatures(contractFile);
 const isFine =
   first.problems.every(problem => problem === "later-changes") &&
   first.laterChanges.every(
@@ -349,7 +348,7 @@ const isFine =
 To see what someone has signed, open the file as it was then:
 
 ```ts
-const [first] = await checkSignatures(contractFile);
+const [first] = await k.checkSignatures(contractFile);
 
 writeFileSync("as-signed.pdf", first.signedFile);
 ```
@@ -364,8 +363,8 @@ const { privateKey } = await crypto.subtle.generateKey(
   false,
   ["sign", "verify"],
 );
-const certificates = readCertificates(certificateFile);
-const signer = await createSigner({ key: privateKey, certificates });
+const certificates = k.readCertificates(certificateFile);
+const signer = await k.createSigner({ key: privateKey, certificates });
 ```
 
 The certificate of the key has to be the first one. After it come those of the authorities that vouch for it,
@@ -377,8 +376,8 @@ Write a signer of your own. Its `sign()` gets the bytes to sign. They are not ha
 the service wants a hash:
 
 ```ts
-const bytes = await sign(pdf, {
-  certificates: readCertificates(certificateFile),
+const bytes = await k.sign(pdf, {
+  certificates: k.readCertificates(certificateFile),
   algorithm: { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
   sign: async data => cloud.sign(data),
 });

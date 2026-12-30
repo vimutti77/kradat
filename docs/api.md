@@ -13,9 +13,11 @@ types and defaults. Your editor shows the same.
 - [Form](#form): [fields](#fields), [adding fields](#adding-fields)
 - [Fonts, images and measures](#fonts-images-and-measures)
 - [Errors](#errors)
-- [Signing](#signing) and [checking signatures](#checking-signatures): `@kradat/sign`
+- [Signing](#signing) and [checking signatures](#checking-signatures)
+- [Standards](#standards): PDF/A and PDF/UA
 - [Plugins](#plugins)
-- [SVG files](#svg-files): `@kradat/svg`
+- [SVG files](#svg-files)
+- [Variable fonts](#variable-fonts) and [WOFF2 fonts](#woff2-fonts)
 - [The objects of a file](#the-objects-of-a-file)
 - [Types](#types)
 
@@ -56,9 +58,9 @@ A `PdfDocument`, which most functions call `pdf`. Guide: [Documents and pages](d
 | `unprotectPdf(pdf)`                                    | Take the protection away                                                                                                                     |
 | `pdf.protection`                                       | The `permissions`, and `isOwner`. `undefined` without protection                                                                             |
 | `pdf.isSigned`                                         | Whether the document has a signature                                                                                                         |
-| `saveSignedPdf(pdf, { entries, size, sign }, options)` | Save with a signature that you make. [`@kradat/sign`](#signing) does that for you. Options: `field`, `allowedChanges`                        |
+| `saveSignedPdf(pdf, { entries, size, sign }, options)` | Save with a signature that you make. [`sign()`](#signing) does that for you. Options: `field`, `allowedChanges`                              |
 | `pdf.version`                                          | The version of PDF that the file has                                                                                                         |
-| `pdf.standards`                                        | What the file says that it follows, such as `PDF/A-3u`. [`@kradat/standards`](#standards) checks that                                        |
+| `pdf.standards`                                        | What the file says that it follows, such as `PDF/A-3u`. [`verifyStandards()`](#standards) checks that                                        |
 
 The `permissions` are `print`, `printHighQuality`, `modify`, `copy`, `annotate`, `fillForms`,
 `accessibility` and `assemble`. The `algorithm` is `aes-256`, `aes-128` or `rc4-128`.
@@ -489,7 +491,7 @@ warnings, which go to the console without it.
 
 ## Signing
 
-The package `@kradat/sign`. Guide: [Signatures](signatures.md)
+Guide: [Signatures](signatures.md)
 
 |                                                        | What it does                                                                                                                                                                                          |
 | ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -534,7 +536,7 @@ signature has:
 
 ## Standards
 
-The package `@kradat/standards`. Guides: [PDF/A](pdf-a.md) and [PDF/UA](accessibility.md#pdfua-check-it)
+Guides: [PDF/A](pdf-a.md) and [PDF/UA](accessibility.md#pdfua-check-it)
 
 |                                            | What it does                                                                                     |
 | ------------------------------------------ | ------------------------------------------------------------------------------------------------ |
@@ -567,7 +569,7 @@ warning. The option `outcome` of both says in the warning how it went on, such a
 
 ## SVG files
 
-The package [`@kradat/svg`](../packages/svg/README.md). Guide: [SVG files](drawing.md#svg-files)
+Guide: [SVG files](drawing.md#svg-files)
 
 |                                           | What it does                                                                                         |
 | ----------------------------------------- | ---------------------------------------------------------------------------------------------------- |
@@ -579,8 +581,7 @@ for them, and `color` for icons that have none.
 
 ## Variable fonts
 
-[`@kradat/variable-fonts`](../packages/variable-fonts/README.md) has functions for
-[fonts with many looks in one file](drawing.md#one-file-for-many-looks):
+For fonts with many looks in one file. Guide: [One file for many looks](drawing.md#one-file-for-many-looks)
 
 |                                         | What it does                                                                                                          |
 | --------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
@@ -589,7 +590,7 @@ for them, and `color` for icons that have none.
 
 ## WOFF2 fonts
 
-[`@kradat/woff2`](../packages/woff2/README.md) has a function for fonts of web pages:
+Guide: [Fonts of web pages](drawing.md#fonts-of-web-pages)
 
 |                   | What it does                                                                   |
 | ----------------- | ------------------------------------------------------------------------------ |

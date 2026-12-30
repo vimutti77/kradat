@@ -167,7 +167,7 @@ export class PdfDocument {
    * The standards that the document says it follows, such as `PDF/A-3u`. For a file that you have
    * opened, that does not mean that it is true.
    *
-   * `verifyStandards()` of `@kradat/standards` makes documents that follow them.
+   * `verifyStandards()` makes documents that follow them.
    */
   get standards(): string[] {
     return claimedStandards(this.info);

@@ -82,9 +82,12 @@ for (const [name, load] of Object.entries(LIBRARIES)) {
 
   describe(library.name, () => {
     it("can be bundled for browsers", async () => {
-      const { all, compressed } = await codeSizeOf(name);
+      const { all, compressed, everything } = await codeSizeOf(name);
 
       expect(compressed > 50_000 && all > compressed).toBe(true);
+      // The readme of the repository says that only Kradat can be divided
+      expect(compressed < everything / 2).toBe(name === "Kradat");
+      expect(compressed > everything * 0.97).toBe(name !== "Kradat");
     });
 
     for (const name of Object.keys(EXPECTED) as (keyof Tasks)[]) {

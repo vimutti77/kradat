@@ -5,20 +5,13 @@ to show them is in the file: the fonts, and what the colors look like. Archives,
 
 ## Make one
 
-The rules are in a package of their own:
-
-```sh
-npm install kradat @kradat/standards
-```
-
 ```ts
-import { verifyStandards } from "@kradat/standards";
 import * as k from "kradat";
 
 const pdf = k.createPdf();
 
 k.drawText(k.addPage(pdf), { text: "Invoice 42", x: 40, y: 40 }, { font: k.loadFont(fontFile) });
-verifyStandards(pdf, ["PDF/A-3u"], { title: "Invoice 42" });
+k.verifyStandards(pdf, ["PDF/A-3u"], { title: "Invoice 42" });
 
 const bytes = k.savePdf(pdf);
 ```
@@ -33,7 +26,7 @@ office would be the first to notice. The result tells you:
 
 ```ts
 const pdf = k.loadPdf(file, { onError: error => console.log(error.message) });
-const passed = verifyStandards(pdf, ["PDF/A-3u"]);
+const passed = k.verifyStandards(pdf, ["PDF/A-3u"]);
 
 if (!passed.includes("PDF/A-3u")) {
   console.log("This invoice is not for the archive");
@@ -149,7 +142,7 @@ const pdf = k.loadPdf(contractFile, {
 
 console.log(pdf.standards);
 
-verifyStandards(pdf, ["PDF/A-2u"]);
+k.verifyStandards(pdf, ["PDF/A-2u"]);
 k.savePdf(pdf, { incremental: false });
 ```
 
