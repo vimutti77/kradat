@@ -32,7 +32,7 @@ export interface SaveImageOptions {
   attachColorProfile?: "full" | "compact" | false;
   /**
    * Give JPEG and JPEG 2000 images exactly as they are in the document. That is faster, and nothing is
-   * lost. But such a file can look different from the page: its `opacity` is a second file, it can be
+   * lost. But such a file can look different from the page: its `mask` is a second file, it can be
    * the other way round (`isInverted`), and only the document may say what its colors are.
    * `attachColorProfile` does not change it. Few programs open JPEG 2000 files. All other images, and
    * stencils, become PNG files in any case. Defaults to false.
@@ -56,10 +56,11 @@ export interface ImageFile {
   /** The usual ending of its name */
   readonly extension: "jpg" | "png" | "jp2";
   /**
-   * The opacity of the picture in gray, from black for nothing to white, if it is not in `data`: with
-   * `keepOriginal`, or if one file for both would be too large. It can have another number of pixels.
+   * What can be seen of the picture, if `data` does not say it: a gray image, where white is what can be
+   * seen and black is what cannot. That is so with `keepOriginal`, or if one file for both would be too
+   * large. It can have another number of pixels.
    */
-  readonly opacity?: ImageFile;
+  readonly mask?: ImageFile;
   /**
    * Whether programs show the file as the negative of what the page shows. Some JPEG files are the
    * other way round, and the document says so, but not the file. Only with `keepOriginal`, or if
@@ -334,7 +335,7 @@ export function imageFile(
   const file = fileOf(colors, picture, NO_FILE);
   const second = file && opacity.file();
 
-  return second ? { ...file, opacity: second } : file;
+  return second ? { ...file, mask: second } : file;
 }
 
 const NAMES = { "image/jpeg": "JPEG", "image/jp2": "JPEG 2000", "image/png": "PNG" };

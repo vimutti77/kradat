@@ -403,7 +403,7 @@ describe("Files of images", () => {
         JPEG,
         { ...RGB, ...DCT, SMask: imageOf([...JPEG], { ...DCT, ...entries }) },
         { keepOriginal: true },
-      ).opacity;
+      ).mask;
 
     expect(opacityOf({})?.isInverted).toBeUndefined();
     expect(opacityOf({ Decode: [1, 0] })?.isInverted).toBe(true);
@@ -568,7 +568,7 @@ describe("Files of images", () => {
     const { file, told } = toldOf([1, 2, 3, 4], { Mask });
 
     expect(readPngFile(file!.data).width).toBe(2);
-    expect(file!.opacity?.type).toBe("image/png");
+    expect(file!.mask?.type).toBe("image/png");
     expect(told).toHaveLength(1);
     expect(told[0][0]).toMatch(/10000 × 7000.*`maxPixels`.*\n.*second file/);
     expect(told[0][1]).toBe(true);
@@ -597,7 +597,7 @@ describe("Files of images", () => {
     const sides = (data: Iterable<number>, entries: DictEntries) => {
       const file = fileOf(data, entries);
 
-      expect([file.type, file.opacity]).toEqual(["image/png", undefined]);
+      expect([file.type, file.mask]).toEqual(["image/png", undefined]);
 
       return sidesOf(file);
     };
@@ -648,7 +648,7 @@ describe("Files of images", () => {
 
   it("are the files of the document with `keepOriginal`", () => {
     const photo = jpegOf([250, 20, 30], [0, 128, 200]);
-    const mask = jpegOf([40], [200]);
+    const gray = jpegOf([40], [200]);
     const kept = (entries: DictEntries) =>
       fileOf(photo, { ...RGB, ...DCT, ...entries }, { keepOriginal: true });
     const profile = new PdfStream(new PdfDict({ N: 3 }), Uint8Array.from(makeProfile("RGB ")));
@@ -656,19 +656,19 @@ describe("Files of images", () => {
 
     expect(kept({ ColorSpace: [name("ICCBased"), profile] })).toEqual(file);
     expect(kept({ Decode: [1, 0, 1, 0, 1, 0] })).toEqual({ ...file, isInverted: true });
-    expect(kept({ SMask: imageOf([...mask], DCT) })).toEqual({
+    expect(kept({ SMask: imageOf([...gray], DCT) })).toEqual({
       ...file,
-      opacity: { ...file, data: mask },
+      mask: { ...file, data: gray },
     });
-    expect(readPngFile(kept({ SMask: imageOf([1, 2, 3, 4]) }).opacity!.data).rows).toEqual([
+    expect(readPngFile(kept({ SMask: imageOf([1, 2, 3, 4]) }).mask!.data).rows).toEqual([
       [1, 2],
       [3, 4],
     ]);
 
-    const { opacity, ...rest } = kept({ Mask: [0, 9, 0, 255, 0, 255] });
+    const { mask, ...rest } = kept({ Mask: [0, 9, 0, 255, 0, 255] });
 
     expect(rest).toEqual(file);
-    expect(sidesOf(opacity!)).toEqual([[255], [0]]);
+    expect(sidesOf(mask!)).toEqual([[255], [0]]);
   });
 
   it("stay as they are if a JPEG file cannot be read, or has no picture", () => {
@@ -681,10 +681,7 @@ describe("Files of images", () => {
     const twoFiles = toldOf(rare, { ...RGB, ...DCT, SMask });
     const negative = toldOf(rare, { ...RGB, ...DCT, Decode });
 
-    expect([twoFiles.file?.type, twoFiles.file?.opacity?.type]).toEqual([
-      "image/jpeg",
-      "image/png",
-    ]);
+    expect([twoFiles.file?.type, twoFiles.file?.mask?.type]).toEqual(["image/jpeg", "image/png"]);
     expect(twoFiles.told).toHaveLength(1);
     expect(twoFiles.told[0][0]).toMatch(/rare kind.*\n.*stays as it is.*JPEG file/);
     expect([negative.file?.data, negative.file?.isInverted]).toEqual([rare, true]);
@@ -717,7 +714,7 @@ describe("Files of images", () => {
       { maxPixels: 99 },
     );
 
-    expect([file?.data, file?.opacity?.type]).toEqual([photo, "image/png"]);
+    expect([file?.data, file?.mask?.type]).toEqual([photo, "image/png"]);
     expect(told).toHaveLength(1);
     expect(told[0][0]).toMatch(/16 × 8.*`maxPixels`.*\n.*stays/);
     expect(toldOf(photo, image, { maxPixels: 99 })).toEqual({
@@ -1069,7 +1066,7 @@ describe("Files of JPEG 2000 images", () => {
     expect(png.chunks.tRNS).toEqual([255, 0]);
     // They have no opacity besides, whatever the document says
     expect(
-      fileOf(load("bypass.j2k"), { ...JPX, ImageMask: true, SMask: imageOf([1]) }).opacity,
+      fileOf(load("bypass.j2k"), { ...JPX, ImageMask: true, SMask: imageOf([1]) }).mask,
     ).toBeUndefined();
 
     for (let x = 0; x < WIDTH; x++) {
@@ -1161,22 +1158,22 @@ describe("Files of JPEG 2000 images", () => {
     });
 
     it("have their opacity in a second file", () => {
-      const { opacity, ...rest } = kept(file, { ...JPX, SMask: imageOf([1, 2, 3, 4]) });
+      const { mask, ...rest } = kept(file, { ...JPX, SMask: imageOf([1, 2, 3, 4]) });
 
       expect(rest).toEqual(stored(file));
-      expect(readPngFile(opacity!.data).rows).toEqual([
+      expect(readPngFile(mask!.data).rows).toEqual([
         [1, 2],
         [3, 4],
       ]);
-      expect(kept(file, { ...JPX, SMask }).opacity).toEqual(stored(file));
-      expect(kept(JPEG, { ...RGB, ...DCT, SMask }).opacity).toEqual(stored(file));
-      expect(kept(jpegOf([1], [2]), { ...DCT, SMask }, {}).opacity).toBeUndefined();
+      expect(kept(file, { ...JPX, SMask }).mask).toEqual(stored(file));
+      expect(kept(JPEG, { ...RGB, ...DCT, SMask }).mask).toEqual(stored(file));
+      expect(kept(jpegOf([1], [2]), { ...DCT, SMask }, {}).mask).toBeUndefined();
     });
 
     it("are still a part of PNG files", () => {
       const png = kept([7], { Width: 1, Height: 1, SMask });
 
-      expect(png.opacity).toBeUndefined();
+      expect(png.mask).toBeUndefined();
       expect(png).toEqual(fileOf([7], { Width: 1, Height: 1, SMask }));
     });
 
@@ -1187,7 +1184,7 @@ describe("Files of JPEG 2000 images", () => {
       expect(kept(file, { ...JPX, ImageMask: true })).toEqual(
         fileOf(file, { ...JPX, ImageMask: true }),
       );
-      expect(kept(file, { ...JPX, Mask }).opacity?.type).toBe("image/png");
+      expect(kept(file, { ...JPX, Mask }).mask?.type).toBe("image/png");
     });
   });
 
@@ -1200,7 +1197,7 @@ describe("Files of JPEG 2000 images", () => {
     const file: ImageFile = { data: Uint8Array.of(9), type: "image/jp2", extension: "jp2" };
 
     expect(read(JPX)).toEqual(file);
-    expect(read({ Width: 1, Height: 1, SMask: imageOf([9], JPX) }).opacity).toEqual(file);
+    expect(read({ Width: 1, Height: 1, SMask: imageOf([9], JPX) }).mask).toEqual(file);
     expect(told).toHaveLength(2);
     expect(told[0]).toMatch(/damaged.*\n.*JPEG 2000 file/);
     expect(told[1]).toBe(told[0]);
