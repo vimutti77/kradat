@@ -9,7 +9,7 @@ import { saveImage } from "../graphics/save-image";
 import { writePng } from "../graphics/write-png";
 import type { PdfError } from "../syntax/errors";
 import { type DictEntries, PdfDict, PdfName, PdfStream, type PdfValue } from "../syntax/values";
-import { type CreateOptions, createPdf } from "./create";
+import { createPdf, type CreatePdfOptions } from "./create";
 import { addLayer } from "./layers";
 import { loadPdf } from "./load";
 import type { PdfPage } from "./page";
@@ -28,7 +28,7 @@ const PNG = writePng({
 });
 const JPEG = makeJpeg({ width: 30, height: 20, components: 3 });
 
-const newPage = (options?: CreateOptions): PdfPage =>
+const newPage = (options?: CreatePdfOptions): PdfPage =>
   addPage(createPdf(options), { size: { width: 200, height: 100 } });
 
 const pixel = (gray: number): PdfStream =>
@@ -48,7 +48,7 @@ function pageOf(
   content: string,
   objects: DictEntries = {},
   resources: DictEntries = {},
-  options?: CreateOptions,
+  options?: CreatePdfOptions,
 ): PdfPage {
   const page = newPage(options);
 
@@ -76,8 +76,8 @@ describe("Images of a page", () => {
     const pdf = createPdf();
     const page = addPage(pdf, { size: { width: 200, height: 100 } });
 
-    drawImage(page, PNG, { x: 10, y: 20, width: 40 });
-    drawImage(page, JPEG, { x: 100, y: 50, width: 60 });
+    drawImage(page, { image: PNG, x: 10, y: 20 }, { width: 40 });
+    drawImage(page, { image: JPEG, x: 100, y: 50 }, { width: 60 });
 
     const images = readImages(loadPdf(savePdf(pdf)).pages[0]);
     const [first, second] = images;
@@ -106,7 +106,7 @@ describe("Images of a page", () => {
   it("tell how they are turned", () => {
     const page = newPage();
 
-    drawImage(page, JPEG, { x: 100, y: 10, width: 30, rotate: 90 });
+    drawImage(page, { image: JPEG, x: 100, y: 10 }, { width: 30, rotate: 90 });
 
     const [image] = readImages(page);
 
@@ -132,9 +132,9 @@ describe("Images of a page", () => {
   it("tell which of them are the same", () => {
     const page = newPage();
 
-    drawImage(page, JPEG, { x: 0, y: 0, width: 30 });
-    drawImage(page, JPEG, { x: 50, y: 0, width: 30 });
-    drawImage(page, PNG, { x: 100, y: 0, width: 30 });
+    drawImage(page, { image: JPEG, x: 0, y: 0 }, { width: 30 });
+    drawImage(page, { image: JPEG, x: 50, y: 0 }, { width: 30 });
+    drawImage(page, { image: PNG, x: 100, y: 0 }, { width: 30 });
 
     const [first, second, third] = readImages(page);
 
@@ -176,9 +176,13 @@ describe("Images of a page", () => {
     const page = addPage(pdf, { size: { width: 200, height: 100 } });
     const [shown, hidden] = [addLayer(pdf, "Shown"), addLayer(pdf, "Hidden", { visible: false })];
 
-    drawGroup(page, { layer: shown }, group => drawImage(group, JPEG, { x: 0, y: 0, width: 30 }));
-    drawGroup(page, { layer: hidden }, group => drawImage(group, JPEG, { x: 40, y: 0, width: 30 }));
-    drawImage(page, JPEG, { x: 300, y: 0, width: 30 });
+    drawGroup(page, { layer: shown }, group =>
+      drawImage(group, { image: JPEG, x: 0, y: 0 }, { width: 30 }),
+    );
+    drawGroup(page, { layer: hidden }, group =>
+      drawImage(group, { image: JPEG, x: 40, y: 0 }, { width: 30 }),
+    );
+    drawImage(page, { image: JPEG, x: 300, y: 0 }, { width: 30 });
 
     expect(readImages(page).map(image => image.box.x)).toEqual([0]);
   });
@@ -519,7 +523,7 @@ describe("Images of a page", () => {
     });
 
     /** A scan that Kradat cannot read, and an image with one as its opacity */
-    const scansOf = (options?: CreateOptions) => {
+    const scansOf = (options?: CreatePdfOptions) => {
       const [scan, photo] = [pixel(1), pixel(2)];
 
       scan.dict.set("Filter", name("NextDecode"));

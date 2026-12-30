@@ -6,14 +6,14 @@ import { describe, expect, it } from "bun:test";
 import { PdfDict, PdfName, PdfStream } from "../syntax/values";
 import { createPdf } from "./create";
 import type { PdfDocument } from "./document";
-import type { LoadOptions } from "./load";
+import type { LoadPdfOptions } from "./load";
 import { loadPdf } from "./load";
 import { addPage } from "./pages";
 import { savePdf } from "./save";
 import { claimStandards } from "./standards";
 
 /** A file that says it is PDF/A */
-const archive = (options: LoadOptions = {}): PdfDocument => {
+const archive = (options: LoadPdfOptions = {}): PdfDocument => {
   const pdf = createPdf();
   const xml =
     '<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" ' +

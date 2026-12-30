@@ -19,19 +19,19 @@ import {
   getTextField,
 } from "./get-fields";
 import {
+  type AddButtonOptions,
+  type AddCheckboxOptions,
+  type AddDropdownOptions,
+  type AddListFieldOptions,
+  type AddRadioGroupOptions,
+  type AddSignatureFieldOptions,
+  type AddTextFieldOptions,
   addTo,
-  type ButtonOptions,
-  type CheckboxOptions,
-  type DropdownOptions,
   type FieldOptions,
   type FieldPosition,
   flagsOf,
-  type ListFieldOptions,
   type NewField,
   newWidget,
-  type RadioGroupOptions,
-  type SignatureFieldOptions,
-  type TextFieldOptions,
   writeOptions,
 } from "./new-field";
 import type { PdfPushButton } from "./push-button";
@@ -49,7 +49,7 @@ import type { PdfCheckbox, PdfRadioGroup } from "./toggle-fields";
 export function addTextField(
   pdf: PdfDocument,
   name: string,
-  options: TextFieldOptions,
+  options: AddTextFieldOptions,
 ): PdfTextField {
   const { value = "", multiline, password, maxLength, comb } = options;
 
@@ -71,7 +71,11 @@ export function addTextField(
  *
  * @param name What the field is called in the values of the form, such as `address.city`
  */
-export function addCheckbox(pdf: PdfDocument, name: string, options: CheckboxOptions): PdfCheckbox {
+export function addCheckbox(
+  pdf: PdfDocument,
+  name: string,
+  options: AddCheckboxOptions,
+): PdfCheckbox {
   const { value = false, mark = "check" } = options;
 
   add(pdf, name, options, value, {
@@ -91,7 +95,7 @@ export function addCheckbox(pdf: PdfDocument, name: string, options: CheckboxOpt
 export function addRadioGroup(
   pdf: PdfDocument,
   name: string,
-  options: RadioGroupOptions,
+  options: AddRadioGroupOptions,
 ): PdfRadioGroup {
   const { value, mark = "circle" } = options;
   const values = options.options.map(option => option.value);
@@ -120,7 +124,11 @@ export function addRadioGroup(
  *
  * @param name What the field is called in the values of the form, such as `address.city`
  */
-export function addDropdown(pdf: PdfDocument, name: string, options: DropdownOptions): PdfDropdown {
+export function addDropdown(
+  pdf: PdfDocument,
+  name: string,
+  options: AddDropdownOptions,
+): PdfDropdown {
   const { value, editable } = options;
 
   add(pdf, name, options, value, {
@@ -143,7 +151,7 @@ export function addDropdown(pdf: PdfDocument, name: string, options: DropdownOpt
 export function addListField(
   pdf: PdfDocument,
   name: string,
-  options: ListFieldOptions,
+  options: AddListFieldOptions,
 ): PdfListField {
   const { value, multiple } = options;
 
@@ -164,7 +172,11 @@ export function addListField(
  *
  * @param name What the field is called in the values of the form, such as `address.city`
  */
-export function addButton(pdf: PdfDocument, name: string, options: ButtonOptions): PdfPushButton {
+export function addButton(
+  pdf: PdfDocument,
+  name: string,
+  options: AddButtonOptions,
+): PdfPushButton {
   const { text = "", label = text || undefined, action, print = true } = options;
 
   add(pdf, name, { ...options, label }, text, {
@@ -190,7 +202,7 @@ export function addButton(pdf: PdfDocument, name: string, options: ButtonOptions
 export function addSignatureField(
   pdf: PdfDocument,
   name: string,
-  options: SignatureFieldOptions,
+  options: AddSignatureFieldOptions,
 ): PdfSignatureField {
   const { x = 0, y = 0, width = 0, height = 0, page, label, tag } = options;
 

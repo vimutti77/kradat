@@ -17,7 +17,7 @@ import { type DecodedImage, decodeJpeg2000 } from "./jpeg2000/jpeg2000";
 import { type PngPixels, writePng } from "./write-png";
 
 /** How to make a file of an image. */
-export interface ImageFileOptions {
+export interface SaveImageOptions {
   /**
    * How much of its color profile is in the file. The profile says exactly what the colors are, and
    * those for printing are often longer than the picture: 500 KB and more.
@@ -194,7 +194,7 @@ export function imageFile(
   resources: PdfDict | undefined,
   report: ReportImage,
   ink: Ink = { color: [0, 0, 0] },
-  { attachColorProfile, keepOriginal = false, maxPixels }: ImageFileOptions = {},
+  { attachColorProfile, keepOriginal = false, maxPixels }: SaveImageOptions = {},
 ): ImageFile | undefined {
   const { dict } = image;
   const limits = limitsFor(maxPixels, report);
@@ -208,7 +208,10 @@ export function imageFile(
   const tryTo = <T>(read: () => T, outcome: string): T | undefined =>
     attempt(read, error => report(error, outcome));
   const load = (stream: PdfStream, outcome: string): Source | undefined =>
-    tryTo(() => ({ ...decodeStream(stream, limits.bytes), limits, problems: [] }), outcome);
+    tryTo(
+      () => ({ ...decodeStream(stream, { maxSize: limits.bytes }), limits, problems: [] }),
+      outcome,
+    );
   /** Make something of an image, and tell which parts of it are not there. */
   const use = <T>(problems: PdfError[], make: () => T, outcome: string): T | undefined => {
     const made = tryTo(make, outcome);

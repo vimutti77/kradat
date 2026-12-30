@@ -51,7 +51,7 @@ same. `findText()` reads pages in the usual way. To find something with other op
 import { drawRectangle, findText } from "kradat";
 
 for (const { page, text, box } of findText(pdf, "INV-001")) {
-  drawRectangle(page, { ...box, fill: "#ff0", blend: "Multiply" });
+  drawRectangle(page, box, { fill: "#ff0", blend: "Multiply" });
 }
 
 // All invoice numbers, such as INV-001

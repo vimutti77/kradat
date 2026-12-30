@@ -211,10 +211,11 @@ describe("readWoff2", () => {
   it("makes fonts for documents", () => {
     const page = addPage(createPdf());
     const widthOf = (text: string, name: string, face?: number): number =>
-      drawText(page, text, {
-        ...{ x: 0, y: 0, size: 1000 },
-        font: loadFont(readWoff2(fixture(name)), { face }),
-      }).width;
+      drawText(
+        page,
+        { text, x: 0, y: 0 },
+        { size: 1000, font: loadFont(readWoff2(fixture(name)), { face }) },
+      ).width;
 
     expect(widthOf("A", "outlines")).toBe(501);
     expect(widthOf("E", "collection", 1)).toBe(503);

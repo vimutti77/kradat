@@ -1,10 +1,10 @@
 import { plainBytes } from "../syntax/bytes";
 import { ObjectStore } from "../syntax/store";
 import { DocumentContext } from "./context";
-import type { CreateOptions } from "./create";
+import type { CreatePdfOptions } from "./create";
 import { PdfDocument } from "./document";
 
-export interface LoadOptions extends Omit<CreateOptions, "tagged"> {
+export interface LoadPdfOptions extends Omit<CreatePdfOptions, "tagged"> {
   /** The user or the owner password */
   password?: string;
 }
@@ -17,7 +17,7 @@ export interface LoadOptions extends Omit<CreateOptions, "tagged"> {
  *
  * @param file The bytes of a PDF file
  */
-export function loadPdf(file: Uint8Array | ArrayBuffer, options: LoadOptions = {}): PdfDocument {
+export function loadPdf(file: Uint8Array | ArrayBuffer, options: LoadPdfOptions = {}): PdfDocument {
   const bytes = plainBytes(file);
 
   return new PdfDocument(new DocumentContext(ObjectStore.open(bytes, options), options));

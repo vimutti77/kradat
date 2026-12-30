@@ -3,10 +3,10 @@ import { type PdfRef, PdfStream } from "../syntax/values";
 import type {
   Canvas,
   DrawingTarget,
+  DrawLineOptions,
+  DrawPathOptions,
+  DrawRectangleOptions,
   EllipseOptions,
-  LineOptions,
-  PathOptions,
-  RectangleOptions,
   ShapeOptions,
 } from "./canvas";
 import type { Color } from "./color";
@@ -24,7 +24,7 @@ export const NO_RADIUS = "An ellipse needs a radius, or both radiusX and radiusY
 /** Draw a rectangle, also one with round corners. */
 export function drawRectangle(
   canvas: Canvas,
-  { x, y, width, height, radius, ...options }: RectangleOptions,
+  { x, y, width, height, radius, ...options }: DrawRectangleOptions,
 ): void {
   paint(canvas, "shape", { x, y, ...options }, target =>
     drawShape(canvas, target, options, path => path.rectangle(x, y, width, height, radius)),
@@ -50,7 +50,7 @@ export function drawEllipse(
 }
 
 /** Draw a line from one point to another. */
-export function drawLine(canvas: Canvas, { from, to, ...given }: LineOptions): void {
+export function drawLine(canvas: Canvas, { from, to, ...given }: DrawLineOptions): void {
   const { context } = canvas;
 
   paint(canvas, "shape", given, target => {
@@ -72,7 +72,7 @@ export function drawLine(canvas: Canvas, { from, to, ...given }: LineOptions): v
  *
  * @param path What the attribute `d` of a `<path>` has
  */
-export function drawPath(canvas: Canvas, path: string, options: PathOptions = {}): void {
+export function drawPath(canvas: Canvas, path: string, options: DrawPathOptions = {}): void {
   const { x = 0, y = 0, scale = 1 } = options;
   const outline = outlineOf(canvas, path);
 
