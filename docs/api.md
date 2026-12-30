@@ -523,8 +523,8 @@ The package `@kradat/standards`. Guides: [PDF/A](pdf-a.md) and [PDF/UA](accessib
 | ------------------------------------------ | ------------------------------------------------------------------------------------------------ |
 | `verifyStandards(pdf, standards, options)` | Add what they ask for, look for what they do not allow, and give those that the document follows |
 
-The `standards` are a list of one kind of PDF/A, which is `PDF/A-2a`, `PDF/A-2u`, `PDF/A-3a` or `PDF/A-3u`, and `PDF/UA-1`, or
-one of the two. The options are `title` and `language`, which `PDF/UA-1` needs.
+The `standards` are a list of one kind of PDF/A, which is `PDF/A-2a`, `PDF/A-2b`, `PDF/A-2u`, `PDF/A-3a`, `PDF/A-3b` or
+`PDF/A-3u`, and `PDF/UA-1`, or one of the two. The options are `title` and `language`, which `PDF/UA-1` needs.
 
 ## Plugins
 

@@ -30,7 +30,7 @@ There is no `await` here: only [signatures](signatures.md) and the start of some
 | Option          | Default                              | What it does                                                                                                         |
 | --------------- | ------------------------------------ | -------------------------------------------------------------------------------------------------------------------- |
 | `incremental`   | `true` for documents with signatures | Adds the changes behind the original file, so that signatures stay valid. `pdf.canSaveIncrementally` says if it can. |
-| `objectStreams` | `true`                               | Packs objects together, for smaller files. Very old readers need `false`.                                            |
+| `objectStreams` | `true`, but `false` for PDF/A-1      | Packs objects together, for smaller files. Very old readers need `false`.                                            |
 
 ## Add, move and remove pages
 
@@ -279,7 +279,8 @@ you save the files of other people.
 
 With `@kradat/standards`, `verifyStandards(pdf, ["PDF/A-3u"])` makes documents for archives, and `PDF/UA-1` is for those that
 everyone can read. The guides for [PDF/A](pdf-a.md) and [screen readers](accessibility.md#pdfua-check-it) say what they
-need. `pdf.standards` is what a file says that it follows.
+need. `pdf.standards` is what a file says that it follows. If you
+[change such a file](pdf-a.md#files-that-you-have), check it again.
 
 ## Errors
 

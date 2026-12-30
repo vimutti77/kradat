@@ -96,6 +96,10 @@ still change, and this says what you have to change then.
   Attachments that get a new name because two merged documents have the same one now show it in viewers, too.
 - New: [PDF/A](docs/pdf-a.md), for documents that are kept for years, and for invoices with XML such as Factur-X. The
   new package `@kradat/standards` makes them with `verifyStandards(pdf, ["PDF/A-3u"])`, and says what is not allowed.
+  `PDF/A-2b` and `PDF/A-3b` are for files where nobody knows the letters, such as scans.
+- Fixed: a file that says it is PDF/A does not say it anymore [when you change it](docs/pdf-a.md#files-that-you-have) and
+  it cannot be PDF/A, such as with a password or with Helvetica. If something else is new, there is a warning that nobody
+  has checked it. PDF/A-1 files are saved without `objectStreams`, which they cannot have.
 - New: [PDF/UA](docs/accessibility.md#pdfua-check-it), the standard for documents that everyone can read. With `PDF/UA-1`,
   `verifyStandards()` says what is missing, such as the label of a form field.
 - New: [tags for screen readers](docs/accessibility.md). `createPdf({ tagged: true })` makes documents that
