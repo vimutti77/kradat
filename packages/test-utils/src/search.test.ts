@@ -2,7 +2,8 @@
 
 import { describe, expect, it } from "bun:test";
 
-import { find, type Section, sectionsOf } from "../../../scripts/site/search.ts";
+import { find, type Section } from "../../../scripts/site/search.ts";
+import { sectionsOf } from "../../../scripts/site/sections.ts";
 
 const section = (title: string, text = "", page = "Drawing"): Section => ({
   path: `${title}.html`,
@@ -17,33 +18,33 @@ const show = (marked: Array<{ text: string; isFound: boolean }>) =>
   marked.map(({ text, isFound }) => (isFound ? `[${text}]` : text)).join("");
 
 describe("sectionsOf", () => {
-  const place = { path: "a.html", page: "Guides › A", title: "A" };
+  const place = { path: "a.html", page: "Guides › A" };
+  const textOf = (html: string) => sectionsOf(html, place).map(({ text }) => text);
 
   it("goes from one heading to the next", () => {
     const html =
-      '<h1>A</h1>\n<p>One</p><p>two</p>\n<h2 id="b"><a href="#b">B</a></h2><pre>c</pre><h3 id="d">D</h3>';
+      '<h1 id="all"><a href="#all">All of A</a></h1>\n<p>One</p><p>two</p>\n' +
+      '<h2 id="b"><a href="#b"><code>b</code>()</a></h2><pre>c</pre><h3 id="d">D</h3>';
 
     expect(sectionsOf(html, place)).toEqual([
-      { ...place, text: "One two" },
-      { ...place, path: "a.html#b", title: "B", text: "c" },
+      { ...place, title: "All of A", text: "One two" },
+      { ...place, path: "a.html#b", title: "b()", text: "c" },
       { ...place, path: "a.html#d", title: "D", text: "" },
     ]);
   });
 
-  it("keeps words together, and has the signs that people see", () => {
-    const html =
-      "<p><code>drawText</code>() &amp;lt; &lt;<b>b</b>old&gt; &quot;x&quot;<!-- no --></p>";
-
-    expect(sectionsOf(html, place)[0].text).toBe('drawText() &lt; <bold> "x"');
+  it("keeps words together", () => {
+    expect(textOf("<p><code>draw</code>Text() &lt;<b>b</b>old&gt;</p>")).toEqual([
+      "drawText() <bold>",
+    ]);
   });
-});
 
-describe("texts of sections", () => {
-  it("have no tag that was not there before", () => {
-    // In two steps, what is around the first tag became the second one
-    const [{ text }] = sectionsOf("<p>1</p> <<b>iframe 2", { path: "", page: "", title: "" });
+  it("has nothing of a tag or a comment", () => {
+    expect(textOf('<p>1 <img alt="a > b"> 2</p><!-- c > d --><p>3</p>')).toEqual(["1 2 3"]);
+  });
 
-    expect(text).not.toContain("<iframe");
+  it("has all signs as people see them", () => {
+    expect(textOf("<p>a&nbsp;b &copy; &#8230; &quot; &amp;lt;</p>")).toEqual(['a b © … " &lt;']);
   });
 });
 

@@ -14,7 +14,7 @@ import { examplesOf } from "./examples/program.ts";
 import { pdfjs, resultOf } from "./examples/results.ts";
 import { highlight } from "./highlight.ts";
 import { Reference, referencePages } from "./reference.ts";
-import { sectionsOf } from "./search.ts";
+import { sectionsOf } from "./sections.ts";
 
 const root = join(import.meta.dir, "../..");
 const output = join(root, "output/site");
@@ -555,11 +555,7 @@ async function buildPageScript(): Promise<{
   const script = join(import.meta.dir, "page.ts");
   const sections = JSON.stringify(
     pages.flatMap(({ source, path, name, group }) =>
-      sectionsOf(contents.get(source)!.html, {
-        path,
-        page: group ? `${group} › ${name}` : name,
-        title: name,
-      }),
+      sectionsOf(contents.get(source)!.html, { path, page: group ? `${group} › ${name}` : name }),
     ),
   );
   const list = `search-${Bun.hash(sections).toString(36)}.json`;

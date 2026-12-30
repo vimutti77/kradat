@@ -1,4 +1,4 @@
-/** Finds words in the documentation. `build.ts` makes the list to search, and `page.ts` searches it in the browser. */
+/** Finds words in the documentation. `sections.ts` makes the list to search, and `page.ts` searches it in the browser. */
 
 export interface Section {
   /** The address on the site, with the heading */
@@ -22,44 +22,6 @@ export interface Found {
 /** How many letters of a text people see, and how many of them are before the word */
 const EXCERPT = 150;
 const BEFORE = 50;
-
-/** The parts of a page, from one heading to the next. */
-export function sectionsOf(html: string, { path, page, title }: Omit<Section, "text">): Section[] {
-  const [start, ...parts] = html.split(/(?=<h[2-4] id=")/);
-
-  return [
-    // The heading of the whole page is the name of this part already
-    { path, page, title, text: textOf(start.replace(/<h1>[^]*?<\/h1>/, "")) },
-    ...parts.map(part => {
-      const [heading, id] = /^<h\d id="([^"]+)">[^]*?<\/h\d>/.exec(part)!;
-
-      return {
-        path: `${path}#${id}`,
-        page,
-        title: textOf(heading),
-        text: textOf(part.slice(heading.length)),
-      };
-    }),
-  ];
-}
-
-const IN_WORDS = new Set(["a", "b", "code", "em", "i", "span", "strong"]);
-
-function textOf(html: string): string {
-  return (
-    html
-      // All at once, so that what is left never becomes another tag. Some can be in the middle of a word
-      .replace(/<\/?([a-z]*)[^>]*>/g, (_, name: string) => (IN_WORDS.has(name) ? "" : " "))
-      .replaceAll("&lt;", "<")
-      .replaceAll("&gt;", ">")
-      .replaceAll("&quot;", '"')
-      .replaceAll("&#39;", "'")
-      .replaceAll("&#x27;", "'")
-      .replaceAll("&amp;", "&")
-      .replace(/\s+/g, " ")
-      .trim()
-  );
-}
 
 /** The parts of the pages that have all words of a query, with the best ones first. */
 export function find(sections: Section[], query: string, limit: number): Found[] {

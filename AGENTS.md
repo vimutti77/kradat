@@ -132,7 +132,8 @@ Limits that a format has, or that only stop damaged files from going on forever,
 
 ## Rules
 
-- As few dependencies as possible. Ask before adding one.
+- The packages on npm have as few dependencies as possible. For `devDependencies`, a library can be better than code of
+  our own. Ask before adding one, for both.
 - Every bug gets a test that fails without the fix. Say in a comment what went wrong, if the
   test does not show it.
 - Tests import from `bun:test`. On Node.js, `scripts/test-expect.ts` stands in for it, so a
