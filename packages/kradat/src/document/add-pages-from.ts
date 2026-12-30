@@ -259,13 +259,10 @@ function copyAll(
     copier.assign(page.ref, ref);
   }
 
-  for (const { page, dict } of copies) {
-    copyPage(page, dict, copier);
-  }
-
   const pageCopies = copies.map(({ page, dict, ref }, i) => ({
     ...{ from: page.dict, dict, ref },
     number: numbers[i],
+    copyRest: () => copyRest(page, dict, copier),
   }));
   const { renamed: renamedFields, uncalculated } = copyAnnotations(
     pageCopies,
@@ -336,7 +333,7 @@ function copyAll(
   };
 }
 
-function copyPage(page: PdfPage, dict: PdfDict, copier: ObjectCopier): void {
+function copyRest(page: PdfPage, dict: PdfDict, copier: ObjectCopier): void {
   const inherited = page.entry.inherited.entries().filter(([key]) => !page.dict.has(key));
 
   for (const [key, value] of [...page.dict.entries(), ...inherited]) {

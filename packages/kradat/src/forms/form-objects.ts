@@ -39,8 +39,8 @@ export const dictsIn = (values: readonly PdfValue[] | undefined): PdfDict[] =>
 
 export class FormObjects {
   private places: Map<PdfDict, PdfPage> | undefined;
-  /** Those that are on several pages, which only damaged files have */
-  private shared = new Set<PdfDict>();
+  /** The other pages of those that are on several ones, which only damaged files have */
+  private shared = new Map<PdfDict, Set<PdfPage>>();
   /** The fields below others, and those at the top, by the part of the name that is their own */
   private readonly below = new Map<PdfDict, Named>();
 
@@ -170,7 +170,14 @@ export class FormObjects {
     const widgets = dictsIn(page.dict.array("Annots"));
 
     return new Set(
-      widgets.filter(widget => this.pageOf(widget) === page && !this.shared.has(widget)),
+      widgets.filter(
+        widget =>
+          this.pageOf(widget) === page &&
+          // Some of them can have been removed since then
+          ![...(this.shared.get(widget) ?? [])].some(
+            other => other !== page && this.isOn(other, widget),
+          ),
+      ),
     );
   }
 
@@ -203,13 +210,15 @@ export class FormObjects {
   private widgetPages(): Map<PdfDict, PdfPage> {
     if (!this.places) {
       this.places = new Map();
-      this.shared = new Set();
+      this.shared = new Map();
 
       for (const page of this.context.list.pages) {
         for (const dict of dictsIn(page.dict.array("Annots"))) {
           if (dict.name("Subtype") === "Widget") {
-            if ((this.places.get(dict) ?? page) !== page) {
-              this.shared.add(dict);
+            const before = this.places.get(dict);
+
+            if (before && before !== page) {
+              this.shared.set(dict, (this.shared.get(dict) ?? new Set()).add(before));
             }
 
             this.places.set(dict, page);

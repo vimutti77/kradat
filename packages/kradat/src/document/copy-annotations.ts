@@ -27,6 +27,8 @@ export interface PageCopy {
   from: PdfDict;
   dict: PdfDict;
   ref: PdfRef;
+  /** Copies everything but the annotations. What happens when the page opens can refer to those, so they come first */
+  copyRest: () => void;
 }
 
 export interface Renamed {
@@ -143,6 +145,10 @@ class AnnotationCopier {
       });
 
       page.dict.set("Annots", list.length > 0 ? list : undefined);
+    }
+
+    for (const page of pages) {
+      page.copyRest();
     }
 
     const onPages = nodesAt(lookup, [...this.annotations.keys()]);

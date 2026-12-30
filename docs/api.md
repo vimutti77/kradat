@@ -66,7 +66,8 @@ k.updateInfo(pdf, { title: "Water bill", author: null });
 - `null` takes something away, where that can be: the document above has no `author` anymore. An empty text is a text, and
   `false` is only for what is on or off
 - What you read can be written back, and then nothing changes. `undefined` leaves a value as it is, so to put an old one back that
-  may not have been there, write `title: before ?? null`. The date of a document has no milliseconds in the file
+  may not have been there, write `title: before ?? null`. A link to another PDF file has no `target` to put back, so there is a warning if
+  you replace it. The date of a document has no milliseconds in the file
 - You can give what you read from another object, such as `updateInfo(copy, pdf.info)`. What that one does not have stays as it is
 - During development, a wrong value is an error, and nothing is changed. In production, it is
   [reported](documents.md#what-is-no-reason-to-stop), and everything else is changed. A wrong `value` of a field is always
@@ -148,7 +149,9 @@ A `size` is `a0` to `a6`, `b4`, `b5`, `letter`, `legal`, `tabloid`, or `{ width,
 | `getXmpProperties(pdf, namespace)`     | The properties of a standard such as [Factur-X](pdf-a.md#invoices-for-people-and-computers)                                     |
 | `updateXmpProperties(pdf, properties)` | Change them: `namespace`, `prefix`, `description`, `values`. Those that are not in the `values` stay, and `null` takes one away |
 
-The value of a property is a text, or a list of texts, such as `creator` of the namespace `http://purl.org/dc/elements/1.1/`.
+The value of a property is a text, or a list of texts. The namespaces that every file can have are only for reading here, such as
+`http://purl.org/dc/elements/1.1/` with all authors as its `creator`: `updateInfo()` and `setTargetStandards()` change those.
+`pdf.info.author` is one text also for several authors, because PDF files have one, and PDF/A asks for it.
 If it has a text for each language, it is that of the default one. Properties with parts of their own, such as the history
 that design programs write, are left out, and there is a warning.
 
@@ -558,6 +561,9 @@ What a caller can cause is a `PdfError`. Its `code` tells the cases apart. All d
 | `foreign-object` | Something belongs to another document, or to another page     |
 | `too-large`      | Something is larger than allowed, such as unpacked data       |
 | `network`        | A server did not answer as it should                          |
+
+A new version can have more codes, and more kinds of other things that functions give, such as the `problems` of a signature. If you
+`switch` over them, have a `default`.
 
 A `missing-glyph` has the letters as its `text`, and so has an `unsupported` for letters that need a plugin. These two,
 `standard`, `tags`, links in comments, most wrong values, and all errors of `saveImage()` are

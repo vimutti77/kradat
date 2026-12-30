@@ -101,9 +101,28 @@ export function prepareTarget(
   const place = usable.url === undefined ? writePlace(usable, context) : undefined;
 
   return dict => {
+    warnOfLostAction(dict, context);
     dict.set("A", action);
     dict.set("Dest", place);
   };
+}
+
+/** Let something lead to nowhere. */
+export function removeTarget(dict: PdfDict, context: Context): void {
+  warnOfLostAction(dict, context);
+  dict.delete("A");
+  dict.delete("Dest");
+}
+
+/** Whoever reads the target first, to put it back later, gets nothing for what only the file can say. */
+function warnOfLostAction(dict: PdfDict, context: Context): void {
+  const type = dict.dict("A")?.name("S");
+
+  if (type !== undefined && type !== "URI" && type !== "GoTo") {
+    const message = `A link or a bookmark had the action "${type}", which is no "target" and cannot be put back that way`;
+
+    context.warn(new PdfError("unsupported", message), [message], ". It is gone now");
+  }
 }
 
 /** A target that is there. Undefined for others. */

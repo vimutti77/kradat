@@ -1,4 +1,10 @@
-import { type LinkTarget, pageLedTo, prepareTarget, targetIn } from "../annotations/target";
+import {
+  type LinkTarget,
+  pageLedTo,
+  prepareTarget,
+  removeTarget,
+  targetIn,
+} from "../annotations/target";
 import { type Color, colorFrom, colorOf, componentsOf, toRgb } from "../graphics/color";
 import { PdfError, reportValue } from "../syntax/errors";
 import { type ChangeKind, changesOf, madeOf, optionsOf, textFrom } from "../syntax/options";
@@ -168,7 +174,7 @@ export function updateBookmark(bookmark: PdfBookmark, changes: BookmarkChanges):
   const steps = [
     ...(title === undefined ? [] : [() => dict.set("Title", PdfString.ofText(title))]),
     ...(setTarget ? [() => setTarget(dict)] : []),
-    ...(target === null ? [() => ["A", "Dest"].forEach(key => dict.delete(key))] : []),
+    ...(target === null ? [() => removeTarget(dict, context)] : []),
     ...(rgb || color === null ? [() => dict.set("C", rgb)] : []),
     ...(bold === undefined ? [] : [() => setStyle(dict, BOLD, bold)]),
     ...(italic === undefined ? [] : [() => setStyle(dict, ITALIC, italic)]),
@@ -185,11 +191,8 @@ const setStyle = (dict: PdfDict, style: number, value: boolean) =>
   dict.set("F", ((dict.number("F") ?? 0) & ~style) | (value ? style : 0) || undefined);
 
 function setOpen(bookmark: PdfBookmark, value: boolean): void {
-  const { children, dict, open } = bookmark;
-  // Not all files say it, and then viewers show those below
-  const count =
-    dict.number("Count") ||
-    children.reduce((sum, child) => sum + 1 + Math.max(0, child.dict.number("Count") ?? 0), 0);
+  const { dict, open } = bookmark;
+  const count = dict.number("Count") || countBelow(levelOf(bookmark));
 
   bookmark.opensLater = value;
 
@@ -242,6 +245,11 @@ export function removeBookmark(pdf: PdfDocument, bookmark: PdfBookmark): void {
 
   (previous ?? parent.dict).set(previous ? "Next" : "First", next && objects.refOf(next));
   (next ?? parent.dict).set(next ? "Prev" : "Last", previous && objects.refOf(previous));
+
+  if (next) {
+    remember(next, previous);
+  }
+
   changeCount(parent, -1 - Math.max(0, dict.number("Count") ?? 0));
 }
 
@@ -408,6 +416,15 @@ function bookmarkOf(level: Level, item: PdfDict, opensLater?: boolean): PdfBookm
 /** What comes in front of bookmarks that do not say it. Files can have thousands of them, which are changed one by one */
 const inFront = new WeakMap<PdfDict, PdfDict>();
 
+/** Has to be called for each bookmark that gets another one in front of it, or none */
+function remember(item: PdfDict, previous: PdfDict | undefined): void {
+  if (previous) {
+    inFront.set(item, previous);
+  } else {
+    inFront.delete(item);
+  }
+}
+
 /**
  * What comes in front of a bookmark in its list. Undefined if it is not there, such as after it was
  * removed: what it says about others is then no longer so.
@@ -424,12 +441,7 @@ function placeOf(item: PdfDict, list: PdfDict): { previous: PdfDict | undefined 
   let previous: PdfDict | undefined;
 
   for (let other = list.dict("First"); other && !found.has(other); other = other.dict("Next")) {
-    if (previous) {
-      inFront.set(other, previous);
-    } else {
-      inFront.delete(other);
-    }
-
+    remember(other, previous);
     found.add(other);
     previous = other;
   }
@@ -437,12 +449,17 @@ function placeOf(item: PdfDict, list: PdfDict): { previous: PdfDict | undefined 
   return found.has(item) ? { previous: inFront.get(item) } : undefined;
 }
 
-/** Keep the number of bookmarks that can be seen, here and above (Table 152). */
+/** How many bookmarks can be seen here. Not all files say it, and then viewers show those below. */
+const countBelow = (level: Level): number =>
+  childrenOf(level).reduce((sum, { dict }) => sum + 1 + Math.max(0, dict.number("Count") ?? 0), 0);
+
+/** Keep the number of bookmarks that can be seen, here and above (Table 152), after one was added or removed. */
 function changeCount(level: Level, change: number): void {
   const { dict, bookmark } = level;
   const open = bookmark?.open ?? true;
-  // Not all files have a number, or the right one
-  const count = Math.max(0, Math.abs(dict.number("Count") ?? 0) + change);
+  const before = dict.number("Count");
+  // Not all files have the right one
+  const count = before ? Math.max(0, Math.abs(before) + change) : countBelow(level);
 
   // Negative if this one is closed: then nothing changes above
   dict.set("Count", (open ? count : -count) || undefined);
@@ -483,7 +500,10 @@ export class PdfBookmark {
     return this.dict.text("Title") ?? "";
   }
 
-  /** Where it leads to: a `page` with the rest of a place, or a `url`. Undefined if that is nowhere. */
+  /**
+   * Where it leads to: a `page` with the rest of a place, or a `url`. Undefined if that is nowhere, or something else, such as
+   * another PDF file, which is in `dict`.
+   */
   get target(): Readonly<LinkTarget> | undefined {
     return targetIn(this.dict, this.context);
   }

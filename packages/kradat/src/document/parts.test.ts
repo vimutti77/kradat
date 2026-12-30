@@ -648,7 +648,7 @@ describe("bookmarks", () => {
 
     for (const [count, before, after] of [
       ["/Count 3", 1, 3],
-      ["", undefined, 2],
+      ["", 1, 3],
     ] as const) {
       const pdf = outline(count);
       const [bookmark] = getBookmarks(pdf);
@@ -662,6 +662,108 @@ describe("bookmarks", () => {
       expect(getBookmarks(reload(pdf))[0].open).toBe(false);
       updateBookmark(bookmark, { open: true });
       expect([bookmark.dict.number("Count"), countOf()]).toEqual([2, after]);
+    }
+  });
+
+  /** Four of them, and the file does not say what is in front of each */
+  const withoutPrevious = (): PdfDocument =>
+    loadPdf(
+      makePdf({
+        objects: {
+          ...ONE_PAGE,
+          1: "<</Pages 2 0 R/Outlines 4 0 R>>",
+          4: "<</First 5 0 R/Last 8 0 R>>",
+          5: "<</Title(a)/Parent 4 0 R/Next 6 0 R>>",
+          6: "<</Title(b)/Parent 4 0 R/Next 7 0 R>>",
+          7: "<</Title(c)/Parent 4 0 R/Next 8 0 R>>",
+          8: "<</Title(d)/Parent 4 0 R>>",
+        },
+      }),
+    );
+
+  // A new one was the only one that counted, so that viewers showed too few of them
+  it("are counted when one is added or removed in a file that does not say how many there are", () => {
+    const pdf = withoutPrevious();
+    const [a, b] = getBookmarks(pdf);
+    const countOf = () => pdf.catalog.dict("Outlines")!.number("Count");
+
+    addBookmark(pdf, "new");
+    expect(countOf()).toBe(5);
+    addBookmark(a, "one");
+    addBookmark(a, "two");
+    expect([a.dict.number("Count"), countOf()]).toEqual([2, 7]);
+    removeBookmark(pdf, a);
+    removeBookmark(pdf, b);
+    expect(countOf()).toBe(3);
+  });
+
+  // What was remembered about the next one still led to the one that was gone. The others stayed, or a new one was lost
+  it("can be removed one by one in any order, and get others in front of them", () => {
+    const orders = (left: readonly number[]): number[][] =>
+      left.length === 0
+        ? [[]]
+        : left.flatMap(i => orders(left.filter(j => j !== i)).map(rest => [i, ...rest]));
+
+    for (const make of [
+      withoutPrevious,
+      () => {
+        const pdf = createPdf();
+
+        addPage(pdf);
+        ["a", "b", "c", "d"].forEach(title => addBookmark(pdf, title));
+
+        return pdf;
+      },
+    ]) {
+      for (const order of orders([0, 1, 2, 3])) {
+        for (const isAdded of [false, true]) {
+          const pdf = make();
+          const all = getBookmarks(pdf);
+
+          removeBookmark(pdf, all[order[0]]);
+          // Nothing happens with one that is gone
+          removeBookmark(pdf, all[order[0]]);
+          removeBookmark(pdf, all[order[1]]);
+
+          const left = all.filter((_, i) => i === order[2] || i === order[3]);
+
+          if (isAdded) {
+            left.unshift(addBookmark(pdf, "new", { before: left[0] }));
+          }
+
+          const names = titles(left);
+
+          expect(titles(getBookmarks(pdf))).toBe(names);
+          expect(titles(getBookmarks(reload(pdf)))).toBe(names);
+          left.forEach(bookmark => removeBookmark(pdf, bookmark));
+          expect(getBookmarks(pdf)).toEqual([]);
+          expect(getBookmarks(reload(pdf))).toEqual([]);
+        }
+      }
+    }
+  });
+
+  it("say when something is gone that a target cannot say", () => {
+    const told: string[] = [];
+    const pdf = createPdf({ onWarning: ({ message }) => told.push(message) });
+
+    addPage(pdf);
+
+    for (const target of [null, { url: "https://example.com" }]) {
+      const bookmark = addBookmark(pdf, "Annex");
+
+      bookmark.dict.set(
+        "A",
+        new PdfDict({ S: PdfName.of("GoToR"), F: PdfString.ofText("annex.pdf"), D: [0] }),
+      );
+      expect(bookmark.target).toBe(undefined);
+      updateBookmark(bookmark, { title: "The annex" });
+      expect(told).toEqual([]);
+      updateBookmark(bookmark, { target });
+      expect(told.splice(0).join()).toContain('"GoToR"');
+      expect(bookmark.target).toEqual(target ?? undefined);
+      updateBookmark(bookmark, { target: null });
+      expect(told).toEqual([]);
     }
   });
 

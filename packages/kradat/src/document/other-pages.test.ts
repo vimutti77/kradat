@@ -14,6 +14,7 @@ import { createPdf } from "./create";
 import type { PdfDocument } from "./document";
 import { loadPdf } from "./load";
 import { extractPages } from "./merge";
+import type { PdfPage } from "./page";
 import { addPage, movePage, removePage } from "./pages";
 import { savePdf } from "./save";
 
@@ -44,6 +45,9 @@ const withPages = ({ catalog = "", pages, objects = {} }: Parts): Uint8Array =>
       ...objects,
     },
   });
+
+const getAnnotationDicts = ({ dict }: PdfPage): PdfDict[] =>
+  dict.array("Annots")!.map(item => deref(item) as PdfDict);
 
 const textIn = (pdf: PdfDocument): string =>
   new TextDecoder("latin1").decode(savePdf(pdf, { objectStreams: false }));
@@ -151,6 +155,83 @@ describe("what is on a page that is not taken", () => {
 
     removePage(pdf, pdf.pages[1]);
     expect(getAnnotations(loadPdf(savePdf(pdf)).pages[0]).map(a => a.contents)).toEqual(["SECRET"]);
+  });
+
+  // It counted as one that is on several pages also when the others were gone, and stayed in the file with its value
+  it("does not stay when the last of its pages is removed", () => {
+    for (const order of [
+      [0, 1, 2],
+      [0, 2, 1],
+      [1, 0, 2],
+      [1, 2, 0],
+      [2, 0, 1],
+      [2, 1, 0],
+    ]) {
+      const pdf = loadPdf(
+        withPages({
+          catalog: "/AcroForm<</Fields[20 0 R]>>",
+          pages: [...Array(3).fill("/Annots[20 0 R]"), ""],
+          objects: { 20: `<<${WIDGET}/FT/Tx/T(salary)/V(SECRET)>>` },
+        }),
+      );
+      const pages = [...pdf.pages];
+
+      for (const [i, number] of order.entries()) {
+        expect(getFormValues(pdf)).toEqual({ salary: "SECRET" });
+        removePage(pdf, pages[number]);
+        expect(textIn(pdf).includes("SECRET")).toBe(i < 2);
+      }
+
+      expect(getFormValues(loadPdf(savePdf(pdf)))).toEqual({});
+    }
+  });
+
+  // With the name of the field, all places of it were hidden, also those that nobody wanted to hide (12.6.4.10)
+  describe("one of the places of a field that is hidden", () => {
+    const places = {
+      20: "<</FT/Tx/T(name)/V(Jane)/Kids[21 0 R 22 0 R]>>",
+      21: `<<${WIDGET}/Parent 20 0 R>>`,
+      22: `<<${WIDGET}/Parent 20 0 R>>`,
+    };
+
+    it("is left out if its page is", () => {
+      const pdf = loadPdf(
+        withPages({
+          catalog: "/AcroForm<</Fields[20 0 R 23 0 R]>>",
+          pages: ["/Annots[21 0 R 23 0 R]", "/Annots[22 0 R]"],
+          objects: { ...places, 23: button("/A<</S/Hide/T[21 0 R 22 0 R]>>") },
+        }),
+      );
+      const [copy] = loadPdf(savePdf(extractPages(pdf, [0]))).pages;
+      const [shown, hides] = getAnnotationDicts(copy);
+
+      expect(hides.dict("A")!.array("T")!.map(deref)).toEqual([shown, null]);
+    });
+
+    it("is still the same if the page hides it", () => {
+      const pdf = loadPdf(
+        withPages({
+          catalog: "/AcroForm<</Fields[20 0 R 23 0 R]>>",
+          pages: [
+            "/AA<</O<</S/Hide/T 21 0 R>>/C 25 0 R>>/Annots[21 0 R 23 0 R 24 0 R]",
+            "/Annots[22 0 R]",
+          ],
+          objects: {
+            ...places,
+            23: button("/A 25 0 R"),
+            24: `<<${ON_PAGE}/Subtype/Text/Contents(note)>>`,
+            // The page and the button share it
+            25: "<</S/Hide/T 24 0 R>>",
+          },
+        }),
+      );
+      const [copy] = loadPdf(savePdf(extractPages(pdf, [0, 1]))).pages;
+      const [place, hides, hidden] = getAnnotationDicts(copy);
+      const events = copy.dict.dict("AA")!;
+
+      expect(events.dict("O")!.get("T")).toBe(place);
+      expect([events.dict("C")!.get("T"), hides.dict("A")!.get("T")]).toEqual([hidden, hidden]);
+    });
   });
 });
 
@@ -320,6 +401,54 @@ describe("links with the number of a page", () => {
     expect(warnings).toEqual([
       "4 links lead to pages that did not come along, so that nothing happens with a click on them",
     ]);
+  });
+
+  // It led to nowhere until the document was saved, and then to a page that was added at the end
+  it("have no page before there are so many", () => {
+    const numbered = withPages({
+      pages: ["/Annots[20 0 R]", ""],
+      objects: { 20: `<<${ON_PAGE}/Subtype/Link/Dest[2/Fit]>>` },
+    });
+    const pdf = loadPdf(numbered, { onWarning: () => {} });
+
+    expect(targetsIn(pdf)).toEqual([undefined]);
+    addPage(pdf, { size: { width: 300, height: 100 } });
+    expect(targetsIn(pdf)).toEqual([300]);
+    expect(targetsIn(loadPdf(savePdf(pdf)))).toEqual([300]);
+    movePage(pdf, { page: pdf.pages[2], to: 0 });
+    expect(targetsIn(pdf)).toEqual([300]);
+    expect(targetsIn(loadPdf(savePdf(pdf)))).toEqual([300]);
+
+    // The next one is another one than the file means
+    const other = loadPdf(numbered, { onWarning: () => {} });
+
+    addPage(other, { at: 0 });
+    addPage(other);
+    expect(targetsIn(other)).toEqual([undefined]);
+    expect(targetsIn(loadPdf(savePdf(other)))).toEqual([undefined]);
+  });
+
+  // Programs that make files smaller do that. The link to the other file got a page of this one
+  it("can share the place with links to another file", () => {
+    const pdf = loadPdf(
+      withPages({
+        catalog: "/Names<</Dests<</Names[(new)23 0 R]>>>>",
+        pages: ["/Annots[20 0 R 21 0 R 22 0 R]", "", ""],
+        objects: {
+          20: `<<${ON_PAGE}/Subtype/Link/A<</S/GoTo/D 23 0 R>>>>`,
+          21: `<<${ON_PAGE}/Subtype/Link/A<</S/GoToR/F(other.pdf)/D 23 0 R>>>>`,
+          22: `<<${ON_PAGE}/Subtype/Link/Dest(new)>>`,
+          23: "[2/Fit]",
+        },
+      }),
+    );
+
+    removePage(pdf, pdf.pages[1]);
+
+    const again = loadPdf(savePdf(pdf));
+
+    expect(targetsIn(again)).toEqual([102, undefined, 102]);
+    expect(getAnnotationDicts(again.pages[0])[1].dict("A")!.array("D")![0]).toBe(2);
   });
 
   it("keeps what comes after a click, also by a name", () => {

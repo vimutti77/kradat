@@ -198,7 +198,10 @@ export class PdfAnnotation<T extends AnnotationType = AnnotationType> {
     return file?.has("EF") ? attachmentOf(file, this.page.context, undefined) : undefined;
   }
 
-  /** Where it leads to, if it is a link: a `page` with the rest of a place, or a `url`. */
+  /**
+   * Where it leads to, if it is a link: a `page` with the rest of a place, or a `url`. Undefined for something else, such as
+   * another PDF file, which is in `dict`.
+   */
   get target(): Readonly<LinkTarget> | undefined {
     return this.type === "Link" ? targetIn(this.dict, this.page.context) : undefined;
   }

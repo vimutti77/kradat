@@ -24,7 +24,7 @@ import {
 } from "./add-field";
 import { addFieldPlace } from "./field-place";
 import type { AnyField } from "./fields";
-import { getField, getTextField } from "./get-fields";
+import { getButton, getField, getTextField } from "./get-fields";
 import { updateField } from "./update-field";
 
 const BOX = { x: 10, y: 20, width: 100, height: 20 };
@@ -186,26 +186,44 @@ describe("a button with a drawing", () => {
   it("loses it with another text, or with null", () => {
     for (const [changes, text] of [
       [{ text: "Go" }, "Go"],
-      [{ stamp: null }, ""],
+      // Kradat had forgotten the text, so that nothing was on the button anymore
+      [{ stamp: null }, "Send"],
       [{ stamp: null, text: "Go" }, "Go"],
     ] as const) {
       const { pdf, button, place } = withStamp();
 
+      expect(button.text).toBe("");
+      expect(lookOf(place)).not.toContain("Tj");
       updateField(button, changes);
       expect(button.text).toBe(text);
       expect(lookOf(place)).not.toContain(" Do");
-      expect(lookOf(place).includes("Tj")).toBe(text !== "");
+      expect(lookOf(place)).toContain("Tj");
       expect(["I", "TP"].filter(key => place.dict("MK")!.has(key))).toEqual([]);
       expect(getField(loadPdf(savePdf(pdf)), "a")?.type).toBe("button");
     }
+  });
 
-    // Other programs can have both on a button
-    const { button, place } = withStamp();
+  it("shows its text again also after others, and after it was saved", () => {
+    const { pdf, button } = withStamp();
 
-    place.dict("MK")!.set("CA", PdfString.ofText("Send"));
-    updateField(button, { stamp: null });
-    expect(button.text).toBe("Send");
-    expect(lookOf(place)).toContain("Tj");
+    updateField(button, { stamp: createStamp(pdf, { width: 9, height: 9 }), color: "#f00" });
+
+    const again = getButton(loadPdf(savePdf(pdf)), "a");
+
+    expect(again.text).toBe("");
+    updateField(again, { stamp: null });
+    expect([again.text, lookOf(again.places[0].dict).includes("1 0 0 rg")]).toEqual(["Send", true]);
+  });
+
+  // Screen readers went on to say the text from before the drawing
+  it("is called like its new text", () => {
+    const { pdf, field } = newPage();
+    const button = addButton(pdf, { ...field, ...BOX }, { text: "Send", label: "Send" });
+
+    updateField(button, { stamp: createStamp(pdf, { width: 5, height: 5 }) });
+    expect(button.label).toBe("Send");
+    updateField(button, { text: "Go" });
+    expect(button.label).toBe("Go");
   });
 
   it("is the only one with it, although others had the same colors", () => {

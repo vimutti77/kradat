@@ -470,6 +470,24 @@ describe("a page", () => {
     expect(reload(pdf).pages[0].cropBox.x).toBe(300);
   });
 
+  // Only the crop box said what viewers show (14.11.2.1). So the others could not be written back
+  it("has all boxes only as far as there is paper", () => {
+    const boxes = "/TrimBox[300 300 400 400]/ArtBox[0 0 0 0]/BleedBox[-5 -5 250 50]";
+    const file = makePdf({
+      objects: {
+        ...ONE_PAGE,
+        3: `<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 100]/CropBox[10 10 90 90]${boxes}>>`,
+      },
+    });
+    const [added] = loadPdf(file).pages;
+    const { cropBox, trimBox, artBox, bleedBox } = added;
+
+    expect([trimBox, artBox]).toEqual([cropBox, cropBox]);
+    expect(bleedBox).toEqual({ x: 0, y: 0, width: 200, height: 50 });
+    updatePage(added, { trimBox, artBox, bleedBox });
+    expect([added.trimBox, added.artBox, added.bleedBox]).toEqual([trimBox, artBox, bleedBox]);
+  });
+
   // Without an entry of its own, it had the part of the pages above again
   it("shows everything without a crop box, also if there is one for several pages", () => {
     const tree = { ...TREE, 3: TREE[3].replace("/Rotate 90", "/CropBox[1 1 2 2]") };

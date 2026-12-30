@@ -3,6 +3,30 @@
 What is new in each version, for all packages. They always have the same version. Until version 1.0, the API can
 still change, and this says what you have to change then.
 
+## Unreleased
+
+### Fixed
+
+- `removeBookmark()` and `addBookmark(pdf, title, { before })` could do nothing. After one bookmark was removed twice, or in a file
+  that does not say what is in front of each bookmark, the next ones that were removed stayed, and a new one was lost. This is new
+  in 0.5.0.
+- A form field that a damaged file has on several pages is not in the file anymore when all of these pages were removed. It stayed
+  with its value.
+- A button that hides one of several places of a field hides only this one in a copy of its page, and none if the page of
+  that place is left out. In 0.5.0, it hid all of them, and before that none.
+- What happens when a page opens still finds the fields and comments of that page in a copy.
+- A button shows its text again with `stamp: null`. The text was gone, and nothing was on the button. While a drawing is shown,
+  `button.text` is `""`, as before.
+- A button with a new text has that for screen readers too, if they said the text from before a drawing.
+- Links with the number of a page that was added later lead to it at once, and not only after the document was saved. A link to
+  another file keeps its number if it shares the place with a link in this one.
+- The number of bookmarks is right after one is added to or removed from a file that does not say how many there are.
+- `bleedBox`, `trimBox` and `artBox` only go as far as the `mediaBox`, as `cropBox` does. So what was read can be written back.
+- `updateXmpProperties()` does not take the namespaces that Kradat writes itself, whatever their prefix is. The title could be another
+  one in the metadata than in the document. The error says which function changes it.
+- There is a warning if a new `target` takes the place of something that no `target` can say, such as a link to another PDF file.
+- For 0.5.0, this page said that apps that read annotations are smaller. That is only so for form fields, see below.
+
 ## 0.5.0
 
 Properties are for reading now, and functions change what they say, so that there is one way for everything before version 1.0.
@@ -109,8 +133,8 @@ they took nothing along.
   is empty then.
 - `annotation.target` is there for all annotations of `getAnnotations()`. TypeScript only knew where they lead to for what `addLink()`
   gives.
-- Apps that read annotations or form fields, but do not change them, are smaller. To load a file, read its
-  comments and save it, a browser gets 100 KB instead of 129, and with form fields 105 instead of 139 (gzip).
+- Apps that read form fields, but do not change them, are smaller. To load a file, read its fields and save it, a browser gets 107 KB
+  instead of 135 (gzip).
 - [The reference](https://vimutti77.github.io/kradat/api/) says for each name what happens without it, and what `null` does. The names of
   options lead to it.
 - `extractPages()` goes on with the `plugins`, `onError`, `onWarning`, `autoTag` and `linkStyle` of the document that the pages

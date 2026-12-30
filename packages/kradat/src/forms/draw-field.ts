@@ -23,7 +23,7 @@ import { type FieldNode, valueIn } from "./form-objects";
 import { type Frame, readFrame } from "./frame";
 import { drawButton, type MarkLook, markOfCode } from "./marks";
 import { formatNumber } from "./number-format";
-import { type PdfButton, textOn } from "./push-button";
+import { type PdfButton, textFor } from "./push-button";
 import type { PdfTextField } from "./text-field";
 import type { PdfCheckbox, PdfRadioGroup } from "./toggle-fields";
 import { drawWidget, setContent } from "./widget-look";
@@ -297,7 +297,7 @@ export function prepareText(
   return prepareDrawing(
     button,
     (frame, widget) => {
-      const shown = text ?? textOn(widget);
+      const shown = text ?? textFor(widget);
 
       // Viewers always write it in the middle. As large as possible would be a different size on every button
       return fitLine(
@@ -312,7 +312,7 @@ export function prepareText(
       widgets,
       change: () => {
         for (const widget of isAlone ? widgets : []) {
-          const shown = text ?? textOn(widget);
+          const shown = text ?? textFor(widget);
 
           setOn(widget, { CA: shown ? PdfString.ofText(shown) : undefined });
         }
@@ -324,7 +324,7 @@ export function prepareText(
 /** Set what is on a button, which is then the same in all of its states. */
 export function setOn(
   widget: PdfDict,
-  entries: { CA?: PdfString | undefined; I?: PdfValue | undefined; TP?: number },
+  entries: { CA?: PdfValue | undefined; I?: PdfValue | undefined; TP?: number },
 ): void {
   // Several can have the same one, and only this one changes
   const look = widget.dict("MK")?.clone() ?? new PdfDict();

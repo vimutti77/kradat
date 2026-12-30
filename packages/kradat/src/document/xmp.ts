@@ -74,8 +74,11 @@ function scopeOf({ attributes }: XmlElement, outer: Scope): Scope {
   return scope;
 }
 
-export const isKnownPrefix = (prefix: string): boolean =>
-  prefix in NAMESPACES || ["rdf", "x", "xml", "xmlns"].includes(prefix);
+/** Whether Kradat writes these properties itself, so that nobody else should. Another prefix makes no difference */
+export const isOurs = ({ prefix, namespace }: PropertySet): boolean =>
+  prefix in NAMESPACES ||
+  ["rdf", "x", "xml", "xmlns"].includes(prefix) ||
+  [RDF, ...Object.values(NAMESPACES)].includes(namespace);
 
 const namespaceOf = (prefix: string): string => (prefix === "rdf" ? RDF : NAMESPACES[prefix]);
 

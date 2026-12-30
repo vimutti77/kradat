@@ -29,7 +29,9 @@ function leftOut(dict: PdfDict): PdfValue | undefined {
     dict.has("FT") ||
     (kind === undefined && dict.has("T") && (dict.has("Kids") || dict.has("Parent")))
   ) {
-    return PdfString.ofText(nameOf(chainOf(dict)));
+    // One of the places of a field has no name of its own. With that of the field, a button that hides it would hide all
+    // others too (12.6.4.10)
+    return dict.has("T") ? PdfString.ofText(nameOf(chainOf(dict))) : null;
   }
 
   // Comments can refer to the one that they answer. The window of one is not in all files on the page

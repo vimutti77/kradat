@@ -433,10 +433,30 @@ describe("info", () => {
 
     expect(() => updateXmpProperties(pdf, { ...properties, prefix: "a b" })).toThrow("a b");
     expect(() => updateXmpProperties(pdf, { ...properties, values: { "<a>": "" } })).toThrow("<a>");
-    expect(() => updateXmpProperties(pdf, { ...properties, prefix: "dc" })).toThrow(
-      "dc belongs to",
-    );
+    expect(() => updateXmpProperties(pdf, { ...properties, prefix: "dc" })).toThrow("updateInfo()");
     expect(() => updateXmpProperties(pdf, { ...properties, namespace: "" })).toThrow("a namespace");
+  });
+
+  // With another prefix, the title was another one in the metadata than in the document
+  it("does not take properties that Kradat writes itself, whatever their prefix is", () => {
+    const pdf = createPdf();
+
+    updateInfo(pdf, { title: "One" });
+
+    for (const namespace of [
+      "http://purl.org/dc/elements/1.1/",
+      "http://ns.adobe.com/pdf/1.3/",
+      "http://www.aiim.org/pdfa/ns/id/",
+    ]) {
+      expect(() =>
+        updateXmpProperties(pdf, {
+          ...{ namespace, prefix: "dublin", description: "" },
+          values: { title: "Two" },
+        }),
+      ).toThrow("updateInfo()");
+    }
+
+    expect(loadPdf(savePdf(pdf)).info.title).toBe("One");
   });
 
   it("survives metadata that is not XML", () => {

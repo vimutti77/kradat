@@ -122,17 +122,24 @@ export class PdfPage extends Canvas {
 
   /** What to print, with a margin for cutting. */
   get bleedBox(): Readonly<Box> {
-    return boxFromArray(this.dict.numbers("BleedBox")) ?? this.cropBox;
+    return this.boxOnSheet("BleedBox");
   }
 
   /** The size after cutting. */
   get trimBox(): Readonly<Box> {
-    return boxFromArray(this.dict.numbers("TrimBox")) ?? this.cropBox;
+    return this.boxOnSheet("TrimBox");
   }
 
   /** The part with content that matters. */
   get artBox(): Readonly<Box> {
-    return boxFromArray(this.dict.numbers("ArtBox")) ?? this.cropBox;
+    return this.boxOnSheet("ArtBox");
+  }
+
+  /** What is beside the sheet does not count (14.11.2.1) */
+  private boxOnSheet(key: string): Readonly<Box> {
+    const box = boxFromArray(this.dict.numbers(key));
+
+    return (box && intersect(box, this.mediaBox)) ?? this.cropBox;
   }
 
   /** Turns positions on the page into the coordinates of the PDF file. */
