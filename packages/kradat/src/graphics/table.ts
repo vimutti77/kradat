@@ -260,10 +260,11 @@ export function drawTable(
 }
 
 /** The tag for a table. Undefined for decoration, and where nothing has tags. */
-function tagForTable(canvas: Canvas, tag?: Tag): PdfTag | undefined {
+function tagForTable(canvas: Canvas, given?: Tag): PdfTag | undefined {
   const { context, current, group } = canvas;
   const { tags, autoTag } = context;
   const above = group ? group.tag : tags?.root;
+  const tag = tags?.known(given);
 
   if (tag === undefined && !autoTag && above === tags?.root) {
     return undefined;

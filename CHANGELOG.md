@@ -97,6 +97,10 @@ still change, and this says what you have to change then.
 - **To change:** `getAttachment()` and `removeAttachment()` take the `name` that the attachment has. Some programs keep
   files under another one, so that Kradat did not find them, or `addAttachment()` replaced a file with another name.
   Attachments that get a new name because two merged documents have the same one now show it in viewers, too.
+- **To change:** in documents with tags, a picture without `alt` is no longer decoration, because nobody noticed if
+  somebody forgot it. It is a picture without words now, which `verifyStandards()` does not accept for PDF/UA and
+  `PDF/A-3a`. For decoration, write `alt: ""` or `tag: "Artifact"`, also for a watermark that is a stamp. A tag that does
+  not exist, such as `H7`, is a warning in production, and no longer an error.
 - New: [PDF/A](docs/pdf-a.md), for documents that are kept for years, and for invoices with XML such as Factur-X. The
   new package `@kradat/standards` makes them with `verifyStandards(pdf, ["PDF/A-3u"])`, and says what is not allowed.
   `PDF/A-2b` and `PDF/A-3b` are for files where nobody knows the letters, such as scans.

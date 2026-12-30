@@ -277,8 +277,10 @@ describe("drawSvg", () => {
     // Not a picture with a paragraph next to it
     expect(tagsOf({ alt: "The total" })).toEqual(["Figure The total 2"]);
     expect(tagsOf({ tag: "Div" })).toEqual(["Div undefined 1"]);
-    // Without words, it is decoration
-    expect(tagsOf({})).toEqual([]);
+    expect(tagsOf({ alt: "" })).toEqual([]);
+    expect(tagsOf({ tag: "Artifact" })).toEqual([]);
+    // It was decoration, as if nobody could have forgotten the words
+    expect(tagsOf({})).toEqual(["Figure undefined 2"]);
   });
 
   it("draws in groups and on stamps", () => {

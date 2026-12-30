@@ -317,9 +317,9 @@ try {
 ### What is no reason to stop
 
 Kradat can go on without some things: [letters that no font has](drawing.md#letters-that-are-missing), what
-[standards](#documents-that-follow-standards) do not allow, [tags](accessibility.md#the-tags) in the wrong place,
-[images](reading-text.md#images) that it cannot read, [links](annotations.md#add-links) in comments, and wrong values for
-[what you draw](drawing.md), pages, comments, form fields and attachments. That should show up while you develop, and not
+[standards](#documents-that-follow-standards) do not allow, [tags](accessibility.md#the-tags) that do not exist or are in
+the wrong place, [images](reading-text.md#images) that it cannot read, [links](annotations.md#add-links) in comments, and
+wrong values for [what you draw](drawing.md), pages, comments, form fields and attachments. That should show up while you develop, and not
 stop your program later. So it depends on `NODE_ENV` what happens:
 
 - With `development` or `test`, they are an error.

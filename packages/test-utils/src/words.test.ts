@@ -16,6 +16,7 @@ import {
   addPage,
   addPolyLineAnnotation,
   addRadioGroup,
+  addTag,
   addTextField,
   createPdf,
   drawGroup,
@@ -63,6 +64,9 @@ const LINK = [{ text: "a", link: { url: "https://example.com" } }];
 const SIGNED = readFileSync("packages/sign/fixtures/sha1.pdf");
 
 type Try = (page: PdfPage, pdf: PdfDocument, word: never) => unknown;
+
+/** The page of a document in which tags are looked at */
+const taggedPage = (): PdfPage => addPage(createPdf({ tagged: true }));
 
 /** Production goes on without them */
 const GOES_ON: Record<string, Try | Record<string, Try>> = {
@@ -162,6 +166,22 @@ const GOES_ON: Record<string, Try | Record<string, Try>> = {
       { svg: "<svg width='9' height='9'><text>a</text></svg>", ...AT },
       { ...SIZE, font },
     ),
+  "DrawTableOptions.tag": (_, _pdf, tag) =>
+    drawTable(taggedPage(), { rows: [["a"]], ...AT }, { ...SIZE, tag }),
+  "TableCell.tag": (_, _pdf, tag) =>
+    drawTable(taggedPage(), { rows: [[{ text: "a", tag }]], ...AT }, SIZE),
+  "TableColumn.tag": (_, _pdf, tag) =>
+    drawTable(taggedPage(), { rows: [["a"]], ...AT }, { ...SIZE, columns: [{ tag }] }),
+  "TagDetails.name": (_, _pdf, name) =>
+    drawText(taggedPage(), { text: "a", ...AT }, { tag: { name } }),
+  "TagDetails.numbering": (_, _pdf, numbering) =>
+    drawGroup(taggedPage(), { tag: { name: "L", numbering } }, () => {}),
+  "TagDetails.scope": (_, _pdf, scope) => {
+    const table = addTag(createPdf({ tagged: true }).tags, "Table");
+
+    addTag(addTag(table, "TR"), { name: "TH", scope });
+  },
+  "TaggedOptions.tag": (_, _pdf, tag) => drawText(taggedPage(), { text: "a", ...AT }, { tag }),
   "TextOptions.align": (page, _, align) =>
     drawText(page, { text: "a b", ...AT }, { ...SIZE, align }),
   "TextOptions.direction": (page, _, direction) =>
@@ -217,11 +237,7 @@ const RESULTS = [
 ];
 
 /** They stop production or say nothing, which has to change as well */
-const OPEN = [
-  ...["TableCell.tag", "TableColumn.tag", "DrawTableOptions.lines"],
-  ...["DrawTableOptions.tag", "TagDetails.name", "TagDetails.numbering", "TagDetails.scope"],
-  "TaggedOptions.tag",
-];
+const OPEN = ["DrawTableOptions.lines"];
 
 /** The file that a call makes, without what differs each time */
 function fileOf(use: Try, word: string | undefined): string {

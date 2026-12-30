@@ -212,6 +212,7 @@ function samples(): Record<string, unknown> {
     font: loadFont(fontFile),
     japaneseFont: loadFont(fontFile),
     logo,
+    flowers: logo,
     // What a server gets from a button in a form
     request: { arrayBuffer: async () => sentForm.buffer },
     longText: "ค่าน้ำ and more ".repeat(100),
