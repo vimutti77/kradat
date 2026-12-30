@@ -15,11 +15,7 @@ import { loadPdf } from "kradat";
 const signer = await readP12(p12File, "password");
 const pdf = loadPdf(file);
 
-const bytes = await sign(pdf, {
-  signer,
-  reason: "Approved",
-  location: "Bangkok",
-});
+const bytes = await sign(pdf, signer, { reason: "Approved", location: "Bangkok" });
 ```
 
 `sign()` gives you the signed file, so you do not need `savePdf()`. If the password is wrong, you get an
@@ -34,19 +30,18 @@ it on the page too, add a field, draw what you like for it, and sign in this fie
 const signer = await readP12(p12File, "password");
 const date = new Date();
 const size = { width: 200, height: 50 };
-const field = addSignatureField(pdf, "manager", { page, x: 40, y: 700, ...size });
+const field = addSignatureField(pdf, { name: "manager", page }, { x: 40, y: 700, ...size });
 const look = createStamp(pdf, size);
 
-drawText(look, `${signer.certificates[0].name}\n${date.toLocaleDateString()}`, {
-  x: 60,
-  y: 8,
-  font,
-  size: 12,
-});
-drawImage(look, logo, { x: 0, y: 0, height: 50 });
+drawText(
+  look,
+  { text: `${signer.certificates[0].name}\n${date.toLocaleDateString()}`, x: 60, y: 8 },
+  { font, size: 12 },
+);
+drawImage(look, { image: logo, x: 0, y: 0 }, { height: 50 });
 setFieldLook(field, look);
 
-const bytes = await sign(pdf, { signer, date, field: "manager" });
+const bytes = await sign(pdf, signer, { date, field: "manager" });
 ```
 
 If the document has a field for your signature already, take that one with `getSignatureField(pdf, name)`.
@@ -58,7 +53,7 @@ others can see later that the certificate was still valid then:
 
 ```ts
 const signer = await readP12(p12File, "password");
-const bytes = await sign(pdf, { signer, timestamp: "http://timestamp.digicert.com" });
+const bytes = await sign(pdf, signer, { timestamp: "http://timestamp.digicert.com" });
 ```
 
 The server gets only a hash of the signature, not the document.
@@ -68,8 +63,7 @@ the request yourself:
 
 ```ts
 const signer = await readP12(p12File, "password");
-const bytes = await sign(pdf, {
-  signer,
+const bytes = await sign(pdf, signer, {
   timestamp: async request => {
     const response = await fetch("/api/timestamp", { method: "POST", body: request });
 
@@ -94,8 +88,7 @@ need to check the signature after that: all certificates, and what the authoriti
 
 ```ts
 const signer = await readP12(p12File, "password");
-const bytes = await sign(pdf, {
-  signer,
+const bytes = await sign(pdf, signer, {
   timestamp: "http://timestamp.digicert.com",
   level: "B-LT",
 });
@@ -117,8 +110,7 @@ The levels are those of PAdES, the standard of the EU:
 For files that are signed already, and for contracts that have to last even longer, there is `extendSignatures()`:
 
 ```ts
-const bytes = await extendSignatures(contractFile, {
-  trustedCertificates: readCertificates(authoritiesFile),
+const bytes = await extendSignatures(contractFile, readCertificates(authoritiesFile), {
   timestamp: "http://timestamp.digicert.com",
   level: "B-LTA",
 });
@@ -142,10 +134,10 @@ that:
 const pdf = loadPdf(formFile);
 const signer = await readP12(p12File, "password");
 
-await sign(pdf, { signer, field: "seller", allowedChanges: "forms" });
+await sign(pdf, signer, { field: "seller", allowedChanges: "forms" });
 fillForm(pdf, { agree: true });
 
-const bytes = await sign(pdf, { signer, field: "buyer" });
+const bytes = await sign(pdf, signer, { field: "buyer" });
 ```
 
 | `allowedChanges` | What others may do                |
@@ -385,11 +377,9 @@ the service wants a hash:
 
 ```ts
 const bytes = await sign(pdf, {
-  signer: {
-    certificates: readCertificates(certificateFile),
-    algorithm: { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
-    sign: async data => cloud.sign(data),
-  },
+  certificates: readCertificates(certificateFile),
+  algorithm: { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
+  sign: async data => cloud.sign(data),
 });
 ```
 

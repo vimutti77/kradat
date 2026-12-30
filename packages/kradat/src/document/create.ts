@@ -6,7 +6,7 @@ import { PdfDict, PdfName } from "../syntax/values";
 import { DocumentContext } from "./context";
 import { PdfDocument } from "./document";
 
-export interface CreateOptions {
+export interface CreatePdfOptions {
   /** What other packages add, such as writing systems and image formats */
   plugins?: readonly PdfPlugin[];
   /**
@@ -46,7 +46,7 @@ export interface CreateOptions {
 }
 
 /** Start a new document, without any page. */
-export function createPdf({ tagged, ...options }: CreateOptions = {}): PdfDocument {
+export function createPdf({ tagged, ...options }: CreatePdfOptions = {}): PdfDocument {
   const objects = ObjectStore.create();
   const catalog = new PdfDict({ Type: PdfName.of("Catalog") });
 

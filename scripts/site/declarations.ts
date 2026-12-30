@@ -49,7 +49,7 @@ export interface Declaration {
   kind: "class" | "interface" | "type" | "function" | "const";
   name: string;
   comment: Comment;
-  /** What it extends, such as `Omit<CreateOptions, "tagged">` */
+  /** What it extends, such as `Omit<CreatePdfOptions, "tagged">` */
   parents: string[];
   /** Of classes and interfaces */
   members: Member[];

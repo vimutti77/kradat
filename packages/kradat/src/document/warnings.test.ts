@@ -4,16 +4,16 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 
 import { drawRectangle } from "../graphics/draw-shapes";
 import type { PdfError } from "../syntax/errors";
-import { type CreateOptions, createPdf } from "./create";
+import { createPdf, type CreatePdfOptions } from "./create";
 import { extractPages, mergePdfs } from "./merge";
 import { addPage } from "./pages";
 
 const AREA = { x: 0, y: 0, width: 10, height: 10 };
 
 /** Draw a color that is none, and then something that only can look a little different */
-function draw(options: CreateOptions): void {
+function draw(options: CreatePdfOptions): void {
   const page = addPage(createPdf(options));
-  const attempt = () => drawRectangle(page, { ...AREA, fill: "#zz" });
+  const attempt = () => drawRectangle(page, AREA, { fill: "#zz" });
 
   if (process.env.NODE_ENV === "test" && !options.onError) {
     expect(attempt).toThrow("Not a color");
@@ -21,7 +21,7 @@ function draw(options: CreateOptions): void {
     attempt();
   }
 
-  drawRectangle(page, { ...AREA, fill: { linear: ["#f80", { cmyk: [0, 0, 0, 1] }] } });
+  drawRectangle(page, AREA, { fill: { linear: ["#f80", { cmyk: [0, 0, 0, 1] }] } });
 }
 
 describe("What is no reason to stop", () => {
@@ -86,8 +86,8 @@ describe("What is no reason to stop", () => {
       extractPages(source, [0], { onError, onWarning }),
     ]) {
       heard = [];
-      drawRectangle(pdf.pages[0], { ...AREA, fill: "#zz" });
-      drawRectangle(pdf.pages[0], { ...AREA, fill: { linear: ["#f80", { cmyk: [0, 0, 0, 1] }] } });
+      drawRectangle(pdf.pages[0], AREA, { fill: "#zz" });
+      drawRectangle(pdf.pages[0], AREA, { fill: { linear: ["#f80", { cmyk: [0, 0, 0, 1] }] } });
       expect(heard).toEqual(["onError: Not a color", "onWarning: A gradient "]);
     }
   });

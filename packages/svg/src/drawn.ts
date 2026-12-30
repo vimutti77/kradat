@@ -10,7 +10,7 @@ import {
   PdfStream,
 } from "kradat";
 
-import { drawSvg, type SvgOptions } from "./index";
+import { drawSvg, type DrawSvgOptions } from "./index";
 
 /** A page that is 100 × 100 pixels large */
 export const newPage = (onWarning?: (warning: PdfError) => void): PdfPage =>
@@ -21,7 +21,7 @@ export const svgOf = (inside: string, attributes = ""): string =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" ${attributes}>${inside}</svg>`;
 
 /** What a drawing without a size of its own has in it, in pixels. */
-export function drawn(inside: string, options: Partial<SvgOptions> = {}): string[] {
+export function drawn(inside: string, options: Partial<DrawSvgOptions> = {}): string[] {
   const page = newPage(warning => {
     // Tests look at what is drawn, and index.test.ts at the warnings about what is not
     if (!warning.message.startsWith("An SVG file has parts that cannot be drawn")) {
@@ -29,7 +29,7 @@ export function drawn(inside: string, options: Partial<SvgOptions> = {}): string
     }
   });
 
-  drawSvg(page, svgOf(inside, 'overflow="visible"'), { x: 0, y: 0, ...options });
+  drawSvg(page, { svg: svgOf(inside, 'overflow="visible"'), x: 0, y: 0 }, options);
 
   const [scale, ...lines] = contentOf(page);
 

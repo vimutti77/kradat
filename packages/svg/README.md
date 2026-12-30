@@ -14,7 +14,7 @@ import { addPage, createPdf } from "kradat";
 const pdf = createPdf();
 const page = addPage(pdf);
 
-drawSvg(page, svgFile, { x: 40, y: 40, width: 200 });
+drawSvg(page, { svg: svgFile, x: 40, y: 40 }, { width: 200 });
 ```
 
 The file can be its bytes or the text in it. Without a `width` or a `height`, the drawing is as large as the file says,

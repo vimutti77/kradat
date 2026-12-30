@@ -595,4 +595,4 @@ Null, booleans, numbers and arrays are those of JavaScript.
 ## Types
 
 Options have types too, for functions of your own. They are named after what they are for, such as
-`LoadOptions`, `SaveOptions`, `AddPageOptions`, `TextOptions`, `RectangleOptions` and `TextFieldOptions`.
+`LoadPdfOptions`, `SavePdfOptions`, `AddPageOptions`, `TextOptions`, `DrawRectangleOptions` and `AddTextFieldOptions`.
