@@ -569,7 +569,9 @@ describe("files of other programs", () => {
   const said = (pdf: PdfDocument, name: string, key: string) => {
     let dict = getField(pdf, name)?.places[0].dict;
 
-    for (; dict && !dict.has(key); dict = dict.dict("Parent")) {}
+    while (dict && !dict.has(key)) {
+      dict = dict.dict("Parent");
+    }
 
     const value = (dict ?? pdf.catalog.dict("AcroForm"))?.get(key);
 
