@@ -55,7 +55,8 @@ scripts/
   site/            makes the web pages of README.md and docs/, with the title of each for search engines, and the
                    reference of all functions and options from the types and the comments of the code.
                    examples/ lets people change and run the examples there. What they make is drawn with PDF.js,
-                   also when the pages are made. page.ts is for all pages: the search, and the contents
+                   also when the pages are made. page.ts is for all pages: the search, the contents, and copying
+                   code. buttons.ts has the icons, and share.ts draws the pictures for links to the pages
   sponsors/        writes the part of README.md about sponsors, as their tiers on GitHub promise
 ```
 
@@ -155,6 +156,9 @@ Limits that a format has, or that only stop damaged files from going on forever,
 - People can change and run an example on the site if it begins with ` ```ts try `. With `try=page,logo`, it takes
   `pdf`, `page` and `logo` for granted. `scripts/site/examples/program.ts` lists these words. Take it for examples that
   show something, and need no font file or key.
+- Icons on the site are for buttons and for the links to the next page, beside their words. Only the buttons that copy
+  code and close something, and the search on phones, have no words, but an `aria-label`. Pages in the menu, headings and texts have no icons, and no emoji: words say it better,
+  and GitHub shows the same files. Logos of others are there only as their owners allow it: read their rules first.
 - Everything public has a comment, which the web site shows: `bun run site` says what has none. `@param` is for
   what the comment does not explain. Options say what happens without them, as "Defaults to …" if they have a value.
 - Do not copy code from other libraries. Write from the specifications.

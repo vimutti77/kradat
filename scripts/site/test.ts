@@ -48,10 +48,11 @@ async function tryAll(pages: string[]): Promise<{ count: number; problems: strin
   const openPage = async (address: string, isInFront = false): Promise<Document> => {
     const frame = document.createElement("iframe");
 
-    // Browsers draw less often what nobody sees
-    frame.style.cssText = isInFront
-      ? "position: fixed; z-index: 1; inset: 0; width: 1300px; height: 700px"
-      : "";
+    // Browsers draw less often what nobody sees, and Safari hardly ever. So all pages lie on each other: beside each other,
+    // a link in one of them scrolled others out of the window, and their examples took too long
+    frame.style.cssText = `position: fixed; inset: 0; ${
+      isInFront ? "z-index: 1; width: 1300px; height: 700px" : ""
+    }`;
 
     frame.src = address;
     document.body.append(frame);
@@ -231,10 +232,183 @@ async function tryAll(pages: string[]): Promise<{ count: number; problems: strin
     );
   };
 
+  /** On phones, the menu once took more than half of the screen, and there were no contents */
+  const usePhone = async () => {
+    const page = await openPage(
+      pages.find(page => page.includes("drawing"))!,
+      true,
+    );
+    const view = page.defaultView!;
+    const isVisible = (element: Element) => element.getClientRects().length > 0;
+    const heading = page.querySelector("h1")!;
+    const [menu, contents] = [...page.querySelectorAll<HTMLElement>(".menu, .contents")];
+    const [openMenu, openContents] = page.querySelectorAll<HTMLButtonElement>("header .open");
+
+    check(
+      isVisible(menu) && isVisible(contents),
+      "The menu and the contents are not beside a page",
+    );
+    check(!isVisible(openMenu), "There is a button for the menu beside the menu");
+
+    /** Browsers look at the width when they draw. Without waiting for that, it never changed for them */
+    const resize = async (width: number) => {
+      let isDone = false;
+
+      view.addEventListener("resize", () => (isDone = true), { once: true });
+      (view.frameElement as HTMLElement).style.width = `${width}px`;
+      await until(() => isDone, `A window with a width of ${width} pixels`);
+    };
+
+    await resize(320);
+    check(!isVisible(menu), "The menu is on the page of a phone");
+    check(!isVisible(contents), "The contents are on the page of a phone");
+    check(heading.getBoundingClientRect().top < 200, "The page of a phone begins far below");
+
+    // With a logo and an icon more, the search once lay on the name of the site
+    const parts = [...page.querySelectorAll("header > *")].filter(isVisible).map(part => {
+      const range = page.createRange();
+
+      // The words can be wider than their place
+      range.selectNodeContents(part);
+
+      const [inner, outer] = [range, part].map(item => item.getBoundingClientRect());
+
+      return {
+        name: part.ariaLabel ?? part.textContent,
+        left: Math.min(inner.left, outer.left),
+        right: Math.max(inner.right, outer.right),
+        top: outer.top,
+        bottom: outer.bottom,
+      };
+    });
+
+    parts.forEach((a, i) => {
+      check(a.right <= page.documentElement.clientWidth, `${a.name} goes out of a small phone`);
+
+      for (const b of parts.slice(i + 1)) {
+        check(
+          a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top,
+          `${a.name} and ${b.name} lie on each other on a small phone`,
+        );
+      }
+    });
+
+    openMenu.click();
+    check(isVisible(menu), "The menu does not open");
+    menu.querySelector<HTMLButtonElement>(".close")!.click();
+    check(!isVisible(menu), "The menu does not close");
+
+    openContents.click();
+    check(isVisible(contents), "The contents do not open");
+
+    const link = [...contents.querySelectorAll("a")].at(-3)!;
+
+    link.click();
+    await until(() => view.location.hash === link.hash, "A link of the contents");
+    check(!isVisible(contents), "The contents stay open");
+
+    const target = page.getElementById(decodeURIComponent(link.hash.slice(1)))!;
+    const header = page.querySelector("header")!;
+
+    await until(
+      () =>
+        Math.abs(target.getBoundingClientRect().top - header.getBoundingClientRect().bottom) < 40,
+      "Scrolling to a heading below the header",
+      5,
+    );
+
+    openMenu.click();
+    await resize(1300);
+    await until(() => !menu.matches(":popover-open"), "Closing the menu when there is room", 5);
+    check(isVisible(menu), "The menu is gone when there is room again");
+  };
+
+  /** Other ways to install a package, also on the next page */
+  const installPackage = async () => {
+    const address = pages.find(page => page.includes("get-started"))!;
+    const commandOf = (page: Document) => page.querySelector(".managers + pre")?.textContent;
+    const choose = (page: Document, name: string) =>
+      [...page.querySelectorAll<HTMLButtonElement>(".managers button")]
+        .find(({ textContent }) => textContent === name)
+        ?.click();
+    const page = await openPage(address);
+
+    check(commandOf(page)?.trim() === "npm install kradat", "It does not begin with npm");
+    choose(page, "Bun");
+    check(commandOf(page) === "bun add kradat", `The command for Bun is ${commandOf(page)}`);
+
+    const next = await openPage(address);
+
+    check(commandOf(next) === "bun add kradat", "The next page forgets the package manager");
+    choose(next, "npm");
+  };
+
+  /** GitHub Pages shows it for all addresses, so its links cannot depend on the folder */
+  const missPage = async () => {
+    const page = await openPage("/kradat/guides/nothing.html");
+    const link = page.querySelector<HTMLAnchorElement>("main a")!;
+
+    check(page.querySelector("h1")?.textContent === "Page not found", "There is no page for that");
+    check(new URL(link.href).pathname === "/kradat/", `It leads to ${link.href}`);
+    check(
+      page.defaultView!.getComputedStyle(page.querySelector("header")!).position === "sticky",
+      "The page for wrong addresses has no styles",
+    );
+  };
+
+  /** All code can be copied, and people see whether it was */
+  const copyCode = async () => {
+    const page = await openPage(pages.find(page => page.includes("drawing"))!);
+    const codes = [...page.querySelectorAll("main pre")].filter(code => !code.closest(".example"));
+    let copied = "";
+    let isAllowed = true;
+
+    // Without a person who clicks, browsers refuse it
+    Object.defineProperty(page.defaultView!.navigator, "clipboard", {
+      value: {
+        writeText: (text: string) => {
+          copied = text;
+
+          return isAllowed ? Promise.resolve() : Promise.reject(new Error("Not allowed"));
+        },
+      },
+    });
+    check(codes.length > 0, "There is no code to copy");
+
+    for (const code of codes) {
+      const button = code.parentElement!.querySelector<HTMLButtonElement>(":scope > button");
+
+      copied = "";
+      button?.click();
+      check(copied === `${code.textContent!.trimEnd()}\n`, `Not copied: ${code.textContent}`);
+      await until(() => button?.title === "Copied", "Saying that code was copied", 1);
+    }
+
+    const button = page.querySelector<HTMLButtonElement>(".code button")!;
+    const copy = [...page.querySelectorAll<HTMLButtonElement>(".tools button")].find(
+      ({ textContent }) => textContent === "Copy",
+    )!;
+
+    copy.click();
+    check(
+      copied === `${partsOf(copy.closest(".example")!).input.value.trimEnd()}\n`,
+      `An example is copied as ${copied}`,
+    );
+    isAllowed = false;
+    button.click();
+    await until(() => button.title === "Not copied", "Saying that code was not copied", 1);
+  };
+
   await Promise.all(
-    [...pages.map(runPage), changeExample(), searchPage()].map(work =>
-      work.catch(error => problems.push(String(error))),
-    ),
+    [
+      ...pages.map(runPage),
+      changeExample(),
+      searchPage(),
+      copyCode(),
+      usePhone(),
+      installPackage(),
+      missPage(),
+    ].map(work => work.catch(error => problems.push(String(error)))),
   );
 
   return { count, problems };
@@ -265,9 +439,12 @@ const server = Bun.serve({
       return new Response();
     }
 
-    const file = Bun.file(join(site, decodeURIComponent(pathname)));
+    // As on GitHub Pages, where the site is in a folder
+    const file = Bun.file(join(site, decodeURIComponent(pathname).replace(/^\/kradat\//, "/")));
 
-    return (await file.exists()) ? new Response(file) : new Response("", { status: 404 });
+    return (await file.exists())
+      ? new Response(file)
+      : new Response(Bun.file(join(site, "404.html")), { status: 404 });
   },
 });
 

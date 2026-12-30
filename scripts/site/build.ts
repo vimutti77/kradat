@@ -9,12 +9,14 @@ import { $ } from "bun";
 import { cp, mkdir, rm } from "node:fs/promises";
 import { join, posix } from "node:path";
 
+import { iconOf } from "./buttons.ts";
 import { makeFiles } from "./examples/files.ts";
 import { examplesOf } from "./examples/program.ts";
 import { pdfjs, resultOf } from "./examples/results.ts";
 import { highlight } from "./highlight.ts";
 import { Reference, referencePages } from "./reference.ts";
 import { sectionsOf } from "./sections.ts";
+import { shareImage, size as shareSize } from "./share.ts";
 
 const root = join(import.meta.dir, "../..");
 const output = join(root, "output/site");
@@ -152,6 +154,18 @@ const pages: Page[] = [
   ),
 ];
 
+/**
+ * GitHub Pages shows it for all addresses that do not exist, also for those in folders. So its links need to know where
+ * the site is.
+ */
+const missing: Page = {
+  source: "404.md",
+  path: "404.html",
+  name: "Page not found",
+  title: "Page not found – Kradat",
+  description: "There is no page with this address.",
+};
+
 /** Addresses that were on the web before, and where they lead to now. */
 const moved = new Map([
   ["reference/api.html", "api/"],
@@ -261,6 +275,13 @@ const contents = new Map(
     }),
   ),
 );
+
+contents.set(missing.source, {
+  html: `<h1>Page not found</h1>
+<p>There is no page with this address. Look for it in the menu or with the search, or begin with the
+<a href="README.md">overview</a>.</p>`,
+  ids: new Set(),
+});
 
 problems.push(...reference.problems);
 
@@ -379,6 +400,10 @@ function headingsOf({ source }: Page): Heading[] {
   );
 }
 
+/** Where there is little room, the menu and the contents lie on the page. People can also touch the page beside them. */
+const closeButton = (id: string): string =>
+  `<button type="button" class="close" popovertarget="${id}" popovertargetaction="hide" title="Close" aria-label="Close">${iconOf("cross")}</button>`;
+
 /** What is on a page, beside it. `page.ts` marks there where somebody is. */
 function contentsOf(page: Page): string {
   const headings = headingsOf(page);
@@ -391,7 +416,8 @@ function contentsOf(page: Page): string {
     ({ level, link }) => `<li${level === 3 ? ' class="part"' : ""}>${link}</li>`,
   );
 
-  return `<nav class="contents" aria-label="On this page">
+  return `<nav class="contents" id="page-contents" aria-label="On this page" popover>
+${closeButton("page-contents")}
 <p>On this page</p>
 <ul>
 ${items.join("\n")}
@@ -434,6 +460,33 @@ function navigationOf(page: Page): string {
       return group ? `<details open>\n<summary>${group}</summary>\n${list}\n</details>` : list;
     })
     .join("\n");
+}
+
+/** The pages before and after this one, in the order of the menu. */
+function neighborsOf(page: Page): string {
+  const index = pages.indexOf(page);
+
+  if (index < 0) {
+    return "";
+  }
+
+  const linkOf = (other: Page | undefined, rel: "prev" | "next"): string => {
+    if (!other) {
+      return "";
+    }
+
+    // Guides and parts of the API have the same names
+    const name =
+      other.group && other.group !== page.group ? `${other.group} › ${other.name}` : other.name;
+    const label = rel === "prev" ? `${iconOf("previous")}Previous` : `Next${iconOf("next")}`;
+
+    return `<a rel="${rel}" href="${linkTo(other.path, page)}"><span>${label}</span>${name}</a>`;
+  };
+
+  return `<nav class="neighbors" aria-label="Previous and next page">
+${linkOf(pages[index - 1], "prev")}
+${linkOf(pages[index + 1], "next")}
+</nav>`;
 }
 
 /** Keeps the parts of the list closed that somebody has closed, also on the next page. */
@@ -566,25 +619,67 @@ async function buildPageScript(): Promise<{
 
 const pageScript = await buildPageScript();
 
-async function render(page: Page): Promise<string> {
+/**
+ * From GitHub: https://github.com/primer/octicons. It has to stay as it is, in black or white:
+ * https://brand.github.com/foundations/logo
+ *
+ * npm gives its logo only to those who ask, so the link to it has a word:
+ * https://docs.npmjs.com/policies/logos-and-usage
+ */
+const githubLogo = `<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M10.226 17.284c-2.965-.36-5.054-2.493-5.054-5.256 0-1.123.404-2.336 1.078-3.144-.292-.741-.247-2.314.09-2.965.898-.112 2.111.36 2.83 1.01.853-.269 1.752-.404 2.853-.404 1.1 0 1.999.135 2.807.382.696-.629 1.932-1.1 2.83-.988.315.606.36 2.179.067 2.942.72.854 1.101 2 1.101 3.167 0 2.763-2.089 4.852-5.098 5.234.763.494 1.28 1.572 1.28 2.807v2.336c0 .674.561 1.056 1.235.786 4.066-1.55 7.255-5.615 7.255-10.646C23.5 6.188 18.334 1 11.978 1 5.62 1 .5 6.188.5 12.545c0 4.986 3.167 9.12 7.435 10.669.606.225 1.19-.18 1.19-.786V20.63a2.9 2.9 0 0 1-1.078.224c-1.483 0-2.359-.808-2.987-2.313-.247-.607-.517-.966-1.034-1.033-.27-.023-.359-.135-.359-.27 0-.27.45-.471.898-.471.652 0 1.213.404 1.797 1.235.45.651.921.943 1.483.943.561 0 .92-.202 1.437-.719.382-.381.674-.718.944-.943"/></svg>`;
+
+/** The pictures for links to the pages, with their names on the site. */
+const shareImages = new Map(
+  await Promise.all(
+    pages.map(async page => {
+      const image = await shareImage({
+        title: page.title.replace(/^Kradat – | – Kradat$/, ""),
+        description: page.description,
+      });
+
+      // Others keep it for long, so a new one needs a new name
+      return [page, { name: `share/${Bun.hash(image).toString(36)}.png`, image }] as const;
+    }),
+  ),
+);
+
+/** What search engines and social networks want to know. */
+function metaOf(page: Page): string {
   const title = Bun.escapeHTML(page.title);
   const description = Bun.escapeHTML(page.description);
+  const share = shareImages.get(page);
 
-  return `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${title}</title>
-<meta name="description" content="${description}">
+  if (!share) {
+    return `<base href="${new URL(address).pathname}">
+<meta name="robots" content="noindex">`;
+  }
+
+  return `<meta name="description" content="${description}">
 <link rel="canonical" href="${address}${page.path}">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Kradat">
 <meta property="og:title" content="${title}">
 <meta property="og:description" content="${description}">
 <meta property="og:url" content="${address}${page.path}">
+<meta property="og:image" content="${address}${share.name}">
+<meta property="og:image:width" content="${shareSize.width * 2}">
+<meta property="og:image:height" content="${shareSize.height * 2}">
+<meta property="og:image:alt" content="${title}">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="google-site-verification" content="${googleVerification}">`;
+}
+
+async function render(page: Page): Promise<string> {
+  const pageContents = contentsOf(page);
+
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${Bun.escapeHTML(page.title)}</title>
+${metaOf(page)}
 <meta name="color-scheme" content="light dark">
-<meta name="google-site-verification" content="${googleVerification}">
 <link rel="icon" href="${linkTo("icon.svg", page)}">
 <link rel="stylesheet" href="${linkTo("style.css", page)}">
 <script type="module" src="${linkTo(pageScript.name, page)}"></script>${
@@ -595,20 +690,26 @@ async function render(page: Page): Promise<string> {
 </head>
 <body>
 <header>
-<a class="home" href="${linkTo("", page)}">Kradat</a>
-<button type="button" class="search">Search <kbd></kbd></button>
+<a class="home" href="${linkTo("", page)}"><img src="${linkTo("icon.svg", page)}" width="24" height="24" alt="">Kradat</a>
+<button type="button" class="open" popovertarget="site-menu">${iconOf("menu")}Menu</button>${
+    pageContents &&
+    `\n<button type="button" class="open" popovertarget="page-contents">${iconOf("contents")}On this page</button>`
+  }
+<button type="button" class="search" aria-label="Search">${iconOf("search")}<span>Search</span><kbd></kbd></button>
 <a href="https://www.npmjs.com/package/kradat">npm</a>
-<a href="${repository}">GitHub</a>
+<a class="github" href="${repository}" title="GitHub" aria-label="GitHub">${githubLogo}</a>
 </header>
 <div class="page">
-<nav class="menu" aria-label="Pages">
+<nav class="menu" id="site-menu" aria-label="Pages" popover>
+${closeButton("site-menu")}
 ${navigationOf(page)}
 </nav>
 ${rememberClosed}
 <main>
 ${await contentOf(page)}
+${neighborsOf(page)}
 </main>
-${contentsOf(page)}
+${pageContents}
 </div>
 </body>
 </html>
@@ -616,7 +717,7 @@ ${contentsOf(page)}
 }
 
 const files = await Promise.all(
-  pages.map(async page => ({
+  [...pages, missing].map(async page => ({
     name: page.path.replace(/(^|\/)$/, "$1index.html"),
     html: await render(page),
   })),
@@ -646,6 +747,7 @@ await Promise.all([
   ...[...examples.files].map(([name, content]) =>
     Bun.write(join(output, "examples", name), content),
   ),
+  ...[...shareImages.values()].map(({ name, image }) => Bun.write(join(output, name), image)),
   ...pageScript.files.map(([name, content]) => Bun.write(join(output, name), content)),
 ]);
 // GitHub Pages cannot do this in another way. Search engines take it as well
