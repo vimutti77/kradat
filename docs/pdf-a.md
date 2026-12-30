@@ -17,7 +17,7 @@ import { addPage, createPdf, drawText, loadFont, savePdf } from "kradat";
 
 const pdf = createPdf();
 
-drawText(addPage(pdf), "Invoice 42", { x: 40, y: 40, font: loadFont(fontFile) });
+drawText(addPage(pdf), { text: "Invoice 42", x: 40, y: 40 }, { font: loadFont(fontFile) });
 verifyStandards(pdf, ["PDF/A-3u"], { title: "Invoice 42" });
 
 const bytes = savePdf(pdf);
@@ -71,7 +71,11 @@ Such an invoice is a PDF/A-3 document with the same invoice as XML in it. The me
 ```ts
 const xml = new TextEncoder().encode("<rsm:CrossIndustryInvoice>…</rsm:CrossIndustryInvoice>");
 
-addAttachment(pdf, "factur-x.xml", xml, { mimeType: "text/xml", relationship: "Alternative" });
+addAttachment(
+  pdf,
+  { name: "factur-x.xml", data: xml },
+  { mimeType: "text/xml", relationship: "Alternative" },
+);
 setXmpProperties(pdf, {
   namespace: "urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#",
   prefix: "fx",
@@ -91,7 +95,11 @@ uses:
 ```ts
 const xml = new TextEncoder().encode("<rsm:TaxInvoice_CrossIndustryInvoice>…");
 
-addAttachment(pdf, "ETDA-invoice.xml", xml, { mimeType: "text/xml", relationship: "Alternative" });
+addAttachment(
+  pdf,
+  { name: "ETDA-invoice.xml", data: xml },
+  { mimeType: "text/xml", relationship: "Alternative" },
+);
 setXmpProperties(pdf, {
   namespace: "urn:etda:uncefact:data:standard:Invoice_CrossIndustryInvoice:2#",
   prefix: "rsm",

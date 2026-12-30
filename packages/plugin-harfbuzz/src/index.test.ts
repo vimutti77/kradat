@@ -132,7 +132,7 @@ describe("Arabic", () => {
     const pdf = createPdf({ plugins: [plugin] });
     const text = "الا (سس) a س\u064eل س\u200cس";
 
-    drawText(addPage(pdf), text, { x: 40, y: 40, font: arabic });
+    drawText(addPage(pdf), { text, x: 40, y: 40 }, { font: arabic });
 
     const page = readText(loadPdf(savePdf(pdf)).pages[0]);
 
@@ -174,7 +174,7 @@ describe("Other writing systems", () => {
       const pdf = createPdf({ plugins: [plugin] });
       const [glyph] = layoutText(pdf, text, { font }).lines[0].fragments[0].glyphs;
 
-      drawText(addPage(pdf), text, { x: 40, y: 40, font });
+      drawText(addPage(pdf), { text, x: 40, y: 40 }, { font });
 
       // The first glyph is another letter, but stands for the text of both
       expect(glyph.text.startsWith(first)).toBe(true);
@@ -214,7 +214,7 @@ describe("Other writing systems", () => {
     const font = fontFor(text);
     const pdf = createPdf({ plugins: [plugin] });
 
-    drawText(addPage(pdf), text, { x: 40, y: 40, font });
+    drawText(addPage(pdf), { text, x: 40, y: 40 }, { font });
     expect(readText(loadPdf(savePdf(pdf)).pages[0]).text).toBe(text);
   });
 

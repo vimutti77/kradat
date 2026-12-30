@@ -81,7 +81,7 @@ export function drawMarkup(canvas: Canvas, quads: readonly Quad[], look: MarkupL
 
       drawPath(canvas, pathOf(points), stroke);
     } else {
-      drawLine(canvas, { from: at(0, line), to: at(1, line), ...stroke });
+      drawLine(canvas, { from: at(0, line), to: at(1, line) }, stroke);
     }
   }
 }

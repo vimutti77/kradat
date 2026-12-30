@@ -14,7 +14,7 @@ import { decodeStream } from "../syntax/filters";
 import { getTextIn } from "../text/page-text";
 import { readText } from "../text/read-text";
 import { addPagesFrom } from "./add-pages-from";
-import { type CreateOptions, createPdf } from "./create";
+import { createPdf, type CreatePdfOptions } from "./create";
 import { addLayer, getLayer } from "./layers";
 import { loadPdf } from "./load";
 import type { PdfPage } from "./page";
@@ -41,7 +41,7 @@ describe("Links in text", () => {
   it("are only on the part that has one", () => {
     const page = newPage();
 
-    drawText(page, ["see ", linked("abc"), " and"], { ...style, x: 10, y: 20 });
+    drawText(page, { text: ["see ", linked("abc"), " and"], x: 10, y: 20 }, style);
 
     const [first] = getAnnotations(page);
 
@@ -54,7 +54,7 @@ describe("Links in text", () => {
     const pdf = createPdf();
     const [page, other] = [addPage(pdf), addPage(pdf)];
 
-    drawText(page, "abc", { ...style, x: 10, y: 20, link: { page: other } });
+    drawText(page, { text: "abc", x: 10, y: 20 }, { ...style, link: { page: other } });
 
     const [first] = getAnnotations(loadPdf(savePdf(pdf)).pages[0]);
 
@@ -66,7 +66,7 @@ describe("Links in text", () => {
     const page = newPage();
     const content = ["aaa ", linked("bbb ccc ddd"), " eee"];
 
-    drawText(page, content, { ...style, x: 10, y: 20, width: 35 });
+    drawText(page, { text: content, x: 10, y: 20 }, { ...style, width: 35 });
 
     expect(boxesOn(page)).toEqual([
       [30, 20, 15, 10],
@@ -77,11 +77,15 @@ describe("Links in text", () => {
   it("are one if the text takes several fonts", () => {
     const page = newPage();
 
-    drawText(page, [linked("ab1c", { font: [style.font, fontOf("1")] }), " and ", linked("d")], {
-      ...style,
-      x: 10,
-      y: 20,
-    });
+    drawText(
+      page,
+      {
+        text: [linked("ab1c", { font: [style.font, fontOf("1")] }), " and ", linked("d")],
+        x: 10,
+        y: 20,
+      },
+      style,
+    );
 
     expect(boxesOn(page)).toEqual([
       [10, 20, 20, 10],
@@ -93,9 +97,9 @@ describe("Links in text", () => {
     const page = newPage();
 
     drawGroup(page, { x: 100, y: 10, scale: 2 }, group => {
-      drawText(group, [linked("ab")], { ...style, x: 5, y: 5 });
+      drawText(group, { text: [linked("ab")], x: 5, y: 5 }, style);
     });
-    drawText(page.background, [linked("ab")], { ...style, x: 0, y: 0 });
+    drawText(page.background, { text: [linked("ab")], x: 0, y: 0 }, style);
 
     expect(boxesOn(page)).toEqual([
       [110, 20, 20, 20],
@@ -106,8 +110,8 @@ describe("Links in text", () => {
   it("are turned with the text", () => {
     const page = newPage();
 
-    drawText(page, [linked("ab")], { ...style, x: 50, y: 50, rotate: 90 });
-    drawText(page, [linked("ab")], { ...style, x: 50, y: 50, rotate: 45 });
+    drawText(page, { text: [linked("ab")], x: 50, y: 50 }, { ...style, rotate: 90 });
+    drawText(page, { text: [linked("ab")], x: 50, y: 50 }, { ...style, rotate: 45 });
 
     const [first, second] = getAnnotations(page);
     // The corners of the text go around the upper right one of the page, which has its y going up
@@ -121,7 +125,7 @@ describe("Links in text", () => {
     const page = newPage();
 
     page.rotation = 90;
-    drawText(page, [linked("ab")], { ...style, x: 10, y: 20 });
+    drawText(page, { text: [linked("ab")], x: 10, y: 20 }, style);
 
     expect(boxesOn(page)).toEqual([[10, 20, 10, 10]]);
   });
@@ -129,9 +133,28 @@ describe("Links in text", () => {
   it("stay with the text that is left for the next page", () => {
     const pages = [newPage(), newPage()];
     const options = { ...style, x: 10, y: 20, width: 20 };
-    const { rest = [] } = drawText(pages[0], [linked("aaa bbb")], { ...options, height: 10 });
+    const { rest = [] } = drawText(
+      pages[0],
+      { text: [linked("aaa bbb")], x: options.x, y: options.y },
+      {
+        width: options.width,
+        font: options.font,
+        size: options.size,
+        lineHeight: options.lineHeight,
+        height: 10,
+      },
+    );
 
-    drawText(pages[1], rest, options);
+    drawText(
+      pages[1],
+      { text: rest, x: options.x, y: options.y },
+      {
+        width: options.width,
+        font: options.font,
+        size: options.size,
+        lineHeight: options.lineHeight,
+      },
+    );
 
     expect(pages.map(boxesOn)).toEqual([[[10, 20, 15, 10]], [[10, 20, 15, 10]]]);
   });
@@ -140,7 +163,9 @@ describe("Links in text", () => {
     const page = newPage();
     const foreign = { text: "abc", link: { page: newPage() } };
 
-    expect(() => drawText(page, ["see ", foreign], { x: 0, y: 0 })).toThrow("another document");
+    expect(() => drawText(page, { text: ["see ", foreign], x: 0, y: 0 })).toThrow(
+      "another document",
+    );
     expect(readText(page).text).toBe("");
   });
 
@@ -151,18 +176,22 @@ describe("Links in text", () => {
 
     drawText(
       page,
-      [linked("see "), linked("bold", { ...bold, link: { ...link } }), linked(" end")],
       {
-        ...style,
+        text: [linked("see "), linked("bold", { ...bold, link: { ...link } }), linked(" end")],
         x: 10,
         y: 20,
       },
+      style,
     );
-    drawText(page, [linked("aa"), linked("bb", { link: { url: "https://example.org/" } })], {
-      ...style,
-      x: 10,
-      y: 40,
-    });
+    drawText(
+      page,
+      {
+        text: [linked("aa"), linked("bb", { link: { url: "https://example.org/" } })],
+        x: 10,
+        y: 40,
+      },
+      style,
+    );
 
     expect(boxesOn(page)).toEqual([
       [10, 20, 60, 10],
@@ -178,15 +207,15 @@ describe("Links in text", () => {
     const [hidden, other] = [addLayer(pdf, "Hidden", { visible: false }), addLayer(pdf, "Other")];
 
     drawGroup(page, { layer: hidden }, group => {
-      drawText(group, "ab", { ...style, x: 0, y: 0, link });
+      drawText(group, { text: "ab", x: 0, y: 0 }, { ...style, link });
       drawGroup(group, { layer: other }, () =>
-        drawText(group, "ab", { ...style, x: 0, y: 0, link }),
+        drawText(group, { text: "ab", x: 0, y: 0 }, { ...style, link }),
       );
       drawGroup(group, { layer: hidden }, () =>
-        drawText(group, "ab", { ...style, x: 0, y: 0, link }),
+        drawText(group, { text: "ab", x: 0, y: 0 }, { ...style, link }),
       );
     });
-    drawText(page, "ab", { ...style, x: 0, y: 0, link });
+    drawText(page, { text: "ab", x: 0, y: 0 }, { ...style, link });
 
     const [first, both, same, last] = getAnnotations(page).map(({ dict }) => dict);
 
@@ -212,9 +241,11 @@ describe("Links in text", () => {
     const page = newPage();
     const draw = (fails: boolean) =>
       drawGroup(page, { opacity: 0.5 }, group => {
-        drawGroup(group, { x: 10 }, () => drawText(group, "ab", { ...style, x: 0, y: 20, link }));
+        drawGroup(group, { x: 10 }, () =>
+          drawText(group, { text: "ab", x: 0, y: 20 }, { ...style, link }),
+        );
         drawGroup(group, { blend: "Multiply" }, () =>
-          drawText(group, "ab", { ...style, x: 10, y: 40, link }),
+          drawText(group, { text: "ab", x: 10, y: 40 }, { ...style, link }),
         );
         expect(getAnnotations(page).length).toBe(0);
 
@@ -240,11 +271,11 @@ describe("Links on stamps", () => {
     const pages = [addPage(pdf), addPage(pdf)];
     const stamp = createStamp(pdf, { width: 100, height: 50 });
 
-    drawText(stamp, ["see ", linked("ab")], { ...style, x: 10, y: 20 });
-    drawStamp(pages[0], stamp, { x: 100, y: 200 });
-    drawStamp(pages[1], stamp, { x: 100, y: 200, width: 200 });
+    drawText(stamp, { text: ["see ", linked("ab")], x: 10, y: 20 }, style);
+    drawStamp(pages[0], { stamp, x: 100, y: 200 });
+    drawStamp(pages[1], { stamp, x: 100, y: 200 }, { width: 200 });
     drawGroup(pages[1], { x: 10, y: 10 }, group =>
-      drawStamp(group, stamp, { x: 0, y: 0, rotate: 90 }),
+      drawStamp(group, { stamp, x: 0, y: 0 }, { rotate: 90 }),
     );
 
     expect(pages.map(boxesOn)).toEqual([
@@ -265,9 +296,9 @@ describe("Links on stamps", () => {
       createStamp(pdf, { width: 100 * size, height: 50 * size }),
     );
 
-    drawStamp(outer, inner, { x: 100, y: 50 });
-    drawStamp(page, outer, { x: 10, y: 10 });
-    drawText(inner, "ab", { ...style, x: 0, y: 0, link });
+    drawStamp(outer, { stamp: inner, x: 100, y: 50 });
+    drawStamp(page, { stamp: outer, x: 10, y: 10 });
+    drawText(inner, { text: "ab", x: 0, y: 0 }, { ...style, link });
 
     expect(boxesOn(page)).toEqual([[110, 60, 10, 10]]);
   });
@@ -278,8 +309,8 @@ describe("Links on stamps", () => {
     const page = addPage(pdf);
     const stamp = createStamp(pdf, { width: 100, height: 50 });
 
-    drawGroup(page, { x: Number.NaN }, group => drawStamp(group, stamp, { x: 0, y: 0 }));
-    drawText(stamp, "ab", { ...style, x: 0, y: 0, link });
+    drawGroup(page, { x: Number.NaN }, group => drawStamp(group, { stamp, x: 0, y: 0 }));
+    drawText(stamp, { text: "ab", x: 0, y: 0 }, { ...style, link });
 
     expect(boxesOn(page)).toEqual([]);
   });
@@ -290,8 +321,10 @@ describe("Links on stamps", () => {
     const [first, second] = [addLayer(pdf, "First"), addLayer(pdf, "Second")];
     const stamp = createStamp(pdf, { width: 100, height: 50 });
 
-    drawGroup(stamp, { layer: second }, () => drawText(stamp, "ab", { x: 0, y: 0, link }));
-    drawGroup(page, { layer: first }, () => drawStamp(page, stamp, { x: 0, y: 0 }));
+    drawGroup(stamp, { layer: second }, () =>
+      drawText(stamp, { text: "ab", x: 0, y: 0 }, { link }),
+    );
+    drawGroup(page, { layer: first }, () => drawStamp(page, { stamp, x: 0, y: 0 }));
 
     const [annotation] = getAnnotations(page);
 
@@ -315,7 +348,7 @@ describe("Links in comments", () => {
   });
 
   const addTextBox = (page: PdfPage) =>
-    addTextBoxAnnotation(page, ["see ", linked("ab")], { ...style, x: 10, y: 20 });
+    addTextBoxAnnotation(page, { text: ["see ", linked("ab")], x: 10, y: 20 }, style);
 
   it("are an error during development, because viewers do not have them", () => {
     process.env.NODE_ENV = "development";
@@ -334,8 +367,8 @@ describe("Links in comments", () => {
     const stamp = createStamp(pdf, { width: 100, height: 50 });
 
     addTextBox(page);
-    drawText(stamp, "ab", { x: 0, y: 0, link });
-    addStampAnnotation(page, stamp, { x: 0, y: 0 });
+    drawText(stamp, { text: "ab", x: 0, y: 0 }, { link });
+    addStampAnnotation(page, { stamp, x: 0, y: 0 });
 
     expect(getAnnotations(page).map(({ type }) => type)).toEqual(["FreeText", "Stamp"]);
     expect(warnings).toHaveLength(1);
@@ -364,7 +397,7 @@ describe("Links in comments", () => {
 
 describe("The look of links", () => {
   /** The color of each part of a text, with a line for those that are underlined */
-  const looksOf = (content: TextContent, options?: TextOptions, document?: CreateOptions) =>
+  const looksOf = (content: TextContent, options?: TextOptions, document?: CreatePdfOptions) =>
     layoutText(createPdf(document), content, options).lines[0].fragments.map(
       ({ style: { color, underline } }) => `${color as string}${underline ? " _" : ""}`,
     );

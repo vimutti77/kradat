@@ -1,6 +1,6 @@
 import { PdfError } from "../syntax/errors";
 import { PdfName } from "../syntax/values";
-import type { Canvas, GroupOptions } from "./canvas";
+import type { Canvas, DrawGroupOptions } from "./canvas";
 import { ContentWriter, findNoPlace, PlaceError } from "./content";
 import { hasLayer } from "./layer-rules";
 import { type Box, intersect, Matrix } from "./matrix";
@@ -26,7 +26,7 @@ import type { DrawingKind } from "./tags";
  */
 export function drawGroup<T extends Canvas>(
   canvas: T,
-  options: GroupOptions,
+  options: DrawGroupOptions,
   draw: (canvas: T) => void,
 ): void {
   drawAs("group", canvas, options, draw);
@@ -35,7 +35,7 @@ export function drawGroup<T extends Canvas>(
 /** The same for a group that is a picture as a whole, such as an SVG file, so that it needs an `alt`. */
 export function drawPicture<T extends Canvas>(
   canvas: T,
-  options: GroupOptions,
+  options: DrawGroupOptions,
   draw: (canvas: T) => void,
 ): void {
   drawAs("picture", canvas, options, draw);
@@ -44,7 +44,7 @@ export function drawPicture<T extends Canvas>(
 function drawAs<T extends Canvas>(
   kind: DrawingKind,
   canvas: T,
-  options: GroupOptions,
+  options: DrawGroupOptions,
   draw: (canvas: T) => void,
 ): void {
   const { context } = canvas;
@@ -166,7 +166,7 @@ function frameOf({ group }: Canvas, box: Box): Box {
 /** The outline of what a group shows. Undefined for all of it, if nobody can say what the outline is. */
 function clipOf(
   { context }: Canvas,
-  clip: NonNullable<GroupOptions["clip"]>,
+  clip: NonNullable<DrawGroupOptions["clip"]>,
 ): { outline: Uint8Array; box: Box } | undefined {
   const out = new ContentWriter();
   const path = new PathWriter(out);

@@ -51,12 +51,11 @@ export function drawButton(canvas: Canvas, frame: Frame, look: MarkLook, isOn: b
   }
 
   if (style === "circle") {
-    drawEllipse(canvas, {
-      x: frame.width / 2,
-      y: frame.height / 2,
-      radius: Math.min(width, height) / 4,
-      fill: color,
-    });
+    drawEllipse(
+      canvas,
+      { x: frame.width / 2, y: frame.height / 2, radius: Math.min(width, height) / 4 },
+      { fill: color },
+    );
 
     return;
   }

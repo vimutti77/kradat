@@ -13,8 +13,8 @@ import {
   addTextField,
   type Canvas,
   type Color,
-  type CreateOptions,
   createPdf,
+  type CreatePdfOptions,
   createStamp,
   decodeStream,
   drawEllipse,
@@ -51,7 +51,7 @@ const font = loadFont(
   ]),
 );
 
-const create = (options: CreateOptions = {}): PdfDocument => {
+const create = (options: CreatePdfOptions = {}): PdfDocument => {
   const pdf = createPdf(options);
 
   addPage(pdf, { size: { width: 200, height: 100 } });
@@ -141,10 +141,10 @@ describe("PDF/A", () => {
     const pdf = create();
     const [page] = pdf.pages;
 
-    drawText(page, "Hello", { x: 10, y: 10, font });
+    drawText(page, { text: "Hello", x: 10, y: 10 }, { font });
     expect(readText(reload(pdf).pages[0]).text).toBe("Hello");
 
-    drawText(page, "Hello", { x: 10, y: 50 });
+    drawText(page, { text: "Hello", x: 10, y: 50 });
     expect(problemsOf(pdf)).toEqual([
       "- Page 1: the font Helvetica is not in the file. Draw the text with one that loadFont() gives",
     ]);
@@ -154,8 +154,8 @@ describe("PDF/A", () => {
     const pdf = create();
     const stamp = createStamp(pdf, { width: 50, height: 50 });
 
-    drawRectangle(stamp, { x: 0, y: 0, width: 9, height: 9, fill: { cmyk: [0, 1, 0, 0] } });
-    drawStamp(addPage(pdf), stamp, { x: 0, y: 0 });
+    drawRectangle(stamp, { x: 0, y: 0, width: 9, height: 9 }, { fill: { cmyk: [0, 1, 0, 0] } });
+    drawStamp(addPage(pdf), { stamp, x: 0, y: 0 });
     expect(problemsOf(pdf)).toEqual([
       "- Page 2: it has colors in CMYK, but the colors of the document are RGB",
     ]);
@@ -166,12 +166,12 @@ describe("PDF/A", () => {
     const problemsWith = (inMask: Color, inTile: Color) => {
       const pdf = create();
       const pattern = (canvas: Canvas) =>
-        drawEllipse(canvas, { x: 0, y: 0, radius: 2, fill: inTile });
+        drawEllipse(canvas, { x: 0, y: 0, radius: 2 }, { fill: inTile });
 
       drawGroup(
         pdf.pages[0],
-        { mask: mask => drawRectangle(mask, { ...area, fill: inMask }) },
-        group => drawRectangle(group, { ...area, fill: { width: 5, height: 5, pattern } }),
+        { mask: mask => drawRectangle(mask, area, { fill: inMask }) },
+        group => drawRectangle(group, area, { fill: { width: 5, height: 5, pattern } }),
       );
 
       return problemsOf(pdf);
@@ -199,14 +199,14 @@ describe("PDF/A", () => {
 
     expect(
       problemsWith(page => {
-        drawRectangle(page, { ...box, fill: rgb, stroke: rgb });
-        drawText(page, "Hello", { x: 10, y: 10, font, color: rgb });
+        drawRectangle(page, box, { fill: rgb, stroke: rgb });
+        drawText(page, { text: "Hello", x: 10, y: 10 }, { font, color: rgb });
       }),
     ).toEqual([]);
-    expect(problemsWith(page => drawRectangle(page, { ...box, fill: cmyk }))).toEqual([problem]);
-    expect(problemsWith(page => drawRectangle(page, { ...box, stroke: cmyk }))).toEqual([problem]);
+    expect(problemsWith(page => drawRectangle(page, box, { fill: cmyk }))).toEqual([problem]);
+    expect(problemsWith(page => drawRectangle(page, box, { stroke: cmyk }))).toEqual([problem]);
     expect(
-      problemsWith(page => drawText(page, "Hello", { x: 10, y: 10, font, color: cmyk })),
+      problemsWith(page => drawText(page, { text: "Hello", x: 10, y: 10 }, { font, color: cmyk })),
     ).toEqual([problem]);
   });
 
@@ -235,7 +235,7 @@ describe("PDF/A", () => {
     const pdf = create();
 
     for (let i = 0; i < 30; i++) {
-      drawText(addPage(pdf), "a", { x: 0, y: 0 });
+      drawText(addPage(pdf), { text: "a", x: 0, y: 0 });
     }
 
     expect(problemsOf(pdf)).toHaveLength(21);
@@ -245,10 +245,12 @@ describe("PDF/A", () => {
   it("can have attachments, which part 2 allows only if they are PDF/A too", () => {
     const pdf = create();
 
-    addAttachment(pdf, "data.xml", new TextEncoder().encode("<a/>"), {
-      relationship: "Alternative",
-    });
-    addAttachment(pdf, "other", new Uint8Array(1));
+    addAttachment(
+      pdf,
+      { name: "data.xml", data: new TextEncoder().encode("<a/>") },
+      { relationship: "Alternative" },
+    );
+    addAttachment(pdf, { name: "other", data: new Uint8Array(1) });
 
     const again = reload(pdf);
     const { catalog } = again;
@@ -266,7 +268,7 @@ describe("PDF/A", () => {
 
     addPage(other);
     verifyStandards(inner, ["PDF/A-2u"]);
-    addAttachment(other, "inner.pdf", savePdf(inner));
+    addAttachment(other, { name: "inner.pdf", data: savePdf(inner) });
     expect(problemsOf(other, "PDF/A-2u")).toEqual([]);
   });
 
@@ -286,9 +288,13 @@ describe("PDF/A", () => {
     const [page] = pdf.pages;
     const place = { page, x: 10, width: 20, height: 20 };
 
-    addCheckbox(pdf, "a", { ...place, y: 10, value: true });
-    addTextField(pdf, "b", { ...place, y: 40, font, value: "Hello" });
-    addSignatureField(pdf, "c", { ...place, y: 70 });
+    addCheckbox(pdf, { name: "a", ...place, y: 10 }, { value: true });
+    addTextField(pdf, { name: "b", ...place, y: 40 }, { font, value: "Hello" });
+    addSignatureField(
+      pdf,
+      { name: "c", page: place.page },
+      { x: place.x, width: place.width, height: place.height, y: 70 },
+    );
     expect(problemsOf(pdf)).toEqual([]);
 
     // Before someone signs, there is nothing to see, which the file has to say
@@ -301,7 +307,10 @@ describe("PDF/A", () => {
     const pdf = create();
     const [page] = pdf.pages;
 
-    addLink(page, { x: 1, y: 1, width: 9, height: 9 }, { url: "https://example.com" });
+    addLink(page, {
+      area: { x: 1, y: 1, width: 9, height: 9 },
+      target: { url: "https://example.com" },
+    });
     addMarkup(page, { x: 1, y: 1, width: 9, height: 9 });
     expect(problemsOf(pdf)).toEqual([]);
 
@@ -315,7 +324,12 @@ describe("PDF/A", () => {
     addReply(addNote(pdf.pages[0], { x: 50, y: 50, contents: "Is this right?" }), "Yes");
     expect(verifyStandards(pdf, ["PDF/A-2u"])).toEqual(["PDF/A-2u"]);
 
-    const { file } = addFileAnnotation(pdf.pages[0], "a.csv", Uint8Array.of(1), { x: 80, y: 50 });
+    const { file } = addFileAnnotation(pdf.pages[0], {
+      name: "a.csv",
+      data: Uint8Array.of(1),
+      x: 80,
+      y: 50,
+    });
 
     expect(verifyStandards(pdf, ["PDF/A-3u"])).toEqual(["PDF/A-3u"]);
     expect(file?.relationship).toBe("Unspecified");
@@ -338,8 +352,8 @@ describe("PDF/A", () => {
   it("stays the same if nothing has changed", () => {
     const first = create();
 
-    drawText(first.pages[0], "Hello", { x: 10, y: 10, font });
-    addAttachment(first, "a.txt", new Uint8Array(1));
+    drawText(first.pages[0], { text: "Hello", x: 10, y: 10 }, { font });
+    addAttachment(first, { name: "a.txt", data: new Uint8Array(1) });
 
     const file = savePdf(first);
     const pdf = loadPdf(file);
@@ -364,10 +378,10 @@ describe("PDF/A", () => {
       process.env.NODE_ENV = NODE_ENV;
     });
 
-    const withProblem = (options?: CreateOptions) => {
+    const withProblem = (options?: CreatePdfOptions) => {
       const pdf = create(options);
 
-      drawText(pdf.pages[0], "Hello", { x: 10, y: 10 });
+      drawText(pdf.pages[0], { text: "Hello", x: 10, y: 10 });
 
       return pdf;
     };
@@ -421,7 +435,7 @@ describe("PDF/A", () => {
       expect(reload(pdf).standards).toEqual([]);
       expect(pdf.standards).toEqual([]);
 
-      removePage(pdf.pages[1]);
+      removePage(pdf, pdf.pages[1]);
       expect(reload(pdf).standards).toEqual(["PDF/A-3u"]);
     });
 
@@ -429,7 +443,7 @@ describe("PDF/A", () => {
       const pdf = loadPdf(savePdf(create()), { onError: () => undefined });
 
       expect(pdf.standards).toEqual(["PDF/A-3u"]);
-      drawText(pdf.pages[0], "Hello", { x: 10, y: 10 });
+      drawText(pdf.pages[0], { text: "Hello", x: 10, y: 10 });
       verifyStandards(pdf, ["PDF/A-2u"]);
       expect(reload(pdf).standards).toEqual([]);
     });
@@ -438,7 +452,7 @@ describe("PDF/A", () => {
       const source = textOf(savePdf(withPage(""))).replace("%PDF-1.7", "%PDF-2.0");
       const pdf = loadPdf(bytesOf(source), { onError: () => undefined });
 
-      drawText(pdf.pages[0], "Hello", { x: 10, y: 10 });
+      drawText(pdf.pages[0], { text: "Hello", x: 10, y: 10 });
       verifyStandards(pdf, ["PDF/A-2u"]);
       expect(reload(pdf).version).toBe("2.0");
     });
