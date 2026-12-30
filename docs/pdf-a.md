@@ -51,8 +51,10 @@ There are six that you can choose:
 
 The "u" means that all text can be copied and searched. Take it for documents that you make: such a file also fulfils the
 level "b", which many offices ask for. The "b" itself is for files of others, such as scans, where nobody can say which
-letters are shown. The "a" also asks for [tags](accessibility.md). For a document that people can read with a screen reader,
-add [PDF/UA](accessibility.md#pdfua-check-it), which asks for more: `["PDF/A-3a", "PDF/UA-1"]`.
+letters are shown. The "a" also asks for [tags](accessibility.md), and Kradat for
+[words for each picture](accessibility.md#pictures), which the standard only recommends. For a document that people can
+read with a screen reader, add [PDF/UA](accessibility.md#pdfua-check-it), which asks for more:
+`["PDF/A-3a", "PDF/UA-1"]`.
 
 ## What does not work
 

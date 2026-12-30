@@ -6,7 +6,7 @@ All functions that draw also take `page.background`, for what lies behind it.
 
 ## Text
 
-```ts
+```ts try=page
 drawText(page, { text: "Water bill", x: 40, y: 40 });
 drawText(page, { text: "Paid", x: 40, y: 80 }, { font: "Helvetica-Bold", size: 24, color: "#0a5" });
 ```
@@ -177,7 +177,7 @@ left, to the right, in the center, or on both sides (`justify`).
 
 What does not fit into `height` comes back as `rest`, so a long text can go on with the next page:
 
-```ts
+```ts try=page,font,longText
 const place = { x: 40, y: 40 };
 const options = { width: 200, height: 60, font };
 let { rest } = drawText(page, { ...place, text: longText }, options);
@@ -199,7 +199,7 @@ Thai and Lao come from the dictionary of the platform, which lacks many loanword
 
 To know how much space a text takes before you draw it, use `layoutText()`:
 
-```ts
+```ts try=page
 const layout = layoutText(pdf, "Paid", { size: 30 });
 const { width, height } = layout;
 
@@ -214,7 +214,7 @@ drawText(page, { layout, x: 40, y: 40 });
 
 Give a list, with an object for each part that looks different:
 
-```ts
+```ts try=page
 drawText(page, {
   text: ["Due in ", { text: "7 days", font: "Helvetica-Bold", color: "#c00" }],
   x: 40,
@@ -226,7 +226,7 @@ A part can also have a [`link`](annotations.md#add-links), and is blue and under
 
 ## Shapes
 
-```ts
+```ts try=page
 drawRectangle(page, { x: 40, y: 40, width: 100, height: 50 }, { radius: 8, fill: "#eee" });
 drawEllipse(page, { x: 200, y: 65, radius: 25 }, { stroke: "#06c", strokeWidth: 2 });
 drawLine(page, { from: { x: 40, y: 120 }, to: { x: 300, y: 120 } }, { dash: [4, 2] });
@@ -243,7 +243,7 @@ an `opacity` and a `blend` mode such as `"Multiply"`, and everything but lines c
 
 Areas, lines and text can have colors that go over into others, two or more of them:
 
-```ts
+```ts try=page
 const box = { y: 220, width: 80, height: 60 };
 
 drawRectangle(page, { ...box, x: 40 }, { fill: { linear: ["#06c", "#0cf"] } });
@@ -269,9 +269,25 @@ drawRectangle(
 <img src="images/gradients.png" width="660" alt="A rectangle that goes from blue at the top to light blue, one from red on the left to yellow, a circle that is white in the middle and red outside, and a rectangle from green in the bottom left corner to white. Below them, a text that goes from red to orange and blue, and a frame that goes from blue to light blue">
 
 - `linear` goes down, or to where the `angle` says, as in CSS: 0 is up, and 90 to the right.
-- `radial` goes from the middle to the sides, or to the corners with `to: "corners"`. With `focus: { x, y }`, it starts
-  somewhere else, from -1 for the left or the top to 1.
+- `radial` goes from the middle to the sides, or to the corners with `to: "corners"`, as `radial-gradient()` of CSS does.
+  With `focus: { x, y }`, it starts somewhere else, from -1 for the left or the top to 1.
 - The colors are spread evenly, but with `{ color, at }` they can be anywhere from 0 to 1.
+- With `{ color, opacity }`, one can see through a color: 0 is invisible, and 1 is as without it. It goes over into that of
+  the next color, so that something can fade out.
+
+This makes a picture darker at the bottom, so that one can read white text there:
+
+```ts
+const photo = { x: 40, y: 40, width: 240, height: 160 };
+
+drawImage(
+  page,
+  { image: logo, x: photo.x, y: photo.y },
+  { width: photo.width, height: photo.height, fit: "cover" },
+);
+drawRectangle(page, photo, { fill: { linear: [{ color: "#000", opacity: 0 }, "#000"] } });
+drawText(page, { text: "Summer in Chiang Mai", x: 52, y: 172 }, { color: "#fff" });
+```
 
 In a text, a gradient goes over all of its lines together. If only a part of the text has it, it goes over that part.
 
@@ -282,7 +298,7 @@ different from the same color elsewhere. That is why there is a warning then, bu
 
 An area can also be full of a small drawing, which is repeated:
 
-```ts
+```ts try=page
 const stripes = {
   width: 8,
   height: 8,
@@ -306,7 +322,7 @@ filled, or `x` and `y` away from it.
 
 ## Images
 
-```ts
+```ts try=page,logo
 drawImage(page, { image: logo, x: 40, y: 40 }, { width: 120 });
 drawImage(page, { image: logo, x: 40, y: 200 }, { width: 100, height: 100, fit: "cover" });
 ```
@@ -318,11 +334,22 @@ proportions. With both, `fit` says what to do: `contain`, which is the default, 
 
 If you draw an image often, read it once with `loadImage()`, and draw the result.
 
+Without a size, a pixel is as large as a point, so that an image with 595 pixels is as wide as a page of A4. For a scan,
+`dpi` says how many pixels an inch of the paper had, if that is in the file:
+
+```ts
+const scan = loadImage(readFileSync("scan.jpg"));
+
+drawImage(page, { image: scan, x: 0, y: 0 }, { width: inch(scan.width / (scan.dpi ?? 300)) });
+```
+
+Many programs write 72 into files without a reason. That is why `drawImage()` does not use it by itself.
+
 ## SVG files
 
 [`@kradat/svg`](../packages/svg/README.md) draws them as shapes and texts, so they stay sharp at every size:
 
-```ts
+```ts try=page
 import { drawSvg } from "@kradat/svg";
 
 const picture = `
@@ -353,7 +380,7 @@ It takes the bytes of a file as well. Its texts need fonts like any other text:
 
 A stamp is a drawing to use many times. The file has it only once.
 
-```ts
+```ts try=bill
 const stamp = createStamp(pdf, { width: 200, height: 40 });
 
 drawText(stamp, { text: "DRAFT", x: 100, y: 0 }, { size: 32, align: "center", color: "#c00" });
@@ -369,7 +396,7 @@ for (const page of pdf.pages) {
 
 ## Groups and layers
 
-```ts
+```ts try=page
 const draft = addLayer(pdf, "Draft", { print: false });
 
 drawGroup(page, { x: 100, y: 100, rotate: 45, layer: draft }, group => {
@@ -384,7 +411,7 @@ a `blend` in the group mixes only with the rest of the group, and not with what 
 A `mask` can do that softly. What is white in it can be seen, what is black or empty cannot, and gray is in
 between:
 
-```ts
+```ts try=page,logo
 const box = { x: 40, y: 40, width: 200, height: 120 };
 
 drawGroup(
@@ -424,19 +451,15 @@ they open the file as any other PDF.
 ## Tables
 
 `drawTable()` takes rows of texts and numbers. Its columns are as wide as they need to be, and share the `width` that
-you give:
+you give. Without one, the table can go up to the right side of the page:
 
-```ts
+```ts try=page
 drawTable(
   page,
   {
     rows: [
       ["Drinking water", 12, "54.00"],
       ["Cups", 200, "8.00"],
-      [
-        { text: "Total", colSpan: 2 },
-        { text: "62.00", font: "Helvetica-Bold", fill: "#fe9" },
-      ],
     ],
     x: 40,
     y: 40,
@@ -445,6 +468,12 @@ drawTable(
     width: 300,
     head: [["Item", "Count", "Amount"]],
     headStyle: { fill: "#06c", color: "#fff" },
+    foot: [
+      [
+        { text: "Total", colSpan: 2 },
+        { text: "62.00", fill: "#fe9" },
+      ],
+    ],
     columns: [{}, { align: "right" }, { width: 80, align: "right" }],
   },
 );
@@ -453,22 +482,53 @@ drawTable(
 <img src="images/table.png" width="420" alt="A table with a blue head, and a yellow cell with the total">
 
 A cell is a text as for `drawText()`, a number, or an object with a `text` and what is different about it: `align`,
-`verticalAlign`, `fill`, `minHeight`, a `link`, and the options for the look of text. `columns` and `headStyle` take the
-same for all cells of a column, and of the head. `null` and `undefined` are empty cells, and those at the end of a row
-can be missing.
+`verticalAlign`, `fill`, `minHeight`, a `link`, and the options for the look of text. `columns`,
+`headStyle` and `footStyle` take the same for all cells of a column, of the head and of the foot. `null` and `undefined`
+are empty cells, and those at the end of a row can be missing.
 
 Numbers are as JavaScript writes them. `Intl.NumberFormat` makes `"1,234.50"` of them.
 
-`lines` are a `grid` around all cells, only between the `rows`, or not there with `none`. They take `stroke` and
-`strokeWidth`. `stripe` is a color for every other row, and `padding` the space around what is in a cell. With
-`direction: "rtl"`, the first column is on the right.
+`stripe` is a color for every other row, and `padding` the space around what is in a cell. With `direction: "rtl"`, the
+first column is on the right.
+
+### Lines and totals
+
+`lines` are a `grid` around all cells, only between the `rows`, only below the `head`, or not there with `false`. They
+take `stroke` and `strokeWidth`. A cell, a column, the head and the foot can say for each side what is different there,
+with `true`, `false`, or a line with a look of its own:
+
+```ts
+drawTable(
+  page,
+  { rows, x: 40, y: 40 },
+  {
+    width: 300,
+    lines: "head",
+    head: [["Item", "Count", "Amount"]],
+    foot: [
+      [
+        { text: "Total", colSpan: 2 },
+        { text: "62.00", lines: { bottom: { stroke: "#06c", strokeWidth: 2 } } },
+      ],
+    ],
+    footStyle: { lines: { top: true } },
+    columns: [{}, { align: "right" }, { width: 80, align: "right" }],
+  },
+);
+```
+
+<img src="images/table-lines.png" width="420" alt="A table with a line below the head and one above the total, which has a wide blue line below it">
+
+Cells next to each other share the line between them. If both say something about it, it is the wider one.
+
+The `foot` is a list of rows as the `head` is, and is bold like it if you say nothing about its font.
 
 ### Cells over several columns and rows
 
 `colSpan` says how many columns a cell takes, and `rowSpan` how many rows. Leave out what is under it, as in HTML. The
 `head` is a list of rows too, so it can have groups of columns:
 
-```ts
+```ts try=page
 drawTable(
   page,
   {
@@ -501,7 +561,7 @@ drawTable(
 A cell with `draw` can have everything that you can draw on a page. Positions count from its corner, and `width` is the
 space that it has. The row gets as high as the drawing:
 
-```ts
+```ts try=page,logo
 drawTable(
   page,
   {
@@ -539,7 +599,7 @@ should do nothing but draw.
 Rows that do not fit into `height` come back as `rest`, as with long texts. The columns stay as wide as they are, and
 each page has the head again:
 
-```ts
+```ts try=page,manyRows
 const place = { x: 40, y: 40 };
 const options = { width: 515, height: 700, head: [["Item", "Count", "Amount"]] };
 let { rest } = drawTable(page, { ...place, rows: manyRows }, options);
@@ -548,6 +608,10 @@ while (rest) {
   ({ rest } = drawTable(addPage(pdf), { ...place, rows: rest }, options));
 }
 ```
+
+The `foot` is there once, below the last row. If it has no space there, the last row goes with it to the next page, so
+that a total is not alone, unless that row is the only one on its page. With `repeatFoot: true`, the foot is at the end
+of each page.
 
 A row that does not fit goes to the next page as a whole, and so do rows that share a cell. Only what is too high for any
 page is divided. With `splitRows: true`, rows are divided wherever the page ends, which leaves no empty space.
@@ -560,7 +624,7 @@ else you want to put there. In TypeScript, what has a name needs its type if it 
 
 This is a whole program for Bun and Node.js, which needs only a `logo.png`:
 
-```ts
+```ts try
 import { addPage, createPdf, drawImage, drawRectangle, drawTable, drawText, savePdf } from "kradat";
 import { readFileSync, writeFileSync } from "node:fs";
 

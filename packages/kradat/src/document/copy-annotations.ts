@@ -5,7 +5,7 @@ import { separate } from "../forms/field-place";
 import { type AnyField, changeForm, drawCopied, redrawAll, toField } from "../forms/fields";
 import type { Form } from "../forms/form";
 import { chainOf, type FieldNode, type FormObjects, nameOf, valueIn } from "../forms/form-objects";
-import { joinFields } from "../forms/join-fields";
+import { mergeFields } from "../forms/merge-fields";
 import type { ObjectCopier } from "../syntax/copy";
 import { deref, PdfDict, PdfName, PdfRef, PdfString, type PdfValue } from "../syntax/values";
 import { copyCalculations, type FieldsByName, indexOf, namesFor } from "./copy-calculations";
@@ -42,7 +42,7 @@ interface CopyOptions {
   target: Form;
   copier: ObjectCopier;
   /** Whether fields with the same name become one */
-  joinFields: boolean;
+  mergeFields: boolean;
 }
 
 /**
@@ -58,7 +58,7 @@ export function copyAnnotations(
 ): CopiedFields {
   const { source } = options;
 
-  if (options.joinFields && source === options.target) {
+  if (options.mergeFields && source === options.target) {
     const pages = new Set(copies.map(({ from }) => from));
 
     // Before anything is copied, because this changes what there is to copy
@@ -135,7 +135,7 @@ class AnnotationCopier {
         // A field that is on no page, and only there to keep a value
         (isComplete && !widgets.some(widget => source.pageOf(widget))),
     );
-    const same = this.options.joinFields
+    const same = this.options.mergeFields
       ? new SameFields({
           source: this.options.source,
           target,
@@ -144,9 +144,9 @@ class AnnotationCopier {
           byName,
         })
       : undefined;
-    const others = used.filter(node => !same?.joined.has(node));
+    const others = used.filter(node => !same?.merged.has(node));
 
-    for (const [node, field] of same?.joined ?? []) {
+    for (const [node, field] of same?.merged ?? []) {
       this.lead(node, field);
     }
 
@@ -173,8 +173,8 @@ class AnnotationCopier {
       this.finishForm(others);
     }
 
-    for (const [node, field] of same?.joined ?? []) {
-      this.join(node, field);
+    for (const [node, field] of same?.merged ?? []) {
+      this.merge(node, field);
       this.fields.set(node.chain[0], field.dict);
     }
 
@@ -202,7 +202,7 @@ class AnnotationCopier {
   }
 
   /** Put the places of a field below another one. */
-  private join(node: FieldNode, field: AnyField): void {
+  private merge(node: FieldNode, field: AnyField): void {
     const { source, target } = this;
     const places = node.widgets.flatMap(widget => this.annotations.get(widget) ?? []);
 
@@ -221,7 +221,7 @@ class AnnotationCopier {
       this.keepFont(dict);
     }
 
-    joinFields(field, toField(this.options.source, node), places, !source.isLeftToViewer, value =>
+    mergeFields(field, toField(this.options.source, node), places, !source.isLeftToViewer, value =>
       this.copier.copy(value),
     );
   }

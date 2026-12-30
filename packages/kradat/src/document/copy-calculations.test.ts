@@ -217,10 +217,10 @@ const cannotBeOne = (name: string, why = "they are calculated from others that a
 const DIFFERENT = "they have different values";
 
 describe("fields that are calculated and become one", () => {
-  const join = (...documents: PdfDocument[]) => {
+  const mergeAll = (...documents: PdfDocument[]) => {
     let result = createPdf();
     const { fields, warnings } = withWarnings(onWarning => {
-      result = mergePdfs(documents, { joinFields: true, onWarning });
+      result = mergePdfs(documents, { mergeFields: true, onWarning });
 
       return result;
     });
@@ -229,7 +229,7 @@ describe("fields that are calculated and become one", () => {
   };
 
   it("are calculated once", () => {
-    const { pdf, fields, warnings } = join(order(), order(), order());
+    const { pdf, fields, warnings } = mergeAll(order(), order(), order());
 
     expect(fields).toEqual({ total: SUM });
     expect(pdf.catalog.dict("AcroForm")?.array("CO")).toHaveLength(1);
@@ -239,7 +239,7 @@ describe("fields that are calculated and become one", () => {
 
   it("stay apart if they are not made of the same fields", () => {
     // Both totals are 3 now, but the second one would show the first one after the next change
-    const { pdf, fields, warnings } = join(order(), order(SUM, { a: "7" }));
+    const { pdf, fields, warnings } = mergeAll(order(), order(SUM, { a: "7" }));
 
     expect(fields).toEqual({
       total: SUM,
@@ -254,7 +254,7 @@ describe("fields that are calculated and become one", () => {
   it("stay apart if they are made of such totals", () => {
     const totals = (a: string, more = {}) =>
       sums({ a, b: "1", all: ["", "part", "b"], part: ["", "a"], other: ["", "b"], ...more });
-    const { fields, warnings } = join(totals("1"), totals("2"));
+    const { fields, warnings } = mergeAll(totals("1"), totals("2"));
 
     expect(warnings).toEqual([
       cannotBeOne("a", DIFFERENT),
@@ -267,7 +267,7 @@ describe("fields that are calculated and become one", () => {
     });
     // Totals of each other end as well
     expect(
-      join(
+      mergeAll(
         totals("1", { x: ["", "y", "a"], y: ["", "x"] }),
         totals("2", { x: ["", "y", "a"], y: ["", "x"] }),
       ).fields["y (2)"],
@@ -280,7 +280,7 @@ describe("fields that are calculated and become one", () => {
         ...Object.fromEntries(Object.entries(values).map(([key, value]) => [`n.${key}`, value])),
         [name]: ["", "n"],
       });
-    const { pdf, fields, warnings } = join(
+    const { pdf, fields, warnings } = mergeAll(
       group({ a: "1", b: "2" }),
       group({ a: "1", b: "3" }),
       group({ a: "1", b: "2", c: "4" }),
@@ -294,7 +294,7 @@ describe("fields that are calculated and become one", () => {
     });
 
     // The parts of one form
-    expect(join(group({ a: "1" }, "one"), group({ b: "1" }, "two")).fields).toEqual({
+    expect(mergeAll(group({ a: "1" }, "one"), group({ b: "1" }, "two")).fields).toEqual({
       ...{ one: sumOf("n"), two: sumOf("n") },
     });
   });
@@ -303,14 +303,20 @@ describe("fields that are calculated and become one", () => {
     const field = sums({ n: "1", total: ["", "n"] });
     const group = sums({ "n.a": "1", total: ["", "n"] });
 
-    expect(join(group, field).fields).toEqual({ total: sumOf("n"), "total (2)": sumOf("n (2)") });
-    expect(join(field, group).fields).toEqual({ total: sumOf("n"), "total (2)": sumOf("n (2)") });
+    expect(mergeAll(group, field).fields).toEqual({
+      total: sumOf("n"),
+      "total (2)": sumOf("n (2)"),
+    });
+    expect(mergeAll(field, group).fields).toEqual({
+      total: sumOf("n"),
+      "total (2)": sumOf("n (2)"),
+    });
   });
 
   it("are one with a script of their own only if everything else is", () => {
     const own = 'event.value = this.getField("a").value * 2;';
     const partsOf = (...documents: PdfDocument[]) => {
-      const { fields, warnings } = join(...documents);
+      const { fields, warnings } = mergeAll(...documents);
 
       return { fields, warnings };
     };
@@ -328,7 +334,7 @@ describe("fields that are calculated and become one", () => {
         const pdf = loadPdf(savePdf(target), { onWarning });
         const source = order(script, { pages: 2, a });
 
-        addPagesFrom(pdf, source, { pages: [1], joinFields: true });
+        addPagesFrom(pdf, source, { pages: [1], mergeFields: true });
 
         return pdf;
       });
@@ -363,10 +369,10 @@ describe("fields that are calculated and become one", () => {
       const source = order(SUM, { pages: 2 });
 
       // One field at two places, that nothing calculates
-      addPagesFrom(pdf, source, { pages: [1, 1], joinFields: true });
+      addPagesFrom(pdf, source, { pages: [1, 1], mergeFields: true });
       expect(calculated(pdf)).toEqual({});
       expect(getFields(pdf).map(({ places }) => places.length)).toEqual([2]);
-      addPagesFrom(pdf, source, { joinFields: true });
+      addPagesFrom(pdf, source, { mergeFields: true });
 
       return pdf;
     });
@@ -378,7 +384,7 @@ describe("fields that are calculated and become one", () => {
   it("are the same for copies of a page in one document", () => {
     const pdf = order();
 
-    addPagesFrom(pdf, pdf, { pages: [0, 0], joinFields: true });
+    addPagesFrom(pdf, pdf, { pages: [0, 0], mergeFields: true });
 
     expect(calculated(pdf)).toEqual({ total: SUM });
     expect(getField(pdf, "total")?.places).toHaveLength(3);

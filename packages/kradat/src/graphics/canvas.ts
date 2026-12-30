@@ -206,6 +206,8 @@ export interface Group {
   extent: Extent | undefined;
   /** What is outside of it cannot be seen. In the units of the canvas, and only with an extent */
   frame: Box | undefined;
+  /** For what is drawn in a cell: how wide that is, in the units of a group with this matrix */
+  space: { matrix: Matrix; width: number } | undefined;
 }
 
 /** How far drawings go to the right and to the bottom */

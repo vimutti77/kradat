@@ -92,6 +92,15 @@ export abstract class ToggleField extends PdfField {
   }
 
   /** @internal */
+  override get resetValue(): string | undefined {
+    const state = textOf(this.entry("DV"));
+    const { widgets } = this.node;
+    const index = widgets.findIndex(widget => this.stateOf(widget) === state);
+
+    return state === "Off" ? undefined : index < 0 ? state : this.optionOf(widgets[index], index);
+  }
+
+  /** @internal */
   override takeValue(other: ToggleField): void {
     const { state } = other;
     const from = other.node.widgets.find(widget => other.stateOf(widget) === state);

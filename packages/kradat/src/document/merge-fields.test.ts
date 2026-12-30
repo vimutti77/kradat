@@ -30,7 +30,7 @@ import { savePdf } from "./save";
 
 const reload = (pdf: PdfDocument): PdfDocument => loadPdf(savePdf(pdf));
 const BOX = { x: 10, y: 20, width: 100, height: 20 };
-const joinFields = true;
+const mergeFields = true;
 
 /** A document with one page, on which something puts fields */
 function form(draw: (pdf: PdfDocument, page: PdfPage) => void, tagged = false): PdfDocument {
@@ -54,7 +54,7 @@ function merge(...documents: PdfDocument[]): { pdf: PdfDocument; warnings: strin
   const warnings: string[] = [];
   const onWarning = (error: Error) => warnings.push(error.message);
 
-  return { pdf: reload(mergePdfs(documents, { joinFields, onWarning })), warnings };
+  return { pdf: reload(mergePdfs(documents, { mergeFields, onWarning })), warnings };
 }
 
 /** What each place of a field shows */
@@ -119,7 +119,36 @@ describe("fields with the same name", () => {
       expect(warnings).toEqual([]);
       expect(readFormValues(pdf)).toEqual({ a: "Mali" });
       expect(shownBy(getField(pdf, "a"))).toEqual(["Mali", "Mali", "Mali"]);
+      // They go back to it when somebody empties the form
+      expect(getField(pdf, "a")?.dict.text("DV")).toBe("Mali");
     }
+  });
+
+  it("say what they lose from the other document", () => {
+    const fields = (options: AddTextFieldOptions, reset?: PdfValue) => () =>
+      form((pdf, page) => {
+        const { dict } = addTextField(pdf, { name: "a", page, ...BOX }, options);
+
+        dict.set("DV", reset);
+      });
+    const plain = fields({});
+    const all = fields({ label: "Name", required: true, readOnly: true }, PdfString.ofText("x"));
+    const without =
+      'The field "a" stays as it was before the other one was merged into it, without';
+
+    expect(merge(plain(), all()).warnings).toEqual([
+      `${without} the label "Name", that it is required, that nobody can change it, what it goes back to when somebody empties the form`,
+    ]);
+    expect(merge(fields({ label: "City" })(), fields({ label: "Name" })()).warnings).toEqual([
+      `${without} the label "Name"`,
+    ]);
+    // Nothing gets lost
+    expect(merge(all(), plain()).warnings).toEqual([]);
+    expect(merge(all(), all()).warnings).toEqual([]);
+
+    const { required, readOnly, label } = getTextField(merge(all(), plain()).pdf, "a");
+
+    expect([required, readOnly, label]).toEqual([true, true, "Name"]);
   });
 
   it("keep their values if these differ, and say so", () => {
@@ -128,7 +157,7 @@ describe("fields with the same name", () => {
     const warnings: string[] = [];
     const pdf = loadPdf(savePdf(target), { onWarning: error => warnings.push(error.message) });
 
-    const { renamedFields } = addPagesFrom(pdf, source, { joinFields });
+    const { renamedFields } = addPagesFrom(pdf, source, { mergeFields });
     const again = reload(pdf);
 
     expect(renamedFields).toEqual([{ from: "address.city", to: "address (2).city" }]);
@@ -312,8 +341,38 @@ describe("buttons with the same name", () => {
     expect(shownBy(getField(same, "x"))).toEqual(["0", "Off", "Off", "0"]);
 
     // Also in the same document, where the first field changes while it is copied
-    addPagesFrom(same, same, { pages: [0], joinFields });
+    addPagesFrom(same, same, { pages: [0], mergeFields });
     expect(shownBy(getField(reload(same), "x"))).toEqual(["0", "Off", "Off", "0", "0", "Off"]);
+  });
+
+  it("go back to the same one when somebody empties the form", () => {
+    const values = ["post", "pickup"];
+    const group = (states: string[], of: string[], reset?: string, on?: string) => {
+      const pdf = buttons(states, { values: of, on, flags: RADIO });
+
+      getField(pdf, "x")?.dict.set("DV", reset === undefined ? undefined : PdfName.of(reset));
+
+      return pdf;
+    };
+    const first = (reset?: string, on?: string) => group(["0", "1"], values, reset, on);
+    const other = (reset?: string, on?: string) =>
+      group(["one", "two"], ["pickup", "post"], reset, on);
+    const lost = [
+      'The field "x" stays as it was before the other one was merged into it, without what it goes back to when somebody empties the form',
+    ];
+
+    // Both are "post"
+    expect(merge(first("0"), other("two")).warnings).toEqual([]);
+    expect(merge(first("0"), other("one")).warnings).toEqual(lost);
+    expect(merge(first("0"), other("Off")).warnings).toEqual([]);
+    expect(merge(first(), other("one", "two")).warnings).toEqual(lost);
+    expect(merge(first("1"), other("two", "two")).warnings).toEqual(lost);
+
+    // Together with the value, by the name that the state has here
+    const { pdf, warnings } = merge(first(), other("two", "two"));
+
+    expect(warnings).toEqual([]);
+    expect(getField(pdf, "x")?.dict.name("DV")).toBe("0");
   });
 
   it("keep the one that is on", () => {
@@ -379,7 +438,7 @@ describe("files of other programs", () => {
 
     const pdf = outdated("(1)");
 
-    addPagesFrom(pdf, pdf, { pages: [0], joinFields });
+    addPagesFrom(pdf, pdf, { pages: [0], mergeFields });
     expect(shownBy(getField(pdf, "a"))).toEqual(["old", "old"]);
 
     // The first one is empty, so that both have to show the value of the second one
@@ -698,7 +757,7 @@ describe("what belongs to the fields", () => {
     const pdf = texts({ a: "1" });
     const filled = getTextField(pdf, "a");
 
-    expect(addPagesFrom(pdf, pdf, { pages: [0, 0], joinFields }).renamedFields).toEqual([]);
+    expect(addPagesFrom(pdf, pdf, { pages: [0, 0], mergeFields }).renamedFields).toEqual([]);
     expect(pdf.pages).toHaveLength(3);
 
     const field = getTextField(pdf, "a");
@@ -710,7 +769,7 @@ describe("what belongs to the fields", () => {
 
     const fresh = createPdf();
 
-    addPagesFrom(fresh, texts({ a: "1", "b.c": "2" }), { pages: [0, 0], joinFields });
+    addPagesFrom(fresh, texts({ a: "1", "b.c": "2" }), { pages: [0, 0], mergeFields });
     expect(readFormValues(reload(fresh))).toEqual({ a: "1", "b.c": "2" });
     expect(getFields(fresh).map(({ places }) => places.length)).toEqual([2, 2]);
   });

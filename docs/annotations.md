@@ -8,7 +8,7 @@ and remove them. PDF files call them annotations, and `getAnnotations(page)` giv
 
 A link leads to a web address, or to a place in the document. A text can have one, or a part of it:
 
-```ts
+```ts try=page
 const link = { url: "https://example.com" };
 
 drawText(page, { text: ["Read more on ", { text: "our site", link }, "."], x: 40, y: 700 });
@@ -20,7 +20,7 @@ you draw it on, such as the address of your site in a letterhead. Text in commen
 Links are blue and underlined, unless the part has a `color` or an `underline` of its own. `linkStyle` is for all of them:
 for those of a document, or of one text, such as a table of contents:
 
-```ts
+```ts try
 const pdf = createPdf({ linkStyle: { color: "#c00", underline: true } });
 const [contents, chapter] = [addPage(pdf), addPage(pdf)];
 
@@ -35,7 +35,7 @@ With `false`, links look like the other text, and with `"auto"` as they do by de
 
 Anything else on a page can have a link too:
 
-```ts
+```ts try=billPage
 import { addLink, findText } from "kradat";
 
 addLink(page, {
@@ -51,7 +51,7 @@ for (const match of findText(page, "INV-001")) {
 
 ## Highlight and comment
 
-```ts
+```ts try=billPage
 const [match] = findText(page, "Water bill");
 
 addMarkup(page, match, { contents: "Is this right?", author: "Mali" });
@@ -65,7 +65,7 @@ sign on the page that shows its text, and `addTextBoxAnnotation()` the text itse
 
 Lines and shapes point to something, or go around it:
 
-```ts
+```ts try=billPage
 addLineAnnotation(page, { from: { x: 200, y: 90 }, to: { x: 260, y: 60 } }, { end: "ClosedArrow" });
 addRectangleAnnotation(
   page,
@@ -82,7 +82,7 @@ addEllipseAnnotation(
 They have a red line if you do not give a color. `addPolygonAnnotation()` takes the corners of an area,
 `addPolyLineAnnotation()` those of a line, and `addInkAnnotation()` the points of lines that somebody drew by hand:
 
-```ts
+```ts try=billPage
 const corners = [
   { x: 100, y: 90 },
   { x: 140, y: 90 },
@@ -98,7 +98,7 @@ round, `Circle`, `Square`, `Diamond`, `Butt` or `Slash`. Closed ones have the co
 
 A comment can also look like anything that you can [draw](drawing.md):
 
-```ts
+```ts try=billPage
 const stamp = createStamp(pdf, { width: 120, height: 30 });
 
 drawText(stamp, { text: "APPROVED", x: 8, y: 5 }, { size: 18, color: "#080" });
@@ -107,7 +107,7 @@ addStampAnnotation(page, { stamp, x: 400, y: 40 }, { width: 120, author: "Mali" 
 
 Files can be on a page as well, as a paper clip that people open:
 
-```ts
+```ts try=billPage
 addFileAnnotation(
   page,
   { name: "prices.csv", data: new TextEncoder().encode("Tea,20"), x: 300, y: 80 },
@@ -149,7 +149,7 @@ The `type` has the name that it has in PDF files. Most say what they are, but so
 Comments can be answers to others. `annotation.replies` has the answers to one, and `annotation.replyTo` is the
 comment that one answers. `addReply()` adds an answer:
 
-```ts
+```ts try=billPage
 const note = addNote(page, { x: 300, y: 120, contents: "Is this right?" });
 
 addReply(note, "Yes, I have asked them", { author: "Mali" });
@@ -169,10 +169,16 @@ After that, nobody can move or remove them. The answers to a comment go with it.
 
 - Links and files, because nobody could open them after that. `removeAnnotation()` takes one away, and
   `flattenAnnotation()` leaves only the paper clip of a file.
-- Comments of which nobody can say what they look like, such as a note without an icon in the file. You get them back,
-  to decide what to do.
+- Comments of which nobody can say what they look like, such as a note without an icon in the file, or a text box with
+  letters that no font of the file has. You get them back, to decide what to do.
 
-`flattenPdf()` does it on all pages, and for the form as well.
+`flattenPdf()` does it on all pages, and for the form as well. It gives you what is left on any of them:
+
+```ts
+for (const { page, type, contents } of flattenPdf(pdf)) {
+  console.log(pdf.pages.indexOf(page) + 1, type, contents);
+}
+```
 
 ## In the API
 

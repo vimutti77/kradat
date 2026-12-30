@@ -27,6 +27,7 @@ export { type PdfFont, readFont, type ShownGlyph } from "./fonts/read-font";
 export { writeTables } from "./fonts/sfnt";
 export { writeToUnicode } from "./fonts/to-unicode";
 export { TrueTypeFont } from "./fonts/truetype";
+export { drawPicture } from "./graphics/draw-group";
 export { boxFromArray, intersect } from "./graphics/matrix";
 export { type PathOutput, readPath } from "./graphics/path";
 export { clearInterpolate, readContent } from "./graphics/read-content";

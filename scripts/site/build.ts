@@ -9,6 +9,9 @@ import { $ } from "bun";
 import { cp, mkdir, rm } from "node:fs/promises";
 import { join, posix } from "node:path";
 
+import { makeFiles } from "./examples/files.ts";
+import { examplesOf } from "./examples/program.ts";
+import { highlight } from "./highlight.ts";
 import { Reference, referencePages } from "./reference.ts";
 
 const root = join(import.meta.dir, "../..");
@@ -180,7 +183,8 @@ async function htmlOf(source: string): Promise<string> {
     return reference.render(page);
   }
 
-  const html = Bun.markdown.html(await Bun.file(join(root, source)).text(), { headings: true });
+  const markdown = await Bun.file(join(root, source)).text();
+  const html = withExamples(source, markdown, Bun.markdown.html(markdown, { headings: true }));
 
   if (source !== "docs/api.md") {
     return html;
@@ -192,6 +196,26 @@ async function htmlOf(source: string): Promise<string> {
 
     return link ? `<a href="../api/${link}">${code}</a>` : code;
   });
+}
+
+/** Marks the examples that people can try, for `examples/client.ts`. */
+function withExamples(source: string, markdown: string, html: string): string {
+  const examples = examplesOf(markdown);
+  let index = 0;
+
+  const result = html.replace(/<pre><code class="language-ts">[^]*?<\/pre>/g, code => {
+    const setups = examples[index++]?.setups;
+
+    return setups ? `<div class="example" data-setups="${setups.join(",")}">${code}</div>` : code;
+  });
+
+  if (index !== examples.length) {
+    problems.push(
+      `${source} has ${index} examples as a web page, but ${examples.length} as a file`,
+    );
+  }
+
+  return result;
 }
 
 const contents = new Map(
@@ -265,25 +289,6 @@ function unescape(html: string): string {
     .replaceAll("&gt;", ">")
     .replaceAll("&quot;", '"')
     .replaceAll("&amp;", "&");
-}
-
-const TOKENS =
-  /(?<comment>\/\/.*|\/\*[^]*?\*\/)|(?<string>"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)|(?<keyword>(?<![.\w])(?:as|async|await|break|case|catch|class|const|continue|else|export|for|from|function|if|import|in|instanceof|let|new|of|return|switch|throw|try|while)\b(?!:))|(?<value>\b(?:\d[\w.]*|true|false|null|undefined)\b)/g;
-
-/** Colors for TypeScript. The examples are short, so this does not have to know all of the language. */
-function highlight(code: string): string {
-  let html = "";
-  let end = 0;
-
-  for (const match of code.matchAll(TOKENS)) {
-    const [kind] = Object.entries(match.groups!).find(([, text]) => text !== undefined)!;
-
-    html += Bun.escapeHTML(code.slice(end, match.index));
-    html += `<span class="${kind}">${Bun.escapeHTML(match[0])}</span>`;
-    end = match.index + match[0].length;
-  }
-
-  return html + Bun.escapeHTML(code.slice(end));
 }
 
 async function contentOf(page: Page): Promise<string> {
@@ -364,6 +369,76 @@ for (const group of document.querySelectorAll("nav details")) {
 }
 </script>`;
 
+/** The examples that people can try: the packages, what runs them, and the files that they open. */
+async function buildExamples(): Promise<{
+  files: Map<string, Uint8Array | string>;
+  client: string;
+}> {
+  const folder = join(import.meta.dir, "examples");
+  const files = new Map<string, Uint8Array | string>(Object.entries(makeFiles()));
+
+  /** Gives the name of the file for each source. A new content has a new name, so browsers take no older one. */
+  const bundle = async (entrypoints: string[], define: Record<string, string>) => {
+    const { outputs, metafile } = await Bun.build({
+      entrypoints,
+      define,
+      ...{ target: "browser", splitting: true, minify: true, metafile: true },
+      naming: { entry: "[name]-[hash].[ext]" },
+    });
+
+    for (const output of outputs) {
+      files.set(posix.basename(output.path.replaceAll("\\", "/")), await output.text());
+    }
+
+    return new Map(
+      Object.entries(metafile!.outputs).flatMap(([path, { entryPoint }]) =>
+        entryPoint ? [[join(process.cwd(), entryPoint), posix.basename(path)]] : [],
+      ),
+    );
+  };
+
+  const sources = new Map<string, string>();
+
+  for (const manifest of new Bun.Glob("packages/*/package.json").scanSync(root)) {
+    const { name, version } = await Bun.file(join(root, manifest)).json();
+
+    if (version) {
+      sources.set(name, join(root, manifest, "../src/index.ts"));
+    }
+  }
+
+  sources.set("node:fs", join(folder, "fs.ts"));
+
+  const worker = join(folder, "worker.ts");
+  const client = join(folder, "client.ts");
+  const names = await bundle([...sources.values(), worker], {
+    // Mistakes are errors here, and not only warnings
+    "process.env.NODE_ENV": '"development"',
+  });
+  const packages = Object.fromEntries(
+    await Promise.all(
+      [...sources].map(async ([name, source]) => [
+        name,
+        { file: names.get(source), names: Object.keys(await import(source)) },
+      ]),
+    ),
+  );
+  const clients = await bundle([client], {
+    PACKAGES: JSON.stringify(packages),
+    WORKER: JSON.stringify(names.get(worker)),
+  });
+
+  // The packages contain data of others, who want to be named
+  const notices = [...new Bun.Glob("packages/*/NOTICE").scanSync(root)].sort();
+  const texts = ["LICENSE.md", ...notices].map(file => Bun.file(join(root, file)).text());
+
+  files.set("LICENSE.txt", (await Promise.all(texts)).join("\n\n"));
+
+  return { files, client: clients.get(client)! };
+}
+
+const examples = await buildExamples();
+
 async function render(page: Page): Promise<string> {
   const title = Bun.escapeHTML(page.title);
   const description = Bun.escapeHTML(page.description);
@@ -384,7 +459,11 @@ async function render(page: Page): Promise<string> {
 <meta name="color-scheme" content="light dark">
 <meta name="google-site-verification" content="${googleVerification}">
 <link rel="icon" href="${linkTo("icon.svg", page)}">
-<link rel="stylesheet" href="${linkTo("style.css", page)}">
+<link rel="stylesheet" href="${linkTo("style.css", page)}">${
+    contents.get(page.source)!.html.includes('<div class="example"')
+      ? `\n<script type="module" src="${linkTo(`examples/${examples.client}`, page)}"></script>`
+      : ""
+  }
 </head>
 <body>
 <header>
@@ -431,6 +510,9 @@ await Promise.all(
   ["style.css", "icon.svg"].map(name => cp(join(import.meta.dir, name), join(output, name))),
 );
 await Promise.all(files.map(({ name, html }) => Bun.write(join(output, name), html)));
+await Promise.all(
+  [...examples.files].map(([name, content]) => Bun.write(join(output, "examples", name), content)),
+);
 // GitHub Pages cannot do this in another way. Search engines take it as well
 await Promise.all(
   [...moved].map(([from, to]) =>

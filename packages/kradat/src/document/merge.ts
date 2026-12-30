@@ -11,7 +11,7 @@ import { loadPdf } from "./load";
 
 export interface MergePdfsOptions
   extends
-    Pick<AddPagesFromOptions, "continuePageLabels" | "joinFields">,
+    Pick<AddPagesFromOptions, "continuePageLabels" | "mergeFields">,
     Pick<CreatePdfOptions, "onError" | "onWarning"> {
   /**
    * Whether the tags for screen readers come along. Defaults to true. With `false`, the file is
@@ -44,7 +44,7 @@ export function mergePdfs(
   sources: ReadonlyArray<PdfDocument | Uint8Array | ArrayBuffer>,
   {
     continuePageLabels = false,
-    joinFields,
+    mergeFields,
     keepTags = true,
     onError,
     onWarning,
@@ -64,7 +64,12 @@ export function mergePdfs(
   }
 
   for (const [i, document] of documents.entries()) {
-    copyPages(pdf, document, { continuePageLabels: continuePageLabels && i > 0, joinFields }, lost);
+    copyPages(
+      pdf,
+      document,
+      { continuePageLabels: continuePageLabels && i > 0, mergeFields },
+      lost,
+    );
   }
 
   warnOfLost(pdf, lost);

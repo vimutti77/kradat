@@ -3,7 +3,7 @@
 import { type AnyField, toField } from "../forms/fields";
 import type { Form } from "../forms/form";
 import { chainOf, type FieldNode, nameOf } from "../forms/form-objects";
-import { isEmpty, isOnlyName, whyNotOne } from "../forms/join-fields";
+import { isEmpty, isOnlyName, lostOf, whyNotOne } from "../forms/merge-fields";
 import { PdfError } from "../syntax/errors";
 import { deref, type PdfDict } from "../syntax/values";
 import { type FieldsByName, findCalculation } from "./copy-calculations";
@@ -21,7 +21,7 @@ interface Copied {
 
 export class SameFields {
   /** The fields of the target that those of the source become one with */
-  readonly joined = new Map<FieldNode, AnyField>();
+  readonly merged = new Map<FieldNode, AnyField>();
   /** Those that need another name, because something in the target has theirs */
   private readonly apart = new Set<FieldNode>();
   private readonly groups = new Map<PdfDict, PdfDict | undefined>();
@@ -48,13 +48,23 @@ export class SameFields {
         : whyNotOne(field, toField(source, node));
 
       if (reason === undefined) {
-        this.joined.set(node, field);
+        this.merged.set(node, field);
       } else {
         this.part(node, reason);
       }
     }
 
     this.checkCalculations();
+
+    for (const [node, field] of this.merged) {
+      const lost = lostOf(field, toField(source, node));
+
+      if (lost.length > 0) {
+        this.warn(
+          `The field "${node.name}" stays as it was before the other one was merged into it, without ${lost.join(", ")}`,
+        );
+      }
+    }
   }
 
   /**
@@ -93,10 +103,12 @@ export class SameFields {
   }
 
   private part(node: FieldNode, reason: string): void {
-    const message = `The fields with the name "${node.name}" cannot be one, because ${reason}`;
-
-    this.joined.delete(node);
+    this.merged.delete(node);
     this.apart.add(node);
+    this.warn(`The fields with the name "${node.name}" cannot be one, because ${reason}`);
+  }
+
+  private warn(message: string): void {
     this.copied.target.objects.context.warn(new PdfError("invalid-use", message), [message]);
   }
 
@@ -105,7 +117,7 @@ export class SameFields {
    * would show the total of the other.
    */
   private checkCalculations(): void {
-    const { joined, apart } = this;
+    const { merged, apart } = this;
     const { target, nodes, all, byName } = this.copied;
     const reason = "they are calculated from others that are not one";
     const copied = new Set(nodes);
@@ -116,7 +128,7 @@ export class SameFields {
     const isLost = (node: FieldNode): boolean => !copied.has(node) && !this.hasSame(node);
     let isAnyLost: boolean | undefined;
 
-    for (const [node, field] of [...joined]) {
+    for (const [node, field] of [...merged]) {
       const { holder, calculation } = findCalculation(node);
 
       if (!holder) {
@@ -150,7 +162,7 @@ export class SameFields {
     // This gets longer on the way, because totals can be made of others
     for (const node of apart) {
       for (const total of [...(neededBy.get(node) ?? []), ...others.splice(0)]) {
-        if (joined.has(total)) {
+        if (merged.has(total)) {
           this.part(total, reason);
         }
       }

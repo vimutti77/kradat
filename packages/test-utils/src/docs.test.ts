@@ -212,9 +212,14 @@ function samples(): Record<string, unknown> {
     font: loadFont(fontFile),
     japaneseFont: loadFont(fontFile),
     logo,
+    flowers: logo,
     // What a server gets from a button in a form
     request: { arrayBuffer: async () => sentForm.buffer },
     longText: "ค่าน้ำ and more ".repeat(100),
+    rows: [
+      ["Drinking water", 12, "54.00"],
+      ["Cups", 200, "8.00"],
+    ],
     manyRows: Array.from({ length: 100 }, (_, i) => [`Item ${i}`, "1", "9.00"]),
     // As if the files were there, and without writing any
     readFileSync: (name: string) => (name.endsWith(".pdf") ? file : logo),
@@ -234,7 +239,7 @@ function samples(): Record<string, unknown> {
 }
 
 for (const { file, text } of docs) {
-  const examples = [...text.matchAll(/^```ts\n(.*?)^```/gms)];
+  const examples = [...text.matchAll(/^```ts(?: [^\n]*)?\n(.*?)^```/gms)];
 
   if (examples.length === 0) {
     continue;

@@ -1,10 +1,10 @@
 /** The objects behind the form fields of a document (ISO 32000-1, 12.7). */
 
 import { readDefaultAppearance } from "../annotations/default-appearance";
+import { fontNamed, rememberFont, USUAL_NAMES } from "../annotations/named-fonts";
 import type { DocumentContext } from "../document/context";
 import type { PdfPage } from "../document/page";
-import { existingFont, type Font, getStandardFont } from "../fonts/font";
-import { type StandardFontName, standardFontName } from "../fonts/standard-14";
+import type { Font } from "../fonts/font";
 import { deref, PdfDict, PdfRef, PdfStream, PdfString, type PdfValue } from "../syntax/values";
 
 /** A field that has a value, and is not only a name for others below it. */
@@ -20,29 +20,10 @@ export interface FieldNode {
 /** Damaged files can have fields that contain themselves */
 const MAX_DEPTH = 32;
 
-/** Names that all programs know, also if the file does not list them */
-const USUAL_NAMES: Record<string, StandardFontName> = {
-  Helv: "Helvetica",
-  HeBo: "Helvetica-Bold",
-  HeOb: "Helvetica-Oblique",
-  HeBO: "Helvetica-BoldOblique",
-  TiRo: "Times-Roman",
-  TiBo: "Times-Bold",
-  TiIt: "Times-Italic",
-  TiBI: "Times-BoldItalic",
-  Cour: "Courier",
-  CoBo: "Courier-Bold",
-  CoOb: "Courier-Oblique",
-  CoBO: "Courier-BoldOblique",
-  Symb: "Symbol",
-  ZaDb: "ZapfDingbats",
-};
-
 const dictsIn = (values: readonly PdfValue[] | undefined): PdfDict[] =>
   (values ?? []).map(deref).filter(value => value instanceof PdfDict);
 
 export class FormObjects {
-  private readonly fonts = new WeakMap<PdfDict, { font: Font | undefined }>();
   private places: Map<PdfDict, PdfPage> | undefined;
   /** The fields that others are below, by their names */
   private readonly parents = new Map<string, PdfDict>();
@@ -205,33 +186,11 @@ export class FormObjects {
 
   /** The font that a name in `/DA` stands for. */
   fontNamed(name: string | undefined, widget: PdfDict): Font | undefined {
-    if (name === undefined) {
-      return undefined;
-    }
-
     const look = widget.dict("AP")?.get("N");
-
     // The form should list it. If it does not, what the field looks like now can know it
-    for (const holder of [
-      this.dict?.dict("DR"),
-      look instanceof PdfStream ? look.dict : undefined,
-    ]) {
-      const fonts = (holder?.dict("Font") ? holder : holder?.dict("Resources"))?.dict("Font");
-      const ref = fonts?.ref(name);
-      const dict = fonts?.dict(name);
+    const holders = [this.dict?.dict("DR"), look instanceof PdfStream ? look.dict : undefined];
 
-      if (dict) {
-        const font = this.fontOf(dict, ref);
-
-        if (font) {
-          return font;
-        }
-      }
-    }
-
-    const usual = Object.hasOwn(USUAL_NAMES, name) ? USUAL_NAMES[name] : standardFontName(name);
-
-    return usual && getStandardFont(usual);
+    return fontNamed(name, holders, this.context);
   }
 
   /** The name of a font for `/DA`. The form gets the font if it does not have it. */
@@ -243,7 +202,7 @@ export class FormObjects {
 
     if (ref.value instanceof PdfDict) {
       // It cannot be read before it is complete
-      this.fonts.set(ref.value, { font });
+      rememberFont(ref.value, font);
     }
 
     return this.addFont(usual ?? (font.name.replace(/[^\w-]/g, "") || "F"), ref);
@@ -269,19 +228,6 @@ export class FormObjects {
     form.set("DR", resources.set("Font", fonts.set(name, font)));
 
     return name;
-  }
-
-  private fontOf(dict: PdfDict, ref: PdfRef | undefined): Font | undefined {
-    let known = this.fonts.get(dict);
-
-    if (!known) {
-      const { objects } = this.context;
-
-      known = { font: existingFont(ref ?? objects.refOf(dict) ?? objects.add(dict)) };
-      this.fonts.set(dict, known);
-    }
-
-    return known.font;
   }
 
   /** The field that others are below, if there is one with this name. */

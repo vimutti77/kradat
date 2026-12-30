@@ -4,7 +4,7 @@
 
 ## Fill in a form
 
-```ts
+```ts try=formFile
 const pdf = loadPdf(formFile);
 
 fillForm(pdf, {
@@ -23,7 +23,7 @@ If the form does not have a name or a value, you get an error that says which on
 
 ## See what a form has
 
-```ts
+```ts try=formFile
 for (const field of getFields(loadPdf(formFile))) {
   console.log(field.name, field.type, field.label, field.value, field.places);
 }
@@ -49,7 +49,7 @@ If a field has options, you can also give the text that people see, such as "Jap
 `getField(pdf, name)` gives a field of any kind, or `undefined`. The other functions throw an error if there is no
 such field.
 
-```ts
+```ts try=formFile
 const pdf = loadPdf(formFile);
 const type = getDropdown(pdf, "customer.type");
 
@@ -154,14 +154,14 @@ customer.value = "Mali"; // At all three places
 - The new place looks like the first one. `size`, `color` and `align` of its text can be others.
 - A radio group needs the `value` of the button as well, which has to be one that the group has.
 - A field for a signature can only be at one place.
-- Fields of documents that you [merge](documents.md#merge-and-split) can become one as well, with `joinFields: true`.
+- Fields of documents that you [merge](documents.md#merge-and-split) can become one as well, with `mergeFields: true`.
 
 ### A field for a signature
 
 `addSignatureField()` adds a field to [sign](signatures.md) later. `setFieldLook()` shows a drawing in it, such as a
 signature by hand:
 
-```ts
+```ts try=page,logo
 const field = addSignatureField(
   pdf,
   { name: "manager", page },
@@ -175,7 +175,7 @@ setFieldLook(field, look);
 
 ### A button
 
-```ts
+```ts try=page
 const place = { page, y: 350, width: 90, height: 24 };
 
 addButton(
@@ -239,7 +239,7 @@ that are `readOnly`.
 
 ## Flatten: make them a part of the page
 
-```ts
+```ts try=formFile
 const pdf = loadPdf(formFile);
 
 fillForm(pdf, { "customer.name": "Mali" });

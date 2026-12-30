@@ -11,7 +11,7 @@ Bun, Node.js and browsers each do that in their own way:
 | Node.js | `readFileSync("in.pdf")`             | `writeFileSync("out.pdf", bytes)`   |
 | Browser | `await input.files[0].arrayBuffer()` | A `Blob`, to download or upload     |
 
-```ts
+```ts try=file
 import { loadPdf, savePdf } from "kradat";
 
 const pdf = loadPdf(file);
@@ -88,15 +88,33 @@ const first = addPage(pdf);
 pdf.pageLabels = [...pdf.pageLabels, { from: pdf.pages.indexOf(first), prefix: "B-" }]; // …, B-1
 ```
 
-When you add, move or remove pages, the part that they are in gets longer or shorter, and all numbers stay in
-order. Where a part begins, a new page becomes the first one of it. It can also go on with the part in front:
+When you add a page, all others keep their numbers, because these can be printed on them. The new page goes on from the one
+in front of it. With `shiftPageLabels`, it takes the number of the page that was there, and all behind it go up by one:
 
 ```ts
 const pdf = loadPdf(file);
 
 pdf.pageLabels = [{ from: 0, style: "LowerRoman" }, { from: 1 }]; // i, 1, 2
 
-addPage(pdf, { at: 1, continuePageLabels: true }); // i, ii, 1, 2, and not i, 1, 2, 3
+addPage(pdf, { at: 1 }); // i, ii, 1, 2
+addPage(pdf, { at: 3, shiftPageLabels: true }); // i, ii, 1, 2, 3
+```
+
+If you did not number the pages, and the file does not do so either, they are always counted 1, 2, 3. When you move or
+remove a page, those of the same part are counted anew. To remove pages and keep the numbers of the others, take the
+others with `extractPages()`.
+
+A cover in front of all pages is "1", and the others stay as they are. It can also have a name, or no number:
+
+```ts
+const pdf = loadPdf(file);
+
+addPage(pdf, { at: 0 });
+
+pdf.pageLabels = [
+  { from: 0, style: "None", prefix: "Cover" },
+  { from: 1, style: "LowerRoman" }, // i, ii, iii, …
+];
 ```
 
 Pages of another document keep the numbers that they had there, if one of the two documents has others than
@@ -142,18 +160,18 @@ If fields with the same name are meant to be the same, such as the customer in a
 them one. Then it is enough to fill it in once:
 
 ```ts
-const pdf = mergePdfs([file, otherFile], { joinFields: true });
+const pdf = mergePdfs([file, otherFile], { mergeFields: true });
 ```
 
 - If only one of them is filled in, all places show that. Everything else is as in the first document, such as the
-  `label`, or whether the field is `required`.
+  `label`, or whether the field is `required`. There is a warning if the other one had more to say.
 - Nothing that somebody filled in gets lost: fields with different values still get different names, and there is a warning.
   It is the same if they are not of the same kind, have different options or scripts, or are for signatures. A total is
   only one field if everything that it adds up is, so that each page shows its own.
 
 ## Protect with a password
 
-```ts
+```ts try=bill
 protectPdf(pdf, {
   userPassword: "to open it",
   ownerPassword: "to change it",
@@ -179,7 +197,7 @@ not all of them respect it.
 A black box over a name hides nothing: the text below it can still be copied. `redact()` takes everything out of parts
 of pages, and covers them after that:
 
-```ts
+```ts try=bill
 import { findText, redact, savePdf } from "kradat";
 
 // On all pages
@@ -222,7 +240,7 @@ The file has to be written anew after that, because the original would still be 
 
 ## Bookmarks
 
-```ts
+```ts try=bill
 const chapter = addBookmark(pdf, "Chapter 1", { page: pdf.pages[0] });
 
 addBookmark(chapter, "Section 1.1", { page: pdf.pages[0], y: 300 });
@@ -312,9 +330,9 @@ try {
 ### What is no reason to stop
 
 Kradat can go on without some things: [letters that no font has](drawing.md#letters-that-are-missing), what
-[standards](#documents-that-follow-standards) do not allow, [tags](accessibility.md#the-tags) in the wrong place,
-[images](reading-text.md#images) that it cannot read, [links](annotations.md#add-links) in comments, and wrong values for
-[what you draw](drawing.md), pages, comments, form fields and attachments. That should show up while you develop, and not
+[standards](#documents-that-follow-standards) do not allow, [tags](accessibility.md#the-tags) that do not exist or are in
+the wrong place, [images](reading-text.md#images) that it cannot read, [links](annotations.md#add-links) in comments, and
+wrong values for [what you draw](drawing.md), pages, comments, form fields and attachments. That should show up while you develop, and not
 stop your program later. So it depends on `NODE_ENV` what happens:
 
 - With `development` or `test`, they are an error.
@@ -351,7 +369,8 @@ of one that cannot be:
 | Parts of a color, or an `opacity`, that do not go from 0 to 1       | The nearest number                     |
 | The width of a line, or its dashes                                  | A line that is 1 wide, or without gaps |
 | A word that an option does not know, such as `align: "middle"`      | As without this option                 |
-| The size of a text, or a `width` below 0                            | 12, or lines that do not end           |
+| The `size`, `letterSpacing` or `rise` of a text                     | As without it                          |
+| A `width` of a text below 0                                         | Lines that do not end                  |
 | A font that is none                                                 | As without it                          |
 | The `width` of a table or a column that is no number, or too small  | As wide as the cells need              |
 | A `height` without space for a line or a row, also on the next page | One is drawn, and goes further down    |
@@ -360,12 +379,15 @@ of one that cannot be:
 | An image or an [SVG file](drawing.md#svg-files) that is damaged     | An empty space                         |
 | The size of a [pattern](drawing.md#patterns)                        | An area without it                     |
 | A position that is no number, or a shape without enough points      | It is left out                         |
-| The `searchEffortLimit` for columns                                 | 50,000                                 |
+| Numbers for a page that does not exist, or for the same one twice   | They are left out                      |
 | The `size` of a new page                                            | `a4`                                   |
 | The `rotation` of a page, or a box such as its `cropBox`            | It stays as it was                     |
 | The size of the text in a form field                                | As without it                          |
 | What a button does                                                  | Nothing, or what it did before         |
 | The name of a new field or attachment, if it is taken               | One with a number, such as `a (2).txt` |
+
+In a part of a text, or in a cell of a table, it is as in what is around it: a part with the color `#red` has that of the
+whole text, and a cell that of its column or of the table.
 
 Some mistakes are always an error, because nobody would see in time what went wrong: a place for
 [`redact()`](#black-out-names-and-numbers) that is none, passwords, `permissions` and the `algorithm` of `protectPdf()`, the

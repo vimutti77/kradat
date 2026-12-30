@@ -29,11 +29,11 @@ export interface AddPagesFromOptions {
   continuePageLabels?: boolean;
   /**
    * Whether form fields with the same name become one field, which shows its value at all of its places.
-   * If only one of them is filled in, that is the value. Everything else is as in this document. Defaults
-   * to false: those that are added get another name. Fields of different kinds, or with different
-   * values, get one in any case, and there is a warning
+   * If only one of them is filled in, that is the value. Everything else is as in this document, with a
+   * warning if the other field had more to say. Defaults to false: those that are added get another name.
+   * Fields of different kinds, or with different values, get one in any case, and there is a warning
    */
-  joinFields?: boolean;
+  mergeFields?: boolean;
 }
 
 export interface AddedPages {
@@ -199,7 +199,7 @@ function copyAll(
       source: formOf(source.context),
       target: form,
       copier,
-      joinFields: options.joinFields ?? false,
+      mergeFields: options.mergeFields ?? false,
     },
     options.pages === undefined,
   );

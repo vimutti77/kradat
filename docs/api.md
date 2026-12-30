@@ -40,20 +40,20 @@ A `PdfDocument`, which most functions call `pdf`. Guide: [Documents and pages](d
 
 ### Open and save
 
-|                                                        | What it does                                                                                                                                |
-| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `loadPdf(file, options)`                               | Open a file. Options: `password`, `autoTag`, `linkStyle`, `plugins`, [`onError`, `onWarning`](#errors)                                      |
-| `createPdf(options)`                                   | Start a document without pages. Options: `tagged`, `autoTag`, `linkStyle`, `plugins`, [`onError`, `onWarning`](#errors)                     |
-| `mergePdfs(files, options)`                            | Make one document of several files or documents. Options: `continuePageLabels`, `joinFields`, `keepTags`, [`onError`, `onWarning`](#errors) |
-| `savePdf(pdf, options)`                                | Give the bytes of the file. Options: `incremental`, `objectStreams`                                                                         |
-| `pdf.canSaveIncrementally`                             | Whether changes can be added behind the original file                                                                                       |
-| `protectPdf(pdf, options)`                             | Set `userPassword`, `ownerPassword`, `permissions`, `algorithm`, `plainMetadata`                                                            |
-| `unprotectPdf(pdf)`                                    | Take the protection away                                                                                                                    |
-| `pdf.protection`                                       | The `permissions`, and `isOwner`. `undefined` without protection                                                                            |
-| `pdf.isSigned`                                         | Whether the document has a signature                                                                                                        |
-| `saveSignedPdf(pdf, { entries, size, sign }, options)` | Save with a signature that you make. [`@kradat/sign`](#signing) does that for you. Options: `field`, `allowedChanges`                       |
-| `pdf.version`                                          | The version of PDF that the file has                                                                                                        |
-| `pdf.standards`                                        | What the file says that it follows, such as `PDF/A-3u`. [`@kradat/standards`](#standards) checks that                                       |
+|                                                        | What it does                                                                                                                                 |
+| ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `loadPdf(file, options)`                               | Open a file. Options: `password`, `autoTag`, `linkStyle`, `plugins`, [`onError`, `onWarning`](#errors)                                       |
+| `createPdf(options)`                                   | Start a document without pages. Options: `tagged`, `autoTag`, `linkStyle`, `plugins`, [`onError`, `onWarning`](#errors)                      |
+| `mergePdfs(files, options)`                            | Make one document of several files or documents. Options: `continuePageLabels`, `mergeFields`, `keepTags`, [`onError`, `onWarning`](#errors) |
+| `savePdf(pdf, options)`                                | Give the bytes of the file. Options: `incremental`, `objectStreams`                                                                          |
+| `pdf.canSaveIncrementally`                             | Whether changes can be added behind the original file                                                                                        |
+| `protectPdf(pdf, options)`                             | Set `userPassword`, `ownerPassword`, `permissions`, `algorithm`, `plainMetadata`                                                             |
+| `unprotectPdf(pdf)`                                    | Take the protection away                                                                                                                     |
+| `pdf.protection`                                       | The `permissions`, and `isOwner`. `undefined` without protection                                                                             |
+| `pdf.isSigned`                                         | Whether the document has a signature                                                                                                         |
+| `saveSignedPdf(pdf, { entries, size, sign }, options)` | Save with a signature that you make. [`@kradat/sign`](#signing) does that for you. Options: `field`, `allowedChanges`                        |
+| `pdf.version`                                          | The version of PDF that the file has                                                                                                         |
+| `pdf.standards`                                        | What the file says that it follows, such as `PDF/A-3u`. [`@kradat/standards`](#standards) checks that                                        |
 
 The `permissions` are `print`, `printHighQuality`, `modify`, `copy`, `annotate`, `fillForms`,
 `accessibility` and `assemble`. The `algorithm` is `aes-256`, `aes-128` or `rc4-128`.
@@ -63,24 +63,24 @@ The `permissions` are `print`, `printHighQuality`, `modify`, `copy`, `annotate`,
 |                                       | What it does                                                                                                         |
 | ------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
 | `pdf.pages`                           | All pages                                                                                                            |
-| `addPage(pdf, options)`               | Add an empty page. Options: `size`, `landscape`, `rotation`, `at`, `continuePageLabels`                              |
+| `addPage(pdf, options)`               | Add an empty page. Options: `size`, `landscape`, `rotation`, `at`, `shiftPageLabels`                                 |
 | `removePage(pdf, page)`               | Remove a page                                                                                                        |
 | `movePage(pdf, { page, to })`         | Move a page. `to` is its new place in `pdf.pages`                                                                    |
-| `addPagesFrom(pdf, other, options)`   | Copy pages of another document. Options: `pages`, `at`, `bookmarks`, `continuePageLabels`, `joinFields`              |
+| `addPagesFrom(pdf, other, options)`   | Copy pages of another document. Options: `pages`, `at`, `bookmarks`, `continuePageLabels`, `mergeFields`             |
 | `extractPages(pdf, [0, 1], options)`  | Make a new document from some of the pages. Options: `keepPageLabels`, `keepTags`, [`onError`, `onWarning`](#errors) |
 | `pdf.pageLabels` ✎                    | [How viewers number pages](documents.md#number-the-pages): `from`, `style`, `prefix`, `start`                        |
 | `redact(pdf, areas, options)`         | [Take out](documents.md#black-out-names-and-numbers) what `findText()` has found, for good. Options: `fill`          |
 | `layoutText(pdf, text, options)`      | Measure text before you draw it. Options: those of [text](#options-for-text)                                         |
 | `createStamp(pdf, { width, height })` | Make a drawing to use many times. [Draw](#drawing) on it as on a page                                                |
-| `flattenPdf(pdf)`                     | Make form fields and annotations a part of the pages, but not links and files                                        |
+| `flattenPdf(pdf)`                     | Make form fields and annotations a part of the pages, not links and files. Gives what is left                        |
 
 `addPagesFrom()` gives the new `pages`, and what got another name: `renamedFields` and
-`renamedAttachments`, each with `from` and `to`. With `joinFields: true`, fields with the same name
+`renamedAttachments`, each with `from` and `to`. With `mergeFields: true`, fields with the same name
 [become one](documents.md#merge-and-split) instead, if their values and kinds do not differ.
 
 The `style` of numbers is `Decimal`, `LowerRoman`, `UpperRoman`, `LowerAlpha`, `UpperAlpha` or `None`. With
-`continuePageLabels: true`, new pages go on with the number of the page in front of them, also those of another
-document. With `keepPageLabels: false`, extracted pages are counted from 1.
+`continuePageLabels: true`, pages of another document go on with the number of the page in front of them. With
+`shiftPageLabels: true`, the numbers of the pages behind a new one go up by one, and without it, they stay. With `keepPageLabels: false`, extracted pages are counted from 1.
 
 A `size` is `a0` to `a6`, `b4`, `b5`, `letter`, `legal`, `tabloid`, or `{ width, height }`.
 
@@ -202,9 +202,10 @@ These options work for more than one of them:
 A color is `"#f00"`, `"#ff0000"`, `{ gray }`, `{ rgb }` or `{ cmyk }`, with numbers from 0 to 1.
 
 `fill`, `stroke` and the `color` of text can also be a [gradient](drawing.md#gradients): `{ linear, angle }` or
-`{ radial, to }`. Both have a list of colors, or of `{ color, at }`, where `at` is a place from 0 to 1. The `angle` is in
-degrees, clockwise from up, and defaults to 180, which is down. `to` is `"sides"` or `"corners"`, and defaults to
-`"sides"`. The `focus` of a `radial` gradient is where its first color is: `{ x, y }`, from -1 for the left or the top to 1.
+`{ radial, to }`. Both have a list of colors, or of `{ color, at, opacity }`, where `at` is a place from 0 to 1. The
+`angle` is in degrees, clockwise from up, and defaults to 180, which is down. `to` is `"sides"` or `"corners"`, and
+defaults to `"sides"`. The `focus` of a `radial` gradient is where its first color is: `{ x, y }`, from -1 for the left or
+the top to 1.
 
 A [pattern](drawing.md#patterns) is `{ pattern, width, height, x, y }`: a drawing that is repeated. `pattern` is a
 function that gets something to draw on, like that of `drawGroup()`.
@@ -241,16 +242,19 @@ A text can be a list, with `{ text, … }` for parts that look different. They t
 
 | Option                    | What it does                                                                                            |
 | ------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `width`                   | Defaults to what the cells need                                                                         |
+| `width`                   | Defaults to what the cells need, but not more than there is to the right side of the page               |
 | `height`                  | Rows that do not fit into it come back as `rest`                                                        |
 | `columns`                 | For each column a `width`, a `tag`, and [how its cells look](#cells-of-a-table)                         |
 | `head`                    | The rows above the others, on each page                                                                 |
 | `headStyle`               | How the cells of the head look. They are bold if there is no `font` for them and for the table          |
+| `foot`                    | The rows below all others, such as a total. They are there once, at the end                             |
+| `footStyle`               | How the cells of the foot look. They are bold as those of the head are                                  |
+| `repeatFoot`              | Whether the foot is at the end of each page. Defaults to `false`                                        |
 | `padding`                 | The space around what is in a cell, as a number or as `{ x, y }`. Defaults to `{ x: 6, y: 4 }`          |
 | `verticalAlign`           | Where texts and drawings are in higher rows: `top`, which is the default, `middle` or `bottom`          |
 | `minHeight`               | How high each row is at least. Defaults to one line of text                                             |
 | `stripe`                  | The color of every other row, or a gradient                                                             |
-| `lines`                   | `grid`, `rows` or `none`. Defaults to `grid`                                                            |
+| `lines`                   | `grid`, `rows`, `head` for only the one below the head, or `false`. Defaults to `grid`                  |
 | `stroke`, `strokeWidth`   | The color of the lines, and how wide they are. Defaults to `#ccc` and 0.5                               |
 | `splitRows`               | Whether the end of a page can divide a row. Defaults to `false`: only if it is too high for a page      |
 | `tag`                     | What it is [for screen readers](accessibility.md#tables). Defaults to `Table`                           |
@@ -263,19 +267,20 @@ A text can be a list, with `{ text, … }` for parts that look different. They t
 
 A cell is a text, a number, `null` for an empty one, or an object:
 
-| Option                                 | What it does                                                             |
-| -------------------------------------- | ------------------------------------------------------------------------ |
-| `text`                                 | A text as for `drawText()`, or a number                                  |
-| `draw`                                 | `(cell, width) => …` draws something in it. The row gets as high as that |
-| `colSpan`, `rowSpan`                   | How many columns and rows it takes                                       |
-| `link`                                 | Where a click on the text leads to                                       |
-| `tag`                                  | `TH` or `TD`, for screen readers                                         |
-| `align`, `verticalAlign`               | Where the text is. Defaults to `left` and `top`                          |
-| `fill`                                 | The color of the area, or a gradient                                     |
-| `minHeight`                            | How high its row is at least                                             |
-| `font`, `size`, `color`, `underline` … | The look of its text, [as for parts of a text](#options-for-text)        |
+| Option                                 | What it does                                                                                                                                  |
+| -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `text`                                 | A text as for `drawText()`, or a number                                                                                                       |
+| `draw`                                 | `(cell, width) => …` draws something in it. The row gets as high as that                                                                      |
+| `colSpan`, `rowSpan`                   | How many columns and rows it takes                                                                                                            |
+| `link`                                 | Where a click on the text leads to                                                                                                            |
+| `tag`                                  | `TH` or `TD`, for screen readers                                                                                                              |
+| `align`, `verticalAlign`               | Where the text is. Defaults to `left` and `top`                                                                                               |
+| `fill`                                 | The color of the area, or a gradient                                                                                                          |
+| `minHeight`                            | How high its row is at least                                                                                                                  |
+| `lines`                                | [Which sides have a line](drawing.md#lines-and-totals), as `true`, `false`, or `{ top, right, bottom, left }`. Defaults to those of the table |
+| `font`, `size`, `color`, `underline` … | The look of its text, [as for parts of a text](#options-for-text)                                                                             |
 
-Those from `align` on are also for `columns` and `headStyle`.
+Those from `align` on are also for `columns`, `headStyle` and `footStyle`.
 
 ### Reading text
 
@@ -283,14 +288,13 @@ Guide: [Reading text](reading-text.md)
 
 |                                 | What it does                                                                                                            |
 | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `readText(page, options)`       | Read the text of a page: a `PageText`. Option: `columns`                                                                |
+| `readText(page, options)`       | Read the text of a page: a `PageText`. Option: `detectColumns`                                                          |
 | `findText(pdf, query, options)` | Find a text or a regular expression on all pages, on one `page`, or in a `PageText`. Options: `matchCase`, `wholeWords` |
 | `getTextIn(text, area)`         | The text of a `PageText` in a box, or in a match                                                                        |
 
 A match has its `text`, a `box`, and `quads` for each line. Those in a document or on a page also have the `page`.
 
-The option [`columns`](reading-text.md#columns-and-tables) can be `false`, to read row by row, or `{ searchEffortLimit }`,
-which says how much to do to find columns. Defaults to 50,000.
+With [`detectColumns: false`](reading-text.md#columns-and-tables), all text at the same height is one line, as in a table.
 
 A `PageText` has:
 
@@ -437,17 +441,17 @@ buttons too. Options: `size`, `color`, `align` and `tag`.
 
 ## Fonts, images and measures
 
-|                                  | What it does                                                                                                     |
-| -------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `loadFont(file, options)`        | [Read a font file](drawing.md#fonts): TTF, OTF, TTC or WOFF. Options: `face` in a TTC file, `subset`             |
-| `getStandardFont(name)`          | One of the 14 standard fonts                                                                                     |
-| `findMissingLetters(font, text)` | The letters of a text that it does not have                                                                      |
-| `font.name`                      | Such as `NotoSans-Bold`                                                                                          |
-| `font.metrics`                   | `ascent`, `descent`, `lineGap`, `capHeight`, `xHeight` and others, in 1/1000 of the size                         |
-| `font.bytes`                     | The font file. Also `subset`                                                                                     |
-| `loadImage(file)`                | Read a JPEG or PNG file, to draw it often. A `PdfImage` has a `width` and a `height` in pixels                   |
-| `mm(10)`, `inch(1)`              | Turn millimeters and inches into points                                                                          |
-| `Matrix`                         | For `transform` of a group: `translate()`, `scale()`, `rotate()`, `then()`, `inverse`, `apply()`, `applyToBox()` |
+|                                  | What it does                                                                                                                  |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `loadFont(file, options)`        | [Read a font file](drawing.md#fonts): TTF, OTF, TTC or WOFF. Options: `face` in a TTC file, `subset`                          |
+| `getStandardFont(name)`          | One of the 14 standard fonts                                                                                                  |
+| `findMissingLetters(font, text)` | The letters of a text that it does not have                                                                                   |
+| `font.name`                      | Such as `NotoSans-Bold`                                                                                                       |
+| `font.metrics`                   | `ascent`, `descent`, `lineGap`, `capHeight`, `xHeight` and others, in 1/1000 of the size                                      |
+| `font.bytes`                     | The font file. Also `subset`                                                                                                  |
+| `loadImage(file)`                | Read a JPEG or PNG file, to draw it often. A `PdfImage` has a `width` and a `height` in pixels, and `dpi` if the file says it |
+| `mm(10)`, `inch(1)`              | Turn millimeters and inches into points                                                                                       |
+| `Matrix`                         | For `transform` of a group: `translate()`, `scale()`, `rotate()`, `then()`, `inverse`, `apply()`, `applyToBox()`              |
 
 The [standard fonts](drawing.md#standard-fonts) are `Helvetica`, `Helvetica-Bold`, `Helvetica-Oblique`,
 `Helvetica-BoldOblique`, `Times-Roman`, `Times-Bold`, `Times-Italic`, `Times-BoldItalic`, `Courier`,

@@ -42,6 +42,30 @@ export function whyNotOne(one: AnyField, other: AnyField): string | undefined {
     : "they have different values";
 }
 
+/** What another field has, and gets lost if it becomes one with this one. */
+export function lostOf(one: AnyField, other: AnyField): string[] {
+  const { label, required, readOnly, resetValue } = other;
+
+  return [
+    ...(label && label !== one.label ? [`the label "${label}"`] : []),
+    ...(required && !one.required ? ["that it is required"] : []),
+    ...(readOnly && !one.readOnly ? ["that nobody can change it"] : []),
+    ...(resetValue !== undefined &&
+    !isSame(resetValue, one.resetValue) &&
+    !takesResetValue(one, other)
+      ? ["what it goes back to when somebody empties the form"]
+      : []),
+  ];
+}
+
+/** Whether a field gets what the other one goes back to, together with its value. */
+const takesResetValue = (one: PdfField, other: PdfField): boolean =>
+  isEmpty(one.value) &&
+  !isEmpty(other.value) &&
+  one.resetValue === undefined &&
+  other.resetValue !== undefined &&
+  other.hasResetValue;
+
 /**
  * Let a field be at the places of another one as well.
  *
@@ -49,7 +73,7 @@ export function whyNotOne(one: AnyField, other: AnyField): string | undefined {
  * @param isDrawn Whether the file says how they look
  * @param copy Copies what belongs to the other document
  */
-export function joinFields(
+export function mergeFields(
   field: PdfField,
   other: PdfField,
   places: readonly CopiedPlace[],
@@ -58,6 +82,7 @@ export function joinFields(
 ): void {
   const { form, node } = field;
   const isNew = isEmpty(field.value) && !isEmpty(other.value);
+  const isReset = takesResetValue(field, other);
   const hasOld = isEmpty(other.value) && !isEmpty(field.value);
 
   for (const { from, dict, ref } of places) {
@@ -78,6 +103,10 @@ export function joinFields(
 
   if (isNew) {
     drawForViewer(form, () => field.takeValue(other, copy));
+  }
+
+  if (isReset) {
+    field.dict.set("DV", field.dict.get("V"));
   }
 
   if (!isDrawn) {

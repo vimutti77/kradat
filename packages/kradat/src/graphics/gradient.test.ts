@@ -132,6 +132,44 @@ describe("Gradients", () => {
     }
   });
 
+  it("can be seen through more and more", () => {
+    const gradients = newGradients();
+    const faded: Gradient = {
+      linear: ["#f00", { color: "#0f0", opacity: 0.4 }, { color: "#00f", at: 0.8, opacity: 0 }],
+    };
+    const { ref, mask } = gradients.place(faded, BOX)!;
+    const grays = deref(mask) as PdfDict;
+
+    // At the same places as the colors
+    expect(partsIn(grays)).toEqual([
+      { from: 0, to: 0.4, colors: [[1], [0.4]] },
+      { from: 0.4, to: 0.8, colors: [[0.4], [0]] },
+      { from: 0.8, to: 1, colors: [[0], [0]] },
+    ]);
+    expect(grays.name("ColorSpace")).toBe("DeviceGray");
+
+    // The colors are those of a gradient that does not fade
+    const plain = gradients.place({ linear: ["#f00", "#0f0", { color: "#00f", at: 0.8 }] }, BOX)!;
+
+    expect([plain.ref, plain.mask]).toEqual([ref, undefined]);
+    expect(gradients.place({ linear: [{ color: "#f00", opacity: 1 }, "#00f"] }, BOX)?.mask).toBe(
+      undefined,
+    );
+  });
+
+  it("say what is wrong with how much can be seen of them", () => {
+    const told: string[] = [];
+    const gradients = newGradients(({ message }) => told.push(message));
+    const wrong = [2, -1, Number.NaN].map(opacity => ({ color: "#f00", opacity }) as const);
+    const { mask } = gradients.place({ linear: wrong }, BOX)!;
+
+    expect(told).toEqual([2, -1, NaN].map(value => `The opacity goes from 0 to 1, not ${value}`));
+    expect(partsIn(deref(mask) as PdfDict).map(({ colors }) => colors)).toEqual([
+      [[1], [0]],
+      [[0], [1]],
+    ]);
+  });
+
   it("are in the file once for the same colors", () => {
     const gradients = newGradients();
     const get = (gradient: Gradient) => gradients.place(gradient, BOX)?.ref;
@@ -146,14 +184,14 @@ describe("Gradients", () => {
   it("are only one pattern for what is at the same place", () => {
     const gradients = newGradients();
     const placed = gradients.place({ linear: ["#f00", "#00f"] }, BOX)!;
-    const pattern = gradients.patternOf(placed, Matrix.identity);
+    const pattern = gradients.patternOf(placed, Matrix.identity, BOX);
 
-    expect(gradients.patternOf(placed, Matrix.identity)).toBe(pattern);
-    expect(gradients.patternOf(placed, Matrix.translate(0, 1))).not.toBe(pattern);
+    expect(gradients.patternOf(placed, Matrix.identity, BOX)).toBe(pattern);
+    expect(gradients.patternOf(placed, Matrix.translate(0, 1), BOX)).not.toBe(pattern);
     expect((deref(pattern) as PdfDict).numbers("Matrix")).toEqual([0, 10, -10, 0, 5, 0]);
     // More digits make files larger, and nobody sees a difference
     expect(
-      (deref(gradients.patternOf(placed, Matrix.scale(1 / 3))) as PdfDict).numbers("Matrix"),
+      (deref(gradients.patternOf(placed, Matrix.scale(1 / 3), BOX)) as PdfDict).numbers("Matrix"),
     ).toEqual([0, 3.33333333, -3.33333333, 0, 1.6667, 0]);
   });
 
