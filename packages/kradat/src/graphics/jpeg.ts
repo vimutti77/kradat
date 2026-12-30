@@ -3,8 +3,9 @@
 import { ascii, ByteBuffer } from "../syntax/bytes";
 import { PdfError } from "../syntax/errors";
 import { PdfDict, PdfName } from "../syntax/values";
-import type { ImageData } from "./image";
+import { dpiOf, type ImageData } from "./image";
 
+const APP0 = 0xe0;
 const APP1 = 0xe1;
 const APP2 = 0xe2;
 const APP14 = 0xee;
@@ -56,6 +57,8 @@ function* segmentsOf(file: Uint8Array): Generator<Segment> {
 
 export function readJpeg(file: Uint8Array): ImageData {
   let orientation = 1;
+  let dpi: number | undefined;
+  let cameraDpi: number | undefined;
   let isAdobe = false;
   /** An ICC profile can be too long for one part */
   const profile: Uint8Array[] = [];
@@ -88,11 +91,21 @@ export function readJpeg(file: Uint8Array): ImageData {
         data: file,
         profile: join(profile),
         orientation,
+        // Whoever wrote the file wrote the first one, and often left what the camera said
+        dpi: dpi ?? cameraDpi,
       };
     }
 
-    if (marker === APP1) {
-      orientation = readOrientation(data) ?? orientation;
+    if (marker === APP0 && startsWith(data, "JFIF\0")) {
+      const [unit, high, low, tall, short] = data.subarray(7);
+
+      // 0 only tells the proportions of a pixel (ITU-T T.871, 10.1)
+      dpi = dpiOf((high << 8) | low, (tall << 8) | short, [0, 1, CM_PER_INCH][unit] ?? 0);
+    } else if (marker === APP1) {
+      const exif = readExif(data);
+
+      orientation = exif?.orientation ?? orientation;
+      cameraDpi = exif?.dpi ?? cameraDpi;
     } else if (isProfile(segment)) {
       // Numbered from 1
       profile[data[12]] = data.subarray(14);
@@ -163,10 +176,18 @@ function join(parts: readonly Uint8Array[]): Uint8Array | undefined {
   return all.length > 0 ? all.finish() : undefined;
 }
 
-/** The tag for the orientation in the Exif data of a camera */
-const ORIENTATION = 0x0112;
+const CM_PER_INCH = 2.54;
 
-function readOrientation(data: Uint8Array): number | undefined {
+/** Tags in the Exif data of a camera */
+const Tag = {
+  Orientation: 0x0112,
+  XResolution: 0x011a,
+  YResolution: 0x011b,
+  ResolutionUnit: 0x0128,
+};
+
+/** What the first directory of the Exif data says about how to show a picture */
+function readExif(data: Uint8Array): { orientation?: number; dpi?: number } | undefined {
   if (!startsWith(data, "Exif\0\0") || data.length < 14) {
     return undefined;
   }
@@ -180,20 +201,36 @@ function readOrientation(data: Uint8Array): number | undefined {
   }
 
   const count = view.getUint16(directory, isLittle);
+  const found = new Map<number, number>();
 
   for (let i = 0; i < count; i++) {
     const entry = directory + 2 + i * 12;
 
+    // What comes before the end of damaged data still counts
     if (entry + 12 > view.byteLength) {
-      return undefined;
+      break;
     }
 
-    if (view.getUint16(entry, isLittle) === ORIENTATION) {
-      const value = view.getUint16(entry + 8, isLittle);
+    const tag = view.getUint16(entry, isLittle);
 
-      return value >= 1 && value <= 8 ? value : undefined;
+    if (tag === Tag.Orientation || tag === Tag.ResolutionUnit) {
+      found.set(tag, view.getUint16(entry + 8, isLittle));
+    } else if (tag === Tag.XResolution || tag === Tag.YResolution) {
+      // Two numbers somewhere else: one divided by the other
+      const place = view.getUint32(entry + 8, isLittle);
+
+      if (place + 8 <= view.byteLength) {
+        found.set(tag, view.getUint32(place, isLittle) / view.getUint32(place + 4, isLittle));
+      }
     }
   }
 
-  return undefined;
+  const orientation = found.get(Tag.Orientation) ?? 0;
+  // Inches, if it does not say it. 1 only tells the proportions of a pixel
+  const perInch = [0, 0, 1, CM_PER_INCH][found.get(Tag.ResolutionUnit) ?? 2] ?? 0;
+
+  return {
+    orientation: orientation >= 1 && orientation <= 8 ? orientation : undefined,
+    dpi: dpiOf(found.get(Tag.XResolution) ?? 0, found.get(Tag.YResolution) ?? 0, perInch),
+  };
 }

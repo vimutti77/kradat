@@ -108,26 +108,17 @@ export function drawTextElement(
     }
 
     for (const { paint, layout } of piece.coats) {
-      const place = { x, y, rotate, baseline: true };
+      const written = { layout, x, y };
+      const look = { rotate, baseline: true };
       const transform = stretched(piece.stretch, { x, y, rotate });
 
       if ("color" in paint) {
         painter.group({ transform }, () => {
-          drawText(
-            painter.canvas,
-            { layout, x: place.x, y: place.y },
-            { rotate: place.rotate, baseline: place.baseline, opacity: paint.opacity },
-          );
+          drawText(painter.canvas, written, { ...look, opacity: paint.opacity });
         });
       } else {
         const mask = (canvas: Canvas): void => {
-          painter.group({ transform }, () =>
-            drawText(
-              canvas,
-              { layout, x: place.x, y: place.y },
-              { rotate: place.rotate, baseline: place.baseline },
-            ),
-          );
+          painter.group({ transform }, () => drawText(canvas, written, look));
         };
 
         painter.fillArea({ mask }, paint, { box, area: box }, piece.style, viewport);

@@ -1,7 +1,7 @@
 /** What takes the place of values that cannot be. They often come from data, so production goes on. */
 
 import { type Reporter, reportValue, wordOf, type Words } from "../syntax/errors";
-import type { Canvas, DrawPathOptions, Placement, StrokeOptions } from "./canvas";
+import type { Canvas, DrawPathOptions, PictureOptions, Place, StrokeOptions } from "./canvas";
 import type { TextLinkStyle } from "./text-layout";
 
 /** The numbers that files have for them (tables 54 and 55) */
@@ -16,7 +16,11 @@ const FILL_RULES: Words<NonNullable<DrawPathOptions["fillRule"]>> = {
   nonzero: true,
   evenodd: true,
 };
-const FITS: Words<NonNullable<Placement["fit"]>> = { contain: true, cover: true, stretch: true };
+const FITS: Words<NonNullable<PictureOptions["fit"]>> = {
+  contain: true,
+  cover: true,
+  stretch: true,
+};
 
 /** What is inside where outlines are in each other */
 export const fillRuleOf = (
@@ -29,8 +33,27 @@ export const fillRuleOf = (
  * What to do with a picture that has other proportions than its place. It takes the canvas, because the
  * package for SVG files does not see the context of it.
  */
-export const fitOf = (canvas: Canvas, fit: Placement["fit"]): NonNullable<Placement["fit"]> =>
+export const fitOf = (
+  canvas: Canvas,
+  fit: PictureOptions["fit"],
+): NonNullable<PictureOptions["fit"]> =>
   wordOf(FITS, fit, "fit of a picture", canvas.context, ". It is contain instead") ?? "contain";
+
+/**
+ * Tell about a size that is with the place of something, where nothing looks at it. It is an option there,
+ * and TypeScript does not say that to everybody.
+ */
+export function checkPlace(canvas: Canvas, place: Place): void {
+  const sizes = (["width", "height"] as const).filter(name => place[name] !== undefined);
+
+  if (sizes.length > 0) {
+    reportValue(
+      canvas.context,
+      `Give the ${sizes.join(" and the ")} in the options, and not with x and y`,
+      ". It does nothing there",
+    );
+  }
+}
 
 /** How links look. Undefined for what is no style, as if nobody had said anything. */
 export function linkStyleOf(

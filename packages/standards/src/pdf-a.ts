@@ -894,7 +894,7 @@ export class ContentChecker {
       const usualSize = font.dict.name("Subtype") === "Type0" ? 2 : 1;
 
       if (!text || /[\0\uFEFF\uFFFE]/.test(text) || (!isTold && size !== usualSize)) {
-        this.report(`${nameOf(font)} does not say which letters its glyphs are`);
+        this.reportLetters(font);
       } else if (!isTold) {
         used.isIncomplete = true;
       }
@@ -913,10 +913,23 @@ export class ContentChecker {
     }
   }
 
+  /** The level "b" is for files where nobody knows the letters (6.2.11.7.1). */
+  private reportLetters(font: PdfFont): void {
+    const { archive, letters } = this.rules;
+
+    if (letters) {
+      this.report(
+        `${nameOf(font)} does not say which letters its glyphs are` +
+          (archive ? `. PDF/A-${archive}b allows that` : ""),
+      );
+    }
+  }
+
   /** Say what the text is for fonts where only the font file does that (6.2.11.7.2) */
   private completeTexts(): void {
     for (const [dict, { texts, isIncomplete }] of this.fonts) {
-      if (isIncomplete) {
+      // With the level "b", nobody asks for them, and what the file says stays
+      if (isIncomplete && this.rules.letters) {
         const map = writeToUnicode(texts, dict.name("Subtype") === "Type0" ? 2 : 1);
 
         dict.set(

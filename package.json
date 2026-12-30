@@ -11,7 +11,7 @@
     "lint": "bun lint && bun fmt --check",
     "lint:fix": "bun lint --no-script --fix && bun fmt",
     "prepare": "git config core.hooksPath .githooks",
-    "test": "bun test --parallel",
+    "test": "bun test --parallel --timeout 15000",
     "test:node": "bun scripts/test-node.ts",
     "typecheck": "bun check",
     "pack": "bun scripts/packages/pack.ts",

@@ -36,7 +36,7 @@ import type { PdfDocument } from "./document";
 import { loadPdf, type LoadPdfOptions } from "./load";
 import { pageContent } from "./page-content";
 import { addPage } from "./pages";
-import { redact } from "./redact";
+import { type AreaOnPage, redact } from "./redact";
 import { savePdf } from "./save";
 
 /** Everything in a file as text, also what is packed */
@@ -762,7 +762,7 @@ describe("Taking pictures out of a page", () => {
     it("keeps what can be read of a damaged one, and tells it", () => {
       const told: string[] = [];
       const png = cut(read("orders.j2k").slice(0, 1250), "", {
-        onError: error => told.push(error.code),
+        onWarning: ({ code }) => told.push(code),
       });
 
       expect(told).toEqual(["invalid-file"]);
@@ -1338,6 +1338,28 @@ describe("Pages with parts that are taken out", () => {
     redact(pdf.pages[2], undefined);
 
     expect(pdf.pages.map(page => readText(page).text)).toEqual(["One", "", "Three  and"]);
+  });
+
+  // It was taken out of the page that the caller named, and the text stayed where it was found
+  it("stay as they are if an area is on another page than the caller says", () => {
+    const [pdf, other] = [load(TEXT), load(TEXT)];
+    const [page] = pdf.pages;
+    const second = addPage(pdf);
+    const [match] = findText(pdf, /\w+/);
+    const [foreign] = findText(other, /\w+/);
+    const before = contentOf(pdf);
+
+    expect(code(() => redact(second, match))).toBe("foreign-object");
+    expect(code(() => redact(page, foreign))).toBe("foreign-object");
+    expect(code(() => redact(pdf, [match, foreign]))).toBe("foreign-object");
+    // Without TypeScript, nothing says that a page is missing, or the document
+    expect(code(() => redact(pdf, at(0, 0, 9, 9) as AreaOnPage))).toBe("invalid-use");
+    expect(code(() => redact([match] as unknown as PdfDocument, undefined))).toBe("invalid-use");
+    expect([contentOf(pdf), contentOf(other)]).toEqual([before, before]);
+    expect(pdf.canSaveIncrementally).toBe(true);
+
+    redact(page, match);
+    expect(contentOf(pdf)).not.toBe(before);
   });
 
   // It was only a warning, and the text stayed in a file that was believed to be without it

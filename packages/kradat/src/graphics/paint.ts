@@ -200,21 +200,8 @@ export function tagFor(
   options: TaggedOptions,
 ): PdfTag | undefined {
   const above = group ? group.tag : context.tags?.root;
-  const tag = marks && above?.tagFor(options, kind);
 
-  // Nobody said anything about it, so it is decoration. With `autoTag: false`, somebody did
-  if (
-    kind === "picture" &&
-    above &&
-    !tag &&
-    options.tag === undefined &&
-    options.alt === undefined &&
-    context.autoTag
-  ) {
-    marks?.addUndescribed();
-  }
-
-  return tag;
+  return marks && above?.tagFor(options, kind);
 }
 
 /** How colors mix. The names are those of PDF files, and not those of CSS, which many know better */
@@ -244,6 +231,18 @@ export function placeLink(canvas: Canvas, link: PlacedLink): void {
   } else {
     canvas.addTextLink(link);
   }
+}
+
+/** From the units that the content which is written now starts with to those of the canvas. */
+export const contentToCanvas = ({ group, current }: Canvas): Matrix =>
+  (current.matrix.inverse ?? Matrix.identity).then(group?.matrix ?? Matrix.identity);
+
+/** What can be seen of a canvas, in the units that the content which is written now starts with. */
+export function seenArea(canvas: Canvas): Box {
+  const { group, width, height } = canvas;
+  const { inverse = Matrix.identity } = contentToCanvas(canvas);
+
+  return inverse.applyToBox(group?.area ?? { x: 0, y: 0, width, height });
 }
 
 export function checkObject({ context }: Canvas, ref: PdfRef): void {

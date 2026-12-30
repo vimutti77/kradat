@@ -22,12 +22,11 @@ import { checkSigning, writePdf } from "./save";
 /** What may change in a document that is certified. */
 export type AllowedChanges = "nothing" | "forms" | "comments";
 
-export interface SignatureOptions {
-  /**
-   * The name of the field to sign. If there is none with the name, it is added, but cannot be
-   * seen. Defaults to a new name.
-   */
-  field?: string;
+/** Makes a signature from all bytes of a file but those of the signature itself. */
+export type SignBytes = (data: Uint8Array<ArrayBuffer>) => Promise<Uint8Array>;
+
+/** What a signature is made of. */
+export interface SignatureParts {
   /**
    * What the dictionary of the signature has (12.8.1), such as `Filter` and `SubFilter`, which say
    * how it is made
@@ -38,6 +37,16 @@ export interface SignatureOptions {
    * larger, that is an error with the code `too-large`
    */
   size: number;
+  /** Gets all bytes of the file but those of the signature itself, and gives the signature */
+  sign: SignBytes;
+}
+
+export interface SaveSignedPdfOptions {
+  /**
+   * The name of the field to sign. If there is none with the name, it is added, but cannot be
+   * seen. Defaults to a new name.
+   */
+  field?: string;
   /**
    * Certify the document: say for all later versions of it which changes are allowed. Only the
    * first signature can do that. `forms` is filling in and signing, `comments` is that as well.
@@ -45,9 +54,6 @@ export interface SignatureOptions {
    */
   allowedChanges?: AllowedChanges;
 }
-
-/** Makes a signature from all bytes of a file but those of the signature itself. */
-export type SignBytes = (data: Uint8Array<ArrayBuffer>) => Promise<Uint8Array>;
 
 /** As wide as any position in a file that others can read (7.5.4) */
 const PLACEHOLDER = 2 ** 31 - 1;
@@ -64,17 +70,15 @@ const APPEND_ONLY = 2;
  * Save the document with a signature. This is what packages such as `@kradat/sign` build on: they
  * make the signature from the bytes that they get. The document goes on from the signed file, so
  * later changes and more signatures are added behind it.
- *
- * @param sign Gets all bytes of the file but those of the signature itself, and gives the
- * signature
  */
 export async function saveSignedPdf(
   pdf: PdfDocument,
-  options: SignatureOptions,
-  sign: SignBytes,
+  parts: SignatureParts,
+  options: SaveSignedPdfOptions = {},
 ): Promise<Uint8Array<ArrayBuffer>> {
   checkSigning(pdf);
 
+  const { size, sign } = parts;
   const { objects } = pdf.context;
   // Something in front of the file would be signed as well, and some viewers count without it
   const incremental =
@@ -92,7 +96,7 @@ export async function saveSignedPdf(
   pdf.isSigning = true;
 
   try {
-    const signature = prepare(pdf, options, undo);
+    const signature = prepare(pdf, { ...parts, ...options }, undo);
     const file = writePdf(pdf, incremental);
     const start = file.source.prefix.length;
     const entry = file.source.entries.get(objects.refOf(signature)?.num ?? 0);
@@ -101,7 +105,7 @@ export async function saveSignedPdf(
     const rangeAt = find(bytes, ascii("/ByteRange["), from) + "/ByteRange[".length;
     const rangeEnd = bytes.indexOf(0x5d, rangeAt);
     const contentsAt = find(bytes, ascii("/Contents<"), rangeEnd) + "/Contents".length;
-    const contentsEnd = contentsAt + options.size * 2 + 2;
+    const contentsEnd = contentsAt + size * 2 + 2;
     const range = [0, contentsAt, contentsEnd, bytes.length - contentsEnd];
 
     // What is changed while the signature is made is a change of the signed file
@@ -117,14 +121,14 @@ export async function saveSignedPdf(
 
     const made = await sign(data);
 
-    if (made.length > options.size) {
+    if (made.length > size) {
       throw new PdfError(
         "too-large",
-        `The signature has ${made.length} bytes, but there is only room for ${options.size}`,
+        `The signature has ${made.length} bytes, but there is only room for ${size}`,
       );
     }
 
-    const contents = new Uint8Array(options.size);
+    const contents = new Uint8Array(size);
 
     contents.set(made);
 
@@ -159,7 +163,11 @@ function goOnFrom({ context, security }: PdfDocument, { source }: WrittenFile): 
 }
 
 /** Put a signature into the document whose bytes are not known yet. */
-function prepare(pdf: PdfDocument, options: SignatureOptions, undo: Array<() => void>): PdfDict {
+function prepare(
+  pdf: PdfDocument,
+  options: SignatureParts & SaveSignedPdfOptions,
+  undo: Array<() => void>,
+): PdfDict {
   const { context, catalog } = pdf;
   const { objects } = context;
   const form = formOf(context).objects;
@@ -230,7 +238,7 @@ const reference = (method: string, params: DictEntries): PdfDict =>
 
 function checkPermission(
   { catalog, isSigned }: PdfDocument,
-  { entries, allowedChanges }: SignatureOptions,
+  { entries, allowedChanges }: SignatureParts & SaveSignedPdfOptions,
 ): void {
   if (allowedChanges !== undefined) {
     // Without it, viewers would allow something else than the one who signs
