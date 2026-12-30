@@ -76,7 +76,10 @@ const withPage = (page: string, content = "", objects: Record<number, string> = 
 const reload = (pdf: PdfDocument): PdfDocument => loadPdf(savePdf(pdf));
 
 /** What Kradat says about a document that cannot be PDF/A */
-function problemsOf(pdf: PdfDocument, standard: "PDF/A-2u" | "PDF/A-3u" = "PDF/A-3u"): string[] {
+function problemsOf(
+  pdf: PdfDocument,
+  standard: "PDF/A-2b" | "PDF/A-2u" | "PDF/A-3b" | "PDF/A-3u" = "PDF/A-3u",
+): string[] {
   try {
     verifyStandards(pdf, [standard]);
     savePdf(pdf, { incremental: false });
@@ -112,7 +115,7 @@ describe("PDF/A", () => {
   it("can be only what Kradat knows", () => {
     // @ts-expect-error JavaScript has no types
     expect(() => verifyStandards(create(), ["PDF/A-1b"])).toThrow(
-      "cannot be PDF/A-1b:\n- Kradat can make",
+      "cannot be PDF/A-1b:\n- Kradat can only make PDF/A-2a, PDF/A-2b, PDF/A-2u, PDF/A-3a",
     );
     // @ts-expect-error The types ask for more
     expect(() => verifyStandards(create(), ["PDF/A-2u", "PDF/A-3u"])).toThrow(
@@ -346,6 +349,26 @@ describe("PDF/A", () => {
 
     verifyStandards(pdf, ["PDF/A-3u"]);
     expect(savePdf(pdf, { incremental: true })).toEqual(file);
+  });
+
+  it("is what the file says after a change, if somebody has looked", () => {
+    const { warn } = console;
+    const warnings: string[] = [];
+    const pdf = loadPdf(savePdf(create()));
+
+    console.warn = (message: string) => warnings.push(message);
+
+    drawText(pdf.pages[0], "Hello", { x: 10, y: 10, font });
+    savePdf(pdf);
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain("The file says that it is PDF/A-3u, but nobody has checked");
+
+    verifyStandards(pdf, ["PDF/A-3u"]);
+    expect(reload(pdf).standards).toEqual(["PDF/A-3u"]);
+    verifyStandards(pdf, []);
+    expect(reload(pdf).standards).toEqual([]);
+    console.warn = warn;
+    expect(warnings).toHaveLength(1);
   });
 
   describe("in a document that cannot be it", () => {
@@ -611,13 +634,27 @@ describe("PDF/A", () => {
       expect(reload(pdf).version).toBe("1.7");
     });
 
+    it('takes text that nobody can copy with the level "b"', () => {
+      const unknown = () => withPage(FONT, "BT /F 9 Tf (a) Tj ET", type3("g1x"));
+
+      expect(problemsOf(unknown(), "PDF/A-2u")).toHaveLength(1);
+
+      for (const standard of ["PDF/A-2b", "PDF/A-3b"] as const) {
+        const pdf = unknown();
+
+        expect(problemsOf(pdf, standard)).toEqual([]);
+        expect(reload(pdf).standards).toEqual([standard]);
+        // All other rules are the same
+        expect(problemsOf(withPage("", "BT (a) Tj ET"), standard)).toEqual([
+          "- Page 1: it has text without a font",
+        ]);
+      }
+    });
+
     it("reports what it cannot put right", () => {
       const cases: Record<string, PdfDocument> = {
-        "- Page 1: a font without a name does not say which letters its glyphs are": withPage(
-          FONT,
-          "BT /F 9 Tf (a) Tj ET",
-          type3("g1x"),
-        ),
+        "- Page 1: a font without a name does not say which letters its glyphs are. PDF/A-3b allows that":
+          withPage(FONT, "BT /F 9 Tf (a) Tj ET", type3("g1x")),
         "- Page 1: its content has an unknown operator, foo": withPage("", "BX 1 foo EX"),
         "- Page 1: it has text without a font": withPage("", "BT (a) Tj ET"),
         "- Page 1: it is 2 × 100 points large. Each side can have 3 to 14400":

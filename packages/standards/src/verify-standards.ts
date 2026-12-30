@@ -8,7 +8,7 @@ import {
 
 import { ContentChecker } from "./pdf-a";
 import { TagChecker } from "./pdf-ua";
-import { rulesOf } from "./rules";
+import { rulesOf, STANDARDS } from "./rules";
 
 /** The standards for a document: one kind of PDF/A, PDF/UA, or both. An empty list is for none */
 export type StandardList =
@@ -72,7 +72,7 @@ export function verifyStandards<const List extends StandardList>(
 
     // Types keep these two out, but JavaScript has none
     if (!rules) {
-      return ["Kradat can make PDF/A-2a, PDF/A-2u, PDF/A-3a, PDF/A-3u and PDF/UA-1, but not this"];
+      return [`Kradat can only make ${STANDARDS.join(", ")}`];
     }
 
     if (rules.archive && standard !== archive) {

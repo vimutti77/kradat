@@ -11,7 +11,10 @@ export interface SaveOptions {
    * Defaults to true for documents with a signature, and to false for others.
    */
   incremental?: boolean;
-  /** Pack objects together, for much smaller files. Defaults to true. PDF 1.4 needs false */
+  /**
+   * Pack objects together, for much smaller files. PDF 1.4 needs false. Defaults to true, and to
+   * false for a file that says it is PDF/A-1, which does not allow it
+   */
   objectStreams?: boolean;
 }
 
@@ -48,17 +51,18 @@ export function writePdf(
     pdf.list.tree.repair();
   }
 
-  const isFollowed = pdf.followStandards?.(incremental) ?? false;
+  const needed = pdf.followStandards?.({ incremental, objectStreams });
 
   if (!incremental) {
-    if (isFollowed) {
+    if (needed?.version) {
       pdf.catalog.delete("Version");
     }
 
-    // PDF/A-2 and 3 are based on this version. Files that say 2.0 seldom use anything of it
-    const version = isFollowed ? "1.7" : pdf.version;
-
-    return writeFile(objects, { objectStreams, security, version });
+    return writeFile(objects, {
+      objectStreams: objectStreams ?? needed?.objectStreams,
+      security,
+      version: needed?.version ?? pdf.version,
+    });
   }
 
   if (context.isCleaned) {

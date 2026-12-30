@@ -1,5 +1,6 @@
 import { plainBytes } from "../syntax/bytes";
 import { ObjectStore } from "../syntax/store";
+import { followClaims } from "./claims";
 import { DocumentContext } from "./context";
 import type { CreateOptions } from "./create";
 import { PdfDocument } from "./document";
@@ -19,6 +20,9 @@ export interface LoadOptions extends Omit<CreateOptions, "tagged"> {
  */
 export function loadPdf(file: Uint8Array | ArrayBuffer, options: LoadOptions = {}): PdfDocument {
   const bytes = plainBytes(file);
+  const pdf = new PdfDocument(new DocumentContext(ObjectStore.open(bytes, options), options));
 
-  return new PdfDocument(new DocumentContext(ObjectStore.open(bytes, options), options));
+  pdf.followStandards = saving => followClaims(pdf, saving);
+
+  return pdf;
 }
