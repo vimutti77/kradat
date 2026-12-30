@@ -270,7 +270,7 @@ const pdf = k.mergePdfs([file, otherFile], {
 ```
 
 - **Languages**: `pdf.language` is that of the first file that says one. If another file has a different one, its part says
-  so. Without tags, nothing could say that, so there is only a `pdf.language` if it is the same in all files.
+  so. Without tags, nothing could say that, so there is only a `pdf.language` if it is the same in all files, and a warning if not.
 - **What goes on from one page to the next**, such as a paragraph or a table, is divided where you divide the pages. With
   `movePage()`, it stays where it is.
 - **Without tags**, files are smaller. If nobody needs them, use `keepTags: false` for `mergePdfs()` and `extractPages()`.

@@ -1593,6 +1593,14 @@ describe("Tags of pages that are copied", () => {
     expect(mergePdfs([chapters("A", 1), chapters("B", 1, "th")]).language).toBe("th");
   });
 
+  const toldBy = (...documents: PdfDocument[]): string[] => {
+    const told: string[] = [];
+
+    mergePdfs(documents, { onWarning: ({ message }) => told.push(message) });
+
+    return told.map(message => message.replace(/, so .*/, ""));
+  };
+
   it("keep the language of a document without tags only if all have the same", () => {
     const inLanguage = (language?: string) => {
       const pdf = plain(1);
@@ -1606,6 +1614,11 @@ describe("Tags of pages that are copied", () => {
     expect(mergePdfs([inLanguage("th"), inLanguage("en")]).language).toBeUndefined();
     expect(mergePdfs([inLanguage(), inLanguage("en")]).language).toBeUndefined();
     expect(mergePdfs([]).language).toBeUndefined();
+    // It was gone without a word
+    expect(toldBy(inLanguage("th"), inLanguage("en"))).toEqual([
+      "The documents do not have the same language",
+    ]);
+    expect(toldBy(inLanguage("th"), inLanguage("th"))).toEqual([]);
     expect(extractPages(inLanguage("th"), [0]).language).toBe("th");
   });
 
@@ -1624,6 +1637,11 @@ describe("Tags of pages that are copied", () => {
     expect(mergePdfs([inDirection("rtl"), inDirection("ltr")]).direction).toBeUndefined();
     expect(mergePdfs([inDirection(), inDirection("rtl")]).direction).toBeUndefined();
     expect(mergePdfs([]).direction).toBeUndefined();
+    expect(toldBy(inDirection("rtl"), inDirection())).toEqual([
+      "The documents do not have the same direction",
+    ]);
+    // Both are from left to right
+    expect(toldBy(inDirection("ltr"), inDirection())).toEqual([]);
     expect(extractPages(inDirection("rtl"), [0]).direction).toBe("rtl");
     expect(extractPages(inDirection(), [0]).catalog.has("ViewerPreferences")).toBe(false);
   });

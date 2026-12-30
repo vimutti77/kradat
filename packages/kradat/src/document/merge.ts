@@ -1,3 +1,4 @@
+import { PdfError } from "../syntax/errors";
 import { needKind, optionsOf, reporterOf } from "../syntax/options";
 import {
   addPagesFrom,
@@ -76,12 +77,16 @@ export function mergePdfs(
   // Tags can say that a part is in another language
   if (tagged || languages.size === 1) {
     pdf.language = [...languages].find(language => language !== undefined);
+  } else if (languages.size > 1) {
+    warnOfDifferent(pdf, "language", "none");
   }
 
-  const [direction, ...others] = new Set(documents.map(document => document.direction));
+  const directions = new Set(documents.map(({ direction }) => direction));
 
-  if (others.length === 0) {
-    pdf.direction = direction;
+  if (directions.size === 1) {
+    [pdf.direction] = directions;
+  } else if (directions.has("rtl")) {
+    warnOfDifferent(pdf, "direction", "none, which is from left to right");
   }
 
   const added = documents.map((document, i) =>
@@ -140,6 +145,13 @@ export function extractPages(
   warnOfRenamed(extract, [added]);
 
   return extract;
+}
+
+/** Tell that nothing says it for all pages of the new document, because the others do not say the same. */
+function warnOfDifferent(pdf: PdfDocument, what: "language" | "direction", instead: string): void {
+  const message = `The documents do not have the same ${what}, so the new one has ${instead}. Set pdf.${what} if one fits all pages`;
+
+  pdf.context.warn(new PdfError("invalid-use", message), [message]);
 }
 
 /** The language of a document, or that of all of its tags */

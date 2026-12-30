@@ -472,8 +472,8 @@ of one that cannot be:
 | A bookmark below one that was removed                               | It is not in the document either       |
 | The name of a new field or attachment, if it is taken               | One with a number, such as `a (2).txt` |
 | `null`, or an empty text where no text belongs, such as `link: ""`  | As without it                          |
-| A text to write that is none, such as `null` or a number            | None, or the number as a text          |
-| A property such as `pdf.info.title`                                 | It stays as it was                     |
+| A text that is none, such as a number, `null` or `NaN`              | The number as a text, or none          |
+| A property such as `pdf.info.title`, or one of the XMP metadata     | It stays as it was                     |
 
 Only `undefined` means that something is not given. Data from a database often has `null` instead, so write
 `color: customer.color ?? undefined` if that is no mistake. Cells of tables and the values of `fillForm()` can be `null`, and are

@@ -23,7 +23,7 @@ import {
   wordOf,
   type Words,
 } from "../syntax/errors";
-import { optionsOf } from "../syntax/options";
+import { optionsOf, writtenAs } from "../syntax/options";
 import type { StrokeOptions } from "./canvas";
 import type { Color } from "./color";
 import { type Gradient, isGradient } from "./gradient";
@@ -401,12 +401,8 @@ export function contentFrom(content: TextContent, reporter: Reporter): TextConte
       );
 }
 
-/** Whether there is something that a text can be made of */
-export const isWritable = (value: unknown): value is { toString(): string } =>
-  value !== undefined && value !== null;
-
 function wordsFrom(given: unknown, reporter: Reporter): string {
-  const written = isWritable(given) ? given.toString() : undefined;
+  const written = writtenAs(given);
 
   reportValue(
     reporter,

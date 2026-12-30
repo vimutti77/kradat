@@ -136,20 +136,39 @@ export function listFrom<T>(given: readonly T[], name: string, reporter: Reporte
   return [];
 }
 
-/** A text that a function needs. Empty if it is none. */
+/** A text that a function needs. If it is none, it is what can be written of it, or empty. */
 export function textFrom(given: string, name: string, reporter: Reporter): string {
   if (typeof given === "string") {
     return given;
   }
 
+  const written = writtenAs(given);
+
   reportValue(
     reporter,
     `The ${name} has to be a text, and cannot be ${whatIs(given)}`,
-    ". It is empty instead",
+    written === undefined ? ". It is empty instead" : `. It is "${written}" instead`,
   );
 
-  return "";
+  return written ?? "";
 }
+
+/**
+ * What to write for a value that is no text, such as a number or a date. Undefined if people could not read it: nobody
+ * should get a bill with "NaN" or "[object Object]" on it.
+ */
+export function writtenAs(value: unknown): string | undefined {
+  const written = isWritable(value) ? value.toString() : undefined;
+
+  return written?.startsWith("[object ") ? undefined : written;
+}
+
+const isWritable = (value: unknown): value is { toString(): string } =>
+  value !== undefined &&
+  value !== null &&
+  typeof value !== "function" &&
+  (typeof value !== "object" || "toString" in value) &&
+  (typeof value !== "number" || Number.isFinite(value));
 
 /**
  * Whether a property can have this value. If not, that is told, and the property has to stay as it was.

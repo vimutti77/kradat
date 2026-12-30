@@ -1,5 +1,5 @@
 import { PdfError, reportValue, whatIs } from "../syntax/errors";
-import { needKind } from "../syntax/options";
+import { canSet, needKind } from "../syntax/options";
 import type { PdfDocument } from "./document";
 import { isKnownPrefix, type PropertySet, type XmpValue } from "./xmp";
 
@@ -60,18 +60,16 @@ export function setXmpProperties(pdf: PdfDocument, properties: PropertySet): voi
   needKind(description, "text", "description of properties");
   needKind(given, "object", "values of properties");
 
-  // As in `fillForm()`: what is not given stays as it is
+  const canBe = (name: string, value: unknown): boolean =>
+    (Array.isArray(value) ? value : [value]).every(text =>
+      canSet(text, "text", `value of "${name}"`, pdf.context),
+    );
+  // What is not given stays as it is, as in `fillForm()`. And so does what is wrong, as in `pdf.info`
   const values = Object.fromEntries(
     Object.entries(given).flatMap(([name, value]) =>
-      value === undefined ? [] : [[name, value] as const],
+      value !== undefined && canBe(name, value) ? [[name, value] as const] : [],
     ),
   );
-
-  for (const [name, value] of Object.entries(values)) {
-    const texts: readonly unknown[] = Array.isArray(value) ? value : [value];
-
-    texts.forEach(text => needKind(text, "text", `value of "${name}"`));
-  }
 
   const wrong = [prefix, ...Object.keys(values)].find(name => !XML_NAME.test(name));
 

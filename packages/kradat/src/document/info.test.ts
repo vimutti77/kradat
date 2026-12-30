@@ -266,9 +266,27 @@ describe("info", () => {
     expect(getXmpProperties(reload(pdf), namespace)).toEqual({
       ...{ Short: "1", Authors: ["Me"], Words: [], Greeting: "Bye" },
     });
+  });
+
+  // It stopped the program in production, although a wrong `pdf.info.title` does not
+  it("leaves a property as it is that is set to something wrong", () => {
+    const told: string[] = [];
+    const pdf = createPdf({ onError: ({ message }) => told.push(message) });
+    const own = { namespace: "urn:own", prefix: "own", description: "Own" };
+    const wrong = { A: ["a", 1], B: null, C: 5 } as unknown as Record<string, string>;
+
+    setXmpProperties(pdf, { ...own, values: { A: "1", B: "2" } });
+    setXmpProperties(pdf, { ...own, values: { ...wrong, D: "4" } });
+    expect(getXmpProperties(pdf, own.namespace)).toEqual({ A: "1", B: "2", D: "4" });
+    expect(told).toEqual([
+      'The value of "A" cannot be of the type number',
+      'The value of "B" cannot be null',
+      'The value of "C" cannot be of the type number',
+    ]);
+    // During development, nothing is set
     expect(() =>
-      setXmpProperties(pdf, { ...own, values: { A: ["a", 1 as unknown as string] } }),
-    ).toThrow('value of "A" has to be a text');
+      setXmpProperties(createPdf(), { ...own, values: { A: ["a", 1 as unknown as string] } }),
+    ).toThrow('The value of "A" cannot be');
   });
 
   // Each part of a structure can be an attribute, as Adobe writes the history of a file. They were empty texts, which

@@ -137,8 +137,9 @@ option of `drawText()`, which does not. `structure.test.ts` checks all of this.
   all of it, or nothing.
 - If a file can mean two things, a search finds both. The hyphen at the end of a line can belong to the word or not, so
   `findText()` finds "well-known" and "wellknown". Nobody would know what was not found, and `redact()` would leave it there.
-- If a function needs the value, there is nothing to go on without. A place that is no number is left out, a text or a
-  list that is none is empty, and all of that is told. For everything else, it is a `PdfError`.
+- If a function needs the value, there is nothing to go on without. A place that is no number is left out, a
+  list that is none is empty, and all of that is told. A text that is none is what people can read of it: 5 is "5", but `null`, NaN
+  and `{}` are empty. For everything else, it is a `PdfError`.
 - A property that is set to a wrong value stays as it was. That is told too.
 - Every value that has to be one of several words is checked. TypeScript does not see what comes from data, and a wrong
   word must not get into the file.

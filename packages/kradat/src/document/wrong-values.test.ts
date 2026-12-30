@@ -1063,6 +1063,45 @@ describe("wrong values elsewhere", () => {
     expect(saved(pdf).mediaBox).toEqual(box);
   });
 
+  // A title could say "NaN" or "[object Object]", and a number was a text here and nothing there
+  it("are the same text everywhere", () => {
+    const { pdf, page } = newPage();
+    const day = new Date(0);
+    const textsOf = (wrong: unknown): string[] => {
+      const text = wrong as string;
+      const on = (draw: (target: PdfPage) => unknown): string => {
+        const target = addPage(pdf);
+
+        draw(target);
+
+        return extractText(target).text;
+      };
+
+      return [
+        on(target => drawText(target, { text, ...AT })),
+        on(target => drawText(target, { text: [{ text }], ...AT })),
+        on(target => drawTable(target, { rows: [[text]], ...AT })),
+        addNote(page, { ...AT, contents: text }).contents ?? "?",
+        addTextBoxAnnotation(page, { ...AT, text }).contents ?? "?",
+        addBookmark(pdf, text, { page }).title,
+      ];
+    };
+
+    for (const [wrong, written] of [
+      [5, "5"],
+      [12n, "12"],
+      [true, "true"],
+      [day, day.toString()],
+      [null, ""],
+      [Number.NaN, ""],
+      [Infinity, ""],
+      [new Map(), ""],
+      [() => "a", ""],
+    ] as const) {
+      expect(new Set(textsOf(wrong))).toEqual(new Set([written]));
+    }
+  });
+
   it("make pages of a4, which are not turned", () => {
     const { pdf } = newPage();
     const [a4] = pdf.pages;

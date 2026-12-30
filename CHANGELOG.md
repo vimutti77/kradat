@@ -45,6 +45,9 @@ still change, and this says what you have to change then.
   before.
 - A text where a number, `true` or `false` belongs does not count, and Kradat tells you. `visible: "false"` was visible, and
   `width: "20"` made a wrong file. The same goes for `NaN` as a number, and a cell of a table does not say "NaN" anymore.
+- A value that is no text is the same everywhere: a number is written, and `NaN` or `{}` is not. `drawText()` wrote "NaN", and the title of a
+  bookmark was empty for `5`. In `setXmpProperties()`, a wrong value stays as it was, as in `pdf.info`, and does not stop the program in
+  production.
 - `addMarkup()`, `addLink()` and `extractTextIn()` do not take what `findText()` has found on another page: that is an error, also in
   production. They took the same place on the wrong page.
 - `fillForm()` fills in nothing if one of the values cannot be. The fields before it were filled in.
@@ -58,7 +61,8 @@ still change, and this says what you have to change then.
 - `extractPages()` goes on with the `plugins`, `onError`, `onWarning`, `autoTag` and `linkStyle` of the document that the pages
   come from. It has these options now, and so has `mergePdfs()`.
 - `extractPages()` keeps the `direction` of the document, so that viewers show the pages of a book in Arabic side by side in the
-  right order. `mergePdfs()` does it if all documents have the same one.
+  right order. `mergePdfs()` does it if all documents have the same one. If not, there is a warning, and also if they have no tags
+  and not the same `language`.
 - Attachments, and fields that are on no page, come along with `addPagesFrom()` and `extractPages()` also if you list all pages, such
   as to turn their order around.
 - The `data` of an image file can be given to `new Blob()` in TypeScript without a copy.
