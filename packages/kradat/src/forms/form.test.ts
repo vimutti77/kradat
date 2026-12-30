@@ -999,7 +999,7 @@ describe("removing and flattening", () => {
     }
 
     flattenField(pdf, field);
-    // It was drawn on the page once more
+    // Nothing is left to draw or to remove
     flattenField(pdf, field);
     removeField(pdf, field);
     expect(readText(reload(pdf).pages[0]).lines.map(({ text }) => text)).toEqual(["fixed"]);

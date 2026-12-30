@@ -7,7 +7,7 @@ import type { FieldPlace, PdfField } from "./field";
 import type { AnyField } from "./fields";
 import { formOf } from "./form";
 import { getFields } from "./get-fields";
-import { isInForm, takeOut } from "./remove-field";
+import { checkOwner, takeOut } from "./remove-field";
 
 /** What fields are that nobody can fill in any more. All others show a text (Table 348) */
 const ROLES: Record<string, string> = { button: "pb", checkbox: "cb", radio: "rb" };
@@ -57,9 +57,7 @@ export function flattenForm(pdf: PdfDocument): void {
  * @param field One of this document, such as from `getField()`
  */
 export function flattenField(pdf: PdfDocument, field: PdfField): void {
-  if (!isInForm(pdf, field)) {
-    return;
-  }
+  checkOwner(pdf, field);
 
   for (const { page, dict } of finish(field)) {
     drawAppearance(page, dict, () => flatTag(field, dict));

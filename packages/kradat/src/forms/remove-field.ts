@@ -11,20 +11,15 @@ import type { Form } from "./form";
  * @param field One of this document, such as from `getField()`
  */
 export function removeField(pdf: PdfDocument, field: PdfField): void {
-  if (isInForm(pdf, field)) {
-    takeOut(field);
-  }
+  checkOwner(pdf, field);
+  takeOut(field);
 }
 
-/** Whether a field is still in its form. An error if that is not of the document that the caller names. */
-export function isInForm(pdf: PdfDocument, field: PdfField): boolean {
-  const { form, node } = field;
-
-  if (form.objects.context !== pdf.context) {
+/** A field changes its own document, and that has to be the one that the caller names. */
+export function checkOwner(pdf: PdfDocument, field: PdfField): void {
+  if (field.form.objects.context !== pdf.context) {
     throw new PdfError("foreign-object", "The field belongs to another document");
   }
-
-  return form.index.nodes.has(node);
 }
 
 export function takeOut(field: PdfField): void {
