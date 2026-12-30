@@ -321,7 +321,7 @@ document. With `maxPixels`, images can be [larger or smaller](reading-text.md#im
 
 `saveImage(image, { keepOriginal: true })` gives JPEG and JPEG 2000 files
 [exactly as they are in the document](reading-text.md#the-original-files). What is transparent is a second file then:
-`opacity`. With `isInverted`, the file looks like a negative.
+`mask`. With `isInverted`, the file looks like a negative.
 
 The option `attachColorProfile` says how much the file has of the [color profile](reading-text.md#color-profiles):
 `"full"`, the default, `"compact"` or `false`.
