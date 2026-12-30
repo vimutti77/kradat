@@ -1,7 +1,7 @@
 /** Draws tables, and divides them into pages. */
 
 import { reportValue } from "../syntax/errors";
-import type { Canvas } from "./canvas";
+import type { Canvas, StrokeOptions } from "./canvas";
 import type { Color } from "./color";
 import { findNoPlace, PlaceError } from "./content";
 import { acceptText } from "./draw-text";
@@ -17,14 +17,20 @@ import {
   sum,
   TOLERANCE,
 } from "./table-cells";
-import { type DrawnRow, drawRows } from "./table-look";
+import { type DrawnRow, drawRows, type TablePart } from "./table-look";
 import { addTag, type PdfTag, type Tag } from "./tags";
 import type { TextContent, TextOptions, TextStyle } from "./text-layout";
 
 /** What a cell says. Without a text, it is empty. Numbers are as `String()` writes them */
 export type TableText = TextContent | number | bigint | null | undefined;
 
-/** How a cell looks, or all cells of a column, or those of the head. */
+/**
+ * A line of a table: with `true` as the table has them, with `false` none, or one with a look of its
+ * own. What that leaves out is as in the table
+ */
+export type TableLine = boolean | Pick<StrokeOptions, "stroke" | "strokeWidth" | "dash">;
+
+/** How a cell looks, or all cells of a column, or those of the head or the foot. */
 export interface CellStyle extends Omit<TextStyle, "link"> {
   /**
    * Where the lines of the text are. Defaults to `left`, or to `right` for text from right to left
@@ -39,6 +45,12 @@ export interface CellStyle extends Omit<TextStyle, "link"> {
   fill?: Color | Gradient;
   /** How high the row is at least, in points. Defaults to one line of text with its `padding` */
   minHeight?: number;
+  /**
+   * Which sides have a line, such as `{ bottom: true }`, or `true` or `false` for all of them. Cells next to
+   * each other share a line: if both say something about it, it is the wider one. Without it, the lines
+   * are those of the table
+   */
+  lines?: boolean | { top?: TableLine; right?: TableLine; bottom?: TableLine; left?: TableLine };
 }
 
 /** A cell with a look of its own. */
@@ -78,7 +90,7 @@ export interface TableOptions
     Omit<TextStyle, "link">,
     Pick<CellStyle, "verticalAlign" | "minHeight">,
     Pick<TextOptions, "lineHeight" | "direction" | "linkStyle"> {
-  /** In points. Defaults to what the cells need */
+  /** In points. Defaults to what the cells need, but not more than there is to the right side of the page */
   width?: number;
   /**
    * Rows that do not fit into it are left out, and given back as `rest`. Without it, all rows are drawn,
@@ -94,12 +106,28 @@ export interface TableOptions
    * has a `font`
    */
   headStyle?: CellStyle;
+  /**
+   * The rows below all others, such as a total. They are there once, at the end. If they go to another
+   * page, the last of the others goes with them, unless it is the only one on its page. Without it, there
+   * are none
+   */
+  foot?: readonly TableRow[];
+  /**
+   * How the cells of the foot look. Without it, their text is bold if neither the table nor the column
+   * has a `font`
+   */
+  footStyle?: CellStyle;
+  /** Whether the foot is at the end of each page, as the head is above each. Defaults to false */
+  repeatFoot?: boolean;
   /** The space around what is in a cell, in points. Defaults to `{ x: 6, y: 4 }` */
   padding?: number | Partial<Point>;
   /** The color of every other row. Without it, they have none */
   stripe?: Color | Gradient;
-  /** Where to draw lines: around all cells, only between the rows, or nowhere. Defaults to `grid` */
-  lines?: "grid" | "rows" | "none";
+  /**
+   * Where to draw lines: around all cells, only between the rows, only below the head, or nowhere with
+   * `false`. Cells can have others. Defaults to `grid`
+   */
+  lines?: "grid" | "rows" | "head" | false;
   /** The color of the lines. Defaults to a light gray */
   stroke?: Color | Gradient;
   /** How wide the lines are, in points. Defaults to 0.5 */
@@ -119,11 +147,11 @@ export interface TableOptions
 export interface TableLayout {
   /** In points */
   readonly width: number;
-  /** Of the rows on this page and the head, in points */
+  /** Of the rows on this page, the head and the foot, in points */
   readonly height: number;
   /** Where the columns are */
   readonly columns: ReadonlyArray<{ readonly x: number; readonly width: number }>;
-  /** Where the rows are, without those of the head */
+  /** Where the rows are, without those of the head and the foot */
   readonly rows: ReadonlyArray<{ readonly y: number; readonly height: number }>;
   /** What did not fit. Draw it on the next page. Undefined if that was all */
   readonly rest: TableRest | undefined;
@@ -144,8 +172,9 @@ export class TableRest {
 export interface TableState {
   /** So that the columns have the same width on all pages, and are measured once */
   widths: readonly number[];
-  /** The width of the table that these are for */
+  /** The width of the table that these are for, and how much space there was to the right side of the page */
   width: number | undefined;
+  room: number;
   /** How many rows are above, for their colors */
   above: number;
   /** Undefined for decoration */
@@ -278,6 +307,11 @@ class TablePage {
   private used = 0;
   /** How many rows the head has, and how high they are */
   private head = { count: 0, height: 0 };
+  private foot = new RowStack();
+  /** How much of the space the rows cannot have, because the foot is on each page */
+  private reserved = 0;
+  /** The last rows that belong together: how many they are, and how high */
+  private lastGroup = { count: 0, height: 0 };
 
   constructor(
     private readonly canvas: Canvas,
@@ -300,16 +334,16 @@ class TablePage {
 
   draw(): TableLayout {
     const { canvas, cells, last, options, source } = this;
-    const { head = [], width, x, y } = options;
-    const widths =
-      last && Object.is(last.width, width) && cells.countOf(head) <= last.widths.length
-        ? last.widths
-        : cells.widthsOf(head, source);
+    const { foot = [], head = [], repeatFoot = false, width, x, y } = options;
+    const widths = this.knownWidths ?? cells.widthsOf({ head, body: source, foot });
 
     cells.widths = widths;
-    this.addHead(head);
+    this.add(this.stackOf(head, "head"), "head");
+    this.head = { count: this.rows.length, height: this.used };
+    this.foot = this.stackOf(foot, "foot");
+    this.reserved = repeatFoot ? this.foot.height : 0;
 
-    const left = this.fill();
+    const left = this.addFoot(this.fill());
     const { body, rows } = this;
     // A head alone says nothing
     const isNothing = left !== undefined && body.length === 0;
@@ -324,8 +358,7 @@ class TablePage {
         ...{ width: sum(widths), height: 0, columns, rows: [] },
         rest: new TableRest(source, {
           ...last,
-          widths,
-          width,
+          ...{ widths, width, room: cells.room },
           hadNoSpace: !this.hasSpaceFor(source),
         }),
       };
@@ -341,8 +374,8 @@ class TablePage {
       }
 
       tag ??= tagForTable(canvas, options.tag);
-      tags = this.addTags(tag);
-      drawRows(canvas, rows, { columns, tags, padding: cells.padding, options }, this.reports);
+      tags = this.addTags(tag, left === undefined);
+      drawRows(canvas, rows, { columns, tags, cells, options }, this.reports);
       takeSpace(canvas, { x, y, width: sum(widths), height: this.used });
     }
 
@@ -354,7 +387,8 @@ class TablePage {
       rest:
         left &&
         new TableRest(left.rows, {
-          ...{ widths, width, tag, reports: this.reports, isInRow: left.isInRow },
+          ...{ widths, width, room: cells.room },
+          ...{ tag, reports: this.reports, isInRow: left.isInRow },
           above: (last?.above ?? 0) + body.length - (left.isInRow ? 1 : 0),
           cellTags: new Map([...left.goingOn].map(([cell, content]) => [cell, tags.get(content)])),
           hadNoSpace: !this.hasSpaceFor(left.rows),
@@ -362,21 +396,36 @@ class TablePage {
     };
   }
 
-  private addHead(head: readonly TableRow[]): void {
+  /** The columns of the page before, if they are right for this one too */
+  private get knownWidths(): readonly number[] | undefined {
+    const { cells, last } = this;
+    const { foot = [], head = [], width } = this.options;
+
+    return last &&
+      Object.is(last.width, width) &&
+      [head, foot].every(rows => cells.countOf(rows) <= last.widths.length) &&
+      // A page can be narrower than the one before
+      (width !== undefined || cells.room >= Math.min(last.room, sum(last.widths)) - TOLERANCE)
+      ? last.widths
+      : undefined;
+  }
+
+  /** Rows that are always as high as they need to be. */
+  private stackOf(rows: readonly TableRow[], part: TablePart): RowStack {
+    const { cells, reports } = this;
     const stack = new RowStack();
 
-    for (const row of placeRows(head, this.cells.widths.length, this.reports)) {
+    for (const row of placeRows(rows, cells.widths.length, reports)) {
       stack.add(
-        row.map(place => this.cells.layOut(place, true)),
+        row.map(place => cells.layOut(place, part)),
         Infinity,
       );
     }
 
-    this.add(stack, true);
-    this.head = { count: this.rows.length, height: this.used };
+    return stack;
   }
 
-  private add({ rows, heights }: RowStack, isHead = false): void {
+  private add({ rows, heights }: RowStack, part: TablePart = "body"): void {
     const above = (this.last?.above ?? 0) + this.rows.length - this.head.count;
 
     for (const [i, contents] of rows.entries()) {
@@ -384,20 +433,70 @@ class TablePage {
         contents,
         y: this.options.y + this.used,
         height: heights[i],
-        isHead,
-        isStriped: !isHead && (above + i) % 2 === 1,
+        part,
+        isStriped: part === "body" && (above + i) % 2 === 1,
       });
       this.used += heights[i];
     }
   }
 
+  /** Add rows that have to stay together. */
+  private addGroup(stack: RowStack): void {
+    this.add(stack);
+    this.lastGroup = { count: stack.rows.length, height: stack.height };
+  }
+
   private get body(): DrawnRow[] {
-    return this.rows.slice(this.head.count);
+    return this.rows.filter(({ part }) => part === "body");
+  }
+
+  /**
+   * End the page with the foot, if it belongs there.
+   *
+   * @param left What is left without it. Gives that, or more if the foot needs the space
+   */
+  private addFoot(left: Left | undefined): Left | undefined {
+    const { canvas, body, foot, height, last, lastGroup, options, source } = this;
+    const isPage = height > canvas.height / 2;
+
+    if (foot.rows.length === 0 || (left && (!options.repeatFoot || body.length === 0))) {
+      return left;
+    }
+
+    // If each page has one, there is space for it already
+    if ((options.repeatFoot && body.length > 0) || this.used + foot.height <= height + TOLERANCE) {
+      this.add(foot, "foot");
+
+      return left;
+    }
+
+    // Nothing is above it, and the next page has no more space either
+    if (body.length === 0 && last && (last.hadNoSpace || isPage)) {
+      reportValue(
+        this.reports,
+        `A height of ${height} has no space for the foot of the table`,
+        ". It is drawn, and goes further down",
+      );
+      this.add(foot, "foot");
+
+      return left;
+    }
+
+    // At least one row goes with it to the next page, if that leaves another one here
+    const count =
+      body.length > lastGroup.count || (last === undefined && !isPage) ? lastGroup.count : 0;
+
+    if (count > 0) {
+      this.rows.splice(-count);
+      this.used -= lastGroup.height;
+    }
+
+    return { rows: source.slice(source.length - count), goingOn: new Map(), isInRow: false };
   }
 
   /** Put as many rows below the head as there is space for. Gives what is left. */
   private fill(): Left | undefined {
-    const { canvas, cells, height, last, options, source } = this;
+    const { canvas, cells, height, last, options, reserved, source } = this;
     const { splitRows = false } = options;
     const placed = placeRows(source, cells.widths.length, this.reports);
     // On the next page, there can be more space than at the end of this one
@@ -408,13 +507,13 @@ class TablePage {
     let above = 0;
 
     for (const row of placed) {
-      const space = height - this.used;
+      const space = height - reserved - this.used;
       const free = space - stack.height;
-      const contents = row.map(place => cells.layOut(place, false, free));
+      const contents = row.map(place => cells.layOut(place, "body", free));
 
       if (stack.add(contents, space)) {
         if (stack.open.length === 0) {
-          this.add(stack);
+          this.addGroup(stack);
           above += stack.rows.length;
           stack = new RowStack();
         }
@@ -442,7 +541,7 @@ class TablePage {
 
       const { count, ...left } = this.divide(stack, part, row, placed);
 
-      this.add(stack);
+      this.addGroup(stack);
       left.rows = [...left.rows, ...source.slice(above + count)];
 
       return left.rows.length > 0 ? left : undefined;
@@ -480,7 +579,7 @@ class TablePage {
     const fromAbove = stack.open.map(({ content, from }) => {
       const space = stack.heightFrom(from);
 
-      return this.cells.layOut(content, false, space + free).needed - space;
+      return this.cells.layOut(content, "body", space + free).needed - space;
     });
     const own = contents.map(({ height, needed }) => (isComplete ? height : needed));
 
@@ -490,7 +589,7 @@ class TablePage {
   /** A line of each cell, although there is no space. Otherwise, there would be new pages forever. */
   private leastOf(row: readonly PlacedCell[]): RowPart {
     const contents = row.map((place): CellContent => ({
-      ...this.cells.layOut(place, false, Infinity, 1),
+      ...this.cells.layOut(place, "body", Infinity, 1),
       // The bottom can be below the end of the page
       verticalAlign: "top",
     }));
@@ -525,7 +624,7 @@ class TablePage {
     const open = stack.open.map(({ content, from }) => {
       const contents = stack.rows[from];
       const shown = {
-        ...this.cells.layOut(content, false, stack.heightFrom(from)),
+        ...this.cells.layOut(content, "body", stack.heightFrom(from)),
         verticalAlign: content.verticalAlign,
       };
 
@@ -566,16 +665,19 @@ class TablePage {
     return { rows: [cells.map(({ cell }) => cell)], goingOn, isInRow, count: next + 1 };
   }
 
-  /** Whether something of the first row fits on a page like this one, if there is nothing else. */
+  /** Whether something of the first row fits on a page like this one, if there are no others. */
   private hasSpaceFor(rows: readonly TableRow[]): boolean {
-    const { cells, head, height, reports } = this;
-    const [row = []] = placeRows(rows, cells.widths.length, reports);
-    const space = height - head.height;
+    const { cells, foot, head, height, reports, reserved } = this;
+    const [row] = placeRows(rows, cells.widths.length, reports);
+    const space = height - head.height - reserved;
 
-    return canBegin(
-      row.map(place => cells.layOut(place, false, space)),
-      space,
-    );
+    return row
+      ? canBegin(
+          row.map(place => cells.layOut(place, "body", space)),
+          space,
+        )
+      : // Only the foot is left
+        head.height + foot.height <= height + TOLERANCE;
   }
 
   private placesOf(widths: readonly number[]): TableLayout["columns"] {
@@ -590,8 +692,11 @@ class TablePage {
     });
   }
 
-  /** Give a tag to each row and cell. Those that go on have one already, and the head is only read once. */
-  private addTags(table: PdfTag | undefined): Map<CellContent, PdfTag> {
+  /**
+   * Give a tag to each row and cell. Those that go on have one already, and the head and the foot are only
+   * read once.
+   */
+  private addTags(table: PdfTag | undefined, isEnd: boolean): Map<CellContent, PdfTag> {
     const { body, last, rows } = this;
     const tags = new Map<CellContent, PdfTag>();
 
@@ -599,11 +704,14 @@ class TablePage {
       return tags;
     }
 
-    for (const drawn of last?.tag ? body : rows) {
+    const isRead = ({ part }: DrawnRow): boolean =>
+      part === "body" || (part === "head" ? !last?.tag : isEnd);
+
+    for (const drawn of rows.filter(isRead)) {
       const isKnown = last?.tag && last.isInRow && drawn === body[0];
       // Also without a cell of its own, if those above take all columns
       const row = isKnown ? undefined : addTag(table, "TR");
-      const scope = drawn.isHead ? "Column" : "Row";
+      const scope = drawn.part === "head" ? "Column" : "Row";
 
       for (const content of drawn.contents) {
         const { cell, tag: name, colSpan, rowSpan } = content;

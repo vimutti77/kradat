@@ -419,16 +419,12 @@ they open the file as any other PDF.
 ## Tables
 
 `drawTable()` takes rows of texts and numbers. Its columns are as wide as they need to be, and share the `width` that
-you give:
+you give. Without one, the table can go up to the right side of the page:
 
 ```ts
 const rows = [
   ["Drinking water", 12, "54.00"],
   ["Cups", 200, "8.00"],
-  [
-    { text: "Total", colSpan: 2 },
-    { text: "62.00", font: "Helvetica-Bold", fill: "#fe9" },
-  ],
 ];
 
 drawTable(page, rows, {
@@ -437,6 +433,12 @@ drawTable(page, rows, {
   width: 300,
   head: [["Item", "Count", "Amount"]],
   headStyle: { fill: "#06c", color: "#fff" },
+  foot: [
+    [
+      { text: "Total", colSpan: 2 },
+      { text: "62.00", fill: "#fe9" },
+    ],
+  ],
   columns: [{}, { align: "right" }, { width: 80, align: "right" }],
 });
 ```
@@ -444,15 +446,44 @@ drawTable(page, rows, {
 <img src="images/table.png" width="420" alt="A table with a blue head, and a yellow cell with the total">
 
 A cell is a text as for `drawText()`, a number, or an object with a `text` and what is different about it: `align`,
-`verticalAlign`, `fill`, `minHeight`, a `link`, and the options for the look of text. `columns` and `headStyle` take the
-same for all cells of a column, and of the head. `null` and `undefined` are empty cells, and those at the end of a row
-can be missing.
+`verticalAlign`, `fill`, `minHeight`, a `link`, and the options for the look of text. `columns`,
+`headStyle` and `footStyle` take the same for all cells of a column, of the head and of the foot. `null` and `undefined`
+are empty cells, and those at the end of a row can be missing.
 
 Numbers are as JavaScript writes them. `Intl.NumberFormat` makes `"1,234.50"` of them.
 
-`lines` are a `grid` around all cells, only between the `rows`, or not there with `none`. They take `stroke` and
-`strokeWidth`. `stripe` is a color for every other row, and `padding` the space around what is in a cell. With
-`direction: "rtl"`, the first column is on the right.
+`stripe` is a color for every other row, and `padding` the space around what is in a cell. With `direction: "rtl"`, the
+first column is on the right.
+
+### Lines and totals
+
+`lines` are a `grid` around all cells, only between the `rows`, only below the `head`, or not there with `false`. They
+take `stroke` and `strokeWidth`. A cell, a column, the head and the foot can say for each side what is different there,
+with `true`, `false`, or a line with a look of its own:
+
+```ts
+drawTable(page, rows, {
+  x: 40,
+  y: 40,
+  width: 300,
+  lines: "head",
+  head: [["Item", "Count", "Amount"]],
+  foot: [
+    [
+      { text: "Total", colSpan: 2 },
+      { text: "62.00", lines: { bottom: { stroke: "#06c", strokeWidth: 2 } } },
+    ],
+  ],
+  footStyle: { lines: { top: true } },
+  columns: [{}, { align: "right" }, { width: 80, align: "right" }],
+});
+```
+
+<img src="images/table-lines.png" width="420" alt="A table with a line below the head and one above the total, which has a wide blue line below it">
+
+Cells next to each other share the line between them. If both say something about it, it is the wider one.
+
+The `foot` is a list of rows as the `head` is, and is bold like it if you say nothing about its font.
 
 ### Cells over several columns and rows
 
@@ -529,6 +560,10 @@ while (rest) {
   ({ rest } = drawTable(addPage(pdf), rest, options));
 }
 ```
+
+The `foot` is there once, below the last row. If it has no space there, the last row goes with it to the next page, so
+that a total is not alone, unless that row is the only one on its page. With `repeatFoot: true`, the foot is at the end
+of each page.
 
 A row that does not fit goes to the next page as a whole, and so do rows that share a cell. Only what is too high for any
 page is divided. With `splitRows: true`, rows are divided wherever the page ends, which leaves no empty space.

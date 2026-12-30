@@ -148,6 +148,7 @@ const GOES_ON: Record<string, Try | Record<string, Try>> = {
   "SvgOptions.font": (page, _, font) =>
     drawSvg(page, "<svg width='9' height='9'><text>a</text></svg>", { ...BOX, font }),
   "TextOptions.align": (page, _, align) => drawText(page, "a b", { ...BOX, align }),
+  "TableOptions.lines": (page, _, lines) => drawTable(page, [["a"], ["b"]], { ...BOX, lines }),
   "TextOptions.direction": (page, _, direction) => drawText(page, "a b", { ...BOX, direction }),
   "TextOptions.linkStyle": (page, _, linkStyle) => drawText(page, LINK, { ...BOX, linkStyle }),
   "TextStyle.font": {
@@ -195,7 +196,7 @@ const RESULTS = [
 
 /** They stop production or say nothing, which has to change as well */
 const OPEN = [
-  ...["PageLabels.style", "TableCell.tag", "TableColumn.tag", "TableOptions.lines"],
+  ...["PageLabels.style", "TableCell.tag", "TableColumn.tag"],
   ...["TableOptions.tag", "TagOptions.name", "TagOptions.numbering", "TagOptions.scope"],
   "TaggedOptions.tag",
 ];

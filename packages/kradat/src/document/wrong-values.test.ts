@@ -235,7 +235,7 @@ const TABLES: Case[] = [
     draw: table({ width: 10 }),
     about: "has to be at least 22 wide, not 10",
     outcome: "wider than it should be",
-    instead: "10 20 m",
+    instead: "9.75 20 m",
   },
   {
     name: "a table that is too narrow for its columns",

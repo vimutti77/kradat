@@ -190,6 +190,7 @@ export {
   type TableCell,
   type TableColumn,
   type TableLayout,
+  type TableLine,
   type TableOptions,
   type TableRest,
   type TableRow,

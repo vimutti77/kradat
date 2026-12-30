@@ -29,7 +29,7 @@ const RIGHT = { align: "right" } as const;
 const PLAIN = { ...AT, padding: 0, size: 10, lineHeight: 1 };
 
 /** With space between the columns, and no lines */
-const PAGED = { ...PLAIN, width: 200, lines: "none" } as const;
+const PAGED = { ...PLAIN, width: 200, lines: false } as const;
 
 const newPage = (options?: CreateOptions): PdfPage => addPage(createPdf(options), { size: SIZE });
 
@@ -202,12 +202,97 @@ describe("the columns of a table", () => {
 
     expect([x, y]).toEqual([10, 30]);
     expect(areaWidth).toBeCloseTo(edge - 10, 3);
-    expect(
+
+    const endingAt = (y: number) =>
       shapesOf(page)
-        .filter(line => line.endsWith(" 40 l"))
-        .at(-1),
-    ).toMatch(/ 40 l$/);
-    expect(Number(shapesOf(page).at(-2)?.split(" ")[0])).toBeCloseTo(columns[1].x, 3);
+        .filter(line => line.endsWith(` ${y} l`))
+        .map(line => Number(line.split(" ")[0]).toFixed(2));
+
+    expect(endingAt(40)).toContain(columns[0].x.toFixed(2));
+    // It does not go through the wide cell below
+    expect(endingAt(30)).toContain(columns[1].x.toFixed(2));
+  });
+});
+
+describe("a table without a width", () => {
+  const TEXT = "A name that is much too long to be on one line of such a narrow page";
+  const row = [TEXT, "12", "54.00"];
+  const natural = widthOf(TEXT) + widthOf("12") + widthOf("54.00") + 6 * 6;
+
+  // It went on beyond the page, and nobody could see how much it was
+  it("goes to the right side of the page at most", () => {
+    const page = newPage();
+    const { columns, width } = drawTable(page, [row], AT);
+
+    expect(width).toBeCloseTo(290, 5);
+    expect(columns[2].width).toBeCloseTo(widthOf("54.00") + 12, 1);
+    expect(linesOf(page).length).toBeGreaterThan(1);
+    // Others are as wide as they need to be
+    expect(drawTable(page, [["a", "b"]], AT).width).toBeLessThan(40);
+  });
+
+  it("knows how much space there is in a group, a stamp, and a cell", () => {
+    const pdf = createPdf();
+    const page = addPage(pdf, { size: SIZE });
+    const widths: number[] = [];
+    const draw = (canvas: Canvas) => {
+      widths.push(Math.round(drawTable(canvas, [row], { ...AT, x: 0, size: 6 }).width));
+    };
+
+    drawGroup(page, { x: 100 }, draw);
+    drawGroup(page, { x: 100, scale: 2 }, group => drawGroup(group, { x: 20 }, draw));
+    draw(createStamp(pdf, { width: 150, height: 100 }));
+    expect(widths).toEqual([200, 80, 150]);
+
+    // Nobody knows what is on the right of it
+    widths.length = 0;
+
+    for (const rotate of [90, 45]) {
+      drawGroup(page, { x: 250, rotate }, draw);
+    }
+
+    expect(widths).toEqual([widths[0], widths[0]]);
+    expect(widths[0]).toBeGreaterThan(220);
+
+    // The row is as high as the table that goes on in it
+    const inner = (cell: Canvas) =>
+      drawGroup(cell, { x: 20 }, group => void drawTable(group, [row], { x: 0, y: 0 }));
+    const table = drawTable(page, [[{ draw: inner }]], { ...AT, width: 200, lines: false });
+
+    const [right, bottom] = shapesOf(page).at(-2)?.split(" ").map(Number) ?? [];
+
+    // From the corner of the group, without the padding, and with half of the line around the table
+    expect(right).toBeCloseTo(200 - 12 - 20, 5);
+    expect(bottom).toBeCloseTo(table.height - 8 - 0.25, 2);
+  });
+
+  it("tells if the widths that somebody wants go beyond the page", () => {
+    const errors: string[] = [];
+    const page = newPage({ onError: ({ message }) => errors.push(message) });
+
+    expect(drawTable(page, [row], { ...AT, width: 400 }).width).toBeCloseTo(400, 5);
+    expect(
+      drawTable(page, [row], { ...AT, columns: [{ width: 200 }, { width: 150 }] }).columns[1].width,
+    ).toBe(150);
+    expect(errors).toEqual([
+      "The table is 400 wide, and there are only 290 to the right side of the page",
+      "The table is 374 wide, and there are only 290 to the right side of the page",
+    ]);
+  });
+
+  it("is as wide as it needs to be if nobody can see it", () => {
+    expect(drawTable(newPage(), [row], { x: 400, y: 0 }).width).toBeCloseTo(natural, 1);
+  });
+
+  it("gets narrower with the next page, but not wider", () => {
+    const pdf = createPdf();
+    const on = (width: number) => addPage(pdf, { size: { width, height: 200 } });
+    const options = { ...AT, height: 40, lines: false } as const;
+    const { rest } = drawTable(on(400), [row, row, row], options);
+    const second = drawTable(on(200), rest!, options);
+
+    expect(second.width).toBeCloseTo(190, 5);
+    expect(drawTable(on(600), second.rest!, options).width).toBeCloseTo(190, 5);
   });
 });
 
@@ -328,7 +413,7 @@ describe("the cells of a table", () => {
           { text: "three", link, color: "#0f0" },
         ],
       ],
-      { ...PLAIN, color: "#999", columns: [{}, { color: "#777" }], lines: "none" },
+      { ...PLAIN, color: "#999", columns: [{}, { color: "#777" }], lines: false },
     );
 
     // They were gray like the table, but with a line below them
@@ -359,7 +444,7 @@ describe("drawings in the cells of a table", () => {
           { text: "x", verticalAlign: "bottom" },
         ],
       ],
-      { ...PLAIN, columns: [{ width: 100 }], padding: 5, lines: "none" },
+      { ...PLAIN, columns: [{ width: 100 }], padding: 5, lines: false },
     );
 
     // Half as high as wide
@@ -467,7 +552,7 @@ describe("drawings in the cells of a table", () => {
 
   it("can be tables", () => {
     const page = newPage();
-    const inner = { x: 0, y: 0, padding: 10, size: 10, lineHeight: 1, lines: "none" } as const;
+    const inner = { x: 0, y: 0, padding: 10, size: 10, lineHeight: 1, lines: false } as const;
     const { columns, height } = drawTable(
       page,
       [[{ draw: cell => void drawTable(cell, [["a"], ["b"]], inner) }]],
@@ -517,7 +602,7 @@ describe("the look of a table", () => {
 
     // A color for some rows, and undefined for the others, made those black
     drawTable(page, [[{ text: "a", color: undefined, size: undefined, fill: undefined }]], {
-      ...{ ...AT, color: "#f00", size: 20, lines: "none" },
+      ...{ ...AT, color: "#f00", size: 20, lines: false },
       ...{ columns: [{ fill: "#0f0", color: undefined }], headStyle: undefined },
     });
 
@@ -557,9 +642,10 @@ describe("the look of a table", () => {
 
     expect(shapesOf(page)).toEqual([
       ...["1 0 0 RG", "0.5 w"],
-      ...["10 20 m", "100 20 l", "100 40 l", "10 40 l", "h"],
-      ...["10 30 m", "60 30 l"],
-      ...["30 30 m", "30 40 l", "60 20 m", "60 40 l", "S"],
+      // The first and the last one also cover the corners
+      ...["9.75 20 m", "100.25 20 l", "10 30 m", "60 30 l", "9.75 40 m", "100.25 40 l"],
+      ...["10 20 m", "10 40 l", "30 30 m", "30 40 l"],
+      ...["60 20 m", "60 40 l", "100 20 m", "100 40 l", "S"],
     ]);
   });
 
@@ -571,7 +657,7 @@ describe("the look of a table", () => {
       ...options,
       lines: "rows",
     });
-    drawTable(other, rows, { ...options, lines: "none" });
+    drawTable(other, rows, { ...options, lines: false });
 
     expect(shapesOf(page)).toEqual([
       ...["0.8 0.8 0.8 RG", "0.5 w", "30 30 m", "60 30 l", "10 40 m", "60 40 l", "S"],
@@ -579,12 +665,130 @@ describe("the look of a table", () => {
     expect(shapesOf(other)).toEqual([]);
   });
 
+  /** Where lines are, by their color and width */
+  const linesIn = (page: PdfPage): Record<string, string[]> => {
+    const all: Record<string, string[]> = {};
+    let [color, width, from] = ["", "", ""];
+
+    for (const line of shapesOf(page)) {
+      const [, value = "", operator] = /^(.*?) ?(\w+)$/.exec(line) ?? [];
+
+      if (operator === "RG") {
+        // It is not written if it is 1
+        [color, width] = [value, "1"];
+      } else if (operator === "w") {
+        width = value;
+      } else if (operator === "m") {
+        from = value;
+      } else if (operator === "l") {
+        (all[`${color} ${width}`] ??= []).push(`${from} – ${value}`);
+      }
+    }
+
+    return all;
+  };
+  const USUAL = "0.8 0.8 0.8 0.5";
+  const COLUMNS = [{ width: 20 }, { width: 30 }];
+
+  it("can have a line only below the head", () => {
+    const page = newPage();
+
+    drawTable(page, rows, { ...PLAIN, columns: COLUMNS, head: [["a"], ["b"]], lines: "head" });
+    expect(linesIn(page)).toEqual({ [USUAL]: ["10 40 – 60 40"] });
+  });
+
+  it("can have lines on some sides of cells, columns, the head and the foot", () => {
+    const page = newPage();
+
+    drawTable(page, [["a", { text: "b", lines: { bottom: { stroke: "#f00" } } }]], {
+      ...{ ...PLAIN, lines: false, strokeWidth: 3, head: [["h", "h"]], foot: [["f", "f"]] },
+      columns: [{ width: 20, lines: { right: true } }, { width: 30 }],
+      headStyle: { lines: { bottom: { strokeWidth: 1 } } },
+      // The side of the column is still there
+      footStyle: { lines: { bottom: { stroke: "#00f", strokeWidth: 2 } } },
+    });
+
+    expect(linesIn(page)).toEqual({
+      "0.8 0.8 0.8 1": ["10 30 – 60 30"],
+      "0 0 1 2": ["10 50 – 60 50"],
+      "0.8 0.8 0.8 3": ["30 20 – 30 50"],
+      "1 0 0 3": ["30 40 – 60 40"],
+    });
+    // Narrow ones do not go through wide ones
+    expect(Object.keys(linesIn(page)).map(look => look.at(-1))).toEqual(["1", "2", "3", "3"]);
+  });
+
+  it("can have a line with gaps", () => {
+    const page = newPage();
+
+    drawTable(page, [[{ text: "a", lines: { bottom: { dash: [4, 2] } } }]], PLAIN);
+    page.context.settle();
+    expect(textOf(pageContent(page.dict))).toContain("[4 2] 0 d");
+  });
+
+  it("has the wider line if two cells want one, and none if only one of them wants none", () => {
+    const draw = (above: TableCell["lines"], below: TableCell["lines"]) => {
+      const page = newPage();
+
+      drawTable(page, [[{ text: "a", lines: above }], [{ text: "b", lines: below }]], {
+        ...{ ...PLAIN, columns: [{ width: 20 }], lines: "rows" },
+      });
+
+      return linesIn(page);
+    };
+    const [thin, wide] = [{ stroke: "#f00" }, { strokeWidth: 2 }] as const;
+
+    expect(draw({ bottom: thin }, { top: wide })).toEqual({ "0.8 0.8 0.8 2": ["10 30 – 30 30"] });
+    expect(draw({ bottom: wide }, { top: thin })).toEqual({ "0.8 0.8 0.8 2": ["10 30 – 30 30"] });
+    expect(draw({ bottom: thin }, { top: false })).toEqual({ "1 0 0 0.5": ["10 30 – 30 30"] });
+    expect(draw(undefined, { top: false })).toEqual({});
+    expect(draw(false, undefined)).toEqual({});
+    expect(draw(false, true)).toEqual({
+      [USUAL]: ["10 30 – 30 30", "10 40 – 30 40", "10 30 – 10 40", "30 30 – 30 40"].map(line =>
+        line.replace(/^10 (\d+) – 30 \1$/, "9.75 $1 – 30.25 $1"),
+      ),
+    });
+  });
+
+  it("has the sides of its cells where people see them, also from right to left", () => {
+    const page = newPage();
+
+    drawTable(page, [[{ text: "a", lines: { left: true, right: true } }, "b"]], {
+      ...{ ...PLAIN, columns: COLUMNS, lines: false, direction: "rtl" },
+    });
+    expect(linesIn(page)).toEqual({ [USUAL]: ["40 20 – 40 30", "60 20 – 60 30"] });
+  });
+
+  it("has closed corners, also where wide lines meet", () => {
+    const page = newPage();
+
+    drawTable(page, [["a"]], { ...PLAIN, columns: [{ width: 20 }], strokeWidth: 4 });
+    expect(linesIn(page)["0.8 0.8 0.8 4"]).toEqual([
+      ...["8 20 – 32 20", "8 30 – 32 30"],
+      ...["10 20 – 10 30", "30 20 – 30 30"],
+    ]);
+  });
+
+  it("goes on with the usual lines if somebody wants some that do not exist", () => {
+    const errors: string[] = [];
+    const page = newPage({ onError: ({ message }) => errors.push(message) });
+
+    drawTable(page, [[{ text: "a", lines: "none" as unknown as boolean }]], {
+      ...{ ...PLAIN, columns: [{ width: 20 }], lines: "none" as "grid" },
+    });
+    expect(linesIn(page)[USUAL]).toHaveLength(4);
+    expect(errors).toEqual([
+      'The lines of a cell are true, false, or an object such as { bottom: true }, and not "none"',
+      'The lines of a table cannot be "none", only "grid", "rows", "head", false',
+    ]);
+  });
+
   it("has areas of one color in one piece", () => {
     const page = newPage();
 
     drawTable(page, [...rows, ["Rent", { text: "9", fill: "#00f" }]], {
       ...{ ...PLAIN, head: [["a", "b"]], headStyle: { fill: "#0f0" }, stripe: "#f00" },
-      ...{ columns: [{ width: 40 }, { width: 30 }], lines: "none" },
+      ...{ columns: [{ width: 40 }, { width: 30 }], lines: false },
     });
 
     // Viewers show the page between two areas that touch
@@ -600,9 +804,9 @@ describe("the look of a table", () => {
     const columns = [{ width: 20 }, { width: 30, fill: "#0f0" as const }, { width: 40 }];
 
     // There were white lines between the rows
-    drawTable(page, [["a"], ["b"], ["c"]], { ...PLAIN, columns, lines: "none" });
+    drawTable(page, [["a"], ["b"], ["c"]], { ...PLAIN, columns, lines: false });
     drawTable(page, [[{ fill: { gray: 0.5 } }, { fill: { gray: 0.5 } }]], {
-      ...{ ...PLAIN, y: 100, columns, lines: "none" },
+      ...{ ...PLAIN, y: 100, columns, lines: false },
     });
 
     expect(shapesOf(page).filter(line => line.endsWith(" re"))).toEqual([
@@ -614,7 +818,7 @@ describe("the look of a table", () => {
     const page = newPage();
 
     drawTable(page, [["1", "2"], [{ text: "3", rowSpan: 2 }, "4"], ["5"]], {
-      ...{ ...PLAIN, columns: [{ width: 20 }, { width: 30 }], stripe: "#f00", lines: "none" },
+      ...{ ...PLAIN, columns: [{ width: 20 }, { width: 30 }], stripe: "#f00", lines: false },
     });
 
     expect(shapesOf(page).filter(line => line.endsWith(" re"))).toEqual([
@@ -642,7 +846,7 @@ describe("the look of a table", () => {
 });
 
 describe("a table over several pages", () => {
-  const options: TableOptions = { ...AT, head: [["No.", "Name"]], height: 150, lines: "none" };
+  const options: TableOptions = { ...AT, head: [["No.", "Name"]], height: 150, lines: false };
 
   it("goes on with the rest, below the same head", () => {
     const names = Array.from({ length: 20 }, (_, i) => `Name ${i + 1}`);
@@ -965,5 +1169,136 @@ describe("a table over several pages", () => {
     // With 80,000 words, that took 35 seconds, and takes 1.5 now
     expect(pdf.pages.length).toBeGreaterThan(30);
     expect(performance.now() - start).toBeLessThan(20_000);
+  });
+});
+
+describe("the foot of a table", () => {
+  const many = (length: number): string[][] => count(length).map(text => [text]);
+  const FOOT = { ...PAGED, height: 105, head: [["Head"]], foot: [["Total"]] };
+  const pagesOf = (rows: readonly TableRow[], options: TableOptions = FOOT) =>
+    drawAll(rows, options).pages.map(page => linesOf(page).join(" "));
+
+  it("is below the last row, and counts for the height and the columns", () => {
+    const page = newPage();
+    const table = drawTable(page, [["1", "2"]], {
+      ...{ ...PLAIN, foot: [["A long total", "3"]], columns: [{ align: "right" }] },
+    });
+
+    expect(linesOf(page)).toEqual(["12", "A long total3"]);
+    expect(table.columns[0].width).toBeGreaterThan(widthOf("A long total") * 0.8);
+    expect(table.height).toBe(20);
+    expect(table.rows).toHaveLength(1);
+    // As the head: bold, and at the side of its column
+    expect(readText(page).lines[1].spans[0].fontName).toContain("Bold");
+    expect(boxOf(page, "1").x + boxOf(page, "1").width).toBeCloseTo(
+      boxOf(page, "A long total").x + boxOf(page, "A long total").width,
+      1,
+    );
+  });
+
+  it("is there once, at the end, and takes a row along if it has no space", () => {
+    expect(pagesOf(many(8))).toEqual(["Head w0 w1 w2 w3 w4 w5 w6 w7 Total"]);
+    // There is space for all nine rows, but not for the foot
+    expect(pagesOf(many(9))).toEqual(["Head w0 w1 w2 w3 w4 w5 w6 w7", "Head w8 Total"]);
+    expect(pagesOf(many(10))).toEqual(["Head w0 w1 w2 w3 w4 w5 w6 w7 w8", "Head w9 Total"]);
+  });
+
+  it("can have more columns than the rows, also on the next page only", () => {
+    const pdf = createPdf();
+    const [first, second] = [addPage(pdf, { size: SIZE }), addPage(pdf, { size: SIZE })];
+    const { columns, rest } = drawTable(first, many(12), { ...FOOT, foot: undefined });
+    const next = drawTable(second, rest!, { ...FOOT, foot: [["Total", "3"]] });
+
+    expect([columns.length, next.columns.length]).toEqual([1, 2]);
+    expect(linesOf(second).at(-1)).toMatch(/^Total\s*3$/);
+  });
+
+  it("takes all rows along that share a cell", () => {
+    const rows = [...many(6), [{ text: "a", rowSpan: 3 }, "b"], ["c"], ["d"]];
+
+    expect(pagesOf(rows)).toEqual(["Head w0 w1 w2 w3 w4 w5", "Head a b c d Total"]);
+  });
+
+  it("can be on each page", () => {
+    const options = { ...FOOT, repeatFoot: true };
+
+    expect(pagesOf(many(8), options)).toEqual(["Head w0 w1 w2 w3 w4 w5 w6 w7 Total"]);
+    expect(pagesOf(many(9), options)).toEqual([
+      ...["Head w0 w1 w2 w3 w4 w5 w6 w7 Total", "Head w8 Total"],
+    ]);
+  });
+
+  it("is alone only if a row needs all of a page", () => {
+    const tall = { text: "tall", minHeight: 95 };
+
+    expect(pagesOf([[tall]])).toEqual(["Head tall", "Head Total"]);
+    expect(pagesOf([[tall]], { ...FOOT, height: 115 })).toEqual(["Head tall Total"]);
+    // Nothing is above it
+    expect(pagesOf([])).toEqual(["Head Total"]);
+  });
+
+  it("goes to the next page with the head if there is little space at the end of one", () => {
+    const pdf = createPdf();
+    const page = addPage(pdf, { size: SIZE });
+    const { height, rest } = drawTable(page, many(1), { ...FOOT, height: 20 });
+    const empty = drawTable(page, [], { ...FOOT, height: 10 });
+
+    expect([height, empty.height, linesOf(page)]).toEqual([0, 0, []]);
+
+    for (const [left, expected] of [
+      [rest, ["Head", "w0", "Total"]],
+      [empty.rest, ["Head", "Total"]],
+    ] as const) {
+      const next = addPage(pdf, { size: SIZE });
+
+      expect(drawTable(next, left!, FOOT).rest).toBeUndefined();
+      expect(linesOf(next)).toEqual([...expected]);
+    }
+  });
+
+  it("ends the table, also if no page has space for it", () => {
+    const errors: string[] = [];
+    const pdf = createPdf({ onError: ({ message }) => errors.push(message) });
+
+    for (const repeatFoot of [false, true]) {
+      const foot = [[{ text: "Total", minHeight: 200 }]];
+      const { pages } = drawAll(many(2), { ...FOOT, foot, repeatFoot }, pdf);
+
+      expect(pages.length).toBeLessThan(8);
+    }
+
+    expect(errors[0]).toBe("A height of 105 has no space for the foot of the table");
+  });
+
+  it("keeps the colors of the rows as they are", () => {
+    const { pages } = drawAll(many(11), { ...FOOT, stripe: "#f00" });
+    const areas = pages.map(page => shapesOf(page).filter(line => line.endsWith(" re")));
+
+    // Every other one, and not the foot
+    expect(areas.map(({ length }) => length)).toEqual([4, 1]);
+  });
+
+  it("is read once, after all rows", () => {
+    for (const repeatFoot of [false, true]) {
+      const pdf = createPdf({ tagged: true });
+      const { pages } = drawAll(many(12), { ...FOOT, repeatFoot }, pdf);
+      const parts = pages.map(page => {
+        page.context.settle();
+
+        return textOf(pageContent(page.dict)).match(/\/T[HD] <<|\/Artifact/g);
+      });
+
+      expect(parts).toEqual(
+        repeatFoot
+          ? [
+              ["/TH <<", ...Array.from({ length: 8 }, () => "/TD <<"), "/Artifact"],
+              ["/Artifact", ...Array.from({ length: 5 }, () => "/TD <<")],
+            ]
+          : [
+              ["/TH <<", ...Array.from({ length: 9 }, () => "/TD <<")],
+              ["/Artifact", ...Array.from({ length: 4 }, () => "/TD <<")],
+            ],
+      );
+    }
   });
 });

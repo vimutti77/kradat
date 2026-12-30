@@ -1,0 +1,268 @@
+/** Finds out where a table has lines, and draws them. */
+
+import { type Reporter, reportValue, wordOrFalseOf, type Words } from "../syntax/errors";
+import type { Canvas, StrokeOptions } from "./canvas";
+import { type Color, colorOf } from "./color";
+import { drawPath } from "./draw-shapes";
+import { type Gradient, isGradient } from "./gradient";
+import type { CellStyle, TableLayout, TableLine, TableOptions } from "./table";
+import type { DrawnRow } from "./table-look";
+import { strokeOf } from "./values";
+
+/** How a line looks */
+export interface Line {
+  stroke: Color | Gradient;
+  strokeWidth: number;
+  dash?: readonly number[];
+}
+
+type Side = "top" | "right" | "bottom" | "left";
+
+/** What cells say about their sides. Undefined for what the table decides */
+export type CellLines = Partial<Record<Side, Line>>;
+
+/** What is in a part of the table: nobody draws lines in it */
+interface Part {
+  lines?: CellLines;
+}
+
+interface LinesOfTable {
+  rows: readonly DrawnRow[];
+  columns: TableLayout["columns"];
+  /** Where they are if the cells say nothing about it, and how they look */
+  lines: TableOptions["lines"];
+  usual: Line;
+}
+
+/** Parts of a line that follow each other and look the same */
+interface Run {
+  line: Line;
+  from: number;
+  to: number;
+}
+
+const SIDES = ["top", "right", "bottom", "left"] as const;
+const LINES: Words<Exclude<TableOptions["lines"], false | undefined>> = {
+  grid: true,
+  rows: true,
+  head: true,
+};
+/** Less than the thinnest line, which has a width of 0 (8.4.3.2) */
+const NONE: Line = { stroke: "#000", strokeWidth: -1 };
+
+const colorFor = (color: Color | Gradient, reporter: Reporter): Color | Gradient =>
+  isGradient(color) ? color : colorOf(color, reporter);
+
+/** The lines that a table has if its cells say nothing else. */
+export function lineOfTable(
+  { stroke = "#ccc", strokeWidth = 0.5 }: TableOptions,
+  reporter: Reporter,
+): Line {
+  return {
+    stroke: colorFor(stroke, reporter),
+    strokeWidth: strokeOf({ strokeWidth }, reporter).strokeWidth,
+  };
+}
+
+/** What a cell says about its sides. What it leaves out is as the table has it. */
+export function linesOfCell(
+  lines: CellStyle["lines"],
+  usual: Line,
+  reporter: Reporter,
+): CellLines | undefined {
+  // Without TypeScript, it can be anything
+  const given: unknown = lines ?? undefined;
+
+  if (given === undefined) {
+    return undefined;
+  }
+
+  if (typeof given !== "boolean" && typeof given !== "object") {
+    reportValue(
+      reporter,
+      `The lines of a cell are true, false, or an object such as { bottom: true }, and not ${JSON.stringify(given)}`,
+      ". They are as without it",
+    );
+
+    return undefined;
+  }
+
+  const result: CellLines = {};
+
+  for (const side of SIDES) {
+    const line = typeof lines === "object" ? (lines[side] ?? undefined) : lines;
+
+    if (line !== undefined) {
+      result[side] = lineOf(line, usual, reporter);
+    }
+  }
+
+  return result;
+}
+
+function lineOf(line: TableLine, usual: Line, reporter: Reporter): Line {
+  if (typeof line !== "object") {
+    return line ? usual : NONE;
+  }
+
+  const { stroke, dash, strokeWidth = usual.strokeWidth }: StrokeOptions = line;
+  const valid = strokeOf({ dash, strokeWidth }, reporter);
+
+  return {
+    stroke: stroke === undefined ? usual.stroke : colorFor(stroke, reporter),
+    strokeWidth: valid.strokeWidth,
+    dash: valid.dash,
+  };
+}
+
+/**
+ * Draw the lines of a table.
+ *
+ * @param areas The cell that has each column of each row. It can have several of them
+ */
+export function drawLines(
+  canvas: Canvas,
+  areas: ReadonlyArray<readonly Part[]>,
+  { rows, columns, lines: wanted, usual }: LinesOfTable,
+  reporter: Reporter,
+): void {
+  // From the left to the right, also if people read it the other way
+  const isMirrored = columns.length > 1 && columns[0].x > columns[1].x;
+  const across = isMirrored ? columns.toReversed() : columns;
+  const cells = isMirrored ? areas.map(row => row.toReversed()) : areas;
+  const lines =
+    wordOrFalseOf(LINES, wanted, "lines of a table", reporter, ". They are grid instead") ?? "grid";
+  const isGrid = lines === "grid";
+  const last = { row: rows.length, column: columns.length };
+  const looks = [usual];
+  /** The same object for all lines that look the same, so that they are drawn as one */
+  const known = (line: Line | undefined): Line | undefined => {
+    const same = line && looks.find(look => isSame(look, line));
+
+    if (line && !same) {
+      looks.push(line);
+    }
+
+    return same ?? line;
+  };
+
+  /** What the table has between two rows. The first and the last ones are its own sides */
+  const between = (row: number): Line | undefined => {
+    const isInside = row > 0 && row < last.row;
+    const isLine =
+      isGrid ||
+      (isInside &&
+        (lines === "rows" ||
+          (lines === "head" && rows[row - 1].part === "head" && rows[row].part !== "head")));
+
+    return isLine ? usual : undefined;
+  };
+  /** For the top of each row, and the bottom of the last one: the line that each column has there */
+  const flat = Array.from({ length: last.row + 1 }, (_, row) =>
+    across.map((_, column) =>
+      known(
+        lineBetween(cells[row - 1]?.[column], "bottom", cells[row]?.[column], "top", between(row)),
+      ),
+    ),
+  );
+  /** For the left side of each column, and the right one of the last: the line that each row has there */
+  const upright = Array.from({ length: last.column + 1 }, (_, column) =>
+    rows.map((_, row) =>
+      known(
+        lineBetween(
+          ...([cells[row][column - 1], "right", cells[row][column], "left"] as const),
+          isGrid ? usual : undefined,
+        ),
+      ),
+    ),
+  );
+  const ys = [...rows.map(({ y }) => y), rows[last.row - 1].y + rows[last.row - 1].height];
+  const xs = [
+    ...across.map(({ x }) => x),
+    across[last.column - 1].x + across[last.column - 1].width,
+  ];
+  const paths = new Map<Line, string[]>();
+  const add = (line: Line, path: string): void => {
+    const known = paths.get(line);
+
+    if (known) {
+      known.push(path);
+    } else {
+      paths.set(line, [path]);
+    }
+  };
+
+  /** How much longer a line is at a corner, where only one other line begins. Otherwise, there is a dent */
+  const corner = (row: number, column: number): number => {
+    const [above, below] = [upright[column][row - 1], upright[column][row]];
+
+    return above && below ? 0 : ((above ?? below)?.strokeWidth ?? 0) / 2;
+  };
+
+  for (const [row, line] of flat.entries()) {
+    for (const { line: look, from, to } of runsOf(line)) {
+      const start = line[from - 1] ? 0 : corner(row, from);
+      const stop = line[to] ? 0 : corner(row, to);
+
+      add(look, `M ${xs[from] - start} ${ys[row]} H ${xs[to] + stop}`);
+    }
+  }
+
+  for (const [column, line] of upright.entries()) {
+    for (const { line: look, from, to } of runsOf(line)) {
+      add(look, `M ${xs[column]} ${ys[from]} V ${ys[to]}`);
+    }
+  }
+
+  // Wide ones are above the others
+  for (const [line, path] of [...paths].sort(([a], [b]) => a.strokeWidth - b.strokeWidth)) {
+    drawPath(canvas, path.join(" "), { ...line, tag: "Artifact" });
+  }
+}
+
+/** The line that two cells share. What they say themselves counts more than what the table has. */
+function lineBetween(
+  first: Part | undefined,
+  side: Side,
+  second: Part | undefined,
+  otherSide: Side,
+  usual: Line | undefined,
+): Line | undefined {
+  // No line goes through a cell
+  if (first === second) {
+    return undefined;
+  }
+
+  const [one, other] = [first?.lines?.[side], second?.lines?.[otherSide]];
+  const wider = one && other && other.strokeWidth > one.strokeWidth ? other : (one ?? other);
+  const line = wider ?? usual;
+
+  return line === NONE ? undefined : line;
+}
+
+const isSame = (a: Line, b: Line): boolean =>
+  a === b ||
+  (a.strokeWidth === b.strokeWidth &&
+    String(a.dash ?? "") === String(b.dash ?? "") &&
+    // Each gradient goes over what has it, so two of them are never the same
+    (a.stroke === b.stroke ||
+      (!isGradient(a.stroke) &&
+        !isGradient(b.stroke) &&
+        JSON.stringify(a.stroke) === JSON.stringify(b.stroke))));
+
+/** Where the same line goes on. */
+function runsOf(lines: ReadonlyArray<Line | undefined>): Run[] {
+  const runs: Run[] = [];
+
+  for (const [i, line] of lines.entries()) {
+    const last = runs.at(-1);
+
+    if (line && last?.to === i && last.line === line) {
+      last.to++;
+    } else if (line) {
+      runs.push({ line, from: i, to: i + 1 });
+    }
+  }
+
+  return runs;
+}
