@@ -9,6 +9,7 @@ import { mergeFields } from "../forms/merge-fields";
 import type { ObjectCopier } from "../syntax/copy";
 import { deref, PdfDict, PdfName, PdfRef, PdfString, type PdfValue } from "../syntax/values";
 import { copyCalculations, type FieldsByName, indexOf, namesFor } from "./copy-calculations";
+import type { FreeNames } from "./free-names";
 import { SameFields } from "./same-fields";
 
 /** A page that was copied. The same one can be copied several times */
@@ -43,6 +44,8 @@ interface CopyOptions {
   copier: ObjectCopier;
   /** Whether fields with the same name become one */
   mergeFields: boolean;
+  /** Gives names to the fields that are new in the target */
+  names: FreeNames;
 }
 
 /**
@@ -316,23 +319,10 @@ class AnnotationCopier {
     }
 
     const form = target.objects.require();
-    const taken = new Set(
-      (form.array("Fields") ?? []).map(item => {
-        const field = deref(item);
-
-        return field instanceof PdfDict ? field.text("T") : undefined;
-      }),
-    );
 
     for (const top of this.tops.values()) {
       const from = top.text("T") ?? "";
-      let to = from;
-
-      for (let i = 2; taken.has(to); i++) {
-        to = `${from} (${i})`;
-      }
-
-      taken.add(to);
+      const to = this.options.names.take(from);
 
       if (to !== from) {
         top.set("T", PdfString.ofText(to));
