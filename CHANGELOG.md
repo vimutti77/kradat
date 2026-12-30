@@ -17,6 +17,7 @@ still change, and this says what you have to change then.
 - Kradat says so if something is lost because a page or a bookmark was removed before: comments and links on such a page,
   links and bookmarks that lead to it, and bookmarks below a removed one. That was silent. These are errors in development, and
   warnings in production. Drawings on such a page are always only a warning, because `drawPage()` can still draw the page.
+- `addAttachment(other, attachment)` puts a file of one document into another. It said that the file has no bytes.
 - What is drawn with a tag on a page that was removed leaves no empty tag in the document anymore.
 
 ## 0.4.0

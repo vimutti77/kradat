@@ -43,6 +43,16 @@ function withPages(count: number, options?: CreatePdfOptions): PdfDocument {
 }
 
 describe("attachments", () => {
+  // A copy of the object lost its data, which it only has when somebody asks for it
+  it("can be given to another document as they are", () => {
+    const [pdf, other] = [withPages(1), withPages(1)];
+    const file = addAttachment(pdf, { name: "a.txt", data: bytesOf("Hello") });
+    const comment = addFileAnnotation(other.pages[0], Object.assign(file, { x: 1, y: 1 }));
+
+    expect(textOf(addAttachment(other, file).data)).toBe("Hello");
+    expect(textOf(comment.file!.data)).toBe("Hello");
+  });
+
   it("come back as they were", () => {
     const pdf = withPages(1);
     const date = new Date("2026-01-02T03:04:05Z");

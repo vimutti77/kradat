@@ -249,7 +249,7 @@ export function addAttachment(
     );
   }
 
-  return files.add(name, newFile({ ...file, name }, options, context));
+  return files.add(name, newFile({ name, data: file.data }, options, context));
 }
 
 /**

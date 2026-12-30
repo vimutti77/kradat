@@ -278,7 +278,7 @@ export function addFileAnnotation(
     () => ({
       C: [...componentsOf(color, context)],
       Name: PdfName.of("Paperclip"),
-      FS: context.objects.add(newFile({ ...file, name }, options, context)),
+      FS: context.objects.add(newFile({ name, data: file.data }, options, context)),
     }),
     (look, { annotation, opacity }) =>
       drawPath(look, CLIP, { stroke: annotation.color, strokeWidth: 1.5, opacity, cap: "round" }),
