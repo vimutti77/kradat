@@ -226,11 +226,11 @@ describe("Tags of drawings", () => {
     expect(artifactsOf(pdf)).toEqual(["7"]);
   });
 
-  it("leave out pictures and shapes without a text for them", () => {
+  it("leave out decoration", () => {
     const { pdf, page } = newDocument();
 
     drawImage(page, IMAGE, { ...AT, width: 30, alt: "A cat" });
-    drawImage(page, IMAGE, AT);
+    drawImage(page, IMAGE, { ...AT, alt: "" });
     drawRectangle(page, { ...AT, ...SIZE });
     drawEllipse(page, { ...AT, radius: 5, alt: "A dot" });
 
@@ -393,7 +393,7 @@ describe("Tags of drawings", () => {
 
     drawText(stamp, "Logo", { x: 0, y: 0, tag: "H1" });
     drawStamp(page, stamp, { ...AT, alt: "Our logo" });
-    drawStamp(page, stamp, AT);
+    drawStamp(page, stamp, { ...AT, alt: "" });
     drawText(page, "One", AT);
 
     const other = addPage(pdf, { size: SIZE });
@@ -481,8 +481,91 @@ describe("Tags of drawings", () => {
 
     expect(tagsOf(pdf)).toEqual(["TD Cell", "Table", "  P Text", "Table", "  Annot (Text)"]);
     expect(errors.map(({ code }) => code)).toEqual(["tags", "tags", "tags"]);
-    // Nobody could go on with these
-    expect(() => addTag(pdf.tags, "title" as "H1")).toThrow("There is no tag");
+  });
+
+  it("show that a picture has no words", () => {
+    const { pdf, page } = newDocument();
+    const stamp = createStamp(pdf, { width: 20, height: 20 });
+    const row = addTag(addTag(pdf.tags, "Table"), "TR");
+
+    // They were decoration, so nobody could find out that somebody forgot the words
+    drawImage(page, IMAGE, AT);
+    drawStamp(page, stamp, AT);
+    drawGroup(page, { tag: "P" }, group => drawImage(group, IMAGE, AT));
+    drawGroup(page, { tag: row }, group => drawImage(group, IMAGE, AT));
+
+    expect(tagsOf(pdf)).toEqual([
+      ...["Table", "  TR", "    TD", "      Figure (picture)"],
+      ...["Figure (picture)", "Figure (picture)", "P", "  Figure (picture)"],
+    ]);
+    expect(element(pdf, "Figure").has("Alt")).toBe(false);
+  });
+
+  it("are one for pictures in a picture", () => {
+    const { pdf, page } = newDocument();
+
+    drawGroup(page, { alt: "A house" }, house => {
+      drawImage(house, IMAGE, AT);
+      drawGroup(house, { opacity: 0.5 }, group => drawImage(group, IMAGE, AT));
+    });
+    drawGroup(page, { tag: "Artifact" }, group => drawImage(group, IMAGE, AT));
+
+    expect(tagsOf(pdf)).toEqual(["Figure (picture) (picture)"]);
+  });
+
+  it("are found for a picture in damaged files where a tag is in itself", () => {
+    const { pdf, page } = newDocument();
+    const tag = addTag(pdf.tags, "Div");
+
+    tag.dict.set("P", tag.ref);
+    drawGroup(page, { tag }, group => drawImage(group, IMAGE, AT));
+
+    expect(tag.dict.array("K")).toHaveLength(1);
+  });
+
+  it("are as nobody gave them if there are none with their name", () => {
+    const errors: PdfError[] = [];
+    const pdf = createPdf({ tagged: true, onError: error => errors.push(error) });
+    const page = addPage(pdf, { size: SIZE });
+
+    // These stopped the program, also in production
+    drawText(page, "Title", { ...AT, tag: "title" as "H1" });
+    drawText(page, "Text", { ...AT, tag: { name: "H7" as "H1" } });
+    drawImage(page, IMAGE, { ...AT, tag: "img" as "Figure", alt: "A cat" });
+    drawRectangle(page, { ...AT, ...SIZE, tag: "line" as "Figure" });
+    drawTable(page, [["Cell"]], { ...AT, tag: "table" as "Table" });
+    expect(addTag(pdf.tags, "toString" as "H1")).toBe(pdf.tags);
+
+    expect(tagsOf(pdf)).toEqual([
+      ...["P Title", "P Text", "Figure (picture)"],
+      ...["Table", "  TR", "    TD Cell"],
+    ]);
+    expect(errors.map(({ code, message }) => `${code}: ${message}`)).toEqual(
+      ["title", "H7", "img", "line", "table", "toString"].map(
+        name => `invalid-use: There is no tag "${name}"`,
+      ),
+    );
+  });
+
+  it("have the usual values instead of wrong ones", () => {
+    const errors: string[] = [];
+    const pdf = createPdf({ tagged: true, onError: ({ message }) => errors.push(message) });
+    const row = addTag(addTag(pdf.tags, "Table"), "TR");
+    const cell = addTag(row, { name: "TH", colSpan: 0, rowSpan: NaN, scope: "row" as "Row" });
+    const list = addTag(pdf.tags, { name: "L", numbering: "decimal" as "Decimal" });
+
+    expect(addTag(row, { name: "TD", colSpan: 1.5 }).dict.has("A")).toBe(false);
+    expect(cell.dict.dict("A")?.name("Scope")).toBe("Column");
+    expect(cell.dict.dict("A")?.has("ColSpan")).toBe(false);
+    expect(cell.dict.dict("A")?.has("RowSpan")).toBe(false);
+    expect(list.dict.dict("A")?.name("ListNumbering")).toBe("Disc");
+    expect(errors).toEqual([
+      "A cell cannot take 0 columns",
+      "A cell cannot take NaN rows",
+      'A tag cannot have "row", only Column, Row, Both',
+      'A tag cannot have "decimal", only None, Disc, Circle, Square, Decimal, UpperRoman, LowerRoman, UpperAlpha, LowerAlpha',
+      "A cell cannot take 1.5 columns",
+    ]);
   });
 
   it("get an item or a cell of their own in a list or a row", () => {
@@ -1021,8 +1104,8 @@ describe("Tags of annotations", () => {
     const stamp = createStamp(pdf, { width: 100, height: 20 });
 
     drawText(stamp, "Our site", { x: 0, y: 0, link: { url: "https://example.com" } });
-    drawStamp(page, stamp, AT);
-    drawStamp(addPage(pdf, { size: SIZE }), stamp, AT);
+    drawStamp(page, stamp, { ...AT, alt: "" });
+    drawStamp(addPage(pdf, { size: SIZE }), stamp, { ...AT, alt: "" });
 
     expect(tagsOf(pdf)).toEqual(["Link (Link)", "Link (Link)"]);
     expect(getAnnotations(page)[0].contents).toBe("https://example.com");

@@ -146,21 +146,8 @@ export function tagFor(
   options: TaggedOptions,
 ): PdfTag | undefined {
   const above = group ? group.tag : context.tags?.root;
-  const tag = marks && above?.tagFor(options, kind);
 
-  // Nobody said anything about it, so it is decoration. With `autoTag: false`, somebody did
-  if (
-    kind === "picture" &&
-    above &&
-    !tag &&
-    options.tag === undefined &&
-    options.alt === undefined &&
-    context.autoTag
-  ) {
-    marks?.addUndescribed();
-  }
-
-  return tag;
+  return marks && above?.tagFor(options, kind);
 }
 
 export function setState(

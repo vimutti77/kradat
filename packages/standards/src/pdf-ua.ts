@@ -68,8 +68,6 @@ const DRAWS = new Set(["f", "F", "f*", "B", "B*", "b", "b*", "s", "S", "sh", "BI
 const HIDDEN = 2;
 const DUBLIN_CORE = "http://purl.org/dc/elements/1.1/";
 const MAX_DEPTH = 500;
-/** How many pages a message lists */
-const MAX_PAGES = 10;
 /** More columns or rows than any table has. Damaged files can have cells that take billions */
 const MAX_CELLS = 10_000;
 
@@ -144,7 +142,6 @@ export class TagChecker {
 
       this.checkTitles();
       this.document.pages.forEach((page, i) => this.checkPage(page, `Page ${i + 1}`));
-      this.tellUndescribed();
     }
 
     return [...this.problems];
@@ -202,6 +199,8 @@ export class TagChecker {
 
     checkLanguage(element, problem => this.report(this.placeOf(element), problem));
 
+    this.checkWords(element);
+
     const kids = elementsIn(element);
 
     if (!this.rules.archive) {
@@ -226,6 +225,29 @@ export class TagChecker {
     } else if (isStandardType(name) && this.root?.dict("RoleMap")?.has(name)) {
       this.report("The document", `it says that the tag "${name}" is another one`);
     }
+  }
+
+  /**
+   * PDF/UA asks for words (7.3 and 7.7). The level "a" of PDF/A only recommends them (ISO 19005-2,
+   * 6.7.5), but it is for people who cannot see the pictures, and somebody has forgotten them here.
+   */
+  private checkWords(element: PdfDict): void {
+    const type = this.typeOf(element);
+
+    if (
+      (type !== "Figure" && type !== "Formula") ||
+      element.text("Alt") ||
+      element.has("ActualText")
+    ) {
+      return;
+    }
+
+    this.report(
+      this.placeOf(element),
+      type === "Figure"
+        ? 'it has a picture without words for it. Say what it shows with an "alt", or that it is decoration, with alt: ""'
+        : 'it has a formula without words for it. Give it an "alt"',
+    );
   }
 
   private checkElement(
@@ -257,15 +279,6 @@ export class TagChecker {
       case "TOC":
         if (types.lastIndexOf("Caption") > 0) {
           report("the title of a list is not the first thing in it");
-        }
-
-        break;
-      case "Figure":
-      case "Formula":
-        if (!element.text("Alt") && !element.has("ActualText")) {
-          report(
-            `it has a ${type === "Figure" ? "picture" : "formula"} without words for it. Give it an "alt"`,
-          );
         }
 
         break;
@@ -458,25 +471,6 @@ export class TagChecker {
     }
 
     return "The document";
-  }
-
-  /** Pictures without `alt` are decoration, which is allowed. But maybe somebody forgot it */
-  private tellUndescribed(): void {
-    const found = [...this.document.takeUndescribed()]
-      .map(([page, count]) => ({ number: this.pageNumbers.get(page) ?? 0, count }))
-      .filter(({ number }) => number > 0)
-      .toSorted((a, b) => a.number - b.number);
-    const count = found.reduce((sum, page) => sum + page.count, 0);
-    const numbers = found.slice(0, MAX_PAGES).map(({ number }) => number);
-    const more = found.length - numbers.length;
-
-    if (count > 0) {
-      this.document.warn(
-        `${count === 1 ? "A picture has" : `${count} pictures have`} no "alt", so screen readers leave ` +
-          `${count === 1 ? "it" : "them"} out: page ${numbers.join(", ")}${more > 0 ? ` and ${more} more` : ""}. ` +
-          'Say what it shows, or that it is decoration, with alt: ""',
-      );
-    }
   }
 
   // ─── Pages ─────────────────────────────────────────────────────────────────

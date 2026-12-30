@@ -50,8 +50,10 @@ There are four that you can choose:
 | `PDF/A-3u`, `PDF/A-3a` | Files of any kind                 |
 
 The "u" means that all text can be copied and searched. Such a file also fulfils the level "b", which many
-offices ask for. The "a" also asks for [tags](accessibility.md). For a document that people can read with a screen reader,
-add [PDF/UA](accessibility.md#pdfua-check-it), which asks for more: `["PDF/A-3a", "PDF/UA-1"]`.
+offices ask for. The "a" also asks for [tags](accessibility.md), and Kradat for
+[words for each picture](accessibility.md#pictures), which the standard only recommends. For a document that people can
+read with a screen reader, add [PDF/UA](accessibility.md#pdfua-check-it), which asks for more:
+`["PDF/A-3a", "PDF/UA-1"]`.
 
 ## What does not work
 

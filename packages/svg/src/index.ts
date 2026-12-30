@@ -10,6 +10,7 @@ import {
   reportError,
   reportWarning,
 } from "kradat";
+import { drawPicture } from "kradat/internal";
 
 import { Painter } from "./draw";
 import { loadSvg, Svg } from "./svg-file";
@@ -44,7 +45,7 @@ export function drawSvg(
   file: Svg | string | Uint8Array | ArrayBuffer,
   { font, fonts = {}, color = "#000", ...placement }: SvgOptions,
 ): Box {
-  const { x, y, rotate, opacity, blend, alt, fit = "contain" } = placement;
+  const { x, y, rotate, opacity, blend, alt, tag, fit = "contain" } = placement;
   const svg = file instanceof Svg ? file : load(canvas, file);
 
   if (!svg) {
@@ -68,12 +69,10 @@ export function drawSvg(
   };
 
   // The group is turned around its corner, which is where the caller has put it
-  drawGroup(
+  drawPicture(
     canvas,
     {
-      ...{ x, y, rotate, opacity, blend, alt },
-      // Like other pictures, it says nothing to screen readers without words
-      tag: placement.tag ?? (alt ? undefined : "Artifact"),
+      ...{ x, y, rotate, opacity, blend, alt, tag },
       clip: fit === "cover" ? { x: 0, y: 0, width, height } : undefined,
     },
     group => {

@@ -329,7 +329,7 @@ describe("PDF/UA", () => {
     addTextField(pdf, "name", { ...place, font });
 
     expect(problemsOf(pdf)).toEqual([
-      'Page 1: it has a picture without words for it. Give it an "alt"',
+      'Page 1: it has a picture without words for it. Say what it shows with an "alt", or that it is decoration, with alt: ""',
       'Page 1: it has a comment without words. Set its "contents"',
       'Page 1: it has a link that does not say where it leads to. Set its "contents"',
       'Page 1: the form field "name" has no "label"',
@@ -747,58 +747,27 @@ describe("a document that follows only some of the standards", () => {
 });
 
 describe("a picture without words", () => {
-  const { warn } = console;
-  let warnings: string[] = [];
-
-  beforeEach(() => {
-    warnings = [];
-    console.warn = (message: string) => warnings.push(message);
-  });
-
-  afterEach(() => {
-    console.warn = warn;
-  });
-
   const image = makePng({
     ...{ width: 1, height: 1, bits: 8, type: 0, data: deflateSync(Uint8Array.of(0, 0)) },
   });
+  const problem = (page: number) =>
+    `Page ${page}: it has a picture without words for it. Say what it shows with an "alt", or that it is decoration, with alt: ""`;
 
-  it("is decoration, but that could be a mistake", () => {
+  it("is a mistake, unless somebody says that it is decoration", () => {
     const { pdf, page } = create();
-    const other = addPage(pdf);
 
-    drawImage(page, image, AT);
     drawImage(page, image, { ...AT, alt: "" });
     drawImage(page, image, { ...AT, tag: "Artifact" });
     drawImage(page, image, { ...AT, alt: "A dot" });
     expect(problemsOf(pdf)).toEqual([]);
-    expect(warnings).toEqual([
-      'kradat: A picture has no "alt", so screen readers leave it out: page 1. ' +
-        'Say what it shows, or that it is decoration, with alt: ""',
-    ]);
 
-    // Each of them is told once
-    drawImage(other, image, AT);
-    drawStamp(page, createStamp(pdf, { width: 9, height: 9 }), AT);
-    expect(problemsOf(pdf)).toEqual([]);
-    expect(warnings).toHaveLength(2);
-    expect(warnings[1]).toContain("2 pictures have");
-    expect(warnings[1]).toContain("page 1, 2.");
-  });
-
-  it("is told with its page, but not with all of them", () => {
-    const { pdf, page } = create();
-
+    // These were decoration, and only a warning
     drawImage(page, image, AT);
-    drawImage(page, image, AT);
-
-    for (let i = 0; i < 11; i++) {
-      drawImage(addPage(pdf), image, AT);
-    }
-
-    expect(problemsOf(pdf)).toEqual([]);
-    expect(warnings[0]).toContain("13 pictures have");
-    expect(warnings[0]).toContain("page 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 and 2 more.");
+    drawStamp(addPage(pdf), createStamp(pdf, { width: 9, height: 9 }), AT);
+    expect(problemsOf(pdf)).toEqual([problem(1), problem(2)]);
+    // PDF/A only recommends the words, for its level "a" (ISO 19005-2, 6.7.5)
+    expect(problemsOf(pdf, "PDF/A-3a")).toEqual([problem(1), problem(2)]);
+    expect(problemsOf(pdf, "PDF/A-3u")).toEqual([]);
   });
 
   it("is right in a group that has them, and where somebody says so", () => {
@@ -812,27 +781,18 @@ describe("a picture without words", () => {
 
     drawImage(opened.pages[0], image, AT);
     expect(problemsOf(opened)).toEqual([]);
-    expect(warnings).toEqual([]);
   });
 
-  it("is counted once in a table, and not at all on a page that is gone", () => {
+  it("is a mistake in a cell, but not on a page that is gone", () => {
     const { pdf, page } = create();
     const cell = { draw: (canvas: Canvas) => drawImage(canvas, image, { x: 0, y: 0 }) };
 
     drawImage(addPage(pdf), image, AT);
     removePage(pdf.pages[1]);
-    drawTable(page, [[cell]], { ...AT, width: 100 });
     expect(problemsOf(pdf)).toEqual([]);
-    expect(warnings).toHaveLength(1);
-    expect(warnings[0]).toContain("A picture has");
-  });
 
-  it("is no matter for PDF/A", () => {
-    const { pdf, page } = create();
-
-    drawImage(page, image, AT);
-    expect(problemsOf(pdf, "PDF/A-3a")).toEqual([]);
-    expect(warnings).toEqual([]);
+    drawTable(page, [[cell]], { ...AT, width: 100 });
+    expect(problemsOf(pdf)).toEqual([problem(1)]);
   });
 });
 

@@ -50,6 +50,10 @@ still change, and this says what you have to change then.
 - **To change:** wrong values for drawings and comments, such as the color `#red`, an `opacity` of 2, or an image that is
   damaged, are no longer an error in production, but [a warning](docs/documents.md#what-is-no-reason-to-stop), and
   something else takes their place. Throw them in `onError` if they have to stop your program.
+- **To change:** in documents with tags, a picture without `alt` is no longer decoration, because nobody noticed if
+  somebody forgot it. It is a picture without words now, which `verifyStandards()` does not accept for PDF/UA and
+  `PDF/A-3a`. For decoration, write `alt: ""` or `tag: "Artifact"`, also for a watermark that is a stamp. A tag that does
+  not exist, such as `H7`, is a warning in production, and no longer an error.
 - New: [PDF/A](docs/pdf-a.md), for documents that are kept for years, and for invoices with XML such as Factur-X. The
   new package `@kradat/standards` makes them with `verifyStandards(pdf, ["PDF/A-3u"])`, and says what is not allowed.
 - New: [PDF/UA](docs/accessibility.md#pdfua-check-it), the standard for documents that everyone can read. With `PDF/UA-1`,

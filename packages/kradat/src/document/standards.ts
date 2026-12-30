@@ -45,10 +45,6 @@ export interface CheckedDocument {
    * cannot be said.
    */
   describeProperties: () => string[];
-  /** How many pictures were drawn without `alt`, by page. Gives each of them only once */
-  takeUndescribed: () => ReadonlyMap<PdfDict, number>;
-  /** Tell about something that is allowed, but that could be a mistake */
-  warn: (message: string) => void;
 }
 
 /** Adds what a standard asks for, and gives what it does not allow. */
@@ -123,8 +119,6 @@ function checkStandards(
     pages: list.tree.entries,
     readProperties: namespace => readXmpProperties(pdf, namespace),
     describeProperties: () => info.describeProperties(),
-    takeUndescribed: () => context.tags?.takeUndescribed() ?? new Map(),
-    warn: message => context.warn(new PdfError("standard", message), [message]),
   };
   const broken: Array<{ standard: PdfStandard; problems: string[] }> = [];
   const passed: PdfStandard[] = [];

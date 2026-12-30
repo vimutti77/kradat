@@ -17,6 +17,7 @@ import {
   tagFor,
 } from "./paint";
 import { PathWriter } from "./path";
+import type { DrawingKind } from "./tags";
 
 /**
  * Draw several things with something in common, such as a layer, or a turn.
@@ -24,6 +25,24 @@ import { PathWriter } from "./path";
  * @param draw Gets what to draw on. Its positions count from the `x` and `y` of the group
  */
 export function drawGroup<T extends Canvas>(
+  canvas: T,
+  options: GroupOptions,
+  draw: (canvas: T) => void,
+): void {
+  drawAs("group", canvas, options, draw);
+}
+
+/** The same for a group that is a picture as a whole, such as an SVG file, so that it needs an `alt`. */
+export function drawPicture<T extends Canvas>(
+  canvas: T,
+  options: GroupOptions,
+  draw: (canvas: T) => void,
+): void {
+  drawAs("picture", canvas, options, draw);
+}
+
+function drawAs<T extends Canvas>(
+  kind: DrawingKind,
   canvas: T,
   options: GroupOptions,
   draw: (canvas: T) => void,
@@ -56,7 +75,7 @@ export function drawGroup<T extends Canvas>(
   const target = canvas.current;
   const { out, resources } = target;
   const inner = matrix.then(above?.matrix ?? Matrix.identity);
-  const tag = tagFor(canvas, "group", target, options);
+  const tag = tagFor(canvas, kind, target, options);
   const extent = above?.extent;
   // It is mixed as a whole, not each part of it with the ones below
   const isMixed =
