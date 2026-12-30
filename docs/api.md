@@ -63,7 +63,11 @@ k.updateInfo(pdf, { title: "Water bill", author: null });
 - What you do not name stays as it is, and so does what is `undefined`: the document above keeps its `subject`
 - What you name is replaced as a whole. To add something to a list, give the old ones too:
   `updateInfo(pdf, { keywords: [...pdf.info.keywords, "water"] })`
-- `null` takes something away, where that can be: the document above has no `author` anymore
+- `null` takes something away, where that can be: the document above has no `author` anymore. An empty text is a text, and
+  `false` is only for what is on or off
+- What you read can be written back, and then nothing changes. `undefined` leaves a value as it is, so to put an old one back that
+  may not have been there, write `title: before ?? null`. The date of a document has no milliseconds in the file
+- You can give what you read from another object, such as `updateInfo(copy, pdf.info)`. What that one does not have stays as it is
 - During development, a wrong value is an error, and nothing is changed. In production, it is
   [reported](documents.md#what-is-no-reason-to-stop), and everything else is changed. A wrong `value` of a field is always
   an error
@@ -382,7 +386,8 @@ clockwise.
 ### Annotations
 
 What lies on top of a page, such as links and comments. Each is a `PdfAnnotation`. Links are a `PdfLink`, and marked text
-is a `PdfTextMarkup`. Guide: [Links and comments](annotations.md). All details: [Annotations](https://vimutti77.github.io/kradat/api/annotations.html)
+is a `PdfTextMarkup`. The `type` says which one it is, also to TypeScript: only after `annotation.type === "Link"`, there is a
+`target` to change. Guide: [Links and comments](annotations.md). All details: [Annotations](https://vimutti77.github.io/kradat/api/annotations.html)
 
 |                                                                  | What it does                                                                                                                            |
 | ---------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
@@ -468,21 +473,21 @@ Each kind has a type of its own, and some have more:
 `updateField(field, changes)` changes what is in the table above, and more. TypeScript knows from the kind of the field
 which of these it has:
 
-|                        | For                        | What it can be                                                                      |
-| ---------------------- | -------------------------- | ----------------------------------------------------------------------------------- |
-| `value`                | Text fields, dropdowns     | A text, or the `value` of an option                                                 |
-|                        | Check boxes                | `true` or `false`                                                                   |
-|                        | Radio groups               | The `value` of an option                                                            |
-|                        | List boxes                 | The `value` of an option, or a list with several                                    |
-| `label`                | All                        | A text. With `null`, that is the name of the field                                  |
-| `readOnly`, `required` | All                        | `true` or `false`                                                                   |
-| `font`                 | All with text, and buttons | [A font](#options-for-text), or a list of them                                      |
-| `fontSize`             | All but signature fields   | In points, or `"auto"` for one that fits                                            |
-| `color`                | All but signature fields   | [A color](#drawing). For check boxes and radio groups, that of the sign             |
-| `align`                | All with text              | `"left"`, `"center"` or `"right"`                                                   |
-| `text`                 | Buttons                    | What is written on it                                                               |
-| `action`               | Buttons                    | [What it does](#adding-fields). With `null`, nothing                                |
-| `stamp`                | Buttons, signature fields  | What `createStamp()` made, to show it instead of the text, or before somebody signs |
+|                        | For                        | What it can be                                                                                                  |
+| ---------------------- | -------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `value`                | Text fields, dropdowns     | A text, or the `value` of an option                                                                             |
+|                        | Check boxes                | `true` or `false`                                                                                               |
+|                        | Radio groups               | The `value` of an option                                                                                        |
+|                        | List boxes                 | The `value` of an option, or a list with several                                                                |
+| `label`                | All                        | A text. With `null`, that is the name of the field                                                              |
+| `readOnly`, `required` | All                        | `true` or `false`                                                                                               |
+| `font`                 | All with text, and buttons | [A font](#options-for-text), or a list of them                                                                  |
+| `fontSize`             | All but signature fields   | In points, or `"auto"` for one that fits                                                                        |
+| `color`                | All but signature fields   | [A color](#drawing). For check boxes and radio groups, that of the sign                                         |
+| `align`                | All with text              | `"left"`, `"center"` or `"right"`                                                                               |
+| `text`                 | Buttons                    | What is written on it                                                                                           |
+| `action`               | Buttons                    | [What it does](#adding-fields). With `null`, nothing                                                            |
+| `stamp`                | Buttons, signature fields  | What `createStamp()` made, to show it instead of the text, or before somebody signs. With `null`, there is none |
 
 With `null` as its `value`, a field is empty, and a check box is not checked. How a field looks cannot be read, because files
 can have it in many ways.

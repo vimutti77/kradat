@@ -369,6 +369,20 @@ describe("functions with update", () => {
         }
       });
 
+      // Several authors became one, a hidden comment was hidden in another way, and buttons lost their drawing
+      it("change nothing with what was read", () => {
+        const { change, fileOf, target } = start(kind);
+        const before = fileOf();
+        // The value of a field is drawn anew, because not all files show the one that they have
+        const names = readable({ ...without, ...changes(start(kind).page) }).filter(
+          name => name !== "value",
+        );
+        const all = Object.fromEntries(names.map(name => [name, (target as Values)[name]]));
+
+        change(all);
+        expect(fileOf()).toBe(before);
+      });
+
       it("change several values at once, as one after the other", () => {
         const once = start(kind);
         const each = start(kind);
@@ -416,6 +430,23 @@ describe("functions with update", () => {
         }
       });
 
+      // They did nothing without a word, as if they were not there
+      it("say that nothing can be `false` or an empty text instead of its value", () => {
+        const { change, fileOf, page } = start(kind);
+        const before = fileOf();
+
+        for (const [name, value] of Object.entries(changes(page))) {
+          // The values of fields have rules of their own
+          if (name !== "value") {
+            expect(() => change({ [name]: typeof value === "boolean" ? "" : false })).toThrow(
+              PdfError,
+            );
+          }
+        }
+
+        expect(fileOf()).toBe(before);
+      });
+
       it("say in production what is wrong, and change the rest", () => {
         process.env.NODE_ENV = "production";
 
@@ -445,7 +476,11 @@ describe("functions with update", () => {
       it("need an object with the changes", () => {
         process.env.NODE_ENV = "production";
 
-        for (const none of [null, undefined, "a", 5]) {
+        const { changes: make } = kind;
+        const map = new Map(Object.entries(make(start(kind).page)));
+
+        // A map looks like one, but nothing would happen
+        for (const none of [null, undefined, "a", 5, map, [...map]]) {
           expect(() => start(kind).change(none as never)).toThrow("changes of");
         }
       });

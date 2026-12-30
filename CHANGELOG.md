@@ -53,6 +53,9 @@ still change, and this says what you have to change then.
   | ------------------------------- | -------------------------------------- |
   | `fillForm(pdf, parseFdf(file))` | `fillForm(pdf, parseFdf(file).values)` |
 
+- For TypeScript, `annotation.type` is one of the kinds that PDF files have, and not any text. So `annotation.type === "Link"` tells that
+  it is a `PdfLink`, and only one of these has a `target` to change. `getAnnotations()` gives a list of `AnyAnnotation`, which fits
+  where a list of `PdfAnnotation` was.
 - `annotation.color` is the color of a sign, a mark or a text. Lines and shapes have a `stroke` and a `fill`, as the functions that add
   them. For a text box, it was the color of the area, which is `fill` now.
 - `annotation.box` of a rectangle or an ellipse is what it was drawn around, without the outer half of its line.
@@ -93,6 +96,8 @@ still change, and this says what you have to change then.
   several values at once. All of them are looked at first: during development, nothing changes if one is wrong.
 - `null` takes away what could only be replaced: the `cropBox`, `bleedBox`, `trimBox` and `artBox` of a page, the `color` and the `target`
   of a bookmark, and the `contents` and the `author` of a comment.
+- `updateField(button, { stamp: null })` takes a drawing away, so that a button shows its text again. A field for a signature
+  is empty then.
 - `annotation.target` is there for all annotations of `getAnnotations()`. TypeScript only knew where they lead to for what `addLink()`
   gives.
 - Apps that read annotations or form fields, but do not change them, are smaller. To load a file, read its
@@ -162,6 +167,27 @@ still change, and this says what you have to change then.
   became one, although one of them had lost a button.
 - A form field that a damaged file has on two pages stays when one of them is removed.
 - A field is not lost anymore if one of its places gets a name of its own in its dictionary.
+- **`extractPages()` and `addPagesFrom()` do not take anything along from pages that are left out.** If a button of the first page
+  emptied or hid a field of the second one, this field was in the new file with its value, although nobody saw it. The
+  same goes for comments. The button knows the field by its name now.
+- Comments of a page that was removed are not in the file anymore if an answer on another page led to them.
+- An annotation that a file has on two pages is on both of them in the copy as well.
+- Links that have the number of a page, as some programs write them, lead to the same page after others were added, moved or
+  removed, and in a copy.
+- Links that do more than one thing keep the rest of it when pages are copied, also if the place has a name.
+- Radio buttons keep their numbers in line with their values when some of them are removed. Viewers sent another value than the
+  one that people had chosen.
+- Options with the same `value`, but another `label`, are shown as they were chosen.
+- A new text or color for a button of a file does not change others that share these colors in the file.
+- What a field has from the group above it can be taken away, such as its `value` or `readOnly`. It came back from there.
+- Forms that are in the old XFA format too lose it with each change, and not only with a new value. Some viewers show only that
+  format, so nobody saw the change.
+- `text` and `stamp` for one button stop the program only in development.
+- `direction` can be changed if a damaged file has something else in its place.
+- Bookmarks of files that do not say how many are below them can be opened and closed.
+- A `cropBox` without an area or beside the `mediaBox`, and a `zoom` of 0 or less, are told.
+- `false` or an empty text where only `null` takes something away is told. It did nothing.
+- Several authors stay several ones in the metadata if you write back what `pdf.info.author` says.
 
 ### Changed
 
@@ -180,6 +206,7 @@ Much of this took four times as long for twice as many, and does not anymore.
 - Adding many fields with names such as `rows.r1.name`: 4000 took more than a second, and take an eighth of that now.
 - Removing the pages of a form one by one, choosing many options of a list, and removing a comment with a long chain of
   answers.
+- Setting many properties of XMP metadata at once, and changing bookmarks of files that do not say what is in front of them.
 
 ## 0.4.0
 

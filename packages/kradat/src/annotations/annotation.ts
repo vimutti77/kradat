@@ -12,7 +12,10 @@ import { type MarkupStyle } from "./markup";
 import { innerBoxOf, lookOf } from "./shapes";
 import { type LinkTarget, targetIn } from "./target";
 
-/** What an annotation is. The names are those of PDF files (ISO 32000-1, table 169) */
+/**
+ * What an annotation is. The names are those of PDF files (ISO 32000-1, table 169). Damaged files can have others, which
+ * TypeScript does not know
+ */
 export type AnnotationType =
   /** A link */
   | "Link"
@@ -40,8 +43,26 @@ export type AnnotationType =
   | "Caret"
   /** A file that belongs to a place on the page */
   | "FileAttachment"
-  /** Any other name that a file has */
-  | (string & Record<never, never>);
+  /** An area that is to be redacted */
+  | "Redact"
+  /** A text or a drawing that is printed at the same place whatever the size of the paper is */
+  | "Watermark"
+  /** A sound */
+  | "Sound"
+  /** A film */
+  | "Movie"
+  /** An area where a film or something else is played */
+  | "Screen"
+  /** A film, a sound or something else that people can use, in a newer way */
+  | "RichMedia"
+  /** Something with three dimensions */
+  | "3D"
+  /** What belongs to a view of that */
+  | "Projection"
+  /** A sign for the people who print it, such as where to cut */
+  | "PrinterMark"
+  /** Where colors overlap in print, so that there are no gaps between them */
+  | "TrapNet";
 
 /** Draws a text box with another text. Gives false if there are no letters for it */
 export type RedrawTextBox = (annotation: PdfAnnotation, text: string) => void;
@@ -50,7 +71,7 @@ export type RedrawTextBox = (annotation: PdfAnnotation, text: string) => void;
  * Something on top of a page that is not a part of it, such as a link or a comment. Get them with
  * `getAnnotations()`.
  */
-export class PdfAnnotation {
+export class PdfAnnotation<T extends AnnotationType = AnnotationType> {
   /** @internal For a text box that was just added, which still knows its fonts */
   redraw?: RedrawTextBox;
 
@@ -68,8 +89,8 @@ export class PdfAnnotation {
   }
 
   /** What it is, such as `Link` or `Highlight`. */
-  get type(): AnnotationType {
-    return this.dict.name("Subtype") ?? "";
+  get type(): T {
+    return (this.dict.name("Subtype") ?? "") as T;
   }
 
   /**
@@ -159,14 +180,14 @@ export class PdfAnnotation {
   }
 
   /** The comment that this one is an answer to. */
-  get replyTo(): PdfAnnotation | undefined {
+  get replyTo(): AnyAnnotation | undefined {
     const dict = answeredBy(this.dict);
 
     return dict && annotationOf(this.page, dict);
   }
 
   /** The answers to this comment, but not the answers to those. */
-  get replies(): readonly PdfAnnotation[] {
+  get replies(): readonly AnyAnnotation[] {
     return annotationsWhere(this.page, dict => answeredBy(dict) === this.dict);
   }
 
@@ -194,10 +215,14 @@ const SHAPES: ReadonlySet<string> = new Set([
 ]);
 
 /** An area that leads to another place when someone clicks on it. */
-export class PdfLink extends PdfAnnotation {}
+export class PdfLink extends PdfAnnotation<"Link"> {}
 
 /** Text that is highlighted, underlined or crossed out. */
-export class PdfTextMarkup extends PdfAnnotation {}
+export class PdfTextMarkup extends PdfAnnotation<MarkupStyle> {}
+
+/** An annotation of any kind. Its `type` tells which one it is. */
+export type AnyAnnotation =
+  PdfLink | PdfTextMarkup | PdfAnnotation<Exclude<AnnotationType, "Link" | MarkupStyle>>;
 
 /**
  * The corners of a marked area. The specification goes around it from the bottom left, but
@@ -270,7 +295,7 @@ const answeredBy = (dict: PdfDict): PdfDict | undefined =>
   dict.name("RT") === "Group" ? undefined : dict.dict("IRT");
 
 /** Links and comments on a page. Form fields are not among them: get them with `getFields()`. */
-export const getAnnotations = (page: PdfPage): PdfAnnotation[] =>
+export const getAnnotations = (page: PdfPage): AnyAnnotation[] =>
   annotationsWhere(page, () => true);
 
 /**
@@ -294,7 +319,7 @@ export function isOnPage(page: PdfPage, annotation: PdfAnnotation): boolean {
 }
 
 /** The annotation with this dictionary, if it is on the page. */
-export function annotationOf(page: PdfPage, dict: PdfDict): PdfAnnotation | undefined {
+export function annotationOf(page: PdfPage, dict: PdfDict): AnyAnnotation | undefined {
   const annots = page.dict.array("Annots") ?? [];
 
   // Most are objects of their own, and that is quick to see
@@ -310,8 +335,8 @@ export function annotationOf(page: PdfPage, dict: PdfDict): PdfAnnotation | unde
 export function annotationsWhere(
   page: PdfPage,
   isWanted: (dict: PdfDict) => boolean,
-): PdfAnnotation[] {
-  const annotations: PdfAnnotation[] = [];
+): AnyAnnotation[] {
+  const annotations: AnyAnnotation[] = [];
 
   for (const item of page.dict.array("Annots") ?? []) {
     const dict = deref(item);
@@ -329,7 +354,7 @@ export function annotationsWhere(
 }
 
 /** It is always the same object. Undefined for what is an annotation only in files */
-function toAnnotation(page: PdfPage, dict: PdfDict): PdfAnnotation | undefined {
+function toAnnotation(page: PdfPage, dict: PdfDict): AnyAnnotation | undefined {
   let annotation = page.known.get(dict);
 
   if (!annotation) {
@@ -349,7 +374,7 @@ function toAnnotation(page: PdfPage, dict: PdfDict): PdfAnnotation | undefined {
         annotation = new PdfTextMarkup(page, dict);
         break;
       default:
-        annotation = new PdfAnnotation(page, dict);
+        annotation = new PdfAnnotation(page, dict) as AnyAnnotation;
     }
 
     page.known.set(dict, annotation);

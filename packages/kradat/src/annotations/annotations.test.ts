@@ -10,6 +10,7 @@ import { loadPdf, type LoadPdfOptions } from "../document/load";
 import { pageContent } from "../document/page-content";
 import { addPage } from "../document/pages";
 import { savePdf } from "../document/save";
+import { updatePage } from "../document/update-page";
 import { loadFont } from "../fonts/font";
 import { drawText, layoutText } from "../graphics/draw-text";
 import { type Box, Matrix } from "../graphics/matrix";
@@ -38,6 +39,7 @@ import {
 } from "./add-shapes";
 import {
   annotationOf,
+  type AnnotationType,
   getAnnotations,
   type PdfAnnotation,
   type PdfLink,
@@ -245,13 +247,44 @@ describe("adding annotations", () => {
     addLink(page, { area, target: { page, y: 40 } });
     addNote(page, { x: 1, y: 1, contents: "Hi" });
     getAnnotations(page).forEach(item =>
-      updateAnnotation(item, { target: { url: "https://example.com" } }),
+      // Apps without TypeScript do that
+      updateAnnotation(item as PdfLink, { target: { url: "https://example.com" } }),
     );
     expect(told).toEqual(["Only a link can lead to somewhere, not a Text"]);
     expect(getAnnotations(page).map(({ target }) => target?.url)).toEqual([
       ...["https://example.com", "https://example.com", undefined],
     ]);
     expect(getAnnotations(page)[2].dict.has("A")).toBe(false);
+  });
+
+  // The types took any name for a kind and a target for any of them, so only a warning said that it did nothing
+  it("does not fit its type", () => {
+    const page = addPage(createPdf());
+    const link = addLink(page, { area: { x: 0, y: 0, width: 5, height: 5 }, target: { page } });
+    const note = addNote(page, { x: 1, y: 1, contents: "Hi" });
+    const [any] = getAnnotations(page);
+    const compile = (_: () => void): void => {};
+
+    compile(() => {
+      updateAnnotation(link, { target: { url: "https://example.com" } });
+      updateAnnotation(note, { contents: null, author: "Mali", visible: false });
+      updateAnnotation(any, { contents: "Hi", target: undefined });
+
+      // The type of an annotation tells what it can have
+      if (any.type === "Link") {
+        updateAnnotation(any, { target: { page, y: 40 } });
+      }
+
+      // @ts-expect-error A note leads to nothing
+      updateAnnotation(note, { target: { page } });
+      // @ts-expect-error Nobody knows if it is a link
+      updateAnnotation(any, { target: { page } });
+      // @ts-expect-error There is always a place
+      updateAnnotation(link, { target: null });
+      // @ts-expect-error There is no such kind
+      expect(any.type === "Highlights").toBe(false);
+    });
+    expect([link.type, note.type, any.type]).toEqual(["Link", "Text", "Link"]);
   });
 
   // They came to the same place of the wrong page
@@ -438,6 +471,35 @@ describe("text boxes", () => {
       updateAnnotation(only(again), { contents: "Other" });
       expect(drawnIn(again)).toBe("Other");
       expect(drawnIn(pdf)).toBe("World");
+    }
+  });
+
+  // Those that were just added were drawn upright, and across the place that they had
+  it("stay as they are if their page is turned before they get another text", () => {
+    for (const isSaved of [false, true]) {
+      const added = createPdf();
+      const place = { text: "Hello", x: 10, y: 20 };
+
+      addTextBoxAnnotation(addPage(added), place, { width: 80 });
+
+      const pdf = isSaved ? loadPdf(savePdf(added)) : added;
+      const [page] = pdf.pages;
+      const box = only(pdf);
+      const before = box.dict.numbers("Rect");
+
+      updatePage(page, { rotation: 90 });
+      updateAnnotation(box, { contents: "World" });
+      expect(box.dict.numbers("Rect")).toEqual(before);
+
+      updatePage(page, { rotation: 0 });
+      flattenAnnotations(page);
+
+      const [{ box: word }] = findText(page, "World");
+
+      expect(word.width).toBeGreaterThan(word.height);
+      expect([word.x > 10, word.x + word.width < 90, word.y > 20, word.y < 30]).toEqual(
+        Array(4).fill(true),
+      );
     }
   });
 
@@ -1387,7 +1449,7 @@ describe("flattening annotations", () => {
       `${HIGHLIGHT}/C[0 1 0]`,
     ]);
     const [page] = pdf.pages;
-    const left = ["Text", "Line", "Line"];
+    const left: AnnotationType[] = ["Text", "Line", "Line"];
 
     expect(flattenAnnotations(page).map(({ type }) => type)).toEqual(left);
     expect(getAnnotations(page).map(({ type }) => type)).toEqual(["Link", ...left]);

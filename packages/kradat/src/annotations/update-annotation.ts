@@ -1,13 +1,13 @@
 import { reportValue } from "../syntax/errors";
-import { type ChangeKind, changesOf } from "../syntax/options";
+import { type ChangeKind, changesOf, type OnlyFor } from "../syntax/options";
 import { PdfString } from "../syntax/values";
-import { annotationOf, type PdfAnnotation } from "./annotation";
+import { annotationOf, type AnnotationType, type PdfAnnotation } from "./annotation";
 import { HIDDEN, NO_VIEW } from "./appearance";
 import { type LinkTarget, prepareTarget, urlOf } from "./target";
 import { redrawTextBox } from "./text-box";
 
 /** What to change of a link or a comment. What you leave out stays as it is. */
-export interface AnnotationChanges {
+export interface AnnotationChanges<T extends AnnotationType = AnnotationType> {
   /**
    * The text of a comment, or a description of anything else. A text box shows it. With `null`, there is none
    */
@@ -17,7 +17,7 @@ export interface AnnotationChanges {
   /** Whether viewers show it */
   visible?: boolean | undefined;
   /** Where a link leads to: a web address as `{ url }`, or a `page` with the rest of a place. Only links have it */
-  target?: LinkTarget | undefined;
+  target?: OnlyFor<"Link", T, LinkTarget> | undefined;
 }
 
 const AS_BEFORE = ". It stays as it was";
@@ -37,11 +37,19 @@ const KINDS: { readonly [name in keyof AnnotationChanges]-?: ChangeKind } = {
  * @example
  * k.updateAnnotation(link, { target: { url: "https://example.com" } });
  */
-export function updateAnnotation(annotation: PdfAnnotation, changes: AnnotationChanges): void {
+export function updateAnnotation<T extends AnnotationType>(
+  annotation: PdfAnnotation<T>,
+  changes: AnnotationChanges<T>,
+): void {
   const { dict, page, type } = annotation;
   const { context } = page;
-  const { contents, author, visible, target } = changesOf(changes, KINDS, `a ${type}`, context);
-  const setTarget = target && prepareLink(annotation, target);
+  const { contents, author, visible, target } = changesOf(
+    changes as AnnotationChanges<"Link">,
+    KINDS,
+    `a ${type}`,
+    context,
+  );
+  const setTarget = target === undefined ? undefined : prepareLink(annotation, target);
 
   if ([contents, author, visible, setTarget].every(change => change === undefined)) {
     return;
@@ -69,7 +77,7 @@ export function updateAnnotation(annotation: PdfAnnotation, changes: AnnotationC
     isTouched = true;
   }
 
-  if (visible !== undefined) {
+  if (visible !== undefined && visible !== annotation.visible) {
     const flags = dict.number("F") ?? 0;
 
     dict.set("F", visible ? flags & ~(HIDDEN | NO_VIEW) : flags | HIDDEN);
@@ -80,8 +88,11 @@ export function updateAnnotation(annotation: PdfAnnotation, changes: AnnotationC
 
     setTarget(dict);
 
-    // It says the address to screen readers, as `addLink()` has written it
-    if (contents === undefined && before !== undefined && annotation.contents === before) {
+    // It says the address to screen readers, as `addLink()` writes it
+    if (
+      contents === undefined &&
+      (annotation.contents === undefined ? context.tags : annotation.contents === before)
+    ) {
       const url = urlOf(dict);
 
       dict.set("Contents", url === undefined ? undefined : PdfString.ofText(url));

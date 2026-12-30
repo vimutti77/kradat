@@ -97,8 +97,10 @@ option of `drawText()`, which does not. `structure.test.ts` checks all of this.
 - What Kradat has no function for is in `dict`, and no other property gives an object of the PDF file. Otherwise, there could
   never be something better in its place. So it is `field.isSigned`, and the object is `field.dict.dict("V")`.
 - What was read can be written back, and that changes nothing. So a value that is none of the `options` of a field stays, if the
-  field has it already. The other way round is no promise: an empty text field
+  field has it already. `update.test.ts` tries it for all that can be changed. The other way round is no promise: an empty text field
   gives `""`, also if it was set to `null`.
+- What says which kind something is, such as `annotation.type`, is a list of all that the standard has, and not also any text. Otherwise,
+  TypeScript cannot tell the kinds apart. Damaged files can have something else there, as the comment says.
 - What is in the document is the same object each time that it is read, and the one that `add…` gave. So
   `getLayers(pdf).includes(layer)` says whether it is still there.
 - What a function gives is an object if there can be more of it later, also with one part: `parseFdf(file).values`. A file has
@@ -125,7 +127,8 @@ writes.
 - `add…` has the same names as options, with the same values: what `addBookmark(pdf, title, { target })` takes, `updateBookmark()`
   takes too.
 - What is only for some of the kinds that a function takes is `never` for the others in TypeScript, and is told without it, such as
-  the `align` of a check box.
+  the `align` of a check box, and the `target` of a note. `OnlyFor` does it.
+- Two values that cannot be there together are told, and both stay as they were, such as a `text` and a `stamp` for one button.
 - What cannot be read, because files have it in too many ways, such as the `fontSize` of a field, is changed there too.
 
 What is no property is not a part of this. `set…` replaces all of what it names, as `setInfoEntry()`, `setFormFonts()` and

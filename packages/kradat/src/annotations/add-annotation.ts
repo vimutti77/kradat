@@ -9,7 +9,7 @@ import { opacityOf } from "../graphics/values";
 import { PdfError } from "../syntax/errors";
 import { type DictEntries, PdfDict, PdfName, PdfString } from "../syntax/values";
 import type { Quad } from "../text/page-text";
-import type { PdfAnnotation } from "./annotation";
+import type { AnyAnnotation, PdfAnnotation } from "./annotation";
 import { newAppearance, PRINT } from "./appearance";
 
 /** What all comments have in common. */
@@ -27,7 +27,7 @@ export interface AnnotationOptions {
   tag?: PdfTag;
 }
 
-type Kind<T extends PdfAnnotation> = new (page: PdfPage, dict: PdfDict) => T;
+type Kind<A extends PdfAnnotation> = new (page: PdfPage, dict: PdfDict) => A;
 
 /**
  * Make an annotation, and put it on the page. If something is wrong with its place or the page, and that is no
@@ -35,15 +35,15 @@ type Kind<T extends PdfAnnotation> = new (page: PdfPage, dict: PdfDict) => T;
  *
  * @param complete Gives it what it has besides. Not called for one without a place
  */
-export function addAnnotation<T extends PdfAnnotation>(
+export function addAnnotation<A extends PdfAnnotation>(
   page: PdfPage,
-  Kind: Kind<T>,
-  type: string,
+  Kind: Kind<A>,
+  type: A["type"],
   place: Box | PdfError,
   tag: PdfTag | undefined,
-  complete: (annotation: T, box: Box) => void,
+  complete: (annotation: A, box: Box) => void,
   after?: PdfDict,
-): T {
+): A {
   const { context } = page;
   const dict = new PdfDict({ Type: PdfName.of("Annot"), Subtype: PdfName.of(type) });
   const annotation = new Kind(page, dict);
@@ -73,21 +73,21 @@ export function addAnnotation<T extends PdfAnnotation>(
     ...(page.dict.array("Annots") ?? []),
     context.objects.refOf(dict) ?? context.objects.add(dict),
   ]);
-  page.known.set(dict, annotation);
+  page.known.set(dict, annotation as AnyAnnotation);
 
   return annotation;
 }
 
 /** Add a comment, and draw it for viewers that do not know what it looks like. */
-export function addComment<T extends PdfAnnotation>(
+export function addComment<A extends PdfAnnotation>(
   page: PdfPage,
-  Kind: Kind<T>,
-  type: string,
+  Kind: Kind<A>,
+  type: A["type"],
   place: Box | PdfError,
   options: AnnotationOptions,
   entries: () => DictEntries,
-  draw: (look: PdfStamp, comment: { annotation: T; box: Box; opacity?: number }) => void,
-): T {
+  draw: (look: PdfStamp, comment: { annotation: A; box: Box; opacity?: number }) => void,
+): A {
   const { context, matrix } = page;
 
   return addAnnotation(page, Kind, type, place, options.tag, (annotation, box) => {

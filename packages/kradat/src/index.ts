@@ -32,6 +32,7 @@ export {
 } from "./annotations/add-shapes";
 export {
   type AnnotationType,
+  type AnyAnnotation,
   getAnnotations,
   type PdfAnnotation,
   type PdfLink,

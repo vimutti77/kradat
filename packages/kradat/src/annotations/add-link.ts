@@ -6,7 +6,7 @@ import { optionsOf } from "../syntax/options";
 import { PdfString } from "../syntax/values";
 import { type Area, checkArea, quadsOf } from "../text/page-text";
 import { addAnnotation, assign, quadPoints } from "./add-annotation";
-import { type PdfAnnotation, PdfLink } from "./annotation";
+import { PdfLink } from "./annotation";
 import { type LinkTarget, prepareTarget, urlOf } from "./target";
 
 /** What a link is made of. */

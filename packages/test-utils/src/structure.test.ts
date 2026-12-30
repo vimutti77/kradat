@@ -254,7 +254,8 @@ describe("published packages", () => {
   it("have no properties whose parts can be set, if that changes nothing", () => {
     for (const [folder, { declarations, exported }] of publicTypes()) {
       const types = new Types(exported, declarations);
-      const isClass = (name: string) => types.get(name)?.kind === "class";
+      // Also with the kind of it, such as `PdfAnnotation<"Text">`
+      const isClass = (type: string) => types.get(type.replace(/<[^]*>$/, ""))?.kind === "class";
 
       /** Bytes are the only copies for which TypeScript has no type that is read-only */
       const isFixed = (type: string): boolean =>

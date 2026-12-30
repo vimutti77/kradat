@@ -185,6 +185,8 @@ k.drawImage(look, { image: logo, x: 0, y: 0 }, { height: 50 });
 k.updateField(field, { stamp: look });
 ```
 
+With `stamp: null`, the field is empty again.
+
 ### A button
 
 ```ts try=page
@@ -222,7 +224,8 @@ k.addButton(
 - With `print: false`, the button is not on paper, where nobody can press it.
 - Without a `fontSize`, the text has 12 points, or less if it does not fit.
 - Screen readers say the text, unless there is a `label`. A button with only a sign on it needs one.
-- `updateField(button, { stamp })` shows a drawing on it instead of the text, as for signatures.
+- `updateField(button, { stamp })` shows a drawing on it instead of the text, as for signatures. With `stamp: null`, or another
+  `text`, it shows a text again.
 - `getButton(pdf, "send")` gets a button of a file. `updateField()` changes its `text`, and its `action`, which is what it does.
 - Kradat adds no scripts, and [PDF/A](pdf-a.md) allows no actions at all.
 

@@ -6,7 +6,14 @@ import { drawObject, type PlacedStamp, sizeFor } from "../graphics/draw-image";
 import { drawPath, drawRectangle } from "../graphics/draw-shapes";
 import { drawText, type PlacedText } from "../graphics/draw-text";
 import { firstColor } from "../graphics/gradient";
-import { type Box, boxAround, boxToArray, type Point, toPoint } from "../graphics/matrix";
+import {
+  type Box,
+  boxAround,
+  boxFromArray,
+  boxToArray,
+  type Point,
+  toPoint,
+} from "../graphics/matrix";
 import type { PdfStamp } from "../graphics/stamp";
 import {
   contentFrom,
@@ -140,7 +147,7 @@ export function addNote(
   page: PdfPage,
   note: PlacedNote,
   options: AddNoteOptions = {},
-): PdfAnnotation {
+): PdfAnnotation<"Text"> {
   options = optionsOf(options, page.context);
 
   const { color = "#ffe100" } = options;
@@ -149,7 +156,7 @@ export function addNote(
 
   return addComment(
     page,
-    PdfAnnotation,
+    PdfAnnotation<"Text">,
     "Text",
     { x, y, width: NOTE_SIZE, height: NOTE_SIZE },
     { ...options, contents },
@@ -172,7 +179,7 @@ export function addTextBoxAnnotation(
   page: PdfPage,
   text: PlacedText,
   options: AddTextBoxAnnotationOptions = {},
-): PdfAnnotation {
+): PdfAnnotation<"FreeText"> {
   options = optionsOf(options, page.context);
 
   checkPlace(page, text);
@@ -229,7 +236,7 @@ export function addTextBoxAnnotation(
 
   const annotation = addComment(
     page,
-    PdfAnnotation,
+    PdfAnnotation<"FreeText">,
     "FreeText",
     { x, y, width, height },
     { contents, author, opacity, tag },
@@ -269,11 +276,14 @@ export function addTextBoxAnnotation(
       others = [];
     }
 
-    const look = newAppearance(context, size, page.matrix);
+    // Somebody can have turned the page since then, with everything that is on it
+    const look = newAppearance(context, size, matrix);
+    const rect = boxFromArray(dict.numbers("Rect"));
+    const { x, y } = (rect && matrix.inverse?.applyToBox(rect)) ?? box;
 
     draw(look, layout, opacity);
     dict.set("AP", new PdfDict({ N: look.ref }));
-    dict.set("Rect", boxToArray(page.matrix.applyToBox({ x: box.x, y: box.y, ...size })));
+    dict.set("Rect", boxToArray(matrix.applyToBox({ x, y, ...size })));
   };
 
   return annotation;
@@ -284,7 +294,7 @@ export function addStampAnnotation(
   page: PdfPage,
   stamp: PlacedStamp,
   options: AddStampAnnotationOptions = {},
-): PdfAnnotation {
+): PdfAnnotation<"Stamp"> {
   options = optionsOf(options, page.context);
 
   checkPlace(page, stamp);
@@ -299,7 +309,7 @@ export function addStampAnnotation(
 
   return addComment(
     page,
-    PdfAnnotation,
+    PdfAnnotation<"Stamp">,
     "Stamp",
     { x, y, ...size },
     options,
@@ -313,7 +323,7 @@ export function addFileAnnotation(
   page: PdfPage,
   file: PlacedFile,
   options: AddFileAnnotationOptions = {},
-): PdfAnnotation {
+): PdfAnnotation<"FileAttachment"> {
   options = optionsOf(options, page.context);
 
   const { color = "#333" } = options;
@@ -324,7 +334,7 @@ export function addFileAnnotation(
 
   return addComment(
     page,
-    PdfAnnotation,
+    PdfAnnotation<"FileAttachment">,
     "FileAttachment",
     { x, y, width: NOTE_SIZE, height: NOTE_SIZE },
     { ...options, contents },
@@ -349,7 +359,7 @@ export function addReply(
   comment: PdfAnnotation,
   contents: string,
   options: AddReplyOptions = {},
-): PdfAnnotation {
+): PdfAnnotation<"Text"> {
   const { page, type, box } = comment;
   const { author } = optionsOf(options, page.context);
 
@@ -369,7 +379,7 @@ export function addReply(
 
   return addAnnotation(
     page,
-    PdfAnnotation,
+    PdfAnnotation<"Text">,
     "Text",
     problem
       ? new PdfError("invalid-use", problem)

@@ -1,5 +1,5 @@
 import { addLink } from "../annotations/add-link";
-import type { PdfAnnotation } from "../annotations/annotation";
+import type { AnyAnnotation } from "../annotations/annotation";
 import { Canvas, type DrawingTarget, type PlacedLink } from "../graphics/canvas";
 import { type Box, boxFromArray, intersect, Matrix } from "../graphics/matrix";
 import type { WalkOptions } from "../graphics/walk-content";
@@ -44,7 +44,7 @@ export class PdfPage extends Canvas {
   content: PageContent | undefined;
   private back: Canvas | undefined;
   /** @internal The annotations as callers have them, so that each is always the same object */
-  readonly known = new WeakMap<PdfDict, PdfAnnotation>();
+  readonly known = new WeakMap<PdfDict, AnyAnnotation>();
   /** Whether somebody heard that it is not in the document anymore */
   private isTold = false;
   /** @internal This page as an object in documents that it was drawn in */

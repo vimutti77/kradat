@@ -82,7 +82,7 @@ export function addLineAnnotation(
   page: PdfPage,
   line: Line,
   options: LineAnnotationOptions = {},
-): PdfAnnotation {
+): PdfAnnotation<"Line"> {
   options = optionsOf(options, page.context);
 
   return addOpenLine(page, "Line", [toPoint(line.from), toPoint(line.to)], options);
@@ -97,7 +97,7 @@ export function addPolyLineAnnotation(
   page: PdfPage,
   points: readonly Point[],
   options: LineAnnotationOptions = {},
-): PdfAnnotation {
+): PdfAnnotation<"PolyLine"> {
   options = optionsOf(options, page.context);
   points = toPoints(points);
 
@@ -118,7 +118,7 @@ export function addRectangleAnnotation(
   page: PdfPage,
   box: Box,
   options: ShapeAnnotationOptions = {},
-): PdfAnnotation {
+): PdfAnnotation<"Square"> {
   options = optionsOf(options, page.context);
 
   return addShape(page, "Square", cornersOf(toBox(box)), options, EDGE);
@@ -133,7 +133,7 @@ export function addEllipseAnnotation(
   page: PdfPage,
   ellipse: Ellipse,
   options: ShapeAnnotationOptions = {},
-): PdfAnnotation {
+): PdfAnnotation<"Circle"> {
   options = optionsOf(options, page.context);
 
   const box = boxOfEllipse(ellipse);
@@ -156,7 +156,7 @@ export function addPolygonAnnotation(
   page: PdfPage,
   points: readonly Point[],
   options: ShapeAnnotationOptions = {},
-): PdfAnnotation {
+): PdfAnnotation<"Polygon"> {
   options = optionsOf(options, page.context);
   points = toPoints(points);
 
@@ -179,7 +179,7 @@ export function addInkAnnotation(
   page: PdfPage,
   lines: ReadonlyArray<readonly Point[]>,
   options: OutlineOptions = {},
-): PdfAnnotation {
+): PdfAnnotation<"Ink"> {
   options = optionsOf(options, page.context);
 
   // People can touch a screen without drawing anything
@@ -199,12 +199,12 @@ export function addInkAnnotation(
   );
 }
 
-function addOpenLine(
+function addOpenLine<T extends "Line" | "PolyLine">(
   page: PdfPage,
-  type: "Line" | "PolyLine",
+  type: T,
   points: readonly Point[] | PdfError,
   { fill, ...options }: LineAnnotationOptions,
-): PdfAnnotation {
+): PdfAnnotation<T> {
   const { stroke = LINE_COLOR } = options;
   const start = wordOf(LINE_ENDS, options.start, "start of a line", page.context);
   const end = wordOf(LINE_ENDS, options.end, "end of a line", page.context);
@@ -229,14 +229,14 @@ function addOpenLine(
  *
  * @param space How much space its line needs around the points, as a multiple of its width
  */
-function addShape(
+function addShape<T extends "Line" | "PolyLine" | "Square" | "Circle" | "Polygon" | "Ink">(
   page: PdfPage,
-  type: string,
+  type: T,
   points: readonly Point[] | PdfError,
   given: ShapeAnnotationOptions,
   space: number,
   entries: () => DictEntries = () => ({}),
-): PdfAnnotation {
+): PdfAnnotation<T> {
   const { context, matrix } = page;
   const options = strokeOf(given, context);
   const { fill, stroke = fill ? undefined : LINE_COLOR, strokeWidth = 1, dash } = options;
@@ -246,7 +246,7 @@ function addShape(
 
   return addComment(
     page,
-    PdfAnnotation,
+    PdfAnnotation<T>,
     type,
     points instanceof PdfError ? points : around(points, width * space),
     options,

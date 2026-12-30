@@ -296,16 +296,36 @@ export function readDeclarations(file: string): Declaration[] {
   );
 
   return [...starts].map(({ 0: start, 1: source, 2: kind, 3: name, index }): Declaration => {
-    const rest = code.slice(index + start.length);
+    const isObject = kind === "class" || kind === "interface";
+    const after = code.slice(index + start.length);
+    const [parameters, rest] = isObject && after.startsWith("<") ? unwrap(after, ">") : ["", after];
     const common = { name, comment: readComment(source), parents: [], members: [], type: "" };
 
-    if (kind === "class" || kind === "interface") {
+    if (isObject) {
       const [open] = placesOf("{", rest);
       const [body] = unwrap(rest.slice(open), "}");
       const [, parents = ""] =
         /\bextends ([^]+?)(?: implements |$)/.exec(rest.slice(0, open).trim()) ?? [];
 
-      return { ...common, kind, parents: split(parents, ","), members: readMembers(body, name) };
+      // The `T` of a class says nothing to readers. It can be all that it is limited to
+      const limits = new Map(
+        split(parameters, ",").map(item => {
+          const [, parameter, limit = "unknown"] = /^(\w+)(?: extends ([^=]+))?/.exec(item)!;
+
+          return [parameter, limit.trim()];
+        }),
+      );
+      const members = readMembers(body, name).map(member => ({
+        ...member,
+        type: member.type?.replace(/\b[A-Z]\w*\b/g, word => limits.get(word) ?? word),
+      }));
+
+      // `PdfLink` extends `PdfAnnotation<"Link">`, which is that class for readers
+      const names = split(parents, ",").map(parent =>
+        kind === "class" ? parent.replace(/<[^]*>$/, "") : parent,
+      );
+
+      return { ...common, kind, parents: names, members };
     }
 
     const [end] = placesOf(";", rest);

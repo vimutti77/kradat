@@ -470,7 +470,9 @@ of one that cannot be:
 | A position that is no number, or a shape without enough points      | It is left out                         |
 | `pdf.pageLabels` from a page that does not exist, or two from one   | They are left out                      |
 | The `size` of a new page                                            | `a4`                                   |
-| The `rotation` of a page, or a box such as its `cropBox`            | It stays as it was                     |
+| The `rotation` of a page                                            | It stays as it was                     |
+| A box such as the `cropBox`, also without an area or off the paper  | It stays as it was                     |
+| A `text` and a `stamp` for the same button                          | Both stay as they were                 |
 | The size of the text in a form field                                | As without it                          |
 | What a button does                                                  | Nothing, or what it did before         |
 | A comment or a link on a page that was removed                      | It is left out                         |
@@ -484,7 +486,7 @@ of one that cannot be:
 
 Only `undefined` means that something is not given. Data from a database often has `null` instead, so write
 `color: customer.color ?? undefined` if that is no mistake. Cells of tables and the values of `fillForm()` can be `null`, and are
-empty then. A text is no number, and not `true` or `false` either: `width: "200"` and `bold: "false"` are as without them.
+empty then. In the [functions with `update`](api.md#change-what-is-there), it takes something away. A text is no number, and not `true` or `false` either: `width: "200"` and `bold: "false"` are as without them.
 
 In a part of a text, or in a cell of a table, it is as in what is around it: a part with the color `#red` has that of the
 whole text, and a cell that of its column or of the table.

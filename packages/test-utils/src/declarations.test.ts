@@ -79,6 +79,12 @@ export interface Changes<T extends Side = Side> {
     size?: number | undefined;
     linear?: undefined;
 }
+export declare class Kind<T extends Side = Side> {
+    get side(): T;
+    get other(): Kind<Exclude<Side, "left">> | undefined;
+}
+export declare class Left extends Kind<"left"> {
+}
 export declare function change<T extends Side>(field: Extract<Fields, {
     type: T;
 }>, changes: Changes<T>): Promise<T>;
@@ -116,6 +122,8 @@ describe("types for the reference", () => {
       "function mix",
       "function group",
       "interface Changes",
+      "class Kind",
+      "class Left",
       "function change",
     ]);
     expect(get("Size").comment.text).toBe('How large something is, such as "a; b" or { c }.');
@@ -179,6 +187,15 @@ describe("types for the reference", () => {
       ["comb", "boolean | null"],
       ["size", "number"],
     ]);
+  });
+
+  // `annotation.type` was a `T`, and `PdfLink` extended nothing that the web site knows
+  it("shows what the type of a class can be", () => {
+    expect(get("Kind").members.map(({ type }) => type)).toEqual([
+      "Side",
+      'Kind<Exclude<Side, "left">> | undefined',
+    ]);
+    expect([get("Kind").parents, get("Left").parents]).toEqual([[], ["Kind"]]);
   });
 
   it("reads parameters that are lists, and are taken apart", () => {
