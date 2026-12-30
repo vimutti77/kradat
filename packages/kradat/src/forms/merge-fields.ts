@@ -161,6 +161,9 @@ export const isEmpty = (value: FieldValue): boolean =>
 const isSame = (one: unknown, other: unknown): boolean =>
   JSON.stringify(one) === JSON.stringify(other);
 
-/** Whether a field is only a name for others below it, so that they can be below another one. */
+/**
+ * Whether a field is only a name for others below it, so that they can be below another one. How the text looks says
+ * nothing about that: those that are copied say it themselves, and get it from their form if it says it for all.
+ */
 export const isOnlyName = (dict: PdfDict): boolean =>
-  dict.keys().every(key => ["T", "TU", "TM", "Kids", "Parent"].includes(key));
+  dict.keys().every(key => ["T", "TU", "TM", "Kids", "Parent", "DA", "Q"].includes(key));

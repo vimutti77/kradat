@@ -117,8 +117,8 @@ class AnnotationCopier {
   private readonly tops = new Map<PdfDict, PdfDict>();
   /** What an object in the target was in the source */
   private readonly originals = new Map<PdfValue, PdfDict>();
-  /** Copies that are below a field that was there before */
-  private readonly below: PdfDict[] = [];
+  /** Those that are below a field that was there before, and their copies */
+  private readonly below = new Map<PdfDict, PdfDict>();
   private readonly source: FormObjects;
   private readonly target: Form;
   private readonly copier: ObjectCopier;
@@ -245,15 +245,12 @@ class AnnotationCopier {
     changeForm(target);
 
     for (const { from, dict } of places) {
-      const chain = from === node.chain[0] ? node.chain : [from, ...node.chain];
-
-      // How the text looks is said for the field, or for the whole form
-      for (const key of ["DA", "Q"]) {
-        const value = valueIn(chain, key) ?? source.dict?.get(key);
-
-        dict.set(key, value && this.copier.copy(value));
-      }
-
+      dict.delete("DA");
+      dict.delete("Q");
+      this.keepLook(from === node.chain[0] ? node.chain : [from, ...node.chain], [
+        dict,
+        ...field.node.chain,
+      ]);
       this.keepFont(dict);
     }
 
@@ -314,7 +311,7 @@ class AnnotationCopier {
 
     if (group) {
       this.assign(above[0], this.copier.to.refOf(group));
-      this.below.push(dict);
+      this.below.set(from, dict);
     } else if (!parent) {
       this.tops.set(from, dict);
     }
@@ -369,13 +366,8 @@ class AnnotationCopier {
       }
     }
 
-    for (const top of [...this.tops.values(), ...this.below]) {
-      // What the form says for all fields can be something else in the other document
-      for (const key of ["DA", "Q"]) {
-        if (!top.has(key) && old?.has(key)) {
-          top.set(key, copier.copy(old.raw(key) ?? null));
-        }
-      }
+    for (const [from, copy] of [...this.tops, ...this.below]) {
+      this.keepLook(chainOf(from), chainOf(copy));
     }
 
     for (const dict of new Set([
@@ -547,6 +539,31 @@ class AnnotationCopier {
           new PdfDict(Object.fromEntries(events.map(([key, item]) => [key, change(item)]))),
         );
       }
+    }
+  }
+
+  /**
+   * Let the text of a field look as before. That is said for the field, for one above it, or for the whole form, which
+   * can be something else in the other document.
+   */
+  private keepLook(chain: readonly PdfDict[], copies: readonly PdfDict[]): void {
+    const { copier, source, target } = this;
+    const [copy] = copies;
+
+    for (const key of ["DA", "Q"]) {
+      const value = valueIn(chain, key) ?? source.dict?.get(key);
+
+      if (!copy.has(key) && value !== undefined) {
+        copy.set(key, copier.copy(value));
+      }
+    }
+
+    // It begins at the left if nothing says something else (Table 222)
+    if (
+      (valueIn(chain, "Q") ?? source.dict?.get("Q") ?? 0) === 0 &&
+      (valueIn(copies, "Q") ?? target.objects.dict?.get("Q"))
+    ) {
+      copy.set("Q", 0);
     }
   }
 

@@ -20,7 +20,12 @@ still change, and this says what you have to change then.
 - A button with a new text has that for screen readers too, if they said the text from before a drawing.
 - Links with the number of a page that was added later lead to it at once, and not only after the document was saved. A link to
   another file keeps its number if it shares the place with a link in this one.
-- The number of bookmarks is right after one is added to or removed from a file that does not say how many there are.
+- The number of bookmarks is right after one is added to or removed from a file that does not say how many there are. A closed one
+  stays closed when some or all of those below it are removed.
+- With `mergeFields`, fields of a group such as `customer.name` keep their names if the pages of a document are added one by one, or
+  from files with other fields of the same group. They became `customer (2).name` if the form says how the texts of all fields
+  look, as most forms from Acrobat do.
+- Fields stay as they are at the left if they get into a form that has all of its texts at the center or at the right.
 - `bleedBox`, `trimBox` and `artBox` only go as far as the `mediaBox`, as `cropBox` does. So what was read can be written back.
 - `updateXmpProperties()` does not take the namespaces that Kradat writes itself, whatever their prefix is. The title could be another
   one in the metadata than in the document. The error says which function changes it.

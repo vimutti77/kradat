@@ -697,6 +697,35 @@ describe("bookmarks", () => {
     expect(countOf()).toBe(3);
   });
 
+  // Those further below did not count, so that one of them took all with it, and viewers showed the others again
+  it("stay closed when one further below is removed, or all of them", () => {
+    const pdf = loadPdf(
+      makePdf({
+        objects: {
+          ...ONE_PAGE,
+          1: "<</Pages 2 0 R/Outlines 4 0 R>>",
+          4: "<</First 5 0 R/Last 5 0 R>>",
+          5: "<</Title(a)/Parent 4 0 R/First 6 0 R/Last 6 0 R>>",
+          6: "<</Title(b)/Parent 5 0 R/First 7 0 R/Last 8 0 R>>",
+          7: "<</Title(c)/Parent 6 0 R/Next 8 0 R>>",
+          8: "<</Title(d)/Parent 6 0 R/Prev 7 0 R>>",
+        },
+      }),
+    );
+    const [a] = getBookmarks(pdf);
+    const [b] = a.children;
+
+    updateBookmark(a, { open: false });
+    expect(a.dict.number("Count")).toBe(-3);
+    removeBookmark(pdf, b.children[0]);
+    expect([a.dict.number("Count"), b.dict.number("Count")]).toEqual([-2, 1]);
+    expect(getBookmarks(reload(pdf))[0].open).toBe(false);
+
+    removeBookmark(pdf, b);
+    addBookmark(a, "new");
+    expect([a.open, getBookmarks(reload(pdf))[0].open]).toEqual([false, false]);
+  });
+
   // What was remembered about the next one still led to the one that was gone. The others stayed, or a new one was lost
   it("can be removed one by one in any order, and get others in front of them", () => {
     const orders = (left: readonly number[]): number[][] =>

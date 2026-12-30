@@ -240,6 +240,7 @@ export function removeBookmark(pdf: PdfDocument, bookmark: PdfBookmark): void {
     return;
   }
 
+  const shown = 1 + Math.max(0, dict.number("Count") || countBelow(levelOf(bookmark)));
   const { previous } = place;
   const next = dict.dict("Next");
 
@@ -250,7 +251,7 @@ export function removeBookmark(pdf: PdfDocument, bookmark: PdfBookmark): void {
     remember(next, previous);
   }
 
-  changeCount(parent, -1 - Math.max(0, dict.number("Count") ?? 0));
+  changeCount(parent, -shown);
 }
 
 /**
@@ -449,9 +450,24 @@ function placeOf(item: PdfDict, list: PdfDict): { previous: PdfDict | undefined 
   return found.has(item) ? { previous: inFront.get(item) } : undefined;
 }
 
-/** How many bookmarks can be seen here. Not all files say it, and then viewers show those below. */
-const countBelow = (level: Level): number =>
-  childrenOf(level).reduce((sum, { dict }) => sum + 1 + Math.max(0, dict.number("Count") ?? 0), 0);
+/** How many bookmarks can be seen here. Not all files say it for all of them, and then viewers show those below. */
+function countBelow(level: Level): number {
+  // Not by recursion, because damaged files can have any number of levels
+  const found = childrenOf(level);
+  let count = 0;
+
+  for (const bookmark of found) {
+    const below = bookmark.dict.number("Count");
+
+    count += 1 + Math.max(0, below ?? 0);
+
+    for (const child of below ? [] : bookmark.children) {
+      found.push(child);
+    }
+  }
+
+  return count;
+}
 
 /** Keep the number of bookmarks that can be seen, here and above (Table 152), after one was added or removed. */
 function changeCount(level: Level, change: number): void {
@@ -460,6 +476,11 @@ function changeCount(level: Level, change: number): void {
   const before = dict.number("Count");
   // Not all files have the right one
   const count = before ? Math.max(0, Math.abs(before) + change) : countBelow(level);
+
+  if (bookmark) {
+    // The file only says it as long as there are some
+    bookmark.opensLater = open;
+  }
 
   // Negative if this one is closed: then nothing changes above
   dict.set("Count", (open ? count : -count) || undefined);
