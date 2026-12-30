@@ -151,7 +151,9 @@ What comes along with the pages:
 - Attachments, if you take all pages
 - Not [signatures](signatures.md): they are only valid in the document that was signed
 
-Pictures and fonts that are the same in several of the documents, such as a logo, are in the file only once.
+Pictures and fonts that are the same in several of the documents, such as a logo, are in the file only once. This also makes a
+single file smaller if a program has put the same picture into it for each page: `mergePdfs([file])` has it only once. But
+that is a new document, without the signatures, the password, and the `info` such as the title.
 
 A field or an attachment gets another name if there is one with its name already. `renamedFields` and
 `renamedAttachments` list them.
@@ -387,6 +389,10 @@ stop your program later. So it depends on `NODE_ENV` what happens:
 - With `development` or `test`, they are an error.
 - With `production`, or if it is not set, there is a warning in the console. In a browser without a bundler, there is
   no `NODE_ENV`, so it is the same there.
+
+Tools that make one file of your app put the value into it. Look at what yours does: for browsers, esbuild writes
+[`development` if you do not use `minify`](https://esbuild.github.io/api/#platform), and then a wrong color stops the app of
+your customers. With `onError`, it is the same everywhere.
 
 To decide yourself, use `onError`. If you throw the error, that stops. If not, Kradat goes on:
 

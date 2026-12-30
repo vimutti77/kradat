@@ -70,7 +70,9 @@ drawText(page, { text: "Total 合計", x: 40, y: 80 }, { font: ["Helvetica", jap
 #### One file for many looks
 
 Most fonts of Google Fonts come as one file that has all looks, from thin to black. These are called variable
-fonts, and have names such as `Inter[opsz,wght].ttf`. Kradat alone uses only the usual look. For the others, there is
+fonts, and have names such as `Inter[opsz,wght].ttf`. Kradat alone uses only the usual look, which each
+font chooses for itself. **In many, that is the thinnest**, such as in Montserrat, Noto Sans JP, Outfit, Public Sans and
+Raleway. So if a text is too thin to read well, or for any other look, make the one that you want with
 [`@kradat/variable-fonts`](../packages/variable-fonts/README.md):
 
 ```ts
@@ -344,6 +346,26 @@ drawImage(page, { image: scan, x: 0, y: 0 }, { width: inch(scan.width / (scan.dp
 ```
 
 Many programs write 72 into files without a reason. That is why `drawImage()` does not use it by itself.
+
+### Other formats
+
+Kradat draws no WebP, AVIF or HEIC files, because PDF files cannot have them. In a browser, a canvas makes a PNG file of
+everything that the browser can show:
+
+```ts
+// The file that somebody chose, or a Blob
+const bitmap = await createImageBitmap(webpFile);
+const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+
+canvas.getContext("2d")?.drawImage(bitmap, 0, 0);
+
+const png = await canvas.convertToBlob({ type: "image/png" });
+
+drawImage(page, { image: await png.arrayBuffer(), x: 40, y: 40 }, { width: 120 });
+```
+
+For photos, `{ type: "image/jpeg", quality: 0.9 }` makes much smaller files, but these cannot be transparent. In Bun and
+Node.js, a package such as [sharp](https://sharp.pixelplumbing.com) does the same: `await sharp(webpFile).png().toBuffer()`.
 
 ## SVG files
 
