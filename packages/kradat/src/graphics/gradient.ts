@@ -2,13 +2,22 @@
 
 import { PdfError, type Reporter, reportValue } from "../syntax/errors";
 import type { ObjectStore } from "../syntax/store";
-import { PdfDict, PdfName, type PdfRef } from "../syntax/values";
+import { PdfDict, PdfName, type PdfRef, PdfStream } from "../syntax/values";
 import { type Color, componentsOf, toInk } from "./color";
-import { roundMatrix } from "./content";
-import { type Box, Matrix, type Point } from "./matrix";
+import { ContentWriter, roundMatrix } from "./content";
+import { type Box, boxToArray, Matrix, type Point } from "./matrix";
+import { opacityOf } from "./values";
 
-/** A color of a gradient, and where it is: from 0 for the start to 1. Without that, they are spread evenly */
-export type GradientStop = Color | { color: Color; at: number };
+/** A color of a gradient, or more about it */
+export type GradientStop =
+  | Color
+  | {
+      color: Color;
+      /** Where it is, from 0 for the start to 1. Without it, the colors are spread evenly */
+      at?: number;
+      /** From 0 for invisible to 1. It goes over into that of the next color. Defaults to 1 */
+      opacity?: number;
+    };
 
 /** Colors along a line, as in CSS */
 export interface LinearGradient {
@@ -41,6 +50,12 @@ interface Stop {
   at: number;
 }
 
+/**
+ * How far the masks of gradients go. A gradient is 1 long, or has a radius of 1, and what stands out of its box, such as
+ * the tips of lines and letters, is never so much larger.
+ */
+const REACH = 10_000;
+
 /** By how many numbers a color has */
 const SPACES: Record<number, string> = { 1: "DeviceGray", 3: "DeviceRGB", 4: "DeviceCMYK" };
 
@@ -51,7 +66,7 @@ export const isGradient = (color: Color | Gradient): color is Gradient =>
 export function firstColor(color: Color | Gradient | undefined): Color | undefined {
   const first = color && isGradient(color) ? colorsOf(color)[0] : color;
 
-  return typeof first === "object" && "color" in first ? first.color : first;
+  return first === undefined || isPlain(first) ? first : first.color;
 }
 
 /** What gradients need to know of their document */
@@ -68,36 +83,62 @@ export class PlacedGradient {
     readonly ref: PdfRef,
     /** From its units to those of the drawing */
     readonly matrix: Matrix,
+    /** The same as grays, which say how much of it can be seen. Undefined for all of it */
+    readonly mask?: PdfRef,
   ) {}
+
+  /** The same without what can be seen through it */
+  get opaque(): PlacedGradient {
+    return new PlacedGradient(this.ref, this.matrix);
+  }
 }
 
 /** The gradients of a document. Those with the same colors are the same object, whatever has them. */
 export class DocumentGradients {
   private readonly refs = new Map<string, PdfRef>();
+  private readonly masks = new Map<string, PdfRef>();
   private readonly patterns = new Map<string, PdfRef>();
 
   constructor(private readonly context: GradientContext) {}
 
   /** Let a gradient go over a box. Undefined if it has no colors. */
   place(gradient: Gradient, box: Box): PlacedGradient | undefined {
-    const stops = this.stopsOf(colorsOf(gradient));
+    const given = colorsOf(gradient);
+    const stops = this.stopsOf(given);
 
     if (stops.length === 0) {
       return undefined;
     }
 
     const isLinear = gradient.linear !== undefined;
-    const focus = this.focusOf(isLinear ? undefined : gradient.focus);
-    const key = JSON.stringify([isLinear, stops, focus]);
+    const focus = isLinear ? undefined : this.focusOf(gradient.focus);
+    const opacities = given.map(stop =>
+      isPlain(stop) ? 1 : (opacityOf(stop.opacity, this.context) ?? 1),
+    );
+    // There is one more stop at the start and at the end
+    const grays = [opacities[0], ...opacities, opacities[opacities.length - 1]];
+    const mask = opacities.some(opacity => opacity < 1)
+      ? this.shadingOf(
+          stops.map(({ at }, i) => ({ color: [grays[i]], at })),
+          focus,
+        )
+      : undefined;
+
+    return new PlacedGradient(this.shadingOf(stops, focus), gradientMatrix(gradient, box), mask);
+  }
+
+  /** @param focus Where the first color is, for a radial one */
+  private shadingOf(stops: readonly Stop[], focus: readonly number[] | undefined): PdfRef {
+    const key = JSON.stringify([stops, focus]);
     let ref = this.refs.get(key);
 
     if (!ref) {
       ref = this.context.objects.add(
         new PdfDict({
-          ShadingType: isLinear ? 2 : 3,
+          ShadingType: focus ? 3 : 2,
           ColorSpace: PdfName.of(SPACES[stops[0].color.length]),
           // One long, or with a radius of 1. The matrix makes it as large as what it fills
-          Coords: isLinear ? [0, 0, 1, 0] : [...focus, 0, 0, 0, 1],
+          Coords: focus ? [...focus, 0, 0, 0, 1] : [0, 0, 1, 0],
           Function: functionOf(stops),
           Extend: [true, true],
         }),
@@ -105,7 +146,46 @@ export class DocumentGradients {
       this.refs.set(key, ref);
     }
 
-    return new PlacedGradient(ref, gradientMatrix(gradient, box));
+    return ref;
+  }
+
+  /**
+   * The state in which as much can be seen as the mask of a gradient says (11.6.5.3).
+   *
+   * @param matrix From the units of the gradient to those of what is drawn then
+   */
+  stateOf(mask: PdfRef, matrix: Matrix): PdfRef {
+    const numbers = roundMatrix(matrix);
+    const key = [mask.num, ...numbers].join(" ");
+    let state = this.masks.get(key);
+
+    if (!state) {
+      const { objects } = this.context;
+      const group = new PdfStream(
+        new PdfDict({
+          Type: PdfName.of("XObject"),
+          Subtype: PdfName.of("Form"),
+          BBox: [-REACH, -REACH, REACH, REACH],
+          Matrix: numbers,
+          Group: new PdfDict({
+            S: PdfName.of("Transparency"),
+            CS: PdfName.of("DeviceGray"),
+          }),
+          Resources: new PdfDict({ Shading: new PdfDict({ Sh1: mask }) }),
+        }),
+        new ContentWriter().op("sh", "/Sh1").bytes,
+      );
+
+      // Only the mask, so that the opacity of the drawing stays
+      state = objects.add(
+        new PdfDict({
+          SMask: new PdfDict({ S: PdfName.of("Luminosity"), G: objects.add(group) }),
+        }),
+      );
+      this.masks.set(key, state);
+    }
+
+    return state;
   }
 
   /**
@@ -113,15 +193,19 @@ export class DocumentGradients {
    *
    * @param toContent From the units of the drawing to those that its content starts with. Patterns are
    *   in those, whatever happens to them later (8.7.3.1)
+   * @param area What can be seen of the content, in its own units
    */
-  patternOf({ ref, matrix }: PlacedGradient, toContent: Matrix): PdfRef {
-    const numbers = roundMatrix(matrix.then(toContent));
-    const key = [ref.num, ...numbers].join(" ");
+  patternOf({ ref, matrix, mask }: PlacedGradient, toContent: Matrix, area: Box): PdfRef {
+    const placed = matrix.then(toContent);
+    const box = mask ? boxToArray(area) : [];
+    const key = [ref.num, mask?.num, ...roundMatrix(placed), ...box].join(" ");
     let pattern = this.patterns.get(key);
 
     if (!pattern) {
       pattern = this.context.objects.add(
-        new PdfDict({ PatternType: 2, Shading: ref, Matrix: numbers }),
+        mask
+          ? maskedPattern(ref, this.stateOf(mask, Matrix.identity), placed, area)
+          : new PdfDict({ PatternType: 2, Shading: ref, Matrix: roundMatrix(placed) }),
       );
       this.patterns.set(key, pattern);
     }
@@ -165,9 +249,7 @@ export class DocumentGradients {
     }
 
     const colors = this.sameKind(
-      given.map(stop =>
-        componentsOf(typeof stop === "object" && "color" in stop ? stop.color : stop, this.context),
-      ),
+      given.map(stop => componentsOf(isPlain(stop) ? stop : stop.color, this.context)),
     );
     const places = this.placesOf(given);
     const stops = colors.map((color, i): Stop => {
@@ -190,7 +272,7 @@ export class DocumentGradients {
     let last = 0;
 
     return given.map((stop, i) => {
-      const at = typeof stop === "object" && "color" in stop ? stop.at : undefined;
+      const at = isPlain(stop) ? undefined : stop.at;
 
       if (at !== undefined && !(at >= last && at <= 1)) {
         this.context.report(
@@ -238,6 +320,31 @@ export class DocumentGradients {
 
 const colorsOf = (gradient: Gradient): readonly GradientStop[] =>
   gradient.linear ?? gradient.radial;
+
+/** Whether nothing else is said about a color */
+const isPlain = (stop: GradientStop): stop is Color =>
+  typeof stop !== "object" || !("color" in stop);
+
+/**
+ * A gradient that one can see through, as a drawing that is as large as all there is. A gradient alone could have a mask
+ * as well (table 76), but pdf.js and MuPDF do not look at it.
+ */
+const maskedPattern = (shading: PdfRef, state: PdfRef, matrix: Matrix, area: Box): PdfStream =>
+  new PdfStream(
+    new PdfDict({
+      PatternType: 1,
+      PaintType: 1,
+      TilingType: 1,
+      BBox: boxToArray(area),
+      XStep: area.width,
+      YStep: area.height,
+      Resources: new PdfDict({
+        ExtGState: new PdfDict({ GS1: state }),
+        Shading: new PdfDict({ Sh1: shading }),
+      }),
+    }),
+    new ContentWriter().transform(matrix).op("gs", "/GS1").op("sh", "/Sh1").bytes,
+  );
 
 /** From the units of the gradient to a box that it goes over. */
 export function gradientMatrix(gradient: Gradient, { x, y, width, height }: Box): Matrix {

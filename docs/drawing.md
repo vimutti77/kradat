@@ -264,9 +264,21 @@ drawRectangle(page, {
 <img src="images/gradients.png" width="660" alt="A rectangle that goes from blue at the top to light blue, one from red on the left to yellow, a circle that is white in the middle and red outside, and a rectangle from green in the bottom left corner to white. Below them, a text that goes from red to orange and blue, and a frame that goes from blue to light blue">
 
 - `linear` goes down, or to where the `angle` says, as in CSS: 0 is up, and 90 to the right.
-- `radial` goes from the middle to the sides, or to the corners with `to: "corners"`. With `focus: { x, y }`, it starts
-  somewhere else, from -1 for the left or the top to 1.
+- `radial` goes from the middle to the sides, or to the corners with `to: "corners"`, as `radial-gradient()` of CSS does.
+  With `focus: { x, y }`, it starts somewhere else, from -1 for the left or the top to 1.
 - The colors are spread evenly, but with `{ color, at }` they can be anywhere from 0 to 1.
+- With `{ color, opacity }`, one can see through a color: 0 is invisible, and 1 is as without it. It goes over into that of
+  the next color, so that something can fade out.
+
+This makes a picture darker at the bottom, so that one can read white text there:
+
+```ts
+const photo = { x: 40, y: 40, width: 240, height: 160 };
+
+drawImage(page, logo, { ...photo, fit: "cover" });
+drawRectangle(page, { ...photo, fill: { linear: [{ color: "#000", opacity: 0 }, "#000"] } });
+drawText(page, "Summer in Chiang Mai", { x: 52, y: 172, color: "#fff" });
+```
 
 In a text, a gradient goes over all of its lines together. If only a part of the text has it, it goes over that part.
 

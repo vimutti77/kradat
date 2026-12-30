@@ -1,15 +1,16 @@
 import type { PdfDocument } from "../document/document";
 import type { Canvas, TextPlacement } from "./canvas";
-import type { Color } from "./color";
-import { drawLayout, gradientBoxes, linksOf, partsOf, type TextLink } from "./draw-layout";
-import { type Gradient, isGradient, type PlacedGradient } from "./gradient";
+import {
+  drawLayout,
+  gradientBoxes,
+  linksOf,
+  partsOf,
+  type TextGradients,
+  type TextLink,
+} from "./draw-layout";
 import { checkObject, paint, placeLink, tagFor } from "./paint";
-import { setColor, setStroke } from "./stroke";
 import { addTag, PdfTag } from "./tags";
 import { layOut, type TextContent, type TextLayout, type TextOptions } from "./text-layout";
-
-/** The gradients of a text, with what each goes over. Undefined for those without colors */
-type TextGradients = Map<Gradient, PlacedGradient | undefined>;
 
 /**
  * Divide text into lines without drawing it, to know how much space it needs. Give the result to
@@ -109,17 +110,8 @@ function paintText(
   gradients: TextGradients,
 ): void {
   const { x, tag } = options;
-  const { context } = canvas;
-
-  // Without colors, it can still be read
-  const placed = (color: Color | Gradient = "#000") =>
-    (isGradient(color) ? gradients.get(color) : color) ?? "#000";
-
   const matrix = paint(canvas, "text", options, target => {
-    drawLayout(target, context.fonts, layout, x, top, {
-      color: color => setColor(target, context, placed(color), "fill"),
-      outline: line => setStroke(target, context, line, placed(line.stroke)),
-    });
+    drawLayout(canvas, target, layout, x, top, gradients);
 
     const left = Math.min(0, ...layout.lines.map(line => line.x));
 

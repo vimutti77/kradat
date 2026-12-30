@@ -187,6 +187,7 @@ describe("PDF/A", () => {
   it("looks at the colors of gradients", () => {
     const problem = "- Page 1: it has colors in CMYK, but the colors of the document are RGB";
     const rgb = { linear: ["#f00", { gray: 1 }] } as const;
+    const faded = { linear: ["#f00", { color: "#f00", opacity: 0 }] } as const;
     const cmyk = { linear: [{ cmyk: [0, 1, 0, 0] }, "#fff"] } as const;
     const box = { x: 0, y: 0, width: 9, height: 9 };
     const problemsWith = (draw: (page: PdfPage) => void) => {
@@ -201,6 +202,9 @@ describe("PDF/A", () => {
       problemsWith(page => {
         drawRectangle(page, { ...box, fill: rgb, stroke: rgb });
         drawText(page, "Hello", { x: 10, y: 10, font, color: rgb });
+        drawRectangle(page, { ...box, fill: faded, stroke: faded });
+        drawText(page, "Hello", { x: 10, y: 10, font, color: faded, outline: { stroke: "#000" } });
+        drawText(page, "Hello", { x: 10, y: 10, font, color: faded });
       }),
     ).toEqual([]);
     expect(problemsWith(page => drawRectangle(page, { ...box, fill: cmyk }))).toEqual([problem]);

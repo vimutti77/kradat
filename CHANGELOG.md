@@ -76,7 +76,7 @@ still change, and this says what you have to change then.
 - New: a text, or a part of it, can have a [`link`](docs/annotations.md#add-links), also on a stamp. `linkStyle` says how
   links look.
 - New: shapes, lines and text can have [gradients](docs/drawing.md#gradients), such as
-  `fill: { linear: ["#06c", "#0cf"] }`, or `radial`.
+  `fill: { linear: ["#06c", "#0cf"] }`, or `radial`. Their colors can have an `opacity`, so that something can fade out.
 - New: SVG files, with the new package `@kradat/svg`: `drawSvg(page, file, { x: 40, y: 40, width: 200 })`.
 - New: shapes can be full of [a drawing that is repeated](docs/drawing.md#patterns): `fill: { pattern, width, height }`.
 - New: letters can have a line around them, with `outline`.
@@ -151,6 +151,8 @@ still change, and this says what you have to change then.
 - Going on with the `rest` of a text comes to an end, also if no page has space for even one line. There were new pages
   until no memory was left.
 - A link that a stamp gets later is no longer in the corner of a page if the drawing with the stamp was left out.
+- Lines with a gradient are as wide in Chrome as in other viewers, also around an area or letters with one color. Only their
+  outer half was there.
 - An empty path with a gradient no longer covers all of the page, and a `scale` that is not a number no longer damages it.
 - New: `checkSignatures()` finds out if [somebody that you trust](docs/signatures.md#find-out-who-it-was) vouches for who has
   signed, with the option `trustedCertificates`. `checkRevocation` says how to find out if they have

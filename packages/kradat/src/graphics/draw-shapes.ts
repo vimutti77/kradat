@@ -16,7 +16,7 @@ import { type Box, boxAround, Matrix } from "./matrix";
 import { decoration, LEFT_OUT, newTarget, paint } from "./paint";
 import { PathWriter } from "./path";
 import { isPattern, type Pattern, patternDict } from "./pattern";
-import { setColor, setStroke } from "./stroke";
+import { fadeAs, setColor, setStroke } from "./stroke";
 import { strokeOf } from "./values";
 
 export const NO_RADIUS = "An ellipse needs a radius, or both radiusX and radiusY";
@@ -59,7 +59,12 @@ export function drawLine(canvas: Canvas, { from, to, ...given }: LineOptions): v
     const box = grow(boxAround([from, to]), strokeWidth);
     const color = isGradient(stroke) ? context.gradients.place(stroke, box) : stroke;
 
-    setStroke(target, context, options, color ?? "#000");
+    setStroke(
+      canvas,
+      target,
+      options,
+      color instanceof PlacedGradient ? fadeAs(canvas, target, color) : (color ?? "#000"),
+    );
     new PathWriter(target.out).move(from.x, from.y).line(to.x, to.y);
     target.out.op("S");
 
@@ -146,10 +151,10 @@ function drawShape(
     }
 
     out.op(`W${evenOdd}`).op("n");
-    out
-      .transform(fill.matrix)
-      .op("sh", `/${resources.nameOf("Shading", fill.ref)}`)
-      .op("Q");
+    out.transform(fill.matrix);
+
+    fadeAs(canvas, target, fill, Matrix.identity);
+    out.op("sh", `/${resources.nameOf("Shading", fill.ref)}`).op("Q");
 
     if (!stroke) {
       return frame.box;
@@ -162,15 +167,24 @@ function drawShape(
     return boxOf(outline);
   }
 
-  if (fill) {
-    setColor(target, context, fill, "fill");
-  }
-
-  if (stroke) {
-    setStroke(target, context, options, stroke);
-  }
-
   const path = new PathWriter(out);
+
+  if (fill) {
+    setColor(canvas, target, fill, "fill");
+  }
+
+  if (stroke instanceof PlacedGradient) {
+    // The line fades alone. And in one step, Chrome draws a line with a gradient below the area
+    if (fill) {
+      outline(path);
+      out.op(path.isEmpty ? "n" : `f${evenOdd}`);
+      fill = undefined;
+    }
+
+    setStroke(canvas, target, options, fadeAs(canvas, target, stroke));
+  } else if (stroke) {
+    setStroke(canvas, target, options, stroke);
+  }
 
   outline(path);
 
