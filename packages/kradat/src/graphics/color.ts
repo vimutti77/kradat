@@ -151,3 +151,15 @@ export function colorFrom(numbers: readonly number[] | undefined): Color | undef
       return undefined;
   }
 }
+
+/** Gray and CMYK in RGB, in the simple way that viewers do it as well (10.3). */
+export function toRgb(components: readonly number[]): number[] {
+  switch (components.length) {
+    case 1:
+      return [components[0], components[0], components[0]];
+    case 4:
+      return components.slice(0, 3).map(ink => 1 - Math.min(1, ink + components[3]));
+    default:
+      return [...components];
+  }
+}

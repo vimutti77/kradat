@@ -6,7 +6,7 @@ import { addBookmark } from "../document/bookmarks";
 import { createPdf } from "../document/create";
 import type { PdfDocument } from "../document/document";
 import { flattenPdf } from "../document/flatten";
-import { loadPdf } from "../document/load";
+import { loadPdf, type LoadPdfOptions } from "../document/load";
 import { pageContent } from "../document/page-content";
 import { addPage } from "../document/pages";
 import { savePdf } from "../document/save";
@@ -50,7 +50,11 @@ import { updateAnnotation } from "./update-annotation";
 /** A page of 200 × 100 with annotations, which are the objects from 10 on */
 function withAnnotations(
   sources: string[],
-  { page = "", objects = {} }: { page?: string; objects?: Record<number, string> } = {},
+  {
+    page = "",
+    objects = {},
+    ...options
+  }: LoadPdfOptions & { page?: string; objects?: Record<number, string> } = {},
 ): PdfDocument {
   const annotations = sources.map((source, i) => [10 + i, `<</Type/Annot${source}>>`] as const);
 
@@ -65,6 +69,7 @@ function withAnnotations(
         ...objects,
       },
     }),
+    options,
   );
 }
 
@@ -561,6 +566,73 @@ describe("text boxes", () => {
       "A text box has another font now, because the one in the file does not have all letters for it",
     ]);
     expect(drawnIn(again)).toContain("No");
+  });
+
+  // They got those of `/DA`, which other programs leave as they were when somebody changes the look of all words
+  it("keep the size and the color that people saw", () => {
+    const SPACES = "/ColorSpace<</Ink[/Separation/Gold/DeviceCMYK 6 0 R]>>";
+    const shownAfter = (look: string, box = "0 0 100 50"): [size: string, color: string] => {
+      const pdf = withAnnotations(
+        [
+          "/Subtype/FreeText/Rect[20 30 120 80]/DA(/Helv 10 Tf 1 0 0 rg)/Contents(Hello)/AP<</N 5 0 R>>",
+        ],
+        {
+          objects: {
+            5: streamSource(
+              look,
+              `/Subtype/Form/BBox[${box}]/Resources<<${SPACES}/Font<</F<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>>>>>`,
+            ),
+            6: "<</FunctionType 2/Domain[0 1]/C0[0 0 0 0]/C1[0 .2 .8 0]/N 1>>",
+          },
+        },
+      );
+
+      updateAnnotation(only(pdf), { contents: "Bye" });
+      savePdf(pdf);
+
+      const text = textOf(decodeStream(only(pdf).dict.dict("AP")!.stream("N")!).data);
+
+      return [/ ([\d.]+) Tf/.exec(text)![1], / ?([\d. ]+ (?:g|rg|k))\n/.exec(text)![1]];
+    };
+
+    expect(shownAfter("BT 0 0 1 rg /F 20 Tf (Hello) Tj ET")).toEqual(["20", "0 0 1 rg"]);
+    // The size can also be in a matrix, or in that of what is around it
+    expect(shownAfter("q 2 0 0 2 0 0 cm BT /F 1 Tf 0 9 -9 0 0 0 Tm (Hello) Tj ET Q")).toEqual([
+      "18",
+      "0 g",
+    ]);
+    expect(shownAfter("BT /F 10.25 Tf .5 g (Hel) Tj (lo) Tj ET", "0 0 50 25")).toEqual([
+      "20.5",
+      "0.5 g",
+    ]);
+    // A 1 is all of an ink here, and not white
+    expect(shownAfter("/Ink cs 1 scn BT /F 20 Tf (Hello) Tj ET")).toEqual(["20", "1 0 0 rg"]);
+    expect(shownAfter("/DeviceRGB cs 0 1 0 sc BT /F 20 Tf (Hello) Tj ET")).toEqual([
+      "20",
+      "0 1 0 rg",
+    ]);
+    // Several looks: there is a warning, and what the file says for the whole box counts
+    expect(shownAfter("BT /F 20 Tf (Hel) Tj /F 30 Tf (lo) Tj ET")).toEqual(["10", "1 0 0 rg"]);
+  });
+
+  // A text in black has the same look in all of them
+  it("do not have several looks because of several ways to write a color", () => {
+    const told: string[] = [];
+    const pdf = withAnnotations(
+      ["/Subtype/FreeText/Rect[20 30 120 80]/DA(/Helv 10 Tf 0 g)/Contents(Hello)/AP<</N 5 0 R>>"],
+      {
+        onWarning: ({ message }) => told.push(message),
+        objects: {
+          5: streamSource(
+            "BT /F 10 Tf 0 g (H) Tj 0 0 0 rg (e) Tj 0 0 0 1 k (l) Tj 10 0 0 10 0 0 Tm /F 1 Tf (lo) Tj ET",
+            "/Subtype/Form/BBox[0 0 100 50]/Resources<</Font<</F<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>>>>>",
+          ),
+        },
+      },
+    );
+
+    updateAnnotation(only(pdf), { contents: "Bye" });
+    expect(told).toEqual([]);
   });
 
   it("tell if their words had several looks", () => {

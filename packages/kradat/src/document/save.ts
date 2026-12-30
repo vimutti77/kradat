@@ -57,6 +57,7 @@ export function writePdf(
   const { objects } = context;
 
   context.finish();
+  pdf.tellRemovedTargets?.(pdf);
 
   if (!incremental) {
     pdf.list.tree.repair();

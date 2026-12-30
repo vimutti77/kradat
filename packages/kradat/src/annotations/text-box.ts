@@ -4,7 +4,7 @@ import type { DocumentContext } from "../document/context";
 import { ExistingFont } from "../fonts/existing-font";
 import type { Font } from "../fonts/font";
 import type { Canvas } from "../graphics/canvas";
-import { type Color, colorFrom } from "../graphics/color";
+import { type Color, colorFrom, toRgb } from "../graphics/color";
 import { drawGroup } from "../graphics/draw-group";
 import { drawRectangle } from "../graphics/draw-shapes";
 import { drawText } from "../graphics/draw-text";
@@ -46,7 +46,9 @@ export function textBoxOf(
   const { width, height, transform } = frameOf(box, dict.number("Rotate") ?? 0);
   // The line around it has the color of the text
   const { strokeWidth, dash } = lookOf(dict, 1);
-  const { font, size, color } = readDefaultAppearance(dict.string("DA"));
+  const { font, ...said } = readDefaultAppearance(dict.string("DA"));
+  // What people saw counts more, as in Firefox
+  const { size = said.size, color = said.color } = before ?? {};
   const fill = colorFrom(dict.numbers("C"));
   const stroke = before?.stroke ?? color;
   const line = strokeWidth > 0 ? { stroke, strokeWidth, dash } : undefined;
@@ -120,29 +122,53 @@ export function textBoxOf(
 /** How a text box looks, as far as only its drawing says it. */
 interface Shown {
   readonly fonts: readonly Font[];
+  /** Those of the text, if all of it has the same */
+  readonly size?: number;
+  readonly color?: Color;
   /** Of the line around it */
   readonly stroke?: Color;
   /** Whether some of its words look different from others */
   readonly hasLooks: boolean;
 }
 
+/** What counts at one place of a drawing */
+interface State {
+  readonly font?: Font;
+  readonly size: number;
+  /** How much larger everything is */
+  readonly scale: number;
+  /** The numbers of the color */
+  readonly fill: readonly number[];
+  /** Whether that is gray, RGB or CMYK */
+  readonly isPlain: boolean;
+  readonly line?: Color;
+}
+
 /** What was drawn here, by its place in the file. The drawing itself is only written when the document is saved */
 const drawn = new WeakMap<PdfRef, Shown>();
 
-/** What else than `/DA` a text box needs to look as before: `/DA` has no color for the line, and often another font. */
-function shownIn(look: PdfStream | undefined, text: string, context: DocumentContext): Shown {
+/** What a matrix does to the size of a text, also if it turns it. */
+const scaleBy = ([a = 1, b = 0, c = 0, d = 1]: readonly number[] = []): number =>
+  Math.sqrt(Math.abs(a * d - b * c));
+
+const areaOf = ([left = 0, bottom = 0, right = 0, top = 0]: readonly number[] = []): number =>
+  Math.abs((right - left) * (top - bottom));
+
+/** How a text box looks. `/DA` has no color for the line, and often another font, size or color than what is drawn. */
+function shownIn(dict: PdfDict, context: DocumentContext): Shown {
+  const look = dict.dict("AP")?.stream("N");
+  const text = dict.text("Contents") ?? "";
   const fonts = new Set<Font>();
-  const looks = new Set<string>();
+  const looks = new Map<string, { size: number; color?: Color }>();
   // Damaged files can have drawings that contain themselves, and nothing new is in the second one
   const seen = new Set<PdfStream>();
   let stroke: Color | undefined;
 
-  const read = (drawing: PdfStream): void => {
+  const read = (drawing: PdfStream, scale: number): void => {
     seen.add(drawing);
 
-    let state: { font?: Font; size: string; fill: string; line?: Color } = {
-      ...{ size: "", fill: "0,0,0", line: "#000" },
-    };
+    let state: State = { size: 0, scale, fill: [0], isPlain: true, line: "#000" };
+    let textScale = 1;
     const outer: Array<typeof state> = [];
 
     readContent(decodeStream(drawing).data, (operator, operands) => {
@@ -156,18 +182,36 @@ function shownIn(look: PdfStream | undefined, text: string, context: DocumentCon
       } else if (operator === "Tf" && first instanceof PdfName) {
         const font = fontNamed(first.text, [drawing.dict], context);
 
-        state = { ...state, font, size: numbers.join() };
+        state = { ...state, font, size: numbers[0] ?? 0 };
+      } else if (operator === "cm") {
+        state = { ...state, scale: state.scale * scaleBy(numbers) };
+      } else if (operator === "BT") {
+        textScale = 1;
+      } else if (operator === "Tm") {
+        textScale = scaleBy(numbers);
       } else if (["Tj", "TJ", "'", '"'].includes(operator)) {
-        looks.add(`${state.size} ${state.fill}`);
+        const { fill, isPlain } = state;
+        const size = Math.abs(state.size) * textScale * state.scale;
+        const parts = isPlain ? toRgb(fill) : fill;
+
+        // Programs round the sizes, and can write a color in several ways
+        looks.set([size.toFixed(1), ...parts.map(part => part.toFixed(2))].join(), {
+          size: Number(size.toFixed(3)),
+          color: isPlain ? colorFrom(fill) : undefined,
+        });
 
         if (state.font) {
           fonts.add(state.font);
         }
-      } else if (operator === "g") {
-        // The same as with three numbers
-        state = { ...state, fill: [...numbers, ...numbers, ...numbers].join() };
-      } else if (["rg", "k", "sc", "scn"].includes(operator)) {
-        state = { ...state, fill: numbers.join() };
+      } else if (["g", "rg", "k"].includes(operator)) {
+        state = { ...state, fill: numbers, isPlain: true };
+      } else if (operator === "cs") {
+        // The numbers of the others mean something else, such as how much there is of a special ink
+        const isPlain = first instanceof PdfName && /^Device(?:Gray|RGB|CMYK)$/.test(first.text);
+
+        state = { ...state, fill: [0], isPlain };
+      } else if (["sc", "scn"].includes(operator)) {
+        state = { ...state, fill: numbers };
       } else if (["G", "RG", "K"].includes(operator)) {
         state = { ...state, line: colorFrom(numbers) };
       } else if (["CS", "SC", "SCN"].includes(operator)) {
@@ -180,20 +224,30 @@ function shownIn(look: PdfStream | undefined, text: string, context: DocumentCon
         const inner = drawing.dict.dict("Resources")?.dict("XObject")?.stream(first.text);
 
         if (inner?.dict.name("Subtype") === "Form" && !seen.has(inner)) {
-          read(inner);
+          read(inner, state.scale * scaleBy(inner.dict.numbers("Matrix")));
         }
       }
     });
   };
 
   if (look) {
-    read(look);
+    const [shown, own] = [areaOf(dict.numbers("Rect")), areaOf(look.dict.numbers("BBox"))];
+
+    // Viewers make it as large as the box (Algorithm 8.1)
+    read(look, own > 0 && shown > 0 ? Math.sqrt(shown / own) : 1);
   }
 
   const all = [...fonts];
   const isChosen = all.some((_, i) => i > 0 && !isNeeded(all.slice(0, i), text));
 
-  return { fonts: isChosen ? all.slice(0, 1) : all, stroke, hasLooks: isChosen || looks.size > 1 };
+  const [first] = looks.values();
+
+  return {
+    fonts: isChosen ? all.slice(0, 1) : all,
+    stroke,
+    hasLooks: isChosen || looks.size > 1,
+    ...(looks.size === 1 && first.size > 0 && first),
+  };
 }
 
 /**
@@ -224,9 +278,7 @@ export function redrawTextBox({ page, dict, opacity, box }: PdfAnnotation, text:
   const changed = dict.clone().set("Contents", PdfString.ofText(text));
   const look = dict.dict("AP");
   const ref = look?.raw("N");
-  const before =
-    (ref instanceof PdfRef ? drawn.get(ref) : undefined) ??
-    shownIn(look?.stream("N"), dict.text("Contents") ?? "", context);
+  const before = (ref instanceof PdfRef ? drawn.get(ref) : undefined) ?? shownIn(dict, context);
   const draw = toLook && textBoxOf(changed, toLook, context, before);
 
   if (!draw) {

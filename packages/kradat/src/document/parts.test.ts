@@ -7,7 +7,7 @@ import { addFileAnnotation } from "../annotations/add-comments";
 import { addLink } from "../annotations/add-link";
 import { getAnnotations, type PdfLink } from "../annotations/annotation";
 import type { LinkTarget } from "../annotations/target";
-import { addSignatureField, addTextField } from "../forms/add-field";
+import { addButton, addSignatureField, addTextField } from "../forms/add-field";
 import { getFields } from "../forms/get-fields";
 import { drawGroup } from "../graphics/draw-group";
 import { drawText } from "../graphics/draw-text";
@@ -1000,6 +1000,16 @@ describe("addPagesFrom", () => {
     expect(told.filter(message => message.includes("lead"))).toEqual([
       "1 link leads to pages that did not come along, so that nothing happens with a click on it",
       "2 links lead to pages that did not come along, so that nothing happens with a click on them",
+    ]);
+
+    // The same goes for buttons, which nobody heard
+    addButton(pdf, { name: "go", page: first, ...area }, { text: "Go", action: { page: third } });
+    addButton(pdf, { name: "web", page: first, ...area }, { action: { url: "https://a.example" } });
+    told.length = 0;
+    extractPages(pdf, [0], { onWarning });
+    mergePdfs([pdf], { onWarning });
+    expect(told.filter(message => message.includes("lead"))).toEqual([
+      "2 links and 1 button lead to pages that did not come along, so that nothing happens with a click on them",
     ]);
   });
 

@@ -1,5 +1,5 @@
 import { type LinkTarget, pageLedTo, prepareTarget, targetIn } from "../annotations/target";
-import { type Color, colorFrom, colorOf, componentsOf } from "../graphics/color";
+import { type Color, colorFrom, colorOf, componentsOf, toRgb } from "../graphics/color";
 import { PdfError, reportValue } from "../syntax/errors";
 import { type ChangeKind, changesOf, optionsOf, textFrom } from "../syntax/options";
 import { PdfDict, PdfName, PdfString } from "../syntax/values";
@@ -292,6 +292,30 @@ export function bookmarksTo(
 ): ReadonlySet<PdfDict> {
   const { catalog, list } = pdf;
   const found = new Set<PdfDict>();
+
+  eachBookmark(catalog, (bookmark, above) => {
+    const page = pageLedTo(bookmark, catalog, list);
+
+    if (page && pages.has(page)) {
+      for (let next: PdfDict | undefined = bookmark; next && !found.has(next);) {
+        found.add(next);
+        next = above.get(next);
+      }
+    }
+  });
+
+  return found;
+}
+
+/**
+ * Look at the dictionaries of all bookmarks, without making anything for them.
+ *
+ * @param visit Gets each of them once, and what those until then are below
+ */
+export function eachBookmark(
+  catalog: PdfDict,
+  visit: (bookmark: PdfDict, above: ReadonlyMap<PdfDict, PdfDict>) => void,
+): void {
   /** What each bookmark is below. In damaged files, one can be in several lists, or below itself */
   const above = new Map<PdfDict, PdfDict>();
   // Not by recursion, because damaged files can have any number of levels
@@ -301,19 +325,11 @@ export function bookmarksTo(
     const parents: PdfDict[] = [];
 
     for (let item = parent.dict("First"); item && !above.has(item); item = item.dict("Next")) {
-      const page = pageLedTo(item, catalog, list);
-
       above.set(item, parent);
+      visit(item, above);
 
       if (item.has("First")) {
         parents.push(item);
-      }
-
-      if (page && pages.has(page)) {
-        for (let next: PdfDict | undefined = item; next && !found.has(next);) {
-          found.add(next);
-          next = above.get(next);
-        }
       }
     }
 
@@ -322,8 +338,6 @@ export function bookmarksTo(
       lists.push(item);
     }
   }
-
-  return found;
 }
 
 /** What the bookmarks of a document hang on. */
@@ -491,21 +505,5 @@ export class PdfBookmark {
 }
 
 /** Only RGB is possible here. */
-function rgbOf(color: Color, context: DocumentContext): number[] {
-  const components = componentsOf(color, context);
-
-  return components.length === 3 ? [...components] : toRgb(components);
-}
-
-/** Gray and CMYK in RGB, in the simple way that viewers do it as well (10.3). */
-function toRgb(components: readonly number[]): number[] {
-  if (components.length === 1) {
-    const [gray] = components;
-
-    return [gray, gray, gray];
-  }
-
-  const [cyan, magenta, yellow, black] = components;
-
-  return [cyan, magenta, yellow].map(ink => 1 - Math.min(1, ink + black));
-}
+const rgbOf = (color: Color, context: DocumentContext): number[] =>
+  toRgb(componentsOf(color, context));

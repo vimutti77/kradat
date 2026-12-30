@@ -120,8 +120,9 @@ still change, and this says what you have to change then.
   - a `transform` that is no `Matrix`, a `maxLength` that is no length, and `comb` for a field with several lines
   - changes to a field, a bookmark, a comment, a layer or a page that was removed
   - `savePdf()` if it breaks the signatures of the document, because all of it is written anew
-  - links that lead to a page that is left out by `extractPages()` or `addPagesFrom()`, and attachments and signatures that do not
-    come along
+  - links and buttons that lead to a page that is left out by `extractPages()` or `addPagesFrom()`, and attachments and signatures
+    that do not come along
+  - links, buttons and bookmarks that lead to a page that was removed, when the document is saved
   - form fields, comments and links that `drawPage()` leaves out
   - keywords with a comma, which are several ones in the file, and places that files cannot say for pages that are turned
 - Apps with `exactOptionalPropertyTypes`, but without `skipLibCheck`, do not get errors in the types of Kradat anymore.
@@ -141,6 +142,8 @@ still change, and this says what you have to change then.
   first one.
 - A new field is on the left and can be filled in, if you do not say something else. It was as the form or the group in the file said, and
   `align: "left"` did nothing then.
+- A text box of a file keeps the size and the color that people saw if its text changes. Other programs often leave another one in the
+  file, which it had then.
 - Keywords that are no texts, such as `null`, are told, and the old ones stay. They were written as an empty text.
 - The `rest` of a text with an `ellipsis` does not begin with an empty line.
 - `drawSvg()` takes `fonts` with a name such as "script", which was an error.

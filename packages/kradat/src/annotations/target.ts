@@ -32,7 +32,8 @@ const actionOf = (dict: PdfDict, type: string): PdfDict | undefined => {
 
 export const urlOf = (dict: PdfDict): string | undefined => actionOf(dict, "URI")?.text("URI");
 
-const placeIn = (dict: PdfDict, catalog: PdfDict): PdfArray | undefined =>
+/** The place that a link, a button or a bookmark leads to, as the file has it. The page of it can be gone. */
+export const placeIn = (dict: PdfDict, catalog: PdfDict): PdfArray | undefined =>
   findDestination(dict.raw("Dest") ?? actionOf(dict, "GoTo")?.raw("D"), catalog);
 
 /** Where a link or a bookmark leads to. If a damaged file says both, viewers follow the address. */

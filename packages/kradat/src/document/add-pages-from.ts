@@ -1,7 +1,7 @@
 /** Copies pages from one document to another, with what belongs to them. */
 
-import { annotationsWhere } from "../annotations/annotation";
 import { nameIn, setFileName } from "../annotations/attached-file";
+import { pageLedTo, urlOf } from "../annotations/target";
 import { formOf } from "../forms/form";
 import type { ObjectCopier } from "../syntax/copy";
 import { PdfError } from "../syntax/errors";
@@ -15,6 +15,7 @@ import { copyTags } from "./copy-tags";
 import type { PdfDocument } from "./document";
 import { type FreeNames, type NamesForCopies, namesForCopies } from "./free-names";
 import { copyLayers } from "./layers";
+import { countLostTargets, type LostTargets, warnOfLostTargets } from "./lost-targets";
 import { PdfPage } from "./page";
 import { checkIndex } from "./page-list";
 
@@ -82,8 +83,8 @@ export interface Lost {
   untagged: number[];
   /** The names of fields that viewers do not calculate anymore */
   uncalculated: string[];
-  /** How many links lead to pages that did not come along */
-  links: number;
+  /** What leads to pages that did not come along */
+  targets: LostTargets;
   /** Whether there are attachments, which belong to all pages together */
   hasFiles: boolean;
   /** Whether somebody has signed a document that the pages come from */
@@ -91,7 +92,7 @@ export interface Lost {
 }
 
 export const nothingLost = (): Lost => ({
-  ...{ untagged: [], uncalculated: [], links: 0 },
+  ...{ untagged: [], uncalculated: [], targets: { links: 0, buttons: 0, bookmarks: 0 } },
   ...{ hasFiles: false, isSigned: false },
 });
 
@@ -115,7 +116,7 @@ export function copyPages(
 
   // From before, because a document can also get its own pages once more
   const labels = list.numbers.with(source.list.numbers, places, at, options.continuePageLabels);
-  const { uncalculated, links, hasFiles, ...added } = copyAll(
+  const { uncalculated, targets, hasFiles, ...added } = copyAll(
     source,
     target,
     context.copierFrom(source.context),
@@ -127,7 +128,8 @@ export function copyPages(
 
   list.numbers.write(labels);
   lost.uncalculated.push(...uncalculated);
-  lost.links += links;
+  lost.targets.links += targets.links;
+  lost.targets.buttons += targets.buttons;
   lost.hasFiles ||= hasFiles;
   lost.isSigned ||= source.isSigned;
 
@@ -144,7 +146,7 @@ export function copyPages(
 }
 
 export function warnOfLost(pdf: PdfDocument, lost: Lost): void {
-  const { untagged, uncalculated, links, hasFiles, isSigned } = lost;
+  const { untagged, uncalculated, targets, hasFiles, isSigned } = lost;
 
   if (untagged.length > 0) {
     const [have, them] = untagged.length === 1 ? ["has", "it"] : ["have", "them"];
@@ -173,17 +175,7 @@ export function warnOfLost(pdf: PdfDocument, lost: Lost): void {
     );
   }
 
-  if (links > 0) {
-    const [lead, them] = links === 1 ? ["link leads", "it"] : ["links lead", "them"];
-
-    pdf.context.warn(
-      new PdfError(
-        "invalid-use",
-        `${links} ${lead} to pages that did not come along, so that nothing happens with a click on ${them}`,
-      ),
-      ["links without a page"],
-    );
-  }
+  warnOfLostTargets(pdf.context, targets, "did not come along");
 
   if (hasFiles) {
     const message =
@@ -247,7 +239,7 @@ function copyAll(
   target: PdfDocument,
   copier: ObjectCopier,
   options: AddPagesFromOptions & { places: readonly number[]; at: number; names: NamesForCopies },
-): AddedPages & Pick<Lost, "uncalculated" | "links" | "hasFiles"> {
+): AddedPages & Pick<Lost, "uncalculated" | "targets" | "hasFiles"> {
   const { places: numbers, at, names } = options;
   const { context, list } = target;
   const form = formOf(context);
@@ -333,24 +325,13 @@ function copyAll(
 
   return {
     ...{ pages, renamedAttachments, renamedFields, uncalculated },
-    links: isComplete ? 0 : countLostLinks(copiedPages),
+    targets: countLostTargets(isComplete ? [] : copiedPages.keys(), dict => {
+      const page = pageLedTo(dict, source.catalog, source.list);
+
+      return page !== undefined && !copiedPages.has(page) && urlOf(dict) === undefined;
+    }),
     hasFiles: !isComplete && getAttachments(source).length > 0,
   };
-}
-
-/** How many links on the pages lead to others that were not copied. */
-function countLostLinks(copied: ReadonlyMap<PdfPage, PdfPage>): number {
-  let count = 0;
-
-  for (const page of copied.keys()) {
-    for (const { target } of annotationsWhere(page, dict => dict.name("Subtype") === "Link")) {
-      if (target?.page && !copied.has(target.page)) {
-        count++;
-      }
-    }
-  }
-
-  return count;
 }
 
 function copyPage(page: PdfPage, dict: PdfDict, copier: ObjectCopier): void {

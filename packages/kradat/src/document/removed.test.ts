@@ -23,6 +23,7 @@ import { drawRectangle } from "../graphics/draw-shapes";
 import { drawText } from "../graphics/draw-text";
 import { createStamp } from "../graphics/stamp";
 import type { PdfError } from "../syntax/errors";
+import { PdfDict, PdfName } from "../syntax/values";
 import { extractText } from "../text/extract-text";
 import {
   addBookmark,
@@ -435,5 +436,67 @@ describe("a change to what was removed", () => {
         );
       }
     }
+  });
+});
+
+// Viewers do nothing with a click on them, and nobody heard that. `extractPages()` always told it for links
+describe("what leads to a page that was removed", () => {
+  it("is told when the document is saved, because it can still change until then", () => {
+    const pdf = createPdf();
+    const [first, second, third] = [1, 2, 3].map(() => addPage(pdf));
+
+    addLink(first, { area: AREA, target: { page: second } });
+    addLink(first, { area: AREA, target: { page: third } });
+    addLink(first, { area: AREA, target: { url: "https://example.com" } });
+    addLink(second, { area: AREA, target: { page: second } });
+    addButton(
+      pdf,
+      { name: "button", page: first, ...AREA },
+      { text: "Go", action: { page: second } },
+    );
+    addBookmark(addBookmark(pdf, "One", { target: { page: first } }), "Two", {
+      target: { page: second },
+    });
+
+    const file = savePdf(pdf);
+
+    expect(warnings).toEqual([]);
+    removePage(pdf, second);
+    expect(warnings).toEqual([]);
+
+    for (const incremental of [false, true]) {
+      // By its name, as many programs write it
+      const again = loadPdf(file);
+      const [link] = getAnnotations(again.pages[0]);
+
+      again.catalog.set("Dests", new PdfDict({ two: link.dict.raw("Dest") }));
+      link.dict.set("Dest", PdfName.of("two"));
+      removePage(again, again.pages[1]);
+      savePdf(again, { incremental });
+    }
+
+    savePdf(pdf);
+    expect(warnings).toEqual(
+      Array(3).fill(
+        "kradat: 1 link, 1 button and 1 bookmark lead to pages that were removed, so that nothing happens with a click on them",
+      ),
+    );
+  });
+
+  it("is not told if it leads to somewhere else by then, or led to nowhere before", () => {
+    const pdf = createPdf();
+    const [first, second] = [addPage(pdf), addPage(pdf)];
+    const link = addLink(first, { area: AREA, target: { page: second } });
+    const bookmark = addBookmark(pdf, "Two", { target: { page: second } });
+
+    addLink(first, { area: AREA, target: { page: second } }).dict.set(
+      "Dest",
+      PdfName.of("nowhere"),
+    );
+    removePage(pdf, second);
+    updateAnnotation(link, { target: { page: first } });
+    updateBookmark(bookmark, { target: null });
+    savePdf(pdf);
+    expect(warnings).toEqual([]);
   });
 });

@@ -3,6 +3,7 @@ import { PdfError, reportValue } from "../syntax/errors";
 import { needKind, optionsOf } from "../syntax/options";
 import { PdfDict, PdfName } from "../syntax/values";
 import type { PdfDocument } from "./document";
+import { tellRemovedTargets } from "./lost-targets";
 import { moveTags } from "./order-tags";
 import { isRotation, PdfPage, type Rotation } from "./page";
 import { checkIndex } from "./page-list";
@@ -61,8 +62,9 @@ export function addPage(pdf: PdfDocument, options: AddPageOptions = {}): PdfPage
 }
 
 /**
- * Remove a page. What only this page used is left out when the document is saved. Nothing happens if the
- * page is not in the document anymore.
+ * Remove a page. What only this page used is left out when the document is saved. Links, buttons and bookmarks that
+ * lead to it stay, and do nothing: `savePdf()` gives a warning for them. Nothing happens if the page is not in the
+ * document anymore.
  *
  * @param page One of this document, such as `pdf.pages[0]`
  */
@@ -92,6 +94,8 @@ export function removePage(pdf: PdfDocument, page: PdfPage): void {
   if (isLast) {
     objects.remove(ref);
     tags?.removed();
+    pdf.removedPages.add(ref);
+    pdf.tellRemovedTargets = tellRemovedTargets;
   }
 }
 
