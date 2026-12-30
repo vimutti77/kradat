@@ -1,6 +1,6 @@
 /** What all functions that draw have in common. */
 
-import { PdfError, wordOf } from "../syntax/errors";
+import { PdfError, reportValue, wordOf } from "../syntax/errors";
 import { PdfDict, PdfName, type PdfRef, PdfStream } from "../syntax/values";
 import type { Canvas, Clip, DrawingTarget, DrawOptions, Extent, Group, PlacedLink } from "./canvas";
 import {
@@ -136,6 +136,22 @@ export function measure<T extends Canvas>(
   return extent;
 }
 
+/**
+ * Call what draws on something for a caller. TypeScript allows an `async` function there, but what it draws after its
+ * first `await` would come too late: outside of the group, on the page itself.
+ */
+export function runDraw<T extends Canvas>(canvas: T, draw: (canvas: T) => void): void {
+  const result: unknown = draw(canvas);
+
+  if (typeof Object(result).then === "function") {
+    reportValue(
+      canvas.context,
+      "What draws cannot be async: load everything first, and then draw",
+      ". What it draws after waiting is not in its place",
+    );
+  }
+}
+
 /** Draw in a cell, so that everything knows how wide it is. */
 export function drawInside<T extends Canvas>(
   canvas: T,
@@ -149,7 +165,7 @@ export function drawInside<T extends Canvas>(
   }
 
   try {
-    draw(canvas);
+    runDraw(canvas, draw);
   } finally {
     canvas.group = group;
   }
@@ -179,7 +195,7 @@ export function drawNowhere<T extends Canvas>(
   canvas.group = { ...decoration(newTarget(), Matrix.identity, undefined), extent };
 
   try {
-    draw(canvas);
+    runDraw(canvas, draw);
   } finally {
     canvas.group = above;
   }

@@ -8,7 +8,7 @@ import type { PdfTag } from "../graphics/tags";
 import { opacityOf } from "../graphics/values";
 import { PdfError } from "../syntax/errors";
 import { type DictEntries, PdfDict, PdfName, PdfString } from "../syntax/values";
-import type { Quad } from "../text/page-text";
+import type { Area, Quad } from "../text/page-text";
 import type { PdfAnnotation } from "./annotation";
 import { newAppearance, PRINT } from "./appearance";
 
@@ -132,6 +132,15 @@ export const quadPoints = (page: PdfPage, quads: readonly Quad[]): number[] =>
   quads.flatMap(([topLeft, topRight, bottomRight, bottomLeft]) =>
     numbersOf(page, [topLeft, topRight, bottomLeft, bottomRight]),
   );
+
+/** Make sure that an area is not from another page, such as what `findText()` has found there. */
+export function checkArea(page: PdfPage, area: Area): void {
+  const { page: own = page }: { page?: PdfPage } = Object(area);
+
+  if (own !== page) {
+    throw new PdfError("foreign-object", "The area is on another page");
+  }
+}
 
 /** Gives the box again if it is one that a file can have. */
 function checkPlace(box: Box): Box | PdfError {

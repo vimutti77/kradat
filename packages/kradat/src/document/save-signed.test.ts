@@ -187,6 +187,7 @@ describe("saveSigned", () => {
     const { file } = await sign(pdf, { field: "seller" });
     const signed = loadPdf(file);
 
+    expect(field.isSigned).toBe(true);
     expect(field.signature).toBeInstanceOf(PdfDict);
     expect(getFields(signed).map(({ name }) => name)).toEqual(["buyer", "seller"]);
     expect(getSignatureField(signed, "buyer").places[0].box.width).toBe(80);

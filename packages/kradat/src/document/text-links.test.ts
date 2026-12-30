@@ -53,7 +53,7 @@ describe("Links in text", () => {
     const [first] = getAnnotations(page);
 
     expect(boxesOn(page)).toEqual([[30, 20, 15, 10]]);
-    expect((first as PdfLink).url).toBe(link.url);
+    expect(first.url).toBe(link.url);
     expect(extractTextIn(extractText(page), first.box)).toBe("abc");
   });
 
@@ -66,7 +66,7 @@ describe("Links in text", () => {
     const [first] = getAnnotations(loadPdf(savePdf(pdf)).pages[0]);
 
     expect(rounded(first.box)).toEqual([10, 20, 15, 10]);
-    expect((first as PdfLink).destination?.page.width).toBe(other.width);
+    expect(first.destination?.page.width).toBe(other.width);
   });
 
   it("have an area for each line, without what is between them", () => {

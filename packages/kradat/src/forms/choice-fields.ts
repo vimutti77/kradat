@@ -80,7 +80,8 @@ export class PdfDropdown extends ChoiceField {
   set value(text: string | undefined) {
     const option = text === undefined ? undefined : this.find(text);
 
-    if (text !== undefined && !option && !this.editable) {
+    // Files can have a value that is none of the options. It can be written back
+    if (text !== undefined && !option && !this.editable && text !== this.value) {
       throw this.unknown(text);
     }
 
@@ -134,14 +135,16 @@ export class PdfListBox extends ChoiceField {
       throw new PdfError("invalid-use", `The field "${this.name}" can have only one option`);
     }
 
+    const before = this.chosen;
     const chosen = texts.map(text => {
       const option = this.find(text);
 
-      if (!option) {
+      // As in a dropdown
+      if (!option && !before.includes(text)) {
         throw this.unknown(text);
       }
 
-      return option.value;
+      return option?.value ?? text;
     });
     const values = chosen.map(text => PdfString.ofText(text));
 

@@ -18,6 +18,7 @@ import {
   addComment,
   type AnnotationOptions,
   assign,
+  checkArea,
   commentEntries,
   quadPoints,
 } from "./add-annotation";
@@ -96,6 +97,8 @@ export function addMarkup(
   options: AddMarkupOptions = {},
 ): PdfTextMarkup {
   options = optionsOf(options, page.context);
+
+  checkArea(page, area);
 
   const { context } = page;
   const style = markupStyleOf(options.style, context);

@@ -212,6 +212,41 @@ describe("adding annotations", () => {
     expect(place.url).toBe("https://example.org/");
   });
 
+  // Only what addLink() gives had them, and a note got an address that no viewer opens
+  it("says where the links of a page lead to, and changes only links", () => {
+    const told: string[] = [];
+    const page = addPage(createPdf({ onError: ({ message }) => told.push(message) }));
+    const area = { x: 0, y: 0, width: 5, height: 5 };
+
+    addLink(page, { area, target: { url: "https://old.example" } });
+    addLink(page, { area, target: { page, y: 40 } });
+    addNote(page, { x: 1, y: 1, contents: "Hi" });
+    getAnnotations(page).forEach(item => setLinkTarget(item, { url: "https://example.com" }));
+    expect(told).toEqual(["Only a link can lead to somewhere, not a Text"]);
+    expect(getAnnotations(page).map(({ url, destination }) => url ?? destination)).toEqual([
+      ...["https://example.com", "https://example.com", undefined],
+    ]);
+    expect(getAnnotations(page)[2].dict.has("A")).toBe(false);
+  });
+
+  // They came to the same place of the wrong page
+  it("does not mark or link what was found on another page", () => {
+    const pdf = createPdf();
+    const [page, other] = [addPage(pdf), addPage(pdf)];
+
+    drawText(page, { text: "word", x: 10, y: 10 });
+
+    const [match] = findText(pdf, "word");
+    const target = { url: "https://example.com" };
+
+    expect(() => addMarkup(other, match)).toThrow("The area is on another page");
+    expect(() => addLink(other, { area: match, target })).toThrow("The area is on another page");
+    expect(getAnnotations(other)).toEqual([]);
+    addMarkup(other, { quads: match.quads });
+    addMarkup(page, match);
+    expect([page, other].map(({ dict }) => dict.array("Annots")?.length)).toEqual([1, 1]);
+  });
+
   it("writes web addresses in ASCII", () => {
     const page = newPage();
     const area = { x: 0, y: 0, width: 5, height: 5 };

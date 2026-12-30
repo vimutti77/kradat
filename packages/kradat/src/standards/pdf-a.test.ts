@@ -648,6 +648,15 @@ describe("PDF/A", () => {
         "Metadata",
         pdf.objects.add(metadata("<pdfx:A><rdf:Bag><rdf:li>1</rdf:li></rdf:Bag></pdfx:A>")),
       );
+      expect(problemsOf(pdf)).toEqual([]);
+      expect(textOf(decodeStream(pdf.catalog.stream("Metadata")!).data)).toContain(
+        "<pdfaProperty:valueType>bag Text</pdfaProperty:valueType>",
+      );
+
+      pdf.catalog.set(
+        "Metadata",
+        pdf.objects.add(metadata('<pdfx:A rdf:parseType="Resource"><pdfx:B>1</pdfx:B></pdfx:A>')),
+      );
       expect(problemsOf(pdf)).toEqual([
         "- The document: its metadata has pdfx:A, and does not say what that is",
       ]);

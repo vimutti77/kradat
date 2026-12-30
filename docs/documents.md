@@ -430,7 +430,8 @@ can be different from what you expect, such as a shadow in an SVG file that Krad
 drawings on a page that was removed, which only [`drawPage()`](drawing.md#watermarks-logos-and-other-stamps) can still show.
 These are warnings while you develop as well, and never go to `onError`. Without `onWarning`, all warnings go to the console.
 
-`createPdf()`, `mergePdfs()` and `extractPages()` have the same options.
+`createPdf()`, `mergePdfs()` and `extractPages()` have the same options. What `extractPages()` gives goes on with those of the
+document that the pages come from, if you do not say something else.
 
 Many values come from data, such as the color of a customer, or a photo that someone uploaded. This is what takes the place
 of one that cannot be:

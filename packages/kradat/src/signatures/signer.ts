@@ -19,7 +19,7 @@ export interface Signer {
    * Sign bytes. They are not a hash yet, so take one first if the service or the device wants that.
    * For ECDSA, both usual formats of a signature are fine.
    */
-  sign(data: Uint8Array<ArrayBuffer>): Promise<Uint8Array>;
+  sign(data: Uint8Array<ArrayBuffer>): Promise<Uint8Array | ArrayBuffer>;
 }
 
 /** A key, and the certificate that says whose it is. */

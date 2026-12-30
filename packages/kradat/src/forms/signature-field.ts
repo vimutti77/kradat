@@ -6,7 +6,7 @@ import { PdfField } from "./field";
 export class PdfSignatureField extends PdfField {
   readonly type = "signature";
 
-  /** Signatures are more than a value, see `signature`. */
+  /** Signatures are more than a value, see `isSigned` and `checkSignatures()`. */
   get value(): undefined {
     return undefined;
   }
@@ -15,7 +15,12 @@ export class PdfSignatureField extends PdfField {
     throw new PdfError("invalid-use", `The field "${this.name}" can only be signed`);
   }
 
-  /** The dictionary of the signature (12.8.1), or undefined if nobody has signed. */
+  /** Whether somebody has signed in it. `checkSignatures()` says who, and if the signature is good. */
+  get isSigned(): boolean {
+    return this.signature !== undefined;
+  }
+
+  /** @internal The dictionary of the signature (12.8.1), or undefined if nobody has signed. */
   get signature(): PdfDict | undefined {
     const value = this.entry("V");
 

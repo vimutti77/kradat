@@ -14,6 +14,7 @@ import {
   leaveOut,
   LEFT_OUT,
   newTarget,
+  runDraw,
   setState,
   tagFor,
 } from "./paint";
@@ -125,14 +126,14 @@ function drawAs<T extends Canvas>(
   };
 
   try {
-    draw(canvas);
+    runDraw(canvas, draw);
 
     if (isMixed) {
       const shown = mask && newTarget();
 
       if (shown) {
         canvas.group = decoration(shown, inner, above?.area);
-        mask(canvas);
+        runDraw(canvas, mask);
       }
 
       setState(canvas, target, {

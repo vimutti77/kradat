@@ -9,6 +9,7 @@ import { getAnnotations } from "../annotations/annotation";
 import type { Destination } from "../annotations/destination";
 import { drawGroup } from "../graphics/draw-group";
 import { drawText } from "../graphics/draw-text";
+import { createStamp } from "../graphics/stamp";
 import { deref, PdfDict, PdfName, type PdfRef, PdfString } from "../syntax/values";
 import { addPagesFrom } from "./add-pages-from";
 import { addAttachment, getAttachment, getAttachments, removeAttachment } from "./attachments";
@@ -25,6 +26,7 @@ import { drawPage } from "./draw-page";
 import { addLayer, getLayer, getLayers } from "./layers";
 import { loadPdf } from "./load";
 import { mergePdfs } from "./merge";
+import { pageContent } from "./page-content";
 import { addPage } from "./pages";
 import { savePdf } from "./save";
 
@@ -260,6 +262,45 @@ const titles = (list: readonly PdfBookmark[]): string =>
     .join(" ");
 
 describe("bookmarks", () => {
+  // It led to the page, and setBookmarkTarget() to the web address. Without its page, a place was nothing at all
+  it("lead to one thing, and say what is none", () => {
+    const told: string[] = [];
+    const pdf = withPages(2, { onError: ({ message }) => told.push(message) });
+    const [page] = pdf.pages;
+    const url = "https://example.com";
+    const BOTH = "Nothing can lead to a web address and to a page at the same time";
+    const NONE = "Not a place to lead to: it has to be like";
+    const wrong: Array<[options: object, message: string]> = [
+      [{ url, page }, BOTH],
+      [{ y: 20, zoom: 2 }, NONE],
+      [page, NONE],
+    ];
+
+    for (const [options, message] of wrong) {
+      told.length = 0;
+
+      const bookmark = addBookmark(pdf, "One", options);
+
+      expect(told).toHaveLength(1);
+      expect(told[0]).toContain(message);
+      expect([bookmark.destination, bookmark.url]).toEqual([undefined, undefined]);
+    }
+
+    told.length = 0;
+
+    const both = { url, page } as Destination;
+
+    setBookmarkTarget(addBookmark(pdf, "Two"), both);
+    expect(told).toEqual([BOTH]);
+
+    // Only undefined says that something is not given
+    told.length = 0;
+    expect(addBookmark(pdf, "Three", { page, url: undefined }).destination?.page).toBe(page);
+    expect(addBookmark(pdf, "Four", { page: undefined, url }).url).toBe(url);
+    expect(addBookmark(pdf, "Five", { bold: true }).destination).toBeUndefined();
+    expect(told).toEqual([]);
+  });
+
   it("cannot lead to pages of other documents", () => {
     const pdf = createPdf();
     const page = addPage(pdf);
@@ -620,6 +661,36 @@ describe("bookmarks", () => {
 });
 
 describe("layers", () => {
+  // Pages and stamps have a `ref` as well. Viewers ignore it there, so everyone saw what was to be hidden
+  it("are only what is one", () => {
+    const told: string[] = [];
+    const pdf = withPages(1, { onError: ({ message }) => told.push(message) });
+    const [page] = pdf.pages;
+    const layer = addLayer(pdf, "Notes");
+    // A rule: only if the other layer cannot be seen
+    const rule = pdf.objects.add(
+      new PdfDict({ Type: PdfName.of("OCMD"), OCGs: [layer.ref], P: PdfName.of("AllOff") }),
+    );
+    const draw = (given: unknown, text: string): void =>
+      drawGroup(page, { layer: given as { ref: PdfRef } }, () =>
+        drawText(page, { text, x: 10, y: 10 }),
+      );
+
+    [page, createStamp(pdf, pageSize), "Notes", {}].forEach(given => draw(given, "hidden"));
+    expect(told).toHaveLength(4);
+    expect(new Set(told)).toEqual(
+      new Set(["Not a layer: it has to be what addLayer() or getLayer() gives"]),
+    );
+    draw(layer, "one");
+    draw({ ref: rule }, "two");
+    expect(told).toHaveLength(4);
+
+    const content = textOf(pageContent(reload(pdf).pages[0].dict));
+
+    expect(content).not.toContain("hidden");
+    expect(content.split("BDC")).toHaveLength(3);
+  });
+
   // Each call made new ones, although fields and comments were always the same
   it("are the same objects each time", () => {
     const pdf = withPages(1);

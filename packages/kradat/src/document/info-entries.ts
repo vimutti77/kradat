@@ -1,7 +1,7 @@
 import { PdfError, reportValue, whatIs } from "../syntax/errors";
 import { needKind } from "../syntax/options";
 import type { PdfDocument } from "./document";
-import { isKnownPrefix, type PropertySet } from "./xmp";
+import { isKnownPrefix, type PropertySet, type XmpValue } from "./xmp";
 
 /** What the names of elements can be (https://www.w3.org/TR/xml-names/), without rare characters */
 const XML_NAME = /^[\p{L}_][\p{L}\p{N}._-]*$/u;
@@ -39,12 +39,17 @@ export function setInfoEntry(pdf: PdfDocument, entry: InfoEntry): void {
 
 /**
  * Get the properties that a standard has for its files, by its namespace. For example, those of
- * Factur-X say what kind of invoice is attached.
+ * Factur-X say what kind of invoice is attached. What has a text for each language gives that of the default one.
+ * Properties that are more than texts, such as the history of a file, are left out, with a warning.
  *
  * @param namespace Such as `urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#`
  */
-export const getXmpProperties = (pdf: PdfDocument, namespace: string): Record<string, string> =>
-  pdf.info.xmp?.getAll(namespace) ?? {};
+export const getXmpProperties = (pdf: PdfDocument, namespace: string): Record<string, XmpValue> =>
+  pdf.info.xmp?.getAll(namespace, name => {
+    const message = `The property "${name}" of the metadata is more than a text or a list of texts`;
+
+    pdf.context.warn(new PdfError("unsupported", message), [message], ". It is left out");
+  }) ?? {};
 
 /** Set some of the properties of a standard. Others that it has stay as they are. */
 export function setXmpProperties(pdf: PdfDocument, properties: PropertySet): void {
@@ -54,7 +59,12 @@ export function setXmpProperties(pdf: PdfDocument, properties: PropertySet): voi
   needKind(prefix, "text", "prefix of properties");
   needKind(description, "text", "description of properties");
   needKind(values, "object", "values of properties");
-  Object.entries(values).forEach(([name, value]) => needKind(value, "text", `value of "${name}"`));
+
+  for (const [name, value] of Object.entries(values)) {
+    const texts: readonly unknown[] = Array.isArray(value) ? value : [value];
+
+    texts.forEach(text => needKind(text, "text", `value of "${name}"`));
+  }
 
   const wrong = [prefix, ...Object.keys(values)].find(name => !XML_NAME.test(name));
 

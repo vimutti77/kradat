@@ -41,6 +41,9 @@ export interface XmpProperty {
   namespace?: string;
 }
 
+/** What a property says: a text, or a list of them, such as all authors of a document. */
+export type XmpValue = string | readonly string[];
+
 /** Properties that are not a part of XMP, but of a standard such as Factur-X. */
 export interface PropertySet {
   /** What tells them apart from others, such as `urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#` */
@@ -49,8 +52,8 @@ export interface PropertySet {
   prefix: string;
   /** What they are for. PDF/A asks for it */
   description: string;
-  /** The properties by their names, such as `{ DocumentType: "INVOICE" }` */
-  values: Readonly<Record<string, string>>;
+  /** The properties by their names, such as `{ DocumentType: "INVOICE" }`. Each is a text, or a list of texts */
+  values: Readonly<Record<string, XmpValue>>;
 }
 
 /** The namespaces that are declared on an element, by prefix */
@@ -82,6 +85,41 @@ function isNamed(name: string, scope: Scope, wanted: string, namespace?: string)
     local === wantedLocal &&
     (scope.get(prefix) ?? NAMESPACES[prefix]) === (namespace ?? namespaceOf(wantedPrefix))
   );
+}
+
+/** What a property says. Both are undefined if it is more than texts */
+interface Content {
+  /** What PDF/A calls it (ISO 19005-3, 6.6.2.3.3) */
+  type?: "Text" | "seq Text" | "bag Text" | "Lang Alt";
+  value?: XmpValue;
+}
+
+/** What an element says: a text, or a list, or a text in several languages. */
+function contentOf(property: XmlElement, scope: Scope): Content {
+  const [list, ...others] = elementsIn(property);
+
+  if (!list) {
+    return { type: "Text", value: textOf(property).trim() };
+  }
+
+  const inner = scopeOf(list, scope);
+  const kind = (["Alt", "Seq", "Bag"] as const).find(name =>
+    isNamed(list.name, inner, `rdf:${name}`),
+  );
+  const items = elementsIn(list);
+
+  if (!kind || others.length > 0 || items.some(item => elementsIn(item).length > 0)) {
+    return {};
+  }
+
+  if (kind === "Alt") {
+    // The default language, if there are several
+    const main = items.find(item => item.attributes.get("xml:lang") === "x-default") ?? items[0];
+
+    return { type: "Lang Alt", value: main ? textOf(main) : "" };
+  }
+
+  return { type: kind === "Seq" ? "seq Text" : "bag Text", value: items.map(textOf) };
 }
 
 interface Description {
@@ -192,24 +230,54 @@ export class Xmp {
     }
   }
 
-  /** All properties of a namespace. */
-  getAll(namespace: string): Record<string, string> {
-    const found: Record<string, string> = {};
+  /**
+   * All properties of a namespace.
+   *
+   * @param leaveOut Hears of those that are more than texts, such as the history of a file
+   */
+  getAll(namespace: string, leaveOut?: (name: string) => void): Record<string, XmpValue> {
+    const found: Record<string, XmpValue> = {};
+
+    for (const [name, { value }] of this.contentsIn(namespace)) {
+      if (value === undefined) {
+        leaveOut?.(name);
+      } else {
+        found[name] = value;
+      }
+    }
+
+    return found;
+  }
+
+  /** What the properties of a namespace say, by their names. The first one counts if there are several */
+  private contentsIn(namespace: string): Map<string, Content> {
+    const found = new Map<string, Content>();
+    const add = (name: string, content: Content) => {
+      const [, local] = name.split(":");
+
+      if (local && !found.has(local)) {
+        found.set(local, content);
+      }
+    };
 
     for (const { node, scope } of this.descriptions()) {
-      const names = [
-        ...node.attributes.keys(),
-        ...elementsIn(node)
-          .filter(child => scopeOf(child, scope).get(child.name.split(":")[0]) === namespace)
-          .map(({ name }) => name),
-      ];
+      const isOwn = (name: string, inner: Scope) => {
+        const [prefix] = name.split(":");
 
-      for (const name of names) {
-        const [prefix, local] = name.split(":");
-        const values = this.get({ name: `${prefix}:${local}`, kind: "Seq", namespace });
+        return (inner.get(prefix) ?? NAMESPACES[prefix]) === namespace;
+      };
 
-        if (values && local) {
-          found[local] = values.join(", ");
+      for (const [name, value] of node.attributes) {
+        if (isOwn(name, scope)) {
+          add(name, { type: "Text", value });
+        }
+      }
+
+      for (const child of elementsIn(node)) {
+        const inner = scopeOf(child, scope);
+
+        if (isOwn(child.name, inner)) {
+          add(child.name, contentOf(child, inner));
         }
       }
     }
@@ -223,7 +291,7 @@ export class Xmp {
    * @param kept Names of those that stay
    */
   removeAll(namespace: string, kept: readonly string[] = []): void {
-    const names = Object.keys(this.getAll(namespace)).filter(name => !kept.includes(name));
+    const names = [...this.contentsIn(namespace).keys()].filter(name => !kept.includes(name));
 
     if (names.length > 0 && kept.length === 0) {
       const list = this.schemas();
@@ -240,8 +308,24 @@ export class Xmp {
 
   /** Set some properties of a namespace, and say in the file what they are. */
   setAll({ namespace, prefix, description, values }: PropertySet): void {
+    const before = this.contentsIn(namespace);
+
     for (const [name, value] of Object.entries(values)) {
-      this.set({ name: `${prefix}:${name}`, kind: "text", namespace }, [value]);
+      const known = before.get(name);
+
+      // Those in other languages say the same, so they stay as long as this one does
+      if (known?.type === "Lang Alt" && known.value === value) {
+        continue;
+      }
+
+      this.set(
+        {
+          name: `${prefix}:${name}`,
+          kind: typeof value === "string" ? "text" : known?.type === "bag Text" ? "Bag" : "Seq",
+          namespace,
+        },
+        typeof value === "string" ? [value] : [...value],
+      );
     }
 
     this.describe(namespace, prefix, description);
@@ -250,7 +334,7 @@ export class Xmp {
   /**
    * Say what the properties are that programs have added, if the file does not do that.
    *
-   * @returns Those that are more than a text, which cannot be said in a few words
+   * @returns Those that are more than texts, which cannot be said in a few words
    */
   describeOthers(): string[] {
     const others = new Map<string, string>();
@@ -262,7 +346,7 @@ export class Xmp {
         ...elementsIn(node).map(child => ({
           name: child.name,
           inner: scopeOf(child, scope),
-          isText: elementsIn(child).length === 0,
+          isText: contentOf(child, scopeOf(child, scope)).type !== undefined,
         })),
       ];
 
@@ -311,10 +395,10 @@ export class Xmp {
         element(
           "rdf:Seq",
           {},
-          Object.keys(this.getAll(namespace)).map(name =>
+          [...this.contentsIn(namespace)].map(([name, { type = "Text" }]) =>
             resource("pdfaProperty", {
               name: [name],
-              valueType: ["Text"],
+              valueType: [type],
               category: ["external"],
               description: [name],
             }),

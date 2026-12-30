@@ -69,7 +69,7 @@ export {
   setInfoEntry,
   setXmpProperties,
 } from "./document/info-entries";
-export type { PropertySet } from "./document/xmp";
+export type { PropertySet, XmpValue } from "./document/xmp";
 export { flattenLayers, type FlattenLayersOptions } from "./document/flatten-layers";
 export {
   addLayer,

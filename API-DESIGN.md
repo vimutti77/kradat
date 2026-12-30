@@ -40,6 +40,8 @@ Take the first that fits:
   `pdf.info.title` and `pdf.language` are no options of `setTargetStandards()`.
 - Nobody has to remember to call a function last. What can only be known when everything is drawn is set at any time, and
   `savePdf()` does it, as for `setTargetStandards()`. What was reached is a property, such as `pdf.standards`.
+- A document that is made of another one, as by `extractPages()`, goes on with its `plugins`, `onError` and the like, unless
+  the options say something else.
 - Nothing that callers get has a `then`: `await` takes it for a promise that never ends. So it is `matrix.andThen(next)`. The
   linter finds it.
 - Nothing is global: no `extend()`, and importing something changes nothing.
@@ -76,7 +78,10 @@ option of `drawText()`, which does not. `structure.test.ts` checks all of this.
 - An option that exists elsewhere has the same name, the same kind of value and the same default. One that does something
   is a verb and a noun: `splitRows`, `repeatFoot`, `mergeFields`.
 - Every function that takes bytes takes `Uint8Array | ArrayBuffer`. What is neither, such as the name of a file or a
-  `Promise`, is an error that says so. `given-files.test.ts` tries all of them.
+  `Promise`, is an error that says so. `given-files.test.ts` tries all of them. What callers write themselves can give both
+  as well, such as `sign()` of a `Signer`.
+- What callers draw with, as in `drawGroup(page, options, draw)`, cannot be `async`: it would draw later, and outside of the group.
+  `runDraw()` calls all of them, and tells it.
 
 ## Reading and writing
 
@@ -84,7 +89,11 @@ option of `drawText()`, which does not. `structure.test.ts` checks all of this.
   it is read.
 - What can be read can be less than what was written, but not something else: `options` are objects with a `value` for all
   fields that have them. Where a field is, is only in its `places`, because a value can be at several of them, or on no page.
-- What was read can be written back, and that changes nothing. The other way round is no promise: an empty text field
+- Several texts are a list, and never one text with commas between them: nobody can take that apart again.
+- What Kradat has no function for is in `dict`, and no other property gives an object of the PDF file. Otherwise, there could
+  never be something better in its place. So it is `field.isSigned`, and the object is `field.dict.dict("V")`.
+- What was read can be written back, and that changes nothing. So a value that is none of the `options` of a field stays, if the
+  field has it already. The other way round is no promise: an empty text field
   gives `""`, also if it was set to `undefined`.
 - What is in the document is the same object each time that it is read, and the one that `add…` gave. So
   `getLayers(pdf).includes(layer)` says whether it is still there.
@@ -113,6 +122,7 @@ option of `drawText()`, which does not. `structure.test.ts` checks all of this.
   as `link: ""`. Where the type has `null`, as for cells of tables, it is what the type says.
 - A number outside of a range with two ends, such as 0 to 1, becomes the nearest one. All other wrong numbers are as if
   they were not given. Both are told.
+- If two values exclude each other, such as the `url` and the `page` of a bookmark, none of them counts, and that is told.
 - If a function needs the value, there is nothing to go on without. A place that is no number is left out, a text or a
   list that is none is empty, and all of that is told. For everything else, it is a `PdfError`.
 - A property that is set to a wrong value stays as it was. That is told too.

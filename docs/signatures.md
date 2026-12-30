@@ -383,7 +383,7 @@ const bytes = await k.sign(pdf, {
 });
 ```
 
-Kradat checks that the signature fits the certificate. If the service has used another key, or has signed
+The signature can be a `Uint8Array` or an `ArrayBuffer`. Kradat checks that it fits the certificate. If the service has used another key, or has signed
 something else, you get an error, and not a file that nobody accepts.
 
 ## Good to know

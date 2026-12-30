@@ -1,5 +1,6 @@
 /** What takes the place of values that cannot be. They often come from data, so production goes on. */
 
+import type { Destination } from "../annotations/destination";
 import type { LinkTarget } from "../annotations/target";
 import { type Reporter, reportValue, whatIs, wordOf, type Words } from "../syntax/errors";
 import { needKind, optionsOf } from "../syntax/options";
@@ -205,13 +206,25 @@ export function targetOf(
   reporter: Reporter,
   outcome = ". It is as without it",
 ): LinkTarget | undefined {
-  if (isTarget(target)) {
+  // Without TypeScript, it can be anything. An empty address would be a link that does nothing
+  const { url, ...place }: { url?: unknown } & Destination = Object(target);
+  const hasUrl = typeof url === "string" && url !== "";
+  const hasPage = place.page?.ref instanceof PdfRef;
+
+  if (hasUrl && place.page === undefined) {
     return target;
+  }
+
+  if (hasPage && url === undefined) {
+    // The others ask whether there is a `url`, also if it is undefined
+    return "url" in target ? place : target;
   }
 
   reportValue(
     reporter,
-    'Not a place to lead to: it has to be like { url: "https://…" } or { page: pdf.pages[0] }',
+    hasUrl && hasPage
+      ? "Nothing can lead to a web address and to a page at the same time"
+      : 'Not a place to lead to: it has to be like { url: "https://…" } or { page: pdf.pages[0] }',
     outcome,
   );
 
@@ -221,14 +234,6 @@ export function targetOf(
 /** The same for a text, which does not need a link. Only `undefined` says that it has none. */
 export const linkOf = (link: LinkTarget | undefined, reporter: Reporter): LinkTarget | undefined =>
   link === undefined ? undefined : targetOf(link, reporter);
-
-/** Without TypeScript, it can be anything. An empty address would be a link that does nothing */
-const isTarget = (target: LinkTarget): boolean =>
-  !!target &&
-  typeof target === "object" &&
-  ("url" in target
-    ? typeof target.url === "string" && target.url !== ""
-    : target.page?.ref instanceof PdfRef);
 
 /** A date that can be written. `new Date("")` is none. */
 export function dateOf(

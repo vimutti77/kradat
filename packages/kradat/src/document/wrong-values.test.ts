@@ -1001,7 +1001,7 @@ describe("wrong values elsewhere", () => {
     const [bookmark] = getBookmarks(file);
     const place = getButton(file, "b").dict.dict("A")?.array("D");
 
-    expect((link as PdfLink).destination).toEqual({ page: file.pages[0], y: 40 });
+    expect(link.destination).toEqual({ page: file.pages[0], y: 40 });
     expect(bookmark.destination?.y).toBeCloseTo(20);
     expect(bookmark.destination?.height).toBeCloseTo(page.height - 20);
     expect(place?.[3]).toBeCloseTo(page.height);
@@ -1162,6 +1162,26 @@ describe("wrong values elsewhere", () => {
     expect(warnings).toEqual([
       "kradat: The plugin webp cannot read an image: Out of bounds. The image is left out",
     ]);
+  });
+
+  // The rest came later, outside of the group: with another opacity, and without its layer
+  it("say that what draws cannot be async", () => {
+    // The linter finds it where TypeScript does not
+    const wait = ((): unknown => Promise.resolve()) as () => void;
+    const draws: Array<(page: PdfPage) => unknown> = [
+      page => drawGroup(page, {}, wait),
+      page => drawGroup(page, { x: Number.NaN }, wait),
+      page => drawGroup(page, { mask: wait }, () => {}),
+      page => drawRectangle(page, BOX, { fill: { pattern: wait, width: 5, height: 5 } }),
+      page => drawTable(page, { rows: [[{ draw: wait }]], x: 0, y: 0 }),
+    ];
+
+    for (const draw of draws) {
+      const told: string[] = [];
+
+      draw(addPage(createPdf({ onError: ({ message }) => told.push(message) })));
+      expect(told).toContain("What draws cannot be async: load everything first, and then draw");
+    }
   });
 
   it("cut nothing off a group, and not all that is outside of half a path", () => {

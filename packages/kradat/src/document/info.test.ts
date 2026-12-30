@@ -191,6 +191,72 @@ describe("info", () => {
     ).toEqual(["DocumentType", "Version"]);
   });
 
+  // "Doe, Jane" and "Roe" were one text, as if there were three, and two languages were "Hello, Hallo"
+  it("has lists of texts, and the text of the usual language", () => {
+    const warnings: string[] = [];
+    const pdf = createPdf({ onWarning: ({ message }) => warnings.push(message) });
+    const namespace = "urn:own";
+    const own = { namespace, prefix: "own", description: "Own" };
+    const list = (kind: string, ...items: string[]) =>
+      `<rdf:${kind}>${items.join("")}</rdf:${kind}>`;
+    const set = (properties: string): void => {
+      pdf.info.createXmp();
+      pdf.catalog
+        .stream("Metadata")!
+        .setData(
+          new TextEncoder().encode(
+            `<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description xmlns:o="${namespace}" o:Short="1">${properties}</rdf:Description></rdf:RDF>`,
+          ),
+        );
+    };
+    const greetings = list(
+      "Alt",
+      '<rdf:li xml:lang="de">Hallo</rdf:li>',
+      '<rdf:li xml:lang="x-default">Hello</rdf:li>',
+    );
+
+    set(
+      [
+        `<o:Authors>${list("Seq", "<rdf:li>Doe, Jane</rdf:li>", "<rdf:li>Roe</rdf:li>")}</o:Authors>`,
+        `<o:Words>${list("Bag", "<rdf:li>one</rdf:li>")}</o:Words>`,
+        `<o:Greeting>${greetings}</o:Greeting>`,
+        '<o:Size rdf:parseType="Resource"><o:Width>1</o:Width><o:Height>2</o:Height></o:Size>',
+        `<o:History>${list("Seq", '<rdf:li rdf:parseType="Resource"><o:When>1</o:When></rdf:li>')}</o:History>`,
+      ].join(""),
+    );
+
+    const values = getXmpProperties(pdf, namespace);
+
+    expect(values).toEqual({
+      ...{ Short: "1", Authors: ["Doe, Jane", "Roe"], Words: ["one"], Greeting: "Hello" },
+    });
+    expect(warnings).toEqual(
+      ["Size", "History"].map(
+        name => `The property "${name}" of the metadata is more than a text or a list of texts`,
+      ),
+    );
+
+    // What was read can be written back, and that changes nothing
+    setXmpProperties(pdf, { ...own, values });
+    expect(getXmpProperties(reload(pdf), namespace)).toEqual(values);
+
+    const xmp = xmpOf(reload(pdf));
+
+    expect(xmp).toContain("Hallo");
+    expect(xmp).toContain("<o:Width>1</o:Width>");
+    expect([...xmp.matchAll(/pdfaProperty:valueType>([^<]+)</g)].map(([, type]) => type)).toEqual([
+      ...["seq Text", "bag Text", "Lang Alt", "Text", "Text", "Text"],
+    ]);
+
+    setXmpProperties(pdf, { ...own, values: { Greeting: "Bye", Words: [], Authors: ["Me"] } });
+    expect(getXmpProperties(reload(pdf), namespace)).toEqual({
+      ...{ Short: "1", Authors: ["Me"], Words: [], Greeting: "Bye" },
+    });
+    expect(() =>
+      setXmpProperties(pdf, { ...own, values: { A: ["a", 1 as unknown as string] } }),
+    ).toThrow('value of "A" has to be a text');
+  });
+
   // They came to the end each time, so a signed file got new metadata although it says the same
   it("stays in its order if a property is set again", () => {
     const pdf = createPdf();

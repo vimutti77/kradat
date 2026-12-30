@@ -248,8 +248,9 @@ export class PdfRadioGroup extends ToggleField {
   }
 
   set value(value: string | undefined) {
-    if (value === undefined) {
-      this.setState(undefined);
+    // Files can have a value that no button has. It can be written back
+    if (value === undefined || value === this.value) {
+      this.setState(value === undefined ? undefined : this.state);
 
       return;
     }

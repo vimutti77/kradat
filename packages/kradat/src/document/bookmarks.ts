@@ -75,26 +75,15 @@ export function addBookmark(
 
   const level = parent instanceof PdfBookmark ? levelOf(parent) : topOf(parent);
   const { context, dict } = level;
-  const {
-    before,
-    open = true,
-    bold,
-    italic,
-    color,
-    url,
-    page,
-    ...place
-  } = optionsOf(options, context);
+  const { before, open = true, bold, italic, color, ...target } = optionsOf(options, context);
   const { objects } = context;
   const words = textFrom(title, "title of a bookmark", context);
   const item = new PdfDict({ Title: PdfString.ofText(words), Parent: objects.refOf(dict) });
   const bookmark = bookmarkOf(level, item, open);
 
-  // First, so that nothing is left of it if there is an error
-  if (page) {
-    setBookmarkTarget(bookmark, { ...place, page });
-  } else if (url !== undefined) {
-    setBookmarkTarget(bookmark, { url });
+  // First, so that nothing is left of it if there is an error. A place without its page is one
+  if (Object.values(target).some(value => value !== undefined)) {
+    setBookmarkTarget(bookmark, target as LinkTarget);
   }
 
   item.set("F", (bold ? BOLD : 0) | (italic ? ITALIC : 0) || undefined);

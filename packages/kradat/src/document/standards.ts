@@ -8,9 +8,8 @@ import type { ObjectStore } from "../syntax/store";
 import type { PdfDict } from "../syntax/values";
 import type { PdfDocument } from "./document";
 import type { PdfInfo } from "./info";
-import { getXmpProperties } from "./info-entries";
 import type { PageEntry } from "./page-tree";
-import type { PropertySet, XmpProperty } from "./xmp";
+import type { PropertySet, XmpProperty, XmpValue } from "./xmp";
 
 /** The kinds of PDF/A that Kradat can make */
 export type ArchiveStandard =
@@ -39,7 +38,7 @@ export interface CheckedDocument {
   info: PdfInfo;
   pages: readonly PageEntry[];
   /** Read the properties that the metadata has for a namespace */
-  readProperties: (namespace: string) => Record<string, string>;
+  readProperties: (namespace: string) => Record<string, XmpValue>;
   /**
    * Say in the metadata what the properties are that programs have added. Gives those where that
    * cannot be said.
@@ -57,7 +56,7 @@ export function claimedStandards(info: PdfInfo): string[] {
 
   return [
     ...(archive ? [`PDF/A-${archive}${(info.getXmp(LEVEL) ?? "").toLowerCase()}`] : []),
-    ...(access ? [`PDF/UA-${access}`] : []),
+    ...(typeof access === "string" && access ? [`PDF/UA-${access}`] : []),
   ];
 }
 
@@ -93,7 +92,7 @@ function checkStandards(
     ...{ catalog, info },
     objects: context.objects,
     pages: list.tree.entries,
-    readProperties: namespace => getXmpProperties(pdf, namespace),
+    readProperties: namespace => info.xmp?.getAll(namespace) ?? {},
     describeProperties: () => info.describeProperties(),
   };
   const broken: Array<{ standard: PdfStandard; problems: string[] }> = [];

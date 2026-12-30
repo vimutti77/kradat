@@ -1,11 +1,12 @@
 import type { PdfPage } from "../document/page";
 import { boxAround } from "../graphics/matrix";
 import type { PdfTag } from "../graphics/tags";
+import { reportValue } from "../syntax/errors";
 import { optionsOf } from "../syntax/options";
 import { PdfString } from "../syntax/values";
 import { type Area, quadsOf } from "../text/page-text";
-import { addAnnotation, assign, quadPoints } from "./add-annotation";
-import { PdfLink } from "./annotation";
+import { addAnnotation, assign, checkArea, quadPoints } from "./add-annotation";
+import { type PdfAnnotation, PdfLink } from "./annotation";
 import { type LinkTarget, setTarget, urlOf } from "./target";
 
 /** What a link is made of. */
@@ -33,6 +34,9 @@ export function addLink(page: PdfPage, link: LinkOnPage, options: AddLinkOptions
   const { context } = page;
   const { contents, tag } = optionsOf(options, context);
   const { area, target } = link;
+
+  checkArea(page, area);
+
   const quads = quadsOf(area);
 
   return addAnnotation(page, PdfLink, "Link", boxAround(quads.flat()), tag, ({ dict }) => {
@@ -52,8 +56,21 @@ export function addLink(page: PdfPage, link: LinkOnPage, options: AddLinkOptions
 /**
  * Let a link lead to somewhere else.
  *
+ * @param link What `addLink()` has given, or one of `getAnnotations()` with the type `Link`
  * @param target A web address as `{ url }`, or a place in the document, such as `{ page }`
  */
-export function setLinkTarget(link: PdfLink, target: LinkTarget): void {
-  setTarget(link.dict, target, link.page.context);
+export function setLinkTarget(link: PdfAnnotation, target: LinkTarget): void {
+  const { type, dict, page } = link;
+
+  if (type !== "Link") {
+    reportValue(
+      page.context,
+      `Only a link can lead to somewhere, not a ${type}`,
+      ". It stays as it is",
+    );
+
+    return;
+  }
+
+  setTarget(dict, target, page.context);
 }

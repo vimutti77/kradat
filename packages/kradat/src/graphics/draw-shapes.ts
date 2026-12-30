@@ -15,7 +15,7 @@ import type { Color } from "./color";
 import { ContentWriter, PlaceError } from "./content";
 import { type Gradient, isGradient, PlacedGradient } from "./gradient";
 import { type Box, boxAround, Matrix, type Point, toBox, toLength, toPoint } from "./matrix";
-import { decoration, LEFT_OUT, newTarget, paint } from "./paint";
+import { decoration, LEFT_OUT, newTarget, paint, runDraw } from "./paint";
 import { PathWriter } from "./path";
 import { isPattern, type Pattern, patternDict } from "./pattern";
 import { fadeAs, setColor, setStroke } from "./stroke";
@@ -284,7 +284,7 @@ function addPattern(
   canvas.group = decoration(target, Matrix.identity, { x: 0, y: 0, width, height });
 
   try {
-    draw(canvas);
+    runDraw(canvas, draw);
   } finally {
     canvas.group = above;
   }

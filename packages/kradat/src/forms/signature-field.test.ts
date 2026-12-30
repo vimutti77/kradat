@@ -32,10 +32,20 @@ describe("PdfSignatureField", () => {
     expect(field.label).toBe("The CEO");
     expect(field.places[0].page).toBe(again.pages[0]);
     expect(field.places[0].box).toEqual({ x: 10, y: 20, width: 90, height: 30 });
-    expect(field.signature).toBeUndefined();
+    expect(field.isSigned).toBe(false);
     expect(field.value).toBeUndefined();
     expect(again.isSigned).toBe(false);
     expect(getFormValues(again)).toEqual({});
+  });
+
+  // TypeScript takes it, and nobody could see the field
+  it("says that its place is in its options", () => {
+    const pdf = load();
+    const [page] = pdf.pages;
+    const place = { page, x: 10, y: 20, width: 90, height: 30 };
+
+    expect(() => addSignatureField(pdf, { ...place, name: "s" })).toThrow("belongs in its options");
+    addSignatureField(pdf, { name: "s", page });
   });
 
   it("shows a drawing", () => {

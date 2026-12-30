@@ -36,15 +36,15 @@ them in again later.
 
 ## Kinds of fields
 
-| `type`      | Get it with                    | `value`                                                |
-| ----------- | ------------------------------ | ------------------------------------------------------ |
-| `text`      | `getTextField(pdf, name)`      | A text, empty if nobody filled it in                   |
-| `checkbox`  | `getCheckbox(pdf, name)`       | `true` or `false`                                      |
-| `radio`     | `getRadioGroup(pdf, name)`     | The `value` of one of `options`, or `undefined`        |
-| `dropdown`  | `getDropdown(pdf, name)`       | The `value` of one of `options`, or `undefined`        |
-| `list`      | `getListBox(pdf, name)`        | A list with the `value` of each chosen option          |
-| `button`    | `getButton(pdf, name)`         | None. `button.text` is what is written on it           |
-| `signature` | `getSignatureField(pdf, name)` | None, but `field.signature` says if someone has signed |
+| `type`      | Get it with                    | `value`                                               |
+| ----------- | ------------------------------ | ----------------------------------------------------- |
+| `text`      | `getTextField(pdf, name)`      | A text, empty if nobody filled it in                  |
+| `checkbox`  | `getCheckbox(pdf, name)`       | `true` or `false`                                     |
+| `radio`     | `getRadioGroup(pdf, name)`     | The `value` of one of `options`, or `undefined`       |
+| `dropdown`  | `getDropdown(pdf, name)`       | The `value` of one of `options`, or `undefined`       |
+| `list`      | `getListBox(pdf, name)`        | A list with the `value` of each chosen option         |
+| `button`    | `getButton(pdf, name)`         | None. `button.text` is what is written on it          |
+| `signature` | `getSignatureField(pdf, name)` | None, but `field.isSigned` says if someone has signed |
 
 If a field has options, you can also give the text that people see, such as "Japan" for "JP".
 

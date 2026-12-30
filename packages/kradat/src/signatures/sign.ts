@@ -1,6 +1,7 @@
 import type { PdfDocument } from "../document/document";
 import { savePdf } from "../document/save";
 import { type AllowedChanges, saveSignedPdf } from "../document/save-signed";
+import { plainBytes } from "../syntax/bytes";
 import { PdfError } from "../syntax/errors";
 import { strictOptionsOf } from "../syntax/options";
 import { PdfName, PdfString } from "../syntax/values";
@@ -181,7 +182,7 @@ export async function sign(
 /** Sign, and see if the signature is good. Others would only find out when they open the file. */
 async function makeSignature(data: Uint8Array, signer: Signer): Promise<Uint8Array> {
   const { publicKey, name } = signer.certificates[0];
-  const made = await signer.sign(source(data));
+  const made = plainBytes(await signer.sign(source(data)));
   const curve = curveIn(publicKey.at(0));
   const signature = curve ? toFileFormat(made, curve) : made;
 

@@ -189,6 +189,15 @@ describe("layOut", () => {
     expect(spaces.map(({ advance }) => advance)).toEqual([1000, 1000, 500]);
   });
 
+  // The fonts had another name than the option, so the text was in Helvetica
+  it("has a style that can be used again", () => {
+    const [{ fragments }] = layout("AB", { font: capitals, fontSize: 9, rise: 2 }).lines;
+    const [{ style }] = layOut("AB", fragments[0].style).lines[0].fragments;
+
+    expect(style).toEqual(fragments[0].style);
+    expect(style.font).toEqual([capitals]);
+  });
+
   it("puts words with the same look together", () => {
     const { lines } = layout(["aa bb ", { text: "cc", fontSize: 20 }, " dd"]);
 

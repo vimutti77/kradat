@@ -171,6 +171,19 @@ export class PdfAnnotation {
     return file?.has("EF") ? attachmentOf(file, this.page.context, undefined) : undefined;
   }
 
+  /** The web address that it leads to, if it is a link to one. */
+  get url(): string | undefined {
+    return this.type === "Link" ? urlOf(this.dict) : undefined;
+  }
+
+  /** Where it leads to in this document, if it is a link to that. */
+  get destination(): Readonly<Destination> | undefined {
+    const { objects, list } = this.page.context;
+    const catalog = this.type === "Link" ? objects.trailer.dict("Root") : undefined;
+
+    return catalog && destinationOf(this.dict, catalog, list.pages);
+  }
+
   /** @internal */
   get opacity(): number {
     return Math.min(1, Math.max(0, this.dict.number("CA") ?? 1));
@@ -186,20 +199,7 @@ export class PdfAnnotation {
 }
 
 /** An area that leads to another place when someone clicks on it. */
-export class PdfLink extends PdfAnnotation {
-  /** The web address that it leads to. */
-  get url(): string | undefined {
-    return urlOf(this.dict);
-  }
-
-  /** Where it leads to in this document. */
-  get destination(): Readonly<Destination> | undefined {
-    const { objects, list } = this.page.context;
-    const catalog = objects.trailer.dict("Root");
-
-    return catalog && destinationOf(this.dict, catalog, list.pages);
-  }
-}
+export class PdfLink extends PdfAnnotation {}
 
 /** Text that is highlighted, underlined or crossed out. */
 export class PdfTextMarkup extends PdfAnnotation {}

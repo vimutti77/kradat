@@ -1,6 +1,6 @@
 /** Makes files of the images in PDF files (ISO 32000-1, 8.9). */
 
-import { sameBytes } from "../syntax/bytes";
+import { plainBytes, sameBytes } from "../syntax/bytes";
 import { PdfError, wordOrFalseOf, type Words } from "../syntax/errors";
 import { type DecodedStream, decodeStream, DEFAULT_MAX_DECODED_SIZE } from "../syntax/filters";
 import type { PdfDict, PdfStream } from "../syntax/values";
@@ -50,7 +50,7 @@ export interface SaveImageOptions {
 /** An image as a file of its own. */
 export interface ImageFile {
   /** The bytes of the file */
-  readonly data: Uint8Array;
+  readonly data: Uint8Array<ArrayBuffer>;
   /** What kind of file it is */
   readonly type: "image/jpeg" | "image/png" | "image/jp2";
   /** The usual ending of its name */
@@ -157,7 +157,7 @@ interface Opacity {
 }
 
 const png = (pixels: PngPixels): ImageFile => ({
-  data: writePng(pixels),
+  data: plainBytes(writePng(pixels)),
   type: "image/png",
   extension: "png",
 });
@@ -373,7 +373,7 @@ function maskOf(dict: PdfDict): { image: PdfStream; isSoft: boolean } | undefine
 }
 
 const jpeg = (data: Uint8Array, isInverted = false): ImageFile => ({
-  data,
+  data: plainBytes(data),
   type: "image/jpeg",
   extension: "jpg",
   ...(isInverted ? { isInverted } : {}),
@@ -589,7 +589,11 @@ function openColors(
   }
 }
 
-const jpeg2000 = (data: Uint8Array): ImageFile => ({ data, type: "image/jp2", extension: "jp2" });
+const jpeg2000 = (data: Uint8Array): ImageFile => ({
+  data: plainBytes(data),
+  type: "image/jp2",
+  extension: "jp2",
+});
 
 /** A shape in one color */
 function stencilFile(dict: PdfDict, source: Source, ink: Ink, shorten: Shorten): ImageFile {

@@ -9,12 +9,13 @@ import type { PdfDocument } from "../document/document";
 import { flattenPdf } from "../document/flatten";
 import { loadPdf, type LoadPdfOptions } from "../document/load";
 import { pageContent } from "../document/page-content";
-import { removePage } from "../document/pages";
+import { addPage, removePage } from "../document/pages";
 import { savePdf } from "../document/save";
 import { loadFont } from "../fonts/font";
 import { decodeStream } from "../syntax/filters";
-import { PdfStream } from "../syntax/values";
+import { PdfName, PdfStream, PdfString } from "../syntax/values";
 import { extractText } from "../text/extract-text";
+import { addDropdown, addListBox, addRadioGroup } from "./add-field";
 import { setFieldStyle } from "./field-look";
 import { fillForm, getFormValues } from "./fill-form";
 import { flattenField } from "./flatten-form";
@@ -756,6 +757,32 @@ describe("filling in choices", () => {
     expect(on.match(/ l$/gm)).toHaveLength(11);
     expect(on).not.toContain("Tf");
     expect(off).not.toContain(" l");
+  });
+
+  // What was read can be written back. It was an error, so nobody could copy the values of such a file
+  it("keeps a value that is none of the options, but takes no other", () => {
+    const pdf = createPdf();
+    const page = addPage(pdf);
+    const place = { page, x: 10, y: 10, width: 80, height: 40 };
+    const options = ["a", "b"];
+
+    addDropdown(pdf, { ...place, name: "one", options }).dict.set("V", PdfString.ofText("old"));
+    addListBox(pdf, { ...place, name: "many", options }, { multiple: true }).dict.set("V", [
+      ...[PdfString.ofText("old"), PdfString.ofText("a")],
+    ]);
+    addRadioGroup(pdf, { name: "radio", options: [{ ...place, value: "a" }] }).dict.set(
+      "V",
+      PdfName.of("old"),
+    );
+
+    const values = getFormValues(pdf);
+
+    expect(values).toEqual({ one: "old", many: ["old", "a"], radio: "old" });
+    fillForm(pdf, values);
+    expect(getFormValues(reload(pdf))).toEqual(values);
+    expect(() => fillForm(pdf, { one: "new" })).toThrow('has no option "new"');
+    expect(() => fillForm(pdf, { many: ["new"] })).toThrow('has no option "new"');
+    expect(() => fillForm(pdf, { radio: "new" })).toThrow('has no option "new"');
   });
 
   it("switches on one of the buttons, and the others off", () => {

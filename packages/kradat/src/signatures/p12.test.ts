@@ -51,7 +51,7 @@ describe("loadP12", () => {
         "kradat Test CA",
       ]);
       expect(signer.algorithm as unknown).toEqual(ALGORITHMS[name as keyof typeof ALGORITHMS]);
-      expect((await signer.sign(bytesOf("data"))).length).toBeGreaterThan(63);
+      expect((await signer.sign(bytesOf("data"))).byteLength).toBeGreaterThan(63);
       expect((await failure(loadP12(load(name), "wrong"))).code).toBe("password");
     });
   }

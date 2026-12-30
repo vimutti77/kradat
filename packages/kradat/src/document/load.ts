@@ -17,7 +17,8 @@ export interface LoadPdfOptions extends Omit<CreatePdfOptions, "tagged"> {
  * Throws a `PdfError` with the code `password` if it needs one, or another one than was given,
  * and with `invalid-file` if the file is not a PDF.
  *
- * @param file The bytes of a PDF file
+ * @param file The bytes of a PDF file. Most of it is only read when it is needed, so do not change them while you use
+ *   the document
  */
 export function loadPdf(file: Uint8Array | ArrayBuffer, options: LoadPdfOptions = {}): PdfDocument {
   options = optionsOf(options, reporterOf(options));

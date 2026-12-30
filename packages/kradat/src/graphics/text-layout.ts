@@ -174,7 +174,8 @@ export interface TextLayout {
 }
 
 export interface ResolvedStyle {
-  fonts: readonly Font[];
+  /** Each character is written with the first one that has it */
+  font: readonly Font[];
   fontSize: number;
   /** A gradient is the same object for everything that it goes over together */
   color: Color | Gradient;
@@ -295,7 +296,7 @@ function resolveStyle(
   const fonts = ownFonts(style, links, reporter);
 
   return {
-    fonts: fonts.length > 0 ? fonts : usual,
+    font: fonts.length > 0 ? fonts : usual,
     fontSize: get("fontSize") ?? 12,
     // A copy, because a gradient goes over all that has the same one
     color: own && isGradient(own) ? { ...own } : (get("color") ?? "#000"),
@@ -887,7 +888,10 @@ class Layout {
   }
 
   /** The parts of the text with the font for each: the first one that has all of a character. */
-  private divideByFont(text: string, { fonts }: ResolvedStyle): Array<[text: string, font: Font]> {
+  private divideByFont(
+    text: string,
+    { font: fonts }: ResolvedStyle,
+  ): Array<[text: string, font: Font]> {
     const [first] = fonts;
 
     if (fonts.length === 1 || findMissingLetters(first, text).length === 0) {
@@ -973,7 +977,7 @@ class Layout {
 
   /** What is not as it should be. Throws an error for it if that is what the caller wants. */
   private findMissing(): PdfError[] {
-    const names = this.runs.flatMap(({ style }) => style.fonts.map(({ name }) => name));
+    const names = this.runs.flatMap(({ style }) => style.font.map(({ name }) => name));
     const missing = this.missing.list(new Set(names));
 
     if (missing.length > 0 && (this.context.stopsAtMissing ?? isDevelopment())) {
@@ -989,12 +993,12 @@ class Layout {
     const fallback = this.runAt(start);
     const items = fragments.length
       ? fragments
-      : [{ font: fallback.style.fonts[0], style: fallback.style }];
+      : [{ font: fallback.style.font[0], style: fallback.style }];
     let [above, below] = [0, 0];
 
     for (const { font, style } of items) {
       // With a fixed height, other fonts for some letters must not move the line
-      const { ascent, descent, lineGap } = (lineHeight === undefined ? font : style.fonts[0])
+      const { ascent, descent, lineGap } = (lineHeight === undefined ? font : style.font[0])
         .metrics;
       const scale = style.fontSize / 1000;
       const content = (ascent - descent) * scale;

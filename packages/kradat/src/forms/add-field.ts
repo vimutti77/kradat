@@ -235,6 +235,15 @@ export function addSignatureField(
 
   const { x = 0, y = 0, width = 0, height = 0, label, tag } = options;
 
+  // All other fields have it there, and TypeScript takes it as well if it comes in a variable
+  if ("width" in field || "height" in field) {
+    reportValue(
+      pdf.context,
+      "The place of a signature field belongs in its options, because it can have none",
+      ". Nobody can see the field",
+    );
+  }
+
   const name = add(pdf, field.name, { label }, undefined, {
     isEmpty: true,
     positions: [{ page: field.page, x, y, width, height, tag }],

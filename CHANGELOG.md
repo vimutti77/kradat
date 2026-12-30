@@ -12,8 +12,36 @@ still change, and this says what you have to change then.
 - `font.metrics` has only what [the documentation](docs/api.md#fonts-images-and-measures) tells about: `ascent`, `descent`, `lineGap`, `capHeight`
   and `xHeight`. The others were for the file that Kradat writes: `bbox`, `italicAngle`, `stemV` and `fixedPitch`.
 
+- `field.signature` of a signature field is `field.isSigned`, which is `true` or `false`, as `pdf.isSigned` is. The object is
+  `field.dict.dict("V")`. What it says is in the result of `checkSignatures()`.
+- `getXmpProperties()` gives a list for a property that is one, such as `["Doe, Jane", "Roe"]` for authors. It was one text,
+  `"Doe, Jane, Roe"`. For a text in several languages, it is that of the default one, and not all of them with commas.
+  `setXmpProperties()` takes lists as well.
+- The style of a fragment of text has its fonts in `font`, as the options have, and not in `fonts`. So `fragment.style` can be
+  used as options again.
+- `sign()` of a `Signer` can give an `ArrayBuffer`, as Web Crypto does. If you call the `sign()` of one yourself, put
+  `new Uint8Array(…)` around the result.
+- If a bookmark or a link has both a `url` and a `page`, it leads nowhere, and Kradat tells you. It was one of them.
+
+### New
+
+- `annotation.url` and `annotation.destination` are there for all annotations of `getAnnotations()`, and `setLinkTarget()`
+  takes them. TypeScript only knew them for what `addLink()` gives.
+- `extractPages()` goes on with the `plugins`, `onError`, `onWarning`, `autoTag` and `linkStyle` of the document that the pages
+  come from. It has these options now, and so has `mergePdfs()`.
+- The `data` of an image file can be given to `new Blob()` in TypeScript without a copy.
+
 ### Fixed
 
+- Kradat tells you about more that did nothing, or something else, without a word:
+  - functions that draw and are `async`, as for `drawGroup()`, cells and patterns: what they drew later was outside of the group
+  - a `layer` that is none, such as a stamp: everyone could see what should be hidden
+  - `setLinkTarget()` for what is no link, and a place of a bookmark without its `page`
+  - the size of a signature field that is not in the options, where it belongs: nobody could see the field
+- `addMarkup()` and `addLink()` do not take what `findText()` has found on another page. They marked the same place on the wrong
+  page.
+- `fillForm(pdf, getFormValues(pdf))` works if a dropdown, a list or a radio button has a value that is none of its options.
+- PDF/A allows lists in the metadata that programs have added, and Kradat says in the file what they are.
 - Kradat says so if something is lost because a page or a bookmark was removed before: comments and links on such a page,
   links and bookmarks that lead to it, and bookmarks below a removed one. That was silent. These are errors in development, and
   warnings in production. Drawings on such a page are always only a warning, because `drawPage()` can still draw the page.

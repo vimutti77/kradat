@@ -2,11 +2,14 @@
 
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 
+import { addTextField } from "../forms/add-field";
 import { drawRectangle } from "../graphics/draw-shapes";
 import type { PdfError } from "../syntax/errors";
+import { PdfString } from "../syntax/values";
 import { createPdf, type CreatePdfOptions } from "./create";
 import { extractPages, mergePdfs } from "./merge";
 import { addPage } from "./pages";
+import { savePdf } from "./save";
 
 const AREA = { x: 0, y: 0, width: 10, height: 10 };
 
@@ -74,6 +77,34 @@ describe("What is no reason to stop", () => {
     heard = [];
     draw({});
     expect(heard).toEqual(["console: Not a color", "console: A gradient "]);
+  });
+
+  // Nobody heard of it anymore. In production, it was only in the console
+  it("goes to whoever hears of the document that the pages come from", () => {
+    const source = createPdf({ onError, onWarning, plugins: [], linkStyle: false, autoTag: false });
+
+    addPage(source);
+    drawRectangle(extractPages(source, [0]).pages[0], AREA, { fill: "#zz" });
+    // It can also be somebody else
+    drawRectangle(extractPages(source, [0], { onError: hear("own") }).pages[0], AREA, {
+      fill: "#zz",
+    });
+    extractPages(source, [0], { keepTags: null as unknown as boolean, onError: hear("own") });
+    expect(heard).toEqual(["onError: Not a color", "own: Not a color", 'own: "keepTags" ']);
+  });
+
+  it("goes to whoever merges files", () => {
+    const pdf = createPdf();
+
+    addTextField(pdf, { name: "a", page: addPage(pdf), ...AREA }).dict.set(
+      "V",
+      PdfString.ofText("ไทย"),
+    );
+    pdf.catalog.dict("AcroForm")!.set("NeedAppearances", true);
+
+    // The file is written by a program that leaves the drawing to viewers
+    mergePdfs([savePdf(pdf)], { onError, onWarning });
+    expect(heard).toEqual([]);
   });
 
   it("goes to whoever made the document from others", () => {

@@ -51,8 +51,11 @@ export class DrawingContext implements TextContext, TagContext {
 
   constructor(
     readonly objects: ObjectStore,
-    { plugins, onError, onWarning, autoTag = true, linkStyle }: ContextOptions = {},
+    /** What the caller has said, for documents that are made of this one */
+    readonly given: ContextOptions = {},
   ) {
+    const { plugins, onError, onWarning, autoTag = true, linkStyle } = given;
+
     this.fonts = new DocumentFonts(objects);
     this.images = new DocumentImages(objects);
     this.states = new DrawingStates(objects);

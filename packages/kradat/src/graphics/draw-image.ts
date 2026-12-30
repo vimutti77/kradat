@@ -23,7 +23,8 @@ export interface PlacedStamp extends Place {
 }
 
 /**
- * Draw an image. Without a size, each pixel is a point wide. Gives the box that the image takes.
+ * Draw an image. Without a size, each pixel is a point wide. Gives the box that the image takes, before it is
+ * turned if there is a `rotate`.
  *
  * @example
  * k.drawImage(page, { image: file, x: 40, y: 40 }, { width: 200 });

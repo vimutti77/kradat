@@ -217,8 +217,8 @@ describe("fields with the same name", () => {
       ["different values", text({ value: "a" }), text({ value: "A" })],
       [
         "for a signature",
-        (pdf, page) => addSignatureField(pdf, { name: "x", page, ...BOX }),
-        (pdf, page) => addSignatureField(pdf, { name: "x", page, ...BOX }),
+        (pdf, page) => addSignatureField(pdf, { name: "x", page }, BOX),
+        (pdf, page) => addSignatureField(pdf, { name: "x", page }, BOX),
       ],
     ];
 

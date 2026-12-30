@@ -15,7 +15,7 @@ import { loadPdf } from "./load";
 export interface MergePdfsOptions
   extends
     Pick<AddPagesFromOptions, "continuePageLabels" | "mergeFields">,
-    Pick<CreatePdfOptions, "onError" | "onWarning"> {
+    Omit<CreatePdfOptions, "tagged"> {
   /**
    * Whether the tags for screen readers come along. Defaults to true. With `false`, the file is
    * smaller
@@ -23,7 +23,8 @@ export interface MergePdfsOptions
   keepTags?: boolean;
 }
 
-export interface ExtractPagesOptions extends Pick<CreatePdfOptions, "onError" | "onWarning"> {
+/** What `createPdf()` takes as well is as for the document that the pages come from, if it is not given. */
+export interface ExtractPagesOptions extends Omit<CreatePdfOptions, "tagged"> {
   /** Whether viewers show the same numbers as before for the pages. Defaults to true */
   keepPageLabels?: boolean;
   /**
@@ -54,17 +55,18 @@ export function mergePdfs(
     continuePageLabels = false,
     mergeFields,
     keepTags = true,
-    onError,
-    onWarning,
+    ...settings
   } = optionsOf(options, reporterOf(options));
+  const { onError, onWarning } = settings;
+
   needKind(sources, "list", "documents to merge");
 
   const documents = sources.map(source =>
-    source instanceof PdfDocument ? source : loadPdf(source),
+    source instanceof PdfDocument ? source : loadPdf(source, { onError, onWarning }),
   );
   const tagged = keepTags && documents.some(document => document.tagged);
   const languages = new Set(documents.map(mainLanguageOf));
-  const pdf = createPdf({ tagged, onError, onWarning });
+  const pdf = createPdf({ ...settings, tagged });
   const lost: Lost = { untagged: [], uncalculated: [] };
   const names = namesForCopies(pdf);
 
@@ -91,7 +93,8 @@ export function mergePdfs(
 
 /**
  * Make a new document from some of the pages. Page 5 of a book with numbers of its own stays page
- * 5 for viewers. With `keepPageLabels: false`, it is page 1.
+ * 5 for viewers. With `keepPageLabels: false`, it is page 1. Passwords do not come along: give the new
+ * document its own with `protectPdf()`.
  *
  * @param pages The places of the pages to take, in this order: 0 is the first one
  */
@@ -100,15 +103,22 @@ export function extractPages(
   pages: readonly number[],
   options: ExtractPagesOptions = {},
 ): PdfDocument {
+  const { given } = pdf.context;
   const {
     keepPageLabels = true,
     keepTags = true,
-    onError,
-    onWarning,
-  } = optionsOf(options, reporterOf(options));
+    plugins = given.plugins,
+    onError = given.onError,
+    onWarning = given.onWarning,
+    autoTag = given.autoTag,
+    linkStyle = given.linkStyle,
+  } = optionsOf(options, reporterOf({ ...given, ...options }));
   needKind(pages, "list", "pages to extract");
 
-  const extract = createPdf({ tagged: keepTags && pdf.tagged, onError, onWarning });
+  const extract = createPdf({
+    ...{ plugins, onError, onWarning, autoTag, linkStyle },
+    tagged: keepTags && pdf.tagged,
+  });
 
   extract.language = mainLanguageOf(pdf);
 

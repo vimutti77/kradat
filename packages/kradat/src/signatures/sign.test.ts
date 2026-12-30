@@ -10,6 +10,7 @@ import { protectPdf } from "../document/protect";
 import { savePdf } from "../document/save";
 import { addSignatureField } from "../forms/add-field";
 import { getSignatureField } from "../forms/get-fields";
+import { plainBytes } from "../syntax/bytes";
 import type { PdfError } from "../syntax/errors";
 import { Asn1, concat, encode, integer, octetString, sequence } from "./asn1";
 import { loadP12 } from "./p12";
@@ -189,7 +190,7 @@ describe("sign", () => {
     const service: Signer = {
       ...signer,
       sign: async data => {
-        const raw = await signer.sign(data);
+        const raw = plainBytes(await signer.sign(data));
 
         made = Uint8Array.from(sequence(integer(raw.subarray(0, 32)), integer(raw.subarray(32))));
 
@@ -264,7 +265,7 @@ describe("createSigner", () => {
 
     for (const key of [exported, new Uint8Array(exported)]) {
       const signer = await createSigner({ key, certificates });
-      const signature = source(await signer.sign(data));
+      const signature = plainBytes(await signer.sign(data));
 
       expect(signer.algorithm as unknown).toEqual({ name: "ECDSA", hash: "SHA-256" });
       expect(
@@ -326,6 +327,20 @@ describe("timestamps", () => {
     expect(new Uint8Array(await subtle.digest("SHA-256", source(signature)))).toEqual(
       Uint8Array.from(imprint ?? []),
     );
+  });
+
+  // Web Crypto and fetch() give this kind of bytes, so everyone who signs with them had to know it
+  it("can be an ArrayBuffer, as the signature can", async () => {
+    const signer = await signerFrom("rsa");
+    const plain = (bytes: Uint8Array | ArrayBuffer): ArrayBuffer =>
+      Uint8Array.from(plainBytes(bytes)).buffer;
+    const file = await sign(
+      load(),
+      { ...signer, sign: async data => plain(await signer.sign(data)) },
+      { timestamp: async request => plain(await answer()(request)) },
+    );
+
+    expect(read(file).timestamp?.at(0).oid).toBe(TOKEN);
   });
 
   it("come from a server", async () => {
