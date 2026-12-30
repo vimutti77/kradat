@@ -7,7 +7,7 @@ import type { Color } from "../graphics/color";
 import { type Box, boxFromArray } from "../graphics/matrix";
 import type { FontChoice } from "../graphics/text-layout";
 import { textSizeOf } from "../graphics/values";
-import { type Reporter, wordOf, type Words } from "../syntax/errors";
+import { type Reporter, reportValue, wordOf, type Words } from "../syntax/errors";
 import { decodeStream } from "../syntax/filters";
 import { canSet } from "../syntax/options";
 import { decodeText } from "../syntax/text-string";
@@ -179,6 +179,7 @@ export abstract class PdfField {
       return;
     }
 
+    this.checkThere();
     this.dict.set("TU", value === undefined ? undefined : PdfString.ofText(value));
   }
 
@@ -188,10 +189,11 @@ export abstract class PdfField {
   }
 
   set readOnly(value: boolean) {
-    if (!canSet(value, "any", "readOnly of a field", this.form.objects.context)) {
+    if (!canSet(value, "no text", "readOnly of a field", this.form.objects.context)) {
       return;
     }
 
+    this.checkThere();
     this.setFlag(Flag.readOnly, value);
 
     for (const widget of this.node.widgets) {
@@ -208,11 +210,25 @@ export abstract class PdfField {
   }
 
   set required(value: boolean) {
-    if (!canSet(value, "any", "required of a field", this.form.objects.context)) {
+    if (!canSet(value, "no text", "required of a field", this.form.objects.context)) {
       return;
     }
 
+    this.checkThere();
     this.setFlag(Flag.required, value);
+  }
+
+  /** @internal Tell that nobody will see a change, because the field was removed. */
+  checkThere(): void {
+    const { index, objects } = this.form;
+
+    if (!index.nodes.has(this.node)) {
+      reportValue(
+        objects.context,
+        `The field "${this.name}" is not in the document anymore`,
+        ". Nobody will see the change",
+      );
+    }
   }
 
   /** @internal Write with these fonts, of which the file knows only the first one. */

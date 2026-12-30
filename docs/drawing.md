@@ -482,7 +482,8 @@ for (const page of pdf.pages) {
 
 <img src="images/watermark.png" width="595" alt="An invoice with DRAFT across it">
 
-`drawPage(page, { page: other, x, y }, { width })` draws a whole page in the same way, also one of another document.
+`drawPage(page, { page: other, x, y }, { width })` draws a whole page in the same way, also one of another document. Its form
+fields and comments are not a part of it, so they are left out. `flattenPdf()` makes what people see of them a part of it.
 
 ## Groups and layers
 
@@ -494,6 +495,8 @@ k.drawGroup(page, { x: 100, y: 100, rotate: 45, layer: draft }, group => {
   k.drawText(group, { text: "Turned together", x: 0, y: 60 });
 });
 ```
+
+Links in a text go with the group. Comments, form fields and `addLink()` belong to the page, and count from its corner.
 
 Groups can also have an `opacity`, a `scale`, and a `clip` that cuts off what is outside of it. With `isolate: true`,
 a `blend` in the group mixes only with the rest of the group, and not with what is behind it.

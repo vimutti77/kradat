@@ -1609,6 +1609,25 @@ describe("Tags of pages that are copied", () => {
     expect(extractPages(inLanguage("th"), [0]).language).toBe("th");
   });
 
+  // Pages of a book in Arabic were side by side in the wrong order after that
+  it("keep the direction in the same way", () => {
+    const inDirection = (direction?: "ltr" | "rtl") => {
+      const pdf = createPdf();
+
+      addPage(pdf);
+      pdf.direction = direction;
+
+      return pdf;
+    };
+
+    expect(mergePdfs([inDirection("rtl"), inDirection("rtl")]).direction).toBe("rtl");
+    expect(mergePdfs([inDirection("rtl"), inDirection("ltr")]).direction).toBeUndefined();
+    expect(mergePdfs([inDirection(), inDirection("rtl")]).direction).toBeUndefined();
+    expect(mergePdfs([]).direction).toBeUndefined();
+    expect(extractPages(inDirection("rtl"), [0]).direction).toBe("rtl");
+    expect(extractPages(inDirection(), [0]).catalog.has("ViewerPreferences")).toBe(false);
+  });
+
   it("are in the order of the pages", () => {
     const source = chapters("A", 3, "en");
     const pdf = extractPages(source, [2, 0, 1, 1]);

@@ -338,7 +338,7 @@ describe("another place for a field", () => {
     expect(() => addFieldPlace(signature as unknown as typeof field, place)).toThrow("one place");
     expect(() => addFieldPlace(field, { ...place, width: 0 })).toThrow("cannot be 0 × 30");
     expect(() => addFieldPlace(field, { ...place, page: twoPages().page })).toThrow(
-      "not in this document",
+      "belongs to another document",
     );
     before.set("V", PdfString.ofText("水"));
     expect(() => addFieldPlace(field, place)).toThrow("水");

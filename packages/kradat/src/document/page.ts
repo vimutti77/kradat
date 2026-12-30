@@ -47,7 +47,7 @@ export class PdfPage extends Canvas {
   private back: Canvas | undefined;
   /** @internal The annotations as callers have them, so that each is always the same object */
   readonly known = new WeakMap<PdfDict, PdfAnnotation>();
-  /** Whether somebody heard that nobody sees what is drawn on it */
+  /** Whether somebody heard that it is not in the document anymore */
   private isTold = false;
   /** @internal This page as an object in documents that it was drawn in */
   forms = new WeakMap<DocumentContext, { ref: PdfRef; revision: number }>();
@@ -103,6 +103,7 @@ export class PdfPage extends Canvas {
 
   set rotation(degrees: Rotation) {
     if (isRotation(degrees, this.context, AS_BEFORE)) {
+      this.checkThere();
       this.dict.set("Rotate", degrees);
     }
   }
@@ -244,8 +245,11 @@ export class PdfPage extends Canvas {
   /** @internal */
   targetOn(side: "front" | "back"): DrawingTarget {
     if (this.isRemoved) {
-      this.tellRemoved();
+      // Tags lead to pages of the document, and would stay without what they are for
+      this.context.tags?.removed();
     }
+
+    this.checkThere();
 
     return (this.content ??= new PageContent(this.entry, this.context)).target(side, this.matrix);
   }
@@ -256,19 +260,17 @@ export class PdfPage extends Canvas {
     this.forms = new WeakMap();
   }
 
-  /** This can be meant so: `drawPage()` draws it on other pages, with what is drawn on it now. */
-  private tellRemoved(): void {
-    const { context } = this;
-
-    // Tags lead to pages of the document, and would stay without what they are for
-    context.tags?.removed();
-
-    if (!this.isTold) {
+  /**
+   * Tell once that a change is not in the document, because the page was removed. This can be meant so:
+   * `drawPage()` draws it on other pages, with what is changed and drawn now.
+   */
+  private checkThere(): void {
+    if (this.isRemoved && !this.isTold) {
       const message =
-        "The page is not in the document anymore, so what is drawn on it is only where drawPage() draws the page";
+        "The page is not in the document anymore, so changes to it are only seen where drawPage() draws the page";
 
       this.isTold = true;
-      context.warn(new PdfError("invalid-use", message), [message]);
+      this.context.warn(new PdfError("invalid-use", message), [message]);
     }
   }
 
@@ -291,6 +293,7 @@ export class PdfPage extends Canvas {
     const { x, y, width, height } = toBox(box);
 
     if ([x, y, width, height].every(value => Number.isFinite(value))) {
+      this.checkThere();
       this.dict.set(key, boxToArray(box));
     } else {
       reportValue(

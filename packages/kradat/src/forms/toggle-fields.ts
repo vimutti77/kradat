@@ -206,6 +206,7 @@ export class PdfCheckbox extends ToggleField {
 
     const [widget = this.dict] = this.node.widgets;
 
+    this.checkThere();
     this.setState(isOn ? this.stateOf(widget) : undefined);
   }
 
@@ -249,13 +250,15 @@ export class PdfRadioGroup extends ToggleField {
 
   set value(value: string | undefined) {
     // Files can have a value that no button has. It can be written back
-    if (value === undefined || value === this.value) {
-      this.setState(value === undefined ? undefined : this.state);
+    const state =
+      value === undefined
+        ? undefined
+        : value === this.value
+          ? this.state
+          : this.stateOf(this.buttonFor(value));
 
-      return;
-    }
-
-    this.setState(this.stateOf(this.buttonFor(value)));
+    this.checkThere();
+    this.setState(state);
   }
 
   /** @internal The first button with a value. */

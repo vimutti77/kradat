@@ -9,7 +9,9 @@ import { drawText } from "../graphics/draw-text";
 import { type Box, Matrix } from "../graphics/matrix";
 import { layOut, type TextLayout } from "../graphics/text-layout";
 import { PdfError } from "../syntax/errors";
-import type { PdfDict } from "../syntax/values";
+import { PdfDict, PdfString } from "../syntax/values";
+import type { PdfAnnotation } from "./annotation";
+import { newAppearance } from "./appearance";
 import { readDefaultAppearance } from "./default-appearance";
 import { chooseFonts, fontNamed } from "./named-fonts";
 import { drawLine, innerBoxOf, lookOf, pointsOf, scaleOf } from "./shapes";
@@ -20,11 +22,14 @@ const USUAL_SIZE = 12;
 /**
  * Get what draws a text box as viewers do it: the text in one look, also if the file has another
  * one for some words of it. Undefined if its text needs letters that no font here has.
+ *
+ * @param tellCut Called if viewers cut off the end of the text
  */
 export function textBoxOf(
   dict: PdfDict,
   toPage: Matrix,
   context: DocumentContext,
+  tellCut?: () => void,
 ): ((canvas: Canvas) => void) | undefined {
   const box = innerBoxOf(dict);
 
@@ -83,14 +88,45 @@ export function textBoxOf(
         }
 
         const clip = { x: 0, y: 0, width, height };
+        const isCut = layout.height > height - 2 * side;
+
+        if (isCut) {
+          tellCut?.();
+        }
 
         // Viewers cut off what has no place
-        drawGroup(group, layout.height > height - 2 * side ? { clip } : {}, inner => {
+        drawGroup(group, isCut ? { clip } : {}, inner => {
           drawText(inner, { layout, x: side, y: side });
         });
       });
     })
   );
+}
+
+/** The whole text is in the file, and people can make the box larger. So it is no error. */
+export function tellTooSmall(context: DocumentContext): void {
+  const message = "A text box is too small for its text, so that viewers do not show the end";
+
+  context.warn(new PdfError("invalid-use", message), [message]);
+}
+
+/** Draw a text box with another text, in the look that the file says. False if it needs letters that no font here has. */
+export function redrawTextBox({ page, dict, opacity, box }: PdfAnnotation, text: string): boolean {
+  const { context, matrix } = page;
+  const toLook = matrix.inverse?.andThen(Matrix.translate(-box.x, -box.y));
+  const changed = dict.clone().set("Contents", PdfString.ofText(text));
+  const draw = toLook && textBoxOf(changed, toLook, context, () => tellTooSmall(context));
+
+  if (!draw) {
+    return false;
+  }
+
+  const look = newAppearance(context, box, matrix);
+
+  drawGroup(look, { opacity }, draw);
+  dict.set("AP", new PdfDict({ N: look.ref }));
+
+  return true;
 }
 
 /** Lay out a text, if there are fonts for all of its letters. */

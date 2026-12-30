@@ -228,9 +228,12 @@ export interface Extent {
  * Positions count from the top left corner, with y going down, in points of 1/72 inch.
  */
 export abstract class Canvas {
-  /** In points */
+  /**
+   * How wide the page or the stamp is, in points. That is so in a group, a cell or a pattern as well. A cell gets its own
+   * width besides
+   */
   abstract readonly width: number;
-  /** In points */
+  /** How high the page or the stamp is, in points, also in a group, a cell or a pattern */
   abstract readonly height: number;
   /** Only for TypeScript: not everything with a width and a height is something to draw on */
   declare protected readonly kind: "page" | "background" | "stamp";

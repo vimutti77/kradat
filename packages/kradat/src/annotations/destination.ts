@@ -1,10 +1,11 @@
 /** Places in a document that bookmarks and links lead to (ISO 32000-1, 12.3.2). */
 
 import type { PdfPage } from "../document/page";
+import type { PageList } from "../document/page-list";
 import { boxFromArray } from "../graphics/matrix";
 import type { Words } from "../syntax/errors";
 import { findInNameTree } from "../syntax/name-tree";
-import { deref, PdfDict, PdfName, PdfString, type PdfValue } from "../syntax/values";
+import { deref, PdfDict, PdfName, PdfRef, PdfString, type PdfValue } from "../syntax/values";
 
 /**
  * What of a page fits into the window (Table 151):
@@ -14,6 +15,8 @@ import { deref, PdfDict, PdfName, PdfString, type PdfValue } from "../syntax/val
  * - `FitV`: its height, with `x` at the left edge
  * - `FitR`: the area of `x`, `y`, `width` and `height`
  * - `FitB`, `FitBH`, `FitBV`: as the first three, but without the empty margins of the page
+ *
+ * If a page is turned by 90 or 270 degrees, files can only say its `x` with `FitH`, and its `y` with `FitV`.
  */
 export type DestinationFit = "Fit" | "FitH" | "FitV" | "FitR" | "FitB" | "FitBH" | "FitBV";
 
@@ -42,7 +45,7 @@ export interface Destination {
   width?: number;
   /** Only for `FitR`. Defaults to what is below of `y` */
   height?: number;
-  /** Zoom so that the page fits into the window, or a part of it. Without it, `zoom` decides */
+  /** Zoom so that the page fits into the window, or a part of it. It cannot have a `zoom` as well */
   fit?: DestinationFit;
   /** Such as 1.5 for 150%. Without it, viewers keep the zoom that they have */
   zoom?: number;
@@ -84,7 +87,7 @@ export function writeDestination(destination: Destination): PdfValue[] {
 export function readDestination(
   value: PdfValue | undefined,
   catalog: PdfDict,
-  pages: readonly PdfPage[],
+  list: PageList,
 ): Destination | undefined {
   let target = deref(value);
 
@@ -105,7 +108,12 @@ export function readDestination(
 
   const [first, kind, ...rest] = target;
   // Links to other files count the pages, and so do some that should not
-  const page = typeof first === "number" ? pages[first] : pages.find(({ ref }) => ref === first);
+  const page =
+    typeof first === "number"
+      ? list.pages[first]
+      : first instanceof PdfRef
+        ? list.pageOf(first)
+        : undefined;
 
   if (!page) {
     return undefined;

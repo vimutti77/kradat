@@ -321,6 +321,20 @@ describe("saveSigned", () => {
     expect((await failure(sign(changed))).message).toContain("would break the signatures");
   });
 
+  // Nobody heard that viewers show the signature as broken after that
+  it("is not valid anymore if all of the file is written anew", async () => {
+    const told: string[] = [];
+    const { file } = await sign(load());
+    const pdf = loadPdf(file, { onWarning: ({ message }) => told.push(message) });
+
+    savePdf(pdf);
+    expect(told).toEqual([]);
+    savePdf(pdf, { incremental: false });
+    expect(told).toEqual([
+      "The signatures of the document are not valid anymore, because all of it is written anew",
+    ]);
+  });
+
   // Positions are counted from the header, and by some viewers from the start
   it("writes a file anew that has something in front of it", async () => {
     const junk = makePdf({ objects: ONE_PAGE, junk: "junk\n" });

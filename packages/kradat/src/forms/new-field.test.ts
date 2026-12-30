@@ -3,7 +3,7 @@
 import { makeTrueType, textOf } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 
-import { createPdf } from "../document/create";
+import { createPdf, type CreatePdfOptions } from "../document/create";
 import type { PdfDocument } from "../document/document";
 import { flattenPdf } from "../document/flatten";
 import { loadPdf } from "../document/load";
@@ -37,8 +37,11 @@ import { removeField } from "./remove-field";
 
 const reload = (pdf: PdfDocument): PdfDocument => loadPdf(savePdf(pdf));
 
-function newPage(rotation: 0 | 90 = 0): { pdf: PdfDocument; page: PdfPage } {
-  const pdf = createPdf();
+function newPage(
+  rotation: 0 | 90 = 0,
+  options?: CreatePdfOptions,
+): { pdf: PdfDocument; page: PdfPage } {
+  const pdf = createPdf(options);
 
   return { pdf, page: addPage(pdf, { size: { width: 200, height: 100 }, rotation }) };
 }
@@ -257,6 +260,32 @@ describe("new fields", () => {
     );
   });
 
+  // The file had numbers that viewers do not know, and cells that they do not show
+  it("tell what cannot be said about their text", () => {
+    const told: string[] = [];
+    const { pdf, page } = newPage(0, { onError: ({ message }) => told.push(message) });
+
+    for (const maxLength of [0, -1, 2.5, Number.NaN]) {
+      const field = addTextField(pdf, { name: "length", page, ...place }, { maxLength });
+
+      expect([field.maxLength, field.dict.has("MaxLen")]).toEqual([undefined, false]);
+      expect(told.splice(0)).toEqual([
+        `The maxLength of a field is 1 or more, and a whole number, not ${maxLength}`,
+      ]);
+      removeField(pdf, field);
+    }
+
+    for (const other of ["multiline", "password"] as const) {
+      const options = { maxLength: 4, comb: true, [other]: true };
+      const field = addTextField(pdf, { name: other, page, ...place }, options);
+
+      expect([field.comb, field.maxLength]).toEqual([false, 4]);
+      // Bit 25 (table 228)
+      expect((field.dict.number("Ff") ?? 0) & (1 << 24)).toBe(0);
+      expect(told.splice(0)).toEqual([`A field with "${other}" cannot have cells`]);
+    }
+  });
+
   describe("with text from right to left", () => {
     const font = loadFont(
       makeTrueType([
@@ -407,7 +436,7 @@ describe("what new fields cannot be", () => {
     const { page: other } = newPage();
 
     expect(() => addTextField(pdf, { name: "a", page: other, ...place })).toThrow(
-      "not in this document",
+      "belongs to another document",
     );
     expect(() => addTextField(pdf, { name: "a", page, ...place, width: 0 })).toThrow(
       "cannot be 0 × 20",

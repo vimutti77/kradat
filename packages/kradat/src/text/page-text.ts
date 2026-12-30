@@ -1,6 +1,7 @@
+import type { PdfPage } from "../document/page";
 import type { PdfFont } from "../fonts/read-font";
 import { type Box, boxAround, type Point, toBox } from "../graphics/matrix";
-import { reportValue } from "../syntax/errors";
+import { PdfError, reportValue } from "../syntax/errors";
 import { reporterOf } from "../syntax/options";
 import { findInLines, type FindTextOptions } from "./find-text";
 import { cleanText, clustersOf, isBlank, joinText } from "./letters";
@@ -50,6 +51,15 @@ export const quadsOf = (area: Area): readonly Quad[] => {
     ],
   ];
 };
+
+/** Make sure that an area is not from another page, such as what `findText()` has found there. */
+export function checkArea(page: PdfPage, area: Area): void {
+  const { page: own = page }: { page?: PdfPage } = Object(area);
+
+  if (own !== page) {
+    throw new PdfError("foreign-object", "The area is on another page");
+  }
+}
 
 /** A part of a line with the same look, and without large gaps, such as those of a table. */
 export interface PageTextSpan {
@@ -102,7 +112,12 @@ export class PageText {
   private lazyLetters: ReadonlyArray<readonly Letter[]> | undefined;
 
   /** @internal */
-  constructor(glyphs: readonly PlacedGlyph[], options: LinesOptions) {
+  constructor(
+    /** @internal The page that it is from */
+    readonly page: PdfPage,
+    glyphs: readonly PlacedGlyph[],
+    options: LinesOptions,
+  ) {
     this.glyphLines = linesOf(glyphs, options);
   }
 
@@ -140,6 +155,8 @@ export class PageText {
  * @param area A box, or what `findText()` and `quads` of a highlight give
  */
 export function extractTextIn(text: PageText, area: Area): string {
+  checkArea(text.page, area);
+
   const quads = quadsOf(area);
   const isNowhere = quads.flat().some(({ x, y }) => Number.isNaN(x + y));
 

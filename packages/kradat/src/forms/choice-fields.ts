@@ -87,6 +87,7 @@ export class PdfDropdown extends ChoiceField {
 
     const value = option?.value ?? text;
 
+    this.checkThere();
     this.write(value === undefined ? undefined : PdfString.ofText(value), this.contentFor(value));
     this.setNumbers(value === undefined ? [] : [value]);
   }
@@ -148,6 +149,7 @@ export class PdfListBox extends ChoiceField {
     });
     const values = chosen.map(text => PdfString.ofText(text));
 
+    this.checkThere();
     this.write(values.length > 1 ? values : values[0], this.contentFor(chosen));
     this.setNumbers(chosen);
   }

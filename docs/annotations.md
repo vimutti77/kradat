@@ -142,6 +142,9 @@ for (const annotation of k.getAnnotations(page)) {
 }
 ```
 
+A text box shows its new `contents` right away, with its font if that has the letters. The size of the box stays, but one that
+you have just added without a `height` grows with the text.
+
 The `type` has the name that it has in PDF files. Most say what they are, but some differ from the functions that add them:
 
 | Added with                 | `type`                                              |

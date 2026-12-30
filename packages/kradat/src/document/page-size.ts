@@ -47,7 +47,7 @@ function numbersOf(
     return PAGE_SIZES[wordOf(PAGE_SIZES, size, "size of a page", reporter, INSTEAD) ?? "a4"];
   }
 
-  const { width, height } = size;
+  const [width, height] = [size.width, size.height].map(toNumber);
 
   if (width > 0 && height > 0 && width < Infinity && height < Infinity) {
     return [width, height];

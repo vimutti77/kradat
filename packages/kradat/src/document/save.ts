@@ -27,6 +27,14 @@ export function savePdf(pdf: PdfDocument, options: SavePdfOptions = {}): Uint8Ar
 
   checkSigning(pdf);
 
+  // There can be no other way, such as after `redact()`, and viewers show it to everybody. So it is no error
+  if (!incremental && pdf.isSigned) {
+    const message =
+      "The signatures of the document are not valid anymore, because all of it is written anew";
+
+    pdf.context.warn(new PdfError("invalid-use", message), [message]);
+  }
+
   return writePdf(pdf, incremental, objectStreams).bytes;
 }
 

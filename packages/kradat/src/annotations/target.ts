@@ -1,16 +1,14 @@
 /** What bookmarks and links lead to: a place, or a web address (ISO 32000-1, 12.3.2 and 12.6). */
 
-import type { PdfPage } from "../document/page";
+import type { PageList } from "../document/page-list";
+import type { DrawingContext } from "../graphics/context";
 import { targetOf } from "../graphics/values";
-import { PdfError, type Reporter, reportValue, wordOf } from "../syntax/errors";
-import type { ObjectStore } from "../syntax/store";
+import { PdfError, reportValue, wordOf } from "../syntax/errors";
 import { PdfDict, PdfName, PdfString, type PdfValue } from "../syntax/values";
 import { type Destination, FITS, readDestination, writeDestination } from "./destination";
 
 /** What targets need to know of their document */
-interface Context extends Reporter {
-  objects: ObjectStore;
-}
+type Context = Pick<DrawingContext, "objects" | "report" | "warn">;
 
 const NUMBERS = ["x", "y", "width", "height", "zoom"] as const;
 
@@ -28,9 +26,9 @@ export const urlOf = (dict: PdfDict): string | undefined => actionOf(dict, "URI"
 export const destinationOf = (
   dict: PdfDict,
   catalog: PdfDict,
-  pages: readonly PdfPage[],
+  list: PageList,
 ): Destination | undefined =>
-  readDestination(dict.raw("Dest") ?? actionOf(dict, "GoTo")?.raw("D"), catalog, pages);
+  readDestination(dict.raw("Dest") ?? actionOf(dict, "GoTo")?.raw("D"), catalog, list);
 
 const urlAction = (url: string): PdfDict =>
   new PdfDict({ S: PdfName.of("URI"), URI: PdfString.ofText(plainUrl(url)) });
@@ -98,7 +96,9 @@ function usableTarget(
 
 /** What cannot be is left out: no document with such numbers can be saved. */
 function writePlace(place: Destination, context: Context): PdfValue[] {
-  const usable = { ...place, fit: wordOf(FITS, place.fit, "fit of a place", context) };
+  const { page, zoom } = place;
+  const fit = wordOf(FITS, place.fit, "fit of a place", context);
+  const usable = { ...place, fit };
 
   for (const name of NUMBERS) {
     const value = place[name];
@@ -109,7 +109,37 @@ function writePlace(place: Destination, context: Context): PdfValue[] {
     }
   }
 
+  if (fit !== undefined && zoom !== undefined) {
+    reportValue(
+      context,
+      `A place cannot have the fit "${fit}" and a zoom at the same time`,
+      ". Viewers keep the zoom that they have",
+    );
+    usable.fit = undefined;
+    usable.zoom = undefined;
+  } else {
+    checkTurned(usable, page.rotation, context);
+  }
+
   return writeDestination(usable);
+}
+
+/** The numbers of these two count from the page as it is before viewers turn it (Table 151). */
+function checkTurned({ fit, x, y }: Destination, rotation: number, context: Context): void {
+  const isWide = fit === "FitH" || fit === "FitBH";
+  const isTold = isWide ? y === undefined : (fit !== "FitV" && fit !== "FitBV") || x === undefined;
+
+  if (rotation % 180 === 0 || isTold) {
+    return;
+  }
+
+  const message = `On a page that is turned by ${rotation} degrees, a place with the fit "${fit}" cannot have ${isWide ? "a y" : "an x"}`;
+
+  context.warn(
+    new PdfError("unsupported", message),
+    [message],
+    `. Viewers go to the ${isWide ? "top" : "left edge"} of the page`,
+  );
 }
 
 /** Addresses in PDF files have to be in ASCII (12.6.4.7). */

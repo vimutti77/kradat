@@ -154,7 +154,7 @@ describe("reading a form", () => {
         .join(" "),
     ).toBe("text checkbox radio button dropdown list signature text");
     expect(getFormValues(pdf)).toEqual({
-      ...{ text: "", checkbox: false, radio: undefined, dropdown: undefined, list: [] },
+      ...{ text: "", checkbox: false, radio: null, dropdown: null, list: [] },
       nothing: "",
     });
   });
@@ -321,10 +321,9 @@ describe("filling in text", () => {
 
     fillForm(pdf, { a: "1", b: true, c: ["y"] });
     expect(getFormValues(pdf)).toEqual({ a: "1", b: true, c: ["y"] });
-    fillForm(pdf, { a: undefined, b: undefined, c: undefined });
-    expect(getFormValues(pdf)).toEqual({ a: "", b: false, c: [] });
-
-    fillForm(pdf, { a: "1", b: true, c: ["y"] });
+    // Such as `customer.city` of data that does not have it. That emptied the fields
+    fillForm(pdf, { a: undefined, b: undefined, c: undefined, e: undefined });
+    expect(getFormValues(pdf)).toEqual({ a: "1", b: true, c: ["y"] });
     // As databases and JSON say it
     fillForm(pdf, { a: null, b: null, c: null });
     expect(getFormValues(pdf)).toEqual({ a: "", b: false, c: [] });
@@ -334,6 +333,37 @@ describe("filling in text", () => {
     expect(() => fillForm(pdf, { b: "yes" })).toThrow("give it true or false");
     expect(() => fillForm(pdf, { c: true })).toThrow("give it a text, or a list of them");
     expect(() => fillForm(pdf, { d: "1" })).toThrow('The field "d" cannot have a value');
+  });
+
+  it("does not take what only looks like an object with values", () => {
+    const pdf = withFields([`/T(a)/FT/Tx${WIDGET}`]);
+    const data = new FormData();
+
+    data.set("a", "1");
+
+    // They have no properties, so nothing was filled in, and nobody heard of it
+    for (const values of [data, new Map([["a", "1"]]), new URLSearchParams("a=1"), [["a", "1"]]]) {
+      expect(() => fillForm(pdf, values as unknown as Record<string, string>)).toThrow(
+        "Object.fromEntries()",
+      );
+    }
+
+    fillForm(pdf, Object.fromEntries(new URLSearchParams("a=1")));
+    expect(getFormValues(pdf)).toEqual({ a: "1" });
+  });
+
+  it("gives values that JSON can have", () => {
+    const pdf = withFields([
+      `/T(a)/FT/Ch/Ff 131072/Opt[(x)(y)]${WIDGET}`,
+      `/T(b)/FT/Ch/Ff 131072/Opt[(x)(y)]/V(y)${WIDGET}`,
+    ]);
+    const saved = JSON.stringify(getFormValues(pdf));
+
+    // Nothing was said about `a`, which is not the same
+    expect(JSON.parse(saved)).toEqual({ a: null, b: "y" });
+    fillForm(pdf, { a: "x", b: "x" });
+    fillForm(pdf, JSON.parse(saved));
+    expect(JSON.stringify(getFormValues(pdf))).toBe(saved);
   });
 
   it("writes in every place of the field", () => {

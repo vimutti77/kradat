@@ -25,7 +25,7 @@ const fdf = (fields: string, ...objects: string[]): string =>
     .map((source, i) => `${i + 2} 0 obj\n${source}\nendobj\n`)
     .join("")}trailer\n<</Root 1 0 R>>\n%%EOF\n`;
 
-const valuesIn = (text: string) => parseFdf(bytesOf(text));
+const valuesIn = (text: string) => parseFdf(bytesOf(text)).values;
 
 describe("reading FDF", () => {
   it("finds what Chrome sends", () => {
@@ -40,7 +40,7 @@ describe("reading FDF", () => {
 
     expect(valuesIn(sent)).toEqual({
       "customer.name": "Mali",
-      "customer.note": undefined,
+      "customer.note": null,
       ...{ agree: "Yes", news: "Off" },
       days: ["Mo", "We"],
     });
@@ -60,7 +60,7 @@ describe("reading FDF", () => {
     expect(Object.entries(valuesIn(sent))).toEqual([
       ["customer.name", "long "],
       ["customer.city", "Trang"],
-      ["signed", undefined],
+      ["signed", null],
     ]);
   });
 
@@ -77,7 +77,7 @@ describe("reading FDF", () => {
     const circle = fdf("2 0 R", "<</T(a)/V(1)/Kids[2 0 R<</T(b)/V(2)>>]>>");
 
     expect(valuesIn(circle)).toEqual({ a: "1", "a.b": "2" });
-    expect(valuesIn(fdf("null 5<</V(x)>><</T(a)/V 9 0 R>>"))).toEqual({ a: undefined });
+    expect(valuesIn(fdf("null 5<</V(x)>><</T(a)/V 9 0 R>>"))).toEqual({ a: null });
 
     // So deep that reading all of it would not end well
     const deep = Array.from({ length: 20_000 }, (_, i) => `<</T(a)/Kids[${i + 3} 0 R]>>`);
@@ -125,15 +125,15 @@ describe("reading FDF", () => {
       ),
     );
     expect(getFormValues(pdf)).toEqual({
-      ...{ text: "Mali", on: true, off: false, dropdown: "b", none: undefined },
-      ...{ list: ["a", "b"], radio: "b", open: undefined },
+      ...{ text: "Mali", on: true, off: false, dropdown: "b", none: null },
+      ...{ list: ["a", "b"], radio: "b", open: null },
     });
 
     // Radio buttons also by their state, and nothing as web pages send it
     fillForm(pdf, { on: "", radio: "0", open: "", dropdown: "", none: "", list: "", send: "" });
     expect(getFormValues(pdf)).toEqual({
-      ...{ text: "Mali", on: false, off: false, dropdown: undefined, none: undefined },
-      ...{ list: [], radio: "a", open: undefined },
+      ...{ text: "Mali", on: false, off: false, dropdown: null, none: null },
+      ...{ list: [], radio: "a", open: null },
     });
   });
 

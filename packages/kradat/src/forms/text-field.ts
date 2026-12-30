@@ -33,6 +33,7 @@ export class PdfTextField extends PdfField {
       );
     }
 
+    this.checkThere();
     this.write(text === "" ? undefined : PdfString.ofText(text), this.contentFor(text));
   }
 

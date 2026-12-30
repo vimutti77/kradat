@@ -700,6 +700,14 @@ export class TagTree implements Pending {
 
   /** Make sure that a tag belongs to this document. */
   own(tag: PdfTag): PdfTag {
+    // Drawings can have the name of one as well, but links and comments cannot
+    if (!(tag instanceof PdfTag)) {
+      throw new PdfError(
+        "invalid-use",
+        `The tag has to be one of addTag(), and cannot be ${whatIs(tag)}`,
+      );
+    }
+
     if (tag.tree !== this) {
       throw new PdfError("foreign-object", "The tag belongs to another document");
     }

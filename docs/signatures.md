@@ -151,8 +151,8 @@ Without it, others may sign, but programs do not agree on what else is fine.
 ### When signatures would break
 
 If the file is damaged, or if you call `protectPdf()`, Kradat cannot add changes behind the file, and has to
-write it anew. That breaks the signatures that it has. `sign()` throws an error then, but `savePdf()` does
-not, so check it before:
+write it anew. That breaks the signatures that it has. `sign()` throws an error then. `savePdf()` only gives a
+[warning](documents.md#what-is-no-reason-to-stop), because there can be no other way, so check it before:
 
 ```ts
 if (pdf.isSigned && !pdf.canSaveIncrementally) {

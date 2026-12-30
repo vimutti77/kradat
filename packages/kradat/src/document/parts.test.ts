@@ -10,6 +10,7 @@ import type { Destination } from "../annotations/destination";
 import { drawGroup } from "../graphics/draw-group";
 import { drawText } from "../graphics/draw-text";
 import { createStamp } from "../graphics/stamp";
+import type { PdfError } from "../syntax/errors";
 import { deref, PdfDict, PdfName, type PdfRef, PdfString } from "../syntax/values";
 import { addPagesFrom } from "./add-pages-from";
 import { addAttachment, getAttachment, getAttachments, removeAttachment } from "./attachments";
@@ -25,7 +26,7 @@ import type { PdfDocument } from "./document";
 import { drawPage } from "./draw-page";
 import { addLayer, getLayer, getLayers } from "./layers";
 import { loadPdf } from "./load";
-import { mergePdfs } from "./merge";
+import { extractPages, mergePdfs } from "./merge";
 import { pageContent } from "./page-content";
 import { addPage } from "./pages";
 import { savePdf } from "./save";
@@ -407,6 +408,37 @@ describe("bookmarks", () => {
     ]);
   });
 
+  it("tell what a file cannot say about a place", () => {
+    const [errors, warnings]: [string[], string[]] = [[], []];
+    const pdf = withPages(2, {
+      onError: ({ message }) => errors.push(message),
+      onWarning: ({ message }) => warnings.push(message),
+    });
+    const [page, turned] = pdf.pages;
+    const add = (place: Destination) => addBookmark(pdf, "x", place).destination;
+
+    turned.rotation = 270;
+    // All of the width can be seen anyway, so nothing is lost
+    expect(add({ page, x: 10, y: 20, fit: "FitH" })).toEqual({ page, y: 20, fit: "FitH" });
+    expect(add({ page: turned, x: 10, fit: "FitH" })).toEqual({ page: turned, x: 10, fit: "FitH" });
+    expect(add({ page: turned, y: 10, fit: "FitV" })).toEqual({ page: turned, y: 10, fit: "FitV" });
+    expect([errors, warnings]).toEqual([[], []]);
+
+    expect(add({ page: turned, y: 20, fit: "FitH" })).toEqual({ page: turned, fit: "FitH" });
+    expect(add({ page: turned, x: 20, fit: "FitBV" })).toEqual({
+      page: turned,
+      y: 0,
+      fit: "FitBV",
+    });
+    expect(warnings).toEqual([
+      'On a page that is turned by 270 degrees, a place with the fit "FitH" cannot have a y',
+      'On a page that is turned by 270 degrees, a place with the fit "FitBV" cannot have an x',
+    ]);
+
+    expect(add({ page, y: 20, zoom: 2, fit: "FitH" })).toEqual({ page, y: 20 });
+    expect(errors).toEqual(['A place cannot have the fit "FitH" and a zoom at the same time']);
+  });
+
   it("have a look", () => {
     const pdf = withPages(1);
     const bookmark = addBookmark(pdf, "x", { bold: true, italic: true, color: "#f00" });
@@ -528,7 +560,10 @@ describe("bookmarks", () => {
     addBookmark(b, "b2");
     b.open = false;
     expect([tree(), count()]).toEqual(["a d c", 3]);
-    expect(told).toEqual(['"b" is not in the document anymore, so nothing can be below it']);
+    expect(told).toEqual([
+      '"b" is not in the document anymore, so nothing can be below it',
+      '"b" is not in the document anymore',
+    ]);
 
     const other = withPages(1);
 
@@ -914,6 +949,36 @@ describe("addPagesFrom", () => {
 
     return pdf;
   }
+
+  // Nobody heard that the links of a table of contents did nothing anymore
+  it("tells how many links lost their page", () => {
+    const told: string[] = [];
+    const onWarning = ({ message }: PdfError) => told.push(message);
+    const pdf = source();
+    const [first, second, third] = pdf.pages;
+    const area = { x: 10, y: 10, width: 20, height: 10 };
+
+    first.dict.delete("Annots");
+    addLink(first, { area, target: { page: second } });
+    addLink(first, { area, target: { page: third } });
+    addLink(first, { area, target: { page: first } });
+    addLink(first, { area, target: { url: "https://example.com" } });
+    // It led nowhere before
+    first.dict.set("Annots", [
+      ...first.dict.array("Annots")!,
+      new PdfDict({ Subtype: PdfName.of("Link"), Dest: PdfString.ofText("nowhere") }),
+    ]);
+
+    mergePdfs([pdf, pdf], { onWarning });
+    expect(told.filter(message => message.includes("lead"))).toEqual([]);
+
+    extractPages(pdf, [0, 1], { onWarning });
+    addPagesFrom(createPdf({ onWarning }), pdf, { pages: [0] });
+    expect(told.filter(message => message.includes("lead"))).toEqual([
+      "1 link leads to pages that did not come along, so that nothing happens with a click on it",
+      "2 links lead to pages that did not come along, so that nothing happens with a click on them",
+    ]);
+  });
 
   // Bookmarks to an area of a page showed the whole page after documents were merged
   it("keeps what bookmarks show of a page", () => {

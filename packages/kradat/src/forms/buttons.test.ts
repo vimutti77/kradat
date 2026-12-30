@@ -139,6 +139,20 @@ describe("new buttons", () => {
     expect(tag?.text("Desc")).toBe("Send");
   });
 
+  // Screen readers went on to say what was no longer on the button
+  it("say their new text, unless they say something else", () => {
+    const { pdf, page } = newPage();
+    const labels = [{ text: "Send" }, { text: ">", label: "Next page" }].map((options, i) => {
+      const button = addButton(pdf, { name: `b${i}`, page, ...place }, options);
+
+      button.text = "New";
+
+      return button.label;
+    });
+
+    expect(labels).toEqual(["New", "Next page"]);
+  });
+
   it("can be on the screen only", () => {
     const { pdf, page } = newPage();
     const button = addButton(pdf, { name: "send", page, ...place }, { text: "Send", print: false });
@@ -153,7 +167,7 @@ describe("new buttons", () => {
       addButton(pdf, { name: "b", page: on, ...place }, options);
 
     expect(() => add({ action: { page: other } })).toThrow("belongs to another document");
-    expect(() => add({}, other)).toThrow("not in this document");
+    expect(() => add({}, other)).toThrow("belongs to another document");
     expect(() => add({ text: "ก" })).toThrow("ก");
     expect(getFields(pdf).length).toBe(0);
     expect(page.dict.has("Annots")).toBe(false);

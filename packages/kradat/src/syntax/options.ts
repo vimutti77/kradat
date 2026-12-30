@@ -10,6 +10,48 @@ const TEXTS: ReadonlySet<string> = new Set([
 ]);
 
 /**
+ * Options that are never a text. In JavaScript, a wrong one does not show: `"false"` is true, and `"20" + 5` is
+ * `"205"`. `missing.test.ts` finds what is not here
+ */
+const NO_TEXTS: ReadonlySet<string> = new Set([
+  // Numbers
+  ...["angle", "at", "bottom", "colSpan", "dashOffset", "face", "height", "left", "letterSpacing"],
+  ...["lineHeight", "maxLength", "maxLines", "maxPixels", "maxSize", "minHeight", "miterLimit"],
+  ...["opacity", "padding", "radius", "right", "rise", "rotate", "rotation", "rowSpan", "scale"],
+  ...["strokeWidth", "top", "width", "x", "y", "zoom"],
+  // True or false
+  ...["accessibility", "annotate", "assemble", "autoTag", "baseline", "bold", "comb"],
+  ...["continuePageLabels", "copy", "detectColumns", "editable", "ellipsis", "fillForms", "hollow"],
+  ...["incremental", "isolate", "italic", "keepBookmarks", "keepOriginal", "keepPageLabels"],
+  ...["keepTags", "landscape", "locked", "matchCase", "mergeFields", "modify", "multiline"],
+  ...[
+    "multiple",
+    "objectStreams",
+    "open",
+    "plainMetadata",
+    "print",
+    "printHighQuality",
+    "readOnly",
+  ],
+  ...[
+    "repeatFoot",
+    "required",
+    "shiftPageLabels",
+    "splitRows",
+    "strikethrough",
+    "subset",
+    "tagged",
+  ],
+  ...["underline", "visible", "wholeWords"],
+  // Lists, functions and objects. What tells more about a text itself is not here, such as `link`
+  ...["before", "columns", "createShaper", "created", "dash", "date", "draw", "features"],
+  ...["fetch", "fields", "findWords", "focus", "fonts", "foot", "footStyle", "head", "headStyle"],
+  ...["imageDecoder", "layers", "mask", "modified", "onError", "onWarning"],
+  ...["outline", "page", "pages", "permissions", "plugins", "script", "transform"],
+  ...["trustedCertificates", "words"],
+]);
+
+/**
  * The name that an option has now, if it had this one in version 0.3. It would do nothing without a word, because
  * TypeScript does not look at options that come in a variable. Version 1.0 does not need this anymore.
  */
@@ -20,14 +62,14 @@ const newNameOf = (name: string): string | undefined =>
  * What a caller gave, without what is no value. Only `undefined` says that something is not given: with `null` or
  * an empty text, somebody meant something, and it is not there.
  *
- * @param special An option of these for which something else counts: `null` is something as well, or an empty text is
- *   wrong, although other options with its name are texts. Or the function has an option with a name that others
+ * @param special An option of these for which something else counts: `null` is something as well, or it is no text or
+ *   not an empty one, although other options with its name are. Or the function has an option with a name that others
  *   had in version 0.3
  */
 export function optionsOf<T extends object>(
   given: T | undefined,
   reporter: Reporter,
-  special: { [name in keyof T]?: "nullable" | "no text" | "not renamed" } = {},
+  special: { [name in keyof T]?: "nullable" | "no text" | "not empty" | "not renamed" } = {},
 ): T {
   if (given === undefined) {
     return {} as T;
@@ -54,19 +96,23 @@ export function optionsOf<T extends object>(
     }
 
     // This runs for each call, so what is right costs as little as it can
-    if (value !== null && value !== "") {
+    if (value !== null && typeof value !== "string") {
       continue;
     }
 
-    const kind = special[name] ?? (TEXTS.has(name) ? "text" : "no text");
+    const kind = special[name] ?? (NO_TEXTS.has(name) ? "no text" : undefined);
 
-    if (value === null ? kind === "nullable" : kind !== "no text") {
+    if (
+      value === null
+        ? kind === "nullable"
+        : kind !== "no text" && (value !== "" || (kind !== "not empty" && TEXTS.has(name)))
+    ) {
       continue;
     }
 
     reportValue(
       reporter,
-      `"${name}" cannot be ${value === null ? "null" : "an empty text"}. Only undefined means that it is not given`,
+      `"${name}" cannot be ${value ? `the text "${value}"` : `${value === null ? "null" : "an empty text"}. Only undefined means that it is not given`}`,
       ". It is as without it",
     );
     options = { ...options, [name]: undefined };
@@ -108,17 +154,17 @@ export function textFrom(given: string, name: string, reporter: Reporter): strin
 /**
  * Whether a property can have this value. If not, that is told, and the property has to stay as it was.
  *
- * @param kind What it is, or `any` for everything that is something
+ * @param kind What it is, or `any` for everything that is something. `no text` is for true and false: `"false"` is true
  */
 export function canSet(
   given: unknown,
-  kind: "text" | "text or nothing" | "any",
+  kind: "text" | "text or nothing" | "no text" | "any",
   name: string,
   reporter: Reporter,
 ): boolean {
   const isRight =
-    kind === "any"
-      ? given !== null && given !== ""
+    kind === "any" || kind === "no text"
+      ? given !== null && given !== "" && (kind === "any" || typeof given !== "string")
       : typeof given === "string" || (kind === "text or nothing" && given === undefined);
 
   if (!isRight) {
@@ -167,12 +213,15 @@ interface Listeners {
 /** Who hears of what is wrong, while there is no document that knows it. It is the same as with one. */
 export const reporterOf = (listeners?: Listeners): Reporter => ({
   report(error, _, outcome = "") {
-    if (listeners?.onError) {
-      listeners.onError(error);
+    // They can be what is wrong
+    const { onError, onWarning }: Listeners = Object(listeners);
+
+    if (typeof onError === "function") {
+      onError(error);
     } else if (isDevelopment()) {
       throw error;
-    } else if (listeners?.onWarning) {
-      listeners.onWarning(error);
+    } else if (typeof onWarning === "function") {
+      onWarning(error);
     } else {
       console.warn(`kradat: ${error.message}${outcome}`);
     }

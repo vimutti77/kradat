@@ -81,7 +81,8 @@ option of `drawText()`, which does not. `structure.test.ts` checks all of this.
   `Promise`, is an error that says so. `given-files.test.ts` tries all of them. What callers write themselves can give both
   as well, such as `sign()` of a `Signer`.
 - What callers draw with, as in `drawGroup(page, options, draw)`, cannot be `async`: it would draw later, and outside of the group.
-  `runDraw()` calls all of them, and tells it.
+  `runDraw()` calls all of them, and tells it. It gets a `Canvas`, also on a page, because comments and links do not go into a group.
+- If a function has several forms, the usual one is the first: editors show that one to whoever begins to type.
 
 ## Reading and writing
 
@@ -97,6 +98,8 @@ option of `drawText()`, which does not. `structure.test.ts` checks all of this.
   gives `""`, also if it was set to `undefined`.
 - What is in the document is the same object each time that it is read, and the one that `add…` gave. So
   `getLayers(pdf).includes(layer)` says whether it is still there.
+- What a function gives is an object if there can be more of it later, also with one part: `parseFdf(file).values`. A file has
+  more than its values, such as comments.
 - What can be read as a property is set as a property: `bookmark.bold = true`. A function sets what has several parts, such as
   `setBookmarkTarget(bookmark, { page, y })`.
 - What is only a copy is `Readonly`, also each list. Otherwise `page.mediaBox.width = 100` looks right, and does nothing.
@@ -112,14 +115,18 @@ option of `drawText()`, which does not. `structure.test.ts` checks all of this.
 | `get…` with a kind, such as `getTextField()`     | It throws, because it promises that kind                                |
 | `add…` gets a name that is taken                 | An error in development. In production a warning, and a new name for it |
 | `remove…` gets what is not there anymore         | Nothing. That is no mistake                                             |
-| Something is added to what was removed           | `reportValue()`, because it is lost. `warn()` if it can still be used   |
+| What was removed gets something, or is changed   | `reportValue()`, because it is lost. `warn()` if it can still be used   |
+| Something is of another document or page         | It throws, with the code `foreign-object`                               |
 
 - Nothing is silent. If the result is not what the caller gave or what the file says, because something was left out,
   converted, guessed or stopped at a limit, there is a warning, or it is in what the function gives back.
 - If an option gets another name, whoever still uses the old one is told, until version 1.0. TypeScript does not see it in
   options that come in a variable. `optionsOf()` knows the old names.
 - Only `undefined` means that something is not given. `null` is a wrong value, and so is `""` where no text belongs, such
-  as `link: ""`. Where the type has `null`, as for cells of tables, it is what the type says.
+  as `link: ""`. Where the type has `null`, as for cells of tables, it is what the type says: in `fillForm()`, `null` clears a
+  field, and `undefined` leaves it as it is.
+- A text is a wrong value where a number, `true` or `false`, a list or an object belongs: in JavaScript, `"false"` is true, and
+  `"20" + 5` is `"205"`. `optionsOf()` tells it for the names in `NO_TEXTS`, and `missing.test.ts` finds those that are not there.
 - A number outside of a range with two ends, such as 0 to 1, becomes the nearest one. All other wrong numbers are as if
   they were not given. Both are told.
 - If two values exclude each other, such as the `url` and the `page` of a bookmark, none of them counts, and that is told.
@@ -128,8 +135,10 @@ option of `drawText()`, which does not. `structure.test.ts` checks all of this.
 - A property that is set to a wrong value stays as it was. That is told too.
 - Every value that has to be one of several words is checked. TypeScript does not see what comes from data, and a wrong
   word must not get into the file.
+- Values that say what is so anyway need no word, such as the `y` of a place that shows the whole page.
 - It is dangerous to go on if the file is less safe than the caller thinks, or if data is lost: passwords, signatures,
-  `redact()`, and the values of form fields. It is also an error if there is no way to go on, such as with a page of
+  `redact()`, and the values of form fields. If there can be no other way, it is only a warning, such as for `savePdf()` after
+  `redact()` in a document that is signed. It is also an error if there is no way to go on, such as with a page of
   another document.
 - A new name is `a (2).txt`, as `addPagesFrom()` does it. So nothing is replaced, and `name` of the result says what it is
   called. Whoever wants to replace something removes it first. Layers can have the same name, which is only a label.

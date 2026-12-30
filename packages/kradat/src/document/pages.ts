@@ -9,7 +9,10 @@ import { checkIndex } from "./page-list";
 import { type PageSize, sizeOf } from "./page-size";
 
 export interface AddPageOptions {
-  /** The size of the paper: a name, or a width and a height in points. Defaults to `a4` */
+  /**
+   * The size of the paper: a name, or a width and a height in points. With a `rotation`, it is the size before the
+   * page is turned. Defaults to `a4`
+   */
   size?: PageSize;
   /** Whether the longer side is at the top. Defaults to false */
   landscape?: boolean;

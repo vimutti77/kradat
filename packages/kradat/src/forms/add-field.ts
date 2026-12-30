@@ -1,8 +1,8 @@
 import { writeDefaultAppearance } from "../annotations/default-appearance";
 import type { PdfDocument } from "../document/document";
 import { type Font, fontsFrom, getStandardFont } from "../fonts/font";
-import { toPoint } from "../graphics/matrix";
-import { PdfError, reportValue, whatIs } from "../syntax/errors";
+import { toBox } from "../graphics/matrix";
+import { PdfError, type Reporter, reportValue, whatIs } from "../syntax/errors";
 import { needKind, optionsOf } from "../syntax/options";
 import { type DictEntries, PdfDict, PdfName, PdfString } from "../syntax/values";
 import { writeAction } from "./button-action";
@@ -63,10 +63,22 @@ export function addTextField(
 ): PdfTextField {
   options = optionsOf(options, pdf.context, { password: "no text" });
 
-  const { value = "", multiline, password, maxLength, comb } = options;
+  const { value = "", multiline, password } = options;
+  const maxLength = lengthOf(options.maxLength, pdf.context);
+  let { comb } = options;
 
   if (comb && maxLength === undefined) {
     throw new PdfError("invalid-use", "A field with cells needs a maxLength");
+  }
+
+  // Viewers take no notice of it then (table 228)
+  if (comb && (multiline || password)) {
+    comb = false;
+    reportValue(
+      pdf.context,
+      `A field with "${multiline ? "multiline" : "password"}" cannot have cells`,
+      ". It has none",
+    );
   }
 
   const name = add(pdf, field.name, options, value, {
@@ -76,6 +88,21 @@ export function addTextField(
   });
 
   return getTextField(pdf, name);
+}
+
+/** How many characters a field can have. Undefined for what is no such number. */
+function lengthOf(length: number | undefined, reporter: Reporter): number | undefined {
+  if (length === undefined || (Number.isInteger(length) && length > 0)) {
+    return length;
+  }
+
+  reportValue(
+    reporter,
+    `The maxLength of a field is 1 or more, and a whole number, not ${length}`,
+    ". It can have any number of characters",
+  );
+
+  return undefined;
 }
 
 /**
@@ -89,7 +116,7 @@ export function addCheckbox(
   field: PlacedField,
   options: AddCheckboxOptions = {},
 ): PdfCheckbox {
-  options = optionsOf(options, pdf.context, { value: "no text" });
+  options = optionsOf(options, pdf.context, { value: "not empty" });
 
   const { value = false } = options;
   const mark = markStyleOf(options.mark, pdf.context) ?? "check";
@@ -266,7 +293,7 @@ function add(
   const { objects } = form;
   const name = nameFor(form, wanted);
   const parts = name.split(".");
-  const positions = given.map(place => ({ ...place, ...toPoint(place) }));
+  const positions = given.map(place => ({ ...place, ...toBox(place) }));
 
   positions.forEach(place => checkPosition(form, place, isEmpty));
 

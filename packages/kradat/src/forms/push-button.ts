@@ -19,7 +19,10 @@ export class PdfButton extends PdfField {
     throw new PdfError("invalid-use", `The field "${this.name}" cannot have a value`);
   }
 
-  /** What is written on it. Setting it takes away a picture. */
+  /**
+   * What is written on it. Setting it takes away a picture. If screen readers say the same as is written there, they go on to
+   * do so: the `label` changes too
+   */
   get text(): string {
     const [widget = this.dict] = this.node.widgets;
 
@@ -27,8 +30,17 @@ export class PdfButton extends PdfField {
   }
 
   set text(text: string) {
-    if (canSet(text, "text", "text of a button", this.form.objects.context)) {
-      this.drawText(this.node.widgets, text);
+    if (!canSet(text, "text", "text of a button", this.form.objects.context)) {
+      return;
+    }
+
+    const isSame = this.label === this.text;
+
+    this.checkThere();
+    this.drawText(this.node.widgets, text);
+
+    if (isSame) {
+      this.label = text || undefined;
     }
   }
 

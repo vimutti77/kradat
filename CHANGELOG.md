@@ -11,7 +11,21 @@ still change, and this says what you have to change then.
   function that gives `page.matrix` never came to an end.
 - `font.metrics` has only what [the documentation](docs/api.md#fonts-images-and-measures) tells about: `ascent`, `descent`, `lineGap`, `capHeight`
   and `xHeight`. The others were for the file that Kradat writes: `bbox`, `italicAngle`, `stemV` and `fixedPitch`.
+- In `fillForm()`, `undefined` leaves a field as it is, and `null` clears it. Both cleared it. So `getFormValues()` gives `null` where
+  nothing is chosen, which also stays in JSON.
+- `parseFdf(file)` gives an object with the `values`, so that there can be more of the file later:
 
+  | Before                          | Now                                    |
+  | ------------------------------- | -------------------------------------- |
+  | `fillForm(pdf, parseFdf(file))` | `fillForm(pdf, parseFdf(file).values)` |
+
+- `annotation.color` is the color of a sign, a mark or a text. Lines and shapes have a `stroke` and a `fill`, as the functions that add
+  them. For a text box, it was the color of the area, which is `fill` now.
+- `annotation.box` of a rectangle or an ellipse is what it was drawn around, without the outer half of its line.
+- What `drawGroup(page, options, draw)` gives to `draw` is a `Canvas` for TypeScript, and not a page. Comments, links and form fields
+  do not go into a group: they were beside it. Use the `page` for them.
+- A page of another document has the error code `foreign-object` everywhere, and what was removed has `invalid-use`. For form fields, it
+  was the other way round.
 - `field.signature` of a signature field is `field.isSigned`, which is `true` or `false`, as `pdf.isSigned` is. The object is
   `field.dict.dict("V")`. What it says is in the result of `checkSignatures()`.
 - `getXmpProperties()` gives a list for a property that is one, such as `["Doe, Jane", "Roe"]` for authors. It was one text,
@@ -21,7 +35,8 @@ still change, and this says what you have to change then.
   used as options again.
 - `sign()` of a `Signer` can give an `ArrayBuffer`, as Web Crypto does. If you call the `sign()` of one yourself, put
   `new Uint8Array(…)` around the result.
-- If a bookmark or a link has both a `url` and a `page`, it leads nowhere, and Kradat tells you. It was one of them.
+- If a bookmark or a link has both a `url` and a `page`, it leads nowhere, and Kradat tells you. It was one of them. With both a `fit`
+  and a `zoom`, neither counts.
 
 ### New
 
@@ -29,6 +44,9 @@ still change, and this says what you have to change then.
   takes them. TypeScript only knew them for what `addLink()` gives.
 - `extractPages()` goes on with the `plugins`, `onError`, `onWarning`, `autoTag` and `linkStyle` of the document that the pages
   come from. It has these options now, and so has `mergePdfs()`.
+- A text box shows its new text if you set its `contents`. Viewers still showed the old one.
+- `extractPages()` and `mergePdfs()` keep the `direction` of the documents, so that viewers show the pages of a book in Arabic side by
+  side in the right order.
 - The `data` of an image file can be given to `new Blob()` in TypeScript without a copy.
 
 ### Fixed
@@ -38,6 +56,18 @@ still change, and this says what you have to change then.
   - a `layer` that is none, such as a stamp: everyone could see what should be hidden
   - `setLinkTarget()` for what is no link, and a place of a bookmark without its `page`
   - the size of a signature field that is not in the options, where it belongs: nobody could see the field
+  - a text where a number, `true` or `false` belongs. `visible: "false"` was visible, and `width: "20"` made a wrong file or an error
+    that said nothing about it
+  - a `transform` that is no `Matrix`, a `maxLength` that is no length, and `comb` for a field with several lines
+  - changes to a field, a bookmark, a comment, a layer or a page that was removed
+  - `savePdf()` if it breaks the signatures of the document, because all of it is written anew
+  - links that lead to a page that is left out by `extractPages()` or `addPagesFrom()`
+  - form fields and comments that `drawPage()` leaves out
+  - keywords with a comma, which are several ones in the file, and places that files cannot say for pages that are turned
+- `fillForm()` with `FormData`, a `Map` or a list did nothing. It is an error now that says what to do.
+- `extractTextIn()` does not take an area of another page. It gave the text that is at the same place on the wrong one.
+- A button with a new `text` has that for screen readers too, if they said the old one.
+- A text box that you add without a size grows with its text. It could be too small for the end of it, and then viewers do not show it.
 - `addMarkup()` and `addLink()` do not take what `findText()` has found on another page. They marked the same place on the wrong
   page.
 - `fillForm(pdf, getFormValues(pdf))` works if a dropdown, a list or a radio button has a value that is none of its options.

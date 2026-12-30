@@ -1,4 +1,4 @@
-import { PdfError } from "../syntax/errors";
+import { PdfError, type Reporter, reportValue } from "../syntax/errors";
 import { optionsOf } from "../syntax/options";
 import { PdfName } from "../syntax/values";
 import type { Canvas, DrawGroupOptions } from "./canvas";
@@ -25,38 +25,41 @@ import { fillRuleOf } from "./values";
 /**
  * Draw several things with something in common, such as a layer, or a turn.
  *
+ * Links of texts go with the group. Everything else that lies on top of a page does not, such as comments, form fields
+ * and `addLink()`: these take the page, and count from its corner.
+ *
  * @param draw Gets what to draw on. Its positions count from the `x` and `y` of the group
  */
-export function drawGroup<T extends Canvas>(
-  canvas: T,
+export function drawGroup(
+  canvas: Canvas,
   options: DrawGroupOptions,
-  draw: (canvas: T) => void,
+  draw: (canvas: Canvas) => void,
 ): void {
   drawAs("group", canvas, options, draw);
 }
 
 /** The same for a group that is a picture as a whole, such as an SVG file, so that it needs an `alt`. */
-export function drawPicture<T extends Canvas>(
-  canvas: T,
+export function drawPicture(
+  canvas: Canvas,
   options: DrawGroupOptions,
-  draw: (canvas: T) => void,
+  draw: (canvas: Canvas) => void,
 ): void {
   drawAs("picture", canvas, options, draw);
 }
 
-function drawAs<T extends Canvas>(
+function drawAs(
   kind: DrawingKind,
-  canvas: T,
+  canvas: Canvas,
   options: DrawGroupOptions,
-  draw: (canvas: T) => void,
+  draw: (canvas: Canvas) => void,
 ): void {
   const { context } = canvas;
 
   options = optionsOf(options, context);
 
-  const { x = 0, y = 0, rotate = 0, scale = 1, transform, opacity } = options;
+  const { x = 0, y = 0, rotate = 0, scale = 1, opacity } = options;
   const { clip, mask, isolate = false, layer } = options;
-  const matrix = (transform ?? Matrix.identity)
+  const matrix = matrixOf(options.transform, context)
     .andThen(Matrix.scale(scale))
     .andThen(Matrix.rotate(rotate))
     .andThen(Matrix.translate(x, y));
@@ -165,6 +168,21 @@ function drawAs<T extends Canvas>(
   if (isMixed) {
     links?.forEach(link => keepLink(canvas, link));
   }
+}
+
+/** A list of six numbers looks right as well, because PDF files have it like that. */
+function matrixOf(transform: Matrix | undefined, reporter: Reporter): Matrix {
+  if (transform === undefined || transform instanceof Matrix) {
+    return transform ?? Matrix.identity;
+  }
+
+  reportValue(
+    reporter,
+    "The transform has to be a Matrix, such as Matrix.scale(2, 1), or Matrix.from() for a list of six numbers",
+    ". It is as without it",
+  );
+
+  return Matrix.identity;
 }
 
 /** The outline of what a group shows. Undefined for all of it, if nobody can say what the outline is. */

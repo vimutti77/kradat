@@ -146,7 +146,8 @@ const part = k.extractPages(pdf, [0]);
 
 What comes along with the pages:
 
-- Links, comments, form fields, layers, and the bookmarks that lead to the pages
+- Links, comments, form fields, layers, and the bookmarks that lead to the pages. If a link leads to a page that is left out,
+  nothing happens with a click on it, and there is a warning
 - [Tags](accessibility.md#merge-and-split) for screen readers, except with `keepTags: false`
 - Attachments, if you take all pages
 - Not [signatures](signatures.md): they are only valid in the document that was signed
@@ -318,8 +319,8 @@ bookmark.bold = true;
 k.setBookmarkTarget(bookmark, { page: pdf.pages[0], y: 100 });
 ```
 
-Bookmarks and [links](annotations.md#add-links) can also say how much of the page to show. `zoom: 1.5` is 150%, and with `fit`,
-the viewer zooms until something fits into its window:
+Bookmarks and [links](annotations.md#add-links) can also say how much of the page to show. `zoom: 1.5` is 150%. With `fit`
+in place of it, the viewer zooms until something fits into its window:
 
 ```ts
 const [page] = pdf.pages;
@@ -335,6 +336,8 @@ k.addBookmark(pdf, "Map", { page, fit: "FitR", x: 40, y: 200, width: 300, height
 | `"FitV"`                       | Its height, with `x` at the left edge                         |
 | `"FitR"`                       | The area of `x`, `y`, `width` and `height`                    |
 | `"FitB"`, `"FitBH"`, `"FitBV"` | As the first three, but without the empty margins of the page |
+
+If a page is turned by 90 or 270 degrees, files cannot say a `y` with `FitH`, or an `x` with `FitV`.
 
 ## Attachments
 
@@ -458,6 +461,7 @@ of one that cannot be:
 | The size of the text in a form field                                | As without it                          |
 | What a button does                                                  | Nothing, or what it did before         |
 | A comment or a link on a page that was removed                      | It is left out                         |
+| A change to a field, a bookmark or a comment that was removed       | Nobody will see it                     |
 | A link or a bookmark that leads to a page that was removed          | As without the page                    |
 | A bookmark below one that was removed                               | It is not in the document either       |
 | The name of a new field or attachment, if it is taken               | One with a number, such as `a (2).txt` |
@@ -467,7 +471,7 @@ of one that cannot be:
 
 Only `undefined` means that something is not given. Data from a database often has `null` instead, so write
 `color: customer.color ?? undefined` if that is no mistake. Cells of tables and the values of `fillForm()` can be `null`, and are
-empty then.
+empty then. A text is no number, and not `true` or `false` either: `width: "200"` and `bold: "false"` are as without them.
 
 In a part of a text, or in a cell of a table, it is as in what is around it: a part with the color `#red` has that of the
 whole text, and a cell that of its column or of the table.

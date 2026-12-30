@@ -529,6 +529,8 @@ const STOPS = [
 
 /** Without these, more would be sent or emptied than somebody wanted. So nothing happens instead */
 const NOT_AS_WITHOUT = [
+  // Everybody would see what is meant to be on a layer
+  "drawGroup(options).layer",
   "ResetFormAction.fields",
   "SubmitFormAction.fields",
   "setButtonAction(action).fields",
@@ -724,6 +726,19 @@ const allows = (code: string, kind: string): boolean =>
     );
   });
 
+/** Whether it can be any text, or one of several words. Those are checked where they are used. */
+const isText = (code: string): boolean => {
+  // Such as `TextOptions["align"]`
+  const [, owner, member] = /^(\w+)\["(\w+)"\]$/.exec(code) ?? [];
+  const type =
+    (owner && TYPES.types.membersOf(owner)?.find(({ name }) => name === member)?.type) || code;
+
+  // Most documents have no tags, and take no notice of any
+  return ["string", "a word", "`#${string}`", "(string & Record<never, never>)", "PdfTag"].some(
+    kind => allows(type, kind),
+  );
+};
+
 const isList = (code: string): boolean =>
   alternativesOf(code).some(({ type }) => {
     const found = TYPES.types.get(type);
@@ -799,8 +814,8 @@ describe("what is no value", () => {
     const [owner, property] = name.split(".");
 
     it(`leaves ${name} as it was`, () => {
-      for (const wrong of [null, ""]) {
-        if (wrong === "" && allows(type, "string")) {
+      for (const wrong of [null, "", "false", "5"]) {
+        if (wrong !== null && (allows(type, "string") || (wrong !== "" && isText(type)))) {
           continue;
         }
 
@@ -868,6 +883,8 @@ describe("what is no value", () => {
 
           for (const wrong of [
             ...[null, ""],
+            // As from a form or an address: "false" is true, and "20" + 5 is "205"
+            ...(isText(type) ? [] : ["false", "5"]),
             ...(isOptional ? [] : [undefined]),
             ...(isList(type) ? [[null]] : []),
           ]) {
@@ -892,7 +909,12 @@ describe("what is no value", () => {
             } else if (Array.isArray(wrong)) {
               // The others that are in the list count
               continue;
-            } else if (isOptional && (error !== undefined) !== STOPS.includes(name)) {
+            } else if (
+              isOptional &&
+              (error !== undefined) !== STOPS.includes(name) &&
+              // Nobody would see in time that the value of a field is not there
+              !(name === "addCheckbox(options)" && member === "value")
+            ) {
               problems.push(error ? `${about} stops production` : `${about} does not stop`);
             } else if (
               left &&

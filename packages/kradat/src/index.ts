@@ -117,7 +117,7 @@ export type {
   SubmitFormAction,
   SubmitFormat,
 } from "./forms/button-action";
-export { parseFdf } from "./forms/fdf";
+export { type FdfData, parseFdf } from "./forms/fdf";
 export type { FieldAlign } from "./forms/field-text";
 export type { FieldOption, PdfDropdown, PdfListBox } from "./forms/choice-fields";
 export type { FieldPlace, FieldStyle, FieldValue, PdfField } from "./forms/field";

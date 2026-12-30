@@ -3,7 +3,7 @@ import {
   addPagesFrom,
   type AddPagesFromOptions,
   copyPages,
-  type Lost,
+  nothingLost,
   warnOfLost,
   warnOfRenamed,
 } from "./add-pages-from";
@@ -67,12 +67,18 @@ export function mergePdfs(
   const tagged = keepTags && documents.some(document => document.tagged);
   const languages = new Set(documents.map(mainLanguageOf));
   const pdf = createPdf({ ...settings, tagged });
-  const lost: Lost = { untagged: [], uncalculated: [] };
+  const lost = nothingLost();
   const names = namesForCopies(pdf);
 
   // Tags can say that a part is in another language
   if (tagged || languages.size === 1) {
     pdf.language = [...languages].find(language => language !== undefined);
+  }
+
+  const [direction, ...others] = new Set(documents.map(document => document.direction));
+
+  if (others.length === 0) {
+    pdf.direction = direction;
   }
 
   const added = documents.map((document, i) =>
@@ -93,8 +99,10 @@ export function mergePdfs(
 
 /**
  * Make a new document from some of the pages. Page 5 of a book with numbers of its own stays page
- * 5 for viewers. With `keepPageLabels: false`, it is page 1. Passwords do not come along: give the new
- * document its own with `protectPdf()`.
+ * 5 for viewers. With `keepPageLabels: false`, it is page 1.
+ *
+ * Passwords do not come along: give the new document its own with `protectPdf()`. The `info` with the title does
+ * not either, because that is about all of the pages.
  *
  * @param pages The places of the pages to take, in this order: 0 is the first one
  */
@@ -121,6 +129,7 @@ export function extractPages(
   });
 
   extract.language = mainLanguageOf(pdf);
+  extract.direction = pdf.direction;
 
   // Nothing is in front of them, so that going on means to begin with 1
   const added = addPagesFrom(extract, pdf, { pages, continuePageLabels: !keepPageLabels });

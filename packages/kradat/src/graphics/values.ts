@@ -267,11 +267,15 @@ function validSize(
   reporter: Reporter,
   outcome = ". It is as without it",
 ): number | undefined {
-  if (size === undefined || (size > 0 && size < Infinity)) {
+  if (size === undefined || (typeof size === "number" && size > 0 && size < Infinity)) {
     return size;
   }
 
-  reportValue(reporter, `The size of text has to be more than 0, not ${size}`, outcome);
+  reportValue(
+    reporter,
+    `The size of text has to be more than 0, not ${typeof size === "number" ? size : whatIs(size)}`,
+    outcome,
+  );
 
   return undefined;
 }

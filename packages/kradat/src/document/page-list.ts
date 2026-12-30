@@ -1,5 +1,5 @@
 import { PdfError } from "../syntax/errors";
-import type { PdfDict } from "../syntax/values";
+import type { PdfDict, PdfRef } from "../syntax/values";
 import type { DocumentContext } from "./context";
 import { PdfPage } from "./page";
 import { PageNumbers } from "./page-labels";
@@ -12,6 +12,8 @@ export class PageList {
   private items: PdfPage[];
   /** Whether a caller has the list. It has to stay as it is for them, who can be going through it */
   private isShared = false;
+  /** The pages by their objects, once somebody has looked for one */
+  private byRef: Map<PdfRef, PdfPage> | undefined;
 
   constructor(context: DocumentContext, catalog: PdfDict) {
     this.tree = new PageTree(context.objects, catalog);
@@ -22,6 +24,21 @@ export class PageList {
   /** The pages, for whoever does not keep the list. */
   get pages(): readonly PdfPage[] {
     return this.items;
+  }
+
+  /** The page with this object. Damaged files can have one several times: it is the first of them then. */
+  pageOf(ref: PdfRef): PdfPage | undefined {
+    if (!this.byRef) {
+      this.byRef = new Map();
+
+      for (const page of this.items) {
+        if (!this.byRef.has(page.ref)) {
+          this.byRef.set(page.ref, page);
+        }
+      }
+    }
+
+    return this.byRef.get(ref);
   }
 
   /** The pages, for callers. */
@@ -56,7 +73,7 @@ export class PageList {
     const index = this.items.indexOf(page);
 
     if (index < 0) {
-      throw new PdfError("invalid-use", "The page is not in this document");
+      throw new PdfError("invalid-use", "The page is not in the document anymore");
     }
 
     return index;
@@ -64,6 +81,8 @@ export class PageList {
 
   /** The list, to change it. It is only copied if a caller has it. */
   private own(): PdfPage[] {
+    this.byRef = undefined;
+
     if (this.isShared) {
       this.items = [...this.items];
       this.isShared = false;

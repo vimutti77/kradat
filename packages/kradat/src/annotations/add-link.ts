@@ -4,8 +4,8 @@ import type { PdfTag } from "../graphics/tags";
 import { reportValue } from "../syntax/errors";
 import { optionsOf } from "../syntax/options";
 import { PdfString } from "../syntax/values";
-import { type Area, quadsOf } from "../text/page-text";
-import { addAnnotation, assign, checkArea, quadPoints } from "./add-annotation";
+import { type Area, checkArea, quadsOf } from "../text/page-text";
+import { addAnnotation, assign, quadPoints } from "./add-annotation";
 import { type PdfAnnotation, PdfLink } from "./annotation";
 import { type LinkTarget, setTarget, urlOf } from "./target";
 
@@ -72,5 +72,6 @@ export function setLinkTarget(link: PdfAnnotation, target: LinkTarget): void {
     return;
   }
 
+  link.checkThere();
   setTarget(dict, target, page.context);
 }

@@ -1,7 +1,8 @@
+import type { DrawingContext } from "../graphics/context";
 import { dateOf } from "../graphics/values";
 import { sameBytes } from "../syntax/bytes";
 import { formatDate, formatXmpDate, parseDate } from "../syntax/date";
-import { type Reporter, reportValue, whatIs } from "../syntax/errors";
+import { PdfError, reportValue, whatIs } from "../syntax/errors";
 import { decodeStream } from "../syntax/filters";
 import { canSet } from "../syntax/options";
 import type { ObjectStore } from "../syntax/store";
@@ -34,7 +35,7 @@ export class PdfInfo {
   constructor(
     private readonly objects: ObjectStore,
     private readonly catalog: PdfDict,
-    private readonly reporter: Reporter,
+    private readonly reporter: Pick<DrawingContext, "report" | "warn">,
   ) {}
 
   /** The title of the document, which viewers can show instead of the name of the file. */
@@ -64,7 +65,7 @@ export class PdfInfo {
     this.set("Subject", value);
   }
 
-  /** Words to find it by. */
+  /** Words to find it by. Files have them as one text, so none of them can have a comma or a semicolon. */
   get keywords(): readonly string[] {
     const text = this.get("Keywords") ?? "";
 
@@ -83,6 +84,14 @@ export class PdfInfo {
       );
 
       return;
+    }
+
+    const several = value?.find(keyword => /[,;]/.test(keyword));
+
+    if (several !== undefined) {
+      const message = `The keyword "${several}" is several ones in a file, because a comma or a semicolon is between them`;
+
+      this.reporter.warn(new PdfError("unsupported", message), [message]);
     }
 
     this.set("Keywords", value?.length ? value.join(", ") : undefined);

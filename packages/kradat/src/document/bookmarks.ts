@@ -15,7 +15,7 @@ export interface AddBookmarkOptions extends Partial<Destination> {
   bold?: boolean;
   /** Whether the text is italic. Defaults to false for new ones */
   italic?: boolean;
-  /** The color of the text. Without it, viewers use their own */
+  /** The color of the text. Files have it in RGB. Without it, viewers use their own */
   color?: Color;
   /** Whether to show the bookmarks below this one. Defaults to true */
   open?: boolean;
@@ -83,7 +83,7 @@ export function addBookmark(
 
   // First, so that nothing is left of it if there is an error. A place without its page is one
   if (Object.values(target).some(value => value !== undefined)) {
-    setBookmarkTarget(bookmark, target as LinkTarget);
+    setTarget(item, target as LinkTarget, context);
   }
 
   item.set("F", (bold ? BOLD : 0) | (italic ? ITALIC : 0) || undefined);
@@ -118,6 +118,7 @@ export function addBookmark(
  * @param target A web address as `{ url }`, or a place in the document, such as `{ page }`
  */
 export function setBookmarkTarget(bookmark: PdfBookmark, target: LinkTarget): void {
+  checkThere(bookmark);
   setTarget(bookmark.dict, target, bookmark.context);
 }
 
@@ -174,6 +175,17 @@ function isThere(bookmark: PdfBookmark): boolean {
   }
 
   return all.has(bookmark);
+}
+
+/** Tell that nobody will see a change, because the bookmark was removed. */
+function checkThere(bookmark: PdfBookmark): void {
+  if (!isThere(bookmark)) {
+    reportValue(
+      bookmark.context,
+      `"${bookmark.title}" is not in the document anymore`,
+      ". Nobody will see the change",
+    );
+  }
 }
 
 /** What the bookmarks of a document hang on. */
@@ -313,6 +325,7 @@ export class PdfBookmark {
       return;
     }
 
+    checkThere(this);
     this.dict.set("Title", PdfString.ofText(value));
   }
 
@@ -321,7 +334,7 @@ export class PdfBookmark {
     const { objects, list } = this.context;
     const catalog = objects.trailer.dict("Root");
 
-    return catalog && destinationOf(this.dict, catalog, list.pages);
+    return catalog && destinationOf(this.dict, catalog, list);
   }
 
   /** The web address that it leads to. */
@@ -335,7 +348,7 @@ export class PdfBookmark {
   }
 
   set bold(value: boolean) {
-    if (canSet(value, "any", "bold of a bookmark", this.context)) {
+    if (canSet(value, "no text", "bold of a bookmark", this.context)) {
       this.setStyle(BOLD, value);
     }
   }
@@ -346,12 +359,12 @@ export class PdfBookmark {
   }
 
   set italic(value: boolean) {
-    if (canSet(value, "any", "italic of a bookmark", this.context)) {
+    if (canSet(value, "no text", "italic of a bookmark", this.context)) {
       this.setStyle(ITALIC, value);
     }
   }
 
-  /** The color of the text, if the file says one. Viewers use their own if it is undefined. */
+  /** The color of the text in RGB, if the file says one. Viewers use their own if it is undefined. */
   get color(): Color | undefined {
     return colorFrom(this.dict.numbers("C"));
   }
@@ -364,6 +377,7 @@ export class PdfBookmark {
     const color = value === undefined ? undefined : colorOf(value, this.context, AS_BEFORE);
 
     if (color !== undefined || value === undefined) {
+      checkThere(this);
       this.dict.set("C", color && rgbOf(color, this.context));
     }
   }
@@ -375,6 +389,7 @@ export class PdfBookmark {
   private setStyle(style: number, value: boolean): void {
     const others = (this.dict.number("F") ?? 0) & ~style;
 
+    checkThere(this);
     this.dict.set("F", others | (value ? style : 0) || undefined);
   }
 
@@ -386,12 +401,13 @@ export class PdfBookmark {
   }
 
   set open(value: boolean) {
-    if (!canSet(value, "any", "open of a bookmark", this.context)) {
+    if (!canSet(value, "no text", "open of a bookmark", this.context)) {
       return;
     }
 
     const count = this.dict.number("Count") ?? 0;
 
+    checkThere(this);
     this.opensLater = value;
 
     if (count !== 0 && value !== count > 0) {

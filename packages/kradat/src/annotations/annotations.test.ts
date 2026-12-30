@@ -362,6 +362,106 @@ describe("adding annotations", () => {
   });
 });
 
+describe("text boxes", () => {
+  const PLACE = { x: 10, y: 10 };
+  const LOOK = { color: "#00f", fill: "#ff0", stroke: "#f00" } as const;
+  const drawnIn = (pdf: PdfDocument) => {
+    flattenAnnotations(pdf.pages[0]);
+
+    return extractText(loadPdf(savePdf(pdf)).pages[0]).text;
+  };
+
+  // It was that of the area, so that a copy of the comment had yellow letters
+  it("have the color of their text", () => {
+    const pdf = createPdf();
+    const page = addPage(pdf);
+
+    addTextBoxAnnotation(page, { text: "a", ...PLACE }, LOOK);
+
+    const { color, fill, stroke } = only(loadPdf(savePdf(pdf)));
+
+    expect([color, fill]).toEqual([{ rgb: [0, 0, 1] }, { rgb: [1, 1, 0] }]);
+    // Files say nothing about it
+    expect(stroke).toBeUndefined();
+
+    const colorOf = (look: string) =>
+      only(withAnnotations([`/Subtype/FreeText/Rect[0 0 9 9]${look}`])).color;
+
+    expect(colorOf("/DA(0.5 g 1 0 0 rg /Helv 12 Tf)")).toEqual({ rgb: [1, 0, 0] });
+    expect(colorOf("/DA(/g 12 Tf 0 0 0 1 k)")).toEqual({ cmyk: [0, 0, 0, 1] });
+    expect(colorOf("/DA(/Helv 12 Tf)")).toBeUndefined();
+    expect(colorOf("")).toBeUndefined();
+  });
+
+  // The page went on to show the old one
+  it("show the text that they get", () => {
+    for (const rotation of [0, 90] as const) {
+      const pdf = createPdf();
+      const page = addPage(pdf, { rotation });
+      const own = addTextBoxAnnotation(page, { text: "Hello", ...PLACE }, LOOK);
+
+      own.contents = "World";
+      expect(own.contents).toBe("World");
+
+      const again = loadPdf(savePdf(pdf));
+      const look = textOf(decodeStream(own.dict.dict("AP")!.stream("N")!).data);
+
+      // As it was made
+      expect(look).toContain("1 0 0 RG");
+      expect(look).toContain("0 0 1 rg");
+
+      only(again).contents = "Other";
+      expect(drawnIn(again)).toBe("Other");
+      expect(drawnIn(pdf)).toBe("World");
+    }
+  });
+
+  it("stay as they are if no font has the letters", () => {
+    const told: string[] = [];
+    const pdf = createPdf();
+
+    addTextBoxAnnotation(addPage(pdf), { text: "Hello", ...PLACE });
+
+    const again = loadPdf(savePdf(pdf), { onError: error => told.push(error.message) });
+    const box = only(again);
+
+    box.contents = "มะลิ";
+    expect(told).toHaveLength(1);
+    expect(told[0]).toContain("No font of the document has all letters");
+    expect([box.contents, drawnIn(again)]).toEqual(["Hello", "Hello"]);
+  });
+
+  it("tell if their end cannot be seen", () => {
+    const told: string[] = [];
+    const listeners = { onWarning: (warning: PdfError) => told.push(warning.message) };
+    const pdf = createPdf(listeners);
+    const long = "This is much longer than before";
+    const page = addPage(pdf);
+    const box = addTextBoxAnnotation(page, { text: "Hello", ...PLACE });
+    const before = box.box;
+
+    // Nobody said how large it is
+    box.contents = long;
+    expect(box.box.width).toBeGreaterThan(before.width);
+    expect(rounded({ ...box.box, width: 0 })).toEqual(rounded({ ...before, width: 0 }));
+    expect(told).toEqual([]);
+
+    addTextBoxAnnotation(page, { text: "Hello", ...PLACE }, { width: 45, height: 25 }).contents =
+      long;
+    expect(told).toHaveLength(1);
+    addTextBoxAnnotation(page, { text: long, ...PLACE }, { width: 40, height: 20 });
+    expect(told).toHaveLength(2);
+
+    const again = loadPdf(savePdf(pdf), listeners);
+
+    getAnnotations(again.pages[0])[1].contents = `${long}, and longer`;
+    expect(told).toHaveLength(3);
+    expect(told[2]).toBe(
+      "A text box is too small for its text, so that viewers do not show the end",
+    );
+  });
+});
+
 describe("comments that are lines and shapes", () => {
   /** What the file says how it looks */
   function lookOf(annotation: PdfAnnotation): string[] {
@@ -390,7 +490,11 @@ describe("comments that are lines and shapes", () => {
     const { dict } = line;
 
     expect([line.type, line.contents, line.author]).toEqual(["Line", "Look", "Mali"]);
-    expect(line.color).toEqual({ rgb: [0, 0, 1] });
+    expect([line.stroke, line.fill, line.color]).toEqual([
+      { rgb: [0, 0, 1] },
+      { rgb: [0, 0, 1] },
+      undefined,
+    ]);
     expect(dict.numbers("L")).toEqual([20, 70, 120, 70]);
     expect(dict.array("LE")).toEqual([PdfName.of("None"), PdfName.of("ClosedArrow")]);
     // The arrow is filled with the color of the line
@@ -403,7 +507,7 @@ describe("comments that are lines and shapes", () => {
     const plain = addLineAnnotation(page, { from: { x: 0, y: 0 }, to: { x: 10, y: 0 } });
 
     expect(plain.dict.has("LE")).toBe(false);
-    expect(plain.color).toEqual({ rgb: [0.8784, 0, 0] });
+    expect([plain.stroke, plain.fill]).toEqual([{ rgb: [0.8784, 0, 0] }, undefined]);
   });
 
   it("are areas, with the line around them on both sides of the edge", () => {
@@ -414,7 +518,9 @@ describe("comments that are lines and shapes", () => {
     const filled = addRectangleAnnotation(page, box, { fill: "#ff0", opacity: 0.5 });
     const circle = addEllipseAnnotation(page, { x: 50, y: 50, radius: 20 }, { stroke: "#000" });
 
-    expect(square.box).toEqual({ x: 18, y: 28, width: 64, height: 44 });
+    // What it was given, and not with the line. It would grow each time that somebody copies it
+    expect(square.box).toEqual(box);
+    expect(square.dict.numbers("Rect")).toEqual([18, 28, 82, 72]);
     expect(lookOf(square)).toContain("2 2 m");
     expect(square.dict.has("IC")).toBe(false);
     expect(filled.box).toEqual(box);
@@ -422,9 +528,12 @@ describe("comments that are lines and shapes", () => {
     expect(filled.dict.array("C")).toEqual([]);
     expect(filled.dict.number("CA")).toBe(0.5);
     expect(circle.type).toBe("Circle");
-    expect(circle.box).toEqual({ x: 29.5, y: 29.5, width: 41, height: 41 });
+    expect(circle.box).toEqual({ x: 30, y: 30, width: 40, height: 40 });
+    expect(circle.dict.numbers("Rect")).toEqual([29.5, 29.5, 70.5, 70.5]);
+    expect([square.stroke, square.fill]).toEqual([{ rgb: [0.8784, 0, 0] }, undefined]);
+    expect([filled.stroke, filled.fill]).toEqual([undefined, { rgb: [1, 1, 0] }]);
     expect(addEllipseAnnotation(page, { x: 50, y: 50, radiusX: 9.5, radiusY: 4.5 }).box).toEqual({
-      ...{ x: 40, y: 45, width: 20, height: 10 },
+      ...{ x: 40.5, y: 45.5, width: 19, height: 9 },
     });
   });
 
@@ -542,6 +651,19 @@ describe("comments that are lines and shapes", () => {
     expect(plain.dict.has("LE")).toBe(false);
   });
 
+  it("have the box that viewers draw, also in files of others", () => {
+    const boxOf = (source: string) => rounded(only(withAnnotations([source])).box);
+
+    expect(boxOf("/Subtype/Square/Rect[10 10 50 40]/BS<</W 4>>")).toEqual([12, 62, 36, 26]);
+    expect(boxOf("/Subtype/Circle/Rect[10 10 50 40]/BS<</W 2>>/RD[1 2 3 4]")).toEqual([
+      ...[12, 65, 34, 22],
+    ]);
+    // Nothing is left of it with this line
+    expect(boxOf("/Subtype/Square/Rect[10 10 50 40]/BS<</W 99>>")).toEqual([10, 60, 40, 30]);
+    // This is not about shapes
+    expect(boxOf("/Subtype/Stamp/Rect[10 10 50 40]/BS<</W 4>>")).toEqual([10, 60, 40, 30]);
+  });
+
   // They were twice as wide on this page, and cut off at the edge of their box
   it("have lines of the right width on pages with large units", () => {
     const pdf = withAnnotations([], { page: "/UserUnit 2" });
@@ -555,7 +677,8 @@ describe("comments that are lines and shapes", () => {
 
     expect(square.dict.dict("BS")?.number("W")).toBe(3);
     expect(square.dict.dict("BS")?.numbers("D")).toEqual([2, 1]);
-    expect(square.box).toEqual({ x: 17, y: 27, width: 66, height: 46 });
+    expect(square.box).toEqual(box);
+    expect(square.dict.numbers("Rect")).toEqual([8.5, 63.5, 41.5, 86.5]);
     expect(lookOf(square)).toContain("6 w");
     expect(lookOf(square)).toContain("[4 2] 0 d");
     expect(lookOf(square)).toContain("3 3 m");

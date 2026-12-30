@@ -1,3 +1,4 @@
+import type { RedrawTextBox } from "../annotations/annotation";
 import type { Form } from "../forms/form";
 import { DrawingContext } from "../graphics/context";
 import { ObjectCopier, SharedObjects } from "../syntax/copy";
@@ -16,6 +17,8 @@ export class DocumentContext extends DrawingContext {
   form: Form | undefined;
   /** Only there if something needs them, see `filesOf()` */
   files: AttachedFiles | undefined;
+  /** Draws a text box of the file with another text. Only there for those who get its annotations */
+  redrawTextBox: RedrawTextBox | undefined;
   info!: PdfInfo;
   /** Whether something was removed that nobody should find in the file anymore */
   isCleaned = false;

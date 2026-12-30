@@ -72,6 +72,20 @@ describe("info", () => {
     expect(getInfoEntry(again, "Own")).toBe("value");
   });
 
+  it("tells that a keyword with a comma is several ones", () => {
+    const told: string[] = [];
+    const pdf = createPdf({ onWarning: ({ message }) => told.push(message) });
+
+    pdf.info.keywords = ["one", "two words"];
+    expect(told).toEqual([]);
+
+    pdf.info.keywords = ["one", "Doe, Jane"];
+    expect(pdf.info.keywords).toEqual(["one", "Doe", "Jane"]);
+    expect(told).toEqual([
+      'The keyword "Doe, Jane" is several ones in a file, because a comma or a semicolon is between them',
+    ]);
+  });
+
   it("is removed by undefined", () => {
     const pdf = createPdf();
 

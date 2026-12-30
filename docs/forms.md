@@ -19,7 +19,7 @@ k.fillForm(pdf, {
 const bytes = k.savePdf(pdf);
 ```
 
-A text or an option can also be a number, and `undefined` or `null` clears a field.
+A text or an option can also be a number. `null` clears a field, and `undefined` leaves it as it is.
 
 If the form does not have a name or a value, you get an error that says which ones there are.
 
@@ -31,8 +31,8 @@ for (const field of k.getFields(k.loadPdf(formFile))) {
 }
 ```
 
-`getFormValues(pdf)` gives only the names and the values, as `fillForm()` takes them. You can save them, and fill
-them in again later.
+`getFormValues(pdf)` gives only the names and the values, as `fillForm()` takes them, with `null` where nothing is chosen. You can
+save them, also as JSON, and fill them in again later.
 
 ## Kinds of fields
 
@@ -222,11 +222,11 @@ k.addButton(
 
 ## Get what people send
 
-The button sends a POST request with the names and values in the format FDF. `parseFdf()` takes them apart on the server, and
-`fillForm()` takes them:
+The button sends a POST request with the names and values in the format FDF. `parseFdf()` takes that apart on the server, and
+`fillForm()` takes the values:
 
 ```ts
-const values = k.parseFdf(await request.arrayBuffer());
+const { values } = k.parseFdf(await request.arrayBuffer());
 const pdf = k.loadPdf(formFile);
 
 k.fillForm(pdf, values);

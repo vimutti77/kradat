@@ -35,6 +35,7 @@ export function extractText(page: PdfPage, options: ExtractTextOptions = {}): Pa
   const { detectColumns = true } = optionsOf(options, context);
   let isComplete = true;
   const text = new PageText(
+    page,
     joinAccents(readGlyphs(page.shownContent, { ...page.walkOptions, fonts: context.fontCache })),
     {
       detectColumns,

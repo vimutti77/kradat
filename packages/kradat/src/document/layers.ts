@@ -32,11 +32,9 @@ export class PdfLayer {
   }
 
   set name(value: string) {
-    if (!canSet(value, "text", "name of a layer", this.context)) {
-      return;
+    if (canSet(value, "text", "name of a layer", this.context) && this.config) {
+      this.dict.set("Name", PdfString.ofText(value));
     }
-
-    this.dict.set("Name", PdfString.ofText(value));
   }
 
   /** Whether it is shown when the document is opened. */
@@ -60,7 +58,7 @@ export class PdfLayer {
   }
 
   set visible(value: boolean) {
-    if (!canSet(value, "any", "visible of a layer", this.context)) {
+    if (!canSet(value, "no text", "visible of a layer", this.context)) {
       return;
     }
 
@@ -84,7 +82,7 @@ export class PdfLayer {
   }
 
   set locked(value: boolean) {
-    if (!canSet(value, "any", "locked of a layer", this.context)) {
+    if (!canSet(value, "no text", "locked of a layer", this.context)) {
       return;
     }
 
@@ -103,7 +101,7 @@ export class PdfLayer {
   }
 
   set print(value: boolean | undefined) {
-    if (!canSet(value, "any", "print of a layer", this.context)) {
+    if (!canSet(value, "no text", "print of a layer", this.context)) {
       return;
     }
 
@@ -130,7 +128,7 @@ export class PdfLayer {
     toggle(printing, "OCGs", this.ref, value !== undefined);
   }
 
-  /** What says how it is shown, to change that. Undefined if the layer is gone */
+  /** What says how it is shown. Undefined if the layer is gone, so that there is nothing to change */
   private get config(): PdfDict | undefined {
     return hasLayer(this, this.context, ". Nothing is changed")
       ? propertiesOf(this.context).dict("D")

@@ -367,12 +367,14 @@ Comments also take `author` and `opacity`, and all but text boxes take `contents
 |                                       | What it is                                                                                              |
 | ------------------------------------- | ------------------------------------------------------------------------------------------------------- |
 | `annotation.type`                     | Such as `Link`, `Highlight`, `StrikeOut` or `Stamp`, `Text` for a note, and `FreeText` for a text box   |
-| `annotation.contents` ✎               | The text of a comment                                                                                   |
+| `annotation.contents` ✎               | The text of a comment. A text box shows the new one                                                     |
 | `annotation.author` ✎                 | Who wrote it                                                                                            |
 | `annotation.visible` ✎                | Whether viewers show it                                                                                 |
-| `annotation.box`                      | Where it is on its `page`                                                                               |
+| `annotation.box`                      | Where it is on its `page`. For rectangles and ellipses, without the outer half of their line            |
 | `annotation.quads`                    | Its parts, with one for each line of marked text. So it is an area for `extractTextIn()` and `redact()` |
-| `annotation.created`                  | Also `modified` and `color`                                                                             |
+| `annotation.created`                  | Also `modified`                                                                                         |
+| `annotation.color`                    | The color of a note, a mark, or the text of a text box                                                  |
+| `annotation.stroke`                   | The color of a line, or around a shape. `fill` is that of its area, or of a text box                    |
 | `annotation.replies`                  | The answers to it. `replyTo` is the comment that it answers                                             |
 | `addReply(annotation, text, options)` | Add an answer. Options: `author`                                                                        |
 | `annotation.file`                     | Its `name` and `data`. Only for files                                                                   |
@@ -388,13 +390,13 @@ The fields of a document. Guide: [Forms](forms.md)
 |                            | What it does                                                                                                                                         |
 | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `getFields(pdf)`           | A list of all fields                                                                                                                                 |
-| `fillForm(pdf, values)`    | Fill in several fields by their names                                                                                                                |
-| `getFormValues(pdf)`       | The values of all fields, by their names                                                                                                             |
+| `fillForm(pdf, values)`    | Fill in several fields by their names. `null` clears one, and `undefined` leaves it as it is                                                         |
+| `getFormValues(pdf)`       | The values of all fields, by their names, with `null` where nothing is chosen                                                                        |
 | `setFormFonts(pdf, fonts)` | Set the fonts to use if that of a field does not have a letter                                                                                       |
 | `getField(pdf, name)`      | A field of any kind, or `undefined`                                                                                                                  |
 | `getTextField(pdf, name)`  | A field of this kind, or an error. Also `getCheckbox()`, `getRadioGroup()`, `getDropdown()`, `getListBox()`, `getButton()` and `getSignatureField()` |
 | `flattenForm(pdf)`         | Make all fields a part of the pages                                                                                                                  |
-| `parseFdf(file)`           | The values that a [button](forms.md#get-what-people-send) has sent, for `fillForm()`                                                                 |
+| `parseFdf(file)`           | What a [button](forms.md#get-what-people-send) has sent, with the `values` for `fillForm()`                                                          |
 
 ### Fields
 
@@ -421,7 +423,7 @@ Each kind has a type of its own, and some have more:
 | `PdfDropdown`       | `options`: a list with a `value` and a `label`. `editable`                                                                             |
 | `PdfListBox`        | `options`: as for dropdowns. `multiple`                                                                                                |
 | `PdfButton`         | `text` ✎. `setButtonAction(field, action)` changes what it does, and `setFieldStamp(field, stamp)` shows a drawing instead of the text |
-| `PdfSignatureField` | `signature`: `undefined` if nobody has signed. `setFieldStamp(field, stamp)` shows a drawing in the field                              |
+| `PdfSignatureField` | `isSigned`: whether somebody has signed in it. `setFieldStamp(field, stamp)` shows a drawing in the field                              |
 
 ### Adding fields
 

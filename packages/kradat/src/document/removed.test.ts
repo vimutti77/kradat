@@ -1,19 +1,39 @@
-/** What is added to pages and bookmarks that are not in the document anymore. Nobody heard that it was lost. */
+/** What is added to things that are not in the document anymore, and changed on them. Nobody heard that it was lost. */
 
 import { makePdf, textOf } from "@kradat/test-utils";
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 
 import { addNote } from "../annotations/add-comments";
-import { addLink } from "../annotations/add-link";
-import { getAnnotations } from "../annotations/annotation";
+import { addLink, setLinkTarget } from "../annotations/add-link";
+import { getAnnotations, removeAnnotation } from "../annotations/annotation";
+import {
+  addButton,
+  addCheckbox,
+  addDropdown,
+  addListBox,
+  addRadioGroup,
+  addTextField,
+} from "../forms/add-field";
+import { setButtonAction, setFieldStamp, setFieldStyle } from "../forms/field-look";
+import { flattenForm } from "../forms/flatten-form";
+import { removeField } from "../forms/remove-field";
 import { drawRectangle } from "../graphics/draw-shapes";
 import { drawText } from "../graphics/draw-text";
+import { createStamp } from "../graphics/stamp";
 import type { PdfError } from "../syntax/errors";
 import { extractText } from "../text/extract-text";
-import { addBookmark, getBookmarks, type PdfBookmark, removeBookmark } from "./bookmarks";
+import {
+  addBookmark,
+  getBookmarks,
+  type PdfBookmark,
+  removeBookmark,
+  setBookmarkTarget,
+} from "./bookmarks";
 import { createPdf, type CreatePdfOptions } from "./create";
 import type { PdfDocument } from "./document";
 import { drawPage } from "./draw-page";
+import { flattenLayers } from "./flatten-layers";
+import { addLayer } from "./layers";
 import { loadPdf } from "./load";
 import type { PdfPage } from "./page";
 import { addPage, removePage } from "./pages";
@@ -101,11 +121,30 @@ describe("a page that was removed", () => {
 
     // Once for a page, and not for each drawing
     expect(heard.map(({ message }) => message)).toEqual([
-      "The page is not in the document anymore, so what is drawn on it is only where drawPage() draws the page",
+      "The page is not in the document anymore, so changes to it are only seen where drawPage() draws the page",
     ]);
 
     drawPage(pdf.pages[0], { page, x: 0, y: 0 });
     expect(extractText(loadPdf(savePdf(pdf)).pages[0]).text).toBe("Template");
+  });
+
+  it("can be turned and cut for drawPage() as well", () => {
+    for (const change of [
+      (page: PdfPage) => (page.rotation = 90),
+      (page: PdfPage) => (page.cropBox = AREA),
+    ]) {
+      const { pdf, page } = withRemoved();
+
+      warnings = [];
+      change(page);
+      change(page);
+      expect(warnings).toEqual([
+        "kradat: The page is not in the document anymore, so changes to it are only seen where drawPage() draws the page",
+      ]);
+
+      change(pdf.pages[0]);
+      expect(warnings).toHaveLength(1);
+    }
   });
 
   it("leaves no tags for what is drawn on it", () => {
@@ -188,5 +227,156 @@ describe("a bookmark that was removed", () => {
     // All of them can be taken away like this, too
     pdf.catalog.set("Outlines", undefined);
     expect(() => addBookmark(chapter, "Lost")).toThrow("not in the document anymore");
+  });
+});
+
+describe("a change to what was removed", () => {
+  const PLACE = { x: 10, y: 10, width: 60, height: 20 };
+  let told: string[] = [];
+  const onError = ({ message }: PdfError) => told.push(message);
+
+  /** Each change is a mistake after something was removed, and none before */
+  function expectLost(
+    changes: ReadonlyArray<() => void>,
+    remove: () => void,
+    message: string,
+  ): void {
+    told = [];
+    changes.forEach(change => change());
+    remove();
+    expect(told).toEqual([]);
+    changes.forEach(change => change());
+    expect(told).toEqual(changes.map(() => message));
+  }
+
+  it("is told for bookmarks", () => {
+    const { pdf } = withRemoved({ onError });
+    const [page] = pdf.pages;
+    const part = addBookmark(pdf, "Part");
+    const chapter = addBookmark(part, "Chapter");
+
+    for (const bookmark of [chapter, part]) {
+      expectLost(
+        [
+          () => (bookmark.title = "New"),
+          () => (bookmark.bold = true),
+          () => (bookmark.italic = true),
+          () => (bookmark.color = "#f00"),
+          () => (bookmark.open = false),
+          () => setBookmarkTarget(bookmark, { page }),
+        ],
+        () => removeBookmark(pdf, bookmark),
+        '"New" is not in the document anymore',
+      );
+    }
+  });
+
+  it("is told for links and comments", () => {
+    const { pdf } = withRemoved({ onError });
+    const [page] = pdf.pages;
+    const second = addPage(pdf);
+    const target = { url: "https://example.com" };
+
+    for (const from of [page, second]) {
+      const link = addLink(from, { area: AREA, target });
+
+      expectLost(
+        [
+          () => setLinkTarget(link, target),
+          () => (link.contents = "Words"),
+          () => (link.author = "Ann"),
+          () => (link.visible = true),
+        ],
+        // With its page, it is gone as well
+        () => (from === page ? removeAnnotation(from, link) : removePage(pdf, from)),
+        "The Link is not on a page of the document",
+      );
+    }
+  });
+
+  it("is told for layers", () => {
+    const { pdf } = withRemoved();
+    const layer = addLayer(pdf, "Prices");
+
+    layer.name = "Costs";
+    flattenLayers(pdf);
+    expectMistake(
+      () => (layer.name = "Prices"),
+      "The layer is not in the document anymore",
+      ". Nothing is changed",
+    );
+    expect(layer.name).toBe("Costs");
+  });
+
+  it("does not stop an app", () => {
+    const { pdf } = withRemoved();
+    const field = addTextField(pdf, { name: "field", page: pdf.pages[0], ...PLACE });
+
+    removeField(pdf, field);
+    expectMistake(
+      () => (field.value = "New"),
+      'The field "field" is not in the document anymore',
+      ". Nobody will see the change",
+    );
+  });
+
+  it("is told for fields", () => {
+    const removeFirst = (pdf: PdfDocument) => removePage(pdf, pdf.pages[0]);
+
+    for (const remove of [removeField, flattenForm, removeFirst]) {
+      const { pdf } = withRemoved({ onError });
+      const [page] = pdf.pages;
+      const options = ["a", "b"];
+      const text = addTextField(pdf, { name: "field", page, ...PLACE });
+      const stamp = createStamp(pdf, PLACE);
+
+      expectLost(
+        [
+          () => (text.value = "New"),
+          () => (text.label = "Label"),
+          () => (text.readOnly = false),
+          () => (text.required = true),
+          () => setFieldStyle(text, { fontSize: 8 }),
+        ],
+        () => remove(pdf, text),
+        'The field "field" is not in the document anymore',
+      );
+
+      if (remove !== removeField) {
+        continue;
+      }
+
+      const place = { name: "field", page, ...PLACE };
+      const button = addButton(pdf, { ...place, name: "button" });
+
+      expectLost(
+        [
+          () => (button.text = "New"),
+          () => setFieldStamp(button, stamp),
+          () => setButtonAction(button, undefined),
+        ],
+        () => remove(pdf, button),
+        'The field "button" is not in the document anymore',
+      );
+
+      for (const [field, value] of [
+        [addCheckbox(pdf, place), true],
+        [addDropdown(pdf, { ...place, name: "dropdown", options }), "a"],
+        [addListBox(pdf, { ...place, name: "list", options }), ["a"]],
+        [
+          addRadioGroup(pdf, {
+            name: "radio",
+            options: options.map(option => ({ value: option, page, ...PLACE })),
+          }),
+          "a",
+        ],
+      ] as const) {
+        expectLost(
+          [() => (field.value = value as never)],
+          () => remove(pdf, field),
+          `The field "${field.name}" is not in the document anymore`,
+        );
+      }
+    }
   });
 });

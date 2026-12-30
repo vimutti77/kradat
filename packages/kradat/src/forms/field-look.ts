@@ -22,6 +22,7 @@ export function setFieldStyle(field: PdfField, style: FieldStyle): void {
   const align = quaddingOf(style.align, objects.context);
   const look = objects.textStyleOf(node.chain);
 
+  field.checkThere();
   form.change();
 
   if (fonts.length > 0) {
@@ -59,6 +60,8 @@ export function setFieldStamp(field: PdfButton | PdfSignatureField, stamp: PdfSt
   const { form, node } = field;
   const { context } = form.objects;
 
+  field.checkThere();
+
   if (field instanceof PdfButton) {
     form.change();
 
@@ -95,6 +98,7 @@ export function setButtonAction(button: PdfButton, action: ButtonAction | undefi
     return;
   }
 
+  button.checkThere();
   form.change();
 
   for (const widget of node.widgets) {

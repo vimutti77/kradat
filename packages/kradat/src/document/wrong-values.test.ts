@@ -31,9 +31,10 @@ import { drawGroup } from "../graphics/draw-group";
 import { drawImage, drawStamp } from "../graphics/draw-image";
 import { drawEllipse, drawLine, drawPath, drawRectangle } from "../graphics/draw-shapes";
 import { drawText } from "../graphics/draw-text";
-import type { Point } from "../graphics/matrix";
+import type { Matrix, Point } from "../graphics/matrix";
 import { createStamp } from "../graphics/stamp";
 import { drawTable, type DrawTableOptions, type TableRow } from "../graphics/table";
+import type { PdfTag } from "../graphics/tags";
 import { PdfError } from "../syntax/errors";
 import { decodeStream } from "../syntax/filters";
 import { extractText } from "../text/extract-text";
@@ -437,6 +438,17 @@ const OTHERS: Case[] = [
       drawGroup(page, { clip: { ...BOX, x: Number.NaN } }, () => drawRectangle(page, BOX)),
     about: "Not a position or size: NaN",
     outcome: "Nothing is cut off",
+    instead: "10 20 30 40 re",
+  },
+  {
+    // It stopped with an error that said nothing about it
+    name: "how a group is moved, as files have it",
+    draw: page =>
+      drawGroup(page, { transform: [2, 0, 0, 2, 0, 0] as unknown as Matrix }, () =>
+        drawRectangle(page, BOX),
+      ),
+    about: "The transform has to be a Matrix",
+    outcome: "as without it",
     instead: "10 20 30 40 re",
   },
 ];
@@ -916,7 +928,7 @@ describe("wrong values elsewhere", () => {
     expect(square.dict.number("CA")).toBe(1);
     expect(square.dict.dict("BS")?.number("W")).toBe(1);
     expect(square.dict.dict("BS")?.has("D")).toBe(false);
-    expect(square.box).toEqual({ x: 9.5, y: 19.5, width: 31, height: 41 });
+    expect(square.box).toEqual({ x: 10, y: 20, width: 30, height: 40 });
     expect(lookOf(square)).toContain("0 0 0 RG");
     expect([mark.type, mark.color]).toEqual(["Highlight", { gray: 1 }]);
     expect(lookOf(mark)).toContain("1 g");
@@ -1182,6 +1194,21 @@ describe("wrong values elsewhere", () => {
       draw(addPage(createPdf({ onError: ({ message }) => told.push(message) })));
       expect(told).toContain("What draws cannot be async: load everything first, and then draw");
     }
+  });
+
+  // Drawings take the name of a tag as well, so it was "tag.dict is undefined"
+  it("say that the tag of a link or a comment is none that a text can be", () => {
+    const page = addPage(createPdf({ tagged: true }));
+    const tag = "Link" as unknown as PdfTag;
+
+    for (const add of [
+      () => addLink(page, { area: BOX, target: { url: "https://example.com" } }, { tag }),
+      () => addNote(page, { ...AT, contents: "a" }, { tag }),
+    ]) {
+      expect(add).toThrow('The tag has to be one of addTag(), and cannot be "Link"');
+    }
+
+    expect(getAnnotations(page)).toEqual([]);
   });
 
   it("cut nothing off a group, and not all that is outside of half a path", () => {

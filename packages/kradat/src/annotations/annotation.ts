@@ -2,7 +2,7 @@ import type { PdfPage } from "../document/page";
 import { type Color, colorFrom } from "../graphics/color";
 import { type Box, boxFromArray, type Point } from "../graphics/matrix";
 import { parseDate } from "../syntax/date";
-import { PdfError } from "../syntax/errors";
+import { PdfError, reportValue } from "../syntax/errors";
 import { canSet } from "../syntax/options";
 import { deref, PdfDict, PdfRef, PdfString, type PdfValue, toDict } from "../syntax/values";
 import { type Quad, quadsOf } from "../text/page-text";
@@ -10,7 +10,9 @@ import { HIDDEN, NO_VIEW } from "./appearance";
 import { attachmentOf, type PdfAttachment } from "./attached-file";
 import type { Destination } from "./destination";
 import { type MarkupStyle } from "./markup";
+import { innerBoxOf, lookOf } from "./shapes";
 import { destinationOf, urlOf } from "./target";
+import { redrawTextBox } from "./text-box";
 
 /** What an annotation is. The names are those of PDF files (ISO 32000-1, table 169) */
 export type AnnotationType =
@@ -43,11 +45,17 @@ export type AnnotationType =
   /** Any other name that a file has */
   | (string & Record<never, never>);
 
+/** Draws a text box with another text. Gives false if there are no letters for it */
+export type RedrawTextBox = (annotation: PdfAnnotation, text: string) => boolean;
+
 /**
  * Something on top of a page that is not a part of it, such as a link or a comment. Get them with
  * `getAnnotations()`.
  */
 export class PdfAnnotation {
+  /** @internal For a text box that was just added, which still knows its fonts */
+  redraw?: RedrawTextBox;
+
   /** @internal */
   constructor(
     /** The page that it is on */
@@ -66,9 +74,16 @@ export class PdfAnnotation {
     return this.dict.name("Subtype") ?? "";
   }
 
-  /** Where it is on the page. */
+  /**
+   * Where it is on the page. For a rectangle or an ellipse, that is what it was drawn around: half of its line is
+   * outside of it
+   */
   get box(): Readonly<Box> {
-    const rect = boxFromArray(this.dict.numbers("Rect"));
+    const { dict } = this;
+    const isShape = this.type === "Square" || this.type === "Circle";
+    const rect =
+      (isShape ? innerBoxOf(dict, Math.max(0, lookOf(dict, 1).strokeWidth) / 2) : undefined) ??
+      boxFromArray(dict.numbers("Rect"));
 
     return (
       (rect && this.page.matrix.inverse?.applyToBox(rect)) ?? { x: 0, y: 0, width: 0, height: 0 }
@@ -100,7 +115,23 @@ export class PdfAnnotation {
   }
 
   set contents(value: string | undefined) {
-    if (!canSet(value, "text or nothing", "contents of a comment", this.page.context)) {
+    const { context } = this.page;
+
+    if (!canSet(value, "text or nothing", "contents of a comment", context)) {
+      return;
+    }
+
+    const redraw = this.redraw ?? context.redrawTextBox;
+
+    this.checkThere();
+    // Its text is on the page as well
+    if (this.type === "FreeText" && redraw?.(this, value ?? "") === false) {
+      reportValue(
+        context,
+        "No font of the document has all letters for the text box. Remove it, and add another one with a font",
+        ". It stays as it was",
+      );
+
       return;
     }
 
@@ -120,6 +151,7 @@ export class PdfAnnotation {
       return;
     }
 
+    this.checkThere();
     this.dict.set("T", value === undefined ? undefined : PdfString.ofText(value));
     this.touch();
   }
@@ -134,9 +166,30 @@ export class PdfAnnotation {
     return parseDate(this.dict.text("M"));
   }
 
-  /** Its color, if the file says one. */
+  /**
+   * The color of a sign or a mark, or of the text in a text box, if the file says one. Lines and shapes have a
+   * `stroke` and a `fill`
+   */
   get color(): Color | undefined {
-    return colorFrom(this.dict.numbers("C"));
+    if (this.type === "FreeText") {
+      return textColorIn(this.dict);
+    }
+
+    return SHAPES.has(this.type) ? undefined : colorFrom(this.dict.numbers("C"));
+  }
+
+  /** The color of a line, or of the line around a shape. Undefined for others, and if there is none. */
+  get stroke(): Color | undefined {
+    return SHAPES.has(this.type) ? colorFrom(this.dict.numbers("C")) : undefined;
+  }
+
+  /** The color of the area of a shape or a text box, or inside of the ends of a line, if there is one. */
+  get fill(): Color | undefined {
+    return SHAPES.has(this.type)
+      ? colorFrom(this.dict.numbers("IC"))
+      : this.type === "FreeText"
+        ? colorFrom(this.dict.numbers("C"))
+        : undefined;
   }
 
   /** Whether viewers show it. */
@@ -145,10 +198,11 @@ export class PdfAnnotation {
   }
 
   set visible(value: boolean) {
-    if (!canSet(value, "any", "visible of a comment", this.page.context)) {
+    if (!canSet(value, "no text", "visible of a comment", this.page.context)) {
       return;
     }
 
+    this.checkThere();
     this.dict.set("F", value ? this.flags & ~(HIDDEN | NO_VIEW) : this.flags | HIDDEN);
   }
 
@@ -181,12 +235,25 @@ export class PdfAnnotation {
     const { objects, list } = this.page.context;
     const catalog = this.type === "Link" ? objects.trailer.dict("Root") : undefined;
 
-    return catalog && destinationOf(this.dict, catalog, list.pages);
+    return catalog && destinationOf(this.dict, catalog, list);
   }
 
   /** @internal */
   get opacity(): number {
     return Math.min(1, Math.max(0, this.dict.number("CA") ?? 1));
+  }
+
+  /** @internal Tell that nobody will see a change, because the annotation or its page was removed. */
+  checkThere(): void {
+    const { page, dict } = this;
+
+    if (page.isRemoved || !annotationOf(page, dict)) {
+      reportValue(
+        page.context,
+        `The ${this.type} is not on a page of the document`,
+        ". Nobody will see the change",
+      );
+    }
   }
 
   private get flags(): number {
@@ -196,6 +263,19 @@ export class PdfAnnotation {
   private touch(): void {
     this.dict.set("M", PdfString.ofDate(new Date()));
   }
+}
+
+/** What has a line, and what is inside of it (12.5.6.7 to 12.5.6.13) */
+const SHAPES: ReadonlySet<string> = new Set([
+  ...["Line", "Square", "Circle", "Polygon", "PolyLine", "Ink"],
+]);
+
+/** What `/DA` says about the color: the last one counts. Undefined if it says nothing. */
+function textColorIn(dict: PdfDict): Color | undefined {
+  const source = String.fromCharCode(...(dict.string("DA")?.bytes ?? []));
+  const last = [...source.matchAll(/((?:[-+.\d]+\s+)+)(?:rg|g|k)(?=\s|$)/g)].at(-1);
+
+  return colorFrom(last?.[1].trim().split(/\s+/).map(Number));
 }
 
 /** An area that leads to another place when someone clicks on it. */
@@ -265,8 +345,12 @@ const answeredBy = (dict: PdfDict): PdfDict | undefined =>
   dict.name("RT") === "Group" ? undefined : dict.dict("IRT");
 
 /** Links and comments on a page. Form fields are not among them: get them with `getFields()`. */
-export const getAnnotations = (page: PdfPage): PdfAnnotation[] =>
-  annotationsWhere(page, () => true);
+export function getAnnotations(page: PdfPage): PdfAnnotation[] {
+  // Only for those who can change them, because it takes all that draws text
+  page.context.redrawTextBox = redrawTextBox;
+
+  return annotationsWhere(page, () => true);
+}
 
 /**
  * Remove an annotation from its page, with the answers to it. Nothing happens if it is not there anymore.

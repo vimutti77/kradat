@@ -1,5 +1,6 @@
 /** Copies pages from one document to another, with what belongs to them. */
 
+import { annotationsWhere } from "../annotations/annotation";
 import { nameIn, setFileName } from "../annotations/attached-file";
 import { formOf } from "../forms/form";
 import type { ObjectCopier } from "../syntax/copy";
@@ -65,7 +66,7 @@ export function addPagesFrom(
 ): AddedPages {
   options = optionsOf(options, pdf.context);
 
-  const lost: Lost = { untagged: [], uncalculated: [] };
+  const lost = nothingLost();
   const added = copyPages(pdf, source, options, lost);
 
   warnOfLost(pdf, lost);
@@ -79,7 +80,11 @@ export interface Lost {
   untagged: number[];
   /** The names of fields that viewers do not calculate anymore */
   uncalculated: string[];
+  /** How many links lead to pages that did not come along */
+  links: number;
 }
+
+export const nothingLost = (): Lost => ({ untagged: [], uncalculated: [], links: 0 });
 
 /**
  * @param lost Gets what this copy adds to it
@@ -101,13 +106,19 @@ export function copyPages(
 
   // From before, because a document can also get its own pages once more
   const labels = list.numbers.with(source.list.numbers, places, at, options.continuePageLabels);
-  const { uncalculated, ...added } = copyAll(source, target, context.copierFrom(source.context), {
-    ...options,
-    ...{ places, at, names },
-  });
+  const { uncalculated, links, ...added } = copyAll(
+    source,
+    target,
+    context.copierFrom(source.context),
+    {
+      ...options,
+      ...{ places, at, names },
+    },
+  );
 
   list.numbers.all = labels;
   lost.uncalculated.push(...uncalculated);
+  lost.links += links;
 
   if (target.tagged && !source.tagged) {
     // Nobody misses anything on an empty page
@@ -121,7 +132,7 @@ export function copyPages(
   return added;
 }
 
-export function warnOfLost(pdf: PdfDocument, { untagged, uncalculated }: Lost): void {
+export function warnOfLost(pdf: PdfDocument, { untagged, uncalculated, links }: Lost): void {
   if (untagged.length > 0) {
     const [have, them] = untagged.length === 1 ? ["has", "it"] : ["have", "them"];
 
@@ -146,6 +157,18 @@ export function warnOfLost(pdf: PdfDocument, { untagged, uncalculated }: Lost): 
         `Viewers no longer calculate ${names.join(", ")}${more}: the scripts can need something that is not in this document, or has another name here`,
       ),
       all.map(name => `calculation of ${name}`),
+    );
+  }
+
+  if (links > 0) {
+    const [lead, them] = links === 1 ? ["link leads", "it"] : ["links lead", "them"];
+
+    pdf.context.warn(
+      new PdfError(
+        "invalid-use",
+        `${links} ${lead} to pages that did not come along, so that nothing happens with a click on ${them}`,
+      ),
+      ["links without a page"],
     );
   }
 }
@@ -197,7 +220,7 @@ function copyAll(
   target: PdfDocument,
   copier: ObjectCopier,
   options: AddPagesFromOptions & { places: readonly number[]; at: number; names: NamesForCopies },
-): AddedPages & Pick<Lost, "uncalculated"> {
+): AddedPages & Pick<Lost, "uncalculated" | "links"> {
   const { places: numbers, at, names } = options;
   const { context, list } = target;
   const form = formOf(context);
@@ -279,7 +302,25 @@ function copyAll(
   const renamedAttachments =
     options.pages === undefined ? copyAttachments(source, target, copier, names.files) : [];
 
-  return { pages, renamedAttachments, renamedFields, uncalculated };
+  return {
+    ...{ pages, renamedAttachments, renamedFields, uncalculated },
+    links: options.pages === undefined ? 0 : countLostLinks(copiedPages),
+  };
+}
+
+/** How many links on the pages lead to others that were not copied. */
+function countLostLinks(copied: ReadonlyMap<PdfPage, PdfPage>): number {
+  let count = 0;
+
+  for (const page of copied.keys()) {
+    for (const { destination } of annotationsWhere(page, dict => dict.name("Subtype") === "Link")) {
+      if (destination && !copied.has(destination.page)) {
+        count++;
+      }
+    }
+  }
+
+  return count;
 }
 
 function copyPage(page: PdfPage, dict: PdfDict, copier: ObjectCopier): void {

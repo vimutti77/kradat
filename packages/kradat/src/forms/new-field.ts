@@ -220,7 +220,9 @@ export function checkPosition(
   canBeEmpty = false,
 ): void {
   if (!context.list.pages.includes(page)) {
-    throw new PdfError("foreign-object", "The page is not in this document");
+    throw page instanceof Object && page.context !== context
+      ? new PdfError("foreign-object", "The page belongs to another document")
+      : new PdfError("invalid-use", "The page is not in the document anymore");
   }
 
   if (!(width > 0 && height > 0) && !(canBeEmpty && width === 0 && height === 0)) {

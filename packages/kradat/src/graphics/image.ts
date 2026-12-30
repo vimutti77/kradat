@@ -124,7 +124,9 @@ function readImage(bytes: Uint8Array, plugins: PluginSet | undefined): ImageData
   if (!decoded) {
     throw new PdfError(
       "unsupported",
-      "Not an image in the format JPEG or PNG, and no plugin knows it",
+      plugins
+        ? "Not an image in the format JPEG or PNG, and no plugin knows it"
+        : "Not an image in the format JPEG or PNG. drawImage() takes other files too, if a plugin of the document knows them",
     );
   }
 

@@ -2,8 +2,7 @@
 
 import { writeDefaultAppearance } from "../annotations/default-appearance";
 import type { PdfPage } from "../document/page";
-import { toPoint } from "../graphics/matrix";
-import type { Box } from "../graphics/matrix";
+import { type Box, toBox } from "../graphics/matrix";
 import type { PdfTag } from "../graphics/tags";
 import { PdfError } from "../syntax/errors";
 import { needKind, optionsOf } from "../syntax/options";
@@ -82,8 +81,9 @@ export function addFieldPlace(
 ): FieldPlace {
   const { form, node } = field;
   const { context } = form.objects;
-  const { page, width, height } = place;
-  const { x, y } = toPoint(place);
+  const { page } = place;
+  const { x, y, width, height } = toBox(place);
+
   options = optionsOf(options, context);
 
   const { tag } = options;
@@ -94,7 +94,7 @@ export function addFieldPlace(
   }
 
   if (!form.index.nodes.has(node)) {
-    throw new PdfError("foreign-object", `The field "${field.name}" was removed`);
+    throw new PdfError("invalid-use", `The field "${field.name}" was removed`);
   }
 
   checkPosition(form, { page, x, y, width, height, tag });
