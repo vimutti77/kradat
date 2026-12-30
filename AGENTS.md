@@ -109,6 +109,9 @@ Limits that a format has, or that only stop damaged files from going on forever,
   case, such as `feat: read WOFF2 fonts`.
 - A pull request says what somebody may want to decide, such as names, defaults and looks, also if it is only a fix.
 - What a review asks for goes into the same pull request.
+- After the merge, remove the worktree that you made for it and its local branch, with `git worktree remove` and
+  `git branch -d`. Look first for changes without a commit, and for files in `output/` that somebody may still want: git
+  does not keep those. If the folder is still there afterwards, such as with an empty `node_modules`, delete it too.
 - Ask before you merge, push a tag or publish. A tag puts the packages on npm: [RELEASING.md](RELEASING.md) says how
   to make a release.
 - The repository is public: no private paths, mail addresses or private files, also not in tests.
