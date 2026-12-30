@@ -3,7 +3,11 @@
 What is new in each version, for all packages. They always have the same version. Until version 1.0, the API can
 still change, and this says what you have to change then.
 
-## Unreleased
+## 0.4.0
+
+What was still named or done differently from everything else of its kind is alike now, so that version 1.0 does not have to
+change it. Most of it is a new name. TypeScript shows nearly all of the places, and Kradat tells you about the old names of
+options. Merging, tables and PNG files are faster, too.
 
 ### What you have to change
 
@@ -63,8 +67,8 @@ still change, and this says what you have to change then.
 - The name of a file in place of its bytes, as in `loadPdf("a.pdf")`, is an error that says so, with the code `invalid-use`.
   It said that the file is damaged, with the code `invalid-file`.
 - A `Promise` in place of bytes is an error too. `addAttachment()` made an empty file of it, and nobody heard of it.
-- `createSigner()` does not repeat a private key in its error anymore, if the key is a text. It takes the bytes of a key in an
-  `ArrayBuffer` now, too.
+- `createSigner()` does not repeat a private key in its error anymore, if the key is a text and not its bytes. If your app did
+  that with an older version, the key can be in its logs. It takes the bytes of a key in an `ArrayBuffer` now, too.
 - `extractStaticFont()` changed the font file that it was given, if that is an `ArrayBuffer`. Then other looks of the same file
   could be wrong.
 - `checkSignatures()` and `extendSignatures()` could see changes that were made to the file while they wait.
