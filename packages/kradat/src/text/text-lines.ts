@@ -30,15 +30,15 @@ export const LARGE_GAP = 1;
 /** A smaller gap is no space between words. The usual one is about 0.25 */
 const SPACE = 0.17;
 
-/**
- * Put glyphs together to lines.
- *
- * @param effortLimit How much to do to find columns. With 0, all text at the same height is one line
- */
-export function linesOf(
-  glyphs: readonly PlacedGlyph[],
-  effortLimit: number = EFFORT_LIMIT,
-): GlyphLine[] {
+export interface LineOptions {
+  /** Without it, all text at the same height is one line */
+  detectColumns: boolean;
+  /** Hears that there was too much to do to look for columns everywhere */
+  onLimit(this: void): void;
+}
+
+/** Put glyphs together to lines. */
+export function linesOf(glyphs: readonly PlacedGlyph[], options: LineOptions): GlyphLine[] {
   // Text of different angles has nothing to do with each other
   const angles = new Map<number, GlyphLine[]>();
 
@@ -61,7 +61,7 @@ export function linesOf(
 
   return [...angles.values()]
     .sort((a, b) => lengthOf(b) - lengthOf(a))
-    .flatMap(group => inReadingOrder(group, effortLimit))
+    .flatMap(group => inReadingOrder(group, options))
     .map(row => toReadingOrder(joinRow(row, hasSpaces), balance));
 }
 
@@ -262,9 +262,11 @@ function withoutCopies(fragments: GlyphLine[]): GlyphLine[] {
 
 type Row = GlyphLine[];
 
-function inReadingOrder(fragments: GlyphLine[], effortLimit: number): Row[] {
+function inReadingOrder(fragments: GlyphLine[], options: LineOptions): Row[] {
   const rows = rowsOf(fragments);
-  const columns = effortLimit > 0 ? findColumns(rows, new ColumnSearch(effortLimit)) : undefined;
+  const columns = options.detectColumns
+    ? findColumns(rows, new ColumnSearch(options.onLimit))
+    : undefined;
 
   if (!columns) {
     return rows;
@@ -277,13 +279,13 @@ function inReadingOrder(fragments: GlyphLine[], effortLimit: number): Row[] {
     ...rows.slice(0, from),
     ...inReadingOrder(
       inside.filter(({ start }) => start < middle),
-      effortLimit,
+      options,
     ),
     ...inReadingOrder(
       inside.filter(({ start }) => start >= middle),
-      effortLimit,
+      options,
     ),
-    ...inReadingOrder(rows.slice(to).flat(), effortLimit),
+    ...inReadingOrder(rows.slice(to).flat(), options),
   ];
 }
 
@@ -362,8 +364,11 @@ interface Gap {
   right: number;
 }
 
-/** How many fragments to go through for columns that have columns themselves, if nobody says it */
-export const EFFORT_LIMIT = 50_000;
+/**
+ * How many fragments to go through for columns that have columns themselves. A very large table can have so many ways to
+ * divide it that all of them would take minutes. It is no time, so that slow and fast computers read the same.
+ */
+const EFFORT_LIMIT = 50_000;
 
 /**
  * How many steps each fragment gives back, so that a table does not use up what the text below it
@@ -379,17 +384,15 @@ const STEPS_PER_FRAGMENT = 200;
 class ColumnSearch {
   private readonly ids = new Map<GlyphLine, number>();
   private readonly results = new Map<string, boolean>();
-  private left: number;
+  private left = EFFORT_LIMIT;
 
-  constructor(private readonly effortLimit: number) {
-    this.left = effortLimit;
-  }
+  constructor(private readonly onLimit: LineOptions["onLimit"]) {}
 
   /** Go on with the next row of the page. */
   refill(row: Row): void {
     const steps = Math.max(this.left, 0) + row.length * STEPS_PER_FRAGMENT;
 
-    this.left = Math.min(steps, this.effortLimit);
+    this.left = Math.min(steps, EFFORT_LIMIT);
   }
 
   /** Count the steps of going through some rows. */
@@ -406,8 +409,14 @@ class ColumnSearch {
     const key = rows.map(row => `${this.idOf(row[0])} ${row.length}`).join();
     const known = this.results.get(key);
 
-    if (known !== undefined || this.left <= 0) {
-      return known ?? false;
+    if (known !== undefined) {
+      return known;
+    }
+
+    if (this.left <= 0) {
+      this.onLimit();
+
+      return false;
     }
 
     const result = find();

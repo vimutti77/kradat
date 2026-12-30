@@ -3,7 +3,7 @@ import { type Box, boxAround, type Point } from "../graphics/matrix";
 import { findInLines, type FindOptions } from "./find-text";
 import { cleanText, clustersOf, isBlank, joinText } from "./letters";
 import { type PlacedGlyph, sizeOf } from "./read-glyphs";
-import { type GlyphLine, LARGE_GAP, type LineGlyph, linesOf } from "./text-lines";
+import { type GlyphLine, LARGE_GAP, type LineGlyph, type LineOptions, linesOf } from "./text-lines";
 
 /** The corners of text at any angle: top left, top right, bottom right and bottom left */
 export type Quad = readonly [Point, Point, Point, Point];
@@ -71,8 +71,8 @@ export class PageText {
   private lazyLines: readonly PageTextLine[] | undefined;
 
   /** @internal */
-  constructor(glyphs: readonly PlacedGlyph[], effortLimit?: number) {
-    this.glyphLines = linesOf(glyphs, effortLimit);
+  constructor(glyphs: readonly PlacedGlyph[], options: LineOptions) {
+    this.glyphLines = linesOf(glyphs, options);
   }
 
   /** All of the text, with a line break between the lines. */

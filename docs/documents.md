@@ -324,7 +324,6 @@ of one that cannot be:
 | An image or an [SVG file](drawing.md#svg-files) that is damaged     | An empty space                          |
 | The size of a [pattern](drawing.md#patterns)                        | An area without it                      |
 | A position that is no number, or a shape without enough points      | It is left out                          |
-| The `searchEffortLimit` for columns                                 | 50,000                                  |
 
 ## Show it on a web page
 

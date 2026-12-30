@@ -281,14 +281,13 @@ Guide: [Reading text](reading-text.md)
 
 |                         | What it does                                                                                                            |
 | ----------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `readText(page)`        | Read the text of a page: a `PageText`. Option: `columns`                                                                |
+| `readText(page)`        | Read the text of a page: a `PageText`. Option: `detectColumns`                                                          |
 | `findText(pdf, query)`  | Find a text or a regular expression on all pages, on one `page`, or in a `PageText`. Options: `matchCase`, `wholeWords` |
 | `getTextIn(text, area)` | The text of a `PageText` in a box, or in a match                                                                        |
 
 A match has its `text`, a `box`, and `quads` for each line. Those in a document or on a page also have the `page`.
 
-The option [`columns`](reading-text.md#columns-and-tables) can be `false`, to read row by row, or `{ searchEffortLimit }`,
-which says how much to do to find columns. Defaults to 50,000.
+With [`detectColumns: false`](reading-text.md#columns-and-tables), all text at the same height is one line, as in a table.
 
 A `PageText` has:
 
