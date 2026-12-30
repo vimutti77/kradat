@@ -127,6 +127,7 @@ Limits that a format has, or that only stop damaged files from going on forever,
   the message to `reportValue()`, and then go on. It is an error with `NODE_ENV`
   `development` or `test`, and a warning in the console otherwise. If the caller has `onError`, that decides instead.
   What is no mistake, but can look a little different, goes to `warn()`: that is a warning in development too.
+  Warnings go to the `onWarning` of the caller, or to the console, and never to `onError`.
 - Comments say why, or name the part of ISO 32000-1 that asks for something.
 - What changes in the API changes in `docs/` too. `docs.test.ts` runs every example there.
 - Everything public has a comment, which the web site shows: `bun run site` says what has none. `@param` is for

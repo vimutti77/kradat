@@ -41,6 +41,9 @@ still change, and this says what you have to change then.
 - **To change:** `onError` takes the place of the options `missing` and `onMissing` of `createPdf()` and `loadPdf()`. It gets a `PdfError` with the `code`, the `message`, and the letters as its `text`. Throw it
   instead of `missing: "throw"`, and do not throw it instead of `missing: "box"`. A single text has no option
   `missing` anymore. Without `onError`, nothing is different.
+- New: `onWarning` gets the warnings of `createPdf()`, `loadPdf()`, `mergePdfs()` and `extractPages()`, such as for your
+  log. `onError` only gets what is an error during development, so that you can throw all of it. `extendSignatures()` has
+  `onWarning` for signatures that it cannot extend.
 - **To change:** `annotation.type` and the `style` of `addMarkup()` have the names of PDF files, as tags and
   attachments do: `Highlight`, `Underline`, `StrikeOut`, `Squiggly`, `Link` and `Stamp` instead of the same with a small
   first letter, `Text` instead of `note`, and `FreeText` instead of `textBox`.

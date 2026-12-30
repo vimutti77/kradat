@@ -291,8 +291,7 @@ So it depends on `NODE_ENV` what happens:
 - With `production`, or if it is not set, there is a warning in the console. In a browser without a bundler, there is
   no `NODE_ENV`, so it is the same there.
 
-To decide yourself, and to send the warnings to your log, use `onError`. If you throw the error, that stops. If not,
-Kradat goes on:
+To decide yourself, use `onError`. If you throw the error, that stops. If not, Kradat goes on:
 
 ```ts
 const pdf = loadPdf(formFile, {
@@ -301,12 +300,17 @@ const pdf = loadPdf(formFile, {
       throw error;
     }
 
-    console.warn(error.message);
+    console.error(error.message);
   },
+  onWarning: warning => console.log(warning.message),
 });
 ```
 
-`createPdf()` and `mergePdfs()` have the same option.
+`onWarning` gets the warnings, so that you can send them to your log. Some of them are about no mistake at all, but about what
+can be different from what you expect, such as a shadow in an SVG file that Kradat cannot draw, or pages without tags. These
+are warnings while you develop as well, and never go to `onError`. Without `onWarning`, all warnings go to the console.
+
+`createPdf()`, `mergePdfs()` and `extractPages()` have the same options.
 
 Many values come from data, such as the color of a customer, or a photo that someone uploaded. This is what takes the place
 of one that cannot be:
