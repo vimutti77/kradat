@@ -2,7 +2,7 @@
 
 import { harfbuzz } from "@kradat/plugin-harfbuzz";
 import { thaiBreak } from "@kradat/plugin-thai-break";
-import { describe, it } from "bun:test";
+import { describe, expect, it } from "bun:test";
 import * as kradat from "kradat";
 import {
   addCheckbox,
@@ -20,7 +20,8 @@ import {
   protectPdf,
   savePdf,
 } from "kradat";
-import { readdirSync, readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { deflateSync } from "node:zlib";
 
@@ -238,6 +239,44 @@ function samples(): Record<string, unknown> {
   };
 }
 
+/** The same for TypeScript, together with what the examples in comments take for granted. */
+const SAMPLE_TYPES = {
+  ...{ pdf: "k.PdfDocument", other: "k.PdfDocument", page: "k.PdfPage", cover: "k.PdfPage" },
+  ...{ font: "k.Font", japaneseFont: "k.Font", link: "k.PdfLink", match: "k.TextMatch" },
+  ...{ bookmark: "k.PdfBookmark", layer: "k.PdfLayer" },
+  ...{
+    file: "Uint8Array",
+    otherFile: "Uint8Array",
+    formFile: "Uint8Array",
+    fontFile: "Uint8Array",
+  },
+  ...{ protectedFile: "Uint8Array", contractFile: "Uint8Array", variableFontFile: "Uint8Array" },
+  ...{ p12File: "Uint8Array", certificateFile: "Uint8Array", authoritiesFile: "Uint8Array" },
+  ...{ fdfFile: "Uint8Array", xmlFile: "Uint8Array", woff2File: "Uint8Array", svgFile: "string" },
+  ...{ logo: "Uint8Array", flowers: "Uint8Array", webpFile: "Blob", request: "Request" },
+  ...{ longText: "string", rows: "(string | number)[][]", manyRows: "string[][]" },
+  ...{ canvas: "HTMLCanvasElement", scale: "number", show: "() => Promise<void>" },
+  ...{ cloud: "{ sign(data: Uint8Array): Promise<Uint8Array> }", getDocument: "any" },
+  ...{ GlobalWorkerOptions: "any", readFileSync: "(name: string) => Uint8Array" },
+  ...{ writeFileSync: "(name: string, bytes: Uint8Array) => void" },
+  harfbuzz: 'typeof import("@kradat/plugin-harfbuzz").harfbuzz',
+  thaiBreak: 'typeof import("@kradat/plugin-thai-break").thaiBreak',
+};
+
+/** An example as a file that TypeScript can check. */
+function toModule(code: string): string {
+  const names = Object.entries(SAMPLE_TYPES).map(
+    ([name, type]) => `declare const ${name}: ${type};`,
+  );
+
+  // In a block of its own, an example can use the same names
+  return `import * as k from "kradat";\n${names.join("\n")}\n{\n${withoutImports(code)}\n}\n`;
+}
+
+/** What it imports is given to it. */
+const withoutImports = (code: string): string =>
+  code.replace(/^import [^;]* from "(?:kradat|@kradat\/.*|node:fs|pdfjs-dist)";$/gm, "");
+
 /** What the examples in comments take for granted. They are too short to make it. */
 function samplesForComments(): Record<string, unknown> {
   const given = samples();
@@ -273,6 +312,9 @@ async function run(code: string, given: Record<string, unknown>): Promise<void> 
   await new Function(...Object.keys(given), body)(...Object.values(given));
 }
 
+/** All examples, by where they are, to check their types together. That is much faster */
+const checked = new Map<string, string>();
+
 for (const { file, text } of docs) {
   const examples = [...text.matchAll(/^```ts(?: [^\n]*)?\n(.*?)^```/gms)];
 
@@ -282,12 +324,12 @@ for (const { file, text } of docs) {
 
   describe(file.replaceAll("\\", "/"), () => {
     for (const [, code] of examples) {
+      checked.set(`${file}-${checked.size}`.replaceAll(/\W+/g, "-"), code);
+
       it(code.trim().split("\n", 1)[0], async () => {
         const given = samples();
         // In a block of its own, an example can use the same names
-        const runnable = code
-          .replace(/^import [^;]* from "(?:kradat|@kradat\/.*|node:fs|pdfjs-dist)";$/gm, "")
-          .replaceAll("import.meta.url", '"file:///app.ts"');
+        const runnable = withoutImports(code).replaceAll("import.meta.url", '"file:///app.ts"');
 
         await run(runnable, given);
 
@@ -318,7 +360,38 @@ for (const folder of readdirSync("packages")) {
     for (const [, lines] of comments) {
       const code = lines.replaceAll(/^ \* ?/gm, "").trim();
 
+      checked.set(`${folder}-${checked.size}`, code);
+
       it(code.split("\n", 1)[0], () => run(code, samplesForComments()));
     }
   });
 }
+
+describe("all examples", () => {
+  // A function for a pattern was in a constant of its own, where TypeScript wants to know what it gets
+  it("have the right types", () => {
+    mkdirSync("output", { recursive: true });
+
+    // In the project, where TypeScript finds the types of Bun
+    const folder = mkdtempSync(join("output", "docs-types-"));
+
+    try {
+      for (const [name, code] of checked) {
+        writeFileSync(join(folder, `${name}.ts`), toModule(code));
+      }
+
+      writeFileSync(
+        join(folder, "tsconfig.json"),
+        JSON.stringify({ extends: "../../tsconfig.json", include: ["*.ts"], exclude: [] }),
+      );
+
+      const { status, stdout, stderr } = spawnSync("bun", ["check", "-p", folder], {
+        encoding: "utf8",
+      });
+
+      expect(status === 0 ? "" : stdout + stderr).toBe("");
+    } finally {
+      rmSync(folder, { recursive: true });
+    }
+  }, 60_000);
+});

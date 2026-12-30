@@ -340,20 +340,31 @@ different from the same color elsewhere. That is why there is a warning then, bu
 An area can also be full of a small drawing, which is repeated:
 
 ```ts try=page
-const stripes = {
-  width: 8,
-  height: 8,
-  pattern: canvas =>
-    k.drawPath(canvas, "M 0 8 L 8 0 M -2 2 L 2 -2 M 6 10 L 10 6", { stroke: "#06c" }),
-};
-const dots = {
-  width: 10,
-  height: 10,
-  pattern: canvas => k.drawEllipse(canvas, { x: 5, y: 5, radius: 2 }, { fill: "#c00" }),
-};
-
-k.drawRectangle(page, { x: 40, y: 320, width: 180, height: 60 }, { fill: stripes, stroke: "#06c" });
-k.drawRectangle(page, { x: 240, y: 320, width: 180, height: 60 }, { radius: 30, fill: dots });
+k.drawRectangle(
+  page,
+  { x: 40, y: 320, width: 180, height: 60 },
+  {
+    fill: {
+      width: 8,
+      height: 8,
+      pattern: canvas =>
+        k.drawPath(canvas, "M 0 8 L 8 0 M -2 2 L 2 -2 M 6 10 L 10 6", { stroke: "#06c" }),
+    },
+    stroke: "#06c",
+  },
+);
+k.drawRectangle(
+  page,
+  { x: 240, y: 320, width: 180, height: 60 },
+  {
+    radius: 30,
+    fill: {
+      width: 10,
+      height: 10,
+      pattern: canvas => k.drawEllipse(canvas, { x: 5, y: 5, radius: 2 }, { fill: "#c00" }),
+    },
+  },
+);
 ```
 
 <img src="images/patterns.png" width="630" alt="A rectangle with blue stripes, and one with round corners and red dots">
