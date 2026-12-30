@@ -1970,7 +1970,7 @@ describe("Taking out what somebody marked", () => {
   it("looks as the mark says", () => {
     const { label, messages, content } = redacted(LOOK);
 
-    expect(label).toMatchObject({ text: "Name", fontSize: 6 });
+    expect([label?.text, label?.fontSize]).toEqual(["Name", 6]);
     expect(label?.fontName).toBe("Helvetica-Bold");
     // At the right
     expect(label!.box.x + label!.box.width).toBeGreaterThan(194);
@@ -1991,7 +1991,7 @@ describe("Taking out what somebody marked", () => {
   it("looks as the caller says, if both do", () => {
     const { label, content } = redacted(LOOK, { text: "[N]", size: 5, align: "left" });
 
-    expect(label).toMatchObject({ text: "[N]", fontSize: 5 });
+    expect([label?.text, label?.fontSize]).toEqual(["[N]", 5]);
     expect(label!.box.x).toBeLessThan(72);
     expect(content).toContain("BT 0 0 1 rg");
     expect(redacted(LOOK, { text: false }).label).toBeUndefined();
