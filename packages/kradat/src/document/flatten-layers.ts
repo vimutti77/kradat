@@ -9,6 +9,7 @@ import { WORDS } from "../graphics/tags";
 import { nameOf } from "../graphics/walk-content";
 import { needWord, type Words } from "../syntax/errors";
 import { decodeStream } from "../syntax/filters";
+import { needKind, strictOptionsOf } from "../syntax/options";
 import type { ObjectStore } from "../syntax/store";
 import {
   deref,
@@ -50,16 +51,19 @@ const USES: Words<NonNullable<FlattenLayersOptions["as"]>> = { screen: true, pri
  * getLayer(pdf, "Prices")!.visible = false;
  * flattenLayers(pdf);
  */
-export function flattenLayers(
-  pdf: PdfDocument,
-  { layers, as: use = "screen" }: FlattenLayersOptions = {},
-): void {
+export function flattenLayers(pdf: PdfDocument, options: FlattenLayersOptions = {}): void {
+  const { layers, as: use = "screen" } = strictOptionsOf(options);
   // The others would remove what somebody wants to keep, and nobody can get it back
   const as = needWord(USES, use, "`as` of layers to flatten");
   const { catalog, context, pages } = pdf;
   const { objects, tags, list } = context;
   const all = getLayers(pdf);
   const states = new Map<PdfRef, boolean>();
+
+  if (layers) {
+    needKind(layers, "list", "layers to flatten");
+    layers.forEach(layer => needKind(layer, "object", "layer to flatten"));
+  }
 
   for (const layer of layers ?? all) {
     if (hasLayer(layer, context, ". The others are flattened")) {

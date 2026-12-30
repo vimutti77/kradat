@@ -1,3 +1,4 @@
+import { needKind, optionsOf, reporterOf } from "../syntax/options";
 import {
   addPagesFrom,
   type AddPagesFromOptions,
@@ -42,14 +43,17 @@ export interface ExtractPagesOptions extends Pick<CreatePdfOptions, "onError" | 
  */
 export function mergePdfs(
   sources: ReadonlyArray<PdfDocument | Uint8Array | ArrayBuffer>,
-  {
+  options: MergePdfsOptions = {},
+): PdfDocument {
+  const {
     continuePageLabels = false,
     mergeFields,
     keepTags = true,
     onError,
     onWarning,
-  }: MergePdfsOptions = {},
-): PdfDocument {
+  } = optionsOf(options, reporterOf(options));
+  needKind(sources, "list", "documents to merge");
+
   const documents = sources.map(source =>
     source instanceof PdfDocument ? source : loadPdf(source),
   );
@@ -86,8 +90,16 @@ export function mergePdfs(
 export function extractPages(
   pdf: PdfDocument,
   pages: readonly number[],
-  { keepPageLabels = true, keepTags = true, onError, onWarning }: ExtractPagesOptions = {},
+  options: ExtractPagesOptions = {},
 ): PdfDocument {
+  const {
+    keepPageLabels = true,
+    keepTags = true,
+    onError,
+    onWarning,
+  } = optionsOf(options, reporterOf(options));
+  needKind(pages, "list", "pages to extract");
+
   const extract = createPdf({ tagged: keepTags && pdf.tagged, onError, onWarning });
 
   extract.language = mainLanguageOf(pdf);

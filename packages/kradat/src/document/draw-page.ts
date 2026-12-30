@@ -1,6 +1,7 @@
 import type { Canvas, PictureOptions, Place } from "../graphics/canvas";
 import { drawObject } from "../graphics/draw-image";
 import { type Box, boxToArray, Matrix } from "../graphics/matrix";
+import { needKind } from "../syntax/options";
 import { PdfDict, PdfName, type PdfRef, PdfStream, type PdfValue } from "../syntax/values";
 import type { DocumentContext } from "./context";
 import { copyLayers } from "./layers";
@@ -29,6 +30,9 @@ export interface PlacedPage extends Place {
  */
 export function drawPage(canvas: Canvas, page: PlacedPage, options: PictureOptions = {}): Box {
   const { page: source } = page;
+
+  needKind(source, "object", "page");
+
   const { width, height, matrix } = source;
 
   return drawObject(

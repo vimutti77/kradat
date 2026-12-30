@@ -1,6 +1,7 @@
 /** Colors that go over into others (ISO 32000-1, 8.7.4.5). */
 
 import { PdfError, type Reporter, reportValue, wordOf, type Words } from "../syntax/errors";
+import { optionsOf } from "../syntax/options";
 import type { ObjectStore } from "../syntax/store";
 import { PdfDict, PdfName, type PdfRef, PdfStream } from "../syntax/values";
 import { type Color, componentsOf, toInk } from "./color";
@@ -104,8 +105,11 @@ export class DocumentGradients {
   constructor(private readonly context: GradientContext) {}
 
   /** Let a gradient go over a box. Undefined if it has no colors. */
-  place(gradient: Gradient, box: Box): PlacedGradient | undefined {
-    const given = colorsOf(gradient);
+  place(wanted: Gradient, box: Box): PlacedGradient | undefined {
+    const gradient = optionsOf(wanted, this.context);
+    const given = colorsOf(gradient).map(stop =>
+      isPlain(stop) ? stop : { ...optionsOf(stop, this.context), color: stop.color },
+    );
     const stops = this.stopsOf(given);
 
     if (stops.length === 0) {
@@ -325,12 +329,16 @@ export class DocumentGradients {
   }
 }
 
-const colorsOf = (gradient: Gradient): readonly GradientStop[] =>
-  gradient.linear ?? gradient.radial;
+function colorsOf(gradient: Gradient): readonly GradientStop[] {
+  const colors = gradient.linear ?? gradient.radial;
+
+  // Without TypeScript, it can be anything
+  return Array.isArray(colors) ? colors : [];
+}
 
 /** Whether nothing else is said about a color */
 const isPlain = (stop: GradientStop): stop is Color =>
-  typeof stop !== "object" || !("color" in stop);
+  typeof stop !== "object" || stop === null || !("color" in stop);
 
 /**
  * A gradient that one can see through, as a drawing that is as large as all there is. A gradient alone could have a mask

@@ -19,9 +19,11 @@ import {
   type PdfError,
   type Reporter,
   reportValue,
+  whatIs,
   wordOf,
   type Words,
 } from "../syntax/errors";
+import { optionsOf } from "../syntax/options";
 import type { StrokeOptions } from "./canvas";
 import type { Color } from "./color";
 import { type Gradient, isGradient } from "./gradient";
@@ -329,6 +331,47 @@ export function layOut(
   return isTold === undefined || layout.lines.length > 0 ? layout : text.forced(isTold);
 }
 
+/** What to write. What is no text is empty, and the same as in a table if it can be written. */
+export function contentFrom(content: TextContent, reporter: Reporter): TextContent {
+  if (typeof content === "string") {
+    return content;
+  }
+
+  if (!Array.isArray(content)) {
+    return wordsFrom(content, reporter);
+  }
+
+  const isRight = (run: unknown): boolean =>
+    typeof run === "string" ||
+    (typeof run === "object" && run !== null && "text" in run && typeof run.text === "string");
+
+  return content.every(isRight)
+    ? content
+    : content.map((run: string | TextRun) =>
+        isRight(run)
+          ? run
+          : typeof run === "object" && run !== null
+            ? { ...run, text: wordsFrom(run.text, reporter) }
+            : wordsFrom(run, reporter),
+      );
+}
+
+/** Whether there is something that a text can be made of */
+export const isWritable = (value: unknown): value is { toString(): string } =>
+  value !== undefined && value !== null;
+
+function wordsFrom(given: unknown, reporter: Reporter): string {
+  const written = isWritable(given) ? given.toString() : undefined;
+
+  reportValue(
+    reporter,
+    `A text to write cannot be ${whatIs(given)}`,
+    written === undefined ? ". It is empty instead" : `. It is written as ${written}`,
+  );
+
+  return written ?? "";
+}
+
 /** Lay out as much of a text as there is space for, which can be nothing. */
 export function fitText(
   content: TextContent,
@@ -352,6 +395,7 @@ export function widthOfText(
 }
 
 class Layout {
+  private readonly options: TextOptions;
   private readonly runs: Run[] = [];
   private readonly text: string;
   private readonly hasJoined: boolean;
@@ -370,7 +414,7 @@ class Layout {
 
   constructor(
     content: TextContent,
-    private readonly options: TextOptions,
+    given: TextOptions,
     private readonly context: TextContext,
   ) {
     this.plugins = context.plugins;
@@ -383,6 +427,10 @@ class Layout {
         context.report(error, ...about);
       },
     };
+
+    const options = optionsOf(given, this.reporter);
+
+    this.options = options;
 
     const linkStyle = linkStyleOf(options.linkStyle, this.reporter) ?? context.linkStyle ?? "auto";
     const links =
@@ -404,12 +452,13 @@ class Layout {
       this.reporter,
     );
 
+    const source = contentFrom(content, this.reporter);
     let text = "";
 
-    for (const item of typeof content === "string" ? [content] : content) {
-      const { text: source, ...given } = typeof item === "string" ? { text: item } : item;
+    for (const item of typeof source === "string" ? [source] : source) {
+      const { text: words, ...given } = typeof item === "string" ? { text: item } : item;
       // Fonts have a glyph for "é", but seldom for the accent alone
-      const run = source.normalize("NFC").replace(LINE_BREAK, "\n").replaceAll("\t", "    ");
+      const run = words.normalize("NFC").replace(LINE_BREAK, "\n").replaceAll("\t", "    ");
 
       if (run) {
         const style = textStyleOf<TextStyle>(given, this.reporter);

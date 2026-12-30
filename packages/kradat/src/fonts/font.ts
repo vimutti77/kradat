@@ -1,6 +1,7 @@
 import type { FontChoice } from "../graphics/text-layout";
 import { plainBytes } from "../syntax/bytes";
 import { needWord, PdfError, type Reporter, reportValue, wordOf } from "../syntax/errors";
+import { optionsOf, reporterOf, textFrom } from "../syntax/options";
 import { PdfDict, type PdfRef } from "../syntax/values";
 import type { TextDirection } from "./bidi";
 import { ExistingFont } from "./existing-font";
@@ -94,6 +95,8 @@ const standardFonts = new Map<StandardFontName, Font>();
  * @param file The bytes of the file
  */
 export function loadFont(file: Uint8Array | ArrayBuffer, options: LoadFontOptions = {}): Font {
+  options = optionsOf(options, reporterOf());
+
   const bytes = plainBytes(file);
 
   if (!isSfnt(bytes)) {
@@ -203,7 +206,7 @@ export function existingFont(ref: PdfRef): Font | undefined {
 export function findMissingLetters(font: Font, text: string): string[] {
   const { bytes, file } = font;
 
-  return [...new Set(text)].filter(char => {
+  return [...new Set(textFrom(text, "text to write", reporterOf()))].filter(char => {
     // Plugins need the file of a font, so another font can write them better
     if (!bytes && needsPlugin(char)) {
       return true;

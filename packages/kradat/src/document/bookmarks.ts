@@ -2,6 +2,7 @@ import type { Destination } from "../annotations/destination";
 import { destinationOf, setTarget, urlOf } from "../annotations/target";
 import { type Color, colorFrom, componentsOf } from "../graphics/color";
 import { PdfError, reportValue } from "../syntax/errors";
+import { canSet, optionsOf, textFrom } from "../syntax/options";
 import { PdfDict, PdfName, PdfString } from "../syntax/values";
 import type { DocumentContext } from "./context";
 import type { PdfDocument } from "./document";
@@ -61,16 +62,18 @@ export const getBookmarks = (pdf: PdfDocument): PdfBookmark[] =>
 export function addBookmark(
   parent: PdfDocument | PdfBookmark,
   title: string,
-  { before, open = true, ...options }: AddBookmarkOptions = {},
+  options: AddBookmarkOptions = {},
 ): PdfBookmark {
   const level = parent instanceof PdfBookmark ? parent : topOf(parent);
   const { context, dict } = level;
+  const { before, open = true, ...look } = optionsOf(options, context);
   const { objects } = context;
-  const item = new PdfDict({ Title: PdfString.ofText(title), Parent: objects.refOf(dict) });
+  const words = textFrom(title, "title of a bookmark", context);
+  const item = new PdfDict({ Title: PdfString.ofText(words), Parent: objects.refOf(dict) });
   const bookmark = new PdfBookmark(context, level, item, open);
 
   // First, so that nothing is left of it if there is an error
-  setBookmark(bookmark, options);
+  setBookmark(bookmark, look);
 
   const place = before && placeOf(before.dict, dict);
 
@@ -97,6 +100,8 @@ export function addBookmark(
 
 /** Change where a bookmark leads to, or how it looks. What you leave out stays as it is. */
 export function setBookmark(bookmark: PdfBookmark, options: SetBookmarkOptions = {}): void {
+  options = optionsOf(options, bookmark.context);
+
   const { page, x, y, width, height, fit, zoom, url, color } = options;
   const { dict, context } = bookmark;
 
@@ -253,6 +258,10 @@ export class PdfBookmark {
   }
 
   set title(value: string) {
+    if (!canSet(value, "text", "title of a bookmark", this.context)) {
+      return;
+    }
+
     this.dict.set("Title", PdfString.ofText(value));
   }
 
@@ -292,6 +301,10 @@ export class PdfBookmark {
   }
 
   set open(value: boolean) {
+    if (!canSet(value, "any", "open of a bookmark", this.context)) {
+      return;
+    }
+
     const count = this.dict.number("Count") ?? 0;
 
     this.opensLater = value;

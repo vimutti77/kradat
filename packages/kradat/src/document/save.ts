@@ -1,4 +1,5 @@
 import { PdfError } from "../syntax/errors";
+import { optionsOf } from "../syntax/options";
 import { writeFile, writeUpdate, type WrittenFile } from "../syntax/writer";
 import type { PdfDocument } from "./document";
 
@@ -20,6 +21,8 @@ export interface SavePdfOptions {
 
 /** The document as a file. */
 export function savePdf(pdf: PdfDocument, options: SavePdfOptions = {}): Uint8Array<ArrayBuffer> {
+  options = optionsOf(options, pdf.context);
+
   const { incremental = isUpdated(pdf), objectStreams } = options;
 
   checkSigning(pdf);

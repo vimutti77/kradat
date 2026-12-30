@@ -1,4 +1,5 @@
-import { PdfError } from "../syntax/errors";
+import { PdfError, reportValue, whatIs } from "../syntax/errors";
+import { needKind } from "../syntax/options";
 import type { PdfDocument } from "./document";
 import { isKnownPrefix, type PropertySet } from "./xmp";
 
@@ -29,7 +30,11 @@ export interface InfoEntry {
  * setInfoEntry(pdf, { name: "Department", value: "Sales" });
  */
 export function setInfoEntry(pdf: PdfDocument, entry: InfoEntry): void {
-  pdf.info.set(entry.name, entry.value);
+  const { name, value } = entry;
+
+  needKind(name, "text", "name of an entry");
+
+  pdf.info.set(name, value);
 }
 
 /** Give a document XMP metadata if it has none. Standards such as PDF/A ask for it. */
@@ -48,7 +53,14 @@ export const readXmpProperties = (pdf: PdfDocument, namespace: string): Record<s
 
 /** Set some of the properties of a standard. Others that it has stay as they are. */
 export function setXmpProperties(pdf: PdfDocument, properties: PropertySet): void {
-  const { namespace, prefix, values } = properties;
+  const { namespace, prefix, description, values } = properties;
+
+  needKind(namespace, "text", "namespace of properties");
+  needKind(prefix, "text", "prefix of properties");
+  needKind(description, "text", "description of properties");
+  needKind(values, "object", "values of properties");
+  Object.entries(values).forEach(([name, value]) => needKind(value, "text", `value of "${name}"`));
+
   const wrong = [prefix, ...Object.keys(values)].find(name => !XML_NAME.test(name));
 
   if (wrong !== undefined) {

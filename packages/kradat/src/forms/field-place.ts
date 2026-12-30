@@ -2,9 +2,11 @@
 
 import { writeDefaultAppearance } from "../annotations/default-appearance";
 import type { PdfPage } from "../document/page";
+import { toPoint } from "../graphics/matrix";
 import type { Box } from "../graphics/matrix";
 import type { PdfTag } from "../graphics/tags";
 import { PdfError } from "../syntax/errors";
+import { needKind, optionsOf } from "../syntax/options";
 import { PdfDict, type PdfRef, type PdfValue, toDict } from "../syntax/values";
 import { type FieldPlace, fieldSizeOf, type FieldStyle, quaddingOf } from "./field";
 import type { AnyField } from "./fields";
@@ -80,7 +82,10 @@ export function addFieldPlace(
 ): FieldPlace {
   const { form, node } = field;
   const { context } = form.objects;
-  const { page, x, y, width, height } = place;
+  const { page, width, height } = place;
+  const { x, y } = toPoint(place);
+  options = optionsOf(options, context);
+
   const { tag } = options;
 
   // Each place would show that it is signed, although nobody has seen the others
@@ -94,7 +99,11 @@ export function addFieldPlace(
 
   checkPosition(form, { page, x, y, width, height, tag });
 
-  const first = field.type === "radio" ? field.buttonFor(String(place.value)) : node.widgets.at(0);
+  if (field.type === "radio") {
+    needKind(place.value, "text", "value of a radio button");
+  }
+
+  const first = field.type === "radio" ? field.buttonFor(place.value!) : node.widgets.at(0);
   const widget = newWidget({ page, x, y, width, height }, {}, undefined);
 
   copyLook(form, node, first, widget, options);

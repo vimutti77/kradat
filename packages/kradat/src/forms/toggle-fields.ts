@@ -1,4 +1,4 @@
-import { PdfError } from "../syntax/errors";
+import { PdfError, whatIs } from "../syntax/errors";
 import { PdfDict, PdfName } from "../syntax/values";
 import { Flag, PdfField, textOf } from "./field";
 import { readFrame } from "./frame";
@@ -197,6 +197,13 @@ export class PdfCheckbox extends ToggleField {
   }
 
   set value(isOn: boolean) {
+    if (typeof isOn !== "boolean") {
+      throw new PdfError(
+        "invalid-use",
+        `The value of the field "${this.name}" has to be true or false, and cannot be ${whatIs(isOn)}`,
+      );
+    }
+
     const [widget = this.dict] = this.node.widgets;
 
     this.setState(isOn ? this.stateOf(widget) : undefined);

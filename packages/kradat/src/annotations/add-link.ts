@@ -1,6 +1,7 @@
 import type { PdfPage } from "../document/page";
 import { boxAround } from "../graphics/matrix";
 import type { PdfTag } from "../graphics/tags";
+import { optionsOf } from "../syntax/options";
 import { PdfString } from "../syntax/values";
 import { type Area, quadsOf } from "../text/page-text";
 import { addAnnotation, assign, quadPoints } from "./add-annotation";
@@ -28,12 +29,9 @@ export interface AddLinkOptions {
  * @example
  * addLink(page, { area: match, target: { url: "https://example.com" } });
  */
-export function addLink(
-  page: PdfPage,
-  link: LinkOnPage,
-  { contents, tag }: AddLinkOptions = {},
-): PdfLink {
+export function addLink(page: PdfPage, link: LinkOnPage, options: AddLinkOptions = {}): PdfLink {
   const { context } = page;
+  const { contents, tag } = optionsOf(options, context);
   const { area, target } = link;
   const quads = quadsOf(area);
 

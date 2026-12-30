@@ -3,9 +3,18 @@ import type { Ellipse, Line } from "../graphics/canvas";
 import { type Color, componentsOf } from "../graphics/color";
 import { drawGroup } from "../graphics/draw-group";
 import { boxOfEllipse, NO_RADIUS } from "../graphics/draw-shapes";
-import { type Box, boxAround, Matrix, type Point } from "../graphics/matrix";
+import {
+  type Box,
+  boxAround,
+  Matrix,
+  type Point,
+  toBox,
+  toPoint,
+  toPoints,
+} from "../graphics/matrix";
 import { strokeOf } from "../graphics/values";
 import { PdfError, wordOf } from "../syntax/errors";
+import { listFrom, optionsOf } from "../syntax/options";
 import { type DictEntries, PdfDict, PdfName } from "../syntax/values";
 import { addComment, type AnnotationOptions, numbersOf } from "./add-annotation";
 import { PdfAnnotation } from "./annotation";
@@ -74,9 +83,9 @@ export function addLineAnnotation(
   line: Line,
   options: LineAnnotationOptions = {},
 ): PdfAnnotation {
-  const { from, to } = line;
+  options = optionsOf(options, page.context);
 
-  return addOpenLine(page, "Line", [from, to], options);
+  return addOpenLine(page, "Line", [toPoint(line.from), toPoint(line.to)], options);
 }
 
 /**
@@ -89,6 +98,9 @@ export function addPolyLineAnnotation(
   points: readonly Point[],
   options: LineAnnotationOptions = {},
 ): PdfAnnotation {
+  options = optionsOf(options, page.context);
+  points = toPoints(points);
+
   return addOpenLine(
     page,
     "PolyLine",
@@ -107,7 +119,9 @@ export function addRectangleAnnotation(
   box: Box,
   options: ShapeAnnotationOptions = {},
 ): PdfAnnotation {
-  return addShape(page, "Square", cornersOf(box), options, EDGE);
+  options = optionsOf(options, page.context);
+
+  return addShape(page, "Square", cornersOf(toBox(box)), options, EDGE);
 }
 
 /**
@@ -120,6 +134,8 @@ export function addEllipseAnnotation(
   ellipse: Ellipse,
   options: ShapeAnnotationOptions = {},
 ): PdfAnnotation {
+  options = optionsOf(options, page.context);
+
   const box = boxOfEllipse(ellipse);
 
   return addShape(
@@ -141,6 +157,9 @@ export function addPolygonAnnotation(
   points: readonly Point[],
   options: ShapeAnnotationOptions = {},
 ): PdfAnnotation {
+  options = optionsOf(options, page.context);
+  points = toPoints(points);
+
   return addShape(
     page,
     "Polygon",
@@ -161,8 +180,12 @@ export function addInkAnnotation(
   lines: ReadonlyArray<readonly Point[]>,
   options: OutlineOptions = {},
 ): PdfAnnotation {
+  options = optionsOf(options, page.context);
+
   // People can touch a screen without drawing anything
-  const drawn = lines.filter(points => points.length > 0);
+  const drawn = listFrom(lines, "lines", page.context)
+    .map(points => toPoints(listFrom(points, "points of a line", page.context)))
+    .filter(points => points.length > 0);
 
   return addShape(
     page,

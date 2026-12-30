@@ -2,7 +2,10 @@ import type { PdfDocument } from "kradat";
 import {
   type ArchiveStandard,
   claimStandards,
+  needKind,
+  optionsOf,
   type PdfStandard,
+  reporterIn,
   type StandardCheck,
 } from "kradat/internal";
 
@@ -46,8 +49,11 @@ export interface VerifyStandardsOptions {
 export function verifyStandards(
   pdf: PdfDocument,
   standards: StandardList,
-  { title, language }: VerifyStandardsOptions = {},
+  options: VerifyStandardsOptions = {},
 ): PdfStandard[] {
+  needKind(standards, "list", "standards");
+
+  const { title, language } = optionsOf(options, reporterIn(pdf));
   const [archive] = standards.filter(name => rulesOf(name)?.archive);
 
   // It can have a title for each of several languages, which stay if it is one of them

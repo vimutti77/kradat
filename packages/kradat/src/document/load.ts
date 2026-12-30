@@ -1,4 +1,5 @@
 import { plainBytes } from "../syntax/bytes";
+import { optionsOf, reporterOf } from "../syntax/options";
 import { ObjectStore } from "../syntax/store";
 import { followClaims } from "./claims";
 import { DocumentContext } from "./context";
@@ -19,6 +20,8 @@ export interface LoadPdfOptions extends Omit<CreatePdfOptions, "tagged"> {
  * @param file The bytes of a PDF file
  */
 export function loadPdf(file: Uint8Array | ArrayBuffer, options: LoadPdfOptions = {}): PdfDocument {
+  options = optionsOf(options, reporterOf(options));
+
   const bytes = plainBytes(file);
   const pdf = new PdfDocument(new DocumentContext(ObjectStore.open(bytes, options), options));
 

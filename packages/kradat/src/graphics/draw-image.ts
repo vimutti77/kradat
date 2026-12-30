@@ -1,7 +1,8 @@
 import { PdfError } from "../syntax/errors";
+import { needKind, optionsOf } from "../syntax/options";
 import type { Canvas, Drawable, PictureOptions, Place } from "./canvas";
 import { imageFrom, PdfImage } from "./image";
-import { type Box, Matrix } from "./matrix";
+import { type Box, Matrix, toPoint } from "./matrix";
 import { checkObject, paint, placeLink } from "./paint";
 import type { PdfStamp } from "./stamp";
 import { checkPlace, fitOf } from "./values";
@@ -28,7 +29,10 @@ export interface PlacedStamp extends Place {
  * drawImage(page, { image: file, x: 40, y: 40 }, { width: 200 });
  */
 export function drawImage(canvas: Canvas, image: PlacedImage, options: PictureOptions = {}): Box {
-  const { image: file, x, y } = image;
+  options = optionsOf(options, canvas.context);
+
+  const { image: file } = image;
+  const { x, y } = toPoint(image);
   const loaded = file instanceof PdfImage ? file : tryToLoad(canvas, file);
 
   if (!loaded) {
@@ -55,6 +59,8 @@ export function drawImage(canvas: Canvas, image: PlacedImage, options: PictureOp
 
 /** Draw a stamp of this document. Gives the box that it takes. */
 export function drawStamp(canvas: Canvas, stamp: PlacedStamp, options: PictureOptions = {}): Box {
+  needKind(stamp.stamp, "object", "stamp");
+
   return drawObject(canvas, stamp.stamp, stamp, options);
 }
 
@@ -80,9 +86,11 @@ export function drawObject(
   place: Place,
   options: PictureOptions = {},
 ): Box {
+  options = optionsOf(options, canvas.context);
+
   checkPlace(canvas, place);
 
-  const { x, y } = place;
+  const { x, y } = toPoint(place);
   const fit = fitOf(canvas, options.fit);
   const ratio = object.width / object.height;
   const { width, height } = sizeFor(object, options);

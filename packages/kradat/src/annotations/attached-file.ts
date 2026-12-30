@@ -7,6 +7,7 @@ import { md5 } from "../syntax/crypto";
 import { parseDate } from "../syntax/date";
 import { wordOf, type Words } from "../syntax/errors";
 import { decodeStream } from "../syntax/filters";
+import { needKind, textFrom } from "../syntax/options";
 import { PdfDict, PdfName, PdfStream, PdfString } from "../syntax/values";
 
 /** What the file is to the document (ISO 32000-2, 7.11.3). PDF/A-3 asks for it. */
@@ -108,6 +109,9 @@ export function newFile(
   );
   const created = dateOf(options.created, context);
   const modified = dateOf(options.modified, context);
+
+  // An array of nothing would be an empty file, and nobody would know what is missing
+  needKind(data, "object", "data of a file");
 
   // A copy, because the caller may use the array for something else before saving
   const bytes = new Uint8Array(data instanceof ArrayBuffer ? data.slice(0) : data);

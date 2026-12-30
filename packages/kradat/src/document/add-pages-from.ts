@@ -5,6 +5,7 @@ import { formOf } from "../forms/form";
 import type { ObjectCopier } from "../syntax/copy";
 import { PdfError } from "../syntax/errors";
 import { readNameTree } from "../syntax/name-tree";
+import { optionsOf } from "../syntax/options";
 import { deref, PdfDict, PdfName, PdfString, type PdfValue } from "../syntax/values";
 import { filesOf, freeName, getAttachments } from "./attachments";
 import { addBookmark, getBookmarks, type PdfBookmark } from "./bookmarks";
@@ -61,6 +62,8 @@ export function addPagesFrom(
   source: PdfDocument,
   options: AddPagesFromOptions = {},
 ): AddedPages {
+  options = optionsOf(options, pdf.context);
+
   const lost: Lost = { untagged: [], uncalculated: [] };
   const added = copyPages(pdf, source, options, lost);
 

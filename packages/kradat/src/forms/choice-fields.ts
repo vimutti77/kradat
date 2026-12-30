@@ -126,7 +126,9 @@ export class PdfListField extends ChoiceField {
   }
 
   set value(value: string | readonly string[] | undefined) {
-    const texts = value === undefined ? [] : typeof value === "string" ? [value] : value;
+    // Without TypeScript, it can be anything, and then no option is called like that
+    const texts: readonly string[] =
+      value === undefined ? [] : Array.isArray(value) ? value : [value as string];
 
     if (texts.length > 1 && !this.multiple) {
       throw new PdfError("invalid-use", `The field "${this.name}" can have only one option`);

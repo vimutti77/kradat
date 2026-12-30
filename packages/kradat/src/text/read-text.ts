@@ -2,7 +2,8 @@
 
 import type { PdfDocument } from "../document/document";
 import type { PdfPage } from "../document/page";
-import { PdfError } from "../syntax/errors";
+import { PdfError, reportValue, whatIs } from "../syntax/errors";
+import { optionsOf, reporterOf } from "../syntax/options";
 import { joinAccents } from "./accents";
 import type { FindTextOptions } from "./find-text";
 import { matchesIn, PageText, type TextMatch } from "./page-text";
@@ -29,8 +30,9 @@ export interface PageMatch extends TextMatch {
  *
  * @param page A page of a document, such as `pdf.pages[0]`
  */
-export function readText(page: PdfPage, { detectColumns = true }: ReadTextOptions = {}): PageText {
+export function readText(page: PdfPage, options: ReadTextOptions = {}): PageText {
   const { context } = page;
+  const { detectColumns = true } = optionsOf(options, context);
   let isComplete = true;
   const text = new PageText(
     joinAccents(readGlyphs(page.shownContent, { ...page.walkOptions, fonts: context.fontCache })),
@@ -87,9 +89,21 @@ export function findText(
   query: string | RegExp,
   options?: FindTextOptions,
 ): TextMatch[] {
-  if (from instanceof PageText) {
-    return matchesIn(from, query, options);
+  if (typeof query !== "string" && !(query instanceof RegExp)) {
+    reportValue(
+      from instanceof PageText ? reporterOf() : from.context,
+      `Nobody can look for ${whatIs(query)}, only for a text or a regular expression`,
+      ". Nothing is found",
+    );
+
+    return [];
   }
+
+  if (from instanceof PageText) {
+    return matchesIn(from, query, optionsOf(options, reporterOf()));
+  }
+
+  options = optionsOf(options, from.context);
 
   return ("pages" in from ? from.pages : [from]).flatMap(page =>
     matchesIn(readText(page), query, options).map(match => ({ ...match, page })),

@@ -1,6 +1,7 @@
 import { DocumentFonts } from "../fonts/document-font";
 import { type PdfPlugin, PluginSet } from "../plugins/plugins";
 import { isDevelopment, type PdfError } from "../syntax/errors";
+import { optionsOf } from "../syntax/options";
 import type { ObjectStore } from "../syntax/store";
 import type { PdfDict } from "../syntax/values";
 import { DrawingStates } from "./content";
@@ -56,9 +57,9 @@ export class DrawingContext implements TextContext, TagContext {
     this.images = new DocumentImages(objects);
     this.states = new DrawingStates(objects);
     this.gradients = new DocumentGradients(this);
-    this.plugins = new PluginSet(plugins);
     this.onError = onError;
     this.onWarning = onWarning;
+    this.plugins = new PluginSet(plugins?.map(plugin => optionsOf(plugin, this)));
     this.autoTag = autoTag;
     this.linkStyle = linkStyleOf(linkStyle, this);
   }

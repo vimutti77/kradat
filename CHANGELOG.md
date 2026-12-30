@@ -89,6 +89,18 @@ still change, and this says what you have to change then.
 - **To change:** a word that an option does not know, such as `align: "middle"`, is an error during development, and a
   warning in production, which goes on as without the option. Some of them did nothing, or something else, without
   saying so, and others stopped your program.
+- **To change:** only `undefined` means that something is not given. `null` is a wrong value now, and so is `""` where no
+  text belongs, such as `link: ""`. Before, `x: null` drew something at the left side of the page, `title: null` stopped
+  your program, and most others did nothing, all without a word. Now it is an error during development, and a warning in
+  production. For data with `null` in it, write `color: customer.color ?? undefined`. Cells of tables and the values of
+  `fillForm()` can still be `null`. A place or size that is a text, such as `x: "50"`, is no number, so the drawing is left
+  out.
+- **To change:** some values that Kradat cannot go on without are an error in production too: the `data` of
+  `addAttachment()` that is no file, which was attached as an empty one, the `value` of a checkbox that is not
+  `true` or `false`, and texts or lists that signatures, forms and `mergePdfs()` need. `setButtonAction(button, null)`
+  leaves the action as it is. To remove it, use `undefined`.
+- A wrong `padding` of a table is as without it, and no longer 0. A cell with `colSpan: 2.5` takes one column, as its tag
+  does, and no longer 2.
 - **To change:** `redact()` with a place that is none, such as with `NaN` as its `x`, is an error in production too, and
   removes nothing. Before, there was only a warning, and what should be gone was still in the file.
 - **To change:** `protectPdf()` is an error if it protects nothing, such as without a password and `permissions`, or if a

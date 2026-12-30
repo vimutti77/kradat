@@ -2,6 +2,7 @@ import type { DocumentContext } from "../document/context";
 import type { PdfDocument } from "../document/document";
 import { type Font, fontFrom } from "../fonts/font";
 import type { FontChoice } from "../graphics/text-layout";
+import { listFrom } from "../syntax/options";
 import { deref, PdfDict } from "../syntax/values";
 import type { AnyField } from "./fields";
 import { type FieldNode, FormObjects } from "./form-objects";
@@ -179,7 +180,7 @@ export const formOf = (context: DocumentContext): Form => (context.form ??= new 
 export function setFormFonts(pdf: PdfDocument, fonts: readonly FontChoice[]): void {
   const { context } = pdf;
 
-  formOf(context).fonts = fonts.flatMap(
+  formOf(context).fonts = listFrom(fonts, "fonts of a form", context).flatMap(
     font => fontFrom(font, context, ". The others are used") ?? [],
   );
 }

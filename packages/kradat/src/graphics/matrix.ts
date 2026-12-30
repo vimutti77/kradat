@@ -149,6 +149,33 @@ export class Matrix {
   }
 }
 
+/**
+ * Numbers as callers give them. They come from data as well, and JavaScript counts with `null` and an empty text
+ * as if they were 0. As NaN, they are told like every other place that is none.
+ */
+export const toNumber = (given: unknown): number => (typeof given === "number" ? given : NaN);
+
+/** A position that a caller gave, see `toNumber()` */
+export const toPoint = (given: Point): Point => ({
+  x: toNumber(given?.x),
+  y: toNumber(given?.y),
+});
+
+/** A box that a caller gave */
+export const toBox = (given: Box): Box => ({
+  ...toPoint(given),
+  width: toNumber(given?.width),
+  height: toNumber(given?.height),
+});
+
+/** Points that a caller gave. None if it is no list */
+export const toPoints = (given: readonly Point[]): readonly Point[] =>
+  Array.isArray(given) ? given.map(toPoint) : [];
+
+/** A length that a caller can leave out */
+export const toLength = (given: number | undefined): number | undefined =>
+  given === undefined ? undefined : toNumber(given);
+
 /** The smallest box with all points in it. */
 export function boxAround(points: readonly Point[]): Box {
   let [left, top, right, bottom] = [Infinity, Infinity, -Infinity, -Infinity];

@@ -10,6 +10,7 @@ import {
   saveSignedPdf,
   type SignBytes,
 } from "kradat";
+import { strictOptionsOf } from "kradat/internal";
 
 import { isSameCertificate } from "./certificate";
 import type { Certificate } from "./certificate";
@@ -125,14 +126,16 @@ export async function addProtectedTimestamp(
 export async function extendSignatures(
   file: Uint8Array | ArrayBuffer,
   trustedCertificates: readonly Certificate[],
-  {
+  options: ExtendSignaturesOptions = {},
+): Promise<Uint8Array<ArrayBuffer>> {
+  const {
     timestamp,
     level = timestamp === undefined ? "B-LT" : "B-LTA",
     fetch: send = fetch,
-    onWarning = ({ message }) => console.warn(`kradat: ${message}`),
-    ...options
-  }: ExtendSignaturesOptions = {},
-): Promise<Uint8Array<ArrayBuffer>> {
+    onWarning = ({ message }: PdfError) => console.warn(`kradat: ${message}`),
+    ...others
+  } = strictOptionsOf(options);
+
   if (!LONG_TERM.includes(level)) {
     throw new PdfError("invalid-use", `Signatures cannot be extended to the level "${level}"`);
   }
@@ -149,7 +152,7 @@ export async function extendSignatures(
   const found = new Map<Certificate, Evidence>();
   const checks = await examine(
     file,
-    { ...options, trustedCertificates, checkRevocation: "online", fetch: send },
+    { ...others, trustedCertificates, checkRevocation: "online", fetch: send },
     found,
   );
   const evidence: Evidence[] = [];

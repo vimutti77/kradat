@@ -2,6 +2,7 @@
 
 import { fontsFrom } from "../fonts/font";
 import { PdfError, type Reporter, reportValue, wordOf, type Words } from "../syntax/errors";
+import { optionsOf } from "../syntax/options";
 import type { Canvas } from "./canvas";
 import type { Color } from "./color";
 import { type Gradient, isGradient } from "./gradient";
@@ -11,7 +12,9 @@ import type { CellStyle, DrawTableOptions, TableCell, TableRow, TableText } from
 import { type CellLines, type LineLook, lineOfTable, linesOfCell } from "./table-lines";
 import type { TablePart } from "./table-look";
 import {
+  contentFrom,
   fitText,
+  isWritable,
   type TextContent,
   type TextContext,
   type TextLayout,
@@ -157,11 +160,9 @@ function spanOf(span: number | undefined, what: string, reporter: Reporter): num
     return span ?? 1;
   }
 
-  const nearest = Math.max(1, Math.floor(span) || 1);
+  reportValue(reporter, `A cell cannot take ${span} ${what}`, ". It takes 1 instead");
 
-  reportValue(reporter, `A cell cannot take ${span} ${what}`, `. It takes ${nearest} instead`);
-
-  return nearest;
+  return 1;
 }
 
 function toCell(cell: TableText | TableCell, reporter: Reporter): TableCell {
@@ -173,18 +174,17 @@ function toCell(cell: TableText | TableCell, reporter: Reporter): TableCell {
   const isPlain = prototype === null || Object.getPrototypeOf(prototype) === null;
 
   // Databases give dates and decimal numbers as objects, which are no cells
-  return isPlain || "text" in cell || "draw" in cell ? cell : { text: textOf(cell, reporter) };
+  return isPlain || "text" in cell || "draw" in cell
+    ? optionsOf(cell, reporter, { text: "nullable" })
+    : { text: textOf(cell, reporter) };
 }
 
 const isList = (value: unknown): value is Exclude<TextContent, string> => Array.isArray(value);
 
-const isWritable = (value: unknown): value is { toString(): string } =>
-  value !== undefined && value !== null;
-
 /** The text of a cell. Without TypeScript, it can be anything. */
 function textOf(text: unknown, reporter: Reporter): TextContent {
   if (typeof text === "string" || isList(text)) {
-    return text;
+    return contentFrom(text, reporter);
   }
 
   if (!isWritable(text)) {
@@ -255,11 +255,12 @@ export class Cells {
     private readonly reporter: Reporter,
   ) {
     const { verticalAlign, minHeight, padding = {} } = options;
-    const { x = 6, y = 4 } = typeof padding === "number" ? { x: padding, y: padding } : padding;
+    const { x, y } =
+      typeof padding === "number" ? { x: padding, y: padding } : optionsOf(padding, this.reporter);
 
     this.line = lineOfTable(options, reporter);
     this.table = this.valid({ ...textPartOf(options), verticalAlign, minHeight });
-    this.padding = { x: this.paddingOf(x), y: this.paddingOf(y) };
+    this.padding = { x: this.paddingOf(x, 6), y: this.paddingOf(y, 4) };
   }
 
   /** How many columns these rows have. */
@@ -336,7 +337,7 @@ export class Cells {
     /** Enough for a letter */
     const least = 2 * this.padding.x + (this.table.size ?? 12);
     const fixed = Array.from({ length: count }, (_, i) =>
-      this.fixedWidth(columns[i]?.width, least),
+      this.fixedWidth(optionsOf(columns[i], this.reporter).width, least),
     );
     const most = this.needs(cells, fixed, "lines");
 
@@ -469,14 +470,18 @@ export class Cells {
     return isNarrow ? least : undefined;
   }
 
-  private paddingOf(padding: number): number {
-    if (padding >= 0 && padding < Infinity) {
-      return padding;
+  private paddingOf(padding: number | undefined, usual: number): number {
+    if (padding === undefined || (padding >= 0 && padding < Infinity)) {
+      return padding ?? usual;
     }
 
-    reportValue(this.reporter, `The padding of a table cannot be ${padding}`, ". It is 0 instead");
+    reportValue(
+      this.reporter,
+      `The padding of a table cannot be ${padding}`,
+      `. It is ${usual} instead`,
+    );
 
-    return 0;
+    return usual;
   }
 
   private lookOf({ cell, column }: PlacedCell, part: TablePart, reporter: Reporter): Look {
@@ -495,7 +500,7 @@ export class Cells {
 
   private lookOfColumn(column: number, part: TablePart): Look {
     const { columns, footStyle, headStyle } = this.options;
-    const { width: _, tag = "TD", ...own } = columns?.[column] ?? {};
+    const { width: _, tag = "TD", ...own } = optionsOf(columns?.[column], this.reporter);
     const look = mergeLooks<ValidStyle>(this.table, this.valid(own));
 
     if (part === "body") {
@@ -514,9 +519,10 @@ export class Cells {
 
   /** A style without what cannot be, so that the one of the column or the table counts for that. */
   private valid<T extends CellStyle>(
-    style: T,
+    given: T,
     reporter = this.reporter,
   ): Omit<T, "lines"> & { lines?: CellLines } {
+    const style = optionsOf(given, reporter);
     const { align, fill, minHeight } = style;
     const verticalAlign = wordOf(
       VERTICAL_ALIGNS,
@@ -551,7 +557,8 @@ export class Cells {
     }
 
     // The look of links comes before that of the table, but not before that of the cell
-    const own = { ...textPartOf(this.valid(cell, reporter)), link };
+    const { text: _, ...look } = cell;
+    const own = { ...textPartOf(this.valid(look, reporter)), link };
 
     return (typeof text === "string" ? [text] : text).map(run =>
       typeof run === "string" ? { ...own, text: run } : merge({ ...own, text: run.text }, run),

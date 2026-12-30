@@ -3,9 +3,10 @@
  * them, and programs that show the text in another way (ISO 32000-1, 14.7 and 14.8).
  */
 
-import { PdfError, type Reporter, reportValue, wordOf, type Words } from "../syntax/errors";
+import { PdfError, type Reporter, reportValue, whatIs, wordOf, type Words } from "../syntax/errors";
 import { readNameTree, writeNameTree } from "../syntax/name-tree";
 import { visitNumberTree } from "../syntax/number-tree";
+import { optionsOf } from "../syntax/options";
 import type { ObjectStore } from "../syntax/store";
 import {
   deref,
@@ -378,7 +379,7 @@ export class PdfTag {
  * @param tag Its name, or an object with the name and more about it
  */
 export function addTag(parent: PdfTag, tag: TagName | TagDetails): PdfTag {
-  const options = typeof tag === "string" ? { name: tag } : tag;
+  const options = typeof tag === "string" ? { name: tag } : optionsOf(tag, parent.tree.context);
   const { name, language } = options;
 
   // Without it, everything is in the one above
@@ -471,13 +472,11 @@ function attributesOf(options: TagDetails, reporter: Reporter): PdfDict | undefi
 }
 
 function spanOf(span: number | undefined, what: string, reporter: Reporter): number {
-  const given = span ?? 1;
-
-  if (Number.isInteger(given) && given >= 1) {
-    return given;
+  if (span === undefined || (Number.isInteger(span) && span >= 1)) {
+    return span ?? 1;
   }
 
-  reportValue(reporter, `A cell cannot take ${given} ${what}`, ". It takes 1 instead");
+  reportValue(reporter, `A cell cannot take ${span} ${what}`, ". It takes 1 instead");
 
   return 1;
 }
@@ -710,14 +709,12 @@ export class TagTree implements Pending {
 
   /** A tag, or undefined if there is none with its name, which is as if nobody gave one. */
   known(given: Tag | undefined): Tag | undefined {
-    // Data has null for what nobody has said
-    const tag = given ?? undefined;
-
-    return tag === undefined ||
-      tag === "Artifact" ||
-      tag instanceof PdfTag ||
-      this.hasTag(typeof tag === "string" ? tag : tag.name)
-      ? tag
+    return given === undefined ||
+      given === "Artifact" ||
+      given instanceof PdfTag ||
+      // Without TypeScript, it can be anything
+      this.hasTag(typeof given === "object" && given !== null ? given.name : given)
+      ? given
       : undefined;
   }
 
@@ -727,10 +724,7 @@ export class TagTree implements Pending {
       return true;
     }
 
-    // Without TypeScript, it can be anything
-    const given = typeof name === "string" ? `"${name}"` : `of the type ${typeof name}`;
-
-    reportValue(this.context, `There is no tag ${given}`, ". It is as without it");
+    reportValue(this.context, `There is no tag ${whatIs(name)}`, ". It is as without it");
 
     return false;
   }

@@ -57,6 +57,14 @@ export function reportValue(reporter: Reporter, message: string, outcome: string
   reporter.report(new PdfError("invalid-use", message), [message], outcome);
 }
 
+/** What a caller gave, for a message. Without TypeScript, it can be anything, also an object that has no text. */
+export const whatIs = (given: unknown): string =>
+  given === undefined || given === null
+    ? String(given)
+    : typeof given === "string"
+      ? `"${given}"`
+      : `of the type ${typeof given}`;
+
 /** All words that an option can be. As a record, so that TypeScript asks for a new one here too. */
 export type Words<T extends string> = Readonly<Record<T, unknown>>;
 
@@ -70,10 +78,8 @@ function notAWord(
   others: readonly string[] = [],
 ): string {
   const known = [...Object.keys(words).map(item => `"${item}"`), ...others];
-  // Without TypeScript, it can be anything, also an object that has no text
-  const given = typeof word === "string" ? `"${word}"` : `of the type ${typeof word}`;
 
-  return `The ${name} cannot be ${given}, only ${known.join(", ")}`;
+  return `The ${name} cannot be ${whatIs(word)}, only ${known.join(", ")}`;
 }
 
 /**
@@ -88,11 +94,8 @@ export function wordOf<T extends string>(
   reporter: Reporter,
   outcome = ". It is as without it",
 ): T | undefined {
-  // Data has null for what nobody has said
-  const given = word ?? undefined;
-
-  if (given === undefined || isWord(words, given)) {
-    return given;
+  if (word === undefined || isWord(words, word)) {
+    return word;
   }
 
   reportValue(reporter, notAWord(words, word, name), outcome);
@@ -108,13 +111,11 @@ export function wordOrFalseOf<T extends string>(
   reporter: Reporter,
   outcome = ". It is as without it",
 ): T | false | undefined {
-  const given = word ?? undefined;
-
-  if (given === undefined || given === false || isWord(words, given)) {
-    return given;
+  if (word === undefined || word === false || isWord(words, word)) {
+    return word;
   }
 
-  reportValue(reporter, notAWord(words, given, name, ["false"]), outcome);
+  reportValue(reporter, notAWord(words, word, name, ["false"]), outcome);
 
   return undefined;
 }

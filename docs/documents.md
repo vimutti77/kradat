@@ -440,6 +440,12 @@ of one that cannot be:
 | The size of the text in a form field                                | As without it                          |
 | What a button does                                                  | Nothing, or what it did before         |
 | The name of a new field or attachment, if it is taken               | One with a number, such as `a (2).txt` |
+| `null`, or an empty text where no text belongs, such as `link: ""`  | As without it                          |
+| A text to write that is none, such as `null` or a number            | None, or the number as a text          |
+| A property such as `pdf.info.title`                                 | It stays as it was                     |
+
+Only `undefined` means that something is not given. Data from a database often has `null` instead, so write
+`color: customer.color ?? undefined` if that is no mistake. Cells of tables can be `null`, and are empty then.
 
 In a part of a text, or in a cell of a table, it is as in what is around it: a part with the color `#red` has that of the
 whole text, and a cell that of its column or of the table.

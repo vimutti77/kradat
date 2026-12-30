@@ -1,7 +1,8 @@
 import { dateOf } from "../graphics/values";
 import { formatDate, formatXmpDate, parseDate } from "../syntax/date";
-import { type Reporter } from "../syntax/errors";
+import { type Reporter, reportValue, whatIs } from "../syntax/errors";
 import { decodeStream } from "../syntax/filters";
+import { canSet } from "../syntax/options";
 import type { ObjectStore } from "../syntax/store";
 import { PdfDict, PdfName, PdfStream, PdfString } from "../syntax/values";
 import { Xmp, type XmpProperty } from "./xmp";
@@ -70,6 +71,16 @@ export class PdfInfo {
   }
 
   set keywords(value: readonly string[] | undefined) {
+    if (value !== undefined && !Array.isArray(value)) {
+      reportValue(
+        this.reporter,
+        `The keywords of a document are a list, and cannot be ${whatIs(value)}`,
+        ". They stay as they were",
+      );
+
+      return;
+    }
+
     this.set("Keywords", value?.length ? value.join(", ") : undefined);
   }
 
@@ -121,7 +132,9 @@ export class PdfInfo {
 
   /** @internal See `setInfoEntry()`. */
   set(name: string, value: string | undefined): void {
-    this.write(name, value, value);
+    if (canSet(value, "text or nothing", `value of "${name}"`, this.reporter)) {
+      this.write(name, value, value);
+    }
   }
 
   private date(name: string): Date | undefined {
@@ -140,7 +153,7 @@ export class PdfInfo {
   private setDate(name: string, value: Date | undefined): void {
     const date = dateOf(value, this.reporter, ". The date stays as it was");
 
-    if (date || !value) {
+    if (date || value === undefined) {
       this.write(name, date && formatDate(date), date && formatXmpDate(date));
     }
   }

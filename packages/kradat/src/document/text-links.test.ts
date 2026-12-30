@@ -509,8 +509,14 @@ describe("Links to what is no place", () => {
         () => addBookmark(pdf, "ab", { page: 1 as unknown as PdfPage }),
       ];
 
-      for (const call of calls) {
-        expect(call).toThrow('like { url: "https://…" } or { page: pdf.pages[0] }');
+      for (const [i, call] of calls.entries()) {
+        const isNothing = (wrong === null || (wrong as unknown) === "") && i < 3;
+
+        expect(call).toThrow(
+          isNothing
+            ? "Only undefined means that it is not given"
+            : 'like { url: "https://…" } or { page: pdf.pages[0] }',
+        );
       }
     }
 

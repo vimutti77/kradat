@@ -8,6 +8,7 @@ import {
 } from "../annotations/attached-file";
 import { PdfError, reportValue } from "../syntax/errors";
 import { readNameTree, writeNameTree } from "../syntax/name-tree";
+import { needKind, optionsOf, textFrom } from "../syntax/options";
 import { deref, PdfDict, type PdfValue } from "../syntax/values";
 import type { DocumentContext } from "./context";
 import type { PdfDocument } from "./document";
@@ -234,9 +235,11 @@ export function addAttachment(
   file: NamedFile,
   options: AddAttachmentOptions = {},
 ): PdfAttachment {
+  options = optionsOf(options, pdf.context);
+
   const { context } = pdf;
   const files = filesOf(pdf);
-  const name = freeName(file.name, other => files.has(other));
+  const name = freeName(textFrom(file.name, "name of a file", context), other => files.has(other));
 
   if (name !== file.name) {
     reportValue(
@@ -256,6 +259,10 @@ export function addAttachment(
  * right one if several have the same name
  */
 export function removeAttachment(pdf: PdfDocument, file: string | PdfAttachment): boolean {
+  if (typeof file !== "string") {
+    needKind(file, "object", "file to remove");
+  }
+
   if (typeof file !== "string" && file.context !== pdf.context) {
     throw new PdfError("foreign-object", "The file belongs to another document");
   }

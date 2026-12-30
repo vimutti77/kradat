@@ -1,7 +1,8 @@
 /** The numbers that viewers show for pages, such as "iv" or "A-3" (ISO 32000-1, 12.4.2). */
 
-import { type Reporter, reportValue, wordOf, type Words } from "../syntax/errors";
+import { type Reporter, reportValue, whatIs, wordOf, type Words } from "../syntax/errors";
 import { visitNumberTree, writeNumberTree } from "../syntax/number-tree";
+import { optionsOf } from "../syntax/options";
 import { PdfDict, PdfName, PdfString, toDict } from "../syntax/values";
 
 /** The same names as for the numbers of lists. After "z" comes "aa" here, and then "bb". */
@@ -88,11 +89,23 @@ export class PageNumbers {
   }
 
   set all(value: readonly PageLabels[]) {
+    if (!Array.isArray(value)) {
+      reportValue(
+        this.reporter,
+        `The numbers of pages are a list, and cannot be ${whatIs(value)}`,
+        ". They stay as they were",
+      );
+
+      return;
+    }
+
     const labels = new Map<number, Labels>();
     const report = (message: string, outcome: string) =>
       reportValue(this.reporter, message, outcome);
 
-    for (const { from, style, prefix = "", start = 1 } of value) {
+    for (const item of value) {
+      const { from, style, prefix = "", start = 1 } = optionsOf(item, this.reporter);
+
       if (!Number.isInteger(from) || from < 0 || from >= this.count()) {
         report(
           `There is no page ${from} to number from. Add the pages before you number them`,

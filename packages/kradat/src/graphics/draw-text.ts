@@ -1,4 +1,5 @@
 import type { PdfDocument } from "../document/document";
+import { needKind, optionsOf } from "../syntax/options";
 import type { Canvas, DrawLayoutOptions, Place } from "./canvas";
 import {
   drawLayout,
@@ -8,6 +9,7 @@ import {
   type TextGradients,
   type TextLink,
 } from "./draw-layout";
+import { toPoint } from "./matrix";
 import type { Point } from "./matrix";
 import { checkObject, paint, placeLink, tagFor } from "./paint";
 import { addTag, PdfTag } from "./tags";
@@ -64,7 +66,15 @@ export function drawText(
   checkPlace(canvas, placed);
 
   const { context } = canvas;
-  const { x, y } = placed;
+
+  given = optionsOf(given, context);
+
+  const { x, y } = toPoint(placed);
+
+  if ("layout" in placed) {
+    needKind(placed.layout, "object", "layout");
+  }
+
   const layout = "layout" in placed ? placed.layout : layOut(placed.text, given, context);
   const top = given.baseline ? y - (layout.lines[0]?.baseline ?? 0) : y;
   const options = { ...given, x, y };

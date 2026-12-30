@@ -1,4 +1,5 @@
 import { PdfError } from "../syntax/errors";
+import { canSet } from "../syntax/options";
 import { PdfDict, type PdfRef, PdfString, type PdfValue } from "../syntax/values";
 import { PdfField } from "./field";
 import { fitLine, USUAL } from "./field-text";
@@ -26,7 +27,9 @@ export class PdfPushButton extends PdfField {
   }
 
   set text(text: string) {
-    this.drawText(this.node.widgets, text);
+    if (canSet(text, "text", "text of a button", this.form.objects.context)) {
+      this.drawText(this.node.widgets, text);
+    }
   }
 
   /** @internal */

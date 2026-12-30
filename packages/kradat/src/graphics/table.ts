@@ -1,11 +1,13 @@
 /** Draws tables, and divides them into pages. */
 
 import { reportValue } from "../syntax/errors";
+import { listFrom, optionsOf } from "../syntax/options";
 import type { Canvas, Place, StrokeOptions } from "./canvas";
 import type { Color } from "./color";
 import { findNoPlace, PlaceError } from "./content";
 import { acceptText } from "./draw-text";
 import type { Gradient } from "./gradient";
+import { toPoint } from "./matrix";
 import type { Point } from "./matrix";
 import { tagFor, takeSpace } from "./paint";
 import {
@@ -283,6 +285,8 @@ export function drawTable(
   table: PlacedTable,
   options: DrawTableOptions = {},
 ): TableLayout {
+  options = optionsOf(options, canvas.context);
+
   checkPlace(canvas, table);
 
   return new TablePage(canvas, table, options).draw();
@@ -334,10 +338,10 @@ class TablePage {
     const isRest = rows instanceof TableRest;
     const { height = Infinity } = options;
 
-    this.source = isRest ? rows.rows : rows;
+    this.source = isRest ? rows.rows : listFrom(rows, "rows of a table", canvas.context);
     this.last = isRest ? rows.state : undefined;
     this.reports = this.last?.reports ?? new Reports(canvas.context);
-    this.cells = new Cells(canvas, table.x, options, this.reports);
+    this.cells = new Cells(canvas, toPoint(table).x, options, this.reports);
     this.height = Number.isNaN(height) ? Infinity : height;
 
     if (Number.isNaN(height)) {
@@ -348,7 +352,7 @@ class TablePage {
   draw(): TableLayout {
     const { canvas, cells, last, options, source } = this;
     const { foot = [], head = [], repeatFoot = false, width } = options;
-    const { x, y } = this.table;
+    const { x, y } = toPoint(this.table);
     const widths = this.knownWidths ?? cells.widthsOf({ head, body: source, foot });
 
     cells.widths = widths;
