@@ -85,7 +85,7 @@ const sentForm = bytesOf(
 
 const p12File = readFileSync("packages/kradat/fixtures/signatures/rsa.p12");
 const authoritiesFile = readFileSync("packages/kradat/fixtures/signatures/ca.pem");
-const signer = await kradat.readP12(p12File, "secret");
+const signer = await kradat.loadP12(p12File, "secret");
 
 /** Kradat, except for what needs something that tests do not have. */
 const k = {
@@ -95,12 +95,12 @@ const k = {
     kradat.sign(pdf, by, { ...options, timestamp: undefined, level: undefined }),
   addTimestamp: (pdf: kradat.PdfDocument) => savePdf(pdf),
   extendSignatures: (file: Uint8Array) => file,
-  readP12: (file: Uint8Array) => kradat.readP12(file, "secret"),
+  loadP12: (file: Uint8Array) => kradat.loadP12(file, "secret"),
   // As if the certificates were for the keys of the examples
-  createSigner: () => kradat.readP12(p12File, "secret"),
+  createSigner: () => kradat.loadP12(p12File, "secret"),
   readCertificates: () => signer.certificates,
   // The file is read, but it has only a few letters, and the examples need more
-  readWoff2: (file: Uint8Array) => kradat.readWoff2(file) && fontFile,
+  decompressWoff2: (file: Uint8Array) => kradat.decompressWoff2(file) && fontFile,
 };
 
 /** Signed by two people, with changes in between. */

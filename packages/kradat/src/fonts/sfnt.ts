@@ -36,7 +36,7 @@ export function readTables(bytes: Uint8Array, face = 0): Tables {
   if (kind === "wOF2") {
     throw new PdfError(
       "unsupported",
-      "WOFF2 fonts have to be unpacked first, as in loadFont(readWoff2(file)). " +
+      "WOFF2 fonts have to be unpacked first, as in loadFont(decompressWoff2(file)). " +
         "TTF, OTF and WOFF files do not",
     );
   }

@@ -86,7 +86,7 @@ option of `drawText()`, which does not. `structure.test.ts` checks all of this.
 | ------------------------------------------------ | ----------------------------------------------------------------------- |
 | A value is wrong: `align: "middle"`, NaN, `null` | `reportValue()`, and then it goes on as if the value was not given      |
 | The same, but it would be dangerous to go on     | It throws a `PdfError`, in production too                               |
-| `get…` finds nothing                             | It gives `undefined`                                                    |
+| `get…` finds nothing                             | It gives `undefined`. If it gives several: an empty list or object      |
 | `get…` with a kind, such as `getTextField()`     | It throws, because it promises that kind                                |
 | `add…` gets a name that is taken                 | An error in development. In production a warning, and a new name for it |
 | `remove…` gets what is not there anymore         | Nothing. That is no mistake                                             |
@@ -116,12 +116,26 @@ option of `drawText()`, which does not. `structure.test.ts` checks all of this.
 | `load`, `save`  | From bytes to something to work with, and back | `loadPdf(file)`, `savePdf(pdf)`          |
 | `get`           | What is there, to go on with it                | `getField(pdf, name)`                    |
 | `read`          | What is in a document or a file, as plain data | `readText(page)`, `readFdf(file)`        |
+| `decompress`    | From a packed file to one for other functions  | `decompressWoff2(file)`                  |
 | `find`          | Search                                         | `findText(pdf, query)`                   |
 | `add`, `remove` | Parts of the document                          | `addPage(pdf)`, `removePage(pdf, page)`  |
 | `set`           | Several values, or what cannot be read again   | `setFieldStyle(field, style)`            |
 | `draw`          | On a page, a group or a stamp                  | `drawTable(page, { rows, x, y })`        |
 | `flatten`       | Make it a part of the page                     | `flattenForm(pdf)`, `flattenLayers(pdf)` |
 | `is`            | Yes or no                                      | `isSameCertificate(one, other)`          |
+
+What a function gives decides its verb, and not how it works, because most of them read bytes somewhere.
+`structure.test.ts` checks these three:
+
+- `read` gives only data: no file, and nothing that can do something. So it is `loadP12(file)`, because a `Signer` signs.
+- `load` gives something to work with, and never the bytes of a file.
+- `decompress` gives the bytes of a file. So it is `loadFont(decompressWoff2(file))`.
+
+If there is a `set…`, what gives the same back is called `get…`, and not `read…`, also if it is only data:
+`getXmpProperties()` and `setXmpProperties()`. `structure.test.ts` checks this too.
+
+A verb that is not in the table is for what none of these says, such as `sign()` and `mergePdfs()`. A new one is a
+decision. All of this is for what callers see. Inside, `read` is also for what takes bytes apart, such as `readPng()`.
 
 What lies on top of a page is an annotation, as in PDF files, such as a comment or a link. `addNote()`, `addMarkup()` and
 `addLink()` say enough. The others end with it, because they would be mistaken for drawings: `addLineAnnotation()`.
@@ -148,8 +162,8 @@ Bundlers only leave out what they know to do nothing else. That is not so for a 
 one without the mark.
 
 What large functions read is given to them, and they are not called by others that find out what a file is: `loadFont()`
-does not read WOFF2 fonts, and its error says to use `loadFont(readWoff2(file))`. Otherwise, every app with a font would
-have the code for them.
+does not read WOFF2 fonts, and its error says to use `loadFont(decompressWoff2(file))`. Otherwise, every app with a font
+would have the code for them.
 
 What only `kradat` itself needs, such as `Binary`, is not in `index.ts`. Plugins do not use it either, because others who
 write one cannot.

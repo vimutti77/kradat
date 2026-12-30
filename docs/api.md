@@ -103,7 +103,7 @@ A `size` is `a0` to `a6`, `b4`, `b5`, `letter`, `legal`, `tabloid`, or `{ width,
 | `pdf.info.created` ✎                | A `Date`. Also `modified`                                                                   |
 | `getInfoEntry(pdf, name)`           | Any other entry. `setInfoEntry(pdf, { name, value })` changes it                            |
 | `addXmp(pdf)`                       | Add metadata in the format XMP, if the document has none                                    |
-| `readXmpProperties(pdf, namespace)` | The properties of a standard such as [Factur-X](pdf-a.md#invoices-for-people-and-computers) |
+| `getXmpProperties(pdf, namespace)`  | The properties of a standard such as [Factur-X](pdf-a.md#invoices-for-people-and-computers) |
 | `setXmpProperties(pdf, properties)` | Set them: `namespace`, `prefix`, `description`, `values`                                    |
 
 ### Bookmarks
@@ -498,7 +498,7 @@ Guide: [Signatures](signatures.md)
 | `sign(pdf, signer, options)`                           | Sign, and give the bytes of the file. Options: `field`, `reason`, `location`, `contact`, `date`, `timestamp`, [`level`](signatures.md#keep-signatures-checkable-for-years), `allowedChanges`, `fetch` |
 | `addTimestamp(pdf, timestamp)`                         | Let a server confirm that the document was there at this time, and give the bytes of the file                                                                                                         |
 | `extendSignatures(file, trustedCertificates, options)` | Keep signatures [checkable for years](signatures.md#keep-signatures-checkable-for-years). Options: `timestamp`, `level`, `date`, `password`, `fetch`, `onWarning`                                     |
-| `readP12(file, password)`                              | Make a signer from a `.p12` or `.pfx` file                                                                                                                                                            |
+| `loadP12(file, password)`                              | Make a signer from a `.p12` or `.pfx` file                                                                                                                                                            |
 | `createSigner({ key, certificates })`                  | Make a signer from a key of Web Crypto, or from its bytes                                                                                                                                             |
 | `readCertificates(file)`                               | Read a file with certificates                                                                                                                                                                         |
 
@@ -592,9 +592,9 @@ For fonts with many looks in one file. Guide: [One file for many looks](drawing.
 
 Guide: [Fonts of web pages](drawing.md#fonts-of-web-pages)
 
-|                   | What it does                                                                   |
-| ----------------- | ------------------------------------------------------------------------------ |
-| `readWoff2(file)` | Turn a WOFF2 file into one for `loadFont()`, as in `loadFont(readWoff2(file))` |
+|                         | What it does                                                                         |
+| ----------------------- | ------------------------------------------------------------------------------------ |
+| `decompressWoff2(file)` | Turn a WOFF2 file into one for `loadFont()`, as in `loadFont(decompressWoff2(file))` |
 
 ## The objects of a file
 

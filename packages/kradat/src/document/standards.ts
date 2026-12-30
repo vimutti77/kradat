@@ -8,7 +8,7 @@ import type { ObjectStore } from "../syntax/store";
 import type { PdfDict } from "../syntax/values";
 import type { PdfDocument } from "./document";
 import type { PdfInfo } from "./info";
-import { readXmpProperties } from "./info-entries";
+import { getXmpProperties } from "./info-entries";
 import type { PageEntry } from "./page-tree";
 import { isUpdated } from "./save";
 import type { PropertySet, XmpProperty } from "./xmp";
@@ -117,7 +117,7 @@ function checkStandards(
     ...{ catalog, info },
     objects: context.objects,
     pages: list.tree.entries,
-    readProperties: namespace => readXmpProperties(pdf, namespace),
+    readProperties: namespace => getXmpProperties(pdf, namespace),
     describeProperties: () => info.describeProperties(),
   };
   const broken: Array<{ standard: PdfStandard; problems: string[] }> = [];

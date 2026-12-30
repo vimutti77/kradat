@@ -84,13 +84,13 @@ interface Content {
 }
 
 /**
- * Read a `.p12` or `.pfx` file, to sign with it. The error code is `password` if the password is
+ * Load a `.p12` or `.pfx` file, to sign with it. The error code is `password` if the password is
  * wrong.
  *
  * @param file The bytes of the file
  * @param password The one that the file was made with. It can be empty
  */
-export async function readP12(file: Uint8Array | ArrayBuffer, password: string): Promise<Signer> {
+export async function loadP12(file: Uint8Array | ArrayBuffer, password: string): Promise<Signer> {
   needKind(password, "text", "password");
 
   const root = Asn1.read(new Uint8Array(file));

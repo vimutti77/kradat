@@ -65,10 +65,10 @@ const LEVELS: readonly SignatureLevel[] = ["B-B", "B-T", "B-LT", "B-LTA"];
  * more signatures and later changes keep this one valid.
  *
  * @param pdf The document, with all changes that belong to it
- * @param signer Who signs, such as what `readP12()` gives
+ * @param signer Who signs, such as what `loadP12()` gives
  *
  * @example
- * const file = await sign(pdf, await readP12(p12, "password"), { reason: "I agree" });
+ * const file = await sign(pdf, await loadP12(p12, "password"), { reason: "I agree" });
  */
 export async function sign(
   pdf: PdfDocument,

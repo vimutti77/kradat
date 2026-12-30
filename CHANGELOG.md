@@ -12,17 +12,20 @@ leave out what they do not use. Without a bundler, browsers load all of it, whic
 ### What you have to change
 
 - Remove `@kradat/sign`, `@kradat/standards`, `@kradat/svg`, `@kradat/variable-fonts` and `@kradat/woff2`. There will be no
-  new versions of them. Import from `kradat` what you have from them. All names are the same, and with
-  `import * as k from "kradat"`, they are `k.sign`, `k.drawSvg` and so on:
+  new versions of them. Import from `kradat` what you have from them. With `import * as k from "kradat"`,
+  they are `k.sign`, `k.drawSvg` and so on:
 
   | Before                                                      | Now                                         |
   | ----------------------------------------------------------- | ------------------------------------------- |
-  | `import { readP12, sign } from "@kradat/sign"`              | `import { readP12, sign } from "kradat"`    |
+  | `import { readP12, sign } from "@kradat/sign"`              | `import { loadP12, sign } from "kradat"`    |
   | `import { verifyStandards } from "@kradat/standards"`       | `import { verifyStandards } from "kradat"`  |
   | `import { drawSvg } from "@kradat/svg"`                     | `import { drawSvg } from "kradat"`          |
   | `import { createStaticFont } from "@kradat/variable-fonts"` | `import { createStaticFont } from "kradat"` |
-  | `import { readWoff2 } from "@kradat/woff2"`                 | `import { readWoff2 } from "kradat"`        |
+  | `import { readWoff2 } from "@kradat/woff2"`                 | `import { decompressWoff2 } from "kradat"`  |
 
+- Three functions have a new name: `readWoff2()` is `decompressWoff2()`, because it gives another font file, `readP12()` is
+  `loadP12()`, because it gives something that signs, and `readXmpProperties()` is `getXmpProperties()`, because there is
+  `setXmpProperties()`. All others are called as before.
 - `kradat/internal` is gone. It was only for these packages.
 
 ## 0.2.0

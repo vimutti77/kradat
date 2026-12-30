@@ -52,9 +52,9 @@ interface PackedFont extends FontTables {
  * @param file The bytes of the file
  *
  * @example
- * const font = k.loadFont(readWoff2(file));
+ * const font = k.loadFont(decompressWoff2(file));
  */
-export function readWoff2(file: Uint8Array | ArrayBuffer): Uint8Array<ArrayBuffer> {
+export function decompressWoff2(file: Uint8Array | ArrayBuffer): Uint8Array<ArrayBuffer> {
   const bytes = file instanceof Uint8Array ? file : new Uint8Array(file);
 
   if (bytes.length < HEADER_SIZE || new ByteReader(bytes).u32() !== SIGNATURE) {
