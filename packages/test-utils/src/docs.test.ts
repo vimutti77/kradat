@@ -341,6 +341,28 @@ for (const { file, text } of docs) {
   });
 }
 
+// All guides were rewritten once, because each had its own way to say things. AGENTS.md has the rules, and these are the
+// ones that a program can check
+describe("the writing", () => {
+  const isPage = (file: string): boolean => file.startsWith("docs") && !file.endsWith("roadmap.md");
+  const wrongWords =
+    /\b(?:anew|for good|vouch\w*|no reason to stop|goes on|go on|take away|takes away|take out|takes out|simply)\b|\b\w+n't\b/gi;
+
+  for (const { file, text } of docs) {
+    if (isPage(file)) {
+      it(`${file.replaceAll("\\", "/")} begins with what it covers`, () => {
+        expect(text.replaceAll("\r\n", "\n")).toMatch(/^# .+\n\n[A-Z][^#\n]{40,}/);
+      });
+    }
+
+    if (!file.endsWith("roadmap.md")) {
+      it(`${file.replaceAll("\\", "/")} has none of the words that AGENTS.md replaces`, () => {
+        expect(text.match(wrongWords) ?? []).toEqual([]);
+      });
+    }
+  }
+});
+
 // Nobody ran these. One set a property that is only for reading, and others called functions without `k`
 for (const folder of readdirSync("packages")) {
   const source = join("packages", folder, "src");

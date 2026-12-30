@@ -131,6 +131,54 @@ Limits that a format has, or that only stop damaged files from going on forever,
   to make a release.
 - The repository is public: no private paths, mail addresses or private files, also not in tests.
 
+## Writing the documentation
+
+These rules are for everything that users read: `README.md`, `docs/`, the readmes of the plugins, the texts of the site,
+new entries of `CHANGELOG.md`, and the comments of everything public. Most readers search for one answer, and English is
+not their first language.
+
+- **Known words first, then the explanation.** Use the word that developers search for, such as "bundler", "alternative
+  text", "redact" or "baseline", and explain it in the same sentence if it is not obvious. A description without the word
+  cannot be found, such as "tools that make one file of your app". The same goes for lists and tables of features:
+  "Redaction", "Incremental saves".
+- **One idea per sentence.** Split a sentence of more than about 25 words, or with a second "and", "but" or "so".
+- **Name the thing.** Write "it", "that", "one" or "those" only if the sentence has a single thing that this can be.
+- **Say who does it:** Kradat, the viewer, the browser, or "you". Write "Kradat removes the form", not "the form goes".
+- **The condition or the goal comes first**, and then what to do: "To keep the original file, use `keepOriginal`."
+- **Begin each page with what it covers**, before the first heading: "This guide shows how to …".
+- **Headings say what the reader wants to do or look up**, in words that people search for: "Extract text", "Reading
+  order". They have to make sense in the menu and in search results, without the text around them. Other sites link to
+  headings, so choose well the first time, and list renamed ones in the pull request.
+- **Three or more cases are a list.** Each item begins with its case in bold if it has more than one sentence. Options
+  and values are a table.
+- **Mistakes always read the same:** "If …, there is [an error during
+  development](docs/documents.md#errors-in-development-and-production). In production, there is a warning, and …".
+- **Simple English:** short and common words, the present tense, no idioms, no contractions, and no "simply". Do
+  not call a task "easy".
+- **Changing only the words** leaves facts and examples as they are. If the old text can mean two things, look at the
+  code, and do not guess.
+
+Some words have one that says it better:
+
+| Instead of                         | Write                              |
+| ---------------------------------- | ---------------------------------- |
+| a function "gives" something       | returns                            |
+| write the file anew                | write a new file                   |
+| take out, take away, gone for good | remove, permanently                |
+| go on, goes on on the next page    | continue                           |
+| behind the file                    | at the end of the file             |
+| words for a picture                | alternative text                   |
+| a value that cannot be, or is none | an invalid value, or a wrong value |
+| no reason to stop                  | a warning in production            |
+| vouch for somebody, who it was     | confirm a certificate, who signed  |
+| make it a part of the page         | turn it into page content          |
+
+`docs.test.ts` checks that pages begin with what they cover, and finds the words that are always wrong. The rules follow
+the guides of [Google](https://developers.google.com/style/highlights),
+[Microsoft](https://learn.microsoft.com/en-us/style-guide/top-10-tips-style-voice) and
+[Digital.gov](https://digital.gov/guides/plain-language/writing/clear-short). Look there for what is not here, and add
+the answer to this list.
+
 ## Rules
 
 - The packages on npm have as few dependencies as possible. For `devDependencies`, a library can be better than code of
@@ -150,8 +198,6 @@ Limits that a format has, or that only stop damaged files from going on forever,
   What is no mistake, but can look a little different, goes to `warn()`: that is a warning in development too.
   Warnings go to the `onWarning` of the caller, or to the console, and never to `onError`.
 - Comments say why, or name the part of ISO 32000-1 that asks for something.
-- Lists and tables of features call them what developers search for, such as "Redaction" and "Incremental saves". The
-  text around them says in plain words what that is.
 - What changes in the API changes in `docs/` too. `docs.test.ts` runs every example there.
 - People can change and run an example on the site if it begins with ` ```ts try `. With `try=page,logo`, it takes
   `pdf`, `page` and `logo` for granted. `scripts/site/examples/program.ts` lists these words. Take it for examples that

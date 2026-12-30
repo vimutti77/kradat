@@ -1,6 +1,7 @@
 # Forms
 
-`getFields(pdf)` gives the fields of a document, on all of its pages.
+This guide shows how to fill in a form, how to add fields and buttons, how to receive what people send, and how to
+flatten a form so that nobody can change it.
 
 ## Fill in a form
 
@@ -19,11 +20,12 @@ k.fillForm(pdf, {
 const bytes = k.savePdf(pdf);
 ```
 
-A text or an option can also be a number. `null` clears a field, and `undefined` leaves it as it is.
+For a text or an option, you can also pass a number. `null` clears a field, and `undefined` leaves it as it is.
 
-If the form does not have a name or a value, you get an error that says which ones there are.
+If the form does not have a field with that name, or a field does not accept the value, the error lists the names or
+values that exist.
 
-## See what a form has
+## List the fields
 
 ```ts try=formFile
 for (const field of k.getFields(k.loadPdf(formFile))) {
@@ -31,25 +33,26 @@ for (const field of k.getFields(k.loadPdf(formFile))) {
 }
 ```
 
-`getFormValues(pdf)` gives only the names and the values, as `fillForm()` takes them, with `null` where nothing is chosen. You can
-save them, also as JSON, and fill them in again later.
+`getFields(pdf)` returns the fields of all pages. `getFormValues(pdf)` returns only the names and the values, in the
+form that `fillForm()` takes, with `null` where nothing is chosen. You can save them, for example as JSON, and fill them
+in again later.
 
-## Kinds of fields
+## Field types
 
 | `type`      | Get it with                    | `value`                                               |
 | ----------- | ------------------------------ | ----------------------------------------------------- |
-| `text`      | `getTextField(pdf, name)`      | A text, empty if nobody filled it in                  |
+| `text`      | `getTextField(pdf, name)`      | A string, empty if nobody filled it in                |
 | `checkbox`  | `getCheckbox(pdf, name)`       | `true` or `false`                                     |
 | `radio`     | `getRadioGroup(pdf, name)`     | The `value` of one of `options`, or `undefined`       |
 | `dropdown`  | `getDropdown(pdf, name)`       | The `value` of one of `options`, or `undefined`       |
 | `list`      | `getListBox(pdf, name)`        | A list with the `value` of each chosen option         |
-| `button`    | `getButton(pdf, name)`         | None. `button.text` is what is written on it          |
+| `button`    | `getButton(pdf, name)`         | None. `button.text` is the text on it                 |
 | `signature` | `getSignatureField(pdf, name)` | None, but `field.isSigned` says if someone has signed |
 
-If a field has options, you can also give the text that people see, such as "Japan" for "JP".
+If a field has options, you can also pass the label that people see, such as "Japan" for "JP".
 
-`getField(pdf, name)` gives a field of any kind, or `undefined`. The other functions throw an error if there is no
-such field.
+`getField(pdf, name)` returns a field of any type, or `undefined` if there is none. The other functions throw an error
+if there is no field with that name and type.
 
 ```ts try=formFile
 const pdf = k.loadPdf(formFile);
@@ -59,13 +62,13 @@ console.log(type.options.map(({ label }) => label));
 k.updateField(type, { value: type.options[0].value, readOnly: true });
 ```
 
-`updateField()` changes the value, the look, and what the field says about itself. [What each kind has](api.md#change-a-field)
-is in the API. What you leave out stays as it is, and `null` as the `value` clears the field.
+`updateField()` changes the value, the look and the settings of a field. The API lists [the options for each
+type](api.md#change-a-field). Options that you leave out stay as they are. A `value` of `null` clears the field.
 
-## Fill in other letters than Latin ones
+## Fill in non-Latin text
 
-Each field has a font in the form, and many of them have only Latin letters. Say which fonts to use for all
-others, before you fill it in. [Fonts](drawing.md#fonts) shows how to load one.
+Each field uses a font of the form, which often has only Latin letters. Before you fill in other text, set the fonts for
+all other letters with `setFormFonts()`. [Fonts](drawing.md#fonts) shows how to load a font.
 
 ```ts
 const pdf = k.loadPdf(formFile);
@@ -80,11 +83,12 @@ k.updateField(name, {
 });
 ```
 
-If no font has a letter, [the same happens as in drawings](drawing.md#letters-that-are-missing): an error during
-development, which leaves the field as it was, and a box with a warning in production. Or `onError` decides.
+If no font has a letter, [the same happens as in drawings](drawing.md#letters-that-are-missing). During development,
+there is an error, and the field stays as it was. In production, there is a warning, and the field shows a box instead
+of the letter. With `onError`, you decide yourself.
 
-Arabic, Khmer and the scripts of India need [a plugin](drawing.md#languages) as well, which `loadPdf()` takes.
-Fields begin on the left, so give those for Arabic and Hebrew `align: "right"`.
+Arabic, Khmer and the scripts of India also need [a plugin](drawing.md#languages), which you pass to `loadPdf()`. Text
+in fields is aligned to the left by default, so use `align: "right"` for Arabic and Hebrew.
 
 ## Add fields
 
@@ -140,14 +144,16 @@ k.addRadioGroup(
 ```
 
 - A dot in a name makes a group: `customer.name` and `customer.address` belong together.
-- If a name is taken, that is [an error during development](documents.md#what-is-no-reason-to-stop). In production there is
-  a warning, and the field gets another name, such as `taxId (2)`. `field.name` tells which one.
-- Without a `fontSize`, the text gets the largest one that fits, and at most 12 if the field has several lines.
+- If a name is already taken, there is [an error during development](documents.md#errors-in-development-and-production). In
+  production, there is a warning, and the field gets another name, such as `taxId (2)`. `field.name` has the name that
+  it got.
+- Without a `fontSize`, the text is as large as the field allows. In fields with several lines, it has at most 12
+  points.
 - `addListBox()` adds a field that shows its options as a list.
 
-### One field at several places
+### Show one field in several places
 
-A name that is on each page of a contract has to be typed only once:
+A field can appear in several places, so that people type a name only once for all pages of a contract:
 
 ```ts
 const customer = k.addTextField(
@@ -163,15 +169,16 @@ k.addFieldPlace(customer, { page: next, x: 40, y: 80, width: 120, height: 14 }, 
 k.updateField(customer, { value: "Mali" }); // At all three places
 ```
 
-- The new place looks like the first one. `fontSize`, `color` and `align` of its text can be others.
-- A radio group needs the `value` of the button as well, which has to be one that the group has.
-- A field for a signature can only be at one place.
-- Fields of documents that you [merge](documents.md#merge-and-split) can become one as well, with `mergeFields: true`.
+- The new place looks like the first one. You can change the `fontSize`, the `color` and the `align` of its text.
+- For a radio group, also pass the `value` of the button. It has to be one of the options of the group.
+- A signature field can only be in one place.
+- When you [merge](documents.md#merge-and-split) documents with `mergeFields: true`, fields with the same name become
+  one field.
 
-### A field for a signature
+### Add a signature field
 
-`addSignatureField()` adds a field to [sign](signatures.md) later. A `stamp` shows a drawing in it, such as a
-signature by hand:
+`addSignatureField()` adds a field that somebody can [sign](signatures.md) later. A `stamp` shows a drawing in the
+field, such as a handwritten signature:
 
 ```ts try=page,logo
 const field = k.addSignatureField(
@@ -185,9 +192,9 @@ k.drawImage(look, { image: logo, x: 0, y: 0 }, { height: 50 });
 k.updateField(field, { stamp: look });
 ```
 
-With `stamp: null`, the field is empty again.
+To make the field empty again, use `stamp: null`.
 
-### A button
+### Add a button
 
 ```ts try=page
 const place = { page, y: 350, width: 90, height: 24 };
@@ -214,25 +221,26 @@ k.addButton(
 );
 ```
 
-| `action`                      | What happens when somebody presses it                                                  |
-| ----------------------------- | -------------------------------------------------------------------------------------- |
-| `{ type: "SubmitForm", url }` | The values go to [your server](#get-what-people-send)                                  |
-| `{ type: "ResetForm" }`       | All fields get the value that you gave them, or none. With `fields: names`, only these |
-| `{ type: "Print" }`           | The viewer asks how to print the document                                              |
-| `{ url }`, `{ page, y }`      | A web page or a place in the document opens, as with [links](annotations.md#add-links) |
+| `action`                      | What happens when people click the button                                                                       |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `{ type: "SubmitForm", url }` | The viewer sends the values to [your server](#receive-submitted-forms)                                          |
+| `{ type: "ResetForm" }`       | All fields go back to the value that you gave them, or become empty. `fields: names` limits this to some fields |
+| `{ type: "Print" }`           | The viewer opens its print dialog                                                                               |
+| `{ url }`, `{ page, y }`      | A web page or a place in the document opens, as with [links](annotations.md#add-links)                          |
 
-- With `print: false`, the button is not on paper, where nobody can press it.
-- Without a `fontSize`, the text has 12 points, or less if it does not fit.
-- Screen readers say the text, unless there is a `label`. A button with only a sign on it needs one.
-- `updateField(button, { stamp })` shows a drawing on it instead of the text, as for signatures. With `stamp: null`, or another
-  `text`, it shows a text again.
-- `getButton(pdf, "send")` gets a button of a file. `updateField()` changes its `text`, and its `action`, which is what it does.
-- Kradat adds no scripts, and [PDF/A](pdf-a.md) allows no actions at all.
+- With `print: false`, the button does not appear on paper, where nobody can click it.
+- Without a `fontSize`, the text has 12 points, or fewer if it does not fit.
+- Screen readers read the text of the button, or its `label` if there is one. A button with only an icon needs a
+  `label`.
+- `updateField(button, { stamp })` shows a drawing on the button instead of the text. With `stamp: null`, or a new
+  `text`, it shows text again.
+- `getButton(pdf, "send")` returns a button of a file. `updateField()` can change its `text` and its `action`.
+- Kradat never adds scripts. [PDF/A](pdf-a.md) does not allow any actions.
 
-## Get what people send
+## Receive submitted forms
 
-The button sends a POST request with the names and values in the format FDF. `parseFdf()` takes that apart on the server, and
-`fillForm()` takes the values:
+A button with the action `SubmitForm` sends a POST request with the names and values in the format FDF. On the server,
+`parseFdf()` reads it, and `fillForm()` takes the values:
 
 ```ts
 const { values } = k.parseFdf(await request.arrayBuffer());
@@ -241,17 +249,18 @@ const pdf = k.loadPdf(formFile);
 k.fillForm(pdf, values);
 ```
 
-As with all forms on the web, anybody can send anything. So check the values before you use them, also those of fields
-that are `readOnly`.
+As with every form on the web, anybody can send anything. Check the values before you use them, including those of
+fields that are `readOnly`.
 
-- With `fields: ["customer.name"]` next to the `url`, the button sends only these. Without it, it sends all.
-- If a field is `required` and empty, the viewer sends nothing.
-- Chrome and Edge send only FDF, and show nothing of what the server answers. On `localhost`, they need the
+- **Only some fields:** with `fields: ["customer.name"]` next to the `url`, the button sends only these fields. By
+  default, it sends all of them.
+- **Required fields:** if a field is `required` and empty, the viewer sends nothing.
+- **Chrome and Edge** can only send FDF, and do not show the answer of the server. To send to `localhost`, they need the
   permission for local networks.
-- Acrobat knows more: with `format: "HTML"` it sends the same as web pages, with `"XFDF"` XML, and with `"PDF"`
-  the whole document. With a `url` such as `mailto:forms@example.com`, it sends an e-mail. If your server answers with FDF,
-  Acrobat asks for `#FDF` at the end of the `url`.
-- Firefox does not send forms, and some other viewers do not either. Say on the page where else people can send the file.
+- **Acrobat** supports more formats: `format: "HTML"` sends the same as a form on a web page, `"XFDF"` sends XML, and
+  `"PDF"` sends the whole document. With a `url` such as `mailto:forms@example.com`, it sends an email. If your server
+  answers with FDF, Acrobat needs `#FDF` at the end of the `url`.
+- **Firefox** and some other viewers cannot send forms. Tell people on the page where else they can send the file.
 
 ## Flatten: make them a part of the page
 
@@ -262,22 +271,23 @@ k.fillForm(pdf, { "customer.name": "Mali" });
 k.flattenForm(pdf);
 ```
 
-After that, nobody can change what is filled in. `flattenField(pdf, field)` does it for one field, and
-`flattenPdf(pdf)` for the form and the comments together. Buttons stay as pictures of themselves. If you do not
-want that, take them out with `removeField(pdf, field)` before.
+After that, nobody can change the values. `flattenField(pdf, field)` flattens a single field, and `flattenPdf(pdf)`
+flattens the form and the comments together. Buttons stay on the page as pictures. To avoid that, remove them first with
+`removeField(pdf, field)`.
 
 ## Good to know
 
-- Scripts in a document are not run. If it adds up numbers with them, fill in the total as well.
-- Fields show numbers and percentages as the form asks for it: `1,234.50` for the value `1234.5`, or `1.234,50`. In such
-  a field, `"1,234.50"` becomes `"1234.50"`, because viewers calculate with the value, and would take it for 1.234. For
-  dates, give the text that people should see.
-- Some files have their form twice, the second time in an old format (XFA). That one is removed as soon
-  as you change something, because it would still have the old values.
-- When you [merge documents](documents.md#merge-and-split), a field gets another name if there is one with its
-  name already, or becomes one with that if you want. Viewers go on calculating a total from the fields of its own
-  form. Only if a script does more than to add up fields, or if one of the fields is on a page that you did not take,
-  the total keeps its value, and there is a warning.
+- **Scripts:** Kradat does not run the scripts of a document. If a form adds up numbers with a script, fill in the total
+  as well.
+- **Numbers and dates:** fields show numbers and percentages in the format that the form defines, such as `1,234.50` or
+  `1.234,50` for the value `1234.5`. In such a field, `"1,234.50"` becomes `"1234.50"`, because viewers calculate with
+  the value, and would read it as 1.234. For dates, pass the text that people should see.
+- **XFA:** some files contain their form twice, the second time in the old format XFA. Kradat removes the XFA form as
+  soon as you change something, because it would still have the old values.
+- **Merged documents:** when you [merge documents](documents.md#merge-and-split), a field whose name is already taken
+  gets another name, or is combined with the existing field if you ask for that. Viewers still calculate each total from
+  the fields of its own form. There are two exceptions, both with a warning, where the total keeps its value: a script
+  that does more than add up fields, and a field on a page that you did not copy.
 
 ## In the API
 
