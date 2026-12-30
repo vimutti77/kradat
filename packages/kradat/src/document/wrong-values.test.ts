@@ -855,6 +855,26 @@ describe("wrong values elsewhere", () => {
     expect(warnings).toHaveLength(1);
   });
 
+  it("let a button do nothing without its address, or with fields that are no names", () => {
+    const { pdf, page } = newPage();
+    const button = addButton(pdf, "b", { page, ...BOX });
+    const url = "https://example.com/form";
+
+    for (const [i, action] of [
+      // Such as an address from a setting that is missing. This was a TypeError
+      { type: "SubmitForm", url: undefined },
+      // Without names it would send all fields, or empty all of them
+      { type: "SubmitForm", url, fields: "a" },
+      { type: "ResetForm", fields: [button] },
+    ].entries()) {
+      setButtonAction(button, action as unknown as ButtonAction);
+      expect(button.dict.has("A")).toBe(false);
+      expect(warnings).toHaveLength(i + 1);
+    }
+
+    expect(saved(pdf)).toBeDefined();
+  });
+
   it("leave out what is no font, such as the bytes of a file", () => {
     const { page } = newPage();
     const font = new Uint8Array(9) as unknown as "Courier";
