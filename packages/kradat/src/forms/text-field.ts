@@ -65,6 +65,11 @@ export class PdfTextField extends PdfField {
     this.write(value, this.contentFor(this.value));
   }
 
+  /** @internal */
+  drawAt(widget: PdfDict): void {
+    this.draw(this.contentFor(this.value), { widgets: [widget] });
+  }
+
   private toStored(value: string): string {
     const { chain, widgets } = this.node;
 

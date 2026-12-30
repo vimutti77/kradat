@@ -9,11 +9,18 @@ interface CopiedForm {
   source: FormObjects;
   /** All fields of the source, also those that stay there */
   nodes: readonly FieldNode[];
+  /** The same, from `indexOf()` */
+  byName: FieldsByName;
   /** The fields that were copied, with their full names in the target */
   names: ReadonlyMap<FieldNode, string>;
   /** The copy of a field, or of a place where it is */
   copyOf: (dict: PdfDict) => PdfDict | undefined;
+  /** What viewers calculate in the target already */
+  known: ReadonlySet<unknown>;
 }
+
+/** Fields by their names, and by those of the fields above them, which stand for all below them */
+export type FieldsByName = ReadonlyMap<string, readonly FieldNode[]>;
 
 /** What viewers calculate */
 interface Calculated {
@@ -31,7 +38,14 @@ interface Calculated {
  * stay only if everything that they can ask for is as it was. A field without its script keeps the
  * value that it has.
  */
-export function copyCalculations({ source, nodes, names, copyOf }: CopiedForm): Calculated {
+export function copyCalculations({
+  source,
+  nodes,
+  byName,
+  names,
+  copyOf,
+  known,
+}: CopiedForm): Calculated {
   const order = source.dict?.array("CO") ?? [];
   const result: Calculated = { fields: [], leftOut: [] };
 
@@ -41,7 +55,6 @@ export function copyCalculations({ source, nodes, names, copyOf }: CopiedForm): 
 
   const isAsBefore =
     nodes.every(node => names.get(node) === node.name) && !hasScripts(source.catalog);
-  const byName = indexOf(nodes);
   const byDict = new Map(
     [...names.keys()].flatMap(node => [node.chain[0], ...node.widgets].map(dict => [dict, node])),
   );
@@ -51,12 +64,11 @@ export function copyCalculations({ source, nodes, names, copyOf }: CopiedForm): 
     const node = listed instanceof PdfDict ? byDict.get(listed) : undefined;
     const field = node && copyOf(node.chain[0]);
 
-    if (!node || !field) {
+    if (!node || !field || known.has(field)) {
       continue;
     }
 
-    const holder = [...node.chain, ...node.widgets].find(dict => dict.dict("AA")?.has("C"));
-    const calculation = calculationIn(holder);
+    const { holder, calculation } = findCalculation(node);
     const sources = calculation && namesInCopy(calculation.fields, byName, names);
 
     if (holder && !sources && !isAsBefore) {
@@ -74,8 +86,7 @@ export function copyCalculations({ source, nodes, names, copyOf }: CopiedForm): 
   return result;
 }
 
-/** Fields by their names, and by those of the fields above them, which stand for all below them. */
-function indexOf(nodes: readonly FieldNode[]): Map<string, FieldNode[]> {
+export function indexOf(nodes: readonly FieldNode[]): FieldsByName {
   const index = new Map<string, FieldNode[]>();
 
   for (const node of nodes) {
@@ -96,28 +107,50 @@ function indexOf(nodes: readonly FieldNode[]): Map<string, FieldNode[]> {
 /** The names that these fields have now. Undefined if one of them was not copied. */
 function namesInCopy(
   wanted: readonly string[],
-  byName: ReadonlyMap<string, readonly FieldNode[]>,
+  byName: FieldsByName,
   names: ReadonlyMap<FieldNode, string>,
 ): string[] | undefined {
-  const found = new Set<string>();
+  // Viewers skip a name that no field has. It is left out, because one of the target could have it
+  const found = wanted.map(name => namesFor(name, byName, names));
 
-  for (const name of wanted) {
-    // Viewers skip a name that no field has. It is left out, because one of the target could have it
-    for (const node of byName.get(name) ?? []) {
-      const copy = names.get(node);
+  return found.some(({ isComplete }) => !isComplete)
+    ? undefined
+    : [...new Set(found.flatMap(({ copies }) => copies))];
+}
 
-      if (copy === undefined) {
-        return undefined;
-      }
+/** The names of what a name stood for, and whether all of that was copied. */
+export function namesFor(
+  name: string,
+  byName: FieldsByName,
+  names: ReadonlyMap<FieldNode, string>,
+): { copies: string[]; isComplete: boolean } {
+  const nodes = byName.get(name) ?? [];
+  const copies = new Set<string>();
+  const groups = new Set<string>();
 
-      const below = node.name.slice(name.length);
+  for (const node of nodes) {
+    const copy = names.get(node);
+    const below = node.name.slice(name.length);
 
+    if (copy !== undefined) {
+      copies.add(copy);
       // Only the name at the top has changed. In damaged files, that one can have dots
-      found.add(copy.endsWith(below) ? copy.slice(0, copy.length - below.length) : copy);
+      groups.add(copy.endsWith(below) ? copy.slice(0, copy.length - below.length) : copy);
     }
   }
 
-  return [...found];
+  return {
+    // Some of them can be in a group of the target now, and the others not
+    copies: [...(groups.size > 1 ? copies : groups)],
+    isComplete: nodes.every(node => names.has(node)),
+  };
+}
+
+/** Which object has the script for the value of a field, and what that adds up. */
+export function findCalculation({ chain, widgets }: FieldNode) {
+  const holder = [...chain, ...widgets].find(dict => dict.dict("AA")?.has("C"));
+
+  return { holder, calculation: calculationIn(holder) };
 }
 
 /** What the script for the value of a field adds up. Undefined if it does something else. */

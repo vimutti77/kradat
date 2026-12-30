@@ -28,9 +28,9 @@ import {
   type AddSignatureFieldOptions,
   type AddTextFieldOptions,
   addTo,
+  checkPosition,
   type FieldOnPage,
   type FieldOptions,
-  type FieldPosition,
   flagsOf,
   type NamedRadioGroup,
   type NewField,
@@ -359,22 +359,4 @@ function nameFor({ objects, index }: Form, wanted: string): string {
   }
 
   return name;
-}
-
-function checkPosition(
-  { objects: { context } }: Form,
-  { page, width, height, tag }: FieldPosition,
-  canBeEmpty = false,
-): void {
-  if (!context.list.pages.includes(page)) {
-    throw new PdfError("foreign-object", "The page is not in this document");
-  }
-
-  if (!(width > 0 && height > 0) && !(canBeEmpty && width === 0 && height === 0)) {
-    throw new PdfError("invalid-use", `A field cannot be ${width} × ${height}`);
-  }
-
-  if (tag) {
-    context.tags?.checkAnnotation(tag);
-  }
 }

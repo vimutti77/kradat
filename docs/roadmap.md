@@ -14,7 +14,8 @@ What is done and what comes next, in this order.
 - [x] Taking what is in an area out of a page, so that nobody can find it anymore, such as names and numbers
 - [x] Better line endings in Thai: `@kradat/plugin-thai-break`
 - [x] Annotations: links, highlights, notes and answers to them, text boxes, stamps, lines and shapes, files
-- [x] Forms: read, fill, create, flatten and merge fields, and buttons that send, empty or print a form
+- [x] Forms: read, fill, create, flatten and merge fields, one field at several places, and buttons that send, empty or
+      print a form
 - [x] Signatures: `@kradat/sign`, with timestamps
 - [x] Checking signatures: who signed, if somebody trusted vouches for them, and if the document was changed after that
 - [x] Signatures for years: ask if a certificate was revoked, and keep what others need to check that later

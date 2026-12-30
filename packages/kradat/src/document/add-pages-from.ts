@@ -27,6 +27,13 @@ export interface AddPagesFromOptions {
    * keep their numbers, if one of the documents has others than 1, 2, 3
    */
   continuePageLabels?: boolean;
+  /**
+   * Whether form fields with the same name become one field, which shows its value at all of its places.
+   * If only one of them is filled in, that is the value. Everything else is as in this document, with a
+   * warning if the other field had more to say. Defaults to false: those that are added get another name.
+   * Fields of different kinds, or with different values, get one in any case, and there is a warning
+   */
+  mergeFields?: boolean;
 }
 
 export interface AddedPages {
@@ -120,15 +127,17 @@ export function warnOfLost(pdf: PdfDocument, { untagged, uncalculated }: Lost): 
   }
 
   if (uncalculated.length > 0) {
-    const names = uncalculated.slice(0, MAX_PARTS).map(name => `"${name}"`);
-    const more = uncalculated.length > MAX_PARTS ? " and others" : "";
+    // Fields that became one can be in several documents
+    const all = [...new Set(uncalculated)];
+    const names = all.slice(0, MAX_PARTS).map(name => `"${name}"`);
+    const more = all.length > MAX_PARTS ? " and others" : "";
 
     pdf.context.warn(
       new PdfError(
         "unsupported",
         `Viewers no longer calculate ${names.join(", ")}${more}: the scripts can need something that is not in this document, or has another name here`,
       ),
-      uncalculated.map(name => `calculation of ${name}`),
+      all.map(name => `calculation of ${name}`),
     );
   }
 }
@@ -186,7 +195,12 @@ function copyAll(
   }));
   const { renamed: renamedFields, uncalculated } = copyAnnotations(
     pageCopies,
-    { source: formOf(source.context).objects, target: form, copier },
+    {
+      source: formOf(source.context),
+      target: form,
+      copier,
+      mergeFields: options.mergeFields ?? false,
+    },
     options.pages === undefined,
   );
   const copiedPages = new Map<PdfPage, PdfPage>();
@@ -221,7 +235,7 @@ function copyAll(
     }
   }
 
-  form.changedAll();
+  form.objects.moved();
   copyLayers(source.context, target.context, copier);
 
   if (options.bookmarks ?? true) {
