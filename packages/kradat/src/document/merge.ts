@@ -9,7 +9,9 @@ import { PdfDocument } from "./document";
 import { loadPdf } from "./load";
 
 export interface MergePdfsOptions
-  extends Pick<AddPagesFromOptions, "continuePageLabels">, Pick<CreatePdfOptions, "onError"> {
+  extends
+    Pick<AddPagesFromOptions, "continuePageLabels" | "joinFields">,
+    Pick<CreatePdfOptions, "onError"> {
   /**
    * Whether the tags for screen readers come along. Defaults to true. With `false`, the file is
    * smaller
@@ -39,7 +41,7 @@ export interface ExtractPagesOptions {
  */
 export function mergePdfs(
   sources: ReadonlyArray<PdfDocument | Uint8Array | ArrayBuffer>,
-  { continuePageLabels = false, keepTags = true, onError }: MergePdfsOptions = {},
+  { continuePageLabels = false, joinFields, keepTags = true, onError }: MergePdfsOptions = {},
 ): PdfDocument {
   const documents = sources.map(source =>
     source instanceof PdfDocument ? source : loadPdf(source),
@@ -55,7 +57,12 @@ export function mergePdfs(
   }
 
   for (const [i, document] of documents.entries()) {
-    copyPages(pdf, document, { continuePageLabels: continuePageLabels && i > 0 }, untagged);
+    copyPages(
+      pdf,
+      document,
+      { continuePageLabels: continuePageLabels && i > 0, joinFields },
+      untagged,
+    );
   }
 
   warnOfUntagged(pdf, untagged);

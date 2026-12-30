@@ -26,4 +26,9 @@ export class PdfSignatureField extends PdfField {
   redraw(): void {
     // Its look is all that there is
   }
+
+  /** @internal */
+  drawAt(): void {
+    // It has no other places
+  }
 }

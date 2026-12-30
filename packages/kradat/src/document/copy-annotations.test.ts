@@ -161,6 +161,26 @@ describe("adding the pages of a document with a form", () => {
     expect(fieldsOf(action)).toEqual(names);
   });
 
+  it("lets buttons empty the same fields as before, also those that did not come along", () => {
+    const other = withFields("address.city", "address.zip");
+    const place = { page: other.pages[0], x: 10, y: 50, width: 50, height: 20 };
+    const fields = ["address.city", "address.zip", "phone"];
+
+    addButton(other, { name: "reset", ...place }, { action: { type: "ResetForm", fields } });
+
+    const pdf = withFields("address.city");
+
+    addPagesFrom(pdf, other, { pages: [0] });
+
+    const names = getButton(reload(pdf), "reset")
+      .dict.dict("A")
+      ?.array("Fields")
+      ?.map(item => (item instanceof PdfString ? item.text : ""));
+
+    // "address.zip" would be a field of the first document, if that had one
+    expect(names).toEqual(["address (2).city", "address (2).zip", "phone"]);
+  });
+
   it("gives two copies of a page fields of their own", () => {
     // They shared their annotations, so that a change on one page was on the other as well
     const pdf = createPdf();

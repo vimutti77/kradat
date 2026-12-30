@@ -4,7 +4,7 @@ import type { DocumentContext } from "../document/context";
 import type { Canvas, Drawable } from "../graphics/canvas";
 import { drawGroup } from "../graphics/draw-group";
 import { drawObject, drawStamp } from "../graphics/draw-image";
-import { boxFromArray, Matrix } from "../graphics/matrix";
+import { type Box, boxFromArray, Matrix } from "../graphics/matrix";
 import { readContent } from "../graphics/read-content";
 import { PdfStamp } from "../graphics/stamp";
 import { ByteBuffer } from "../syntax/bytes";
@@ -55,6 +55,34 @@ export function setLook(
 
   return look;
 }
+
+/** Show the picture of a field in another place, as large as that is. */
+export function copyPicture(context: DocumentContext, widget: PdfDict, picture: PdfStream): void {
+  const box = boxFromArray(picture.dict.numbers("BBox"));
+  // The page of the other one can be turned in another way
+  const upright = (Matrix.from(picture.dict.numbers("Matrix")) ?? Matrix.identity).inverse;
+  const frame = readFrame(widget);
+  const { width, height } = frame;
+
+  if (!box || !upright || width <= 0 || height <= 0) {
+    return;
+  }
+
+  const drawing: Drawable = {
+    ref: context.objects.refOf(picture) ?? context.objects.add(picture),
+    ...{ width, height },
+    toUnit: upright.then(toUnitOf(box)),
+  };
+  const look = drawWidget(context, frame, stamp => drawObject(stamp, drawing, { x: 0, y: 0 }));
+
+  widget.set("AP", new PdfDict({ N: look }));
+}
+
+/** From the units of a drawing to a square with the size 1, for which the way down is y. */
+const toUnitOf = ({ x, y, width, height }: Box): Matrix =>
+  Matrix.translate(-x, -y)
+    .then(Matrix.scale(1 / width, -1 / height))
+    .then(Matrix.translate(0, 1));
 
 /**
  * Show other content in a field.
@@ -161,8 +189,6 @@ function backgroundOf(
     ref: context.objects.add(new PdfStream(dict, rest.finish())),
     width: frame.width,
     height: frame.height,
-    toUnit: Matrix.translate(-box.x, -box.y)
-      .then(Matrix.scale(1 / box.width, -1 / box.height))
-      .then(Matrix.translate(0, 1)),
+    toUnit: toUnitOf(box),
   };
 }

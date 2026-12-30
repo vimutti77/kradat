@@ -6,7 +6,7 @@ import { drawButton, type MarkLook, markOfCode } from "./marks";
 import { drawWidget } from "./widget-look";
 
 /** A field whose places are on or off. */
-abstract class ToggleField extends PdfField {
+export abstract class ToggleField extends PdfField {
   /** @internal */
   protected abstract readonly isRound: boolean;
 
@@ -57,16 +57,80 @@ abstract class ToggleField extends PdfField {
     this.dict.set("V", PdfName.of(state ?? "Off"));
 
     for (const widget of this.node.widgets) {
-      const own = this.stateOf(widget);
-
-      this.drawStates(widget, own);
-      widget.set("AS", PdfName.of(own === state ? own : "Off"));
+      this.show(widget, state);
     }
+  }
+
+  private show(widget: PdfDict, state: string | undefined): void {
+    const own = this.stateOf(widget);
+
+    this.drawStates(widget, own);
+    widget.set("AS", PdfName.of(own === state ? own : "Off"));
   }
 
   /** @internal */
   redraw(): void {
     this.setState(this.state);
+  }
+
+  /** @internal */
+  drawAt(widget: PdfDict): void {
+    this.form.change();
+    this.show(widget, this.state);
+  }
+
+  /** @internal Let a new place be on whenever another one is. */
+  copyState(widget: PdfDict, from: PdfDict | undefined): void {
+    const state = from ? this.stateOf(from) : this.state;
+
+    widget.set("AS", state === undefined ? undefined : PdfName.of(state));
+  }
+
+  /** @internal The values of the places, in the order of the file. */
+  get states(): string[] {
+    return [...new Set(this.node.widgets.map((widget, i) => this.optionOf(widget, i)))];
+  }
+
+  /** @internal */
+  override takeValue(other: ToggleField): void {
+    const { state } = other;
+    const from = other.node.widgets.find(widget => other.stateOf(widget) === state);
+    const own = from && this.sameAs(from, other);
+
+    this.setState(own ? this.stateOf(own) : state);
+  }
+
+  /** @internal Let the copy of a place of another field, which has the same states, be one of this field. */
+  takeOver(widget: PdfDict, other: ToggleField, from: PdfDict): void {
+    const own = this.sameAs(from, other);
+
+    if (own) {
+      renameState(widget, other.stateOf(from), this.stateOf(own));
+      this.addState(own);
+    }
+  }
+
+  /** The first place that has the same value as one of another field. */
+  private sameAs(from: PdfDict, other: ToggleField): PdfDict | undefined {
+    const value = other.optionOf(from, other.node.widgets.indexOf(from));
+
+    return this.node.widgets.find((widget, i) => this.optionOf(widget, i) === value);
+  }
+
+  /** @internal Write down that there is one more place with the state of another one. */
+  addState(from: PdfDict): void {
+    const { widgets } = this.node;
+    const options = this.entry("Opt");
+
+    // It has a value for each place, in the same order
+    if (Array.isArray(options) && options.length === widgets.length) {
+      this.dict.set("Opt", [...options, options[widgets.indexOf(from)]]);
+    }
+
+    // Without it, only one of them could be on
+    if (this.has(Flag.radio)) {
+      this.setFlag(Flag.inUnison, true);
+    }
   }
 
   /** Draw both states, if the file does not have them. */
@@ -156,7 +220,7 @@ export class PdfRadioGroup extends ToggleField {
 
   /** The values of the buttons, in the order of the file. */
   get options(): string[] {
-    return [...new Set(this.node.widgets.map((widget, i) => this.optionOf(widget, i)))];
+    return this.states;
   }
 
   /** The value of the button that is on. */
@@ -174,6 +238,11 @@ export class PdfRadioGroup extends ToggleField {
       return;
     }
 
+    this.setState(this.stateOf(this.buttonFor(value)));
+  }
+
+  /** @internal The first button with a value. */
+  buttonFor(value: string): PdfDict {
     const { widgets } = this.node;
     const widget =
       widgets.find((item, i) => this.optionOf(item, i) === value) ??
@@ -188,6 +257,27 @@ export class PdfRadioGroup extends ToggleField {
       );
     }
 
-    this.setState(this.stateOf(widget));
+    return widget;
   }
+}
+
+/** Call a state in another way, in a copy of a place. */
+function renameState(widget: PdfDict, from: string, to: string): void {
+  if (from === to) {
+    return;
+  }
+
+  const looks = widget.dict("AP")?.clone();
+
+  for (const key of looks?.keys() ?? []) {
+    const states = looks?.dict(key)?.clone();
+
+    if (states?.has(from)) {
+      states.set(to, states.raw(from)).delete(from);
+      looks?.set(key, states);
+    }
+  }
+
+  widget.set("AP", looks);
+  widget.set("AS", PdfName.of(widget.name("AS") === from ? to : "Off"));
 }

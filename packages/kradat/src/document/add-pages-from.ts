@@ -27,6 +27,13 @@ export interface AddPagesFromOptions {
    * keep their numbers, if one of the documents has others than 1, 2, 3
    */
   continuePageLabels?: boolean;
+  /**
+   * Whether form fields with the same name become one field, which shows its value at all of its places.
+   * If only one of them is filled in, that is the value. Everything else is as in this document. Defaults
+   * to false: those that are added get another name. Fields of different kinds, or with different
+   * values, get one in any case, and there is a warning
+   */
+  joinFields?: boolean;
 }
 
 export interface AddedPages {
@@ -164,7 +171,12 @@ function copyAll(
   }));
   const renamedFields = copyAnnotations(
     pageCopies,
-    { source: formOf(source.context).objects, target: form, copier },
+    {
+      source: formOf(source.context),
+      target: form,
+      copier,
+      joinFields: options.joinFields ?? false,
+    },
     options.pages === undefined,
   );
   const copiedPages = new Map<PdfPage, PdfPage>();
@@ -199,7 +211,7 @@ function copyAll(
     }
   }
 
-  form.changedAll();
+  form.objects.moved();
   copyLayers(source.context, target.context, copier);
 
   if (options.bookmarks ?? true) {

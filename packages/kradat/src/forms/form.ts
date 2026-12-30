@@ -71,6 +71,18 @@ export class Form {
     return this.remember(node, index);
   }
 
+  /** Called when a field gets an object of its own, apart from its place. */
+  separated(node: FieldNode, field: PdfDict): void {
+    const [before, ...above] = node.chain;
+
+    node.chain = [field, ...above];
+    this.nodeOf.set(field, node);
+
+    if (field.array("Kids")?.some(kid => deref(kid) !== before)) {
+      this.changedAll();
+    }
+  }
+
   /** Called by fields before something changes. Without a field, it is `changeForm()`. */
   change(): void {
     this.objects.dropXfa();

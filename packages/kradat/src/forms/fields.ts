@@ -42,7 +42,7 @@ function letRedraw(form: Form): void {
   form.redraw = () => {
     form.isOutdated = true;
     form.objects.isLeftToViewer = false;
-    drawForViewer(form, form.nodes);
+    drawForViewer(form, () => redrawAll(form, form.nodes));
   };
 }
 
@@ -50,17 +50,23 @@ function letRedraw(form: Form): void {
  * Draw fields that come from a document that leaves this to the viewer. If this one said so as well,
  * the viewer would draw all of its other fields again.
  */
-export function drawCopied(form: Form, nodes: readonly FieldNode[]): void {
+export function drawCopied(form: Form, draw: () => void): void {
   const { isOutdated } = form;
 
   // Only these are. The others keep what the file draws, also if they are changed later
   form.isOutdated = true;
-  drawForViewer(form, nodes);
+  drawForViewer(form, draw);
   form.isOutdated = isOutdated;
 }
 
-/** Draw fields for the viewer, or leave all to it if that is not possible. */
-function drawForViewer(form: Form, nodes: readonly FieldNode[]): void {
+export function redrawAll(form: Form, nodes: readonly FieldNode[]): void {
+  for (const node of nodes) {
+    toField(form, node).redraw();
+  }
+}
+
+/** Draw fields for the viewer, or leave all to it if there are letters that no font has. */
+export function drawForViewer(form: Form, draw: () => void): void {
   const { objects } = form;
   const { context } = objects;
 
@@ -69,9 +75,7 @@ function drawForViewer(form: Form, nodes: readonly FieldNode[]): void {
   context.isStrict = true;
 
   try {
-    for (const node of nodes) {
-      toField(form, node).redraw();
-    }
+    draw();
   } catch (error) {
     if (!(error instanceof PdfError)) {
       throw error;

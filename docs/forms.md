@@ -131,6 +131,29 @@ addRadioGroup(
 - Without a `size`, the text gets the largest one that fits.
 - `addListField()` adds a field that shows its options as a list.
 
+### One field at several places
+
+A name that is on each page of a contract has to be typed only once:
+
+```ts
+const customer = addTextField(
+  pdf,
+  { name: "customer", page, x: 40, y: 310, width: 200, height: 22 },
+  { stroke: "#888", label: "Name of the customer" },
+);
+const next = addPage(pdf);
+
+addFieldPlace(customer, { page: next, x: 40, y: 40, width: 200, height: 22 });
+addFieldPlace(customer, { page: next, x: 40, y: 80, width: 120, height: 14 }, { size: 9 });
+
+customer.value = "Mali"; // At all three places
+```
+
+- The new place looks like the first one. `size`, `color` and `align` of its text can be others.
+- A radio group needs the `value` of the button as well, which has to be one that the group has.
+- A field for a signature can only be at one place.
+- Fields of documents that you [merge](documents.md#merge-and-split) can become one as well, with `joinFields: true`.
+
 ### A field for a signature
 
 `addSignatureField()` adds a field to [sign](signatures.md) later. `setFieldLook()` shows a drawing in it, such as a
@@ -233,7 +256,7 @@ want that, take them out with `removeField(pdf, field)` before.
 - Some files have their form twice, the second time in an old format (XFA). That one is removed as soon
   as you change something, because it would still have the old values.
 - When you [merge documents](documents.md#merge-and-split), a field gets another name if there is one with its
-  name already.
+  name already, or becomes one with that if you want.
 
 ## In the API
 

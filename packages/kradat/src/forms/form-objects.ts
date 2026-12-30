@@ -137,7 +137,7 @@ export class FormObjects {
 
       // It knows the field above it, but that one does not know it
       if (!seen.has(widget) && above.length > 0) {
-        const name = joinNames(above.map(dict => dict.text("T")).reverse());
+        const name = nameOf(above);
         const field = nodes.get(above[0]);
 
         if (widget.has("T")) {
@@ -284,6 +284,23 @@ export class FormObjects {
     return known.font;
   }
 
+  /** The field that others are below, if there is one with this name. */
+  parentNamed(name: string): PdfDict | undefined {
+    let parent: PdfDict | undefined;
+
+    for (const part of name.split(".")) {
+      const kids = parent ? parent.array("Kids") : this.dict?.array("Fields");
+
+      parent = dictsIn(kids).find(dict => dict.text("T") === part);
+
+      if (!parent) {
+        return undefined;
+      }
+    }
+
+    return parent;
+  }
+
   /** The field that others are below, by the parts of its name. It is made if there is none. */
   parentFor(parts: readonly string[]): PdfDict | undefined {
     const { objects } = this.context;
@@ -310,6 +327,31 @@ export class FormObjects {
     }
 
     return parent;
+  }
+
+  /** Put another object in the place of a field, in the form and in the order that it calculates in. */
+  replace({ chain }: FieldNode, ref: PdfRef): void {
+    const [field, above] = chain;
+    const old = this.context.objects.refOf(field);
+    const holder = above ?? this.require();
+    const key = above ? "Kids" : "Fields";
+    const isField = (item: PdfValue): boolean => item === old || item === field;
+    const list = holder.array(key) ?? [];
+
+    // Some programs forget to list a field
+    holder.set(
+      key,
+      list.some(isField) ? list.map(item => (isField(item) ? ref : item)) : [...list, ref],
+    );
+
+    const order = this.dict?.array("CO");
+
+    if (order?.some(isField)) {
+      this.dict?.set(
+        "CO",
+        order.map(item => (isField(item) ? ref : item)),
+      );
+    }
   }
 
   /** Take a field out of the form, with those above it that have nothing else below them. */
@@ -414,6 +456,10 @@ export function chainOf(field: PdfDict): PdfDict[] {
 
   return chain;
 }
+
+/** The full name of a field, from itself and those above it. */
+export const nameOf = (chain: readonly PdfDict[]): string =>
+  joinNames(chain.map(dict => dict.text("T")).reverse());
 
 /** The full name of a field, from its own and those above it. The one at the top comes first */
 const joinNames = (names: ReadonlyArray<string | undefined>): string =>
