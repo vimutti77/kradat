@@ -5,56 +5,15 @@ import * as kradat from "kradat";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { makeFiles } from "../../../scripts/site/examples/files.ts";
-import {
-  examplesOf,
-  joinProgram,
-  programOf,
-  withImports,
-} from "../../../scripts/site/examples/program.ts";
+import { examplesOf, programOf, withImports } from "../../../scripts/site/examples/program.ts";
+import { names, runExample } from "../../../scripts/site/examples/run.ts";
 
-const names = { kradat: Object.keys(kradat), "node:fs": ["readFileSync", "writeFileSync"] };
-const files = makeFiles();
 const guides = [
   "README.md",
   ...readdirSync("docs")
     .filter(file => file.endsWith(".md"))
     .map(file => join("docs", file)),
 ];
-
-/** Run a program with the files of the site, and give what it writes and logs. */
-async function run(program: string) {
-  const written = new Map<string, Uint8Array>();
-  const logged: unknown[][] = [];
-  const log = (...values: unknown[]) => void logged.push(values);
-  const modules: Record<string, object> = {
-    kradat,
-    "node:fs": {
-      readFileSync: (name: string) => files[name] ?? readFileSync(name),
-      writeFileSync: (name: string, data: Uint8Array) => written.set(name, data),
-    },
-  };
-  // Functions cannot have imports. In a module, they come before everything else, wherever they are
-  const imports: string[] = [];
-  const rest = program.replace(
-    /^import (?:\* as )?(\w+|\{[^}]*\}) from ("[^"]+");$/gm,
-    (_, names: string, from: string) => {
-      imports.push(`const ${names} = modules[${from}];`);
-
-      return "";
-    },
-  );
-  const body = [...imports, rest].join("\n");
-
-  // The examples are ours, and are not files that could be imported
-  // eslint-disable-next-line @typescript-eslint/no-implied-eval
-  await new Function("modules", "console", `"use strict"; return (async () => { ${body} })()`)(
-    modules,
-    { log, warn: log },
-  );
-
-  return { written, logged };
-}
 
 for (const file of guides) {
   const examples = examplesOf(readFileSync(file, "utf8"));
@@ -70,14 +29,12 @@ for (const file of guides) {
       }
 
       it(code.split("\n", 1)[0], async () => {
-        const { written, logged } = await run(
-          joinProgram(programOf({ code, setups }, names), code),
-        );
+        const { files, logs } = await runExample({ code, setups });
 
         // Otherwise, people would press "Run" and see nothing
-        expect(written.size + logged.length).toBeGreaterThan(0);
+        expect(files.size + logs.length).toBeGreaterThan(0);
 
-        for (const [name, data] of written) {
+        for (const [name, data] of files) {
           if (name.endsWith(".pdf")) {
             // One of them has a password
             const pdf = kradat.loadPdf(data, { password: "to open it" });
